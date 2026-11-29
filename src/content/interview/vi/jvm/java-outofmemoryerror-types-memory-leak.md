@@ -2,7 +2,8 @@
 title: "Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì? Nghi memory leak trên production bạn làm gì?"
 level: senior
 access: pro
-order: 80
+order: 310
+subtopic: production-troubleshooting
 tags: [oom, memory-leak, troubleshooting, metaspace]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
 related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-class-loading-parent-delegation]

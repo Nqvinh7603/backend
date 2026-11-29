@@ -2,7 +2,8 @@
 title: "Gọi API tạo giao dịch bị timeout thì có gửi lại không, và claim idempotency key thế nào khi có lời gọi ra ngoài?"
 level: senior
 access: pro
-order: 190
+order: 340
+subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
 related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn]

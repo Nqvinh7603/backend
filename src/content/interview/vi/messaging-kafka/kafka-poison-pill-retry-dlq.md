@@ -2,7 +2,8 @@
 title: "Một record luôn làm consumer ném exception: chuyện gì xảy ra, và thiết kế retry/DLQ thế nào mà vẫn giữ thứ tự?"
 level: mid
 access: pro
-order: 160
+order: 510
+subtopic: reliable-processing
 tags: [kafka, retry, dlq, poison-pill]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness]
 related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-lag-scaling]

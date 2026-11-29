@@ -2,7 +2,8 @@
 title: "Team muốn bật ghi toàn bộ prompt và câu trả lời ra log để debug và chấm chất lượng. Bạn đồng ý không?"
 level: senior
 access: pro
-order: 280
+order: 250
+subtopic: cost-observability
 tags: [observability, pii, content-capture, spring-ai]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-trust-and-calibration]

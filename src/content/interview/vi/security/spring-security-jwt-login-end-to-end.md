@@ -2,7 +2,8 @@
 title: "Triển khai authentication và authorization bằng JWT trong Spring Security từ đầu đến cuối thế nào?"
 level: mid
 access: pro
-order: 125
+order: 320
+subtopic: spring-security-oauth
 tags: [spring-security, jwt, authentication, authorization]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [jwt-structure-resource-server, resource-server-jwt-validation-checklist, spring-security-filter-chain-jwt-filter, refresh-token-rotation-reuse-detection]

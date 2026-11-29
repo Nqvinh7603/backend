@@ -2,7 +2,8 @@
 title: "What is the difference between JDK, JRE and JVM? How does a Java program go from source to main?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: how-java-runs
 tags: [jvm, jdk, basics]
 posts: [java-co-ban, hello-world-va-ba-loai-loi-java]
 related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, java-lts-versions-and-distributions]

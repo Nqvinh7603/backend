@@ -2,7 +2,8 @@
 title: "Stack và Queue khác nhau thế nào, và vì sao nên dùng ArrayDeque trong Java?"
 level: junior
 access: free
-order: 30
+order: 140
+subtopic: choose-collection
 tags: [collections, stack, queue]
 posts: [cau-truc-du-lieu, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-dfs-bfs-bst]

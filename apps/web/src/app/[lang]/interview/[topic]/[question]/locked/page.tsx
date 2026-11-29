@@ -33,7 +33,7 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
   if (!data) notFound();
   const { topic, index, question } = data;
   const href = (slug: string) => questionHref(lang, topic.id, slug);
-  const items = data.items.map(({ id, slug, title, level, access }) => ({ id, slug, title, level, access, href: href(slug) }));
+  const items = data.items.map(({ id, slug, title, level, access, subtopic }) => ({ id, slug, title, level, access, subtopic, href: href(slug) }));
   const prev = data.items[index - 1];
   const next = data.items[index + 1];
   const nextTopic = next ? undefined : data.nextTopic;

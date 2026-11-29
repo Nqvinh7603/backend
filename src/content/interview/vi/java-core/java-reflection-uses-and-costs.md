@@ -2,7 +2,8 @@
 title: "Reflection là gì, framework dùng nó làm gì và nhược điểm của nó là gì?"
 level: mid
 access: pro
-order: 1100
+order: 810
+subtopic: reflection-annotations
 tags: [reflection, framework]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs-cglib]

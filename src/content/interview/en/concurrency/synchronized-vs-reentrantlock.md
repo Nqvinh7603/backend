@@ -2,7 +2,8 @@
 title: "How do synchronized and ReentrantLock differ? When would you use ReadWriteLock or StampedLock?"
 level: mid
 access: free
-order: 60
+order: 230
+subtopic: shared-state
 tags: [lock, reentrantlock, synchronized]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-virtual-threads]

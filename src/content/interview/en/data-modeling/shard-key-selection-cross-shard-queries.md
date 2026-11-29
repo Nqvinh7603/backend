@@ -2,7 +2,8 @@
 title: "How do you choose a shard key, and handle queries that don't follow it?"
 level: senior
 access: pro
-order: 1260
+order: 630
+subtopic: partition-sharding
 tags: [sharding, shard-key, data-modeling]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, multi-tenant-database-isolation-models]

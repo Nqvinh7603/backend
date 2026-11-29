@@ -2,7 +2,8 @@
 title: "A support agent has a `refund(orderId, amount)` tool. A timeout made the service resend the conversation and the customer was refunded twice. How do you redesign it?"
 level: senior
 access: pro
-order: 330
+order: 530
+subtopic: agents-tools
 tags: [ai-agent, idempotency, tool-calling, payments]
 posts: [goi-tool-va-agent-trong-backend]
 related: [function-calling-who-executes-tools, agent-tool-authorization-least-privilege, llm-reduce-latency-p99]

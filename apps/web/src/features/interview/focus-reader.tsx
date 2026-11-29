@@ -37,7 +37,7 @@ export function FocusReader({
   children,
 }: {
   locale: Locale;
-  topic: { id: string; title: string };
+  topic: { id: string; title: string; subtopics?: { id: string; title: string }[] };
   items: ListItem[];
   current: string;
   index: number;
@@ -128,7 +128,7 @@ export function FocusReader({
           }}
         >
           <SheetTitle className="sr-only">{text.list}</SheetTitle>
-          {isListOpen && <QuestionList locale={locale} items={items} current={current} topic={{ title: topic.title, href: topicHref }} onSelect={() => setListOpen(false)} />}
+          {isListOpen && <QuestionList locale={locale} items={items} subtopics={topic.subtopics} current={current} topic={{ title: topic.title, href: topicHref }} onSelect={() => setListOpen(false)} />}
         </SheetContent>
       </Sheet>
 

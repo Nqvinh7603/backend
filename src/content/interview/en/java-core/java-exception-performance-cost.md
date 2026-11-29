@@ -2,7 +2,8 @@
 title: "Are exceptions expensive in Java? How do you optimize them?"
 level: senior
 access: pro
-order: 310
+order: 530
+subtopic: exceptions
 tags: [exceptions, performance]
 posts: [exception-trong-java]
 related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-thread, jit-compilation-and-jvm-warmup]

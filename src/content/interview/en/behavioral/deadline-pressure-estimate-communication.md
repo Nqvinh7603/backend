@@ -2,7 +2,8 @@
 title: "A PM wants a firm deadline, or your estimate turned out badly wrong. How do you handle it?"
 level: senior
 access: pro
-order: 90
+order: 320
+subtopic: estimation
 tags: [estimation, stakeholder, trade-off]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, handling-technical-disagreement]

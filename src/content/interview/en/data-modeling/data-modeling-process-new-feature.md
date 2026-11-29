@@ -2,7 +2,8 @@
 title: "How do you start designing the schema for a new feature?"
 level: mid
 access: pro
-order: 1070
+order: 110
+subtopic: schema-basics
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
 related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-triggers, json-column-vs-relational-columns]

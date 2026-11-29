@@ -2,7 +2,8 @@
 title: "Xử lý lỗi thế nào cho sạch: checked hay unchecked cho lỗi nghiệp vụ, và vì sao không được nuốt exception?"
 level: mid
 access: pro
-order: 260
+order: 530
+subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]
 related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]

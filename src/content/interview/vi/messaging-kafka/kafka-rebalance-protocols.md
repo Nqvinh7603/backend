@@ -2,7 +2,8 @@
 title: "Eager, cooperative rebalance và KIP-848 khác nhau thế nào, và làm sao rolling deploy 50 pod mà lag không tăng vọt?"
 level: senior
 access: pro
-order: 210
+order: 450
+subtopic: consumer
 tags: [kafka, rebalance, kip-848]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-consumer-group-basics, kafka-consumer-liveness-max-poll, kafka-offset-commit-strategies]

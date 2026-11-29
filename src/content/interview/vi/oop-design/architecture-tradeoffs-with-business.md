@@ -2,7 +2,8 @@
 title: "PM muốn ra MVP sớm hơn một tháng, business coi kiến trúc là chi phí thừa: bạn phản hồi thế nào?"
 level: senior
 access: pro
-order: 370
+order: 660
+subtopic: architecture
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]

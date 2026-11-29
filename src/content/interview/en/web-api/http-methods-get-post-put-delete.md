@@ -2,7 +2,8 @@
 title: "When do you use GET, POST, PUT, PATCH and DELETE?"
 level: junior
 access: free
-order: 30
+order: 210
+subtopic: rest-design
 tags: [http, rest, methods]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-codes-rest-api]

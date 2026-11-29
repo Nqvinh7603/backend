@@ -2,7 +2,8 @@
 title: "A coding agent keeps adding `@Disabled` or retries to `OrderExpiryTest`, saying “flaky test, unrelated”. What do you do?"
 level: senior
 access: pro
-order: 370
+order: 650
+subtopic: ai-written-code
 tags: [ai-agent, flaky-test, clock, ci]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and-model-alias]

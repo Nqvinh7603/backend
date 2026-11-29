@@ -2,7 +2,8 @@
 title: "Thiết kế hệ thống chat kiểu Discord: lưu tin nhắn, giữ thứ tự và fan-out cho kênh 100K người online?"
 level: senior
 access: pro
-order: 200
+order: 540
+subtopic: classic-designs
 tags: [classic-design, chat, cassandra, fan-out]
 posts: [thiet-ke-he-thong-chat-discord, pet-project-thuc-hanh]
 related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]

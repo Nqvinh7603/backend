@@ -2,7 +2,8 @@
 title: "N+1 query là gì? Phát hiện và xử lý thế nào?"
 level: senior
 access: free
-order: 140
+order: 460
+subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyinitializationexception-osiv, jpa-entity-vs-dto-api-response]

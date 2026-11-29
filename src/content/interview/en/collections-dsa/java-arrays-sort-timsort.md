@@ -2,7 +2,8 @@
 title: "Why does Arrays.sort use different algorithms for int[] and Object[], and how does TimSort work?"
 level: mid
 access: pro
-order: 170
+order: 340
+subtopic: sorting-comparing
 tags: [sorting, jdk, timsort]
 posts: [thuat-toan-co-ban-phan-2, bai-tap-de-quy-va-sap-xep, thuat-toan-co-ban]
 related: [merge-sort-vs-quicksort, comparator-contract-pitfalls]

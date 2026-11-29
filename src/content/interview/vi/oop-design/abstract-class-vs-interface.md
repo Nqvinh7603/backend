@@ -2,7 +2,8 @@
 title: "Abstract class và interface khác nhau thế nào? Khi nào dùng cái nào?"
 level: mid
 access: free
-order: 70
+order: 170
+subtopic: oop-basics
 tags: [oop, interface, abstract-class]
 posts: [abstract-class-va-interface]
 related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-over-inheritance]

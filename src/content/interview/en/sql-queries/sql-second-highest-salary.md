@@ -2,7 +2,8 @@
 title: "Write SQL for the second (or Nth) highest salary, handling ties and returning NULL if none?"
 level: mid
 access: free
-order: 170
+order: 330
+subtopic: window-cte-classics
 tags: [sql-interview, window-function]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-not-in-avg]

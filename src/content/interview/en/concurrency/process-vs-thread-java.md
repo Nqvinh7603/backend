@@ -2,7 +2,8 @@
 title: "What is the difference between a process and a thread? And concurrency vs parallelism?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: thread-basics
 tags: [thread, process, os]
 posts: [he-dieu-hanh-kernel-process-thread, thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing]

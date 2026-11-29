@@ -2,7 +2,8 @@
 title: "Why does every outbound call need a timeout, and how do you retry correctly with backoff and jitter?"
 level: junior
 access: free
-order: 70
+order: 310
+subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
 related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems]

@@ -2,7 +2,8 @@
 title: "How do XSS and CSRF differ, and how does CSP help against XSS?"
 level: junior
 access: free
-order: 50
+order: 520
+subtopic: web-attacks
 tags: [owasp, xss, csrf, csp]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp-top-10-spring-boot]

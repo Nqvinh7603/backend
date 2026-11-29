@@ -2,7 +2,8 @@
 title: "You are given a feature you do not know how to build yet. How do you handle it?"
 level: junior
 access: pro
-order: 210
+order: 110
+subtopic: new-work
 tags: [behavioral, learning, spike]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressure-estimate-communication]

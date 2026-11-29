@@ -2,7 +2,8 @@
 title: "HashMap trong Java 8+ hoạt động bên trong như thế nào?"
 level: mid
 access: free
-order: 130
+order: 210
+subtopic: hashmap-inside
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]
 related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-hashmap-treeset]

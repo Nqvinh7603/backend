@@ -2,7 +2,8 @@
 title: "Docker volume là gì? Named volume, bind mount và tmpfs khác nhau thế nào?"
 level: junior
 access: free
-order: 300
+order: 270
+subtopic: docker
 tags: [docker, volume, storage]
 posts: [docker-cho-spring-boot]
 related: [docker-compose-when-to-use, docker-image-container-registry, docker-common-commands]

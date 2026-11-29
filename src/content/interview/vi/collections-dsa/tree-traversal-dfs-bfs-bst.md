@@ -2,7 +2,8 @@
 title: "DFS và BFS trên cây khác nhau thế nào, và vì sao duyệt inorder của BST ra dãy tăng?"
 level: junior
 access: free
-order: 110
+order: 540
+subtopic: algorithms
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]
 related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-case-stack-overflow]

@@ -2,7 +2,8 @@
 title: "Làm sao viết một class bất biến? Record có bất biến hoàn toàn không?"
 level: mid
 access: free
-order: 250
+order: 450
+subtopic: classes-enums-records
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]
 related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool]

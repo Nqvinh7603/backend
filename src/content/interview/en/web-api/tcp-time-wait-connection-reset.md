@@ -2,7 +2,8 @@
 title: "What is TIME_WAIT, and what causes do you suspect when logs show \"Connection reset by peer\"?"
 level: mid
 access: pro
-order: 150
+order: 160
+subtopic: http-network
 tags: [tcp, networking, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-failover, l4-vs-l7-load-balancer]

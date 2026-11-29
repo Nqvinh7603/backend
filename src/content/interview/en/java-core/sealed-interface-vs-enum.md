@@ -2,7 +2,8 @@
 title: "When do you choose a sealed interface with records over an enum? How do you refactor an ever-growing if/else on \"type\"?"
 level: senior
 access: pro
-order: 330
+order: 470
+subtopic: classes-enums-records
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]
 related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immutable-class-design]

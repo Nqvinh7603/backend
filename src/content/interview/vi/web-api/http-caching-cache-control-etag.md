@@ -2,7 +2,8 @@
 title: "HTTP caching hoạt động thế nào: Cache-Control, no-cache, no-store và ETag?"
 level: mid
 access: free
-order: 110
+order: 130
+subtopic: http-network
 tags: [http, caching, performance]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]

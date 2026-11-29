@@ -2,7 +2,8 @@
 title: "LTS là gì, dự án mới chọn bản Java nào? OpenJDK, Oracle JDK, Temurin, Corretto khác nhau ra sao?"
 level: mid
 access: pro
-order: 290
+order: 130
+subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
 related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch]

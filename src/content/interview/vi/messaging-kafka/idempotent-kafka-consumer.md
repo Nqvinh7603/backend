@@ -2,7 +2,8 @@
 title: "Thiết kế Kafka consumer idempotent thế nào, và bảng processed message nên giữ bao lâu?"
 level: mid
 access: free
-order: 180
+order: 530
+subtopic: reliable-processing
 tags: [idempotency, kafka, consumer]
 posts: [idempotency-kafka-va-ipn-thanh-toan]
 related: [messaging-delivery-semantics, kafka-dual-write-outbox, payment-ipn-vs-return-url]

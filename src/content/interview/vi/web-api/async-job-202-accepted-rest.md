@@ -2,7 +2,8 @@
 title: "Thiết kế API cho tác vụ chạy lâu như export file vài trăm MB thế nào?"
 level: senior
 access: pro
-order: 170
+order: 280
+subtopic: rest-design
 tags: [async, rest, api-design, webhook]
 posts: [rest-api-async-job-va-idempotency-key]
 related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-sync-service-calls]

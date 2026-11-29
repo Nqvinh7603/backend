@@ -2,7 +2,8 @@
 title: "How do you know which NFR matters most? How does an e-wallet differ from a social network?"
 level: mid
 access: pro
-order: 30
+order: 130
+subtopic: approach
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]
 related: [functional-vs-non-functional-requirements, cap-theorem-in-system-design, design-e-wallet-money-transfer]

@@ -2,7 +2,8 @@
 title: "Thứ tự thực thi logic của câu SELECT là gì? Vì sao không dùng alias của SELECT trong WHERE được?"
 level: junior
 access: free
-order: 90
+order: 130
+subtopic: sql-basics
 tags: [sql-basics, query-execution]
 posts: [database-erd-join-group-by, sql-chay-the-nao-va-execution-plan]
 related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-explain-analyze]

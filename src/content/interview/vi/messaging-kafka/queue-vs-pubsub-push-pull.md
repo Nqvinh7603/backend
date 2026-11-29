@@ -2,7 +2,8 @@
 title: "Queue (point-to-point) và pub/sub khác nhau thế nào? Push và pull? Event, command khác nhau ra sao?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: messaging-basics
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]

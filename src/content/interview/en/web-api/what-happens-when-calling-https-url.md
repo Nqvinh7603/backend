@@ -2,7 +2,8 @@
 title: "What happens when your service calls https://api.example.com/orders?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: http-network
 tags: [http, dns, tcp, tls]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, web-va-rest-api]
 related: [http-vs-https-tls-handshake, tcp-time-wait-connection-reset, timeout-budget-sync-service-calls]

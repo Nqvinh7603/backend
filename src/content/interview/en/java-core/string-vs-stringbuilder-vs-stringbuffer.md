@@ -2,7 +2,8 @@
 title: "What is the difference between String, StringBuilder and StringBuffer? Why is + concatenation in a loop slow?"
 level: mid
 access: free
-order: 220
+order: 330
+subtopic: strings-equality
 tags: [string, performance]
 posts: [wrapper-bigdecimal-va-string, mang-va-chuoi-java]
 related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]

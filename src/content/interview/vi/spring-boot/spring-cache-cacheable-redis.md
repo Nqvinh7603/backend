@@ -2,7 +2,8 @@
 title: "Caching trong Spring Boot với Redis: @Cacheable hoạt động thế nào, và cache-aside nằm ở đâu?"
 level: mid
 access: pro
-order: 250
+order: 530
+subtopic: data-access
 tags: [spring-cache, redis, cacheable, cache-aside]
 posts: [cache-aside-va-invalidation, redis-cau-truc-du-lieu-thuc-te]
 related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-dynamic-proxy-vs-cglib, cache-avalanche-breakdown]

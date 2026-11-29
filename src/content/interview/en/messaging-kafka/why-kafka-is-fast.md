@@ -2,7 +2,8 @@
 title: "Why does Kafka achieve such high throughput even though it writes everything to disk?"
 level: mid
 access: free
-order: 90
+order: 240
+subtopic: kafka-core
 tags: [kafka, performance, zero-copy]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-high-watermark-durability]

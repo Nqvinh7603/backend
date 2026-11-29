@@ -2,7 +2,8 @@
 title: "Coding agent liên tục thêm `@Disabled` hoặc retry cho `OrderExpiryTest` với lý do “test flaky, không liên quan”. Bạn xử lý thế nào?"
 level: senior
 access: pro
-order: 370
+order: 650
+subtopic: ai-written-code
 tags: [ai-agent, flaky-test, clock, ci]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and-model-alias]

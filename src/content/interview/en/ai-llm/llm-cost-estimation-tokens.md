@@ -2,7 +2,8 @@
 title: "How do you estimate the cost of a feature that uses an LLM?"
 level: mid
 access: free
-order: 40
+order: 210
+subtopic: cost-observability
 tags: [llm, token, cost, estimation]
 posts: [chi-phi-va-do-tre-llm-api, uoc-luong-back-of-the-envelope]
 related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]

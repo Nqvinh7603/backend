@@ -2,7 +2,8 @@
 title: "Vì sao đo latency bằng p99 thay vì trung bình?"
 level: junior
 access: free
-order: 90
+order: 320
+subtopic: scale-reliability
 tags: [performance, latency, observability]
 posts: [nguyen-tac-scalability-performance-availability, performance-test-load-stress-soak]
 related: [slow-service-optimization-order, littles-law-capacity-estimation]

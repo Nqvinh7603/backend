@@ -2,7 +2,8 @@
 title: "Postmortem blameless là gì? Thế nào là một action item tốt?"
 level: mid
 access: pro
-order: 100
+order: 420
+subtopic: incidents
 tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]

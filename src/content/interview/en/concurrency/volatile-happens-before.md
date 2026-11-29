@@ -2,7 +2,8 @@
 title: "What does volatile guarantee? What are happens-before and safe publication?"
 level: senior
 access: pro
-order: 140
+order: 260
+subtopic: shared-state
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-condition]

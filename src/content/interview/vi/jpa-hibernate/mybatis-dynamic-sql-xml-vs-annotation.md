@@ -2,7 +2,8 @@
 title: "Viết SQL MyBatis bằng annotation hay XML? Dynamic SQL với <if>, <foreach>, <choose>, <sql> và #{} khác ${} thế nào?"
 level: junior
 access: free
-order: 210
+order: 510
+subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]
 posts: [orm-va-jpa]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]

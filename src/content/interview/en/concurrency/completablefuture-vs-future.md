@@ -2,7 +2,8 @@
 title: "How do Future and CompletableFuture differ? When do you use thenApply, thenCompose and thenApplyAsync?"
 level: mid
 access: pro
-order: 120
+order: 410
+subtopic: async-virtual-threads
 tags: [completablefuture, async]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo, executorservice-va-virtual-thread]
 related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-basics, java-virtual-threads]

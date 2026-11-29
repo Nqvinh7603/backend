@@ -2,7 +2,8 @@
 title: "What must a resource server check when verifying a JWT, and when is self-issued HS256 enough versus an IdP?"
 level: senior
 access: pro
-order: 180
+order: 260
+subtopic: sessions-tokens
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce]

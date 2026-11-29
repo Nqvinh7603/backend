@@ -2,7 +2,8 @@
 title: "Thiết kế rate limiter phân tán bằng Redis cho API gateway hàng trăm nghìn request/giây thế nào?"
 level: senior
 access: pro
-order: 200
+order: 450
+subtopic: redis-patterns
 tags: [rate-limiting, redis, system-design]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]

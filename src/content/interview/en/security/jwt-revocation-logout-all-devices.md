@@ -2,7 +2,8 @@
 title: "How do you revoke a JWT before it expires and design “log out of all devices”?"
 level: senior
 access: pro
-order: 170
+order: 270
+subtopic: sessions-tokens
 tags: [jwt, revocation, logout]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication, resource-server-jwt-validation-checklist]

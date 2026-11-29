@@ -2,7 +2,8 @@
 title: "Docker image khác container thế nào, và registry, tag, push/pull hoạt động ra sao?"
 level: junior
 access: free
-order: 260
+order: 220
+subtopic: docker
 tags: [docker, image, container, registry]
 posts: [docker-cho-spring-boot]
 related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, ci-cd-pipeline-stages-spring-boot]

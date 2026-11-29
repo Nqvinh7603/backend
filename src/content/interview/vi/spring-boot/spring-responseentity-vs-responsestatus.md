@@ -2,7 +2,8 @@
 title: "ResponseEntity là gì? Khi nào trả ResponseEntity, khi nào trả object thẳng hoặc dùng @ResponseStatus?"
 level: junior
 access: free
-order: 350
+order: 430
+subtopic: web-mvc
 tags: [spring-mvc, response-entity, http-status]
 posts: [thiet-ke-rest-api-spring-boot, dto-response-va-validation-rest-spring]
 related: [http-status-codes-rest-api, spring-controller-vs-restcontroller, spring-restcontrolleradvice-exception-handling]

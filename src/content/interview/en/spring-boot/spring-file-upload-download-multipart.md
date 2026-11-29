@@ -2,7 +2,8 @@
 title: "How do you handle file upload and download in Spring Boot safely, including large files?"
 level: mid
 access: pro
-order: 370
+order: 470
+subtopic: web-mvc
 tags: [file-upload, multipart, security, spring-mvc]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, owasp-top-10-spring-boot]

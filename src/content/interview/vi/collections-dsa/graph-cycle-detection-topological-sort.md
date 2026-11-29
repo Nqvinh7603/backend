@@ -2,7 +2,8 @@
 title: "Phát hiện chu trình trong đồ thị có hướng thế nào, và topological sort xuất hiện ở đâu trong backend?"
 level: mid
 access: free
-order: 200
+order: 570
+subtopic: algorithms
 tags: [graph, topological-sort, dfs]
 posts: [do-thi-va-quy-hoach-dong]
 related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]

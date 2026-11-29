@@ -2,7 +2,8 @@
 title: "How do Kafka and RabbitMQ differ fundamentally, and what criteria do you use to choose a message broker?"
 level: mid
 access: free
-order: 80
+order: 150
+subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]
 posts: [message-broker-va-cach-chon, giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-offset]

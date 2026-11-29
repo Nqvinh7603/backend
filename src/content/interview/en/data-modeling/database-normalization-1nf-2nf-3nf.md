@@ -2,7 +2,8 @@
 title: "What is normalization? State 1NF, 2NF and 3NF briefly?"
 level: junior
 access: free
-order: 50
+order: 120
+subtopic: schema-basics
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
 related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]

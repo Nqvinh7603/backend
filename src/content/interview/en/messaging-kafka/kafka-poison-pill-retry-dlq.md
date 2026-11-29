@@ -2,7 +2,8 @@
 title: "One record always makes the consumer throw: what happens, and how do you design retries and a DLQ that keep ordering?"
 level: mid
 access: pro
-order: 160
+order: 510
+subtopic: reliable-processing
 tags: [kafka, retry, dlq, poison-pill]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness]
 related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-lag-scaling]

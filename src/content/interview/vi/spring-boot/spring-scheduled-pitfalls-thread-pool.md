@@ -2,7 +2,8 @@
 title: "Những bẫy thường gặp với @Scheduled: job chậm làm trễ job khác, exception, chạy bù và timezone?"
 level: mid
 access: pro
-order: 240
+order: 620
+subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]
 related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting]

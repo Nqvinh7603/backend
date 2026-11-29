@@ -2,7 +2,8 @@
 title: "How do you implement a basic Redis distributed lock correctly?"
 level: mid
 access: pro
-order: 120
+order: 410
+subtopic: redis-patterns
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]
 related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]

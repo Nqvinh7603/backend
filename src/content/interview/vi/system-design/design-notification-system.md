@@ -2,7 +2,8 @@
 title: "Thiết kế hệ thống thông báo cho 16 triệu tin mỗi ngày qua push, SMS và email?"
 level: senior
 access: pro
-order: 230
+order: 570
+subtopic: classic-designs
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]
 related: [overload-protection-traffic-spike, handling-technical-disagreement]

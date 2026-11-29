@@ -2,7 +2,8 @@
 title: "Effectively final là gì, vì sao lambda chỉ dùng được biến cục bộ effectively final? this trong lambda trỏ tới đâu?"
 level: mid
 access: free
-order: 280
+order: 720
+subtopic: lambda-streams
 tags: [lambda, closures]
 posts: [nested-class-va-lambda, java-co-ban-phan-2]
 related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, java-race-condition]

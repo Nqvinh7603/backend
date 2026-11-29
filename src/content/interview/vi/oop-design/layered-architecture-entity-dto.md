@@ -2,7 +2,8 @@
 title: "Layered architecture là gì? Vì sao không nên trả entity JPA thẳng ra API?"
 level: junior
 access: free
-order: 280
+order: 610
+subtopic: architecture
 tags: [architecture, layered, dto]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
 related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture-rules-enforcement]

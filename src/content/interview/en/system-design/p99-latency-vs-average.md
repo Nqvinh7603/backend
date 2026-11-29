@@ -2,7 +2,8 @@
 title: "Why measure latency with p99 instead of the average?"
 level: junior
 access: free
-order: 90
+order: 320
+subtopic: scale-reliability
 tags: [performance, latency, observability]
 posts: [nguyen-tac-scalability-performance-availability, performance-test-load-stress-soak]
 related: [slow-service-optimization-order, littles-law-capacity-estimation]

@@ -2,7 +2,8 @@
 title: "Resharding thế nào khi tăng số shard, consistent hashing và virtual node giúp gì?"
 level: senior
 access: pro
-order: 1270
+order: 640
+subtopic: partition-sharding
 tags: [sharding, consistent-hashing, resharding]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, partition-vs-sharding]

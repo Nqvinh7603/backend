@@ -2,7 +2,8 @@
 title: "What is a subquery, and what kinds are there? How does a correlated subquery differ from a regular one?"
 level: junior
 access: free
-order: 1230
+order: 220
+subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]
 posts: [sql-chay-the-nao-va-execution-plan, cte-de-quy-window-function-va-bang-tam]
 related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window-function-vs-group-by]

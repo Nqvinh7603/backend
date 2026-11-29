@@ -2,7 +2,8 @@
 title: "Tách một monolith đang chạy production sang microservices, bạn làm từng bước thế nào?"
 level: senior
 access: pro
-order: 230
+order: 140
+subtopic: boundaries
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-per-service, kafka-dual-write-outbox]

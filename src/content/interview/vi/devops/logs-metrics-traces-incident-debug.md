@@ -2,7 +2,8 @@
 title: "Log, metric và trace khác vai trò thế nào? API thỉnh thoảng chậm 5 giây thì bạn dùng cái nào trước?"
 level: senior
 access: pro
-order: 240
+order: 640
+subtopic: observability
 tags: [observability, tracing, metrics, logging]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blue-green-vs-canary-deployment]

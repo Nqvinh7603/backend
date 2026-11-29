@@ -2,7 +2,8 @@
 title: "How do you integrate a third-party API so the provider is swappable and CI-testable?"
 level: mid
 access: pro
-order: 130
+order: 720
+subtopic: integrations
 tags: [integration, anti-corruption-layer, testing]
 posts: [tich-hop-api-ben-thu-ba, thanh-toan-ipn-muon-va-doi-soat]
 related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-breaker-bulkhead-cascading-failure]

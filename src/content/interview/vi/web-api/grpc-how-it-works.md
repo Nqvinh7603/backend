@@ -2,7 +2,8 @@
 title: "gRPC hoạt động thế nào, có những kiểu gọi nào và khi nào nên dùng?"
 level: mid
 access: free
-order: 240
+order: 320
+subtopic: protocols
 tags: [grpc, protobuf, http2, streaming]
 posts: [giao-tiep-dong-bo-rest-grpc-http2]
 related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]

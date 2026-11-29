@@ -2,7 +2,8 @@
 title: "Làm sao để code review không thành nút cổ chai và không sa vào tranh cãi format?"
 level: senior
 access: pro
-order: 30
+order: 230
+subtopic: code-review
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]

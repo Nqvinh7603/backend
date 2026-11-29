@@ -2,7 +2,8 @@
 title: "Your API calls three services in parallel and one occasionally hangs. How do you design it?"
 level: senior
 access: pro
-order: 150
+order: 430
+subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads]

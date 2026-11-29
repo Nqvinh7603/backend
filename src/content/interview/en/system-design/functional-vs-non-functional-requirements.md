@@ -2,7 +2,8 @@
 title: "What is the difference between functional and non-functional requirements?"
 level: junior
 access: free
-order: 10
+order: 120
+subtopic: approach
 tags: [requirements, nfr]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes, architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]

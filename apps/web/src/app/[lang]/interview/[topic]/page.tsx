@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
 }
 
 // Phỏng vấn, tầng 2: một nhóm. Đầu trang có icon, tên, mô tả, số câu theo cấp độ; tab chủ đề con (Tất cả + từng chủ đề, mỗi tab một URL);
-// dưới là danh sách câu lọc được theo cấp độ / chưa học.
+// dưới là danh sách câu gom theo bộ câu (chủ đề con), lọc được theo cấp độ / chưa học. Khung neo trái, rộng tới 104rem như Bài tập.
 export default async function GroupPage({ params }: PageProps<"/[lang]/interview/[topic]">) {
   const { lang, topic: id } = await params;
   if (!isLocale(lang)) notFound();
@@ -53,17 +53,18 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
   const strings = interviewStrings(lang);
   const text = strings.hub;
   const levels = { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior };
-  const topicTitles = new Map(group.topics.map((item) => [item.id, item.title]));
   const isMixed = !topic && group.topics.length > 1;
-  const items = group.questions
-    .filter((question) => !topic || question.topic === topic.id)
-    .map((question) => ({ ...question, href: questionHref(lang, question.topic, question.slug), topicLabel: isMixed ? topicTitles.get(question.topic) : undefined }));
+  const items = group.questions.filter((question) => !topic || question.topic === topic.id).map((question) => ({ ...question, href: questionHref(lang, question.topic, question.slug) }));
+  // Mỗi chủ đề một khối bộ câu; trang nhóm "Tất cả" có nhiều chủ đề thì khối có tiêu đề + link mở chủ đề.
+  const blocks = group.topics
+    .filter((item) => !topic || item.id === topic.id)
+    .map((item) => ({ topic: item.id, heading: isMixed ? { title: item.title, href: questionHref(lang, item.id) } : undefined, subtopics: item.subtopics }));
   const counts = topic ? topic.levels : group.levels;
   const head = topic ?? group;
-  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, levels };
+  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, levels };
 
   return (
-    <PageBody className="max-w-[56rem]">
+    <PageBody className="mx-0 max-w-[104rem]">
       <Link href={localePath(lang, "/interview/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" />
         {text.all}
@@ -110,8 +111,8 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           ]}
         />
       )}
-      <Suspense fallback={<TopicQuestionsView items={items} labels={questionLabels} />}>
-        <TopicQuestions items={items} labels={questionLabels} />
+      <Suspense fallback={<TopicQuestionsView items={items} blocks={blocks} labels={questionLabels} />}>
+        <TopicQuestions items={items} blocks={blocks} labels={questionLabels} />
       </Suspense>
     </PageBody>
   );

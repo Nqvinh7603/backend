@@ -2,7 +2,8 @@
 title: "Why use an enum instead of String constants? Does an enum have a constructor, and how do you parse one from input?"
 level: junior
 access: free
-order: 140
+order: 420
+subtopic: classes-enums-records
 tags: [enum, types]
 posts: [enum-va-nested-class]
 related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals]

@@ -2,7 +2,8 @@
 title: "What is a Dockerfile, and which instructions does a basic one contain?"
 level: junior
 access: free
-order: 105
+order: 240
+subtopic: docker
 tags: [docker, dockerfile, image]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, docker-image-container-registry, container-vs-virtual-machine]

@@ -2,7 +2,8 @@
 title: "When do you use a static factory method or a Builder instead of a constructor?"
 level: mid
 access: free
-order: 150
+order: 330
+subtopic: creational-patterns
 tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]
 related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, java-clone-finalize-serialization]

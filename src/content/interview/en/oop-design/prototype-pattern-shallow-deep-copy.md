@@ -2,7 +2,8 @@
 title: "What is the Prototype pattern? How do shallow and deep copies differ?"
 level: junior
 access: free
-order: 390
+order: 320
+subtopic: creational-patterns
 tags: [design-pattern, creational, copy]
 posts: [tao-object-static-factory-builder-singleton]
 related: [java-clone-finalize-serialization, static-factory-vs-builder, java-immutable-class-design, spring-bean-scopes-singleton-thread-safety]

@@ -2,7 +2,8 @@
 title: "How does optimistic locking with a version column work, and why not use a timestamp?"
 level: mid
 access: pro
-order: 90
+order: 320
+subtopic: concurrency-control
 tags: [optimistic-locking, version, jpa]
 posts: [optimistic-va-pessimistic-locking, dat-ve-may-bay-booking-ledger-lich-su]
 related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]

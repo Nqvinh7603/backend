@@ -2,7 +2,8 @@
 title: "@EntityGraph khác JOIN FETCH thế nào? Fetch nhiều collection cùng lúc có bẫy gì?"
 level: mid
 access: pro
-order: 180
+order: 450
+subtopic: queries-performance
 tags: [entity-graph, join-fetch, fetching, performance]
 posts: [jpa-persistence-context-va-n-plus-1, phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-n-plus-one-problem, jpa-fetch-type-lazy-vs-eager, spring-data-pagination-pageable]

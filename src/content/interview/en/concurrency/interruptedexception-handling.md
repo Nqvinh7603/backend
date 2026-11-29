@@ -2,7 +2,8 @@
 title: "How should you handle InterruptedException correctly?"
 level: mid
 access: free
-order: 100
+order: 130
+subtopic: thread-basics
 tags: [interrupt, thread, cancellation]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]

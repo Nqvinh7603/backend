@@ -2,7 +2,8 @@
 title: "Chạy scheduled job trên nhiều instance thế nào: Quartz cluster, ShedLock hay Kubernetes CronJob?"
 level: mid
 access: pro
-order: 160
+order: 510
+subtopic: distributed-jobs
 tags: [scheduling, quartz, shedlock, distributed-lock]
 posts: [lap-lich-job-phan-tan-quartz-cluster, thanh-toan-ipn-muon-va-doi-soat, cron-job]
 related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, payment-reconciliation-late-ipn]

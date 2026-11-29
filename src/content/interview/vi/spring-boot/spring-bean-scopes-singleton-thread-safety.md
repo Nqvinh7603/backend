@@ -2,7 +2,8 @@
 title: "Spring có những bean scope nào? Bean singleton có thread-safe không?"
 level: mid
 access: free
-order: 50
+order: 160
+subtopic: ioc-beans
 tags: [bean-scope, singleton, thread-safety]
 posts: [ioc-va-dependency-injection]
 related: [spring-bean-lifecycle-beanpostprocessor, spring-jdk-dynamic-proxy-vs-cglib]

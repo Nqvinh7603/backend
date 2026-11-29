@@ -2,7 +2,8 @@
 title: "When do you choose session cookies vs JWT, and are sessions really hard to scale?"
 level: mid
 access: free
-order: 60
+order: 220
+subtopic: sessions-tokens
 tags: [session, jwt, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, refresh-token-rotation-reuse-detection]

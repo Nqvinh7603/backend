@@ -2,7 +2,8 @@
 title: "How does ACID differ from BASE, what does CAP say, and why is \"MySQL is CA\" wrong?"
 level: senior
 access: pro
-order: 1230
+order: 720
+subtopic: choose-database
 tags: [acid, cap, consistency, distributed-db]
 posts: [chon-database-sql-nosql-newsql]
 related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, database-failover-backup-pitr]

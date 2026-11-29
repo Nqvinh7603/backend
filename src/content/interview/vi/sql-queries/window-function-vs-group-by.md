@@ -2,7 +2,8 @@
 title: "Window function khác GROUP BY thế nào? ROW_NUMBER, RANK, DENSE_RANK khác nhau ra sao?"
 level: junior
 access: free
-order: 200
+order: 310
+subtopic: window-cte-classics
 tags: [window-function, aggregation]
 posts: [cte-de-quy-window-function-va-bang-tam, bai-tap-sql-join-group-by]
 related: [sql-top-n-per-group, sql-second-highest-salary]

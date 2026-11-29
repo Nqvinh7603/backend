@@ -2,7 +2,8 @@
 title: "Design a notification system for 16 million messages a day over push, SMS and email?"
 level: senior
 access: pro
-order: 230
+order: 570
+subtopic: classic-designs
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]
 related: [overload-protection-traffic-spike, handling-technical-disagreement]

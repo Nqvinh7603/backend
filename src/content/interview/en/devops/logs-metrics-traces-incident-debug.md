@@ -2,7 +2,8 @@
 title: "How do logs, metrics and traces differ in role? An API is occasionally 5 seconds slow: which do you reach for first?"
 level: senior
 access: pro
-order: 240
+order: 640
+subtopic: observability
 tags: [observability, tracing, metrics, logging]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blue-green-vs-canary-deployment]

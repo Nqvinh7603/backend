@@ -2,7 +2,8 @@
 title: "Khi dữ liệu thay đổi, nên update hay xoá key cache, và ghi DB trước hay xoá cache trước?"
 level: mid
 access: free
-order: 60
+order: 210
+subtopic: cache-failures
 tags: [invalidation, consistency]
 posts: [cache-aside-va-invalidation]
 related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies]

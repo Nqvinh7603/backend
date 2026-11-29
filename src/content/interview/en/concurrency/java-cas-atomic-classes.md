@@ -2,7 +2,8 @@
 title: "What is CAS? How do the Atomic classes work, and how do they differ from volatile?"
 level: mid
 access: free
-order: 70
+order: 240
+subtopic: shared-state
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]
 related: [java-race-condition, volatile-happens-before, synchronized-vs-reentrantlock]

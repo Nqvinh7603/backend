@@ -2,7 +2,8 @@
 title: "Thiết kế giữ chỗ/đặt vé sao cho không bao giờ bán một ghế cho hai người khi đồng thời?"
 level: senior
 access: pro
-order: 130
+order: 350
+subtopic: concurrency-control
 tags: [booking, concurrency, system-design]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, orm-va-jpa-phan-2]
 related: [check-then-act-race-get-or-create, select-for-update-skip-locked, database-deadlock-prevention, double-entry-ledger-design]

@@ -2,7 +2,8 @@
 title: "Replication, Sentinel và Redis Cluster hoạt động thế nào, khi nào chọn cái nào?"
 level: senior
 access: pro
-order: 180
+order: 510
+subtopic: redis-ops
 tags: [redis, replication, sentinel, cluster]
 posts: [redis-persistence-replication-cluster]
 related: [redis-persistence-rdb-aof, redis-lock-fencing-token, redis-latency-hot-key-big-key]

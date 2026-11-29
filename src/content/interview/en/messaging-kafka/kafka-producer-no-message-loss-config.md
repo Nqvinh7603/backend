@@ -2,7 +2,8 @@
 title: "acks=0/1/all, retries and the idempotent producer: how do you configure Kafka to neither lose nor duplicate messages?"
 level: mid
 access: free
-order: 110
+order: 320
+subtopic: producer
 tags: [kafka, producer, acks, idempotence]
 posts: [kafka-vi-sao-nhanh-va-ben, kafka-dual-write-exactly-once-va-thu-tu, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-isr-high-watermark-durability, kafka-offset-commit-strategies, kafka-transactions-exactly-once]

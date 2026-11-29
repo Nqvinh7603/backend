@@ -2,7 +2,8 @@
 title: "Ước lượng xong 30K QPS đọc, bạn ra quyết định thiết kế gì tiếp theo?"
 level: senior
 access: pro
-order: 70
+order: 230
+subtopic: estimation
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, design-url-shortener]

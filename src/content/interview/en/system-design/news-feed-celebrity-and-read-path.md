@@ -2,7 +2,8 @@
 title: "News feed: what happens when a celebrity with 100 million followers posts, and how do you read a feed under 100 ms?"
 level: senior
 access: pro
-order: 220
+order: 560
+subtopic: classic-designs
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-fan-out-on-write-vs-read]

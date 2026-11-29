@@ -3,6 +3,7 @@ title: "When should you use an in-JVM local cache instead of (or alongside) Redi
 level: senior
 access: pro
 order: 150
+subtopic: cache-basics
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalanche-breakdown]

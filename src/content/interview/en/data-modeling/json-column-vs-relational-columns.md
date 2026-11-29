@@ -2,7 +2,8 @@
 title: "When should an attribute go into a JSON column, and when into real columns or tables?"
 level: senior
 access: pro
-order: 1190
+order: 240
+subtopic: schema-patterns
 tags: [json, jsonb, schema, gin-index]
 posts: [json-ddl-online-kieu-du-lieu-va-view, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [sql-data-types-money-int-varchar, multi-language-content-schema, online-ddl-schema-migration-production]

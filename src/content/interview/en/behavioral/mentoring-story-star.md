@@ -2,7 +2,8 @@
 title: "Tell me about a time you mentored someone. How do you know your mentoring works?"
 level: senior
 access: pro
-order: 70
+order: 540
+subtopic: people
 tags: [mentoring, star, growth]
 posts: [mentoring-cho-senior-engineer]
 related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-technical-disagreement]

@@ -2,7 +2,8 @@
 title: "What are entities, value objects and aggregates in DDD, and how do you draw aggregate boundaries?"
 level: mid
 access: free
-order: 310
+order: 710
+subtopic: ddd
 tags: [ddd, aggregate, value-object]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, domain-model-vs-jpa-entity]

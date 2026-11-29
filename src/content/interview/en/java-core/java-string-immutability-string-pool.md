@@ -2,7 +2,8 @@
 title: "Why is String immutable? What is the string pool, and how many objects does new String(\"abc\") create?"
 level: junior
 access: free
-order: 100
+order: 320
+subtopic: strings-equality
 tags: [string, immutability, memory]
 posts: [wrapper-bigdecimal-va-string]
 related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals, java-immutable-class-design]

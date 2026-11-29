@@ -2,7 +2,8 @@
 title: "How do merge and rebase differ? When should you squash, and when is force pushing safe?"
 level: mid
 access: free
-order: 20
+order: 150
+subtopic: git
 tags: [git, merge, rebase]
 posts: [git-branching-merge-rebase]
 related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflow]

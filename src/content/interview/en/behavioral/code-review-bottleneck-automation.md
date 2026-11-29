@@ -2,7 +2,8 @@
 title: "How do you keep code review from becoming a bottleneck or a fight about formatting?"
 level: senior
 access: pro
-order: 30
+order: 230
+subtopic: code-review
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]

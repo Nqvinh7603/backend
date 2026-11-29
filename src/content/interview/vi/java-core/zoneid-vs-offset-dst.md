@@ -2,7 +2,8 @@
 title: "Offset khác ZoneId thế nào? Vì sao plusDays(1) khác cộng 24 giờ?"
 level: mid
 access: pro
-order: 1120
+order: 930
+subtopic: date-time
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system]

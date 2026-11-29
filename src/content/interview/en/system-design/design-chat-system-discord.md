@@ -2,7 +2,8 @@
 title: "Design a Discord-like chat: storing messages, keeping order, and fan-out to a channel with 100K online users?"
 level: senior
 access: pro
-order: 200
+order: 540
+subtopic: classic-designs
 tags: [classic-design, chat, cassandra, fan-out]
 posts: [thiet-ke-he-thong-chat-discord, pet-project-thuc-hanh]
 related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]

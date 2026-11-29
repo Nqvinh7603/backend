@@ -2,7 +2,8 @@
 title: "Đo và giảm độ phức tạp của code thế nào? DRY có phải lúc nào cũng đúng?"
 level: mid
 access: pro
-order: 250
+order: 520
+subtopic: clean-code
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [clean-code-naming-and-functions, srp-and-interface-segregation, refactoring-legacy-code-safely]

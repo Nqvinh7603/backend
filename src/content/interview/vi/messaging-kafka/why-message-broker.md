@@ -2,7 +2,8 @@
 title: "Message broker là gì, giải quyết vấn đề gì và phải trả giá gì khi thêm vào hệ thống?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: messaging-basics
 tags: [message-broker, async, architecture]
 posts: [message-broker-va-cach-chon]
 related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messaging-delivery-semantics]

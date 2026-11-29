@@ -2,7 +2,8 @@
 title: "Chọn log level thế nào, vì sao log ra stdout trong container và structured logging lợi gì?"
 level: junior
 access: free
-order: 100
+order: 610
+subtopic: observability
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twelve-factor-app-spring-boot]

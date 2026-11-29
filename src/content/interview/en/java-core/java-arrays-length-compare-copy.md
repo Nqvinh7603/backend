@@ -2,7 +2,8 @@
 title: "Java arrays: how do length, length() and size() differ? What is a shallow copy, and how are 2D arrays stored?"
 level: mid
 access: free
-order: 110
+order: 270
+subtopic: types-operators
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]
 related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]

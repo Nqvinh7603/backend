@@ -2,7 +2,8 @@
 title: "What is hybrid search, and why fuse results with Reciprocal Rank Fusion?"
 level: mid
 access: free
-order: 230
+order: 320
+subtopic: rag-search
 tags: [hybrid-search, rrf, full-text-search, vector-search]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]

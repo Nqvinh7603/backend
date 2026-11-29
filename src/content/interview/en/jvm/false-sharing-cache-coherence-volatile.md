@@ -2,7 +2,8 @@
 title: "CPUs already have cache coherence, so why does Java still need volatile? What is false sharing?"
 level: senior
 access: pro
-order: 120
+order: 240
+subtopic: os-under-jvm
 tags: [cpu-cache, volatile, memory-model, performance]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting]

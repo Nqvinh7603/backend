@@ -2,7 +2,8 @@
 title: "What does @SpringBootApplication consist of? How is a starter different from auto-configuration?"
 level: junior
 access: free
-order: 70
+order: 210
+subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration]

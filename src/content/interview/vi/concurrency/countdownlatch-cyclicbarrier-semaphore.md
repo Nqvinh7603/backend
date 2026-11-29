@@ -2,7 +2,8 @@
 title: "CountDownLatch, CyclicBarrier và Semaphore khác nhau thế nào? Cho ví dụ ở backend?"
 level: mid
 access: free
-order: 90
+order: 320
+subtopic: thread-pools
 tags: [synchronizer, semaphore, latch]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, completablefuture-vs-future]

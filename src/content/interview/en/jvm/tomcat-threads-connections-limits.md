@@ -2,7 +2,8 @@
 title: "Tomcat has 200 threads by default: what happens to request 201 and connection 9,000?"
 level: senior
 access: pro
-order: 110
+order: 340
+subtopic: production-troubleshooting
 tags: [tomcat, thread-pool, connections, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-open-files, java-high-cpu-hang-troubleshooting]

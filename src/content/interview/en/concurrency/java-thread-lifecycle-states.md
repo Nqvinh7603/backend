@@ -2,7 +2,8 @@
 title: "What states can a Java thread be in? How does start() differ from run()?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: thread-basics
 tags: [thread, lifecycle]
 posts: [thread-va-concurrency-co-ban]
 related: [process-vs-thread-java, synchronized-how-it-works, interruptedexception-handling]

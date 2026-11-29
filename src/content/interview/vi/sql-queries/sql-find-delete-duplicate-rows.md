@@ -2,7 +2,8 @@
 title: "Tìm và xoá dòng trùng, giữ lại một dòng, rồi chặn trùng về sau thế nào?"
 level: mid
 access: pro
-order: 190
+order: 350
+subtopic: window-cte-classics
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, database-constraints-vs-app-validation, add-index-on-large-production-table]

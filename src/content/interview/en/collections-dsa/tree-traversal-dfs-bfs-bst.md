@@ -2,7 +2,8 @@
 title: "How do DFS and BFS on a tree differ, and why does an inorder traversal of a BST come out sorted?"
 level: junior
 access: free
-order: 110
+order: 540
+subtopic: algorithms
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]
 related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-case-stack-overflow]

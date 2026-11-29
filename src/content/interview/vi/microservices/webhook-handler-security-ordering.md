@@ -2,7 +2,8 @@
 title: "Webhook khác polling thế nào, và handler webhook cần chống trùng, giả mạo, lệch thứ tự ra sao?"
 level: mid
 access: pro
-order: 120
+order: 730
+subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]
 related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter]

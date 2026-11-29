@@ -2,7 +2,8 @@
 title: "Cần sắp xếp file 100 GB trên máy chỉ có 8 GB RAM thì làm thế nào?"
 level: senior
 access: pro
-order: 250
+order: 620
+subtopic: design-problems
 tags: [sorting, external-sort, big-data]
 posts: [thuat-toan-co-ban-phan-2]
 related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]

@@ -2,7 +2,8 @@
 title: "REST API nên trả status code nào cho tạo mới, xoá, lỗi xác thực và lỗi server?"
 level: junior
 access: free
-order: 40
+order: 220
+subtopic: rest-design
 tags: [http, status-code, rest]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot]
 related: [http-methods-get-post-put-delete, spring-api-error-response-design, async-job-202-accepted-rest]

@@ -2,7 +2,8 @@
 title: "What is LTS and which Java version should a new project use? How do OpenJDK, Oracle JDK, Temurin and Corretto differ?"
 level: mid
 access: pro
-order: 290
+order: 130
+subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
 related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch]

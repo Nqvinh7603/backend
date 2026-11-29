@@ -2,7 +2,8 @@
 title: "Which Comparator mistakes cause bugs, like (a, b) -> a - b or the violates its general contract error?"
 level: mid
 access: pro
-order: 160
+order: 330
+subtopic: sorting-comparing
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]
 related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashmap-treeset]

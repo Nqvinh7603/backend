@@ -2,7 +2,8 @@
 title: "Exception ném trong một thread của executor hoặc trong method @Async thì đi đâu?"
 level: senior
 access: pro
-order: 320
+order: 540
+subtopic: exceptions
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]
 related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions, java-race-condition]

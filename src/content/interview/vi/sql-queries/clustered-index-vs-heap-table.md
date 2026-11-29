@@ -2,7 +2,8 @@
 title: "Clustered index là gì? Mô hình lưu trữ của InnoDB và PostgreSQL ảnh hưởng thế nào đến thiết kế index?"
 level: mid
 access: pro
-order: 340
+order: 450
+subtopic: indexes
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]
 related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, primary-key-vs-unique-key]

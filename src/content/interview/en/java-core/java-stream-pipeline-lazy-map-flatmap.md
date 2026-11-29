@@ -2,7 +2,8 @@
 title: "How does a Stream work: intermediate vs terminal operations, laziness, and map vs flatMap?"
 level: junior
 access: free
-order: 1020
+order: 730
+subtopic: lambda-streams
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce, heap-priorityqueue-top-k]

@@ -2,7 +2,8 @@
 title: "How do you define microservice boundaries, why should each service own its database, and what problems does that create?"
 level: mid
 access: free
-order: 20
+order: 130
+subtopic: boundaries
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration, sync-vs-async-service-communication]

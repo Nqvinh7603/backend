@@ -2,7 +2,8 @@
 title: "When should you partition a table, and what can break when partitioning orders by created_at?"
 level: senior
 access: pro
-order: 510
+order: 610
+subtopic: partition-sharding
 tags: [partitioning, scaling, postgresql]
 posts: [join-algorithm-va-partition, database-bai-tap-thu-vien]
 related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-table, join-algorithms-nested-loop-hash-merge]

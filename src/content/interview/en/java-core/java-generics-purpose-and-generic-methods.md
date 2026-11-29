@@ -2,7 +2,8 @@
 title: "What problem do generics solve? How does a generic class differ from a generic method?"
 level: junior
 access: free
-order: 1000
+order: 610
+subtopic: generics
 tags: [generics, type-safety]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-type-erasure-limitations]

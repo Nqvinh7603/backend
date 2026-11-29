@@ -2,7 +2,8 @@
 title: "@EventListener và @TransactionalEventListener khác nhau thế nào? Khi nào dùng Kafka thay Spring event?"
 level: mid
 access: pro
-order: 230
+order: 460
+subtopic: structural-behavioral-patterns
 tags: [spring, events, transaction, kafka]
 posts: [observer-pattern-va-spring-event]
 related: [observer-pattern-pitfalls, ddd-bounded-context-integration]

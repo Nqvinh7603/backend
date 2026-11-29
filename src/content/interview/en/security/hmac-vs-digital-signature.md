@@ -3,6 +3,7 @@ title: "How does HMAC differ from a plain hash and a digital signature, and why 
 level: mid
 access: free
 order: 140
+subtopic: foundations
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]
 related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-rotation]

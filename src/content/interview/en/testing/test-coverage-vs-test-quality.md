@@ -2,7 +2,8 @@
 title: "The team has 85% coverage but bugs still slip through. How do you assess the test suite?"
 level: senior
 access: pro
-order: 60
+order: 240
+subtopic: integration-tests
 tags: [coverage, mutation-testing, test-quality]
 posts: [unit-test-junit-5-va-mockito]
 related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]

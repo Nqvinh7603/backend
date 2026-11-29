@@ -2,7 +2,8 @@
 title: "Điều kiện để dùng binary search là gì, và những lỗi hay gặp khi cài đặt?"
 level: junior
 access: free
-order: 80
+order: 530
+subtopic: algorithms
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]
 related: [big-o-complexity, recursion-base-case-stack-overflow]

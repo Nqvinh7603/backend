@@ -2,7 +2,8 @@
 title: "How does a primary key differ from a unique key, and a key from an index?"
 level: junior
 access: free
-order: 30
+order: 120
+subtopic: sql-basics
 tags: [keys, constraints, index]
 posts: [index-ben-trong-b-tree-clustered-heap, database]
 related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table, uuid-vs-auto-increment-primary-key]

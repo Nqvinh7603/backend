@@ -2,7 +2,8 @@
 title: "Walk through the path of a request in Spring MVC via the DispatcherServlet?"
 level: mid
 access: free
-order: 150
+order: 450
+subtopic: web-mvc
 tags: [spring-mvc, dispatcherservlet, request-flow]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-controller-vs-restcontroller, servlet-filter-vs-handlerinterceptor, spring-restcontrolleradvice-exception-handling]

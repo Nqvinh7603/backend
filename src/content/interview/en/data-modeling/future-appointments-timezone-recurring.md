@@ -2,7 +2,8 @@
 title: "How do you store future appointments and recurring events for a multi-country app?"
 level: senior
 access: pro
-order: 1200
+order: 330
+subtopic: time-data
 tags: [date-time, timezone, scheduling]
 posts: [luu-ngay-gio-trong-database-va-json, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson]

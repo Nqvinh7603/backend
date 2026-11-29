@@ -2,7 +2,8 @@
 title: "Trong Elasticsearch, must khác filter thế nào, khi nào dùng nested, và vì sao ghi xong chưa tìm thấy ngay?"
 level: mid
 access: pro
-order: 1180
+order: 820
+subtopic: elasticsearch
 tags: [elasticsearch, query, mapping]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsearch]

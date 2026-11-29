@@ -2,7 +2,8 @@
 title: "CQRS là gì, khi nào đáng dùng và khi nào là thừa?"
 level: mid
 access: free
-order: 260
+order: 230
+subtopic: communication
 tags: [cqrs, read-model, eventual-consistency]
 posts: [microservices-ranh-gioi-service, replication-primary-replica-va-tach-doc-ghi]
 related: [event-driven-architecture-pros-cons, sync-vs-async-service-communication, read-your-writes-replica-routing-spring]

@@ -2,7 +2,8 @@
 title: "What are the equals and hashCode contracts? Why must you override hashCode when you override equals?"
 level: mid
 access: pro
-order: 240
+order: 340
+subtopic: strings-equality
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]
 related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point]

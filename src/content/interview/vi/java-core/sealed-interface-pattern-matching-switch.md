@@ -2,7 +2,8 @@
 title: "Sealed interface và pattern matching cho switch (Java 21) giải quyết vấn đề gì?"
 level: mid
 access: free
-order: 1090
+order: 460
+subtopic: classes-enums-records
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
 related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]

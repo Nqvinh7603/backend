@@ -2,7 +2,8 @@
 title: "Describe how an inner class or lambda can cause a memory leak in a backend, and how you would find it?"
 level: senior
 access: pro
-order: 340
+order: 480
+subtopic: classes-enums-records
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]
 related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final, java-stack-vs-heap-memory]

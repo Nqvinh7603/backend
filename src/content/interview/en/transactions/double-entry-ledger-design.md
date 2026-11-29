@@ -2,7 +2,8 @@
 title: "How do you design a double-entry ledger for a payment or booking system?"
 level: senior
 access: pro
-order: 180
+order: 360
+subtopic: concurrency-control
 tags: [ledger, money, data-modeling]
 posts: [dat-ve-may-bay-booking-ledger-lich-su]
 related: [concurrent-seat-booking-no-double-sell, optimistic-locking-version-column]

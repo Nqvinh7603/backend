@@ -2,7 +2,8 @@
 title: "How does an API gateway differ from a load balancer, and how do they work together?"
 level: mid
 access: free
-order: 290
+order: 430
+subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]
 posts: [spring-cloud-config-discovery-gateway, reverse-proxy-nginx-routing]
 related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-proxy-vs-forward-proxy]

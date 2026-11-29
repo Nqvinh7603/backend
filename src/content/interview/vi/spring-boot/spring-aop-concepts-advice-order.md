@@ -2,7 +2,8 @@
 title: "AOP trong Spring là gì? Các loại advice chạy theo thứ tự nào và nhiều aspect thì cái nào chạy trước?"
 level: mid
 access: pro
-order: 110
+order: 310
+subtopic: aop-proxy
 tags: [aop, aspect, advice]
 posts: [spring-aop-proxy-advice-va-bean-post-processor]
 related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollback-rules]

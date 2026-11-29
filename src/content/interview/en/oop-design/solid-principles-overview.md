@@ -2,7 +2,8 @@
 title: "What is SOLID and why does it matter in day-to-day work?"
 level: junior
 access: free
-order: 100
+order: 210
+subtopic: solid
 tags: [solid, design-principles]
 posts: [solid-voi-vi-du-java]
 related: [srp-and-interface-segregation, open-closed-principle, liskov-substitution-principle, dependency-inversion-vs-injection]

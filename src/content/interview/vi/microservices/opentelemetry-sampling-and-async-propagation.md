@@ -2,7 +2,8 @@
 title: "Với OpenTelemetry, bạn chọn head hay tail sampling, giữ trace qua Kafka thế nào và kiểm soát chi phí ra sao?"
 level: senior
 access: pro
-order: 210
+order: 620
+subtopic: tracing
 tags: [opentelemetry, sampling, tracing, kafka]
 posts: [distributed-tracing-opentelemetry]
 related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]

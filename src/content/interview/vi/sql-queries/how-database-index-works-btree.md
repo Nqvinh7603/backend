@@ -2,7 +2,8 @@
 title: "Index là gì, vì sao làm truy vấn nhanh hơn, và vì sao database dùng B+tree?"
 level: junior
 access: free
-order: 300
+order: 410
+subtopic: indexes
 tags: [index, b-tree]
 posts: [database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, clustered-index-vs-heap-table]

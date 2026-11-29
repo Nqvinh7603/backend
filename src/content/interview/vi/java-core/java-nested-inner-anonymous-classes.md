@@ -2,7 +2,8 @@
 title: "Static nested class, inner class, local class và anonymous class khác nhau thế nào?"
 level: junior
 access: free
-order: 150
+order: 430
+subtopic: classes-enums-records
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]
 related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, java-immutable-class-design]

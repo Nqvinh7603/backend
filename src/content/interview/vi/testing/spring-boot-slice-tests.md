@@ -2,7 +2,8 @@
 title: "@WebMvcTest, @DataJpaTest khác @SpringBootTest thế nào, và @MockitoBean khác @Mock ra sao?"
 level: mid
 access: pro
-order: 40
+order: 210
+subtopic: integration-tests
 tags: [spring-boot, slice-test, mockito]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, mock-stub-spy-mockito]

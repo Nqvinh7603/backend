@@ -2,7 +2,8 @@
 title: "What is a CDN, how does it work, and what does it do for a system?"
 level: junior
 access: free
-order: 280
+order: 420
+subtopic: building-blocks
 tags: [cdn, edge, caching]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overload-protection-traffic-spike]

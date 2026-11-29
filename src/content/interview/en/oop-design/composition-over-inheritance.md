@@ -2,7 +2,8 @@
 title: "What does \"favor composition over inheritance\" mean? Give an example of inheritance causing harm?"
 level: senior
 access: free
-order: 90
+order: 180
+subtopic: oop-basics
 tags: [oop, composition, inheritance]
 posts: [ke-thua-dong-goi-va-da-hinh, template-method-va-composition, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-pillars-java]

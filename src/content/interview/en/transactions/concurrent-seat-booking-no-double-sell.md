@@ -2,7 +2,8 @@
 title: "How do you design seat holds/booking so a seat is never sold twice under concurrency?"
 level: senior
 access: pro
-order: 130
+order: 350
+subtopic: concurrency-control
 tags: [booking, concurrency, system-design]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, orm-va-jpa-phan-2]
 related: [check-then-act-race-get-or-create, select-for-update-skip-locked, database-deadlock-prevention, double-entry-ledger-design]

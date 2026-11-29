@@ -2,7 +2,8 @@
 title: "JOIN gây fan-out làm SUM/COUNT sai là gì, và xử lý thế nào?"
 level: mid
 access: pro
-order: 150
+order: 260
+subtopic: joins-subqueries
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-denormalize-sql-schema]

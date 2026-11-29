@@ -2,7 +2,8 @@
 title: "How do you decide on and add an index (even unique) to a 200-million-row production table?"
 level: senior
 access: pro
-order: 370
+order: 480
+subtopic: indexes
 tags: [index, production, migration]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-query-investigation-sql]

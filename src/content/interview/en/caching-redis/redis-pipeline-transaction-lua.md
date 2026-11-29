@@ -2,7 +2,8 @@
 title: "How do pipelining, MULTI/EXEC and Lua scripts differ in Redis?"
 level: mid
 access: free
-order: 90
+order: 360
+subtopic: redis-core
 tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-distributed-lock-basics]

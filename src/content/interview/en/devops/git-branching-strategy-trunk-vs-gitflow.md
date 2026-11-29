@@ -2,7 +2,8 @@
 title: "Git Flow or trunk-based development? How do you pick a branching strategy for a team?"
 level: mid
 access: free
-order: 120
+order: 170
+subtopic: git
 tags: [git, branching, trunk-based]
 posts: [git-branching-merge-rebase, ci-cd-pipeline-cho-backend, git]
 related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-canary-deployment]

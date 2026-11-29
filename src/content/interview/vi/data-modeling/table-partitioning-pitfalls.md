@@ -2,7 +2,8 @@
 title: "Khi nào nên partition bảng, và partition bảng orders theo created_at thì những gì có thể hỏng?"
 level: senior
 access: pro
-order: 510
+order: 610
+subtopic: partition-sharding
 tags: [partitioning, scaling, postgresql]
 posts: [join-algorithm-va-partition, database-bai-tap-thu-vien]
 related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-table, join-algorithms-nested-loop-hash-merge]

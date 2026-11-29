@@ -2,7 +2,8 @@
 title: "Thiết kế job xử lý hàng triệu bản ghi trên nhiều worker thế nào, và lease hết hạn giữa chừng thì sao?"
 level: senior
 access: pro
-order: 200
+order: 520
+subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]
 related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems]

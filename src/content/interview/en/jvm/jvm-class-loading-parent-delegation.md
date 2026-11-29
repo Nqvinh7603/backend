@@ -2,7 +2,8 @@
 title: "How is a class loaded? What is the parent delegation model and why is it needed?"
 level: mid
 access: pro
-order: 40
+order: 120
+subtopic: jvm-internals
 tags: [classloader, class-loading]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]

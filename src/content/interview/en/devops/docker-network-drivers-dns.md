@@ -2,7 +2,8 @@
 title: "What is a Docker network? How do containers reach each other by name, and which network types exist?"
 level: junior
 access: free
-order: 290
+order: 250
+subtopic: docker
 tags: [docker, network, dns]
 posts: [docker-cho-spring-boot]
 related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-virtual-machine]

@@ -2,7 +2,8 @@
 title: "Vì sao mọi lời gọi ra ngoài cần timeout, và retry với backoff, jitter thế nào cho đúng?"
 level: junior
 access: free
-order: 70
+order: 310
+subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
 related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems]

@@ -2,7 +2,8 @@
 title: "What is a cache TTL? What goes wrong when it is too short or too long, and how do you choose it?"
 level: mid
 access: pro
-order: 45
+order: 130
+subtopic: cache-basics
 tags: [cache, ttl, stale-data, stampede]
 posts: [cache-aside-va-invalidation, su-co-cache-avalanche-breakdown-penetration]
 related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invalidation-delete-vs-update, cache-aside-pattern]

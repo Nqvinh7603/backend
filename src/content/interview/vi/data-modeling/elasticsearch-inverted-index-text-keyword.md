@@ -2,7 +2,8 @@
 title: "Inverted index trong Elasticsearch là gì, text khác keyword thế nào?"
 level: junior
 access: free
-order: 1040
+order: 810
+subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyzer-shard-count]

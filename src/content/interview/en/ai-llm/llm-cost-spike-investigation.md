@@ -2,7 +2,8 @@
 title: "The LLM bill went from 1,200 USD to 9,800 USD in a month and nobody can name the endpoint. How do you investigate and prevent it next time?"
 level: senior
 access: pro
-order: 270
+order: 240
+subtopic: cost-observability
 tags: [llm, cost, observability, incident]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regression-ci-gate-and-model-alias]

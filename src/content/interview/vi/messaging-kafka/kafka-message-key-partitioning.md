@@ -2,7 +2,8 @@
 title: "Kafka chọn partition cho record thế nào, và thay đổi số partition của topic đang chạy có vấn đề gì?"
 level: junior
 access: pro
-order: 60
+order: 220
+subtopic: kafka-core
 tags: [kafka, partitioning, message-key]
 posts: [kafka-producer-ben-trong, kafka-vi-sao-nhanh-va-ben, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partition-count-sizing]

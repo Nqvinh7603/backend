@@ -2,7 +2,8 @@
 title: "Commit offset trong Kafka thế nào cho đúng: auto-commit có an toàn không, auto.offset.reset dùng khi nào?"
 level: mid
 access: pro
-order: 120
+order: 410
+subtopic: consumer
 tags: [kafka, consumer, offset-commit]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-consumer-group-rebalance-va-liveness]
 related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consumer-liveness-max-poll]

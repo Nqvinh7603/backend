@@ -2,7 +2,8 @@
 title: "What is a database deadlock, and how do you prevent and handle it?"
 level: mid
 access: pro
-order: 70
+order: 230
+subtopic: database-locks
 tags: [deadlock, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi, optimistic-va-pessimistic-locking]
 related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, concurrent-seat-booking-no-double-sell]

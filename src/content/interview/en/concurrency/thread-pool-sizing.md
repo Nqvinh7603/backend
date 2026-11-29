@@ -2,7 +2,8 @@
 title: "How do you choose the size and configuration of a production thread pool?"
 level: mid
 access: pro
-order: 110
+order: 330
+subtopic: thread-pools
 tags: [thread-pool, performance, capacity]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread]
 related: [executorservice-thread-pool-basics, java-virtual-threads, process-vs-thread-java]

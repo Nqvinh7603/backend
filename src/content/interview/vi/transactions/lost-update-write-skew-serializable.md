@@ -2,7 +2,8 @@
 title: "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?"
 level: senior
 access: pro
-order: 40
+order: 140
+subtopic: acid-isolation
 tags: [lost-update, write-skew, serializable, retry]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]

@@ -2,7 +2,8 @@
 title: "Mười phút đầu của vòng system design, bạn làm gì với một đề bài mơ hồ?"
 level: junior
 access: free
-order: 20
+order: 110
+subtopic: approach
 tags: [interview-process, requirements]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
 related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-downtime, defend-design-trade-offs-in-interview]

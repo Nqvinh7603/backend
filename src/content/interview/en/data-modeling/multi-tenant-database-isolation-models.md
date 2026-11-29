@@ -2,7 +2,8 @@
 title: "Multi-tenant data design: shared tables with tenant_id, a schema per tenant, or a database per tenant?"
 level: senior
 access: pro
-order: 1280
+order: 440
+subtopic: domain-cases
 tags: [multi-tenant, saas, data-isolation]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view]

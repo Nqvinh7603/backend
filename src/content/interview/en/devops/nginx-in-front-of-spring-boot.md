@@ -2,7 +2,8 @@
 title: "Why put Nginx in front of Spring Boot instead of exposing the application to the Internet directly?"
 level: junior
 access: free
-order: 250
+order: 520
+subtopic: proxy
 tags: [nginx, reverse-proxy, tls, spring-boot]
 posts: [reverse-proxy-nginx-routing, docker-cho-spring-boot]
 related: [reverse-proxy-vs-forward-proxy]

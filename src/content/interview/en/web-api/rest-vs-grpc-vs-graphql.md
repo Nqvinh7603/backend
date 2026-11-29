@@ -2,7 +2,8 @@
 title: "When would you choose gRPC or GraphQL over REST?"
 level: senior
 access: pro
-order: 200
+order: 330
+subtopic: protocols
 tags: [grpc, graphql, rest, protobuf]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-breaking-changes]

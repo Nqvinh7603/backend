@@ -2,7 +2,8 @@
 title: "Khi review một PR backend, bạn nhìn vào những gì ngoài việc code chạy đúng?"
 level: mid
 access: pro
-order: 20
+order: 220
+subtopic: code-review
 tags: [code-review, quality]
 posts: [code-review-hieu-qua, code-review-bat-dong-va-review-mau]
 related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer, handling-technical-disagreement]

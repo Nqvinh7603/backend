@@ -2,7 +2,8 @@
 title: "How do you commit Kafka offsets correctly: is auto-commit safe, and when does auto.offset.reset apply?"
 level: mid
 access: pro
-order: 120
+order: 410
+subtopic: consumer
 tags: [kafka, consumer, offset-commit]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-consumer-group-rebalance-va-liveness]
 related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consumer-liveness-max-poll]

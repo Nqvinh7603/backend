@@ -2,7 +2,8 @@
 title: "How do you design centralized logging for hundreds of microservices, and what do you do when Elasticsearch fills up?"
 level: senior
 access: pro
-order: 230
+order: 630
+subtopic: observability
 tags: [logging, elk, observability, architecture]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-metrics-traces-incident-debug]

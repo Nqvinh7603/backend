@@ -2,7 +2,8 @@
 title: "What is reflection, what do frameworks use it for, and what are its downsides?"
 level: mid
 access: pro
-order: 1100
+order: 810
+subtopic: reflection-annotations
 tags: [reflection, framework]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs-cglib]

@@ -2,7 +2,8 @@
 title: "Cache penetration là gì, cache null và Bloom filter giải quyết nó thế nào?"
 level: mid
 access: free
-order: 80
+order: 230
+subtopic: cache-failures
 tags: [cache-penetration, bloom-filter]
 posts: [su-co-cache-avalanche-breakdown-penetration, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-avalanche-breakdown, redis-distributed-rate-limiter]

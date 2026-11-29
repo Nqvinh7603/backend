@@ -2,7 +2,8 @@
 title: "Không ai đổi prompt hay code nhưng bản đánh giá đêm qua giảm từ 94% xuống 90%, riêng slice câu không dấu giảm 91% xuống 64%. Bạn chẩn đoán và đặt cổng CI thế nào?"
 level: senior
 access: pro
-order: 310
+order: 430
+subtopic: testing-llm
 tags: [llm-evaluation, ci, regression-test, model-versioning]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-spike-investigation]

@@ -2,7 +2,8 @@
 title: "Hoá đơn LLM tăng từ 1.200 USD lên 9.800 USD trong một tháng và không ai chỉ ra được endpoint nào. Bạn điều tra và phòng lần sau thế nào?"
 level: senior
 access: pro
-order: 270
+order: 240
+subtopic: cost-observability
 tags: [llm, cost, observability, incident]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regression-ci-gate-and-model-alias]

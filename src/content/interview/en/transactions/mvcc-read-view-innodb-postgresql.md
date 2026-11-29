@@ -2,7 +2,8 @@
 title: "How does MVCC work in InnoDB and PostgreSQL, and when is a read view created?"
 level: mid
 access: pro
-order: 30
+order: 130
+subtopic: acid-isolation
 tags: [mvcc, innodb, postgresql, vacuum]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking]
 related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transaction, acid-transaction-properties]

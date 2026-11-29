@@ -2,7 +2,8 @@
 title: "Vì sao nên xử lý lỗi bằng @RestControllerAdvice thay vì try-catch trong từng controller?"
 level: junior
 access: free
-order: 170
+order: 440
+subtopic: web-mvc
 tags: [error-handling, controller-advice, validation]
 posts: [xu-ly-loi-spring-boot]
 related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor, transactional-self-invocation-rollback-rules]

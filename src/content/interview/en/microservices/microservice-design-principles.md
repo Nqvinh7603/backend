@@ -2,7 +2,8 @@
 title: "Which principles do you follow when designing microservices?"
 level: junior
 access: free
-order: 240
+order: 120
+subtopic: boundaries
 tags: [microservices, cohesion, coupling, design-principles]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, monolith-vs-microservices-tradeoffs, ddd-bounded-context-integration]

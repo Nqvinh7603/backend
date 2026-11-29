@@ -2,7 +2,8 @@
 title: "Thiết kế bộ đếm like/view cho hàng triệu QPS thế nào?"
 level: senior
 access: pro
-order: 160
+order: 460
+subtopic: redis-patterns
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases-data-structures]

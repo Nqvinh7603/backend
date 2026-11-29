@@ -2,7 +2,8 @@
 title: "Tách domain model khỏi entity JPA có đáng không?"
 level: senior
 access: pro
-order: 300
+order: 630
+subtopic: architecture
 tags: [architecture, jpa, domain-model]
 posts: [kien-truc-layered-hexagonal-clean]
 related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layered-architecture-entity-dto]

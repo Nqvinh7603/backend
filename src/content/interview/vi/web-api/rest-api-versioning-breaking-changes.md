@@ -2,7 +2,8 @@
 title: "Bạn versioning API thế nào và quản lý breaking change ra sao?"
 level: senior
 access: pro
-order: 190
+order: 270
+subtopic: rest-design
 tags: [versioning, api-design, compatibility]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-vs-dto-api-response]

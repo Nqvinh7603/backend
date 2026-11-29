@@ -2,7 +2,8 @@
 title: "Service Java trên production lên 100% CPU hoặc treo không trả lời, bạn điều tra thế nào?"
 level: senior
 access: pro
-order: 100
+order: 330
+subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-threads-connections-limits]

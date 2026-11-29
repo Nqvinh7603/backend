@@ -2,7 +2,8 @@
 title: "How would you raise a system's availability from 99.5% to 99.95%?"
 level: senior
 access: pro
-order: 130
+order: 350
+subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, cap-theorem-in-system-design]

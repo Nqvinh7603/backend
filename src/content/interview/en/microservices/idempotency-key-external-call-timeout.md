@@ -2,7 +2,8 @@
 title: "A create-transaction API call timed out: do you resend, and how do you claim idempotency keys around external calls?"
 level: senior
 access: pro
-order: 190
+order: 340
+subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
 related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn]

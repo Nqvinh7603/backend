@@ -2,7 +2,8 @@
 title: "Trang danh sách tìm kiếm bằng LIKE và phân trang chạy chậm khi bảng lớn, bạn xử lý thế nào?"
 level: senior
 access: pro
-order: 280
+order: 540
+subtopic: data-access
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering]

@@ -2,7 +2,8 @@
 title: "Is a Redis lock safe across failover or GC pauses, and what do Redlock and fencing tokens solve?"
 level: senior
 access: pro
-order: 190
+order: 440
+subtopic: redis-patterns
 tags: [distributed-lock, fencing-token, redlock]
 posts: [redis-distributed-lock-review]
 related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]

@@ -2,7 +2,8 @@
 title: "SOLID là gì và vì sao cần nó trong công việc hằng ngày?"
 level: junior
 access: free
-order: 100
+order: 210
+subtopic: solid
 tags: [solid, design-principles]
 posts: [solid-voi-vi-du-java]
 related: [srp-and-interface-segregation, open-closed-principle, liskov-substitution-principle, dependency-inversion-vs-injection]

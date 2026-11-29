@@ -2,7 +2,8 @@
 title: "A multi-tenant RAG bot quotes another branch's documents even though the prompt says “answer only within the user's permissions”. How do you fix it?"
 level: senior
 access: pro
-order: 200
+order: 340
+subtopic: rag-search
 tags: [rag, authorization, multi-tenant, pgvector]
 posts: [rag-postgresql-pgvector]
 related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]

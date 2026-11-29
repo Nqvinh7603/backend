@@ -2,7 +2,8 @@
 title: "User đổi /orders/123 thành /orders/124 và xem được đơn người khác: lỗi gì, sửa thế nào?"
 level: mid
 access: pro
-order: 100
+order: 420
+subtopic: authorization
 tags: [idor, authorization, owasp]
 posts: [tan-cong-web-va-owasp-top-10, phan-quyen-rbac-sso-va-oauth2]
 related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, owasp-top-10-spring-boot]

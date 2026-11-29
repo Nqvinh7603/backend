@@ -2,7 +2,8 @@
 title: "Khi nào service gọi nhau đồng bộ, khi nào bất đồng bộ qua message?"
 level: mid
 access: free
-order: 30
+order: 210
+subtopic: communication
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]
 related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering]

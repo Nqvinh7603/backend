@@ -2,7 +2,8 @@
 title: "Deadlock là gì, phát hiện và phòng tránh thế nào? Livelock, starvation khác gì?"
 level: mid
 access: free
-order: 80
+order: 250
+subtopic: shared-state
 tags: [deadlock, lock, thread-dump]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-vs-reentrantlock, synchronized-how-it-works, thread-pool-sizing]

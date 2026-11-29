@@ -2,7 +2,8 @@
 title: "How do mocks, stubs and spies differ when using Mockito?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: unit-tests
 tags: [mockito, mock, test-double]
 posts: [unit-test-junit-5-va-mockito]
 related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slice-tests]

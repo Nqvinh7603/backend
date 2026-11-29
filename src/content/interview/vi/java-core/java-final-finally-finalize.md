@@ -2,7 +2,8 @@
 title: "final, finally và finalize khác nhau thế nào? finally có luôn chạy không?"
 level: junior
 access: free
-order: 120
+order: 410
+subtopic: classes-enums-records
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]
 related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-exceptions, java-immutable-class-design]

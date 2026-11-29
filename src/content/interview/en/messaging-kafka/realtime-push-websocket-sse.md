@@ -2,7 +2,8 @@
 title: "How do polling, long polling, SSE and WebSocket differ, and how do you push realtime updates to a huge audience?"
 level: junior
 access: pro
-order: 40
+order: 140
+subtopic: messaging-basics
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull]

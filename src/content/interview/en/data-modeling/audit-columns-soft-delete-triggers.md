@@ -2,7 +2,8 @@
 title: "Audit columns, soft delete and triggers: how do you use them correctly?"
 level: mid
 access: pro
-order: 1080
+order: 210
+subtopic: schema-patterns
 tags: [data-modeling, soft-delete, audit, trigger]
 posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]
 related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics, jpa-inheritance-strategies]

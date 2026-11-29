@@ -2,7 +2,8 @@
 title: "Tách đọc ghi trong Spring Boot thế nào và đảm bảo read-your-writes khi đọc replica ra sao?"
 level: mid
 access: pro
-order: 1150
+order: 520
+subtopic: replication-ha
 tags: [replication, spring, read-your-writes]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, database-failover-backup-pitr]

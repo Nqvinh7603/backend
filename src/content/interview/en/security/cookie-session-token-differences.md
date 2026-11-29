@@ -2,7 +2,8 @@
 title: "How do cookies, sessions and tokens differ?"
 level: junior
 access: free
-order: 55
+order: 210
+subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, spa-token-storage-cookie-flags, csrf-protection-when-to-disable]

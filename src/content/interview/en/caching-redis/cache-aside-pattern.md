@@ -2,7 +2,8 @@
 title: "How does cache-aside work, and why does cache hit rate matter?"
 level: junior
 access: free
-order: 10
+order: 120
+subtopic: cache-basics
 tags: [cache-aside, hit-rate]
 posts: [cache-aside-va-invalidation]
 related: [cache-write-strategies, cache-invalidation-delete-vs-update, cache-db-consistency-race, spring-cache-cacheable-redis]

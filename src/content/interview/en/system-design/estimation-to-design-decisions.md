@@ -2,7 +2,8 @@
 title: "You estimated 30K read QPS. What design decisions come next?"
 level: senior
 access: pro
-order: 70
+order: 230
+subtopic: estimation
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, design-url-shortener]

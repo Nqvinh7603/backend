@@ -2,7 +2,8 @@
 title: "What is the dual write problem, and how do you publish an event after a DB write without divergence (transactional outbox, CDC)?"
 level: mid
 access: free
-order: 170
+order: 520
+subtopic: reliable-processing
 tags: [outbox, dual-write, cdc]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, message-broker-va-cach-chon, distributed-transaction-saga-2pc-outbox]
 related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-ordering-guarantees]

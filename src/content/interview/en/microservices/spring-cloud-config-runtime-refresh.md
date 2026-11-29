@@ -2,7 +2,8 @@
 title: "What does Spring Cloud consist of, and how do you safely change config at runtime across many services?"
 level: mid
 access: pro
-order: 60
+order: 260
+subtopic: communication
 tags: [spring-cloud, config-server, configuration]
 posts: [spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gateway]

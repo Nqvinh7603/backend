@@ -2,7 +2,8 @@
 title: "What is consumer lag, how do you measure it, and should you add consumers as soon as lag grows?"
 level: mid
 access: pro
-order: 150
+order: 440
+subtopic: consumer
 tags: [kafka, consumer-lag, monitoring]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-message-key-partitioning]

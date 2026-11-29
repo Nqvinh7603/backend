@@ -2,7 +2,8 @@
 title: "Mô tả một tình huống inner class hoặc lambda gây rò rỉ bộ nhớ trong backend, và cách bạn tìm ra nó?"
 level: senior
 access: pro
-order: 340
+order: 480
+subtopic: classes-enums-records
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]
 related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final, java-stack-vs-heap-memory]

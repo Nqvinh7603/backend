@@ -2,7 +2,8 @@
 title: "Functional interface là gì? Lambda và method reference dùng khi nào?"
 level: junior
 access: free
-order: 1010
+order: 710
+subtopic: lambda-streams
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]

@@ -2,7 +2,8 @@
 title: "How do PUT and PATCH differ, and how does that affect DTO design?"
 level: junior
 access: free
-order: 60
+order: 240
+subtopic: rest-design
 tags: [rest, http, dto]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring]
 related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, jpa-entity-vs-dto-api-response]

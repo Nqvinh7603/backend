@@ -2,7 +2,8 @@
 title: "What does HTTP/2 improve over HTTP/1.1, and what more does HTTP/3 solve?"
 level: mid
 access: free
-order: 130
+order: 150
+subtopic: http-network
 tags: [http2, http3, performance, protocol]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-calling-https-url]

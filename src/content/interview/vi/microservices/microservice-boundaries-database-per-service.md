@@ -2,7 +2,8 @@
 title: "Bạn xác định ranh giới microservice thế nào, vì sao mỗi service nên có database riêng, và cách đó sinh ra vấn đề gì?"
 level: mid
 access: free
-order: 20
+order: 130
+subtopic: boundaries
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration, sync-vs-async-service-communication]
