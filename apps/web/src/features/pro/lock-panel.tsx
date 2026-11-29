@@ -17,7 +17,7 @@ export const CHECKOUT_PATH = "/me/pro/";
 // Bảng mời Pro ở chỗ lẽ ra là đáp án (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code): vì sao khoá, Pro mở gì,
 // giá thấp nhất (kèm ưu đãi), nút "Mở khoá Pro" sang trang thanh toán và lối "Xin mở Pro miễn phí".
 // Không nói tới cấp độ câu: câu khoá hay mở là do cờ truy cập (free / pro) của từng câu.
-export function ProLockPanel({ locale, variant }: { locale: Locale; variant: "question" | "mock" | "review" | "runner" }) {
+export function ProLockPanel({ locale, variant }: { locale: Locale; variant: "question" | "mock" | "review" | "runner" | "sql" }) {
   const text = proStrings(locale);
   const { user } = useCurrentUser();
   const { status, setStatus } = useProStatus(locale, Boolean(user));
@@ -27,6 +27,7 @@ export function ProLockPanel({ locale, variant }: { locale: Locale; variant: "qu
     mock: { title: text.locked.mockTitle, body: text.locked.mockBody },
     review: { title: text.locked.reviewTitle, body: text.locked.reviewBody },
     runner: { title: text.locked.runnerTitle, body: text.locked.runnerBody },
+    sql: { title: text.locked.sqlTitle, body: text.locked.sqlBody },
   }[variant];
   const plan = status?.plans.length ? cheapestPlan(status.plans) : null;
   const request = status?.request;

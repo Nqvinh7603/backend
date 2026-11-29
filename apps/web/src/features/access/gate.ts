@@ -1,7 +1,7 @@
 // Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài và trang tác giả; lộ trình, Đọc theo chương,
-// Phỏng vấn, Mô phỏng, Bài tập và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
+// Phỏng vấn, Mô phỏng, Bài tập (cả /practice: Luyện code, Luyện SQL) và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
-export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/me", "/admin"] as const;
+export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin"] as const;
 // Màn xác thực: không tính vào hạn mức khách (proxy.ts), không lập chỉ mục.
 export const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"] as const;
 // Công khai nhưng không đáng lập chỉ mục: màn thao tác (huỷ đăng ký, ôn thẻ; trang có meta noindex) và dữ liệu JSON

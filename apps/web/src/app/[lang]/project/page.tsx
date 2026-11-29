@@ -5,6 +5,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { LabCount } from "@/features/labs/lab-progress";
 import { getLabPhases, PROJECT_INTRO_SLUG } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
+import { SqlPracticeCard } from "@/features/sql-practice/server/sql-practice-card";
 import { isLocale, localePath } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/project">): Promise<Metadata> {
@@ -26,6 +27,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
           {text.intro}
         </Link>
       </PageHeader>
+      <SqlPracticeCard locale={lang} />
       {phases.map((phase) => (
         <section key={phase.id} className="mt-10" aria-labelledby={phase.id}>
           <p className="text-meta text-muted-foreground tabular-nums">{text.phase(phase.number)}</p>
