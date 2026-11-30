@@ -6,7 +6,7 @@ order: 450
 subtopic: classes-enums-records
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]
-related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool]
+related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool, java-record-vs-class]
 ---
 
 ## Short answer
@@ -38,7 +38,7 @@ public record Order(String id, List<String> items, Instant createdAt) {
 }
 ```
 
-Without `List.copyOf`, the caller still holds the original list and `list.add(...)` changes the record.
+Without `List.copyOf`, the caller still holds the original list and `list.add(...)` changes the record. How records differ from normal classes, and whether they can be entities, is in [What is a record and how does it differ from a class](/en/interview/java-core/java-record-vs-class/).
 
 ## 3. How does `List.copyOf` differ from `unmodifiableList`?
 
@@ -50,13 +50,6 @@ Without `List.copyOf`, the caller still holds the original list and `list.add(..
 
 `java.time` types (`Instant`, `LocalDate`) are already immutable; no copy needed. The old `Date` is mutable and must be copied.
 
-## 4. How do records differ from hand-written classes?
-
-- They can't extend another class (they already extend `java.lang.Record`) and are always `final`.
-- No instance fields beyond the components.
-- Accessors are `id()`, not `getId()`.
-- In return: less code, fewer `equals` bugs.
-
 ## Summary
 
 - `private final` + no setters + `final` class + defensive copies + `withX`.
@@ -66,7 +59,6 @@ Without `List.copyOf`, the caller still holds the original list and `list.add(..
 
 ## Follow-up questions
 
-- **Can a record be a JPA entity?** Not a good fit: entities need a no-arg constructor, mutability and proxies. Records suit DTOs, value objects and projections.
 - **Does sharing an immutable object across threads need `volatile`?** No, thanks to the `final` field guarantee in the Java Memory Model (as long as `this` doesn't escape the constructor).
 - **Isn't creating a new object per change expensive?** Small objects are cheap for the young-generation GC; for large structures that change constantly, use a builder or a local mutable variable and freeze it at the end.
 - **Trap:** "All fields `final` means immutable." A `final` field pointing to a mutable object still exposes changeable state.

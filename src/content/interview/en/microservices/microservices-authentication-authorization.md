@@ -40,6 +40,7 @@ spring.security.oauth2.resourceserver.jwt:
 - **Forward the user's token**: simple, and B knows who is acting; but the token's `aud` must include B too, and the longer it lives the worse a leak is.
 - **Token exchange** (RFC 8693): A trades the user's token for a new token **just for B**, with a narrower scope.
 - **Client credentials**: background jobs and events with no user; A uses its own identity.
+- **mTLS** authenticates the service itself at the connection level and encrypts traffic, usually with certs issued by a service mesh; it complements user tokens rather than replacing them. mTLS vs API keys vs JWT is compared in [How do services authenticate each other](/en/interview/security/mtls-service-to-service-authentication/).
 
 ## 4. Where does fine-grained authorization live?
 

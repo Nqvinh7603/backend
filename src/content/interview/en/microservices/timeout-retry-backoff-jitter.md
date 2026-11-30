@@ -6,7 +6,7 @@ order: 310
 subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
-related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems]
+related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems, timeout-budget-sync-service-calls]
 ---
 
 ## Short answer
@@ -17,7 +17,7 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 - **Short connect timeout** (1–2 seconds): if you can't connect, you usually never will.
 - **Read timeout** from the other side's p99 plus a margin, not the 30–60-second default.
-- **An overall deadline** across retries, so users don't wait 3 × the timeout.
+- **An overall deadline** across retries, so users don't wait 3 × the timeout. Splitting the time budget across a whole service chain is covered in [Timeouts for a chain of synchronous services](/en/interview/web-api/timeout-budget-sync-service-calls/).
 
 ## 2. Which errors do you retry?
 

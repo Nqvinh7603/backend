@@ -6,7 +6,7 @@ order: 440
 subtopic: spring-security-oauth
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
-related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce]
+related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce, spring-security-jwt-login-end-to-end]
 ---
 
 ## Trả lời ngắn
@@ -20,28 +20,16 @@ Tối thiểu phải kiểm: **chữ ký với thuật toán và khoá cố đ�
 - **Claims**: `exp`, `nbf`, `iss`, `aud`; tuỳ trường hợp `typ` (`at+jwt`) để không nhận ID token làm access token.
 - **Test tự động** cho từng loại token hỏng: hết hạn, sai `aud`, sai chữ ký, `alg: none`.
 
-## 2. Cấu hình trong Spring Security?
+Trong Spring: ghim thuật toán bằng `NimbusJwtDecoder...jwsAlgorithm(RS256)` và thêm `JwtClaimValidator` cho `aud`. Bean `JwtDecoder` đầy đủ ở câu [JWT trong Spring Security từ đầu đến cuối](/interview/security/spring-security-jwt-login-end-to-end/).
 
-```java
-@Bean
-JwtDecoder jwtDecoder() {
-    NimbusJwtDecoder d = NimbusJwtDecoder.withIssuerLocation(issuer)
-        .jwsAlgorithm(SignatureAlgorithm.RS256).build();
-    d.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-        JwtValidators.createDefaultWithIssuer(issuer),
-        new JwtClaimValidator<List<String>>("aud", a -> a != null && a.contains("orders-api"))));
-    return d;
-}
-```
-
-## 3. Claim nào thành authority?
+## 2. Claim nào thành authority?
 
 - Mặc định `JwtGrantedAuthoritiesConverter` đọc `scope`/`scp`, tách theo dấu cách, thêm `SCOPE_` → `hasAuthority('SCOPE_orders.read')`.
-- Muốn `hasRole` với claim `roles`: `setAuthoritiesClaimName("roles")`, `setAuthorityPrefix("ROLE_")`.
+- Muốn `hasRole` với claim `roles`: đổi tên claim và prefix `ROLE_` trên converter.
 - **Đừng nhét role vào `scope`**: scope là quyền user uỷ cho client.
-- **Khi phát token**, đừng đổ nguyên `getAuthorities()` vào claim: từ Spring Security 7 danh sách này còn chứa authority yếu tố MFA như `FACTOR_PASSWORD`. Chọn lọc đúng hợp đồng token, có test khẳng định nội dung claim.
+- **Khi phát token**, chọn lọc claim theo hợp đồng token (Spring Security 7 thêm `FACTOR_PASSWORD` vào `getAuthorities()`), có test khẳng định nội dung claim.
 
-## 4. HS256 tự phát hay IdP?
+## 3. HS256 tự phát hay IdP?
 
 | Tiêu chí | HS256 tự phát | IdP + JWKS |
 |---|---|---|

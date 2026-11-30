@@ -6,7 +6,7 @@ order: 520
 subtopic: observability
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]
-related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug]
+related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug, threadlocal-leak-context-propagation]
 ---
 
 ## Trả lời ngắn
@@ -15,18 +15,10 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## 1. Mang MDC qua ranh giới thread thế nào?
 
-```java
-ex.setTaskDecorator(runnable -> {
-    Map<String, String> ctx = MDC.getCopyOfContextMap();   // chụp ở thread gọi
-    return () -> {
-        if (ctx != null) MDC.setContextMap(ctx);            // đặt ở thread chạy
-        try { runnable.run(); } finally { MDC.clear(); }    // dọn: thread được tái dùng
-    };
-});
-```
+MDC là ThreadLocal, nên task chạy trên thread của executor không thấy traceId. Phải chụp context lúc submit rồi đặt lại trên thread worker, chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](/interview/concurrency/threadlocal-leak-context-propagation/).
 
-- Với Micrometer, **`ContextPropagatingTaskDecorator`** làm việc này cho cả tracing context.
-- **`MDC.clear()` trong `finally`** rất quan trọng: quên dọn thì request sau mang traceId của request trước.
+- Với Micrometer, gắn **`ContextPropagatingTaskDecorator`** vào executor: copy cả MDC lẫn tracing context (bean mẫu ở phần gập).
+- Tự viết `TaskDecorator` thì nhớ **`MDC.clear()` trong `finally`**: quên dọn thì request sau mang traceId của request trước.
 - Reactor và virtual thread cũng cần context propagation tương ứng.
 
 ## 2. Log request/response an toàn thế nào?

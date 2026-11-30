@@ -6,7 +6,7 @@ order: 270
 subtopic: shared-state
 tags: [cpu-cache, volatile, memory-model, performance]
 posts: [bo-nho-ao-page-cache-va-jvm]
-related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting]
+related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile-happens-before]
 ---
 
 ## Short answer
@@ -23,16 +23,9 @@ class Worker {
 }
 ```
 
-The JIT may **read `running` once and loop forever**. CPU coherence can't help because the value is never read again.
+The JIT may **read `running` once and loop forever**. CPU coherence can't help because the value is never read again. With `volatile`, every read sees the latest write; what `volatile` guarantees (and that it gives no atomicity) is in [What does volatile guarantee](/en/interview/concurrency/volatile-happens-before/).
 
-## 2. What does `volatile` guarantee?
-
-- **Visibility**: every read sees the latest write.
-- **Ordering**: no reordering across it; it creates a **happens-before** relationship.
-- **Safe publication**: writes before it (e.g. object initialization) become visible together; key for double-checked locking.
-- **Not** atomicity: `count++` still needs `AtomicLong` or `LongAdder`.
-
-## 3. What does false sharing look like?
+## 2. What does false sharing look like?
 
 ```java
 class Counters {
@@ -48,14 +41,13 @@ Fixes:
 - **`@jdk.internal.vm.annotation.Contended`** (needs `-XX:-RestrictContended`).
 - **`LongAdder`**: splits the counter into several padded cells.
 
-## 4. When does it matter?
+## 3. When does it matter?
 
 Only in **extremely hot concurrent code**: shared counters, ring buffers (LMAX Disruptor), lock-free queues, metrics written millions of times per second. In CRUD services I/O dominates; use a profiler (cache misses via `perf`) before padding.
 
 ## Summary
 
 - Coherence handles cache lines; `volatile` handles the JIT, reordering, the store buffer.
-- `volatile` = visibility + ordering, no atomicity.
 - False sharing: different variables, the same 64 bytes.
 - Fix with padding, `@Contended`, `LongAdder`; only when a profiler shows it.
 

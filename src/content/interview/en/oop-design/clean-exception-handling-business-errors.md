@@ -6,7 +6,7 @@ order: 530
 subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]
-related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]
+related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, java-checked-vs-unchecked-exceptions, spring-restcontrolleradvice-exception-handling]
 ---
 
 ## Short answer
@@ -15,7 +15,7 @@ related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]
 
 ## 1. Why unchecked for business errors?
 
-- **Checked** exceptions force `throws` on every layer, are painful in lambdas/streams, and so often get wrapped or swallowed just to compile.
+- **Checked** exceptions force `throws` on every layer and are awkward in lambdas/streams, so they often get swallowed just to compile. The general difference is in [Checked vs unchecked exceptions](/en/interview/java-core/java-checked-vs-unchecked-exceptions/).
 - **`@Transactional`** rolls back by default on `RuntimeException` and `Error`; a checked exception **commits**, unless `rollbackFor` is declared.
 - **Lombok `@SneakyThrows`** smuggles a checked exception past the compiler: `@Transactional` still treats it as checked and **commits half-done data**; callers don't know to catch it either.
 
@@ -32,6 +32,8 @@ public class InsufficientBalanceException extends BusinessException {
     }
 }
 ```
+
+One shared handler in a `@RestControllerAdvice` maps the `code` to an HTTP status and a `ProblemDetail`. How to write that handler is in [Why handle errors with @RestControllerAdvice](/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
 ## 3. What makes a good error message?
 

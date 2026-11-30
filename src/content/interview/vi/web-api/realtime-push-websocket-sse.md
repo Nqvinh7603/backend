@@ -6,7 +6,7 @@ order: 320
 subtopic: protocols
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
-related: [why-message-broker, queue-vs-pubsub-push-pull]
+related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
 ---
 
 ## Trả lời ngắn
@@ -26,6 +26,8 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 - **SSE**: chỉ cần server đẩy xuống (giá cổ phiếu, thông báo, tiến độ job). HTTP thuần, dễ qua load balancer, có resume.
 - **WebSocket**: client cũng **gửi lên liên tục**.
+
+WebSocket bắt đầu bằng một request HTTP `Upgrade` rồi giữ một kết nối TCP hai chiều. Handshake và so sánh với HTTP ở câu [HTTP và WebSocket khác nhau thế nào](/interview/web-api/http-vs-websocket/).
 
 ## 3. Đẩy order book cho hàng trăm nghìn người xem?
 

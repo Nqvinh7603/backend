@@ -6,7 +6,7 @@ order: 210
 subtopic: communication
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]
-related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering]
+related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering, queue-vs-pubsub-push-pull]
 ---
 
 ## Short answer
@@ -40,8 +40,7 @@ A synchronous chain's availability is **a product**: 4 services at 99.9% → ~**
 
 ## 4. Command vs event?
 
-- **Command**: sent to **one party**, expecting a result ("issue invoice").
-- **Event**: announces **something that happened** ("order placed"); whoever cares listens.
+A **command** is "do X" sent to one party; an **event** is "X happened" for whoever cares. Details and the "disguised command" trap are in [Queues vs pub/sub, events vs commands](/en/interview/messaging-kafka/queue-vs-pubsub-push-pull/).
 
 ## Summary
 

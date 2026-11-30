@@ -1,17 +1,17 @@
 ---
-title: "What JOIN types are there, how does INNER differ from LEFT JOIN, and UNION from JOIN?"
+title: "What JOIN types are there, and how does INNER JOIN differ from LEFT JOIN?"
 level: junior
 access: free
 order: 210
 subtopic: joins-subqueries
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
-related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge]
+related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge, sql-union-vs-union-all]
 ---
 
 ## Short answer
 
-`INNER JOIN` keeps only row pairs that **match in both tables**. `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. There are also `RIGHT`, `FULL OUTER`, `CROSS` and the **self join** (a table joined to itself). A JOIN combines **horizontally** (adds columns); `UNION` stacks **vertically** (adds rows).
+`INNER JOIN` keeps only row pairs that **match in both tables**. `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. There are also `RIGHT`, `FULL OUTER`, `CROSS` and the **self join** (a table joined to itself). A JOIN combines **horizontally** (adds columns); stacking rows is what `UNION` does, see [UNION vs UNION ALL](/en/interview/sql-queries/sql-union-vs-union-all/).
 
 ## 1. What does each JOIN return?
 
@@ -44,28 +44,16 @@ FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
 -- The CEO has no manager: manager = NULL
 ```
 
-## 4. How is `UNION` different from `UNION ALL`?
-
-| Aspect | `UNION` | `UNION ALL` |
-|---|---|---|
-| Duplicate rows | Removed | Kept |
-| Cost | Extra sort/hash | Cheaper |
-| Default choice | Only when you need deduplication | Otherwise |
-
-Both need **the same number of columns** with compatible types.
-
 ## Summary
 
 - `INNER` keeps matches only; `LEFT` keeps every left row.
 - Anti-join: `LEFT JOIN ... WHERE right.id IS NULL` or `NOT EXISTS`.
 - Self joins for relationships within one table.
-- JOIN adds columns, UNION adds rows; prefer `UNION ALL`.
 
 ## Follow-up questions
 
 - **What if you filter the right table in `WHERE` after a `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
 - **How do 1–N joins affect totals?** They multiply rows, making parent `SUM`/`COUNT` wrong.
-- **Trap:** "`UNION` and `UNION ALL` only differ in speed." They return different results when duplicates exist.
 
 ::::deep[One small dataset, run through every JOIN type]
 `customer`: (1, An), (2, Binh), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).

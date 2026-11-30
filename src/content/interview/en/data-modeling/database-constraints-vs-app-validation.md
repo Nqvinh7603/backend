@@ -6,7 +6,7 @@ order: 140
 subtopic: schema-basics
 tags: [constraints, data-integrity]
 posts: [database-bai-tap-thu-vien, database-erd-join-group-by, bai-tap-sql-e-learning]
-related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop]
+related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop, check-then-act-race-get-or-create]
 ---
 
 ## Short answer
@@ -15,14 +15,7 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## 1. How does check-then-insert break?
 
-Rule: "a book has at most one open loan".
-
-```java
-if (!repo.existsOpenLoan(bookId)) repo.save(loan);
-// Two parallel requests: both see "none", both insert
-```
-
-A constraint blocks it completely:
+Rule: "a book has at most one open loan". Two parallel requests both check "none yet" and both insert, so you get two loans. Details in [check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/). A constraint blocks it completely:
 
 ```sql
 -- PostgreSQL: partial unique index

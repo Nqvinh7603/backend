@@ -32,9 +32,7 @@ CREATE INDEX idx_orders_cust_status_created
 -- Plan: Index Only Scan, dừng sau 20 dòng, không Sort
 ```
 
-- Cột so sánh **bằng** trước, vì sau một cột **khoảng** (`>`, `BETWEEN`, `LIKE 'a%'`) các cột sau không còn dùng để seek.
-- Cột `ORDER BY` đặt ngay sau các cột bằng thì bỏ được bước sort và `LIMIT` dừng sớm.
-- "Cột chọn lọc cao lên đầu" chỉ là mẹo phụ; khớp hình dạng query quan trọng hơn.
+Cột **bằng** trước, rồi cột `ORDER BY` hoặc **khoảng**, nên plan bỏ được Sort và `LIMIT` dừng sớm. Vì sao thứ tự này đúng, xem câu [composite index và leftmost prefix](/interview/sql-queries/composite-index-leftmost-prefix/).
 
 ## 3. Cột nào không nên (hoặc không cần) đánh index?
 

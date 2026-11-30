@@ -6,7 +6,7 @@ order: 430
 subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
-related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads]
+related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads, timeout-budget-sync-service-calls, circuit-breaker-bulkhead-cascading-failure]
 ---
 
 ## Trả lời ngắn
@@ -33,9 +33,8 @@ return allOf(user, price, recs)
 
 ## 3. Bảo vệ khỏi nhánh hay treo thế nào?
 
-- **Bulkhead** (vách ngăn): mỗi dependency một pool hoặc `Semaphore` riêng; service treo chỉ làm đầy phần của nó.
-- **Circuit breaker** (Resilience4j): tỉ lệ lỗi/chậm vượt ngưỡng thì fail fast, không chờ thêm.
-- **Retry**: chỉ cho lời gọi idempotent, có backoff, nằm trong ngân sách tổng.
+- **Bulkhead và circuit breaker**: mỗi dependency một pool hoặc `Semaphore` riêng; lỗi hoặc chậm quá ngưỡng thì fail fast. Cơ chế ở câu [Circuit breaker và bulkhead](/interview/microservices/circuit-breaker-bulkhead-cascading-failure/).
+- **Retry** chỉ cho lời gọi idempotent và phải nằm trong ngân sách tổng. Cách chia ngân sách qua nhiều service ở câu [Thiết kế timeout cho chuỗi service](/interview/web-api/timeout-budget-sync-service-calls/).
 - **Truyền context** (trace id, user) sang thread của pool.
 - **Đo latency từng nhánh** để biết nhánh nào làm p99 tăng.
 

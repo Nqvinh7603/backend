@@ -6,7 +6,7 @@ order: 310
 subtopic: thread-pools
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]
-related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future]
+related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future, exception-in-executor-and-async-thread]
 ---
 
 ## Short answer
@@ -30,13 +30,7 @@ Creating an OS thread **costs memory (~1 MB of stack) and time**, and `new Threa
 
 ## 3. How do `execute` and `submit` handle exceptions?
 
-- **`execute`**: the exception propagates, the worker dies and reaches the `UncaughtExceptionHandler` (the pool replaces the thread).
-- **`submit`**: catches the exception and **stores it in the `Future`**; if nobody calls `get()`, the error silently disappears.
-
-```java
-Future<?> f = pool.submit(() -> { throw new IllegalStateException(); });
-f.get();   // ExecutionException, getCause() is the IllegalStateException
-```
+`execute` lets the exception kill the worker and reach the `UncaughtExceptionHandler`; `submit` **stores it in the `Future`**, and if nobody calls `get()` the error silently disappears. Details and where to catch errors are in [Where does an exception go in an executor or @Async method](/en/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## 4. How do you shut a pool down properly?
 

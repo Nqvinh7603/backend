@@ -6,7 +6,7 @@ order: 130
 subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
-related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch]
+related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
 ---
 
 ## Short answer
@@ -41,24 +41,16 @@ Performance across builds of the same OpenJDK version is **practically identical
 
 `var` is only **compile-time type inference**: `var list = new ArrayList<String>()` still has a static type. Avoid it when it hides information (`var x = service.process()`).
 
-## 4. What to watch when moving 8/11 to a newer LTS?
-
-- **Module system** (Java 9+): internal APIs like `sun.misc` are locked; deep reflection needs `--add-opens`.
-- **Java EE removed** (JAXB, JAX-WS): add dependencies; Spring Boot 3 moves `javax.*` to `jakarta.*`.
-- **Bytecode libraries** (Lombok, Mockito, ByteBuddy, ASM) and build plugins: upgrade them first.
-- **Old JVM flags** (CMS, `PermGen`) are gone; the default GC is G1.
-- **Run side by side**, comparing latency, memory and GC logs before moving all traffic.
+What to watch when moving an old service to a newer LTS is in [Upgrading a service from Java 8 to Java 21](/en/interview/java-core/java-8-to-21-upgrade/).
 
 ## Summary
 
 - A release every 6 months; since Java 17, an LTS every 2 years; production runs LTS.
 - New project: Java 25 (or 21).
 - Distributions share the OpenJDK source; they differ in license and patch schedule.
-- Upgrading: bytecode libraries first, `jdeps` for internal APIs, run side by side.
 
 ## Follow-up questions
 
 - **Why upgrade if the code still works?** Security patches expire, GC improves, container images get smaller; new features are a bonus.
 - **How do you keep environments consistent?** Pin the JDK in CI and the Dockerfile, e.g. `eclipse-temurin:25-jre`.
-- **How do you find internal API usage?** `jdeps --jdk-internals` before upgrading.
 - **Trap:** "OpenJDK is less stable than Oracle JDK." Since Java 11 they share nearly the same source.

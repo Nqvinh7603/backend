@@ -6,29 +6,18 @@ order: 520
 subtopic: classic-designs
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]
-related: [design-chat-system-discord]
+related: [design-chat-system-discord, http-vs-websocket]
 ---
 
 ## Short answer
 
 **Polling** makes the client ask constantly: most requests come back empty, and latency equals the poll interval. **WebSocket** keeps one long-lived two-way connection, so the server **pushes messages immediately** (tens of ms) with a few bytes of overhead per message. To avoid duplicates on resend, the client generates a **`client_message_id`** (nonce) per message and the server **deduplicates** on it.
 
-## 1. How do the delivery options compare?
+## 1. Why does chat pick WebSocket over polling?
 
-| | Short polling | Long polling | SSE | WebSocket |
-|---|---|---|---|---|
-| Direction | Client asks | Client asks, server holds | Server → client | Both ways |
-| Latency | The interval | Low | Low | Low |
-| Cost | Many empty requests | One request per message | One connection | One connection |
-| Fits | Rarely-changing dashboards | Fallback | Notifications, live feeds | Chat, games, presence |
+Polling lags by the poll interval and wastes empty requests: 10 million clients asking every 2 seconds is **5 million requests/s**. WebSocket just holds connections (one gateway node holds ~**50–100K**) and pushes immediately, but it is **stateful**, so you need a dedicated gateway, heartbeats and reconnects. The full comparison is in [How do HTTP and WebSocket differ](/en/interview/web-api/http-vs-websocket/).
 
-## 2. How big is the gap at scale?
-
-- 10 million clients polling every 2 seconds = **5 million requests/s**, mostly empty.
-- WebSocket: just hold connections (one gateway node holds ~**50–100K**) and send when there's a message.
-- The cost: WebSocket is **stateful**: a dedicated gateway, a load balancer that supports long connections, heartbeats, reconnect/resume.
-
-## 3. Preventing duplicates on a flaky network?
+## 2. Preventing duplicates on a flaky network?
 
 ```text
 client sends (client_message_id = "c-81f…") → ack lost → resends
@@ -39,14 +28,13 @@ server: UNIQUE (channel_id, client_message_id)
 - The client uses that id to **replace its "sending" message** with the confirmed one.
 - The official id and ordering (Snowflake) are **assigned by the server**.
 
-## 4. Catching up after a reconnect?
+## 3. Catching up after a reconnect?
 
 `GET /channels/{id}/messages?after={last_id}` to fetch what was missed.
 
 ## Summary
 
 - Polling wastes empty requests and lags by the interval; WebSocket pushes immediately.
-- SSE is a lighter option when you only need server → client.
 - WebSocket is stateful: gateway, heartbeats, reconnects.
 - Dedup on `client_message_id`; ids and order come from the server.
 

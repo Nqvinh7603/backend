@@ -6,7 +6,7 @@ order: 520
 subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]
-related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter]
+related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter, webhook-replay-protection-secret-rotation]
 ---
 
 ## Trả lời ngắn
@@ -21,8 +21,7 @@ related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-part
 
 ## 2. Checklist bảo vệ endpoint?
 
-- Kiểm HMAC/chữ ký số trên **body thô** (parse rồi serialize lại sẽ lệch byte); so sánh **thời gian hằng**.
-- **Timestamp** nằm trong phần được ký; lệch quá ~5 phút thì từ chối.
+- Kiểm chữ ký trên **body thô**, so sánh **thời gian hằng**, ký kèm **timestamp** để chặn phát lại. Nonce, cửa sổ thời gian và xoay secret ở câu [Chống replay cho webhook và xoay secret](/interview/security/webhook-replay-protection-secret-rotation/).
 - **Dedupe theo event id** với unique constraint.
 - Lọc IP nguồn chỉ là **lớp phụ**.
 - **Lưu nguyên văn, trả 2xx nhanh**, xử lý bất đồng bộ.

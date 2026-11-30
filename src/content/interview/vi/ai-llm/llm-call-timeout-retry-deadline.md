@@ -11,7 +11,7 @@ related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-
 
 ## Trả lời ngắn
 
-Đặt **một deadline tổng** cho request (ví dụ 15 s), **timeout mỗi lời gọi LLM nhỏ hơn nó**, và giữ **một lớp retry**: chỉ thử lại **429, 5xx và lỗi kết nối**, theo header `retry-after`, có jitter, sao cho **số lần thử × timeout < deadline**. Lỗi **400, 401, 403 không retry**. Thêm **bulkhead riêng** cho LLM và **fallback** khi hết giờ.
+Đặt **một deadline tổng** cho request (ví dụ 15 s), **timeout mỗi lời gọi LLM nhỏ hơn nó**, và giữ **một lớp retry** sao cho **số lần thử × timeout < deadline**. Điểm riêng của LLM: một lời gọi mất **tới hàng chục giây**, SDK và Spring AI **đã retry sẵn**, và mỗi lần thử là **trả tiền token lại**. Quy tắc retry chung ở câu [Timeout, retry, backoff và jitter](/interview/microservices/timeout-retry-backoff-jitter/); bulkhead và fallback ở câu [Provider LLM chậm và trả 429](/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## 1. Vì sao cấu hình mặc định nguy hiểm?
 
@@ -35,21 +35,20 @@ spring.ai.retry.on-client-errors=false  # 4xx không retry
 
 ## 3. Còn cần gì nữa?
 
-- **Bulkhead**: `Semaphore` hoặc pool riêng; hết chỗ thì **trả fallback ngay**.
+- **Streaming**: đặt timeout cho **token đầu tiên** (ví dụ 5 s) và cho **khoảng lặng giữa hai chunk**, thay vì một read timeout cho cả câu trả lời dài.
 - **Kiểm lý do dừng**: câu trả lời bị cắt vì giới hạn token vẫn là **HTTP 200** nhưng không phải thành công.
 - **429 do hết hạn mức chi tiêu tháng** không có `retry-after` và sẽ lỗi mãi: giới hạn số lần thử sau 429.
 
 ## Tóm tắt
 
 - Deadline tổng, timeout mỗi call nhỏ hơn.
-- Một lớp retry: 429, 5xx, lỗi kết nối; theo `retry-after`, có jitter.
-- Không retry 4xx; mỗi lần thử là tiền.
-- Bulkhead riêng, fallback, kiểm finish reason.
+- Một lớp retry, theo `retry-after`; mỗi lần thử là tiền.
+- Streaming: timeout token đầu và khoảng lặng; kiểm finish reason.
 
 ## Câu hỏi nối tiếp
 
 - **Gọi lâu hơn 30 s?** Chuyển thành job bất đồng bộ (202 + poll hoặc webhook).
-- **Điều gì ghi điểm?** Đếm được số lần gọi tối đa khi các lớp retry chồng nhau, và tách thread pool LLM khỏi API quan trọng.
+- **Điều gì ghi điểm?** Đếm được số lần gọi tối đa khi các lớp retry chồng nhau.
 - **Bẫy:** "Retry nhiều cho chắc." Đúng với API rẻ, sai với API tính tiền theo token và chậm hàng chục giây.
 
 ::::deep[Đếm số lần gọi khi retry chồng nhau]

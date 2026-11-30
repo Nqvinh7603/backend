@@ -11,7 +11,7 @@ related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-
 
 ## Short answer
 
-Set **one overall deadline** for the request (say 15 s), **a per-call LLM timeout smaller than that**, and keep **a single retry layer**: retry only **429, 5xx and connection errors**, honour the `retry-after` header, add jitter, so that **attempts × timeout < deadline**. **Don't retry 400, 401, 403**. Add **a dedicated bulkhead** for LLM calls and **a fallback** when time runs out.
+Set **one overall deadline** for the request (say 15 s), **a per-call LLM timeout smaller than that**, and keep **a single retry layer** so that **attempts × timeout < deadline**. What is specific to LLMs: one call can take **tens of seconds**, the SDK and Spring AI **already retry**, and every attempt means **paying for tokens again**. General retry rules are in [Timeout, retry, backoff and jitter](/en/interview/microservices/timeout-retry-backoff-jitter/); bulkheads and fallbacks are in [The LLM provider slows down and returns 429](/en/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## 1. Why are the defaults dangerous?
 
@@ -35,21 +35,20 @@ spring.ai.retry.on-client-errors=false  # no retries on 4xx
 
 ## 3. What else do you need?
 
-- **Bulkhead**: a `Semaphore` or dedicated pool; when full, **return the fallback immediately**.
+- **Streaming**: set a timeout for the **first token** (say 5 s) and for the **idle gap between chunks**, instead of one read timeout for a long answer.
 - **Check the stop reason**: an answer cut off by the token limit is still **HTTP 200** but not a success.
 - **A 429 from an exhausted monthly spend limit** has no `retry-after` and will fail forever: cap attempts after a 429.
 
 ## Summary
 
 - An overall deadline, per-call timeouts below it.
-- One retry layer: 429, 5xx, connection errors; honour `retry-after`, add jitter.
-- No retries on 4xx; every attempt costs money.
-- A dedicated bulkhead, a fallback, check the finish reason.
+- One retry layer, honouring `retry-after`; every attempt costs money.
+- Streaming: time out the first token and idle gaps; check the finish reason.
 
 ## Follow-up questions
 
 - **Calls longer than 30 s?** Turn them into async jobs (202 + poll or webhook).
-- **What stands out?** Counting the maximum calls when retry layers stack, and isolating the LLM thread pool from critical APIs.
+- **What stands out?** Counting the maximum calls when retry layers stack.
 - **Trap:** "More retries to be safe." Fine for cheap APIs, wrong for APIs billed by token that take tens of seconds.
 
 ::::deep[Counting calls when retries stack]

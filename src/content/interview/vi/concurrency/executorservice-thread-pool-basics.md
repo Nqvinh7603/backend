@@ -6,7 +6,7 @@ order: 310
 subtopic: thread-pools
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]
-related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future]
+related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future, exception-in-executor-and-async-thread]
 ---
 
 ## Trả lời ngắn
@@ -30,13 +30,7 @@ Tạo OS thread **tốn bộ nhớ (~1 MB stack) và thời gian**, và `new Thr
 
 ## 3. `execute` và `submit` xử lý exception khác nhau ra sao?
 
-- **`execute`**: exception lan ra, worker chết và tới `UncaughtExceptionHandler` (pool tạo thread mới thay).
-- **`submit`**: bắt exception và **cất vào `Future`**; không ai gọi `get()` là lỗi biến mất lặng lẽ.
-
-```java
-Future<?> f = pool.submit(() -> { throw new IllegalStateException(); });
-f.get();   // ExecutionException, getCause() là IllegalStateException
-```
+`execute` để exception làm chết worker và tới `UncaughtExceptionHandler`; `submit` **cất exception vào `Future`**, không ai gọi `get()` là lỗi mất lặng lẽ. Chi tiết và cách bắt lỗi đúng chỗ ở câu [Exception trong executor và @Async đi đâu](/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## 4. Tắt pool đúng cách?
 

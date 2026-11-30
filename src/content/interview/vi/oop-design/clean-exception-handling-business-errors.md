@@ -6,7 +6,7 @@ order: 530
 subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]
-related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]
+related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, java-checked-vs-unchecked-exceptions, spring-restcontrolleradvice-exception-handling]
 ---
 
 ## Trả lời ngắn
@@ -15,7 +15,7 @@ related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]
 
 ## 1. Vì sao chọn unchecked cho lỗi nghiệp vụ?
 
-- **Checked** buộc mọi tầng khai báo `throws`, lan qua lambda/stream khó chịu, nên hay bị bọc hoặc nuốt cho xong.
+- **Checked** buộc mọi tầng khai báo `throws` và khó dùng trong lambda/stream, nên hay bị nuốt cho xong. Khác biệt chung giữa hai loại ở câu [Checked và unchecked exception](/interview/java-core/java-checked-vs-unchecked-exceptions/).
 - **`@Transactional`** rollback mặc định với `RuntimeException` và `Error`; checked exception thì **commit**, trừ khi khai báo `rollbackFor`.
 - **Lombok `@SneakyThrows`** ném checked "lén" qua compiler: `@Transactional` vẫn coi là checked và **commit dữ liệu dở dang**; caller cũng không biết phải bắt.
 
@@ -32,6 +32,8 @@ public class InsufficientBalanceException extends BusinessException {
     }
 }
 ```
+
+Một handler chung ở `@RestControllerAdvice` đổi `code` thành HTTP status và `ProblemDetail`. Cách viết handler ở câu [Xử lý lỗi bằng @RestControllerAdvice](/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
 ## 3. Message lỗi tốt có gì?
 

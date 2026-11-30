@@ -6,7 +6,7 @@ order: 230
 subtopic: communication
 tags: [api-gateway, spring-cloud-gateway, webflux]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
-related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-refresh, circuit-breaker-bulkhead-cascading-failure]
+related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-refresh, circuit-breaker-bulkhead-cascading-failure, api-gateway-vs-load-balancer]
 ---
 
 ## Trả lời ngắn

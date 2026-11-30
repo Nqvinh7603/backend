@@ -6,12 +6,12 @@ order: 410
 subtopic: spring-security-oauth
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
-related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks]
+related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks, servlet-filter-vs-handlerinterceptor]
 ---
 
 ## Short answer
 
-The servlet container calls **`DelegatingFilterProxy` → `FilterChainProxy`**, which picks the **`SecurityFilterChain`** matching the request and runs its filters (CORS, CSRF, bearer token authentication, `ExceptionTranslationFilter`, `AuthorizationFilter`) **before `DispatcherServlet`**. Token errors happen inside filters, before Spring MVC, so **`@RestControllerAdvice` never sees them**; handle them with an **`AuthenticationEntryPoint`** and an **`AccessDeniedHandler`**.
+The servlet container calls **`DelegatingFilterProxy` → `FilterChainProxy`**, which picks the **`SecurityFilterChain`** matching the request and runs its filters (CORS, CSRF, bearer token authentication, `ExceptionTranslationFilter`, `AuthorizationFilter`) **before `DispatcherServlet`**. Token errors happen inside filters, before Spring MVC, so **`@RestControllerAdvice` never sees them**; handle them with an **`AuthenticationEntryPoint`** and an **`AccessDeniedHandler`**. For why, see [How a servlet filter and a HandlerInterceptor differ](/en/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
 
 ## 1. What does an API chain look like?
 

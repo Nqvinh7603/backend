@@ -1,5 +1,5 @@
 ---
-title: "Cache là gì, đặt cache ở những tầng nào, và khi nào không nên cache?"
+title: "Cache là gì và nên đặt cache ở những tầng nào?"
 level: junior
 access: free
 order: 110
@@ -11,7 +11,7 @@ related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache
 
 ## Trả lời ngắn
 
-**Cache** là nơi giữ **bản sao tạm** của dữ liệu hay đọc hoặc tốn công tính, đặt **gần người dùng hơn hoặc nhanh hơn** nguồn gốc. Lợi ích: **giảm độ trễ**, **giảm tải DB**, đỡ tính lại việc nặng. Cái giá: dữ liệu có thể **cũ**, thêm một thứ phải vận hành, và bài toán **invalidation** (xoá cache đúng lúc). Đừng cache khi dữ liệu đổi liên tục, ít được đọc lại, hoặc phải luôn chính xác tuyệt đối.
+**Cache** là nơi giữ **bản sao tạm** của dữ liệu hay đọc hoặc tốn công tính, đặt **gần người dùng hơn hoặc nhanh hơn** nguồn gốc. Lợi ích: **giảm độ trễ**, **giảm tải DB**, đỡ tính lại việc nặng. Cái giá: dữ liệu có thể **cũ**, thêm một thứ phải vận hành, và bài toán **invalidation** (xoá cache đúng lúc). Khi nào không nên cache ở câu [Khi nào KHÔNG nên dùng cache](/interview/system-design/when-not-to-use-cache/).
 
 ## 1. Hình dung thế nào cho dễ?
 
@@ -42,20 +42,11 @@ Quầy thu ngân hiệu sách có một kệ nhỏ chứa 10 cuốn bán chạy:
 | Cache phân tán | Redis, Memcached | Object, session, bộ đếm, kết quả query |
 | Trong DB | Buffer pool, page cache | Trang dữ liệu (DB tự lo) |
 
-## 4. Khi nào không nên cache?
-
-- Dữ liệu **đổi nhanh hơn được đọc** (vị trí GPS mỗi giây): hit rate thấp, tốn công invalidation.
-- Đọc **gần như ngẫu nhiên**, không có key nóng.
-- Phải **chính xác tuyệt đối** tại thời điểm đọc: số dư khi trừ tiền, tồn kho lúc chốt đơn.
-- Query vốn **đã nhanh** (lấy theo khoá chính, vài ms) và DB còn dư sức.
-- Dữ liệu nhạy cảm mà cache không được bảo vệ như DB.
-
 ## Tóm tắt
 
 - Cache = bản sao tạm, nhanh hơn hoặc gần hơn nguồn.
 - Được: độ trễ, tải DB, tính toán; mất: dữ liệu cũ, invalidation.
 - Nhiều tầng: browser, CDN, proxy, in-process, Redis, DB.
-- Không cache dữ liệu đổi liên tục, ít đọc lại, hay cần chính xác tuyệt đối.
 
 ## Câu hỏi nối tiếp
 

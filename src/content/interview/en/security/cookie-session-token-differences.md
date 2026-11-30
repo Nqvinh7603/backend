@@ -35,12 +35,7 @@ Cookie: SID=k3J9x...             → server looks up Redis: userId 42
 
 With a token, the client attaches it itself: `Authorization: Bearer eyJhbGciOi...`; the server verifies the signature and reads `sub` from the token.
 
-## 3. What do the cookie flags protect?
-
-- **`HttpOnly`**: JavaScript can't read it, limiting damage from XSS.
-- **`Secure`**: sent only over HTTPS.
-- **`SameSite=Lax`**: on cross-site requests the cookie is sent only with top-level GET navigations (clicking a link); every subrequest (fetch/XHR, img, iframe, any method) goes without it, reducing CSRF. Sibling subdomains (`a.example.com`, `b.example.com`) are same-site, so Lax doesn't stop CSRF from them; `Strict` is tighter, `None` must come with `Secure`.
-- **`Path`, `Domain`, `Max-Age`**: scope and lifetime; the `__Host-` prefix forces `Secure`, `Path=/` and no `Domain`.
+A login cookie should be `HttpOnly; Secure; SameSite=Lax`. For what each flag blocks, see [Where a SPA should store tokens, and which cookie flags to set](/en/interview/security/spa-token-storage-cookie-flags/).
 
 ## Summary
 
@@ -57,6 +52,5 @@ With a token, the client attaches it itself: `Authorization: Bearer eyJhbGciOi..
 
 ::::deep[How browsers currently handle SameSite and third-party cookies]
 - A cookie **without `SameSite`**: Chrome treats it as `Lax`; other browsers don't behave identically, so always set it explicitly instead of relying on defaults.
-- **Third-party cookies** (sent when another page embeds your site): Safari and Firefox block them by default; Chrome still allows them but users can turn them off. Don't make login depend on them; if you must be embedded, use `Partitioned` cookies (CHIPS), giving each embedding site its own cookie jar.
-- `SameSite` works by **site** (the registrable domain, like `shop.vn`), not by **origin**: a request from `a.shop.vn` to `api.shop.vn` is same-site, so `SameSite` doesn't stop CSRF from a compromised subdomain.
+- **Third-party cookies** (sent when another page embeds your site): Safari and Firefox block them by default; Chrome still allows them but users can turn them off. Don't make login depend on them; if you must be embedded, the cookie needs `SameSite=None; Secure`, ideally `Partitioned` (CHIPS), giving each embedding site its own cookie jar.
 ::::

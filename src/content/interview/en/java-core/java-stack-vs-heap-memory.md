@@ -6,7 +6,7 @@ order: 120
 subtopic: how-java-runs
 tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
-related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak]
+related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak, java-outofmemoryerror-types-memory-leak]
 ---
 
 ## Short answer
@@ -42,24 +42,17 @@ With **recursion that never stops** or **goes too deep**. Java doesn't optimize 
 
 ## 4. What usually causes `OutOfMemoryError`?
 
-Usually **a leak**:
-- an unbounded cache;
-- a `static` collection that keeps growing;
-- listeners never unregistered;
-- loading a million-row query result into memory.
-
-In production: enable `-XX:+HeapDumpOnOutOfMemoryError`, open the dump in Eclipse MAT, check the dominator tree.
+Usually **a leak**: objects no longer used but still referenced, such as an unbounded cache or a million-row query result loaded into memory. OOM types and how to chase a leak in production are in [The heap has free space but you still get OutOfMemoryError](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Summary
 
 - Stack: per thread, frames freed automatically.
 - Heap: shared, objects and arrays, cleaned by the GC.
 - `StackOverflowError`: deep recursion; switch to a loop.
-- `OutOfMemoryError`: objects still held; heap dump + MAT.
+- `OutOfMemoryError`: objects still referenced.
 
 ## Follow-up questions
 
-- **What other kinds of OOM are there?** `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
 - **Where is a virtual thread's stack?** On the heap, small and growable, so you can create millions.
 - **Are objects always on the heap?** Semantically yes; but the JIT can use escape analysis to replace an object that doesn't "escape" the method with scalar variables, with no allocation.
 - **Trap:** "Primitives always live on the stack." An object's `int` field lives on the heap with that object.

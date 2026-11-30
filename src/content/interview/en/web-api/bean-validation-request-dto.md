@@ -6,7 +6,7 @@ order: 270
 subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
-related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design]
+related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design, database-constraints-vs-app-validation, check-then-act-race-get-or-create]
 ---
 
 ## Short answer
@@ -32,12 +32,7 @@ Collect errors in a `@RestControllerAdvice` handling `MethodArgumentNotValidExce
 
 ## 3. With `existsByEmail`, why still `UNIQUE`?
 
-```java
-if (repo.existsByEmail(req.email())) throw new EmailTakenException();
-repo.save(user);   // two concurrent requests both pass the line above
-```
-
-Two requests both see "not taken" and both insert. **The `UNIQUE` index is the real guard**; catch `DataIntegrityViolationException` and map it to **`409 Conflict`**. The pre-check still helps return a friendly message in the normal case.
+Two concurrent requests can both pass `existsByEmail` and both insert, so the `UNIQUE` index is the real guard; catch `DataIntegrityViolationException` and return `409`. Details in [DB constraints vs Java validation](/en/interview/data-modeling/database-constraints-vs-app-validation/) and [Check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/).
 
 ## 4. Any other traps?
 

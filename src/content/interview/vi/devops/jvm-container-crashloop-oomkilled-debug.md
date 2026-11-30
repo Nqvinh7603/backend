@@ -6,7 +6,7 @@ order: 450
 subtopic: kubernetes
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
-related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices]
+related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices, jvm-rss-vs-xmx-kubernetes-memory]
 ---
 
 ## Trả lời ngắn
@@ -34,8 +34,7 @@ kubectl get events --sort-by=.lastTimestamp
 ## 3. OOMKilled mà log không có lỗi?
 
 - **Kernel giết từ ngoài** nên JVM không kịp ghi gì; khác `java.lang.OutOfMemoryError` (heap đầy, có log).
-- So `MaxRAMPercentage`/`-Xmx` với limit: heap tối đa **~75% limit** là hợp lý.
-- Đo **ngoài heap** bằng Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stack, direct buffer (Netty), code cache.
+- So heap tối đa với limit (**~75% limit**) và đo phần **ngoài heap** bằng Native Memory Tracking (NMT). Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 - Memory **tăng dần theo thời gian** thì nghi leak: heap dump (`-XX:+HeapDumpOnOutOfMemoryError` ra volume), hoặc `ExitOnOutOfMemoryError` để chết sạch thay vì chạy dở dang.
 
 ## 4. Debug container không có shell?
@@ -54,7 +53,3 @@ Image distroless không có shell: `kubectl debug -it pod --image=busybox --targ
 - **Khởi động chậm bị liveness giết liên tục?** Dùng **startup probe**.
 - **Alert gì?** Số lần restart, và `container_memory_working_set_bytes` so với limit.
 - **Bẫy:** "Tăng memory limit là xong." Nếu là leak thì chỉ kéo dài thời gian trước lần chết tiếp theo.
-
-::::deep[Vì sao heap 75% limit chứ không 100%]
-RSS của JVM = heap + metaspace + thread stack (mỗi platform thread ~1 MB) + code cache + direct buffer + bộ nhớ của GC và JIT. Đặt heap bằng 100% limit thì phần ngoài heap đẩy RSS vượt limit và cgroup giết process dù heap còn trống. 75% là điểm khởi đầu; service dùng nhiều thread hoặc Netty direct buffer có thể cần thấp hơn, hãy đo bằng NMT rồi chỉnh.
-::::

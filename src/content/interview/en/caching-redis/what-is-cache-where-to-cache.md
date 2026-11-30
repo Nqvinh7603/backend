@@ -1,5 +1,5 @@
 ---
-title: "What is a cache, which layers can you cache at, and when shouldn't you cache?"
+title: "What is a cache, and which layers can you cache at?"
 level: junior
 access: free
 order: 110
@@ -11,7 +11,7 @@ related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache
 
 ## Short answer
 
-A **cache** holds a **temporary copy** of data that is read often or expensive to compute, placed **closer to users or faster** than the source. Benefits: **lower latency**, **less DB load**, no recomputing heavy work. The price: data can be **stale**, one more thing to operate, and the **invalidation** problem (clearing the cache at the right time). Don't cache data that changes constantly, is rarely reread, or must always be exactly right.
+A **cache** holds a **temporary copy** of data that is read often or expensive to compute, placed **closer to users or faster** than the source. Benefits: **lower latency**, **less DB load**, no recomputing heavy work. The price: data can be **stale**, one more thing to operate, and the **invalidation** problem (clearing the cache at the right time). When not to cache is covered in [When should you NOT use a cache](/en/interview/system-design/when-not-to-use-cache/).
 
 ## 1. An easy way to picture it?
 
@@ -42,20 +42,11 @@ A bookshop till has a small shelf with the 10 bestsellers:
 | Distributed cache | Redis, Memcached | Objects, sessions, counters, query results |
 | Inside the DB | Buffer pool, page cache | Data pages (the DB handles it) |
 
-## 4. When shouldn't you cache?
-
-- Data that **changes faster than it's read** (GPS position every second): low hit rate, costly invalidation.
-- **Nearly random** reads with no hot keys.
-- Data that must be **exactly right** at read time: the balance when debiting, stock when confirming an order.
-- Queries that are **already fast** (by primary key, a few ms) while the DB has headroom.
-- Sensitive data when the cache isn't protected like the DB.
-
 ## Summary
 
 - Cache = a temporary copy, faster or closer than the source.
 - Gains: latency, DB load, computation; costs: staleness, invalidation.
 - Many layers: browser, CDN, proxy, in-process, Redis, DB.
-- Don't cache data that changes constantly, is rarely reread, or must be exact.
 
 ## Follow-up questions
 

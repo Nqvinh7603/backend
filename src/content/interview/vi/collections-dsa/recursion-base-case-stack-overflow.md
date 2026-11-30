@@ -6,7 +6,7 @@ order: 520
 subtopic: algorithms
 tags: [recursion, jvm, stack]
 posts: [de-quy-va-tim-kiem-nhi-phan, bai-tap-de-quy-va-sap-xep]
-related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst, big-o-complexity]
+related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst, big-o-complexity, java-stack-vs-heap-memory]
 ---
 
 ## Trả lời ngắn

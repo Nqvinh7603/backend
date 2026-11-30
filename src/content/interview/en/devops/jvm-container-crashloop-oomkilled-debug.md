@@ -6,7 +6,7 @@ order: 450
 subtopic: kubernetes
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
-related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices]
+related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices, jvm-rss-vs-xmx-kubernetes-memory]
 ---
 
 ## Short answer
@@ -34,8 +34,7 @@ kubectl get events --sort-by=.lastTimestamp
 ## 3. OOMKilled with nothing in the logs?
 
 - **The kernel kills it from outside**, so the JVM can't log anything; this differs from `java.lang.OutOfMemoryError` (heap full, logged).
-- Compare `MaxRAMPercentage`/`-Xmx` with the limit: max heap at **~75% of the limit** is reasonable.
-- Measure **off-heap** with Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stacks, direct buffers (Netty), code cache.
+- Compare max heap with the limit (**~75% of the limit**) and measure **off-heap** with Native Memory Tracking (NMT). How to size it is in [Why is a JVM's RSS larger than -Xmx](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 - Memory **growing steadily over time** suggests a leak: heap dumps (`-XX:+HeapDumpOnOutOfMemoryError` to a volume), or `ExitOnOutOfMemoryError` to die cleanly instead of limping on.
 
 ## 4. Debugging a container without a shell?
@@ -54,7 +53,3 @@ Distroless images have no shell: `kubectl debug -it pod --image=busybox --target
 - **Slow startup keeps getting killed by liveness?** Use a **startup probe**.
 - **What to alert on?** Restart counts, and `container_memory_working_set_bytes` against the limit.
 - **Trap:** "Just raise the memory limit." If it's a leak, that only delays the next death.
-
-::::deep[Why heap at 75% of the limit, not 100%]
-JVM RSS = heap + metaspace + thread stacks (~1 MB per platform thread) + code cache + direct buffers + GC and JIT memory. With heap at 100% of the limit, off-heap usage pushes RSS over and the cgroup kills the process even though the heap has room. 75% is a starting point; services with many threads or Netty direct buffers may need less, so measure with NMT and adjust.
-::::

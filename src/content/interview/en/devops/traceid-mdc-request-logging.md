@@ -6,7 +6,7 @@ order: 520
 subtopic: observability
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]
-related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug]
+related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug, threadlocal-leak-context-propagation]
 ---
 
 ## Short answer
@@ -15,18 +15,10 @@ Put **the traceId in the MDC** (Mapped Diagnostic Context, stored per thread) at
 
 ## 1. How do you carry the MDC across threads?
 
-```java
-ex.setTaskDecorator(runnable -> {
-    Map<String, String> ctx = MDC.getCopyOfContextMap();   // capture on the calling thread
-    return () -> {
-        if (ctx != null) MDC.setContextMap(ctx);            // set on the worker thread
-        try { runnable.run(); } finally { MDC.clear(); }    // clean up: threads are reused
-    };
-});
-```
+The MDC is a ThreadLocal, so a task running on an executor thread doesn't see the traceId. You must capture the context at submit time and set it again on the worker thread; details in [How ThreadLocal leaks in a thread pool](/en/interview/concurrency/threadlocal-leak-context-propagation/).
 
-- With Micrometer, **`ContextPropagatingTaskDecorator`** does this for the tracing context as well.
-- **`MDC.clear()` in `finally`** is crucial: forget it and the next request carries the previous one's traceId.
+- With Micrometer, attach **`ContextPropagatingTaskDecorator`** to the executor: it copies both the MDC and the tracing context (sample bean in the collapsed section).
+- If you write your own `TaskDecorator`, **`MDC.clear()` in `finally`** is crucial: forget it and the next request carries the previous one's traceId.
 - Reactor and virtual threads need the matching context propagation too.
 
 ## 2. How do you log requests/responses safely?

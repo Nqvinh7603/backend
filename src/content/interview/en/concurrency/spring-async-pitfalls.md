@@ -6,7 +6,7 @@ order: 420
 subtopic: async-virtual-threads
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
-related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics]
+related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics, exception-in-executor-and-async-thread, transactional-self-invocation-rollback-rules]
 ---
 
 ## Short answer
@@ -15,27 +15,15 @@ related: [completablefuture-vs-future, threadlocal-leak-context-propagation, exe
 
 ## 1. Why does `@Async` still run synchronously?
 
-- **Self-invocation**: internal calls skip the proxy. Move the method to another bean.
+`@Async` works through a **proxy**, like `@Transactional`: calling `this.method()` from the same class, or a `private`/`final` method, can't be intercepted, so the method runs synchronously. Fix it by moving the method to another bean. The proxy mechanism is explained in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
+
+Two more causes specific to `@Async`:
 - **Missing `@EnableAsync`** on a `@Configuration`.
-- **`private`/`final` methods, `final` classes**: CGLIB can't override them.
 - **Creating the object with `new`** instead of letting Spring inject it.
 
 ## 2. Where do exceptions go?
 
-| Return type | Where the error goes |
-|---|---|
-| `CompletableFuture<T>` | stays in the future; the caller can handle it |
-| `void` | the `AsyncUncaughtExceptionHandler` |
-
-```java
-@Configuration @EnableAsync
-class AsyncConfig implements AsyncConfigurer {
-    public Executor getAsyncExecutor() { /* a bounded ThreadPoolTaskExecutor */ }
-    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return (ex, method, params) -> log.error("async failed {}", method, ex);
-    }
-}
-```
+Return a `CompletableFuture<T>` and the error stays in the future for the caller to handle. Return `void` and it goes to the `AsyncUncaughtExceptionHandler`, so configure one through `AsyncConfigurer` to at least get a log. Details are in [Where does an exception go in an executor or @Async method](/en/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## 3. Does the transaction carry over?
 

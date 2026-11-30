@@ -6,7 +6,7 @@ order: 350
 subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
-related: [static-factory-vs-builder, singleton-pattern-java-spring]
+related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pattern-shallow-deep-copy]
 ---
 
 ## Trả lời ngắn
@@ -15,13 +15,11 @@ Cả ba đều **tạo hoặc huỷ object ngoài constructor** với hợp đ�
 
 ## 1. `clone()` có vấn đề gì?
 
-```java
-Order copy = original.clone();          // items vẫn là cùng một List: sửa copy làm hỏng original
-Order copy2 = Order.copyOf(original);   // copy constructor/factory: tường minh, deep copy chỗ cần
-```
+`clone()` mặc định là **shallow copy**: `items` của bản copy vẫn là cùng một List, sửa bản copy làm hỏng bản gốc. Shallow và deep copy khác nhau ra sao ở câu [Prototype pattern, shallow copy và deep copy](/interview/oop-design/prototype-pattern-shallow-deep-copy/).
 
 - **Bỏ qua constructor**: invariant không được kiểm.
 - **Trả `Object`**, ném checked `CloneNotSupportedException`.
+- **Thay**: copy constructor/factory (`Order.copyOf(original)`), tường minh, deep copy chỗ cần.
 - **Tốt nhất**: dùng object bất biến (record, `List.copyOf`), khỏi cần copy.
 
 ## 2. `finalize()` có vấn đề gì?
@@ -60,5 +58,4 @@ Order copy2 = Order.copyOf(original);   // copy constructor/factory: tường mi
 ::::deep[Chi tiết Serializable]
 - `Serializable` chỉ là marker interface, không có method.
 - `transient` loại field khỏi stream.
-- Deep copy khác shallow copy: shallow chỉ copy tham chiếu; deep copy tạo bản sao độc lập cho cả object con. Object bất biến loại bỏ nhu cầu cả hai.
 ::::

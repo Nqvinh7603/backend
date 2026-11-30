@@ -6,7 +6,7 @@ order: 440
 subtopic: domain-cases
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
-related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet]
+related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homestay-booking-prevent-double-booking, concurrent-seat-booking-no-double-sell]
 ---
 
 ## Short answer
@@ -21,14 +21,11 @@ CREATE TABLE room_inventory (
   total_rooms int, booked_rooms int, price numeric(12,2),
   PRIMARY KEY (room_type_id, stay_date),
   CHECK (booked_rooms <= total_rooms));
--- hold a room for 3 nights: must update exactly 3 rows, else roll back
-UPDATE room_inventory SET booked_rooms = booked_rooms + 1
-WHERE room_type_id = ? AND stay_date >= ? AND stay_date < ?
-  AND booked_rooms < total_rooms;
 ```
 
 - A single `available_rooms` column can't answer "**is there a room from A to B?**".
 - The cost: a **job that pre-generates** inventory for the coming months.
+- A booking bumps `booked_rooms` for each night with a conditional update `booked_rooms < total_rooms`; for preventing double booking see [availability and double booking](/en/interview/data-modeling/homestay-booking-prevent-double-booking/) and [never selling a seat twice](/en/interview/transactions/concurrent-seat-booking-no-double-sell/).
 
 ## 2. Why does a booking store its own price?
 
@@ -61,7 +58,6 @@ WHERE room_type_id = ? AND stay_date >= ? AND stay_date < ?
 
 ## Follow-up questions
 
-- **Two people book the last room at once?** The conditional update + `CHECK` is enough; no distributed lock needed.
 - **Holding a room during payment?** A `HELD` status with `expires_at`, and a job releases expired holds.
 - **Trap:** "Maximum normalisation is always right." The price snapshot is deliberate denormalisation to keep historical truth.
 

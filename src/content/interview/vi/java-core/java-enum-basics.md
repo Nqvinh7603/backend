@@ -6,7 +6,7 @@ order: 420
 subtopic: classes-enums-records
 tags: [enum, types]
 posts: [enum-va-nested-class]
-related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals]
+related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals, enum-persistence-db-api]
 ---
 
 ## Trả lời ngắn
@@ -51,11 +51,7 @@ Input người dùng sai thì trả **400 kèm danh sách giá trị hợp lệ*
 
 ## 4. Lưu enum vào DB thế nào?
 
-| Cách | Đổi thứ tự hằng | Đổi tên hằng | Nên dùng? |
-|---|---|---|---|
-| `ordinal()` / `EnumType.ORDINAL` | Hỏng dữ liệu | Không sao | Không |
-| Tên hằng / `EnumType.STRING` | Không sao | Hỏng dữ liệu | Được |
-| `code` ổn định + `AttributeConverter` | Không sao | Không sao | Tốt nhất ở biên hệ thống |
+Đừng lưu `ordinal()`; lưu tên hằng (`EnumType.STRING`) hoặc một `code` ổn định qua `AttributeConverter`. So sánh các cách và cách trả enum qua API ở câu [Lưu enum xuống DB và trả qua API](/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Tóm tắt
 

@@ -1,17 +1,17 @@
 ---
-title: "How does ACID differ from BASE, what does CAP say, and why is \"MySQL is CA\" wrong?"
+title: "How does ACID differ from BASE, and what does eventual consistency look like in a product?"
 level: mid
 access: pro
 order: 720
 subtopic: choose-database
 tags: [acid, cap, consistency, distributed-db]
 posts: [chon-database-sql-nosql-newsql]
-related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, database-failover-backup-pitr]
+related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, database-failover-backup-pitr, cap-theorem-in-system-design]
 ---
 
 ## Short answer
 
-**ACID** promises each transaction is atomic, consistent, isolated and durable. **BASE** (Basically Available, Soft state, Eventually consistent) accepts that replicas **temporarily disagree** so the system always answers and scales out. **CAP**: when the network partitions (**P**), a distributed system must choose to **answer (A)** or **answer only with the latest data (C)**; P isn't optional.
+**ACID** promises each transaction is atomic, consistent, isolated and durable. **BASE** (Basically Available, Soft state, Eventually consistent) accepts that replicas **temporarily disagree** so the system always answers and scales out. When the network splits, a distributed system must choose between answering and answering only with the latest data: that is **CAP**, covered in [the CAP theorem](/en/interview/system-design/cap-theorem-in-system-design/).
 
 ## 1. How do ACID and BASE differ?
 
@@ -21,11 +21,7 @@ related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, databa
 | Replicas | Synchronous or a single node | May diverge temporarily |
 | Examples | PostgreSQL, MySQL | Cassandra, DynamoDB by default |
 
-## 2. Is a single-node MySQL in the CAP triangle?
-
-**No.** One node isn't distributed, so there's no partition to choose about. Add **asynchronous replicas** and replica reads can be stale and failover can lose writes: at that point you've **given up C**.
-
-## 3. What does eventual consistency look like in a product?
+## 2. What does eventual consistency look like in a product?
 
 Stop writing and all replicas converge, but **with no promise of when**. Symptoms:
 
@@ -35,16 +31,9 @@ Stop writing and all replicas converge, but **with no promise of when**. Symptom
 
 The application must cope: **read-your-writes**, **idempotent** operations, conflict resolution (versions, last-write-wins, CRDTs), reconciliation jobs.
 
-## 4. Is ACID's C the same as CAP's C?
+## 3. What does PACELC add?
 
-**No.**
-
-- **ACID-C**: data satisfies constraints (FKs, CHECKs, business rules) after each transaction.
-- **CAP-C**: **linearizability**, every read sees the latest write as if there were one copy.
-
-## 5. What does PACELC add?
-
-CAP only covers partitions. **PACELC**: **E**lse (normal operation) you still trade **L**atency for **C**onsistency.
+CAP only covers partitions: choose A or C, where C means linearizability, not ACID's C. A single-node MySQL isn't distributed, so CAP doesn't apply; add asynchronous replicas and you've already given up C. **PACELC**: **E**lse (normal operation) you still trade **L**atency for **C**onsistency.
 
 | System | During a partition | Normally |
 |---|---|---|
@@ -55,12 +44,10 @@ CAP only covers partitions. **PACELC**: **E**lse (normal operation) you still tr
 ## Summary
 
 - ACID: atomic, consistent, isolated, durable. BASE: available, tolerates temporary divergence.
-- CAP: under a partition choose A or C; P is a given.
-- ACID's C is constraints; CAP's C is linearizability.
+- CAP: under a partition choose A or C; CAP's C is linearizability, not ACID's C.
 - PACELC: normally you trade latency for consistency.
 
 ## Follow-up questions
 
 - **Is your system CP or AP?** Answer per flow: payments CP, feeds/likes AP.
-- **What's a quorum?** Dynamo-style: `R + W > N` guarantees a read sees the latest write, e.g. Cassandra `QUORUM` is slower than `ONE`.
-- **Trap:** "Pick 2 of 3" as if you could drop P. In a distributed system partitions will happen; consistency is also a spectrum (linearizable, causal, read-your-writes, eventual), not a switch.
+- **Trap:** treating consistency as an on/off switch. It is a spectrum: linearizable, causal, read-your-writes, eventual.

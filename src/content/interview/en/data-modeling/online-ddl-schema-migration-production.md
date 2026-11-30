@@ -6,7 +6,7 @@ order: 250
 subtopic: schema-patterns
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
-related: [json-column-vs-relational-columns, sql-view-vs-materialized-view]
+related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-migration-during-rolling-deploy]
 ---
 
 ## Short answer
@@ -44,15 +44,7 @@ Before running: `pg_stat_activity` / `information_schema.innodb_trx` for long tr
 
 ## 4. What is expand/contract?
 
-Rename or retype a column in several steps, **each backward compatible**:
-
-1. Add the new column.
-2. Code writes both columns.
-3. Backfill in batches (watching replica lag).
-4. Code reads the new column.
-5. Stop writing the old column, then drop it.
-
-Rolling deploys and rollbacks are safe at every step.
+Rename or retype a column in small steps, **each backward compatible**: add the new column, write both, backfill in batches (watching replica lag), read the new one, and only then drop the old one. Details in [changing a schema with zero-downtime rolling deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Summary
 

@@ -6,7 +6,7 @@ order: 340
 subtopic: strings-equality
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]
-related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point]
+related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point, jpa-entity-equals-hashcode]
 ---
 
 ## Short answer
@@ -68,10 +68,7 @@ In practice: make the class `final` and use `instanceof`, which avoids both prob
 
 ## 5. What about JPA entities?
 
-**Don't** base `hashCode` on a generated `id`: the `id` is `null` before persist and changes afterwards, so an object already in a `HashSet` gets "lost".
-
-- Use an **immutable business key** (order number, normalized email), or
-- `equals` on `id` with a `hashCode` that returns a **per-class constant**.
+Don't base `hashCode` on a generated `id`, since it is `null` before persist and changes afterwards. The right approach is in [How do you implement equals/hashCode for a JPA entity](/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Summary
 

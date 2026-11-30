@@ -6,7 +6,7 @@ order: 250
 subtopic: schema-patterns
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
-related: [json-column-vs-relational-columns, sql-view-vs-materialized-view]
+related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-migration-during-rolling-deploy]
 ---
 
 ## Trả lời ngắn
@@ -44,15 +44,7 @@ Trước khi chạy: `pg_stat_activity` / `information_schema.innodb_trx` tìm t
 
 ## 4. Expand/contract là gì?
 
-Đổi tên/kiểu cột qua nhiều bước, **mỗi bước tương thích ngược**:
-
-1. Thêm cột mới.
-2. Code ghi cả hai cột.
-3. Backfill theo batch (theo dõi replica lag).
-4. Code đọc cột mới.
-5. Ngừng ghi cột cũ, rồi bỏ cột cũ.
-
-Rolling deploy và rollback đều an toàn ở mọi bước.
+Đổi tên/kiểu cột qua nhiều bước nhỏ, **mỗi bước tương thích ngược**: thêm cột mới, ghi cả hai, backfill theo batch (theo dõi replica lag), đọc cột mới, rồi mới bỏ cột cũ. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Tóm tắt
 

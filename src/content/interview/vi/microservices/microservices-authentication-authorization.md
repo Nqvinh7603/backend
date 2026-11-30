@@ -40,6 +40,7 @@ spring.security.oauth2.resourceserver.jwt:
 - **Chuyển tiếp token người dùng**: đơn giản, B biết ai đang thao tác; nhưng token phải có `aud` chứa cả B, và token sống càng lâu càng nguy hiểm khi lộ.
 - **Token exchange** (RFC 8693): A đổi token người dùng lấy token mới **dành riêng cho B**, phạm vi hẹp hơn.
 - **Client credentials**: job nền, sự kiện không có người dùng; A dùng danh tính của mình.
+- **mTLS** xác thực chính service ở tầng kết nối và mã hoá traffic, thường do service mesh cấp cert; nó bổ sung chứ không thay token người dùng. So sánh mTLS, API key và JWT ở câu [Service gọi service xác thực nhau thế nào](/interview/security/mtls-service-to-service-authentication/).
 
 ## 4. Phân quyền chi tiết đặt ở đâu?
 

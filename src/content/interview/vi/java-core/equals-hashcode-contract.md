@@ -6,7 +6,7 @@ order: 340
 subtopic: strings-equality
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]
-related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point]
+related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point, jpa-entity-equals-hashcode]
 ---
 
 ## Trả lời ngắn
@@ -68,10 +68,7 @@ Thực tế: làm class `final` rồi dùng `instanceof`, hết cả hai vấn �
 
 ## 5. Entity JPA thì sao?
 
-**Không** dùng `id` tự sinh làm cơ sở `hashCode`: `id` là `null` trước khi persist, sau đó đổi, object đang nằm trong `HashSet` sẽ bị "mất".
-
-- Dùng **business key bất biến** (mã đơn, email đã chuẩn hoá), hoặc
-- `equals` theo `id` kèm `hashCode` trả **hằng số theo class**.
+Đừng dựa `hashCode` vào `id` tự sinh, vì `id` là `null` trước khi persist rồi mới đổi. Cách làm đúng ở câu [Cài equals/hashCode cho entity JPA](/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Tóm tắt
 

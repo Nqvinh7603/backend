@@ -6,7 +6,7 @@ order: 420
 subtopic: async-virtual-threads
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
-related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics]
+related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics, exception-in-executor-and-async-thread, transactional-self-invocation-rollback-rules]
 ---
 
 ## Trả lời ngắn
@@ -15,27 +15,15 @@ related: [completablefuture-vs-future, threadlocal-leak-context-propagation, exe
 
 ## 1. Vì sao `@Async` vẫn chạy đồng bộ?
 
-- **Self-invocation** (tự gọi trong class): lời gọi nội bộ bỏ qua proxy. Tách method ra bean khác.
+`@Async` chạy qua **proxy** như `@Transactional`: gọi `this.method()` trong cùng class, hoặc method `private`/`final`, thì proxy không chặn được và method chạy đồng bộ. Sửa bằng cách tách method sang bean khác. Cơ chế proxy giải thích ở câu [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
+
+Riêng `@Async` còn hai lý do hay gặp:
 - **Thiếu `@EnableAsync`** trên một `@Configuration`.
-- **Method `private`/`final`, class `final`**: CGLIB không override được.
 - **Tự `new` object** thay vì để Spring inject.
 
 ## 2. Exception đi đâu?
 
-| Kiểu trả về | Lỗi đi đâu |
-|---|---|
-| `CompletableFuture<T>` | nằm trong future, người gọi xử lý được |
-| `void` | `AsyncUncaughtExceptionHandler` |
-
-```java
-@Configuration @EnableAsync
-class AsyncConfig implements AsyncConfigurer {
-    public Executor getAsyncExecutor() { /* ThreadPoolTaskExecutor có giới hạn */ }
-    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return (ex, method, params) -> log.error("async failed {}", method, ex);
-    }
-}
-```
+Trả `CompletableFuture<T>` thì lỗi nằm trong future, người gọi xử lý được. Trả `void` thì lỗi đi tới `AsyncUncaughtExceptionHandler`, nên cấu hình nó qua `AsyncConfigurer` để ít nhất có log. Chi tiết ở câu [Exception trong executor và @Async đi đâu](/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## 3. Transaction có đi theo không?
 

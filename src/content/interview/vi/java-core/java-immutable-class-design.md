@@ -6,7 +6,7 @@ order: 450
 subtopic: classes-enums-records
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]
-related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool]
+related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool, java-record-vs-class]
 ---
 
 ## Trả lời ngắn
@@ -38,7 +38,7 @@ public record Order(String id, List<String> items, Instant createdAt) {
 }
 ```
 
-Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đổi record.
+Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đổi record. Record khác class thường ra sao, có làm entity được không, xem câu [Record khác class thế nào](/interview/java-core/java-record-vs-class/).
 
 ## 3. `List.copyOf` khác `unmodifiableList` ở đâu?
 
@@ -50,13 +50,6 @@ Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đ
 
 `java.time` (`Instant`, `LocalDate`) đã bất biến, không cần copy; `Date` cũ mutable, phải copy.
 
-## 4. Record khác class tự viết thế nào?
-
-- Không kế thừa class khác (đã kế thừa `java.lang.Record`), luôn `final`.
-- Không thêm instance field ngoài component.
-- Accessor là `id()`, không phải `getId()`.
-- Bù lại: ít code, ít bug `equals`.
-
 ## Tóm tắt
 
 - `private final` + không setter + class `final` + copy phòng thủ + `withX`.
@@ -66,7 +59,6 @@ Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đ
 
 ## Câu hỏi nối tiếp
 
-- **Record làm JPA entity được không?** Không hợp: entity cần constructor rỗng, mutable, proxy. Record hợp cho DTO, value object, projection.
 - **Chia sẻ object bất biến giữa thread có cần `volatile`?** Không, nhờ đảm bảo của field `final` trong Java Memory Model (khi `this` không lộ ra trong constructor).
 - **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC thế hệ trẻ dọn rất rẻ; cấu trúc lớn đổi liên tục thì dùng builder hoặc biến mutable cục bộ rồi đóng băng ở cuối.
 - **Bẫy:** "Mọi field `final` là bất biến." Field `final` trỏ tới object mutable vẫn để lộ trạng thái đổi được.

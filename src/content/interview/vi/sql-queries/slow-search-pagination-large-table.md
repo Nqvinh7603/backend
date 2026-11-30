@@ -6,7 +6,7 @@ order: 560
 subtopic: query-tuning
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
-related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering]
+related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, offset-vs-keyset-pagination]
 ---
 
 ## Trả lời ngắn
@@ -26,16 +26,7 @@ Tiếng Việt: thêm cột **không dấu** (`unaccent`) để gõ "dien thoai"
 
 ## 2. Vì sao OFFSET lớn chậm, keyset sửa thế nào?
 
-`OFFSET 200000 LIMIT 20` phải đọc **200.020 dòng**. Keyset bắt đầu từ dòng cuối của trang trước:
-
-```sql
-SELECT id, name, created_at FROM product
-WHERE (created_at, id) < (:lastCreatedAt, :lastId)
-ORDER BY created_at DESC, id DESC
-LIMIT 20;                      -- cần index (created_at, id); trang nào cũng nhanh như nhau
-```
-
-Đổi lại không nhảy được tới trang bất kỳ. Spring Data (từ 3.1) có `ScrollPosition`/`Window` hỗ trợ sẵn.
+`OFFSET 200000 LIMIT 20` phải đọc rồi bỏ **200.020 dòng**. Keyset lọc `WHERE (created_at, id) < (:last...)` theo dòng cuối trang trước nên trang nào cũng nhanh như nhau, đổi lại không nhảy được tới trang bất kỳ. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](/interview/sql-queries/offset-vs-keyset-pagination/).
 
 ## 3. Còn câu đếm tổng?
 

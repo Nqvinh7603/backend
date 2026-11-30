@@ -35,9 +35,7 @@ Without `@LoadBalanced`, `order-service` is resolved by DNS like a normal hostna
 
 ## 3. And on Kubernetes?
 
-- **Service + DNS** already do discovery and load balancing.
-- **Readiness probes** remove failing pods from endpoints almost instantly.
-- Running two discovery systems side by side only adds room for drift; Eureka/Consul still help when **mixing VMs and clusters** during a migration.
+**Service + DNS** already do discovery and load balancing, and readiness probes remove failing pods almost instantly, so adding Eureka only creates two registries that can drift. Eureka/Consul still help when **mixing VMs and clusters** during a migration. The path from DNS name to pod is in [Service discovery in Kubernetes](/en/interview/devops/kubernetes-service-discovery-dns/).
 
 ## Summary
 

@@ -6,18 +6,14 @@ order: 210
 subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]
 posts: [spring-boot-auto-configuration-va-vong-doi]
-related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration]
+related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration, spring-component-scan-base-package]
 ---
 
 ## Short answer
 
-**`@SpringBootApplication`** combines three annotations: `@SpringBootConfiguration` (a `@Configuration`), `@EnableAutoConfiguration` (turns on auto-configuration) and `@ComponentScan` (scans **the main class's package and below**). A **starter** is just a dependency bundling compatible libraries. **Auto-configuration** is code that creates beans based on the classpath: the starter brings the libraries in, auto-configuration decides which beans to create.
+**`@SpringBootApplication`** combines three annotations: `@SpringBootConfiguration` (a `@Configuration`), `@EnableAutoConfiguration` (turns on auto-configuration) and `@ComponentScan` (scans **the main class's package and below**). A **starter** is just a dependency bundling compatible libraries. **Auto-configuration** is code that creates beans based on the classpath: the starter brings the libraries in, auto-configuration decides which beans to create. A misplaced `main` is the most common "bean not found" error; details in [How component scanning works](/en/interview/spring-boot/spring-component-scan-base-package/).
 
-## 1. Why must the `main` class sit in the root package?
-
-`@ComponentScan` scans from the main class's package downward. Put `main` in `com.acme.shop.app` and beans in `com.acme.shop.order` are **never scanned**: the most common "bean not found" error.
-
-## 2. How does a starter differ from auto-configuration?
+## 1. How does a starter differ from auto-configuration?
 
 | Criterion | Starter | Auto-configuration |
 |---|---|---|
@@ -27,7 +23,7 @@ related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-prec
 
 Library versions are managed by the `spring-boot-dependencies` BOM, so you usually don't write versions.
 
-## 3. Common customizations?
+## 2. Common customizations?
 
 ```properties
 server.port=8081                          # 0 = random port, handy for tests
@@ -36,7 +32,7 @@ spring.main.web-application-type=none     # no web server (batch, consumer)
 
 Turn off one auto-configuration: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`, or the `spring.autoconfigure.exclude` property.
 
-## 4. How do you swap Tomcat for Jetty?
+## 3. How do you swap Tomcat for Jetty?
 
 Exclude `spring-boot-starter-tomcat` from the web starter and add `spring-boot-starter-jetty`:
 
@@ -53,7 +49,6 @@ Auto-configuration sees Jetty on the classpath and no Tomcat, so it creates a Je
 ## Summary
 
 - `@SpringBootApplication` = configuration + auto-configuration + component scan.
-- Keep the `main` class in the root package.
 - Starters bring libraries; auto-configuration creates beans.
 - Swap the server by swapping starters.
 

@@ -39,16 +39,9 @@ String handle(PaymentResult r) {
 - **Versus throwing exceptions for business results**: error flow doesn't mix with normal flow.
 - **Add `Refunded` to `permits`**: every `switch` that doesn't handle it stops compiling.
 
-## 3. How does it differ from enums and plain interfaces?
+When to pick sealed over an enum is covered in [Sealed interface or enum](/en/interview/java-core/sealed-interface-vs-enum/).
 
-| Criterion | Enum | Sealed + record | Plain interface |
-|---|---|---|---|
-| Closed set | Yes | Yes | No, anyone can implement it |
-| Data per variant | Same shape | Own data per variant | Own |
-| Instances | One (singleton) | Many | Many |
-| Exhaustive switch | Yes | Yes | No |
-
-## 4. What are the switch pattern rules (Java 21)?
+## 3. What are the switch pattern rules (Java 21)?
 
 - **Exhaustive** when using patterns; sealed types need no `default`.
 - **Order**: specific cases (with a `when` guard) before general ones, or you get a dominance error.

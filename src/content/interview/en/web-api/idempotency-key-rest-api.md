@@ -6,12 +6,12 @@ order: 250
 subtopic: rest-design
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
-related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls]
+related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls, idempotency-distributed-systems]
 ---
 
 ## Short answer
 
-The client generates **one unique key** (a UUID) per business operation, sends it in an **`Idempotency-Key`** header, and **reuses the same key on retries**. The server stores the key under a **`UNIQUE` constraint** along with a hash of the body and the first response; a repeat request with the same key **gets the stored response back** instead of being processed again. This is how Stripe and most payment APIs do it.
+The client generates **one unique key** (a UUID) per business operation, sends it in an **`Idempotency-Key`** header, and **reuses the same key on retries**. The server stores the key under a **`UNIQUE` constraint** along with a hash of the body and the first response; a repeat request with the same key **gets the stored response back** instead of being processed again. This is how Stripe and most payment APIs do it. Idempotency in general and delivery semantics are in [What is idempotency](/en/interview/microservices/idempotency-distributed-systems/); this question covers only the REST API server side.
 
 ## 1. What does the key table look like?
 

@@ -6,7 +6,7 @@ order: 580
 subtopic: classic-designs
 tags: [classic-design, e-wallet, transaction, idempotency]
 posts: [du-an-miniwallet-vi-dien-tu]
-related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet, booking-system-data-model]
+related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet, booking-system-data-model, double-entry-ledger-design]
 ---
 
 ## Trả lời ngắn

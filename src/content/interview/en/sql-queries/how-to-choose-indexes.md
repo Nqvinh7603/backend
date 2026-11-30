@@ -32,9 +32,7 @@ CREATE INDEX idx_orders_cust_status_created
 -- Plan: Index Only Scan, stops after 20 rows, no Sort
 ```
 
-- **Equality** columns first, because after a **range** column (`>`, `BETWEEN`, `LIKE 'a%'`) the following columns can no longer be used to seek.
-- Putting the `ORDER BY` column right after the equality columns removes the sort step and lets `LIMIT` stop early.
-- "Most selective column first" is only a secondary tip; matching the query's shape matters more.
+**Equality** columns first, then the `ORDER BY` or **range** column, so the plan skips the Sort and `LIMIT` stops early. For why this order works, see [composite indexes and the leftmost prefix](/en/interview/sql-queries/composite-index-leftmost-prefix/).
 
 ## 3. Which columns should not (or need not) be indexed?
 

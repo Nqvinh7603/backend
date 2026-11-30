@@ -6,18 +6,14 @@ order: 210
 subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]
 posts: [spring-boot-auto-configuration-va-vong-doi]
-related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration]
+related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration, spring-component-scan-base-package]
 ---
 
 ## Trả lời ngắn
 
-**`@SpringBootApplication`** gộp ba annotation: `@SpringBootConfiguration` (một `@Configuration`), `@EnableAutoConfiguration` (bật auto-config) và `@ComponentScan` (quét **package của class chính trở xuống**). **Starter** chỉ là dependency gom sẵn thư viện tương thích. **Auto-configuration** là code tạo bean dựa trên classpath: starter mang thư viện vào, auto-config quyết định tạo bean gì.
+**`@SpringBootApplication`** gộp ba annotation: `@SpringBootConfiguration` (một `@Configuration`), `@EnableAutoConfiguration` (bật auto-config) và `@ComponentScan` (quét **package của class chính trở xuống**). **Starter** chỉ là dependency gom sẵn thư viện tương thích. **Auto-configuration** là code tạo bean dựa trên classpath: starter mang thư viện vào, auto-config quyết định tạo bean gì. Đặt `main` sai chỗ là lỗi "bean not found" hay gặp nhất; chi tiết ở câu [Component scan hoạt động thế nào](/interview/spring-boot/spring-component-scan-base-package/).
 
-## 1. Vì sao class `main` phải ở package gốc?
-
-`@ComponentScan` quét từ package của class chính trở xuống. Đặt `main` ở `com.acme.shop.app` thì các bean ở `com.acme.shop.order` **không được quét**: lỗi "bean not found" hay gặp nhất.
-
-## 2. Starter khác auto-configuration ở đâu?
+## 1. Starter khác auto-configuration ở đâu?
 
 | Tiêu chí | Starter | Auto-configuration |
 |---|---|---|
@@ -27,7 +23,7 @@ related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-prec
 
 Version các thư viện do BOM `spring-boot-dependencies` quản lý, nên thường không cần ghi version.
 
-## 3. Tuỳ biến hay gặp?
+## 2. Tuỳ biến hay gặp?
 
 ```properties
 server.port=8081                          # 0 = port ngẫu nhiên, hữu ích cho test
@@ -36,7 +32,7 @@ spring.main.web-application-type=none     # app không web server (batch, consum
 
 Tắt một auto-config: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`, hoặc property `spring.autoconfigure.exclude`.
 
-## 4. Đổi Tomcat sang Jetty thế nào?
+## 3. Đổi Tomcat sang Jetty thế nào?
 
 Loại `spring-boot-starter-tomcat` khỏi starter web, thêm `spring-boot-starter-jetty`:
 
@@ -53,7 +49,6 @@ Auto-config thấy Jetty trên classpath và không còn Tomcat, nên tạo Jett
 ## Tóm tắt
 
 - `@SpringBootApplication` = configuration + auto-config + component scan.
-- Đặt class `main` ở package gốc.
 - Starter mang thư viện vào; auto-config tạo bean.
 - Đổi server bằng cách đổi starter.
 

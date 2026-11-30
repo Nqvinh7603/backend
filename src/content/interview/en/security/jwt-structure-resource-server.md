@@ -6,7 +6,7 @@ order: 320
 subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
-related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter]
+related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter, spring-security-jwt-login-end-to-end]
 ---
 
 ## Short answer
@@ -31,26 +31,9 @@ eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0      ← {"alg":"RS256","kid":"k1"}
 | `jti` | The token's unique id, used for denylists |
 | `scope` / `scp` | Permissions delegated to the client |
 
-## 2. The minimal resource server configuration?
+## 2. Which steps does a request go through?
 
-```yaml
-spring.security.oauth2.resourceserver.jwt:
-  issuer-uri: https://id.shop.vn          # finds the JWKS and checks iss
-  audiences: orders-api                    # checks aud
-```
-
-```java
-@Bean
-SecurityFilterChain api(HttpSecurity http) throws Exception {
-    return http.authorizeHttpRequests(a -> a
-                .requestMatchers(HttpMethod.GET, "/orders/**").hasAuthority("SCOPE_orders.read")
-                .anyRequest().authenticated())
-        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-        .build();
-}
-```
-
-## 3. Which steps does a request go through?
+The minimal setup is just `spring.security.oauth2.resourceserver.jwt.issuer-uri` (finds the JWKS, checks `iss`) and `audiences` (checks `aud`). The full `SecurityFilterChain` bean is in [JWT in Spring Security end to end](/en/interview/security/spring-security-jwt-login-end-to-end/).
 
 1. `BearerTokenAuthenticationFilter` takes the token from `Authorization: Bearer ...`.
 2. `JwtAuthenticationProvider` calls the `JwtDecoder`: fetches the public key by `kid` from the JWKS (cached), verifies the signature, checks `exp`, `nbf`, `iss`, `aud`.
