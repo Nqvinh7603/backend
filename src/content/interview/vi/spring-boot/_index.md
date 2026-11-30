@@ -6,15 +6,15 @@ subtopics:
   - id: ioc-beans
     title: "IoC và bean"
     description: "DI, stereotype, component scan, inject, scope và vòng đời bean."
+  - id: web-mvc
+    title: "Spring MVC và xử lý lỗi"
+    description: "Controller, mapping, đường đi request, filter, lỗi API và upload file."
   - id: boot-config
     title: "Auto-configuration và cấu hình"
     description: "Starter, auto-configuration, thứ tự property và lỗi khởi động."
   - id: aop-proxy
     title: "AOP và proxy"
     description: "Advice chạy theo thứ tự nào, JDK proxy và CGLIB."
-  - id: web-mvc
-    title: "Spring MVC và xử lý lỗi"
-    description: "Controller, mapping, đường đi request, filter, lỗi API và upload file."
   - id: data-access
     title: "Phân trang, lọc và cache"
     description: "Pageable, Specification, @Cacheable và thao tác trên bảng lớn."

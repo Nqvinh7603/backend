@@ -2,7 +2,7 @@
 title: "How does TTL work in Redis, and what happens when Redis runs out of memory?"
 level: mid
 access: free
-order: 340
+order: 240
 subtopic: redis-core
 tags: [ttl, eviction, lru, lfu]
 posts: [redis-ben-trong-vi-sao-nhanh, su-co-cache-avalanche-breakdown-penetration]

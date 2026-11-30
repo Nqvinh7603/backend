@@ -2,7 +2,7 @@
 title: "How do you design a flight booking schema: seat inventory, overbooking and the flight search index?"
 level: mid
 access: pro
-order: 430
+order: 530
 subtopic: domain-cases
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]

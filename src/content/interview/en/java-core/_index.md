@@ -5,7 +5,7 @@ order: 10
 subtopics:
   - id: how-java-runs
     title: "How Java runs"
-    description: "From source to the JVM, stack and heap, JIT, picking a Java version."
+    description: "From source to the JVM, stack and heap, picking a Java version."
   - id: types-operators
     title: "Types and operators"
     description: "Primitives, casting, autoboxing, overflow, money and arrays."
@@ -24,10 +24,13 @@ subtopics:
   - id: lambda-streams
     title: "Lambdas and streams"
     description: "Functional interfaces, streams, Optional, collectors, parallel streams."
-  - id: reflection-annotations
-    title: "Reflection and annotations"
-    description: "How frameworks use reflection, and what annotation processors do instead."
   - id: date-time
     title: "Dates and times with java.time"
     description: "Instant, LocalDate, ZoneId and time conventions across services."
+  - id: reflection-annotations
+    title: "Reflection and annotations"
+    description: "How frameworks use reflection, and what annotation processors do instead."
+  - id: performance-upgrades
+    title: "Performance and Java upgrades"
+    description: "JIT and warm-up, whether streams are slow, moving from Java 8 to 21."
 ---

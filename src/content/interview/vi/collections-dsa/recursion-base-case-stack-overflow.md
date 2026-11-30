@@ -2,7 +2,7 @@
 title: "Base case của đệ quy là gì, và vì sao code đệ quy có thể gây StackOverflowError trên production?"
 level: junior
 access: free
-order: 520
+order: 320
 subtopic: algorithms
 tags: [recursion, jvm, stack]
 posts: [de-quy-va-tim-kiem-nhi-phan, bai-tap-de-quy-va-sap-xep]

@@ -2,7 +2,7 @@
 title: "G1 và ZGC khác nhau thế nào, khi nào chọn ZGC và bạn tinh chỉnh GC những gì?"
 level: senior
 access: pro
-order: 140
+order: 240
 subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]

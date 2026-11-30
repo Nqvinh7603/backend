@@ -2,7 +2,7 @@
 title: "How do you choose column types: money, INT(11), VARCHAR or TEXT?"
 level: junior
 access: free
-order: 150
+order: 120
 subtopic: schema-basics
 tags: [data-types, schema]
 posts: [json-ddl-online-kieu-du-lieu-va-view]

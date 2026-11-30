@@ -2,7 +2,7 @@
 title: "How would you raise a system's availability from 99.5% to 99.95%?"
 level: senior
 access: pro
-order: 350
+order: 450
 subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]

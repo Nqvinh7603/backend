@@ -2,7 +2,7 @@
 title: "How do you run scheduled jobs across many instances: Quartz cluster, ShedLock or Kubernetes CronJob?"
 level: mid
 access: pro
-order: 510
+order: 710
 subtopic: distributed-jobs
 tags: [scheduling, quartz, shedlock, distributed-lock]
 posts: [lap-lich-job-phan-tan-quartz-cluster, thanh-toan-ipn-muon-va-doi-soat, cron-job]

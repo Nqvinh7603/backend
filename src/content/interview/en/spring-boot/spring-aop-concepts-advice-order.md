@@ -2,7 +2,7 @@
 title: "What is AOP in Spring? In what order do advice types run, and which aspect runs first when several match?"
 level: mid
 access: pro
-order: 310
+order: 410
 subtopic: aop-proxy
 tags: [aop, aspect, advice]
 posts: [spring-aop-proxy-advice-va-bean-post-processor]

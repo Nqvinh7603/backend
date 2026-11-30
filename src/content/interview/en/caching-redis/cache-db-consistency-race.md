@@ -2,7 +2,7 @@
 title: "How do you keep the cache consistent with the DB when cache deletes fail or readers race with writers?"
 level: senior
 access: pro
-order: 240
+order: 340
 subtopic: cache-failures
 tags: [consistency, invalidation, cdc]
 posts: [cache-aside-va-invalidation]

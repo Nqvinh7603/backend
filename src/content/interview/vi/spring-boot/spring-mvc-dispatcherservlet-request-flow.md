@@ -2,7 +2,7 @@
 title: "Mô tả đường đi của một request trong Spring MVC qua DispatcherServlet?"
 level: mid
 access: free
-order: 450
+order: 250
 subtopic: web-mvc
 tags: [spring-mvc, dispatcherservlet, request-flow]
 posts: [spring-mvc-dispatcherservlet-va-view]

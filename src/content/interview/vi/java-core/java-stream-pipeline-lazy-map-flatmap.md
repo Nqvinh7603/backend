@@ -2,7 +2,7 @@
 title: "Stream hoạt động thế nào: thao tác trung gian, kết thúc, tính lười và map khác flatMap ra sao?"
 level: junior
 access: free
-order: 730
+order: 720
 subtopic: lambda-streams
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]

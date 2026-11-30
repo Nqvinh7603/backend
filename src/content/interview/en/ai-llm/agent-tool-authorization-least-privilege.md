@@ -2,7 +2,7 @@
 title: "An AI wrote a `transactions(customerId, days)` tool for an agent. How do you review it, and how do you authorise an agent's tools?"
 level: senior
 access: pro
-order: 540
+order: 340
 subtopic: agents-tools
 tags: [ai-agent, authorization, least-privilege, idor]
 posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]

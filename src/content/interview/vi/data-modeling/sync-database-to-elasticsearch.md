@@ -2,7 +2,7 @@
 title: "Đồng bộ dữ liệu từ PostgreSQL/MySQL sang Elasticsearch thế nào cho đúng?"
 level: senior
 access: pro
-order: 830
+order: 630
 subtopic: elasticsearch
 tags: [elasticsearch, cdc, outbox, consistency]
 posts: [elasticsearch-indexing-co-ban]

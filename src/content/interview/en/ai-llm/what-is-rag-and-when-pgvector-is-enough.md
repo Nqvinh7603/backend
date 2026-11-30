@@ -2,7 +2,7 @@
 title: "What is RAG, and when is pgvector enough instead of a separate vector database?"
 level: mid
 access: free
-order: 310
+order: 410
 subtopic: rag-search
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]

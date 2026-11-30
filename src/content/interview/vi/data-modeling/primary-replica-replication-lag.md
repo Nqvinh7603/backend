@@ -2,7 +2,7 @@
 title: "Primary–replica replication là gì, replication lag gây bug gì?"
 level: junior
 access: pro
-order: 510
+order: 410
 subtopic: replication-ha
 tags: [replication, replica-lag]
 posts: [replication-primary-replica-va-tach-doc-ghi]

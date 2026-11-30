@@ -2,7 +2,7 @@
 title: "File descriptor là gì? Service báo \"Too many open files\" lúc 3 giờ sáng thì điều tra thế nào?"
 level: junior
 access: pro
-order: 220
+order: 120
 subtopic: os-under-jvm
 tags: [file-descriptor, linux, troubleshooting]
 posts: [io-model-epoll-va-file-descriptor]

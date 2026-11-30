@@ -2,7 +2,7 @@
 title: "Định lý CAP nói gì, chữ C trong CAP khác ACID ra sao, và quorum R + W > N giúp gì?"
 level: mid
 access: free
-order: 330
+order: 430
 subtopic: scale-reliability
 tags: [cap, consistency, distributed-systems]
 posts: [nguyen-tac-scalability-performance-availability]

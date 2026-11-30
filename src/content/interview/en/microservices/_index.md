@@ -12,16 +12,16 @@ subtopics:
   - id: resilience
     title: "Resilience"
     description: "Timeouts, retries, circuit breakers, bulkheads and idempotency."
-  - id: distributed-transactions
-    title: "Distributed transactions"
-    description: "2PC, sagas and TCC."
-  - id: distributed-jobs
-    title: "Jobs across many instances"
-    description: "ShedLock, Quartz, leases and fencing tokens."
   - id: tracing
     title: "Distributed tracing"
     description: "Traces, spans, context propagation and OpenTelemetry sampling."
   - id: integrations
     title: "Third-party and payment integrations"
     description: "Adapters, webhooks, IPN and payment reconciliation."
+  - id: distributed-transactions
+    title: "Distributed transactions"
+    description: "2PC, sagas and TCC."
+  - id: distributed-jobs
+    title: "Jobs across many instances"
+    description: "ShedLock, Quartz, leases and fencing tokens."
 ---

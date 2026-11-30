@@ -2,7 +2,7 @@
 title: "Bạn onboard một dev mới vào team như thế nào?"
 level: mid
 access: pro
-order: 530
+order: 520
 subtopic: people
 tags: [onboarding, mentoring]
 posts: [mentoring-cho-senior-engineer]

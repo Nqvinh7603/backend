@@ -6,12 +6,12 @@ subtopics:
   - id: cache-basics
     title: "Caching basics"
     description: "Where to cache, cache-aside, TTLs, write strategies, multi-level caches."
-  - id: cache-failures
-    title: "Consistency and cache failures"
-    description: "Delete or update, races with the DB, avalanche, breakdown, penetration."
   - id: redis-core
     title: "Redis internals"
     description: "Data types, single thread, TTL and eviction, persistence, pipelines, Lua."
+  - id: cache-failures
+    title: "Consistency and cache failures"
+    description: "Delete or update, races with the DB, avalanche, breakdown, penetration."
   - id: redis-patterns
     title: "Locks, counters, rate limits and queues"
     description: "Distributed locks, fencing tokens, rate limiters, counters, Redis as a queue."

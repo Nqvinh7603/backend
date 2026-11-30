@@ -2,7 +2,7 @@
 title: "Merge sort và quicksort hoạt động thế nào, khác nhau ở đâu?"
 level: junior
 access: free
-order: 320
+order: 220
 subtopic: sorting-comparing
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]

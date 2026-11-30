@@ -2,7 +2,7 @@
 title: "How do CI, continuous delivery and continuous deployment differ? What stages does a Spring Boot pipeline need?"
 level: junior
 access: free
-order: 410
+order: 610
 subtopic: delivery
 tags: [ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]

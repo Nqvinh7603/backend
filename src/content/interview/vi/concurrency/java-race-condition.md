@@ -2,7 +2,7 @@
 title: "Race condition là gì? Sửa count++ trên biến dùng chung thế nào?"
 level: mid
 access: pro
-order: 210
+order: 220
 subtopic: shared-state
 tags: [race-condition, atomic, distributed-lock]
 posts: [race-condition-volatile-deadlock, toan-tu-va-re-nhanh-java, mang-va-chuoi-java]

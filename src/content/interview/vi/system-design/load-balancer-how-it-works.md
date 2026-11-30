@@ -2,7 +2,7 @@
 title: "Load balancer hoạt động thế nào, có những thuật toán chia tải nào?"
 level: junior
 access: free
-order: 410
+order: 210
 subtopic: building-blocks
 tags: [load-balancer, health-check, sticky-session]
 posts: [nguyen-tac-scalability-performance-availability, reverse-proxy-nginx-routing]

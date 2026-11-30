@@ -2,7 +2,7 @@
 title: "Bạn nâng availability của một hệ thống từ 99,5% lên 99,95% thế nào?"
 level: senior
 access: pro
-order: 350
+order: 450
 subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]

@@ -2,7 +2,7 @@
 title: "How does two-phase commit (2PC) work, and why do microservices rarely use it?"
 level: mid
 access: free
-order: 410
+order: 610
 subtopic: distributed-transactions
 tags: [distributed-transaction, 2pc, xa]
 posts: [distributed-transaction-saga-2pc-outbox]

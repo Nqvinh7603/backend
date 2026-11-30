@@ -2,7 +2,7 @@
 title: "Prompt injection là gì, vì sao không chặn được như SQL injection?"
 level: mid
 access: free
-order: 520
+order: 320
 subtopic: agents-tools
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]

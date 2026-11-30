@@ -2,7 +2,7 @@
 title: "How do you start designing the schema for a new feature?"
 level: mid
 access: pro
-order: 110
+order: 130
 subtopic: schema-basics
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]

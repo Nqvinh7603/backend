@@ -2,7 +2,7 @@
 title: "Bạn góp ý tiêu cực cho đồng nghiệp thế nào, kể cả khi lỗi nghiêm trọng?"
 level: mid
 access: pro
-order: 520
+order: 510
 subtopic: people
 tags: [feedback, communication, mentoring]
 posts: [mentoring-cho-senior-engineer, code-review-bat-dong-va-review-mau]

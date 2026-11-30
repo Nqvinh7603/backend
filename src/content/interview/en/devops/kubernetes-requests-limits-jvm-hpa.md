@@ -2,7 +2,7 @@
 title: "How do Kubernetes requests and limits differ? How should you set them for the JVM and the HPA?"
 level: mid
 access: pro
-order: 340
+order: 440
 subtopic: kubernetes
 tags: [kubernetes, resources, jvm, hpa]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]

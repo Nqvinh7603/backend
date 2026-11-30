@@ -2,7 +2,7 @@
 title: "XSS khác CSRF thế nào, và CSP giúp chống XSS ra sao?"
 level: junior
 access: free
-order: 520
+order: 220
 subtopic: web-attacks
 tags: [owasp, xss, csrf, csp]
 posts: [tan-cong-web-va-owasp-top-10]

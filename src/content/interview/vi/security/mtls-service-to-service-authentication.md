@@ -2,7 +2,7 @@
 title: "Service gọi service xác thực nhau thế nào? mTLS là gì, khác API key và JWT ra sao?"
 level: mid
 access: free
-order: 340
+order: 540
 subtopic: spring-security-oauth
 tags: [mtls, service-to-service, zero-trust, spiffe]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, ma-hoa-hash-va-chu-ky-so]

@@ -2,7 +2,7 @@
 title: "How does CSRF work, and when is it okay to disable CSRF in Spring Security?"
 level: mid
 access: pro
-order: 530
+order: 230
 subtopic: web-attacks
 tags: [csrf, spring-security, cors]
 posts: [tan-cong-web-va-owasp-top-10, spring-security-rest-jwt-resource-server]

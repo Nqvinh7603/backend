@@ -2,7 +2,7 @@
 title: "How does a load balancer work, and which balancing algorithms are there?"
 level: junior
 access: free
-order: 410
+order: 210
 subtopic: building-blocks
 tags: [load-balancer, health-check, sticky-session]
 posts: [nguyen-tac-scalability-performance-availability, reverse-proxy-nginx-routing]

@@ -2,7 +2,7 @@
 title: "Vì sao Redis đơn luồng mà vẫn nhanh, và Redis 6+ còn đơn luồng không?"
 level: junior
 access: free
-order: 320
+order: 220
 subtopic: redis-core
 tags: [redis, performance, threading]
 posts: [redis-ben-trong-vi-sao-nhanh, cache-nhieu-tang-va-bo-dem-quy-mo-lon]

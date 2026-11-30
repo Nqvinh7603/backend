@@ -2,7 +2,7 @@
 title: "Cache avalanche, cache breakdown (hot key hết hạn) là gì và xử lý thế nào?"
 level: mid
 access: pro
-order: 220
+order: 320
 subtopic: cache-failures
 tags: [cache-avalanche, cache-stampede, resilience]
 posts: [su-co-cache-avalanche-breakdown-penetration]

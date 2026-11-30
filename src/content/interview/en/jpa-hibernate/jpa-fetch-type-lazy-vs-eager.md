@@ -2,7 +2,7 @@
 title: "How do FetchType LAZY and EAGER differ, and what should the default be?"
 level: mid
 access: free
-order: 410
+order: 420
 subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]
 posts: [jpa-quan-he-va-persistence-context]

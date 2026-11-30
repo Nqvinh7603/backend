@@ -2,7 +2,7 @@
 title: "HashMap, Hashtable, synchronizedMap, ConcurrentHashMap và CopyOnWriteArrayList khác nhau thế nào khi dùng đa luồng?"
 level: mid
 access: pro
-order: 420
+order: 520
 subtopic: concurrent-collections
 tags: [collections, concurrency, thread-safety]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]

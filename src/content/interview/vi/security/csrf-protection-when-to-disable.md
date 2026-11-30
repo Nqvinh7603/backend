@@ -2,7 +2,7 @@
 title: "CSRF hoạt động thế nào, và khi nào được phép tắt CSRF trong Spring Security?"
 level: mid
 access: pro
-order: 530
+order: 230
 subtopic: web-attacks
 tags: [csrf, spring-security, cors]
 posts: [tan-cong-web-va-owasp-top-10, spring-security-rest-jwt-resource-server]

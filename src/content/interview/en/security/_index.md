@@ -6,16 +6,16 @@ subtopics:
   - id: foundations
     title: "Security foundations"
     description: "401 vs 403, hashing, encryption, signing, passwords, encrypting PII."
+  - id: web-attacks
+    title: "Web vulnerabilities"
+    description: "SQL injection, XSS, CSRF, the OWASP Top 10 and replay protection."
+  - id: authorization
+    title: "Authorization"
+    description: "RBAC, permissions and IDOR."
   - id: sessions-tokens
     title: "Sessions, cookies and JWTs"
     description: "Sessions or JWTs, SPA token storage, refresh tokens, revoking JWTs."
   - id: spring-security-oauth
     title: "Spring Security, OAuth2 and SSO"
     description: "The filter chain, JWT login, OAuth2/OIDC, SSO and mTLS."
-  - id: authorization
-    title: "Authorization"
-    description: "RBAC, permissions and IDOR."
-  - id: web-attacks
-    title: "Web vulnerabilities"
-    description: "SQL injection, XSS, CSRF, the OWASP Top 10 and replay protection."
 ---

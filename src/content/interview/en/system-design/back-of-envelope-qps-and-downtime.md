@@ -2,7 +2,7 @@
 title: "How many QPS is 1 million requests a day, and how much downtime does 99.99% allow?"
 level: junior
 access: free
-order: 210
+order: 310
 subtopic: estimation
 tags: [estimation, availability]
 posts: [uoc-luong-back-of-the-envelope]

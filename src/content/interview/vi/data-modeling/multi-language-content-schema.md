@@ -2,7 +2,7 @@
 title: "Thiết kế schema lưu nội dung đa ngôn ngữ thế nào?"
 level: junior
 access: free
-order: 220
+order: 310
 subtopic: schema-patterns
 tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

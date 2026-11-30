@@ -2,7 +2,7 @@
 title: "Which Comparator mistakes cause bugs, like (a, b) -> a - b or the violates its general contract error?"
 level: mid
 access: pro
-order: 330
+order: 230
 subtopic: sorting-comparing
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]

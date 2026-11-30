@@ -2,7 +2,7 @@
 title: "How does @RequestMapping differ from @GetMapping? When do you use @PathVariable, @RequestParam and @RequestBody?"
 level: junior
 access: free
-order: 420
+order: 220
 subtopic: web-mvc
 tags: [spring-mvc, request-mapping, binding]
 posts: [thiet-ke-rest-api-spring-boot, spring-mvc-dispatcherservlet-va-view]

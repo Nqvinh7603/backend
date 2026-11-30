@@ -2,7 +2,7 @@
 title: "Chọn log level thế nào, vì sao log ra stdout trong container và structured logging lợi gì?"
 level: junior
 access: free
-order: 610
+order: 510
 subtopic: observability
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]

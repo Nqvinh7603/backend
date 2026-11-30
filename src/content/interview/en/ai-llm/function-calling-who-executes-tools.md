@@ -2,7 +2,7 @@
 title: "How does function calling (tool calling) work, and who actually executes the tool?"
 level: mid
 access: free
-order: 510
+order: 310
 subtopic: agents-tools
 tags: [tool-calling, function-calling, ai-agent, spring-ai]
 posts: [goi-tool-va-agent-trong-backend]

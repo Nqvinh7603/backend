@@ -9,16 +9,16 @@ subtopics:
   - id: docker
     title: "Docker"
     description: "Container, image, lệnh hằng ngày, Dockerfile, network, port, volume, Compose."
-  - id: kubernetes
-    title: "Kubernetes"
-    description: "Pod, Service, probe, DNS, requests/limits và pod bị OOMKilled."
-  - id: delivery
-    title: "CI/CD và deploy"
-    description: "Pipeline, 12-factor, canary, deploy không downtime, migration và secret."
   - id: proxy
     title: "Proxy và Nginx"
     description: "Reverse proxy và vì sao đặt Nginx trước Spring Boot."
+  - id: kubernetes
+    title: "Kubernetes"
+    description: "Pod, Service, probe, DNS, requests/limits và pod bị OOMKilled."
   - id: observability
     title: "Log, metric và trace"
     description: "Log level, traceId, log tập trung và gỡ API chậm."
+  - id: delivery
+    title: "CI/CD và deploy"
+    description: "Pipeline, 12-factor, canary, deploy không downtime, migration và secret."
 ---

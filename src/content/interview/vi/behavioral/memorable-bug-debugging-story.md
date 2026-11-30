@@ -2,7 +2,7 @@
 title: "Kể về một bug bạn nhớ nhất từng debug. Bạn tiếp cận nó thế nào?"
 level: mid
 access: pro
-order: 430
+order: 320
 subtopic: incidents
 tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]

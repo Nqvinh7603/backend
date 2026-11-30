@@ -2,7 +2,7 @@
 title: "API gateway khác load balancer thế nào, và hai thứ đứng cùng nhau ra sao?"
 level: mid
 access: free
-order: 430
+order: 230
 subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]
 posts: [spring-cloud-config-discovery-gateway, reverse-proxy-nginx-routing]

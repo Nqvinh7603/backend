@@ -2,7 +2,7 @@
 title: "How do HashMap, Hashtable, synchronizedMap, ConcurrentHashMap and CopyOnWriteArrayList differ under concurrency?"
 level: mid
 access: pro
-order: 420
+order: 520
 subtopic: concurrent-collections
 tags: [collections, concurrency, thread-safety]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]

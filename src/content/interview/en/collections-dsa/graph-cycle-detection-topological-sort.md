@@ -2,7 +2,7 @@
 title: "How do you detect a cycle in a directed graph, and where does topological sort show up in backend systems?"
 level: mid
 access: free
-order: 570
+order: 370
 subtopic: algorithms
 tags: [graph, topological-sort, dfs]
 posts: [do-thi-va-quy-hoach-dong]

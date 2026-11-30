@@ -2,7 +2,7 @@
 title: "How do you recognise a dynamic programming problem, and how do memoization and tabulation differ?"
 level: mid
 access: pro
-order: 580
+order: 380
 subtopic: algorithms
 tags: [dynamic-programming, recursion]
 posts: [do-thi-va-quy-hoach-dong, bai-tap-de-quy-va-sap-xep, de-quy-va-tim-kiem-nhi-phan]

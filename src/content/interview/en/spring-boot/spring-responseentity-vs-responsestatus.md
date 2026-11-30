@@ -2,7 +2,7 @@
 title: "What is ResponseEntity? When do you return a ResponseEntity, a plain object, or use @ResponseStatus?"
 level: junior
 access: free
-order: 430
+order: 230
 subtopic: web-mvc
 tags: [spring-mvc, response-entity, http-status]
 posts: [thiet-ke-rest-api-spring-boot, dto-response-va-validation-rest-spring]

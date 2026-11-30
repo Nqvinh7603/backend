@@ -2,7 +2,7 @@
 title: "Agent hỗ trợ có tool `refund(orderId, amount)`. Một lần timeout khiến service gửi lại hội thoại và khách được hoàn tiền hai lần. Bạn thiết kế lại thế nào?"
 level: senior
 access: pro
-order: 530
+order: 330
 subtopic: agents-tools
 tags: [ai-agent, idempotency, tool-calling, payments]
 posts: [goi-tool-va-agent-trong-backend]

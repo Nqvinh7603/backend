@@ -2,7 +2,7 @@
 title: "Payment gateway integration: how does IPN differ from the return URL, and what must the IPN handler check?"
 level: junior
 access: pro
-order: 710
+order: 510
 subtopic: integrations
 tags: [payment, ipn, vnpay, security]
 posts: [tich-hop-cong-thanh-toan-vnpay, idempotency-kafka-va-ipn-thanh-toan]

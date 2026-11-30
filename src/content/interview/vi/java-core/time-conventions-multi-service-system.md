@@ -2,7 +2,7 @@
 title: "Bạn đặt quy ước gì về thời gian cho một hệ thống nhiều service?"
 level: senior
 access: pro
-order: 940
+order: 840
 subtopic: date-time
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]

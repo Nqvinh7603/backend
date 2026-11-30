@@ -2,7 +2,7 @@
 title: "In which cases should you NOT use a cache when designing a system?"
 level: senior
 access: pro
-order: 440
+order: 240
 subtopic: building-blocks
 tags: [cache, trade-off, consistency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]

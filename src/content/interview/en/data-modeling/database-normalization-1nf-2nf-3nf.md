@@ -2,7 +2,7 @@
 title: "What is normalization? State 1NF, 2NF and 3NF briefly?"
 level: junior
 access: free
-order: 120
+order: 110
 subtopic: schema-basics
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
