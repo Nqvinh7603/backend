@@ -2,7 +2,7 @@
 title: "When reviewing a backend PR, what do you look at beyond whether the code works?"
 level: mid
 access: pro
-order: 220
+order: 320
 subtopic: code-review
 tags: [code-review, quality]
 posts: [code-review-hieu-qua, code-review-bat-dong-va-review-mau]

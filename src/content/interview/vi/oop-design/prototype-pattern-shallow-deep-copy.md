@@ -2,7 +2,7 @@
 title: "Prototype pattern là gì? Shallow copy và deep copy khác nhau thế nào?"
 level: junior
 access: free
-order: 320
+order: 310
 subtopic: creational-patterns
 tags: [design-pattern, creational, copy]
 posts: [tao-object-static-factory-builder-singleton]

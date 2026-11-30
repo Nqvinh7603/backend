@@ -2,7 +2,7 @@
 title: "FetchType LAZY và EAGER khác nhau thế nào? Nên đặt mặc định ra sao?"
 level: mid
 access: free
-order: 420
+order: 510
 subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]
 posts: [jpa-quan-he-va-persistence-context]

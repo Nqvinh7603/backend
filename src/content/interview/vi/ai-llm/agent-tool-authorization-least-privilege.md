@@ -2,7 +2,7 @@
 title: "AI viết tool `transactions(customerId, days)` cho agent. Bạn duyệt nó và phân quyền cho tool của agent thế nào?"
 level: senior
 access: pro
-order: 340
+order: 420
 subtopic: agents-tools
 tags: [ai-agent, authorization, least-privilege, idor]
 posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]

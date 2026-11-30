@@ -2,7 +2,7 @@
 title: "Subquery là gì, có những loại nào? Correlated subquery khác subquery thường thế nào?"
 level: junior
 access: free
-order: 220
+order: 230
 subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]
 posts: [sql-chay-the-nao-va-execution-plan, cte-de-quy-window-function-va-bang-tam]

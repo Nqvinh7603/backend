@@ -2,7 +2,7 @@
 title: "How does @EntityGraph differ from JOIN FETCH? What goes wrong when fetching several collections at once?"
 level: mid
 access: pro
-order: 450
+order: 540
 subtopic: queries-performance
 tags: [entity-graph, join-fetch, fetching, performance]
 posts: [jpa-persistence-context-va-n-plus-1, phan-trang-va-loc-dong-jpa-specification]

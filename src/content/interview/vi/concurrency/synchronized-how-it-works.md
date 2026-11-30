@@ -2,7 +2,7 @@
 title: "synchronized hoạt động thế nào và khoá vào đối tượng nào?"
 level: junior
 access: free
-order: 210
+order: 220
 subtopic: shared-state
 tags: [synchronized, lock, monitor]
 posts: [race-condition-volatile-deadlock, thread-va-concurrency-co-ban]

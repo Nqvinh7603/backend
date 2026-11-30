@@ -2,7 +2,7 @@
 title: "G1 và ZGC khác nhau thế nào, khi nào chọn ZGC và bạn tinh chỉnh GC những gì?"
 level: senior
 access: pro
-order: 240
+order: 140
 subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]
@@ -11,7 +11,7 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Trả lời ngắn
 
-**G1** (mặc định từ Java 9) chia heap thành region 1–32 MB, thu gom theo thế hệ, ưu tiên region nhiều rác nhất để đạt mục tiêu pause; phần copy object vẫn **stop-the-world** (dừng mọi thread ứng dụng). **ZGC** làm gần như mọi việc **concurrent** (song song với ứng dụng), kể cả di chuyển object, nên **pause dưới 1 ms** bất kể heap lớn cỡ nào; đổi lại tốn thêm CPU và cần dư heap. Chọn ZGC khi **p99 latency quan trọng hoặc heap hàng chục GB**; G1 vẫn là lựa chọn cân bằng cho đa số service.
+**G1** (mặc định từ Java 9) chia heap thành các region (mặc định JVM tự chọn 1–32 MB; từ JDK 18 `-XX:G1HeapRegionSize` đặt được tới 512 MB), thu gom theo thế hệ, ưu tiên region nhiều rác nhất để đạt mục tiêu pause; phần copy object vẫn **stop-the-world** (dừng mọi thread ứng dụng). **ZGC** làm gần như mọi việc **concurrent** (song song với ứng dụng), kể cả di chuyển object, nên **pause dưới 1 ms** bất kể heap lớn cỡ nào; đổi lại tốn thêm CPU và cần dư heap. Chọn ZGC khi **p99 latency quan trọng hoặc heap hàng chục GB**; G1 vẫn là lựa chọn cân bằng cho đa số service.
 
 ## 1. G1 và ZGC khác nhau thế nào?
 

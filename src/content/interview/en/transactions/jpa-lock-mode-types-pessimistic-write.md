@@ -1,6 +1,6 @@
 ---
 title: "What LockModeTypes does JPA offer? Do you still need them with a high isolation level or a distributed lock?"
-level: senior
+level: mid
 access: pro
 order: 340
 subtopic: concurrency-control

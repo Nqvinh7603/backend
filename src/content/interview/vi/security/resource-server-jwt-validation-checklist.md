@@ -2,8 +2,8 @@
 title: "Resource server phải kiểm gì khi verify JWT, và khi nào tự phát HS256 là đủ, khi nào cần IdP?"
 level: senior
 access: pro
-order: 460
-subtopic: sessions-tokens
+order: 440
+subtopic: spring-security-oauth
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce]

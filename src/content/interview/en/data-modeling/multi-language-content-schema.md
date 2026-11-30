@@ -1,8 +1,8 @@
 ---
 title: "How do you design a schema for multi-language content?"
-level: junior
+level: mid
 access: free
-order: 310
+order: 210
 subtopic: schema-patterns
 tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

@@ -1,6 +1,6 @@
 ---
 title: "Kể về lần bạn vào một dự án đang chạy: bạn làm quen codebase thế nào?"
-level: mid
+level: junior
 access: pro
 order: 120
 subtopic: new-work

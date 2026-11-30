@@ -5,16 +5,19 @@ order: 110
 subtopics:
   - id: setup-mapping
     title: "Chọn công cụ và mapping cơ bản"
-    description: "JPA, JDBC hay MyBatis, khoá chính, schema và equals của entity."
+    description: "JPA, JDBC hay MyBatis, khoá chính, quản lý schema và lưu enum."
   - id: persistence-context
     title: "Persistence context"
-    description: "First-level cache, trạng thái entity, dirty checking và flush."
+    description: "First-level cache, trạng thái entity, dirty checking, flush và equals của entity."
   - id: relationships
     title: "Quan hệ giữa entity"
     description: "Owning side, cascade, many-to-many và kế thừa."
+  - id: spring-data-queries
+    title: "Spring Data: phân trang, DTO và truy vấn"
+    description: "Pageable, trả DTO thay entity, derived query, JPQL và Specification."
   - id: queries-performance
-    title: "Truy vấn và hiệu năng"
-    description: "LAZY/EAGER, DTO, JPQL, N+1, JOIN FETCH và batch insert."
+    title: "Fetch và hiệu năng"
+    description: "LAZY/EAGER, N+1, open-session-in-view, JOIN FETCH và batch insert."
   - id: mybatis
     title: "MyBatis"
     description: "Dynamic SQL, resultMap và N+1 trong MyBatis."

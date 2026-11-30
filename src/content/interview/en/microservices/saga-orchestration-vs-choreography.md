@@ -1,8 +1,8 @@
 ---
 title: "What is a saga? Orchestration or choreography, and how does compensation differ from rollback?"
-level: senior
+level: mid
 access: pro
-order: 620
+order: 420
 subtopic: distributed-transactions
 tags: [saga, distributed-transaction, compensation]
 posts: [distributed-transaction-saga-2pc-outbox]

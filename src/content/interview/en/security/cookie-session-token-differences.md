@@ -2,7 +2,7 @@
 title: "How do cookies, sessions and tokens differ?"
 level: junior
 access: free
-order: 410
+order: 310
 subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
@@ -39,7 +39,7 @@ With a token, the client attaches it itself: `Authorization: Bearer eyJhbGciOi..
 
 - **`HttpOnly`**: JavaScript can't read it, limiting damage from XSS.
 - **`Secure`**: sent only over HTTPS.
-- **`SameSite=Lax`**: not sent with POST requests from other sites, reducing CSRF; `Strict` is tighter, `None` must come with `Secure`.
+- **`SameSite=Lax`**: on cross-site requests the cookie is sent only with top-level GET navigations (clicking a link); every subrequest (fetch/XHR, img, iframe, any method) goes without it, reducing CSRF. Sibling subdomains (`a.example.com`, `b.example.com`) are same-site, so Lax doesn't stop CSRF from them; `Strict` is tighter, `None` must come with `Secure`.
 - **`Path`, `Domain`, `Max-Age`**: scope and lifetime; the `__Host-` prefix forces `Secure`, `Path=/` and no `Domain`.
 
 ## Summary

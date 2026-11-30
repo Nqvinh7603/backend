@@ -1,6 +1,6 @@
 ---
 title: "How would you build an LRU cache with Java Collections?"
-level: senior
+level: mid
 access: pro
 order: 610
 subtopic: design-problems

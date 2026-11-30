@@ -2,7 +2,7 @@
 title: "Where should a SPA store tokens, and which flags should a session cookie have?"
 level: mid
 access: free
-order: 430
+order: 340
 subtopic: sessions-tokens
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]
@@ -19,7 +19,7 @@ The safest option is **keeping tokens out of JavaScript**: use the **BFF** (Back
 |---|---|
 | `HttpOnly` | JS can't read it → XSS can't steal the cookie |
 | `Secure` | Sent only over HTTPS |
-| `SameSite=Lax` | Not sent on cross-site POSTs → less CSRF; `Strict` is tighter but breaks arrivals from external links |
+| `SameSite=Lax` | Cross-site, sent only on top-level GET navigations; no subrequest (fetch, img, iframe, any method) carries it → less CSRF; sibling subdomains are same-site, so Lax doesn't block them; `Strict` is tighter but breaks arrivals from external links |
 | `Path=/auth/refresh` | The refresh token only goes to that endpoint |
 | No `Domain` | Host-only cookie, other subdomains don't get it |
 | `__Host-` prefix | Enforces `Secure`, `Path=/`, no `Domain` |

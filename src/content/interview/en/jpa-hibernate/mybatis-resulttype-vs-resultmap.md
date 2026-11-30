@@ -2,7 +2,7 @@
 title: "How do resultType and resultMap differ in MyBatis? How do you map nested objects and collections?"
 level: junior
 access: free
-order: 520
+order: 620
 subtopic: mybatis
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]

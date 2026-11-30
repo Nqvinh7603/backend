@@ -1,8 +1,8 @@
 ---
 title: "Abstract class và interface khác nhau thế nào? Khi nào dùng cái nào?"
-level: mid
+level: junior
 access: free
-order: 170
+order: 160
 subtopic: oop-basics
 tags: [oop, interface, abstract-class]
 posts: [abstract-class-va-interface]

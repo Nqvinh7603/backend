@@ -2,7 +2,7 @@
 title: "Cookie, session và token khác nhau thế nào?"
 level: junior
 access: free
-order: 410
+order: 310
 subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
@@ -39,7 +39,7 @@ Với token, client tự đính kèm: `Authorization: Bearer eyJhbGciOi...`; ser
 
 - **`HttpOnly`**: JavaScript không đọc được, giảm thiệt hại khi bị XSS.
 - **`Secure`**: chỉ gửi qua HTTPS.
-- **`SameSite=Lax`**: không gửi kèm request POST từ site khác, giảm CSRF; `Strict` chặt hơn, `None` phải đi kèm `Secure`.
+- **`SameSite=Lax`**: với request từ site khác, cookie chỉ đi kèm khi điều hướng top-level bằng GET (bấm link); mọi subrequest (fetch/XHR, img, iframe, mọi method) đều không kèm, nên giảm CSRF. Subdomain anh em (`a.example.com`, `b.example.com`) là same-site, Lax không chặn CSRF từ đó; `Strict` chặt hơn, `None` phải đi kèm `Secure`.
 - **`Path`, `Domain`, `Max-Age`**: phạm vi và thời hạn; tiền tố `__Host-` ép `Secure`, `Path=/` và không có `Domain`.
 
 ## Tóm tắt

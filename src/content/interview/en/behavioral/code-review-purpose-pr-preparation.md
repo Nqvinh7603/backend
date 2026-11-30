@@ -2,7 +2,7 @@
 title: "What is code review for, and how do you prepare a PR before asking for review?"
 level: junior
 access: free
-order: 210
+order: 310
 subtopic: code-review
 tags: [code-review, pull-request]
 posts: [code-review-hieu-qua]

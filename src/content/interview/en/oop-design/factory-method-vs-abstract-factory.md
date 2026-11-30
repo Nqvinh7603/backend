@@ -1,8 +1,8 @@
 ---
 title: "How does Factory Method differ from Abstract Factory, and how would you review a switch-based factory?"
-level: junior
+level: mid
 access: pro
-order: 310
+order: 330
 subtopic: creational-patterns
 tags: [factory, creational-pattern, spring]
 posts: [adapter-va-factory-pattern]

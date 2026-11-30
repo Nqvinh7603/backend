@@ -2,7 +2,7 @@
 title: "When do you deliberately denormalize, and how do you keep redundant data correct?"
 level: senior
 access: pro
-order: 330
+order: 230
 subtopic: schema-patterns
 tags: [denormalization, schema-design, performance]
 posts: [database-phan-2, bai-tap-sql-e-learning, bai-tap-sql-join-group-by]

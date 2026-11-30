@@ -1,5 +1,5 @@
 ---
-title: "What is layered architecture, and why shouldn't you return JPA entities directly from an API?"
+title: "What is layered architecture? Package by layer or by feature?"
 level: junior
 access: free
 order: 610
@@ -11,19 +11,9 @@ related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture
 
 ## Short answer
 
-**Layered architecture** splits an application into layers by technical responsibility, usually **controller** (presentation), **service** (business), **repository** (persistence); **each layer only calls the one directly below**. A "closed layer" means requests must pass through it, with no skipping (controllers don't call repositories directly). **Don't return JPA entities from an API**: it **ties the API contract to the DB schema**, easily **leaks sensitive data**, and causes **lazy-loading errors and JSON cycles**.
+**Layered architecture** splits an application into layers by technical responsibility, usually **controller** (presentation), **service** (business), **repository** (persistence); **each layer only calls the one directly below**. A "closed layer" means requests must pass through it, with no skipping (controllers don't call repositories directly). At the controller boundary, data goes in and out as **DTOs**, not JPA entities (for the reasons, see the JPA entity vs DTO question).
 
-## 1. What breaks when you return entities?
-
-| Problem | Symptom |
-|---|---|
-| Coupling | renaming a column or splitting a table breaks clients |
-| Data leaks | `passwordHash`, `internalNote` end up in JSON |
-| Mass assignment | accepting an entity from a request: the client sends `"role":"ADMIN"` |
-| Lazy loading | serialization calls `LAZY` getters → `LazyInitializationException`, or hidden N+1s with Open Session in View |
-| Cycles | bidirectional `Order` ↔ `OrderItem` makes Jackson recurse forever |
-
-## 2. What does a DTO look like?
+## 1. What does a DTO look like?
 
 ```java
 public record OrderResponse(String id, String status, BigDecimal total, List<ItemDto> items) {
@@ -33,7 +23,7 @@ public record OrderResponse(String id, String status, BigDecimal total, List<Ite
 
 Set **`spring.jpa.open-in-view=false`** so lazy errors show up early instead of becoming N+1s in production.
 
-## 3. Package-by-layer or package-by-feature?
+## 2. Package-by-layer or package-by-feature?
 
 | Criterion | Package-by-layer | Package-by-feature |
 |---|---|---|
@@ -47,7 +37,6 @@ You can combine them: **split by feature at the top, by layer inside**.
 ## Summary
 
 - Layered: controller → service → repository, no skipping.
-- Don't return entities: coupling, leaks, lazy loading, cycles.
 - Separate DTOs for requests and responses.
 - Turn off open-in-view; prefer package-by-feature.
 

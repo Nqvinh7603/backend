@@ -2,7 +2,7 @@
 title: "What are the common @Scheduled pitfalls: slow jobs delaying others, exceptions, missed runs and timezones?"
 level: mid
 access: pro
-order: 630
+order: 530
 subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]

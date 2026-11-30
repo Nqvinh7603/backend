@@ -2,7 +2,7 @@
 title: "How do you fail over correctly when the primary dies, and why don't replicas replace backups + PITR?"
 level: senior
 access: pro
-order: 430
+order: 530
 subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
@@ -56,5 +56,5 @@ A `DELETE` without `WHERE` reaches the replica **within milliseconds**. Real bac
 - **Trap:** "Two replicas make the data safe." Replicas don't protect against user mistakes.
 
 ::::deep[Binlog formats and PostgreSQL's two replication types]
-MySQL binlog has three formats: STATEMENT (compact but wrong for non-deterministic statements like `UUID()`, `UPDATE ... LIMIT`), ROW (always correct, the basis for CDC; default since 8.0), MIXED. PostgreSQL physical streaming ships page-level WAL: an exact copy of the whole cluster, same major version required. Logical replication ships row changes for selected tables and works across versions, so it's used for low-downtime upgrades.
+MySQL binlog has three formats: STATEMENT (compact but wrong for non-deterministic statements like `UUID()`, `UPDATE ... LIMIT`), ROW (always correct, the basis for CDC; default since 5.7.7), MIXED. PostgreSQL physical streaming ships page-level WAL: an exact copy of the whole cluster, same major version required. Logical replication ships row changes for selected tables and works across versions, so it's used for low-downtime upgrades.
 ::::

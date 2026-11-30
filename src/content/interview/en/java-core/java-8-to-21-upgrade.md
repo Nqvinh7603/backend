@@ -2,7 +2,7 @@
 title: "How would you lead the upgrade of a service from Java 8 to Java 21?"
 level: senior
 access: pro
-order: 1020
+order: 1010
 subtopic: performance-upgrades
 tags: [java-21, migration, jpms]
 posts: [java-17-21-record-sealed-pattern-matching, reflection-annotation-va-annotation-processor]

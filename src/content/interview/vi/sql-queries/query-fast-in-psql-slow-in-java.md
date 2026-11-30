@@ -2,7 +2,7 @@
 title: "Query chạy nhanh trong psql nhưng chậm khi chạy từ ứng dụng Java. Nguyên nhân có thể là gì?"
 level: senior
 access: pro
-order: 560
+order: 570
 subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]
 posts: [sql-chay-the-nao-va-execution-plan]
@@ -15,7 +15,7 @@ Hai câu thường **không thật sự giống nhau**. Ba nghi phạm hàng đ�
 
 ## 1. Generic plan là gì?
 
-pgjdbc chuyển sang **server-side prepared statement** sau `prepareThreshold = 5` lần. Từ lần thứ 6, nếu plan chung (generic) không đắt hơn nhiều so với plan riêng trung bình, PostgreSQL dùng **generic plan**: plan không biết giá trị tham số.
+pgjdbc chuyển sang **named server-side prepared statement** từ lần chạy thứ 5 (`prepareThreshold = 5`). Sau đó PostgreSQL dùng plan riêng (custom) cho 5 lần chạy đầu của statement đó; từ lần thứ 6, nếu plan chung (generic) không đắt hơn nhiều so với custom plan trung bình, nó dùng **generic plan**: plan không biết giá trị tham số. Vì vậy từ Java, plan thường đổi quanh **lần gọi thứ ~10**.
 
 Với cột lệch (`status = 'PENDING'` chiếm 0,1%, `'DONE'` chiếm 99%), generic plan có thể chọn **Seq Scan cho mọi giá trị**.
 
@@ -48,7 +48,7 @@ SET plan_cache_mode = force_custom_plan;   -- thử ép plan riêng
 ## Tóm tắt
 
 - "Cùng câu SQL" thường khác tham số, kiểu và chế độ prepare.
-- Sau 5 lần, PostgreSQL có thể dùng generic plan.
+- pgjdbc prepare server-side từ lần 5, PostgreSQL thêm 5 lần custom plan: plan có thể đổi quanh lần gọi thứ ~10.
 - Kiểu tham số sai làm ép kiểu trên cột, mất index.
 - Kiểm môi trường: transaction, setting, cache.
 - Đo trace để chắc thời gian nằm trong DB.

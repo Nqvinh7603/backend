@@ -14,10 +14,10 @@ subtopics:
     description: "== vs equals, the string pool, StringBuilder, the equals/hashCode contract."
   - id: classes-enums-records
     title: "Classes, enums and records"
-    description: "final, nested classes, immutability, records, sealed types and leaks."
+    description: "final, nested classes, records, immutability and sealed types."
   - id: exceptions
     title: "Exceptions"
-    description: "Checked vs unchecked, try-with-resources, cost, exceptions on other threads."
+    description: "Checked vs unchecked, try-with-resources and what exceptions cost."
   - id: generics
     title: "Generics"
     description: "Generic classes and methods, PECS, type erasure."
@@ -32,5 +32,5 @@ subtopics:
     description: "How frameworks use reflection, and what annotation processors do instead."
   - id: performance-upgrades
     title: "Performance and Java upgrades"
-    description: "JIT and warm-up, whether streams are slow, moving from Java 8 to 21."
+    description: "Moving from Java 8 to a newer LTS, and whether streams are slower than loops."
 ---

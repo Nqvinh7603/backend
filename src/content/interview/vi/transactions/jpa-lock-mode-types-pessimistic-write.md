@@ -1,6 +1,6 @@
 ---
 title: "JPA có những LockModeType nào? Đã có isolation level cao hay distributed lock thì còn cần chúng không?"
-level: senior
+level: mid
 access: pro
 order: 340
 subtopic: concurrency-control

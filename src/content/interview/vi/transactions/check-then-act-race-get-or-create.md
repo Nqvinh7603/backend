@@ -2,7 +2,7 @@
 title: "Check-then-act là gì? Hai request cùng \"nếu chưa có thì tạo\" một bản ghi, làm sao không bị trùng?"
 level: mid
 access: pro
-order: 330
+order: 310
 subtopic: concurrency-control
 tags: [race-condition, unique-constraint, upsert]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, transaction-isolation-locking, xu-ly-loi-spring-boot]

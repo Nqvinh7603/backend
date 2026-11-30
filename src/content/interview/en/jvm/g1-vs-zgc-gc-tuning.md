@@ -2,7 +2,7 @@
 title: "How do G1 and ZGC differ, when would you choose ZGC, and what do you tune in GC?"
 level: senior
 access: pro
-order: 240
+order: 140
 subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]
@@ -11,7 +11,7 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Short answer
 
-**G1** (the default since Java 9) splits the heap into 1–32 MB regions, collects by generation and prioritizes the regions with the most garbage to hit a pause target; copying objects is still **stop-the-world** (all application threads paused). **ZGC** does almost everything **concurrently** with the application, including moving objects, so **pauses stay under 1 ms** whatever the heap size; in exchange it uses more CPU and needs heap headroom. Pick ZGC when **p99 latency matters or the heap is tens of GB**; G1 remains the balanced choice for most services.
+**G1** (the default since Java 9) splits the heap into regions (1–32 MB picked by default; since JDK 18 `-XX:G1HeapRegionSize` can go up to 512 MB), collects by generation and prioritizes the regions with the most garbage to hit a pause target; copying objects is still **stop-the-world** (all application threads paused). **ZGC** does almost everything **concurrently** with the application, including moving objects, so **pauses stay under 1 ms** whatever the heap size; in exchange it uses more CPU and needs heap headroom. Pick ZGC when **p99 latency matters or the heap is tens of GB**; G1 remains the balanced choice for most services.
 
 ## 1. How do G1 and ZGC differ?
 

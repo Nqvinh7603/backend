@@ -2,7 +2,7 @@
 title: "HashMap trong Java 8+ hoạt động bên trong như thế nào?"
 level: mid
 access: free
-order: 410
+order: 310
 subtopic: hashmap-inside
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]
@@ -11,7 +11,7 @@ related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-has
 
 ## Trả lời ngắn
 
-`HashMap` là **mảng bucket** kích thước **lũy thừa của 2** (mặc định 16). Hash của key được trộn rồi lấy **`hash & (n - 1)`** làm index; key trùng bucket nối thành linked list, list **từ 8 node** (và table ≥ 64) thì chuyển thành **cây đỏ-đen**. Số phần tử vượt **`capacity × 0.75`** thì table **gấp đôi**. `get`/`put` trung bình **O(1)**, worst case **O(log n)** nhờ treeify.
+`HashMap` là **mảng bucket** kích thước **lũy thừa của 2** (mặc định 16). Hash của key được trộn rồi lấy **`hash & (n - 1)`** làm index; key trùng bucket nối thành linked list, list **từ 8 node** (và table ≥ 64) thì chuyển thành **cây đỏ-đen**. Số phần tử vượt **`capacity × 0.75`** thì table **gấp đôi**. `get`/`put` trung bình **O(1)**, worst case **O(log n)** nhờ treeify nếu key `Comparable`; `hashCode` trùng hệt mà key không `Comparable` thì vẫn có thể về **O(n)**.
 
 ## 1. `put` đi qua những bước nào?
 
@@ -34,7 +34,7 @@ Tất cả vào **một bucket**.
 | Phiên bản | Bucket thành | Mỗi thao tác |
 |---|---|---|
 | Trước Java 8 | linked list | O(n), từng bị dùng tấn công DoS ("hash flooding") qua tham số HTTP |
-| Java 8+ | cây đỏ-đen | O(log n); key `Comparable` thì cây dùng `compareTo` để sắp hiệu quả hơn |
+| Java 8+ | cây đỏ-đen | O(log n) khi hash khác nhau hoặc key `Comparable` (cây dùng `compareTo`); hash trùng hệt và key không `Comparable` thì tìm kiếm vẫn có thể O(n) |
 
 ## 4. Còn đặc điểm nào cần nhớ?
 
@@ -47,11 +47,11 @@ Tất cả vào **một bucket**.
 - Mảng bucket lũy thừa 2, index = `hash & (n - 1)`.
 - Va chạm: list, từ 8 node thành cây.
 - Vượt 0,75 × capacity thì gấp đôi; node ở nguyên hoặc dời `oldCap`.
-- O(1) trung bình, O(log n) worst case.
+- O(1) trung bình; worst case O(log n) nếu key `Comparable`, không thì có thể O(n).
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao load factor 0,75?** Cân bằng bộ nhớ và độ dài chuỗi va chạm; với hàm băm tốt, xác suất một bucket có 8 node khoảng 6 × 10⁻⁸ (theo phân phối Poisson, ghi trong mã nguồn JDK).
 - **Dùng object của mình làm key cần gì?** Override cả `equals` và `hashCode` trên cùng các field, và các field đó không được đổi sau khi `put`.
 - **Vì sao treeify ở 8, untreeify ở 6?** Khoảng trễ tránh chuyển đổi qua lại liên tục.
-- **Bẫy:** "`HashMap` luôn O(1)." Đó là trung bình với hàm băm tốt; `hashCode` tệ đẩy về O(log n), cộng thêm chi phí resize.
+- **Bẫy:** "`HashMap` luôn O(1)." Đó là trung bình với hàm băm tốt; `hashCode` tệ đẩy về O(log n), hoặc O(n) nếu key không `Comparable`, cộng thêm chi phí resize.

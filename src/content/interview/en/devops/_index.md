@@ -17,7 +17,7 @@ subtopics:
     description: "Pods, Services, probes, DNS, requests/limits and OOMKilled pods."
   - id: observability
     title: "Logs, metrics and traces"
-    description: "Log levels, trace IDs, central logging and debugging a slow API."
+    description: "Log levels, trace IDs, distributed tracing, central logging, OpenTelemetry, slow APIs."
   - id: delivery
     title: "CI/CD and deployment"
     description: "Pipelines, 12-factor, canary, zero-downtime deploys, migrations, secrets."

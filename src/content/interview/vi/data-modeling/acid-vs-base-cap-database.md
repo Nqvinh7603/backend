@@ -1,6 +1,6 @@
 ---
 title: "ACID khác BASE thế nào, CAP nói gì và vì sao \"MySQL là CA\" là cách nói sai?"
-level: senior
+level: mid
 access: pro
 order: 720
 subtopic: choose-database
@@ -48,7 +48,7 @@ CAP chỉ nói lúc có partition. **PACELC**: lúc bình thường (**E**lse) v
 
 | Hệ | Khi partition | Lúc bình thường |
 |---|---|---|
-| PostgreSQL + sync replica | C (từ chối ghi khi mất replica đồng bộ) | Ưu tiên C |
+| PostgreSQL + sync replica | C (mất replica đồng bộ thì `COMMIT` treo chờ ack chứ không bị từ chối; thay đổi đã nằm trong WAL của primary) | Ưu tiên C |
 | Cassandra/DynamoDB mặc định | A | Ưu tiên L |
 | CockroachDB/Spanner | C | Ưu tiên C, trả giá bằng độ trễ đồng thuận |
 

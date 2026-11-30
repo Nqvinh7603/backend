@@ -133,7 +133,7 @@ describe("legacy interview redirects (generated table)", () => {
   it("Given real old URLs (vi, en, dropped, set, split topic), Then they land on the expected new pages", () => {
     expect(resolveReal("/interview/database/database-phan-3/covering-index-la-gi-nhan-biet-trong-explain-the-nao/")).toBe("/interview/sql-queries/covering-index-and-scan-types/");
     expect(resolveReal("/en/interview/devops-tooling/git/explain-git-s-object-model-what-is-a-branch-really/")).toBe("/en/interview/devops/git-object-model-commit-branch/");
-    expect(resolveReal("/interview/spring/gio-hang-va-dat-hang-spring/ban-de-gio-hang-trong-httpsession-hay-trong-database/")).toBe("/interview/spring-boot/");
+    expect(resolveReal("/interview/spring/gio-hang-va-dat-hang-spring/ban-de-gio-hang-trong-httpsession-hay-trong-database/")).toBe("/interview/jpa-hibernate/"); // 30/11: câu phân trang/Specification của bài này sang jpa-hibernate
     expect(resolveReal("/interview/database/database-phan-3/")).toBe("/interview/sql-queries/");
     expect(resolveReal("/interview/database-sql/")).toBe("/interview/sql-queries/");
     expect(resolveReal("/interview/database-sql/partition-vs-sharding/")).toBe("/interview/data-modeling/partition-vs-sharding/");

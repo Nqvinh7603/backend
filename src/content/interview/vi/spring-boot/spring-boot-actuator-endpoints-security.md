@@ -2,7 +2,7 @@
 title: "Spring Boot Actuator là gì, có những endpoint nào hay dùng và bảo vệ nó trên production thế nào?"
 level: junior
 access: pro
-order: 620
+order: 520
 subtopic: jobs-ops
 tags: [actuator, monitoring, security]
 posts: [spring-boot-actuator-va-giam-sat-production]

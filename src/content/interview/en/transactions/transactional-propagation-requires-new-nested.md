@@ -1,6 +1,6 @@
 ---
 title: "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
-level: senior
+level: mid
 access: pro
 order: 430
 subtopic: spring-transactional

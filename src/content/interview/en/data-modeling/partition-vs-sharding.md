@@ -2,7 +2,7 @@
 title: "How does partitioning differ from sharding, and when are replicas not enough so you must shard?"
 level: mid
 access: free
-order: 810
+order: 610
 subtopic: partition-sharding
 tags: [sharding, partitioning, scaling]
 posts: [sharding-chon-shard-key-va-resharding, replication-primary-replica-va-tach-doc-ghi]

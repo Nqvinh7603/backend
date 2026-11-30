@@ -1,8 +1,8 @@
 ---
 title: "Chọn khoá chính: auto-increment, UUIDv4 hay UUIDv7/ULID? Vì sao UUIDv4 làm chậm InnoDB?"
-level: senior
+level: mid
 access: pro
-order: 160
+order: 150
 subtopic: schema-basics
 tags: [primary-key, uuid, innodb]
 posts: [database-phan-3, database, index-ben-trong-b-tree-clustered-heap]

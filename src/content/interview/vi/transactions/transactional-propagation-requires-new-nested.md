@@ -1,6 +1,6 @@
 ---
 title: "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?"
-level: senior
+level: mid
 access: pro
 order: 430
 subtopic: spring-transactional

@@ -2,7 +2,7 @@
 title: "What happens when Collectors.toMap hits a duplicate key? How do reduce, collect and toList() differ?"
 level: mid
 access: pro
-order: 750
+order: 760
 subtopic: lambda-streams
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]

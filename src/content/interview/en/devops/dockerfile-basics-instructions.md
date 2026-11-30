@@ -11,7 +11,7 @@ related: [dockerfile-spring-boot-best-practices, docker-image-container-registry
 
 ## Short answer
 
-A **Dockerfile** is a text file describing **each step to build an image**: which base image, which files to copy, which commands to run, and which program runs when the container starts. `docker build` reads it top to bottom; **each instruction creates a layer** that is **cached**; when an instruction changes, it and everything after it must run again.
+A **Dockerfile** is a text file describing **each step to build an image**: which base image, which files to copy, which commands to run, and which program runs when the container starts. `docker build` reads it top to bottom; **each instruction is a cached build step**; only `RUN`, `COPY` and `ADD` create filesystem layers, the others (`ENV`, `WORKDIR`, `EXPOSE`, `CMD`, `ENTRYPOINT`...) only change metadata; when an instruction changes, it and everything after it must run again.
 
 ## 1. What does a minimal Dockerfile for Spring Boot look like?
 
@@ -58,7 +58,7 @@ docker run -d -p 8080:8080 shop/order:1.0
 
 ## Summary
 
-- A Dockerfile is the recipe for an image; each instruction is a cached layer.
+- A Dockerfile is the recipe for an image; each instruction is a cached step; only `RUN`/`COPY`/`ADD` add layers.
 - `RUN` runs at build time, `CMD`/`ENTRYPOINT` at start.
 - `COPY` over `ADD`; `ENTRYPOINT` in exec form.
 - `.dockerignore` and instruction order decide build speed.

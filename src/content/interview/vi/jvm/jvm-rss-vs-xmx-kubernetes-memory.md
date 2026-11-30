@@ -2,7 +2,7 @@
 title: "Vì sao RSS của JVM lớn hơn -Xmx? Tính memory limit cho service Java trên Kubernetes thế nào?"
 level: senior
 access: pro
-order: 320
+order: 330
 subtopic: production-troubleshooting
 tags: [kubernetes, container, native-memory, oom]
 posts: [bo-nho-ao-page-cache-va-jvm]

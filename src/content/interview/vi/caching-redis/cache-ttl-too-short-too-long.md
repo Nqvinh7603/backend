@@ -1,6 +1,6 @@
 ---
 title: "TTL trong cache là gì? Đặt TTL quá ngắn hoặc quá dài gây ra vấn đề gì, và chọn TTL thế nào?"
-level: mid
+level: junior
 access: pro
 order: 130
 subtopic: cache-basics

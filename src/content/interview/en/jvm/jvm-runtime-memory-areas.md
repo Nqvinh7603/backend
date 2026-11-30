@@ -2,7 +2,7 @@
 title: "What memory areas does the JVM have? Where do static variables live?"
 level: mid
 access: free
-order: 210
+order: 110
 subtopic: jvm-internals
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]
@@ -11,7 +11,7 @@ related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-
 
 ## Short answer
 
-**Shared areas**: the **heap** (every object and array, managed by the GC, bounded by `-Xmx`) and **metaspace** (class metadata, in native memory since Java 8). **Per-thread areas**: the **JVM stack** (one frame per method call), the **PC register** (the bytecode instruction being run) and the **native method stack**. **Static variables live in the heap** since Java 8, attached to the `Class` object; the class metadata itself is in metaspace.
+**Shared areas**: the **heap** (every object and array, managed by the GC, bounded by `-Xmx`) and **metaspace** (class metadata, in native memory since Java 8). **Per-thread areas**: the **JVM stack** (one frame per method call), the **PC register** (the bytecode instruction being run) and the **native method stack**. **Static variables live in the heap** since Java 7, attached to the `Class` object; the class metadata itself is in metaspace.
 
 ## 1. What does each area hold?
 
@@ -44,7 +44,7 @@ class Counter {
 
 ## 4. Where did PermGen go?
 
-- **Before Java 8**: class metadata and statics lived in **PermGen**, a fixed-size part of the heap, a common source of `OutOfMemoryError: PermGen space`.
+- **Up to Java 6**: class metadata, statics and the string pool lived in **PermGen**, a fixed-size part of the heap, a common source of `OutOfMemoryError: PermGen space`.
 - **Java 7**: the string pool and statics moved to the heap.
 - **Java 8**: PermGen was replaced by **metaspace** in native memory.
 

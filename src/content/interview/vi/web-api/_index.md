@@ -4,15 +4,15 @@ description: "HTTP, thiết kế REST, status code, DTO và validation, idempote
 order: 80
 subtopics:
   - id: http-network
-    title: "HTTP, TLS và mạng"
-    description: "Một request HTTPS đi thế nào, HTTP/2–3, cache, CORS, TCP và load balancer."
+    title: "HTTP và TLS"
+    description: "Một request HTTPS đi thế nào, TLS, HTTP cache, CORS, HTTP/2 và HTTP/3."
   - id: rest-design
     title: "Thiết kế REST API"
-    description: "Method, status code, idempotent, URL tài nguyên, validate, version và job dài."
+    description: "Method, status code, idempotency key, URL, validate, version, job dài và lỗi API."
   - id: protocols
-    title: "Chọn giao thức"
-    description: "WebSocket, gRPC và GraphQL so với REST."
+    title: "WebSocket, SSE, gRPC và GraphQL"
+    description: "Đẩy realtime, gRPC và khi nào bỏ REST."
   - id: failure-handling
-    title: "Retry, timeout và quá tải"
-    description: "Idempotency key, timeout theo chuỗi gọi, kết nối chết và lỗi 502/503/504."
+    title: "Mạng, timeout và quá tải"
+    description: "TCP, load balancer L4/L7, timeout theo chuỗi gọi, kết nối chết, 502/503/504 và Tomcat."
 ---

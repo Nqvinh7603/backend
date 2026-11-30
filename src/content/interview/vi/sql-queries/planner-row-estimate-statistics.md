@@ -2,7 +2,7 @@
 title: "Vì sao rows ước lượng lệch xa thực tế là dấu hiệu quan trọng nhất trong plan? Có nên tắt enable_seqscan không?"
 level: mid
 access: pro
-order: 530
+order: 520
 subtopic: query-tuning
 tags: [explain, statistics, query-optimization]
 posts: [sql-chay-the-nao-va-execution-plan]

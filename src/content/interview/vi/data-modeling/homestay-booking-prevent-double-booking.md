@@ -2,7 +2,7 @@
 title: "Thiết kế lịch trống và chống đặt trùng cho hệ thống đặt phòng (homestay/khách sạn) thế nào?"
 level: mid
 access: pro
-order: 520
+order: 420
 subtopic: domain-cases
 tags: [booking, concurrency, data-modeling]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

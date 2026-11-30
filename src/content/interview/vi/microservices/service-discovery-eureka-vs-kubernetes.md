@@ -2,7 +2,7 @@
 title: "Service discovery hoạt động thế nào? Eureka khác Kubernetes Service ra sao?"
 level: mid
 access: pro
-order: 240
+order: 220
 subtopic: communication
 tags: [service-discovery, eureka, kubernetes, spring-cloud]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]

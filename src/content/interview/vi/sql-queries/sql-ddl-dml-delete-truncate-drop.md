@@ -21,7 +21,7 @@ SQL chia bốn nhóm: **DDL** (định nghĩa cấu trúc: `CREATE`, `ALTER`, `D
 | `WHERE` | Có | Không | Không |
 | Cách làm | Xoá từng dòng, ghi log từng dòng, chạy trigger | Bỏ cả page/file, rất nhanh | Xoá cấu trúc, index, quyền |
 | Rollback | Có | PostgreSQL: có. MySQL: không (commit ngầm) | Như `TRUNCATE` |
-| Auto-increment | Giữ nguyên | Reset | Mất |
+| Auto-increment | Giữ nguyên | MySQL: reset. PostgreSQL: giữ sequence, trừ khi `RESTART IDENTITY` | Mất |
 | Có FK trỏ tới | Kiểm từng dòng | MySQL từ chối; PostgreSQL cần `CASCADE` | Cần `CASCADE` |
 
 ## 2. Xoá 100 triệu dòng bằng `DELETE` có sao không?
@@ -39,7 +39,7 @@ Database cho sẵn: truy vấn khai báo (SQL), **index**, ràng buộc toàn v�
 
 - DDL cấu trúc, DML dữ liệu, DCL quyền, TCL giao dịch.
 - `DELETE` từng dòng, có `WHERE`, chạy trigger.
-- `TRUNCATE` xoá sạch, nhanh, reset auto-increment; MySQL không rollback được.
+- `TRUNCATE` xoá sạch, nhanh; MySQL reset auto-increment, PostgreSQL chỉ reset khi có `RESTART IDENTITY`; MySQL không rollback được.
 - `DROP` xoá cả bảng.
 - Xoá lượng lớn: theo lô hoặc drop partition.
 

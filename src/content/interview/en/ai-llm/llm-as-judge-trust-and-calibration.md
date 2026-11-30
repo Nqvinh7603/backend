@@ -2,7 +2,7 @@
 title: "How far do you trust LLM-as-judge, and how do you know your judge is reliable?"
 level: senior
 access: pro
-order: 520
+order: 620
 subtopic: testing-llm
 tags: [llm-as-judge, llm-evaluation, bias, calibration]
 posts: [danh-gia-output-llm]

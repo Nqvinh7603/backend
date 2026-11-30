@@ -2,7 +2,7 @@
 title: "Khi nào chọn session cookie, khi nào chọn JWT? Session có thật sự khó scale?"
 level: mid
 access: free
-order: 420
+order: 330
 subtopic: sessions-tokens
 tags: [session, jwt, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]

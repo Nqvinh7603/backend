@@ -8,14 +8,17 @@ subtopics:
     description: "401 vs 403, hashing, encryption, signing, passwords, encrypting PII."
   - id: web-attacks
     title: "Web vulnerabilities"
-    description: "SQL injection, XSS, CSRF, the OWASP Top 10 and replay protection."
-  - id: authorization
-    title: "Authorization"
-    description: "RBAC, permissions and IDOR."
+    description: "SQL injection, XSS, CSRF and the OWASP Top 10."
   - id: sessions-tokens
     title: "Sessions, cookies and JWTs"
     description: "Sessions or JWTs, SPA token storage, refresh tokens, revoking JWTs."
   - id: spring-security-oauth
     title: "Spring Security, OAuth2 and SSO"
-    description: "The filter chain, JWT login, OAuth2/OIDC, SSO and mTLS."
+    description: "The filter chain, JWT login, resource-server checks, OAuth2/OIDC and SSO."
+  - id: authorization
+    title: "Authorization"
+    description: "RBAC, permissions and IDOR."
+  - id: service-to-service
+    title: "Service-to-service security"
+    description: "mTLS, request signing, replay protection and secret rotation."
 ---

@@ -1,6 +1,6 @@
 ---
 title: "Readiness, liveness và startup probe khác nhau thế nào? Cấu hình cho Spring Boot ra sao?"
-level: junior
+level: mid
 access: pro
 order: 420
 subtopic: kubernetes

@@ -1,6 +1,6 @@
 ---
 title: "\"Favor composition over inheritance\" nghĩa là gì? Cho ví dụ kế thừa gây hại?"
-level: senior
+level: mid
 access: free
 order: 180
 subtopic: oop-basics

@@ -2,7 +2,7 @@
 title: "How do you write a thread-safe singleton, how can it be broken, and how does Spring's singleton differ?"
 level: mid
 access: free
-order: 340
+order: 320
 subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]

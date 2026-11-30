@@ -2,7 +2,7 @@
 title: "What join algorithms do databases use (nested loop, hash, merge), and when is each chosen?"
 level: mid
 access: pro
-order: 540
+order: 530
 subtopic: query-tuning
 tags: [join, query-execution, explain]
 posts: [join-algorithm-va-partition, database-erd-join-group-by]

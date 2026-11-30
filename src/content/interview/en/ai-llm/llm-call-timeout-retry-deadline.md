@@ -1,8 +1,8 @@
 ---
 title: "A service calls an LLM inside a user request: how do you set timeouts and retries?"
-level: senior
+level: mid
 access: pro
-order: 120
+order: 220
 subtopic: llm-calls
 tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]

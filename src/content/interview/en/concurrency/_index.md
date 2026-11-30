@@ -8,10 +8,10 @@ subtopics:
     description: "Processes and threads, thread states, handling interrupts."
   - id: shared-state
     title: "Locks and shared state"
-    description: "Race conditions, synchronized, locks, CAS, volatile and deadlock."
+    description: "Race conditions, synchronized, volatile, CAS, locks, deadlock and false sharing."
   - id: thread-pools
     title: "Thread pools and coordination"
-    description: "Executors, pool sizing, latches/semaphores and ThreadLocal."
+    description: "Executors, latches/semaphores, pool sizing, exceptions on other threads, ThreadLocal."
   - id: async-virtual-threads
     title: "Async code and virtual threads"
     description: "CompletableFuture, @Async, parallel calls with timeouts, virtual threads."

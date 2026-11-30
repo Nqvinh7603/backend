@@ -19,8 +19,8 @@ Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ 
 topic orders (6 partition), group billing
   consumer A: p0, p1
   consumer B: p2, p3
-  consumer C: p4, p5
-  consumer D: (rảnh, chờ thay thế)
+  consumer C: p4
+  consumer D: p5
 ```
 
 - **Hai consumer cùng group không đọc cùng partition**: đó là cách Kafka giữ thứ tự trong partition.

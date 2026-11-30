@@ -2,7 +2,7 @@
 title: "A user changes /orders/123 to /orders/124 and sees someone else's order: what's the bug and the fix?"
 level: mid
 access: pro
-order: 320
+order: 520
 subtopic: authorization
 tags: [idor, authorization, owasp]
 posts: [tan-cong-web-va-owasp-top-10, phan-quyen-rbac-sso-va-oauth2]

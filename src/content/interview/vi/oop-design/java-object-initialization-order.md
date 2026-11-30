@@ -2,7 +2,7 @@
 title: "Thứ tự khởi tạo object trong Java ra sao? Vì sao không nên gọi method override được trong constructor?"
 level: mid
 access: free
-order: 160
+order: 170
 subtopic: oop-basics
 tags: [oop, constructor, initialization]
 posts: [abstract-class-va-interface, template-method-va-composition, observer-pattern-va-spring-event]

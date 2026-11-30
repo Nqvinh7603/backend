@@ -2,7 +2,7 @@
 title: "A request crosses a chain of 4 synchronous services — how do you set timeouts so one slow dependency can't take everything down?"
 level: senior
 access: pro
-order: 420
+order: 430
 subtopic: failure-handling
 tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]

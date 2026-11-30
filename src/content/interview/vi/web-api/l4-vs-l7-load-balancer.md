@@ -2,8 +2,8 @@
 title: "Load balancer L4 và L7 khác nhau thế nào, và vì sao scale gRPC thêm pod mà pod mới không nhận request?"
 level: mid
 access: pro
-order: 170
-subtopic: http-network
+order: 420
+subtopic: failure-handling
 tags: [load-balancer, networking, grpc, kubernetes]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, giao-tiep-dong-bo-rest-grpc-http2]
 related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-handshake]

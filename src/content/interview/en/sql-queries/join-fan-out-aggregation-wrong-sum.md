@@ -2,7 +2,7 @@
 title: "What is JOIN fan-out that makes SUM/COUNT wrong, and how do you fix it?"
 level: mid
 access: pro
-order: 260
+order: 250
 subtopic: joins-subqueries
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]

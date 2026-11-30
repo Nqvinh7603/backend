@@ -11,7 +11,7 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-
 
 ## Trả lời ngắn
 
-Java ra bản mới **mỗi 6 tháng**; **cứ 2 năm một bản LTS** (Long-Term Support, hỗ trợ dài hạn: 8, 11, 17, 21, 25) được vá bảo mật nhiều năm. Dự án mới chọn **LTS mới nhất mà framework hỗ trợ ổn định**, hiện là **Java 25** (hoặc 21 nếu thư viện chưa theo kịp). Temurin, Corretto, Zulu, Oracle JDK đều **build từ OpenJDK**, khác chủ yếu ở giấy phép, lịch vá và hỗ trợ thương mại.
+Java ra bản mới **mỗi 6 tháng**; **một số bản là LTS** (Long-Term Support, hỗ trợ dài hạn: 8, 11, 17, 21, 25; 8 → 11 → 17 cách nhau 3 năm, từ 17 trở đi cứ 2 năm một bản) được vá bảo mật nhiều năm. Dự án mới chọn **LTS mới nhất mà framework hỗ trợ ổn định**, hiện là **Java 25** (hoặc 21 nếu thư viện chưa theo kịp). Temurin, Corretto, Zulu, Oracle JDK đều **build từ OpenJDK**, khác chủ yếu ở giấy phép, lịch vá và hỗ trợ thương mại.
 
 ## 1. LTS khác bản thường thế nào?
 
@@ -51,7 +51,7 @@ Hiệu năng giữa các bản build từ cùng phiên bản OpenJDK **gần nh�
 
 ## Tóm tắt
 
-- 6 tháng một bản, 2 năm một LTS; production dùng LTS.
+- 6 tháng một bản; từ Java 17, 2 năm một LTS; production dùng LTS.
 - Dự án mới: Java 25 (hoặc 21).
 - Các bản phân phối cùng gốc OpenJDK; khác giấy phép và lịch vá.
 - Nâng cấp: thư viện bytecode trước, `jdeps` tìm API nội bộ, chạy song song.

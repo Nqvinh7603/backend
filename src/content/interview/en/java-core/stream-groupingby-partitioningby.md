@@ -2,7 +2,7 @@
 title: "How do Collectors.groupingBy and partitioningBy work? What is a downstream collector?"
 level: mid
 access: free
-order: 760
+order: 750
 subtopic: lambda-streams
 tags: [stream, collectors, groupingby]
 posts: [lambda-va-stream-api]

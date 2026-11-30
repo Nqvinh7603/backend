@@ -5,16 +5,19 @@ order: 180
 subtopics:
   - id: new-work
     title: "Bắt đầu việc mới"
-    description: "Nhận tính năng chưa biết làm và làm quen codebase có sẵn."
+    description: "Làm quen codebase có sẵn và nhận tính năng chưa biết làm."
+  - id: project-stories
+    title: "Kể về dự án"
+    description: "Pet project end-to-end và bug bạn nhớ nhất."
   - id: code-review
     title: "Code review"
     description: "Chuẩn bị PR, review nhìn gì và để review không thành nút cổ chai."
   - id: incidents
-    title: "Sự cố và debug"
-    description: "15 phút đầu của sự cố, postmortem và bug khó nhất."
+    title: "Sự cố production"
+    description: "15 phút đầu của sự cố và postmortem."
   - id: estimation
-    title: "Ước lượng và deadline"
-    description: "Ước lượng khi còn nhiều ẩn số và nói chuyện deadline với PM."
+    title: "Ước lượng, deadline và đánh đổi"
+    description: "Ước lượng khi còn ẩn số, deadline với PM, bảo vệ kiến trúc trước business."
   - id: people
     title: "Làm việc với người"
     description: "Bất đồng thiết kế, góp ý thẳng, onboard và mentor."

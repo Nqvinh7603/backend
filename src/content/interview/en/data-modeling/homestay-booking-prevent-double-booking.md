@@ -2,7 +2,7 @@
 title: "How do you model availability and prevent double booking in a room booking system?"
 level: mid
 access: pro
-order: 520
+order: 420
 subtopic: domain-cases
 tags: [booking, concurrency, data-modeling]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

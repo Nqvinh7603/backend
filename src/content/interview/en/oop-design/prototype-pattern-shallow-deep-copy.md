@@ -2,7 +2,7 @@
 title: "What is the Prototype pattern? How do shallow and deep copies differ?"
 level: junior
 access: free
-order: 320
+order: 310
 subtopic: creational-patterns
 tags: [design-pattern, creational, copy]
 posts: [tao-object-static-factory-builder-singleton]

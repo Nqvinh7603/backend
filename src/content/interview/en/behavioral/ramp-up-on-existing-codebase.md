@@ -1,6 +1,6 @@
 ---
 title: "Tell me about joining a project already in production: how did you get to know the codebase?"
-level: mid
+level: junior
 access: pro
 order: 120
 subtopic: new-work

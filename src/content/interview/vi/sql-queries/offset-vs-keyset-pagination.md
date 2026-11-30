@@ -2,7 +2,7 @@
 title: "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?"
 level: mid
 access: free
-order: 520
+order: 540
 subtopic: query-tuning
 tags: [pagination, performance, index]
 posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]

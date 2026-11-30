@@ -2,7 +2,7 @@
 title: "A property in application.properties is overridden by another value. What do you check? @Value or @ConfigurationProperties?"
 level: mid
 access: pro
-order: 330
+order: 230
 subtopic: boot-config
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]
@@ -11,7 +11,7 @@ related: [springbootapplication-and-starters, spring-boot-auto-configuration-how
 
 ## Short answer
 
-Spring Boot merges many **property sources** in priority order, and **the higher source wins**. Simplified, from highest down: command-line arguments → environment variables/system properties → profile files (`application-prod.yml`) → `application.yml` outside the jar → inside the jar. For groups of settings use **`@ConfigurationProperties`** (typed, validatable); **`@Value`** only suits a single value.
+Spring Boot merges many **property sources** in priority order, and **the higher source wins**. Simplified, from highest down: command-line arguments → Java system properties (`-D`) → OS environment variables → profile file outside the jar (`application-prod.yml`) → `application.yml` outside the jar → profile file inside the jar → `application.yml` inside the jar. For groups of settings use **`@ConfigurationProperties`** (typed, validatable); **`@Value`** only suits a single value.
 
 ## 1. A value is being overridden. What do you check?
 

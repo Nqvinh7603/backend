@@ -1,5 +1,5 @@
 ---
-title: "Layered architecture là gì? Vì sao không nên trả entity JPA thẳng ra API?"
+title: "Layered architecture là gì? Package theo tầng hay theo tính năng?"
 level: junior
 access: free
 order: 610
@@ -11,19 +11,9 @@ related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture
 
 ## Trả lời ngắn
 
-**Layered architecture** chia ứng dụng thành các tầng theo trách nhiệm kỹ thuật, thường là **controller** (presentation), **service** (business), **repository** (persistence); **mỗi tầng chỉ gọi tầng ngay dưới**. "Tầng đóng" nghĩa là request bắt buộc đi qua tầng đó, không nhảy cóc (controller không gọi thẳng repository). **Không trả entity JPA ra API** vì nó **gắn hợp đồng API vào schema DB**, dễ **lộ dữ liệu nhạy cảm**, và gây **lỗi lazy loading/vòng lặp JSON**.
+**Layered architecture** chia ứng dụng thành các tầng theo trách nhiệm kỹ thuật, thường là **controller** (presentation), **service** (business), **repository** (persistence); **mỗi tầng chỉ gọi tầng ngay dưới**. "Tầng đóng" nghĩa là request bắt buộc đi qua tầng đó, không nhảy cóc (controller không gọi thẳng repository). Ở ranh giới controller, dữ liệu vào ra là **DTO** chứ không phải entity JPA (lý do chi tiết: xem câu entity vs DTO trong JPA).
 
-## 1. Trả entity ra API hỏng ở đâu?
-
-| Vấn đề | Biểu hiện |
-|---|---|
-| Coupling | đổi tên cột hoặc tách bảng là phá client |
-| Lộ dữ liệu | `passwordHash`, `internalNote` ra JSON |
-| Mass assignment | nhận entity từ request: client gửi `"role":"ADMIN"` |
-| Lazy loading | serialize gọi getter quan hệ `LAZY` → `LazyInitializationException`, hoặc N+1 ẩn với Open Session in View |
-| Vòng lặp | `Order` ↔ `OrderItem` hai chiều làm Jackson đệ quy vô hạn |
-
-## 2. DTO trông thế nào?
+## 1. DTO trông thế nào?
 
 ```java
 public record OrderResponse(String id, String status, BigDecimal total, List<ItemDto> items) {
@@ -33,7 +23,7 @@ public record OrderResponse(String id, String status, BigDecimal total, List<Ite
 
 Đặt **`spring.jpa.open-in-view=false`** để lỗi lazy lộ ra sớm thay vì thành N+1 trên production.
 
-## 3. Package-by-layer hay package-by-feature?
+## 2. Package-by-layer hay package-by-feature?
 
 | Tiêu chí | Package-by-layer | Package-by-feature |
 |---|---|---|
@@ -47,7 +37,6 @@ Có thể kết hợp: **chia theo feature ở trên, theo layer bên trong**.
 ## Tóm tắt
 
 - Layered: controller → service → repository, không nhảy cóc.
-- Không trả entity ra API: coupling, lộ dữ liệu, lazy, vòng lặp.
 - DTO riêng cho request và response.
 - Tắt open-in-view; ưu tiên package-by-feature.
 

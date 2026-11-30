@@ -2,7 +2,7 @@
 title: "The team wants to log every prompt and answer for debugging and quality scoring. Do you agree?"
 level: senior
 access: pro
-order: 250
+order: 340
 subtopic: cost-observability
 tags: [observability, pii, content-capture, spring-ai]
 posts: [observability-cho-llm-call]

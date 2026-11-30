@@ -2,7 +2,7 @@
 title: "Sagas lack isolation: how do you prevent lost updates, and when would you use TCC instead?"
 level: senior
 access: pro
-order: 630
+order: 430
 subtopic: distributed-transactions
 tags: [saga, tcc, isolation, concurrency]
 posts: [distributed-transaction-saga-2pc-outbox]

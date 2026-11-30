@@ -2,8 +2,8 @@
 title: "Thiết kế chức năng chuyển tiền của ví điện tử sao cho không mất tiền, không trừ hai lần?"
 level: senior
 access: pro
-order: 630
-subtopic: money-booking
+order: 580
+subtopic: classic-designs
 tags: [classic-design, e-wallet, transaction, idempotency]
 posts: [du-an-miniwallet-vi-dien-tu]
 related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet, booking-system-data-model]

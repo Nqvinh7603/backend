@@ -2,7 +2,7 @@
 title: "What is a blameless postmortem? What makes a good action item?"
 level: mid
 access: pro
-order: 310
+order: 410
 subtopic: incidents
 tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]

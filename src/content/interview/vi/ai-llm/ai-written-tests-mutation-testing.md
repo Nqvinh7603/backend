@@ -2,7 +2,7 @@
 title: "Test do AI viết đều xanh: làm sao biết các test đó có giá trị?"
 level: mid
 access: free
-order: 610
+order: 710
 subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]
 posts: [duyet-code-ai-viet, unit-test-junit-5-va-mockito]

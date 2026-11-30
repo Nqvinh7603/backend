@@ -2,7 +2,7 @@
 title: "Bốn access modifier trong Java là gì? protected thực sự cho truy cập từ đâu?"
 level: junior
 access: free
-order: 120
+order: 130
 subtopic: oop-basics
 tags: [oop, encapsulation, access-modifier]
 posts: [lap-trinh-huong-doi-tuong]

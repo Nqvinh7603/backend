@@ -2,7 +2,7 @@
 title: "CAS là gì? Các class Atomic hoạt động thế nào và khác volatile ở đâu?"
 level: mid
 access: free
-order: 240
+order: 230
 subtopic: shared-state
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]

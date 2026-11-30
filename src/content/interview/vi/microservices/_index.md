@@ -12,15 +12,12 @@ subtopics:
   - id: resilience
     title: "Chịu lỗi"
     description: "Timeout, retry, circuit breaker, bulkhead và idempotency."
-  - id: tracing
-    title: "Distributed tracing"
-    description: "Trace, span, truyền context và sampling với OpenTelemetry."
-  - id: integrations
-    title: "Tích hợp bên thứ ba và thanh toán"
-    description: "Adapter, webhook, IPN và đối soát thanh toán."
   - id: distributed-transactions
     title: "Transaction phân tán"
     description: "2PC, saga và TCC."
+  - id: integrations
+    title: "Tích hợp bên thứ ba và thanh toán"
+    description: "Adapter, webhook, IPN và đối soát thanh toán."
   - id: distributed-jobs
     title: "Job chạy trên nhiều instance"
     description: "ShedLock, Quartz, lease và fencing token."

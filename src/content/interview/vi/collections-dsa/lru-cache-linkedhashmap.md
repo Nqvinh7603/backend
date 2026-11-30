@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế LRU cache bằng Java Collections như thế nào?"
-level: senior
+level: mid
 access: pro
 order: 610
 subtopic: design-problems

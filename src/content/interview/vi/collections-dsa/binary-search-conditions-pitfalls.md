@@ -2,7 +2,7 @@
 title: "Điều kiện để dùng binary search là gì, và những lỗi hay gặp khi cài đặt?"
 level: junior
 access: free
-order: 330
+order: 530
 subtopic: algorithms
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]

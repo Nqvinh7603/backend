@@ -2,7 +2,7 @@
 title: "resultType và resultMap trong MyBatis khác nhau thế nào? Map object lồng nhau và collection ra sao?"
 level: junior
 access: free
-order: 520
+order: 620
 subtopic: mybatis
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]

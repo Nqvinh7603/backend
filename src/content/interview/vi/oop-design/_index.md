@@ -14,14 +14,14 @@ subtopics:
     description: "Static factory, Builder, Factory, Singleton, Prototype."
   - id: structural-behavioral-patterns
     title: "Pattern cấu trúc và hành vi"
-    description: "Strategy, Template Method, Adapter, Proxy, Observer và event trong Spring."
+    description: "Strategy, Template Method, Adapter, Proxy và Observer."
   - id: clean-code
     title: "Clean code và refactor"
-    description: "Đặt tên, độ phức tạp, xử lý lỗi, tiến hoá enum và refactor code cũ."
+    description: "Đặt tên, độ phức tạp, xử lý lỗi nghiệp vụ và refactor code cũ."
   - id: architecture
     title: "Kiến trúc ứng dụng"
-    description: "Layered, hexagonal, giữ quy tắc kiến trúc và biết khi nào dừng."
+    description: "Layered, hexagonal, domain model và giữ quy tắc kiến trúc."
   - id: ddd
     title: "DDD"
-    description: "Entity, value object, aggregate, service và bounded context."
+    description: "Entity, value object, aggregate, bounded context và khi nào đừng dùng."
 ---
