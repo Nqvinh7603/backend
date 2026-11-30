@@ -2,7 +2,7 @@
 title: "How do merge sort and quicksort work, and how do they differ?"
 level: junior
 access: free
-order: 320
+order: 220
 subtopic: sorting-comparing
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]

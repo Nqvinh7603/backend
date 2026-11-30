@@ -2,7 +2,7 @@
 title: "How do Redis and Memcached differ, and when do you choose each for a project?"
 level: mid
 access: free
-order: 330
+order: 230
 subtopic: redis-core
 tags: [redis, memcached, valkey, cache]
 posts: [redis-ben-trong-vi-sao-nhanh, redis-cau-truc-du-lieu-thuc-te]

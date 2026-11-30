@@ -2,8 +2,8 @@
 title: "How would you lead the upgrade of a service from Java 8 to Java 21?"
 level: senior
 access: pro
-order: 150
-subtopic: how-java-runs
+order: 1020
+subtopic: performance-upgrades
 tags: [java-21, migration, jpms]
 posts: [java-17-21-record-sealed-pattern-matching, reflection-annotation-va-annotation-processor]
 related: [java-record-vs-class, java-annotations-retention-and-processing, java-reflection-uses-and-costs]

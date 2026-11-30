@@ -2,7 +2,7 @@
 title: "RBAC là gì, giới hạn ra sao, và vì sao nên kiểm permission thay vì role?"
 level: mid
 access: pro
-order: 410
+order: 310
 subtopic: authorization
 tags: [rbac, abac, authorization, spring-security]
 posts: [phan-quyen-rbac-sso-va-oauth2, refresh-token-xoay-vong-va-phan-quyen-spring]

@@ -2,7 +2,7 @@
 title: "Audit columns, soft delete và trigger: dùng thế nào cho đúng?"
 level: mid
 access: pro
-order: 210
+order: 320
 subtopic: schema-patterns
 tags: [data-modeling, soft-delete, audit, trigger]
 posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]

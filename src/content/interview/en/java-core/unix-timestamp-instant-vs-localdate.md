@@ -2,7 +2,7 @@
 title: "Does a Unix timestamp depend on the time zone? When do you use Instant and when LocalDate?"
 level: junior
 access: free
-order: 920
+order: 820
 subtopic: date-time
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]

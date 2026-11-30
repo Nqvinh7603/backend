@@ -2,7 +2,7 @@
 title: "Why shouldn't you return JPA entities directly from an API? How do you use DTOs and projections?"
 level: junior
 access: free
-order: 420
+order: 410
 subtopic: queries-performance
 tags: [dto, projection, jackson]
 posts: [jpa-anh-xa-e-learning-va-json, jpa-persistence-context-va-n-plus-1, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot, pet-project-api-va-trien-khai]

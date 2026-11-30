@@ -2,7 +2,7 @@
 title: "Fan-out on write và fan-out on read khác nhau thế nào khi thiết kế news feed?"
 level: mid
 access: free
-order: 550
+order: 530
 subtopic: classic-designs
 tags: [classic-design, news-feed, fan-out]
 posts: [thiet-ke-news-feed-threads]

@@ -2,7 +2,7 @@
 title: "Thiết kế SSO thế nào cho đúng: cookie domain cha, đăng xuất, và gộp tài khoản theo email?"
 level: senior
 access: pro
-order: 350
+order: 550
 subtopic: spring-security-oauth
 tags: [sso, oidc, logout, account-linking]
 posts: [phan-quyen-rbac-sso-va-oauth2]

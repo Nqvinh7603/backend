@@ -2,7 +2,7 @@
 title: "Vì sao ứng dụng chat dùng WebSocket thay vì polling, và làm sao tin gửi lại không hiện hai lần?"
 level: mid
 access: pro
-order: 530
+order: 520
 subtopic: classic-designs
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]

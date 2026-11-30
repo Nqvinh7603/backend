@@ -2,7 +2,7 @@
 title: "Primary chết thì failover thế nào cho đúng, và vì sao replica không thay được backup + PITR?"
 level: senior
 access: pro
-order: 530
+order: 430
 subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]

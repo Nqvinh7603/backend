@@ -2,7 +2,7 @@
 title: "Unix timestamp có phụ thuộc timezone không? Khi nào dùng Instant, khi nào dùng LocalDate?"
 level: junior
 access: free
-order: 920
+order: 820
 subtopic: date-time
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]

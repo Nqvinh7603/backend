@@ -102,4 +102,18 @@ describe("interview knowledge base content", () => {
       for (const id of ids) expect(used.has(id), `${topic}/${id} is empty`).toBe(true);
     }
   });
+
+  // Chủ dự án 30/11/2026: "phải đi từ từ". Trong một bộ câu, theo `order`, cấp độ không bao giờ lùi (Junior → Middle → Senior).
+  it("Given each subtopic in order, Then levels never step back from senior to mid or from mid to junior", () => {
+    const rank = { junior: 0, mid: 1, senior: 2 } as Record<string, number>;
+    for (const topic of fs.readdirSync(path.join(ROOT, "vi"))) {
+      for (const { id } of subtopicsOf("vi", topic)) {
+        const levels = vi
+          .filter((entry) => entry.topic === topic && entry.data.subtopic === id)
+          .sort((a, b) => Number(a.data.order) - Number(b.data.order))
+          .map((entry) => rank[String(entry.data.level)]);
+        expect(levels, `${topic}/${id}`).toEqual([...levels].sort((a, b) => a - b));
+      }
+    }
+  });
 });

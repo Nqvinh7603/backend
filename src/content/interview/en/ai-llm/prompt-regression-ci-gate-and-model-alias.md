@@ -2,7 +2,7 @@
 title: "Nobody changed a prompt or code, yet last night's evaluation fell from 94% to 90%, with the no-diacritics slice dropping from 91% to 64%. How do you diagnose it and design the CI gate?"
 level: senior
 access: pro
-order: 430
+order: 530
 subtopic: testing-llm
 tags: [llm-evaluation, ci, regression-test, model-versioning]
 posts: [danh-gia-output-llm]

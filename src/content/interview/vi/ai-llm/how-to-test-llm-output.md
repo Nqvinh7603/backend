@@ -2,7 +2,7 @@
 title: "Output của LLM là văn bản tự do, không `assertEquals` được. Bạn test một feature dùng LLM thế nào?"
 level: mid
 access: free
-order: 410
+order: 510
 subtopic: testing-llm
 tags: [llm-evaluation, golden-set, testing, llm-as-judge]
 posts: [danh-gia-output-llm]

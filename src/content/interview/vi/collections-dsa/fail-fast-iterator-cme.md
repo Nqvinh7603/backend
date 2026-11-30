@@ -2,7 +2,7 @@
 title: "ConcurrentModificationException xảy ra khi nào, và iterator fail-fast khác fail-safe thế nào?"
 level: mid
 access: free
-order: 410
+order: 510
 subtopic: concurrent-collections
 tags: [collections, iterator, concurrency]
 posts: [treemap-comparator-va-iterator, java-collections-list-set-map]

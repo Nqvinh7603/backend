@@ -2,7 +2,7 @@
 title: "Chuẩn hoá dữ liệu là gì? Phát biểu 1NF, 2NF, 3NF ngắn gọn?"
 level: junior
 access: free
-order: 120
+order: 110
 subtopic: schema-basics
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]

@@ -2,7 +2,7 @@
 title: "How do cookies, sessions and tokens differ?"
 level: junior
 access: free
-order: 210
+order: 410
 subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]

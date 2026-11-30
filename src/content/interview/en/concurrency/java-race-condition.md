@@ -2,7 +2,7 @@
 title: "What is a race condition? How do you fix count++ on a shared variable?"
 level: mid
 access: pro
-order: 210
+order: 220
 subtopic: shared-state
 tags: [race-condition, atomic, distributed-lock]
 posts: [race-condition-volatile-deadlock, toan-tu-va-re-nhanh-java, mang-va-chuoi-java]

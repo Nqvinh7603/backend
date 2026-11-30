@@ -2,8 +2,8 @@
 title: "What is the JIT, and how does it affect benchmarks and freshly started services?"
 level: senior
 access: pro
-order: 140
-subtopic: how-java-runs
+order: 1010
+subtopic: performance-upgrades
 tags: [jit, jvm, performance]
 posts: [java-co-ban]
 related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-lts-versions-and-distributions]

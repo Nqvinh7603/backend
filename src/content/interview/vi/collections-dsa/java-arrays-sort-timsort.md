@@ -2,7 +2,7 @@
 title: "Vì sao Arrays.sort dùng thuật toán khác nhau cho int[] và Object[], và TimSort hoạt động thế nào?"
 level: mid
 access: pro
-order: 340
+order: 240
 subtopic: sorting-comparing
 tags: [sorting, jdk, timsort]
 posts: [thuat-toan-co-ban-phan-2, bai-tap-de-quy-va-sap-xep, thuat-toan-co-ban]

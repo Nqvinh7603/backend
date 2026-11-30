@@ -2,7 +2,7 @@
 title: "Sửa field của object đang làm key HashMap hoặc nằm trong TreeSet thì chuyện gì xảy ra?"
 level: senior
 access: pro
-order: 230
+order: 430
 subtopic: hashmap-inside
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]

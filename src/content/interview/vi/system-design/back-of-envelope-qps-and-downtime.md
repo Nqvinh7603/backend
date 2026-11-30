@@ -2,7 +2,7 @@
 title: "1 triệu request mỗi ngày là bao nhiêu QPS, và 99,99% availability được chết bao lâu?"
 level: junior
 access: free
-order: 210
+order: 310
 subtopic: estimation
 tags: [estimation, availability]
 posts: [uoc-luong-back-of-the-envelope]

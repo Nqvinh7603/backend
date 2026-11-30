@@ -2,7 +2,7 @@
 title: "A property in application.properties is overridden by another value. What do you check? @Value or @ConfigurationProperties?"
 level: mid
 access: pro
-order: 230
+order: 330
 subtopic: boot-config
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]

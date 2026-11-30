@@ -2,7 +2,7 @@
 title: "Scale up và scale out khác nhau thế nào? Khi nào chọn cái nào?"
 level: junior
 access: free
-order: 310
+order: 410
 subtopic: scale-reliability
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]

@@ -2,7 +2,7 @@
 title: "What is effectively final, and why can lambdas only use effectively final locals? What does this refer to in a lambda?"
 level: mid
 access: free
-order: 720
+order: 730
 subtopic: lambda-streams
 tags: [lambda, closures]
 posts: [nested-class-va-lambda, java-co-ban-phan-2]

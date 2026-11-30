@@ -2,7 +2,7 @@
 title: "How do you design a job that processes millions of records across many workers, and what if a lease expires mid-way?"
 level: senior
 access: pro
-order: 520
+order: 720
 subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]

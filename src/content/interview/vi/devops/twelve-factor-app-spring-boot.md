@@ -2,7 +2,7 @@
 title: "12-Factor App là gì? Áp dụng thế nào cho config và process không trạng thái trong Spring Boot?"
 level: mid
 access: pro
-order: 420
+order: 620
 subtopic: delivery
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]

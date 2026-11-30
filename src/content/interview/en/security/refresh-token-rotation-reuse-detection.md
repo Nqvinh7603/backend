@@ -2,7 +2,7 @@
 title: "Why do we need refresh tokens, and how does rotation with reuse detection work?"
 level: mid
 access: pro
-order: 250
+order: 450
 subtopic: sessions-tokens
 tags: [refresh-token, jwt, token-rotation]
 posts: [refresh-token-xoay-vong-va-phan-quyen-spring, xac-thuc-session-cookie-va-jwt]

@@ -2,7 +2,7 @@
 title: "JWT có cấu trúc thế nào, và Spring Security OAuth2 Resource Server xử lý một JWT ra sao?"
 level: mid
 access: free
-order: 240
+order: 440
 subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]

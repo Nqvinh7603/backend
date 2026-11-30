@@ -2,7 +2,7 @@
 title: "Tích hợp API bên thứ ba thế nào để dễ đổi nhà cung cấp và test được trong CI?"
 level: mid
 access: pro
-order: 720
+order: 520
 subtopic: integrations
 tags: [integration, anti-corruption-layer, testing]
 posts: [tich-hop-api-ben-thu-ba, thanh-toan-ipn-muon-va-doi-soat]

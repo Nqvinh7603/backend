@@ -5,7 +5,7 @@ order: 10
 subtopics:
   - id: how-java-runs
     title: "Java chạy thế nào"
-    description: "Từ source tới JVM, stack và heap, JIT, chọn bản Java."
+    description: "Từ source tới JVM, stack và heap, chọn bản Java."
   - id: types-operators
     title: "Kiểu dữ liệu và toán tử"
     description: "Kiểu nguyên thuỷ, ép kiểu, autoboxing, tràn số, tiền tệ và mảng."
@@ -24,10 +24,13 @@ subtopics:
   - id: lambda-streams
     title: "Lambda và Stream"
     description: "Functional interface, Stream, Optional, Collectors và parallel stream."
-  - id: reflection-annotations
-    title: "Reflection và annotation"
-    description: "Framework dùng reflection thế nào, annotation processor khác gì."
   - id: date-time
     title: "Ngày giờ với java.time"
     description: "Instant, LocalDate, ZoneId và quy ước thời gian giữa các service."
+  - id: reflection-annotations
+    title: "Reflection và annotation"
+    description: "Framework dùng reflection thế nào, annotation processor khác gì."
+  - id: performance-upgrades
+    title: "Hiệu năng và nâng cấp Java"
+    description: "JIT và warm-up, stream có chậm không, nâng Java 8 lên 21."
 ---

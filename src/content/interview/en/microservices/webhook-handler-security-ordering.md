@@ -2,7 +2,7 @@
 title: "How do webhooks differ from polling, and how should a webhook handler handle duplicates, forgery and reordering?"
 level: mid
 access: pro
-order: 730
+order: 530
 subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]

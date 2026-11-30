@@ -6,18 +6,18 @@ subtopics:
   - id: choose-collection
     title: "Choosing the right collection"
     description: "List, Set, Map, Queue: what each one is for."
-  - id: hashmap-inside
-    title: "Inside HashMap"
-    description: "Buckets, treeification, compute/merge and mutated keys."
   - id: sorting-comparing
     title: "Sorting and comparing"
     description: "Comparable, Comparator, TimSort, merge sort and quicksort."
-  - id: concurrent-collections
-    title: "Collections across threads"
-    description: "Fail-fast iterators, thread-safe maps and ConcurrentHashMap internals."
   - id: algorithms
     title: "Common algorithms"
     description: "Big-O, recursion, binary search, trees, graphs, heaps and DP."
+  - id: hashmap-inside
+    title: "Inside HashMap"
+    description: "Buckets, treeification, compute/merge and mutated keys."
+  - id: concurrent-collections
+    title: "Collections across threads"
+    description: "Fail-fast iterators, thread-safe maps and ConcurrentHashMap internals."
   - id: design-problems
     title: "Design problems"
     description: "An LRU cache and sorting a file bigger than RAM."

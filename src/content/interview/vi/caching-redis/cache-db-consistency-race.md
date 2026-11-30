@@ -2,7 +2,7 @@
 title: "Làm sao giữ cache nhất quán với DB khi xoá cache thất bại hoặc có race giữa reader và writer?"
 level: senior
 access: pro
-order: 240
+order: 340
 subtopic: cache-failures
 tags: [consistency, invalidation, cdc]
 posts: [cache-aside-va-invalidation]

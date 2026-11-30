@@ -2,7 +2,7 @@
 title: "Upload và download file trong Spring Boot thế nào cho an toàn, kể cả file lớn?"
 level: mid
 access: pro
-order: 470
+order: 270
 subtopic: web-mvc
 tags: [file-upload, multipart, security, spring-mvc]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]

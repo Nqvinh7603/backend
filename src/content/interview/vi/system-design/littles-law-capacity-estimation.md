@@ -2,7 +2,7 @@
 title: "Little's Law là gì và bạn dùng nó để ước lượng capacity thế nào?"
 level: mid
 access: free
-order: 220
+order: 320
 subtopic: estimation
 tags: [estimation, capacity, performance]
 posts: [uoc-luong-back-of-the-envelope]

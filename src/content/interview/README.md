@@ -6,7 +6,8 @@ Mỗi chủ đề chia thành 2–9 bộ câu theo thứ tự một buổi phỏ
 `_index.md` liệt kê `subtopics:` (id, title, description; vi và en cùng id), mỗi câu ghi `subtopic: <id>` ngay sau `order:`.
 `order` = (vị trí bộ × 100) + (vị trí câu trong bộ × 10). Nguồn của cả hai là `scripts/interview-subtopics.mjs`:
 thêm câu mới thì thêm slug vào đúng bộ trong file đó rồi chạy `node scripts/interview-subtopics.mjs`.
-Test `content.test.ts` báo câu thiếu bộ, bộ rỗng, hoặc vi/en lệch nhau.
+Thứ tự đi từ từ (30/11/2026): các bộ nền tảng trước, khó dần về sau; trong một bộ luôn Junior → Middle → Senior.
+Test `content.test.ts` báo câu thiếu bộ, bộ rỗng, vi/en lệch nhau, hoặc cấp độ lùi trong một bộ.
 
 ## Cờ truy cập `access`
 

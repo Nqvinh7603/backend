@@ -2,7 +2,7 @@
 title: "AOP trong Spring là gì? Các loại advice chạy theo thứ tự nào và nhiều aspect thì cái nào chạy trước?"
 level: mid
 access: pro
-order: 310
+order: 410
 subtopic: aop-proxy
 tags: [aop, aspect, advice]
 posts: [spring-aop-proxy-advice-va-bean-post-processor]

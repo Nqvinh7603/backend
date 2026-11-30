@@ -2,7 +2,7 @@
 title: "How do G1 and ZGC differ, when would you choose ZGC, and what do you tune in GC?"
 level: senior
 access: pro
-order: 140
+order: 240
 subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]

@@ -2,7 +2,7 @@
 title: "Trong những trường hợp nào KHÔNG nên dùng cache khi thiết kế hệ thống?"
 level: senior
 access: pro
-order: 440
+order: 240
 subtopic: building-blocks
 tags: [cache, trade-off, consistency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]

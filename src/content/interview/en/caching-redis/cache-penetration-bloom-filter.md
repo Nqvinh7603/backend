@@ -2,7 +2,7 @@
 title: "What is cache penetration, and how do null caching and Bloom filters solve it?"
 level: mid
 access: free
-order: 230
+order: 330
 subtopic: cache-failures
 tags: [cache-penetration, bloom-filter]
 posts: [su-co-cache-avalanche-breakdown-penetration, cache-nhieu-tang-va-bo-dem-quy-mo-lon]

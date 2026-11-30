@@ -9,12 +9,12 @@ subtopics:
   - id: code-review
     title: "Code review"
     description: "Preparing a PR, what to look for, keeping review from becoming a bottleneck."
-  - id: estimation
-    title: "Estimates and deadlines"
-    description: "Estimating under uncertainty and talking deadlines with a PM."
   - id: incidents
     title: "Incidents and debugging"
     description: "The first 15 minutes, postmortems and your hardest bug."
+  - id: estimation
+    title: "Estimates and deadlines"
+    description: "Estimating under uncertainty and talking deadlines with a PM."
   - id: people
     title: "Working with people"
     description: "Design disagreements, hard feedback, onboarding and mentoring."

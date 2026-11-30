@@ -2,7 +2,7 @@
 title: "Làm sao mọi dòng log của một request có cùng traceId, kể cả qua @Async, và log request/response an toàn?"
 level: mid
 access: pro
-order: 620
+order: 520
 subtopic: observability
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]
