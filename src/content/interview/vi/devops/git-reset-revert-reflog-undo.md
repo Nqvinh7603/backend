@@ -1,8 +1,8 @@
 ---
 title: "Hoàn tác thay đổi trong Git thế nào: reset, revert, amend, reflog khác nhau ra sao?"
-level: mid
+level: junior
 access: free
-order: 160
+order: 140
 subtopic: git
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]

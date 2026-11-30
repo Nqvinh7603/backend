@@ -11,7 +11,7 @@ subtopics:
     description: "Shared/exclusive, gap lock, deadlock và SKIP LOCKED."
   - id: concurrency-control
     title: "Chống tranh chấp dữ liệu"
-    description: "Optimistic/pessimistic lock, check-then-act, bán vé và sổ cái."
+    description: "Check-then-act, optimistic/pessimistic lock, version và chống bán trùng ghế."
   - id: spring-transactional
     title: "@Transactional và transaction dài"
     description: "Self-invocation, propagation và transaction dài làm chậm cả DB."

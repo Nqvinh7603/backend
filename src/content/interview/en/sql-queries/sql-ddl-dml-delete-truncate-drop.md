@@ -21,7 +21,7 @@ SQL has four groups: **DDL** (structure: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`),
 | `WHERE` | Yes | No | No |
 | Mechanism | Row by row, logs each row, fires triggers | Drops whole pages/files, very fast | Removes structure, indexes, grants |
 | Rollback | Yes | PostgreSQL: yes. MySQL: no (implicit commit) | Like `TRUNCATE` |
-| Auto-increment | Kept | Reset | Gone |
+| Auto-increment | Kept | MySQL: reset. PostgreSQL: sequence kept unless `RESTART IDENTITY` | Gone |
 | Referenced by an FK | Checks each row | MySQL refuses; PostgreSQL needs `CASCADE` | Needs `CASCADE` |
 
 ## 2. Is `DELETE` on 100 million rows a problem?
@@ -39,7 +39,7 @@ A database gives you for free: declarative queries (SQL), **indexes**, integrity
 
 - DDL structure, DML data, DCL permissions, TCL transactions.
 - `DELETE` is row by row, takes `WHERE`, fires triggers.
-- `TRUNCATE` empties fast and resets auto-increment; no rollback in MySQL.
+- `TRUNCATE` empties fast; MySQL resets auto-increment, PostgreSQL only with `RESTART IDENTITY`; no rollback in MySQL.
 - `DROP` removes the whole table.
 - Large deletes: in batches or drop partitions.
 

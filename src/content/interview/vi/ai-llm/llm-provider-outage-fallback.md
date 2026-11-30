@@ -2,7 +2,7 @@
 title: "Provider LLM chậm và trả 429, cả service sập theo: chẩn đoán và sửa thế nào?"
 level: senior
 access: pro
-order: 130
+order: 240
 subtopic: llm-calls
 tags: [llm, incident, bulkhead, circuit-breaker, fallback]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]

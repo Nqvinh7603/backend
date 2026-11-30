@@ -1,9 +1,9 @@
 ---
 title: "RAG là gì, và khi nào pgvector là đủ thay vì một vector database riêng?"
-level: mid
+level: junior
 access: free
-order: 410
-subtopic: rag-search
+order: 120
+subtopic: basics
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]
 related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-fusion]

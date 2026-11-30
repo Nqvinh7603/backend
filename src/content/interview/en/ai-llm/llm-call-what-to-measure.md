@@ -2,7 +2,7 @@
 title: "What should you measure for an LLM call in production?"
 level: mid
 access: free
-order: 220
+order: 310
 subtopic: cost-observability
 tags: [observability, opentelemetry, llm, token-usage]
 posts: [observability-cho-llm-call]

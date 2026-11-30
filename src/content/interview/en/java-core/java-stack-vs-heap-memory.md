@@ -1,6 +1,6 @@
 ---
 title: "What is the difference between stack and heap? When do StackOverflowError and OutOfMemoryError occur?"
-level: mid
+level: junior
 access: free
 order: 120
 subtopic: how-java-runs

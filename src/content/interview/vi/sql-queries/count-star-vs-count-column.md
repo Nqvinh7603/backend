@@ -1,8 +1,8 @@
 ---
 title: "COUNT(*), COUNT(col) và COUNT(DISTINCT col) khác nhau thế nào, nhất là sau LEFT JOIN?"
-level: mid
+level: junior
 access: free
-order: 240
+order: 220
 subtopic: joins-subqueries
 tags: [aggregation, null, join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]

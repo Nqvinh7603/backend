@@ -2,7 +2,7 @@
 title: "Merge và rebase khác nhau thế nào? Khi nào dùng squash, khi nào force push an toàn?"
 level: mid
 access: free
-order: 150
+order: 160
 subtopic: git
 tags: [git, merge, rebase]
 posts: [git-branching-merge-rebase]

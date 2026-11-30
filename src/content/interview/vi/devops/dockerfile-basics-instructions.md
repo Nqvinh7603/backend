@@ -11,7 +11,7 @@ related: [dockerfile-spring-boot-best-practices, docker-image-container-registry
 
 ## Trả lời ngắn
 
-**Dockerfile** là file văn bản mô tả **từng bước dựng một image**: lấy image nền nào, copy file gì, chạy lệnh gì, khi container khởi động thì chạy chương trình nào. `docker build` đọc file từ trên xuống, **mỗi lệnh tạo một layer** và được **cache**; lệnh nào đổi thì nó và mọi lệnh phía sau phải chạy lại.
+**Dockerfile** là file văn bản mô tả **từng bước dựng một image**: lấy image nền nào, copy file gì, chạy lệnh gì, khi container khởi động thì chạy chương trình nào. `docker build` đọc file từ trên xuống, **mỗi lệnh là một bước có cache**; chỉ `RUN`, `COPY`, `ADD` tạo layer filesystem, các lệnh khác (`ENV`, `WORKDIR`, `EXPOSE`, `CMD`, `ENTRYPOINT`...) chỉ đổi metadata; lệnh nào đổi thì nó và mọi lệnh phía sau phải chạy lại.
 
 ## 1. Một Dockerfile tối thiểu cho Spring Boot?
 
@@ -58,7 +58,7 @@ docker run -d -p 8080:8080 shop/order:1.0
 
 ## Tóm tắt
 
-- Dockerfile = công thức dựng image, mỗi lệnh một layer có cache.
+- Dockerfile = công thức dựng image, mỗi lệnh một bước có cache; chỉ `RUN`/`COPY`/`ADD` tạo layer.
 - `RUN` chạy lúc build, `CMD`/`ENTRYPOINT` chạy lúc start.
 - `COPY` thay `ADD`; `ENTRYPOINT` dạng exec.
 - `.dockerignore` và thứ tự lệnh quyết định tốc độ build.

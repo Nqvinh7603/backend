@@ -2,7 +2,7 @@
 title: "What are the four pillars of OOP, and does Java support multiple inheritance?"
 level: junior
 access: free
-order: 140
+order: 120
 subtopic: oop-basics
 tags: [oop, inheritance, polymorphism]
 posts: [ke-thua-dong-goi-va-da-hinh]

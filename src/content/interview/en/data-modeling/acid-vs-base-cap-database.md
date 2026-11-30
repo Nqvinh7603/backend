@@ -1,6 +1,6 @@
 ---
 title: "How does ACID differ from BASE, what does CAP say, and why is \"MySQL is CA\" wrong?"
-level: senior
+level: mid
 access: pro
 order: 720
 subtopic: choose-database
@@ -48,7 +48,7 @@ CAP only covers partitions. **PACELC**: **E**lse (normal operation) you still tr
 
 | System | During a partition | Normally |
 |---|---|---|
-| PostgreSQL + sync replica | C (refuses writes if the sync replica is lost) | Prefers C |
+| PostgreSQL + sync replica | C (if the sync replica is lost, `COMMIT` blocks waiting for its ack instead of being refused; the change is already in the primary's WAL) | Prefers C |
 | Cassandra/DynamoDB default | A | Prefers L |
 | CockroachDB/Spanner | C | Prefers C, paying consensus latency |
 

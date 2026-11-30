@@ -1,6 +1,6 @@
 ---
 title: "What is a cache TTL? What goes wrong when it is too short or too long, and how do you choose it?"
-level: mid
+level: junior
 access: pro
 order: 130
 subtopic: cache-basics

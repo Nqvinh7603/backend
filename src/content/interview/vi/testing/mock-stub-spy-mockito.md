@@ -2,7 +2,7 @@
 title: "Mock, stub và spy khác nhau thế nào khi dùng Mockito?"
 level: junior
 access: free
-order: 120
+order: 130
 subtopic: unit-tests
 tags: [mockito, mock, test-double]
 posts: [unit-test-junit-5-va-mockito]

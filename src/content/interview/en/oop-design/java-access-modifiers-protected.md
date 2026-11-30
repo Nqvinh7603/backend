@@ -2,7 +2,7 @@
 title: "What are Java's four access modifiers, and where exactly is protected accessible?"
 level: junior
 access: free
-order: 120
+order: 130
 subtopic: oop-basics
 tags: [oop, encapsulation, access-modifier]
 posts: [lap-trinh-huong-doi-tuong]

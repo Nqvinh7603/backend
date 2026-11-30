@@ -1,9 +1,9 @@
 ---
 title: "What is prompt injection, and why can't you block it like SQL injection?"
-level: mid
+level: junior
 access: free
-order: 320
-subtopic: agents-tools
+order: 130
+subtopic: basics
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]
 related: [agent-tool-authorization-least-privilege]

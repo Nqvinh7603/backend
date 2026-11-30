@@ -29,7 +29,7 @@ Có:
 
 - **Gửi không retry**: có thể mất.
 - **Retry khi timeout**: có thể trùng (broker đã ghi nhưng ACK bị mất).
-- **Idempotent producer**: broker tự loại bản trùng.
+- **Idempotent producer**: broker loại bản trùng do producer retry, theo từng partition, trong một phiên producer.
 
 ## 3. Exactly-once thật làm được khi nào?
 
@@ -59,4 +59,4 @@ Side effect như gửi email, gọi API thanh toán bên ngoài: **không broker
 
 - **Kafka có exactly-once không?** Có trong phạm vi Kafka (read-process-write), không cho side effect bên ngoài.
 - **Nói "exactly-once delivery" có đúng không?** Nên nói "exactly-once processing": giao qua mạng không đảm bảo được đúng một lần.
-- **Bẫy:** "Bật `enable.idempotence=true` là có exactly-once end-to-end." Nó chỉ chống trùng khi producer ghi vào một partition.
+- **Bẫy:** "Bật `enable.idempotence=true` là có exactly-once end-to-end." Nó chỉ chống trùng do producer retry, trong từng partition và trong một phiên producer.

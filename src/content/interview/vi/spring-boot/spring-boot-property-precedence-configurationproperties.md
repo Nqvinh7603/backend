@@ -2,7 +2,7 @@
 title: "Property trong application.properties bị ghi đè bởi giá trị khác thì kiểm tra gì? Nên dùng @Value hay @ConfigurationProperties?"
 level: mid
 access: pro
-order: 330
+order: 230
 subtopic: boot-config
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]
@@ -11,7 +11,7 @@ related: [springbootapplication-and-starters, spring-boot-auto-configuration-how
 
 ## Trả lời ngắn
 
-Spring Boot gộp nhiều **nguồn property** theo thứ tự ưu tiên, **nguồn cao hơn thắng**. Rút gọn từ cao xuống: tham số command line → biến môi trường/system property → file profile (`application-prod.yml`) → `application.yml` ngoài jar → trong jar. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ hợp cho một giá trị lẻ.
+Spring Boot gộp nhiều **nguồn property** theo thứ tự ưu tiên, **nguồn cao hơn thắng**. Rút gọn từ cao xuống: tham số command line → Java system property (`-D`) → biến môi trường OS → file profile ngoài jar (`application-prod.yml`) → `application.yml` ngoài jar → file profile trong jar → `application.yml` trong jar. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ hợp cho một giá trị lẻ.
 
 ## 1. Giá trị bị ghi đè, kiểm tra gì?
 

@@ -11,7 +11,7 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Trả lời ngắn
 
-**CrashLoopBackOff** chỉ nói container cứ chết và kubelet đang **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. **Exit 137** là chết do SIGKILL: thường là **OOMKilled** vì RSS vượt memory limit, hoặc bị giết sau grace period, hoặc liveness probe fail. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
+**CrashLoopBackOff** chỉ nói container cứ chết và kubelet đang **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. **Exit 137** là chết do SIGKILL: thường là **OOMKilled** vì RSS vượt memory limit, hoặc chưa tắt xong sau `terminationGracePeriodSeconds`. Liveness probe fail thì kubelet gửi **SIGTERM** trước: JVM tắt gọn thì exit **143**, chỉ thành 137 nếu quá grace period. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
 
 ## 1. Bắt đầu điều tra bằng lệnh gì?
 
@@ -27,8 +27,8 @@ kubectl get events --sort-by=.lastTimestamp
 |---|---|
 | Exit 1, log có stack trace | Lỗi cấu hình, thiếu biến môi trường/Secret, không kết nối được DB |
 | Exit 137, `OOMKilled` | RSS vượt limit (heap + ngoài heap) |
-| Exit 137, không OOMKilled, event `Liveness probe failed` | Probe quá gắt, khởi động chậm, GC pause dài |
-| Exit 143 | Nhận SIGTERM, tắt bình thường |
+| Exit 143 (hoặc 137 nếu không tắt kịp trong grace period), event `Liveness probe failed` | Probe quá gắt, khởi động chậm, GC pause dài |
+| Exit 143, không có event probe | Nhận SIGTERM (deploy, scale down, evict), tắt bình thường |
 | Log trống | Sai `ENTRYPOINT`, sai kiến trúc image (arm64/amd64), thiếu quyền |
 
 ## 3. OOMKilled mà log không có lỗi?
@@ -45,7 +45,7 @@ Image distroless không có shell: `kubectl debug -it pod --image=busybox --targ
 ## Tóm tắt
 
 - CrashLoopBackOff là triệu chứng; xem exit code và log `--previous`.
-- 137 = SIGKILL: OOMKilled, quá grace period, hoặc liveness fail.
+- 137 = SIGKILL: OOMKilled hoặc quá grace period; liveness fail gửi SIGTERM, tắt gọn là 143.
 - OOMKilled là cgroup, khác OutOfMemoryError của JVM.
 - Heap ~75% limit, đo ngoài heap bằng NMT.
 

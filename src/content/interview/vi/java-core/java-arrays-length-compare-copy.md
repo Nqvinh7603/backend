@@ -1,6 +1,6 @@
 ---
 title: "Mảng trong Java: length, length() và size() khác gì nhau? Copy nông là gì, mảng 2D lưu thế nào?"
-level: mid
+level: junior
 access: free
 order: 270
 subtopic: types-operators

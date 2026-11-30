@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 
+// Thứ tự chủ đề trong nhóm là thứ tự học, dễ trước khó sau (chủ dự án 30/11/2026: "đi dễ đến khó").
 // Bảy nhóm của mục Phỏng vấn (chủ dự án 29/11/2026: hai mươi chủ đề "nhiều quá"). Một nguồn duy nhất: trang Phỏng vấn
 // hiện bảy thẻ nhóm, trang nhóm /interview/<nhóm>/ lọc theo chủ đề con, Ôn lại và Phỏng vấn thử lọc theo nhóm,
 // thứ tự chủ đề toàn site (câu sau / chủ đề tiếp theo) theo thứ tự ở đây.
@@ -16,8 +17,8 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   {
     id: "java",
     title: { vi: "Java & JVM", en: "Java & JVM" },
-    description: { vi: "Ngôn ngữ Java, JVM và bộ nhớ, collection và thuật toán, lập trình đồng thời.", en: "The Java language, the JVM and memory, collections and algorithms, concurrency." },
-    topics: ["java-core", "jvm", "collections-dsa", "concurrency"],
+    description: { vi: "Ngôn ngữ Java, collection và thuật toán, lập trình đồng thời, JVM và bộ nhớ.", en: "The Java language, collections and algorithms, concurrency, the JVM and memory." },
+    topics: ["java-core", "collections-dsa", "concurrency", "jvm"],
   },
   {
     id: "oop",
@@ -28,20 +29,20 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   {
     id: "spring",
     title: { vi: "Spring & API", en: "Spring & APIs" },
-    description: { vi: "Spring Boot, JPA và Hibernate, thiết kế REST API, kiểm thử.", en: "Spring Boot, JPA and Hibernate, REST API design, testing." },
-    topics: ["spring-boot", "jpa-hibernate", "web-api", "testing"],
+    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, kiểm thử.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing." },
+    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing"],
   },
   {
     id: "database",
     title: { vi: "Database", en: "Databases" },
-    description: { vi: "Truy vấn SQL và index, thiết kế dữ liệu và mở rộng, transaction và khoá.", en: "SQL queries and indexes, data modeling and scaling, transactions and locking." },
-    topics: ["sql-queries", "data-modeling", "transactions"],
+    description: { vi: "Truy vấn SQL và index, transaction và khoá, thiết kế dữ liệu và mở rộng.", en: "SQL queries and indexes, transactions and locking, data modeling and scaling." },
+    topics: ["sql-queries", "transactions", "data-modeling"],
   },
   {
     id: "distributed",
     title: { vi: "Hệ thống phân tán", en: "Distributed systems" },
-    description: { vi: "System design, microservices, cache với Redis, messaging với Kafka.", en: "System design, microservices, caching with Redis, messaging with Kafka." },
-    topics: ["system-design", "microservices", "caching-redis", "messaging-kafka"],
+    description: { vi: "Cache với Redis, messaging với Kafka, microservices, rồi system design.", en: "Caching with Redis, messaging with Kafka, microservices, then system design." },
+    topics: ["caching-redis", "messaging-kafka", "microservices", "system-design"],
   },
   {
     id: "devops-security",

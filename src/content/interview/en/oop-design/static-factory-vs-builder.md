@@ -2,7 +2,7 @@
 title: "When do you use a static factory method or a Builder instead of a constructor?"
 level: mid
 access: free
-order: 330
+order: 340
 subtopic: creational-patterns
 tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]

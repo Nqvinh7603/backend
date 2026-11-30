@@ -17,7 +17,7 @@ subtopics:
     description: "Pod, Service, probe, DNS, requests/limits và pod bị OOMKilled."
   - id: observability
     title: "Log, metric và trace"
-    description: "Log level, traceId, log tập trung và gỡ API chậm."
+    description: "Log level, traceId, distributed tracing, log tập trung, OpenTelemetry và gỡ API chậm."
   - id: delivery
     title: "CI/CD và deploy"
     description: "Pipeline, 12-factor, canary, deploy không downtime, migration và secret."

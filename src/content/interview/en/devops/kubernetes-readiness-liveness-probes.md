@@ -1,6 +1,6 @@
 ---
 title: "How do readiness, liveness and startup probes differ? How do you configure them for Spring Boot?"
-level: junior
+level: mid
 access: pro
 order: 420
 subtopic: kubernetes

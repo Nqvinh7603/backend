@@ -1,9 +1,9 @@
 ---
 title: "Function calling (tool calling) hoạt động thế nào, và ai thực sự thực thi tool?"
-level: mid
+level: junior
 access: free
-order: 310
-subtopic: agents-tools
+order: 110
+subtopic: basics
 tags: [tool-calling, function-calling, ai-agent, spring-ai]
 posts: [goi-tool-va-agent-trong-backend]
 related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-privilege, where-to-enforce-conventions-for-agents]

@@ -2,7 +2,7 @@
 title: "Đã bật prompt caching mà hoá đơn LLM không giảm: vì sao và sửa thế nào?"
 level: senior
 access: pro
-order: 230
+order: 320
 subtopic: cost-observability
 tags: [llm, prompt-caching, cost]
 posts: [chi-phi-va-do-tre-llm-api]

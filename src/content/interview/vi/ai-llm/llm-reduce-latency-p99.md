@@ -2,7 +2,7 @@
 title: "Tính năng LLM có p99 là 9 giây: giảm độ trễ bằng cách nào?"
 level: senior
 access: pro
-order: 140
+order: 230
 subtopic: llm-calls
 tags: [llm, latency, streaming, prompt-caching]
 posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]

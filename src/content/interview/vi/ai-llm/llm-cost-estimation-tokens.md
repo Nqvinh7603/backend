@@ -2,8 +2,8 @@
 title: "Ước lượng chi phí của một tính năng dùng LLM thế nào?"
 level: mid
 access: free
-order: 210
-subtopic: cost-observability
+order: 140
+subtopic: basics
 tags: [llm, token, cost, estimation]
 posts: [chi-phi-va-do-tre-llm-api, uoc-luong-back-of-the-envelope]
 related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]

@@ -14,14 +14,14 @@ subtopics:
     description: "Static factories, Builder, Factory, Singleton, Prototype."
   - id: structural-behavioral-patterns
     title: "Structural and behavioral patterns"
-    description: "Strategy, Template Method, Adapter, Proxy, Observer and Spring events."
+    description: "Strategy, Template Method, Adapter, Proxy and Observer."
   - id: clean-code
     title: "Clean code and refactoring"
-    description: "Naming, complexity, error handling, evolving enums, refactoring legacy code."
+    description: "Naming, complexity, business errors and refactoring legacy code."
   - id: architecture
     title: "Application architecture"
-    description: "Layered, hexagonal, enforcing the rules, and knowing when to stop."
+    description: "Layered, hexagonal, domain models and enforcing architecture rules."
   - id: ddd
     title: "DDD"
-    description: "Entities, value objects, aggregates, services and bounded contexts."
+    description: "Entities, value objects, aggregates, bounded contexts, and when not to."
 ---

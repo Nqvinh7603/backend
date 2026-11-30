@@ -1,8 +1,8 @@
 ---
 title: "How is ConcurrentHashMap (Java 8+) thread-safe on the inside?"
-level: senior
+level: mid
 access: pro
-order: 530
+order: 430
 subtopic: concurrent-collections
 tags: [concurrency, concurrenthashmap, internals]
 posts: [java-collections-ben-trong-jdk]

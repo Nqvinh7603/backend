@@ -5,7 +5,7 @@ order: 130
 subtopics:
   - id: cache-basics
     title: "Caching basics"
-    description: "Where to cache, cache-aside, TTLs, write strategies, multi-level caches."
+    description: "Where to cache, cache-aside, @Cacheable, TTLs, write strategies, multi-level caches."
   - id: redis-core
     title: "Redis internals"
     description: "Data types, single thread, TTL and eviction, persistence, pipelines, Lua."

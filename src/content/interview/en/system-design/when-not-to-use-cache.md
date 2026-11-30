@@ -1,6 +1,6 @@
 ---
 title: "In which cases should you NOT use a cache when designing a system?"
-level: senior
+level: mid
 access: pro
 order: 240
 subtopic: building-blocks

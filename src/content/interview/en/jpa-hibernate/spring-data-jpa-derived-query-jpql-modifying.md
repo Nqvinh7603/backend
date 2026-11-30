@@ -3,7 +3,7 @@ title: "When do you use derived queries, @Query/JPQL and @Modifying in Spring Da
 level: mid
 access: free
 order: 430
-subtopic: queries-performance
+subtopic: spring-data-queries
 tags: [spring-data-jpa, jpql, query]
 posts: [orm-va-jpa-phan-2, orm-va-jpa]
 related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]

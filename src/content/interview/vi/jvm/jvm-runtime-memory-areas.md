@@ -2,7 +2,7 @@
 title: "JVM chia bộ nhớ thành những vùng nào? Biến static nằm ở đâu?"
 level: mid
 access: free
-order: 210
+order: 110
 subtopic: jvm-internals
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]
@@ -11,7 +11,7 @@ related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-
 
 ## Trả lời ngắn
 
-**Vùng dùng chung**: **heap** (mọi object và mảng, GC quản lý, giới hạn bởi `-Xmx`) và **metaspace** (metadata của class, ở native memory từ Java 8). **Vùng riêng mỗi thread**: **JVM stack** (một frame mỗi lời gọi method), **PC register** (lệnh bytecode đang chạy) và **native method stack**. **Biến static nằm trong heap** từ Java 8, gắn với object `Class`; metadata của class thì ở metaspace.
+**Vùng dùng chung**: **heap** (mọi object và mảng, GC quản lý, giới hạn bởi `-Xmx`) và **metaspace** (metadata của class, ở native memory từ Java 8). **Vùng riêng mỗi thread**: **JVM stack** (một frame mỗi lời gọi method), **PC register** (lệnh bytecode đang chạy) và **native method stack**. **Biến static nằm trong heap** từ Java 7, gắn với object `Class`; metadata của class thì ở metaspace.
 
 ## 1. Mỗi vùng chứa gì?
 
@@ -44,7 +44,7 @@ class Counter {
 
 ## 4. PermGen đi đâu rồi?
 
-- **Trước Java 8**: metadata class và static ở **PermGen**, một phần heap kích thước cố định, hay gây `OutOfMemoryError: PermGen space`.
+- **Đến Java 6**: metadata class, static và string pool ở **PermGen**, một phần heap kích thước cố định, hay gây `OutOfMemoryError: PermGen space`.
 - **Java 7**: string pool và static chuyển sang heap.
 - **Java 8**: PermGen bị thay bằng **metaspace** ở native memory.
 

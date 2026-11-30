@@ -2,7 +2,7 @@
 title: "gRPC hoạt động thế nào, có những kiểu gọi nào và khi nào nên dùng?"
 level: mid
 access: free
-order: 320
+order: 330
 subtopic: protocols
 tags: [grpc, protobuf, http2, streaming]
 posts: [giao-tiep-dong-bo-rest-grpc-http2]

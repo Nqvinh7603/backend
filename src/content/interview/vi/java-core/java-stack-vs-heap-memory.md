@@ -1,6 +1,6 @@
 ---
 title: "Stack và heap khác nhau thế nào? StackOverflowError và OutOfMemoryError xảy ra khi nào?"
-level: mid
+level: junior
 access: free
 order: 120
 subtopic: how-java-runs

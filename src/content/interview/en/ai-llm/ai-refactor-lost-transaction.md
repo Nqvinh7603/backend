@@ -2,7 +2,7 @@
 title: "An AI \"no behaviour change\" method extraction leaves data half-written: where's the bug and how do you prevent it?"
 level: mid
 access: pro
-order: 620
+order: 720
 subtopic: ai-written-code
 tags: [spring, transactional, code-review, ai-generated-code, archunit]
 posts: [duyet-code-ai-viet, orm-va-jpa-phan-2]

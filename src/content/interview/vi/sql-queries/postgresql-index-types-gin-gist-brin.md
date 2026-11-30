@@ -1,6 +1,6 @@
 ---
 title: "Ngoài B-tree, PostgreSQL có những loại index nào (Hash, GIN, GiST, BRIN) và dùng khi nào?"
-level: senior
+level: mid
 access: pro
 order: 470
 subtopic: indexes

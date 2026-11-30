@@ -2,7 +2,7 @@
 title: "Bốn tính chất của OOP là gì? Java có đa kế thừa không?"
 level: junior
 access: free
-order: 140
+order: 120
 subtopic: oop-basics
 tags: [oop, inheritance, polymorphism]
 posts: [ke-thua-dong-goi-va-da-hinh]

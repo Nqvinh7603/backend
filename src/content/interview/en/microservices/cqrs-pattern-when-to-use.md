@@ -2,7 +2,7 @@
 title: "What is CQRS, when is it worth it, and when is it overkill?"
 level: mid
 access: free
-order: 230
+order: 260
 subtopic: communication
 tags: [cqrs, read-model, eventual-consistency]
 posts: [microservices-ranh-gioi-service, replication-primary-replica-va-tach-doc-ghi]

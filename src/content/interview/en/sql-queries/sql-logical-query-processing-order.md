@@ -31,7 +31,7 @@ LIMIT 10;                                     -- 7
 - **A window function in `WHERE` fails**: `ROW_NUMBER() OVER ...` is computed at `SELECT`; "top N per group" needs a wrapping subquery.
 - **Unstable pagination**: `LIMIT` is applied last, so an `ORDER BY` without a unique tiebreaker repeats or skips rows across pages.
 
-MySQL and PostgreSQL allow aliases in `GROUP BY`/`HAVING`: that's an **extension**, not the standard.
+PostgreSQL allows aliases in `GROUP BY` (and `ORDER BY`) but not in `HAVING`; MySQL allows them in `HAVING` too. Aliases in `GROUP BY`/`HAVING` are an **extension**, not the standard.
 
 ## 3. Does the database actually run in that order?
 

@@ -1,8 +1,8 @@
 ---
 title: "When should you use an in-JVM local cache instead of (or alongside) Redis?"
-level: senior
+level: mid
 access: pro
-order: 150
+order: 160
 subtopic: cache-basics
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]

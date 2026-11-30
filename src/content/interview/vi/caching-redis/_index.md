@@ -5,7 +5,7 @@ order: 130
 subtopics:
   - id: cache-basics
     title: "Cache cơ bản"
-    description: "Cache ở đâu, cache-aside, TTL, chiến lược ghi và cache nhiều tầng."
+    description: "Cache ở đâu, cache-aside, @Cacheable, TTL, chiến lược ghi và cache nhiều tầng."
   - id: redis-core
     title: "Redis bên trong"
     description: "Kiểu dữ liệu, đơn luồng, TTL và eviction, persistence, pipeline và Lua."

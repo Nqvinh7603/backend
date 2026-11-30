@@ -11,7 +11,7 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-
 
 ## Short answer
 
-Java ships a new release **every 6 months**; **every 2 years one is an LTS** (Long-Term Support: 8, 11, 17, 21, 25) that gets security patches for years. A new project picks **the latest LTS its framework supports well**, currently **Java 25** (or 21 if libraries lag). Temurin, Corretto, Zulu and Oracle JDK are all **built from OpenJDK**; they differ mainly in license, patch schedule and commercial support.
+Java ships a new release **every 6 months**; **some are LTS** (Long-Term Support: 8, 11, 17, 21, 25; 8 → 11 → 17 were 3 years apart, every 2 years since 17) that gets security patches for years. A new project picks **the latest LTS its framework supports well**, currently **Java 25** (or 21 if libraries lag). Temurin, Corretto, Zulu and Oracle JDK are all **built from OpenJDK**; they differ mainly in license, patch schedule and commercial support.
 
 ## 1. How does LTS differ from a regular release?
 
@@ -51,7 +51,7 @@ Performance across builds of the same OpenJDK version is **practically identical
 
 ## Summary
 
-- A release every 6 months, an LTS every 2 years; production runs LTS.
+- A release every 6 months; since Java 17, an LTS every 2 years; production runs LTS.
 - New project: Java 25 (or 21).
 - Distributions share the OpenJDK source; they differ in license and patch schedule.
 - Upgrading: bytecode libraries first, `jdeps` for internal APIs, run side by side.

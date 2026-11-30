@@ -2,7 +2,7 @@
 title: "Một LLM call trong production cần đo những gì?"
 level: mid
 access: free
-order: 220
+order: 310
 subtopic: cost-observability
 tags: [observability, opentelemetry, llm, token-usage]
 posts: [observability-cho-llm-call]

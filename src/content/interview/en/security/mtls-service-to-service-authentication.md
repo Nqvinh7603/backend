@@ -2,8 +2,8 @@
 title: "How do services authenticate each other? What is mTLS, and how does it compare with API keys and JWT?"
 level: mid
 access: free
-order: 540
-subtopic: spring-security-oauth
+order: 610
+subtopic: service-to-service
 tags: [mtls, service-to-service, zero-trust, spiffe]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, ma-hoa-hash-va-chu-ky-so]
 related: [http-vs-https-tls-handshake, oauth2-vs-oidc-authorization-code-pkce, authentication-vs-authorization-401-403]

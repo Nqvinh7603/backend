@@ -6,18 +6,15 @@ subtopics:
   - id: ioc-beans
     title: "IoC and beans"
     description: "DI, stereotypes, component scan, injection, scopes and the bean lifecycle."
-  - id: web-mvc
-    title: "Spring MVC and error handling"
-    description: "Controllers, mappings, the request path, filters, API errors, file upload."
   - id: boot-config
     title: "Auto-configuration and config"
     description: "Starters, auto-configuration, property precedence and startup failures."
+  - id: web-mvc
+    title: "Spring MVC and error handling"
+    description: "Controllers, mappings, @RestControllerAdvice, the request path, filters, file upload."
   - id: aop-proxy
-    title: "AOP and proxies"
-    description: "Advice ordering, JDK proxies and CGLIB."
-  - id: data-access
-    title: "Paging, filtering and caching"
-    description: "Pageable, Specifications, @Cacheable and work on large tables."
+    title: "AOP, proxies and events"
+    description: "Advice ordering, JDK proxies and CGLIB, transaction-bound events."
   - id: jobs-ops
     title: "Scheduled jobs and operations"
     description: "@Scheduled, Actuator and Micrometer metrics."

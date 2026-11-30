@@ -2,7 +2,7 @@
 title: "Event-driven architecture là gì, được và mất gì so với gọi API trực tiếp?"
 level: mid
 access: free
-order: 220
+order: 250
 subtopic: communication
 tags: [event-driven, kafka, eventual-consistency]
 posts: [message-broker-va-cach-chon, microservices-ranh-gioi-service]

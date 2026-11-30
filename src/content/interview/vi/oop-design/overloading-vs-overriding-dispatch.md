@@ -1,6 +1,6 @@
 ---
 title: "Overloading và overriding khác nhau thế nào? JVM chọn method để gọi ra sao?"
-level: mid
+level: junior
 access: pro
 order: 150
 subtopic: oop-basics

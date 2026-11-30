@@ -2,7 +2,7 @@
 title: "SPA nên lưu token ở đâu, và cookie phiên cần đặt những cờ nào?"
 level: mid
 access: free
-order: 430
+order: 340
 subtopic: sessions-tokens
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]
@@ -19,7 +19,7 @@ An toàn nhất là **không để token trong JavaScript**: dùng pattern **BFF
 |---|---|
 | `HttpOnly` | JS không đọc được → XSS không lấy trộm được cookie |
 | `Secure` | Chỉ gửi qua HTTPS |
-| `SameSite=Lax` | Không gửi kèm POST cross-site → giảm CSRF; `Strict` chặt hơn nhưng phá luồng vào từ link ngoài |
+| `SameSite=Lax` | Cross-site chỉ gửi khi điều hướng top-level bằng GET, mọi subrequest (fetch, img, iframe, mọi method) không kèm → giảm CSRF; subdomain anh em là same-site nên Lax không chặn; `Strict` chặt hơn nhưng phá luồng vào từ link ngoài |
 | `Path=/auth/refresh` | Refresh token chỉ đi tới đúng endpoint |
 | Không đặt `Domain` | Cookie host-only, subdomain khác không nhận |
 | Tiền tố `__Host-` | Ép `Secure`, `Path=/`, không `Domain` |

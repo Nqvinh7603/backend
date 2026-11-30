@@ -2,8 +2,8 @@
 title: "How do you let clients retry an order-creating POST without creating duplicates (idempotency key)?"
 level: mid
 access: pro
-order: 410
-subtopic: failure-handling
+order: 250
+subtopic: rest-design
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls]

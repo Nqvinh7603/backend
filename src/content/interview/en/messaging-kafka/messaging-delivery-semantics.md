@@ -29,7 +29,7 @@ Yes:
 
 - **Send without retries**: may be lost.
 - **Retry on timeout**: may duplicate (the broker wrote it but the ACK was lost).
-- **Idempotent producer**: the broker drops duplicates itself.
+- **Idempotent producer**: the broker drops duplicates caused by producer retries, per partition, within one producer session.
 
 ## 3. When is true exactly-once possible?
 
@@ -59,4 +59,4 @@ For side effects like sending email or calling an external payment API, **no bro
 
 - **Does Kafka have exactly-once?** Within Kafka (read-process-write), yes; not for external side effects.
 - **Is "exactly-once delivery" the right phrase?** Say "exactly-once processing": delivery over a network can't be guaranteed exactly once.
-- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from the producer into one partition.
+- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from producer retries, per partition, within one producer session.

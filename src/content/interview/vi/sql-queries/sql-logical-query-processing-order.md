@@ -31,7 +31,7 @@ LIMIT 10;                                     -- 7
 - **Window function trong `WHERE` lỗi**: `ROW_NUMBER() OVER ...` tính ở bước `SELECT`; muốn "top N mỗi nhóm" phải bọc subquery.
 - **Phân trang không ổn định**: `LIMIT` áp cuối cùng, nên `ORDER BY` thiếu cột phân định duy nhất sẽ cho trang lặp hoặc sót.
 
-MySQL và PostgreSQL cho dùng alias trong `GROUP BY`/`HAVING`: đó là **mở rộng**, không phải chuẩn.
+PostgreSQL cho dùng alias trong `GROUP BY` (và `ORDER BY`) nhưng không trong `HAVING`; MySQL cho cả trong `HAVING`. Alias trong `GROUP BY`/`HAVING` là **mở rộng**, không phải chuẩn.
 
 ## 3. Database có chạy đúng thứ tự đó không?
 

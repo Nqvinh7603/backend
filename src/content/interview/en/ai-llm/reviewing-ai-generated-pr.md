@@ -2,7 +2,7 @@
 title: "An agent opens a 1,400-line PR with every test green: how do you review it?"
 level: senior
 access: pro
-order: 630
+order: 730
 subtopic: ai-written-code
 tags: [code-review, ai-generated-code, pull-request]
 posts: [duyet-code-ai-viet, code-review-hieu-qua]

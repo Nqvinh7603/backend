@@ -2,7 +2,7 @@
 title: "What is Spring Boot Actuator, which endpoints are commonly used, and how do you secure it in production?"
 level: junior
 access: pro
-order: 620
+order: 520
 subtopic: jobs-ops
 tags: [actuator, monitoring, security]
 posts: [spring-boot-actuator-va-giam-sat-production]

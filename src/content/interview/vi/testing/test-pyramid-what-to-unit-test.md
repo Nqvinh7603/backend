@@ -1,8 +1,8 @@
 ---
 title: "Test pyramid là gì, khi nào nên unit test một method và khi nào nên mock phụ thuộc bên ngoài?"
-level: mid
+level: junior
 access: free
-order: 130
+order: 110
 subtopic: unit-tests
 tags: [test-pyramid, unit-test, integration-test]
 posts: [unit-test-junit-5-va-mockito]

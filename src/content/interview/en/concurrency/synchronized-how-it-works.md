@@ -2,7 +2,7 @@
 title: "How does synchronized work, and which object does it lock?"
 level: junior
 access: free
-order: 210
+order: 220
 subtopic: shared-state
 tags: [synchronized, lock, monitor]
 posts: [race-condition-volatile-deadlock, thread-va-concurrency-co-ban]

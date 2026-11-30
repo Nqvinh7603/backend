@@ -2,7 +2,7 @@
 title: "What are LIMIT and OFFSET for? Why is a large OFFSET slow, and what do you use instead?"
 level: mid
 access: free
-order: 520
+order: 540
 subtopic: query-tuning
 tags: [pagination, performance, index]
 posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]

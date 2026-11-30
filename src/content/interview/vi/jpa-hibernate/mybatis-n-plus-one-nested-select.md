@@ -2,7 +2,7 @@
 title: "N+1 trong MyBatis xảy ra khi nào? Nested select, nested result và phân trang xử lý thế nào?"
 level: mid
 access: pro
-order: 530
+order: 630
 subtopic: mybatis
 tags: [mybatis, n-plus-one, performance, pagination]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]

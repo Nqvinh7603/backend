@@ -1,8 +1,8 @@
 ---
 title: "Tích hợp cổng thanh toán: IPN khác return URL thế nào và handler IPN cần kiểm tra gì?"
-level: junior
+level: mid
 access: pro
-order: 510
+order: 530
 subtopic: integrations
 tags: [payment, ipn, vnpay, security]
 posts: [tich-hop-cong-thanh-toan-vnpay, idempotency-kafka-va-ipn-thanh-toan]

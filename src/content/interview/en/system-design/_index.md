@@ -17,8 +17,5 @@ subtopics:
     description: "Scaling up or out, p99, CAP, fixing slow services, overload protection."
   - id: classic-designs
     title: "Classic design problems"
-    description: "URL shortener, chat, news feed and notifications."
-  - id: money-booking
-    title: "Money and bookings"
-    description: "Wallet transfers, a booking data model and an end-to-end project."
+    description: "URL shortener, chat, news feed, notifications and wallet transfers."
 ---

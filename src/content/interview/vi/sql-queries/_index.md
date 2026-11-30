@@ -17,7 +17,7 @@ subtopics:
     description: "B+tree, sargable, composite, covering, clustered và thêm index lên bảng lớn."
   - id: query-tuning
     title: "Đọc plan và tối ưu truy vấn"
-    description: "EXPLAIN, ước lượng dòng, thuật toán join, phân trang và query chậm."
+    description: "EXPLAIN, ước lượng dòng, thuật toán join, phân trang, query chậm và tìm kiếm trên bảng lớn."
   - id: connection-pool
     title: "Connection pool"
     description: "HikariCP, cạn pool và chọn kích thước pool."

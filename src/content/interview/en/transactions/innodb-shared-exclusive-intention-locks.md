@@ -1,6 +1,6 @@
 ---
 title: "What lock types does InnoDB have — shared, exclusive, intention? Does a plain SELECT lock anything?"
-level: junior
+level: mid
 access: free
 order: 210
 subtopic: database-locks

@@ -1,6 +1,6 @@
 ---
 title: "Trong những trường hợp nào KHÔNG nên dùng cache khi thiết kế hệ thống?"
-level: senior
+level: mid
 access: pro
 order: 240
 subtopic: building-blocks

@@ -1,8 +1,8 @@
 ---
 title: "What is the N+1 query problem, and how do you detect and fix it?"
-level: senior
+level: mid
 access: free
-order: 460
+order: 520
 subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]

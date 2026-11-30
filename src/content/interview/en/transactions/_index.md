@@ -11,7 +11,7 @@ subtopics:
     description: "Shared/exclusive locks, gap locks, deadlocks and SKIP LOCKED."
   - id: concurrency-control
     title: "Handling concurrent writes"
-    description: "Optimistic vs pessimistic locks, check-then-act, ticketing and ledgers."
+    description: "Check-then-act, optimistic vs pessimistic locks, versions and no double-selling."
   - id: spring-transactional
     title: "@Transactional and long transactions"
     description: "Self-invocation, propagation and long transactions that stall the DB."

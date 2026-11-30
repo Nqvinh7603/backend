@@ -17,7 +17,7 @@ subtopics:
     description: "B+trees, sargability, composite, covering, clustered, indexing big tables."
   - id: query-tuning
     title: "Reading plans and tuning queries"
-    description: "EXPLAIN, row estimates, join algorithms, paging and slow queries."
+    description: "EXPLAIN, row estimates, join algorithms, paging, slow queries and search on big tables."
   - id: connection-pool
     title: "Connection pools"
     description: "HikariCP, pool exhaustion and pool sizing."

@@ -2,7 +2,7 @@
 title: "How does Spring Boot auto-configuration work?"
 level: mid
 access: pro
-order: 320
+order: 220
 subtopic: boot-config
 tags: [auto-configuration, conditional, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi]

@@ -17,8 +17,5 @@ subtopics:
     description: "Scale up/out, p99, CAP, tối ưu service chậm và chống quá tải."
   - id: classic-designs
     title: "Bài thiết kế kinh điển"
-    description: "URL shortener, chat, news feed và hệ thống thông báo."
-  - id: money-booking
-    title: "Tiền và đặt chỗ"
-    description: "Chuyển tiền ví điện tử, data model đặt phòng và dự án end-to-end."
+    description: "URL shortener, chat, news feed, thông báo và chuyển tiền ví điện tử."
 ---

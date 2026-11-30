@@ -2,8 +2,8 @@
 title: "When should you not apply DDD or clean architecture, and how do you stay simple without closing off the future?"
 level: senior
 access: pro
-order: 650
-subtopic: architecture
+order: 740
+subtopic: ddd
 tags: [architecture, ddd, trade-off]
 posts: [ddd-va-cau-truc-package, kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [domain-model-vs-jpa-entity, functional-vs-non-functional-requirements, architecture-tradeoffs-with-business]

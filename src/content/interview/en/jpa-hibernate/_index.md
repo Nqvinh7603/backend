@@ -5,16 +5,19 @@ order: 110
 subtopics:
   - id: setup-mapping
     title: "Choosing a tool and basic mapping"
-    description: "JPA, JDBC or MyBatis, primary keys, schema and entity equality."
+    description: "JPA, JDBC or MyBatis, primary keys, schema management and storing enums."
   - id: persistence-context
     title: "The persistence context"
-    description: "First-level cache, entity states, dirty checking and flush."
+    description: "First-level cache, entity states, dirty checking, flush and entity equality."
   - id: relationships
     title: "Entity relationships"
     description: "Owning side, cascades, many-to-many and inheritance."
+  - id: spring-data-queries
+    title: "Spring Data: paging, DTOs and queries"
+    description: "Pageable, DTOs instead of entities, derived queries, JPQL and Specifications."
   - id: queries-performance
-    title: "Queries and performance"
-    description: "LAZY vs EAGER, DTOs, JPQL, N+1, JOIN FETCH and batch inserts."
+    title: "Fetching and performance"
+    description: "LAZY vs EAGER, N+1, open-session-in-view, JOIN FETCH and batch inserts."
   - id: mybatis
     title: "MyBatis"
     description: "Dynamic SQL, resultMap and N+1 in MyBatis."

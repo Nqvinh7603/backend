@@ -2,7 +2,7 @@
 title: "Primary chết thì failover thế nào cho đúng, và vì sao replica không thay được backup + PITR?"
 level: senior
 access: pro
-order: 430
+order: 530
 subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
@@ -56,5 +56,5 @@ related: [primary-replica-replication-lag, read-your-writes-replica-routing-spri
 - **Bẫy:** "Có 2 replica là đủ an toàn dữ liệu." Replica không chống được lỗi người dùng.
 
 ::::deep[Binlog format và hai kiểu replication của PostgreSQL]
-MySQL binlog có ba dạng: STATEMENT (gọn nhưng sai với câu không tất định như `UUID()`, `UPDATE ... LIMIT`), ROW (luôn đúng, là nền cho CDC; mặc định từ 8.0), MIXED. PostgreSQL physical streaming gửi WAL mức page: bản sao y hệt cả cluster, phải cùng major version. Logical replication gửi thay đổi theo dòng của các bảng chọn lọc, khác version được, nên dùng để nâng cấp ít downtime.
+MySQL binlog có ba dạng: STATEMENT (gọn nhưng sai với câu không tất định như `UUID()`, `UPDATE ... LIMIT`), ROW (luôn đúng, là nền cho CDC; mặc định từ 5.7.7), MIXED. PostgreSQL physical streaming gửi WAL mức page: bản sao y hệt cả cluster, phải cùng major version. Logical replication gửi thay đổi theo dòng của các bảng chọn lọc, khác version được, nên dùng để nâng cấp ít downtime.
 ::::

@@ -2,7 +2,7 @@
 title: "How do @Controller and @RestController differ? What are redirect, forward and Post/Redirect/Get?"
 level: junior
 access: free
-order: 210
+order: 310
 subtopic: web-mvc
 tags: [spring-mvc, controller, redirect]
 posts: [spring-mvc-dispatcherservlet-va-view]

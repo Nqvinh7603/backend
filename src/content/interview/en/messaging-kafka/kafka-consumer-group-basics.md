@@ -19,8 +19,8 @@ Consumers **sharing a `group.id`** split the partitions: **each partition goes t
 topic orders (6 partitions), group billing
   consumer A: p0, p1
   consumer B: p2, p3
-  consumer C: p4, p5
-  consumer D: (idle, standby)
+  consumer C: p4
+  consumer D: p5
 ```
 
 - **Two consumers in one group never read the same partition**: that's how Kafka keeps per-partition order.

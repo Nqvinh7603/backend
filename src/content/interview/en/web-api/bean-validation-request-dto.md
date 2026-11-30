@@ -2,7 +2,7 @@
 title: "How do you validate request DTOs in Spring, and why is API-level validation not enough?"
 level: mid
 access: pro
-order: 260
+order: 270
 subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]

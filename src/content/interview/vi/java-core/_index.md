@@ -14,10 +14,10 @@ subtopics:
     description: "== với equals, String pool, StringBuilder, hợp đồng equals/hashCode."
   - id: classes-enums-records
     title: "Class, enum và record"
-    description: "final, nested class, class bất biến, record, sealed và rò rỉ bộ nhớ."
+    description: "final, nested class, record, class bất biến và sealed."
   - id: exceptions
     title: "Exception"
-    description: "Checked/unchecked, try-with-resources, chi phí và exception ở thread khác."
+    description: "Checked/unchecked, try-with-resources và chi phí của exception."
   - id: generics
     title: "Generics"
     description: "Generic class và method, PECS, type erasure."
@@ -32,5 +32,5 @@ subtopics:
     description: "Framework dùng reflection thế nào, annotation processor khác gì."
   - id: performance-upgrades
     title: "Hiệu năng và nâng cấp Java"
-    description: "JIT và warm-up, stream có chậm không, nâng Java 8 lên 21."
+    description: "Nâng Java 8 lên bản LTS mới, stream có chậm hơn vòng for không."
 ---

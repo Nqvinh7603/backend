@@ -11,7 +11,7 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Short answer
 
-**CrashLoopBackOff** only says the container keeps dying and the kubelet is **waiting longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. **Exit 137** means death by SIGKILL: usually **OOMKilled** because RSS exceeded the memory limit, or killed after the grace period, or a failing liveness probe. Start with `kubectl describe pod` and `kubectl logs --previous`.
+**CrashLoopBackOff** only says the container keeps dying and the kubelet is **waiting longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. **Exit 137** means death by SIGKILL: usually **OOMKilled** because RSS exceeded the memory limit, or still running after `terminationGracePeriodSeconds`. A failing liveness probe makes the kubelet send **SIGTERM** first: a JVM that shuts down cleanly exits **143**, and it only becomes 137 if the grace period runs out. Start with `kubectl describe pod` and `kubectl logs --previous`.
 
 ## 1. Which commands do you start with?
 
@@ -27,8 +27,8 @@ kubectl get events --sort-by=.lastTimestamp
 |---|---|
 | Exit 1, stack trace in logs | Bad config, missing env var/Secret, can't reach the DB |
 | Exit 137, `OOMKilled` | RSS over the limit (heap + off-heap) |
-| Exit 137, not OOMKilled, `Liveness probe failed` event | Probe too strict, slow startup, long GC pauses |
-| Exit 143 | Got SIGTERM, normal shutdown |
+| Exit 143 (or 137 if it doesn't stop within the grace period), `Liveness probe failed` event | Probe too strict, slow startup, long GC pauses |
+| Exit 143, no probe event | Got SIGTERM (deploy, scale down, eviction), normal shutdown |
 | Empty logs | Wrong `ENTRYPOINT`, wrong image architecture (arm64/amd64), missing permissions |
 
 ## 3. OOMKilled with nothing in the logs?
@@ -45,7 +45,7 @@ Distroless images have no shell: `kubectl debug -it pod --image=busybox --target
 ## Summary
 
 - CrashLoopBackOff is a symptom; look at the exit code and `--previous` logs.
-- 137 = SIGKILL: OOMKilled, grace period exceeded, or liveness failure.
+- 137 = SIGKILL: OOMKilled or grace period exceeded; a liveness failure sends SIGTERM, a clean shutdown is 143.
 - OOMKilled is the cgroup, unlike the JVM's OutOfMemoryError.
 - Heap ~75% of the limit; measure off-heap with NMT.
 
