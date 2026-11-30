@@ -6,7 +6,7 @@ order: 430
 subtopic: failure-handling
 tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
-related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api]
+related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api, timeout-retry-backoff-jitter]
 ---
 
 ## Trả lời ngắn
@@ -22,7 +22,7 @@ Tomcat có **200 thread**. API đối tác từ 100ms lên 30s; 50 request/giây
 - **Ngân sách từ ngoài vào**: gateway 2s → A 1,8s → B 1,2s → C 800ms. Tầng trong dài hơn tầng ngoài thì vẫn làm việc vô ích sau khi client đã bỏ đi.
 - **Truyền deadline**: gRPC có sẵn; HTTP thì truyền header (ví dụ `X-Request-Deadline`) và tính thời gian còn lại.
 - **Connect timeout** ngắn (~500ms); **read timeout** theo p99 của dependency cộng biên.
-- **Retry ở một tầng**: 4 tầng, mỗi tầng retry 3 lần → **3⁴ = 81 lần** gọi xuống đáy (retry storm). Retry kèm exponential backoff + jitter, có retry budget, chỉ cho thao tác idempotent.
+- **Retry ở một tầng**: 4 tầng, mỗi tầng retry 3 lần → **3⁴ = 81 lần** gọi xuống đáy (retry storm). Cách retry đúng (backoff, jitter, retry budget) ở câu [Timeout, retry, backoff và jitter](/interview/microservices/timeout-retry-backoff-jitter/).
 
 ## 3. Cách ly lỗi bằng Resilience4j?
 

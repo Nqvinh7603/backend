@@ -6,7 +6,7 @@ order: 830
 subtopic: date-time
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]
-related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system]
+related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system, future-appointments-timezone-recurring]
 ---
 
 ## Short answer

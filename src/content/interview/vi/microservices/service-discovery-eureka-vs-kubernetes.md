@@ -35,9 +35,7 @@ Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thườn
 
 ## 3. Trên Kubernetes thì sao?
 
-- **Service + DNS** đã làm discovery và load balancing.
-- **Readiness probe** gỡ pod lỗi khỏi endpoint gần như tức thì.
-- Giữ hai hệ discovery song song chỉ thêm chỗ sai lệch; Eureka/Consul còn hữu ích khi **trộn VM và cluster** trong giai đoạn chuyển.
+**Service + DNS** đã làm discovery và load balancing, readiness probe gỡ pod lỗi gần như tức thì, nên thêm Eureka chỉ tạo hai danh bạ dễ lệch nhau. Eureka/Consul còn hữu ích khi **trộn VM và cluster** trong giai đoạn chuyển. Đường đi từ tên DNS tới pod ở câu [Service discovery trong Kubernetes](/interview/devops/kubernetes-service-discovery-dns/).
 
 ## Tóm tắt
 

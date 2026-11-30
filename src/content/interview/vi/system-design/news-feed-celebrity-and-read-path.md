@@ -6,7 +6,7 @@ order: 560
 subtopic: classic-designs
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
-related: [news-feed-fan-out-on-write-vs-read]
+related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
 ---
 
 ## Trả lời ngắn
@@ -45,9 +45,7 @@ SET active:{uid} 1 NX EX 86400   // heartbeat khi mở app
 
 ## 5. Counter like cho bài viral (50K like/s)?
 
-- Mỗi like ghi `(post_id, user_id)` để **chống like trùng**, phát sự kiện Kafka.
-- Counter service **gộp theo lô** vài trăm ms rồi `HINCRBY` một lần, định kỳ flush xuống DB.
-- Key cực nóng: **chia counter thành nhiều shard con**, cộng khi đọc.
+Ghi "ai đã like" để chống trùng, còn tổng số thì **gộp theo lô** vào Redis rồi flush xuống DB, xem câu [Thiết kế bộ đếm like/view cho hàng triệu QPS](/interview/caching-redis/redis-counters-at-scale/).
 
 ## Tóm tắt
 
@@ -59,7 +57,6 @@ SET active:{uid} 1 NX EX 86400   // heartbeat khi mở app
 ## Câu hỏi nối tiếp
 
 - **Redis chết thì sao?** Inbox là dữ liệu dẫn xuất, dựng lại được từ bảng follow + bài viết bằng pull.
-- **Số like có cần chính xác ngay không?** Số hiển thị trễ vài giây được; "mình đã like chưa" phải đúng cho chính người đó.
 - **Bẫy:** "Feed phải nhất quán tuyệt đối." Thiếu một bài vài giây chấp nhận được; chậm hay lỗi thì không.
 
 ::::deep[Cache stampede khi bài celebrity hết hạn]

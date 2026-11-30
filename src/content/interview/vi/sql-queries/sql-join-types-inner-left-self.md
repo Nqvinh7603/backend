@@ -1,17 +1,17 @@
 ---
-title: "Có những loại JOIN nào? INNER JOIN khác LEFT JOIN, và UNION khác JOIN ra sao?"
+title: "Có những loại JOIN nào, và INNER JOIN khác LEFT JOIN thế nào?"
 level: junior
 access: free
 order: 210
 subtopic: joins-subqueries
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
-related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge]
+related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge, sql-union-vs-union-all]
 ---
 
 ## Trả lời ngắn
 
-`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**. `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. Ngoài ra có `RIGHT`, `FULL OUTER`, `CROSS` và **self join** (bảng join với chính nó). JOIN ghép **theo chiều ngang** (thêm cột), `UNION` nối **theo chiều dọc** (thêm dòng).
+`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**. `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. Ngoài ra có `RIGHT`, `FULL OUTER`, `CROSS` và **self join** (bảng join với chính nó). JOIN ghép **theo chiều ngang** (thêm cột); nối thêm dòng là việc của `UNION`, xem câu [UNION và UNION ALL](/interview/sql-queries/sql-union-vs-union-all/).
 
 ## 1. Các loại JOIN cho ra gì?
 
@@ -44,28 +44,16 @@ FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
 -- Giám đốc không có quản lý: manager = NULL
 ```
 
-## 4. `UNION` khác `UNION ALL` thế nào?
-
-| Tiêu chí | `UNION` | `UNION ALL` |
-|---|---|---|
-| Dòng trùng | Bị khử | Giữ nguyên |
-| Chi phí | Thêm sort/hash | Rẻ hơn |
-| Mặc định nên dùng | Khi thật sự cần khử trùng | Còn lại |
-
-Cả hai đòi **cùng số cột** và kiểu tương thích.
-
 ## Tóm tắt
 
 - `INNER` chỉ dòng khớp; `LEFT` giữ mọi dòng trái.
 - Anti-join: `LEFT JOIN ... WHERE right.id IS NULL` hoặc `NOT EXISTS`.
 - Self join cho quan hệ trong cùng bảng.
-- JOIN thêm cột, UNION thêm dòng; ưu tiên `UNION ALL`.
 
 ## Câu hỏi nối tiếp
 
 - **Lọc bảng phải trong `WHERE` sau `LEFT JOIN` thì sao?** Nó thành INNER JOIN; đưa điều kiện vào `ON`.
 - **Join 1–N ảnh hưởng gì tới tổng?** Nhân dòng, làm `SUM`/`COUNT` của bảng cha sai.
-- **Bẫy:** "`UNION` và `UNION ALL` chỉ khác hiệu năng." Chúng cho kết quả khác nhau khi có dòng trùng.
 
 ::::deep[Một bộ dữ liệu nhỏ, chạy qua từng loại JOIN]
 `customer`: (1, An), (2, Bình), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).

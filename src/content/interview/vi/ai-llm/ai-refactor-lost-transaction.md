@@ -11,7 +11,7 @@ related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-p
 
 ## Trả lời ngắn
 
-Thường là `@Transactional` bị **chuyển từ method public sang một method gọi nội bộ qua `this`**. Spring áp transaction **qua proxy**, nên gọi nội bộ **bỏ qua proxy** (self-invocation) và cả chuỗi chạy **không có transaction**: lỗi giữa chừng để lại dữ liệu ghi dở. Chặn bằng **test đặc tả có trước refactor** (ép lỗi giữa chừng, kiểm rollback) và **quy tắc ArchUnit** buộc `@Transactional` chỉ nằm trên method public tầng service.
+Thường là `@Transactional` bị **chuyển từ method public sang một method gọi nội bộ qua `this`**. Gọi nội bộ **bỏ qua proxy** (self-invocation) nên cả chuỗi chạy **không có transaction**: lỗi giữa chừng để lại dữ liệu ghi dở. Cơ chế proxy và cách sửa ở câu [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/). Chặn bằng **test đặc tả có trước refactor** (ép lỗi giữa chừng, kiểm rollback) và **quy tắc ArchUnit** buộc `@Transactional` chỉ nằm trên method public tầng service.
 
 ## 1. Code sau refactor trông thế nào?
 
@@ -61,9 +61,4 @@ Không chứng minh hết self-invocation, nhưng **chặn dạng hay gặp nh�
 ## Câu hỏi nối tiếp
 
 - **Gọi cổng thanh toán trong transaction có ổn không?** Không: giữ connection DB khi chờ mạng và không rollback được tiền; tách ra, dùng outbox hoặc idempotency key.
-- **Sửa self-invocation thế nào?** Đặt `@Transactional` trên method public được gọi từ ngoài, hoặc tách sang bean khác.
 - **Bẫy:** "Refactor không đổi hành vi nên không cần test mới." Chính vì tưởng vậy mà transaction biến mất không ai thấy.
-
-::::deep[Vì sao proxy bỏ qua lời gọi qua `this`]
-Spring tạo một proxy bọc bean; code bên ngoài gọi proxy, proxy mở transaction rồi gọi bean thật. Bên trong bean thật, `this.applyRefund()` gọi thẳng object, **không đi qua proxy**, nên annotation không được xử lý. Ngoài ra, trước Spring Framework 6, `@Transactional` trên method không public bị bỏ qua với proxy dựa trên class; từ 6.0 method protected/package-private được hỗ trợ, nhưng self-invocation vẫn không.
-::::

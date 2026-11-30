@@ -6,7 +6,7 @@ order: 230
 subtopic: os-under-jvm
 tags: [io, epoll, nio, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
-related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits]
+related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits, java-virtual-threads]
 ---
 
 ## Short answer
@@ -39,12 +39,7 @@ Data exchange between CPU/RAM and **external devices** (disks, network cards). R
 
 ## 4. Virtual threads write blocking code yet run on epoll?
 
-Java 21: when a virtual thread calls socket `read` with no data, the JDK:
-1. switches the socket to non-blocking and registers the fd with a poller (epoll on Linux);
-2. **unmounts** the virtual thread from its carrier thread (the stack is saved to the heap);
-3. when epoll reports readiness, reschedules the virtual thread on a carrier in a `ForkJoinPool`.
-
-Familiar blocking code, but only as many carrier threads as cores.
+Java 21: when a virtual thread reads a socket with no data, the JDK registers the fd with a poller (epoll on Linux) and **unmounts** the virtual thread from its carrier; when epoll reports readiness, it runs again. The code stays blocking, but you only need as many carrier threads as cores. Details are in [What virtual threads help with and what they don't](/en/interview/concurrency/java-virtual-threads/).
 
 ## Summary
 

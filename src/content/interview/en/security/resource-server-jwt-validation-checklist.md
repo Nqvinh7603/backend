@@ -6,7 +6,7 @@ order: 440
 subtopic: spring-security-oauth
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
-related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce]
+related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce, spring-security-jwt-login-end-to-end]
 ---
 
 ## Short answer
@@ -20,28 +20,16 @@ At minimum, check: **the signature with an algorithm and key fixed on the server
 - **Claims**: `exp`, `nbf`, `iss`, `aud`; where relevant `typ` (`at+jwt`) so ID tokens aren't accepted as access tokens.
 - **Automated tests** for each broken token: expired, wrong `aud`, bad signature, `alg: none`.
 
-## 2. Configuring it in Spring Security?
+In Spring: pin the algorithm with `NimbusJwtDecoder...jwsAlgorithm(RS256)` and add a `JwtClaimValidator` for `aud`. The full `JwtDecoder` bean is in [JWT in Spring Security end to end](/en/interview/security/spring-security-jwt-login-end-to-end/).
 
-```java
-@Bean
-JwtDecoder jwtDecoder() {
-    NimbusJwtDecoder d = NimbusJwtDecoder.withIssuerLocation(issuer)
-        .jwsAlgorithm(SignatureAlgorithm.RS256).build();
-    d.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-        JwtValidators.createDefaultWithIssuer(issuer),
-        new JwtClaimValidator<List<String>>("aud", a -> a != null && a.contains("orders-api"))));
-    return d;
-}
-```
-
-## 3. Which claims become authorities?
+## 2. Which claims become authorities?
 
 - By default `JwtGrantedAuthoritiesConverter` reads `scope`/`scp`, splits on spaces and prefixes `SCOPE_` → `hasAuthority('SCOPE_orders.read')`.
-- For `hasRole` with a `roles` claim: `setAuthoritiesClaimName("roles")`, `setAuthorityPrefix("ROLE_")`.
+- For `hasRole` with a `roles` claim: change the claim name and set the `ROLE_` prefix on the converter.
 - **Don't put roles in `scope`**: scopes are what the user delegated to the client.
-- **When issuing tokens**, don't dump `getAuthorities()` into a claim: since Spring Security 7 that list also contains MFA factor authorities like `FACTOR_PASSWORD`. Select claims per the token contract and test their content.
+- **When issuing tokens**, select claims per the token contract (Spring Security 7 adds `FACTOR_PASSWORD` to `getAuthorities()`) and test their content.
 
-## 4. Self-issued HS256 or an IdP?
+## 3. Self-issued HS256 or an IdP?
 
 | Criterion | Self-issued HS256 | IdP + JWKS |
 |---|---|---|

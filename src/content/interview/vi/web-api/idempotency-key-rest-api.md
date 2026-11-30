@@ -6,12 +6,12 @@ order: 250
 subtopic: rest-design
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
-related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls]
+related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls, idempotency-distributed-systems]
 ---
 
 ## Trả lời ngắn
 
-Client sinh **một key duy nhất** (UUID) cho mỗi thao tác nghiệp vụ, gửi trong header **`Idempotency-Key`**, và **giữ nguyên key khi retry**. Server lưu key với **`UNIQUE` constraint** cùng hash của body và response lần đầu; request lặp lại với cùng key **nhận lại đúng response đã lưu** thay vì xử lý lần nữa. Đây là cách Stripe và hầu hết API thanh toán làm.
+Client sinh **một key duy nhất** (UUID) cho mỗi thao tác nghiệp vụ, gửi trong header **`Idempotency-Key`**, và **giữ nguyên key khi retry**. Server lưu key với **`UNIQUE` constraint** cùng hash của body và response lần đầu; request lặp lại với cùng key **nhận lại đúng response đã lưu** thay vì xử lý lần nữa. Đây là cách Stripe và hầu hết API thanh toán làm. Idempotency nói chung và các ngữ nghĩa giao nhận ở câu [Idempotency là gì](/interview/microservices/idempotency-distributed-systems/); câu này chỉ bàn phía server của REST API.
 
 ## 1. Bảng lưu key trông thế nào?
 

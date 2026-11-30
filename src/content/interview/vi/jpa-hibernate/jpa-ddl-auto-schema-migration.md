@@ -6,7 +6,7 @@ order: 130
 subtopic: setup-mapping
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
-related: [jpa-vs-hibernate-vs-jdbc-mybatis]
+related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
 ---
 
 ## Trả lời ngắn
@@ -29,20 +29,9 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true      # chạy src/main/resources/db/migration/V*.sql
 ```
 
-## 3. Đổi tên cột bảng lớn mà không downtime?
+Đổi tên cột bảng lớn mà không downtime thì dùng mẫu expand/contract qua nhiều lần deploy; chi tiết ở câu [Thay đổi schema khi deploy không downtime](/interview/devops/db-migration-during-rolling-deploy/).
 
-Mẫu **expand/contract** (mở rộng rồi thu gọn):
-
-1. Thêm cột mới.
-2. Code ghi cả hai cột.
-3. Backfill theo lô.
-4. Chuyển đọc sang cột mới.
-5. Ngừng ghi cột cũ.
-6. Xoá cột cũ ở lần deploy sau.
-
-Mỗi bước tương thích với cả code cũ lẫn mới, nên rolling deploy an toàn.
-
-## 4. Đặt tên bảng cần tránh gì?
+## 3. Đặt tên bảng cần tránh gì?
 
 Từ khoá SQL như `user`, `order`, `group`: câu sinh ra lỗi cú pháp tuỳ database. Đặt `orders`, `app_user`. Quote bằng `@Table(name = "\"user\"")` được nhưng phải quote mọi nơi.
 

@@ -6,7 +6,7 @@ order: 620
 subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]
-related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems]
+related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems, redis-lock-fencing-token]
 ---
 
 ## Short answer

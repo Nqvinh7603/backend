@@ -6,7 +6,7 @@ order: 260
 subtopic: shared-state
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]
-related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-condition]
+related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-condition, false-sharing-cache-coherence-volatile]
 ---
 
 ## Trả lời ngắn

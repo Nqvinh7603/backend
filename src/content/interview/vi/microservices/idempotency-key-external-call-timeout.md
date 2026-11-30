@@ -6,7 +6,7 @@ order: 340
 subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
-related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn]
+related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn, idempotency-key-rest-api]
 ---
 
 ## Trả lời ngắn
@@ -15,9 +15,7 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## 1. Khi mọi thứ nằm trong một DB?
 
-- Key, thay đổi dữ liệu và response **commit cùng nhau**.
-- Request trùng đồng thời **tự chờ ở unique index**, rồi thấy bản ghi đã có.
-- Đơn giản và đúng, nhưng chỉ khi **không có I/O ra ngoài**.
+Claim key, thay đổi dữ liệu và response **commit cùng một transaction**; request trùng tự chờ ở unique index. Cách này chỉ đúng khi **không có I/O ra ngoài**. Bảng key, mã 409/422 và TTL ở câu [Idempotency key cho REST API](/interview/web-api/idempotency-key-rest-api/); idempotency nói chung ở câu [Idempotency là gì](/interview/microservices/idempotency-distributed-systems/).
 
 ## 2. Khi có lời gọi ra ngoài: hai pha
 
@@ -29,9 +27,8 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 Không giữ transaction mở trong lúc chờ HTTP. Cần xử lý:
 
-- Request trùng khi key **đang IN_PROGRESS** → `409` (hoặc chờ ngắn).
+- Request trùng khi key **đang IN_PROGRESS** → `409`; cùng key khác body (so **fingerprint**) → `422`, như phía server thông thường.
 - Key **kẹt** vì process chết giữa bước 2 và 3 → lease hết hạn cho lần sau tiếp tục; an toàn **chỉ vì** lời gọi ngoài cũng idempotent theo key.
-- Lưu **fingerprint** request: cùng key khác body → `422`.
 
 ## 3. Timeout nào retry an toàn hơn?
 
@@ -53,8 +50,7 @@ Không giữ transaction mở trong lúc chờ HTTP. Cần xử lý:
 
 ## Câu hỏi nối tiếp
 
-- **Key giữ bao lâu?** Lâu hơn cửa sổ retry của client (thường 24 giờ), rồi dọn bằng TTL.
-- **Ai sinh key?** Client (UUID) cho mỗi **ý định nghiệp vụ**, không sinh lại mỗi lần retry.
+- **Đối tác không hỗ trợ idempotency key?** Truyền mã tham chiếu của mình làm unique id ở bên kia nếu được; không thì chỉ query trạng thái, không gửi lại.
 - **Bẫy:** "Timeout là thất bại, cứ gửi lại." Đó là cách trừ tiền khách hai lần.
 
 ::::deep[Quy trình cho trạng thái UNKNOWN]

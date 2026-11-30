@@ -6,7 +6,7 @@ order: 140
 subtopic: git
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]
-related: [git-object-model-commit-branch, git-merge-vs-rebase]
+related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-usage]
 ---
 
 ## Trả lời ngắn
@@ -28,10 +28,10 @@ related: [git-object-model-commit-branch, git-merge-vs-rebase]
 - Trên `main` **đã push**: luôn **revert**; lịch sử vẫn tiến về trước, người khác pull không xung đột.
 - Revert **một merge commit** cần `-m 1` để chỉ parent chính.
 
-## 3. Amend và cherry-pick dùng khi nào?
+## 3. Amend dùng khi nào?
 
 - **`commit --amend`**: sửa message hoặc thêm file quên vào commit cuối; tạo hash mới, nên **không amend commit đã push** lên nhánh chung.
-- **`cherry-pick`**: chép một commit sang nhánh khác (hotfix về nhánh release). Tạo bản sao **hash khác**, sau này merge có thể conflict hoặc trùng; nên cherry-pick **từ `main` xuống release**, không ngược lại.
+- Muốn chép một commit sang nhánh khác thì dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](/interview/devops/git-cherry-pick-usage/).
 
 ## 4. Cứu commit đã mất thế nào?
 
@@ -48,7 +48,6 @@ git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 
 - Revert cho lịch sử chung; reset, amend cho commit chưa push.
 - soft giữ hết, mixed reset index, hard ghi đè working tree.
-- Cherry-pick từ main xuống release.
 - Reflog cứu commit, không cứu thay đổi chưa commit.
 
 ## Câu hỏi nối tiếp

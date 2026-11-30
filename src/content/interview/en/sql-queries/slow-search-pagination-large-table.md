@@ -6,7 +6,7 @@ order: 560
 subtopic: query-tuning
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
-related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering]
+related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, offset-vs-keyset-pagination]
 ---
 
 ## Short answer
@@ -26,16 +26,7 @@ Vietnamese text: add an **accent-free** column (`unaccent`) so typing "dien thoa
 
 ## 2. Why is a large OFFSET slow, and how does keyset fix it?
 
-`OFFSET 200000 LIMIT 20` has to read **200,020 rows**. Keyset starts from the last row of the previous page:
-
-```sql
-SELECT id, name, created_at FROM product
-WHERE (created_at, id) < (:lastCreatedAt, :lastId)
-ORDER BY created_at DESC, id DESC
-LIMIT 20;                      -- needs an index (created_at, id); every page is equally fast
-```
-
-The trade-off: you can't jump to an arbitrary page. Spring Data (since 3.1) supports it with `ScrollPosition`/`Window`.
+`OFFSET 200000 LIMIT 20` has to read and throw away **200,020 rows**. Keyset filters `WHERE (created_at, id) < (:last...)` from the last row of the previous page, so every page is equally fast; the trade-off is that you can't jump to an arbitrary page. Details in [why a large OFFSET is slow and what replaces it](/en/interview/sql-queries/offset-vs-keyset-pagination/).
 
 ## 3. What about the total count?
 

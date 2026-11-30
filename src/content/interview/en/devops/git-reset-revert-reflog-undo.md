@@ -6,7 +6,7 @@ order: 140
 subtopic: git
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]
-related: [git-object-model-commit-branch, git-merge-vs-rebase]
+related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-usage]
 ---
 
 ## Short answer
@@ -28,10 +28,10 @@ related: [git-object-model-commit-branch, git-merge-vs-rebase]
 - On a **pushed** `main`: always **revert**; history keeps moving forward and others pull without conflicts.
 - Reverting **a merge commit** needs `-m 1` to name the mainline parent.
 
-## 3. When do you use amend and cherry-pick?
+## 3. When do you use amend?
 
 - **`commit --amend`**: fix the message or add a forgotten file to the last commit; it creates a new hash, so **don't amend pushed commits** on a shared branch.
-- **`cherry-pick`**: copy a commit to another branch (a hotfix onto a release branch). It creates a copy with **a different hash**, which can conflict or duplicate later; cherry-pick **from `main` down to release**, not the other way.
+- To copy a commit to another branch, use `cherry-pick`; see [How to use git cherry-pick](/en/interview/devops/git-cherry-pick-usage/).
 
 ## 4. How do you recover a lost commit?
 
@@ -48,7 +48,6 @@ git branch rescue a1b2c3d  # recreate a branch deleted by mistake
 
 - Revert for shared history; reset and amend for unpushed commits.
 - soft keeps everything, mixed resets the index, hard overwrites the working tree.
-- Cherry-pick from main down to release.
 - Reflog rescues commits, not uncommitted changes.
 
 ## Follow-up questions

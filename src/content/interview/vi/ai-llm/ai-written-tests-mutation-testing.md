@@ -6,7 +6,7 @@ order: 710
 subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]
 posts: [duyet-code-ai-viet, unit-test-junit-5-va-mockito]
-related: [reviewing-ai-generated-pr]
+related: [reviewing-ai-generated-pr, test-coverage-vs-test-quality]
 ---
 
 ## Trả lời ngắn
@@ -24,26 +24,7 @@ Dùng **mutation testing**: công cụ (Java là **PIT**) **sửa nhỏ code**, 
 
 ## 2. Cấu hình PIT thế nào?
 
-```xml
-<plugin>
-  <groupId>org.pitest</groupId>
-  <artifactId>pitest-maven</artifactId>
-  <version>${pitest.version}</version>
-  <dependencies>
-    <dependency>
-      <groupId>org.pitest</groupId>
-      <artifactId>pitest-junit5-plugin</artifactId>
-      <version>${pitest-junit5.version}</version>
-    </dependency>
-  </dependencies>
-  <configuration>
-    <targetClasses><param>com.shop.refund.*</param></targetClasses>
-    <mutationThreshold>70</mutationThreshold>
-  </configuration>
-</plugin>
-```
-
-Chạy cho **gói quan trọng** hoặc **phần code đổi**, không cho toàn repo mỗi PR (chậm).
+Thêm plugin `pitest-maven` (kèm `pitest-junit5-plugin`), trỏ `targetClasses` vào gói cần kiểm và đặt `mutationThreshold` (ví dụ 70) để build đỏ khi điểm thấp. Chạy cho **gói quan trọng** hoặc **phần code đổi**, không cho toàn repo mỗi PR. Cách PIT hoạt động và cách đọc mutation score ở câu [Coverage 85% mà bug vẫn lọt](/interview/testing/test-coverage-vs-test-quality/).
 
 ## 3. Ngăn test "suy ra từ code" thế nào?
 
@@ -60,7 +41,6 @@ Chạy cho **gói quan trọng** hoặc **phần code đổi**, không cho toàn
 ## Câu hỏi nối tiếp
 
 - **Ngưỡng bao nhiêu là đủ?** Đặt theo gói: logic tiền, quyền cao hơn; mục tiêu là không để mutant quan trọng sống, không phải một con số chung.
-- **Chạy PIT mỗi PR có chậm không?** Có nếu toàn repo; giới hạn theo phần code đổi (chế độ incremental/`scmMutationCoverage`).
 - **Bẫy:** "Độ phủ 100% nghĩa là test tốt." Có thể không assert gì hữu ích.
 
 ::::deep[Một ví dụ mutant sống sót]

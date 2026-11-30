@@ -6,7 +6,7 @@ order: 440
 subtopic: domain-cases
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
-related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet]
+related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homestay-booking-prevent-double-booking, concurrent-seat-booking-no-double-sell]
 ---
 
 ## Trả lời ngắn
@@ -21,14 +21,11 @@ CREATE TABLE room_inventory (
   total_rooms int, booked_rooms int, price numeric(12,2),
   PRIMARY KEY (room_type_id, stay_date),
   CHECK (booked_rooms <= total_rooms));
--- giữ phòng 3 đêm: phải cập nhật đúng 3 dòng, không thì rollback
-UPDATE room_inventory SET booked_rooms = booked_rooms + 1
-WHERE room_type_id = ? AND stay_date >= ? AND stay_date < ?
-  AND booked_rooms < total_rooms;
 ```
 
 - Một cột `available_rooms` duy nhất không trả lời được "**còn phòng từ A đến B không**".
 - Đổi lại cần **job sinh trước** inventory vài tháng tới.
+- Đặt phòng tăng `booked_rooms` từng đêm bằng update có điều kiện `booked_rooms < total_rooms`; chống đặt trùng xem ở câu [lịch trống và chống đặt trùng](/interview/data-modeling/homestay-booking-prevent-double-booking/) và câu [không bán một ghế cho hai người](/interview/transactions/concurrent-seat-booking-no-double-sell/).
 
 ## 2. Vì sao booking lưu giá riêng?
 
@@ -61,7 +58,6 @@ WHERE room_type_id = ? AND stay_date >= ? AND stay_date < ?
 
 ## Câu hỏi nối tiếp
 
-- **Hai người đặt phòng cuối cùng cùng lúc?** Update có điều kiện + `CHECK` là đủ, không cần khoá phân tán.
 - **Giữ phòng trong lúc thanh toán?** Trạng thái `HELD` có `expires_at`, job nhả phòng khi hết hạn.
 - **Bẫy:** "Chuẩn hoá tối đa là luôn đúng." Snapshot giá là phi chuẩn hoá có chủ đích để giữ sự thật lịch sử.
 

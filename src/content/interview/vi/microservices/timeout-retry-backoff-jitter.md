@@ -6,7 +6,7 @@ order: 310
 subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
-related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems]
+related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems, timeout-budget-sync-service-calls]
 ---
 
 ## Trả lời ngắn
@@ -17,7 +17,7 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 - **Connect timeout ngắn** (1–2 giây): không kết nối được thì thường không bao giờ được.
 - **Read timeout** theo p99 của bên kia cộng biên, không phải 30–60 giây mặc định.
-- **Deadline tổng** cho cả các lần retry, để người dùng không chờ 3 × timeout.
+- **Deadline tổng** cho cả các lần retry, để người dùng không chờ 3 × timeout. Chia ngân sách thời gian qua cả chuỗi service ở câu [Thiết kế timeout cho chuỗi service đồng bộ](/interview/web-api/timeout-budget-sync-service-calls/).
 
 ## 2. Lỗi nào retry, lỗi nào không?
 

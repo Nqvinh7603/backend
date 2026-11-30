@@ -6,7 +6,7 @@ order: 120
 subtopic: how-java-runs
 tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
-related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak]
+related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak, java-outofmemoryerror-types-memory-leak]
 ---
 
 ## Trả lời ngắn
@@ -42,24 +42,17 @@ Khi **đệ quy không có điểm dừng** hoặc **quá sâu**. Java không t�
 
 ## 4. `OutOfMemoryError` thường do đâu?
 
-Thường là **rò rỉ**:
-- cache không giới hạn;
-- `static` collection lớn dần;
-- listener không huỷ đăng ký;
-- tải một kết quả query triệu dòng vào bộ nhớ.
-
-Production: bật `-XX:+HeapDumpOnOutOfMemoryError`, mở dump bằng Eclipse MAT, xem dominator tree.
+Thường là **rò rỉ**: object không còn dùng nhưng vẫn bị giữ tham chiếu, ví dụ cache không giới hạn hay tải cả triệu dòng query vào bộ nhớ. Các loại OOM và cách lần leak trên production ở câu [Heap còn trống mà vẫn OutOfMemoryError](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Tóm tắt
 
 - Stack: riêng mỗi thread, frame tự giải phóng.
 - Heap: dùng chung, object và mảng, GC dọn.
 - `StackOverflowError`: đệ quy sâu; đổi sang vòng lặp.
-- `OutOfMemoryError`: object còn bị giữ; heap dump + MAT.
+- `OutOfMemoryError`: object còn bị giữ tham chiếu.
 
 ## Câu hỏi nối tiếp
 
-- **Còn những loại OOM nào?** `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
 - **Virtual thread có stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu.
 - **Object có luôn nằm trên heap?** Về ngữ nghĩa là có; nhưng JIT có thể dùng escape analysis thay object không "thoát" khỏi method bằng các biến scalar, không cấp phát.
 - **Bẫy:** "Primitive luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.

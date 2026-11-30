@@ -6,7 +6,7 @@ order: 270
 subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
-related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design]
+related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design, database-constraints-vs-app-validation, check-then-act-race-get-or-create]
 ---
 
 ## Trả lời ngắn
@@ -32,12 +32,7 @@ Gom lỗi bằng `@RestControllerAdvice` xử lý `MethodArgumentNotValidExcepti
 
 ## 3. Đã `existsByEmail` sao vẫn cần UNIQUE?
 
-```java
-if (repo.existsByEmail(req.email())) throw new EmailTakenException();
-repo.save(user);   // hai request đồng thời đều qua được dòng trên
-```
-
-Hai request cùng thấy "chưa tồn tại" rồi cùng insert. **`UNIQUE` index là chốt chặn thật**; bắt `DataIntegrityViolationException` và map thành **`409 Conflict`**. Kiểm tra trước vẫn có ích để trả thông báo thân thiện trong trường hợp thường.
+Hai request đồng thời có thể cùng qua `existsByEmail` rồi cùng insert, nên `UNIQUE` index mới là chốt chặn thật; bắt `DataIntegrityViolationException` và trả `409`. Chi tiết ở câu [Constraint DB và validate ở Java](/interview/data-modeling/database-constraints-vs-app-validation/) và [Check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/).
 
 ## 4. Còn bẫy nào?
 

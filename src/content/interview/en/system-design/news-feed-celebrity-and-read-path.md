@@ -6,7 +6,7 @@ order: 560
 subtopic: classic-designs
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
-related: [news-feed-fan-out-on-write-vs-read]
+related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
 ---
 
 ## Short answer
@@ -45,9 +45,7 @@ SET active:{uid} 1 NX EX 86400   // heartbeat on app open
 
 ## 5. Like counters for a viral post (50K likes/s)?
 
-- Each like writes `(post_id, user_id)` to **prevent duplicate likes** and emits a Kafka event.
-- A counter service **batches** over a few hundred ms and does one `HINCRBY`, flushing to the DB periodically.
-- For an extremely hot key, **split the counter into sub-shards** and sum on read.
+Record "who liked" to block duplicates, and **batch** the total into Redis before flushing to the DB; see [How would you design a like/view counter for millions of QPS](/en/interview/caching-redis/redis-counters-at-scale/).
 
 ## Summary
 
@@ -59,7 +57,6 @@ SET active:{uid} 1 NX EX 86400   // heartbeat on app open
 ## Follow-up questions
 
 - **What if Redis dies?** The inbox is derived data, rebuildable by pull from the follow and post tables.
-- **Do like counts need to be exact immediately?** The displayed count can lag a few seconds; "have I liked this" must be right for that user.
 - **Trap:** "The feed must be perfectly consistent." Missing a post for a few seconds is fine; slow or failing is not.
 
 ::::deep[Cache stampede when a celebrity's posts expire]

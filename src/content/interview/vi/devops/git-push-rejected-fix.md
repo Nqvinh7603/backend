@@ -42,7 +42,7 @@ git push
 ## 3. Khi nào được force push?
 
 - Chỉ trên **nhánh của riêng bạn** đã rebase hoặc sửa commit (`amend`, squash).
-- Dùng **`git push --force-with-lease`**: chỉ ghi đè nếu remote **vẫn đúng như lần fetch cuối** của bạn; ai đó đã push thêm thì bị từ chối thay vì xoá commit của họ.
+- Dùng **`git push --force-with-lease`**: chỉ ghi đè nếu remote **vẫn đúng như lần fetch cuối** của bạn; ai đó đã push thêm thì bị từ chối thay vì xoá commit của họ. Thêm `--force-if-includes` để vá kẽ hở khi IDE tự fetch nền; chi tiết ở câu [Merge và rebase khác nhau thế nào](/interview/devops/git-merge-vs-rebase/).
 - Nhánh chung (`main`, `develop`): **không force**; sửa bằng `git revert`.
 
 ## Tóm tắt
@@ -57,14 +57,3 @@ git push
 - **Lỡ `--force` xoá commit của người khác?** Họ vẫn có commit ở máy họ; hoặc tìm hash trong `git reflog` của ai đã có nó, rồi push lại.
 - **Secret bị quét chặn khi push?** Đừng chỉ xoá trong commit mới; sửa commit chứa secret (rebase), và **thu hồi secret** vì có thể đã lộ.
 - **Bẫy:** "`pull` lỗi thì `push -f` cho nhanh." Đó là cách nhanh nhất để xoá công việc của đồng nghiệp.
-
-::::deep[Vì sao --force-with-lease vẫn có kẽ hở, và --force-if-includes]
-`--force-with-lease` so remote với **remote-tracking branch** (`origin/feature`) của bạn. Nếu một công cụ (IDE) tự chạy `git fetch` ở nền, `origin/feature` đã cập nhật commit mới của người khác dù bạn chưa từng xem; lease vẫn "khớp" và force push xoá commit đó.
-
-Git 2.30 thêm **`--force-if-includes`**: kiểm thêm rằng commit ở đầu remote đã **nằm trong lịch sử local** của bạn (qua reflog), tức bạn thật sự đã tích hợp nó.
-
-```bash
-git push --force-with-lease --force-if-includes
-git config --global push.useForceIfIncludes true   # bật mặc định
-```
-::::

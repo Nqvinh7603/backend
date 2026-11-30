@@ -6,7 +6,7 @@ order: 520
 subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]
-related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter]
+related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter, webhook-replay-protection-secret-rotation]
 ---
 
 ## Short answer
@@ -21,8 +21,7 @@ A **webhook** is a third party calling your endpoint when something happens; **p
 
 ## 2. Endpoint protection checklist?
 
-- Verify the HMAC/signature on **the raw body** (parsing then reserialising changes bytes); compare in **constant time**.
-- A **timestamp** inside the signed part; reject if it's off by more than ~5 minutes.
+- Verify the signature on **the raw body**, compare in **constant time**, and sign a **timestamp** to block replays. Nonces, the time window and secret rotation are in [Preventing webhook replay and rotating secrets](/en/interview/security/webhook-replay-protection-secret-rotation/).
 - **Dedupe by event id** with a unique constraint.
 - Source-IP filtering is only **an extra layer**.
 - **Store the raw payload, return 2xx fast**, process asynchronously.

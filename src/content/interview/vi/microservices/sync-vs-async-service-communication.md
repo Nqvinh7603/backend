@@ -6,7 +6,7 @@ order: 210
 subtopic: communication
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]
-related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering]
+related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering, queue-vs-pubsub-push-pull]
 ---
 
 ## Trả lời ngắn
@@ -40,8 +40,7 @@ Availability chuỗi đồng bộ là **tích**: 4 service 99,9% → ~**99,6%**.
 
 ## 4. Command khác event thế nào?
 
-- **Command**: gửi tới **một bên**, mong một kết quả ("xuất hoá đơn").
-- **Event**: thông báo **việc đã xảy ra** ("đơn đã đặt"), ai quan tâm thì nghe.
+**Command** là "hãy làm X" gửi tới một bên; **event** là "X đã xảy ra" cho ai quan tâm. Chi tiết và bẫy "command trá hình" ở câu [Queue và pub/sub, event và command](/interview/messaging-kafka/queue-vs-pubsub-push-pull/).
 
 ## Tóm tắt
 

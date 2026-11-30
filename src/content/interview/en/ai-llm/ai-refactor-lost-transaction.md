@@ -11,7 +11,7 @@ related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-p
 
 ## Short answer
 
-Usually `@Transactional` got **moved from a public method onto a method called internally via `this`**. Spring applies transactions **through a proxy**, so an internal call **bypasses the proxy** (self-invocation) and the whole chain runs **without a transaction**: a failure midway leaves half-written data. Prevent it with **specification tests written before the refactor** (force a mid-way failure, check rollback) and **an ArchUnit rule** that keeps `@Transactional` on public service-layer methods only.
+Usually `@Transactional` got **moved from a public method onto a method called internally via `this`**. An internal call **bypasses the proxy** (self-invocation), so the whole chain runs **without a transaction**: a failure midway leaves half-written data. The proxy mechanism and the fixes are in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/). Prevent it with **specification tests written before the refactor** (force a mid-way failure, check rollback) and **an ArchUnit rule** that keeps `@Transactional` on public service-layer methods only.
 
 ## 1. What does the refactored code look like?
 
@@ -61,9 +61,4 @@ It doesn't prove away every self-invocation, but it **blocks the most common for
 ## Follow-up questions
 
 - **Is calling the payment gateway inside the transaction OK?** No: it holds a DB connection while waiting on the network and can't roll back money; split it out with an outbox or an idempotency key.
-- **How do you fix self-invocation?** Put `@Transactional` on the public method called from outside, or move the logic into another bean.
 - **Trap:** "A refactor doesn't change behaviour, so no new test is needed." That assumption is exactly how the transaction vanished unnoticed.
-
-::::deep[Why the proxy skips calls via `this`]
-Spring wraps the bean in a proxy; outside code calls the proxy, which opens the transaction and then calls the real bean. Inside the real bean, `this.applyRefund()` calls the object directly, **not through the proxy**, so the annotation isn't processed. Also, before Spring Framework 6, `@Transactional` on non-public methods was ignored with class-based proxies; since 6.0 protected/package-private methods are supported, but self-invocation still isn't.
-::::

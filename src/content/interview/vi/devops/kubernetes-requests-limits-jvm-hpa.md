@@ -6,7 +6,7 @@ order: 440
 subtopic: kubernetes
 tags: [kubernetes, resources, jvm, hpa]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
-related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-debug]
+related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-debug, jvm-rss-vs-xmx-kubernetes-memory]
 ---
 
 ## Trả lời ngắn
@@ -16,7 +16,7 @@ related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-d
 ## 1. Đặt sai thì hậu quả gì?
 
 - **Request quá thấp**: node bị nhồi quá nhiều pod, tranh chấp; thiếu memory thì pod vượt request bị **evict trước**. Request = limit cho cả CPU và memory là QoS **`Guaranteed`**, ít bị evict nhất.
-- **Memory limit quá sát heap**: JVM còn metaspace, thread stack (~1 MB mỗi thread), code cache, direct buffer, GC; RSS vượt limit là bị kernel giết **dù heap còn trống**.
+- **Memory limit quá sát heap**: JVM còn bộ nhớ ngoài heap, RSS vượt limit là bị kernel giết **dù heap còn trống**. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 - **CPU limit thấp**: CFS quota tính theo **chu kỳ 100 ms**; GC song song và JIT nhiều thread cạn quota sớm, **p99 tăng vọt**. JVM cũng tính số CPU từ limit nên chọn ít thread GC hơn.
 
 ## 2. Cấu hình mẫu
@@ -51,8 +51,5 @@ env:
 
 - **Xem throttle ở đâu?** Metric `container_cpu_cfs_throttled_periods_total`.
 - **Đặt số dựa vào đâu?** Đo (p95 RSS, CPU dưới tải) cộng dư 20–30%; VPA chế độ recommend giúp gợi ý.
+- **Vì sao thêm `ExitOnOutOfMemoryError`?** Heap đầy thật thì JVM thoát ngay, Kubernetes khởi động lại pod sạch thay vì chạy tiếp ở trạng thái hỏng.
 - **Bẫy:** "Đặt `-Xmx` bằng memory limit là an toàn." Phần ngoài heap sẽ làm pod bị OOMKilled.
-
-::::deep[`-Xmx` cố định hay phần trăm]
-`-Xmx` cố định vẫn dùng được, nhưng mỗi lần đổi memory limit phải nhớ đổi theo; quên là heap quá to (OOMKilled) hoặc quá nhỏ (lãng phí). `MaxRAMPercentage` tự thích nghi theo limit của container. Kết hợp `ExitOnOutOfMemoryError` để khi heap thật sự đầy, JVM thoát ngay và Kubernetes khởi động lại pod sạch, thay vì chạy tiếp ở trạng thái hỏng.
-::::

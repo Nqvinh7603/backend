@@ -6,7 +6,7 @@ order: 320
 subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]
-related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization]
+related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization, spring-bean-scopes-singleton-thread-safety]
 ---
 
 ## Short answer
@@ -68,14 +68,7 @@ Enum downsides: not lazy, can't extend another class, and still global state tha
 
 ## 5. How is a Spring singleton different?
 
-| Criterion | Singleton pattern | Spring singleton |
-|---|---|---|
-| Scope | one instance per JVM (per classloader) | one instance per bean definition per `ApplicationContext` |
-| Two definitions of the same class | not applicable | two instances |
-| How you get it | a hard-wired `getInstance()` | constructor injection |
-| Swapping in tests | hard | easy, replace with a mock |
-
-It's shared across threads, so **singleton beans must be stateless or have thread-safe state**.
+A Spring singleton is **one instance per bean definition per `ApplicationContext`**, not one per JVM: two bean definitions of the same class give two instances. It is injected through the constructor, so tests can swap in a mock. It is shared across threads, so it must be stateless; details are in [What bean scopes does Spring have, and is a singleton thread-safe](/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Summary
 

@@ -6,7 +6,7 @@ order: 130
 subtopic: setup-mapping
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
-related: [jpa-vs-hibernate-vs-jdbc-mybatis]
+related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
 ---
 
 ## Short answer
@@ -29,20 +29,9 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true      # runs src/main/resources/db/migration/V*.sql
 ```
 
-## 3. Renaming a column on a big table without downtime?
+To rename a column on a big table without downtime, use expand/contract across several deploys; details in [Schema changes with zero-downtime deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
 
-The **expand/contract** pattern:
-
-1. Add the new column.
-2. Code writes both columns.
-3. Backfill in batches.
-4. Switch reads to the new column.
-5. Stop writing the old column.
-6. Drop the old column in a later deploy.
-
-Each step works with both old and new code, so rolling deploys stay safe.
-
-## 4. What should table names avoid?
+## 3. What should table names avoid?
 
 SQL keywords like `user`, `order`, `group`: generated statements hit syntax errors depending on the database. Use `orders`, `app_user`. Quoting with `@Table(name = "\"user\"")` works but must be done everywhere.
 

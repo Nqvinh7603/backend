@@ -6,7 +6,7 @@ order: 130
 subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
-related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch]
+related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
 ---
 
 ## Trả lời ngắn
@@ -41,24 +41,16 @@ Hiệu năng giữa các bản build từ cùng phiên bản OpenJDK **gần nh�
 
 `var` chỉ là **suy luận kiểu lúc biên dịch**: `var list = new ArrayList<String>()` vẫn có kiểu tĩnh. Tránh khi làm mất thông tin (`var x = service.process()`).
 
-## 4. Nâng 8/11 lên LTS mới cần lưu ý gì?
-
-- **Module system** (Java 9+): API nội bộ như `sun.misc` bị khoá; reflection sâu cần `--add-opens`.
-- **Java EE bị gỡ** (JAXB, JAX-WS): thêm dependency; Spring Boot 3 đổi `javax.*` sang `jakarta.*`.
-- **Thư viện bytecode** (Lombok, Mockito, ByteBuddy, ASM) và plugin build: nâng trước tiên.
-- **Cờ JVM cũ** (CMS, `PermGen`) đã bị gỡ; GC mặc định là G1.
-- **Chạy song song**, so latency, memory, GC log trước khi chuyển hết traffic.
+Nâng một service cũ lên LTS mới cần lưu ý gì thì xem câu [Nâng service từ Java 8 lên Java 21](/interview/java-core/java-8-to-21-upgrade/).
 
 ## Tóm tắt
 
 - 6 tháng một bản; từ Java 17, 2 năm một LTS; production dùng LTS.
 - Dự án mới: Java 25 (hoặc 21).
 - Các bản phân phối cùng gốc OpenJDK; khác giấy phép và lịch vá.
-- Nâng cấp: thư viện bytecode trước, `jdeps` tìm API nội bộ, chạy song song.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao phải nâng cấp nếu code vẫn chạy?** Hết hạn vá bảo mật, GC tốt hơn, image container nhỏ hơn; tính năng mới chỉ là phần thưởng.
 - **Giữ môi trường nhất quán thế nào?** Ghim bản JDK trong CI và Dockerfile, ví dụ `eclipse-temurin:25-jre`.
-- **Tìm chỗ dùng API nội bộ?** `jdeps --jdk-internals` trước khi nâng.
 - **Bẫy:** "OpenJDK kém ổn định hơn Oracle JDK." Từ Java 11 hai bên gần như cùng mã nguồn.

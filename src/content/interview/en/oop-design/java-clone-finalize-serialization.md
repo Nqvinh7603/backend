@@ -6,7 +6,7 @@ order: 350
 subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
-related: [static-factory-vs-builder, singleton-pattern-java-spring]
+related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pattern-shallow-deep-copy]
 ---
 
 ## Short answer
@@ -15,13 +15,11 @@ All three **create or destroy objects outside the constructor** with fragile con
 
 ## 1. What's wrong with `clone()`?
 
-```java
-Order copy = original.clone();          // items is the same List: changing copy breaks original
-Order copy2 = Order.copyOf(original);   // copy constructor/factory: explicit, deep where needed
-```
+`clone()` makes a **shallow copy** by default: the copy's `items` is the same List, so changing the copy breaks the original. How shallow and deep copies differ is in [The Prototype pattern, shallow and deep copies](/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
 
 - **Skips the constructor**: invariants aren't checked.
 - **Returns `Object`** and throws a checked `CloneNotSupportedException`.
+- **Replace with**: a copy constructor/factory (`Order.copyOf(original)`), explicit and deep where needed.
 - **Best**: immutable objects (records, `List.copyOf`), so no copy is needed.
 
 ## 2. What's wrong with `finalize()`?
@@ -60,5 +58,4 @@ Order copy2 = Order.copyOf(original);   // copy constructor/factory: explicit, d
 ::::deep[Serializable details]
 - `Serializable` is just a marker interface with no methods.
 - `transient` excludes a field from the stream.
-- Deep vs shallow copy: a shallow copy copies references only; a deep copy creates independent copies of child objects too. Immutable objects remove the need for either.
 ::::

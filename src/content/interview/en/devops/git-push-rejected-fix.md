@@ -42,7 +42,7 @@ git push
 ## 3. When is a force push acceptable?
 
 - Only on **your own branch** after a rebase or a commit rewrite (`amend`, squash).
-- Use **`git push --force-with-lease`**: it overwrites only if the remote **is still what you saw at your last fetch**; if someone pushed meanwhile it is refused instead of deleting their commits.
+- Use **`git push --force-with-lease`**: it overwrites only if the remote **is still what you saw at your last fetch**; if someone pushed meanwhile it is refused instead of deleting their commits. Add `--force-if-includes` to close the gap when an IDE fetches in the background; details in [How merge and rebase differ](/en/interview/devops/git-merge-vs-rebase/).
 - Shared branches (`main`, `develop`): **no force**; fix with `git revert`.
 
 ## Summary
@@ -57,14 +57,3 @@ git push
 - **Accidentally `--force`d away someone's commits?** They still have the commits locally; or find the hash in the `git reflog` of anyone who had it, and push it back.
 - **A secret scan blocked the push?** Don't just delete it in a new commit; rewrite the commit that contains it (rebase), and **revoke the secret** since it may have leaked.
 - **Trap:** "`pull` failed, so `push -f` is quicker." It is the quickest way to delete your colleagues' work.
-
-::::deep[Why --force-with-lease still has a gap, and --force-if-includes]
-`--force-with-lease` compares the remote with your **remote-tracking branch** (`origin/feature`). If a tool (an IDE) runs `git fetch` in the background, `origin/feature` already has someone else's new commit even though you never looked at it; the lease still "matches" and the force push deletes that commit.
-
-Git 2.30 added **`--force-if-includes`**: it also checks that the commit at the remote tip is **already in your local history** (via the reflog), meaning you really integrated it.
-
-```bash
-git push --force-with-lease --force-if-includes
-git config --global push.useForceIfIncludes true   # enable by default
-```
-::::

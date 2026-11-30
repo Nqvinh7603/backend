@@ -6,7 +6,7 @@ order: 340
 subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
-related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn]
+related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn, idempotency-key-rest-api]
 ---
 
 ## Short answer
@@ -15,9 +15,7 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## 1. When everything lives in one DB?
 
-- The key, the data change and the response **commit together**.
-- Concurrent duplicates **wait on the unique index**, then see the existing row.
-- Simple and correct, but only when there's **no external I/O**.
+Claim the key, change the data and store the response **in one transaction**; concurrent duplicates wait on the unique index. This only works when there's **no external I/O**. The key table, 409/422 codes and TTL are in [Idempotency keys for a REST API](/en/interview/web-api/idempotency-key-rest-api/); idempotency in general is in [What is idempotency](/en/interview/microservices/idempotency-distributed-systems/).
 
 ## 2. With an external call: two phases
 
@@ -29,9 +27,8 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 Never hold a transaction open while waiting on HTTP. You must handle:
 
-- A duplicate while the key is **IN_PROGRESS** → `409` (or wait briefly).
+- A duplicate while the key is **IN_PROGRESS** → `409`; same key with a different body (compare a **fingerprint**) → `422`, as on any server.
 - A key **stuck** because the process died between steps 2 and 3 → the lease expires so a later attempt can continue; safe **only because** the external call is idempotent on the key too.
-- Store a request **fingerprint**: same key, different body → `422`.
 
 ## 3. Which timeouts are safer to retry?
 
@@ -53,8 +50,7 @@ Never hold a transaction open while waiting on HTTP. You must handle:
 
 ## Follow-up questions
 
-- **How long do you keep keys?** Longer than the client's retry window (often 24 hours), then clean up by TTL.
-- **Who generates the key?** The client (a UUID) per **business intent**, not regenerated on each retry.
+- **The partner doesn't support idempotency keys?** Pass your own reference as a unique id on their side if possible; otherwise only query status, never resend.
 - **Trap:** "A timeout is a failure, just resend." That's how you charge a customer twice.
 
 ::::deep[A process for the UNKNOWN state]

@@ -58,10 +58,10 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
   // Mỗi chủ đề một khối bộ câu; trang nhóm "Tất cả" có nhiều chủ đề thì khối có tiêu đề + link mở chủ đề.
   const blocks = group.topics
     .filter((item) => !topic || item.id === topic.id)
-    .map((item) => ({ topic: item.id, heading: isMixed ? { title: item.title, href: questionHref(lang, item.id) } : undefined, subtopics: item.subtopics }));
+    .map((item) => ({ topic: item.id, href: questionHref(lang, item.id), heading: isMixed ? item.title : undefined, subtopics: item.subtopics }));
   const counts = topic ? topic.levels : group.levels;
   const head = topic ?? group;
-  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, levels };
+  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, openSet: text.openSet, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setOf: text.setOf, levels };
 
   return (
     <PageBody className="mx-0 max-w-[104rem]">

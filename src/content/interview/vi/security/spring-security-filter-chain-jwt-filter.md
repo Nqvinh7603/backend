@@ -6,12 +6,12 @@ order: 410
 subtopic: spring-security-oauth
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
-related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks]
+related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks, servlet-filter-vs-handlerinterceptor]
 ---
 
 ## Trả lời ngắn
 
-Servlet container gọi **`DelegatingFilterProxy` → `FilterChainProxy`**, chọn một **`SecurityFilterChain`** khớp request rồi chạy chuỗi filter (CORS, CSRF, xác thực bearer token, `ExceptionTranslationFilter`, `AuthorizationFilter`) **trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter, trước Spring MVC, nên **`@RestControllerAdvice` không thấy**; phải xử lý bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**.
+Servlet container gọi **`DelegatingFilterProxy` → `FilterChainProxy`**, chọn một **`SecurityFilterChain`** khớp request rồi chạy chuỗi filter (CORS, CSRF, xác thực bearer token, `ExceptionTranslationFilter`, `AuthorizationFilter`) **trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter, trước Spring MVC, nên **`@RestControllerAdvice` không thấy**; phải xử lý bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**. Vì sao như vậy, xem câu [Servlet filter và HandlerInterceptor khác nhau thế nào](/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
 
 ## 1. Một chain cho API trông thế nào?
 

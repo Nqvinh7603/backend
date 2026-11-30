@@ -6,29 +6,18 @@ order: 520
 subtopic: classic-designs
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]
-related: [design-chat-system-discord]
+related: [design-chat-system-discord, http-vs-websocket]
 ---
 
 ## Trả lời ngắn
 
 **Polling** bắt client hỏi liên tục: phần lớn request rỗng, độ trễ bằng chu kỳ hỏi. **WebSocket** giữ một kết nối hai chiều lâu dài nên server **đẩy tin ngay** (vài chục ms), overhead mỗi tin vài byte. Chống tin trùng khi gửi lại: client sinh **`client_message_id`** (nonce) cho mỗi tin, server **dedup** theo nó.
 
-## 1. Các cách nhận tin so với nhau thế nào?
+## 1. Vì sao chat chọn WebSocket thay vì polling?
 
-| | Short polling | Long polling | SSE | WebSocket |
-|---|---|---|---|---|
-| Hướng | Client hỏi | Client hỏi, server giữ | Server → client | Hai chiều |
-| Độ trễ | Bằng chu kỳ | Thấp | Thấp | Thấp |
-| Chi phí | Nhiều request rỗng | Một request mỗi tin | Một kết nối | Một kết nối |
-| Hợp với | Dashboard ít đổi | Fallback | Thông báo, feed live | Chat, game, presence |
+Polling trễ bằng chu kỳ hỏi và tốn request rỗng: 10 triệu client hỏi mỗi 2 giây là **5 triệu request/s**. WebSocket chỉ giữ kết nối (một gateway node giữ ~**50–100K**) và đẩy tin ngay, đổi lại là **stateful** nên cần gateway riêng, heartbeat, reconnect. So sánh đầy đủ các cách ở câu [HTTP và WebSocket khác nhau thế nào](/interview/web-api/http-vs-websocket/).
 
-## 2. Chênh lệch ở quy mô lớn ra sao?
-
-- 10 triệu client polling mỗi 2 giây = **5 triệu request/s**, chủ yếu rỗng.
-- WebSocket: chỉ giữ kết nối (một gateway node giữ ~**50–100K** kết nối) và gửi khi có tin.
-- Đổi lại WebSocket là **stateful**: gateway riêng, load balancer hỗ trợ kết nối dài, heartbeat, reconnect/resume.
-
-## 3. Chống tin trùng khi mạng chập chờn?
+## 2. Chống tin trùng khi mạng chập chờn?
 
 ```text
 client gửi tin (client_message_id = "c-81f…") → mất ack → gửi lại
@@ -39,14 +28,13 @@ lần 2 → trả lại tin đã tạo, không tạo mới
 - Client dùng id đó để **thay tin "đang gửi"** bằng tin đã xác nhận.
 - Thứ tự và id chính thức (Snowflake) do **server cấp**.
 
-## 4. Reconnect rồi lấy tin bị lỡ thế nào?
+## 3. Reconnect rồi lấy tin bị lỡ thế nào?
 
 `GET /channels/{id}/messages?after={last_id}` để tải bù.
 
 ## Tóm tắt
 
 - Polling tốn request rỗng, trễ bằng chu kỳ; WebSocket đẩy ngay.
-- SSE là lựa chọn nhẹ hơn khi chỉ cần server → client.
 - WebSocket stateful: cần gateway, heartbeat, reconnect.
 - Dedup bằng `client_message_id`; id và thứ tự do server cấp.
 

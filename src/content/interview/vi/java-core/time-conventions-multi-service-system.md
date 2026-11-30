@@ -6,7 +6,7 @@ order: 840
 subtopic: date-time
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]
-related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst]
+related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appointments-timezone-recurring]
 ---
 
 ## Trả lời ngắn

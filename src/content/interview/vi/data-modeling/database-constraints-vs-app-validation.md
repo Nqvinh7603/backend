@@ -6,7 +6,7 @@ order: 140
 subtopic: schema-basics
 tags: [constraints, data-integrity]
 posts: [database-bai-tap-thu-vien, database-erd-join-group-by, bai-tap-sql-e-learning]
-related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop]
+related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop, check-then-act-race-get-or-create]
 ---
 
 ## Trả lời ngắn
@@ -15,14 +15,7 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## 1. Check-then-insert hỏng thế nào?
 
-Luật: "một cuốn sách chỉ có một phiếu mượn đang mở".
-
-```java
-if (!repo.existsOpenLoan(bookId)) repo.save(loan);
-// Hai request song song: cả hai thấy "chưa có", cả hai insert
-```
-
-Constraint chặn triệt để:
+Luật: "một cuốn sách chỉ có một phiếu mượn đang mở". Hai request song song cùng kiểm "chưa có" rồi cùng insert, nên ra hai phiếu. Chi tiết ở câu [check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/). Constraint chặn triệt để:
 
 ```sql
 -- PostgreSQL: partial unique index

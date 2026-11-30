@@ -35,12 +35,7 @@ Cookie: SID=k3J9x...             → server tra Redis: userId 42
 
 Với token, client tự đính kèm: `Authorization: Bearer eyJhbGciOi...`; server verify chữ ký và đọc `sub` trong token.
 
-## 3. Các cờ cookie bảo vệ gì?
-
-- **`HttpOnly`**: JavaScript không đọc được, giảm thiệt hại khi bị XSS.
-- **`Secure`**: chỉ gửi qua HTTPS.
-- **`SameSite=Lax`**: với request từ site khác, cookie chỉ đi kèm khi điều hướng top-level bằng GET (bấm link); mọi subrequest (fetch/XHR, img, iframe, mọi method) đều không kèm, nên giảm CSRF. Subdomain anh em (`a.example.com`, `b.example.com`) là same-site, Lax không chặn CSRF từ đó; `Strict` chặt hơn, `None` phải đi kèm `Secure`.
-- **`Path`, `Domain`, `Max-Age`**: phạm vi và thời hạn; tiền tố `__Host-` ép `Secure`, `Path=/` và không có `Domain`.
+Cookie đăng nhập nên có `HttpOnly; Secure; SameSite=Lax`. Mỗi cờ chặn gì, xem câu [SPA nên lưu token ở đâu, cookie cần cờ nào](/interview/security/spa-token-storage-cookie-flags/).
 
 ## Tóm tắt
 
@@ -57,6 +52,5 @@ Với token, client tự đính kèm: `Authorization: Bearer eyJhbGciOi...`; ser
 
 ::::deep[Trình duyệt hiện xử lý SameSite và cookie bên thứ ba ra sao]
 - Cookie **không khai báo `SameSite`**: Chrome coi như `Lax`; các trình duyệt khác không hoàn toàn giống nhau, nên luôn ghi rõ thay vì dựa vào mặc định.
-- **Cookie bên thứ ba** (gửi kèm khi trang khác nhúng site của bạn): Safari và Firefox chặn mặc định; Chrome vẫn cho phép nhưng có thể bị người dùng tắt. Luồng đăng nhập đừng phụ thuộc vào chúng; nếu buộc phải nhúng, dùng cookie `Partitioned` (CHIPS), mỗi site nhúng có một "hũ" cookie riêng.
-- `SameSite` tính theo **site** (tên miền đăng ký, như `shop.vn`), không theo **origin**: `a.shop.vn` gửi request sang `api.shop.vn` vẫn là cùng site, nên `SameSite` không chặn CSRF từ một subdomain bị chiếm.
+- **Cookie bên thứ ba** (gửi kèm khi trang khác nhúng site của bạn): Safari và Firefox chặn mặc định; Chrome vẫn cho phép nhưng có thể bị người dùng tắt. Luồng đăng nhập đừng phụ thuộc vào chúng; nếu buộc phải nhúng, cookie cần `SameSite=None; Secure` và nên dùng `Partitioned` (CHIPS), mỗi site nhúng có một "hũ" cookie riêng.
 ::::

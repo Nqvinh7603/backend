@@ -6,7 +6,7 @@ order: 430
 subtopic: failure-handling
 tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
-related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api]
+related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api, timeout-retry-backoff-jitter]
 ---
 
 ## Short answer
@@ -22,7 +22,7 @@ Tomcat has **200 threads**. The partner API goes from 100ms to 30s; at 50 reques
 - **Budget from the outside in**: gateway 2s → A 1.8s → B 1.2s → C 800ms. An inner layer with a longer timeout keeps working uselessly after the client has given up.
 - **Propagate the deadline**: gRPC has it built in; over HTTP pass a header (e.g. `X-Request-Deadline`) and compute the remaining time.
 - **Short connect timeout** (~500ms); **read timeout** from the dependency's p99 plus a margin.
-- **Retry at one layer**: 4 layers each retrying 3 times → **3⁴ = 81 calls** at the bottom (a retry storm). Retry with exponential backoff + jitter, a retry budget, and only for idempotent operations.
+- **Retry at one layer**: 4 layers each retrying 3 times → **3⁴ = 81 calls** at the bottom (a retry storm). How to retry correctly (backoff, jitter, retry budget) is in [Timeout, retry, backoff and jitter](/en/interview/microservices/timeout-retry-backoff-jitter/).
 
 ## 3. Isolating failures with Resilience4j?
 

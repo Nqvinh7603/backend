@@ -6,7 +6,7 @@ order: 430
 subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
-related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads]
+related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads, timeout-budget-sync-service-calls, circuit-breaker-bulkhead-cascading-failure]
 ---
 
 ## Short answer
@@ -33,9 +33,8 @@ return allOf(user, price, recs)
 
 ## 3. How do you protect against the hanging branch?
 
-- **Bulkhead**: a separate pool or `Semaphore` per dependency; a hanging service only fills its own share.
-- **Circuit breaker** (Resilience4j): when the error/slow rate passes a threshold, fail fast instead of waiting.
-- **Retry**: only for idempotent calls, with backoff, inside the total budget.
+- **Bulkhead and circuit breaker**: a separate pool or `Semaphore` per dependency; fail fast once errors or slowness pass a threshold. The mechanics are in [How circuit breakers and bulkheads stop cascading failures](/en/interview/microservices/circuit-breaker-bulkhead-cascading-failure/).
+- **Retry** only idempotent calls, and stay inside the total budget. Splitting the budget across services is in [Setting timeouts for a chain of services](/en/interview/web-api/timeout-budget-sync-service-calls/).
 - **Propagate context** (trace id, user) to the pool's threads.
 - **Measure latency per branch** to see which one drives p99 up.
 

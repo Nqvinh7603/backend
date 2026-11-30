@@ -6,7 +6,7 @@ order: 320
 subtopic: protocols
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
-related: [why-message-broker, queue-vs-pubsub-push-pull]
+related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
 ---
 
 ## Short answer
@@ -26,6 +26,8 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 - **SSE**: when only the server pushes (stock prices, notifications, job progress). Plain HTTP, load-balancer friendly, resumable.
 - **WebSocket**: when the client also **sends continuously**.
+
+WebSocket starts with an HTTP `Upgrade` request and then keeps one two-way TCP connection. The handshake and the comparison with HTTP are in [How HTTP and WebSocket differ](/en/interview/web-api/http-vs-websocket/).
 
 ## 3. Pushing an order book to hundreds of thousands of viewers?
 

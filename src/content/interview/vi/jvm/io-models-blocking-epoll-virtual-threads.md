@@ -6,7 +6,7 @@ order: 230
 subtopic: os-under-jvm
 tags: [io, epoll, nio, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
-related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits]
+related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits, java-virtual-threads]
 ---
 
 ## Trả lời ngắn
@@ -39,12 +39,7 @@ Trao đổi dữ liệu với **thiết bị ngoài** (đĩa, card mạng); đ�
 
 ## 4. Virtual thread viết code blocking mà vẫn chạy trên epoll?
 
-Java 21: virtual thread gọi socket `read` chưa có dữ liệu thì JDK:
-1. chuyển socket sang non-blocking, đăng ký fd với poller (epoll trên Linux);
-2. **unmount** virtual thread khỏi carrier thread (stack lưu vào heap);
-3. khi epoll báo sẵn sàng, lên lịch lại virtual thread trên một carrier trong `ForkJoinPool`.
-
-Code blocking quen thuộc, nhưng số carrier thread chỉ bằng số core.
+Java 21: virtual thread đọc socket chưa có dữ liệu thì JDK đăng ký fd với poller (epoll trên Linux) và **unmount** virtual thread khỏi carrier; epoll báo sẵn sàng thì nó được chạy tiếp. Code vẫn viết kiểu blocking, nhưng số carrier thread chỉ bằng số core. Chi tiết ở câu [Virtual thread giúp gì, không giúp gì](/interview/concurrency/java-virtual-threads/).
 
 ## Tóm tắt
 

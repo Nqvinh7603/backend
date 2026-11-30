@@ -6,7 +6,7 @@ order: 320
 subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]
-related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization]
+related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization, spring-bean-scopes-singleton-thread-safety]
 ---
 
 ## Trả lời ngắn
@@ -68,14 +68,7 @@ Nhược của enum: không lazy, không kế thừa class khác, vẫn là glob
 
 ## 5. Singleton của Spring khác gì?
 
-| Tiêu chí | Pattern singleton | Spring singleton |
-|---|---|---|
-| Phạm vi | một instance mỗi JVM (mỗi classloader) | một instance mỗi bean definition mỗi `ApplicationContext` |
-| Hai định nghĩa cùng class | không áp dụng | hai instance |
-| Lấy ra | `getInstance()` gọi cứng | tiêm qua constructor |
-| Thay trong test | khó | dễ, thay bằng mock |
-
-Dùng chung giữa các thread, nên **bean singleton phải stateless hoặc state thread-safe**.
+Spring singleton là **một instance cho mỗi bean definition trong mỗi `ApplicationContext`**, không phải một instance mỗi JVM: khai báo hai bean cùng class là có hai instance. Nó được tiêm qua constructor nên dễ thay bằng mock khi test. Bean dùng chung giữa các thread nên phải stateless; chi tiết ở câu [Bean scope và singleton có thread-safe không](/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Tóm tắt
 

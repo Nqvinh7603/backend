@@ -61,6 +61,21 @@ describe("interview knowledge base content", () => {
     }
   });
 
+  // Câu trùng ý giữ giải thích đầy đủ ở một chỗ, chỗ kia một câu tóm + link trong thân (30/11/2026).
+  it("Given links to other questions inside answers, Then each points to an existing question at its current topic, en under /en", () => {
+    const topicOf = new Map(vi.map((entry) => [entry.slug, entry.topic]));
+    for (const [locale, entries] of [["vi", vi], ["en", en]] as const) {
+      for (const entry of entries) {
+        for (const match of entry.content.matchAll(/\]\(((?:\/en)?)\/interview\/([a-z0-9-]+)\/([a-z0-9-]+)\/\)/g)) {
+          const [, prefix, topic, slug] = match;
+          const where = `${locale}/${entry.topic}/${entry.slug} → ${match[1]}/interview/${topic}/${slug}/`;
+          expect(prefix, `${where} locale prefix`).toBe(locale === "en" ? "/en" : "");
+          expect(topicOf.get(slug), where).toBe(topic);
+        }
+      }
+    }
+  });
+
   it("Given the questions, Then none mentions course material or the source posts", () => {
     for (const entry of [...vi, ...en]) expect(/\b(slides?|ronin|hỏi dân it)\b/i.test(entry.content), `${entry.topic}/${entry.slug}`).toBe(false);
   });

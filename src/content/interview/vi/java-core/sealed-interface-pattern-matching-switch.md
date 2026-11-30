@@ -39,16 +39,9 @@ String handle(PaymentResult r) {
 - **So với ném exception cho kết quả nghiệp vụ**: không lẫn luồng lỗi với luồng bình thường.
 - **Thêm `Refunded` vào `permits`**: mọi `switch` chưa xử lý không biên dịch được.
 
-## 3. Khác enum và interface thường thế nào?
+Khi nào chọn sealed thay vì enum thì xem câu [Sealed interface hay enum](/interview/java-core/sealed-interface-vs-enum/).
 
-| Tiêu chí | Enum | Sealed + record | Interface thường |
-|---|---|---|---|
-| Tập đóng | Có | Có | Không, ai cũng implement được |
-| Dữ liệu mỗi biến thể | Chung cấu trúc | Riêng từng biến thể | Riêng |
-| Số instance | Một (singleton) | Nhiều | Nhiều |
-| Switch kiểm tra đủ | Có | Có | Không |
-
-## 4. Quy tắc của switch pattern (Java 21)?
+## 3. Quy tắc của switch pattern (Java 21)?
 
 - **Exhaustive** khi dùng pattern; với sealed type không cần `default`.
 - **Thứ tự**: case cụ thể (có `when` guard) trước case tổng quát, nếu không là lỗi dominance.

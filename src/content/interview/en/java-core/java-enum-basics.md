@@ -6,7 +6,7 @@ order: 420
 subtopic: classes-enums-records
 tags: [enum, types]
 posts: [enum-va-nested-class]
-related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals]
+related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals, enum-persistence-db-api]
 ---
 
 ## Short answer
@@ -51,11 +51,7 @@ For bad user input return **400 with the list of valid values**; don't let `Ille
 
 ## 4. How do you store an enum in the DB?
 
-| Approach | Reorder constants | Rename constants | Recommended? |
-|---|---|---|---|
-| `ordinal()` / `EnumType.ORDINAL` | Breaks data | Fine | No |
-| Name / `EnumType.STRING` | Fine | Breaks data | OK |
-| Stable `code` + `AttributeConverter` | Fine | Fine | Best at system boundaries |
+Don't store `ordinal()`; store the constant name (`EnumType.STRING`) or a stable `code` via an `AttributeConverter`. The trade-offs and how to expose enums in an API are in [How do you store enums in the DB and expose them in an API](/en/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Summary
 

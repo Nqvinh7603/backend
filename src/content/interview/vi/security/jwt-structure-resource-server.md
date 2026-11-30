@@ -6,7 +6,7 @@ order: 320
 subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
-related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter]
+related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter, spring-security-jwt-login-end-to-end]
 ---
 
 ## Trả lời ngắn
@@ -31,26 +31,9 @@ eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0      ← {"alg":"RS256","kid":"k1"}
 | `jti` | Mã riêng của token, dùng cho denylist |
 | `scope` / `scp` | Quyền client được uỷ |
 
-## 2. Cấu hình resource server tối thiểu?
+## 2. Một request đi qua những bước nào?
 
-```yaml
-spring.security.oauth2.resourceserver.jwt:
-  issuer-uri: https://id.shop.vn          # tìm JWKS và kiểm iss
-  audiences: orders-api                    # kiểm aud
-```
-
-```java
-@Bean
-SecurityFilterChain api(HttpSecurity http) throws Exception {
-    return http.authorizeHttpRequests(a -> a
-                .requestMatchers(HttpMethod.GET, "/orders/**").hasAuthority("SCOPE_orders.read")
-                .anyRequest().authenticated())
-        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-        .build();
-}
-```
-
-## 3. Một request đi qua những bước nào?
+Cấu hình tối thiểu chỉ cần `spring.security.oauth2.resourceserver.jwt.issuer-uri` (tìm JWKS, kiểm `iss`) và `audiences` (kiểm `aud`). Bean `SecurityFilterChain` đầy đủ ở câu [JWT trong Spring Security từ đầu đến cuối](/interview/security/spring-security-jwt-login-end-to-end/).
 
 1. `BearerTokenAuthenticationFilter` lấy token từ `Authorization: Bearer ...`.
 2. `JwtAuthenticationProvider` gọi `JwtDecoder`: lấy public key theo `kid` từ JWKS (có cache), verify chữ ký, kiểm `exp`, `nbf`, `iss`, `aud`.
