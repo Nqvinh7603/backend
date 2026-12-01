@@ -1,5 +1,5 @@
 import "server-only";
-import { getGroupSummaries, getTopicSlugs } from "@/features/interview/server/catalog";
+import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
 import { getPosts } from "@/features/posts/server/content";
@@ -32,8 +32,9 @@ const posts: SitemapSource = {
 const interview: SitemapSource = {
   name: "interview",
   entries: async (locale) => {
-    const [groups, topics] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale)]);
-    return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
+    // Trang câu: chỉ câu free (khách đọc được thẻ chốt); câu pro với khách chỉ là trang khoá, không lập chỉ mục.
+    const [groups, topics, open] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale), getPublicQuestionSlugs(locale)]);
+    return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.keys(topics).flatMap((topic) => [{ path: `/interview/${topic}/` }, ...(open[topic] ?? []).map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
   },
 };
 

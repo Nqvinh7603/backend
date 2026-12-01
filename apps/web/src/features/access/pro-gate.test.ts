@@ -12,6 +12,7 @@ describe("pro route classification", () => {
 
   it("given the locked URL typed directly, then locked", () => {
     expect(classifyProRoute("/interview/jvm/gc-tuning/locked")).toEqual({ kind: "locked", topic: "jvm", slug: "gc-tuning" });
+    expect(classifyProRoute("/interview/jvm/gc-tuning/preview")).toEqual({ kind: "preview", topic: "jvm", slug: "gc-tuning" });
   });
 
   it.each(["/interview/mock", "/interview/mock/locked"])("given %s, then mock", (url) => {

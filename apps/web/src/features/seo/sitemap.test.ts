@@ -6,7 +6,7 @@ const source = (name: string, byLocale: Record<"vi" | "en", { path: string; last
 
 describe("sitemap: lọc và hreflang", () => {
   it("Given nguồn có trang công khai, trang cần đăng nhập, màn xác thực và noindex, When dựng, Then chỉ còn trang công khai", async () => {
-    const paths = ["/posts/a/", "/interview/java/", "/roadmap/", "/login/", "/me/", "/admin/", "/vocab/practice/", "/unsubscribe/", "/vocab/"];
+    const paths = ["/posts/a/", "/interview/review/", "/roadmap/", "/login/", "/me/", "/admin/", "/vocab/practice/", "/unsubscribe/", "/vocab/"];
     const chunks = await buildSourceChunks(source("mixed", { vi: paths.map((path) => ({ path })), en: [] }));
     expect(chunks.flatMap((chunk) => chunk.urls.map((url) => url.loc))).toEqual([`${SITE_URL}/posts/a/`, `${SITE_URL}/vocab/`]);
   });
@@ -30,7 +30,7 @@ describe("sitemap: lọc và hreflang", () => {
   });
 
   it("Given nguồn toàn trang cần đăng nhập, When dựng, Then không sinh file con nào", async () => {
-    expect(await buildSourceChunks(source("interview", { vi: [{ path: "/interview/" }], en: [{ path: "/interview/" }] }))).toEqual([]);
+    expect(await buildSourceChunks(source("learning", { vi: [{ path: "/roadmap/" }], en: [{ path: "/book/" }] }))).toEqual([]);
   });
 
   it("Given hai nguồn cùng trả một path, When dựng tất cả, Then path chỉ nằm ở nguồn đứng trước", async () => {

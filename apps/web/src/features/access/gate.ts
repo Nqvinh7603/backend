@@ -1,4 +1,4 @@
-// Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài và trang tác giả; lộ trình, Đọc theo chương,
+// Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài, trang tác giả và phần xem trước của Phỏng vấn (dưới đây); lộ trình, Đọc theo chương,
 // Phỏng vấn, Mô phỏng, Bài tập (cả /practice: Luyện code, Luyện SQL) và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
 export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin"] as const;
@@ -21,8 +21,23 @@ export const SESSION_COOKIE = "SESSION";
 // Trang định mở trước khi đi đăng nhập Google; đăng nhập xong quay về đây.
 export const NEXT_COOKIE = "sob_next";
 
+// Phỏng vấn mở một phần cho khách (01/12/2026, để máy tìm kiếm và người được chia sẻ link đọc được): mục lục, nhóm / chủ đề
+// và trang một câu hỏi (khách nhận bản xem trước: câu free chỉ có thẻ chốt, câu pro chỉ có tên câu; proxy.ts chọn bản).
+// Ôn lại, Phỏng vấn thử, đáp án JSON và URL /locked, /preview gõ thẳng vẫn cần đăng nhập.
+export const INTERVIEW_MEMBER_PREFIXES = ["/interview/review", "/interview/mock", "/interview/answers"] as const;
+
+export function isGuestInterviewPath(path: string) {
+  const parts = path.split("/").filter(Boolean);
+  if (parts[0] !== "interview" || parts.length > 3) return false;
+  return !INTERVIEW_MEMBER_PREFIXES.some((prefix) => prefix === `/interview/${parts[1]}`);
+}
+
+// Tiền tố robots.txt chặn: phần cần đăng nhập, trừ những trang Phỏng vấn khách đọc được.
+export const ROBOTS_GATED_PREFIXES = [...GATED_PREFIXES.filter((prefix) => prefix !== "/interview"), ...INTERVIEW_MEMBER_PREFIXES];
+
 // path đã bỏ tiền tố /en.
 export function isGated(path: string) {
+  if (isGuestInterviewPath(path)) return false;
   return GATED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 

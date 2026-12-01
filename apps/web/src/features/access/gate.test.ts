@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasFileSuffix, isGatedRequest, normalizeGatePath, safeNext } from "./gate";
+import { hasFileSuffix, isGatedRequest, isIndexable, normalizeGatePath, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
 
 describe("members-only gate: URL variants", () => {
   it.each([
@@ -40,6 +40,29 @@ describe("members-only gate: URL variants", () => {
     expect(hasFileSuffix("/roadmap.rsc")).toBe(true);
     expect(hasFileSuffix("/vi/roadmap.segments/_tree.segment.rsc")).toBe(true);
     expect(hasFileSuffix("/roadmap/")).toBe(false);
+  });
+});
+
+describe("interview: guest preview", () => {
+  it.each(["/interview/", "/en/interview/", "/interview/java/", "/interview/collections-dsa/hashmap-internals/", "/en/interview/security/oauth2-vs-oidc-authorization-code-pkce/", "/interview/jvm/gc.rsc"])(
+    "given %s, when a guest opens it, then it is not behind the login gate",
+    (path) => {
+      expect(isGatedRequest(path)).toBe(false);
+    },
+  );
+
+  it.each(["/interview/review/", "/interview/mock/", "/en/interview/mock/locked/", "/interview/answers/jvm/", "/interview/answers/jvm/gc-tuning/", "/interview/jvm/gc-tuning/locked/", "/interview/jvm/gc-tuning/preview/", "/INTERVIEW/Review/"])(
+    "given %s, when a guest opens it, then it still needs a session",
+    (path) => {
+      expect(isGatedRequest(path)).toBe(true);
+    },
+  );
+
+  it("given question pages, when robots and sitemap check them, then they are indexable and only member parts are blocked", () => {
+    expect(isIndexable("/interview/collections-dsa/hashmap-internals/")).toBe(true);
+    expect(isIndexable("/interview/review/")).toBe(false);
+    expect(ROBOTS_GATED_PREFIXES).not.toContain("/interview");
+    expect(ROBOTS_GATED_PREFIXES).toEqual(expect.arrayContaining(["/interview/review", "/interview/mock", "/interview/answers", "/roadmap"]));
   });
 });
 

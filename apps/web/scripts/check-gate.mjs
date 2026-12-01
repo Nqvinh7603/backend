@@ -77,10 +77,12 @@ function request(rawPath, { method = "GET", headers = {}, follow = 5 } = {}) {
 }
 
 // Danh sách tiền tố lấy thẳng từ gate.ts: thêm / bớt route cần đăng nhập thì script tự theo.
+// /interview mở một phần cho khách (mục lục, chủ đề, bản xem trước của câu: phần 11g kiểm riêng), nên ở đây chỉ còn
+// các mục con cần đăng nhập (INTERVIEW_MEMBER_PREFIXES: Ôn lại, Phỏng vấn thử, đáp án JSON).
 function gatedPrefixes() {
   const source = fs.readFileSync(path.join(webDir, "src/features/access/gate.ts"), "utf8");
-  const list = source.match(/GATED_PREFIXES\s*=\s*\[([^\]]*)\]/)?.[1] ?? "";
-  return [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const read = (name) => [...(source.match(new RegExp(`${name}\\s*=\\s*\\[([^\\]]*)\\]`))?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  return [...read("GATED_PREFIXES").filter((prefix) => prefix !== "/interview"), ...read("INTERVIEW_MEMBER_PREFIXES")];
 }
 
 // Các trang cụ thể dưới mỗi tiền tố: chính tiền tố, các trang con đặt tên cố định (Ôn lại, Phỏng vấn thử, /me/saved…),
@@ -692,6 +694,43 @@ async function checkProContent(publicText) {
       const recorded = (await (await fetch(new URL("/__mock/views", mock))).json()).filter((view) => view.question === `${free.topic}/${free.slug}`);
       expect(recorded.length === 0, "pro: free questions must not be counted");
     }
+  }
+
+  // 11g. Khách (và cookie giả) mở trang câu hỏi: câu free nhận bản xem trước (thẻ chốt, lập chỉ mục được) mà không một chữ
+  // nào của phần giải thích sâu / mẹo ở mọi biến thể URL và header; câu pro nhận trang khoá (noindex, không vùng đáp án).
+  // URL /preview/ gõ thẳng: khách sang đăng nhập, thành viên về URL chuẩn.
+  if (free) {
+    const page = `/interview/${free.topic}/${free.slug}/`;
+    const json = await request(`/interview/answers/${free.topic}/${free.slug}/`, { headers: member, follow: 0 });
+    let answer = {};
+    try {
+      answer = JSON.parse(json.body);
+    } catch {}
+    const shortText = textChunks(answer.short ?? "").join("\n");
+    const deep = [...new Set([answer.details, answer.tips].filter(Boolean).flatMap((html) => textChunks(html)))].filter((text) => text.length >= 32 && !publicText.includes(text) && !shortText.includes(text)).slice(0, 10);
+    expect(deep.length >= 2, `guest preview: too few deep-dive markers for ${free.slug} (${deep.length})`);
+    const guest = await request(page, { follow: 0 });
+    expect(guest.status === 200 && /answer-short/.test(guest.body) && /guest-more/.test(guest.body), `guest preview: a guest should get the key card of ${page}, got ${guest.status}`);
+    expect(!/noindex/.test(String(guest.headers["x-robots-tag"] ?? "")) && /<link rel="canonical" href="https:\/\/[^"]+\/interview\//.test(guest.body), `guest preview: ${page} should be indexable with a canonical URL`);
+    expect(/no-store/.test(String(guest.headers["cache-control"] ?? "")), `guest preview: ${page} must stay no-store (same URL serves members the full answer)`);
+    for (const url of variants(page, null)) {
+      for (const [who, cookie] of Object.entries(identities)) {
+        for (const tricks of who === "guest" ? trickHeaders : [{}]) {
+          const res = await request(url, { headers: { ...cookie, ...tricks } });
+          const hit = leaked(res.body, deep);
+          expect(!hit, `guest preview LEAK deep dive to ${who} ${url} ${JSON.stringify(tricks)} → ${res.status}: "${hit}"`);
+        }
+      }
+    }
+    const direct = await request(`/interview/${free.topic}/${free.slug}/preview/`, { follow: 0 });
+    expect(direct.status === 307 && /\/login\//.test(String(direct.headers.location)), `guest preview: the /preview/ URL should send guests to login, got ${direct.status}`);
+    const directMember = await request(`/interview/${free.topic}/${free.slug}/preview/`, { headers: member, follow: 0 });
+    expect([301, 308].includes(directMember.status) && String(directMember.headers.location).endsWith(page), `guest preview: the /preview/ URL should redirect members to ${page}, got ${directMember.status}`);
+  }
+  for (const item of samples) {
+    const res = await request(`/interview/${item.topic}/${item.slug}/`, { follow: 0 });
+    expect(res.status === 200 && /pro-lock-question/.test(res.body) && !/answer-short/.test(res.body), `guest: pro question ${item.slug} should be the locked page, got ${res.status}`);
+    expect(/noindex/.test(String(res.headers["x-robots-tag"] ?? "")), `guest: the locked page of ${item.slug} must be noindex`);
   }
 
   // 11f. Chuỗi VietQR / số tài khoản không nằm trong trang nào (chỉ có trong câu trả lời API của chính chủ đơn).

@@ -11,8 +11,9 @@ export type ProRoute =
   | { kind: "question"; topic: string; slug: string }
   // Đáp án một câu (JSON) cho Ôn lại / Phỏng vấn thử: /interview/answers/<chủ đề>/<slug>
   | { kind: "answer"; topic: string; slug: string }
-  // Gõ thẳng URL trang khoá: đưa về URL chuẩn (proxy tự chọn bản đúng hạng)
+  // Gõ thẳng URL trang khoá / bản xem trước cho khách: đưa về URL chuẩn (proxy tự chọn bản đúng hạng)
   | { kind: "locked"; topic: string; slug: string }
+  | { kind: "preview"; topic: string; slug: string }
   // Phỏng vấn thử: chỉ Pro
   | { kind: "mock" };
 
@@ -27,6 +28,7 @@ export function classifyProRoute(path: string): ProRoute | null {
   if (parts.length < 3 || RESERVED.has(parts[1])) return null;
   if (parts.length === 3) return { kind: "question", topic: parts[1], slug: parts[2] };
   if (parts.length === 4 && parts[3] === "locked") return { kind: "locked", topic: parts[1], slug: parts[2] };
+  if (parts.length === 4 && parts[3] === "preview") return { kind: "preview", topic: parts[1], slug: parts[2] };
   return null;
 }
 
