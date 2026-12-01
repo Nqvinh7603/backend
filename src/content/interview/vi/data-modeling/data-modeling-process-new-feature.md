@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
 related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-triggers, json-column-vs-relational-columns]
+quiz:
+  question: "Bắt đầu thiết kế schema cho một tính năng mới, bước đầu tiên nên làm là gì?"
+  options:
+    - "Liệt kê truy vấn đọc/ghi chính kèm tần suất và độ trễ mục tiêu"
+    - "Vẽ ERD đủ mọi thực thể rồi mới nghĩ tới truy vấn"
+    - "Phi chuẩn hoá sẵn để sau này khỏi phải JOIN"
+    - "Tạo index cho mọi cột để truy vấn nào cũng nhanh"
+  answer: 0
+  why: "Truy vấn quyết định bảng và index cần có, nên đi trước. Vẽ bảng trước dễ ra schema đẹp mà không phục vụ được đường đọc nóng; phi chuẩn hoá thì chỉ làm khi đã đo."
 ---
 
 ## Trả lời ngắn

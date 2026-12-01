@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [spring-boot, slice-test, mockito]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, mock-stub-spy-mockito]
+quiz:
+  question: "`@WebMvcTest(OrderController.class)` báo không tìm thấy bean `OrderService` mà controller cần. Vì sao, sửa thế nào?"
+  options:
+    - "Thiếu `@ComponentScan`; thêm nó vào class test là đủ"
+    - "Slice web không nạp service; thêm `@MockitoBean OrderService`"
+    - "Khai báo `@Mock OrderService`, slice sẽ tự lấy mock đó"
+    - "`@WebMvcTest` chỉ chạy được khi có thêm `@DataJpaTest` đi kèm"
+  answer: 1
+  why: "`@WebMvcTest` chỉ nạp tầng web, nên service phải được thay bằng `@MockitoBean` để có trong context. `@Mock` là mock thuần Mockito, Spring context không thấy nó."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]
 related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immutable-class-design]
+quiz:
+  question: "Thanh toán là `Card(number, expiry)`, `BankTransfer(iban)` hoặc `Wallet(provider)`. Vì sao sealed interface + record hợp hơn enum?"
+  options:
+    - "Mỗi biến thể có dữ liệu riêng; hằng enum là singleton cùng dạng"
+    - "Enum không dùng được trong `switch` exhaustive như sealed"
+    - "Record chạy nhanh hơn enum vì không có `ordinal()`"
+    - "Enum không lưu được vào DB, còn record thì được"
+  answer: 0
+  why: "Enum hợp khi mọi giá trị cùng hình dạng và là singleton cố định; ở đây mỗi lần thanh toán mang dữ liệu khác nhau. Switch trên enum cũng exhaustive, nên đó không phải lý do."
 ---
 
 ## Trả lời ngắn

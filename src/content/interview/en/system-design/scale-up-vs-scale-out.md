@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [p99-latency-vs-average, overload-protection-traffic-spike]
+quiz:
+  question: "An app keeps sessions in each instance's RAM. To scale out behind a load balancer, what must change first?"
+  options:
+    - "Move sessions to Redis or use JWT so the app is stateless"
+    - "Add RAM to each machine so it can hold more sessions"
+    - "Nothing, the load balancer syncs sessions itself"
+    - "Shard the database first, then add app instances"
+  answer: 0
+  why: "Scaling out needs any instance to serve any request, so state must leave each machine's RAM. Adding RAM is scaling up, and a load balancer does not sync sessions between machines."
 ---
 
 ## Short answer

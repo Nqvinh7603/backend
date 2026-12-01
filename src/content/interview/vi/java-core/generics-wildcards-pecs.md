@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, wildcard, pecs]
 posts: [generics-trong-java]
 related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitations]
+quiz:
+  question: "Một method cần **thêm** `Integer` vào list, và phải nhận được cả `List<Number>` lẫn `List<Object>`. Khai báo tham số thế nào?"
+  options:
+    - "`List<? extends Number>`"
+    - "`List<Number>`"
+    - "`List<?>`"
+    - "`List<? super Integer>`"
+  answer: 3
+  why: "Ghi vào là consumer nên dùng `? super T` (PECS). `? extends Number` chỉ đọc được, không `add` được; `List<Number>` không nhận `List<Object>` vì generics invariant."
 ---
 
 ## Trả lời ngắn

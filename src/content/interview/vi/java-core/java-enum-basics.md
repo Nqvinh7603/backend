@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [enum, types]
 posts: [enum-va-nested-class]
 related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals, enum-persistence-db-api]
+quiz:
+  question: "Enum có hằng `ACTIVE`. Request gửi `active`, code gọi `Status.valueOf(\"active\")`. Chuyện gì xảy ra?"
+  options:
+    - "Trả `Status.ACTIVE` vì `valueOf` không phân biệt hoa thường"
+    - "Trả `null` vì không tìm thấy hằng"
+    - "Ném `IllegalArgumentException`: phải chuẩn hoá chuỗi trước"
+    - "Trả hằng đầu tiên của enum làm mặc định"
+  answer: 2
+  why: "`valueOf` khớp chính xác tên, phân biệt hoa thường, sai thì ném. Chuẩn hoá bằng `toUpperCase(Locale.ROOT)` hoặc map theo `code`, input sai trả 400."
 ---
 
 ## Trả lời ngắn

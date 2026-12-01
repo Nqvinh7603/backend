@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [outbox, dual-write, cdc]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, message-broker-va-cach-chon, distributed-transaction-saga-2pc-outbox]
 related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-ordering-guarantees]
+quiz:
+  question: "Trong một method `@Transactional`, service gọi `orderRepo.save()` rồi `kafkaTemplate.send()`; sau đó commit DB thất bại. Kết quả có thể là gì?"
+  options:
+    - "Event đã lên Kafka trong khi đơn bị rollback"
+    - "Kafka tự huỷ event vì transaction DB rollback"
+    - "Không sao, `@Transactional` mặc định bao luôn Kafka"
+    - "Event nằm chờ trong buffer tới khi DB commit"
+  answer: 0
+  why: "DB và Kafka không có transaction chung, nên event đã gửi không bị thu hồi khi DB rollback. Outbox ghi event vào bảng cùng transaction với đơn rồi mới publish, nên hai bên không lệch."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, resources, jvm, hpa]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
 related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-debug, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "A JVM pod has a 2 GiB memory limit. How do you set memory sensibly?"
+  options:
+    - "Memory request = limit, heap about 70–75% of the limit via `MaxRAMPercentage`"
+    - "`-Xmx2g` so the heap uses exactly the memory limit"
+    - "Drop the memory limit and let the JVM take node RAM as needed"
+    - "Heap at 100% of the limit, since off-heap memory is not counted by the cgroup"
+  answer: 0
+  why: "The JVM also has metaspace, thread stacks and direct buffers outside the heap, all counted against the memory limit; a ~75% heap leaves room for them. `-Xmx2g` with a 2 GiB limit is almost certain to be OOMKilled."
 ---
 
 ## Short answer

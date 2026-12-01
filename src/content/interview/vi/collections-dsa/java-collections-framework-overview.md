@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, list, set, map, queue]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, hash-linked-tree-set-map-choice, stack-queue-arraydeque, array-vs-arraylist]
+quiz:
+  question: "Bạn viết method `void process(Collection<?> c)` rồi truyền vào một `HashMap`. Chuyện gì xảy ra?"
+  options:
+    - "Chạy được, method duyệt các cặp key–value"
+    - "Lỗi biên dịch: `Map` không phải là `Collection`"
+    - "Chạy được, method chỉ duyệt các key"
+    - "Biên dịch được nhưng ném `ClassCastException` khi chạy"
+  answer: 1
+  why: "`Map` là một nhánh riêng, không kế thừa `Collection`; muốn duyệt thì truyền `keySet()`, `values()` hoặc `entrySet()`. Kiểu được kiểm lúc biên dịch nên lỗi không đợi tới runtime."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [pagination, spring-data, pageable]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-specification-dynamic-filtering, slow-search-pagination-large-table]
+quiz:
+  question: "API danh sách sort theo `createdAt`, nhiều dòng trùng `createdAt`. Người dùng thấy một dòng xuất hiện ở cả trang 1 và trang 2. Sửa thế nào?"
+  options:
+    - "Đổi kiểu trả về từ `Page` sang `Slice`"
+    - "Tăng `max-page-size` để có ít trang hơn"
+    - "Đánh số trang từ 1 thay vì từ 0"
+    - "Thêm `id` vào cuối sort để thứ tự là duy nhất"
+  answer: 3
+  why: "Các dòng cùng `createdAt` không có thứ tự cố định, nên mỗi câu `OFFSET` có thể xếp khác nhau. Sort kết thúc bằng khoá duy nhất thì thứ tự ổn định giữa các trang."
 ---
 
 ## Trả lời ngắn

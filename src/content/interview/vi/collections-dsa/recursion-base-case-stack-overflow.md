@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [recursion, jvm, stack]
 posts: [de-quy-va-tim-kiem-nhi-phan, bai-tap-de-quy-va-sap-xep]
 related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst, big-o-complexity, java-stack-vs-heap-memory]
+quiz:
+  question: "Hàm đệ quy tính tổng một linked list 100.000 node, viết theo dạng tail call. Trên JVM điều gì dễ xảy ra?"
+  options:
+    - "Chạy ổn vì JVM tự tối ưu tail call thành vòng lặp"
+    - "Chạy ổn vì đệ quy chỉ tốn heap, không tốn stack"
+    - "`StackOverflowError`, vì Java không tối ưu tail call"
+    - "`OutOfMemoryError` vì mỗi frame là một object trên heap"
+  answer: 2
+  why: "Mỗi lời gọi đệ quy thêm một frame trên thread stack, và Java không bỏ frame của tail call, nên độ sâu 100.000 dễ tràn stack. Sửa bằng vòng lặp, kèm `ArrayDeque` nếu cần stack tường minh."
 ---
 
 ## Trả lời ngắn

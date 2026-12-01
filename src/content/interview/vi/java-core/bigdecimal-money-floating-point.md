@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [bigdecimal, money, floating-point]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, hello-world-va-ba-loai-loi-java]
 related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "`new BigDecimal(\"2.0\").equals(new BigDecimal(\"2.00\"))` trả về gì?"
+  options:
+    - "`true`: `equals` của `BigDecimal` chỉ so giá trị số"
+    - "`false`: `equals` so cả scale; so giá trị phải dùng `compareTo`"
+    - "Ném `ArithmeticException` vì hai số khác scale nhau"
+    - "Tuỳ `RoundingMode` mặc định của JVM"
+  answer: 1
+  why: "`BigDecimal.equals` coi `2.0` và `2.00` là khác nhau vì scale khác. So giá trị tiền phải dùng `compareTo(...) == 0`."
 ---
 
 ## Trả lời ngắn

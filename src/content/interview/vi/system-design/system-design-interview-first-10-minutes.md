@@ -7,6 +7,15 @@ subtopic: approach
 tags: [interview-process, requirements]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
 related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-downtime, defend-design-trade-offs-in-interview]
+quiz:
+  question: "Đề bài chỉ có một câu: thiết kế Twitter. Việc đầu tiên nên làm là gì?"
+  options:
+    - "Vẽ ngay sơ đồ microservices đầy đủ để thể hiện kiến thức"
+    - "Chọn database rồi thiết kế schema thật chi tiết"
+    - "Hỏi chốt tính năng cốt lõi, quy mô, NFR số một rồi ghi giả định"
+    - "Ước lượng QPS ngay từ số người dùng thật của Twitter"
+  answer: 2
+  why: "Đề mơ hồ thì phạm vi và NFR quyết định cả thiết kế; vẽ hộp hay chọn DB trước là giải sai bài. Ước lượng chỉ có nghĩa sau khi đã chốt quy mô với người phỏng vấn."
 ---
 
 ## Trả lời ngắn

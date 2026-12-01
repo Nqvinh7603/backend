@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [actuator, monitoring, security]
 posts: [spring-boot-actuator-va-giam-sat-production]
 related: [kubernetes-readiness-liveness-probes, micrometer-metrics-cardinality-alerting]
+quiz:
+  question: "Team đặt `management.endpoints.web.exposure.include=*` trên production và không có xác thực. Rủi ro lớn nhất là gì?"
+  options:
+    - "Chỉ tốn thêm chút CPU vì endpoint tính metric liên tục"
+    - "Không có rủi ro: Actuator chỉ trả dữ liệu đọc, không đổi được gì"
+    - "`heapdump`/`env` lộ secret, `loggers` cho người ngoài đổi log level"
+    - "App không khởi động vì Boot cấm expose hết endpoint"
+  answer: 2
+  why: "Heap dump chứa password, token đang nằm trong bộ nhớ, và `loggers` là endpoint ghi được. Chính vì vậy mặc định Boot chỉ mở `health` qua HTTP."
 ---
 
 ## Trả lời ngắn

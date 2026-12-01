@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, status-code, rest]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot]
 related: [http-methods-get-post-put-delete, spring-api-error-response-design, async-job-202-accepted-rest]
+quiz:
+  question: "User đã đăng nhập với token hợp lệ gọi API xoá đơn hàng của người khác, và không có quyền đó. API nên trả gì?"
+  options:
+    - "`403 Forbidden`"
+    - "`401 Unauthorized`"
+    - "`400 Bad Request`"
+    - "`500 Internal Server Error`"
+  answer: 0
+  why: "Server đã biết user là ai nhưng user không có quyền, nên là `403`. `401` dành cho thiếu hoặc sai token, tức chưa xác thực được."
 ---
 
 ## Trả lời ngắn

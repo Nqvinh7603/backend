@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-retry-backoff-jitter]
+quiz:
+  question: "Request có deadline 15 s. Spring AI retry mặc định 10 lần, trên đó còn `@Retryable` 3 lần. Vấn đề và cách sửa?"
+  options:
+    - "Không sao, càng nhiều lớp retry thì càng ít lỗi cho người dùng"
+    - "Chỉ cần tăng deadline lên 60 s để các lần retry có đủ thời gian"
+    - "Số lần gọi nhân lên và trả tiền token mỗi lần; chỉ giữ một lớp retry"
+    - "Bỏ timeout của từng call, chỉ giữ deadline tổng là đủ"
+  answer: 2
+  why: "Các lớp retry chồng nhau nhân số lần gọi, mỗi lần đều tốn token và thời gian. Giữ một lớp sao cho số lần thử × timeout mỗi call < deadline; tăng deadline chỉ làm người dùng chờ lâu hơn."
 ---
 
 ## Trả lời ngắn

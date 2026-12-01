@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, n-plus-one, performance, pagination]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
 related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
+quiz:
+  question: "Màn danh sách user có phân trang, mỗi user kèm danh sách role. Trong MyBatis nạp thế nào là hợp nhất?"
+  options:
+    - "Hai câu: trang user có `LIMIT`, rồi lấy role bằng `IN` các user id"
+    - "`<collection select=...>` chạy nested select cho từng user"
+    - "Một câu JOIN với nested result, đặt `LIMIT` trên câu JOIN"
+    - "Đổi sang `resultType` để MyBatis tự gom role vào user"
+  answer: 0
+  why: "Nested select là N+1, còn `LIMIT` trên câu JOIN cắt theo dòng con chứ không theo user. Hai câu với `IN` vừa phân trang đúng vừa chỉ tốn hai query."
 ---
 
 ## Trả lời ngắn

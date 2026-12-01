@@ -7,6 +7,15 @@ subtopic: reflection-annotations
 tags: [annotation, annotation-processor, lombok]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "Bạn viết `@Audit` không khai báo `@Retention`, gắn lên method, nhưng aspect của Spring không bao giờ thấy nó. Vì sao?"
+  options:
+    - "Mặc định là `CLASS`: có trong `.class` nhưng reflection không đọc được"
+    - "Mặc định là `SOURCE`: annotation mất ngay khi biên dịch"
+    - "Spring chỉ đọc annotation có gắn `@Inherited`"
+    - "Annotation tự viết phải có annotation processor mới chạy"
+  answer: 0
+  why: "Retention mặc định là `CLASS`, không phải `SOURCE`; nó nằm trong bytecode nhưng reflection lúc runtime không thấy. Spring cần `@Retention(RUNTIME)`."
 ---
 
 ## Trả lời ngắn

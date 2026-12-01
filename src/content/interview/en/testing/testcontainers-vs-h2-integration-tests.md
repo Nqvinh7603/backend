@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [testcontainers, integration-test, database]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-what-to-unit-test]
+quiz:
+  question: "A repository uses PostgreSQL's `INSERT ... ON CONFLICT` and a `jsonb` column. What should its integration tests run against?"
+  options:
+    - "PostgreSQL at the production version, run with Testcontainers"
+    - "H2 in PostgreSQL compatibility mode, because it is faster"
+    - "A Mockito mock of the repository, since SQL needs no tests"
+    - "H2 with `@Transactional` to roll back after each test"
+  answer: 0
+  why: "H2 is a different database: no `jsonb`, different dialect and locking, so a green test can still fail in production. Compatibility mode only imitates part of the syntax."
 ---
 
 ## Short answer

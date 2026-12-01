@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean, annotation, configuration]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-multiple-beans-qualifier-primary]
+quiz:
+  question: "Trong class `@Configuration`, hai method `@Bean` là `a()` và `b()` cùng gọi `common()` (cũng là `@Bean`). Có bao nhiêu instance `common`?"
+  options:
+    - "Hai, vì mỗi lời gọi Java là một lần `new`"
+    - "Một: proxy CGLIB của `@Configuration` trả bean có sẵn"
+    - "Một, nhưng chỉ khi `common()` được đánh `@Lazy`"
+    - "Khởi động lỗi vì gọi chéo method `@Bean` bị cấm"
+  answer: 1
+  why: "`@Configuration` được CGLIB proxy chặn lời gọi chéo và trả singleton trong context. Chỉ khi là `@Component` (lite mode) thì mới thành hai instance."
 ---
 
 ## Trả lời ngắn

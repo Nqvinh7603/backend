@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp]
 posts: [connection-pool-hikaricp]
 related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing]
+quiz:
+  question: "Firewall giữa app và DB cắt connection rảnh sau 10 phút. Nên đặt `maxLifetime` của HikariCP thế nào?"
+  options:
+    - "Đặt 0 để connection sống mãi, pool sẽ tự mở lại khi bị cắt"
+    - "Dài hơn 10 phút, để pool ít phải mở connection mới"
+    - "Không cần quan tâm, `connectionTimeout` đã xử lý connection chết"
+    - "Ngắn hơn 10 phút, để pool tự thay connection trước khi bị cắt"
+  answer: 3
+  why: "`maxLifetime` phải ngắn hơn mọi timeout trên đường đi (firewall, proxy, DB) để pool chủ động đóng connection trước. Đặt dài hơn thì pool có thể đưa ra connection đã bị cắt ngầm và request gặp lỗi."
 ---
 
 ## Trả lời ngắn

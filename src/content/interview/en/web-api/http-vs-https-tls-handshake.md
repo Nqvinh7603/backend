@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [https, tls, security]
 posts: [web-va-rest-api, mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [what-happens-when-calling-https-url, l4-vs-l7-load-balancer]
+quiz:
+  question: "With TLS 1.3, where is the main cost of HTTPS compared with HTTP?"
+  options:
+    - "Asymmetric encryption on every request, making each request twice as slow"
+    - "Encrypting every byte of data, since that eats a lot of CPU"
+    - "A 1-RTT handshake when opening the connection; symmetric encryption after that is cheap"
+    - "A 3-RTT handshake on every request, even with keep-alive"
+  answer: 2
+  why: "After the handshake, data uses a symmetric session key that modern CPUs encrypt almost for free. The cost is the handshake, so reuse connections (keep-alive, pools) to pay it once."
 ---
 
 ## Short answer

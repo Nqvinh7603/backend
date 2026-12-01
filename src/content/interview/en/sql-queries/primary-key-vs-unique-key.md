@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [keys, constraints, index]
 posts: [index-ben-trong-b-tree-clustered-heap, database]
 related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table, uuid-vs-auto-increment-primary-key]
+quiz:
+  question: "PostgreSQL, the `email` column has a `UNIQUE` constraint (default). What happens if you insert two rows with a NULL `email`?"
+  options:
+    - "Duplicate key error, because the two NULLs count as equal"
+    - "Error, because a `UNIQUE` column becomes `NOT NULL` automatically"
+    - "The second row is silently skipped"
+    - "Both rows insert, because NULL is not equal to NULL"
+  answer: 3
+  why: "A unique key allows many NULLs because NULLs do not compare equal; PostgreSQL 15+ adds `NULLS NOT DISTINCT` to block that. Only a primary key forces `NOT NULL`."
 ---
 
 ## Short answer

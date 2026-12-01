@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [innodb, gap-lock, next-key-lock, phantom]
 posts: [innodb-lock-va-data-locks, transaction-isolation-locking]
 related: [innodb-shared-exclusive-intention-locks, database-deadlock-prevention, isolation-levels-read-anomalies]
+quiz:
+  question: "InnoDB, REPEATABLE READ, index `age` holds 10, 20, 30. A runs `... WHERE age BETWEEN 15 AND 25 FOR UPDATE`. What happens when B inserts `age = 28`?"
+  options:
+    - "It inserts at once, since 28 is outside 15–25"
+    - "It waits, because A holds the next-key lock (20, 30] to prevent phantoms"
+    - "It waits, because `FOR UPDATE` always locks the whole table"
+    - "It inserts, and A will see row 28 on its next read"
+  answer: 1
+  why: "InnoDB scans up to the first non-matching record (30) before stopping, so it sets next-key locks (10, 20] and (20, 30], blocking inserts into that whole range. Locking nearly the whole table only happens when no suitable index exists."
 ---
 
 ## Short answer

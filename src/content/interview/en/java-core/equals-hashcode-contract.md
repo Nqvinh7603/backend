@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]
 related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point, jpa-entity-equals-hashcode]
+quiz:
+  question: "`Point` overrides `equals` but not `hashCode`. With a `HashSet`, `set.add(new Point(1, 2))` then `set.contains(new Point(1, 2))` usually returns?"
+  options:
+    - "`true`, because `HashSet` only uses `equals` to compare elements"
+    - "A compile error, since `equals` is overridden without `hashCode`"
+    - "`false`: different hashes pick the wrong bucket, so `equals` is never reached"
+    - "It throws `IllegalStateException` during `add`"
+  answer: 2
+  why: "`HashSet` picks the bucket by `hashCode` first and only then calls `equals`. Two equal objects with different default hashes land in different buckets, so the lookup misses."
 ---
 
 ## Short answer

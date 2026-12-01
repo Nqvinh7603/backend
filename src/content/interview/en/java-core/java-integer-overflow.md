@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [overflow, numbers]
 posts: [hello-world-va-ba-loai-loi-java, bien-va-kieu-du-lieu-java]
 related: [java-type-casting-widening-narrowing, java-arithmetic-operators-pitfalls, bigdecimal-money-floating-point]
+quiz:
+  question: "`int a = 100_000, b = 100_000; long r = a * b;` What is `r`?"
+  options:
+    - "`10000000000`, because the result is assigned to a `long`"
+    - "It throws `ArithmeticException` because the multiply overflows"
+    - "`1410065408`: `a * b` is an `int` that overflows before widening"
+    - "A compile error because data may be lost"
+  answer: 2
+  why: "`int * int` overflows and wraps before the assignment, with no exception. Cast before multiplying, `(long) a * b`, or use `Math.multiplyExact` when overflow is a bug."
 ---
 
 ## Short answer

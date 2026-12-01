@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [observability, pii, content-capture, spring-ai]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-trust-and-calibration]
+quiz:
+  question: "Team muốn bật ghi toàn bộ prompt và câu trả lời vào log chung để debug. Cách làm đúng?"
+  options:
+    - "Đồng ý, vì log chung đã có retention và phân quyền sẵn"
+    - "Đồng ý, chỉ cần ghi ở mức DEBUG để không ai thấy"
+    - "Không: lấy 1–5% mẫu đã lọc PII vào kho riêng có phân quyền"
+    - "Không ghi gì cả, chất lượng chỉ đánh giá bằng metric token"
+  answer: 2
+  why: "Prompt chứa dữ liệu khách nên thư viện tắt ghi nội dung mặc định; log chung thì ai cũng đọc, hạn lưu sai chính sách và không lọc PII. Kho mẫu riêng vẫn đủ để debug và chấm chất lượng."
 ---
 
 ## Trả lời ngắn

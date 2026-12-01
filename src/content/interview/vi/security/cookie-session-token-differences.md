@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, spa-token-storage-cookie-flags, csrf-protection-when-to-disable]
+quiz:
+  question: "Admin khoá tài khoản một user và cần đuổi họ ra ngay. Cách nào làm được tức thì mà không cần thêm cơ chế phụ?"
+  options:
+    - "JWT, vì server huỷ được chữ ký của token đã phát"
+    - "Session phía server: xoá session là thu hồi xong"
+    - "Xoá cookie trên trình duyệt của user từ phía server"
+    - "Đổi cookie đăng nhập sang cờ `HttpOnly`"
+  answer: 1
+  why: "Session là trạng thái ở server nên xoá là thu hồi ngay. JWT tự chứa, verify không cần tra cứu, nên vẫn hợp lệ tới `exp` nếu không có denylist hay version."
 ---
 
 ## Trả lời ngắn

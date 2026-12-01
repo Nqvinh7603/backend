@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, chat, cassandra, fan-out]
 posts: [thiet-ke-he-thong-chat-discord, pet-project-thuc-hanh]
 related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
+quiz:
+  question: "Một kênh có 100K người online, rải trên ~200 gateway node. Guild service fan-out một tin nhắn thế nào?"
+  options:
+    - "Gửi 100K bản qua broker, mỗi người dùng một bản"
+    - "Ghi tin vào DB, client tự polling DB mỗi giây"
+    - "Mỗi client mở kết nối riêng tới guild service để nhận"
+    - "Gửi một bản cho mỗi gateway node, node tự đẩy tới user của nó"
+  answer: 3
+  why: "Gom theo gateway node: ~200 bản thay vì 100K, mỗi node đẩy tiếp qua WebSocket nó đang giữ. Polling DB với 100K người là hàng trăm nghìn query mỗi giây, phần lớn rỗng."
 ---
 
 ## Trả lời ngắn

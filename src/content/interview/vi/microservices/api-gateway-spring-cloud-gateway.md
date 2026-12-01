@@ -7,6 +7,15 @@ subtopic: communication
 tags: [api-gateway, spring-cloud-gateway, webflux]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-refresh, circuit-breaker-bulkhead-cascading-failure, api-gateway-vs-load-balancer]
+quiz:
+  question: "Spring Cloud Gateway bản WebFlux thỉnh thoảng treo toàn bộ vài giây, mọi route cùng đứng dù CPU thấp. Nguyên nhân nên nghi đầu tiên?"
+  options:
+    - "Một filter chạy code chặn như JDBC hay `block()` trên event loop"
+    - "Thread pool Tomcat của gateway chỉ có 200 thread mặc định"
+    - "Có quá nhiều route nên predicate so khớp quá chậm"
+    - "Bật CORS làm mọi request phải chờ preflight xong"
+  answer: 0
+  why: "Bản WebFlux chạy trên vài thread event loop của Netty; một lời gọi chặn giữ thread đó và mọi route trên nó cùng đứng. Gateway này không chạy trên Tomcat nên tăng thread pool không liên quan."
 ---
 
 ## Trả lời ngắn

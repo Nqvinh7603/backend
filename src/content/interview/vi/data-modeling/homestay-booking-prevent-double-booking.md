@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [booking, concurrency, data-modeling]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
+quiz:
+  question: "Mỗi phòng mỗi đêm là một dòng. Hai khách cùng đặt một phòng cho đêm 20/12. Cách nào chặn đặt trùng chắc chắn?"
+  options:
+    - "`SELECT` kiểm phòng trống ở Java, trống thì insert booking"
+    - "Lọc phòng trống bằng Elasticsearch rồi tạo booking ngay"
+    - "Một `UPDATE` có điều kiện `status = 'OPEN'`; cập nhật 0 dòng thì rollback"
+    - "Cache trạng thái phòng trong bộ nhớ app và kiểm ở đó"
+  answer: 2
+  why: "`UPDATE` có điều kiện kiểm và giữ chỗ trong một bước nguyên tử ở DB; người thứ hai cập nhật 0 dòng. Kiểm ở Java hay ES đều có khe hở race, và ES chỉ là bản sao để lọc."
 ---
 
 ## Trả lời ngắn

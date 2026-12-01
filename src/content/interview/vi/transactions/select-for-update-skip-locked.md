@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [skip-locked, queue, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi]
 related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "Vì sao không nên dùng `SELECT ... FOR UPDATE SKIP LOCKED` để đếm số ghế còn trống?"
+  options:
+    - "Nó bỏ qua dòng đang bị khoá, nên kết quả cố ý thiếu"
+    - "Nó khoá cả bảng nên chặn mọi người đang đặt ghế"
+    - "Nó chờ mọi khoá khác nhả rồi mới đếm, nên rất chậm"
+    - "Nó đọc cả dòng chưa commit nên đếm thừa"
+  answer: 0
+  why: "SKIP LOCKED bỏ qua dòng người khác đang khoá thay vì chờ, nên tập kết quả cố ý không đầy đủ: hợp để chia việc cho worker, không hợp để đếm hay kiểm còn chỗ. Chờ khoá là hành vi của `FOR UPDATE` thường."
 ---
 
 ## Trả lời ngắn

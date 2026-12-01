@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, incident, bulkhead, circuit-breaker, fallback]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-failure]
+quiz:
+  question: "The LLM provider is slow and returns 429; the payment API, which does not use the LLM, times out too. Most common root cause?"
+  options:
+    - "The LLM provider also blocks the payment API's outbound traffic"
+    - "The database is locked because LLM answers are too long to store"
+    - "Missing retries make LLM calls fail too quickly and in bursts"
+    - "Shared thread pool: slow LLM calls plus retries hold threads and drain it"
+  answer: 3
+  why: "Slow LLM calls plus retries hold threads for a long time, and sharing the pool with critical APIs means a drained pool takes everything down. Fix with a separate bulkhead, a deadline, one retry layer and a circuit breaker; more retries make it worse."
 ---
 
 ## Short answer

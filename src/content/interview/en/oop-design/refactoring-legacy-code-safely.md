@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [refactoring, legacy-code, testing]
 posts: [clean-code-loi-boundary-va-refactor, design-pattern-qua-refactor, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [code-complexity-and-dry, strategy-pattern-spring, clean-code-naming-and-functions]
+quiz:
+  question: "While refactoring a legacy fee function, a characterization test shows one case is off by 1 unit of currency. What do you do?"
+  options:
+    - "Treat it as a behavior change: revert and ask the owner"
+    - "Keep the new version, since the old one may have been wrong"
+    - "Update the characterization test to match the new output"
+    - "Ignore it, since 1 unit is within rounding error"
+  answer: 0
+  why: "Any difference, even 1 unit, is a behavior change that something may depend on. Editing the test to match defeats the very thing that locks the behavior in."
 ---
 
 ## Short answer

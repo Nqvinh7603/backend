@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]
 posts: [message-broker-va-cach-chon, giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-offset]
+quiz:
+  question: "Một service mới cần đọc lại toàn bộ event 7 ngày qua để dựng lại dữ liệu của nó. Broker nào hợp và vì sao?"
+  options:
+    - "Kafka, vì giữ message theo retention và cho đọc lại từ offset cũ"
+    - "RabbitMQ, vì exchange định tuyến được tới queue mới tạo"
+    - "RabbitMQ, vì broker đẩy message cho consumer nhanh hơn"
+    - "Kafka, vì nó xoá message ngay sau khi consumer ack"
+  answer: 0
+  why: "Kafka là distributed log: đọc không xoá, nên consumer mới tua lại được. RabbitMQ xoá message sau ack, queue mới chỉ nhận message đến sau khi được bind."
 ---
 
 ## Trả lời ngắn

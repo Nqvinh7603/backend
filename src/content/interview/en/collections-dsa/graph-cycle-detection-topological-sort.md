@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [graph, topological-sort, dfs]
 posts: [do-thi-va-quy-hoach-dong]
 related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]
+quiz:
+  question: "You run Kahn's algorithm on a dependency graph of migrations. No vertex with in-degree 0 is left, yet some vertices remain. What does that mean?"
+  options:
+    - "There is a cycle: the remaining vertices depend on each other"
+    - "The graph is disconnected; restart Kahn from another vertex"
+    - "The topological order is complete; the remaining ones simply run last"
+    - "The algorithm is broken, because Kahn only works on trees"
+  answer: 0
+  why: "Vertices on a cycle always keep incoming edges from each other, so their in-degree never reaches 0. A disconnected graph is fine, because Kahn starts from every in-degree-0 vertex."
 ---
 
 ## Short answer

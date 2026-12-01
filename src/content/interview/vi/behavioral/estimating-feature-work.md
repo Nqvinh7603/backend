@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]
 related: [deadline-pressure-estimate-communication, onboarding-new-developer]
+quiz:
+  question: "Tính năng có phần tích hợp API bên thứ ba bạn chưa từng dùng. Cách ước lượng page khuyên là gì?"
+  options:
+    - "Ước lượng gộp một con số rồi cộng thêm 20% buffer"
+    - "Chia theo tầng DB, service, UI rồi cộng các phần lại"
+    - "Spike có timebox cho phần chưa biết, rồi báo khoảng kèm giả định"
+    - "Chưa ước lượng, cứ làm rồi báo khi xong"
+  answer: 2
+  why: "Ẩn số thì làm spike có timebox trước, rồi báo một khoảng kèm giả định và rủi ro. Chia theo tầng kỹ thuật không phải lát dọc giao được giá trị, và không làm ẩn số biến mất."
 ---
 
 ## Trả lời ngắn

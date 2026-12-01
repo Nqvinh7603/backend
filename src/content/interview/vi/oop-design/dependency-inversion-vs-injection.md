@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, dip, dependency-injection, spring]
 posts: [solid-voi-vi-du-java, kien-truc-layered-hexagonal-clean]
 related: [open-closed-principle, hexagonal-ports-and-adapters, solid-principles-overview]
+quiz:
+  question: "`OrderService` nhận `MySqlOrderDao` (lớp cụ thể) qua constructor. Nhận xét nào đúng?"
+  options:
+    - "Đúng DIP, vì dependency được tiêm từ bên ngoài"
+    - "Vi phạm DI, vì không dùng `@Autowired` trên field"
+    - "Đúng DIP, vì Spring container quản lý cả hai bean"
+    - "Có DI nhưng không có DIP: nghiệp vụ phụ thuộc lớp hạ tầng cụ thể"
+  answer: 3
+  why: "DI là kỹ thuật tiêm dependency; DIP đòi nghiệp vụ phụ thuộc abstraction do chính nó sở hữu. Tiêm thẳng `MySqlOrderDao` là DI mà không có DIP."
 ---
 
 ## Trả lời ngắn

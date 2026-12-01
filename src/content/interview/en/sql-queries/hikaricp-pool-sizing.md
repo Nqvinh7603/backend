@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp, pgbouncer, capacity]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaustion]
+quiz:
+  question: "A service takes 200 requests/s and each request holds a connection for about 20 ms. By Little's Law, roughly how many connections does it need?"
+  options:
+    - "About 200, one connection per request in that second"
+    - "About 4, plus a small margin for p99"
+    - "About 20, equal to the hold time in ms"
+    - "About 400, twice the throughput to absorb peaks"
+  answer: 1
+  why: "Connections needed ≈ throughput × hold time = 200 × 0.02 s = 4, plus a p99 margin. Using requests per second as the pool size is the mistake: each connection serves many requests one after another within a second."
 ---
 
 ## Short answer

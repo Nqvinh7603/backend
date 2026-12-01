@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
+quiz:
+  question: "PM muốn ra MVP sớm hơn một tháng và coi kiến trúc là chi phí thừa. Câu trả lời nào page khuyên?"
+  options:
+    - "Đưa các phương án đổi phạm vi hoặc nguồn lực kèm rủi ro, để PM chọn"
+    - "Đồng ý, rồi âm thầm cắt bớt test để kịp ngày"
+    - "Từ chối, vì kiến trúc chưa sẵn sàng cho MVP"
+    - "Đồng ý, cả team làm thêm giờ để giữ nguyên phạm vi"
+  answer: 0
+  why: "Ra sớm là phải đổi một thứ khác, và PM quyết khi thấy rõ hệ quả. Âm thầm cắt test giấu rủi ro khỏi người ra quyết định; từ chối thẳng thì không đưa lựa chọn nào."
 ---
 
 ## Trả lời ngắn

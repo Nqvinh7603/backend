@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [lock, reentrantlock, synchronized]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-virtual-threads]
+quiz:
+  question: "Bạn cần chờ lấy lock tối đa 100 ms, quá thời gian thì bỏ cuộc và trả lỗi. Chọn gì?"
+  options:
+    - "`synchronized`, vì JVM tự huỷ lock bị giữ quá lâu sau một thời gian"
+    - "`ReentrantLock.tryLock(100, MILLISECONDS)`, `unlock()` trong `finally`"
+    - "`StampedLock` optimistic read, vì kiểu đọc này không bao giờ chặn ai"
+    - "`ReadWriteLock`, giữ read lock rồi nâng lên write lock khi cần ghi"
+  answer: 1
+  why: "`synchronized` chờ vô hạn và không có timeout; `ReentrantLock` có `tryLock` với timeout. `ReadWriteLock` không nâng cấp read lên write được, và optimistic read không phải là lock để ghi."
 ---
 
 ## Trả lời ngắn

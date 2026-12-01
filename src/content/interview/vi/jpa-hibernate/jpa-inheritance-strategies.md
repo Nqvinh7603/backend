@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [inheritance, mapping]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby]
+quiz:
+  question: "`BaseEntity` (id, createdAt) đánh `@MappedSuperclass`, `Order` và `Product` kế thừa nó. Schema DB trông thế nào?"
+  options:
+    - "Một bảng `base_entity` chung, có cột discriminator"
+    - "Bảng `base_entity` và hai bảng con nối bằng khoá chính"
+    - "Hai bảng con và một view `base_entity` gộp chúng lại"
+    - "Chỉ `orders` và `products`, mỗi bảng tự có cột id, created_at"
+  answer: 3
+  why: "`@MappedSuperclass` chỉ là kế thừa ở mức Java: field được chép vào bảng của từng lớp con, không có bảng cha. Bảng chung có discriminator là `SINGLE_TABLE`, nối khoá chính là `JOINED`."
 ---
 
 ## Trả lời ngắn

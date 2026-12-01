@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]
 related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-method-vs-abstract-factory]
+quiz:
+  question: "Cột `status` lưu bằng `EnumType.ORDINAL`. Một dev chèn `PENDING` vào đầu enum `OrderStatus`. Dữ liệu cũ thế nào?"
+  options:
+    - "Đổi nghĩa âm thầm: số cũ giờ trỏ sang hằng khác"
+    - "Hibernate báo lỗi khi đọc vì ordinal không khớp"
+    - "Không sao, Hibernate lưu kèm tên hằng để đối chiếu"
+    - "Chỉ dòng mới bị ảnh hưởng, dòng cũ giữ nguyên nghĩa"
+  answer: 0
+  why: "`ORDINAL` lưu vị trí của hằng; chèn hằng mới làm mọi vị trí phía sau dịch đi mà không có lỗi nào. Lưu mã ổn định qua `AttributeConverter` thì không phụ thuộc thứ tự."
 ---
 
 ## Trả lời ngắn

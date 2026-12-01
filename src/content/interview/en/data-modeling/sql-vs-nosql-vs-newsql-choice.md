@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [nosql, newsql, database-choice]
 posts: [chon-database-sql-nosql-newsql]
 related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partition-vs-sharding]
+quiz:
+  question: "A payment system needs SQL and multi-record transactions, but data and write volume have outgrown one node. What do you pick?"
+  options:
+    - "NewSQL: SQL and distributed transactions, at the cost of higher write latency"
+    - "A NoSQL key-value store, since it has multi-record transactions like an RDBMS"
+    - "A document store, since it keeps JOINs and transactions exactly like an RDBMS"
+    - "Add RDBMS replicas, since replicas share the write load evenly"
+  answer: 0
+  why: "NewSQL is for exactly this case: beyond one node but still needing SQL and transactions, paid for in write latency due to consensus. NoSQL suits key lookups without multi-record transactions."
 ---
 
 ## Short answer

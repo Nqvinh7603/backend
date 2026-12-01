@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [grpc, graphql, rest, protobuf]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-breaking-changes]
+quiz:
+  question: "A team picks GraphQL for its mobile and web apps. What is the most common server-side performance risk?"
+  options:
+    - "N+1 queries in resolvers; counter it with DataLoader and query cost limits"
+    - "Each field needs its own HTTP round trip from client to server"
+    - "Binary Protobuf payloads are hard for browsers to parse"
+    - "The server always returns every field, even ones the client did not select"
+  answer: 0
+  why: "Nested resolvers easily hit the DB once per item (N+1), so batch with DataLoader. GraphQL lets clients pick fields in one round trip, so those two options state the opposite."
 ---
 
 ## Short answer

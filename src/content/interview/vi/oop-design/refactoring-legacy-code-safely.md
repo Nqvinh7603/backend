@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [refactoring, legacy-code, testing]
 posts: [clean-code-loi-boundary-va-refactor, design-pattern-qua-refactor, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [code-complexity-and-dry, strategy-pattern-spring, clean-code-naming-and-functions]
+quiz:
+  question: "Refactor hàm tính phí legacy; characterization test cho thấy một case lệch 1 đồng so với trước. Làm gì?"
+  options:
+    - "Coi là thay đổi hành vi: revert và hỏi owner"
+    - "Giữ bản mới, vì có thể bản cũ vốn tính sai"
+    - "Sửa characterization test cho khớp output mới"
+    - "Bỏ qua, vì 1 đồng nằm trong sai số làm tròn"
+  answer: 0
+  why: "Lệch kết quả, dù 1 đồng, là thay đổi hành vi, có thể có hệ thống đang dựa vào. Sửa test cho khớp là phá đúng thứ test dùng để khoá hành vi."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [multi-tenant, saas, data-isolation]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view]
+quiz:
+  question: "A SaaS uses shared tables with a `tenant_id` on every row. What is the biggest risk to guard against?"
+  options:
+    - "None, because a `tenant_id` foreign key filters by the logged-in tenant"
+    - "Only noisy neighbors; putting `tenant_id` last in the primary key fixes it"
+    - "One query forgetting to filter `tenant_id` leaks data; block it with RLS or automatic filters"
+    - "The schema can no longer change, so move to a database per tenant now"
+  answer: 2
+  why: "Shared tables mean tenants are separated by a single `WHERE` clause; forget it once and data leaks. An FK filters nothing, and `tenant_id` should lead the key, not trail it."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-condition, false-sharing-cache-coherence-volatile]
+quiz:
+  question: "Thread A writes `data = 42` (a plain field), then writes `volatile boolean ready = true`. Thread B sees `ready == true`, then reads `data`. What does B see?"
+  options:
+    - "Definitely 42, thanks to happens-before being transitive via the volatile"
+    - "Possibly 0, because `data` is not marked `volatile`"
+    - "Either 0 or 42, depending on whether the CPU has cache coherence"
+    - "A runtime error for reading a plain field right after a volatile one"
+  answer: 0
+  why: "Everything written before a volatile write happens-before the volatile read that sees it, and the relation is transitive, so B sees 42. You do not need every field to be volatile."
 ---
 
 ## Short answer

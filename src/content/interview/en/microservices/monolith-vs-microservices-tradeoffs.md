@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, monolith, architecture]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, strangler-fig-monolith-migration, sync-vs-async-service-communication]
+quiz:
+  question: "A 5-dev startup with one product and low load wants microservices because it sounds more modern. Best advice?"
+  options:
+    - "Split from day one, because splitting later is much harder"
+    - "Split by technical layer: one controller service, one DB service"
+    - "Split into services but share one DB to keep transactions"
+    - "Keep a modular monolith; split for many teams or different scaling"
+  answer: 3
+  why: "Microservices trade code complexity for distributed complexity; the reasons to split are organizational (teams needing independent deploys) or different scaling needs. Splitting by layer or sharing a DB just builds a distributed monolith."
 ---
 
 ## Short answer

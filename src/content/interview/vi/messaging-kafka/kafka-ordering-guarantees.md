@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, ordering]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, kafka-vi-sao-nhanh-va-ben]
 related: [kafka-message-key-partitioning, kafka-producer-no-message-loss-config, kafka-poison-pill-retry-dlq]
+quiz:
+  question: "Event `Created`, `Paid`, `Shipped` của một đơn phải đúng thứ tự. Producer đang gửi không key vào topic 10 partition. Cách sửa cốt lõi là gì?"
+  options:
+    - "Dùng `orderId` làm key để mọi event của đơn vào cùng partition"
+    - "Thêm consumer để xử lý kịp trước khi event bị lệch"
+    - "Bật `acks=all` để Kafka giữ thứ tự trên toàn topic"
+    - "Giảm `linger.ms` về 0 để gửi ngay đúng thứ tự"
+  answer: 0
+  why: "Kafka chỉ giữ thứ tự trong một partition; không key thì event của một đơn rải ra nhiều partition. `acks=all` là độ bền, Kafka không có thứ tự trên toàn topic."
 ---
 
 ## Trả lời ngắn

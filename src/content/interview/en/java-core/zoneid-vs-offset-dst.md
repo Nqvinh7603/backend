@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system, future-appointments-timezone-recurring]
+quiz:
+  question: "A `ZonedDateTime` at 10:00 in `Europe/Paris`, just before the spring-forward night (a 23-hour day). What do `plusDays(1)` and `plus(Duration.ofHours(24))` give?"
+  options:
+    - "Both give 10:00 the next day"
+    - "`plusDays(1)` gives 10:00, adding 24 hours gives 11:00"
+    - "`plusDays(1)` gives 11:00, adding 24 hours gives 10:00"
+    - "Both give 11:00 the next day"
+  answer: 1
+  why: "`plusDays` is calendar-based, so it keeps the 10:00 wall-clock time. A `Duration` is 24 physical hours, and the clock jumps forward an hour that night, so it lands on 11:00."
 ---
 
 ## Short answer

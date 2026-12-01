@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [lazy-loading, osiv, spring-boot]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2, loi-thuong-gap-spring-boot-va-cach-debug]
 related: [jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "Tắt OSIV xong, API trả `Order` gặp `LazyInitializationException` ở `items`. Cách sửa đúng là gì?"
+  options:
+    - "Load đủ `items` trong service bằng `JOIN FETCH` rồi map sang DTO"
+    - "Đổi `items` sang `FetchType.EAGER`"
+    - "Bật `hibernate.enable_lazy_load_no_trans`"
+    - "Bật lại `spring.jpa.open-in-view` cho endpoint đó"
+  answer: 0
+  why: "Sửa đúng là nạp đủ dữ liệu trong transaction. EAGER gây N+1 ở mọi chỗ, còn `enable_lazy_load_no_trans` và OSIV chỉ che lỗi bằng query ẩn ngoài transaction."
 ---
 
 ## Trả lời ngắn

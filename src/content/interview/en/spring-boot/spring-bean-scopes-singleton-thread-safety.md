@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean-scope, singleton, thread-safety]
 posts: [ioc-va-dependency-injection]
 related: [spring-bean-lifecycle-beanpostprocessor, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "A singleton `@Service` keeps `private User currentUser`, set at the start of every request. What happens under concurrent requests?"
+  options:
+    - "Nothing: Spring creates a separate instance per request"
+    - "Requests overwrite each other's field: one shared instance, so a race condition"
+    - "Spring synchronizes every method of a singleton bean, so it is only slower"
+    - "Startup fails because singleton beans may not have fields"
+  answer: 1
+  why: "A singleton is one instance shared by every thread, and Spring adds no locking. Request state belongs in parameters or local variables."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache-aside, hit-rate]
 posts: [cache-aside-va-invalidation]
 related: [cache-write-strategies, cache-invalidation-delete-vs-update, cache-db-consistency-race, spring-cache-cacheable-redis]
+quiz:
+  question: "Một service nhận 10.000 QPS đọc qua cache-aside. Hit rate tụt từ 99% xuống 95%. Tải đọc dồn xuống DB thay đổi thế nào?"
+  options:
+    - "Tăng khoảng 4%, vì hit rate chỉ giảm 4 điểm"
+    - "Không đổi, vì DB chỉ gánh tải ghi"
+    - "Tăng gấp 5, từ khoảng 100 lên 500 QPS"
+    - "Tăng gấp đôi, vì miss phải đọc DB rồi ghi cache"
+  answer: 2
+  why: "Tải DB = QPS × (1 − hit rate): 10.000 × 1% = 100 lên 10.000 × 5% = 500. Hit rate giảm vài điểm nghe nhỏ, nhưng phần miss tăng gấp 5."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [spring, transactional, aop]
 posts: [orm-va-jpa-phan-2, ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor]
 related: [transactional-propagation-requires-new-nested, lost-update-write-skew-serializable, long-transaction-harm-idle-in-transaction]
+quiz:
+  question: "Cấu hình mặc định: method `@Transactional` ghi 2 dòng rồi ném `IOException` (checked exception) ra ngoài. Hai dòng đó thế nào?"
+  options:
+    - "Bị rollback, vì mọi exception đều làm rollback"
+    - "Được commit, vì mặc định chỉ rollback với `RuntimeException` và `Error`"
+    - "Bị rollback, nhưng chỉ khi method là `public`"
+    - "Treo transaction tới khi hết timeout rồi rollback"
+  answer: 1
+  why: "Mặc định Spring chỉ rollback với unchecked exception (`RuntimeException`, `Error`); checked exception vẫn commit trừ khi khai báo `rollbackFor = Exception.class`."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [factory, creational-pattern, spring]
 posts: [adapter-va-factory-pattern]
 related: [static-factory-vs-builder, strategy-pattern-spring]
+quiz:
+  question: "A factory picks a `PaymentProvider` by key with a `switch` that has `default -> new NoopProvider()`. In review, what is the main issue?"
+  options:
+    - "It should become an Abstract Factory since there are many providers"
+    - "A wrong key is silently swallowed; fail fast and validate at startup"
+    - "`switch` is slower than a `Map`, which hurts performance noticeably"
+    - "A factory must be a subclass overriding a create method, not use keys"
+  answer: 1
+  why: "A silent `default` turns a bad key into a provider that does nothing, so the bug surfaces very late. Abstract Factory is for a family of related products, not this case."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [thread, lifecycle]
 posts: [thread-va-concurrency-co-ban]
 related: [process-vs-thread-java, synchronized-how-it-works, interruptedexception-handling]
+quiz:
+  question: "You call `t.run()` instead of `t.start()` on a freshly created `Thread`. What happens?"
+  options:
+    - "The code runs synchronously on the current thread; no new thread"
+    - "Exactly the same as `start()`, just an older way to call it"
+    - "It throws `IllegalThreadStateException` because the thread is not started"
+    - "It creates a new OS thread but skips the `NEW` state"
+  answer: 0
+  why: "Only `start()` creates an OS thread and calls `run()` on it; calling `run()` directly is a plain method call. `IllegalThreadStateException` is what you get from calling `start()` twice."
 ---
 
 ## Short answer

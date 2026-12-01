@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [test-pyramid, unit-test, integration-test]
 posts: [unit-test-junit-5-va-mockito]
 related: [mock-stub-spy-mockito, testcontainers-vs-h2-integration-tests, test-coverage-vs-test-quality]
+quiz:
+  question: "Service gọi SDK thanh toán của bên thứ ba. Theo nguyên tắc không mock thứ bạn không sở hữu, nên test thế nào?"
+  options:
+    - "Mock thẳng các class của SDK trong mọi unit test"
+    - "Gọi sandbox thật của nhà cung cấp trong mọi unit test"
+    - "Bỏ qua, vì bên thứ ba đã tự test SDK của họ"
+    - "Bọc SDK sau interface của mình, test adapter bằng WireMock"
+  answer: 3
+  why: "Mock SDK trực tiếp chỉ kiểm giả định của bạn về nó và vỡ khi SDK đổi. Bọc sau interface thì logic nghiệp vụ mock interface đó, còn adapter được test với HTTP thật qua WireMock hoặc contract test."
 ---
 
 ## Trả lời ngắn

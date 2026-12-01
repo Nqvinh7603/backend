@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [ttl, eviction, lru, lfu]
 posts: [redis-ben-trong-vi-sao-nhanh, su-co-cache-avalanche-breakdown-penetration]
 related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replication-sentinel-cluster, cache-ttl-too-short-too-long]
+quiz:
+  question: "Redis is used as a cache, hits `maxmemory`, and `maxmemory-policy` is still the default. What happens to a new `SET`?"
+  options:
+    - "It is rejected with an OOM error, since the default is `noeviction`"
+    - "It succeeds, Redis evicts the least recently used key"
+    - "It succeeds, Redis evicts the keys closest to expiry first"
+    - "It succeeds, Redis spills the overflow to disk"
+  answer: 0
+  why: "The default `maxmemory-policy` is `noeviction`: writes fail when memory is full. A cache must set `allkeys-lru` or `allkeys-lfu` itself; Redis never spills to disk."
 ---
 
 ## Short answer

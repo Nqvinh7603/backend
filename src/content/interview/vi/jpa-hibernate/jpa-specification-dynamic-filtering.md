@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [jpa, specification, spring-data, filtering]
 posts: [phan-trang-va-loc-dong-jpa-specification, gio-hang-va-dat-hang-spring]
 related: [spring-data-pagination-pageable, slow-search-pagination-large-table, jpa-lazyinitializationexception-osiv]
+quiz:
+  question: "Màn hình tìm sản phẩm có 5 bộ lọc tuỳ chọn, người dùng bật tắt tuỳ ý. Cách khai báo truy vấn nào hợp nhất?"
+  options:
+    - "Mỗi tổ hợp bộ lọc viết một query method `findBy...`"
+    - "Mỗi điều kiện một `Specification`, trả `null` khi không lọc, ghép bằng `and`"
+    - "Một `@Query` JPQL nối chuỗi điều kiện theo input"
+    - "Một derived query đủ 5 điều kiện, truyền `null` để bỏ qua"
+  answer: 1
+  why: "`Specification` ghép điều kiện lúc runtime và `null` nghĩa là bỏ qua. Query method cần 2^5 method, nối chuỗi vào JPQL dễ dính injection, còn derived query coi `null` là `IS NULL` chứ không bỏ qua."
 ---
 
 ## Trả lời ngắn

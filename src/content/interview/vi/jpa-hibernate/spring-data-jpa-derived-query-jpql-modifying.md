@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [spring-data-jpa, jpql, query]
 posts: [orm-va-jpa-phan-2, orm-va-jpa]
 related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "Trong một transaction, bạn load `Product p`, rồi chạy `@Modifying` `update Product set price = 0`. Đọc lại `p.getPrice()` thấy gì?"
+  options:
+    - "0, vì bulk update tự cập nhật các entity managed"
+    - "Lỗi vì `p` đang managed nên không bulk update được"
+    - "Giá cũ: bulk update bỏ qua persistence context"
+    - "0, nhưng chỉ khi entity có `@Version`"
+  answer: 2
+  why: "Bulk update chạy SQL thẳng xuống DB, không đụng entity trong context nên `p` giữ giá trị cũ. Dùng `clearAutomatically = true` hoặc load lại nếu cần giá trị mới."
 ---
 
 ## Trả lời ngắn

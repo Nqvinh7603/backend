@@ -7,6 +7,15 @@ subtopic: reflection-annotations
 tags: [reflection, framework]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "Every request, code calls `getDeclaredMethod(...)` and then `invoke`. What mainly cuts the cost?"
+  options:
+    - "Cache the `Method` once, since lookup is the expensive part"
+    - "Call `setAccessible(false)` before every `invoke`"
+    - "Call `Class.forName` each time instead of keeping the `Class`"
+    - "Nothing: `invoke` is always thousands of times slower"
+  answer: 0
+  why: "Reflection's main cost is lookup; cache the `Method`/`Field` once and reuse it. After JIT warm-up, `invoke` is only a few times slower than a direct call, not thousands."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-as-judge, llm-evaluation, bias, calibration]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, prompt-regression-ci-gate-and-model-alias, llm-prompt-content-logging-pii]
+quiz:
+  question: "You want to use an LLM-as-judge as a merge gate. What must you do before trusting it?"
+  options:
+    - "Use the same model that generates answers as the judge, for consistency"
+    - "Have people label 50–100 answers and measure agreement with the judge"
+    - "Have the judge score on a 1–10 scale for more nuance"
+    - "Point the judge at the latest model alias so it is always the best"
+  answer: 1
+  why: "A judge is only trustworthy after calibration against human labels (below roughly 80% agreement, fix the rubric). A judge from the same model family favors its own answers, and the judge version must be pinned, not an alias."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, fetch, pull, rebase]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-object-model-commit-branch, git-reset-revert-reflog-undo]
+quiz:
+  question: "Bạn đang sửa dở vài file và muốn xem đồng nghiệp đã push gì lên `main` mà không đụng tới nhánh của mình. Dùng gì?"
+  options:
+    - "`git fetch`, rồi xem `git log HEAD..origin/main`"
+    - "`git pull`, vì nó chỉ tải về chứ không tích hợp"
+    - "`git clone` lại repo vào thư mục hiện tại"
+    - "`git pull --rebase`, vì rebase không đổi nhánh local"
+  answer: 0
+  why: "`fetch` chỉ cập nhật `origin/main`, không đụng nhánh hay file đang sửa. `pull` là fetch + merge (hoặc rebase với `--rebase`), nên nó tích hợp vào nhánh hiện tại."
 ---
 
 ## Trả lời ngắn

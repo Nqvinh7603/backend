@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, query-optimization, explain]
 posts: [explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan, bai-tap-sql-join-group-by]
 related: [how-database-index-works-btree, composite-index-leftmost-prefix, planner-row-estimate-statistics]
+quiz:
+  question: "Có index trên `created_at`, nhưng `WHERE DATE(created_at) = '2024-05-01'` vẫn Seq Scan. Viết lại thế nào?"
+  options:
+    - "Giữ nguyên điều kiện, thêm `ORDER BY created_at` để ép planner"
+    - "`WHERE created_at = '2024-05-01'`"
+    - "`WHERE CAST(created_at AS DATE) = '2024-05-01'`"
+    - "`WHERE created_at >= '2024-05-01' AND created_at < '2024-05-02'`"
+  answer: 3
+  why: "Bọc hàm quanh cột làm index trên cột gốc không dùng được; viết thành khoảng trên chính cột thì seek được. `CAST` cũng là bọc hàm, còn so `=` với một ngày chỉ khớp đúng thời điểm 00:00."
 ---
 
 ## Trả lời ngắn

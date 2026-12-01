@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [clean-code, naming, readability]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien, clean-code-loi-boundary-va-refactor]
 related: [code-complexity-and-dry, clean-exception-handling-business-errors, refactoring-legacy-code-safely]
+quiz:
+  question: "`boolean saveAndCheckValid(User u)` both writes to the DB and returns a validation result. Per clean code, what is the main problem?"
+  options:
+    - "It mixes command and query: a function should do one or the other"
+    - "The name is too long; shorten it to `save`"
+    - "It lacks comments describing what each line does"
+    - "It should return `Boolean` instead of `boolean` for clarity"
+  answer: 0
+  why: "A function is either a command (changes state) or a query (returns data), not both. Comments that restate what code does do not help; comments should explain why."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]
 related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-rotation]
+quiz:
+  question: "A webhook sends `sha256(secret + body)` so the receiver can verify it. What is the problem and what should be used?"
+  options:
+    - "No problem, SHA-256 is strong so prefixing a secret is safe"
+    - "Homemade schemes fall to length extension; use standard HMAC, compare in constant time"
+    - "Switch to MD5 to be faster with large bodies"
+    - "HTTPS alone is enough, so the signature can go"
+  answer: 1
+  why: "`sha256(secret + message)` is open to a length extension attack: knowing the hash lets you append data without the secret. HMAC is immune; HTTPS only protects the transport, not the message itself."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: communication
 tags: [spring-cloud, config-server, configuration]
 posts: [spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gateway]
+quiz:
+  question: "You need to change one config threshold for 50 running instances through Spring Cloud Config. What is the safest way?"
+  options:
+    - "Edit it directly on the Config Server and broadcast via Bus to all at once"
+    - "Change it via reviewed Git, `@Validated`, and canary refresh in waves"
+    - "SSH into each machine, edit `application.yml`, then restart gradually"
+    - "Put every bean in `@RefreshScope` so a refresh can never fail"
+  answer: 1
+  why: "Reviewed Git, validation and refreshing in waves mean a bad value hits only a few instances and can be rolled back. Broadcasting to all at once pushes a bad value to all 50 instances in one go."
 ---
 
 ## Short answer

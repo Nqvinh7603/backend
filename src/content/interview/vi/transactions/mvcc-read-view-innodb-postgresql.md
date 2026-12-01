@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [mvcc, innodb, postgresql, vacuum]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking]
 related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transaction, acid-transaction-properties]
+quiz:
+  question: "InnoDB, REPEATABLE READ: A `BEGIN` nhưng chưa chạy câu nào. B commit một thay đổi. Sau đó A mới `SELECT`. A thấy gì, vì sao?"
+  options:
+    - "Không thấy, vì read view được tạo lúc `BEGIN`"
+    - "Không thấy, vì RR chỉ thấy dữ liệu trước khi A bắt đầu"
+    - "Thấy, vì read view chỉ được tạo ở câu SELECT đầu tiên"
+    - "Thấy, vì ở RR mỗi câu SELECT tạo một read view mới"
+  answer: 2
+  why: "Ở InnoDB, `BEGIN` chưa tạo read view; read view tạo ở câu SELECT đầu tiên rồi dùng suốt transaction. Mỗi câu một read view mới là hành vi của READ COMMITTED, không phải REPEATABLE READ."
 ---
 
 ## Trả lời ngắn

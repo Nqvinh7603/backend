@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-types, schema]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]
+quiz:
+  question: "Cột giá tiền khai báo `DOUBLE`, Java dùng `double`. Vấn đề là gì?"
+  options:
+    - "Không sao nếu làm tròn 2 chữ số khi hiển thị"
+    - "Số thực nhị phân không biểu diễn chính xác 0.1, cộng dồn sẽ lệch tiền"
+    - "Chỉ chậm hơn `DECIMAL`, kết quả tính vẫn chính xác"
+    - "`DOUBLE` không lưu được số âm nên không hoàn tiền được"
+  answer: 1
+  why: "`DOUBLE` là số thực nhị phân, nhiều số thập phân như 0.1 chỉ là xấp xỉ, sai số tích luỹ qua phép tính. Làm tròn khi hiển thị không sửa được tổng đã sai; dùng `DECIMAL` + `BigDecimal`."
 ---
 
 ## Trả lời ngắn

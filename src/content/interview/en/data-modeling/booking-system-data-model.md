@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homestay-booking-prevent-double-booking, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "A guest books a room at 1,000,000 VND; a week later the hotel raises the price to 1,200,000. Which price should the booking show, and how is it stored?"
+  options:
+    - "1,200,000: join to the current price table so data is always fresh"
+    - "1,000,000, recomputed from the current price minus the difference"
+    - "1,200,000, with a trigger updating every booking when prices change"
+    - "1,000,000: the booking stores a snapshot of the price at booking time on its row"
+  answer: 3
+  why: "The price at booking time is a historical fact of the booking and must be snapshotted. Joining to the current price makes old invoices change whenever the hotel edits prices."
 ---
 
 ## Short answer

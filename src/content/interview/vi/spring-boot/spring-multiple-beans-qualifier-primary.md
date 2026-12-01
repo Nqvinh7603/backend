@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [di, qualifier, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency]
+quiz:
+  question: "`SmsSender` có `@Primary` và `EmailSender`, cả hai implement `Sender`. Một constructor nhận `Sender` có `@Qualifier` trỏ tới `emailSender`. Bean nào được inject?"
+  options:
+    - "`SmsSender`, vì `@Primary` luôn được ưu tiên"
+    - "Lỗi `NoUniqueBeanDefinitionException` vì hai chỉ dẫn mâu thuẫn"
+    - "`EmailSender`, vì `@Qualifier` thắng `@Primary`"
+    - "Bean nào được đăng ký trước thì được chọn"
+  answer: 2
+  why: "`@Primary` chỉ là mặc định khi caller không chỉ rõ; `@Qualifier` là caller chọn cụ thể nên thắng. Không có mâu thuẫn nào nên cũng không lỗi."
 ---
 
 ## Trả lời ngắn

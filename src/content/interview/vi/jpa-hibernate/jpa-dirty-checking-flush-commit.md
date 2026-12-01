@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [dirty-checking, flush, transaction]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2]
 related: [jpa-entity-states-persist-merge, jpa-persistence-context-first-level-cache]
+quiz:
+  question: "Trong method `@Transactional`, bạn `findById` một `User`, gọi `setName(...)` và không gọi `save()`. Khi transaction commit thì sao?"
+  options:
+    - "Hibernate tự sinh UPDATE lúc flush vì entity đang managed"
+    - "Không có gì xảy ra, thiếu `save()` nên thay đổi bị bỏ"
+    - "Lỗi vì sửa entity mà chưa gọi `merge()`"
+    - "UPDATE đã chạy ngay lúc gọi setter, trước cả commit"
+  answer: 0
+  why: "Entity managed được so với snapshot lúc flush (trước commit) và Hibernate tự sinh UPDATE. Setter chỉ đổi object trong bộ nhớ; SQL đi xuống lúc flush, không phải lúc set."
 ---
 
 ## Trả lời ngắn

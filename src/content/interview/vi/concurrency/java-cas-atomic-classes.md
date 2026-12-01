@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]
 related: [java-race-condition, volatile-happens-before, synchronized-vs-reentrantlock]
+quiz:
+  question: "Field `volatile int count`; hai thread, mỗi thread gọi `count++` 1000 lần. Kết quả cuối cùng?"
+  options:
+    - "Luôn 2000, vì `volatile` cho mọi thread thấy giá trị mới nhất"
+    - "Có thể nhỏ hơn 2000; cần `AtomicInteger.incrementAndGet()`"
+    - "Luôn 2000, vì `count++` trên `int` là một lệnh CPU nguyên tử"
+    - "Ném `ConcurrentModificationException` khi hai thread cùng ghi"
+  answer: 1
+  why: "`volatile` chỉ cho visibility; `count++` vẫn là đọc–cộng–ghi nên hai thread có thể làm mất lần tăng. Class Atomic dùng vòng CAS để cả bước đọc–sửa–ghi là nguyên tử."
 ---
 
 ## Trả lời ngắn

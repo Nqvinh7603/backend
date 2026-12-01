@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [long-transaction, autocommit, connection-pool]
 posts: [transaction-gay-hai-va-cach-tim, transaction-ben-trong-mvcc-undo-log, orm-va-jpa]
 related: [mvcc-read-view-innodb-postgresql, long-transaction-incident-timeouts, transactional-propagation-requires-new-nested]
+quiz:
+  question: "A pool of 10 connections; each transaction holds its connection for 1 second because it makes an HTTP call inside. Roughly how many requests/s can the service handle?"
+  options:
+    - "About 1,000, since the DB runs the SQL in a few ms"
+    - "About 10, since each connection is held for the full second"
+    - "About 100, if you switch to virtual threads"
+    - "Unlimited; the connection is idle while waiting on HTTP"
+  answer: 1
+  why: "Throughput ≈ connections / hold time = 10 / 1 s. During the HTTP call the transaction still holds the connection, so fast SQL or virtual threads do not help; move the I/O outside the transaction."
 ---
 
 ## Short answer

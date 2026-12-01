@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
+quiz:
+  question: "A developer renames entity field `fullName` to `displayName`, and production uses `ddl-auto=update`. What happens after deploy?"
+  options:
+    - "Hibernate renames the column and keeps the data"
+    - "Hibernate drops the old column and creates an empty new one"
+    - "The app fails to start because the schema differs from the entity"
+    - "An empty `display_name` column is added; the old one stays, no data moves"
+  answer: 3
+  why: "`update` only adds: no renames, no drops, no data migration. Failing on mismatch is what `validate` does; renaming a column has to go through a Flyway/Liquibase migration."
 ---
 
 ## Short answer

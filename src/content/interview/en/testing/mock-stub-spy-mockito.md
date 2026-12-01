@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [mockito, mock, test-double]
 posts: [unit-test-junit-5-va-mockito]
 related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slice-tests]
+quiz:
+  question: "`list` is an empty `spy(new ArrayList<String>())`. The line `when(list.get(0)).thenReturn(item)` throws `IndexOutOfBoundsException`. Why, and what is the fix?"
+  options:
+    - "Spies cannot be stubbed; switch to `mock()`"
+    - "`@ExtendWith(MockitoExtension.class)` is missing, so stubbing is off"
+    - "The list is empty, so index 0 can never be stubbed"
+    - "`when` calls the real `get(0)`; use `doReturn(item).when(list).get(0)`"
+  answer: 3
+  why: "A spy calls real code by default, so `when(list.get(0))` runs the real `get` before stubbing can happen. `doReturn(...).when(...)` registers the stub without calling the real method."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
+quiz:
+  question: "The PM wants the MVP a month earlier and sees architecture as wasted cost. Which answer does the page recommend?"
+  options:
+    - "Offer options that trade scope or resources, with risks, and let the PM choose"
+    - "Agree, then quietly cut some tests to hit the date"
+    - "Refuse, because the architecture is not ready for an MVP"
+    - "Agree, and have the team work overtime to keep full scope"
+  answer: 0
+  why: "Shipping earlier means trading something else, and the PM decides once the consequences are clear. Quietly cutting tests hides risk from the decision maker; a flat refusal offers no options."
 ---
 
 ## Short answer

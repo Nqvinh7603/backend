@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [ledger, money, data-modeling]
 posts: [dat-ve-may-bay-booking-ledger-lich-su]
 related: [concurrent-seat-booking-no-double-sell, optimistic-locking-version-column]
+quiz:
+  question: "Một bút toán trong sổ cái ghi sai số tiền. Sửa thế nào cho đúng?"
+  options:
+    - "`UPDATE` số tiền của bút toán đó cho đúng"
+    - "`DELETE` bút toán sai và tính lại cột số dư"
+    - "Sửa cột `balance` của tài khoản, giữ nguyên bút toán"
+    - "Ghi một giao dịch đảo bù lại, rồi ghi giao dịch đúng"
+  answer: 3
+  why: "Bút toán chỉ thêm, không sửa, để giữ lịch sử kiểm toán; sai thì ghi giao dịch đảo. Sửa hay xoá tại chỗ làm mất dấu vết và có thể phá bất biến tổng bằng 0."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, cohesion, coupling, design-principles]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, monolith-vs-microservices-tradeoffs, ddd-bounded-context-integration]
+quiz:
+  question: "A team made one service per DB table; now one feature means changing and deploying 5 services together. What does this signal?"
+  options:
+    - "Good design: the smaller the service, the more microservice it is"
+    - "A distributed monolith: split by table instead of by business capability"
+    - "Normal, just add one pipeline that deploys all 5 together"
+    - "Missing circuit breakers is why the 5 services depend on each other"
+  answer: 1
+  why: "A service should own one business capability; splitting by table spreads one feature across many services and loses independent deploys. Circuit breakers stop failures spreading, they do not fix wrong boundaries."
 ---
 
 ## Short answer

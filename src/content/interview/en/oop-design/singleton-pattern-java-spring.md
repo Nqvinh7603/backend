@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]
 related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization, spring-bean-scopes-singleton-thread-safety]
+quiz:
+  question: "Which singleton style resists both reflection and a second instance via deserialization, with no extra code?"
+  options:
+    - "Double-checked locking with a `volatile` field"
+    - "An enum singleton (`enum Config { INSTANCE }`)"
+    - "A lazy holder class with a `static final` field"
+    - "Marking the class as a Spring `@Component`"
+  answer: 1
+  why: "The JVM guarantees an enum resists reflection and serialization. Holder and double-checked locking are thread-safe but can still be broken those two ways; a Spring singleton is just one bean per container."
 ---
 
 ## Short answer

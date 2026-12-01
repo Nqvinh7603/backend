@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [rate-limiting, redis, system-design]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]
+quiz:
+  question: "Two gateways both `GET rl:key`, see 1 token left, then each `SET`s the count minus 1. What is the correct fix?"
+  options:
+    - "Use a pipeline to send `GET` and `SET` in one round-trip"
+    - "Combine read, check and decrement in one atomic Lua script"
+    - "Read from a replica to take load off the master"
+    - "Raise the Redis timeout so the two commands do not overlap"
+  answer: 1
+  why: "Lua runs atomically on the server, so nothing gets between the read and the write. A pipeline only saves round-trips; another client's commands can still slip in between `GET` and `SET`."
 ---
 
 ## Short answer

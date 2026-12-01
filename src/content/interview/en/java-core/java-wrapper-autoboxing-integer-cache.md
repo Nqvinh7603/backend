@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [wrapper, autoboxing]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]
 related: [java-primitive-types-and-default-values, java-double-equals-vs-equals, bigdecimal-money-floating-point]
+quiz:
+  question: "`Integer a = 127, b = 127; Integer c = 128, d = 128;` What do `a == b` and `c == d` give (default settings)?"
+  options:
+    - "`true` and `true`"
+    - "`false` and `false`"
+    - "`true` and `false`"
+    - "`false` and `true`"
+  answer: 2
+  why: "Autoboxing calls `Integer.valueOf`, which caches -128..127, so `a` and `b` are the same object. 128 is outside the cache, giving two objects; compare wrapper values with `equals`."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, troubleshooting, explain]
 posts: [database-phan-3, sql-chay-the-nao-va-execution-plan]
 related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fast-in-psql-slow-in-java]
+quiz:
+  question: "Một API đột nhiên chậm. Bước đầu tiên hợp lý nhất khi điều tra phần SQL là gì?"
+  options:
+    - "Thêm index cho mọi cột trong `WHERE` của các query liên quan"
+    - "Xem trace để chắc thời gian nằm ở DB, không phải ở pool hay code"
+    - "Tăng kích thước connection pool rồi theo dõi tiếp"
+    - "Chạy `VACUUM FULL` cho mọi bảng mà API đó đọc"
+  answer: 1
+  why: "Trace trước để biết chậm ở DB, chờ pool hay code; sau đó mới kiểm N+1 và đọc `EXPLAIN (ANALYZE, BUFFERS)`. Thêm index hay tăng pool khi chưa biết nguyên nhân là đoán mò, có thể làm tệ hơn."
 ---
 
 ## Trả lời ngắn

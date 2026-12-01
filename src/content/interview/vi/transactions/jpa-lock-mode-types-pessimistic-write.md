@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [jpa, lock-mode, distributed-lock]
 posts: [optimistic-va-pessimistic-locking]
 related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, lost-update-write-skew-serializable]
+quiz:
+  question: "Đường code A đọc số dư bằng `PESSIMISTIC_WRITE` rồi sửa; đường code B đọc bằng `findById` thường rồi sửa. Có an toàn không?"
+  options:
+    - "An toàn: `FOR UPDATE` chặn mọi câu đọc khác tới dòng đó"
+    - "An toàn, vì Hibernate tự khoá mọi lần đọc trong transaction"
+    - "Không: SELECT thường không bị `FOR UPDATE` chặn, vẫn có lost update"
+    - "Không, vì `PESSIMISTIC_WRITE` chỉ khoá trong bộ nhớ Hibernate"
+  answer: 2
+  why: "`FOR UPDATE` không chặn đọc snapshot qua MVCC, nên đường B vẫn đọc giá trị cũ rồi ghi đè. Mọi đường code tranh chấp đều phải đọc có khoá; `PESSIMISTIC_WRITE` là khoá thật ở database, không phải trong bộ nhớ."
 ---
 
 ## Trả lời ngắn

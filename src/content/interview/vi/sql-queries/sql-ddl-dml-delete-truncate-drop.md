@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [sql-basics, ddl]
 posts: [database, bai-tap-sql-e-learning]
 related: [primary-key-vs-unique-key, database-constraints-vs-app-validation]
+quiz:
+  question: "Cần xoá sạch dữ liệu bảng log, giữ nguyên cấu trúc bảng, càng nhanh càng tốt. Lệnh nào hợp, và nó thuộc nhóm nào?"
+  options:
+    - "`TRUNCATE`, thuộc DDL"
+    - "`TRUNCATE`, thuộc DML"
+    - "`DELETE` không có `WHERE`, thuộc DDL"
+    - "`DROP TABLE`, thuộc DDL"
+  answer: 0
+  why: "`TRUNCATE` xoá sạch dữ liệu mà giữ bảng, nhanh vì không xoá từng dòng, và được xếp vào DDL. `DELETE` là DML, xoá từng dòng nên chậm; `DROP` xoá luôn cả bảng."
 ---
 
 ## Trả lời ngắn

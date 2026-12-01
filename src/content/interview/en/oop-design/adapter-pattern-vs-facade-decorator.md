@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]
 related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory, proxy-vs-decorator-pattern]
+quiz:
+  question: "An adapter calls a payment gateway API and times out. Which payment result should the adapter return?"
+  options:
+    - "FAILED, so the client can retry the payment right away"
+    - "UNKNOWN, then reconcile the transaction status before deciding"
+    - "SUCCESS, because timeouts usually happen after the gateway charged"
+    - "Throw the vendor SDK exception straight up to the business layer"
+  answer: 1
+  why: "A timeout does not tell you whether the gateway charged, so it is UNKNOWN and needs reconciliation. Treating it as FAILED and retrying can charge the customer twice."
 ---
 
 ## Short answer

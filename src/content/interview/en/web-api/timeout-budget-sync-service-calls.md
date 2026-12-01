@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api, timeout-retry-backoff-jitter]
+quiz:
+  question: "A chain of 4 services calls synchronously, and each layer tries up to 3 times on error. If the bottom service is slow, how many calls can it get for one request?"
+  options:
+    - "12 calls"
+    - "81 calls"
+    - "4 calls"
+    - "3 calls"
+  answer: 1
+  why: "Retries multiply through the layers: 3 × 3 × 3 × 3 = 81, not added up to 12. So retry at exactly one layer, with backoff and jitter."
 ---
 
 ## Short answer

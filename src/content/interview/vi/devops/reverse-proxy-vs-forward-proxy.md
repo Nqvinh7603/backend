@@ -7,6 +7,15 @@ subtopic: proxy
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]
 related: [nginx-in-front-of-spring-boot]
+quiz:
+  question: "Backend sau nhiều lớp proxy cần IP client thật từ header `X-Forwarded-For`. Đọc thế nào là đúng?"
+  options:
+    - "Lấy phần tử đầu tiên bên trái, vì đó luôn là IP client"
+    - "Đọc từ phải sang, bỏ IP các proxy tin cậy, lấy cái kế tiếp"
+    - "Lấy địa chỉ của kết nối TCP, vì header không đáng tin"
+    - "Lấy phần tử cuối cùng bên phải, vì nó được ghi mới nhất"
+  answer: 1
+  why: "Mỗi proxy nối IP vào cuối, nên phần bên phải do proxy của bạn ghi, còn phần tử đầu do client gửi và giả mạo được. Địa chỉ kết nối TCP chỉ là IP của proxy gần nhất."
 ---
 
 ## Trả lời ngắn

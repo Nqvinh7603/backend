@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [load-balancer, health-check, sticky-session]
 posts: [nguyen-tac-scalability-performance-availability, reverse-proxy-nginx-routing]
 related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eureka-vs-kubernetes]
+quiz:
+  question: "Requests vary widely in processing time, from a few ms to several seconds. Which balancing algorithm fits better than round robin?"
+  options:
+    - "Hash by IP so each client sticks to one server"
+    - "Round robin with cookie-based sticky sessions"
+    - "Least connections: pick the server with the fewest in flight"
+    - "Always send to the first healthy server in the list"
+  answer: 2
+  why: "Round robin spreads request counts, not load, so servers stuck with long requests pile up. Least connections looks at what is in flight; hashing and sticky sessions only pin a client to one machine."
 ---
 
 ## Short answer

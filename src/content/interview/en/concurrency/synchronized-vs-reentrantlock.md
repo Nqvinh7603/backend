@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [lock, reentrantlock, synchronized]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-virtual-threads]
+quiz:
+  question: "You must wait at most 100 ms for a lock, then give up and return an error. What do you use?"
+  options:
+    - "`synchronized`, since the JVM expires locks after a while"
+    - "`ReentrantLock.tryLock(100, MILLISECONDS)`, with `unlock()` in `finally`"
+    - "A `StampedLock` optimistic read, since it never blocks anyone"
+    - "`ReadWriteLock`, upgrading the read lock to a write lock when needed"
+  answer: 1
+  why: "`synchronized` waits forever with no timeout; `ReentrantLock` has `tryLock` with a timeout. `ReadWriteLock` cannot upgrade read to write, and an optimistic read is not a lock for writing."
 ---
 
 ## Short answer

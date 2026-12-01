@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [multi-tenant, saas, data-isolation]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view]
+quiz:
+  question: "SaaS dùng chung bảng, mỗi dòng có `tenant_id`. Rủi ro lớn nhất cần chặn là gì?"
+  options:
+    - "Không có, vì khoá ngoại `tenant_id` tự lọc theo tenant đang đăng nhập"
+    - "Chỉ là noisy neighbor; đặt `tenant_id` cuối khoá chính là giải quyết xong"
+    - "Một truy vấn quên lọc `tenant_id` làm lộ dữ liệu; chặn bằng RLS hoặc filter tự động"
+    - "Schema không đổi được nữa, nên phải chuyển sang database mỗi tenant ngay"
+  answer: 2
+  why: "Chung bảng nghĩa là mọi tenant chỉ cách nhau một điều kiện `WHERE`; quên một lần là lộ dữ liệu. FK không lọc gì cả, và `tenant_id` nên đứng đầu khoá chứ không phải cuối."
 ---
 
 ## Trả lời ngắn

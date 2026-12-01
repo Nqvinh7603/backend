@@ -7,6 +7,15 @@ subtopic: time-data
 tags: [date-time, timezone, scheduling]
 posts: [luu-ngay-gio-trong-database-va-json, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson]
+quiz:
+  question: "A user books an appointment at 9:00 AM on March 10 next year in New York. What should be stored as the source of truth?"
+  options:
+    - "A UTC instant computed at booking time, because UTC never changes"
+    - "Local time with a fixed offset `-05:00` taken at booking time"
+    - "The booker's Vietnam time, converted to New York time on display"
+    - "Local time `09:00` + zone `America/New_York`; the instant is only a derived column"
+  answer: 3
+  why: "Time zone rules can change before the date, and 9:00 must stay 9:00 in New York. An instant or fixed offset computed at booking drifts if tzdata changes or DST applies."
 ---
 
 ## Short answer

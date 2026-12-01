@@ -143,3 +143,29 @@ Trả lời ngắn / Giải thích sâu / Mẹo trả lời) vẫn hiện như c
 URL cũ không chết: `REMOVED_QUESTIONS` trong `apps/web/scripts/build-interview-redirects.mjs` ghi slug cũ → câu đích,
 chạy lại script để sinh `legacy-redirects.json` (proxy 301 cả vi và en). Bỏ thêm câu nào thì ghi vào đó, sửa `related:` của câu khác,
 và trỏ đích trong `apps/web/src/features/progress/legacy-question-map.json` sang câu mới.
+
+## Câu trắc nghiệm `quiz:` (01/12/2026)
+
+Tab **Trắc nghiệm** (`/interview/quiz/`) cho người học tự làm thay vì chỉ đọc (chủ dự án: "làm vậy đỡ chán hơn là đọc").
+Mỗi câu phỏng vấn có đúng một câu trắc nghiệm trong frontmatter, đặt cuối frontmatter (sau `related:`), vi và en dịch 1:1:
+
+```yaml
+quiz:
+  question: "Một `@Service` singleton giữ `private User currentUser` gán ở đầu mỗi request. Chuyện gì xảy ra khi có nhiều request cùng lúc?"
+  options:
+    - "Không sao: Spring tạo một instance riêng cho mỗi request"
+    - "Các request ghi đè field của nhau: một instance dùng chung, nên có race condition"
+    - "Spring tự đồng bộ hoá mọi method của bean singleton nên chỉ chậm hơn"
+    - "Lỗi lúc khởi động vì bean singleton không được có field"
+  answer: 1
+  why: "Singleton là một instance dùng chung cho mọi thread; Spring không tự khoá gì. State của request phải đi qua tham số hoặc biến cục bộ."
+```
+
+- **Hỏi đúng ý chốt** của câu (Trả lời ngắn + 3 ý phải nói), tốt nhất là một tình huống cụ thể hay đoạn code ngắn, không chép lại tên câu.
+  Đáp án phải suy ra được từ nội dung của chính câu đó.
+- **Đúng 4 lựa chọn, đúng một cái đúng.** Ba cái sai là hiểu nhầm phổ biến, nghe hợp lý, nhưng sai rõ ràng (không phải "cũng đúng một phần").
+  Không dùng "Tất cả đều đúng" / "Không đáp án nào". Bốn lựa chọn dài xấp xỉ nhau, cái đúng không được dài nhất một cách lộ liễu.
+- `answer` là vị trí 0–3 của lựa chọn đúng; rải đều vị trí trong một chủ đề (trang có xáo lại, nhưng nội dung cũng không được lệch).
+- `why`: 1–2 câu, nói vì sao đúng và vì sao cái sai hay bị chọn là sai.
+- Giới hạn: câu hỏi ≤ 200 ký tự, mỗi lựa chọn ≤ 140, `why` ≤ 320. Chữ thường, code trong dấu backtick; chuỗi đặt trong nháy kép.
+- `content.test.ts` kiểm: đủ vi/en, đúng 4 lựa chọn khác nhau, `answer` giống nhau ở vi và en, độ dài, và không quá nửa số câu của một chủ đề có đáp án cùng vị trí.

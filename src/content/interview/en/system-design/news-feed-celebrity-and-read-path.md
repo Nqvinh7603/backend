@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
+quiz:
+  question: "A celebrity with 100 million followers posts. How does the hybrid design handle this post?"
+  options:
+    - "Fan out on write into all 100 million followers' inboxes"
+    - "Drop celebrity posts from feeds because they are too costly"
+    - "Write it to the main DB and query the DB on every feed open"
+    - "No fan-out; pull from author cache on read, merge with inbox"
+  answer: 3
+  why: "Fanning out 100 million writes for one post jams the queue for hours, so celebrities are pulled from a recent-posts cache of the author. Querying the main DB on every read cannot stay under 100 ms."
 ---
 
 ## Short answer

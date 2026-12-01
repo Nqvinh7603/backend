@@ -7,6 +7,15 @@ subtopic: observability
 tags: [observability, tracing, metrics, logging]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blue-green-vs-canary-deployment]
+quiz:
+  question: "API thỉnh thoảng chậm đúng 5 giây. Bạn điều tra theo thứ tự nào?"
+  options:
+    - "Log → metric → trace: grep log toàn hệ thống trước"
+    - "Trace → log → metric: mở ngẫu nhiên một trace trước"
+    - "Chỉ cần log, vì log đã có mọi chi tiết cần thiết"
+    - "Metric → trace → log, nối với nhau bằng traceId"
+  answer: 3
+  why: "Metric cho biết có vấn đề không, lớn cỡ nào, từ khi nào; trace chỉ ra span nào mất 5 giây; log theo traceId cho chi tiết. Grep log trước thì chìm trong dữ liệu mà không biết tìm gì."
 ---
 
 ## Trả lời ngắn

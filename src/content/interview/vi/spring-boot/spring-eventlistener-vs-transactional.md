@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [spring, events, transaction, kafka]
 posts: [observer-pattern-va-spring-event]
 related: [observer-pattern-pitfalls, ddd-bounded-context-integration]
+quiz:
+  question: "Trong `placeOrder()` có `@Transactional`, bạn publish một event; listener gửi email. Sau đó transaction rollback. Listener nào đã gửi email?"
+  options:
+    - "`@TransactionalEventListener` mặc định, vì nó chạy ngay khi publish"
+    - "Không cái nào: Spring huỷ event khi transaction rollback"
+    - "Cả hai, vì event đã publish thì không thu hồi được"
+    - "`@EventListener`, vì nó chạy ngay khi publish, trước lúc commit"
+  answer: 3
+  why: "`@EventListener` chạy đồng bộ ngay khi publish nên email đã đi dù dữ liệu rollback. `@TransactionalEventListener` mặc định là `AFTER_COMMIT` nên không chạy khi rollback."
 ---
 
 ## Trả lời ngắn

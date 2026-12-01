@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]
+quiz:
+  question: "`interface Task { void run(); default void log() {} static Task noop() { return () -> {}; } }` có gán lambda cho `Task` được không?"
+  options:
+    - "Được: chỉ có một abstract method, `default` và `static` không tính"
+    - "Không: functional interface không được có method `default`"
+    - "Chỉ được khi gắn thêm `@FunctionalInterface`"
+    - "Không: phải có đúng một method, tính cả `static`"
+  answer: 0
+  why: "Functional interface chỉ cần đúng một abstract method; `default` và `static` có bao nhiêu cũng được. `@FunctionalInterface` chỉ nhờ compiler kiểm tra, không bắt buộc."
 ---
 
 ## Trả lời ngắn

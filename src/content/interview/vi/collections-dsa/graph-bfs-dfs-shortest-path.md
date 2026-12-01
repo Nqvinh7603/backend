@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [graph, bfs, dijkstra]
 posts: [do-thi-va-quy-hoach-dong]
 related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, heap-priorityqueue-top-k]
+quiz:
+  question: "Tìm đường ít bước nhất giữa hai user trong mạng bạn bè (cạnh không trọng số). Chọn thuật toán nào?"
+  options:
+    - "DFS, vì nó đi sâu nên tới đích nhanh hơn"
+    - "Dijkstra là bắt buộc, vì BFS không xử lý được chu trình"
+    - "Bellman-Ford, vì đồ thị bạn bè có chu trình"
+    - "BFS, vì nó duyệt theo từng lớp khoảng cách"
+  answer: 3
+  why: "BFS mở rộng theo lớp nên lần đầu chạm tới đỉnh là qua ít cạnh nhất. DFS đi theo nhánh bất kỳ nên đường đầu tiên tìm thấy không chắc ngắn nhất; BFS có tập đã thăm nên chu trình không phải vấn đề."
 ---
 
 ## Trả lời ngắn

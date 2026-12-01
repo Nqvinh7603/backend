@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [cache-avalanche, cache-stampede, resilience]
 posts: [su-co-cache-avalanche-breakdown-penetration]
 related: [cache-penetration-bloom-filter, redis-ttl-expiration-eviction, multi-level-cache-local-redis]
+quiz:
+  question: "One extremely hot homepage key expires, and thousands of requests miss at once and all query the DB. What is the most on-target fix?"
+  options:
+    - "Let only one request reload (single-flight or a lock); the rest wait or serve the stale copy"
+    - "Add jitter to TTLs so keys expire at different times"
+    - "Cache a null value with a short TTL to stop repeated misses"
+    - "Put a Bloom filter in front of the cache to block DB requests"
+  answer: 0
+  why: "This is breakdown (stampede) of one hot key: collapse the reloads into one. Jitter fixes avalanche (many keys expiring together); null caching and Bloom filters fix penetration."
 ---
 
 ## Short answer

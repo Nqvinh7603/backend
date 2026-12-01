@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]
 related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immutable-class-design]
+quiz:
+  question: "A payment is `Card(number, expiry)`, `BankTransfer(iban)` or `Wallet(provider)`. Why does a sealed interface + records fit better than an enum?"
+  options:
+    - "Each variant has its own data; enum constants are same-shaped singletons"
+    - "Enums cannot be used in an exhaustive `switch` like sealed types"
+    - "Records run faster than enums because they have no `ordinal()`"
+    - "Enums cannot be stored in a DB, while records can"
+  answer: 0
+  why: "Enums fit when every value has the same shape and is a fixed singleton; here each payment carries different data. A switch over an enum is exhaustive too, so that is not the reason."
 ---
 
 ## Short answer

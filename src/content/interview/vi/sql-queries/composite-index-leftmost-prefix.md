@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, composite-index]
 posts: [explain-analyze-postgres-thuc-hanh, database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top-n-per-group]
+quiz:
+  question: "Có index `(a, b, c)`. Câu `WHERE a = 1 AND b > 10 AND c = 5` dùng index thế nào?"
+  options:
+    - "Seek trên cả `a`, `b`, `c`, vì cả ba cột đều có trong `WHERE`"
+    - "Seek theo `a` và khoảng `b`; `c` chỉ còn dùng để lọc các entry đã quét"
+    - "Không dùng được index, vì có điều kiện khoảng trên `b`"
+    - "Chỉ dùng được cột `a`; `b` và `c` phải lọc sau khi đọc bảng"
+  answer: 1
+  why: "Index sắp theo `a` rồi `b` rồi `c`; trong khoảng `b > 10` các entry không còn xếp theo `c`, nên `c` chỉ để lọc. Điều kiện khoảng không làm index vô dụng, nó chỉ chặn các cột phía sau."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-distributed-lock-basics]
+quiz:
+  question: "You must decrement stock without going negative: read the quantity, decrement only if enough. Which way is atomic and needs no retry under contention?"
+  options:
+    - "Pipeline `GET` then `DECRBY` in one batch"
+    - "A Lua script that reads, compares and decrements on the server"
+    - "`MULTI`, `GET`, check in the app, `DECRBY`, then `EXEC`"
+    - "Two separate commands `GET` then `DECRBY`, since Redis is single-threaded"
+  answer: 1
+  why: "Lua runs atomically on the server and can branch on what it read. Inside `MULTI`, `GET` is only queued and its result arrives after `EXEC`, so the app cannot decide midway; a pipeline is not atomic."
 ---
 
 ## Short answer

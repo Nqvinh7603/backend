@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-denormalize-sql-schema]
+quiz:
+  question: "Đơn 1 có 3 `order_item` và 2 `payment`. Join đơn với cả hai bảng rồi `SUM(payment.amount)`. Kết quả sai thế nào?"
+  options:
+    - "Không sai, vì `SUM` tự bỏ qua dòng bị lặp"
+    - "Tổng thanh toán bị nhân 2"
+    - "Đơn bị loại khỏi kết quả vì join hai bảng con"
+    - "Tổng thanh toán bị nhân 3"
+  answer: 3
+  why: "Join tạo 3 × 2 = 6 dòng, mỗi payment xuất hiện 3 lần (một lần cho mỗi item) nên tổng bị nhân 3. Sửa bằng cách gộp từng nhánh trước rồi mới join; `DISTINCT` không sửa được `SUM`."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [payment, reconciliation, ledger, ipn]
 posts: [thanh-toan-ipn-muon-va-doi-soat, tich-hop-cong-thanh-toan-vnpay]
 related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock, idempotency-key-external-call-timeout]
+quiz:
+  question: "A 15-minute hold expired and the seat was released; 20 minutes later a successful IPN finally arrives. What is the right handling?"
+  options:
+    - "Ignore the IPN since the order expired; the money returns on its own"
+    - "Still record it, hold another seat or refund automatically"
+    - "Return an error so the gateway cancels the customer's transaction"
+    - "Record it and give back the same seat even though it was sold to someone else"
+  answer: 1
+  why: "The customer's money is real, so a successful IPN is always recorded; then hold something else or refund automatically. Ignoring it or returning an error does not send the money back, it just leaves it stuck."
 ---
 
 ## Short answer

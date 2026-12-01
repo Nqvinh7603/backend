@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]
 related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-principles-overview]
+quiz:
+  question: "Shipping fees cover 2 carriers so far, handled by one `switch`. Per the page, when should you refactor to Strategy?"
+  options:
+    - "When a third carrier appears, so the variation point is clear"
+    - "From the start, because `switch` always violates OCP"
+    - "Never, because `switch` is always easier to read than Strategy"
+    - "When inheritance can be used to override the fee method"
+  answer: 0
+  why: "Only close at variation points you have actually seen: with 2 cases a `switch` is fine, refactor on the third. OCP comes from DIP plus Strategy, not inheritance."
 ---
 
 ## Short answer

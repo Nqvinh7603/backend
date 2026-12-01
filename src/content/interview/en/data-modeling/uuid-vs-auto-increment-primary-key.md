@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [primary-key, uuid, innodb]
 posts: [database-phan-3, database, index-ben-trong-b-tree-clustered-heap]
 related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database-index-works-btree]
+quiz:
+  question: "A large InnoDB table uses UUIDv4 as the primary key; inserts slow down once the index outgrows RAM. Why?"
+  options:
+    - "Comparing 16-byte UUIDs is slower than numbers, so CPU becomes the bottleneck"
+    - "InnoDB locks the whole table when the primary key is not increasing"
+    - "Random keys land anywhere in the B+tree: page splits and random disk writes"
+    - "UUIDv4 often collides, so the DB re-checks uniqueness many times"
+  answer: 2
+  why: "InnoDB's PK is the clustered index, so random inserts load and split pages all over the tree. Increasing keys (bigint, UUIDv7) always append at the end; CPU comparison cost is not the main issue."
 ---
 
 ## Short answer

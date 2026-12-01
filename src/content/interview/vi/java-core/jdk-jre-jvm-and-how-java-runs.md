@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [jvm, jdk, basics]
 posts: [java-co-ban, hello-world-va-ba-loai-loi-java]
 related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, java-lts-versions-and-distributions]
+quiz:
+  question: "Server production chỉ cần chạy một file JAR đã build sẵn. Tối thiểu cần cài gì?"
+  options:
+    - "Một runtime: JVM cùng thư viện chuẩn, như image `-jre`"
+    - "JDK đầy đủ, vì phải có `javac` để chạy JAR"
+    - "Chỉ JVM trần, vì thư viện chuẩn đã nằm trong JAR"
+    - "Không cần gì, vì JAR đã được biên dịch ra mã máy"
+  answer: 0
+  why: "Chạy bytecode cần JVM cộng thư viện chuẩn, tức một JRE; `javac` chỉ cần lúc build. JAR chứa bytecode, không phải mã máy, nên vẫn cần JVM."
 ---
 
 ## Trả lời ngắn

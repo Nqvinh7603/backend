@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [coverage, mutation-testing, test-quality]
 posts: [unit-test-junit-5-va-mockito]
 related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]
+quiz:
+  question: "A test calls `calculateDiscount(order)` through every branch but has no assertions. What do coverage and mutation testing report?"
+  options:
+    - "Both are low because the test has no assertions at all"
+    - "Low coverage but, oddly, a high mutation score"
+    - "High coverage, but mutants survive: low mutation score"
+    - "Both are high because every line and branch was executed"
+  answer: 2
+  why: "Coverage only counts executed lines, so it stays high. Mutation testing changes the code and checks whether a test fails; with no assertions, no mutant is killed."
 ---
 
 ## Short answer

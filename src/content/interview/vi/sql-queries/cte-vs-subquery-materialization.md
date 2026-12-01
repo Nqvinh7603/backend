@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [cte, subquery, performance]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-row-estimate-statistics]
+quiz:
+  question: "PostgreSQL 12+: `WITH t AS MATERIALIZED (SELECT * FROM orders) SELECT * FROM t WHERE id = 5`. Vì sao có thể rất chậm?"
+  options:
+    - "CTE luôn chạy lại một lần cho mỗi dòng của câu ngoài"
+    - "CTE được tính hết trước, `id = 5` không đẩy vào được nên không dùng index"
+    - "`MATERIALIZED` tạo một bảng thật trên đĩa và phải `ANALYZE` lại"
+    - "PostgreSQL không cho dùng index với bảng nằm trong bất kỳ CTE nào"
+  answer: 1
+  why: "Materialize tính kết quả CTE một lần rồi lọc trên kết quả tạm, nên điều kiện không đẩy xuống index của `orders`. Bỏ `MATERIALIZED` và chỉ dùng một lần thì PostgreSQL 12+ inline CTE như subquery và dùng được index."
 ---
 
 ## Trả lời ngắn

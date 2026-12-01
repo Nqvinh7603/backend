@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [innodb, gap-lock, next-key-lock, phantom]
 posts: [innodb-lock-va-data-locks, transaction-isolation-locking]
 related: [innodb-shared-exclusive-intention-locks, database-deadlock-prevention, isolation-levels-read-anomalies]
+quiz:
+  question: "InnoDB, REPEATABLE READ, index `age` có 10, 20, 30. A chạy `... WHERE age BETWEEN 15 AND 25 FOR UPDATE`. B `INSERT` dòng `age = 28` thì sao?"
+  options:
+    - "Chèn ngay, vì 28 nằm ngoài khoảng 15–25"
+    - "Chờ, vì A giữ next-key lock (20, 30] để chặn phantom"
+    - "Chờ, vì `FOR UPDATE` luôn khoá cả bảng"
+    - "Chèn được, và A sẽ thấy dòng 28 ở lần đọc sau"
+  answer: 1
+  why: "InnoDB quét tới bản ghi đầu tiên không thoả (30) mới dừng, nên đặt next-key lock (10, 20] và (20, 30], chặn INSERT vào cả khoảng đó. Khoá gần như cả bảng chỉ xảy ra khi không có index phù hợp."
 ---
 
 ## Trả lời ngắn

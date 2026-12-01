@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tcp, connection-pool, dns, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [tcp-time-wait-connection-reset, what-happens-when-calling-https-url, server-overload-502-503-504]
+quiz:
+  question: "Sau một đêm không có traffic, query đầu tiên lấy từ connection pool treo khoảng 15 phút rồi mới lỗi. Nguyên nhân khả dĩ nhất?"
+  options:
+    - "NAT/firewall đã xoá connection idle mà không gửi RST; TCP retransmit tới khi bỏ cuộc"
+    - "DB tự khoá bảng suốt đêm vì không có ai dùng"
+    - "JVM cache DNS nên connection trỏ tới IP của primary cũ"
+    - "HikariCP mặc định chờ 15 phút trước khi cấp connection"
+  answer: 0
+  why: "Gói gửi lên connection đã bị thiết bị giữa đường xoá sẽ bị drop âm thầm; Linux retransmit tới `tcp_retries2` (~15 phút) mới báo lỗi. Cache DNS là nguyên nhân của ca failover, không phải ca idle."
 ---
 
 ## Trả lời ngắn

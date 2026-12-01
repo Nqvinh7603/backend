@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, database-constraints-vs-app-validation, add-index-on-large-production-table]
+quiz:
+  question: "Delete duplicate rows by `email`, keeping the row with the smallest `id`. Which approach is correct?"
+  options:
+    - "`SELECT DISTINCT email` and overwrite the whole table"
+    - "`GROUP BY email HAVING COUNT(*) > 1`, then delete every row in those groups"
+    - "`ROW_NUMBER() OVER (PARTITION BY email ORDER BY id)`, delete rows with `rn > 1`"
+    - "Add `UNIQUE(email)`; the database deletes the duplicates itself"
+  answer: 2
+  why: "`ROW_NUMBER` numbers rows within each email group, the smallest `id` gets 1, so deleting `rn > 1` keeps exactly one row. Deleting whole `HAVING` groups also removes the row you wanted; adding `UNIQUE` while duplicates exist fails instead of cleaning up."
 ---
 
 ## Short answer

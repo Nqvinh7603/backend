@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]
 related: [java-race-condition, volatile-happens-before, synchronized-vs-reentrantlock]
+quiz:
+  question: "A field `volatile int count`; two threads each call `count++` 1000 times. What is the final value?"
+  options:
+    - "Always 2000, since `volatile` shows every thread the latest value"
+    - "Possibly below 2000; you need `AtomicInteger.incrementAndGet()`"
+    - "Always 2000, since `count++` on an `int` is one atomic CPU instruction"
+    - "A `ConcurrentModificationException` when both threads write"
+  answer: 1
+  why: "`volatile` only gives visibility; `count++` is still read–add–write, so increments can be lost. Atomic classes use a CAS loop so the whole read-modify-write is atomic."
 ---
 
 ## Short answer

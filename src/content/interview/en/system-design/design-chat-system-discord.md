@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, chat, cassandra, fan-out]
 posts: [thiet-ke-he-thong-chat-discord, pet-project-thuc-hanh]
 related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
+quiz:
+  question: "A channel has 100K users online, spread over ~200 gateway nodes. How does the guild service fan out one message?"
+  options:
+    - "Send 100K copies through a broker, one per user"
+    - "Write it to the DB and have clients poll the DB every second"
+    - "Have each client open its own connection to the guild service"
+    - "Send one copy per gateway node, and each node pushes to its users"
+  answer: 3
+  why: "Group by gateway node: about 200 copies instead of 100K, and each node pushes over the WebSockets it already holds. Polling the DB with 100K users means hundreds of thousands of mostly empty queries per second."
 ---
 
 ## Short answer

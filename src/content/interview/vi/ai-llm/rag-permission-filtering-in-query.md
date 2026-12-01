@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [rag, authorization, multi-tenant, pgvector]
 posts: [rag-postgresql-pgvector]
 related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]
+quiz:
+  question: "Bot RAG nhiều tenant trích tài liệu của chi nhánh khác dù prompt đã dặn chỉ trả lời theo quyền. Sửa ở đâu?"
+  options:
+    - "Viết lại prompt cứng rắn hơn và nhắc lại quy tắc ở cuối mỗi prompt"
+    - "Lọc tenant trong truy vấn vector, tenant lấy từ principal đã xác thực"
+    - "Cho model tự lọc chunk không thuộc tenant trước khi trả lời"
+    - "Nhận tenant từ tham số request để client tự chọn chi nhánh"
+  answer: 1
+  why: "Prompt không thi hành quyền: model dùng mọi chữ có trong ngữ cảnh. Quyền phải ở bước tìm kiếm, như `WHERE tenant_id = ?`, và tenant không bao giờ lấy từ param, body hay câu hỏi."
 ---
 
 ## Trả lời ngắn

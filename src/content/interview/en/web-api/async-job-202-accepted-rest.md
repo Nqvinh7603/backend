@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [async, rest, api-design, webhook]
 posts: [rest-api-async-job-va-idempotency-key]
 related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-sync-service-calls]
+quiz:
+  question: "Exporting a 500 MB file takes several minutes. What should `POST /exports` return?"
+  options:
+    - "`201 Created` right away, even though the file does not exist yet"
+    - "`200 OK`, keeping the request open until the file is done"
+    - "`202 Accepted` with `Location: /exports/{id}` so the client can track the job"
+    - "Switch to `GET /exports/run` returning the file straight to the browser"
+  answer: 2
+  why: "`202` says the work was accepted but is not done, and `Location` points to the job status. `201` is only for a resource that already exists on return; holding the request open hits LB and proxy timeouts."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, elk, observability, architecture]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-metrics-traces-incident-debug]
+quiz:
+  question: "Hundreds of services write logs; occasional log bursts leave Elasticsearch unable to keep up. What do you add to the pipeline to absorb the bursts?"
+  options:
+    - "Kafka as a durable buffer between the log agents and the processing tier"
+    - "Have each app write logs straight to Elasticsearch over HTTP"
+    - "Write logs to a file inside the container and ship them when idle"
+    - "Lower the log level to DEBUG to see more during the overload"
+  answer: 0
+  why: "Kafka holds logs durably while the store behind it is slow, so bursts do not lose logs. If apps write straight to ES, a slow ES slows the apps down and logs get dropped."
 ---
 
 ## Short answer

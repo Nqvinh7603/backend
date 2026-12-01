@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [isolation, anomalies, mysql, postgresql]
 posts: [transaction-isolation-locking, transaction-gay-hai-va-cach-tim]
 related: [acid-transaction-properties, mvcc-read-view-innodb-postgresql, lost-update-write-skew-serializable]
+quiz:
+  question: "Trong một transaction, bạn đếm `WHERE status = 'NEW'` hai lần và ra 5 rồi 6, vì người khác vừa commit một dòng mới. Đó là hiện tượng gì?"
+  options:
+    - "Phantom read"
+    - "Dirty read"
+    - "Non-repeatable read"
+    - "Lost update"
+  answer: 0
+  why: "Phantom là cùng điều kiện nhưng tập dòng đổi vì có dòng mới được commit. Non-repeatable read là cùng một dòng đổi giá trị; dirty read là đọc dữ liệu chưa commit."
 ---
 
 ## Trả lời ngắn

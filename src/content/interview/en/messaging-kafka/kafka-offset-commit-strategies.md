@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer, offset-commit]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-consumer-group-rebalance-va-liveness]
 related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consumer-liveness-max-poll]
+quiz:
+  question: "A consumer has `enable.auto.commit=true`, calls `poll()` and hands records to a thread pool. The service crashes right after an auto-commit. What is the risk?"
+  options:
+    - "Records are reprocessed, since auto-commit only runs after processing"
+    - "No risk, auto-commit waits for the thread pool before committing"
+    - "The consumer rereads the topic from the start per `auto.offset.reset`"
+    - "Records that were committed but not yet processed are lost"
+  answer: 3
+  why: "Auto-commit commits whatever `poll()` returned without knowing if it was processed, so records still in the thread pool are lost. `auto.offset.reset` only applies when the group has no offset."
 ---
 
 ## Short answer

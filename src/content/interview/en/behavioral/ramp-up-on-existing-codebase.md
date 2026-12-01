@@ -7,6 +7,15 @@ subtopic: new-work
 tags: [onboarding, codebase, behavioral]
 posts: [mentoring-cho-senior-engineer, uoc-luong-va-chia-viec]
 related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimating-feature-work]
+quiz:
+  question: "Joining a running project, you describe how you learned the codebase. Which order does the page recommend?"
+  options:
+    - "Read all the code start to finish before changing anything"
+    - "Take a big feature right away to learn fastest"
+    - "Big picture, run locally, trace one request, fix a small bug"
+    - "Read the whole wiki and old docs before running the app"
+  answer: 2
+  why: "A deliberate order: big picture, run locally, trace one request, then a small bug with a test through review, CI and deploy. Just reading all the code is a weak answer with no order and no result."
 ---
 
 ## Short answer

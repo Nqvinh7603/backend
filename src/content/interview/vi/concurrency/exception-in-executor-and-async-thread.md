@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]
 related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions, java-race-condition]
+quiz:
+  question: "`executor.submit(() -> { throw new IllegalStateException(); })` và không ai gọi `get()` trên `Future` trả về. Exception đi đâu?"
+  options:
+    - "Ném ngược về thread đã gọi `submit()`"
+    - "Nằm im trong `Future`: không log, không ai biết"
+    - "Vào `UncaughtExceptionHandler` và worker chết"
+    - "Spring tự bắt và ghi log ở mức ERROR"
+  answer: 1
+  why: "`submit()` bọc task, bắt exception và cất vào `Future`; chỉ `get()` mới ném lại. Đường `UncaughtExceptionHandler` là của `execute()`, không phải `submit()`."
 ---
 
 ## Trả lời ngắn

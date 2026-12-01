@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [aggregation, null, join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]
 related: [left-join-filter-on-vs-where, sql-null-pitfalls-not-in-avg, join-fan-out-aggregation-wrong-sum]
+quiz:
+  question: "Cột `x` có ba dòng: `1`, `NULL`, `1`. `COUNT(*)`, `COUNT(x)`, `COUNT(DISTINCT x)` lần lượt ra bao nhiêu?"
+  options:
+    - "3, 3, 2"
+    - "3, 2, 2"
+    - "3, 2, 1"
+    - "2, 2, 1"
+  answer: 2
+  why: "`COUNT(*)` đếm mọi dòng (3), `COUNT(x)` bỏ NULL (2), `COUNT(DISTINCT x)` đếm số giá trị khác nhau và cũng bỏ NULL (1). Hay nhầm rằng `DISTINCT` tính NULL là một giá trị."
 ---
 
 ## Trả lời ngắn

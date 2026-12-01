@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]
 related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]
+quiz:
+  question: "`int[][] b = a.clone(); b[0][0] = 9;` thì `a[0][0]` có đổi không?"
+  options:
+    - "Không: với mảng 2D, `clone()` copy sâu mọi mảng con"
+    - "Lỗi biên dịch: mảng 2D không có `clone()`"
+    - "Không: `b` là mảng mới, nên mọi phần tử đã được tách riêng"
+    - "Có: `clone()` copy nông, hàng trong `b` vẫn là hàng của `a`"
+  answer: 3
+  why: "Mảng 2D là mảng của mảng; `clone()` chỉ copy mảng ngoài, các hàng vẫn dùng chung. Muốn tách hẳn phải copy từng hàng, ví dụ `map(int[]::clone)`."
 ---
 
 ## Trả lời ngắn

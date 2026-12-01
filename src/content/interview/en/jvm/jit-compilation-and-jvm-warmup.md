@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [jit, jvm, performance]
 posts: [java-co-ban]
 related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-lts-versions-and-distributions]
+quiz:
+  question: "A hand-written `System.nanoTime()` benchmark shows the first call 20 times slower than the 1000th. What explains it, and how should you measure?"
+  options:
+    - "GC must clean the heap first; call `System.gc()` before measuring"
+    - "The CPU ramps up its clock; run on a faster machine"
+    - "Early calls run in the interpreter, then the JIT compiles hot code; use JMH"
+    - "The `.class` file is reloaded each time; call `nanoTime` more often"
+  answer: 2
+  why: "Hot code moves from the interpreter to C1 and then C2, so early calls are much slower. JMH handles warm-up, dead-code elimination and other traps that hand-made timing loops miss."
 ---
 
 ## Short answer

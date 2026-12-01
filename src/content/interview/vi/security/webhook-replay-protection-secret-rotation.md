@@ -7,6 +7,15 @@ subtopic: service-to-service
 tags: [webhook, replay-attack, key-rotation, hmac]
 posts: [tan-cong-web-va-owasp-top-10, ma-hoa-hash-va-chu-ky-so]
 related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column]
+quiz:
+  question: "Webhook đã ký HMAC đúng chuẩn. Kẻ tấn công bắt được một request hợp lệ và gửi lại y nguyên sau 1 giờ. Cái gì chặn được?"
+  options:
+    - "Chữ ký HMAC, vì mỗi chữ ký chỉ hợp lệ một lần"
+    - "HTTPS, vì TLS tự chống replay ở tầng ứng dụng"
+    - "Ký kèm timestamp và nonce, từ chối request quá cửa sổ"
+    - "Đổi sang chữ ký số RSA thay cho HMAC"
+  answer: 2
+  why: "Chữ ký chỉ chống sửa: request bắt được vẫn hợp lệ nguyên vẹn, RSA hay HMAC đều vậy. Timestamp trong phần được ký chặn request cũ, nonce chặn gửi lại trong cửa sổ, idempotency theo mã sự kiện lo phần còn lại."
 ---
 
 ## Trả lời ngắn

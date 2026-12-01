@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]
 related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, array-vs-arraylist]
+quiz:
+  question: "Cần chèn phần tử vào giữa một list 1 triệu phần tử bằng `list.add(500_000, x)`. Nhận định nào đúng?"
+  options:
+    - "`LinkedList` chèn O(1) nên luôn nhanh hơn hẳn `ArrayList`"
+    - "`ArrayList` chèn O(1) vì chỉ cần ghi đè vào đúng một ô của mảng"
+    - "Cả hai O(n): `LinkedList` đi tới node, `ArrayList` dời phần tử"
+    - "`LinkedList` chèn O(log n) nhờ đi từ đầu gần vị trí cần chèn hơn"
+  answer: 2
+  why: "Chèn O(1) của `LinkedList` chỉ đúng khi đã đứng sẵn ở node; tìm tới index vẫn O(n). `ArrayList` dời bằng `System.arraycopy`, thân thiện cache nên thực tế thường nhanh hơn."
 ---
 
 ## Trả lời ngắn

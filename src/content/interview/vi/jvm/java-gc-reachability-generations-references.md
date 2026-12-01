@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [gc, heap, reference]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runtime-memory-areas]
+quiz:
+  question: "Hai object A và B trỏ lẫn nhau, nhưng không còn đường nào từ GC roots tới chúng. GC xử lý thế nào?"
+  options:
+    - "Giữ lại cả hai vì mỗi cái vẫn có một tham chiếu trỏ tới"
+    - "Thu cả hai, vì không tới được từ GC roots là rác"
+    - "Chỉ thu được khi gọi `System.gc()` một cách tường minh"
+    - "Chỉ thu được nếu một trong hai là `WeakReference`"
+  answer: 1
+  why: "Java không đếm tham chiếu mà đi từ GC roots; cái gì không tới được là rác, kể cả khi chúng trỏ vòng lẫn nhau. Reference counting mới bị kẹt với vòng tham chiếu."
 ---
 
 ## Trả lời ngắn

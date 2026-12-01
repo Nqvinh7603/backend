@@ -7,6 +7,15 @@ subtopic: incidents
 tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]
+quiz:
+  question: "An incident happened because a developer ran a delete command on production by mistake. Which action item is best per the page?"
+  options:
+    - "Remind that developer to be more careful on production"
+    - "Block direct deletes and add a confirmation step; owner A, due Dec 15"
+    - "Run another SQL training session for the whole team"
+    - "Name the person at fault in the postmortem as a lesson"
+  answer: 1
+  why: "A good action item is specific, owned, dated and verifiable, and makes the error impossible. Being more careful or more training changes nothing in the system, so the next person makes the same mistake."
 ---
 
 ## Short answer

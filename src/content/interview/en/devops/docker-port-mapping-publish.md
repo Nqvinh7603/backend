@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, network, port]
 posts: [docker-cho-spring-boot]
 related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-front-of-spring-boot]
+quiz:
+  question: "You run `docker run -p 8080:80 web`; the container is up, but calling `host:8080` from another machine fails. Most common cause?"
+  options:
+    - "Wrong order: it must be `-p 80:8080`, as container:host"
+    - "`EXPOSE 80` is missing from the Dockerfile, so the port is closed"
+    - "You must add `-P`, because `-p` only works together with `-P`"
+    - "The app inside listens on `127.0.0.1` instead of `0.0.0.0`"
+  answer: 3
+  why: "The `-p` order is always host:container, and `EXPOSE` is only documentation. Published traffic arrives on the container's network interface, so an app listening only on `127.0.0.1` never receives it."
 ---
 
 ## Short answer

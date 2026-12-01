@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]
 related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final, java-stack-vs-heap-memory]
+quiz:
+  question: "Every new `ReportJob` registers `e -> this.handle(e)` on a static `EventBus` and never unregisters. What is the result?"
+  options:
+    - "The `EventBus` holds the lambda, which holds `this`, so jobs are never freed"
+    - "GC collects the lambda when the job ends, since lambdas hold no references"
+    - "Only anonymous classes hold `this`; lambdas never do"
+    - "GC detects the reference cycle and collects both"
+  answer: 0
+  why: "A lambda holds what it captures, here `this`; once a long-lived static object holds it, the job never becomes unreachable. Fix it by unregistering; find it with a heap dump and the path to GC roots."
 ---
 
 ## Short answer

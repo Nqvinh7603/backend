@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [rate-limiting, algorithms]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [redis-distributed-rate-limiter]
+quiz:
+  question: "Fixed window giới hạn 100 request/phút. Client gửi 100 request lúc 00:59 và 100 request lúc 01:00. Chuyện gì xảy ra?"
+  options:
+    - "100 request sau bị chặn vì vượt 100 trong một phút"
+    - "Mỗi đợt chỉ 50 request được qua vì giới hạn chia đều"
+    - "Cả 200 đều qua, vì hai đợt rơi vào hai cửa sổ khác nhau"
+    - "Đợt sau bị xếp hàng và xả dần đều theo thời gian"
+  answer: 2
+  why: "Fixed window đếm theo cửa sổ cố định, nên 200 request trong 2 giây vẫn hợp lệ ở biên. Sliding window làm mượt biên; xả đều là hành vi của leaky bucket."
 ---
 
 ## Trả lời ngắn

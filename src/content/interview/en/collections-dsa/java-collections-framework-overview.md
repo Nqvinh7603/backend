@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, list, set, map, queue]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, hash-linked-tree-set-map-choice, stack-queue-arraydeque, array-vs-arraylist]
+quiz:
+  question: "You write `void process(Collection<?> c)` and pass it a `HashMap`. What happens?"
+  options:
+    - "It runs, and the method iterates over the key–value pairs"
+    - "Compile error: a `Map` is not a `Collection`"
+    - "It runs, and the method iterates over the keys only"
+    - "It compiles but throws `ClassCastException` at runtime"
+  answer: 1
+  why: "`Map` is a separate branch and does not extend `Collection`; pass `keySet()`, `values()` or `entrySet()` to iterate. Types are checked at compile time, so the error never waits for runtime."
 ---
 
 ## Short answer

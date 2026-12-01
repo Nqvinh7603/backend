@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, memcached, valkey, cache]
 posts: [redis-ben-trong-vi-sao-nhanh, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis-persistence-rdb-aof, multi-level-cache-local-redis]
+quiz:
+  question: "A project needs a rate limiter, locks, a leaderboard, plus replicas and failover. Someone proposes Memcached because it is multi-threaded. What is the right call?"
+  options:
+    - "Good fit, since Memcached has faster sorted sets than Redis"
+    - "Good fit, since Memcached has persistence and replication"
+    - "Poor fit, since Memcached is plain string key–value with no replicas"
+    - "Poor fit, since Memcached is slower than Redis under every load"
+  answer: 2
+  why: "Memcached is a plain string key–value cache with no persistence, no replication and no sorted set for a leaderboard. Multi-threading is a real advantage, but only matters for a pure cache."
 ---
 
 ## Short answer

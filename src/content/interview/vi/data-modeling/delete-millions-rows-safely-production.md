@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [data-cleanup, batch, soft-delete, database]
 posts: [xoa-du-lieu-cu-an-toan]
 related: [distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting, check-then-act-race-get-or-create]
+quiz:
+  question: "Cần xoá 50 triệu dòng cũ khỏi bảng production đang chạy, bảng chưa partition. Cách nào an toàn?"
+  options:
+    - "Một câu `DELETE ... WHERE created_at < ...` chạy lúc nửa đêm"
+    - "Xoá theo batch nhỏ đi theo index, transaction ngắn, theo dõi replica lag"
+    - "Một `DELETE` trong transaction lớn để lỗi thì rollback được"
+    - "Tắt binlog/WAL tạm thời để câu `DELETE` lớn chạy nhanh hơn"
+  answer: 1
+  why: "Một `DELETE` khổng lồ giữ khoá lâu, phình undo/WAL và làm replica trễ nặng; chạy nửa đêm không đổi bản chất đó. Batch nhỏ, ngắn, có nghỉ thì dừng và chạy tiếp được."
 ---
 
 ## Trả lời ngắn

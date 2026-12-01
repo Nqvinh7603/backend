@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [union, set-operations, sql]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
 related: [sql-join-types-inner-left-self, sql-find-delete-duplicate-rows, sql-logical-query-processing-order]
+quiz:
+  question: "Gộp log từ hai bảng theo tháng, biết chắc không có dòng nào trùng nhau. Nên dùng gì?"
+  options:
+    - "`UNION ALL`, vì chỉ nối dòng, không tốn sort/hash loại trùng"
+    - "`UNION`, vì `UNION ALL` không bảo đảm giữ hết dòng"
+    - "`UNION`, vì nó nhanh hơn khi không có dòng trùng"
+    - "`JOIN` hai bảng theo cột thời gian"
+  answer: 0
+  why: "`UNION` luôn sort hoặc hash toàn bộ kết quả để loại trùng, kể cả khi thực tế không có dòng trùng. `UNION ALL` giữ mọi dòng và chỉ nối lại; `JOIN` ghép cột chứ không nối dòng."
 ---
 
 ## Trả lời ngắn

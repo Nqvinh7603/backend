@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [saga, distributed-transaction, compensation]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-commit-drawbacks]
+quiz:
+  question: "Bước giao hàng thất bại sau khi bước thanh toán đã trừ tiền xong. Compensation cho bước thanh toán là gì?"
+  options:
+    - "Rollback transaction trừ tiền, vì nó vẫn mở chờ cả saga xong"
+    - "Xoá dòng thanh toán khỏi DB như chưa từng xảy ra"
+    - "Không cần làm gì, broker tự huỷ các event đã phát"
+    - "Một transaction nghiệp vụ mới như `RefundPayment`, retry được và idempotent"
+  answer: 3
+  why: "Mỗi bước saga đã commit cục bộ nên không còn gì để rollback; compensation là một nghiệp vụ mới để bù lại. Xoá dữ liệu thì mất dấu vết, trong khi tiền đã thật sự bị trừ."
 ---
 
 ## Trả lời ngắn

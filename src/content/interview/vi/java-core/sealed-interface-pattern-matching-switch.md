@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
 related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]
+quiz:
+  question: "`sealed interface Result permits Ok, Err`, và có `switch` theo pattern không có `default`. Thêm `record Pending` vào `permits` rồi build lại. Chuyện gì xảy ra?"
+  options:
+    - "Build qua, gặp `Pending` lúc chạy thì rơi vào nhánh rỗng"
+    - "Build qua, compiler tự thêm `default` trả `null`"
+    - "Build qua với một warning, không có gì phải sửa"
+    - "Lỗi biên dịch ở mọi `switch` chưa xử lý `Pending`"
+  answer: 3
+  why: "Sealed cho compiler biết tập kiểu đóng, nên `switch` exhaustive không cần `default` và thiếu case là lỗi biên dịch. Đó là lợi ích chính so với if/else `instanceof`."
 ---
 
 ## Trả lời ngắn

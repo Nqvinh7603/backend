@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]
+quiz:
+  question: "`interface Task { void run(); default void log() {} static Task noop() { return () -> {}; } }`: can a lambda be assigned to `Task`?"
+  options:
+    - "Yes: it has one abstract method; `default` and `static` do not count"
+    - "No: a functional interface may not have `default` methods"
+    - "Only if it is also annotated with `@FunctionalInterface`"
+    - "No: it must have exactly one method, `static` ones included"
+  answer: 0
+  why: "A functional interface needs exactly one abstract method; any number of `default` and `static` methods is fine. `@FunctionalInterface` only asks the compiler to check, it is not required."
 ---
 
 ## Short answer

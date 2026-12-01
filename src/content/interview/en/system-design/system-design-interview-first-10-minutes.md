@@ -7,6 +7,15 @@ subtopic: approach
 tags: [interview-process, requirements]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
 related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-downtime, defend-design-trade-offs-in-interview]
+quiz:
+  question: "The prompt is a single line: design Twitter. What should you do first?"
+  options:
+    - "Draw a full microservices diagram right away to show knowledge"
+    - "Pick a database, then design a detailed schema"
+    - "Ask to pin core features, scale and the top NFR, then write assumptions"
+    - "Estimate QPS right away from Twitter's real user count"
+  answer: 2
+  why: "With a vague prompt, scope and NFRs drive the whole design; drawing boxes or picking a DB first solves the wrong problem. Estimates only mean something once scale is agreed with the interviewer."
 ---
 
 ## Short answer

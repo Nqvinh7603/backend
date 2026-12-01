@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [message-broker, async, architecture]
 posts: [message-broker-va-cach-chon]
 related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messaging-delivery-semantics]
+quiz:
+  question: "A flash sale brings 10,000 orders/second, but the order service handles only 2,000/second. What does a message broker in between do?"
+  options:
+    - "Speeds the service up to 10,000 orders/second"
+    - "Queues orders so consumers process a steady 2,000/second instead of crashing"
+    - "Merges 5 orders into 1 to lighten the service"
+    - "Rejects the 8,000 excess orders at the broker"
+  answer: 1
+  why: "A broker levels load: it holds the excess so consumers work at their own pace, at the cost of later results (eventual consistency). It does not make the service faster or reject orders itself."
 ---
 
 ## Short answer

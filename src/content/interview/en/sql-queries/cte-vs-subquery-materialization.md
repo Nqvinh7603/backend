@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [cte, subquery, performance]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-row-estimate-statistics]
+quiz:
+  question: "PostgreSQL 12+: `WITH t AS MATERIALIZED (SELECT * FROM orders) SELECT * FROM t WHERE id = 5`. Why can this be very slow?"
+  options:
+    - "A CTE always re-runs once for every row of the outer query"
+    - "The CTE is computed in full first; `id = 5` cannot be pushed in, so no index is used"
+    - "`MATERIALIZED` creates a real table on disk that must be `ANALYZE`d again"
+    - "PostgreSQL never allows an index on a table read inside any CTE"
+  answer: 1
+  why: "Materializing computes the CTE once and filters the temporary result, so the condition never reaches the index on `orders`. Without `MATERIALIZED` and used once, PostgreSQL 12+ inlines the CTE like a subquery and can use the index."
 ---
 
 ## Short answer

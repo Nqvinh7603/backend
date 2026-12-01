@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [scheduling, cron, scheduled]
 posts: [cron-job]
 related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quartz-shedlock]
+quiz:
+  question: "Job mất 8 giây mỗi lần, đặt `@Scheduled(fixedDelay = 10000)`. Hai lần bắt đầu liên tiếp cách nhau bao lâu?"
+  options:
+    - "10 giây, vì tính từ lúc lần trước bắt đầu"
+    - "2 giây, phần còn lại của chu kỳ 10 giây"
+    - "8 giây, chạy lại ngay khi lần trước xong"
+    - "18 giây: chờ 10 giây sau khi lần trước kết thúc"
+  answer: 3
+  why: "`fixedDelay` tính từ lúc lần trước kết thúc nên 8 + 10 = 18 giây. 10 giây là hành vi của `fixedRate`, tính từ lúc lần trước bắt đầu."
 ---
 
 ## Trả lời ngắn

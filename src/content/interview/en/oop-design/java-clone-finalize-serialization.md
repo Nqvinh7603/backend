@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
 related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pattern-shallow-deep-copy]
+quiz:
+  question: "An object holding a file handle must be closed reliably once you are done with it. What is the right way?"
+  options:
+    - "Override `finalize()` to close it when GC reclaims the object"
+    - "Implement `AutoCloseable` and use try-with-resources"
+    - "Call `System.gc()` after use so `finalize()` runs"
+    - "Keep the object in a `static` field and close it at JVM shutdown"
+  answer: 1
+  why: "Try-with-resources closes the resource as soon as the block exits, even on an exception. `finalize()` may run late or never, and is deprecated for removal."
 ---
 
 ## Short answer

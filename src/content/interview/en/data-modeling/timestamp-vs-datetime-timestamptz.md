@@ -7,6 +7,15 @@ subtopic: time-data
 tags: [date-time, timezone, data-types]
 posts: [luu-ngay-gio-trong-database-va-json, json-ddl-online-kieu-du-lieu-va-view]
 related: [java-time-api-serialization-jackson, future-appointments-timezone-recurring]
+quiz:
+  question: "You need orders created on Dec 1 Vietnam time from an indexed `timestamptz` column. Which condition is correct?"
+  options:
+    - "`created_at >= '2026-12-01 00:00+07' AND created_at < '2026-12-02 00:00+07'`"
+    - "`date(created_at) = '2026-12-01'`, since the result ignores time zones"
+    - "`date(created_at AT TIME ZONE 'UTC') = '2026-12-01'`, since the DB stores UTC"
+    - "`created_at::text LIKE '2026-12-01%'` so the index still applies"
+  answer: 0
+  why: "A half-open range with an offset uses the index and ignores the session time zone. `date(created_at)` depends on the session time zone and loses the index; a UTC day is 7 hours off the Vietnam day."
 ---
 
 ## Short answer

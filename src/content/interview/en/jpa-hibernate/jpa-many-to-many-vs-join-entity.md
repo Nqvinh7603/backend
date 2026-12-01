@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [relationships, many-to-many, composite-key]
 posts: [jpa-quan-he-va-persistence-context, jpa-anh-xa-e-learning-va-json]
 related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-entity-states-persist-merge]
+quiz:
+  question: "The student-course relationship must also store an enrollment date and a grade. How should it be mapped?"
+  options:
+    - "`@ManyToMany`, plus date and grade fields on `Student`"
+    - "An `Enrollment` entity with two `@ManyToOne`s to `Student` and `Course`"
+    - "`@ManyToMany` with a `@JoinTable` that declares two extra columns"
+    - "Store date and grade as JSON inside `Course`"
+  answer: 1
+  why: "`@ManyToMany` only fits when the join table is just two foreign keys; it has no place for attributes of the link. With a date and grade, split it into a join entity."
 ---
 
 ## Short answer

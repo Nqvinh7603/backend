@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]
+quiz:
+  question: "The Billing context needs product data from the Catalog context. Which integration does the page recommend?"
+  options:
+    - "Billing reads the `product` table in Catalog's database directly"
+    - "Call Catalog's API or consume its events, translated by an anti-corruption layer"
+    - "Share Catalog's `Product` class through a common library"
+    - "Merge Catalog and Billing so there is a single `Product`"
+  answer: 1
+  why: "Contexts talk through a narrow contract (API, integration event) with an ACL translating the model. Sharing tables or entities couples them so a change on one side breaks the other."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, ordering]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, kafka-vi-sao-nhanh-va-ben]
 related: [kafka-message-key-partitioning, kafka-producer-no-message-loss-config, kafka-poison-pill-retry-dlq]
+quiz:
+  question: "Events `Created`, `Paid`, `Shipped` of one order must stay in order. The producer sends them without a key to a 10-partition topic. What is the core fix?"
+  options:
+    - "Use `orderId` as the key so all of an order's events go to one partition"
+    - "Add consumers so processing keeps up before events drift"
+    - "Turn on `acks=all` so Kafka keeps order across the whole topic"
+    - "Set `linger.ms` to 0 so sends go out immediately in order"
+  answer: 0
+  why: "Kafka only keeps order within one partition; without a key one order's events spread across partitions. `acks=all` is about durability, and Kafka has no topic-wide order."
 ---
 
 ## Short answer

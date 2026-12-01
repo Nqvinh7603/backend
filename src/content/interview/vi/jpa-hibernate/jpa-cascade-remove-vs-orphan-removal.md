@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [cascade, relationships]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]
+quiz:
+  question: "`Order.items` có `CascadeType.ALL` nhưng không có `orphanRemoval`. Gọi `order.getItems().remove(item)` rồi commit. Dòng của `item` trong DB thế nào?"
+  options:
+    - "Bị xoá, vì `CascadeType.ALL` đã gồm REMOVE"
+    - "Bị xoá cùng toàn bộ các item còn lại"
+    - "Vẫn còn: tách khỏi cha chỉ bị xoá khi có `orphanRemoval`"
+    - "Lỗi constraint vì Hibernate xoá luôn dòng `order`"
+  answer: 2
+  why: "REMOVE chỉ xoá con khi chính cha bị xoá. Xoá con khi nó bị tách khỏi collection là việc của `orphanRemoval = true`."
 ---
 
 ## Trả lời ngắn

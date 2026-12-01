@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partition, offset, retention]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-message-key-partitioning, kafka-consumer-group-basics, why-kafka-is-fast]
+quiz:
+  question: "Group `billing` has read and committed all of topic `orders`. A new group `analytics` subscribes with `auto.offset.reset=earliest`. What can it read?"
+  options:
+    - "Nothing, since messages were deleted after `billing` read them"
+    - "Only messages arriving after `analytics` joins"
+    - "Every message still within retention, from the start"
+    - "Only messages `billing` has not committed"
+  answer: 2
+  why: "Kafka does not delete on read; each group has its own offsets, so a new group can reread from the start whatever is still within retention. Only retention or compaction removes data."
 ---
 
 ## Short answer

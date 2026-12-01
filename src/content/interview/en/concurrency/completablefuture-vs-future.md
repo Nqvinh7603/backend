@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [completablefuture, async]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo, executorservice-va-virtual-thread]
 related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-basics, java-virtual-threads]
+quiz:
+  question: "`getUser(id)` returns `CompletableFuture<User>`, and `getOrders(u)` returns `CompletableFuture<List<Order>>`. What type does `getUser(id).thenApply(u -> getOrders(u))` have?"
+  options:
+    - "`CompletableFuture<List<Order>>`, Java flattens it for you"
+    - "Compile error, because `thenApply` rejects functions that return a future"
+    - "`List<Order>`, because `thenApply` waits for the inner future"
+    - "`CompletableFuture<CompletableFuture<List<Order>>>`"
+  answer: 3
+  why: "`thenApply` is map, so it wraps whatever the function returns, even a future. To get `CompletableFuture<List<Order>>`, use `thenCompose`, which is flatMap."
 ---
 
 ## Short answer

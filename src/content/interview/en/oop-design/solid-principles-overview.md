@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, design-principles]
 posts: [solid-voi-vi-du-java]
 related: [srp-and-interface-segregation, open-closed-principle, liskov-substitution-principle, dependency-inversion-vs-injection]
+quiz:
+  question: "A team new to SOLID wants an interface for every class and a Strategy for every `if`. What is the right advice?"
+  options:
+    - "Do it; the earlier SOLID is applied, the less tech debt"
+    - "Apply only SRP; the other four are theory"
+    - "SOLID is a heuristic; apply it only where change pressure is real"
+    - "Drop SOLID, since Spring DI already handles everything"
+  answer: 2
+  why: "SOLID is a heuristic, not law; applying it where nothing changes only adds layers and complexity. Applying it mechanically early does not reduce debt, it creates needless abstractions."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, capacity, performance]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
+quiz:
+  question: "A service handles 500 QPS and each request takes 100 ms on average. By Little's Law, about how many requests are in flight at once?"
+  options:
+    - "5"
+    - "50"
+    - "500"
+    - "5,000"
+  answer: 1
+  why: "L = λ × W = 500/s × 0.1 s = 50. The usual slip is 500 from forgetting to convert 100 ms to seconds; this number sizes thread and connection pools."
 ---
 
 ## Short answer

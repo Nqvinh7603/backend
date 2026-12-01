@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [deadlock, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi, optimistic-va-pessimistic-locking]
 related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "Two money transfers run in opposite directions, A→B and B→A, each locking its source account first. What is the main way to prevent deadlock?"
+  options:
+    - "Raise `innodb_lock_wait_timeout` so both sides wait longer"
+    - "Switch every transfer to SERIALIZABLE"
+    - "Always lock the account with the smaller id first, whatever the direction"
+    - "Let the database detect it; the aborted side need not retry"
+  answer: 2
+  why: "A deadlock is a cycle of waits; locking in a consistent order (smaller id first) makes a cycle impossible. A longer timeout only means longer waits, and the side the database rolls back still has to be retried."
 ---
 
 ## Short answer

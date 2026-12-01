@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [consistency, invalidation, cdc]
 posts: [cache-aside-va-invalidation]
 related: [cache-invalidation-delete-vs-update, cache-aside-pattern, multi-level-cache-local-redis]
+quiz:
+  question: "Service ghi DB, commit, rồi gọi `DEL` key nhưng Redis timeout và lần xoá bị mất. Cách nào bảo đảm key cuối cùng vẫn được xoá?"
+  options:
+    - "Bọc ghi DB và `DEL` trong cùng một `@Transactional` để rollback cùng"
+    - "Bỏ TTL để key chỉ đổi khi có lệnh xoá rõ ràng"
+    - "Đổi sang xoá cache trước rồi mới ghi DB"
+    - "Đưa việc xoá qua outbox hoặc CDC có retry, giữ TTL làm lưới an toàn"
+  answer: 3
+  why: "Redis không tham gia transaction của DB, nên `@Transactional` không rollback hay retry được `DEL`. Outbox/CDC tách invalidation khỏi request và retry tới khi xong; TTL dọn nốt nếu vẫn sót."
 ---
 
 ## Trả lời ngắn

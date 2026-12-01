@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [ledger, money, data-modeling]
 posts: [dat-ve-may-bay-booking-ledger-lich-su]
 related: [concurrent-seat-booking-no-double-sell, optimistic-locking-version-column]
+quiz:
+  question: "A ledger entry was recorded with the wrong amount. What is the correct fix?"
+  options:
+    - "`UPDATE` the amount of that entry to the right value"
+    - "`DELETE` the wrong entry and recompute the balance column"
+    - "Edit the account's `balance` column and leave the entries alone"
+    - "Post a reversing transaction, then post the correct one"
+  answer: 3
+  why: "Entries are append-only to keep the audit trail; mistakes are fixed with a reversing transaction. Editing or deleting in place erases history and can break the sum-to-zero invariant."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, constructor, initialization]
 posts: [abstract-class-va-interface, template-method-va-composition, observer-pattern-va-spring-event]
 related: [java-class-object-constructor, observer-pattern-pitfalls]
+quiz:
+  question: "Constructor `Parent` gọi `init()`. `Child` có field `List<String> items = new ArrayList<>()` và override `init()` gọi `items.size()`. `new Child()` thì sao?"
+  options:
+    - "Chạy bình thường, vì field của con luôn được gán trước"
+    - "Lỗi compile, vì không được gọi method trong constructor"
+    - "`NullPointerException`: `items` chưa được gán khi constructor cha chạy"
+    - "`init()` của `Parent` được gọi thay cho bản của `Child`"
+  answer: 2
+  why: "Constructor cha chạy trước khi field của con được gán, nhưng lời gọi vẫn dispatch tới bản override của con, nên thấy `items` là `null`. Vì vậy không gọi method override được từ constructor."
 ---
 
 ## Trả lời ngắn

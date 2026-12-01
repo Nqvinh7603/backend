@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
 related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge, sql-union-vs-union-all]
+quiz:
+  question: "Bảng `customers` có 10 khách, 3 khách chưa có đơn. Với 3 khách đó, `INNER JOIN orders` và `LEFT JOIN orders` khác nhau thế nào?"
+  options:
+    - "Cả hai đều giữ 3 khách đó, cột đơn hàng là NULL"
+    - "`INNER` loại 3 khách đó; `LEFT` giữ lại, cột đơn hàng là NULL"
+    - "`INNER` giữ lại với cột NULL; `LEFT` loại 3 khách đó"
+    - "Cả hai đều loại; muốn giữ lại phải dùng `UNION`"
+  answer: 1
+  why: "`INNER JOIN` chỉ giữ cặp dòng khớp ở cả hai bảng; `LEFT JOIN` giữ mọi dòng bảng trái, phần phải không khớp thành NULL. `UNION` nối thêm dòng, không phải cách giữ dòng không khớp."
 ---
 
 ## Trả lời ngắn

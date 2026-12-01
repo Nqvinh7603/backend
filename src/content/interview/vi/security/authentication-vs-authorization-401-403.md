@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [authentication, authorization, http-status]
 posts: [xac-thuc-session-cookie-va-jwt, phan-quyen-rbac-sso-va-oauth2, spring-security-rest-jwt-resource-server]
 related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, idor-object-level-authorization]
+quiz:
+  question: "User đã đăng nhập với JWT hợp lệ, role `USER`, gọi `DELETE /admin/users/5` chỉ dành cho admin. API nên trả mã nào?"
+  options:
+    - "403, vì đã biết là ai nhưng không đủ quyền"
+    - "401, vì user không có quyền admin"
+    - "400, vì request không hợp lệ với role này"
+    - "401, để client refresh token rồi thử lại"
+  answer: 0
+  why: "401 là chưa xác thực được (token thiếu hoặc hỏng), refresh rồi thử lại có thể qua. 403 là đã biết là ai mà thiếu quyền, refresh cũng vô ích."
 ---
 
 ## Trả lời ngắn

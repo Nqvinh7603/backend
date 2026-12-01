@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, rebalance, kip-848]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-consumer-group-basics, kafka-consumer-liveness-max-poll, kafka-offset-commit-strategies]
+quiz:
+  question: "A rolling deploy of 10 consumer pods uses the eager protocol without static membership. What does each pod restart do to the group?"
+  options:
+    - "Only that pod's partitions move, other pods keep running"
+    - "Every consumer revokes all partitions, the whole group pauses each rebalance"
+    - "No rebalance, because the pod comes back with the same name"
+    - "The pod's partitions sit idle until `session.timeout.ms` ends"
+  answer: 1
+  why: "Eager makes every consumer give up all partitions before reassigning, so each restart pauses the whole group. Cooperative and KIP-848 move only what is needed; holding the slot across restarts is static membership's job."
 ---
 
 ## Short answer

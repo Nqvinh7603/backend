@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, polymorphism, jvm]
 posts: [ke-thua-dong-goi-va-da-hinh]
 related: [oop-four-pillars-java, liskov-substitution-principle]
+quiz:
+  question: "There are `void f(Object o)` and `void f(String s)`. With `String s = readName(); Object x = s; f(x);`, which one runs?"
+  options:
+    - "`f(String)`, because the actual object is a `String`"
+    - "`f(Object)`, because overloads are chosen by declared type at compile time"
+    - "Compile error because the call is ambiguous"
+    - "It depends on the JVM, since overloads are picked at runtime"
+  answer: 1
+  why: "The compiler picks an overload at compile time from the argument's declared type (`Object`). Choosing by the actual runtime type is overriding, not overloading."
 ---
 
 ## Short answer

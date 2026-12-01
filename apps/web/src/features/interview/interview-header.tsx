@@ -3,12 +3,12 @@ import { PageHeader } from "@/components/page-header";
 import { localePath, type Locale } from "@/lib/i18n";
 import { interviewStrings } from "./strings";
 
-export type InterviewTab = "topics" | "skim" | "review" | "mock";
+export type InterviewTab = "topics" | "skim" | "quiz" | "review" | "mock";
 
-// Bốn chế độ của Phỏng vấn (Chủ đề / Lướt nhanh / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
+// Năm chế độ của Phỏng vấn (Chủ đề / Lướt nhanh / Trắc nghiệm / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
 export function InterviewTabs({ locale, active, className }: { locale: Locale; active: InterviewTab; className?: string }) {
   const text = interviewStrings(locale).hub;
-  const paths: Record<InterviewTab, string> = { topics: "/interview/", skim: "/interview/skim/", review: "/interview/review/", mock: "/interview/mock/" };
+  const paths: Record<InterviewTab, string> = { topics: "/interview/", skim: "/interview/skim/", quiz: "/interview/quiz/", review: "/interview/review/", mock: "/interview/mock/" };
   return (
     <LinkTabs
       className={className}
@@ -18,7 +18,7 @@ export function InterviewTabs({ locale, active, className }: { locale: Locale; a
   );
 }
 
-// Đầu chung của Lướt nhanh, Ôn lại và Phỏng vấn thử: tên mục, một câu, các chế độ.
+// Đầu chung của Lướt nhanh, Trắc nghiệm, Ôn lại và Phỏng vấn thử: tên mục, một câu, các chế độ.
 export function InterviewHeader({ locale, active, lead }: { locale: Locale; active: InterviewTab; lead?: string }) {
   const text = interviewStrings(locale).hub;
   return (

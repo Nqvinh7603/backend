@@ -1,0 +1,297 @@
+"use client";
+
+import { ArrowRight, BookOpen, Check, RotateCcw, X } from "lucide-react";
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { gradeCard } from "@/features/progress/store";
+import { useHydrated } from "@/features/progress/use-progress";
+import { LevelMeter } from "@/features/posts/components/level-meter";
+import type { Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
+import { matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
+import { interviewStrings } from "./strings";
+
+// Trắc nghiệm (01/12/2026, chủ dự án: "làm mới nhớ, đỡ chán hơn là đọc"): mỗi câu phỏng vấn một câu hỏi 4 lựa chọn
+// (frontmatter `quiz:`, đi cùng JSON đáp án nên câu pro vẫn sau cổng Pro). Chọn là khoá, tô đúng / sai, hiện lời giải thích.
+// Kết quả chấm vào lịch Ôn lại (gradeCard): sai thì câu quay lại ngày mai, đúng thì lên hộp. Đi lần lượt hết câu của
+// bộ lọc; vị trí và kết quả nhớ theo bộ lọc trong localStorage (tiện ích của từng máy). Hết lượt thì làm lại câu sai.
+type Filters = { level: "all" | QuestionLevel; area: string };
+type Pick = { ok: boolean; pick: number };
+type Saved = { index: number; results: Record<string, Pick> };
+const STORAGE_KEY = "quiz-progress";
+const LETTERS = ["A", "B", "C", "D"];
+
+function readSaved(key: string): Saved {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")[key];
+    const index = Number(value?.index);
+    return { index: Number.isInteger(index) && index >= 0 ? index : 0, results: value?.results && typeof value.results === "object" ? value.results : {} };
+  } catch {
+    return { index: 0, results: {} };
+  }
+}
+
+function writeSaved(key: string, saved: Saved) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...all, [key]: saved }));
+  } catch {
+    // Trình duyệt chặn lưu trữ: chỉ mất tiến độ khi tải lại trang.
+  }
+}
+
+// Chữ thường với `code` trong dấu backtick; không dựng HTML từ nội dung.
+function QuizText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(`[^`]+`)/).map((part, index) =>
+        part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+          <code key={index} className="bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+            {part.slice(1, -1)}
+          </code>
+        ) : (
+          <Fragment key={index}>{part}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: TopicOption[] }) {
+  const text = interviewStrings(locale);
+  const t = text.quiz;
+  const { user } = useCurrentUser();
+  const canReadPro = isProUser(user);
+  const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
+  const filterKey = `${filters.area}:${filters.level}`;
+  const inFilter = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic)), [questions, filters, topics]);
+  const all = useMemo(() => inFilter.filter((item) => canReadPro || item.access === "free"), [inFilter, canReadPro]);
+  const hiddenPro = inFilter.length - all.length;
+
+  // Tiến độ của bộ lọc này: chỉ đọc localStorage sau khi hydrate, để HTML server và trình duyệt khớp nhau.
+  const isHydrated = useHydrated();
+  const [state, setState] = useState<{ key: string; saved: Saved } | null>(null);
+  const saved = useMemo<Saved>(() => (state?.key === filterKey ? state.saved : isHydrated ? readSaved(filterKey) : { index: 0, results: {} }), [state, filterKey, isHydrated]);
+  // Làm lại câu sai: danh sách id cố định lúc bấm, không lưu (tải lại trang thì về lượt chính).
+  const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number } | null>(null);
+  const isRetrying = retry?.key === filterKey;
+  const deck = useMemo(() => (isRetrying ? all.filter((item) => retry.ids.includes(item.id)) : all), [all, isRetrying, retry]);
+  const index = Math.min(isRetrying ? retry.index : saved.index, deck.length);
+  const card = deck[index];
+  const isDone = deck.length > 0 && index >= deck.length;
+  const answer = useAnswer(locale, card, canReadPro);
+  usePrefetchAnswer(locale, deck[index + 1]);
+  const quiz: Quiz | undefined = answer && typeof answer === "object" ? answer.quiz : undefined;
+
+  // Câu đang hiện đã chọn chưa: trong lượt làm lại thì chỉ tính lựa chọn của lượt này.
+  const [retryPicks, setRetryPicks] = useState<Record<string, Pick>>({});
+  const picked = card ? (isRetrying ? retryPicks[card.id] : saved.results[card.id]) : undefined;
+  const results = Object.entries(saved.results).filter(([id]) => all.some((item) => item.id === id));
+  const right = results.filter(([, result]) => result.ok).length;
+  const missed = results.filter(([, result]) => !result.ok).map(([id]) => id);
+  const topRef = useRef<HTMLDivElement>(null);
+  // Sau khi chọn: kéo lời giải thích và nút Câu tiếp vào màn hình (trên điện thoại chúng nằm dưới 4 lựa chọn).
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  const justPicked = useRef(false);
+  useEffect(() => {
+    if (!picked || !justPicked.current) return;
+    justPicked.current = false;
+    feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [picked]);
+
+  const store = useCallback(
+    (next: Saved) => {
+      setState({ key: filterKey, saved: next });
+      writeSaved(filterKey, next);
+    },
+    [filterKey],
+  );
+
+  const go = useCallback(
+    (next: number) => {
+      const clamped = Math.max(0, Math.min(next, deck.length));
+      if (isRetrying) setRetry({ ...retry, index: clamped });
+      else store({ ...saved, index: clamped });
+      const top = topRef.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) topRef.current?.scrollIntoView({ block: "start" });
+    },
+    [deck.length, isRetrying, retry, saved, store],
+  );
+
+  const choose = useCallback(
+    (pick: number) => {
+      if (!card || !quiz || picked) return;
+      const result = { ok: pick === quiz.answer, pick };
+      if (isRetrying) setRetryPicks((current) => ({ ...current, [card.id]: result }));
+      // Lượt làm lại ghi đè kết quả cũ: làm đúng thì câu ra khỏi danh sách câu sai.
+      store({ ...saved, results: { ...saved.results, [card.id]: result } });
+      gradeCard(card.id, result.ok);
+      justPicked.current = true;
+    },
+    [card, quiz, picked, isRetrying, saved, store],
+  );
+
+  const order = useMemo(() => (card ? optionOrder(card.id) : [0, 1, 2, 3]), [card]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      const slot = ["1", "2", "3", "4"].indexOf(event.key);
+      if (slot !== -1 && quiz && !picked) choose(order[slot]);
+      else if ((event.key === "Enter" || event.key === "ArrowRight") && (picked || (answer !== undefined && !quiz))) go(index + 1);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [choose, go, index, order, picked, quiz, answer]);
+
+  const startRetry = () => {
+    setRetryPicks({});
+    setRetry({ key: filterKey, ids: missed, index: 0 });
+  };
+  const restart = () => {
+    setRetry(null);
+    store({ index: 0, results: {} });
+  };
+
+  return (
+    <div ref={topRef} className="mt-8 scroll-mt-24">
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
+        <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
+      </div>
+      {hiddenPro > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
+
+      {all.length === 0 ? (
+        <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+      ) : (
+        <>
+          <div className="mt-6 flex items-center gap-4">
+            <span className="shrink-0 text-ui font-semibold tabular-nums text-foreground">{t.counter(Math.min(index + 1, deck.length), deck.length)}</span>
+            <Progress value={(Math.min(index, deck.length) / Math.max(deck.length, 1)) * 100} aria-label={t.counter(Math.min(index + 1, deck.length), deck.length)} className="h-1.5" />
+            <span className="shrink-0 text-ui tabular-nums text-muted-foreground">{t.score(right, results.length)}</span>
+          </div>
+          {isRetrying && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground">
+              {t.retrying(retry.ids.length)}
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setRetry(null)}>
+                {t.backToAll}
+              </button>
+            </p>
+          )}
+
+          {isDone ? (
+            <section className="mt-6 border border-border bg-card p-6">
+              <h2 className="text-subhead text-foreground">{t.done}</h2>
+              <p className="mt-2 text-body text-muted-foreground">{t.result(right, all.length)}</p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {missed.length > 0 && (
+                  <Button onClick={startRetry}>
+                    <RotateCcw />
+                    {t.retryWrong(missed.length)}
+                  </Button>
+                )}
+                <Button variant={missed.length > 0 ? "outline" : "default"} onClick={restart}>
+                  <RotateCcw />
+                  {t.restart}
+                </Button>
+              </div>
+            </section>
+          ) : (
+            card && (
+              <article key={card.id} className="mt-6 border border-border bg-card p-5 sm:p-7">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <LevelMeter level={card.level} label={text.levels[card.level]} className="text-meta" />
+                  <Link href={card.href} prefetch={false} className="min-w-0 truncate text-meta text-muted-foreground hover:text-primary">
+                    {card.title}
+                  </Link>
+                </div>
+                {answer === undefined ? (
+                  <p className="mt-5 text-ui text-muted-foreground">{t.loading}</p>
+                ) : answer === "limit" ? (
+                  <p className="mt-5 text-ui text-muted-foreground">{t.limit}</p>
+                ) : !quiz ? (
+                  <div className="mt-5">
+                    <p className="text-ui text-muted-foreground">{t.missing}</p>
+                    <Button className="mt-4" variant="outline" onClick={() => go(index + 1)}>
+                      {t.skip}
+                      <ArrowRight />
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="mt-4 text-subhead text-pretty text-foreground">
+                      <QuizText text={quiz.question} />
+                    </h2>
+                    <div role="group" aria-label={t.options} className="mt-5 grid gap-2">
+                      {order.map((option, slot) => {
+                        const isAnswer = option === quiz.answer;
+                        const isPick = picked?.pick === option;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            disabled={Boolean(picked)}
+                            aria-pressed={isPick}
+                            onClick={() => choose(option)}
+                            className={cn(
+                              "flex w-full items-start gap-3 border px-4 py-3 text-left text-body transition-colors",
+                              !picked && "border-border-strong bg-card hover:border-primary hover:bg-primary/5",
+                              picked && isAnswer && "border-success bg-success-bg text-foreground",
+                              picked && isPick && !isAnswer && "border-destructive bg-destructive/10 text-foreground",
+                              picked && !isAnswer && !isPick && "border-border text-muted-foreground",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "flex size-6 shrink-0 items-center justify-center border text-meta font-semibold",
+                                picked && isAnswer ? "border-success bg-success text-white" : picked && isPick ? "border-destructive bg-destructive text-white" : "border-border-strong text-muted-foreground",
+                              )}
+                              aria-hidden
+                            >
+                              {picked && isAnswer ? <Check className="size-3.5" /> : picked && isPick ? <X className="size-3.5" /> : LETTERS[slot]}
+                            </span>
+                            <span className="min-w-0 pt-0.5">
+                              <QuizText text={quiz.options[option]} />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {picked ? (
+                      <div ref={feedbackRef} aria-live="polite" className="mt-5 scroll-mb-24 border-t border-border pt-5">
+                        <p className={cn("text-ui font-semibold", picked.ok ? "text-success" : "text-destructive")}>{picked.ok ? t.correct : t.wrong}</p>
+                        <p className="mt-1.5 text-body text-foreground">
+                          <QuizText text={quiz.why} />
+                        </p>
+                        <div className="mt-5 flex flex-wrap items-center gap-2">
+                          <Button onClick={() => go(index + 1)}>
+                            {t.next}
+                            <ArrowRight />
+                          </Button>
+                          <Button asChild variant="ghost" className="text-muted-foreground">
+                            <Link href={card.href} prefetch={false}>
+                              <BookOpen />
+                              {t.readCard}
+                            </Link>
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-4 hidden text-meta text-muted-foreground lg:block">{t.keys}</p>
+                    )}
+                  </>
+                )}
+              </article>
+            )
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [operators, basics]
 posts: [toan-tu-va-re-nhanh-java, hello-world-va-ba-loai-loi-java]
 related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race-condition]
+quiz:
+  question: "What do `int x = -7 % 2; int y = 7 / 2;` give?"
+  options:
+    - "`x = 1`, `y = 4`"
+    - "`x = 1`, `y = 3`"
+    - "`x = -1`, `y = 3`"
+    - "`x = -1`, `y = 4`"
+  answer: 2
+  why: "Integer division truncates toward zero, so `7 / 2` is `3`, not rounded up. `%` is a remainder that takes the dividend's sign, so `-7 % 2` is `-1`; use `Math.floorMod` for a non-negative result."
 ---
 
 ## Short answer

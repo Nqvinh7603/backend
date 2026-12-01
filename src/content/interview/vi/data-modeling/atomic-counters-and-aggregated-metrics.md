@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [counter, lost-update, aggregation, hyperloglog]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich, quy-trinh-data-modeling-va-table-template]
 related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]
+quiz:
+  question: "Hai request cùng đọc `views = 100`, mỗi cái tính `views + 1` trong Java rồi `save()`. Kết quả cuối cùng?"
+  options:
+    - "`views = 102`, vì mỗi request đã cộng đúng 1 lượt"
+    - "Một request lỗi deadlock và Spring tự retry nên ra 102"
+    - "`views = 101`: mất một lượt (lost update); nên dùng `SET views = views + 1`"
+    - "`views = 102`, vì transaction mặc định đã khoá dòng khi đọc"
+  answer: 2
+  why: "Đọc-sửa-ghi trong Java để hai request ghi đè nhau. Transaction mặc định không khoá dòng khi `SELECT`, nên phải cập nhật nguyên tử trong DB hoặc dùng `@Version`."
 ---
 
 ## Trả lời ngắn

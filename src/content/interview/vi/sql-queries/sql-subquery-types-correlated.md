@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]
 posts: [sql-chay-the-nao-va-execution-plan, cte-de-quy-window-function-va-bang-tam]
 related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window-function-vs-group-by]
+quiz:
+  question: "Câu ngoài là `SELECT ... FROM emp e`. Subquery nào là correlated subquery?"
+  options:
+    - "`WHERE salary > (SELECT AVG(salary) FROM emp WHERE active)`"
+    - "`WHERE salary > (SELECT AVG(salary) FROM emp x WHERE x.dept = e.dept)`"
+    - "`WHERE dept IN (SELECT id FROM dept d WHERE d.region = 'EU')`"
+    - "`JOIN (SELECT dept, AVG(salary) a FROM emp GROUP BY dept) t ON ...`"
+  answer: 1
+  why: "Subquery correlated tham chiếu cột của câu ngoài (`e.dept`), nên về logic chạy lại cho từng dòng ngoài. Các subquery còn lại chỉ dùng bảng của chính nó, chạy độc lập một lần."
 ---
 
 ## Trả lời ngắn

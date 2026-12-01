@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [spring, transactional, propagation]
 posts: [orm-va-jpa-phan-2]
 related: [transactional-self-invocation-rollback-rules, long-transaction-harm-idle-in-transaction]
+quiz:
+  question: "A `@Transactional` method calls `auditService.log()` (another bean, `REQUIRES_NEW`), then throws and rolls back. What happens to the audit record?"
+  options:
+    - "It is rolled back too, since they share one transaction"
+    - "It is rolled back to a savepoint while the outer part commits"
+    - "It stays, because `REQUIRES_NEW` already committed on another connection"
+    - "It stays only if the outer method catches the exception"
+  answer: 2
+  why: "`REQUIRES_NEW` suspends the outer transaction, opens a new one on another connection and commits when the method returns, so the outer rollback does not touch it. Savepoints are `NESTED`, and a `NESTED` inner part is lost if the outer rolls back."
 ---
 
 ## Short answer

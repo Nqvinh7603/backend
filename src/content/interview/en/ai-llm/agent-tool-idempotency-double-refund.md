@@ -7,6 +7,15 @@ subtopic: agents-tools
 tags: [ai-agent, idempotency, tool-calling, payments]
 posts: [goi-tool-va-agent-trong-backend]
 related: [function-calling-who-executes-tools, agent-tool-authorization-least-privilege, llm-reduce-latency-p99]
+quiz:
+  question: "The `refund` tool ran twice after the service resent the conversation on a timeout. Why can't `tool_call_id` serve as the idempotency key?"
+  options:
+    - "Because `tool_call_id` is too long for a unique index in the database"
+    - "Because providers never return a `tool_call_id` for tools with parameters"
+    - "Because the model makes a new `tool_call_id` each time the conversation is resent"
+    - "Because idempotency only applies to HTTP requests, not to tools"
+  answer: 2
+  why: "Resending the conversation is a new generation, so the id is new too; the key must be a business one, such as one `PENDING` proposal per order. Better still, the tool only creates a proposal and money moves only when the customer confirms."
 ---
 
 ## Short answer

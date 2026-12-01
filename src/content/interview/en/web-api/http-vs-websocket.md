@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [websocket, http, realtime]
 posts: [giao-tiep-realtime-va-message-broker, mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [realtime-push-websocket-sse, chat-websocket-vs-polling, http2-http3-vs-http1]
+quiz:
+  question: "How is a WebSocket connection established?"
+  options:
+    - "The browser opens a separate UDP connection next to HTTP"
+    - "The server returns `200 OK` and closes TCP, then the client opens a new WebSocket"
+    - "The client polls HTTP repeatedly and the browser merges it into a WebSocket"
+    - "An HTTP request asks to `Upgrade`, the server answers `101 Switching Protocols`, and that TCP is reused"
+  answer: 3
+  why: "WebSocket starts with an HTTP handshake carrying `Upgrade`; after `101`, that same TCP connection becomes a long-lived two-way channel. There is no new connection and no UDP."
 ---
 
 ## Short answer

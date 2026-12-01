@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]
 related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, primary-key-vs-unique-key]
+quiz:
+  question: "Vì sao dùng UUIDv4 làm primary key cho bảng InnoDB lớn thường làm INSERT chậm đi?"
+  options:
+    - "Bảng là clustered index theo PK, khoá ngẫu nhiên chèn rải khắp cây và gây tách page"
+    - "InnoDB không tạo index được trên cột UUID nên phải quét bảng để kiểm trùng"
+    - "Dòng có PK UUID được lưu ở heap riêng, nên mỗi INSERT phải ghi hai nơi"
+    - "InnoDB sắp xếp lại toàn bộ bảng sau mỗi INSERT để giữ thứ tự PK"
+  answer: 0
+  why: "InnoDB lưu dòng ngay trong lá của clustered index theo PK, nên khoá ngẫu nhiên chèn vào giữa cây, tách page và làm secondary index (vốn lưu PK) phình to. Không có chuyện sắp lại cả bảng; chỉ page bị chèn mới tách."
 ---
 
 ## Trả lời ngắn

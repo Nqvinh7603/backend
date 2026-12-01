@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http, dns, tcp, tls]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, web-va-rest-api]
 related: [http-vs-https-tls-handshake, tcp-time-wait-connection-reset, timeout-budget-sync-service-calls]
+quiz:
+  question: "A second request to the same `https://api.example.com` reuses a connection from a keep-alive pool. Which steps are skipped?"
+  options:
+    - "DNS, the TCP handshake and the TLS handshake; only the HTTP request remains"
+    - "Only DNS; the TCP and TLS handshakes still run per request"
+    - "Only TLS; DNS and the TCP handshake still run per request"
+    - "None; HTTPS requires a new handshake for every request"
+  answer: 0
+  why: "A pooled connection has already done DNS, TCP and TLS, so the next request costs about 1 RTT for HTTP. That is why pools and keep-alive cut latency so much compared with new connections."
 ---
 
 ## Short answer

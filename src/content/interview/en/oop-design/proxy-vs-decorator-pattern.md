@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [design-pattern, structural, proxy, aop]
 posts: [spring-aop-proxy-advice-va-bean-post-processor, design-pattern-qua-refactor]
 related: [adapter-pattern-vs-facade-decorator, spring-jdk-dynamic-proxy-vs-cglib, spring-aop-concepts-advice-order, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "Which pattern implements Spring's `@Transactional`?"
+  options:
+    - "Decorator, because callers stack the wrappers themselves"
+    - "Adapter, because it changes the service's interface"
+    - "Template Method, because begin/commit is a fixed skeleton"
+    - "A runtime-generated proxy controlling calls to the real bean"
+  answer: 3
+  why: "Spring AOP generates a proxy (JDK proxy or CGLIB) at runtime that hides itself and controls calls. With a decorator the caller composes it explicitly, as in Java I/O."
 ---
 
 ## Short answer

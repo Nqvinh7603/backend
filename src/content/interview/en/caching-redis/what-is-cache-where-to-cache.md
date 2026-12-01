@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache, cache-layers, latency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache-control-etag, when-not-to-use-cache]
+quiz:
+  question: "A product page reads prices through Redis to be faster and offload the DB. What cost always comes with adding this cache layer?"
+  options:
+    - "Data can be stale and you must handle invalidation"
+    - "The DB must switch to read-only mode"
+    - "Source data is lost when the cache is cleared"
+    - "Every write must go through the cache first"
+  answer: 0
+  why: "A cache is a temporary copy and the DB stays the source, so losing the cache loses no data; the cost is a copy that can be stale and needs invalidation. Writing through the cache is one strategy (write-through), not a requirement."
 ---
 
 ## Short answer

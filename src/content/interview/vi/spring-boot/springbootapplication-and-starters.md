@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration, spring-component-scan-base-package]
+quiz:
+  question: "Muốn đổi Tomcat sang Jetty trong một app Spring Boot web. Cách đúng là gì?"
+  options:
+    - "Thêm `@EnableJetty` lên class chính"
+    - "Viết `@Bean` tạo Jetty server và giữ nguyên starter"
+    - "Loại `spring-boot-starter-tomcat` rồi thêm `spring-boot-starter-jetty`"
+    - "Đặt `server.type=jetty` trong `application.yml`"
+  answer: 2
+  why: "Starter chỉ mang thư viện vào, auto-config nhìn classpath để chọn server. Đổi starter thì auto-config tự tạo Jetty; không có annotation hay property nào chọn server."
 ---
 
 ## Trả lời ngắn

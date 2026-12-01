@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [denormalization, schema-design, performance]
 posts: [database-phan-2, bai-tap-sql-e-learning, bai-tap-sql-join-group-by]
 related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum, slow-query-investigation-sql]
+quiz:
+  question: "Trang danh sách đơn có vẻ chậm, team muốn thêm cột `customer_name` vào `orders` để bỏ JOIN. Bước đầu tiên đúng?"
+  options:
+    - "Thêm cột ngay, vì phi chuẩn hoá luôn nhanh hơn JOIN"
+    - "Thêm cột rồi để app tự cập nhật khi tiện, không cần đối soát"
+    - "Bỏ khoá ngoại giữa hai bảng để JOIN chạy nhanh hơn"
+    - "Đo bằng `EXPLAIN ANALYZE` và p95, thử index, query, cache trước"
+  answer: 3
+  why: "Phi chuẩn hoá chỉ đáng khi đã đo được JOIN là thủ phạm và cách rẻ hơn không đủ. Thêm dữ liệu dư thừa mà không có cơ chế đồng bộ và đối soát thì sớm muộn sẽ sai."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]
 related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness-probes, distributed-scheduled-jobs-quartz-shedlock]
+quiz:
+  question: "You add a `userId` tag to the `payment.latency` Timer to ease investigations. What is the main consequence?"
+  options:
+    - "Nothing: Prometheus merges tag values into one series"
+    - "The Timer loses percentiles because the tag is not numeric"
+    - "Each user creates a time series, and the series count explodes"
+    - "Micrometer rejects tags with more than 100 values at startup"
+  answer: 2
+  why: "Every combination of tag values is its own time series, so `userId` creates millions of them. Per-user data belongs in logs/traces; tags should have few values, like status or endpoint."
 ---
 
 ## Short answer

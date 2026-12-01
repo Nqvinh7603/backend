@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [cpu-cache, volatile, memory-model, performance]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile-happens-before]
+quiz:
+  question: "Hai thread, mỗi thread chỉ tăng field `long` của riêng mình, nhưng hai field nằm cạnh nhau trong cùng object. Benchmark chậm bất thường. Nguyên nhân khả dĩ nhất?"
+  options:
+    - "Race condition: hai thread ghi đè giá trị của nhau"
+    - "Thiếu `volatile` nên JIT giữ biến trong thanh ghi"
+    - "Hai thread tranh nhau monitor của object chứa field"
+    - "False sharing: hai field chung một cache line 64 byte"
+  answer: 3
+  why: "Hai biến khác nhau nhưng chung cache line, mỗi lần ghi làm line bị chuyền qua lại giữa các core. Không có race vì mỗi thread ghi biến riêng, và không có lock nào; sửa bằng padding, `@Contended` hoặc `LongAdder`."
 ---
 
 ## Trả lời ngắn

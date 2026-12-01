@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [entity-graph, join-fetch, fetching, performance]
 posts: [jpa-persistence-context-va-n-plus-1, phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-n-plus-one-problem, jpa-fetch-type-lazy-vs-eager, spring-data-pagination-pageable]
+quiz:
+  question: "Query `JOIN FETCH` collection `items` kèm `Pageable` size 20. Hibernate làm gì?"
+  options:
+    - "Thêm `LIMIT 20` vào câu JOIN, trả đúng 20 đơn"
+    - "Tải hết rồi cắt trang trong RAM, log cảnh báo HHH90003004"
+    - "Ném `MultipleBagFetchException`"
+    - "Tự tách thành hai câu: lấy id trước, fetch sau"
+  answer: 1
+  why: "LIMIT trên câu JOIN sẽ cắt giữa collection, nên Hibernate bỏ LIMIT, tải hết rồi phân trang trong bộ nhớ. Hibernate không tự tách hai bước; bạn phải phân trang trên id trước."
 ---
 
 ## Trả lời ngắn

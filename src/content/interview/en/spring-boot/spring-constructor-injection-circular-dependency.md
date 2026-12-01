@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [di, constructor-injection, circular-dependency]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-primary, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "`A` takes `B` in its constructor and `B` takes `A` in its constructor, on Spring Boot 3. What happens?"
+  options:
+    - "Startup fails: neither bean can be created first, the cycle is reported"
+    - "Spring creates an early proxy to break the cycle and the app runs fine"
+    - "The app runs, but one of the two fields is `null`"
+    - "It only fails the first time a method of `A` is called"
+  answer: 0
+  why: "With constructors, each bean needs the other fully built first, so startup fails. Early references only break field/setter cycles, and since Boot 2.6 even those are forbidden by default."
 ---
 
 ## Short answer

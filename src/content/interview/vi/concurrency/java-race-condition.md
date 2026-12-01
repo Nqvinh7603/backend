@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [race-condition, atomic, distributed-lock]
 posts: [race-condition-volatile-deadlock, toan-tu-va-re-nhanh-java, mang-va-chuoi-java]
 related: [synchronized-how-it-works, java-cas-atomic-classes, volatile-happens-before]
+quiz:
+  question: "Service chạy 3 instance; mỗi instance dùng `synchronized` quanh đoạn kiểm tra tồn kho rồi trừ kho, nhưng vẫn bán quá số lượng. Sửa đúng là gì?"
+  options:
+    - "Thay `synchronized` bằng `ReentrantLock` với fair=true"
+    - "Đổi biến tồn kho trong service sang `AtomicInteger`"
+    - "Đánh dấu field tồn kho là `volatile` để mọi instance thấy"
+    - "Trừ kho nguyên tử ở DB bằng `UPDATE ... WHERE stock >= qty`"
+  answer: 3
+  why: "Lock và Atomic chỉ có tác dụng trong một JVM, còn ba instance là ba bộ nhớ riêng. Phải để DB làm nguyên tử bằng điều kiện trong `UPDATE`, rồi kiểm số dòng bị ảnh hưởng."
 ---
 
 ## Trả lời ngắn

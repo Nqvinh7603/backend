@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [sso, oidc, logout, account-linking]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]
+quiz:
+  question: "User đăng nhập bằng Google lần đầu, email trùng với một tài khoản local đã có. Hệ thống nên xử lý thế nào?"
+  options:
+    - "Tự gộp vào tài khoản local vì cùng email"
+    - "Không tự gộp; chỉ liên kết khi user đã đăng nhập tài khoản cũ"
+    - "Gộp nếu username local trùng phần trước @ của email"
+    - "Xoá tài khoản local cũ, tạo tài khoản mới theo Google"
+  answer: 1
+  why: "Định danh là `(iss, sub)`, không phải email; gộp theo email mở đường chiếm tài khoản qua một IdP hay email kém tin cậy. Liên kết phải do user chủ động sau khi đã chứng minh sở hữu tài khoản cũ."
 ---
 
 ## Trả lời ngắn

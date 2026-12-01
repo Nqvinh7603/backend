@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]
 related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-exceptions, java-immutable-class-design]
+quiz:
+  question: "`int f() { try { return 1; } finally { return 2; } }` trả về gì?"
+  options:
+    - "`2`: `return` trong `finally` ghi đè giá trị của `try`"
+    - "`1`, vì `try` đã `return` trước"
+    - "Lỗi biên dịch: không được `return` trong `finally`"
+    - "`1`, và `finally` bị bỏ qua vì đã `return`"
+  answer: 0
+  why: "`finally` vẫn chạy khi `try` có `return`, và `return` trong `finally` thay giá trị trả về (còn nuốt cả exception). Vì vậy đừng `return`/`throw` trong `finally`."
 ---
 
 ## Trả lời ngắn

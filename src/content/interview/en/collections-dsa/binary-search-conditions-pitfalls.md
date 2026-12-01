@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]
 related: [big-o-complexity, recursion-base-case-stack-overflow]
+quiz:
+  question: "In a binary search over a very large array, what can go wrong with `int mid = (lo + hi) / 2;`?"
+  options:
+    - "`lo + hi` overflows `int` into a negative; write `lo + (hi - lo) / 2`"
+    - "Integer division rounds wrongly, so it is always off by one"
+    - "Nothing; it is just a little slower than using a bit shift"
+    - "An infinite loop, because with this formula `mid` always equals `lo`"
+  answer: 0
+  why: "When `lo + hi` exceeds `Integer.MAX_VALUE`, the sum wraps to a negative and `mid` becomes a negative index. Infinite loops come from wrong bound updates, not from the `mid` formula."
 ---
 
 ## Short answer

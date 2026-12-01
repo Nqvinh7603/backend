@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, window-function, lateral]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [window-function-vs-group-by, sql-second-highest-salary, composite-index-leftmost-prefix]
+quiz:
+  question: "Lấy 3 đơn mới nhất mỗi khách bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS rn`. Lọc `rn <= 3` ở đâu?"
+  options:
+    - "Ngay trong `WHERE` của cùng câu SELECT"
+    - "Trong `HAVING`, vì `ROW_NUMBER` là hàm gộp"
+    - "Bằng `GROUP BY customer_id` kèm `LIMIT 3`"
+    - "Ở truy vấn ngoài, bọc quanh câu có `ROW_NUMBER`"
+  answer: 3
+  why: "Window function tính ở bước SELECT, sau `WHERE` và `HAVING`, nên phải bọc thành subquery hay CTE rồi lọc `rn <= 3` bên ngoài. `ROW_NUMBER` không phải hàm gộp, và `LIMIT` áp cho cả kết quả chứ không theo nhóm."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [dto, projection, jackson]
 posts: [jpa-anh-xa-e-learning-va-json, jpa-persistence-context-va-n-plus-1, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot, pet-project-api-va-trien-khai]
 related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, put-vs-patch-rest-api]
+quiz:
+  question: "A controller returns the `User` entity directly; it has a `passwordHash` field and a bidirectional link to `orders`. What can happen?"
+  options:
+    - "`passwordHash` leaks, and Jackson loops forever on the bidirectional link"
+    - "Nothing: Jackson skips an entity's sensitive fields by itself"
+    - "Jackson serializes only the `@Id` field and skips the rest"
+    - "Spring converts the entity to a DTO before returning it"
+  answer: 0
+  why: "Jackson serializes every getter, including sensitive fields and bidirectional links (infinite loop, N+1). Nothing filters automatically; map to a DTO `record` so the response is its own contract."
 ---
 
 ## Short answer

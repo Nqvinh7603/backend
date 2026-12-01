@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [aggregation, null, join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]
 related: [left-join-filter-on-vs-where, sql-null-pitfalls-not-in-avg, join-fan-out-aggregation-wrong-sum]
+quiz:
+  question: "Column `x` has three rows: `1`, `NULL`, `1`. What do `COUNT(*)`, `COUNT(x)`, `COUNT(DISTINCT x)` return?"
+  options:
+    - "3, 3, 2"
+    - "3, 2, 2"
+    - "3, 2, 1"
+    - "2, 2, 1"
+  answer: 2
+  why: "`COUNT(*)` counts every row (3), `COUNT(x)` skips NULL (2), `COUNT(DISTINCT x)` counts distinct values and also skips NULL (1). A common mistake is to count NULL as one distinct value."
 ---
 
 ## Short answer

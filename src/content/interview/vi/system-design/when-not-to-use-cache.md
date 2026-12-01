@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [cache, trade-off, consistency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [what-is-cache-where-to-cache, cache-db-consistency-race, cache-ttl-too-short-too-long, slow-service-optimization-order]
+quiz:
+  question: "Lúc đặt hàng, hệ thống cần số tồn kho để quyết định có trừ được không. Đọc số đó từ đâu?"
+  options:
+    - "Từ cache, vì tồn kho được đọc rất nhiều lần"
+    - "Từ nguồn trong transaction; cache chỉ để hiển thị"
+    - "Từ cache với TTL 1 giây là đủ chính xác"
+    - "Từ CDN để giảm tải cho DB"
+  answer: 1
+  why: "Quyết định cần dữ liệu mới nhất phải đọc nguồn trong transaction, vì cache dù TTL 1 giây vẫn có thể cũ và gây bán quá số lượng. Cache vẫn hợp cho con số hiển thị trên trang sản phẩm."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, sql-injection, jdbc]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [owasp-top-10-spring-boot, xss-vs-csrf-and-csp]
+quiz:
+  question: "Code uses `PreparedStatement` for every value, but `ORDER BY` takes the column name straight from the `sort` query param. What is the safe approach?"
+  options:
+    - "Check `sort` against a whitelist of allowed columns"
+    - "Bind `sort` with `setString` like every other parameter"
+    - "Escaping quotes in `sort` is enough"
+    - "Nothing, `PreparedStatement` already covers it"
+  answer: 0
+  why: "Parameters can only bind values, not column names or sort direction; bound, the DB treats it as a string constant. Whatever cannot be bound must be whitelisted; manual escaping is easy to get wrong."
 ---
 
 ## Short answer

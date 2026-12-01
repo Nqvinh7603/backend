@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, elk, observability, architecture]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-metrics-traces-incident-debug]
+quiz:
+  question: "Hàng trăm service ghi log; thỉnh thoảng có đợt log tăng vọt làm Elasticsearch không ghi kịp. Thêm thành phần nào vào luồng để chịu đột biến?"
+  options:
+    - "Kafka làm buffer bền giữa agent thu log và tầng xử lý"
+    - "Cho mỗi app ghi log thẳng vào Elasticsearch qua HTTP"
+    - "Ghi log ra file trong container rồi gửi đi lúc rảnh"
+    - "Hạ log level xuống DEBUG để thấy rõ hơn lúc quá tải"
+  answer: 0
+  why: "Kafka giữ log bền khi kho phía sau chậm, nên đợt đột biến không làm mất log. App ghi thẳng vào ES thì ES chậm sẽ kéo app chậm theo và log bị rơi."
 ---
 
 ## Trả lời ngắn

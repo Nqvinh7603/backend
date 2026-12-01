@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [keys, constraints, index]
 posts: [index-ben-trong-b-tree-clustered-heap, database]
 related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table, uuid-vs-auto-increment-primary-key]
+quiz:
+  question: "PostgreSQL, cột `email` có `UNIQUE` (mặc định). Chèn hai dòng đều có `email` là NULL thì sao?"
+  options:
+    - "Lỗi trùng khoá, vì hai NULL được coi là bằng nhau"
+    - "Lỗi, vì cột `UNIQUE` tự động thành `NOT NULL`"
+    - "Dòng thứ hai bị bỏ qua mà không báo lỗi"
+    - "Cả hai đều chèn được, vì NULL không bằng NULL"
+  answer: 3
+  why: "Unique key cho phép nhiều NULL vì NULL không so bằng nhau; PostgreSQL 15+ mới có `NULLS NOT DISTINCT` để chặn. Chỉ primary key mới buộc `NOT NULL`."
 ---
 
 ## Trả lời ngắn

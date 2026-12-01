@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, shard-key, data-modeling]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, multi-tenant-database-isolation-models]
+quiz:
+  question: "Đơn hàng shard theo `user_id`. Màn hình người bán cần xem đơn theo `seller_id` với lưu lượng lớn. Cách hợp lý?"
+  options:
+    - "Scatter-gather mọi shard trong mỗi request API của người bán"
+    - "Đổi shard key sang `created_at` để cả hai chiều đều phân bố đều"
+    - "Bản sao đơn hàng đánh khoá theo `seller_id`, cập nhật bất đồng bộ qua outbox/CDC"
+    - "JOIN giữa các shard trong một transaction phân tán mỗi lần xem"
+  answer: 2
+  why: "Chiều truy vấn thứ hai nên có bản sao riêng đánh khoá theo chiều đó. Scatter-gather trên đường nóng tốn mọi shard; `created_at` đơn điệu nên dồn ghi vào một shard."
 ---
 
 ## Trả lời ngắn

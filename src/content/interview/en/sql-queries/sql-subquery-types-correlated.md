@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]
 posts: [sql-chay-the-nao-va-execution-plan, cte-de-quy-window-function-va-bang-tam]
 related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window-function-vs-group-by]
+quiz:
+  question: "The outer query is `SELECT ... FROM emp e`. Which subquery is a correlated subquery?"
+  options:
+    - "`WHERE salary > (SELECT AVG(salary) FROM emp WHERE active)`"
+    - "`WHERE salary > (SELECT AVG(salary) FROM emp x WHERE x.dept = e.dept)`"
+    - "`WHERE dept IN (SELECT id FROM dept d WHERE d.region = 'EU')`"
+    - "`JOIN (SELECT dept, AVG(salary) a FROM emp GROUP BY dept) t ON ...`"
+  answer: 1
+  why: "A correlated subquery references a column of the outer query (`e.dept`), so logically it re-runs for each outer row. The others only use their own tables and run independently, once."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [ioc, di, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "`OrderService` nhận `PaymentClient` qua constructor thay vì tự `new VnpayClient()`. Lợi ích thực tế lớn nhất là gì?"
+  options:
+    - "Ứng dụng chạy nhanh hơn vì Spring cache sẵn object"
+    - "Bắt buộc phải có Spring container mới chạy được unit test"
+    - "Mỗi lần gọi method sẽ nhận một `PaymentClient` mới"
+    - "Unit test chỉ cần `new OrderService(mockClient)`, không cần container"
+  answer: 3
+  why: "DI đẩy việc chọn implementation ra ngoài class, nên test truyền mock thẳng qua constructor. Hiệu năng không phải lý do, và bean mặc định là singleton chứ không tạo mới mỗi lần gọi."
 ---
 
 ## Trả lời ngắn

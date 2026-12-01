@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, architecture-tradeoffs-with-business]
+quiz:
+  question: "A legacy codebase already has 200 violations of the rule that domain must not import JPA. How does the page say to bring the rule into CI?"
+  options:
+    - "Do not enable the check until all 200 are fixed"
+    - "Enable the check but only warn, never fail the build"
+    - "Freeze the 200 old violations and fail the build on any new one"
+    - "Remind reviewers to look more carefully in every code review"
+  answer: 2
+  why: "Freezing old violations lets you turn the rule on now while still blocking new ones. Waiting for a full cleanup means the rule never ships, and warnings get ignored."
 ---
 
 ## Short answer

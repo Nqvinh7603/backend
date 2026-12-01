@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
+quiz:
+  question: "Team hay tranh cãi về format và vị trí dấu ngoặc trong code review. Cách xử lý page khuyên là gì?"
+  options:
+    - "Để senior chốt từng comment format cho dứt tranh cãi"
+    - "Bắt buộc sửa mọi comment trước khi được merge"
+    - "Đưa format vào CI, góp ý khẩu vị gắn NIT, không chặn merge"
+    - "Bỏ code review với mọi PR dưới 100 dòng"
+  answer: 2
+  why: "Thứ máy kiểm được thì để CI lo (Spotless), góp ý thuần khẩu vị là NIT không chặn merge. Bắt sửa mọi comment hay để người phân xử từng lần chỉ làm review chậm thêm."
 ---
 
 ## Trả lời ngắn

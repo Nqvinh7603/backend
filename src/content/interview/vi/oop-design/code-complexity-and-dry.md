@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [clean-code-naming-and-functions, srp-and-interface-segregation, refactoring-legacy-code-safely]
+quiz:
+  question: "Hai hàm validate cho đặt hàng và hoàn tiền trông giống hệt nhau, nhưng quy tắc do hai team khác nhau quyết định. Nên làm gì?"
+  options:
+    - "Gộp ngay thành một hàm chung vì DRY"
+    - "Gộp lại và thêm cờ boolean cho chỗ khác nhau sau này"
+    - "Để riêng: chúng đổi vì lý do khác nhau, gộp là coupling sai"
+    - "Chuyển cả hai vào một lớp cha để kế thừa dùng chung"
+  answer: 2
+  why: "DRY áp cho tri thức bị lặp, không cho code chỉ trông giống nhau. Gộp code đổi vì lý do khác nhau tạo coupling sai; trùng lặp rẻ hơn trừu tượng sai."
 ---
 
 ## Trả lời ngắn

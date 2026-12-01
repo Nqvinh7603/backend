@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, constructor, initialization]
 posts: [abstract-class-va-interface, template-method-va-composition, observer-pattern-va-spring-event]
 related: [java-class-object-constructor, observer-pattern-pitfalls]
+quiz:
+  question: "`Parent`'s constructor calls `init()`. `Child` has a field `List<String> items = new ArrayList<>()` and overrides `init()` to call `items.size()`. What does `new Child()` do?"
+  options:
+    - "Runs fine, because child fields are always assigned first"
+    - "Compile error, because constructors cannot call methods"
+    - "`NullPointerException`: `items` is not assigned yet when the parent constructor runs"
+    - "`Parent`'s `init()` is called instead of `Child`'s"
+  answer: 2
+  why: "The parent constructor runs before child fields are assigned, yet the call still dispatches to the child's override, which sees `items` as `null`. That is why constructors should not call overridable methods."
 ---
 
 ## Short answer

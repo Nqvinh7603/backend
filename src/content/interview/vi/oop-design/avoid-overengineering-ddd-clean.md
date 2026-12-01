@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [architecture, ddd, trade-off]
 posts: [ddd-va-cau-truc-package, kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [domain-model-vs-jpa-entity, functional-vs-non-functional-requirements, architecture-tradeoffs-with-business]
+quiz:
+  question: "Startup nhỏ, nghiệp vụ chủ yếu CRUD, chưa rõ product-market fit. Thứ nào đáng làm ngay từ đầu?"
+  options:
+    - "Tách microservice cho từng nghiệp vụ để sau này scale riêng"
+    - "Áp đủ DDD chiến thuật: aggregate, domain event cho mọi module"
+    - "Interface và mapping riêng cho mọi tầng để sau này dễ thay"
+    - "Module hoá theo nghiệp vụ, giữ chiều phụ thuộc rõ trong một monolith"
+  answer: 3
+  why: "Ranh giới module và chiều phụ thuộc rẻ lúc đầu nhưng khó sửa sau, nên làm ngay. Microservice, DDD chiến thuật hay interface khắp nơi là chi phí lớn có thể thêm sau khi cần."
 ---
 
 ## Trả lời ngắn

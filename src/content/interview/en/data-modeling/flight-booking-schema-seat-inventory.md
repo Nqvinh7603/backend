@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]
 related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship-tables, timestamp-vs-datetime-timestamptz]
+quiz:
+  question: "Economy seats are sold with overbooking (`sell_limit` above the seat count). Which way of taking seats is correct under concurrent purchases?"
+  options:
+    - "`SELECT booked` in Java, then `UPDATE` to add if space remains"
+    - "Insert a row for each specific seat at the moment of sale"
+    - "Add `CHECK (booked <= seat_count)` and still allow overbooking"
+    - "One conditional `UPDATE` with `booked + q <= sell_limit`, checking rows updated"
+  answer: 3
+  why: "The condition lives inside the `UPDATE`, so check and decrement are one atomic step. Checking first in Java races; per-seat rows or a `CHECK` on real seats cannot overbook."
 ---
 
 ## Short answer

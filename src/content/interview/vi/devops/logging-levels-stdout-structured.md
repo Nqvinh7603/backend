@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twelve-factor-app-spring-boot]
+quiz:
+  question: "Client gửi request sai định dạng, API trả 400. Ghi log mức nào là đúng?"
+  options:
+    - "ERROR, vì request đã thất bại và người dùng gặp lỗi"
+    - "Không phải ERROR: lỗi do client, không cần người xử lý"
+    - "ERROR kèm stack trace đầy đủ để dễ điều tra sau này"
+    - "ERROR, vì mọi response khác 2xx đều là lỗi hệ thống"
+  answer: 1
+  why: "ERROR chỉ dành cho lỗi hệ thống cần người xử lý; lỗi do client (400, 404) không phải ERROR. Ghi chúng ở ERROR làm alert nhiễu và che mất lỗi thật."
 ---
 
 ## Trả lời ngắn

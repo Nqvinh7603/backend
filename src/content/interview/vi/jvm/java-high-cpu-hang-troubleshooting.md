@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-threads-connections-limits]
+quiz:
+  question: "Pod Java lên 100% CPU. `top -H -p <pid>` cho thấy thread TID 12345 nóng nhất. Bước tiếp theo hợp lý?"
+  options:
+    - "Restart pod ngay cho hết CPU, rồi mới đọc log để tìm lỗi"
+    - "Tăng `-Xmx` để GC chạy ít đi và giảm tải cho CPU"
+    - "Bật log `DEBUG` toàn bộ để tìm vòng lặp đang chạy"
+    - "Lấy thread dump, tìm `nid=0x3039` để xem stack của thread đó"
+  answer: 3
+  why: "Thread dump ghi TID dạng hex trong `nid`, nên đổi 12345 thành `0x3039` để tìm đúng stack; lấy vài lần cách nhau để thấy vòng lặp nóng. Restart trước sẽ mất bằng chứng."
 ---
 
 ## Trả lời ngắn

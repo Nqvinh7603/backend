@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer, liveness]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-commit-strategies]
+quiz:
+  question: "Each `poll()` returns 500 records that take 8 minutes to process; `max.poll.interval.ms` is the default 5 minutes and heartbeats are steady. What happens?"
+  options:
+    - "Nothing, steady heartbeats keep the consumer in the group"
+    - "The broker extends the deadline since the consumer is alive"
+    - "The consumer is removed after the 45-second `session.timeout.ms`"
+    - "The consumer leaves the group, the commit fails and the batch is reprocessed"
+  answer: 3
+  why: "Heartbeats only prove the process is alive; exceeding `max.poll.interval.ms` between two `poll()` calls makes the consumer leave the group even with steady heartbeats. The first fix is lowering `max.poll.records`."
 ---
 
 ## Short answer

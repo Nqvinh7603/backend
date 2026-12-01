@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, query, mapping]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsearch]
+quiz:
+  question: "Tìm khách sạn: full-text theo tên, chỉ lấy thành phố Đà Nẵng và giá trong một khoảng. Điều kiện thành phố/giá nên đặt ở đâu?"
+  options:
+    - "Trong `must`, vì chỉ `must` mới bắt buộc tài liệu phải khớp"
+    - "Trong `should`, để tài liệu khớp được cộng thêm điểm"
+    - "Trong `filter`: bắt buộc khớp, không tính điểm, được cache"
+    - "Trong `nested`, vì mọi điều kiện lọc đều cần `nested`"
+  answer: 2
+  why: "`filter` cũng bắt buộc khớp như `must` nhưng không tính điểm và được cache, hợp điều kiện có/không. `must` sẽ tính điểm vô ích cho thành phố và giá."
 ---
 
 ## Trả lời ngắn

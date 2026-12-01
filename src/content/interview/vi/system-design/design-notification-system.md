@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]
 related: [overload-protection-traffic-spike, handling-technical-disagreement]
+quiz:
+  question: "OTP đăng nhập bị trễ 10 phút vì đứng sau 5 triệu tin khuyến mãi trong cùng hàng đợi. Sửa thế nào?"
+  options:
+    - "Tăng số lần retry cho OTP để nó được gửi nhanh hơn"
+    - "Tách topic theo ưu tiên để OTP không xếp sau marketing"
+    - "Áp giới hạn tần suất cho OTP giống tin khuyến mãi"
+    - "Thêm consumer cho hàng đợi chung là đủ, khỏi tách"
+  answer: 1
+  why: "Cùng một hàng đợi thì OTP vẫn phải chờ phần tồn phía trước, và worker còn bị quota nhà cung cấp giới hạn nên thêm consumer không xoá được hàng chờ. Topic riêng theo ưu tiên cho OTP đi đường riêng."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: performance-upgrades
 tags: [stream, performance, parallel]
 posts: [lambda-va-stream-api]
 related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap]
+quiz:
+  question: "Trong web server, một endpoint dùng `parallelStream()` gọi HTTP sang service khác cho từng phần tử. Vấn đề là gì?"
+  options:
+    - "Không sao, mỗi request có pool riêng cho parallel stream"
+    - "Parallel stream tự chạy trên virtual thread nên không bị chặn"
+    - "Lời gọi blocking chiếm `commonPool()` dùng chung cả JVM"
+    - "Lỗi runtime vì stream không cho phép gọi I/O"
+  answer: 2
+  why: "Parallel stream chạy trên `commonPool()` dùng chung cả JVM, chỉ khoảng số core - 1 thread; I/O blocking trong đó làm mọi nơi dùng pool phải chờ. Song song I/O dùng executor riêng có giới hạn hoặc virtual thread."
 ---
 
 ## Trả lời ngắn

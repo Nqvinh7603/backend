@@ -7,6 +7,15 @@ subtopic: service-to-service
 tags: [webhook, replay-attack, key-rotation, hmac]
 posts: [tan-cong-web-va-owasp-top-10, ma-hoa-hash-va-chu-ky-so]
 related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column]
+quiz:
+  question: "A webhook is correctly HMAC-signed. An attacker captures a valid request and resends it unchanged an hour later. What stops it?"
+  options:
+    - "The HMAC signature, since each signature is valid only once"
+    - "HTTPS, since TLS prevents replay at the application level"
+    - "Signing a timestamp and nonce, and rejecting requests outside the window"
+    - "Switching from HMAC to an RSA digital signature"
+  answer: 2
+  why: "A signature only prevents tampering: a captured request stays valid as is, with RSA or HMAC alike. A signed timestamp blocks old requests, a nonce blocks resends within the window, and idempotency by event id covers the rest."
 ---
 
 ## Short answer

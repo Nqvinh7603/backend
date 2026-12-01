@@ -7,6 +7,15 @@ subtopic: communication
 tags: [cqrs, read-model, eventual-consistency]
 posts: [microservices-ranh-gioi-service, replication-primary-replica-va-tach-doc-ghi]
 related: [event-driven-architecture-pros-cons, sync-vs-async-service-communication, read-your-writes-replica-routing-spring]
+quiz:
+  question: "Một app quản lý danh mục CRUD đơn giản, đọc và ghi cùng dạng dữ liệu, tải thấp. Áp CQRS kèm event sourcing thì sao?"
+  options:
+    - "Nên làm, vì CQRS luôn bắt buộc đi kèm event sourcing"
+    - "Nên làm, vì tách đọc ghi làm dữ liệu luôn nhất quán ngay"
+    - "Thừa: gấp đôi độ phức tạp và thêm eventual consistency mà không được gì"
+    - "Nên làm, vì tách mô hình càng sớm thì càng dễ scale về sau"
+  answer: 2
+  why: "CQRS đáng khi đọc và ghi có nhu cầu lệch rõ rệt; với CRUD nó chỉ thêm đồng bộ, debug hai nơi và eventual consistency. CQRS cũng không bắt buộc event sourcing, nên chọn mức thấp nhất đủ dùng."
 ---
 
 ## Trả lời ngắn

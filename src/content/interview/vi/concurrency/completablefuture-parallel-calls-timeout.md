@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads, timeout-budget-sync-service-calls, circuit-breaker-bulkhead-cascading-failure]
+quiz:
+  question: "Bạn gọi `cf.orTimeout(2, SECONDS)` cho một HTTP call hay treo, nhưng HTTP client không đặt read timeout. Sau 2 giây chuyện gì xảy ra?"
+  options:
+    - "HTTP call bị huỷ và thread được trả về pool ngay lập tức"
+    - "JVM interrupt thread đang chạy nên socket được đóng lại"
+    - "Future hoàn thành với `TimeoutException`, nhưng thread vẫn bị chiếm"
+    - "Không có gì: `orTimeout` chỉ có tác dụng khi ai đó gọi `get()`"
+  answer: 2
+  why: "`orTimeout` chỉ hoàn thành future bằng lỗi, không dừng công việc bên dưới, nên thread vẫn bị giữ tới khi call kết thúc. Muốn giải phóng thread thì đặt connect/read timeout ở chính HTTP client."
 ---
 
 ## Trả lời ngắn

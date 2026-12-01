@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [invalidation, consistency]
 posts: [cache-aside-va-invalidation]
 related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies]
+quiz:
+  question: "Two requests update a price 100 → 120 then 120 → 130, and each `SET`s the new price into the cache after writing the DB. What is the main risk?"
+  options:
+    - "None, since Redis is single-threaded so `SET` is atomic"
+    - "The two `SET`s can arrive out of order, leaving 120 cached until the TTL ends"
+    - "Redis rejects the second `SET` because the key already exists"
+    - "The DB stays locked longer while it waits for the cache write"
+  answer: 1
+  why: "Each `SET` is atomic, but the order between two writers is not guaranteed, so the cache can drift from the DB. Deleting the key is idempotent: any order gives the right result and the next read loads the new value."
 ---
 
 ## Short answer

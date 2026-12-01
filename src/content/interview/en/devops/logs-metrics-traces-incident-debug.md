@@ -7,6 +7,15 @@ subtopic: observability
 tags: [observability, tracing, metrics, logging]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blue-green-vs-canary-deployment]
+quiz:
+  question: "An API is occasionally slow by exactly 5 seconds. In what order do you investigate?"
+  options:
+    - "Log → metric → trace: grep logs across the system first"
+    - "Trace → log → metric: open a random trace first"
+    - "Logs only, because logs already have every detail needed"
+    - "Metric → trace → log, linked together by traceId"
+  answer: 3
+  why: "Metrics tell you whether there is a problem, how big, and since when; a trace shows which span takes 5 seconds; logs for that traceId give the detail. Grepping logs first drowns you in data without knowing what to look for."
 ---
 
 ## Short answer

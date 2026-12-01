@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, resources, jvm, hpa]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
 related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-debug, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "Pod JVM có memory limit 2 GiB. Đặt bộ nhớ thế nào cho hợp lý?"
+  options:
+    - "Memory request = limit, heap khoảng 70–75% limit qua `MaxRAMPercentage`"
+    - "`-Xmx2g` để heap dùng vừa đúng bằng memory limit của container"
+    - "Bỏ memory limit, để JVM tự lấy thêm RAM của node khi cần"
+    - "Heap 100% limit, vì phần ngoài heap không tính vào cgroup"
+  answer: 0
+  why: "JVM còn metaspace, thread stack, direct buffer ngoài heap, và tất cả đều tính vào memory limit; heap ~75% chừa chỗ cho chúng. `-Xmx2g` với limit 2 GiB gần như chắc chắn bị OOMKilled."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, outer-join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, join-algorithm-va-partition]
 related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-pitfalls-not-in-avg]
+quiz:
+  question: "`customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.status = 'PAID'`. What happens to customers with no orders?"
+  options:
+    - "They still appear, with NULL in the `o` columns"
+    - "They are dropped, because `WHERE` runs after the join and NULL fails the test"
+    - "Syntax error: you cannot filter the right table of a `LEFT JOIN` in `WHERE`"
+    - "They are dropped only on MySQL; PostgreSQL keeps them"
+  answer: 1
+  why: "A right-table condition in `WHERE` removes rows where `o.status` is NULL, turning the LEFT JOIN into an inner join. To keep customers with zero orders, put `o.status = 'PAID'` in the `ON` clause."
 ---
 
 ## Short answer

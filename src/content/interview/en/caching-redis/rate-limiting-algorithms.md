@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [rate-limiting, algorithms]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [redis-distributed-rate-limiter]
+quiz:
+  question: "A fixed window allows 100 requests/minute. A client sends 100 requests at 00:59 and 100 at 01:00. What happens?"
+  options:
+    - "The second 100 are blocked for exceeding 100 in one minute"
+    - "Only 50 of each burst pass because the limit is spread evenly"
+    - "All 200 pass, because the two bursts fall into different windows"
+    - "The second burst is queued and drained evenly over time"
+  answer: 2
+  why: "A fixed window counts per fixed window, so 200 requests in 2 seconds are valid at the boundary. Sliding windows smooth the boundary; draining evenly is what a leaky bucket does."
 ---
 
 ## Short answer

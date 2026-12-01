@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [unit-test, junit5]
 posts: [unit-test-junit-5-va-mockito]
 related: [mock-stub-spy-mockito, test-pyramid-what-to-unit-test]
+quiz:
+  question: "A method checks coupon expiry by calling `LocalDate.now()` internally. How do you write a deterministic unit test?"
+  options:
+    - "Only run the test on a fixed date in CI"
+    - "Use `Thread.sleep` until the coupon expires"
+    - "Inject a `Clock`; pass `Clock.fixed(...)` in the test"
+    - "Wrap the assertion in a retry to ignore flaky results"
+  answer: 2
+  why: "Injecting a `Clock` makes the code read time from a source the test controls, so the result is always the same. Depending on the run date or retrying only hides a non-deterministic test."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [types, casting]
 posts: [bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]
 related: [java-primitive-types-and-default-values, java-integer-overflow, java-arithmetic-operators-pitfalls]
+quiz:
+  question: "`short s = 1;` then `s = s + 1;` and `s += 1;`. Which line compiles?"
+  options:
+    - "Both, because `1` fits in a `short`"
+    - "Neither, because an `int` cannot be added to a `short`"
+    - "Only `s += 1`, because `+=` has a built-in `(short)` cast"
+    - "Only `s = s + 1`; `s += 1` reports possible data loss"
+  answer: 2
+  why: "In expressions, `byte`/`short`/`char` are promoted to `int`, so assigning the `int` back to `short` needs an explicit cast. Compound assignment such as `+=` inserts the narrowing cast itself."
 ---
 
 ## Short answer

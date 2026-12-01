@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
+quiz:
+  question: "The team keeps arguing about formatting and brace placement in code review. How does the page say to handle it?"
+  options:
+    - "Have a senior settle each formatting comment to end the debate"
+    - "Require every comment to be fixed before merge"
+    - "Put formatting in CI; taste-only comments are NITs that do not block merge"
+    - "Skip code review for every PR under 100 lines"
+  answer: 2
+  why: "What a machine can check belongs in CI (Spotless), and pure taste is a NIT that does not block merge. Requiring every comment fixed or having someone arbitrate each one only slows review further."
 ---
 
 ## Short answer

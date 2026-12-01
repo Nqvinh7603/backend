@@ -7,6 +7,15 @@ subtopic: communication
 tags: [microservices, oauth2, jwt, authorization, zero-trust]
 posts: [spring-security-rest-jwt-resource-server, microservices-ranh-gioi-service]
 related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-checklist, mtls-service-to-service-authentication, idor-object-level-authorization]
+quiz:
+  question: "Gateway đã verify JWT. Service `invoice` trong mạng nội bộ nhận request kèm JWT đó, hỏi hoá đơn số 42. Service nên làm gì?"
+  options:
+    - "Tin luôn, vì request trong mạng nội bộ đã đi qua gateway"
+    - "Chỉ đọc `userId` trong token, bỏ kiểm chữ ký để đỡ tốn CPU"
+    - "Tự verify chữ ký qua JWKS, `iss`, `aud` và kiểm quyền trên hoá đơn 42"
+    - "Gọi IdP cho mỗi request vì service không tự verify JWT được"
+  answer: 2
+  why: "Không tin mạng nội bộ: mỗi service tự verify JWT bằng khoá công khai từ JWKS, không cần gọi IdP. Quyền trên một hoá đơn cụ thể chỉ service sở hữu dữ liệu đó mới kiểm được."
 ---
 
 ## Trả lời ngắn

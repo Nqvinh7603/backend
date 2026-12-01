@@ -7,6 +7,15 @@ subtopic: people
 tags: [feedback, communication, mentoring]
 posts: [mentoring-cho-senior-engineer, code-review-bat-dong-va-review-mau]
 related: [handling-technical-disagreement, mentoring-story-star, code-review-what-to-look-for]
+quiz:
+  question: "Một đồng nghiệp nhiều lần merge code thiếu test, gây lỗi production. Cách góp ý page khuyên là gì?"
+  options:
+    - "Nêu chuyện này ở standup để cả team cùng rút kinh nghiệm"
+    - "Báo thẳng manager để manager xử lý"
+    - "Nhắc chung chung rằng bạn ấy cần cẩn thận hơn"
+    - "Nói riêng và sớm theo SBI, rồi hỏi góc nhìn của họ"
+  answer: 3
+  why: "Góp ý riêng tư, sớm, cụ thể theo SBI (tình huống, hành vi, ảnh hưởng), rồi hỏi góc nhìn của họ. Nêu trước team là góp ý công khai; nhắc chung chung thì không chỉ ra hành vi nào cần đổi."
 ---
 
 ## Trả lời ngắn

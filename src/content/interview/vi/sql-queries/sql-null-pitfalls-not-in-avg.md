@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [null, sql-basics]
 posts: [database, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-filter-on-vs-where]
+quiz:
+  question: "`SELECT * FROM t WHERE x NOT IN (1, 2, NULL)` trả về gì?"
+  options:
+    - "Không dòng nào, vì `x <> NULL` luôn là UNKNOWN"
+    - "Mọi dòng có `x` khác 1 và khác 2"
+    - "Mọi dòng có `x` khác 1, khác 2 và không NULL"
+    - "Báo lỗi, vì danh sách `IN` không được chứa NULL"
+  answer: 0
+  why: "`NOT IN` tương đương `x <> 1 AND x <> 2 AND x <> NULL`; vế cuối là UNKNOWN nên cả biểu thức không bao giờ TRUE, mà `WHERE` chỉ giữ TRUE. Dùng `NOT EXISTS` để tránh bẫy này."
 ---
 
 ## Trả lời ngắn

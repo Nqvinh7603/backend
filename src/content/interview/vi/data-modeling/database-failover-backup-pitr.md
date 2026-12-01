@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, read-your-writes-replica-routing-spring, acid-vs-base-cap-database]
+quiz:
+  question: "Lúc 10:00 có người chạy nhầm `DELETE FROM orders` không có `WHERE`. Có 2 replica đồng bộ tốt. Khôi phục thế nào?"
+  options:
+    - "Promote một replica lên primary, vì replica vẫn còn dữ liệu"
+    - "Lấy dữ liệu từ replica chậm nhất, vì replica luôn trễ vài giờ"
+    - "Restore bản backup full rồi phát lại log tới ngay trước 10:00 (PITR)"
+    - "Rollback transaction đó trên primary dù nó đã commit"
+  answer: 2
+  why: "Replica chép cả lệnh `DELETE` nhầm trong vài mili giây nên không cứu được. Chỉ backup full + log liên tục mới khôi phục được tới đúng thời điểm trước sự cố."
 ---
 
 ## Trả lời ngắn

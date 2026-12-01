@@ -7,6 +7,15 @@ subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]
 related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems, redis-lock-fencing-token]
+quiz:
+  question: "Worker A giành chunk với lease 60 giây rồi bị GC pause 90 giây; worker B đã lấy lại chunk. A tỉnh dậy định ghi kết quả. Cái gì chặn A?"
+  options:
+    - "`FOR UPDATE SKIP LOCKED` tự huỷ transaction của A khi lease hết"
+    - "Không cần chặn: A và B cho cùng kết quả nên ghi hai lần vô hại"
+    - "JVM tự ngắt thread của A khi lease trong DB hết hạn"
+    - "Fencing: lệnh ghi kèm `WHERE owner = ?` hoặc token tăng dần nên A bị từ chối"
+  answer: 3
+  why: "Lease hết hạn không dừng được worker cũ; chỉ điều kiện ở chỗ ghi (fencing) mới từ chối nó. `SKIP LOCKED` chỉ giúp giành chunk, không biết gì về việc lease đã hết."
 ---
 
 ## Trả lời ngắn

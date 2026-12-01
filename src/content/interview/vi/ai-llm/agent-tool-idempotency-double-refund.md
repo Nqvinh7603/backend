@@ -7,6 +7,15 @@ subtopic: agents-tools
 tags: [ai-agent, idempotency, tool-calling, payments]
 posts: [goi-tool-va-agent-trong-backend]
 related: [function-calling-who-executes-tools, agent-tool-authorization-least-privilege, llm-reduce-latency-p99]
+quiz:
+  question: "Tool `refund` bị gọi hai lần sau khi service gửi lại hội thoại vì timeout. Vì sao dùng `tool_call_id` làm khoá idempotency không cứu được?"
+  options:
+    - "Vì `tool_call_id` quá dài để làm unique index trong database"
+    - "Vì provider không bao giờ trả `tool_call_id` cho tool có tham số"
+    - "Vì model sinh `tool_call_id` mới mỗi lần hội thoại được gửi lại"
+    - "Vì idempotency chỉ áp dụng cho request HTTP, không cho tool"
+  answer: 2
+  why: "Gửi lại hội thoại là một lượt sinh mới nên id cũng mới; khoá phải là nghiệp vụ, ví dụ một đề xuất `PENDING` mỗi đơn. Tốt hơn nữa, tool chỉ tạo đề xuất, tiền chỉ đi khi khách xác nhận."
 ---
 
 ## Trả lời ngắn

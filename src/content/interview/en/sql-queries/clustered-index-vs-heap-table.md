@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]
 related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, primary-key-vs-unique-key]
+quiz:
+  question: "Why does a UUIDv4 primary key often slow down INSERTs on a large InnoDB table?"
+  options:
+    - "The table is a clustered index on the PK; random keys land all over the tree and split pages"
+    - "InnoDB cannot index a UUID column, so it must scan the table to check for duplicates"
+    - "Rows with a UUID PK are stored in a separate heap, so each INSERT writes two places"
+    - "InnoDB re-sorts the whole table after every INSERT to keep the PK order"
+  answer: 0
+  why: "InnoDB stores rows in the leaves of the clustered index on the PK, so random keys insert into the middle of the tree, split pages and bloat secondary indexes (which store the PK). Nothing re-sorts the table; only the page being inserted into splits."
 ---
 
 ## Short answer

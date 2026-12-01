@@ -7,6 +7,15 @@ subtopic: communication
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]
 related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering, queue-vs-pubsub-push-pull]
+quiz:
+  question: "The order flow calls 4 services synchronously in sequence, each at 99.9% availability. Roughly what is the flow's availability?"
+  options:
+    - "99.9%, because the flow is only as weak as its weakest service"
+    - "99.99%, because the four services back each other up"
+    - "About 96%, because each service subtracts 1%"
+    - "About 99.6%, because availability in series multiplies"
+  answer: 3
+  why: "A synchronous chain works only when every service is up: 0.999⁴ ≈ 99.6%, lower than any single one. That is why work that can wait should go async."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [ai-agent, archunit, architecture-test, guardrails]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-who-executes-tools]
+quiz:
+  question: "Reviewer lần thứ ba nhắc agent: controller không được gọi thẳng repository. Đặt quy ước này ở đâu?"
+  options:
+    - "Check tự động (ArchUnit) có `because(...)` chỉ cách sửa"
+    - "Nhắc lại trong comment của PR mỗi lần agent vi phạm quy ước"
+    - "Ghi vào wiki của team để người mới đọc khi onboard"
+    - "Giữ trong đầu reviewer, vì ai trong team cũng đã biết"
+  answer: 0
+  why: "Quy tắc luôn đúng thì đặt thành check tự động; `because(...)` biến lỗi đỏ thành hướng dẫn sửa mà agent đọc được. Quy ước chỉ nằm trong đầu reviewer hay wiki thì với agent nó không tồn tại."
 ---
 
 ## Trả lời ngắn

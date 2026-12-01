@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [ai-agent, flaky-test, clock, ci]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and-model-alias]
+quiz:
+  question: "`OrderExpiryTest` uses `LocalDateTime.now()` and `Thread.sleep` and passes only sometimes; the agent keeps adding `@Disabled`. What is the root fix?"
+  options:
+    - "Inject a `Clock`; tests use `Clock.fixed(...)` and move time by hand"
+    - "Add 3 retries to the test so CI turns red less randomly"
+    - "Increase the `Thread.sleep` duration so the test always waits long enough"
+    - "Accept `@Disabled`, since a flaky test is unrelated to the change"
+  answer: 0
+  why: "The test is flaky because it depends on real time; injecting a `Clock` makes it deterministic. Retries or longer sleeps only hide the failure, which may be a real bug."
 ---
 
 ## Short answer

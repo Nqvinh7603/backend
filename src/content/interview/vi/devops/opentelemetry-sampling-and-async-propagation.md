@@ -7,6 +7,15 @@ subtopic: observability
 tags: [opentelemetry, sampling, tracing, kafka]
 posts: [distributed-tracing-opentelemetry]
 related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
+quiz:
+  question: "Bạn muốn luôn giữ 100% trace có lỗi nhưng chỉ vài % trace bình thường. Cần kiểu sampling nào?"
+  options:
+    - "Head sampling ở service đầu, vì nó biết trước trace nào sẽ lỗi"
+    - "Head sampling 10% ở mỗi service, mỗi service tự quyết riêng"
+    - "Tail sampling ở Collector, sau khi đã thấy đủ span của trace"
+    - "Không sampling, rồi mỗi ngày xoá tay các trace bình thường"
+  answer: 2
+  why: "Head sampling quyết định ngay từ đầu nên không biết trace nào sẽ lỗi; tail sampling quyết định sau khi thấy cả trace, nhưng mọi span của trace phải về cùng một Collector. Mỗi service tự quyết riêng làm trace đứt khúc."
 ---
 
 ## Trả lời ngắn

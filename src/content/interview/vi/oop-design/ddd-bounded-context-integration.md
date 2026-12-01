@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]
+quiz:
+  question: "Context Billing cần thông tin sản phẩm từ context Catalog. Cách tích hợp nào page khuyên?"
+  options:
+    - "Billing đọc thẳng bảng `product` trong DB của Catalog"
+    - "Gọi API hoặc nghe event của Catalog, dịch qua anti-corruption layer"
+    - "Dùng chung class `Product` của Catalog qua một thư viện chung"
+    - "Gộp Catalog và Billing để chỉ còn một `Product` duy nhất"
+  answer: 1
+  why: "Context giao tiếp qua hợp đồng hẹp (API, integration event) có ACL dịch mô hình. Chung bảng hay chung entity làm hai context dính chặt, đổi một bên là vỡ bên kia."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tcp, networking, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-failover, l4-vs-l7-load-balancer]
+quiz:
+  question: "Service mở rồi đóng một connection HTTP mới cho mỗi request tới cùng một đích, rồi gặp lỗi `Cannot assign requested address`. Cách sửa đúng?"
+  options:
+    - "Bật `tcp_tw_recycle` để dọn TIME_WAIT nhanh hơn"
+    - "Giảm thời gian TIME_WAIT trong kernel xuống 1 giây"
+    - "Tăng `maxThreads` của Tomcat ở service đích"
+    - "Tái sử dụng connection bằng pool hoặc keep-alive"
+  answer: 3
+  why: "Mỗi connection đóng chủ động để lại một TIME_WAIT giữ ephemeral port 60 giây, nên mở-đóng liên tục làm cạn port. Tái sử dụng connection chữa tận gốc; `tcp_tw_recycle` đã bị gỡ khỏi Linux."
 ---
 
 ## Trả lời ngắn

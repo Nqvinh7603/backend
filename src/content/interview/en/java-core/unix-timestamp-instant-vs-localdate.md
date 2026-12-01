@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]
 related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time-vs-legacy-date]
+quiz:
+  question: "Servers in Tokyo and New York call `Instant.now().getEpochSecond()` at the same moment. What do they get?"
+  options:
+    - "Values that differ by the time zone offset, in seconds"
+    - "The same: epoch time is absolute; zones only change display"
+    - "The same only if both machines set `TZ=UTC`"
+    - "Different, since each machine counts from its local midnight"
+  answer: 1
+  why: "A Unix timestamp is seconds since `1970-01-01T00:00:00Z`, identical everywhere. Time zones matter only when that instant is turned into wall-clock time for display."
 ---
 
 ## Short answer

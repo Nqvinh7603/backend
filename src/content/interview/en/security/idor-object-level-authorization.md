@@ -7,6 +7,15 @@ subtopic: authorization
 tags: [idor, authorization, owasp]
 posts: [tan-cong-web-va-owasp-top-10, phan-quyen-rbac-sso-va-oauth2]
 related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, owasp-top-10-spring-boot]
+quiz:
+  question: "`GET /orders/{id}` requires login and then calls `findById(id)`. User A changes the id to user B's order and sees it. What is the correct fix?"
+  options:
+    - "Switch ids to UUIDs so they cannot be guessed"
+    - "Hide links to other users' orders in the UI"
+    - "Bind the query to the owner: `findByIdAndOwnerId(id, userId)`"
+    - "Add a `USER` role check with `@PreAuthorize`"
+  answer: 2
+  why: "IDOR is a missing object-level check: the endpoint checks you may call the API but not that the record is yours. UUIDs or hidden UI only make guessing harder and do not replace the check; a role check is still only function-level."
 ---
 
 ## Short answer

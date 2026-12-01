@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, service-discovery, dns, kube-proxy]
 posts: [kubernetes-cho-backend-dev]
 related: [service-discovery-eureka-vs-kubernetes, kubernetes-pod-deployment-service, kubernetes-readiness-liveness-probes]
+quiz:
+  question: "Client gRPC gọi một Service ClusterIP có 5 pod đều ready, nhưng gần như mọi request dồn vào một pod. Vì sao?"
+  options:
+    - "CoreDNS luôn trả IP của cùng một pod cho mọi client"
+    - "kube-proxy là proxy trung tâm bị quá tải nên chỉ chuyển tới một pod"
+    - "ClusterIP cân bằng theo kết nối; gRPC giữ một kết nối HTTP/2 lâu dài"
+    - "EndpointSlice chỉ giữ được một pod ready tại một thời điểm"
+  answer: 2
+  why: "kube-proxy/eBPF chọn pod lúc mở kết nối, mà gRPC dùng một kết nối HTTP/2 lâu dài nên mọi request đi cùng một pod; cần headless Service + client-side LB hoặc service mesh. CoreDNS trả ClusterIP chứ không trả IP pod."
 ---
 
 ## Trả lời ngắn

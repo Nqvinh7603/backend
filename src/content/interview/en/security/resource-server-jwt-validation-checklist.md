@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce, spring-security-jwt-login-end-to-end]
+quiz:
+  question: "A resource server verifies RS256 but picks the algorithm from the header's `alg`. An attacker sets `alg` to HS256 and signs with the public key. How do you stop it?"
+  options:
+    - "Check `exp` more strictly, with zero clock skew"
+    - "Keep the public key secret and do not publish JWKS"
+    - "Add an `aud` claim to every token"
+    - "Pin the algorithm on the server: `jwsAlgorithm(RS256)`"
+  answer: 3
+  why: "Algorithm confusion: the server uses the public key as the HMAC secret, so the forged signature matches. The server must fix the algorithm and key and not trust the header; the public key is public anyway, so hiding it solves nothing."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [race-condition, atomic, distributed-lock]
 posts: [race-condition-volatile-deadlock, toan-tu-va-re-nhanh-java, mang-va-chuoi-java]
 related: [synchronized-how-it-works, java-cas-atomic-classes, volatile-happens-before]
+quiz:
+  question: "A service runs 3 instances; each wraps check-stock-then-decrement in `synchronized`, yet it still oversells. What is the right fix?"
+  options:
+    - "Replace `synchronized` with a `ReentrantLock` using fair=true"
+    - "Turn the in-service stock variable into an `AtomicInteger`"
+    - "Mark the stock field `volatile` so every instance sees it"
+    - "Decrement atomically in the DB with `UPDATE ... WHERE stock >= qty`"
+  answer: 3
+  why: "Locks and Atomics only work inside one JVM, and three instances are three separate memories. Let the DB do it atomically with a condition in the `UPDATE`, then check the affected row count."
 ---
 
 ## Short answer

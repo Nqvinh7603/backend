@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [kubernetes, container, native-memory, oom]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-gc-tuning]
+quiz:
+  question: "A pod with a 1 GiB limit runs `-Xmx1g` and gets `OOMKilled` (exit 137) with no `OutOfMemoryError` in the log. Why?"
+  options:
+    - "The heap filled up, so the JVM exited with code 137 before logging"
+    - "Kubernetes killed the pod because CPU was throttled too long"
+    - "The GC log filled the disk, so the container stopped"
+    - "Off-heap memory (metaspace, stacks, buffers) pushes RSS over the limit"
+  answer: 3
+  why: "`-Xmx` only caps the heap; off-heap memory pushes RSS past the limit and the kernel kills the process, so Java logs nothing. Size the heap at 60–75% of the limit (`MaxRAMPercentage`) to leave headroom."
 ---
 
 ## Short answer

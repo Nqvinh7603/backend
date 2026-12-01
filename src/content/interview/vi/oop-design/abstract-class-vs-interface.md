@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, interface, abstract-class]
 posts: [abstract-class-va-interface]
 related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-over-inheritance]
+quiz:
+  question: "Class `C implements A, B`; cả `A` và `B` đều có `default void hi()`. Chuyện gì xảy ra?"
+  options:
+    - "Lỗi compile cho tới khi `C` override `hi()`, có thể chọn bằng `A.super.hi()`"
+    - "Chạy được: Java lấy `hi()` của interface khai báo trước trong `implements`"
+    - "Chạy được: Java lấy `hi()` của interface khai báo sau, ghi đè cái trước"
+    - "Compile được, nhưng gọi `c.hi()` lỗi lúc chạy vì JVM không biết chọn cái nào"
+  answer: 0
+  why: "Hai default method trùng nhau là xung đột lúc compile: `C` phải override và tự chọn bằng `A.super.hi()`. Java không chọn theo thứ tự khai báo trong `implements`."
 ---
 
 ## Trả lời ngắn

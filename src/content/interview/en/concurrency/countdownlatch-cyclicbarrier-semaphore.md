@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [synchronizer, semaphore, latch]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, completablefuture-vs-future]
+quiz:
+  question: "A partner API accepts at most 20 concurrent requests from your service, and the service runs on virtual threads. What do you use to enforce the limit?"
+  options:
+    - "`Semaphore(20)`, `tryAcquire` with a timeout and `release()` in `finally`"
+    - "`CountDownLatch(20)`, with each request calling `countDown()` when done"
+    - "`CyclicBarrier(20)`, letting calls go only once 20 threads are waiting"
+    - "Nothing: virtual threads limit the number of concurrent calls themselves"
+  answer: 0
+  why: "A `Semaphore` hands out permits, so it caps how many enter at once, virtual threads included. A latch only waits once for a count to reach 0, and a barrier makes threads wait for each other rather than limiting them."
 ---
 
 ## Short answer

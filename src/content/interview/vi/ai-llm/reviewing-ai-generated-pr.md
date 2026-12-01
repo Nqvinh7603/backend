@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [code-review, ai-generated-code, pull-request]
 posts: [duyet-code-ai-viet, code-review-hieu-qua]
 related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-review-what-to-look-for]
+quiz:
+  question: "Agent mở PR 1.400 dòng, test xanh hết, trộn đổi tên với đổi logic. Cách duyệt hợp lý?"
+  options:
+    - "Đọc kỹ từ dòng đầu tới dòng cuối, vì AI có thể sai ở bất kỳ đâu"
+    - "Merge luôn vì test xanh, có lỗi thì sửa sau"
+    - "Cho máy chạy hết cổng kiểm, chia PR, đọc kỹ vùng rủi ro cao"
+    - "Nhờ một agent khác duyệt và để nó ký thay người"
+  answer: 2
+  why: "Máy chạy cổng kiểm trước (test, ArchUnit, quét secret, lint migration), PR trộn đổi tên với logic thì chia, rồi người đọc từng dòng vùng tiền, quyền, PII, migration. AI duyệt được lượt đầu nhưng người ký vùng rủi ro cao."
 ---
 
 ## Trả lời ngắn

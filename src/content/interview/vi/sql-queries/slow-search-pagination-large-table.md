@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, offset-vs-keyset-pagination]
+quiz:
+  question: "PostgreSQL: `WHERE name LIKE '%phone%'` vẫn quét cả bảng dù có B-tree trên `name`. Cách sửa hợp lý là gì?"
+  options:
+    - "Thêm một B-tree thứ hai trên `lower(name)`"
+    - "Đổi thành `LIKE 'phone%'`, kết quả vẫn y như cũ"
+    - "Tăng `work_mem` để quét cả bảng nhanh hơn"
+    - "Index trigram (`pg_trgm`) dạng GIN, hoặc full-text search"
+  answer: 3
+  why: "B-tree chỉ tìm theo tiền tố, nên `%` ở đầu làm nó vô dụng; trigram GIN tìm được chuỗi con. `LIKE 'phone%'` nhanh nhưng đổi ý nghĩa: bỏ sót tên có `phone` ở giữa."
 ---
 
 ## Trả lời ngắn

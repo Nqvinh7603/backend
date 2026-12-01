@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads, timeout-budget-sync-service-calls, circuit-breaker-bulkhead-cascading-failure]
+quiz:
+  question: "You call `cf.orTimeout(2, SECONDS)` on an HTTP call that sometimes hangs, but the HTTP client has no read timeout. What happens after 2 seconds?"
+  options:
+    - "The HTTP call is cancelled and the thread returns to the pool at once"
+    - "The JVM interrupts the running thread, so the socket gets closed"
+    - "The future completes with `TimeoutException`, but the thread stays busy"
+    - "Nothing: `orTimeout` only takes effect when someone calls `get()`"
+  answer: 2
+  why: "`orTimeout` only completes the future exceptionally; it does not stop the work underneath, so the thread is held until the call ends. To free the thread, set connect/read timeouts on the HTTP client itself."
 ---
 
 ## Short answer

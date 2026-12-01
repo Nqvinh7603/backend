@@ -7,6 +7,15 @@ subtopic: approach
 tags: [requirements, nfr]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes, architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]
+quiz:
+  question: "Which of these is a non-functional requirement, written the right way?"
+  options:
+    - "p99 redirect under 100 ms at 10K QPS"
+    - "Users can create a short link from a long URL"
+    - "The system must be really fast and easy to scale"
+    - "Users can transfer money between two wallets"
+  answer: 0
+  why: "An NFR says how well the system works and needs a measurable number. Really fast and easy to scale is an NFR but cannot be measured; creating links and transferring money are functional."
 ---
 
 ## Short answer

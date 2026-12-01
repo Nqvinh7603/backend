@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [redis, queue, streams]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]
+quiz:
+  question: "Worker `LPOP` một job từ Redis List rồi crash trước khi xử lý xong. Job đó thế nào?"
+  options:
+    - "Redis tự đưa job về list sau một timeout"
+    - "Job nằm trong PEL chờ `XAUTOCLAIM` nhận lại"
+    - "Job mất, vì pop đã xoá nó khỏi list"
+    - "Job vẫn ở list vì pop chỉ đánh dấu đã đọc"
+  answer: 2
+  why: "Pop xoá phần tử ngay và List không có ack. Muốn an toàn thì `BLMOVE` sang list đang xử lý kèm reaper, hoặc dùng Streams có PEL và `XACK`; PEL là của Streams, không phải List."
 ---
 
 ## Trả lời ngắn

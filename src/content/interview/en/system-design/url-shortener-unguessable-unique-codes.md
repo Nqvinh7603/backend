@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [url-shortener, id-generation, concurrency]
 posts: [thiet-ke-url-shortener]
 related: [design-url-shortener]
+quiz:
+  question: "Short codes come from a sequential counter, so they are guessable. How do you keep them unique yet hard to guess?"
+  options:
+    - "Run the counter through a keyed permutation (Feistel), then Base62"
+    - "Generate random codes, no collision check since collisions are impossible"
+    - "MD5 the counter and keep the first 7 characters"
+    - "Base62 the counter and reverse the string"
+  answer: 0
+  why: "A permutation is a bijection on a fixed domain, so different numbers always give different codes, and without the key they cannot be predicted. A truncated hash can collide, and a reversed string is still guessable."
 ---
 
 ## Short answer

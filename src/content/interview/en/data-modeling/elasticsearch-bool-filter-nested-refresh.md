@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, query, mapping]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsearch]
+quiz:
+  question: "Hotel search: full-text on name, only Da Nang city and a price range. Where should the city/price conditions go?"
+  options:
+    - "In `must`, because only `must` forces documents to match"
+    - "In `should`, so matching documents get extra score"
+    - "In `filter`: must match, no scoring, and cached"
+    - "In `nested`, because every filter condition needs `nested`"
+  answer: 2
+  why: "`filter` is as mandatory as `must` but skips scoring and is cached, ideal for yes/no conditions. `must` would compute useless scores for city and price."
 ---
 
 ## Short answer

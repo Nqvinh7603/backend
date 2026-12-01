@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [synchronized, lock, monitor]
 posts: [race-condition-volatile-deadlock, thread-va-concurrency-co-ban]
 related: [java-race-condition, synchronized-vs-reentrantlock, volatile-happens-before]
+quiz:
+  question: "A class has `synchronized void a()` and `static synchronized void b()`. Thread 1 is inside `a()` and thread 2 calls `b()`. Is thread 2 blocked?"
+  options:
+    - "No: `a()` locks `this`, `b()` locks the `Class` object; different locks"
+    - "Yes: all `synchronized` methods of a class share one lock"
+    - "Yes: a static method always waits for instance methods to finish"
+    - "Yes, but only when both threads run on the same core"
+  answer: 0
+  why: "An instance method locks `this` and a static method locks the `Class` object; two different monitors, so they do not block each other. That is also a trap when both modify the same static field."
 ---
 
 ## Short answer

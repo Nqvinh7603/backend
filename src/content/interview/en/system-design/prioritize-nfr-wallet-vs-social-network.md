@@ -7,6 +7,15 @@ subtopic: approach
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]
 related: [functional-vs-non-functional-requirements, cap-theorem-in-system-design, design-e-wallet-money-transfer]
+quiz:
+  question: "You are asked to design an e-wallet. Which NFR ranks first?"
+  options:
+    - "Lowest possible latency, even if balances come from a cache"
+    - "Availability above all, accepting eventual consistency like a social network"
+    - "Lowest infrastructure cost, since a wallet gets few requests"
+    - "Correctness and durability: reject rather than write something wrong"
+  answer: 3
+  why: "Ask what is most expensive to get wrong: for a wallet, a wrong or lost transaction loses real money. Availability first is the social-network ordering, where a feed seconds old does no harm."
 ---
 
 ## Short answer

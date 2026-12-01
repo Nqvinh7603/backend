@@ -7,6 +7,15 @@ subtopic: people
 tags: [onboarding, mentoring]
 posts: [mentoring-cho-senior-engineer]
 related: [mentoring-story-star, giving-critical-feedback-engineer]
+quiz:
+  question: "How do you measure whether onboarding a new developer succeeded?"
+  options:
+    - "Time to first PR in production, and their level of autonomy"
+    - "Pages of documentation they read in the first week"
+    - "Hours spent pairing with their buddy in the first month"
+    - "Score on a codebase knowledge quiz at month end"
+  answer: 0
+  why: "The goal is for the newcomer to deliver value on their own early, so measure time to first PR and autonomy. Documents read say nothing about whether they can do the work."
 ---
 
 ## Short answer

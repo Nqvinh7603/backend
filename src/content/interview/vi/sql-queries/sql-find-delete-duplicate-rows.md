@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, database-constraints-vs-app-validation, add-index-on-large-production-table]
+quiz:
+  question: "Xoá dòng trùng theo `email`, giữ lại dòng có `id` nhỏ nhất. Cách nào đúng?"
+  options:
+    - "`SELECT DISTINCT email` rồi ghi đè lại cả bảng"
+    - "`GROUP BY email HAVING COUNT(*) > 1` rồi xoá mọi dòng trong các nhóm đó"
+    - "`ROW_NUMBER() OVER (PARTITION BY email ORDER BY id)`, xoá dòng có `rn > 1`"
+    - "Thêm `UNIQUE(email)`, database sẽ tự xoá các dòng trùng"
+  answer: 2
+  why: "`ROW_NUMBER` đánh số trong từng nhóm email, dòng `id` nhỏ nhất là 1, nên xoá `rn > 1` giữ đúng một dòng. Xoá cả nhóm từ `HAVING` thì mất luôn dòng cần giữ; thêm `UNIQUE` khi còn trùng thì lỗi chứ không tự dọn."
 ---
 
 ## Trả lời ngắn

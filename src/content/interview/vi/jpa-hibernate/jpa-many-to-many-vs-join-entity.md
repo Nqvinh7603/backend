@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [relationships, many-to-many, composite-key]
 posts: [jpa-quan-he-va-persistence-context, jpa-anh-xa-e-learning-va-json]
 related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-entity-states-persist-merge]
+quiz:
+  question: "Quan hệ sinh viên và khoá học cần lưu thêm ngày đăng ký và điểm. Nên map thế nào?"
+  options:
+    - "`@ManyToMany` và thêm field ngày, điểm vào `Student`"
+    - "Entity `Enrollment` với hai `@ManyToOne` tới `Student` và `Course`"
+    - "`@ManyToMany` với `@JoinTable` khai báo thêm hai cột"
+    - "Lưu ngày và điểm dạng JSON trong `Course`"
+  answer: 1
+  why: "`@ManyToMany` chỉ hợp khi bảng trung gian thuần hai khoá ngoại, không có chỗ cho thuộc tính của liên kết. Có ngày, điểm thì tách thành entity trung gian."
 ---
 
 ## Trả lời ngắn

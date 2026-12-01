@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, service, repository]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, dependency-inversion-vs-injection]
+quiz:
+  question: "The transfer fee rule depends on both the sending and the receiving account. Where should this rule live?"
+  options:
+    - "A domain service, because the rule spans several aggregates"
+    - "The application service, since it already loads both accounts"
+    - "The controller, since it receives the transfer request"
+    - "The repository implementation in the infrastructure layer"
+  answer: 0
+  why: "A business rule that belongs to no single entity and spans several aggregates goes in a domain service. The application service only orchestrates (load, call domain, save) and holds no rules."
 ---
 
 ## Short answer

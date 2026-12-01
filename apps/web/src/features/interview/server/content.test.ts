@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { describe, expect, it } from "vitest";
-import { isLevel, splitSections } from "./parse";
+import { isLevel, parseQuiz, splitSections } from "./parse";
 
 // Kiểm nội dung bộ câu hỏi (src/content/interview): đủ hai ngôn ngữ, slug duy nhất toàn bộ, đủ ba mục, liên kết không gãy.
 const ROOT = path.join(__dirname, "../../../../../../src/content/interview");
@@ -149,6 +149,41 @@ describe("interview knowledge base content", () => {
         else if (points.map((line) => line.slice(0, 3)).join(",") !== "1. ,2. ,3. ") problems.push(`${id}: needs exactly three points 1. 2. 3.`);
         if (mermaid + table !== 1) problems.push(`${id}: needs exactly one visual (mermaid or table), found ${mermaid + table}`);
         if (summary[locale].test(entry.content)) problems.push(`${id}: Summary section should be gone`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+  it("Given every question in both languages, Then it has one quiz: 4 distinct short options, the same correct index in vi and en, and a short why", () => {
+    const problems: string[] = [];
+    const enBy = new Map(en.map((entry) => [`${entry.topic}/${entry.slug}`, entry]));
+    for (const entry of vi) {
+      const id = `${entry.topic}/${entry.slug}`;
+      const pair = [["vi", parseQuiz(entry.data.quiz)], ["en", parseQuiz(enBy.get(id)?.data.quiz)]] as const;
+      for (const [locale, quiz] of pair) {
+        if (!quiz) {
+          problems.push(`${locale}/${id}: missing or malformed quiz (question, 4 distinct options, answer 0–3, why)`);
+          continue;
+        }
+        if (quiz.question.length > 200) problems.push(`${locale}/${id}: quiz question over 200 chars`);
+        if (quiz.options.some((option) => option.length > 140)) problems.push(`${locale}/${id}: an option is over 140 chars`);
+        if (quiz.why.length > 320) problems.push(`${locale}/${id}: why over 320 chars`);
+      }
+      if (pair[0][1] && pair[1][1] && pair[0][1].answer !== pair[1][1].answer) problems.push(`${id}: vi and en mark different correct options`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("Given the quizzes of a topic, Then the correct option is not stuck in one position (at most half of them)", () => {
+    const byTopic = new Map<string, number[]>();
+    for (const entry of vi) {
+      const quiz = parseQuiz(entry.data.quiz);
+      if (quiz) byTopic.set(entry.topic, [...(byTopic.get(entry.topic) ?? []), quiz.answer]);
+    }
+    const problems: string[] = [];
+    for (const [topic, answers] of byTopic) {
+      for (let slot = 0; slot < 4; slot++) {
+        const count = answers.filter((answer) => answer === slot).length;
+        if (answers.length >= 8 && count > answers.length / 2) problems.push(`${topic}: ${count}/${answers.length} answers at position ${slot}`);
       }
     }
     expect(problems).toEqual([]);

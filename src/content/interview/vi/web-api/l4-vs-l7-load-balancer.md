@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [load-balancer, networking, grpc, kubernetes]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, giao-tiep-dong-bo-rest-grpc-http2]
 related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-handshake]
+quiz:
+  question: "Scale service gRPC từ 3 lên 6 pod sau load balancer L4 (kube-proxy), nhưng pod mới gần như không nhận request. Vì sao?"
+  options:
+    - "L4 đọc header gRPC và cố ý dồn request về pod cũ đã có cache"
+    - "gRPC dồn request lên connection HTTP/2 sống lâu; L4 chỉ cân bằng lúc mở connection"
+    - "gRPC chạy trên UDP nên load balancer không chia tải được"
+    - "HTTP/2 giới hạn mỗi client chỉ gọi tới tối đa 3 server"
+  answer: 1
+  why: "L4 cân bằng theo connection, không thấy từng request; client gRPC giữ vài connection cũ nên mọi request vẫn tới pod cũ. Sửa bằng client-side LB, proxy L7 hoặc `MAX_CONNECTION_AGE`."
 ---
 
 ## Trả lời ngắn

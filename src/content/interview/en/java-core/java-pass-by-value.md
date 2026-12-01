@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [methods, memory]
 posts: [java-co-ban-phan-2, pet-project-thuc-hanh-phan-2]
 related: [java-stack-vs-heap-memory, java-immutable-class-design]
+quiz:
+  question: "`void reset(List<String> l) { l = new ArrayList<>(); }`. `names` is `[x]`; after `reset(names)`, what is `names`?"
+  options:
+    - "Still `[x]`: the method only reassigns its copy of the reference"
+    - "Empty, because objects are passed by reference"
+    - "`null`, because the method replaced the old reference"
+    - "Compile error: parameters cannot be reassigned"
+  answer: 0
+  why: "Java is always pass-by-value; for objects the copied value is the reference. Reassigning the parameter changes only the method's slot; mutating the content (`l.add`) is what the caller sees."
 ---
 
 ## Short answer

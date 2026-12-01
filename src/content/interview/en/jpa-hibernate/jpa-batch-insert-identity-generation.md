@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [batch, performance, id-generation]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
 related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "`hibernate.jdbc.batch_size=50` is set and the entity uses `GenerationType.IDENTITY`. How are INSERTs sent when you `saveAll()` 10,000 entities?"
+  options:
+    - "200 batches of 50 INSERTs each"
+    - "One INSERT at a time, since it must INSERT to learn the id"
+    - "A single multi-row INSERT statement"
+    - "Startup fails because `IDENTITY` is incompatible with `batch_size`"
+  answer: 1
+  why: "With `IDENTITY` the id exists only after the INSERT, so Hibernate inserts each row immediately and batching is off. Use `SEQUENCE` with `allocationSize` for batching to work."
 ---
 
 ## Short answer

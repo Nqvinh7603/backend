@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [collections, iterator, concurrency]
 posts: [treemap-comparator-va-iterator, java-collections-list-set-map]
 related: [arraylist-vs-linkedlist, thread-safe-collections-java, concurrenthashmap-internals]
+quiz:
+  question: "Chỉ một thread chạy `for (String s : list) if (s.isEmpty()) list.remove(s);` trên `ArrayList`. Thường xảy ra gì, và sửa thế nào?"
+  options:
+    - "Chạy đúng vì chỉ có một thread nên không có gì cần sửa"
+    - "Lỗi biên dịch; trong for-each phải dùng vòng `for` theo index"
+    - "CME; dùng `list.removeIf(String::isEmpty)`"
+    - "Lỗi race giữa các bước; bọc list bằng `Collections.synchronizedList`"
+  answer: 2
+  why: "`list.remove` đổi `modCount` ngoài iterator nên `next()` ném CME, kể cả khi chỉ có một thread. `synchronizedList` không giúp gì vì đây không phải lỗi đa luồng."
 ---
 
 ## Trả lời ngắn

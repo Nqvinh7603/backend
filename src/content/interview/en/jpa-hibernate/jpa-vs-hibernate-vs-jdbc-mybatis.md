@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [orm, jdbc, hibernate]
 posts: [orm-va-jpa]
 related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-query-jpql-modifying]
+quiz:
+  question: "Which statement correctly describes how JPA, Hibernate, and Spring Data JPA relate?"
+  options:
+    - "Hibernate is the spec, and JPA is its implementation"
+    - "Spring Data JPA is an alternative implementation to Hibernate"
+    - "JPA is the spec, Hibernate implements it, Spring Data JPA adds repositories"
+    - "JPA and Hibernate are two names for the same library"
+  answer: 2
+  why: "JPA is just an API and annotations, Hibernate is the implementation that runs, and Spring Data JPA builds repositories on top of JPA. Spring Data does not replace Hibernate; it still needs a JPA provider."
 ---
 
 ## Short answer

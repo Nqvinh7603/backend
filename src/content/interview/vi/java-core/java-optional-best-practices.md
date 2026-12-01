@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [optional, api-design]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-pipeline-lazy-map-flatmap]
+quiz:
+  question: "`cache.find(id).orElse(loadFromDb(id))` khi cache **có** giá trị: `loadFromDb` có chạy không?"
+  options:
+    - "Không: `orElse` chỉ tính khi `Optional` rỗng"
+    - "Không: JIT nhận ra kết quả không dùng tới và bỏ lời gọi"
+    - "Có, nhưng chỉ ở lần gọi đầu, sau đó `Optional` cache lại"
+    - "Có: `orElse(x)` luôn tính `x`, kể cả khi có giá trị"
+  answer: 3
+  why: "Tham số của `orElse` được tính trước khi gọi method, nên query DB chạy cả khi đã có giá trị. `orElseGet(() -> loadFromDb(id))` chỉ gọi supplier khi rỗng."
 ---
 
 ## Trả lời ngắn

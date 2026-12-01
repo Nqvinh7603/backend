@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http2, http3, performance, protocol]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-calling-https-url]
+quiz:
+  question: "HTTP/2 multiplexes many streams over one TCP connection. What happens when one TCP packet is lost?"
+  options:
+    - "All streams wait for that packet (TCP-level HOL); HTTP/3 over QUIC avoids it"
+    - "Only the stream owning the lost packet waits; the others continue"
+    - "The browser opens 6 more connections to make up for the slow stream"
+    - "The lost packet is ignored, because HTTP/2 runs over UDP"
+  answer: 0
+  why: "TCP delivers bytes strictly in order, so one lost packet stalls every stream behind it, related or not. QUIC handles loss per stream, so HTTP/3 removes HOL at this layer."
 ---
 
 ## Short answer

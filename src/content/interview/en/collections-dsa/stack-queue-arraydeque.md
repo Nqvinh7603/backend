@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, stack, queue]
 posts: [cau-truc-du-lieu, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-dfs-bfs-bst]
+quiz:
+  question: "You need a stack in new Java code, used by a single thread. What do you pick?"
+  options:
+    - "`java.util.Stack`, since the name matches the purpose"
+    - "`LinkedList`, since head add/remove is O(1) and lightest"
+    - "`PriorityQueue`, since the newest element is always at the head"
+    - "`ArrayDeque` with `push`/`pop`, backed by a circular array"
+  answer: 3
+  why: "`ArrayDeque` is fast thanks to its circular array and takes no locks. `Stack` extends `Vector`, so every method is `synchronized`, and `LinkedList` spends a node per element."
 ---
 
 ## Short answer

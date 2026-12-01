@@ -7,6 +7,15 @@ subtopic: observability
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]
 related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-communication]
+quiz:
+  question: "Service Order gọi Payment qua HTTP. Payment biết span của nó thuộc trace nào bằng cách nào?"
+  options:
+    - "Đọc header W3C `traceparent` do Order gửi, tạo span con cùng trace id"
+    - "Tự sinh trace id mới, rồi backend tracing ghép lại theo thời gian"
+    - "Tra trace id trong database dùng chung của hai service"
+    - "Đọc trace id từ log của Order qua hệ thống log tập trung"
+  answer: 0
+  why: "Context đi giữa service qua header `traceparent`; bên nhận tạo span con cùng trace id, với span cha là span của bên gọi. Sinh trace id mới làm trace đứt thành nhiều mảnh không ghép lại được."
 ---
 
 ## Trả lời ngắn

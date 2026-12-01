@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, aggregate, value-object]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, domain-model-vs-jpa-entity]
+quiz:
+  question: "Đặt hàng cần tạo aggregate `Order` và trừ tồn ở aggregate `Inventory`. Theo quy tắc aggregate, nên làm thế nào?"
+  options:
+    - "Một transaction sửa cả hai để luôn nhất quán tức thời"
+    - "Gộp `Inventory` vào `Order` thành một aggregate lớn"
+    - "Mỗi transaction sửa một aggregate, cái còn lại cập nhật qua event"
+    - "`Order` giữ tham chiếu object tới `Inventory` và sửa thẳng nó"
+  answer: 2
+  why: "Một transaction sửa một aggregate; giữa các aggregate tham chiếu bằng id và nhất quán cuối cùng. Sửa cả hai trong một transaction làm aggregate phình và tranh lock."
 ---
 
 ## Trả lời ngắn

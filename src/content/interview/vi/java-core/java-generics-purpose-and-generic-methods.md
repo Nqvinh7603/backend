@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, type-safety]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-type-erasure-limitations]
+quiz:
+  question: "So với `List` raw kèm cast tay, dùng `List<String>` mang lại gì chính?"
+  options:
+    - "Bytecode chạy nhanh hơn vì không còn lệnh cast"
+    - "Lưu được primitive trực tiếp, như `List<int>`"
+    - "Bắt lỗi sai kiểu lúc biên dịch thay vì `ClassCastException` lúc chạy"
+    - "Giữ type argument lúc chạy nên `instanceof List<String>` dùng được"
+  answer: 2
+  why: "Generics là an toàn kiểu lúc biên dịch và bỏ cast tay; bytecode gần như giống hệt nên không nhanh hơn. Type parameter chỉ nhận kiểu tham chiếu."
 ---
 
 ## Trả lời ngắn

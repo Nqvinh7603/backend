@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [json, jsonb, schema, gin-index]
 posts: [json-ddl-online-kieu-du-lieu-va-view, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [sql-data-types-money-int-varchar, multi-language-content-schema, online-ddl-schema-migration-production]
+quiz:
+  question: "Attribute `brand` lives in a JSON column and is now filtered in `WHERE` and sorted on a heavily used list page. What should you do?"
+  options:
+    - "Keep it in JSON, since adding a column needs a costly `ALTER TABLE`"
+    - "Switch from `jsonb` to `json` so reads get faster"
+    - "Leave it, since the DB auto-indexes every key inside JSON"
+    - "Move `brand` into a real column (or generated column) with an index"
+  answer: 3
+  why: "Fields used in `WHERE`, JOINs or sorting should be indexed, constrained columns. Adding a column is no longer expensive; `json` is slower than `jsonb`, and the DB does not auto-index JSON keys."
 ---
 
 ## Short answer

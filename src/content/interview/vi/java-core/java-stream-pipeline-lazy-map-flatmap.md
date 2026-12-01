@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce, heap-priorityqueue-top-k]
+quiz:
+  question: "`Stream.of(1, 2, 3).map(x -> { System.out.println(x); return x; });` (không có gì phía sau) in ra gì?"
+  options:
+    - "In `1 2 3`, vì `map` chạy ngay trên từng phần tử"
+    - "In `1` rồi dừng, chờ thao tác kết thúc"
+    - "Không in gì: không có thao tác kết thúc nên pipeline không chạy"
+    - "Ném `IllegalStateException` vì thiếu thao tác kết thúc"
+  answer: 2
+  why: "Thao tác trung gian như `map` là lười, chỉ được ghi nhận. Phải có thao tác kết thúc (`toList`, `forEach`...) thì phần tử mới chảy qua pipeline."
 ---
 
 ## Trả lời ngắn

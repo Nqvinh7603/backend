@@ -7,6 +7,15 @@ subtopic: observability
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]
 related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-communication]
+quiz:
+  question: "The Order service calls Payment over HTTP. How does Payment know which trace its span belongs to?"
+  options:
+    - "It reads the W3C `traceparent` header from Order and starts a child span in that trace"
+    - "It generates a new trace id and the tracing backend stitches spans together by timestamp"
+    - "It looks up the current trace id in a database shared by both services"
+    - "It reads the trace id from Order's logs through the central logging system"
+  answer: 0
+  why: "Context travels between services in the `traceparent` header; the receiver creates a child span with the same trace id, parented to the caller's span. A new trace id splits the trace into fragments that cannot be joined."
 ---
 
 ## Short answer

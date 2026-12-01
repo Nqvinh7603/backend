@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration, sync-vs-async-service-communication]
+quiz:
+  question: "Service báo cáo cần dữ liệu đơn hàng nên đọc thẳng bảng `orders` của service đặt hàng. Vấn đề chính là gì?"
+  options:
+    - "Schema thành hợp đồng ngầm: đổi cột là vỡ bên kia, mất deploy độc lập"
+    - "Không sao nếu chỉ đọc, chỉ ghi chéo mới phá ranh giới service"
+    - "Chỉ chậm hơn gọi API, ngoài ra không có rủi ro thiết kế nào"
+    - "Chỉ sai khi hai service viết bằng hai ngôn ngữ khác nhau"
+  answer: 0
+  why: "Đọc chéo cũng biến schema thành hợp đồng ngầm, nên đội đặt hàng không đổi bảng được mà không hỏi ai. Dữ liệu chéo phải đi qua API hoặc bản sao dựng từ event."
 ---
 
 ## Trả lời ngắn

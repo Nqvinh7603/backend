@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce, spring-security-jwt-login-end-to-end]
+quiz:
+  question: "Resource server verify RS256 nhưng chọn thuật toán theo `alg` trong header. Kẻ tấn công đổi `alg` sang HS256 và ký bằng public key. Chặn thế nào?"
+  options:
+    - "Kiểm `exp` chặt hơn, clock skew bằng 0"
+    - "Giữ public key bí mật, không công bố JWKS"
+    - "Thêm claim `aud` vào mọi token"
+    - "Ghim thuật toán phía server: `jwsAlgorithm(RS256)`"
+  answer: 3
+  why: "Algorithm confusion: server lấy public key làm secret HMAC nên chữ ký giả vẫn khớp. Server phải cố định thuật toán và khoá, không tin header; public key vốn công khai nên giấu nó không giải quyết gì."
 ---
 
 ## Trả lời ngắn

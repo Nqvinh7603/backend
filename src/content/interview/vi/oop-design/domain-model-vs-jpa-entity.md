@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, jpa, domain-model]
 posts: [kien-truc-layered-hexagonal-clean]
 related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layered-architecture-entity-dto]
+quiz:
+  question: "Một service chủ yếu CRUD, ít quy tắc nghiệp vụ. Về việc tách domain model khỏi entity JPA, lựa chọn thực dụng là gì?"
+  options:
+    - "Dùng chung entity JPA nhưng đóng gói kỹ, không setter tràn lan"
+    - "Luôn tách, vì domain không bao giờ được biết tới JPA"
+    - "Trả thẳng entity JPA ra API cho đỡ phải mapping"
+    - "Bỏ JPA, viết SQL tay cho mọi truy vấn"
+  answer: 0
+  why: "Tách cho domain sạch nhưng trả giá mapping và mất dirty checking, lazy loading; với đa số service CRUD, dùng chung entity có kỷ luật thực dụng hơn. \"Luôn tách\" bỏ qua chi phí đó."
 ---
 
 ## Trả lời ngắn

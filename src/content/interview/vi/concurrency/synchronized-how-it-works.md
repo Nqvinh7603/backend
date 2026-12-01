@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [synchronized, lock, monitor]
 posts: [race-condition-volatile-deadlock, thread-va-concurrency-co-ban]
 related: [java-race-condition, synchronized-vs-reentrantlock, volatile-happens-before]
+quiz:
+  question: "Class có `synchronized void a()` và `static synchronized void b()`. Thread 1 đang ở trong `a()`, thread 2 gọi `b()`. Thread 2 có bị chặn không?"
+  options:
+    - "Không: `a()` khoá `this`, `b()` khoá object `Class`, hai lock khác nhau"
+    - "Có: mọi method `synchronized` của một class dùng chung một lock"
+    - "Có: method static luôn chờ mọi method instance chạy xong"
+    - "Có, nhưng chỉ khi hai thread chạy trên cùng một core"
+  answer: 0
+  why: "Method instance khoá `this`, method static khoá object `Class`; hai monitor khác nhau nên không chặn nhau. Đây cũng là bẫy khi cả hai cùng sửa một field static."
 ---
 
 ## Trả lời ngắn

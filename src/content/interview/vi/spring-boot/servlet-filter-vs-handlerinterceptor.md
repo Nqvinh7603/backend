@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [filter, interceptor, spring-security, error-handling]
 posts: [spring-mvc-dispatcherservlet-va-view, xu-ly-loi-spring-boot, loi-thuong-gap-spring-boot-va-cach-debug]
 related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice-exception-handling, spring-api-error-response-design]
+quiz:
+  question: "Một servlet filter kiểm JWT ném `InvalidTokenException`. `@ExceptionHandler(InvalidTokenException.class)` trong `@RestControllerAdvice` có bắt được không?"
+  options:
+    - "Có, advice bắt mọi exception phát sinh trong request"
+    - "Không, filter chạy trước `DispatcherServlet` nên advice không thấy lỗi"
+    - "Có, nhưng chỉ khi filter được đánh dấu `@Component`"
+    - "Không, vì advice chỉ bắt được checked exception"
+  answer: 1
+  why: "`@ControllerAdvice` chạy trong `HandlerExceptionResolver` của `DispatcherServlet`, còn filter nằm ngoài nó. Lỗi trong filter phải tự ghi response hoặc dùng `AuthenticationEntryPoint`."
 ---
 
 ## Trả lời ngắn

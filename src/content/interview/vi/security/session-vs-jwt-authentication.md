@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [session, jwt, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, refresh-token-rotation-reuse-detection]
+quiz:
+  question: "Web app cùng domain chạy 10 instance sau load balancer và cần thu hồi phiên tức thì. Có người nói session khó scale nên phải dùng JWT. Đúng không?"
+  options:
+    - "Sai: lưu session ở store chung như Redis là scale được"
+    - "Đúng: session buộc phải dùng sticky session"
+    - "Đúng: JWT vừa không I/O vừa thu hồi được tức thì"
+    - "Sai: session nên lưu trong RAM của từng instance"
+  answer: 0
+  why: "Session chỉ khó scale khi nằm trong RAM từng instance; Spring Session + Redis tốn khoảng một lần đọc mỗi request, và xoá key là thu hồi. JWT thì khó thu hồi trước `exp`."
 ---
 
 ## Trả lời ngắn

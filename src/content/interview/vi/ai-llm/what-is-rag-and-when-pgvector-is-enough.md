@@ -7,6 +7,15 @@ subtopic: basics
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]
 related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-fusion]
+quiz:
+  question: "Tài liệu và bảng quyền đã ở PostgreSQL, khoảng 2 triệu chunk. Lưu vector cho RAG ở đâu?"
+  options:
+    - "Vector database riêng, vì PostgreSQL không lưu được vector"
+    - "Đưa toàn bộ tài liệu vào prompt mỗi lần hỏi, khỏi cần vector"
+    - "Vector database riêng, vì pgvector chỉ hợp vài nghìn vector"
+    - "pgvector: một transaction, một backup, join thẳng bảng quyền"
+  answer: 3
+  why: "pgvector đủ khi dữ liệu gốc ở PostgreSQL và cỡ vài triệu vector, lại lọc quyền bằng join trong cùng DB. Vector DB riêng chỉ đáng khi lên hàng trăm triệu vector hoặc tải tìm kiếm làm chậm giao dịch chính."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [collections, iterator, concurrency]
 posts: [treemap-comparator-va-iterator, java-collections-list-set-map]
 related: [arraylist-vs-linkedlist, thread-safe-collections-java, concurrenthashmap-internals]
+quiz:
+  question: "A single thread runs `for (String s : list) if (s.isEmpty()) list.remove(s);` on an `ArrayList`. What usually happens, and what is the fix?"
+  options:
+    - "It works, since there is only one thread, so nothing to fix"
+    - "A compile error; you must use an index-based `for` loop"
+    - "CME; use `list.removeIf(String::isEmpty)` instead"
+    - "A race between steps; wrap it with `Collections.synchronizedList`"
+  answer: 2
+  why: "`list.remove` changes `modCount` outside the iterator, so `next()` throws CME even with a single thread. `synchronizedList` does not help because this is not a threading bug."
 ---
 
 ## Short answer

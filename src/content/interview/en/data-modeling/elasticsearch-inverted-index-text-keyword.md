@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyzer-shard-count]
+quiz:
+  question: "Field `status` holds values like `PAID` and needs exact `term` filtering and aggregations. How should it be mapped?"
+  options:
+    - "`keyword`: keeps the string as is, for `term`, sort and aggregations"
+    - "`text`, because the analyzer makes matching more exact"
+    - "`text`, because only `text` goes into the inverted index"
+    - "Either one; `term` on `text` gives the same result"
+  answer: 0
+  why: "`keyword` stores the exact string, so `term` matches and aggregations work. `text` is analyzed (e.g. into `paid`), so a `term` for `PAID` may find nothing."
 ---
 
 ## Short answer

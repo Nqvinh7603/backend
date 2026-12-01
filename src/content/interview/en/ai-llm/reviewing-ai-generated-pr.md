@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [code-review, ai-generated-code, pull-request]
 posts: [duyet-code-ai-viet, code-review-hieu-qua]
 related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-review-what-to-look-for]
+quiz:
+  question: "An agent opens a 1,400-line PR, all tests green, mixing renames with logic changes. What is a sensible review?"
+  options:
+    - "Read carefully from the first line to the last, since AI can err anywhere"
+    - "Merge right away since tests are green, and fix bugs later"
+    - "Let machines run every check, split the PR, read high-risk areas closely"
+    - "Have another agent review it and sign off instead of a human"
+  answer: 2
+  why: "Machines run the checks first (tests, ArchUnit, secret scan, migration lint), a PR mixing renames and logic gets split, then a human reads money, permission, PII and migration code line by line. AI can do a first pass, but a human signs off on high-risk areas."
 ---
 
 ## Short answer

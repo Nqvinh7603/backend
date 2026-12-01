@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, composite-index]
 posts: [explain-analyze-postgres-thuc-hanh, database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top-n-per-group]
+quiz:
+  question: "There is an index on `(a, b, c)`. How does `WHERE a = 1 AND b > 10 AND c = 5` use it?"
+  options:
+    - "It seeks on `a`, `b` and `c`, since all three columns appear in `WHERE`"
+    - "It seeks on `a` and the range on `b`; `c` is only a filter on the scanned entries"
+    - "It cannot use the index, because there is a range condition on `b`"
+    - "Only `a` is usable; `b` and `c` are filtered after reading the table"
+  answer: 1
+  why: "The index is sorted by `a`, then `b`, then `c`; inside the range `b > 10` entries are no longer ordered by `c`, so `c` is only a filter. A range condition does not make the index useless, it only stops the columns after it."
 ---
 
 ## Short answer

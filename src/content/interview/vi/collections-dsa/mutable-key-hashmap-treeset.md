@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]
 related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfalls]
+quiz:
+  question: "Dùng object `p` làm key `HashMap`, rồi sửa một field mà `hashCode()` dùng. Gọi `map.get(p)` ra gì?"
+  options:
+    - "Value cũ, vì map giữ tham chiếu tới chính object `p`"
+    - "Thường là `null`, dù entry vẫn còn nằm trong map"
+    - "`ConcurrentModificationException`, vì key bị sửa"
+    - "Value cũ, vì map tự rehash entry khi field đổi"
+  answer: 1
+  why: "Vị trí bucket chốt theo hash lúc `put`; hash mới trỏ sang chỗ khác nên không tìm thấy, và không có exception nào báo. Entry vẫn nằm đó chiếm bộ nhớ: memory leak."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [concurrency, concurrenthashmap, internals]
 posts: [java-collections-ben-trong-jdk]
 related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-methods]
+quiz:
+  question: "Hai thread cùng `put` vào `ConcurrentHashMap` (Java 8+) với hai key rơi vào hai bucket khác nhau. Chuyện gì xảy ra?"
+  options:
+    - "Một thread phải chờ vì mỗi lần `put` đều khoá toàn bộ map"
+    - "Một thread phải chờ vì map chia sẵn 16 segment cố định"
+    - "Cả hai phải chờ bộ đếm `size()` cập nhật xong mới được trả về"
+    - "Chạy song song: chỉ khoá node đầu bucket, hoặc CAS bucket rỗng"
+  answer: 3
+  why: "Từ Java 8, ghi chỉ khoá node đầu của bucket (hoặc CAS vào bucket rỗng), nên khác bucket thì không chặn nhau. Segment cố định là thiết kế của Java 7, đã bị bỏ."
 ---
 
 ## Trả lời ngắn

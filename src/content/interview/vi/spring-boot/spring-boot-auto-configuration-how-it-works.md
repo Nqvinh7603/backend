@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [auto-configuration, conditional, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, custom-spring-boot-starter-auto-configuration, spring-boot-property-precedence-configurationproperties]
+quiz:
+  question: "App tự khai báo một bean `DataSource`. `DataSourceAutoConfiguration` có tạo thêm `DataSource` nữa không?"
+  options:
+    - "Có, và khởi động lỗi vì có hai bean cùng kiểu"
+    - "Không: nó có `@ConditionalOnMissingBean` nên lùi lại"
+    - "Có, auto-config luôn thắng vì chạy trước bean của bạn"
+    - "Không, nhưng chỉ khi bạn tắt `@EnableAutoConfiguration`"
+  answer: 1
+  why: "Auto-config được đánh giá sau bean của ứng dụng và có điều kiện `@ConditionalOnMissingBean`. Nó không chạy trước bean của bạn; vì vậy mặc định luôn ghi đè được."
 ---
 
 ## Trả lời ngắn

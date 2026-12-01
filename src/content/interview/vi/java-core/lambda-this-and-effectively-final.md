@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [lambda, closures]
 posts: [nested-class-va-lambda, java-co-ban-phan-2]
 related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, java-race-condition]
+quiz:
+  question: "`int count = 0; list.forEach(x -> count++);` Kết quả?"
+  options:
+    - "Chạy được, `count` bằng số phần tử"
+    - "Lỗi biên dịch: `count` không effectively final"
+    - "Chạy được, nhưng `count` vẫn bằng 0 vì lambda sửa bản copy"
+    - "Ném `ConcurrentModificationException`"
+  answer: 1
+  why: "Lambda chỉ capture bản copy của biến cục bộ effectively final, nên không được sửa nó. Cần đếm thì dùng `count()` của stream hoặc `AtomicInteger`."
 ---
 
 ## Trả lời ngắn

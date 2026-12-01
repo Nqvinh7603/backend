@@ -7,6 +7,15 @@ subtopic: proxy
 tags: [nginx, reverse-proxy, tls, spring-boot]
 posts: [reverse-proxy-nginx-routing, docker-cho-spring-boot]
 related: [reverse-proxy-vs-forward-proxy]
+quiz:
+  question: "You put Nginx in front of Spring Boot, but the app redirects users to `http://` even though they came in over HTTPS. What is missing?"
+  options:
+    - "Forwarded headers: Nginx sends `X-Forwarded-Proto`, Spring Boot reads it"
+    - "Run Spring Boot as root so it can listen on port 443 directly"
+    - "Also open port 8080 to the Internet alongside Nginx"
+    - "Raise the Nginx timeout so the app has time to redirect correctly"
+  answer: 0
+  why: "Nginx terminates TLS and calls the app over HTTP, so the app only learns the real scheme from `X-Forwarded-Proto`; both sides must be configured. Running the app as root does not fix the redirect and throws away Nginx's security benefit."
 ---
 
 ## Short answer

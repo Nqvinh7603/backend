@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, n-plus-one, performance, pagination]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
 related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
+quiz:
+  question: "A paginated user list shows each user's roles. What is the best way to load this in MyBatis?"
+  options:
+    - "Two queries: a user page with `LIMIT`, then roles by `IN` on the user ids"
+    - "`<collection select=...>`, running a nested select per user"
+    - "One JOIN with a nested result and `LIMIT` on the JOIN"
+    - "Switch to `resultType` so MyBatis groups roles into users itself"
+  answer: 0
+  why: "A nested select is N+1, and `LIMIT` on a JOIN cuts by child rows, not by user. Two queries with `IN` page correctly and cost only two queries."
 ---
 
 ## Short answer

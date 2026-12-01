@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [component-scan, bean, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi, ioc-va-dependency-injection]
 related: [springbootapplication-and-starters, spring-component-vs-bean-annotation, custom-spring-boot-starter-auto-configuration]
+quiz:
+  question: "Class chính ở `com.shop.app`, còn `PaymentService` có `@Service` ở `com.shop.payment`. Khởi động báo không tìm thấy bean. Vì sao?"
+  options:
+    - "`@Service` không được scan, chỉ `@Component` mới được"
+    - "Thiếu `@Autowired` trên class `PaymentService`"
+    - "Scan chỉ quét từ `com.shop.app` trở xuống, `com.shop.payment` nằm ngoài"
+    - "Bean ở package khác phải được khai báo trong `application.yml`"
+  answer: 2
+  why: "Spring Boot scan từ package của class `@SpringBootApplication` trở xuống. `@Service` là một `@Component` nên vẫn được scan nếu nằm trong phạm vi; sửa bằng cách dời class chính lên `com.shop`."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [acid, wal, redo-log]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql]
+quiz:
+  question: "Power fails right after `COMMIT` returns success, before the data pages reach disk. What happens after restart?"
+  options:
+    - "The change is lost, because the data is not in the table file yet"
+    - "The change survives: the WAL was `fsync`ed at commit and redo is replayed on startup"
+    - "Only part of it survives, depending on which pages reached disk"
+    - "The database rolls it back with the undo log, since the pages were not written"
+  answer: 1
+  why: "Durability relies on the write-ahead log: commit returns only after the log is `fsync`ed, and dirty data pages are written later. After a crash the redo in the WAL is replayed; the undo log reverts uncommitted changes, not committed ones."
 ---
 
 ## Short answer

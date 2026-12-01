@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, offset-vs-keyset-pagination]
+quiz:
+  question: "PostgreSQL: `WHERE name LIKE '%phone%'` still scans the whole table despite a B-tree on `name`. What is a sensible fix?"
+  options:
+    - "Add a second B-tree on `lower(name)`"
+    - "Change it to `LIKE 'phone%'`; the results stay the same"
+    - "Raise `work_mem` so the full scan runs faster"
+    - "A trigram (`pg_trgm`) GIN index, or full-text search"
+  answer: 3
+  why: "A B-tree can only search by prefix, so a leading `%` makes it useless; a trigram GIN index can find substrings. `LIKE 'phone%'` is fast but changes the meaning: it misses names with `phone` in the middle."
 ---
 
 ## Short answer

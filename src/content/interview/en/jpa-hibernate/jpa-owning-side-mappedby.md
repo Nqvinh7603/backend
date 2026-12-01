@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [relationships, mappedby, foreign-key]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity, jpa-fetch-type-lazy-vs-eager]
+quiz:
+  question: "`Order.items` is the `mappedBy` side, `OrderItem.order` the `@ManyToOne`, column nullable. You only call `order.getItems().add(item)` and save (with cascade). What is the item's `order_id`?"
+  options:
+    - "The order's id, because Hibernate syncs both sides"
+    - "An error, because `mappedBy` forbids adding to the collection"
+    - "Hibernate runs an extra UPDATE to fill in `order_id`"
+    - "`null`, because on write Hibernate reads only the owning `item.order`"
+  answer: 3
+  why: "Hibernate ignores the inverse side when writing; only `item.order` decides the foreign key. Use a helper method that sets both sides."
 ---
 
 ## Short answer

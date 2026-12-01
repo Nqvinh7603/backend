@@ -7,6 +7,15 @@ subtopic: approach
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
 related: [defend-design-trade-offs-in-interview, handling-technical-disagreement, blameless-postmortem-action-items]
+quiz:
+  question: "Two options both meet the requirements: one uses familiar PostgreSQL, the other combines 3 new technologies. How does a senior usually choose?"
+  options:
+    - "Pick the new tech, since it will surely scale better later"
+    - "Pick the most feature-rich option to cover every case"
+    - "Do not choose, just say each option has pros and cons"
+    - "Pick the simplest good-enough option, with an ADR and review triggers"
+  answer: 3
+  why: "When both meet the requirements, the simpler one is cheaper to run and easier to reverse. Saying each has pros and cons without deciding dodges the decision; it is not trade-off analysis."
 ---
 
 ## Short answer

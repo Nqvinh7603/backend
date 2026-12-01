@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, ssrf, spring-boot]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]
+quiz:
+  question: "Một app Spring Boot mở `/actuator/env` và `/actuator/heapdump` ra internet. Cách xử lý đúng là gì?"
+  options:
+    - "Giữ nguyên, Actuator mặc định đã che mọi giá trị nhạy cảm"
+    - "Đổi base path sang `/manage` để khó đoán hơn"
+    - "Chỉ chặn `heapdump`, vì `env` chỉ chứa cấu hình"
+    - "Chỉ expose `health`, `info`; phần còn lại sau auth hoặc cổng nội bộ"
+  answer: 3
+  why: "Heapdump chứa cả secret và token trong bộ nhớ, còn `env` lộ cấu hình: đây là Security Misconfiguration. Đổi path chỉ là che giấu; chỉ mở `health`, `info` ra ngoài."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [aop, proxy, cglib]
 posts: [spring-aop-proxy-advice-va-bean-post-processor, reflection-annotation-va-annotation-processor]
 related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollback-rules, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "In `OrderService`, `placeOrder()` calls `this.saveAudit()`, a `@Transactional(propagation = REQUIRES_NEW)` method of the same class. Is a new transaction opened?"
+  options:
+    - "No: calling through `this` skips the proxy, so the advice never runs"
+    - "Yes, Boot defaults to CGLIB, which also intercepts `this` calls"
+    - "Yes, if `OrderService` implements an interface"
+    - "No, because `REQUIRES_NEW` only works with JDK proxies"
+  answer: 0
+  why: "Both JDK proxies and CGLIB wrap from the outside; an internal call through `this` goes straight to the raw object. CGLIB is a subclass but delegates to the target, so it cannot catch self-invocation."
 ---
 
 ## Short answer

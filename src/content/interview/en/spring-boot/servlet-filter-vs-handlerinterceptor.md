@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [filter, interceptor, spring-security, error-handling]
 posts: [spring-mvc-dispatcherservlet-va-view, xu-ly-loi-spring-boot, loi-thuong-gap-spring-boot-va-cach-debug]
 related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice-exception-handling, spring-api-error-response-design]
+quiz:
+  question: "A servlet filter that checks JWTs throws `InvalidTokenException`. Does an `@ExceptionHandler(InvalidTokenException.class)` in a `@RestControllerAdvice` catch it?"
+  options:
+    - "Yes, the advice catches every exception raised during the request"
+    - "No, the filter runs before `DispatcherServlet`, so the advice never sees it"
+    - "Yes, but only if the filter is annotated with `@Component`"
+    - "No, because an advice only catches checked exceptions"
+  answer: 1
+  why: "`@ControllerAdvice` runs inside the `DispatcherServlet`'s `HandlerExceptionResolver`, and filters sit outside it. Errors in a filter must write the response themselves or use an `AuthenticationEntryPoint`."
 ---
 
 ## Short answer

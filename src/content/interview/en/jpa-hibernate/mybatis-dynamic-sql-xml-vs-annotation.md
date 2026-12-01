@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]
 posts: [orm-va-jpa]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
+quiz:
+  question: "A MyBatis mapper has `ORDER BY ${sortColumn}`, with `sortColumn` taken straight from the query string. What is the problem?"
+  options:
+    - "None: MyBatis escapes `${}` just like `#{}`"
+    - "An error, because `${}` cannot be used in `ORDER BY`"
+    - "It is only slower, since the prepared statement cache is not used"
+    - "SQL injection: `${}` inserts the raw string; whitelist column names"
+  answer: 3
+  why: "`${}` pastes the raw string into the SQL and MyBatis does not escape it. A column name cannot be bound with `#{}`, so check it against a whitelist before inserting it."
 ---
 
 ## Short answer

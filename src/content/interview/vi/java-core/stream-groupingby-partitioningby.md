@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, collectors, groupingby]
 posts: [lambda-va-stream-api]
 related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap, where-vs-having-group-by]
+quiz:
+  question: "`orders.stream().collect(partitioningBy(o -> o.amount() > 1000))` khi không đơn nào trên 1000. Map kết quả là gì?"
+  options:
+    - "Chỉ có key `false`, vì nhóm `true` không có phần tử"
+    - "Có đủ key `true` và `false`, `true` là list rỗng"
+    - "Map rỗng, vì không có nhóm nào khớp"
+    - "Ném exception vì nhóm `true` rỗng"
+  answer: 1
+  why: "`partitioningBy` luôn trả đủ hai key `true`/`false`, kể cả nhóm rỗng. `groupingBy(x -> bool)` thì chỉ có key của nhóm thực sự có phần tử."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: design-problems
 tags: [cache, lru, linkedhashmap]
 posts: [java-collections-ben-trong-jdk]
 related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-internals]
+quiz:
+  question: "You build a fixed-size LRU cache with `LinkedHashMap`. What do you configure?"
+  options:
+    - "Nothing: a default `LinkedHashMap` already evicts the oldest entry"
+    - "Set `initialCapacity` to the size so the map never grows past it"
+    - "`accessOrder = true`, `removeEldestEntry` returning `size() > capacity`"
+    - "Wrap it in `Collections.synchronizedMap` so it caps its own size"
+  answer: 2
+  why: "`accessOrder = true` moves a just-read entry to the end, and `removeEldestEntry` drops the least recently used entry when over capacity. `initialCapacity` is only the starting size; the map keeps growing."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, network, dns]
 posts: [docker-cho-spring-boot]
 related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-virtual-machine]
+quiz:
+  question: "Container `app` và `db` chạy trên bridge mặc định của Docker. `app` gọi `db:5432` thì không resolve được tên. Sửa thế nào?"
+  options:
+    - "Tạo network riêng cho cả hai; network tự tạo có DNS theo tên"
+    - "Publish `-p 5432:5432` cho db rồi gọi `localhost:5432` từ app"
+    - "Thêm `EXPOSE 5432` vào Dockerfile của db để đăng ký tên"
+    - "Chuyển db sang network `none` để chỉ nhận kết nối nội bộ"
+  answer: 0
+  why: "Bridge mặc định chỉ cho gọi nhau bằng IP; network tự tạo có DNS nội bộ resolve tên container. `localhost` trong container app là chính app, không phải host hay db."
 ---
 
 ## Trả lời ngắn

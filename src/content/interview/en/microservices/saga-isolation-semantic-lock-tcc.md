@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [saga, tcc, isolation, concurrency]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempotency-key-external-call-timeout]
+quiz:
+  question: "An order saga is midway when a cancel saga runs in parallel and overwrites the same order's state. Which countermeasure fits?"
+  options:
+    - "Wrap the whole saga in one DB transaction to get isolation"
+    - "Raise each service's isolation level to SERIALIZABLE"
+    - "Semantic lock: a `*_PENDING` state with a timeout blocks other sagas"
+    - "Run compensation as soon as another saga touches the same order"
+  answer: 2
+  why: "Each saga step commits on its own, so a local isolation level cannot hide intermediate state between steps. A semantic lock marks the order as in progress so other sagas know to wait or be rejected."
 ---
 
 ## Short answer

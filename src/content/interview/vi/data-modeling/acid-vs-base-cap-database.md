@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [acid, cap, consistency, distributed-db]
 posts: [chon-database-sql-nosql-newsql]
 related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, database-failover-backup-pitr, cap-theorem-in-system-design]
+quiz:
+  question: "Trong định lý CAP, chữ C (consistency) nghĩa là gì?"
+  options:
+    - "Giống C của ACID: dữ liệu luôn thoả mọi constraint và quy tắc nghiệp vụ"
+    - "Linearizability: mọi lần đọc thấy lần ghi mới nhất như thể chỉ có một bản sao"
+    - "Concurrency: hệ thống cho nhiều transaction chạy song song an toàn"
+    - "Capacity: hệ thống scale ngang được khi thêm node mới"
+  answer: 1
+  why: "C của CAP là linearizability giữa các bản sao, khác C của ACID (giữ ràng buộc và bất biến nghiệp vụ). Nhầm hai chữ C là lỗi hay gặp khi bàn CAP."
 ---
 
 ## Trả lời ngắn

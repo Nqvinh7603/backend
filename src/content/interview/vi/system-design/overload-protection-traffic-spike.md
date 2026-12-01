@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [scalability, resilience, load-shedding]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-vs-scale-out]
+quiz:
+  question: "Đợt sale dự kiến làm traffic tăng gấp 10 lần lúc 0 giờ. Về capacity, nên làm gì trước sự kiện?"
+  options:
+    - "Chờ autoscaling tự tăng instance khi traffic tới"
+    - "Load test 10–15 lần, pre-scale và warm cache trước giờ G"
+    - "Deploy thêm tính năng mới ngay trước sale cho kịp"
+    - "Tắt rate limit để không phải từ chối khách nào"
+  answer: 1
+  why: "Autoscaling cần vài phút để thêm máy, trong khi traffic sale tăng trong vài giây, nên phải scale sẵn. Load test với dữ liệu thật tìm ra nút thắt trước khi khách tìm ra."
 ---
 
 ## Trả lời ngắn

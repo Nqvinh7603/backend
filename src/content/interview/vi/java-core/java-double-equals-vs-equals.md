@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [equality, string, arrays]
 posts: [bat-bien-equals-hashcode-va-final, mang-va-chuoi-java]
 related: [equals-hashcode-contract, java-string-immutability-string-pool, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "`String a = \"hi\"; String b = new String(\"hi\");` Hai biểu thức `a == b` và `a.equals(b)` ra gì?"
+  options:
+    - "`true` và `true`"
+    - "`false` và `true`"
+    - "`false` và `false`"
+    - "`true` và `false`"
+  answer: 1
+  why: "`==` so identity: `a` là literal trong pool, `b` là object mới trên heap. `equals` của `String` so nội dung nên ra `true`."
 ---
 
 ## Trả lời ngắn

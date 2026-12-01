@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [sql-basics, query-execution]
 posts: [database-erd-join-group-by, sql-chay-the-nao-va-execution-plan]
 related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-explain-analyze]
+quiz:
+  question: "Vì sao `SELECT price * qty AS total FROM items WHERE total > 100` báo lỗi, còn `ORDER BY total` thì chạy được?"
+  options:
+    - "Alias chỉ dùng được cho cột gốc, không dùng cho biểu thức"
+    - "`WHERE` chạy sau `ORDER BY`, lúc đó alias đã bị xoá"
+    - "Alias chỉ có hiệu lực trong `GROUP BY` và `HAVING`"
+    - "`WHERE` chạy trước `SELECT`, nên lúc đó alias chưa tồn tại"
+  answer: 3
+  why: "Thứ tự logic là FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; alias sinh ra ở bước SELECT nên `WHERE` chưa thấy, còn `ORDER BY` chạy sau nên thấy."
 ---
 
 ## Trả lời ngắn

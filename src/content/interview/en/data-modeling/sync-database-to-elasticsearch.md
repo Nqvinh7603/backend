@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, cdc, outbox, consistency]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-reindex-analyzer-shard-count, elasticsearch-bool-filter-nested-refresh, homestay-booking-prevent-double-booking]
+quiz:
+  question: "A service saves an order to PostgreSQL and then calls Elasticsearch to index it in the same method (dual write). What is the problem?"
+  options:
+    - "Nothing, if both calls are wrapped in `@Transactional`"
+    - "It is just a bit slower; correctness is unaffected"
+    - "If one side succeeds and the other fails they diverge for good; use outbox or CDC"
+    - "Fine if you swap the order: write ES first, then PostgreSQL"
+  answer: 2
+  why: "The DB and ES share no transaction, so a crash or network error between the calls leaves them silently out of sync. `@Transactional` cannot cover ES; outbox/CDC takes changes from the DB itself."
 ---
 
 ## Short answer

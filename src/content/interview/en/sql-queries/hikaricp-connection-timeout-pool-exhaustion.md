@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp, troubleshooting]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
+quiz:
+  question: "HikariCP reports `Connection is not available, request timed out after 30000ms`. What is the most common cause?"
+  options:
+    - "Connections are held too long: long transactions, HTTP calls in `@Transactional`, leaks"
+    - "The pool is too small; raising `maximumPoolSize` to a few hundred fixes it"
+    - "The database rejects logins with a wrong password and retries for 30 seconds"
+    - "`connectionTimeout` is too short, so raise it to a few minutes to be safe"
+  answer: 0
+  why: "By Little's Law, hold time decides throughput, so an exhausted pool almost always means connections are held too long. A bigger pool just pushes load onto the DB and hides the bug; a longer `connectionTimeout` only makes threads hang longer."
 ---
 
 ## Short answer

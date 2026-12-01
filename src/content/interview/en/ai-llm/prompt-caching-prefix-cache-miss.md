@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [llm, prompt-caching, cost]
 posts: [chi-phi-va-do-tre-llm-api]
 related: [llm-cost-estimation-tokens, llm-reduce-latency-p99]
+quiz:
+  question: "Prompt caching is on but the cache read rate is near 0. The system prompt starts with `Now: 2026-12-01T10:15:03Z`. How do you fix it?"
+  options:
+    - "Raise the cache TTL so cached entries live longer between requests"
+    - "Switch to another model that caches each request better"
+    - "Put fixed parts first; move the time and other changing parts to the end"
+    - "Shrink the system prompt so the cache matches more easily"
+  answer: 2
+  why: "The cache works on prefixes that must match byte for byte; a timestamp at the start gives every request a new prefix. A longer TTL does not help, and a very short prompt falls below the minimum cacheable length."
 ---
 
 ## Short answer

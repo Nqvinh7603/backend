@@ -10,7 +10,19 @@ export type TopicOption = { id: string; label: string; topics: string[] };
 export function matchesArea(options: TopicOption[], area: string, topic: string) {
   return area === "all" || Boolean(options.find((option) => option.id === area)?.topics.includes(topic));
 }
-export type Answer = { short: string; details: string; tips: string };
+// quiz: câu trắc nghiệm của câu (server/parse.ts), chỉ có ở JSON đáp án; trang câu hỏi không dùng.
+export type Quiz = { question: string; options: string[]; answer: number; why: string };
+// Thứ tự hiện 4 lựa chọn: xáo cố định theo id câu (server và trình duyệt ra cùng thứ tự, tải lại không đổi chỗ).
+export function optionOrder(id: string) {
+  const score = (index: number) => {
+    let hash = 2166136261;
+    for (const char of `${id}#${index}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    return hash >>> 0;
+  };
+  return [0, 1, 2, 3].sort((a, b) => score(a) - score(b));
+}
+
+export type Answer = { short: string; details: string; tips: string; quiz?: Quiz };
 
 // "Đã học" = câu đã có lịch Leitner (đánh dấu đã học hoặc đã ôn ít nhất một lần).
 export function isLearned(cards: Record<string, unknown> | undefined, id: string) {

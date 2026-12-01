@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, jpa, domain-model]
 posts: [kien-truc-layered-hexagonal-clean]
 related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layered-architecture-entity-dto]
+quiz:
+  question: "A mostly CRUD service with few business rules. On separating the domain model from the JPA entity, what is the pragmatic choice?"
+  options:
+    - "Share the JPA entity but encapsulate it well, no setters everywhere"
+    - "Always separate, because the domain must never know about JPA"
+    - "Return JPA entities straight from the API to skip mapping"
+    - "Drop JPA and hand-write SQL for every query"
+  answer: 0
+  why: "Separating gives a clean domain but costs mapping and loses dirty checking and lazy loading; for most CRUD services, a disciplined shared entity is more pragmatic. Always separating ignores that cost."
 ---
 
 ## Short answer

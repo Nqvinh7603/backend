@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]
 related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-principles-overview]
+quiz:
+  question: "Phí ship mới có 2 hãng, xử lý bằng một `switch`. Theo page, khi nào nên refactor sang Strategy?"
+  options:
+    - "Khi có hãng thứ ba, tức điểm biến thiên đã lộ rõ"
+    - "Ngay từ đầu, vì `switch` luôn vi phạm OCP"
+    - "Không bao giờ, vì `switch` luôn dễ đọc hơn Strategy"
+    - "Khi dùng được kế thừa để override hàm tính phí"
+  answer: 0
+  why: "Chỉ \"đóng\" ở điểm biến thiên đã thấy: 2 trường hợp thì `switch` là đủ, trường hợp thứ ba mới refactor. OCP đạt bằng DIP + Strategy, không bằng kế thừa."
 ---
 
 ## Trả lời ngắn

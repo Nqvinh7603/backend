@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, service, repository]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, dependency-inversion-vs-injection]
+quiz:
+  question: "Quy tắc tính phí chuyển tiền phụ thuộc cả tài khoản gửi lẫn tài khoản nhận. Quy tắc này nên đặt ở đâu?"
+  options:
+    - "Domain service, vì quy tắc liên quan nhiều aggregate"
+    - "Application service, vì nó đã load cả hai tài khoản"
+    - "Controller, vì nó nhận request chuyển tiền"
+    - "Repository implementation ở tầng infrastructure"
+  answer: 0
+  why: "Quy tắc nghiệp vụ không thuộc riêng entity nào mà liên nhiều aggregate thì vào domain service. Application service chỉ điều phối (load, gọi domain, lưu), không chứa quy tắc."
 ---
 
 ## Trả lời ngắn

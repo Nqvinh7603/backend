@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]
 posts: [duyet-code-ai-viet, unit-test-junit-5-va-mockito]
 related: [reviewing-ai-generated-pr, test-coverage-vs-test-quality]
+quiz:
+  question: "AI-written tests reach 95% line coverage. PIT changes `>` to `>=` in the code and every test stays green. What does that tell you?"
+  options:
+    - "No test checks the behavior at that condition, even though the line runs"
+    - "The code is correct, since the tests are still green after the change"
+    - "PIT is broken, because at 95% coverage the mutant must be killed"
+    - "Raising line coverage to 100% will kill the mutant"
+  answer: 0
+  why: "A surviving mutant means no assertion tells the two versions apart; a line being executed does not mean it is checked. Coverage does not measure assertion quality, so more coverage does not kill the mutant."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [password, hashing, bcrypt, argon2]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [encoding-hashing-encryption-signing, aes-gcm-encrypt-pii-column]
+quiz:
+  question: "A system stores passwords as SHA-256 with a unique salt per user. What weakness remains?"
+  options:
+    - "SHA-256 is too fast, GPUs try billions of guesses per second"
+    - "The salt reveals passwords when the DB is dumped"
+    - "With the salt, SHA-256 can be reversed"
+    - "None, a salt is enough to stop brute force"
+  answer: 0
+  why: "A salt stops rainbow tables but does not slow guessing down. You need a slow, memory-hard function like Argon2id or bcrypt; hashing is one-way, so there is no reversing it."
 ---
 
 ## Short answer

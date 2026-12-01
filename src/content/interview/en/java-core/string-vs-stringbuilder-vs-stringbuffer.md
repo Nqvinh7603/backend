@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [string, performance]
 posts: [wrapper-bigdecimal-va-string, mang-va-chuoi-java]
 related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
+quiz:
+  question: "Concatenating 10,000 lines with `s += line` in a loop is very slow. Why?"
+  options:
+    - "Because `+=` on a String is `synchronized` and takes a lock each pass"
+    - "Each pass creates a new String and copies everything, so O(n²)"
+    - "Because the string pool fills up and each pass waits for GC"
+    - "Because `+=` uses reflection to concatenate"
+  answer: 1
+  why: "Strings are immutable, so each `+=` copies the whole old string into a new object. `StringBuilder` appends in amortized O(1); `StringBuffer` is the `synchronized` one, not `+=`."
 ---
 
 ## Short answer

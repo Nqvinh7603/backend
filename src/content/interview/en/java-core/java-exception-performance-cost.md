@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, performance]
 posts: [exception-trong-java]
 related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-thread, jit-compilation-and-jvm-warmup]
+quiz:
+  question: "On a hot path, which part of an exception costs the most?"
+  options:
+    - "Entering a `try` block, since the JVM must save state every time"
+    - "Declaring `throws` in the method signature"
+    - "An empty `catch` block, because it stops the JIT optimizing the method"
+    - "Creating it: the constructor calls `fillInStackTrace()`"
+  answer: 3
+  why: "A `try` block that does not throw is almost free; the cost is in creating the exception (capturing the stack trace) and in logging it. Frequent business errors can disable the stack trace."
 ---
 
 ## Short answer

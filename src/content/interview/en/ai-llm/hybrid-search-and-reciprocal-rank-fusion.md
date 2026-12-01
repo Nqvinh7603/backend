@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [hybrid-search, rrf, full-text-search, vector-search]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]
+quiz:
+  question: "Hybrid search yields BM25 scores (0–25) and cosine scores (0–1). How do you merge the two lists correctly?"
+  options:
+    - "Add the two scores; the higher total ranks first"
+    - "Keep only the vector branch, since it already handles synonyms"
+    - "Multiply the scores to reward documents found by both"
+    - "RRF by rank: `Σ 1/(k + rank)`, usually `k = 60`"
+  answer: 3
+  why: "The scores are on different scales, so adding or multiplying lets one side dominate; RRF uses only ranks and needs no normalization. Dropping the full-text branch misses codes, numbers and proper names."
 ---
 
 ## Short answer

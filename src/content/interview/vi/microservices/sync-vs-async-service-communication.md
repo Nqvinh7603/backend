@@ -7,6 +7,15 @@ subtopic: communication
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]
 related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, webhook-handler-security-ordering, queue-vs-pubsub-push-pull]
+quiz:
+  question: "Luồng đặt hàng gọi đồng bộ nối tiếp 4 service, mỗi service availability 99,9%. Availability của cả luồng khoảng bao nhiêu?"
+  options:
+    - "99,9%, vì luồng chỉ yếu bằng service yếu nhất"
+    - "99,99%, vì bốn service dự phòng cho nhau"
+    - "Khoảng 96%, vì mỗi service trừ đi 1%"
+    - "Khoảng 99,6%, vì availability nối tiếp nhân với nhau"
+  answer: 3
+  why: "Chuỗi đồng bộ chỉ chạy khi mọi service cùng sống: 0,999⁴ ≈ 99,6%, thấp hơn từng service. Đó là lý do việc làm sau được nên chuyển sang bất đồng bộ."
 ---
 
 ## Trả lời ngắn

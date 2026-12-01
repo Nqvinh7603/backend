@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [spring, events, transaction, kafka]
 posts: [observer-pattern-va-spring-event]
 related: [observer-pattern-pitfalls, ddd-bounded-context-integration]
+quiz:
+  question: "Inside a `@Transactional` `placeOrder()`, you publish an event; a listener sends an email. The transaction then rolls back. Which listener already sent the email?"
+  options:
+    - "A default `@TransactionalEventListener`, since it runs right at publish"
+    - "Neither: Spring cancels events when the transaction rolls back"
+    - "Both, since a published event cannot be taken back"
+    - "An `@EventListener`, since it runs right at publish, before commit"
+  answer: 3
+  why: "`@EventListener` runs synchronously at publish time, so the email is out even though the data rolled back. `@TransactionalEventListener` defaults to `AFTER_COMMIT`, so it does not run on rollback."
 ---
 
 ## Short answer

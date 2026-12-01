@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [sorting, jdk, timsort]
 posts: [thuat-toan-co-ban-phan-2, bai-tap-de-quy-va-sap-xep, thuat-toan-co-ban]
 related: [merge-sort-vs-quicksort, comparator-contract-pitfalls]
+quiz:
+  question: "Why does `Arrays.sort(int[])` use dual-pivot quicksort while `Arrays.sort(Object[])` uses TimSort?"
+  options:
+    - "Objects need a stable sort; two equal `int`s are indistinguishable"
+    - "Quicksort cannot sort objects because they lack `compareTo`"
+    - "TimSort only works on objects because it needs recursion"
+    - "`int` arrays are always small, so O(n log n) worst case is not needed"
+  answer: 0
+  why: "Two objects equal by the comparator can still differ, so keeping their original order (stability) matters; for `int` it does not. TimSort is stable, quicksort is not."
 ---
 
 ## Short answer

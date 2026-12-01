@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [entity-lifecycle, persist, merge]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "`Order o` is detached. In a transaction you call `em.merge(o)` and then `o.setNote(...)`. Does the new note reach the DB?"
+  options:
+    - "Yes, because `merge` makes `o` itself managed"
+    - "Yes, but only if you also call `flush()`"
+    - "An error, because you changed a detached entity in a transaction"
+    - "No: `o` stays detached; change the instance `merge` returns"
+  answer: 3
+  why: "`merge` copies the data into a different managed instance and returns it; `o` stays detached, so dirty checking ignores it. `persist` is what makes the object itself managed."
 ---
 
 ## Short answer

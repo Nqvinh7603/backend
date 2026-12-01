@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [string, performance]
 posts: [wrapper-bigdecimal-va-string, mang-va-chuoi-java]
 related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
+quiz:
+  question: "Nối 10.000 dòng bằng `s += line` trong vòng lặp rất chậm. Vì sao?"
+  options:
+    - "Vì `+=` trên String là `synchronized`, mỗi lượt phải lấy khoá"
+    - "Mỗi lượt tạo String mới và copy toàn bộ, thành O(n²)"
+    - "Vì string pool bị đầy nên mỗi lượt phải chờ GC dọn"
+    - "Vì `+=` gọi reflection để nối chuỗi"
+  answer: 1
+  why: "String bất biến nên mỗi `+=` copy toàn bộ chuỗi cũ sang object mới. `StringBuilder` append O(1) khấu hao; `StringBuffer` mới là bản `synchronized`, không phải `+=`."
 ---
 
 ## Trả lời ngắn

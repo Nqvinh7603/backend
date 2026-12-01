@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [redis, queue, streams]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]
+quiz:
+  question: "A worker does `LPOP` on a job from a Redis List, then crashes before finishing it. What happens to the job?"
+  options:
+    - "Redis puts it back on the list after a timeout"
+    - "It sits in the PEL waiting for `XAUTOCLAIM`"
+    - "It is lost, because pop removed it from the list"
+    - "It stays on the list, since pop only marks it read"
+  answer: 2
+  why: "Pop removes the element at once and a List has no ack. To be safe, `BLMOVE` it to a processing list with a reaper, or use Streams with a PEL and `XACK`; the PEL belongs to Streams, not Lists."
 ---
 
 ## Short answer

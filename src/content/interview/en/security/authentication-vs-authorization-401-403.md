@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [authentication, authorization, http-status]
 posts: [xac-thuc-session-cookie-va-jwt, phan-quyen-rbac-sso-va-oauth2, spring-security-rest-jwt-resource-server]
 related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, idor-object-level-authorization]
+quiz:
+  question: "A logged-in user with a valid JWT and role `USER` calls `DELETE /admin/users/5`, which is admin-only. Which status should the API return?"
+  options:
+    - "403, since we know who it is but they lack permission"
+    - "401, since the user does not have admin rights"
+    - "400, since the request is invalid for this role"
+    - "401, so the client refreshes the token and retries"
+  answer: 0
+  why: "401 means not authenticated (token missing or broken), and refreshing then retrying may work. 403 means we know who it is but they lack permission, so refreshing does not help."
 ---
 
 ## Short answer

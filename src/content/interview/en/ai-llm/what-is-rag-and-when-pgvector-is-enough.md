@@ -7,6 +7,15 @@ subtopic: basics
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]
 related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-fusion]
+quiz:
+  question: "Documents and permission tables already live in PostgreSQL, about 2 million chunks. Where do you store vectors for RAG?"
+  options:
+    - "A separate vector database, since PostgreSQL cannot store vectors"
+    - "Put every document in the prompt on each question; no vectors needed"
+    - "A separate vector database, since pgvector only suits a few thousand vectors"
+    - "pgvector: one transaction, one backup, a direct join to permission tables"
+  answer: 3
+  why: "pgvector is enough when the source data is in PostgreSQL and you have a few million vectors, and permissions filter via joins in the same DB. A separate vector DB pays off only at hundreds of millions of vectors or when search load slows the main transactions."
 ---
 
 ## Short answer

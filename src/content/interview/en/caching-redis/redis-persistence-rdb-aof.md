@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, persistence, rdb, aof]
 posts: [redis-persistence-replication-cluster, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redis-ttl-expiration-eviction]
+quiz:
+  question: "Redis runs AOF with `appendfsync everysec` and crashes suddenly. Roughly how much data can be lost at most?"
+  options:
+    - "About the last 1 second of writes"
+    - "Nothing, since AOF logs every command"
+    - "Every change since the last RDB snapshot"
+    - "Everything, since AOF only writes on shutdown"
+  answer: 0
+  why: "`everysec` fsyncs once per second, so a crash loses at most about 1 second. Near-zero loss needs `always` (slow); losing back to the last snapshot is the RDB-only case."
 ---
 
 ## Short answer

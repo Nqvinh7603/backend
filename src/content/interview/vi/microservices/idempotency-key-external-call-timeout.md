@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
 related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn, idempotency-key-rest-api]
+quiz:
+  question: "Gọi API tạo giao dịch trừ tiền tới cổng thanh toán bị timeout, và cổng không hỗ trợ idempotency key. Nên làm gì?"
+  options:
+    - "Gửi lại ngay, vì timeout nghĩa là giao dịch đã thất bại"
+    - "Báo khách thanh toán thất bại và cho họ bấm thanh toán lại"
+    - "Huỷ đơn rồi tạo giao dịch mới với mã tham chiếu mới"
+    - "Hỏi trạng thái theo mã tham chiếu, đánh dấu `UNKNOWN`, để đối soát chốt"
+  answer: 3
+  why: "Timeout là không biết: cổng có thể đã trừ tiền. Gửi lại hoặc cho khách trả lại khi không có key là cách trừ tiền hai lần; phải hỏi trạng thái và để đối soát chốt."
 ---
 
 ## Trả lời ngắn

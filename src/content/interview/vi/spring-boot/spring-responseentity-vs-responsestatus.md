@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, response-entity, http-status]
 posts: [thiet-ke-rest-api-spring-boot, dto-response-va-validation-rest-spring]
 related: [http-status-codes-rest-api, spring-controller-vs-restcontroller, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "Endpoint tạo đơn cần trả `201` kèm header `Location` chứa id vừa tạo. Cách nào hợp nhất?"
+  options:
+    - "Trả object thẳng; Spring tự đặt 201 cho mọi POST"
+    - "Trả `ResponseEntity.created(uri).body(dto)`"
+    - "Chỉ đánh `@ResponseStatus(HttpStatus.CREATED)`, header tự sinh"
+    - "Ném một exception có `@ResponseStatus(HttpStatus.CREATED)`"
+  answer: 1
+  why: "Header `Location` phụ thuộc kết quả (id mới) nên cần `ResponseEntity`. Trả object thẳng luôn là 200, còn `@ResponseStatus` chỉ đặt status cố định, không thêm header."
 ---
 
 ## Trả lời ngắn

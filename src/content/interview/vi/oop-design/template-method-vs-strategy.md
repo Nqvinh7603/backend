@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [template-method, behavioral-pattern, inheritance]
 posts: [template-method-va-composition]
 related: [strategy-pattern-spring, composition-over-inheritance, abstract-class-vs-interface]
+quiz:
+  question: "Trong Template Method, vì sao method khung thường được khai báo `final`?"
+  options:
+    - "Để JVM inline method cho chạy nhanh hơn"
+    - "Để buộc lớp con phải override mọi bước"
+    - "Để lớp con không đổi được thứ tự, chỉ điền từng bước"
+    - "Để đổi được thuật toán lúc runtime như Strategy"
+  answer: 2
+  why: "Khung `final` giữ thứ tự cố định; lớp con chỉ điền bước abstract và có thể override hook tuỳ chọn. Đổi cả thuật toán lúc runtime là Strategy, không phải Template Method."
 ---
 
 ## Trả lời ngắn

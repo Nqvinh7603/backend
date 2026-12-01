@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, performance, zero-copy]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-high-watermark-durability]
+quiz:
+  question: "Đội bật TLS giữa consumer và broker, thấy CPU broker tăng khi consumer đọc. Lý do gắn với thiết kế của Kafka là gì?"
+  options:
+    - "TLS tắt page cache nên mọi lần đọc phải xuống đĩa"
+    - "TLS bắt Kafka ghi ngẫu nhiên thay vì nối đuôi log"
+    - "TLS làm mất nén batch end-to-end giữa hai đầu"
+    - "Mất zero-copy `sendfile`, vì dữ liệu phải mã hoá trước khi gửi"
+  answer: 3
+  why: "Zero-copy đẩy thẳng từ page cache ra socket; với TLS dữ liệu phải được đọc lên để mã hoá nên mất tác dụng. Ghi tuần tự, page cache và nén batch không đổi."
 ---
 
 ## Trả lời ngắn

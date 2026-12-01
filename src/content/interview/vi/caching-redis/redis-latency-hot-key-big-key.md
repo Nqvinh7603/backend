@@ -7,6 +7,15 @@ subtopic: redis-ops
 tags: [redis, latency, hot-key, big-key]
 posts: [su-co-cache-avalanche-breakdown-penetration, redis-ben-trong-vi-sao-nhanh]
 related: [why-redis-single-threaded-fast, multi-level-cache-local-redis, redis-counters-at-scale]
+quiz:
+  question: "Redis Cluster 6 master, p99 tăng vì một key bị đọc 200K lần/giây và chỉ một node quá tải. Thêm master có giải quyết được không?"
+  options:
+    - "Có, vì tải được chia đều cho node mới"
+    - "Có, vì Cluster tự tách key nóng ra nhiều slot"
+    - "Không, vì một key luôn nằm trên một slot, một node"
+    - "Có, sau khi resharding chuyển key nóng sang node mới"
+  answer: 2
+  why: "Slot tính từ tên key nên mọi lần đọc key đó đều về một node; resharding chỉ dời vấn đề sang node khác. Chữa bằng L1 local cache vài giây, nhân bản key hoặc đọc replica."
 ---
 
 ## Trả lời ngắn

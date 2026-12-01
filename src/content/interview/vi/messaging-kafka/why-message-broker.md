@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [message-broker, async, architecture]
 posts: [message-broker-va-cach-chon]
 related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messaging-delivery-semantics]
+quiz:
+  question: "Flash sale có 10.000 đơn/giây, service xử lý đơn chỉ chịu 2.000/giây. Đặt message broker ở giữa giúp gì?"
+  options:
+    - "Tăng tốc service xử lý lên 10.000 đơn/giây"
+    - "Xếp hàng đơn, consumer xử lý đều 2.000/giây thay vì sập"
+    - "Gộp 5 đơn thành 1 để giảm tải cho service"
+    - "Từ chối 8.000 đơn vượt ngưỡng ngay tại broker"
+  answer: 1
+  why: "Broker dàn tải: lưu tạm phần vượt để consumer xử lý theo sức mình, đổi lại kết quả đến trễ (nhất quán cuối cùng). Nó không làm service nhanh hơn, cũng không tự từ chối đơn."
 ---
 
 ## Trả lời ngắn

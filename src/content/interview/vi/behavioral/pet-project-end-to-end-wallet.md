@@ -7,6 +7,15 @@ subtopic: project-stories
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-analysis-like-senior]
+quiz:
+  question: "Với pet project ví điện tử, người phỏng vấn hỏi vì sao không làm microservices ngay. Câu trả lời mạnh là gì?"
+  options:
+    - "Vì microservices đã lỗi thời, công ty lớn cũng bỏ rồi"
+    - "Monolith trước, tách khi có lý do; tách là mất transaction chung"
+    - "Vì em chưa biết Kubernetes nên để sau mới học"
+    - "Vì microservices luôn chậm hơn monolith ở mọi mức tải"
+  answer: 1
+  why: "Câu trả lời mạnh nêu lý do và cái giá khi tách: lời gọi mạng có thể lỗi, mất transaction chung, phải dùng saga. Lý do kiểu \"lỗi thời\" hay \"chưa biết\" không cho thấy trade-off."
 ---
 
 ## Trả lời ngắn

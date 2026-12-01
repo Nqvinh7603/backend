@@ -7,6 +7,15 @@ subtopic: approach
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
 related: [defend-design-trade-offs-in-interview, handling-technical-disagreement, blameless-postmortem-action-items]
+quiz:
+  question: "Hai phương án đều đạt yêu cầu: một dùng PostgreSQL quen thuộc, một ghép 3 công nghệ mới. Senior thường chọn thế nào?"
+  options:
+    - "Chọn công nghệ mới vì chắc chắn sẽ scale tốt hơn về sau"
+    - "Chọn phương án nhiều tính năng nhất để dự phòng mọi trường hợp"
+    - "Không chọn, chỉ nói mỗi phương án đều có ưu nhược điểm"
+    - "Chọn phương án đủ tốt, đơn giản nhất, ghi ADR kèm tín hiệu xem lại"
+  answer: 3
+  why: "Khi cả hai đều đạt yêu cầu, phương án đơn giản rẻ hơn để vận hành và dễ đảo ngược hơn. Chỉ nói mỗi bên có ưu nhược mà không chốt là né quyết định, không phải phân tích trade-off."
 ---
 
 ## Trả lời ngắn

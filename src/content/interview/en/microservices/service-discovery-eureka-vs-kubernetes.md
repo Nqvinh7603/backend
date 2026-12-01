@@ -7,6 +7,15 @@ subtopic: communication
 tags: [service-discovery, eureka, kubernetes, spring-cloud]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
 related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh, timeout-retry-backoff-jitter, kubernetes-service-discovery-dns]
+quiz:
+  question: "The whole system runs on Kubernetes. Should you add Eureka so services can find each other?"
+  options:
+    - "Usually not: call the Service name, Kubernetes picks pods that passed readiness"
+    - "Yes, because Kubernetes does not know which pods are ready for traffic"
+    - "Yes, because without Eureka calls to a service name are not load balanced"
+    - "Yes, because pod IPs are fixed, so Eureka must remember each one"
+  answer: 0
+  why: "Kubernetes Service + DNS + readiness probes already give server-side discovery: call a stable name, the platform picks a live pod. Eureka is only worth it when mixing VMs and the cluster."
 ---
 
 ## Short answer

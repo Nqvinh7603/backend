@@ -7,6 +7,15 @@ subtopic: basics
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]
 related: [agent-tool-authorization-least-privilege]
+quiz:
+  question: "Vì sao không thể chặn prompt injection tận gốc như SQL injection bằng prepared statement?"
+  options:
+    - "Vì model chưa đủ thông minh; model đời sau sẽ tự phân biệt được"
+    - "Vì chưa ai viết bộ lọc từ khoá đủ đầy đủ cho mọi ngôn ngữ"
+    - "Vì chỉ dẫn chỉ đến từ người dùng, không kiểm soát được người dùng"
+    - "Vì lệnh và dữ liệu là token trong cùng một chuỗi, không có ranh giới"
+  answer: 3
+  why: "LLM nhận mọi thứ như một chuỗi token, nên không có kênh riêng cho dữ liệu như prepared statement. Lọc và dặn dò chỉ giảm tỉ lệ; phòng bằng thiết kế. Injection gián tiếp qua tài liệu, email, kết quả tool còn nguy hiểm hơn."
 ---
 
 ## Trả lời ngắn

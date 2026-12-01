@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp, troubleshooting]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
+quiz:
+  question: "HikariCP báo `Connection is not available, request timed out after 30000ms`. Nguyên nhân thường gặp nhất là gì?"
+  options:
+    - "Connection bị giữ quá lâu: transaction dài, gọi HTTP trong `@Transactional`, leak"
+    - "Pool quá nhỏ, cứ tăng `maximumPoolSize` lên vài trăm là hết"
+    - "Database từ chối đăng nhập vì sai mật khẩu và thử lại suốt 30 giây"
+    - "`connectionTimeout` quá ngắn, nên tăng lên vài phút cho an toàn"
+  answer: 0
+  why: "Theo Little's Law, thời gian giữ connection quyết định throughput, nên pool cạn hầu như luôn do giữ lâu. Tăng pool chỉ đẩy tải sang DB và che bug; tăng `connectionTimeout` chỉ làm thread treo lâu hơn."
 ---
 
 ## Trả lời ngắn

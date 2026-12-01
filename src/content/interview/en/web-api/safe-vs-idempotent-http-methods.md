@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, idempotency, rest]
 posts: [web-va-rest-api, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-key-rest-api]
+quiz:
+  question: "`DELETE /orders/42` returns `204` the first time and `404` on a second send. Is DELETE still idempotent?"
+  options:
+    - "No: the two responses differ, so it is not idempotent"
+    - "Yes: idempotency is about the server's final state, not the response"
+    - "Only if the second call also returns `204`"
+    - "No, because DELETE is a safe method rather than an idempotent one"
+  answer: 1
+  why: "After one or N calls, order 42 is deleted: the final state is the same, so it is idempotent. Responses may differ; and DELETE changes state, so it is not safe."
 ---
 
 ## Short answer

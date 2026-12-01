@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [optimistic-locking, pessimistic-locking, concurrency]
 posts: [optimistic-va-pessimistic-locking, transaction-isolation-locking, orm-va-jpa-phan-2]
 related: [optimistic-locking-version-column, jpa-lock-mode-types-pessimistic-write, lost-update-write-skew-serializable]
+quiz:
+  question: "Form sửa sản phẩm: người dùng mở form, 5 phút sau mới bấm lưu. Nên chống ghi đè lẫn nhau bằng gì?"
+  options:
+    - "`SELECT ... FOR UPDATE` lúc mở form, nhả khi lưu"
+    - "`synchronized` trên service để mỗi lúc một người sửa"
+    - "Đặt isolation SERIALIZABLE cho request lưu"
+    - "Optimistic locking: gửi version theo form, lệch thì báo xung đột"
+  answer: 3
+  why: "Không thể giữ khoá DB qua nhiều request HTTP, nên form sửa qua nhiều request chỉ dùng được optimistic: kiểm version lúc ghi. SERIALIZABLE chỉ bảo vệ trong một transaction, còn lần đọc nằm ở request khác."
 ---
 
 ## Trả lời ngắn

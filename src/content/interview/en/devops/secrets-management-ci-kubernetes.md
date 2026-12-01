@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [security, secrets, ci-cd, kubernetes]
 posts: [ci-cd-pipeline-cho-backend, kubernetes-cho-backend-dev, git]
 related: [ci-cd-pipeline-stages-spring-boot]
+quiz:
+  question: "You accidentally pushed a real API key to `main`. What is the first thing to do?"
+  options:
+    - "Rewrite Git history to remove the key, then force push"
+    - "Delete the file holding the key in a new commit; that is enough"
+    - "Make the repo private so nobody can see it"
+    - "Revoke and rotate the key now, then check the access logs"
+  answer: 3
+  why: "A key that reached Git must be treated as leaked (clones, forks and caches keep it), so revoke it first and clean history later. Deleting the file or rewriting history does not invalidate the key."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [lost-update, write-skew, serializable, retry]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]
+quiz:
+  question: "Ca trực cần ít nhất 1 bác sĩ, đang có 2. Hai bác sĩ cùng đọc thấy còn 2, mỗi người sửa dòng của mình thành nghỉ, cùng commit. Đây là gì?"
+  options:
+    - "Write skew: ghi khác dòng nhưng cùng phá bất biến"
+    - "Lost update: một cập nhật ghi đè cái kia"
+    - "Dirty read: đọc dữ liệu chưa commit"
+    - "Deadlock: hai bên chờ khoá của nhau"
+  answer: 0
+  why: "Mỗi bên sửa dòng khác nhau nên không có ghi đè, nhưng cộng lại còn 0 bác sĩ; chỉ SERIALIZABLE hoặc khoá tường minh cả tập chặn được. Lost update là hai bên ghi đè cùng một dòng."
 ---
 
 ## Trả lời ngắn

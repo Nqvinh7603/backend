@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, interface, abstract-class]
 posts: [abstract-class-va-interface]
 related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-over-inheritance]
+quiz:
+  question: "Class `C implements A, B`; both `A` and `B` have `default void hi()`. What happens?"
+  options:
+    - "Compile error until `C` overrides `hi()`, possibly picking one with `A.super.hi()`"
+    - "It works: Java takes `hi()` from the interface listed first in `implements`"
+    - "It works: Java takes `hi()` from the interface listed last, overriding the first"
+    - "It compiles, but calling `c.hi()` fails at runtime because the JVM cannot choose"
+  answer: 0
+  why: "Two clashing default methods are a compile-time conflict: `C` must override and choose with `A.super.hi()`. Java never picks by the order in `implements`."
 ---
 
 ## Short answer

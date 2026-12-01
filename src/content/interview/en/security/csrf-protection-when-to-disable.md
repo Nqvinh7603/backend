@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [csrf, spring-security, cors]
 posts: [tan-cong-web-va-owasp-top-10, spring-security-rest-jwt-resource-server]
 related: [xss-vs-csrf-and-csp, spa-token-storage-cookie-flags, owasp-top-10-spring-boot]
+quiz:
+  question: "A REST API authenticates with a session cookie, and the team disables CSRF because REST does not need it. What is the right assessment?"
+  options:
+    - "Correct, since REST is stateless and immune to CSRF"
+    - "Correct, since CORS already blocks cross-domain requests"
+    - "Correct, if every endpoint only accepts and returns JSON"
+    - "Wrong, since the browser sends the cookie automatically, so CSRF still applies"
+  answer: 3
+  why: "CSRF depends on the browser sending credentials automatically, not on the API style. CORS does not stop a cookie-bearing request from reaching the server; only APIs using `Authorization: Bearer` attached by JS can disable CSRF."
 ---
 
 ## Short answer

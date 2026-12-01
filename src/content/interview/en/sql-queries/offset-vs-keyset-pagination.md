@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [pagination, performance, index]
 posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql, rest-resource-design-stateless]
+quiz:
+  question: "Why is `LIMIT 20 OFFSET 100000` slow while keyset `WHERE (created_at, id) < (?, ?) LIMIT 20` is fast?"
+  options:
+    - "OFFSET reads and discards 100,000 rows; keyset seeks the index straight past the last row"
+    - "OFFSET can never use an index, while keyset can"
+    - "OFFSET locks the skipped rows to keep the page stable"
+    - "The database caches every keyset page in memory"
+  answer: 0
+  why: "With OFFSET the database still walks the first n rows and throws them away, even via an index, so deeper pages get slower. Keyset filters on the last row of the previous page, so each page is a single index seek."
 ---
 
 ## Short answer

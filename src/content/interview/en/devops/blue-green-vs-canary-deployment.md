@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [deployment, canary, blue-green, feature-flag]
 posts: [chien-luoc-deploy-rolling-blue-green-canary]
 related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-rolling-deploy, logs-metrics-traces-incident-debug]
+quiz:
+  question: "A new version of the payment service may have a rare bug. You want only a small share of users to hit it, if at all, then ramp up based on metrics. Which approach?"
+  options:
+    - "Blue-green, because it only moves a small share of traffic to the new cluster"
+    - "Rolling update, because it has the fastest rollback of the three"
+    - "Canary: 1–5% of traffic to the new version, ramp up if metrics look good"
+    - "No strategy needed: feature flags replace deploying entirely"
+  answer: 2
+  why: "Canary limits the blast radius to a few percent of users and ramps up based on metrics. Blue-green switches all traffic at once: rollback is fast, but it does not limit how many users hit the bug."
 ---
 
 ## Short answer

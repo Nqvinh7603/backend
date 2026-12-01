@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [aop, aspect, advice]
 posts: [spring-aop-proxy-advice-va-bean-post-processor]
 related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "Method có cả aspect retry và `@Transactional`. Muốn mỗi lần retry chạy trong một transaction mới thì đặt `@Order` thế nào?"
+  options:
+    - "Transaction có `@Order` nhỏ hơn retry để bọc ngoài"
+    - "Hai aspect cùng `@Order` để chúng chạy song song"
+    - "`@Order` chỉ áp dụng cho filter, không ảnh hưởng aspect"
+    - "Retry có `@Order` nhỏ hơn transaction để bọc ngoài"
+  answer: 3
+  why: "`@Order` nhỏ là vỏ ngoài: vào trước, ra sau. Retry bọc ngoài thì mỗi lần thử mở transaction mới; nếu transaction bọc ngoài, retry chạy lại trong transaction đã hỏng."
 ---
 
 ## Trả lời ngắn

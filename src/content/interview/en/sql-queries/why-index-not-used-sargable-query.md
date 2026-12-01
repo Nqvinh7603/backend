@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, query-optimization, explain]
 posts: [explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan, bai-tap-sql-join-group-by]
 related: [how-database-index-works-btree, composite-index-leftmost-prefix, planner-row-estimate-statistics]
+quiz:
+  question: "There is an index on `created_at`, yet `WHERE DATE(created_at) = '2024-05-01'` still does a Seq Scan. How should you rewrite it?"
+  options:
+    - "Keep the condition and add `ORDER BY created_at` to force the planner"
+    - "`WHERE created_at = '2024-05-01'`"
+    - "`WHERE CAST(created_at AS DATE) = '2024-05-01'`"
+    - "`WHERE created_at >= '2024-05-01' AND created_at < '2024-05-02'`"
+  answer: 3
+  why: "Wrapping the column in a function stops the index on the raw column from being used; a range on the column itself can seek. `CAST` is also a function wrap, and `=` against a date only matches exactly 00:00."
 ---
 
 ## Short answer

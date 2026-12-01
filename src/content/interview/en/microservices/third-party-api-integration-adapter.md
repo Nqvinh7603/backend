@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [integration, anti-corruption-layer, testing]
 posts: [tich-hop-api-ben-thu-ba, thanh-toan-ipn-muon-va-doi-soat]
 related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-breaker-bulkhead-cascading-failure]
+quiz:
+  question: "A provider returns an unfamiliar status code `R07` that is not in the adapter's mapping table. What should the adapter do?"
+  options:
+    - "Map it to `UNKNOWN` with an alert, never treat it as success"
+    - "Treat it as success, since it is not on the list of error codes"
+    - "Pass the raw `R07` up so the business layer can interpret it"
+    - "Treat it as failed and let the customer pay again right away"
+  answer: 0
+  why: "An unknown code means an unknown outcome: success may ship without payment, failure plus a retry may charge twice. Passing the raw code up leaks the provider's codes into business logic."
 ---
 
 ## Short answer

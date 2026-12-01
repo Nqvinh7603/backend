@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]
 related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, java-immutable-class-design]
+quiz:
+  question: "Why is `Order`'s builder declared as `static class Builder` rather than an inner class?"
+  options:
+    - "Static nested classes run faster because the JIT inlines all their methods"
+    - "An inner class needs an existing `Order` (`Outer.this`); the builder runs first"
+    - "An inner class cannot read the `private` fields of the enclosing class"
+    - "Only static nested classes are allowed to have constructors"
+  answer: 1
+  why: "Creating an inner class requires an outer instance, while the builder exists to create that instance. Inner classes can read the outer's `private` fields, so that is not the reason."
 ---
 
 ## Short answer

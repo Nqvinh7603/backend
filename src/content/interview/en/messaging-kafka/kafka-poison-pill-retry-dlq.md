@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [kafka, retry, dlq, poison-pill]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness]
 related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-lag-scaling]
+quiz:
+  question: "A malformed JSON record always fails deserialization, and the handler retries it forever. What is the effect and the right fix?"
+  options:
+    - "The broker deletes the bad record from the partition after a few tries"
+    - "Only that record is slow, later records keep running in parallel"
+    - "The partition is stuck and lag grows; send permanent failures to a DLT and move on"
+    - "Raise the retry count so the record eventually gets through"
+  answer: 2
+  why: "A consumer reads a partition in order, so one poison pill blocks every record behind it. A permanent error never passes no matter how many retries: send it to a dead letter topic with error headers, and use `ErrorHandlingDeserializer` for deserialization errors."
 ---
 
 ## Short answer

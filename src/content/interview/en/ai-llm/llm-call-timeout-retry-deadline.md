@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-retry-backoff-jitter]
+quiz:
+  question: "A request has a 15 s deadline. Spring AI retries 10 times by default, and `@Retryable` adds 3 more on top. The problem and the fix?"
+  options:
+    - "None; more retry layers means fewer errors for users"
+    - "Just raise the deadline to 60 s so all the retries have time to run"
+    - "Calls multiply, each attempt paying for tokens again; keep one retry layer"
+    - "Drop the per-call timeouts and keep only the overall request deadline"
+  answer: 2
+  why: "Stacked retry layers multiply the number of calls, each costing tokens and time. Keep one layer so attempts × per-call timeout < deadline; raising the deadline only makes users wait longer."
 ---
 
 ## Short answer

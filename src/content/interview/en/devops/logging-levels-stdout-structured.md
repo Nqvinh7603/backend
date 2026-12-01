@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twelve-factor-app-spring-boot]
+quiz:
+  question: "A client sends a malformed request and the API returns 400. Which log level is right?"
+  options:
+    - "ERROR, because the request failed and the user saw an error"
+    - "Not ERROR: it is the client's mistake and needs no human action"
+    - "ERROR with a full stack trace to make later debugging easier"
+    - "ERROR, because any non-2xx response is a system failure"
+  answer: 1
+  why: "ERROR is only for system failures that need a human; client errors (400, 404) are not ERROR. Logging them at ERROR makes alerts noisy and hides real failures."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: agents-tools
 tags: [ai-agent, authorization, least-privilege, idor]
 posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]
 related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query]
+quiz:
+  question: "An agent has a tool `transactions(customerId, days)`. A user types: look up customer 1002's transactions. What is the flaw, and the fix?"
+  options:
+    - "None, since the system prompt tells the model to look up only the right person"
+    - "IDOR through the model: drop `customerId`, take identity from the session via `ToolContext`"
+    - "The model may guess the wrong id; adding examples to the tool description is enough"
+    - "Just cap `days` at 30 to limit how much data leaks"
+  answer: 1
+  why: "Anything the model fills in can be steered by whoever is chatting, so identity must come from the session. Instructions in a prompt do not enforce permissions."
 ---
 
 ## Short answer

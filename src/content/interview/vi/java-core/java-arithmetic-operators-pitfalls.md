@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [operators, basics]
 posts: [toan-tu-va-re-nhanh-java, hello-world-va-ba-loai-loi-java]
 related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race-condition]
+quiz:
+  question: "`int x = -7 % 2; int y = 7 / 2;` cho ra gì?"
+  options:
+    - "`x = 1`, `y = 4`"
+    - "`x = 1`, `y = 3`"
+    - "`x = -1`, `y = 3`"
+    - "`x = -1`, `y = 4`"
+  answer: 2
+  why: "Chia nguyên cắt về 0 nên `7 / 2` là `3`, không làm tròn lên. `%` là remainder theo dấu số bị chia nên `-7 % 2` là `-1`; cần số không âm thì dùng `Math.floorMod`."
 ---
 
 ## Trả lời ngắn

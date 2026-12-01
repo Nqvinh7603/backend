@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache, ttl, stale-data, stampede]
 posts: [cache-aside-va-invalidation, su-co-cache-avalanche-breakdown-penetration]
 related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invalidation-delete-vs-update, cache-aside-pattern]
+quiz:
+  question: "A team sets a 24-hour TTL on product prices and deletes the key on each DB write. One delete fails. What is the consequence?"
+  options:
+    - "Nothing, Redis detects the DB change and updates the key"
+    - "Redis returns an error when reading a key older than the DB"
+    - "The DB is overloaded because a long TTL causes more misses"
+    - "The old price can be shown for up to 24 hours, until the TTL expires"
+  answer: 3
+  why: "TTL is the safety net when an active delete fails; the longer the TTL, the longer stale data lives. A long TTL does not raise misses; DB overload is the harm of a TTL that is too short."
 ---
 
 ## Short answer

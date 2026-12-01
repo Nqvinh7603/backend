@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, consumer-group, rebalance]
 posts: [kafka-consumer-group-rebalance-va-liveness, kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-pubsub-push-pull]
+quiz:
+  question: "A topic has 6 partitions and a group runs 8 consumers with the same `group.id`. What happens?"
+  options:
+    - "The 8 consumers split evenly, each getting 3/4 of a partition"
+    - "6 consumers get one partition each, 2 consumers sit idle"
+    - "Each consumer reads all 6 partitions, so each message goes to 8 places"
+    - "Kafka creates 2 extra partitions to match the consumer count"
+  answer: 1
+  why: "Within a group each partition goes to only one consumer, so useful consumers max out at the partition count. One message reaching many places is what happens across different groups."
 ---
 
 ## Short answer

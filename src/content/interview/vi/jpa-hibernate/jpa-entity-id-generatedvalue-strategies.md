@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [entity, primary-key, id-generation]
 posts: [orm-va-jpa, jpa-quan-he-va-persistence-context]
 related: [jpa-batch-insert-identity-generation, uuid-vs-auto-increment-primary-key, jpa-entity-equals-hashcode]
+quiz:
+  question: "App Hibernate 6 trên MySQL để `@GeneratedValue` mặc định (`AUTO`). Id được sinh thế nào?"
+  options:
+    - "Bằng `AUTO_INCREMENT`, giống hệt `IDENTITY`"
+    - "Bằng UUID sinh ở phía Java"
+    - "Bằng bảng `*_seq` giả lập sequence, chậm và dễ tranh chấp"
+    - "Bằng sequence gốc của MySQL"
+  answer: 2
+  why: "MySQL không có sequence nên khi để `AUTO`, Hibernate 6 giả lập bằng bảng `*_seq`. Muốn dùng `AUTO_INCREMENT` thì phải ghi rõ `IDENTITY`."
 ---
 
 ## Trả lời ngắn

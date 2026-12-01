@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp]
 posts: [connection-pool-hikaricp]
 related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing]
+quiz:
+  question: "A firewall between the app and the DB drops idle connections after 10 minutes. How should HikariCP `maxLifetime` be set?"
+  options:
+    - "Set it to 0 so connections live forever; the pool reopens them when dropped"
+    - "Longer than 10 minutes, so the pool opens new connections less often"
+    - "It does not matter; `connectionTimeout` already handles dead connections"
+    - "Shorter than 10 minutes, so the pool replaces connections before they are dropped"
+  answer: 3
+  why: "`maxLifetime` must be shorter than every timeout on the path (firewall, proxy, DB) so the pool retires connections first. Set it longer and the pool may hand out a silently dropped connection, and the request fails."
 ---
 
 ## Short answer

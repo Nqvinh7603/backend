@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [error-handling, problem-details, api-design, security]
 posts: [xu-ly-loi-spring-boot, thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]
 related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor, http-status-codes-rest-api, bean-validation-request-dto]
+quiz:
+  question: "App mobile cần hiện thông báo riêng khi đơn bị lỗi hết hàng. Client nên dựa vào gì trong error response?"
+  options:
+    - "Parse chuỗi `message` để tìm chữ hết hàng"
+    - "Chỉ status `409`, vì status đủ phân biệt mọi lỗi"
+    - "Field `code` ổn định như `ORDER_OUT_OF_STOCK`"
+    - "Stack trace trong body để biết exception nào bị ném"
+  answer: 2
+  why: "`code` là hợp đồng ổn định cho máy đọc; `message` có thể đổi câu chữ hay ngôn ngữ bất cứ lúc nào. Một status như `409` gom nhiều lỗi khác nhau, còn stack trace thì không bao giờ trả cho client."
 ---
 
 ## Trả lời ngắn

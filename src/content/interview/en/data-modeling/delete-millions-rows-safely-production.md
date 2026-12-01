@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [data-cleanup, batch, soft-delete, database]
 posts: [xoa-du-lieu-cu-an-toan]
 related: [distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting, check-then-act-race-get-or-create]
+quiz:
+  question: "You need to delete 50 million old rows from a live production table that is not partitioned. What is the safe way?"
+  options:
+    - "One `DELETE ... WHERE created_at < ...` run at midnight"
+    - "Delete in small batches along an index, short transactions, watching replica lag"
+    - "One `DELETE` in a big transaction so it can roll back on error"
+    - "Turn off binlog/WAL temporarily so the big `DELETE` runs faster"
+  answer: 1
+  why: "One huge `DELETE` holds locks for long, bloats undo/WAL and makes replicas lag badly; running it at midnight does not change that. Small, short batches with pauses can be stopped and resumed."
 ---
 
 ## Short answer

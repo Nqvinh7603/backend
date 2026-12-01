@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, memcached, valkey, cache]
 posts: [redis-ben-trong-vi-sao-nhanh, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis-persistence-rdb-aof, multi-level-cache-local-redis]
+quiz:
+  question: "Dự án cần rate limiter, lock, leaderboard và có replica, failover. Có người đề xuất Memcached vì nó đa luồng. Đánh giá đúng là gì?"
+  options:
+    - "Hợp lý, vì Memcached có sorted set nhanh hơn Redis"
+    - "Hợp lý, vì Memcached có persistence và replication"
+    - "Không hợp, vì Memcached chỉ là key–value chuỗi, không replica"
+    - "Không hợp, vì Memcached chậm hơn Redis ở mọi loại tải"
+  answer: 2
+  why: "Memcached là cache key–value chuỗi, không persistence, không replication, không có sorted set cho leaderboard. Đa luồng là lợi thế thật, nhưng chỉ đáng khi cần cache thuần."
 ---
 
 ## Trả lời ngắn

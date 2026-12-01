@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]
 related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-exceptions, java-immutable-class-design]
+quiz:
+  question: "What does `int f() { try { return 1; } finally { return 2; } }` return?"
+  options:
+    - "`2`: the `return` in `finally` overrides the one in `try`"
+    - "`1`, because `try` already returned"
+    - "Compile error: `return` is not allowed in `finally`"
+    - "`1`, and `finally` is skipped because of the `return`"
+  answer: 0
+  why: "`finally` still runs when `try` returns, and a `return` in `finally` replaces the result (and swallows exceptions too). So never `return`/`throw` from `finally`."
 ---
 
 ## Short answer

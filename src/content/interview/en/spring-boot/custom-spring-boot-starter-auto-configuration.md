@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [auto-configuration, starter, library]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and-starters, spring-boot-property-precedence-configurationproperties]
+quiz:
+  question: "An internal starter creates an `AuditClient` bean in its auto-configuration. A service using the starter wants to declare its own `AuditClient`. What must the starter do?"
+  options:
+    - "Put `@ConditionalOnMissingBean` on the bean so the service's bean wins"
+    - "Put `@Primary` on the starter's bean so Spring always picks it"
+    - "Place the starter in a sub-package of the service so component scan finds it"
+    - "Nothing: Spring overrides same-named beans in load order"
+  answer: 0
+  why: "Auto-config runs after the application's beans; `@ConditionalOnMissingBean` makes the default back off when the service has its own. `@Primary` does the opposite and forces the starter's bean."
 ---
 
 ## Short answer

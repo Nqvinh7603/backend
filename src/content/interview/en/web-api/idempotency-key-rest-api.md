@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls, idempotency-distributed-systems]
+quiz:
+  question: "A client sends `POST /orders` with an `Idempotency-Key`, times out, and retries. When should the key be generated?"
+  options:
+    - "A new key per HTTP send so the server can tell attempts apart"
+    - "The server generates it and returns it after creating the order"
+    - "Once, when the user clicks to order, and kept the same for every retry"
+    - "A hash of the timestamp at which each request is sent"
+  answer: 2
+  why: "The key identifies the user's action, not each send; a retry must carry the same key so the server returns the stored response. A fresh key each time looks like a new order."
 ---
 
 ## Short answer

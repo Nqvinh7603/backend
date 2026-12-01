@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [kubernetes, rolling-update, graceful-shutdown]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app, spring-boot-auto-configuration-va-vong-doi]
 related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-in-front-of-spring-boot, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "Mỗi lần rolling deploy vẫn có vài lỗi 502 dù đã bật `server.shutdown=graceful`. Thiếu bước nào hay gặp nhất?"
+  options:
+    - "Liveness probe quá lỏng nên pod mới nhận traffic quá sớm"
+    - "`preStop` sleep để endpoint kịp gỡ pod trước khi JVM nhận SIGTERM"
+    - "PodDisruptionBudget, vì nó bảo vệ pod trong lúc rollout"
+    - "Tăng `maxUnavailable` để pod cũ được tắt nhanh hơn"
+  answer: 1
+  why: "Endpoint và load balancer cập nhật chậm vài giây, nên pod đang tắt vẫn nhận request; `preStop` sleep chờ việc gỡ xong. PDB chỉ áp dụng khi drain node, không áp dụng cho rollout."
 ---
 
 ## Trả lời ngắn

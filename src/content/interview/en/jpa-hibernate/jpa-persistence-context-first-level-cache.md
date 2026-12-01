@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [persistence-context, cache, entitymanager]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-entity-states-persist-merge, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "In one transaction you call `em.find(User.class, 1L)` twice. How many SELECTs run, and how do the two results relate?"
+  options:
+    - "One SELECT; both calls return the same object (`==` is true)"
+    - "Two SELECTs, returning two different objects"
+    - "One SELECT, but two separate copies are returned"
+    - "No SELECT unless the second-level cache is enabled"
+  answer: 0
+  why: "The persistence context is an always-on first-level cache: the second `find` by id is served from it and returns the same object. No second-level cache is needed for this."
 ---
 
 ## Short answer

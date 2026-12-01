@@ -18,7 +18,7 @@ export type ProRoute =
   | { kind: "mock" };
 
 // Đoạn thứ hai sau /interview/ không phải tên chủ đề.
-const RESERVED = new Set(["answers", "mock", "review", "skim"]);
+const RESERVED = new Set(["answers", "mock", "quiz", "review", "skim"]);
 
 export function classifyProRoute(path: string): ProRoute | null {
   const parts = path.split("/").filter(Boolean);

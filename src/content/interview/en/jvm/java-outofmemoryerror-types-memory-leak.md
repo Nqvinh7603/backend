@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [oom, memory-leak, troubleshooting, metaspace]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
 related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-class-loading-parent-delegation]
+quiz:
+  question: "Each redeploy on the same Tomcat grows metaspace until `OutOfMemoryError: Metaspace`, even though the heap has room. What do you suspect first?"
+  options:
+    - "A classloader leak: the old loader is still held, so classes never unload"
+    - "The heap is too small for the new app; raising `-Xmx` fixes it"
+    - "The string pool fills up because every deploy loads many strings"
+    - "A thread recursing too deeply while the app restarts"
+  answer: 0
+  why: "Metaspace holds class metadata outside the heap, so raising `-Xmx` does not help. Growth per redeploy signals an old classloader still being held (a thread, a `ThreadLocal`, a JDBC driver)."
 ---
 
 ## Short answer

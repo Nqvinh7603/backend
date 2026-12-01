@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [architecture, ddd, trade-off]
 posts: [ddd-va-cau-truc-package, kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [domain-model-vs-jpa-entity, functional-vs-non-functional-requirements, architecture-tradeoffs-with-business]
+quiz:
+  question: "A small startup, mostly CRUD, product-market fit still unclear. What is worth doing from day one?"
+  options:
+    - "Split a microservice per business area so each can scale later"
+    - "Apply full tactical DDD: aggregates and domain events in every module"
+    - "Separate interfaces and mapping for every layer so things are easy to swap"
+    - "Modularize by business area with clear dependency direction in one monolith"
+  answer: 3
+  why: "Module boundaries and dependency direction are cheap now but hard to fix later, so do them first. Microservices, tactical DDD or interfaces everywhere are big costs you can add when needed."
 ---
 
 ## Short answer

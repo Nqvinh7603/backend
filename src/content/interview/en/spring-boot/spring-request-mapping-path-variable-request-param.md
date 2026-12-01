@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, request-mapping, binding]
 posts: [thiet-ke-rest-api-spring-boot, spring-mvc-dispatcherservlet-va-view]
 related: [spring-controller-vs-restcontroller, spring-mvc-dispatcherservlet-request-flow, bean-validation-request-dto]
+quiz:
+  question: "Endpoint `GET /orders` has a parameter `@RequestParam String status`. A client calls `/orders` without `status`. What happens?"
+  options:
+    - "`400 Bad Request`, because `@RequestParam` is required by default"
+    - "`status` is `null` and the method runs normally"
+    - "`status` is an empty string and the method runs normally"
+    - "`404 Not Found` because the request does not match the mapping"
+  answer: 0
+  why: "`@RequestParam` defaults to `required = true`, so a missing one is a 400. For optional ones use `required = false`, `defaultValue`, or `Optional`."
 ---
 
 ## Short answer

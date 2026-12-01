@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, architecture-tradeoffs-with-business]
+quiz:
+  question: "Codebase cũ đã có 200 chỗ vi phạm quy tắc \"domain không import JPA\". Cách đưa quy tắc vào CI mà page khuyên là gì?"
+  options:
+    - "Chưa bật kiểm tra cho tới khi sửa hết 200 chỗ"
+    - "Bật kiểm tra nhưng chỉ cảnh báo, không bao giờ làm fail build"
+    - "Freeze 200 vi phạm cũ, làm fail build với mọi vi phạm mới"
+    - "Nhắc reviewer để ý kỹ hơn trong mỗi code review"
+  answer: 2
+  why: "Freeze vi phạm cũ cho phép bật quy tắc ngay mà vẫn chặn vi phạm mới. Đợi sửa hết thì quy tắc không bao giờ được bật, còn chỉ cảnh báo thì không ai để ý."
 ---
 
 ## Trả lời ngắn

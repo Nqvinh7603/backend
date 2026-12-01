@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalanche-breakdown]
+quiz:
+  question: "6 pods use Caffeine (L1) in front of Redis (L2). An admin changes a config and pod A clears its L1. What about the other five pods?"
+  options:
+    - "They are cleared too, since Caffeine syncs across pods"
+    - "They keep the old copy until the L1 TTL ends or an invalidation event arrives"
+    - "They re-read from Redis at once, since Redis is the shared L2"
+    - "They raise an error because L1 and L2 no longer match"
+  answer: 1
+  why: "Each pod keeps its own L1 copy in heap and nothing syncs it. You must publish an event (Pub/Sub, Kafka) and keep the L1 TTL short, because Pub/Sub can lose messages."
 ---
 
 ## Short answer

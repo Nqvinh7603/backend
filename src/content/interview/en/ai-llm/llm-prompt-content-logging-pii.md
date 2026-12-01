@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [observability, pii, content-capture, spring-ai]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-trust-and-calibration]
+quiz:
+  question: "The team wants to log every prompt and response to the shared log for debugging. What is the right approach?"
+  options:
+    - "Agree, since the shared log already has retention and access control"
+    - "Agree, just log it at DEBUG level so nobody sees it"
+    - "No: sample 1–5%, PII-scrubbed, into a separate store with access control"
+    - "Log nothing at all and judge quality from token metrics only"
+  answer: 2
+  why: "Prompts contain customer data, which is why libraries disable content logging by default; a shared log is readable by everyone, has the wrong retention, and does not scrub PII. A separate sample store is still enough for debugging and quality review."
 ---
 
 ## Short answer

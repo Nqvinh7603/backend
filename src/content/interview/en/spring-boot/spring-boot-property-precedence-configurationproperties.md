@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "`application.yml` inside the jar sets `app.timeout=5s`, but the app runs with 30s. The container has the env var `APP_TIMEOUT=30s`. Why?"
+  options:
+    - "The file inside the jar always wins, so 30s must come from elsewhere"
+    - "Spring takes the largest value among the sources"
+    - "Env vars are only readable via `System.getenv`, not as properties"
+    - "Env vars rank above the file in the jar, so they override it"
+  answer: 3
+  why: "Spring Boot merges many sources and the higher one wins; the file in the jar is lowest. Relaxed binding maps `APP_TIMEOUT` to `app.timeout`; check it with `/actuator/env/app.timeout`."
 ---
 
 ## Short answer

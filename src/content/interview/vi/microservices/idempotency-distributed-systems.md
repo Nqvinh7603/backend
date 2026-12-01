@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [idempotency, delivery-semantics, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan]
 related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, webhook-handler-security-ordering]
+quiz:
+  question: "Handler `SELECT` xem `payment_id` đã có chưa, chưa có thì `INSERT`. Hai bản retry của cùng request tới cùng lúc. Kết quả?"
+  options:
+    - "An toàn, vì `SELECT` trước `INSERT` đã đủ chặn trùng"
+    - "An toàn nếu có distributed lock, không cần thêm gì khác"
+    - "Cả hai có thể cùng thấy chưa có rồi cùng insert; cần unique constraint"
+    - "DB tự gộp hai insert giống hệt nhau nên chỉ có một dòng"
+  answer: 2
+  why: "Check-then-insert có race condition: cả hai cùng đọc thấy trống. Unique constraint trong DB mới chặn chắc; distributed lock chỉ giảm tranh chấp, retry tới sau khi lock nhả vẫn chạy lại."
 ---
 
 ## Trả lời ngắn

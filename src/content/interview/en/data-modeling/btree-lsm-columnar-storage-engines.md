@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [storage-engine, lsm-tree, b-tree, columnar]
 posts: [chon-database-sql-nosql-newsql]
 related: [sql-vs-nosql-vs-newsql-choice, atomic-counters-and-aggregated-metrics]
+quiz:
+  question: "A system writes hundreds of thousands of metric rows per second, reads little and mostly by key. Which storage engine fits best?"
+  options:
+    - "B-tree, because in-place updates make random writes the fastest"
+    - "LSM-tree: very fast sequential writes, paid for with costlier reads and compaction"
+    - "Columnar, because column storage makes single-row inserts fastest"
+    - "LSM-tree, and it reads by key faster than a B-tree because it needs no compaction"
+  answer: 1
+  why: "LSM buffers writes in memory and flushes them sequentially, ideal for heavy writes; the cost is reads checking several files plus compaction. B-trees do random I/O on writes, columnar is slow at row updates."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, cap-theorem-in-system-design]
+quiz:
+  question: "Measurement shows most downtime comes from bad deploys. Which step helps most to reach 99.95%?"
+  options:
+    - "Double the server count to absorb load during deploys"
+    - "Canary deploys and automatic rollback in under 5 minutes"
+    - "Move the DB to a more powerful machine"
+    - "Add a Redis cache to take read load off the DB"
+  answer: 1
+  why: "When deploys cause the outages, more servers do not help, since every instance runs the bad build. Canaries catch a bad build on a few percent of traffic, and fast rollback shortens each incident."
 ---
 
 ## Short answer

@@ -74,3 +74,23 @@ const LEVEL_ORDER: Record<QuestionLevel, number> = { junior: 0, mid: 1, senior: 
 export function compareQuestions(a: { order: number; level: QuestionLevel; slug: string }, b: { order: number; level: QuestionLevel; slug: string }) {
   return a.order - b.order || LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
 }
+
+// Câu trắc nghiệm của một câu phỏng vấn (frontmatter `quiz:`, README "Câu trắc nghiệm"): một câu hỏi, đúng 4 lựa chọn,
+// `answer` là vị trí (0–3) của lựa chọn đúng, `why` giải thích ngắn hiện sau khi chọn. Chữ thường, `code` trong dấu backtick.
+// Sai dạng thì trả null (câu đó không có trong tab Trắc nghiệm); content.test.ts chặn trường hợp này cho nội dung thật.
+export type Quiz = { question: string; options: string[]; answer: number; why: string };
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+export function parseQuiz(value: unknown): Quiz | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const question = text(raw.question);
+  const why = text(raw.why);
+  const options = Array.isArray(raw.options) ? raw.options.map(text) : [];
+  const answer = raw.answer;
+  if (!question || !why || options.length !== 4 || options.some((option) => !option)) return null;
+  if (new Set(options.map((option) => option.toLowerCase())).size !== 4) return null;
+  if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer > 3) return null;
+  return { question, options, answer, why };
+}

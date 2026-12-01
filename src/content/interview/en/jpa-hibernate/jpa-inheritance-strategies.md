@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [inheritance, mapping]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby]
+quiz:
+  question: "`BaseEntity` (id, createdAt) is a `@MappedSuperclass`, and `Order` and `Product` extend it. What does the DB schema look like?"
+  options:
+    - "One shared `base_entity` table with a discriminator column"
+    - "A `base_entity` table plus two child tables joined by primary key"
+    - "Two child tables plus a `base_entity` view that unions them"
+    - "Only `orders` and `products`, each with its own id, created_at columns"
+  answer: 3
+  why: "`@MappedSuperclass` is Java-level inheritance only: its fields are copied into each subclass table, with no parent table. A shared table with a discriminator is `SINGLE_TABLE`; joining on the key is `JOINED`."
 ---
 
 ## Short answer

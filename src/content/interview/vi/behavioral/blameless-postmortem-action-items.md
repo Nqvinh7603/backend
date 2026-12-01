@@ -7,6 +7,15 @@ subtopic: incidents
 tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]
+quiz:
+  question: "Sự cố xảy ra vì một dev chạy nhầm lệnh xoá dữ liệu trên production. Action item nào tốt nhất theo page?"
+  options:
+    - "Nhắc dev đó cẩn thận hơn khi thao tác production"
+    - "Chặn lệnh xoá trực tiếp, thêm bước xác nhận; owner A, hạn 15/12"
+    - "Tổ chức thêm một buổi đào tạo lệnh SQL cho cả team"
+    - "Ghi tên người gây lỗi vào postmortem để rút kinh nghiệm"
+  answer: 1
+  why: "Action item tốt cụ thể, có owner, có hạn, kiểm chứng được, và làm lỗi không thể xảy ra. \"Cẩn thận hơn\" hay đào tạo thêm không đổi hệ thống, người sau vẫn mắc đúng lỗi đó."
 ---
 
 ## Trả lời ngắn

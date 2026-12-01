@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [aop, aspect, advice]
 posts: [spring-aop-proxy-advice-va-bean-post-processor]
 related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "A method has both a retry aspect and `@Transactional`. To run each retry in a new transaction, how do you set `@Order`?"
+  options:
+    - "Give the transaction a lower `@Order` than retry so it wraps outside"
+    - "Give both aspects the same `@Order` so they run in parallel"
+    - "`@Order` only applies to filters, it does not affect aspects"
+    - "Give retry a lower `@Order` than the transaction so it wraps outside"
+  answer: 3
+  why: "A lower `@Order` is the outer shell: in first, out last. With retry outside, each attempt opens a new transaction; with the transaction outside, retry reruns inside an already broken transaction."
 ---
 
 ## Short answer

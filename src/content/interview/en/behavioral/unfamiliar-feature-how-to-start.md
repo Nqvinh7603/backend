@@ -7,6 +7,15 @@ subtopic: new-work
 tags: [behavioral, learning, spike]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressure-estimate-communication]
+quiz:
+  question: "You are given a feature you do not know how to build. What first step does the page recommend?"
+  options:
+    - "Ask a senior right away how to do it, to save time"
+    - "Figure it out quietly and report only when done"
+    - "Pick the most popular library and start coding"
+    - "Clarify what done means with acceptance criteria and confirm them"
+  answer: 3
+  why: "Clarify what done means before looking for technology, then do a timeboxed spike. Asking before trying anything and silently sitting on the work are the two extremes interviewers want you to avoid."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, outer-join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, join-algorithm-va-partition]
 related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-pitfalls-not-in-avg]
+quiz:
+  question: "`customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.status = 'PAID'`. Khách chưa có đơn nào thì sao?"
+  options:
+    - "Vẫn hiện, các cột của `o` là NULL"
+    - "Bị loại, vì `WHERE` chạy sau join và NULL không thoả điều kiện"
+    - "Lỗi cú pháp: không được lọc bảng phải của `LEFT JOIN` ở `WHERE`"
+    - "Chỉ bị loại trên MySQL; PostgreSQL vẫn giữ lại"
+  answer: 1
+  why: "Điều kiện bảng phải ở `WHERE` loại các dòng có `o.status` là NULL, biến LEFT JOIN thành inner join. Muốn giữ khách 0 đơn thì đặt `o.status = 'PAID'` vào `ON`."
 ---
 
 ## Trả lời ngắn

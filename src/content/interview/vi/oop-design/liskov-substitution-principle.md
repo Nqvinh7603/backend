@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, lsp, inheritance]
 posts: [solid-voi-vi-du-java, ke-thua-dong-goi-va-da-hinh]
 related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-and-interface-segregation]
+quiz:
+  question: "`Square extends Rectangle`, `setWidth` cũng đổi height. Với `r` là `Square`: `r.setWidth(5); r.setHeight(4);` rồi kỳ vọng `r.area() == 20`. Kết luận?"
+  options:
+    - "Không sao, vì về toán học hình vuông là hình chữ nhật"
+    - "Vi phạm LSP: `Square` phá điều mà code dùng `Rectangle` dựa vào"
+    - "Vi phạm OCP, vì phải sửa `Rectangle` để thêm `Square`"
+    - "Chỉ test sai; sửa kỳ vọng thành 16 là xong"
+  answer: 1
+  why: "LSP đòi kiểu con thay được kiểu cha mà chương trình vẫn đúng; `Square` có setter phá hậu điều kiện width, height độc lập của `Rectangle`. \"Là\" trong toán học không bằng thay thế được về hành vi."
 ---
 
 ## Trả lời ngắn

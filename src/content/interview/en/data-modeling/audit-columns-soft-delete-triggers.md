@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [data-modeling, soft-delete, audit, trigger]
 posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]
 related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics, jpa-inheritance-strategies]
+quiz:
+  question: "Table `users` has `email UNIQUE` and soft delete via `deleted_at`. A user deletes their account and signs up again with the same email. What happens?"
+  options:
+    - "A unique violation; you need a conditional unique that only covers non-deleted rows"
+    - "It succeeds, because the DB skips rows with `deleted_at` when checking unique"
+    - "It succeeds, because the ORM filters deleted rows in queries and constraints"
+    - "The old row is hard-deleted automatically on a duplicate email insert"
+  answer: 0
+  why: "A soft-deleted row is still in the table, so it still holds the unique value. The DB has no idea what `deleted_at` means; use a conditional unique (partial index) over non-deleted rows only."
 ---
 
 ## Short answer

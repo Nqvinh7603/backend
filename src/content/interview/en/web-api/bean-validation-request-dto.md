@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
 related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design, database-constraints-vs-app-validation, check-then-act-race-get-or-create]
+quiz:
+  question: "The DTO has `@NotBlank @Email email`, and the service calls `existsByEmail` before saving. Two requests with the same email arrive at once. What reliably prevents a duplicate?"
+  options:
+    - "A `UNIQUE` constraint in the DB, with the violation mapped to `409`"
+    - "`@Valid` on the DTO, since Bean Validation also checks uniqueness"
+    - "`existsByEmail` in the service, since it runs before the insert"
+    - "`@Transactional` on the method, since it makes requests run one by one"
+  answer: 0
+  why: "Bean Validation only checks shape; `existsByEmail` races because both requests see no row. Only the DB's `UNIQUE` blocks it atomically, then map the error to `409`."
 ---
 
 ## Short answer

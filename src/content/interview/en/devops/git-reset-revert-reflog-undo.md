@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]
 related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-usage]
+quiz:
+  question: "A bad commit was pushed to `main` and teammates have already pulled it. How do you undo it?"
+  options:
+    - "`git revert <commit>` to create a new commit that reverses it"
+    - "`git reset --hard HEAD~1`, then `push --force` to `main`"
+    - "`git commit --amend` to fix that commit, then push"
+    - "`git reflog` to remove that commit from the remote history"
+  answer: 0
+  why: "Revert adds a reversing commit without rewriting history, so it is safe on shared branches. Reset and amend rewrite history and are only for unpushed commits; reflog is just a local journal."
 ---
 
 ## Short answer

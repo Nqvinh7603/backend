@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [oom, memory-leak, troubleshooting, metaspace]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
 related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-class-loading-parent-delegation]
+quiz:
+  question: "Mỗi lần redeploy app trên cùng một Tomcat, metaspace tăng dần rồi gặp `OutOfMemoryError: Metaspace`, dù heap còn trống. Nghi gì đầu tiên?"
+  options:
+    - "Classloader leak: loader cũ còn bị giữ, class cũ không được dỡ"
+    - "Heap quá nhỏ cho app mới, tăng `-Xmx` là hết lỗi"
+    - "String pool đầy vì mỗi lần deploy nạp thêm rất nhiều chuỗi"
+    - "Một thread gọi đệ quy quá sâu lúc app khởi động lại"
+  answer: 0
+  why: "Metaspace chứa metadata class, nằm ngoài heap, nên tăng `-Xmx` không giúp. Tăng theo mỗi lần redeploy là dấu hiệu classloader cũ còn bị giữ (thread, `ThreadLocal`, driver JDBC)."
 ---
 
 ## Trả lời ngắn

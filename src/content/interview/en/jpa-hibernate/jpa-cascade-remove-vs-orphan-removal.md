@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [cascade, relationships]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]
+quiz:
+  question: "`Order.items` has `CascadeType.ALL` but no `orphanRemoval`. You call `order.getItems().remove(item)` and commit. What happens to the `item` row?"
+  options:
+    - "Deleted, because `CascadeType.ALL` includes REMOVE"
+    - "Deleted together with all the remaining items"
+    - "Still there: detaching from the parent deletes only with `orphanRemoval`"
+    - "A constraint error because Hibernate also deletes the `order` row"
+  answer: 2
+  why: "REMOVE deletes children only when the parent itself is deleted. Deleting a child once it leaves the collection is what `orphanRemoval = true` does."
 ---
 
 ## Short answer

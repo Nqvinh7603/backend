@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [recursion, jvm, stack]
 posts: [de-quy-va-tim-kiem-nhi-phan, bai-tap-de-quy-va-sap-xep]
 related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst, big-o-complexity, java-stack-vs-heap-memory]
+quiz:
+  question: "A recursive function sums a 100,000-node linked list, written in tail-call form. What is likely on the JVM?"
+  options:
+    - "Fine, because the JVM turns tail calls into loops"
+    - "Fine, because recursion uses heap, not stack"
+    - "`StackOverflowError`, because Java does not optimize tail calls"
+    - "`OutOfMemoryError`, because every frame is a heap object"
+  answer: 2
+  why: "Every recursive call adds a frame to the thread stack, and Java does not drop tail-call frames, so a depth of 100,000 easily overflows. Fix it with a loop, plus an `ArrayDeque` if you need an explicit stack."
 ---
 
 ## Short answer

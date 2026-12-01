@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, lsp, inheritance]
 posts: [solid-voi-vi-du-java, ke-thua-dong-goi-va-da-hinh]
 related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-and-interface-segregation]
+quiz:
+  question: "`Square extends Rectangle`, and `setWidth` also changes height. With `r` a `Square`: `r.setWidth(5); r.setHeight(4);` then expect `r.area() == 20`. Conclusion?"
+  options:
+    - "Fine, since mathematically a square is a rectangle"
+    - "LSP violation: `Square` breaks what code using `Rectangle` relies on"
+    - "OCP violation, since `Rectangle` had to change to add `Square`"
+    - "Only the test is wrong; expect 16 instead"
+  answer: 1
+  why: "LSP requires a subtype to replace its parent with the program still correct; a mutable `Square` breaks `Rectangle`'s postcondition that width and height are independent. Mathematical is-a is not behavioral substitutability."
 ---
 
 ## Short answer

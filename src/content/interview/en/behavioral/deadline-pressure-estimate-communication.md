@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, stakeholder, trade-off]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, handling-technical-disagreement]
+quiz:
+  question: "The PM demands a firm completion date while the work still has many unknowns. Which answer does the page recommend?"
+  options:
+    - "Give a specific date to reassure the PM, explain later if late"
+    - "Give a range with confidence and assumptions, like 85% done in 5–7 weeks"
+    - "Refuse to estimate until all unknowns are gone"
+    - "Double your own estimate and report a single date"
+  answer: 1
+  why: "A range with confidence and assumptions gives the PM real information to decide. A firm number without a basis is an empty promise; refusing helps nobody plan."
 ---
 
 ## Short answer

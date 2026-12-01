@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, rest, methods]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-codes-rest-api]
+quiz:
+  question: "An Export button calls `GET /reports/export` to create a new export job. What is wrong?"
+  options:
+    - "GET cannot carry parameters, so filters cannot be passed"
+    - "Nothing; GET and POST differ only in syntax"
+    - "GET is always blocked by CORS, so the browser cannot call it"
+    - "GET must have no side effects: prefetch, crawlers or retries can create extra jobs"
+  answer: 3
+  why: "Infrastructure treats GET as safe and prefetches, caches and retries it, and each time a job is created. Parameters still fit in the query string; work with side effects belongs in POST."
 ---
 
 ## Short answer

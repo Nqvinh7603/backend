@@ -7,6 +7,15 @@ subtopic: basics
 tags: [llm, token, cost, estimation]
 posts: [chi-phi-va-do-tre-llm-api, uoc-luong-back-of-the-envelope]
 related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
+quiz:
+  question: "You are estimating the cost of a chat feature that calls tools. Which method is right?"
+  options:
+    - "Per completed task: every tool round and retry, each resending the whole context"
+    - "Count the question's characters, divide by 4 for tokens, multiply by price"
+    - "Count input tokens only, since output tokens are much cheaper than input"
+    - "Count one call per question, since tools cost no tokens"
+  answer: 0
+  why: "Each tool round resends the whole context, and output tokens cost 4–8× more than input, so cost is per completed task using real token counts from `usage`. Estimating from characters is wrong, especially for Vietnamese."
 ---
 
 ## Short answer

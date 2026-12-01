@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, probes, actuator]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev, spring-boot-actuator-va-giam-sat-production]
 related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-graceful-shutdown, jvm-container-crashloop-oomkilled-debug, spring-boot-actuator-endpoints-security]
+quiz:
+  question: "Liveness probe của app Spring Boot kiểm cả kết nối DB. DB chậm 30 giây. Chuyện gì xảy ra?"
+  options:
+    - "Pod bị gỡ khỏi Service nhưng vẫn chạy, chờ DB hồi phục"
+    - "Không gì cả, vì liveness chỉ chạy lúc pod khởi động"
+    - "Startup probe tự tạm dừng liveness cho tới khi DB ổn"
+    - "Mọi pod bị restart cùng lúc dù không hỏng, sập dây chuyền"
+  answer: 3
+  why: "Liveness fail thì kubelet restart container, nên kiểm dependency ngoài làm mọi pod restart cùng lúc khi DB chậm. Bị gỡ khỏi endpoint mà vẫn chạy là hành vi của readiness."
 ---
 
 ## Trả lời ngắn

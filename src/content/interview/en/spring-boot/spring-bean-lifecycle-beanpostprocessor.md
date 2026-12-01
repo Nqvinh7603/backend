@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]
 posts: [ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor, spring-boot-auto-configuration-va-vong-doi]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "In `ReportService`'s `@PostConstruct`, you call `this.rebuild()`, a `@Transactional` method of the same bean. Is there a transaction?"
+  options:
+    - "No: `@PostConstruct` runs on the raw object, before the proxy exists"
+    - "Yes: Spring creates the proxy before calling `@PostConstruct`"
+    - "Yes, but only if the bean is singleton-scoped"
+    - "No, because `@PostConstruct` always runs on a separate thread"
+  answer: 0
+  why: "The AOP proxy is created in `postProcessAfterInitialization`, after `@PostConstruct`, and a call through `this` skips the proxy anyway. Startup work that needs a transaction goes in a runner or `ApplicationReadyEvent`."
 ---
 
 ## Short answer

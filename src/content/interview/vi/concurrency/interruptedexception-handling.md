@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [interrupt, thread, cancellation]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]
+quiz:
+  question: "Một task bắt `InterruptedException` quanh `Thread.sleep()`, nhưng method không được ném checked exception. Nên làm gì trong catch?"
+  options:
+    - "Gọi `Thread.currentThread().interrupt()` rồi thoát task"
+    - "Để catch rỗng, vòng lặp sau sẽ tự thấy cờ interrupt"
+    - "Log ở mức DEBUG rồi tiếp tục vòng lặp như cũ"
+    - "Gọi `Thread.interrupted()` để chắc chắn cờ được đặt"
+  answer: 0
+  why: "Khi `InterruptedException` được ném thì cờ interrupt đã bị xoá, nên catch rỗng làm mất yêu cầu dừng. `Thread.interrupted()` còn xoá cờ, ngược với điều cần làm."
 ---
 
 ## Trả lời ngắn

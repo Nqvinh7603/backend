@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [clean-code-naming-and-functions, srp-and-interface-segregation, refactoring-legacy-code-safely]
+quiz:
+  question: "Validation for placing orders and for refunds looks identical, but the rules are owned by two different teams. What should you do?"
+  options:
+    - "Merge them into one shared function right away, per DRY"
+    - "Merge them and add a boolean flag for later differences"
+    - "Keep them separate: they change for different reasons, merging is false coupling"
+    - "Move both into a parent class and share them via inheritance"
+  answer: 2
+  why: "DRY is about duplicated knowledge, not code that merely looks alike. Merging code that changes for different reasons creates false coupling; duplication is cheaper than the wrong abstraction."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, performance, query-tuning]
 posts: [index-ben-trong-b-tree-clustered-heap, sql-chay-the-nao-va-execution-plan]
 related: [composite-index-leftmost-prefix, covering-index-and-scan-types, why-index-not-used-sargable-query, add-index-on-large-production-table]
+quiz:
+  question: "Query hay chạy: `WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20`. Index nào hợp nhất?"
+  options:
+    - "`(created_at, tenant_id, status)`"
+    - "Ba index riêng trên `tenant_id`, `status`, `created_at`"
+    - "`(tenant_id, status, created_at)`"
+    - "`(status, created_at, tenant_id)`"
+  answer: 2
+  why: "Thứ tự chuẩn là cột `=` trước, cột sắp xếp sau: seek đúng `tenant_id` + `status` rồi đọc sẵn theo `created_at`, dừng sau 20 dòng. Đặt `created_at` lên đầu hay chen giữa thì phải quét qua dòng của tenant khác."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [spring-data-jpa, jpql, query]
 posts: [orm-va-jpa-phan-2, orm-va-jpa]
 related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "In a transaction you load `Product p`, then run an `@Modifying` `update Product set price = 0`. What does `p.getPrice()` return?"
+  options:
+    - "0, because a bulk update refreshes managed entities"
+    - "An error, because `p` is managed so the bulk update is blocked"
+    - "The old price: a bulk update bypasses the persistence context"
+    - "0, but only if the entity has `@Version`"
+  answer: 2
+  why: "A bulk update sends SQL straight to the DB without touching entities in the context, so `p` keeps the old value. Use `clearAutomatically = true` or reload when you need the new value."
 ---
 
 ## Short answer

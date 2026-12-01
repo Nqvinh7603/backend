@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [ai-agent, archunit, architecture-test, guardrails]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-who-executes-tools]
+quiz:
+  question: "For the third time a reviewer tells the agent: controllers must not call repositories directly. Where should this convention live?"
+  options:
+    - "An automated check (ArchUnit) with `because(...)` explaining the fix"
+    - "Repeated in a PR comment each time the agent breaks it"
+    - "In the team wiki for newcomers to read during onboarding"
+    - "In the reviewer's head, since everyone on the team already knows it"
+  answer: 0
+  why: "A rule that always holds becomes an automated check; `because(...)` turns a red failure into fix instructions the agent can read. A convention that lives only in a reviewer's head or a wiki does not exist for the agent."
 ---
 
 ## Short answer

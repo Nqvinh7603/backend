@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [optimistic-locking, version, jpa]
 posts: [optimistic-va-pessimistic-locking, dat-ve-may-bay-booking-ledger-lich-su]
 related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]
+quiz:
+  question: "A và B cùng đọc dòng có `version = 7`. A ghi trước, thành công. B chạy `UPDATE ... SET version = 8 WHERE id = ? AND version = 7`. Kết quả?"
+  options:
+    - "B chờ tới khi A commit rồi ghi đè lên A"
+    - "0 dòng bị ảnh hưởng, JPA ném `OptimisticLockException`"
+    - "B ghi thành công và version thành 9"
+    - "Database báo deadlock giữa A và B"
+  answer: 1
+  why: "A đã tăng version lên 8, nên điều kiện `version = 7` của B không khớp dòng nào; 0 dòng nghĩa là xung đột. Optimistic locking không giữ khoá giữa lúc đọc và lúc ghi, nên không có chuyện ghi đè hay deadlock."
 ---
 
 ## Trả lời ngắn

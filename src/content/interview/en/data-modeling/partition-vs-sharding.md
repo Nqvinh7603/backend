@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, partitioning, scaling]
 posts: [sharding-chon-shard-key-va-resharding, replication-primary-replica-va-tach-doc-ghi]
 related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashing-resharding, primary-replica-replication-lag]
+quiz:
+  question: "The primary is saturated by writes. Will adding replicas or partitioning the table fix it?"
+  options:
+    - "No: replicas only help reads, partitions stay on one machine; reduce writes or shard"
+    - "Yes: each replica takes a share of the app's writes"
+    - "Yes: partitioning spreads pieces across servers, scaling writes"
+    - "Yes: after partitioning, each partition gets its own primary"
+  answer: 0
+  why: "All writes still go through one primary no matter how many replicas, and partitioning splits a table on the same server. Scaling writes means reducing writes or sharding across machines."
 ---
 
 ## Short answer

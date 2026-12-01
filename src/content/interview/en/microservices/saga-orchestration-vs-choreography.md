@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [saga, distributed-transaction, compensation]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-commit-drawbacks]
+quiz:
+  question: "The shipping step fails after the payment step has already charged the customer. What is the compensation for the payment step?"
+  options:
+    - "Roll back the charge transaction, since it stays open until the saga ends"
+    - "Delete the payment row from the DB as if it never happened"
+    - "Nothing, the broker cancels the events already published"
+    - "A new business transaction like `RefundPayment`, retryable and idempotent"
+  answer: 3
+  why: "Each saga step has already committed locally, so there is nothing to roll back; compensation is a new business action that offsets it. Deleting the row erases the trail while the money really was taken."
 ---
 
 ## Short answer

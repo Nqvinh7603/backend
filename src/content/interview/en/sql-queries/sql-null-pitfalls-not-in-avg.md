@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [null, sql-basics]
 posts: [database, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-filter-on-vs-where]
+quiz:
+  question: "What does `SELECT * FROM t WHERE x NOT IN (1, 2, NULL)` return?"
+  options:
+    - "No rows, because `x <> NULL` is always UNKNOWN"
+    - "Every row where `x` is neither 1 nor 2"
+    - "Every row where `x` is neither 1 nor 2 and not NULL"
+    - "An error, because an `IN` list cannot contain NULL"
+  answer: 0
+  why: "`NOT IN` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole expression is never TRUE, and `WHERE` keeps only TRUE. Use `NOT EXISTS` to avoid this trap."
 ---
 
 ## Short answer

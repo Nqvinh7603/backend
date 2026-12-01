@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, internals]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]
+quiz:
+  question: "Tạo một branch mới trong repo 2 GB gần như tức thì. Vì sao?"
+  options:
+    - "Git chỉ copy những file đã đổi so với branch hiện tại"
+    - "Branch chỉ là một file nhỏ chứa hash của một commit"
+    - "Git tạo branch trước rồi copy dữ liệu dần ở chế độ nền"
+    - "Git lưu repo dạng diff nên copy cả repo rất nhanh"
+  answer: 1
+  why: "Branch là con trỏ: một file nhỏ trong `refs/heads/` chứa hash commit mới nhất, nên tạo branch không copy dữ liệu. Commit lưu snapshot (blob, tree), không lưu diff; delta trong packfile chỉ là tối ưu lưu trữ."
 ---
 
 ## Trả lời ngắn

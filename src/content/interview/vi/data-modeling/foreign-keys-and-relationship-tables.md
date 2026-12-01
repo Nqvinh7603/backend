@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-modeling, foreign-key, relationships]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay, database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries, database-normalization-1nf-2nf-3nf, primary-key-vs-unique-key]
+quiz:
+  question: "Quan hệ N–N giữa `students` và `courses` nên lưu thế nào?"
+  options:
+    - "Bảng trung gian `enrollments(student_id, course_id)` với khoá chính ghép"
+    - "Cột `course_ids` dạng chuỗi `1,4,7` trong bảng `students`"
+    - "Cột `student_id` trong `courses`, kèm ràng buộc `UNIQUE`"
+    - "Mảng id trong cột JSON ở cả hai bảng để đọc hai chiều"
+  answer: 0
+  why: "N–N cần bảng trung gian để có FK, index và tránh trùng. Danh sách id trong một cột không có ràng buộc, khó JOIN; cột kèm `UNIQUE` là cách làm quan hệ 1–1."
 ---
 
 ## Trả lời ngắn

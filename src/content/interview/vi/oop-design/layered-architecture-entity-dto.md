@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, layered, dto]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
 related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture-rules-enforcement]
+quiz:
+  question: "Controller trả thẳng entity JPA `User` (có `passwordHash`, quan hệ lazy) ra JSON. Hướng sửa page khuyên là gì?"
+  options:
+    - "Trả DTO response riêng, map tường minh từ entity"
+    - "Bật open-in-view để lazy load được lúc serialize"
+    - "Cho controller gọi thẳng repository để bớt một tầng"
+    - "Đổi mọi quan hệ sang `EAGER` để JSON luôn đủ dữ liệu"
+  answer: 0
+  why: "Ở ranh giới controller dữ liệu vào ra là DTO, không phải entity JPA, để không lộ field nhạy cảm hay dính lazy loading. Open-in-view chỉ che lỗi và giữ kết nối DB suốt request; page khuyên tắt nó."
 ---
 
 ## Trả lời ngắn

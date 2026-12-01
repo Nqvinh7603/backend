@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [url-shortener, id-generation, concurrency]
 posts: [thiet-ke-url-shortener]
 related: [design-url-shortener]
+quiz:
+  question: "Mã rút gọn sinh từ bộ đếm tuần tự nên đoán được. Cách nào giữ mã không trùng mà vẫn khó đoán?"
+  options:
+    - "Đưa số đếm qua hoán vị có khoá bí mật (Feistel) rồi mới Base62"
+    - "Sinh mã ngẫu nhiên, khỏi kiểm trùng vì xác suất trùng bằng 0"
+    - "Hash MD5 số đếm rồi cắt lấy 7 ký tự đầu"
+    - "Base62 số đếm rồi đảo ngược chuỗi ký tự"
+  answer: 0
+  why: "Hoán vị là song ánh trên miền cố định nên số khác nhau luôn ra mã khác nhau, mà không có khoá thì không đoán được. Cắt ngắn hash có thể trùng, còn đảo chuỗi vẫn đoán được."
 ---
 
 ## Trả lời ngắn

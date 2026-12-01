@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]
 related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashmap-treeset]
+quiz:
+  question: "When does the comparator `(a, b) -> a - b` on `Integer` sort incorrectly?"
+  options:
+    - "Never; it is the standard way to write an int comparator"
+    - "When the list contains duplicate elements, which return 0"
+    - "When the difference overflows `int`, e.g. big negative vs big positive"
+    - "When the list exceeds 32 elements and TimSort switches to merging"
+  answer: 2
+  why: "`a - b` can leave the `int` range and flip sign, giving a wrong order or a contract violation. Use `Integer.compare` or `Comparator.naturalOrder()`; for duplicates `a - b` still correctly returns 0."
 ---
 
 ## Short answer

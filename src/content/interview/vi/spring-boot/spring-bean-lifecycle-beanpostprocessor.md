@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]
 posts: [ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor, spring-boot-auto-configuration-va-vong-doi]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "Trong `@PostConstruct` của `ReportService`, bạn gọi `this.rebuild()`, một method `@Transactional` của chính bean đó. Có transaction không?"
+  options:
+    - "Không: `@PostConstruct` chạy trên object gốc, proxy chưa được tạo"
+    - "Có: Spring tạo proxy trước khi gọi `@PostConstruct`"
+    - "Có, nhưng chỉ khi bean có scope singleton"
+    - "Không, vì `@PostConstruct` luôn chạy trên một thread riêng"
+  answer: 0
+  why: "Proxy AOP được tạo ở `postProcessAfterInitialization`, sau `@PostConstruct`, và gọi qua `this` cũng bỏ qua proxy. Việc cần transaction lúc khởi động đặt ở runner hoặc `ApplicationReadyEvent`."
 ---
 
 ## Trả lời ngắn

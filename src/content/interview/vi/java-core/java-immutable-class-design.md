@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]
 related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool, java-record-vs-class]
+quiz:
+  question: "`record Order(List<String> items) {}`. Caller truyền một `ArrayList` vào rồi `add` thêm phần tử vào list đó. `order.items()` có đổi không?"
+  options:
+    - "Không: field của record là `final` nên bất biến hoàn toàn"
+    - "Không: compiler tự copy mọi collection khi tạo record"
+    - "Lỗi biên dịch: record không nhận `List` mutable"
+    - "Có: record chỉ bất biến nông, cần `List.copyOf` khi tạo"
+  answer: 3
+  why: "Record chỉ làm field `final`; field vẫn trỏ tới đúng list caller đang giữ. Copy phòng thủ bằng `List.copyOf` trong compact constructor để bất biến thật."
 ---
 
 ## Trả lời ngắn

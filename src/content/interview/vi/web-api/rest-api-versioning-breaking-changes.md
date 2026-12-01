@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [versioning, api-design, compatibility]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "Thay đổi nào dưới đây là breaking change với client đang dùng API?"
+  options:
+    - "Thêm field tuỳ chọn `note` vào response"
+    - "Thêm endpoint mới `GET /orders/{id}/history`"
+    - "Đổi tên field `total` thành `amount` trong response"
+    - "Thêm query param tuỳ chọn `sort`, mặc định giữ thứ tự cũ"
+  answer: 2
+  why: "Đổi tên hay xoá field làm client đang đọc `total` hỏng. Thêm field, endpoint, hay tham số tuỳ chọn có mặc định cũ là tương thích ngược, vì client bỏ qua thứ nó không biết."
 ---
 
 ## Trả lời ngắn

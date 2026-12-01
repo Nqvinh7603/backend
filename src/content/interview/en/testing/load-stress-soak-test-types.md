@@ -7,6 +7,15 @@ subtopic: performance-tests
 tags: [performance-test, load-test]
 posts: [performance-test-load-stress-soak]
 related: [p99-latency-vs-average, throughput-bottleneck-investigation]
+quiz:
+  question: "A service runs fine for 30 minutes at normal load, but after 8 hours the heap is full and connections run out. Which test type exists to catch this?"
+  options:
+    - "Load test, run at expected load to check the SLO"
+    - "Stress test, pushing load past the limit until it breaks"
+    - "Soak test, holding normal load for many hours"
+    - "A JMH benchmark of the slowest method"
+  answer: 2
+  why: "Accumulating faults such as memory or connection leaks only show up over long runs, which is what a soak test is for. A stress test finds the breaking point by load level, not by time."
 ---
 
 ## Short answer

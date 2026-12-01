@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, push, force-with-lease]
 posts: [git, git-branching-merge-rebase]
 related: [git-clone-fetch-pull-rebase, git-merge-vs-rebase, git-reset-revert-reflog-undo]
+quiz:
+  question: "A push to a shared branch is rejected with `non-fast-forward`. What is the right fix?"
+  options:
+    - "`git push --force`, because the remote holds older history"
+    - "Delete the local branch, re-clone, and copy the code over"
+    - "Rename the local branch and push it under a new name"
+    - "`git pull --rebase`, rerun the tests, then push again"
+  answer: 3
+  why: "Non-fast-forward means the remote has commits you do not; bring them in with `pull --rebase`, test, then push. Force pushing to a shared branch deletes other people's commits."
 ---
 
 ## Short answer

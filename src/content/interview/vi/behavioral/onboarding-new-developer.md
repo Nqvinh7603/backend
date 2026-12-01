@@ -7,6 +7,15 @@ subtopic: people
 tags: [onboarding, mentoring]
 posts: [mentoring-cho-senior-engineer]
 related: [mentoring-story-star, giving-critical-feedback-engineer]
+quiz:
+  question: "Bạn đo việc onboard một dev mới thành công bằng gì?"
+  options:
+    - "Thời gian tới PR đầu tiên lên production và mức tự chủ"
+    - "Số trang tài liệu người đó đọc xong trong tuần đầu"
+    - "Số giờ ngồi cùng buddy trong tháng đầu tiên"
+    - "Điểm bài kiểm tra kiến thức codebase cuối tháng"
+  answer: 0
+  why: "Mục tiêu là người mới tự giao giá trị sớm, nên đo bằng thời gian tới PR đầu và mức tự chủ. Số tài liệu đã đọc không cho biết họ đã làm được việc hay chưa."
 ---
 
 ## Trả lời ngắn

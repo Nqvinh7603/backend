@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [p99-latency-vs-average, overload-protection-traffic-spike]
+quiz:
+  question: "App lưu session trong RAM của từng instance. Muốn scale out sau load balancer, cần đổi gì trước?"
+  options:
+    - "Đưa session ra Redis hoặc dùng JWT để app stateless"
+    - "Nâng RAM từng máy để giữ được nhiều session hơn"
+    - "Không cần đổi gì, load balancer tự đồng bộ session"
+    - "Shard database trước rồi mới thêm instance app"
+  answer: 0
+  why: "Scale out cần mọi instance xử lý được mọi request, nên state phải ra khỏi RAM của từng máy. Nâng RAM là scale up; load balancer không đồng bộ session giữa các máy."
 ---
 
 ## Trả lời ngắn

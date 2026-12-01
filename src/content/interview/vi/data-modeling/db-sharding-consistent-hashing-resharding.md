@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, consistent-hashing, resharding]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, partition-vs-sharding]
+quiz:
+  question: "Dữ liệu đang chia theo `hash(key) % 8`, giờ tăng lên 12 máy và đổi thành `% 12`. Bao nhiêu dữ liệu phải di chuyển?"
+  options:
+    - "Chỉ khoảng 1/3 key chuyển sang 4 máy mới"
+    - "Không key nào đổi chỗ, máy mới chỉ nhận key mới"
+    - "Phần lớn key, khoảng 2/3, đổi máy và phải di chuyển"
+    - "Chỉ key trên máy đầy nhất được chuyển đi"
+  answer: 2
+  why: "Với modulo, đổi N làm phần lớn key ra kết quả khác (8 → 12 khoảng 2/3). Con số 1/3 là của consistent hashing, chỉ di chuyển phần key máy mới nhận."
 ---
 
 ## Trả lời ngắn

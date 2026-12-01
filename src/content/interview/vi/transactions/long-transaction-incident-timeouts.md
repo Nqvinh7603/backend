@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]
 related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postgresql, innodb-gap-lock-next-key-lock]
+quiz:
+  question: "Một job UPDATE 5 triệu dòng đã chạy 20 phút và đang giữ khoá. Bạn kill nó trên InnoDB. Khoá được nhả khi nào?"
+  options:
+    - "Ngay lập tức, vì kill huỷ transaction tức thì"
+    - "Sau `innodb_lock_wait_timeout`, mặc định 50 giây"
+    - "Khi job được khởi động lại và commit xong"
+    - "Sau khi rollback bằng undo xong, có thể lâu cỡ thời gian đã chạy"
+  answer: 3
+  why: "InnoDB phải hoàn tác từng thay đổi bằng undo log và giữ khoá suốt lúc rollback, thường lâu cỡ thời gian đã chạy. Vì vậy cách bền là chia lô 1.000–5.000 dòng và commit từng lô."
 ---
 
 ## Trả lời ngắn

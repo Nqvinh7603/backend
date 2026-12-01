@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [virtual-memory, page-cache, linux]
 posts: [bo-nho-ao-page-cache-va-jvm, io-model-epoll-va-file-descriptor]
 related: [jvm-rss-vs-xmx-kubernetes-memory, file-descriptor-too-many-open-files]
+quiz:
+  question: "A 16 GB machine shows `free` at 200 MB in `free -h`, but `available` at 11 GB. Should you worry?"
+  options:
+    - "No: most of the RAM is page cache that can be reclaimed"
+    - "Yes: the machine is about to run out of RAM and needs an upgrade"
+    - "Yes: Linux never gives page cache back on its own"
+    - "Yes: run `drop_caches` regularly to free up RAM"
+  answer: 0
+  why: "Linux uses idle RAM as page cache and hands it back when processes need it, so a low `free` is normal. `available` is the real estimate of usable RAM; dropping caches only slows I/O."
 ---
 
 ## Short answer

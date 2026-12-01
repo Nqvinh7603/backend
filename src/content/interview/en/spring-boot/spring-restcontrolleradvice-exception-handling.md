@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [error-handling, controller-advice, validation]
 posts: [xu-ly-loi-spring-boot]
 related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "An advice has handlers for `RuntimeException` and for `OrderNotFoundException extends RuntimeException`. When `OrderNotFoundException` is thrown, which handler runs?"
+  options:
+    - "The handler declared first in the file"
+    - "The `RuntimeException` handler, since it is more general"
+    - "The `OrderNotFoundException` handler, since the closest type wins"
+    - "Both handlers run, one after the other"
+  answer: 2
+  why: "Spring picks the handler whose exception type is closest in the inheritance tree, not by declaration order. Each exception is handled by exactly one handler."
 ---
 
 ## Short answer

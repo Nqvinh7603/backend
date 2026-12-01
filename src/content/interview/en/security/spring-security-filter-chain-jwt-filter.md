@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks, servlet-filter-vs-handlerinterceptor]
+quiz:
+  question: "An expired JWT is rejected by the security filter, but the `@RestControllerAdvice` handling `JwtException` never runs. Why?"
+  options:
+    - "The advice lacks a highest-priority `@Order`"
+    - "Advice can only catch checked exceptions"
+    - "The error happens in a filter, before `DispatcherServlet`, so MVC never sees it"
+    - "Spring Security turns every exception into a 500"
+  answer: 2
+  why: "Security filters run before `DispatcherServlet`, so the exception never reaches Spring MVC. Return 401/403 through `AuthenticationEntryPoint` and `AccessDeniedHandler`."
 ---
 
 ## Short answer

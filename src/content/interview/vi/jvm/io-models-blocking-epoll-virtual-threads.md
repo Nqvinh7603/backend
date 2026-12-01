@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [io, epoll, nio, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits, java-virtual-threads]
+quiz:
+  question: "Một server có 10.000 kết nối, mỗi lúc chỉ vài cái có dữ liệu. Vì sao `epoll` scale tốt hơn `select`?"
+  options:
+    - "`epoll` tạo một thread cho mỗi kết nối nên song song hơn"
+    - "`epoll` chép dữ liệu từ kernel nhanh hơn cho từng kết nối"
+    - "Đăng ký fd một lần, chỉ trả fd sẵn sàng thay vì duyệt hết"
+    - "`select` chỉ dùng được cho file, không dùng cho socket"
+  answer: 2
+  why: "Chi phí của `select` tăng O(n) theo số fd mỗi lần gọi (và giới hạn 1024); `epoll_ctl` đăng ký một lần, `epoll_wait` chỉ trả fd sẵn sàng. Nó không làm từng request nhanh hơn."
 ---
 
 ## Trả lời ngắn

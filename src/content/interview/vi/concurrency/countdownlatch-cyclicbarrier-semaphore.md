@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [synchronizer, semaphore, latch]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, completablefuture-vs-future]
+quiz:
+  question: "API của đối tác chỉ chịu tối đa 20 request đồng thời từ service của bạn, và service chạy trên virtual thread. Dùng gì để giới hạn?"
+  options:
+    - "`Semaphore(20)`: `tryAcquire` có timeout, `release()` trong `finally`"
+    - "`CountDownLatch(20)`, mỗi request gọi `countDown()` khi đã gọi xong"
+    - "`CyclicBarrier(20)`, đợi đủ 20 thread rồi mới cho tất cả cùng gọi đi"
+    - "Không cần gì: virtual thread tự giới hạn số lời gọi đồng thời"
+  answer: 0
+  why: "`Semaphore` giữ permit nên giới hạn đúng số người vào cùng lúc, kể cả với virtual thread. Latch chỉ chờ bộ đếm về 0 một lần, còn barrier bắt các thread chờ nhau chứ không giới hạn số lượng."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [ai-agent, flaky-test, clock, ci]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and-model-alias]
+quiz:
+  question: "`OrderExpiryTest` dùng `LocalDateTime.now()` và `Thread.sleep`, lúc xanh lúc đỏ; agent cứ thêm `@Disabled`. Sửa gốc thế nào?"
+  options:
+    - "Inject `Clock`, test dùng `Clock.fixed(...)` và tiến thời gian bằng tay"
+    - "Thêm retry 3 lần cho test để CI bớt đỏ ngẫu nhiên"
+    - "Tăng thời gian `Thread.sleep` để test có đủ thời gian chờ"
+    - "Chấp nhận `@Disabled` vì test flaky không liên quan tới thay đổi"
+  answer: 0
+  why: "Test chập chờn vì phụ thuộc giờ thật; inject `Clock` làm test tất định. Retry hay sleep lâu hơn chỉ giấu lỗi, và có thể đang che một bug thật."
 ---
 
 ## Trả lời ngắn

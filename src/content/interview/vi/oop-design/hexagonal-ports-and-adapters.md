@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, hexagonal, clean-architecture]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
 related: [dependency-inversion-vs-injection, layered-architecture-entity-dto, domain-model-vs-jpa-entity, adapter-pattern-vs-facade-decorator]
+quiz:
+  question: "Trong hexagonal, interface `OrderRepository` mà use case dùng để lưu đơn là gì, và ai định nghĩa nó?"
+  options:
+    - "Adapter vào, do tầng JPA định nghĩa"
+    - "Port vào, do REST controller định nghĩa"
+    - "Port ra (driven), do lõi ứng dụng định nghĩa"
+    - "Adapter ra, do Spring Data tự sinh ra"
+  answer: 2
+  why: "Port là interface do lõi định nghĩa; thứ lõi cần (lưu đơn) là port ra. Lớp JPA hiện thực nó là adapter ở rìa, nên phụ thuộc hướng vào trong."
 ---
 
 ## Trả lời ngắn

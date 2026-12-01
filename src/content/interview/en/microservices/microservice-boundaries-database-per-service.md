@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration, sync-vs-async-service-communication]
+quiz:
+  question: "The reporting service needs order data, so it reads the order service's `orders` table directly. What is the main problem?"
+  options:
+    - "The schema becomes a hidden contract: change a column and the other side breaks"
+    - "Fine if it only reads; only cross-service writes break the boundary"
+    - "It is just slower than an API call, with no design risk otherwise"
+    - "It is only wrong when the two services use different languages"
+  answer: 0
+  why: "Even cross-service reads turn the schema into a hidden contract, so the order team can no longer change its table freely or deploy independently. Shared data must go through an API or a copy built from events."
 ---
 
 ## Short answer

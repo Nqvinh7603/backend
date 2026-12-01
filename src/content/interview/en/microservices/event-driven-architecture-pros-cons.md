@@ -7,6 +7,15 @@ subtopic: communication
 tags: [event-driven, kafka, eventual-consistency]
 posts: [message-broker-va-cach-chon, microservices-ranh-gioi-service]
 related: [sync-vs-async-service-communication, kafka-dual-write-outbox, idempotent-kafka-consumer]
+quiz:
+  question: "You need to award reward points on every new order. In an event-driven architecture, what must the order service change?"
+  options:
+    - "Add a call to the rewards service right after saving the order"
+    - "Nothing: the rewards service listens to the `OrderPlaced` event itself"
+    - "Publish an extra `GiveRewardPoints` event addressed to the rewards service"
+    - "Wait for the rewards service to confirm before committing the order"
+  answer: 1
+  why: "The producer publishes what happened and does not know its consumers, so a new feature is just a new consumer. A command-style event addressed to one service brings the coupling back."
 ---
 
 ## Short answer

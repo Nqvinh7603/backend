@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [replication, spring, read-your-writes]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, database-failover-backup-pitr]
+quiz:
+  question: "You use `AbstractRoutingDataSource` to pick primary/replica by `readOnly`, but do not wrap it in `LazyConnectionDataSourceProxy`. Result?"
+  options:
+    - "Every query, writes included, goes to the replica"
+    - "No effect; that proxy is only for logging"
+    - "The app fails to start because a bean is missing"
+    - "The connection is taken before `readOnly` is known, so every query goes to the primary"
+  answer: 3
+  why: "The transaction grabs a connection as it begins, before the `readOnly` flag is set, so routing always falls back to the primary. The lazy proxy defers getting a connection until the first SQL statement."
 ---
 
 ## Short answer

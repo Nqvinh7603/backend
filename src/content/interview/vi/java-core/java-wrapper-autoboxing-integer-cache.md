@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [wrapper, autoboxing]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]
 related: [java-primitive-types-and-default-values, java-double-equals-vs-equals, bigdecimal-money-floating-point]
+quiz:
+  question: "`Integer a = 127, b = 127; Integer c = 128, d = 128;` Hai biểu thức `a == b` và `c == d` ra gì (cấu hình mặc định)?"
+  options:
+    - "`true` và `true`"
+    - "`false` và `false`"
+    - "`true` và `false`"
+    - "`false` và `true`"
+  answer: 2
+  why: "Autoboxing gọi `Integer.valueOf`, vốn cache -128..127, nên `a` và `b` là cùng object. 128 nằm ngoài cache nên ra hai object khác nhau; so giá trị wrapper phải dùng `equals`."
 ---
 
 ## Trả lời ngắn

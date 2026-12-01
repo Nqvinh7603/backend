@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [bigdecimal, money, floating-point]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, hello-world-va-ba-loai-loi-java]
 related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "What does `new BigDecimal(\"2.0\").equals(new BigDecimal(\"2.00\"))` return?"
+  options:
+    - "`true`: `BigDecimal.equals` compares only the numeric value"
+    - "`false`: `equals` compares scale too; compare values with `compareTo`"
+    - "Throws `ArithmeticException` because the scales differ"
+    - "Depends on the JVM's default `RoundingMode`"
+  answer: 1
+  why: "`BigDecimal.equals` treats `2.0` and `2.00` as different because their scale differs. Compare money values with `compareTo(...) == 0`."
 ---
 
 ## Short answer

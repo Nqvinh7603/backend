@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, spa-token-storage-cookie-flags, csrf-protection-when-to-disable]
+quiz:
+  question: "An admin locks a user's account and must kick them out right away. Which approach does this instantly without any extra mechanism?"
+  options:
+    - "JWT, since the server can cancel an issued token's signature"
+    - "Server-side session: delete the session and it is revoked"
+    - "Delete the cookie in the user's browser from the server"
+    - "Switch the login cookie to the `HttpOnly` flag"
+  answer: 1
+  why: "A session is state on the server, so deleting it revokes access at once. A JWT is self-contained and verified without a lookup, so it stays valid until `exp` unless you add a denylist or version."
 ---
 
 ## Short answer

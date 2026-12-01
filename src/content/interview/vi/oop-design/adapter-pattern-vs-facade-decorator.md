@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]
 related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory, proxy-vs-decorator-pattern]
+quiz:
+  question: "Adapter gọi API cổng thanh toán và bị timeout. Adapter nên trả kết quả thanh toán nào?"
+  options:
+    - "FAILED, để client thử thanh toán lại ngay"
+    - "UNKNOWN, rồi đối soát trạng thái giao dịch trước khi quyết định"
+    - "SUCCESS, vì timeout thường xảy ra sau khi cổng đã trừ tiền"
+    - "Ném thẳng exception của SDK vendor lên tầng nghiệp vụ"
+  answer: 1
+  why: "Timeout không cho biết cổng đã trừ tiền hay chưa, nên là UNKNOWN và cần đối soát. Coi là FAILED rồi thử lại có thể trừ tiền khách hai lần."
 ---
 
 ## Trả lời ngắn

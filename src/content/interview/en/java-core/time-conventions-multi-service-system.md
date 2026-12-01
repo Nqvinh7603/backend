@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appointments-timezone-recurring]
+quiz:
+  question: "A store is in Hanoi, the server runs in UTC, and code computes \"today\" with `LocalDate.now()`. What is wrong?"
+  options:
+    - "Nothing, because `LocalDate` is a calendar date with no time zone"
+    - "It uses the JVM's UTC zone, so before 7 a.m. Vietnam time it gives yesterday"
+    - "It only breaks under DST, which Vietnam does not have"
+    - "It should use `LocalDateTime.now()` so the current hour is known"
+  answer: 1
+  why: "`LocalDate.now()` uses `ZoneId.systemDefault()`, so the result depends on the host. Calendar dates must use the `ZoneId` of the right entity, with an injected `Clock`."
 ---
 
 ## Short answer

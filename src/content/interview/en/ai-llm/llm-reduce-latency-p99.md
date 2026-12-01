@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, latency, streaming, prompt-caching]
 posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]
 related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybrid-search-and-reciprocal-rank-fusion, hybrid-search-postgres-or-elasticsearch]
+quiz:
+  question: "An LLM feature has a 9 s p99; most of the time goes into generating about 400 output tokens. The clearest lever?"
+  options:
+    - "Cut output tokens: shorter asks, a token limit, a compact schema"
+    - "Turn on streaming to cut the total generation time"
+    - "Add retries so slow requests are re-issued and finish sooner"
+    - "Add server threads so the model generates tokens faster"
+  answer: 0
+  why: "Output tokens are generated one after another, so latency grows with their count. Streaming only brings the first words earlier; total time stays the same."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [subquery, join, performance]
 posts: [join-algorithm-va-partition, cte-de-quy-window-function-va-bang-tam]
 related: [sql-null-pitfalls-not-in-avg, cte-vs-subquery-materialization, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "You need customers who have ever ordered, one row per customer. Why is `EXISTS` a better fit than `JOIN orders`?"
+  options:
+    - "`EXISTS` is always faster than `JOIN` because it never uses a hash join"
+    - "`JOIN` cannot use the index on `orders.customer_id`"
+    - "`EXISTS` re-runs the subquery per row, so its timing is more predictable"
+    - "`EXISTS` is a semi-join: it does not multiply rows, so no `DISTINCT` is needed"
+  answer: 3
+  why: "A customer with 5 orders yields 5 rows with `JOIN`, so you need `DISTINCT`; a semi-join only asks whether a match exists. On speed, modern optimizers often produce the same plan, so choose by meaning, not by rumors that one is faster."
 ---
 
 ## Short answer

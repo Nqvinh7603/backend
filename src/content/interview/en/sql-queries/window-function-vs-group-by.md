@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [window-function, aggregation]
 posts: [cte-de-quy-window-function-va-bang-tam, bai-tap-sql-join-group-by]
 related: [sql-top-n-per-group, sql-second-highest-salary]
+quiz:
+  question: "Scores: 90, 90, 80 (sorted descending). What do `RANK()` and `DENSE_RANK()` give?"
+  options:
+    - "`RANK`: 1, 1, 3; `DENSE_RANK`: 1, 1, 2"
+    - "`RANK`: 1, 1, 2; `DENSE_RANK`: 1, 1, 3"
+    - "`RANK`: 1, 2, 3; `DENSE_RANK`: 1, 1, 2"
+    - "Both give 1, 1, 2"
+  answer: 0
+  why: "`RANK` gives ties the same number and then skips (1, 1, 3); `DENSE_RANK` does not skip (1, 1, 2). The sequence 1, 2, 3 regardless of ties is `ROW_NUMBER`."
 ---
 
 ## Short answer

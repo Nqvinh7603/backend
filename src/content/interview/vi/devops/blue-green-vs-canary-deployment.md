@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [deployment, canary, blue-green, feature-flag]
 posts: [chien-luoc-deploy-rolling-blue-green-canary]
 related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-rolling-deploy, logs-metrics-traces-incident-debug]
+quiz:
+  question: "Bản mới của service thanh toán có thể có lỗi hiếm. Bạn muốn chỉ một phần nhỏ người dùng gặp lỗi nếu có, rồi tăng dần theo số đo. Chọn cách nào?"
+  options:
+    - "Blue-green, vì nó chỉ chuyển một phần nhỏ traffic sang cụm mới"
+    - "Rolling update, vì rollback của nó nhanh nhất trong ba cách"
+    - "Canary: 1–5% traffic sang bản mới, tăng dần nếu metric tốt"
+    - "Không cần chiến lược nào: feature flag thay hẳn việc deploy"
+  answer: 2
+  why: "Canary giới hạn phạm vi lỗi ở vài phần trăm người dùng và tăng dần theo metric. Blue-green chuyển toàn bộ traffic một lần: rollback nhanh nhưng không giới hạn số người gặp lỗi."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [spring-boot, slice-test, mockito]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, mock-stub-spy-mockito]
+quiz:
+  question: "`@WebMvcTest(OrderController.class)` fails because the `OrderService` bean the controller needs is missing. Why, and what is the fix?"
+  options:
+    - "`@ComponentScan` is missing; add it to the test class"
+    - "The web slice does not load services; declare `@MockitoBean OrderService`"
+    - "Declare `@Mock OrderService` and the slice will pick that mock up"
+    - "`@WebMvcTest` only works together with `@DataJpaTest`"
+  answer: 1
+  why: "`@WebMvcTest` loads only the web layer, so the service must be replaced with `@MockitoBean` to exist in the context. `@Mock` is a plain Mockito mock that the Spring context never sees."
 ---
 
 ## Short answer

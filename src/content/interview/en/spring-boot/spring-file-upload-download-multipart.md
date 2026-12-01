@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [file-upload, multipart, security, spring-mvc]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, owasp-top-10-spring-boot]
+quiz:
+  question: "A user uploads a file named `../../etc/cron.d/job.png`. What is the safe way to store it?"
+  options:
+    - "Keep the name but check that the extension is `.png`"
+    - "Generate the name yourself (UUID) and check the content's magic bytes"
+    - "Use the client name, since `MultipartFile` already sanitizes paths"
+    - "Rejecting files larger than `max-file-size` is enough"
+  answer: 1
+  why: "A client name can contain `../` to write outside the folder, and extensions can lie. Generate the name and check magic bytes; `MultipartFile` does not sanitize the name."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [threadlocal, mdc, thread-pool]
 posts: [executorservice-va-virtual-thread, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-pool-basics]
+quiz:
+  question: "Filter đặt user vào `ThreadLocal` ở đầu request nhưng không `remove()`. Server dùng thread pool. Rủi ro lớn nhất là gì?"
+  options:
+    - "Không sao: `ThreadLocal` tự xoá khi request kết thúc"
+    - "Chỉ rò một ít bộ nhớ, dữ liệu không lộ sang request khác"
+    - "Request chậm hơn vì `ThreadLocal` khoá thread đang dùng"
+    - "Request sau trên cùng thread có thể thấy user của request trước"
+  answer: 3
+  why: "Thread trong pool sống lâu và được dùng lại, nên giá trị `ThreadLocal` còn đó cho request kế tiếp: lộ dữ liệu và rò bộ nhớ. Luôn `remove()` trong `finally`."
 ---
 
 ## Trả lời ngắn

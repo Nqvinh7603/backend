@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [threadlocal, mdc, thread-pool]
 posts: [executorservice-va-virtual-thread, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-pool-basics]
+quiz:
+  question: "A filter puts the user into a `ThreadLocal` at the start of each request but never calls `remove()`. The server uses a thread pool. What is the biggest risk?"
+  options:
+    - "None: a `ThreadLocal` clears itself when the request ends"
+    - "Only a small memory leak; data never leaks to other requests"
+    - "Requests get slower because a `ThreadLocal` locks its thread"
+    - "A later request on the same thread may see the previous user"
+  answer: 3
+  why: "Pool threads live long and are reused, so the `ThreadLocal` value is still there for the next request: data leaks and memory leaks. Always `remove()` in `finally`."
 ---
 
 ## Short answer

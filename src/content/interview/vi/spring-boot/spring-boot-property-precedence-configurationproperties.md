@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "`application.yml` trong jar đặt `app.timeout=5s`, nhưng app chạy với 30s. Container có biến môi trường `APP_TIMEOUT=30s`. Vì sao?"
+  options:
+    - "File trong jar luôn thắng, nên 30s phải đến từ chỗ khác"
+    - "Spring lấy giá trị lớn nhất trong các nguồn"
+    - "Biến môi trường chỉ đọc được qua `System.getenv`, không vào property"
+    - "Biến môi trường là nguồn cao hơn file trong jar nên ghi đè"
+  answer: 3
+  why: "Spring Boot gộp nhiều nguồn và nguồn cao thắng; file trong jar thấp nhất. `APP_TIMEOUT` được relaxed binding map sang `app.timeout`; kiểm bằng `/actuator/env/app.timeout`."
 ---
 
 ## Trả lời ngắn

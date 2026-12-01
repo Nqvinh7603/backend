@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]
 related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-hashmap-treeset]
+quiz:
+  question: "`new HashMap<>()` has a default capacity of 16 and load factor 0.75. When is the table resized?"
+  options:
+    - "On the first collision between two different keys"
+    - "At 16 entries, when every slot of the table is full"
+    - "When entries exceed 12, i.e. on the 13th entry"
+    - "Never; collisions just extend the bucket list"
+  answer: 2
+  why: "The threshold is 0.75 × 16 = 12; adding the 13th entry doubles the table to 32. The table does not wait until it is full, so buckets stay short."
 ---
 
 ## Short answer

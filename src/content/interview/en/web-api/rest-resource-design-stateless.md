@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [rest, api-design, stateless]
 posts: [thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-api-versioning-breaking-changes]
+quiz:
+  question: "A service keeps login sessions in a heap `HashMap` and runs 3 instances behind a load balancer. What is the problem?"
+  options:
+    - "None: REST statelessness just means not using a database"
+    - "It breaks statelessness: a request landing on another instance loses the session"
+    - "None, as long as URLs are plural nouns per REST style"
+    - "Only RAM cost, since the load balancer always sends a user to one instance"
+  answer: 1
+  why: "Stateless means each request carries what is needed and any instance can serve it. Using a database is still stateless because state is in shared storage; a session in one instance's heap is the violation."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]
 posts: [spring-cloud-config-discovery-gateway, reverse-proxy-nginx-routing]
 related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-proxy-vs-forward-proxy]
+quiz:
+  question: "Cần giới hạn mỗi API key 100 request/phút và chặn request thiếu token. Thành phần nào lo việc này?"
+  options:
+    - "API gateway: xác thực và rate limit theo client là việc của nó"
+    - "Load balancer L4, vì nó đứng ngoài cùng và thấy mọi request"
+    - "Load balancer, nhờ health check loại client gọi quá nhiều"
+    - "Không cần gì: thêm instance thì không cần rate limit nữa"
+  answer: 0
+  why: "Load balancer chỉ trả lời request tới instance nào; nó không hiểu token hay client. Xác thực và rate limit theo client là phần quản lý API của gateway, health check chỉ kiểm instance."
 ---
 
 ## Trả lời ngắn

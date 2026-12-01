@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [cap, consistency, distributed-systems]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [prioritize-nfr-wallet-vs-social-network, availability-99-5-to-99-95]
+quiz:
+  question: "During a network partition, what should the e-wallet balance debit flow do?"
+  options:
+    - "AP: every node accepts writes and syncs once the network heals"
+    - "Ignore the partition, since CAP lets you have C, A and P together"
+    - "AP like the feed, since availability always matters most"
+    - "CP: return an error rather than debit against a stale balance"
+  answer: 3
+  why: "Partitions will happen, so choose C or A per flow. A wrong wallet balance loses real money, so it is CP; a feed can be AP because seconds-old data does no harm."
 ---
 
 ## Short answer

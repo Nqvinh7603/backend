@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [rest, api-design, stateless]
 posts: [thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-api-versioning-breaking-changes]
+quiz:
+  question: "Service lưu session đăng nhập trong một `HashMap` ở heap, chạy 3 instance sau load balancer. Vấn đề là gì?"
+  options:
+    - "Không sao: REST stateless chỉ nghĩa là không dùng database"
+    - "Vi phạm stateless: request rơi sang instance khác là mất session"
+    - "Không sao, miễn URL là danh từ số nhiều đúng chuẩn REST"
+    - "Chỉ tốn RAM, vì load balancer luôn gửi một user về cùng instance"
+  answer: 1
+  why: "Stateless nghĩa là mỗi request mang đủ thông tin và instance nào xử lý cũng được. Có database vẫn stateless vì trạng thái ở storage chung; cái vi phạm là session nằm trong heap một instance."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, constructor, class]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-static-vs-instance-members, java-object-initialization-order]
+quiz:
+  question: "`class User { User(String name) { ... } }` và không có constructor nào khác. Gọi `new User()` thì sao?"
+  options:
+    - "Lỗi compile: khai báo constructor có tham số làm mất default constructor"
+    - "Chạy được, `name` được gán `null`"
+    - "Chạy được, vì compiler luôn thêm constructor không tham số"
+    - "Compile được nhưng ném `NoSuchMethodException` lúc chạy"
+  answer: 0
+  why: "Compiler chỉ thêm default constructor khi class không khai báo constructor nào. Đã khai báo `User(String)` thì `new User()` không tồn tại, lỗi ngay lúc compile."
 ---
 
 ## Trả lời ngắn

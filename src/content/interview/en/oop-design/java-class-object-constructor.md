@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, constructor, class]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-static-vs-instance-members, java-object-initialization-order]
+quiz:
+  question: "`class User { User(String name) { ... } }` with no other constructor. What does `new User()` do?"
+  options:
+    - "Compile error: declaring a constructor with parameters removes the default one"
+    - "It works, and `name` is set to `null`"
+    - "It works, because the compiler always adds a no-arg constructor"
+    - "It compiles but throws `NoSuchMethodException` at runtime"
+  answer: 0
+  why: "The compiler adds a default constructor only when the class declares none. Once `User(String)` exists, `new User()` does not, so it fails at compile time."
 ---
 
 ## Short answer

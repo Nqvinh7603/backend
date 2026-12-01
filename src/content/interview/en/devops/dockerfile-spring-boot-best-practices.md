@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, spring-boot, image]
 posts: [docker-cho-spring-boot]
 related: [container-vs-virtual-machine, ci-cd-pipeline-stages-spring-boot, jvm-container-crashloop-oomkilled-debug, dockerfile-basics-instructions]
+quiz:
+  question: "A Spring Boot image uses `ENTRYPOINT java -jar app.jar` (shell form). What happens when Kubernetes stops the pod?"
+  options:
+    - "SIGTERM never reaches the JVM (the shell is PID 1); it gets SIGKILLed later"
+    - "The container fails to start because Kubernetes forbids shell form"
+    - "The JVM receives SIGTERM twice and stops abruptly in the middle of requests"
+    - "Nothing: shell form and exec form handle signals exactly the same"
+  answer: 0
+  why: "Shell form runs through `/bin/sh` as PID 1, so SIGTERM never reaches the JVM, there is no graceful shutdown, and it is SIGKILLed after the grace period. Exec form makes the JVM PID 1 so it gets signals directly."
 ---
 
 ## Short answer

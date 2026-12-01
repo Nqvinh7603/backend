@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
 related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design, database-constraints-vs-app-validation, check-then-act-race-get-or-create]
+quiz:
+  question: "DTO có `@NotBlank @Email email`, service gọi `existsByEmail` trước khi lưu. Hai request cùng email đến đồng thời. Cái gì chặn trùng chắc chắn?"
+  options:
+    - "Constraint `UNIQUE` trong DB, lỗi vi phạm map thành `409`"
+    - "`@Valid` trên DTO, vì Bean Validation kiểm cả tính duy nhất"
+    - "`existsByEmail` trong service, vì nó chạy trước khi insert"
+    - "`@Transactional` trên method, vì nó cho các request chạy tuần tự"
+  answer: 0
+  why: "Bean Validation chỉ kiểm cú pháp; `existsByEmail` có race vì hai request cùng thấy chưa có. Chỉ `UNIQUE` của DB chặn nguyên tử, rồi map lỗi thành `409`."
 ---
 
 ## Trả lời ngắn

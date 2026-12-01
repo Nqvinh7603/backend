@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [refresh-token, jwt, token-rotation]
 posts: [refresh-token-xoay-vong-va-phan-quyen-spring, xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]
+quiz:
+  question: "Rotation is on: refresh token R1 was already exchanged for R2. Later the server receives R1 again. What should it do?"
+  options:
+    - "Issue new tokens, since R1 has not expired"
+    - "Reject R1 but keep R2 valid for the user"
+    - "Revoke the whole family, since two parties hold the token"
+    - "Return R2 again in case of a network retry"
+  answer: 2
+  why: "A used token coming back means theft, but the server cannot tell which party is real. Revoking the whole family forces a fresh login; rejecting only R1 lets a thief who may hold R2 keep going."
 ---
 
 ## Short answer

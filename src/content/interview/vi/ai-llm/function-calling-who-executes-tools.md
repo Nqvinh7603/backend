@@ -7,6 +7,15 @@ subtopic: basics
 tags: [tool-calling, function-calling, ai-agent, spring-ai]
 posts: [goi-tool-va-agent-trong-backend]
 related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-privilege, where-to-enforce-conventions-for-agents]
+quiz:
+  question: "Model trả về một `tool_calls` gọi `getWeather(city=Hanoi)`. Ai gọi API thời tiết?"
+  options:
+    - "Model, vì nó đã quyết định gọi tool và điền đủ tham số"
+    - "Code ứng dụng: chạy tool, gửi kết quả lại cho model"
+    - "Provider LLM tự gọi API thay ứng dụng ở phía server"
+    - "Không ai cả, model tự bịa kết quả thời tiết từ dữ liệu huấn luyện"
+  answer: 1
+  why: "Model chỉ đề xuất tên tool và tham số; ứng dụng quyết định có chạy không, chạy, rồi gửi kết quả lại. Vì vậy quyền, kiểm tham số và audit phải nằm trong code tool."
 ---
 
 ## Trả lời ngắn

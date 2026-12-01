@@ -7,6 +7,15 @@ subtopic: reflection-annotations
 tags: [annotation, annotation-processor, lombok]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "You write `@Audit` without `@Retention` and put it on a method, but the Spring aspect never sees it. Why?"
+  options:
+    - "The default is `CLASS`: kept in the `.class` but invisible to reflection"
+    - "The default is `SOURCE`: the annotation is dropped at compile time"
+    - "Spring only reads annotations that carry `@Inherited`"
+    - "Custom annotations need an annotation processor to work"
+  answer: 0
+  why: "The default retention is `CLASS`, not `SOURCE`; it is in the bytecode but runtime reflection cannot see it. Spring needs `@Retention(RUNTIME)`."
 ---
 
 ## Short answer

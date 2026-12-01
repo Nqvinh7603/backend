@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, performance, query-tuning]
 posts: [index-ben-trong-b-tree-clustered-heap, sql-chay-the-nao-va-execution-plan]
 related: [composite-index-leftmost-prefix, covering-index-and-scan-types, why-index-not-used-sargable-query, add-index-on-large-production-table]
+quiz:
+  question: "A hot query: `WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20`. Which index fits best?"
+  options:
+    - "`(created_at, tenant_id, status)`"
+    - "Three separate indexes on `tenant_id`, `status`, `created_at`"
+    - "`(tenant_id, status, created_at)`"
+    - "`(status, created_at, tenant_id)`"
+  answer: 2
+  why: "The standard order is equality columns first, sort column after: seek straight to `tenant_id` + `status`, read in `created_at` order and stop after 20 rows. Putting `created_at` first or in the middle means scanning rows of other tenants."
 ---
 
 ## Short answer

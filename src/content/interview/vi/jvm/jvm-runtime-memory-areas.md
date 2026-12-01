@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-references, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "Trên Java 17, `static List<User> cache = new ArrayList<>();`: biến static và list nằm ở đâu?"
+  options:
+    - "Trong PermGen, vùng dành cho static"
+    - "Trong metaspace, cùng chỗ với metadata class"
+    - "Cả hai trên heap; static field nằm cùng object `Class`"
+    - "Trên stack của thread đã nạp class, vì static sống cùng thread"
+  answer: 2
+  why: "Từ Java 7 static field chuyển vào heap (cùng object `Class`); metaspace chỉ chứa metadata class. PermGen đã bị bỏ từ Java 8."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, merge, rebase]
 posts: [git-branching-merge-rebase]
 related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflow]
+quiz:
+  question: "You rebased your own feature branch (pushed earlier) onto `main`. The push is now rejected. What is safe?"
+  options:
+    - "`git push --force` to overwrite the remote quickly"
+    - "`git pull` to merge the old version in, then push again"
+    - "`git push --force-with-lease` to that personal branch"
+    - "`git push --force` to `main` to sync the two branches"
+  answer: 2
+  why: "Rebase changes hashes, so you must force push; `--force-with-lease` refuses if the remote has commits you have not seen, so you do not wipe others' work. Plain `--force` overwrites regardless, and `pull` merges the old commits back in as duplicates."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [observability, opentelemetry, llm, token-usage]
 posts: [observability-cho-llm-call]
 related: [llm-cost-spike-investigation, llm-prompt-content-logging-pii, how-to-test-llm-output]
+quiz:
+  question: "Log chỉ có `POST /reply 200 4.2s`. Muốn biết request nào tốn 40.000 token, mỗi LLM call cần ghi thêm gì?"
+  options:
+    - "Toàn bộ prompt và câu trả lời, ghi thẳng vào log chung"
+    - "Chỉ cần tổng thời gian của request, vì token tỉ lệ thuận với thời gian"
+    - "`user_id` làm nhãn metric để tách chi phí token theo từng người dùng"
+    - "Token vào/ra/cache, model trả về, `finish_reason`, feature, prompt"
+  answer: 3
+  why: "Một request người dùng có thể gồm nhiều call, nên phải đo từng call theo token, model và nhãn nghiệp vụ. Nhãn metric phải ít giá trị (không `user_id`), và nội dung prompt không ghi tràn vào log chung."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]
 related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time-vs-legacy-date]
+quiz:
+  question: "Hai server ở Tokyo và New York gọi `Instant.now().getEpochSecond()` cùng một lúc. Kết quả thế nào?"
+  options:
+    - "Lệch nhau đúng bằng độ chênh múi giờ, tính bằng giây"
+    - "Như nhau: epoch là điểm tuyệt đối, timezone chỉ đổi cách hiển thị"
+    - "Như nhau chỉ khi cả hai máy đặt `TZ=UTC`"
+    - "Khác nhau vì mỗi máy tính từ nửa đêm giờ địa phương"
+  answer: 1
+  why: "Unix timestamp là số giây từ `1970-01-01T00:00:00Z`, như nhau ở mọi nơi. Timezone chỉ ảnh hưởng khi đổi thời điểm đó sang giờ đồng hồ để hiển thị."
 ---
 
 ## Trả lời ngắn

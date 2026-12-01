@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, arrays, list]
 posts: [mang-va-chuoi-java, java-collections-list-set-map]
 related: [arraylist-vs-linkedlist, java-collections-framework-overview, java-arrays-length-compare-copy, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "You need to hold 10 million measured `int` values in memory. Comparing `int[]` with `ArrayList<Integer>`, what is true?"
+  options:
+    - "Same thing: the JVM stores an `ArrayList<Integer>` as an `int` array"
+    - "`ArrayList<Integer>` uses far more memory because every number is boxed"
+    - "`int[]` is slower because arrays lack O(1) random access"
+    - "Use `ArrayList<int>`: it grows itself and is as compact as an array"
+  answer: 1
+  why: "`ArrayList` holds only objects, so each `int` becomes a separate `Integer` on the heap plus a reference. Java generics do not accept primitives, so `ArrayList<int>` does not compile."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partitions, capacity-planning]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-message-key-partitioning, kafka-consumer-lag-scaling, kafka-isr-high-watermark-durability]
+quiz:
+  question: "Mục tiêu 60 MB/s; một consumer xử lý được 5 MB/s, một partition ghi được 10 MB/s. Cần tối thiểu bao nhiêu partition, trước khi nhân hệ số tăng trưởng?"
+  options:
+    - "6, theo sức của một partition"
+    - "12, theo sức của một consumer"
+    - "60, mỗi MB/s một partition"
+    - "18, cộng cả hai con số 6 và 12"
+  answer: 1
+  why: "Lấy số lớn hơn giữa throughput / sức partition (6) và throughput / sức consumer (12), vì mỗi partition chỉ có một consumer trong group. Sau đó mới nhân hệ số tăng trưởng."
 ---
 
 ## Trả lời ngắn

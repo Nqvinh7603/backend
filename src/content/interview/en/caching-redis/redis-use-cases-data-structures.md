@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, data-structures]
 posts: [redis-cau-truc-du-lieu-thuc-te, redis-ben-trong-vi-sao-nhanh]
 related: [why-redis-single-threaded-fast, redis-queue-streams-vs-kafka, redis-counters-at-scale]
+quiz:
+  question: "You need a leaderboard of 10 million players, scores change constantly, and you must get one player's rank. Which data type fits best?"
+  options:
+    - "List, re-sorted after each score update"
+    - "Sorted set, with `ZADD` and `ZREVRANK`"
+    - "Hash, each field holding one player's score"
+    - "Set, since each player appears only once"
+  answer: 1
+  why: "A sorted set is a skiplist + hashtable, so score updates and rank lookups are both O(log N) on the server. Hashes and Sets have no order, and a List must re-sort the whole list."
 ---
 
 ## Short answer

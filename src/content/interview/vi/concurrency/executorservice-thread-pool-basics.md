@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]
 related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future, exception-in-executor-and-async-thread]
+quiz:
+  question: "`ThreadPoolExecutor` có core=2, max=10, queue giới hạn 100. Hai core thread đang bận và task thứ ba tới. Chuyện gì xảy ra?"
+  options:
+    - "Tạo thread thứ ba ngay vì chưa chạm max=10"
+    - "Task bị từ chối vì mọi core thread đều đang bận"
+    - "Task vào queue; chỉ khi queue đầy mới tạo thêm thread"
+    - "Thread gọi `execute()` tự chạy task đó luôn"
+  answer: 2
+  why: "Thứ tự là core → queue → max → reject: thread ngoài core chỉ được tạo khi queue đã đầy. Nhiều người tưởng pool tăng lên max trước rồi mới xếp hàng."
 ---
 
 ## Trả lời ngắn

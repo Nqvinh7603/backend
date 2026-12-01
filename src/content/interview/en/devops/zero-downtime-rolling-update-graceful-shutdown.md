@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [kubernetes, rolling-update, graceful-shutdown]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app, spring-boot-auto-configuration-va-vong-doi]
 related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-in-front-of-spring-boot, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "Every rolling deploy still shows a few 502s even with `server.shutdown=graceful`. What is the most commonly missing step?"
+  options:
+    - "The liveness probe is too loose, so new pods get traffic too early"
+    - "A `preStop` sleep so endpoints drop the pod before the JVM gets SIGTERM"
+    - "A PodDisruptionBudget, since it protects pods during a rollout"
+    - "Raise `maxUnavailable` so old pods shut down faster"
+  answer: 1
+  why: "Endpoints and load balancers update a few seconds late, so a terminating pod still gets requests; a `preStop` sleep waits for removal to finish. A PDB only applies to node drains, not to rollouts."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]
 related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, java-checked-vs-unchecked-exceptions, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "Method `@Transactional` ghi DB rồi ném `InsufficientFundsException extends Exception` (checked). Mặc định chuyện gì xảy ra?"
+  options:
+    - "Transaction rollback như với mọi exception khác"
+    - "Transaction vẫn commit, vì mặc định chỉ rollback với unchecked"
+    - "Spring tự bọc nó thành `RuntimeException` rồi rollback"
+    - "Lỗi compile vì method `@Transactional` không được ném checked"
+  answer: 1
+  why: "`@Transactional` mặc định chỉ rollback với unchecked exception và `Error`; checked exception vẫn commit. Đó là một lý do lỗi nghiệp vụ nên là unchecked."
 ---
 
 ## Trả lời ngắn

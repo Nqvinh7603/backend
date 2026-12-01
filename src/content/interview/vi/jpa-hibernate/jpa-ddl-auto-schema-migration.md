@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
+quiz:
+  question: "Dev đổi tên field `fullName` thành `displayName` trong entity, production để `ddl-auto=update`. Sau deploy chuyện gì xảy ra?"
+  options:
+    - "Hibernate đổi tên cột và giữ nguyên dữ liệu"
+    - "Hibernate xoá cột cũ và tạo cột mới rỗng"
+    - "App không khởi động vì schema lệch với entity"
+    - "Thêm cột `display_name` rỗng; cột cũ còn đó, dữ liệu không chuyển"
+  answer: 3
+  why: "`update` chỉ thêm, không đổi tên, không xoá, không migrate dữ liệu. Báo lỗi khi lệch là hành vi của `validate`; đổi tên cột phải đi qua migration Flyway/Liquibase."
 ---
 
 ## Trả lời ngắn

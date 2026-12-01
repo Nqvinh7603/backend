@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [error-handling, problem-details, api-design, security]
 posts: [xu-ly-loi-spring-boot, thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]
 related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor, http-status-codes-rest-api, bean-validation-request-dto]
+quiz:
+  question: "A mobile app must show a special message when an order fails for being out of stock. What should the client rely on in the error response?"
+  options:
+    - "Parsing the `message` string for the words out of stock"
+    - "Just status `409`, since the status tells every error apart"
+    - "A stable `code` field such as `ORDER_OUT_OF_STOCK`"
+    - "The stack trace in the body to see which exception was thrown"
+  answer: 2
+  why: "`code` is a stable machine-readable contract; `message` wording or language can change any time. One status like `409` covers many different errors, and stack traces are never returned to clients."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, branching, trunk-based]
 posts: [git-branching-merge-rebase, ci-cd-pipeline-cho-backend, git]
 related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-canary-deployment]
+quiz:
+  question: "A team runs a web service deployed many times a day, with only one version live. Which branching approach fits, and how is unfinished work handled?"
+  options:
+    - "Git Flow with `develop` and `release/*`, unfinished work on long branches"
+    - "One branch per feature living for weeks, merged once fully done"
+    - "Push straight to `main` without PRs to avoid conflicts"
+    - "Trunk-based: short branches merged into `main`, unfinished work behind flags"
+  answer: 3
+  why: "With only one live version, trunk-based fits: branches live hours to days, `main` is always deployable, unfinished work hides behind feature flags, and PR review still applies. Git Flow is only worth it when several released versions must be maintained."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
+quiz:
+  question: "Trong `class Box<T>`, viết `T item = new T();` thì sao, và thay bằng gì?"
+  options:
+    - "Chạy được vì JVM biết `T` lúc runtime"
+    - "Chạy được nếu mọi `T` dùng tới có constructor không tham số"
+    - "Biên dịch được nhưng ném `ClassCastException` lúc chạy"
+    - "Lỗi biên dịch vì `T` bị xoá; truyền `Supplier<T>` vào"
+  answer: 3
+  why: "Type erasure xoá type argument sau khi kiểm tra kiểu, nên lúc chạy không biết `T` là gì để `new`. Cần kiểu lúc chạy thì truyền `Supplier<T>` hoặc `Class<T>` vào."
 ---
 
 ## Trả lời ngắn

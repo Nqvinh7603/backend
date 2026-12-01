@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [scheduling, cron, scheduled]
 posts: [cron-job]
 related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quartz-shedlock]
+quiz:
+  question: "A job takes 8 seconds per run and uses `@Scheduled(fixedDelay = 10000)`. How far apart are two consecutive starts?"
+  options:
+    - "10 seconds, measured from the previous start"
+    - "2 seconds, the rest of the 10-second cycle"
+    - "8 seconds, it reruns as soon as the previous run ends"
+    - "18 seconds: it waits 10 seconds after the previous run ends"
+  answer: 3
+  why: "`fixedDelay` counts from when the previous run ended, so 8 + 10 = 18 seconds. 10 seconds is how `fixedRate` behaves, counting from the previous start."
 ---
 
 ## Short answer

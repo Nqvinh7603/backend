@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]
+quiz:
+  question: "In `WITH RECURSIVE`, what does the recursive part join with on each round, and when does it stop?"
+  options:
+    - "The whole accumulated result; it stops when it hits the depth limit"
+    - "The base table from scratch each round; it stops once the table is scanned"
+    - "The new rows from the previous round; it stops when a round yields no rows"
+    - "The anchor row every round; it stops when it meets a NULL `parent_id`"
+  answer: 2
+  why: "The anchor runs once, and the recursive part iterates only over the rows produced in the previous round, stopping when there are none. That is why cyclic data can loop forever and needs cycle protection and a depth limit."
 ---
 
 ## Short answer

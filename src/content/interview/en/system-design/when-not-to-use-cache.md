@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [cache, trade-off, consistency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [what-is-cache-where-to-cache, cache-db-consistency-race, cache-ttl-too-short-too-long, slow-service-optimization-order]
+quiz:
+  question: "When placing an order, the system needs the stock level to decide whether it can deduct. Where should it read that from?"
+  options:
+    - "From the cache, since stock is read very often"
+    - "From the source inside the transaction; the cache is for display only"
+    - "From a cache with a 1-second TTL, which is accurate enough"
+    - "From the CDN to take load off the DB"
+  answer: 1
+  why: "A decision that needs the latest data must read the source inside the transaction, since even a 1-second cache can be stale and oversell. The cache is still fine for the number shown on the product page."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, resources]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]
+quiz:
+  question: "In try-with-resources, the body throws `A` and then `close()` throws `B`. What does the caller get?"
+  options:
+    - "`B`, because `close()` runs last"
+    - "`B`, with `A` as suppressed"
+    - "Nothing; both are swallowed"
+    - "`A`, with `B` attached to it as suppressed"
+  answer: 3
+  why: "The body's exception is primary and the `close()` failure sits in `getSuppressed()`. It is the manual `finally` pattern that lets `B` hide the original `A`."
 ---
 
 ## Short answer

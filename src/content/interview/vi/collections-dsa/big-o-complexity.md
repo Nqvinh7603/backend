@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [big-o, complexity]
 posts: [thuat-toan-co-ban, cau-truc-du-lieu]
 related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
+quiz:
+  question: "`ArrayList.add()` thỉnh thoảng phải copy toàn bộ mảng khi đầy. Vì sao vẫn nói thêm vào cuối là O(1)?"
+  options:
+    - "Vì copy cả mảng chỉ là một lệnh CPU nên vẫn tốn O(1)"
+    - "Vì Big-O chỉ tính trường hợp tốt nhất, bỏ qua lần resize"
+    - "Vì JVM copy mảng ở thread nền, không tính vào thời gian"
+    - "Vì là O(1) khấu hao: chi phí copy chia đều cho cả chuỗi"
+  answer: 3
+  why: "Mảng giãn theo cấp số nhân nên tổng chi phí copy cho n lần thêm là O(n), trung bình O(1) mỗi lần. Từng lần resize riêng lẻ vẫn là O(n)."
 ---
 
 ## Trả lời ngắn

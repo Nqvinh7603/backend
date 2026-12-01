@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-performance]
+quiz:
+  question: "`users.stream().collect(Collectors.toMap(User::email, u -> u))` mà có hai user trùng email. Chuyện gì xảy ra?"
+  options:
+    - "Ném `IllegalStateException`, trừ khi truyền hàm merge"
+    - "Giữ phần tử sau cùng, vì bên trong ghi đè như `Map.put`"
+    - "Giữ phần tử đầu tiên, bỏ qua bản trùng"
+    - "Gom các phần tử trùng key vào một `List` cho key đó"
+  answer: 0
+  why: "`toMap` hai tham số không tự xử lý key trùng mà ném exception. Truyền tham số thứ ba, ví dụ `(a, b) -> a`; muốn gom thành list thì dùng `groupingBy`."
 ---
 
 ## Trả lời ngắn

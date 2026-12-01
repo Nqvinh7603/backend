@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-per-service, kafka-dual-write-outbox]
+quiz:
+  question: "You are extracting the payment module from a monolith with the strangler fig pattern. When and how should the data move?"
+  options:
+    - "Split the DB first, before moving any traffic"
+    - "Dual write in code: write both the old and new DB from the start"
+    - "Last: CDC, shadow reads, switch reads, then switch writes"
+    - "Share the old DB forever so nothing needs syncing"
+  answer: 2
+  why: "Data is the hardest part to roll back, so it moves last in verified steps: CDC, shadow reads, switch reads, then switch writes. Dual writes in code drift apart when one side fails."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: people
 tags: [mentoring, star, growth]
 posts: [mentoring-cho-senior-engineer]
 related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-technical-disagreement]
+quiz:
+  question: "Kể chuyện mentor, bạn chứng minh mentoring hiệu quả thế nào?"
+  options:
+    - "Kể số buổi 1:1 bạn đã dành cho người đó"
+    - "Nói người đó rất quý và cảm ơn bạn"
+    - "Liệt kê các tài liệu bạn đã gửi cho họ đọc"
+    - "Kết quả đo được: ít vòng review hơn, tự làm việc mới"
+  answer: 3
+  why: "Mentoring hiệu quả lộ ra ở kết quả của người được mentor: ít vòng review hơn, tự xử lý việc mới, sau bao lâu. Số buổi 1:1 hay tài liệu đã gửi chỉ đo công sức bỏ ra."
 ---
 
 ## Trả lời ngắn

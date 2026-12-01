@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [oauth2, oidc, pkce]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [sso-logout-account-linking, resource-server-jwt-validation-checklist, spa-token-storage-cookie-flags]
+quiz:
+  question: "An authorization code leaks through a log on the redirect. With PKCE, can whoever got the code exchange it for a token?"
+  options:
+    - "Yes, since the code is enough to call `/token`"
+    - "Yes, if they know the `code_challenge` sent at `/authorize`"
+    - "No, since they lack the original `code_verifier` matching the challenge"
+    - "No, since `state` binds the code to the session"
+  answer: 2
+  why: "The IdP only exchanges the code when `SHA256(code_verifier)` matches the `code_challenge`; the verifier stays on the client and never goes through the redirect. Knowing the challenge does not reveal the verifier, and `state` is for CSRF on the callback."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [cap, consistency, distributed-systems]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [prioritize-nfr-wallet-vs-social-network, availability-99-5-to-99-95]
+quiz:
+  question: "Khi có network partition, luồng trừ số dư ví điện tử nên chọn hành vi nào?"
+  options:
+    - "AP: node nào cũng nhận ghi, mạng lành thì đồng bộ lại"
+    - "Bỏ qua partition, vì CAP cho chọn đủ cả C, A lẫn P"
+    - "AP như feed, vì availability luôn quan trọng hơn hết"
+    - "CP: thà trả lỗi còn hơn trừ tiền dựa trên số dư cũ"
+  answer: 3
+  why: "Partition chắc chắn xảy ra, nên chọn C hay A theo từng luồng. Số dư ví sai là mất tiền thật, nên chọn CP; feed thì chấp nhận AP vì dữ liệu cũ vài giây không gây hại."
 ---
 
 ## Trả lời ngắn

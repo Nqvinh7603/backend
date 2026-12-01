@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, producer, acks, idempotence]
 posts: [kafka-vi-sao-nhanh-va-ben, kafka-dual-write-exactly-once-va-thu-tu, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-isr-high-watermark-durability, kafka-offset-commit-strategies, kafka-transactions-exactly-once]
+quiz:
+  question: "A producer sends a record, the broker writes it, but the ACK is lost on the network, so the producer retries. With `enable.idempotence=true`, what happens?"
+  options:
+    - "The record is written twice, consumers must filter it"
+    - "The producer reports an error and does not resend"
+    - "The broker writes the new copy and deletes the old one"
+    - "The broker sees the sequence already exists, drops the duplicate and still ACKs"
+  answer: 3
+  why: "The idempotent producer tags each batch with a producer id + sequence number, and the broker drops duplicates on retry. It is on by default since Kafka 3.0; it stops retry duplicates, not consumer reprocessing."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [orm, jdbc, hibernate]
 posts: [orm-va-jpa]
 related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-query-jpql-modifying]
+quiz:
+  question: "Câu nào mô tả đúng quan hệ giữa JPA, Hibernate và Spring Data JPA?"
+  options:
+    - "Hibernate là đặc tả, JPA là implementation của nó"
+    - "Spring Data JPA là implementation thay thế cho Hibernate"
+    - "JPA là spec, Hibernate implement nó, Spring Data JPA thêm repository"
+    - "JPA và Hibernate là hai tên của cùng một thư viện"
+  answer: 2
+  why: "JPA chỉ là API và annotation, Hibernate là implementation chạy thật, Spring Data JPA dựng repository trên JPA. Spring Data không thay Hibernate; nó vẫn cần một JPA provider."
 ---
 
 ## Trả lời ngắn

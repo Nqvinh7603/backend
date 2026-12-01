@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [cryptography, jwt, hashing]
 posts: [ma-hoa-hash-va-chu-ky-so, xac-thuc-session-cookie-va-jwt, spring-security-rest-jwt-resource-server]
 related: [hmac-vs-digital-signature, password-storage-bcrypt-argon2, resource-server-jwt-validation-checklist]
+quiz:
+  question: "Server phát JWT (HS256) có số CCCD của user trong payload. Ai đọc được số đó?"
+  options:
+    - "Bất kỳ ai cầm token, vì payload chỉ là Base64URL"
+    - "Chỉ server có secret, vì token đã được ký"
+    - "Không ai, vì HS256 mã hoá payload"
+    - "Chỉ client nào có public key của server"
+  answer: 0
+  why: "JWS chỉ ký, không mã hoá: chữ ký chống sửa, còn payload decode Base64URL là đọc được. Ký và mã hoá là hai việc khác nhau, nên đừng để dữ liệu nhạy cảm trong payload."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, producer, batching]
 posts: [kafka-producer-ben-trong, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-message-key-partitioning]
+quiz:
+  question: "`kafkaTemplate.send()` thường trả về ngay, nhưng khi mất kết nối tới cluster thì thread gọi bị treo khoảng 60 giây. Vì sao?"
+  options:
+    - "`send()` chặn tới `max.block.ms` khi chờ metadata hoặc buffer đầy"
+    - "`send()` luôn đồng bộ, chờ broker ACK từng record"
+    - "`linger.ms` mặc định là 60 giây trước khi gửi batch"
+    - "Sender thread chạy trên thread gọi nên bị chặn theo"
+  answer: 0
+  why: "`send()` bất đồng bộ nhưng vẫn chặn tới `max.block.ms` (mặc định 60 giây) khi chưa có metadata hoặc buffer đầy. `linger.ms` chỉ là vài ms chờ gom batch, còn sender thread chạy nền."
 ---
 
 ## Trả lời ngắn

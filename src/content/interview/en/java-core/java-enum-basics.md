@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [enum, types]
 posts: [enum-va-nested-class]
 related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals, enum-persistence-db-api]
+quiz:
+  question: "An enum has the constant `ACTIVE`. A request sends `active` and the code calls `Status.valueOf(\"active\")`. What happens?"
+  options:
+    - "It returns `Status.ACTIVE` because `valueOf` ignores case"
+    - "It returns `null` because no constant matches"
+    - "It throws `IllegalArgumentException`: normalize the string first"
+    - "It returns the enum's first constant as a default"
+  answer: 2
+  why: "`valueOf` matches the exact, case-sensitive name and throws otherwise. Normalize with `toUpperCase(Locale.ROOT)` or map by a `code`, and answer bad input with 400."
 ---
 
 ## Short answer

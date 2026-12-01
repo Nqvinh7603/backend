@@ -7,6 +7,15 @@ subtopic: redis-ops
 tags: [redis, latency, hot-key, big-key]
 posts: [su-co-cache-avalanche-breakdown-penetration, redis-ben-trong-vi-sao-nhanh]
 related: [why-redis-single-threaded-fast, multi-level-cache-local-redis, redis-counters-at-scale]
+quiz:
+  question: "A 6-master Redis Cluster has rising p99 because one key is read 200K times/second and only one node is overloaded. Does adding masters fix it?"
+  options:
+    - "Yes, because load is spread evenly onto the new node"
+    - "Yes, because Cluster splits a hot key across several slots"
+    - "No, because one key always lives in one slot on one node"
+    - "Yes, once resharding moves the hot key to a new node"
+  answer: 2
+  why: "The slot comes from the key name, so every read of that key goes to one node; resharding just moves the problem. Fix it with a few seconds of L1 local cache, key replication, or replica reads."
 ---
 
 ## Short answer

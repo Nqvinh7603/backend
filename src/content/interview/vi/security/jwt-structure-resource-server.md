@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter, spring-security-jwt-login-end-to-end]
+quiz:
+  question: "Resource server Spring chỉ cấu hình `issuer-uri`. Một token hợp lệ cùng IdP nhưng phát cho API khác được gửi tới. Chuyện gì xảy ra?"
+  options:
+    - "Token qua bước xác thực, vì chưa có gì kiểm `aud`"
+    - "Bị từ chối, vì `issuer-uri` tự kiểm luôn `aud`"
+    - "Bị từ chối, vì chữ ký chỉ hợp lệ cho một API"
+    - "Bị từ chối, vì mỗi API có JWKS với khoá riêng"
+  answer: 0
+  why: "`issuer-uri` chỉ tìm JWKS và kiểm `iss`; thiếu cấu hình `audiences` thì token phát cho API khác cùng IdP vẫn hợp lệ. Cùng IdP thì cùng khoá ký, nên chữ ký không phân biệt được API."
 ---
 
 ## Trả lời ngắn

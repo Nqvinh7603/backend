@@ -7,6 +7,15 @@ subtopic: people
 tags: [feedback, communication, mentoring]
 posts: [mentoring-cho-senior-engineer, code-review-bat-dong-va-review-mau]
 related: [handling-technical-disagreement, mentoring-story-star, code-review-what-to-look-for]
+quiz:
+  question: "A colleague keeps merging code without tests, causing production bugs. How does the page say to give feedback?"
+  options:
+    - "Raise it at standup so the whole team learns"
+    - "Go straight to the manager to handle it"
+    - "Say in general terms that they need to be more careful"
+    - "Talk privately and early using SBI, then ask their view"
+  answer: 3
+  why: "Give feedback privately, early and specifically with SBI (situation, behavior, impact), then ask for their view. Raising it at standup is public criticism; vague advice names no behavior to change."
 ---
 
 ## Short answer

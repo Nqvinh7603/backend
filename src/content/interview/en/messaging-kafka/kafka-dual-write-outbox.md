@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [outbox, dual-write, cdc]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, message-broker-va-cach-chon, distributed-transaction-saga-2pc-outbox]
 related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-ordering-guarantees]
+quiz:
+  question: "Inside a `@Transactional` method a service calls `orderRepo.save()` then `kafkaTemplate.send()`; the DB commit then fails. What can the result be?"
+  options:
+    - "The event is on Kafka while the order is rolled back"
+    - "Kafka cancels the event because the DB transaction rolled back"
+    - "Nothing, `@Transactional` covers Kafka by default"
+    - "The event waits in the buffer until the DB commits"
+  answer: 0
+  why: "The DB and Kafka share no transaction, so a sent event is not recalled when the DB rolls back. An outbox writes the event to a table in the same transaction as the order and publishes later, so the two cannot diverge."
 ---
 
 ## Short answer

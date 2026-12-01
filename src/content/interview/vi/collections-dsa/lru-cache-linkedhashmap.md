@@ -7,6 +7,15 @@ subtopic: design-problems
 tags: [cache, lru, linkedhashmap]
 posts: [java-collections-ben-trong-jdk]
 related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-internals]
+quiz:
+  question: "Làm LRU cache sức chứa cố định bằng `LinkedHashMap`. Cần cấu hình gì?"
+  options:
+    - "Không cần gì: `LinkedHashMap` mặc định đã tự bỏ phần tử cũ nhất"
+    - "Đặt `initialCapacity` bằng sức chứa để map không lớn quá mức đó"
+    - "`accessOrder = true`, `removeEldestEntry` trả `size() > capacity`"
+    - "Bọc bằng `Collections.synchronizedMap` để nó tự giới hạn kích thước"
+  answer: 2
+  why: "`accessOrder = true` đưa phần tử vừa đọc về cuối, còn `removeEldestEntry` bỏ phần tử ít dùng nhất khi vượt sức chứa. `initialCapacity` chỉ là kích thước ban đầu, map vẫn giãn tiếp."
 ---
 
 ## Trả lời ngắn

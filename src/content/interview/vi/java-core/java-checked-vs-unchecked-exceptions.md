@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, error-handling]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions, java-exception-performance-cost]
+quiz:
+  question: "Method gọi `Files.readString(path)` (khai báo ném `IOException`) mà không `try`/`catch`, cũng không `throws`. Kết quả?"
+  options:
+    - "Lỗi biên dịch: `IOException` là checked, phải catch hoặc khai báo"
+    - "Biên dịch được, chỉ lỗi khi file không tồn tại"
+    - "Biên dịch được vì `IOException` kế thừa `RuntimeException`"
+    - "Chỉ là warning, JVM tự bọc nó thành `RuntimeException`"
+  answer: 0
+  why: "Checked exception bị compiler ép xử lý: catch hoặc khai báo `throws`. `IOException` kế thừa `Exception`, không phải `RuntimeException`, nên không được bỏ qua."
 ---
 
 ## Trả lời ngắn

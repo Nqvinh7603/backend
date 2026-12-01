@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, performance]
 posts: [exception-trong-java]
 related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-thread, jit-compilation-and-jvm-warmup]
+quiz:
+  question: "Trên hot path, phần nào của exception tốn chi phí nhất?"
+  options:
+    - "Bước vào khối `try`, vì JVM phải ghi lại trạng thái mỗi lần"
+    - "Khai báo `throws` trong chữ ký method"
+    - "Khối `catch` rỗng, vì nó làm JIT ngừng tối ưu cả method"
+    - "Tạo exception: constructor gọi `fillInStackTrace()`"
+  answer: 3
+  why: "Khối `try` không ném thì gần như miễn phí; chi phí nằm ở lúc tạo exception (chụp stack trace) và lúc log. Lỗi nghiệp vụ tần suất cao có thể tắt stack trace."
 ---
 
 ## Trả lời ngắn

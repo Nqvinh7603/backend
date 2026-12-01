@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-as-judge, llm-evaluation, bias, calibration]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, prompt-regression-ci-gate-and-model-alias, llm-prompt-content-logging-pii]
+quiz:
+  question: "Bạn muốn dùng LLM-as-judge làm cổng merge. Bước nào phải làm trước khi tin nó?"
+  options:
+    - "Dùng cùng model sinh câu trả lời làm judge để chấm nhất quán"
+    - "Cho người gán nhãn 50–100 câu và so độ khớp với judge"
+    - "Cho judge chấm thang 1–10 để có nhiều sắc thái hơn"
+    - "Dùng alias model mới nhất cho judge để luôn có bản tốt nhất"
+  answer: 1
+  why: "Judge chỉ đáng tin sau khi hiệu chỉnh với nhãn người (khớp dưới khoảng 80% thì sửa rubric). Cùng họ model dễ thiên vị câu của chính nó, và phải ghim phiên bản judge chứ không dùng alias."
 ---
 
 ## Trả lời ngắn

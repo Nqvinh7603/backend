@@ -7,6 +7,15 @@ subtopic: redis-ops
 tags: [redis, replication, sentinel, cluster]
 posts: [redis-persistence-replication-cluster]
 related: [redis-persistence-rdb-aof, redis-lock-fencing-token, redis-latency-hot-key-big-key]
+quiz:
+  question: "Master nhận `SET`, trả OK, rồi chết trước khi replica nhận lệnh đó. Sentinel promote replica. Lệnh ghi đó thế nào?"
+  options:
+    - "Được giữ, vì master chỉ trả OK khi replica đã nhận"
+    - "Sentinel phát lại lệnh từ log của nó lên master mới"
+    - "Client tự gửi lại vì nhận được lỗi `MOVED`"
+    - "Mất, vì replication của Redis là bất đồng bộ"
+  answer: 3
+  why: "Master trả OK trước khi replica nhận, nên failover có thể mất ghi cuối. Sentinel chỉ giám sát và promote, không lưu dữ liệu; `MOVED` là chuyện slot của Cluster."
 ---
 
 ## Trả lời ngắn

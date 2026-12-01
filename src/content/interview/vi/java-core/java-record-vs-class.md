@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [record, java-17, jpa]
 posts: [java-17-21-record-sealed-pattern-matching]
 related: [sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
+quiz:
+  question: "Vì sao không nên dùng record làm JPA entity?"
+  options:
+    - "Record không tự sinh `equals`/`hashCode`, nên Hibernate so sai entity"
+    - "Record không chứa được field kiểu `String` hay `List`"
+    - "Record chỉ có từ Java 21, nên Hibernate 6 chưa hỗ trợ"
+    - "Record `final`, bất biến, thiếu no-arg constructor mà Hibernate cần"
+  answer: 3
+  why: "Record là class `final`, field `final`, không có no-arg constructor, trái với cách Hibernate tạo proxy và cập nhật trạng thái. Record vẫn rất hợp cho DTO và projection."
 ---
 
 ## Trả lời ngắn

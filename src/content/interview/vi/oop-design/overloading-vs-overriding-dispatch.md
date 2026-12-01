@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, polymorphism, jvm]
 posts: [ke-thua-dong-goi-va-da-hinh]
 related: [oop-four-pillars-java, liskov-substitution-principle]
+quiz:
+  question: "Có `void f(Object o)` và `void f(String s)`. Với `String s = readName(); Object x = s; f(x);`, bản nào được gọi?"
+  options:
+    - "`f(String)`, vì object thực tế là `String`"
+    - "`f(Object)`, vì overload chọn theo kiểu khai báo lúc compile"
+    - "Lỗi compile vì lời gọi mơ hồ giữa hai bản"
+    - "Tuỳ JVM, vì overload được chọn lúc runtime"
+  answer: 1
+  why: "Overload được compiler chọn lúc compile theo kiểu khai báo của đối số (`Object`). Chọn theo kiểu thực tế lúc runtime là của overriding, không phải overloading."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, sql-injection, jdbc]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [owasp-top-10-spring-boot, xss-vs-csrf-and-csp]
+quiz:
+  question: "Code đã dùng `PreparedStatement` cho mọi giá trị, nhưng `ORDER BY` lấy thẳng tên cột từ query param `sort`. Cách an toàn là gì?"
+  options:
+    - "So `sort` với whitelist các tên cột cho phép"
+    - "Bind `sort` bằng `setString` như mọi tham số khác"
+    - "Escape dấu nháy trong `sort` là đủ"
+    - "Không cần làm gì, `PreparedStatement` đã che hết"
+  answer: 0
+  why: "Tham số chỉ bind được giá trị, không bind được tên cột hay hướng sắp xếp; bind vào thì DB coi là hằng chuỗi. Phần không bind được phải whitelist, escape thủ công thì dễ sót."
 ---
 
 ## Trả lời ngắn

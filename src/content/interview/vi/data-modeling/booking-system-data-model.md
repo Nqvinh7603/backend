@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homestay-booking-prevent-double-booking, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "Khách đặt phòng giá 1.000.000đ; tuần sau khách sạn tăng giá lên 1.200.000đ. Booking nên hiển thị giá nào, lưu thế nào?"
+  options:
+    - "1.200.000đ: join sang bảng giá hiện tại để dữ liệu luôn mới"
+    - "1.000.000đ, tính lại từ bảng giá hiện tại trừ phần chênh lệch"
+    - "1.200.000đ, trigger cập nhật mọi booking mỗi khi giá đổi"
+    - "1.000.000đ: booking lưu snapshot giá lúc đặt ngay trên dòng booking"
+  answer: 3
+  why: "Giá lúc đặt là sự thật lịch sử của booking, phải snapshot lại. Join sang giá hiện tại làm hoá đơn cũ đổi theo mỗi lần khách sạn chỉnh giá."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: incidents
 tags: [incident, on-call, rollback]
 posts: [xu-ly-su-co-va-postmortem]
 related: [blameless-postmortem-action-items, deadline-pressure-estimate-communication]
+quiz:
+  question: "Tỉ lệ 5xx tăng vọt 10 phút sau một lần deploy (không có migration). Việc nên làm trước tiên?"
+  options:
+    - "Đọc log tìm root cause trước khi đụng vào gì"
+    - "Rollback, xác nhận 5xx giảm trên metric, điều tra sau"
+    - "Viết hotfix rồi deploy tiếp lên trên bản lỗi"
+    - "Chờ xem lỗi có tự hết không rồi mới báo ai"
+  answer: 1
+  why: "Khôi phục dịch vụ trước, hiểu nguyên nhân sau: có thay đổi gần đây và rollback an toàn thì rollback. Đi tìm root cause trước để người dùng chịu lỗi lâu hơn."
 ---
 
 ## Trả lời ngắn

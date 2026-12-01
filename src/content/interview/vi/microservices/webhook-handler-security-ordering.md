@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]
 related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter, webhook-replay-protection-secret-rotation]
+quiz:
+  question: "Webhook `payment.succeeded` tới sau `payment.refunded` của cùng giao dịch. Handler nên làm gì?"
+  options:
+    - "Áp theo thứ tự nhận, nên đơn quay về trạng thái đã thanh toán"
+    - "Trả 500 để nhà cung cấp gửi lại cho đúng thứ tự"
+    - "Xoá event refunded rồi áp lại cả hai theo timestamp"
+    - "UPDATE có điều kiện chỉ đi tiến; event cũ không kéo lùi được"
+  answer: 3
+  why: "Webhook có thể lệch thứ tự, nên state machine chỉ cho đi tiến bằng UPDATE có điều kiện; event lệch thì hỏi lại nhà cung cấp. Trả 500 không làm họ gửi đúng thứ tự, chỉ gây gửi lại vô ích."
 ---
 
 ## Trả lời ngắn

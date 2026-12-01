@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, dockerfile, image]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, docker-image-container-registry, container-vs-virtual-machine]
+quiz:
+  question: "A Dockerfile has `COPY . .` before the Maven dependency download step. Changing one line of code re-downloads every library. How do you fix it?"
+  options:
+    - "Change `COPY` to `ADD`, because `ADD` caches better"
+    - "Merge every instruction into a single `RUN` so there is one layer"
+    - "Copy `pom.xml` and fetch dependencies first, then `COPY` the code"
+    - "Move the library download into `CMD` so it runs at start"
+  answer: 2
+  why: "When an instruction changes, it and every instruction after it rerun, so what changes often (code) goes after the dependency step. Moving it to `CMD` re-downloads on every container start, which is worse."
 ---
 
 ## Short answer

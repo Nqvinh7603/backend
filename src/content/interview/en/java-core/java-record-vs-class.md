@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [record, java-17, jpa]
 posts: [java-17-21-record-sealed-pattern-matching]
 related: [sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
+quiz:
+  question: "Why should a record not be used as a JPA entity?"
+  options:
+    - "Records do not generate `equals`/`hashCode`, so Hibernate mixes up entities"
+    - "Records cannot hold `String` or `List` fields"
+    - "Records only exist since Java 21, so Hibernate 6 cannot handle them"
+    - "Records are `final`, immutable and lack the no-arg constructor Hibernate needs"
+  answer: 3
+  why: "A record is a `final` class with `final` fields and no no-arg constructor, which clashes with how Hibernate builds proxies and updates state. Records still fit DTOs and projections well."
 ---
 
 ## Short answer

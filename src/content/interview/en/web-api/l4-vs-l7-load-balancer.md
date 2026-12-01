@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [load-balancer, networking, grpc, kubernetes]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, giao-tiep-dong-bo-rest-grpc-http2]
 related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-handshake]
+quiz:
+  question: "You scale a gRPC service from 3 to 6 pods behind an L4 load balancer (kube-proxy), but the new pods get almost no requests. Why?"
+  options:
+    - "L4 reads gRPC headers and deliberately keeps requests on warm-cache pods"
+    - "gRPC sends requests over a long-lived HTTP/2 connection; L4 only balances when connections open"
+    - "gRPC runs over UDP, so the load balancer cannot spread it"
+    - "HTTP/2 limits each client to calling at most 3 servers"
+  answer: 1
+  why: "L4 balances per connection and never sees individual requests; gRPC clients keep their old connections, so every request still hits old pods. Fix with client-side LB, an L7 proxy or `MAX_CONNECTION_AGE`."
 ---
 
 ## Short answer

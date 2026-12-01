@@ -7,6 +7,15 @@ subtopic: performance-upgrades
 tags: [stream, performance, parallel]
 posts: [lambda-va-stream-api]
 related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap]
+quiz:
+  question: "In a web server, an endpoint uses `parallelStream()` to make an HTTP call to another service per element. What is the problem?"
+  options:
+    - "None: each request gets its own pool for parallel streams"
+    - "Parallel streams run on virtual threads, so nothing blocks"
+    - "Blocking calls tie up the JVM-wide shared `commonPool()`"
+    - "A runtime error, because streams do not allow I/O calls"
+  answer: 2
+  why: "Parallel streams run on the JVM-wide `commonPool()` with about cores - 1 threads; blocking I/O there stalls everything else that uses the pool. For parallel I/O use a bounded executor or virtual threads."
 ---
 
 ## Short answer

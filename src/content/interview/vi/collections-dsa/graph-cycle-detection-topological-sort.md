@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [graph, topological-sort, dfs]
 posts: [do-thi-va-quy-hoach-dong]
 related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]
+quiz:
+  question: "Chạy thuật toán Kahn trên đồ thị phụ thuộc giữa các migration. Hết đỉnh in-degree 0 mà vẫn còn đỉnh chưa lấy. Điều đó nghĩa là gì?"
+  options:
+    - "Đồ thị có chu trình: các đỉnh còn lại phụ thuộc vòng"
+    - "Đồ thị không liên thông, phải chạy lại từ đỉnh khác"
+    - "Thứ tự topo đã xong, các đỉnh còn lại chạy cuối cùng"
+    - "Thuật toán sai, vì Kahn chỉ chạy được trên cây"
+  answer: 0
+  why: "Đỉnh nằm trong chu trình luôn còn cạnh vào từ nhau nên in-degree không bao giờ về 0. Đồ thị không liên thông vẫn chạy bình thường, vì Kahn bắt đầu từ mọi đỉnh in-degree 0."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [innodb, locking, mysql]
 posts: [innodb-lock-va-data-locks]
 related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]
+quiz:
+  question: "InnoDB, REPEATABLE READ: A đã `SELECT ... FOR UPDATE` dòng `id = 1` và chưa commit. B chạy `SELECT * FROM t WHERE id = 1` (không khoá). B thế nào?"
+  options:
+    - "B chờ tới khi A commit"
+    - "B bị lỗi lock wait timeout ngay"
+    - "B đọc được giá trị A đang sửa dở"
+    - "B đọc ngay từ snapshot MVCC, không chờ khoá"
+  answer: 3
+  why: "SELECT thường là đọc snapshot qua MVCC, không lấy khoá nên không bị khoá X chặn (trừ ở SERIALIZABLE). Nó cũng không thấy thay đổi chưa commit của A, nên không phải dirty read."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]
 related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashmap-treeset]
+quiz:
+  question: "Comparator `(a, b) -> a - b` trên `Integer` sắp sai khi nào?"
+  options:
+    - "Không bao giờ, đây là cách viết chuẩn"
+    - "Khi list có các phần tử trùng nhau"
+    - "Khi hiệu tràn `int`, ví dụ so số âm lớn với số dương lớn"
+    - "Khi list hơn 32 phần tử và TimSort chuyển sang merge"
+  answer: 2
+  why: "`a - b` có thể vượt phạm vi `int` và đổi dấu, làm thứ tự sai hoặc vi phạm contract. Dùng `Integer.compare` hoặc `Comparator.naturalOrder()`; phần tử trùng thì `a - b` vẫn trả 0 đúng."
 ---
 
 ## Trả lời ngắn

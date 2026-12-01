@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http2, http3, performance, protocol]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-calling-https-url]
+quiz:
+  question: "HTTP/2 multiplex nhiều stream trên một TCP connection. Khi mạng mất một gói TCP, chuyện gì xảy ra?"
+  options:
+    - "Mọi stream cùng chờ gói đó (HOL ở tầng TCP); HTTP/3 trên QUIC tránh được"
+    - "Chỉ stream chứa gói bị mất phải chờ, các stream khác chạy tiếp"
+    - "Browser tự mở thêm 6 connection để bù cho stream bị chậm"
+    - "Gói mất bị bỏ qua, vì HTTP/2 chạy trên UDP"
+  answer: 0
+  why: "TCP giao dữ liệu theo đúng thứ tự, nên một gói mất chặn mọi stream phía sau dù không liên quan. QUIC xử lý mất gói theo từng stream, nên HTTP/3 bỏ được HOL ở tầng này."
 ---
 
 ## Trả lời ngắn

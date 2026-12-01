@@ -7,6 +7,15 @@ subtopic: approach
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]
 related: [functional-vs-non-functional-requirements, cap-theorem-in-system-design, design-e-wallet-money-transfer]
+quiz:
+  question: "Phỏng vấn thiết kế ví điện tử. NFR nào xếp trên cùng?"
+  options:
+    - "Latency thấp nhất có thể, kể cả phải đọc số dư từ cache"
+    - "Availability trên hết, chấp nhận eventual consistency như mạng xã hội"
+    - "Chi phí hạ tầng thấp nhất, vì ví có ít request"
+    - "Correctness và durability: thà từ chối còn hơn ghi sai"
+  answer: 3
+  why: "Hỏi sai cái gì thì đắt nhất: với ví, ghi sai hay mất một giao dịch là mất tiền thật. Availability trên hết là thứ tự của mạng xã hội, nơi feed cũ vài giây không gây hại."
 ---
 
 ## Trả lời ngắn
