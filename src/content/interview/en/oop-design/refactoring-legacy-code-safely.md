@@ -2,7 +2,7 @@
 title: "How do you safely refactor legacy code with no tests, and when should you not refactor?"
 level: senior
 access: pro
-order: 540
+order: 640
 subtopic: clean-code
 tags: [refactoring, legacy-code, testing]
 posts: [clean-code-loi-boundary-va-refactor, design-pattern-qua-refactor, clean-code-dat-ten-ham-va-luong-dieu-khien]

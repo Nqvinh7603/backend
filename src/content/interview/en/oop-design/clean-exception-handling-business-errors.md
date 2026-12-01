@@ -2,7 +2,7 @@
 title: "How do you handle errors cleanly: checked or unchecked for business errors, and why never swallow exceptions?"
 level: mid
 access: pro
-order: 530
+order: 630
 subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]

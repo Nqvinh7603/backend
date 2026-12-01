@@ -2,7 +2,7 @@
 title: "What is layered architecture? Package by layer or by feature?"
 level: junior
 access: free
-order: 610
+order: 710
 subtopic: architecture
 tags: [architecture, layered, dto]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]

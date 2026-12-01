@@ -2,7 +2,7 @@
 title: "How do you keep architecture rules intact as the team grows, and how does Conway's law come into play?"
 level: senior
 access: pro
-order: 640
+order: 740
 subtopic: architecture
 tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]

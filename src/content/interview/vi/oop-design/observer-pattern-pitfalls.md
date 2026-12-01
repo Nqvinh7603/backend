@@ -2,8 +2,8 @@
 title: "Observer pattern giải quyết vấn đề gì? Viết publisher cần tránh những bẫy nào?"
 level: mid
 access: pro
-order: 450
-subtopic: structural-behavioral-patterns
+order: 560
+subtopic: behavioral-patterns
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]
 related: [spring-eventlistener-vs-transactional, java-object-initialization-order]

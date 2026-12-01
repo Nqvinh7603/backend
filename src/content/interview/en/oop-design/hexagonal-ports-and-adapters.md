@@ -2,7 +2,7 @@
 title: "What is hexagonal architecture (ports and adapters), and what fundamentally separates onion/clean from layered?"
 level: mid
 access: free
-order: 620
+order: 720
 subtopic: architecture
 tags: [architecture, hexagonal, clean-architecture]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
