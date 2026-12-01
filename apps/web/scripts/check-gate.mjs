@@ -88,7 +88,7 @@ function gatedPrefixes() {
 // Các trang cụ thể dưới mỗi tiền tố: chính tiền tố, các trang con đặt tên cố định (Ôn lại, Phỏng vấn thử, /me/saved…),
 // rồi vài trang mẫu đã prerender trong .next ở mỗi tầng (chương sách, bài tập, luồng mô phỏng, chủ đề → bộ → câu phỏng vấn).
 // Lấy mẫu chứ không lấy hết: /interview có hàng trăm trang câu hỏi, mỗi trang thử hàng trăm biến thể URL.
-const NAMED_PAGES = ["/interview/review/", "/interview/mock/", "/me/saved/"];
+const NAMED_PAGES = ["/interview/skim/", "/interview/review/", "/interview/mock/", "/me/saved/"];
 const SAMPLES_PER_LEVEL = 2;
 
 function prerendered(dir) {

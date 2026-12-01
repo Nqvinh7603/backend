@@ -3,12 +3,12 @@ import { PageHeader } from "@/components/page-header";
 import { localePath, type Locale } from "@/lib/i18n";
 import { interviewStrings } from "./strings";
 
-export type InterviewTab = "topics" | "review" | "mock";
+export type InterviewTab = "topics" | "skim" | "review" | "mock";
 
-// Ba chế độ của Phỏng vấn (Chủ đề / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
+// Bốn chế độ của Phỏng vấn (Chủ đề / Lướt nhanh / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
 export function InterviewTabs({ locale, active, className }: { locale: Locale; active: InterviewTab; className?: string }) {
   const text = interviewStrings(locale).hub;
-  const paths: Record<InterviewTab, string> = { topics: "/interview/", review: "/interview/review/", mock: "/interview/mock/" };
+  const paths: Record<InterviewTab, string> = { topics: "/interview/", skim: "/interview/skim/", review: "/interview/review/", mock: "/interview/mock/" };
   return (
     <LinkTabs
       className={className}
@@ -18,7 +18,7 @@ export function InterviewTabs({ locale, active, className }: { locale: Locale; a
   );
 }
 
-// Đầu chung của Ôn lại và Phỏng vấn thử: tên mục, một câu, ba chế độ.
+// Đầu chung của Lướt nhanh, Ôn lại và Phỏng vấn thử: tên mục, một câu, các chế độ.
 export function InterviewHeader({ locale, active, lead }: { locale: Locale; active: InterviewTab; lead?: string }) {
   const text = interviewStrings(locale).hub;
   return (
