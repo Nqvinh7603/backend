@@ -11,7 +11,21 @@ related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, 
 
 ## Trả lời ngắn
 
-`@Scheduled` thuần chạy trên **mọi instance**, nên job chạy N lần. **ShedLock** dùng một bảng khoá để job cố định chỉ chạy trên một instance; **Quartz cluster** cho lịch động, misfire và chạy bù, phối hợp qua khoá dòng trong DB; **Kubernetes CronJob** cho job là tiến trình độc lập chạy xong thì thoát. Dù chọn gì, job **vẫn phải idempotent**.
+`@Scheduled` thuần chạy trên **mọi instance**, nên job chạy N lần. Job cố định dùng **ShedLock**, lịch động và chạy bù dùng **Quartz cluster**, tiến trình độc lập dùng **Kubernetes CronJob**; chọn gì thì job **vẫn phải idempotent**.
+
+```mermaid
+flowchart TD
+  A["@Scheduled: chạy N lần"] --> B["Job kiểu gì?"]
+  B -->|"lịch cố định"| S["ShedLock: một bảng khoá"]
+  B -->|"lịch động, chạy bù"| Q["Quartz cluster"]
+  B -->|"tiến trình riêng"| K["Kubernetes CronJob"]
+```
+
+**3 ý phải nói:**
+
+1. **ShedLock**: `lockAtMostFor` phải **lớn hơn thời gian chạy dài nhất**, nếu không khoá hết hạn và instance khác chạy chồng.
+2. **Quartz cluster** phối hợp bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`; cần `isClustered=true` và **đồng hồ đồng bộ**.
+3. Khoá hết hạn, GC pause, node chết vẫn có thể gây chạy hai lần: job **phải idempotent**.
 
 ## 1. Ba lựa chọn so với nhau thế nào?
 
@@ -46,13 +60,6 @@ public void queryPendingPayments() { ... }
 
 - `@DisallowConcurrentExecution` cấm chồng lần chạy của **cùng `JobKey`** (có hiệu lực giữa các node); hai JobDetail cùng class vẫn chạy song song.
 - **Misfire**: lỡ giờ quá `misfireThreshold` (mặc định **60 giây**); chọn instruction theo nghiệp vụ: chạy bù một lần, bỏ qua, chạy bù tất cả.
-
-## Tóm tắt
-
-- `@Scheduled` thuần chạy N lần trên N instance.
-- ShedLock cho job cố định; Quartz cho lịch động và misfire; CronJob cho tiến trình riêng.
-- Quartz cluster phối hợp bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`.
-- Job vẫn phải idempotent.
 
 ## Câu hỏi nối tiếp
 

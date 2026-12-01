@@ -11,7 +11,21 @@ related: [agent-tool-authorization-least-privilege]
 
 ## Short answer
 
-**Prompt injection** is when text fed to a model (typed by the user, or in an email, web page or document the model reads) **contains instructions and the model follows them** instead of yours. SQL injection is stoppable because **prepared statements fully separate the command from the data**; with LLMs, the system prompt, the question and external content are all **tokens in one sequence**, with no absolute separation. It's **LLM01** in the OWASP Top 10 for LLMs (2026 edition).
+**Prompt injection** is when text fed to the model **contains instructions and the model follows them** instead of yours. It can't be stopped at the root because instructions and data are **tokens in one sequence**; there's no "prepared statement" for an LLM.
+
+```mermaid
+flowchart TD
+  A["Your instructions"] --> P["One token sequence"]
+  B["Email, web, PDF<br/>with planted instructions"] --> P
+  P --> M["Model can't separate them"]
+  M --> T["Tools run as the user,<br/>server checks"]
+```
+
+**3 points to say:**
+
+1. **Indirect** injection (instructions hidden in email, a PDF in RAG, tool results) is **more dangerous** than direct; it's **LLM01** in the OWASP Top 10 for LLMs.
+2. Filters, warnings and classifiers **only lower the rate**; defend by design: **user's permissions**, **human confirmation** for irreversible actions, **output treated as untrusted data**.
+3. Serious leaks need all three: **private data + untrusted content + an outbound channel**; **break one and you block it**.
 
 ## 1. What forms does it take?
 
@@ -43,13 +57,6 @@ When all **three** are present:
 | An outbound channel | Image URLs, links, network tools |
 
 **Break any one and it's blocked.**
-
-## Summary
-
-- Foreign text carries instructions, the model follows them.
-- No way to separate command and data like a prepared statement.
-- Indirect is more dangerous than direct.
-- Defend by design: user permissions, confirmation, untrusted output, cut outbound channels.
 
 ## Follow-up questions
 

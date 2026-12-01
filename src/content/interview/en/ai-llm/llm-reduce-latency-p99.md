@@ -11,7 +11,22 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybr
 
 ## Short answer
 
-**Latency ≈ time to first token + output tokens × time per token.** Output tokens are **generated sequentially**, so **fewer output tokens** is the clearest lever (short instructions, token limits, a lean schema). Then: **streaming** so the first words arrive early, **prompt caching** to cut time to first token on long prompts, **fewer input tokens**, and **a smaller model** for narrow tasks if quality holds.
+**Latency ≈ time to first token + output tokens × time per token.** Output tokens are **generated sequentially**, so **cutting output tokens** is the clearest lever.
+
+```mermaid
+flowchart TD
+  A["High p99"] --> B["Split first token<br/>from generation time"]
+  B -->|"slow generation"| C["Fewer output tokens, stream"]
+  B -->|"slow first token"| D["Prompt cache,<br/>fewer input tokens"]
+  C --> E["Still over 30 s?"]
+  E -->|"yes"| F["Make it an async job"]
+```
+
+**3 points to say:**
+
+1. **Cut output tokens** (ask for brevity, cap tokens, lean schema): 1,000 tokens at 50 tokens/s is **20 s**.
+2. **Stream** so the first words arrive early (total unchanged), **cache the prompt** and **trim input tokens**; a **smaller model** only if measured quality holds.
+3. p99 usually comes from **a few very long outputs** and **tool rounds adding up**; tasks **over 30 s** go **async**.
 
 ## 1. What levers are there?
 
@@ -33,13 +48,6 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybr
 ## 3. Still too slow?
 
 - Tasks **over 30 s**: don't force them down; turn them into **async jobs** (202 + poll or webhook).
-
-## Summary
-
-- Latency is mostly output tokens.
-- Fewer output tokens, streaming, prompt caching, fewer input tokens.
-- A smaller model only if measured quality holds.
-- Over 30 s, go async.
 
 ## Follow-up questions
 

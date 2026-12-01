@@ -11,7 +11,22 @@ related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]
 
 ## Short answer
 
-**`Cache-Control`** tells browsers, CDNs and proxies **how long and where** a response may be stored. **`no-store`** forbids storing it at all; **`no-cache`** allows storing but requires **revalidating with the server** before each use. An **ETag** is the response's "version": the client sends `If-None-Match`, and if nothing changed the server returns **`304 Not Modified`** with no body. HTTP caching lives **outside the server**, so it cuts requests to the server, unlike in-app caches (Redis, Caffeine).
+**`Cache-Control`** tells browsers, CDNs and proxies **how long and where** a response may be stored. An **ETag** is the response's version: the client sends `If-None-Match`, and if nothing changed the server returns **`304 Not Modified`** with no body.
+
+```mermaid
+flowchart TD
+  R["client needs response"] --> F{"still within max-age?"}
+  F -->|"fresh"| U["use stored copy"]
+  F -->|"expired or no-cache"| Q["send If-None-Match"]
+  Q -->|"ETag matches"| N["304, no body"]
+  Q -->|"changed"| O["200 + new ETag"]
+```
+
+**3 points to say:**
+
+1. **`no-store`** forbids storing at all; **`no-cache`** stores but must **revalidate** before every use.
+2. **ETag + `If-None-Match`** → **`304`** with no body when the response is unchanged.
+3. HTTP caching lives **outside the server** (browser, CDN), unlike Redis/Caffeine; personal data is **`private`** only, never `public`.
 
 ## 1. The main directives?
 
@@ -50,13 +65,6 @@ Yes, with **`private`** (browser only) or `Vary: Authorization`. Marking persona
 2. **HTTP cache/CDN** for public data.
 3. **App cache** (local Caffeine + Redis), with an invalidation strategy and stampede protection.
 4. **Read replicas**, precompute/denormalize.
-
-## Summary
-
-- `Cache-Control` decides how long and where.
-- `no-store` forbids storing; `no-cache` stores but revalidates.
-- ETag + `If-None-Match` → `304`.
-- Personal data: `private`, never `public`.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [springbootapplication-and-starters, spring-component-vs-bean-annotatio
 
 ## Short answer
 
-**Component scanning** is the step where Spring **walks the classpath** in the given packages, finds classes marked `@Component` (and `@Service`, `@Repository`, `@Controller`, `@Configuration`) and registers them as beans. In Spring Boot, `@SpringBootApplication` turns it on and **scans from the main class's package downward**. A "bean not found" error usually means the class sits **outside** that range.
+**Component scanning** walks the classpath, finds classes with `@Component` (and `@Service`, `@Repository`…) and registers them as beans. Spring Boot **scans from the main class's package downward**; a "bean not found" usually means the class sits **outside** that range.
+
+```mermaid
+flowchart TD
+  A["com.shop.Application<br/>@SpringBootApplication"] -->|"scans down"| O["com.shop.order"]
+  A -->|"scans down"| P["com.shop.payment"]
+  X["com.common.AuditService"] -->|"out of range"| N["No bean found"]
+```
+
+**3 points to say:**
+
+1. Scanning finds **stereotype**-annotated classes in the given packages and creates beans.
+2. Spring Boot scans **from the `@SpringBootApplication` class's package downward**.
+3. Bean out of range: move the main class, use **`@Import`** or **`scanBasePackages`**; shared libraries should use **auto-configuration**, not scanning.
 
 ## 1. What if there were no component scanning?
 
@@ -54,13 +67,6 @@ Fixes, in order of preference:
 ```
 
 More common: switch beans per environment with `@Profile` or `@ConditionalOnProperty` instead of excluding them from the scan.
-
-## Summary
-
-- Scanning finds stereotype classes in the given packages and creates beans.
-- Spring Boot scans from the `@SpringBootApplication` class's package downward.
-- Bean outside the range: move the main class, `@Import`, or `scanBasePackages`.
-- Shared libraries: auto-configuration, not scanning.
 
 ## Follow-up questions
 

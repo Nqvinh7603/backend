@@ -11,7 +11,20 @@ related: [acid-transaction-properties, mvcc-read-view-innodb-postgresql, lost-up
 
 ## Trả lời ngắn
 
-Isolation level quyết định một transaction **thấy được bao nhiêu thay đổi** của transaction khác. Mức càng cao càng chặn nhiều hiện tượng đọc sai, đổi lại chạy đồng thời kém hơn. Mặc định: **PostgreSQL là READ COMMITTED**, **MySQL InnoDB là REPEATABLE READ**.
+Isolation level quyết định một transaction **thấy được bao nhiêu thay đổi** của transaction khác: mức càng cao càng chặn nhiều hiện tượng đọc sai, đổi lại chạy đồng thời kém hơn. Mặc định: **PostgreSQL là READ COMMITTED**, **MySQL InnoDB là REPEATABLE READ**.
+
+```mermaid
+flowchart TD
+  RU["READ UNCOMMITTED<br/>có dirty read"] -->|"chặn dirty read"| RC["READ COMMITTED<br/>mặc định PostgreSQL"]
+  RC -->|"chặn non-repeatable"| RR["REPEATABLE READ<br/>mặc định InnoDB"]
+  RR -->|"chặn mọi hiện tượng"| S["SERIALIZABLE"]
+```
+
+**3 ý phải nói:**
+
+1. **Dirty**: đọc dữ liệu chưa commit; **non-repeatable**: cùng một dòng đổi giá trị; **phantom**: cùng điều kiện, tập dòng đổi.
+2. Thực tế khác chuẩn: PostgreSQL READ UNCOMMITTED chạy như READ COMMITTED; RR của PG và InnoDB **không có phantom** với đọc snapshot.
+3. Đặt isolation **theo transaction** (`@Transactional(isolation = ...)`), đừng `SET SESSION` khi dùng connection pool.
 
 ## 1. Ba hiện tượng đọc sai là gì?
 
@@ -46,13 +59,6 @@ SELECT balance FROM acc WHERE id = 1;  -- 50 ở READ COMMITTED (non-repeatable 
 - `SET TRANSACTION ISOLATION LEVEL ...`: MySQL áp cho **transaction kế tiếp**; PG áp cho **transaction hiện tại** (gọi trước câu truy vấn đầu tiên).
 - `SET SESSION ...`: áp cho cả session, **nguy hiểm với connection pool** vì connection trả về pool vẫn mang setting đó.
 - Spring `@Transactional(isolation = ...)` tự đặt và khôi phục; `Isolation.DEFAULT` nghĩa là dùng mặc định của DB.
-
-## Tóm tắt
-
-- Dirty: đọc dữ liệu chưa commit. Non-repeatable: một dòng đổi giá trị. Phantom: tập dòng đổi.
-- READ COMMITTED chặn dirty; REPEATABLE READ chặn thêm non-repeatable; SERIALIZABLE chặn tất cả.
-- Mặc định: PostgreSQL READ COMMITTED, MySQL InnoDB REPEATABLE READ.
-- Đặt isolation theo transaction, đừng đặt theo session khi dùng pool.
 
 ## Câu hỏi nối tiếp
 

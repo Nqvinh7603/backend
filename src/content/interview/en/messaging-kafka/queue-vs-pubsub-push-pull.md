@@ -11,7 +11,21 @@ related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-cho
 
 ## Short answer
 
-**Queue**: each message is handled by **exactly one consumer** in a group, used to **share work**. **Pub/sub**: **every subscriber gets a copy** of every message, used to **broadcast events**. **Push**: the broker actively delivers to consumers (RabbitMQ). **Pull**: consumers fetch at their own pace (Kafka). A **command** is "please do X" sent to one party; an **event** is "X happened" for whoever cares.
+**Queue**: each message is handled by **exactly one consumer**, to **share work**; **pub/sub**: **every subscriber gets a copy**, to **broadcast events**. **Push** means the broker sends (RabbitMQ), **pull** means the consumer fetches (Kafka); a **command** is "do X", an **event** is "X happened".
+
+```mermaid
+flowchart TD
+  E["Event OrderPlaced"] --> T["Topic orders"]
+  T -->|"pub/sub across groups"| G1["Group inventory"]
+  T --> G2["Group email"]
+  G1 -->|"queue within group"| C1["Only one consumer gets it"]
+```
+
+**3 points to say:**
+
+1. **Queues share work**, **pub/sub broadcasts**; Kafka is **a queue within a group, pub/sub across groups**.
+2. **Push** has low latency but needs prefetch limits; **pull** has **natural backpressure**: slow consumers simply fetch slower.
+3. A **command** (one receiver, may be rejected) differs from an **event** (a fact that happened, many receivers): it decides topic/queue and who owns the schema.
 
 ## 1. Is Kafka a queue or pub/sub?
 
@@ -39,14 +53,6 @@ related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-cho
 | Response | The result of a command | Usually via a reply queue with a correlation id |
 
 Events reduce coupling; but if a service emits an event and really **waits for the other side to act**, it's **a disguised command**.
-
-## Summary
-
-- Queues share work; pub/sub broadcasts.
-- Kafka: a queue within a group, pub/sub across groups.
-- Push has low latency; pull has natural backpressure.
-- Command: "please do"; event: "it happened".
-- The distinction guides topic/queue choice and schema ownership.
 
 ## Follow-up questions
 

@@ -11,7 +11,23 @@ related: [process-vs-thread-java, synchronized-how-it-works, interruptedexceptio
 
 ## Short answer
 
-`Thread.State` has **6 states**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` creates a new OS thread** and calls `run()` on it; **calling `run()` directly is just a normal method call** on the current thread. Pass a `Runnable`/`Callable` to an executor instead of `extends Thread`.
+`Thread.State` has **6 states**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **Only `start()` creates a new OS thread**; **calling `run()` directly is just a method call** on the current thread.
+
+```mermaid
+flowchart TD
+  N["NEW"] -->|"start"| R["RUNNABLE"]
+  R -->|"waits for synchronized monitor"| B["BLOCKED"]
+  B -->|"gets the monitor"| R
+  R -->|"wait, join, park"| W["WAITING"]
+  R -->|"sleep, timed wait"| TW["TIMED_WAITING"]
+  R -->|"run ends"| T["TERMINATED"]
+```
+
+**3 points to say:**
+
+1. **6 states**, no separate "RUNNING": `RUNNABLE` covers running, ready to run, and waiting on socket I/O.
+2. **`start()`** creates a new OS thread and calls `run()` on it; calling **`run()`** directly just runs on the current thread.
+3. **`sleep` keeps the lock**, **`wait` releases it**; pass a `Runnable`/`Callable` to an **executor** instead of `extends Thread`.
 
 ## 1. What are the six states?
 
@@ -57,13 +73,6 @@ Thread.ofVirtual().start(() -> work());         // 4. virtual thread (Java 21+)
 - **Separating tasks from threads**: pools can be reused, testing is easier.
 - **`extends Thread`**: ties the logic to the execution mechanism and uses up the single inheritance slot.
 - **In production code**: almost always option 3 (a bounded pool with named threads) or option 4 for I/O-bound work.
-
-## Summary
-
-- 6 states; there is no separate "RUNNING".
-- `start()` creates a thread; `run()` is just a method call.
-- `sleep` keeps the lock; `wait` releases it.
-- Hand tasks to an executor; don't `extends Thread`.
 
 ## Follow-up questions
 

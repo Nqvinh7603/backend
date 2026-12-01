@@ -11,7 +11,25 @@ related: [webhook-handler-security-ordering, payment-reconciliation-late-ipn, ka
 
 ## Short answer
 
-**IPN** (Instant Payment Notification) is a **signed server-to-server** callback and **the source of truth** for the payment result; the gateway resends it until it gets a valid response. The **return URL** is the browser coming back: its parameters **can be edited**, and it may **never arrive** if the customer closes the tab, so it's **for display only**. The amount is always **computed by the backend from the DB and signed into the URL**.
+**IPN** is a **signed server-to-server** callback and the **source of truth** for the payment result; the **return URL** is the browser coming back, its parameters **can be tampered with** and it may **never arrive**, so it is **for display only**. The amount is always **computed by the backend from the DB and signed into the URL**.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Backend
+  participant P as Payment gateway
+  S->>B: Redirect, amount signed with HMAC
+  B->>P: Customer pays
+  P->>S: Signed IPN, source of truth
+  S-->>P: Code 00, stop resending
+  P-->>B: Return URL, display only
+```
+
+**3 points to say:**
+
+1. The signed **IPN** is the **source of truth**, and the gateway resends it until it gets a valid reply; the **return URL** is display only.
+2. The **backend computes the amount** from the DB and signs it with **HMAC** into the URL, so it can't be altered in transit.
+3. IPN handler: **store the raw callback**, check signature, order, amount, status, then a **conditional UPDATE**; a system error returns `99` so the gateway retries.
 
 ## 1. Why does the backend compute the amount?
 
@@ -43,13 +61,6 @@ Compare signatures in **constant time** (`MessageDigest.isEqual`).
 - One booking has **several attempts**: card declined, URL expired, method changed.
 - Each attempt needs **its own reference** because the gateway rejects duplicates.
 - A **partial unique index** enforces "at most one open attempt".
-
-## Summary
-
-- The signed IPN is the source of truth; the return URL is display only.
-- The backend computes and signs the amount.
-- Handler: store raw, check signature, order, amount, state, then a conditional UPDATE.
-- Payments separate from bookings, one reference per attempt.
 
 ## Follow-up questions
 

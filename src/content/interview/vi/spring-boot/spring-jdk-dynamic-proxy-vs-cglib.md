@@ -11,7 +11,22 @@ related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollba
 
 ## Trả lời ngắn
 
-**JDK dynamic proxy** tạo class mới **implement cùng interface** với bean: chỉ chặn được method trên interface, không ép kiểu về class gốc được. **CGLIB** tạo **subclass** của class bean: chặn được cả class không có interface, nhưng bó tay với class/method `final` hoặc `private`. Spring Boot mặc định **`spring.aop.proxy-target-class=true`**, tức dùng **CGLIB** kể cả khi có interface.
+**JDK dynamic proxy** implement **cùng interface** với bean; **CGLIB** tạo **subclass** của class bean. Spring Boot mặc định **`spring.aop.proxy-target-class=true`**, tức dùng **CGLIB** kể cả khi có interface.
+
+```mermaid
+flowchart TD
+  C["Caller"] --> P["Proxy<br/>chạy advice"]
+  P --> B["Bean gốc"]
+  B -->|"this.method()"| X["Bỏ qua proxy"]
+  J["JDK proxy"] -.->|"implement interface"| P
+  G["CGLIB, mặc định Boot"] -.->|"subclass của bean"| P
+```
+
+**3 ý phải nói:**
+
+1. **JDK proxy** theo **interface**: chỉ chặn method trên interface, inject theo class cụ thể thì lỗi `BeanNotOfRequiredTypeException`.
+2. **CGLIB** theo **subclass**: chặn được class không có interface, nhưng **không chặn `final`/`private`/`static`**.
+3. Gọi **`this.method()`** trong cùng class **bỏ qua proxy**, nên advice (ví dụ `@Transactional`) không chạy.
 
 ## 1. Proxy hoạt động thế nào?
 
@@ -42,13 +57,6 @@ public void placeOrder() { this.saveAudit(); }      // gọi nội bộ, bỏ qu
 ```
 
 Đây là gốc của bẫy **self-invocation** với `@Transactional`, `@Async`, `@Cacheable`.
-
-## Tóm tắt
-
-- JDK proxy: theo interface; CGLIB: theo subclass.
-- Spring Boot mặc định CGLIB.
-- CGLIB không chặn được `final`/`private`/`static`.
-- Gọi `this.method()` bỏ qua proxy.
 
 ## Câu hỏi nối tiếp
 

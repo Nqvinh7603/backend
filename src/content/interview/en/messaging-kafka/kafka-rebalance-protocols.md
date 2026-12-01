@@ -11,7 +11,22 @@ related: [kafka-consumer-group-basics, kafka-consumer-liveness-max-poll, kafka-o
 
 ## Short answer
 
-**Eager**: every consumer **drops all its partitions** and waits for a new assignment, so **the whole group stops**. **Cooperative** (incremental): only the partitions **that must move** are revoked, over two rebalance rounds, while other consumers keep working. **KIP-848** (the `consumer` protocol, GA in Kafka 4.0) moves assignment from a client leader to **the group coordinator on the broker**, and rebalances proceed step by step per member. Smooth rolling deploys need cooperative or KIP-848, **static membership** and **orderly shutdown**.
+**Eager** makes every consumer **give up all partitions**, so the whole group stops; **cooperative** and **KIP-848** (GA in Kafka 4.0, broker-side assignment) move **only the partitions that need to move**. A smooth rolling deploy needs a newer protocol, **static membership** and **orderly shutdown**.
+
+```mermaid
+flowchart TD
+  D["Stop one pod"] --> G["Finish current batch"]
+  G --> C["Commit offsets, close consumer"]
+  C --> R["Pod returns, same instance id"]
+  R -->|"before session.timeout.ms"| N["Gets same partitions back"]
+  N -->|"lag caught up"| X["Move to next pod"]
+```
+
+**3 points to say:**
+
+1. **Eager** stops the whole group; **cooperative** and **KIP-848** move only what is needed; KIP-848 has **the broker assign**, GA in **Kafka 4.0**.
+2. **Static membership** (`group.instance.id`) avoids rebalances on restart; the cost is that a truly dead pod's partitions **sit idle until `session.timeout.ms`**.
+3. **Graceful shutdown**, deploy a few pods at a time (small `maxUnavailable`), **watch lag and rebalance rate**.
 
 ## 1. How do the three protocols differ?
 
@@ -35,14 +50,6 @@ With KIP-848, consumers send heartbeats with their desired state; the coordinato
 ## 3. What does static membership trade off?
 
 If a pod **really dies**, its partitions **sit idle** until `session.timeout.ms` expires.
-
-## Summary
-
-- Eager stops the whole group; cooperative and KIP-848 move only what's needed.
-- KIP-848: broker-side assignment, GA in Kafka 4.0.
-- Static membership avoids rebalances on restart.
-- Graceful shutdown: commit in `onPartitionsRevoked`.
-- Deploy slowly, watch lag.
 
 ## Follow-up questions
 

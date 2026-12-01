@@ -11,7 +11,22 @@ related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-c
 
 ## Trả lời ngắn
 
-Kafka kiểm **hai thứ khác nhau**. **Heartbeat** do thread nền gửi, chứng minh **process còn sống**; mất heartbeat quá `session.timeout.ms` (mặc định 45 giây) thì bị loại. **`max.poll.interval.ms`** (mặc định 5 phút) chứng minh **vòng xử lý còn tiến triển**: hai lần `poll()` cách nhau quá ngưỡng thì consumer tự rời group, **dù heartbeat vẫn đều**. Một batch xử lý 6 phút sẽ gây rebalance, commit thất bại và xử lý lặp vô tận.
+Kafka kiểm **hai thứ khác nhau**: **heartbeat** (thread nền) chứng minh **process còn sống**, mất quá `session.timeout.ms` (45 giây) thì bị loại; **`max.poll.interval.ms`** (5 phút) chứng minh **vòng xử lý còn tiến**, hai lần `poll()` cách quá ngưỡng thì consumer **tự rời group dù heartbeat vẫn đều**.
+
+```mermaid
+flowchart TD
+  P["poll trả 500 record"] --> W["Xử lý mất 8 phút"]
+  W -->|"quá max.poll.interval.ms"| L["Consumer rời group"]
+  L --> R["Rebalance, commit thất bại"]
+  R --> A["Consumer khác nhận lại batch"]
+  A -->|"lại chậm như cũ"| W
+```
+
+**3 ý phải nói:**
+
+1. **Heartbeat = process sống**; **`max.poll.interval.ms` = vòng xử lý tiến triển**: hai cơ chế độc lập.
+2. Batch quá lâu → bị loại, **commit lỗi, xử lý lặp vô tận**; sửa trước tiên bằng **giảm `max.poll.records`**.
+3. Việc rất dài: **`pause()`/`resume()`** hoặc tách sang hàng đợi công việc; side effect phải **idempotent**.
 
 ## 1. Triệu chứng kinh điển là gì?
 
@@ -42,14 +57,6 @@ consumer.resume(consumer.assignment());
 ```
 
 Hoặc tách hẳn: consumer chỉ ghi job vào **bảng/hàng đợi công việc có trạng thái**, worker riêng xử lý và báo kết quả qua topic khác.
-
-## Tóm tắt
-
-- Heartbeat = process sống; `max.poll.interval.ms` = vòng xử lý tiến triển.
-- Batch quá lâu: bị loại, commit lỗi, xử lý lặp.
-- Giảm `max.poll.records` trước tiên.
-- Việc dài: `pause()`/`resume()` hoặc tách ra hàng đợi công việc.
-- Side effect phải idempotent.
 
 ## Câu hỏi nối tiếp
 

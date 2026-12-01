@@ -11,7 +11,21 @@ related: [reverse-proxy-vs-forward-proxy]
 
 ## Trả lời ngắn
 
-Tomcat nhúng trong Spring Boot **mở thẳng ra Internet được**, nhưng một reverse proxy chuyên dụng như **Nginx** làm tốt hơn các việc "ở rìa": **kết thúc TLS** và gia hạn certificate, **phục vụ file tĩnh**, **đệm client chậm**, nén, rate limit, **chia tải và rolling deploy** giữa nhiều instance. Ứng dụng chỉ nghe ở cổng nội bộ (8080) và lo **nghiệp vụ**.
+Tomcat nhúng **mở thẳng ra Internet được**, nhưng **Nginx** làm tốt hơn các việc ở rìa: **kết thúc TLS**, **file tĩnh**, **đệm client chậm**, nén, rate limit, **chia tải** giữa nhiều instance. App chỉ nghe cổng nội bộ 8080 và lo **nghiệp vụ**.
+
+```mermaid
+flowchart TD
+  C["Client HTTPS"] -->|"443"| N["Nginx: TLS, nén, rate limit"]
+  N -->|"/static/"| F["File tĩnh từ đĩa"]
+  N -->|"upstream + X-Forwarded-*"| A1["Spring Boot :8080"]
+  N --> A2["Spring Boot :8081"]
+```
+
+**3 ý phải nói:**
+
+1. Nginx gánh **TLS, file tĩnh, đệm client chậm, nén, rate limit, chia tải**; thread Tomcat không bị client chậm giữ.
+2. **Bảo mật**: Nginx giữ cổng 80/443, JVM chạy **user thường** ở 8080; giấu header `Server`, trang lỗi Tomcat.
+3. Phải cấu hình **forwarded header ở cả hai phía** (Nginx gửi, Spring Boot đọc), và app vẫn cần **timeout riêng**.
 
 ## 1. Nginx gánh những việc gì?
 
@@ -45,13 +59,6 @@ server {
 ```
 
 Spring Boot cần đọc header forwarded để biết client dùng HTTPS và IP thật.
-
-## Tóm tắt
-
-- Tomcat mở ra ngoài được, nhưng việc ở rìa nên giao cho proxy.
-- Nginx: TLS, file tĩnh, đệm client chậm, nén, rate limit, chia tải.
-- App nghe cổng nội bộ, chạy user thường.
-- Phải cấu hình forwarded header ở cả hai phía.
 
 ## Câu hỏi nối tiếp
 

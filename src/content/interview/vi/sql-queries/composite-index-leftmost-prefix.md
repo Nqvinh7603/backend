@@ -11,7 +11,20 @@ related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top
 
 ## Trả lời ngắn
 
-Composite index `(a, b, c)` sắp theo `a`, rồi `b` trong cùng `a`, rồi `c`, như **danh bạ xếp theo họ rồi tên**. Nó phục vụ điều kiện trên **tiền tố trái nhất** (leftmost prefix): `a`, `a + b`, `a + b + c`. Xếp cột: **so sánh bằng (`=`) trước**, cột `ORDER BY` hoặc so sánh khoảng **sau cùng**.
+Index `(a, b, c)` sắp theo `a`, rồi `b`, rồi `c` (như **danh bạ xếp theo họ rồi tên**), nên chỉ phục vụ **tiền tố trái nhất**: `a`, `a + b`, `a + b + c`. Xếp cột: **so sánh `=` trước**, cột khoảng hoặc `ORDER BY` **sau cùng**.
+
+```mermaid
+flowchart TD
+  Q["Truy vấn thật"] --> E["Cột so sánh =<br/>đặt trước"]
+  E --> R["Cột khoảng / ORDER BY<br/>đặt cuối"]
+  R --> X["Cột sau cột khoảng<br/>chỉ còn để lọc"]
+```
+
+**3 ý phải nói:**
+
+1. Index dùng được cho **tiền tố trái nhất**; sau một cột so sánh khoảng, các cột sau **chỉ còn để lọc**.
+2. Chỉ lọc `b` thì cần **skip scan** (MySQL 8.0.13+, PostgreSQL 18+), và chỉ đáng khi `a` ít giá trị.
+3. Thiết kế index **từ truy vấn thật**: cột luôn có mặt dạng `=` quan trọng hơn cột chọn lọc cao.
 
 ## 1. Index `(a, b, c)` dùng được cho truy vấn nào?
 
@@ -48,14 +61,6 @@ Không seek thẳng được. **Skip scan** nhảy qua từng giá trị `a` r�
 ## 4. Cột chọn lọc cao có phải luôn đặt trước?
 
 **Không hẳn.** Đó chỉ là quy tắc phụ. Quan trọng hơn là cột nào **luôn có mặt dạng `=`** trong truy vấn. Ví dụ `(tenant_id, created_at)` phục vụ hầu hết truy vấn của hệ thống multi-tenant, dù `tenant_id` không chọn lọc lắm.
-
-## Tóm tắt
-
-- Index `(a, b, c)` sắp theo `a` → `b` → `c`; dùng được cho tiền tố trái nhất.
-- Cột `=` trước, cột khoảng hoặc `ORDER BY` sau cùng.
-- Sau cột khoảng, các cột sau chỉ còn để lọc.
-- Lọc riêng `b`: cần skip scan (MySQL 8.0.13+, PostgreSQL 18+), và chỉ đáng khi `a` ít giá trị.
-- Thiết kế index từ truy vấn thật, không từ bảng.
 
 ## Câu hỏi nối tiếp
 

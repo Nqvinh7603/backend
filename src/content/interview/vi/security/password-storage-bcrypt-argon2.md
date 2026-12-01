@@ -11,7 +11,22 @@ related: [encoding-hashing-encryption-signing, aes-gcm-encrypt-pii-column]
 
 ## Trả lời ngắn
 
-Dùng **hàm băm mật khẩu chậm**, có **salt** và **tham số chi phí**: **Argon2id** là lựa chọn mặc định hiện nay, **bcrypt** vẫn chấp nhận được, **PBKDF2** khi cần FIPS. Không dùng **SHA-256/MD5** vì chúng quá nhanh: GPU thử **hàng tỉ lần mỗi giây**. Không **mã hoá** vì hệ thống không bao giờ cần đọc lại mật khẩu, và khoá giải mã thì luôn nằm đâu đó trên server.
+Dùng **hàm băm mật khẩu chậm** có **salt** và **tham số chi phí**: **Argon2id** mặc định, **bcrypt** vẫn ổn, **PBKDF2** khi cần FIPS. **SHA-256/MD5** quá nhanh (GPU thử hàng tỉ lần mỗi giây), còn **mã hoá** là sai mô hình vì không bao giờ cần đọc lại mật khẩu.
+
+```mermaid
+flowchart TD
+  P["Mật khẩu người dùng"] --> H["Argon2id<br/>salt riêng, m, t, p"]
+  H --> S["Lưu hash + salt<br/>trong DB"]
+  L["Lần đăng nhập sau"] --> V["matches: băm lại, so"]
+  S --> V
+  V -->|"hash cũ"| U["upgradeEncoding: băm lại"]
+```
+
+**3 ý phải nói:**
+
+1. Thuật toán **chậm và memory-hard**: Argon2id (OWASP gợi ý m=19 MiB, t=2, p=1); bcrypt cost 10–12, **giới hạn 72 byte**.
+2. **Salt riêng mỗi mật khẩu** (chống rainbow table); **pepper** để ngoài DB.
+3. **`DelegatingPasswordEncoder`** ghi tiền tố `{id}` để đổi thuật toán dần khi user đăng nhập lại.
 
 ## 1. Salt và pepper là gì?
 
@@ -45,13 +60,6 @@ if (ok && encoder.upgradeEncoding(hash)) { /* rehash bằng thuật toán mới 
 1. **Bọc ngay** hash cũ cho toàn bảng: `argon2(md5(password))`, đánh dấu loại hash. Không đợi user đăng nhập.
 2. User đăng nhập thành công: rehash thẳng sang `argon2(password)`.
 3. Cân nhắc ép reset mật khẩu cho tài khoản không hoạt động.
-
-## Tóm tắt
-
-- Argon2id mặc định; bcrypt ổn; PBKDF2 khi cần FIPS.
-- SHA-256/MD5 quá nhanh; mã hoá là sai mô hình.
-- Salt riêng mỗi mật khẩu; pepper ngoài DB.
-- `DelegatingPasswordEncoder` để đổi thuật toán dần.
 
 ## Câu hỏi nối tiếp
 

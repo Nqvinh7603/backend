@@ -11,7 +11,21 @@ related: [dockerfile-spring-boot-best-practices, docker-image-container-registry
 
 ## Short answer
 
-A **Dockerfile** is a text file describing **each step to build an image**: which base image, which files to copy, which commands to run, and which program runs when the container starts. `docker build` reads it top to bottom; **each instruction is a cached build step**; only `RUN`, `COPY` and `ADD` create filesystem layers, the others (`ENV`, `WORKDIR`, `EXPOSE`, `CMD`, `ENTRYPOINT`...) only change metadata; when an instruction changes, it and everything after it must run again.
+A **Dockerfile** is the recipe for an image: which base image, what to copy, which commands to run at build time, and which program runs when the container starts. `docker build` reads it top to bottom, **each instruction is a cached step**.
+
+```mermaid
+flowchart TD
+  F["FROM: base image"] --> C["COPY: add files"]
+  C --> R["RUN: runs at build<br/>makes a layer"]
+  R --> M["ENV, WORKDIR, USER<br/>metadata only"]
+  M --> E["ENTRYPOINT / CMD<br/>runs at start"]
+```
+
+**3 points to say:**
+
+1. Only **`RUN`, `COPY`, `ADD`** create layers; when an instruction changes, **it and every one after it** rerun.
+2. **`RUN` runs at build**, **`CMD`/`ENTRYPOINT` run at start**; prefer `COPY` over `ADD`, and `ENTRYPOINT` in **exec form**.
+3. **`.dockerignore`** and **instruction order** (rarely-changing things first) decide build speed.
 
 ## 1. What does a minimal Dockerfile for Spring Boot look like?
 
@@ -55,13 +69,6 @@ docker run -d -p 8080:8080 shop/order:1.0
 
 - `docker build .` sends **the whole directory** to the builder; add a **`.dockerignore`** (`.git`, `target/` if not needed, `node_modules`) to build faster and keep secrets out.
 - Put **rarely changing instructions first** (installing dependencies) and frequently changing ones (copying code) last to reuse the cache.
-
-## Summary
-
-- A Dockerfile is the recipe for an image; each instruction is a cached step; only `RUN`/`COPY`/`ADD` add layers.
-- `RUN` runs at build time, `CMD`/`ENTRYPOINT` at start.
-- `COPY` over `ADD`; `ENTRYPOINT` in exec form.
-- `.dockerignore` and instruction order decide build speed.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]
 
 ## Short answer
 
-A **functional interface** is an interface with **exactly one abstract method**, so a **lambda** or **method reference** can stand in for it. Use a method reference when the lambda just passes its arguments to an existing method; use a lambda otherwise.
+A **functional interface** is an interface with **exactly one abstract method**, so a **lambda** or a **method reference** can stand in for it. When the lambda only passes its arguments to an existing method, use a method reference; otherwise use a lambda.
+
+```mermaid
+flowchart TD
+  A["Functional interface<br/>one abstract method"] --> B["Lambda only calls<br/>an existing method?"]
+  B -->|"yes"| C["Method reference<br/>User::getName"]
+  B -->|"no: transforms, many statements"| D["Lambda"]
+```
+
+**3 points to say:**
+
+1. **Functional interface** = exactly **one abstract method** (`default`/`static` are fine); `@FunctionalInterface` makes the compiler reject a second one.
+2. The common five: **`Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`**; method references come in four kinds: static, specific object, arbitrary object, constructor.
+3. A lambda captures only **effectively final** variables, and **`this`** inside it is the enclosing object (unlike an anonymous class).
 
 ## 1. What is a functional interface?
 
@@ -59,13 +72,6 @@ Supplier<List<String>> make = ArrayList::new;          // constructor
 
 - **Method reference**: the lambda only forwards its arguments to an existing method. Shorter, reads like intent.
 - **Lambda**: you transform the arguments, need more than one expression, or the reference is ambiguous because of overloads.
-
-## Summary
-
-- Functional interface = exactly one abstract method.
-- The common five: `Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`.
-- Four kinds of method reference: static, specific object, arbitrary object, constructor.
-- Lambdas capture only effectively final locals; `this` is the enclosing object.
 
 ## Follow-up questions
 

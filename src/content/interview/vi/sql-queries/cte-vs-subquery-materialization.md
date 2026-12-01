@@ -11,7 +11,21 @@ related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-r
 
 ## Trả lời ngắn
 
-**CTE** (`WITH ...`) là subquery **được đặt tên**, viết trước câu chính, dùng lại được và có thể đệ quy. Về logic nó **giống subquery**. Khác ở cách chạy: nếu CTE bị **materialize** (tính một lần, lưu kết quả tạm), planner không đẩy được điều kiện lọc vào trong, không dùng được index bảng gốc, và có thể chậm hàng trăm lần.
+**CTE** (`WITH ...`) là subquery **được đặt tên**: logic giống hệt, đọc dễ hơn, dùng lại được và có thể **đệ quy**. Khác ở cách chạy: CTE bị **materialize** thì planner không đẩy được điều kiện lọc vào trong, không dùng được index bảng gốc, có thể chậm hàng trăm lần.
+
+```mermaid
+flowchart TD
+  C["CTE: WITH t AS ..."] -->|"PG 12+, dùng một lần"| I["Inline như subquery"]
+  C -->|"dùng 2+ lần hoặc MATERIALIZED"| M["Materialize<br/>tính một lần"]
+  I --> F["Đẩy điều kiện,<br/>dùng index"]
+  M --> S["Lọc trên kết quả tạm<br/>có thể rất chậm"]
+```
+
+**3 ý phải nói:**
+
+1. CTE là **subquery có tên**, logic như nhau; hơn ở chỗ dễ đọc, dùng lại và **đệ quy**.
+2. **Materialize chặn đẩy điều kiện** và index; PostgreSQL 12+ **inline CTE dùng một lần**, ép bằng `[NOT] MATERIALIZED`.
+3. Thấy **`CTE Scan` lọc mạnh** trong plan là dấu hiệu; báo cáo nhiều bước dùng **bảng tạm + `ANALYZE`**.
 
 ## 1. Materialize gây chậm thế nào?
 
@@ -57,14 +71,6 @@ ANALYZE step1;   -- planner có thống kê thật cho bước sau
 | Dùng lại | Phải chép lại | Tham chiếu nhiều lần trong một câu |
 | Đệ quy | Không | `WITH RECURSIVE` cho cây, đồ thị |
 | Phạm vi | Ngay chỗ viết | Chỉ trong câu lệnh đó, không phải view hay bảng tạm |
-
-## Tóm tắt
-
-- CTE = subquery có tên; logic như nhau.
-- Materialize chặn đẩy điều kiện và index.
-- PostgreSQL 12+ inline CTE dùng một lần; ép bằng `[NOT] MATERIALIZED`.
-- Tìm `CTE Scan` lọc mạnh trong plan.
-- Báo cáo phức tạp: bảng tạm + `ANALYZE`.
 
 ## Câu hỏi nối tiếp
 

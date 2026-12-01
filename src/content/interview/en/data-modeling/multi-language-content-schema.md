@@ -11,7 +11,20 @@ related: [json-column-vs-relational-columns, data-modeling-process-new-feature]
 
 ## Short answer
 
-Two common approaches: **a JSON column** holding translations inside the table (`name = {"vi": "...", "en": "..."}`), or **a separate translation table** `(entity_id, locale, field...)`. JSON is simple, needs no JOIN, and adding a language doesn't change the schema. A translation table gives proper **constraints, indexes and per-language search**. Either way you need a **fallback language** for missing translations.
+Two approaches: a **JSON column** holding translations (`{"vi": "...", "en": "..."}`), compact with no JOIN; or a **separate translation table** with full **constraints, indexes and per-language search**. Either way you need a **fallback** for missing translations.
+
+```mermaid
+flowchart TD
+  P["product<br/>id, price"] --> T["product_translation<br/>PK product_id, locale"]
+  R["Request locale = en"] --> T
+  T -->|"no en row"| F["Fallback: vi"]
+```
+
+**3 points to say:**
+
+1. **JSON**: compact, no JOIN, new languages need no schema change; but **hard to constrain and search per locale**.
+2. **Translation table**: PK **`(entity_id, locale)`**, full constraints and per-language indexes.
+3. Always have a **fallback** for missing translations; **only translate display fields**.
 
 ## 1. What does a translation table look like?
 
@@ -55,13 +68,6 @@ ALTER TABLE product ADD CHECK (name ? 'vi');   -- a 'vi' version is required
 - **Rarely changing catalogs** (countries, currencies): keep translations in the app's i18n files.
 - **Multilingual search**: Elasticsearch with one field/analyzer per language.
 - **Cache by `(entity, locale)`**, since translated content rarely changes.
-
-## Summary
-
-- JSON: compact, no JOIN, hard to constrain and search per locale.
-- Translation table: PK `(entity_id, locale)`, full constraints and indexes.
-- Always have a fallback for missing translations.
-- Translate only display fields.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-cal
 
 ## Trả lời ngắn
 
-**HTTP/1.1** là text, mỗi connection chỉ xử lý **một request tại một thời điểm**, nên browser mở 6 connection mỗi host và vẫn bị **head-of-line blocking** (request sau phải chờ request trước). **HTTP/2** dùng frame nhị phân, **multiplexing** nhiều stream trên một TCP connection, nén header bằng HPACK. **HTTP/3** chạy trên **QUIC (UDP)**: bỏ head-of-line blocking ở tầng TCP, handshake nhanh hơn, giữ connection khi client đổi mạng.
+**HTTP/1.1** chỉ chạy **một request tại một thời điểm trên mỗi connection** nên bị **head-of-line blocking**. **HTTP/2** **multiplexing** nhiều stream trên một TCP connection; **HTTP/3** chạy trên **QUIC (UDP)** để bỏ nốt HOL ở tầng TCP.
+
+```mermaid
+flowchart TD
+  H1["HTTP/1.1<br/>1 request mỗi lúc"] -->|"multiplexing, HPACK"| H2["HTTP/2<br/>nhiều stream, 1 TCP"]
+  H2 -->|"mất một gói TCP"| B["mọi stream cùng chờ"]
+  H2 -->|"thay TCP bằng QUIC"| H3["HTTP/3 trên UDP"]
+  H3 --> I["HOL chỉ trong stream"]
+```
+
+**3 ý phải nói:**
+
+1. HTTP/1.1: text, **một request mỗi lúc trên một connection**; browser mở 6 connection mỗi host mà vẫn **HOL ở tầng HTTP**.
+2. HTTP/2: **frame nhị phân, multiplexing**, nén header HPACK; nhưng **mất gói TCP** thì mọi stream cùng chờ.
+3. HTTP/3: **QUIC trên UDP**, handshake nhanh, **giữ connection khi đổi mạng**; server push đã bỏ, dùng **103 Early Hints**.
 
 ## 1. Ba phiên bản khác nhau thế nào?
 
@@ -34,13 +48,6 @@ Multiplexing sửa HOL ở tầng HTTP, nhưng **TCP bảo đảm thứ tự byt
 - **Server push** của HTTP/2 gần như bị bỏ (Chrome đã gỡ); dùng `103 Early Hints`.
 - **Trong data center** (ít mất gói), lợi ích chính của HTTP/2 là ít connection, header nhỏ; HTTP/3 không giúp mấy.
 - **Spring Boot**: `server.http2.enabled=true` (h2 cần TLS, hoặc h2c nội bộ).
-
-## Tóm tắt
-
-- HTTP/1.1: một request/connection, HOL ở tầng HTTP.
-- HTTP/2: multiplexing, HPACK, còn HOL ở tầng TCP.
-- HTTP/3: QUIC trên UDP, HOL theo stream, giữ connection khi đổi mạng.
-- Server push đã bị bỏ; dùng 103 Early Hints.
 
 ## Câu hỏi nối tiếp
 

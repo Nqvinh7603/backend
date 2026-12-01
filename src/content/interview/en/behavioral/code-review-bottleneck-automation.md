@@ -11,7 +11,21 @@ related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 
 ## Short answer
 
-Three levers: **small PRs**, **a measured response-time target**, and **automating everything a machine can check**. When a reviewer leaves 30 comments on naming and formatting, I don't argue each one; I move the rules into CI and agree that pure-taste comments are **NITs** that don't block a merge.
+Three levers: **small PRs**, **a response-time target that is measured**, and **automating everything a machine can check**. Pure-taste comments are **NITs** that don't block merging, so there is no need to argue each formatting comment.
+
+```mermaid
+flowchart TD
+  P["PRs wait 2–3 days"] --> M["Measure time to first review"]
+  M --> C["Format, lint, ArchUnit in CI"]
+  C --> O["CODEOWNERS, PRs under 400 lines"]
+  O --> R["First review under 1 day"]
+```
+
+**3 points to say:**
+
+1. **Small PRs**, a target of a few hours and at most **one working day** to respond, and **measure** it.
+2. Whatever a machine can check goes into **CI**: formatting (Spotless), lint, tests, security scans, architecture (**ArchUnit**).
+3. **NITs don't block merging**; block only for correctness, security, shared standards; tell it with **before-and-after numbers**.
 
 ## 1. The situation (STAR)
 
@@ -33,13 +47,6 @@ Three levers: **small PRs**, **a measured response-time target**, and **automati
 > "Let's let the machine handle formatting. The remaining taste comments I'll tag as NIT and you decide. Blocking comments are only for correctness, security and agreed standards."
 
 The goal is to fix the **process**, not **a person**.
-
-## Summary
-
-- Small PRs, with a response-time target that is measured.
-- Anything a machine can check goes into CI: format, lint, tests, security, architecture.
-- NITs don't block; blocking is for correctness, security and shared standards.
-- Tell the story with before/after numbers.
 
 ## Follow-up questions
 

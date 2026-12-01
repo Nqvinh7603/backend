@@ -11,7 +11,19 @@ related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-met
 
 ## Trả lời ngắn
 
-**Không dùng `EnumType.ORDINAL`**: chèn hoặc đổi thứ tự hằng là dữ liệu cũ **đổi nghĩa âm thầm**. Dùng `EnumType.STRING`, hoặc tốt hơn là **một mã ổn định riêng** (`code`) tách khỏi tên hằng Java, ánh xạ bằng `AttributeConverter`. Trên API cũng vậy: serialize bằng mã ổn định (`@JsonValue`), và **coi việc thêm giá trị enum trong response là thay đổi có thể phá client**.
+**Đừng lưu `EnumType.ORDINAL`**: lưu **một mã ổn định** (`code`) tách khỏi tên hằng, ánh xạ bằng `AttributeConverter`, và trả mã đó qua API bằng `@JsonValue`. Coi việc **thêm giá trị enum** trong response là thay đổi có thể phá client.
+
+| Cách lưu | Chèn / đổi thứ tự hằng | Đổi tên hằng Java |
+|---|---|---|
+| `ORDINAL` | dữ liệu cũ **đổi nghĩa âm thầm** | an toàn |
+| `STRING` | an toàn | cần migration `UPDATE` |
+| mã `code` + `AttributeConverter` | an toàn | an toàn |
+
+**3 ý phải nói:**
+
+1. **Không `ORDINAL`**; ưu tiên **mã ổn định** + `AttributeConverter`, bitmask `EnumSet` có cùng rủi ro với ordinal.
+2. API serialize bằng mã (`@JsonValue`); **thêm giá trị** có thể làm vỡ client deserialize chặt.
+3. Deploy code **đọc** giá trị mới **trước** code **ghi** nó; **không bao giờ tái dùng mã cũ** cho nghĩa mới.
 
 ## 1. Mã ổn định trông thế nào?
 
@@ -55,13 +67,6 @@ Gọn (`EnumSet` bên trong là một `long`), nhưng **bit phụ thuộc vị t
 - Phải gán bit cố định tường minh cho từng hằng.
 - Không đọc được bằng mắt, khó query/index.
 - Thường **bảng nối hoặc mảng/JSON** dễ bảo trì hơn.
-
-## Tóm tắt
-
-- Không ORDINAL; ưu tiên mã ổn định + `AttributeConverter`.
-- API serialize bằng mã; thêm giá trị có thể phá client.
-- Deploy đọc trước, ghi sau; không tái dùng mã cũ.
-- Bitmask có cùng rủi ro với ORDINAL.
 
 ## Câu hỏi nối tiếp
 

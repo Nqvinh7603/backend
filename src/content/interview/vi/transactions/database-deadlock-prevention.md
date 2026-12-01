@@ -11,7 +11,22 @@ related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, conc
 
 ## Trả lời ngắn
 
-**Deadlock** là khi các transaction **chờ khoá của nhau thành vòng tròn**: A giữ dòng 1 chờ dòng 2, B giữ dòng 2 chờ dòng 1. Database tự phát hiện và **rollback một bên** (MySQL lỗi 1213, PostgreSQL SQLSTATE `40P01`). Phòng tránh chính: **lấy khoá theo thứ tự nhất quán**, transaction ngắn, index đúng để khoá ít; và luôn có **retry** cho bên bị chọn làm nạn nhân.
+**Deadlock** là khi các transaction **chờ khoá của nhau thành vòng tròn**. Database tự phát hiện và **rollback một bên**; phòng chính là **lấy khoá theo thứ tự nhất quán**, và luôn **retry** bên bị huỷ.
+
+```mermaid
+flowchart TD
+  A["Tx A khoá ghế 5A"] -->|"chờ 5B"| B["Tx B khoá ghế 5B"]
+  B -->|"chờ 5A"| A
+  A --> V["DB phát hiện vòng<br/>rollback một bên"]
+  V --> R["App retry<br/>ngoài transaction"]
+  B -.->|"phòng"| O["Khoá theo thứ tự id<br/>ORDER BY id FOR UPDATE"]
+```
+
+**3 ý phải nói:**
+
+1. DB tự phát hiện và **rollback một bên**: MySQL lỗi **1213**, PostgreSQL SQLSTATE **`40P01`**; luôn **retry** bên bị huỷ, ngoài transaction.
+2. Phòng chính: **khoá theo thứ tự nhất quán** (sắp theo id); chuyển tiền thì khoá **tài khoản id nhỏ trước**, bất kể chiều chuyển.
+3. **Transaction ngắn**, **index đúng** để khoá ít, giới hạn chờ bằng `lock_timeout` / `innodb_lock_wait_timeout`; điều tra bằng `SHOW ENGINE INNODB STATUS` hoặc log PostgreSQL.
 
 ## 1. Deadlock hay xảy ra thế nào?
 
@@ -39,13 +54,6 @@ Quy tắc "trừ nguồn trước, cộng đích sau" **không** chống deadloc
 
 - **MySQL**: `SHOW ENGINE INNODB STATUS` (mục LATEST DETECTED DEADLOCK), bật `innodb_print_all_deadlocks`.
 - **PostgreSQL**: chi tiết nằm trong log; bật `log_lock_waits`.
-
-## Tóm tắt
-
-- Deadlock: chờ khoá vòng tròn; DB rollback một bên.
-- Khoá theo thứ tự nhất quán (sắp theo id).
-- Transaction ngắn, index đúng.
-- Retry bên bị huỷ, ngoài transaction.
 
 ## Câu hỏi nối tiếp
 

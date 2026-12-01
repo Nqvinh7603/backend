@@ -11,7 +11,21 @@ related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum
 
 ## Short answer
 
-**Only once you've measured** a hot read path that's slow because of joins or aggregation, and cheaper options (indexes, rewriting the query, a cache, a materialized view) aren't enough. Then add **deliberate redundant data** (counter columns, totals, summary tables) and **pick one sync mechanism explicitly**: same transaction, trigger, async event, or a reconciliation job.
+**Only after measuring** a hot read path that is slow because of joins/aggregation, when cheaper fixes aren't enough. Then add **deliberate redundant data** and **pick one clear sync mechanism**.
+
+```mermaid
+flowchart TD
+  M["Measure: EXPLAIN ANALYZE, p95"] --> C["Try index, query rewrite,<br/>cache, materialized view"]
+  C -->|"still slow"| D["Add redundant column/table"]
+  D --> S["Pick one sync mechanism"]
+  S --> R["Reconciliation job"]
+```
+
+**3 points to say:**
+
+1. **Measure first** (`EXPLAIN ANALYZE`, p95, read/write ratio); try indexes, queries, cache, materialized views first.
+2. A **historical snapshot** (price at booking) is not denormalization.
+3. Pick **one sync mechanism** (same transaction, trigger, event/CDC) + a **reconciliation job**; a **composite FK** keeps redundant columns from contradicting.
 
 ## 1. What looks like denormalization but isn't?
 
@@ -48,14 +62,6 @@ ALTER TABLE lesson ADD UNIQUE (id, course_id);
 ALTER TABLE user_course_lesson
   ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
 ```
-
-## Summary
-
-- Measure first: `EXPLAIN ANALYZE`, p95, read/write ratio.
-- Try indexes, query rewrites, caching, materialized views first.
-- Historical snapshots aren't denormalization.
-- Pick one sync mechanism and add reconciliation.
-- Use composite FKs so redundant columns can't contradict.
 
 ## Follow-up questions
 

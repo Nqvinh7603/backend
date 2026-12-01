@@ -11,7 +11,20 @@ related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quar
 
 ## Short answer
 
-A **cron job** is a recurring task: reminder emails, end-of-day reconciliation, deleting old data. In Spring, turn on **`@EnableScheduling`** and put **`@Scheduled`** on a method. **`fixedRate`** counts from when the previous run **started**, **`fixedDelay`** from when it **finished**, and **`cron`** runs at calendar times. Spring cron has **6 fields**, adding seconds at the front compared to the 5-field Unix cron.
+Turn on **`@EnableScheduling`** and put **`@Scheduled`** on a method. **`fixedRate`** counts from when the previous run **started**, **`fixedDelay`** from when it **finished**, **`cron`** follows the calendar.
+
+```mermaid
+flowchart TD
+  S["Run 1 starts at 0s<br/>takes 3s"] -->|"fixedRate = 5s"| R["Run 2 at 5s"]
+  S -->|"fixedDelay = 5s"| D["Run 2 at 8s"]
+  S -->|"cron 0 0 2 * * *"| C["Exactly 2 a.m."]
+```
+
+**3 points to say:**
+
+1. **`fixedRate`**: from the start; **`fixedDelay`**: from the end, so runs never overlap; **`cron`**: real calendar time.
+2. Spring cron has **6 fields**, with **seconds** first, versus 5 fields in Unix cron.
+3. Always set **`zone`**, and use **day names** (`MON-FRI`) rather than numbers.
 
 ## 1. How do you write the three kinds?
 
@@ -50,13 +63,6 @@ Move expressions into properties: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
 - **Quartz**: 1–7, where `1` is Sunday.
 
 Use names (`MON`, `SUN`) to avoid mix-ups.
-
-## Summary
-
-- `fixedRate`: from the start; `fixedDelay`: from the end; `cron`: by calendar.
-- Spring cron has 6 fields, including seconds.
-- Always set `zone`.
-- Use day names, not numbers.
 
 ## Follow-up questions
 

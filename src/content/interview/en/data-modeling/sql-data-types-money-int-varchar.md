@@ -11,7 +11,21 @@ related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]
 
 ## Short answer
 
-**Money** uses `DECIMAL(p, s)` in the DB and `BigDecimal` in Java (or **an integer in the smallest unit**), **never `FLOAT`/`DOUBLE`**. **`INT(1)` and `INT(11)` are identical**, both 4 bytes; the number is only a display width. In PostgreSQL **`varchar(n)` and `text` are stored the same way**; in MySQL `TEXT` has real limitations.
+**Money** uses `DECIMAL(p, s)` + `BigDecimal` (or an **integer in the smallest unit**), **never `FLOAT`/`DOUBLE`**. **`INT(1)` and `INT(11)` are identical**; in PostgreSQL **`varchar(n)` and `text` are stored the same way**.
+
+```mermaid
+flowchart TD
+  C{"What does the column hold?"} -->|"money"| M["DECIMAL + BigDecimal<br/>or BIGINT minor units"]
+  C -->|"primary key"| K["BIGINT from day one"]
+  C -->|"integer"| I["INT: n in INT(n)<br/>is display width only"]
+  C -->|"string, PostgreSQL"| S["text or varchar(n)<br/>same thing"]
+```
+
+**3 points to say:**
+
+1. Money: **`DECIMAL` + `BigDecimal`** or `BIGINT` minor units; build `BigDecimal` **from a string or `valueOf`**, never from a `double`.
+2. **`INT(n)`**: n is only display width, always 4 bytes; use **`BIGINT` PKs from the start**.
+3. PostgreSQL: **`varchar(n)` is no faster than `text`**; MySQL `TEXT` has real limitations.
 
 ## 1. Why not floating point for money?
 
@@ -49,14 +63,6 @@ Primary keys can grow: use **`BIGINT` from day one**; changing a key column's ty
 | `text` | Compressed and moved to TOAST automatically | May live off-page, prefix-only indexes, sorts use on-disk temp tables |
 
 In PostgreSQL you can use `text` + `CHECK` to **change the length limit without rewriting the table**.
-
-## Summary
-
-- Money: `DECIMAL` + `BigDecimal`, or `BIGINT` in the smallest unit.
-- Build `BigDecimal` from a string or `valueOf`, not from a `double`.
-- `INT(n)`: n is only the display width.
-- PKs: `BIGINT` from the start.
-- PostgreSQL: `varchar(n)` is no faster than `text`.
 
 ## Follow-up questions
 

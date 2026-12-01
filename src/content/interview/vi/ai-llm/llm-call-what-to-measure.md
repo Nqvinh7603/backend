@@ -11,7 +11,20 @@ related: [llm-cost-spike-investigation, llm-prompt-content-logging-pii, how-to-t
 
 ## Trả lời ngắn
 
-Mỗi call cần: **model yêu cầu và model thực trả về**, **token vào, token ra, token đọc từ cache**, **thời gian** (và thời gian tới token đầu nếu streaming), **`finish_reason`**, cộng hai nhãn nghiệp vụ là **feature** và **phiên bản prompt**. OpenTelemetry có **GenAI semantic conventions** cho các thuộc tính này (`gen_ai.request.model`, `gen_ai.usage.input_tokens`), nhưng còn ở trạng thái **Development** nên tên còn đổi.
+Mỗi call cần: **model yêu cầu và model thực trả về**, **token vào, ra, đọc từ cache**, **thời gian**, **`finish_reason`**, cộng hai nhãn nghiệp vụ **feature** và **phiên bản prompt**.
+
+```mermaid
+flowchart TD
+  A["Mỗi call LLM"] --> M["Metric: token, model,<br/>feature, prompt_version"]
+  A --> T["Trace: span từng call"]
+  A -->|"chỉ khi cần"| N["Nội dung: lấy mẫu,<br/>lọc PII"]
+```
+
+**3 ý phải nói:**
+
+1. Log `POST /reply 200 4.2s` không nói request nào tốn **40.000 token**; một request người dùng là **nhiều call**, mỗi lượt gửi lại toàn bộ ngữ cảnh.
+2. Dùng **OpenTelemetry GenAI conventions** (`gen_ai.usage.input_tokens`…), vẫn ở mức **Development** nên tên có thể đổi; Spring AI phát sẵn qua Micrometer.
+3. Metric chỉ gắn **nhãn ít giá trị**, không `user_id`; nội dung chỉ khi cần, **đã lọc PII**.
 
 ## 1. Vì sao log thường không đủ?
 
@@ -36,13 +49,6 @@ Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`.
 - **Nội dung**: chỉ khi cần, **đã lọc PII**, lấy mẫu, hạn lưu ngắn.
 
 Spring AI phát sẵn observation qua Micrometer: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
-
-## Tóm tắt
-
-- Model yêu cầu/trả về, token vào/ra/cache, thời gian, finish reason.
-- Nhãn feature và phiên bản prompt.
-- OTel GenAI conventions, còn Development nên tên có thể đổi.
-- Metric nhãn ít giá trị; nội dung chỉ khi cần, đã lọc PII.
 
 ## Câu hỏi nối tiếp
 

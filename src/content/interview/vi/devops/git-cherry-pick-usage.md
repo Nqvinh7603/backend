@@ -11,7 +11,22 @@ related: [git-reset-revert-reflog-undo, git-branching-strategy-trunk-vs-gitflow,
 
 ## Trả lời ngắn
 
-`git cherry-pick <commit>` **lấy thay đổi của một commit** (diff so với commit cha của nó) và **áp lên nhánh hiện tại thành commit mới**, có **hash khác**. Dùng khi cần **một vài commit cụ thể** mà không muốn merge cả nhánh: đưa hotfix từ `main` xuống nhánh release, cứu một commit từ nhánh bỏ dở. Không dùng để đồng bộ thường xuyên hai nhánh: commit bị nhân bản, merge sau dễ conflict.
+`git cherry-pick <commit>` lấy **diff của một commit** so với commit cha và **áp lên nhánh hiện tại thành commit mới** (hash khác). Dùng khi cần **vài commit cụ thể**, như đưa hotfix từ `main` xuống nhánh release, không dùng để đồng bộ hai nhánh thường xuyên.
+
+```mermaid
+flowchart TD
+  M["main: commit sửa bug F"] -->|"git cherry-pick -x F"| R["release: commit F' hash mới"]
+  R --> C{"Conflict?"}
+  C -->|"không"| D["Xong"]
+  C -->|"có"| S["Sửa, git add<br/>cherry-pick --continue"]
+  C -->|"bỏ cuộc"| A["cherry-pick --abort"]
+```
+
+**3 ý phải nói:**
+
+1. Cherry-pick **sao chép** thay đổi thành **commit mới, hash mới**; commit gốc vẫn ở nhánh cũ.
+2. Dùng **`-x`** để ghi nguồn; `A^..B` để lấy cả A; conflict thì `--continue`, `--skip`, `--abort`.
+3. **Sửa trên `main` rồi pick xuống release**, để bản sửa không bị quên; pick hàng loạt định kỳ thì dùng merge hoặc rebase.
 
 ## 1. Các cách dùng hay gặp?
 
@@ -47,13 +62,6 @@ Conflict hay xảy ra khi commit được chọn **phụ thuộc vào commit tr�
 ## 4. Cherry-pick một merge commit được không?
 
 Được, nhưng phải chỉ ra **commit cha nào làm gốc** để tính diff: `git cherry-pick -m 1 <merge-commit>` (cha 1 thường là nhánh được merge vào). Thường dễ hơn là pick từng commit trong nhánh đó.
-
-## Tóm tắt
-
-- Cherry-pick = áp diff của một commit thành commit mới, hash mới.
-- `-x` để truy vết nguồn; `A^..B` để gồm cả A.
-- Conflict: `--continue`, `--skip`, `--abort`.
-- Sửa ở `main` rồi pick xuống release.
 
 ## Câu hỏi nối tiếp
 

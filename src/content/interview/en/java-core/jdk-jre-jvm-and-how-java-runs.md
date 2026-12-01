@@ -11,7 +11,21 @@ related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, 
 
 ## Short answer
 
-The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + standard library for running programs; the **JDK** = JRE + development tools (`javac`, `jar`, `jdeps`, `jlink`...). `javac` compiles `.java` into **`.class` bytecode**, then the `java` command starts the JVM, loads the class and calls `main`. Easy to remember: **the JDK is for writing code, the JRE for running it, the JVM is what executes it**.
+The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + standard library; the **JDK** = JRE + development tools. Easy to remember: **JDK to write code, JRE to run it, JVM is what executes**.
+
+```mermaid
+flowchart TD
+  J["Greeting.java"] -->|"javac, part of JDK"| C["Greeting.class: bytecode"]
+  C -->|"java Greeting"| L["JVM: ClassLoader loads<br/>verifier checks"]
+  L --> I["Interpreter runs main"]
+  I -->|"hot code"| T["JIT compiles to machine code"]
+```
+
+**3 points to say:**
+
+1. The **JVM** runs bytecode; the **JRE** = JVM + standard library; the **JDK** = JRE + tools (`javac`, `jar`, `jdeps`, `jlink`).
+2. `javac` produces OS-independent **`.class` bytecode**; `java` starts the JVM, the **ClassLoader loads** it, the interpreter runs it and the **JIT** compiles hot code.
+3. A server that only runs a JAR needs a runtime (a **`-jre`** image or a custom one built with **`jlink`**); since **Java 25** `main` is simpler, with compact source files.
 
 ## 1. How do the three nest?
 
@@ -55,13 +69,6 @@ void main() { IO.println("Hi"); }   // compact source file, Java 25
 - **Java 22** ([JEP 458](https://openjdk.org/jeps/458)): it can also use other `.java` files in the same directory.
 
 Handy for scripts and quick tries. Production still builds a JAR with Maven/Gradle: dependency management, tests, versioned artifacts, no recompiling at every startup.
-
-## Summary
-
-- The JVM runs bytecode; JRE = JVM + library; JDK = JRE + tools.
-- `javac` → `.class` → `java` loads the class and calls `main`.
-- Bytecode runs anywhere; the JVM is per platform.
-- Java 25: a simpler `main`, compact source files.
 
 ## Follow-up questions
 

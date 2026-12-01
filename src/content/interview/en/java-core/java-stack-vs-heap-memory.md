@@ -11,7 +11,22 @@ related: [java-pass-by-value, java-primitive-types-and-default-values, inner-cla
 
 ## Short answer
 
-**Each thread has its own stack** holding the frames of running methods (locals, parameters, return address); a frame disappears when its method returns. **The heap is shared**, holds every object and array, and is cleaned by the GC. **`StackOverflowError`** means the call chain got too deep; **`OutOfMemoryError`** means the heap is full of still-referenced objects.
+**Each thread has its own stack** holding the frames of running methods; a frame disappears when its method returns. **The heap is shared**, holds every object and array, and is cleaned by the **GC**.
+
+```mermaid
+flowchart TD
+  T1["Thread 1: stack frame<br/>variable o"] --> O["Order object on heap"]
+  T2["Thread 2: stack frame"] --> O
+  O -->|"no references left"| G["GC reclaims"]
+  T1 -->|"calls too deep"| SO["StackOverflowError"]
+  O -->|"heap full, still referenced"| OM["OutOfMemoryError"]
+```
+
+**3 points to say:**
+
+1. **Stack is per thread**, holding frames (local variables, parameters, return address); a frame **vanishes when the method returns**.
+2. **Heap is shared**, holds all objects and arrays, cleaned by the **GC**; an object's `int` field also lives on the heap with the object.
+3. **`StackOverflowError`**: call chain too deep, switch to a loop; **`OutOfMemoryError`**: heap full of objects **still referenced** (unbounded cache).
 
 ## 1. What lives where?
 
@@ -43,13 +58,6 @@ With **recursion that never stops** or **goes too deep**. Java doesn't optimize 
 ## 4. What usually causes `OutOfMemoryError`?
 
 Usually **a leak**: objects no longer used but still referenced, such as an unbounded cache or a million-row query result loaded into memory. OOM types and how to chase a leak in production are in [The heap has free space but you still get OutOfMemoryError](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
-
-## Summary
-
-- Stack: per thread, frames freed automatically.
-- Heap: shared, objects and arrays, cleaned by the GC.
-- `StackOverflowError`: deep recursion; switch to a loop.
-- `OutOfMemoryError`: objects still referenced.
 
 ## Follow-up questions
 

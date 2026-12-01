@@ -11,7 +11,24 @@ related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment,
 
 ## Trả lời ngắn
 
-Phải đúng ở **cả hai đầu vòng đời pod**. **Lúc lên**: chỉ nhận traffic khi readiness thật sự sẵn sàng, rollout trong giới hạn `maxSurge`/`maxUnavailable`. **Lúc xuống**: JVM nhận được SIGTERM (`ENTRYPOINT` dạng exec), có **`preStop` sleep** vài giây để endpoint và load balancer kịp gỡ pod, bật **graceful shutdown**, và `terminationGracePeriodSeconds` đủ dài. Lỗi 502 mỗi lần deploy gần như luôn do một trong các điểm này.
+Phải đúng ở **cả hai đầu vòng đời pod**: **lúc lên** chỉ nhận traffic khi readiness thật sự sẵn sàng; **lúc xuống** chạy **`preStop` sleep** để endpoint kịp gỡ pod, rồi JVM mới nhận SIGTERM và **graceful shutdown** trong `terminationGracePeriodSeconds`.
+
+```mermaid
+sequenceDiagram
+  participant K as Kubernetes
+  participant E as Endpoint, LB
+  participant P as Pod JVM
+  K->>E: gỡ pod, cập nhật chậm vài giây
+  K->>P: preStop sleep 10 s
+  K->>P: SIGTERM, graceful shutdown
+  P-->>K: xong trước grace period
+```
+
+**3 ý phải nói:**
+
+1. **Lên**: readiness phản ánh sẵn sàng thật, rollout `maxUnavailable: 0`, `maxSurge: 1`.
+2. **Xuống**: `ENTRYPOINT` dạng exec để **SIGTERM tới JVM**, **preStop sleep**, `server.shutdown=graceful`; **preStop + shutdown < grace period**, không thì SIGKILL.
+3. **PodDisruptionBudget** bảo vệ lúc drain node, **không áp dụng** cho rollout; 502 khi deploy gần như luôn do các điểm trên.
 
 ## 1. Vì sao cần preStop?
 
@@ -48,13 +65,6 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 - **PodDisruptionBudget** giới hạn số pod bị gỡ cùng lúc khi drain node, nâng cấp cluster.
 - **Không áp dụng** cho rollout của Deployment hay pod bị OOM.
 - Đặt sai (`minAvailable` bằng số replica, hoặc 1 replica với `maxUnavailable: 0`) làm **drain treo vĩnh viễn**.
-
-## Tóm tắt
-
-- Lên: readiness thật, maxUnavailable 0.
-- Xuống: SIGTERM tới JVM, preStop sleep, graceful shutdown.
-- preStop + shutdown < grace period.
-- PDB cho drain node, không cho rollout.
 
 ## Câu hỏi nối tiếp
 

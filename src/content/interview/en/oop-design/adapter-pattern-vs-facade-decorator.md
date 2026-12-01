@@ -11,7 +11,21 @@ related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory
 
 ## Short answer
 
-An **Adapter** converts the interface of something existing (usually a third-party SDK) into **the interface your code expects**, like a plug adapter. A **Facade** simplifies a complex subsystem behind a smaller interface; a **Decorator** keeps the interface but **adds behavior** (retry, logging, caching); an **anti-corruption layer** (ACL) is an adapter at **the model level**: it translates the external system's concepts and language so they don't leak into your domain.
+An **Adapter** converts the interface of something existing (usually a third-party SDK) into **the interface your code expects**; a **Facade** simplifies a subsystem, a **Decorator** keeps the interface and **adds behavior**. An **ACL** is an adapter at the **model level**.
+
+```mermaid
+flowchart TD
+  D["Business code"] -->|"calls its own interface"| P["Domain port"]
+  P --> R["Decorator: retry, log"]
+  R --> A["Adapter"]
+  A -->|"translates types, exceptions"| S["Vendor SDK"]
+```
+
+**3 points to say:**
+
+1. Adapter **changes the interface**; Facade **simplifies**; Decorator **same interface, extra behavior** (retry, logging, caching).
+2. An **ACL** translates the outside system's concepts too; **vendor types never leak** past the adapter, and exceptions map to domain errors.
+3. A payment **timeout = UNKNOWN**, not a failure; timeouts and circuit breakers live in a **decorator** around the adapter.
 
 ## 1. How do the four differ?
 
@@ -53,13 +67,6 @@ class StripeGatewayAdapter implements PaymentGateway {
 ## 4. What is a learning test?
 
 Before writing the adapter, write a few tests that **call the SDK directly** (sandbox) to learn how it really behaves. When you upgrade the SDK, rerun them to catch behavior changes.
-
-## Summary
-
-- Adapter: change the interface to fit. Facade: simplify. Decorator: add behavior, same interface.
-- ACL: an adapter at the model level, keeping the domain clean.
-- Vendor types stay inside the adapter; map exceptions to domain errors.
-- A payment timeout = UNKNOWN, not a failure.
 
 ## Follow-up questions
 

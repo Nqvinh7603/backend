@@ -11,7 +11,21 @@ related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partiti
 
 ## Trả lời ngắn
 
-**Mặc định RDBMS** cho dữ liệu nghiệp vụ cần transaction và truy vấn linh hoạt; scale bằng index, replica, partition trước. **NoSQL** khi truy vấn chính **đã biết trước và đi theo khoá**, cần throughput hoặc dung lượng vượt một node, và không cần transaction nhiều bản ghi. **NewSQL** (CockroachDB, TiDB, YugabyteDB, Spanner) khi vượt một node mà **vẫn cần transaction và SQL**, chấp nhận ghi chậm hơn.
+**Mặc định RDBMS** cho dữ liệu nghiệp vụ; **NoSQL** khi truy vấn **đi theo khoá đã biết** và cần vượt một node; **NewSQL** khi vượt một node mà **vẫn cần transaction và SQL**.
+
+```mermaid
+flowchart TD
+  A{"Vượt một node<br/>sau khi đã scale?"} -->|"chưa"| R["PostgreSQL / MySQL"]
+  A -->|"rồi"| B{"Cần transaction<br/>nhiều bản ghi + SQL?"}
+  B -->|"có"| N["NewSQL<br/>CockroachDB, TiDB, Spanner"]
+  B -->|"không, truy vấn theo khoá"| S["NoSQL<br/>Cassandra, DynamoDB"]
+```
+
+**3 ý phải nói:**
+
+1. **RDBMS mặc định**; scale theo bậc (index, replica, partition) trước khi đổi.
+2. **NoSQL** cho truy vấn theo khoá đã biết, không cần transaction nhiều bản ghi; **NewSQL** cho SQL + transaction vượt một node, **trả bằng độ trễ ghi**.
+3. Hỏi **mức tranh chấp** trước khi chọn theo TPS.
 
 ## 1. Chọn theo ví dụ thế nào?
 
@@ -49,13 +63,6 @@ Thiết kế **theo câu truy vấn**, không theo chuẩn hoá.
 - Mỗi commit cần **đa số replica đồng ý** (Raft/Paxos): thêm vài ms trong một vùng, vài chục ms nếu khác vùng.
 - Transaction tranh chấp **vẫn phải retry**.
 - Thiếu một số tính năng của PostgreSQL/MySQL; vận hành nhiều node; OLAP cần thành phần riêng.
-
-## Tóm tắt
-
-- RDBMS mặc định; scale theo bậc trước khi đổi.
-- NoSQL cho truy vấn theo khoá đã biết, không cần transaction nhiều bản ghi.
-- NewSQL cho SQL + transaction vượt một node, trả bằng độ trễ.
-- Hỏi mức tranh chấp trước khi chọn theo TPS.
 
 ## Câu hỏi nối tiếp
 

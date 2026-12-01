@@ -11,7 +11,23 @@ related: [estimating-feature-work, handling-technical-disagreement]
 
 ## Trả lời ngắn
 
-Mình không đưa con số chắc chắn khi chưa có cơ sở, nhưng cũng không từ chối: đưa **một khoảng kèm độ tin cậy**, nêu **giả định**, và đề xuất **đòn bẩy** (cắt phạm vi, thêm người đúng chỗ, dời ngày). Ngày cố định thì phạm vi phải linh hoạt. Ước lượng sai thì **báo sớm** kèm nguyên nhân và lựa chọn.
+Mình không đưa con số chắc chắn khi chưa có cơ sở, nhưng cũng không từ chối: đưa **một khoảng kèm độ tin cậy** và **giả định**, rồi đề xuất **đòn bẩy** (cắt phạm vi, thêm người đúng chỗ, dời ngày). Ước lượng sai thì **báo sớm** kèm nguyên nhân và lựa chọn.
+
+```mermaid
+flowchart TD
+  A["PM đòi một ngày chắc"] --> R["Khoảng, độ tin cậy, giả định"]
+  R --> F{"Ngày cố định?"}
+  F -->|"Có"| S["Cắt phạm vi"]
+  F -->|"Không"| D["Đủ phạm vi, ngày theo khoảng"]
+  S --> P["PM chọn phương án"]
+  D --> P
+```
+
+**3 ý phải nói:**
+
+1. Đưa **khoảng kèm độ tin cậy** ("85% xong trong 5–7 tuần") và giả định, không đưa một con số.
+2. **Ngày cố định thì phạm vi linh hoạt**; PM quyết, mình làm trade-off **minh bạch**.
+3. Lệch thì **báo ngay trong ngày**, kèm nguyên nhân và lựa chọn; cải thiện ước lượng bằng retro, dữ liệu lịch sử, việc nhỏ hơn.
 
 ## 1. Trao đổi trade-off với PM thế nào?
 
@@ -34,13 +50,6 @@ PM là người quyết; việc của mình là làm trade-off **minh bạch**.
 - Dự báo bằng **dữ liệu lịch sử** (cycle time, throughput), không chỉ cảm giác.
 - Chia việc nhỏ hơn: việc càng nhỏ, sai số càng nhỏ.
 - Ghi lại **việc ẩn** hay bị quên: migration, đối soát, phê duyệt bảo mật.
-
-## Tóm tắt
-
-- Đưa khoảng kèm độ tin cậy và giả định, không đưa một con số.
-- Ngày cố định thì cắt phạm vi; PM quyết, mình làm trade-off minh bạch.
-- Lệch thì báo ngay, kèm nguyên nhân và lựa chọn.
-- Cải thiện ước lượng bằng retro, dữ liệu lịch sử, việc nhỏ hơn.
 
 ## Câu hỏi nối tiếp
 

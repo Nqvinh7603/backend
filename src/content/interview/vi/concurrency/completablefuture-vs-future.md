@@ -11,7 +11,21 @@ related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-
 
 ## Trả lời ngắn
 
-**`Future`** chỉ cho lấy kết quả bằng cách **chặn ở `get()`**. **`CompletableFuture`** (CF) cho **nối bước tiếp theo, gộp nhiều kết quả, xử lý lỗi và timeout** mà không chặn thread. **`thenApply` là map** giá trị, **`thenCompose` là flatMap** khi hàm trả về một CF khác, còn bản **`...Async`** đẩy callback sang executor.
+**`Future`** chỉ cho lấy kết quả bằng cách **chặn ở `get()`**; **`CompletableFuture`** (CF) cho **nối bước, gộp kết quả, xử lý lỗi và timeout** mà không chặn thread. **`thenApply` là map**, **`thenCompose` là flatMap**, bản **`...Async`** đẩy callback sang executor.
+
+```mermaid
+flowchart TD
+  A["supplyAsync<br/>lấy user"] -->|"thenCompose: hàm trả CF"| B["Gọi service đơn hàng"]
+  B -->|"thenApply: hàm trả giá trị"| C["Map sang DTO"]
+  C -->|"exceptionally"| D["Giá trị dự phòng"]
+  C --> E["join: kết quả cuối"]
+```
+
+**3 ý phải nói:**
+
+1. **`Future`** chỉ có `get()` **chặn thread**; **CF** nối bước, gộp (`allOf`), xử lý lỗi và timeout **không chặn**.
+2. **`thenApply` = map** (hàm trả giá trị), **`thenCompose` = flatMap** (hàm trả CF, tránh `CF<CF<U>>`); `...Async` chạy callback trên executor.
+3. Không truyền executor thì chạy trên **`ForkJoinPool.commonPool()`**: việc I/O cần **executor riêng**; `join()` ném `CompletionException`, nhớ unwrap.
 
 ## 1. Nối các bước thế nào?
 
@@ -48,13 +62,6 @@ ForkJoinPool dùng **work-stealing**: mỗi worker có deque riêng, worker rả
 | `get()` | `ExecutionException` | checked |
 
 Cả hai bọc lỗi gốc trong `getCause()`. `exceptionally`/`handle` ở bước sau thường nhận `CompletionException`, nên **unwrap trước khi kiểm tra kiểu lỗi**.
-
-## Tóm tắt
-
-- `Future`: chỉ chặn `get()`. CF: nối, gộp, xử lý lỗi không chặn.
-- `thenApply` = map, `thenCompose` = flatMap.
-- Mặc định chạy trên common pool; I/O phải có executor riêng.
-- `join()` ném `CompletionException`; nhớ unwrap.
 
 ## Câu hỏi nối tiếp
 

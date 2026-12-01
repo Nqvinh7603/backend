@@ -11,7 +11,21 @@ related: [trade-off-analysis-like-senior, system-design-interview-first-10-minut
 
 ## Trả lời ngắn
 
-Cho thiết kế **"chạy trên giấy"**: đi qua từng yêu cầu và NFR với số ước lượng, mô phỏng luồng đọc/ghi, rồi **tự nêu điểm yếu** và failure mode cùng cách xử lý. Nói trade-off theo mẫu: **"chọn X vì Y, đổi lại chấp nhận Z, nếu W đổi thì chuyển sang V"**. Với người không chuyên: kết luận trước, lý do có số, cuối cùng là chi phí và rủi ro.
+Cho thiết kế **"chạy trên giấy"** bằng số ước lượng và luồng đọc/ghi, **tự nêu điểm yếu** trước khi bị hỏi, rồi nói trade-off theo mẫu **"chọn X vì Y, chấp nhận Z, nếu W đổi thì chuyển sang V"**.
+
+```mermaid
+flowchart TD
+  A["Chạy thiết kế trên giấy"] -->|"yêu cầu, NFR, số"| B["Mô phỏng luồng đọc/ghi"]
+  B --> C["Tự nêu điểm yếu,<br/>failure mode"]
+  C --> D["Chọn X vì Y,<br/>chấp nhận Z"]
+  D --> E["Nếu W đổi,<br/>chuyển sang V"]
+```
+
+**3 ý phải nói:**
+
+1. Đi qua từng yêu cầu và NFR **có số**, mô phỏng luồng đọc/ghi, các **failure mode** và kịch bản biên.
+2. **Tự nêu điểm yếu** trước khi bị hỏi; bị phản biện thì hỏi thêm ràng buộc, chỉ ra **đường thoát** đã chuẩn bị.
+3. Với người không chuyên: **kết luận trước**, lý do có số, cuối cùng **chi phí và rủi ro**.
 
 ## 1. Kiểm chứng thiết kế trước khi code bằng gì?
 
@@ -36,13 +50,6 @@ Theo **pyramid principle** (kết luận trước, chi tiết sau):
 - **Đừng bảo vệ bằng mọi giá**: hỏi thêm ràng buộc.
 - Hợp lý thì **điều chỉnh và nói vì sao**.
 - Luôn có **đường thoát** nếu giả định sai, ví dụ khoá shard có thể migrate dần.
-
-## Tóm tắt
-
-- Chạy thiết kế trên giấy: yêu cầu, số, lỗi, kịch bản biên.
-- Trade-off: chọn X vì Y, chấp nhận Z, nếu W đổi thì V.
-- Tự nêu điểm yếu trước khi bị hỏi.
-- Với người không chuyên: kết luận → lý do có số → chi phí, rủi ro.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, jav
 
 ## Short answer
 
-**A static nested class holds no reference to the outer object** and is created on its own like a normal class. An **inner class** (non-static) is tied to an instance and **implicitly holds `Outer.this`**. A **local class** is declared in a method and has a name; an **anonymous class** has no name and is declared and created at once. Default to **static nested** unless you really need the outer instance.
+A **static nested class holds no reference to the outer object**; an **inner class** is tied to an instance and **implicitly holds `Outer.this`**; a **local class** is declared in a method and has a name; an **anonymous class** has none. Default to **static nested**.
+
+```mermaid
+flowchart TD
+  A["Need a nested class"] -->|"one-off callback"| E["Lambda or<br/>anonymous class"]
+  A -->|"named class"| B["Needs outer's data?"]
+  B -->|"no"| C["Static nested<br/>default, Builder"]
+  B -->|"yes"| D["Inner class<br/>holds Outer.this"]
+```
+
+**3 points to say:**
+
+1. **Static nested** holds no outer reference and is **the default choice**; a Builder is static nested because it exists before the outer object does.
+2. **Inner, local and anonymous** classes (in an instance context) **implicitly hold `Outer.this`**; an inner object outliving the outer (listener, cache, thread) causes a **memory leak**.
+3. One-off anonymous classes are now usually **lambdas**; they differ in **`this`** (a lambda's is the enclosing class) and lambdas use `invokedynamic`.
 
 ## 1. What do the four kinds look like?
 
@@ -51,13 +65,6 @@ Comparator<String> byLen = new Comparator<>() {   // anonymous class
 - **`this`**: an anonymous class has its own `this`; in a lambda `this` is the enclosing class.
 - **Code generation**: lambdas use `invokedynamic`, no separate `.class` file.
 - **Same**: both capture only effectively final locals.
-
-## Summary
-
-- Static nested: no outer reference, the default choice.
-- Inner, local and anonymous (in an instance context) implicitly hold `Outer.this`.
-- Builders are static nested.
-- One-off anonymous classes are now usually lambdas.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [sql-vs-nosql-vs-newsql-choice, atomic-counters-and-aggregated-metrics]
 
 ## Short answer
 
-A **B-tree** (InnoDB, PostgreSQL) **updates pages in place**: fast key lookups, but writes are random I/O. An **LSM-tree** (RocksDB, Cassandra, ScyllaDB) **writes sequentially** to a WAL + memtable, flushes immutable files and merges them in the background (**compaction**): very fast writes, costlier reads and compaction. **Columnar** (ClickHouse, BigQuery, Parquet) **stores by column**: scanning many rows and few columns is extremely fast, updating a row is slow.
+**B-tree** updates in place (fast reads, random writes), **LSM-tree** writes sequentially then runs **compaction** (very fast writes, costlier reads), **columnar** stores by column (blazing analytical scans, slow single-row updates).
+
+```mermaid
+flowchart TD
+  W{"Main workload?"} -->|"mixed OLTP"| B["B-tree<br/>InnoDB, PostgreSQL"]
+  W -->|"write-heavy"| L["LSM-tree<br/>RocksDB, Cassandra"]
+  W -->|"scan many rows, few columns"| C["Columnar<br/>ClickHouse, Parquet"]
+```
+
+**3 points to say:**
+
+1. **B-tree**: good key reads, random-I/O writes; the default for **OLTP**.
+2. **LSM**: fast sequential writes, paid for with **reads and compaction**; **columnar** is for analytics, not OLTP.
+3. Inserts slowing down: **fewer indexes**, increasing keys, batched writes; pick the engine by **read/write ratio** and query patterns.
 
 ## 1. What is each engine type good for?
 
@@ -45,14 +58,6 @@ Each index is a B+tree; each insert must find the right leaf **in every tree**. 
 - **Vectorized execution**.
 
 A common architecture: OLTP on a row store, streamed into columnar via **CDC/Kafka** for reporting.
-
-## Summary
-
-- B-tree: good reads, random writes; the OLTP default.
-- LSM: fast sequential writes, paid for in reads and compaction.
-- Columnar: fast analytics, not for OLTP.
-- Slow inserts: fewer indexes, increasing keys, batched writes.
-- Choose by read/write ratio, query patterns and how data is deleted.
 
 ## Follow-up questions
 

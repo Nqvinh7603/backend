@@ -11,7 +11,21 @@ related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view
 
 ## Trả lời ngắn
 
-Ba mức cách ly tăng dần: **chung bảng với `tenant_id`**, **schema riêng** mỗi tenant, **database riêng** mỗi tenant. Cách ly càng cao càng an toàn, dễ backup/xoá từng tenant, tránh **noisy neighbor** (hàng xóm ồn ào làm chậm người khác), nhưng **vận hành càng đắt**. Thực tế thường **kết hợp**: tenant nhỏ chung bảng, tenant lớn hoặc có yêu cầu pháp lý tách riêng.
+Ba mức cách ly tăng dần: **chung bảng với `tenant_id`**, **schema riêng**, **database riêng**; càng cách ly càng an toàn, tránh **noisy neighbor**, nhưng **vận hành càng đắt**. Thực tế thường **kết hợp**.
+
+```mermaid
+flowchart TD
+  R["Request có tenant"] --> M["Bảng định tuyến<br/>tenant → vị trí"]
+  M -->|"tenant nhỏ"| S["Chung bảng<br/>tenant_id + RLS"]
+  M -->|"tenant lớn"| SC["Schema riêng"]
+  M -->|"pháp lý"| D["Database riêng"]
+```
+
+**3 ý phải nói:**
+
+1. Chung bảng → schema riêng → DB riêng: **an toàn tăng, chi phí vận hành tăng**.
+2. Chung bảng: **`tenant_id` đầu khoá**, chặn quên `WHERE` bằng **RLS** hoặc filter tự động.
+3. Tenant lớn hoặc có yêu cầu pháp lý thì tách riêng; có **bảng định tuyến tenant → vị trí** ngay từ đầu.
 
 ## 1. Ba mô hình so với nhau thế nào?
 
@@ -43,13 +57,6 @@ CREATE POLICY tenant_isolation ON invoice
 - **Pool connection theo tenant** làm số connection tăng vọt.
 
 Hợp với khách enterprise cần **data residency** (dữ liệu nằm ở nước nhất định), khoá mã hoá riêng hoặc SLA riêng.
-
-## Tóm tắt
-
-- Chung bảng → schema riêng → DB riêng: an toàn tăng, chi phí tăng.
-- Chung bảng: `tenant_id` đầu khoá, RLS hoặc filter tự động.
-- Tenant lớn/pháp lý: tách riêng.
-- Có bảng định tuyến tenant → vị trí ngay từ đầu.
 
 ## Câu hỏi nối tiếp
 

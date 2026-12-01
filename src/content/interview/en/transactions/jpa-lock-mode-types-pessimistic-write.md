@@ -11,7 +11,21 @@ related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, 
 
 ## Short answer
 
-JPA offers **`OPTIMISTIC`** (checks the version at commit even for reads), **`OPTIMISTIC_FORCE_INCREMENT`** (bumps the version even if the entity didn't change), **`PESSIMISTIC_READ`** (`FOR SHARE`), **`PESSIMISTIC_WRITE`** (`FOR UPDATE`) and **`PESSIMISTIC_FORCE_INCREMENT`** (locks and bumps the version). A high isolation level **doesn't replace** them: MySQL's REPEATABLE READ still allows lost updates. Neither does a distributed lock, because it can **expire while the process is still writing**.
+JPA has two groups of locks: **optimistic** (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`: check or bump the version) and **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT`). A higher isolation level or a distributed lock **cannot replace** them.
+
+```mermaid
+flowchart TD
+  Q{"How much contention?"} -->|"low"| O["OPTIMISTIC<br/>check version at commit"]
+  Q -->|"high, read then modify"| W["PESSIMISTIC_WRITE<br/>FOR UPDATE"]
+  O --> F["Change aggregate child<br/>OPTIMISTIC_FORCE_INCREMENT"]
+  W --> N["Every writing path<br/>must read with a lock"]
+```
+
+**3 points to say:**
+
+1. Optimistic **checks/bumps a version**, pessimistic means **`FOR SHARE`/`FOR UPDATE`**; higher isolation doesn't replace them: **MySQL REPEATABLE READ still allows lost updates**.
+2. `FOR UPDATE` **does not block plain SELECTs** (MVCC), so **every contending code path** must use a locking read.
+3. A distributed lock can **expire while the process is still writing** (GC pause, partition, TTL): you need a **version or fencing token** in the DB as the last check.
 
 ## 1. How do you declare a lock on a repository?
 
@@ -38,13 +52,6 @@ Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, waits a
 ## 4. With a distributed lock, do you still need versions?
 
 Yes. A distributed lock (Redis/Redisson) reduces contention and wasted work, but it can be lost to **GC pauses, network partitions, an expired TTL**: two processes both believe they hold it. A **version check or fencing token** (an increasing number issued with the lock) at the DB is the final guard.
-
-## Summary
-
-- Optimistic: check/bump versions; pessimistic: `FOR SHARE`/`FOR UPDATE`.
-- High isolation doesn't replace explicit locking.
-- `FOR UPDATE` doesn't block plain SELECTs.
-- Distributed locks need versions/fencing tokens at the DB.
 
 ## Follow-up questions
 

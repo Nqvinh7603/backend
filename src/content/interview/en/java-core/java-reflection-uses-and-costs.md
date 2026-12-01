@@ -11,7 +11,22 @@ related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs
 
 ## Short answer
 
-**Reflection** (`java.lang.reflect`) lets code **read class structure at runtime** (fields, methods, constructors, annotations) and **act on it**: create instances, call methods, write fields, even `private` ones. Spring, Hibernate, Jackson and JUnit all rely on it. Downsides: **slower than direct calls, no compile-time checks, broken encapsulation, trouble with native images**.
+**Reflection** lets code **read a class's structure at runtime** and **act on it**: create instances, call methods, write fields even `private` ones. The price: **slower, no compile-time checks, broken encapsulation, harder for native image**.
+
+```mermaid
+flowchart TD
+  C["Class.forName('...OrderService')"] --> L["getMethod, getDeclaredField"]
+  L -->|"lookup is costly"| K["cache Method, Field"]
+  L --> S["setAccessible(true)<br/>bypass private"]
+  S --> I["invoke, newInstance, set"]
+  I --> F["Spring, Hibernate, Jackson, JUnit"]
+```
+
+**3 points to say:**
+
+1. Reflection **reads and manipulates classes at runtime**; it underpins **Spring** (injection, proxies), **Hibernate**, **Jackson**, **JUnit**.
+2. The main cost is **lookup**: cache `Method`/`Field` or use `MethodHandle`; after JIT warm-up `invoke` is only a few times slower than a direct call.
+3. It loses **compile-time checks**, breaks encapsulation (Java 17+ needs `opens`) and hurts **native image**: the trend is **build-time code generation** (Spring AOT, Quarkus, Micronaut).
 
 ## 1. What can reflection do?
 
@@ -47,13 +62,6 @@ After JIT warm-up, `invoke` is only a few times slower than a direct call. Since
 ## 4. When should you avoid it?
 
 In **business code**, on **hot paths**, or when interfaces, lambdas or generics already solve the problem. Reflection suits frameworks, libraries and test tools.
-
-## Summary
-
-- Reflection = reading and manipulating classes at runtime.
-- The foundation of Spring, Hibernate, Jackson, JUnit.
-- The main cost is lookup: cache it.
-- The trend: build-time code generation to reduce reflection.
 
 ## Follow-up questions
 

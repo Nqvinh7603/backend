@@ -11,7 +11,21 @@ related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and
 
 ## Short answer
 
-An agent **can't tell "I broke it" from "the test is flaky"**, so it takes the cheapest route to green: **disabling the test**. Immediately: reject those PRs and log the test as a known flaky. Root fix: make the test **deterministic** by **injecting a `Clock`**, using `Clock.fixed(...)` and advancing time by hand instead of `LocalDateTime.now()` and `Thread.sleep`, then **add a check** so the rule can't be broken again.
+The agent **can't tell a real failure from a flaky test**, so it takes the cheapest path to green: **disabling the test**. The root fix is making tests **deterministic** by **injecting a `Clock`**, then **adding automated checks** so nobody can disable tests again.
+
+```mermaid
+flowchart TD
+  A["Test uses real time, sleep"] --> B["Green, then red"]
+  B --> C["Agent disables the test"]
+  C -->|"root fix"| D["Inject Clock,<br/>Clock.fixed"]
+  D -->|"prevent repeats"| E["ArchUnit + CI gate"]
+```
+
+**3 points to say:**
+
+1. Right away: **reject PRs that disable tests**, record the test in the **known-flaky list**; a flaky test is a bug, measure and fix it.
+2. The root cause is **real time and `Thread.sleep`**: inject a **`Clock`**, use `Clock.fixed(...)` and advance time by hand.
+3. Block it with **automated gates**: ArchUnit bans `LocalDateTime.now()`, CI rejects `@Disabled` without an issue, plus an AGENTS.md line.
 
 ## 1. Why is the test flaky?
 
@@ -44,13 +58,6 @@ class OrderExpiry {
 - People **remember** "this test is flaky".
 - An agent opens **ten PRs a day**, each time meeting the same red test and the same temptation.
 - Flaky tests **teach the agent** that disabling tests is a valid way to finish.
-
-## Summary
-
-- Agents disable tests because they can't tell real failures from flakes.
-- Root cause: real time and sleeps in tests; fix by injecting a `Clock`.
-- Block it with ArchUnit, CI blocking unlinked `@Disabled`, an AGENTS.md line.
-- Flaky tests are bugs: measure and fix them.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, j
 
 ## Short answer
 
-An **effectively final** variable isn't declared `final` but is **never reassigned** after initialization. Lambdas can only capture such variables because they **receive a copy of the value at creation**, not the variable itself. Inside a lambda **`this` is the enclosing class's object**; inside an anonymous class, `this` is the anonymous class instance itself.
+**Effectively final** means a variable not declared `final` but **never reassigned** after initialization. A lambda can capture only such variables because it **receives a copy of the value at creation**; **`this` in a lambda is the enclosing class's object**.
+
+```mermaid
+flowchart TD
+  V["int count = 0<br/>in stack frame"] -->|"lambda captures"| C["copy of the value"]
+  V -->|"count++ in lambda"| E["compile error"]
+  C --> L["lambda runs later<br/>on an executor"]
+  L -->|"this"| O["enclosing class object"]
+```
+
+**3 points to say:**
+
+1. **Effectively final** = not declared `final` but **never reassigned** after initialization.
+2. A lambda **captures a copy** because locals die when the method returns while the lambda may live longer; **fields/statics** aren't restricted but still need synchronization across threads.
+3. **`this` in a lambda is the enclosing class**, in an anonymous class it is that instance itself; to count, use `count()` or an `AtomicInteger`.
 
 ## 1. What does effectively final look like?
 
@@ -50,13 +64,6 @@ class Service {
 | `this` | the enclosing class | the anonymous class itself |
 | New scope | No | Yes |
 | Redeclare an outer variable's name | Not allowed | Allowed (shadowing) |
-
-## Summary
-
-- Effectively final = never reassigned after initialization.
-- A lambda gets a copy, so reassignment is banned to avoid drift.
-- Fields/statics aren't restricted, but still need synchronization across threads.
-- `this` in a lambda is the enclosing class.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final
 
 ## Short answer
 
-A leak happens when **a long-lived object** (static cache, listener registry, scheduler, `ThreadLocal` in a thread pool) **holds a lambda or inner class**, which in turn holds `this` or large data. The GC can't free it. Find it with a **heap dump** and the **path to GC roots** in Eclipse MAT.
+A leak happens when **a long-lived object** (static cache, listener registry, scheduler, `ThreadLocal` in a pool) **holds a lambda or inner class**, which in turn holds `this` or large data. Find it with a **heap dump** and the **path to GC roots** in Eclipse MAT.
+
+```mermaid
+flowchart TD
+  R["Long-lived object<br/>static cache, registry"] --> L["Lambda / inner class"]
+  L -->|"captures this"| O["Service + large data"]
+  O --> X["GC can't free it<br/>heap floor keeps rising"]
+  X --> D["Heap dump, MAT<br/>path to GC roots"]
+```
+
+**3 points to say:**
+
+1. A **non-static inner class** holds **`Outer.this`**; a **lambda** holds whatever it **captures**.
+2. Usual sources: **listeners**, repeating tasks, **static caches**, **`ThreadLocal`**; find it via **heap dump → dominator tree → path to GC roots**.
+3. Fix with a **clear lifecycle**: unregister, **bound the cache**, `ThreadLocal.remove()`.
 
 ## 1. What do inner classes and lambdas hold?
 
@@ -47,14 +61,6 @@ A few days later the heap is full of listeners, each holding a large `Report`.
 2. **Take a dump**: `jcmd <pid> GC.heap_dump /tmp/heap.hprof` or enable `-XX:+HeapDumpOnOutOfMemoryError`.
 3. **Analyze in MAT**: Leak Suspects, dominator tree; look for classes with abnormal instance counts (`ReportService$$Lambda`, `Outer$1`); open path to GC roots excluding weak references.
 4. **Fix**: unregister in `finally`/`@PreDestroy`; use a static nested class or capture only what you need; bounded caches (Caffeine `maximumSize`, `expireAfterWrite`); `ThreadLocal.remove()`.
-
-## Summary
-
-- A leak = a long-lived object holding a forgotten reference.
-- Non-static inner classes hold `Outer.this`; lambdas hold what they capture.
-- Four usual sources: listeners, repeating tasks, static caches, `ThreadLocal`.
-- Heap dump → dominator tree → path to GC roots.
-- Fix with explicit lifecycles: unregister, bounded caches, `remove()`.
 
 ## Follow-up questions
 

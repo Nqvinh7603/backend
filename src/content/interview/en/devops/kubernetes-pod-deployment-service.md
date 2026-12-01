@@ -11,7 +11,23 @@ related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-h
 
 ## Short answer
 
-A **Pod** is the smallest unit Kubernetes schedules: one or a few containers **sharing a network namespace** (same IP, `localhost`) and volumes. A **Deployment** manages ReplicaSets so there are **always N pods of the right version** and handles rolling updates. A **Service** is **a stable address** (ClusterIP + DNS) that load-balances to pods matching a label selector, because pod IPs change every time a pod is recreated.
+A **Pod** is the smallest schedulable unit: one or a few containers **sharing an IP and volumes**. A **Deployment** keeps **N pods of the right version** through a ReplicaSet and handles rolling updates. A **Service** is a **stable name and IP** load-balancing to pods matching a label, because pod IPs keep changing.
+
+```mermaid
+flowchart TD
+  I["Ingress / Gateway API"] --> S["Service: ClusterIP + DNS"]
+  S -->|"label selector"| P1["Pod v2"]
+  S -->|"label selector"| P2["Pod v2"]
+  D["Deployment"] --> R["ReplicaSet: keeps N pods"]
+  R --> P1
+  R --> P2
+```
+
+**3 points to say:**
+
+1. **Pod**: one or a few containers sharing a **network namespace** (`localhost`) and volumes; when a pod dies its IP changes.
+2. A **Deployment** manages ReplicaSets: replaces dead pods, does **rolling updates** and rollbacks.
+3. A **Service** only routes to **ready** pods matching its selector; outside the cluster use **Ingress or Gateway API**.
 
 ## 1. Why not run containers directly?
 
@@ -42,13 +58,6 @@ spec:
 
 - It sends traffic only to **ready** pods: a failing readiness probe removes the endpoint.
 - Can't reach it: `kubectl get endpoints` shows whether any pod **matches the selector and is ready**.
-
-## Summary
-
-- Pod: one or a few containers sharing IP and volumes.
-- Deployment keeps N pods and handles rolling updates.
-- Service: a stable name and IP in front of ready pods.
-- Outside the cluster: Ingress or Gateway API.
 
 ## Follow-up questions
 

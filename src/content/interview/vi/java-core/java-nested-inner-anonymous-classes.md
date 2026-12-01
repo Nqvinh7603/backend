@@ -11,7 +11,21 @@ related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, jav
 
 ## Trả lời ngắn
 
-**Static nested class không giữ tham chiếu tới object bên ngoài**, tạo độc lập như class thường. **Inner class** (non-static) gắn với một instance và **giữ ngầm `Outer.this`**. **Local class** khai báo trong method, có tên; **anonymous class** không tên, khai báo và tạo cùng lúc. Mặc định chọn **static nested**, trừ khi thật sự cần instance của outer.
+**Static nested class không giữ tham chiếu tới object bên ngoài**; **inner class** gắn với một instance và **giữ ngầm `Outer.this`**; **local class** khai báo trong method, có tên; **anonymous class** không tên. Mặc định chọn **static nested**.
+
+```mermaid
+flowchart TD
+  A["Cần class lồng"] -->|"callback một lần"| E["Lambda hoặc<br/>anonymous class"]
+  A -->|"class có tên"| B["Cần dữ liệu của outer?"]
+  B -->|"không"| C["Static nested<br/>mặc định, Builder"]
+  B -->|"có"| D["Inner class<br/>giữ ngầm Outer.this"]
+```
+
+**3 ý phải nói:**
+
+1. **Static nested** không giữ outer, là **lựa chọn mặc định**; Builder là static nested vì phải tạo trước khi outer tồn tại.
+2. **Inner, local, anonymous** (trong ngữ cảnh instance) **giữ ngầm `Outer.this`**; inner sống lâu hơn outer (listener, cache, thread) gây **rò rỉ bộ nhớ**.
+3. Anonymous class một lần nay thường thay bằng **lambda**; khác ở **`this`** (lambda là class bao ngoài) và lambda dùng `invokedynamic`.
 
 ## 1. Bốn loại trông thế nào?
 
@@ -51,13 +65,6 @@ Comparator<String> byLen = new Comparator<>() {   // anonymous class
 - **`this`**: anonymous class có `this` riêng; `this` trong lambda là class bao ngoài.
 - **Sinh code**: lambda dùng `invokedynamic`, không có file `.class` riêng.
 - **Giống nhau**: cả hai chỉ capture biến cục bộ effectively final.
-
-## Tóm tắt
-
-- Static nested: không giữ outer, là lựa chọn mặc định.
-- Inner, local, anonymous (trong ngữ cảnh instance) giữ ngầm `Outer.this`.
-- Builder là static nested.
-- Anonymous class một lần nay thường thay bằng lambda.
 
 ## Câu hỏi nối tiếp
 

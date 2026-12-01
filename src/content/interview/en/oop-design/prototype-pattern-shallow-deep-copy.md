@@ -11,7 +11,22 @@ related: [java-clone-finalize-serialization, static-factory-vs-builder, java-imm
 
 ## Short answer
 
-**Prototype** creates a new object by **copying an existing template object** instead of building it from scratch. It pays off when building the object is **expensive** (reading config, parsing a template, heavy computation) and the copies differ in only a few fields. The point to spell out: a **shallow copy** shares child objects, a **deep copy** copies them too. In modern Java, write a **copy constructor / copy factory** rather than `clone()`.
+**Prototype** creates a new object by **copying an existing template object** instead of building from scratch, worth it when building is **expensive** and copies differ in a few fields. You must say whether it's a **shallow** or **deep copy**.
+
+```mermaid
+flowchart TD
+  P["Template"] -->|"shallow copy"| S["Shallow clone"]
+  P -->|"deep copy"| D["Deep clone"]
+  P --> L["Original items list"]
+  S -->|"shares"| L
+  D --> L2["New items list"]
+```
+
+**3 points to say:**
+
+1. Prototype: create objects by **copying a template**, when building from scratch is **expensive** (reading config, parsing templates).
+2. **Shallow copy shares child objects**, so changing one leaks into the other; **deep copy** copies the children too.
+3. Use a **copy constructor / copy factory**, avoid `clone()`; prefer **immutable objects**.
 
 ## 1. What problem does Prototype solve?
 
@@ -57,13 +72,6 @@ public Order(Order other) {                         // copy constructor
 - The object is **cheap** to create: just `new` it; young-generation GC handles it very fast.
 - The object is **immutable**: share the original.
 - You only need "a fresh object on each lookup" in Spring: **prototype scope** is enough.
-
-## Summary
-
-- Prototype = create objects by copying a template.
-- Use it when building from scratch is expensive.
-- A shallow copy shares child objects; a deep copy doesn't.
-- Use copy constructors; avoid `clone()`; prefer immutable objects.
 
 ## Follow-up questions
 

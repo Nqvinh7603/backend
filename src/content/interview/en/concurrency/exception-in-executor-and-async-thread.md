@@ -11,7 +11,23 @@ related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions,
 
 ## Short answer
 
-The exception **does not travel back to the calling thread**. `execute()` kills the worker and goes to the `UncaughtExceptionHandler`; `submit()` **hides the error inside the `Future`**, and if nobody calls `get()` it is gone; `@Async` returning `void` sends it to Spring's `AsyncUncaughtExceptionHandler`, returning a `CompletableFuture` keeps it in the future.
+An exception **never travels back to the calling thread**: it only lives on the stack of the worker that threw it. Where it ends up depends on **how you ran the task**.
+
+```mermaid
+flowchart TD
+  T["Task throws"] --> X["execute"]
+  T --> S["submit"]
+  T --> A["@Async void"]
+  X --> U["Worker dies<br/>UncaughtExceptionHandler"]
+  S --> F["Hidden in Future<br/>seen only on get"]
+  A --> H["AsyncUncaughtExceptionHandler"]
+```
+
+**3 points to say:**
+
+1. `execute()` **kills the worker** and calls the **`UncaughtExceptionHandler`**: by default it prints to `System.err` and may never reach your logs.
+2. `submit()` **hides the error in the `Future`**: if nobody calls `get()`, it is lost; a `CompletableFuture` needs `exceptionally`/`handle` at the end of the chain.
+3. `@Async void` needs an **`AsyncUncaughtExceptionHandler`**; a scheduled task must **`try/catch`** itself, or its schedule **stops for good**.
 
 ## 1. Why doesn't the error reach the caller?
 
@@ -47,14 +63,6 @@ Spring: implement `AsyncConfigurer.getAsyncUncaughtExceptionHandler()` to log `@
 - **Self-invocation** (calling from the same class): `@Async` skips the proxy, runs synchronously, and the error goes straight to the caller.
 - **Lost context**: transactions, `SecurityContext` and MDC don't move to the new thread; logs lose the correlation ID without a `TaskDecorator`.
 - **`scheduleAtFixedRate`**: if one run throws, **all later runs are silently cancelled**. Always wrap the task body in `try/catch`.
-
-## Summary
-
-- An exception lives only in the stack of the thread that threw it.
-- `execute()` → `UncaughtExceptionHandler`; `submit()` → hidden in the `Future`.
-- `CompletableFuture` needs `exceptionally`/`handle` at the end of the chain.
-- `@Async void` needs an `AsyncUncaughtExceptionHandler`.
-- Scheduled tasks must `try/catch` themselves, or the schedule stops for good.
 
 ## Follow-up questions
 

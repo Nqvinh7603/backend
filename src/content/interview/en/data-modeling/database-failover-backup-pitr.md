@@ -11,7 +11,21 @@ related: [primary-replica-replication-lag, read-your-writes-replica-routing-spri
 
 ## Short answer
 
-**Correct failover**: confirm the primary is dead from several sources, pick the most up-to-date replica, **fence** the old primary, promote, move clients, then rebuild the old primary as a replica. Main risks: **losing unreplicated transactions** (async means RPO > 0) and **split-brain** (two primaries accepting writes). **A replica isn't a backup**: it copies mistakes too. Backup = periodic full copies + continuous logs to restore to **an exact moment (PITR)**.
+**Correct failover** = confirm death by quorum, **fence** the old primary, promote the most up-to-date replica, redirect clients. **A replica is not a backup**: it copies mistakes too; a backup is **full + log** to restore with **PITR**.
+
+```mermaid
+flowchart TD
+  D["Quorum confirms<br/>primary dead"] --> F["Fence old primary"]
+  F --> P["Promote freshest<br/>replica"]
+  P --> C["Redirect clients"]
+  C --> R["Old primary<br/>becomes replica"]
+```
+
+**3 points to say:**
+
+1. Failover risks: async replication can **lose writes** (RPO > 0) and **split-brain**, hence **fencing**.
+2. **Replicas copy mistakes** (a wrong `DELETE`); a backup = **periodic full + continuous log**, restored to an exact moment (**PITR**).
+3. **RPO/RTO** drive the backup design; a backup never **test-restored** is not a backup.
 
 ## 1. What are the failover steps?
 
@@ -40,14 +54,6 @@ A `DELETE` without `WHERE` reaches the replica **within milliseconds**. Real bac
 
 - **RPO** (how much data you can lose): how often logs are shipped off; RPO = 0 needs semi-sync/sync replicas.
 - **RTO** (how long recovery may take): full-backup size, replay speed; sometimes disk snapshots or a delayed replica.
-
-## Summary
-
-- Failover: quorum detection, fencing, promote, move clients.
-- Async replication can lose writes; split-brain is the biggest risk.
-- Replicas copy mistakes; backup = full + logs, restored with PITR.
-- RPO/RTO drive the backup design.
-- A backup never test-restored isn't a backup.
 
 ## Follow-up questions
 

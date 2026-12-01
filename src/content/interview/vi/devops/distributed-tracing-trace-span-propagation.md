@@ -11,7 +11,23 @@ related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-co
 
 ## Trả lời ngắn
 
-**Trace** là toàn bộ hành trình của một request, có một **trace id**; **span** là một đoạn công việc trong đó (một lời gọi HTTP, một query) có thời điểm bắt đầu, kết thúc, attribute và span cha. Context đi giữa service qua header **W3C `traceparent`**; bên nhận tạo span con cùng trace id. **Metric** báo có ổn không, **trace** chỉ chậm ở đâu, **log** cho chi tiết; trace id nối cả ba.
+**Trace** là cả hành trình của một request (một **trace id**); **span** là một đoạn việc trong đó, có span cha. Context đi giữa service qua header **W3C `traceparent`**, bên nhận tạo span con cùng trace id.
+
+```mermaid
+sequenceDiagram
+  participant G as Gateway
+  participant O as Order
+  participant P as Payment
+  G->>O: traceparent: trace abc, span 1
+  O->>P: traceparent: trace abc, span 2
+  P-->>O: span 3 là con của span 2
+```
+
+**3 ý phải nói:**
+
+1. **Trace** = hành trình, **span** = một đoạn việc có thời gian, attribute và **span cha**.
+2. Lan truyền bằng **W3C `traceparent`** trên HTTP và **header message** trên Kafka; **OTel agent** tự instrument, **Collector** tách service khỏi backend.
+3. **Metric** báo có vấn đề, **trace** chỉ chậm ở đâu, **log** cho chi tiết; **trace id** nối cả ba.
 
 ## 1. Context truyền đi thế nào?
 
@@ -40,13 +56,6 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 1. Response lỗi trả `traceId` (trong ProblemDetail).
 2. Mở trace, tìm span có **status Error** và span **chiếm nhiều thời gian**.
 3. Lọc log theo `trace_id`: log vẫn có trace id **kể cả khi trace không được sample**.
-
-## Tóm tắt
-
-- Trace = hành trình; span = một đoạn việc có cha con.
-- W3C `traceparent` trên HTTP, header message trên Kafka.
-- OTel agent tự instrument; Collector tách service khỏi backend.
-- Metric báo động → trace khoanh vùng → log của đúng span.
 
 ## Câu hỏi nối tiếp
 

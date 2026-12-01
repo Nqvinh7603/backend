@@ -11,7 +11,25 @@ related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits
 
 ## Short answer
 
-**Blocking**: the thread calls `read` and sleeps until data arrives. **Non-blocking**: `read` returns immediately (`EAGAIN`) and you ask again. **Multiplexing**: one thread asks the kernel "of these thousands of fds, which are ready?" (`select`/`poll`/`epoll`), the basis of Java NIO, Netty, Tomcat NIO. **Async**: the kernel finishes copying the data and then notifies you (`io_uring`, IOCP). **epoll scales well** because fds are registered once and **only ready fds are returned**.
+**Blocking** sleeps inside `read`; **non-blocking** returns at once (`EAGAIN`) so you ask again; **multiplexing** lets one thread wait on many fds; **async** lets the kernel finish copying and then notify. **epoll scales** because fds are registered once and it **returns only ready fds**.
+
+```mermaid
+sequenceDiagram
+  participant V as Virtual thread
+  participant J as JDK poller
+  participant K as Kernel epoll
+  V->>J: read socket, no data yet
+  J->>K: register fd once
+  Note over V: unmount, free the carrier thread
+  K-->>J: return only ready fds
+  J-->>V: mount again, keep reading
+```
+
+**3 points to say:**
+
+1. Four models: **blocking** sleeps, **non-blocking** polls again, **multiplexing** (`select`/`poll`/`epoll`, the base of NIO, Netty) waits on many fds, **async** (`io_uring`, IOCP) is notified when done.
+2. **epoll**: `epoll_ctl` **registers once**, **returns only ready fds**; `select` scans every fd, O(n), max 1024.
+3. **Virtual threads** = blocking code running on epoll; non-blocking doesn't make one request faster, it lets **few threads serve many connections**.
 
 ## 1. What is I/O?
 
@@ -40,13 +58,6 @@ Data exchange between CPU/RAM and **external devices** (disks, network cards). R
 ## 4. Virtual threads write blocking code yet run on epoll?
 
 Java 21: when a virtual thread reads a socket with no data, the JDK registers the fd with a poller (epoll on Linux) and **unmounts** the virtual thread from its carrier; when epoll reports readiness, it runs again. The code stays blocking, but you only need as many carrier threads as cores. Details are in [What virtual threads help with and what they don't](/en/interview/concurrency/java-virtual-threads/).
-
-## Summary
-
-- Blocking sleeps; non-blocking polls; multiplexing waits on many fds; async is notified when done.
-- epoll: register once, return only ready fds.
-- Virtual threads = blocking code on top of epoll.
-- Non-blocking doesn't make one request faster; it lets few threads serve many connections.
 
 ## Follow-up questions
 

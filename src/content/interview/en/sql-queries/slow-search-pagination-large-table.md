@@ -11,7 +11,20 @@ related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, 
 
 ## Short answer
 
-Three usual culprits: **`LIKE '%term%'`** has a leading wildcard, so it can't use a B-tree index; a **large `OFFSET`** makes the DB read and throw away hundreds of thousands of rows; and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then change how you search (prefix, trigram, full-text), use **keyset pagination** for deep pages, and drop or estimate the total.
+Three common sources of slowness: **`LIKE '%word%'`** cannot use a B-tree, a **large `OFFSET`** reads and discards hundreds of thousands of rows, and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then fix each source.
+
+```mermaid
+flowchart TD
+  S["Slow search page"] --> L["LIKE '%word%'<br/>→ trigram, full-text"]
+  S --> O["Large OFFSET<br/>→ keyset pagination"]
+  S --> C["COUNT(*) every page<br/>→ drop, estimate, cache"]
+```
+
+**3 points to say:**
+
+1. **Measure with `EXPLAIN ANALYZE`** before fixing anything.
+2. **`LIKE '%x%'`** needs **trigram/full-text** (a search engine for complex search); deep pages use **keyset instead of OFFSET**.
+3. Totals: use a **`Slice`**, an estimate or a cache instead of `COUNT(*)` on every page.
 
 ## 1. What do you replace a slow search with?
 
@@ -39,13 +52,6 @@ Vietnamese text: add an **accent-free** column (`unaccent`) so typing "dien thoa
 - **Projection**: select only the columns you need.
 - **No N+1** when mapping to DTOs.
 - **Minimum length** for the search term, for example 3 characters.
-
-## Summary
-
-- Measure with `EXPLAIN ANALYZE` before fixing.
-- `LIKE '%x%'` needs trigram/full-text; complex search needs a search engine.
-- Deep pages: keyset instead of OFFSET.
-- Totals: `Slice`, estimates or caching.
 
 ## Follow-up questions
 

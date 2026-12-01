@@ -11,7 +11,22 @@ related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-
 
 ## Short answer
 
-Read the **deepest "Caused by"** in the stack trace and the **`APPLICATION FAILED TO START`** block Boot prints: that is the root cause. Common startup failures: port already taken, missing bean, library version conflicts, table names that clash with SQL keywords. For a bug that only shows on staging, **compare systematically** what differs: config, data, versions, infrastructure, load.
+Read the **deepest "Caused by"** and the **`APPLICATION FAILED TO START`** block: that is the root cause. For a bug that only happens on staging, **systematically compare** what differs: config, data, versions, infrastructure, load.
+
+```mermaid
+flowchart TD
+  E["App won't start"] --> C["Read deepest Caused by"]
+  C -->|"bean not found"| B["Scan, annotation, conditions"]
+  C -->|"NoSuchMethodError"| V["Check dependency tree"]
+  S["Bug only on staging"] --> D["Gather evidence, compare differences"]
+  D --> R["Reproduce, then fix"]
+```
+
+**3 points to say:**
+
+1. Read the **last "Caused by"** and the **`APPLICATION FAILED TO START`** block; common causes: port in use, missing bean, version clash.
+2. Bean not found: package scan, annotation, conditions; **`NoSuchMethodError`**: a **version conflict**, check the dependency tree.
+3. Staging-only bugs: **gather evidence → compare differences → reproduce**, no guessing.
 
 ## 1. Which startup errors are common, and how do you fix them?
 
@@ -36,13 +51,6 @@ The runtime classpath **differs** from the compile classpath. Check:
 2. **Diff the environments**: profiles and env vars (`/actuator/env`), versions (`/actuator/info`), real data (nulls, unicode, volume), timezone/locale, network (proxy, TLS, DNS), instance count.
 3. **Reproduce as closely as possible**: the same Docker image with staging config; Testcontainers with an anonymized copy of the data.
 4. **Add observability temporarily**: change log levels via `/actuator/loggers` instead of redeploying.
-
-## Summary
-
-- Read the last "Caused by" and the `APPLICATION FAILED TO START` block.
-- Missing bean: package scan, annotations, conditions.
-- `NoSuchMethodError`: version conflict, check the dependency tree.
-- Staging-only bug: gather evidence, diff, reproduce.
 
 ## Follow-up questions
 

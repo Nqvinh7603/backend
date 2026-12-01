@@ -11,7 +11,20 @@ related: [open-closed-principle, hexagonal-ports-and-adapters, solid-principles-
 
 ## Short answer
 
-**Dependency Inversion** (DIP) is **a design principle**: high-level (business) and low-level (DB, HTTP client) modules **both depend on abstractions**, and **the abstraction belongs to the high-level side**; the dependency direction is inverted relative to the call flow. **Dependency Injection** (DI) is **a technique**: an object **receives its dependencies from outside** (the constructor) instead of `new`ing them. DI helps implement DIP but isn't the same thing: **injecting a concrete `MySqlOrderDao` is DI without DIP**.
+**DIP is a principle**: both business code and infrastructure **depend on an abstraction**, and the abstraction **belongs to the business side**. **DI is a technique**: an object **receives its dependencies from outside** (constructor) instead of calling `new` itself.
+
+```mermaid
+flowchart TD
+  S["PlaceOrderService"] -->|"depends on"| P["OrderRepository interface<br/>owned by business side"]
+  J["JpaOrderRepository"] -->|"implements"| P
+  C["Spring container"] -->|"injects via constructor"| S
+```
+
+**3 points to say:**
+
+1. **DIP = principle**, **DI = technique**, **IoC container = tool**; DI helps implement DIP but is not the same thing.
+2. The "inversion" is that **the interface belongs to the business side**; injecting `MySqlOrderDao` directly is **DI without DIP**.
+3. **Constructor injection**, `final` fields; interfaces for **ports** and places with several implementations, not for every bean.
 
 ## 1. What does DIP look like in code?
 
@@ -52,13 +65,6 @@ No. Historically, JDK dynamic proxies for `@Transactional` needed interfaces, an
 
 - **Do use interfaces**: ports to external systems (DB, payment, mail), several real implementations (strategy), module/library boundaries.
 - **Don't need them**: internal services with one implementation and no reason to swap; a one-to-one `OrderService` + `OrderServiceImpl` only adds files and navigation noise.
-
-## Summary
-
-- DIP = a principle; DI = a technique; IoC container = a tool.
-- The "inversion" is that the interface belongs to the business side.
-- Constructor injection, `final` fields.
-- Interfaces for ports and multiple implementations; not for every bean.
 
 ## Follow-up questions
 

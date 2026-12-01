@@ -11,7 +11,21 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
 
 ## Short answer
 
-**`ddl-auto=update`** lets Hibernate diff entities against the schema and run `ALTER`: it never drops or renames columns, never migrates data, keeps no history and can't be reviewed. In production use **`validate`** or `none`; the schema goes through a **versioned migration tool** like **Flyway** or **Liquibase**, run in the pipeline and reviewed like code.
+**`ddl-auto=update`** runs `ALTER` from the entities on its own, but it never drops or renames columns, migrates no data, keeps no history and can't be reviewed. Production uses **`validate`** or `none`; the schema goes through **versioned migrations** with **Flyway** or **Liquibase**.
+
+```mermaid
+flowchart TD
+  W["write a versioned<br/>migration file"] --> R["review in the PR"]
+  R --> P["pipeline runs Flyway"]
+  P --> S["schema at new version"]
+  S --> V["app starts<br/>ddl-auto=validate"]
+```
+
+**3 points to say:**
+
+1. Production: **`ddl-auto=validate`** or `none`; `update` lets the schema **drift and differ across environments**.
+2. The schema goes through **Flyway/Liquibase**, reviewed like code; never edit an applied file, **roll forward** with a new migration.
+3. Changing a column on a big table: **expand/contract** over several deploys; avoid table names that are **SQL keywords**.
 
 ## 1. Where does `update` go wrong?
 
@@ -34,13 +48,6 @@ To rename a column on a big table without downtime, use expand/contract across s
 ## 3. What should table names avoid?
 
 SQL keywords like `user`, `order`, `group`: generated statements hit syntax errors depending on the database. Use `orders`, `app_user`. Quoting with `@Table(name = "\"user\"")` works but must be done everywhere.
-
-## Summary
-
-- Production: `ddl-auto=validate` or `none`.
-- Schema goes through Flyway/Liquibase, reviewed like code.
-- Big column changes: expand/contract across several deploys.
-- Avoid names that clash with SQL keywords.
 
 ## Follow-up questions
 

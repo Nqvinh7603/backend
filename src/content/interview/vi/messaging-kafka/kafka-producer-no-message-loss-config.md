@@ -11,7 +11,23 @@ related: [kafka-isr-high-watermark-durability, kafka-offset-commit-strategies, k
 
 ## Trả lời ngắn
 
-`acks=0` **không chờ xác nhận**, `acks=1` chờ **leader** ghi, `acks=all` chờ **mọi replica trong ISR** ghi. Không mất message: **`acks=all`**, topic **`replication.factor=3`** và **`min.insync.replicas=2`**, retry để mặc định (gần như vô hạn) và giới hạn bằng `delivery.timeout.ms`. Retry không gây trùng hay đảo thứ tự: **`enable.idempotence=true`** (mặc định từ Kafka 3.0), broker dùng producer id và sequence number để loại bản trùng.
+Không mất message: **`acks=all`**, topic **RF=3** và **`min.insync.replicas=2`**, retry giới hạn bằng `delivery.timeout.ms`. Retry không gây trùng hay đảo thứ tự: **`enable.idempotence=true`** (mặc định từ Kafka 3.0).
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant B as Broker
+  P->>B: Gửi batch PID 7, seq 5
+  B--xP: ACK mất trên mạng
+  P->>B: Retry batch PID 7, seq 5
+  B-->>P: Seq đã có, bỏ bản trùng, vẫn ACK
+```
+
+**3 ý phải nói:**
+
+1. **`acks=all` + RF=3 + `min.insync.replicas=2`**, và tắt **unclean leader election**.
+2. **Idempotence** (mặc định từ 3.0, in-flight ≤ 5): broker dùng **producer id + sequence number** loại bản trùng.
+3. Giới hạn retry **bằng thời gian**, không bằng số lần; phía consumer **tắt auto-commit, xử lý xong mới commit, idempotent**.
 
 ## 1. Các mức `acks` khác nhau thế nào?
 
@@ -44,14 +60,6 @@ Mỗi producer có **PID**; mỗi batch tới một partition mang **sequence t�
 - **Chỉ trong một phiên producer**: restart là PID mới, trừ khi dùng `transactional.id`.
 - **Chỉ trong từng partition**.
 - **Không chống trùng do ứng dụng tự gọi `send()` hai lần**.
-
-## Tóm tắt
-
-- `acks=all` + RF=3 + `min.insync.replicas=2`.
-- Idempotence bật (mặc định từ 3.0), in-flight ≤ 5.
-- Giới hạn retry bằng thời gian, không bằng số lần.
-- Tắt unclean leader election.
-- Consumer: tắt auto-commit, xử lý xong mới commit, idempotent.
 
 ## Câu hỏi nối tiếp
 

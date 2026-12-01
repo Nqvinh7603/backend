@@ -11,7 +11,21 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Trả lời ngắn
 
-**`groupingBy(classifier)`** chia phần tử thành **`Map<K, List<T>>`** theo key do hàm phân loại trả về, giống `GROUP BY` trong SQL. Tham số thứ hai là **downstream collector** (collector con) quyết định mỗi nhóm thành gì: đếm, tổng, max, list tên… **`partitioningBy(predicate)`** là trường hợp đặc biệt: luôn đúng **hai nhóm `true`/`false`**.
+**`groupingBy(classifier)`** chia phần tử thành **`Map<K, List<T>>`**, giống `GROUP BY` trong SQL; tham số thứ hai là **downstream collector** quyết định mỗi nhóm thành gì. **`partitioningBy(predicate)`** luôn ra **hai nhóm `true`/`false`**.
+
+```mermaid
+flowchart TD
+  O["orders.stream()"] -->|"groupingBy(status)"| G["status → List of Order"]
+  G -->|"downstream counting()"| C["status → Long"]
+  G -->|"downstream mapping(...)"| S["status → Set tên"]
+  O -->|"partitioningBy(isPaid)"| P["luôn đủ key true, false"]
+```
+
+**3 ý phải nói:**
+
+1. **`groupingBy`** = `GROUP BY` trong bộ nhớ, ra **`Map<K, List<T>>`**; mặc định `HashMap`, cần thứ tự key thì truyền `TreeMap::new` / `LinkedHashMap::new`.
+2. **Downstream collector** quyết định mỗi nhóm thành gì: `counting()`, `summingLong()`, `mapping(f, toSet())`, `maxBy(...)`.
+3. **`partitioningBy`** luôn có **đủ hai key `true`/`false`**; muốn giữ key của nhóm rỗng thì dùng **`filtering`** bên trong thay vì `filter` trước.
 
 ## 1. Nhóm cơ bản và downstream collector?
 
@@ -60,13 +74,6 @@ parts.get(false);   // không bao giờ null
 
 - **`filter(...)` trước `groupingBy`**: nhóm nào hết phần tử thì **mất luôn key**.
 - **`groupingBy(k, filtering(p, toList()))`**: **giữ key** với list rỗng. Hợp với báo cáo cần đủ mọi trạng thái.
-
-## Tóm tắt
-
-- `groupingBy` = `GROUP BY` trong bộ nhớ, ra `Map<K, List<T>>`.
-- Downstream collector quyết định mỗi nhóm thành gì.
-- Cần thứ tự key: truyền `TreeMap::new` / `LinkedHashMap::new`.
-- `partitioningBy` luôn có đủ hai key `true`/`false`.
 
 ## Câu hỏi nối tiếp
 

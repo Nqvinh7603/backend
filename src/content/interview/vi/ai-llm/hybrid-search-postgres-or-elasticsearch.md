@@ -11,7 +11,21 @@ related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what
 
 ## Trả lời ngắn
 
-Nhìn vào **tính năng tìm kiếm cần có** và **nơi giữ quyền**. RAG nội bộ, vài triệu đoạn, **lọc quyền phức tạp trong cùng transaction** → **PostgreSQL** bằng `tsvector` + pgvector và một câu SQL RRF. Cần **sửa lỗi gõ, facet, gợi ý khi gõ, analyzer nhiều ngôn ngữ** → **Elasticsearch** làm sẵn, đổi lại vận hành thêm một hệ và chấp nhận **dữ liệu trễ vài giây qua CDC**.
+Nhìn vào **tính năng tìm kiếm cần có** và **nơi giữ quyền**. RAG nội bộ, quyền phức tạp → **PostgreSQL** (`tsvector` + pgvector); cần **facet, gợi ý khi gõ, sửa lỗi gõ** → **Elasticsearch**.
+
+```mermaid
+flowchart TD
+  Q["Cần facet, gợi ý,<br/>sửa lỗi gõ?"] -->|"có"| E["Elasticsearch,<br/>đồng bộ qua CDC"]
+  Q -->|"không"| G["PostgreSQL:<br/>tsvector + pgvector"]
+  E --> M["Quyết bằng số đo:<br/>recall@k, MRR, p95"]
+  G --> M
+```
+
+**3 ý phải nói:**
+
+1. **PostgreSQL**: full-text + pgvector + một câu SQL RRF, **lọc quyền trong cùng transaction**, dữ liệu đúng ngay.
+2. **Elasticsearch** làm sẵn fuzzy, facet, search-as-you-type, retriever `rrf`; đổi lại **thêm một hệ vận hành** và **trễ vài giây qua CDC**.
+3. Hệ thứ hai tốn **đồng bộ, backfill, lệch dữ liệu**; chọn bằng **số đo trên câu hỏi thật**, không bằng cảm giác.
 
 ## 1. PostgreSQL làm được gì?
 
@@ -35,13 +49,6 @@ Nhìn vào **tính năng tìm kiếm cần có** và **nơi giữ quyền**. RAG
 | Vận hành | Team nhỏ | Có người vận hành cluster |
 
 Cả hai đều phải trả lời bằng **số đo trên câu hỏi thật** (recall@k, MRR, p95), không bằng cảm giác.
-
-## Tóm tắt
-
-- RAG nội bộ, quyền phức tạp: PostgreSQL + pgvector.
-- Facet, gợi ý, sửa lỗi gõ: Elasticsearch.
-- Hệ thứ hai tốn đồng bộ, backfill, lệch dữ liệu.
-- Quyết định bằng số đo trên câu hỏi thật.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, 
 
 ## Short answer
 
-**Authentication** (AuthN) answers **"who are you"**: checking passwords, tokens, certificates. **Authorization** (AuthZ) answers **"what may you do"** on a specific resource. AuthN always comes before AuthZ. Missing or invalid identity returns **401 Unauthorized**; a known identity without enough permission returns **403 Forbidden**.
+**Authentication** answers **"who are you"**, **authorization** answers **"what may you do"**, and AuthN always comes first. Identity unknown → **401**; known but not allowed → **403**.
+
+```mermaid
+flowchart TD
+  R["Request arrives"] --> N{"Do we know you?"}
+  N -->|"no, invalid, expired"| U["401 Unauthorized"]
+  N -->|"yes"| Z{"Enough permission?"}
+  Z -->|"no"| F["403 Forbidden"]
+  Z -->|"yes"| OK["Handle request"]
+```
+
+**3 points to say:**
+
+1. **AuthN** checks credentials (password, JWT, certificate); **AuthZ** checks permission on a specific resource.
+2. **401**: the client logs in again or refreshes and retries; **403**: refreshing will not help.
+3. Spring: **`AuthenticationEntryPoint`** → 401, **`AccessDeniedHandler`** → 403; for someone else's resource consider returning **404**.
 
 ## 1. How do the two concepts differ?
 
@@ -47,13 +62,6 @@ UserResponse getUser(String userId) { ... }
 ```
 
 URL rules do the coarse check in the filter chain; `@PreAuthorize` checks in more detail at the method level, including by parameter.
-
-## Summary
-
-- AuthN: who you are; AuthZ: what you may do.
-- 401: not authenticated; 403: not permitted.
-- Spring: `AuthenticationEntryPoint` → 401, `AccessDeniedHandler` → 403.
-- Other users' resources: consider 404.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [code-complexity-and-dry, strategy-pattern-spring, clean-code-naming-an
 
 ## Trả lời ngắn
 
-**Khoá hành vi hiện tại trước** bằng **characterization test** (ghi lại output thật trên nhiều input, kể cả các case "sai" mà hệ thống đang dựa vào), rồi **refactor từng bước nhỏ**, mỗi bước test vẫn xanh, qua **nhiều PR nhỏ**, và **không trộn refactor với thay đổi nghiệp vụ** trong cùng commit. **Không refactor** khi code sắp bị bỏ, không ai cần sửa, hoặc rủi ro lớn hơn lợi ích.
+**Khoá hành vi hiện tại trước** bằng **characterization test**, rồi **refactor từng bước nhỏ**, mỗi bước test vẫn xanh, qua **nhiều PR nhỏ**. **Không trộn refactor với thay đổi nghiệp vụ** trong cùng commit.
+
+```mermaid
+flowchart TD
+  A["Characterization test<br/>khoá hành vi hiện tại"] --> B["Refactor một bước nhỏ"]
+  B --> C["Test còn xanh?"]
+  C -->|"Có"| D["PR nhỏ, merge"]
+  C -->|"Không, lệch kết quả"| E["Revert, hỏi owner"]
+  D --> B
+```
+
+**3 ý phải nói:**
+
+1. **Khoá hành vi** bằng characterization test: ghi output thật trên nhiều input, kể cả các case "sai" mà hệ thống đang dựa vào.
+2. **Bước nhỏ, PR nhỏ**, refactor tách khỏi thay đổi nghiệp vụ; rủi ro cao thì **shadow run + feature flag**.
+3. Lệch kết quả, dù 1 đồng, là **thay đổi hành vi**: revert và hỏi owner. Không refactor code **sắp bỏ hoặc không ai cần sửa**.
 
 ## 1. Method 300 dòng `if/else` không có test: làm theo bước nào?
 
@@ -41,13 +56,6 @@ Có. Unit test **mock mọi collaborator** kiểm tra **cách gọi** (`verify(r
 - **Không có cách kiểm tra hành vi**.
 
 Áp dụng **boy scout rule**: cải thiện phần mình đang chạm, không mở cuộc đại tu riêng nếu không có lý do kinh doanh.
-
-## Tóm tắt
-
-- Khoá hành vi bằng characterization test trước.
-- Bước nhỏ, PR nhỏ, refactor tách khỏi thay đổi nghiệp vụ.
-- Rủi ro cao: shadow run + feature flag.
-- Lệch kết quả là thay đổi hành vi: revert và hỏi owner.
 
 ## Câu hỏi nối tiếp
 

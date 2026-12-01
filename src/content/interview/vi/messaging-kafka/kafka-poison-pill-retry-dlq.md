@@ -11,7 +11,22 @@ related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-l
 
 ## Trả lời ngắn
 
-Consumer cứ retry hoặc không commit qua một record lỗi thì **partition kẹt vĩnh viễn** (**poison pill**, "viên thuốc độc"): lag tăng, record sau không được xử lý. Phải **phân loại lỗi**: lỗi **tạm thời** (timeout, DB bận) thì retry có backoff và giới hạn; lỗi **vĩnh viễn** (deserialize hỏng, dữ liệu sai) thì đẩy sang **dead letter topic** kèm thông tin lỗi rồi đi tiếp. Cần **giữ thứ tự theo key** thì record sau của cùng key cũng phải chờ.
+Một record luôn lỗi mà consumer cứ retry hoặc không commit qua thì **partition kẹt vĩnh viễn** (**poison pill**). Phải **phân loại lỗi**: tạm thời thì **retry có backoff, có giới hạn**; vĩnh viễn thì đẩy sang **dead letter topic** rồi đi tiếp.
+
+```mermaid
+flowchart TD
+  R["Record ném exception"] --> E{"Lỗi tạm thời?"}
+  E -->|"Có"| B["Retry có backoff, giới hạn"]
+  B -->|"hết lượt"| D["Dead letter topic + header lỗi"]
+  E -->|"Không"| D
+  D --> N["Commit, đi record tiếp"]
+```
+
+**3 ý phải nói:**
+
+1. Poison pill làm **partition kẹt**: lag tăng, record sau không được xử lý.
+2. Tạm thời: **retry backoff có giới hạn**; vĩnh viễn: **DLT kèm header lỗi**; lỗi deserialize dùng **`ErrorHandlingDeserializer`**.
+3. Cần thứ tự theo key: record sau **cùng key cũng phải chờ** (**parking set theo key**), rồi **replay đúng thứ tự**.
 
 ## 1. Cấu hình trong Spring Kafka thế nào?
 
@@ -44,14 +59,6 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> t) {
 3. Sửa lỗi xong: **replay theo đúng thứ tự**, rồi bỏ K khỏi parking set.
 
 Các key khác không bị ảnh hưởng.
-
-## Tóm tắt
-
-- Poison pill làm partition kẹt.
-- Lỗi tạm thời: retry có backoff, có giới hạn.
-- Lỗi vĩnh viễn: DLT kèm header lỗi.
-- `ErrorHandlingDeserializer` cho lỗi deserialize.
-- Cần thứ tự: parking set theo key, replay đúng thứ tự.
 
 ## Câu hỏi nối tiếp
 

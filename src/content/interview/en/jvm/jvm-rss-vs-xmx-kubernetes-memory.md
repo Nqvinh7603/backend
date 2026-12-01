@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-g
 
 ## Short answer
 
-**`-Xmx` only limits the heap.** RSS (the physical memory the process actually uses) also includes **metaspace, code cache, every thread's stack, GC internal structures, direct buffers, native libraries**. A 1 GB heap usually means an RSS of **1.4–1.8 GB**. `OutOfMemoryError` is the JVM reporting an exhausted area while the app survives; **`OOMKilled`** is the kernel **killing the process with SIGKILL** when RSS exceeds the container limit, with no Java log and exit code **137**.
+**`-Xmx` limits only the heap**; RSS also includes **metaspace, code cache, every thread's stack, GC structures, direct buffers, native libraries**, so a 1 GB heap usually means **1.4–1.8 GB** RSS. When RSS exceeds the container limit, the kernel **kills it with SIGKILL**: **`OOMKilled`**, exit code **137**.
+
+```mermaid
+flowchart TD
+  H["Heap 60–75%<br/>MaxRAMPercentage"] --> N["+ metaspace, stacks,<br/>GC, direct buffers"]
+  N --> R["Real RSS<br/>measured with NMT"]
+  R -->|"over the limit"| K["Kernel SIGKILL<br/>OOMKilled, exit 137"]
+  R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
+```
+
+**3 points to say:**
+
+1. **RSS = heap + a lot outside the heap**; a 1 GB heap usually means **1.4–1.8 GB** RSS.
+2. **`OOMKilled`** is the kernel killing the process, **exit 137**, no Java log; unlike **`OutOfMemoryError`**, raised by the JVM while the app lives on.
+3. **`MaxRAMPercentage` 60–75%**, **`requests` = `limits`**, leave headroom; cap metaspace, direct memory, thread count; measure with **NMT**.
 
 ## 1. What makes up RSS?
 
@@ -49,13 +63,6 @@ related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-g
 - **A native leak**: glibc malloc arenas; try `MALLOC_ARENA_MAX=2`.
 - **Unbounded thread growth**.
 - **Unbounded direct buffers**.
-
-## Summary
-
-- RSS = the heap + a lot outside it.
-- OOMKilled means the kernel killed it: exit 137, no Java log.
-- `MaxRAMPercentage` 60–75%, `requests` = `limits`, keep headroom.
-- Bound metaspace, direct memory, thread count; measure with NMT.
 
 ## Follow-up questions
 

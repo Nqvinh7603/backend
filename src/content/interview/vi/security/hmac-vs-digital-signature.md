@@ -11,7 +11,22 @@ related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-
 
 ## Trả lời ngắn
 
-**Hash thường** ai cũng tính được, nên **không chứng minh nguồn gốc**. **HMAC** trộn một **secret chung** vào hash: chỉ bên có secret mới tạo và kiểm được. **Chữ ký số** dùng **private key để ký, public key để kiểm**: bên kiểm không giả mạo được và có **chống chối bỏ**. **HTTPS chỉ bảo vệ đường truyền** giữa hai đầu TLS; ký request bảo vệ **chính thông điệp**, qua mọi proxy, queue và log.
+**Hash thường** ai cũng tính được nên không chứng minh nguồn gốc; **HMAC** cần **secret chung**; **chữ ký số** ký bằng **private key**, kiểm bằng public key. **HTTPS** chỉ bảo vệ **đường truyền**, ký request bảo vệ **chính thông điệp**.
+
+```mermaid
+flowchart TD
+  M["Thông điệp"] --> H["Hash: ai cũng tính"]
+  M --> HM["HMAC: secret chung"]
+  M --> SG["Chữ ký: private key"]
+  HM -->|"ai kiểm được"| B1["Chỉ bên có secret"]
+  SG -->|"ai kiểm được"| B2["Ai có public key"]
+```
+
+**3 ý phải nói:**
+
+1. Không tự chế **`sha256(secret + message)`**; dùng **HMAC** chuẩn và so sánh **constant-time**.
+2. **Chữ ký số** có **chống chối bỏ**, hợp nhiều consumer (RS256/ES256 + JWKS); **HMAC** rất nhanh, hợp webhook 1–1.
+3. **TLS kết thúc ở proxy** và không chống replay; ký trên **raw body bytes**, kèm timestamp trong phần được ký.
 
 ## 1. Sao không `sha256(secret + message)`?
 
@@ -40,13 +55,6 @@ boolean ok = MessageDigest.isEqual(sig, HexFormat.of().parseHex(headerSig));   /
 - **TLS không bảo vệ**: dữ liệu sau khi TLS kết thúc ở LB/gateway, nội dung trong queue hay log, **replay** ở tầng ứng dụng, secret bị lộ.
 
 Với thanh toán, HMAC trên body + timestamp chứng minh **đúng đối tác gửi đúng nội dung đó**, kể cả khi đi qua nhiều hop.
-
-## Tóm tắt
-
-- Hash thường không chứng minh nguồn gốc.
-- HMAC: secret chung; chữ ký số: private/public, chống chối bỏ.
-- Không tự chế `sha256(secret + m)`; so sánh constant-time.
-- TLS bảo vệ đường truyền; chữ ký bảo vệ thông điệp.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-ope
 
 ## Trả lời ngắn
 
-Tomcat NIO tách hai giới hạn: **`maxThreads` (mặc định 200)** là số request **xử lý đồng thời**; **`maxConnections` (mặc định 8.192)** là số **kết nối TCP được giữ**, do poller dùng epoll theo dõi. **Request thứ 201 không bị từ chối**: nó xếp hàng chờ thread rảnh, latency tăng. **Kết nối thứ 8.193 trở đi** nằm trong **backlog của kernel** (`acceptCount`, mặc định 100); backlog đầy thì client **timeout hoặc connection refused**. Kết nối thứ 9.000 nhiều khả năng bị timeout.
+**`maxThreads` (200)** là số request **xử lý đồng thời**, **`maxConnections` (8.192)** là số **kết nối TCP được giữ**. Request thứ 201 **xếp hàng chờ thread**; kết nối vượt 8.192 nằm trong **backlog kernel** (`acceptCount` 100), backlog đầy thì timeout, nên kết nối thứ 9.000 nhiều khả năng timeout.
+
+```mermaid
+flowchart TD
+  C["client"] --> Q["kernel backlog<br/>acceptCount 100"]
+  Q --> A["Acceptor + Poller<br/>maxConnections 8192"]
+  A --> E["Executor<br/>maxThreads 200"]
+  Q -->|"backlog đầy"| X["timeout hoặc refused"]
+  E -->|"thread bận hết"| W["request xếp hàng"]
+```
+
+**3 ý phải nói:**
+
+1. **Request thứ 201 không bị từ chối**: nó chờ thread rảnh, latency tăng; keep-alive nhàn rỗi tính vào kết nối nhưng **không chiếm thread**.
+2. Vượt `maxConnections` → **backlog kernel**; backlog đầy thì client **timeout hoặc connection refused**.
+3. Tính thread bằng **Little's Law** (1.000 req/s × 100 ms ≈ 100); **downstream** như DB pool mới là giới hạn thật, kể cả với virtual thread.
 
 ## 1. Đường đi của một kết nối?
 
@@ -45,13 +60,6 @@ Chỉ khi thread chủ yếu **chờ I/O** và **downstream chịu được**. D
 ## 4. Với virtual thread thì sao?
 
 Spring Boot 3.2+ với `spring.threads.virtual.enabled=true`: mỗi request chạy trên một virtual thread, **giới hạn 200 thread hết là nút thắt**. Nút thắt chuyển sang tài nguyên thật: connection pool, rate limit downstream, CPU. Cần **semaphore hoặc bulkhead** để không đè sập DB.
-
-## Tóm tắt
-
-- `maxThreads` = request đồng thời; `maxConnections` = kết nối giữ.
-- Request 201: xếp hàng, chậm đi, không bị từ chối.
-- Kết nối vượt `maxConnections`: vào backlog kernel; đầy thì timeout/refused.
-- Tính thread bằng Little's Law; downstream mới là giới hạn thật.
 
 ## Câu hỏi nối tiếp
 

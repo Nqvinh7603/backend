@@ -11,7 +11,21 @@ related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-d
 
 ## Short answer
 
-**Requests** are what the scheduler uses to place a pod and are **the guaranteed amount**; **limits** are **hard caps**. Going over the CPU limit means **throttling** (slowness); going over the memory limit means **OOMKilled**. For the JVM: **memory request = limit**, heap at **~70–75% of the limit** via `MaxRAMPercentage`, CPU request from real usage, and usually **no tight CPU limit**.
+**Requests** are what the scheduler uses to place a pod and are the **guaranteed amount**; **limits** are a **hard ceiling**. Exceeding the CPU limit means **throttling**, exceeding the memory limit means **OOMKilled**.
+
+```mermaid
+flowchart TD
+  R["requests"] --> S["Scheduler places pod<br/>guaranteed amount"]
+  L["limits: hard ceiling"] --> C["Over CPU: throttle, p99 up"]
+  L --> M["Over memory: OOMKilled"]
+  R --> H["HPA computes % of request"]
+```
+
+**3 points to say:**
+
+1. For the JVM: **memory request = limit**, heap at **~70–75% of the limit** via `MaxRAMPercentage`, leaving room for off-heap memory.
+2. Set CPU requests to real usage and usually **no tight CPU limit**: the CFS quota's 100 ms period **throttles** GC and JIT, and p99 jumps.
+3. HPA flaps on deploy because JVM startup burns CPU: use a **stabilization window** and load-based metrics (**RPS per pod, consumer lag**).
 
 ## 1. What happens when they're wrong?
 
@@ -39,13 +53,6 @@ env:
   - `behavior`: a **stabilization window**, a cap on pods added per minute.
   - Cut startup CPU: AppCDS, CRaC.
   - Scale on metrics closer to load: **requests/second per pod, consumer lag**.
-
-## Summary
-
-- Requests for scheduling and guarantees; limits are hard caps.
-- Memory request = limit, heap ~75%.
-- Avoid tight CPU limits; throttling inflates p99.
-- HPA: stabilization windows, metrics that track real load.
 
 ## Follow-up questions
 

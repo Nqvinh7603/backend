@@ -11,7 +11,22 @@ related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-check
 
 ## Trả lời ngắn
 
-**Xác thực tập trung, phân quyền phân tán.** Một **IdP** (Keycloak, Auth0, Cognito) lo đăng nhập theo **OIDC** và phát **access token JWT ngắn hạn**. **Gateway** chặn sớm request không có token hợp lệ, nhưng **mỗi service vẫn tự verify JWT** (chữ ký qua JWKS, `iss`, `aud`) vì không tin mạng nội bộ. Quyền **thô** (scope, role) kiểm ở gateway hoặc đầu service; quyền **theo dữ liệu** ("đơn này có phải của user này") **chỉ service sở hữu dữ liệu mới kiểm được**. Service gọi service bằng **danh tính của chính nó** (client credentials hoặc mTLS), không mượn token người dùng một cách mù quáng.
+**Xác thực tập trung, phân quyền phân tán**: một **IdP** đăng nhập theo **OIDC** và phát **JWT ngắn hạn**, gateway chặn sớm, nhưng **mỗi service vẫn tự verify JWT**. Quyền **theo dữ liệu** chỉ **service sở hữu dữ liệu** mới kiểm được.
+
+```mermaid
+sequenceDiagram
+  Client->>IdP: Đăng nhập OIDC
+  IdP-->>Client: Access token JWT ngắn hạn
+  Client->>Gateway: Request kèm JWT
+  Gateway->>Service: Token hợp lệ, chuyển tiếp
+  Service->>Service: Verify JWT, kiểm quyền dữ liệu
+```
+
+**3 ý phải nói:**
+
+1. **IdP** (Keycloak, Auth0, Cognito) đăng nhập theo **OIDC**, phát **JWT ngắn hạn**; gateway chặn sớm request không có token hợp lệ.
+2. **Mỗi service tự verify JWT** (chữ ký qua JWKS, `iss`, `aud`) vì không tin mạng nội bộ; quyền **trên đối tượng** kiểm ở service sở hữu dữ liệu.
+3. Service gọi service bằng **danh tính của chính nó**: client credentials, **token exchange** hoặc **mTLS**.
 
 ## 1. Ai làm việc gì?
 
@@ -47,13 +62,6 @@ spring.security.oauth2.resourceserver.jwt:
 - Scope/role: `@PreAuthorize("hasAuthority('SCOPE_orders.read')")` ngay ở service.
 - Quyền trên đối tượng: query kèm chủ sở hữu (`WHERE id = ? AND customer_id = ?`), chống **IDOR**.
 - Luật phức tạp dùng chung nhiều service: policy engine (OPA, OpenFGA) đặt cạnh service, **đừng** gọi một "auth-service" tự viết trên mọi request.
-
-## Tóm tắt
-
-- IdP + OIDC phát JWT ngắn hạn; gateway lọc sớm.
-- Mỗi service tự verify chữ ký, `iss`, `aud`.
-- Quyền trên dữ liệu chỉ service sở hữu dữ liệu kiểm được.
-- Service-to-service: client credentials, token exchange hoặc mTLS.
 
 ## Câu hỏi nối tiếp
 

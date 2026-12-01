@@ -11,7 +11,21 @@ related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-has
 
 ## Trả lời ngắn
 
-`HashMap` là **mảng bucket** kích thước **lũy thừa của 2** (mặc định 16). Hash của key được trộn rồi lấy **`hash & (n - 1)`** làm index; key trùng bucket nối thành linked list, list **từ 8 node** (và table ≥ 64) thì chuyển thành **cây đỏ-đen**. Số phần tử vượt **`capacity × 0.75`** thì table **gấp đôi**. `get`/`put` trung bình **O(1)**, worst case **O(log n)** nhờ treeify nếu key `Comparable`; `hashCode` trùng hệt mà key không `Comparable` thì vẫn có thể về **O(n)**.
+`HashMap` là **mảng bucket**: băm key ra index, trùng index thì nối thành list, list dài thì thành cây. `get`/`put` trung bình **O(1)**.
+
+```mermaid
+flowchart TD
+  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
+  B --> L["list: cat → dog"]
+  L -->|"≥ 8 node, table ≥ 64"| T["cây đỏ-đen"]
+  K -->|"size > 0,75 × capacity"| R["gấp đôi table"]
+```
+
+**3 ý phải nói:**
+
+1. **Index = `hash & (n - 1)`**, n luôn là lũy thừa của 2 (mặc định 16).
+2. **Va chạm** nối thành list; bucket **≥ 8 node và table ≥ 64** thì thành **cây đỏ-đen**.
+3. Vượt **0,75 × capacity** thì table **gấp đôi** (resize tốn O(n)).
 
 ## 1. `put` đi qua những bước nào?
 
@@ -41,13 +55,6 @@ Tất cả vào **một bucket**.
 - **Key `null`**: cho phép một cái (luôn ở bucket 0), value `null` thì nhiều.
 - **Không thread-safe**: nhiều thread cùng ghi làm mất dữ liệu; Java 7 còn có thể tạo vòng lặp vô hạn khi resize.
 - **Không đảm bảo thứ tự duyệt**.
-
-## Tóm tắt
-
-- Mảng bucket lũy thừa 2, index = `hash & (n - 1)`.
-- Va chạm: list, từ 8 node thành cây.
-- Vượt 0,75 × capacity thì gấp đôi; node ở nguyên hoặc dời `oldCap`.
-- O(1) trung bình; worst case O(log n) nếu key `Comparable`, không thì có thể O(n).
 
 ## Câu hỏi nối tiếp
 

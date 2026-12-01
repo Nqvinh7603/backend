@@ -11,7 +11,22 @@ related: [springbootapplication-and-starters, spring-boot-auto-configuration-how
 
 ## Trả lời ngắn
 
-Spring Boot gộp nhiều **nguồn property** theo thứ tự ưu tiên, **nguồn cao hơn thắng**. Rút gọn từ cao xuống: tham số command line → Java system property (`-D`) → biến môi trường OS → file profile ngoài jar (`application-prod.yml`) → `application.yml` ngoài jar → file profile trong jar → `application.yml` trong jar. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ hợp cho một giá trị lẻ.
+Spring Boot gộp nhiều **nguồn property** và **nguồn cao hơn thắng**; file trong jar thấp nhất. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ cho một giá trị lẻ.
+
+```mermaid
+flowchart TD
+  A["Command line args<br/>cao nhất"] --> B["System property -D"]
+  B --> C["Biến môi trường OS"]
+  C --> D["application-prod.yml ngoài jar"]
+  D --> E["application.yml ngoài jar"]
+  E --> F["File trong jar<br/>thấp nhất"]
+```
+
+**3 ý phải nói:**
+
+1. Nhiều nguồn, **nguồn cao thắng**: command line > `-D` > biến môi trường > file ngoài jar > file trong jar (profile thắng file thường cùng chỗ).
+2. Điều tra bằng **`/actuator/env/<key>`**; thủ phạm hay gặp là **biến môi trường** và **profile**.
+3. Nhóm cấu hình: **`@ConfigurationProperties` + `@Validated`**; `@Value` chỉ cho giá trị lẻ.
 
 ## 1. Giá trị bị ghi đè, kiểm tra gì?
 
@@ -40,13 +55,6 @@ public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRe
 ```
 
 Đăng ký bằng `@ConfigurationPropertiesScan` hoặc `@EnableConfigurationProperties`. Thiếu giá trị bắt buộc thì **app lỗi ngay lúc khởi động**, thay vì lỗi muộn trên production.
-
-## Tóm tắt
-
-- Nhiều nguồn, nguồn ưu tiên cao thắng; file trong jar thấp nhất.
-- Điều tra bằng `/actuator/env/<key>`.
-- Hay bị ghi đè bởi biến môi trường và profile.
-- Nhóm cấu hình: `@ConfigurationProperties` + `@Validated`.
 
 ## Câu hỏi nối tiếp
 

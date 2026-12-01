@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]
 
 ## Trả lời ngắn
 
-Class được **nạp lười**, lần đầu được dùng, qua ba pha: **loading** (đọc bytecode, tạo `Class`), **linking** (verify, cấp phát static field, resolve tham chiếu) và **initialization** (chạy static block). **Parent delegation**: classloader **hỏi cha trước** rồi mới tự nạp, để class lõi như `java.lang.String` **luôn do bootstrap loader nạp**, không bị thay thế và không bị nạp trùng.
+Class được **nạp lười** lần đầu được dùng, qua ba pha **loading → linking → initialization**. **Parent delegation**: classloader **hỏi cha trước** rồi mới tự nạp, để class lõi như `java.lang.String` **luôn do bootstrap loader nạp**, không bị thay thế hay nạp trùng.
+
+```mermaid
+flowchart TD
+  A["Application loader<br/>cần class X"] -->|"hỏi cha trước"| P["Platform loader"]
+  P -->|"hỏi cha trước"| B["Bootstrap loader<br/>java.base"]
+  B -->|"có: class lõi"| S["Nạp từ JDK"]
+  B -->|"không có"| C["Loader con tự nạp<br/>từ classpath"]
+```
+
+**3 ý phải nói:**
+
+1. **Nạp lười**: **loading** (đọc bytecode) → **linking** (verify, prepare, resolve) → **initialization** (static block, chạy một lần).
+2. **Delegation** hỏi cha trước, **bảo vệ class lõi**; Tomcat (child-first) và SPI như JDBC phá nó có chủ đích.
+3. **Danh tính class = tên + classloader**, nên mới có lỗi `Order cannot be cast to Order`.
 
 ## 1. Ba pha nạp class gồm gì?
 
@@ -55,13 +69,6 @@ Danh tính class lúc chạy là **(tên đầy đủ, classloader nạp nó)**.
 | Loại | checked exception | `Error` |
 | Khi nào | nạp động (`Class.forName`, `loadClass`) không thấy | có lúc compile, thiếu lúc chạy, hoặc static init từng lỗi |
 | Xử lý | kiểm tra tên, dependency, classpath | `mvn dependency:tree` tìm xung đột version; tìm `ExceptionInInitializerError` đầu tiên trong log |
-
-## Tóm tắt
-
-- Nạp lười: loading → linking → initialization.
-- Static block chạy một lần, lúc class được khởi tạo lần đầu.
-- Delegation: hỏi cha trước, bảo vệ class lõi.
-- Danh tính class = tên + classloader.
 
 ## Câu hỏi nối tiếp
 

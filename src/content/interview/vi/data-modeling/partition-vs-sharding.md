@@ -11,7 +11,21 @@ related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashin
 
 ## Trả lời ngắn
 
-**Partition** chia một bảng thành nhiều mảnh **trên cùng một server**: đọc ít hơn nhờ **partition pruning** (bỏ qua mảnh không liên quan), xoá dữ liệu cũ rẻ bằng `DROP PARTITION`, nhưng **không tăng khả năng ghi** vượt một máy. **Shard** chia dữ liệu ra **nhiều server**: tăng khả năng ghi và dung lượng, đổi lại **mất transaction, JOIN và unique toàn cục**. Chỉ shard khi đã hết cách khác.
+**Partition** chia bảng **trên cùng một server** (pruning, `DROP PARTITION` rẻ) nhưng **không scale ghi**; **shard** chia ra **nhiều server**, scale ghi, đổi lại **mất transaction, JOIN và unique toàn cục**.
+
+```mermaid
+flowchart TD
+  B{"Nghẽn ở đâu?"} -->|"truy vấn chậm"| Q["Sửa query, index"]
+  B -->|"đọc nhiều"| R["Cache, replica"]
+  B -->|"bảng lớn theo thời gian"| P["Partition"]
+  B -->|"ghi vượt một máy"| S["Shard"]
+```
+
+**3 ý phải nói:**
+
+1. **Partition**: một máy, pruning, drop rẻ; **không scale ghi**. **Shard**: nhiều máy, scale ghi; mất transaction và JOIN toàn cục.
+2. Thứ tự scale: **query, cache, replica, partition, giảm ghi**, rồi mới shard; replica **chỉ giúp đọc**.
+3. Chia **hash** là mặc định; **range theo thời gian** dễ dồn ghi vào một mảnh nóng.
 
 ## 1. Hai cách khác nhau ở đâu?
 
@@ -45,13 +59,6 @@ CREATE TABLE event (id bigint, created_at timestamptz, ...) PARTITION BY RANGE (
 CREATE TABLE event_2026_11 PARTITION OF event
   FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
 ```
-
-## Tóm tắt
-
-- Partition: một máy, pruning, drop rẻ; không scale ghi.
-- Shard: nhiều máy, scale ghi; mất transaction và JOIN toàn cục.
-- Scale theo thứ tự: query, cache, replica, partition, giảm ghi, rồi mới shard.
-- Hash mặc định; range theo thời gian dễ nóng.
 
 ## Câu hỏi nối tiếp
 

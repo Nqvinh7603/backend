@@ -11,7 +11,21 @@ related: [docker-compose-when-to-use, docker-image-container-registry, docker-co
 
 ## Trả lời ngắn
 
-File ghi trong container nằm ở **layer ghi tạm**, **mất khi xoá container**. **Volume** là chỗ lưu nằm **ngoài vòng đời container**, gắn vào một đường dẫn bên trong. Có ba kiểu: **named volume** (Docker quản lý, hợp dữ liệu DB), **bind mount** (gắn một thư mục cụ thể của máy host, hợp code và config khi dev), **tmpfs** (chỉ trong RAM, mất khi dừng, hợp file tạm nhạy cảm).
+File ghi trong container nằm ở **layer ghi tạm** và **mất khi xoá container**; dữ liệu cần giữ đặt trong **volume**, nằm ngoài vòng đời container. Ba kiểu: **named volume**, **bind mount**, **tmpfs**.
+
+```mermaid
+flowchart TD
+  Q["Dữ liệu là gì?"] -->|"DB, upload cần giữ"| V["Named volume"]
+  Q -->|"code, config khi dev"| B["Bind mount thư mục host"]
+  Q -->|"secret, file tạm"| T["tmpfs trong RAM"]
+  Q -->|"không cần giữ"| L["Layer ghi, mất khi rm"]
+```
+
+**3 ý phải nói:**
+
+1. **Named volume** (Docker quản lý) cho dữ liệu DB, **bind mount** cho code/config khi dev, **tmpfs** cho file tạm nhạy cảm.
+2. Named volume **rỗng** được copy nội dung image vào; **bind mount che** nội dung có sẵn ở đường dẫn đó.
+3. `docker compose down` giữ volume, chỉ **`down -v`** mới xoá; dùng `--mount` để mount sai thì **báo lỗi rõ ràng**.
 
 ## 1. Ba kiểu khác nhau thế nào?
 
@@ -45,13 +59,6 @@ docker volume inspect pgdata      # Mountpoint trên host
 docker volume rm pgdata           # xoá hẳn dữ liệu
 docker volume prune               # chỉ volume ẩn danh không dùng; thêm -a cho cả volume có tên
 ```
-
-## Tóm tắt
-
-- Layer ghi của container mất khi xoá; dữ liệu cần giữ đặt trong volume.
-- Named volume cho dữ liệu, bind mount cho code/config, tmpfs cho file tạm.
-- Named volume rỗng được copy nội dung image; bind mount che nội dung.
-- Dùng `--mount` để lỗi rõ ràng.
 
 ## Câu hỏi nối tiếp
 

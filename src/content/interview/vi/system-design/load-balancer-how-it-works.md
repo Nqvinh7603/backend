@@ -11,7 +11,21 @@ related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eurek
 
 ## Trả lời ngắn
 
-**Load balancer** đứng trước một nhóm server giống nhau, nhận request và **chia cho các server còn khoẻ** theo một **thuật toán** (round robin, least connections…). Nó vừa giúp **scale ngang** (thêm máy là thêm sức chịu) vừa tăng **availability** (máy chết thì bị loại khỏi danh sách). Hai việc cốt lõi: **health check** để biết ai còn sống, và **chọn server** cho từng request hoặc kết nối.
+**Load balancer** đứng trước một nhóm server giống nhau và **chia request cho server còn khoẻ** theo một **thuật toán**. Nó giúp **scale ngang** và tăng **availability**: máy chết bị loại khỏi danh sách.
+
+```mermaid
+flowchart TD
+  C["Client"] -->|"DNS"| LB["Load balancer"]
+  LB --> H{"Health check:<br/>server nào khoẻ?"}
+  H -->|"thuật toán chọn"| A["Server còn khoẻ"]
+  H -.->|"bị loại"| X["Server hỏng"]
+```
+
+**3 ý phải nói:**
+
+1. **Health check** active (gọi `/actuator/health/readiness` định kỳ) và passive (request thật lỗi liên tiếp thì tạm loại).
+2. **Round robin** mặc định; **least connections** khi request dài ngắn khác nhau; **hash** khi cần dính một server.
+3. App **stateless** thì khỏi sticky session; bản thân **LB cũng phải dự phòng** (active–standby, LB managed, DNS/anycast).
 
 ## 1. Một request đi qua những bước nào?
 
@@ -41,14 +55,6 @@ related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eurek
 
 - Có, nếu chỉ một máy. Chạy **cặp active–standby** với IP ảo (keepalived/VRRP), hoặc dùng **LB managed của cloud** (đã nhiều node).
 - Ở mức lớn hơn: nhiều LB sau **DNS** hoặc **anycast**.
-
-## Tóm tắt
-
-- LB chia request cho server còn khoẻ, giúp scale ngang và HA.
-- Health check active và passive.
-- Round robin mặc định; least connections khi request không đều; hash khi cần dính server.
-- Ứng dụng stateless thì khỏi sticky session.
-- LB cũng phải dự phòng.
 
 ## Câu hỏi nối tiếp
 

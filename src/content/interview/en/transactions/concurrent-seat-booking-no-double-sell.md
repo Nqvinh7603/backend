@@ -11,7 +11,21 @@ related: [check-then-act-race-get-or-create, select-for-update-skip-locked, data
 
 ## Short answer
 
-Push correctness down into the database with **one atomic operation**: for a specific seat, an **UPDATE conditioned on `status = 'AVAILABLE'`** and a check of the affected row count; for quantity-based allotments, `held + ? <= capacity` right in the `WHERE`. Add a **unique constraint** as the last guard, keep hold transactions **very short**, make holds **expire**, and use an **idempotency key** per request.
+Push correctness down into the database with **one conditional UPDATE** (`status = 'AVAILABLE'`, or `held + ? <= capacity`) and **check the affected row count**. Add a **unique constraint** as the last line of defense, make holds **expire**, and use an **idempotency key** per request.
+
+```mermaid
+flowchart TD
+  A["Customers A and B<br/>both hold seat 5A"] --> U["UPDATE ... WHERE<br/>status = 'AVAILABLE'"]
+  U -->|"A arrives first"| H["A: 1 row, HELD"]
+  U -->|"B waits, re-checks WHERE"| Z["B: 0 rows, seat gone"]
+  H --> C["UNIQUE on issued tickets<br/>last line of defense"]
+```
+
+**3 points to say:**
+
+1. **One conditional UPDATE**: 0 rows means someone else holds it; it is correct even at **READ COMMITTED** because the UPDATE locks the row and **re-evaluates `WHERE`**.
+2. Last line of defense: **`UNIQUE(flight_id, seat_no)`**, `CHECK (held <= capacity)`; an **idempotency key** so retries don't hold more.
+3. **Very short** transactions and **expiring** holds: the "free seats" query treats **`expires_at < now()` as free**, so a 30–60 second cleanup job doesn't affect correctness.
 
 ## 1. What does the hold statement look like?
 
@@ -40,13 +54,6 @@ The UPDATE **locks the row**. If another transaction is modifying it, it **waits
 
 - A job every **30–60 seconds** releasing expired holds is enough for most businesses, as long as the "available seats" query treats **`expires_at < now()` as available**: job lag doesn't affect correctness.
 - High-value, very scarce inventory (event tickets): check expiry inside the payment UPDATE itself.
-
-## Summary
-
-- One conditional UPDATE, check the row count.
-- Unique/check constraints as the last guard.
-- Short transactions, expiring holds.
-- Idempotency keys stop retries from holding more.
 
 ## Follow-up questions
 

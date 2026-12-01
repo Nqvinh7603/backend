@@ -11,7 +11,21 @@ related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, arra
 
 ## Short answer
 
-**`ArrayList` is backed by a contiguous array**: `get(i)` is O(1), appending is amortized O(1), inserting/removing in the middle is O(n). **`LinkedList` is a doubly linked list**: `get(i)` is O(n), and insert/remove is O(1) **only when you're already at that node**. In practice **you almost always pick `ArrayList`**; for a double-ended queue pick **`ArrayDeque`**.
+**`ArrayList`** is a **contiguous array** (`get(i)` O(1)); **`LinkedList`** is **doubly linked nodes** (`get(i)` O(n)). In practice you **almost always pick `ArrayList`**; for a double-ended queue pick **`ArrayDeque`**.
+
+```mermaid
+flowchart TD
+  N["Need a list"] --> Q{"Add/remove<br/>at both ends?"}
+  Q -->|"Yes"| D["ArrayDeque"]
+  Q -->|"No"| A["ArrayList"]
+  A --> W["Contiguous array<br/>good cache locality"]
+```
+
+**3 points to say:**
+
+1. **`ArrayList`**: `get(i)` **O(1)**, append **amortized O(1)**, **cache**-friendly.
+2. **`LinkedList`**'s **O(1)** insert only holds once you are at the node; finding the position is still **O(n)**, and each node costs ~24–32 bytes.
+3. Default to **`ArrayList`**; for adding/removing at both ends use **`ArrayDeque`**.
 
 ## 1. Why does `get(i)` differ?
 
@@ -42,13 +56,6 @@ When the array is full it allocates one **about 1.5× larger** (`old + (old >> 1
 - Repeated removal from the head, but **`ArrayDeque` does that better**.
 
 With n in the thousands, inserting in the middle of an `ArrayList` still often wins: `arraycopy` over contiguous memory beats walking scattered nodes.
-
-## Summary
-
-- `ArrayList`: an array, O(1) access, cache-friendly.
-- `LinkedList`: nodes, O(n) access, memory-hungry.
-- `LinkedList`'s O(1) insert needs an O(n) search first.
-- Default to `ArrayList`; use `ArrayDeque` for queues.
 
 ## Follow-up questions
 

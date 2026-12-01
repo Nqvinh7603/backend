@@ -11,7 +11,22 @@ related: [jpa-batch-insert-identity-generation, uuid-vs-auto-increment-primary-k
 
 ## Short answer
 
-**`@Entity`** marks a class mapped to a table (rename the table with `@Table`). **`@Id`** marks the primary-key field. **`@GeneratedValue`** says how the id is generated: **`IDENTITY`** (the DB's auto-increment column), **`SEQUENCE`** (a DB sequence), **`UUID`**, or **`AUTO`** (let Hibernate choose). In practice: MySQL uses `IDENTITY`, PostgreSQL uses `SEQUENCE`, and **don't leave `AUTO`** on MySQL.
+**`@Entity`** maps a class to a table, **`@Id`** marks the primary key, **`@GeneratedValue`** picks how the id is generated: **`IDENTITY`**, **`SEQUENCE`**, **`UUID`** or **`AUTO`**. In practice: MySQL uses `IDENTITY`, PostgreSQL uses `SEQUENCE`, and **don't leave `AUTO`** on MySQL.
+
+```mermaid
+flowchart TD
+  D{"Where is the id made?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
+  D -->|"PostgreSQL, Oracle"| S["SEQUENCE<br/>allocationSize = 50"]
+  D -->|"app, distributed"| U["UUID"]
+  I --> N["INSERT immediately<br/>no batch insert"]
+  S --> B["batch insert still works"]
+```
+
+**3 points to say:**
+
+1. **`IDENTITY`** is simple but must INSERT right away to learn the id, so it **disables JDBC batch insert**.
+2. **`SEQUENCE` + `allocationSize`** is fastest on PostgreSQL/Oracle: one DB call hands out 50 ids.
+3. **No `AUTO` on MySQL**: Hibernate 6 emulates the sequence with a `*_seq` **table**, slower and prone to contention.
 
 ## 1. What does a minimal entity look like?
 
@@ -45,13 +60,6 @@ Since Hibernate 6, `AUTO` with a numeric id means a sequence. MySQL has no seque
 
 - **It must match the sequence's `INCREMENT BY`** in the DB. JPA defaults to 50; hand-made sequences usually increment by 1, and the mismatch can produce **duplicate ids** or a startup error when schema validation is on.
 - **Gaps in ids** (1, 2, 51, 52…) after a restart: normal; don't use ids as a gapless counter.
-
-## Summary
-
-- `@Entity` maps a class to a table, `@Id` is the primary key.
-- `IDENTITY` is simple but disables batch insert.
-- `SEQUENCE` + `allocationSize` is fastest for PostgreSQL/Oracle.
-- Don't use `AUTO` on MySQL.
 
 ## Follow-up questions
 

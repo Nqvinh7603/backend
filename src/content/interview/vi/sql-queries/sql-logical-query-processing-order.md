@@ -11,7 +11,22 @@ related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-expl
 
 ## Trả lời ngắn
 
-Thứ tự **logic**: `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Alias sinh ra ở bước `SELECT`; `WHERE` chạy **trước** nên **chưa thấy alias**, còn `ORDER BY` chạy **sau** nên dùng được.
+Thứ tự **logic**: `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT`. Alias sinh ra ở bước `SELECT`, nên `WHERE` **chưa thấy alias**, còn `ORDER BY` **dùng được**.
+
+```mermaid
+flowchart TD
+  F["FROM / JOIN"] --> W["WHERE: lọc dòng"]
+  W --> G["GROUP BY → HAVING"]
+  G --> S["SELECT: sinh alias"]
+  S --> O["DISTINCT → ORDER BY"]
+  O --> L["LIMIT / OFFSET"]
+```
+
+**3 ý phải nói:**
+
+1. **FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT**.
+2. **`WHERE` không thấy alias và window function**; `ORDER BY` thấy. Lọc dòng ở `WHERE`, lọc nhóm ở `HAVING`.
+3. Đây là thứ tự **logic**; kế hoạch **vật lý** của optimizer có thể khác.
 
 ## 1. Đánh số một câu cụ thể?
 
@@ -36,13 +51,6 @@ PostgreSQL cho dùng alias trong `GROUP BY` (và `ORDER BY`) nhưng không trong
 ## 3. Database có chạy đúng thứ tự đó không?
 
 **Không nhất thiết.** Đây là thứ tự **logic**, quy định ý nghĩa. Optimizer được tự do chạy **vật lý** khác (đẩy điều kiện xuống sớm, dùng index để bỏ sort, đổi thứ tự join) miễn kết quả không đổi. Muốn biết thực tế, xem `EXPLAIN`.
-
-## Tóm tắt
-
-- FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
-- `WHERE` không thấy alias và window function; `ORDER BY` thấy.
-- Lọc dòng ở `WHERE`, lọc nhóm ở `HAVING`.
-- Thứ tự logic khác kế hoạch vật lý.
 
 ## Câu hỏi nối tiếp
 

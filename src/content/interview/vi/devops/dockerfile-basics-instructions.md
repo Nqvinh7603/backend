@@ -11,7 +11,21 @@ related: [dockerfile-spring-boot-best-practices, docker-image-container-registry
 
 ## Trả lời ngắn
 
-**Dockerfile** là file văn bản mô tả **từng bước dựng một image**: lấy image nền nào, copy file gì, chạy lệnh gì, khi container khởi động thì chạy chương trình nào. `docker build` đọc file từ trên xuống, **mỗi lệnh là một bước có cache**; chỉ `RUN`, `COPY`, `ADD` tạo layer filesystem, các lệnh khác (`ENV`, `WORKDIR`, `EXPOSE`, `CMD`, `ENTRYPOINT`...) chỉ đổi metadata; lệnh nào đổi thì nó và mọi lệnh phía sau phải chạy lại.
+**Dockerfile** là công thức dựng image: image nền nào, copy gì, chạy lệnh gì lúc build, và chạy chương trình nào khi container khởi động. `docker build` đọc từ trên xuống, **mỗi lệnh là một bước có cache**.
+
+```mermaid
+flowchart TD
+  F["FROM: image nền"] --> C["COPY: đưa file vào"]
+  C --> R["RUN: chạy lúc build<br/>tạo layer"]
+  R --> M["ENV, WORKDIR, USER<br/>chỉ đổi metadata"]
+  M --> E["ENTRYPOINT / CMD<br/>chạy lúc start"]
+```
+
+**3 ý phải nói:**
+
+1. Chỉ **`RUN`, `COPY`, `ADD`** tạo layer; lệnh nào đổi thì **nó và mọi lệnh sau** phải chạy lại.
+2. **`RUN` chạy lúc build**, **`CMD`/`ENTRYPOINT` chạy lúc start**; dùng `COPY` thay `ADD`, `ENTRYPOINT` **dạng exec**.
+3. **`.dockerignore`** và **thứ tự lệnh** (thứ ít đổi đặt trước) quyết định tốc độ build.
 
 ## 1. Một Dockerfile tối thiểu cho Spring Boot?
 
@@ -55,13 +69,6 @@ docker run -d -p 8080:8080 shop/order:1.0
 
 - `docker build .` gửi **cả thư mục** cho builder; thêm **`.dockerignore`** (`.git`, `target/` nếu không cần, `node_modules`) để build nhanh và không lọt secret.
 - Đặt lệnh **ít thay đổi lên trước** (cài dependency), lệnh hay đổi (copy code) xuống cuối để tận dụng cache.
-
-## Tóm tắt
-
-- Dockerfile = công thức dựng image, mỗi lệnh một bước có cache; chỉ `RUN`/`COPY`/`ADD` tạo layer.
-- `RUN` chạy lúc build, `CMD`/`ENTRYPOINT` chạy lúc start.
-- `COPY` thay `ADD`; `ENTRYPOINT` dạng exec.
-- `.dockerignore` và thứ tự lệnh quyết định tốc độ build.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 
 ## Trả lời ngắn
 
-**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý nhưng cần để ý, **INFO** là sự kiện nghiệp vụ quan trọng, **DEBUG** cho chẩn đoán và tắt ở production. Trong container ghi log ra **stdout/stderr** vì filesystem container là tạm và runtime đã thu stdout cho agent. **Structured logging** ghi mỗi dòng là **JSON có trường cố định**, để máy lọc mà không cần regex.
+**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý, **INFO** là sự kiện nghiệp vụ quan trọng, **DEBUG** để chẩn đoán và tắt ở production. Trong container ghi log ra **stdout** dạng **JSON có trường cố định**.
+
+```mermaid
+flowchart TD
+  Q["Chuyện gì xảy ra?"] -->|"cần người xử lý"| E["ERROR"]
+  Q -->|"bất thường, đã tự xử lý"| W["WARN"]
+  Q -->|"sự kiện nghiệp vụ"| I["INFO"]
+  Q -->|"chi tiết chẩn đoán"| D["DEBUG, tắt ở prod"]
+  Q -->|"client gửi sai, 4xx"| N["Không phải ERROR"]
+```
+
+**3 ý phải nói:**
+
+1. **ERROR chỉ khi cần người xử lý**; lỗi của client (4xx) không phải ERROR; log exception **một lần** ở nơi xử lý.
+2. Container ghi **stdout/stderr**: filesystem container là tạm, runtime đã thu stdout cho **agent**.
+3. **Structured logging**: mỗi dòng là JSON có trường cố định kèm **traceId**; dùng **placeholder**, exception ở tham số cuối.
 
 ## 1. Mỗi level dùng khi nào?
 
@@ -42,13 +57,6 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 log.info("order {} created", id);              // placeholder, không nối chuỗi
 log.error("payment failed for {}", id, ex);    // exception là tham số cuối → có stack trace
 ```
-
-## Tóm tắt
-
-- ERROR cần người xử lý; lỗi của client không phải ERROR.
-- Container: log ra stdout, agent thu.
-- JSON có trường cố định, kèm traceId.
-- Placeholder, exception ở tham số cuối.
 
 ## Câu hỏi nối tiếp
 

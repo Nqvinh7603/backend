@@ -11,7 +11,21 @@ related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
 
 ## Trả lời ngắn
 
-Có hai mô hình: **mỗi ngày một dòng** `(room_id, date, status, price)`, hoặc **lưu khoảng ngày** của booking kèm **exclusion constraint** chặn giao nhau (PostgreSQL). Với mô hình theo ngày, đặt 3 đêm là **một `UPDATE` có điều kiện** `status = 'OPEN'` trên ba dòng, kiểm tra **đúng 3 dòng** bị cập nhật, sai thì rollback. Quyết định cuối cùng **luôn ở database**.
+Hai mô hình: **mỗi ngày một dòng** cập nhật bằng **`UPDATE` có điều kiện**, hoặc **khoảng ngày** kèm **exclusion constraint** chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
+
+```mermaid
+flowchart TD
+  R["Đặt 3 đêm"] --> U["UPDATE 3 ngày<br/>OPEN → BOOKED"]
+  U --> C{"Đúng 3 dòng<br/>bị cập nhật?"}
+  C -->|"đúng"| OK["Commit"]
+  C -->|"thiếu"| RB["Rollback: hết phòng"]
+```
+
+**3 ý phải nói:**
+
+1. Theo ngày: **một `UPDATE` có điều kiện** `status = 'OPEN'`, kiểm **số dòng bị cập nhật**, sai thì rollback.
+2. Theo khoảng: **exclusion constraint** với `daterange` và `&&`, khoảng **nửa mở `[checkin, checkout)`**.
+3. Elasticsearch chỉ **lọc ứng viên**; **DB là nguồn quyết định**.
 
 ## 1. Mô hình mỗi ngày một dòng chạy ra sao?
 
@@ -47,13 +61,6 @@ DB **tự chặn hai khoảng giao nhau**, kể cả khi đồng thời. MySQL k
 ## 4. Elasticsearch có quyết định được tình trạng trống không?
 
 **Không.** ES lọc **ứng viên** (vị trí, tiện ích, giá), nhưng lịch đổi mỗi lần đặt và ES trễ vài giây. Kiểm tra cuối cùng và khoá phải ở DB.
-
-## Tóm tắt
-
-- Theo ngày: một `UPDATE` có điều kiện, đếm số dòng bị cập nhật.
-- Theo khoảng: exclusion constraint với `daterange` và `&&`.
-- Khoảng nửa mở `[checkin, checkout)`.
-- ES chỉ lọc ứng viên; DB là nguồn quyết định.
 
 ## Câu hỏi nối tiếp
 

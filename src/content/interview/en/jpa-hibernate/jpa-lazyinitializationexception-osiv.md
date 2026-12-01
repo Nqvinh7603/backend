@@ -11,7 +11,22 @@ related: [jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, jpa-entity-vs-dt
 
 ## Short answer
 
-**`LazyInitializationException`** happens when code touches an unloaded LAZY relation **after the persistence context has closed**, usually in a controller or while Jackson serializes. **Open-session-in-view** (OSIV) keeps the `EntityManager` open for the whole request so the error "goes away", at the cost of **hidden N+1** and **connections held longer**. Spring Boot enables OSIV by default (with a warning log); turn it off with `spring.jpa.open-in-view=false`.
+**`LazyInitializationException`** happens when code touches an unloaded LAZY relation **after the persistence context has closed**, usually while Jackson serializes. **OSIV** keeps the context open for the whole request so the error "disappears", at the cost of **hidden N+1** and **connections held longer**; turn it off.
+
+```mermaid
+flowchart TD
+  R["request arrives"] --> S["service opens transaction"]
+  S --> Q{"LAZY relations<br/>fully loaded?"}
+  Q -->|"yes: JOIN FETCH, DTO"| OK["safe JSON response"]
+  Q -->|"no"| J["Jackson touches LAZY<br/>after context closed"]
+  J --> E["LazyInitializationException"]
+```
+
+**3 points to say:**
+
+1. The real fix is **loading enough inside the transaction**: `JOIN FETCH`, `@EntityGraph`, a DTO projection, or mapping to a DTO in the service.
+2. **OSIV** hides the error behind **hidden N+1** and holds a connection for the whole request (HikariCP defaults to 10); EAGER or `enable_lazy_load_no_trans` are wrong fixes too.
+3. Spring Boot **enables OSIV by default**; turn it off with **`spring.jpa.open-in-view=false`**.
 
 ## 1. How does the error happen?
 
@@ -43,13 +58,6 @@ order.getItems().size();   // LazyInitializationException
 - **Hidden N+1**: lazy queries run in the serializer, outside the service, unseen.
 - **Pool exhaustion**: a connection can be held for the whole request, even during external API calls or slow rendering; HikariCP defaults to just 10 connections.
 - **Inconsistency**: lazy loads outside a transaction run in autocommit and may see different data than earlier reads.
-
-## Summary
-
-- The error comes from touching LAZY data after the context closes.
-- Fix: fetch enough inside the transaction (JOIN FETCH, EntityGraph, DTOs).
-- OSIV hides the error behind N+1 and held connections.
-- Turn OSIV off: `spring.jpa.open-in-view=false`.
 
 ## Follow-up questions
 

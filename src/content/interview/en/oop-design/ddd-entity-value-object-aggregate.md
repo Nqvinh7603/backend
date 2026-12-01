@@ -11,7 +11,21 @@ related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, do
 
 ## Short answer
 
-An **entity** has an **identity** that lasts its whole lifecycle (`Order` with an `orderId`); two entities are equal when they **share the id**. A **value object** has no identity, is equal when **all its values are equal**, and should be **immutable** (`Money`, `Address`, `DateRange`). An **aggregate** is a cluster of entities/value objects **guarded by an aggregate root**: a consistency boundary where **every change goes through the root**, and **one transaction should modify one aggregate**.
+An **entity** has **identity** (equal when the id is equal); a **value object** is equal when **all its values are equal** and should be immutable. An **aggregate** is a cluster of entities and value objects **guarded by an aggregate root**: every change goes through the root.
+
+```mermaid
+flowchart TD
+  X["Outside code"] -->|"calls only the root"| R["Order: aggregate root"]
+  R --> L["OrderLine: entity"]
+  R --> V["Money: value object"]
+  R -->|"refers by id"| C["Customer: another aggregate"]
+```
+
+**3 points to say:**
+
+1. **Entities** are equal when the **id is equal**; **value objects** when all values are equal, and should be **immutable** (`Money`, `Address`).
+2. An **aggregate** is a cluster with a **root** and a consistency boundary; **every change goes through the root**.
+3. **One transaction changes one aggregate**; keep aggregates small, refer to others **by id**, eventual consistency between them.
 
 ## 1. How do the three concepts differ?
 
@@ -50,13 +64,6 @@ Following Vaughn Vernon:
 2. **Small aggregates**: `Customer` doesn't hold every `Order`; big aggregates cause lock contention and slow loads.
 3. **Reference other aggregates by id** (`CustomerId`), not by object.
 4. **Eventual consistency between aggregates**: after placing an order, publish a domain event to decrement stock in `Inventory` in a separate transaction.
-
-## Summary
-
-- Entity: identity. Value object: values, immutable.
-- Aggregate: a cluster with a root, a consistency boundary.
-- One transaction modifies one aggregate.
-- Small aggregates, referenced by id, eventually consistent with each other.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partiti
 
 ## Trả lời ngắn
 
-Record **có key** thì partition = **`murmur2(key) % số partition`**: cùng key luôn vào cùng partition và **giữ thứ tự**. Record **không key** dùng **sticky partitioner** (từ Kafka 2.4; 3.3+ cải tiến thành uniform sticky): dồn vào một partition tới khi đầy batch rồi chuyển, cho batch lớn hơn. Số partition **tăng được, không giảm được**, và **tăng làm key đổi partition**, phá thứ tự theo key trong giai đoạn chuyển tiếp.
+Record **có key** vào partition **`murmur2(key) % N`**: cùng key cùng partition nên **giữ thứ tự**. Record **không key** dùng **sticky partitioner**, dồn đầy batch rồi chuyển. Số partition **chỉ tăng được**, và tăng thì **key đổi partition**.
+
+```mermaid
+flowchart TD
+  R["Record"] --> K{"Có key?"}
+  K -->|"Có"| H["murmur2 của key mod N"]
+  H --> P["Cùng key, cùng partition"]
+  K -->|"Không"| S["Sticky: đầy batch rồi chuyển"]
+  P -->|"tăng N"| X["Key sang partition khác"]
+```
+
+**3 ý phải nói:**
+
+1. Có key: **`murmur2(key) % N`**, cùng key cùng partition, **giữ thứ tự theo key**.
+2. Không key: **sticky partitioner** (Kafka 2.4+, uniform sticky từ 3.3) cho batch lớn, **không giữ thứ tự**.
+3. **Tăng partition đổi ánh xạ key**, phá thứ tự lúc chuyển tiếp; **không giảm được**, muốn giảm thì tạo topic mới.
 
 ## 1. Tăng partition gây gì?
 
@@ -30,14 +45,6 @@ Từ 6 lên 8: `hash % 6` khác `hash % 8`, nên event mới của `order-42` c�
 ## 3. Một key quá nóng thì sao?
 
 Một merchant chiếm 40% traffic: thêm **hậu tố** (`merchant-7#0..3`) để rải ra nhiều partition. Đổi lại **mất thứ tự toàn cục của key đó**; chỉ làm khi nghiệp vụ cho phép thứ tự theo đơn vị nhỏ hơn (theo đơn hàng thay vì theo merchant).
-
-## Tóm tắt
-
-- Có key: `murmur2(key) % N`, cùng key cùng partition.
-- Không key: sticky partitioner, không giữ thứ tự.
-- Tăng partition đổi ánh xạ key → partition.
-- Không giảm được; muốn giảm thì tạo topic mới.
-- Key nóng: salt key, chấp nhận thứ tự hẹp hơn.
 
 ## Câu hỏi nối tiếp
 

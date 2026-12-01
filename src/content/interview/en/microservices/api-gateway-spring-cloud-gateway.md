@@ -11,7 +11,21 @@ related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-re
 
 ## Short answer
 
-An **API gateway** is the single entry point for clients: **routing**, **token authentication**, rate limiting, CORS, API version switching, sometimes response aggregation. In Spring Cloud Gateway, a **route** has an `id`, a target `uri` (possibly `lb://service-name`), **predicates** that decide which requests match, and **filters** that modify the request/response. **Keep business logic out** of the gateway.
+An **API gateway** is the **single entry point** for clients: it routes, validates tokens, rate-limits, handles CORS and forwards the request to the right service, with **no business logic**. In Spring Cloud Gateway each **route** = `id` + `uri` + **predicates** + **filters**.
+
+```mermaid
+flowchart TD
+  C["Client"] --> P["Predicate matches route?"]
+  P -->|"no"| N["404"]
+  P -->|"match"| F["Filters: auth, rate limit"]
+  F -->|"uri lb://order-service"| S["order-service"]
+```
+
+**3 points to say:**
+
+1. The gateway does cross-cutting work: **routing, authentication, rate limiting, CORS**; **no business logic**, and services still check permissions themselves.
+2. A route = **id + uri + predicates + filters**; since Spring Cloud **2025.0** config lives under `spring.cloud.gateway.server.webflux` / `.webmvc`.
+3. A gateway that **freezes entirely** now and then usually has **blocking code on the event loop** (JDBC, `block()`) in the WebFlux variant.
 
 ## 1. What does a route look like?
 
@@ -41,13 +55,6 @@ spring.cloud.gateway.server.webflux.routes:
 - A few such requests occupy all the `reactor-http-nio-*` threads and every route stalls.
 - Check: **a thread dump**, or **BlockHound** in tests.
 - Fix: use reactive APIs, move blocking work to `Schedulers.boundedElastic()`, or switch to Gateway Server MVC; also check timeouts to target services and the HTTP client connection pool.
-
-## Summary
-
-- Gateway: routing, auth, rate limiting, CORS; no business logic.
-- Route = id + uri + predicates + filters.
-- Spring Cloud 2025.x: `server.webflux` / `server.webmvc`.
-- Whole-gateway hangs usually come from blocking code on the event loop.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-perf
 
 ## Short answer
 
-`Collectors.toMap(k, v)` **throws `IllegalStateException: Duplicate key`** when two elements share a key; pass **a merge function** (third argument) to handle it. **`reduce` combines immutable values** into one value; **`collect` accumulates into a mutable container** (`List`, `Map`, `StringBuilder`). **`Stream.toList()` returns an unmodifiable list**, unlike `Collectors.toList()`.
+`Collectors.toMap(k, v)` **throws `IllegalStateException: Duplicate key`** when two elements share a key; pass a **merge function** to handle it. **`reduce` combines immutable values**, **`collect` accumulates into a mutable container**.
+
+```mermaid
+flowchart TD
+  Q["How many elements per key?"] -->|"exactly one"| T["toMap(k, v)"]
+  T -->|"duplicate slips in"| X["IllegalStateException"]
+  Q -->|"may repeat"| M["toMap(k, v, merge)"]
+  Q -->|"many"| G["groupingBy + downstream"]
+```
+
+**3 points to say:**
+
+1. `toMap` **throws on a duplicate key**: pass a **merge function** (3rd argument), and the map type as the 4th (`LinkedHashMap::new` to keep order).
+2. **`reduce`** is for immutable values (sum, max) and its identity must be neutral; **`collect`** is for mutable containers (list, map, string joining).
+3. **`Stream.toList()`** returns an **unmodifiable** list; `Collectors.toList()` is currently a modifiable `ArrayList`, so a bulk swap needs a code review.
 
 ## 1. How do you handle duplicate keys in `toMap`?
 
@@ -67,13 +81,6 @@ Not entirely.
 | `null` elements | Allowed (unlike `List.copyOf`) | Allowed |
 
 Any code that later modifies the list breaks at runtime. Review the call sites or run tests before switching.
-
-## Summary
-
-- `toMap` throws on duplicate keys; pass a merge function.
-- Many elements per key: `groupingBy` + a downstream collector.
-- `reduce` for immutable values; `collect` for containers.
-- `toList()` is unmodifiable; `Collectors.toList()` is modifiable (in the current implementation).
 
 ## Follow-up questions
 

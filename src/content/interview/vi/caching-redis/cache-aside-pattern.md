@@ -11,7 +11,22 @@ related: [cache-write-strategies, cache-invalidation-delete-vs-update, cache-db-
 
 ## Trả lời ngắn
 
-Với **cache-aside** (lazy loading, nạp khi cần), **ứng dụng tự quản cache**: đọc thì hỏi cache trước, miss thì đọc DB rồi ghi vào cache kèm TTL; ghi thì cập nhật DB rồi **xoá key**. **Hit rate** (tỉ lệ request cache trả được) quyết định DB còn gánh bao nhiêu tải và latency trung bình là bao nhiêu.
+Với **cache-aside**, **ứng dụng tự quản cache**: đọc thì hỏi cache trước, miss thì đọc DB rồi ghi vào cache kèm TTL; ghi thì cập nhật DB rồi **xoá key**. **Hit rate** quyết định DB còn gánh bao nhiêu tải.
+
+```mermaid
+flowchart TD
+  R["Request đọc"] --> C{"Có trong cache?"}
+  C -->|"hit"| H["Trả ngay"]
+  C -->|"miss"| D["Đọc DB"]
+  D --> S["SET key kèm TTL"]
+  W["Request ghi"] -->|"update DB"| X["Xoá key"]
+```
+
+**3 ý phải nói:**
+
+1. Đọc: **cache → miss → DB → SET kèm TTL**; ghi: **DB trước, rồi xoá key**.
+2. **DB là nguồn sự thật**: Redis chết thì app vẫn chạy, chỉ chậm hơn.
+3. **Tải DB = QPS × (1 − hit rate)**: hit rate 99% xuống 95% là DB gánh gấp 5; đo hit rate theo từng loại key.
 
 ## 1. Luồng đọc viết thế nào?
 
@@ -52,14 +67,6 @@ Vài phần trăm có thể là ranh giới giữa ổn định và sập DB. La
 - **Key chứa phần biến thiên** (timestamp, tham số thừa).
 - **Bộ nhớ quá nhỏ**, eviction liên tục.
 - **Dữ liệu phân bố đều**, ít key nóng.
-
-## Tóm tắt
-
-- Đọc: cache → miss → DB → set kèm TTL.
-- Ghi: DB trước, rồi xoá key.
-- DB là nguồn sự thật; Redis chết vẫn chạy được.
-- Tải DB = QPS × (1 − hit rate).
-- Đo hit rate theo từng loại key.
 
 ## Câu hỏi nối tiếp
 

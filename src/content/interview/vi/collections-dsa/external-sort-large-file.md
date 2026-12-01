@@ -11,7 +11,21 @@ related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]
 
 ## Trả lời ngắn
 
-Dùng **external merge sort hai pha**. **Pha 1**: đọc từng khối vừa RAM (~4–6 GB, chừa chỗ cho JVM và buffer), sort trong bộ nhớ, ghi ra đĩa thành một **run** đã sắp; được khoảng 20 run. **Pha 2**: **k-way merge** các run bằng **min-heap** kích thước k, mỗi run một buffer đọc tuần tự. Dữ liệu chỉ đọc/ghi khoảng **hai lần**; nút thắt là **I/O đĩa**, không phải CPU.
+Dùng **external merge sort hai pha**: sort từng khối vừa RAM rồi ghi ra đĩa thành **run**, sau đó **k-way merge** các run bằng **min-heap**. Dữ liệu chỉ đọc/ghi khoảng **hai lần**; nút thắt là **I/O đĩa**.
+
+```mermaid
+flowchart TD
+  F["File 100 GB"] -->|"đọc khối ~4–6 GB"| S["Sort trong RAM"]
+  S -->|"ghi ra đĩa"| R["~20 run đã sắp"]
+  R --> H["k-way merge<br/>min-heap k phần tử"]
+  H -->|"ghi tuần tự"| O["File đã sắp"]
+```
+
+**3 ý phải nói:**
+
+1. **Pha 1**: đọc khối vừa RAM (chừa chỗ cho JVM và buffer), sort, ghi thành **run** đã sắp.
+2. **Pha 2**: **k-way merge** bằng **min-heap** kích thước k, mỗi run một buffer đọc tuần tự.
+3. Đọc/ghi ~**2 lần**, **I/O là nút thắt**; ưu tiên công cụ có sẵn (`sort`, Spark, DB) trước khi tự viết.
 
 ## 1. Làm rõ đề trước?
 
@@ -40,13 +54,6 @@ Thường là không.
 - **`sort` của GNU coreutils** đã làm external sort: `sort -S 6G -T /tmp --parallel=8`.
 - **Dữ liệu định kỳ**: đưa vào Spark/BigQuery, hoặc nạp vào DB rồi `ORDER BY`/tạo index.
 - **Chỉ cần top K hoặc đếm theo khoá**: không cần sort toàn bộ; heap kích thước K hoặc hash aggregate là đủ.
-
-## Tóm tắt
-
-- Pha 1: sort từng khối vừa RAM, ghi run.
-- Pha 2: k-way merge bằng min-heap.
-- Đọc/ghi dữ liệu ~2 lần; I/O là nút thắt.
-- Ưu tiên công cụ có sẵn (`sort`, Spark, DB) trước khi tự viết.
 
 ## Câu hỏi nối tiếp
 

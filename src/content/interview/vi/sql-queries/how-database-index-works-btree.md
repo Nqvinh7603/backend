@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, cl
 
 ## Trả lời ngắn
 
-**Index** là cấu trúc phụ **sắp sẵn** giá trị của một hoặc vài cột, kèm con trỏ tới dòng, để tìm dòng bằng **vài lần đọc page** thay vì quét cả bảng. Database dùng **B+tree** vì cây **thấp và rộng**: mỗi node là một page chứa hàng trăm khoá, nên bảng một tỉ dòng chỉ cần **3–4 tầng**.
+**Index** là cấu trúc phụ **sắp sẵn** giá trị của một hoặc vài cột, kèm con trỏ tới dòng, để tìm bằng **vài lần đọc page** thay vì quét cả bảng. Database dùng **B+tree** vì cây **thấp và rộng**: bảng một tỉ dòng chỉ cần **3–4 tầng**.
+
+```mermaid
+flowchart TD
+  R["Root page<br/>hàng trăm khoá"] --> B["Branch page"]
+  B --> L1["Lá: khoá + con trỏ"]
+  L1 -->|"nối sang lá kế"| L2["Lá tiếp theo"]
+  L1 -->|"con trỏ"| D["Dòng trong bảng"]
+```
+
+**3 ý phải nói:**
+
+1. Index = **dữ liệu sắp sẵn + con trỏ dòng**: tìm bằng vài lần đọc page thay vì quét bảng.
+2. **B+tree** fan-out ~500, chỉ **3–4 tầng** cho 1 tỉ dòng; **lá nối nhau** nên quét khoảng và sắp xếp rẻ.
+3. Index **làm chậm ghi**; đừng thêm cho cột ít chọn lọc hay bảng nhỏ.
 
 ## 1. Vì sao không dùng cây nhị phân?
 
@@ -44,13 +58,6 @@ Mỗi tầng có thể là **một lần đọc đĩa ngẫu nhiên**. Với B+t
 - **Index trùng**: `(a)` thừa khi đã có `(a, b)`.
 
 Index còn tốn dung lượng và chiếm chỗ trong buffer pool.
-
-## Tóm tắt
-
-- Index = dữ liệu sắp sẵn + con trỏ dòng.
-- B+tree fan-out ~500, 3–4 tầng cho 1 tỉ dòng.
-- Lá nối nhau nên quét khoảng và sắp xếp rẻ.
-- Index làm chậm ghi; đừng thêm cho cột ít chọn lọc hay bảng nhỏ.
 
 ## Câu hỏi nối tiếp
 

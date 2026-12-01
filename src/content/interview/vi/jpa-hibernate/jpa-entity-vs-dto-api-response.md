@@ -11,7 +11,23 @@ related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jp
 
 ## Trả lời ngắn
 
-**Entity** là mô hình lưu trữ, **response** là hợp đồng API; buộc chúng vào nhau gây nhiều lỗi: lộ field nhạy cảm (`passwordHash`), đổi schema là vỡ API, Jackson chạm quan hệ LAZY gây N+1 hoặc `LazyInitializationException`, quan hệ hai chiều gây lặp vô hạn. Map sang **DTO** (Java `record`), hoặc query thẳng ra DTO bằng **projection** để chỉ SELECT cột cần.
+**Entity** là mô hình lưu trữ, **response** là hợp đồng API: buộc hai thứ vào nhau gây lộ dữ liệu, N+1, lặp vô hạn và vỡ API khi đổi schema. Map sang **DTO** (`record`), hoặc query thẳng ra DTO bằng **projection**.
+
+```mermaid
+flowchart TD
+  Q{"Use case?"} -->|"đọc, danh sách"| P["projection record<br/>chỉ SELECT cột cần"]
+  Q -->|"ghi"| E["load entity, sửa field"]
+  E --> C["dirty checking lưu"]
+  C --> M["service map sang DTO"]
+  P --> R["trả DTO ra API"]
+  M --> R
+```
+
+**3 ý phải nói:**
+
+1. Trả entity gây **lộ field nhạy cảm** (`passwordHash`), **N+1** hoặc `LazyInitializationException`, và **lặp vô hạn** với quan hệ hai chiều.
+2. **Đọc**: projection `record` + JPQL, không persistence context, không snapshot; **ghi**: load entity, sửa, để dirty checking lưu.
+3. `@JsonIgnore` **không đủ**: vẫn biến cấu trúc DB thành hợp đồng API.
 
 ## 1. Serialize entity hay gặp lỗi gì?
 
@@ -40,13 +56,6 @@ Ngoài constructor expression còn có **interface projection** (`interface Orde
 | Persistence context | Có, có snapshot | Không |
 | Dirty checking | Có | Không |
 | Số cột | Mọi cột | Chỉ cột cần |
-
-## Tóm tắt
-
-- Entity là lưu trữ, DTO là hợp đồng API: tách hai thứ.
-- Trả entity gây lộ dữ liệu, N+1, lặp vô hạn, vỡ API khi đổi schema.
-- Đọc: projection record + JPQL.
-- Ghi: load entity, sửa, để dirty checking lưu.
 
 ## Câu hỏi nối tiếp
 

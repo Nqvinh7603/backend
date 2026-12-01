@@ -11,7 +11,21 @@ related: [functional-vs-non-functional-requirements, cap-theorem-in-system-desig
 
 ## Short answer
 
-Ask **"which failure costs the most"**: losing money, losing data, being slow, or being down. The top NFR is the one whose violation does **the most damage**. **E-wallet**: correctness, durability and security above availability and latency. **Social network**: the reverse, **availability and latency first**, eventual consistency accepted.
+Ask **"which failure is most expensive"**: the top NFR is the one whose violation causes **the most damage**. **E-wallet**: correctness, durability and security above availability; **social network**: **availability and latency first**, eventual consistency accepted.
+
+```mermaid
+flowchart TD
+  Q{"Which failure<br/>costs most?"} -->|"money lost or doubled"| W["Wallet: correctness,<br/>durability first"]
+  Q -->|"feed won't load"| S["Social network:<br/>availability, latency"]
+  W --> CP["CP: reject rather<br/>than write wrong"]
+  S --> AP["AP: eventual consistency"]
+```
+
+**3 points to say:**
+
+1. Find the order by asking the **consequence** of each failure type, the **regulations**, and the read/write ratio.
+2. Wallet: **ACID, double-entry, synchronous replication**; under a network partition **reject rather than write wrong** (CP).
+3. Social network: multi-layer caches, async fan-out (AP); **rank per flow** and say clearly what you sacrifice.
 
 ## 1. NFR order for the two systems?
 
@@ -38,13 +52,6 @@ Ask **"which failure costs the most"**: losing money, losing data, being slow, o
 
 - No: **rank per flow**.
 - In the wallet: transaction history can come from a **lagging replica**; the balance during a transfer **cannot**.
-
-## Summary
-
-- The top NFR is the one that's most expensive to get wrong.
-- Wallet: correctness and durability first (CP).
-- Social network: availability and latency first (AP).
-- Rank per flow, and say what you're sacrificing.
 
 ## Follow-up questions
 

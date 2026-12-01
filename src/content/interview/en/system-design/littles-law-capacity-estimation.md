@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
 
 ## Short answer
 
-**Little's Law: L = λ × W**: the number of requests in flight equals **throughput** times **average time in the system**. It tells you how many threads, connections or instances you need: **1,000 QPS × 200 ms ≈ 200 requests** in flight. It holds for any stable system, with no assumption about distributions.
+**Little's Law: L = λ × W**: requests in flight equal **throughput** times **average time in the system**; **1,000 QPS × 200 ms ≈ 200 requests** in flight. It holds for any stable system, with no assumption about distributions.
+
+```mermaid
+flowchart TD
+  A["λ: 1,000 QPS"] --> X["L = λ × W"]
+  B["W: 200 ms"] --> X
+  X --> R["≈ 200 requests in flight"]
+  R --> P["Size pool, instances, consumers"]
+```
+
+**3 points to say:**
+
+1. Use it to size **connection pools, instance counts, consumers**, and backlog drain time (**W = L / λ**).
+2. Target **60–70% utilization**, use **p99** when it matters, and add headroom for peaks and losing a node.
+3. **When W grows, L grows**: a slow dependency drains the thread pool; **timeouts and bulkheads** keep L bounded.
 
 ## 1. How do you use the formula?
 
@@ -38,13 +52,6 @@ W = L / λ   → 50,000 queued messages ÷ 500/s = 100 seconds to drain
 - QPS stays the same, but **W rises** → **L rises** with it.
 - A dependency going from 50 ms to 2 s: busy threads multiply by 40.
 - Cap it with **timeouts** and **bulkheads** to bound L.
-
-## Summary
-
-- L = λ × W: concurrency = throughput × time.
-- Use it to size pools, instances, consumers, backlog drain time.
-- Aim for 60–70% utilization; use p99 when it matters.
-- Higher W means higher L: timeouts and bulkheads keep L bounded.
 
 ## Follow-up questions
 

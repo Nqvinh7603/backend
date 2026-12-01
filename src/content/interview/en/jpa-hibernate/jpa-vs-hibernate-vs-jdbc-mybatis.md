@@ -11,7 +11,22 @@ related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-que
 
 ## Short answer
 
-**JPA** (Jakarta Persistence) is a **specification**: annotations and interfaces such as `EntityManager`. **Hibernate** is **one implementation** of JPA, with extra features of its own. **JdbcTemplate** is a thin layer over JDBC: you write SQL, it handles connections and `ResultSet` mapping. **MyBatis** sits in between: hand-written SQL in XML/annotations, mapped onto objects. Use JPA for domain CRUD; JdbcTemplate/MyBatis when SQL is complex or you need control over each statement.
+**JPA** is a **specification** (annotations, `EntityManager`), **Hibernate** is **one implementation** of it; **JdbcTemplate** is a thin layer over JDBC, and **MyBatis** lets you hand-write SQL and maps it to objects. JPA for domain CRUD; JdbcTemplate/MyBatis when SQL is complex or you need control over every statement.
+
+```mermaid
+flowchart TD
+  R["Spring Data JPA<br/>repository"] --> J["JPA: specification"]
+  J --> H["Hibernate: implementation"]
+  H --> D["JDBC"]
+  T["JdbcTemplate, MyBatis<br/>hand-written SQL"] --> D
+  D --> DB["database"]
+```
+
+**3 points to say:**
+
+1. **JPA is the spec, Hibernate the implementation**, Spring Data JPA the repository layer on top.
+2. **JdbcTemplate**: hand-written SQL, no state; **MyBatis**: hand-written SQL kept apart from code, mapped automatically.
+3. Many teams use both: **ORM for aggregate writes**, plain SQL for **heavy reads and reports**; with an ORM you still must **read the SQL** it generates.
 
 ## 1. How do the four differ?
 
@@ -50,13 +65,6 @@ public class Order {
     public Order(Customer c) { ... } // for your code
 }
 ```
-
-## Summary
-
-- JPA is the spec, Hibernate the implementation, Spring Data JPA the repository layer.
-- JdbcTemplate: hand-written SQL, no state.
-- MyBatis: hand-written SQL, automatic mapping.
-- ORM for aggregate writes; plain SQL for heavy reads.
 
 ## Follow-up questions
 

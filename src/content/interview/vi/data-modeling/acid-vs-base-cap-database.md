@@ -11,7 +11,22 @@ related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, databa
 
 ## Trả lời ngắn
 
-**ACID** hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền. **BASE** (Basically Available, Soft state, Eventually consistent) chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ được và scale ngang. Lúc mạng bị chia, hệ phân tán phải chọn trả lời hay chỉ trả bản mới nhất: đó là **CAP**, chi tiết ở câu [Định lý CAP](/interview/system-design/cap-theorem-in-system-design/).
+**ACID** hứa mỗi transaction trọn vẹn, nhất quán, cô lập, bền; **BASE** chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ và scale ngang. Hệ phân tán phải đổi chác theo **CAP/PACELC**.
+
+```mermaid
+flowchart TD
+  Q["Hệ phân tán"] --> P{"Mạng bị chia?"}
+  P -->|"có"| CA["Chọn C hoặc A"]
+  P -->|"không"| LC["Chọn latency<br/>hoặc consistency"]
+  CA --> X["CAP"]
+  LC --> Y["PACELC"]
+```
+
+**3 ý phải nói:**
+
+1. **ACID**: trọn vẹn, nhất quán, cô lập, bền; **BASE**: luôn sẵn sàng, chấp nhận **lệch tạm** rồi hội tụ (eventual consistency).
+2. **CAP**: khi partition phải chọn A hoặc C; C của CAP là **linearizability**, không phải C của ACID.
+3. **PACELC**: lúc bình thường vẫn phải đổi **latency** lấy **consistency**.
 
 ## 1. ACID và BASE khác nhau thế nào?
 
@@ -40,12 +55,6 @@ CAP chỉ nói lúc có partition: chọn A hay C, mà C ở đây là lineariza
 | PostgreSQL + sync replica | C (mất replica đồng bộ thì `COMMIT` treo chờ ack chứ không bị từ chối; thay đổi đã nằm trong WAL của primary) | Ưu tiên C |
 | Cassandra/DynamoDB mặc định | A | Ưu tiên L |
 | CockroachDB/Spanner | C | Ưu tiên C, trả giá bằng độ trễ đồng thuận |
-
-## Tóm tắt
-
-- ACID: trọn vẹn, nhất quán, cô lập, bền. BASE: sẵn sàng, chấp nhận lệch tạm.
-- CAP: khi partition, chọn A hoặc C; C của CAP là linearizability, không phải C của ACID.
-- PACELC: lúc bình thường đổi latency lấy consistency.
 
 ## Câu hỏi nối tiếp
 

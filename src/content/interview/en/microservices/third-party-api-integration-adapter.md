@@ -11,7 +11,21 @@ related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-
 
 ## Short answer
 
-Wrap the provider behind **an interface you own** (an **anti-corruption layer**) so their status codes, DTOs, money units and signing scheme **don't leak into business code**; changing or adding a provider means adding an adapter. Business tests use a **fake**, adapter tests use **WireMock**, and the real sandbox is only for smoke tests that **don't block CI**.
+Wrap the provider behind **an interface of your own** (an **anti-corruption layer**) so their status codes, DTOs, currency units and signing **don't leak into business code**; switching or adding a provider means adding an adapter. Business tests use a **fake**, adapter tests use **WireMock**, and the real sandbox **doesn't block CI**.
+
+```mermaid
+flowchart TD
+  B["Business code"] --> I["PaymentGateway interface"]
+  I --> V["VnpayGateway adapter"]
+  I --> O["Another provider's adapter"]
+  V -->|"unknown code"| U["UNKNOWN with an alert"]
+```
+
+**3 points to say:**
+
+1. **Anti-corruption layer**: your own interface, **one adapter per provider**; their codes, DTOs and currency units **never leak into business logic**.
+2. An unknown code → **`UNKNOWN`** with an alert, **never** read as success; **don't store card data** to stay out of PCI DSS scope.
+3. Testing: **fakes** for business logic, **WireMock** for adapters (including timeouts, 5xx), the sandbox **doesn't block CI**; choose providers by criteria + an **ADR**.
 
 ## 1. What does the interface look like?
 
@@ -46,13 +60,6 @@ class VnpayGateway implements PaymentGateway { /* sign, convert units, map codes
 | Development | Sandbox quality, support |
 
 Write an **ADR** with the date the figures were collected.
-
-## Summary
-
-- Your own interface, one adapter per provider.
-- Unknown codes become UNKNOWN, never success.
-- Fakes for business logic, WireMock for adapters, the sandbox never blocks CI.
-- Choose providers with criteria and an ADR.
 
 ## Follow-up questions
 

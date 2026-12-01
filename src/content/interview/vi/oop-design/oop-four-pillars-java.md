@@ -11,7 +11,20 @@ related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abst
 
 ## Trả lời ngắn
 
-Bốn tính chất: **đóng gói** (giấu state, chỉ lộ hành vi), **trừu tượng** (lộ "làm gì", giấu "làm thế nào"), **kế thừa** (lớp con tái dùng và mở rộng lớp cha), **đa hình** (cùng một lời gọi, hành vi tuỳ object thực tế). Java **không cho đa kế thừa class** (chỉ `extends` một class) để tránh **diamond problem** về state, nhưng **một class implement được nhiều interface**.
+Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa hình**. Java **chỉ cho `extends` một class** (tránh diamond problem về state) nhưng **một class implement được nhiều interface**.
+
+| Tính chất | Làm gì | Từ khoá Java |
+|---|---|---|
+| Đóng gói | giấu state, chỉ lộ hành vi | `private` |
+| Trừu tượng | lộ "làm gì", giấu "làm thế nào" | `interface`, `abstract` |
+| Kế thừa | tái dùng và mở rộng lớp cha | `extends`, `super` |
+| Đa hình | một lời gọi, hành vi theo object thật | override, `@Override` |
+
+**3 ý phải nói:**
+
+1. **Đóng gói** = lộ hành vi, **không phải getter/setter cho mọi field**.
+2. Java: **một class cha, nhiều interface**; không đa kế thừa class để tránh **diamond problem** về state.
+3. **Đa hình qua interface** là thứ dùng nhiều nhất trong Spring.
 
 ## 1. Mỗi tính chất trong backend trông thế nào?
 
@@ -56,13 +69,6 @@ Khi nói "đa hình" trong phỏng vấn, người ta thường muốn nghe lo�
 
 - **`super(...)`**: gọi constructor cha. Trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`.
 - **`super.method()`**: gọi bản của cha, kể cả khi lớp con đã override.
-
-## Tóm tắt
-
-- Đóng gói, trừu tượng, kế thừa, đa hình.
-- Đóng gói = lộ hành vi, không phải getter/setter cho mọi field.
-- Java: một class cha, nhiều interface.
-- Đa hình qua interface là thứ dùng nhiều nhất trong Spring.
 
 ## Câu hỏi nối tiếp
 

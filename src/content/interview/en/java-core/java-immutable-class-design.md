@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, equals-hashcode-contract, java-string-imm
 
 ## Short answer
 
-An immutable class needs: **`private final` fields, no setters, a `final` class**, **defensive copies** of mutable fields on the way in and out, and "modifying" methods that return **a new object**. In return you get free thread safety, safe `HashMap` keys and easy caching. **Records are only shallowly immutable**: a mutable `List` component can still be changed from outside.
+An immutable class needs **`private final` fields, no setters, a `final` class**, **defensive copies** of mutable fields, and "modifying" methods that return a **new object**. **A record is only shallowly immutable**: a mutable `List` component can still be changed from outside.
+
+```mermaid
+flowchart TD
+  A["Caller passes a List"] -->|"List.copyOf in constructor"| B["private final field"]
+  A -->|"caller edits original list"| E["Object unchanged"]
+  B --> C["Getter returns<br/>unmodifiable list"]
+  B -->|"withItem"| D["Returns new object"]
+```
+
+**3 points to say:**
+
+1. Five rules: **`private final` fields**, no setters, **`final` class**, **defensive copies** in and out, "modifying" methods return a **new object** (`withX`).
+2. In return you get **free thread safety**, safe `HashMap` keys and easy caching.
+3. **Records are only shallowly immutable**: copy collections with **`List.copyOf`** in the compact constructor; `unmodifiableList` is just a view.
 
 ## 1. What are the five rules?
 
@@ -49,13 +63,6 @@ Without `List.copyOf`, the caller still holds the original list and `list.add(..
 | Accepts `null` | No | Yes |
 
 `java.time` types (`Instant`, `LocalDate`) are already immutable; no copy needed. The old `Date` is mutable and must be copied.
-
-## Summary
-
-- `private final` + no setters + `final` class + defensive copies + `withX`.
-- Immutable = thread-safe, safe keys, easy caching.
-- Records are shallowly immutable; copy collections in the compact constructor.
-- `List.copyOf` really copies; `unmodifiableList` is only a view.
 
 ## Follow-up questions
 

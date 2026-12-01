@@ -11,7 +11,22 @@ related: [cache-write-strategies, cache-invalidation-delete-vs-update, cache-db-
 
 ## Short answer
 
-With **cache-aside** (lazy loading), **the application manages the cache itself**: on read, ask the cache first; on a miss, read the DB and put the value in the cache with a TTL; on write, update the DB and **delete the key**. The **hit rate** (share of requests served by the cache) decides how much load the DB still carries and what average latency you get.
+With **cache-aside**, **the application manages the cache itself**: on read it asks the cache first, on a miss it reads the DB and writes the value to the cache with a TTL; on write it updates the DB and then **deletes the key**. The **hit rate** decides how much load the DB still carries.
+
+```mermaid
+flowchart TD
+  R["Read request"] --> C{"In the cache?"}
+  C -->|"hit"| H["Return immediately"]
+  C -->|"miss"| D["Read the DB"]
+  D --> S["SET key with TTL"]
+  W["Write request"] -->|"update DB"| X["Delete the key"]
+```
+
+**3 points to say:**
+
+1. Read: **cache → miss → DB → SET with TTL**; write: **DB first, then delete the key**.
+2. **The DB is the source of truth**: if Redis dies the app keeps running, just slower.
+3. **DB load = QPS × (1 − hit rate)**: dropping from 99% to 95% hit rate means 5× DB load; measure hit rate per key type.
 
 ## 1. What does the read path look like?
 
@@ -52,14 +67,6 @@ A few percent can be the line between stable and a dead DB. Average latency ≈ 
 - **Keys with varying parts** (timestamps, extra parameters).
 - **Too little memory**, constant eviction.
 - **Evenly spread data**, few hot keys.
-
-## Summary
-
-- Read: cache → miss → DB → set with TTL.
-- Write: DB first, then delete the key.
-- The DB is the source of truth; it survives Redis dying.
-- DB load = QPS × (1 − hit rate).
-- Measure hit rate per key type.
 
 ## Follow-up questions
 

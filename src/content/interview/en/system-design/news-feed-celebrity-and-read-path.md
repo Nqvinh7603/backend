@@ -11,7 +11,23 @@ related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
 
 ## Short answer
 
-**No fan-out for celebrities**: their posts go only into a "recent posts by author" cache; when a follower opens the feed, the feed service **pulls posts from the celebrities they follow** and **merges them with the precomputed inbox**. The read path stays under 100 ms: inbox from Redis, celebrity posts from cache, k-way merge to 20 ids, **parallel hydration with `MGET`**, filter unfollows/blocks, never touching the main DB.
+**No fan-out for celebrities**: their posts go only into a "recent posts by author" cache; when a follower opens the feed, the feed service **pulls the celebrities' posts** and **merges them with the precomputed inbox**, all from cache, under 100 ms.
+
+```mermaid
+flowchart TD
+  R["Open feed"] --> I["Precomputed inbox<br/>Redis"]
+  R --> C["Celebrity posts<br/>from cache"]
+  I --> M["k-way merge,<br/>take 20 ids"]
+  C --> M
+  M --> H["Parallel MGET hydrate"]
+  H --> F["Filter unfollows, blocks"]
+```
+
+**3 points to say:**
+
+1. **Hybrid**: push for regular users, **pull for celebrities**, merge at read time; fan out only to **active users**.
+2. Read path **p99 under 100 ms**: Redis inbox, celebrity posts from cache, **parallel `MGET` hydration**, never touching the primary DB.
+3. Unfollows and deletes: **filter lazily at read time**; likes on a viral post are **counted in batches**.
 
 ## 1. Why not push for celebrities?
 
@@ -46,13 +62,6 @@ SET active:{uid} 1 NX EX 86400   // heartbeat on app open
 ## 5. Like counters for a viral post (50K likes/s)?
 
 Record "who liked" to block duplicates, and **batch** the total into Redis before flushing to the DB; see [How would you design a like/view counter for millions of QPS](/en/interview/caching-redis/redis-counters-at-scale/).
-
-## Summary
-
-- Hybrid: push for regular users, pull for celebrities, merge at read time.
-- Fully cached read path: inbox, celebrity posts, `MGET` hydration.
-- Unfollows, deletions: filter lazily at read time.
-- Fan out only to active users; count likes in batches.
 
 ## Follow-up questions
 

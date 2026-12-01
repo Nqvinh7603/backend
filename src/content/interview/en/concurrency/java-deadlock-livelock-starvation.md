@@ -11,7 +11,20 @@ related: [synchronized-vs-reentrantlock, synchronized-how-it-works, thread-pool-
 
 ## Short answer
 
-**Deadlock** is threads **waiting for each other in a circle**: each holds a lock the other needs, and none can proceed. It needs all **four Coffman conditions**; prevent it by breaking one, most often by **acquiring locks in a fixed order** or using **`tryLock` with a timeout**. Detect it with a **thread dump** (`jstack`); the JVM reports "Found one Java-level deadlock" by itself.
+A **deadlock** is threads **waiting on each other in a cycle**: each holds a lock the other needs. Prevent it by **acquiring locks in a fixed order** or with **`tryLock` and a timeout**; detect it with a **thread dump**.
+
+```mermaid
+flowchart TD
+  T1["Thread 1 holds lock A"] -->|"waits for lock B"| T2["Thread 2 holds lock B"]
+  T2 -->|"waits for lock A"| T1
+  T1 -.->|"break the cycle"| F["Lock in fixed order<br/>or tryLock with timeout"]
+```
+
+**3 points to say:**
+
+1. A deadlock needs all **four Coffman conditions**; prevent it by breaking one: a **fixed lock order** or **`tryLock` with a timeout**.
+2. Detect it with a **thread dump** (`jstack`, the JVM reports "Found one Java-level deadlock") or monitor `ThreadMXBean.findDeadlockedThreads()`.
+3. **Livelock**: threads keep running but make no progress (fix with random backoff); **starvation**: one thread never gets its turn (use a fair lock).
 
 ## 1. What are the four Coffman conditions?
 
@@ -50,13 +63,6 @@ Prevention:
 | Deadlock | blocked | circular lock wait | lock ordering, `tryLock` |
 | Livelock | running, no progress | both sides fail `tryLock`, back off, retry at the same moment | randomized backoff |
 | Starvation | one thread never gets its turn | unfair locks, low priority | fair locks, bounded hold times |
-
-## Summary
-
-- Deadlock = a circular wait; needs all four conditions.
-- Prevent: fixed lock order, `tryLock` with a timeout.
-- Detect: thread dumps, `findDeadlockedThreads`.
-- Livelock runs without progress; starvation starves one thread.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [sql-data-types-money-int-varchar, multi-language-content-schema, onlin
 
 ## Short answer
 
-**JSON** suits **sparse** attributes that vary by record type, are **read together with the whole record**, and are only displayed. Once a field shows up in `WHERE`, JOINs, `ORDER BY`, needs constraints or separate updates, or nearly every row has it, **promote it to a real column or table**. In between: a **generated column** or an **expression/GIN index** for a few occasionally filtered fields.
+**JSON** suits **sparse** attributes that vary by record type and are **read with the whole record**. Any field that enters `WHERE`, JOIN, `ORDER BY` or needs a constraint should **become a real column or table**.
+
+```mermaid
+flowchart TD
+  A["New attribute"] --> J["jsonb column"]
+  J -->|"filtered sometimes"| X["Expression / GIN index<br/>generated column"]
+  X -->|"WHERE, JOIN, sort,<br/>needs constraint"| R["Real column or table"]
+```
+
+**3 points to say:**
+
+1. **JSON** for sparse attributes read with the record; fields in `WHERE`/JOIN/sort or needing constraints **become columns**.
+2. In between: **expression indexes, GIN, generated columns**; PostgreSQL uses **`jsonb`**, not `json`.
+3. "Use JSON to avoid `ALTER TABLE`" is outdated: **adding a column is no longer expensive**.
 
 ## 1. What's the upgrade path from JSON to columns?
 
@@ -49,14 +62,6 @@ The array fits when tags are **almost immutable** and reads dominate.
 ## 4. Is "use JSON to avoid `ALTER TABLE`" still true?
 
 **No.** Adding a nullable column or one with a constant default is a **metadata-only change**, nearly instant: `ALGORITHM=INSTANT` in MySQL 8, PostgreSQL 11+.
-
-## Summary
-
-- JSON for sparse attributes read with the record.
-- Fields used in `WHERE`/JOIN/sort or needing constraints: make them columns.
-- In between: expression index, GIN, generated column.
-- In PostgreSQL use `jsonb`, not `json`.
-- Adding columns is no longer expensive.
 
 ## Follow-up questions
 

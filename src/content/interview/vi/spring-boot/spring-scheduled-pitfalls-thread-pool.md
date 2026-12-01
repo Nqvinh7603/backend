@@ -11,7 +11,20 @@ related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs
 
 ## Trả lời ngắn
 
-Mặc định scheduler của Spring Boot chỉ có **1 thread**: một job chậm chặn mọi job khác. Exception trong `@Scheduled` được **log rồi bỏ qua**, lần sau vẫn chạy, nên lỗi lặp lại âm thầm. Spring **không chạy bù** lần bị lỡ khi app chết hay đang deploy. Cron không đặt `zone` thì theo timezone của JVM, và **giờ mùa hè (DST)** có thể làm job bị bỏ qua hoặc chạy hai lần.
+Scheduler mặc định của Spring Boot chỉ có **1 thread**: một job chậm chặn mọi job khác. Exception bị **log rồi bỏ qua**, lần bị lỡ **không chạy bù**, và cron không đặt `zone` thì dính **DST**.
+
+```mermaid
+flowchart TD
+  S["Scheduler mặc định<br/>1 thread"] --> A["Job A chạy chậm"]
+  A -->|"giữ thread duy nhất"| B["Job B bị trễ"]
+  S -->|"pool.size = 5<br/>hoặc virtual thread"| F["Các job chạy song song"]
+```
+
+**3 ý phải nói:**
+
+1. Mặc định **1 thread**: tăng **`spring.task.scheduling.pool.size`**, hoặc bật virtual thread (Java 21+).
+2. Exception bị nuốt: thêm log, metric, **`ErrorHandler`**; Spring **không chạy bù**, nên job phải **dựa trên trạng thái**.
+3. Đặt **`zone`**, cẩn thận **DST** (job bị bỏ qua hoặc chạy hai lần), giữ job **idempotent**.
 
 ## 1. Job chậm làm trễ job khác, sửa sao?
 
@@ -46,13 +59,6 @@ void reconcile() {
 - Đặt `zone` tường minh.
 - Tránh lịch trong khung 1–3 giờ sáng ở vùng có DST.
 - Làm job **idempotent** (chạy lại không sai).
-
-## Tóm tắt
-
-- Mặc định 1 thread: job chậm chặn job khác.
-- Exception bị nuốt: thêm log, metric, `ErrorHandler`.
-- Không chạy bù: thiết kế job dựa trên trạng thái.
-- Đặt `zone`, cẩn thận DST, job idempotent.
 
 ## Câu hỏi nối tiếp
 

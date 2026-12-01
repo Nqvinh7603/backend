@@ -11,7 +11,21 @@ related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gatew
 
 ## Trả lời ngắn
 
-**Spring Cloud** là bộ thư viện trên Spring Boot: **Config** (cấu hình tập trung), Eureka/Consul (discovery), **LoadBalancer**, **Gateway**, OpenFeign hoặc HTTP interface, **CircuitBreaker** với Resilience4j; tracing nay là Micrometer Tracing. Đổi cấu hình an toàn: Config Server đọc **Git có review**, client refresh qua `/actuator/refresh` hoặc **Spring Cloud Bus**, refresh **theo đợt** và **validate** để giá trị sai bị từ chối.
+**Spring Cloud** là bộ thư viện trên Spring Boot: **Config**, discovery, **LoadBalancer**, **Gateway**, OpenFeign/HTTP interface, **CircuitBreaker** với Resilience4j. Đổi cấu hình an toàn: Config Server đọc **Git có review**, client refresh qua `/actuator/refresh` hoặc **Spring Cloud Bus**, **validate** và refresh **theo đợt**.
+
+```mermaid
+flowchart TD
+  G["Git có review"] --> S["Config Server"]
+  S -->|"Bus hoặc /actuator/refresh"| C["Client instance"]
+  C --> V["Validate: sai thì từ chối"]
+  V --> R["Rebind, tạo lại @RefreshScope"]
+```
+
+**3 ý phải nói:**
+
+1. Spring Cloud gồm **Config, discovery, LoadBalancer, Gateway, OpenFeign/HTTP interface, CircuitBreaker**; **Ribbon, Hystrix, Zuul 1 đã ngừng**.
+2. Refresh lúc chạy: `@ConfigurationProperties` được **rebind**, bean `@RefreshScope` **tạo lại**; **Bus** broadcast tới mọi instance.
+3. An toàn: **Git có review**, **`@Validated`**, refresh **canary theo đợt**, secret ở **Vault**; DataSource, port, pool vẫn cần restart.
 
 ## 1. Thành phần nào giải vấn đề nào?
 
@@ -44,13 +58,6 @@ public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → b
 - **Secret ở Vault**, không ở Git.
 - Config Server chạy **nhiều bản**; client `fail-fast` + retry khi khởi động.
 - Biết giới hạn: **DataSource, port server, kích thước pool** thường cần restart.
-
-## Tóm tắt
-
-- Spring Cloud: Config, discovery, LoadBalancer, Gateway, Feign/HTTP interface, CircuitBreaker.
-- Ribbon, Hystrix, Zuul 1 đã ngừng.
-- Refresh: rebind `@ConfigurationProperties`, tạo lại `@RefreshScope`.
-- An toàn: Git review, validate, canary, secret ở Vault.
 
 ## Câu hỏi nối tiếp
 

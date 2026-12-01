@@ -11,7 +11,22 @@ related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-prec
 
 ## Short answer
 
-**`@SpringBootApplication`** combines three annotations: `@SpringBootConfiguration` (a `@Configuration`), `@EnableAutoConfiguration` (turns on auto-configuration) and `@ComponentScan` (scans **the main class's package and below**). A **starter** is just a dependency bundling compatible libraries. **Auto-configuration** is code that creates beans based on the classpath: the starter brings the libraries in, auto-configuration decides which beans to create. A misplaced `main` is the most common "bean not found" error; details in [How component scanning works](/en/interview/spring-boot/spring-component-scan-base-package/).
+**`@SpringBootApplication`** combines `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** and **`@ComponentScan`**. A **starter** just brings in compatible libraries; **auto-configuration** decides which beans to create based on the classpath.
+
+```mermaid
+flowchart TD
+  A["@SpringBootApplication"] --> C["@SpringBootConfiguration"]
+  A --> E["@EnableAutoConfiguration"]
+  A --> S["@ComponentScan<br/>main package downward"]
+  T["Starter: brings libraries"] -->|"on the classpath"| E
+  E -->|"creates beans"| B["DataSource, Tomcat..."]
+```
+
+**3 points to say:**
+
+1. **`@SpringBootApplication`** = configuration + **auto-config** + **component scan**.
+2. The **starter** brings libraries, **auto-config** creates beans; switch Tomcat to Jetty by **swapping the starter**.
+3. A misplaced `main` class is the most common **"bean not found"** cause, since scanning goes only from its package downward.
 
 ## 1. How does a starter differ from auto-configuration?
 
@@ -45,12 +60,6 @@ Exclude `spring-boot-starter-tomcat` from the web starter and add `spring-boot-s
 ```
 
 Auto-configuration sees Jetty on the classpath and no Tomcat, so it creates a Jetty server.
-
-## Summary
-
-- `@SpringBootApplication` = configuration + auto-configuration + component scan.
-- Starters bring libraries; auto-configuration creates beans.
-- Swap the server by swapping starters.
 
 ## Follow-up questions
 

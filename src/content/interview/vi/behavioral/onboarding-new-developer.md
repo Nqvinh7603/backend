@@ -11,7 +11,23 @@ related: [mentoring-story-star, giving-critical-feedback-engineer]
 
 ## Trả lời ngắn
 
-Mục tiêu là người mới **tự giao giá trị càng sớm càng tốt**: môi trường chạy được **ngày đầu**, một PR nhỏ lên production **tuần đầu**, một **buddy** cố định để hỏi, và kế hoạch **30-60-90 ngày**. Đo onboarding bằng **thời gian tới PR đầu tiên** và mức độ tự chủ, không bằng số tài liệu đã đọc.
+Mục tiêu là người mới **tự giao giá trị càng sớm càng tốt**: môi trường chạy được **ngày đầu**, một PR nhỏ lên production **tuần đầu**, một **buddy** cố định và kế hoạch **30-60-90 ngày**.
+
+```mermaid
+flowchart TD
+  N["Người mới vào"] --> B["Buddy cố định, 1:1 hằng ngày"]
+  B --> E["Setup bằng một lệnh"]
+  E -->|"quá 1 ngày là bug team"| F["Sửa script setup"]
+  E --> T["Ticket nhỏ chọn sẵn"]
+  T --> P["PR lên production"]
+  P --> M["Đo: ngày tới PR đầu"]
+```
+
+**3 ý phải nói:**
+
+1. **Ngày 1 chạy được app**, **tuần 1 có PR lên production**; setup mất quá một ngày là bug của team.
+2. **Buddy cố định** (khác manager), 1:1 dày tuần đầu, kế hoạch **30-60-90 ngày** với mục tiêu rõ.
+3. Đo bằng **thời gian tới PR đầu** và mức tự chủ, không bằng số tài liệu đã đọc.
 
 ## 1. Kế hoạch theo mốc thời gian?
 
@@ -34,13 +50,6 @@ Setup mất quá một ngày là **bug của team**, cần sửa.
 ## 3. Câu chuyện mẫu (STAR rút gọn)
 
 > "Khi team nhận hai bạn mới, setup mất ba ngày. Mình viết lại script khởi tạo bằng Docker Compose và chọn sẵn năm ticket 'good first issue'. Hai bạn có PR lên production ngày thứ ba, và onboarding sau đó chỉ còn nửa ngày setup."
-
-## Tóm tắt
-
-- Ngày 1 chạy được app, tuần 1 có PR lên production.
-- Buddy cố định, 1:1 dày tuần đầu.
-- Kế hoạch 30-60-90 ngày với mục tiêu rõ.
-- Đo bằng thời gian tới PR đầu và mức tự chủ.
 
 ## Câu hỏi nối tiếp
 

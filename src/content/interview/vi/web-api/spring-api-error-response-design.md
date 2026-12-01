@@ -11,7 +11,22 @@ related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-hand
 
 ## Trả lời ngắn
 
-Chuẩn hoá theo **RFC 9457 (Problem Details)**: `type`, `title`, `status`, `detail`, `instance`, thêm **`code` ổn định** cho máy đọc (`ORDER_OUT_OF_STOCK`), **`traceId`** để tra log và `errors` cho lỗi validate. Client dựa vào `code`, không parse `message`. **Không trả stack trace**: nó lộ thông tin nội bộ và chẳng giúp gì người dùng.
+Chuẩn hoá theo **RFC 9457 (Problem Details)**, thêm **`code` ổn định** cho máy đọc và **`traceId`** để tra log. **Không trả stack trace**: lộ thông tin nội bộ mà người dùng chẳng đọc được.
+
+```mermaid
+flowchart TD
+  X["exception nghiệp vụ<br/>mang ErrorCode"] --> A["@RestControllerAdvice"]
+  A --> P["ProblemDetail RFC 9457"]
+  P --> M["code ổn định cho máy"]
+  P --> T["traceId để tra log"]
+  A -->|"stack trace"| L["chỉ ghi vào log"]
+```
+
+**3 ý phải nói:**
+
+1. Body theo **RFC 9457**: `type`, `title`, `status`, `detail`, `instance`, thêm `errors` cho lỗi validate.
+2. Client dựa vào **`code` ổn định** (`ORDER_OUT_OF_STOCK`), **không parse `message`**.
+3. Stack trace chỉ nằm trong log, nối qua **`traceId`**; gateway **ánh xạ lỗi downstream**, giữ trace id.
 
 ## 1. Một error response trông thế nào?
 
@@ -44,13 +59,6 @@ Spring Boot mặc định `server.error.include-stacktrace=never` và `include-m
 ## 4. Code phía server tổ chức sao?
 
 Mỗi exception nghiệp vụ mang sẵn **`ErrorCode`** (enum có status và title). `@RestControllerAdvice` chỉ việc chuyển đổi, nên thêm lỗi mới không cần thêm handler.
-
-## Tóm tắt
-
-- Theo RFC 9457, thêm `code` ổn định và `traceId`.
-- Client đọc `code`, không parse `message`.
-- Không trả stack trace hay message exception hệ thống.
-- Gateway ánh xạ lỗi downstream, giữ trace id.
 
 ## Câu hỏi nối tiếp
 

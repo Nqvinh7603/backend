@@ -11,7 +11,22 @@ related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]
 
 ## Trả lời ngắn
 
-Interrupt là cơ chế **huỷ hợp tác** (cooperative cancellation): một thread đặt cờ, thread kia **tự quyết định dừng**. Khi bắt `InterruptedException`, **cờ interrupt đã bị xoá**, nên phải **ném tiếp lên**, hoặc **khôi phục cờ bằng `Thread.currentThread().interrupt()`** rồi dừng việc đang làm. **Không bao giờ nuốt** exception trong catch rỗng.
+Interrupt là **huỷ hợp tác** (cooperative cancellation): một thread đặt cờ, thread kia **tự quyết định dừng**. Bắt `InterruptedException` thì **cờ đã bị xoá**, nên phải **ném tiếp** hoặc **khôi phục cờ** rồi dừng.
+
+```mermaid
+flowchart TD
+  A["Thread khác gọi interrupt"] --> B["Cờ interrupt bật"]
+  B --> C["Method chặn ném<br/>InterruptedException, xoá cờ"]
+  C --> D{"Ném tiếp được?"}
+  D -->|"được"| E["Khai báo throws"]
+  D -->|"không"| F["interrupt lại<br/>rồi dừng việc"]
+```
+
+**3 ý phải nói:**
+
+1. Interrupt là **yêu cầu dừng**, không phải giết thread: thread tự kiểm tra và tự dừng.
+2. Bắt `InterruptedException` là **cờ đã bị xoá**: ném tiếp, hoặc **`Thread.currentThread().interrupt()`** rồi dừng; **không bao giờ nuốt** trong catch rỗng.
+3. Vòng lặp tính toán không gọi method chặn phải **tự kiểm tra `isInterrupted()`**.
 
 ## 1. Xử lý đúng trông thế nào?
 
@@ -42,13 +57,6 @@ Ví dụ `Runnable.run`: **khôi phục cờ** để tầng trên (executor, fra
 ## 4. Vì sao chuyện này quan trọng?
 
 `shutdownNow()`, `Future.cancel(true)` và **graceful shutdown của Spring** đều dựa vào interrupt. Task nuốt interrupt làm **ứng dụng không tắt được**, phải chờ timeout rồi bị kill.
-
-## Tóm tắt
-
-- Interrupt = yêu cầu dừng, thread tự quyết.
-- Bắt `InterruptedException` là cờ đã bị xoá.
-- Ném tiếp, hoặc `interrupt()` lại rồi dừng.
-- Vòng lặp tính toán tự kiểm tra `isInterrupted()`.
 
 ## Câu hỏi nối tiếp
 

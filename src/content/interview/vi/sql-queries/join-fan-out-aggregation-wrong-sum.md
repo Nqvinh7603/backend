@@ -11,7 +11,21 @@ related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-de
 
 ## Trả lời ngắn
 
-**Fan-out** (nhân dòng) xảy ra khi join một dòng cha với **hai bảng con 1–N cùng lúc**: mỗi dòng cha bị nhân lên m × n lần, nên `SUM` và `COUNT` bị **nhân sai**. Cách sửa chuẩn: **gộp từng nhánh riêng** trong subquery/CTE, rồi mới join các kết quả đã gộp.
+**Fan-out** (nhân dòng) xảy ra khi join một dòng cha với **hai bảng con 1–N cùng lúc**: mỗi dòng cha bị nhân m × n lần, nên `SUM` và `COUNT` bị **nhân sai**. Sửa: **gộp từng nhánh riêng** trước, rồi mới join.
+
+```mermaid
+flowchart TD
+  O["1 đơn hàng"] -->|"JOIN"| I["3 order_item"]
+  O -->|"JOIN"| P["2 payment"]
+  I --> X["3 × 2 = 6 dòng<br/>SUM bị nhân"]
+  P --> X
+```
+
+**3 ý phải nói:**
+
+1. Join cha với **hai nhánh 1–N** cùng lúc: mỗi dòng cha bị nhân **m × n**, `SUM`/`COUNT` sai.
+2. Sửa chuẩn: **gộp từng nhánh trước** (subquery/CTE), rồi mới join các kết quả đã gộp.
+3. **`COUNT(DISTINCT)` sửa được đếm, không sửa được `SUM`**; test bằng dữ liệu có nhiều con ở mọi nhánh.
 
 ## 1. Sai ở đâu?
 
@@ -53,13 +67,6 @@ Cột của chính bảng cha (ví dụ `orders.shipping_fee`) sau khi join con 
 
 - So `COUNT(*)` **trước và sau** join; số dòng tăng ngoài dự kiến là có fan-out.
 - Viết test với dữ liệu có **nhiều con ở cả hai nhánh**; dữ liệu test mỗi nhánh một con sẽ che lỗi.
-
-## Tóm tắt
-
-- Join cha với hai nhánh 1–N: dòng bị nhân m × n.
-- Gộp từng nhánh trước, rồi join.
-- `COUNT(DISTINCT)` sửa đếm, không sửa `SUM`.
-- Test bằng dữ liệu nhiều con ở mọi nhánh.
 
 ## Câu hỏi nối tiếp
 

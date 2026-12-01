@@ -11,7 +11,20 @@ related: [jpa-n-plus-one-problem, jpa-fetch-type-lazy-vs-eager, spring-data-pagi
 
 ## Short answer
 
-Both tell Hibernate **"this query also loads relationship X"**, so you keep LAZY mappings and still avoid N+1. **`JOIN FETCH`** is written in JPQL and is flexible; **`@EntityGraph`** is declared on a repository method, works with derived queries too, and always produces a **`LEFT JOIN`**. The traps are in collections: fetching **two `List` collections** throws `MultipleBagFetchException`, and fetching a collection with **pagination** makes Hibernate cut the page in memory.
+Both tell Hibernate **"this query loads relation X too"**, keeping the mapping LAZY while avoiding N+1. **`JOIN FETCH`** is written in JPQL; **`@EntityGraph`** is an annotation on a repository method, works with derived queries and always emits a **`LEFT JOIN`**.
+
+```mermaid
+flowchart TD
+  F{"What do you fetch?"} -->|"to-one or 1 collection"| A["JOIN FETCH<br/>or @EntityGraph"]
+  F -->|"2 List collections"| B["MultipleBagFetchException<br/>1 collection per query"]
+  F -->|"collection + paging"| P["pages cut in RAM<br/>page ids first"]
+```
+
+**3 points to say:**
+
+1. **`@EntityGraph`**: annotation, works with derived queries and `findById`, always LEFT JOIN; **`JOIN FETCH`**: JPQL, you choose INNER or LEFT.
+2. **Two `List` collections** throw `MultipleBagFetchException`; switching to `Set` removes the error but creates a **Cartesian product**.
+3. Fetching a collection **with pagination**: Hibernate loads everything and pages in RAM (HHH90003004); **page over ids first**, then fetch.
 
 ## 1. How do you write the two ways?
 
@@ -50,13 +63,6 @@ List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());  // @EntityGrap
 ```
 
 You can set `hibernate.query.fail_on_pagination_over_collection_fetch=true` to turn the warning into an exception already in tests.
-
-## Summary
-
-- `@EntityGraph` and `JOIN FETCH` both load relationships for one specific query.
-- `@EntityGraph`: annotation, derived queries, always LEFT JOIN.
-- `JOIN FETCH`: JPQL, your choice of join type.
-- Don't fetch several collections in one query; don't fetch a collection with pagination.
 
 ## Follow-up questions
 

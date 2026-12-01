@@ -11,7 +11,21 @@ related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration,
 
 ## Trả lời ngắn
 
-Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật: tìm subdomain (**event storming**), định nghĩa **bounded context**, mỗi context ban đầu là một service **do một đội sở hữu**. Mỗi service **sở hữu dữ liệu của mình**, vì database dùng chung biến schema thành **hợp đồng ngầm**, làm mất khả năng deploy độc lập.
+Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật: **event storming** tìm **bounded context**, mỗi context là một service **do một đội sở hữu**. Mỗi service **sở hữu dữ liệu của mình**, vì DB dùng chung biến schema thành **hợp đồng ngầm** và mất deploy độc lập.
+
+```mermaid
+flowchart TD
+  E["Event storming với nghiệp vụ"] --> B["Bounded context"]
+  B --> S["Một service, một đội"]
+  S --> D["DB riêng của service"]
+  D -->|"service khác cần dữ liệu"| A["API hoặc bản sao từ event"]
+```
+
+**3 ý phải nói:**
+
+1. Ranh giới theo **nghiệp vụ**: **event storming → bounded context**; không tách theo bảng hay theo tầng kỹ thuật.
+2. **Database per service**: không ai đọc ghi thẳng bảng của người khác; dữ liệu chéo qua **API hoặc bản sao từ event**.
+3. Cái giá: **saga** thay transaction xuyên service, **read model** thay join, chấp nhận **nhất quán cuối cùng**.
 
 ## 1. Tìm ranh giới thế nào?
 
@@ -48,14 +62,6 @@ Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thu�
 | Dữ liệu trùng, lệch tạm thời | Chấp nhận nhất quán cuối cùng, có một bên là nguồn chuẩn |
 | Không có foreign key xuyên service | Kiểm ở tầng ứng dụng, xử lý event "đã xoá" |
 | Báo cáo toàn hệ thống | CDC đẩy về data warehouse |
-
-## Tóm tắt
-
-- Ranh giới theo nghiệp vụ: event storming → bounded context.
-- Một đội sở hữu trọn một service.
-- Database per service: không ai đọc ghi thẳng bảng của người khác.
-- Dữ liệu chéo qua API hoặc bản sao từ event.
-- Cái giá: saga, read model, nhất quán cuối cùng.
 
 ## Câu hỏi nối tiếp
 

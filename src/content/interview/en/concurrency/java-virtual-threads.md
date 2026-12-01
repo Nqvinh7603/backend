@@ -11,7 +11,21 @@ related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-cont
 
 ## Short answer
 
-A virtual thread is a **cheap thread managed by the JVM**: when it hits blocking I/O, the JVM takes it off the real thread so that thread can run other work. It raises **how many I/O-waiting requests you can serve at once** while you keep writing readable blocking code; it does **not** make CPU-heavy work faster and does not widen your DB connection pool.
+A virtual thread is a **cheap thread managed by the JVM**, running **M:N** on a few carrier threads: when it hits blocking I/O it **unmounts from the carrier** so the carrier can run other work. It raises **how many I/O-waiting requests you serve at once**; it does **not** cut latency, speed up CPU work, or enlarge the DB connection pool.
+
+```mermaid
+flowchart TD
+  V["Thousands of virtual threads"] -->|"mount"| C["A few carrier threads<br/>about core count"]
+  C -->|"hits blocking I/O"| U["Unmount, free carrier"]
+  U -->|"I/O done"| C
+  C --> D["Still compete for DB pool<br/>cap with Semaphore"]
+```
+
+**3 points to say:**
+
+1. Raises **throughput for I/O-bound work** while keeping readable blocking code; it does **not** help CPU-heavy work or a single request's latency.
+2. **Never pool virtual threads**: create one per task and cap the layer below with a **`Semaphore`**; pinning by `synchronized` was fixed in **JDK 24 (JEP 491)**, so use Java 25 LTS.
+3. **CompletableFuture** is still needed only for non-blocking pipelines, APIs that already return a CF, or older Java.
 
 ## 1. What is a virtual thread?
 
@@ -54,14 +68,6 @@ try { repo.save(order); } finally { db.release(); }
 ## 4. Do you still need CompletableFuture?
 
 For business code that calls I/O, **usually not**: virtual threads plus blocking code give similar performance with clearer stack traces and debugging. CompletableFuture still fits when you need a non-blocking pipeline, when an existing API already returns `CompletableFuture`, or when you still run an old Java.
-
-## Summary
-
-- Virtual threads are cheap, run M:N on carriers and unmount while waiting on I/O.
-- They raise throughput for I/O waits, not latency, and don't help CPU work.
-- Don't pool virtual threads; limit with a `Semaphore`.
-- Pinning caused by `synchronized` is gone since JDK 24; use Java 25 LTS.
-- CompletableFuture is only still needed for non-blocking pipelines or existing APIs.
 
 ## Follow-up questions
 

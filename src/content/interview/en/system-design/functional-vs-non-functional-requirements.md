@@ -11,7 +11,22 @@ related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first
 
 ## Short answer
 
-A **functional requirement** says **what** the system does: transfer money, shorten links, show a feed. A **non-functional requirement** (NFR) says **how well**: latency, availability, consistency, security, cost. Functional requirements shape **the API and data model**; NFRs shape **the architecture**. An NFR is only useful if it's **measurable**.
+A **functional requirement** says **what** the system does; a **non-functional requirement** (NFR) says **how well**. Functional requirements drive the **API and data model**, NFRs drive the **architecture**, and an NFR only counts when it is **measurable**.
+
+```mermaid
+flowchart TD
+  R["Requirements"] --> F["Functional: what?"]
+  R --> N["NFR: how well?"]
+  F --> A["API, data model"]
+  N --> K["Architecture: cache,<br/>replication, queue"]
+  N -->|"must be measurable"| M["p99 under 50 ms,<br/>99.99%"]
+```
+
+**3 points to say:**
+
+1. **Functional**: **what** the system does (shorten a link, redirect, transfer money) → drives the **API and data model**.
+2. **NFR**: **how well** (latency, availability, consistency, security, cost) → drives the **architecture**.
+3. Every NFR needs **a number and a way to measure it**; idempotency or availability added later usually means **re-architecting**.
 
 ## 1. How do they differ?
 
@@ -40,13 +55,6 @@ A **functional requirement** says **what** the system does: transfer money, shor
 - A transfer API always returns 200 but occasionally **debits twice**.
 - Functionally correct, but missing an NFR for **correctness/idempotency**: a resent request (retry, flaky network) must give the same result.
 - That's a quality requirement, not a new feature.
-
-## Summary
-
-- Functional: what → API, data model.
-- NFR: how well → architecture.
-- Every NFR needs a number and a way to measure it.
-- Adding idempotency or availability later often means redoing the architecture.
 
 ## Follow-up questions
 

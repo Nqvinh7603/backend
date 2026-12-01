@@ -11,7 +11,22 @@ related: [how-to-test-llm-output, prompt-regression-ci-gate-and-model-alias, llm
 
 ## Trả lời ngắn
 
-Chỉ dùng judge làm **cổng merge sau khi đã hiệu chỉnh**: hai người gán nhãn đạt/trượt cho **50–100** câu trả lời, chạy judge trên cùng tập, đo **tỉ lệ khớp**. Dưới khoảng **80%** thì sửa rubric trước. Judge có **thiên lệch đã biết**: thích câu dài, thích câu của chính model mình, nghiêng theo vị trí khi so A/B, thang điểm trôi; nên dùng **rubric có/không**, **model khác họ** và **chấm hai thứ tự**.
+Chỉ dùng judge làm cổng merge **sau khi đã hiệu chỉnh** với nhãn của người: khớp dưới khoảng **80%** thì sửa rubric trước. Judge có **thiên lệch đã biết**, nên phải thiết kế để giảm.
+
+```mermaid
+flowchart TD
+  A["Người gán nhãn<br/>50–100 câu"] --> B["Judge chấm cùng tập"]
+  B --> C["Đo tỉ lệ khớp"]
+  C -->|"dưới ~80%"| D["Sửa rubric"]
+  D --> B
+  C -->|"đạt"| E["Dùng làm cổng merge"]
+```
+
+**3 ý phải nói:**
+
+1. **Hiệu chỉnh trước khi tin**: hai người gán đạt/trượt cho **50–100** câu, so với judge; hiệu chỉnh lại khi **đổi model judge**.
+2. Giảm thiên lệch bằng **rubric có/không**, **judge khác họ** model sinh câu trả lời, **chấm cả hai thứ tự** khi so A/B.
+3. Có **case đối chứng sai** để chắc judge biết nói "trượt"; **ghim phiên bản** model judge.
 
 ## 1. Bốn thiên lệch và cách giảm?
 
@@ -39,13 +54,6 @@ new EvaluationRequest(c.policyText(), List.of(), answer)  // đúng: so với ch
 - **Hiệu chỉnh lại** mỗi khi đổi model judge.
 - **Ghim phiên bản** model judge; alias đổi ngầm làm điểm trôi.
 - **Ghi lý do** của judge cho case trượt để người đọc nhanh.
-
-## Tóm tắt
-
-- Hiệu chỉnh với nhãn người trước khi tin judge.
-- Khớp dưới ~80% thì sửa rubric.
-- Rubric có/không, judge khác họ, chấm hai thứ tự.
-- Có case đối chứng sai để chắc judge biết nói "trượt".
 
 ## Câu hỏi nối tiếp
 

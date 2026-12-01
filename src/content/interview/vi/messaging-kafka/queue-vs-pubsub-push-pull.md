@@ -11,7 +11,21 @@ related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-cho
 
 ## Trả lời ngắn
 
-**Queue**: mỗi message được **đúng một consumer** trong nhóm xử lý, dùng để **chia việc**. **Pub/sub**: **mỗi subscriber nhận một bản sao** của mọi message, dùng để **phát sự kiện** cho nhiều bên. **Push**: broker chủ động đẩy cho consumer (RabbitMQ). **Pull**: consumer tự kéo theo tốc độ của mình (Kafka). **Command** là "hãy làm X" gửi tới một bên; **event** là "X đã xảy ra" cho ai quan tâm.
+**Queue**: mỗi message **chỉ một consumer** xử lý, để **chia việc**; **pub/sub**: **mỗi subscriber nhận một bản**, để **phát sự kiện**. **Push** là broker đẩy (RabbitMQ), **pull** là consumer tự kéo (Kafka); **command** là "hãy làm X", **event** là "X đã xảy ra".
+
+```mermaid
+flowchart TD
+  E["Event OrderPlaced"] --> T["Topic orders"]
+  T -->|"pub/sub giữa các group"| G1["Group inventory"]
+  T --> G2["Group email"]
+  G1 -->|"queue trong group"| C1["Chỉ một consumer nhận"]
+```
+
+**3 ý phải nói:**
+
+1. **Queue chia việc**, **pub/sub phát cho nhiều bên**; Kafka là **queue trong một group, pub/sub giữa các group**.
+2. **Push** latency thấp nhưng cần prefetch; **pull** có **backpressure tự nhiên**: chậm thì kéo chậm.
+3. **Command** (một người nhận, có thể bị từ chối) khác **event** (sự thật đã xảy ra, nhiều người nhận): quyết định topic/queue và ai sở hữu schema.
 
 ## 1. Kafka là queue hay pub/sub?
 
@@ -39,14 +53,6 @@ related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-cho
 | Response | Kết quả của command | Thường qua reply queue với correlation id |
 
 Event giảm coupling; nhưng service phát event rồi thực chất **"chờ" bên kia làm** thì đó là **command trá hình**.
-
-## Tóm tắt
-
-- Queue chia việc; pub/sub phát cho nhiều bên.
-- Kafka: queue trong group, pub/sub giữa các group.
-- Push latency thấp; pull có backpressure tự nhiên.
-- Command: "hãy làm"; event: "đã xảy ra".
-- Phân biệt rõ để chọn topic/queue và người sở hữu schema.
 
 ## Câu hỏi nối tiếp
 

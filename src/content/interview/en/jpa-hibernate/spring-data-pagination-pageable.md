@@ -11,7 +11,22 @@ related: [jpa-specification-dynamic-filtering, slow-search-pagination-large-tabl
 
 ## Short answer
 
-Pagination is built on **`LIMIT`** (how many rows to take) and **`OFFSET`** (how many to skip): page 3 with 10 rows per page is `OFFSET 20`. Spring Data takes a **`Pageable`** (page **counted from 0**, size, sort) and generates the matching SQL. A **`Page`** runs an extra `COUNT` to know the total pages; a **`Slice`** only fetches `size + 1` rows to know whether a next page exists.
+Pagination is built on **`LIMIT`** and **`OFFSET`**; Spring Data takes a **`Pageable`** (page **counted from 0**, size, sort) and generates the SQL. **`Page`** runs an extra `COUNT` to know the total pages; **`Slice`** fetches `size + 1` rows to know whether there is a next page.
+
+```mermaid
+flowchart TD
+  C["request: page 2, size 10"] --> P["Pageable<br/>page counts from 0"]
+  P --> S["OFFSET = page × size<br/>LIMIT 10 OFFSET 20"]
+  S --> Q{"Return type?"}
+  Q -->|"Page"| A["extra COUNT<br/>knows total pages"]
+  Q -->|"Slice"| B["fetch size + 1 rows<br/>only knows hasNext"]
+```
+
+**3 points to say:**
+
+1. Spring Data **counts pages from 0** (unless `one-indexed-parameters` is on); `Page` has a `COUNT`, **`Slice`** suits feeds and large tables.
+2. Guard URL parameters: **`max-page-size`** and a **sort column whitelist**.
+3. Always **end the sort with a unique key** (`id`), or rows with equal sort values **jump between pages**.
 
 ## 1. How does a controller take a Pageable?
 
@@ -45,13 +60,6 @@ Rows with **the same sort value** have no fixed order. Always end with a unique 
 ```java
 Sort.by("createdAt").descending().and(Sort.by("id"))   // stable order
 ```
-
-## Summary
-
-- `OFFSET = (page - 1) × size`; Spring Data counts pages from 0.
-- `Page` runs a `COUNT`; `Slice` only knows about the next page.
-- Cap `max-page-size`, whitelist sort columns.
-- Always end the sort with a unique key.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blu
 
 ## Trả lời ngắn
 
-**Metric** trả lời "**có vấn đề không, lớn cỡ nào, từ khi nào**", chi phí thấp, dùng để alert. **Trace** trả lời "**chậm ở đâu**" trong chuỗi gọi. **Log** trả lời "**chính xác chuyện gì**" với một request. Sự cố chậm thỉnh thoảng: metric (histogram p99, tương quan thời gian) → trace của request chậm để thấy span nào mất 5 giây → traceId để đọc log đúng request đó.
+**Metric** trả lời "**có vấn đề không, lớn cỡ nào, từ khi nào**" và dùng để alert; **trace** trả lời "**chậm ở đâu**"; **log** trả lời "**chính xác chuyện gì**". Điều tra đi theo thứ tự đó, nối bằng **traceId**.
+
+```mermaid
+flowchart TD
+  M["Metric: p99 tăng từ 10:05"] --> T["Trace request chậm:<br/>span nào mất 5 s?"]
+  T -->|"traceId"| L["Log của đúng request đó"]
+  L --> C["Nguyên nhân: timeout, pool"]
+```
+
+**3 ý phải nói:**
+
+1. **Metric** rẻ, dùng để alert; **trace** khoanh vùng trong chuỗi gọi; **log** cho chi tiết.
+2. Thứ tự **metric → trace → log theo traceId**; số tròn như **5 giây** thường là một **timeout** (connect, DNS, pool).
+3. Nối ba tín hiệu bằng **traceId** trong log, **exemplar** trên metric, và **OpenTelemetry** làm chuẩn thu thập.
 
 ## 1. Điều tra theo các bước nào?
 
@@ -40,13 +53,6 @@ Thường là **một timeout mặc định**, không phải xử lý chậm th�
 - **traceId** trong log và trace; **exemplar** (điểm metric gắn traceId mẫu).
 - **OpenTelemetry** làm chuẩn thu thập chung.
 - Spring Boot 3 và 4: Micrometer cho metric và tracing, xuất qua OTLP; **Spring Boot 4** gom vào `spring-boot-starter-opentelemetry`.
-
-## Tóm tắt
-
-- Metric: có vấn đề không; trace: ở đâu; log: chi tiết gì.
-- Thứ tự: metric → trace → log theo traceId.
-- Số tròn như 5 giây thường là một timeout.
-- Nối bằng traceId, exemplar, OpenTelemetry.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [jpa-batch-insert-identity-generation, uuid-vs-auto-increment-primary-k
 
 ## Trả lời ngắn
 
-**`@Entity`** đánh dấu class được map sang một bảng (đổi tên bảng bằng `@Table`). **`@Id`** chỉ field là khoá chính. **`@GeneratedValue`** nói id được sinh thế nào: **`IDENTITY`** (cột tự tăng của DB), **`SEQUENCE`** (sequence của DB), **`UUID`**, hoặc **`AUTO`** (để Hibernate chọn). Thực tế: MySQL dùng `IDENTITY`, PostgreSQL dùng `SEQUENCE`, và **đừng để `AUTO`** trên MySQL.
+**`@Entity`** map class sang một bảng, **`@Id`** là khoá chính, **`@GeneratedValue`** chọn cách sinh id: **`IDENTITY`**, **`SEQUENCE`**, **`UUID`** hoặc **`AUTO`**. Thực tế: MySQL dùng `IDENTITY`, PostgreSQL dùng `SEQUENCE`, **đừng để `AUTO`** trên MySQL.
+
+```mermaid
+flowchart TD
+  D{"Id sinh ở đâu?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
+  D -->|"PostgreSQL, Oracle"| S["SEQUENCE<br/>allocationSize = 50"]
+  D -->|"ứng dụng, phân tán"| U["UUID"]
+  I --> N["INSERT ngay<br/>mất batch insert"]
+  S --> B["giữ được batch insert"]
+```
+
+**3 ý phải nói:**
+
+1. **`IDENTITY`** đơn giản nhưng phải INSERT ngay để biết id, nên **tắt JDBC batch insert**.
+2. **`SEQUENCE` + `allocationSize`** nhanh nhất cho PostgreSQL/Oracle: một lần gọi DB lấy 50 id.
+3. **Không `AUTO` trên MySQL**: Hibernate 6 giả lập sequence bằng **bảng** `*_seq`, chậm và dễ tranh chấp.
 
 ## 1. Entity tối thiểu trông thế nào?
 
@@ -45,13 +60,6 @@ Từ Hibernate 6, `AUTO` với id kiểu số nghĩa là sequence. MySQL không 
 
 - **Phải khớp `INCREMENT BY`** của sequence trong DB. JPA mặc định 50; sequence tạo tay thường tăng 1, lệch nhau dễ sinh **id trùng** hoặc lỗi lúc khởi động khi bật validate schema.
 - **Id có lỗ hổng** (1, 2, 51, 52…) sau restart: bình thường, đừng dùng id làm số thứ tự liên tục.
-
-## Tóm tắt
-
-- `@Entity` map class vào bảng, `@Id` là khoá chính.
-- `IDENTITY` đơn giản nhưng tắt batch insert.
-- `SEQUENCE` + `allocationSize` nhanh nhất cho PostgreSQL/Oracle.
-- Không dùng `AUTO` trên MySQL.
 
 ## Câu hỏi nối tiếp
 

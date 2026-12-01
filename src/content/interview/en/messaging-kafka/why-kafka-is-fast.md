@@ -11,7 +11,21 @@ related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-
 
 ## Short answer
 
-Kafka turns the problem into **sequential appends to a log**, which is fast on both HDD and SSD. It relies on **the OS page cache** instead of a JVM-side cache, **batches messages with compression** across producer, broker and consumer, and uses **zero-copy** (`sendfile`) to move data from the page cache to the socket without passing through user space. **Partitions** parallelize across disks and brokers.
+Kafka turns writing into **sequential appends to a log**, relies on the **OS page cache**, **batches and compresses** end to end, and pushes data to the socket with **zero-copy**; **partitions** spread the work over many disks and brokers.
+
+```mermaid
+flowchart TD
+  P["Producer: batch + compress"] --> L["Sequential append to log"]
+  L --> C["OS page cache"]
+  C -->|"sendfile, zero-copy"| N["Socket to consumer"]
+  N --> D["Consumer decompresses batch"]
+```
+
+**3 points to say:**
+
+1. **Sequential, append-only writes**, using the **page cache** instead of a cache inside the JVM.
+2. **End-to-end batching + compression**, **zero-copy** `sendfile` (lost once **TLS** is on), **partitions** for parallelism.
+3. Trade-offs: per-message latency isn't the lowest, it **needs spare RAM** for the page cache; consumers reading old data cause disk reads.
 
 ## 1. Which techniques make it fast?
 
@@ -34,14 +48,6 @@ Kafka turns the problem into **sequential appends to a log**, which is fast on b
 | Per-message latency | Not the lowest, because of batching |
 | RAM dependence | Needs spare RAM for the page cache |
 | Slow consumers | Reading old data outside the page cache hits disk and can slow producers on the same broker |
-
-## Summary
-
-- Sequential, append-only writes.
-- The page cache instead of a JVM cache.
-- Batching + end-to-end compression.
-- Zero-copy (lost with TLS).
-- Partitions for parallelism.
 
 ## Follow-up questions
 

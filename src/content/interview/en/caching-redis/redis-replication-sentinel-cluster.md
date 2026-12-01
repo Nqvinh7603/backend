@@ -11,7 +11,21 @@ related: [redis-persistence-rdb-aof, redis-lock-fencing-token, redis-latency-hot
 
 ## Short answer
 
-Redis replication is **asynchronous**: the master replies OK **before** replicas receive the write, so a failover can **lose the latest writes**. **Sentinel** monitors one master and its replicas and **fails over automatically** when a majority of sentinels agree the master is down; it fits data that **fits on one node**. **Redis Cluster** splits the keyspace into **16384 slots** across several masters, **scaling writes** and failing over itself; in return clients must be cluster-aware and multi-key operations work only **within one slot**.
+Redis replication is **asynchronous**, so a failover can **lose the most recent writes**. **Sentinel** handles automatic failover for data that **fits one node**; **Redis Cluster** splits the keyspace into **16384 slots** across many masters to **scale writes**.
+
+```mermaid
+flowchart TD
+  Q{"Data fits one node?"} -->|"yes"| SE["Master + replicas,<br/>at least 3 Sentinels"]
+  Q -->|"no, must scale writes"| C["Redis Cluster"]
+  C -->|"CRC16 mod 16384"| SL["Slots across many masters"]
+  SL -->|"multi-key operations"| H["Same slot via hash tag"]
+```
+
+**3 points to say:**
+
+1. The master replies OK **before** the replica receives the write: a failover can **lose the last writes**.
+2. **Sentinel** needs **≥ 3 sentinels**; with a quorum it marks ODOWN, and the elected leader promotes the best replica; clients ask sentinels for the current master.
+3. **Cluster**: slot = `CRC16(key) mod 16384`, multi-key only **within one slot** (hash tag `{}`); `MOVED` updates the slot map, `ASK` is only temporary.
 
 ## 1. How does Sentinel fail over?
 
@@ -45,14 +59,6 @@ Atomic slot migration (Redis 8.4 `CLUSTER MIGRATION`, Valkey 9.0 `CLUSTER MIGRAT
 | Write scaling | No | Yes |
 | Multi-key | Anything | Same slot only |
 | Numbered databases | Yes (`SELECT`) | db 0 only (Valkey 9.0 allows several) |
-
-## Summary
-
-- Async replication: failover can lose the last writes.
-- Sentinel: HA for one data node, needs ≥ 3 sentinels.
-- Cluster: 16384 slots, write scaling, multi-key within one slot.
-- Hash tags pin keys to one slot.
-- `MOVED` updates the slot table; `ASK` is temporary.
 
 ## Follow-up questions
 

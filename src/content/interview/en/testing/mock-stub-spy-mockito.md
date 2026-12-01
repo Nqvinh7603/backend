@@ -11,7 +11,20 @@ related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slic
 
 ## Short answer
 
-A **stub** is a test double returning canned data so code can run; you check the **result**. A **mock** is a double whose **interactions you verify**: which method was called, with what arguments, how many times. A **spy** wraps a real object: it calls real code by default and overrides only some methods. In Mockito, `mock()` serves as both stub (`when...thenReturn`) and mock (`verify`); spies come from `spy()`.
+A **stub** returns canned data and you check the **result**; a **mock** is a double where you **verify interactions**; a **spy** wraps a real object and overrides only a few methods. In Mockito, `mock()` does both stubbing (`when...thenReturn`) and mocking (`verify`).
+
+```mermaid
+flowchart TD
+  T["Test double"] --> S["Stub: when...thenReturn<br/>check the result"]
+  T --> K["Mock: verify<br/>check interactions"]
+  T --> P["Spy: wraps real object<br/>overrides some methods"]
+```
+
+**3 points to say:**
+
+1. **Stub**: canned data, check the result; **mock**: check which method was called, with what arguments, how often, using **`verify`**.
+2. A **spy** calls real code by default; stub a spy with **`doReturn`**.
+3. Mockito's **strict stubs** raise `UnnecessaryStubbingException` for unused or wrong stubs.
 
 ## 1. A stub and a mock in one test?
 
@@ -52,13 +65,6 @@ Strict stubs (the default with `MockitoExtension`) complain about unused stubs: 
 - Delete unused stubs.
 - Move shared stubs from `@BeforeEach` into the tests that use them.
 - Use `lenient()` only on purpose.
-
-## Summary
-
-- Stub: canned data, check the result.
-- Mock: verify interactions with `verify`.
-- Spy: a real object with a few overrides; stub with `doReturn`.
-- Strict stubs catch unused or wrong stubs.
 
 ## Follow-up questions
 

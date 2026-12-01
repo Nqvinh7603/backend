@@ -11,7 +11,22 @@ related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replic
 
 ## Short answer
 
-Expired keys **aren't deleted immediately**: Redis deletes **lazily** (when a key is accessed) and **actively** by periodically sampling random keys that have a TTL. When it hits `maxmemory`, Redis applies `maxmemory-policy`: the default **`noeviction`** rejects writes; for a cache choose **`allkeys-lru`** or **`allkeys-lfu`**.
+Expired keys are **not deleted immediately**: Redis **deletes lazily** when someone touches the key and **actively** by sampling periodically. On hitting `maxmemory` it applies `maxmemory-policy`: the default **`noeviction`** rejects writes; a cache should use **`allkeys-lru`** or **`allkeys-lfu`**.
+
+```mermaid
+flowchart TD
+  W["Write command"] --> M{"At maxmemory?"}
+  M -->|"not yet"| OK["Normal write"]
+  M -->|"noeviction"| E["OOM error"]
+  M -->|"allkeys-lru or lfu"| V["Evict rarely used keys"]
+  M -->|"volatile-*"| T["Evict only keys with TTL"]
+```
+
+**3 points to say:**
+
+1. Expiry = **lazy** (checked on read) + **active** (about 10 times a second, sampling 20 keys); RAM is **not freed the very second** a key expires.
+2. **Replicas don't expire keys themselves**; they wait for a `DEL` from the master.
+3. Redis LRU is **approximate** (samples 5 keys); **LFU** resists a one-off scan pushing hot data out.
 
 ## 1. When are expired keys removed?
 
@@ -35,14 +50,6 @@ Expired keys **aren't deleted immediately**: Redis deletes **lazily** (when a ke
 - **Approximate LRU**: sample `maxmemory-samples` (5 by default) keys and evict the oldest.
 - **LFU** (Redis 4+): a logarithmic counter that decays over time, **resisting a one-off scan** that would push out hot data.
 - **W-TinyLFU** (Caffeine): a small LRU window + a frequency filter deciding whether a new key gets in; usually the best hit rate for local caches.
-
-## Summary
-
-- Expiry = lazy deletion + sampled active deletion.
-- RAM isn't freed at the exact expiry second.
-- Replicas wait for `DEL` from the master.
-- Default `noeviction`; caches use `allkeys-lru`/`allkeys-lfu`.
-- LFU resists scans; Caffeine uses W-TinyLFU.
 
 ## Follow-up questions
 

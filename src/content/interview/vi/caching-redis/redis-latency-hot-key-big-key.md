@@ -11,7 +11,22 @@ related: [why-redis-single-threaded-fast, multi-level-cache-local-redis, redis-c
 
 ## Trả lời ngắn
 
-Redis chạy lệnh **trên một luồng**, nên **bất cứ thứ gì chiếm luồng lâu** đều làm p99 của **mọi client** tăng: lệnh O(N) như `KEYS *`, `HGETALL` trên big key, `DEL` key hàng triệu phần tử, fork khi BGSAVE, swap. **Hot key** dồn tải vào **một node**, nên thêm node không giúp. Cách chữa: cấm lệnh O(N), chia nhỏ big key, xoá bằng `UNLINK`, đỡ hot key bằng local cache hoặc nhân bản key.
+Redis chạy lệnh **trên một luồng**, nên **bất cứ thứ gì chiếm luồng lâu** (lệnh O(N), big key, fork, swap) làm p99 của **mọi client** tăng. **Hot key** dồn tải vào **một node**, nên thêm node không giúp.
+
+```mermaid
+flowchart TD
+  T["p99 tăng, client timeout"] --> S["SLOWLOG, LATENCY DOCTOR"]
+  S -->|"lệnh O(N), big key"| K["SCAN, UNLINK, chia bucket"]
+  T -->|"một node quá tải"| H["Hot key: L1, nhân bản"]
+  S --> I["INFO: memory, fork, CPU"]
+  I --> N["Mạng, swap, THP"]
+```
+
+**3 ý phải nói:**
+
+1. **Thay `KEYS` bằng `SCAN`**, chặn lệnh nguy hiểm bằng ACL hoặc `rename-command`; tìm thủ phạm bằng `SLOWLOG GET`.
+2. **Big key**: chia theo bucket, xoá bằng **`UNLINK`**, đọc từng phần bằng `HSCAN`.
+3. **Hot key** nằm trên một slot, một node, một core: **L1 local cache** vài giây, **nhân bản key**, đọc replica.
 
 ## 1. Lệnh chậm là gì và tìm ở đâu?
 
@@ -46,14 +61,6 @@ Phát hiện bằng `redis-cli --hotkeys` (cần policy LFU) hoặc thống kê 
 - **Swap**: đặt `maxmemory` dưới RAM, tắt swap.
 - **Transparent Huge Pages** làm fork chậm.
 - **AOF fsync** trên đĩa chậm; **noisy neighbor** trên VM.
-
-## Tóm tắt
-
-- Một luồng: lệnh chậm làm chậm mọi người.
-- Thay `KEYS` bằng `SCAN`; chặn lệnh nguy hiểm.
-- Big key: chia bucket, `UNLINK`, đọc từng phần.
-- Hot key: L1 local, nhân bản key, đọc replica.
-- Điều tra: client timeout → `SLOWLOG` → `INFO` (memory, fork, CPU) → mạng.
 
 ## Câu hỏi nối tiếp
 

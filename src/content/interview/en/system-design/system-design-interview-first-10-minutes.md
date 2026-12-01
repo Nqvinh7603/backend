@@ -11,7 +11,22 @@ related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-do
 
 ## Short answer
 
-**Don't draw boxes yet.** Spend **5–10 minutes asking questions** to pin the scope: who uses it, **2–3 core features**, what's **out of scope**, scale (DAU, read/write ratio) and **the most important NFR**. Write the assumptions on the board, get the interviewer to confirm, then estimate and present the API, data model and high-level architecture.
+**Don't draw boxes yet.** Spend **5–10 minutes asking** to pin down scope, scale and the **most important NFR**, write the assumptions on the board, get them confirmed, and only then estimate and design.
+
+```mermaid
+flowchart TD
+  U["Who uses it?"] --> F["2–3 core features"]
+  F --> O["Out of scope"]
+  O --> S["Scale: DAU,<br/>read/write ratio"]
+  S --> N["Most important NFR"]
+  N --> W["Write assumptions,<br/>get confirmation"]
+```
+
+**3 points to say:**
+
+1. Pin down **2–3 core features** and what is **out of scope**.
+2. Ask about **scale** (DAU, read/write ratio) and the **number-one NFR**; write **assumptions on the board** and get them confirmed.
+3. Only then **estimate → API, data model → high-level architecture**; for a broad prompt, **pick one slice** and say so.
 
 ## 1. How do you split 45–60 minutes?
 
@@ -47,13 +62,6 @@ Yes, same technique:
 - **Open questions**: how long is a room held, cancellations, time zones, two people booking the same room.
 - **In/out of scope** → **Given/When/Then** acceptance criteria → NFRs with numbers.
 - Anything unanswered becomes an **assumption**.
-
-## Summary
-
-- The first 5–10 minutes are for questions, not drawing.
-- Pin 2–3 features, out of scope, scale, the top NFR.
-- Write assumptions on the board and get them confirmed.
-- For broad prompts, pick a slice and say so.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-prec
 
 ## Trả lời ngắn
 
-**`@SpringBootApplication`** gộp ba annotation: `@SpringBootConfiguration` (một `@Configuration`), `@EnableAutoConfiguration` (bật auto-config) và `@ComponentScan` (quét **package của class chính trở xuống**). **Starter** chỉ là dependency gom sẵn thư viện tương thích. **Auto-configuration** là code tạo bean dựa trên classpath: starter mang thư viện vào, auto-config quyết định tạo bean gì. Đặt `main` sai chỗ là lỗi "bean not found" hay gặp nhất; chi tiết ở câu [Component scan hoạt động thế nào](/interview/spring-boot/spring-component-scan-base-package/).
+**`@SpringBootApplication`** gộp `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** và **`@ComponentScan`**. **Starter** chỉ mang thư viện tương thích vào; **auto-configuration** quyết định tạo bean gì dựa trên classpath.
+
+```mermaid
+flowchart TD
+  A["@SpringBootApplication"] --> C["@SpringBootConfiguration"]
+  A --> E["@EnableAutoConfiguration"]
+  A --> S["@ComponentScan<br/>package chính trở xuống"]
+  T["Starter: mang thư viện"] -->|"có trên classpath"| E
+  E -->|"tạo bean"| B["DataSource, Tomcat..."]
+```
+
+**3 ý phải nói:**
+
+1. **`@SpringBootApplication`** = configuration + **auto-config** + **component scan**.
+2. **Starter** mang thư viện vào, **auto-config** tạo bean; đổi Tomcat sang Jetty bằng cách **đổi starter**.
+3. Đặt `main` sai chỗ là lỗi **"bean not found"** hay gặp nhất, vì scan chỉ từ package của class chính trở xuống.
 
 ## 1. Starter khác auto-configuration ở đâu?
 
@@ -45,12 +60,6 @@ Loại `spring-boot-starter-tomcat` khỏi starter web, thêm `spring-boot-start
 ```
 
 Auto-config thấy Jetty trên classpath và không còn Tomcat, nên tạo Jetty server.
-
-## Tóm tắt
-
-- `@SpringBootApplication` = configuration + auto-config + component scan.
-- Starter mang thư viện vào; auto-config tạo bean.
-- Đổi server bằng cách đổi starter.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [git-reset-revert-reflog-undo, git-branching-strategy-trunk-vs-gitflow,
 
 ## Short answer
 
-`git cherry-pick <commit>` **takes the change of one commit** (its diff against its parent) and **applies it to the current branch as a new commit** with a **different hash**. Use it when you need **a few specific commits** without merging the whole branch: moving a hotfix from `main` to a release branch, rescuing a commit from an abandoned branch. Don't use it to keep two branches in sync routinely: commits get duplicated and later merges conflict easily.
+`git cherry-pick <commit>` takes **one commit's diff** against its parent and **applies it to the current branch as a new commit** (different hash). Use it when you need **a few specific commits**, such as bringing a hotfix from `main` to a release branch, not to keep two branches in sync.
+
+```mermaid
+flowchart TD
+  M["main: bug-fix commit F"] -->|"git cherry-pick -x F"| R["release: commit F' new hash"]
+  R --> C{"Conflict?"}
+  C -->|"no"| D["Done"]
+  C -->|"yes"| S["Fix, git add<br/>cherry-pick --continue"]
+  C -->|"give up"| A["cherry-pick --abort"]
+```
+
+**3 points to say:**
+
+1. Cherry-pick **copies** a change into a **new commit with a new hash**; the original stays on its branch.
+2. Use **`-x`** to record the source; `A^..B` to include A; on conflict, `--continue`, `--skip`, `--abort`.
+3. **Fix on `main`, then pick down to release**, so the fix is never forgotten; for regular bulk syncing use merge or rebase.
 
 ## 1. Common ways to use it?
 
@@ -47,13 +62,6 @@ Conflicts are common when the picked commit **depends on an earlier commit** the
 ## 4. Can you cherry-pick a merge commit?
 
 Yes, but you must say **which parent is the base** for the diff: `git cherry-pick -m 1 <merge-commit>` (parent 1 is usually the branch that was merged into). Picking the individual commits of that branch is often simpler.
-
-## Summary
-
-- Cherry-pick = apply a commit's diff as a new commit with a new hash.
-- `-x` to trace the source; `A^..B` to include A.
-- Conflicts: `--continue`, `--skip`, `--abort`.
-- Fix on `main`, then pick down to release.
 
 ## Follow-up questions
 

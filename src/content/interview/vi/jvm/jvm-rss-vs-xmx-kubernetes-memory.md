@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-g
 
 ## Trả lời ngắn
 
-**`-Xmx` chỉ giới hạn heap.** RSS (bộ nhớ thật process đang dùng) còn gồm **metaspace, code cache, stack mọi thread, cấu trúc nội bộ của GC, direct buffer, thư viện native**. Heap 1 GB thường có RSS **1,4–1,8 GB**. `OutOfMemoryError` là JVM báo một vùng cạn, app còn sống; **`OOMKilled`** là kernel **giết process bằng SIGKILL** khi RSS vượt limit container, không có log Java, exit code **137**.
+**`-Xmx` chỉ giới hạn heap**; RSS còn gồm **metaspace, code cache, stack mọi thread, cấu trúc của GC, direct buffer, thư viện native**, nên heap 1 GB thường có RSS **1,4–1,8 GB**. RSS vượt limit container thì kernel **giết bằng SIGKILL**: **`OOMKilled`**, exit code **137**.
+
+```mermaid
+flowchart TD
+  H["Heap 60–75%<br/>MaxRAMPercentage"] --> N["+ metaspace, stack,<br/>GC, direct buffer"]
+  N --> R["RSS thật<br/>đo bằng NMT"]
+  R -->|"vượt limit"| K["Kernel SIGKILL<br/>OOMKilled, exit 137"]
+  R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
+```
+
+**3 ý phải nói:**
+
+1. **RSS = heap + rất nhiều thứ ngoài heap**; heap 1 GB thường RSS **1,4–1,8 GB**.
+2. **`OOMKilled`** là kernel giết, **exit 137**, không log Java; khác **`OutOfMemoryError`** do JVM báo, app còn sống.
+3. **`MaxRAMPercentage` 60–75%**, **`requests` = `limits`**, chừa headroom; giới hạn metaspace, direct memory, số thread; đo bằng **NMT**.
 
 ## 1. RSS gồm những gì?
 
@@ -49,13 +63,6 @@ related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-g
 - **Native leak**: glibc malloc arena; thử `MALLOC_ARENA_MAX=2`.
 - **Thread tăng không giới hạn**.
 - **Direct buffer** không giới hạn.
-
-## Tóm tắt
-
-- RSS = heap + rất nhiều thứ ngoài heap.
-- OOMKilled là kernel giết, exit 137, không log Java.
-- `MaxRAMPercentage` 60–75%, `requests` = `limits`, chừa headroom.
-- Giới hạn metaspace, direct memory, số thread; đo bằng NMT.
 
 ## Câu hỏi nối tiếp
 

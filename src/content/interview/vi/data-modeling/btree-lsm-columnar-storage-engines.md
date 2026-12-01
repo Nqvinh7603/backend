@@ -11,7 +11,20 @@ related: [sql-vs-nosql-vs-newsql-choice, atomic-counters-and-aggregated-metrics]
 
 ## Trả lời ngắn
 
-**B-tree** (InnoDB, PostgreSQL) **sửa tại chỗ** trên page: đọc theo khoá nhanh, ghi là random I/O. **LSM-tree** (RocksDB, Cassandra, ScyllaDB) **ghi tuần tự** vào WAL + memtable, flush thành file bất biến rồi gộp nền (**compaction**): ghi rất nhanh, đọc và compaction tốn hơn. **Columnar** (ClickHouse, BigQuery, Parquet) **lưu theo cột**: quét nhiều dòng ít cột cực nhanh, sửa một dòng thì chậm.
+**B-tree** sửa tại chỗ (đọc nhanh, ghi random), **LSM-tree** ghi tuần tự rồi **compaction** (ghi rất nhanh, đọc tốn hơn), **columnar** lưu theo cột (quét phân tích cực nhanh, sửa một dòng chậm).
+
+```mermaid
+flowchart TD
+  W{"Tải chính là gì?"} -->|"OLTP đọc/ghi lẫn"| B["B-tree<br/>InnoDB, PostgreSQL"]
+  W -->|"ghi dồn dập"| L["LSM-tree<br/>RocksDB, Cassandra"]
+  W -->|"quét nhiều dòng, ít cột"| C["Columnar<br/>ClickHouse, Parquet"]
+```
+
+**3 ý phải nói:**
+
+1. **B-tree**: đọc theo khoá tốt, ghi random I/O; mặc định cho **OLTP**.
+2. **LSM**: ghi tuần tự nhanh, trả giá bằng **đọc và compaction**; **columnar** cho phân tích, không cho OLTP.
+3. Insert chậm dần: **bớt index**, khoá tăng dần, ghi theo lô; chọn engine theo **tỉ lệ đọc/ghi** và mẫu truy vấn.
 
 ## 1. Ba kiểu engine hợp với việc gì?
 
@@ -45,14 +58,6 @@ Mỗi index là một B+tree; mỗi insert phải tìm đúng lá **trong từng
 - **Xử lý vector hoá**.
 
 Kiến trúc thường gặp: OLTP trên row-store, đẩy sang columnar qua **CDC/Kafka** cho báo cáo.
-
-## Tóm tắt
-
-- B-tree: đọc tốt, ghi random; mặc định cho OLTP.
-- LSM: ghi tuần tự nhanh, trả giá bằng đọc và compaction.
-- Columnar: phân tích nhanh, không cho OLTP.
-- Insert chậm: bớt index, khoá tăng dần, ghi theo lô.
-- Chọn theo tỉ lệ đọc/ghi, mẫu truy vấn, cách xoá dữ liệu.
 
 ## Câu hỏi nối tiếp
 

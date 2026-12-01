@@ -11,7 +11,20 @@ related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window
 
 ## Trả lời ngắn
 
-**Subquery** (truy vấn con) là một câu `SELECT` nằm trong câu SQL khác, ở `WHERE`, `FROM`, `SELECT` hoặc `HAVING`. Chia theo **hình dạng kết quả** có bốn loại: **scalar** (một giá trị), **row** (một dòng), **column** (một cột nhiều dòng), **table** (nhiều dòng nhiều cột). **Correlated subquery** (truy vấn con tương quan) **tham chiếu cột của câu ngoài**, nên về logic chạy lại cho từng dòng ngoài; subquery thường chạy độc lập.
+**Subquery** là một câu `SELECT` nằm trong câu SQL khác; theo **hình dạng kết quả** có bốn loại: **scalar**, **row**, **column**, **table**. **Correlated subquery** **tham chiếu cột của câu ngoài**, nên về logic chạy lại cho từng dòng ngoài; subquery thường chạy độc lập.
+
+```mermaid
+flowchart TD
+  Q["Câu ngoài"] -->|"subquery thường"| I["Chạy một lần<br/>độc lập"]
+  Q -->|"correlated"| C["Dùng cột câu ngoài<br/>logic: chạy mỗi dòng"]
+  C --> F["Planner thường<br/>làm phẳng thành join"]
+```
+
+**3 ý phải nói:**
+
+1. Subquery là **`SELECT` lồng** trong câu khác; bốn loại theo kết quả: **scalar, row, column, table**.
+2. **Correlated** dùng cột câu ngoài, về logic **chạy lại theo từng dòng** ngoài.
+3. Planner thường **làm phẳng** thành join; thay thế bằng **window function** hoặc **`LATERAL`**.
 
 ## 1. Bốn loại trông thế nào?
 
@@ -54,13 +67,6 @@ SELECT name, salary FROM (
 ```
 
 Subquery cần lấy nhiều cột, hoặc "top N" theo từng dòng ngoài, thì dùng `LATERAL` (PostgreSQL, MySQL 8.0.14+).
-
-## Tóm tắt
-
-- Subquery là `SELECT` lồng trong câu khác.
-- Bốn loại theo kết quả: scalar, row, column, table.
-- Correlated dùng cột câu ngoài, về logic chạy theo từng dòng.
-- Planner thường làm phẳng; window function hay `LATERAL` là lựa chọn thay thế.
 
 ## Câu hỏi nối tiếp
 

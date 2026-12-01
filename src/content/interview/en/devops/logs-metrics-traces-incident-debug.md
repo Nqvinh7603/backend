@@ -11,7 +11,20 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blu
 
 ## Short answer
 
-**Metrics** answer "**is there a problem, how big, since when**", cheaply, and drive alerts. **Traces** answer "**where is it slow**" in the call chain. **Logs** answer "**exactly what happened**" for one request. For intermittent slowness: metrics (p99 histogram, time correlation) → traces of slow requests to see which span took 5 seconds → the traceId to read that request's logs.
+**Metrics** answer "**is something wrong, how big, since when**" and drive alerts; **traces** answer "**where is it slow**"; **logs** answer "**what exactly happened**". Investigate in that order, linked by **traceId**.
+
+```mermaid
+flowchart TD
+  M["Metric: p99 up since 10:05"] --> T["Trace a slow request:<br/>which span takes 5 s?"]
+  T -->|"traceId"| L["Logs of that request"]
+  L --> C["Cause: timeout, pool"]
+```
+
+**3 points to say:**
+
+1. **Metrics** are cheap and drive alerts; **traces** localize the problem in the call chain; **logs** give details.
+2. Order: **metric → trace → logs by traceId**; a round number like **5 seconds** is usually a **timeout** (connect, DNS, pool).
+3. Link the three signals with **traceId** in logs, **exemplars** on metrics, and **OpenTelemetry** as the common collection standard.
 
 ## 1. What are the investigation steps?
 
@@ -40,13 +53,6 @@ Usually **a default timeout**, not genuinely slow processing:
 - **traceId** in logs and traces; **exemplars** (metric points carrying a sample traceId).
 - **OpenTelemetry** as the common collection standard.
 - Spring Boot 3 and 4: Micrometer for metrics and tracing, exported over OTLP; **Spring Boot 4** bundles it into `spring-boot-starter-opentelemetry`.
-
-## Summary
-
-- Metrics: is there a problem; traces: where; logs: what exactly.
-- Order: metrics → traces → logs by traceId.
-- Round numbers like 5 seconds are usually a timeout.
-- Connect them with traceIds, exemplars, OpenTelemetry.
 
 ## Follow-up questions
 

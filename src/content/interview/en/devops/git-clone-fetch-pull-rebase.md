@@ -11,7 +11,21 @@ related: [git-merge-vs-rebase, git-object-model-commit-branch, git-reset-revert-
 
 ## Short answer
 
-**`clone`** creates a new local repo from a remote, **once**, when you start. **`fetch`** downloads new commits, branches and tags and updates the **remote-tracking branches** (`origin/main`) **without touching** your current branch or working files. **`pull`** = **fetch + merge** into the current branch; **`pull --rebase`** = **fetch + rebase**: it replays your local commits on top of the remote's new ones, giving a straight history without stray merge commits.
+**`clone`** creates a local repo from a remote, **once**. **`fetch`** only downloads and updates **`origin/main`**, **not touching** your branch or edited files. **`pull`** = **fetch + merge**; **`pull --rebase`** = **fetch + rebase**, giving a straight history.
+
+```mermaid
+flowchart TD
+  R["Remote"] -->|"git clone, first time"| L["Local repo"]
+  R -->|"git fetch"| O["origin/main updated<br/>your branch untouched"]
+  O -->|"merge: pull"| M["main gets merge commit"]
+  O -->|"rebase: pull --rebase"| B["Local commits replayed<br/>on top, straight history"]
+```
+
+**3 points to say:**
+
+1. **`fetch` is always safe**: it only updates remote-tracking branches; inspect with `git log HEAD..origin/main` before integrating.
+2. **`pull` = fetch + merge**, **`pull --rebase` = fetch + rebase** (no extra merge commit).
+3. Set **`pull.rebase true`** for personal branches; rebase rewrites **unpushed local commits**, never rebase commits others build on.
 
 ## 1. What do the four commands do to your repo?
 
@@ -54,13 +68,6 @@ git config --global rebase.autoStash true # stash uncommitted changes and restor
 ```
 
 Recent Git **refuses to pull** with "Need to specify how to reconcile divergent branches" when both sides have diverged and you haven't chosen `pull.rebase` or `pull.ff`.
-
-## Summary
-
-- clone: the first time; fetch: download only, safe.
-- pull = fetch + merge; pull --rebase = fetch + rebase.
-- Fetch first when you want to look before integrating.
-- Set `pull.rebase true` for personal branches.
 
 ## Follow-up questions
 

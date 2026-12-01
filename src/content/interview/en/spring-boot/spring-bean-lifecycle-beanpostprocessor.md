@@ -11,7 +11,22 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Short answer
 
-A bean goes through: read the **definition** → **instantiate** → **inject dependencies** → `*Aware` callbacks → **`postProcessBeforeInitialization`** → `@PostConstruct` → **`postProcessAfterInitialization`** (where AOP proxies are made) → ready → `@PreDestroy` when the context closes. A **`BeanFactoryPostProcessor`** edits metadata before any bean exists; a **`BeanPostProcessor`** handles each instance after it is created.
+A bean goes **definition** → **instantiation** → **injection** → callbacks → **`postProcessAfterInitialization`** (where AOP proxies are made) → ready → `@PreDestroy`. **`BeanFactoryPostProcessor`** edits metadata before any bean exists; **`BeanPostProcessor`** handles each instance.
+
+```mermaid
+flowchart TD
+  D["Bean definition"] -->|"BeanFactoryPostProcessor"| I["Instantiate + inject"]
+  I --> A["*Aware callbacks"]
+  A --> B["BPP before-init<br/>@PostConstruct"]
+  B --> P["BPP after-init<br/>AOP proxy created"]
+  P --> R["Ready, then @PreDestroy"]
+```
+
+**3 points to say:**
+
+1. Order: definition → instance → inject → Aware → before-init → `@PostConstruct` → **after-init (proxy)**.
+2. **BFPP** edits definitions before any bean exists; **BPP** modifies or wraps each instance.
+3. `@PostConstruct` runs on the **raw object, before the proxy**; heavy startup work goes in a runner or **`ApplicationReadyEvent`**.
 
 ## 1. What are the steps, in order?
 
@@ -49,13 +64,6 @@ void init() { this.loadDefaults(); }   // loadDefaults is @Transactional: no tra
 | `ApplicationReadyEvent` | After the runners, when the app is ready for traffic |
 
 Cache warm-up or a small migration: put it in a runner or a listener.
-
-## Summary
-
-- Definition → instance → inject → Aware → before-init → init callbacks → after-init (proxy).
-- A BFPP edits definitions; a BPP edits or wraps instances.
-- `@PostConstruct` runs on the raw object, before the proxy.
-- Heavy work: a runner or `ApplicationReadyEvent`.
 
 ## Follow-up questions
 

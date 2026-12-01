@@ -11,7 +11,19 @@ related: [left-join-filter-on-vs-where, sql-null-pitfalls-not-in-avg, join-fan-o
 
 ## Short answer
 
-`COUNT(*)` counts **every row**. `COUNT(col)` counts only rows where `col` is **not NULL**. `COUNT(DISTINCT col)` counts **distinct values**, ignoring NULL. After a `LEFT JOIN`, count a right-table column to get a true 0.
+`COUNT(*)` counts **every row**, `COUNT(col)` counts only rows where `col` is **not NULL**, `COUNT(DISTINCT col)` counts **distinct values** (ignoring NULL). Example: column `x` with three rows `1`, `NULL`, `1`:
+
+| Expression | Result | Why |
+|---|---|---|
+| `COUNT(*)` | 3 | Counts every row |
+| `COUNT(x)` | 2 | Skips the NULL row |
+| `COUNT(DISTINCT x)` | 1 | Only one distinct value |
+
+**3 points to say:**
+
+1. **`COUNT(*)`** counts rows, **`COUNT(col)`** skips NULL, **`COUNT(DISTINCT col)`** counts distinct values; `COUNT(1)` is not faster than `COUNT(*)`.
+2. After a **`LEFT JOIN`**, count the **right table's PK** so unmatched groups correctly show 0.
+3. **`DISTINCT`** fixes a fanned-out count, **not a `SUM`**.
 
 ## 1. How do the three counts differ?
 
@@ -50,13 +62,6 @@ But `DISTINCT` **doesn't fix `SUM`**: two orders with the same amount collapse i
 - `COUNT(*)` and `COUNT(1)` are **identical** in PostgreSQL and MySQL.
 - `COUNT(*)` on a big table is slow because of **MVCC**: each row's visibility must be checked; there's no stored counter (MyISAM has one).
 - For an estimate: `pg_class.reltuples` or `information_schema.tables.TABLE_ROWS`.
-
-## Summary
-
-- `COUNT(*)` counts rows; `COUNT(col)` skips NULL; `COUNT(DISTINCT)` counts distinct values.
-- After a `LEFT JOIN`, count the right table's PK.
-- `DISTINCT` fixes fanned-out counts, not `SUM`.
-- `COUNT(1)` is not faster than `COUNT(*)`.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Trả lời ngắn
 
-**CrashLoopBackOff** chỉ nói container cứ chết và kubelet đang **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. **Exit 137** là chết do SIGKILL: thường là **OOMKilled** vì RSS vượt memory limit, hoặc chưa tắt xong sau `terminationGracePeriodSeconds`. Liveness probe fail thì kubelet gửi **SIGTERM** trước: JVM tắt gọn thì exit **143**, chỉ thành 137 nếu quá grace period. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
+**CrashLoopBackOff** chỉ nói container cứ chết và kubelet **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
+
+```mermaid
+flowchart TD
+  A["kubectl describe pod<br/>Last State, Exit Code"] --> B{"Exit code?"}
+  B -->|"1 + stack trace"| C["Lỗi config, Secret, DB"]
+  B -->|"137 + OOMKilled"| D["RSS vượt memory limit"]
+  B -->|"143 + probe failed"| E["Liveness quá gắt"]
+  A --> L["kubectl logs --previous"]
+```
+
+**3 ý phải nói:**
+
+1. CrashLoopBackOff là **triệu chứng**; đọc **exit code**, **events** và log **`--previous`**.
+2. **137 = SIGKILL**: OOMKilled hoặc quá grace period; liveness fail gửi **SIGTERM trước**, tắt gọn thì là **143**.
+3. **OOMKilled** là kernel/cgroup giết từ ngoài, khác `OutOfMemoryError` của JVM; heap **~75% limit**, đo ngoài heap bằng **NMT**.
 
 ## 1. Bắt đầu điều tra bằng lệnh gì?
 
@@ -40,13 +55,6 @@ kubectl get events --sort-by=.lastTimestamp
 ## 4. Debug container không có shell?
 
 Image distroless không có shell: `kubectl debug -it pod --image=busybox --target=app` gắn **ephemeral container** chung namespace process.
-
-## Tóm tắt
-
-- CrashLoopBackOff là triệu chứng; xem exit code và log `--previous`.
-- 137 = SIGKILL: OOMKilled hoặc quá grace period; liveness fail gửi SIGTERM, tắt gọn là 143.
-- OOMKilled là cgroup, khác OutOfMemoryError của JVM.
-- Heap ~75% limit, đo ngoài heap bằng NMT.
 
 ## Câu hỏi nối tiếp
 

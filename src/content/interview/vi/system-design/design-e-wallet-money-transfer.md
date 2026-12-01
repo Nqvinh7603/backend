@@ -11,7 +11,22 @@ related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet
 
 ## Trả lời ngắn
 
-Chuyển tiền là **một transaction ACID** trong DB quan hệ: **khoá hai tài khoản theo thứ tự id**, kiểm tra số dư, ghi hai bút toán **double-entry** (ghi sổ kép) vào `ledger_entry`, cập nhật số dư, lưu **`Idempotency-Key` unique**. Gửi lại cùng key nhận lại kết quả cũ; sự kiện ra ngoài đi qua **outbox**. Tiền là số nguyên đơn vị nhỏ nhất hoặc `DECIMAL`, không bao giờ `double`.
+Chuyển tiền là **một transaction ACID**: **khoá hai tài khoản theo thứ tự id**, kiểm số dư, ghi hai bút toán **double-entry** vào `ledger_entry`, cập nhật số dư, lưu **`Idempotency-Key` unique**; sự kiện ra ngoài đi qua **outbox**.
+
+```mermaid
+flowchart TD
+  K{"Idempotency-Key<br/>đã có?"} -->|"có"| R["Trả kết quả cũ"]
+  K -->|"chưa"| L["Khoá 2 tài khoản<br/>theo thứ tự id"]
+  L --> B["Kiểm số dư"]
+  B --> E["Ghi 2 bút toán,<br/>cập nhật số dư"]
+  E --> O["Commit cùng outbox"]
+```
+
+**3 ý phải nói:**
+
+1. Một transaction: **khoá theo thứ tự id** để A→B và B→A không deadlock; **double-entry**, tổng `amount` mỗi transfer **bằng 0**.
+2. **`Idempotency-Key` unique trong DB**: gửi lại cùng key nhận lại kết quả cũ; sự kiện ra ngoài qua **outbox**.
+3. Tiền là **số nguyên đơn vị nhỏ nhất** hoặc `DECIMAL`, không bao giờ `double`; NFR số một là **đúng và bền** (RPO 0).
 
 ## 1. NFR nào quan trọng nhất?
 
@@ -52,13 +67,6 @@ public Transfer transfer(String key, long from, long to, long amount) {
 
 - **Unique constraint** để chính DB chặn hai request song song, không dựa vào code.
 - Cùng key nhưng nội dung khác → **422**.
-
-## Tóm tắt
-
-- Một transaction: khoá theo thứ tự, kiểm số dư, double-entry, cập nhật số dư.
-- Idempotency key unique trong DB; gửi lại trả kết quả cũ.
-- Sự kiện ra ngoài qua outbox.
-- Tiền là số nguyên hoặc DECIMAL.
 
 ## Câu hỏi nối tiếp
 

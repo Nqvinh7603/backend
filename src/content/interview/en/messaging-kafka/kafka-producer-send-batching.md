@@ -11,7 +11,22 @@ related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-messag
 
 ## Short answer
 
-`send()` is **asynchronous**: it serializes, picks a partition, puts the record into a **per-partition buffer** (the RecordAccumulator) and **returns a `Future` immediately**; a **background sender thread** batches and ships to the leader. A batch is sent when it **fills `batch.size`** or **waits past `linger.ms`**. A producer needs at minimum `bootstrap.servers`, `key.serializer` and `value.serializer`. `send()` **can block** for up to `max.block.ms` (60 seconds by default) while waiting for metadata or a full buffer.
+`send()` is **asynchronous**: it serializes, picks a partition, puts the record into a **per-partition buffer** (RecordAccumulator) and **returns a `Future` right away**; a **background sender thread** ships a batch when it **fills `batch.size`** or **`linger.ms` expires**.
+
+```mermaid
+flowchart TD
+  S["send record"] --> Z["Serialize, pick partition"]
+  Z --> A["RecordAccumulator: per-partition batches"]
+  S -->|"returns at once"| F["Future or callback"]
+  A -->|"batch.size full or linger.ms up"| T["Background sender thread"]
+  T --> L["Partition leader"]
+```
+
+**3 points to say:**
+
+1. `send()` is async but **can still block up to `max.block.ms`** (60 seconds by default) waiting for metadata or a full buffer.
+2. **Linger + big batches + compression** = high throughput, at the cost of a few ms of latency.
+3. Cluster down: lower `max.block.ms`, use an **outbox**; large messages (50 MB): **claim-check**, store the file elsewhere and send a reference.
 
 ## 1. How do you call `send()` properly?
 
@@ -43,14 +58,6 @@ HTTP threads block when metadata can't be fetched or `buffer.memory` (32 MB) is 
 ## 4. Can you send a 50 MB file through Kafka?
 
 The default limit is about **1 MB** (`max.request.size`, `message.max.bytes`). Don't raise it to tens of MB; use a **claim check**: upload the file to S3 and send an event with its path and checksum.
-
-## Summary
-
-- `send()` is async: into a buffer, shipped by the sender thread.
-- Batches go when `batch.size` fills or `linger.ms` expires.
-- Linger + large batches + compression = high throughput.
-- `send()` can still block: lower `max.block.ms`, use an outbox.
-- Large payloads: claim check.
 
 ## Follow-up questions
 

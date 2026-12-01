@@ -11,7 +11,21 @@ related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-cont
 
 ## Trả lời ngắn
 
-Virtual thread là **thread rẻ do JVM quản lý**: gặp I/O blocking thì JVM gỡ nó khỏi thread thật để chạy việc khác. Nó tăng **số request chờ I/O phục vụ cùng lúc** mà vẫn viết code blocking dễ đọc; nó **không** làm việc nặng CPU nhanh hơn và không nới được connection pool DB.
+Virtual thread là **thread rẻ do JVM quản lý**, chạy **M:N** trên vài carrier thread: gặp I/O blocking thì **tự gỡ khỏi carrier** để carrier chạy việc khác. Nó tăng **số request chờ I/O phục vụ cùng lúc**; **không** giảm latency, không làm việc CPU nhanh hơn, không nới connection pool DB.
+
+```mermaid
+flowchart TD
+  V["Hàng nghìn virtual thread"] -->|"mount"| C["Vài carrier thread<br/>cỡ số core"]
+  C -->|"gặp I/O blocking"| U["Unmount, nhả carrier"]
+  U -->|"I/O xong"| C
+  C --> D["Vẫn tranh DB pool<br/>giới hạn bằng Semaphore"]
+```
+
+**3 ý phải nói:**
+
+1. Tăng **throughput cho việc chờ I/O** mà vẫn viết code blocking dễ đọc; **không** giúp việc nặng CPU hay latency của một request.
+2. **Không pool virtual thread**: tạo mới mỗi task, giới hạn tầng dưới bằng **`Semaphore`**; pinning do `synchronized` đã sửa từ **JDK 24 (JEP 491)**, nên dùng Java 25 LTS.
+3. **CompletableFuture** chỉ còn cần cho pipeline không chặn, API sẵn trả CF, hoặc khi còn chạy Java cũ.
 
 ## 1. Virtual thread là gì?
 
@@ -54,14 +68,6 @@ try { repo.save(order); } finally { db.release(); }
 ## 4. Còn cần CompletableFuture không?
 
 Với code nghiệp vụ gọi I/O thì **thường không**: virtual thread + code blocking cho hiệu năng tương đương, mà stack trace và debug rõ hơn. CompletableFuture vẫn hợp khi cần pipeline không chặn, khi API sẵn có trả về `CompletableFuture`, hoặc khi còn chạy Java cũ.
-
-## Tóm tắt
-
-- Virtual thread rẻ, chạy M:N trên carrier, tự gỡ ra khi chờ I/O.
-- Tăng throughput cho việc chờ I/O, không giảm latency, không giúp việc CPU.
-- Không pool virtual thread; giới hạn bằng `Semaphore`.
-- Pinning do `synchronized` đã hết từ JDK 24; dùng Java 25 LTS.
-- CompletableFuture chỉ còn cần cho pipeline không chặn hoặc API sẵn có.
 
 ## Câu hỏi nối tiếp
 

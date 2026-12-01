@@ -11,7 +11,21 @@ related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-sy
 
 ## Short answer
 
-Split it into **one planner job** that divides the work into chunks, and **many workers that claim chunks with a lease** (`FOR UPDATE SKIP LOCKED`). Each unit of work is **idempotent** on a business key in a `UNIQUE` table. If a worker's GC pause outlasts its lease and another worker reclaims the chunk, block writes with **fencing** (only the current lease holder may write) and block duplicate effects with **per-task idempotency**.
+A **planner** splits the work into chunks and **many workers claim chunks with a lease** (`FOR UPDATE SKIP LOCKED`). When a worker's GC pause outlasts its lease, **fencing** stops it from writing results and **per-task idempotency** (a `UNIQUE` table) stops duplicate side effects.
+
+```mermaid
+flowchart TD
+  P["Planner splits chunks"] --> Q["Chunk table PENDING"]
+  Q -->|"FOR UPDATE SKIP LOCKED"| W["Worker holds lease"]
+  W -->|"each email"| U["UNIQUE campaign_id + user_id"]
+  W -->|"write only if owner = me"| D["Chunk DONE"]
+```
+
+**3 points to say:**
+
+1. A **planner** creates chunks, many **workers claim them with a lease** + `SKIP LOCKED`; work backwards from the **provider's quota** before optimizing code.
+2. A GC pause longer than the lease leaves the old worker running: **fencing** (`WHERE owner = ?` or an increasing token) blocks its writes.
+3. Fencing can't undo work already done: **per-task idempotency** via a `UNIQUE` table blocks duplicate sends.
 
 ## 1. Emailing 10 million users takes 2 days: where's the bottleneck?
 
@@ -39,13 +53,6 @@ The old worker wakes up and keeps sending, the new worker sends too → **duplic
 - **Fencing**: `UPDATE chunk SET status='DONE' WHERE id = ? AND owner = ?` (or an increasing fencing token): the old worker can't record its result.
 - **Heartbeat**: renew the lease periodically and check you still hold it before each small batch.
 - Fencing **can't undo work already done**: each email has a `campaign_id + user_id` key in a `UNIQUE` table, so the second send is blocked there.
-
-## Summary
-
-- One planner creates chunks; workers claim them with a lease + `SKIP LOCKED`.
-- Work backwards from external quotas before optimising.
-- Fencing blocks writes from a stale lease holder.
-- Per-task idempotency blocks duplicate effects.
 
 ## Follow-up questions
 

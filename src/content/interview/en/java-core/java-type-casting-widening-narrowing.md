@@ -11,7 +11,22 @@ related: [java-primitive-types-and-default-values, java-integer-overflow, java-a
 
 ## Short answer
 
-**Implicit casting** (widening) goes from a narrower to a wider type (`int` → `long` → `double`) and the compiler does it for you. **Explicit casting** (narrowing) goes from wider to narrower, needs `(int) x`, and **can lose data**. In expressions **`byte`, `short` and `char` are always promoted to `int`**, so `s + 1` is an `int`; while **`s += 1` hides a `(short)` cast**.
+**Implicit casting** (widening) goes from a narrower to a wider type and the compiler does it; **explicit casting** (narrowing) needs `(int) x` and **can lose data**. `s = s + 1` fails because **`short` is promoted to `int`**, while **`s += 1` carries a hidden `(short)` cast**.
+
+```mermaid
+flowchart TD
+  S["short s"] -->|"s + 1"| I["int result"]
+  I -->|"assign back to short"| E["compile error"]
+  S -->|"s += 1"| C["implicit (short)(s + 1)"]
+  I -->|"automatic widening"| W["long, float, double"]
+  W -->|"narrowing, explicit cast"| X["may lose data"]
+```
+
+**3 points to say:**
+
+1. **Widening** (narrow → wide) is automatic; **narrowing** needs a cast and **can lose data**: `(byte) 130` → `-126`, `(int) 3.99` → `3`.
+2. In expressions **`byte`/`short`/`char` are promoted to `int`**, so `s = s + 1` fails; the compound assignment **`s += 1` has a hidden cast**.
+3. `int * int` is still `int` and **overflows before being assigned to `long`**; widening to `float`/`double` can still **lose precision** (above 2^24, 2^53).
 
 ## 1. Why does `s = s + 1` fail but `s += 1` compile?
 
@@ -51,13 +66,6 @@ float f = 16_777_217;        // 1.6777216E7 (widening, yet precision is lost)
 | Magnitude | narrowing integers: high bits cut, sign may flip | `(byte) 130` → `-126` |
 | Fraction | floating point → integer | `(int) 3.99` → `3` |
 | Precision | `int`/`long` → `float`/`double`, even though it's widening | values > 2^24 (float), > 2^53 (double) |
-
-## Summary
-
-- Widening is automatic; narrowing needs a cast and may lose data.
-- `byte`/`short`/`char` become `int` in expressions.
-- Compound assignment (`+=`) has a hidden cast.
-- Widening to floating point can still lose precision.
 
 ## Follow-up questions
 

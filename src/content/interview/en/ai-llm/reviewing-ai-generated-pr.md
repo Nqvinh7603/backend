@@ -11,7 +11,22 @@ related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-
 
 ## Short answer
 
-**Don't read from line 1 to line 1,400.** First let **the machines run every gate** (compile, tests, ArchUnit, linters, dependency and secret scans, migration lint). Then **triage by risk**: files touching **money, permissions, personal data, migrations, concurrency** get read line by line; the rest gets skimmed. A PR mixing **mechanical renames with logic changes** must be **split**, and **characterization tests of the old behaviour** must come before the refactor.
+**Don't read from line 1 to line 1,400.** Let **machines run every check gate** first, then **triage by risk**: money, permissions, PII, migrations and concurrency get read line by line, the rest gets skimmed.
+
+```mermaid
+flowchart TD
+  A["1,400-line PR"] --> B["Machines run check gates"]
+  B --> C["Split: rename, tests, logic"]
+  C --> D["Triage by risk"]
+  D -->|"money, auth, PII"| E["Read every line"]
+  D -->|"renames, formatting"| F["Skim"]
+```
+
+**3 points to say:**
+
+1. Machines first: **compile, tests, ArchUnit, linters, dependency and secret scans, migration lint**.
+2. A PR mixing **renames with logic changes** gets **split**; demand **spec tests of the old behavior** merged before the refactor.
+3. Tests from the same agent tend to confirm what it believes: use **mutation testing (PIT)**; AI does the first pass, **a human signs off** on high-risk areas.
 
 ## 1. Why are AI-written PRs hard to review?
 
@@ -33,13 +48,6 @@ related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-
 | Money, permissions, PII, migrations, concurrency | Read every line |
 | Ordinary business logic | Read against the characterization tests |
 | Renames, formatting, imports | Skim; machines already checked |
-
-## Summary
-
-- Machines first: compile, tests, ArchUnit, lint, secret scans.
-- Read high-risk areas closely, skim the rest.
-- Split PRs: renames / characterization tests / logic.
-- Mutation testing for AI-written tests; humans sign off on risky areas.
 
 ## Follow-up questions
 

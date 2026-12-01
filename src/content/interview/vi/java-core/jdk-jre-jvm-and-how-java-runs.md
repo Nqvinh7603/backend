@@ -11,7 +11,21 @@ related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, 
 
 ## Trả lời ngắn
 
-**JVM** là máy ảo chạy bytecode; **JRE** = JVM + thư viện chuẩn để chạy chương trình; **JDK** = JRE + công cụ phát triển (`javac`, `jar`, `jdeps`, `jlink`...). `javac` biên dịch `.java` thành **bytecode `.class`**, rồi lệnh `java` khởi động JVM, nạp class và gọi `main`. Dễ nhớ: **JDK để viết code, JRE để chạy, JVM là thứ thực thi**.
+**JVM** là máy ảo chạy bytecode; **JRE** = JVM + thư viện chuẩn; **JDK** = JRE + công cụ phát triển. Dễ nhớ: **JDK để viết code, JRE để chạy, JVM là thứ thực thi**.
+
+```mermaid
+flowchart TD
+  J["Greeting.java"] -->|"javac, có trong JDK"| C["Greeting.class: bytecode"]
+  C -->|"java Greeting"| L["JVM: ClassLoader nạp<br/>verifier kiểm tra"]
+  L --> I["Interpreter chạy main"]
+  I -->|"code nóng"| T["JIT dịch ra mã máy"]
+```
+
+**3 ý phải nói:**
+
+1. **JVM** chạy bytecode; **JRE** = JVM + thư viện chuẩn; **JDK** = JRE + công cụ (`javac`, `jar`, `jdeps`, `jlink`).
+2. `javac` tạo **bytecode `.class`** không phụ thuộc OS; `java` khởi động JVM, **ClassLoader nạp**, interpreter chạy, **JIT** dịch code nóng.
+3. Server chỉ chạy JAR cần một runtime (image **`-jre`** hoặc tự đóng gói bằng **`jlink`**); từ **Java 25** `main` gọn hơn, có compact source file.
 
 ## 1. Ba thứ lồng nhau thế nào?
 
@@ -55,13 +69,6 @@ void main() { IO.println("Hi"); }   // compact source file, Java 25
 - **Java 22** ([JEP 458](https://openjdk.org/jeps/458)): dùng được cả các file `.java` khác cùng thư mục.
 
 Tiện cho script, thử nhanh. Production vẫn build bằng Maven/Gradle thành JAR: quản lý dependency, test, artifact có version, không biên dịch lại mỗi lần khởi động.
-
-## Tóm tắt
-
-- JVM chạy bytecode; JRE = JVM + thư viện; JDK = JRE + công cụ.
-- `javac` → `.class` → `java` nạp class, gọi `main`.
-- Bytecode chạy mọi nơi; JVM riêng cho từng nền tảng.
-- Java 25: `main` gọn hơn, compact source file.
 
 ## Câu hỏi nối tiếp
 

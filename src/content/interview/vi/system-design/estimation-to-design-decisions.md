@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, de
 
 ## Trả lời ngắn
 
-Con số chỉ có ý nghĩa khi **nó đổi được thiết kế**. 30K QPS đọc vượt sức một DB đơn lẻ, nên cần **cache** (Redis, CDN) với hit rate ~90–95% để DB chỉ còn **1,5–3K QPS**, cộng read replica và nhiều instance stateless sau load balancer. Đồng thời xem tỉ lệ đọc/ghi, working set và dư bao nhiêu cho đỉnh.
+Con số chỉ có ý nghĩa khi **nó đổi được thiết kế**. 30K QPS đọc vượt sức một DB đơn lẻ, nên cần **cache** với hit rate ~90–95% để DB chỉ còn **1,5–3K QPS**, cộng read replica và instance stateless sau load balancer.
+
+```mermaid
+flowchart TD
+  A["30K QPS đọc"] -->|"vượt một DB"| B["Cache, hit rate 95%"]
+  B --> C["DB còn ~1,5K QPS"]
+  C --> D["1 primary, 2 replica"]
+  A -->|"nhiều instance"| E["App stateless sau LB"]
+```
+
+**3 ý phải nói:**
+
+1. Mỗi con số dẫn tới **một quyết định**: xem tỉ lệ đọc/ghi, **working set**, dư bao nhiêu cho đỉnh.
+2. Ước lượng **thừa cho thứ khó đổi** (partition Kafka, độ dài ID, khoá shard), **sát cho thứ co giãn** (instance, cache).
+3. Kiểm tra chéo bằng **Little's Law** để ra số connection và thread.
 
 ## 1. Từ con số ra quyết định thế nào?
 
@@ -39,13 +53,6 @@ Nói theo mẫu **"vì X nên Y"**: đừng ước lượng rồi bỏ đó.
 30K QPS × 5 ms (Redis)       = 150 request đồng thời   // rất dễ
 1,5K QPS miss × 20 ms (DB)   = 30 connection           // cần pool tương ứng
 ```
-
-## Tóm tắt
-
-- Mỗi con số phải dẫn tới một quyết định.
-- Read-heavy → cache-aside, hit rate kéo tải DB xuống.
-- Thừa cho thứ khó đổi, sát cho thứ co giãn.
-- Little's Law kiểm tra connection và thread.
 
 ## Câu hỏi nối tiếp
 

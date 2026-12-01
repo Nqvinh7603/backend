@@ -11,7 +11,20 @@ related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, ref
 
 ## Trả lời ngắn
 
-**Session** lưu trạng thái ở server, client chỉ giữ **session ID ngẫu nhiên trong cookie**: thu hồi tức thì, đơn giản, hợp web app cùng domain. **JWT** là token **tự chứa, có chữ ký**, service nào có public key cũng verify được mà không gọi DB: hợp API cho mobile, nhiều service, nhiều tổ chức. Cái giá của JWT là **khó thu hồi trước khi hết hạn**. Session **không khó scale**: chỉ cần session store dùng chung như Redis.
+**Session** giữ trạng thái ở server, **thu hồi tức thì**, hợp web app cùng domain; **JWT** tự chứa, **verify không I/O**, hợp mobile và nhiều service, nhưng **khó thu hồi**. Session **không khó scale**: chỉ cần store dùng chung như Redis.
+
+```mermaid
+flowchart TD
+  Q{"Client là gì?"} -->|"web cùng domain"| S["Session cookie HttpOnly<br/>Spring Session + Redis"]
+  Q -->|"mobile, nhiều service"| J["JWT 5–15 phút<br/>+ refresh token xoay vòng"]
+  Q -->|"cả hai"| B["Browser ↔ BFF: session<br/>BFF ↔ API: token"]
+```
+
+**3 ý phải nói:**
+
+1. **Session**: client giữ ~32 byte ID, mỗi request một lần đọc Redis (~0,5 ms), **xoá key là thu hồi xong**.
+2. **JWT**: verify chữ ký, không gọi DB; cái giá là **chờ hết hạn hoặc denylist** mới thu hồi được.
+3. "Session khó scale" chỉ đúng khi session **nằm trong RAM từng instance** (sticky session); Redis chịu hàng chục nghìn ops/giây.
 
 ## 1. Hai cách so với nhau thế nào?
 
@@ -37,13 +50,6 @@ Gửi `username:password` Base64 trong **mọi request**: chỉ chấp nhận qu
 - **Web app monolith hoặc BFF**: session cookie `HttpOnly`.
 - **Mobile + microservices**: access token JWT 5–15 phút + refresh token xoay vòng lưu server-side.
 - **Cả hai**: browser giữ session với BFF, BFF giữ token gọi API phía sau.
-
-## Tóm tắt
-
-- Session: trạng thái ở server, thu hồi tức thì.
-- JWT: tự chứa, verify không I/O, khó thu hồi.
-- Session scale tốt với Redis dùng chung.
-- Web cùng domain: session; mobile/đa service: JWT ngắn + refresh token.
 
 ## Câu hỏi nối tiếp
 

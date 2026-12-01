@@ -11,7 +11,21 @@ related: [redis-distributed-rate-limiter]
 
 ## Trả lời ngắn
 
-**Fixed window** đếm request trong từng khung cố định: đơn giản nhưng cho **gấp đôi giới hạn ở ranh giới** hai khung. **Sliding window** (log hoặc counter) làm mượt ranh giới. **Token bucket** nạp token đều đặn và **cho phép burst** (dồn dập ngắn) tới dung lượng bucket. **Leaky bucket** xả request ra với **tốc độ cố định**, không cho burst.
+Bốn thuật toán khác nhau ở cách xử lý **burst**: **fixed window** đơn giản nhưng cho **gấp đôi giới hạn ở ranh giới**, **sliding window** làm mượt ranh giới, **token bucket** cho burst tới dung lượng bucket, **leaky bucket** xả ra với **tốc độ cố định**.
+
+```mermaid
+flowchart TD
+  Q{"Muốn gì với burst?"} -->|"cho burst ngắn"| TB["Token bucket"]
+  Q -->|"lưu lượng ra đều"| LB["Leaky bucket"]
+  Q -->|"chính xác mà rẻ"| SW["Sliding window counter"]
+  Q -->|"đơn giản nhất"| FW["Fixed window,<br/>gấp đôi ở biên"]
+```
+
+**3 ý phải nói:**
+
+1. **Fixed window** sai ở biên: 100 req lúc 00:59 và 100 lúc 01:00 là **200 request trong 2 giây** vẫn hợp lệ.
+2. **Sliding window counter** chỉ cần **hai counter**, xấp xỉ tốt; **sliding log** chính xác nhưng tốn bộ nhớ theo số request.
+3. **Token bucket** cho burst, không cần timer (Guava, Bucket4j); **leaky bucket** khi phía sau cần **lưu lượng đều**.
 
 ## 1. Fixed window sai ở đâu?
 
@@ -42,14 +56,6 @@ Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
 
 - **Leaky bucket**: khi phía sau cần **lưu lượng đều**, ví dụ gọi API đối tác có giới hạn cứng.
 - **Token bucket**: API công khai muốn **cho người dùng burst ngắn**.
-
-## Tóm tắt
-
-- Fixed window: đơn giản, gấp đôi ở biên.
-- Sliding window counter: hai counter, xấp xỉ tốt.
-- Token bucket: cho burst tới capacity.
-- Leaky bucket: tốc độ ra cố định.
-- Chọn theo hành vi muốn có với burst.
 
 ## Câu hỏi nối tiếp
 

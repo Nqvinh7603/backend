@@ -11,7 +11,21 @@ related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
 
 ## Short answer
 
-**`String` is immutable**; **`StringBuilder` is mutable, not thread-safe, and fastest**; **`StringBuffer` is mutable with `synchronized` methods**, slower and almost never needed. `+` in a loop **creates a new String each iteration and copies all the old content**: n iterations cost **O(n²)** and lots of GC garbage.
+**`String` is immutable**; **`StringBuilder` is mutable, not thread-safe, fastest**; **`StringBuffer` is mutable with `synchronized` methods** and has almost no reason left to exist. Concatenating with `+` in a loop **creates a new String and copies everything each pass**: **O(n²)**.
+
+```mermaid
+flowchart TD
+  L["s += item at pass k"] --> N["new String"]
+  N --> C["copy k old parts"]
+  C -->|"n passes"| Q["O(n²) + lots of garbage"]
+  B["sb.append(item)"] -->|"array full, double it"| A["amortized O(1)"]
+```
+
+**3 points to say:**
+
+1. **`String` is immutable**; **`StringBuilder`** is mutable, not thread-safe, fastest; **`StringBuffer`** has `synchronized` methods and is almost never used now.
+2. `+=` in a loop **creates a new String and copies everything** each pass: **O(n²)**; but `a + b + c` in one expression is optimized by the compiler (`invokedynamic`, Java 9+).
+3. `StringBuilder` is an array with a **capacity** (default 16) that doubles when full, so `append` is **amortized O(1)**; join lists with `String.join`/`Collectors.joining`.
 
 ## 1. How do the three classes differ?
 
@@ -54,13 +68,6 @@ sb.append(" World");    // "Hello World"
 sb.insert(5, ",");      // "Hello, World"
 sb.reverse();           // "dlroW ,olleH" (in place, returns the same sb)
 ```
-
-## Summary
-
-- `String` immutable; `StringBuilder` for building; `StringBuffer` practically retired.
-- `+` in a loop: O(n²) and lots of garbage.
-- `+` within a single expression is already optimized.
-- Use `String.join`/`Collectors.joining` for lists.
 
 ## Follow-up questions
 

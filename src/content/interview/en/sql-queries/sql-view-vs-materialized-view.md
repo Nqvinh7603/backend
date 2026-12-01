@@ -11,7 +11,20 @@ related: [atomic-counters-and-aggregated-metrics, online-ddl-schema-migration-pr
 
 ## Short answer
 
-A plain **view** only **stores the query**: each read reruns it on the base tables, so it's always fresh but **no faster**. A **materialized view** (PostgreSQL has it, MySQL doesn't) **stores the result**: fast reads, but **stale** until the next `REFRESH`. When you use views for access control, remember a view runs with its **owner's privileges** by default.
+A **view** only **stores the query**: each read reruns it on the base tables, always fresh but **no faster**. A **materialized view** (PostgreSQL has it, MySQL does not) **stores the result**: fast to read but **stale** until the next `REFRESH`.
+
+```mermaid
+flowchart TD
+  V["View"] -->|"every read"| Q["Reruns the query<br/>fresh, not faster"]
+  M["Materialized view"] -->|"every read"| S["Reads stored result<br/>fast, may be stale"]
+  M -->|"REFRESH"| B["Recomputed<br/>from base tables"]
+```
+
+**3 points to say:**
+
+1. A **view stores the query**, a **materialized view stores the result**; a view is usually **no faster** than the query itself.
+2. **`REFRESH` blocks readers**; `REFRESH ... CONCURRENTLY` needs a **unique index**.
+3. By default a view checks permissions as **the view owner**; PostgreSQL 15+ has **`security_invoker`**.
 
 ## 1. How do the two differ?
 
@@ -46,13 +59,6 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
 - PostgreSQL 15+: `security_invoker = true` checks the caller's privileges.
 - `security_barrier` stops user-written functions from seeing rows that should be filtered out.
 - Row filtering (multi-tenant): consider **Row-Level Security**.
-
-## Summary
-
-- A view stores the query, a materialized view stores the result.
-- A view is usually no faster than the query itself.
-- `REFRESH` blocks readers; `CONCURRENTLY` needs a unique index.
-- Views check the owner's rights; PG 15+ has `security_invoker`.
 
 ## Follow-up questions
 

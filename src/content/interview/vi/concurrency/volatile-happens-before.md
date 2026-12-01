@@ -11,7 +11,20 @@ related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-conditio
 
 ## Trả lời ngắn
 
-**`volatile` bảo đảm visibility và thứ tự**: ghi vào biến volatile được mọi thread đọc sau đó nhìn thấy, và không bị sắp xếp lại qua nó. Nó **không bảo đảm nguyên tử** cho thao tác ghép như `count++`. **Happens-before** là quy tắc của Java Memory Model (JMM): A happens-before B thì **mọi thứ A ghi đều thấy được ở B**. Không có quan hệ đó, thread khác có thể thấy giá trị cũ hoặc object khởi tạo dở.
+**`volatile` bảo đảm visibility và thứ tự**, **không bảo đảm nguyên tử** cho `count++`. **Happens-before** là quy tắc của JMM: A happens-before B thì **mọi thứ A ghi đều thấy được ở B**.
+
+```mermaid
+flowchart TD
+  A1["Thread A: data = 42"] --> A2["Thread A: ready = true<br/>ghi volatile"]
+  A2 -->|"happens-before"| B1["Thread B đọc ready == true"]
+  B1 --> B2["Thread B thấy data == 42"]
+```
+
+**3 ý phải nói:**
+
+1. **`volatile`** = **visibility + thứ tự**, **không nguyên tử**: `count++` trên biến volatile vẫn race.
+2. **Happens-before** quyết định ai thấy được gì; nhờ **bắc cầu**, field thường ghi trước khi ghi volatile cũng được thấy.
+3. **Safe publication**: static init, field `volatile`/`final`, lock, hoặc concurrent collection; thiếu thì thread khác có thể thấy **object khởi tạo dở**.
 
 ## 1. Những quan hệ happens-before nào quan trọng?
 
@@ -47,13 +60,6 @@ Chia sẻ object sang thread khác sao cho thread đó **thấy object đã kh�
 - đưa qua **lock** hoặc **collection concurrent**.
 
 **Field `final`** có bảo đảm riêng: sau khi constructor kết thúc, thread khác thấy đúng giá trị, **với điều kiện `this` không bị lộ trong constructor** (đăng ký listener, khởi động thread trong constructor).
-
-## Tóm tắt
-
-- `volatile` = visibility + thứ tự, không có nguyên tử.
-- Happens-before quyết định ai thấy được gì.
-- Bắc cầu: ghi trước volatile cũng được thấy.
-- Safe publication: static init, `volatile`/`final`, lock, collection concurrent.
 
 ## Câu hỏi nối tiếp
 

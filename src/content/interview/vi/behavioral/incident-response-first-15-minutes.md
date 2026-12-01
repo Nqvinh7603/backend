@@ -11,7 +11,21 @@ related: [blameless-postmortem-action-items, deadline-pressure-estimate-communic
 
 ## Trả lời ngắn
 
-Ưu tiên là **giảm ảnh hưởng**, chưa phải tìm root cause. Xác nhận phạm vi, mở kênh sự cố và chỉ định **incident commander**, hỏi "**cái gì vừa thay đổi**", có thay đổi gần đây thì **rollback trước, điều tra sau**, và cập nhật stakeholder theo nhịp cố định.
+Ưu tiên là **giảm ảnh hưởng**, chưa phải tìm root cause: xác nhận phạm vi, mở kênh sự cố với **incident commander**, hỏi "**cái gì vừa thay đổi**", có thay đổi gần đây thì **rollback trước, điều tra sau**, và cập nhật stakeholder theo nhịp cố định.
+
+```mermaid
+flowchart TD
+  A["Phút 0–3: xác nhận, tuyên bố"] --> R["Phút 3–5: IC, người debug"]
+  R --> C["Phút 5–10: cái gì vừa đổi?"]
+  C -->|"deploy gần đây"| B["Rollback"]
+  B --> V["Phút 10–15: kiểm metric, báo cáo"]
+```
+
+**3 ý phải nói:**
+
+1. **Khôi phục dịch vụ trước, hiểu nguyên nhân sau**; tuyên bố sự cố, mở kênh riêng.
+2. **IC điều phối, không tự debug**; hỏi "cái gì vừa thay đổi", mặc định **rollback** nếu an toàn (không có migration phá tương thích ngược).
+3. Kiểm mitigation **trên metric** (tỉ lệ 5xx, latency); cập nhật **theo nhịp cố định**: ảnh hưởng gì, đang làm gì, lần cập nhật tới lúc nào.
 
 ## 1. Phút 0–3: xác nhận và tuyên bố sự cố
 
@@ -43,13 +57,6 @@ related: [blameless-postmortem-action-items, deadline-pressure-estimate-communic
 ## 5. Câu trả lời mẫu (nói trong 1 phút)
 
 > "Việc đầu tiên mình làm là xác nhận phạm vi trên dashboard rồi tuyên bố sự cố, mở kênh riêng. Mình nhận vai incident commander và giao một bạn debug. Thấy có deploy 15 phút trước, mình rollback ngay vì đó là nghi phạm rõ nhất; root cause để postmortem. Sau khi tỉ lệ 5xx về bình thường, mình gửi cập nhật cho stakeholder và hẹn mốc cập nhật tiếp theo."
-
-## Tóm tắt
-
-- Khôi phục dịch vụ trước, hiểu nguyên nhân sau.
-- Tuyên bố sự cố, mở kênh riêng, có IC không tự debug.
-- Hỏi "cái gì vừa thay đổi"; mặc định rollback nếu an toàn.
-- Kiểm mitigation trên metric, cập nhật stakeholder theo nhịp cố định.
 
 ## Câu hỏi nối tiếp
 

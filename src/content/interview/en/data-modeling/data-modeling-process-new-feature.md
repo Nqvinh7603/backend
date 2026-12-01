@@ -11,7 +11,22 @@ related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-trigge
 
 ## Short answer
 
-**Start from queries, not tables**: list the main reads and writes, each with its **frequency** and **latency target**. Then group fields into entities, classify tables, **normalize to 3NF** as the baseline, pick keys, and check that each hot query has an index serving it. Only where none can **denormalize deliberately**.
+**Start from the queries, not the tables**: list the main reads/writes with their **frequency** and **latency target**, then build tables, **normalize to 3NF** and check indexes.
+
+```mermaid
+flowchart TD
+  A["List access patterns"] --> B["Group into entities"]
+  B --> C["Normalize to 3NF"]
+  C --> D["Choose keys"]
+  D --> E{"Hot query<br/>has an index?"}
+  E -->|"not enough"| F["Deliberate<br/>denormalization"]
+```
+
+**3 points to say:**
+
+1. **Queries first, tables second**: each query with its frequency and latency target.
+2. **3NF as the baseline**; natural keys only when short and stable, otherwise **surrogate + unique**.
+3. Every hot query needs an index; **denormalization** needs measurements and a sync mechanism.
 
 ## 1. What are the steps in order?
 
@@ -49,14 +64,6 @@ Conditions:
 - The source data **rarely changes**.
 - **One** sync mechanism (same transaction, trigger or event).
 - A **reconciliation job**.
-
-## Summary
-
-- Queries first, tables second.
-- 3NF as the baseline.
-- Natural keys only when short and stable; otherwise surrogate + unique.
-- Every hot query needs an index.
-- Denormalize with measurements and a sync mechanism.
 
 ## Follow-up questions
 

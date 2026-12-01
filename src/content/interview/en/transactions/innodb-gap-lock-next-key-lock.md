@@ -11,7 +11,21 @@ related: [innodb-shared-exclusive-intention-locks, database-deadlock-prevention,
 
 ## Short answer
 
-A **record lock** locks one index record; a **gap lock** locks **the empty range** between two records so nobody can INSERT there; a **next-key lock** is a record lock plus the gap before it. Under REPEATABLE READ, range current reads (`FOR UPDATE`, `UPDATE`, `DELETE`) put next-key locks on every scanned record, so no one can insert new rows into the range: **no phantoms**. READ COMMITTED mostly turns gap locks off.
+A **record lock** locks one index record, a **gap lock** locks **the gap** so nobody can INSERT into it, and a **next-key lock** = record lock + the gap before it. At REPEATABLE READ, a locking range read puts next-key locks on every record it scans, so **there are no phantoms**.
+
+```mermaid
+flowchart TD
+  Q["Index age: 10, 20, 30<br/>age BETWEEN 15 AND 25 FOR UPDATE"] --> K1["next-key (10, 20]"]
+  Q --> K2["next-key (20, 30]"]
+  K1 --> I1["INSERT age 12: waits"]
+  K2 --> I2["INSERT age 28: waits"]
+```
+
+**3 points to say:**
+
+1. **Record lock**: one record; **gap lock**: the gap between two records; **next-key**: both, blocking INSERTs into the range.
+2. RR locks every record it **scans**, even ones outside the condition (30 in the example), so **no phantoms**; READ COMMITTED mostly turns gap locks off.
+3. **Without an index** it practically **locks the whole table**; two sides doing `FOR UPDATE` on a missing id and then both INSERTing is the **classic deadlock**, use `ON DUPLICATE KEY UPDATE`.
 
 ## 1. What does one statement lock?
 
@@ -42,13 +56,6 @@ Fix: `INSERT ... ON DUPLICATE KEY UPDATE`.
 ## 4. An UPDATE on an unindexed column?
 
 Under REPEATABLE READ it scans the whole clustered index and next-key-locks **every record** plus the supremum: effectively **locking the whole table** until commit.
-
-## Summary
-
-- Record lock: one record; gap lock: the empty range; next-key: both.
-- RR uses next-key locks to block phantoms.
-- InnoDB locks what it scans, including records outside the condition.
-- Without an index you nearly lock the whole table.
 
 ## Follow-up questions
 

@@ -11,7 +11,25 @@ related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, mess
 
 ## Trả lời ngắn
 
-**Kafka transaction** cho producer ghi vào **nhiều partition** và **commit offset của consumer** như **một đơn vị atomic**: hoặc tất cả hiện ra với consumer `isolation.level=read_committed`, hoặc không gì cả. Nó dựa trên idempotent producer, một **`transactional.id` ổn định**, transaction coordinator và control marker trong log. **Exactly-once chỉ đúng cho luồng read-process-write nằm trọn trong Kafka**; ghi DB hay gọi API ngoài thì Kafka không rollback được, nên **consumer vẫn phải idempotent**.
+**Kafka transaction** gộp **ghi nhiều partition + commit offset** thành một đơn vị atomic; consumer **`read_committed`** chỉ thấy phần đã commit. **Exactly-once chỉ đúng khi read-process-write nằm trọn trong Kafka**; ghi DB hay gọi API ngoài thì consumer **vẫn phải idempotent**.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant C as Coordinator
+  participant T as Topic output
+  A->>C: initTransactions với transactional.id
+  A->>T: beginTransaction, ghi kết quả
+  A->>C: sendOffsetsToTransaction
+  A->>C: commitTransaction
+  C->>T: Ghi commit marker
+```
+
+**3 ý phải nói:**
+
+1. Transaction gộp **ghi nhiều partition + commit offset**; consumer phải đặt **`isolation.level=read_committed`**.
+2. **`transactional.id` + epoch** chặn **zombie producer**; transaction treo làm **kẹt LSO**, lag tăng dù consumer không lỗi.
+3. Exactly-once **chỉ trong Kafka**: DB hay API ngoài Kafka không rollback được, nên consumer **vẫn phải idempotent**.
 
 ## 1. Bên dưới chạy ra sao?
 
@@ -39,14 +57,6 @@ Consumer ghi PostgreSQL rồi crash **trước khi commit offset** trong transac
 
 - Dedup theo `eventId` trong DB.
 - Hoặc lưu offset **trong cùng transaction DB**.
-
-## Tóm tắt
-
-- Transaction gộp ghi nhiều partition + commit offset.
-- Consumer cần `read_committed`.
-- `transactional.id` + epoch chặn zombie producer.
-- Transaction treo làm kẹt LSO.
-- Exactly-once chỉ trong Kafka; DB/API ngoài vẫn cần idempotent.
 
 ## Câu hỏi nối tiếp
 

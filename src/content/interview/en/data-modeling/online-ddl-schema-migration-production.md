@@ -11,7 +11,21 @@ related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-m
 
 ## Short answer
 
-Even "online" DDL needs **an exclusive lock for a moment**: an exclusive metadata lock in MySQL, `ACCESS EXCLUSIVE` in PostgreSQL. It must **wait for every long transaction** touching the table, and while it waits, **every new query queues behind it**: the whole table stalls. Prevent it with **a short `lock_timeout` plus retries**, a check for long transactions first, and **expand/contract** for big changes.
+Even "online" DDL needs **a brief exclusive lock**; it **waits for long transactions**, and **every new query queues behind it**: the whole table stalls. Prevent it with a **short `lock_timeout` + retry** and **expand/contract**.
+
+```mermaid
+flowchart TD
+  L["Long transaction<br/>reading the table"] --> A["ALTER waits for<br/>exclusive lock"]
+  A --> Q["New queries<br/>queue behind ALTER"]
+  Q --> D["Whole table stalls"]
+  A -->|"short lock_timeout"| R["Abort, retry later"]
+```
+
+**3 points to say:**
+
+1. Online DDL still needs a **short lock** (metadata lock in MySQL, `ACCESS EXCLUSIVE` in PostgreSQL); **waiting for it** stalls the whole table.
+2. Set a **short `lock_timeout` + retry**, and look for **long transactions** before running.
+3. Table rewrites: **gh-ost** or **expand/contract**; backfill in batches, pause when lag is high.
 
 ## 1. How does the pile-up happen?
 
@@ -45,14 +59,6 @@ Before running: `pg_stat_activity` / `information_schema.innodb_trx` for long tr
 ## 4. What is expand/contract?
 
 Rename or retype a column in small steps, **each backward compatible**: add the new column, write both, backfill in batches (watching replica lag), read the new one, and only then drop the old one. Details in [changing a schema with zero-downtime rolling deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
-
-## Summary
-
-- Online DDL still takes a short lock; waiting for it stalls the table.
-- Short `lock_timeout` + retry.
-- Look for long transactions before running.
-- Table rewrites: gh-ost or expand/contract.
-- Backfill in batches, pause when lag is high.
 
 ## Follow-up questions
 

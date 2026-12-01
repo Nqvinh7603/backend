@@ -11,7 +11,24 @@ related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment,
 
 ## Short answer
 
-You must get **both ends of the pod lifecycle** right. **Starting**: take traffic only when readiness is truly ready, and roll out within `maxSurge`/`maxUnavailable`. **Stopping**: the JVM must receive SIGTERM (exec-form `ENTRYPOINT`), a **`preStop` sleep** of a few seconds lets endpoints and load balancers drop the pod, **graceful shutdown** is enabled, and `terminationGracePeriodSeconds` is long enough. 502s on every deploy almost always come from one of these.
+It must be right at **both ends of a pod's life**: **on the way up**, take traffic only when readiness is truly ready; **on the way down**, a **`preStop` sleep** gives endpoints time to drop the pod, then the JVM receives SIGTERM and **graceful shutdown** completes within `terminationGracePeriodSeconds`.
+
+```mermaid
+sequenceDiagram
+  participant K as Kubernetes
+  participant E as Endpoint, LB
+  participant P as Pod JVM
+  K->>E: remove pod, updates lag seconds
+  K->>P: preStop sleep 10 s
+  K->>P: SIGTERM, graceful shutdown
+  P-->>K: done before grace period
+```
+
+**3 points to say:**
+
+1. **Up**: readiness reflects real readiness, roll out with `maxUnavailable: 0`, `maxSurge: 1`.
+2. **Down**: exec-form `ENTRYPOINT` so **SIGTERM reaches the JVM**, **preStop sleep**, `server.shutdown=graceful`; **preStop + shutdown < grace period**, or you get SIGKILL.
+3. A **PodDisruptionBudget** protects node drains, **not** rollouts; 502s during deploys almost always come from the points above.
 
 ## 1. Why is preStop needed?
 
@@ -48,13 +65,6 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 - A **PodDisruptionBudget** limits how many pods are removed at once during node drains and cluster upgrades.
 - It **doesn't apply** to Deployment rollouts or OOM-killed pods.
 - Misconfigured (`minAvailable` equal to the replica count, or 1 replica with `maxUnavailable: 0`), it makes **drains hang forever**.
-
-## Summary
-
-- Starting: real readiness, maxUnavailable 0.
-- Stopping: SIGTERM reaches the JVM, a preStop sleep, graceful shutdown.
-- preStop + shutdown < grace period.
-- PDBs cover node drains, not rollouts.
 
 ## Follow-up questions
 

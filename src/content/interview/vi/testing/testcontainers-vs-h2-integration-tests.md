@@ -11,7 +11,21 @@ related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-wha
 
 ## Trả lời ngắn
 
-**H2** nhanh nhưng là **database khác**: khác dialect, kiểu dữ liệu, hành vi lock và isolation, thiếu `jsonb`, `ON CONFLICT`, partial index, `SKIP LOCKED`. **Testcontainers** chạy đúng PostgreSQL/MySQL **phiên bản production** trong Docker, nên bắt được lỗi thật: **mặc định nên chọn**. `@Transactional` trên integration test tiện để rollback nhưng **che giấu bug**; test luồng đầy đủ thì dọn dữ liệu cách khác.
+**H2** nhanh nhưng là **database khác**; **Testcontainers** chạy đúng PostgreSQL/MySQL **phiên bản production** trong Docker, nên **mặc định nên chọn**. `@Transactional` trên integration test tiện rollback nhưng **che giấu bug**.
+
+```mermaid
+flowchart TD
+  Q["Test chạm database"] --> H["H2: nhanh<br/>nhưng DB khác"]
+  Q --> T["Testcontainers<br/>đúng DB production"]
+  H -->|"thiếu jsonb, SKIP LOCKED"| X["Lọt bug thật"]
+  T -->|"dọn dữ liệu"| C["TRUNCATE, ID ngẫu nhiên, @Sql"]
+```
+
+**3 ý phải nói:**
+
+1. **H2** khác dialect, kiểu dữ liệu, lock, isolation; thiếu `jsonb`, `ON CONFLICT`, partial index, `SKIP LOCKED`.
+2. Mặc định chọn **Testcontainers**, **dùng chung container** cho cả suite.
+3. **`@Transactional`** trên test luồng đầy đủ **che bug**; dọn dữ liệu bằng TRUNCATE, ID ngẫu nhiên hoặc `@Sql`.
 
 ## 1. Cấu hình Testcontainers thế nào?
 
@@ -38,13 +52,6 @@ Query đơn giản, chuẩn SQL, CI không có Docker, dự án nhỏ. Kể cả
 - **Với `RANDOM_PORT`**: request HTTP chạy ở thread khác, rollback của test không áp dụng.
 
 **Thay thế**: `TRUNCATE ... CASCADE` trong `@BeforeEach`, dữ liệu có ID ngẫu nhiên để test không đụng nhau, hoặc `@Sql` dọn bảng. `@DataJpaTest` dùng rollback thì hợp lý vì chỉ kiểm repository.
-
-## Tóm tắt
-
-- H2 là DB khác; Testcontainers chạy đúng DB production.
-- Mặc định chọn Testcontainers, dùng chung container.
-- `@Transactional` trên test luồng đầy đủ che bug.
-- Dọn dữ liệu bằng TRUNCATE, ID ngẫu nhiên hoặc `@Sql`.
 
 ## Câu hỏi nối tiếp
 

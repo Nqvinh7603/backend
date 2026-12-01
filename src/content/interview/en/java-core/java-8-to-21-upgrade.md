@@ -11,7 +11,21 @@ related: [java-record-vs-class, java-annotations-retention-and-processing, java-
 
 ## Short answer
 
-Treat it as **a platform change**, not a version bump. Check breaking changes at each LTS step (8 → 11 → 17 → 21), **upgrade build tools and libraries first**, run tests on the new JDK, canary, and only then use new features. The biggest risk is in **dependencies**: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, libraries that reflect into JDK internals.
+Treat it as a **platform change**, not a version bump: read the breaking changes at each LTS step, **upgrade build tools and libraries first**, run the tests on the new JDK, canary, and only then use new features. The biggest risk is **dependencies**.
+
+```mermaid
+flowchart TD
+  A["Inventory: jdeps, dependencies, flags"] --> B["Upgrade build tools, libraries"]
+  B --> C["Test on new JDK"]
+  C --> D["Canary: p99, GC, RSS"]
+  D --> E["Then records, virtual threads"]
+```
+
+**3 points to say:**
+
+1. Read the breaking changes at **9, 11, 17, 21**: internal APIs hidden, Java EE and CMS removed, **strong encapsulation** by default from 16/17.
+2. The dependencies that break most: **Spring Boot 3** (Java 17, javax → jakarta), **Lombok**, **Mockito/ByteBuddy**, APM agents; upgrade them **before** touching code.
+3. **Canary** with before/after numbers (p99, GC pause, RSS, startup); turn on new features only once the upgrade is stable.
 
 ## 1. What breaks at each step?
 
@@ -39,13 +53,6 @@ Treat it as **a platform change**, not a version bump. Check breaking changes at
 ## 4. Which version should you target today?
 
 In late 2026, upgrades usually target **Java 25 (LTS) + Spring Boot 4**. Boot 4 still needs Java 17+, but moves to Jackson 3 and Jakarta EE 11. Spring Boot 3.5 lost free support in June 2026.
-
-## Summary
-
-- Read the breaking changes of 9, 11, 17, 21; problems pile up across steps.
-- Upgrade build tools and libraries first, code second.
-- Canary + before/after numbers (p99, GC pause, RSS, startup).
-- Use new features only once the upgrade is stable.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overloa
 
 ## Short answer
 
-A **CDN** (Content Delivery Network) is a network of **edge servers** spread around the world that keep **copies of content** close to users. A user in Hanoi loads an image from an edge in Hanoi or Singapore instead of from the **origin** in the US. Benefits: **faster loads**, a **lighter origin** (the CDN can carry most static traffic), and a **DDoS/WAF** shield at the edge.
+A **CDN** is a network of **edge servers** around the world that keeps **copies of content** close to users instead of sending every request to the **origin**. Benefits: **faster loads**, **less load on the origin**, and a **DDoS/WAF** shield at the edge.
+
+```mermaid
+flowchart TD
+  U["User"] --> E{"Nearest edge<br/>has a copy?"}
+  E -->|"hit"| R["Served from edge"]
+  E -->|"miss"| O["Fetch from origin"]
+  O -->|"store per Cache-Control"| R
+```
+
+**3 points to say:**
+
+1. A **hit** is served straight from the edge; a **miss** goes to the origin and is stored per **`Cache-Control`**.
+2. Files with a **hash in the name**: cache for a year (`immutable`); HTML and public pages: **short TTL or purge**.
+3. **Never let the CDN keep personal responses** (`private`/`no-store`); a full purge still dumps traffic on the origin.
 
 ## 1. How does a request travel through a CDN?
 
@@ -40,13 +54,6 @@ The lifetime is set by the origin via `Cache-Control` (`max-age`, and `s-maxage`
 - The CDN **caches a personal response** (with `Set-Cookie`, account data) → other people see your data.
 - The **cache key** includes meaningless query strings (`?utm_source=`) → low hit rate.
 - Forgetting the **`Vary`** header when responses differ by `Accept-Encoding` or language.
-
-## Summary
-
-- CDN = edges near users holding copies of the origin.
-- Hits return immediately; misses ask the origin and store per `Cache-Control`.
-- Hashed files: cache for a year; HTML: short TTLs or purges.
-- Never let the CDN keep personal responses.
 
 ## Follow-up questions
 

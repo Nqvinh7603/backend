@@ -11,7 +11,19 @@ related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, s
 
 ## Short answer
 
-`LIMIT n OFFSET m` returns n rows after skipping the first m: the simplest way to paginate, fine for shallow pages. But `LIMIT 20 OFFSET 100000` makes the database **read and throw away** 100,000 rows before returning 20, so deeper pages get slower. Use **keyset pagination** instead: remember the sort values of the last row on the previous page and filter `WHERE (created_at, id) < (?, ?)` with a matching index. Each page is **one index seek**.
+`LIMIT 20 OFFSET 100000` forces the database to **read and throw away** 100,000 rows before returning 20, so deeper pages get slower. **Keyset pagination** remembers the sort values of the previous page's last row and filters `WHERE (created_at, id) < (?, ?)`: each page is **one index seek**.
+
+```mermaid
+flowchart TD
+  O["OFFSET 100000<br/>LIMIT 20"] --> R["Reads 100,020 rows<br/>discards 100,000"]
+  K["Keyset: filter after<br/>last row, LIMIT 20"] --> S["One index seek<br/>reads 20 rows"]
+```
+
+**3 points to say:**
+
+1. **`OFFSET n` reads and discards n rows**: deeper pages get slower, linearly.
+2. **Keyset** filters on the previous page's last row, **one index seek** per page; always add **`id` as a tiebreaker**.
+3. Need page numbers: **cap the depth** or use a **deferred join**.
 
 ## 1. What do LIMIT and OFFSET do?
 
@@ -54,13 +66,6 @@ PostgreSQL uses the index directly for `(a, b) < (x, y)`. MySQL 8 supports it bu
 - **APIs, infinite scroll**: keyset, returning an encoded **cursor** (base64 of `created_at,id`) instead of a page number. Spring Data has `ScrollPosition` / `Window`.
 - **Admin pages that need page numbers**: cap the maximum page, or use a **deferred join**: fetch `id`s via a covering index with the offset, then join for the full columns.
 - **Total page count**: `COUNT(*)` is expensive too; show an estimate or drop it.
-
-## Summary
-
-- `OFFSET n` reads and discards n rows; linear slowdown.
-- Keyset filters by the last row's values, one seek per page.
-- Always add `id` as a tiebreaker.
-- Need page numbers: cap the depth or use a deferred join.
 
 ## Follow-up questions
 

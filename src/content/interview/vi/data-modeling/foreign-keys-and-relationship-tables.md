@@ -11,7 +11,22 @@ related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-que
 
 ## Trả lời ngắn
 
-**1–N**: cột tham chiếu ở bảng con. **1–1**: cột tham chiếu ở bảng sinh ra sau, kèm `UNIQUE`. **N–N**: bảng trung gian có PK ghép từ hai khoá ngoại. Cột tham chiếu là **dữ liệu**; foreign key là **ràng buộc** đặt lên cột đó để nó luôn trỏ tới dòng cha tồn tại. Mặc định **giữ FK** khi cha và con cùng database.
+**1–N**: cột tham chiếu ở bảng con; **1–1**: ở bảng sinh sau kèm `UNIQUE`; **N–N**: **bảng trung gian**. Foreign key là **ràng buộc** trên cột đó; mặc định **giữ FK** khi cùng database.
+
+```mermaid
+flowchart TD
+  R{"Quan hệ?"} -->|"1–N"| A["FK ở bảng con"]
+  R -->|"1–1"| B["FK ở bảng sau<br/>+ UNIQUE"]
+  R -->|"N–N"| C["Bảng trung gian<br/>PK ghép 2 FK"]
+  A --> K{"Cha con khác<br/>shard/service?"}
+  K -->|"có"| D["Bỏ FK, đối soát"]
+```
+
+**3 ý phải nói:**
+
+1. 1–N ở **bảng con**; 1–1 ở bảng sau + **`UNIQUE`**; N–N qua **bảng trung gian**, không lưu danh sách trong một cột.
+2. **FK là ràng buộc**: InnoDB khoá shared dòng cha, PostgreSQL chỉ `FOR KEY SHARE`.
+3. Chỉ **bỏ FK** khi cha con khác shard/service; bù bằng khoá và **đối soát**.
 
 ## 1. Đặt cột tham chiếu ở đâu?
 
@@ -42,13 +57,6 @@ Kiểm tra FK chỉ là **một lần tra index** trên khoá cha. Nhưng khoá 
 - **Tranh chấp khoá đo được**.
 
 Bỏ thì vẫn **giữ index** trên cột tham chiếu, và phải kiểm tra có khoá (`SELECT ... FOR SHARE` rồi insert) hoặc có **job tìm dòng mồ côi**. `SELECT` rồi `INSERT` không khoá có race condition.
-
-## Tóm tắt
-
-- 1–N ở bảng con; 1–1 ở bảng sau + `UNIQUE`; N–N bảng trung gian.
-- FK là ràng buộc trên cột tham chiếu.
-- InnoDB khoá shared dòng cha; PostgreSQL chỉ `FOR KEY SHARE`.
-- Bỏ FK khi khác shard/service; bù bằng khoá và đối soát.
 
 ## Câu hỏi nối tiếp
 

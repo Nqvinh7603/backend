@@ -11,7 +11,22 @@ related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-
 
 ## Short answer
 
-Set **one overall deadline** for the request (say 15 s), **a per-call LLM timeout smaller than that**, and keep **a single retry layer** so that **attempts × timeout < deadline**. What is specific to LLMs: one call can take **tens of seconds**, the SDK and Spring AI **already retry**, and every attempt means **paying for tokens again**. General retry rules are in [Timeout, retry, backoff and jitter](/en/interview/microservices/timeout-retry-backoff-jitter/); bulkheads and fallbacks are in [The LLM provider slows down and returns 429](/en/interview/ai-llm/llm-provider-outage-fallback/).
+Set **one overall deadline** for the request (say 15 s), **a per-call LLM timeout smaller than that**, and keep **a single retry layer** so that **attempts × timeout < deadline**.
+
+```mermaid
+flowchart TD
+  U["Request: 15 s deadline"] --> C["Call the LLM,<br/>smaller timeout"]
+  C -->|"5xx, 429"| R["One retry layer,<br/>honor retry-after"]
+  R --> C
+  R -->|"deadline reached"| X["Fallback"]
+  C -->|"200"| F["Check finish_reason"]
+```
+
+**3 points to say:**
+
+1. The SDK, Spring AI (default **10 attempts**) and `@Retryable` **all retry already**: stacked, the call count **multiplies**; turn some off and **keep one layer**.
+2. One call takes **1–60 s** and **every attempt pays for tokens again**; **never retry 4xx**; cap attempts on a 429 from an exhausted monthly budget.
+3. **Streaming**: time out on the **first token** and on **silence between chunks**; a truncated answer is still **HTTP 200**, so check the stop reason.
 
 ## 1. Why are the defaults dangerous?
 
@@ -38,12 +53,6 @@ spring.ai.retry.on-client-errors=false  # no retries on 4xx
 - **Streaming**: set a timeout for the **first token** (say 5 s) and for the **idle gap between chunks**, instead of one read timeout for a long answer.
 - **Check the stop reason**: an answer cut off by the token limit is still **HTTP 200** but not a success.
 - **A 429 from an exhausted monthly spend limit** has no `retry-after` and will fail forever: cap attempts after a 429.
-
-## Summary
-
-- An overall deadline, per-call timeouts below it.
-- One retry layer, honouring `retry-after`; every attempt costs money.
-- Streaming: time out the first token and idle gaps; check the finish reason.
 
 ## Follow-up questions
 

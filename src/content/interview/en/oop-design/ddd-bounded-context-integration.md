@@ -11,7 +11,22 @@ related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator
 
 ## Short answer
 
-A **bounded context** is a boundary within which **one model and its ubiquitous language** **mean the same thing consistently**. "Product" in Catalog (descriptions, images), Inventory (stock per warehouse) and Billing (price, tax) are **three different concepts**; forcing them into one giant `Product` class is a source of coupling. Two contexts talk through **a narrow contract**: a public API or integration events, with an **anti-corruption layer** translating the other side's model, and **no shared DB tables or entities**.
+A **bounded context** is a boundary inside which **one model and its shared language mean one consistent thing**. Contexts talk through **narrow contracts** (an API or integration events) with an **anti-corruption layer**, and **never share DB tables or entities**.
+
+```mermaid
+flowchart TD
+  P["The word Product"] --> C["Catalog: description, images"]
+  P --> I["Inventory: stock per warehouse"]
+  P --> B["Billing: price, tax"]
+  C -->|"integration event"| A["ACL translates the model"]
+  A --> B
+```
+
+**3 points to say:**
+
+1. The same word "Product" is **three concepts** in Catalog, Inventory and Billing; forcing one giant class is a source of coupling.
+2. Talk through a **public API or integration events**, with an **ACL** translating the other model; **no shared database**.
+3. A bounded context is a **model boundary**, not necessarily a deployment boundary (one service).
 
 ## 1. Synchronous or asynchronous integration?
 
@@ -41,13 +56,6 @@ Use an **outbox** to publish events in the same transaction as the data change.
 ## 4. Is one bounded context one service?
 
 Not necessarily. A bounded context is **a model boundary**, a natural candidate for a module or microservice. **A modular monolith** (Spring Modulith) with one module per context is a good first step.
-
-## Summary
-
-- Bounded context = where one model means one thing.
-- The same word can be three concepts in three contexts.
-- Communicate via APIs or integration events, with an ACL; never a shared DB.
-- A context is a model boundary, not necessarily a deployment boundary.
 
 ## Follow-up questions
 

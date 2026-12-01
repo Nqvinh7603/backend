@@ -11,7 +11,19 @@ related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, s
 
 ## Trả lời ngắn
 
-`LIMIT n OFFSET m` lấy n dòng sau khi bỏ qua m dòng đầu: cách phân trang đơn giản nhất, hợp trang nông. Nhưng `LIMIT 20 OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả 20 dòng, nên trang càng sâu càng chậm. Thay bằng **keyset pagination** (phân trang theo khoá): nhớ giá trị sắp xếp của dòng cuối trang trước, lọc `WHERE (created_at, id) < (?, ?)` với index phù hợp. Mỗi trang chỉ là **một lần seek index**.
+`LIMIT 20 OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả 20, nên trang càng sâu càng chậm. **Keyset pagination** nhớ giá trị sắp xếp của dòng cuối trang trước và lọc `WHERE (created_at, id) < (?, ?)`: mỗi trang chỉ là **một lần seek index**.
+
+```mermaid
+flowchart TD
+  O["OFFSET 100000<br/>LIMIT 20"] --> R["Đọc 100.020 dòng<br/>vứt 100.000"]
+  K["Keyset: lọc sau<br/>dòng cuối, LIMIT 20"] --> S["Một lần seek index<br/>đọc 20 dòng"]
+```
+
+**3 ý phải nói:**
+
+1. **`OFFSET n` đọc rồi bỏ n dòng**: trang càng sâu càng chậm, tăng tuyến tính.
+2. **Keyset** lọc theo giá trị dòng cuối trang trước, mỗi trang **một lần seek index**; luôn thêm **`id` làm tiebreaker**.
+3. Cần nhảy theo số trang: **giới hạn độ sâu** hoặc dùng **deferred join**.
 
 ## 1. LIMIT và OFFSET làm gì?
 
@@ -54,13 +66,6 @@ PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng 
 - **API, cuộn vô hạn**: keyset, trả **cursor** mã hoá (base64 của `created_at,id`) thay vì số trang. Spring Data có `ScrollPosition` / `Window`.
 - **Trang quản trị cần số trang**: giới hạn số trang tối đa, hoặc **deferred join**: lấy `id` bằng covering index với offset, rồi join lấy cột đầy đủ.
 - **Tổng số trang**: `COUNT(*)` cũng đắt; hiện "khoảng" hoặc bỏ.
-
-## Tóm tắt
-
-- `OFFSET n` đọc và bỏ n dòng; chậm tuyến tính.
-- Keyset lọc theo giá trị dòng cuối, mỗi trang một lần seek.
-- Luôn thêm `id` làm tiebreaker.
-- Cần số trang: giới hạn độ sâu hoặc deferred join.
 
 ## Câu hỏi nối tiếp
 

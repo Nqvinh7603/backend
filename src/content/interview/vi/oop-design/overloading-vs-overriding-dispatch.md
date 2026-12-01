@@ -11,7 +11,20 @@ related: [oop-four-pillars-java, liskov-substitution-principle]
 
 ## Trả lời ngắn
 
-**Overloading** là nhiều method **cùng tên khác tham số** trong một class; compiler chọn bản nào **lúc compile** theo **kiểu khai báo** của đối số (static binding). **Overriding** là lớp con **định nghĩa lại** method của cha với cùng signature; JVM chọn bản nào **lúc runtime** theo **kiểu thực tế của object** (dynamic dispatch). Method `static`, `private`, `final` **không override được**.
+**Overloading** (cùng tên, khác tham số) được compiler chọn **lúc compile theo kiểu khai báo**; **overriding** (lớp con định nghĩa lại, cùng signature) được JVM chọn **lúc runtime theo kiểu thực tế của object**.
+
+```mermaid
+flowchart TD
+  A["Animal a = new Dog"] --> C["Compile: kiểu khai báo<br/>gọi được gì, overload nào"]
+  A --> R["Runtime: kiểu object<br/>chạy bản override nào"]
+  R --> D["Chạy bản của Dog"]
+```
+
+**3 ý phải nói:**
+
+1. **Overload: compile time**, theo kiểu khai báo của đối số (static binding).
+2. **Override: runtime**, theo kiểu object (dynamic dispatch); method **`static`, `private`, `final` không override được**.
+3. Nhiều overload cùng khớp thì chọn theo thứ tự **widening → boxing → varargs**.
 
 ## 1. Với `Animal a = new Dog();` thì sao?
 
@@ -45,13 +58,6 @@ f(1);   // chọn f(long): widening thắng boxing
 - JVM dùng **vtable** (itable cho interface).
 - **JIT inline cache**: call site chỉ thấy 1–2 kiểu (monomorphic/bimorphic) được inline, gần như miễn phí; megamorphic (3+ kiểu) mới tốn thêm một lần tra bảng.
 - **`super.method()`** compile thành `invokespecial`, gọi cố định bản của cha.
-
-## Tóm tắt
-
-- Overload: compile time, theo kiểu khai báo.
-- Override: runtime, theo kiểu object.
-- `static`/`private`/`final` không override được.
-- Chọn overload: widening → boxing → varargs.
 
 ## Câu hỏi nối tiếp
 

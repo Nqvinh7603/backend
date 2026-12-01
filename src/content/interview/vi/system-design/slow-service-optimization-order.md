@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-pr
 
 ## Trả lời ngắn
 
-**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool), bằng metric và tracing. Rồi **sửa từ rẻ tới đắt**: query/index và N+1 → cache → bất đồng bộ hoặc san tải → scale. Sếp nói "thêm Redis đi" thì coi đó là **một phương án**: hỏi mục tiêu và đo nút thắt trước khi đồng ý.
+**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool). Rồi **sửa từ rẻ tới đắt**; "thêm Redis đi" chỉ là **một phương án**, phải đo nút thắt trước khi đồng ý.
+
+```mermaid
+flowchart TD
+  M["Đo: metric, tracing,<br/>slow query log"] --> Q["Query, index, N+1"]
+  Q --> C["Cache"]
+  C --> A["Async, san tải"]
+  A --> S["Scale: instance, replica"]
+  S --> V["Đo lại so baseline"]
+```
+
+**3 ý phải nói:**
+
+1. **Đo trước**: p50/p99 theo endpoint, trace, slow query log, mức dùng pool; theo **luật Amdahl**, sửa phần chiếm nhiều thời gian nhất.
+2. **Rẻ trước, đắt sau**: query/index → cache → async → scale; có khi **đổi lịch hoặc tính sẵn** là đủ, không cần thêm máy.
+3. Sếp nói "thêm Redis": **hỏi mục tiêu**, đo nút thắt, luôn có **baseline** và đo lại sau thay đổi.
 
 ## 1. Thứ tự tối ưu thế nào?
 
@@ -37,13 +52,6 @@ Mỗi bước **đo lại** để biết có hiệu quả.
 
 - Hỏi: **chậm ở đâu**, mục tiêu p99 bao nhiêu, dữ liệu có chịu được **stale** (cũ) không.
 - Nếu nút thắt là một query thiếu index, Redis chỉ thêm **một hệ thống phải vận hành** và bài toán invalidation.
-
-## Tóm tắt
-
-- Đo trước: metric, tracing, slow query log.
-- Rẻ trước, đắt sau: query → cache → async → scale.
-- Có khi đổi lịch hoặc tính sẵn là đủ, không cần thêm máy.
-- Luôn có baseline và đo lại sau thay đổi.
 
 ## Câu hỏi nối tiếp
 

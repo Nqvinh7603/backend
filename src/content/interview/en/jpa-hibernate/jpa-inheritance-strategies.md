@@ -11,7 +11,21 @@ related: [jpa-owning-side-mappedby]
 
 ## Short answer
 
-JPA has three **`@Inheritance`** strategies: **`SINGLE_TABLE`** (all subclasses share one table with a discriminator column), **`JOINED`** (one table per class, joined by primary key) and **`TABLE_PER_CLASS`** (one full table per concrete class). **`@MappedSuperclass`** is not entity inheritance: it only shares fields (id, `createdAt`, `version`), has no table of its own and can't be queried polymorphically.
+JPA has three **`@Inheritance`** strategies: **`SINGLE_TABLE`** (one shared table with a discriminator column), **`JOINED`** (one table per class, joined by primary key), **`TABLE_PER_CLASS`** (one full table per concrete class). **`@MappedSuperclass`** only shares fields: no table of its own, no polymorphic queries.
+
+```mermaid
+flowchart TD
+  Q{"Need polymorphic queries?"} -->|"no, only reuse fields"| MS["@MappedSuperclass"]
+  Q -->|"yes"| D{"Subclasses differ a lot?"}
+  D -->|"little, a few columns"| S["SINGLE_TABLE"]
+  D -->|"a lot, need NOT NULL"| J["JOINED"]
+```
+
+**3 points to say:**
+
+1. **`SINGLE_TABLE`** (default): fastest, no joins, but subclass columns must be **nullable**.
+2. **`JOINED`**: normalized, keeps `NOT NULL`, but reads need **joins**; `TABLE_PER_CLASS` uses `UNION ALL` and is rarely used.
+3. **`@MappedSuperclass`** isn't an `@Inheritance` strategy: it is Java-level inheritance only, **no relationship in the DB**.
 
 ## 1. How do the three strategies compare?
 
@@ -38,13 +52,6 @@ class CardPayment extends Payment { String last4; }   // rows with type = 'CARD'
 - **Subclasses differ a lot**, need strict constraints → `JOINED`.
 - **Only reusing audit fields**, no "all of them" queries → `@MappedSuperclass`.
 - `TABLE_PER_CLASS` is rarely a good choice.
-
-## Summary
-
-- SINGLE_TABLE: one table, fast, nullable columns.
-- JOINED: normalized, costs joins.
-- TABLE_PER_CLASS: UNION ALL, rarely used.
-- `@MappedSuperclass`: shared fields, no DB-level inheritance.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [spring-controller-vs-restcontroller, spring-mvc-dispatcherservlet-requ
 
 ## Trả lời ngắn
 
-**`@RequestMapping`** là annotation gốc: map URL, HTTP method, header, content type vào method. **`@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`** là dạng viết tắt đã gắn sẵn method. Dữ liệu từ request vào tham số theo ba nguồn: **`@PathVariable`** lấy từ **đường dẫn**, **`@RequestParam`** lấy từ **query string hoặc form**, **`@RequestBody`** đọc **body** (thường là JSON) thành object.
+**`@RequestMapping`** là annotation gốc; **`@GetMapping`, `@PostMapping`…** là dạng viết tắt đã gắn sẵn HTTP method. Dữ liệu vào tham số từ ba nguồn: **`@PathVariable`** (đường dẫn), **`@RequestParam`** (query string, form), **`@RequestBody`** (body JSON).
+
+```mermaid
+flowchart TD
+  R["PUT /orders/42?notify=true<br/>kèm body JSON"] -->|"đường dẫn"| P["@PathVariable id = 42"]
+  R -->|"query string"| Q["@RequestParam notify"]
+  R -->|"body"| B["@RequestBody OrderRequest"]
+```
+
+**3 ý phải nói:**
+
+1. **`@RequestMapping`** là gốc (URL, method, header, content type); prefix đặt ở cấp class, **viết tắt** ở cấp method.
+2. **Path** cho id, **query** cho lọc/phân trang, **body** cho dữ liệu tạo/sửa.
+3. **`@RequestParam` mặc định bắt buộc** (thiếu trả `400`): dùng `required = false`, `defaultValue` hoặc `Optional`.
 
 ## 1. Viết controller thế nào cho gọn?
 
@@ -49,13 +62,6 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
 ## 4. Chuyển đổi kiểu lỗi thì sao?
 
 `GET /users/abc` với `long id` ném `MethodArgumentTypeMismatchException`, Spring trả `400`. Body JSON sai cú pháp ném `HttpMessageNotReadableException`, cũng `400`. Bắt chúng trong `@RestControllerAdvice` để trả lỗi đúng format chung.
-
-## Tóm tắt
-
-- `@RequestMapping` là gốc; `@GetMapping`… là viết tắt theo method.
-- Prefix ở cấp class, viết tắt ở cấp method.
-- Path: id; query: lọc/phân trang; body: dữ liệu tạo/sửa.
-- `@RequestParam` mặc định bắt buộc.
 
 ## Câu hỏi nối tiếp
 

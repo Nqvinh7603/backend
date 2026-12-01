@@ -11,7 +11,20 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, java-immuta
 
 ## Short answer
 
-`java.util.Date`, `Calendar` and `SimpleDateFormat` are **mutable**, **not thread-safe** and easy to get wrong (months start at 0). **`java.time`** (Java 8, JSR 310) is **immutable**, thread-safe, and gives each concept its own type: **`LocalDate`** (date only), **`LocalTime`** (time only), **`LocalDateTime`** (date + time, no zone yet), **`Instant`** (an absolute point in time). New code uses only `java.time`.
+`Date`, `Calendar`, `SimpleDateFormat` are **mutable**, **not thread-safe** and error-prone. **`java.time`** (Java 8) is **immutable**, thread-safe, one type per concept; new code uses only `java.time`.
+
+```mermaid
+flowchart TD
+  D["Date passed elsewhere"] -->|"setTime called on it"| X["your value changes too"]
+  F["static SimpleDateFormat"] -->|"many requests parse"| Y["random wrong results"]
+  J["java.time: LocalDate, Instant"] -->|"plusDays returns new object"| S["safe to share"]
+```
+
+**3 points to say:**
+
+1. `Date`, `Calendar`, `SimpleDateFormat` are **mutable, not thread-safe** and confusing (months start at 0, `getYear()` minus 1900).
+2. **`java.time`** is **immutable**: `plus...` returns a new object, `DateTimeFormatter` can be a shared `static final`.
+3. Dates: **`LocalDate`**; event moments like `created_at`: **`Instant`**, not `LocalDateTime` (it knows no zone).
 
 ## 1. What is wrong with `Date` and `Calendar`?
 
@@ -56,13 +69,6 @@ Instant again = ldt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
 ```
 
 Always name the zone when converting between "wall-clock time" and an absolute instant.
-
-## Summary
-
-- `Date`/`Calendar`/`SimpleDateFormat`: mutable, not thread-safe, confusing.
-- `java.time`: immutable, one type per concept.
-- Dates: `LocalDate`. When an event happened: `Instant`.
-- `plus...` returns a new object; formatters can be shared.
 
 ## Follow-up questions
 

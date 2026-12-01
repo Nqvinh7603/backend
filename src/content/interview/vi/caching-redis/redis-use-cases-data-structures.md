@@ -11,7 +11,22 @@ related: [why-redis-single-threaded-fast, redis-queue-streams-vs-kafka, redis-co
 
 ## Trả lời ngắn
 
-**Redis** là kho key-value **trong RAM** với các **cấu trúc dữ liệu có sẵn**, hay dùng làm cache, session, bộ đếm, rate limit, lock, leaderboard, hàng đợi nhẹ. Chọn đúng kiểu dữ liệu thì thao tác là **một lệnh O(1) hoặc O(log N) trên server**, thay vì đọc cả object về app rồi ghi lại.
+**Redis** là kho key-value **trong RAM** với **cấu trúc dữ liệu có sẵn**: cache, session, bộ đếm, rate limit, lock, leaderboard, hàng đợi nhẹ. Chọn đúng kiểu thì mỗi thao tác là **một lệnh O(1) hoặc O(log N) trên server**.
+
+```mermaid
+flowchart TD
+  Q{"Bài toán là gì?"} -->|"cache, counter, lock"| S["String"]
+  Q -->|"sửa từng field"| H["Hash"]
+  Q -->|"phần tử duy nhất"| ST["Set"]
+  Q -->|"xếp hạng, hàng đợi trễ"| Z["Sorted set"]
+  Q -->|"log có consumer group"| X["Stream"]
+```
+
+**3 ý phải nói:**
+
+1. Chọn kiểu để thao tác là **một lệnh atomic trên server**, thay vì đọc cả object về app rồi ghi lại.
+2. **Hash** khi sửa từng field, **JSON string** khi đọc ghi nguyên khối; hash nhỏ lưu dạng **`listpack`** rất gọn.
+3. **Sorted set** = **skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), hợp leaderboard và hàng đợi trễ.
 
 ## 1. Kiểu nào cho việc gì?
 
@@ -37,14 +52,6 @@ Hash nhỏ (mặc định ≤ 128 field, giá trị ≤ 64 byte) lưu dạng **`
 - **Skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), lấy top-K O(log N + K).
 - Chọn skiplist thay cây cân bằng vì **cài đơn giản, range scan tự nhiên**, hiệu năng tương đương.
 - Leaderboard **50 triệu người chơi** vẫn chạy tốt trên một ZSET (vài GB RAM), hoặc chia theo season/region.
-
-## Tóm tắt
-
-- Redis = key-value trong RAM + cấu trúc dữ liệu atomic.
-- Chọn kiểu để mỗi thao tác là một lệnh trên server.
-- Hash cho sửa từng field; JSON cho đọc nguyên khối.
-- Hash nhỏ dùng listpack, rất gọn.
-- ZSET: skiplist, hợp leaderboard và hàng đợi trễ.
 
 ## Câu hỏi nối tiếp
 

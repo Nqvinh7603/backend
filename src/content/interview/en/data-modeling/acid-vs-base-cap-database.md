@@ -11,7 +11,22 @@ related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, databa
 
 ## Short answer
 
-**ACID** promises each transaction is atomic, consistent, isolated and durable. **BASE** (Basically Available, Soft state, Eventually consistent) accepts that replicas **temporarily disagree** so the system always answers and scales out. When the network splits, a distributed system must choose between answering and answering only with the latest data: that is **CAP**, covered in [the CAP theorem](/en/interview/system-design/cap-theorem-in-system-design/).
+**ACID** promises each transaction is atomic, consistent, isolated and durable; **BASE** accepts replicas being **temporarily out of sync** so the system always serves and scales out. Distributed systems trade off by **CAP/PACELC**.
+
+```mermaid
+flowchart TD
+  Q["Distributed system"] --> P{"Network partitioned?"}
+  P -->|"yes"| CA["Choose C or A"]
+  P -->|"no"| LC["Choose latency<br/>or consistency"]
+  CA --> X["CAP"]
+  LC --> Y["PACELC"]
+```
+
+**3 points to say:**
+
+1. **ACID**: atomic, consistent, isolated, durable; **BASE**: always available, accepts **temporary divergence** then converges (eventual consistency).
+2. **CAP**: during a partition choose A or C; CAP's C is **linearizability**, not ACID's C.
+3. **PACELC**: even without a partition you still trade **latency** for **consistency**.
 
 ## 1. How do ACID and BASE differ?
 
@@ -40,12 +55,6 @@ CAP only covers partitions: choose A or C, where C means linearizability, not AC
 | PostgreSQL + sync replica | C (if the sync replica is lost, `COMMIT` blocks waiting for its ack instead of being refused; the change is already in the primary's WAL) | Prefers C |
 | Cassandra/DynamoDB default | A | Prefers L |
 | CockroachDB/Spanner | C | Prefers C, paying consensus latency |
-
-## Summary
-
-- ACID: atomic, consistent, isolated, durable. BASE: available, tolerates temporary divergence.
-- CAP: under a partition choose A or C; CAP's C is linearizability, not ACID's C.
-- PACELC: normally you trade latency for consistency.
 
 ## Follow-up questions
 

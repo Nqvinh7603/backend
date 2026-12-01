@@ -11,7 +11,23 @@ related: [big-o-complexity, recursion-base-case-stack-overflow]
 
 ## Short answer
 
-The data must be **sorted** (more generally **monotonic**: a condition false in the first part and true in the rest) and support **O(1) random access**, like an array or `ArrayList`. Each step discards half, so it's **O(log n)**: a billion elements take ~30 steps. Classic bugs: **`mid = (low + high) / 2` overflowing** and **infinite loops from wrong bound updates**.
+The data must be **monotonic** (sorted) with **O(1) random access**; each step drops half, so it is **O(log n)**. Classic bugs: **overflow when computing `mid`** and **infinite loops from wrong bound updates**.
+
+```mermaid
+flowchart TD
+  S["lo = 0, hi = n - 1"] --> C{"lo ≤ hi?"}
+  C -->|"Yes"| M["mid = lo + (hi - lo) / 2"]
+  C -->|"No"| N["Return -(lo + 1)"]
+  M -->|"a[mid] below key"| L["lo = mid + 1, loop"]
+  M -->|"a[mid] above key"| H["hi = mid - 1, loop"]
+  M -->|"equal"| F["Return mid"]
+```
+
+**3 points to say:**
+
+1. Needs **monotonic** data and **O(1) random access**; **O(log n)**: a billion elements take only ~30 steps.
+2. Write **`mid = lo + (hi - lo) / 2`** to avoid **overflow**; wrong bound updates cause **infinite loops**.
+3. Keep **one bound convention**; with duplicates find the **lower bound**; on a miss `Arrays.binarySearch` returns a **negative encoded insertion point**.
 
 ## 1. What does a correct implementation look like?
 
@@ -54,13 +70,6 @@ Yes, as **binary search on the answer**, as long as the condition is monotonic:
 - the smallest capacity that meets an SLA;
 - the first version that introduced a bug (`git bisect`);
 - an optimal timeout.
-
-## Summary
-
-- Needs: monotonic data + O(1) random access.
-- O(log n): a billion elements in ~30 steps.
-- `mid = lo + (hi - lo) / 2` to avoid overflow.
-- Keep one bounds convention; for duplicates, search the lower bound.
 
 ## Follow-up questions
 

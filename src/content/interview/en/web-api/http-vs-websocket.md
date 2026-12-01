@@ -11,7 +11,23 @@ related: [realtime-push-websocket-sse, chat-websocket-vs-polling, http2-http3-vs
 
 ## Short answer
 
-**HTTP** is **request–response**: the client asks, the server answers, and that turn is over; the server can't send anything on its own. **WebSocket** starts with an HTTP request asking to **upgrade** (`Upgrade: websocket`), the server agrees with **101 Switching Protocols**, and from then on the same TCP connection becomes a long-lived **two-way channel** (full-duplex) where either side can send at any time. Use WebSocket when **both sides need to send continuously with low latency**: chat, games, collaborative editing.
+**HTTP** is **request–response**: the client asks, the server answers, and the server cannot send on its own. **WebSocket** asks to **upgrade** from an HTTP request, the server replies **`101 Switching Protocols`**, and the same TCP connection becomes a **long-lived two-way channel**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: GET with Upgrade websocket header
+  S->>C: 101 Switching Protocols
+  C->>S: frame at any time
+  S->>C: frame at any time
+```
+
+**3 points to say:**
+
+1. HTTP: **the client always speaks first**, each request stands alone, and **caches/CDNs** work.
+2. WebSocket: a **`101`** handshake, then **full-duplex** on the same TCP connection with 2–14 byte frame headers; fits chat, games, collaborative editing.
+3. If only the server pushes, use **SSE**; WebSocket's operational cost is **pub/sub between nodes**, pings, reconnects.
 
 ## 1. Where do the two protocols differ?
 
@@ -49,13 +65,6 @@ After that there are no more requests/responses, only **frames**: text, binary, 
 - **Scaling**: each node holds tens of thousands of connections; a message for a user on another node must go through **pub/sub** (Redis, Kafka).
 - **Load balancers** must support Upgrade and have an **idle timeout** (AWS ALB defaults to 60 seconds) → send periodic **pings**.
 - **Deploys**: connections are cut en masse → clients **reconnect with jitter**.
-
-## Summary
-
-- HTTP: the client asks, the server answers; stateless, cacheable.
-- WebSocket: upgrade from HTTP, 101, then a long-lived two-way channel.
-- Use it when both sides send continuously; for one-way, SSE.
-- The operational price: pub/sub between nodes, pings, reconnects.
 
 ## Follow-up questions
 

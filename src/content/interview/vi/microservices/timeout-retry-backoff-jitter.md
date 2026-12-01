@@ -11,7 +11,22 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 ## Trả lời ngắn
 
-**Không có timeout**, một dependency treo sẽ giữ thread mãi; pool có hạn (**Tomcat mặc định 200**) nên vài phút sau cả API không liên quan cũng chết. Chỉ retry **lỗi thoáng qua** (timeout, lỗi kết nối, 429, 502, 503, 504), **không retry lỗi do request** (400, 401, 403, 404, 422). Retry dùng **exponential backoff có giới hạn trên và jitter** để client không cùng dội lại một lúc.
+**Không có timeout**, dependency treo giữ thread mãi; pool có hạn (**Tomcat mặc định 200**) nên cả API không liên quan cũng chết. Chỉ retry **lỗi thoáng qua**, **không retry lỗi do request**, và retry bằng **exponential backoff có giới hạn trên và jitter**.
+
+```mermaid
+flowchart TD
+  C["Gọi dependency, có timeout"] --> E["Lỗi gì?"]
+  E -->|"400, 401, 404, 422"| N["Không retry"]
+  E -->|"timeout, 429, 503"| I["Thao tác idempotent?"]
+  I -->|"không"| N
+  I -->|"có"| R["Backoff + full jitter"]
+```
+
+**3 ý phải nói:**
+
+1. **Luôn có timeout**: connect ngắn 1–2 giây, read theo **p99** bên kia, cộng một **deadline tổng** cho mọi lần retry.
+2. Chỉ retry **lỗi thoáng qua** (timeout, lỗi kết nối, 429, 502–504); thao tác ghi chỉ retry khi **chắc idempotent**.
+3. **Exponential backoff + full jitter** chống thundering herd; retry ở **một tầng** với **retry budget** (3 tầng × 3 lần = 27 lời gọi).
 
 ## 1. Đặt timeout thế nào?
 
@@ -46,13 +61,6 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 - Nhiều tầng **nhân tải**: 3 tầng × 3 lần = **27 lời gọi** cho một request.
 - Chỉ retry ở **một tầng**, gần lỗi nhất.
 - Giới hạn bằng **retry budget**: ví dụ tối đa 10% lưu lượng là retry.
-
-## Tóm tắt
-
-- Luôn có timeout: connect ngắn, read theo p99, deadline tổng.
-- Chỉ retry lỗi thoáng qua; ghi chỉ retry khi idempotent.
-- Exponential backoff + full jitter.
-- Một tầng retry, có retry budget.
 
 ## Câu hỏi nối tiếp
 

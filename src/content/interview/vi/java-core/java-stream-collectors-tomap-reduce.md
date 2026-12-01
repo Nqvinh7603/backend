@@ -11,7 +11,21 @@ related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-perf
 
 ## Trả lời ngắn
 
-`Collectors.toMap(k, v)` **ném `IllegalStateException: Duplicate key`** khi hai phần tử cùng key; truyền **hàm merge** (tham số thứ ba) để xử lý. **`reduce` gộp giá trị bất biến** thành một giá trị; **`collect` gộp vào container mutable** (`List`, `Map`, `StringBuilder`). **`Stream.toList()` trả list không sửa được**, khác `Collectors.toList()`.
+`Collectors.toMap(k, v)` **ném `IllegalStateException: Duplicate key`** khi hai phần tử cùng key; truyền **hàm merge** để xử lý. **`reduce` gộp giá trị bất biến**, **`collect` gộp vào container mutable**.
+
+```mermaid
+flowchart TD
+  Q["Mỗi key mấy phần tử?"] -->|"đúng một"| T["toMap(k, v)"]
+  T -->|"lỡ trùng key"| X["IllegalStateException"]
+  Q -->|"có thể trùng"| M["toMap(k, v, merge)"]
+  Q -->|"nhiều"| G["groupingBy + downstream"]
+```
+
+**3 ý phải nói:**
+
+1. `toMap` **ném khi trùng key**: truyền **merge function** (tham số 3), loại map ở tham số 4 (`LinkedHashMap::new` để giữ thứ tự).
+2. **`reduce`** cho giá trị bất biến (tổng, max), identity phải trung hoà; **`collect`** cho container mutable (list, map, nối chuỗi).
+3. **`Stream.toList()`** trả list **không sửa được**; `Collectors.toList()` hiện là `ArrayList` sửa được, nên đổi hàng loạt phải rà code.
 
 ## 1. Key trùng trong `toMap` thì xử lý sao?
 
@@ -67,13 +81,6 @@ Không hoàn toàn.
 | Phần tử `null` | Cho phép (khác `List.copyOf`) | Cho phép |
 
 Code nào sửa list sau đó sẽ hỏng lúc chạy. Rà chỗ dùng hoặc chạy test trước khi thay.
-
-## Tóm tắt
-
-- `toMap` ném khi trùng key; truyền merge function.
-- Nhiều phần tử mỗi key: `groupingBy` + downstream.
-- `reduce` cho giá trị bất biến; `collect` cho container.
-- `toList()` không sửa được; `Collectors.toList()` thì có (theo triển khai hiện tại).
 
 ## Câu hỏi nối tiếp
 

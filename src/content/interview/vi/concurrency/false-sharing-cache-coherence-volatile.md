@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile
 
 ## Trả lời ngắn
 
-**Cache coherence** (giao thức MESI) chỉ giữ nhất quán **một cache line** khi giá trị **đã thực sự được ghi vào cache**. Nó không ngăn JIT giữ biến trong thanh ghi, không ngăn sắp xếp lại lệnh, không ngăn store buffer trì hoãn việc ghi. **`volatile` là hợp đồng của Java Memory Model** về visibility và thứ tự. **False sharing** là hai thread ghi hai biến khác nhau nhưng **chung một cache line 64 byte**, khiến line bị chuyền qua lại giữa các core.
+**Cache coherence** (MESI) chỉ giữ nhất quán **cache line đã được ghi**; nó không ngăn **JIT giữ biến trong thanh ghi**, **sắp xếp lại lệnh** hay **store buffer** trì hoãn việc ghi, nên vẫn cần **`volatile`** của Java Memory Model. **False sharing** là hai thread ghi hai biến khác nhau nhưng **chung một cache line 64 byte**.
+
+```mermaid
+flowchart TD
+  C1["Core 1 ghi a"] -->|"invalidate"| L["Cache line 64 byte<br/>chứa cả a và b"]
+  C2["Core 2 ghi b"] -->|"invalidate"| L
+  L --> P["Line chuyền qua lại<br/>giữa các core"]
+  P -->|"sửa"| F["Padding, @Contended,<br/>LongAdder"]
+```
+
+**3 ý phải nói:**
+
+1. Coherence lo **cache line**; **`volatile`** lo **JIT, reorder, store buffer**, tức visibility và thứ tự theo Java Memory Model.
+2. **False sharing**: hai biến khác nhau chung **64 byte**, mỗi lần ghi làm line bị chuyền sang core kia, chậm dù không chia sẻ dữ liệu.
+3. Sửa bằng **padding**, **`@Contended`** hoặc **`LongAdder`**, nhưng **chỉ khi profiler chỉ ra**.
 
 ## 1. Thiếu `volatile` thì hỏng thế nào?
 
@@ -44,12 +58,6 @@ Cách xử lý:
 ## 3. Khi nào đáng quan tâm?
 
 Chỉ ở **code đồng thời cực nóng**: counter dùng chung, ring buffer (LMAX Disruptor), queue lock-free, metric ghi hàng triệu lần mỗi giây. Service CRUD thì I/O chiếm phần lớn thời gian; dùng profiler (cache miss qua `perf`) trước khi padding.
-
-## Tóm tắt
-
-- Coherence lo cache line; `volatile` lo JIT, reorder, store buffer.
-- False sharing: hai biến khác nhau, chung 64 byte.
-- Sửa bằng padding, `@Contended`, `LongAdder`; chỉ khi profiler chỉ ra.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [completablefuture-vs-future, threadlocal-leak-context-propagation, exe
 
 ## Trả lời ngắn
 
-**`@Async` chạy qua proxy**, nên gọi từ chính class đó (`this.method()`) **không qua proxy và chạy đồng bộ**. Nguyên nhân khác: thiếu `@EnableAsync`, method `private`/`final`, hoặc object không phải Spring bean. Method `void` ném exception thì **người gọi không biết**; **transaction và `SecurityContext`** của người gọi **không đi theo** vì chạy trên thread khác.
+**`@Async` chạy qua proxy**: gọi `this.method()` trong cùng class **không qua proxy nên chạy đồng bộ**. Khi chạy được rồi, lỗi của method `void` **người gọi không biết**, và **transaction, `SecurityContext`** của người gọi không đi theo sang thread mới.
+
+```mermaid
+flowchart TD
+  C["Bean khác gọi"] --> P["Proxy @Async"]
+  P -->|"submit"| E["Executor<br/>thread khác"]
+  S["this.method trong class"] -->|"bỏ qua proxy"| D["Chạy đồng bộ"]
+  E --> X["Không có transaction,<br/>context của người gọi"]
+```
+
+**3 ý phải nói:**
+
+1. Cần **proxy**: không self-invocation, không `private`/`final`, phải có **`@EnableAsync`** và object là **Spring bean** (không tự `new`).
+2. `void` thì cấu hình **`AsyncUncaughtExceptionHandler`**, hoặc trả **`CompletableFuture`** để người gọi xử lý lỗi.
+3. **Transaction không đi theo**: gọi trong transaction thì task có thể chạy **trước khi commit**; dùng `@TransactionalEventListener(AFTER_COMMIT)` hoặc outbox.
 
 ## 1. Vì sao `@Async` vẫn chạy đồng bộ?
 
@@ -37,13 +51,6 @@ Không. Transaction Spring gắn với thread qua **ThreadLocal**.
 - Spring Boot (3 và 4) tự tạo `ThreadPoolTaskExecutor`, cấu hình qua `spring.task.execution.*`.
 - Bật `spring.threads.virtual.enabled=true` thì dùng virtual thread.
 - Nên khai báo **executor riêng có tên, giới hạn**, và `TaskDecorator` để truyền MDC.
-
-## Tóm tắt
-
-- `@Async` cần proxy: không self-invocation, không `private`/`final`.
-- Cần `@EnableAsync`.
-- `void` thì cấu hình `AsyncUncaughtExceptionHandler`; hoặc trả `CompletableFuture`.
-- Transaction và context không đi theo sang thread mới.
 
 ## Câu hỏi nối tiếp
 

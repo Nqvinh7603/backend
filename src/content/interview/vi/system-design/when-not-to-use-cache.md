@@ -11,7 +11,21 @@ related: [what-is-cache-where-to-cache, cache-db-consistency-race, cache-ttl-too
 
 ## Trả lời ngắn
 
-Cache chỉ đáng giá khi **cùng một dữ liệu được đọc lại nhiều lần** trong khoảng thời gian **nghiệp vụ chấp nhận được nó cũ**, và nguồn **đắt hơn hẳn** cache. Thiếu một trong ba điều đó thì cache chỉ thêm độ phức tạp: **dữ liệu ghi nhiều hơn đọc**, **ít đọc lại** (key phân tán), **phải đúng tuyệt đối tại thời điểm đọc** (số dư khi trừ tiền), **nguồn vốn đã nhanh**, hoặc **cache sẽ che một query tệ** đáng ra phải sửa. Senior còn hỏi thêm: **cache chết thì hệ thống có trụ được không**.
+Cache chỉ đáng khi **cùng dữ liệu được đọc lại nhiều lần**, nghiệp vụ **chấp nhận dữ liệu cũ** một lúc, và nguồn **đắt hơn hẳn** cache. Thiếu một trong ba điều đó thì cache chỉ thêm độ phức tạp.
+
+```mermaid
+flowchart TD
+  Q{"Đủ 3 điều kiện?"} -->|"thiếu một"| N["Không cache"]
+  Q -->|"đủ"| S{"Chậm do query tệ?"}
+  S -->|"có"| F["Sửa query, index trước"]
+  S -->|"không"| C["Cache, DB vẫn<br/>trụ khi cache trống"]
+```
+
+**3 ý phải nói:**
+
+1. Tránh cache khi **ghi nhiều hơn đọc**, key phân tán ít đọc lại, hoặc **nguồn vốn đã nhanh**.
+2. **Quyết định cần dữ liệu mới nhất** (trừ tồn kho, kiểm số dư, quyền vừa thu hồi) phải **đọc nguồn** trong transaction; cache chỉ để hiển thị.
+3. **Sửa query trước khi cache nó**, và hỏi: **cache trống thì DB có trụ được không** (tránh avalanche).
 
 ## 1. Kiểm tra nhanh trước khi thêm cache?
 
@@ -35,13 +49,6 @@ Cache chỉ đáng giá khi **cùng một dữ liệu được đọc lại nhi�
 - **Phụ thuộc ngầm về capacity**: DB chỉ chịu 20% tải, Redis restart là DB sập theo (avalanche).
 - **Lỗi khó tái hiện**: người dùng thấy dữ liệu cũ, chỉ ở vài pod (local cache), chỉ một lúc.
 - **Bug phân quyền**: cache response theo URL mà quên user/tenant trong key, người này thấy dữ liệu người kia.
-
-## Tóm tắt
-
-- Cache cần ba điều: đọc lại nhiều, chấp nhận cũ, nguồn đắt.
-- Không cache cho quyết định cần dữ liệu mới nhất.
-- Sửa query trước khi cache nó.
-- Hỏi: cache trống thì DB có trụ được không.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-
 
 ## Trả lời ngắn
 
-**Stack là LIFO** (vào sau ra trước): call stack, undo, duyệt DFS, kiểm tra ngoặc. **Queue là FIFO** (vào trước ra trước): BFS, hàng đợi job, buffer. Trong Java, cả hai nên dùng **`ArrayDeque`**: nhanh hơn `Stack` (kế thừa `Vector`, mọi method `synchronized`) và nhanh hơn `LinkedList` nhờ **mảng vòng**.
+**Stack là LIFO** (vào sau ra trước), **queue là FIFO** (vào trước ra trước). Trong Java cả hai nên dùng **`ArrayDeque`**: nhanh hơn `Stack` (mọi method `synchronized`) và hơn `LinkedList` nhờ **mảng vòng**.
+
+```mermaid
+flowchart TD
+  X["java.util.Stack<br/>kế thừa Vector"] -->|"thay bằng"| D["ArrayDeque<br/>mảng vòng"]
+  D -->|"push / pop ở đầu"| S["Stack LIFO<br/>undo, DFS, ngoặc"]
+  D -->|"offer cuối, poll đầu"| Q["Queue FIFO<br/>BFS, job, buffer"]
+```
+
+**3 ý phải nói:**
+
+1. **Stack LIFO** (call stack, undo, DFS, kiểm tra ngoặc); **queue FIFO** (BFS, hàng đợi job, buffer).
+2. Cả hai dùng **`ArrayDeque`**, không dùng **`Stack`** hay **`LinkedList`**.
+3. **`offer`/`poll`/`peek`** trả giá trị đặc biệt, **`add`/`remove`/`element`** ném exception; queue từ hai stack: **O(1) khấu hao**.
 
 ## 1. Dùng `ArrayDeque` làm stack và queue thế nào?
 
@@ -47,13 +60,6 @@ queue.poll();         // 1
 - Stack `in` để push, stack `out` để pop.
 - `out` rỗng thì **đổ toàn bộ `in` sang `out`** (đảo thứ tự).
 - Mỗi phần tử bị chuyển đúng một lần: mỗi thao tác **O(1) khấu hao**, worst case một lần O(n).
-
-## Tóm tắt
-
-- Stack LIFO, queue FIFO.
-- Cả hai dùng `ArrayDeque`, không dùng `Stack` hay `LinkedList`.
-- `offer`/`poll`/`peek` trả giá trị đặc biệt; `add`/`remove`/`element` ném exception.
-- Queue từ hai stack: O(1) khấu hao.
 
 ## Câu hỏi nối tiếp
 

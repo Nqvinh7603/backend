@@ -11,7 +11,21 @@ related: [java-type-casting-widening-narrowing, java-arithmetic-operators-pitfal
 
 ## Short answer
 
-**No exception**: `int`/`long` overflow **silently wraps around** in two's complement (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`). The classic trap: multiplying two `int`s and only then assigning to a `long`. Prevent it by choosing `long` from the start, **casting one operand to `long` before multiplying**, or using **`Math.addExact`/`multiplyExact`** to throw `ArithmeticException` on overflow.
+**No exception**: an overflowing `int`/`long` **silently wraps around** in two's complement. The classic trap is multiplying two `int`s and only then assigning to a `long`; prevent it by **casting to `long` before multiplying** or with **`Math.multiplyExact`**.
+
+```mermaid
+flowchart TD
+  A["n * (n + 1) / 2 as int"] -->|"exceeds Integer.MAX_VALUE"| B["Wraps to negative"]
+  B -->|"assigned to long"| C["Still wrong: -363189984"]
+  D["(long) n * (n + 1) / 2"] --> E["Correct: 500000500000"]
+  F["Math.multiplyExact"] -->|"on overflow"| G["ArithmeticException"]
+```
+
+**3 points to say:**
+
+1. `int`/`long` overflow **throws nothing**, it just **wraps**: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.
+2. Assigning to `long` is not enough: **cast an operand before multiplying** `(long) a * b`; where overflow is a business error use **`Math.*Exact`**.
+3. Typical spots: **millisecond durations, money, `(low + high) / 2`, auto-increment IDs**; `Math.abs(Integer.MIN_VALUE)` is still negative, long-lived IDs use `long`/`BIGINT`.
 
 ## 1. What does overflow look like?
 
@@ -46,14 +60,6 @@ Math.abs(Integer.MIN_VALUE);            // still -2147483648!
 - **Binary search**: `(low + high) / 2`.
 - **Negative hashes**: `Math.abs(hash) % n` is still negative for `MIN_VALUE`; use `Math.floorMod`.
 - **Auto-increment `int` IDs** running out at 2.1 billion: long-lived log or event tables should use `BIGINT`/`long` from day one.
-
-## Summary
-
-- `int`/`long` overflow doesn't throw; it wraps.
-- Assigning to `long` isn't enough; cast an operand before computing.
-- `Math.*Exact` turns overflow into an exception.
-- `Math.abs(Integer.MIN_VALUE)` is still negative.
-- Long-lived IDs and counters use `long`/`BIGINT`.
 
 ## Follow-up questions
 

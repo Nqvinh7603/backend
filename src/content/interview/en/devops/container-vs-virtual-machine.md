@@ -11,7 +11,21 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 ## Short answer
 
-A **virtual machine** emulates hardware and runs **its own kernel** on a hypervisor; a **container** is just **a process on the host**, **sharing the kernel**, isolated with **namespaces** and resource-limited with **cgroups**. So containers start in a few hundred milliseconds with images of tens to hundreds of MB, but **isolation is weaker** than a VM's.
+A **virtual machine** runs its **own kernel** on a hypervisor; a **container** is just a **process on the host**, **sharing the kernel**, isolated with **namespaces** and limited with **cgroups**. Much lighter and faster to start, but **weaker isolation**.
+
+```mermaid
+flowchart TD
+  H["Hardware"] --> HV["Hypervisor"]
+  HV --> VM["VM: own kernel + app"]
+  H --> K["Shared host kernel"]
+  K --> C1["Container = process<br/>namespace + cgroup"]
+```
+
+**3 points to say:**
+
+1. **VM**: own kernel, strong isolation, heavy (GB, tens of seconds to boot); **container**: MB, starts in milliseconds to seconds.
+2. A kernel vulnerability affects **every container** on the host; in practice containers run **on VMs**, and stronger isolation uses a sandbox.
+3. A JVM over the cgroup **memory limit** gets **OOM killed, exit 137** (128 + SIGKILL).
 
 ## 1. What mechanisms make a container?
 
@@ -38,13 +52,6 @@ A **virtual machine** emulates hardware and runs **its own kernel** on a hypervi
 
 - The JVM must be **cgroup-aware**: since Java 10, `UseContainerSupport` is on by default and heap sizing uses **the container's limit**, not host RAM.
 - **PID 1 must receive signals**: when launched through a shell, SIGTERM may never reach the JVM.
-
-## Summary
-
-- VM: own kernel, strong isolation, heavy.
-- Container: a process sharing the kernel, namespaces + cgroups, light.
-- Exceeding the memory limit → OOM kill, exit 137.
-- In practice: containers on VMs; sandboxes when you need more.
 
 ## Follow-up questions
 

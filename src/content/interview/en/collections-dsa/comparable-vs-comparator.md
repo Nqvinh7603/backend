@@ -11,7 +11,21 @@ related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-s
 
 ## Short answer
 
-**`Comparable`** defines a class's **natural order** inside the class (`compareTo`), one per class. **`Comparator`** is a **separate** comparison strategy (`compare`); you can create as many as you like, for classes you can't modify or when you need several orderings. Since Java 8, build comparators with factories like **`comparing`, `thenComparing`**.
+**`Comparable`** is the **natural order** inside the class (`compareTo`), one per class; **`Comparator`** is a **separate** comparison (`compare`), as many as you like, written with **`comparing`, `thenComparing`**.
+
+```mermaid
+flowchart TD
+  C["record Employee"] -->|"inside, only one"| A["Comparable<br/>compareTo by name"]
+  C -->|"outside, many"| B["Comparator<br/>compare"]
+  B --> B1["comparing(Employee::dept)"]
+  B1 --> B2["thenComparing salary<br/>descending"]
+```
+
+**3 points to say:**
+
+1. **`Comparable`** = one **natural order** inside the class; fits money amounts, dates, version codes.
+2. **`Comparator`** lives outside the class, for classes you can't edit or several orderings; use **`comparing`/`thenComparing`/`reversed`/`nullsLast`**.
+3. Only the **sign** of the result matters (compare with 0, not -1); keep it **consistent with `equals`**.
 
 ## 1. How do you write each?
 
@@ -56,13 +70,6 @@ a.equals(b);                           // false
 new TreeSet<>(List.of(a, b)).size();   // 1
 new HashSet<>(List.of(a, b)).size();   // 2
 ```
-
-## Summary
-
-- `Comparable`: one natural order, inside the class.
-- `Comparator`: many strategies, outside the class.
-- Use `comparing`/`thenComparing`/`reversed`/`nullsLast`.
-- Only the sign of the result matters; stay consistent with `equals`.
 
 ## Follow-up questions
 

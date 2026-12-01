@@ -11,7 +11,24 @@ related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr
 
 ## Short answer
 
-The **primary** takes every write and ships its change log (binlog/WAL) to **replicas**, which replay it and serve reads. The goals: **scale reads**, have copies for **failover**, run reports/backups without touching the primary. **Replication lag** is the delay between a commit on the primary and the replica finishing the replay; during it, replica reads **see stale data**.
+The **primary** takes every write and ships its log (binlog/WAL) to **replicas**, which replay it and serve reads. **Replication lag** is that delay; while lagging, replica reads **see stale data**.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Primary
+  participant R as Replica
+  U->>P: UPDATE new name, commit
+  P-->>R: binlog/WAL, delayed
+  U->>R: SELECT name
+  R-->>U: old name
+```
+
+**3 points to say:**
+
+1. The primary writes, replicas replay the log to **scale reads**, stand by for **failover**, and run reports/backups.
+2. **Async** can lose writes on failover; **semi-sync** doesn't lose acknowledged commits (unless a timeout falls back to async) but adds one RTT, and **doesn't remove read lag**.
+3. **Big batches** are the usual culprit: split them, pause when lag is high.
 
 ## 1. What bugs does lag cause?
 
@@ -36,14 +53,6 @@ The **primary** takes every write and ships its change log (binlog/WAL) to **rep
 - **Long queries on a standby** blocking replay.
 
 Lag jumping from 200 ms to 10 minutes at 2 a.m. is almost certainly **a batch job**: check the cron schedule, `SHOW REPLICA STATUS` or `pg_stat_replication.replay_lag`, then split the job into batches of a few thousand rows that pause when lag crosses a threshold.
-
-## Summary
-
-- The primary writes; replicas replay the log and serve reads.
-- Lag = the window where replica reads are stale.
-- Async can lose writes on failover; semi-sync doesn't but is slower.
-- Semi-sync doesn't eliminate read lag.
-- Big batches are the usual culprit; split them, pause when lag is high.
 
 ## Follow-up questions
 

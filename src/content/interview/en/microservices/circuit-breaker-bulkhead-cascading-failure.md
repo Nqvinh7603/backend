@@ -11,7 +11,21 @@ related: [timeout-retry-backoff-jitter, api-gateway-spring-cloud-gateway, sync-v
 
 ## Short answer
 
-A **circuit breaker** has three states: **CLOSED** counts the failure and slow-call rates, **OPEN** rejects immediately once a threshold is crossed so you **fail fast** and the other side can recover, **HALF_OPEN** lets a few trial calls through to decide whether to close or reopen. A **bulkhead** caps concurrent calls per dependency so a slow provider **only uses its own share**. Combine with timeouts, single-layer retries and fallbacks to stop **cascading failure**.
+A **circuit breaker** **opens** when a dependency's error or slow-call rate crosses a threshold and rejects calls immediately (**fail fast**) so the other side can recover; a **bulkhead** caps concurrent calls to each dependency. Together with timeouts, retry at one layer and fallbacks they stop **cascading failure**.
+
+```mermaid
+flowchart TD
+  C["CLOSED: count errors, slowness"] -->|"threshold crossed"| O["OPEN: reject immediately"]
+  O -->|"waitDuration elapsed"| H["HALF_OPEN: few trial calls"]
+  H -->|"trials succeed"| C
+  H -->|"trials still fail"| O
+```
+
+**3 points to say:**
+
+1. The breaker has three states, **CLOSED → OPEN → HALF_OPEN**, and counts both **errors and slow calls**.
+2. A **bulkhead per dependency** keeps a slow provider to its own share; it is **still needed with virtual threads**.
+3. Pair it with **p99-based timeouts**, **retry at one layer** with jitter and a **business fallback**; liveness probes must not depend on external dependencies.
 
 ## 1. What does a Resilience4j config look like?
 
@@ -46,13 +60,6 @@ timeout too long → threads, connections held → multi-layer retries multiply 
 - A breaker that counts **slow calls**; **a dedicated bulkhead** for that provider.
 - **Business fallbacks**: stale cache, "processing", disable side features.
 - **Liveness probes that don't depend** on external dependencies.
-
-## Summary
-
-- Breaker: CLOSED → OPEN → HALF_OPEN; counts both failures and slowness.
-- Bulkhead: per-dependency concurrency cap, even with virtual threads.
-- Timeouts, single-layer retries, business fallbacks.
-- An open breaker is a symptom, not the cause.
 
 ## Follow-up questions
 

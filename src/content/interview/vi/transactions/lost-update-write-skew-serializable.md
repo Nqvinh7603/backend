@@ -11,7 +11,22 @@ related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jp
 
 ## Trả lời ngắn
 
-**Lost update**: hai transaction cùng đọc một giá trị, cùng tính rồi ghi đè, **một cập nhật bị mất**. **Write skew**: hai transaction đọc cùng một tập dữ liệu, **mỗi bên ghi vào dòng khác nhau**, riêng lẻ thì hợp lệ nhưng cộng lại phá bất biến. PostgreSQL REPEATABLE READ chặn lost update, **MySQL REPEATABLE READ thì không**. Write skew chỉ **SERIALIZABLE hoặc khoá tường minh** chặn được.
+**Lost update**: hai transaction cùng đọc, cùng tính rồi **ghi đè cùng một dòng**, một cập nhật bị mất. **Write skew**: mỗi bên **ghi dòng khác nhau**, riêng lẻ hợp lệ nhưng cộng lại phá bất biến; chỉ **SERIALIZABLE hoặc khoá tường minh** chặn được.
+
+```mermaid
+flowchart TD
+  R["Ca trực 2 bác sĩ<br/>quy tắc: ít nhất 1"] --> A["A đọc: còn 2<br/>xin nghỉ, sửa dòng A"]
+  R --> B["B đọc: còn 2<br/>xin nghỉ, sửa dòng B"]
+  A --> Z["Cùng commit: còn 0<br/>phá bất biến"]
+  B --> Z
+  Z -->|"chặn bằng"| F["SERIALIZABLE hoặc<br/>FOR UPDATE cả tập"]
+```
+
+**3 ý phải nói:**
+
+1. **Lost update** ghi đè cùng một dòng (số dư 500 ra 300 thay vì 200); **write skew** ghi **khác dòng** nhưng phá bất biến chung.
+2. **PostgreSQL RR chặn lost update**, **MySQL RR thì không**; mọi DB: UPDATE nguyên tử (`balance = balance - 100`), `FOR UPDATE` hoặc version.
+3. SERIALIZABLE (PostgreSQL dùng SSI) huỷ một bên với **`40001`**: **retry toàn bộ transaction, ngoài transaction**, giới hạn số lần, backoff ngẫu nhiên.
 
 ## 1. Hai lỗi trông thế nào?
 
@@ -48,13 +63,6 @@ Hoặc `SELECT ... FOR UPDATE`, hoặc optimistic locking bằng version.
 - Vòng retry **nằm ngoài transaction**: transaction đã huỷ không dùng lại được, phải mở mới và đọc lại.
 - Transaction ngắn; khai báo `READ ONLY` khi có thể để giảm huỷ nhầm.
 - Tác dụng phụ không lặp được (email, gọi API) để ngoài, hoặc qua outbox.
-
-## Tóm tắt
-
-- Lost update: ghi đè cùng một dòng; write skew: ghi khác dòng, phá bất biến chung.
-- MySQL RR không chặn lost update; PostgreSQL RR thì có.
-- Write skew cần SERIALIZABLE hoặc khoá tường minh.
-- SERIALIZABLE đòi retry ngoài transaction.
 
 ## Câu hỏi nối tiếp
 

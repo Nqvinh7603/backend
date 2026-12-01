@@ -11,7 +11,21 @@ related: [function-calling-who-executes-tools, agent-tool-authorization-least-pr
 
 ## Short answer
 
-Two changes. **One**: the tool **doesn't move money**; it only **creates a refund proposal**, which the customer confirms through a normal REST endpoint with an `Idempotency-Key` that the agent **can never call**. **Two**: the tool is **idempotent on a business key** (a unique index allowing one `PENDING` proposal per order), so a repeat call returns the existing proposal. **`tool_call_id` can't be the key** because the model generates a new one every time the conversation is resent.
+The tool **doesn't move money**, it only **creates a refund proposal**; money moves only when **the customer clicks confirm**. The tool is **idempotent on a business key**, so repeated calls from the model still produce one proposal.
+
+```mermaid
+flowchart TD
+  M["Model calls refund twice"] --> T["Tool creates proposal"]
+  T -->|"unique: 1 PENDING/order"| P["Returns existing proposal"]
+  P --> K["Customer clicks confirm"]
+  K -->|"REST + Idempotency-Key"| R["Money moves once"]
+```
+
+**3 points to say:**
+
+1. **Separate proposing from executing**: the payout endpoint is plain REST with an `Idempotency-Key`, and the agent **can never reach it**.
+2. The key is a **business key** (unique index, one `PENDING` proposal per order); **`tool_call_id` won't work** because the model makes a new id each time the conversation is resent.
+3. Add **call limits**, **money caps** and full **audit**; at-least-once is the default, idempotency is the receiver's job.
 
 ## 1. Why does the tool get called twice?
 
@@ -41,13 +55,6 @@ The tool does `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT`s the pending pr
 - **Lower the call limit** for this tool to a few; Spring AI's default of **40 calls per tool** is far too many for a tool with side effects.
 - **Audit** every call: `user_id`, tool, validated parameters, result, `gen_ai.response.id`.
 - A **system-wide hourly money cap**; beyond it, hand off to a human.
-
-## Summary
-
-- The tool only proposes; money moves only after a human confirms.
-- Idempotent on a business key, not on `tool_call_id`.
-- Call limits, money caps, full audit.
-- At-least-once is the default; idempotency is the receiver's job.
 
 ## Follow-up questions
 

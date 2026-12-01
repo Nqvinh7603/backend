@@ -11,7 +11,22 @@ related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimati
 
 ## Short answer
 
-The interviewer wants **an ordered approach** and **concrete results**, not "I read the code". A compact frame: **get the big picture** (design docs, the service map, the main business flows) → **run it locally** → **trace one representative request** from controller to DB → **fix a small bug** to go through review, CI and deploy end to end → **write down what you learned**. Finish with a timeline: how soon you were picking up and delivering work on your own.
+The interviewer wants **an ordered approach** and **concrete results**, not "I read the code": **the big picture** → **run it locally** → **trace one request** → **fix a small bug** through the whole process → **write down** what you learned.
+
+```mermaid
+flowchart TD
+  B["Big picture: docs, diagrams"] --> L["Run it locally"]
+  L --> R["Trace one request"]
+  R --> F["Small bug with a test"]
+  F --> P["Full review, CI, deploy"]
+  P --> W["Write it down for others"]
+```
+
+**3 points to say:**
+
+1. Order: **big picture → run locally → trace one request** (controller → service → repository).
+2. The first contribution is **a small bug with a reproducing test**, going through **review, CI, deploy** early.
+3. Search 15–30 minutes yourself, then **ask with what you tried**; finish with **a timeline** of when you picked up and delivered work on your own.
 
 ## 1. What do you do in the first week?
 
@@ -36,13 +51,6 @@ The interviewer wants **an ordered approach** and **concrete results**, not "I r
 ## 4. A model answer
 
 > "When I joined a payments project already in production, on day one I read the design docs and redrew the map of its 6 services to check with a senior whether I had it right. On day two I got the local environment running and fixed the README where an environment variable was missing. Then I traced the create-transaction API from controller to repository to see how the team uses transactions and idempotency keys. By the end of the week I'd picked up a money-rounding bug, written a reproducing test, fixed and deployed it. In week three I took on my first three-day feature."
-
-## Summary
-
-- Big picture → run locally → trace one request → a small bug with a test.
-- Go through review, CI and deploy early.
-- Ask with what you tried; write it down for the next person.
-- Finish with a timeline and concrete work.
 
 ## Follow-up questions
 

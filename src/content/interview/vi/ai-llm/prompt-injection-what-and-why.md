@@ -11,7 +11,21 @@ related: [agent-tool-authorization-least-privilege]
 
 ## Trả lời ngắn
 
-**Prompt injection** là khi văn bản đưa vào model (người dùng gõ, hoặc nội dung email, trang web, tài liệu model đọc) **chứa chỉ dẫn và model làm theo** thay cho chỉ dẫn của bạn. SQL injection chặn được vì **prepared statement tách hẳn câu lệnh và dữ liệu**; với LLM, system prompt, câu hỏi và nội dung ngoài đều là **token trong cùng một chuỗi**, không có cách tách tuyệt đối. Đây là **LLM01** trong OWASP Top 10 cho LLM (bản 2026).
+**Prompt injection** là khi văn bản đưa vào model **chứa chỉ dẫn và model làm theo** thay cho chỉ dẫn của bạn. Không chặn tận gốc được vì lệnh và dữ liệu là **token trong cùng một chuỗi**, không có "prepared statement" cho LLM.
+
+```mermaid
+flowchart TD
+  A["Chỉ dẫn của bạn"] --> P["Một chuỗi token"]
+  B["Email, web, PDF<br/>chứa chỉ dẫn lạ"] --> P
+  P --> M["Model không tách được"]
+  M --> T["Tool chạy quyền người dùng,<br/>server kiểm"]
+```
+
+**3 ý phải nói:**
+
+1. **Gián tiếp** (chỉ dẫn giấu trong email, PDF trong RAG, kết quả tool) **nguy hiểm hơn** trực tiếp; đây là **LLM01** của OWASP Top 10 cho LLM.
+2. Lọc, dặn dò, classifier **chỉ giảm tỉ lệ**; phòng bằng thiết kế: **quyền người dùng**, **người xác nhận** việc không đảo ngược, **output là dữ liệu không tin cậy**.
+3. Rò rỉ nặng khi đủ ba: **dữ liệu riêng + nội dung lạ + kênh ra ngoài**; **phá một là chặn được**.
 
 ## 1. Có những dạng nào?
 
@@ -43,13 +57,6 @@ Khi hội đủ **ba thứ**:
 | Kênh ra ngoài | URL ảnh, link, tool gửi mạng |
 
 **Phá một là chặn được.**
-
-## Tóm tắt
-
-- Văn bản lạ chứa chỉ dẫn, model làm theo.
-- Không tách được lệnh và dữ liệu như prepared statement.
-- Gián tiếp nguy hiểm hơn trực tiếp.
-- Phòng bằng thiết kế: quyền người dùng, xác nhận, output không tin cậy, cắt kênh ra.
 
 ## Câu hỏi nối tiếp
 

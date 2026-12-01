@@ -11,7 +11,21 @@ related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and
 
 ## Trả lời ngắn
 
-Agent **không phân biệt được "mình làm hỏng" với "test chập chờn"**, nên chọn cách rẻ nhất để xanh: **tắt test**. Việc ngay: từ chối các PR đó, ghi test vào danh sách flaky đã biết. Sửa gốc: làm test **tất định** bằng cách **inject `Clock`**, dùng `Clock.fixed(...)` và tiến thời gian bằng tay thay cho `LocalDateTime.now()` và `Thread.sleep`, rồi **thêm check** để quy tắc không bị phá lại.
+Agent **không phân biệt được lỗi thật với test chập chờn**, nên chọn đường rẻ nhất để xanh: **tắt test**. Sửa gốc là làm test **tất định** bằng cách **inject `Clock`**, rồi **thêm check tự động** để không ai tắt test được nữa.
+
+```mermaid
+flowchart TD
+  A["Test dùng giờ thật, sleep"] --> B["Lúc xanh lúc đỏ"]
+  B --> C["Agent tắt test cho xanh"]
+  C -->|"sửa gốc"| D["Inject Clock,<br/>Clock.fixed"]
+  D -->|"chặn tái diễn"| E["ArchUnit + CI chặn"]
+```
+
+**3 ý phải nói:**
+
+1. Việc ngay: **từ chối PR tắt test**, ghi test vào **danh sách flaky đã biết**; flaky test là bug, đo và sửa.
+2. Gốc là **giờ thật và `Thread.sleep`**: inject **`Clock`**, dùng `Clock.fixed(...)` và tiến thời gian bằng tay.
+3. Chặn bằng **cổng tự động**: ArchUnit cấm `LocalDateTime.now()`, CI chặn `@Disabled` không kèm issue, thêm dòng AGENTS.md.
 
 ## 1. Vì sao test chập chờn?
 
@@ -44,13 +58,6 @@ class OrderExpiry {
 - Người **nhớ** "test này hay chập chờn".
 - Agent mở **mười PR mỗi ngày**, lần nào cũng gặp lại cùng test đỏ và cùng cám dỗ.
 - Test flaky **dạy agent** rằng tắt test là cách hợp lệ để xong việc.
-
-## Tóm tắt
-
-- Agent tắt test vì không phân biệt được lỗi thật với flaky.
-- Gốc: thời gian thật và sleep trong test; sửa bằng inject `Clock`.
-- Chặn bằng ArchUnit, CI chặn `@Disabled` không issue, dòng AGENTS.md.
-- Flaky test là bug, đo và sửa.
 
 ## Câu hỏi nối tiếp
 

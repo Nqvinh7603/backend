@@ -11,7 +11,23 @@ related: [big-o-complexity, recursion-base-case-stack-overflow]
 
 ## Trả lời ngắn
 
-Dữ liệu phải **được sắp xếp** (tổng quát hơn: **đơn điệu**, một điều kiện sai ở nửa đầu và đúng ở nửa sau) và **truy cập ngẫu nhiên O(1)** như mảng hoặc `ArrayList`. Mỗi bước loại một nửa nên **O(log n)**: 1 tỷ phần tử chỉ cần ~30 bước. Lỗi kinh điển: **`mid = (low + high) / 2` tràn số** và **lặp vô hạn do cập nhật biên sai**.
+Dữ liệu phải **đơn điệu** (đã sắp xếp) và **truy cập ngẫu nhiên O(1)**; mỗi bước bỏ một nửa nên **O(log n)**. Lỗi kinh điển: **tính `mid` tràn số** và **lặp vô hạn do cập nhật biên sai**.
+
+```mermaid
+flowchart TD
+  S["lo = 0, hi = n - 1"] --> C{"lo ≤ hi?"}
+  C -->|"Có"| M["mid = lo + (hi - lo) / 2"]
+  C -->|"Không"| N["Trả -(lo + 1)"]
+  M -->|"a[mid] nhỏ hơn key"| L["lo = mid + 1, lặp"]
+  M -->|"a[mid] lớn hơn key"| H["hi = mid - 1, lặp"]
+  M -->|"bằng"| F["Trả mid"]
+```
+
+**3 ý phải nói:**
+
+1. Cần dữ liệu **đơn điệu** và **truy cập ngẫu nhiên O(1)**; **O(log n)**: 1 tỷ phần tử chỉ ~30 bước.
+2. Viết **`mid = lo + (hi - lo) / 2`** để tránh **tràn số**; cập nhật biên sai sẽ **lặp vô hạn**.
+3. Giữ **một quy ước biên**; phần tử trùng thì tìm **lower bound**; không thấy thì `Arrays.binarySearch` trả **số âm mã hoá vị trí chèn**.
 
 ## 1. Cài đặt chuẩn trông thế nào?
 
@@ -54,13 +70,6 @@ Luôn âm, kể cả khi điểm chèn là 0.
 - capacity nhỏ nhất đáp ứng SLA;
 - phiên bản đầu tiên gây lỗi (`git bisect`);
 - timeout tối ưu.
-
-## Tóm tắt
-
-- Cần: dữ liệu đơn điệu + truy cập ngẫu nhiên O(1).
-- O(log n): 1 tỷ phần tử ~30 bước.
-- `mid = lo + (hi - lo) / 2` để tránh tràn.
-- Giữ một quy ước biên; phần tử trùng thì tìm lower bound.
 
 ## Câu hỏi nối tiếp
 

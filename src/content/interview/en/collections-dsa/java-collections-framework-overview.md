@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, hash-linked-tree-set-map-choice, stack-queue-
 
 ## Short answer
 
-The **Collections Framework** is the set of **interfaces + classes built into `java.util`** for holding and working with a group of objects. Four main interfaces: **`List`** (ordered, allows duplicates), **`Set`** (no duplicates), **`Queue`/`Deque`** (taken in processing order), **`Map`** (key → value, **not** a `Collection`). Choose by **the operation you call most**, not by habit.
+The **Collections Framework** is the set of **interfaces + classes in `java.util`** for holding groups of objects: **`List`** (ordered, duplicates allowed), **`Set`** (no duplicates), **`Queue`/`Deque`** (processing order), **`Map`** (key → value). Choose by the **most frequent operation**.
+
+```mermaid
+flowchart TD
+  N["Most frequent operation?"] -->|"iterate, by index"| L["ArrayList"]
+  N -->|"already there?"| S["HashSet"]
+  N -->|"lookup by key, count"| M["HashMap"]
+  N -->|"queue, stack"| D["ArrayDeque"]
+  N -->|"smallest first"| P["PriorityQueue"]
+```
+
+**3 points to say:**
+
+1. Framework = **interfaces + implementations** in `java.util`; code **against the interface**.
+2. **`List`** has indexes, **`Set`** has no duplicates, **`Queue`** serves in processing order, **`Map`** is key → value and **not a `Collection`**.
+3. Choose by the **most frequent operation**, not by habit.
 
 ## 1. Why use it instead of arrays?
 
@@ -48,13 +63,6 @@ Java 21 added **`SequencedCollection`/`SequencedMap`** for types with a defined 
 - **Lookup by id, counting frequencies**: `HashMap`.
 - **Queue, stack**: `ArrayDeque`; **smallest element first**: `PriorityQueue`.
 - **Insertion order or key order needed**: `LinkedHashMap` / `TreeMap`.
-
-## Summary
-
-- Framework = interfaces + implementations in `java.util`; code against the interface.
-- `List` has indexes, `Set` has no duplicates, `Queue` serves processing order, `Map` maps key → value.
-- `Map` is not a `Collection`.
-- Choose by the operation you call most.
 
 ## Follow-up questions
 

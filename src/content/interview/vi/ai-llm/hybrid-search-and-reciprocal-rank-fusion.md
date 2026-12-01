@@ -11,7 +11,22 @@ related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-
 
 ## Trả lời ngắn
 
-**Tìm kiếm lai** (hybrid search) chạy song song **full-text** và **vector** rồi ghép kết quả. Full-text bắt đúng **mã, số, tên riêng**; vector bắt **đồng nghĩa** và cách diễn đạt khác; mỗi bên trượt đúng chỗ bên kia giỏi. Điểm hai bên **không cùng thang** nên ghép theo **hạng** bằng **RRF**: `score = Σ 1 / (k + hạng)`, thường `k = 60`.
+**Tìm kiếm lai** chạy song song **full-text** và **vector** rồi ghép kết quả, vì mỗi bên trượt đúng chỗ bên kia giỏi. Điểm hai bên **không cùng thang** nên ghép theo **hạng** bằng **RRF**.
+
+```mermaid
+flowchart TD
+  Q["Câu hỏi"] --> F["Full-text: mã, tên riêng"]
+  Q --> V["Vector: đồng nghĩa"]
+  F -->|"hạng"| R["RRF: Σ 1/(k + hạng)"]
+  V -->|"hạng"| R
+  R --> T["Top 10 kết quả"]
+```
+
+**3 ý phải nói:**
+
+1. **Full-text** bắt đúng **mã, số, tên riêng**; **vector** bắt **đồng nghĩa** và cách diễn đạt khác.
+2. BM25 và cosine **khác thang**, cộng điểm là sai: dùng **RRF** `score = Σ 1 / (k + hạng)`, thường **`k = 60`**.
+3. Mỗi nhánh **lấy rộng**, **lọc quyền ở cả hai nhánh**, và chứng minh bằng **recall@k, MRR**.
 
 ## 1. Mỗi nhánh trượt ở đâu?
 
@@ -35,13 +50,6 @@ related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-
 - **Lọc quyền ở cả hai nhánh**.
 - Elasticsearch có retriever **`rrf`** với `rank_constant` mặc định 60; PostgreSQL viết hai CTE và `SUM(1.0 / (60 + r))`.
 - Đo **recall@k** và **MRR** trên câu hỏi thật trước và sau.
-
-## Tóm tắt
-
-- Full-text cho mã và tên; vector cho đồng nghĩa.
-- Điểm khác thang: ghép theo hạng với RRF.
-- `k = 60`, mỗi nhánh lấy rộng, lọc quyền cả hai nhánh.
-- Đo recall@k, MRR để chứng minh.
 
 ## Câu hỏi nối tiếp
 

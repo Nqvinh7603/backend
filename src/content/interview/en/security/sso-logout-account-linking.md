@@ -11,7 +11,21 @@ related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devi
 
 ## Short answer
 
-**SSO** (single sign-on) means logging in once at an **Identity Provider** and using many applications. The right way: a **central IdP** (Keycloak, Entra ID, Okta) with **OIDC authorization code + PKCE**, each app keeping **its own host-only session**. **Logout** must handle the app session, the global IdP session and issued tokens. **Never auto-link accounts by email alone.**
+Proper SSO is a **central IdP** (Keycloak, Entra ID, Okta) with **OIDC authorization code + PKCE**, and each app keeps **its own host-only session**, not a parent-domain cookie. **Logout** must reach the app session, the IdP session and the tokens; **never merge accounts on email alone**.
+
+```mermaid
+flowchart TD
+  U["User clicks Log out"] --> A["End app session<br/>clear cookie"]
+  A --> I["RP-initiated logout<br/>end_session_endpoint"]
+  I --> B["Back-Channel Logout<br/>logout_token to other apps"]
+  B --> T["Revoke refresh tokens"]
+```
+
+**3 points to say:**
+
+1. A **parent `Domain` cookie** makes the trust boundary too wide: a taken-over subdomain can read and overwrite the token (cookie tossing).
+2. Without ending the **IdP session** the user is logged straight back in; front-channel (iframe) breaks easily because browsers block third-party cookies.
+3. Identity is **`(iss, sub)`**, not email; merging on email is an **account takeover** path, so only link explicitly while the user is logged in.
 
 ## 1. What's wrong with SSO via a parent-domain cookie?
 
@@ -35,13 +49,6 @@ Spring Security supports `OidcClientInitiatedLogoutSuccessHandler` and `oidcLogo
 
 - Consider it only when `email_verified = true` and the provider is authoritative for that domain (GitHub doesn't return `email_verified` in userinfo; you must call its email API).
 - **Safest**: explicit linking while the user is already logged in, or confirmation via the existing method; audit it and allow unlinking.
-
-## Summary
-
-- Proper SSO: a central IdP + OIDC code + PKCE, host-only sessions per app.
-- Parent-domain cookies: too wide a trust boundary.
-- Logout: app session + IdP session + back-channel for other apps.
-- Identity is `(iss, sub)`, not email.
 
 ## Follow-up questions
 

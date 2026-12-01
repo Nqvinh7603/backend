@@ -11,7 +11,22 @@ related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-erro
 
 ## Short answer
 
-Use **Bean Validation** (`@NotBlank`, `@Size`, `@Email`…) on the DTO with **`@Valid`** in the controller to reject malformed data early and return a `400` listing the bad fields. But that's only **syntax checking**. Data-dependent rules (email not taken, referenced id exists) belong in the **service**, and uniqueness is ultimately guaranteed by a **database `UNIQUE` constraint**.
+**`@Valid`** + Bean Validation on the DTO rejects **badly shaped** data early with `400` and a list of field errors. Data-dependent rules are checked in the **service**, and uniqueness is guaranteed by the **database `UNIQUE` constraint**.
+
+```mermaid
+flowchart TD
+  R["request JSON"] --> D["@Valid DTO<br/>checks shape"]
+  D -->|"invalid"| E1["400 + field errors"]
+  D --> S["service<br/>business rules"]
+  S --> DB["DB UNIQUE<br/>source of truth"]
+  DB -->|"duplicate"| E2["409 Conflict"]
+```
+
+**3 points to say:**
+
+1. `@NotBlank`, `@Size`, `@Email` + **`@Valid`** are only **syntax checks**, returning `400` with the failing fields.
+2. Business rules (email not taken yet, referenced id exists) are checked in the **service**.
+3. `existsByEmail` still races: the **DB `UNIQUE` constraint** is the real guarantee, mapped to `409`; create/update get **two separate DTOs**.
 
 ## 1. How do you validate a DTO?
 
@@ -38,13 +53,6 @@ Two concurrent requests can both pass `existsByEmail` and both insert, so the `U
 
 - **Missing referenced ids**: `findAllById(ids)` silently drops bad ids. Take a `Set`, compare result size with input, and return `404`/`422` naming the missing ids.
 - **Passwords and BCrypt**: BCrypt only uses the first **72 bytes**. `@Size(max=72)` counts characters, not UTF-8 bytes; you need a byte-counting constraint or Argon2. Always set an upper bound to avoid DoS with huge strings.
-
-## Summary
-
-- `@Valid` + Bean Validation rejects malformed input with a 400.
-- Business rules are checked in the service.
-- Uniqueness comes from the DB's `UNIQUE`, mapped to 409.
-- Create/update: two separate DTOs.
 
 ## Follow-up questions
 

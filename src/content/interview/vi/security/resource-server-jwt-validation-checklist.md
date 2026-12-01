@@ -11,7 +11,22 @@ related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-dev
 
 ## Trả lời ngắn
 
-Tối thiểu phải kiểm: **chữ ký với thuật toán và khoá cố định phía server** (không tin `alg` trong header), **`exp`/`nbf`** với clock skew nhỏ (≤ 60 giây), **`iss`** đúng issuer, **`aud`** chứa đúng API của mình, và khoá đủ dài. **HS256 tự phát** đủ cho một API phục vụ frontend của chính mình; **nhiều service, SSO, MFA hay bên thứ ba** thì dùng **IdP** với khoá bất đối xứng công bố qua JWKS.
+Phải kiểm **chữ ký với thuật toán và khoá cố định phía server** (không tin `alg` trong header), **`exp`/`nbf`** với clock skew ≤ 60 giây, **`iss`** và **`aud`**. **HS256 tự phát** đủ cho một API + frontend của mình; **nhiều service, SSO, MFA, bên thứ ba** thì dùng **IdP** + JWKS.
+
+```mermaid
+flowchart TD
+  T["JWT tới"] --> A["Thuật toán ghim sẵn<br/>chặn alg none"]
+  A --> K["Khoá từ JWKS theo kid"]
+  K --> C["exp, nbf, skew ≤ 60s"]
+  C --> I["iss đúng, aud chứa API"]
+  I --> OK["Tạo Authentication"]
+```
+
+**3 ý phải nói:**
+
+1. **Algorithm confusion**: đổi RS256 sang HS256, ký bằng public key; chặn bằng **ghim thuật toán** (`jwsAlgorithm(RS256)`).
+2. Khoá chỉ lấy từ **JWKS của issuer tin cậy**, chọn theo `kid`; HS256 cần secret **≥ 256 bit**; thêm `JwtClaimValidator` cho `aud`.
+3. HS256: mọi bên verify đều **ký được**, lộ một service là lộ cả hệ; **IdP** giữ private key, xoay khoá theo `kid` không cần deploy.
 
 ## 1. Checklist production gồm gì?
 
@@ -38,13 +53,6 @@ Trong Spring: ghim thuật toán bằng `NimbusJwtDecoder...jwsAlgorithm(RS256)`
 | Xoay khoá | Deploy lại | Theo `kid`, không deploy |
 | MFA, SSO | Tự làm | Có sẵn (Keycloak, Auth0, Cognito) |
 | Chi phí | Thấp | Thêm một hệ phải vận hành |
-
-## Tóm tắt
-
-- Thuật toán và khoá cố định phía server; không tin `alg` header.
-- Kiểm `exp`, `nbf`, `iss`, `aud`.
-- Scope ≠ role; chọn lọc claim khi phát token.
-- Một API + frontend riêng: HS256 đủ; nhiều service/SSO: IdP.
 
 ## Câu hỏi nối tiếp
 

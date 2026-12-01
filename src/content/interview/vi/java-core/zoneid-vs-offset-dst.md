@@ -11,7 +11,19 @@ related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-sy
 
 ## Trả lời ngắn
 
-**Offset** (`+07:00`) chỉ là độ lệch so với UTC **tại một thời điểm**; **`ZoneId`** (`Europe/Paris`) là **một vùng có bộ luật** quá khứ và tương lai, gồm cả giờ mùa hè (DST). Lịch tương lai phải lưu **ZoneId**, không phải offset. **`plusDays(1)` giữ nguyên giờ trên đồng hồ**, còn **`plus(Duration.ofHours(24))` cộng đúng 24 giờ vật lý**; qua ngày chuyển DST hai kết quả lệch một giờ.
+**Offset** (`+07:00`) chỉ là độ lệch so với UTC **tại một thời điểm**; **`ZoneId`** (`Europe/Paris`) là **một vùng có bộ luật**, gồm cả DST. **`plusDays(1)` giữ giờ trên đồng hồ**, còn **cộng `Duration.ofHours(24)` là 24 giờ vật lý**; qua ngày chuyển DST hai kết quả lệch một giờ.
+
+```mermaid
+flowchart TD
+  T["2024-03-30 09:00<br/>Europe/Paris"] -->|"plusDays(1)"| D["03-31 09:00+02:00<br/>giữ giờ đồng hồ"]
+  T -->|"plus 24 giờ Duration"| H["03-31 10:00+02:00<br/>ngày đó chỉ 23 giờ"]
+```
+
+**3 ý phải nói:**
+
+1. **Offset** là **con số tại một thời điểm**; **`ZoneId`** là **bộ luật** có DST: lịch tương lai lưu **`LocalDateTime` + `ZoneId`**, sự kiện đã xảy ra lưu `Instant`.
+2. **`Period`/`plusDays`** theo lịch, giữ giờ đồng hồ; **`Duration`** theo giờ vật lý (timeout, TTL): ngày chuyển DST có **23 hoặc 25 giờ**.
+3. Giờ **gap** bị đẩy về sau, **overlap** mặc định chọn offset sớm hơn; luật tz đổi được nên **tzdata** của JDK, OS, DB phải cập nhật.
 
 ## 1. Offset khác ZoneId thế nào?
 
@@ -45,13 +57,6 @@ Chính phủ có thể đổi luật (bỏ DST, đổi offset) với thông báo
 - JVM cũ tính sai cho tới khi cập nhật JDK hoặc chạy `TZUpdater`; OS và database (PostgreSQL có tzdata riêng) cũng phải cập nhật.
 - **Sự kiện đã xảy ra** lưu bằng `Instant`: không ảnh hưởng.
 - **Lịch tương lai** lưu `LocalDateTime` + `ZoneId`: tự đúng sau khi cập nhật; lưu bằng UTC đã tính sẵn thì sai giờ địa phương.
-
-## Tóm tắt
-
-- Offset là con số; ZoneId là bộ luật.
-- Lịch tương lai: `LocalDateTime` + `ZoneId`; sự kiện quá khứ: `Instant`.
-- `Period` theo lịch, `Duration` theo giờ vật lý.
-- Ngày chuyển DST có 23 hoặc 25 giờ.
 
 ## Câu hỏi nối tiếp
 

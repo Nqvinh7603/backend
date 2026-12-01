@@ -11,7 +11,23 @@ related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, 
 
 ## Trả lời ngắn
 
-**Check-then-act** là mẫu "kiểm tra rồi hành động" (`if (!exists) insert`, `if (seats > 0) seats--`) chạy thành **hai bước tách rời**. Đồng thời thì cả hai request cùng thấy điều kiện đúng trước khi bên nào kịp hành động: tạo trùng hoặc bán quá. Sửa bằng cách để **database kiểm tra và hành động trong một thao tác nguyên tử**: unique constraint + upsert, hoặc UPDATE có điều kiện.
+**Check-then-act** (`if (!exists) insert`, `if (seats > 0) seats--`) là **hai bước tách rời**: đồng thời thì cả hai request cùng thấy điều kiện đúng, dẫn tới tạo trùng hoặc bán quá. Sửa bằng cách để **database kiểm tra và hành động trong một thao tác nguyên tử**.
+
+```mermaid
+flowchart TD
+  A["Request A và B cùng<br/>get-or-create email"] --> I["INSERT ... ON CONFLICT DO NOTHING"]
+  I --> U{"Unique constraint"}
+  U -->|"một bên thắng"| W["Tạo bản ghi"]
+  U -->|"bên còn lại"| S["Bỏ qua, không trùng"]
+  W --> R["SELECT id theo email"]
+  S --> R
+```
+
+**3 ý phải nói:**
+
+1. Check-then-act tách rời thì **race khi đồng thời**: cả hai cùng thấy "chưa có" rồi cùng INSERT.
+2. Để **DB làm nguyên tử**: **unique constraint + upsert** (`ON CONFLICT` / `ON DUPLICATE KEY`), bộ đếm thì **UPDATE có điều kiện** và xem số dòng; **unique là chốt chặn cuối**.
+3. **Không sửa được**: SELECT rồi INSERT trong `@Transactional`, `FOR UPDATE` dòng chưa tồn tại, `synchronized` trong JVM khi chạy nhiều instance.
 
 ## 1. Race xảy ra thế nào?
 
@@ -48,13 +64,6 @@ Gộp kiểm tra vào câu ghi, rồi xem số dòng bị ảnh hưởng:
 UPDATE flight SET available = available - 1
 WHERE id = ? AND available > 0;   -- 0 dòng = hết chỗ
 ```
-
-## Tóm tắt
-
-- Check-then-act tách rời thì race khi đồng thời.
-- Để DB làm nguyên tử: unique + upsert, UPDATE có điều kiện.
-- Unique constraint là chốt chặn cuối.
-- Transaction và lock trong JVM không sửa được.
 
 ## Câu hỏi nối tiếp
 

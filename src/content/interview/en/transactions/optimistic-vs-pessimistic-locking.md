@@ -11,7 +11,20 @@ related: [optimistic-locking-version-column, jpa-lock-mode-types-pessimistic-wri
 
 ## Short answer
 
-**Pessimistic locking** assumes conflicts will happen, so it **locks before reading** (`SELECT ... FOR UPDATE`) and others wait. **Optimistic locking** assumes conflicts are rare: **no lock**, just a check at write time with a `version` column; 0 affected rows means a conflict, so retry or tell the user. Low contention, or edits spanning several requests → **optimistic**; high contention on a few hot rows → **pessimistic**.
+**Pessimistic locking** assumes conflicts will happen, so it **locks before reading** (`SELECT ... FOR UPDATE`); **optimistic locking** assumes they are rare: **no lock**, just **check the `version` on write**. Choose by **how much contention** there is.
+
+```mermaid
+flowchart TD
+  Q{"Contention on the row?"} -->|"low, or across requests"| O["Optimistic<br/>check version on write"]
+  Q -->|"high, few hot rows"| P["Pessimistic<br/>SELECT ... FOR UPDATE"]
+  Q -->|"hot counter, flash sale"| U["Atomic UPDATE<br/>WHERE stock > 0"]
+```
+
+**3 points to say:**
+
+1. **Pessimistic** locks first and others wait; **optimistic** doesn't lock, and **0 rows means a conflict**, so retry or tell the user.
+2. An edit form spanning several requests can only use **optimistic** (no lock survives across HTTP); a flash sale at 1,000 req/s on one SKU can make **90% of optimistic requests fail**.
+3. **`synchronized` is no substitute**: it only locks inside one JVM; **the right boundary for correctness is the database**.
 
 ## 1. How do they differ?
 
@@ -38,13 +51,6 @@ Or pessimistic, or a queue.
 ## 3. Why not `synchronized`?
 
 It only locks **inside one JVM**. 3 instances mean 3 independent locks; plus jobs, admin tools and other services also write. **The right boundary for correctness is the database.**
-
-## Summary
-
-- Pessimistic: lock first, others wait.
-- Optimistic: no lock, check the version on write.
-- Low contention or across requests: optimistic.
-- Hot counters: a conditional atomic UPDATE.
 
 ## Follow-up questions
 

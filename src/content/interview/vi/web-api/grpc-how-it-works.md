@@ -11,7 +11,22 @@ related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]
 
 ## Trả lời ngắn
 
-**gRPC** là framework RPC: bên gọi gọi **hàm trên stub** như hàm local, còn framework lo **serialize bằng Protobuf** và gửi qua **HTTP/2**. Hợp đồng viết trong file **`.proto`**, từ đó **sinh code** client và server cho nhiều ngôn ngữ. Có **4 kiểu gọi**: unary và ba kiểu streaming. Hợp nhất cho **giao tiếp nội bộ** giữa service; API cho browser hoặc đối tác thì REST vẫn dễ hơn.
+**gRPC** cho bên gọi gọi **hàm trên stub** như hàm local; framework **serialize bằng Protobuf** và gửi qua **HTTP/2**. Hợp đồng là file **`.proto`**, từ đó sinh code client và server cho nhiều ngôn ngữ.
+
+```mermaid
+flowchart TD
+  P[".proto hợp đồng"] -->|"sinh code"| ST["stub phía client"]
+  P -->|"sinh code"| SV["service phía server"]
+  A["code gọi hàm"] --> ST
+  ST -->|"Protobuf qua HTTP/2"| SV
+  SV -->|"reply Protobuf"| ST
+```
+
+**3 ý phải nói:**
+
+1. **`.proto`** là hợp đồng, **sinh code** đa ngôn ngữ; payload nhị phân nhỏ, kiểu chặt.
+2. **4 kiểu gọi**: unary, server streaming, client streaming, bidirectional.
+3. Hợp **giao tiếp nội bộ**; browser và API công khai thì REST dễ hơn. Luôn đặt **deadline**, cần **LB L7**.
 
 ## 1. Một lời gọi đi qua những bước nào?
 
@@ -51,14 +66,6 @@ message ChargeReply  { string payment_id = 1; string status = 2; }
 - **Luôn đặt deadline**: mặc định gRPC **chờ vô hạn**.
 - **Load balancing**: kết nối HTTP/2 sống lâu, LB L4 dồn hết request vào một pod; dùng LB L7, service mesh, hoặc LB phía client.
 - **Retry**: chỉ với status tạm thời (`UNAVAILABLE`), cấu hình qua service config.
-
-## Tóm tắt
-
-- Gọi hàm trên stub; Protobuf + HTTP/2 bên dưới.
-- `.proto` là hợp đồng, sinh code đa ngôn ngữ.
-- Unary, server streaming, client streaming, bidirectional.
-- Nội bộ thì hợp; browser và API công khai thì REST.
-- Deadline bắt buộc; cần LB L7.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [generics-wildcards-pecs, java-type-erasure-limitations]
 
 ## Trả lời ngắn
 
-Generics cho phép **tham số hoá kiểu** để compiler kiểm tra lúc biên dịch: không cần cast tay, `ClassCastException` được đẩy từ runtime lên compile time, code dùng lại cho nhiều kiểu. **Generic class** khai báo kiểu ở mức class (`Box<T>`); **generic method** khai báo riêng ở method (`<T> T first(List<T>)`), compiler tự suy luận `T` mỗi lần gọi.
+Generics **tham số hoá kiểu** để compiler kiểm tra lúc biên dịch: bỏ cast tay, đẩy `ClassCastException` từ runtime lên **compile time**. **Generic class** khai báo kiểu ở mức class (`Box<T>`); **generic method** khai báo riêng ở method, compiler tự suy luận `T` mỗi lần gọi.
+
+```mermaid
+flowchart TD
+  R["Raw List chứa Object"] -->|"get rồi cast tay"| E["ClassCastException<br/>lúc runtime"]
+  G["List of String"] -->|"add(42)"| C["Lỗi compile<br/>chặn ngay"]
+  G -->|"get"| S["Ra String<br/>không cần cast"]
+```
+
+**3 ý phải nói:**
+
+1. Generics cho **an toàn kiểu lúc biên dịch**, bỏ cast tay, code dùng lại cho nhiều kiểu; bytecode gần như giống hệt nên không nhanh hơn.
+2. Kiểu là **trạng thái của object** → generic class (`Repository<T, ID>`); chỉ liên quan **một lần gọi** → generic method (`List.of`).
+3. Type parameter chỉ nhận **kiểu tham chiếu** (không `int`); `var` + `<>` thành `ArrayList<Object>`, nên ghi rõ kiểu.
 
 ## 1. Trước khi có generics thì sao?
 
@@ -59,13 +72,6 @@ Diamond chỉ suy luận được khi có **kiểu đích**.
 - Type parameter chỉ nhận **kiểu tham chiếu**: `T` không thể là `int`.
 - `<T> void print(T[] arr)` không nhận `int[]`; phải dùng `Integer[]` hoặc overload riêng.
 - API công khai nên nhận `List<T>` / `Collection<? extends T>` thay vì mảng: mảng covariant, không an toàn kiểu.
-
-## Tóm tắt
-
-- Generics = an toàn kiểu lúc biên dịch, bỏ cast tay.
-- Kiểu là trạng thái object → class; chỉ cho một lần gọi → method.
-- `var` + `<>` cho `Object`; ghi rõ kiểu.
-- Chỉ nhận kiểu tham chiếu; ưu tiên `List<T>` hơn mảng.
 
 ## Câu hỏi nối tiếp
 

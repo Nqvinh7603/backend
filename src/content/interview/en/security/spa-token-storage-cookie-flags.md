@@ -11,7 +11,21 @@ related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-wh
 
 ## Short answer
 
-The safest option is **keeping tokens out of JavaScript**: use the **BFF** (Backend for Frontend) pattern, where the backend holds tokens and the browser only has a session cookie with **`HttpOnly; Secure; SameSite=Lax`**. If the SPA must hold tokens: a **short-lived access token in memory** (a JS variable) and the **refresh token in an `HttpOnly` cookie** with a narrow `Path`. **`localStorage`** is convenient, but **any XSS can read the token**.
+The safest option is **keeping tokens out of JavaScript**: use a **BFF**, and the browser only holds a session cookie **`HttpOnly; Secure; SameSite=Lax`**. If the SPA must hold tokens: **access token in memory**, **refresh token in an `HttpOnly` cookie** with a narrow `Path`; with **`localStorage`** any XSS can read it.
+
+```mermaid
+flowchart TD
+  Q{"Can you run a BFF?"} -->|"yes"| B["BFF holds tokens<br/>browser: session cookie"]
+  Q -->|"no"| A["Access token<br/>in a JS variable"]
+  A --> R["Refresh token: HttpOnly cookie<br/>Path=/auth/refresh"]
+  X["localStorage"] -->|"avoid"| L["XSS reads it, long exposure"]
+```
+
+**3 points to say:**
+
+1. A **BFF** is best: the backend holds the tokens and JS never sees them.
+2. Cookie flags: **`HttpOnly`** (JS can't read), **`Secure`**, **`SameSite=Lax`** (reduces CSRF), the **`__Host-`** prefix (host-only, `Path=/`).
+3. **`HttpOnly` does not stop XSS**: the script can still send requests as the user, it just can't **steal** the cookie.
 
 ## 1. What does each cookie flag do?
 
@@ -43,13 +57,6 @@ response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
 ## 3. Does `HttpOnly` stop XSS?
 
 **No.** With XSS the attacker **can still call the API as the user**, even without the token. `HttpOnly` only limits the damage: the token can't be carried off and used elsewhere.
-
-## Summary
-
-- Best: a BFF, tokens never reach JS.
-- Cookies: `HttpOnly`, `Secure`, `SameSite=Lax`, the `__Host-` prefix.
-- SPA holding tokens: access token in memory, refresh token in an `HttpOnly` cookie.
-- `localStorage` exposes tokens to XSS.
 
 ## Follow-up questions
 

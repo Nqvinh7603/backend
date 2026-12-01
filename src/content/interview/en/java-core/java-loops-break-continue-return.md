@@ -11,7 +11,21 @@ related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
 
 ## Short answer
 
-**`while` checks first** (may run 0 times), **`do-while` runs at least once**, **`for` puts init, condition and step** on one line. `continue` skips the rest of this iteration, `break` leaves the nearest loop, `return` leaves the whole method, **`System.exit` stops the whole JVM**.
+**`while` checks first** (may run 0 times), **`do-while` runs at least once**, **`for` puts init, condition and step** on one line. `continue` skips the iteration, `break` leaves the nearest loop, `return` leaves the method, **`System.exit` stops the whole JVM**.
+
+```mermaid
+flowchart TD
+  C["continue"] -->|"skip the rest"| L["Next iteration"]
+  B["break"] -->|"leave nearest loop"| M["Statement after loop"]
+  R["return"] -->|"leave the method"| K["Back to caller"]
+  X["System.exit"] -->|"stop the JVM"| J["Shutdown hooks run<br/>finally does not"]
+```
+
+**3 points to say:**
+
+1. **`while`** checks first (0+ times), **`do-while`** runs at least once (retries, reading input), **`for`** when the count is known.
+2. `continue` skips the iteration (in a `for`, `i++` still runs); **`break` leaves only the nearest loop**, use `break label` or extract a method and `return` for nested loops.
+3. **`System.exit`** stops the whole JVM and `finally` does not run; never use it in service code, it bypasses graceful shutdown.
 
 ## 1. How do the three loops differ?
 
@@ -56,13 +70,6 @@ Valid, but extracting a method and using `return` usually reads better.
 | `break` | nearest loop / switch, or the label | yes |
 | `return` | current method | yes |
 | `System.exit(n)` | the whole JVM, runs shutdown hooks | no |
-
-## Summary
-
-- `while` 0+ times, `do-while` 1+ times, `for` when the count is known.
-- `continue` skips an iteration, `break` leaves the nearest loop, `return` leaves the method.
-- `break label` to leave several loops.
-- Never use `System.exit` in service code.
 
 ## Follow-up questions
 

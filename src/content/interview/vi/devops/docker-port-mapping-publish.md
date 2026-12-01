@@ -11,7 +11,21 @@ related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-f
 
 ## Trả lời ngắn
 
-Container trên mạng bridge có IP riêng, bên ngoài máy host không thấy. **Port mapping** (publish) `-p 8080:80` bảo Docker chuyển traffic tới **cổng 8080 của host** vào **cổng 80 của container**. Thứ tự luôn là **`host:container`**. `EXPOSE` trong Dockerfile **chỉ là ghi chú**, không mở gì; `-P` publish mọi cổng đã `EXPOSE` ra **cổng ngẫu nhiên** của host.
+**Port mapping** `-p 8080:80` chuyển traffic tới **cổng 8080 của host** vào **cổng 80 của container**; thứ tự luôn là **`host:container`**. `EXPOSE` trong Dockerfile **chỉ là ghi chú**, không mở gì.
+
+```mermaid
+flowchart TD
+  U["Client ngoài máy"] -->|"host-ip:8080"| H["Host, cổng 8080"]
+  H -->|"-p 8080:80"| C["Container, cổng 80"]
+  C --> A["App phải nghe 0.0.0.0"]
+  O["Container cùng network"] -->|"gọi thẳng cổng 80"| C
+```
+
+**3 ý phải nói:**
+
+1. **`-p host:container`**, mặc định bind **mọi IP** của host; `-P` publish cổng đã `EXPOSE` ra **cổng ngẫu nhiên**.
+2. Publish rồi vẫn không gọi được: thường do app nghe **`127.0.0.1`** thay vì **`0.0.0.0`** trong container.
+3. Đừng publish DB ra mọi IP (dùng `127.0.0.1:5432:5432`): **ufw không chặn** được cổng Docker publish.
 
 ## 1. Các cách viết `-p`?
 
@@ -43,13 +57,6 @@ docker run -p 5000:5000/udp app         # UDP
 | Container gọi container cùng network | `db:5432`, cổng gốc, không cần `-p` |
 | Bên ngoài host gọi vào | Cần `-p` (hoặc `--network host`) |
 | Trên Kubernetes | Không dùng `-p`; dùng Service, Ingress/Gateway |
-
-## Tóm tắt
-
-- `-p host:container`; mặc định bind mọi IP của host.
-- `EXPOSE` chỉ là tài liệu; `-P` publish cổng đã EXPOSE ra cổng ngẫu nhiên.
-- App phải nghe `0.0.0.0` trong container.
-- Đừng publish DB ra mọi IP; ufw không chặn được cổng Docker publish.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship
 
 ## Short answer
 
-Core tables: `airport` (IATA key), `flight` (auto id, two FKs to airports, times as `timestamptz`), `booking`, `passenger`, `booking_passenger`. **Seat inventory** has two models: **a counter per cabin class** (simple, allows overbooking, but one hot row) or **individual seats** (seat selection, no overbooking). Airlines usually **combine** them: sell against the counter, assign seats at check-in.
+Seat inventory has two models: a **per-class counter** (can overbook, but one hot row) or **per-seat rows** (seat selection, no overbooking). Airlines usually **combine** them: sell by counter, assign seats at check-in.
+
+```mermaid
+flowchart TD
+  S["Customer searches"] -->|"index: from, to, time"| F["flight"]
+  F --> B["Sell by class counter"]
+  B -->|"booked + q <= sell_limit"| OK["booking"]
+  OK --> C["Check-in:<br/>assign a seat"]
+```
+
+**3 points to say:**
+
+1. **Class counter** for selling, **specific seat** at check-in; overbook with a `sell_limit` above the real seat count.
+2. The condition **`booked + q <= sell_limit`** lives inside the `UPDATE`, not in a prior Java check.
+3. Flight times stored as an **instant** (`timestamptz`), zone in the airport table; the search index: **two equality columns first, departure time last**.
 
 ## 1. How do the two inventory models differ?
 
@@ -47,13 +61,6 @@ A flight spans **two time zones**. Storing local times without zones makes subtr
 ## 4. What's the flight search index?
 
 `(departure_airport, arrival_airport, departure_time)`: **two equality columns first, the time range last**. Verify with `EXPLAIN ANALYZE` on real data.
-
-## Summary
-
-- Counter per class for selling, specific seats at check-in.
-- The condition `booked + q <= sell_limit` lives inside the `UPDATE`.
-- Store flight times as instants; zones on the airport table.
-- Index: two equality columns first, departure time last.
 
 ## Follow-up questions
 

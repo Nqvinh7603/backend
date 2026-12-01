@@ -11,7 +11,22 @@ related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column]
 
 ## Trả lời ngắn
 
-**Chữ ký một mình không chống replay**: request hợp lệ bị bắt lại vẫn hợp lệ. Cần **ký cả timestamp và nonce**, từ chối timestamp lệch quá cửa sổ (ví dụ 5 phút) và nonce đã thấy trong cửa sổ đó, cộng **idempotency theo mã giao dịch** ở tầng nghiệp vụ. Xoay secret không downtime dựa trên **`key_id`** gắn vào mọi chữ ký và một giai đoạn bên kiểm **chấp nhận cả khoá cũ lẫn mới**.
+**Chữ ký một mình không chống replay**: request hợp lệ bị bắt lại vẫn hợp lệ. Phải **ký cả timestamp và nonce**, từ chối request quá cửa sổ (ví dụ 5 phút) hoặc nonce đã thấy, cộng **idempotency theo mã sự kiện**; xoay secret bằng **`kid`** và giai đoạn **chấp nhận cả khoá cũ lẫn mới**.
+
+```mermaid
+flowchart TD
+  R["Webhook tới"] --> T{"Timestamp lệch ≤ 5 phút?"}
+  T -->|"có"| S{"HMAC đúng với khoá kid?"}
+  S -->|"có"| N{"SETNX nonce mới?"}
+  N -->|"có"| P["Xử lý, event_id UNIQUE"]
+  T -->|"không"| X["Từ chối"]
+```
+
+**3 ý phải nói:**
+
+1. Chữ ký lo **toàn vẹn**, timestamp + nonce lo **độ tươi**, idempotency (`processed_events`) lo **tác dụng nghiệp vụ**; bên gửi retry nên idempotency luôn bắt buộc.
+2. **Kiểm chữ ký trước rồi mới ghi nonce**, TTL nonce ≥ cửa sổ timestamp.
+3. Xoay khoá: nạp **cả `k1`, `k2`**, bên ký chuyển sang `kid=k2`, chờ hết dữ liệu ký bằng `k1` rồi gỡ; **mỗi đối tác một secret**.
 
 ## 1. Kiểm request đến thế nào?
 
@@ -40,13 +55,6 @@ if (!Boolean.TRUE.equals(fresh)) throw conflict();
 ## 3. Khoá mã hoá dữ liệu thì xoay thế nào?
 
 Envelope encryption: xoay KEK **chỉ cần mã hoá lại DEK**. Ciphertext cũ mang `keyId` nên vẫn giải mã được; re-encrypt dần bằng job nền.
-
-## Tóm tắt
-
-- Chữ ký: toàn vẹn; timestamp + nonce: độ tươi; idempotency: tác dụng nghiệp vụ.
-- Kiểm chữ ký trước, rồi mới ghi nonce.
-- Xoay khoá: `kid` + giai đoạn chấp nhận cả hai khoá.
-- Mỗi đối tác một secret riêng.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]
 
 ## Trả lời ngắn
 
-**`SELECT ... FOR UPDATE SKIP LOCKED`** khoá các dòng thoả điều kiện nhưng **bỏ qua dòng đang bị transaction khác khoá**, thay vì chờ. Nhờ vậy **nhiều worker** cùng lấy việc từ một bảng mà không giẫm chân nhau: hàng đợi job, outbox relay, tự xếp ghế trống. Có trên PostgreSQL 9.5+ và MySQL 8.0+.
+**`SELECT ... FOR UPDATE SKIP LOCKED`** khoá các dòng thoả điều kiện nhưng **bỏ qua dòng đang bị khoá** thay vì chờ, nên **nhiều worker** cùng lấy việc từ một bảng mà không giẫm chân nhau. Có trên PostgreSQL 9.5+ và MySQL 8.0+.
+
+```mermaid
+flowchart TD
+  J["Bảng job PENDING"] --> W1["Worker 1: FOR UPDATE<br/>SKIP LOCKED LIMIT 10"]
+  J --> W2["Worker 2: cùng câu"]
+  W1 -->|"khoá 10 job đầu"| A["Xử lý job 1–10"]
+  W2 -->|"bỏ qua dòng đã khoá"| B["Xử lý job 11–20"]
+```
+
+**3 ý phải nói:**
+
+1. Hợp cho **hàng đợi job, outbox relay, xếp ghế trống**: worker khác nhận việc khác thay vì đứng chờ.
+2. Kết quả **cố ý không đầy đủ**: không dùng để đếm hay kiểm "còn chỗ không"; cần **index** hợp `WHERE` + `ORDER BY`, và không FIFO tuyệt đối.
+3. Job lâu: **nhận việc rồi commit ngay** (`PROCESSING`, `locked_until`), xử lý ngoài transaction; muốn báo lỗi ngay thì dùng **`NOWAIT`**.
 
 ## 1. Một worker lấy việc thế nào?
 
@@ -46,13 +60,6 @@ Nhận việc rồi **commit ngay**, xử lý ngoài transaction:
 ## 4. `NOWAIT` khác gì?
 
 `NOWAIT` **báo lỗi ngay** nếu dòng bị khoá; hợp khi muốn fail fast cho người dùng. `SKIP LOCKED` thì lặng lẽ bỏ qua.
-
-## Tóm tắt
-
-- `SKIP LOCKED`: khoá dòng trống, bỏ qua dòng đang bị khoá.
-- Hợp cho hàng đợi job, outbox, xếp ghế.
-- Không dùng để đếm hay kiểm tra tồn tại.
-- Job lâu: nhận việc, commit, xử lý ngoài transaction.
 
 ## Câu hỏi nối tiếp
 

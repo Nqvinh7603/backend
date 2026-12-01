@@ -11,7 +11,22 @@ related: [spring-data-pagination-pageable, slow-search-pagination-large-table, j
 
 ## Short answer
 
-A **query method** (`findByStatusAndPriceBetween`) is built by Spring Data from the method name and suits fixed queries. A **`Specification`** is a piece of a condition written with the Criteria API and **combined at runtime** with `and`/`or`, which suits search screens with many optional filters without writing 2^n methods.
+A **query method** (`findByStatusAndPriceBetween`) is built from the method name and fits fixed queries. A **`Specification`** is a Criteria API predicate piece **combined at runtime** with `and`/`or`, fitting search screens with many optional filters without writing 2^n methods.
+
+```mermaid
+flowchart TD
+  F["form: price, brand, tag"] --> S["each filter<br/>one Specification"]
+  S --> N{"Parameter empty?"}
+  N -->|"yes"| X["return null: skip it"]
+  N -->|"no"| W["combine and, or<br/>at runtime"]
+  W --> Q["repo.findAll spec, pageable"]
+```
+
+**3 points to say:**
+
+1. **Query methods** for fixed queries, **`@Query`** for explicit JPQL, **`Specification`** for dynamic filters; return **`null`** to skip a condition.
+2. **OR within a group, AND between groups**: `(price A OR price B) AND brand IN (...)`.
+3. Filtering on a child table with a join causes **duplicate rows and wrong totals**; use an **`EXISTS`** subquery instead of `distinct`.
 
 ## 1. How do the three ways of declaring a query differ?
 
@@ -52,13 +67,6 @@ Common mistakes: AND everything (nothing matches), OR everything (too much match
 
 - **Quick fix**: `query.distinct(true)`.
 - **Better fix**: an **`EXISTS`** subquery, which doesn't multiply rows.
-
-## Summary
-
-- Query methods for fixed queries; `@Query` for explicit JPQL; Specifications for dynamic filters.
-- A Specification returns `null` to drop a condition.
-- OR within a group, AND between groups.
-- Filtering on a child table: use `EXISTS` instead of a join.
 
 ## Follow-up questions
 

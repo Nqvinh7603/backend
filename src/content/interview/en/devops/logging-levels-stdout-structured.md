@@ -11,7 +11,22 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 
 ## Short answer
 
-**ERROR** is a failure needing a human, **WARN** is an anomaly that was handled but deserves attention, **INFO** is an important business event, **DEBUG** is for diagnosis and off in production. In containers, log to **stdout/stderr** because the container filesystem is ephemeral and the runtime already collects stdout for agents. **Structured logging** writes each line as **JSON with fixed fields**, so machines can filter without regexes.
+**ERROR** is a failure that needs a human, **WARN** is an anomaly already handled, **INFO** is an important business event, **DEBUG** is for diagnosis and off in production. In a container, log to **stdout** as **JSON with fixed fields**.
+
+```mermaid
+flowchart TD
+  Q["What happened?"] -->|"needs a human"| E["ERROR"]
+  Q -->|"anomaly, handled"| W["WARN"]
+  Q -->|"business event"| I["INFO"]
+  Q -->|"diagnostic detail"| D["DEBUG, off in prod"]
+  Q -->|"client sent bad data, 4xx"| N["Not an ERROR"]
+```
+
+**3 points to say:**
+
+1. **ERROR only when a human must act**; client errors (4xx) are not ERRORs; log an exception **once**, where it is handled.
+2. Containers log to **stdout/stderr**: the container filesystem is temporary and the runtime already collects stdout for the **agent**.
+3. **Structured logging**: each line is JSON with fixed fields plus **traceId**; use **placeholders**, exception as the last argument.
 
 ## 1. When is each level used?
 
@@ -42,13 +57,6 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 log.info("order {} created", id);              // placeholder, no string concatenation
 log.error("payment failed for {}", id, ex);    // exception as the last argument → stack trace
 ```
-
-## Summary
-
-- ERROR needs a human; client mistakes aren't ERROR.
-- Containers: log to stdout, an agent collects it.
-- JSON with fixed fields, including traceId.
-- Placeholders, exception as the last argument.
 
 ## Follow-up questions
 

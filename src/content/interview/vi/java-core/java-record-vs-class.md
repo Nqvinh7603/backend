@@ -11,7 +11,22 @@ related: [sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
 
 ## Trả lời ngắn
 
-**Record** (Java 16) là class **mang dữ liệu bất biến**: khai báo component một lần, compiler sinh field `private final`, constructor, accessor `name()`, `equals`/`hashCode`/`toString`. Record ngầm `final`, không thêm instance field được. **Không nên làm JPA entity**, nhưng **rất hợp làm DTO và projection**.
+**Record** (Java 16) là class **mang dữ liệu bất biến**: khai báo component một lần, compiler sinh phần còn lại. **Không nên làm JPA entity**, nhưng **rất hợp làm DTO và projection**.
+
+```mermaid
+flowchart TD
+  R["record Money(amount, currency)"] --> F["field private final"]
+  R --> C["canonical constructor<br/>accessor amount()"]
+  R --> Q["equals, hashCode, toString"]
+  R -->|"dùng làm"| D["DTO, projection, value object"]
+  R -.->|"không làm"| J["JPA entity"]
+```
+
+**3 ý phải nói:**
+
+1. Compiler sinh **field `private final`**, canonical constructor, accessor `x()` (không có `get`) và **`equals`/`hashCode`/`toString`** theo mọi component.
+2. Record luôn **`final`**, không thêm instance field; chỉ **bất biến nông**: copy collection bằng `List.copyOf` trong compact constructor.
+3. **Không làm JPA entity** (Hibernate cần no-arg constructor, proxy, trạng thái đổi); dùng cho **DTO, projection, `@Embeddable`**.
 
 ## 1. Record sinh sẵn những gì?
 
@@ -51,13 +66,6 @@ public record Money(BigDecimal amount, String currency) {
 - **DTO projection**: `select new com.acme.OrderSummary(o.id, o.total) from Order o`, hoặc projection của Spring Data.
 - **`@Embeddable`**: Hibernate 6.2+ hỗ trợ record embeddable; value object như `Money`.
 - **Khác**: kết quả JDBC (`JdbcClient`, `RowMapper`), request/response DTO, message Kafka, key của map/cache.
-
-## Tóm tắt
-
-- Record = dữ liệu bất biến, ít code, `equals` đúng sẵn.
-- Luôn `final`, không thêm instance field, accessor là `x()`.
-- Không làm entity; làm DTO, projection, value object.
-- Chỉ bất biến nông: copy collection trong compact constructor.
 
 ## Câu hỏi nối tiếp
 

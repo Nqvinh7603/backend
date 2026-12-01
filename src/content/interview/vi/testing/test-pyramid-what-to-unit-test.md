@@ -11,7 +11,20 @@ related: [mock-stub-spy-mockito, testcontainers-vs-h2-integration-tests, test-co
 
 ## Trả lời ngắn
 
-**Test pyramid** (tháp kiểm thử): **nhiều unit test** (nhanh, rẻ, khoanh lỗi chính xác), **ít hơn integration test** (kiểm dây nối thật với DB, HTTP, message broker), **rất ít end-to-end** (chậm, dễ flaky). Unit test đáng viết cho **logic có nhánh**, tính toán, quy tắc nghiệp vụ. Method chỉ chuyển dữ liệu từ controller sang repository thì unit test toàn mock gần như không bắt được bug: integration test có giá trị hơn.
+**Test pyramid**: **nhiều unit test** (nhanh, khoanh lỗi chính xác), **ít hơn integration test** (dây nối thật), **rất ít end-to-end** (chậm, dễ flaky). Unit test đáng viết cho **logic có nhánh**; method chỉ chuyển dữ liệu thì integration test có giá trị hơn.
+
+```mermaid
+flowchart TD
+  E["E2E: rất ít<br/>chậm, dễ flaky"] --> I["Integration: ít hơn<br/>DB, HTTP thật"]
+  I --> U["Unit: nhiều nhất<br/>nhanh, rẻ"]
+  X["SDK thanh toán, RestTemplate"] -->|"không mock trực tiếp"| W["Bọc sau interface<br/>WireMock, contract test"]
+```
+
+**3 ý phải nói:**
+
+1. **Nhiều unit, ít integration, rất ít E2E**.
+2. Unit test cho **logic có nhánh** (tính giá, quy tắc nghiệp vụ); dây nối (query, mapping) thì **integration test**.
+3. **Không mock thứ bạn không sở hữu**: bọc sau interface; adapter ngoài test bằng **WireMock** hoặc contract test.
 
 ## 1. Cái gì nên unit test, cái gì nên integration test?
 
@@ -35,13 +48,6 @@ Dấu hiệu unit test vô ích: **test "gương"** (`when(repo.find).thenReturn
 ## 3. TDD áp dụng ở đâu?
 
 Viết test fail → code tối thiểu cho pass → refactor. Hiệu quả nhất với **logic nghiệp vụ** và khi **sửa bug** (test tái hiện trước). Không bắt buộc cho mọi dòng code.
-
-## Tóm tắt
-
-- Nhiều unit, ít integration, rất ít E2E.
-- Unit test cho logic có nhánh; dây nối thì integration test.
-- Không mock thứ bạn không sở hữu: bọc sau interface.
-- Adapter ngoài test bằng WireMock hoặc contract test.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfa
 
 ## Trả lời ngắn
 
-Collection đặt phần tử theo giá trị **lúc chèn**: bucket theo `hashCode` với `HashMap`, vị trí trong cây theo `compareTo` với `TreeSet`. Sửa field tham gia hash hoặc so sánh làm phần tử **"lạc chỗ"**: `get`/`contains` trả `null`/`false`, `remove` không xoá được, phần tử vẫn chiếm bộ nhớ, **dễ thành memory leak**. **Không có exception nào báo lỗi.**
+Vị trí phần tử **chốt lúc chèn** theo `hashCode` (`HashMap`) hoặc `compareTo` (`TreeSet`). Sửa field dùng để băm hay so sánh thì phần tử **lạc chỗ**, và **không có exception nào báo**.
+
+```mermaid
+flowchart TD
+  P["put(key 'A')"] --> BA["entry ở bucket của 'A'"]
+  S["sửa key thành 'B'"] --> G["get(key) tìm ở bucket của 'B'"]
+  G --> N["không thấy → null"]
+  BA -.-> L["entry kẹt lại: memory leak"]
+```
+
+**3 ý phải nói:**
+
+1. `get`/`contains` ra **`null`/`false`**, `remove` không xoá được.
+2. Entry vẫn nằm trong map, chiếm bộ nhớ: **memory leak**.
+3. Key phải **bất biến** (`String`, `record`); cần đổi thì **remove → sửa → put**.
 
 ## 1. Hỏng trông thế nào?
 
@@ -49,13 +63,6 @@ Cây đỏ-đen giả định **thứ tự giữa các node không đổi**. S�
 - `Set` báo **không chứa** phần tử vừa thêm.
 - `remove` trả `false` không rõ lý do.
 - Heap dump có nhiều entry với key "giống nhau".
-
-## Tóm tắt
-
-- Vị trí phần tử chốt lúc chèn theo hash/compare.
-- Sửa field dùng trong hash/compare: phần tử lạc chỗ, không exception.
-- Hậu quả: `get` null, `remove` hỏng, memory leak.
-- Key phải bất biến; cần đổi thì remove → sửa → put.
 
 ## Câu hỏi nối tiếp
 

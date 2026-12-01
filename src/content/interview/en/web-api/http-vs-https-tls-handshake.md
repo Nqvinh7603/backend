@@ -11,7 +11,24 @@ related: [what-happens-when-calling-https-url, l4-vs-l7-load-balancer]
 
 ## Short answer
 
-**HTTPS is HTTP over TLS**: the same request/response semantics, but data is **encrypted**, **integrity-protected**, and the server is **authenticated by a certificate**. The TLS handshake agrees on algorithms, verifies the certificate and derives a **symmetric session key**; TLS 1.3 takes just **1 RTT** (one round trip). HTTP sends plaintext, so anyone on the path can read and modify it.
+**HTTPS is HTTP over TLS**: the same request/response, but data is **encrypted**, **integrity-protected**, and the server is **authenticated by a certificate**. A TLS 1.3 handshake costs just **1 RTT**, then a **symmetric session key** is used.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: ClientHello, key share, SNI
+  S->>C: ServerHello, certificate, Finished
+  Note over C: verify certificate, derive session key
+  C->>S: Finished + encrypted HTTP request
+  S->>C: encrypted HTTP response
+```
+
+**3 points to say:**
+
+1. HTTP sends **plaintext** that anyone on the path can read and modify; TLS adds **encryption, integrity, server authentication**.
+2. TLS 1.3: **1 RTT**, ECDHE for **forward secrecy**; the main cost is the **handshake**, not encryption.
+3. When TLS ends at the load balancer, the app configures **forwarded headers** and **trusts only its own proxy**.
 
 ## 1. What does the TLS 1.3 handshake involve?
 
@@ -35,13 +52,6 @@ The LB/ingress holds the certificate, decrypts, and forwards HTTP to the app:
 - The app sees scheme `http` and the LB's IP, so it must trust **`X-Forwarded-Proto`, `X-Forwarded-For`**. Spring Boot: `server.forward-headers-strategy=framework` (from Boot 4.2, `server.request.header.forwarded.strategy`). Without it, redirects go to `http://` and `Secure` cookies break.
 - **Trust those headers only from known proxies**, so clients can't spoof IPs.
 - The LB → app hop is plaintext; for sensitive data or zero trust, re-encrypt or use **mTLS** (service mesh).
-
-## Summary
-
-- HTTPS = HTTP + TLS: encryption, integrity, server authentication.
-- TLS 1.3: 1 RTT, ECDHE, forward secrecy.
-- The main cost is the handshake, not the encryption.
-- TLS at the LB: configure forwarded headers, trust only proxies.
 
 ## Follow-up questions
 

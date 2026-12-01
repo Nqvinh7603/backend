@@ -11,7 +11,21 @@ related: [java-static-vs-instance-members, java-object-initialization-order]
 
 ## Short answer
 
-A **class** is **a blueprint** (a data type: fields + methods); an **object** is **a concrete instance** of a class, living on the heap with its own state. A **constructor** is a special block of code that **runs when an object is created with `new`**: it has the class's name, no return type, and isn't inherited. If a class declares no constructor, the compiler **adds a no-argument default constructor**.
+A **class** is a **blueprint** (fields + methods); an **object** is **one concrete instance** on the heap with its own state. A **constructor** runs **when you create an object with `new`**: same name as the class, no return type, not inherited.
+
+```mermaid
+flowchart TD
+  C["Class: blueprint"] -->|"new"| K["Constructor runs"]
+  K --> O1["Object 1 on heap"]
+  K --> O2["Object 2 on heap"]
+  C -->|"no constructor declared"| D["Compiler adds<br/>default constructor"]
+```
+
+**3 points to say:**
+
+1. **Class = blueprint**; **object = an instance** on the heap, each with its own state.
+2. Constructor: **same name as the class, no return type, not inherited**; chain with `this(...)`, call the parent with `super(...)`.
+3. With no constructor declared, the compiler adds a **default constructor**; declare one with parameters and **it is gone**.
 
 ## 1. How does a constructor differ from a regular method?
 
@@ -52,13 +66,6 @@ class User {
 - The Spring container creating beans.
 
 Every class inherits from `Object`: `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
-
-## Summary
-
-- Class = blueprint; object = an instance on the heap.
-- Constructor: class name, no return type, not inherited.
-- Declaring a constructor with parameters removes the default one.
-- Java 25: statements allowed before `super(...)`/`this(...)`.
 
 ## Follow-up questions
 

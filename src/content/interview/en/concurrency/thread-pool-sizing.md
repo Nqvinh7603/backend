@@ -11,7 +11,22 @@ related: [executorservice-thread-pool-basics, java-virtual-threads, process-vs-t
 
 ## Short answer
 
-**CPU-heavy work**: about **the number of cores** (N or N+1). **Mostly I/O-waiting work**: `N × (1 + wait time / compute time)`, or by **Little's Law**: threads ≈ throughput × latency. That number is only **a starting point**: cap it by **the resources behind it** (DB connection pool, partner rate limits) and tune with load tests. Always use **a bounded queue** and an explicit **rejection policy**.
+**CPU-heavy work**: about **the core count**; **I/O-bound work**: use **Little's Law**, threads ≈ throughput × latency. That number is only a **starting point**: cap it by the **resources behind it** and tune with load tests.
+
+```mermaid
+flowchart TD
+  K{"Kind of work?"} -->|"CPU-heavy"| C["≈ core count, N or N+1"]
+  K -->|"waits on I/O"| L["Little's Law<br/>throughput × latency"]
+  L --> X["Cap by DB pool,<br/>partner rate limit"]
+  C --> T["Load test, measure, tune"]
+  X --> T
+```
+
+**3 points to say:**
+
+1. Example: **200 req/s × 50 ms = 10** busy threads, plus 50% headroom is 15; but with only **10 Hikari connections**, thread 11 onward just waits.
+2. Avoid `newFixedThreadPool`/`newCachedThreadPool`: use a **bounded queue** + an explicit **rejection policy**, and separate **bulkheads** per kind of work.
+3. In containers, watch for **CFS throttling**: low average CPU but p99 spikes in bursts.
 
 ## 1. A worked example?
 
@@ -44,13 +59,6 @@ new ThreadPoolExecutor(16, 32, 60, SECONDS,
 - **Bulkheads**: separate pools per kind of work, so one slow dependency can't take every thread.
 - **Measure**: active count, queue size, time waiting in the queue, rejections; alert on them.
 - **Java 21, I/O-bound**: consider virtual threads, limiting concurrency with a `Semaphore` instead of thread count.
-
-## Summary
-
-- CPU-bound: ~cores. I/O-bound: Little's Law.
-- Cap by the resources behind it (DB pool, rate limits).
-- No unbounded factories; a bounded queue + rejection policy.
-- Containers: watch out for CFS throttling.
 
 ## Follow-up questions
 

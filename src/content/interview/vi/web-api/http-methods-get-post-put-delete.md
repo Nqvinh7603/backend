@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-co
 
 ## Trả lời ngắn
 
-**GET** đọc, **POST** tạo mới hoặc kích hoạt xử lý, **PUT** thay thế toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn method **theo ngữ nghĩa**, vì cache, proxy, retry và browser đều dựa vào nó: tìm kiếm dùng GET với query param để cache và bookmark được; thao tác có side effect như tạo job export phải là POST.
+**GET** đọc, **POST** tạo mới hoặc kích hoạt xử lý, **PUT** thay toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn method **theo ngữ nghĩa**, vì cache, proxy, retry và browser đều dựa vào nó.
+
+```mermaid
+flowchart TD
+  Q{"thao tác làm gì?"} -->|"đọc, tìm kiếm"| G["GET + query param"]
+  Q -->|"tạo, chạy job"| P["POST"]
+  Q -->|"thay toàn bộ"| U["PUT"]
+  Q -->|"sửa vài field"| PA["PATCH"]
+  Q -->|"xoá"| D["DELETE"]
+```
+
+**3 ý phải nói:**
+
+1. **GET, PUT, DELETE idempotent**; POST thì không.
+2. Tìm kiếm dùng **GET + query param** để cache, bookmark được; chỉ sang POST khi bộ lọc quá phức tạp hoặc URL quá dài.
+3. Có **side effect** (như tạo job export) thì **không bao giờ dùng GET**.
 
 ## 1. Mỗi method có tính chất gì?
 
@@ -40,13 +55,6 @@ RFC 9110 nói body của GET **không có ngữ nghĩa**; nhiều proxy, CDN, cl
 ## 4. Vì sao không dùng GET để tạo job?
 
 GET bị coi là safe: **crawler, prefetch của browser, link preview, retry tự động của proxy** đều có thể gọi lại. `GET /reports/export` sẽ tạo job trùng mỗi lần ai đó mở link. Dùng `POST /exports` trả `202 Accepted`.
-
-## Tóm tắt
-
-- GET đọc, POST tạo/hành động, PUT thay, PATCH sửa một phần, DELETE xoá.
-- GET, PUT, DELETE idempotent; POST không.
-- Tìm kiếm: GET + query param.
-- Có side effect: không bao giờ GET.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [microservice-boundaries-database-per-service, strangler-fig-monolith-m
 
 ## Trả lời ngắn
 
-**Monolith** là một ứng dụng deploy một khối, gọi nhau bằng method call, dùng chung một transaction. **Microservices** chia thành service nhỏ **deploy độc lập**, mỗi service **sở hữu dữ liệu riêng**, gọi nhau qua mạng. Tách khi **nhiều đội cần deploy độc lập** hoặc các phần **cần scale khác nhau**, không phải vì "hiện đại hơn".
+**Monolith** deploy một khối, gọi nhau bằng method call, chung một transaction; **microservices** chia thành service **deploy độc lập**, mỗi service **sở hữu dữ liệu riêng**, gọi nhau qua mạng. Tách khi **nhiều đội cần deploy độc lập** hoặc các phần **cần scale khác nhau**, không phải vì "hiện đại hơn".
+
+```mermaid
+flowchart TD
+  S["Dự án mới"] --> M["Modular monolith"]
+  M --> Q["Có lý do đo được?"]
+  Q -->|"nhiều đội chờ deploy"| T["Tách theo ranh giới đội"]
+  Q -->|"một phần tải khác hẳn"| X["Tách phần đó, scale riêng"]
+  Q -->|"chưa đo được"| O["Đo, tối ưu trước"]
+```
+
+**3 ý phải nói:**
+
+1. Microservices đổi **độ phức tạp trong code** lấy **độ phức tạp phân tán**: mạng chậm và lỗi, dữ liệu trễ, debug qua nhiều service.
+2. Lý do tách trước hết là **tổ chức** (luật Conway, nhiều đội) rồi mới tới **scale khác nhau**; bắt đầu bằng **modular monolith**.
+3. Tránh **distributed monolith**: phải **deploy nhiều service cùng lúc** là dấu hiệu rõ nhất.
 
 ## 1. Hai kiểu khác nhau ở đâu?
 
@@ -54,13 +69,6 @@ Sửa: **gộp** các service luôn đổi cùng nhau, chuyển giao tiếp sang
 | Nhiều đội cùng sửa một codebase, chờ nhau deploy | Tách theo ranh giới đội |
 | Một phần có tải khác hẳn (ngày sale chỉ order, payment nóng) | Tách phần đó, scale riêng |
 | Monolith chậm nhưng chưa đo được nút thắt | Đo và tối ưu trước, chưa tách |
-
-## Tóm tắt
-
-- Microservices là lựa chọn tổ chức nhiều hơn kỹ thuật.
-- Đổi đơn giản trong code lấy phức tạp phân tán.
-- Bắt đầu modular monolith, tách khi có số liệu.
-- Tránh distributed monolith: phải deploy cùng nhau là dấu hiệu rõ nhất.
 
 ## Câu hỏi nối tiếp
 

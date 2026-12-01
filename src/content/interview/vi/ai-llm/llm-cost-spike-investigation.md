@@ -11,7 +11,21 @@ related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regre
 
 ## Trả lời ngắn
 
-Tách token theo **feature, model và phiên bản prompt**, rồi xem **phân phối token vào mỗi request**, không chỉ tổng. Nguyên nhân hay gặp là **ngữ cảnh phình**: lịch sử hội thoại nhét nguyên vào mỗi lượt, RAG lấy quá nhiều đoạn, agent lặp tool. Phòng lần sau bằng metric token có nhãn **`feature`** và **`prompt_version`**, **cảnh báo theo ngân sách ngày**, và trace có token theo từng span.
+Tách token theo **feature, model, phiên bản prompt**, rồi xem **phân phối token vào mỗi request**, không chỉ tổng. Thủ phạm hay gặp là **ngữ cảnh phình** và **agent lặp tool**.
+
+```mermaid
+flowchart TD
+  A["Token theo feature × model"] --> B["p50/p95 token vào<br/>mỗi request"]
+  B --> C["Số lượt tool<br/>mỗi request"]
+  C --> D["So theo prompt_version"]
+  D --> E["Tỉ lệ cache đọc"]
+```
+
+**3 ý phải nói:**
+
+1. Nguyên nhân thường là **lịch sử nhét nguyên**, **RAG lấy quá nhiều đoạn**, **agent lặp tool** (token tăng gần như bình phương theo số lượt).
+2. Đo **token vào và ra riêng** bằng advisor **bọc ngoài** vòng tool, gắn nhãn `feature` và `prompt_version`.
+3. Phòng lần sau: **cảnh báo theo ngân sách ngày**, prompt **quay lui bằng cấu hình**, giới hạn lượt tool và độ dài lịch sử.
 
 ## 1. Điều tra theo thứ tự nào?
 
@@ -38,13 +52,6 @@ meters.counter("llm.tokens", tags.and("type", "output")).increment(u.getCompleti
 - Cảnh báo **"feature X vượt 150% trung bình 7 ngày"** bắt lỗi nhanh hơn hoá đơn cuối tháng.
 - Prompt **bật tắt bằng cấu hình** để quay về bản cũ trong vài phút.
 - **Giới hạn số lượt tool** và **độ dài lịch sử** gửi đi.
-
-## Tóm tắt
-
-- Tách theo feature, model, prompt_version; xem phân phối, không chỉ tổng.
-- Thủ phạm thường là ngữ cảnh phình và agent lặp tool.
-- Đo vào/ra riêng bằng advisor bọc ngoài.
-- Cảnh báo theo ngân sách, prompt quay lui được.
 
 ## Câu hỏi nối tiếp
 

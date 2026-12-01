@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, 
 
 ## Short answer
 
-Going from ~3.6 hours to **~22 minutes of downtime per month** means **no single point of failure left** and every incident detected and mitigated **within minutes**. In order: measure where downtime comes from, add redundancy at every layer, deploy safely, isolate dependency failures, monitor against SLOs.
+Going from ~3.6 hours to **~22 minutes of downtime per month** means **no single point of failure left** and every incident detected and mitigated **within minutes**.
+
+```mermaid
+flowchart TD
+  A["Measure downtime sources"] --> B["Remove single points of failure"]
+  B --> C["Safe deploys, fast rollback"]
+  C --> D["Isolate dependencies"]
+  D --> E["Alert on SLOs"]
+```
+
+**3 points to say:**
+
+1. **Measure first**: does downtime come from deploys, dependencies or infrastructure? If deploys cause it, **more servers won't help**.
+2. Remove **single points of failure**: ≥ 3 instances across 2–3 AZs, **automatic DB failover**; canary deploys, **rollback under 5 minutes**.
+3. Isolate dependencies (timeouts, circuit breakers), **alert on SLO/burn rate**, cut **MTTR**, use the error budget to pace releases.
 
 ## 1. Where does today's downtime come from?
 
@@ -43,13 +57,6 @@ target 99.95% → error budget 0.05% ≈ 22 minutes/month
 
 - Each extra nine usually **raises cost significantly**: doubled infrastructure, multi-AZ, on-call.
 - Ask: which **flows** does the business need at 99.95% (payments? or the admin pages too?).
-
-## Summary
-
-- Measure first: is downtime from deploys, dependencies or infrastructure?
-- Remove single points of failure: multiple instances, multiple AZs, automatic DB failover.
-- Safe deploys and rollback in under 5 minutes.
-- Isolate dependencies, alert on SLOs, use the error budget to pace releases.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [elasticsearch-reindex-analyzer-shard-count, elasticsearch-bool-filter-
 
 ## Short answer
 
-**No dual writes** from the application. Use an **outbox** in the same transaction or **CDC** (Debezium reading WAL/binlog into Kafka), write to ES **idempotently** with `_id` = primary key and `version_type=external` using the row version, plus a **reconciliation job** and a **full reindex** path from the DB. ES is only **a copy for searching**; decisions that must be exact are still checked in the DB.
+**No dual writes** from the app: use an **outbox** or **CDC**, write to ES **idempotently** with `_id` = primary key and an **external version**, plus **reconciliation** and a **full reindex** path. ES is only a **search copy**.
+
+```mermaid
+flowchart TD
+  D["PostgreSQL / MySQL"] -->|"outbox or CDC"| K["Kafka, key = id"]
+  K --> W["Consumer writes ES<br/>external version"]
+  W --> E["Elasticsearch"]
+  J["Reconciliation job"] -.-> E
+```
+
+**3 points to say:**
+
+1. **No dual write**: use an **outbox** in the same transaction or **CDC** (Debezium reading WAL/binlog).
+2. **Kafka key = id** keeps ordering; ES writes with **`version_type=external`**, idempotent.
+3. **Periodic reconciliation** + full reindex from the DB; **ES filters, the DB decides**.
 
 ## 1. Why do dual writes break?
 
@@ -40,14 +54,6 @@ App ── tx ──▶ DB (business tables + outbox)
 ## 4. Should constantly changing data go into ES?
 
 A room's per-day availability changes with every booking: putting it in ES means **constant reindexing that still lags by seconds**. Index coarse data to **narrow candidates**, and do the final check in the DB.
-
-## Summary
-
-- No dual writes; use an outbox or CDC.
-- Kafka key = id to keep order.
-- ES writes with external versions, idempotent.
-- Periodic reconciliation + the ability to fully reindex.
-- ES filters; the DB decides.
 
 ## Follow-up questions
 

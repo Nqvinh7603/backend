@@ -11,7 +11,21 @@ related: [static-factory-vs-builder, strategy-pattern-spring]
 
 ## Trả lời ngắn
 
-**Factory Method**: lớp cha định nghĩa một method tạo object, **lớp con override để quyết định tạo một sản phẩm cụ thể**; dựa trên **kế thừa**. **Abstract Factory**: một object cung cấp **nhiều method tạo ra một họ sản phẩm đi cùng nhau** (button + checkbox cùng theme, connection + statement cùng một DB); dựa trên **composition**. Trong Spring, hay gặp nhất là một **simple factory** chọn implementation theo key.
+**Factory Method**: lớp con override một method tạo để quyết định **một sản phẩm** (dựa trên kế thừa). **Abstract Factory**: một object tạo **cả một họ sản phẩm đi cùng nhau** (dựa trên composition). Trong Spring hay gặp nhất là **simple factory chọn implementation theo key**.
+
+```mermaid
+flowchart TD
+  L["Spring inject list Impl"] --> F["Map key → Impl<br/>validate lúc startup"]
+  R["Request kèm key"] --> F
+  F -->|"có key"| I["Impl tương ứng"]
+  F -->|"không có key"| E["Ném exception, fail fast"]
+```
+
+**3 ý phải nói:**
+
+1. **Factory Method**: một sản phẩm, **lớp con quyết định** tạo gì.
+2. **Abstract Factory**: **một họ sản phẩm** đi cùng nhau (button + checkbox cùng theme, connection + statement cùng một DB).
+3. Factory theo key: **fail fast**, không `default` im lặng; Spring dựng map từ `List<Impl>`, **validate lúc startup**.
 
 ## 1. Hai pattern trông thế nào?
 
@@ -52,13 +66,6 @@ PaymentGateway of(String type) {
 - **`default` trả gateway mặc định**: lỗi dữ liệu (typo `"MOMO "`, loại mới) bị nuốt âm thầm, **tiền đi nhầm cổng**. Fail fast: ném `IllegalArgumentException` kèm giá trị nhận được.
 - **Dùng `enum` thay `String`** để compiler kiểm tra; switch expression trên enum/sealed bỏ `default` để compiler báo thiếu case.
 - **Thêm loại phải sửa factory** (vi phạm OCP). Spring: tiêm `List<PaymentGateway>` rồi dựng `Map<PaymentMethod, PaymentGateway>`, **kiểm tra trùng key lúc khởi động**.
-
-## Tóm tắt
-
-- Factory Method: một sản phẩm, lớp con quyết định.
-- Abstract Factory: một họ sản phẩm đi cùng nhau.
-- Factory theo key: fail fast, không `default` im lặng.
-- Spring: dựng map từ `List<Impl>`, validate lúc startup.
 
 ## Câu hỏi nối tiếp
 

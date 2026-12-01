@@ -11,7 +11,20 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-
 
 ## Short answer
 
-**A stack is LIFO** (last in, first out): call stacks, undo, DFS, bracket matching. **A queue is FIFO** (first in, first out): BFS, job queues, buffers. In Java, use **`ArrayDeque`** for both: faster than `Stack` (which extends `Vector`, with every method `synchronized`) and faster than `LinkedList` thanks to its **circular array**.
+A **stack is LIFO** (last in, first out), a **queue is FIFO** (first in, first out). In Java use **`ArrayDeque`** for both: faster than `Stack` (every method `synchronized`) and than `LinkedList` thanks to its **circular array**.
+
+```mermaid
+flowchart TD
+  X["java.util.Stack<br/>extends Vector"] -->|"replace with"| D["ArrayDeque<br/>circular array"]
+  D -->|"push / pop at head"| S["Stack LIFO<br/>undo, DFS, brackets"]
+  D -->|"offer tail, poll head"| Q["Queue FIFO<br/>BFS, jobs, buffer"]
+```
+
+**3 points to say:**
+
+1. **Stack LIFO** (call stack, undo, DFS, bracket matching); **queue FIFO** (BFS, job queues, buffers).
+2. Use **`ArrayDeque`** for both, not **`Stack`** or **`LinkedList`**.
+3. **`offer`/`poll`/`peek`** return a special value, **`add`/`remove`/`element`** throw; a queue from two stacks is **amortized O(1)**.
 
 ## 1. How do you use `ArrayDeque` as a stack and a queue?
 
@@ -47,13 +60,6 @@ queue.poll();         // 1
 - Stack `in` for pushes, stack `out` for pops.
 - When `out` is empty, **pour all of `in` into `out`** (reversing the order).
 - Each element moves exactly once: every operation is **amortized O(1)**, with a single O(n) worst case.
-
-## Summary
-
-- Stack LIFO, queue FIFO.
-- Use `ArrayDeque` for both, not `Stack` or `LinkedList`.
-- `offer`/`poll`/`peek` return special values; `add`/`remove`/`element` throw.
-- A queue from two stacks: amortized O(1).
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]
 
 ## Short answer
 
-An entity's `equals/hashCode` must be **stable across every state** (new, managed, detached) and **with proxies**. Two safe options: base them on an immutable, unique **business key** (email, ISBN), or on the **id** with a **constant** `hashCode` per class and an `equals` that treats id-less entities as different. Don't use Lombok's `@Data`/`@EqualsAndHashCode` on entities.
+An entity's `equals/hashCode` must be **stable across every state** (new, managed, detached) and **with proxies**. Base it on an immutable **business key**, or on the **id** with `hashCode` returning a **constant**; don't use Lombok `@Data`.
+
+```mermaid
+flowchart TD
+  Q1{"Id is a UUID set<br/>in the constructor?"} -->|"yes"| A["use id for both"]
+  Q1 -->|"no"| Q2{"Immutable, unique<br/>business key?"}
+  Q2 -->|"yes"| B["equals by business key"]
+  Q2 -->|"no"| C["equals by id<br/>constant hashCode"]
+```
+
+**3 points to say:**
+
+1. A `hashCode` based on an id **generated at persist** makes the entity **"vanish"** from a `HashSet` after saving, because the id changes from `null`.
+2. Use **`instanceof`** instead of `getClass()` and **getters** instead of fields, because a **proxy** is a subclass with unloaded fields.
+3. **No Lombok `@Data`/`@EqualsAndHashCode`** on entities: it uses every field, lazy associations included.
 
 ## 1. What's wrong with using the id directly?
 
@@ -43,13 +57,6 @@ A constant `hashCode` puts every entity in one bucket, but entity collections ar
 
 - **They trigger lazy loading**: `LazyInitializationException` or N+1.
 - **Infinite recursion** with bidirectional relations.
-
-## Summary
-
-- Must be stable across new, managed, detached and proxies.
-- An immutable business key, or the id + a constant `hashCode`.
-- Use `instanceof` and getters because of proxies.
-- No Lombok `@Data` on entities.
 
 ## Follow-up questions
 

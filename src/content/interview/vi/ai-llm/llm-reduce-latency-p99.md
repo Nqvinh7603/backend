@@ -11,7 +11,22 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybr
 
 ## Trả lời ngắn
 
-**Độ trễ ≈ thời gian tới token đầu + số token ra × thời gian mỗi token.** Token ra **sinh tuần tự**, nên **giảm token ra** là đòn bẩy rõ nhất (yêu cầu ngắn, giới hạn token, schema gọn). Sau đó: **stream** để chữ đầu tới sớm, **cache prompt** để giảm thời gian tới token đầu với prompt dài, **bớt token vào**, và **model nhỏ hơn** cho tác vụ hẹp nếu chất lượng vẫn đạt.
+**Độ trễ ≈ thời gian tới token đầu + số token ra × thời gian mỗi token.** Token ra **sinh tuần tự**, nên **giảm token ra** là đòn bẩy rõ nhất.
+
+```mermaid
+flowchart TD
+  A["p99 cao"] --> B["Tách token đầu<br/>và thời gian sinh"]
+  B -->|"sinh lâu"| C["Giảm token ra, stream"]
+  B -->|"token đầu lâu"| D["Cache prompt,<br/>bớt token vào"]
+  C --> E["Vẫn trên 30 s?"]
+  E -->|"có"| F["Chuyển job async"]
+```
+
+**3 ý phải nói:**
+
+1. **Giảm token ra** (yêu cầu ngắn, giới hạn token, schema gọn): 1.000 token ở 50 token/s là **20 s**.
+2. **Stream** cho chữ đầu tới sớm (tổng không đổi), **cache prompt** và **bớt token vào**; **model nhỏ hơn** chỉ khi đo chất lượng vẫn đạt.
+3. p99 thường do **vài output rất dài** và **vòng gọi tool cộng dồn**; tác vụ **trên 30 s** thì làm **async**.
 
 ## 1. Có những đòn bẩy nào?
 
@@ -33,13 +48,6 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybr
 ## 3. Tác vụ vẫn quá lâu?
 
 - Tác vụ **trên 30 s**: đừng ép xuống, chuyển thành **job bất đồng bộ** (202 + poll hoặc webhook).
-
-## Tóm tắt
-
-- Độ trễ chủ yếu do số token ra.
-- Giảm token ra, stream, cache prompt, bớt token vào.
-- Model nhỏ hơn chỉ khi đo chất lượng vẫn đạt.
-- Trên 30 s thì làm async.
 
 ## Câu hỏi nối tiếp
 

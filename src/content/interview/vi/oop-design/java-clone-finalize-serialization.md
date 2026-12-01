@@ -11,7 +11,19 @@ related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pa
 
 ## Trả lời ngắn
 
-Cả ba đều **tạo hoặc huỷ object ngoài constructor** với hợp đồng mong manh. **`clone()`** mặc định là shallow copy, `Cloneable` là marker interface kỳ quặc, không hợp với field `final`. **`finalize()`** không biết khi nào chạy, có thể không bao giờ chạy, làm chậm GC, đã **deprecated for removal** (Java 18, [JEP 421](https://openjdk.org/jeps/421)). **Java serialization** là bề mặt tấn công lớn và gắn chặt format với cấu trúc class. Thay bằng **copy constructor/factory**, **try-with-resources/`Cleaner`**, và **JSON/Protobuf**.
+Cả ba đều **tạo hoặc huỷ object đi vòng qua constructor** với hợp đồng mong manh. Thay bằng **copy constructor/factory**, **try-with-resources/`Cleaner`** và **JSON/Protobuf**.
+
+| Cơ chế | Vấn đề chính |
+|---|---|
+| `clone()` | mặc định shallow copy, `Cloneable` là marker kỳ quặc, không hợp field `final` |
+| `finalize()` | không biết khi nào chạy, có thể không bao giờ chạy, làm chậm GC |
+| Java serialization | bề mặt tấn công lớn, format gắn chặt cấu trúc class |
+
+**3 ý phải nói:**
+
+1. `clone()` nông → dùng **copy constructor/factory** hoặc **object bất biến**.
+2. `finalize()` đã **deprecated for removal** (Java 18, JEP 421) → **try-with-resources**, `Cleaner`.
+3. Java serialization nguy hiểm → **JSON, Protobuf**; cả ba đều **đi vòng qua constructor** nên bỏ qua invariant.
 
 ## 1. `clone()` có vấn đề gì?
 
@@ -41,13 +53,6 @@ Cả ba đều **tạo hoặc huỷ object ngoài constructor** với hợp đ�
 | `clone()` | copy constructor/factory, object bất biến |
 | `finalize()` | try-with-resources, `Cleaner` |
 | Java serialization | JSON, Protobuf, Avro |
-
-## Tóm tắt
-
-- Cả ba đi vòng qua constructor, hợp đồng mong manh.
-- `clone()` nông; dùng copy factory hoặc bất biến.
-- `finalize()` không đảm bảo chạy; dùng try-with-resources.
-- Java serialization nguy hiểm; dùng JSON/Protobuf.
 
 ## Câu hỏi nối tiếp
 

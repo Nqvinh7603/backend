@@ -11,7 +11,21 @@ related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals,
 
 ## Trả lời ngắn
 
-`String` **bất biến** để **dùng chung an toàn trong string pool**, **thread-safe không cần khoá**, **cache được `hashCode`** (quan trọng khi làm key `HashMap`), và để giá trị nhạy cảm (tên file, URL, class name) không bị sửa ngầm sau khi đã kiểm tra. `new String("abc")` tạo **tối đa 2 object**: literal trong pool và một object mới trên heap.
+`String` **bất biến** để **dùng chung an toàn trong string pool**, **thread-safe**, **cache được `hashCode`** và an toàn cho giá trị đã kiểm tra. `new String("abc")` tạo **tối đa 2 object**.
+
+```mermaid
+flowchart TD
+  L["s1, s2 = literal 'abc'"] --> P["'abc' trong pool"]
+  N["new String('abc')"] -->|"lần đầu, nếu chưa có"| P
+  N -->|"mỗi lần chạy"| H["object mới trên heap"]
+  H -->|"intern()"| P
+```
+
+**3 ý phải nói:**
+
+1. Bất biến để **dùng chung trong pool**, **thread-safe** không cần khoá, **cache `hashCode`** (key `HashMap` rẻ), và tên file/URL không bị sửa sau khi kiểm tra.
+2. `new String("abc")` tạo **tối đa 2 object**: literal trong pool (lần đầu) và **object mới trên heap** (mỗi lần chạy).
+3. Mọi method "sửa" (`replace`, `substring`, `+`) **trả object mới**; class `final`, mảng bên trong `private final`.
 
 ## 1. String pool là gì?
 
@@ -58,13 +72,6 @@ Nên là tối đa 2, và từ lần chạy thứ hai chỉ còn 1.
 String t = s1;
 s1 = s1 + "d";   // tạo object mới "abcd", t vẫn là "abc"
 ```
-
-## Tóm tắt
-
-- Bất biến → dùng chung pool, thread-safe, cache hash, an toàn.
-- Literal giống nhau = cùng object; `new String` = object mới.
-- `new String("abc")`: tối đa 2 object.
-- "Sửa" chuỗi luôn tạo chuỗi mới.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,19 @@ related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-ex
 
 ## Short answer
 
-The three only share a name. **`final`** is a keyword: no reassignment, no overriding, no subclassing. **`finally`** is the block after `try` that runs whether or not an exception occurs, used for cleanup. **`finalize()`** is an old method the GC called before reclaiming an object, **deprecated since Java 9 and marked for removal since Java 18**.
+The three only share a name: **`final`** is a keyword that blocks reassignment / overriding / inheritance, **`finally`** is the cleanup block after `try`, **`finalize()`** is an old method the GC calls, **deprecated since Java 9, for removal since Java 18**.
+
+| | What it is | Remember |
+|---|---|---|
+| `final` | keyword | locks the reference only, the object is not immutable |
+| `finally` | block after `try` | always runs, except `System.exit`, a killed JVM, a hung thread |
+| `finalize()` | method called by GC | deprecated; use try-with-resources, `Cleaner` |
+
+**3 points to say:**
+
+1. **`final`** locks only the **reference**: a `final List` still accepts `add`; to block changes use `List.copyOf`.
+2. **`finally`** runs even when `try` returns; **never `return`/`throw` in `finally`**, it overrides the result and swallows the original exception.
+3. **`finalize`** was dropped because its timing is unknown and it slows GC; replace it with **try-with-resources** or **`Cleaner`**.
 
 ## 1. What does `final` lock?
 
@@ -55,13 +67,6 @@ Don't `return` or `throw` inside `finally`: it overrides the return value and **
 - **`java.lang.ref.Cleaner`**: a safety net when callers forget `close()`.
 
 `finalize` was dropped because its timing is not guaranteed, it slows the GC (objects must go through the finalizer queue), and it can "resurrect" objects.
-
-## Summary
-
-- `final`: locks reassignment / overriding / subclassing; doesn't make objects immutable.
-- `finally`: always runs unless the JVM stops or the thread hangs.
-- No `return`/`throw` inside `finally`.
-- `finalize` is deprecated; use try-with-resources or `Cleaner`.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [mock-stub-spy-mockito, testcontainers-vs-h2-integration-tests, test-co
 
 ## Short answer
 
-The **test pyramid**: **many unit tests** (fast, cheap, pinpoint failures), **fewer integration tests** (check the real wiring with the DB, HTTP, message brokers), **very few end-to-end tests** (slow, often flaky). Unit tests pay off for **logic with branches**, calculations and business rules. A method that just passes data from controller to repository gains almost nothing from an all-mocks unit test: an integration test is worth more.
+**Test pyramid**: **many unit tests** (fast, pinpoint failures), **fewer integration tests** (real wiring), **very few end-to-end** (slow, flaky). Unit tests pay off for **branching logic**; for a method that only moves data, an integration test is worth more.
+
+```mermaid
+flowchart TD
+  E["E2E: very few<br/>slow, flaky"] --> I["Integration: fewer<br/>real DB, HTTP"]
+  I --> U["Unit: the most<br/>fast, cheap"]
+  X["Payment SDK, RestTemplate"] -->|"don't mock directly"| W["Wrap behind interface<br/>WireMock, contract test"]
+```
+
+**3 points to say:**
+
+1. **Many unit, fewer integration, very few E2E**.
+2. Unit tests for **branching logic** (pricing, business rules); wiring (queries, mapping) gets **integration tests**.
+3. **Don't mock what you don't own**: wrap it behind an interface; test external adapters with **WireMock** or contract tests.
 
 ## 1. What deserves a unit test, and what an integration test?
 
@@ -35,13 +48,6 @@ Signs of a useless unit test: a **"mirror" test** (`when(repo.find).thenReturn(x
 ## 3. Where does TDD fit?
 
 Write a failing test → minimal code to pass → refactor. It works best for **business logic** and **bug fixes** (reproducing test first). It isn't mandatory for every line.
-
-## Summary
-
-- Many unit, fewer integration, very few E2E.
-- Unit tests for branching logic; wiring gets integration tests.
-- Don't mock what you don't own: wrap it behind an interface.
-- Outbound adapters: WireMock or contract tests.
 
 ## Follow-up questions
 

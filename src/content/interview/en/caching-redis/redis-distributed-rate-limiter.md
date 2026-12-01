@@ -11,7 +11,23 @@ related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latenc
 
 ## Short answer
 
-Keep limit state in **Redis** and update it with **one atomic Lua script** (token bucket or sliding window counter), never `GET` then `SET`, since two gateways reading the same value both let the request through. **Shard by the limit key** on Redis Cluster, set **very short timeouts**, and decide **fail-open or fail-closed** when Redis errors. At large scale or across regions, combine **local counting** in each gateway with periodic syncing.
+Keep the limit state in **Redis**, update it with **one atomic Lua script** (token bucket or sliding window counter), **shard by limit key**, use a **very short timeout**, and decide **fail-open or fail-closed** when Redis fails.
+
+```mermaid
+flowchart TD
+  G["Gateway gets request"] --> L["Atomic Lua on Redis"]
+  L -->|"tokens left"| OK["Allow"]
+  L -->|"no tokens"| NO["Reject"]
+  G -->|"Redis over 5–10 ms"| F{"Sensitive endpoint?"}
+  F -->|"yes: fail-closed"| NO
+  F -->|"no: fail-open"| LC["Local limiter"]
+```
+
+**3 points to say:**
+
+1. **No `GET` then `SET`**: two gateways reading the same value both let the request through; use **one atomic Lua script**.
+2. 200K req/s: **Redis Cluster** sharded on `rl:{apiKey}`, pipelining, and big tenants fetch a **batch of tokens** instead of asking per request.
+3. **5–10 ms timeout**; login/OTP **fail closed**, normal APIs fail open; multiple regions get **their own quota each**.
 
 ## 1. What does a Lua token bucket look like?
 
@@ -49,14 +65,6 @@ One Redis node handles about 100K+ small Lua calls per second, so you need **a m
 ## 4. What about multiple regions?
 
 Calling Redis across regions adds **50–150 ms**: unacceptable. Each region keeps its own limit (**quota split by traffic share**), synced asynchronously, accepting a slight overshoot for a few seconds.
-
-## Summary
-
-- State in Redis, updated by one atomic Lua script.
-- Shard by limit key; pipeline; token batches for big tenants.
-- Short timeouts; fail-open or fail-closed per endpoint.
-- A local limiter as a fallback.
-- Multiple regions: a quota per region.
 
 ## Follow-up questions
 

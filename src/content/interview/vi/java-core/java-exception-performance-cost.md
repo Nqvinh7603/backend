@@ -11,7 +11,21 @@ related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-
 
 ## Trả lời ngắn
 
-Có, nhưng **phần đắt là tạo exception, không phải khối `try`**: constructor gọi `fillInStackTrace()` để duyệt cả call stack, mà stack Spring thường sâu 100–200 frame. Chi phí chỉ thành vấn đề khi **dùng exception cho luồng bình thường trên đường nóng** (hot path). Tối ưu: không throw cho trường hợp dự kiến; exception nghiệp vụ tần suất cao thì tắt stack trace.
+Có, nhưng **phần đắt là tạo exception, không phải khối `try`**: constructor gọi `fillInStackTrace()` để duyệt cả call stack (stack Spring thường sâu 100–200 frame). Chỉ thành vấn đề khi **dùng exception cho luồng bình thường trên hot path**.
+
+```mermaid
+flowchart TD
+  T["Khối try không ném"] -->|"gần như miễn phí"| F["Không cần lo"]
+  N["new Exception"] -->|"fillInStackTrace"| S["Chụp 100–200 frame"]
+  S --> U["Unwind tới catch"]
+  U --> L["Log stack trace<br/>thường đắt nhất"]
+```
+
+**3 ý phải nói:**
+
+1. Đắt ở lúc **tạo** (chụp stack trace) và lúc **log**; khối `try` không ném thì gần như miễn phí.
+2. Đừng dùng exception cho **luồng bình thường trên hot path**: kiểm tra trước, trả `Optional` hoặc **kiểu kết quả**.
+3. Lỗi nghiệp vụ tần suất cao: **tắt stack trace** bằng `super(msg, null, false, false)`; NPE không stack trace là do **`OmitStackTraceInFastThrow`**.
 
 ## 1. Tiền tốn vào đâu?
 
@@ -49,13 +63,6 @@ Chỉ dùng cho **lỗi nghiệp vụ đã hiểu rõ**. Lỗi kỹ thuật cầ
 ## 4. Vì sao log production đôi khi chỉ có `NullPointerException` trống trơn?
 
 Cờ **`-XX:+OmitStackTraceInFastThrow`** (bật mặc định): exception JVM tự ném (như NPE) lặp lại nhiều lần ở cùng một chỗ sẽ được thay bằng instance dựng sẵn, không có stack trace. Tìm log **lần đầu** xuất hiện, hoặc tắt cờ khi điều tra.
-
-## Tóm tắt
-
-- Đắt ở lúc tạo (chụp stack trace) và lúc log, không ở `try`.
-- Đừng dùng exception cho luồng bình thường trên đường nóng.
-- Lỗi nghiệp vụ tần suất cao: tắt stack trace, hoặc trả kiểu kết quả.
-- NPE không stack trace là do `OmitStackTraceInFastThrow`.
 
 ## Câu hỏi nối tiếp
 

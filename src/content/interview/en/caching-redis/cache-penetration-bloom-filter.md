@@ -11,7 +11,22 @@ related: [cache-avalanche-breakdown, redis-distributed-rate-limiter]
 
 ## Short answer
 
-**Cache penetration** is when requests ask for **keys that don't exist** (negative ids, random ids from probing bots): the cache has nothing to return, so **every request hits the DB**. Two main fixes: **cache the "doesn't exist" result** with a short TTL, or put a **Bloom filter** in front to reject keys that definitely don't exist.
+**Penetration** is when requests ask for **keys that don't exist** (negative ids, random ids from a bot probing): the cache has nothing to return, so **every request goes to the DB**. Fix it by **caching the "not found" result** with a short TTL, or by putting a **Bloom filter** in front.
+
+```mermaid
+flowchart TD
+  R["Request by id"] --> V["Validate the input"]
+  V --> B{"Bloom filter?"}
+  B -->|"definitely not"| N["Return not found"]
+  B -->|"maybe present"| C["Cache, DB on miss"]
+  C -->|"not in DB"| S["Cache null, short TTL"]
+```
+
+**3 points to say:**
+
+1. **Cache null** (a sentinel) with a short 30–60 second TTL; remember to **delete the sentinel on insert** of that record.
+2. **Bloom filter**: "no" is certain, "yes" only means maybe; 1% false positives ≈ **9.6 bits per element**.
+3. **Validate the input first**: a malformed id is rejected right away, never touching cache or DB.
 
 ## 1. How do you cache null results?
 
@@ -50,14 +65,6 @@ return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 4. **Cache the result** briefly.
 
 The check **doesn't guarantee uniqueness**: the DB's unique constraint is the real gate at signup.
-
-## Summary
-
-- Penetration: missing keys, every request hits the DB.
-- Cache nulls with a short TTL; delete the sentinel on insert.
-- Bloom filter: "no" is certain, "yes" is maybe.
-- 1% false positives ≈ 9.6 bits per element.
-- Validate input first.
 
 ## Follow-up questions
 

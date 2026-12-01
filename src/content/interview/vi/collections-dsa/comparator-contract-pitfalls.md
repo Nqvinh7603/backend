@@ -11,7 +11,23 @@ related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashma
 
 ## Trả lời ngắn
 
-Comparator phải là **thứ tự toàn phần nhất quán**: đối xứng về dấu, bắc cầu, cùng kết quả mỗi lần gọi. **`(a, b) -> a - b` tràn số** khi hai giá trị lớn và trái dấu. TimSort phát hiện vi phạm và ném **`IllegalArgumentException: Comparison method violates its general contract!`**. `TreeSet`/`TreeMap` coi **`compare == 0` là trùng**, nên comparator chỉ so một field sẽ âm thầm "nuốt" phần tử.
+Comparator phải là **thứ tự toàn phần nhất quán**: đối xứng về dấu, bắc cầu, ổn định. **`a - b` tràn số**, TimSort gặp vi phạm thì ném **`Comparison method violates its general contract!`**, còn `TreeSet` coi **`compare == 0` là trùng**.
+
+```mermaid
+flowchart TD
+  B["Comparator sai"] --> O["a - b tràn số"]
+  B --> T["Không bắc cầu<br/>hoặc không ổn định"]
+  O --> X["TimSort ném<br/>IllegalArgumentException"]
+  T --> X
+  B --> Z["Chỉ so một field"]
+  Z -->|"compare == 0"| S["TreeSet nuốt phần tử"]
+```
+
+**3 ý phải nói:**
+
+1. Không dùng **`(a, b) -> a - b`** (tràn số khi giá trị lớn, trái dấu); dùng **`Integer.compare`**, **`Comparator.comparing`**.
+2. Comparator phải **đối xứng, bắc cầu, ổn định**; vi phạm thì **TimSort** ném lỗi contract, thường chỉ thỉnh thoảng.
+3. **`TreeSet`/`TreeMap`** coi **`compare == 0` là trùng**: thêm **khoá phụ duy nhất** để không mất phần tử.
 
 ## 1. `a - b` sai ở đâu?
 
@@ -46,13 +62,6 @@ set.size();   // 1 (compare == 0 nên coi là trùng)
 ```
 
 `TreeSet` **không gọi `equals`**. Sửa bằng khoá phụ duy nhất: `.thenComparing(Employee::id)`.
-
-## Tóm tắt
-
-- Không dùng `a - b`; dùng `Integer.compare`, `Comparator.comparing`.
-- Comparator phải đối xứng, bắc cầu, ổn định.
-- TimSort ném lỗi contract khi gặp vi phạm.
-- `TreeSet`/`TreeMap` coi `compare == 0` là trùng; thêm khoá phụ duy nhất.
 
 ## Câu hỏi nối tiếp
 

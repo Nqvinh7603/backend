@@ -11,7 +11,24 @@ related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-p
 
 ## Short answer
 
-The model **runs nothing**: it only returns a **proposal to call a tool** (tool name + arguments). **Your application code** decides whether to run it, runs it, sends the result back to the model, and loops until the model finishes answering. An **agent** is that loop with many self-directed steps.
+The model **executes nothing**: it only returns a **tool-call proposal** (name + arguments). **Your application code** decides whether to run it, runs it, sends the result back, and loops until the model finishes answering.
+
+```mermaid
+sequenceDiagram
+  participant A as Application
+  participant M as Model
+  A->>M: Question + tool definitions
+  M-->>A: Proposed tool_calls
+  A->>A: Check permissions, run tool
+  A->>M: Tool result
+  M-->>A: Final answer
+```
+
+**3 points to say:**
+
+1. The model only returns **`tool_calls`**; the **application** is the one calling APIs. An **agent** is that loop with many self-chosen steps.
+2. **Tool descriptions** decide which tool the model picks and how it fills the arguments.
+3. **Permissions, argument checks, idempotency, audit** all live in the tool code, not in the prompt.
 
 ## 1. What does the application send to the model?
 
@@ -53,13 +70,6 @@ The model only proposes, so **every control lives in the tool code**:
 - **Validate arguments** as if they came from the Internet.
 - **Idempotency** for tools with side effects (refunds, emails).
 - **Audit** every call.
-
-## Summary
-
-- The model only returns `tool_calls`; the application runs the tool.
-- The loop: send tools → model proposes → app checks and runs → send the result → repeat.
-- The tool description decides which tool the model picks.
-- Permissions, argument validation, idempotency and audit all live in the tool code.
 
 ## Follow-up questions
 

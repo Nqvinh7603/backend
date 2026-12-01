@@ -11,7 +11,22 @@ related: [cache-aside-pattern, cache-invalidation-delete-vs-update, redis-counte
 
 ## Short answer
 
-**Read-through**: the cache loads from the DB on a miss itself; the app only talks to the cache. **Write-through**: write the cache and the DB **synchronously**, returning only when both are done. **Write-back** (write-behind): **write only the cache**, and the DB is updated asynchronously in batches later. **Write-around**: write straight to the DB, **skipping the cache**, and let the next read load it.
+**Read-through**: the cache loads from the DB itself on a miss. **Write-through**: write cache and DB **synchronously**. **Write-back**: **write only the cache**, the DB is updated in batches later. **Write-around**: write straight to the DB, **skipping the cache**.
+
+```mermaid
+flowchart TD
+  Q{"Very heavy writes,<br/>can lose a little?"} -->|"yes"| WB["Write-back"]
+  Q -->|"no"| R{"Read right after write?"}
+  R -->|"always"| WT["Write-through"]
+  R -->|"rarely"| WA["Write-around"]
+  R -->|"sometimes, the default"| CA["Cache-aside, delete key"]
+```
+
+**3 points to say:**
+
+1. **Write-through** writes both synchronously: the cache is always fresh but **write latency is high**; **write-around** skips the cache, so a read right after the write misses.
+2. **Write-back** batches writes (like/view counters, analytics) but **can lose data** if the cache dies before it flushes.
+3. With Redis the default is **cache-aside**; choose by **read/write ratio** and **how much data loss you can tolerate**.
 
 ## 1. How do the strategies compare?
 
@@ -38,14 +53,6 @@ The cost:
 ## 4. Does write-through keep cache and DB always in sync?
 
 **No.** If the DB write succeeds and the cache write fails (or vice versa), they diverge: the two writes aren't in one transaction. That's why many teams default to **cache-aside + delete key + TTL**.
-
-## Summary
-
-- Read-through: the cache loads itself. Write-through: both written synchronously.
-- Write-back: cache only, batched flushes; can lose data.
-- Write-around: skip the cache on write.
-- With Redis, cache-aside is the default.
-- Choose by read/write ratio and tolerance for data loss.
 
 ## Follow-up questions
 

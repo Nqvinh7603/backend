@@ -11,7 +11,22 @@ related: [java-primitive-types-and-default-values, java-double-equals-vs-equals,
 
 ## Short answer
 
-**Wrappers** (`Integer`, `Long`, `Double`...) box primitives into objects so they work with collections and generics and can represent `null`. **Autoboxing** is the compiler inserting `Integer.valueOf(x)`; **unboxing** inserts `x.intValue()`. `Integer.valueOf` **caches -128 to 127**, so `128 == 128` compares two different objects and gives `false`. Compare wrapper values with **`equals`**.
+**Autoboxing** means the compiler inserts `Integer.valueOf(x)`, and `valueOf` **caches -128 to 127**. So `128 == 128` compares **two different objects** and gives `false`; compare wrapper values with **`equals`**.
+
+```mermaid
+flowchart TD
+  A["Integer c = 128"] -->|"autoboxing"| V["Integer.valueOf(128)"]
+  V -->|"within -128..127"| K["cached object"]
+  V -->|"outside range"| N["new object each time"]
+  N -->|"c == d"| F["false: compares identity"]
+  N -->|"c.equals(d)"| T["true: compares value"]
+```
+
+**3 points to say:**
+
+1. **Autoboxing** = `Integer.valueOf(x)`; **unboxing** = `x.intValue()`; unboxing `null` **throws NPE** (common with `Map.get`, `Integer` entity fields).
+2. `Integer`/`Long`/`Short`/`Byte` **cache -128..127**; `==` on wrappers **compares identity**, so compare values with **`equals`**.
+3. An `Integer` is about 16 bytes, an `int` just 4: for large numeric data use **primitive arrays, `IntStream`**, and avoid `Long sum += i` in loops.
 
 ## 1. Why is 127 `true` but 128 `false`?
 
@@ -49,14 +64,6 @@ int x = m.get("missing");   // NullPointerException when unboxing null
 | `Character` | 0..127 |
 | `Boolean` | `TRUE`, `FALSE` |
 | `Double`, `Float` | None |
-
-## Summary
-
-- Autoboxing = `valueOf`; unboxing = `xxxValue()`.
-- `Integer` caches -128..127; `==` outside that range gives `false`.
-- Compare wrappers with `equals`.
-- Unboxing `null` throws NPE.
-- Large numeric data: primitive arrays, `IntStream`.
 
 ## Follow-up questions
 

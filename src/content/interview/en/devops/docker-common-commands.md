@@ -11,7 +11,21 @@ related: [docker-image-container-registry, dockerfile-basics-instructions, docke
 
 ## Short answer
 
-Group them by lifecycle: **images** (`build`, `pull`, `push`, `images`), **containers** (`run`, `ps`, `stop`, `rm`), **inspecting and debugging** (`logs`, `exec`, `inspect`, `stats`), **cleaning up** (`system df`, `prune`), and **several containers** with `docker compose`. The interviewer wants to hear that you can **diagnose a failing container**, not just recite command names.
+Group the commands by lifecycle: **image** (`build`, `pull`, `push`), **container** (`run`, `ps`, `stop`, `rm`), **debugging** (`logs`, `inspect`, `exec`, `stats`), **cleanup** (`system df`, `prune`). The interviewer wants to hear that you can **diagnose a failing container**.
+
+```mermaid
+flowchart TD
+  A["docker ps -a<br/>alive? exit code?"] --> B["docker logs<br/>output before death?"]
+  B --> C["docker inspect<br/>env, mounts, OOMKilled"]
+  C --> D["docker exec -it sh<br/>look inside"]
+  D --> E["docker stats<br/>CPU, RAM vs limit"]
+```
+
+**3 points to say:**
+
+1. Run a container: `docker run -d -p 8080:8080 -e ... --name order <image>`; images go through `build`, `tag`, `push`, `pull`.
+2. Debug in order **`ps -a` → `logs` → `inspect` → `exec` → `stats`**, and read the **exit code** (137 is SIGKILL).
+3. Cleanup: check `system df` first, `prune` selectively; **`--volumes` also deletes DB data**.
 
 ## 1. Working with images?
 
@@ -53,13 +67,6 @@ docker image prune          # remove "dangling" (untagged) images
 docker system prune         # + stopped containers, unused networks, build cache
 docker volume prune         # only unused anonymous volumes; -a also removes named ones
 ```
-
-## Summary
-
-- Images: `build`, `tag`, `push`, `pull`.
-- Containers: `run -d -p -e --name`, `ps`, `stop`, `rm`.
-- Debugging: `logs`, `inspect`, `exec`, `stats`, read the exit code.
-- Cleanup: `system df` first, selective `prune`; be careful with volumes.
 
 ## Follow-up questions
 

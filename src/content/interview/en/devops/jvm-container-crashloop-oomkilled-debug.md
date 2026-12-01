@@ -11,7 +11,22 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Short answer
 
-**CrashLoopBackOff** only says the container keeps dying and the kubelet is **waiting longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. **Exit 137** means death by SIGKILL: usually **OOMKilled** because RSS exceeded the memory limit, or still running after `terminationGracePeriodSeconds`. A failing liveness probe makes the kubelet send **SIGTERM** first: a JVM that shuts down cleanly exits **143**, and it only becomes 137 if the grace period runs out. Start with `kubectl describe pod` and `kubectl logs --previous`.
+**CrashLoopBackOff** only says the container keeps dying and the kubelet **waits longer and longer** before restarting it; the cause is in the **exit code and the previous run's logs**. Start with `kubectl describe pod` and `kubectl logs --previous`.
+
+```mermaid
+flowchart TD
+  A["kubectl describe pod<br/>Last State, Exit Code"] --> B{"Exit code?"}
+  B -->|"1 + stack trace"| C["Config, Secret, DB error"]
+  B -->|"137 + OOMKilled"| D["RSS over memory limit"]
+  B -->|"143 + probe failed"| E["Liveness too strict"]
+  A --> L["kubectl logs --previous"]
+```
+
+**3 points to say:**
+
+1. CrashLoopBackOff is a **symptom**; read the **exit code**, **events** and **`--previous`** logs.
+2. **137 = SIGKILL**: OOMKilled or past the grace period; a failed liveness probe sends **SIGTERM first**, and a clean shutdown gives **143**.
+3. **OOMKilled** is the kernel/cgroup killing from outside, unlike the JVM's `OutOfMemoryError`; heap at **~75% of the limit**, measure off-heap with **NMT**.
 
 ## 1. Which commands do you start with?
 
@@ -40,13 +55,6 @@ kubectl get events --sort-by=.lastTimestamp
 ## 4. Debugging a container without a shell?
 
 Distroless images have no shell: `kubectl debug -it pod --image=busybox --target=app` attaches an **ephemeral container** sharing the process namespace.
-
-## Summary
-
-- CrashLoopBackOff is a symptom; look at the exit code and `--previous` logs.
-- 137 = SIGKILL: OOMKilled or grace period exceeded; a liveness failure sends SIGTERM, a clean shutdown is 143.
-- OOMKilled is the cgroup, unlike the JVM's OutOfMemoryError.
-- Heap ~75% of the limit; measure off-heap with NMT.
 
 ## Follow-up questions
 

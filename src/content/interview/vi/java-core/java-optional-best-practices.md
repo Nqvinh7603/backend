@@ -11,7 +11,22 @@ related: [functional-interface-lambda-method-reference, java-stream-pipeline-laz
 
 ## Trả lời ngắn
 
-`Optional` sinh ra để làm **kiểu trả về** cho method có thể "không có kết quả", buộc người gọi xử lý trường hợp rỗng. **`orElse(x)` luôn tính `x`**, kể cả khi đã có giá trị; **`orElseGet(supplier)` chỉ gọi khi rỗng**, nên dùng khi giá trị mặc định tốn kém. Không dùng `Optional` làm **field, tham số hay phần tử collection**.
+`Optional` là **kiểu trả về** cho method có thể "không có kết quả", buộc người gọi xử lý trường hợp rỗng. **`orElse(x)` luôn tính `x`**; **`orElseGet(supplier)` chỉ gọi khi rỗng**. Không dùng `Optional` làm **field, tham số hay phần tử collection**.
+
+```mermaid
+flowchart TD
+  A["repo.findById(id)"] --> B["Optional có giá trị?"]
+  B -->|"có"| C["map, lấy giá trị"]
+  B -->|"rỗng, mặc định rẻ"| D["orElse(hằng số)"]
+  B -->|"rỗng, mặc định đắt"| E["orElseGet(supplier)"]
+  B -->|"rỗng là lỗi"| F["orElseThrow"]
+```
+
+**3 ý phải nói:**
+
+1. `Optional` dành cho **kiểu trả về**; **không** làm field, tham số hay phần tử collection (trả collection rỗng thay vì `Optional<List>`).
+2. **`orElse(x)` luôn tính `x`**, kể cả khi đã có giá trị; **`orElseGet`** lười, dùng cho query DB hay object lớn.
+3. Service hay dùng **`orElseThrow`**; tránh `isPresent()` + `get()`, dùng **`map`/`orElse`/`ifPresent`**.
 
 ## 1. Dùng `Optional` đúng chỗ thế nào?
 
@@ -52,13 +67,6 @@ cache.find(key).orElse(loadFromDb(key));           // query DB cả khi cache hi
 - `opt.get()` không kiểm tra: từ Java 10 dùng `orElseThrow()` cho rõ ý.
 - Trả `null` từ method có kiểu `Optional`.
 - `Optional<Integer>` ở hot path: dùng `OptionalInt`.
-
-## Tóm tắt
-
-- `Optional` cho kiểu trả về, không cho field/tham số/collection.
-- `orElse` luôn tính; `orElseGet` lười.
-- Service hay dùng `orElseThrow`.
-- Không `isPresent() + get()`; dùng `map`/`orElse`/`ifPresent`.
 
 ## Câu hỏi nối tiếp
 

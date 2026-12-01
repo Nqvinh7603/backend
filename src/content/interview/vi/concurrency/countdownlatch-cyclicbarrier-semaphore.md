@@ -11,7 +11,22 @@ related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, comp
 
 ## Trả lời ngắn
 
-**`CountDownLatch`** cho thread chờ tới khi **bộ đếm về 0**, dùng một lần. **`CyclicBarrier`** cho **một nhóm thread cố định chờ nhau** tại một điểm rồi cùng đi tiếp, dùng lại được. **`Semaphore`** **giới hạn số thread vào một vùng cùng lúc** bằng số permit (giấy phép). Ở backend, `Semaphore` hay dùng nhất để **giới hạn số lời gọi đồng thời tới một dependency**.
+**`CountDownLatch`** cho thread chờ tới khi **bộ đếm về 0** (dùng một lần), **`CyclicBarrier`** cho **N thread chờ nhau** rồi cùng đi tiếp (dùng lại được), **`Semaphore`** **giới hạn số thread vào cùng lúc** bằng permit. Ở backend, `Semaphore` hay dùng nhất để giới hạn lời gọi đồng thời tới một dependency.
+
+```mermaid
+flowchart TD
+  Q["Cần phối hợp thread?"] -->|"chờ N việc, một lần"| L["CountDownLatch"]
+  Q -->|"N thread chờ nhau"| B["CyclicBarrier"]
+  Q -->|"giới hạn số người vào"| S["Semaphore"]
+  L --> L2["Chờ cache warm-up xong"]
+  S --> S2["Tối đa 20 call<br/>tới API đối tác"]
+```
+
+**3 ý phải nói:**
+
+1. **Latch**: chờ N sự kiện, **dùng một lần**, ví dụ chờ 3 cache warm-up xong mới nhận traffic.
+2. **Barrier**: **N thread chờ nhau**, dùng lại mỗi vòng; **Semaphore**: permit giới hạn số người vào, đúng cách giới hạn tài nguyên khan hiếm kể cả với virtual thread.
+3. Luôn dùng bản **có timeout** (`tryAcquire(100, MILLISECONDS)`) và **`release()` trong `finally`**: release thừa sẽ tăng số permit.
 
 ## 1. Ba công cụ khác nhau thế nào?
 
@@ -42,13 +57,6 @@ try { return client.call(); } finally { partner.release(); }
 ## 4. Với virtual thread thì sao?
 
 Virtual thread rẻ nên không giới hạn bằng kích thước pool nữa. **`Semaphore` là cách đúng** để giới hạn truy cập tài nguyên khan hiếm (DB, API đối tác).
-
-## Tóm tắt
-
-- Latch: chờ N sự kiện, một lần.
-- Barrier: N thread chờ nhau, dùng lại.
-- Semaphore: giới hạn số người vào cùng lúc.
-- Luôn dùng bản có timeout; `release()` trong `finally`.
 
 ## Câu hỏi nối tiếp
 

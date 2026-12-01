@@ -11,7 +11,22 @@ related: [java-race-condition, synchronized-vs-reentrantlock, volatile-happens-b
 
 ## Trả lời ngắn
 
-Mỗi object Java có một **monitor**; `synchronized` **lấy monitor** trước khi vào khối code và **nhả khi ra** (kể cả khi có exception). Nó cho hai thứ: **loại trừ lẫn nhau** (một thread một lúc) và **visibility** (thay đổi trước khi nhả lock được thread lấy lock sau nhìn thấy). **Method thường khoá `this`**, **method static khoá đối tượng `Class`**, **block khoá object bạn truyền vào**.
+Mỗi object Java có một **monitor**; `synchronized` **lấy monitor** khi vào khối code và **nhả khi ra**, kể cả khi có exception. Nó cho **loại trừ lẫn nhau** và **visibility**.
+
+```mermaid
+flowchart TD
+  T["Thread vào synchronized"] --> M{"Monitor rảnh?"}
+  M -->|"không"| B["BLOCKED, chờ"]
+  B --> M
+  M -->|"có"| R["Lấy monitor, chạy code"]
+  R -->|"ra hoặc exception"| U["Nhả monitor<br/>thread sau thấy thay đổi"]
+```
+
+**3 ý phải nói:**
+
+1. `synchronized` = **loại trừ lẫn nhau** (một thread một lúc) + **visibility** (thay đổi trước khi nhả lock được thread lấy lock sau nhìn thấy).
+2. **Method thường khoá `this`**, **method static khoá `Class`**, **block khoá object truyền vào**; nên khoá vào `private final Object`.
+3. **`wait`** chỉ gọi khi đang giữ monitor và luôn trong vòng **`while`** để kiểm tra lại điều kiện.
 
 ## 1. Mỗi kiểu khoá vào đâu?
 
@@ -53,13 +68,6 @@ Code mới thường dùng `BlockingQueue` hoặc `Condition` thay vì tự vi�
 - **Không tranh chấp**: rất rẻ.
 - **Tranh chấp cao**: thread bị park, context switch; đó mới là chi phí thật.
 - **Virtual thread**: Java 21 bị pin (ghim) vào carrier khi block trong `synchronized`; JDK 24 ([JEP 491](https://openjdk.org/jeps/491)) đã gỡ hạn chế này.
-
-## Tóm tắt
-
-- `synchronized` = loại trừ lẫn nhau + visibility.
-- Method thường khoá `this`, static khoá `Class`, block khoá object chỉ định.
-- Khoá vào `private final Object`.
-- `wait` trong vòng `while`, khi đang giữ monitor.
 
 ## Câu hỏi nối tiếp
 

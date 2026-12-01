@@ -11,7 +11,21 @@ related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final
 
 ## Trả lời ngắn
 
-Rò rỉ xảy ra khi **một object sống lâu** (cache static, registry listener, scheduler, `ThreadLocal` trong thread pool) **giữ một lambda hoặc inner class**, mà lambda/inner class lại giữ `this` hay dữ liệu lớn. GC không dọn được. Tìm bằng **heap dump** rồi xem **path to GC roots** trong Eclipse MAT.
+Rò rỉ xảy ra khi **một object sống lâu** (cache static, registry listener, scheduler, `ThreadLocal` trong pool) **giữ một lambda hoặc inner class**, mà nó lại giữ `this` hay dữ liệu lớn. Tìm bằng **heap dump** rồi xem **path to GC roots** trong Eclipse MAT.
+
+```mermaid
+flowchart TD
+  R["Object sống lâu<br/>static cache, registry"] --> L["Lambda / inner class"]
+  L -->|"capture this"| O["Service + dữ liệu lớn"]
+  O --> X["GC không dọn<br/>heap đáy tăng dần"]
+  X --> D["Heap dump, MAT<br/>path to GC roots"]
+```
+
+**3 ý phải nói:**
+
+1. **Inner class non-static** giữ **`Outer.this`**; **lambda** giữ những gì nó **capture**.
+2. Nguồn hay gặp: **listener**, task lặp, **cache static**, **`ThreadLocal`**; tìm bằng **heap dump → dominator tree → path to GC roots**.
+3. Sửa bằng **vòng đời rõ ràng**: unregister, **giới hạn cache**, `ThreadLocal.remove()`.
 
 ## 1. Inner class và lambda giữ gì?
 
@@ -47,14 +61,6 @@ Vài ngày sau, heap đầy listener, mỗi cái giữ một `Report` lớn.
 2. **Lấy dump**: `jcmd <pid> GC.heap_dump /tmp/heap.hprof` hoặc bật `-XX:+HeapDumpOnOutOfMemoryError`.
 3. **Phân tích trong MAT**: Leak Suspects, dominator tree; tìm class có số instance bất thường (`ReportService$$Lambda`, `Outer$1`); mở path to GC roots, loại weak reference.
 4. **Sửa**: unregister trong `finally`/`@PreDestroy`; dùng static nested class hoặc chỉ capture dữ liệu cần; cache có giới hạn (Caffeine `maximumSize`, `expireAfterWrite`); `ThreadLocal.remove()`.
-
-## Tóm tắt
-
-- Rò rỉ = object sống lâu giữ tham chiếu bị quên.
-- Inner class non-static giữ `Outer.this`; lambda giữ cái nó capture.
-- Bốn nguồn hay gặp: listener, task lặp, cache static, `ThreadLocal`.
-- Heap dump → dominator tree → path to GC roots.
-- Sửa bằng vòng đời rõ ràng: unregister, giới hạn cache, `remove()`.
 
 ## Câu hỏi nối tiếp
 

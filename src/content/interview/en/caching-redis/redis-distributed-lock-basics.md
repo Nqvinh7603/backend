@@ -11,7 +11,22 @@ related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]
 
 ## Short answer
 
-Acquire the lock with **one atomic command**, `SET lock:res <token> NX PX 30000`, using **a random token** per acquisition and **always a TTL** so the lock frees itself if the process dies. Release it with a **Lua script that deletes only if the token matches**, so you never delete someone else's lock. In Java you can use **Redisson** instead of writing it yourself.
+Acquire the lock with **one atomic command** `SET lock:res <token> NX PX 30000`, with a **random token** per acquisition and **always a TTL**. Release it with a **Lua script that deletes only when the token matches**; in Java you can use **Redisson**.
+
+```mermaid
+flowchart TD
+  A["SET key token NX PX"] -->|"OK"| B["Do the work"]
+  A -->|"nil"| X["Someone else holds it"]
+  B --> C{"Lua: token matches?"}
+  C -->|"matches"| D["DEL lock"]
+  C -->|"no match"| E["Delete nothing"]
+```
+
+**3 points to say:**
+
+1. **One `SET NX PX` command**, not `SETNX` then `EXPIRE`: a crash between them leaves the lock forever; the TTL frees the lock when the process dies.
+2. **Random token + Lua token check** on release, otherwise A's TTL runs out and A **deletes B's lock**.
+3. Several locks: acquire in a **fixed order**, with a timeout, release all if one is missing; a Redis lock is an **"efficiency"** lock, not absolutely correct.
 
 ## 1. How do you acquire and release?
 
@@ -41,14 +56,6 @@ For the last one: distinguish **"someone else holds it"** from **"unknown"**, lo
 - **Always acquire in a fixed order** (e.g. sorted by id) to avoid deadlocks.
 - Set a **wait timeout**; if you can't get them all, **release everything**.
 - Redisson has `MultiLock`. On Redis Cluster, keys in different slots can't be locked atomically with one command.
-
-## Summary
-
-- `SET key token NX PX ttl`: one atomic command.
-- A random token per acquisition.
-- Release with a Lua token check.
-- Several locks: fixed order, timeout, release all if incomplete.
-- A Redis lock is an "efficiency" lock, not an absolute "correctness" lock.
 
 ## Follow-up questions
 

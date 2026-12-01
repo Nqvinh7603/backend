@@ -11,7 +11,20 @@ related: [springbootapplication-and-starters, spring-component-vs-bean-annotatio
 
 ## Trả lời ngắn
 
-**Component scan** là bước Spring **duyệt classpath** trong các package được chỉ định, tìm class có `@Component` (và `@Service`, `@Repository`, `@Controller`, `@Configuration`) rồi đăng ký thành bean. Trong Spring Boot, `@SpringBootApplication` đã bật sẵn và **quét từ package của class chính trở xuống**. Bean "không tìm thấy" thường vì class nằm **ngoài** phạm vi đó.
+**Component scan** duyệt classpath, tìm class có `@Component` (và `@Service`, `@Repository`…) rồi đăng ký thành bean. Spring Boot **quét từ package của class chính trở xuống**; bean "không tìm thấy" thường vì class nằm **ngoài** phạm vi đó.
+
+```mermaid
+flowchart TD
+  A["com.shop.Application<br/>@SpringBootApplication"] -->|"quét xuống"| O["com.shop.order"]
+  A -->|"quét xuống"| P["com.shop.payment"]
+  X["com.common.AuditService"] -->|"ngoài phạm vi"| N["Không tìm thấy bean"]
+```
+
+**3 ý phải nói:**
+
+1. Scan tìm class có **stereotype** trong package chỉ định và tạo bean.
+2. Spring Boot quét **từ package của class `@SpringBootApplication` trở xuống**.
+3. Bean ngoài phạm vi: dời class chính, **`@Import`** hoặc **`scanBasePackages`**; thư viện dùng chung thì dùng **auto-configuration**, không dựa vào scan.
 
 ## 1. Không có component scan thì sao?
 
@@ -54,13 +67,6 @@ Cách sửa, theo thứ tự nên dùng:
 ```
 
 Hay dùng hơn: bật/tắt bean theo môi trường bằng `@Profile` hoặc `@ConditionalOnProperty`, thay vì loại khỏi scan.
-
-## Tóm tắt
-
-- Scan tìm class có stereotype trong package chỉ định và tạo bean.
-- Spring Boot quét từ package của class `@SpringBootApplication` trở xuống.
-- Bean ngoài phạm vi: dời class chính, `@Import`, hoặc `scanBasePackages`.
-- Thư viện dùng chung: auto-configuration, không dựa vào scan.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [jpa-n-plus-one-problem, jpa-lazyinitializationexception-osiv, jpa-owni
 
 ## Trả lời ngắn
 
-**LAZY** chỉ load quan hệ **khi code thực sự truy cập** (qua proxy hoặc collection wrapper); **EAGER** load **ngay** cùng entity cha. Mặc định JPA: `@ManyToOne`, `@OneToOne` là **EAGER**; `@OneToMany`, `@ManyToMany` là **LAZY**. Quy tắc thực tế: đặt **mọi quan hệ LAZY**, rồi load theo từng use case bằng `JOIN FETCH` hoặc `@EntityGraph`.
+**LAZY** chỉ load quan hệ **khi code truy cập** (qua proxy); **EAGER** load **ngay** cùng entity cha. Mặc định `@ManyToOne`/`@OneToOne` là **EAGER**, `@OneToMany`/`@ManyToMany` là **LAZY**; thực tế đặt **mọi quan hệ LAZY** rồi fetch theo use case.
+
+```mermaid
+flowchart TD
+  Q["query N order"] --> E{"customer EAGER?"}
+  E -->|"có"| N["thêm N câu SELECT<br/>N+1"]
+  E -->|"LAZY"| L["chỉ load khi truy cập"]
+  L --> J["use case cần thì<br/>JOIN FETCH, @EntityGraph"]
+```
+
+**3 ý phải nói:**
+
+1. Mặc định: **to-one EAGER, to-many LAZY**; EAGER chỉ thành một câu JOIN với `find` theo id, với query thường nó thành **N+1**.
+2. Đặt **mọi quan hệ LAZY**, fetch theo use case bằng **`JOIN FETCH`** hoặc **`@EntityGraph`**.
+3. Proxy LAZY truy cập sau khi context đóng gây **`LazyInitializationException`**; `@OneToOne` phía **inverse** không LAZY được nếu không xử lý thêm.
 
 ## 1. EAGER dở ở đâu?
 
@@ -41,13 +55,6 @@ List<Order> findByStatus(Status status);   // 1 query, có customer
 ## 4. LAZY có bẫy gì?
 
 Proxy chỉ load được khi **persistence context còn mở**. Truy cập sau khi transaction đóng gây **`LazyInitializationException`**.
-
-## Tóm tắt
-
-- LAZY: load khi truy cập; EAGER: load ngay.
-- Mặc định: to-one EAGER, to-many LAZY.
-- Đặt mọi quan hệ LAZY, fetch theo use case.
-- `@OneToOne` phía inverse không LAZY được nếu không xử lý thêm.
 
 ## Câu hỏi nối tiếp
 

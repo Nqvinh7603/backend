@@ -11,7 +11,23 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 
 ## Trả lời ngắn
 
-**Kafka** là **distributed log**: message ghi bền, giữ theo retention, **consumer tự quản offset và đọc lại được**. **RabbitMQ** là **message queue thông minh**: broker định tuyến qua exchange, **đẩy** message cho consumer và **xoá sau khi ack**. Kafka thắng ở throughput, replay, nhiều consumer độc lập và stream processing; RabbitMQ thắng ở routing linh hoạt, ưu tiên, delay, ack từng message và latency thấp ở lưu lượng vừa.
+**Kafka** là **distributed log**: giữ message theo retention, consumer tự quản offset và **đọc lại được**. **RabbitMQ** là **message queue thông minh**: broker định tuyến qua exchange, **đẩy** cho consumer và **xoá sau ack**.
+
+```mermaid
+flowchart TD
+  Q{"Cần replay hoặc stream?"} -->|"Có"| K["Kafka"]
+  Q -->|"Không"| R{"Routing, ưu tiên, delay?"}
+  R -->|"Có"| M["RabbitMQ"]
+  R -->|"Không"| V{"Throughput rất lớn?"}
+  V -->|"Có"| K
+  V -->|"Không"| E["Cái team vận hành được"]
+```
+
+**3 ý phải nói:**
+
+1. Kafka: **log bền, pull, replay, throughput lớn**; RabbitMQ: **queue, push, routing linh hoạt, xoá sau ack**.
+2. Chọn theo **ngữ nghĩa trước** (replay hay routing), rồi bền/thứ tự, quy mô, cuối cùng là **vận hành**.
+3. Có thể **dùng cả hai** cho hai loại việc; dễ nhớ: RabbitMQ là **hộp thư**, Kafka là **sổ cái**.
 
 ## 1. Hai mô hình khác nhau thế nào?
 
@@ -37,14 +53,6 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 - **Kafka** làm xương sống sự kiện: `OrderPlaced` cho nhiều service, audit, replay.
 - **RabbitMQ hoặc SQS** cho tác vụ lệnh từng việc: gửi email, tạo PDF.
 - **Lưu lượng thấp, một team**: bảng job trong DB với `SKIP LOCKED` có khi là đủ.
-
-## Tóm tắt
-
-- Kafka: log bền, pull, replay, throughput lớn.
-- RabbitMQ: queue, push, routing linh hoạt, xoá sau ack.
-- Chọn theo ngữ nghĩa trước, rồi bền/thứ tự, quy mô, vận hành.
-- Có thể dùng cả hai cho hai loại việc.
-- Dễ nhớ: RabbitMQ như **hộp thư** (lấy xong là hết), Kafka như **sổ cái** (ghi lại, ai cũng đọc lại được).
 
 ## Câu hỏi nối tiếp
 

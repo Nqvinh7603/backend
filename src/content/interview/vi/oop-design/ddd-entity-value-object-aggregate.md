@@ -11,7 +11,21 @@ related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, do
 
 ## Trả lời ngắn
 
-**Entity** có **danh tính** tồn tại suốt vòng đời (`Order` với `orderId`); hai entity bằng nhau khi **cùng id**. **Value object** không có danh tính, bằng nhau khi **mọi giá trị bằng nhau**, và nên **bất biến** (`Money`, `Address`, `DateRange`). **Aggregate** là cụm entity/value object **được bảo vệ bởi một aggregate root**: ranh giới nhất quán, **mọi thay đổi đi qua root**, và **một transaction chỉ nên sửa một aggregate**.
+**Entity** có **danh tính** (bằng nhau khi cùng id), **value object** bằng nhau khi **mọi giá trị bằng nhau** và nên bất biến. **Aggregate** là cụm entity/value object **được một aggregate root bảo vệ**: mọi thay đổi đi qua root.
+
+```mermaid
+flowchart TD
+  X["Code bên ngoài"] -->|"chỉ gọi qua root"| R["Order: aggregate root"]
+  R --> L["OrderLine: entity"]
+  R --> V["Money: value object"]
+  R -->|"tham chiếu bằng id"| C["Customer: aggregate khác"]
+```
+
+**3 ý phải nói:**
+
+1. **Entity** bằng nhau khi **cùng id**; **value object** bằng nhau khi mọi giá trị bằng nhau và nên **bất biến** (`Money`, `Address`).
+2. **Aggregate** là cụm có **root**, là ranh giới nhất quán; **mọi thay đổi đi qua root**.
+3. **Một transaction sửa một aggregate**; aggregate nhỏ, tham chiếu nhau **bằng id**, nhất quán cuối cùng giữa chúng.
 
 ## 1. Ba khái niệm khác nhau thế nào?
 
@@ -50,13 +64,6 @@ Theo Vaughn Vernon:
 2. **Aggregate nhỏ**: `Customer` không chứa mọi `Order`; aggregate to gây tranh chấp lock và load chậm.
 3. **Tham chiếu aggregate khác bằng id** (`CustomerId`), không bằng object.
 4. **Nhất quán cuối cùng giữa các aggregate**: đặt hàng xong phát domain event để trừ tồn kho ở `Inventory` trong transaction riêng.
-
-## Tóm tắt
-
-- Entity: danh tính. Value object: giá trị, bất biến.
-- Aggregate: cụm có root, ranh giới nhất quán.
-- Một transaction sửa một aggregate.
-- Aggregate nhỏ, tham chiếu nhau bằng id, nhất quán cuối cùng giữa chúng.
 
 ## Câu hỏi nối tiếp
 

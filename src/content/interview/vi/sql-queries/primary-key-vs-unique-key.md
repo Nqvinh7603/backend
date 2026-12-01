@@ -11,7 +11,20 @@ related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table,
 
 ## Trả lời ngắn
 
-**Primary key** định danh duy nhất mỗi dòng: mỗi bảng **đúng một**, **không được NULL**. **Unique key** cũng chặn trùng, nhưng một bảng có **nhiều**, và cột **được phép NULL**. Key là **luật về dữ liệu**; index là **cấu trúc để tìm nhanh**. Database thường hiện thực PK/unique bằng một unique index.
+**Primary key** định danh mỗi dòng: mỗi bảng **đúng một**, **không được NULL**. **Unique key** cũng chặn trùng, nhưng có **nhiều**, và cột **được NULL**. Key là **luật về dữ liệu**, index là **cấu trúc để tìm nhanh**.
+
+```mermaid
+flowchart TD
+  PK["Primary key<br/>một, không NULL"] -->|"hiện thực bằng"| UI["Unique index"]
+  UK["Unique key<br/>nhiều, cho NULL"] -->|"hiện thực bằng"| UI
+  FK["Foreign key bảng con"] -->|"trỏ tới"| PK
+```
+
+**3 ý phải nói:**
+
+1. **PK**: một, không NULL, định danh dòng, đích của FK; **unique**: nhiều, cho NULL, chặn trùng khoá nghiệp vụ.
+2. Unique cho **nhiều NULL** (PostgreSQL 15+ có `NULLS NOT DISTINCT`); key là **ràng buộc**, index là **cấu trúc**.
+3. Chọn **surrogate PK + unique trên natural key**; FK trong PostgreSQL **không tự có index**.
 
 ## 1. Khác nhau ở đâu?
 
@@ -43,14 +56,6 @@ CREATE TABLE users (
   email text NOT NULL UNIQUE
 );
 ```
-
-## Tóm tắt
-
-- PK: một, không NULL, định danh dòng, đích của FK.
-- Unique: nhiều, cho NULL, chặn trùng khoá nghiệp vụ.
-- Unique cho nhiều NULL; PostgreSQL 15+ có `NULLS NOT DISTINCT`.
-- Key là ràng buộc, index là cấu trúc; FK trong PostgreSQL không tự có index.
-- Surrogate PK + unique trên natural key.
 
 ## Câu hỏi nối tiếp
 

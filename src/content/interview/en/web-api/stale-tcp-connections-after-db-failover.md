@@ -11,7 +11,23 @@ related: [tcp-time-wait-connection-reset, what-happens-when-calling-https-url, s
 
 ## Short answer
 
-Both are **connections that died without anyone noticing**, sitting in the pool. After failover, old connections still point to the **old primary** (dead or now read-only), and the JVM may still **cache DNS** with the old IP. After a quiet night, **a NAT/firewall/LB has dropped the idle connection** from its state table without sending an RST; packets are silently dropped and TCP retransmits until it gives up: about **15 minutes** with Linux's default `tcp_retries2=15`.
+Both are **connections that died without anyone noticing** in the pool: after failover they still point at the **old primary**; after a quiet night, **NAT/firewall/LB already dropped the idle connection** without sending RST.
+
+```mermaid
+flowchart TD
+  P["pooled connection"] -->|"DB failover"| F["still on old primary"]
+  P -->|"idle all night"| N["NAT/LB drops state<br/>no RST sent"]
+  N --> R["TCP retransmits ~15 min"]
+  F --> E["write errors, read-only"]
+  R --> X["fix: timeout, maxLifetime,<br/>keepalive, evict pool"]
+  E --> X
+```
+
+**3 points to say:**
+
+1. Failover: the **JVM caches DNS** (set `networkaddress.cache.ttl` to ~5–30s), the pool keeps old connections, the old primary may turn **read-only**.
+2. After idling: packets are dropped and TCP retransmits until it gives up, **~15 minutes** with Linux's default `tcp_retries2=15`.
+3. Fix: a **socket timeout**, **`maxLifetime`** below the idle timeouts on the path, **`keepalive-time`**, **evict the whole pool** on failover.
 
 ## 1. Why does the app keep failing after failover?
 
@@ -39,13 +55,6 @@ spring.datasource.url: jdbc:mysql://db:3306/app?connectTimeout=3000&socketTimeou
 ```
 
 If you can't control the pool, set **OS-level TCP keepalive** below the idle timeout.
-
-## Summary
-
-- The culprit: connections dying silently in the pool.
-- Failover: DNS caching, old connections, a read-only old primary.
-- After idle: NAT/LB drops state, TCP retransmits for ~15 minutes.
-- Fix: socket timeouts, `maxLifetime`, `keepalive-time`, pool eviction.
 
 ## Follow-up questions
 

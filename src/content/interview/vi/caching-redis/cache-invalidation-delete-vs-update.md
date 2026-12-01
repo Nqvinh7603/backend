@@ -11,7 +11,21 @@ related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies
 
 ## Trả lời ngắn
 
-Mặc định **xoá key thay vì update**, theo thứ tự: **ghi DB, commit, rồi mới xoá cache**. Xoá an toàn hơn vì hai writer cùng update cache có thể **ghi đè sai thứ tự**, còn xoá thì lần đọc sau luôn nạp bản mới nhất. **Xoá cache trước khi ghi DB** mở ra cửa sổ để reader nạp lại giá trị cũ.
+Mặc định **xoá key thay vì update**, theo thứ tự **ghi DB, commit, rồi mới xoá cache**. Xoá **idempotent** nên không sợ ghi đè sai thứ tự; xoá cache trước khi ghi DB thì reader dễ nạp lại giá trị cũ.
+
+```mermaid
+flowchart TD
+  A["Ghi DB"] --> B["Commit"]
+  B -->|"AFTER_COMMIT"| C["DEL key"]
+  C -->|"vài trăm ms sau"| D["DEL lần nữa"]
+  D --> E["Lần đọc sau nạp bản mới"]
+```
+
+**3 ý phải nói:**
+
+1. **Xoá, không update**: hai writer cùng update cache có thể **đến sai thứ tự**, cache giữ giá trị cũ tới hết TTL.
+2. **Ghi DB → commit → xoá**; trong Spring dùng `@TransactionalEventListener(AFTER_COMMIT)`, không xoá trong method `@Transactional`.
+3. **Delayed double delete** dọn race hiếm của reader chậm; **TTL** luôn là lưới an toàn cuối.
 
 ## 1. Vì sao không update cache?
 
@@ -47,14 +61,6 @@ void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ## 4. "Delayed double delete" là gì?
 
 Xoá ngay sau commit, rồi **xoá lần nữa sau vài trăm ms** để dọn giá trị cũ mà reader chậm vừa nạp.
-
-## Tóm tắt
-
-- Xoá key, không update.
-- Ghi DB → commit → xoá cache.
-- Dùng `AFTER_COMMIT`, không xoá trong `@Transactional`.
-- Delayed double delete dọn race hiếm.
-- TTL luôn là lưới an toàn cuối.
 
 ## Câu hỏi nối tiếp
 

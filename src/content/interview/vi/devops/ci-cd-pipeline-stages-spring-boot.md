@@ -11,7 +11,22 @@ related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitf
 
 ## Trả lời ngắn
 
-**CI** tự build và test mỗi commit để bắt lỗi tích hợp sớm. **Continuous delivery** giữ mọi bản trên `main` luôn deploy được, lên production bằng **một thao tác có người duyệt**; **continuous deployment** bỏ cả bước duyệt. Pipeline điển hình: compile → unit test → integration test → phân tích tĩnh → build image → quét lỗ hổng → push → staging → smoke test → production.
+**CI** tự build và test mỗi commit; **continuous delivery** giữ `main` luôn deploy được, lên production bằng **một thao tác có người duyệt**; **continuous deployment** bỏ cả bước duyệt.
+
+```mermaid
+flowchart TD
+  A["Compile + unit test"] --> B["Integration test<br/>Testcontainers"]
+  B --> C["Phân tích tĩnh"]
+  C --> D["Build image một lần<br/>quét lỗ hổng, push"]
+  D --> E["Staging + smoke test"]
+  E -->|"duyệt hoặc tự động"| F["Production cùng digest"]
+```
+
+**3 ý phải nói:**
+
+1. **CI** bắt lỗi tích hợp sớm; **delivery** = luôn deploy được, **deployment** = tự lên production không cần duyệt.
+2. **Build image một lần**, quét lỗ hổng, rồi **promote cùng digest** qua các môi trường; integration test dùng **Testcontainers** thay H2.
+3. Feedback **dưới 10 phút** (cache, song song); CI là **cổng bắt buộc**, hook và AI review chỉ hỗ trợ.
 
 ## 1. Các stage và lý do
 
@@ -41,13 +56,6 @@ Mục tiêu feedback PR **dưới 10 phút**:
 | Cache cũ, thiếu service ngoài | Xoá cache, dùng Testcontainers |
 
 Tái hiện bằng cách chạy **đúng image của runner** ở local.
-
-## Tóm tắt
-
-- CI: build, test mỗi commit; CD: luôn deploy được.
-- Testcontainers thay H2; image build một lần, quét lỗ hổng.
-- Feedback dưới 10 phút: cache, song song, test chậm để sau.
-- CI là cổng bắt buộc; hook và AI review chỉ là hỗ trợ.
 
 ## Câu hỏi nối tiếp
 

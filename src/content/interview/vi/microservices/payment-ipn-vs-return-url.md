@@ -11,7 +11,25 @@ related: [webhook-handler-security-ordering, payment-reconciliation-late-ipn, ka
 
 ## Trả lời ngắn
 
-**IPN** (Instant Payment Notification) là callback **server-to-server có chữ ký**, là **nguồn sự thật** về kết quả thanh toán; cổng gửi lại nếu không nhận được phản hồi hợp lệ. **Return URL** là trình duyệt quay về: tham số **sửa được**, và có thể **không bao giờ tới** nếu khách đóng tab, nên **chỉ để hiển thị**. Số tiền luôn do **backend tính từ DB và ký vào URL**.
+**IPN** là callback **server-to-server có chữ ký**, là **nguồn sự thật** về kết quả thanh toán; **return URL** là trình duyệt quay về, tham số **sửa được** và có thể **không bao giờ tới**, nên **chỉ để hiển thị**. Số tiền luôn do **backend tính từ DB và ký vào URL**.
+
+```mermaid
+sequenceDiagram
+  participant B as Trình duyệt
+  participant S as Backend
+  participant P as Cổng thanh toán
+  S->>B: Redirect, số tiền ký HMAC
+  B->>P: Khách trả tiền
+  P->>S: IPN có chữ ký, nguồn sự thật
+  S-->>P: Mã 00, ngừng gửi lại
+  P-->>B: Return URL, chỉ hiển thị
+```
+
+**3 ý phải nói:**
+
+1. **IPN** có chữ ký là **nguồn sự thật**, cổng gửi lại nếu không nhận phản hồi hợp lệ; **return URL** chỉ để hiển thị.
+2. **Backend tính số tiền** từ DB và ký **HMAC** vào URL, nên số tiền không sửa được trên đường đi.
+3. Handler IPN: **lưu nguyên văn**, kiểm chữ ký, đơn, số tiền, trạng thái, rồi **UPDATE có điều kiện**; lỗi hệ thống trả `99` để cổng gửi lại.
 
 ## 1. Vì sao backend tính số tiền?
 
@@ -43,13 +61,6 @@ So sánh chữ ký bằng **thời gian hằng** (`MessageDigest.isEqual`).
 - Một booking có **nhiều lần thử**: thẻ bị từ chối, URL hết hạn, đổi phương thức.
 - Mỗi lần cần **mã tham chiếu riêng** vì cổng không nhận mã trùng.
 - **Partial unique index** đảm bảo "tối đa một lần thử đang mở".
-
-## Tóm tắt
-
-- IPN có chữ ký là nguồn sự thật; return URL chỉ để hiển thị.
-- Backend tính và ký số tiền.
-- Handler: lưu thô, kiểm chữ ký, đơn, số tiền, trạng thái, rồi UPDATE có điều kiện.
-- Payment tách khỏi booking, mỗi lần thử một mã.
 
 ## Câu hỏi nối tiếp
 

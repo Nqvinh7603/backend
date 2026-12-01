@@ -11,7 +11,21 @@ related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-
 
 ## Trả lời ngắn
 
-Kể theo **STAR** với **kết quả đo được**: người đó tự làm được việc gì mà trước kia không làm được, trong bao lâu. Mentoring hiệu quả khi họ cần **ít vòng review hơn**, tự xử lý việc mới, bắt đầu giúp người khác, và team bớt phụ thuộc một người. Chuẩn bị thêm **một câu chuyện không hiệu quả** và cách mình điều chỉnh.
+Kể theo **STAR** với **kết quả đo được**: người đó tự làm được việc gì mà trước kia không, trong bao lâu. Mentoring hiệu quả khi họ cần **ít vòng review hơn**, tự xử lý việc mới và bắt đầu **giúp người khác**.
+
+```mermaid
+flowchart TD
+  S["Junior: 4–5 vòng review"] --> P["Pair 2 buổi mỗi tuần"]
+  P --> G["Việc tăng dần từng bậc"]
+  G --> D["Viết thiết kế ngắn trước"]
+  D --> R["3 tháng: 1–2 vòng review"]
+```
+
+**3 ý phải nói:**
+
+1. **STAR với kết quả đo được**: thời gian tới khi tự làm, **số vòng review**, lỗi lặp lại.
+2. **Giao việc tăng dần**, góp ý ở **bước thiết kế** thay vì đợi tới PR.
+3. Chuẩn bị cả **câu chuyện không hiệu quả**: nhận ra cách mình không hợp, **đổi cách**, không giấu vấn đề.
 
 ## 1. Câu chuyện thành công (mẫu)
 
@@ -32,13 +46,6 @@ Kể theo **STAR** với **kết quả đo được**: người đó tự làm �
 - **Số vòng review**, số lỗi lặp lại.
 - Họ **tự đề xuất giải pháp**, đặt câu hỏi tốt hơn.
 - **Phản hồi trực tiếp** của người được mentor trong 1:1.
-
-## Tóm tắt
-
-- STAR với kết quả đo được, không kể chung chung.
-- Giao việc tăng dần, góp ý ở bước thiết kế.
-- Có cả câu chuyện thất bại và cách điều chỉnh.
-- Đo bằng tự chủ, vòng review, việc họ giúp người khác.
 
 ## Câu hỏi nối tiếp
 

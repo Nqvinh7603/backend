@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, jpa-enti
 
 ## Short answer
 
-**PUT** sends the **whole new representation** and replaces the resource: omitted fields are treated as removed or reset; PUT is **idempotent**. **PATCH** sends only **what changes**. For DTOs, PUT uses a full DTO with strict `@NotNull` validation; PATCH must tell **"field not sent"** from **"sent `null` to clear it"**, so it usually uses JSON Merge Patch or a wrapper like `JsonNullable`.
+**PUT** sends the **whole new representation** and replaces the resource: fields left out are treated as removed or reset to defaults. **PATCH** sends **only what changes**, so it must tell **"not sent"** apart from **"sent `null` to clear"**.
+
+```mermaid
+flowchart TD
+  R["user: name, phone, email"] -->|"PUT name + phone"| P["email gone<br/>or reset to default"]
+  R -->|"PATCH"| M{"phone field?"}
+  M -->|"has a value"| U["update phone"]
+  M -->|"sent null"| X["clear phone"]
+  M -->|"not sent"| K["keep as is"]
+```
+
+**3 points to say:**
+
+1. **PUT** replaces everything and is **idempotent**: a full DTO with strict `@NotNull` validation.
+2. **PATCH** changes part of it; separate absent from `null` with **JSON Merge Patch** or **`JsonNullable`**.
+3. For concurrent edits use **`If-Match`/a version** to prevent lost updates.
 
 ## 1. What does "PUT replaces" mean?
 
@@ -44,13 +59,6 @@ Validation differs too: PATCH fields can't be `@NotNull`, but **if present they 
 ## 4. Concurrent edits?
 
 Both should use **`ETag`/`If-Match`** or `@Version` to avoid lost updates when two people edit at once.
-
-## Summary
-
-- PUT replaces everything and is idempotent; PATCH updates part.
-- PUT: full DTO, strict validation.
-- PATCH: distinguish absent from `null` (Merge Patch, `JsonNullable`).
-- Use `If-Match`/versions against overwrites.
 
 ## Follow-up questions
 

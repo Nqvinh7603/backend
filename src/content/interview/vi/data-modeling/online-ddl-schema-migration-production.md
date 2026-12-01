@@ -11,7 +11,21 @@ related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-m
 
 ## Trả lời ngắn
 
-Kể cả DDL "online" vẫn cần **khoá độc quyền trong chốc lát**: exclusive metadata lock ở MySQL, `ACCESS EXCLUSIVE` ở PostgreSQL. Nó phải **chờ mọi transaction dài** đang chạm bảng, và trong lúc chờ, **mọi truy vấn mới xếp hàng sau nó**: cả bảng đứng. Phòng bằng **`lock_timeout` ngắn kèm thử lại**, kiểm tra transaction dài trước khi chạy, và tách thay đổi lớn theo **expand/contract**.
+DDL "online" vẫn cần **khoá độc quyền trong chốc lát**; nó **chờ transaction dài**, và **mọi truy vấn mới xếp hàng sau nó**: cả bảng đứng. Phòng bằng **`lock_timeout` ngắn + thử lại** và **expand/contract**.
+
+```mermaid
+flowchart TD
+  L["Transaction dài<br/>đang đọc bảng"] --> A["ALTER chờ khoá<br/>độc quyền"]
+  A --> Q["Truy vấn mới<br/>xếp hàng sau ALTER"]
+  Q --> D["Cả bảng đứng"]
+  A -->|"lock_timeout ngắn"| R["Huỷ, thử lại sau"]
+```
+
+**3 ý phải nói:**
+
+1. DDL online vẫn cần **khoá ngắn** (metadata lock ở MySQL, `ACCESS EXCLUSIVE` ở PostgreSQL); **chờ khoá** làm cả bảng đứng.
+2. Đặt **`lock_timeout` ngắn + thử lại**, tìm **transaction dài** trước khi chạy.
+3. Viết lại bảng: **gh-ost** hoặc **expand/contract**; backfill theo batch, dừng khi lag cao.
 
 ## 1. Chuỗi tắc nghẽn xảy ra thế nào?
 
@@ -45,14 +59,6 @@ Trước khi chạy: `pg_stat_activity` / `information_schema.innodb_trx` tìm t
 ## 4. Expand/contract là gì?
 
 Đổi tên/kiểu cột qua nhiều bước nhỏ, **mỗi bước tương thích ngược**: thêm cột mới, ghi cả hai, backfill theo batch (theo dõi replica lag), đọc cột mới, rồi mới bỏ cột cũ. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](/interview/devops/db-migration-during-rolling-deploy/).
-
-## Tóm tắt
-
-- DDL online vẫn cần khoá ngắn; chờ khoá làm cả bảng đứng.
-- `lock_timeout` ngắn + thử lại.
-- Tìm transaction dài trước khi chạy.
-- Viết lại bảng: gh-ost hoặc expand/contract.
-- Backfill theo batch, dừng khi lag cao.
 
 ## Câu hỏi nối tiếp
 

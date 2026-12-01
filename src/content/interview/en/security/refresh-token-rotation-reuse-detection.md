@@ -11,7 +11,21 @@ related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-
 
 ## Short answer
 
-**Access tokens are short-lived** (5–15 minutes) so a leak does little harm and no DB lookup is needed; **refresh tokens are long-lived** (days to weeks), **stored server-side so they can be revoked**, and used to get new access tokens without logging in again. **Rotation** means each refresh invalidates the old token and issues a new one in the same "family". If an already-used token shows up again, that's **a sign of theft** → revoke the whole family.
+A **short access token** (5–15 minutes) does little harm if leaked; a **long refresh token** is **stored on the server, so it's revocable**. **Rotation**: each refresh invalidates the old token and issues a new one in the same **family**; a used token presented again is a **sign of theft** → revoke the whole family.
+
+```mermaid
+flowchart TD
+  R["POST /auth/refresh"] --> H["Look up by sha256 token"]
+  H --> Q{"Token already used?"}
+  Q -->|"no"| N["Mark used_at<br/>issue new, same family"]
+  Q -->|"yes"| X["Revoke whole family<br/>401 + audit log"]
+```
+
+**3 points to say:**
+
+1. The access token is **not stored** and goes on every request; the refresh token is **stored as a hash** and only goes to `/auth/refresh`.
+2. **Reuse detection**: an old token coming back means two parties hold it, so **revoke the whole family**.
+3. Store the token's **SHA-256** (the token is already random, no BCrypt needed); handle races with a **conditional UPDATE**.
 
 ## 1. The schema and the refresh flow?
 
@@ -52,13 +66,6 @@ CREATE TABLE refresh_token (
 | Stored by server | No | Yes (hashed), so it can be revoked |
 
 Example: a user is locked at 10:00 and the access token is valid until 10:15. For those 15 minutes the token still calls APIs, but the next refresh is rejected. The shorter the token, the smaller the gap.
-
-## Summary
-
-- Short access tokens; long, revocable refresh tokens.
-- Each refresh: invalidate the old token, issue a new one in the family.
-- An old token reused: revoke the whole family.
-- Store the token's SHA-256; handle races with a conditional UPDATE.
 
 ## Follow-up questions
 

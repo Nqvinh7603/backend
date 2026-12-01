@@ -11,7 +11,21 @@ related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
 
 ## Trả lời ngắn
 
-Pool **hết connection rảnh**, thread chờ hết `connectionTimeout` (mặc định 30 giây) mà không ai trả. Gần như luôn do connection **bị giữ quá lâu**, không phải pool quá nhỏ: transaction dài, gọi HTTP/Kafka trong `@Transactional`, connection leak (quên trả), hoặc DB đang chậm.
+Pool **hết connection rảnh**, thread chờ hết `connectionTimeout` (mặc định 30 giây) mà không ai trả. Gần như luôn do connection **bị giữ quá lâu**, không phải pool quá nhỏ: transaction dài, gọi HTTP/Kafka trong `@Transactional`, connection leak, hoặc DB đang chậm.
+
+```mermaid
+flowchart TD
+  H["Connection bị giữ lâu<br/>transaction dài, leak"] --> P["Pool cạn<br/>active = max, idle = 0"]
+  R["Request mới"] --> P
+  P --> W["Chờ connectionTimeout<br/>mặc định 30 giây"]
+  W --> X["Lỗi timeout,<br/>waiting tăng"]
+```
+
+**3 ý phải nói:**
+
+1. Timeout pool là do **connection bị giữ lâu**, hiếm khi do pool nhỏ; Little's Law: **thời gian giữ quyết định throughput**.
+2. **Không gọi mạng trong `@Transactional`**, tắt **OSIV**, bật `leakDetectionThreshold` để bắt chỗ quên trả.
+3. **`connectionTimeout` ngắn**, có **timeout phía DB**, retry có **backoff** để hệ tự hồi phục.
 
 ## 1. Đọc lỗi thế nào?
 
@@ -52,14 +66,6 @@ Theo **Little's Law** (số đang xử lý = tốc độ đến × thời gian �
 | `maxLifetime` < timeout mạng | Không đưa ra connection chết |
 | `statement_timeout`, `idle_in_transaction_session_timeout` | Một truy vấn tệ không chiếm connection mãi |
 | `leakDetectionThreshold` | Log chỗ code quên trả |
-
-## Tóm tắt
-
-- Timeout pool = connection bị giữ lâu, hiếm khi do pool nhỏ.
-- Không gọi mạng trong `@Transactional`; tắt OSIV.
-- Little's Law: thời gian giữ quyết định throughput.
-- `connectionTimeout` ngắn, có timeout phía DB.
-- Retry có backoff để hệ tự hồi phục.
 
 ## Câu hỏi nối tiếp
 

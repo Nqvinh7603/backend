@@ -11,7 +11,21 @@ related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases
 
 ## Short answer
 
-**Don't count with `UPDATE ... SET count = count + 1`** in the DB: every request fights for **the same row lock**, capping throughput at a few hundred to a few thousand per second. **Aggregate in tiers**: sum in memory for a few hundred ms, `INCRBY` into Redis (sharding hot keys), then flush to the DB periodically. Separate **"who liked"** (must be exact) from **"total likes"** (may be approximate and a few seconds late).
+**Don't count with `UPDATE ... SET count = count + 1`**: every request fights over the **row lock of the same row**. **Aggregate at several layers**: batch for a few seconds, `INCRBY` into Redis, then flush to the DB periodically; separate **"who liked"** (exact) from **"total likes"** (approximate).
+
+```mermaid
+flowchart TD
+  L["Like event"] --> K["Kafka, keyed by postId"]
+  K --> G["Consumer batches 1–5 s"]
+  G -->|"INCRBY n"| R["Redis counter"]
+  R -->|"periodic job"| D["DB, durable source"]
+```
+
+**3 points to say:**
+
+1. A row lock on one row **caps throughput at a few hundred to a few thousand per second**; batching per `postId` cuts Redis commands **hundreds of times**.
+2. Extremely hot keys (a viral post) are **split into N sub-counters**: write to a random shard, sum them on read.
+3. **"Who liked"** must be exact (unique `(user_id, post_id)`); the **total** may lag a few seconds; count distinct viewers with **HyperLogLog**.
 
 ## 1. What does the counting architecture look like?
 
@@ -37,14 +51,6 @@ related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases
 - Unread count = broadcasts with an id above that mark (counted on a small list, cacheable).
 
 That's the **fan-out-on-read** model (compute when reading, don't copy when writing).
-
-## Summary
-
-- Don't count with a DB row lock.
-- Kafka → windowed aggregation → `INCRBY` → flush to the DB.
-- Hot keys: split into sub-counters.
-- Separate "who did it" (exact) from "totals" (approximate).
-- Broadcasts: store a read mark, don't write N rows.
 
 ## Follow-up questions
 

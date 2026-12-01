@@ -11,7 +11,22 @@ related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, c
 
 ## Short answer
 
-An **image** is a **read-only package template**: a minimal OS, runtime, libraries and the application, stacked as **layers**. A **container** is **one run** of an image: the image plus **a temporary writable layer** and a running process. One image can create many containers; deleting a container doesn't affect the image. A **registry** (Docker Hub, GHCR, ECR, Harbor) stores and shares images, like GitHub for source code: `docker push` uploads, `docker pull` downloads.
+An **image** is a **read-only template** made of **layers**; a **container** is **one run** of an image, with an extra **temporary writable layer** and a process. A **registry** (Docker Hub, GHCR, ECR, Harbor) stores and shares images, like GitHub for code.
+
+```mermaid
+flowchart TD
+  D["Dockerfile"] -->|"docker build"| I["Read-only image<br/>many layers"]
+  I -->|"docker push"| R["Registry"]
+  R -->|"docker pull"| I2["Image on another host"]
+  I2 -->|"docker run"| C1["Container 1 + writable layer"]
+  I2 -->|"docker run"| C2["Container 2 + writable layer"]
+```
+
+**3 points to say:**
+
+1. **One image, many containers**; editing files in a container only changes **its writable layer**, never the image.
+2. Image name = **`registry/repository:tag`**; tags can move, the **digest** `sha256:...` is what is immutable.
+3. **Push/pull** through a registry works like `git push`/`git pull`; removing a container (`docker rm`) does not touch the image (`docker rmi`).
 
 ## 1. Where do images and containers differ?
 
@@ -55,13 +70,6 @@ docker push ghcr.io/shop/order-service:1.4.0
 ```
 
 Tag with the right registry name at build time, or `docker tag` it again before pushing.
-
-## Summary
-
-- Image: a read-only, layered template; container: a run with a writable layer.
-- One image, many containers.
-- Name = registry/repository:tag; only the digest is immutable.
-- Push/pull through a registry, like git push/pull.
 
 ## Follow-up questions
 

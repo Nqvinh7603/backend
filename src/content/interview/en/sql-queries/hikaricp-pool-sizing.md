@@ -11,7 +11,21 @@ related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaust
 
 ## Short answer
 
-Start from **Little's Law**: connections needed ≈ **throughput × connection hold time**. Check it against the DB's capacity (the classic hint `cores × 2 + spindles`), divide across instances, and keep the total **below `max_connections`**. Then load test: grow only when threads wait **and** the DB has headroom. With many instances, put **PgBouncer** in between.
+Start from **Little's Law**: connections needed ≈ **throughput × connection hold time**, check it against what the DB can handle, divide by the number of instances, and keep the total **below `max_connections`**. Then load test: grow only when threads are waiting **and** the DB has headroom.
+
+```mermaid
+flowchart TD
+  L["Little's Law<br/>throughput × hold time"] --> D["Check DB capacity<br/>cores × 2 + disks"]
+  D --> I["Divide by instances"]
+  I --> M["Total below<br/>max_connections"]
+  M --> T["Load test: grow when<br/>waiting and DB has room"]
+```
+
+**3 points to say:**
+
+1. Connections needed ≈ **throughput × hold time**, plus a p99 margin; keep the pool **small and fixed**.
+2. The total across instances (at the **maximum pod count**) must be **< `max_connections`**; with many instances put **PgBouncer** in between, minding transaction-mode limits.
+3. **Virtual threads** do not need a bigger pool, but they do need **short timeouts**.
 
 ## 1. A worked example?
 
@@ -44,14 +58,6 @@ It multiplexes thousands of client connections onto a few dozen server connectio
 - Server-side prepared statements.
 
 **Workarounds**: `SET LOCAL` inside the transaction; PgBouncer 1.21+ with `max_prepared_statements`; or `prepareThreshold=0` in pgjdbc.
-
-## Summary
-
-- Connections needed = throughput × hold time, plus p99 headroom.
-- Total across instances (at **maximum** pod count) < `max_connections`.
-- Small, fixed pool; grow only when there's waiting and DB headroom.
-- Virtual threads don't need a bigger pool, they need short timeouts.
-- Many instances: PgBouncer, minding transaction-mode limits.
 
 ## Follow-up questions
 

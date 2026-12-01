@@ -11,7 +11,19 @@ related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-sy
 
 ## Short answer
 
-An **offset** (`+07:00`) is just the difference from UTC **at one moment**; a **`ZoneId`** (`Europe/Paris`) is **a region with rules** for past and future, including daylight saving time (DST). Future schedules must store the **ZoneId**, not the offset. **`plusDays(1)` keeps the wall-clock time**, while **`plus(Duration.ofHours(24))` adds exactly 24 physical hours**; across a DST change the two differ by an hour.
+An **offset** (`+07:00`) is just the difference from UTC **at one moment**; a **`ZoneId`** (`Europe/Paris`) is **a region with a set of rules**, DST included. **`plusDays(1)` keeps the wall-clock time**, while **adding `Duration.ofHours(24)` adds 24 physical hours**; across a DST change the results differ by one hour.
+
+```mermaid
+flowchart TD
+  T["2024-03-30 09:00<br/>Europe/Paris"] -->|"plusDays(1)"| D["03-31 09:00+02:00<br/>keeps wall-clock time"]
+  T -->|"plus 24-hour Duration"| H["03-31 10:00+02:00<br/>that day has 23 hours"]
+```
+
+**3 points to say:**
+
+1. An **offset** is **a number at one moment**; a **`ZoneId`** is **a rulebook** with DST: store future schedules as **`LocalDateTime` + `ZoneId`**, past events as `Instant`.
+2. **`Period`/`plusDays`** follow the calendar and keep wall-clock time; **`Duration`** is physical time (timeouts, TTL): a DST-change day has **23 or 25 hours**.
+3. A **gap** time is pushed later, an **overlap** picks the earlier offset by default; tz rules change, so **tzdata** in the JDK, OS and DB must be updated.
 
 ## 1. How does an offset differ from a ZoneId?
 
@@ -45,13 +57,6 @@ Governments can change rules (drop DST, change offsets) at short notice. The rul
 - An old JVM computes wrong times until you update the JDK or run `TZUpdater`; the OS and database (PostgreSQL has its own tzdata) need updating too.
 - **Past events** stored as `Instant`: unaffected.
 - **Future schedules** stored as `LocalDateTime` + `ZoneId`: correct again after the update; stored as precomputed UTC, they end up at the wrong local time.
-
-## Summary
-
-- An offset is a number; a ZoneId is a rulebook.
-- Future schedules: `LocalDateTime` + `ZoneId`; past events: `Instant`.
-- `Period` follows the calendar, `Duration` physical time.
-- DST transition days have 23 or 25 hours.
 
 ## Follow-up questions
 

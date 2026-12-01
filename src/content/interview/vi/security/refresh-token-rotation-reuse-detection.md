@@ -11,7 +11,21 @@ related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-
 
 ## Trả lời ngắn
 
-**Access token sống ngắn** (5–15 phút) để lộ ra cũng ít hại và không cần tra DB; **refresh token sống dài** (vài ngày đến vài tuần), **lưu ở server nên thu hồi được**, dùng để lấy access token mới mà không bắt đăng nhập lại. **Xoay vòng** nghĩa là mỗi lần refresh, token cũ bị vô hiệu và cấp token mới cùng "family". Token đã dùng rồi lại được trình lên là **dấu hiệu bị đánh cắp** → thu hồi cả family.
+**Access token ngắn** (5–15 phút) để lộ cũng ít hại; **refresh token dài**, **lưu ở server nên thu hồi được**. **Xoay vòng**: mỗi lần refresh vô hiệu token cũ, cấp token mới cùng **family**; token đã dùng mà bị trình lại là **dấu hiệu bị đánh cắp** → thu hồi cả family.
+
+```mermaid
+flowchart TD
+  R["POST /auth/refresh"] --> H["Tìm theo sha256 token"]
+  H --> Q{"Token đã dùng?"}
+  Q -->|"chưa"| N["Đánh dấu used_at<br/>cấp token mới cùng family"]
+  Q -->|"rồi"| X["Revoke cả family<br/>401 + audit log"]
+```
+
+**3 ý phải nói:**
+
+1. Access token **không lưu**, gửi mọi request; refresh token **lưu hash**, chỉ gửi tới `/auth/refresh`.
+2. **Reuse detection**: token cũ quay lại nghĩa là có hai người đang giữ nó, nên **thu hồi cả family**.
+3. Lưu **SHA-256** của token (token đã ngẫu nhiên, không cần BCrypt); chống race bằng **UPDATE có điều kiện**.
 
 ## 1. Lược đồ và luồng refresh?
 
@@ -52,13 +66,6 @@ CREATE TABLE refresh_token (
 | Server lưu | Không | Có (hash), nên thu hồi được |
 
 Ví dụ: user bị khoá lúc 10:00, access token còn hạn tới 10:15. Trong 15 phút đó token vẫn gọi được API, nhưng lần refresh tiếp theo bị từ chối. Token càng ngắn, khoảng hở càng nhỏ.
-
-## Tóm tắt
-
-- Access token ngắn, refresh token dài và thu hồi được.
-- Mỗi lần refresh: vô hiệu token cũ, cấp token mới cùng family.
-- Token cũ bị dùng lại: thu hồi cả family.
-- Lưu SHA-256 của token; xử lý race bằng UPDATE có điều kiện.
 
 ## Câu hỏi nối tiếp
 

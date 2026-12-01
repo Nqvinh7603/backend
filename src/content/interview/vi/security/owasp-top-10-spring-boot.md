@@ -11,7 +11,22 @@ related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs
 
 ## Trả lời ngắn
 
-**OWASP Top 10** là danh sách các **nhóm rủi ro web phổ biến nhất**, không phải checklist đầy đủ. Bản hiện hành là **2025** (thay bản 2021): **Broken Access Control** vẫn đứng đầu, rồi Security Misconfiguration, Software Supply Chain Failures, Cryptographic Failures, Injection… và mục mới **Mishandling of Exceptional Conditions**. Trong Spring Boot, mỗi mục ánh xạ vào một thói quen cụ thể: kiểm ownership, parameterized query, cấu hình Actuator, quét dependency.
+**OWASP Top 10** là danh sách **nhóm rủi ro web phổ biến nhất**, không phải checklist đầy đủ; bản hiện hành là **2025**, **Broken Access Control** vẫn đứng đầu. Trong Spring Boot, mỗi mục gắn với **một thói quen code** và **một công cụ trong pipeline**.
+
+```mermaid
+flowchart TD
+  C["Viết code"] -->|"ownership, PreparedStatement"| P["Review PR"]
+  P -->|"SAST"| B["Build"]
+  B -->|"SCA: Dependency-Check, SBOM"| D["Deploy staging"]
+  D -->|"DAST: ZAP"| R["Production"]
+  R -->|"log, alert"| C
+```
+
+**3 ý phải nói:**
+
+1. **A01 Broken Access Control** đứng đầu cả 2021 lẫn 2025 và **gộp luôn SSRF**: deny-by-default, `@PreAuthorize`, kiểm owner trong query.
+2. Mới ở 2025: **Software Supply Chain Failures** (A03) và **Mishandling of Exceptional Conditions** (A10, **fail closed**).
+3. Thói quen Spring: Actuator chỉ mở `health`, `info`; **parameterized query**; Argon2/bcrypt; **không log token/PII**.
 
 ## 1. Mười mục và cách áp dụng?
 
@@ -38,13 +53,6 @@ Tính năng "tải ảnh từ URL" hay webhook do user nhập URL → kẻ tấn
 - **Resolve DNS rồi chặn IP** private/loopback/link-local; kiểm lại sau mỗi redirect (hoặc tắt redirect).
 - **Chống DNS rebinding**: kết nối đúng IP đã kiểm.
 - **Mạng egress hạn chế** cho fetcher; trên AWS bật **IMDSv2**.
-
-## Tóm tắt
-
-- OWASP Top 10 bản hiện hành là 2025; Broken Access Control đứng đầu.
-- Mới: Supply Chain Failures, Mishandling of Exceptional Conditions; SSRF gộp vào A01.
-- Mỗi mục gắn với một thói quen code và một công cụ trong pipeline.
-- Gắn mỗi mục với công cụ trong pipeline: SAST, DAST (ZAP), SCA.
 
 ## Câu hỏi nối tiếp
 

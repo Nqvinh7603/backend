@@ -11,7 +11,21 @@ related: [completablefuture-vs-future, threadlocal-leak-context-propagation, exe
 
 ## Short answer
 
-**`@Async` works through a proxy**, so calling it from the same class (`this.method()`) **bypasses the proxy and runs synchronously**. Other causes: missing `@EnableAsync`, a `private`/`final` method, or an object that isn't a Spring bean. A `void` method that throws leaves **the caller unaware**; the caller's **transaction and `SecurityContext`** **don't follow**, since it runs on another thread.
+**`@Async` works through a proxy**: calling `this.method()` inside the same class **skips the proxy and runs synchronously**. Once it does run async, errors from a `void` method **never reach the caller**, and the caller's **transaction and `SecurityContext`** do not follow to the new thread.
+
+```mermaid
+flowchart TD
+  C["Another bean calls"] --> P["@Async proxy"]
+  P -->|"submit"| E["Executor<br/>another thread"]
+  S["this.method in class"] -->|"skips proxy"| D["Runs synchronously"]
+  E --> X["No caller transaction,<br/>no caller context"]
+```
+
+**3 points to say:**
+
+1. It needs the **proxy**: no self-invocation, no `private`/`final`, **`@EnableAsync`** present, and the object must be a **Spring bean** (not created with `new`).
+2. For `void`, configure an **`AsyncUncaughtExceptionHandler`**, or return a **`CompletableFuture`** so the caller can handle errors.
+3. **The transaction does not follow**: called inside a transaction, the task may run **before commit**; use `@TransactionalEventListener(AFTER_COMMIT)` or an outbox.
 
 ## 1. Why does `@Async` still run synchronously?
 
@@ -37,13 +51,6 @@ No. Spring transactions are bound to the thread via **ThreadLocal**.
 - Spring Boot (3 and 4) auto-creates a `ThreadPoolTaskExecutor`, configured via `spring.task.execution.*`.
 - With `spring.threads.virtual.enabled=true` it uses virtual threads.
 - Declare **a dedicated, named, bounded executor**, with a `TaskDecorator` to propagate MDC.
-
-## Summary
-
-- `@Async` needs the proxy: no self-invocation, no `private`/`final`.
-- `@EnableAsync` is required.
-- For `void`, configure an `AsyncUncaughtExceptionHandler`; or return a `CompletableFuture`.
-- Transactions and context don't move to the new thread.
 
 ## Follow-up questions
 

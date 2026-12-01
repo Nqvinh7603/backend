@@ -11,7 +11,22 @@ related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-a
 
 ## Trả lời ngắn
 
-Chọn nghiệp vụ **nhỏ nhưng không cho phép sai**, như **ví điện tử**: nó buộc dùng đúng transaction, lock, idempotency, outbox, cache, messaging, và sổ cái còn **tự kiểm tra được** (tổng bút toán khớp số dư). Bắt đầu bằng **modular monolith** một DB, chỉ tách service khi có lý do. Kể theo: vấn đề → yêu cầu có số → kiến trúc → quyết định khó → kiểm chứng → bài học.
+Chọn nghiệp vụ **nhỏ nhưng không cho phép sai**, như **ví điện tử**: nó buộc dùng đúng transaction, lock, idempotency, outbox, và sổ cái **tự kiểm tra được**. Bắt đầu bằng **modular monolith** một DB, chỉ tách service khi có lý do.
+
+```mermaid
+flowchart TD
+  V["Vấn đề: ví điện tử"] --> Y["Yêu cầu có số"]
+  Y --> K["Modular monolith, một DB"]
+  K --> Q["Quyết định khó: lock, outbox"]
+  Q --> T["Kiểm chứng: 100 lệnh song song"]
+  T --> L["Bài học khi tách service"]
+```
+
+**3 ý phải nói:**
+
+1. Ví điện tử **nhỏ nhưng không được sai**: buộc dùng transaction, lock, idempotency, outbox; **tổng bút toán khớp số dư**.
+2. **Monolith trước**, tách khi có lý do; kể **cái giá khi tách**: lời gọi mạng có thể lỗi, mất transaction chung, saga.
+3. Công nghệ nào cũng **có lý do chọn**; chứng minh bằng **test race** (tổng tiền không đổi) và **load test** có p95.
 
 ## 1. Lộ trình làm theo phase?
 
@@ -41,13 +56,6 @@ Chọn nghiệp vụ **nhỏ nhưng không cho phép sai**, như **ví điện t
 
 - Nói rõ phần **tự viết**: domain logic, ranh giới transaction, SQL, test chứng minh race.
 - Phần **để agent sinh**: build, Docker Compose, UI; và bạn đã review/kiểm chứng thế nào.
-
-## Tóm tắt
-
-- Ví điện tử: nhỏ, không được sai, tự kiểm tra bằng sổ cái.
-- Monolith trước, tách service khi có lý do; kể cái giá khi tách.
-- Công nghệ nào cũng có lý do chọn.
-- Chứng minh bằng test race và load test.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [jpa-specification-dynamic-filtering, slow-search-pagination-large-tabl
 
 ## Trả lời ngắn
 
-Phân trang dựa trên **`LIMIT`** (lấy bao nhiêu dòng) và **`OFFSET`** (bỏ qua bao nhiêu dòng): trang 3, mỗi trang 10 dòng là `OFFSET 20`. Spring Data nhận **`Pageable`** (page **đếm từ 0**, size, sort) và sinh SQL tương ứng. **`Page`** chạy thêm `COUNT` để biết tổng số trang; **`Slice`** chỉ lấy `size + 1` dòng để biết còn trang sau không.
+Phân trang dựa trên **`LIMIT`** và **`OFFSET`**; Spring Data nhận **`Pageable`** (page **đếm từ 0**, size, sort) rồi sinh SQL. **`Page`** chạy thêm `COUNT` để biết tổng số trang; **`Slice`** lấy `size + 1` dòng để biết còn trang sau không.
+
+```mermaid
+flowchart TD
+  C["request: page 2, size 10"] --> P["Pageable<br/>page đếm từ 0"]
+  P --> S["OFFSET = page × size<br/>LIMIT 10 OFFSET 20"]
+  S --> Q{"Kiểu trả về?"}
+  Q -->|"Page"| A["thêm COUNT<br/>biết tổng số trang"]
+  Q -->|"Slice"| B["lấy size + 1 dòng<br/>chỉ biết hasNext"]
+```
+
+**3 ý phải nói:**
+
+1. Spring Data **đếm trang từ 0** (trừ khi bật `one-indexed-parameters`); `Page` có `COUNT`, **`Slice`** hợp với feed và bảng lớn.
+2. Chặn tham số URL: **`max-page-size`** và **whitelist cột sort**.
+3. Sort luôn **kết thúc bằng khoá duy nhất** (`id`), nếu không dòng cùng giá trị sort **nhảy giữa các trang**.
 
 ## 1. Controller nhận Pageable thế nào?
 
@@ -45,13 +60,6 @@ Các dòng **cùng giá trị sort** không có thứ tự cố định. Luôn t
 ```java
 Sort.by("createdAt").descending().and(Sort.by("id"))   // thứ tự ổn định
 ```
-
-## Tóm tắt
-
-- `OFFSET = (trang - 1) × size`; Spring Data đếm trang từ 0.
-- `Page` có `COUNT`; `Slice` chỉ biết còn trang sau.
-- Giới hạn `max-page-size`, whitelist cột sort.
-- Sort luôn kết thúc bằng khoá duy nhất.
 
 ## Câu hỏi nối tiếp
 

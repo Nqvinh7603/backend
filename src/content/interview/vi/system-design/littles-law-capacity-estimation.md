@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
 
 ## Trả lời ngắn
 
-**Little's Law: L = λ × W**: số request đang xử lý đồng thời bằng **throughput** nhân **thời gian xử lý trung bình**. Nó cho biết cần bao nhiêu thread, connection hay instance: **1.000 QPS × 200 ms ≈ 200 request** chạy cùng lúc. Đúng cho mọi hệ thống ổn định, không cần giả định phân phối.
+**Little's Law: L = λ × W**: số request đang xử lý đồng thời bằng **throughput** nhân **thời gian xử lý trung bình**; **1.000 QPS × 200 ms ≈ 200 request** chạy cùng lúc. Đúng cho mọi hệ thống ổn định, không cần giả định phân phối.
+
+```mermaid
+flowchart TD
+  A["λ: 1.000 QPS"] --> X["L = λ × W"]
+  B["W: 200 ms"] --> X
+  X --> R["≈ 200 request đồng thời"]
+  R --> P["Cỡ pool, instance, consumer"]
+```
+
+**3 ý phải nói:**
+
+1. Dùng để tính **connection pool, số instance, consumer**, và thời gian tiêu backlog (**W = L / λ**).
+2. Nhắm **60–70% utilization**, tính theo **p99** khi cần, cộng dư cho đỉnh và khi mất một node.
+3. **W tăng thì L tăng**: dependency chậm làm cạn thread pool; **timeout và bulkhead** giữ L trong giới hạn.
 
 ## 1. Công thức dùng thế nào?
 
@@ -38,13 +52,6 @@ W = L / λ   → 50.000 message tồn ÷ 500/s = 100 giây để tiêu hết
 - QPS không đổi, nhưng **W tăng** → **L tăng** theo.
 - Dependency từ 50 ms lên 2 s: số thread bận nhân 40 lần.
 - Chặn bằng **timeout** và **bulkhead** để giới hạn L.
-
-## Tóm tắt
-
-- L = λ × W: đồng thời = throughput × thời gian.
-- Dùng để tính pool, instance, consumer, thời gian tiêu backlog.
-- Nhắm 60–70% utilization, tính theo p99 khi cần.
-- W tăng là L tăng: timeout và bulkhead giữ L trong giới hạn.
 
 ## Câu hỏi nối tiếp
 

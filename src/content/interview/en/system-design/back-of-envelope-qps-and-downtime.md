@@ -11,7 +11,20 @@ related: [littles-law-capacity-estimation, estimation-to-design-decisions, desig
 
 ## Short answer
 
-A day has **86,400 ≈ 10⁵ seconds**, so **1 million requests/day ≈ 12 QPS** on average; peaks are usually 2–10 times that, so design for ~50 QPS. **99.99%** ("four nines") allows about **52 minutes of downtime per year**, or ~4.3 minutes per month.
+A day has **86,400 ≈ 10⁵ seconds**, so **1 million requests/day ≈ 12 QPS** on average; take ~50 QPS for the peak. **99.99%** allows about **52 minutes of downtime per year** (~4.3 minutes/month).
+
+```mermaid
+flowchart TD
+  A["1 million requests/day"] -->|"÷ 10⁵ seconds"| B["≈ 12 QPS average"]
+  B -->|"× 2–10 at peak"| C["~50 QPS to design for"]
+  D["99.99% availability"] -->|"0.01% × 525,600 minutes"| E["≈ 52 minutes/year"]
+```
+
+**3 points to say:**
+
+1. **1 day ≈ 10⁵ seconds**: X million requests/day ≈ **12·X QPS**; design for a **peak 2–10× the average**.
+2. **99.9% ≈ 43 minutes/month**, **99.99% ≈ 4.3 minutes/month** (~52 minutes/year).
+3. In series availabilities **multiply**; in parallel subtract the chance both fail. The goal is the **order of magnitude**, not exact numbers.
 
 ## 1. How do you convert requests/day to QPS?
 
@@ -49,13 +62,6 @@ Always separate **average** from **peak**; design for the peak.
 
 - **In series, multiply**: three 99.9% components ≈ 99.7%.
 - **Redundant in parallel**: 1 − (1 − 0.999)² = 99.9999% in theory, if failures are independent.
-
-## Summary
-
-- 1 day ≈ 10⁵ seconds; X million/day ≈ 12·X QPS.
-- Design for the peak, 2–10 times the average.
-- 99.9% ≈ 43 min/month; 99.99% ≈ 4.3 min/month.
-- Series multiplies; parallel subtracts the chance both fail.
 
 ## Follow-up questions
 

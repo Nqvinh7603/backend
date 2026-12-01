@@ -11,7 +11,19 @@ related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-p
 
 ## Trả lời ngắn
 
-Với `INNER JOIN`, kết quả **như nhau**. Với `LEFT JOIN` thì **khác hẳn**: điều kiện ở `ON` chọn dòng bảng phải nào được ghép, dòng trái **vẫn giữ**; điều kiện ở `WHERE` chạy **sau** join, loại luôn dòng có phần phải là NULL, nên `LEFT JOIN` **thành `INNER JOIN`**.
+Với `INNER JOIN`, kết quả **như nhau**. Với `LEFT JOIN` thì **khác hẳn**: điều kiện ở `ON` chỉ chọn dòng phải nào được ghép, dòng trái **vẫn giữ**; điều kiện ở `WHERE` chạy **sau** join, loại luôn dòng có phần phải là NULL.
+
+| Join + chỗ đặt điều kiện bảng phải | Dòng trái không khớp |
+|---|---|
+| `INNER JOIN`, ở `ON` hay `WHERE` | Bị loại (như nhau) |
+| `LEFT JOIN`, ở `ON` | Giữ lại, cột phải = NULL |
+| `LEFT JOIN`, ở `WHERE` | Bị loại: thành `INNER JOIN` |
+
+**3 ý phải nói:**
+
+1. `INNER JOIN`: **`ON` hay `WHERE` cho cùng kết quả**.
+2. `LEFT JOIN`: lọc bảng phải ở **`WHERE`** chạy sau join, loại dòng NULL, **biến nó thành inner join**.
+3. Quy tắc: điều kiện **bảng phải → `ON`**, **bảng trái → `WHERE`**; đếm bằng `COUNT(o.id)` để khách 0 đơn ra 0.
 
 ## 1. Ví dụ sai và đúng?
 
@@ -40,13 +52,6 @@ Khách không có đơn PAID có `o.status IS NULL`. `NULL = 'PAID'` cho **UNKNO
 - Điều kiện trên **bảng phải** của outer join → `ON` (lọc cái được ghép).
 - **Ngoại lệ cố ý**: `WHERE right.id IS NULL` để làm anti-join.
 - Với `INNER JOIN`: quy ước `ON` cho điều kiện nối, `WHERE` cho điều kiện lọc, chỉ để dễ đọc.
-
-## Tóm tắt
-
-- `INNER JOIN`: `ON` hay `WHERE` cho cùng kết quả.
-- `LEFT JOIN`: lọc bảng phải ở `WHERE` biến nó thành inner.
-- Điều kiện bảng phải → `ON`; bảng trái → `WHERE`.
-- Đếm bằng `COUNT(o.id)` để khách 0 đơn ra 0.
 
 ## Câu hỏi nối tiếp
 

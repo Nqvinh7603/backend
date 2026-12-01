@@ -11,7 +11,21 @@ related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postg
 
 ## Trả lời ngắn
 
-Nghi đầu tiên là một **transaction lớn hoặc dài**: job UPDATE/DELETE hàng triệu dòng, hoặc transaction giữ khoá rồi treo; khi nó commit hay timeout thì mọi thứ "tự hết". Kiểm tra **lock wait, transaction già nhất, history list, replication lag** tại thời điểm sự cố, đối chiếu **lịch job**. Chặn bằng **timeout nhiều tầng** và **chia nhỏ việc ghi hàng loạt** thành lô commit riêng.
+Nghi đầu tiên là một **transaction lớn hoặc dài** (job UPDATE/DELETE hàng triệu dòng, transaction giữ khoá rồi treo): nó commit hay timeout thì mọi thứ "tự hết". Xem **lock wait, transaction già nhất, replication lag** lúc sự cố, đối chiếu **lịch job**, rồi chặn bằng **timeout nhiều tầng** và **chia lô**.
+
+```mermaid
+flowchart TD
+  S["DB chậm vài phút<br/>rồi tự hết"] --> N["Nghi transaction lớn hoặc dài"]
+  N --> L["Xem lock wait,<br/>transaction già nhất, lag"]
+  L --> J["Đối chiếu lịch job,<br/>cron, deploy"]
+  J --> F["Chia lô có commit,<br/>timeout mọi tầng"]
+```
+
+**3 ý phải nói:**
+
+1. Đang xảy ra thì xem **`innodb_trx`**, `data_lock_waits` (MySQL) hoặc **`pg_stat_activity`**, `pg_blocking_pids()` (PostgreSQL); tìm **điểm chung về thời gian** với job.
+2. **Kill transaction lớn** không hết ngay: InnoDB phải **rollback bằng undo**, thường lâu bằng thời gian đã chạy, và khoá vẫn giữ suốt lúc đó.
+3. **Chia lô** 1.000–5.000 dòng, commit từng lô (replica cũng hết trễ), và **timeout ở mọi tầng**: HTTP, pool, transaction, câu lệnh, khoá, idle.
 
 ## 1. Đang xảy ra thì nhìn đâu?
 
@@ -47,13 +61,6 @@ Nghỉ ngắn giữa các lô, theo dõi lag và dừng khi vượt ngưỡng, g
 | Câu lệnh | `statement_timeout` (PG), `max_execution_time` (MySQL SELECT) |
 | Khoá | `lock_timeout`, `innodb_lock_wait_timeout` |
 | Idle | `idle_in_transaction_session_timeout` |
-
-## Tóm tắt
-
-- Nghi transaction lớn/dài; đối chiếu lịch job.
-- Xem lock wait, transaction già nhất, lag.
-- Kill transaction lớn kích hoạt rollback dài.
-- Chia lô có commit; timeout ở mọi tầng.
 
 ## Câu hỏi nối tiếp
 

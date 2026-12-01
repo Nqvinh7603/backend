@@ -11,7 +11,20 @@ related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top
 
 ## Short answer
 
-A composite index `(a, b, c)` is sorted by `a`, then by `b` within each `a`, then by `c`, like **a phone book sorted by last name, then first name**. It serves conditions on the **leftmost prefix**: `a`, `a + b`, `a + b + c`. Column order: **equality (`=`) columns first**, the `ORDER BY` or range column **last**.
+Index `(a, b, c)` is sorted by `a`, then `b`, then `c` (like a **phone book sorted by last name, then first name**), so it serves only the **leftmost prefix**: `a`, `a + b`, `a + b + c`. Column order: **equality `=` first**, range or `ORDER BY` column **last**.
+
+```mermaid
+flowchart TD
+  Q["Real queries"] --> E["Equality columns<br/>go first"]
+  E --> R["Range / ORDER BY column<br/>goes last"]
+  R --> X["Columns after a range<br/>only filter"]
+```
+
+**3 points to say:**
+
+1. The index works for the **leftmost prefix**; after a range column, the later columns **only filter**.
+2. Filtering on `b` alone needs a **skip scan** (MySQL 8.0.13+, PostgreSQL 18+), worth it only when `a` has few values.
+3. Design indexes **from real queries**: a column always present as `=` matters more than a highly selective one.
 
 ## 1. Which queries can index `(a, b, c)` serve?
 
@@ -48,14 +61,6 @@ There is no direct seek. A **skip scan** jumps through each value of `a` and see
 ## 4. Should the most selective column always go first?
 
 **Not necessarily.** That is only a secondary rule. What matters more is which column **always appears with `=`** in your queries. For example, `(tenant_id, created_at)` serves most queries of a multi-tenant system, even though `tenant_id` is not very selective.
-
-## Summary
-
-- Index `(a, b, c)` is sorted `a` → `b` → `c`; it serves the leftmost prefix.
-- `=` columns first, range or `ORDER BY` column last.
-- After a range column, later columns can only filter.
-- Filtering on `b` alone needs a skip scan (MySQL 8.0.13+, PostgreSQL 18+), only worth it when `a` has few values.
-- Design indexes from real queries, not from tables.
 
 ## Follow-up questions
 

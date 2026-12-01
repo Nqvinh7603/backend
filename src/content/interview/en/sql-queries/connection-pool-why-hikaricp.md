@@ -11,7 +11,21 @@ related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing]
 
 ## Short answer
 
-Opening a DB connection is **expensive** (TCP, TLS, authentication, and in PostgreSQL a new server process). Borrowing an existing one from a **pool** is almost free. The pool is also a **cap** on the number of connections, so under load the application queues instead of taking the database down.
+Opening a DB connection is **expensive** (TCP, TLS, authentication, and PostgreSQL also forks a process); borrowing an existing one from a **pool** is nearly free. The pool is also a **cap** on connections: under load the app queues instead of bringing the database down.
+
+```mermaid
+flowchart TD
+  T["Thread needs DB"] -->|"borrow"| P["HikariCP pool"]
+  P -->|"one is idle"| C["Existing connection"]
+  P -->|"none left"| W["Wait up to<br/>connectionTimeout"]
+  C -->|"return"| P
+```
+
+**3 points to say:**
+
+1. Opening a connection is **expensive**, borrowing from the pool is nearly free; the pool **caps connections** to protect the DB (back-pressure).
+2. **`maxLifetime` shorter than every timeout** along the path; **`keepaliveTime` < `maxLifetime`** keeps idle connections alive.
+3. A **short `connectionTimeout`** to fail fast instead of hanging threads.
 
 ## 1. How much does opening one cost?
 
@@ -42,14 +56,6 @@ spring.datasource.hikari:
 ## 4. Why is the pool also back-pressure?
 
 The pool is bounded, so when the DB slows down, requests **wait at the pool** instead of piling more connections onto the DB. A short `connectionTimeout` (hundreds of ms to a few seconds) lets you **fail fast** instead of hanging a thread for 30 seconds.
-
-## Summary
-
-- Opening a connection is expensive; borrowing from a pool is nearly free.
-- The pool caps connections and protects the DB.
-- `maxLifetime` below every timeout on the path.
-- `keepaliveTime` < `maxLifetime` keeps idle connections alive.
-- Short `connectionTimeout` to fail fast.
 
 ## Follow-up questions
 

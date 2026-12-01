@@ -11,7 +11,24 @@ related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads,
 
 ## Trả lời ngắn
 
-Dùng **executor riêng có giới hạn**, đặt **timeout ở tầng HTTP client** cho từng nhánh, tách **nhánh bắt buộc** với **nhánh có thể degrade** (trả giá trị mặc định), và có một **ngân sách thời gian tổng** cho cả request. Nhánh hay treo cần **circuit breaker và bulkhead** để không kéo cả service xuống.
+Chạy ba lời gọi trên **executor riêng có giới hạn**, đặt **timeout ở HTTP client** cho từng nhánh, cho **nhánh phụ degrade** về giá trị mặc định, và bọc cả request trong một **ngân sách thời gian tổng**. Nhánh hay treo thêm **bulkhead + circuit breaker**.
+
+```mermaid
+flowchart TD
+  R["Request<br/>ngân sách tổng 1 s"] --> P["Executor riêng có giới hạn"]
+  P --> U["user, price: bắt buộc"]
+  P --> C["recs: degrade được"]
+  U -->|"lỗi hoặc quá hạn"| F["Fail cả request"]
+  C -->|"quá 300 ms"| D["Trả list rỗng"]
+  U --> M["Gộp thành Page"]
+  C --> M
+```
+
+**3 ý phải nói:**
+
+1. **Timeout ở HTTP client** (connect/read): `orTimeout` chỉ hoàn thành future với lỗi, **thread vẫn bị chiếm** tới khi call kết thúc.
+2. Tách **nhánh bắt buộc** với **nhánh degrade được** (`completeOnTimeout`, `exceptionally` trả mặc định), tất cả nằm trong **ngân sách tổng**.
+3. Dependency hay treo cần **bulkhead** (pool hoặc `Semaphore` riêng) và **circuit breaker** để fail fast, không kéo cả service xuống.
 
 ## 1. Code trông thế nào?
 
@@ -42,13 +59,6 @@ return allOf(user, price, recs)
 
 - **Virtual thread** với code blocking, cùng thiết kế timeout/bulkhead.
 - **Structured concurrency**: nhánh bắt buộc lỗi thì huỷ các nhánh còn lại.
-
-## Tóm tắt
-
-- Executor riêng có giới hạn; timeout ở HTTP client cho từng nhánh.
-- Tách nhánh bắt buộc và nhánh degrade được.
-- Ngân sách thời gian tổng cho cả request.
-- Bulkhead + circuit breaker cho dependency hay treo.
 
 ## Câu hỏi nối tiếp
 

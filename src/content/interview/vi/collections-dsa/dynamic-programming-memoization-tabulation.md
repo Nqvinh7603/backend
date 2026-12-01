@@ -11,7 +11,22 @@ related: [recursion-base-case-stack-overflow, big-o-complexity]
 
 ## Trả lời ngắn
 
-Một bài là **quy hoạch động** (dynamic programming, DP) khi có hai tính chất: **bài toán con chồng lấn** (cùng bài con bị tính lại nhiều lần) và **cấu trúc con tối ưu** (lời giải tốt nhất ghép từ lời giải tốt nhất của bài con). **Memoization là top-down**: giữ đệ quy, cache kết quả theo tham số. **Tabulation là bottom-up**: điền bảng từ bài con nhỏ nhất, không đệ quy, dễ tối ưu bộ nhớ.
+Bài là **quy hoạch động** (DP) khi có **bài toán con chồng lấn** và **cấu trúc con tối ưu**. **Memoization** là top-down (đệ quy + cache), **tabulation** là bottom-up (điền bảng, không đệ quy).
+
+```mermaid
+flowchart TD
+  P["Bài toán"] --> Q{"Bài con chồng lấn<br/>+ con tối ưu?"}
+  Q -->|"Không"| R["Không cần DP"]
+  Q -->|"Có"| M["Memoization<br/>đệ quy + cache"]
+  Q -->|"Có"| T["Tabulation<br/>vòng lặp điền bảng"]
+  T --> O["Giữ vài hàng<br/>giảm bộ nhớ"]
+```
+
+**3 ý phải nói:**
+
+1. DP = **bài con chồng lấn** + **cấu trúc con tối ưu**; ví dụ Fibonacci từ **O(2ⁿ)** xuống **O(n)**.
+2. **Memoization**: giữ đệ quy, cache theo tham số; **tabulation**: điền bảng từ bài con nhỏ nhất, không đệ quy.
+3. Tabulation dễ **giảm bộ nhớ** xuống vài hàng; bảng quá lớn thì giữ **hai hàng** hoặc dùng **Hirschberg/Myers**.
 
 ## 1. Nhận ra bài DP thế nào?
 
@@ -50,13 +65,6 @@ long fibTab(int n) {                          // bottom-up, O(1) bộ nhớ
 LCS/edit distance dùng bảng m × n = 10¹⁰ ô: hàng chục GB, không khả thi.
 - **Chỉ cần giá trị**: giữ hai hàng, O(min(m, n)) bộ nhớ.
 - **Cần cả đường đi** (diff): Hirschberg (chia để trị, O(m + n) bộ nhớ), hoặc Myers O((m + n)·D) như `git diff` khi hai chuỗi gần giống nhau.
-
-## Tóm tắt
-
-- DP = bài con chồng lấn + cấu trúc con tối ưu.
-- Memoization: đệ quy + cache. Tabulation: vòng lặp điền bảng.
-- Tabulation dễ giảm bộ nhớ xuống vài hàng.
-- Bảng quá lớn: giữ hai hàng, hoặc Hirschberg/Myers.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comp
 
 ## Trả lời ngắn
 
-Cả hai là **chia để trị** (divide and conquer). **Merge sort** chia đôi, sắp hai nửa rồi trộn: **luôn O(n log n), ổn định**, nhưng cần **O(n) bộ nhớ phụ**. **Quicksort** chọn pivot, đưa phần nhỏ hơn sang trái, lớn hơn sang phải rồi đệ quy: **trung bình O(n log n), sắp tại chỗ, nhanh nhờ cache tốt**, nhưng **worst case O(n²) và không ổn định**.
+Cả hai là **chia để trị**. **Merge sort** chia đôi rồi trộn: **luôn O(n log n), ổn định**, tốn **O(n) bộ nhớ phụ**. **Quicksort** phân hoạch quanh pivot: **tại chỗ, nhanh trung bình**, nhưng **worst O(n²), không ổn định**.
+
+```mermaid
+flowchart TD
+  A["Mảng n phần tử"] -->|"Merge sort"| M1["Chia đôi<br/>sắp từng nửa"]
+  M1 --> M2["Trộn hai nửa<br/>cần O(n) bộ nhớ"]
+  A -->|"Quicksort"| Q1["Chọn pivot, phân hoạch<br/>nhỏ trái, lớn phải"]
+  Q1 --> Q2["Đệ quy hai phía<br/>tại chỗ"]
+```
+
+**3 ý phải nói:**
+
+1. **Merge sort**: luôn **O(n log n)**, **ổn định**, tốn **O(n)** bộ nhớ phụ; công việc chính nằm ở lúc trộn.
+2. **Quicksort**: **tại chỗ**, nhanh trung bình nhờ cache tốt, worst **O(n²)**; tránh bằng pivot ngẫu nhiên, phân hoạch ba nhánh, **introsort**.
+3. Sort dựa trên so sánh không nhanh hơn **Ω(n log n)**; **counting/radix sort** thì có thể.
 
 ## 1. Hai thuật toán khác nhau thế nào?
 
@@ -41,13 +55,6 @@ Pivot luôn là phần tử nhỏ nhất/lớn nhất, mỗi lần chỉ bớt m
 
 - Sort **dựa trên so sánh** cần ít nhất **Ω(n log n)** phép so sánh: cây quyết định có n! lá, cao ít nhất log₂ n!.
 - **Counting sort / radix sort** vượt qua được vì dùng giá trị làm chỉ số, không so sánh: O(n + k), chỉ hợp khi khoảng giá trị k nhỏ (tuổi, điểm 0–100).
-
-## Tóm tắt
-
-- Merge sort: luôn O(n log n), ổn định, tốn O(n) bộ nhớ.
-- Quicksort: tại chỗ, nhanh trung bình, worst O(n²), không ổn định.
-- Tránh worst case: pivot ngẫu nhiên, ba nhánh, introsort.
-- Sort so sánh không nhanh hơn Ω(n log n); counting/radix sort thì có thể.
 
 ## Câu hỏi nối tiếp
 

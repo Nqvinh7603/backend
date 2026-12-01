@@ -11,7 +11,22 @@ related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-orde
 
 ## Trả lời ngắn
 
-**Dual write** là ghi vào **hai hệ thống** (DB và Kafka) **không có transaction chung**, nên có thể một bên thành công một bên thất bại: đơn đã lưu mà event không đi, hoặc event đi mà DB rollback. Cách chuẩn là **transactional outbox**: ghi dữ liệu nghiệp vụ và **một dòng event vào bảng `outbox` trong cùng transaction**, rồi một tiến trình riêng (poller hoặc CDC như Debezium) đọc outbox và publish lên Kafka, chấp nhận **at-least-once**.
+**Dual write** ghi DB và Kafka **không có transaction chung**, nên có thể một bên thành công một bên thất bại. Cách chuẩn là **transactional outbox**: ghi dữ liệu và **một dòng event vào bảng `outbox` trong cùng transaction**, rồi poller hoặc **CDC** (Debezium) publish lên Kafka.
+
+```mermaid
+flowchart TD
+  S["Service lưu đơn"] --> TX["Một transaction DB"]
+  TX --> O["Bảng orders"]
+  TX --> X["Bảng outbox"]
+  X -->|"poller hoặc CDC"| K["Kafka topic"]
+  K --> C["Consumer idempotent"]
+```
+
+**3 ý phải nói:**
+
+1. Dual write có thể lệch: **đơn đã lưu mà event mất**, hoặc **event đã đi mà DB rollback**.
+2. **Outbox**: event cùng transaction với dữ liệu; **poller** đơn giản, **CDC** gần realtime và đúng thứ tự commit.
+3. Key event = **aggregate id**; outbox là **at-least-once** nên consumer phải **idempotent**.
 
 ## 1. Sao không bọc `send()` trong `@Transactional`?
 
@@ -48,14 +63,6 @@ Key của event = **aggregate id** để giữ thứ tự theo entity. Debezium 
 - **Publish có thể trùng** (crash sau khi gửi, trước khi đánh dấu): consumer phải idempotent.
 - **Bảng outbox phình**, cần dọn.
 - **Thêm hạ tầng**, latency tăng một chút.
-
-## Tóm tắt
-
-- Dual write không có transaction chung nên có thể lệch.
-- Outbox: event cùng transaction với dữ liệu.
-- Poller đơn giản; CDC gần realtime, đúng thứ tự commit.
-- Key event = aggregate id.
-- At-least-once: consumer idempotent.
 
 ## Câu hỏi nối tiếp
 

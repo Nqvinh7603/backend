@@ -11,7 +11,22 @@ related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-
 
 ## Trả lời ngắn
 
-Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ giao cho một consumer** trong group tại một thời điểm, nên số consumer hoạt động **tối đa bằng số partition**. **Group coordinator** trên broker theo dõi thành viên. **Rebalance** xảy ra khi consumer vào/ra group, bị coi là chết (mất heartbeat hoặc quá `max.poll.interval.ms`), hoặc topic đổi số partition, hoặc subscription pattern khớp topic mới.
+Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ một consumer** trong group, nên consumer hữu ích **≤ số partition**. **Rebalance** xảy ra khi thành viên vào/ra, bị coi là chết, hoặc số partition/subscription thay đổi.
+
+```mermaid
+flowchart TD
+  T["Topic: 4 partition"] --> G["Group A: 2 consumer"]
+  T --> H["Group B: 1 consumer"]
+  G --> A1["C1 đọc P0, P1"]
+  G --> A2["C2 đọc P2, P3"]
+  H --> B1["C3 đọc P0–P3"]
+```
+
+**3 ý phải nói:**
+
+1. Trong một group, **mỗi partition một consumer**; consumer nhiều hơn số partition thì **ngồi chơi**.
+2. **Group khác nhau đọc độc lập**, mỗi group một offset riêng; mỗi ứng dụng một **`group.id`**.
+3. **Rebalance** khi vào/ra group, mất heartbeat, quá `max.poll.interval.ms`, đổi số partition; **eager** dừng cả group, **cooperative/KIP-848** chỉ dời phần cần.
 
 ## 1. Phân chia partition trông thế nào?
 
@@ -41,14 +56,6 @@ Quy ước: **một ứng dụng logic = một `group.id` riêng**.
 | Cooperative / KIP-848 | Chỉ di chuyển partition cần thiết |
 
 Rebalance cũng là lúc **dễ xử lý trùng** nếu offset chưa commit.
-
-## Tóm tắt
-
-- Cùng group: chia partition, mỗi partition một consumer.
-- Số consumer hữu ích ≤ số partition.
-- Group khác nhau đọc độc lập.
-- Mỗi ứng dụng một `group.id`.
-- Rebalance: eager dừng cả group; cooperative/KIP-848 chỉ dời phần cần.
 
 ## Câu hỏi nối tiếp
 

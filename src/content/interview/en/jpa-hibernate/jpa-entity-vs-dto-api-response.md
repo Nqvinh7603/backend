@@ -11,7 +11,23 @@ related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jp
 
 ## Short answer
 
-An **entity** is the storage model and a **response** is the API contract; tying them together causes many bugs: sensitive fields leak (`passwordHash`), schema changes break the API, Jackson touching LAZY relations triggers N+1 or `LazyInitializationException`, and bidirectional relations loop forever. Map to a **DTO** (a Java `record`), or query straight into a DTO with a **projection** so you only SELECT the columns you need.
+An **entity** is the storage model, a **response** is the API contract: tying them together leaks data, causes N+1 and infinite loops, and breaks the API when the schema changes. Map to a **DTO** (`record`), or query straight into a DTO with a **projection**.
+
+```mermaid
+flowchart TD
+  Q{"Use case?"} -->|"read, list"| P["projection record<br/>select needed columns"]
+  Q -->|"write"| E["load entity, change field"]
+  E --> C["dirty checking saves"]
+  C --> M["service maps to DTO"]
+  P --> R["return DTO to API"]
+  M --> R
+```
+
+**3 points to say:**
+
+1. Returning entities **leaks sensitive fields** (`passwordHash`), causes **N+1** or `LazyInitializationException`, and **infinite loops** on bidirectional relations.
+2. **Reads**: a `record` projection + JPQL, no persistence context, no snapshot; **writes**: load the entity, change it, let dirty checking save.
+3. `@JsonIgnore` is **not enough**: you still turn the DB structure into the API contract.
 
 ## 1. What goes wrong when serializing entities?
 
@@ -40,13 +56,6 @@ Besides constructor expressions there are **interface projections** (`interface 
 | Persistence context | Yes, with a snapshot | No |
 | Dirty checking | Yes | No |
 | Columns | All | Only those needed |
-
-## Summary
-
-- Entity is storage, DTO is the API contract: keep them apart.
-- Returning entities leaks data, causes N+1 and loops, and breaks the API on schema changes.
-- Reads: record projections + JPQL.
-- Writes: load the entity, modify it, let dirty checking save.
 
 ## Follow-up questions
 

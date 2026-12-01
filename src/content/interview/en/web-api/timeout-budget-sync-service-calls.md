@@ -11,7 +11,22 @@ related: [what-happens-when-calling-https-url, server-overload-502-503-504, idem
 
 ## Short answer
 
-Set **an overall deadline at the edge** (e.g. 2s) and **propagate it down the chain** (deadline propagation) so each layer only uses the time left; **inner timeouts are always shorter than outer ones**. A slow dependency is dangerous because **threads and connections are held** while waiting: the thread pool drains and the service stops serving even unrelated requests. Defend with short p99-based timeouts, **bulkheads** with separate pools, **circuit breakers** and fallbacks, and **retries at a single layer only**.
+Set a **total deadline at the edge** (say 2s) and **propagate it down the chain** so each layer uses only the time left; **inner timeouts are always shorter than outer ones**. A slow dependency is dangerous because it **holds threads and connections**, so the service stops serving even unrelated requests.
+
+```mermaid
+flowchart TD
+  G["gateway 2s"] -->|"1.8s"| A["service A"]
+  A -->|"1.2s"| B["service B"]
+  B -->|"800ms"| C["service C"]
+  C -.->|"slow partner"| X["threads held, pool drained"]
+  X --> P["bulkhead, circuit breaker,<br/>fallback"]
+```
+
+**3 points to say:**
+
+1. Budget from the outside in, **propagate the deadline** (built into gRPC, a header for HTTP); short connect timeout, **read timeout from p99**.
+2. Isolate with a **bulkhead** (separate pool), a **circuit breaker** to fail fast, and a **fallback** serving cached data.
+3. **Retry at exactly one layer**, with backoff and jitter: 4 layers retrying 3 times each means **81 calls** hitting the bottom.
 
 ## 1. Why does one slow partner API take the service down?
 
@@ -36,13 +51,6 @@ CompletableFuture<Rates> rates() { return partnerClient.fetchRates(); }
 - **Bulkhead**: caps concurrent calls to the partner, so only that feature fails.
 - **Circuit breaker**: opens when the error/slow rate crosses a threshold, failing fast.
 - **Fallback**: returns cached data or a degraded state.
-
-## Summary
-
-- An overall deadline at the edge, propagated, inner layers shorter.
-- Slow dependencies hold threads and connections, causing cascading failure.
-- Bulkheads, circuit breakers, fallbacks.
-- Retry at exactly one layer, with backoff and jitter.
 
 ## Follow-up questions
 

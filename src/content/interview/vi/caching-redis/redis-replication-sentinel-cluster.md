@@ -11,7 +11,21 @@ related: [redis-persistence-rdb-aof, redis-lock-fencing-token, redis-latency-hot
 
 ## Trả lời ngắn
 
-Replication của Redis là **bất đồng bộ**: master trả OK **trước khi** replica nhận được, nên failover có thể **mất các lệnh ghi gần nhất**. **Sentinel** giám sát một master và các replica, **tự failover** khi đa số sentinel đồng ý master chết; hợp khi dữ liệu **vừa một node**. **Redis Cluster** chia keyspace thành **16384 slot** trên nhiều master, vừa **scale ghi** vừa tự failover; đổi lại client phải hiểu cluster và thao tác nhiều key chỉ được **trong một slot**.
+Replication của Redis là **bất đồng bộ**, nên failover có thể **mất các lệnh ghi gần nhất**. **Sentinel** tự failover cho dữ liệu **vừa một node**; **Redis Cluster** chia keyspace thành **16384 slot** trên nhiều master để **scale ghi**.
+
+```mermaid
+flowchart TD
+  Q{"Dữ liệu vừa một node?"} -->|"có"| SE["Master + replica,<br/>ít nhất 3 Sentinel"]
+  Q -->|"không, cần scale ghi"| C["Redis Cluster"]
+  C -->|"CRC16 mod 16384"| SL["Slot trên nhiều master"]
+  SL -->|"thao tác nhiều key"| H["Cùng slot nhờ hash tag"]
+```
+
+**3 ý phải nói:**
+
+1. Master trả OK **trước khi** replica nhận: failover có thể **mất ghi cuối**.
+2. **Sentinel** cần **≥ 3 sentinel**, đủ quorum thì ODOWN, leader chọn replica tốt nhất để promote; client hỏi sentinel để biết master.
+3. **Cluster**: slot = `CRC16(key) mod 16384`, multi-key chỉ **cùng slot** (hash tag `{}`); `MOVED` cập nhật bảng slot, `ASK` chỉ tạm.
 
 ## 1. Sentinel failover thế nào?
 
@@ -45,14 +59,6 @@ Atomic slot migration (Redis 8.4 `CLUSTER MIGRATION`, Valkey 9.0 `CLUSTER MIGRAT
 | Scale ghi | Không | Có |
 | Multi-key | Tự do | Chỉ cùng slot |
 | Database số | Có (`SELECT`) | Chỉ db 0 (Valkey 9.0 cho nhiều db) |
-
-## Tóm tắt
-
-- Replication bất đồng bộ: failover có thể mất ghi cuối.
-- Sentinel: HA cho một node dữ liệu, cần ≥ 3 sentinel.
-- Cluster: 16384 slot, scale ghi, multi-key chỉ cùng slot.
-- Hash tag gom key vào một slot.
-- `MOVED` cập nhật bảng slot; `ASK` chỉ tạm.
 
 ## Câu hỏi nối tiếp
 

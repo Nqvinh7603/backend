@@ -11,7 +11,21 @@ related: [xss-vs-csrf-and-csp, spa-token-storage-cookie-flags, owasp-top-10-spri
 
 ## Short answer
 
-**CSRF** (cross-site request forgery) only exists when **the browser attaches credentials automatically**: cookies, Basic auth, client certificates. If the API authenticates with an **`Authorization: Bearer`** header that JS must add itself, another site can't make the browser send the token, so **disabling CSRF is reasonable**. If you use **session cookies** (even an SPA calling REST), **keep CSRF on**.
+**CSRF** only exists when **the browser sends credentials automatically** (cookies, Basic auth, client certificates). An API using **`Authorization: Bearer`** attached by JS **can disable CSRF**; with a **session cookie**, **keep CSRF on**.
+
+```mermaid
+flowchart TD
+  Q{"Browser auto-sends<br/>credentials?"} -->|"yes: cookie, Basic, cert"| On["Keep CSRF on"]
+  Q -->|"no: Bearer header"| Off["Disabling CSRF is fine"]
+  On -->|"SPA calling REST"| SPA["Double-submit<br/>csrf.spa()"]
+  On -->|"server-rendered form"| F["Token in the form"]
+```
+
+**3 points to say:**
+
+1. The attacking page makes the browser send a request **with the cookie**, but it **cannot read the CSRF token** thanks to the Same-Origin Policy; so **GET must be safe**.
+2. "REST means CSRF off" is wrong when you authenticate with **cookies**; SPAs use double-submit (**`csrf.spa()`** in Spring Security 7).
+3. **CORS does not stop CSRF**, and **XSS breaks every CSRF defence**.
 
 ## 1. How does Spring Security defend against CSRF?
 
@@ -34,13 +48,6 @@ JS reads the `XSRF-TOKEN` cookie and sends an `X-XSRF-TOKEN` header (double-subm
 - **`th:utext`** renders unescaped HTML: **stored XSS**, and XSS defeats every CSRF defense. Use `th:text` or sanitize.
 
 Verdict: request changes, each point with a reason and a fix.
-
-## Summary
-
-- CSRF needs credentials the browser attaches itself (cookies).
-- Bearer tokens in headers: CSRF can be disabled.
-- Session cookies: keep CSRF; SPAs use double-submit (`csrf.spa()` in Spring Security 7).
-- XSS breaks every CSRF defense.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollb
 
 ## Short answer
 
-**AOP** (aspect-oriented programming) pulls **cross-cutting** work such as transactions, logging, metrics, security and retries out of business code. When several aspects match, they are ordered by **`@Order`**: the lower number sits **outermost**, runs first on the way in and finishes last on the way out.
+**AOP** pulls **cross-cutting** work (transactions, logging, metrics, retry) out of business code. When several aspects match, **`@Order`** decides: the lower number is the **outermost shell**, first in and last out.
+
+```mermaid
+flowchart TD
+  C["Caller"] --> R["Retry: lower @Order<br/>outer shell"]
+  R --> T["Transaction: higher @Order"]
+  T --> M["Business method"]
+  M -->|"exits in reverse"| R
+```
+
+**3 points to say:**
+
+1. AOP separates **cross-cutting** concerns from business logic; Spring AOP works through **proxies**.
+2. Within one aspect: **Around → Before → method → AfterReturning/AfterThrowing → After → Around**.
+3. **Lower `@Order` is the outer shell**: in first, out last; that's why **retry must wrap the transaction**.
 
 ## 1. What are the core concepts?
 
@@ -56,13 +70,6 @@ class RetryOnDeadlockAspect {
 | Mechanism | Runtime proxy | Bytecode weaving (compile/load time) |
 | Join points | Method calls through the proxy | Methods, constructors, fields, even self-invocation |
 | Scope | Spring beans only | Any object |
-
-## Summary
-
-- AOP separates cross-cutting work from business logic.
-- Order: Around → Before → method → AfterReturning/AfterThrowing → After → Around.
-- Lower `@Order` is the outer shell: in first, out last.
-- Retry must wrap the transaction from outside.
 
 ## Follow-up questions
 

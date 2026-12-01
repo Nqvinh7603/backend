@@ -11,7 +11,21 @@ related: [defend-design-trade-offs-in-interview, handling-technical-disagreement
 
 ## Short answer
 
-A **trade-off** is when improving one property worsens another: a cache cuts latency but raises the risk of stale data. A senior **states criteria for the context**, compares options **with numbers**, picks the **simplest option that's good enough**, records why, and when possible **designs the conflict away** instead of compromising.
+A **trade-off** is when improving one property worsens another: a cache cuts latency but raises the risk of stale data. A senior compares options **with numbers, in context**, picks the **simplest one that is good enough**, records why, and when possible **removes the conflict** instead of compromising.
+
+```mermaid
+flowchart TD
+  G["Goals, constraints"] --> O["2–3 options"]
+  O --> C["Compare on weighted<br/>criteria, numbers"]
+  C --> P["Pick simplest<br/>good-enough option"]
+  P --> A["Write ADR,<br/>revisit signals"]
+```
+
+**3 points to say:**
+
+1. Always say **"in this context"**: compare 2–3 options on **weighted criteria**, including **reversibility**.
+2. Pick the **simplest good-enough option** (boring technology), write an **ADR** and the signals for revisiting the decision.
+3. When possible, **change the design so the conflict disappears**: CQRS to split write and read paths, functional core, imperative shell.
 
 ## 1. What kinds of trade-offs are there?
 
@@ -39,13 +53,6 @@ TRIZ calls this moving towards **"ideality"**: maximum benefit, minimum cost and
 
 - Choose familiar technology (Postgres, Redis, Kafka) because **its risks are known**, it's documented, and people can run it.
 - Each new technology costs an **"innovation token"**: spend them only where they create a real advantage.
-
-## Summary
-
-- Trade-off: gain one thing, lose another; always "in this context".
-- Compare with weighted criteria and numbers.
-- Pick the simplest good-enough option; write an ADR with revisit conditions.
-- When possible, change the design so the conflict disappears.
 
 ## Follow-up questions
 

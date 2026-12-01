@@ -11,7 +11,21 @@ related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-w
 
 ## Trả lời ngắn
 
-Mỗi quy tắc đặt ở **mức rẻ nhất mà vẫn đủ chắc**: thứ cần hiểu vào **AGENTS.md**, thứ phải luôn đúng vào **check tự động** (ArchUnit, linter), thứ không được làm vào **hook, quyền hoặc CI chặn cứng**, còn phán đoán thiết kế để **người review**. Quy ước chỉ nằm trong đầu người review thì **với agent nó không tồn tại**. Một nhận xét review lặp lại **lần thứ ba** thì viết thành check.
+Mỗi quy tắc đặt ở **mức rẻ nhất mà vẫn đủ chắc**. Quy ước chỉ nằm trong đầu người review thì **với agent nó không tồn tại**; nhận xét lặp **lần thứ ba** thì viết thành check.
+
+```mermaid
+flowchart TD
+  A["Nhận xét review<br/>lặp lần thứ ba"] --> B["Viết thành check"]
+  B --> C["because: cách sửa"]
+  C --> D["Agent chạy check<br/>dưới 60 s"]
+  D -->|"đỏ"| E["Agent đọc lỗi, tự sửa"]
+```
+
+**3 ý phải nói:**
+
+1. Bốn mức: cần hiểu → **AGENTS.md**; luôn đúng → **check tự động** (ArchUnit, linter); cấm → **hook, quyền, CI chặn**; phán đoán → **người review**.
+2. **`because(...)`** biến lỗi đỏ thành **hướng dẫn sửa**; code cũ còn vi phạm thì dùng **`FreezingArchRule`**.
+3. Check phải **nhanh** để agent chạy trong vòng lặp; đo bằng **tỉ lệ PR merge không cần sửa** và số vòng CI mỗi PR.
 
 ## 1. Bốn mức đặt quy tắc?
 
@@ -45,13 +59,6 @@ static final ArchRule noSystemClock =
 - Check vô dụng nếu chạy chậm: agent **không chạy bộ test 14 phút** sau mỗi lần sửa.
 - Đưa test module **xuống dưới 60 giây**, ghi lệnh trong AGENTS.md.
 - Đo hiệu quả: **tỉ lệ PR của agent merge không cần sửa**, **số vòng CI mỗi PR**.
-
-## Tóm tắt
-
-- Hiểu → AGENTS.md; luôn đúng → check; cấm → hook/CI; phán đoán → người.
-- Nhận xét lặp lần ba thì thành check.
-- `because()` cho thông báo lỗi tự giải thích.
-- Check phải nhanh để agent chạy trong vòng lặp.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [window-function-vs-group-by, database-constraints-vs-app-validation, a
 
 ## Short answer
 
-**Find** them with `GROUP BY` on the columns that define "duplicate" and `HAVING COUNT(*) > 1`. **Delete** them with `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, removing rows with `rn > 1`. Then **add `UNIQUE`** so the database blocks duplicates for good.
+**Find** them with `GROUP BY` on the columns that define "duplicate" plus `HAVING COUNT(*) > 1`. **Delete** with `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, removing rows where `rn > 1`. Then **add `UNIQUE`** so the database blocks duplicates for good.
+
+```mermaid
+flowchart TD
+  F["Find: GROUP BY<br/>HAVING COUNT(*) > 1"] --> G["Repoint child rows<br/>to the kept row"]
+  G --> D["Delete: ROW_NUMBER<br/>drop rn > 1"]
+  D --> U["Add UNIQUE<br/>CONCURRENTLY"]
+  U --> A["App writes with<br/>ON CONFLICT"]
+```
+
+**3 points to say:**
+
+1. **Find** with `GROUP BY ... HAVING COUNT(*) > 1`; **delete** with `ROW_NUMBER()` and drop `rn > 1`.
+2. In production: **merge child rows first**, then **add `UNIQUE`** with `CONCURRENTLY`.
+3. The app uses **`ON CONFLICT`**, not check-then-insert.
 
 ## 1. What do the three steps look like?
 
@@ -46,14 +60,6 @@ Use an **upsert** instead of check-then-insert:
 INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- PostgreSQL
 -- MySQL: INSERT ... ON DUPLICATE KEY UPDATE ...
 ```
-
-## Summary
-
-- Find: `GROUP BY ... HAVING COUNT(*) > 1`.
-- Delete: `ROW_NUMBER()`, then drop `rn > 1`.
-- Merge child tables before deleting.
-- Add `UNIQUE` after cleaning, using `CONCURRENTLY`.
-- The app uses `ON CONFLICT`, not check-then-insert.
 
 ## Follow-up questions
 

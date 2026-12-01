@@ -11,7 +11,21 @@ related: [reviewing-ai-generated-pr, test-coverage-vs-test-quality]
 
 ## Trả lời ngắn
 
-Dùng **mutation testing**: công cụ (Java là **PIT**) **sửa nhỏ code**, ví dụ đổi `>` thành `>=` hoặc bỏ một lời gọi, rồi chạy lại test. Test vẫn xanh nghĩa là **"mutant sống sót"**: test không kiểm hành vi đó. **Tỉ lệ mutant bị giết** trung thực hơn độ phủ dòng, nhất là với test do AI viết, vốn hay **assert lại đúng thứ mock trả về**.
+Dùng **mutation testing**: công cụ (Java là **PIT**) **sửa nhỏ code** rồi chạy lại test; test vẫn xanh nghĩa là **hành vi đó chưa được kiểm**. **Tỉ lệ mutant bị giết** trung thực hơn độ phủ dòng.
+
+```mermaid
+flowchart TD
+  A["Code + test AI viết"] --> B["PIT sửa nhỏ code<br/>đổi > thành >="]
+  B --> C["Chạy lại test"]
+  C -->|"đỏ"| D["Mutant bị giết"]
+  C -->|"vẫn xanh"| E["Mutant sống:<br/>hành vi chưa kiểm"]
+```
+
+**3 ý phải nói:**
+
+1. **Mutant sống** = test không kiểm hành vi đó, dù dòng code vẫn được chạy qua.
+2. **Độ phủ dòng không đo chất lượng assert**: test AI viết hay **assert lại đúng thứ mock trả về**.
+3. Viết test **theo đặc tả trước** khi để AI cài đặt; test cùng agent viết sau code có thể khẳng định chính lỗi của nó.
 
 ## 1. Dấu hiệu test yếu?
 
@@ -30,13 +44,6 @@ Thêm plugin `pitest-maven` (kèm `pitest-junit5-plugin`), trỏ `targetClasses`
 
 - Viết test **theo đặc tả** (Given/When/Then) **trước** khi để AI cài đặt.
 - Test do **cùng agent** viết sau khi code có thể **kiểm lại chính lỗi của nó**: code sai, test khẳng định cái sai đó là đúng.
-
-## Tóm tắt
-
-- Mutation testing: sửa code, test phải đỏ.
-- Mutant sống = hành vi không được kiểm.
-- Độ phủ dòng không đo chất lượng assert.
-- Test theo đặc tả có trước code AI viết.
 
 ## Câu hỏi nối tiếp
 

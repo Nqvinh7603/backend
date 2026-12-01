@@ -11,7 +11,22 @@ related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fas
 
 ## Trả lời ngắn
 
-Đi **từ triệu chứng tới nguyên nhân**: xác nhận chậm thật ở DB (trace), tìm câu tốn nhất theo **tổng thời gian**, kiểm tra **N+1**, rồi `EXPLAIN (ANALYZE, BUFFERS)` với tham số thật. Song song hỏi **"gần đây có gì thay đổi?"**: deploy, dữ liệu tăng, lock, thống kê, tài nguyên.
+Đi **từ triệu chứng tới nguyên nhân**: xác nhận chậm thật ở DB (trace), kiểm **N+1**, tìm câu tốn nhất theo **tổng thời gian**, rồi `EXPLAIN (ANALYZE, BUFFERS)` với tham số thật. Song song hỏi **"gần đây có gì thay đổi?"**.
+
+```mermaid
+flowchart TD
+  T["Trace: DB,<br/>pool hay code?"] --> N["Kiểm N+1"]
+  N --> S["Xếp query theo<br/>tổng thời gian"]
+  S --> E["EXPLAIN ANALYZE, BUFFERS<br/>tham số thật"]
+  E -->|"plan ổn"| L["Lock, bộ nhớ,<br/>bloat, tài nguyên"]
+  E -->|"plan lỗi"| F["Sửa từng thứ,<br/>đo lại"]
+```
+
+**3 ý phải nói:**
+
+1. **Trace trước** để biết chậm ở DB, pool hay code; rồi kiểm **N+1**.
+2. Xếp truy vấn theo **tổng thời gian**, đọc **`EXPLAIN (ANALYZE, BUFFERS)`**; hỏi **gần đây có gì thay đổi** (deploy, dữ liệu tăng, thống kê).
+3. Plan không lỗi thì xem **lock, bộ nhớ, bloat, tài nguyên**; đổi **từng thứ một** và đo lại.
 
 ## 1. Chậm thật sự nằm ở đâu?
 
@@ -48,14 +63,6 @@ Một transaction quên commit có thể chặn cả bảng.
 ## 5. Sửa xong thì làm gì?
 
 **Đổi một thứ mỗi lần**, đo lại p95, thêm test hiệu năng hoặc cảnh báo để lần sau phát hiện sớm.
-
-## Tóm tắt
-
-- Trace trước: DB, pool hay code?
-- Kiểm N+1.
-- Xếp truy vấn theo tổng thời gian, đọc `EXPLAIN (ANALYZE, BUFFERS)`.
-- Không phải plan: lock, bộ nhớ, bloat, tài nguyên.
-- Đổi từng thứ, đo lại.
 
 ## Câu hỏi nối tiếp
 

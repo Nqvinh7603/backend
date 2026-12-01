@@ -11,7 +11,21 @@ related: [cache-invalidation-delete-vs-update, cache-aside-pattern, multi-level-
 
 ## Short answer
 
-**Strong consistency** between cache and DB isn't available without a big cost, so the goal is **bounded eventual consistency**. Take invalidation out of the request path: use an **outbox or CDC** (Debezium reading the binlog) to delete keys **with retries**, always keep a **TTL as a safety net**, and close the "slow reader reloads a stale value" race with **versions or leases**.
+There is no **strong consistency** between cache and DB without paying a big price, so the goal is **bounded eventual consistency**: delete keys through an **outbox or CDC** with retries, and always keep a **TTL** as the safety net.
+
+```mermaid
+flowchart TD
+  W["Write DB + commit"] --> O["Outbox or binlog"]
+  O --> D["Worker or Debezium"]
+  D -->|"DEL key, with retry"| C["Redis"]
+  C -->|"missed one"| T["TTL expiry cleans up"]
+```
+
+**3 points to say:**
+
+1. Take invalidation out of the request path: an **outbox** or **CDC** (Debezium reading the binlog) deletes keys **with retries**; **TTL** is always the safety net.
+2. Stale data after a delete: suspect a **lagging read replica** first, then local caches, then deleting the wrong key.
+3. The **slow reader** race sets an old value back after the writer deleted it: block it with a **version** or a **lease**.
 
 ## 1. What if deleting from the cache fails?
 
@@ -40,14 +54,6 @@ The reader reads the DB (v1) → the writer commits v2 and deletes the key → t
 - **Version**: store a `version`/`updated_at` and set via Lua **only if the version is newer**.
 - **Lease** (Facebook's Memcache style): on a miss the cache issues a lease token; a delete invalidates it, so a set with an old lease is rejected.
 - **Delayed double delete**: delete again after longer than a DB read takes. Simple, but only lowers the odds.
-
-## Summary
-
-- Goal: bounded eventual consistency.
-- Delete via outbox or CDC, with retries.
-- Always keep a TTL as a safety net.
-- Replica lag is the most common cause of stale data.
-- Stop slow readers with versions or leases.
 
 ## Follow-up questions
 

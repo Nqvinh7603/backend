@@ -11,7 +11,22 @@ related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-ca
 
 ## Trả lời ngắn
 
-**DFS** (duyệt theo chiều sâu) đi hết một nhánh rồi mới quay lui, dùng **stack** (hoặc call stack khi đệ quy); **BFS** (duyệt theo chiều rộng) đi **từng tầng**, dùng **queue**. DFS có ba thứ tự **preorder, inorder, postorder**; BFS cho level-order. Với **BST** (cây tìm kiếm nhị phân), mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc, nên **inorder (trái → gốc → phải) ra dãy tăng dần**.
+**DFS** đi hết một nhánh rồi quay lui, dùng **stack** (hoặc đệ quy); **BFS** đi **từng tầng**, dùng **queue**. Với **BST**, trái nhỏ hơn và phải lớn hơn gốc, nên **inorder (trái → gốc → phải) ra dãy tăng dần**.
+
+```mermaid
+flowchart TD
+  T["Duyệt cây"] -->|"stack / đệ quy"| D["DFS: hết một nhánh<br/>bộ nhớ O(h)"]
+  T -->|"queue"| B["BFS: từng tầng<br/>bộ nhớ O(w)"]
+  D --> O["preorder, inorder,<br/>postorder"]
+  O -->|"inorder trên BST"| S["Dãy tăng dần"]
+  B --> V["Level-order"]
+```
+
+**3 ý phải nói:**
+
+1. **DFS**: **stack**, đi sâu, bộ nhớ **O(h)**; **BFS**: **queue**, từng tầng, bộ nhớ **O(w)**.
+2. **Inorder của BST** = **dãy tăng**, vì mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc.
+3. Thư viện dùng **cây tự cân bằng** để chiều cao h = **O(log n)**.
 
 ## 1. DFS và BFS khác nhau thế nào?
 
@@ -53,13 +68,6 @@ In từng tầng trên từng dòng: mỗi vòng xử lý đúng `q.size()` ph�
 - **Range query, duyệt theo thứ tự**: chính là cách `TreeMap` trả `keySet()` đã sắp.
 
 BST thường có thể **lệch thành linked list** (chèn dãy đã sắp), nên thư viện dùng cây tự cân bằng: `TreeMap` là cây đỏ-đen, bảo đảm h = O(log n).
-
-## Tóm tắt
-
-- DFS: stack, đi sâu, bộ nhớ O(h).
-- BFS: queue, từng tầng, bộ nhớ O(w).
-- Inorder của BST = dãy tăng.
-- Thư viện dùng cây tự cân bằng để h = O(log n).
 
 ## Câu hỏi nối tiếp
 

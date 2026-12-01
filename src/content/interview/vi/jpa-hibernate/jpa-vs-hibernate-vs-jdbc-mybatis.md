@@ -11,7 +11,22 @@ related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-que
 
 ## Trả lời ngắn
 
-**JPA** (Jakarta Persistence) là **đặc tả**: bộ annotation và interface như `EntityManager`. **Hibernate** là **một implementation** của JPA, có thêm tính năng riêng. **JdbcTemplate** là lớp mỏng trên JDBC: bạn viết SQL, nó lo connection và map `ResultSet`. **MyBatis** nằm giữa: SQL viết tay trong XML/annotation, map vào object. JPA cho CRUD theo domain; JdbcTemplate/MyBatis khi SQL phức tạp hoặc cần kiểm soát từng câu.
+**JPA** là **đặc tả** (annotation, `EntityManager`), **Hibernate** là **một implementation** của nó; **JdbcTemplate** là lớp mỏng trên JDBC, **MyBatis** để bạn viết SQL tay rồi tự map vào object. JPA cho CRUD theo domain; JdbcTemplate/MyBatis khi SQL phức tạp hoặc cần kiểm soát từng câu.
+
+```mermaid
+flowchart TD
+  R["Spring Data JPA<br/>repository"] --> J["JPA: đặc tả"]
+  J --> H["Hibernate: implementation"]
+  H --> D["JDBC"]
+  T["JdbcTemplate, MyBatis<br/>SQL viết tay"] --> D
+  D --> DB["database"]
+```
+
+**3 ý phải nói:**
+
+1. **JPA là spec, Hibernate là implementation**, Spring Data JPA là lớp repository bên trên.
+2. **JdbcTemplate**: SQL tay, không trạng thái; **MyBatis**: SQL tay tách khỏi code, map tự động.
+3. Nhiều team dùng cả hai: **ORM cho ghi theo aggregate**, SQL thuần cho **đọc nặng, báo cáo**; dùng ORM vẫn phải **đọc được SQL** nó sinh.
 
 ## 1. Bốn thứ khác nhau thế nào?
 
@@ -50,13 +65,6 @@ public class Order {
     public Order(Customer c) { ... } // cho code của bạn
 }
 ```
-
-## Tóm tắt
-
-- JPA là spec, Hibernate là implementation, Spring Data JPA là lớp repository.
-- JdbcTemplate: SQL tay, không trạng thái.
-- MyBatis: SQL tay, map tự động.
-- Ghi theo aggregate dùng ORM; đọc nặng dùng SQL thuần.
 
 ## Câu hỏi nối tiếp
 

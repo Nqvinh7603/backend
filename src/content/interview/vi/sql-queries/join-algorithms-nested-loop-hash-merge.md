@@ -11,7 +11,20 @@ related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, expla
 
 ## Trả lời ngắn
 
-Có ba thuật toán: **nested loop** (mỗi dòng ngoài tra bảng trong, hợp khi bảng ngoài nhỏ và bảng trong có index), **hash join** (dựng bảng băm từ bảng nhỏ rồi quét bảng lớn, hợp với join lớn bằng `=`), **merge join** (hai đầu vào đã sắp, đi song song). Planner chọn theo **số dòng ước lượng**.
+Có ba thuật toán: **nested loop** (mỗi dòng ngoài tra bảng trong), **hash join** (dựng bảng băm từ bảng nhỏ rồi quét bảng lớn), **merge join** (hai đầu vào đã sắp, đi song song). Planner chọn theo **số dòng ước lượng**.
+
+```mermaid
+flowchart TD
+  Q["Planner ước lượng<br/>số dòng"] -->|"ngoài ít, trong có index"| N["Nested loop"]
+  Q -->|"join lớn bằng ="| H["Hash join"]
+  Q -->|"hai đầu đã sắp"| M["Merge join"]
+```
+
+**3 ý phải nói:**
+
+1. **Nested loop**: ít dòng + index; **hash**: join lớn bằng `=`; **merge**: đầu vào đã sắp. Chọn theo **số dòng ước lượng**.
+2. Cột **FK cần index** cho cả join lẫn xoá dòng cha.
+3. **`Batches > 1`** ở node Hash: bảng băm tràn ra đĩa, xem lại `work_mem` và ước lượng; MySQL có hash join từ **8.0.18**.
 
 ## 1. So sánh ba thuật toán?
 
@@ -39,14 +52,6 @@ Bảng băm **không vừa `work_mem`**, nên PostgreSQL chia hai đầu vào th
 ## 4. Thứ tự viết bảng trong `JOIN` có quan trọng?
 
 Với inner join thì **không**: planner tự sắp lại tới `join_collapse_limit = 8` bảng; vượt quá thì giữ thứ tự viết, còn khi số bảng vượt `geqo_threshold` (mặc định 12) thì dùng thuật toán di truyền GEQO. MySQL cũng tự sắp, trừ khi dùng `STRAIGHT_JOIN`. **Outer join** hạn chế việc sắp lại.
-
-## Tóm tắt
-
-- Nested loop: ít dòng + index. Hash: join lớn bằng `=`. Merge: đầu vào đã sắp.
-- Cột FK cần index cho cả join lẫn xoá cha.
-- `Batches > 1`: hash tràn ra đĩa, xem lại `work_mem` và ước lượng.
-- Thứ tự viết inner join không quan trọng (tới giới hạn).
-- MySQL có hash join từ 8.0.18.
 
 ## Câu hỏi nối tiếp
 

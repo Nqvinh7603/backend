@@ -11,7 +11,22 @@ related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jp
 
 ## Short answer
 
-**Lost update**: two transactions read the same value, compute and overwrite it, and **one update is lost**. **Write skew**: two transactions read the same set of data and **each writes a different row**; each is valid alone, but together they break an invariant. PostgreSQL REPEATABLE READ prevents lost updates; **MySQL REPEATABLE READ doesn't**. Only **SERIALIZABLE or explicit locking** prevents write skew.
+**Lost update**: two transactions read, compute, and **overwrite the same row**, so one update is lost. **Write skew**: each side **writes a different row**, each valid alone but together breaking an invariant; only **SERIALIZABLE or explicit locks** stop it.
+
+```mermaid
+flowchart TD
+  R["2 doctors on call<br/>rule: at least 1"] --> A["A reads: 2 left<br/>goes off, updates row A"]
+  R --> B["B reads: 2 left<br/>goes off, updates row B"]
+  A --> Z["Both commit: 0 left<br/>invariant broken"]
+  B --> Z
+  Z -->|"prevent with"| F["SERIALIZABLE or<br/>FOR UPDATE the whole set"]
+```
+
+**3 points to say:**
+
+1. **Lost update** overwrites the same row (balance 500 ends at 300 instead of 200); **write skew** writes **different rows** but breaks a shared invariant.
+2. **PostgreSQL RR blocks lost updates**, **MySQL RR does not**; on any DB: an atomic UPDATE (`balance = balance - 100`), `FOR UPDATE`, or a version.
+3. SERIALIZABLE (SSI in PostgreSQL) aborts one side with **`40001`**: **retry the whole transaction, from outside it**, with a cap and random backoff.
 
 ## 1. What do the two look like?
 
@@ -48,13 +63,6 @@ Or `SELECT ... FOR UPDATE`, or optimistic locking with a version.
 - The retry loop sits **outside the transaction**: an aborted transaction can't be reused; start a new one and reread.
 - Keep transactions short; declare `READ ONLY` when possible to reduce false aborts.
 - Non-repeatable side effects (emails, API calls) go outside, or through an outbox.
-
-## Summary
-
-- Lost update: overwriting the same row; write skew: writing different rows, breaking a shared invariant.
-- MySQL RR doesn't stop lost updates; PostgreSQL RR does.
-- Write skew needs SERIALIZABLE or explicit locks.
-- SERIALIZABLE requires retries outside the transaction.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration,
 
 ## Short answer
 
-Boundaries come from **the business**, not from tables or technical layers: find subdomains (**event storming**), define **bounded contexts**, and start with one service per context **owned by one team**. Each service **owns its data**, because a shared database turns the schema into **an implicit contract** and kills independent deployment.
+Boundaries come from the **business**, not from tables or technical layers: **event storming** finds **bounded contexts**, and each context becomes a service **owned by one team**. Each service **owns its data**, because a shared DB turns the schema into a **hidden contract** and kills independent deploys.
+
+```mermaid
+flowchart TD
+  E["Event storming with domain experts"] --> B["Bounded context"]
+  B --> S["One service, one team"]
+  S --> D["Service's own DB"]
+  D -->|"another service needs data"| A["API or copy from events"]
+```
+
+**3 points to say:**
+
+1. Draw boundaries by **business**: **event storming → bounded context**; never split by table or by technical layer.
+2. **Database per service**: nobody reads or writes another service's tables; cross-service data goes via **API or a copy built from events**.
+3. The price: **sagas** instead of cross-service transactions, **read models** instead of joins, accepting **eventual consistency**.
 
 ## 1. How do you find boundaries?
 
@@ -48,14 +62,6 @@ Boundaries come from **the business**, not from tables or technical layers: find
 | Duplicated, temporarily divergent data | Accept eventual consistency, with one side as the source of truth |
 | No cross-service foreign keys | Check in the application, handle "deleted" events |
 | System-wide reporting | CDC into a data warehouse |
-
-## Summary
-
-- Business-driven boundaries: event storming → bounded contexts.
-- One team fully owns one service.
-- Database per service: nobody reads or writes another's tables directly.
-- Cross-service data via APIs or event-fed copies.
-- The price: sagas, read models, eventual consistency.
 
 ## Follow-up questions
 

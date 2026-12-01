@@ -11,7 +11,24 @@ related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone
 
 ## Short answer
 
-Three common approaches: **an enum singleton** (simplest and safest), **a lazy holder class** (relying on thread-safe class initialization by the JVM), and **double-checked locking** with a **`volatile`** field. Singletons can be broken with **reflection, serialization and multiple classloaders**; an enum resists the first two. **A Spring singleton** means **"one bean per container"**, managed and injected by the container, not "one instance per JVM".
+Three thread-safe ways: **enum singleton** (simplest, safest), **lazy holder class**, **double-checked locking** with a **`volatile`** field. **A Spring singleton** is **one bean per container**, not one instance per JVM.
+
+```mermaid
+flowchart TD
+  G["getInstance"] --> C1["instance null?"]
+  C1 -->|"No"| R["Return instance"]
+  C1 -->|"Yes"| L["Enter synchronized"]
+  L --> C2["Check again: still null?"]
+  C2 -->|"Yes"| N["new, assign volatile field"]
+  C2 -->|"No"| R
+  N --> R
+```
+
+**3 points to say:**
+
+1. Three ways: **enum** (simplest, safest), **lazy holder class** (the JVM initializes classes thread-safely), **double-checked locking + `volatile`**.
+2. Singletons break via **reflection, serialization, multiple classloaders**; **enum resists the first two**.
+3. **Spring singleton = one bean per container**, managed and injectable; Spring **does not make it thread-safe** for you.
 
 ## 1. What is a singleton, and why must the constructor be `private`?
 
@@ -69,13 +86,6 @@ Enum downsides: not lazy, can't extend another class, and still global state tha
 ## 5. How is a Spring singleton different?
 
 A Spring singleton is **one instance per bean definition per `ApplicationContext`**, not one per JVM: two bean definitions of the same class give two instances. It is injected through the constructor, so tests can swap in a mock. It is shared across threads, so it must be stateless; details are in [What bean scopes does Spring have, and is a singleton thread-safe](/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
-
-## Summary
-
-- Enum, holder, double-checked locking + `volatile`.
-- Enums resist reflection and serialization.
-- Spring singleton = one bean per container, injectable.
-- Spring doesn't handle thread safety for you.
 
 ## Follow-up questions
 

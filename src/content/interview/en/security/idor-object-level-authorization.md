@@ -11,7 +11,22 @@ related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, 
 
 ## Short answer
 
-That's **IDOR** (Insecure Direct Object Reference), or **BOLA** in the OWASP API Top 10, part of **Broken Access Control**, ranked number 1 in both the 2021 and 2025 OWASP Top 10. The endpoint checks "may you call this API" (`hasAuthority('orders:read')`) but **not "does this record belong to you"**. Fix it by always **scoping queries to the identity from the token**, never trusting ids from the client.
+That is **IDOR** (or **BOLA**), part of **Broken Access Control**, #1 in the OWASP Top 10: the endpoint checks "may you call this API" but **forgets "is this record yours"**. Fix it by **scoping the query to the identity in the token**.
+
+```mermaid
+flowchart TD
+  R["GET /orders/124"] --> F{"Has orders:read?"}
+  F -->|"no"| D["403 Forbidden"]
+  F -->|"yes"| O{"Order owned by<br/>token's user?"}
+  O -->|"no"| N["404 Not Found"]
+  O -->|"yes"| OK["Return the order"]
+```
+
+**3 points to say:**
+
+1. **Function-level** (may call the endpoint) differs from **object-level** (may touch this record); IDOR is the missing second layer.
+2. Put **owner/tenant right in the `WHERE`** (`findByIdAndOwnerId`), never trust the client's ID; return **404** so the record's existence doesn't leak.
+3. **UUIDs or hidden UI buttons don't replace authorization checks**; test two users A/B on every endpoint in CI.
 
 ## 1. How do you fix it?
 
@@ -40,13 +55,6 @@ public OrderDto get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
 ## 3. Does switching to UUIDs fix it?
 
 Random UUIDs make ids **hard to guess**, but they still leak through URLs, logs and shared emails. It's mitigation, **not a substitute for authorization**.
-
-## Summary
-
-- IDOR/BOLA: missing record-level authorization.
-- Scope by owner/tenant inside the query itself.
-- Return 404 for resources that aren't yours.
-- UUIDs don't replace authorization checks.
 
 ## Follow-up questions
 

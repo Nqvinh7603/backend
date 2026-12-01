@@ -11,7 +11,21 @@ related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflo
 
 ## Short answer
 
-**Merge** keeps history as it happened, joining two branches with a **merge commit** (or a **fast-forward** if the target hasn't moved). **Rebase** replays your branch's commits on top of the target, creating **new commits with new hashes** for a straight history. Rule: **rebase private branches** nobody else uses, **merge (or squash-merge via PR)** into shared branches, and force-push only with **`--force-with-lease`**.
+**Merge** keeps history as it happened, joining two branches with a **merge commit** (or a **fast-forward**). **Rebase** replays your commits on top of the target branch as **new commits with new hashes**, giving a straight history.
+
+```mermaid
+flowchart TD
+  Q["Does anyone else use the branch?"] -->|"no: private branch"| R["Rebase onto main<br/>straight history"]
+  Q -->|"yes: shared branch"| M["Merge or squash merge via PR"]
+  R --> P["Pushed before?"]
+  P -->|"yes"| F["push --force-with-lease"]
+```
+
+**3 points to say:**
+
+1. Merge keeps **true history**; rebase gives a **straight history** but **changes hashes**; squash turns a PR into one commit.
+2. **Rebase private branches**, **merge/squash into shared ones**; rebase is only dangerous when it rewrites **shared** history.
+3. Force push only with **`--force-with-lease`**; for conflicts that repeat during rebase, enable **`rerere`**.
 
 ## 1. Fast-forward vs merge commit?
 
@@ -42,13 +56,6 @@ git push --force-with-lease --force-if-includes
 - `--force` overwrites whatever is on the remote.
 - `--force-with-lease` overwrites only if the remote **is still at the commit you last fetched**.
 - `--force-if-includes` (Git 2.30+) covers the case where an IDE **fetches in the background** and defeats the lease.
-
-## Summary
-
-- Merge keeps real history; rebase gives straight history with new hashes.
-- Rebase private branches, merge/squash into shared ones.
-- `rerere` for repeated conflicts while rebasing.
-- Force-push only with `--force-with-lease`.
 
 ## Follow-up questions
 

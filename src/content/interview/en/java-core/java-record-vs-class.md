@@ -11,7 +11,22 @@ related: [sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
 
 ## Short answer
 
-A **record** (Java 16) is a class that **carries immutable data**: declare the components once and the compiler generates `private final` fields, a constructor, `name()` accessors and `equals`/`hashCode`/`toString`. Records are implicitly `final` and can't add instance fields. **Don't use them as JPA entities**, but they are **great as DTOs and projections**.
+A **record** (Java 16) is a **carrier of immutable data**: declare the components once and the compiler generates the rest. **Don't use it as a JPA entity**, but it is **a great fit for DTOs and projections**.
+
+```mermaid
+flowchart TD
+  R["record Money(amount, currency)"] --> F["private final fields"]
+  R --> C["canonical constructor<br/>accessor amount()"]
+  R --> Q["equals, hashCode, toString"]
+  R -->|"use as"| D["DTO, projection, value object"]
+  R -.->|"not as"| J["JPA entity"]
+```
+
+**3 points to say:**
+
+1. The compiler generates **`private final` fields**, a canonical constructor, accessors `x()` (no `get` prefix) and **`equals`/`hashCode`/`toString`** over all components.
+2. A record is always **`final`** and can't add instance fields; it is only **shallowly immutable**: copy collections with `List.copyOf` in the compact constructor.
+3. **Not a JPA entity** (Hibernate needs a no-arg constructor, proxies, changing state); use it for **DTOs, projections, `@Embeddable`**.
 
 ## 1. What does a record generate?
 
@@ -51,13 +66,6 @@ public record Money(BigDecimal amount, String currency) {
 - **DTO projections**: `select new com.acme.OrderSummary(o.id, o.total) from Order o`, or Spring Data projections.
 - **`@Embeddable`**: Hibernate 6.2+ supports embeddable records; value objects like `Money`.
 - **Others**: JDBC results (`JdbcClient`, `RowMapper`), request/response DTOs, Kafka messages, map/cache keys.
-
-## Summary
-
-- Record = immutable data, little code, correct `equals` for free.
-- Always `final`, no extra instance fields, accessors are `x()`.
-- Not for entities; for DTOs, projections, value objects.
-- Only shallowly immutable: copy collections in the compact constructor.
 
 ## Follow-up questions
 

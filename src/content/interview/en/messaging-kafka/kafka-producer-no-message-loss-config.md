@@ -11,7 +11,23 @@ related: [kafka-isr-high-watermark-durability, kafka-offset-commit-strategies, k
 
 ## Short answer
 
-`acks=0` **waits for nothing**, `acks=1` waits for **the leader** to write, `acks=all` waits for **every ISR replica**. To lose no messages: **`acks=all`**, a topic with **`replication.factor=3`** and **`min.insync.replicas=2`**, retries left at the default (effectively infinite) and bounded by `delivery.timeout.ms`. To keep retries from duplicating or reordering: **`enable.idempotence=true`** (the default since Kafka 3.0); the broker uses the producer id and sequence numbers to drop duplicates.
+No message loss: **`acks=all`**, a topic with **RF=3** and **`min.insync.replicas=2`**, retries bounded by `delivery.timeout.ms`. Retries without duplicates or reordering: **`enable.idempotence=true`** (the default since Kafka 3.0).
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant B as Broker
+  P->>B: Send batch PID 7, seq 5
+  B--xP: ACK lost on the network
+  P->>B: Retry batch PID 7, seq 5
+  B-->>P: Seq already seen, drop duplicate, ACK
+```
+
+**3 points to say:**
+
+1. **`acks=all` + RF=3 + `min.insync.replicas=2`**, and disable **unclean leader election**.
+2. **Idempotence** (default since 3.0, in-flight ≤ 5): the broker uses **producer id + sequence number** to drop duplicates.
+3. Bound retries **by time**, not by count; on the consumer side **disable auto-commit, commit after processing, stay idempotent**.
 
 ## 1. How do the `acks` levels differ?
 
@@ -44,14 +60,6 @@ Each producer has a **PID**; each batch to a partition carries an **increasing s
 - **Only within one producer session**: a restart gets a new PID, unless you use a `transactional.id`.
 - **Only per partition**.
 - **No protection against the app calling `send()` twice itself**.
-
-## Summary
-
-- `acks=all` + RF=3 + `min.insync.replicas=2`.
-- Idempotence on (default since 3.0), in-flight ≤ 5.
-- Bound retries by time, not count.
-- Disable unclean leader election.
-- Consumers: auto-commit off, commit after processing, idempotent.
 
 ## Follow-up questions
 

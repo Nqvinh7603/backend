@@ -11,7 +11,21 @@ related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
 
 ## Trả lời ngắn
 
-**`String` bất biến**; **`StringBuilder` sửa được, không thread-safe, nhanh nhất**; **`StringBuffer` sửa được, method `synchronized`**, chậm hơn và gần như không còn lý do dùng. Nối `+` trong vòng lặp **mỗi lượt tạo String mới và copy toàn bộ nội dung cũ**: n lượt tốn **O(n²)** và nhiều rác cho GC.
+**`String` bất biến**; **`StringBuilder` sửa được, không thread-safe, nhanh nhất**; **`StringBuffer` sửa được, `synchronized`**, gần như không còn lý do dùng. Nối `+` trong vòng lặp **mỗi lượt tạo String mới và copy toàn bộ**: **O(n²)**.
+
+```mermaid
+flowchart TD
+  L["s += item ở lượt k"] --> N["String mới"]
+  N --> C["copy k phần cũ"]
+  C -->|"n lượt"| Q["O(n²) + nhiều rác"]
+  B["sb.append(item)"] -->|"mảng đầy thì gấp đôi"| A["O(1) khấu hao"]
+```
+
+**3 ý phải nói:**
+
+1. **`String` bất biến**; **`StringBuilder`** sửa được, không thread-safe, nhanh nhất; **`StringBuffer`** method `synchronized`, gần như không còn dùng.
+2. `+=` trong vòng lặp **tạo String mới và copy toàn bộ** mỗi lượt: **O(n²)**; còn `a + b + c` trong một biểu thức thì compiler tối ưu sẵn (`invokedynamic`, Java 9+).
+3. `StringBuilder` là mảng có **capacity** (mặc định 16), đầy thì gấp đôi nên `append` **O(1) khấu hao**; nối danh sách dùng `String.join`/`Collectors.joining`.
 
 ## 1. Ba class khác nhau thế nào?
 
@@ -54,13 +68,6 @@ sb.append(" World");    // "Hello World"
 sb.insert(5, ",");      // "Hello, World"
 sb.reverse();           // "dlroW ,olleH" (sửa tại chỗ, trả về chính sb)
 ```
-
-## Tóm tắt
-
-- `String` bất biến; `StringBuilder` cho nối chuỗi; `StringBuffer` gần như bỏ.
-- `+` trong vòng lặp: O(n²) và nhiều rác.
-- `+` trong một biểu thức thì compiler tối ưu sẵn.
-- Dùng `String.join`/`Collectors.joining` cho danh sách.
 
 ## Câu hỏi nối tiếp
 

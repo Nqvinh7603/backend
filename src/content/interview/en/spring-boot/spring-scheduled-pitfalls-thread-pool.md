@@ -11,7 +11,20 @@ related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs
 
 ## Short answer
 
-By default Spring Boot's scheduler has **1 thread**: one slow job blocks every other job. An exception in `@Scheduled` is **logged and ignored**, and the next run still happens, so failures repeat silently. Spring **doesn't catch up** on runs missed while the app was down or deploying. Without `zone`, cron follows the JVM timezone, and **daylight saving time (DST)** can skip a job or run it twice.
+Spring Boot's default scheduler has **1 thread**: one slow job delays every other job. Exceptions are **logged and ignored**, missed runs are **never caught up**, and cron without a `zone` gets hit by **DST**.
+
+```mermaid
+flowchart TD
+  S["Default scheduler<br/>1 thread"] --> A["Job A runs slow"]
+  A -->|"holds the only thread"| B["Job B is delayed"]
+  S -->|"pool.size = 5<br/>or virtual threads"| F["Jobs run in parallel"]
+```
+
+**3 points to say:**
+
+1. **1 thread** by default: raise **`spring.task.scheduling.pool.size`** or enable virtual threads (Java 21+).
+2. Exceptions are swallowed: add logs, metrics, an **`ErrorHandler`**; Spring **doesn't catch up**, so jobs must be **state-driven**.
+3. Set **`zone`**, watch out for **DST** (a run skipped or run twice), keep jobs **idempotent**.
 
 ## 1. A slow job delays the others: how do you fix it?
 
@@ -46,13 +59,6 @@ Where DST applies, `0 30 2 * * *` **doesn't run** on spring-forward day (2:30 do
 - Set `zone` explicitly.
 - Avoid schedules between 1 and 3 a.m. in DST regions.
 - Make jobs **idempotent** (safe to rerun).
-
-## Summary
-
-- One thread by default: a slow job blocks the rest.
-- Exceptions are swallowed: add logs, metrics, an `ErrorHandler`.
-- No catch-up: design state-based jobs.
-- Set `zone`, mind DST, keep jobs idempotent.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appo
 
 ## Short answer
 
-The core convention: **store and transmit instants in UTC** (`Instant`, `timestamptz` columns, ISO-8601 with `Z`), and **convert to local time only at the display edge**. Calendar concepts (check-in date, birthday) use **`LocalDate` with a deliberately chosen `ZoneId`**. Never rely on the JVM's default timezone, and **inject a `Clock`** instead of calling `Instant.now()` directly.
+**Store and transmit moments in UTC** (`Instant`, `timestamptz`, ISO-8601 with `Z`), and **convert to local time only at the display edge**. Calendar dates use **`LocalDate` with a deliberate `ZoneId`**; never rely on the JVM default timezone, and **inject a `Clock`**.
+
+```mermaid
+flowchart TD
+  A["API, events: ISO-8601 with Z"] --> S["Code: Instant + injected Clock"]
+  S --> D["DB: timestamptz, UTC"]
+  S -->|"calendar date"| L["LocalDate + owner's ZoneId"]
+  S -->|"display edge"| V["Convert to local time"]
+```
+
+**3 points to say:**
+
+1. **UTC moments end to end**: `Instant` in code, `timestamptz` in the DB, ISO-8601 with `Z` in APIs/events; **convert zones at the display edge**.
+2. Calendar dates use **`LocalDate` + the right owner's `ZoneId`** (hotel, store); **never use `ZoneId.systemDefault()`** for business logic.
+3. **Inject a `Clock`** (`Clock.systemUTC()`), test with `Clock.fixed`; keep **tzdata** in the JDK, OS and DB updated on a schedule.
 
 ## 1. What does the convention include?
 
@@ -46,13 +60,6 @@ assertTrue(new TokenService(clock).expired(token));
 ```
 
 Spring: declare a `Clock.systemUTC()` bean; tests swap in `Clock.fixed` or a hand-written mutable clock to "fast-forward" time.
-
-## Summary
-
-- Instants: UTC end to end; convert zones at the display edge.
-- Calendar dates: `LocalDate` + the right subject's `ZoneId`.
-- Never rely on the JVM's default timezone.
-- Inject a `Clock` for testability.
 
 ## Follow-up questions
 

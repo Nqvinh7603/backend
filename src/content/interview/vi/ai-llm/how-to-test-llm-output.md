@@ -11,7 +11,22 @@ related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-mode
 
 ## Trả lời ngắn
 
-Tách hai phần: **code quanh LLM** (parse JSON, xử lý lỗi, timeout) test bằng **unit test mock model** như thường; **hành vi của prompt + model** thì đo bằng **tỉ lệ đạt trên một tập vàng** 100–300 case. Mỗi case qua các tầng: **kiểm cứng** (schema, trích nguồn, độ dài), **so tham chiếu** (số, mã), rồi **LLM-as-judge** theo rubric. Cổng merge **so với tỉ lệ của bản đang chạy**, không so với 100%.
+Tách hai phần: **code quanh LLM** test bằng **unit test mock model** như thường; **hành vi prompt + model** đo bằng **tỉ lệ đạt trên tập vàng** 100–300 case, và cổng merge **so với bản đang chạy**, không so với 100%.
+
+```mermaid
+flowchart TD
+  P["PR đổi prompt, model"] --> G["Chạy tập vàng<br/>100–300 case"]
+  G --> H["Kiểm cứng: schema, nguồn"]
+  H --> R["So tham chiếu: số, mã"]
+  R --> J["LLM-as-judge theo rubric"]
+  J -->|"so bản đang chạy"| M["Cổng merge"]
+```
+
+**3 ý phải nói:**
+
+1. **Code quanh LLM** (parse JSON, lỗi, timeout): unit test mock model; **hành vi**: tỉ lệ đạt trên tập vàng.
+2. **Tập vàng** lấy từ log thật, sự cố, ca biên; đáp án do **người duyệt**.
+3. Kiểm từ rẻ tới đắt: **kiểm cứng → so tham chiếu → judge → người chấm mẫu**; xem kết quả theo **slice**.
 
 ## 1. Vì sao test truyền thống bất lực?
 
@@ -38,13 +53,6 @@ Mock model thì **312 test vẫn xanh** trong khi **18%** câu trả lời hoàn
 4. **Người chấm mẫu** để hiệu chỉnh judge.
 
 Xem kết quả **theo slice**: con số tổng hay che một slice nhỏ giảm mạnh.
-
-## Tóm tắt
-
-- Code quanh LLM: unit test thường; hành vi: tỉ lệ đạt trên tập vàng.
-- Tập vàng từ log thật, sự cố, ca biên; đáp án do người duyệt.
-- Kiểm cứng → so tham chiếu → judge → người chấm mẫu.
-- Cổng merge so với bản đang chạy, xem theo slice.
 
 ## Câu hỏi nối tiếp
 

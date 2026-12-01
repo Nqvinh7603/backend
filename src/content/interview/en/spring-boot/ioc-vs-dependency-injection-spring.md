@@ -11,7 +11,21 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Short answer
 
-**IoC** (Inversion of Control) is a principle: your code no longer creates its dependencies; the framework does. **DI** (Dependency Injection) is one way to do IoC: dependencies are passed in through a constructor, setter or field. A **bean** is an object Spring creates and manages; the **`ApplicationContext`** is that container.
+**IoC** is the principle: your code no longer creates its dependencies, the framework does. **DI** is how you get IoC: dependencies are passed in; **`ApplicationContext`** is the container that creates and manages the **beans**.
+
+```mermaid
+flowchart TD
+  C["ApplicationContext"] -->|"creates"| R["OrderRepository bean"]
+  C -->|"creates"| S["OrderService bean"]
+  R -->|"injected via constructor"| S
+  T["Unit test"] -->|"new with mocks"| S
+```
+
+**3 points to say:**
+
+1. **IoC** is the principle, **DI** is the technique: dependencies passed in via constructor, setter or field.
+2. A **bean** is an object Spring manages; **`ApplicationContext`** is the container: eager singletons, events, profiles, i18n.
+3. The real benefit of DI: **tests without a container**, and a domain that stays independent of the framework.
 
 ## 1. What happens without DI?
 
@@ -47,13 +61,6 @@ Spring Boot almost always uses an `ApplicationContext`. To defer a singleton, us
 
 - **Testing**: `new OrderService(mockClient)`, no Spring startup needed.
 - **Architecture**: the domain depends on interfaces (ports), and infrastructure adapters can be swapped without touching business logic (hexagonal architecture).
-
-## Summary
-
-- IoC is the principle, DI the technique.
-- A bean is a Spring-managed object; the ApplicationContext is the container.
-- The ApplicationContext pre-creates singletons and adds events, profiles, i18n.
-- DI enables container-free tests and keeps the domain independent.
 
 ## Follow-up questions
 

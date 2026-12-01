@@ -11,7 +11,21 @@ related: [redis-distributed-rate-limiter]
 
 ## Short answer
 
-A **fixed window** counts requests per fixed interval: simple, but allows **double the limit at the boundary** between two windows. A **sliding window** (log or counter) smooths the boundary. A **token bucket** refills tokens steadily and **allows bursts** up to the bucket capacity. A **leaky bucket** drains requests at a **fixed rate** and allows no bursts.
+The four algorithms differ in how they treat **bursts**: **fixed window** is simple but allows **double the limit at the boundary**, **sliding window** smooths the boundary, **token bucket** allows bursts up to the bucket capacity, **leaky bucket** drains at a **fixed rate**.
+
+```mermaid
+flowchart TD
+  Q{"What about bursts?"} -->|"allow short bursts"| TB["Token bucket"]
+  Q -->|"steady output rate"| LB["Leaky bucket"]
+  Q -->|"accurate and cheap"| SW["Sliding window counter"]
+  Q -->|"simplest possible"| FW["Fixed window,<br/>double at boundary"]
+```
+
+**3 points to say:**
+
+1. **Fixed window** breaks at the boundary: 100 req at 00:59 and 100 at 01:00 is **200 requests in 2 seconds**, all allowed.
+2. **Sliding window counter** needs only **two counters** and approximates well; **sliding log** is exact but memory grows with the request count.
+3. **Token bucket** allows bursts and needs no timer (Guava, Bucket4j); use **leaky bucket** when the backend needs a **steady flow**.
 
 ## 1. Where does the fixed window fail?
 
@@ -42,14 +56,6 @@ Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
 
 - **Leaky bucket**: when the downstream needs **an even flow**, e.g. a partner API with a hard limit.
 - **Token bucket**: a public API that wants to **allow users short bursts**.
-
-## Summary
-
-- Fixed window: simple, double at the boundary.
-- Sliding window counter: two counters, good approximation.
-- Token bucket: bursts up to capacity.
-- Leaky bucket: fixed output rate.
-- Choose by how you want bursts to behave.
 
 ## Follow-up questions
 

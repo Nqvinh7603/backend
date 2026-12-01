@@ -11,7 +11,21 @@ related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-leas
 
 ## Short answer
 
-**Prompts don't enforce permissions**: the model uses every word in its context. The bug is in **the retrieval step, before the model is called**, like a `SELECT` missing `WHERE tenant_id = ?`. Put **the tenant and allowed-groups conditions into the vector query itself**, taking values **from the authenticated principal**, then write a test proving a tenant-A user **never** receives tenant B's chunks.
+**The prompt doesn't enforce permissions**: the model uses every word in its context. Permissions must live **in the vector query itself**, with tenant and groups taken **from the authenticated principal**.
+
+```mermaid
+flowchart TD
+  U["User logs in"] --> P["Principal: tenant, groups"]
+  P --> Q["Vector query filters<br/>tenant, acl_groups"]
+  Q --> C["Only allowed chunks"]
+  C --> M["Build prompt, call model"]
+```
+
+**3 points to say:**
+
+1. The bug is in **the retrieval step, before the model is called**, like a `SELECT` missing `WHERE tenant_id = ?`; tenant **never** comes from a param, body or the question.
+2. Build filters with **`FilterExpressionBuilder`**, not string concatenation; when a document's permissions change, update its chunks' `acl_groups` **in the same transaction**.
+3. Prove it with **Testcontainers** + **a fake `ChatModel` that captures the prompt**: a tenant A user **never** gets tenant B's chunks.
 
 ## 1. How do permissions travel with the data?
 
@@ -38,13 +52,6 @@ LIMIT 5;
 - **Testcontainers** with the `pgvector/pgvector` image, loading chunks for two tenants with nearly identical content.
 - Log in as a tenant-A user and ask about exactly B's content.
 - Replace the model with **a fake `ChatModel` that captures the prompt**; assert **no B chunk** got in.
-
-## Summary
-
-- Permissions belong in the retrieval query, not the prompt.
-- Tenant and groups from the authenticated principal.
-- Build filters with a builder, never by string concatenation.
-- A prompt-capturing test proves there's no cross-tenant leak.
 
 ## Follow-up questions
 

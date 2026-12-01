@@ -11,7 +11,22 @@ related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-me
 
 ## Trả lời ngắn
 
-Ứng dụng ghi **JSON ra stdout**; agent nhẹ (**Fluent Bit**, Vector) chạy DaemonSet đọc log container, gắn metadata Kubernetes, đẩy vào **buffer bền (Kafka)** để chịu đột biến; tầng xử lý (Logstash, Vector) lọc, **che dữ liệu nhạy cảm**, rồi ghi vào kho (**Elasticsearch/OpenSearch** hoặc **Loki**), xem bằng Kibana/Grafana. Chi phí kiểm soát bằng **schema thống nhất**, **phân tầng lưu trữ theo tuổi** và retention theo loại log.
+App ghi **JSON ra stdout**, agent **DaemonSet** (Fluent Bit, Vector) thu log, đẩy qua **Kafka** làm buffer, tầng xử lý lọc và **che PII**, rồi ghi vào **Elasticsearch/OpenSearch hoặc Loki**. Chi phí kiểm soát bằng **schema chung**, **phân tầng theo tuổi** và retention theo loại log.
+
+```mermaid
+flowchart TD
+  A["App: JSON ra stdout"] --> F["Agent DaemonSet<br/>Fluent Bit, Vector"]
+  F --> K["Kafka: buffer bền"]
+  K --> P["Xử lý: lọc, che PII"]
+  P --> S["ES/OpenSearch hoặc Loki"]
+  S --> U["Kibana / Grafana"]
+```
+
+**3 ý phải nói:**
+
+1. Luồng **stdout → agent DaemonSet → Kafka → xử lý → kho → UI**; Kafka giúp chịu **đột biến** log.
+2. **Schema chung** cho mọi service (JSON, `traceId`, UTC); che PII ở tầng xử lý chỉ là **lớp thứ hai**.
+3. Đĩa đầy: cầm máu, giảm đầu vào, **ILM theo tuổi** (hot → warm → cold), sửa mapping; chỉ lọc theo label thì **Loki** rẻ hơn.
 
 ## 1. Luồng dữ liệu trông thế nào?
 
@@ -34,13 +49,6 @@ app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → E
 
 - Loki **chỉ index label**, nội dung lưu object storage → **rẻ hơn nhiều**.
 - Hợp khi chủ yếu **grep theo service và thời gian**, không cần full-text search phức tạp.
-
-## Tóm tắt
-
-- JSON stdout → agent DaemonSet → Kafka → xử lý → kho → UI.
-- Schema chung cho mọi service.
-- Đầy đĩa: cầm máu, giảm đầu vào, ILM theo tuổi, sửa mapping.
-- Loki rẻ hơn khi chỉ cần lọc theo label.
 
 ## Câu hỏi nối tiếp
 

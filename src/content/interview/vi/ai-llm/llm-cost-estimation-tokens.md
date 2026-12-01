@@ -11,7 +11,21 @@ related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
 
 ## Trả lời ngắn
 
-**Chi phí = token vào × giá vào + token ra × giá ra**, nhân với số tác vụ mỗi ngày. Đo token bằng **API đếm token** hoặc trường **`usage`** trong phản hồi, không ước theo số ký tự. Tính theo **tác vụ hoàn thành**: cộng cả retry, các vòng gọi tool và lần gọi lại khi output không đạt.
+**Chi phí = token vào × giá vào + token ra × giá ra**, nhân số tác vụ mỗi ngày. Tính theo **tác vụ hoàn thành**, gồm cả retry và các vòng gọi tool.
+
+```mermaid
+flowchart TD
+  A["Token vào × giá vào"] --> S["Chi phí một call"]
+  B["Token ra × giá ra"] --> S
+  S -->|"× vòng tool, retry"| T["Chi phí một tác vụ"]
+  T -->|"× tác vụ mỗi ngày"| D["Chi phí mỗi ngày"]
+```
+
+**3 ý phải nói:**
+
+1. Đo token thật bằng trường **`usage`** hoặc **API đếm token**, không ước theo ký tự; tiếng Việt và đổi tokenizer làm số token khác.
+2. **Mỗi vòng tool gửi lại toàn bộ context**; **token ra đắt hơn** token vào **4–8×**.
+3. Giảm theo thứ tự: **cache prompt → batch → bớt token vào/ra**, rồi mới **đổi model nhỏ hơn**, có đo chất lượng.
 
 ## 1. Một phép tính mẫu?
 
@@ -44,13 +58,6 @@ chatbot gửi kèm 20.000 token tài liệu × 50.000 câu hỏi/ngày
 2. **Batch** cho việc không gấp.
 3. **Bớt token vào và ra**: ít đoạn RAG, tóm tắt lịch sử, giới hạn output.
 4. Rồi mới **đổi sang model nhỏ hơn**, có đo chất lượng.
-
-## Tóm tắt
-
-- Chi phí = token vào × giá vào + token ra × giá ra, nhân số tác vụ.
-- Đo token thật bằng `usage` hoặc API đếm token.
-- Tính theo tác vụ hoàn thành, gồm retry và vòng tool.
-- Cache, batch, bớt token, rồi mới đổi model.
 
 ## Câu hỏi nối tiếp
 

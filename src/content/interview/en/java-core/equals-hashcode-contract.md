@@ -11,7 +11,21 @@ related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-
 
 ## Short answer
 
-The core rule: **if two objects are `equals`, they must have the same `hashCode`** (the reverse is not required). `HashMap`/`HashSet` find the bucket by hash first and only then call `equals`, so if you forget `hashCode`, two "equal" objects land in different buckets and the map cannot find them.
+The core rule: **if two objects are `equals`, they must have the same `hashCode`** (the reverse is not required). `HashMap`/`HashSet` pick the bucket by **hash first** and only then call `equals`, so forgetting `hashCode` means the map cannot find the key.
+
+```mermaid
+flowchart TD
+  A["set.contains(m)"] -->|"call hashCode"| B["Pick bucket"]
+  B -->|"right bucket"| C["Compare with equals"]
+  C --> D["Found"]
+  B -->|"no hashCode: wrong bucket"| E["Not found"]
+```
+
+**3 points to say:**
+
+1. **Equal by `equals` means equal `hashCode`**; the same hash does not imply `equals` (a collision is legal, just slower).
+2. HashMap picks the **bucket by hash** before calling `equals`; forget `hashCode` and `contains` is wrong and a `Set` holds duplicates.
+3. Use **the same fields** in both methods and make value classes **`final` or a `record`**; fields in the hash must not change while the object is a key.
 
 ## 1. What is the `equals` contract?
 
@@ -69,14 +83,6 @@ In practice: make the class `final` and use `instanceof`, which avoids both prob
 ## 5. What about JPA entities?
 
 Don't base `hashCode` on a generated `id`, since it is `null` before persist and changes afterwards. The right approach is in [How do you implement equals/hashCode for a JPA entity](/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
-
-## Summary
-
-- Equal by `equals` ⇒ equal `hashCode`; the reverse is not required.
-- HashMap picks the bucket by hash, then calls `equals`; forgetting `hashCode` makes `contains` wrong and lets a `Set` hold duplicates.
-- Same fields in both methods; value classes should be `final` or a `record`.
-- Fields used in `hashCode` must not change while the object is a key.
-- JPA entities: an immutable business key, or `id` + a constant hash.
 
 ## Follow-up questions
 

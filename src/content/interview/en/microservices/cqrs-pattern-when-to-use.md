@@ -11,7 +11,20 @@ related: [event-driven-architecture-pros-cons, sync-vs-async-service-communicati
 
 ## Short answer
 
-**CQRS** (Command Query Responsibility Segregation) separates the **write model** (commands: create, cancel an order; optimised for constraints and transactions) from the **read model** (queries: pre-aggregated data, optimised for screens). The two can share a DB or use different ones, synchronised via **events or CDC**. It pays off when reads and writes have **very different needs**; for simple CRUD it **doubles the complexity** for nothing.
+**CQRS** splits the **write model** (commands; constraints, transactions) from the **read model** (queries; data pre-shaped for screens), kept in sync via **events or CDC**. It pays off when reads and writes have **very different needs**; for plain CRUD it **doubles the complexity**.
+
+```mermaid
+flowchart TD
+  U["Client"] -->|"command"| W["Write model<br/>constraints, transactions"]
+  W -->|"events or CDC"| R["Read model<br/>pre-shaped for screens"]
+  U -->|"query"| R
+```
+
+**3 points to say:**
+
+1. Separate the **write model** (normalized, ACID) from the **read model** (denormalized, fast); **event sourcing is not required**.
+2. There are **four levels**, from separate classes on one DB to event sourcing; **pick the lowest level** that solves the problem.
+3. The cost: **eventual consistency**, syncing, debugging in two places; worth it when reads and writes are **clearly lopsided**, overkill for CRUD.
 
 ## 1. Why separate them?
 
@@ -44,13 +57,6 @@ That's **eventual consistency** between the two models. Ways to handle it:
 - Simple CRUD, with read/write ratios close to each other.
 - A domain still changing constantly: every change means editing two models.
 - A business that can't accept stale reads, even for a few seconds.
-
-## Summary
-
-- Separate the write model (constraints) from the read model (speed).
-- Four levels, from separate classes to event sourcing; pick the lowest that suffices.
-- The price: synchronisation, eventual consistency, debugging in two places.
-- Worth it with skewed read/write loads and complex queries; overkill for CRUD.
 
 ## Follow-up questions
 

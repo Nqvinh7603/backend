@@ -11,7 +11,21 @@ related: [sync-vs-async-service-communication, kafka-dual-write-outbox, idempote
 
 ## Trả lời ngắn
 
-Trong **event-driven architecture** (EDA), service **phát event** mô tả việc đã xảy ra (`OrderPlaced`) lên broker, ai quan tâm thì tự nghe; **producer không biết consumer là ai**. Được: **coupling lỏng**, consumer chết không kéo producer chết, thêm tính năng chỉ cần thêm consumer. Mất: **eventual consistency**, event **trùng hoặc lệch thứ tự**, và khó theo dấu một luồng.
+Trong **event-driven architecture**, service **phát event** về việc đã xảy ra (`OrderPlaced`) lên broker, ai quan tâm thì tự nghe; **producer không biết consumer là ai**. Được **coupling lỏng** và dễ thêm tính năng; mất **nhất quán ngay**, event **trùng hoặc lệch thứ tự**, khó theo dấu.
+
+```mermaid
+flowchart TD
+  O["Order service"] -->|"OrderPlaced qua outbox"| K["Kafka topic order-events"]
+  K --> P["Payment"]
+  K --> N["Notification"]
+  K -->|"thêm sau, Order không đổi"| L["Loyalty"]
+```
+
+**3 ý phải nói:**
+
+1. Producer **publish việc đã xảy ra** (thì quá khứ) và **không biết consumer**: coupling lỏng, thêm tính năng chỉ cần thêm consumer.
+2. Giá phải trả: **eventual consistency**, event **trùng** (at-least-once), **lệch thứ tự** ngoài một partition, khó debug.
+3. Bắt buộc đi kèm: **transactional outbox**, consumer **idempotent**, **key theo thực thể**, `traceId` trong header.
 
 ## 1. Khác gọi API trực tiếp ở đâu?
 
@@ -42,13 +56,6 @@ Trong **event-driven architecture** (EDA), service **phát event** mô tả vi�
 - Hệ thống nhỏ, một đội: broker là thêm một thứ phải vận hành.
 - Bước cần **nhất quán ngay** (trừ số dư) hoặc người dùng **phải đợi kết quả**.
 - Đội chưa có observability cho luồng bất đồng bộ.
-
-## Tóm tắt
-
-- Publish việc đã xảy ra; producer không biết consumer.
-- Được: coupling lỏng, chịu lỗi, mở rộng dễ.
-- Mất: eventual consistency, trùng, lệch thứ tự, khó debug.
-- Bắt buộc đi kèm: outbox, consumer idempotent, key theo thực thể, trace qua header.
 
 ## Câu hỏi nối tiếp
 

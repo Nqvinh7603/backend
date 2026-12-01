@@ -11,7 +11,21 @@ related: [spring-eventlistener-vs-transactional, java-object-initialization-orde
 
 ## Trả lời ngắn
 
-**Observer** cho một object (subject/publisher) **thông báo thay đổi tới nhiều listener mà không cần biết họ là ai**: thêm phản ứng mới **không phải sửa publisher**. Bẫy khi tự viết: **danh sách listener bị sửa trong lúc duyệt**, **một listener ném lỗi làm hỏng các cái sau**, **listener chậm chặn publisher**, và **listener không huỷ đăng ký gây memory leak**.
+**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**: thêm phản ứng mới không phải sửa publisher. Bẫy khi tự viết nằm ở **lỗi, độ chậm và vòng đời của listener**.
+
+```mermaid
+flowchart TD
+  P["Publisher"] -->|"duyệt bản copy,<br/>không giữ lock"| A["Listener A"]
+  P --> B["Listener B ném lỗi:<br/>bắt, log, đi tiếp"]
+  P --> C["Listener chậm:<br/>chạy async"]
+  A -->|"quên huỷ đăng ký"| X["Memory leak"]
+```
+
+**3 ý phải nói:**
+
+1. Observer **tách publisher khỏi các phản ứng**: thêm listener không sửa publisher.
+2. **Cô lập lỗi từng listener**, duyệt trên bản copy (danh sách có thể bị sửa giữa chừng), **không gọi callback khi giữ lock**.
+3. Listener sống ngắn phải **huỷ đăng ký**, không là memory leak; async mà giữ thứ tự thì **một thread hoặc một hàng mỗi key**.
 
 ## 1. Publisher an toàn trông thế nào?
 
@@ -53,13 +67,6 @@ Publisher **sống lâu** (singleton) giữ **tham chiếu mạnh** tới listen
 | Một hàng mỗi key (như partition Kafka) | giữ theo từng key | song song giữa các key |
 
 Hàng đợi phải **có giới hạn**; khi tắt gọi `shutdown()` + `awaitTermination()`.
-
-## Tóm tắt
-
-- Observer tách publisher khỏi các phản ứng.
-- Cô lập lỗi từng listener; không gọi callback khi giữ lock.
-- Listener sống ngắn phải huỷ đăng ký, nếu không là leak.
-- Bất đồng bộ giữ thứ tự: một thread, hoặc một hàng mỗi key.
 
 ## Câu hỏi nối tiếp
 

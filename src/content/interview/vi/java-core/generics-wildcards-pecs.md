@@ -11,7 +11,20 @@ related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitatio
 
 ## Trả lời ngắn
 
-Generics là **invariant** (không kế thừa theo tham số kiểu): `List<Integer>` không phải `List<Number>`, nếu không ta `add(3.14)` được vào list Integer. Muốn linh hoạt an toàn thì dùng wildcard theo **PECS: Producer Extends, Consumer Super**: chỉ đọc ra dùng `? extends T`, chỉ ghi vào dùng `? super T`.
+Generics là **invariant**: `List<Integer>` không phải `List<Number>`, nếu không ta `add(3.14)` được vào list Integer. Muốn linh hoạt an toàn thì theo **PECS: Producer Extends, Consumer Super**.
+
+```mermaid
+flowchart TD
+  A["Tham số generic dùng để?"] -->|"chỉ đọc ra"| B["? extends T"]
+  A -->|"chỉ ghi vào"| C["? super T"]
+  A -->|"vừa đọc vừa ghi"| D["Kiểu T cụ thể"]
+```
+
+**3 ý phải nói:**
+
+1. Generics **invariant**: `List<Integer>` không phải `List<Number>`; mảng thì **covariant**, sai thì lỗi runtime `ArrayStoreException`.
+2. **PECS**: đọc ra dùng **`? extends T`**, ghi vào dùng **`? super T`**, như `Collections.copy(List<? super T> dest, List<? extends T> src)`.
+3. `List<?>` chỉ đọc, khác `List<Object>`; **wildcard cho tham số**, type parameter khi cần liên kết kiểu, không đặt wildcard ở kiểu trả về.
 
 ## 1. Vì sao `List<Integer>` không phải `List<Number>`?
 
@@ -55,13 +68,6 @@ Ví dụ JDK ghi điểm hơn đọc định nghĩa.
 - **Wildcard**: kiểu xuất hiện một lần, không cần liên hệ giữa các tham số. API gọn hơn.
 - **Type parameter** `<T>`: cần liên hệ kiểu giữa tham số và kết quả, hoặc phải ghi vào.
 - **Không** dùng wildcard ở kiểu trả về (quy tắc Effective Java): nó đẩy sự phức tạp sang người gọi.
-
-## Tóm tắt
-
-- Generics invariant, mảng covariant (lỗi runtime `ArrayStoreException`).
-- PECS: đọc ra `? extends T`, ghi vào `? super T`.
-- `List<?>` chỉ đọc; `List<Object>` chỉ nhận đúng `List<Object>`.
-- Wildcard cho tham số; type parameter khi cần liên kết kiểu.
 
 ## Câu hỏi nối tiếp
 

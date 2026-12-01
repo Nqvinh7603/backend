@@ -11,7 +11,23 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 
 ## Short answer
 
-**Kafka** is a **distributed log**: messages are stored durably and kept by retention, and **consumers manage their own offsets and can re-read**. **RabbitMQ** is a **smart message queue**: the broker routes via exchanges, **pushes** messages to consumers and **deletes them after ack**. Kafka wins on throughput, replay, many independent consumers and stream processing; RabbitMQ wins on flexible routing, priorities, delays, per-message acks and low latency at moderate volume.
+**Kafka** is a **distributed log**: it keeps messages by retention, consumers manage their own offsets and **can re-read**. **RabbitMQ** is a **smart message queue**: the broker routes through exchanges, **pushes** to consumers and **deletes after ack**.
+
+```mermaid
+flowchart TD
+  Q{"Need replay or streaming?"} -->|"Yes"| K["Kafka"]
+  Q -->|"No"| R{"Routing, priority, delay?"}
+  R -->|"Yes"| M["RabbitMQ"]
+  R -->|"No"| V{"Very high throughput?"}
+  V -->|"Yes"| K
+  V -->|"No"| E["Whatever the team operates"]
+```
+
+**3 points to say:**
+
+1. Kafka: **durable log, pull, replay, high throughput**; RabbitMQ: **queue, push, flexible routing, deleted after ack**.
+2. Choose by **semantics first** (replay or routing), then durability/ordering, scale, and finally **operations**.
+3. You can **use both** for two kinds of work; easy to remember: RabbitMQ is a **mailbox**, Kafka is a **ledger**.
 
 ## 1. How do the models differ?
 
@@ -37,14 +53,6 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 - **Kafka** as the event backbone: `OrderPlaced` for many services, audit, replay.
 - **RabbitMQ or SQS** for one-off command tasks: sending emails, generating PDFs.
 - **Low volume, one team**: a DB job table with `SKIP LOCKED` may be enough.
-
-## Summary
-
-- Kafka: durable log, pull, replay, high throughput.
-- RabbitMQ: queue, push, flexible routing, deleted after ack.
-- Decide by semantics first, then durability/ordering, scale, operations.
-- You can use both for two kinds of work.
-- An easy way to remember it: RabbitMQ is a **mailbox** (once taken, it's gone), Kafka is a **ledger** (written down, anyone can reread it).
 
 ## Follow-up questions
 

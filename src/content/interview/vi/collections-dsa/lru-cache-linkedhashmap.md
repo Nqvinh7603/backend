@@ -11,7 +11,22 @@ related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-
 
 ## Trả lời ngắn
 
-Nhanh nhất: **`LinkedHashMap` với `accessOrder = true`** và override **`removeEldestEntry`** trả `size() > capacity`. `get`/`put` O(1), entry **ít dùng gần đây nhất** (LRU, least recently used) tự bị xoá. Tự cài đặt thì ghép **`HashMap<K, Node>`** (tra cứu O(1)) với **danh sách liên kết hai chiều** (di chuyển/xoá O(1)). Production đa luồng thì **dùng Caffeine** thay vì tự viết.
+Nhanh nhất: **`LinkedHashMap` với `accessOrder = true`** và override **`removeEldestEntry`** trả `size() > capacity`. Tự cài thì ghép **`HashMap<K, Node>`** với **danh sách liên kết hai chiều**; production đa luồng dùng **Caffeine**.
+
+```mermaid
+flowchart TD
+  G["get / put key"] --> H["HashMap tra node<br/>O(1)"]
+  H -->|"vừa được dùng"| F["Đưa node lên đầu list"]
+  F --> C{"size > capacity?"}
+  C -->|"Có"| E["Xoá node cuối<br/>entry LRU"]
+  C -->|"Không"| K["Giữ nguyên"]
+```
+
+**3 ý phải nói:**
+
+1. **`LinkedHashMap(accessOrder = true)`** + **`removeEldestEntry`** = LRU trong vài dòng, `get`/`put` **O(1)**.
+2. Tự viết: **`HashMap`** (tra cứu O(1)) + **danh sách liên kết hai chiều** (di chuyển/xoá O(1)).
+3. Access order **sửa cấu trúc cả khi đọc** nên không an toàn đa luồng; production dùng **Caffeine**, nhiều instance dùng **Redis**.
 
 ## 1. Cài bằng `LinkedHashMap` thế nào?
 
@@ -49,13 +64,6 @@ class LruCache<K, V> extends LinkedHashMap<K, V> {
 |---|---|
 | **Caffeine** | cache trong process: Window TinyLFU (hit rate tốt hơn LRU thuần khi có hot key và scan), ghi nhận truy cập vào ring buffer rồi áp dụng bất đồng bộ nên gần như không tranh chấp, có TTL, giới hạn theo trọng số, refresh, metrics |
 | **Redis** (`maxmemory-policy allkeys-lru`) | nhiều instance cần chung một cache, chấp nhận thêm network hop |
-
-## Tóm tắt
-
-- `LinkedHashMap(accessOrder = true)` + `removeEldestEntry` = LRU trong vài dòng.
-- Tự viết: `HashMap` + doubly linked list, mọi thao tác O(1).
-- Access order sửa cấu trúc cả khi đọc: không an toàn đa luồng.
-- Production: Caffeine; nhiều instance: Redis.
 
 ## Câu hỏi nối tiếp
 

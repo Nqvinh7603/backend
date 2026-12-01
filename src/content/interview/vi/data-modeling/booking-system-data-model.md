@@ -11,7 +11,21 @@ related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homesta
 
 ## Trả lời ngắn
 
-Tồn kho lưu theo **loại phòng × từng đêm** vì số phòng trống khác nhau mỗi đêm; đặt phòng trừ từng đêm bằng **update có điều kiện**. Booking **lưu lại giá lúc đặt** (snapshot), không join sang giá hiện tại. Tiền dùng **`NUMERIC`** hoặc số nguyên đơn vị nhỏ nhất, không dùng `double`. Booking–coupon N–M dùng **bảng nối**.
+Tồn kho lưu theo **loại phòng × từng đêm**, trừ bằng **update có điều kiện**; booking **lưu giá lúc đặt** (snapshot); tiền dùng **`NUMERIC`** hoặc số nguyên; coupon N–M qua **bảng nối**.
+
+```mermaid
+flowchart TD
+  RT["room_type"] --> INV["room_inventory<br/>loại phòng × đêm"]
+  B["booking<br/>giá snapshot"] -->|"trừ từng đêm"| INV
+  B --> BC["booking_coupon<br/>số tiền giảm"]
+  CP["coupon"] --> BC
+```
+
+**3 ý phải nói:**
+
+1. **Inventory theo loại phòng × đêm**, trừ bằng update có điều kiện `booked_rooms < total_rooms` kèm `CHECK`.
+2. Booking **snapshot giá** lúc đặt, không join sang giá hiện tại.
+3. Tiền: **`NUMERIC`/`BigDecimal`** hoặc số nguyên kèm currency; N–M qua **bảng nối** lưu số tiền giảm thực tế.
 
 ## 1. Tồn kho phòng lưu thế nào?
 
@@ -48,13 +62,6 @@ CREATE TABLE room_inventory (
 - `booking_coupon(booking_id, coupon_id, discount_amount, PRIMARY KEY (booking_id, coupon_id))`.
 - Lưu **số tiền giảm thực tế** đã áp.
 - Giới hạn lượt dùng bằng update có điều kiện `used < max_uses`.
-
-## Tóm tắt
-
-- Inventory theo loại phòng × đêm, trừ bằng update có điều kiện + `CHECK`.
-- Booking snapshot giá lúc đặt.
-- Tiền: `NUMERIC`/`BigDecimal` hoặc số nguyên, kèm currency.
-- N–M qua bảng nối, lưu số tiền giảm thực tế.
 
 ## Câu hỏi nối tiếp
 

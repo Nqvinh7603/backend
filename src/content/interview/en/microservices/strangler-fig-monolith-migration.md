@@ -11,7 +11,21 @@ related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-
 
 ## Short answer
 
-**Modular monolith first** so boundaries are clear in the code, then the **strangler fig**: put a **gateway** in front, split out **one part at a time** as a service, run old and new side by side, shift traffic gradually, and **always keep a way back**. **Data moves last**: sync via CDC, shadow reads to compare results, move reads first, then writes.
+**Modular monolith first** to make boundaries clear in code, then **strangler fig**: put a **gateway** in front, carve out **one piece at a time** as a service, shift traffic gradually and **always keep a way back**. **Data moves last**: CDC, shadow reads, switch reads, then switch writes.
+
+```mermaid
+flowchart TD
+  U["Client"] --> G["Gateway, routing per route"]
+  G -->|"remaining routes"| M["Monolith"]
+  G -->|"traffic shifts gradually"| S["New service"]
+  M -->|"CDC syncs data"| S
+```
+
+**3 points to say:**
+
+1. **Modular monolith first**; split only with a **measurable reason** (deploys blocked by other teams, separate scaling).
+2. **Strangler fig**: gateway in front, carve out **one piece at a time**, **peripheral parts first**, shift traffic gradually (1% → 10% → 100%), every step **reversible**.
+3. **Data moves last**: **CDC → shadow read → switch reads → switch writes → delete the old**; no dual writes in code.
 
 ## 1. What are the steps?
 
@@ -34,13 +48,6 @@ related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-
 - **Dual writes** during the transition: use an outbox or CDC, never write to two places in code.
 - **Old transactions now span services**: you need a saga, or keep that part together.
 - **Splitting too much at once** → a distributed monolith.
-
-## Summary
-
-- Modular monolith first; split only with a measurable reason.
-- Gateway in front, one part at a time, peripheral parts first.
-- Data: CDC → shadow reads → move reads → move writes → delete old.
-- Every step reversible, with success criteria.
 
 ## Follow-up questions
 

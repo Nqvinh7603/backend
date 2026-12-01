@@ -11,7 +11,22 @@ related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication,
 
 ## Trả lời ngắn
 
-JWT **tự chứa** nên không "xoá" được; chỉ làm vô hiệu bằng **một trạng thái mà resource server kiểm**. Nền tảng: **access token rất ngắn** (5–10 phút) + **refresh token lưu server-side** thu hồi được. Cần cắt ngay thì thêm **denylist theo `jti`** trong Redis (TTL bằng thời gian sống còn lại), hoặc **`token_version`/`sessions_valid_after`** theo user. "Đăng xuất mọi thiết bị" = revoke mọi refresh token của user + tăng version.
+JWT **tự chứa** nên không "xoá" được, chỉ vô hiệu bằng **một trạng thái resource server kiểm**. Nền tảng là **access token ngắn** (5–10 phút) + **refresh token lưu server-side**; "đăng xuất mọi thiết bị" = revoke mọi refresh token + **tăng `token_version`**.
+
+```mermaid
+flowchart TD
+  L["Đăng xuất mọi thiết bị"] --> R["Revoke mọi refresh token"]
+  L --> V["token_version + 1<br/>ghi vào Redis"]
+  A["Access token cũ<br/>mang claim ver"] --> C{"ver nhỏ hơn<br/>bản trong Redis?"}
+  V --> C
+  C -->|"có"| U["401"]
+```
+
+**3 ý phải nói:**
+
+1. **Access token ngắn + refresh token thu hồi được** là nền; xoá token ở client **không phải logout**.
+2. Một phiên: **denylist theo `jti`** trong Redis, TTL bằng thời gian sống còn lại; mọi thiết bị: **`token_version`** hoặc `sessions_valid_after`.
+3. Đánh đổi **độ trễ thu hồi** với **chi phí mỗi request**; chọn theo mức rủi ro của endpoint.
 
 ## 1. Các lựa chọn so với nhau thế nào?
 
@@ -36,13 +51,6 @@ Có thể dùng `iat < sessions_valid_after` thay version, không cần thêm cl
 - Kiểm Redis mỗi request nghĩa là JWT **không còn stateless**.
 - Redis lỗi: **fail-closed** (an toàn, hại availability) hay **fail-open** (chấp nhận rủi ro trong ≤ TTL).
 - Nhiều service: chỉ kiểm ở gateway, hoặc chỉ ở endpoint nhạy cảm (thanh toán, đổi mật khẩu).
-
-## Tóm tắt
-
-- JWT không xoá được; cần trạng thái để kiểm.
-- Access token ngắn + refresh token thu hồi được.
-- Một phiên: denylist `jti`; mọi thiết bị: `token_version`.
-- Đánh đổi độ trễ thu hồi với chi phí mỗi request.
 
 ## Câu hỏi nối tiếp
 

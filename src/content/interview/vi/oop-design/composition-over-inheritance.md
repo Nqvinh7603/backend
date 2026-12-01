@@ -11,7 +11,20 @@ related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-p
 
 ## Trả lời ngắn
 
-**Ưu tiên tái sử dụng bằng cách chứa một object khác và uỷ quyền cho nó** (has-a, "có một") thay vì **kế thừa** (is-a, "là một"). Kế thừa **gắn chặt lớp con vào chi tiết implementation của cha**, bị khoá lúc compile và chỉ có một trục; composition cho **ghép hành vi lúc runtime, test riêng từng mảnh, thay thế dễ**. Chỉ kế thừa khi is-a **thật sự đúng về hành vi** (thoả LSP) và lớp cha **được thiết kế để kế thừa**.
+**Ưu tiên chứa một object khác và uỷ quyền cho nó** (has-a) thay vì **kế thừa** (is-a). Kế thừa **gắn chặt lớp con vào chi tiết của cha**; composition cho **ghép hành vi lúc runtime, test riêng, thay dễ**.
+
+```mermaid
+flowchart TD
+  N["Cần dùng lại hành vi"] --> Q["is-a đúng hành vi<br/>và cha thiết kế để kế thừa?"]
+  Q -->|"Có"| I["Kế thừa"]
+  Q -->|"Không"| C["Composition:<br/>chứa và uỷ quyền"]
+```
+
+**3 ý phải nói:**
+
+1. Kế thừa là **coupling mạnh nhất**: **fragile base class**, lớp con vỡ khi cha đổi chi tiết implementation.
+2. Composition = **chứa và uỷ quyền**; kế thừa chỉ để dùng lại code làm **số lớp bùng nổ**.
+3. Chỉ kế thừa khi **is-a đúng về hành vi** (thoả LSP) và cha **được thiết kế để kế thừa**; không thì để `final`.
 
 ## 1. Kế thừa gây hại thế nào: fragile base class?
 
@@ -48,13 +61,6 @@ new ReportJob(reader, formatter, sender);   // số lớp cộng thay vì nhân,
 - Hierarchy **nhỏ, ổn định**, trong cùng package.
 - Lớp cha **thiết kế sẵn cho mở rộng** (`AbstractList`).
 - **Sealed hierarchy**.
-
-## Tóm tắt
-
-- Composition = chứa và uỷ quyền; kế thừa = coupling mạnh nhất.
-- Fragile base class: lớp con dựa vào chi tiết của cha.
-- Kế thừa để dùng lại code làm số lớp bùng nổ.
-- Chỉ kế thừa khi is-a đúng về hành vi và cha được thiết kế cho nó.
 
 ## Câu hỏi nối tiếp
 

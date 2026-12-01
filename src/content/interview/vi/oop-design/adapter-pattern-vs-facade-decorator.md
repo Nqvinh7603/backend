@@ -11,7 +11,21 @@ related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory
 
 ## Trả lời ngắn
 
-**Adapter** chuyển interface của một thứ có sẵn (thường là SDK bên thứ ba) sang **interface mà code của mình mong đợi**, như đầu chuyển phích cắm. **Facade** đơn giản hoá một subsystem phức tạp bằng interface gọn hơn; **Decorator** giữ nguyên interface nhưng **thêm hành vi** (retry, log, cache); **anti-corruption layer** (ACL, lớp chống "nhiễm") là adapter ở **cấp mô hình**: dịch cả khái niệm và ngôn ngữ của hệ thống ngoài để không lọt vào domain của mình.
+**Adapter** đổi interface của thứ có sẵn (thường là SDK bên thứ ba) sang **interface code mình mong đợi**; **Facade** đơn giản hoá một subsystem, **Decorator** giữ nguyên interface và **thêm hành vi**. **ACL** là adapter ở **cấp mô hình**.
+
+```mermaid
+flowchart TD
+  D["Code nghiệp vụ"] -->|"gọi interface của mình"| P["Port của domain"]
+  P --> R["Decorator: retry, log"]
+  R --> A["Adapter"]
+  A -->|"dịch type, exception"| S["SDK nhà cung cấp"]
+```
+
+**3 ý phải nói:**
+
+1. Adapter **đổi interface**; Facade **đơn giản hoá**; Decorator **cùng interface, thêm hành vi** (retry, log, cache).
+2. **ACL** dịch cả khái niệm của hệ thống ngoài; **vendor type không lọt** khỏi adapter, exception map sang lỗi domain.
+3. Thanh toán **timeout = UNKNOWN**, không phải thất bại; timeout và circuit breaker đặt ở **decorator** bọc adapter.
 
 ## 1. Bốn thứ khác nhau thế nào?
 
@@ -53,13 +67,6 @@ class StripeGatewayAdapter implements PaymentGateway {
 ## 4. Learning test là gì?
 
 Trước khi viết adapter, viết vài test **gọi thẳng SDK** (sandbox) để học nó thật sự hành xử ra sao. Khi nâng version SDK, chạy lại bộ test này để phát hiện thay đổi hành vi.
-
-## Tóm tắt
-
-- Adapter: đổi interface cho khớp. Facade: đơn giản hoá. Decorator: thêm hành vi, cùng interface.
-- ACL: adapter ở cấp mô hình, giữ domain sạch.
-- Vendor type không lọt khỏi adapter; map exception sang lỗi domain.
-- Thanh toán timeout = UNKNOWN, không phải thất bại.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [http-methods-get-post-put-delete, spring-api-error-response-design, as
 
 ## Short answer
 
-Creating returns **`201 Created`** with a **`Location`** header pointing to the new resource; a successful delete returns **`204 No Content`**. **`401`** means not authenticated (missing/bad token), **`403`** means we know who you are but you lack permission. **`4xx`** is a client error: fix the request before resending; **`5xx`** is a server error: it may be retried with backoff.
+Creating returns **`201 Created`** with **`Location`**, a successful delete returns **`204 No Content`**. **`401`** means not authenticated, **`403`** means we know who you are but you lack permission.
+
+```mermaid
+flowchart TD
+  R["request outcome"] -->|"created"| C["201 + Location"]
+  R -->|"deleted"| D["204 No Content"]
+  R -->|"missing or bad token"| A["401"]
+  R -->|"no permission"| F["403"]
+  R -->|"server error"| S["5xx: retry + backoff"]
+```
+
+**3 points to say:**
+
+1. **`201`** with a `Location` header pointing at the new resource; **`204`** for success with no body.
+2. **`401`** missing/bad token; **`403`** authenticated but **not allowed**.
+3. **`4xx`**: the client fixes the request before resending; **`5xx`** may be **retried with backoff**; `429` comes with **`Retry-After`**.
 
 ## 1. Which codes come up most?
 
@@ -46,13 +61,6 @@ DELETE is idempotent **in state**: after the second call the resource is still g
 - **Retry**: `502`, `503`, `504`, `429` (honoring `Retry-After`), network errors; with idempotent methods or an idempotency key.
 - **Don't retry**: `400/401/403/404/422`.
 - **`500`**: retry only if the operation is idempotent.
-
-## Summary
-
-- Create: `201` + `Location`; delete: `204`.
-- `401` not authenticated, `403` not authorized.
-- `4xx` the client fixes; `5xx` the server, possibly retryable.
-- `429` with `Retry-After`.
 
 ## Follow-up questions
 

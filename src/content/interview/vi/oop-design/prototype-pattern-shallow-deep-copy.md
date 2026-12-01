@@ -11,7 +11,22 @@ related: [java-clone-finalize-serialization, static-factory-vs-builder, java-imm
 
 ## Trả lời ngắn
 
-**Prototype** tạo object mới bằng cách **sao chép một object mẫu có sẵn** thay vì dựng lại từ đầu. Đáng dùng khi dựng object **tốn kém** (đọc cấu hình, parse template, tính toán nặng) mà các bản chỉ khác nhau vài field. Điểm cần nói rõ: **shallow copy** dùng chung object con, **deep copy** sao chép cả object con. Trong Java hiện đại nên viết **copy constructor / copy factory** thay vì `clone()`.
+**Prototype** tạo object mới bằng cách **sao chép một object mẫu** thay vì dựng lại từ đầu, đáng dùng khi dựng **tốn kém** mà các bản chỉ khác vài field. Phải nói rõ **shallow copy** hay **deep copy**.
+
+```mermaid
+flowchart TD
+  P["Bản mẫu"] -->|"shallow copy"| S["Bản sao nông"]
+  P -->|"deep copy"| D["Bản sao sâu"]
+  P --> L["List items gốc"]
+  S -->|"dùng chung"| L
+  D --> L2["List items mới"]
+```
+
+**3 ý phải nói:**
+
+1. Prototype: tạo object mới bằng **sao chép bản mẫu**, khi dựng từ đầu **tốn kém** (đọc cấu hình, parse template).
+2. **Shallow copy dùng chung object con**, sửa bản này lộ sang bản kia; **deep copy** sao chép cả object con.
+3. Dùng **copy constructor / copy factory**, tránh `clone()`; ưu tiên **object bất biến**.
 
 ## 1. Bài toán Prototype giải quyết?
 
@@ -57,13 +72,6 @@ public Order(Order other) {                         // copy constructor
 - Object **rẻ** để tạo: cứ `new`, GC thế hệ trẻ xử lý rất nhanh.
 - Object **bất biến**: dùng chung luôn bản gốc.
 - Chỉ cần "một bản mới mỗi lần lấy" trong Spring: **prototype scope** là đủ.
-
-## Tóm tắt
-
-- Prototype = tạo object mới bằng cách sao chép bản mẫu.
-- Dùng khi dựng từ đầu tốn kém.
-- Shallow copy dùng chung object con; deep copy thì không.
-- Dùng copy constructor; tránh `clone()`; ưu tiên object bất biến.
 
 ## Câu hỏi nối tiếp
 

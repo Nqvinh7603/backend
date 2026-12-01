@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-q
 
 ## Short answer
 
-Decide on **evidence**: which queries cost the most total time, the plan before and after on production-sized data, and the extra write cost. Build the index **without blocking writes**: `CREATE INDEX CONCURRENTLY` in PostgreSQL, online DDL or gh-ost in MySQL, off-peak, with a cleanup plan ready.
+Decide with **evidence** (the queries with the highest total time, plans before/after on real-sized data), then build the index **without blocking writes**: `CREATE INDEX CONCURRENTLY` in PostgreSQL, online DDL or gh-ost in MySQL.
+
+```mermaid
+flowchart TD
+  A["Queries with highest<br/>total time"] --> B["EXPLAIN ANALYZE<br/>on real data"]
+  B --> C["CREATE INDEX<br/>CONCURRENTLY"]
+  C -->|"success"| D["Watch lag,<br/>write latency"]
+  C -->|"failed, INVALID"| E["DROP INDEX<br/>CONCURRENTLY"]
+```
+
+**3 points to say:**
+
+1. Pick indexes by **total query time**, verify with `EXPLAIN ANALYZE` on real data, and count the **write cost**.
+2. PostgreSQL: **`CONCURRENTLY` + `lock_timeout`**; if it fails, `DROP INDEX CONCURRENTLY`; for a unique index, **clean duplicates first**.
+3. MySQL: **online DDL still needs an MDL**, gh-ost avoids replica lag; run off-peak with a **rollback plan** ready.
 
 ## 1. What evidence decides whether to add an index?
 
@@ -46,14 +60,6 @@ A long query holding the MDL makes every later query **queue up** behind the DDL
 - I/O, CPU, **replication lag**, progress in `pg_stat_progress_create_index`.
 - Afterwards: does the plan use the index, did write latency go up.
 - Someone on call and a rollback plan.
-
-## Summary
-
-- Pick indexes by total query time, verify with `EXPLAIN ANALYZE` on real data.
-- PostgreSQL: `CONCURRENTLY` + `lock_timeout`; on failure, `DROP INDEX CONCURRENTLY`.
-- Unique: remove duplicates before the build.
-- MySQL: online DDL still takes an MDL; gh-ost avoids replica lag.
-- Watch lag and write latency; have a rollback plan.
 
 ## Follow-up questions
 

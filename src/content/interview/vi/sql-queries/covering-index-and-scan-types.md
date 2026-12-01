@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explai
 
 ## Trả lời ngắn
 
-**Covering index** là index chứa **đủ mọi cột** truy vấn cần, nên database trả kết quả từ index mà **không đọc bảng**. PostgreSQL hiện `Index Only Scan`, MySQL hiện `Using index`. Ngoài ra còn Index Scan (đọc index rồi nhảy sang bảng từng dòng) và Bitmap Heap Scan (gom vị trí rồi đọc bảng theo page).
+**Covering index** chứa **đủ mọi cột** truy vấn cần, nên database trả kết quả từ index mà **không đọc bảng**: PostgreSQL hiện `Index Only Scan`, MySQL hiện `Using index`.
+
+```mermaid
+flowchart TD
+  Q["Truy vấn"] --> I["Đọc index"]
+  I -->|"index đủ cột"| O["Index Only Scan<br/>không đọc bảng"]
+  I -->|"thiếu cột, ít dòng"| S["Index Scan<br/>nhảy sang bảng từng dòng"]
+  I -->|"nhiều dòng hơn"| B["Bitmap Heap Scan<br/>đọc bảng theo page"]
+```
+
+**3 ý phải nói:**
+
+1. Covering index trả kết quả **không cần đọc bảng**; **`SELECT *`** gần như luôn phá covering.
+2. PostgreSQL thêm cột phủ bằng **`INCLUDE`**; MySQL thêm cột vào khoá.
+3. **Bitmap scan** hợp số dòng trung bình hoặc ghép điều kiện; **`Heap Fetches`** cao thì cần `VACUUM` thường hơn.
 
 ## 1. Các kiểu scan khác nhau ra sao?
 
@@ -40,14 +54,6 @@ SELECT created_at, total FROM orders WHERE customer_id = 42 ORDER BY created_at;
 ## 4. `Index Only Scan` có chắc không đọc bảng?
 
 **Không chắc.** Page chưa được đánh dấu **all-visible** trong visibility map thì vẫn phải đọc heap để kiểm tra MVCC. Xem dòng `Heap Fetches` trong `EXPLAIN ANALYZE`; số lớn nghĩa là cần `VACUUM` thường hơn.
-
-## Tóm tắt
-
-- Covering index trả kết quả không cần đọc bảng.
-- PostgreSQL dùng `INCLUDE`; MySQL thêm cột vào khoá.
-- Bitmap scan hợp với số dòng trung bình hoặc ghép điều kiện.
-- `Heap Fetches` cao: cần `VACUUM`.
-- `SELECT *` gần như luôn phá covering.
 
 ## Câu hỏi nối tiếp
 

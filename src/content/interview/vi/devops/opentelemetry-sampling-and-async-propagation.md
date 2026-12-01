@@ -11,7 +11,22 @@ related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
 
 ## Trả lời ngắn
 
-**Head sampling** quyết định ở đầu trace theo trace id: rẻ, trace luôn đủ, nhưng không biết trace nào có lỗi. **Tail sampling** quyết định ở Collector **sau khi thấy cả trace**: giữ được lỗi và request chậm, nhưng tốn bộ nhớ và có trạng thái. Qua Kafka, mang **`traceparent` trong header**; với outbox, **lưu nó vào bản ghi** để relay đặt lại. Chi phí kiểm soát bằng sampling, cardinality thấp, TTL.
+**Head sampling** quyết định ngay ở service đầu theo trace id: rẻ nhưng **không biết trace nào lỗi**. **Tail sampling** quyết định ở Collector **sau khi thấy cả trace**: giữ được lỗi và request chậm, nhưng tốn bộ nhớ, có trạng thái.
+
+```mermaid
+flowchart TD
+  S["Service đầu tiên"] -->|"head: cờ sampled<br/>trong traceparent"| D["Service sau làm theo"]
+  D --> L["LB exporter theo trace id"]
+  L --> C["Collector chờ đủ span<br/>decision_wait ~10 s"]
+  C -->|"lỗi, chậm"| K["Giữ 100%"]
+  C -->|"còn lại"| P["Giữ vài %"]
+```
+
+**3 ý phải nói:**
+
+1. Head rẻ nhưng **mù lỗi**; tail **luôn giữ trace lỗi** nhưng mọi span phải về **cùng một Collector**.
+2. Mặc định: **Spring Boot giữ 10%**, **Java agent giữ 100%**; service sau phải theo **quyết định của parent**, không thì trace đứt khúc.
+3. Bất đồng bộ: **Kafka** mang `traceparent` trong header, **outbox lưu `traceparent` trong bản ghi**, xử lý theo lô dùng **span link**.
 
 ## 1. Head và tail sampling khác nhau thế nào?
 
@@ -43,13 +58,6 @@ related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
 - Service: CPU, heap của instrumentation, khởi động agent, hàng đợi export.
 - Mạng và lưu trữ: **số span × số request**.
 - Kiểm soát: tắt instrumentation sinh span vụn, span name theo template (`GET /orders/{id}`), attribute cardinality thấp, TTL ở backend, theo dõi số span bị drop.
-
-## Tóm tắt
-
-- Head rẻ nhưng mù lỗi; tail giữ lỗi nhưng tốn bộ nhớ.
-- Spring Boot mặc định 10%, Java agent 100%.
-- Kafka: header; outbox: lưu `traceparent` trong bản ghi; lô: span link.
-- Luôn giữ trace có lỗi.
 
 ## Câu hỏi nối tiếp
 

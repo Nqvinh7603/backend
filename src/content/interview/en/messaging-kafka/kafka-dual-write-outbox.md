@@ -11,7 +11,22 @@ related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-orde
 
 ## Short answer
 
-A **dual write** writes to **two systems** (DB and Kafka) **without a shared transaction**, so one can succeed while the other fails: the order is saved but the event never goes out, or the event goes out and the DB rolls back. The standard fix is the **transactional outbox**: write the business data and **an event row into an `outbox` table in the same transaction**, then a separate process (a poller or CDC such as Debezium) reads the outbox and publishes to Kafka, accepting **at-least-once**.
+A **dual write** writes to the DB and Kafka **with no shared transaction**, so one can succeed while the other fails. The standard fix is the **transactional outbox**: write the data and **an event row into an `outbox` table in the same transaction**, then a poller or **CDC** (Debezium) publishes it to Kafka.
+
+```mermaid
+flowchart TD
+  S["Service saves order"] --> TX["One DB transaction"]
+  TX --> O["orders table"]
+  TX --> X["outbox table"]
+  X -->|"poller or CDC"| K["Kafka topic"]
+  K --> C["Idempotent consumer"]
+```
+
+**3 points to say:**
+
+1. A dual write can diverge: **order saved but event lost**, or **event sent but the DB rolled back**.
+2. **Outbox**: the event shares the transaction with the data; a **poller** is simple, **CDC** is near real time and follows commit order.
+3. Event key = **aggregate id**; the outbox is **at-least-once**, so consumers must be **idempotent**.
 
 ## 1. Why not wrap `send()` in `@Transactional`?
 
@@ -48,14 +63,6 @@ The event key = **the aggregate id**, to keep per-entity order. Debezium ships a
 - **Publishing can duplicate** (crash after sending, before marking): consumers must be idempotent.
 - **The outbox table grows** and needs cleanup.
 - **More infrastructure**, slightly more latency.
-
-## Summary
-
-- Dual writes have no shared transaction, so they can diverge.
-- Outbox: the event commits with the data.
-- A poller is simple; CDC is near realtime and in commit order.
-- Event key = aggregate id.
-- At-least-once: idempotent consumers.
 
 ## Follow-up questions
 

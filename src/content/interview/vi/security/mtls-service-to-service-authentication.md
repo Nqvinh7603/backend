@@ -11,7 +11,24 @@ related: [http-vs-https-tls-handshake, oauth2-vs-oidc-authorization-code-pkce, a
 
 ## Trả lời ngắn
 
-Gọi nội bộ không có người dùng, nên service phải chứng minh **"tôi là service A"**. Ba cách hay gặp: **API key** (đơn giản, yếu), **JWT client credentials** (token ngắn hạn từ authorization server), và **mTLS**: TLS **hai chiều**, **cả client lẫn server đều trình certificate** do CA nội bộ ký. mTLS cho danh tính mã hoá mạnh và mã hoá đường truyền cùng lúc; cái khó là **cấp và xoay vòng certificate**, thường giao cho **service mesh**.
+Gọi nội bộ vẫn phải chứng minh **"tôi là service A"**. **mTLS** là TLS **hai chiều**: **cả client lẫn server trình certificate** do CA nội bộ ký, cho danh tính mạnh và mã hoá đường truyền cùng lúc; cái khó là **cấp và xoay certificate**, thường giao cho **service mesh**.
+
+```mermaid
+sequenceDiagram
+  participant A as Service order
+  participant B as Service payment
+  A->>B: ClientHello
+  B-->>A: Certificate của payment
+  A->>B: Certificate của order
+  B->>B: Kiểm chữ ký CA, danh tính
+  A->>B: Request HTTP đã mã hoá
+```
+
+**3 ý phải nói:**
+
+1. Zero trust: gọi nội bộ cũng xác thực; danh tính theo **workload** (certificate), **không theo IP**.
+2. **API key** yếu (bí mật gửi mỗi request), **JWT client credentials** ở giữa, **mTLS** mạnh nhất vì **private key không rời máy**, nhưng cần PKI.
+3. **Service mesh** (Istio, Linkerd) tự làm mTLS, cấp certificate **SPIFFE** sống vài giờ, tự xoay, và cho viết policy "chỉ `order` gọi `payment`".
 
 ## 1. mTLS khác TLS thường ở đâu?
 
@@ -37,13 +54,6 @@ Trong handshake, server gửi `CertificateRequest`; client gửi certificate và
 - Sidecar hoặc proxy theo node (Istio, Linkerd) **tự làm mTLS** thay ứng dụng; ứng dụng vẫn gọi HTTP thường.
 - Certificate cấp tự động theo chuẩn **SPIFFE** (`spiffe://cluster/ns/shop/sa/order`), sống vài giờ, tự xoay.
 - Có thể viết policy: "chỉ `order` được gọi `payment`".
-
-## Tóm tắt
-
-- Gọi nội bộ cũng cần xác thực (zero trust).
-- mTLS: hai bên đều trình certificate; danh tính theo workload, không theo IP.
-- API key yếu, JWT ở giữa, mTLS mạnh nhất nhưng cần PKI.
-- Mesh tự động hoá certificate và policy.
 
 ## Câu hỏi nối tiếp
 

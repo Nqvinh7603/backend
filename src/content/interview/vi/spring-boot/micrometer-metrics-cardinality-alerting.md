@@ -11,7 +11,22 @@ related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness
 
 ## Trả lời ngắn
 
-**Counter** chỉ tăng (số request, số lỗi), **Gauge** là giá trị tức thời lên xuống (độ dài queue), **Timer** đo cả số lần lẫn thời gian và cho percentile (latency). Tag phải có **cardinality thấp** (ít giá trị khác nhau): gắn `userId` là tạo hàng triệu time series. Cảnh báo dựa trên **triệu chứng người dùng thấy**: tỉ lệ lỗi và latency so với SLO.
+**Counter** chỉ tăng, **Gauge** là giá trị tức thời lên xuống, **Timer** đo số lần lẫn thời gian và cho percentile. Tag phải **cardinality thấp**, và cảnh báo theo **triệu chứng người dùng thấy** so với SLO.
+
+```mermaid
+flowchart TD
+  Q["Cần đo gì?"] -->|"đếm sự kiện"| C["Counter"]
+  Q -->|"giá trị lên xuống"| G["Gauge"]
+  Q -->|"thời gian, percentile"| T["Timer"]
+  C --> A["Alert: tỉ lệ lỗi"]
+  T --> L["Alert: latency so SLO"]
+```
+
+**3 ý phải nói:**
+
+1. **Counter** (số request, số lỗi), **Gauge** (độ dài queue), **Timer** (latency, có percentile).
+2. Tag **cardinality thấp**: gắn `userId` là tạo hàng triệu time series; dữ liệu theo user để vào log/trace.
+3. Cảnh báo theo **triệu chứng và SLO**, không theo CPU; job ngầm thì báo khi **vắng tín hiệu thành công**.
 
 ## 1. Ba loại metric khác nhau thế nào?
 
@@ -54,13 +69,6 @@ Nó không sinh lỗi nào, nên cảnh báo theo **sự vắng mặt**:
 
 - Job ghi gauge `last_success_timestamp`; báo khi `time() - last_success > 2 × chu kỳ`.
 - Hoặc **dead man's switch**: job ping URL heartbeat, không ping là báo.
-
-## Tóm tắt
-
-- Counter tăng, Gauge tức thời, Timer đo thời gian và percentile.
-- Tag ít giá trị; dữ liệu theo user để vào log/trace.
-- Cảnh báo theo triệu chứng và SLO, không theo CPU.
-- Job ngầm: cảnh báo khi vắng tín hiệu thành công.
 
 ## Câu hỏi nối tiếp
 

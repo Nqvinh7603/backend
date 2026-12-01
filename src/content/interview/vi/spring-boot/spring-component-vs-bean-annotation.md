@@ -11,7 +11,20 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Trả lời ngắn
 
-**`@Service`, `@Repository`, `@Controller`** đều là `@Component` gắn thêm vai trò; component scan tự tạo bean từ class đó. **`@Bean`** đặt trên method, dùng khi không sửa được class (thư viện ngoài) hoặc cần logic khởi tạo riêng. **`@Configuration`** khác `@Component` ở chỗ được **CGLIB proxy**, nên gọi chéo giữa các method `@Bean` vẫn trả đúng singleton.
+**`@Service`, `@Repository`, `@Controller`** là `@Component` có vai trò, scan tự tạo bean. **`@Bean`** đặt trên method, cho class không sửa được hoặc cần khởi tạo riêng; **`@Configuration`** được **CGLIB proxy** nên gọi chéo method `@Bean` vẫn đúng singleton.
+
+```mermaid
+flowchart TD
+  Q["Class là của bạn?"] -->|"có, sửa được"| S["@Service, @Repository...<br/>scan tự tạo"]
+  Q -->|"thư viện ngoài"| B["@Bean trong<br/>@Configuration"]
+  B -->|"gọi chéo method @Bean"| P["CGLIB proxy<br/>giữ singleton"]
+```
+
+**3 ý phải nói:**
+
+1. **`@Service`/`@Repository`/`@Controller`** là `@Component` có vai trò; `@Repository` dịch exception sang **`DataAccessException`**.
+2. **`@Bean`** cho class bên ngoài hoặc khởi tạo tuỳ biến.
+3. **`@Configuration`** được proxy để **giữ singleton khi gọi chéo method**; `@Component` chứa `@Bean` là lite mode, không có proxy.
 
 ## 1. Khi nào dùng annotation trên class, khi nào `@Bean`?
 
@@ -57,14 +70,6 @@ Auto-config của Spring Boot dùng `@Configuration(proxyBeanMethods = false)` t
 | XML `<bean>` | Dự án cũ; không dùng cho code mới |
 
 Spring Boot còn thêm bean qua **auto-configuration**, chỉ khi bạn chưa tự khai báo (`@ConditionalOnMissingBean`).
-
-## Tóm tắt
-
-- `@Service`/`@Repository`/`@Controller` là `@Component` có vai trò.
-- `@Repository` dịch exception sang `DataAccessException`.
-- `@Bean` cho class bên ngoài hoặc khởi tạo tuỳ biến.
-- `@Configuration` được proxy để giữ singleton khi gọi chéo method.
-- Ngoài scan và `@Bean` còn `@Import`, `BeanRegistrar` (Spring 7) và XML cũ.
 
 ## Câu hỏi nối tiếp
 

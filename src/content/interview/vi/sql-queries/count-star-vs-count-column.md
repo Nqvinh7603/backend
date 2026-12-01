@@ -11,7 +11,19 @@ related: [left-join-filter-on-vs-where, sql-null-pitfalls-not-in-avg, join-fan-o
 
 ## Trả lời ngắn
 
-`COUNT(*)` đếm **mọi dòng**. `COUNT(col)` chỉ đếm dòng có `col` **khác NULL**. `COUNT(DISTINCT col)` đếm **số giá trị khác nhau**, bỏ NULL. Sau `LEFT JOIN`, phải đếm theo cột bảng phải thì mới ra đúng 0.
+`COUNT(*)` đếm **mọi dòng**, `COUNT(col)` chỉ đếm dòng có `col` **khác NULL**, `COUNT(DISTINCT col)` đếm **số giá trị khác nhau** (bỏ NULL). Ví dụ cột `x` có ba dòng `1`, `NULL`, `1`:
+
+| Biểu thức | Kết quả | Vì sao |
+|---|---|---|
+| `COUNT(*)` | 3 | Đếm mọi dòng |
+| `COUNT(x)` | 2 | Bỏ dòng NULL |
+| `COUNT(DISTINCT x)` | 1 | Chỉ một giá trị khác nhau |
+
+**3 ý phải nói:**
+
+1. **`COUNT(*)`** đếm dòng, **`COUNT(col)`** bỏ NULL, **`COUNT(DISTINCT col)`** đếm giá trị khác nhau; `COUNT(1)` không nhanh hơn `COUNT(*)`.
+2. Sau **`LEFT JOIN`**, đếm theo **PK bảng phải** thì nhóm không khớp mới ra đúng 0.
+3. **`DISTINCT`** sửa được đếm bị fan-out, **không sửa được `SUM`**.
 
 ## 1. Ba cách đếm khác nhau thế nào?
 
@@ -50,13 +62,6 @@ Nhưng `DISTINCT` **không cứu được `SUM`**: hai đơn cùng số tiền s
 - `COUNT(*)` và `COUNT(1)` **như nhau** trong PostgreSQL và MySQL.
 - `COUNT(*)` cả bảng lớn chậm vì **MVCC**: phải xét dòng nào nhìn thấy được, không có bộ đếm sẵn (MyISAM thì có).
 - Cần số xấp xỉ: `pg_class.reltuples` hoặc `information_schema.tables.TABLE_ROWS`.
-
-## Tóm tắt
-
-- `COUNT(*)` đếm dòng; `COUNT(col)` bỏ NULL; `COUNT(DISTINCT)` đếm giá trị khác nhau.
-- Sau `LEFT JOIN`, đếm theo PK bảng phải.
-- `DISTINCT` sửa được đếm bị fan-out, không sửa được `SUM`.
-- `COUNT(1)` không nhanh hơn `COUNT(*)`.
 
 ## Câu hỏi nối tiếp
 

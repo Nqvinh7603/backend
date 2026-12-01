@@ -11,7 +11,21 @@ related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-wha
 
 ## Short answer
 
-**H2** is fast but it is **a different database**: different dialect, types, locking and isolation behavior, and no `jsonb`, `ON CONFLICT`, partial indexes or `SKIP LOCKED`. **Testcontainers** runs the exact **production version** of PostgreSQL/MySQL in Docker, so tests catch real bugs: **make it the default**. `@Transactional` on integration tests is handy for rollback but **hides bugs**; for full-flow tests clean up data another way.
+**H2** is fast but it's **a different database**; **Testcontainers** runs the exact PostgreSQL/MySQL **production version** in Docker, so it's **the default choice**. `@Transactional` on integration tests makes rollback easy but **hides bugs**.
+
+```mermaid
+flowchart TD
+  Q["Test touches the database"] --> H["H2: fast<br/>but a different DB"]
+  Q --> T["Testcontainers<br/>the production DB"]
+  H -->|"no jsonb, SKIP LOCKED"| X["Real bugs slip"]
+  T -->|"clean up data"| C["TRUNCATE, random IDs, @Sql"]
+```
+
+**3 points to say:**
+
+1. **H2** differs in dialect, data types, locking, isolation; it lacks `jsonb`, `ON CONFLICT`, partial indexes, `SKIP LOCKED`.
+2. Default to **Testcontainers**, **sharing one container** across the suite.
+3. **`@Transactional`** on full-flow tests **hides bugs**; clean up with TRUNCATE, random IDs or `@Sql`.
 
 ## 1. How do you set up Testcontainers?
 
@@ -38,13 +52,6 @@ Simple, standard SQL, no Docker on CI, a small project. Even then, Flyway/Liquib
 - **With `RANDOM_PORT`**: HTTP requests run on other threads, so the test's rollback doesn't apply.
 
 **Alternatives**: `TRUNCATE ... CASCADE` in `@BeforeEach`, random ids so tests don't collide, or `@Sql` cleanup. Rollback in `@DataJpaTest` is fine since it only checks repositories.
-
-## Summary
-
-- H2 is a different DB; Testcontainers runs the production DB.
-- Default to Testcontainers with shared containers.
-- `@Transactional` on full-flow tests hides bugs.
-- Clean up with TRUNCATE, random ids or `@Sql`.
 
 ## Follow-up questions
 

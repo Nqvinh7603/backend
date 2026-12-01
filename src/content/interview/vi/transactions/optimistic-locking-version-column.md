@@ -11,7 +11,21 @@ related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-wri
 
 ## Trả lời ngắn
 
-Mỗi dòng có cột **`version` tăng mỗi lần ghi**. Câu UPDATE kèm **điều kiện version cũ** và tăng version: ai đó đã ghi trước thì điều kiện không khớp, **0 dòng** bị ảnh hưởng, JPA ném `OptimisticLockException` (Spring: `ObjectOptimisticLockingFailureException`). Không dùng **timestamp** vì độ phân giải hạn chế, đồng hồ giữa các máy lệch và có thể lùi, nên hai lần ghi có thể trùng giá trị.
+Mỗi dòng có cột **`version` tăng mỗi lần ghi**; câu UPDATE kèm **điều kiện version cũ**: ai đã ghi trước thì **0 dòng** bị ảnh hưởng và JPA ném `OptimisticLockException`. Không dùng **timestamp** vì độ phân giải hạn chế và đồng hồ có thể lệch, lùi.
+
+```mermaid
+flowchart TD
+  A["A và B cùng đọc<br/>booking version 7"] --> W1["A: UPDATE ... WHERE version = 7"]
+  W1 -->|"1 dòng"| OK["A thành công<br/>version thành 8"]
+  A --> W2["B: UPDATE ... WHERE version = 7"]
+  W2 -->|"0 dòng"| E["OptimisticLockException<br/>tải lại hoặc retry"]
+```
+
+**3 ý phải nói:**
+
+1. **`@Version` + `WHERE version = ?`**, tăng version mỗi lần ghi; **0 dòng là xung đột** (Spring: `ObjectOptimisticLockingFailureException`).
+2. Dùng **số nguyên**, không timestamp; sửa qua nhiều request thì gửi **version/ETag + `If-Match`**, lệch trả **409/412**.
+3. **Bulk UPDATE** (`@Modifying`) không tăng version, bỏ qua listener: phải tự **`SET version = version + 1`** và thêm điều kiện trạng thái.
 
 ## 1. Khai báo và SQL sinh ra?
 
@@ -39,13 +53,6 @@ Job chuyển hàng loạt booking sang `EXPIRED` bằng `@Modifying`:
 - **Không tăng `version`**: người đang thanh toán với version cũ vẫn ghi thành công, đè mất `EXPIRED`. Phải tự `SET version = version + 1` và thêm điều kiện trạng thái (`WHERE status = 'HELD' AND expires_at < now()`).
 - **Bỏ qua listener/`@PreUpdate`**: bảng audit sinh từ entity listener trống trơn; dùng trigger DB hoặc ghi lịch sử trong cùng transaction.
 - **Entity managed giữ giá trị cũ** trong context.
-
-## Tóm tắt
-
-- `@Version` + `WHERE version = ?`; 0 dòng là xung đột.
-- Dùng số nguyên, không timestamp.
-- Qua nhiều request: version/ETag + `If-Match`, trả 409/412.
-- Bulk update phải tự tăng version.
 
 ## Câu hỏi nối tiếp
 

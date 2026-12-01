@@ -11,7 +11,20 @@ related: [littles-law-capacity-estimation, estimation-to-design-decisions, desig
 
 ## Trả lời ngắn
 
-Một ngày có **86.400 ≈ 10⁵ giây**, nên **1 triệu request/ngày ≈ 12 QPS** trung bình; đỉnh thường gấp 2–10 lần, lấy ~50 QPS để thiết kế. **99,99%** ("bốn số 9") cho phép khoảng **52 phút downtime mỗi năm**, tức ~4,3 phút mỗi tháng.
+Một ngày có **86.400 ≈ 10⁵ giây**, nên **1 triệu request/ngày ≈ 12 QPS** trung bình, đỉnh lấy ~50 QPS. **99,99%** cho phép khoảng **52 phút downtime mỗi năm** (~4,3 phút/tháng).
+
+```mermaid
+flowchart TD
+  A["1 triệu request/ngày"] -->|"÷ 10⁵ giây"| B["≈ 12 QPS trung bình"]
+  B -->|"× 2–10 lúc đỉnh"| C["~50 QPS để thiết kế"]
+  D["99,99% availability"] -->|"0,01% × 525.600 phút"| E["≈ 52 phút/năm"]
+```
+
+**3 ý phải nói:**
+
+1. **1 ngày ≈ 10⁵ giây**: X triệu request/ngày ≈ **12·X QPS**; thiết kế cho **đỉnh gấp 2–10 lần** trung bình.
+2. **99,9% ≈ 43 phút/tháng**, **99,99% ≈ 4,3 phút/tháng** (~52 phút/năm).
+3. Nối tiếp thì **nhân** availability, song song thì trừ xác suất cùng hỏng; mục tiêu là **bậc độ lớn**, không phải số chính xác.
 
 ## 1. Đổi request/ngày ra QPS thế nào?
 
@@ -49,13 +62,6 @@ Luôn tách **trung bình** và **đỉnh**; thiết kế cho đỉnh.
 
 - **Nối tiếp nhân với nhau**: ba thành phần 99,9% ≈ 99,7%.
 - **Song song dự phòng**: 1 − (1 − 0,999)² = 99,9999% về lý thuyết, nếu lỗi độc lập.
-
-## Tóm tắt
-
-- 1 ngày ≈ 10⁵ giây; X triệu/ngày ≈ 12·X QPS.
-- Thiết kế cho đỉnh, gấp 2–10 lần trung bình.
-- 99,9% ≈ 43 phút/tháng; 99,99% ≈ 4,3 phút/tháng.
-- Nối tiếp nhân, song song thì trừ xác suất cùng hỏng.
 
 ## Câu hỏi nối tiếp
 

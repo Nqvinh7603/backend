@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, concurrenthashm
 
 ## Short answer
 
-A **fail-fast** iterator (`ArrayList`, `HashMap`) records **`modCount`** when created; if the collection is **structurally modified other than through that iterator**, the next `next()` sees the mismatch and throws **`ConcurrentModificationException`**. The most common case happens in **a single thread**: removing elements inside a for-each loop. **Weakly consistent / snapshot** iterators (`ConcurrentHashMap`, `CopyOnWriteArrayList`) don't throw.
+A **fail-fast** iterator records **`modCount`** when created; if the collection is **structurally modified outside that iterator**, the next `next()` sees the mismatch and throws **`ConcurrentModificationException`**. The most common case is **single-threaded**: removing inside a for-each.
+
+```mermaid
+flowchart TD
+  I["Create iterator<br/>remember modCount"] --> L["list.remove(x)<br/>inside for-each"]
+  L -->|"modCount grows"| N["next() sees mismatch"]
+  N --> E["ConcurrentModificationException"]
+  I --> R["it.remove() or removeIf"]
+  R -->|"updates both"| K["No error"]
+```
+
+**3 points to say:**
+
+1. **CME** = the collection **changes structure outside the iterator** in use; most often a removal inside a **for-each**, in a single thread.
+2. Remove correctly with **`removeIf`** or **`Iterator.remove()`**; to iterate while other threads write, use **`ConcurrentHashMap`/`CopyOnWriteArrayList`**.
+3. Fail-fast is only best-effort **bug detection**, **not synchronization**.
 
 ## 1. How do you remove elements while iterating?
 
@@ -45,13 +60,6 @@ Result: no exception, but **the last element is skipped**. A silent bug.
 ## 4. Does fail-fast protect against concurrency?
 
 No. Fail-fast is only a **best-effort** bug detector. Several threads modifying at once may **throw nothing while data is still corrupted**. The fix is a concurrent collection or a lock, not catching CME.
-
-## Summary
-
-- CME = the collection changed structure outside the iterating iterator.
-- Most common in one thread: removing inside a for-each.
-- Remove correctly with `removeIf` or `Iterator.remove()`.
-- Fail-fast is bug detection, not synchronization.
 
 ## Follow-up questions
 

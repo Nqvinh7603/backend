@@ -11,7 +11,21 @@ related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-
 
 ## Short answer
 
-Yes, but **the expensive part is creating the exception, not the `try` block**: the constructor calls `fillInStackTrace()`, which walks the whole call stack, and Spring stacks are often 100–200 frames deep. It only matters when **exceptions drive normal control flow on a hot path**. Optimize by not throwing for expected cases; for high-frequency business exceptions, turn off the stack trace.
+Yes, but **the expensive part is creating the exception, not the `try` block**: the constructor calls `fillInStackTrace()`, which walks the whole call stack (Spring stacks are often 100–200 frames deep). It only matters when **exceptions drive normal flow on a hot path**.
+
+```mermaid
+flowchart TD
+  T["try block, nothing thrown"] -->|"almost free"| F["Nothing to worry"]
+  N["new Exception"] -->|"fillInStackTrace"| S["Capture 100–200 frames"]
+  S --> U["Unwind to catch"]
+  U --> L["Log stack trace<br/>often the costliest"]
+```
+
+**3 points to say:**
+
+1. The cost is in **creating** (capturing the stack trace) and **logging**; a `try` block that throws nothing is almost free.
+2. Don't use exceptions for **normal flow on a hot path**: check first, return `Optional` or a **result type**.
+3. High-frequency business errors: **disable the stack trace** with `super(msg, null, false, false)`; an NPE without a stack trace comes from **`OmitStackTraceInFastThrow`**.
 
 ## 1. Where does the cost go?
 
@@ -49,13 +63,6 @@ Only for **well-understood business errors**. Technical errors need the stack tr
 ## 4. Why do production logs sometimes show a bare `NullPointerException`?
 
 The **`-XX:+OmitStackTraceInFastThrow`** flag (on by default): JVM-thrown exceptions (like NPE) repeated many times at the same spot are replaced by a preallocated instance with no stack trace. Find the log of the **first** occurrence, or turn the flag off while investigating.
-
-## Summary
-
-- The cost is in creation (stack capture) and logging, not in `try`.
-- Don't use exceptions for normal flow on a hot path.
-- High-frequency business errors: disable the stack trace, or return a result type.
-- A bare NPE comes from `OmitStackTraceInFastThrow`.
 
 ## Follow-up questions
 

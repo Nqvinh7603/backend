@@ -11,7 +11,21 @@ related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, k
 
 ## Short answer
 
-**12-Factor** is a set of principles for apps that run well in the cloud: one codebase, declared dependencies, **config in the environment**, backing services as attached resources, **separate build/release/run**, **stateless processes**, port binding, scaling by adding processes, **fast startup and graceful shutdown**, dev/prod parity, **logs as streams**, one-off admin tasks. Docker and Kubernetes assume apps follow most of them.
+**12-Factor** is a set of principles for apps that run well in the cloud; the key ones are **config in the environment**, **separate build/release/run**, **stateless processes**, **fast startup, graceful shutdown**, **logs as streams**. Docker and Kubernetes assume apps follow them.
+
+```mermaid
+flowchart TD
+  B["Build: one image from code"] --> R["Release: image + config<br/>env vars, ConfigMap"]
+  R --> P["Run: many<br/>stateless processes"]
+  P --> S["Session, files outside<br/>Redis, S3"]
+  P --> L["Logs to stdout"]
+```
+
+**3 points to say:**
+
+1. **Config outside the image** (env vars, relaxed binding); profiles only for **behavior differences**; a ConfigMap change needs a **rollout** (hash in an annotation).
+2. **Stateless**: sessions in Redis or JWT, files in S3, so any pod can serve any request.
+3. **Backing services** attach by URL and can die: **short timeouts, bounded retries, circuit breakers**.
 
 ## 1. Where does config live?
 
@@ -34,13 +48,6 @@ related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, k
 ## 4. What do backing services need?
 
 DB, Redis and Kafka are attached by URL and **can slow down or die at any time**: short timeouts, bounded retries, circuit breakers, a fallback if Redis is only a cache.
-
-## Summary
-
-- Config outside the image; profiles only for behaviour differences.
-- ConfigMap changes need a rollout (hash in an annotation).
-- Stateless: sessions, files and caches live outside the pod.
-- Backing services can die: timeouts, retries, circuit breakers.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [blue-green-vs-canary-deployment, zero-downtime-rolling-update-graceful
 
 ## Short answer
 
-Use **expand/contract** across several releases so the schema stays **compatible with both old and new code**, since during a rolling deploy both run against one DB. Migrations run **once, before new code takes traffic**, ideally as a separate Job/pipeline step. Rollback means redeploying the old image; the DB stays as is; a bad migration is fixed with **a new migration** (roll forward).
+Use **expand/contract** across several releases so the schema is always **compatible with both old and new code**, because during a rolling deploy both run against one DB. Migrations run **once, before new code takes traffic**; a bad one is fixed by **rolling forward** with a new migration.
+
+```mermaid
+flowchart TD
+  E["Expand: add new column<br/>write both"] --> B["Backfill in batches"]
+  B --> R["Switch reads to new"]
+  R --> S["Stop writing old column"]
+  S --> C["Contract: drop old column"]
+```
+
+**3 points to say:**
+
+1. **Expand → backfill → switch reads → stop old writes → contract**, each step **one release** you can roll back.
+2. Migrations run in a **separate Job/pipeline step**, exactly once, before traffic; online means `CREATE INDEX CONCURRENTLY`, `lock_timeout`.
+3. Rolling back the deploy **does not roll back the DB**: redeploy the old image, and fix a bad migration with a **new migration**.
 
 ## 1. Renaming column `name` → `full_name`?
 
@@ -40,13 +54,6 @@ Each step is **its own release** and can be rolled back.
 
 - Flyway Community has **no undo**; undoing already-written data is almost always riskier than **a forward fix**.
 - Logic bugs: **switch off the feature flag first**, roll back code after.
-
-## Summary
-
-- Expand → backfill → switch reads → stop old writes → contract.
-- Migrations run once, before traffic, in a separate Job.
-- Online: concurrent indexes, lock_timeout, online tools for MySQL.
-- Roll forward, don't undo.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]
 
 ## Trả lời ngắn
 
-**Không tuyệt đối.** Master chết trước khi replicate key lock: replica lên thay **không có lock**, process thứ hai lấy được. Process giữ lock bị **GC pause lâu hơn TTL**: lock hết hạn, người khác lấy, process cũ tỉnh dậy **vẫn ghi**. **Redlock** giảm rủi ro failover (lấy lock trên đa số N node độc lập) nhưng không chống được pause. Cách đúng cho tính đúng đắn là **fencing token**: tài nguyên đích **từ chối thao tác mang token cũ hơn**.
+**Không tuyệt đối.** Failover có thể làm **mất key lock**, GC pause dài hơn TTL làm hai process cùng tưởng mình giữ lock. **Redlock** giảm rủi ro failover nhưng không chống được pause; muốn đúng đắn thì dùng **fencing token**: tài nguyên **từ chối token cũ hơn**.
+
+```mermaid
+flowchart TD
+  Q{"Trùng việc có sai nghiệp vụ?"} -->|"không, chỉ tốn"| R["Redis lock là đủ"]
+  Q -->|"có"| D{"Tài nguyên nằm trong DB?"}
+  D -->|"có"| DB["FOR UPDATE, cột version"]
+  D -->|"không"| F["Fencing token,<br/>ZooKeeper hoặc etcd"]
+```
+
+**3 ý phải nói:**
+
+1. Lock Redis có thể mất: **master chết trước khi replicate**, hoặc process **pause lâu hơn TTL** rồi tỉnh dậy vẫn ghi.
+2. **Fencing token**: mỗi lần cấp lock kèm **số tăng dần**, storage chỉ nhận ghi khi `fence < :token`.
+3. Tài nguyên trong DB thì dùng **lock của DB**; phân loại lock **"hiệu quả"** hay **"đúng đắn"** trước khi chọn.
 
 ## 1. Fencing token hoạt động thế nào?
 
@@ -42,14 +56,6 @@ Redis lock không tự sinh token tăng đơn điệu an toàn qua failover, nê
 Khi tài nguyên cần bảo vệ **nằm trong chính DB đó**: `SELECT ... FOR UPDATE`, optimistic lock bằng cột `version`, hoặc advisory lock (`pg_advisory_xact_lock`). Lock và dữ liệu **cùng một transaction**, không có khoảng hở như lock ngoài.
 
 Redis lock hợp để **tránh làm trùng việc tốn kém** (cron chạy một instance), nơi thỉnh thoảng trùng cũng không sai nghiệp vụ.
-
-## Tóm tắt
-
-- Lock Redis có thể mất khi failover hoặc pause.
-- Redlock giảm rủi ro failover, không chống pause.
-- Fencing token: storage từ chối token cũ.
-- Tài nguyên trong DB: dùng lock của DB.
-- Phân loại lock "hiệu quả" và "đúng đắn" trước khi chọn.
 
 ## Câu hỏi nối tiếp
 

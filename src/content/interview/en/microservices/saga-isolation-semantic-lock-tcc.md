@@ -11,7 +11,22 @@ related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempo
 
 ## Short answer
 
-Saga steps **commit individually**, so another saga can **read or overwrite intermediate state**. Defend with **countermeasures**: a semantic lock (`*_PENDING` states), commutative updates, version checks, reordering steps. **TCC** (Try–Confirm–Cancel) fits when a resource **can be reserved** (money, stock, seats) and you don't want anyone to see "debited then refunded".
+Saga steps **commit individually**, so another saga can **read or overwrite intermediate state**. Counter it with **countermeasures** (semantic lock, commutative updates, versioning, reordering steps), or with **TCC** (Try–Confirm–Cancel) when the resource **can be reserved**, like money, stock or seats.
+
+```mermaid
+flowchart TD
+  S["Saga steps commit separately"] --> L["Intermediate state is visible"]
+  L --> K["Countermeasures: semantic lock, version"]
+  L --> T["TCC Try: reserve"]
+  T -->|"all parties OK"| C["Confirm: deduct for real"]
+  T -->|"a party failed"| X["Cancel: release reservation"]
+```
+
+**3 points to say:**
+
+1. Sagas **lack isolation**: each step commits on its own, so other sagas **see or overwrite intermediate state**.
+2. Countermeasures: **semantic lock** (`*_PENDING` with a timeout), **commutative updates**, **versioning**, reordering steps.
+3. **TCC** reserves, then Confirms or Cancels, so nobody sees "deducted then refunded"; it must handle **empty rollback, suspension, idempotency**.
 
 ## 1. What countermeasures exist?
 
@@ -42,13 +57,6 @@ Others **never see money "debited then refunded"**, only the reserved amount.
 - The step **can't reserve** anything (a partner API call).
 - Intermediate state being visible is acceptable.
 - Services don't want to implement three APIs each.
-
-## Summary
-
-- Sagas lack isolation: intermediate state leaks.
-- Countermeasures: semantic lock, commutative update, version, reordering.
-- TCC: reserve → confirm or cancel.
-- TCC must handle empty rollback, suspension, idempotency.
 
 ## Follow-up questions
 

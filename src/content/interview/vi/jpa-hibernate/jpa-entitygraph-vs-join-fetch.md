@@ -11,7 +11,20 @@ related: [jpa-n-plus-one-problem, jpa-fetch-type-lazy-vs-eager, spring-data-pagi
 
 ## Trả lời ngắn
 
-Cả hai đều nói với Hibernate: **"truy vấn này nạp luôn quan hệ X"**, để giữ mapping LAZY mà vẫn tránh N+1. **`JOIN FETCH`** viết trong JPQL, linh hoạt; **`@EntityGraph`** khai báo trên method repository, dùng được với cả derived query và luôn sinh **`LEFT JOIN`**. Bẫy nằm ở collection: fetch **hai collection `List`** ném `MultipleBagFetchException`, fetch collection kèm **phân trang** thì Hibernate cắt trang trong bộ nhớ.
+Cả hai đều bảo Hibernate **"truy vấn này nạp luôn quan hệ X"**, giữ mapping LAZY mà vẫn tránh N+1. **`JOIN FETCH`** viết trong JPQL; **`@EntityGraph`** là annotation trên method repository, dùng được với derived query và luôn sinh **`LEFT JOIN`**.
+
+```mermaid
+flowchart TD
+  F{"Fetch cái gì?"} -->|"to-one hoặc 1 collection"| A["JOIN FETCH<br/>hoặc @EntityGraph"]
+  F -->|"2 collection List"| B["MultipleBagFetchException<br/>mỗi query 1 collection"]
+  F -->|"collection + phân trang"| P["cắt trang trong RAM<br/>phân trang id trước"]
+```
+
+**3 ý phải nói:**
+
+1. **`@EntityGraph`**: annotation, dùng với derived query và `findById`, luôn LEFT JOIN; **`JOIN FETCH`**: JPQL, tự chọn INNER hoặc LEFT.
+2. **Hai collection `List`** ném `MultipleBagFetchException`; đổi sang `Set` thì hết lỗi nhưng sinh **tích Descartes**.
+3. Fetch collection **kèm phân trang**: Hibernate tải hết rồi cắt trong RAM (HHH90003004); **phân trang trên id trước**, fetch sau.
 
 ## 1. Viết hai cách thế nào?
 
@@ -50,13 +63,6 @@ List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());  // @EntityGrap
 ```
 
 Có thể bật `hibernate.query.fail_on_pagination_over_collection_fetch=true` để biến cảnh báo thành exception ngay từ lúc test.
-
-## Tóm tắt
-
-- `@EntityGraph` và `JOIN FETCH` đều nạp quan hệ cho một truy vấn cụ thể.
-- `@EntityGraph`: annotation, derived query, luôn LEFT JOIN.
-- `JOIN FETCH`: JPQL, tự chọn kiểu join.
-- Không fetch nhiều collection trong một câu; không fetch collection kèm phân trang.
 
 ## Câu hỏi nối tiếp
 

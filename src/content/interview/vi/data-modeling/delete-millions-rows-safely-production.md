@@ -11,7 +11,23 @@ related: [distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardina
 
 ## Trả lời ngắn
 
-Không chạy một câu `DELETE` lớn. Xoá **theo batch nhỏ** (vài nghìn dòng) đi theo index, mỗi batch một **transaction ngắn**, có nghỉ, dừng và chạy tiếp được, và theo dõi **replication lag**. Nếu bảng chia **partition theo thời gian** thì `DROP PARTITION` gần như tức thì, đó là cách tốt nhất.
+Không chạy một câu `DELETE` lớn: xoá **theo batch nhỏ** đi theo index, mỗi batch một **transaction ngắn**, theo dõi **replication lag**. Có **partition theo thời gian** thì `DROP PARTITION` là tốt nhất.
+
+```mermaid
+flowchart TD
+  P{"Partition theo<br/>thời gian?"} -->|"có"| D["DROP PARTITION"]
+  P -->|"không"| B["Xoá vài nghìn dòng<br/>theo index"]
+  B --> L{"Replica lag ổn?"}
+  L -->|"ổn"| B
+  L -->|"cao"| W["Nghỉ / dừng"]
+  W --> B
+```
+
+**3 ý phải nói:**
+
+1. Xoá **theo batch nhỏ**, transaction ngắn, đi theo **khoá có index**, có thể `SKIP LOCKED` và archive cùng transaction.
+2. Theo dõi **replica lag**, có nghỉ và **công tắc dừng**, chạy tiếp được.
+3. Thiết kế **partition theo thời gian** để dọn dẹp chỉ là `DROP PARTITION`.
 
 ## 1. Một câu DELETE lớn hại gì?
 
@@ -47,13 +63,6 @@ DELETE FROM audit_log a USING batch b WHERE a.id = b.id;   -- archive + xoá, 1 
 ## 4. Sao không soft delete cho xong?
 
 **Soft delete** (`deleted_at`) giữ lịch sử, khôi phục được, nhưng bảng vẫn phình, mọi query phải nhớ lọc. Luật về quyền được xoá dữ liệu cá nhân còn đòi xoá thật. Nên vẫn cần job hard delete cho dữ liệu quá hạn.
-
-## Tóm tắt
-
-- Không một câu DELETE lớn: xoá theo batch nhỏ, transaction ngắn.
-- Đi theo khoá có index, `SKIP LOCKED`, archive cùng transaction.
-- Theo dõi replica lag, có công tắc dừng.
-- Thiết kế partition theo thời gian để dọn dẹp chỉ là drop partition.
 
 ## Câu hỏi nối tiếp
 

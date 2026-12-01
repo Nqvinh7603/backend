@@ -131,4 +131,26 @@ describe("interview knowledge base content", () => {
       }
     }
   });
+  // Thẻ chốt (README "Thẻ chốt", 01/12/2026): Trả lời ngắn = 1–2 câu + đúng một hình (sơ đồ mermaid hoặc bảng) + "3 ý phải nói".
+  // Tóm tắt ở cuối bài đã lên thẻ chốt nên không còn mục đó.
+  it("Given every question in both languages, Then its short answer is a key card: one visual and exactly three points, and no Summary section remains", () => {
+    const label = { vi: "**3 ý phải nói:**", en: "**3 points to say:**" } as const;
+    const summary = { vi: /^## Tóm tắt\s*$/m, en: /^## Summary\s*$/m } as const;
+    const problems: string[] = [];
+    for (const [locale, entries] of [["vi", vi], ["en", en]] as const) {
+      for (const entry of entries) {
+        const id = `${locale}/${entry.topic}/${entry.slug}`;
+        const { short } = splitSections(entry.content);
+        const parts = short.split(label[locale]);
+        const mermaid = (short.match(/^```mermaid$/gm) ?? []).length;
+        const table = /^\|/m.test(parts[0] ?? "") ? 1 : 0;
+        const points = (parts[1] ?? "").trim().split("\n").filter((line) => line.trim());
+        if (parts.length !== 2) problems.push(`${id}: needs one ${label[locale]}`);
+        else if (points.map((line) => line.slice(0, 3)).join(",") !== "1. ,2. ,3. ") problems.push(`${id}: needs exactly three points 1. 2. 3.`);
+        if (mermaid + table !== 1) problems.push(`${id}: needs exactly one visual (mermaid or table), found ${mermaid + table}`);
+        if (summary[locale].test(entry.content)) problems.push(`${id}: Summary section should be gone`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
 });

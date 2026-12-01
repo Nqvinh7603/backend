@@ -11,7 +11,21 @@ related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsea
 
 ## Trả lời ngắn
 
-Trong `bool`, cả `must` và `filter` đều **bắt buộc khớp**, nhưng chỉ `must` **góp vào điểm liên quan**; `filter` **không tính điểm và được cache**. Mọi điều kiện có/không (thành phố, khoảng giá, trạng thái) nên ở `filter`. Dùng **`nested`** khi field là mảng object và cần nhiều điều kiện khớp **trên cùng một phần tử**. Ghi xong chưa tìm thấy vì ES là **near real-time**: phải chờ lần **refresh** kế tiếp (mặc định mỗi 1 giây).
+`must` và `filter` đều **bắt buộc khớp**, nhưng chỉ `must` **tính điểm**; `filter` **không tính điểm, được cache**. **`nested`** cho điều kiện trên **cùng một phần tử mảng**; ghi xong chưa thấy vì phải chờ **refresh** (mặc định 1 giây).
+
+```mermaid
+flowchart TD
+  Q["Điều kiện tìm"] --> T{"Ảnh hưởng<br/>độ liên quan?"}
+  T -->|"có, full-text"| M["must: tính điểm"]
+  T -->|"không, chỉ lọc"| F["filter: cache"]
+  Q -->|"mảng object,<br/>cùng phần tử"| N["nested query"]
+```
+
+**3 ý phải nói:**
+
+1. **`must` tính điểm**; **`filter`** không tính điểm, được cache: điều kiện có/không (thành phố, khoảng giá, trạng thái) đặt ở `filter`.
+2. **`nested`** khi nhiều điều kiện phải khớp **cùng một phần tử** mảng object; tốn hơn.
+3. Search là **near real-time**: tài liệu chỉ tìm thấy sau lần **refresh** kế tiếp, mặc định **1 giây**.
 
 ## 1. `must` và `filter` khác nhau thế nào?
 
@@ -53,13 +67,6 @@ Document mới nằm trong buffer; **refresh tạo segment mới** thì mới t�
 - **Đừng ép `refresh=true`** sau mỗi lần ghi: sinh nhiều segment nhỏ, tốn merge.
 - Cần thì dùng `refresh=wait_for` cho đúng request đó, hoặc đọc dữ liệu vừa ghi từ DB.
 - Bulk load lớn: `refresh_interval: -1` rồi bật lại.
-
-## Tóm tắt
-
-- `must` tính điểm; `filter` không tính điểm, được cache.
-- Điều kiện có/không đặt ở `filter`.
-- `nested` cho điều kiện trên cùng một phần tử mảng; tốn hơn.
-- Search là near real-time; refresh mặc định 1 giây.
 
 ## Câu hỏi nối tiếp
 

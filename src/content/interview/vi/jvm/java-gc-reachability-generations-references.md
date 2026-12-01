@@ -11,7 +11,21 @@ related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runt
 
 ## Trả lời ngắn
 
-Java không đếm tham chiếu (reference counting không xử lý được vòng tham chiếu) mà dùng **reachability** (đi tới được): GC xuất phát từ **GC roots**, đánh dấu mọi object đi tới được, **phần còn lại là rác**. Heap chia **young/old** vì **đa số object chết rất trẻ**: dọn young thường xuyên và rẻ, old ít khi phải dọn. Ngoài strong còn có **soft, weak, phantom** reference cho phép GC thu hồi ở các mức khác nhau.
+Java không đếm tham chiếu mà dùng **reachability**: đi từ **GC roots**, đánh dấu mọi object tới được, **phần còn lại là rác**. Heap chia **young/old** vì **đa số object chết rất trẻ**; ngoài strong còn có **soft, weak, phantom** reference.
+
+```mermaid
+flowchart TD
+  R["GC roots<br/>biến local, static"] --> A["A: sống"]
+  A --> B["B: sống"]
+  C["C: rác"] -->|"trỏ tới"| D["D: rác"]
+  D -->|"vòng tham chiếu"| C
+```
+
+**3 ý phải nói:**
+
+1. Rác = **không đi tới được từ GC roots**, kể cả khi các object **tham chiếu vòng** lẫn nhau.
+2. **Young** dọn thường và rẻ vì **đa số object chết trẻ**; old ít dọn; **full GC** là dấu hiệu sự cố.
+3. **Soft**: thu khi sắp hết RAM; **weak**: lần GC kế; **phantom**: dọn resource; `ThreadLocal` trong pool vẫn rò dù key weak, nhớ **`remove()`**.
 
 ## 1. GC roots là gì?
 
@@ -48,13 +62,6 @@ Object không đi tới được từ root nào là rác, kể cả khi chúng t
 - **Value là strong**: value tham chiếu ngược tới key thì entry không bao giờ bị xoá.
 - **Key được cache** (`String` literal, `Integer` nhỏ) không bao giờ bị thu hồi.
 - **Không thread-safe**.
-
-## Tóm tắt
-
-- Rác = không đi tới được từ GC roots.
-- Young dọn thường và rẻ; old ít dọn; full GC là dấu hiệu sự cố.
-- Soft: sắp hết RAM; weak: lần GC kế; phantom: dọn resource.
-- `ThreadLocal` trong pool vẫn rò dù key weak: nhớ `remove()`.
 
 ## Câu hỏi nối tiếp
 

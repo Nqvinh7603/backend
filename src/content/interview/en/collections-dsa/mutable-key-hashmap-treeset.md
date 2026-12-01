@@ -11,7 +11,21 @@ related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfa
 
 ## Short answer
 
-Collections place elements by their value **at insertion time**: the bucket by `hashCode` in a `HashMap`, the tree position by `compareTo` in a `TreeSet`. Changing a field used in hashing or comparison leaves the element **"misplaced"**: `get`/`contains` return `null`/`false`, `remove` can't delete it, and it still takes memory, **easily becoming a memory leak**. **No exception warns you.**
+An element's position is **fixed at insertion** by `hashCode` (`HashMap`) or `compareTo` (`TreeSet`). Change a field used for hashing or comparison and the element is **misplaced**, with **no exception to warn you**.
+
+```mermaid
+flowchart TD
+  P["put(key 'A')"] --> BA["entry in bucket of 'A'"]
+  S["change key to 'B'"] --> G["get(key) looks in bucket of 'B'"]
+  G --> N["not found → null"]
+  BA -.-> L["entry stuck: memory leak"]
+```
+
+**3 points to say:**
+
+1. `get`/`contains` return **`null`/`false`**, and `remove` can't delete it.
+2. The entry stays in the map and keeps its memory: **a memory leak**.
+3. Keys must be **immutable** (`String`, `record`); to change one, **remove → modify → put**.
 
 ## 1. What does the breakage look like?
 
@@ -49,13 +63,6 @@ A red-black tree assumes **the order between nodes never changes**. Changing a k
 - A `Set` saying it **doesn't contain** an element you just added.
 - `remove` returning `false` for no obvious reason.
 - A heap dump with many entries whose keys look "identical".
-
-## Summary
-
-- An element's position is fixed at insertion by hash/compare.
-- Changing a field used in hash/compare misplaces it, with no exception.
-- Results: `get` returns null, `remove` fails, memory leaks.
-- Keys must be immutable; to change one, remove → modify → put.
 
 ## Follow-up questions
 

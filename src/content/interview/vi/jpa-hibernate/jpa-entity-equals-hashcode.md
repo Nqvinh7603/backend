@@ -11,7 +11,21 @@ related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]
 
 ## Trả lời ngắn
 
-`equals/hashCode` của entity phải **ổn định qua mọi trạng thái** (new, managed, detached) và **với cả proxy**. Hai cách an toàn: dựa trên **business key** bất biến và unique (email, ISBN), hoặc dựa trên **id** nhưng `hashCode` trả **hằng số** theo class, còn `equals` coi entity chưa có id là khác nhau. Không dùng `@Data`/`@EqualsAndHashCode` của Lombok trên entity.
+`equals/hashCode` của entity phải **ổn định qua mọi trạng thái** (new, managed, detached) và **với cả proxy**. Dựa trên **business key** bất biến, hoặc dựa trên **id** với `hashCode` trả **hằng số**; không dùng Lombok `@Data`.
+
+```mermaid
+flowchart TD
+  Q1{"Id là UUID sinh<br/>trong constructor?"} -->|"có"| A["dùng id cho cả hai"]
+  Q1 -->|"không"| Q2{"Có business key<br/>bất biến, unique?"}
+  Q2 -->|"có"| B["equals theo business key"]
+  Q2 -->|"không"| C["equals theo id<br/>hashCode hằng số"]
+```
+
+**3 ý phải nói:**
+
+1. `hashCode` theo id **sinh lúc persist** làm entity trong `HashSet` **"biến mất"** sau khi lưu, vì id đổi từ `null`.
+2. Dùng **`instanceof`** thay `getClass()` và **getter** thay field, vì **proxy** là lớp con chưa load field.
+3. **Không Lombok `@Data`/`@EqualsAndHashCode`** trên entity: nó dùng mọi field, kể cả quan hệ lazy.
 
 ## 1. Dùng thẳng id có gì sai?
 
@@ -43,13 +57,6 @@ set.contains(order);         // false: hashCode đã đổi
 
 - **Kích hoạt lazy load**: `LazyInitializationException` hoặc N+1.
 - **Đệ quy vô hạn** với quan hệ hai chiều.
-
-## Tóm tắt
-
-- Phải ổn định qua new, managed, detached và proxy.
-- Business key bất biến, hoặc id + `hashCode` hằng số.
-- Dùng `instanceof` và getter vì proxy.
-- Không Lombok `@Data` trên entity.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-brea
 
 ## Short answer
 
-**REST + JSON** is the default for public and browser APIs: simple, easy to debug, uses HTTP caching. **gRPC** (Protobuf over HTTP/2) suits **internal service-to-service calls**: small payloads, speed, strictly typed contracts, multi-language code generation, streaming. **GraphQL** fits when **many kinds of clients** need differently shaped data from several sources: clients pick fields, one round trip instead of many.
+**REST + JSON** is the default for public and browser APIs; **gRPC** fits **internal service-to-service** calls; **GraphQL** fits when **many kinds of clients** need differently shaped data from many sources.
+
+```mermaid
+flowchart TD
+  Q{"who calls the API?"} -->|"browser, partners"| R["REST + JSON"]
+  Q -->|"internal services"| G["gRPC"]
+  Q -->|"many clients, complex UI"| GQ["GraphQL"]
+  R -->|"mobile needs 5 APIs"| B["BFF aggregates"]
+```
+
+**3 points to say:**
+
+1. **REST**: simple, easy to debug, uses **HTTP caching**.
+2. **gRPC**: Protobuf over HTTP/2, small payloads, **strict types**, streaming; evolve by **adding new tags only**, `reserved` on removal.
+3. **GraphQL**: clients pick fields, one round trip; guard against **N+1** (DataLoader) and cap query cost.
 
 ## 1. How do the three compare?
 
@@ -45,13 +59,6 @@ Only add fields with new tags, **never change tag numbers or types**, and `reser
 
 - **BFF** (Backend for Frontend): aggregate the 5 internal calls in parallel into one screen-specific endpoint. Simple, keeps HTTP caching.
 - **GraphQL**: when many screens and clients hit the same problem. More flexible, but needs **DataLoader** against N+1 and depth/cost limits on queries.
-
-## Summary
-
-- REST: the default for public and browser APIs.
-- gRPC: internal, fast, typed, streaming.
-- GraphQL: many clients needing different data shapes.
-- Protobuf: only add new tags, `reserved` on removal.
 
 ## Follow-up questions
 

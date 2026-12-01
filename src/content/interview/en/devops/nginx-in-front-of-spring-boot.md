@@ -11,7 +11,21 @@ related: [reverse-proxy-vs-forward-proxy]
 
 ## Short answer
 
-Spring Boot's embedded Tomcat **can face the Internet directly**, but a dedicated reverse proxy like **Nginx** does the "edge" jobs better: **TLS termination** and certificate renewal, **serving static files**, **buffering slow clients**, compression, rate limiting, **load balancing and rolling deploys** across several instances. The application listens only on an internal port (8080) and focuses on **business logic**.
+Embedded Tomcat **can face the Internet directly**, but **Nginx** does the edge jobs better: **TLS termination**, **static files**, **buffering slow clients**, compression, rate limiting, **load balancing** across instances. The app listens only on internal port 8080 and handles **business logic**.
+
+```mermaid
+flowchart TD
+  C["Client HTTPS"] -->|"443"| N["Nginx: TLS, gzip, rate limit"]
+  N -->|"/static/"| F["Static files from disk"]
+  N -->|"upstream + X-Forwarded-*"| A1["Spring Boot :8080"]
+  N --> A2["Spring Boot :8081"]
+```
+
+**3 points to say:**
+
+1. Nginx handles **TLS, static files, slow-client buffering, compression, rate limiting, load balancing**; slow clients don't hold Tomcat threads.
+2. **Security**: Nginx owns ports 80/443, the JVM runs as a **regular user** on 8080; hide the `Server` header and Tomcat error pages.
+3. Configure **forwarded headers on both sides** (Nginx sends, Spring Boot reads), and the app still needs **its own timeouts**.
 
 ## 1. Which jobs does Nginx take on?
 
@@ -45,13 +59,6 @@ server {
 ```
 
 Spring Boot must read the forwarded headers to know the client used HTTPS and its real IP.
-
-## Summary
-
-- Tomcat can face the outside, but edge jobs belong to a proxy.
-- Nginx: TLS, static files, slow-client buffering, compression, rate limits, load balancing.
-- The app listens on an internal port and runs as a normal user.
-- Forwarded headers must be configured on both sides.
 
 ## Follow-up questions
 

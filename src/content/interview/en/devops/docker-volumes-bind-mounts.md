@@ -11,7 +11,21 @@ related: [docker-compose-when-to-use, docker-image-container-registry, docker-co
 
 ## Short answer
 
-Files written inside a container live in a **temporary writable layer** that is **lost when the container is removed**. A **volume** is storage **outside the container's lifecycle**, mounted at a path inside it. There are three kinds: **named volumes** (managed by Docker, right for DB data), **bind mounts** (a specific host directory, right for code and config in development), and **tmpfs** (RAM only, gone on stop, right for sensitive temporary files).
+Files written in a container live in the **temporary writable layer** and are **lost when the container is removed**; data you must keep goes in a **volume**, outside the container's lifecycle. Three kinds: **named volume**, **bind mount**, **tmpfs**.
+
+```mermaid
+flowchart TD
+  Q["What is the data?"] -->|"DB, uploads to keep"| V["Named volume"]
+  Q -->|"code, config in dev"| B["Bind mount host folder"]
+  Q -->|"secrets, temp files"| T["tmpfs in RAM"]
+  Q -->|"no need to keep"| L["Writable layer, gone on rm"]
+```
+
+**3 points to say:**
+
+1. **Named volume** (managed by Docker) for DB data, **bind mount** for code/config in dev, **tmpfs** for sensitive temp files.
+2. An **empty** named volume gets the image's content copied in; a **bind mount hides** whatever was at that path.
+3. `docker compose down` keeps volumes, only **`down -v`** deletes them; use `--mount` so a wrong mount **fails loudly**.
 
 ## 1. How do the three differ?
 
@@ -45,13 +59,6 @@ docker volume inspect pgdata      # Mountpoint on the host
 docker volume rm pgdata           # deletes the data for good
 docker volume prune               # only unused anonymous volumes; add -a for named ones
 ```
-
-## Summary
-
-- A container's writable layer dies with it; data to keep goes in a volume.
-- Named volumes for data, bind mounts for code/config, tmpfs for temp files.
-- An empty named volume gets the image content copied in; a bind mount hides it.
-- Use `--mount` for explicit errors.
 
 ## Follow-up questions
 

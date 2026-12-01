@@ -11,7 +11,22 @@ related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]
 
 ## Trả lời ngắn
 
-Lấy lock bằng **một lệnh atomic** `SET lock:res <token> NX PX 30000`, với **token ngẫu nhiên** riêng cho mỗi lần lấy và **luôn có TTL** để lock tự nhả khi process chết. Nhả lock bằng **Lua script chỉ xoá khi token khớp**, để không xoá nhầm lock của người khác. Ở Java có thể dùng **Redisson** thay vì tự viết.
+Lấy lock bằng **một lệnh atomic** `SET lock:res <token> NX PX 30000`, **token ngẫu nhiên** mỗi lần lấy và **luôn có TTL**. Nhả lock bằng **Lua script chỉ xoá khi token khớp**; ở Java có thể dùng **Redisson**.
+
+```mermaid
+flowchart TD
+  A["SET key token NX PX"] -->|"OK"| B["Làm việc"]
+  A -->|"nil"| X["Người khác đang giữ"]
+  B --> C{"Lua: token khớp?"}
+  C -->|"khớp"| D["DEL lock"]
+  C -->|"không khớp"| E["Không xoá gì"]
+```
+
+**3 ý phải nói:**
+
+1. **Một lệnh `SET NX PX`**, không `SETNX` rồi `EXPIRE`: crash giữa hai lệnh là lock vĩnh viễn; TTL để lock tự nhả khi process chết.
+2. **Token ngẫu nhiên + Lua so token** khi nhả, nếu không A hết TTL rồi **xoá nhầm lock của B**.
+3. Nhiều lock: lấy theo **thứ tự cố định**, có timeout, thiếu thì nhả hết; lock Redis là lock **"hiệu quả"**, không đúng đắn tuyệt đối.
 
 ## 1. Viết lấy và nhả lock thế nào?
 
@@ -41,14 +56,6 @@ Với lỗi cuối: phân biệt **"người khác đang giữ"** với **"khôn
 - **Luôn lấy theo thứ tự cố định** (ví dụ sort theo id) để tránh deadlock.
 - Đặt **timeout chờ**, lấy thiếu thì **nhả hết**.
 - Redisson có `MultiLock`. Trên Redis Cluster, nhiều key không cùng slot nên không làm atomic bằng một lệnh.
-
-## Tóm tắt
-
-- `SET key token NX PX ttl`: một lệnh atomic.
-- Token ngẫu nhiên mỗi lần lấy.
-- Nhả bằng Lua so token.
-- Nhiều lock: thứ tự cố định, timeout, nhả hết khi thiếu.
-- Lock Redis là lock "hiệu quả", không phải "đúng đắn" tuyệt đối.
 
 ## Câu hỏi nối tiếp
 

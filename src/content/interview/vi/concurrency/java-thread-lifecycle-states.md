@@ -11,7 +11,23 @@ related: [process-vs-thread-java, synchronized-how-it-works, interruptedexceptio
 
 ## Trả lời ngắn
 
-`Thread.State` có **6 trạng thái**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` mới tạo OS thread mới** và gọi `run()` trên thread đó; **gọi `run()` trực tiếp chỉ là gọi method bình thường** trên thread hiện tại. Nên truyền `Runnable`/`Callable` cho executor thay vì `extends Thread`.
+`Thread.State` có **6 trạng thái**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` mới tạo OS thread mới**; **gọi `run()` trực tiếp chỉ là gọi method** trên thread hiện tại.
+
+```mermaid
+flowchart TD
+  N["NEW"] -->|"start"| R["RUNNABLE"]
+  R -->|"chờ monitor synchronized"| B["BLOCKED"]
+  B -->|"lấy được monitor"| R
+  R -->|"wait, join, park"| W["WAITING"]
+  R -->|"sleep, wait có hạn"| TW["TIMED_WAITING"]
+  R -->|"run kết thúc"| T["TERMINATED"]
+```
+
+**3 ý phải nói:**
+
+1. **6 trạng thái**, không có "RUNNING" riêng: `RUNNABLE` gồm cả đang chạy, sẵn sàng chạy và chờ I/O socket.
+2. **`start()`** tạo OS thread mới rồi gọi `run()` trên đó; gọi **`run()`** trực tiếp chỉ chạy trên thread hiện tại.
+3. **`sleep` giữ lock**, **`wait` nhả lock**; nên truyền `Runnable`/`Callable` cho **executor**, đừng `extends Thread`.
 
 ## 1. Sáu trạng thái là gì?
 
@@ -57,13 +73,6 @@ Thread.ofVirtual().start(() -> work());         // 4. virtual thread (Java 21+)
 - **Tách task khỏi thread**: tái dùng pool, test dễ hơn.
 - **`extends Thread`**: gắn chặt logic với cơ chế chạy, và dùng mất suất kế thừa duy nhất.
 - **Trong code production**: gần như luôn là cách 3 (pool có giới hạn, đặt tên thread) hoặc cách 4 cho việc chờ I/O.
-
-## Tóm tắt
-
-- 6 trạng thái; không có "RUNNING" riêng.
-- `start()` tạo thread mới; `run()` chỉ là gọi method.
-- `sleep` giữ lock; `wait` nhả lock.
-- Truyền task cho executor, đừng `extends Thread`.
 
 ## Câu hỏi nối tiếp
 

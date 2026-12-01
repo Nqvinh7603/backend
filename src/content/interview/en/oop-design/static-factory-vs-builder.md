@@ -11,7 +11,22 @@ related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, jav
 
 ## Short answer
 
-**Static factory methods** (`Money.of(...)`, `List.of(...)`) replace constructors when you want **a meaningful name**, to **return an existing object** (caching) or to **return a hidden subtype**. **Builders** fit objects with **many parameters, especially optional ones**: they avoid unreadable telescoping constructors and the JavaBeans (setter) style that leaves objects **half-built** and can't be immutable.
+A **static factory method** (`Money.of(...)`, `List.of(...)`) replaces a constructor when you want a **meaningful name**, to **return an existing object** or a **hidden subtype**. Use a **Builder** when there are **many parameters, especially optional ones**.
+
+```mermaid
+flowchart TD
+  Q["Need an object"] --> P["Many optional<br/>parameters?"]
+  P -->|"Yes"| B["Builder, validate in build"]
+  P -->|"No"| N["Need a name, cache,<br/>hidden subtype?"]
+  N -->|"Yes"| F["Static factory"]
+  N -->|"No"| C["Constructor"]
+```
+
+**3 points to say:**
+
+1. **Static factory**: **meaningful name**, return a **cached** object, return a **hidden subtype**.
+2. **Builder**: **immutable** objects, validation in `build()`; avoids **telescoping constructors** and JavaBeans setters (half-built objects).
+3. **Don't pool lightweight objects** yourself; pool only expensive resources.
 
 ## 1. Why are static factories better than constructors?
 
@@ -49,13 +64,6 @@ Usually **not**.
 - **Reusing immutable objects** is fine: compile a `Pattern` once as `static final`, avoid autoboxing in hot loops.
 - **Lightweight objects**: modern young-generation GCs allocate and reclaim them very cheaply; pools add complexity, leaks and contention.
 - **Pools only pay off** for truly expensive resources: DB connections (HikariCP), threads.
-
-## Summary
-
-- Static factories: meaningful names, caching, subtypes.
-- Builders: many optional parameters, immutable objects, validation in `build()`.
-- Avoid telescoping constructors and JavaBeans setters.
-- Don't pool lightweight objects; pool only expensive resources.
 
 ## Follow-up questions
 

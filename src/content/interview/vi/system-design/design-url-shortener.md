@@ -11,7 +11,22 @@ related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions
 
 ## Trả lời ngắn
 
-Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **bộ đếm cấp theo khoảng** (token range), lưu `code → long_url` trong key-value store. Đường đọc nặng gấp ~100 lần đường ghi, nên đặt **Redis cache-aside** phía trước và redirect **302** để vẫn đếm được click.
+Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **bộ đếm cấp theo khoảng** (token range), lưu `code → long_url` trong key-value store, đọc qua **Redis cache-aside**.
+
+```mermaid
+flowchart TD
+  C["Client"] -->|"POST /links"| T["Cấp mã từ token range"]
+  T --> DB["KV store<br/>code → long_url"]
+  C -->|"GET /code"| R["Redis cache-aside"]
+  R -->|"miss"| DB
+  R -->|"302 redirect"| C
+```
+
+**3 ý phải nói:**
+
+1. Đọc nặng gấp **~100 lần ghi** (~11,6K/s, đỉnh ~35K/s): **Redis cache-aside** phía trước, cache cả kết quả "không tồn tại".
+2. **Token range**: 7 ký tự Base62, không trùng, không gọi mạng mỗi lần sinh mã; đổi lại mã tuần tự nên đoán được.
+3. Redirect **302** để mọi click qua server (đếm được, tắt link được); analytics đi **bất đồng bộ qua Kafka**.
 
 ## 1. Làm rõ yêu cầu
 
@@ -54,14 +69,6 @@ Dùng **Base62** (`a-zA-Z0-9`) thay vì Base64 vì `+` và `/` phải escape tro
 CDN/edge → service stateless → Redis (TTL ~1 ngày, cache cả kết quả "không tồn tại" hoặc dùng Bloom filter) → DB. Hit rate 90%+ đưa tải DB xuống vài nghìn QPS.
 
 **301 hay 302?** 301 được trình duyệt nhớ: giảm tải, nhưng mất analytics và không tắt link được. 302: mọi click đi qua server.
-
-## Tóm tắt
-
-- Hai API: tạo mã, redirect 302.
-- 7 ký tự Base62 từ token range: ngắn, không trùng, không gọi mạng mỗi lần.
-- Bài toán key-value thuần; khó nằm ở sinh mã và đường đọc.
-- Redis cache-aside phía trước, cache cả "không tồn tại".
-- Analytics đi bất đồng bộ qua Kafka, không nằm trên đường redirect.
 
 ## Câu hỏi nối tiếp
 

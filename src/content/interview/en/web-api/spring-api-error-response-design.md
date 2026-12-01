@@ -11,7 +11,22 @@ related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-hand
 
 ## Short answer
 
-Standardize on **RFC 9457 (Problem Details)**: `type`, `title`, `status`, `detail`, `instance`, plus a **stable `code`** for machines (`ORDER_OUT_OF_STOCK`), a **`traceId`** for finding logs and `errors` for validation failures. Clients rely on `code`, never on parsing `message`. **Don't return stack traces**: they leak internals and help no user.
+Standardize on **RFC 9457 (Problem Details)**, add a **stable `code`** for machines and a **`traceId`** for log lookup. **Never return stack traces**: they leak internals and users can't read them.
+
+```mermaid
+flowchart TD
+  X["business exception<br/>carries ErrorCode"] --> A["@RestControllerAdvice"]
+  A --> P["ProblemDetail RFC 9457"]
+  P --> M["stable code for machines"]
+  P --> T["traceId for log lookup"]
+  A -->|"stack trace"| L["written to log only"]
+```
+
+**3 points to say:**
+
+1. Body follows **RFC 9457**: `type`, `title`, `status`, `detail`, `instance`, plus `errors` for validation failures.
+2. Clients rely on the **stable `code`** (`ORDER_OUT_OF_STOCK`), **never parse `message`**.
+3. Stack traces stay in the logs, linked by **`traceId`**; the gateway **maps downstream errors** and keeps the trace id.
 
 ## 1. What does an error response look like?
 
@@ -44,13 +59,6 @@ Spring Boot defaults to `server.error.include-stacktrace=never` and `include-mes
 ## 4. How is the server code organized?
 
 Each business exception carries an **`ErrorCode`** (an enum with status and title). The `@RestControllerAdvice` just converts it, so a new error needs no new handler.
-
-## Summary
-
-- Follow RFC 9457, add a stable `code` and a `traceId`.
-- Clients read `code`, never parse `message`.
-- No stack traces or system exception messages.
-- The gateway maps downstream errors and keeps the trace id.
 
 ## Follow-up questions
 

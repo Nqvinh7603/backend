@@ -11,7 +11,21 @@ related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metr
 
 ## Short answer
 
-Entity tables usually get a standard set: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic locking), and maybe `deleted_at` for **soft delete**. **Don't apply it blindly**: a ledger is append-only, so it only needs `created_*`. **Triggers** suit small, purely data-level jobs that must hold no matter who writes; not business logic.
+Entity tables get a standard set `created_*`, `updated_*`, `version`, optionally `deleted_at` for **soft delete**; but **don't apply it blindly**. **Triggers** are only for small, pure-data jobs.
+
+```mermaid
+flowchart TD
+  T{"Table kind?"} -->|"editable entity"| E["created_*, updated_*<br/>version"]
+  E -->|"needs restore"| S["+ deleted_at"]
+  T -->|"ledger"| L["Only created_*<br/>block UPDATE"]
+  T -->|"external events"| O["Outbox / CDC<br/>not triggers"]
+```
+
+**3 points to say:**
+
+1. Standard columns: **`created_*`, `updated_*`, `version`**; **soft delete** needs a conditional unique and a filter on every query, and doesn't replace real deletion.
+2. A **ledger** is append-only: it only needs `created_*`, and updates are blocked by **permissions**.
+3. **Triggers** for small pure-data jobs; business logic and external events go through **outbox/CDC**.
 
 ## 1. What does soft delete cost?
 
@@ -46,13 +60,6 @@ Mistakes are fixed with **a reversing entry**, never an edit. Drop `updated_*` a
 
 - **App** (`@UpdateTimestamp`, JPA auditing): readable, but manual scripts skip it.
 - **Trigger**: always right, but hidden.
-
-## Summary
-
-- Standard columns: `created_*`, `updated_*`, `version`, optional `deleted_at`.
-- Soft delete: conditional unique, filter everywhere; not a substitute for real deletion.
-- Ledgers: append-only, block edits with permissions.
-- Triggers for small data-level jobs; outgoing events via outbox/CDC.
 
 ## Follow-up questions
 

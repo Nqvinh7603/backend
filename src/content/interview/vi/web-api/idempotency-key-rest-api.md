@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-
 
 ## Trả lời ngắn
 
-Client sinh **một key duy nhất** (UUID) cho mỗi thao tác nghiệp vụ, gửi trong header **`Idempotency-Key`**, và **giữ nguyên key khi retry**. Server lưu key với **`UNIQUE` constraint** cùng hash của body và response lần đầu; request lặp lại với cùng key **nhận lại đúng response đã lưu** thay vì xử lý lần nữa. Đây là cách Stripe và hầu hết API thanh toán làm. Idempotency nói chung và các ngữ nghĩa giao nhận ở câu [Idempotency là gì](/interview/microservices/idempotency-distributed-systems/); câu này chỉ bàn phía server của REST API.
+Client sinh **một key duy nhất** (UUID) cho mỗi thao tác, gửi qua header **`Idempotency-Key`** và **giữ nguyên khi retry**. Server lưu key với **`UNIQUE`**; request lặp lại **nhận đúng response đã lưu** thay vì xử lý lần nữa (cách Stripe làm).
+
+```mermaid
+flowchart TD
+  R["request + Idempotency-Key"] --> K{"key đã có?"}
+  K -->|"chưa"| P["xử lý, lưu response<br/>cùng transaction"]
+  K -->|"DONE, cùng hash"| S["trả response đã lưu"]
+  K -->|"hash body khác"| E["422"]
+  K -->|"đang PROCESSING"| C["409"]
+```
+
+**3 ý phải nói:**
+
+1. Client sinh key **khi người dùng bấm**, không phải mỗi lần gửi HTTP, và **giữ nguyên khi retry**.
+2. Server lưu key với **`UNIQUE`**, **hash body** và response; body khác → `422`, đang chạy → `409`.
+3. Ghi response **cùng transaction** với nghiệp vụ; key hết hạn sau khoảng **24 giờ**.
 
 ## 1. Bảng lưu key trông thế nào?
 
@@ -42,13 +57,6 @@ CREATE TABLE idempotency_keys (
 ## 3. Ví dụ đặt phòng?
 
 `POST /bookings` với `Idempotency-Key`: mạng chập chờn, app mobile retry 3 lần vẫn **chỉ một booking**, cả ba lần nhận `201` cùng `bookingId`. Key do client sinh **khi người dùng bấm "Đặt"**, không phải mỗi lần gửi HTTP.
-
-## Tóm tắt
-
-- Client sinh key mỗi thao tác, giữ nguyên khi retry.
-- Server lưu key với UNIQUE, hash body, response.
-- Lặp lại: trả response cũ; body khác: 422; đang chạy: 409.
-- Lưu response cùng transaction với nghiệp vụ.
 
 ## Câu hỏi nối tiếp
 

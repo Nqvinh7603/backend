@@ -11,7 +11,21 @@ related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-ove
 
 ## Trả lời ngắn
 
-**Interface** mô tả một **năng lực/hợp đồng** ("làm được gì"): một class implement nhiều interface, không có state instance. **Abstract class** là **lớp cha dở dang** ("là gì"): có state, constructor, method `protected`, nhưng **chỉ kế thừa được một**. Mặc định chọn **interface** cho hợp đồng giữa các thành phần; dùng abstract class khi nhiều lớp con **thật sự chia sẻ state và khung xử lý chung** (như Template Method).
+**Interface** là **hợp đồng** ("làm được gì"), một class implement được nhiều cái; **abstract class** là **lớp cha dở dang** ("là gì"), có state và constructor nhưng chỉ kế thừa được một. Mặc định chọn **interface**.
+
+```mermaid
+flowchart TD
+  Q["Lớp con cần chung<br/>state, constructor?"] -->|"Không"| I["Interface"]
+  Q -->|"Có"| A["Abstract class"]
+  I --> M["implement nhiều cái"]
+  A --> S["chỉ extends một"]
+```
+
+**3 ý phải nói:**
+
+1. **Interface**: hợp đồng, implement nhiều cái, **không có state instance** hay constructor, kể cả khi có `default` method.
+2. **Abstract class**: có state, constructor, `protected`; chỉ **extends một**; dùng khi lớp con chia sẻ **state và khung xử lý** (Template Method).
+3. Hai interface trùng **default method** thì class phải override và chọn bằng **`A.super.hi()`**.
 
 ## 1. Hai thứ khác nhau ở đâu?
 
@@ -49,13 +63,6 @@ Luật ưu tiên:
 - **Interface**: cửa để mock, tạo JDK proxy, thay implementation.
 - **Abstract class**: lớp cơ sở như `AbstractAuditableEntity` (`@MappedSuperclass` chứa `id`, `createdAt`, `updatedAt` cho mọi entity), hoặc khung xử lý có các bước cố định.
 - **Kết hợp**: interface làm hợp đồng + `AbstractXxx` làm skeleton implementation (như `AbstractList` trong JDK).
-
-## Tóm tắt
-
-- Interface: hợp đồng, nhiều cái, không state.
-- Abstract class: lớp cha dở dang, một cái, có state và constructor.
-- Mặc định interface; abstract class khi chia sẻ state/khung xử lý.
-- Trùng default method: override và chọn bằng `A.super.hi()`.
 
 ## Câu hỏi nối tiếp
 

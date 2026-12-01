@@ -11,7 +11,21 @@ related: [sql-logical-query-processing-order, count-star-vs-count-column, window
 
 ## Trả lời ngắn
 
-`WHERE` lọc **từng dòng trước** khi gom nhóm, nên **không dùng được hàm gộp**. `HAVING` lọc **từng nhóm sau** `GROUP BY`, nên điều kiện trên `COUNT`, `SUM`, `AVG` phải đặt ở đây. Điều kiện không phụ thuộc aggregate thì **luôn đặt ở `WHERE`** để giảm dữ liệu sớm.
+`WHERE` lọc **từng dòng trước** khi gom nhóm, nên **không dùng được hàm gộp**. `HAVING` lọc **từng nhóm sau** `GROUP BY`, nên điều kiện trên `COUNT`, `SUM`, `AVG` đặt ở đây.
+
+```mermaid
+flowchart TD
+  T["Bảng"] --> W["WHERE: lọc dòng<br/>không có aggregate"]
+  W --> G["GROUP BY: gom nhóm"]
+  G --> H["HAVING: lọc nhóm<br/>COUNT, SUM, AVG"]
+  H --> S["SELECT"]
+```
+
+**3 ý phải nói:**
+
+1. **`WHERE` lọc dòng trước khi gom**, không dùng được aggregate.
+2. **`HAVING` lọc nhóm sau `GROUP BY`**; điều kiện thường đặt ở `WHERE` để **dùng index và lọc sớm**.
+3. Cột trong `SELECT` phải **nằm trong `GROUP BY` hoặc được gộp**.
 
 ## 1. Ví dụ dùng cả hai?
 
@@ -55,13 +69,6 @@ GROUP BY user_id HAVING SUM(total) > 1000;   -- đúng; HAVING spent > 1000 ch�
 ```
 
 PostgreSQL không cho dùng alias của `SELECT` trong `HAVING` (vì `HAVING` chạy trước `SELECT`); MySQL cho phép như một mở rộng. Viết lại biểu thức thì chạy được ở mọi nơi.
-
-## Tóm tắt
-
-- `WHERE` lọc dòng, trước khi gom; không có aggregate.
-- `HAVING` lọc nhóm, sau khi gom; dùng aggregate.
-- Đặt điều kiện thường ở `WHERE` để dùng index và lọc sớm.
-- Cột trong `SELECT` phải được group hoặc gộp.
 
 ## Câu hỏi nối tiếp
 

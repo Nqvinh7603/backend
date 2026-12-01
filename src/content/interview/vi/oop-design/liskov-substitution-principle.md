@@ -11,7 +11,20 @@ related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-
 
 ## Trả lời ngắn
 
-**LSP** (Liskov Substitution Principle): **mọi chỗ dùng kiểu cha phải dùng được kiểu con mà chương trình vẫn đúng**. Lớp con **không đòi hỏi nhiều hơn** (precondition chặt hơn), **không hứa ít hơn** (postcondition yếu hơn), và **giữ invariant của cha**. `Square extends Rectangle` sai vì `Rectangle` có setter độc lập cho width/height: đặt width=5, height=4 mong diện tích 20, Square cho 16. **"Là" trong toán học không bằng "thay thế được về hành vi".**
+**LSP**: **mọi chỗ dùng kiểu cha phải dùng được kiểu con mà chương trình vẫn đúng**. "Là" trong toán học (hình vuông là hình chữ nhật) **không bằng "thay thế được về hành vi"**.
+
+```mermaid
+flowchart TD
+  C["Code dùng Rectangle"] --> W["setWidth 5, setHeight 4"]
+  W -->|"Rectangle thật"| E["Diện tích 20: đúng"]
+  W -->|"thực ra là Square"| S["Diện tích 16: vỡ"]
+```
+
+**3 ý phải nói:**
+
+1. LSP: **kiểu con thay được kiểu cha** mà chương trình vẫn đúng.
+2. Lớp con **không đòi hỏi nhiều hơn** (precondition), **không hứa ít hơn** (postcondition), **giữ invariant** của cha.
+3. Square/Rectangle sai khi có setter, đúng khi bất biến; sửa bằng **tách interface, composition, contract test**.
 
 ## 1. Square/Rectangle vỡ thế nào?
 
@@ -44,13 +57,6 @@ Square/Rectangle **chấp nhận được khi cả hai bất biến** (không se
 - **Composition** thay kế thừa.
 - **Hierarchy bất biến**.
 - **Kiểm tra thực tế**: chạy cùng một bộ contract test (abstract test class) cho mọi implementation.
-
-## Tóm tắt
-
-- LSP = kiểu con thay được kiểu cha mà vẫn đúng.
-- Không precondition chặt hơn, không postcondition yếu hơn, giữ invariant.
-- Square/Rectangle sai khi có setter; đúng khi bất biến.
-- Sửa bằng tách interface, composition, contract test.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,19 @@ related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, pri
 
 ## Trả lời ngắn
 
-**Clustered index** là index mà tầng lá **chính là dòng dữ liệu**, nên bảng nằm theo thứ tự khoá. **InnoDB** luôn xếp bảng theo primary key. **PostgreSQL** lưu bảng dạng **heap** (đống, không thứ tự); mọi index, kể cả PK, chỉ trỏ tới vị trí vật lý của dòng.
+**InnoDB** lưu bảng **chính là clustered index** theo primary key: tầng lá là dòng dữ liệu, xếp theo khoá. **PostgreSQL** lưu bảng dạng **heap** (không thứ tự); mọi index, kể cả PK, chỉ trỏ tới vị trí vật lý của dòng (TID).
+
+```mermaid
+flowchart TD
+  S["InnoDB<br/>secondary index"] -->|"lưu PK"| C["Clustered index PK<br/>lá = dòng dữ liệu"]
+  P["PostgreSQL<br/>mọi index, kể cả PK"] -->|"lưu TID"| H["Heap<br/>không thứ tự"]
+```
+
+**3 ý phải nói:**
+
+1. InnoDB: bảng là **clustered index theo PK**, secondary index lưu PK; nên PK phải **ngắn và tăng dần** (UUIDv4 chèn ngẫu nhiên, chậm).
+2. PostgreSQL: bảng là **heap**, mọi index trỏ **TID**; giữ **HOT update** bằng `fillfactor` và ít index trên cột hay đổi.
+3. **Rebuild index khi đo thấy bloat**, không theo lịch.
 
 ## 1. Hai mô hình khác nhau ra sao?
 
@@ -45,14 +57,6 @@ SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'orders
 ## 4. Có cần rebuild index định kỳ không?
 
 **Không cần lịch mù quáng.** B+tree không mất cân bằng, nhưng có thể **bloat** (phình, page rỗng một nửa sau nhiều xoá/sửa). Đo bằng `pgstattuple`; cao thì `REINDEX CONCURRENTLY` (PostgreSQL 12+) hoặc `OPTIMIZE TABLE` ở MySQL.
-
-## Tóm tắt
-
-- InnoDB: bảng chính là clustered index theo PK; secondary lưu PK.
-- PostgreSQL: bảng là heap; mọi index trỏ TID.
-- InnoDB: PK ngắn và tăng dần.
-- PostgreSQL: giữ HOT update bằng `fillfactor` và ít index trên cột hay đổi.
-- Rebuild khi đo thấy bloat, không theo lịch.
 
 ## Câu hỏi nối tiếp
 

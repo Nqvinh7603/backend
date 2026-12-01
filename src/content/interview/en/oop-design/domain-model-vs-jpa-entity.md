@@ -11,7 +11,22 @@ related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layer
 
 ## Short answer
 
-**It depends on business complexity.** **Separating** (a plain Java domain object + a separate JPA entity + a mapper) gives a clean domain: no mandatory no-arg constructor, no setters, no lazy proxies, tight invariants, tests without JPA; but you pay with **mapping**, lose natural **dirty checking/lazy loading**, and handle collection updates yourself. For **most CRUD services or moderate domains**, **using the JPA entity as the domain model (with discipline)** is more pragmatic.
+**It depends on domain complexity, and you must name the criteria.** **Splitting** the domain object from the JPA entity keeps the domain clean but costs **mapping**; for **most CRUD services**, **sharing the JPA entity with discipline** is more pragmatic.
+
+```mermaid
+flowchart TD
+  S["Shared"] --> E1["JPA entity<br/>also holds business logic"]
+  T["Split"] --> D["Plain domain object"]
+  D -->|"mapper"| E2["JPA entity"]
+  E1 --> DB["Database"]
+  E2 --> DB
+```
+
+**3 points to say:**
+
+1. Split: no mandatory no-arg constructor, no setters, no lazy proxies, **tests without JPA**; but you write the **mapping**.
+2. Splitting loses natural **dirty checking and lazy loading**, and you handle collection updates yourself.
+3. If shared, **encapsulate carefully**; **Spring Data JDBC** is the middle ground.
 
 ## 1. What does sharing the JPA entity cost?
 
@@ -43,13 +58,6 @@ Keep the JPA entity but **encapsulate it well**:
 - never expose entities outside the application layer.
 
 **Spring Data JDBC** is another middle option: aggregate-oriented, no lazy loading, simpler mapping than JPA.
-
-## Summary
-
-- "It depends" must come with concrete criteria.
-- Separating: a clean domain, paid for with mapping and lost JPA conveniences.
-- Sharing: pragmatic, but needs careful encapsulation.
-- Spring Data JDBC is a middle option.
 
 ## Follow-up questions
 

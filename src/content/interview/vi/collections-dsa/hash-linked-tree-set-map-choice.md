@@ -11,7 +11,21 @@ related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator,
 
 ## Trả lời ngắn
 
-Bản **`Hash*`** dùng bảng băm: **O(1) trung bình, không có thứ tự**. Bản **`Linked*`** thêm danh sách liên kết hai chiều để **giữ thứ tự chèn** (hoặc thứ tự truy cập), tốn thêm chút bộ nhớ. Bản **`Tree*`** là cây đỏ-đen: **O(log n), luôn sắp theo khoá**, có truy vấn khoảng. Mặc định chọn **`HashMap`/`HashSet`**, chỉ đổi khi cần thứ tự.
+**`Hash*`** là bảng băm: **O(1) trung bình, không thứ tự**. **`Linked*`** thêm linked list để **giữ thứ tự chèn** (hoặc truy cập). **`Tree*`** là cây đỏ-đen: **O(log n), sắp theo khoá**, có truy vấn khoảng.
+
+```mermaid
+flowchart TD
+  N["Cần Map hoặc Set"] --> O{"Cần thứ tự gì?"}
+  O -->|"Không cần"| H["HashMap / HashSet<br/>O(1) trung bình"]
+  O -->|"Thứ tự chèn"| L["LinkedHashMap<br/>LinkedHashSet"]
+  O -->|"Sắp theo khoá, range"| T["TreeMap / TreeSet<br/>O(log n)"]
+```
+
+**3 ý phải nói:**
+
+1. **Hash**: nhanh, không thứ tự; **Linked**: giữ **thứ tự chèn**; **Tree**: **sắp theo khoá**, O(log n).
+2. Mặc định **`HashMap`/`HashSet`**, chỉ đổi khi cần thứ tự.
+3. **`TreeMap`** khi dữ liệu đổi liên tục và cần **range query**; `contains` nhiều lần trên `List` là **O(n·m)**, chuyển sang **`HashSet`** để còn O(n + m).
 
 ## 1. Ba loại khác nhau thế nào?
 
@@ -60,13 +74,6 @@ List<Long> onlyA = listA.stream().filter(x -> !b.contains(x)).toList(); // hiệ
 ```
 
 **Bẫy**: `listA.retainAll(listB)` hay `removeAll` với `listB` là `ArrayList` thì mỗi `contains` O(n), tổng **O(n·m)**. Chuyển bên tra cứu sang `HashSet` để còn **O(n + m)**.
-
-## Tóm tắt
-
-- Hash: nhanh, không thứ tự. Linked: giữ thứ tự chèn. Tree: sắp theo khoá.
-- Mặc định `HashMap`/`HashSet`.
-- `TreeMap` khi dữ liệu đổi liên tục và cần range query.
-- Tra cứu nhiều lần thì đưa về `HashSet`.
 
 ## Câu hỏi nối tiếp
 

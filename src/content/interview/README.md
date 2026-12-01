@@ -69,11 +69,19 @@ Bản thử đầu tiên (12 câu, dùng làm mẫu khi viết lại các câu c
 
 1–2 câu bình dân, nói được trong 10 giây. **In đậm** từ khoá.
 
+```mermaid                           ← MỘT hình: sơ đồ HOẶC bảng (xem "Thẻ chốt")
+flowchart TD
+  ...
+```
+
+**3 ý phải nói:**                    ← en: **3 points to say:**
+
+1. ...
+2. ...
+3. ...
+
 ## 1. <câu hỏi con người đọc sẽ hỏi>?
 ## 2. ...                            ← 2–5 mục đánh số "## N. "
-
-## Tóm tắt                           ← en: ## Summary
-- 3–5 gạch đầu dòng, mỗi dòng một ý để đọc thuộc
 
 ## Câu hỏi nối tiếp                  ← en: ## Follow-up questions
 - **Câu hỏi?** Một dòng đáp.
@@ -83,6 +91,23 @@ Bản thử đầu tiên (12 câu, dùng làm mẫu khi viết lại các câu c
 Chi tiết nâng cao còn đúng mà không vừa phần trên.
 ::::
 ```
+
+### Thẻ chốt (01/12/2026)
+
+Mục "Trả lời ngắn" là thẻ chốt: thứ người ôn nhìn trước tiên, và cũng là mặt sau của thẻ trong Ôn lại / Phỏng vấn thử.
+Người ôn phản hồi bản cũ "lan man, khó hình dung": không có hình, ý chính nằm tận cuối bài (Tóm tắt). Nên thẻ chốt có đúng ba phần:
+
+1. **1–2 câu trả lời thẳng** (từ khoá in đậm).
+2. **Một hình**, chọn theo loại câu:
+   - cơ chế, luồng chạy, kiến trúc → sơ đồ ```` ```mermaid ````: `flowchart TD` (dọc, đọc được trên điện thoại) hoặc `sequenceDiagram`
+     cho luồng request giữa các bên; tối đa ~6 ô, nhãn ngắn (≤ 5 từ), luôn để nhãn trong `"..."`;
+   - so sánh, "chọn cái nào", bảng số liệu → bảng 2–3 cột, 3–5 dòng;
+   - không lặp lại nguyên bảng đã có ở mục đánh số; hình phải nói thêm một góc nhìn (luồng, cấu trúc, quyết định).
+3. **`**3 ý phải nói:**`** rồi đúng ba dòng `1.` `2.` `3.`: ba điều phải nói ra trong phỏng vấn, mỗi dòng ≤ 2 dòng hiển thị.
+   Thay cho mục Tóm tắt cũ ở cuối bài (đã bỏ): ý nào của Tóm tắt không vào được ba ý thì đã có ở mục đánh số.
+
+`content.test.ts` kiểm từng câu: có nhãn, đúng ba ý, đúng một hình, không còn mục Tóm tắt.
+Mẫu: `collections-dsa/hashmap-internals` (sơ đồ), `collections-dsa/map-compute-merge-methods` (bảng).
 
 ### Mỗi mục đánh số
 
@@ -106,9 +131,9 @@ Chi tiết nâng cao còn đúng mà không vừa phần trên.
 
 ### Trang hiển thị thế nào (apps/web/src/features/interview/server/parse.ts)
 
-Có ít nhất một tiêu đề `## <số>. ` thì câu được hiểu là dạng mới: mục đầu là khung "Trả lời ngắn"; các mục giữa (kể cả Tóm tắt)
-hiện thành tiêu đề có neo `#`; mục cuối là khung "Câu hỏi nối tiếp"; khối `::::deep` ở mục cuối được dời lên ngay sau Tóm tắt.
-Vì vậy luôn giữ đúng thứ tự: Trả lời ngắn → mục đánh số → Tóm tắt → Câu hỏi nối tiếp (+ `::::deep`). Câu chưa viết lại (ba mục
+Có ít nhất một tiêu đề `## <số>. ` thì câu được hiểu là dạng mới: mục đầu là khung "Trả lời ngắn"; các mục giữa
+hiện thành tiêu đề có neo `#`; mục cuối là khung "Câu hỏi nối tiếp"; khối `::::deep` ở mục cuối được dời lên ngay sau mục đánh số cuối.
+Vì vậy luôn giữ đúng thứ tự: Trả lời ngắn (thẻ chốt) → mục đánh số → Câu hỏi nối tiếp (+ `::::deep`). Câu chưa viết lại (ba mục
 Trả lời ngắn / Giải thích sâu / Mẹo trả lời) vẫn hiện như cũ.
 
 ## Câu đã gộp hoặc bỏ

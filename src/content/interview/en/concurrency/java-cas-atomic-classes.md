@@ -11,7 +11,21 @@ related: [java-race-condition, volatile-happens-before, synchronized-vs-reentran
 
 ## Short answer
 
-**CAS** (compare-and-swap) is **an atomic CPU instruction**: "if the current value equals what I expect, write the new value; otherwise report failure". `AtomicInteger`, `AtomicReference`... are built on **a `volatile` field + CAS in a retry loop**, so they have `volatile`'s **visibility** plus **atomic read-modify-write** **without locks**.
+**CAS** (compare-and-swap) is an **atomic CPU instruction**: "if the value equals what I expect, write the new one, otherwise report failure". `Atomic*` classes = **a `volatile` field + a CAS retry loop**, so they give visibility plus **atomic read-modify-write** **without a lock**.
+
+```mermaid
+flowchart TD
+  R["Read current value v"] --> N["Compute next = v + 1"]
+  N --> C{"CAS: still equals v?"}
+  C -->|"yes"| W["Write next, done"]
+  C -->|"no, another thread wrote"| R
+```
+
+**3 points to say:**
+
+1. **`volatile`** only gives visibility, **`count++` still races**; `AtomicInteger.incrementAndGet()` is atomic.
+2. Lock-free is not always faster: under **high contention** CAS retries a lot, so counters should use **`LongAdder`**.
+3. **ABA**: the value changes A → B → A and CAS cannot tell; fix it with a version (**`AtomicStampedReference`**).
 
 ## 1. How does `incrementAndGet` work inside?
 
@@ -50,14 +64,6 @@ The function passed to `updateAndGet` **must be side-effect free**, since it may
 - **Dangerous**: pointer-based lock-free structures (stacks, queues) when nodes are reused.
 - **Fix**: `AtomicStampedReference` (with a version), or a new immutable object each time.
 - In Java, the GC makes ABA rarer than in C/C++ because nodes aren't freed while still referenced.
-
-## Summary
-
-- CAS = compare then write, atomically, at the CPU level.
-- Atomics = `volatile` + a CAS loop.
-- `volatile` doesn't make `count++` safe; atomics do.
-- High contention: `LongAdder`.
-- ABA: use a version (`AtomicStampedReference`).
 
 ## Follow-up questions
 

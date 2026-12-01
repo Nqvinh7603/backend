@@ -11,7 +11,22 @@ related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-vir
 
 ## Trả lời ngắn
 
-Cả hai là **lock reentrant** với **cùng ngữ nghĩa visibility**. **`synchronized`** gọn, tự nhả lock, đủ cho đa số trường hợp. **`ReentrantLock`** thêm **`tryLock` có timeout, `lockInterruptibly`, chế độ fair, nhiều `Condition`**, đổi lại **phải tự `unlock()` trong `finally`**. **`ReadWriteLock`** cho nhiều reader cùng lúc khi đọc chiếm đa số; **`StampedLock`** thêm optimistic read nhưng không reentrant.
+Cả hai là **lock reentrant** với **cùng ngữ nghĩa visibility**. **`synchronized`** gọn, tự nhả lock, đủ cho đa số trường hợp; **`ReentrantLock`** thêm **`tryLock` có timeout, `lockInterruptibly`, fair, nhiều `Condition`**, đổi lại **phải tự `unlock()`**.
+
+```mermaid
+flowchart TD
+  Q["Cần khoá dữ liệu chung"] --> R{"Đọc nhiều, ghi ít?"}
+  R -->|"có"| W["ReadWriteLock<br/>hoặc StampedLock"]
+  R -->|"không"| A{"Cần timeout, interrupt, fair?"}
+  A -->|"không"| S["synchronized"]
+  A -->|"có"| L["ReentrantLock<br/>unlock trong finally"]
+```
+
+**3 ý phải nói:**
+
+1. Mặc định **`synchronized`**; **`ReentrantLock`** khi cần timeout, interrupt, fair, nhiều `Condition`, và **luôn `unlock()` trong `finally`**.
+2. **`ReadWriteLock`**: nhiều reader cùng lúc khi đọc chiếm đa số; **không nâng cấp** read → write được.
+3. **`StampedLock`**: thêm **optimistic read** nhưng **không reentrant**.
 
 ## 1. Hai loại khác nhau ở đâu?
 
@@ -44,13 +59,6 @@ if (lock.tryLock(200, TimeUnit.MILLISECONDS)) {
 - `tryOptimisticRead()` **không khoá gì**; đọc xong gọi `validate(stamp)`.
 - Có ghi xen vào thì đọc lại dưới read lock.
 - Nhanh cho dữ liệu đọc rất nhiều, nhưng **không reentrant** và **không có `Condition`**.
-
-## Tóm tắt
-
-- Mặc định `synchronized`; `ReentrantLock` khi cần timeout, interrupt, fair, nhiều Condition.
-- `ReentrantLock` luôn `unlock()` trong `finally`.
-- `ReadWriteLock`: đọc nhiều ghi ít; không nâng cấp read → write.
-- `StampedLock`: optimistic read, không reentrant.
 
 ## Câu hỏi nối tiếp
 

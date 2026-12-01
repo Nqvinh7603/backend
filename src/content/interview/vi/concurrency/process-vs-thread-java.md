@@ -11,7 +11,23 @@ related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing
 
 ## Trả lời ngắn
 
-**Process** là một chương trình đang chạy với **không gian bộ nhớ riêng** do OS cô lập; **thread** là luồng thực thi **bên trong process**, các thread **chia sẻ heap** nhưng mỗi thread có **stack và thanh ghi riêng**. Chia sẻ bộ nhớ nên giao tiếp rẻ nhưng phải đồng bộ. **Concurrency** là nhiều việc cùng tiến triển (có thể xen kẽ trên một core); **parallelism** là nhiều việc **chạy thật sự cùng lúc** trên nhiều core.
+**Process** là chương trình đang chạy với **bộ nhớ riêng** do OS cô lập; **thread** là luồng thực thi **bên trong process**, **chung heap** nhưng **riêng stack**. **Concurrency** là nhiều việc cùng tiến triển, **parallelism** là nhiều việc chạy **thật sự cùng lúc** trên nhiều core.
+
+```mermaid
+flowchart TD
+  P["Process JVM<br/>bộ nhớ riêng"] --> H["Heap dùng chung"]
+  P --> T1["Thread 1<br/>stack riêng"]
+  P --> T2["Thread 2<br/>stack riêng"]
+  T1 -->|"đọc, ghi"| H
+  T2 -->|"đọc, ghi"| H
+  H --> S["Phải đồng bộ"]
+```
+
+**3 ý phải nói:**
+
+1. **Process**: bộ nhớ riêng, cô lập, giao tiếp qua IPC; **thread**: **chung heap, riêng stack**, giao tiếp rẻ nhưng phải đồng bộ.
+2. **Platform thread** ánh xạ **1:1** với OS thread (~1 MB stack); context switch giữa thread rẻ hơn giữa process nhưng **không miễn phí**.
+3. **Concurrency** là cấu trúc (xen kẽ được trên một core); **parallelism** là thực thi cùng lúc, cần nhiều core.
 
 ## 1. Process và thread khác nhau ở đâu?
 
@@ -42,13 +58,6 @@ Kernel đổi thread đang chạy thì **lưu/khôi phục thanh ghi** và **là
 | Ý nghĩa | nhiều việc cùng tiến triển | nhiều việc chạy cùng lúc |
 | Cần nhiều core | Không | Có |
 | Ví dụ | một core chạy xen kẽ hai request | `parallelStream` trên 8 core |
-
-## Tóm tắt
-
-- Process: bộ nhớ riêng, cô lập. Thread: chung heap, riêng stack.
-- Platform thread 1:1 với OS thread, ~1 MB stack.
-- Context switch giữa thread rẻ hơn giữa process, nhưng không miễn phí.
-- Concurrency là cấu trúc; parallelism là thực thi cùng lúc.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]
 
 ## Short answer
 
-**`length` is an array field**, `length()` is a `String` method, `size()` is a `Collection` method. `clone()`, `Arrays.copyOf` and `System.arraycopy` all make **shallow copies** (only references are copied). A 2D array is **an array of arrays**, so copying it means copying each row.
+**`length` is an array field**, `length()` is a `String` method, `size()` is a `Collection` method. Every built-in copy is **shallow**; a 2D array is **an array of arrays**, so you copy it row by row.
+
+```mermaid
+flowchart TD
+  G["grid: int[][]"] --> R0["row 0: {1, 2}"]
+  G --> R1["row 1: {3, 4}"]
+  S["grid.clone()"] -->|"copies only the outer array"| R0
+  S -->|"rows are shared"| R1
+```
+
+**3 points to say:**
+
+1. **`arr.length`** is an array field, **`s.length()`** belongs to `String`, **`list.size()`** to collections.
+2. `clone()`, `Arrays.copyOf`, `System.arraycopy` are all **shallow**; a 2D array must be copied row by row (`map(int[]::clone)`).
+3. A 2D array is **an array of arrays** (rows may differ in length); iterating **by row** is more cache-friendly than by column.
 
 ## 1. How do `length`, `length()` and `size()` differ?
 
@@ -53,13 +67,6 @@ Arrays.deepToString(grid);      // [[1, 2], [3, 4]]
 a.equals(b);                    // false for different objects (reference comparison)
 Arrays.equals(a, b);            // true for the same elements; 2D uses deepEquals
 ```
-
-## Summary
-
-- Arrays `length`, `String` `length()`, collections `size()`.
-- Every built-in copy is shallow; 2D needs row-by-row copying.
-- A 2D array = an array of arrays; rows can differ in length.
-- Row traversal is more cache-friendly than column traversal.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-
 
 ## Trả lời ngắn
 
-**Modular monolith trước** để ranh giới rõ trong code, rồi **strangler fig** (cây đa bóp dần cây chủ): đặt **gateway** phía trước, tách **từng phần** thành service, chạy song song bản cũ và mới, chuyển traffic dần và **luôn có đường quay lui**. **Dữ liệu tách sau cùng**: đồng bộ bằng CDC, shadow read để so kết quả, chuyển đọc rồi mới chuyển ghi.
+**Modular monolith trước** để ranh giới rõ trong code, rồi **strangler fig**: đặt **gateway** phía trước, tách **từng phần** thành service, chuyển traffic dần và **luôn có đường quay lui**. **Dữ liệu tách sau cùng**: CDC, shadow read, chuyển đọc rồi mới chuyển ghi.
+
+```mermaid
+flowchart TD
+  U["Client"] --> G["Gateway, routing theo route"]
+  G -->|"route còn lại"| M["Monolith"]
+  G -->|"traffic chuyển dần"| S["Service mới"]
+  M -->|"CDC đồng bộ dữ liệu"| S
+```
+
+**3 ý phải nói:**
+
+1. **Modular monolith trước**; chỉ tách khi có **lý do đo được** (deploy chờ đội khác, cần scale riêng).
+2. **Strangler fig**: gateway phía trước, tách **từng phần**, **ngoại vi trước**, chuyển traffic dần (1% → 10% → 100%), mỗi bước **rollback được**.
+3. **Dữ liệu tách sau cùng**: **CDC → shadow read → chuyển đọc → chuyển ghi → xoá cũ**; không dual write trong code.
 
 ## 1. Các bước tách thế nào?
 
@@ -34,13 +48,6 @@ related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-
 - **Dual write** trong giai đoạn chuyển: dùng outbox hoặc CDC, không ghi hai nơi trong code.
 - **Transaction cũ giờ xuyên service**: cần saga, hoặc giữ phần đó lại chung.
 - **Tách quá nhiều cùng lúc** → distributed monolith.
-
-## Tóm tắt
-
-- Modular monolith trước, có lý do đo được mới tách.
-- Gateway phía trước, tách từng phần, ngoại vi trước.
-- Dữ liệu: CDC → shadow read → chuyển đọc → chuyển ghi → xoá cũ.
-- Mỗi bước rollback được, có tiêu chí thành công.
 
 ## Câu hỏi nối tiếp
 

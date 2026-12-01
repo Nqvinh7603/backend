@@ -11,7 +11,20 @@ related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, expla
 
 ## Short answer
 
-There are three algorithms: **nested loop** (each outer row probes the inner table; good when the outer side is small and the inner has an index), **hash join** (build a hash table from the smaller input, scan the larger; good for big `=` joins), **merge join** (two sorted inputs walked in step). The planner picks by **estimated row counts**.
+There are three algorithms: **nested loop** (each outer row probes the inner table), **hash join** (build a hash table from the smaller input, then scan the larger one), **merge join** (two sorted inputs walked side by side). The planner picks by **estimated row counts**.
+
+```mermaid
+flowchart TD
+  Q["Planner estimates<br/>row counts"] -->|"few outer, inner indexed"| N["Nested loop"]
+  Q -->|"large join on ="| H["Hash join"]
+  Q -->|"both inputs sorted"| M["Merge join"]
+```
+
+**3 points to say:**
+
+1. **Nested loop**: few rows + index; **hash**: large joins on `=`; **merge**: sorted inputs. Chosen by **estimated row counts**.
+2. **FK columns need an index** for both joins and parent deletes.
+3. **`Batches > 1`** on a Hash node: the hash table spilled to disk, revisit `work_mem` and the estimates; MySQL has hash joins since **8.0.18**.
 
 ## 1. How do they compare?
 
@@ -39,14 +52,6 @@ The hash table **didn't fit in `work_mem`**, so PostgreSQL split both inputs int
 ## 4. Does the order you write tables in a `JOIN` matter?
 
 For inner joins, **no**: the planner reorders up to `join_collapse_limit = 8` tables; beyond that it keeps the written order, and when the count exceeds `geqo_threshold` (12 by default) it uses the GEQO genetic algorithm. MySQL also reorders unless you use `STRAIGHT_JOIN`. **Outer joins** restrict reordering.
-
-## Summary
-
-- Nested loop: few rows + index. Hash: big `=` joins. Merge: sorted inputs.
-- FK columns need an index for both joins and parent deletes.
-- `Batches > 1`: the hash spilled to disk; check `work_mem` and estimates.
-- Written order of inner joins doesn't matter (up to a limit).
-- MySQL has hash join since 8.0.18.
 
 ## Follow-up questions
 

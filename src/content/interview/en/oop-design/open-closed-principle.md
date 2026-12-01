@@ -11,7 +11,20 @@ related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-prin
 
 ## Short answer
 
-**OCP** (Open/Closed Principle): a module should be **open for extension but closed for modification**; add new behavior by **adding code** (a new class) instead of editing code that already works. You get there by **depending on an abstraction** (DIP) and plugging in new implementations, usually via **Strategy**, not inheritance. OCP **isn't always good**: only "close" at **variation points you've actually seen**; building extension points for everything is over-engineering.
+**OCP**: a module is **open for extension, closed for modification**; add behavior by **adding a new class** instead of editing code that already works. The way to get there is to **depend on an abstraction** and plug in new implementations, usually through **Strategy**.
+
+```mermaid
+flowchart TD
+  S["Fee calculation code"] --> P["FeePolicy interface"]
+  P --> A["Existing policy"]
+  P --> N["New policy:<br/>new class, old code untouched"]
+```
+
+**3 points to say:**
+
+1. OCP: add behavior with **new code**, don't edit code that already works.
+2. Achieved with **DIP + Strategy**, not inheritance.
+3. "Close" only at **variation points you have actually seen**; two cases is a `switch`, refactor at the **third case**.
 
 ## 1. How do you spot an OCP violation?
 
@@ -42,13 +55,6 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 - **Only 2 cases** and no clear axis of variation: a simple `switch` reads better. Refactor at the third case.
 - **Internal code** in a module you own: editing is cheaper than building a plugin system.
 - **Sealed + exhaustive switch**: adding a case makes the compiler point at every place to update; the opposite of OCP, but safe.
-
-## Summary
-
-- OCP: add behavior with new code, don't modify old code.
-- Achieved through DIP + Strategy, not inheritance.
-- Close only at variation points you've seen.
-- Two cases: a `switch`; refactor at the third.
 
 ## Follow-up questions
 

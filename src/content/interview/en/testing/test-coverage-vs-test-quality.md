@@ -11,7 +11,21 @@ related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]
 
 ## Short answer
 
-**Coverage** only tells you which lines **were executed**, not which behavior **was checked**. Start from **the bugs that actually escaped**: were they in logic (missing unit-test cases) or in the wiring (missing integration tests against a real DB/HTTP)? Then measure with **mutation testing** (PIT) on the important packages and read the surviving mutants to see which assertions are missing.
+**Coverage** only tells you which lines **were executed**, not which behavior **was checked**. Start from **the bugs that escaped**, then measure with **mutation testing** (PIT) to see which assertions are missing.
+
+```mermaid
+flowchart TD
+  B["Escaped bug"] --> Q["Logic or wiring?"]
+  Q -->|"logic"| U["Add unit test case"]
+  Q -->|"wiring"| I["Integration test<br/>real DB, HTTP"]
+  U --> P["Mutation testing PIT<br/>read surviving mutants"]
+```
+
+**3 points to say:**
+
+1. **Coverage** measures executed lines, **not assertions**: 85% can still let bugs through.
+2. Learn from **escaped bugs**: a missing case in a unit test, or a missing **integration test** with a real DB/HTTP.
+3. **Mutation testing** finds missing assertions; change the goals to **bug-reproducing tests**, **mutation score**, integration tests for adapters.
 
 ## 1. How do you analyze escaped bugs?
 
@@ -45,13 +59,6 @@ It's slow, so run it on a few core packages (pricing, payment) or only on code c
 - Important business logic keeps a stable **mutation score**.
 - **Integration tests for each outbound adapter** (DB, HTTP, message broker).
 - Track **escaped-bug rate** and **flaky-test rate**.
-
-## Summary
-
-- Coverage measures executed lines, not assertions.
-- Learn from escaped bugs: logic or integration.
-- Mutation testing finds missing assertions.
-- Goals: reproducing tests, mutation score, adapter integration tests.
 
 ## Follow-up questions
 

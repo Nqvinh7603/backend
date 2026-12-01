@@ -11,7 +11,20 @@ related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window
 
 ## Short answer
 
-A **subquery** is a `SELECT` inside another SQL statement, in `WHERE`, `FROM`, `SELECT` or `HAVING`. By **result shape** there are four kinds: **scalar** (one value), **row** (one row), **column** (one column, many rows), **table** (many rows and columns). A **correlated subquery** **references columns of the outer query**, so logically it runs again for every outer row; a regular subquery runs on its own.
+A **subquery** is a `SELECT` nested inside another SQL statement; by **result shape** there are four kinds: **scalar**, **row**, **column**, **table**. A **correlated subquery** **references a column of the outer query**, so logically it reruns for each outer row; a plain subquery runs independently.
+
+```mermaid
+flowchart TD
+  Q["Outer query"] -->|"plain subquery"| I["Runs once<br/>independently"]
+  Q -->|"correlated"| C["Uses outer columns<br/>logically per row"]
+  C --> F["Planner often<br/>flattens into a join"]
+```
+
+**3 points to say:**
+
+1. A subquery is a **nested `SELECT`**; four kinds by result: **scalar, row, column, table**.
+2. **Correlated** uses outer columns and logically **reruns for every outer row**.
+3. The planner often **flattens** it into a join; alternatives are **window functions** or **`LATERAL`**.
 
 ## 1. What do the four kinds look like?
 
@@ -54,13 +67,6 @@ SELECT name, salary FROM (
 ```
 
 When the subquery must return several columns, or a "top N" per outer row, use `LATERAL` (PostgreSQL, MySQL 8.0.14+).
-
-## Summary
-
-- A subquery is a `SELECT` nested in another statement.
-- Four kinds by result: scalar, row, column, table.
-- A correlated subquery uses outer columns and logically runs per row.
-- Planners usually flatten it; window functions or `LATERAL` are alternatives.
 
 ## Follow-up questions
 

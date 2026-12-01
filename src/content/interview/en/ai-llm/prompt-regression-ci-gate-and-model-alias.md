@@ -11,7 +11,21 @@ related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-s
 
 ## Short answer
 
-Check **`gen_ai.response.model`** in the traces first: if it changed to a newer dated version, the config calls the model **through an alias** and the provider moved the alias. Immediately: **pin back to a specific dated version**. Long term: **always pin models**, make model upgrades **a PR that runs the full golden set**, gate merges **against the baseline per slice**, and **alert when the returned model differs from what's expected**.
+Check **`gen_ai.response.model`** in the traces first: a switch to a newer dated version means the config calls the model **through an alias** and the provider moved it. The immediate fix is **pinning the dated version again**.
+
+```mermaid
+flowchart TD
+  A["One slice drops,<br/>repo unchanged"] --> B["Check gen_ai.response.model"]
+  B -->|"newer dated version"| C["The alias moved"]
+  C --> D["Pin the dated version"]
+  D --> E["Upgrade models via PR<br/>running the golden set"]
+```
+
+**3 points to say:**
+
+1. Aliases like `-latest` **move to new versions on the provider's schedule**: that's **a deploy you didn't make**; always pin, and alert when the returned model isn't the expected one.
+2. The merge gate **compares to the baseline per slice** ("no slice drops more than 3 points, total doesn't drop"), not an absolute 95% threshold.
+3. Reduce noise: run cases near the threshold **2–3 times and take the majority**, evaluate at **the same `temperature`** as production.
 
 ## 1. Why suspect an alias?
 
@@ -33,13 +47,6 @@ Blocking rule: **"no slice drops more than 3 points and the total doesn't drop"*
 - Run each case **2–3 times and take the majority** when close to the threshold.
 - Evaluate at **the same `temperature`** as production.
 - Cost: 200 cases × 2 calls × 3 runs ≈ **1,200 calls** per run, cheap enough for nightly.
-
-## Summary
-
-- Quality dropped with no repo change: check `gen_ai.response.model`.
-- Always pin dated models; upgrade models via a PR with the golden set.
-- Gate against the baseline per slice, not an absolute threshold.
-- Repeat borderline cases, same temperature as production.
 
 ## Follow-up questions
 

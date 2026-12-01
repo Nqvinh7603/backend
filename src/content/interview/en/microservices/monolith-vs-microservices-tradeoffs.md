@@ -11,7 +11,22 @@ related: [microservice-boundaries-database-per-service, strangler-fig-monolith-m
 
 ## Short answer
 
-A **monolith** is one application deployed as a unit, using method calls and a shared transaction. **Microservices** split the system into small services that **deploy independently**, each **owning its data**, calling each other over the network. Split when **several teams need independent deploys** or parts **need different scaling**, not because it's "more modern".
+A **monolith** deploys as one unit, calls are method calls, one shared transaction; **microservices** split into **independently deployed** services, each **owning its data**, calling each other over the network. Split when **many teams need independent deploys** or parts **need to scale differently**, not because it's "more modern".
+
+```mermaid
+flowchart TD
+  S["New project"] --> M["Modular monolith"]
+  M --> Q["Measurable reason to split?"]
+  Q -->|"teams wait on deploys"| T["Split along team lines"]
+  Q -->|"one part's load differs"| X["Split it, scale separately"]
+  Q -->|"not measured yet"| O["Measure, optimize first"]
+```
+
+**3 points to say:**
+
+1. Microservices trade **complexity in code** for **distributed complexity**: slow and failing networks, lagging data, debugging across services.
+2. The reason to split is **organizational** first (Conway's law, many teams), then **different scaling**; start with a **modular monolith**.
+3. Avoid a **distributed monolith**: having to **deploy several services together** is the clearest sign.
 
 ## 1. How do they differ?
 
@@ -54,13 +69,6 @@ Fix: **merge** services that always change together, move communication to **eve
 | Many teams editing one codebase, waiting on each other to deploy | Split along team boundaries |
 | One part has very different load (on sale days only order and payment are hot) | Split that part, scale it alone |
 | The monolith is slow but the bottleneck isn't measured | Measure and optimize first, don't split yet |
-
-## Summary
-
-- Microservices are more an organisational choice than a technical one.
-- You trade in-code simplicity for distributed complexity.
-- Start with a modular monolith; split when numbers justify it.
-- Avoid the distributed monolith: having to deploy together is the clearest sign.
 
 ## Follow-up questions
 

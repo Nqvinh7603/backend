@@ -11,7 +11,21 @@ related: [load-stress-soak-test-types, p99-latency-vs-average]
 
 ## Trả lời ngắn
 
-CPU thấp mà throughput đứng yên nghĩa là request đang **chờ** chứ không phải đang tính. Kiểm theo thứ tự: **bộ tạo tải** có phải nút thắt không, rồi tìm **tài nguyên có hàng đợi tăng**: connection pool DB, pool HTTP client, thread pool server, lock, hoặc service phía sau chậm. **Định luật Little** khoanh vùng nhanh: số request đang xử lý = throughput × latency, so với kích thước từng pool.
+CPU thấp mà throughput đứng yên nghĩa là request đang **chờ** chứ không phải đang tính. Loại trừ **bộ tạo tải** trước, rồi dùng **định luật Little** để tìm **tài nguyên có hàng đợi tăng**.
+
+```mermaid
+flowchart TD
+  S["800 req/s, CPU 40%"] --> G["Bộ tạo tải là nút thắt?"]
+  G -->|"không"| L["Little: đồng thời =<br/>throughput × latency"]
+  L --> P["So với kích thước pool"]
+  P --> Q["Hàng đợi tăng ở đâu?"]
+```
+
+**3 ý phải nói:**
+
+1. CPU thấp, throughput phẳng: request **đang chờ**; **loại trừ bộ tạo tải** trước.
+2. **Định luật Little**: request đồng thời = throughput × latency, **so với kích thước từng pool**.
+3. Tìm hàng đợi: **connection pool DB**, pool HTTP client, thread pool server, lock, service phía sau, throttling.
 
 ## 1. Bước đầu loại trừ gì?
 
@@ -34,13 +48,6 @@ CPU thấp mà throughput đứng yên nghĩa là request đang **chờ** chứ 
 - Tăng pool **chỉ khi tài nguyên phía sau còn dư**.
 - Hiệu quả hơn: **giảm thời gian giữ tài nguyên** (query nhanh hơn, không gọi HTTP trong transaction), thêm timeout, cache, hoặc chuyển I/O sang virtual thread.
 - **Mỗi lần chỉ đổi một biến**, đo lại.
-
-## Tóm tắt
-
-- CPU thấp, throughput phẳng: request đang chờ.
-- Loại trừ bộ tạo tải trước.
-- Định luật Little: đồng thời = throughput × latency, so với pool.
-- Tìm hàng đợi: pool, lock, phía sau, throttling.
 
 ## Câu hỏi nối tiếp
 

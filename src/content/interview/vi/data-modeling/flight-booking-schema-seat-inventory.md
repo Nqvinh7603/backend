@@ -11,7 +11,21 @@ related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship
 
 ## Trả lời ngắn
 
-Bảng lõi: `airport` (khoá IATA), `flight` (id tự tăng, hai FK tới sân bay, giờ lưu `timestamptz`), `booking`, `passenger`, `booking_passenger`. **Tồn ghế** có hai cách: **bộ đếm theo hạng** (đơn giản, overbook được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được, không overbook). Hãng bay thường **kết hợp**: bán theo bộ đếm, chọn ghế lúc check-in.
+Tồn ghế có hai cách: **bộ đếm theo hạng** (overbook được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được, không overbook). Hãng bay thường **kết hợp**: bán theo bộ đếm, chọn ghế lúc check-in.
+
+```mermaid
+flowchart TD
+  S["Khách tìm chuyến"] -->|"index: from, to, giờ"| F["flight"]
+  F --> B["Bán theo bộ đếm hạng"]
+  B -->|"booked + q <= sell_limit"| OK["booking"]
+  OK --> C["Check-in:<br/>gán ghế cụ thể"]
+```
+
+**3 ý phải nói:**
+
+1. **Bộ đếm theo hạng** để bán, **ghế cụ thể** lúc check-in; overbook bằng `sell_limit` lớn hơn số ghế thật.
+2. Điều kiện **`booked + q <= sell_limit`** nằm ngay trong `UPDATE`, không kiểm trước ở Java.
+3. Giờ bay lưu **instant** (`timestamptz`), zone ở bảng sân bay; index tìm chuyến: **hai cột bằng trước, giờ khởi hành sau**.
 
 ## 1. Hai cách giữ tồn ghế khác nhau ra sao?
 
@@ -47,13 +61,6 @@ Chuyến bay nối **hai múi giờ**. Lưu giờ địa phương không kèm m�
 ## 4. Index tìm chuyến là gì?
 
 `(departure_airport, arrival_airport, departure_time)`: **hai cột so sánh bằng trước, cột khoảng thời gian cuối**. Kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật.
-
-## Tóm tắt
-
-- Bộ đếm theo hạng để bán, ghế cụ thể lúc check-in.
-- Điều kiện `booked + q <= sell_limit` nằm ngay trong `UPDATE`.
-- Giờ bay lưu instant; zone ở bảng sân bay.
-- Index: hai cột bằng trước, giờ khởi hành sau.
 
 ## Câu hỏi nối tiếp
 

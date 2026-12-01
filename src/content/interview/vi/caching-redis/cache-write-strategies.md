@@ -11,7 +11,22 @@ related: [cache-aside-pattern, cache-invalidation-delete-vs-update, redis-counte
 
 ## Trả lời ngắn
 
-**Read-through**: cache tự nạp từ DB khi miss, ứng dụng chỉ nói chuyện với cache. **Write-through**: ghi cache và DB **đồng bộ**, xong cả hai mới trả về. **Write-back** (write-behind): **chỉ ghi cache**, DB cập nhật bất đồng bộ theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**, để lần đọc sau nạp lại.
+**Read-through**: cache tự nạp từ DB khi miss. **Write-through**: ghi cache và DB **đồng bộ**. **Write-back**: **chỉ ghi cache**, DB cập nhật theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**.
+
+```mermaid
+flowchart TD
+  Q{"Ghi quá nhiều,<br/>chịu mất một ít?"} -->|"có"| WB["Write-back"]
+  Q -->|"không"| R{"Đọc lại ngay sau ghi?"}
+  R -->|"luôn luôn"| WT["Write-through"]
+  R -->|"hiếm khi"| WA["Write-around"]
+  R -->|"thỉnh thoảng, mặc định"| CA["Cache-aside, xoá key"]
+```
+
+**3 ý phải nói:**
+
+1. **Write-through** ghi cả hai đồng bộ, cache luôn mới nhưng **latency ghi cao**; **write-around** bỏ qua cache, đọc ngay sau ghi sẽ miss.
+2. **Write-back** gộp ghi thành lô (bộ đếm like/view, analytics) nhưng **có thể mất dữ liệu** khi cache chết trước lúc flush.
+3. Với Redis, mặc định là **cache-aside**; chọn chiến lược theo **tỉ lệ đọc/ghi** và **mức chịu mất dữ liệu**.
 
 ## 1. So sánh các chiến lược?
 
@@ -38,14 +53,6 @@ Khi lượng ghi **quá lớn để DB chịu từng lần**: bộ đếm like/v
 ## 4. Write-through có làm cache và DB luôn khớp?
 
 **Không.** Ghi DB thành công mà ghi cache lỗi (hoặc ngược lại) thì vẫn lệch: hai lần ghi không nằm trong một transaction. Vì vậy nhiều đội chọn **cache-aside + xoá key + TTL** làm mặc định.
-
-## Tóm tắt
-
-- Read-through: cache tự nạp. Write-through: ghi cả hai đồng bộ.
-- Write-back: chỉ ghi cache, flush theo lô; có thể mất dữ liệu.
-- Write-around: bỏ qua cache khi ghi.
-- Với Redis, mặc định là cache-aside.
-- Chọn theo tỉ lệ đọc/ghi và mức chịu mất dữ liệu.
 
 ## Câu hỏi nối tiếp
 

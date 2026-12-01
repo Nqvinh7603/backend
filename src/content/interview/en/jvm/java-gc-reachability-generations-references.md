@@ -11,7 +11,21 @@ related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runt
 
 ## Short answer
 
-Java doesn't count references (reference counting can't handle cycles); it uses **reachability**: the GC starts from **GC roots**, marks every object it can reach, and **everything else is garbage**. The heap is split into **young/old** because **most objects die very young**: the young generation is collected often and cheaply, the old one rarely. Besides strong references there are **soft, weak and phantom** references that let the GC reclaim objects at different levels.
+Java doesn't count references; it uses **reachability**: starting from **GC roots**, it marks every reachable object, and **the rest is garbage**. The heap is split into **young/old** because **most objects die young**; besides strong there are **soft, weak, phantom** references.
+
+```mermaid
+flowchart TD
+  R["GC roots<br/>local vars, statics"] --> A["A: alive"]
+  A --> B["B: alive"]
+  C["C: garbage"] -->|"points to"| D["D: garbage"]
+  D -->|"reference cycle"| C
+```
+
+**3 points to say:**
+
+1. Garbage = **not reachable from GC roots**, even when objects **reference each other in a cycle**.
+2. **Young** is collected often and cheaply because **most objects die young**; old rarely; a **full GC** signals trouble.
+3. **Soft**: freed when memory runs low; **weak**: at the next GC; **phantom**: resource cleanup; `ThreadLocal` in a pool still leaks despite weak keys, so call **`remove()`**.
 
 ## 1. What are GC roots?
 
@@ -48,13 +62,6 @@ So minor GCs needn't scan the old generation, the JVM uses a **card table / reme
 - **Values are strong**: if a value refers back to its key, the entry is never removed.
 - **Cached keys** (`String` literals, small `Integer`s) are never reclaimed.
 - **Not thread-safe**.
-
-## Summary
-
-- Garbage = unreachable from GC roots.
-- Young collected often and cheaply; old rarely; a full GC signals trouble.
-- Soft: near out-of-memory; weak: next GC; phantom: resource cleanup.
-- `ThreadLocal` in a pool still leaks despite weak keys: call `remove()`.
 
 ## Follow-up questions
 

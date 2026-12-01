@@ -11,7 +11,21 @@ related: [cache-penetration-bloom-filter, redis-ttl-expiration-eviction, multi-l
 
 ## Short answer
 
-**Avalanche**: lots of keys expire at the same time, or the whole cache cluster dies, and all the load falls on the DB. **Breakdown** (also called a stampede): **one very hot key** expires, and thousands of requests miss at once and all go to reload it. Fix them with **TTL jitter**, **letting only one request reload**, and a **circuit breaker** when the cache is down.
+**Avalanche**: a great many keys expire at the same moment, or the whole cache cluster goes down, and all the load hits the DB. **Breakdown** (stampede): **one extremely hot key** expires and thousands of requests miss together and all go to reload it.
+
+```mermaid
+flowchart TD
+  M["Misses flood the DB"] --> Q{"What caused it?"}
+  Q -->|"many keys expire together"| A["TTL with jitter"]
+  Q -->|"one hot key expires"| B["Only one request reloads"]
+  Q -->|"whole cache cluster down"| C["Circuit breaker, serve stale"]
+```
+
+**3 points to say:**
+
+1. **TTL = base + random** (e.g. 600 s ± 10%) so keys don't **all expire together** after a deploy or warm-up.
+2. Hot key: **only one request reloads** (single-flight or a `SET NX PX` lock); the rest wait or get the stale copy.
+3. Cache down: **circuit breaker**, bulkhead, serve stale data, prioritize critical flows; different from **penetration** (asking for keys that don't exist).
 
 ## 1. How do the three concepts differ?
 
@@ -51,13 +65,6 @@ SET lock:product:42 <token> NX PX 3000   # only one instance may reload
 4. **Prioritize critical flows** such as payments.
 
 The goal is **controlled degradation**: shedding load on purpose is better than letting the DB go down too.
-
-## Summary
-
-- Avalanche: many keys expire together or the cache dies. Breakdown: one hot key expires. Penetration: keys that don't exist.
-- Add jitter to TTLs so keys don't expire together.
-- Hot key: only one request reloads (single-flight or an `NX PX` lock).
-- Cache down: circuit breaker, bulkhead, stale data, prioritize critical flows.
 
 ## Follow-up questions
 

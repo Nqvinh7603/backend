@@ -11,7 +11,21 @@ related: [blue-green-vs-canary-deployment, zero-downtime-rolling-update-graceful
 
 ## Trả lời ngắn
 
-Dùng **expand/contract** qua nhiều release để schema luôn **tương thích với cả code cũ và mới**, vì lúc rolling cả hai cùng chạy trên một DB. Migration chạy **một lần, trước khi code mới nhận traffic**, tốt nhất là một Job/bước pipeline riêng. Rollback là deploy lại image cũ; DB giữ nguyên; migration sai thì sửa bằng **migration mới** (roll forward).
+Dùng **expand/contract** qua nhiều release để schema luôn **tương thích với cả code cũ và mới**, vì lúc rolling cả hai cùng chạy trên một DB. Migration chạy **một lần, trước khi code mới nhận traffic**; sai thì **roll forward** bằng migration mới.
+
+```mermaid
+flowchart TD
+  E["Expand: thêm cột mới<br/>ghi cả hai"] --> B["Backfill theo lô"]
+  B --> R["Chuyển đọc sang cột mới"]
+  R --> S["Ngừng ghi cột cũ"]
+  S --> C["Contract: xoá cột cũ"]
+```
+
+**3 ý phải nói:**
+
+1. **Expand → backfill → chuyển đọc → ngừng ghi cũ → contract**, mỗi bước là **một release** rollback được.
+2. Migration chạy ở **Job/bước pipeline riêng**, đúng một lần, trước traffic; online thì `CREATE INDEX CONCURRENTLY`, `lock_timeout`.
+3. Rollback deploy **không rollback DB**: deploy lại image cũ, còn migration sai thì sửa bằng **migration mới**.
 
 ## 1. Đổi tên cột `name` → `full_name` thế nào?
 
@@ -40,13 +54,6 @@ Mỗi bước là **một release riêng** có thể rollback.
 
 - Flyway Community **không có undo**; undo dữ liệu đã ghi gần như luôn rủi ro hơn **forward fix**.
 - Lỗi logic: **tắt feature flag trước**, rollback code sau.
-
-## Tóm tắt
-
-- Expand → backfill → chuyển đọc → ngừng ghi cũ → contract.
-- Migration chạy một lần, trước traffic, ở Job riêng.
-- Online: index concurrently, lock_timeout, công cụ online cho MySQL.
-- Roll forward, không undo.
 
 ## Câu hỏi nối tiếp
 

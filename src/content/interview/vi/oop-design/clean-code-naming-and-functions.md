@@ -11,7 +11,21 @@ related: [code-complexity-and-dry, clean-exception-handling-business-errors, ref
 
 ## Trả lời ngắn
 
-**Clean code** là code **người khác đọc hiểu và sửa an toàn nhanh**. Code được đọc nhiều gấp nhiều lần được viết, nên chi phí bảo trì là chi phí chính. Thói quen cốt lõi: **tên nói rõ ý định**, **hàm làm một việc ở một mức trừu tượng**, **guard clause thay vì lồng `if`**, **tách command khỏi query**, và **comment giải thích vì sao**, không lặp lại làm gì.
+**Clean code** là code **người khác đọc hiểu và sửa an toàn, nhanh**. Code được đọc nhiều hơn viết, nên thói quen cốt lõi là **tên rõ ý định**, **hàm làm một việc**, **guard clause** và **comment nói vì sao**.
+
+```mermaid
+flowchart TD
+  N["Tên nói rõ ý định?"] --> F["Hàm làm một việc?"]
+  F --> G["Guard clause, không lồng if?"]
+  G --> C["Command hoặc query?"]
+  C --> W["Comment nói vì sao?"]
+```
+
+**3 ý phải nói:**
+
+1. Clean code = **đọc hiểu và sửa an toàn, nhanh**; chi phí bảo trì là chi phí chính.
+2. **Tên theo nghiệp vụ**, có đơn vị (`timeoutMs`), boolean như câu hỏi; **guard clause** giữ happy path phẳng.
+3. Một hàm là **command hoặc query**, không cả hai; **comment giải thích vì sao**, không lặp lại code làm gì.
 
 ## 1. Đặt tên thế nào?
 
@@ -47,14 +61,6 @@ Ngoại lệ chấp nhận được khi tách ra gây race: `Queue.poll()`, `Ato
 | Javadoc cho API công khai, `TODO` có ticket | Comment lỗi thời (tệ hơn không có) |
 
 Trước khi comment, thử **đổi tên hoặc tách hàm** để code tự nói.
-
-## Tóm tắt
-
-- Clean code = dễ đọc, sửa an toàn, nhanh.
-- Tên theo nghiệp vụ, có đơn vị; boolean như câu hỏi.
-- Guard clause cho happy path phẳng.
-- Command hoặc query, không cả hai.
-- Comment nói vì sao.
 
 ## Câu hỏi nối tiếp
 

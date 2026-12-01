@@ -11,7 +11,21 @@ related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer,
 
 ## Short answer
 
-I focus on what **happy-path tests don't catch**: concurrency, failures when a dependency is slow or down, security, performance with real data, **backward compatibility**, and **whether it's debuggable at 3 a.m.**. Formatting is CI's job. I read **design first, details later**, so I don't write 20 comments on variable names for a PR heading the wrong way.
+I look for what **happy-path tests don't catch**: concurrency, failures when a dependency is slow or down, security, performance with real data, **backward compatibility** and **debuggability at 3 a.m.** I read **design first, details later**; formatting is CI's job.
+
+```mermaid
+flowchart TD
+  I["Read description, tests: intent"] --> D{"Design direction right?"}
+  D -->|"No"| T["Discuss direction first"]
+  D -->|"Yes"| R["Hunt risks tests miss"]
+  R --> C["Comment: issue, impact, suggestion"]
+```
+
+**3 points to say:**
+
+1. Look for what the **happy path misses**: concurrency, external failures, security, performance, **backward compatibility**, operations.
+2. Read **intent and design first, details later**, so you don't write 20 variable-name comments on a PR heading the wrong way.
+3. A comment states **issue, impact, suggestion**; leave formatting to **CI**; for bugs outside the PR's scope, **open a ticket**.
 
 ## 1. In what order do you read?
 
@@ -44,13 +58,6 @@ State **the problem, the impact, a suggestion**, not just "this is wrong":
 - Don't make the author fix it in this PR.
 - **Serious** (security, data loss): tell the owner right away, high-priority ticket.
 - Not serious: create a ticket and leave an FYI comment.
-
-## Summary
-
-- Look for what happy-path tests miss: concurrency, external failures, security, performance, compatibility.
-- Read intent and design first, details after.
-- Comments: problem, impact, suggestion.
-- Formatting is CI's job; out-of-scope bugs become tickets.
 
 ## Follow-up questions
 

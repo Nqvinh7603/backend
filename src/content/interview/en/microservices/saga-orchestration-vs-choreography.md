@@ -11,7 +11,21 @@ related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-c
 
 ## Short answer
 
-A **saga** splits a cross-service transaction into **a chain of local transactions**; if a step fails, **compensations** run for the steps already done. **Choreography**: services react to each other's events, fine for a few linear steps. **Orchestration**: an orchestrator (usually a workflow engine like Temporal or Camunda) commands each step, fine for many steps with branches, timeouts and audit needs. Compensation **is not rollback**.
+A **saga** splits a cross-service transaction into a **chain of local transactions**; when a step fails, **compensations** run for the steps already done. **Choreography** (services listen to each other's events) suits short flows; **orchestration** (Temporal, Camunda commanding each step) suits long flows with branches that need audit.
+
+```mermaid
+flowchart TD
+  R["ReserveSeat"] --> P["ChargePayment: pivot"]
+  P -->|"fails"| B["Compensate: Release seat"]
+  P -->|"succeeds"| I["IssueTicket: retry until done"]
+  I --> E["SendEmail: retry"]
+```
+
+**3 points to say:**
+
+1. Saga = **chain of local transactions + compensations**; **choreography** for a few linear steps, **orchestration** for long flows with branches and timeouts.
+2. **Compensation is not rollback**: it is a new business transaction (`RefundPayment`) that must be **retryable and idempotent**; some things can't be undone.
+3. **Pivot transaction**: every step before the pivot must be **compensable**, every step after it **retryable** until it succeeds.
 
 ## 1. How do they compare?
 
@@ -43,13 +57,6 @@ ReserveSeat (comp: Release) → ChargePayment [pivot] → IssueTicket (retry) �
 ```
 
 Make the failure-prone step (payment) the pivot; push irreversible steps (partner calls, email) and value-adding steps (awarding points) after it.
-
-## Summary
-
-- Saga = local transactions + compensations.
-- Choreography for short flows; orchestration for long, branching, auditable ones.
-- Compensation is a new business step and must be idempotent.
-- Compensable before the pivot, retryable after it.
 
 ## Follow-up questions
 

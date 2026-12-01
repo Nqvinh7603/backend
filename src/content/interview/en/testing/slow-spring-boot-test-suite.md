@@ -11,7 +11,22 @@ related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]
 
 ## Short answer
 
-**Measure before fixing**: how many Spring contexts get created and why, and which test classes take the most time. The most common cause is a **broken context cache**: every distinct combination of `@MockitoBean`s, properties and profiles creates a new context, plus `@DirtiesContext`. Consolidate configuration so classes share contexts, **share Testcontainers containers**, **push logic down into unit tests**, and **run in parallel** on CI.
+**Measure before fixing**: how many Spring contexts are created and why, which classes are slowest. The usual culprit is a **broken context cache**; fix it by consolidating config, **sharing containers**, **pushing logic down to unit tests** and **running in parallel**.
+
+```mermaid
+flowchart TD
+  M["Count contexts<br/>and slowest classes"] --> C["Context cache broken?"]
+  C -->|"different @MockitoBean, profiles"| G["Shared meta-annotation<br/>drop @DirtiesContext"]
+  G --> T["Share one container"]
+  T --> U["Logic into unit tests"]
+  U --> P["Run in parallel on CI"]
+```
+
+**3 points to say:**
+
+1. **Measure first**: number of contexts created and which test classes take the most time.
+2. Every distinct combination of `@MockitoBean`, properties and profiles creates a **new context**; consolidate with a **shared meta-annotation** and drop **`@DirtiesContext`**.
+3. A **singleton container** for Testcontainers, logic pushed into **unit tests**, integration tests **run in parallel**.
 
 ## 1. How do you measure?
 
@@ -39,13 +54,6 @@ public @interface IntegrationTest {}   // every class shares one context
 - **A time budget** for the pipeline.
 - **Track the context count** in CI.
 - **Review test annotations** in code review.
-
-## Summary
-
-- Measure the context count and slowest classes first.
-- A broken context cache is the main culprit.
-- A shared meta-annotation, no `@DirtiesContext`, singleton containers.
-- Logic in unit tests; integration tests in parallel.
 
 ## Follow-up questions
 

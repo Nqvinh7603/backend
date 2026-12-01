@@ -11,7 +11,22 @@ related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-fa
 
 ## Short answer
 
-**TIME_WAIT** is the state the side that **actively closes** a TCP connection must hold for about **2×MSL** (fixed at 60 seconds on Linux), so late packets don't leak into a new connection with the same 4-tuple. It becomes a problem when a client **keeps opening and closing** connections to the same destination: ephemeral ports run out with `Cannot assign requested address`. **"Connection reset by peer"** means the other side sent an **RST**: typically a request sent on a keep-alive connection the server/LB already closed as idle, a server crash/restart, or a proxy cutting the connection.
+**TIME_WAIT** is the state the **side that closes first** holds for about **2×MSL** (fixed at 60 seconds on Linux) so late packets don't leak into a new connection; opening and closing constantly to the same destination **exhausts ephemeral ports**. **"Connection reset by peer"** means the other side sent an **RST**, most often because a request went out on a keep-alive connection already closed for being idle.
+
+```mermaid
+flowchart TD
+  A["side that closes first"] --> T["TIME_WAIT 60s"]
+  T -->|"constant open, close"| P["ephemeral ports exhausted"]
+  P --> F["fix: pool, keep-alive"]
+  K["idle keep-alive<br/>closed by server or LB"] -->|"client sends again"| R["RST: reset by peer"]
+  R --> I["fix: client idle shortest"]
+```
+
+**3 points to say:**
+
+1. TIME_WAIT is **correct TCP behavior**; port exhaustion (`Cannot assign requested address`) is fixed by **reusing connections**, not kernel tuning.
+2. Reset by peer comes from an **idle keep-alive being closed**, a server restart/crash, or a proxy/firewall cutting the connection.
+3. Order idle timeouts **client < server < LB**; never use `tcp_tw_recycle` (removed from Linux).
 
 ## 1. How does TIME_WAIT exhaust ports?
 
@@ -36,13 +51,6 @@ related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-fa
 | Server closes early on oversized bodies | Large uploads | Explicit size limits, return `413` |
 
 **Debug**: line up timestamps with deploys/GC, `tcpdump` to see who sent the RST, compare idle timeouts along the path (app server, LB, NAT).
-
-## Summary
-
-- TIME_WAIT: the active closer holds it 60s; it's correct TCP behavior.
-- Port exhaustion comes from constant open/close; fix it by reusing connections.
-- Reset by peer: the other side sent an RST, most often an idle keep-alive that was closed.
-- Idle timeouts: client < server < LB.
 
 ## Follow-up questions
 

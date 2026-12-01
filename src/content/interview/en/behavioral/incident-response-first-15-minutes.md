@@ -11,7 +11,21 @@ related: [blameless-postmortem-action-items, deadline-pressure-estimate-communic
 
 ## Short answer
 
-The priority is **reducing impact**, not finding the root cause yet. Confirm the scope, open an incident channel and name an **incident commander**, ask "**what just changed?**", and if something changed recently, **roll back first and investigate later**, while updating stakeholders on a fixed cadence.
+The priority is **reducing impact**, not finding the root cause yet: confirm the scope, open an incident channel with an **incident commander**, ask "**what just changed?**", and if something changed recently, **roll back first and investigate later**, while updating stakeholders on a fixed cadence.
+
+```mermaid
+flowchart TD
+  A["Min 0–3: confirm, declare"] --> R["Min 3–5: IC, debugger"]
+  R --> C["Min 5–10: what just changed?"]
+  C -->|"recent deploy"| B["Roll back"]
+  B --> V["Min 10–15: check metrics, report"]
+```
+
+**3 points to say:**
+
+1. **Restore service first, understand the cause later**; declare the incident and open a dedicated channel.
+2. **The IC coordinates and doesn't debug**; ask "what just changed?", default to **rollback** when safe (no backward-incompatible migration).
+3. Verify the mitigation **on metrics** (5xx rate, latency); update **on a fixed cadence**: what's affected, what we're doing, when the next update comes.
 
 ## 1. Minutes 0–3: confirm and declare the incident
 
@@ -43,13 +57,6 @@ The priority is **reducing impact**, not finding the root cause yet. Confirm the
 ## 5. Sample answer (one minute out loud)
 
 > "First I confirm the scope on the dashboard, declare an incident and open a dedicated channel. I take the incident commander role and hand debugging to a teammate. I see a deploy 15 minutes ago, so I roll back right away because it's the most obvious suspect; the root cause goes to the postmortem. Once the 5xx rate is back to normal, I update stakeholders and set the time of the next update."
-
-## Summary
-
-- Restore the service first, understand the cause later.
-- Declare an incident, open a dedicated channel, have an IC who doesn't debug.
-- Ask "what just changed"; default to rolling back if it's safe.
-- Verify the mitigation on metrics, update stakeholders on a fixed cadence.
 
 ## Follow-up questions
 

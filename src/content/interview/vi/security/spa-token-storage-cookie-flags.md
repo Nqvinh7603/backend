@@ -11,7 +11,21 @@ related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-wh
 
 ## Trả lời ngắn
 
-An toàn nhất là **không để token trong JavaScript**: dùng pattern **BFF** (Backend for Frontend), backend giữ token, browser chỉ có session cookie **`HttpOnly; Secure; SameSite=Lax`**. Nếu SPA buộc phải giữ token: **access token ngắn hạn trong bộ nhớ** (biến JS), **refresh token trong cookie `HttpOnly`** có `Path` hẹp. **`localStorage`** tiện nhưng **bất kỳ XSS nào cũng đọc được token**.
+An toàn nhất là **token không vào JavaScript**: dùng **BFF**, browser chỉ có session cookie **`HttpOnly; Secure; SameSite=Lax`**. SPA buộc phải tự giữ token thì **access token trong bộ nhớ**, **refresh token trong cookie `HttpOnly`** có `Path` hẹp; **`localStorage`** thì bất kỳ XSS nào cũng đọc được.
+
+```mermaid
+flowchart TD
+  Q{"Dựng được BFF?"} -->|"có"| B["BFF giữ token<br/>browser: session cookie"]
+  Q -->|"không"| A["Access token<br/>trong biến JS"]
+  A --> R["Refresh token: cookie HttpOnly<br/>Path=/auth/refresh"]
+  X["localStorage"] -->|"tránh"| L["XSS đọc được, lộ lâu"]
+```
+
+**3 ý phải nói:**
+
+1. **BFF** là tốt nhất: backend giữ token, JS không bao giờ thấy token.
+2. Cờ cookie: **`HttpOnly`** (JS không đọc), **`Secure`**, **`SameSite=Lax`** (giảm CSRF), tiền tố **`__Host-`** (host-only, `Path=/`).
+3. **`HttpOnly` không chặn được XSS**: script vẫn gửi request thay user, chỉ không **lấy trộm** được cookie.
 
 ## 1. Các cờ cookie làm gì?
 
@@ -43,13 +57,6 @@ response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
 ## 3. `HttpOnly` có chặn được XSS không?
 
 **Không.** Có XSS thì kẻ tấn công **vẫn gọi API thay người dùng** dù không lấy được token. `HttpOnly` chỉ giảm thiệt hại: token không bị mang đi dùng chỗ khác.
-
-## Tóm tắt
-
-- Tốt nhất: BFF, token không vào JS.
-- Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, tiền tố `__Host-`.
-- SPA tự giữ token: access token trong bộ nhớ, refresh token trong cookie `HttpOnly`.
-- `localStorage` lộ token khi có XSS.
 
 ## Câu hỏi nối tiếp
 

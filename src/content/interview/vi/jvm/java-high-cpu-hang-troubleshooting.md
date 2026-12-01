@@ -11,7 +11,22 @@ related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-t
 
 ## Trả lời ngắn
 
-Trước tiên **giảm tác động**: rút instance khỏi load balancer, **giữ lại một instance lỗi** để điều tra thay vì restart hết. Rồi **thu bằng chứng trước khi mất**: GC log, vài thread dump cách nhau 5–10 giây, CPU theo từng thread. Phân loại: CPU cao do **GC** hay do **code ứng dụng**; treo mà CPU thấp thường là **thread bị block** (deadlock, cạn connection pool, chờ downstream không timeout).
+Trước tiên **giảm tác động** và **giữ lại một instance lỗi**, rồi **thu bằng chứng trước khi mất**: GC log, vài thread dump cách nhau 5–10 giây, CPU theo từng thread. Phân loại: CPU cao do **GC** hay **code**; treo mà CPU thấp thường là **thread bị block**.
+
+```mermaid
+flowchart TD
+  S["CPU 100% hoặc treo"] --> K["Rút khỏi LB<br/>giữ một instance lỗi"]
+  K --> E["Thu GC log,<br/>vài thread dump"]
+  E --> Q{"CPU cao?"}
+  Q -->|"Có"| T["top -H, TID hex<br/>GC hay code?"]
+  Q -->|"Thấp, treo"| B["Tìm BLOCKED,<br/>pool cạn, thiếu timeout"]
+```
+
+**3 ý phải nói:**
+
+1. **Giảm tác động**, **giữ một instance lỗi**, lấy bằng chứng trước khi restart.
+2. CPU cao: **`top -H`** → TID hex → **thread dump**; phân biệt **GC** hay **code**; profile bằng **async-profiler/JFR**.
+3. Treo mà CPU thấp: tìm **`BLOCKED`**, **pool cạn**, socket **không timeout**; sửa gốc bằng timeout, bulkhead, circuit breaker.
 
 ## 1. CPU 100% thì làm gì?
 
@@ -37,13 +52,6 @@ Trước tiên **giảm tác động**: rút instance khỏi load balancer, **gi
 | Tomcat hết worker thread | request mới xếp hàng, health check cũng chết |
 
 **Sửa gốc**: timeout cho mọi lời gọi mạng, bulkhead (pool riêng) cho từng downstream, circuit breaker.
-
-## Tóm tắt
-
-- Giảm tác động, giữ một instance lỗi, lấy bằng chứng trước.
-- CPU cao: `top -H` → hex TID → thread dump; GC hay code?
-- Treo CPU thấp: tìm `BLOCKED`, pool cạn, socket không timeout.
-- Profile bằng async-profiler/JFR; sửa gốc bằng timeout, bulkhead, circuit breaker.
 
 ## Câu hỏi nối tiếp
 

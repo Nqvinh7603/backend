@@ -11,7 +11,21 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]
 
 ## Trả lời ngắn
 
-**`ddl-auto=update`** để Hibernate tự so entity với schema rồi chạy `ALTER`: không xoá cột, không đổi tên, không migrate dữ liệu, không lịch sử, không review được. Production dùng **`validate`** hoặc `none`; schema đi qua công cụ **migration có version** như **Flyway** hoặc **Liquibase**, chạy trong pipeline và được review như code.
+**`ddl-auto=update`** tự chạy `ALTER` theo entity nhưng không xoá cột, không đổi tên, không migrate dữ liệu, không lịch sử, không review được. Production dùng **`validate`** hoặc `none`; schema đi qua **migration có version** như **Flyway** hoặc **Liquibase**.
+
+```mermaid
+flowchart TD
+  W["viết file migration<br/>có version"] --> R["review trong PR"]
+  R --> P["pipeline chạy Flyway"]
+  P --> S["schema lên version mới"]
+  S --> V["app khởi động<br/>ddl-auto=validate"]
+```
+
+**3 ý phải nói:**
+
+1. Production: **`ddl-auto=validate`** hoặc `none`; `update` làm schema **trôi dần, lệch giữa các môi trường**.
+2. Schema đi qua **Flyway/Liquibase**, review như code; không sửa file đã chạy, lỗi thì **roll forward** bằng migration mới.
+3. Đổi cột trên bảng lớn: **expand/contract** qua nhiều lần deploy; tránh tên bảng trùng **từ khoá SQL**.
 
 ## 1. `update` hỏng ở đâu?
 
@@ -34,13 +48,6 @@ spring.flyway.enabled=true      # chạy src/main/resources/db/migration/V*.sql
 ## 3. Đặt tên bảng cần tránh gì?
 
 Từ khoá SQL như `user`, `order`, `group`: câu sinh ra lỗi cú pháp tuỳ database. Đặt `orders`, `app_user`. Quote bằng `@Table(name = "\"user\"")` được nhưng phải quote mọi nơi.
-
-## Tóm tắt
-
-- Production: `ddl-auto=validate` hoặc `none`.
-- Schema đi qua Flyway/Liquibase, review như code.
-- Đổi cột lớn: expand/contract qua nhiều lần deploy.
-- Tránh tên trùng từ khoá SQL.
 
 ## Câu hỏi nối tiếp
 

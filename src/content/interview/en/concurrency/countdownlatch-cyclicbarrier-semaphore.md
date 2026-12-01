@@ -11,7 +11,22 @@ related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, comp
 
 ## Short answer
 
-**`CountDownLatch`** lets threads wait until **a counter reaches 0**, single use. **`CyclicBarrier`** lets **a fixed group of threads wait for each other** at a point and then proceed together, reusable. **`Semaphore`** **limits how many threads enter a region at once** with a number of permits. In backends, `Semaphore` is the most common, used to **cap concurrent calls to a dependency**.
+**`CountDownLatch`** lets threads wait until **a counter reaches 0** (single use), **`CyclicBarrier`** lets **N threads wait for each other** and then proceed together (reusable), **`Semaphore`** **limits how many threads enter at once** using permits. In a backend, `Semaphore` is the most common: it caps concurrent calls to a dependency.
+
+```mermaid
+flowchart TD
+  Q["Coordinate threads?"] -->|"wait for N tasks, once"| L["CountDownLatch"]
+  Q -->|"N threads wait together"| B["CyclicBarrier"]
+  Q -->|"cap concurrent entries"| S["Semaphore"]
+  L --> L2["Wait for cache warm-up"]
+  S --> S2["At most 20 calls<br/>to partner API"]
+```
+
+**3 points to say:**
+
+1. **Latch**: wait for N events, **single use**, e.g. wait for 3 caches to warm up before taking traffic.
+2. **Barrier**: **N threads wait for each other**, reusable each round; **Semaphore**: permits cap entries, the right way to limit scarce resources even with virtual threads.
+3. Always use the **timeout variants** (`tryAcquire(100, MILLISECONDS)`) and **`release()` in `finally`**: an extra release adds a permit.
 
 ## 1. How do the three differ?
 
@@ -42,13 +57,6 @@ Less often:
 ## 4. What about virtual threads?
 
 Virtual threads are cheap, so you no longer limit concurrency through pool size. **`Semaphore` is the right way** to limit access to scarce resources (the DB, partner APIs).
-
-## Summary
-
-- Latch: wait for N events, once.
-- Barrier: N threads wait for each other, reusable.
-- Semaphore: limit how many enter at once.
-- Always use the timeout versions; `release()` in `finally`.
 
 ## Follow-up questions
 

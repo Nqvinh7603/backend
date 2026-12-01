@@ -11,7 +11,21 @@ related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-q
 
 ## Short answer
 
-`EXPLAIN` shows the plan the planner **intends** to run, with **estimated** cost and rows, without running the statement. `EXPLAIN ANALYZE` **really runs it** and adds the **actual** time and rows per node. Because it runs for real, wrap `UPDATE/DELETE` in a transaction and `ROLLBACK`.
+`EXPLAIN` shows the plan the planner **intends** to run, with **estimated** cost and row counts, without executing it. `EXPLAIN ANALYZE` **actually runs** the statement and adds the **actual** time and row count of every node.
+
+```mermaid
+flowchart TD
+  S["SQL statement"] --> P["Planner picks a plan<br/>from statistics"]
+  P -->|"EXPLAIN"| E["Plan + estimates<br/>not executed"]
+  P -->|"EXPLAIN ANALYZE"| A["Really runs<br/>actual time, rows"]
+  A --> C["Compare estimated<br/>vs actual rows"]
+```
+
+**3 points to say:**
+
+1. **`EXPLAIN`** = estimates; **`EXPLAIN ANALYZE`** = real execution, so wrap `UPDATE/DELETE` in a **transaction and `ROLLBACK`**.
+2. Multiply **`actual time` by `loops`**; estimated `rows` far from actual usually means **bad statistics**.
+3. Add **`BUFFERS`** to see whether data came from cache (hit) or disk.
 
 ## 1. Where does the plan come from?
 
@@ -43,14 +57,6 @@ Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 
 | `Extra` | `Using index`, `Using filesort`, `Using temporary` |
 
 MySQL 8.0.18+ has `EXPLAIN ANALYZE` and `EXPLAIN FORMAT=TREE`.
-
-## Summary
-
-- `EXPLAIN` = estimates; `EXPLAIN ANALYZE` = real execution.
-- Writes: wrap in a transaction and `ROLLBACK`.
-- Multiply `actual time` by `loops`.
-- Compare estimated and actual `rows` to catch bad statistics.
-- `BUFFERS` tells cache hits from disk reads.
 
 ## Follow-up questions
 

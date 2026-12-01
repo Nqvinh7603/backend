@@ -11,7 +11,21 @@ related: [timestamp-vs-datetime-timestamptz, future-appointments-timezone-recurr
 
 ## Trả lời ngắn
 
-**Thời điểm** trả chuỗi RFC 3339/ISO 8601 **có offset**, thường là UTC (`"2023-09-25T09:20:52.342Z"`); **ngày lịch** trả `"2023-10-01"`. Không trả định dạng hiển thị như `25/09/2023`: frontend tự hiển thị theo giờ địa phương. Ba lỗi hay gặp: `LocalDate` ra **mảng số**, Jackson **làm mất offset gốc**, và `Instant` đọc lại **không bằng** giá trị đã ghi.
+**Thời điểm** trả ISO 8601 **có offset**, thường UTC (`"2023-09-25T09:20:52.342Z"`); **ngày lịch** trả `"2023-10-01"`. Không trả định dạng hiển thị: frontend tự hiển thị theo giờ địa phương.
+
+```mermaid
+flowchart TD
+  V{"Giá trị là gì?"} -->|"thời điểm"| I["Instant / OffsetDateTime"]
+  I --> J1["2023-09-25T09:20:52.342Z"]
+  V -->|"ngày lịch"| D["LocalDate"]
+  D --> J2["2023-10-01"]
+```
+
+**3 ý phải nói:**
+
+1. `LocalDate` ra **mảng số** `[2023,10,1]` vì ai đó **tự `new ObjectMapper()`**, mất cấu hình của Spring Boot.
+2. Jackson **chuẩn hoá offset về UTC**; cần offset gốc thì **lưu zone riêng**.
+3. `Instant` ghi rồi đọc không bằng: **cắt độ chính xác** cho khớp DB (PostgreSQL giữ micro giây, MySQL làm tròn theo cột).
 
 ## 1. Chọn kiểu Java nào?
 
@@ -44,14 +58,6 @@ Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 repo.save(new Event(now));
 assertThat(repo.findById(id).get().getAt()).isEqualTo(now);   // bằng nhau
 ```
-
-## Tóm tắt
-
-- Thời điểm: ISO 8601 có offset, thường UTC. Ngày: `"yyyy-MM-dd"`.
-- Không trả định dạng hiển thị từ API.
-- Mảng số: do mapper tự tạo, mất cấu hình Boot.
-- Offset bị chuẩn hoá về UTC; cần offset thì lưu zone riêng.
-- Cắt độ chính xác cho khớp DB.
 
 ## Câu hỏi nối tiếp
 

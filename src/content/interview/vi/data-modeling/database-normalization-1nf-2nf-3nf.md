@@ -11,7 +11,20 @@ related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
 
 ## Trả lời ngắn
 
-**Chuẩn hoá** là tổ chức bảng sao cho **mỗi sự thật chỉ lưu một lần**, tránh dư thừa và bất thường khi insert, update, delete. **1NF**: mỗi ô một giá trị nguyên tử, không nhóm lặp. **2NF**: cột không khoá phụ thuộc **toàn bộ** khoá. **3NF**: không phụ thuộc **bắc cầu** qua cột không khoá khác.
+**Chuẩn hoá** là tổ chức bảng sao cho **mỗi sự thật chỉ lưu một lần**, tránh bất thường khi insert, update, delete.
+
+```mermaid
+flowchart TD
+  A["Bảng thô"] -->|"ô nguyên tử,<br/>không nhóm lặp"| N1["1NF"]
+  N1 -->|"phụ thuộc toàn bộ khoá"| N2["2NF"]
+  N2 -->|"bỏ phụ thuộc bắc cầu"| N3["3NF"]
+```
+
+**3 ý phải nói:**
+
+1. **1NF**: mỗi ô một **giá trị nguyên tử**, không nhóm lặp.
+2. **2NF**: cột không khoá phụ thuộc **toàn bộ khoá ghép**; **3NF**: không phụ thuộc **bắc cầu** qua cột không khoá khác.
+3. Dữ liệu lặp giữa các dòng thường là vi phạm **2NF/3NF**, không phải 1NF.
 
 ## 1. Câu dễ nhớ là gì?
 
@@ -42,14 +55,6 @@ Bảng có PK một cột không thể vi phạm 2NF, nhưng vẫn có thể vi 
 ## 4. Thuộc tính nên đặt ở đâu?
 
 **Rating của học viên cho một khoá** thuộc quan hệ `user_course`, vì nó phụ thuộc cặp (user, course). Ở `course` chỉ nên có giá trị tổng hợp (điểm trung bình) nếu cần cache.
-
-## Tóm tắt
-
-- Mỗi sự thật lưu một lần.
-- 1NF: giá trị nguyên tử, không nhóm lặp.
-- 2NF: phụ thuộc cả khoá ghép.
-- 3NF: không phụ thuộc bắc cầu.
-- Dữ liệu lặp giữa các dòng thường là vi phạm 2NF/3NF, không phải 1NF.
 
 ## Câu hỏi nối tiếp
 

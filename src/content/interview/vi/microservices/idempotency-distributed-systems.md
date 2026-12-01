@@ -11,7 +11,21 @@ related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, w
 
 ## Trả lời ngắn
 
-Thao tác **idempotent** cho **cùng trạng thái cuối** dù chạy một hay nhiều lần. Hệ thống phân tán cần nó vì bên gửi **không phân biệt được "request mất" với "response mất"**, nên phải retry, và retry biến mọi kênh thành **at-least-once**. Cách chắc nhất là **unique constraint trong DB**, không phải kiểm tra bằng code.
+Thao tác **idempotent** cho **cùng trạng thái cuối** dù chạy một hay nhiều lần. Bên gửi **không phân biệt được "request mất" với "response mất"** nên phải retry, và retry biến mọi kênh thành **at-least-once**; chặn trùng chắc nhất bằng **unique constraint trong DB**.
+
+```mermaid
+flowchart TD
+  S["Gửi request"] -->|"timeout"| Q["Mất request hay response?"]
+  Q -->|"không biết, retry"| D["Bên nhận thấy 2 lần"]
+  D --> U["UNIQUE chặn bản thứ hai"]
+  U --> R["Trả lại kết quả cũ"]
+```
+
+**3 ý phải nói:**
+
+1. **Idempotent** = chạy nhiều lần, **cùng trạng thái cuối**; retry là bắt buộc nên mọi kênh thực chất là **at-least-once**.
+2. Dùng **unique constraint** trong DB, bắt lỗi trùng rồi trả kết quả cũ; **check-then-insert** có race condition.
+3. **Distributed lock** chỉ giảm tranh chấp, **không thay idempotency**: retry sau khi lock nhả vẫn chạy lại.
 
 ## 1. Có những ngữ nghĩa giao nhận nào?
 
@@ -43,13 +57,6 @@ if (!repo.existsByRequestId(id)) repo.save(order); // race: hai request cùng th
 - **UPDATE có điều kiện** trên trạng thái: `WHERE status = 'PENDING'`.
 - Thao tác **tự nhiên idempotent**: `SET x = 5` thay vì `x = x + 1`.
 - **Version** (optimistic locking).
-
-## Tóm tắt
-
-- Idempotent: chạy nhiều lần, cùng kết quả.
-- Retry là bắt buộc nên mọi kênh thực chất là at-least-once.
-- Unique constraint trong DB, không check-then-insert.
-- Lock giảm tranh chấp, không thay idempotency.
 
 ## Câu hỏi nối tiếp
 

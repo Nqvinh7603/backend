@@ -11,7 +11,19 @@ related: [sql-top-n-per-group, sql-second-highest-salary]
 
 ## Trả lời ngắn
 
-`GROUP BY` **gộp nhiều dòng thành một** dòng mỗi nhóm. **Window function** tính trên một "cửa sổ" các dòng liên quan nhưng **giữ nguyên từng dòng**. Nhờ vậy có thể hiện chi tiết đơn hàng cạnh tổng của khách, thứ hạng, tổng luỹ kế.
+`GROUP BY` **gộp nhiều dòng thành một** dòng mỗi nhóm. **Window function** tính trên một "cửa sổ" các dòng liên quan nhưng **giữ nguyên từng dòng**, nên hiện được chi tiết đơn cạnh tổng của khách, thứ hạng, tổng luỹ kế.
+
+```mermaid
+flowchart TD
+  R["Các dòng đơn hàng"] -->|"GROUP BY khách"| G["1 dòng mỗi khách<br/>mất chi tiết"]
+  R -->|"OVER PARTITION BY khách"| W["Giữ mọi dòng<br/>+ tổng, hạng, luỹ kế"]
+```
+
+**3 ý phải nói:**
+
+1. **`GROUP BY` gộp dòng**; **window function giữ dòng**.
+2. Window = **`PARTITION BY` + `ORDER BY` + frame**; `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
+3. Tổng luỹ kế ra số lạ vì frame mặc định là `RANGE`: ghi rõ **`ROWS`** và thêm **cột phân định**.
 
 ## 1. Một câu dùng nhiều window function?
 
@@ -49,13 +61,6 @@ Hai giao dịch cùng ngày sẽ **cùng nhận tổng của cả ngày** thay v
 
 - **`LAG` / `LEAD`**: so với dòng trước/sau.
 - **`FIRST_VALUE`**, **`NTILE`**, **`PERCENT_RANK`**.
-
-## Tóm tắt
-
-- `GROUP BY` gộp dòng; window function giữ dòng.
-- Window = `PARTITION BY` + `ORDER BY` + frame.
-- `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
-- Tổng luỹ kế: ghi `ROWS` và thêm cột phân định.
 
 ## Câu hỏi nối tiếp
 

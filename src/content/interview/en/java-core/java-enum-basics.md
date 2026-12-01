@@ -11,7 +11,20 @@ related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, ja
 
 ## Short answer
 
-An enum gives **a fixed set of values checked by the compiler**: no passing `"ACTVE"` by mistake, IDE completion, and `switch` checks that every case is covered. Enums **have constructors, but always `private`**; each constant has exactly one instance, so comparing with `==` is correct. To parse input, **normalize the string** and handle `IllegalArgumentException`, because `valueOf` is case-sensitive.
+An enum gives a **fixed set of values checked by the compiler**. It **has a constructor, but it is always `private`**, and each constant has exactly one instance, so compare with `==`. When parsing input, **normalize the string** first, because `valueOf` is case-sensitive.
+
+```mermaid
+flowchart TD
+  A["Input: ' paid '"] -->|"trim, toUpperCase Locale.ROOT"| B["OrderStatus.valueOf"]
+  B -->|"valid"| C["OrderStatus.PAID"]
+  B -->|"IllegalArgumentException"| D["Return 400<br/>with valid values"]
+```
+
+**3 points to say:**
+
+1. An enum is a **compiler-checked fixed set of values**: no mistyped strings, `switch` flags missing constants, and you get `EnumMap`/`EnumSet`.
+2. The constructor is **always `private`** and each constant is **exactly one instance**, so compare with `==`; an enum is also the safest way to write a singleton.
+3. Parsing: **normalize with `Locale.ROOT`** or look up by `code`, return **400** on bad input; store the name or a code in the DB, **never `ordinal()`**.
 
 ## 1. Why are enums better than `String` constants?
 
@@ -52,13 +65,6 @@ For bad user input return **400 with the list of valid values**; don't let `Ille
 ## 4. How do you store an enum in the DB?
 
 Don't store `ordinal()`; store the constant name (`EnumType.STRING`) or a stable `code` via an `AttributeConverter`. The trade-offs and how to expose enums in an API are in [How do you store enums in the DB and expose them in an API](/en/interview/jpa-hibernate/enum-persistence-db-api/).
-
-## Summary
-
-- Enum = a fixed set of values, checked at compile time.
-- Constructor is always private; one instance per constant, compare with `==`.
-- Parsing: normalize with `Locale.ROOT`, or map by `code`.
-- Never store `ordinal()` in the DB.
 
 ## Follow-up questions
 

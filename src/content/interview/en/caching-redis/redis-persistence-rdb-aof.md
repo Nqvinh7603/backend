@@ -11,7 +11,20 @@ related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redi
 
 ## Short answer
 
-**RDB** is a periodic binary **snapshot** of all data: compact files, fast startup, but you **lose every change** since the last snapshot. **AOF** **logs every write command**: less loss (usually at most about **1 second** with `appendfsync everysec`), but bigger files that need rewriting. Production usually **enables both**.
+**RDB** is a periodic **snapshot**: compact files, fast startup, but you **lose every change** since the last snapshot. **AOF** **logs every write command**: with `appendfsync everysec` you lose at most about **1 second**. Production usually **enables both**.
+
+```mermaid
+flowchart TD
+  Q{"How much can a crash lose?"} -->|"a few minutes"| R["RDB only"]
+  Q -->|"about 1 second"| A["AOF everysec + RDB"]
+  Q -->|"almost nothing"| D["Primary data in a DB"]
+```
+
+**3 points to say:**
+
+1. **RDB**: small, loads fast, loses up to the last snapshot; **AOF**: a command log, `everysec` loses ~1 second, bigger files, needs rewrites.
+2. **`fork()` blocks briefly** (tens to hundreds of ms with 20–30 GB); **copy-on-write** can **nearly double** RAM: leave headroom, disable THP.
+3. Redis as the **primary store** only for data that can lose a few seconds (sessions, carts, leaderboards), not balances or orders.
 
 ## 1. How do they differ?
 
@@ -40,14 +53,6 @@ Since Redis 7.0 (and Valkey), AOF is **multi-part**: a base file + incremental f
 |---|---|
 | Sessions, carts, leaderboards, feature flags | Account balances, orders |
 | | Ad-hoc queries, reports, cross-table constraints |
-
-## Summary
-
-- RDB: snapshots, small, fast load, lose back to the last snapshot.
-- AOF: a command log; `everysec` loses ~1 second.
-- Forks block briefly; copy-on-write can double RAM.
-- Production enables both, leaves RAM headroom, disables THP.
-- Redis as the primary store only for data that tolerates losing a few seconds.
 
 ## Follow-up questions
 

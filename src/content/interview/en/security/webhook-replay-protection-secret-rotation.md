@@ -11,7 +11,22 @@ related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column]
 
 ## Short answer
 
-**A signature alone doesn't stop replay**: a captured valid request stays valid. **Sign a timestamp and a nonce too**, reject timestamps outside a window (e.g. 5 minutes) and nonces already seen in that window, plus **idempotency by transaction id** in the business layer. Zero-downtime secret rotation relies on a **`key_id`** in every signature and a period where the verifier **accepts both the old and new keys**.
+**A signature alone doesn't stop replay**: a captured valid request stays valid. **Sign the timestamp and a nonce too**, reject requests outside the window (say 5 minutes) or with a seen nonce, plus **idempotency by event ID**; rotate secrets with a **`kid`** and a period that **accepts both old and new keys**.
+
+```mermaid
+flowchart TD
+  R["Webhook arrives"] --> T{"Timestamp within 5 minutes?"}
+  T -->|"yes"| S{"HMAC valid for kid key?"}
+  S -->|"yes"| N{"SETNX nonce is new?"}
+  N -->|"yes"| P["Process, event_id UNIQUE"]
+  T -->|"no"| X["Reject"]
+```
+
+**3 points to say:**
+
+1. The signature covers **integrity**, timestamp + nonce cover **freshness**, idempotency (`processed_events`) covers **business effect**; senders retry, so idempotency is always required.
+2. **Verify the signature first, then record the nonce**, with nonce TTL ≥ the timestamp window.
+3. Key rotation: load **both `k1` and `k2`**, the signer switches to `kid=k2`, wait until `k1`-signed data expires, then remove it; **one secret per partner**.
 
 ## 1. How do you check an incoming request?
 
@@ -40,13 +55,6 @@ if (!Boolean.TRUE.equals(fresh)) throw conflict();
 ## 3. What about data-encryption keys?
 
 With envelope encryption, rotating the KEK **only re-encrypts the DEKs**. Old ciphertexts carry a `keyId` and still decrypt; re-encrypt them gradually with a background job.
-
-## Summary
-
-- Signature: integrity; timestamp + nonce: freshness; idempotency: business effect.
-- Verify the signature first, then record the nonce.
-- Key rotation: a `kid` + a period accepting both keys.
-- One secret per partner.
 
 ## Follow-up questions
 

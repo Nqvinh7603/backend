@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-pr
 
 ## Short answer
 
-**Measure first, guess later**: which endpoint is slow, and where the time goes (DB, dependency, CPU, waiting on a pool), using metrics and tracing. Then **fix from cheap to expensive**: queries/indexes and N+1 → cache → async or load smoothing → scaling. When the boss says "just add Redis", treat it as **one option**: ask about the goal and measure the bottleneck before agreeing.
+**Measure first, guess later**: which endpoint is slow and where the time goes (DB, dependency, CPU, waiting for a pool). Then **fix from cheap to expensive**; "just add Redis" is **one option**, and you measure the bottleneck before agreeing.
+
+```mermaid
+flowchart TD
+  M["Measure: metrics, tracing,<br/>slow query log"] --> Q["Queries, indexes, N+1"]
+  Q --> C["Cache"]
+  C --> A["Async, load leveling"]
+  A --> S["Scale: instances, replicas"]
+  S --> V["Re-measure vs baseline"]
+```
+
+**3 points to say:**
+
+1. **Measure first**: p50/p99 per endpoint, traces, slow query log, pool usage; by **Amdahl's law**, fix what takes the most time.
+2. **Cheap before expensive**: query/index → cache → async → scale; sometimes **rescheduling or precomputing** is enough, no new machines.
+3. When the boss says "add Redis": **ask for the goal**, measure the bottleneck, always keep a **baseline** and re-measure after the change.
 
 ## 1. What's the order?
 
@@ -37,13 +52,6 @@ Every employee logs in and opens the dashboard at once. You may **not need more 
 
 - Ask: **where is it slow**, what's the p99 target, can the data tolerate being **stale**?
 - If the bottleneck is one query missing an index, Redis just adds **another system to run** and an invalidation problem.
-
-## Summary
-
-- Measure first: metrics, tracing, slow query log.
-- Cheap before expensive: queries → cache → async → scaling.
-- Sometimes rescheduling or precomputing is enough, no extra machines.
-- Always have a baseline and measure after each change.
 
 ## Follow-up questions
 

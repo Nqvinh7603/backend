@@ -11,7 +11,22 @@ related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-
 
 ## Trả lời ngắn
 
-Đặt **một deadline tổng** cho request (ví dụ 15 s), **timeout mỗi lời gọi LLM nhỏ hơn nó**, và giữ **một lớp retry** sao cho **số lần thử × timeout < deadline**. Điểm riêng của LLM: một lời gọi mất **tới hàng chục giây**, SDK và Spring AI **đã retry sẵn**, và mỗi lần thử là **trả tiền token lại**. Quy tắc retry chung ở câu [Timeout, retry, backoff và jitter](/interview/microservices/timeout-retry-backoff-jitter/); bulkhead và fallback ở câu [Provider LLM chậm và trả 429](/interview/ai-llm/llm-provider-outage-fallback/).
+Đặt **một deadline tổng** cho request (ví dụ 15 s), **timeout mỗi lời gọi LLM nhỏ hơn nó**, và giữ **một lớp retry** sao cho **số lần thử × timeout < deadline**.
+
+```mermaid
+flowchart TD
+  U["Request: deadline 15 s"] --> C["Gọi LLM,<br/>timeout nhỏ hơn"]
+  C -->|"5xx, 429"| R["Một lớp retry,<br/>theo retry-after"]
+  R --> C
+  R -->|"hết deadline"| X["Fallback"]
+  C -->|"200"| F["Kiểm finish_reason"]
+```
+
+**3 ý phải nói:**
+
+1. SDK, Spring AI (mặc định **10 lần**) và `@Retryable` **đều retry sẵn**: chồng lên là số lần gọi **nhân lên**; tắt bớt, **chỉ giữ một lớp**.
+2. Một call mất **1–60 s** và **mỗi lần thử là trả tiền token lại**; **4xx thì không retry**; 429 do hết hạn mức tháng thì **giới hạn số lần thử**.
+3. **Streaming**: timeout cho **token đầu** và **khoảng lặng giữa chunk**; câu bị cắt vẫn là **HTTP 200**, phải kiểm lý do dừng.
 
 ## 1. Vì sao cấu hình mặc định nguy hiểm?
 
@@ -38,12 +53,6 @@ spring.ai.retry.on-client-errors=false  # 4xx không retry
 - **Streaming**: đặt timeout cho **token đầu tiên** (ví dụ 5 s) và cho **khoảng lặng giữa hai chunk**, thay vì một read timeout cho cả câu trả lời dài.
 - **Kiểm lý do dừng**: câu trả lời bị cắt vì giới hạn token vẫn là **HTTP 200** nhưng không phải thành công.
 - **429 do hết hạn mức chi tiêu tháng** không có `retry-after` và sẽ lỗi mãi: giới hạn số lần thử sau 429.
-
-## Tóm tắt
-
-- Deadline tổng, timeout mỗi call nhỏ hơn.
-- Một lớp retry, theo `retry-after`; mỗi lần thử là tiền.
-- Streaming: timeout token đầu và khoảng lặng; kiểm finish reason.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [http-vs-https-tls-handshake, tcp-time-wait-connection-reset, timeout-b
 
 ## Trả lời ngắn
 
-Client (một **chương trình**, không phải cái máy) phân tích URL, **phân giải DNS** ra IP, mở **kết nối TCP** tới cổng 443, **bắt tay TLS**, rồi gửi **HTTP request** và đọc response. Mỗi bước có thể chậm hoặc lỗi riêng, nên cần timeout riêng: **connect timeout** cho bước TCP, **read timeout** cho lúc chờ dữ liệu.
+Client (một **chương trình**) phân tích URL, **phân giải DNS** ra IP, mở **kết nối TCP** tới cổng 443, **bắt tay TLS**, rồi gửi **HTTP request** và đọc response. Mỗi bước có thể chậm hoặc lỗi riêng, nên cần **timeout riêng**.
+
+```mermaid
+flowchart TD
+  U["phân tích URL"] --> D["DNS ra IP"]
+  D --> T["TCP handshake, 1 RTT"]
+  T --> S["TLS 1.3, 1 RTT"]
+  S --> H["HTTP request, response"]
+  P["connection pool"] -->|"request sau bỏ qua DNS, TCP, TLS"| H
+```
+
+**3 ý phải nói:**
+
+1. **URL → DNS → TCP → TLS → HTTP**: TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
+2. **Connection pool / keep-alive** giữ kết nối, request sau bỏ qua DNS, TCP, TLS.
+3. **Connect timeout** ngắn cho bước TCP, **read timeout** theo p99 lúc chờ dữ liệu, thêm **deadline tổng**.
 
 ## 1. Các bước lần lượt là gì?
 
@@ -39,13 +54,6 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/ord
 ## 3. URL khác URI thế nào?
 
 **URL** là một loại **URI** (định danh tài nguyên) kèm cách truy cập. URI rộng hơn: `urn:isbn:...` là URI nhưng không phải URL.
-
-## Tóm tắt
-
-- URL → DNS → TCP → TLS → HTTP.
-- TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
-- Connection pool bỏ qua DNS, TCP, TLS cho request sau.
-- Connect timeout ngắn; read timeout theo p99; thêm deadline tổng.
 
 ## Câu hỏi nối tiếp
 

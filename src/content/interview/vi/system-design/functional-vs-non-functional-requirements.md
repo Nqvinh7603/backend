@@ -11,7 +11,22 @@ related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first
 
 ## Trả lời ngắn
 
-**Functional requirement** (yêu cầu chức năng) mô tả hệ thống **làm gì**: chuyển tiền, rút gọn link, xem feed. **Non-functional requirement** (NFR, yêu cầu phi chức năng) mô tả làm **tốt đến đâu**: latency, availability, consistency, bảo mật, chi phí. Functional quyết định **API và data model**; NFR quyết định **kiến trúc**. NFR chỉ có giá trị khi **đo được**.
+**Functional requirement** mô tả hệ thống **làm gì**; **non-functional requirement** (NFR) mô tả làm **tốt đến đâu**. Functional quyết định **API và data model**, NFR quyết định **kiến trúc**, và NFR chỉ có giá trị khi **đo được**.
+
+```mermaid
+flowchart TD
+  R["Yêu cầu"] --> F["Functional: làm gì?"]
+  R --> N["NFR: tốt đến đâu?"]
+  F --> A["API, data model"]
+  N --> K["Kiến trúc: cache,<br/>replication, queue"]
+  N -->|"phải đo được"| M["p99 dưới 50 ms,<br/>99,99%"]
+```
+
+**3 ý phải nói:**
+
+1. **Functional**: hệ thống **làm gì** (tạo link ngắn, redirect, chuyển tiền) → quyết định **API và data model**.
+2. **NFR**: làm **tốt đến đâu** (latency, availability, consistency, bảo mật, chi phí) → quyết định **kiến trúc**.
+3. Mỗi NFR cần **một con số và cách đo**; idempotency, availability thêm sau thường phải **làm lại kiến trúc**.
 
 ## 1. Hai loại khác nhau thế nào?
 
@@ -40,13 +55,6 @@ related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first
 - API chuyển tiền luôn trả 200 nhưng thỉnh thoảng **trừ tiền hai lần**.
 - Functional đúng, nhưng thiếu NFR về **correctness/idempotency**: request gửi lại (retry, mạng chập chờn) phải cho cùng kết quả.
 - Đó là yêu cầu chất lượng, không phải tính năng mới.
-
-## Tóm tắt
-
-- Functional: làm gì → API, data model.
-- NFR: tốt đến đâu → kiến trúc.
-- Mỗi NFR cần một con số và một cách đo.
-- Idempotency, availability thêm sau thường phải làm lại kiến trúc.
 
 ## Câu hỏi nối tiếp
 

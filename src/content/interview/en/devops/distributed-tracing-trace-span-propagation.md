@@ -11,7 +11,23 @@ related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-co
 
 ## Short answer
 
-A **trace** is a request's whole journey, with one **trace id**; a **span** is one piece of work in it (an HTTP call, a query) with a start, an end, attributes and a parent span. Context travels between services in the **W3C `traceparent`** header; the receiver creates a child span with the same trace id. **Metrics** tell you whether things are OK, **traces** show where it's slow, **logs** give the detail; the trace id ties all three together.
+A **trace** is the whole journey of one request (one **trace id**); a **span** is one piece of work in it, with a parent span. Context travels between services in the **W3C `traceparent`** header, and the receiver creates a child span with the same trace id.
+
+```mermaid
+sequenceDiagram
+  participant G as Gateway
+  participant O as Order
+  participant P as Payment
+  G->>O: traceparent: trace abc, span 1
+  O->>P: traceparent: trace abc, span 2
+  P-->>O: span 3 is child of span 2
+```
+
+**3 points to say:**
+
+1. **Trace** = the journey, **span** = a piece of work with timing, attributes and a **parent span**.
+2. Propagate with **W3C `traceparent`** on HTTP and **message headers** on Kafka; the **OTel agent** instruments automatically, the **Collector** decouples services from the backend.
+3. **Metrics** say something is wrong, **traces** say where it is slow, **logs** give details; the **trace id** ties all three.
 
 ## 1. How is context propagated?
 
@@ -40,13 +56,6 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 1. The error response returns a `traceId` (in a ProblemDetail).
 2. Open the trace and find spans with **status Error** and spans **taking the most time**.
 3. Filter logs by `trace_id`: logs carry the trace id **even when the trace wasn't sampled**.
-
-## Summary
-
-- Trace = the journey; span = one unit of work with parent/child links.
-- W3C `traceparent` over HTTP, message headers over Kafka.
-- The OTel agent instruments automatically; the Collector decouples services from backends.
-- Metrics alert → traces narrow down → logs of the right span.
 
 ## Follow-up questions
 

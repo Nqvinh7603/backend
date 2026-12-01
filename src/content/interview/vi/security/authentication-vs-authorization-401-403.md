@@ -11,7 +11,22 @@ related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, 
 
 ## Trả lời ngắn
 
-**Authentication** (AuthN, xác thực) trả lời **"bạn là ai"**: kiểm mật khẩu, token, chứng chỉ. **Authorization** (AuthZ, phân quyền) trả lời **"bạn được làm gì"** trên tài nguyên cụ thể. AuthN luôn đi trước AuthZ. Thiếu hoặc sai danh tính thì trả **401 Unauthorized**; đã biết là ai nhưng không đủ quyền thì trả **403 Forbidden**.
+**Authentication** trả lời **"bạn là ai"**, **authorization** trả lời **"bạn được làm gì"**, và AuthN luôn đi trước. Chưa biết là ai thì **401**, biết rồi mà không đủ quyền thì **403**.
+
+```mermaid
+flowchart TD
+  R["Request tới"] --> N{"Biết bạn là ai?"}
+  N -->|"không, sai, hết hạn"| U["401 Unauthorized"]
+  N -->|"có"| Z{"Đủ quyền?"}
+  Z -->|"không"| F["403 Forbidden"]
+  Z -->|"có"| OK["Xử lý request"]
+```
+
+**3 ý phải nói:**
+
+1. **AuthN** kiểm credential (password, JWT, chứng chỉ); **AuthZ** kiểm quyền trên tài nguyên cụ thể.
+2. **401**: client đăng nhập lại hoặc refresh rồi thử lại; **403**: refresh cũng vô ích.
+3. Spring: **`AuthenticationEntryPoint`** → 401, **`AccessDeniedHandler`** → 403; tài nguyên của người khác thì cân nhắc trả **404**.
 
 ## 1. Hai khái niệm khác nhau thế nào?
 
@@ -47,13 +62,6 @@ UserResponse getUser(String userId) { ... }
 ```
 
 URL rule chặn thô ở filter chain; `@PreAuthorize` kiểm chi tiết hơn ở tầng method, kể cả theo tham số.
-
-## Tóm tắt
-
-- AuthN: bạn là ai; AuthZ: bạn được làm gì.
-- 401: chưa xác thực; 403: không đủ quyền.
-- Spring: `AuthenticationEntryPoint` → 401, `AccessDeniedHandler` → 403.
-- Tài nguyên người khác: cân nhắc 404.
 
 ## Câu hỏi nối tiếp
 

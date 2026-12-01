@@ -11,7 +11,21 @@ related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp
 
 ## Short answer
 
-**XSS** (cross-site scripting) means an attacker **gets a script to run in your page**: it can do anything the user can and read the DOM and tokens in `localStorage`. **CSRF** means **another site tricks the browser into sending a request with the victim's cookies**; the attacker can't read the response. Defend against XSS with **context-aware output encoding** and **CSP**; against CSRF with **CSRF tokens** and `SameSite` cookies. **XSS beats every CSRF defense.**
+**XSS** is **foreign script running inside your page**, able to do anything the user can; **CSRF** is **another site tricking the browser into sending a request with the cookie**, without the attacker reading the response. Fight XSS with **output encoding** and **CSP**; fight CSRF with **CSRF tokens** and `SameSite`.
+
+```mermaid
+flowchart TD
+  X["XSS: injected script"] --> XO["Runs in your origin"]
+  XO --> XR["Reads DOM, tokens,<br/>acts as the user"]
+  C["CSRF: evil.com page"] --> CB["Browser auto-sends cookie"]
+  CB --> CR["Request goes through,<br/>response unreadable"]
+```
+
+**3 points to say:**
+
+1. Against XSS: **auto-escaping templates** (`th:text`, not `th:utext`), **whitelist sanitizing** for HTML, a CSP with a **nonce or hash**.
+2. A CSP with `'unsafe-inline'`/`'unsafe-eval'` is nearly useless; run **`Report-Only`** first, then enforce.
+3. **XSS beats every CSRF defence**: a same-origin script can read the CSRF token.
 
 ## 1. How do they differ?
 
@@ -39,13 +53,6 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m';
 - **Nonces or hashes** for scripts; avoid `'unsafe-inline'` and `'unsafe-eval'`, which make CSP nearly useless against XSS.
 - **`Content-Security-Policy-Report-Only`** first to collect violation reports, then enforce.
 - **`frame-ancestors`** prevents clickjacking (framing your page to trick clicks).
-
-## Summary
-
-- XSS: foreign script running in your origin.
-- CSRF: another site sending requests with the victim's cookies.
-- Against XSS: encode output, sanitize, CSP with nonces.
-- With XSS, CSRF tokens are useless.
 
 ## Follow-up questions
 

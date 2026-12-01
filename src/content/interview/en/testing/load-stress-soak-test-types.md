@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, throughput-bottleneck-investigation]
 
 ## Short answer
 
-A **load test** runs at the **expected** load (peak hours included) to check the system meets its SLO. A **stress test** pushes **beyond** that until something breaks, to learn the limit and **how it fails**: controlled rejection or cascading collapse. A **soak test** holds normal load for **many hours** to expose problems that build up: memory leaks, leaked connections, full disks. Goals must be **concrete numbers**: throughput, latency percentiles, error rate.
+A **load test** runs at **expected** load to check the SLO, a **stress test** goes past it until something breaks to learn the **limit and how it fails**, a **soak test** holds normal load for **hours** to expose accumulating faults. Targets must be **concrete numbers**.
+
+```mermaid
+flowchart TD
+  G["Numeric targets<br/>throughput, p95/p99, error rate"] --> L["Load: expected traffic"]
+  L -->|"meets SLO"| S["Stress: push until breaking"]
+  L -->|"meets SLO"| K["Soak: normal load, hours"]
+  S --> B["Breaking point, failure mode"]
+  K --> X["Memory leak, connection leak"]
+```
+
+**3 points to say:**
+
+1. **Load**: expected traffic including peak, checking whether it **meets the SLO**.
+2. **Stress** finds the breaking point and **how it fails** (controlled rejection or cascading collapse); **soak** finds **accumulating faults**: memory leaks, connection leaks, full disks.
+3. Targets are **numbers**: throughput, **p95/p99** latency, error rate.
 
 ## 1. How do the types differ?
 
@@ -42,13 +57,6 @@ export const options = {
 | Measures | One piece of code inside the JVM | The whole system over the network |
 | Handles | JIT warm-up, dead-code elimination | Thread pools, connection pools, DB, GC under concurrent load |
 | Answers | Which implementation is faster | How much the system can take |
-
-## Summary
-
-- Load: expected level, check the SLO.
-- Stress: beyond it, find the breaking point and failure mode.
-- Soak: many hours, find accumulating faults.
-- Goals as numbers: throughput, p95/p99, error rate.
 
 ## Follow-up questions
 

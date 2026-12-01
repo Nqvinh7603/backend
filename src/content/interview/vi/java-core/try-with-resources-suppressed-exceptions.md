@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]
 
 ## Trả lời ngắn
 
-try-with-resources **tự gọi `close()`** cho mọi tài nguyên `AutoCloseable` (connection, stream, file) khi khối kết thúc, **dù thành công hay có exception**, theo **thứ tự ngược** lúc mở. Nếu cả thân `try` và `close()` đều ném, **exception của thân là chính**, exception của `close()` được đính vào làm **suppressed** (`getSuppressed()`), nên **không mất lỗi gốc**.
+try-with-resources **tự gọi `close()`** cho mọi tài nguyên `AutoCloseable` khi khối kết thúc, **dù thành công hay có exception**, theo **thứ tự ngược** lúc mở. Nếu cả thân và `close()` đều ném, lỗi `close()` thành **suppressed**, **không mất lỗi gốc**.
+
+```mermaid
+flowchart TD
+  O["Mở c rồi ps"] --> B["Thân try chạy"]
+  B -->|"xong hoặc ném"| C["close ps rồi c<br/>thứ tự ngược"]
+  C -->|"close cũng ném"| S["addSuppressed vào<br/>exception của thân"]
+  C --> F["catch, finally chạy sau"]
+```
+
+**3 ý phải nói:**
+
+1. Tự gọi **`close()`** cho mọi `AutoCloseable` **dù thành công hay ném**, theo **thứ tự ngược** lúc mở.
+2. Thân và `close()` cùng ném: **exception của thân là chính**, lỗi `close()` thành **suppressed** (`getSuppressed()`); `finally` thủ công thì **mất lỗi gốc**.
+3. **`catch`/`finally` chạy sau khi đã đóng**; tài nguyên `null` bị bỏ qua; tự viết thì implement `AutoCloseable`, `close()` nên idempotent.
 
 ## 1. Viết thế nào?
 
@@ -47,13 +61,6 @@ Exception trong `finally` **thay thế** exception gốc: log chỉ còn "close 
 | Quan hệ | interface gốc | interface con, dành cho I/O |
 | `close()` ném | `Exception` | `IOException` |
 | Idempotent | khuyến khích | bắt buộc |
-
-## Tóm tắt
-
-- Tự đóng tài nguyên, thứ tự ngược lúc mở.
-- Exception của thân là chính; lỗi `close()` thành suppressed.
-- Thay `finally` thủ công vốn làm mất lỗi gốc.
-- `catch`/`finally` chạy sau khi đã đóng.
 
 ## Câu hỏi nối tiếp
 

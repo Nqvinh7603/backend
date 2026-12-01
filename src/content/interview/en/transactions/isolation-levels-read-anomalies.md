@@ -11,7 +11,20 @@ related: [acid-transaction-properties, mvcc-read-view-innodb-postgresql, lost-up
 
 ## Short answer
 
-The isolation level decides **how much of other transactions' changes** a transaction can see. Higher levels block more read anomalies, at the cost of less concurrency. Defaults: **PostgreSQL uses READ COMMITTED**, **MySQL InnoDB uses REPEATABLE READ**.
+The isolation level decides **how much of other transactions' changes** a transaction can see: the higher the level, the more read anomalies it blocks, at the cost of concurrency. Defaults: **PostgreSQL is READ COMMITTED**, **MySQL InnoDB is REPEATABLE READ**.
+
+```mermaid
+flowchart TD
+  RU["READ UNCOMMITTED<br/>dirty reads happen"] -->|"blocks dirty reads"| RC["READ COMMITTED<br/>PostgreSQL default"]
+  RC -->|"blocks non-repeatable"| RR["REPEATABLE READ<br/>InnoDB default"]
+  RR -->|"blocks every anomaly"| S["SERIALIZABLE"]
+```
+
+**3 points to say:**
+
+1. **Dirty**: reading uncommitted data; **non-repeatable**: the same row changes value; **phantom**: the same condition returns a different set of rows.
+2. Reality differs from the standard: PostgreSQL READ UNCOMMITTED behaves as READ COMMITTED; RR in PG and InnoDB has **no phantoms** for snapshot reads.
+3. Set isolation **per transaction** (`@Transactional(isolation = ...)`), never `SET SESSION` with a connection pool.
 
 ## 1. What are the three read anomalies?
 
@@ -46,13 +59,6 @@ SELECT balance FROM acc WHERE id = 1;  -- 50 under READ COMMITTED (non-repeatabl
 - `SET TRANSACTION ISOLATION LEVEL ...`: MySQL applies it to the **next transaction**; PG applies it to the **current transaction** (call it before the first query).
 - `SET SESSION ...`: applies to the whole session, **dangerous with a connection pool** because the connection goes back to the pool still carrying that setting.
 - Spring `@Transactional(isolation = ...)` sets and restores it for you; `Isolation.DEFAULT` means the database default.
-
-## Summary
-
-- Dirty: reading uncommitted data. Non-repeatable: a row changes value. Phantom: the set of rows changes.
-- READ COMMITTED blocks dirty reads; REPEATABLE READ also blocks non-repeatable reads; SERIALIZABLE blocks them all.
-- Defaults: PostgreSQL READ COMMITTED, MySQL InnoDB REPEATABLE READ.
-- Set isolation per transaction, not per session, when you use a pool.
 
 ## Follow-up questions
 

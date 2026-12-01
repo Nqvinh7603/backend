@@ -11,7 +11,22 @@ related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]
 
 ## Trả lời ngắn
 
-**Đo trước khi sửa**: có bao nhiêu Spring context được tạo và vì sao, test class nào chiếm nhiều thời gian nhất. Nguyên nhân hay gặp nhất là **context cache bị phá**: mỗi tổ hợp `@MockitoBean`, property, profile khác nhau tạo một context mới, cộng thêm `@DirtiesContext`. Gom cấu hình để dùng chung context, **dùng chung container** Testcontainers, **đẩy logic xuống unit test**, và **chạy song song** trên CI.
+**Đo trước khi sửa**: bao nhiêu Spring context được tạo và vì sao, class nào chậm nhất. Thủ phạm hay gặp nhất là **context cache bị phá**; sửa bằng gom cấu hình, **dùng chung container**, **đẩy logic xuống unit test** và **chạy song song**.
+
+```mermaid
+flowchart TD
+  M["Đo số context<br/>và class chậm nhất"] --> C["Context cache bị phá?"]
+  C -->|"@MockitoBean, profile khác nhau"| G["Meta-annotation chung<br/>bỏ @DirtiesContext"]
+  G --> T["Dùng chung container"]
+  T --> U["Logic xuống unit test"]
+  U --> P["Chạy song song trên CI"]
+```
+
+**3 ý phải nói:**
+
+1. **Đo trước**: số context được tạo và test class chiếm nhiều thời gian nhất.
+2. Mỗi tổ hợp `@MockitoBean`, property, profile khác nhau tạo **context mới**; gom bằng **meta-annotation chung**, bỏ **`@DirtiesContext`**.
+3. **Container singleton** cho Testcontainers, đẩy logic xuống **unit test**, integration test **chạy song song**.
 
 ## 1. Đo bằng gì?
 
@@ -39,13 +54,6 @@ public @interface IntegrationTest {}   // mọi class dùng chung một context
 - **Ngân sách thời gian** cho pipeline.
 - **Theo dõi số context** trong CI.
 - **Review annotation test** khi code review.
-
-## Tóm tắt
-
-- Đo số context và class chậm nhất trước.
-- Context cache bị phá là thủ phạm chính.
-- Meta-annotation chung, bỏ `@DirtiesContext`, container singleton.
-- Logic xuống unit test; integration test chạy song song.
 
 ## Câu hỏi nối tiếp
 

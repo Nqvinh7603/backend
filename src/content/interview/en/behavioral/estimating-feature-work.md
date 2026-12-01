@@ -11,7 +11,23 @@ related: [deadline-pressure-estimate-communication, onboarding-new-developer]
 
 ## Short answer
 
-Split the feature into small **vertical slices** (each delivers value, a few days of work), give each a **three-point estimate**, pull unknowns out into **time-boxed spikes**, and report **a range with assumptions and risks**, not a single number. If there are too many unknowns, estimate the spike first.
+Split the feature into small **vertical slices**, give each slice a **three-point estimate**, turn unknowns into a **time-boxed spike**, then report **a range with assumptions and risks**, not a single number.
+
+```mermaid
+flowchart TD
+  S["Clarify scope"] --> V["Split into vertical slices"]
+  V --> U{"Big unknowns left?"}
+  U -->|"Yes"| K["Spike, 1–2 days"]
+  K --> V
+  U -->|"No"| E["Three-point O, M, P + hidden work"]
+  E --> B["Report range: 6–9 days"]
+```
+
+**3 points to say:**
+
+1. Split into **vertical slices** that each deliver value, not by layer (DB, service, UI).
+2. **Three-point estimates** (PERT = (O + 4M + P) / 6), plus **hidden work**: review, tests, migration, deploy.
+3. For unknowns, run a **time-boxed spike** first; report **a range with assumptions and risks**, update it as you learn.
 
 ## 1. What are the steps?
 
@@ -43,13 +59,6 @@ I use points inside the team, then convert to **a range of days** based on actua
 ## 4. Sample answer
 
 > "I can't give a reliable number for the bank integration yet. Give me a two-day spike, and I'll come back with a narrower range."
-
-## Summary
-
-- Small vertical slices, each delivering value.
-- Three-point estimates, plus hidden work.
-- Unknowns get a time-boxed spike first.
-- Report a range with assumptions and risks; update as you learn.
 
 ## Follow-up questions
 

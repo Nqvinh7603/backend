@@ -11,7 +11,23 @@ related: [kafka-message-key-partitioning, kafka-consumer-lag-scaling, kafka-isr-
 
 ## Trả lời ngắn
 
-**Tính từ throughput mục tiêu**: số partition ≥ max(throughput / sức một partition phía producer, throughput / sức một consumer xử lý), rồi **nhân hệ số tăng trưởng 2–3 năm**, vì tăng về sau sẽ **phá thứ tự theo key**. **Đừng tạo thật nhiều**: mỗi partition tốn file handle, bộ nhớ, thời gian failover, làm rebalance và latency tệ hơn. Thực tế **6–60 partition** cho phần lớn topic nghiệp vụ.
+**Tính từ throughput mục tiêu**: lấy số lớn hơn giữa throughput / sức một partition và throughput / sức một consumer, rồi **nhân hệ số tăng trưởng 2–3 năm**. **Đừng tạo thật nhiều**: thường **6–60 partition** là đủ cho topic nghiệp vụ.
+
+```mermaid
+flowchart TD
+  T["Throughput mục tiêu"] --> A["Chia sức một partition"]
+  T --> B["Chia sức một consumer"]
+  A --> M["Lấy số lớn hơn"]
+  B --> M
+  M --> G["Nhân hệ số tăng trưởng"]
+  G --> N["Chọn số dễ chia"]
+```
+
+**3 ý phải nói:**
+
+1. Partition ≥ **throughput / sức một consumer** (và một partition); đo sức consumer bằng **load test** trước khi chốt.
+2. **Nhân hệ số tăng trưởng** vì tăng partition sau này **phá thứ tự theo key**; chọn số **chia hết cho nhiều số**.
+3. Quá nhiều partition: **batch nhỏ, failover chậm, rebalance nặng**, tốn file handle và bộ nhớ.
 
 ## 1. Tính cho một topic thanh toán mới thế nào?
 
@@ -39,14 +55,6 @@ Muốn ít partition hơn: **tăng song song bên trong consumer theo key** (par
 | Consumer | Rebalance và assignment lớn hơn, nhiều fetch session |
 
 Hướng dẫn chung: **vài nghìn partition (tính cả replica) mỗi broker** là thoải mái. KRaft (từ Kafka 4.0 là chế độ duy nhất) cho cluster tới hàng trăm nghìn hoặc triệu partition, nhưng đó là **giới hạn, không phải mục tiêu**.
-
-## Tóm tắt
-
-- Partition ≥ throughput / sức một consumer (và một partition).
-- Nhân hệ số tăng trưởng; tăng sau này phá thứ tự key.
-- Chọn số chia hết cho nhiều số.
-- Quá nhiều partition: batch nhỏ, failover chậm, rebalance nặng.
-- Đo sức một consumer bằng load test trước khi chốt.
 
 ## Câu hỏi nối tiếp
 

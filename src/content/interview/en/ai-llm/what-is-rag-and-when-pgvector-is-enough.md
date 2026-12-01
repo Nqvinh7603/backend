@@ -11,7 +11,21 @@ related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-f
 
 ## Short answer
 
-**RAG** (retrieval-augmented generation) finds **the document chunks closest to the question** and puts them in the prompt, so the LLM **answers from your documents** and **can cite sources**. **pgvector is enough** when the source data already lives in PostgreSQL and there are **a few million** vectors: one transaction, one backup, joins with permission tables. **A dedicated vector database** fits at **hundreds of millions of vectors** or when search load slows the main transactions.
+**RAG** finds **the document chunks closest to the question** and puts them in the prompt, so the LLM **answers from your documents** and **can cite sources**. **pgvector is enough** when the source data already lives in PostgreSQL and you're at **a few million vectors**.
+
+```mermaid
+flowchart TD
+  D["Documents"] -->|"chunk + embed"| V["pgvector, with permissions"]
+  Q["Question"] -->|"embed"| V
+  V -->|"k allowed chunks"| P["Prompt + chunks"]
+  P --> L["LLM answers<br/>with sources"]
+```
+
+**3 points to say:**
+
+1. Two paths: **ingest** (chunks of **200–800 tokens**, **10–20%** overlap, stored with permissions) and **query** (embed the question, fetch k allowed chunks).
+2. pgvector's big win is **one transaction, one backup, joins with permission tables**; a **separate vector DB** at **hundreds of millions of vectors** or when search load slows the main workload.
+3. Operators: **`<=>` cosine**, `<->` L2, `<#>` negative inner product; quick estimate: 3 million 1,536-dim vectors ≈ **18 GB**.
 
 ## 1. What are RAG's two paths?
 
@@ -38,13 +52,6 @@ embedding <#>  :q  -- negative inner product
 ```
 
 Spring AI's `similarityThreshold(0.8)` corresponds to **a maximum cosine distance of 0.2**.
-
-## Summary
-
-- RAG: find relevant chunks, add them to the prompt, answer with sources.
-- Ingest: 200–800-token chunks, 10–20% overlap, stored with permissions.
-- pgvector is enough up to a few million vectors; a dedicated DB at hundreds of millions.
-- `<=>` cosine, `<->` L2, `<#>` negative inner product.
 
 ## Follow-up questions
 

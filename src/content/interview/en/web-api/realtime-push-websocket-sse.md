@@ -11,7 +11,23 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
 
 ## Short answer
 
-**Polling**: the client asks periodically, simple but wasteful and delayed by the interval. **Long polling**: the server **holds the request** until there's data or a timeout. **SSE** (Server-Sent Events): one **one-way server → client** HTTP connection with automatic reconnect, good for feeds and notifications. **WebSocket**: a **two-way** channel, good for chat, games, trading. Pushing to huge audiences is hard **not because of the protocol** but because of **fan-out and holding hundreds of thousands of connections**.
+**Polling** asks periodically, **long polling** holds the request until data arrives, **SSE** pushes **one way** server → client, **WebSocket** is a **two-way** channel. Pushing to huge audiences is hard because of **fan-out and holding hundreds of thousands of connections**, not the protocol.
+
+```mermaid
+flowchart TD
+  Q{"need realtime?"} -->|"tens of seconds OK"| P["polling"]
+  Q -->|"yes"| D{"client sends constantly?"}
+  D -->|"no, server pushes only"| S["SSE"]
+  D -->|"yes"| W["WebSocket"]
+  S --> F["at scale: fan-out<br/>via broker"]
+  W --> F
+```
+
+**3 points to say:**
+
+1. Polling is simple but wasteful; **long polling** is near-realtime and a fallback when proxies block long connections.
+2. **SSE**: plain HTTP, auto-reconnect with `Last-Event-ID`; **WebSocket** when the client also sends constantly (chat, games).
+3. At scale: **separate connection gateways**, **fan-out via a broker**, conflation; deploy with **gradual drain** and **jittered** reconnects.
 
 ## 1. How do the four compare?
 
@@ -35,14 +51,6 @@ WebSocket starts with an HTTP `Upgrade` request and then keeps one two-way TCP c
 - **Updates flow through a broker** (Kafka or Redis Pub/Sub); each gateway subscribes per symbol and fans out to its clients.
 - **Coalesce and throttle**: a snapshot/diff every 100–250 ms instead of every change; for slow clients **drop stale versions** (conflation) instead of queuing forever.
 - **Operations**: raise file-descriptor limits, ping to clear dead connections, sticky or L4 load balancing; on deploys **drain gradually**, with jittered reconnects to avoid a reconnect storm.
-
-## Summary
-
-- Polling is simple and wasteful; long polling is near realtime.
-- SSE: one-way, plain HTTP, auto-reconnect.
-- WebSocket: two-way.
-- At scale: separate connection gateways, fan-out through a broker, conflation.
-- Drain gradually on deploys, with jittered reconnects.
 
 ## Follow-up questions
 

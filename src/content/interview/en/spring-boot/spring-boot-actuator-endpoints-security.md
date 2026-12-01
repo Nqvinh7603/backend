@@ -11,7 +11,20 @@ related: [kubernetes-readiness-liveness-probes, micrometer-metrics-cardinality-a
 
 ## Short answer
 
-**Actuator** adds operational endpoints: `health`, `info`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`… Over HTTP only **`health`** is exposed by default. In production: **expose only what you need**, put it on a **separate management port** not reachable from the internet, and **require authentication** for sensitive endpoints.
+**Actuator** adds operational endpoints (`health`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`…); by default only **`health`** is exposed over HTTP. In production: **expose the minimum**, use a **separate management port**, **require authentication**.
+
+```mermaid
+flowchart TD
+  U["Internet"] -->|"application port"| P["Business API"]
+  N["Internal network"] -->|"separate management port"| H["health, prometheus"]
+  N -->|"authentication required"| S["loggers, env, heapdump"]
+```
+
+**3 points to say:**
+
+1. Actuator provides operational endpoints; by default HTTP exposes **only `health`**.
+2. **`heapdump`, `env`, `loggers`** are sensitive: they leak secrets or let callers change app behavior.
+3. Expose the minimum, keep the port off the internet, require auth; **`show-details: when-authorized`** hides DB names and hosts.
 
 ## 1. Which endpoints are commonly used?
 
@@ -49,13 +62,6 @@ http.securityMatcher(EndpointRequest.toAnyEndpoint())
 ```
 
 On Kubernetes, Prometheus scrapes the management port inside the cluster; the ingress routes only the application port.
-
-## Summary
-
-- Actuator: operational endpoints; only `health` over HTTP by default.
-- `heapdump`, `env` and `loggers` are sensitive.
-- Minimal exposure, separate port, authentication.
-- `show-details: when-authorized` so DB names and hosts don't leak.
 
 ## Follow-up questions
 

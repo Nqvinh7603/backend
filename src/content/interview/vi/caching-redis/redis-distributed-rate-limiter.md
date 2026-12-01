@@ -11,7 +11,23 @@ related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latenc
 
 ## Trả lời ngắn
 
-Đặt trạng thái limit trong **Redis** và cập nhật bằng **một Lua script atomic** (token bucket hoặc sliding window counter), không `GET` rồi `SET` vì hai gateway đọc cùng giá trị sẽ cùng cho qua. **Shard theo khoá limit** trên Redis Cluster, đặt **timeout rất ngắn**, và quyết định **fail-open hay fail-closed** khi Redis lỗi. Quy mô lớn hoặc nhiều region: kết hợp **đếm cục bộ** ở từng gateway với đồng bộ định kỳ.
+Đặt trạng thái limit trong **Redis**, cập nhật bằng **một Lua script atomic** (token bucket hoặc sliding window counter), **shard theo khoá limit**, **timeout rất ngắn** và chọn **fail-open hay fail-closed** khi Redis lỗi.
+
+```mermaid
+flowchart TD
+  G["Gateway nhận request"] --> L["Lua atomic trên Redis"]
+  L -->|"còn token"| OK["Cho qua"]
+  L -->|"hết token"| NO["Từ chối"]
+  G -->|"Redis quá 5–10 ms"| F{"Endpoint nhạy cảm?"}
+  F -->|"có: fail-closed"| NO
+  F -->|"không: fail-open"| LC["Limiter cục bộ"]
+```
+
+**3 ý phải nói:**
+
+1. **Không `GET` rồi `SET`**: hai gateway đọc cùng giá trị sẽ cùng cho qua; dùng **một Lua atomic**.
+2. 200K req/giây: **Redis Cluster** shard theo `rl:{apiKey}`, pipeline, tenant lớn xin **lô token** thay vì hỏi từng request.
+3. **Timeout 5–10 ms**; login/OTP **fail-closed**, API thường fail-open; nhiều region thì **quota riêng mỗi region**.
 
 ## 1. Token bucket bằng Lua viết thế nào?
 
@@ -49,14 +65,6 @@ Một node Redis xử lý khoảng 100K+ lệnh Lua nhỏ mỗi giây, nên cầ
 ## 4. Nhiều region thì sao?
 
 Gọi Redis xuyên region thêm **50–150 ms**: không chấp nhận được. Mỗi region giữ limit riêng (**chia quota theo tỉ lệ traffic**), đồng bộ bất đồng bộ, chấp nhận vượt nhẹ trong vài giây.
-
-## Tóm tắt
-
-- Trạng thái trong Redis, cập nhật bằng một Lua atomic.
-- Shard theo khoá limit; pipeline; lô token cho tenant lớn.
-- Timeout ngắn; fail-open hay fail-closed tuỳ endpoint.
-- Limiter cục bộ làm dự phòng.
-- Nhiều region: quota riêng mỗi region.
 
 ## Câu hỏi nối tiếp
 

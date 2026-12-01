@@ -11,7 +11,20 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, java-immuta
 
 ## Trả lời ngắn
 
-`java.util.Date`, `Calendar`, `SimpleDateFormat` **mutable** (sửa được), **không thread-safe** và dễ nhầm (tháng tính từ 0). **`java.time`** (Java 8, JSR 310) **bất biến**, thread-safe, tách rõ từng khái niệm: **`LocalDate`** (chỉ ngày), **`LocalTime`** (chỉ giờ), **`LocalDateTime`** (ngày + giờ, chưa có zone), **`Instant`** (một thời điểm tuyệt đối). Code mới chỉ dùng `java.time`.
+`Date`, `Calendar`, `SimpleDateFormat` **mutable**, **không thread-safe** và dễ nhầm. **`java.time`** (Java 8) **bất biến**, thread-safe, mỗi khái niệm một kiểu; code mới chỉ dùng `java.time`.
+
+```mermaid
+flowchart TD
+  D["Date truyền đi chỗ khác"] -->|"bị gọi setTime"| X["giá trị của bạn đổi theo"]
+  F["static SimpleDateFormat"] -->|"nhiều request cùng parse"| Y["kết quả sai ngẫu nhiên"]
+  J["java.time: LocalDate, Instant"] -->|"plusDays trả object mới"| S["dùng chung an toàn"]
+```
+
+**3 ý phải nói:**
+
+1. `Date`, `Calendar`, `SimpleDateFormat` **mutable, không thread-safe**, dễ nhầm (tháng tính từ 0, `getYear()` trừ 1900).
+2. **`java.time`** **bất biến**: `plus...` trả object mới, `DateTimeFormatter` để `static final` dùng chung.
+3. Ngày: **`LocalDate`**; thời điểm sự kiện như `created_at`: **`Instant`**, không dùng `LocalDateTime` (không biết zone).
 
 ## 1. `Date` và `Calendar` sai ở đâu?
 
@@ -56,13 +69,6 @@ Instant again = ldt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
 ```
 
 Luôn ghi rõ zone khi chuyển giữa "giờ trên đồng hồ" và thời điểm tuyệt đối.
-
-## Tóm tắt
-
-- `Date`/`Calendar`/`SimpleDateFormat`: mutable, không thread-safe, dễ nhầm.
-- `java.time`: bất biến, mỗi khái niệm một kiểu.
-- Ngày: `LocalDate`. Thời điểm sự kiện: `Instant`.
-- `plus...` trả object mới; formatter dùng chung được.
 
 ## Câu hỏi nối tiếp
 

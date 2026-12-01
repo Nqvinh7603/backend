@@ -11,7 +11,20 @@ related: [strategy-pattern-spring, composition-over-inheritance, abstract-class-
 
 ## Short answer
 
-**Template Method**: the parent class defines **a fixed algorithm skeleton** (the order of steps) in a **`final`** method, and subclasses **override some steps**. **Strategy**: **replace the whole algorithm** with another object through an interface. The core difference: Template Method uses **inheritance, chosen at compile time**; Strategy uses **composition, swapped at runtime**. A **hook method** is a step with a default implementation (often empty) that subclasses **may** override, unlike an `abstract` step they **must** implement.
+**Template Method**: the parent keeps a **fixed algorithm skeleton** in a **`final`** method and subclasses **override some steps** (inheritance, chosen at compile time). **Strategy**: **swap the whole algorithm** for another object through an interface (composition, changed at runtime).
+
+```mermaid
+flowchart TD
+  T["process: final<br/>fixed skeleton"] --> A["Abstract step:<br/>subclass must implement"]
+  T --> H["Hook: has a default,<br/>subclass may override"]
+  S["Strategy"] -->|"swapped at runtime"| X["The whole algorithm"]
+```
+
+**3 points to say:**
+
+1. Template Method: the skeleton is **`final`** so subclasses can't change the order; subclasses **only fill in steps**.
+2. A **hook** is an optional step with a default (often empty); an **abstract** step is mandatory.
+3. Strategy **replaces the whole algorithm at runtime**; Spring templates (`JdbcTemplate`…) = **fixed skeleton + strategy-like callbacks**.
 
 ## 1. What does Template Method look like?
 
@@ -47,13 +60,6 @@ public abstract class ImportJob {
 ## 4. How does Spring combine them?
 
 `JdbcTemplate` and `RestTemplate` are Template Methods in **callback** form: the skeleton (open the connection, handle errors, close) is fixed, and you **pass a `RowMapper` in as a strategy**. A good combination of both.
-
-## Summary
-
-- Template Method: a fixed `final` skeleton, subclasses fill in steps.
-- Hook: an optional step with a default; abstract: a mandatory step.
-- Strategy: swap the whole algorithm at runtime.
-- Spring templates = a fixed skeleton + callbacks as strategies.
 
 ## Follow-up questions
 

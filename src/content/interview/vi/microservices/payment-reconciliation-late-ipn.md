@@ -11,7 +11,22 @@ related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock,
 
 ## Trả lời ngắn
 
-**Đối soát** (reconciliation) là so dữ liệu của mình (payment, sổ cái) với dữ liệu của cổng (sao kê, tiền về) để tìm chỗ lệch; cần vì **IPN có thể mất, tới muộn, hoặc code có bug**. Thiết kế **hai nhịp**: job truy vấn giao dịch treo gần thời gian thực, và so sao kê hằng ngày; sau đó đối soát **settlement**. IPN thành công tới muộn thì **vẫn ghi nhận** vì tiền là thật, thử giữ chỗ khác, không được thì **hoàn tiền tự động**.
+**Đối soát** là so dữ liệu của mình (payment, sổ cái) với dữ liệu của cổng (sao kê, tiền về) để tìm chỗ lệch; cần vì **IPN có thể mất, tới muộn, hoặc code có bug**. IPN thành công tới muộn thì **vẫn ghi nhận** vì tiền là thật, thử giữ chỗ khác, không được thì **hoàn tiền tự động**.
+
+```mermaid
+flowchart TD
+  R["Đối soát ba lớp"] -->|"gần thời gian thực"| J["Job truy vấn PENDING quá hạn"]
+  R -->|"hằng ngày"| S["Sao kê FULL JOIN payment"]
+  R -->|"T+1"| T["Settlement, bút toán kép"]
+  J --> A["Hàm apply idempotent"]
+  I["IPN, kể cả tới muộn"] --> A
+```
+
+**3 ý phải nói:**
+
+1. Đối soát vì **IPN có thể mất, tới muộn, hoặc code có bug**; kết quả truy vấn đi qua **cùng hàm apply idempotent** với IPN.
+2. Ba lớp: **job truy vấn** giao dịch treo (commit trước khi gọi mạng), **so sao kê hằng ngày**, **đối soát settlement**.
+3. IPN thành công tới muộn: **vẫn ghi nhận**, giữ chỗ khác hoặc **hoàn tự động**; **hạn URL ngắn hơn hạn giữ chỗ** để hiếm xảy ra.
 
 ## 1. Ba lớp đối soát gồm gì?
 
@@ -42,13 +57,6 @@ Có  Tiền cổng giữ hộ
 1. Tra `gateway_callback` theo `txn_ref`: IPN có tới không, chữ ký hợp lệ không, mình trả mã gì (**97**: lệch encode khi ký, **04**: lệch đơn vị).
 2. Song song gọi **API truy vấn** để biết sự thật phía cổng.
 3. Kiểm trang return có **hỏi lại backend** không.
-
-## Tóm tắt
-
-- Đối soát vì IPN có thể mất, muộn, hoặc mình có bug.
-- Job truy vấn gần thời gian thực + so sao kê hằng ngày + settlement.
-- IPN muộn: ghi nhận, giữ chỗ khác hoặc hoàn tự động.
-- Hạn URL ngắn hơn hạn giữ chỗ để hiếm khi xảy ra.
 
 ## Câu hỏi nối tiếp
 

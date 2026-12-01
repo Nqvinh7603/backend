@@ -11,7 +11,22 @@ related: [java-class-object-constructor, observer-pattern-pitfalls]
 
 ## Short answer
 
-On the first `new Child()`: **the parent's statics, then the child's** (once, when the class is initialized). Then for each object: **parent instance fields/blocks → parent constructor → child instance fields/blocks → child constructor**. Because the parent constructor runs **before the child's fields are assigned**, calling a method the child overrides from the parent constructor runs child code on **a half-built object**: it sees `null`, `0`, even `final` fields without their values.
+On the first `new Child()`: **parent statics, then child statics** (once). Then for every object: **parent instance → parent constructor → child instance → child constructor**.
+
+```mermaid
+flowchart TD
+  A["Parent static"] --> B["Child static"]
+  B -->|"each object"| C["Parent instance:<br/>fields, blocks"]
+  C --> D["Parent constructor"]
+  D --> E["Child instance:<br/>fields, blocks"]
+  E --> F["Child constructor"]
+```
+
+**3 points to say:**
+
+1. Statics run **once** when the class is initialized, **parent before child**.
+2. The parent constructor runs **before the child's fields are assigned**: an overridden method called from it sees `null`, `0`, even for `final` fields.
+3. **Never call overridable methods from a constructor**, and don't let `this` escape.
 
 ## 1. What is the full order?
 
@@ -45,13 +60,6 @@ The same root problem: leaking `this` before the constructor finishes.
 - **Constructors only assign fields**.
 - Polymorphic logic or registration goes in **a static factory** (`create()` builds first, then `subscribe`s), an explicit `init()`, or Spring's `@PostConstruct` / `SmartInitializingSingleton`.
 - If you must call a method from the constructor, make it **`private` or `final`**.
-
-## Summary
-
-- Parent statics → child statics (once); then parent instance → parent constructor → child instance → child constructor.
-- The parent constructor runs before child fields are assigned.
-- Don't call overridable methods from constructors.
-- Don't leak `this` from a constructor.
 
 ## Follow-up questions
 

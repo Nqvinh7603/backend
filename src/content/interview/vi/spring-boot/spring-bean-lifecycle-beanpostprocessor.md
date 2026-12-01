@@ -11,7 +11,22 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Trả lời ngắn
 
-Bean đi qua: đọc **definition** → **khởi tạo** → **inject dependency** → callback `*Aware` → **`postProcessBeforeInitialization`** → `@PostConstruct` → **`postProcessAfterInitialization`** (nơi tạo proxy AOP) → sẵn sàng → `@PreDestroy` khi đóng context. **`BeanFactoryPostProcessor`** sửa metadata trước khi có bean nào; **`BeanPostProcessor`** xử lý từng instance sau khi tạo.
+Bean đi từ **definition** → **khởi tạo** → **inject** → callback → **`postProcessAfterInitialization`** (nơi tạo proxy AOP) → sẵn sàng → `@PreDestroy`. **`BeanFactoryPostProcessor`** sửa metadata trước khi có bean; **`BeanPostProcessor`** xử lý từng instance.
+
+```mermaid
+flowchart TD
+  D["Bean definition"] -->|"BeanFactoryPostProcessor"| I["Khởi tạo + inject"]
+  I --> A["Callback *Aware"]
+  A --> B["BPP before-init<br/>@PostConstruct"]
+  B --> P["BPP after-init<br/>tạo proxy AOP"]
+  P --> R["Sẵn sàng, rồi @PreDestroy"]
+```
+
+**3 ý phải nói:**
+
+1. Thứ tự: definition → instance → inject → Aware → before-init → `@PostConstruct` → **after-init (proxy)**.
+2. **BFPP** sửa definition trước khi có bean nào; **BPP** sửa hoặc bọc từng instance.
+3. `@PostConstruct` chạy trên **object gốc, chưa có proxy**; việc nặng đặt ở runner hoặc **`ApplicationReadyEvent`**.
 
 ## 1. Các bước theo thứ tự?
 
@@ -49,13 +64,6 @@ void init() { this.loadDefaults(); }   // loadDefaults là @Transactional: khôn
 | `ApplicationReadyEvent` | Sau runner, app sẵn sàng nhận traffic |
 
 Warm cache hay migration nhỏ: đặt ở runner hoặc listener.
-
-## Tóm tắt
-
-- Definition → instance → inject → Aware → before-init → init callback → after-init (proxy).
-- BFPP sửa definition; BPP sửa hoặc bọc instance.
-- `@PostConstruct` chạy trên object gốc, chưa có proxy.
-- Việc nặng: runner hoặc `ApplicationReadyEvent`.
 
 ## Câu hỏi nối tiếp
 

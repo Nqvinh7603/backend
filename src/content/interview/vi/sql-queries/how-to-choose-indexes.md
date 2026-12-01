@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, covering-index-and-scan-types, why-in
 
 ## Trả lời ngắn
 
-Index đi **theo truy vấn**, không theo bảng: lấy danh sách **query thật hay chạy và chậm nhất** (`pg_stat_statements`, slow query log), rồi với mỗi query thiết kế **một composite index** theo thứ tự **cột lọc bằng (`=`) → cột lọc khoảng hoặc sắp xếp → cột chỉ để đọc** (nếu muốn covering). Xác nhận bằng `EXPLAIN ANALYZE`. Mỗi index làm **mọi lệnh ghi chậm hơn** và tốn RAM, nên gộp index trùng tiền tố và xoá index không ai dùng.
+Index đi **theo truy vấn**, không theo bảng: lấy các **query thật hay chạy và chậm nhất**, thiết kế **composite index** theo thứ tự **cột `=` → cột khoảng/sắp xếp → cột chỉ để đọc**, rồi xác nhận bằng `EXPLAIN ANALYZE`.
+
+```mermaid
+flowchart TD
+  S["pg_stat_statements,<br/>slow query log"] --> Q["Query hay chạy,<br/>chậm nhất"]
+  Q --> C["Composite index:<br/>= → khoảng → cột đọc"]
+  C --> E["Xác nhận bằng<br/>EXPLAIN ANALYZE"]
+  E --> G["Gộp index trùng,<br/>xoá index thừa"]
+```
+
+**3 ý phải nói:**
+
+1. Index **theo query thật**, đo bằng `pg_stat_statements`/slow log, kiểm bằng **`EXPLAIN ANALYZE`**, không đoán.
+2. Thứ tự cột: **bằng → khoảng/sắp xếp → cột đọc thêm** (nếu muốn covering).
+3. Mỗi index **tốn ghi và RAM**: gộp index trùng tiền tố, xoá cái không dùng; nhớ **index foreign key ở bảng con**.
 
 ## 1. Lấy danh sách query cần phục vụ ở đâu?
 
@@ -48,14 +62,6 @@ Cột **bằng** trước, rồi cột `ORDER BY` hoặc **khoảng**, nên plan
 - Không có con số cố định; bảng ghi nhiều (log, event) nên giữ **ít index**, bảng đọc nhiều chịu được nhiều hơn.
 - **Foreign key** nên có index ở bảng con: không có thì `DELETE` bảng cha và join quét cả bảng con (PostgreSQL không tự tạo).
 - Định kỳ tìm index không dùng: `pg_stat_user_indexes.idx_scan = 0` (theo dõi đủ một chu kỳ nghiệp vụ, cả replica).
-
-## Tóm tắt
-
-- Index theo query thật, đo bằng `pg_stat_statements`/slow log.
-- Thứ tự: bằng → khoảng/sắp xếp → cột đọc thêm.
-- Kiểm bằng `EXPLAIN ANALYZE`, không đoán.
-- Mỗi index tốn ghi và RAM: gộp trùng, xoá cái không dùng.
-- Index foreign key ở bảng con.
 
 ## Câu hỏi nối tiếp
 

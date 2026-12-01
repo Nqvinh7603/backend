@@ -11,7 +11,22 @@ related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-selec
 
 ## Trả lời ngắn
 
-**`resultType`** để MyBatis **tự map theo tên**: cột `email` vào field `email`. Hợp với kết quả **phẳng**. **`resultMap`** là mapping **khai báo tay**: dùng khi tên cột khác tên field, cần đổi kiểu, hoặc kết quả JOIN phải dựng thành **object lồng nhau** (`<association>`) hay **collection** (`<collection>`). Bật `map-underscore-to-camel-case` thì `user_name` tự vào `userName`, bớt phần lớn lý do phải viết `resultMap`.
+**`resultType`** để MyBatis **tự map theo tên** cột vào field, hợp với kết quả **phẳng**. **`resultMap`** là mapping **khai báo tay**, dùng khi tên lệch, cần đổi kiểu, hoặc dựng **object lồng nhau** và **collection** từ câu JOIN.
+
+```mermaid
+flowchart TD
+  Q{"Kết quả phẳng,<br/>tên cột khớp field?"} -->|"có, hoặc bật camelCase"| T["resultType"]
+  Q -->|"không"| R["resultMap"]
+  R --> I["id: gộp dòng JOIN"]
+  R --> A["association: object lồng"]
+  R --> C["collection: danh sách con"]
+```
+
+**3 ý phải nói:**
+
+1. Bật **`map-underscore-to-camel-case`** thì `user_name` tự vào `userName`, bớt phần lớn lý do viết `resultMap`.
+2. **`resultMap`** cho tên lệch, `TypeHandler` (enum, JSON), và **`<association>`/`<collection>`** từ câu JOIN.
+3. **`<id>`** quyết định cách gộp dòng JOIN; cột trùng tên phải **alias**, nếu không field `null` hoặc bị ghi đè.
 
 ## 1. Khi nào `resultType` là đủ?
 
@@ -59,13 +74,6 @@ JOIN trả về **nhiều dòng cho một user**; MyBatis dựa vào **`<id>`** 
 - **Thiếu `<id>`**: MyBatis phải so mọi cột để gộp dòng, chậm và dễ gộp sai.
 - **Trùng tên cột** giữa hai bảng (`id`, `name`): phải đặt alias (`u.id AS user_id`), nếu không bảng sau ghi đè bảng trước.
 - **Sửa schema mà quên `resultMap`**: không có lỗi lúc biên dịch; cần test mapper với DB thật (Testcontainers).
-
-## Tóm tắt
-
-- `resultType`: tự map theo tên, cho kết quả phẳng.
-- `resultMap`: mapping tay, cho tên lệch, đổi kiểu, lồng nhau.
-- Bật `map-underscore-to-camel-case` để bớt `resultMap`.
-- `<id>` quyết định cách gộp dòng JOIN; alias cột trùng tên.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-erro
 
 ## Trả lời ngắn
 
-Dùng **Bean Validation** (`@NotBlank`, `@Size`, `@Email`…) trên DTO kèm **`@Valid`** ở controller để chặn dữ liệu sai hình dạng sớm và trả `400` có danh sách field lỗi. Nhưng đó chỉ là **kiểm tra cú pháp**. Quy tắc phụ thuộc dữ liệu (email chưa tồn tại, id tham chiếu có thật) kiểm ở **service**, và tính duy nhất cuối cùng do **constraint `UNIQUE` của database** bảo đảm.
+**`@Valid`** + Bean Validation trên DTO chặn dữ liệu **sai hình dạng** sớm, trả `400` kèm field lỗi. Quy tắc phụ thuộc dữ liệu kiểm ở **service**, còn tính duy nhất do **constraint `UNIQUE` của DB** chốt.
+
+```mermaid
+flowchart TD
+  R["request JSON"] --> D["@Valid DTO<br/>kiểm hình dạng"]
+  D -->|"sai"| E1["400 + field lỗi"]
+  D --> S["service<br/>quy tắc nghiệp vụ"]
+  S --> DB["DB UNIQUE<br/>nguồn sự thật"]
+  DB -->|"trùng"| E2["409 Conflict"]
+```
+
+**3 ý phải nói:**
+
+1. `@NotBlank`, `@Size`, `@Email` + **`@Valid`** chỉ là **kiểm tra cú pháp**, trả `400` có danh sách field lỗi.
+2. Quy tắc nghiệp vụ (email chưa tồn tại, id tham chiếu có thật) kiểm ở **service**.
+3. `existsByEmail` vẫn có race: **`UNIQUE` của DB** mới bảo đảm, map thành `409`; create/update dùng **hai DTO riêng**.
 
 ## 1. Validate DTO viết thế nào?
 
@@ -38,13 +53,6 @@ Hai request đồng thời có thể cùng qua `existsByEmail` rồi cùng inser
 
 - **Id tham chiếu không tồn tại**: `findAllById(ids)` âm thầm bỏ id sai. Nhận `Set`, so kích thước kết quả với đầu vào, thiếu thì trả `404`/`422` nêu rõ id nào.
 - **Mật khẩu và BCrypt**: BCrypt chỉ dùng **72 byte** đầu. `@Size(max=72)` đếm ký tự, không phải byte UTF-8; cần constraint đếm byte hoặc dùng Argon2. Luôn có giới hạn trên để tránh DoS bằng chuỗi cực dài.
-
-## Tóm tắt
-
-- `@Valid` + Bean Validation chặn sai hình dạng, trả 400.
-- Quy tắc nghiệp vụ kiểm ở service.
-- Tính duy nhất do `UNIQUE` của DB, map thành 409.
-- Create/update: hai DTO riêng.
 
 ## Câu hỏi nối tiếp
 

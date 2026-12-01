@@ -11,7 +11,21 @@ related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join
 
 ## Short answer
 
-`INNER JOIN` keeps only row pairs that **match in both tables**. `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. There are also `RIGHT`, `FULL OUTER`, `CROSS` and the **self join** (a table joined to itself). A JOIN combines **horizontally** (adds columns); stacking rows is what `UNION` does, see [UNION vs UNION ALL](/en/interview/sql-queries/sql-union-vs-union-all/).
+`INNER JOIN` keeps only row pairs that **match in both tables**; `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. JOIN combines **horizontally** (adds columns); appending rows is `UNION`'s job.
+
+```mermaid
+flowchart TD
+  Q["Which rows to keep?"] -->|"only matches"| I["INNER JOIN"]
+  Q -->|"every left row"| L["LEFT JOIN"]
+  Q -->|"unmatched left rows"| A["Anti-join:<br/>NOT EXISTS"]
+  Q -->|"relation in one table"| S["Self join"]
+```
+
+**3 points to say:**
+
+1. **`INNER`** keeps only rows matching in both tables; **`LEFT`** keeps every left row, unmatched right side becomes NULL.
+2. Anti-join: **`LEFT JOIN ... WHERE right.id IS NULL`** or **`NOT EXISTS`**.
+3. **Self join** for relations within one table (employee and manager); JOIN adds **columns**, `UNION` adds **rows**.
 
 ## 1. What does each JOIN return?
 
@@ -43,12 +57,6 @@ SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
 -- The CEO has no manager: manager = NULL
 ```
-
-## Summary
-
-- `INNER` keeps matches only; `LEFT` keeps every left row.
-- Anti-join: `LEFT JOIN ... WHERE right.id IS NULL` or `NOT EXISTS`.
-- Self joins for relationships within one table.
 
 ## Follow-up questions
 

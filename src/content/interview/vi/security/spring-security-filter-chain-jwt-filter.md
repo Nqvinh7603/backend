@@ -11,7 +11,22 @@ related: [authentication-vs-authorization-401-403, resource-server-jwt-validatio
 
 ## Trả lời ngắn
 
-Servlet container gọi **`DelegatingFilterProxy` → `FilterChainProxy`**, chọn một **`SecurityFilterChain`** khớp request rồi chạy chuỗi filter (CORS, CSRF, xác thực bearer token, `ExceptionTranslationFilter`, `AuthorizationFilter`) **trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter, trước Spring MVC, nên **`@RestControllerAdvice` không thấy**; phải xử lý bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**. Vì sao như vậy, xem câu [Servlet filter và HandlerInterceptor khác nhau thế nào](/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
+Request đi qua **`DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain`** khớp URL, chạy hết filter bảo mật **trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter nên **`@RestControllerAdvice` không thấy**; xử lý bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**.
+
+```mermaid
+flowchart TD
+  C["Servlet container"] --> P["DelegatingFilterProxy<br/>→ FilterChainProxy"]
+  P --> S["SecurityFilterChain khớp URL"]
+  S --> F["CORS, CSRF, Bearer token"]
+  F --> X["ExceptionTranslationFilter<br/>AuthorizationFilter"]
+  X --> D["DispatcherServlet<br/>@RestControllerAdvice ở đây"]
+```
+
+**3 ý phải nói:**
+
+1. Lỗi trong filter **không tới Spring MVC**: 401 qua `AuthenticationEntryPoint`, 403 qua `AccessDeniedHandler`.
+2. `@ExceptionHandler(Exception.class)` nuốt **`AccessDeniedException`** từ `@PreAuthorize` thành **500**: bắt cụ thể hoặc rethrow.
+3. Ưu tiên **`oauth2ResourceServer().jwt()`** thay filter JWT tự viết; filter có **`@Component`** bị đăng ký **hai lần**.
 
 ## 1. Một chain cho API trông thế nào?
 
@@ -42,13 +57,6 @@ Filter `extends OncePerRequestFilter`, có `@Component`, nạp user từ DB mỗ
 - **`@Lazy` che vấn đề thiết kế**: tách `JwtDecoder`/`PasswordEncoder` ra config riêng.
 - **Query DB mỗi request** mất lợi ích của JWT: dựng `Authentication` từ claim hoặc cache.
 - **Tốt nhất**: dùng `oauth2ResourceServer().jwt()` có sẵn: đã kiểm chữ ký, `exp`, `nbf`, xử lý lỗi chuẩn RFC 6750.
-
-## Tóm tắt
-
-- `DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain` → filter.
-- Lỗi trong filter không tới `@RestControllerAdvice`.
-- 401 qua `AuthenticationEntryPoint`, 403 qua `AccessDeniedHandler`.
-- Ưu tiên resource server có sẵn thay vì filter JWT tự viết.
 
 ## Câu hỏi nối tiếp
 

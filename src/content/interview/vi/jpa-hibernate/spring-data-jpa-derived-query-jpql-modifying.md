@@ -11,7 +11,21 @@ related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
 
 ## Trả lời ngắn
 
-**Derived query** sinh truy vấn từ tên method (`findByEmailAndStatus`), hợp với điều kiện đơn giản. Tên dài quá 2–3 điều kiện, cần join, `OR` phức tạp, aggregate hay projection thì chuyển sang **`@Query`** với **JPQL** (truy vấn trên entity và field Java) hoặc native SQL. **`@Modifying`** bắt buộc cho `@Query` UPDATE/DELETE, và có tác dụng phụ: **bỏ qua persistence context**.
+**Derived query** sinh truy vấn từ tên method (`findByEmailAndStatus`), hợp với điều kiện đơn giản; cần join, `OR` phức tạp, aggregate hay projection thì dùng **`@Query`** với **JPQL** hoặc native SQL. **`@Modifying`** bắt buộc cho UPDATE/DELETE và **bỏ qua persistence context**.
+
+```mermaid
+flowchart TD
+  Q{"Truy vấn thế nào?"} -->|"điều kiện đơn giản"| D["derived query<br/>findByEmailAndStatus"]
+  Q -->|"join, OR, aggregate"| J["@Query JPQL"]
+  Q -->|"tính năng riêng DB"| N["@Query native"]
+  Q -->|"UPDATE, DELETE hàng loạt"| M["@Query + @Modifying<br/>bỏ qua context"]
+```
+
+**3 ý phải nói:**
+
+1. **JPQL** truy vấn trên **entity và field Java**, không phải bảng và cột; native chỉ khi cần tính năng riêng của DB.
+2. Bulk update **bỏ qua context**: entity giữ giá trị cũ (dùng **`clearAutomatically`**), không tăng `@Version`, không chạy `@PreUpdate`.
+3. **Luôn bind tham số** (`:status`, `?1`) và **whitelist cột sort**; nối chuỗi vào JPQL vẫn bị SQL injection.
 
 ## 1. JPQL khác SQL ở đâu?
 
@@ -41,13 +55,6 @@ Phải chạy trong transaction (`@Transactional`).
 - **Bind tham số** (`:status`, `?1`): an toàn, vì Hibernate dùng `PreparedStatement`.
 - **Nối chuỗi** vào JPQL/native (`"... where name = '" + name + "'"`): bị injection.
 - **Tên cột sort từ request** không qua whitelist: cũng bị.
-
-## Tóm tắt
-
-- Derived query cho điều kiện đơn giản.
-- `@Query` JPQL cho join, aggregate, projection; native cho tính năng riêng DB.
-- `@Modifying` cho UPDATE/DELETE, bỏ qua persistence context.
-- Luôn bind tham số, whitelist cột sort.
 
 ## Câu hỏi nối tiếp
 

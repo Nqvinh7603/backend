@@ -11,7 +11,21 @@ related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-has
 
 ## Short answer
 
-`HashMap` is **an array of buckets** sized to **a power of 2** (16 by default). The key's hash is mixed and **`hash & (n - 1)`** gives the index; keys in the same bucket form a linked list, which becomes **a red-black tree at 8 nodes** (with a table ≥ 64). When the size exceeds **`capacity × 0.75`** the table **doubles**. `get`/`put` are **O(1)** on average and **O(log n)** in the worst case thanks to treeification when keys are `Comparable`; identical hash codes with non-`Comparable` keys can still degrade to **O(n)**.
+`HashMap` is **an array of buckets**: the key is hashed to an index, keys sharing an index form a list, and a long list becomes a tree. `get`/`put` are **O(1)** on average.
+
+```mermaid
+flowchart TD
+  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
+  B --> L["list: cat → dog"]
+  L -->|"≥ 8 nodes, table ≥ 64"| T["red-black tree"]
+  K -->|"size > 0.75 × capacity"| R["double the table"]
+```
+
+**3 points to say:**
+
+1. **Index = `hash & (n - 1)`**, where n is always a power of 2 (16 by default).
+2. **Collisions** form a list; a bucket with **≥ 8 nodes and a table ≥ 64** becomes a **red-black tree**.
+3. Past **0.75 × capacity** the table **doubles** (a resize costs O(n)).
 
 ## 1. What steps does `put` go through?
 
@@ -41,13 +55,6 @@ They all go into **one bucket**.
 - **`null` key**: one is allowed (always in bucket 0); `null` values, many.
 - **Not thread-safe**: concurrent writes lose data; on Java 7 a resize could even create an infinite loop.
 - **No iteration order guarantee**.
-
-## Summary
-
-- A power-of-2 bucket array, index = `hash & (n - 1)`.
-- Collisions: a list, turning into a tree at 8 nodes.
-- Past 0.75 × capacity it doubles; nodes stay put or move by `oldCap`.
-- O(1) on average; worst case O(log n) with `Comparable` keys, otherwise possibly O(n).
 
 ## Follow-up questions
 

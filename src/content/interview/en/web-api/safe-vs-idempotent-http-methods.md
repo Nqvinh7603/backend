@@ -11,7 +11,20 @@ related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-k
 
 ## Short answer
 
-**Safe** means the request **doesn't change server state** at the client's request (GET, HEAD, OPTIONS). **Idempotent** means sending it once or N times **leaves the same final state** (every safe method, plus PUT and DELETE). **PUT and DELETE** are idempotent but not safe; POST is neither.
+**Safe**: the request **does not change server state** on the client's behalf. **Idempotent**: sending it once or N times leaves **the same final state**; PUT and DELETE are idempotent but not safe, POST is neither.
+
+| Method | Safe | Idempotent |
+|---|---|---|
+| GET, HEAD, OPTIONS | Yes | Yes |
+| PUT, DELETE | No | Yes |
+| POST | No | No |
+| PATCH | No | Depends on design |
+
+**3 points to say:**
+
+1. After a timeout the client **doesn't know whether the server processed it**; idempotent methods let clients and proxies **retry automatically**, POST needs an **idempotency key**.
+2. Idempotency is about **state**, not the response: a second DELETE may return `404`.
+3. Safe requests still get logged and counted; and **code can break idempotency** (a PUT that creates a new id or sends an email each time).
 
 ## 1. Why do these properties matter?
 
@@ -35,13 +48,6 @@ No. GETs are still logged, counted in metrics, and update caches. "Safe" means *
 ## 4. Is being idempotent per the spec enough?
 
 No, **the implementation can break it**: a PUT that generates a new `id` or sends an email on every call is no longer idempotent. That's the code's responsibility.
-
-## Summary
-
-- Safe: no state change (GET, HEAD, OPTIONS).
-- Idempotent: N calls equal one (adds PUT, DELETE).
-- PUT/DELETE are idempotent but not safe; POST is neither.
-- Idempotency is about state, not the response.
 
 ## Follow-up questions
 

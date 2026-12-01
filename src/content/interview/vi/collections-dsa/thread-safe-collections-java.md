@@ -11,7 +11,21 @@ related: [concurrenthashmap-internals, fail-fast-iterator-cme, stack-queue-array
 
 ## Trả lời ngắn
 
-**`HashMap` không thread-safe**: nhiều thread cùng ghi có thể mất entry, sai `size`, và ở Java 7 còn tạo vòng lặp vô hạn khi resize. **`Hashtable` và `synchronizedMap`** an toàn nhưng **khoá cả map** mỗi thao tác. **`ConcurrentHashMap`** khoá theo bucket, đọc không khoá, có thao tác nguyên tử như `compute`/`merge`: **lựa chọn mặc định**. **`CopyOnWriteArrayList`** copy cả mảng khi ghi, chỉ hợp **đọc rất nhiều, ghi rất ít**.
+**`HashMap` không thread-safe**; **`Hashtable`/`synchronizedMap`** an toàn nhưng **khoá cả map**. **`ConcurrentHashMap`** khoá theo bucket, đọc không khoá: **lựa chọn mặc định**. **`CopyOnWriteArrayList`** copy mảng khi ghi, chỉ hợp **đọc rất nhiều, ghi rất ít**.
+
+```mermaid
+flowchart TD
+  N["Dữ liệu dùng chung<br/>giữa nhiều thread?"] -->|"Không"| H["HashMap"]
+  N -->|"Map, có ghi"| C["ConcurrentHashMap<br/>compute / merge"]
+  N -->|"List, ghi rất ít"| W["CopyOnWriteArrayList"]
+  N -->|"Producer–consumer"| B["BlockingQueue<br/>có giới hạn"]
+```
+
+**3 ý phải nói:**
+
+1. **`HashMap`** nhiều thread ghi có thể mất entry, sai `size` (Java 7 còn lặp vô hạn khi resize); **`Hashtable`/`synchronizedMap`** khoá **cả map**.
+2. **`ConcurrentHashMap`** là mặc định cho map chia sẻ; dùng **`putIfAbsent`/`compute`/`merge`** cho thao tác nguyên tử.
+3. **`CopyOnWriteArrayList`** cho **đọc nhiều, ghi hiếm**; producer–consumer dùng **`BlockingQueue` có giới hạn**.
 
 ## 1. Năm lựa chọn khác nhau thế nào?
 
@@ -52,14 +66,6 @@ cache.computeIfAbsent(userId, id -> loadUser(id));  // mỗi key chỉ gọi loa
 Queue không giới hạn biến consumer chậm thành **`OutOfMemoryError` sau vài giờ**. Queue có giới hạn tạo **backpressure** (áp lực ngược): producer bị chặn (`put`), hoặc bị từ chối nhanh (`offer` có timeout) để trả 429/503.
 
 Vì vậy `ThreadPoolExecutor` trên production nên có **queue bounded** và `RejectedExecutionHandler` rõ ràng.
-
-## Tóm tắt
-
-- `HashMap` không an toàn khi nhiều thread ghi.
-- `Hashtable`/`synchronizedMap`: một lock cho cả map.
-- `ConcurrentHashMap`: mặc định; dùng `putIfAbsent`/`compute`/`merge`.
-- `CopyOnWriteArrayList`: đọc nhiều, ghi hiếm.
-- Producer–consumer: `BlockingQueue` có giới hạn.
 
 ## Câu hỏi nối tiếp
 

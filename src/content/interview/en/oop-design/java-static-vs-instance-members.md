@@ -11,7 +11,20 @@ related: [java-class-object-constructor, singleton-pattern-java-spring]
 
 ## Short answer
 
-**`static` members belong to the class** (one copy per classloader); **instance members belong to each object**. A static method **has no `this`**, so it can't use instance fields/methods directly. `main` is static because the JVM calls it **before any object exists**. **Static mutable state** is global state shared by every thread and request: prone to **race conditions, data leaking between users, and hard testing**.
+A **`static` member belongs to the class** (one copy per classloader); an **instance member belongs to each object**. A static method **has no `this`**; `main` is static because the JVM calls it **before any object exists**.
+
+```mermaid
+flowchart TD
+  C["Class: static field<br/>exactly one copy"] --> O1["Object 1:<br/>own instance fields"]
+  C --> O2["Object 2:<br/>own instance fields"]
+  T["All threads, requests"] -->|"share"| C
+```
+
+**3 points to say:**
+
+1. **Static belongs to the class**, **instance to each object**; a static method **has no `this`**, so it can't call instance members directly.
+2. `main` is static because the JVM calls it **before any object exists**.
+3. **Static mutable state** = a global variable: **race conditions, data leaking between users, hard to test**; use static only for immutable constants and pure functions.
 
 ## 1. How do they differ in code?
 
@@ -46,13 +59,6 @@ class Counter {
 ## 4. Can static methods be overridden?
 
 No, only **hidden**: the call follows **the declared type**, not the runtime type.
-
-## Summary
-
-- Static: the class's, one copy. Instance: each object's.
-- Static methods have no `this`.
-- Static mutable state = a global variable: races, leaks, hard tests.
-- Static for immutable constants and pure functions.
 
 ## Follow-up questions
 

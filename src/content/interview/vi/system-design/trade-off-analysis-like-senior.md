@@ -11,7 +11,21 @@ related: [defend-design-trade-offs-in-interview, handling-technical-disagreement
 
 ## Trả lời ngắn
 
-**Trade-off** là khi cải thiện một thuộc tính làm xấu thuộc tính khác: cache giảm latency nhưng tăng rủi ro dữ liệu cũ. Senior **nêu tiêu chí theo ngữ cảnh**, so phương án **bằng số**, chọn phương án **đủ tốt và đơn giản nhất**, ghi lại lý do, và khi được thì **thiết kế để xoá mâu thuẫn** thay vì thoả hiệp.
+**Trade-off** là cải thiện một thuộc tính làm xấu thuộc tính khác: cache giảm latency nhưng tăng rủi ro dữ liệu cũ. Senior so phương án **bằng số theo ngữ cảnh**, chọn **đủ tốt và đơn giản nhất**, ghi lý do, và khi được thì **xoá mâu thuẫn** thay vì thoả hiệp.
+
+```mermaid
+flowchart TD
+  G["Mục tiêu, ràng buộc"] --> O["2–3 phương án"]
+  O --> C["So bằng tiêu chí<br/>có trọng số, số liệu"]
+  C --> P["Chọn đủ tốt,<br/>đơn giản nhất"]
+  P --> A["Ghi ADR,<br/>tín hiệu xem lại"]
+```
+
+**3 ý phải nói:**
+
+1. Luôn nói **"trong ngữ cảnh này"**: so 2–3 phương án theo **tiêu chí có trọng số**, gồm cả **khả năng đảo ngược**.
+2. Chọn phương án **đủ tốt, đơn giản nhất** (boring technology), ghi **ADR** và tín hiệu để xem lại quyết định.
+3. Khi được, **đổi thiết kế để mâu thuẫn biến mất**: CQRS tách đường ghi và đọc, functional core, imperative shell.
 
 ## 1. Có những loại trade-off nào?
 
@@ -39,13 +53,6 @@ TRIZ gọi hướng này là tiến tới **"ideality"**: lợi ích tối đa, 
 
 - Chọn công nghệ quen (Postgres, Redis, Kafka) vì **rủi ro đã biết**, có tài liệu, có người vận hành.
 - Mỗi công nghệ mới tốn một **"innovation token"**: chỉ dùng ở nơi tạo lợi thế thật.
-
-## Tóm tắt
-
-- Trade-off: được cái này, mất cái kia; luôn "trong ngữ cảnh này".
-- So bằng tiêu chí có trọng số và số liệu.
-- Chọn phương án đủ tốt, đơn giản nhất; ghi ADR và điều kiện xem lại.
-- Khi được, đổi thiết kế để mâu thuẫn biến mất.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [synchronized-vs-reentrantlock, synchronized-how-it-works, thread-pool-
 
 ## Trả lời ngắn
 
-**Deadlock** là khi các thread **chờ nhau vòng tròn**: mỗi thread giữ một lock mà thread kia cần, không ai chạy tiếp. Nó cần đủ **bốn điều kiện Coffman**; phòng bằng cách phá một điều kiện, phổ biến nhất là **lấy lock theo thứ tự cố định** hoặc **`tryLock` có timeout**. Phát hiện bằng **thread dump** (`jstack`), JVM tự báo "Found one Java-level deadlock".
+**Deadlock** là khi các thread **chờ nhau vòng tròn**: mỗi thread giữ một lock mà thread kia cần. Phòng bằng **lấy lock theo thứ tự cố định** hoặc **`tryLock` có timeout**; phát hiện bằng **thread dump**.
+
+```mermaid
+flowchart TD
+  T1["Thread 1 giữ lock A"] -->|"chờ lock B"| T2["Thread 2 giữ lock B"]
+  T2 -->|"chờ lock A"| T1
+  T1 -.->|"phá vòng"| F["Lấy lock theo thứ tự<br/>hoặc tryLock có timeout"]
+```
+
+**3 ý phải nói:**
+
+1. Deadlock cần đủ **bốn điều kiện Coffman**; phòng bằng phá một điều kiện: **thứ tự lock cố định** hoặc **`tryLock` có timeout**.
+2. Phát hiện bằng **thread dump** (`jstack`, JVM báo "Found one Java-level deadlock") hoặc giám sát `ThreadMXBean.findDeadlockedThreads()`.
+3. **Livelock**: thread vẫn chạy mà không tiến (sửa bằng backoff ngẫu nhiên); **starvation**: một thread mãi không tới lượt (lock fair).
 
 ## 1. Bốn điều kiện Coffman là gì?
 
@@ -50,13 +63,6 @@ Các cách phòng:
 | Deadlock | bị block | chờ lock vòng tròn | thứ tự lock, `tryLock` |
 | Livelock | vẫn chạy, không tiến triển | hai bên cùng `tryLock` thất bại, cùng lùi, cùng thử lại | backoff ngẫu nhiên |
 | Starvation | một thread mãi không tới lượt | lock không fair, ưu tiên thấp | lock fair, giới hạn thời gian giữ |
-
-## Tóm tắt
-
-- Deadlock = chờ vòng tròn; cần đủ bốn điều kiện.
-- Phòng: thứ tự lock cố định, `tryLock` có timeout.
-- Phát hiện: thread dump, `findDeadlockedThreads`.
-- Livelock chạy mà không tiến; starvation là một thread bị bỏ đói.
 
 ## Câu hỏi nối tiếp
 

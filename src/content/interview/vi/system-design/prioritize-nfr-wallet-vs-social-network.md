@@ -11,7 +11,21 @@ related: [functional-vs-non-functional-requirements, cap-theorem-in-system-desig
 
 ## Trả lời ngắn
 
-Hỏi **"sai cái gì thì đắt nhất"**: mất tiền, mất dữ liệu, chậm, hay sập. NFR quan trọng nhất là cái mà vi phạm gây **thiệt hại lớn nhất**. **Ví điện tử**: correctness, durability, bảo mật trên availability và latency. **Mạng xã hội**: ngược lại, **availability và latency trên hết**, chấp nhận eventual consistency.
+Hỏi **"sai cái gì thì đắt nhất"**: NFR số một là cái mà vi phạm gây **thiệt hại lớn nhất**. **Ví điện tử**: correctness, durability, bảo mật trên availability; **mạng xã hội**: **availability và latency trên hết**, chấp nhận eventual consistency.
+
+```mermaid
+flowchart TD
+  Q{"Sai cái gì<br/>đắt nhất?"} -->|"mất, nhân đôi tiền"| W["Ví: correctness,<br/>durability trước"]
+  Q -->|"feed không mở được"| S["Mạng xã hội:<br/>availability, latency"]
+  W --> CP["CP: thà từ chối<br/>còn hơn ghi sai"]
+  S --> AP["AP: eventual consistency"]
+```
+
+**3 ý phải nói:**
+
+1. Tìm thứ tự bằng cách hỏi **hậu quả** của từng loại lỗi, **quy định pháp lý**, tỉ lệ đọc/ghi.
+2. Ví: **ACID, double-entry, replication đồng bộ**; khi phân vùng mạng **thà từ chối còn hơn ghi sai** (CP).
+3. Mạng xã hội: cache nhiều tầng, fan-out bất đồng bộ (AP); **xếp hạng theo từng luồng** và nói rõ mình hy sinh gì.
 
 ## 1. Thứ tự NFR của hai hệ thống?
 
@@ -38,13 +52,6 @@ Hỏi **"sai cái gì thì đắt nhất"**: mất tiền, mất dữ liệu, ch
 
 - Không: **xếp hạng theo từng luồng**.
 - Trong ví: lịch sử giao dịch đọc từ **replica trễ** được; số dư khi chuyển tiền thì **không**.
-
-## Tóm tắt
-
-- NFR số một là cái mà sai thì đắt nhất.
-- Ví: correctness và durability trên hết (CP).
-- Mạng xã hội: availability và latency trên hết (AP).
-- Xếp hạng theo luồng, nói rõ mình hy sinh gì.
 
 ## Câu hỏi nối tiếp
 

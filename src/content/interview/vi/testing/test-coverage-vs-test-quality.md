@@ -11,7 +11,21 @@ related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]
 
 ## Trả lời ngắn
 
-**Coverage** chỉ cho biết dòng code **được chạy qua**, không cho biết hành vi **được kiểm tra**. Bắt đầu từ **chính các bug đã lọt**: chúng nằm ở logic (thiếu case trong unit test) hay ở dây nối (thiếu integration test với DB/HTTP thật)? Sau đó đo bằng **mutation testing** (PIT) trên các package quan trọng và đọc những mutant sống sót để biết assert nào còn thiếu.
+**Coverage** chỉ cho biết dòng code **được chạy qua**, không cho biết hành vi **được kiểm tra**. Bắt đầu từ **chính các bug đã lọt**, rồi đo bằng **mutation testing** (PIT) để thấy assert nào còn thiếu.
+
+```mermaid
+flowchart TD
+  B["Bug đã lọt"] --> Q["Lỗi logic hay dây nối?"]
+  Q -->|"logic"| U["Thêm case unit test"]
+  Q -->|"dây nối"| I["Integration test<br/>DB, HTTP thật"]
+  U --> P["Mutation testing PIT<br/>đọc mutant sống sót"]
+```
+
+**3 ý phải nói:**
+
+1. **Coverage** đo dòng được chạy, **không đo assert**: 85% vẫn lọt bug được.
+2. Học từ **bug đã lọt**: thiếu case trong unit test hay thiếu **integration test** với DB/HTTP thật.
+3. **Mutation testing** tìm assert còn thiếu; đổi mục tiêu sang **test tái hiện bug**, **mutation score**, integration test cho adapter.
 
 ## 1. Phân tích bug lọt thế nào?
 
@@ -45,13 +59,6 @@ Tốn thời gian, nên chạy trên vài package lõi (pricing, payment) hoặc
 - Logic nghiệp vụ quan trọng có **mutation score** ổn định.
 - **Integration test cho từng adapter** ra ngoài (DB, HTTP, message broker).
 - Theo dõi **tỉ lệ bug lọt** và **tỉ lệ test flaky**.
-
-## Tóm tắt
-
-- Coverage đo dòng được chạy, không đo assert.
-- Học từ bug đã lọt: logic hay tích hợp.
-- Mutation testing tìm assert còn thiếu.
-- Mục tiêu: test tái hiện bug, mutation score, integration test cho adapter.
 
 ## Câu hỏi nối tiếp
 

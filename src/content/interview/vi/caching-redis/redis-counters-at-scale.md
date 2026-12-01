@@ -11,7 +11,21 @@ related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases
 
 ## Trả lời ngắn
 
-**Không đếm bằng `UPDATE ... SET count = count + 1`** trên DB: mọi request tranh **row lock của cùng một dòng**, throughput kẹt ở vài trăm tới vài nghìn lượt/giây. **Gom ở nhiều tầng**: cộng dồn trong bộ nhớ vài trăm ms, `INCRBY` vào Redis (chia shard cho key nóng), rồi flush định kỳ xuống DB. Tách **"ai đã like"** (cần chính xác) khỏi **"tổng số like"** (cho phép xấp xỉ, trễ vài giây).
+**Không đếm bằng `UPDATE ... SET count = count + 1`**: mọi request tranh **row lock của cùng một dòng**. **Gom ở nhiều tầng**: gộp vài giây, `INCRBY` vào Redis, rồi flush định kỳ xuống DB; tách **"ai đã like"** (chính xác) khỏi **"tổng số like"** (xấp xỉ).
+
+```mermaid
+flowchart TD
+  L["Sự kiện like"] --> K["Kafka, theo postId"]
+  K --> G["Consumer gộp 1–5 giây"]
+  G -->|"INCRBY n"| R["Redis counter"]
+  R -->|"job định kỳ"| D["DB, nguồn bền"]
+```
+
+**3 ý phải nói:**
+
+1. Row lock trên một dòng làm throughput **kẹt ở vài trăm tới vài nghìn lượt/giây**; gộp theo `postId` giảm số lệnh Redis **hàng trăm lần**.
+2. Key quá nóng (bài viral) **chia N sub-counter**: ghi shard ngẫu nhiên, đọc thì cộng lại.
+3. **"Ai đã like"** cần chính xác (unique `(user_id, post_id)`); **tổng** cho phép trễ vài giây; đếm người xem khác nhau dùng **HyperLogLog**.
 
 ## 1. Kiến trúc đếm trông thế nào?
 
@@ -37,14 +51,6 @@ related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases
 - Số chưa đọc = số broadcast có id lớn hơn mốc đó (đếm trên danh sách nhỏ, cache được).
 
 Đây là mô hình **fan-out-on-read** (tính lúc đọc, không nhân bản lúc ghi).
-
-## Tóm tắt
-
-- Không đếm bằng row lock trên DB.
-- Kafka → gộp theo cửa sổ → `INCRBY` → flush xuống DB.
-- Key nóng: chia sub-counter.
-- Tách "ai đã làm" (chính xác) khỏi "tổng" (xấp xỉ).
-- Broadcast: lưu mốc đã đọc, không ghi N dòng.
 
 ## Câu hỏi nối tiếp
 

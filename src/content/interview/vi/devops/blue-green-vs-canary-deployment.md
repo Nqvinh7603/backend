@@ -11,7 +11,22 @@ related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-ro
 
 ## Trả lời ngắn
 
-**Rolling** thay dần pod cũ bằng pod mới: rẻ, nhưng hai phiên bản cùng chạy và rollback chậm. **Blue-green** dựng sẵn cả cụm mới rồi chuyển **toàn bộ traffic một lần**: rollback tức thì nhưng tốn gấp đôi tài nguyên. **Canary** đưa **1–5% traffic** sang bản mới, so số đo rồi tăng dần: giảm phạm vi lỗi nhưng cần observability tốt. **Feature flag** tách deploy khỏi release.
+**Rolling** thay dần pod cũ (rẻ), **blue-green** chuyển **toàn bộ traffic một lần** sang cụm mới (rollback trong giây, tốn gấp đôi), **canary** đưa **1–5% traffic** sang bản mới rồi tăng dần theo số đo. **Feature flag** tách deploy khỏi release.
+
+```mermaid
+flowchart TD
+  Q["Cần gì nhất?"] -->|"rẻ, đơn giản"| R["Rolling"]
+  Q -->|"rollback tức thì"| B["Blue-green"]
+  Q -->|"giới hạn phạm vi lỗi"| C["Canary 1–5%"]
+  C -->|"metric tốt"| U["Tăng dần tới 100%"]
+  C -->|"metric xấu"| X["Tự rollback"]
+```
+
+**3 ý phải nói:**
+
+1. **Rolling** rẻ nhưng rollback chậm; **blue-green** rollback bằng đổi router; **canary** chỉ để **% nhỏ** người dùng gặp lỗi.
+2. Mọi chiến lược đều cần **tương thích ngược**: hai phiên bản dùng chung DB, connection và message.
+3. Canary tự động so **metric kỹ thuật và nghiệp vụ** rồi tự rollback; **feature flag** tách deploy khỏi release nhưng phải dọn.
 
 ## 1. Ba chiến lược so với nhau thế nào?
 
@@ -35,13 +50,6 @@ Chiến lược nào cũng có lúc **hai phiên bản chạy song song** (hoặ
 
 - **Được**: bật/tắt trong vài giây không cần deploy, bật cho nhóm nội bộ trước, **kill switch** khi sự cố.
 - **Mất**: mỗi flag nhân đôi nhánh code cần test; flag cũ thành nợ kỹ thuật → cần **hạn sử dụng** và dọn định kỳ.
-
-## Tóm tắt
-
-- Rolling rẻ, blue-green rollback nhanh, canary giới hạn phạm vi lỗi.
-- Mọi chiến lược đều cần tương thích ngược.
-- Canary tự động: so metric kỹ thuật và nghiệp vụ, tự rollback.
-- Feature flag tách deploy khỏi release, nhưng phải dọn.
 
 ## Câu hỏi nối tiếp
 

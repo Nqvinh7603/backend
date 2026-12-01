@@ -11,7 +11,23 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Trả lời ngắn
 
-**G1** (mặc định từ Java 9) chia heap thành các region (mặc định JVM tự chọn 1–32 MB; từ JDK 18 `-XX:G1HeapRegionSize` đặt được tới 512 MB), thu gom theo thế hệ, ưu tiên region nhiều rác nhất để đạt mục tiêu pause; phần copy object vẫn **stop-the-world** (dừng mọi thread ứng dụng). **ZGC** làm gần như mọi việc **concurrent** (song song với ứng dụng), kể cả di chuyển object, nên **pause dưới 1 ms** bất kể heap lớn cỡ nào; đổi lại tốn thêm CPU và cần dư heap. Chọn ZGC khi **p99 latency quan trọng hoặc heap hàng chục GB**; G1 vẫn là lựa chọn cân bằng cho đa số service.
+**G1** (mặc định từ Java 9) chia heap thành **region** (JVM tự chọn 1–32 MB; từ JDK 18 `-XX:G1HeapRegionSize` đặt được tới 512 MB), ưu tiên region **nhiều rác nhất**, nhưng phần copy object vẫn **stop-the-world**. **ZGC** làm gần như mọi việc **concurrent**, kể cả di chuyển object, nên **pause dưới 1 ms**; đổi lại tốn thêm CPU và cần dư heap.
+
+```mermaid
+flowchart TD
+  S["Chọn GC"] --> P{"p99 latency quan trọng<br/>hoặc heap hàng chục GB?"}
+  P -->|"Không"| G["G1 mặc định<br/>cân bằng"]
+  P -->|"Có"| Z["ZGC<br/>pause dưới 1 ms"]
+  Z --> C["Trả thêm CPU<br/>và heap dư"]
+  G --> M["Đo GC log, JFR<br/>rồi mới chỉnh"]
+  C --> M
+```
+
+**3 ý phải nói:**
+
+1. **G1**: mặc định, cân bằng; pause tăng theo lượng **object sống**; **humongous object** gây phân mảnh.
+2. **ZGC**: pause **dưới 1 ms** bất kể heap; chọn khi **p99 latency** quan trọng hoặc heap hàng chục GB.
+3. **Đo trước** (GC log, JFR), chỉnh sau; **giảm allocation** là thắng lớn nhất.
 
 ## 1. G1 và ZGC khác nhau thế nào?
 
@@ -41,13 +57,6 @@ Object **lớn hơn nửa region** (ví dụ mảng 3 MB với region 4 MB) đư
 - **Container**: dùng `-XX:MaxRAMPercentage` thay số cứng.
 
 Tuning hiệu quả nhất thường là **giảm allocation rate** (tốc độ cấp phát) trong code.
-
-## Tóm tắt
-
-- G1: mặc định, cân bằng, pause tăng theo object sống.
-- ZGC: pause dưới 1 ms, tốn CPU và heap dư.
-- Humongous object gây phân mảnh trong G1.
-- Đo trước (GC log, JFR), chỉnh sau; giảm allocation là thắng lớn nhất.
 
 ## Câu hỏi nối tiếp
 

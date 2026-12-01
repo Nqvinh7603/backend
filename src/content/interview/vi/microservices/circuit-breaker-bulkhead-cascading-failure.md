@@ -11,7 +11,21 @@ related: [timeout-retry-backoff-jitter, api-gateway-spring-cloud-gateway, sync-v
 
 ## Trả lời ngắn
 
-**Circuit breaker** có ba trạng thái: **CLOSED** đếm tỉ lệ lỗi và lời gọi chậm, **OPEN** từ chối ngay khi vượt ngưỡng để **fail fast** và cho bên kia hồi phục, **HALF_OPEN** cho vài lời gọi thử để quyết định đóng hay mở tiếp. **Bulkhead** giới hạn số lời gọi đồng thời tới từng dependency để một nhà cung cấp chậm **chỉ chiếm phần của nó**. Kết hợp timeout, retry một tầng, fallback để chặn **cascading failure** (lỗi dây chuyền).
+**Circuit breaker** thấy dependency lỗi hoặc chậm quá ngưỡng thì **mở**, từ chối ngay (**fail fast**) để bên kia kịp hồi phục; **bulkhead** giới hạn số lời gọi đồng thời tới từng dependency. Cùng timeout, retry một tầng và fallback, chúng chặn **cascading failure** (lỗi dây chuyền).
+
+```mermaid
+flowchart TD
+  C["CLOSED: đếm lỗi, chậm"] -->|"vượt ngưỡng"| O["OPEN: từ chối ngay"]
+  O -->|"hết waitDuration"| H["HALF_OPEN: vài lời gọi thử"]
+  H -->|"thử thành công"| C
+  H -->|"thử vẫn lỗi"| O
+```
+
+**3 ý phải nói:**
+
+1. Breaker có ba trạng thái **CLOSED → OPEN → HALF_OPEN** và đếm cả **lỗi lẫn lời gọi chậm** (slow call).
+2. **Bulkhead riêng từng dependency** để nhà cung cấp chậm chỉ chiếm phần của nó; **vẫn cần khi dùng virtual thread**.
+3. Đi kèm **timeout theo p99**, **retry một tầng** có jitter, **fallback theo nghiệp vụ**; liveness probe không phụ thuộc dependency ngoài.
 
 ## 1. Cấu hình Resilience4j trông thế nào?
 
@@ -46,13 +60,6 @@ timeout quá dài → thread, connection bị giữ → retry nhiều tầng nh�
 - Circuit breaker tính **slow call**; **bulkhead riêng** cho nhà cung cấp đó.
 - **Fallback theo nghiệp vụ**: cache cũ, "đang xử lý", tắt tính năng phụ.
 - **Liveness probe không phụ thuộc** dependency bên ngoài.
-
-## Tóm tắt
-
-- Breaker: CLOSED → OPEN → HALF_OPEN; đếm cả lỗi và chậm.
-- Bulkhead: giới hạn đồng thời theo dependency, kể cả khi dùng virtual thread.
-- Timeout, retry một tầng, fallback theo nghiệp vụ.
-- Breaker mở là triệu chứng, không phải nguyên nhân.
 
 ## Câu hỏi nối tiếp
 

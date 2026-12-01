@@ -11,7 +11,22 @@ related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture
 
 ## Short answer
 
-**Layered architecture** splits an application into layers by technical responsibility, usually **controller** (presentation), **service** (business), **repository** (persistence); **each layer only calls the one directly below**. A "closed layer" means requests must pass through it, with no skipping (controllers don't call repositories directly). At the controller boundary, data goes in and out as **DTOs**, not JPA entities (for the reasons, see the JPA entity vs DTO question).
+**Layered architecture** splits the app by technical responsibility: **controller → service → repository**, and **each layer calls only the one right below**. At the controller boundary, data in and out is a **DTO**, not a JPA entity.
+
+```mermaid
+flowchart TD
+  R["HTTP request"] -->|"Request DTO"| C["Controller"]
+  C --> S["Service: business logic"]
+  S --> P["Repository"]
+  P --> DB["Database"]
+  C -->|"Response DTO"| O["HTTP response"]
+```
+
+**3 points to say:**
+
+1. **Controller → service → repository**; layers are **closed**, no skipping (a controller never calls a repository directly).
+2. At the controller boundary use **separate DTOs for request and response**, never return JPA entities.
+3. **Turn off open-in-view**; prefer **package-by-feature** over package-by-layer.
 
 ## 1. What does a DTO look like?
 
@@ -33,12 +48,6 @@ Set **`spring.jpa.open-in-view=false`** so lazy errors show up early instead of 
 | Extracting modules later | hard | a natural stepping stone |
 
 You can combine them: **split by feature at the top, by layer inside**.
-
-## Summary
-
-- Layered: controller → service → repository, no skipping.
-- Separate DTOs for requests and responses.
-- Turn off open-in-view; prefer package-by-feature.
 
 ## Follow-up questions
 

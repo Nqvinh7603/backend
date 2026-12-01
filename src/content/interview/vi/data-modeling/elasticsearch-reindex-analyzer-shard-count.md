@@ -11,7 +11,21 @@ related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyw
 
 ## Trả lời ngắn
 
-**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index version mới với mapping mới, reindex, rồi **đổi alias nguyên tử**; ứng dụng luôn đọc ghi **qua alias**. **Số primary shard cố định** lúc tạo index: chọn theo dung lượng dự kiến, mỗi shard khoảng **10–50 GB** và dưới khoảng 200 triệu document; index nhỏ dùng 1 primary.
+**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index mới, reindex, rồi **đổi alias nguyên tử**. **Số primary shard cố định** lúc tạo: mỗi shard khoảng **10–50 GB**.
+
+```mermaid
+flowchart TD
+  A["App đọc ghi<br/>qua alias"] --> V1["products_v1"]
+  N["Tạo products_v2<br/>mapping mới"] --> R["_reindex v1 → v2"]
+  R --> S["Đổi alias nguyên tử"]
+  S --> V2["App dùng products_v2"]
+```
+
+**3 ý phải nói:**
+
+1. Đổi mapping: **index mới, reindex, đổi alias nguyên tử**; ứng dụng luôn dùng **alias** từ ngày đầu.
+2. **Primary shard cố định** lúc tạo index: khoảng **10–50 GB** mỗi shard, dưới khoảng 200 triệu document; index nhỏ dùng 1 primary.
+3. Dữ liệu theo thời gian: **rollover**; đọc nhiều: thêm **replica**.
 
 ## 1. Đổi mapping không downtime thế nào?
 
@@ -47,13 +61,6 @@ POST _aliases
 
 - **Log/event**: data stream + ILM **rollover** theo dung lượng (ví dụ 50 GB), xoá index cũ theo tuổi.
 - **Tải đọc tăng**: thêm **replica**, không thêm primary. Replica tăng throughput đọc và độ sẵn sàng, nhưng nhân chi phí ghi và dung lượng.
-
-## Tóm tắt
-
-- Đổi mapping: index mới, reindex, đổi alias nguyên tử.
-- Ứng dụng luôn dùng alias, từ ngày đầu.
-- Primary shard cố định; 10–50 GB mỗi shard.
-- Dữ liệu theo thời gian: rollover; đọc nhiều: thêm replica.
 
 ## Câu hỏi nối tiếp
 

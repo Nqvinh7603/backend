@@ -11,7 +11,22 @@ related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-ope
 
 ## Short answer
 
-Tomcat NIO separates two limits: **`maxThreads` (default 200)** is the number of requests **processed concurrently**; **`maxConnections` (default 8,192)** is the number of **TCP connections held**, watched by a poller using epoll. **Request 201 isn't rejected**: it queues for a free thread and latency rises. **Connections from 8,193 on** sit in **the kernel backlog** (`acceptCount`, default 100); when the backlog is full, clients get **timeouts or connection refused**. Connection 9,000 most likely times out.
+**`maxThreads` (200)** is how many requests are **processed concurrently**, **`maxConnections` (8,192)** is how many **TCP connections are held**. Request 201 **waits in line for a thread**; connections beyond 8,192 sit in the **kernel backlog** (`acceptCount` 100), and once it's full clients time out, so connection 9,000 most likely times out.
+
+```mermaid
+flowchart TD
+  C["client"] --> Q["kernel backlog<br/>acceptCount 100"]
+  Q --> A["Acceptor + Poller<br/>maxConnections 8192"]
+  A --> E["Executor<br/>maxThreads 200"]
+  Q -->|"backlog full"| X["timeout or refused"]
+  E -->|"all threads busy"| W["request waits"]
+```
+
+**3 points to say:**
+
+1. **Request 201 is not rejected**: it waits for a free thread and latency rises; idle keep-alive connections count as connections but **hold no thread**.
+2. Beyond `maxConnections` → **kernel backlog**; when that is full the client gets a **timeout or connection refused**.
+3. Size threads with **Little's Law** (1,000 req/s × 100 ms ≈ 100); the **downstream** such as the DB pool is the real limit, even with virtual threads.
 
 ## 1. What path does a connection take?
 
@@ -45,13 +60,6 @@ Only if threads mostly **wait on I/O** and **the downstream can take it**. With 
 ## 4. What about virtual threads?
 
 Spring Boot 3.2+ with `spring.threads.virtual.enabled=true`: every request runs on a virtual thread, so **the 200-thread limit stops being the bottleneck**. The bottleneck moves to real resources: connection pools, downstream rate limits, CPU. Use **semaphores or bulkheads** so you don't crush the DB.
-
-## Summary
-
-- `maxThreads` = concurrent requests; `maxConnections` = held connections.
-- Request 201: queued and slower, not rejected.
-- Connections over `maxConnections`: into the kernel backlog; when full, timeout/refused.
-- Size threads with Little's Law; the downstream is the real limit.
 
 ## Follow-up questions
 

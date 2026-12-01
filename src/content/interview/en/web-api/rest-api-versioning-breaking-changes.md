@@ -11,7 +11,22 @@ related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-
 
 ## Short answer
 
-The goal is to **rarely bump the version**: evolve **backward-compatibly** (only add optional fields, add endpoints, clients ignore unknown fields). When a breaking change is unavoidable, bump the **major version**, most commonly **in the path** (`/v2/orders`) since it's easy to route, cache and debug; run **both versions side by side**, announce with `Deprecation`/`Sunset` headers, measure old-version traffic and switch it off only when almost nobody uses it.
+The goal is to **rarely bump the version**: evolve **backward-compatibly** (add optional fields, add endpoints, clients ignore unknown fields). When a breaking change is unavoidable, bump the **major version in the path** (`/v2/orders`), run both **side by side**, and retire the old one only when almost nobody uses it.
+
+```mermaid
+flowchart TD
+  C{"breaking change?"} -->|"no"| A["add straight to v1"]
+  C -->|"yes"| V2["v2 runs beside v1"]
+  V2 --> D["v1 sends Deprecation, Sunset"]
+  D --> M["measure traffic per version"]
+  M -->|"almost no users left"| O["shut down v1"]
+```
+
+**3 points to say:**
+
+1. Adding fields or endpoints is **non-breaking**; removing/renaming fields, tightening validation, changing status codes is **breaking**.
+2. Version **in the path** is most common: easy to route, cache, debug; **v1 and v2 run side by side** on a shared service layer.
+3. Announce with **`Deprecation`/`Sunset`**, measure **traffic per version and client**, and run **contract tests** in CI to block accidental breaks.
 
 ## 1. Which changes are breaking?
 
@@ -39,13 +54,6 @@ The goal is to **rarely bump the version**: evolve **backward-compatibly** (only
 3. **Metrics per version and per client id**; contact large clients directly.
 4. **Contract tests** (OpenAPI diff, Pact) in CI to block accidental breaking changes.
 5. Retire v1 after the deadline (typically **6–12 months** for public APIs).
-
-## Summary
-
-- Prefer backward-compatible changes.
-- Breaking: a major version in the path, run in parallel.
-- `Deprecation`/`Sunset`, measure traffic before switching off.
-- Contract tests in CI.
 
 ## Follow-up questions
 

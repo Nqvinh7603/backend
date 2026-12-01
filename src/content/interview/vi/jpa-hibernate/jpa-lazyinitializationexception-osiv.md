@@ -11,7 +11,22 @@ related: [jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, jpa-entity-vs-dt
 
 ## Trả lời ngắn
 
-**`LazyInitializationException`** xảy ra khi code chạm quan hệ LAZY chưa load **sau khi persistence context đã đóng**, thường ở controller hoặc lúc Jackson serialize. **Open-session-in-view** (OSIV) giữ `EntityManager` mở suốt request nên lỗi "biến mất", đổi lại là **N+1 ẩn** và **giữ connection lâu**. Spring Boot bật OSIV mặc định (có log cảnh báo); nên tắt bằng `spring.jpa.open-in-view=false`.
+**`LazyInitializationException`** xảy ra khi code chạm quan hệ LAZY chưa load **sau khi persistence context đã đóng**, thường lúc Jackson serialize. **OSIV** giữ context mở suốt request nên lỗi "biến mất", đổi lại là **N+1 ẩn** và **giữ connection lâu**; nên tắt.
+
+```mermaid
+flowchart TD
+  R["request vào"] --> S["service mở transaction"]
+  S --> Q{"Đã load đủ<br/>quan hệ LAZY?"}
+  Q -->|"có: JOIN FETCH, DTO"| OK["trả JSON an toàn"]
+  Q -->|"không"| J["Jackson chạm LAZY<br/>sau khi context đóng"]
+  J --> E["LazyInitializationException"]
+```
+
+**3 ý phải nói:**
+
+1. Sửa đúng là **load đủ trong transaction**: `JOIN FETCH`, `@EntityGraph`, projection DTO, hoặc map sang DTO trong service.
+2. **OSIV** che lỗi bằng **N+1 ẩn** và giữ connection suốt request (HikariCP mặc định chỉ 10); EAGER hay `enable_lazy_load_no_trans` cũng là sửa sai.
+3. Spring Boot **bật OSIV mặc định**; tắt bằng **`spring.jpa.open-in-view=false`**.
 
 ## 1. Lỗi xảy ra thế nào?
 
@@ -43,13 +58,6 @@ order.getItems().size();   // LazyInitializationException
 - **N+1 ẩn**: lazy query chạy trong serializer, ngoài tầm service, không ai thấy.
 - **Cạn pool**: connection có thể bị giữ suốt request, cả lúc gọi API ngoài hay render chậm; HikariCP mặc định chỉ 10 connection.
 - **Không nhất quán**: lazy load ngoài transaction chạy autocommit, có thể thấy dữ liệu khác lúc đọc trước đó.
-
-## Tóm tắt
-
-- Lỗi do chạm LAZY sau khi context đóng.
-- Sửa: fetch đủ trong transaction (JOIN FETCH, EntityGraph, DTO).
-- OSIV che lỗi bằng N+1 và giữ connection.
-- Tắt OSIV: `spring.jpa.open-in-view=false`.
 
 ## Câu hỏi nối tiếp
 

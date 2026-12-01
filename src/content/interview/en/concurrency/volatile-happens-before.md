@@ -11,7 +11,20 @@ related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-conditio
 
 ## Short answer
 
-**`volatile` guarantees visibility and ordering**: a write to a volatile variable is seen by every thread that reads it afterwards, and nothing is reordered across it. It **does not make compound operations** like `count++` atomic. **Happens-before** is the Java Memory Model (JMM) rule: if A happens-before B, **everything A wrote is visible in B**. Without that relationship, another thread may see stale values or a half-constructed object.
+**`volatile` guarantees visibility and ordering**, but **not atomicity** for `count++`. **Happens-before** is the JMM rule: if A happens-before B, **everything A wrote is visible to B**.
+
+```mermaid
+flowchart TD
+  A1["Thread A: data = 42"] --> A2["Thread A: ready = true<br/>volatile write"]
+  A2 -->|"happens-before"| B1["Thread B reads ready == true"]
+  B1 --> B2["Thread B sees data == 42"]
+```
+
+**3 points to say:**
+
+1. **`volatile`** = **visibility + ordering**, **not atomicity**: `count++` on a volatile still races.
+2. **Happens-before** decides who sees what; thanks to **transitivity**, plain fields written before the volatile write are also visible.
+3. **Safe publication**: static init, a `volatile`/`final` field, a lock, or a concurrent collection; without it another thread may see a **half-constructed object**.
 
 ## 1. Which happens-before relationships matter?
 
@@ -47,13 +60,6 @@ Sharing an object with another thread so that thread **sees it fully constructed
 - hand it over through a **lock** or a **concurrent collection**.
 
 **`final` fields** have their own guarantee: once the constructor finishes, other threads see the correct values, **as long as `this` doesn't escape the constructor** (registering listeners, starting threads in the constructor).
-
-## Summary
-
-- `volatile` = visibility + ordering, no atomicity.
-- Happens-before decides who sees what.
-- Transitivity: writes before a volatile write are visible too.
-- Safe publication: static init, `volatile`/`final`, locks, concurrent collections.
 
 ## Follow-up questions
 

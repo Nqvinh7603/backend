@@ -11,7 +11,21 @@ related: [jpa-entity-states-persist-merge, jpa-persistence-context-first-level-c
 
 ## Trả lời ngắn
 
-**Dirty checking**: khi load entity, Hibernate giữ một **snapshot**; lúc flush, nó so từng entity managed với snapshot và **tự sinh UPDATE** cho cái đã đổi, không cần gọi `save()`. **Flush** là đẩy thay đổi đang chờ thành SQL gửi xuống DB, **vẫn trong transaction**; **commit** mới làm thay đổi bền vững và hiện ra cho transaction khác.
+**Dirty checking**: Hibernate giữ **snapshot** lúc load, khi flush thì so entity managed với snapshot và **tự sinh UPDATE**, không cần `save()`. **Flush** gửi SQL xuống DB nhưng **vẫn trong transaction**; **commit** mới làm thay đổi bền vững và hiện ra cho transaction khác.
+
+```mermaid
+flowchart TD
+  L["load entity<br/>lưu snapshot"] --> M["setter đổi field"]
+  M --> F["flush: so với snapshot"]
+  F --> U["gửi UPDATE<br/>tx khác chưa thấy"]
+  U --> C["commit: bền vững<br/>tx khác thấy"]
+```
+
+**3 ý phải nói:**
+
+1. Entity **managed** bị sửa thì **tự UPDATE lúc flush**; entity detached thì không, phải `merge()`.
+2. **Flush ≠ commit**: flush gửi SQL nhưng vẫn **rollback được**; flush tự chạy **trước commit** và **trước query** liên quan.
+3. Context lớn làm flush chậm: đọc nhiều thì dùng **`readOnly`**, `@Immutable` hoặc **projection**.
 
 ## 1. Dirty checking trông thế nào?
 
@@ -48,13 +62,6 @@ Dirty checking so **mọi** entity managed. Cách giảm:
 - **`@Transactional(readOnly = true)`**: Spring đặt session `FlushMode.MANUAL` và read-only, không giữ snapshot, không flush.
 - **`@Immutable`** trên entity: không bao giờ sinh UPDATE (bảng tra cứu, view), ở mọi transaction.
 - **Projection DTO** cho màn hình chỉ đọc, không đưa entity vào context.
-
-## Tóm tắt
-
-- Entity managed bị sửa thì tự UPDATE lúc flush.
-- Flush gửi SQL nhưng chưa commit.
-- Flush tự chạy trước commit và trước query liên quan.
-- Đọc nhiều: `readOnly`, `@Immutable`, projection.
 
 ## Câu hỏi nối tiếp
 

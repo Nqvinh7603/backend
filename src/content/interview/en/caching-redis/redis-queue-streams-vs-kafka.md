@@ -11,7 +11,22 @@ related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]
 
 ## Short answer
 
-A **List** with `LPUSH`/`BRPOP` is simple but **loses messages** if a worker crashes after popping. **Pub/Sub** is fire-and-forget: offline subscribers miss everything. **Streams** have consumer groups, acks and a pending list: good for job queues needing **moderate reliability**. Delayed queues use a **Sorted Set** scored by run time. When you need **long retention, replay, very high throughput** or many independent consumers, choose **Kafka**.
+Choose by the reliability you need: a **List** is simple but **loses messages** when a worker crashes after popping, **Pub/Sub** loses messages while a subscriber is offline, **Streams** have consumer groups and acks, a **Sorted Set** gives you a delay queue. For **long retention, replay and very high throughput**, choose **Kafka**.
+
+```mermaid
+flowchart TD
+  Q{"What does the queue need?"} -->|"simplest possible"| L["List + BLMOVE"]
+  Q -->|"run after a time"| Z["Sorted Set, score is time"]
+  Q -->|"acks, consumer groups"| S["Redis Streams"]
+  Q -->|"long retention, replay"| K["Kafka"]
+  Q -->|"broadcast, loss is fine"| P["Pub/Sub"]
+```
+
+**3 points to say:**
+
+1. **List**: use `BLMOVE` into a "processing" list plus a **reaper** so messages survive a dying worker.
+2. A **ZSET** works as a delay queue, claimed with a **visibility timeout**; jobs can run again, so **handlers must be idempotent**.
+3. **Streams**: consumer groups, `XACK`, the **PEL** and `XAUTOCLAIM`; but they live in RAM, one stream per node, so for retention and big scale use **Kafka**.
 
 ## 1. How do you make a List safer?
 
@@ -47,14 +62,6 @@ Because jobs can run again, **handlers must be idempotent**.
 | Durability | Depends on AOF, async replication | Replication + ISR, `acks=all` |
 | Scaling | One stream lives on one node | Partitions across many brokers |
 | Operations | Free if you already run Redis | A separate cluster |
-
-## Summary
-
-- List: simple; use `BLMOVE` + a reaper to avoid loss.
-- Pub/Sub: offline means missed.
-- ZSET: delayed queues, claimed with a visibility timeout.
-- Streams: consumer groups, acks, PEL.
-- Long retention, replay, high throughput: Kafka.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, ref
 
 ## Short answer
 
-A **session** keeps state on the server, and the client only holds a **random session id in a cookie**: instant revocation, simple, ideal for same-domain web apps. A **JWT** is a **self-contained, signed** token that any service with the public key can verify without a DB call: ideal for mobile APIs, many services, many organizations. Its price is being **hard to revoke before expiry**. Sessions **aren't hard to scale**: you just need a shared session store like Redis.
+A **session** keeps state on the server and **revokes instantly**, which suits a same-domain web app; a **JWT** is self-contained and **verifies without I/O**, which suits mobile and many services, but is **hard to revoke**. Sessions are **not hard to scale**: you just need a shared store such as Redis.
+
+```mermaid
+flowchart TD
+  Q{"What is the client?"} -->|"same-domain web"| S["HttpOnly session cookie<br/>Spring Session + Redis"]
+  Q -->|"mobile, many services"| J["JWT 5–15 minutes<br/>+ rotating refresh token"]
+  Q -->|"both"| B["Browser ↔ BFF: session<br/>BFF ↔ API: token"]
+```
+
+**3 points to say:**
+
+1. **Session**: the client holds a ~32-byte ID, each request does one Redis read (~0.5 ms), and **deleting the key revokes it**.
+2. **JWT**: verify the signature, no DB call; the price is **waiting for expiry or a denylist** to revoke.
+3. "Sessions don't scale" is only true when sessions **live in each instance's RAM** (sticky sessions); Redis handles tens of thousands of ops/second.
 
 ## 1. How do they compare?
 
@@ -37,13 +50,6 @@ It sends `username:password` in Base64 on **every request**: acceptable only ove
 - **Monolith web app or BFF**: an `HttpOnly` session cookie.
 - **Mobile + microservices**: 5–15-minute JWT access tokens + rotating server-side refresh tokens.
 - **Both**: the browser holds a session with the BFF, and the BFF holds tokens for backend APIs.
-
-## Summary
-
-- Session: state on the server, instant revocation.
-- JWT: self-contained, I/O-free verification, hard to revoke.
-- Sessions scale fine with shared Redis.
-- Same-domain web: sessions; mobile/multi-service: short JWTs + refresh tokens.
 
 ## Follow-up questions
 

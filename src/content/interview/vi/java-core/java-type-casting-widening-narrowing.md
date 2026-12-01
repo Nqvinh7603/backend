@@ -11,7 +11,22 @@ related: [java-primitive-types-and-default-values, java-integer-overflow, java-a
 
 ## Trả lời ngắn
 
-**Ép ngầm định** (widening, nới rộng) đi từ kiểu hẹp sang rộng (`int` → `long` → `double`), compiler tự làm. **Ép tường minh** (narrowing, thu hẹp) đi từ rộng sang hẹp, phải viết `(int) x` và **có thể mất dữ liệu**. Trong biểu thức, **`byte`, `short`, `char` luôn được nâng lên `int`**, nên `s + 1` là `int`; còn **`s += 1` ngầm chứa phép ép `(short)`**.
+**Ép ngầm định** (widening) đi từ kiểu hẹp sang rộng, compiler tự làm; **ép tường minh** (narrowing) phải viết `(int) x` và **có thể mất dữ liệu**. `s = s + 1` lỗi vì **`short` bị nâng lên `int`**, còn **`s += 1` có sẵn phép ép `(short)`**.
+
+```mermaid
+flowchart TD
+  S["short s"] -->|"s + 1"| I["kết quả int"]
+  I -->|"gán lại vào short"| E["lỗi biên dịch"]
+  S -->|"s += 1"| C["ngầm (short)(s + 1)"]
+  I -->|"widening tự động"| W["long, float, double"]
+  W -->|"narrowing, ép tường minh"| X["có thể mất dữ liệu"]
+```
+
+**3 ý phải nói:**
+
+1. **Widening** (hẹp → rộng) compiler tự làm; **narrowing** phải ép và **có thể mất dữ liệu**: `(byte) 130` → `-126`, `(int) 3.99` → `3`.
+2. Trong biểu thức **`byte`/`short`/`char` nâng lên `int`**, nên `s = s + 1` lỗi; compound assignment **`s += 1` có phép ép ẩn**.
+3. `int * int` vẫn là `int`, **tràn trước khi gán vào `long`**; widening sang `float`/`double` vẫn **mất chính xác** (số > 2^24, > 2^53).
 
 ## 1. Vì sao `s = s + 1` lỗi còn `s += 1` thì không?
 
@@ -51,13 +66,6 @@ float f = 16_777_217;        // 1.6777216E7 (widening mà vẫn mất chính xá
 | Mất độ lớn | thu hẹp số nguyên: bit cao bị cắt, có thể đổi dấu | `(byte) 130` → `-126` |
 | Mất phần lẻ | số thực → số nguyên | `(int) 3.99` → `3` |
 | Mất độ chính xác | `int`/`long` → `float`/`double`, dù là widening | số > 2^24 (float), > 2^53 (double) |
-
-## Tóm tắt
-
-- Widening tự động; narrowing phải ép và có thể mất dữ liệu.
-- `byte`/`short`/`char` trong biểu thức thành `int`.
-- Compound assignment (`+=`) có phép ép ẩn.
-- Widening sang số thực vẫn có thể mất chính xác.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
 
 ## Short answer
 
-Clients hold a **WebSocket to a gateway node**; messages are sent through an API, the message service assigns a **Snowflake id**, writes to **ScyllaDB/Cassandra** partitioned by `(channel_id, time bucket)`, then publishes an event. The **guild service** knows which gateway each session is on, so it sends **one copy per node**. Channel order follows server-assigned ids; history loads with a `?before=` cursor.
+Clients hold a **WebSocket to a gateway node** and send messages through an API; the message service assigns a **Snowflake id**, writes to **ScyllaDB/Cassandra** partitioned by `(channel_id, time bucket)`, and the **guild service** sends **one copy per gateway node**.
+
+```mermaid
+flowchart TD
+  C["Client sends via API"] --> M["Message service<br/>assigns Snowflake id"]
+  M --> DB["ScyllaDB<br/>channel_id, bucket"]
+  M -->|"publish event"| G["Guild service"]
+  G -->|"one copy per node"| GW["Gateway node"]
+  GW -->|"WebSocket"| U["Channel members"]
+```
+
+**3 points to say:**
+
+1. **Server-assigned Snowflake ids** define order within a channel; rows sorted by id descending, history loaded with a `?before=` cursor.
+2. A channel with 100K online: **group by gateway node** (~200 nodes, one copy each); **lazy presence**, sent only to people watching.
+3. A gateway node dies: reconnect with **jittered backoff**, **resume** with session id + last sequence, otherwise backfill with `?after=`.
 
 ## 1. Estimates
 
@@ -54,13 +69,6 @@ CREATE TABLE messages (
 - Clients reconnect with **backoff and jitter**, resuming with session id + last sequence.
 - If resume fails, catch up with `?after=`.
 - Presence has **a grace period** so users don't flicker offline/online.
-
-## Summary
-
-- WebSocket to gateways; send via API; server-assigned Snowflake ids.
-- Cassandra/ScyllaDB, partition `(channel_id, bucket)`, sorted by id descending.
-- One copy per gateway node for fan-out, lazy presence.
-- Jittered reconnect, resume or catch up by cursor.
 
 ## Follow-up questions
 

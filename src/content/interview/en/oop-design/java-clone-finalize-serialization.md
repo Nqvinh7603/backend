@@ -11,7 +11,19 @@ related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pa
 
 ## Short answer
 
-All three **create or destroy objects outside the constructor** with fragile contracts. **`clone()`** makes shallow copies by default, `Cloneable` is an odd marker interface, and it doesn't play well with `final` fields. **`finalize()`** runs at an unknown time, maybe never, slows the GC, and is **deprecated for removal** (Java 18, [JEP 421](https://openjdk.org/jeps/421)). **Java serialization** is a large attack surface and ties the format to the class structure. Replace them with **copy constructors/factories**, **try-with-resources/`Cleaner`**, and **JSON/Protobuf**.
+All three **create or destroy objects by going around the constructor**, with fragile contracts. Replace them with **copy constructors/factories**, **try-with-resources/`Cleaner`** and **JSON/Protobuf**.
+
+| Mechanism | Main problem |
+|---|---|
+| `clone()` | shallow copy by default, `Cloneable` is an odd marker, clashes with `final` fields |
+| `finalize()` | unknown when it runs, may never run, slows down GC |
+| Java serialization | large attack surface, format tied to class structure |
+
+**3 points to say:**
+
+1. `clone()` is shallow → use a **copy constructor/factory** or an **immutable object**.
+2. `finalize()` is **deprecated for removal** (Java 18, JEP 421) → **try-with-resources**, `Cleaner`.
+3. Java serialization is dangerous → **JSON, Protobuf**; all three **bypass the constructor**, so they skip invariants.
 
 ## 1. What's wrong with `clone()`?
 
@@ -41,13 +53,6 @@ All three **create or destroy objects outside the constructor** with fragile con
 | `clone()` | copy constructors/factories, immutable objects |
 | `finalize()` | try-with-resources, `Cleaner` |
 | Java serialization | JSON, Protobuf, Avro |
-
-## Summary
-
-- All three bypass the constructor with fragile contracts.
-- `clone()` is shallow; use copy factories or immutability.
-- `finalize()` may never run; use try-with-resources.
-- Java serialization is dangerous; use JSON/Protobuf.
 
 ## Follow-up questions
 

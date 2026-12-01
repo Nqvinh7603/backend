@@ -11,7 +11,21 @@ related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp
 
 ## Trả lời ngắn
 
-**XSS** (cross-site scripting) là kẻ tấn công **chèn được script chạy trong trang của bạn**: script đó làm được mọi thứ người dùng làm, đọc được DOM và token trong `localStorage`. **CSRF** là **trang khác lừa trình duyệt gửi request kèm cookie** của nạn nhân; kẻ tấn công không đọc được phản hồi. Chống XSS bằng **output encoding theo ngữ cảnh** và **CSP**; chống CSRF bằng **CSRF token** và cookie `SameSite`. **XSS thắng mọi biện pháp chống CSRF.**
+**XSS** là **script lạ chạy trong trang của bạn**, làm được mọi thứ user làm; **CSRF** là **trang khác lừa trình duyệt gửi request kèm cookie**, kẻ tấn công không đọc được phản hồi. Chống XSS bằng **output encoding** và **CSP**; chống CSRF bằng **CSRF token** và `SameSite`.
+
+```mermaid
+flowchart TD
+  X["XSS: script được chèn"] --> XO["Chạy trong origin của bạn"]
+  XO --> XR["Đọc DOM, token,<br/>gửi request thay user"]
+  C["CSRF: trang evil.com"] --> CB["Trình duyệt tự gửi cookie"]
+  CB --> CR["Request đi được,<br/>không đọc được response"]
+```
+
+**3 ý phải nói:**
+
+1. Chống XSS: **template tự escape** (`th:text`, không `th:utext`), **sanitize** HTML bằng whitelist, CSP có **nonce hoặc hash**.
+2. CSP có `'unsafe-inline'`/`'unsafe-eval'` thì gần như vô dụng; chạy **`Report-Only`** trước rồi mới enforce.
+3. **XSS thắng mọi biện pháp chống CSRF**: script cùng origin đọc được CSRF token.
 
 ## 1. Hai lỗi khác nhau thế nào?
 
@@ -39,13 +53,6 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m';
 - **Nonce hoặc hash** cho script; tránh `'unsafe-inline'` và `'unsafe-eval'`, có chúng thì CSP gần như vô dụng với XSS.
 - **`Content-Security-Policy-Report-Only`** trước để thu báo cáo vi phạm, rồi mới enforce.
 - **`frame-ancestors`** chống clickjacking (nhúng trang vào iframe để lừa bấm).
-
-## Tóm tắt
-
-- XSS: script lạ chạy trong origin của bạn.
-- CSRF: trang khác gửi request kèm cookie nạn nhân.
-- Chống XSS: encode output, sanitize, CSP có nonce.
-- Có XSS thì CSRF token vô dụng.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [hashmap-internals, concurrenthashmap-internals]
 
 ## Short answer
 
-**`getOrDefault`** only reads, returning a default for a missing key without changing the map. **`putIfAbsent`** writes an **already created** value if the key is absent. **`computeIfAbsent`** calls the value-creating function **only when the key is missing**, ideal for multimaps and caches. **`merge`** combines a new value with the old one through a function, ideal for counting and accumulating.
+The four methods differ in two ways: **whether they write to the map** and **when the value is created**.
+
+| You need to | Use |
+|---|---|
+| Read, with a default for a missing key | `getOrDefault` |
+| Write a value you already have | `putIfAbsent` |
+| Create a value when the key is missing (multimap, cache) | `computeIfAbsent` |
+| Combine with the old value (counting, summing) | `merge` |
+
+**3 points to say:**
+
+1. **`getOrDefault`** only reads; **`putIfAbsent`** writes an **already created** value, so its argument is always evaluated.
+2. **`computeIfAbsent`** calls the function **only when the key is missing**: ideal for multimaps and caches.
+3. **`merge`** combines with the old value for counting and summing; on `ConcurrentHashMap` these methods are **atomic**.
 
 ## 1. How is each method used?
 
@@ -52,13 +65,6 @@ map.putIfAbsent(k, v);                    // atomic
 ```
 
 - The `computeIfAbsent` function runs **while holding the bucket lock**: keep it short, no DB/HTTP calls.
-
-## Summary
-
-- `getOrDefault`: read. `putIfAbsent`: write a ready value. `computeIfAbsent`: lazy creation. `merge`: combine.
-- Multimaps and caches: `computeIfAbsent`; counting: `merge`.
-- A function returning `null` can remove the entry.
-- On CHM: atomic, but keep the function short.
 
 ## Follow-up questions
 

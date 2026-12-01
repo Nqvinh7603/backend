@@ -11,7 +11,21 @@ related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-l
 
 ## Short answer
 
-The **JIT** (Just-In-Time compiler) watches which code runs often and **compiles it to optimized machine code**. HotSpot goes interpreter → **C1** (fast, light optimization) → **C2** (heavy optimization). Consequences: a freshly started service is **much slower for tens of seconds to a few minutes** (warm-up), and **hand-written `System.nanoTime()` benchmarks usually measure the wrong thing**.
+The **JIT** watches which code runs often and **compiles it into optimized machine code**: interpreter → **C1** → **C2**. As a result a freshly started service is **noticeably slower for tens of seconds to a few minutes** (warm-up), and **hand-written benchmarks with `System.nanoTime()` usually measure wrong**.
+
+```mermaid
+flowchart TD
+  S["New pod starts"] --> I["Interpreter<br/>slow"]
+  I -->|"method gets warm"| A["C1: quick compile"]
+  A -->|"code is truly hot"| B["C2: heavy optimization<br/>full speed"]
+  S -->|"hide warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
+```
+
+**3 points to say:**
+
+1. The **JIT** compiles **hot code** to machine code: interpreter → **C1** (fast, light optimization) → **C2** (heavy optimization).
+2. A new pod is slow for **tens of seconds to minutes**; reduce it with **readiness probes, slow start, CDS/AOT cache, native image**.
+3. Benchmark with **JMH**, never a hand-written timing loop.
 
 ## 1. How does tiered compilation work?
 
@@ -46,13 +60,6 @@ Use **JMH**: warm-up iterations, a separate forked JVM, and `Blackhole` to block
 @Benchmark
 public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 ```
-
-## Summary
-
-- The JIT compiles hot code: interpreter → C1 → C2.
-- New pods are slow for tens of seconds to minutes: warm-up.
-- Mitigate with readiness probes, slow start, CDS/AOT cache, native image.
-- Benchmark with JMH, not hand-written loops.
 
 ## Follow-up questions
 

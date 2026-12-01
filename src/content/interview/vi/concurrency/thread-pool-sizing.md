@@ -11,7 +11,22 @@ related: [executorservice-thread-pool-basics, java-virtual-threads, process-vs-t
 
 ## Trả lời ngắn
 
-**Việc nặng CPU**: khoảng **số core** (N hoặc N+1). **Việc chủ yếu chờ I/O**: `N × (1 + thời gian chờ / thời gian tính)`, hoặc theo **Little's Law**: thread ≈ throughput × latency. Con số đó chỉ là **điểm xuất phát**: phải giới hạn theo **tài nguyên phía sau** (connection pool DB, rate limit đối tác) và chỉnh bằng load test. Luôn dùng **queue có giới hạn** và **rejection policy** rõ ràng.
+**Việc nặng CPU**: khoảng **số core**; **việc chờ I/O**: theo **Little's Law**, thread ≈ throughput × latency. Con số đó chỉ là **điểm xuất phát**: giới hạn theo **tài nguyên phía sau** và chỉnh bằng load test.
+
+```mermaid
+flowchart TD
+  K{"Loại việc?"} -->|"nặng CPU"| C["≈ số core, N hoặc N+1"]
+  K -->|"chờ I/O"| L["Little's Law<br/>throughput × latency"]
+  L --> X["Giới hạn theo DB pool,<br/>rate limit đối tác"]
+  C --> T["Load test, đo, chỉnh"]
+  X --> T
+```
+
+**3 ý phải nói:**
+
+1. Ví dụ **200 req/s × 50 ms = 10** thread bận, dư 50% là 15; nhưng Hikari chỉ **10 connection** thì thread thứ 11 trở đi chỉ đứng chờ.
+2. Không dùng `newFixedThreadPool`/`newCachedThreadPool`: dùng **queue có giới hạn** + **rejection policy** rõ ràng, tách **bulkhead** theo loại việc.
+3. Trong container coi chừng **CFS throttling**: CPU trung bình thấp mà p99 tăng vọt theo đợt.
 
 ## 1. Tính thử một ví dụ?
 
@@ -44,13 +59,6 @@ new ThreadPoolExecutor(16, 32, 60, SECONDS,
 - **Bulkhead**: tách pool theo loại việc, một dependency chậm không chiếm hết thread.
 - **Đo**: active count, queue size, thời gian chờ trong queue, số lần reject; cảnh báo theo đó.
 - **Java 21, I/O-bound**: cân nhắc virtual thread, giới hạn đồng thời bằng `Semaphore` thay vì số thread.
-
-## Tóm tắt
-
-- CPU-bound: ~số core. I/O-bound: Little's Law.
-- Giới hạn theo tài nguyên phía sau (DB pool, rate limit).
-- Không dùng factory không giới hạn; queue bounded + rejection policy.
-- Container: coi chừng CFS throttling.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [news-feed-celebrity-and-read-path, design-chat-system-discord]
 
 ## Trả lời ngắn
 
-**Fan-out on write** (push): đăng bài thì chèn post id vào **inbox** (feed tính sẵn) của từng follower: đọc rất nhanh, ghi tốn với người nhiều follower. **Fan-out on read** (pull): mở feed mới gom bài từ những người mình theo dõi: ghi rẻ, đọc chậm. Hệ thống thật dùng **hybrid**: push cho user thường, pull cho celebrity. Inbox **chỉ lưu post id**, phân trang bằng **cursor**.
+**Fan-out on write** (push) chèn post id vào **inbox** của từng follower khi đăng: đọc rất nhanh, ghi tốn. **Fan-out on read** (pull) gom bài khi mở feed: ghi rẻ, đọc chậm. Hệ thống thật dùng **hybrid**.
+
+```mermaid
+flowchart TD
+  P["Đăng bài"] --> Q{"Tác giả có<br/>rất nhiều follower?"}
+  Q -->|"không"| W["Push: post id<br/>vào inbox follower"]
+  Q -->|"có, celebrity"| R["Pull: gom lúc đọc"]
+  W --> F["Mở feed: trộn,<br/>phân trang cursor"]
+  R --> F
+```
+
+**3 ý phải nói:**
+
+1. **Push**: đọc nhanh, ghi O(số follower); **pull**: ghi một lần, đọc đắt; **hybrid** chọn theo số follower và mức hoạt động.
+2. Inbox **chỉ lưu post id**, nội dung được hydrate lúc đọc.
+3. Phân trang bằng **cursor**, không offset; fan-out chạy **bất đồng bộ qua Kafka**.
 
 ## 1. Hai cách so với nhau thế nào?
 
@@ -41,13 +56,6 @@ ZREVRANGEBYSCORE feed:{uid} (cursor -inf LIMIT 0 20
 ## 4. Fan-out chạy ở đâu?
 
 Bất đồng bộ: post service ghi bài → sự kiện Kafka → worker đọc follower **theo lô** → ghi vào inbox.
-
-## Tóm tắt
-
-- Push: đọc nhanh, ghi đắt; pull: ghi rẻ, đọc đắt.
-- Hybrid theo số follower và mức hoạt động.
-- Inbox chỉ chứa id, hydrate lúc đọc.
-- Cursor, không offset; fan-out bất đồng bộ qua Kafka.
 
 ## Câu hỏi nối tiếp
 

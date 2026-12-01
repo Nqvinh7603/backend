@@ -11,7 +11,20 @@ related: [slow-service-optimization-order, littles-law-capacity-estimation]
 
 ## Short answer
 
-**The average hides the slow requests**: 99 requests at 10 ms and 1 at 5 s average ~60 ms, which looks fine, yet one person in a hundred waits 5 seconds. **p99** is the threshold 99% of requests beat: it reflects the experience of **the worst-off users**. SLOs are usually set on p95/p99 together with throughput.
+**The average hides the slow requests**: 99 requests at 10 ms and 1 at 5 s average ~60 ms, which looks fine. **p99** is the threshold 99% of requests beat: it reflects the experience of the **worst-served users**.
+
+```mermaid
+flowchart TD
+  P["Page calls 100 services<br/>in parallel"] --> S["Each service<br/>1% slow calls"]
+  S -->|"1 − 0.99¹⁰⁰"| R["≈ 63% of page loads<br/>hit at least 1 slow"]
+  R --> T["Service p99 ≈ page p50"]
+```
+
+**3 points to say:**
+
+1. Latency has a **long tail** (GC pauses, lock contention, retries); the average doesn't say **how many people** wait.
+2. **Fan-out amplifies the tail**: each service's p99 becomes ~the page's p50, so large systems also watch **p99.9**.
+3. Measure with **histograms**, never average percentiles across instances; an SLO always states **throughput** ("p99 < 300 ms at 1,000 RPS").
 
 ## 1. Why does latency have a long tail?
 
@@ -45,13 +58,6 @@ That's why large systems care about **p99.9** too.
 - **Hedged requests**: send a second copy after the p95 threshold.
 - Avoid long GC pauses (G1/ZGC).
 - **Bounded queues**, and separate slow workloads from fast ones.
-
-## Summary
-
-- Averages hide the slow tail; p99 shows the worst-off users.
-- Fan-out amplifies the tail: a service's p99 becomes the page's p50.
-- Measure with histograms; merge histograms before computing percentiles.
-- Always state throughput alongside.
 
 ## Follow-up questions
 

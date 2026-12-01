@@ -11,7 +11,22 @@ related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-
 
 ## Trả lời ngắn
 
-Mỗi container có **network namespace riêng** (IP, bảng định tuyến, cổng riêng). **Docker network** là mạng ảo nối các container: container trong **cùng một network** gọi nhau trực tiếp, và nếu là **network do bạn tạo** (user-defined) thì gọi được **bằng tên** nhờ DNS nội bộ của Docker. Driver hay gặp: **bridge** (mặc định, một máy), **host** (dùng thẳng mạng của máy), **none** (không mạng), **overlay** (nhiều máy, Swarm).
+Mỗi container có **network namespace riêng**; container trong **cùng một network** gọi nhau trực tiếp, và trên **network tự tạo** thì gọi được **bằng tên** nhờ DNS nội bộ của Docker. Driver hay gặp: **bridge** (một máy), **host**, **none**, **overlay** (nhiều máy).
+
+```mermaid
+flowchart TD
+  N["docker network create shop"] --> A["Container app"]
+  N --> D["Container db"]
+  A -->|"db:5432"| S["DNS nội bộ 127.0.0.11"]
+  S -->|"trả IP của db"| D
+  A -->|"localhost"| A2["Chính container app"]
+```
+
+**3 ý phải nói:**
+
+1. **Bridge mặc định** chỉ gọi nhau bằng IP; **bridge tự tạo** có **DNS theo tên** và cô lập theo network.
+2. **`localhost` trong container là chính nó**, không phải máy host; container cùng network gọi nhau qua **cổng gốc**, không cần `-p`.
+3. **host** dùng thẳng mạng máy, **none** không mạng, **overlay** nối nhiều máy; Kubernetes dùng **CNI**, không dùng Docker network.
 
 ## 1. Vì sao container gọi `db:5432` lúc được lúc không?
 
@@ -44,14 +59,6 @@ Docker Compose tự tạo network riêng cho mỗi project, nên trong compose g
 
 - Docker Desktop: `host.docker.internal`.
 - Linux: thêm `--add-host=host.docker.internal:host-gateway`.
-
-## Tóm tắt
-
-- Mỗi container một network namespace.
-- Cùng network mới gọi trực tiếp được.
-- Network tự tạo có DNS theo tên; bridge mặc định thì không.
-- `localhost` trong container là chính nó.
-- Kubernetes dùng CNI, không dùng Docker network.
 
 ## Câu hỏi nối tiếp
 

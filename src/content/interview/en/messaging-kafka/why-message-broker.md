@@ -11,7 +11,21 @@ related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messagin
 
 ## Short answer
 
-A **message broker** is an intermediary that **receives messages from producers, stores them, and delivers them to consumers**. It **decouples services** (they needn't know each other or be up at the same time), **absorbs load spikes**, enables **asynchronous** processing, and **fans out** one event to many parties. The cost: another distributed system to run, eventual consistency, duplicated or reordered messages, and harder debugging.
+A **message broker** sits in the middle, **receiving, storing, then delivering** messages from producers to consumers: it **decouples services**, **absorbs spikes**, enables **async** processing and **fan-out**. The cost: one more distributed system to run, **eventual consistency**, duplicate or out-of-order messages.
+
+```mermaid
+flowchart TD
+  O["order-service"] -->|"OrderPlaced"| B["Broker stores message"]
+  B --> I["inventory"]
+  B --> P["payment"]
+  B -->|"down? delivered later"| E["email-service"]
+```
+
+**3 points to say:**
+
+1. Decoupling **in time** (orders still accepted while a receiver is down) and **in receivers** (fan-out without knowing who listens).
+2. **Load leveling**: 10K orders/second in a flash sale get queued, consumers work through 2K/second instead of crashing.
+3. The price: **operations, eventual consistency, duplicates, ordering, dual write**; for small volumes use **a job table in the DB**, when you need the result now **call synchronously**.
 
 ## 1. What does a broker give you?
 
@@ -35,14 +49,6 @@ A **message broker** is an intermediary that **receives messages from producers,
 
 - **A few background jobs at low volume**: a DB job table (`SELECT ... FOR UPDATE SKIP LOCKED`) may suffice, sharing a transaction with the business data.
 - **The caller needs the result now** to answer the user: call synchronously.
-
-## Summary
-
-- A broker decouples services in time and in who receives.
-- It levels load spikes and fans out events.
-- The price: operations, eventual consistency, duplicates, ordering, dual writes.
-- Low volume: a DB job table.
-- Need the result now: call synchronously.
 
 ## Follow-up questions
 

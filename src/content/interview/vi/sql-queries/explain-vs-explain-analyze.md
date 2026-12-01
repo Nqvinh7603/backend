@@ -11,7 +11,21 @@ related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-q
 
 ## Trả lời ngắn
 
-`EXPLAIN` cho xem kế hoạch planner **dự định** chạy, với chi phí và số dòng **ước lượng**, không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng **thực tế** của từng node. Vì chạy thật, với `UPDATE/DELETE` phải bọc trong transaction rồi `ROLLBACK`.
+`EXPLAIN` cho xem kế hoạch planner **dự định** chạy, với chi phí và số dòng **ước lượng**, không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng **thực tế** của từng node.
+
+```mermaid
+flowchart TD
+  S["Câu SQL"] --> P["Planner chọn plan<br/>theo thống kê"]
+  P -->|"EXPLAIN"| E["Plan + ước lượng<br/>không chạy"]
+  P -->|"EXPLAIN ANALYZE"| A["Chạy thật<br/>time, rows thực tế"]
+  A --> C["So rows ước lượng<br/>với thực tế"]
+```
+
+**3 ý phải nói:**
+
+1. **`EXPLAIN`** = ước lượng; **`EXPLAIN ANALYZE`** = chạy thật, nên `UPDATE/DELETE` phải **bọc transaction rồi `ROLLBACK`**.
+2. Nhân **`actual time` với `loops`**; `rows` ước lượng lệch xa thực tế thường do **thống kê sai**.
+3. Thêm **`BUFFERS`** để biết dữ liệu đến từ cache (hit) hay đọc đĩa.
 
 ## 1. Plan từ đâu ra?
 
@@ -43,14 +57,6 @@ Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 
 | `Extra` | `Using index`, `Using filesort`, `Using temporary` |
 
 MySQL 8.0.18+ có `EXPLAIN ANALYZE` và `EXPLAIN FORMAT=TREE`.
-
-## Tóm tắt
-
-- `EXPLAIN` = ước lượng; `EXPLAIN ANALYZE` = chạy thật.
-- Ghi dữ liệu: bọc transaction rồi `ROLLBACK`.
-- Nhân `actual time` với `loops`.
-- So `rows` ước lượng với thực tế để bắt thống kê sai.
-- `BUFFERS` cho biết cache hit hay đọc đĩa.
 
 ## Câu hỏi nối tiếp
 

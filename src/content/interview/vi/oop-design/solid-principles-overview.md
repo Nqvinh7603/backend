@@ -11,7 +11,22 @@ related: [srp-and-interface-segregation, open-closed-principle, liskov-substitut
 
 ## Trả lời ngắn
 
-**SOLID** là năm nguyên tắc thiết kế class giúp **code dễ thay đổi**: **S**ingle Responsibility (một lý do để thay đổi), **O**pen/Closed (mở rộng mà không sửa code cũ), **L**iskov Substitution (lớp con thay được lớp cha), **I**nterface Segregation (interface nhỏ theo nhu cầu client), **D**ependency Inversion (phụ thuộc abstraction). Mục tiêu chung: **giảm coupling, tăng cohesion** để một thay đổi nghiệp vụ chỉ chạm ít chỗ và dễ test.
+**SOLID** là năm nguyên tắc giúp **code dễ thay đổi**: **S**ingle Responsibility, **O**pen/Closed, **L**iskov Substitution, **I**nterface Segregation, **D**ependency Inversion. Mục tiêu chung: **giảm coupling, tăng cohesion**.
+
+```mermaid
+flowchart TD
+  S["SOLID"] --> L["Coupling thấp"]
+  S --> H["Cohesion cao"]
+  L --> X["Một thay đổi nghiệp vụ<br/>chạm ít chỗ"]
+  H --> X
+  X --> T["Dễ test, đổi rẻ"]
+```
+
+**3 ý phải nói:**
+
+1. Năm nguyên tắc: **một lý do để thay đổi**, mở rộng không sửa code cũ, **lớp con thay được lớp cha**, interface nhỏ theo client, **phụ thuộc abstraction**.
+2. Mục tiêu: **coupling thấp, cohesion cao**; với Spring, DIP, SRP, OCP đến khá tự nhiên qua **DI**.
+3. Là **heuristic, không phải luật**; chỉ áp khi có **áp lực thay đổi** thật.
 
 ## 1. Mỗi nguyên tắc vi phạm trông thế nào hằng ngày?
 
@@ -43,13 +58,6 @@ SOLID là **heuristic, không phải luật**. Áp máy móc dẫn tới over-en
 - chia class quá vụn tới mức đọc một luồng phải mở 12 file.
 
 Áp khi có **áp lực thay đổi thực tế** (rule of three), không áp trước.
-
-## Tóm tắt
-
-- SOLID = năm nguyên tắc để thay đổi rẻ.
-- Mục tiêu: coupling thấp, cohesion cao.
-- Spring cho sẵn DIP, SRP, OCP qua DI.
-- Heuristic, không phải luật; áp khi có áp lực thay đổi.
 
 ## Câu hỏi nối tiếp
 

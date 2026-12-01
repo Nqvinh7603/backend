@@ -11,7 +11,23 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Short answer
 
-**G1** (the default since Java 9) splits the heap into regions (1–32 MB picked by default; since JDK 18 `-XX:G1HeapRegionSize` can go up to 512 MB), collects by generation and prioritizes the regions with the most garbage to hit a pause target; copying objects is still **stop-the-world** (all application threads paused). **ZGC** does almost everything **concurrently** with the application, including moving objects, so **pauses stay under 1 ms** whatever the heap size; in exchange it uses more CPU and needs heap headroom. Pick ZGC when **p99 latency matters or the heap is tens of GB**; G1 remains the balanced choice for most services.
+**G1** (default since Java 9) splits the heap into **regions** (1–32 MB picked by default; since JDK 18 `-XX:G1HeapRegionSize` can go up to 512 MB) and prioritizes the regions with **the most garbage**, but copying objects is still **stop-the-world**. **ZGC** does almost everything **concurrently**, including moving objects, so **pauses stay under 1 ms**; the price is extra CPU and heap headroom.
+
+```mermaid
+flowchart TD
+  S["Pick a GC"] --> P{"p99 latency matters<br/>or heap tens of GB?"}
+  P -->|"No"| G["G1 default<br/>balanced"]
+  P -->|"Yes"| Z["ZGC<br/>pause under 1 ms"]
+  Z --> C["Pay extra CPU<br/>and heap headroom"]
+  G --> M["Measure GC log, JFR<br/>then tune"]
+  C --> M
+```
+
+**3 points to say:**
+
+1. **G1**: default, balanced; pauses grow with the amount of **live objects**; **humongous objects** cause fragmentation.
+2. **ZGC**: pauses **under 1 ms** regardless of heap size; choose it when **p99 latency** matters or the heap is tens of GB.
+3. **Measure first** (GC log, JFR), tune second; **reducing allocation** is the biggest win.
 
 ## 1. How do G1 and ZGC differ?
 
@@ -41,13 +57,6 @@ Objects **larger than half a region** (e.g. a 3 MB array with 4 MB regions) are 
 - **Containers**: use `-XX:MaxRAMPercentage` instead of hard numbers.
 
 The most effective tuning is usually **reducing the allocation rate** in code.
-
-## Summary
-
-- G1: the default, balanced, pauses grow with live data.
-- ZGC: sub-millisecond pauses, costs CPU and spare heap.
-- Humongous objects fragment G1.
-- Measure first (GC log, JFR), tune second; cutting allocation is the biggest win.
 
 ## Follow-up questions
 

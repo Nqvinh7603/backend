@@ -11,7 +11,22 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 
 ## Trả lời ngắn
 
-**`@ManyToMany`** chỉ hợp khi bảng trung gian **thuần tuý hai khoá ngoại** và không bao giờ cần thêm dữ liệu. Ngay khi liên kết có **thuộc tính riêng** (ngày đăng ký, rating, status) hoặc cần truy vấn, phân trang riêng, hãy tách thành **entity trung gian** như `Enrollment` với hai `@ManyToOne`. Điều này đến rất sớm, nên nhiều team mặc định dùng entity trung gian.
+**`@ManyToMany`** chỉ hợp khi bảng trung gian **thuần hai khoá ngoại**. Ngay khi liên kết có **thuộc tính riêng** (ngày đăng ký, status) hoặc cần query riêng, tách thành **entity trung gian** như `Enrollment` với hai `@ManyToOne`.
+
+```mermaid
+flowchart TD
+  Q{"Liên kết có<br/>thuộc tính riêng?"} -->|"không, chỉ 2 FK"| M["@ManyToMany<br/>dùng Set"]
+  Q -->|"có: ngày, status"| E["entity Enrollment<br/>hai @ManyToOne"]
+  E --> K{"Bảng con tham chiếu<br/>cả cặp?"}
+  K -->|"có"| C["khoá ghép @EmbeddedId"]
+  K -->|"không"| I["id riêng + UNIQUE cặp"]
+```
+
+**3 ý phải nói:**
+
+1. Có thuộc tính riêng thì dùng **entity trung gian** với hai `@ManyToOne`; nhu cầu này đến rất sớm nên nhiều team **mặc định** dùng nó.
+2. **Khoá ghép `@EmbeddedId`** cho bảng con FK theo cặp (`@Embeddable` phải có `equals/hashCode`); id riêng thì cần `UNIQUE(student_id, course_id)`.
+3. Vẫn dùng `@ManyToMany` thì dùng **`Set`, không `List`**: `List` xoá một phần tử là DELETE hết rồi INSERT lại.
 
 ## 1. Entity trung gian viết thế nào?
 
@@ -42,13 +57,6 @@ Dùng **`Set`**, không `List`:
 - **`List` (bag)**: xoá một phần tử thì Hibernate DELETE toàn bộ dòng của cha trong bảng join rồi INSERT lại phần còn lại.
 - **Fetch hai bag cùng lúc** ném `MultipleBagFetchException`.
 - **`Set`** DELETE đúng một dòng, nhưng cần `equals/hashCode` ổn định.
-
-## Tóm tắt
-
-- `@ManyToMany` chỉ cho bảng join thuần hai khoá ngoại.
-- Có thuộc tính riêng: entity trung gian với hai `@ManyToOne`.
-- Khoá ghép cho phép FK theo cặp ở bảng con.
-- Nếu dùng `@ManyToMany`: `Set`, không `List`.
 
 ## Câu hỏi nối tiếp
 

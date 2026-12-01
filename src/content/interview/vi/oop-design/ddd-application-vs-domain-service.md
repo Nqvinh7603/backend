@@ -11,7 +11,21 @@ related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, depen
 
 ## Trả lời ngắn
 
-**Application service điều phối một use case**: load aggregate qua repository, gọi method domain, lưu lại, quản lý transaction, phân quyền, phát event; nó **mỏng, không chứa quy tắc nghiệp vụ**. **Domain service chứa quy tắc nghiệp vụ không thuộc tự nhiên về entity nào** (thường liên quan nhiều aggregate, như phí chuyển tiền giữa hai tài khoản), không biết transaction hay HTTP. **Repository interface đặt ở tầng domain**, cạnh aggregate nó lưu; implementation ở infrastructure.
+**Application service điều phối một use case** (load, gọi domain, lưu, transaction), mỏng và không chứa quy tắc. **Domain service chứa quy tắc nghiệp vụ** không thuộc về entity nào, không biết transaction hay HTTP.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> A["Application service<br/>transaction, phân quyền"]
+  A -->|"load, save"| R["Repository interface<br/>ở tầng domain"]
+  A --> D["Domain service<br/>quy tắc liên aggregate"]
+  D --> E["Aggregate"]
+```
+
+**3 ý phải nói:**
+
+1. Application service: **điều phối, mỏng**, biết transaction, phân quyền, phát event.
+2. Domain service: quy tắc **liên nhiều aggregate** (phí chuyển tiền giữa hai tài khoản); logic vào **entity/value object trước tiên**.
+3. **Repository interface ở domain**, cạnh aggregate nó lưu; implementation ở **infrastructure**.
 
 ## 1. Hai loại service trông thế nào?
 
@@ -58,13 +72,6 @@ class TransferMoneyService {
 - Domain nói "tôi cần lưu và tìm `Order`" **bằng ngôn ngữ của nó**; infrastructure (JPA, JDBC) hiện thực.
 - **Chiều phụ thuộc hướng vào domain** (DIP): đổi persistence không chạm domain, test dùng fake in-memory.
 - **Mỗi aggregate root một repository**; không có repository cho entity con.
-
-## Tóm tắt
-
-- Application service: điều phối, mỏng, biết transaction.
-- Domain service: quy tắc nghiệp vụ liên nhiều entity, không biết hạ tầng.
-- Logic vào entity/value object trước tiên.
-- Repository interface ở domain, implementation ở infrastructure.
 
 ## Câu hỏi nối tiếp
 

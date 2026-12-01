@@ -11,7 +11,21 @@ related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postg
 
 ## Short answer
 
-Suspect a **big or long transaction** first: a job UPDATE/DELETEing millions of rows, or a transaction that took locks and hung; when it commits or times out, everything "recovers by itself". Check **lock waits, the oldest transaction, history list length, replication lag** at the time of the incident, and compare with the **job schedule**. Prevent it with **layered timeouts** and by **splitting bulk writes** into separately committed batches.
+The first suspect is a **large or long transaction** (a job UPDATE/DELETE-ing millions of rows, a transaction holding locks and then hanging): when it commits or times out, everything "recovers by itself". Check **lock waits, the oldest transaction, replication lag** during the incident, match it against the **job schedule**, then prevent it with **layered timeouts** and **batching**.
+
+```mermaid
+flowchart TD
+  S["DB slow for minutes<br/>then recovers"] --> N["Suspect a large or long transaction"]
+  N --> L["Check lock waits,<br/>oldest transaction, lag"]
+  L --> J["Match job schedule,<br/>cron, deploys"]
+  J --> F["Batch with commits,<br/>timeouts at every layer"]
+```
+
+**3 points to say:**
+
+1. While it happens, look at **`innodb_trx`**, `data_lock_waits` (MySQL) or **`pg_stat_activity`**, `pg_blocking_pids()` (PostgreSQL); find the **common timing** with jobs.
+2. **Killing a large transaction** doesn't fix it instantly: InnoDB must **roll back via undo**, often as long as it already ran, and keeps its locks the whole time.
+3. **Batch** 1,000–5,000 rows, committing each batch (replicas stop lagging too), and set **timeouts at every layer**: HTTP, pool, transaction, statement, lock, idle.
 
 ## 1. Where do you look while it's happening?
 
@@ -47,13 +61,6 @@ Pause briefly between batches, watch lag and stop above a threshold, record the 
 | Statement | `statement_timeout` (PG), `max_execution_time` (MySQL SELECT) |
 | Lock | `lock_timeout`, `innodb_lock_wait_timeout` |
 | Idle | `idle_in_transaction_session_timeout` |
-
-## Summary
-
-- Suspect a big/long transaction; compare with job schedules.
-- Check lock waits, the oldest transaction, lag.
-- Killing a big transaction triggers a long rollback.
-- Batch with commits; timeouts at every layer.
 
 ## Follow-up questions
 

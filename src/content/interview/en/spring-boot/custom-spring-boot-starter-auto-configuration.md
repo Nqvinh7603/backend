@@ -11,7 +11,22 @@ related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and
 
 ## Short answer
 
-Split it into two modules: **autoconfigure** holds the `@AutoConfiguration` and `@ConfigurationProperties` classes, and the **starter** is just a pom that pulls in autoconfigure plus the needed libraries. Register the class in the **`AutoConfiguration.imports`** file, guard every bean with **`@ConditionalOnMissingBean`** so consuming services can override it, and add an off switch with `@ConditionalOnProperty`.
+Split an **autoconfigure module** (code) from a **starter module** (just a pom) and register the class in **`AutoConfiguration.imports`**. Wrap every bean in **`@ConditionalOnMissingBean`** so the consuming service can still override it.
+
+```mermaid
+flowchart TD
+  S["Service adds starter"] --> P["Starter: pom only"]
+  P --> A["Autoconfigure module"]
+  A -->|"AutoConfiguration.imports"| C["@AutoConfiguration"]
+  C -->|"service has no bean"| B["Default bean"]
+  C -->|"service declares its own"| O["Service's bean wins"]
+```
+
+**3 points to say:**
+
+1. **Two modules**: autoconfigure holds `@AutoConfiguration` and `@ConfigurationProperties`; the starter is only a pom pulling in autoconfigure plus libraries.
+2. Register in **`AutoConfiguration.imports`**; don't rely on component scanning.
+3. Every bean is **`@ConditionalOnMissingBean`**, with an `@ConditionalOnProperty` (`enabled`) switch; test with **`ApplicationContextRunner`**.
 
 ## 1. How are the modules laid out?
 
@@ -53,13 +68,6 @@ new ApplicationContextRunner()
     .withPropertyValues("acme.audit.enabled=false")
     .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));  // passes
 ```
-
-## Summary
-
-- Two modules: autoconfigure (code) and starter (pom).
-- Register in `AutoConfiguration.imports`; don't rely on component scanning.
-- Every bean `@ConditionalOnMissingBean`, with an `enabled` switch.
-- Test with `ApplicationContextRunner`.
 
 ## Follow-up questions
 

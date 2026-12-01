@@ -11,7 +11,21 @@ related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-po
 
 ## Short answer
 
-Pool threads **live a very long time**, so a `ThreadLocal` value that isn't `remove()`d **stays behind**: a memory leak and, worse, **the next request sees the previous request's data** (user, tenant). Conversely, MDC and `SecurityContext` live in the request thread's ThreadLocals, so **work running on an executor thread doesn't have them**: logs lose the trace id. Fix: **always `remove()` in `finally`**, and **capture the context at submit time, then restore it on the worker thread**.
+Pool threads **live a very long time**, so a `ThreadLocal` that is never `remove()`d **stays behind**: a memory leak, and **the next request sees the previous request's data**. Conversely, MDC and `SecurityContext` live in the request thread's ThreadLocal, so **work running on an executor does not have them**: logs lose the trace id.
+
+```mermaid
+flowchart TD
+  R1["Request A sets user"] --> T["Long-lived pool thread"]
+  T -->|"forgot remove"| R2["Request B sees user A"]
+  M["MDC on request thread"] -->|"submit to executor"| E["Worker thread: empty MDC"]
+  E -->|"TaskDecorator copies, restores"| OK["Logs keep trace id"]
+```
+
+**3 points to say:**
+
+1. A ThreadLocal in a pool must be **`remove()`d in `finally`**: forgetting it **leaks memory** and **leaks data between requests** (user, tenant).
+2. Context (MDC, `SecurityContext`) **does not move to another thread by itself**: **capture it at submit time and restore it on the worker**, e.g. with a `TaskDecorator`.
+3. Java 25: **`ScopedValue`** replaces ThreadLocal for immutable context.
 
 ## 1. Why does `ThreadLocal` leak in a thread pool?
 
@@ -56,13 +70,6 @@ class MdcTaskDecorator implements TaskDecorator {
 - **A new thread per task**: no data leaking between requests.
 - But **millions of threads**, each holding large ThreadLocals, cost memory.
 - **`ScopedValue`** (preview in Java 21, final in Java 25): immutable, bound to a block of code, automatically gone when the block exits.
-
-## Summary
-
-- Pool threads live long: `remove()` ThreadLocals in `finally`.
-- Forgetting `remove()`: leaked memory and data leaking between requests.
-- Context (MDC, security) doesn't move threads by itself: capture at submit.
-- Java 25: `ScopedValue` replaces ThreadLocal for immutable context.
 
 ## Follow-up questions
 

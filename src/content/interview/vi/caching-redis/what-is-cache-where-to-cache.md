@@ -11,7 +11,22 @@ related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache
 
 ## Trả lời ngắn
 
-**Cache** là nơi giữ **bản sao tạm** của dữ liệu hay đọc hoặc tốn công tính, đặt **gần người dùng hơn hoặc nhanh hơn** nguồn gốc. Lợi ích: **giảm độ trễ**, **giảm tải DB**, đỡ tính lại việc nặng. Cái giá: dữ liệu có thể **cũ**, thêm một thứ phải vận hành, và bài toán **invalidation** (xoá cache đúng lúc). Khi nào không nên cache ở câu [Khi nào KHÔNG nên dùng cache](/interview/system-design/when-not-to-use-cache/).
+**Cache** là **bản sao tạm** của dữ liệu hay đọc hoặc tốn công tính, đặt **gần người dùng hơn hoặc nhanh hơn** nguồn gốc. Được: **giảm độ trễ, giảm tải DB**; mất: dữ liệu có thể **cũ** và phải lo **invalidation**.
+
+```mermaid
+flowchart TD
+  B["Trình duyệt"] -->|"miss"| C["CDN"]
+  C -->|"miss"| G["Gateway, Nginx"]
+  G --> A["App: Caffeine"]
+  A -->|"miss"| R["Redis"]
+  R -->|"miss"| D["DB, buffer pool"]
+```
+
+**3 ý phải nói:**
+
+1. Cache = **bản sao tạm**, nhanh hơn hoặc gần hơn nguồn: Caffeine ~100 ns, Redis ~0,2–0,5 ms, query có index ~1–5 ms.
+2. Được **độ trễ, tải DB, tính toán**; mất: **dữ liệu cũ**, thêm thứ phải vận hành, bài toán **invalidation**.
+3. Cache ở **nhiều tầng**: browser, CDN, proxy, trong app, Redis, DB; mỗi tầng cache một loại dữ liệu khác nhau.
 
 ## 1. Hình dung thế nào cho dễ?
 
@@ -41,12 +56,6 @@ Quầy thu ngân hiệu sách có một kệ nhỏ chứa 10 cuốn bán chạy:
 | Trong ứng dụng | Caffeine | Cấu hình, danh mục nhỏ, rất nóng |
 | Cache phân tán | Redis, Memcached | Object, session, bộ đếm, kết quả query |
 | Trong DB | Buffer pool, page cache | Trang dữ liệu (DB tự lo) |
-
-## Tóm tắt
-
-- Cache = bản sao tạm, nhanh hơn hoặc gần hơn nguồn.
-- Được: độ trễ, tải DB, tính toán; mất: dữ liệu cũ, invalidation.
-- Nhiều tầng: browser, CDN, proxy, in-process, Redis, DB.
 
 ## Câu hỏi nối tiếp
 

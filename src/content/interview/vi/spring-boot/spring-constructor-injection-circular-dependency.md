@@ -11,7 +11,21 @@ related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-pr
 
 ## Trả lời ngắn
 
-**Constructor injection** cho field `final`, object **hợp lệ ngay khi tạo**, dependency hiện rõ và test được bằng `new` không cần Spring. Circular dependency (A cần B, B cần A) qua constructor thì Spring **không tạo được bean nào trước**, nên báo lỗi lúc khởi động. Từ Boot 2.6, vòng tròn **bị cấm mặc định** kể cả với field/setter; cách đúng là sửa thiết kế.
+**Constructor injection** cho field `final`, object **hợp lệ ngay khi tạo** và test được bằng `new`. Vòng tròn qua constructor thì Spring **không tạo được bean nào trước**; từ **Boot 2.6** vòng tròn bị **cấm mặc định**, cách đúng là sửa thiết kế.
+
+```mermaid
+flowchart TD
+  A["OrderService<br/>cần PaymentService"] --> B["PaymentService<br/>cần OrderService"]
+  B --> A
+  A -->|"lúc khởi động"| E["BeanCurrentlyInCreationException"]
+  E -->|"sửa thiết kế"| F["Tách service<br/>hoặc dùng event"]
+```
+
+**3 ý phải nói:**
+
+1. Constructor injection: **`final`**, hợp lệ ngay, dependency hiện rõ, **test không cần Spring**.
+2. Vòng tròn qua constructor **lỗi ngay khi khởi động**; **Boot 2.6+ cấm vòng tròn mặc định** kể cả field/setter.
+3. Sửa bằng **tách service hoặc event**; `@Lazy` chỉ là chữa tạm.
 
 ## 1. Ba kiểu injection so với nhau thế nào?
 
@@ -40,13 +54,6 @@ Với field/setter, Spring dùng **cache 3 tầng**: tạo A thô, đưa một `
 3. **Tạm thời**: `@Lazy` trên tham số constructor (inject proxy trễ) hoặc `ObjectProvider<A>`.
 
 `spring.main.allow-circular-references=true` chỉ dùng lúc migrate, kèm kế hoạch gỡ.
-
-## Tóm tắt
-
-- Constructor injection: `final`, hợp lệ ngay, dễ test.
-- Vòng tròn qua constructor: lỗi ngay khi khởi động.
-- Boot 2.6+ cấm vòng tròn mặc định.
-- Sửa bằng tách service hoặc event; `@Lazy` chỉ là tạm.
 
 ## Câu hỏi nối tiếp
 

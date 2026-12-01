@@ -11,7 +11,20 @@ related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-f
 
 ## Short answer
 
-SQL uses **three-valued logic**: comparing with NULL gives **UNKNOWN**, not TRUE or FALSE, and `WHERE` keeps only TRUE. So `x NOT IN (1, 2, NULL)` is **never TRUE**: a subquery returning a single NULL makes `NOT IN` return nothing. Aggregates like `AVG`, `SUM`, `COUNT(col)` **skip NULLs**, which easily skews numbers.
+SQL uses **three-valued logic**: comparing with NULL yields **UNKNOWN**, and `WHERE` keeps only TRUE. So `x NOT IN (1, 2, NULL)` is **never TRUE**, and `AVG`, `SUM`, `COUNT(col)` **ignore NULL**, which easily skews numbers.
+
+```mermaid
+flowchart TD
+  C["x NOT IN 1, 2, NULL"] --> E["x != NULL<br/>gives UNKNOWN"]
+  E --> A["TRUE AND UNKNOWN<br/>= UNKNOWN"]
+  A --> W["WHERE keeps only TRUE<br/>empty result"]
+```
+
+**3 points to say:**
+
+1. Comparing with NULL gives **UNKNOWN**; **`WHERE` keeps only TRUE**, so test for NULL with `IS NULL`.
+2. Use **`NOT EXISTS`**, never `NOT IN` on a column that can be NULL.
+3. **`AVG`, `SUM`, `COUNT(col)` ignore NULL**; the best defense is **`NOT NULL`** on every column with no reason to be empty.
 
 ## 1. Why does `NOT IN` return nothing?
 
@@ -47,14 +60,6 @@ ROUND(100.0 * completed / NULLIF(total, 0), 1)   -- NULL instead of an error
 
 - **Sorting**: PostgreSQL puts NULLs **last** ascending, MySQL **first**; write `NULLS LAST` to be explicit.
 - **Concatenation**: `NULL || 'abc'` is NULL in PostgreSQL; `CONCAT` ignores NULLs.
-
-## Summary
-
-- Comparing with NULL gives UNKNOWN; `WHERE` keeps only TRUE.
-- Use `NOT EXISTS`, not `NOT IN`, on nullable columns.
-- `AVG`, `SUM`, `COUNT(col)` skip NULLs.
-- `NULLIF` avoids division by zero; `100.0` avoids integer division.
-- Best defence: `NOT NULL` on every column with no reason to be empty.
 
 ## Follow-up questions
 

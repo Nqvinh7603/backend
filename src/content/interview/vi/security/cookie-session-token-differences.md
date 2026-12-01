@@ -11,7 +11,22 @@ related: [session-vs-jwt-authentication, spa-token-storage-cookie-flags, csrf-pr
 
 ## Trả lời ngắn
 
-Ba thứ này **không cùng loại** nên không phải chọn một trong ba. **Cookie** là **cơ chế lưu và gửi** của trình duyệt: server bảo lưu một chuỗi, trình duyệt **tự gửi lại** chuỗi đó mỗi request tới đúng domain. **Session** là **trạng thái đăng nhập lưu ở server**, client chỉ giữ một **session ID** ngẫu nhiên (thường nằm trong cookie). **Token** (như JWT) là **chứng nhận tự chứa, có chữ ký**, server verify được mà không cần tra trạng thái; nó có thể đi trong header `Authorization` hoặc cũng nằm trong cookie.
+Ba thứ **không cùng loại**: **cookie** là **kênh** trình duyệt lưu và tự gửi, **session** là trạng thái đăng nhập **ở server**, **token** (JWT) là **chứng nhận có chữ ký**, tự chứa. Cookie có thể chở session ID hoặc token.
+
+```mermaid
+flowchart TD
+  C["Cookie: kênh tự gửi"] -->|"chở"| S["Session ID"]
+  C -->|"hoặc chở"| T["Token JWT"]
+  H["Header Authorization"] -->|"cũng chở"| T
+  S -->|"server tra cứu"| D["Session store<br/>RAM, Redis, DB"]
+  T -->|"server verify"| V["Chữ ký, không tra cứu"]
+```
+
+**3 ý phải nói:**
+
+1. **Cookie chỉ là kênh**; session thường đi bằng cookie, token đi bằng header hoặc cookie.
+2. **Session thu hồi tức thì** (xoá ở server); **JWT** verify không cần tra cứu nhưng **khó thu hồi** trước khi hết hạn.
+3. Cookie đăng nhập: **`HttpOnly; Secure; SameSite=Lax`**; dùng cookie thì phải lo **CSRF**, còn token trong `localStorage` thì lộ khi **XSS**.
 
 ## 1. Mỗi thứ trả lời câu hỏi gì?
 
@@ -36,13 +51,6 @@ Cookie: SID=k3J9x...             → server tra Redis: userId 42
 Với token, client tự đính kèm: `Authorization: Bearer eyJhbGciOi...`; server verify chữ ký và đọc `sub` trong token.
 
 Cookie đăng nhập nên có `HttpOnly; Secure; SameSite=Lax`. Mỗi cờ chặn gì, xem câu [SPA nên lưu token ở đâu, cookie cần cờ nào](/interview/security/spa-token-storage-cookie-flags/).
-
-## Tóm tắt
-
-- Cookie là kênh; session là trạng thái ở server; token là chứng nhận tự chứa.
-- Session thường đi bằng cookie; token có thể đi bằng header hoặc cookie.
-- Session thu hồi tức thì; JWT verify không cần tra cứu nhưng khó thu hồi.
-- Cookie đăng nhập: `HttpOnly; Secure; SameSite=Lax`.
 
 ## Câu hỏi nối tiếp
 

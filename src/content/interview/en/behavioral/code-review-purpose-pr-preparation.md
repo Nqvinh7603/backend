@@ -11,7 +11,21 @@ related: [code-review-what-to-look-for, code-review-bottleneck-automation]
 
 ## Short answer
 
-Code review isn't only for catching bugs: it **keeps the codebase consistent**, **spreads knowledge** so nobody is the only person who understands a module, and is where the team **agrees on standards**. Before sending a PR I **review my own diff**, keep it **small with one purpose**, write a description of "why, how it was tested, what the risks are", and get CI green.
+Code review is not just for catching bugs: it **keeps the codebase consistent**, **spreads knowledge** and is where the team **agrees on standards**. Before sending a PR, I **review my own diff**, keep the PR **small with one purpose**, write a description of "why, how it was tested, what the risks are", and get CI green.
+
+```mermaid
+flowchart TD
+  D["Read diff like a reviewer"] --> O["One PR, one purpose"]
+  O --> S["About 100–400 lines"]
+  S --> W["Describe: why, tests, risks"]
+  W --> C["Green CI, then ask"]
+```
+
+**3 points to say:**
+
+1. Review is for **quality**, **knowledge sharing** (lower bus factor) and **agreeing on standards**.
+2. Self-review first, **one PR one purpose**, **100–400 lines**; keep refactoring separate from behavior changes.
+3. Describe **why, how it was tested, what the risks are**; **label comments** so the author knows which ones block merging.
 
 ## 1. What is code review for?
 
@@ -38,13 +52,6 @@ Code review isn't only for catching bugs: it **keeps the codebase consistent**, 
 ## 4. Sample PR description
 
 > "This PR adds retries to the payment call. I chose client-side retries over consumer-side because… Tested with WireMock across 3 timeout scenarios. Please look closely at the idempotency key in `PaymentClient`."
-
-## Summary
-
-- Review keeps quality, spreads knowledge, aligns standards.
-- Self-review the diff first, one PR one purpose, 100–400 lines.
-- Description: why, how tested, what risks.
-- Clear comment labels so the author knows what blocks the merge.
 
 ## Follow-up questions
 

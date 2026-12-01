@@ -11,7 +11,21 @@ related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immut
 
 ## Short answer
 
-An **enum** fits when every value has **the same data shape** and is a fixed singleton (order status, currency type). A **sealed interface + records** fit when **each variant carries different data** and there are many instances. Both give exhaustive switch checks. When an if/else chain on "type" keeps growing, refactor with **polymorphism**, **a type → handler `Map`**, or **sealed + exhaustive switch**.
+An **enum** fits when every value has **the same data shape** and is a fixed singleton; a **sealed interface + records** fits when **each variant carries different data**. Refactor an if/else chain on "type" with **polymorphism**, a **type → handler `Map`**, or **sealed + exhaustive switch**.
+
+```mermaid
+flowchart TD
+  Q["Do values share the same data?"] -->|"yes, fixed set"| E["enum, e.g. OrderStatus"]
+  Q -->|"each kind has own data"| S["sealed + record"]
+  S -->|"closed set, many operations"| W["exhaustive switch"]
+  Q -->|"new kinds added often"| M["polymorphism or handler Map"]
+```
+
+**3 points to say:**
+
+1. **Enum**: all values have **the same data shape**, fixed singletons, easy to store and serialize, `values()` built in.
+2. **Sealed + record**: **each variant has its own data**, many instances; switch is **exhaustive**, and adding a variant makes **the compiler point to every place to fix**.
+3. Refactoring if/else on type: **polymorphism**, a **type → handler `Map`**, or **sealed + switch**; choose by the usual direction of growth: new types or new operations (**the expression problem**).
 
 ## 1. Enum or sealed + record?
 
@@ -56,13 +70,6 @@ The goal: **add new types without changing old code**, or at least have the comp
 The classic problem of two directions of extension:
 - **Polymorphism**: easy to add types, hard to add operations.
 - **Sealed + switch**: easy to add operations; adding a type forces the compiler-guided updates.
-
-## Summary
-
-- Same shape, singletons → enum.
-- Each variant with its own data → sealed + record.
-- Refactoring if/else: polymorphism, handler map, or sealed + switch.
-- Choose by the usual direction of change: new types or new operations.
 
 ## Follow-up questions
 

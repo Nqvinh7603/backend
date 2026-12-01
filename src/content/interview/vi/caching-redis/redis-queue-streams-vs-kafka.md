@@ -11,7 +11,22 @@ related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]
 
 ## Trả lời ngắn
 
-**List** với `LPUSH`/`BRPOP` đơn giản nhưng **mất message** nếu worker crash sau khi pop. **Pub/Sub** là fire-and-forget: subscriber offline là mất. **Streams** có consumer group, ack và danh sách pending: hợp hàng đợi công việc cần **tin cậy vừa phải**. Hàng đợi trễ dùng **Sorted Set** với score là thời điểm chạy. Cần **lưu lâu, replay, throughput rất lớn**, nhiều consumer độc lập thì chọn **Kafka**.
+Chọn theo mức tin cậy cần có: **List** đơn giản nhưng **mất message** khi worker crash sau pop, **Pub/Sub** subscriber offline là mất, **Streams** có consumer group và ack, **Sorted Set** cho hàng đợi trễ. Cần **lưu lâu, replay, throughput rất lớn** thì chọn **Kafka**.
+
+```mermaid
+flowchart TD
+  Q{"Cần gì ở hàng đợi?"} -->|"đơn giản nhất"| L["List + BLMOVE"]
+  Q -->|"chạy sau một thời điểm"| Z["Sorted Set, score là giờ"]
+  Q -->|"ack, consumer group"| S["Redis Streams"]
+  Q -->|"lưu lâu, replay"| K["Kafka"]
+  Q -->|"broadcast, mất cũng được"| P["Pub/Sub"]
+```
+
+**3 ý phải nói:**
+
+1. **List**: dùng `BLMOVE` sang list "đang xử lý" + **reaper** để không mất message khi worker chết.
+2. **ZSET** làm hàng đợi trễ, claim bằng **visibility timeout**; job có thể chạy lại nên **handler phải idempotent**.
+3. **Streams**: consumer group, `XACK`, **PEL** và `XAUTOCLAIM`; nhưng nằm trong RAM, một stream một node, nên lưu lâu và scale lớn thì **Kafka**.
 
 ## 1. Làm List an toàn hơn thế nào?
 
@@ -47,14 +62,6 @@ Vì job có thể chạy lại, **handler phải idempotent**.
 | Độ bền | Phụ thuộc AOF, replication async | Replication + ISR, `acks=all` |
 | Scale | Một stream nằm trên một node | Partition trên nhiều broker |
 | Vận hành | Có sẵn nếu đã có Redis | Cụm riêng |
-
-## Tóm tắt
-
-- List: đơn giản; dùng `BLMOVE` + reaper để không mất.
-- Pub/Sub: offline là mất.
-- ZSET: hàng đợi trễ, claim bằng visibility timeout.
-- Streams: consumer group, ack, PEL.
-- Lưu lâu, replay, throughput lớn: Kafka.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [strategy-pattern-spring, composition-over-inheritance, abstract-class-
 
 ## Trả lời ngắn
 
-**Template Method**: lớp cha định nghĩa **khung thuật toán cố định** (thứ tự các bước) trong một method **`final`**, lớp con **override một số bước**. **Strategy**: **thay cả thuật toán** bằng một object khác qua interface. Khác biệt cốt lõi: Template Method dùng **kế thừa, chọn lúc compile**; Strategy dùng **composition, đổi lúc runtime**. **Hook method** là bước có implementation mặc định (thường rỗng) mà lớp con **có thể** override, khác bước `abstract` lớp con **bắt buộc** cài.
+**Template Method**: lớp cha giữ **khung thuật toán cố định** trong method **`final`**, lớp con **override một số bước** (kế thừa, chọn lúc compile). **Strategy**: **thay cả thuật toán** bằng object khác qua interface (composition, đổi lúc runtime).
+
+```mermaid
+flowchart TD
+  T["process: final<br/>khung cố định"] --> A["Bước abstract:<br/>lớp con bắt buộc cài"]
+  T --> H["Hook: có mặc định,<br/>lớp con có thể override"]
+  S["Strategy"] -->|"đổi lúc runtime"| X["Cả thuật toán"]
+```
+
+**3 ý phải nói:**
+
+1. Template Method: khung **`final`** để lớp con không đổi được thứ tự; lớp con **chỉ điền bước**.
+2. **Hook** là bước tuỳ chọn có mặc định (thường rỗng); bước **abstract** là bắt buộc.
+3. Strategy **thay cả thuật toán lúc runtime**; Spring template (`JdbcTemplate`…) = **khung cố định + callback như strategy**.
 
 ## 1. Template Method trông thế nào?
 
@@ -47,13 +60,6 @@ public abstract class ImportJob {
 ## 4. Spring kết hợp hai cái thế nào?
 
 `JdbcTemplate`, `RestTemplate` là Template Method dạng **callback**: khung (mở connection, xử lý lỗi, đóng) cố định, bạn **truyền `RowMapper` vào như một strategy**. Cách kết hợp tốt cả hai.
-
-## Tóm tắt
-
-- Template Method: khung cố định `final`, lớp con điền bước.
-- Hook: bước tuỳ chọn có mặc định; abstract: bước bắt buộc.
-- Strategy: thay cả thuật toán lúc runtime.
-- Spring template = khung cố định + callback như strategy.
 
 ## Câu hỏi nối tiếp
 

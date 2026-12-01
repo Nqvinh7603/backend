@@ -11,7 +11,25 @@ related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, mess
 
 ## Short answer
 
-A **Kafka transaction** lets a producer write to **several partitions** and **commit consumer offsets** as **one atomic unit**: either all of it becomes visible to consumers with `isolation.level=read_committed`, or none of it. It builds on the idempotent producer, a **stable `transactional.id`**, a transaction coordinator and control markers in the log. **Exactly-once only holds for read-process-write flows entirely inside Kafka**; Kafka can't roll back DB writes or external API calls, so **consumers still need to be idempotent**.
+A **Kafka transaction** bundles **writes to several partitions + the consumer offset commit** into one atomic unit; a **`read_committed`** consumer sees only committed data. **Exactly-once holds only when read-process-write stays inside Kafka**; when you write to a DB or call an external API, the consumer **must still be idempotent**.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant C as Coordinator
+  participant T as Output topic
+  A->>C: initTransactions with transactional.id
+  A->>T: beginTransaction, write results
+  A->>C: sendOffsetsToTransaction
+  A->>C: commitTransaction
+  C->>T: Write commit marker
+```
+
+**3 points to say:**
+
+1. A transaction bundles **multi-partition writes + the offset commit**; consumers must set **`isolation.level=read_committed`**.
+2. **`transactional.id` + epoch** fence **zombie producers**; a hanging transaction **pins the LSO**, so lag grows even though the consumer is fine.
+3. Exactly-once is **Kafka-only**: Kafka can't roll back a DB write or an external API call, so the consumer **must still be idempotent**.
 
 ## 1. What happens underneath?
 
@@ -39,14 +57,6 @@ A consumer writes to PostgreSQL and crashes **before committing the offset** in 
 
 - Dedup by `eventId` in the DB.
 - Or store the offset **in the same DB transaction**.
-
-## Summary
-
-- A transaction bundles multi-partition writes + offset commits.
-- Consumers need `read_committed`.
-- `transactional.id` + epoch fence zombie producers.
-- A hanging transaction blocks the LSO.
-- Exactly-once only within Kafka; DBs/external APIs still need idempotency.
 
 ## Follow-up questions
 

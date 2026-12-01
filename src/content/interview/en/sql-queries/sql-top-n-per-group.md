@@ -11,7 +11,21 @@ related: [window-function-vs-group-by, sql-second-highest-salary, composite-inde
 
 ## Short answer
 
-The common way: **number the rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` and filter `rn <= 3` in an outer query. When there are **few customers with many orders each**, `LATERAL` with an index on `(customer_id, created_at DESC)` is much faster, because it reads only 3 entries per customer.
+The common way: **number rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` and filter `rn <= 3` in the outer query. When **each customer has very many orders**, `LATERAL` with an index on `(customer_id, created_at DESC)` is much faster.
+
+```mermaid
+flowchart TD
+  Q["Top 3 orders<br/>per customer"] -->|"most customers, few orders"| W["ROW_NUMBER<br/>PARTITION BY customer"]
+  W --> F["Filter rn ≤ 3<br/>in outer query"]
+  Q -->|"few customers, many orders"| L["LATERAL + index<br/>customer, date desc"]
+  L --> R["Read 3 entries<br/>per customer, stop"]
+```
+
+**3 points to say:**
+
+1. **`ROW_NUMBER() OVER (PARTITION BY ...)`**, then filter `rn <= N` in the **outer query**.
+2. **`LATERAL` + a composite index** for few groups with many rows each: reads only N entries per group.
+3. Add a **tiebreaker column** to `ORDER BY`; choose **`ROW_NUMBER` or `RANK`** by how ties should behave.
 
 ## 1. How do you write it with a window function?
 
@@ -50,13 +64,6 @@ PostgreSQL and MySQL 8.0.14+ both support `LATERAL`.
 
 - **Add `id DESC`** as a tiebreaker: two orders with the same `created_at` make the result unstable.
 - **Pick the ranking function**: `ROW_NUMBER` gives exactly 3 rows; `RANK`/`DENSE_RANK` may give more on ties.
-
-## Summary
-
-- `ROW_NUMBER() OVER (PARTITION BY ...)`, then filter `rn <= N` outside.
-- `LATERAL` + a composite index for few groups with many rows each.
-- Add a tiebreaker to `ORDER BY`.
-- Choose `ROW_NUMBER` or `RANK` based on how ties should behave.
 
 ## Follow-up questions
 

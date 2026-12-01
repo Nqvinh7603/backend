@@ -11,7 +11,22 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 
 ## Short answer
 
-**`@ManyToMany`** only fits when the join table is **purely two foreign keys** and will never need more data. As soon as the link has **its own attributes** (enrollment date, rating, status) or needs its own queries and pagination, promote it to a **join entity** such as `Enrollment` with two `@ManyToOne`s. That moment comes early, so many teams default to a join entity.
+**`@ManyToMany`** only fits when the join table is **just two foreign keys**. As soon as the link has **its own attributes** (enrollment date, status) or needs its own queries, turn it into a **join entity** such as `Enrollment` with two `@ManyToOne`.
+
+```mermaid
+flowchart TD
+  Q{"Does the link have<br/>its own attributes?"} -->|"no, just 2 FKs"| M["@ManyToMany<br/>use a Set"]
+  Q -->|"yes: date, status"| E["Enrollment entity<br/>two @ManyToOne"]
+  E --> K{"Child tables reference<br/>the pair?"}
+  K -->|"yes"| C["composite @EmbeddedId"]
+  K -->|"no"| I["own id + UNIQUE pair"]
+```
+
+**3 points to say:**
+
+1. With its own attributes, use a **join entity** with two `@ManyToOne`; that need comes very early, so many teams use it **by default**.
+2. A **composite `@EmbeddedId`** lets child tables reference the pair (the `@Embeddable` needs `equals/hashCode`); a surrogate id needs `UNIQUE(student_id, course_id)`.
+3. If you keep `@ManyToMany`, use **`Set`, not `List`**: removing one element from a `List` DELETEs all rows and re-INSERTs the rest.
 
 ## 1. How do you write a join entity?
 
@@ -42,13 +57,6 @@ Use a **`Set`**, not a `List`:
 - **`List` (bag)**: removing one element makes Hibernate DELETE all of the parent's join rows and INSERT the rest again.
 - **Fetching two bags at once** throws `MultipleBagFetchException`.
 - **`Set`** DELETEs exactly one row, but needs stable `equals/hashCode`.
-
-## Summary
-
-- `@ManyToMany` only for pure two-FK join tables.
-- Own attributes: a join entity with two `@ManyToOne`s.
-- A composite key allows pair-based FKs in child tables.
-- If you use `@ManyToMany`: `Set`, not `List`.
 
 ## Follow-up questions
 

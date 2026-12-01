@@ -11,7 +11,22 @@ related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitf
 
 ## Short answer
 
-**CI** builds and tests every commit automatically to catch integration errors early. **Continuous delivery** keeps every build on `main` deployable, reaching production with **one approved action**; **continuous deployment** drops the approval too. A typical pipeline: compile → unit tests → integration tests → static analysis → build image → vulnerability scan → push → staging → smoke tests → production.
+**CI** builds and tests every commit automatically; **continuous delivery** keeps `main` always deployable, reaching production through **one approved action**; **continuous deployment** drops the approval too.
+
+```mermaid
+flowchart TD
+  A["Compile + unit test"] --> B["Integration test<br/>Testcontainers"]
+  B --> C["Static analysis"]
+  C --> D["Build image once<br/>scan, push"]
+  D --> E["Staging + smoke test"]
+  E -->|"approve or automatic"| F["Production, same digest"]
+```
+
+**3 points to say:**
+
+1. **CI** catches integration bugs early; **delivery** = always deployable, **deployment** = goes to production with no approval.
+2. **Build the image once**, scan it, then **promote the same digest** through environments; integration tests use **Testcontainers**, not H2.
+3. Feedback **under 10 minutes** (caching, parallelism); CI is the **mandatory gate**, hooks and AI review only help.
 
 ## 1. The stages and why
 
@@ -41,13 +56,6 @@ Target PR feedback **under 10 minutes**:
 | Stale cache, missing external service | Clear caches, use Testcontainers |
 
 Reproduce by running **the runner's exact image** locally.
-
-## Summary
-
-- CI: build and test every commit; CD: always deployable.
-- Testcontainers instead of H2; build the image once and scan it.
-- Feedback under 10 minutes: caching, parallelism, slow tests later.
-- CI is the mandatory gate; hooks and AI review only assist.
 
 ## Follow-up questions
 

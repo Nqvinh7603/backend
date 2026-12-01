@@ -11,7 +11,20 @@ related: [java-stack-vs-heap-memory, java-immutable-class-design]
 
 ## Short answer
 
-Java **always passes by value**. For primitives the copied value is the number; for objects the copied value is **the reference** (the address). So a method **can change the object's contents**, but **reassigning the parameter to another object doesn't change the caller's variable**.
+Java **always passes by value**. For objects, what gets copied is **the reference**, so a method **can change the object's contents**, but **pointing the parameter at another object does not change the caller's variable**.
+
+```mermaid
+flowchart TD
+  N["names: caller's slot"] -->|"same address"| H["ArrayList on heap"]
+  P["list: method's slot"] -->|"same address"| H
+  P -->|"list = new ArrayList"| X["New ArrayList<br/>caller never sees"]
+```
+
+**3 points to say:**
+
+1. Java has **only pass-by-value**; for objects, the copied value is **the reference** (the address).
+2. **Changing the object's contents** through the parameter is visible to the caller; **reassigning the parameter** is not.
+3. So you **cannot write `swap(a, b)`** like C++'s `int&`; the short answer: "pass-by-value, and for objects the value is a reference".
 
 ## 1. Which example proves it?
 
@@ -45,13 +58,6 @@ int k = 1; inc(k); // k is still 1
 
 - **Parameter**: the variable declared in the method signature, `int n`.
 - **Argument**: the actual value passed at the call, `inc(k)`.
-
-## Summary
-
-- Java only has pass-by-value.
-- For objects, the copied value is the reference.
-- Changing the object's contents: the caller sees it. Reassigning the parameter: it doesn't.
-- You can't write a `swap` that swaps the caller's variables.
 
 ## Follow-up questions
 

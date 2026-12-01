@@ -11,7 +11,21 @@ related: [sql-join-types-inner-left-self, sql-find-delete-duplicate-rows, sql-lo
 
 ## Trả lời ngắn
 
-Cả hai **nối kết quả của nhiều câu `SELECT` theo chiều dọc** (thêm dòng, khác `JOIN` thêm cột). **`UNION`** loại dòng trùng nên phải sort hoặc hash toàn bộ kết quả; **`UNION ALL`** giữ mọi dòng, chỉ nối lại, nên **nhanh hơn**. Mặc định dùng `UNION ALL`; chỉ dùng `UNION` khi thật sự cần danh sách không trùng.
+Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sort hoặc hash toàn bộ kết quả; **`UNION ALL`** giữ mọi dòng, chỉ nối lại, nên **nhanh hơn**.
+
+```mermaid
+flowchart TD
+  A["SELECT thứ nhất"] --> U["Nối dòng<br/>theo vị trí cột"]
+  B["SELECT thứ hai"] --> U
+  U -->|"UNION ALL"| K["Giữ mọi dòng<br/>nhanh"]
+  U -->|"UNION"| D["Sort/hash loại trùng<br/>chậm hơn"]
+```
+
+**3 ý phải nói:**
+
+1. `UNION`/`UNION ALL` **nối dòng**; `JOIN` nối **cột**.
+2. Cần **cùng số cột**, ghép **theo vị trí**, tên cột lấy theo câu đầu.
+3. **`UNION`** loại trùng theo cả dòng, tốn sort/hash; mặc định **`UNION ALL`**, chỉ `UNION` khi cần danh sách không trùng.
 
 ## 1. Điều kiện để ghép được là gì?
 
@@ -51,13 +65,6 @@ SELECT id, total, created_at, 'STORE'  AS source FROM store_orders;
 ```
 
 Cột hằng `source` vừa cho biết nguồn, vừa giữ hai đơn cùng `id` ở hai bảng không bị coi là trùng.
-
-## Tóm tắt
-
-- `UNION`/`UNION ALL` nối dòng; `JOIN` nối cột.
-- Cùng số cột, ghép theo vị trí, tên theo câu đầu.
-- `UNION` loại trùng theo cả dòng, tốn sort/hash; `UNION ALL` nhanh hơn.
-- Mặc định `UNION ALL`, chỉ `UNION` khi cần danh sách duy nhất.
 
 ## Câu hỏi nối tiếp
 

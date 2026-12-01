@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]
 
 ## Short answer
 
-Classes are **loaded lazily**, on first use, in three phases: **loading** (read bytecode, create the `Class`), **linking** (verify, allocate static fields, resolve references) and **initialization** (run static blocks). **Parent delegation**: a classloader **asks its parent first** and only then loads itself, so core classes like `java.lang.String` are **always loaded by the bootstrap loader**, never replaced and never loaded twice.
+Classes are **loaded lazily** on first use, through three phases: **loading → linking → initialization**. **Parent delegation**: a classloader **asks its parent first** before loading itself, so core classes like `java.lang.String` are **always loaded by the bootstrap loader**, never replaced or loaded twice.
+
+```mermaid
+flowchart TD
+  A["Application loader<br/>needs class X"] -->|"ask parent first"| P["Platform loader"]
+  P -->|"ask parent first"| B["Bootstrap loader<br/>java.base"]
+  B -->|"found: core class"| S["Load from the JDK"]
+  B -->|"not found"| C["Child loader loads it<br/>from the classpath"]
+```
+
+**3 points to say:**
+
+1. **Lazy loading**: **loading** (read bytecode) → **linking** (verify, prepare, resolve) → **initialization** (static blocks, run once).
+2. **Delegation** asks the parent first and **protects core classes**; Tomcat (child-first) and SPI such as JDBC break it on purpose.
+3. **Class identity = name + classloader**, which is why you can get `Order cannot be cast to Order`.
 
 ## 1. What do the three loading phases involve?
 
@@ -55,13 +69,6 @@ A class's runtime identity is **(fully qualified name, the classloader that load
 | Kind | checked exception | `Error` |
 | When | dynamic loading (`Class.forName`, `loadClass`) finds nothing | present at compile time but missing at runtime, or static init failed earlier |
 | Handling | check the name, dependencies, classpath | `mvn dependency:tree` for version conflicts; find the first `ExceptionInInitializerError` in the log |
-
-## Summary
-
-- Lazy loading: loading → linking → initialization.
-- Static blocks run once, at first initialization.
-- Delegation: parent first, protecting core classes.
-- Class identity = name + classloader.
 
 ## Follow-up questions
 

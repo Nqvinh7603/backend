@@ -11,7 +11,21 @@ related: [prioritize-nfr-wallet-vs-social-network, availability-99-5-to-99-95]
 
 ## Trả lời ngắn
 
-**CAP**: khi có **network partition** (mạng bị chia cắt), hệ thống phân tán phải chọn giữa **Consistency** (mọi đọc thấy bản ghi mới nhất, hoặc lỗi) và **Availability** (node còn sống đều trả lời). Partition không tránh được, nên lựa chọn thật là **CP hay AP lúc sự cố**. C trong CAP là linearizability giữa các bản sao, khác C trong ACID.
+Khi có **network partition**, hệ phân tán phải chọn **Consistency** (đọc thấy bản mới nhất, hoặc lỗi) hay **Availability** (node còn sống đều trả lời). Partition không tránh được, nên câu hỏi thật là **CP hay AP lúc sự cố**, cho từng luồng.
+
+```mermaid
+flowchart TD
+  P{"Có network partition?"}
+  P -->|"Có, cần đúng"| CP["CP: từ chối phía thiểu số"]
+  P -->|"Có, cần trả lời"| AP["AP: trả lời, có thể cũ"]
+  P -->|"Không"| EL["PACELC: latency hay consistency"]
+```
+
+**3 ý phải nói:**
+
+1. Không phải "chọn 2 trong 3": **partition chắc chắn xảy ra**, chọn C hay A **theo từng luồng** (số dư ví CP, feed AP).
+2. **PACELC**: lúc bình thường vẫn đổi **latency lấy consistency**; quorum **R + W > N** cho đọc thấy bản mới nhất (có điều kiện).
+3. **C trong CAP** là linearizability giữa các bản sao, khác **C trong ACID** (dữ liệu thoả ràng buộc nghiệp vụ).
 
 ## 1. CP và AP khác nhau ra sao?
 
@@ -42,13 +56,6 @@ W=1, R=1   → nhanh nhất, chỉ eventual consistency
 - **CAP-C**: linearizability, mọi bản sao trông như một.
 - **ACID-C**: dữ liệu thoả ràng buộc nghiệp vụ: constraint, foreign key, `CHECK (balance >= 0)`.
 - Một hệ thống có thể linearizable mà vẫn vi phạm nghiệp vụ, và ngược lại.
-
-## Tóm tắt
-
-- Partition là chuyện chắc chắn xảy ra; chọn C hay A lúc đó.
-- Chọn theo từng luồng dữ liệu, không cho cả hệ thống.
-- PACELC: lúc bình thường vẫn đổi latency lấy consistency.
-- Quorum R + W > N cho đọc thấy bản ghi mới nhất (có điều kiện).
 
 ## Câu hỏi nối tiếp
 

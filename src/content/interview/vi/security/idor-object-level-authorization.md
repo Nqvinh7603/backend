@@ -11,7 +11,22 @@ related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, 
 
 ## Trả lời ngắn
 
-Đó là **IDOR** (Insecure Direct Object Reference), hay **BOLA** trong OWASP API Top 10, thuộc nhóm **Broken Access Control**, đứng số 1 OWASP Top 10 cả bản 2021 lẫn 2025. Endpoint đã kiểm "được gọi API này" (`hasAuthority('orders:read')`) nhưng **thiếu kiểm "bản ghi này có thuộc về bạn không"**. Sửa: luôn **ràng buộc truy vấn theo danh tính lấy từ token**, không tin ID từ client.
+Đó là **IDOR** (hay **BOLA**), thuộc **Broken Access Control**, số 1 OWASP Top 10: endpoint kiểm "được gọi API" nhưng **quên kiểm "bản ghi này của bạn không"**. Sửa bằng cách **ràng buộc query theo danh tính trong token**.
+
+```mermaid
+flowchart TD
+  R["GET /orders/124"] --> F{"Có orders:read?"}
+  F -->|"không"| D["403 Forbidden"]
+  F -->|"có"| O{"Đơn thuộc user<br/>trong token?"}
+  O -->|"không"| N["404 Not Found"]
+  O -->|"có"| OK["Trả đơn hàng"]
+```
+
+**3 ý phải nói:**
+
+1. **Function-level** (được gọi endpoint) khác **object-level** (được đụng bản ghi); IDOR là thiếu tầng thứ hai.
+2. Đặt **owner/tenant ngay trong `WHERE`** (`findByIdAndOwnerId`), không tin ID từ client; trả **404** để không lộ bản ghi tồn tại.
+3. **UUID hay ẩn nút UI không thay được kiểm quyền**; test hai user A/B cho mọi endpoint trong CI.
 
 ## 1. Sửa thế nào?
 
@@ -40,13 +55,6 @@ public OrderDto get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
 ## 3. Đổi sang UUID có giải quyết không?
 
 UUID ngẫu nhiên làm **khó đoán** ID, nhưng ID vẫn lộ qua URL, log, email chia sẻ. Chỉ là giảm thiểu, **không thay được kiểm quyền**.
-
-## Tóm tắt
-
-- IDOR/BOLA: thiếu kiểm quyền mức bản ghi.
-- Ràng buộc owner/tenant ngay trong câu query.
-- Trả 404 cho tài nguyên không thuộc về mình.
-- UUID không thay được kiểm quyền.
 
 ## Câu hỏi nối tiếp
 

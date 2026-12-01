@@ -11,7 +11,21 @@ related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-c
 
 ## Trả lời ngắn
 
-**Saga** chia một giao dịch xuyên service thành **chuỗi transaction cục bộ**; bước nào thất bại thì chạy **compensation** (bước bù) cho các bước đã xong. **Choreography**: service nghe event của nhau, hợp với ít bước tuyến tính. **Orchestration**: một orchestrator (thường là workflow engine như Temporal, Camunda) ra lệnh từng bước, hợp với nhiều bước, có nhánh, timeout, cần audit. Compensation **không phải rollback**.
+**Saga** chia giao dịch xuyên service thành **chuỗi transaction cục bộ**; bước nào lỗi thì chạy **compensation** (bước bù) cho các bước đã xong. **Choreography** (service nghe event của nhau) cho luồng ngắn; **orchestration** (Temporal, Camunda ra lệnh từng bước) cho luồng dài, có nhánh, cần audit.
+
+```mermaid
+flowchart TD
+  R["ReserveSeat"] --> P["ChargePayment: pivot"]
+  P -->|"thất bại"| B["Bù: Release ghế"]
+  P -->|"thành công"| I["IssueTicket: retry tới xong"]
+  I --> E["SendEmail: retry"]
+```
+
+**3 ý phải nói:**
+
+1. Saga = **chuỗi transaction cục bộ + compensation**; **choreography** cho ít bước tuyến tính, **orchestration** cho luồng dài, có nhánh, timeout.
+2. **Compensation không phải rollback**: là transaction nghiệp vụ mới (`RefundPayment`), phải **retry được và idempotent**; có việc không bù được.
+3. **Pivot transaction**: trước pivot mọi bước **bù được**, sau pivot mọi bước **retry được** tới khi thành công.
 
 ## 1. Hai kiểu so với nhau thế nào?
 
@@ -43,13 +57,6 @@ ReserveSeat (bù: Release) → ChargePayment [pivot] → IssueTicket (retry) →
 ```
 
 Đặt bước dễ thất bại (thanh toán) làm pivot; đẩy bước không huỷ được (gọi đối tác, email) và bước tăng giá trị (cộng điểm) ra sau pivot.
-
-## Tóm tắt
-
-- Saga = chuỗi transaction cục bộ + compensation.
-- Choreography cho luồng ngắn; orchestration cho luồng dài, có nhánh, cần audit.
-- Compensation là bước nghiệp vụ mới, phải idempotent.
-- Trước pivot bù được, sau pivot retry được.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explai
 
 ## Short answer
 
-A **covering index** holds **every column** the query needs, so the database answers from the index **without reading the table**. PostgreSQL shows `Index Only Scan`, MySQL shows `Using index`. Other scan types are Index Scan (read the index, then jump to the table per row) and Bitmap Heap Scan (collect locations, then read the table by page).
+A **covering index** holds **every column** the query needs, so the database answers from the index **without reading the table**: PostgreSQL shows `Index Only Scan`, MySQL shows `Using index`.
+
+```mermaid
+flowchart TD
+  Q["Query"] --> I["Read the index"]
+  I -->|"index has all columns"| O["Index Only Scan<br/>no table read"]
+  I -->|"missing columns, few rows"| S["Index Scan<br/>jump to table per row"]
+  I -->|"more rows"| B["Bitmap Heap Scan<br/>read table by page"]
+```
+
+**3 points to say:**
+
+1. A covering index answers **without reading the table**; **`SELECT *`** almost always breaks covering.
+2. PostgreSQL adds covering columns with **`INCLUDE`**; MySQL adds them to the key.
+3. **Bitmap scans** suit a medium number of rows or combined conditions; high **`Heap Fetches`** means `VACUUM` should run more often.
 
 ## 1. How do the scan types differ?
 
@@ -40,14 +54,6 @@ SELECT created_at, total FROM orders WHERE customer_id = 42 ORDER BY created_at;
 ## 4. Does `Index Only Scan` guarantee no table reads?
 
 **No.** If a page isn't marked **all-visible** in the visibility map, the heap must still be read for the MVCC check. Look at `Heap Fetches` in `EXPLAIN ANALYZE`; a large number means you need more frequent `VACUUM`.
-
-## Summary
-
-- A covering index answers without reading the table.
-- PostgreSQL uses `INCLUDE`; MySQL adds columns to the key.
-- Bitmap scans suit medium row counts or combined conditions.
-- High `Heap Fetches`: needs `VACUUM`.
-- `SELECT *` almost always defeats covering.
 
 ## Follow-up questions
 

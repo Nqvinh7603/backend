@@ -11,7 +11,21 @@ related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-de
 
 ## Short answer
 
-**Fan-out** happens when you join a parent row to **two 1–N child tables at once**: each parent row is multiplied m × n times, so `SUM` and `COUNT` come out **multiplied**. The standard fix: **aggregate each branch separately** in a subquery/CTE, then join the aggregated results.
+**Fan-out** (row multiplication) happens when you join a parent row to **two 1–N child tables at once**: each parent row is multiplied m × n times, so `SUM` and `COUNT` come out **inflated**. Fix: **aggregate each branch separately** first, then join.
+
+```mermaid
+flowchart TD
+  O["1 order"] -->|"JOIN"| I["3 order_item"]
+  O -->|"JOIN"| P["2 payment"]
+  I --> X["3 × 2 = 6 rows<br/>SUM multiplied"]
+  P --> X
+```
+
+**3 points to say:**
+
+1. Joining a parent to **two 1–N branches** at once multiplies each parent row **m × n**, so `SUM`/`COUNT` are wrong.
+2. Standard fix: **aggregate each branch first** (subquery/CTE), then join the aggregated results.
+3. **`COUNT(DISTINCT)` fixes counts, not `SUM`**; test with data that has several children in every branch.
 
 ## 1. Where does it go wrong?
 
@@ -53,13 +67,6 @@ The parent's own columns (e.g. `orders.shipping_fee`) are also multiplied after 
 
 - Compare `COUNT(*)` **before and after** the join; an unexpected jump means fan-out.
 - Test with data that has **several children in both branches**; one child per branch hides the bug.
-
-## Summary
-
-- Parent joined to two 1–N branches: rows multiply m × n.
-- Aggregate each branch first, then join.
-- `COUNT(DISTINCT)` fixes counts, not `SUM`.
-- Test with multiple children in every branch.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [authentication-vs-authorization-401-403, resource-server-jwt-validatio
 
 ## Short answer
 
-The servlet container calls **`DelegatingFilterProxy` → `FilterChainProxy`**, which picks the **`SecurityFilterChain`** matching the request and runs its filters (CORS, CSRF, bearer token authentication, `ExceptionTranslationFilter`, `AuthorizationFilter`) **before `DispatcherServlet`**. Token errors happen inside filters, before Spring MVC, so **`@RestControllerAdvice` never sees them**; handle them with an **`AuthenticationEntryPoint`** and an **`AccessDeniedHandler`**. For why, see [How a servlet filter and a HandlerInterceptor differ](/en/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
+A request goes through **`DelegatingFilterProxy` → `FilterChainProxy` → the matching `SecurityFilterChain`** and runs every security filter **before reaching `DispatcherServlet`**. Token errors happen in a filter, so **`@RestControllerAdvice` never sees them**; handle them with **`AuthenticationEntryPoint`** and **`AccessDeniedHandler`**.
+
+```mermaid
+flowchart TD
+  C["Servlet container"] --> P["DelegatingFilterProxy<br/>→ FilterChainProxy"]
+  P --> S["SecurityFilterChain matching URL"]
+  S --> F["CORS, CSRF, Bearer token"]
+  F --> X["ExceptionTranslationFilter<br/>AuthorizationFilter"]
+  X --> D["DispatcherServlet<br/>@RestControllerAdvice here"]
+```
+
+**3 points to say:**
+
+1. Errors in a filter **never reach Spring MVC**: 401 via `AuthenticationEntryPoint`, 403 via `AccessDeniedHandler`.
+2. `@ExceptionHandler(Exception.class)` swallows the **`AccessDeniedException`** from `@PreAuthorize` and returns **500**: catch specific types or rethrow.
+3. Prefer **`oauth2ResourceServer().jwt()`** over a hand-written JWT filter; a filter marked **`@Component`** gets registered **twice**.
 
 ## 1. What does an API chain look like?
 
@@ -42,13 +57,6 @@ The filter `extends OncePerRequestFilter`, is a `@Component`, loads the user fro
 - **`@Lazy` hides a design problem**: move `JwtDecoder`/`PasswordEncoder` into their own config.
 - **A DB query per request** throws away JWT's benefit: build the `Authentication` from claims or a cache.
 - **Best**: use the built-in `oauth2ResourceServer().jwt()`, which already checks signature, `exp`, `nbf` and handles errors per RFC 6750.
-
-## Summary
-
-- `DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain` → filters.
-- Filter errors don't reach `@RestControllerAdvice`.
-- 401 via `AuthenticationEntryPoint`, 403 via `AccessDeniedHandler`.
-- Prefer the built-in resource server over a home-made JWT filter.
 
 ## Follow-up questions
 

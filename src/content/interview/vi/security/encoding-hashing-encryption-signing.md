@@ -11,7 +11,21 @@ related: [hmac-vs-digital-signature, password-storage-bcrypt-argon2, resource-se
 
 ## Trả lời ngắn
 
-**Encoding** (Base64, URL encoding) chỉ **đổi định dạng**, ai cũng decode được, không bảo mật gì. **Hashing** là **một chiều**, dùng kiểm toàn vẹn hoặc so sánh. **Encryption** hai chiều, **có khoá mới đọc được**: bảo vệ bí mật. **Signing** (HMAC, RSA/ECDSA) chứng minh dữ liệu **không bị sửa và do ai tạo**. JWT thông thường (JWS) chỉ được ký và Base64URL-encode, nên **payload ai cũng đọc được**.
+**Encoding** chỉ đổi định dạng, **hashing** là một chiều, **encryption** cần khoá để **đọc** (giữ bí mật), **signing** cần khoá để **tạo** (chống sửa, chứng minh nguồn gốc). JWT thông thường chỉ được ký, nên **payload ai cũng đọc được**.
+
+```mermaid
+flowchart TD
+  Q{"Bạn cần gì?"} -->|"đổi định dạng"| E["Encoding: Base64"]
+  Q -->|"so sánh, một chiều"| H["Hashing: SHA-256"]
+  Q -->|"giữ bí mật"| C["Encryption: AES-GCM"]
+  Q -->|"chống sửa, nguồn gốc"| S["Signing: HMAC, ECDSA"]
+```
+
+**3 ý phải nói:**
+
+1. **Encoding** ai cũng decode, không bảo mật gì; **hash thuần** không có khoá nên **không chứng minh nguồn gốc** (sửa rồi tính lại hash).
+2. **Encryption** bảo vệ bí mật (AEAD thêm toàn vẹn); **signing** (HMAC, RSA/ECDSA) bảo vệ toàn vẹn + nguồn gốc.
+3. JWT (**JWS**) chỉ ký + **Base64URL**: không để dữ liệu nhạy cảm trong payload.
 
 ## 1. Bốn thứ khác nhau thế nào?
 
@@ -41,13 +55,6 @@ Không cái nào "an toàn hơn" về bản chất: AES-256 và RSA-3072/ECDSA P
 - **Đối xứng**: nhanh, nhưng hai bên phải chia sẻ bí mật.
 - **Bất đối xứng**: public key công khai được.
 - **TLS** kết hợp cả hai: trao đổi khoá bất đối xứng, mã hoá dữ liệu đối xứng.
-
-## Tóm tắt
-
-- Encoding: đổi định dạng, không bảo mật.
-- Hashing: một chiều, không khoá.
-- Encryption: có khoá, giữ bí mật; signing: có khoá, chứng minh nguồn gốc.
-- JWT (JWS) đọc được: không chứa dữ liệu nhạy cảm.
 
 ## Câu hỏi nối tiếp
 

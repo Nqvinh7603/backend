@@ -11,7 +11,21 @@ related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messagin
 
 ## Trả lời ngắn
 
-**Message broker** là thành phần trung gian **nhận message từ producer, lưu lại, rồi giao cho consumer**. Nó giúp **tách rời các service** (không cần biết nhau, không cần cùng sống), **hấp thụ tải đột biến**, xử lý **bất đồng bộ** và **fan-out** một sự kiện cho nhiều bên. Cái giá: thêm một hệ thống phân tán phải vận hành, nhất quán cuối cùng, message trùng/lệch thứ tự, và debug khó hơn.
+**Message broker** đứng giữa, **nhận, lưu rồi giao** message từ producer tới consumer: **tách rời service**, **dàn tải đột biến**, xử lý **bất đồng bộ** và **fan-out**. Cái giá: thêm một hệ thống phân tán phải vận hành, **nhất quán cuối cùng**, message trùng hoặc lệch thứ tự.
+
+```mermaid
+flowchart TD
+  O["order-service"] -->|"OrderPlaced"| B["Broker lưu message"]
+  B --> I["inventory"]
+  B --> P["payment"]
+  B -->|"đang chết thì gửi bù"| E["email-service"]
+```
+
+**3 ý phải nói:**
+
+1. Tách rời **theo thời gian** (bên nhận chết vẫn nhận đơn) và **theo người nhận** (fan-out không cần biết ai nghe).
+2. **Dàn tải**: 10K đơn/giây lúc flash sale được xếp hàng, consumer xử lý đều 2K/giây thay vì sập.
+3. Trả giá: **vận hành, eventual consistency, trùng, thứ tự, dual write**; lưu lượng nhỏ thì **bảng job trong DB**, cần kết quả ngay thì **gọi đồng bộ**.
 
 ## 1. Broker mang lại gì?
 
@@ -35,14 +49,6 @@ related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messagin
 
 - **Vài job nền, lưu lượng thấp**: bảng job trong DB (`SELECT ... FOR UPDATE SKIP LOCKED`) có thể đủ, và nằm chung transaction với dữ liệu nghiệp vụ.
 - **Caller cần kết quả ngay** để trả lời người dùng: gọi đồng bộ.
-
-## Tóm tắt
-
-- Broker tách rời service theo thời gian và theo người nhận.
-- Dàn tải lúc đột biến, fan-out sự kiện.
-- Trả giá: vận hành, eventual consistency, trùng, thứ tự, dual write.
-- Lưu lượng nhỏ: bảng job trong DB.
-- Cần kết quả ngay: gọi đồng bộ.
 
 ## Câu hỏi nối tiếp
 

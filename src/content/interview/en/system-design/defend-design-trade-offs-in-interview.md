@@ -11,7 +11,21 @@ related: [trade-off-analysis-like-senior, system-design-interview-first-10-minut
 
 ## Short answer
 
-**"Run the design on paper"**: walk through each requirement and NFR with estimates, simulate the read/write flows, then **name the weaknesses yourself**, with failure modes and how they're handled. State trade-offs as **"I chose X because of Y, accepting Z; if W changes, switch to V"**. For non-technical people: conclusion first, reasons with numbers, then cost and risk.
+**"Run the design on paper"** with estimated numbers and the read/write flows, **name its weaknesses** before you are asked, then state trade-offs as **"I chose X because Y, accepting Z; if W changes, I move to V"**.
+
+```mermaid
+flowchart TD
+  A["Run the design on paper"] -->|"requirements, NFRs, numbers"| B["Walk read/write flows"]
+  B --> C["Name weaknesses,<br/>failure modes"]
+  C --> D["Chose X because Y,<br/>accepting Z"]
+  D --> E["If W changes,<br/>move to V"]
+```
+
+**3 points to say:**
+
+1. Walk every requirement and NFR **with numbers**, simulate the read/write flows, the **failure modes** and edge scenarios.
+2. **Name the weaknesses** before you are asked; when challenged, ask for more constraints and show the **escape hatch** you prepared.
+3. For non-technical stakeholders: **conclusion first**, reasons with numbers, then **cost and risk**.
 
 ## 1. How do you validate a design before coding?
 
@@ -36,13 +50,6 @@ Use the **pyramid principle** (conclusion first, detail after):
 - **Don't defend at all costs**: ask about the constraints.
 - If the point is fair, **adjust and say why**.
 - Always have **an exit path** if an assumption is wrong, e.g. a shard key that can be migrated gradually.
-
-## Summary
-
-- Run the design on paper: requirements, numbers, failures, edge cases.
-- Trade-offs: X because of Y, accepting Z, switch to V if W changes.
-- Name the weaknesses before you're asked.
-- For non-technical audiences: conclusion → reasons with numbers → cost, risk.
 
 ## Follow-up questions
 

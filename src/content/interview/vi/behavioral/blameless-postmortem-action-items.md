@@ -11,7 +11,22 @@ related: [incident-response-first-15-minutes, estimating-feature-work]
 
 ## Trả lời ngắn
 
-**Blameless** (không đổ lỗi) nghĩa là postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi "ai làm sai". Action item tốt thì **cụ thể, có owner, có hạn, kiểm chứng được**, và ưu tiên làm lỗi không thể xảy ra thay vì "cẩn thận hơn".
+**Blameless** (không đổ lỗi) nghĩa là postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi ai làm sai. Action item tốt thì **cụ thể, có owner, có hạn, kiểm chứng được**, và ưu tiên **làm lỗi không thể xảy ra** hơn "cẩn thận hơn".
+
+```mermaid
+flowchart TD
+  I["Sự cố đã khắc phục"] --> A["Ảnh hưởng: user, thời gian, tiền"]
+  A --> T["Timeline theo phút"]
+  T --> R["Nguyên nhân, yếu tố góp phần"]
+  R --> X["Action item: owner, hạn"]
+  X --> V["Kiểm chứng đã xong"]
+```
+
+**3 ý phải nói:**
+
+1. Bị trách thì người ta **giấu thông tin**, và **người khác sẽ mắc đúng lỗi đó**: tìm lỗ hổng hệ thống, không tìm người.
+2. Postmortem gồm **ảnh hưởng, timeline, nguyên nhân và yếu tố góp phần, action items**.
+3. Action item **cụ thể, có owner, có hạn, kiểm chứng được**; ưu tiên **loại bỏ lỗi, phát hiện sớm** hơn "đào tạo thêm".
 
 ## 1. Vì sao phải blameless?
 
@@ -48,13 +63,6 @@ Theo dõi tỉ lệ action item hoàn thành: postmortem mà action item không 
 ## 5. Câu trả lời mẫu
 
 > "Mình từng viết postmortem cho lần chính mình làm hỏng production. Action item chính không phải 'mình sẽ cẩn thận', mà là thêm bước CI chặn đúng loại lỗi đó, có owner và hạn rõ ràng."
-
-## Tóm tắt
-
-- Blameless: tìm lỗ hổng hệ thống, không tìm người để trách.
-- Postmortem: ảnh hưởng, timeline, nguyên nhân và yếu tố góp phần, action items.
-- Action item: cụ thể, có owner, có hạn, kiểm chứng được.
-- Ưu tiên loại bỏ lỗi và phát hiện sớm hơn là "đào tạo thêm".
 
 ## Câu hỏi nối tiếp
 

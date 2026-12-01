@@ -11,7 +11,20 @@ related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, mult
 
 ## Short answer
 
-A good shard key is **the root entity of the main queries**: many distinct values, **evenly distributed**, small and **never changing**. For example `user_id` for orders: a user's whole order history sits on one shard. Queries along **another dimension** (orders by `shop_id`) shouldn't scatter-gather in an API: maintain **a copy keyed by that dimension**, updated asynchronously via outbox/CDC.
+A good shard key is **the root entity of the main query**, high-cardinality, **evenly spread** and **immutable**: e.g. `user_id` for orders. Queries along **another dimension** use a **copy keyed by that dimension**, updated asynchronously.
+
+```mermaid
+flowchart TD
+  O["orders<br/>sharded by user_id"] -->|"outbox / CDC"| S["orders_by_shop<br/>sharded by shop_id"]
+  U["A user's orders"] --> O
+  SH["A shop's orders"] --> S
+```
+
+**3 points to say:**
+
+1. Shard key = **root entity of the hot query**, even, immutable; avoid **low-cardinality or monotonic** keys; split oversized partitions with a **time bucket**.
+2. Other query dimensions: an **async copy** via outbox/CDC, not API-level scatter-gather.
+3. Payments: **double-entry per account**, saga + **reconciliation**.
 
 ## 1. What are the criteria?
 
@@ -40,14 +53,6 @@ A transaction touches **two accounts**, so sharding by transaction or by account
 | A copy by `shop_id` (side table or Elasticsearch), updated via outbox/CDC → Kafka | APIs; accept a few seconds of lag, plus reconciliation |
 
 Very large shops need a bucket too, `(shop_id, month)`. The source of truth remains the table sharded by `user_id`.
-
-## Summary
-
-- Shard key = root entity of hot queries, even, immutable.
-- Avoid low-cardinality or monotonic keys.
-- Partitions too big: add a time bucket.
-- Other query dimensions: an async copy, not scatter-gather.
-- Payments: double-entry per account, saga + reconciliation.
 
 ## Follow-up questions
 

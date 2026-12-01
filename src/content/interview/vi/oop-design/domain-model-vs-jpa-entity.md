@@ -11,7 +11,22 @@ related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layer
 
 ## Trả lời ngắn
 
-**Tuỳ độ phức tạp nghiệp vụ.** **Tách** (domain object thuần Java + entity JPA riêng + mapper) cho domain sạch: không no-arg constructor bắt buộc, không setter, không proxy lazy, invariant chặt, test không cần JPA; nhưng phải trả **mapping**, mất **dirty checking/lazy loading** tự nhiên và tự xử lý cập nhật collection. Với **đa số service CRUD hoặc domain vừa phải**, **dùng chung entity JPA làm domain model (có kỷ luật)** thực dụng hơn.
+**Tuỳ độ phức tạp nghiệp vụ, và phải nêu tiêu chí.** **Tách** domain object khỏi entity JPA cho domain sạch nhưng trả giá **mapping**; với **đa số service CRUD**, **dùng chung entity JPA có kỷ luật** thực dụng hơn.
+
+```mermaid
+flowchart TD
+  S["Dùng chung"] --> E1["Entity JPA<br/>chứa luôn nghiệp vụ"]
+  T["Tách riêng"] --> D["Domain object thuần"]
+  D -->|"mapper"| E2["Entity JPA"]
+  E1 --> DB["Database"]
+  E2 --> DB
+```
+
+**3 ý phải nói:**
+
+1. Tách: không no-arg constructor bắt buộc, không setter, không proxy lazy, **test không cần JPA**; nhưng phải viết **mapping**.
+2. Tách là mất **dirty checking, lazy loading** tự nhiên và phải tự xử lý cập nhật collection.
+3. Dùng chung thì **đóng gói kỹ**; **Spring Data JDBC** là phương án ở giữa.
 
 ## 1. Dùng chung entity JPA tốn gì?
 
@@ -43,13 +58,6 @@ Giữ entity JPA nhưng **đóng gói tốt**:
 - không lộ entity ra ngoài tầng application.
 
 **Spring Data JDBC** cũng là lựa chọn giữa: hướng aggregate, không lazy loading, mapping đơn giản hơn JPA.
-
-## Tóm tắt
-
-- "Tuỳ" phải đi kèm tiêu chí cụ thể.
-- Tách: domain sạch, trả giá mapping và mất tiện ích JPA.
-- Dùng chung: thực dụng, nhưng phải đóng gói kỹ.
-- Spring Data JDBC là phương án giữa.
 
 ## Câu hỏi nối tiếp
 

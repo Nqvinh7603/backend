@@ -11,7 +11,21 @@ related: [sync-vs-async-service-communication, kafka-dual-write-outbox, idempote
 
 ## Short answer
 
-In **event-driven architecture** (EDA), a service **publishes an event** describing something that happened (`OrderPlaced`) to a broker, and whoever cares listens; **the producer doesn't know its consumers**. You gain: **loose coupling**, a dead consumer doesn't take the producer down, new features just add consumers. You lose: **eventual consistency**, events arriving **twice or out of order**, and harder tracing of a flow.
+In an **event-driven architecture**, a service **publishes events** about what happened (`OrderPlaced`) to a broker and whoever cares listens; **the producer doesn't know its consumers**. You gain **loose coupling** and easy new features; you lose **immediate consistency**, get **duplicate or out-of-order** events, and tracing gets harder.
+
+```mermaid
+flowchart TD
+  O["Order service"] -->|"OrderPlaced via outbox"| K["Kafka topic order-events"]
+  K --> P["Payment"]
+  K --> N["Notification"]
+  K -->|"added later, Order unchanged"| L["Loyalty"]
+```
+
+**3 points to say:**
+
+1. The producer **publishes what happened** (past tense) and **doesn't know consumers**: loose coupling, a new feature is just a new consumer.
+2. The cost: **eventual consistency**, **duplicate** events (at-least-once), **out-of-order** across partitions, harder debugging.
+3. Must-haves: **transactional outbox**, **idempotent** consumers, **key per entity**, `traceId` in headers.
 
 ## 1. How does it differ from calling APIs directly?
 
@@ -42,13 +56,6 @@ In **event-driven architecture** (EDA), a service **publishes an event** describ
 - A small system, one team: the broker is one more thing to operate.
 - Steps that need **immediate consistency** (debiting a balance) or where the user **must wait for the result**.
 - A team without observability for asynchronous flows.
-
-## Summary
-
-- Publish what happened; the producer doesn't know the consumers.
-- Gains: loose coupling, fault tolerance, easy extension.
-- Losses: eventual consistency, duplicates, reordering, harder debugging.
-- Mandatory companions: outbox, idempotent consumers, keys per entity, trace via headers.
 
 ## Follow-up questions
 

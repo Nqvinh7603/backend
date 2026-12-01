@@ -11,7 +11,22 @@ related: [encoding-hashing-encryption-signing, aes-gcm-encrypt-pii-column]
 
 ## Short answer
 
-Use a **slow password-hashing function** with a **salt** and a **cost parameter**: **Argon2id** is today's default, **bcrypt** is still acceptable, **PBKDF2** when FIPS is required. Not **SHA-256/MD5**, which are far too fast: GPUs try **billions per second**. Not **encryption**, because the system never needs to read the password back, and the decryption key always lives somewhere on the server.
+Use a **slow password hash** with a **salt** and **cost parameters**: **Argon2id** by default, **bcrypt** is still fine, **PBKDF2** when you need FIPS. **SHA-256/MD5** are too fast (GPUs try billions per second), and **encryption** is the wrong model because you never need to read the password back.
+
+```mermaid
+flowchart TD
+  P["User's password"] --> H["Argon2id<br/>own salt, m, t, p"]
+  H --> S["Store hash + salt<br/>in DB"]
+  L["Next login"] --> V["matches: rehash, compare"]
+  S --> V
+  V -->|"old hash"| U["upgradeEncoding: rehash"]
+```
+
+**3 points to say:**
+
+1. A **slow, memory-hard** algorithm: Argon2id (OWASP suggests m=19 MiB, t=2, p=1); bcrypt cost 10–12, **72-byte input limit**.
+2. A **unique salt per password** (defeats rainbow tables); keep the **pepper** outside the DB.
+3. **`DelegatingPasswordEncoder`** stores an `{id}` prefix so you can migrate algorithms gradually as users log in again.
 
 ## 1. What are salt and pepper?
 
@@ -45,13 +60,6 @@ if (ok && encoder.upgradeEncoding(hash)) { /* rehash with the new algorithm */ }
 1. **Wrap every old hash now**: `argon2(md5(password))` for the whole table, marking the hash type. Don't wait for logins.
 2. On successful login, rehash directly to `argon2(password)`.
 3. Consider forcing password resets for inactive accounts.
-
-## Summary
-
-- Argon2id by default; bcrypt is fine; PBKDF2 for FIPS.
-- SHA-256/MD5 are too fast; encryption is the wrong model.
-- A unique salt per password; a pepper outside the DB.
-- `DelegatingPasswordEncoder` to migrate algorithms gradually.
 
 ## Follow-up questions
 

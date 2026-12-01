@@ -11,7 +11,21 @@ related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partiti
 
 ## Short answer
 
-**Default to an RDBMS** for business data that needs transactions and flexible queries; scale with indexes, replicas and partitions first. **NoSQL** when the main queries are **known up front and go by key**, you need throughput or storage beyond one node, and you don't need multi-record transactions. **NewSQL** (CockroachDB, TiDB, YugabyteDB, Spanner) when you outgrow one node but **still need transactions and SQL**, accepting slower writes.
+**Default to an RDBMS** for business data; **NoSQL** when queries **go by a known key** and you must exceed one node; **NewSQL** when you exceed one node but **still need transactions and SQL**.
+
+```mermaid
+flowchart TD
+  A{"Beyond one node<br/>after scaling?"} -->|"not yet"| R["PostgreSQL / MySQL"]
+  A -->|"yes"| B{"Need multi-row<br/>transactions + SQL?"}
+  B -->|"yes"| N["NewSQL<br/>CockroachDB, TiDB, Spanner"]
+  B -->|"no, key lookups"| S["NoSQL<br/>Cassandra, DynamoDB"]
+```
+
+**3 points to say:**
+
+1. **RDBMS by default**; scale step by step (indexes, replicas, partitions) before switching.
+2. **NoSQL** for known-key queries without multi-record transactions; **NewSQL** for SQL + transactions beyond one node, **paid for in write latency**.
+3. Ask about the **contention level** before choosing by TPS.
 
 ## 1. How do you choose, by example?
 
@@ -49,13 +63,6 @@ Design **by query**, not by normalization.
 - Each commit needs **a majority of replicas to agree** (Raft/Paxos): a few ms more within a region, tens of ms across regions.
 - Contended transactions **still retry**.
 - Missing some PostgreSQL/MySQL features; many nodes to operate; OLAP needs a separate component.
-
-## Summary
-
-- RDBMS by default; climb the scaling steps before switching.
-- NoSQL for known key-based queries without multi-record transactions.
-- NewSQL for SQL + transactions beyond one node, paid for in latency.
-- Ask about contention before choosing by TPS.
 
 ## Follow-up questions
 

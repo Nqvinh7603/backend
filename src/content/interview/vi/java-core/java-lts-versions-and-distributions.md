@@ -11,7 +11,21 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-
 
 ## Trả lời ngắn
 
-Java ra bản mới **mỗi 6 tháng**; **một số bản là LTS** (Long-Term Support, hỗ trợ dài hạn: 8, 11, 17, 21, 25; 8 → 11 → 17 cách nhau 3 năm, từ 17 trở đi cứ 2 năm một bản) được vá bảo mật nhiều năm. Dự án mới chọn **LTS mới nhất mà framework hỗ trợ ổn định**, hiện là **Java 25** (hoặc 21 nếu thư viện chưa theo kịp). Temurin, Corretto, Zulu, Oracle JDK đều **build từ OpenJDK**, khác chủ yếu ở giấy phép, lịch vá và hỗ trợ thương mại.
+Java ra bản mới **mỗi 6 tháng**; **một số bản là LTS** (8, 11, 17, 21, 25) được vá bảo mật nhiều năm. Dự án mới chọn **LTS mới nhất mà framework hỗ trợ ổn định**, hiện là **Java 25** (hoặc 21).
+
+```mermaid
+flowchart TD
+  A["Java 8 LTS"] -->|"4,5 năm"| B["Java 11 LTS"]
+  B -->|"3 năm"| C["Java 17 LTS<br/>tối thiểu cho Boot 3, 4"]
+  C -->|"2 năm"| D["Java 21 LTS"]
+  D -->|"2 năm"| E["Java 25 LTS<br/>chọn cho dự án mới"]
+```
+
+**3 ý phải nói:**
+
+1. **6 tháng một bản**, bản thường chỉ được vá tới bản kế tiếp; từ 17 trở đi **2 năm một LTS**; production chạy LTS.
+2. Dự án mới: **Java 25** (hoặc 21 nếu thư viện chưa theo kịp); Spring Boot 3 và 4 cần **tối thiểu Java 17**.
+3. **Temurin, Corretto, Zulu, Oracle JDK** đều build từ **OpenJDK**, hiệu năng gần như nhau; khác ở **giấy phép, lịch vá, hỗ trợ thương mại**.
 
 ## 1. LTS khác bản thường thế nào?
 
@@ -42,12 +56,6 @@ Hiệu năng giữa các bản build từ cùng phiên bản OpenJDK **gần nh�
 `var` chỉ là **suy luận kiểu lúc biên dịch**: `var list = new ArrayList<String>()` vẫn có kiểu tĩnh. Tránh khi làm mất thông tin (`var x = service.process()`).
 
 Nâng một service cũ lên LTS mới cần lưu ý gì thì xem câu [Nâng service từ Java 8 lên Java 21](/interview/java-core/java-8-to-21-upgrade/).
-
-## Tóm tắt
-
-- 6 tháng một bản; từ Java 17, 2 năm một LTS; production dùng LTS.
-- Dự án mới: Java 25 (hoặc 21).
-- Các bản phân phối cùng gốc OpenJDK; khác giấy phép và lịch vá.
 
 ## Câu hỏi nối tiếp
 

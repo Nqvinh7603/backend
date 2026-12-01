@@ -11,7 +11,21 @@ related: [http-status-codes-rest-api, spring-controller-vs-restcontroller, sprin
 
 ## Short answer
 
-**`ResponseEntity<T>`** represents the whole HTTP response: **status, headers and body**. Return a plain object and Spring always sends **`200 OK`** with a JSON body. Use `ResponseEntity` when the status or headers **depend on the outcome** (201 with `Location`, 204, 404, `ETag`); for a fixed status, `@ResponseStatus` is shorter.
+**`ResponseEntity<T>`** is the whole HTTP response: **status, headers, body**. Returning an object directly always gives **`200 OK`**; when status or headers **depend on the outcome** use `ResponseEntity`, and for a fixed status **`@ResponseStatus`** is shorter.
+
+```mermaid
+flowchart TD
+  Q["What does the response need?"] -->|"always 200"| O["Return the object"]
+  Q -->|"fixed status, 201"| S["@ResponseStatus"]
+  Q -->|"depends on outcome, headers"| R["ResponseEntity"]
+  Q -->|"errors, 404"| E["Throw exception<br/>advice handles it"]
+```
+
+**3 points to say:**
+
+1. **`ResponseEntity`** controls status, headers, body; returning the object directly is **always 200**.
+2. Fixed status: **`@ResponseStatus`**; outcome-dependent (201 + `Location`, 204, `ETag`): **`ResponseEntity`**.
+3. 404s and errors in general: **throw an exception** and let the advice return one consistent format.
 
 ## 1. How do the three ways of returning a response differ?
 
@@ -51,13 +65,6 @@ This returns a 404 **with no body**, out of line with the shared error format. I
 
 - **`ResponseEntity<?>`** or `ResponseEntity<Object>`: the OpenAPI docs can't tell what the body looks like; declare the concrete type.
 - **Returning `null`** from a method that returns an object: Spring sends `200` with an empty body, which clients struggle to tell apart from an error.
-
-## Summary
-
-- `ResponseEntity` controls status, headers and body.
-- A plain object: always 200.
-- Fixed status: `@ResponseStatus`; outcome-dependent: `ResponseEntity`.
-- 404 and errors in general: throw an exception and let the advice return the shared format.
 
 ## Follow-up questions
 

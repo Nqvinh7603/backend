@@ -11,7 +11,21 @@ related: [spring-bean-lifecycle-beanpostprocessor, spring-jdk-dynamic-proxy-vs-c
 
 ## Trả lời ngắn
 
-Mặc định là **singleton**: một instance cho mỗi container. Singleton **không tự thread-safe**: Spring chỉ đảm bảo có một instance, còn nhiều request vẫn chạy song song trên instance đó. Bean an toàn khi **stateless** (không giữ dữ liệu của request trong field).
+Scope mặc định là **singleton**: một instance mỗi container. Singleton **không tự thread-safe**: nhiều request chạy song song trên cùng instance, nên bean phải **stateless**.
+
+```mermaid
+flowchart TD
+  A["Request A"] --> S["OrderService singleton<br/>một instance"]
+  B["Request B"] --> S
+  S -->|"field giữ state request"| X["Race condition"]
+  S -->|"stateless, biến cục bộ"| Y["An toàn"]
+```
+
+**3 ý phải nói:**
+
+1. Mặc định **singleton**: Spring chỉ đảm bảo một instance, **không đảm bảo thread-safe**.
+2. Giữ bean **stateless**; dữ liệu của request đi qua **tham số, biến cục bộ**; thứ dùng chung thì **bất biến** hoặc `AtomicLong`/`ConcurrentHashMap`.
+3. **Prototype trong singleton** chỉ được inject một lần: dùng **`ObjectProvider`**; Spring không gọi destroy cho prototype.
 
 ## 1. Spring có những scope nào?
 
@@ -55,14 +69,6 @@ Inject chỉ xảy ra **một lần**, lúc tạo singleton. Singleton vì vậy
 | Scoped proxy (`proxyMode = TARGET_CLASS`) | Mỗi lời gọi method đi qua proxy, lấy instance theo scope |
 
 Bean `request`/`session` inject vào singleton cũng cần scoped proxy; `@RequestScope` và `@SessionScope` đã tự bật sẵn.
-
-## Tóm tắt
-
-- Scope mặc định là singleton: một instance mỗi container.
-- Singleton không tự thread-safe; giữ bean stateless.
-- State cần chia sẻ: biến cục bộ, object bất biến, hoặc cấu trúc concurrent.
-- Prototype trong singleton chỉ được inject một lần; dùng `ObjectProvider`.
-- Spring không gọi destroy callback cho prototype.
 
 ## Câu hỏi nối tiếp
 

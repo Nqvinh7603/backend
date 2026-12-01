@@ -11,7 +11,22 @@ related: [springbootapplication-and-starters, custom-spring-boot-starter-auto-co
 
 ## Trả lời ngắn
 
-`@EnableAutoConfiguration` nạp danh sách class trong file **`AutoConfiguration.imports`** của mọi jar. Mỗi class là một `@AutoConfiguration` có **điều kiện** như `@ConditionalOnClass`, `@ConditionalOnMissingBean`. Auto-config chạy **sau bean của bạn**, nên bạn tự khai báo bean cùng kiểu thì mặc định lùi lại: "mặc định hợp lý, nhưng luôn ghi đè được".
+`@EnableAutoConfiguration` nạp các class trong file **`AutoConfiguration.imports`** của mọi jar; mỗi class là `@AutoConfiguration` có **điều kiện**. Auto-config chạy **sau bean của bạn**, nên bạn khai báo bean cùng kiểu thì mặc định lùi lại.
+
+```mermaid
+flowchart TD
+  S["@SpringBootApplication"] -->|"@EnableAutoConfiguration"| F["AutoConfiguration.imports<br/>của mọi jar"]
+  F --> C["@ConditionalOnClass?"]
+  C -->|"có thư viện"| M["@ConditionalOnMissingBean?"]
+  M -->|"bạn chưa khai báo"| D["Tạo bean mặc định"]
+  M -->|"bạn đã khai báo"| U["Dùng bean của bạn"]
+```
+
+**3 ý phải nói:**
+
+1. Danh sách auto-config nằm trong **`AutoConfiguration.imports`**; mỗi cái là `@Configuration` **có điều kiện**.
+2. Bean của bạn thắng nhờ **`@ConditionalOnMissingBean`**: "mặc định hợp lý, nhưng luôn ghi đè được".
+3. Debug bằng **`--debug`** (condition evaluation report) hoặc **`/actuator/conditions`**.
 
 ## 1. Một auto-config trông thế nào?
 
@@ -49,13 +64,6 @@ Thứ tự giữa các auto-config khai báo bằng `before`/`after`.
 ## 4. Debug thế nào?
 
 Chạy với `--debug`, hoặc gọi `/actuator/conditions`: thấy từng điều kiện khớp hay không và lý do.
-
-## Tóm tắt
-
-- Danh sách auto-config nằm trong `AutoConfiguration.imports`.
-- Mỗi auto-config là `@Configuration` có điều kiện.
-- Bean của bạn thắng nhờ `@ConditionalOnMissingBean`.
-- Debug: `--debug` hoặc `/actuator/conditions`.
 
 ## Câu hỏi nối tiếp
 

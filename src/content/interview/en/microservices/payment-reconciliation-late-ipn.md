@@ -11,7 +11,22 @@ related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock,
 
 ## Short answer
 
-**Reconciliation** compares your data (payments, ledger) with the gateway's (statements, settlements) to find mismatches; you need it because **IPNs can be lost, arrive late, or your code has bugs**. Design **two rhythms**: a near-real-time job that queries stuck transactions, and a daily statement comparison; then reconcile **settlement**. A successful IPN that arrives late is **still recorded** because the money is real; try to hold another seat, and if that fails, **refund automatically**.
+**Reconciliation** compares your data (payments, ledger) with the gateway's (statements, settled funds) to find mismatches; you need it because **IPNs can be lost, arrive late, or your code has bugs**. A successful IPN that arrives late is **still recorded** because the money is real: try to hold another seat, and if that fails, **refund automatically**.
+
+```mermaid
+flowchart TD
+  R["Three-layer reconciliation"] -->|"near real time"| J["Query job, overdue PENDING"]
+  R -->|"daily"| S["Statement FULL JOIN payments"]
+  R -->|"T+1"| T["Settlement, double entry"]
+  J --> A["Idempotent apply function"]
+  I["IPN, even when late"] --> A
+```
+
+**3 points to say:**
+
+1. Reconcile because **IPNs can be lost, late, or your code is buggy**; query results go through the **same idempotent apply function** as the IPN.
+2. Three layers: a **query job** for stuck transactions (commit before the network call), a **daily statement match**, and **settlement reconciliation**.
+3. A late successful IPN: **still record it**, hold another seat or **refund automatically**; make the **payment URL expire before the hold** so it rarely happens.
 
 ## 1. What are the three layers?
 
@@ -42,13 +57,6 @@ Credit  Funds held by gateway
 1. Look up `gateway_callback` by `txn_ref`: did the IPN arrive, was the signature valid, what code did we return (**97**: encoding mismatch when signing, **04**: unit mismatch)?
 2. In parallel, call the **query API** for the gateway's truth.
 3. Check whether the return page **asks the backend** again.
-
-## Summary
-
-- Reconcile because IPNs can be lost, late, or mishandled.
-- Near-real-time query job + daily statement comparison + settlement.
-- Late IPN: record it, hold another seat or refund automatically.
-- URL expiry shorter than the hold keeps it rare.
 
 ## Follow-up questions
 

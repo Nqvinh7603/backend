@@ -11,7 +11,22 @@ related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-a
 
 ## Short answer
 
-Pick a domain that's **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locks, idempotency, outbox, caching and messaging, and the ledger **checks itself** (postings sum to the balance). Start as a **modular monolith** with one DB; split services only with a reason. Tell it as: problem → requirements with numbers → architecture → hard decisions → verification → lessons.
+Pick a domain that is **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locks, idempotency and an outbox, and the ledger **checks itself**. Start with a **modular monolith** on one DB and split services only when there is a reason.
+
+```mermaid
+flowchart TD
+  V["Problem: an e-wallet"] --> Y["Requirements with numbers"]
+  Y --> K["Modular monolith, one DB"]
+  K --> Q["Hard calls: locks, outbox"]
+  Q --> T["Proof: 100 parallel transfers"]
+  T --> L["Lessons from splitting services"]
+```
+
+**3 points to say:**
+
+1. An e-wallet is **small but can't be wrong**: it forces transactions, locks, idempotency, an outbox; **ledger entries add up to the balance**.
+2. **Monolith first**, split only with a reason; tell **the cost of splitting**: network calls that fail, no shared transaction, sagas.
+3. Every technology has **a reason it was chosen**; prove it with a **race test** (total money unchanged) and a **load test** with p95.
 
 ## 1. What's the phased roadmap?
 
@@ -41,13 +56,6 @@ Pick a domain that's **small but can't be wrong**, like an **e-wallet**: it forc
 
 - Be clear about what **you wrote**: domain logic, transaction boundaries, SQL, the tests proving race safety.
 - What **an agent generated**: build, Docker Compose, UI; and how you reviewed and verified it.
-
-## Summary
-
-- An e-wallet: small, must be correct, self-checking through the ledger.
-- Monolith first, split with reasons; talk about the cost of splitting.
-- Every technology has a reason.
-- Prove it with race tests and load tests.
 
 ## Follow-up questions
 

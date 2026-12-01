@@ -11,7 +11,24 @@ related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads,
 
 ## Short answer
 
-Use **a dedicated bounded executor**, set **timeouts at the HTTP client layer** for each branch, separate **mandatory branches** from **degradable ones** (that return a default), and keep **a total time budget** for the whole request. The branch that hangs needs **a circuit breaker and a bulkhead** so it can't drag the whole service down.
+Run the three calls on a **dedicated bounded executor**, set a **timeout in the HTTP client** for each branch, let **optional branches degrade** to a default value, and wrap the whole request in a **total time budget**. A branch that often hangs also gets a **bulkhead + circuit breaker**.
+
+```mermaid
+flowchart TD
+  R["Request<br/>total budget 1 s"] --> P["Dedicated bounded executor"]
+  P --> U["user, price: required"]
+  P --> C["recs: can degrade"]
+  U -->|"error or timeout"| F["Fail the whole request"]
+  C -->|"over 300 ms"| D["Return empty list"]
+  U --> M["Combine into Page"]
+  C --> M
+```
+
+**3 points to say:**
+
+1. **Timeout in the HTTP client** (connect/read): `orTimeout` only completes the future exceptionally; **the thread stays busy** until the call ends.
+2. Separate **required branches** from **degradable ones** (`completeOnTimeout`, `exceptionally` return a default), all inside the **total budget**.
+3. A dependency that hangs needs a **bulkhead** (its own pool or `Semaphore`) and a **circuit breaker** to fail fast instead of dragging the service down.
 
 ## 1. What does the code look like?
 
@@ -42,13 +59,6 @@ return allOf(user, price, recs)
 
 - **Virtual threads** with blocking code, keeping the same timeout/bulkhead design.
 - **Structured concurrency**: if a mandatory branch fails, the other branches are cancelled.
-
-## Summary
-
-- A dedicated bounded executor; HTTP client timeouts per branch.
-- Separate mandatory from degradable branches.
-- A total time budget for the request.
-- Bulkhead + circuit breaker for flaky dependencies.
 
 ## Follow-up questions
 

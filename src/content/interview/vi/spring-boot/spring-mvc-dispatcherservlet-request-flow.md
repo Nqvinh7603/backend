@@ -11,7 +11,22 @@ related: [spring-controller-vs-restcontroller, servlet-filter-vs-handlerintercep
 
 ## Trả lời ngắn
 
-Request đi qua Tomcat và **chuỗi filter**, tới **`DispatcherServlet`**. Nó hỏi **`HandlerMapping`** để tìm method controller cùng interceptor, rồi dùng **`HandlerAdapter`** để gọi method; argument resolver bind tham số, message converter đọc/ghi body. Kết quả là JSON hoặc tên view để render. Có exception thì **`HandlerExceptionResolver`** xử lý, đó là nơi `@ControllerAdvice` hoạt động.
+Request qua **chuỗi filter** tới **`DispatcherServlet`**; nó hỏi **`HandlerMapping`** tìm controller, dùng **`HandlerAdapter`** gọi method, rồi ghi JSON hoặc render view. Có exception thì **`HandlerExceptionResolver`** xử lý, nơi `@ControllerAdvice` hoạt động.
+
+```mermaid
+flowchart TD
+  F["Filter chain"] --> D["DispatcherServlet"]
+  D --> M["HandlerMapping<br/>controller + interceptor"]
+  M --> A["HandlerAdapter<br/>bind tham số, gọi method"]
+  A --> C["Message converter<br/>ghi JSON"]
+  A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
+```
+
+**3 ý phải nói:**
+
+1. Filter → **DispatcherServlet** → **HandlerMapping** → interceptor → **HandlerAdapter** → converter hoặc view.
+2. **Argument resolver** bind tham số, **message converter** đọc/ghi body.
+3. Exception đi qua **`HandlerExceptionResolver`** (`@ControllerAdvice`); tuỳ biến bằng **`WebMvcConfigurer`**, không thêm `@EnableWebMvc`.
 
 ## 1. Từng bước cụ thể?
 
@@ -43,13 +58,6 @@ class WebConfig implements WebMvcConfigurer {
 ## 4. Vì sao không thêm `@EnableWebMvc`?
 
 Nó **tắt `WebMvcAutoConfiguration`**: mất cấu hình Jackson của Boot, static resource, message converter mặc định. Muốn tuỳ biến thì chỉ implement `WebMvcConfigurer`.
-
-## Tóm tắt
-
-- Filter → DispatcherServlet → HandlerMapping → interceptor → HandlerAdapter → converter/view.
-- Argument resolver bind tham số, message converter đọc/ghi body.
-- Exception đi qua `HandlerExceptionResolver` (`@ControllerAdvice`).
-- Tuỳ biến bằng `WebMvcConfigurer`, không `@EnableWebMvc`.
 
 ## Câu hỏi nối tiếp
 

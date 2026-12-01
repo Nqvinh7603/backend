@@ -11,7 +11,21 @@ related: [primary-key-vs-unique-key, database-constraints-vs-app-validation]
 
 ## Short answer
 
-SQL has four groups: **DDL** (structure: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`), **DML** (data: `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **DCL** (permissions: `GRANT`, `REVOKE`), **TCL** (transactions: `COMMIT`, `ROLLBACK`, `SAVEPOINT`). `DELETE` removes **rows matching a condition**, `TRUNCATE` **empties the table but keeps it**, `DROP` **removes the table itself**.
+SQL has four groups: **DDL** (structure), **DML** (data), **DCL** (permissions), **TCL** (transactions). `DELETE` removes **rows matching a condition**, `TRUNCATE` **empties the table but keeps it**, `DROP` **removes the whole table**.
+
+```mermaid
+flowchart TD
+  S["SQL statement"] --> A["DDL: structure<br/>CREATE, ALTER, DROP, TRUNCATE"]
+  S --> B["DML: data<br/>SELECT, INSERT, UPDATE, DELETE"]
+  S --> C["DCL: permissions<br/>GRANT, REVOKE"]
+  S --> D["TCL: transactions<br/>COMMIT, ROLLBACK, SAVEPOINT"]
+```
+
+**3 points to say:**
+
+1. **DDL** structure, **DML** data, **DCL** permissions, **TCL** transactions; `TRUNCATE` is **DDL**.
+2. **`DELETE`** goes row by row, takes `WHERE`, fires triggers; **`TRUNCATE`** empties fast (cannot be rolled back in MySQL); **`DROP`** removes the table.
+3. Deleting a lot: **in batches** or **drop a partition**, never one giant `DELETE`.
 
 ## 1. How do the three deletes differ?
 
@@ -34,14 +48,6 @@ Yes. It produces **huge undo/WAL**, holds locks for a long time and leaves **blo
 ## 3. Why not just write data to files?
 
 A database gives you for free: declarative queries (SQL), **indexes**, integrity constraints, **ACID** transactions, concurrency control, crash recovery. Rebuilding that on files means writing a bad database yourself.
-
-## Summary
-
-- DDL structure, DML data, DCL permissions, TCL transactions.
-- `DELETE` is row by row, takes `WHERE`, fires triggers.
-- `TRUNCATE` empties fast; MySQL resets auto-increment, PostgreSQL only with `RESTART IDENTITY`; no rollback in MySQL.
-- `DROP` removes the whole table.
-- Large deletes: in batches or drop partitions.
 
 ## Follow-up questions
 

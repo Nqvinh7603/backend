@@ -11,7 +11,20 @@ related: [sql-null-pitfalls-not-in-avg, cte-vs-subquery-materialization, join-al
 
 ## Trả lời ngắn
 
-Chọn theo **ý nghĩa** trước: cần cột của bảng kia thì `JOIN`; chỉ cần biết "có tồn tại" thì `EXISTS` hoặc `IN` (**semi-join**, không nhân dòng); "không tồn tại" thì `NOT EXISTS` (an toàn với NULL). PostgreSQL và MySQL 8 thường viết lại cả ba thành **cùng một plan**, nên correlated subquery không mặc nhiên chậm.
+Chọn theo **ý nghĩa** trước: cần cột bảng kia thì `JOIN`; chỉ cần "có tồn tại" thì `EXISTS`/`IN` (**semi-join**, không nhân dòng); "không tồn tại" thì `NOT EXISTS` (an toàn với NULL). PostgreSQL và MySQL 8 thường viết lại thành **cùng một plan**.
+
+```mermaid
+flowchart TD
+  Q["Cần gì từ bảng kia?"] -->|"cần cột của nó"| J["JOIN"]
+  Q -->|"chỉ cần có"| E["EXISTS / IN<br/>semi-join"]
+  Q -->|"cần không có"| N["NOT EXISTS<br/>an toàn với NULL"]
+```
+
+**3 ý phải nói:**
+
+1. Cần cột thì **`JOIN`**; kiểm tồn tại thì **`EXISTS`/`IN`**: semi-join không nhân dòng, không cần `DISTINCT`.
+2. Kiểm không tồn tại dùng **`NOT EXISTS`**, vì `NOT IN` gặp NULL trong subquery là không trả dòng nào.
+3. Optimizer hiện đại thường cho **cùng plan**; quyết định bằng plan (**`SubPlan` vs `Semi Join`**), không bằng tin đồn.
 
 ## 1. Khi nào dùng cái nào?
 
@@ -46,13 +59,6 @@ Về ý nghĩa là "chạy lại cho mỗi dòng ngoài", nhưng planner thườ
 
 - Thấy `SubPlan` với `loops` = số dòng ngoài, mỗi lần quét nhiều: viết lại thành join với tập đã gộp, `LATERAL` có index, hoặc window function.
 - Thấy `Hash Semi Join` / `Nested Loop Semi Join`: cứ giữ cho dễ đọc.
-
-## Tóm tắt
-
-- Cần cột: `JOIN`. Kiểm tồn tại: `EXISTS`/`IN`. Kiểm không tồn tại: `NOT EXISTS`.
-- Semi-join không nhân dòng, không cần `DISTINCT`.
-- Optimizer hiện đại thường cho cùng plan.
-- Quyết định bằng plan (`SubPlan` vs `Semi Join`), không bằng tin đồn.
 
 ## Câu hỏi nối tiếp
 

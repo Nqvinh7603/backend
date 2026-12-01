@@ -11,7 +11,20 @@ related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, mult
 
 ## Trả lời ngắn
 
-Shard key tốt là **thực thể gốc của truy vấn chính**, nhiều giá trị khác nhau, **phân bố đều**, nhỏ và **không đổi theo thời gian**: ví dụ `user_id` cho đơn hàng, cả lịch sử đơn của một user nằm trên một shard. Truy vấn theo **chiều khác** (đơn theo `shop_id`) không nên scatter-gather trên API: duy trì **bản sao đánh khoá theo chiều đó**, cập nhật bất đồng bộ qua outbox/CDC.
+Shard key tốt là **thực thể gốc của truy vấn chính**, nhiều giá trị, **phân bố đều**, **không đổi**: ví dụ `user_id` cho đơn hàng. Truy vấn theo **chiều khác** dùng **bản sao đánh khoá theo chiều đó**, cập nhật bất đồng bộ.
+
+```mermaid
+flowchart TD
+  O["orders<br/>shard theo user_id"] -->|"outbox / CDC"| S["orders_by_shop<br/>shard theo shop_id"]
+  U["Đơn của user"] --> O
+  SH["Đơn của shop"] --> S
+```
+
+**3 ý phải nói:**
+
+1. Shard key = **thực thể gốc của truy vấn nóng**, phân bố đều, bất biến; tránh key **ít giá trị hoặc đơn điệu**; partition quá to thì thêm **bucket thời gian**.
+2. Chiều truy vấn khác: **bản sao bất đồng bộ** qua outbox/CDC, không scatter-gather trên API.
+3. Thanh toán: **bút toán kép theo tài khoản**, saga + **đối soát**.
 
 ## 1. Tiêu chí chọn shard key?
 
@@ -40,14 +53,6 @@ Một giao dịch chạm **hai tài khoản**, nên shard theo giao dịch hay t
 | Bản sao theo `shop_id` (bảng phụ hoặc Elasticsearch), cập nhật qua outbox/CDC → Kafka | API; chấp nhận trễ vài giây, có job đối soát |
 
 Shop rất lớn cần thêm bucket `(shop_id, tháng)`. Nguồn sự thật vẫn là bảng shard theo `user_id`.
-
-## Tóm tắt
-
-- Shard key = thực thể gốc của truy vấn nóng, đều, bất biến.
-- Tránh key ít giá trị hoặc đơn điệu.
-- Partition quá to: thêm bucket thời gian.
-- Chiều truy vấn khác: bản sao bất đồng bộ, không scatter-gather.
-- Thanh toán: bút toán kép theo tài khoản, saga + đối soát.
 
 ## Câu hỏi nối tiếp
 

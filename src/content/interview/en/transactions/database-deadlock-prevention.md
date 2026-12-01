@@ -11,7 +11,22 @@ related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, conc
 
 ## Short answer
 
-A **deadlock** is when transactions **wait for each other's locks in a cycle**: A holds row 1 and waits for row 2, B holds row 2 and waits for row 1. The database detects it and **rolls one back** (MySQL error 1213, PostgreSQL SQLSTATE `40P01`). Main prevention: **take locks in a consistent order**, keep transactions short, have the right indexes so fewer rows are locked; and always **retry** the transaction picked as the victim.
+A **deadlock** is transactions **waiting for each other's locks in a cycle**. The database detects it and **rolls one side back**; the main prevention is **acquiring locks in a consistent order**, and always **retrying** the victim.
+
+```mermaid
+flowchart TD
+  A["Tx A locks seat 5A"] -->|"waits for 5B"| B["Tx B locks seat 5B"]
+  B -->|"waits for 5A"| A
+  A --> V["DB detects the cycle<br/>rolls one back"]
+  V --> R["App retries<br/>outside the transaction"]
+  B -.->|"prevent"| O["Lock in id order<br/>ORDER BY id FOR UPDATE"]
+```
+
+**3 points to say:**
+
+1. The DB detects it and **rolls one side back**: MySQL error **1213**, PostgreSQL SQLSTATE **`40P01`**; always **retry** the victim, outside the transaction.
+2. Main prevention: **lock in a consistent order** (sorted by id); for money transfers lock the **lower account id first**, whatever the direction.
+3. **Short transactions**, **the right indexes** so fewer rows get locked, cap waits with `lock_timeout` / `innodb_lock_wait_timeout`; investigate with `SHOW ENGINE INNODB STATUS` or the PostgreSQL log.
 
 ## 1. How does a deadlock typically happen?
 
@@ -39,13 +54,6 @@ FOR UPDATE;          -- everyone locks in the same order
 
 - **MySQL**: `SHOW ENGINE INNODB STATUS` (LATEST DETECTED DEADLOCK), turn on `innodb_print_all_deadlocks`.
 - **PostgreSQL**: details go to the log; turn on `log_lock_waits`.
-
-## Summary
-
-- Deadlock: a cycle of lock waits; the DB rolls one back.
-- Lock in a consistent order (sort by id).
-- Short transactions, right indexes.
-- Retry the victim, outside the transaction.
 
 ## Follow-up questions
 

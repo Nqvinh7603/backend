@@ -11,7 +11,21 @@ related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regre
 
 ## Short answer
 
-Break tokens down by **feature, model and prompt version**, then look at **the distribution of input tokens per request**, not just the total. The usual cause is **context bloat**: full conversation history in every turn, RAG fetching too many chunks, an agent looping on tools. Prevent repeats with token metrics labelled **`feature`** and **`prompt_version`**, **daily budget alerts**, and traces with tokens per span.
+Break tokens down by **feature, model and prompt version**, then look at **the distribution of input tokens per request**, not just the total. The usual culprits are **bloated context** and **agents looping on tools**.
+
+```mermaid
+flowchart TD
+  A["Tokens by feature × model"] --> B["p50/p95 input tokens<br/>per request"]
+  B --> C["Tool rounds<br/>per request"]
+  C --> D["Compare by prompt_version"]
+  D --> E["Cache-read ratio"]
+```
+
+**3 points to say:**
+
+1. Usual causes: **history stuffed in whole**, **RAG fetching too many chunks**, **agents looping on tools** (tokens grow roughly quadratically with turns).
+2. Measure **input and output tokens separately** with an advisor **wrapping outside** the tool loop, labelled `feature` and `prompt_version`.
+3. Prevent the next one: **daily budget alerts**, prompts **rolled back via config**, limits on tool rounds and history length.
 
 ## 1. In what order do you investigate?
 
@@ -38,13 +52,6 @@ meters.counter("llm.tokens", tags.and("type", "output")).increment(u.getCompleti
 - An alert like **"feature X above 150% of its 7-day average"** catches it faster than the month-end bill.
 - Prompts **switchable via config** so you can revert within minutes.
 - **Cap tool rounds** and **history length** sent.
-
-## Summary
-
-- Break down by feature, model, prompt_version; look at distributions, not just totals.
-- Culprits are usually context bloat and tool loops.
-- Measure input/output separately with an outer advisor.
-- Budget alerts, revertible prompts.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [mock-stub-spy-mockito, test-pyramid-what-to-unit-test]
 
 ## Trả lời ngắn
 
-Unit test tốt kiểm **một hành vi**, chạy nhanh (mili giây), **tất định** (lần nào cũng ra một kết quả), độc lập với test khác, không chạm DB/mạng. Cấu trúc theo **AAA**: **Arrange** chuẩn bị dữ liệu và phụ thuộc, **Act** gọi đúng một hành động, **Assert** kiểm kết quả. Tên test mô tả hành vi, ví dụ `shouldRejectOrder_whenStockIsInsufficient`, để khi fail người đọc hiểu ngay cái gì hỏng.
+Unit test tốt kiểm **một hành vi**, chạy nhanh, **tất định**, độc lập, không chạm DB/mạng. Cấu trúc theo **AAA**: **Arrange** chuẩn bị, **Act** gọi đúng một hành động, **Assert** kiểm kết quả.
+
+```mermaid
+flowchart TD
+  A["Arrange<br/>dữ liệu, phụ thuộc"] --> B["Act<br/>gọi một hành động"]
+  B --> C["Assert<br/>kiểm kết quả"]
+  C --> N["Tên test mô tả hành vi"]
+```
+
+**3 ý phải nói:**
+
+1. Một **hành vi**, nhanh (mili giây), **tất định**, độc lập với test khác.
+2. **Arrange, Act, Assert**; tên test mô tả hành vi, như `shouldRejectOrder_whenStockIsInsufficient`.
+3. Thời gian và ngẫu nhiên: **inject `Clock`** hoặc nguồn sinh để test luôn ra cùng kết quả.
 
 ## 1. Một test AAA trông thế nào?
 
@@ -50,13 +63,6 @@ JUnit 5 gồm **Platform** (chạy test), **Jupiter** (API mới), **Vintage** (
 - Đừng gọi `LocalDateTime.now()` trực tiếp; **inject `java.time.Clock`**, trong test dùng `Clock.fixed(...)`.
 - Muốn thời gian trôi: clock tự viết có `advance(Duration)`.
 - Áp dụng tương tự cho **UUID và số ngẫu nhiên**: inject nguồn sinh.
-
-## Tóm tắt
-
-- Một hành vi, nhanh, tất định, độc lập.
-- Arrange, Act, Assert.
-- Tên test mô tả hành vi.
-- Thời gian và ngẫu nhiên: inject `Clock`/nguồn sinh.
 
 ## Câu hỏi nối tiếp
 

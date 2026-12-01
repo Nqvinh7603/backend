@@ -11,7 +11,20 @@ related: [spring-controller-vs-restcontroller, spring-mvc-dispatcherservlet-requ
 
 ## Short answer
 
-**`@RequestMapping`** is the base annotation: it maps URL, HTTP method, headers and content type to a method. **`@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`** are shortcuts with the method already set. Request data reaches parameters from three sources: **`@PathVariable`** reads the **path**, **`@RequestParam`** reads the **query string or form**, **`@RequestBody`** reads the **body** (usually JSON) into an object.
+**`@RequestMapping`** is the base annotation; **`@GetMapping`, `@PostMapping`…** are shortcuts with the HTTP method built in. Request data reaches parameters from three sources: **`@PathVariable`** (path), **`@RequestParam`** (query string, form), **`@RequestBody`** (JSON body).
+
+```mermaid
+flowchart TD
+  R["PUT /orders/42?notify=true<br/>with JSON body"] -->|"path"| P["@PathVariable id = 42"]
+  R -->|"query string"| Q["@RequestParam notify"]
+  R -->|"body"| B["@RequestBody OrderRequest"]
+```
+
+**3 points to say:**
+
+1. **`@RequestMapping`** is the base (URL, method, headers, content type); put the prefix on the class, **shortcuts** on methods.
+2. **Path** for ids, **query** for filtering/paging, **body** for create/update data.
+3. **`@RequestParam` is required by default** (missing means `400`): use `required = false`, `defaultValue` or `Optional`.
 
 ## 1. How do you write a tidy controller?
 
@@ -49,13 +62,6 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
 ## 4. What about type conversion errors?
 
 `GET /users/abc` with `long id` throws `MethodArgumentTypeMismatchException` and Spring returns `400`. Malformed JSON in the body throws `HttpMessageNotReadableException`, also `400`. Handle them in `@RestControllerAdvice` so they come back in the shared error format.
-
-## Summary
-
-- `@RequestMapping` is the base; `@GetMapping` and friends are per-method shortcuts.
-- Prefix at class level, shortcuts at method level.
-- Path: id; query: filtering/paging; body: create/update data.
-- `@RequestParam` is required by default.
 
 ## Follow-up questions
 

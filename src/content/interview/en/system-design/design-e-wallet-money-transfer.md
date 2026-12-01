@@ -11,7 +11,22 @@ related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet
 
 ## Short answer
 
-A transfer is **one ACID transaction** in a relational DB: **lock both accounts in id order**, check the balance, write two **double-entry** postings to `ledger_entry`, update balances, and store an **`Idempotency-Key` with a unique constraint**. A resend with the same key gets the original result; outbound events go through an **outbox**. Money is an integer in the smallest unit or `DECIMAL`, never `double`.
+A transfer is **one ACID transaction**: **lock both accounts in id order**, check the balance, write two **double-entry** rows to `ledger_entry`, update balances, store a **unique `Idempotency-Key`**; outgoing events go through an **outbox**.
+
+```mermaid
+flowchart TD
+  K{"Idempotency-Key<br/>seen before?"} -->|"yes"| R["Return stored result"]
+  K -->|"no"| L["Lock both accounts<br/>in id order"]
+  L --> B["Check balance"]
+  B --> E["Write 2 entries,<br/>update balances"]
+  E --> O["Commit with outbox"]
+```
+
+**3 points to say:**
+
+1. One transaction: **lock in id order** so A→B and B→A don't deadlock; **double-entry**, each transfer's `amount` **sums to 0**.
+2. **Unique `Idempotency-Key` in the DB**: resending the same key returns the old result; outgoing events go through an **outbox**.
+3. Money is an **integer in the smallest unit** or `DECIMAL`, never `double`; the top NFR is **correct and durable** (RPO 0).
 
 ## 1. Which NFRs matter most?
 
@@ -52,13 +67,6 @@ public Transfer transfer(String key, long from, long to, long amount) {
 
 - A **unique constraint**, so the DB itself blocks two parallel requests, not application code.
 - Same key with a different payload → **422**.
-
-## Summary
-
-- One transaction: ordered locks, balance check, double-entry, balance update.
-- Unique idempotency key in the DB; resends return the original result.
-- Outbound events via an outbox.
-- Money as integers or DECIMAL.
 
 ## Follow-up questions
 

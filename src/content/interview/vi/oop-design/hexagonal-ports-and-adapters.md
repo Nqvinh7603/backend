@@ -11,7 +11,21 @@ related: [dependency-inversion-vs-injection, layered-architecture-entity-dto, do
 
 ## Trả lời ngắn
 
-**Hexagonal** đặt domain/application ở trung tâm, giao tiếp với bên ngoài qua **port** (interface do lõi định nghĩa) và **adapter** (hiện thực cụ thể: REST controller, Kafka consumer, JPA repository, HTTP client). **Port vào** (driving) là use case lõi cung cấp; **port ra** (driven) là thứ lõi cần (lưu đơn, gửi mail). Điểm cốt lõi của onion/clean so với layered: **chiều phụ thuộc hướng vào trong**; domain không phụ thuộc DB hay framework.
+**Hexagonal** đặt domain/application ở giữa, nói chuyện với bên ngoài qua **port** (interface do lõi định nghĩa) và **adapter** (hiện thực ở rìa). Khác layered ở chỗ **chiều phụ thuộc hướng vào trong**: domain không biết DB hay framework.
+
+```mermaid
+flowchart TD
+  C["REST controller<br/>adapter vào"] --> I["Port vào: use case"]
+  I --> D["Domain, application"]
+  D --> O["Port ra: interface"]
+  J["JPA, Kafka adapter"] -->|"implement"| O
+```
+
+**3 ý phải nói:**
+
+1. **Port = interface do lõi định nghĩa**; **adapter** = hiện thực ở rìa (REST controller, Kafka consumer, JPA repository, HTTP client).
+2. **Port vào** (driving) là use case lõi cung cấp; **port ra** (driven) là thứ lõi cần (lưu đơn, gửi mail).
+3. **Phụ thuộc hướng vào trong**; logic thuần ở lõi, I/O ở vỏ (functional core, imperative shell).
 
 ## 1. Cấu trúc package trông thế nào?
 
@@ -45,13 +59,6 @@ Hexagonal, onion, clean là **các biến thể của cùng ý tưởng**; đừ
 
 - **Lõi chức năng**: logic quyết định là hàm thuần (nhận dữ liệu, trả kết quả/quyết định). Test bằng unit test nhanh, không cần mock.
 - **Vỏ mệnh lệnh**: phần mỏng làm I/O (đọc DB, gọi API, ghi). Test bằng vài integration test (Testcontainers).
-
-## Tóm tắt
-
-- Port = interface của lõi; adapter = hiện thực ở rìa.
-- Port vào: use case; port ra: thứ lõi cần.
-- Phụ thuộc hướng vào trong; domain không biết DB.
-- Logic thuần ở lõi, I/O ở vỏ.
 
 ## Câu hỏi nối tiếp
 

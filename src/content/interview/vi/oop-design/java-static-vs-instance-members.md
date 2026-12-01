@@ -11,7 +11,20 @@ related: [java-class-object-constructor, singleton-pattern-java-spring]
 
 ## Trả lời ngắn
 
-Member **`static` thuộc về class** (một bản duy nhất trên mỗi classloader); member **instance thuộc về từng object**. Method static **không có `this`**, nên không gọi trực tiếp field/method instance được. `main` là static vì JVM gọi nó **trước khi có object nào**. **Static mutable state** là state toàn cục dùng chung giữa mọi thread và request: dễ **race condition, rò dữ liệu giữa user, khó test**.
+Member **`static` thuộc về class** (một bản mỗi classloader), member **instance thuộc về từng object**. Method static **không có `this`**; `main` là static vì JVM gọi nó **trước khi có object nào**.
+
+```mermaid
+flowchart TD
+  C["Class: field static<br/>một bản duy nhất"] --> O1["Object 1:<br/>field instance riêng"]
+  C --> O2["Object 2:<br/>field instance riêng"]
+  T["Mọi thread, request"] -->|"dùng chung"| C
+```
+
+**3 ý phải nói:**
+
+1. **Static thuộc class**, **instance thuộc từng object**; method static **không có `this`** nên không gọi thẳng member instance.
+2. `main` là static vì JVM gọi nó **trước khi có object nào**.
+3. **Static mutable state** = biến toàn cục: **race condition, rò dữ liệu giữa user, khó test**; static chỉ cho hằng bất biến và hàm thuần.
 
 ## 1. Khác nhau trong code thế nào?
 
@@ -46,13 +59,6 @@ class Counter {
 ## 4. Method static có override được không?
 
 Không, chỉ bị **hide** (che): gọi theo **kiểu khai báo**, không theo kiểu runtime.
-
-## Tóm tắt
-
-- Static: của class, một bản. Instance: của từng object.
-- Method static không có `this`.
-- Static mutable state = biến toàn cục: race, rò dữ liệu, khó test.
-- Static cho hằng bất biến và hàm thuần.
 
 ## Câu hỏi nối tiếp
 

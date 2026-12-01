@@ -11,7 +11,21 @@ related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor
 
 ## Short answer
 
-**`@RestControllerAdvice`** puts the job of turning exceptions into HTTP responses in **one place**: controllers keep only the happy path, every endpoint returns errors in **the same format** with consistent status codes, and it's easy to test. Scattered try-catch leads to mismatched formats, forgotten logs, even a 200 carrying an error message. When several handlers match, Spring picks **the closest exception type** in the hierarchy.
+**`@RestControllerAdvice`** turns exceptions into HTTP responses in **one place**: controllers hold only the happy path, and every endpoint returns errors in **the same format**. When several handlers match, Spring picks the **closest exception type**.
+
+```mermaid
+flowchart TD
+  C["Controller<br/>happy path only"] -->|"throws exception"| A["@RestControllerAdvice"]
+  A -->|"OrderNotFoundException"| N["404 ProblemDetail"]
+  A -->|"MethodArgumentNotValidException"| V["400 with errors"]
+  A -->|"generic Exception"| E["500, log ERROR"]
+```
+
+**3 points to say:**
+
+1. One advice, **one error format** for every endpoint; scattered try-catch leads to drifting formats, missed logs, even **200 with an error message**.
+2. When several handlers match: **the local handler wins**, then the **closest exception type** in the hierarchy.
+3. Services throw **unchecked custom exceptions** with an error code; the generic `Exception` handler **logs ERROR and returns 500 without details**.
 
 ## 1. What does an advice look like?
 
@@ -60,14 +74,6 @@ orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
 ```
 
 One handler for `BusinessException` covers every business error: adding a new error needs no new handler.
-
-## Summary
-
-- One advice, one error format for every endpoint.
-- Controllers keep only the happy path.
-- Local handlers win; the closest type wins.
-- The catch-all `Exception` handler logs ERROR and returns a 500 without details.
-- Custom exceptions are unchecked and carry an error code; the service throws, the advice converts.
 
 ## Follow-up questions
 

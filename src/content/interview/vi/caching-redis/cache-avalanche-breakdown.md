@@ -11,7 +11,21 @@ related: [cache-penetration-bloom-filter, redis-ttl-expiration-eviction, multi-l
 
 ## Trả lời ngắn
 
-**Avalanche** (tuyết lở): rất nhiều key hết hạn cùng lúc, hoặc cả cụm cache chết, toàn bộ tải dồn xuống DB. **Breakdown** (còn gọi là stampede): **một key cực nóng** hết hạn, hàng nghìn request cùng miss và cùng đi nạp lại. Chữa bằng **TTL có jitter**, **chỉ cho một request nạp lại**, và **circuit breaker** khi cache sập.
+**Avalanche**: rất nhiều key hết hạn cùng lúc, hoặc cả cụm cache sập, toàn bộ tải dồn xuống DB. **Breakdown** (stampede): **một key cực nóng** hết hạn, hàng nghìn request cùng miss và cùng đi nạp lại.
+
+```mermaid
+flowchart TD
+  M["Miss dồn xuống DB"] --> Q{"Nguyên nhân?"}
+  Q -->|"nhiều key cùng hết hạn"| A["TTL có jitter"]
+  Q -->|"một hot key hết hạn"| B["Chỉ một request nạp"]
+  Q -->|"cả cụm cache sập"| C["Circuit breaker, trả bản cũ"]
+```
+
+**3 ý phải nói:**
+
+1. **TTL = base + random** (ví dụ 600 s ± 10%) để key không **hết hạn đồng loạt** sau deploy hay warm-up.
+2. Hot key: **chỉ một request nạp lại** (single-flight hoặc lock `SET NX PX`), số còn lại chờ hoặc trả bản cũ.
+3. Cache sập: **circuit breaker**, bulkhead, trả bản cũ, ưu tiên luồng quan trọng; khác **penetration** (hỏi key không tồn tại).
 
 ## 1. Ba khái niệm khác nhau thế nào?
 
@@ -51,13 +65,6 @@ SET lock:product:42 <token> NX PX 3000   # chỉ một instance được nạp l
 4. **Ưu tiên luồng quan trọng** như thanh toán.
 
 Mục tiêu là **suy giảm có kiểm soát**: chủ động bỏ bớt tải tốt hơn để DB sập theo.
-
-## Tóm tắt
-
-- Avalanche: nhiều key hết hạn cùng lúc hoặc cache sập. Breakdown: một hot key hết hạn. Penetration: key không tồn tại.
-- TTL có jitter để không hết hạn đồng loạt.
-- Hot key: chỉ một request nạp lại (single-flight hoặc lock `NX PX`).
-- Cache sập: circuit breaker, bulkhead, trả bản cũ, ưu tiên luồng quan trọng.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [recursion-base-case-stack-overflow, big-o-complexity]
 
 ## Short answer
 
-A problem is **dynamic programming** (DP) when it has two properties: **overlapping subproblems** (the same subproblem is computed many times) and **optimal substructure** (the best solution is built from the best solutions of subproblems). **Memoization is top-down**: keep the recursion and cache results by parameters. **Tabulation is bottom-up**: fill a table from the smallest subproblems, no recursion, easy to optimize memory.
+A problem is **dynamic programming** (DP) when it has **overlapping subproblems** and **optimal substructure**. **Memoization** is top-down (recursion + cache); **tabulation** is bottom-up (fill a table, no recursion).
+
+```mermaid
+flowchart TD
+  P["Problem"] --> Q{"Overlapping subproblems<br/>+ optimal substructure?"}
+  Q -->|"No"| R["No DP needed"]
+  Q -->|"Yes"| M["Memoization<br/>recursion + cache"]
+  Q -->|"Yes"| T["Tabulation<br/>loop fills a table"]
+  T --> O["Keep a few rows<br/>save memory"]
+```
+
+**3 points to say:**
+
+1. DP = **overlapping subproblems** + **optimal substructure**; e.g. Fibonacci drops from **O(2ⁿ)** to **O(n)**.
+2. **Memoization**: keep the recursion, cache by arguments; **tabulation**: fill a table from the smallest subproblem, no recursion.
+3. Tabulation easily **cuts memory** to a few rows; if the table is too big keep **two rows** or use **Hirschberg/Myers**.
 
 ## 1. How do you recognize a DP problem?
 
@@ -50,13 +65,6 @@ long fibTab(int n) {                          // bottom-up, O(1) memory
 LCS/edit distance uses an m × n = 10¹⁰ table: tens of GB, not feasible.
 - **Only the value**: keep two rows, O(min(m, n)) memory.
 - **The path too** (a diff): Hirschberg (divide and conquer, O(m + n) memory), or Myers O((m + n)·D) like `git diff` when the strings are similar.
-
-## Summary
-
-- DP = overlapping subproblems + optimal substructure.
-- Memoization: recursion + cache. Tabulation: loops filling a table.
-- Tabulation easily cuts memory down to a few rows.
-- Table too big: keep two rows, or Hirschberg/Myers.
 
 ## Follow-up questions
 

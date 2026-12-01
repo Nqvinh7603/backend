@@ -11,7 +11,21 @@ related: [java-static-vs-instance-members, java-object-initialization-order]
 
 ## Trả lời ngắn
 
-**Class** là **bản thiết kế** (kiểu dữ liệu: field + method); **object** là **một thể hiện cụ thể** của class, nằm trên heap, có state riêng. **Constructor** là khối code đặc biệt **chạy khi tạo object bằng `new`**: cùng tên class, không có kiểu trả về, không được kế thừa. Class không khai báo constructor nào thì compiler **tự thêm default constructor không tham số**.
+**Class** là **bản thiết kế** (field + method); **object** là **một thể hiện cụ thể** trên heap, có state riêng. **Constructor** chạy **khi tạo object bằng `new`**: cùng tên class, không có kiểu trả về, không được kế thừa.
+
+```mermaid
+flowchart TD
+  C["Class: bản thiết kế"] -->|"new"| K["Constructor chạy"]
+  K --> O1["Object 1 trên heap"]
+  K --> O2["Object 2 trên heap"]
+  C -->|"không khai báo constructor"| D["Compiler thêm<br/>default constructor"]
+```
+
+**3 ý phải nói:**
+
+1. **Class = bản thiết kế**; **object = thể hiện** trên heap, mỗi object có state riêng.
+2. Constructor: **cùng tên class, không kiểu trả về, không được kế thừa**; gọi nhau bằng `this(...)`, gọi cha bằng `super(...)`.
+3. Không khai báo constructor thì compiler thêm **default constructor**; khai báo constructor có tham số là **mất nó**.
 
 ## 1. Constructor khác method thường ở đâu?
 
@@ -52,13 +66,6 @@ class User {
 - Spring container tạo bean.
 
 Mọi class kế thừa `Object` với `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
-
-## Tóm tắt
-
-- Class = bản thiết kế; object = thể hiện trên heap.
-- Constructor: cùng tên class, không kiểu trả về, không kế thừa.
-- Có constructor tham số là mất default constructor.
-- Java 25: được viết lệnh trước `super(...)`/`this(...)`.
 
 ## Câu hỏi nối tiếp
 

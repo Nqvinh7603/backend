@@ -11,7 +11,22 @@ related: [how-to-test-llm-output, prompt-regression-ci-gate-and-model-alias, llm
 
 ## Short answer
 
-Use a judge as **a merge gate only after calibrating it**: two people label pass/fail for **50–100** answers, run the judge on the same set, and measure **agreement**. Below roughly **80%**, fix the rubric first. Judges have **known biases**: preferring longer answers, preferring their own model family's answers, position bias in A/B comparisons, drifting scales; so use **yes/no rubrics**, **a model from a different family**, and **score both orderings**.
+Use a judge as a merge gate only **after calibrating it** against human labels: below roughly **80%** agreement, fix the rubric first. Judges have **known biases**, so design to reduce them.
+
+```mermaid
+flowchart TD
+  A["Humans label<br/>50–100 answers"] --> B["Judge grades same set"]
+  B --> C["Measure agreement"]
+  C -->|"below ~80%"| D["Fix the rubric"]
+  D --> B
+  C -->|"good enough"| E["Use as merge gate"]
+```
+
+**3 points to say:**
+
+1. **Calibrate before trusting**: two people label pass/fail for **50–100** answers, compare with the judge; recalibrate when **the judge model changes**.
+2. Reduce bias with a **yes/no rubric**, a **judge from a different family** than the generating model, and **grading both orders** in A/B comparisons.
+3. Keep **known-bad control cases** to be sure the judge can say "fail"; **pin the judge model version**.
 
 ## 1. Four biases and how to reduce them?
 
@@ -39,13 +54,6 @@ new EvaluationRequest(c.policyText(), List.of(), answer)  // right: compared to 
 - **Recalibrate** whenever the judge model changes.
 - **Pin the judge model version**; silently changing aliases make scores drift.
 - **Record the judge's reasoning** on failing cases so people can review quickly.
-
-## Summary
-
-- Calibrate against human labels before trusting a judge.
-- Under ~80% agreement, fix the rubric.
-- Yes/no rubrics, a different-family judge, both orderings.
-- Include a known-wrong control so you know the judge can say "fail".
 
 ## Follow-up questions
 

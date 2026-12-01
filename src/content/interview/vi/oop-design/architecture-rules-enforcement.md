@@ -11,7 +11,21 @@ related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, archite
 
 ## Trả lời ngắn
 
-**Biến quy tắc thành test tự động chạy trong CI** thay vì dựa vào trí nhớ và code review: **ArchUnit** (hoặc Spring Modulith `verify()`) kiểm tra chiều phụ thuộc, vòng lặp package, quy ước đặt tên. Kết hợp **cấu trúc build** (module domain không có dependency JPA), **ADR** ghi lý do quyết định, và **ownership rõ**. **Conway's law**: hệ thống phản chiếu cấu trúc giao tiếp của tổ chức, nên **ranh giới module nên khớp ranh giới đội**.
+**Biến quy tắc kiến trúc thành test chạy trong CI** (ArchUnit, Spring Modulith `verify()`) thay vì trông vào trí nhớ và code review. **Conway's law**: hệ thống phản chiếu cách tổ chức giao tiếp, nên **ranh giới module khớp ranh giới đội**.
+
+```mermaid
+flowchart TD
+  R["Quy tắc kiến trúc"] --> T["Test ArchUnit, Modulith"]
+  T --> C["Chạy trong CI"]
+  C -->|"vi phạm"| X["Build đỏ, chặn merge"]
+  C -->|"đạt"| M["Được merge"]
+```
+
+**3 ý phải nói:**
+
+1. Quy tắc phải **tự động trong CI**; mạnh nhất là **build/compiler** (module domain không có JPA), rồi visibility, ArchUnit, lint, **ADR**.
+2. Codebase cũ đã vi phạm đầy: **freeze vi phạm cũ**, chặn vi phạm mới.
+3. **Conway's law**: ranh giới module **khớp ranh giới đội**, kèm ownership rõ.
 
 ## 1. Test kiến trúc trông thế nào?
 
@@ -46,13 +60,6 @@ class ArchitectureTest {
 - **Hai đội phải họp mỗi lần đổi API**: ranh giới đang sai chỗ.
 - **Inverse Conway maneuver**: tổ chức đội theo kiến trúc mong muốn (đội theo bounded context) để hệ thống tự hình thành đúng hướng.
 - **Đừng tách microservice nhiều hơn số đội** có thể sở hữu.
-
-## Tóm tắt
-
-- Quy tắc phải tự động trong CI; không tự động là sẽ trôi.
-- Mạnh nhất là build/compiler; rồi visibility, ArchUnit, lint, ADR.
-- Code cũ: freeze vi phạm cũ, chặn vi phạm mới.
-- Ranh giới module khớp ranh giới đội.
 
 ## Câu hỏi nối tiếp
 

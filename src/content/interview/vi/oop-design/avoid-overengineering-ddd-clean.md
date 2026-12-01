@@ -11,7 +11,21 @@ related: [domain-model-vs-jpa-entity, functional-vs-non-functional-requirements,
 
 ## Trả lời ngắn
 
-**Không áp dụng đầy đủ** khi nghiệp vụ đơn giản (CRUD, admin tool, báo cáo), sản phẩm còn đang tìm product-market fit, team nhỏ chưa quen, hoặc code sống ngắn (prototype, script migration). DDD chiến thuật và clean architecture **có chi phí**: nhiều lớp, mapping, interface. Giữ đơn giản mà vẫn mở: **module hoá theo nghiệp vụ từ đầu**, giữ **ranh giới và chiều phụ thuộc đúng ở chỗ quan trọng**, **trì hoãn quyết định dễ thêm sau**.
+**Không áp dụng đầy đủ** DDD hay clean architecture khi nghiệp vụ là **CRUD đơn giản**, sản phẩm còn tìm product-market fit, team nhỏ chưa quen hoặc code sống ngắn, vì chúng **có chi phí** (nhiều lớp, mapping, interface). Giữ đơn giản mà vẫn mở: **module hoá theo nghiệp vụ từ đầu**.
+
+```mermaid
+flowchart TD
+  Q["Nghiệp vụ phức tạp,<br/>sống lâu?"] -->|"Không: CRUD, prototype"| S["Kiến trúc đơn giản"]
+  Q -->|"Có: core domain"| D["DDD chiến thuật"]
+  S --> M["Vẫn module hoá<br/>theo nghiệp vụ"]
+  D --> M
+```
+
+**3 ý phải nói:**
+
+1. **DDD chiến lược** (bounded context, ngôn ngữ chung) gần như luôn đáng; **chiến thuật** chỉ ở **core domain**.
+2. **Làm ngay thứ rẻ mà khó sửa sau** (ranh giới module, chiều phụ thuộc); **trì hoãn thứ dễ thêm sau**.
+3. **Modular monolith trước**, microservice sau; linh hoạt ở mọi chiều là đắt.
 
 ## 1. DDD chiến lược khác chiến thuật thế nào?
 
@@ -44,13 +58,6 @@ Supporting/generic subdomain (quản lý user, gửi mail): dùng CRUD hoặc mu
 - **Cửa một chiều** (khó đảo ngược): schema dữ liệu, hợp đồng API công khai, ranh giới dữ liệu. Nghĩ kỹ.
 - **Cửa hai chiều**: làm nhanh rồi sửa.
 - **Modular monolith** là mặc định tốt: tách service sau khi ranh giới đã được kiểm chứng.
-
-## Tóm tắt
-
-- DDD chiến lược gần như luôn đáng; chiến thuật chỉ ở core domain.
-- CRUD đơn giản không cần năm lớp.
-- Làm ngay thứ rẻ mà khó sửa sau; trì hoãn thứ đắt mà dễ thêm sau.
-- Modular monolith trước, microservice sau.
 
 ## Câu hỏi nối tiếp
 

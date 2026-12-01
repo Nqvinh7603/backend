@@ -11,7 +11,21 @@ related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-p
 
 ## Trả lời ngắn
 
-Thường là `@Transactional` bị **chuyển từ method public sang một method gọi nội bộ qua `this`**. Gọi nội bộ **bỏ qua proxy** (self-invocation) nên cả chuỗi chạy **không có transaction**: lỗi giữa chừng để lại dữ liệu ghi dở. Cơ chế proxy và cách sửa ở câu [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/). Chặn bằng **test đặc tả có trước refactor** (ép lỗi giữa chừng, kiểm rollback) và **quy tắc ArchUnit** buộc `@Transactional` chỉ nằm trên method public tầng service.
+Thường là `@Transactional` bị chuyển sang **method gọi nội bộ qua `this`**: gọi nội bộ **bỏ qua proxy**, nên cả chuỗi chạy **không có transaction** và lỗi giữa chừng để lại dữ liệu ghi dở.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> P["Proxy Spring"]
+  P --> A["refund: mất annotation"]
+  A -->|"this.applyRefund"| B["applyRefund: @Transactional"]
+  B --> X["Không qua proxy,<br/>không transaction"]
+```
+
+**3 ý phải nói:**
+
+1. `@Transactional` chạy qua **proxy**; gọi qua **`this`** (self-invocation) thì mất. Chi tiết ở [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
+2. Chặn bằng **test đặc tả có trước refactor**: ép lỗi giữa chừng, kiểm **rollback**.
+3. **ArchUnit**: `@Transactional` chỉ trên **method public tầng service**; soi kỹ mọi thay đổi "vô hại" trong refactor của AI.
 
 ## 1. Code sau refactor trông thế nào?
 
@@ -50,13 +64,6 @@ Không chứng minh hết self-invocation, nhưng **chặn dạng hay gặp nh�
 - **Nuốt exception**.
 - **Đổi giá trị mặc định**.
 - **Gộp hai truy vấn** thành một.
-
-## Tóm tắt
-
-- `@Transactional` hoạt động qua proxy; gọi qua `this` thì mất.
-- Test đặc tả có trước refactor: ép lỗi, kiểm rollback.
-- ArchUnit: `@Transactional` chỉ trên method public tầng service.
-- Soi kỹ các thay đổi "vô hại" trong refactor của AI.
 
 ## Câu hỏi nối tiếp
 
