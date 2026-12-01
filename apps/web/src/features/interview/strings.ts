@@ -140,6 +140,10 @@ const strings = {
       backToAll: "Về tất cả câu",
       restart: "Làm lại từ đầu",
       proOnly: (count: number) => `${count} câu Pro được ẩn. Có Pro thì làm được cả các câu này.`,
+      guestTitle: "Lưu điểm và ôn lại câu sai",
+      guestBody: "Tạo tài khoản miễn phí để giữ điểm trên mọi máy, câu làm sai tự quay lại ở tab Ôn lại vào ngày mai.",
+      guestSignup: "Tạo tài khoản miễn phí",
+      guestLogin: "Đăng nhập",
     },
     review: {
       lead: "Câu đã học quay lại sau 1, 2, 4, 8 rồi 16 ngày; quên thì về lại ngày mai. Mỗi lượt tối đa 20 câu: câu đến hạn trước, rồi câu chưa học.",
@@ -346,6 +350,10 @@ const strings = {
       backToAll: "Back to all questions",
       restart: "Start over",
       proOnly: (count: number) => `${count} Pro questions are hidden. With Pro you can answer them too.`,
+      guestTitle: "Keep your score and review what you missed",
+      guestBody: "Create a free account to keep your score on every device. Questions you miss come back in Review tomorrow.",
+      guestSignup: "Create a free account",
+      guestLogin: "Sign in",
     },
     review: {
       lead: "Studied questions come back after 1, 2, 4, 8, then 16 days; forget one and it comes back tomorrow. Up to 20 per round: due questions first, then new ones.",

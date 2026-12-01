@@ -272,6 +272,17 @@ export async function getTopicAnswers(locale: Locale, topicId: string): Promise<
   return Object.fromEntries(await Promise.all(free.map(async (question) => [question.id, withQuiz(await renderAnswer(question.markdown), question.quiz)] as const)));
 }
 
+// Câu trắc nghiệm (không có đáp án đầy đủ) của các câu FREE trong một chủ đề, theo id: tab Trắc nghiệm cho cả khách
+// (01/12/2026, chủ dự án mở Trắc nghiệm cho khách). JSON công khai /search/quizzes/<chủ đề>/: chỉ câu hỏi, 4 lựa chọn,
+// vị trí đúng và lời giải thích ngắn; giải thích sâu vẫn chỉ ở JSON đáp án sau cổng thành viên. Câu pro không bao giờ có ở đây.
+export async function getTopicQuizzes(locale: Locale, topicId: string): Promise<Record<string, Quiz>> {
+  "use cache";
+  cacheLife("max");
+  const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
+  if (!topic) return {};
+  return Object.fromEntries(topic.questions.flatMap((question) => (question.access === "free" && question.quiz ? [[question.id, question.quiz] as const] : [])));
+}
+
 // Đáp án đầy đủ của một câu: route /interview/answers/<chủ đề>/<slug>/, proxy chỉ cho Pro với câu pro.
 export async function getQuestionAnswer(locale: Locale, topicId: string, questionSlug: string): Promise<RenderedAnswer | undefined> {
   "use cache";

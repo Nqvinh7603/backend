@@ -47,6 +47,24 @@ export function loadAnswers(locale: Locale, topic: string) {
   return pending;
 }
 
+// Câu trắc nghiệm của các câu free một chủ đề (JSON công khai /search/quizzes/<chủ đề>/, kể cả khách), nhớ trong trang.
+const quizCache = new Map<string, Promise<Record<string, Quiz>>>();
+
+export function loadQuizzes(locale: Locale, topic: string) {
+  const key = `${locale}/${topic}`;
+  let pending = quizCache.get(key);
+  if (!pending) {
+    pending = fetch(`${locale === "en" ? "/en" : ""}/search/quizzes/${topic}/`)
+      .then((response) => (response.ok ? (response.json() as Promise<Record<string, Quiz>>) : {}))
+      .catch(() => ({}));
+    pending.then((quizzes) => {
+      if (!Object.keys(quizzes).length) quizCache.delete(key);
+    });
+    quizCache.set(key, pending);
+  }
+  return pending;
+}
+
 // Đáp án một câu pro: tải riêng từng câu (proxy.ts chỉ cho Pro, mỗi câu mới trong ngày tính vào hạn mức).
 // "locked": chưa có Pro (403 pro_required); "limit": hết lượt hôm nay (429 daily_limit).
 export type ProAnswerResult = Answer | "locked" | "limit" | null;

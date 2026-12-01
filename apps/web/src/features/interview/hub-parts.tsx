@@ -23,7 +23,7 @@ export function StartPaths({ locale }: { locale: Locale }) {
   const paths: Path[] = [
     { key: "read", href: "#topics", icon: BookOpen, isMember: false },
     { key: "skim", href: localePath(locale, "/interview/skim/"), icon: GalleryHorizontal, isMember: true },
-    { key: "quiz", href: localePath(locale, "/interview/quiz/"), icon: ListChecks, isMember: true },
+    { key: "quiz", href: localePath(locale, "/interview/quiz/"), icon: ListChecks, isMember: false },
   ];
   return (
     <section aria-labelledby="start-title" className="mt-8">
