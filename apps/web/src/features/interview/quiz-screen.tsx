@@ -14,8 +14,8 @@ import { ShareButton } from "@/features/share/share-button";
 import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
-import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import { matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
+import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
+import { loadQuizzes, matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
 import { interviewStrings } from "./strings";
 
 // Trắc nghiệm (01/12/2026, chủ dự án: "làm mới nhớ, đỡ chán hơn là đọc"): mỗi câu phỏng vấn một câu hỏi 4 lựa chọn
@@ -67,7 +67,7 @@ function QuizText({ text }: { text: string }) {
 export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: TopicOption[] }) {
   const text = interviewStrings(locale);
   const t = text.quiz;
-  const { user } = useCurrentUser();
+  const { user, isLoading: isUserLoading } = useCurrentUser();
   const canReadPro = isProUser(user);
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
   const filterKey = `${filters.area}:${filters.level}`;
@@ -86,9 +86,22 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const index = Math.min(isRetrying ? retry.index : saved.index, deck.length);
   const card = deck[index];
   const isDone = deck.length > 0 && index >= deck.length;
-  const answer = useAnswer(locale, card, canReadPro);
-  usePrefetchAnswer(locale, deck[index + 1]);
-  const quiz: Quiz | undefined = answer && typeof answer === "object" ? answer.quiz : undefined;
+  // Câu free: JSON trắc nghiệm công khai theo chủ đề (khách dùng được). Câu pro: lấy quiz trong đáp án Pro (cổng Pro + hạn mức).
+  const freeQuizzes = useFreeQuizzes(locale, card?.access === "free" ? card.topic : undefined);
+  usePrefetchQuizzes(locale, deck[index + 1]);
+  const proAnswer = useAnswer(locale, card?.access === "pro" ? card : undefined, canReadPro);
+  const loaded: Quiz | null | undefined | "limit" = !card
+    ? null
+    : card.access === "pro"
+      ? proAnswer === undefined || proAnswer === "limit"
+        ? proAnswer
+        : proAnswer === "locked" || !proAnswer
+          ? null
+          : (proAnswer.quiz ?? null)
+      : freeQuizzes?.topic === card.topic
+        ? (freeQuizzes.map[card.id] ?? null)
+        : undefined;
+  const quiz: Quiz | undefined = loaded && loaded !== "limit" ? loaded : undefined;
 
   // Câu đang hiện đã chọn chưa: trong lượt làm lại thì chỉ tính lựa chọn của lượt này.
   const [retryPicks, setRetryPicks] = useState<Record<string, Pick>>({});
@@ -149,13 +162,13 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
       if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
       const slot = ["1", "2", "3", "4"].indexOf(event.key);
       if (slot !== -1 && quiz && !picked) choose(order[slot]);
-      else if ((event.key === "Enter" || event.key === "ArrowRight") && (picked || (answer !== undefined && !quiz))) go(index + 1);
+      else if ((event.key === "Enter" || event.key === "ArrowRight") && (picked || (loaded !== undefined && !quiz))) go(index + 1);
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [choose, go, index, order, picked, quiz, answer]);
+  }, [choose, go, index, order, picked, quiz, loaded]);
 
   const startRetry = () => {
     setRetryPicks({});
@@ -184,6 +197,26 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
             <span className="shrink-0 text-ui tabular-nums text-muted-foreground">{t.score(right, results.length)}</span>
             {canShare && <ShareButton locale={locale} url={shareUrl} title={text.share.shareTitle(right, results.length, areaLabel)} compact className="shrink-0" />}
           </div>
+          {!isUserLoading && !user && results.length >= 5 && (
+            <section className="mt-5 flex flex-col gap-3 border border-primary/30 bg-primary-light px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-ui font-semibold text-foreground">{t.guestTitle}</p>
+                <p className="mt-0.5 text-meta text-muted-foreground">{t.guestBody}</p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button asChild size="sm">
+                  <Link href={`${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/quiz/"))}`} prefetch={false}>
+                    {t.guestSignup}
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`${localePath(locale, "/login/")}?next=${encodeURIComponent(localePath(locale, "/interview/quiz/"))}`} prefetch={false}>
+                    {t.guestLogin}
+                  </Link>
+                </Button>
+              </div>
+            </section>
+          )}
           {isRetrying && (
             <p className="mt-3 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground">
               {t.retrying(retry.ids.length)}
@@ -220,9 +253,9 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                     {card.title}
                   </Link>
                 </div>
-                {answer === undefined ? (
+                {loaded === undefined ? (
                   <p className="mt-5 text-ui text-muted-foreground">{t.loading}</p>
-                ) : answer === "limit" ? (
+                ) : loaded === "limit" ? (
                   <p className="mt-5 text-ui text-muted-foreground">{t.limit}</p>
                 ) : !quiz ? (
                   <div className="mt-5">
@@ -303,4 +336,26 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
       )}
     </div>
   );
+}
+
+function useFreeQuizzes(locale: Locale, topic: string | undefined) {
+  const [state, setState] = useState<{ topic: string; map: Record<string, Quiz> } | null>(null);
+  useEffect(() => {
+    if (!topic) return;
+    let isCancelled = false;
+    loadQuizzes(locale, topic).then((map) => {
+      if (!isCancelled) setState({ topic, map });
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [locale, topic]);
+  return state;
+}
+
+function usePrefetchQuizzes(locale: Locale, card: QuestionCard | undefined) {
+  const topic = card?.access === "free" ? card.topic : undefined;
+  useEffect(() => {
+    if (topic) void loadQuizzes(locale, topic);
+  }, [locale, topic]);
 }
