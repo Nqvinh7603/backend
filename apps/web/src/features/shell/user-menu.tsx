@@ -5,11 +5,13 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser } from "@/features/auth/current-user";
+import type { Locale } from "@/lib/i18n";
+import { ViewAsMenuItems } from "./view-as";
 
 export type UserMenuLabels = { signIn: string; signOut: string; loginHref: string };
 
 // Chưa đăng nhập: nút Đăng nhập (sang Google qua Spring Boot). Đã đăng nhập: avatar và menu.
-export function UserMenu({ labels }: { labels: UserMenuLabels }) {
+export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
   if (isLoading) return <div className="size-9 rounded-full bg-muted" aria-hidden="true" />;
   if (!user) {
@@ -36,6 +38,7 @@ export function UserMenu({ labels }: { labels: UserMenuLabels }) {
           <span className="truncate font-medium" title={user.name ?? undefined}>{user.name}</span>
           <span className="truncate text-xs font-normal text-muted-foreground" title={user.email}>{user.email}</span>
         </DropdownMenuLabel>
+        <ViewAsMenuItems locale={locale} />
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void signOut()}>
           <LogOut />

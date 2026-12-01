@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
+import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
@@ -108,6 +109,8 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
       </Sheet>
 
       <div className="shell-content flex min-h-dvh flex-col transition-[padding] duration-200">
+        {/* Dải "xem với vai trò" (chỉ quản trị, khi bật): nằm trên cùng trang, không dính, để không đè thanh dính của từng trang. */}
+        <ViewAsBar locale={locale} />
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
@@ -120,7 +123,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />
-            <UserMenu labels={labels.user} />
+            <UserMenu locale={locale} labels={labels.user} />
           </div>
         </header>
         <main id="main" className="flex-1">
