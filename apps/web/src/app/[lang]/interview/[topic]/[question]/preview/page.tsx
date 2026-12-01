@@ -48,12 +48,14 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
   const url = absoluteUrl(questionHref(lang, topic, question));
   const description = plainText(data.answer.short) || data.topic.title;
   const title = data.question.title;
+  const image = absoluteUrl(`/card/q/${lang}/${topic}/${question}`);
   return {
     title,
     description,
     alternates: { canonical: url },
-    openGraph: { type: "article", url, title, description, locale: lang === "vi" ? "vi_VN" : "en_US" },
-    twitter: { card: "summary", title, description },
+    // Ảnh chia sẻ riêng của câu (/card/q/…): tên câu, chủ đề, cấp độ, không có đáp án.
+    openGraph: { type: "article", url, title, description, locale: lang === "vi" ? "vi_VN" : "en_US", images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

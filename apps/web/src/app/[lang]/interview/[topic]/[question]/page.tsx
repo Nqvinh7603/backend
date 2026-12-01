@@ -35,12 +35,14 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
   const item = data.question;
   const url = absoluteUrl(questionHref(lang, topic, question));
   const description = data.topic.title;
+  // Câu free có ảnh chia sẻ riêng (/card/q/…); câu pro dùng ảnh chung của site.
+  const image = item.access === "free" ? absoluteUrl(`/card/q/${lang}/${topic}/${question}`) : undefined;
   return {
     title: item.title,
     description,
     alternates: { canonical: url },
-    openGraph: { type: "article", url, title: item.title, description, locale: lang === "vi" ? "vi_VN" : "en_US" },
-    twitter: { card: "summary", title: item.title, description },
+    openGraph: { type: "article", url, title: item.title, description, locale: lang === "vi" ? "vi_VN" : "en_US", ...(image && { images: [{ url: image, width: 1200, height: 630 }] }) },
+    twitter: { card: image ? "summary_large_image" : "summary", title: item.title, description, ...(image && { images: [image] }) },
   };
 }
 
