@@ -51,7 +51,7 @@ describe("interview: guest preview", () => {
     },
   );
 
-  it.each(["/interview/review/", "/interview/mock/", "/en/interview/mock/locked/", "/interview/answers/jvm/", "/interview/answers/jvm/gc-tuning/", "/interview/jvm/gc-tuning/locked/", "/interview/jvm/gc-tuning/preview/", "/INTERVIEW/Review/"])(
+  it.each(["/interview/skim/", "/en/interview/skim/", "/interview/review/", "/interview/mock/", "/en/interview/mock/locked/", "/interview/answers/jvm/", "/interview/answers/jvm/gc-tuning/", "/interview/jvm/gc-tuning/locked/", "/interview/jvm/gc-tuning/preview/", "/INTERVIEW/Review/"])(
     "given %s, when a guest opens it, then it still needs a session",
     (path) => {
       expect(isGatedRequest(path)).toBe(true);
