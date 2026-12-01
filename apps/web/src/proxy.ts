@@ -38,6 +38,9 @@ const contentWatcher = createContentWatcher({
 
 // Trang cần đăng nhập: không cho máy tìm kiếm lập chỉ mục, không cho CDN hay trình duyệt dùng chung bản lưu.
 const MEMBER_HEADERS = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store" };
+// Trang câu hỏi phỏng vấn: cùng URL trả bản đầy đủ (thành viên) hoặc bản xem trước (khách), nên không cache dùng chung bao giờ.
+// Bản xem trước câu free thì cho lập chỉ mục.
+const GUEST_PREVIEW_HEADERS = { "Cache-Control": "private, no-store" };
 
 // URL giữ như site cũ: tiếng Việt ở gốc (/posts/x), tiếng Anh dưới /en (/en/posts/x).
 // Route thật nằm dưới app/[lang], nên đường dẫn không có /en được viết lại ngầm sang /vi.
@@ -70,7 +73,8 @@ export async function proxy(request: NextRequest) {
   // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
   // đăng nhập, để khách cũng tới đúng địa chỉ mới (rồi mới bị mời đăng nhập như thường).
   // …/<slug>/locked/ (trang khoá gõ thẳng) cũng ba tầng nhưng không phải URL cũ: proxy đưa nó về URL chuẩn ở dưới.
-  if (mayBeLegacyInterviewPath(pathname) && classifyProRoute(normalized)?.kind !== "locked") {
+  const proRoute = classifyProRoute(normalized);
+  if (mayBeLegacyInterviewPath(pathname) && proRoute?.kind !== "locked" && proRoute?.kind !== "preview") {
     const target = await resolveLegacyInterviewPath(pathname);
     if (target) return NextResponse.redirect(new URL(`${target}${request.nextUrl.search}`, request.url), 301);
   }
@@ -100,6 +104,12 @@ export async function proxy(request: NextRequest) {
     const limited = await limitGuest(request, sessionId, locale);
     if (limited) return limited;
   }
+  // Trang một câu hỏi mở cho khách: có cookie phiên thì vẫn hỏi API, để thành viên nhận bản đầy đủ (cookie hỏng: bản khách).
+  const isQuestionPage = !isGated && proRoute?.kind === "question";
+  if (isQuestionPage && sessionId) {
+    session = await checkSession.info(sessionId);
+    if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+  }
 
   // Link cũ của khu quản trị (/admin/?tab=users, trước khi chia mục): sang URL của mục, sau cổng đăng nhập.
   const adminTarget = legacyAdminRedirect(normalized, request.nextUrl.searchParams, locale);
@@ -123,8 +133,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
-  const pro = session?.state === "valid" ? classifyProRoute(normalized) : null;
+  const pro = session?.state === "valid" ? proRoute : null;
   let rewriteTo: string | null = null;
+  let headers: Record<string, string> | null = isGated || isPreview ? MEMBER_HEADERS : null;
+  if (isQuestionPage && proRoute?.kind === "question") {
+    headers = MEMBER_HEADERS;
+    if (session?.state !== "valid") {
+      // Khách: câu free → bản xem trước (thẻ chốt, lập chỉ mục được); câu pro → trang khoá (chỉ tên câu, không lập chỉ mục).
+      const { access } = await contentWatcher.resolve("question", proRoute.slug, locale);
+      rewriteTo = `/${locale}/interview/${proRoute.topic}/${proRoute.slug}/${access === "free" ? "preview" : "locked"}/`;
+      if (access === "free" && !isPreview) headers = GUEST_PREVIEW_HEADERS;
+    }
+  }
   if (pro && session) {
     const decision = await gatePro(request, pro, session, sessionId!, locale);
     if (decision instanceof Response) return decision;
@@ -136,7 +156,7 @@ export async function proxy(request: NextRequest) {
   const url = request.nextUrl.clone();
   url.pathname = rewriteTo ?? `/vi${pathname}`;
   const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();
-  if (isGated || isPreview) for (const [name, value] of Object.entries(MEMBER_HEADERS)) response.headers.set(name, value);
+  if (headers) for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
   return response;
 }
 
@@ -149,7 +169,7 @@ const PRO_REQUIRED = { "Content-Type": "application/json", ...MEMBER_HEADERS };
 // Câu free: ai đăng nhập cũng nhận bản đầy đủ, không đếm.
 async function gatePro(request: NextRequest, pro: ProRoute, session: SessionInfo, sessionId: string, locale: "vi" | "en"): Promise<Response | string | null> {
   const isPro = session.tier === "PRO" || session.bypass === true;
-  if (pro.kind === "locked") {
+  if (pro.kind === "locked" || pro.kind === "preview") {
     return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/interview/${pro.topic}/${pro.slug}/${request.nextUrl.search}`, request.url), 308);
   }
   if (pro.kind === "mock") return isPro ? null : `/${locale}/interview/mock/locked/`;

@@ -117,6 +117,14 @@ export async function getTopicSlugs(locale: Locale): Promise<Record<string, stri
   return Object.fromEntries((await visibleTopics(locale)).map((topic) => [topic.id, topic.questions.map((question) => question.slug)]));
 }
 
+// Câu khách đọc được bản xem trước (free, không ẩn, không "chỉ thành viên"), theo chủ đề: cho sitemap.
+export async function getPublicQuestionSlugs(locale: Locale): Promise<Record<string, string[]>> {
+  "use cache";
+  cacheLife("max");
+  const vis = await visibilitySets("question", locale);
+  return Object.fromEntries((await visibleTopics(locale)).map((topic) => [topic.id, topic.questions.filter((question) => question.access === "free" && !vis.members.has(question.slug)).map((question) => question.slug)]));
+}
+
 // Một chủ đề kèm danh sách câu (không đáp án).
 export async function getTopic(locale: Locale, topicId: string): Promise<CatalogTopic | undefined> {
   "use cache";

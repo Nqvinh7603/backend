@@ -69,6 +69,10 @@ const strings = {
       learned: "Đã học",
       prev: "Câu trước",
       next: "Câu sau",
+      guestTitle: "Đọc tiếp phần giải thích sâu",
+      guestBody: "Tạo tài khoản miễn phí để đọc phần giải thích chi tiết, câu hỏi nối tiếp, đánh dấu câu đã học và ôn lại theo lịch.",
+      guestSignup: "Tạo tài khoản miễn phí",
+      guestLogin: "Đăng nhập",
     },
     review: {
       lead: "Câu đã học quay lại sau 1, 2, 4, 8 rồi 16 ngày; quên thì về lại ngày mai. Mỗi lượt tối đa 20 câu: câu đến hạn trước, rồi câu chưa học.",
@@ -204,6 +208,10 @@ const strings = {
       learned: "Studied",
       prev: "Previous",
       next: "Next",
+      guestTitle: "Keep reading the deep dive",
+      guestBody: "Create a free account to read the full explanation and follow-up questions, mark questions as studied and review them on a schedule.",
+      guestSignup: "Create a free account",
+      guestLogin: "Sign in",
     },
     review: {
       lead: "Studied questions come back after 1, 2, 4, 8, then 16 days; forget one and it comes back tomorrow. Up to 20 per round: due questions first, then new ones.",
