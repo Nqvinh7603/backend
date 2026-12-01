@@ -388,6 +388,7 @@ async function main() {
 
   // 11. Bí kíp Pro (chạy trước phần 10: phần 10 kết thúc bằng quét file đồng bộ).
   if (mock || args["pro-session"]) await checkProContent(publicBodies.join("\n"));
+  if (mock) await checkViewAs();
   else warnings.push("no --mock / --pro-session: Pro content checks skipped");
 
   // 10. Test ẩn của bài tập code: không một dòng đặc trưng nào nằm trong bản build, file tĩnh hay JSON công khai.
@@ -569,6 +570,57 @@ async function checkContentStatus(publicPages) {
 }
 
 // Câu mẫu theo cờ access trong frontmatter (bản vi): vài câu pro rải ở nhiều chủ đề, một câu free.
+// 12. "Xem với vai trò" (features/access/view-as.ts): cookie sr_view_as chỉ hạ quyền một phiên quản trị thật.
+//   - thành viên thường / Pro tự đặt cookie (kể cả "pro") không được thêm gì; quản trị + member thấy đúng trang khoá;
+//   - quản trị + guest như khách (trang cần đăng nhập → đăng nhập, câu free → bản xem trước, câu pro → trang khoá);
+//   - quản trị + pro đọc câu pro nhưng KHÔNG ghi lượt xem; giá trị lạ không đổi gì.
+async function checkViewAs() {
+  let ipSeq = 0;
+  const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.20.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...(options.headers ?? {}) } });
+  const as = (session, role) => ({ Cookie: `SESSION=${session}; sr_view_as=${role}` });
+  const { pro: samples, free } = sampleByAccess();
+  const item = samples[0];
+  const page = `/interview/${item.topic}/${item.slug}/`;
+  const json = `/interview/answers/${item.topic}/${item.slug}/`;
+  const isLocked = (res) => res.status === 200 && /pro-lock-question/.test(res.body) && !/data-protected-answer/.test(res.body);
+  const isFull = (res) => res.status === 200 && /data-protected-answer/.test(res.body);
+
+  for (const role of ["pro", "member", "guest"]) {
+    const res = await request(page, { headers: as(memberSession, role), follow: 0 });
+    expect(isLocked(res), `view-as: a MEMBER with sr_view_as=${role} must still get the locked page at ${page}, got ${res.status}`);
+    const answer = await request(json, { headers: as(memberSession, role), follow: 0 });
+    expect(answer.status === 403, `view-as: a MEMBER with sr_view_as=${role} must still get 403 on ${json}, got ${answer.status}`);
+  }
+  for (const value of ["", "admin", "PRO"]) {
+    const res = await request(page, { headers: as(adminSession, value), follow: 0 });
+    expect(isFull(res), `view-as: an unknown value "${value}" must not change the admin view of ${page}, got ${res.status}`);
+  }
+  expect(isFull(await request(page, { headers: sessionCookie(adminSession), follow: 0 })), `view-as: the admin without the cookie should read ${page} in full`);
+
+  const asMember = await request(page, { headers: as(adminSession, "member"), follow: 0 });
+  expect(isLocked(asMember), `view-as: admin viewing as member should get the locked page at ${page}, got ${asMember.status}`);
+  const memberJson = await request(json, { headers: as(adminSession, "member"), follow: 0 });
+  expect(memberJson.status === 403, `view-as: admin viewing as member should get 403 on ${json}, got ${memberJson.status}`);
+  const mockPage = await request("/interview/mock/", { headers: as(adminSession, "member"), follow: 0 });
+  expect(mockPage.status === 200 && /pro-lock-mock/.test(mockPage.body), `view-as: admin viewing as member should see the Pro panel on /interview/mock/, got ${mockPage.status}`);
+
+  const guestGated = await request("/roadmap/", { headers: as(adminSession, "guest"), follow: 0 });
+  expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /roadmap/, got ${guestGated.status} ${guestGated.headers.location}`);
+  const guestPro = await request(page, { headers: as(adminSession, "guest"), follow: 0 });
+  expect(isLocked(guestPro), `view-as: admin viewing as guest should get the locked page at ${page}, got ${guestPro.status}`);
+  if (free) {
+    const guestFree = await request(`/interview/${free.topic}/${free.slug}/`, { headers: as(adminSession, "guest"), follow: 0 });
+    expect(guestFree.status === 200 && /guest-more/.test(guestFree.body), `view-as: admin viewing as guest should get the guest preview of a free question, got ${guestFree.status}`);
+  }
+
+  const before = (await (await fetch(new URL("/__mock/views", mock))).json()).length;
+  const asPro = await request(page, { headers: as(adminSession, "pro"), follow: 0 });
+  expect(isFull(asPro), `view-as: admin viewing as Pro should read ${page} inside the protected area, got ${asPro.status}`);
+  const after = (await (await fetch(new URL("/__mock/views", mock))).json()).length;
+  expect(after === before, "view-as: admin viewing as Pro must not record a view or spend a daily limit");
+  console.log("view-as: escalation attempts, member, guest and Pro previews checked");
+}
+
 function sampleByAccess() {
   const dir = path.join(webDir, "../../src/content/interview/vi");
   const pro = [];

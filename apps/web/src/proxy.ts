@@ -3,7 +3,8 @@ import { AUTH_PREFIXES, hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGat
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
-import { createSessionChecker, type SessionInfo } from "@/features/access/server/session-check";
+import { createSessionChecker } from "@/features/access/server/session-check";
+import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
 import { createViewRecorder } from "@/features/access/server/view-record";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
@@ -49,6 +50,8 @@ export async function proxy(request: NextRequest) {
   const isEnglish = pathname === "/en" || pathname.startsWith("/en/");
   const locale = isEnglish ? "en" : "vi";
   const sessionId = request.cookies.get(SESSION_COOKIE)?.value;
+  // Quản trị đang "xem với vai trò" khác (features/access/view-as.ts): chỉ hạ quyền một phiên quản trị thật, không nâng ai.
+  const viewAsCookie = request.cookies.get(VIEW_AS_COOKIE)?.value;
   // Route làm mới trạng thái nội dung: chỉ chính tiến trình này gọi (kèm token), không tính lượt khách, không theo dõi.
   if (pathname === "/internal/content-status/") return NextResponse.rewrite(new URL("/vi/internal/content-status/", request.url));
 
@@ -60,7 +63,8 @@ export async function proxy(request: NextRequest) {
   if (!target && !pathname.startsWith("/_next/") && !hasFileSuffix(pathname)) void contentWatcher.touch();
   let isPreview = false;
   if (content?.status === "hidden") {
-    if (hasFileSuffix(pathname) || !(await canPreview(sessionId))) return errorPage(404, locale, MEMBER_HEADERS);
+    // Đang xem với vai trò khác: không xem trước mục ẩn, như vai trò đó thấy (chỉ bớt quyền, không cần biết có phải quản trị).
+    if (hasFileSuffix(pathname) || parseViewAs(viewAsCookie) || !(await canPreview(sessionId))) return errorPage(404, locale, MEMBER_HEADERS);
     isPreview = true;
   }
   const isGated = isGatedRequest(pathname) || content?.status === "members";
@@ -89,9 +93,9 @@ export async function proxy(request: NextRequest) {
   }
 
   // Phần học và luyện cần một phiên thật: hỏi API (có nhớ vài giây) trước khi trả HTML hay RSC.
-  let session: SessionInfo | null = null;
+  let session: EffectiveSession | null = null;
   if (isGated) {
-    session = await checkSession.info(sessionId);
+    session = applyViewAs(await checkSession.info(sessionId), viewAsCookie);
     const state = session.state;
     if (state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (state === "invalid") {
@@ -107,7 +111,7 @@ export async function proxy(request: NextRequest) {
   // Trang một câu hỏi mở cho khách: có cookie phiên thì vẫn hỏi API, để thành viên nhận bản đầy đủ (cookie hỏng: bản khách).
   const isQuestionPage = !isGated && proRoute?.kind === "question";
   if (isQuestionPage && sessionId) {
-    session = await checkSession.info(sessionId);
+    session = applyViewAs(await checkSession.info(sessionId), viewAsCookie);
     if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
   }
 
@@ -167,7 +171,7 @@ const PRO_REQUIRED = { "Content-Type": "application/json", ...MEMBER_HEADERS };
 //   chưa Pro + đáp án JSON câu pro → 403 pro_required; chưa Pro + Phỏng vấn thử → /<lang>/interview/mock/locked/
 //   Pro (không bypass) + câu pro   → prefetch: 204 rỗng; mở thật: ghi lượt xem ở API trước (hạn mức ngày), rồi mới trả
 // Câu free: ai đăng nhập cũng nhận bản đầy đủ, không đếm.
-async function gatePro(request: NextRequest, pro: ProRoute, session: SessionInfo, sessionId: string, locale: "vi" | "en"): Promise<Response | string | null> {
+async function gatePro(request: NextRequest, pro: ProRoute, session: EffectiveSession, sessionId: string, locale: "vi" | "en"): Promise<Response | string | null> {
   const isPro = session.tier === "PRO" || session.bypass === true;
   if (pro.kind === "locked" || pro.kind === "preview") {
     return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/interview/${pro.topic}/${pro.slug}/${request.nextUrl.search}`, request.url), 308);
@@ -180,6 +184,8 @@ async function gatePro(request: NextRequest, pro: ProRoute, session: SessionInfo
   const denied = () => (locked ?? NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED }));
   if (!isPro) return denied();
   if (session.bypass) return null;
+  // Quản trị xem với vai trò Pro: thấy đúng trang Pro nhưng không ghi lượt xem, không ăn hạn mức của ai.
+  if (session.viewAs) return null;
   if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
   const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent") });
   if (decision.kind === "allowed") return null;

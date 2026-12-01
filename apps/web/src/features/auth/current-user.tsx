@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { parseViewAs, VIEW_AS_COOKIE, type ViewAs } from "@/features/access/view-as";
 
 export type CurrentUser = {
   id: number;
@@ -40,20 +41,42 @@ function normalize(me: MeResponse): CurrentUser {
 export function can(user: CurrentUser | null, permission: string) {
   return Boolean(user?.permissions.includes(permission));
 }
-type State = { user: CurrentUser | null; isLoading: boolean };
+// user: người dùng giao diện dùng để vẽ (đã áp "xem với vai trò" nếu quản trị đang bật); realUser: tài khoản thật đang đăng nhập.
+type State = { user: CurrentUser | null; realUser: CurrentUser | null; viewAs: ViewAs | null; isLoading: boolean };
 
-const CurrentUserContext = createContext<State>({ user: null, isLoading: true });
+const CurrentUserContext = createContext<State>({ user: null, realUser: null, viewAs: null, isLoading: true });
+
+function readViewAsCookie() {
+  return parseViewAs(document.cookie.match(new RegExp(`(?:^|; )${VIEW_AS_COOKIE}=([^;]+)`))?.[1]);
+}
+
+// Giao diện khớp với cổng ở proxy (features/access/view-as.ts): chỉ hạ quyền quản trị, bỏ mọi quyền quản trị khỏi giao diện.
+export function viewAsUser(user: CurrentUser | null, viewAs: ViewAs | null): CurrentUser | null {
+  if (!user || !viewAs || !user.bypass) return user;
+  if (viewAs === "guest") return null;
+  return { ...user, tier: viewAs === "pro" ? "PRO" : "MEMBER", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined };
+}
+
+// Bật / tắt "xem với vai trò" (chỉ quản trị thấy nút): cookie 8 giờ rồi tải lại trang, để cả proxy lẫn bộ nhớ đệm phía trình duyệt
+// đều dựng lại theo vai trò mới.
+export function setViewAs(viewAs: ViewAs | null) {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = viewAs ? `${VIEW_AS_COOKIE}=${viewAs}; Path=/; Max-Age=28800; SameSite=Lax${secure}` : `${VIEW_AS_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  location.reload();
+}
 
 // Phiên đăng nhập nằm ở Spring Boot (cookie httpOnly); trình duyệt chỉ hỏi /api/me một lần cho cả khung app.
 export function CurrentUserProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ user: null, isLoading: true });
+  const [state, setState] = useState<State>({ user: null, realUser: null, viewAs: null, isLoading: true });
   useEffect(() => {
     let isCancelled = false;
     fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then((response) => (response.ok ? (response.json() as Promise<MeResponse>).then(normalize) : null))
       .catch(() => null)
-      .then((user) => {
-        if (!isCancelled) setState({ user, isLoading: false });
+      .then((realUser) => {
+        if (isCancelled) return;
+        const viewAs = realUser?.bypass ? readViewAsCookie() : null;
+        setState({ user: viewAsUser(realUser, viewAs), realUser, viewAs, isLoading: false });
       });
     return () => {
       isCancelled = true;
