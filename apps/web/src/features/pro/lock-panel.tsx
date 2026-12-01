@@ -60,6 +60,9 @@ export function ProLockPanel({ locale, variant }: { locale: Locale; variant: "qu
             </Link>
           </Button>
           {plan && <PriceTag locale={locale} plan={plan} className="text-ui" />}
+          <Link href={localePath(locale, "/pro/")} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+            {text.locked.compare}
+          </Link>
         </div>
       </div>
       {variant !== "review" && (

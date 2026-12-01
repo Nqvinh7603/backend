@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,6 +46,21 @@ class ProPaymentsTest extends ProSupport {
 
 	private ResultActions order(AppUser user, String plan) throws Exception {
 		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\"}");
+	}
+
+	@Test
+	void givenGuest_whenReadingPlans_thenPricesAndPromoWithoutSession_andNothingPersonal() throws Exception {
+		mvc.perform(get("/api/pro/plans").param("locale", "vi"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.plans[0].code").value("PRO_3M"))
+			.andExpect(jsonPath("$.plans[0].priceVnd").value(79000))
+			.andExpect(jsonPath("$.plans[0].promo").doesNotExist())
+			.andExpect(jsonPath("$.plans[1].months").value(12))
+			.andExpect(jsonPath("$.paymentsEnabled").isBoolean())
+			.andExpect(jsonPath("$.tier").doesNotExist())
+			.andExpect(jsonPath("$.order").doesNotExist());
+		jdbc.update("update pro_promo set active = true");
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].promo.priceVnd").value(49000));
 	}
 
 	@Test
