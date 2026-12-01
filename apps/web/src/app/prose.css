@@ -115,6 +115,14 @@
 .prose .answer-short { color: var(--foreground); }
 /* Từ khoá in đậm trong trả lời ngắn (README "Cách viết đáp án"): 600 như thân bài, để mắt bắt được khi ôn nhanh. */
 .prose.answer-short strong, .answer-short strong { font-weight: 600; }
+/* Thẻ chốt (README "Thẻ chốt", 01/12/2026): trong Trả lời ngắn có một hình và "3 ý phải nói" là danh sách đánh số.
+   Nhãn là đoạn chỉ có một chữ in đậm, in nhỏ màu nhấn; ba ý đánh số trong ô vuông viền như ô số của trang tóm tắt. */
+.answer-short > p:has(> strong:only-child) { margin-bottom: 0.5em; }
+.answer-short > p:has(> strong:only-child) > strong { font-size: 0.8125rem; letter-spacing: 0.02em; text-transform: uppercase; color: var(--primary); }
+.answer-short > ol { list-style: none; padding-left: 0; counter-reset: key; display: grid; gap: 0.6em; }
+.answer-short > ol > li { counter-increment: key; position: relative; margin: 0; padding-left: 2.25rem; }
+.answer-short > ol > li::before { content: counter(key); position: absolute; left: 0; top: 0.1em; display: flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--primary); color: var(--primary); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--card); }
+.answer-short > .diagram { margin-block: 1em; }
 .prose .callout-title::after { content: ""; position: absolute; top: 0.125rem; left: 0; width: 1rem; height: 1rem; background: var(--callout-tone); mask: var(--kind-icon) center / contain no-repeat; }
 /* Câu hỏi phỏng vấn gập sẵn: góc phải là mũi tên mở, nên nhãn không kèm icon. */
 .prose details.callout > summary.callout-title::after { top: 1.2rem; right: 1.1rem; left: auto; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E") center / contain no-repeat; }

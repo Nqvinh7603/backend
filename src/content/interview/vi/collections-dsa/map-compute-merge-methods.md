@@ -11,7 +11,20 @@ related: [hashmap-internals, concurrenthashmap-internals]
 
 ## Trả lời ngắn
 
-**`getOrDefault`** chỉ đọc, thiếu key thì trả mặc định, không sửa map. **`putIfAbsent`** ghi một giá trị **đã tạo sẵn** nếu key chưa có. **`computeIfAbsent`** chỉ gọi hàm tạo giá trị **khi thiếu key**, hợp cho multimap và cache. **`merge`** gộp giá trị mới với giá trị cũ bằng một hàm, hợp cho đếm và cộng dồn.
+Bốn method khác nhau ở hai chỗ: **có ghi vào map không** và **giá trị được tạo lúc nào**.
+
+| Bạn cần | Dùng |
+|---|---|
+| Chỉ đọc, thiếu key thì trả mặc định | `getOrDefault` |
+| Ghi một giá trị đã có sẵn | `putIfAbsent` |
+| Tạo giá trị khi thiếu key (multimap, cache) | `computeIfAbsent` |
+| Gộp với giá trị cũ (đếm, cộng dồn) | `merge` |
+
+**3 ý phải nói:**
+
+1. **`getOrDefault`** chỉ đọc; **`putIfAbsent`** ghi giá trị **đã tạo sẵn**, nên đối số luôn bị tính.
+2. **`computeIfAbsent`** chỉ gọi hàm **khi thiếu key**: hợp cho multimap và cache.
+3. **`merge`** gộp với giá trị cũ để đếm, cộng dồn; trên `ConcurrentHashMap` các method này **nguyên tử**.
 
 ## 1. Mỗi method dùng thế nào?
 
@@ -52,13 +65,6 @@ map.putIfAbsent(k, v);                    // nguyên tử
 ```
 
 - Hàm trong `computeIfAbsent` chạy **khi đang giữ lock của bucket**: phải ngắn, không gọi DB/HTTP.
-
-## Tóm tắt
-
-- `getOrDefault`: đọc. `putIfAbsent`: ghi giá trị có sẵn. `computeIfAbsent`: tạo lười. `merge`: gộp.
-- Multimap và cache: `computeIfAbsent`; đếm: `merge`.
-- Hàm trả `null` có thể xoá entry.
-- Trên CHM: nguyên tử, nhưng giữ hàm ngắn.
 
 ## Câu hỏi nối tiếp
 
