@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]
 related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitflow, twelve-factor-app-spring-boot]
+quiz:
+  question: "Pipeline build image cho staging, test xong lại build lại từ cùng commit để deploy production. Cách làm đúng là gì?"
+  options:
+    - "Giữ nguyên: build lại cùng commit thì image luôn giống hệt"
+    - "Build lại cho production nhưng tắt cache để chắc chắn sạch"
+    - "Bỏ staging, build và deploy thẳng production cho nhanh"
+    - "Build image một lần rồi promote cùng digest qua các môi trường"
+  answer: 3
+  why: "Build một lần và promote cùng digest đảm bảo thứ chạy ở production đúng là thứ đã test. Build lại từ cùng commit có thể ra image khác (base image, dependency đổi), nên kết quả test ở staging không còn chứng minh gì."
 ---
 
 ## Trả lời ngắn

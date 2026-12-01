@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [replication, replica-lag]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr, partition-vs-sharding]
+quiz:
+  question: "A user changes their display name and gets success, but the profile page (read from a replica) shows the old name for a few seconds. Why?"
+  options:
+    - "The primary has not committed even though it reported success"
+    - "Replication lag: the replica has not yet replayed the change from the primary"
+    - "Semi-sync is off; with semi-sync, replica reads always see fresh data"
+    - "The query cache on the primary still holds the old row"
+  answer: 1
+  why: "Replicas replay the log some time after the primary, and reads meanwhile see old data. Semi-sync only ensures the log reached the replica, not that it was applied, so it does not remove read lag."
 ---
 
 ## Short answer

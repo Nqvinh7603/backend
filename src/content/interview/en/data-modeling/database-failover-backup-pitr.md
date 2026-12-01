@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, read-your-writes-replica-routing-spring, acid-vs-base-cap-database]
+quiz:
+  question: "At 10:00 someone accidentally runs `DELETE FROM orders` with no `WHERE`. You have 2 healthy replicas. How do you recover?"
+  options:
+    - "Promote a replica to primary, since the replica still has the data"
+    - "Copy data from the slowest replica, since replicas always lag by hours"
+    - "Restore the full backup and replay the log up to just before 10:00 (PITR)"
+    - "Roll back that transaction on the primary even though it committed"
+  answer: 2
+  why: "Replicas copy the bad `DELETE` within milliseconds, so they cannot save you. Only a full backup plus continuous log can restore to the exact moment before the incident."
 ---
 
 ## Short answer

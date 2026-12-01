@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [concurrency, concurrenthashmap, internals]
 posts: [java-collections-ben-trong-jdk]
 related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-methods]
+quiz:
+  question: "Two threads `put` into a `ConcurrentHashMap` (Java 8+) with keys that land in different buckets. What happens?"
+  options:
+    - "One thread waits because every `put` locks the whole map"
+    - "One thread waits because the map has 16 fixed segments"
+    - "Both must wait for the `size()` counter to update before returning"
+    - "In parallel: only the bucket head node is locked, or CAS if empty"
+  answer: 3
+  why: "Since Java 8 a write locks only the bucket's head node (or CASes into an empty bucket), so different buckets do not block each other. Fixed segments were the Java 7 design and are gone."
 ---
 
 ## Short answer

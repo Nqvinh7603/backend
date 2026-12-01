@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-index-not-used-sargable-query]
+quiz:
+  question: "Cùng một query, psql chạy 5 ms; từ app Java vài lần đầu cũng nhanh rồi chậm hẳn từ khoảng lần thứ 10. Nghi phạm hàng đầu?"
+  options:
+    - "Prepared statement chuyển sang generic plan, không còn tối ưu theo tham số"
+    - "JVM chưa JIT xong, các lần sau chạy lại bằng interpreter"
+    - "Cache của database đầy sau 10 lần nên phải đọc đĩa"
+    - "HikariCP đóng connection sau 10 lần dùng rồi mở lại"
+  answer: 0
+  why: "pgjdbc prepare server-side từ lần 5, PostgreSQL thử 5 custom plan rồi có thể chuyển sang generic plan quanh lần gọi ~10. Generic plan không biết giá trị tham số nên có thể chọn sai index hay kiểu join; JIT thì chỉ làm nhanh hơn."
 ---
 
 ## Trả lời ngắn

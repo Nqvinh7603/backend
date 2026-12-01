@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]
 posts: [orm-va-jpa]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
+quiz:
+  question: "Mapper MyBatis có `ORDER BY ${sortColumn}`, với `sortColumn` lấy thẳng từ query string. Vấn đề là gì?"
+  options:
+    - "Không sao: MyBatis tự escape `${}` giống `#{}`"
+    - "Lỗi vì `${}` không dùng được trong `ORDER BY`"
+    - "Chỉ chậm hơn vì không tận dụng được cache prepared statement"
+    - "SQL injection: `${}` chèn chuỗi thẳng, phải whitelist tên cột"
+  answer: 3
+  why: "`${}` chèn nguyên chuỗi vào SQL và MyBatis không escape. Tên cột không bind bằng `#{}` được nên phải so với whitelist trước khi chèn."
 ---
 
 ## Trả lời ngắn

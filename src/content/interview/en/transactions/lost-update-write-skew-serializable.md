@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [lost-update, write-skew, serializable, retry]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]
+quiz:
+  question: "A shift needs at least 1 doctor on call and has 2. Both doctors read that 2 are on call, each sets their own row to off, and both commit. What is this?"
+  options:
+    - "Write skew: different rows written, a shared invariant broken"
+    - "Lost update: one update overwrites the other"
+    - "Dirty read: reading uncommitted data"
+    - "Deadlock: both sides wait for each other's locks"
+  answer: 0
+  why: "Each side updates a different row, so nothing is overwritten, yet together they leave 0 doctors; only SERIALIZABLE or explicitly locking the whole set prevents it. A lost update is two sides overwriting the same row."
 ---
 
 ## Short answer

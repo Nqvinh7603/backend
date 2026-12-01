@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [test-pyramid, unit-test, integration-test]
 posts: [unit-test-junit-5-va-mockito]
 related: [mock-stub-spy-mockito, testcontainers-vs-h2-integration-tests, test-coverage-vs-test-quality]
+quiz:
+  question: "A service calls a third-party payment SDK. Following don't mock what you don't own, how do you test it?"
+  options:
+    - "Mock the SDK classes directly in every one of your unit tests"
+    - "Call the provider's real sandbox from every unit test"
+    - "Skip it, since the third party already tests its own SDK"
+    - "Wrap the SDK in your own interface; test the adapter via WireMock"
+  answer: 3
+  why: "Mocking the SDK directly only checks your assumptions about it and breaks when the SDK changes. Behind your own interface, business logic mocks that interface, while the adapter is tested over real HTTP with WireMock or contract tests."
 ---
 
 ## Short answer

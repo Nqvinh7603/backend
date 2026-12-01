@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-how-it-works, java-cas-atomic-classes, java-race-condition, false-sharing-cache-coherence-volatile]
+quiz:
+  question: "Thread A ghi `data = 42` (field thường) rồi ghi `volatile boolean ready = true`. Thread B đọc thấy `ready == true`, sau đó đọc `data`. B thấy gì?"
+  options:
+    - "Chắc chắn 42, nhờ happens-before bắc cầu qua biến volatile"
+    - "Có thể là 0, vì `data` không được đánh dấu `volatile`"
+    - "Có thể 0 hoặc 42, tuỳ CPU có cache coherence hay không"
+    - "Lỗi runtime vì đọc field thường ngay sau field volatile"
+  answer: 0
+  why: "Mọi thứ ghi trước volatile write đều happens-before lần volatile read thấy giá trị đó, và quan hệ này bắc cầu, nên B thấy 42. Không cần đánh dấu mọi field là volatile."
 ---
 
 ## Trả lời ngắn

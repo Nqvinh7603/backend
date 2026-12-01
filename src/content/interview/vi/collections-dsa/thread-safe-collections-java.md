@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [collections, concurrency, thread-safety]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]
 related: [concurrenthashmap-internals, fail-fast-iterator-cme, stack-queue-arraydeque, map-compute-merge-methods]
+quiz:
+  question: "Map đếm lượt xem được nhiều thread cùng cập nhật. Cách nào đúng?"
+  options:
+    - "`ConcurrentHashMap` với `map.merge(key, 1, Integer::sum)`"
+    - "`HashMap` với `map.put(key, map.get(key) + 1)`, vì `put` nguyên tử"
+    - "`ConcurrentHashMap` với `map.put(key, map.getOrDefault(key, 0) + 1)`"
+    - "`Collections.synchronizedMap` với `get` rồi `put`, vì từng method đã khoá"
+  answer: 0
+  why: "`merge` trên `ConcurrentHashMap` gộp với giá trị cũ một cách nguyên tử. Ghép `get` rồi `put` vẫn race, kể cả khi từng method riêng lẻ đều thread-safe."
 ---
 
 ## Trả lời ngắn

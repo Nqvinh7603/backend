@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, idempotency, rest]
 posts: [web-va-rest-api, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-key-rest-api]
+quiz:
+  question: "`DELETE /orders/42` lần đầu trả `204`, gửi lại lần hai trả `404`. DELETE có còn idempotent không?"
+  options:
+    - "Không: hai lần trả response khác nhau nên không idempotent"
+    - "Có: idempotent xét trạng thái cuối của server, không xét response"
+    - "Chỉ idempotent nếu lần hai cũng trả `204`"
+    - "Không, vì DELETE là method safe chứ không phải idempotent"
+  answer: 1
+  why: "Sau một lần hay N lần, đơn 42 đều đã bị xoá: trạng thái cuối như nhau, nên vẫn idempotent. Response được phép khác; và DELETE đổi trạng thái nên không safe."
 ---
 
 ## Trả lời ngắn

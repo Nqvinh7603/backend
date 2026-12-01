@@ -7,6 +7,15 @@ subtopic: design-problems
 tags: [sorting, external-sort, big-data]
 posts: [thuat-toan-co-ban-phan-2]
 related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]
+quiz:
+  question: "You sort a 100 GB file on an 8 GB machine with external merge sort. In the merge phase, how do you combine the k sorted runs?"
+  options:
+    - "Load all k runs into one `ArrayList` and call `Collections.sort`"
+    - "A min-heap of k items, with one sequential read buffer per run"
+    - "A `HashMap` from value to run for O(1) lookups"
+    - "Binary search in each run to find the smallest element"
+  answer: 1
+  why: "A heap of k items yields the smallest element in O(log k) and needs only a small buffer per run. Loading every run into RAM is impossible, which is the whole reason for sorting externally."
 ---
 
 ## Short answer

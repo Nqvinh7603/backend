@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, encapsulation, access-modifier]
 posts: [lap-trinh-huong-doi-tuong]
 related: [oop-four-pillars-java, java-class-object-constructor]
+quiz:
+  question: "`package a; public class Base { protected int x; }` and `package b; class Sub extends Base`. Inside a method of `Sub`, which line fails to compile?"
+  options:
+    - "`this.x = 1;`"
+    - "`Sub s = new Sub(); s.x = 1;`"
+    - "`super.x = 1;`"
+    - "`Base b = new Base(); b.x = 1;`"
+  answer: 3
+  why: "A subclass in another package can reach a `protected` member only through a reference of its own type (or a subtype). Through a variable of type `Base` it cannot."
 ---
 
 ## Short answer

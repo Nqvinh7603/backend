@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tomcat, thread-pool, connections, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-open-files, java-high-cpu-hang-troubleshooting]
+quiz:
+  question: "Tomcat `maxThreads=200` đang bận cả 200 thread. Request thứ 201 đến trên một connection đã mở. Chuyện gì xảy ra?"
+  options:
+    - "Bị từ chối ngay với `503 Service Unavailable`"
+    - "Tomcat tạo thêm thread thứ 201 vượt giới hạn"
+    - "Chờ trong hàng đợi tới khi có thread rảnh, latency tăng"
+    - "Connection bị reset ngay lập tức"
+  answer: 2
+  why: "`maxThreads` giới hạn số request xử lý đồng thời, không phải số kết nối; request thứ 201 chờ thread rảnh. Từ chối hay timeout chỉ xảy ra khi vượt `maxConnections` và backlog cũng đầy."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]
+quiz:
+  question: "An `OrderPlaced` event must reach the email, inventory and analytics services, and each must process every event. How do you set this up in Kafka?"
+  options:
+    - "All three services share one `group.id`"
+    - "Create three partitions, one per service"
+    - "Each service uses its own `group.id`"
+    - "Send the event three times, each with a different key"
+  answer: 2
+  why: "Kafka is a queue within a group and pub/sub across groups: each group gets every event. With one shared group the three services split the partitions, so each event reaches only one service."
 ---
 
 ## Short answer

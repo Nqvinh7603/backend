@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [spring, transactional, code-review, ai-generated-code, archunit]
 posts: [duyet-code-ai-viet, orm-va-jpa-phan-2]
 related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-pr]
+quiz:
+  question: "AI moved the DB writes into a new `@Transactional` method and calls it via `this.saveAll(...)` in the same class. What happens on a failure midway?"
+  options:
+    - "It rolls back normally, because the annotation is still on that method"
+    - "Spring fails at startup because of the internal call to a `@Transactional` method"
+    - "Two nested transactions open, so it rolls back twice"
+    - "No transaction: calling via `this` bypasses the proxy, leaving partial writes"
+  answer: 3
+  why: "`@Transactional` works through a proxy; self-invocation goes straight to the object, so no transaction is opened. Spring raises no error, so you need a test that forces a midway failure and checks the rollback."
 ---
 
 ## Short answer

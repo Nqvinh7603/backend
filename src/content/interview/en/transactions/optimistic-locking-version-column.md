@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [optimistic-locking, version, jpa]
 posts: [optimistic-va-pessimistic-locking, dat-ve-may-bay-booking-ledger-lich-su]
 related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]
+quiz:
+  question: "A and B both read a row with `version = 7`. A writes first and succeeds. B runs `UPDATE ... SET version = 8 WHERE id = ? AND version = 7`. Result?"
+  options:
+    - "B waits for A to commit, then overwrites A"
+    - "0 rows affected, and JPA throws `OptimisticLockException`"
+    - "B succeeds and the version becomes 9"
+    - "The database reports a deadlock between A and B"
+  answer: 1
+  why: "A already bumped the version to 8, so B's `version = 7` condition matches no row; 0 rows means a conflict. Optimistic locking holds no lock between read and write, so there is no overwrite and no deadlock."
 ---
 
 ## Short answer

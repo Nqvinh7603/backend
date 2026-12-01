@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [jpa, specification, spring-data, filtering]
 posts: [phan-trang-va-loc-dong-jpa-specification, gio-hang-va-dat-hang-spring]
 related: [spring-data-pagination-pageable, slow-search-pagination-large-table, jpa-lazyinitializationexception-osiv]
+quiz:
+  question: "A product search screen has 5 optional filters that users toggle freely. Which way of declaring the query fits best?"
+  options:
+    - "One `findBy...` query method per filter combination"
+    - "One `Specification` per condition, `null` when unused, combined with `and`"
+    - "One `@Query` JPQL built by concatenating conditions from input"
+    - "One derived query with all 5 conditions, passing `null` to skip"
+  answer: 1
+  why: "`Specification` combines conditions at runtime, and `null` means skip. Query methods need 2^5 methods, concatenating JPQL invites injection, and a derived query treats `null` as `IS NULL`, not skip."
 ---
 
 ## Short answer

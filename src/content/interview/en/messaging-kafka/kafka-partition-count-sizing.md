@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partitions, capacity-planning]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-message-key-partitioning, kafka-consumer-lag-scaling, kafka-isr-high-watermark-durability]
+quiz:
+  question: "Target is 60 MB/s; one consumer handles 5 MB/s and one partition takes 10 MB/s of writes. What is the minimum partition count, before the growth factor?"
+  options:
+    - "6, based on one partition's capacity"
+    - "12, based on one consumer's capacity"
+    - "60, one partition per MB/s"
+    - "18, adding the two numbers 6 and 12"
+  answer: 1
+  why: "Take the larger of throughput / partition capacity (6) and throughput / consumer capacity (12), since each partition has only one consumer in a group. Then apply the growth factor."
 ---
 
 ## Short answer

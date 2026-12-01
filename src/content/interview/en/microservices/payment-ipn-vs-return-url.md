@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [payment, ipn, vnpay, security]
 posts: [tich-hop-cong-thanh-toan-vnpay, idempotency-kafka-va-ipn-thanh-toan]
 related: [webhook-handler-security-ordering, payment-reconciliation-late-ipn, kafka-dual-write-outbox]
+quiz:
+  question: "After paying, the browser comes back to the return URL with parameters saying success, but the IPN has not arrived. What should the backend do with the order?"
+  options:
+    - "Use it for display only; change the order when the signed IPN arrives"
+    - "Mark it paid right away, since the return URL comes from the gateway"
+    - "Mark it paid if the amount on the return URL matches the order"
+    - "Mark it paid and ignore the later IPN, since the result is already known"
+  answer: 0
+  why: "Return URL parameters pass through the browser, so they can be edited, and many users close the tab before coming back. The signed server-to-server IPN is the source of truth for updating the order."
 ---
 
 ## Short answer

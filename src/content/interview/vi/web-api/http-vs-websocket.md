@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [websocket, http, realtime]
 posts: [giao-tiep-realtime-va-message-broker, mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [realtime-push-websocket-sse, chat-websocket-vs-polling, http2-http3-vs-http1]
+quiz:
+  question: "Kết nối WebSocket được thiết lập thế nào?"
+  options:
+    - "Trình duyệt mở một kết nối UDP riêng song song với HTTP"
+    - "Server trả `200 OK` rồi đóng TCP, client mở kết nối WebSocket mới"
+    - "Client polling HTTP liên tục, trình duyệt gộp lại thành WebSocket"
+    - "Một request HTTP xin `Upgrade`, server trả `101 Switching Protocols`, rồi dùng tiếp TCP đó"
+  answer: 3
+  why: "WebSocket bắt đầu bằng handshake HTTP với `Upgrade`; sau `101`, chính kết nối TCP đó thành kênh hai chiều sống lâu. Không có kết nối mới hay UDP nào cả."
 ---
 
 ## Trả lời ngắn

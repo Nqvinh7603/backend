@@ -7,6 +7,15 @@ subtopic: time-data
 tags: [date-time, timezone, data-types]
 posts: [luu-ngay-gio-trong-database-va-json, json-ddl-online-kieu-du-lieu-va-view]
 related: [java-time-api-serialization-jackson, future-appointments-timezone-recurring]
+quiz:
+  question: "Cần lấy đơn tạo trong ngày 01/12 theo giờ Việt Nam từ cột `timestamptz` có index. Điều kiện nào đúng?"
+  options:
+    - "`created_at >= '2026-12-01 00:00+07' AND created_at < '2026-12-02 00:00+07'`"
+    - "`date(created_at) = '2026-12-01'`, vì kết quả không phụ thuộc timezone"
+    - "`date(created_at AT TIME ZONE 'UTC') = '2026-12-01'`, vì DB lưu UTC"
+    - "`created_at::text LIKE '2026-12-01%'` để vẫn dùng được index"
+  answer: 0
+  why: "Khoảng nửa mở có offset dùng được index và không phụ thuộc timezone session. `date(created_at)` phụ thuộc timezone session và mất index; ngày UTC thì lệch 7 giờ so với ngày Việt Nam."
 ---
 
 ## Trả lời ngắn

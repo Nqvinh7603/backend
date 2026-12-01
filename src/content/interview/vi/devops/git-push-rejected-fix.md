@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, push, force-with-lease]
 posts: [git, git-branching-merge-rebase]
 related: [git-clone-fetch-pull-rebase, git-merge-vs-rebase, git-reset-revert-reflog-undo]
+quiz:
+  question: "Push lên nhánh chung bị reject với `non-fast-forward`. Bước xử lý đúng là gì?"
+  options:
+    - "`git push --force`, vì remote đang giữ lịch sử cũ hơn"
+    - "Xoá nhánh local, clone lại repo rồi copy code sang"
+    - "Đổi tên nhánh local rồi push lên dưới tên mới"
+    - "`git pull --rebase`, chạy lại test, rồi push lại"
+  answer: 3
+  why: "Non-fast-forward nghĩa là remote đã có commit bạn chưa có; lấy về bằng `pull --rebase`, test lại rồi push. Force push lên nhánh chung xoá mất commit của người khác."
 ---
 
 ## Trả lời ngắn

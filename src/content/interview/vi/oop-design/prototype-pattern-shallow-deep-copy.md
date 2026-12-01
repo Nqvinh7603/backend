@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [design-pattern, creational, copy]
 posts: [tao-object-static-factory-builder-singleton]
 related: [java-clone-finalize-serialization, static-factory-vs-builder, java-immutable-class-design, spring-bean-scopes-singleton-thread-safety]
+quiz:
+  question: "Copy constructor `new Order(original)` chỉ copy tham chiếu tới list `items`. Sau đó gọi `copy.getItems().add(x)`. Điều gì xảy ra?"
+  options:
+    - "Chỉ `copy` có thêm `x`, vì đã dùng copy constructor"
+    - "Lỗi compile vì hai object không được dùng chung list"
+    - "`original` cũng thấy `x`, vì shallow copy dùng chung list"
+    - "Ném `ConcurrentModificationException` ngay khi `add`"
+  answer: 2
+  why: "Shallow copy dùng chung object con, nên sửa list qua bản này lộ sang bản kia. Copy constructor chỉ an toàn khi nó tự sao chép cả object con (deep copy) hoặc dùng object bất biến."
 ---
 
 ## Trả lời ngắn

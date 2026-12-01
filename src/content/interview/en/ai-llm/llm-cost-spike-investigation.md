@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [llm, cost, observability, incident]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regression-ci-gate-and-model-alias]
+quiz:
+  question: "The LLM bill grew 8× in a month and total tokens per endpoint do not reveal the culprit. Next investigation step?"
+  options:
+    - "Switch every feature to the cheapest model right away to cut cost"
+    - "Split tokens by feature, model, prompt version; check the per-request spread"
+    - "Open a ticket with the provider, since they must be billing incorrectly"
+    - "Turn off prompt caching, since caching increases billed tokens"
+  answer: 1
+  why: "Totals hide where things bloat; the per-request input token distribution by feature and prompt version exposes full history stuffing, RAG fetching too many chunks, or agents looping on tools. Blindly switching models does not fix the cause."
 ---
 
 ## Short answer

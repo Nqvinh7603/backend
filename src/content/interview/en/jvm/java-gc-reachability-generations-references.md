@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [gc, heap, reference]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runtime-memory-areas]
+quiz:
+  question: "Objects A and B point to each other, but nothing reachable from the GC roots leads to them. What does the GC do?"
+  options:
+    - "Keeps both, since each still has one reference pointing to it"
+    - "Collects both, because unreachable from GC roots means garbage"
+    - "Collects them only when `System.gc()` is called explicitly"
+    - "Collects them only if one of them is a `WeakReference`"
+  answer: 1
+  why: "Java does not count references; it traces from GC roots, and anything unreachable is garbage, cycles included. It is reference counting that gets stuck on cycles."
 ---
 
 ## Short answer

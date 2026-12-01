@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [explain, statistics, query-optimization]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [explain-vs-explain-analyze, why-index-not-used-sargable-query, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "`EXPLAIN ANALYZE` cho thấy một node ước 10 dòng nhưng thực tế 1 triệu, nên planner chọn nested loop. Sửa đúng hướng là gì?"
+  options:
+    - "`SET enable_nestloop = off` toàn cục để planner bỏ nested loop"
+    - "Thêm thật nhiều index để planner có nhiều lựa chọn hơn"
+    - "Sửa thống kê: `ANALYZE`, `CREATE STATISTICS` cho cột tương quan"
+    - "Tăng `work_mem` để nested loop chạy hoàn toàn trong bộ nhớ"
+  answer: 2
+  why: "Plan sai vì ước lượng sai, nên sửa gốc là thống kê. Tắt nested loop hay seqscan toàn cục chỉ ép planner, làm hỏng các truy vấn khác vốn đang chạy tốt."
 ---
 
 ## Trả lời ngắn

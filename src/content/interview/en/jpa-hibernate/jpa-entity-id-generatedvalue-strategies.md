@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [entity, primary-key, id-generation]
 posts: [orm-va-jpa, jpa-quan-he-va-persistence-context]
 related: [jpa-batch-insert-identity-generation, uuid-vs-auto-increment-primary-key, jpa-entity-equals-hashcode]
+quiz:
+  question: "A Hibernate 6 app on MySQL leaves `@GeneratedValue` at its default (`AUTO`). How are ids generated?"
+  options:
+    - "Through `AUTO_INCREMENT`, exactly like `IDENTITY`"
+    - "Through UUIDs generated on the Java side"
+    - "Through a `*_seq` table emulating a sequence, slow and contended"
+    - "Through MySQL's native sequences"
+  answer: 2
+  why: "MySQL has no sequences, so with `AUTO` Hibernate 6 emulates one with a `*_seq` table. To get `AUTO_INCREMENT` you must say `IDENTITY` explicitly."
 ---
 
 ## Short answer

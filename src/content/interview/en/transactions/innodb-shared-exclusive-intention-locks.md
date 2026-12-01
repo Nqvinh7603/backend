@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [innodb, locking, mysql]
 posts: [innodb-lock-va-data-locks]
 related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]
+quiz:
+  question: "InnoDB, REPEATABLE READ: A has run `SELECT ... FOR UPDATE` on row `id = 1` and not committed. B runs `SELECT * FROM t WHERE id = 1` (no locking). What happens to B?"
+  options:
+    - "B waits until A commits"
+    - "B fails immediately with a lock wait timeout"
+    - "B reads the value A is halfway through changing"
+    - "B reads at once from its MVCC snapshot, without waiting"
+  answer: 3
+  why: "A plain SELECT is a snapshot read through MVCC; it takes no lock, so the X lock does not block it (except under SERIALIZABLE). It also cannot see A's uncommitted changes, so it is not a dirty read."
 ---
 
 ## Short answer

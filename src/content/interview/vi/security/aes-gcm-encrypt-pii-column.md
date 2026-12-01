@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
+quiz:
+  question: "Mã hoá cột PII bằng AES-GCM, nhưng dùng một nonce cố định cho mọi dòng cho tiện. Hậu quả là gì?"
+  options:
+    - "Không sao, vì khoá vẫn được giữ bí mật trong KMS"
+    - "Chỉ chậm hơn, vì GCM phải tính lại tag mỗi lần"
+    - "Lặp nonce phá GCM: lộ thông tin bản rõ và giả mạo được tag"
+    - "Dữ liệu không giải mã lại được, vì GCM bắt nonce khác nhau"
+  answer: 2
+  why: "GCM dựa trên CTR: cùng khoá và cùng nonce cho cùng keystream, còn lộ cả khoá xác thực. Phải sinh nonce 12 byte ngẫu nhiên mới mỗi lần và lưu cạnh ciphertext; giữ khoá kỹ đến đâu cũng không bù được."
 ---
 
 ## Trả lời ngắn

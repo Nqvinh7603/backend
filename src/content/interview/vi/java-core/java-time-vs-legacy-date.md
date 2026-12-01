@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, java-time, immutability]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, java-immutable-class-design]
+quiz:
+  question: "Một `static final SimpleDateFormat` dùng chung cho mọi request. Rủi ro là gì?"
+  options:
+    - "Không rủi ro gì, vì field đã `final`"
+    - "Ra ngày sai khi chạy song song: nó mutable, không thread-safe"
+    - "Lỗi biên dịch khi dùng nó từ nhiều thread"
+    - "Chỉ chậm hơn, vì mọi method của nó đã `synchronized`"
+  answer: 1
+  why: "`final` chỉ khoá tham chiếu; `SimpleDateFormat` giữ state bên trong nên nhiều thread cùng dùng sẽ ra kết quả sai. `DateTimeFormatter` bất biến nên để `static final` an toàn."
 ---
 
 ## Trả lời ngắn

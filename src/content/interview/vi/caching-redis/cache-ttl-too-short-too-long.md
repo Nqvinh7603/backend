@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache, ttl, stale-data, stampede]
 posts: [cache-aside-va-invalidation, su-co-cache-avalanche-breakdown-penetration]
 related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invalidation-delete-vs-update, cache-aside-pattern]
+quiz:
+  question: "Đội đặt TTL 24 giờ cho giá sản phẩm và ghi DB thì xoá key. Một lần xoá thất bại. Hậu quả là gì?"
+  options:
+    - "Không sao, Redis tự phát hiện DB đổi và cập nhật key"
+    - "Redis báo lỗi khi đọc key đã cũ hơn DB"
+    - "DB quá tải vì TTL dài làm miss nhiều hơn"
+    - "Giá cũ có thể hiển thị tới 24 giờ, đến khi TTL hết hạn"
+  answer: 3
+  why: "TTL là lưới an toàn khi xoá chủ động thất bại; TTL càng dài thì dữ liệu cũ sống càng lâu. TTL dài không làm miss tăng, DB gánh tải là cái hại của TTL quá ngắn."
 ---
 
 ## Trả lời ngắn

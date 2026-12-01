@@ -24,7 +24,7 @@ export const NEXT_COOKIE = "sob_next";
 // Phỏng vấn mở một phần cho khách (01/12/2026, để máy tìm kiếm và người được chia sẻ link đọc được): mục lục, nhóm / chủ đề
 // và trang một câu hỏi (khách nhận bản xem trước: câu free chỉ có thẻ chốt, câu pro chỉ có tên câu; proxy.ts chọn bản).
 // Lướt nhanh, Ôn lại, Phỏng vấn thử, đáp án JSON và URL /locked, /preview gõ thẳng vẫn cần đăng nhập.
-export const INTERVIEW_MEMBER_PREFIXES = ["/interview/skim", "/interview/review", "/interview/mock", "/interview/answers"] as const;
+export const INTERVIEW_MEMBER_PREFIXES = ["/interview/skim", "/interview/quiz", "/interview/review", "/interview/mock", "/interview/answers"] as const;
 
 export function isGuestInterviewPath(path: string) {
   const parts = path.split("/").filter(Boolean);

@@ -7,6 +7,15 @@ subtopic: authorization
 tags: [idor, authorization, owasp]
 posts: [tan-cong-web-va-owasp-top-10, phan-quyen-rbac-sso-va-oauth2]
 related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, owasp-top-10-spring-boot]
+quiz:
+  question: "`GET /orders/{id}` yêu cầu đăng nhập rồi gọi `findById(id)`. User A đổi id thành đơn của user B và xem được. Cách sửa đúng là gì?"
+  options:
+    - "Đổi id sang UUID để không đoán được"
+    - "Ẩn link tới đơn của người khác trên UI"
+    - "Ràng buộc query theo owner: `findByIdAndOwnerId(id, userId)`"
+    - "Thêm kiểm tra role `USER` bằng `@PreAuthorize`"
+  answer: 2
+  why: "IDOR là thiếu kiểm tra object-level: endpoint kiểm được gọi API nhưng không kiểm bản ghi có phải của bạn. UUID hay ẩn UI chỉ làm khó đoán, không thay được kiểm quyền; kiểm role vẫn chỉ là function-level."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [dto, projection, jackson]
 posts: [jpa-anh-xa-e-learning-va-json, jpa-persistence-context-va-n-plus-1, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot, pet-project-api-va-trien-khai]
 related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, put-vs-patch-rest-api]
+quiz:
+  question: "Controller trả thẳng entity `User`, có field `passwordHash` và quan hệ hai chiều với `orders`. Chuyện gì có thể xảy ra?"
+  options:
+    - "Lộ `passwordHash` và lặp vô hạn khi Jackson serialize hai chiều"
+    - "Không sao: Jackson tự bỏ qua field nhạy cảm của entity"
+    - "Jackson chỉ serialize field `@Id`, phần còn lại bỏ qua"
+    - "Spring tự chuyển entity sang DTO trước khi trả về"
+  answer: 0
+  why: "Jackson serialize mọi getter, kể cả field nhạy cảm và quan hệ hai chiều (lặp vô hạn, N+1). Không có gì tự lọc; map sang DTO `record` để response là một hợp đồng riêng."
 ---
 
 ## Trả lời ngắn

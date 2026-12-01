@@ -7,6 +7,15 @@ subtopic: new-work
 tags: [onboarding, codebase, behavioral]
 posts: [mentoring-cho-senior-engineer, uoc-luong-va-chia-viec]
 related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimating-feature-work]
+quiz:
+  question: "Vào một dự án đang chạy, bạn kể cách làm quen codebase. Thứ tự nào page khuyên?"
+  options:
+    - "Đọc toàn bộ code từ đầu tới cuối trước khi sửa gì"
+    - "Nhận ngay một tính năng lớn để học nhanh nhất"
+    - "Bức tranh lớn, chạy local, lần theo một request, sửa bug nhỏ"
+    - "Đọc hết wiki và tài liệu cũ rồi mới chạy app"
+  answer: 2
+  why: "Thứ tự có chủ đích: bức tranh lớn, chạy local, lần theo một request, rồi một bug nhỏ có test đi hết review, CI, deploy. \"Em đọc code\" từ đầu tới cuối là câu trả lời yếu, không có thứ tự hay kết quả."
 ---
 
 ## Trả lời ngắn

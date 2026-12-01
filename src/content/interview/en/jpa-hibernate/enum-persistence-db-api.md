@@ -7,6 +7,15 @@ subtopic: setup-mapping
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]
 related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-method-vs-abstract-factory]
+quiz:
+  question: "The `status` column is stored with `EnumType.ORDINAL`. A developer inserts `PENDING` at the start of the `OrderStatus` enum. What happens to old data?"
+  options:
+    - "It silently changes meaning: old numbers now point to other constants"
+    - "Hibernate throws on read because the ordinal does not match"
+    - "Nothing, Hibernate stores the constant name alongside for checking"
+    - "Only new rows are affected; old rows keep their meaning"
+  answer: 0
+  why: "`ORDINAL` stores the constant's position; inserting a constant shifts every later position with no error. Storing a stable code via an `AttributeConverter` does not depend on order."
 ---
 
 ## Short answer

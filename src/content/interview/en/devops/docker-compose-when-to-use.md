@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, docker-compose, local-dev]
 posts: [docker-cho-spring-boot, test-spring-boot-slice-va-testcontainers]
 related: [docker-image-container-registry, container-vs-virtual-machine, kubernetes-pod-deployment-service]
+quiz:
+  question: "In compose, service `app` has `depends_on: [db]` but still fails to connect to the DB on startup. Why, and how do you fix it?"
+  options:
+    - "`depends_on` is ignored if the services are on different networks; add a shared one"
+    - "`depends_on` only orders startup; add a healthcheck and `service_healthy`"
+    - "Compose starts everything in parallel regardless of `depends_on`; start each by hand"
+    - "The app must call the DB at `localhost:5432` instead of the service name `db`"
+  answer: 1
+  why: "`depends_on` only ensures the db container is started first, not that Postgres is ready for connections; add a healthcheck to db and `condition: service_healthy`. `localhost` inside a container is the app itself, not db."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, availability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [littles-law-capacity-estimation, estimation-to-design-decisions, design-url-shortener]
+quiz:
+  question: "A system gets 5 million requests per day. Roughly what is the average QPS?"
+  options:
+    - "About 5,000 QPS"
+    - "About 500 QPS"
+    - "About 60 QPS"
+    - "About 5 QPS"
+  answer: 2
+  why: "A day is about 86,400 ≈ 10⁵ seconds, so 5 × 10⁶ / 10⁵ ≈ 50, about 58 QPS more precisely. Getting 500 or 5,000 means dividing by the wrong number of seconds per day."
 ---
 
 ## Short answer

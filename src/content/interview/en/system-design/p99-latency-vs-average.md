@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [performance, latency, observability]
 posts: [nguyen-tac-scalability-performance-availability, performance-test-load-stress-soak]
 related: [slow-service-optimization-order, littles-law-capacity-estimation]
+quiz:
+  question: "Two instances report p99 of 100 ms and 300 ms and get different request volumes. How do you get the service-wide p99?"
+  options:
+    - "Average them: (100 + 300) / 2 = 200 ms"
+    - "Take the larger one, 300 ms, as the worst case"
+    - "Merge both instances' histograms, then compute the percentile"
+    - "Add them up: 400 ms for the whole service"
+  answer: 2
+  why: "Percentiles cannot be added or averaged; merge the underlying distributions (histograms) and recompute. Averaging is the most common mistake and yields a number that matches no real request."
 ---
 
 ## Short answer

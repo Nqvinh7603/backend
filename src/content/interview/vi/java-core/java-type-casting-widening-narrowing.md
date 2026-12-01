@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [types, casting]
 posts: [bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]
 related: [java-primitive-types-and-default-values, java-integer-overflow, java-arithmetic-operators-pitfalls]
+quiz:
+  question: "`short s = 1;` rồi viết `s = s + 1;` và `s += 1;`. Dòng nào biên dịch được?"
+  options:
+    - "Cả hai, vì `1` vừa với kiểu `short`"
+    - "Cả hai đều lỗi, vì không cộng `int` vào `short` được"
+    - "Chỉ `s += 1`, vì `+=` có sẵn phép ép `(short)`"
+    - "Chỉ `s = s + 1`, còn `s += 1` báo mất dữ liệu"
+  answer: 2
+  why: "Trong biểu thức, `byte`/`short`/`char` được nâng lên `int`, nên gán `int` về `short` phải ép tường minh. Compound assignment như `+=` tự chèn phép ép thu hẹp."
 ---
 
 ## Trả lời ngắn

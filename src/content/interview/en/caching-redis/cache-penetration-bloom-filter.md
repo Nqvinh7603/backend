@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [cache-penetration, bloom-filter]
 posts: [su-co-cache-avalanche-breakdown-penetration, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-avalanche-breakdown, redis-distributed-rate-limiter]
+quiz:
+  question: "A Bloom filter holds every product id. A request asks for id 42 and the filter answers maybe present. What is the right conclusion?"
+  options:
+    - "Id 42 is definitely in the DB, return it without asking the cache"
+    - "Id 42 is definitely absent, return 404 right away"
+    - "It may be a false positive, so still check the cache and then the DB"
+    - "The filter is broken, since a Bloom filter only answers definitely yes or no"
+  answer: 2
+  why: "A Bloom filter is only certain when it says no; a maybe can be a false positive, so the request still goes through the cache and the DB. It blocks made-up ids, but cannot replace the DB lookup."
 ---
 
 ## Short answer

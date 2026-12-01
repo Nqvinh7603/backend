@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]
 related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-usage]
+quiz:
+  question: "Một commit lỗi đã push lên `main` và đồng đội đã pull về. Hoàn tác thế nào?"
+  options:
+    - "`git revert <commit>` để tạo commit mới đảo ngược thay đổi"
+    - "`git reset --hard HEAD~1` rồi `push --force` lên `main`"
+    - "`git commit --amend` để sửa lại commit đó rồi push"
+    - "`git reflog` để xoá commit đó khỏi lịch sử trên remote"
+  answer: 0
+  why: "Revert thêm một commit đảo ngược, không viết lại lịch sử nên an toàn cho nhánh chung. Reset và amend viết lại lịch sử, chỉ dùng cho commit chưa push; reflog chỉ là nhật ký ở local."
 ---
 
 ## Trả lời ngắn

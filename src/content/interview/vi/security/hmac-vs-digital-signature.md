@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]
 related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-rotation]
+quiz:
+  question: "Webhook gửi kèm `sha256(secret + body)` để bên nhận kiểm tra. Vấn đề là gì và nên dùng gì?"
+  options:
+    - "Không vấn đề, SHA-256 đủ mạnh nên ghép secret là an toàn"
+    - "Tự chế dễ dính length extension; dùng HMAC chuẩn, so constant-time"
+    - "Nên đổi sang MD5 để nhanh hơn với body lớn"
+    - "Chỉ cần HTTPS là đủ, có thể bỏ chữ ký đi"
+  answer: 1
+  why: "`sha256(secret + message)` dính length extension attack: biết hash là nối thêm dữ liệu được mà không cần secret. HMAC miễn nhiễm; HTTPS chỉ bảo vệ đường truyền, không bảo vệ chính thông điệp."
 ---
 
 ## Trả lời ngắn

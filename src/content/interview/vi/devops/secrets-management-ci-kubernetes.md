@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [security, secrets, ci-cd, kubernetes]
 posts: [ci-cd-pipeline-cho-backend, kubernetes-cho-backend-dev, git]
 related: [ci-cd-pipeline-stages-spring-boot]
+quiz:
+  question: "Lỡ push một API key thật lên `main`. Việc đầu tiên cần làm là gì?"
+  options:
+    - "Viết lại lịch sử Git để xoá key rồi force push"
+    - "Xoá file chứa key trong một commit mới là đủ"
+    - "Chuyển repo sang private để không ai xem được"
+    - "Thu hồi và xoay vòng key ngay, rồi kiểm log truy cập"
+  answer: 3
+  why: "Key đã lên Git phải coi như đã lộ (bản clone, fork, cache vẫn giữ), nên thu hồi trước rồi mới dọn lịch sử. Xoá file hay viết lại lịch sử không làm key hết hiệu lực."
 ---
 
 ## Trả lời ngắn

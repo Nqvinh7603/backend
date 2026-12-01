@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [rate-limiting, redis, system-design]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]
+quiz:
+  question: "Hai gateway cùng `GET rl:key` thấy còn 1 token, rồi mỗi gateway `SET` lại số token đã trừ 1. Cách sửa đúng là gì?"
+  options:
+    - "Dùng pipeline để gửi `GET` và `SET` trong một round-trip"
+    - "Gộp đọc, kiểm tra và trừ vào một Lua script atomic"
+    - "Đọc từ replica để giảm tải cho master"
+    - "Tăng timeout Redis để hai lệnh không chạy chồng nhau"
+  answer: 1
+  why: "Lua chạy atomic trên server nên không lệnh nào xen giữa đọc và ghi. Pipeline chỉ giảm round-trip, lệnh của client khác vẫn chen vào được giữa `GET` và `SET`."
 ---
 
 ## Trả lời ngắn

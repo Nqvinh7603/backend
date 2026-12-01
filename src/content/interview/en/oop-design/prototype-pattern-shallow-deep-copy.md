@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [design-pattern, creational, copy]
 posts: [tao-object-static-factory-builder-singleton]
 related: [java-clone-finalize-serialization, static-factory-vs-builder, java-immutable-class-design, spring-bean-scopes-singleton-thread-safety]
+quiz:
+  question: "Copy constructor `new Order(original)` copies only the reference to the `items` list. Then `copy.getItems().add(x)` is called. What happens?"
+  options:
+    - "Only `copy` gets `x`, because a copy constructor was used"
+    - "Compile error, because two objects cannot share a list"
+    - "`original` also sees `x`, because a shallow copy shares the list"
+    - "`ConcurrentModificationException` is thrown on `add`"
+  answer: 2
+  why: "A shallow copy shares child objects, so changing the list through one copy shows up in the other. A copy constructor is safe only if it copies the children too (deep copy) or uses immutable objects."
 ---
 
 ## Short answer

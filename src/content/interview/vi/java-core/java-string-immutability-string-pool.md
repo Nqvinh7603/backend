@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [string, immutability, memory]
 posts: [wrapper-bigdecimal-va-string]
 related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals, java-immutable-class-design]
+quiz:
+  question: "Lần đầu chạy `new String(\"abc\")` (literal `abc` chưa có trong pool), bao nhiêu object `String` được tạo?"
+  options:
+    - "2: literal `abc` trong pool và một object mới trên heap"
+    - "1: chỉ object mới trên heap"
+    - "1: chỉ literal trong pool, vì `new` dùng lại nó"
+    - "0: compiler tối ưu thành literal"
+  answer: 0
+  why: "Lần đầu, literal được đưa vào pool và `new` luôn tạo thêm một object riêng trên heap. Các lần sau literal đã có sẵn, nên mỗi lần chỉ tạo thêm một object."
 ---
 
 ## Trả lời ngắn

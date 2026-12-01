@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [heap, priority-queue, top-k]
 posts: [cay-va-heap-cho-phong-van, thuat-toan-co-ban-phan-2]
 related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external-sort-large-file]
+quiz:
+  question: "You need the 100 largest numbers from a stream of 1 billion, with limited memory. Which approach is right?"
+  options:
+    - "Sort the whole stream and take the last 100"
+    - "A max-heap holding all 1 billion numbers, then `poll` 100 times"
+    - "A `HashSet` of 100 numbers, finding the smallest in O(1)"
+    - "A min-heap of size 100; replace the top when a new number is larger"
+  answer: 3
+  why: "A min-heap of K items keeps the K largest seen so far, in O(n log K) time and O(K) memory. A max-heap of everything needs O(n) memory, and a `HashSet` has no order, so it cannot quickly find the smallest to replace."
 ---
 
 ## Short answer

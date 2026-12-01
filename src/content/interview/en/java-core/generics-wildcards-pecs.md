@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, wildcard, pecs]
 posts: [generics-trong-java]
 related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitations]
+quiz:
+  question: "A method must **add** `Integer`s to a list and accept both `List<Number>` and `List<Object>`. How should the parameter be declared?"
+  options:
+    - "`List<? extends Number>`"
+    - "`List<Number>`"
+    - "`List<?>`"
+    - "`List<? super Integer>`"
+  answer: 3
+  why: "Writing into it makes it a consumer, so use `? super T` (PECS). `? extends Number` is read-only for adding, and `List<Number>` rejects `List<Object>` because generics are invariant."
 ---
 
 ## Short answer

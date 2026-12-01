@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]
+quiz:
+  question: "The refresh token sits in an `HttpOnly; Secure` cookie. The page has an XSS hole. What can the attacker do?"
+  options:
+    - "Nothing, since `HttpOnly` fully blocks XSS"
+    - "Not read the cookie, but send requests as the user"
+    - "Read the cookie via `document.cookie` and send it out"
+    - "Read the cookie only when the page runs over plain HTTP"
+  answer: 1
+  why: "`HttpOnly` only stops JS from reading the cookie; the script can still call APIs from the page and the browser attaches the cookie. It prevents token theft, not XSS."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]
 related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, kubernetes-pod-deployment-service]
+quiz:
+  question: "App Spring Boot giữ session người dùng trong bộ nhớ pod. Scale lên 3 pod thì người dùng bị đăng xuất ngẫu nhiên. Theo 12-Factor, sửa thế nào?"
+  options:
+    - "Build image riêng cho từng pod với cấu hình session khác nhau"
+    - "Ghi session ra file trong container để pod nào cũng đọc được"
+    - "Đưa session ra ngoài (Redis hoặc JWT) để process không trạng thái"
+    - "Giữ một pod duy nhất, vì 12-Factor không cho scale ngang"
+  answer: 2
+  why: "Process không trạng thái để session ở Redis hoặc JWT, nên pod nào cũng xử lý được mọi request. File trong container chỉ nằm ở đúng pod đó và mất khi pod chết."
 ---
 
 ## Trả lời ngắn

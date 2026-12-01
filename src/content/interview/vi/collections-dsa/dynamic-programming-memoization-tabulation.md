@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [dynamic-programming, recursion]
 posts: [do-thi-va-quy-hoach-dong, bai-tap-de-quy-va-sap-xep, de-quy-va-tim-kiem-nhi-phan]
 related: [recursion-base-case-stack-overflow, big-o-complexity]
+quiz:
+  question: "Fibonacci đệ quy thuần `fib(n-1) + fib(n-2)` chạy O(2ⁿ). Thêm cache theo `n` (memoization) thì thành bao nhiêu?"
+  options:
+    - "O(n), vì mỗi `fib(k)` chỉ được tính một lần rồi dùng lại"
+    - "Vẫn O(2ⁿ), vì mỗi lời gọi vẫn rẽ ra hai nhánh đệ quy"
+    - "O(log n), vì cache chia đôi số lời gọi ở mỗi tầng"
+    - "O(n²), vì mỗi lần tra cache phải duyệt qua O(n) phần tử"
+  answer: 0
+  why: "Memoization biến bài con chồng lấn thành tra cache O(1), nên chỉ còn n bài con khác nhau. Đệ quy vẫn gọi hai nhánh, nhưng nhánh thứ hai trúng cache ngay."
 ---
 
 ## Trả lời ngắn

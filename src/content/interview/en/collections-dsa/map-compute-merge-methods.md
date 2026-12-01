@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, map, java8]
 posts: [java-collections-list-set-map]
 related: [hashmap-internals, concurrenthashmap-internals]
+quiz:
+  question: "How does `map.putIfAbsent(k, new ArrayList<>())` differ from `map.computeIfAbsent(k, x -> new ArrayList<>())`?"
+  options:
+    - "No difference; they are two ways to write the same thing"
+    - "`putIfAbsent` returns the new list, `computeIfAbsent` always returns `null`"
+    - "`computeIfAbsent` creates a new list even when the key exists"
+    - "`putIfAbsent` always creates a list; `computeIfAbsent` only when the key is missing"
+  answer: 3
+  why: "The argument to `putIfAbsent` is evaluated before the call, so the list is always created; `computeIfAbsent` calls the function only when the key is missing. It also returns the current value, so a multimap fits in one line."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [acid, cap, consistency, distributed-db]
 posts: [chon-database-sql-nosql-newsql]
 related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, database-failover-backup-pitr, cap-theorem-in-system-design]
+quiz:
+  question: "In the CAP theorem, what does C (consistency) mean?"
+  options:
+    - "The same as ACID's C: data always satisfies every constraint and business rule"
+    - "Linearizability: every read sees the latest write as if there were a single copy"
+    - "Concurrency: the system runs many transactions in parallel safely"
+    - "Capacity: the system scales out when new nodes are added"
+  answer: 1
+  why: "CAP's C is linearizability across replicas, unlike ACID's C (keeping constraints and business invariants). Confusing the two Cs is a common mistake when discussing CAP."
 ---
 
 ## Short answer

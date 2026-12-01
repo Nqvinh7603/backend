@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [file-upload, multipart, security, spring-mvc]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, owasp-top-10-spring-boot]
+quiz:
+  question: "Người dùng upload file tên `../../etc/cron.d/job.png`. Cách lưu an toàn là gì?"
+  options:
+    - "Giữ nguyên tên nhưng kiểm đuôi file phải là `.png`"
+    - "Tự sinh tên file (UUID) và kiểm magic bytes của nội dung"
+    - "Lưu theo tên client vì `MultipartFile` đã tự làm sạch đường dẫn"
+    - "Chỉ cần chặn file lớn hơn `max-file-size` là đủ"
+  answer: 1
+  why: "Tên từ client có thể chứa `../` để ghi ra ngoài thư mục, và đuôi file nói dối được. Hãy tự sinh tên và kiểm magic bytes; `MultipartFile` không tự làm sạch tên."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: performance-tests
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]
 related: [load-stress-soak-test-types, p99-latency-vs-average]
+quiz:
+  question: "Throughput đứng ở 800 req/s, latency 50 ms, CPU 40%; mỗi request giữ một connection DB suốt thời gian xử lý, pool có 40 connection. Kết luận nào hợp lý?"
+  options:
+    - "CPU còn dư nên tăng thread cho server là throughput tăng"
+    - "800 × 0,05 = 40 request đồng thời = pool DB: pool là nút thắt"
+    - "Bộ tạo tải quá mạnh nên các số đo này không đáng tin"
+    - "Latency 50 ms là quá cao, cần cấp thêm CPU cho service"
+  answer: 1
+  why: "Theo định luật Little, request đồng thời = 800 × 0,05 s = 40, khớp kích thước pool, nên request đang xếp hàng chờ connection. CPU thấp nghĩa là đang chờ chứ không phải đang tính; thêm thread chỉ làm hàng dài hơn."
 ---
 
 ## Trả lời ngắn

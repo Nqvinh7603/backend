@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http, caching, performance]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]
+quiz:
+  question: "Response có header `Cache-Control: no-cache`. Browser được làm gì với nó?"
+  options:
+    - "Không được lưu ở bất kỳ đâu"
+    - "Được lưu, nhưng phải revalidate với server trước mỗi lần dùng"
+    - "Chỉ browser được lưu, CDN thì không"
+    - "Được lưu và dùng lại tự do tới khi hết `max-age`"
+  answer: 1
+  why: "`no-cache` vẫn cho lưu nhưng bắt hỏi lại server (ví dụ bằng ETag, được `304` nếu chưa đổi). Cấm lưu hoàn toàn là `no-store`; chỉ browser được lưu là `private`."
 ---
 
 ## Trả lời ngắn

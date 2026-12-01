@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, troubleshooting, explain]
 posts: [database-phan-3, sql-chay-the-nao-va-execution-plan]
 related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fast-in-psql-slow-in-java]
+quiz:
+  question: "An API suddenly gets slow. What is the most sensible first step for the SQL side?"
+  options:
+    - "Add an index on every `WHERE` column of the related queries"
+    - "Check a trace to confirm the time is in the DB, not the pool or the code"
+    - "Increase the connection pool size and keep watching"
+    - "Run `VACUUM FULL` on every table the API reads"
+  answer: 1
+  why: "Trace first to learn whether the time is in the DB, waiting on the pool, or in code; then check for N+1 and read `EXPLAIN (ANALYZE, BUFFERS)`. Adding indexes or growing the pool before knowing the cause is guessing and can make things worse."
 ---
 
 ## Short answer

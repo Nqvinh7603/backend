@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, docker-compose, local-dev]
 posts: [docker-cho-spring-boot, test-spring-boot-slice-va-testcontainers]
 related: [docker-image-container-registry, container-vs-virtual-machine, kubernetes-pod-deployment-service]
+quiz:
+  question: "Trong compose, service `app` có `depends_on: [db]` nhưng vẫn lỗi kết nối DB lúc khởi động. Vì sao, sửa thế nào?"
+  options:
+    - "`depends_on` bị bỏ qua nếu hai service khác network; thêm network chung"
+    - "`depends_on` chỉ lo thứ tự khởi động; thêm healthcheck và `service_healthy`"
+    - "Compose khởi động song song bất chấp `depends_on`; phải chạy tay từng cái"
+    - "App phải gọi DB bằng `localhost:5432` thay vì tên service `db`"
+  answer: 1
+  why: "`depends_on` chỉ đảm bảo container db được start trước, không đợi Postgres sẵn sàng nhận kết nối; cần healthcheck cho db và `condition: service_healthy`. `localhost` trong container là chính app, không phải db."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, stack, queue]
 posts: [cau-truc-du-lieu, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-dfs-bfs-bst]
+quiz:
+  question: "Cần một stack trong code Java mới, chỉ dùng trong một thread. Chọn gì?"
+  options:
+    - "`java.util.Stack`, vì tên đúng với mục đích"
+    - "`LinkedList`, vì thêm/xoá đầu O(1) và nhẹ nhất"
+    - "`PriorityQueue`, vì phần tử mới luôn nằm ở đầu"
+    - "`ArrayDeque` với `push`/`pop`, dựa trên mảng vòng"
+  answer: 3
+  why: "`ArrayDeque` nhanh nhờ mảng vòng và không khoá. `Stack` kế thừa `Vector` nên mọi method đều `synchronized`, còn `LinkedList` tốn một node cho mỗi phần tử."
 ---
 
 ## Trả lời ngắn

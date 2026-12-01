@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]
 related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-hashmap-treeset]
+quiz:
+  question: "`new HashMap<>()` có capacity mặc định 16, load factor 0,75. Table được resize khi nào?"
+  options:
+    - "Khi có va chạm đầu tiên giữa hai key"
+    - "Khi đủ 16 entry, tức table đã đầy"
+    - "Khi số entry vượt 12, tức lúc thêm entry thứ 13"
+    - "Không bao giờ; va chạm chỉ nối thêm vào list"
+  answer: 2
+  why: "Ngưỡng là 0,75 × 16 = 12; thêm entry thứ 13 thì table gấp đôi lên 32. Table không chờ đầy hẳn mới giãn, để giữ các bucket ngắn."
 ---
 
 ## Trả lời ngắn

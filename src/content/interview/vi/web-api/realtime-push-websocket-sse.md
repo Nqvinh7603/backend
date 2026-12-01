@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
+quiz:
+  question: "Trang tỉ số trực tiếp: server đẩy cập nhật một chiều tới người xem, client không gửi gì lên. Chọn gì đơn giản nhất?"
+  options:
+    - "WebSocket, vì chỉ WebSocket cho server chủ động đẩy dữ liệu"
+    - "Polling mỗi 100 ms để gần realtime nhất có thể"
+    - "Một lời gọi gRPC unary từ browser cho mỗi lần cập nhật"
+    - "SSE: HTTP thuần, tự reconnect với `Last-Event-ID`"
+  answer: 3
+  why: "Chỉ cần đẩy một chiều thì SSE đủ: chạy trên HTTP thường, trình duyệt tự nối lại và nhận tiếp từ `Last-Event-ID`. WebSocket để dành khi client cũng gửi liên tục."
 ---
 
 ## Trả lời ngắn

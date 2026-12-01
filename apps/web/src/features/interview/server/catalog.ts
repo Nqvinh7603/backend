@@ -10,7 +10,7 @@ import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { QuestionCard } from "../deck";
 import { INTERVIEW_GROUPS, topicRank } from "../groups";
-import { compareQuestions, isLevel, splitSections, type QuestionLevel } from "./parse";
+import { compareQuestions, isLevel, parseQuiz, splitSections, type QuestionLevel, type Quiz } from "./parse";
 
 // Bộ câu hỏi phỏng vấn riêng, không rút từ bài viết: src/content/interview/<vi|en>/<chủ đề>/<slug>.md,
 // mỗi chủ đề có _index.md (tên, mô tả, thứ tự). Hai tầng: Chủ đề → Câu hỏi, mỗi câu một URL /interview/<chủ đề>/<slug>/.
@@ -25,7 +25,7 @@ export type QuestionBrief = { id: string; slug: string; title: string; level: Qu
 export type Subtopic = { id: string; title: string; description: string };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
 export type CatalogTopic = TopicSummary & { subtopics: Subtopic[]; questions: QuestionBrief[] };
-type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string };
+type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string; quiz: Quiz | null };
 type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; subtopics: Subtopic[]; questions: FullQuestion[] };
 
 // Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
@@ -71,6 +71,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
               posts: Array.isArray(data.posts) ? data.posts.map(String) : [],
               related: Array.isArray(data.related) ? data.related.map(String) : [],
               markdown: content,
+              quiz: parseQuiz(data.quiz),
             };
           }),
       );
@@ -192,7 +193,8 @@ export async function interviewTotal(locale: Locale): Promise<number> {
   return (await visibleTopics(locale)).reduce((sum, topic) => sum + topic.questions.length, 0);
 }
 
-export type RenderedAnswer = { short: string; details: string; tips: string };
+// quiz: câu trắc nghiệm (tab Trắc nghiệm) đi cùng đáp án, nên câu pro vẫn chỉ tới được tay Pro qua cùng cổng.
+export type RenderedAnswer = { short: string; details: string; tips: string; quiz?: Quiz };
 
 export async function renderAnswer(markdown: string): Promise<RenderedAnswer> {
   const sections = splitSections(markdown);
@@ -267,7 +269,7 @@ export async function getTopicAnswers(locale: Locale, topicId: string): Promise<
   const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
   if (!topic) return {};
   const free = topic.questions.filter((question) => question.access === "free");
-  return Object.fromEntries(await Promise.all(free.map(async (question) => [question.id, await renderAnswer(question.markdown)] as const)));
+  return Object.fromEntries(await Promise.all(free.map(async (question) => [question.id, withQuiz(await renderAnswer(question.markdown), question.quiz)] as const)));
 }
 
 // Đáp án đầy đủ của một câu: route /interview/answers/<chủ đề>/<slug>/, proxy chỉ cho Pro với câu pro.
@@ -275,7 +277,11 @@ export async function getQuestionAnswer(locale: Locale, topicId: string, questio
   "use cache";
   cacheLife("max");
   const question = (await visibleTopics(locale)).find((item) => item.id === topicId)?.questions.find((item) => item.slug === questionSlug);
-  return question && renderAnswer(question.markdown);
+  return question && withQuiz(await renderAnswer(question.markdown), question.quiz);
+}
+
+function withQuiz(answer: RenderedAnswer, quiz: Quiz | null): RenderedAnswer {
+  return quiz ? { ...answer, quiz } : answer;
 }
 
 export type QuestionLockedData = Omit<QuestionPageData, "answer" | "minutes" | "related" | "posts">;

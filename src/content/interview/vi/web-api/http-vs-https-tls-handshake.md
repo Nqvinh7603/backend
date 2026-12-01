@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [https, tls, security]
 posts: [web-va-rest-api, mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [what-happens-when-calling-https-url, l4-vs-l7-load-balancer]
+quiz:
+  question: "Với TLS 1.3, chi phí chính của HTTPS so với HTTP nằm ở đâu?"
+  options:
+    - "Mã hoá bất đối xứng cho từng request, nên mỗi request chậm gấp đôi"
+    - "Mã hoá từng byte dữ liệu, vì việc đó ngốn nhiều CPU"
+    - "Handshake 1 RTT lúc mở kết nối; mã hoá đối xứng sau đó rất rẻ"
+    - "Handshake 3 RTT cho mỗi request, kể cả khi dùng keep-alive"
+  answer: 2
+  why: "Sau handshake, dữ liệu dùng khoá phiên đối xứng, CPU hiện đại mã hoá gần như miễn phí. Chi phí nằm ở handshake, nên giữ kết nối (keep-alive, pool) để chỉ trả một lần."
 ---
 
 ## Trả lời ngắn

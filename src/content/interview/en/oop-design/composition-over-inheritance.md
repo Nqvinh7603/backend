@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, composition, inheritance]
 posts: [ke-thua-dong-goi-va-da-hinh, template-method-va-composition, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-pillars-java]
+quiz:
+  question: "`CountingSet extends HashSet` overrides `add` and `addAll` to count; `HashSet.addAll` calls `add` internally, so adding 3 items counts 6. What problem is this?"
+  options:
+    - "An ISP violation because `Set` has too many methods"
+    - "A polymorphism bug: the parent cannot call the child's override"
+    - "The diamond problem because `HashSet` implements several interfaces"
+    - "Fragile base class: the subclass relies on the parent's implementation details"
+  answer: 3
+  why: "The subclass depends on `addAll` calling `add`, a detail that was never promised. Polymorphism works fine, which is exactly why it double counts; fix it with a wrapper holding a `Set`."
 ---
 
 ## Short answer

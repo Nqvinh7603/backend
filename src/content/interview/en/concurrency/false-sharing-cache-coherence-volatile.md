@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [cpu-cache, volatile, memory-model, performance]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile-happens-before]
+quiz:
+  question: "Two threads each increment only their own `long` field, but the two fields sit next to each other in one object. The benchmark is unexpectedly slow. Most likely cause?"
+  options:
+    - "A race condition: the threads overwrite each other's values"
+    - "Missing `volatile`, so the JIT keeps the fields in registers"
+    - "The threads contend for the monitor of the owning object"
+    - "False sharing: both fields share one 64-byte cache line"
+  answer: 3
+  why: "The variables are different but share a cache line, so every write bounces the line between cores. There is no race since each thread writes its own field, and no lock is involved; fix with padding, `@Contended` or `LongAdder`."
 ---
 
 ## Short answer

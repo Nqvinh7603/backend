@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]
+quiz:
+  question: "Trong `WITH RECURSIVE`, mỗi vòng phần đệ quy JOIN với gì, và khi nào dừng?"
+  options:
+    - "Với toàn bộ kết quả tích luỹ; dừng khi chạm giới hạn độ sâu"
+    - "Với bảng gốc từ đầu mỗi vòng; dừng khi đã quét hết bảng"
+    - "Với các dòng mới của vòng trước; dừng khi vòng đó không ra dòng nào"
+    - "Với dòng anchor ở mọi vòng; dừng khi gặp `parent_id` là NULL"
+  answer: 2
+  why: "Anchor chạy một lần, phần đệ quy chỉ lặp trên các dòng mới sinh ra ở vòng trước, hết dòng mới thì dừng. Vì vậy dữ liệu có vòng lặp có thể chạy mãi, cần chống lặp và giới hạn độ sâu."
 ---
 
 ## Trả lời ngắn

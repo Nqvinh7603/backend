@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [error-handling, controller-advice, validation]
 posts: [xu-ly-loi-spring-boot]
 related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "Advice có handler cho `RuntimeException` và cho `OrderNotFoundException extends RuntimeException`. Khi ném `OrderNotFoundException`, handler nào chạy?"
+  options:
+    - "Handler được khai báo trước trong file"
+    - "Handler `RuntimeException`, vì nó tổng quát hơn"
+    - "Handler `OrderNotFoundException`, vì kiểu gần nhất thắng"
+    - "Cả hai handler chạy lần lượt"
+  answer: 2
+  why: "Spring chọn handler có kiểu exception gần nhất trong cây kế thừa, không theo thứ tự khai báo. Mỗi exception chỉ được một handler xử lý."
 ---
 
 ## Trả lời ngắn

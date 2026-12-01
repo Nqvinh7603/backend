@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-references, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "On Java 17, `static List<User> cache = new ArrayList<>();`: where do the static variable and the list live?"
+  options:
+    - "In PermGen, the area reserved for statics"
+    - "In metaspace, next to the class metadata"
+    - "Both on the heap; the static field sits with the `Class` object"
+    - "On the stack of the thread that loaded the class, like locals"
+  answer: 2
+  why: "Since Java 7 static fields live on the heap (with the `Class` object); metaspace only holds class metadata. PermGen has been gone since Java 8."
 ---
 
 ## Short answer

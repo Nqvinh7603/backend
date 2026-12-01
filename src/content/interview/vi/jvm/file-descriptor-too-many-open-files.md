@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [file-descriptor, linux, troubleshooting]
 posts: [io-model-epoll-va-file-descriptor]
 related: [tomcat-threads-connections-limits, io-models-blocking-epoll-virtual-threads]
+quiz:
+  question: "Service báo \"Too many open files\", `ss` thấy hàng nghìn socket ở `CLOSE_WAIT`. Kết luận nào đúng?"
+  options:
+    - "Phía bên kia quên đóng kết nối; tăng `ulimit -n` là xong"
+    - "Phía mình nhận FIN mà chưa `close()` socket: rò rỉ trong code"
+    - "Kernel hết port ephemeral; mở rộng dải port là đủ để hết lỗi"
+    - "Do GC chạy chậm; tăng heap để socket được thu nhanh hơn"
+  answer: 1
+  why: "`CLOSE_WAIT` nghĩa là đầu kia đã đóng còn ứng dụng mình chưa gọi `close()`, nên fd bị giữ mãi. Tăng `ulimit` chỉ giảm triệu chứng; sửa gốc bằng try-with-resources, đóng response."
 ---
 
 ## Trả lời ngắn

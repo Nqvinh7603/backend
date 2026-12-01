@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [load-balancer, health-check, sticky-session]
 posts: [nguyen-tac-scalability-performance-availability, reverse-proxy-nginx-routing]
 related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eureka-vs-kubernetes]
+quiz:
+  question: "Request có thời gian xử lý rất khác nhau, từ vài ms tới vài giây. Thuật toán chia tải nào hợp hơn round robin?"
+  options:
+    - "Hash theo IP để mỗi client dính một server"
+    - "Round robin kèm sticky session theo cookie"
+    - "Least connections: gửi tới server đang ít kết nối nhất"
+    - "Luôn gửi tới server đầu tiên còn khoẻ trong danh sách"
+  answer: 2
+  why: "Round robin chia đều số request chứ không chia đều tải, nên server dính request dài bị dồn. Least connections nhìn số request đang mở; hash và sticky chỉ để dính client vào một máy."
 ---
 
 ## Trả lời ngắn

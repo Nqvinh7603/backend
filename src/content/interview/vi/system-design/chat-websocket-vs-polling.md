@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]
 related: [design-chat-system-discord, http-vs-websocket]
+quiz:
+  question: "Mạng chập chờn, client chat gửi lại một tin vì chưa nhận ack. Làm sao để tin không hiện hai lần?"
+  options:
+    - "Server so nội dung tin, trùng chữ thì bỏ qua"
+    - "Client gắn `client_message_id`, server dedup theo id đó"
+    - "Chuyển từ WebSocket sang polling để khỏi phải gửi lại"
+    - "Client chờ 30 giây rồi mới gửi lại cho chắc"
+  answer: 1
+  why: "Client sinh `client_message_id` một lần và gửi lại nguyên id đó, server dedup bằng unique constraint. So nội dung sẽ chặn nhầm hai tin cố ý giống nhau như ok, ok."
 ---
 
 ## Trả lời ngắn

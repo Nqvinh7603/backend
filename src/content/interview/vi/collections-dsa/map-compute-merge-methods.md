@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, map, java8]
 posts: [java-collections-list-set-map]
 related: [hashmap-internals, concurrenthashmap-internals]
+quiz:
+  question: "`map.putIfAbsent(k, new ArrayList<>())` khác `map.computeIfAbsent(k, x -> new ArrayList<>())` ở điểm nào?"
+  options:
+    - "Không khác gì, chỉ là hai cách viết"
+    - "`putIfAbsent` trả list mới, `computeIfAbsent` luôn trả `null`"
+    - "`computeIfAbsent` tạo list mới kể cả khi key đã có"
+    - "`putIfAbsent` luôn tạo list; `computeIfAbsent` chỉ tạo khi thiếu key"
+  answer: 3
+  why: "Đối số của `putIfAbsent` được tính trước khi gọi nên list luôn bị tạo; `computeIfAbsent` chỉ gọi hàm khi thiếu key. Nó còn trả giá trị hiện tại, nên viết multimap được trong một dòng."
 ---
 
 ## Trả lời ngắn

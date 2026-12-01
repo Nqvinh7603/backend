@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-types, schema]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]
+quiz:
+  question: "A price column is declared `DOUBLE` and Java uses `double`. What is the problem?"
+  options:
+    - "Nothing, as long as you round to 2 decimals when displaying"
+    - "Binary floating point cannot represent 0.1 exactly, so sums drift off"
+    - "It is only slower than `DECIMAL`; results stay exact"
+    - "`DOUBLE` cannot store negatives, so refunds are impossible"
+  answer: 1
+  why: "`DOUBLE` is binary floating point; many decimals like 0.1 are only approximated and the error accumulates. Rounding on display cannot fix a wrong total; use `DECIMAL` + `BigDecimal`."
 ---
 
 ## Short answer

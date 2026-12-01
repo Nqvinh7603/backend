@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [deployment, database, migration, flyway]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, ci-cd-pipeline-cho-backend, twelve-factor-app]
 related: [blue-green-vs-canary-deployment, zero-downtime-rolling-update-graceful-shutdown]
+quiz:
+  question: "You need to rename column `name` to `full_name` during a rolling deploy (old and new code run together). What is safe?"
+  options:
+    - "One `RENAME COLUMN` migration shipped together with the new code"
+    - "Each pod runs the migration on startup; whichever pod comes up first renames"
+    - "Expand/contract: add the new column, write both, backfill, drop the old later"
+    - "Just rename it; if it breaks, rolling back the deploy reverts the DB too"
+  answer: 2
+  why: "During a rolling deploy old code still reads `name`, so the schema must work for both versions; expand/contract splits the change over several releases. A one-shot rename breaks old code at once, and rolling back a deploy does not roll back the DB."
 ---
 
 ## Short answer

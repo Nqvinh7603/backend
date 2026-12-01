@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, pull-request]
 posts: [code-review-hieu-qua]
 related: [code-review-what-to-look-for, code-review-bottleneck-automation]
+quiz:
+  question: "Bạn có một tính năng mới kèm refactor đổi tên khắp module, tổng 1.500 dòng. Trước khi gửi review nên làm gì?"
+  options:
+    - "Gửi một PR duy nhất để reviewer thấy đủ bối cảnh"
+    - "Gửi luôn, reviewer sẽ tự chia nhỏ lúc đọc"
+    - "Gộp thêm vài fix nhỏ khác để đỡ mở nhiều PR"
+    - "Tự review, tách refactor khỏi thay đổi hành vi thành các PR nhỏ"
+  answer: 3
+  why: "Một PR một mục đích, khoảng 100–400 dòng, refactor tách khỏi thay đổi hành vi thì reviewer mới đọc kỹ được. PR 1.500 dòng trộn lẫn thường chỉ được duyệt qua loa."
 ---
 
 ## Trả lời ngắn

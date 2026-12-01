@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, composition, inheritance]
 posts: [ke-thua-dong-goi-va-da-hinh, template-method-va-composition, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-pillars-java]
+quiz:
+  question: "`CountingSet extends HashSet` override `add` và `addAll` để đếm; `HashSet.addAll` lại gọi `add` bên trong, nên `addAll` 3 phần tử đếm ra 6. Đây là vấn đề gì?"
+  options:
+    - "Vi phạm ISP vì `Set` có quá nhiều method"
+    - "Lỗi đa hình: lớp cha không gọi được method override của con"
+    - "Diamond problem vì `HashSet` implement nhiều interface"
+    - "Fragile base class: lớp con dựa vào chi tiết implementation của cha"
+  answer: 3
+  why: "Lớp con phụ thuộc vào việc `addAll` tự gọi `add`, một chi tiết không được hứa hẹn. Đa hình vẫn hoạt động, chính vì thế mới đếm đôi; sửa bằng wrapper chứa một `Set`."
 ---
 
 ## Trả lời ngắn

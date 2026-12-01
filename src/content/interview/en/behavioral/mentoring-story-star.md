@@ -7,6 +7,15 @@ subtopic: people
 tags: [mentoring, star, growth]
 posts: [mentoring-cho-senior-engineer]
 related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-technical-disagreement]
+quiz:
+  question: "Telling a mentoring story, how do you show the mentoring worked?"
+  options:
+    - "Count the 1:1 sessions you held with them"
+    - "Say they liked you and thanked you"
+    - "List the documents you sent them to read"
+    - "Measured results: fewer review rounds, handling new work alone"
+  answer: 3
+  why: "Effective mentoring shows in the mentee's results: fewer review rounds, handling new work alone, and how soon. Number of 1:1s or documents sent only measures effort spent."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, response-entity, http-status]
 posts: [thiet-ke-rest-api-spring-boot, dto-response-va-validation-rest-spring]
 related: [http-status-codes-rest-api, spring-controller-vs-restcontroller, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "A create-order endpoint must return `201` with a `Location` header holding the new id. Which approach fits best?"
+  options:
+    - "Return the object directly; Spring sets 201 for every POST"
+    - "Return `ResponseEntity.created(uri).body(dto)`"
+    - "Just add `@ResponseStatus(HttpStatus.CREATED)`; the header is automatic"
+    - "Throw an exception annotated `@ResponseStatus(HttpStatus.CREATED)`"
+  answer: 1
+  why: "The `Location` header depends on the result (the new id), so it needs `ResponseEntity`. Returning the object is always 200, and `@ResponseStatus` only sets a fixed status, no headers."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, rebalance, kip-848]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-consumer-group-basics, kafka-consumer-liveness-max-poll, kafka-offset-commit-strategies]
+quiz:
+  question: "Rolling deploy 10 consumer pod, dùng giao thức eager và không bật static membership. Mỗi lần một pod restart gây gì cho group?"
+  options:
+    - "Chỉ partition của pod đó bị dời, các pod khác chạy tiếp"
+    - "Mọi consumer nhả hết partition, cả group dừng mỗi lần rebalance"
+    - "Không có rebalance vì pod quay lại với cùng tên"
+    - "Partition của pod đứng yên tới hết `session.timeout.ms`"
+  answer: 1
+  why: "Eager bắt mọi consumer nhả hết partition rồi chia lại, nên mỗi lần restart cả group dừng. Cooperative và KIP-848 chỉ dời phần cần; giữ chỗ khi restart là việc của static membership."
 ---
 
 ## Trả lời ngắn

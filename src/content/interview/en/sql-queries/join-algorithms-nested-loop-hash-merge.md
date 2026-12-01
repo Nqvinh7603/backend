@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [join, query-execution, explain]
 posts: [join-algorithm-va-partition, database-erd-join-group-by]
 related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, explain-vs-explain-analyze]
+quiz:
+  question: "Joining two multi-million-row tables on `=` with no suitable index. Which algorithm does the planner usually pick?"
+  options:
+    - "Hash join: build a hash table from the smaller side, then scan the other"
+    - "Nested loop: each outer row scans the whole inner table"
+    - "Merge join, because merge join does not need sorted input"
+    - "None; you must create an index on the join column first"
+  answer: 0
+  why: "A hash join suits large joins on `=`: each side is read once. A nested loop only fits when the outer side is small and the inner side has an index; a merge join needs sorted inputs."
 ---
 
 ## Short answer

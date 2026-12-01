@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [component-scan, bean, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi, ioc-va-dependency-injection]
 related: [springbootapplication-and-starters, spring-component-vs-bean-annotation, custom-spring-boot-starter-auto-configuration]
+quiz:
+  question: "The main class is in `com.shop.app`, and `PaymentService` with `@Service` is in `com.shop.payment`. Startup says the bean is not found. Why?"
+  options:
+    - "`@Service` is not scanned, only `@Component` is"
+    - "The `PaymentService` class is missing `@Autowired`"
+    - "Scanning starts at `com.shop.app` and goes down; `com.shop.payment` is outside"
+    - "Beans in other packages must be declared in `application.yml`"
+  answer: 2
+  why: "Spring Boot scans from the package of the `@SpringBootApplication` class downward. `@Service` is a `@Component`, so it is scanned when in range; fix it by moving the main class up to `com.shop`."
 ---
 
 ## Short answer

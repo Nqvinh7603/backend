@@ -7,6 +7,15 @@ subtopic: proxy
 tags: [nginx, reverse-proxy, tls, spring-boot]
 posts: [reverse-proxy-nginx-routing, docker-cho-spring-boot]
 related: [reverse-proxy-vs-forward-proxy]
+quiz:
+  question: "Đặt Nginx trước Spring Boot, nhưng app redirect người dùng về `http://` dù họ vào bằng HTTPS. Thiếu gì?"
+  options:
+    - "Forwarded header: Nginx gửi `X-Forwarded-Proto`, Spring Boot đọc nó"
+    - "Cho Spring Boot chạy bằng root để nghe thẳng cổng 443 với TLS"
+    - "Mở thêm cổng 8080 ra Internet song song với cổng của Nginx"
+    - "Tăng timeout của Nginx để chờ app tự redirect cho đúng scheme"
+  answer: 0
+  why: "Nginx kết thúc TLS rồi gọi app qua HTTP, nên app chỉ biết scheme thật qua `X-Forwarded-Proto`; phải cấu hình cả hai phía. Chạy app bằng root vừa không sửa được redirect vừa bỏ mất lợi ích bảo mật của Nginx."
 ---
 
 ## Trả lời ngắn

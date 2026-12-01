@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, window-function]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-not-in-avg]
+quiz:
+  question: "Salaries: 100, 100, 90. What does `SELECT salary FROM emp ORDER BY salary DESC LIMIT 1 OFFSET 1` (no `DISTINCT`) return?"
+  options:
+    - "90, because OFFSET skips duplicate values on its own"
+    - "NULL, because there are not two distinct salaries"
+    - "100, because the second row is still the duplicate 100"
+    - "An error, because OFFSET requires `DISTINCT`"
+  answer: 2
+  why: "Without `DISTINCT`, OFFSET 1 only skips the first row, and the second row is still 100. You need `DISTINCT salary` (or `DENSE_RANK`) to get the second-highest salary, 90."
 ---
 
 ## Short answer

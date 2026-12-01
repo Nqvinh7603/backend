@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [jvm, jdk, basics]
 posts: [java-co-ban, hello-world-va-ba-loai-loi-java]
 related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, java-lts-versions-and-distributions]
+quiz:
+  question: "A production server only runs a prebuilt JAR. What is the minimum it needs installed?"
+  options:
+    - "A runtime: the JVM plus the standard library, like a `-jre` image"
+    - "A full JDK, because `javac` is needed to run a JAR"
+    - "A bare JVM, since the standard library is inside the JAR"
+    - "Nothing, because a JAR is already compiled to machine code"
+  answer: 0
+  why: "Running bytecode needs the JVM plus the standard library, i.e. a JRE; `javac` is only needed at build time. A JAR holds bytecode, not machine code, so a JVM is still required."
 ---
 
 ## Short answer

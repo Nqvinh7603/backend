@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [distributed-transaction, 2pc, xa]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, kafka-dual-write-outbox, saga-isolation-semantic-lock-tcc]
+quiz:
+  question: "Coordinator 2PC chết ngay sau khi mọi participant đã trả YES cho `prepare`. Các participant ở trạng thái nào?"
+  options:
+    - "Tự commit sau timeout vì mọi bên đã đồng ý"
+    - "Tự rollback ngay, dữ liệu về như cũ, không mất gì"
+    - "Kẹt in-doubt, vẫn giữ khoá tới khi coordinator quay lại"
+    - "Tự bầu một participant làm coordinator mới để commit tiếp"
+  answer: 2
+  why: "Sau khi trả YES, participant không được tự quyết vì không biết bên khác nhận commit hay rollback, nên giữ khoá chờ. Đây là điểm kẹt chính khiến 2PC ít được dùng trong microservices."
 ---
 
 ## Trả lời ngắn

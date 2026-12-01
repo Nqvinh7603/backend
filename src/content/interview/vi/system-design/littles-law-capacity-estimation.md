@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, capacity, performance]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
+quiz:
+  question: "Service nhận 500 QPS, mỗi request mất trung bình 100 ms. Theo Little's Law, có khoảng bao nhiêu request đang xử lý đồng thời?"
+  options:
+    - "5"
+    - "50"
+    - "500"
+    - "5.000"
+  answer: 1
+  why: "L = λ × W = 500/s × 0,1 s = 50. Hay nhầm thành 500 khi quên đổi 100 ms sang giây; con số này dùng để chọn cỡ thread pool, connection pool."
 ---
 
 ## Trả lời ngắn

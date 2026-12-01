@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [overflow, numbers]
 posts: [hello-world-va-ba-loai-loi-java, bien-va-kieu-du-lieu-java]
 related: [java-type-casting-widening-narrowing, java-arithmetic-operators-pitfalls, bigdecimal-money-floating-point]
+quiz:
+  question: "`int a = 100_000, b = 100_000; long r = a * b;` thì `r` bằng bao nhiêu?"
+  options:
+    - "`10000000000`, vì kết quả được gán vào `long`"
+    - "Ném `ArithmeticException` vì phép nhân bị tràn số"
+    - "`1410065408`: `a * b` tính bằng `int`, tràn rồi mới mở rộng"
+    - "Lỗi biên dịch vì có thể mất dữ liệu"
+  answer: 2
+  why: "Phép nhân `int * int` tràn và quay vòng trước khi gán, không có exception. Ép trước khi nhân `(long) a * b`, hoặc dùng `Math.multiplyExact` nếu tràn là lỗi."
 ---
 
 ## Trả lời ngắn

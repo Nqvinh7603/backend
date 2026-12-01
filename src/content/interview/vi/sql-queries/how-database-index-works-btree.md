@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, b-tree]
 posts: [database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, clustered-index-vs-heap-table]
+quiz:
+  question: "Vì sao tìm một khoá trong bảng một tỉ dòng qua B+tree chỉ cần vài lần đọc page?"
+  options:
+    - "B+tree luôn nằm trọn trong RAM nên không phải đọc đĩa"
+    - "B+tree là cây nhị phân cân bằng, chỉ cần khoảng 30 bước"
+    - "Index băm khoá ra thẳng vị trí dòng nên chỉ một bước"
+    - "Mỗi page chứa hàng trăm khoá, cây rộng nên chỉ cao 3–4 tầng"
+  answer: 3
+  why: "Fan-out khoảng 500 khoá mỗi page làm cây thấp và rộng: 3–4 tầng đủ cho một tỉ dòng. Cây nhị phân cần khoảng 30 tầng, tức khoảng 30 lần đọc page, nên database không dùng."
 ---
 
 ## Trả lời ngắn

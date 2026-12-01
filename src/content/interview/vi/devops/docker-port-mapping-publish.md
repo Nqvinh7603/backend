@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, network, port]
 posts: [docker-cho-spring-boot]
 related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-front-of-spring-boot]
+quiz:
+  question: "Chạy `docker run -p 8080:80 web`, container đang chạy, nhưng từ máy khác gọi `host:8080` không được. Nguyên nhân hay gặp nhất?"
+  options:
+    - "Thứ tự sai: phải viết `-p 80:8080` theo dạng container:host"
+    - "Thiếu `EXPOSE 80` trong Dockerfile nên cổng chưa được mở"
+    - "Phải thêm `-P`, vì `-p` chỉ hoạt động khi đi cùng `-P`"
+    - "App trong container nghe `127.0.0.1` thay vì `0.0.0.0`"
+  answer: 3
+  why: "Thứ tự `-p` luôn là host:container, và `EXPOSE` chỉ là ghi chú. Traffic được publish đi vào qua interface mạng của container, nên app chỉ nghe `127.0.0.1` sẽ không nhận được."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [counter, lost-update, aggregation, hyperloglog]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich, quy-trinh-data-modeling-va-table-template]
 related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]
+quiz:
+  question: "Two requests both read `views = 100`, each computes `views + 1` in Java and calls `save()`. What is the final value?"
+  options:
+    - "`views = 102`, because each request added exactly one view"
+    - "One request hits a deadlock and Spring retries it, giving 102"
+    - "`views = 101`: one increment is lost (lost update); use `SET views = views + 1`"
+    - "`views = 102`, because the default transaction locked the row on read"
+  answer: 2
+  why: "Read-modify-write in Java lets the two requests overwrite each other. The default transaction does not lock rows on `SELECT`, so update atomically in the DB or use `@Version`."
 ---
 
 ## Short answer

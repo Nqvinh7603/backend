@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]
 related: [spring-eventlistener-vs-transactional, java-object-initialization-order]
+quiz:
+  question: "Publisher tự viết gọi lần lượt 5 listener; listener thứ hai ném exception. Cách xử lý đúng là gì?"
+  options:
+    - "Để exception lan ra, publisher dừng lại là đúng"
+    - "Giữ lock trong lúc gọi listener để danh sách không bị sửa"
+    - "Bắt lỗi riêng từng listener, log, rồi gọi tiếp các listener còn lại"
+    - "Huỷ đăng ký mọi listener sau lỗi đầu tiên"
+  answer: 2
+  why: "Phải cô lập lỗi từng listener để một listener hỏng không chặn các phản ứng khác. Gọi callback khi giữ lock là bẫy riêng (dễ deadlock); duyệt trên bản copy của danh sách mới đúng."
 ---
 
 ## Trả lời ngắn

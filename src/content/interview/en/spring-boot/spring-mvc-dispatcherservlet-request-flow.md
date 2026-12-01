@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, dispatcherservlet, request-flow]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-controller-vs-restcontroller, servlet-filter-vs-handlerinterceptor, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "You want to add an interceptor and a converter to a Spring Boot app. What goes wrong if you put `@EnableWebMvc` on a config class?"
+  options:
+    - "Nothing: that is the standard way to customize MVC"
+    - "Interceptors start running before filters instead of after"
+    - "Every controller switches to returning views instead of JSON"
+    - "It turns off Boot's MVC auto-config; just implement `WebMvcConfigurer`"
+  answer: 3
+  why: "`@EnableWebMvc` imports manual MVC config, so `WebMvcAutoConfiguration` backs off and you lose defaults like static resources and converters. Implementing `WebMvcConfigurer` adds to them and keeps the defaults."
 ---
 
 ## Short answer

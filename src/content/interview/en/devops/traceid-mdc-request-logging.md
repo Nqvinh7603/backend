@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug, threadlocal-leak-context-propagation]
+quiz:
+  question: "Logs inside an `@Async` method lose the traceId, while logs in the controller have it. Why?"
+  options:
+    - "MDC is per thread (`ThreadLocal`) and does not move to the executor's thread"
+    - "`@Async` starts a new trace, so the traceId changes to another value"
+    - "Logback does not print MDC for logs written from async methods"
+    - "The traceId only lives in the HTTP header and cannot go into logs"
+  answer: 0
+  why: "MDC is a `ThreadLocal`, so the context must be copied to the other thread, for example with `ContextPropagatingTaskDecorator`. Logback prints MDC fine; the new thread simply does not have the value."
 ---
 
 ## Short answer

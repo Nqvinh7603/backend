@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, cli]
 posts: [docker-cho-spring-boot]
 related: [docker-image-container-registry, dockerfile-basics-instructions, docker-compose-when-to-use]
+quiz:
+  question: "A container just died and `docker ps -a` shows exit code 137. What does that suggest?"
+  options:
+    - "The app finished normally after completing its work"
+    - "The image does not exist, so Docker could not run the container"
+    - "The app threw an exception on startup and exited by itself"
+    - "The process was SIGKILLed, usually for exceeding its memory limit"
+  answer: 3
+  why: "137 = 128 + 9 (SIGKILL): the process was killed from outside, most often by OOM; `docker inspect` shows whether OOMKilled is set. An app exiting on an exception usually returns exit code 1."
 ---
 
 ## Short answer

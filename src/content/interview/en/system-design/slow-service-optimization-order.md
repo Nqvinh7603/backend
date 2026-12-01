@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [performance, problem-solving, caching]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-protection-traffic-spike]
+quiz:
+  question: "A service slows down every morning at 9, and your boss says to add Redis. What is the right first step?"
+  options:
+    - "Add Redis now, since a cache always makes reads faster"
+    - "Measure p99, traces, slow queries to find the bottleneck"
+    - "Double the instance count before peak hour"
+    - "Rewrite the service in a faster language"
+  answer: 1
+  why: "Measure first, guess later: if the time goes to a query missing an index or to pool waits, Redis does nothing. A baseline is the only way to know which change actually helped."
 ---
 
 ## Short answer

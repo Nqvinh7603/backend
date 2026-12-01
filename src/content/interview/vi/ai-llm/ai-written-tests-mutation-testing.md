@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]
 posts: [duyet-code-ai-viet, unit-test-junit-5-va-mockito]
 related: [reviewing-ai-generated-pr, test-coverage-vs-test-quality]
+quiz:
+  question: "Test AI viết cho 95% line coverage. PIT đổi `>` thành `>=` trong code mà mọi test vẫn xanh. Điều đó nói gì?"
+  options:
+    - "Chưa test nào kiểm hành vi ở điều kiện đó, dù dòng có chạy qua"
+    - "Code đúng ở cả hai phiên bản, vì test vẫn xanh sau khi bị đổi"
+    - "PIT bị lỗi, vì coverage 95% thì mutant chắc chắn phải bị giết"
+    - "Chỉ cần tăng line coverage lên 100% là mutant sẽ chết"
+  answer: 0
+  why: "Mutant sống nghĩa là không assert nào phân biệt được hai phiên bản; dòng được chạy qua không có nghĩa là được kiểm. Coverage không đo chất lượng assert, nên tăng coverage không tự giết mutant."
 ---
 
 ## Trả lời ngắn

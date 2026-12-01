@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [constraints, data-integrity]
 posts: [database-bai-tap-thu-vien, database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop, check-then-act-race-get-or-create]
+quiz:
+  question: "Service kiểm `existsByEmail` rồi mới insert user. Hai request cùng email đến đồng thời, DB không có `UNIQUE`. Kết quả?"
+  options:
+    - "Chỉ một request thành công vì đã kiểm tồn tại trước khi insert"
+    - "`@Transactional` mặc định khiến hai request chạy tuần tự nên không trùng"
+    - "JPA phát hiện trùng email trong persistence context và báo lỗi"
+    - "Cả hai có thể cùng qua bước kiểm và insert trùng; chỉ `UNIQUE` trong DB chặn được"
+  answer: 3
+  why: "Check-then-insert có khe hở giữa lúc kiểm và lúc ghi; hai request cùng thấy chưa có. Transaction mặc định không tuần tự hoá việc này, chỉ constraint mới chặn nguyên tử."
 ---
 
 ## Trả lời ngắn

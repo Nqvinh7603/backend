@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [jwt, revocation, logout]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication, resource-server-jwt-validation-checklist]
+quiz:
+  question: "A user clicks log out of all devices. Access tokens live 10 minutes and refresh tokens are stored server-side. What is the right approach?"
+  options:
+    - "Remove the token from the current device's `localStorage`"
+    - "Change the JWT signing secret, logging out every user"
+    - "Do nothing and wait for access tokens to expire"
+    - "Revoke all of the user's refresh tokens and bump `token_version`"
+  answer: 3
+  why: "Deleting on the client is not logout; a stolen token still works. Revoking refresh tokens stops new tokens being issued, and `token_version` makes old access tokens fail at once instead of waiting for expiry."
 ---
 
 ## Short answer

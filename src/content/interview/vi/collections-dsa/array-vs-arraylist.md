@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, arrays, list]
 posts: [mang-va-chuoi-java, java-collections-list-set-map]
 related: [arraylist-vs-linkedlist, java-collections-framework-overview, java-arrays-length-compare-copy, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "Cần giữ 10 triệu số `int` đo được trong bộ nhớ. So `int[]` với `ArrayList<Integer>`, điều gì đúng?"
+  options:
+    - "Như nhau: JVM tự lưu `ArrayList<Integer>` thành mảng `int`"
+    - "`ArrayList<Integer>` tốn bộ nhớ hơn nhiều vì mỗi số bị boxing"
+    - "`int[]` chậm hơn vì mảng không truy cập ngẫu nhiên O(1) được"
+    - "Nên dùng `ArrayList<int>`, vừa tự giãn vừa gọn như mảng"
+  answer: 1
+  why: "`ArrayList` chỉ chứa object nên mỗi `int` thành một `Integer` riêng trên heap, cộng thêm một tham chiếu. Generic Java không nhận kiểu nguyên thuỷ, nên `ArrayList<int>` không biên dịch."
 ---
 
 ## Trả lời ngắn

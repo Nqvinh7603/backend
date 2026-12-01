@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [payment, reconciliation, ledger, ipn]
 posts: [thanh-toan-ipn-muon-va-doi-soat, tich-hop-cong-thanh-toan-vnpay]
 related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock, idempotency-key-external-call-timeout]
+quiz:
+  question: "Đơn giữ chỗ 15 phút đã hết hạn và nhả ghế; 20 phút sau IPN báo thanh toán thành công mới tới. Xử lý đúng là gì?"
+  options:
+    - "Bỏ qua IPN vì đơn đã hết hạn, tiền sẽ tự quay về khách"
+    - "Vẫn ghi nhận, giữ chỗ khác hoặc hoàn tiền tự động"
+    - "Trả lỗi cho cổng để cổng tự huỷ giao dịch của khách"
+    - "Ghi nhận rồi cấp lại đúng ghế cũ dù đã bán cho người khác"
+  answer: 1
+  why: "Tiền của khách là thật, nên IPN thành công luôn được ghi nhận; sau đó giữ chỗ khác hoặc hoàn tự động. Bỏ qua hay trả lỗi không làm tiền tự quay về, chỉ để lại tiền treo."
 ---
 
 ## Trả lời ngắn

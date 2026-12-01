@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, merge, rebase]
 posts: [git-branching-merge-rebase]
 related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflow]
+quiz:
+  question: "Bạn rebase nhánh feature của riêng mình (đã push trước đó) lên `main`. Push lại thì bị từ chối. Làm gì là an toàn?"
+  options:
+    - "`git push --force` để ghi đè remote cho nhanh"
+    - "`git pull` để merge bản cũ vào rồi push lại"
+    - "`git push --force-with-lease` lên nhánh riêng đó"
+    - "`git push --force` lên `main` để đồng bộ hai nhánh"
+  answer: 2
+  why: "Rebase đổi hash nên phải force push; `--force-with-lease` từ chối nếu remote có commit bạn chưa thấy, tránh xoá việc của người khác. `--force` trơn ghi đè bất kể, còn `pull` merge lại kéo bản commit cũ về thành trùng lặp."
 ---
 
 ## Trả lời ngắn

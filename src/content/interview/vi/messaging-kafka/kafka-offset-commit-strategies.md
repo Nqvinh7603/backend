@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer, offset-commit]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-consumer-group-rebalance-va-liveness]
 related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consumer-liveness-max-poll]
+quiz:
+  question: "Consumer bật `enable.auto.commit=true`, `poll()` rồi đẩy record sang thread pool xử lý. Service crash ngay sau một lần auto-commit. Rủi ro là gì?"
+  options:
+    - "Record bị xử lý lặp, vì auto-commit chỉ chạy sau khi xử lý xong"
+    - "Không rủi ro gì, auto-commit chờ thread pool xong mới commit"
+    - "Consumer đọc lại từ đầu topic theo `auto.offset.reset`"
+    - "Record đã được commit nhưng chưa xử lý xong sẽ bị mất"
+  answer: 3
+  why: "Auto-commit commit những gì `poll()` đã trả về, không biết xử lý xong chưa, nên record còn trong thread pool bị mất. `auto.offset.reset` chỉ dùng khi group chưa có offset."
 ---
 
 ## Trả lời ngắn

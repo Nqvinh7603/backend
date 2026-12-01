@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [acid, wal, redo-log]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql]
+quiz:
+  question: "Server mất điện ngay sau khi `COMMIT` trả về thành công, trang dữ liệu chưa kịp ghi xuống đĩa. Khởi động lại thì sao?"
+  options:
+    - "Thay đổi mất, vì dữ liệu chưa nằm trong file bảng"
+    - "Thay đổi còn: WAL đã `fsync` lúc commit, khởi động sẽ phát lại redo"
+    - "Chỉ còn một phần, tuỳ trang nào đã kịp ghi xuống đĩa"
+    - "Database rollback bằng undo log vì trang chưa ghi xong"
+  answer: 1
+  why: "Durability dựa vào write-ahead log: commit chỉ trả về khi log đã `fsync`, trang dữ liệu bẩn ghi sau. Crash thì phát lại redo từ WAL; undo log là để huỷ thay đổi chưa commit, không phải thay đổi đã commit."
 ---
 
 ## Trả lời ngắn

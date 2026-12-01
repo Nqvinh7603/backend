@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [debugging, startup, troubleshooting]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, gio-hang-va-dat-hang-spring]
 related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-configurationproperties, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "Code biên dịch được nhưng lúc chạy ném `NoSuchMethodError` từ một thư viện. Nguyên nhân hay gặp nhất là gì?"
+  options:
+    - "Xung đột version: classpath có bản jar khác bản lúc biên dịch"
+    - "Thiếu `@Component` nên Spring không tạo được bean"
+    - "Port 8080 đang bị một process khác chiếm"
+    - "Method đó là `private` nên Spring không gọi được qua proxy"
+  answer: 0
+  why: "`NoSuchMethodError` nghĩa là class lúc chạy thiếu method mà code đã biên dịch dựa vào, thường do hai version của cùng thư viện. Xem dependency tree; thiếu bean thì báo lỗi khác."
 ---
 
 ## Trả lời ngắn

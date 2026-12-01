@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]
 related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-party-api-integration-adapter, webhook-replay-protection-secret-rotation]
+quiz:
+  question: "A `payment.succeeded` webhook arrives after `payment.refunded` for the same transaction. What should the handler do?"
+  options:
+    - "Apply them in arrival order, so the order goes back to paid"
+    - "Return 500 so the provider resends them in the right order"
+    - "Delete the refunded event and replay both by timestamp"
+    - "Conditional UPDATE only moves forward; stale events cannot revert it"
+  answer: 3
+  why: "Webhooks can arrive out of order, so the state machine only moves forward via a conditional UPDATE; for a mismatched event, ask the provider. Returning 500 does not fix the order, it only causes pointless resends."
 ---
 
 ## Short answer

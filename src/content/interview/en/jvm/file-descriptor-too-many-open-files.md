@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [file-descriptor, linux, troubleshooting]
 posts: [io-model-epoll-va-file-descriptor]
 related: [tomcat-threads-connections-limits, io-models-blocking-epoll-virtual-threads]
+quiz:
+  question: "A service reports \"Too many open files\" and `ss` shows thousands of sockets in `CLOSE_WAIT`. Which conclusion is right?"
+  options:
+    - "The remote side forgot to close; raising `ulimit -n` fixes it"
+    - "We got the FIN but never `close()` the socket: a leak in our code"
+    - "The kernel ran out of ephemeral ports; widening the range is enough"
+    - "GC is slow; a bigger heap lets sockets be reclaimed faster"
+  answer: 1
+  why: "`CLOSE_WAIT` means the peer closed but our application never called `close()`, so the fd stays held. Raising `ulimit` only hides the symptom; the fix is try-with-resources and closing responses."
 ---
 
 ## Short answer

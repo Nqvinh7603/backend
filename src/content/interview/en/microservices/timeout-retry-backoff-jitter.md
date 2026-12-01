@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
 related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems, timeout-budget-sync-service-calls]
+quiz:
+  question: "Three layers call in sequence and each retries up to 3 times. When the last one fails, how many calls can it get per request, and what is the fix?"
+  options:
+    - "3 calls; retrying at several layers is fine"
+    - "27 calls; retry at one layer only, with a retry budget"
+    - "9 calls; add retries at a fourth layer to be safe"
+    - "1 call; upper layers cancel their retries when a lower one retried"
+  answer: 1
+  why: "Retries at several layers multiply: 3 × 3 × 3 = 27 calls hitting the very dependency that is struggling. Retry at one layer, with a retry budget, backoff and jitter, so you do not make the outage worse."
 ---
 
 ## Short answer

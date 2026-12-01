@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, cli]
 posts: [docker-cho-spring-boot]
 related: [docker-image-container-registry, dockerfile-basics-instructions, docker-compose-when-to-use]
+quiz:
+  question: "Container vừa chết, `docker ps -a` cho thấy exit code 137. Điều này gợi ý gì?"
+  options:
+    - "App kết thúc bình thường sau khi chạy xong việc"
+    - "Image không tồn tại nên Docker không chạy được container"
+    - "App ném exception lúc khởi động rồi tự thoát"
+    - "Process bị SIGKILL, thường do vượt giới hạn bộ nhớ"
+  answer: 3
+  why: "137 = 128 + 9 (SIGKILL): process bị giết từ ngoài, hay gặp nhất là OOM; `docker inspect` cho biết có OOMKilled không. App tự thoát vì exception thường ra exit code 1."
 ---
 
 ## Trả lời ngắn

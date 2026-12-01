@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, b-tree]
 posts: [database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, clustered-index-vs-heap-table]
+quiz:
+  question: "Why does finding one key in a billion-row table through a B+tree take only a few page reads?"
+  options:
+    - "A B+tree always fits entirely in RAM, so no disk reads are needed"
+    - "A B+tree is a balanced binary tree, so it takes only about 30 steps"
+    - "The index hashes the key straight to the row, so it takes one step"
+    - "Each page holds hundreds of keys; the tree is wide, so only 3–4 levels deep"
+  answer: 3
+  why: "A fan-out of about 500 keys per page makes the tree short and wide: 3–4 levels cover a billion rows. A binary tree would need about 30 levels, roughly 30 page reads, which is why databases do not use one."
 ---
 
 ## Short answer

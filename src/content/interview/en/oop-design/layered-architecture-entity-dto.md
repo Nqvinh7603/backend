@@ -7,6 +7,15 @@ subtopic: architecture
 tags: [architecture, layered, dto]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
 related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture-rules-enforcement]
+quiz:
+  question: "A controller returns the JPA entity `User` (with `passwordHash` and lazy relations) straight as JSON. What fix does the page recommend?"
+  options:
+    - "Return a dedicated response DTO, mapped explicitly from the entity"
+    - "Enable open-in-view so lazy loading works during serialization"
+    - "Let the controller call the repository directly to drop a layer"
+    - "Make every relation `EAGER` so the JSON always has full data"
+  answer: 0
+  why: "At the controller boundary, data in and out is a DTO, not a JPA entity, so sensitive fields and lazy loading do not leak. Open-in-view only hides the problem and holds a DB connection per request; the page says to turn it off."
 ---
 
 ## Short answer

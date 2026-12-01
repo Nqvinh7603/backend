@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]
 related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator, lru-cache-linkedhashmap]
+quiz:
+  question: "You need a map from timestamp to event; events arrive out of time order, and you often ask for all events between 9:00 and 10:00. What do you pick?"
+  options:
+    - "`HashMap`, since O(1) is always fastest"
+    - "`TreeMap`, using `subMap(from, to)` on the sorted keys"
+    - "`LinkedHashMap`, since keeping order is enough"
+    - "A `HashSet` of timestamp–event pairs"
+  answer: 1
+  why: "`TreeMap` keeps keys sorted, so a range query costs O(log n + k). `LinkedHashMap` only remembers insertion order, not key order, and `HashMap` has to scan everything."
 ---
 
 ## Short answer

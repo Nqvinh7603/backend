@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [interrupt, thread, cancellation]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]
+quiz:
+  question: "A task catches `InterruptedException` around `Thread.sleep()`, but the method may not throw checked exceptions. What belongs in the catch?"
+  options:
+    - "Call `Thread.currentThread().interrupt()`, then exit the task"
+    - "Leave it empty; the loop will see the interrupt flag later"
+    - "Log at DEBUG and carry on with the loop as before"
+    - "Call `Thread.interrupted()` to make sure the flag is set"
+  answer: 0
+  why: "By the time `InterruptedException` is thrown the interrupt flag is already cleared, so an empty catch loses the stop request. `Thread.interrupted()` also clears the flag, the opposite of what you need."
 ---
 
 ## Short answer

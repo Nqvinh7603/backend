@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce, heap-priorityqueue-top-k]
+quiz:
+  question: "`Stream.of(1, 2, 3).map(x -> { System.out.println(x); return x; });` (nothing after it) prints what?"
+  options:
+    - "`1 2 3`, because `map` runs on each element immediately"
+    - "`1`, then it stops and waits for a terminal operation"
+    - "Nothing: with no terminal operation the pipeline never runs"
+    - "It throws `IllegalStateException` for the missing terminal operation"
+  answer: 2
+  why: "Intermediate operations like `map` are lazy and only recorded. Elements flow through the pipeline only when a terminal operation (`toList`, `forEach`...) runs."
 ---
 
 ## Short answer

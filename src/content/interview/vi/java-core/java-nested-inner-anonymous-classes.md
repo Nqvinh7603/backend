@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]
 related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, java-immutable-class-design]
+quiz:
+  question: "Vì sao `Builder` của `Order` được khai báo là `static class Builder` chứ không phải inner class?"
+  options:
+    - "Static nested chạy nhanh hơn vì JIT inline được mọi method của nó"
+    - "Inner class cần sẵn một `Order` (`Outer.this`), mà Builder chạy trước"
+    - "Inner class không đọc được field `private` của class bao ngoài"
+    - "Chỉ static nested class mới được có constructor"
+  answer: 1
+  why: "Muốn tạo inner class phải có instance outer, còn Builder dùng để tạo ra chính instance đó. Inner class vẫn đọc được field `private` của outer, nên đó không phải lý do."
 ---
 
 ## Trả lời ngắn

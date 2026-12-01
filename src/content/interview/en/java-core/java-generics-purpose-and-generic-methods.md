@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, type-safety]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-type-erasure-limitations]
+quiz:
+  question: "Compared with a raw `List` plus manual casts, what does `List<String>` mainly give you?"
+  options:
+    - "Faster bytecode, because the cast instructions are removed"
+    - "Primitives stored directly, as in `List<int>`"
+    - "Type errors caught at compile time, not as `ClassCastException` later"
+    - "Type arguments kept at runtime, so `instanceof List<String>` works"
+  answer: 2
+  why: "Generics give compile-time type safety and remove manual casts; the bytecode is almost identical, so it is not faster. Type parameters accept only reference types."
 ---
 
 ## Short answer

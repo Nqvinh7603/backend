@@ -7,6 +7,15 @@ subtopic: approach
 tags: [interview-process, trade-off, communication]
 posts: [phan-tich-trade-off-nhu-senior, phong-van-system-design-quy-trinh-va-yeu-cau, giai-quyet-van-de-va-trade-off]
 related: [trade-off-analysis-like-senior, system-design-interview-first-10-minutes, estimation-to-design-decisions]
+quiz:
+  question: "You know your cache design will serve data a few seconds stale. What is the most convincing way to present it to the interviewer?"
+  options:
+    - "Do not mention it, only answer if the interviewer asks"
+    - "Insist the design has no significant weaknesses"
+    - "Raise it first: chosen for latency, stale data accepted"
+    - "Swap the cache for a newer technology to avoid the question"
+  answer: 2
+  why: "Naming the weakness yourself as choose X because Y, accept Z, switch to V if W shows you weighed it. Hiding it and then getting caught looks like you never thought of it."
 ---
 
 ## Short answer

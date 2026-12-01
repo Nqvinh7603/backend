@@ -7,6 +7,15 @@ subtopic: communication
 tags: [service-discovery, eureka, kubernetes, spring-cloud]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
 related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh, timeout-retry-backoff-jitter, kubernetes-service-discovery-dns]
+quiz:
+  question: "Hệ thống chạy hoàn toàn trên Kubernetes. Có nên thêm Eureka để các service tìm nhau không?"
+  options:
+    - "Thường không: gọi tên Service, Kubernetes chọn pod đã qua readiness"
+    - "Có, vì Kubernetes không biết pod nào sẵn sàng nhận request"
+    - "Có, vì không có Eureka thì gọi tên service không được chia tải"
+    - "Có, vì IP pod cố định nên cần Eureka ghi nhớ từng IP"
+  answer: 0
+  why: "Kubernetes Service + DNS + readiness probe đã là service discovery phía server: gọi tên cố định, hạ tầng chọn pod sống. Eureka chỉ còn đáng khi trộn VM với cluster."
 ---
 
 ## Trả lời ngắn

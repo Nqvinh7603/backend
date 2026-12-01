@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [llm, prompt-caching, cost]
 posts: [chi-phi-va-do-tre-llm-api]
 related: [llm-cost-estimation-tokens, llm-reduce-latency-p99]
+quiz:
+  question: "Đã bật prompt caching nhưng tỉ lệ đọc cache gần 0. System prompt mở đầu bằng `Now: 2026-12-01T10:15:03Z`. Sửa thế nào?"
+  options:
+    - "Tăng TTL của cache để giữ entry lâu hơn"
+    - "Đổi sang model khác hỗ trợ cache tốt hơn cho từng request"
+    - "Đưa phần cố định lên đầu, đẩy giờ và phần hay đổi xuống cuối"
+    - "Rút system prompt xuống thật ngắn để cache dễ khớp hơn"
+  answer: 2
+  why: "Cache theo prefix, phần đầu phải giống hệt từng byte; giờ ở đầu làm mỗi request có prefix mới. TTL dài không giúp gì, và prompt quá ngắn còn dưới ngưỡng tối thiểu để được cache."
 ---
 
 ## Trả lời ngắn

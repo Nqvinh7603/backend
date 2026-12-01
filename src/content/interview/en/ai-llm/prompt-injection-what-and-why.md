@@ -7,6 +7,15 @@ subtopic: basics
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]
 related: [agent-tool-authorization-least-privilege]
+quiz:
+  question: "Why can't prompt injection be stopped at the root the way prepared statements stop SQL injection?"
+  options:
+    - "Models are not smart enough yet; future models will tell them apart"
+    - "Nobody has written a complete enough keyword filter for every language"
+    - "Instructions only come from users, and users cannot be controlled"
+    - "Instructions and data are tokens in the same sequence, with no boundary"
+  answer: 3
+  why: "An LLM receives everything as one token sequence, so there is no separate data channel like a prepared statement. Filters and warnings only lower the rate; defense is by design. Indirect injection via documents, emails or tool results is even more dangerous."
 ---
 
 ## Short answer

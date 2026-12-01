@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, dockerfile, image]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, docker-image-container-registry, container-vs-virtual-machine]
+quiz:
+  question: "Dockerfile có `COPY . .` đặt trước bước tải dependency Maven. Sửa một dòng code là build lại tải hết thư viện. Sửa thế nào?"
+  options:
+    - "Đổi `COPY` thành `ADD`, vì `ADD` được cache tốt hơn"
+    - "Gộp mọi lệnh vào một `RUN` duy nhất cho chỉ còn một layer"
+    - "Copy `pom.xml` và tải dependency trước, rồi mới `COPY` code"
+    - "Chuyển bước tải thư viện sang `CMD` để chạy lúc start"
+  answer: 2
+  why: "Lệnh nào đổi thì nó và mọi lệnh sau phải chạy lại, nên thứ hay đổi (code) đặt sau bước tải dependency. Đưa sang `CMD` thì tải lại mỗi lần container start, còn tệ hơn."
 ---
 
 ## Trả lời ngắn

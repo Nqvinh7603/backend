@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [distributed-lock, fencing-token, redlock]
 posts: [redis-distributed-lock-review]
 related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]
+quiz:
+  question: "Client A giữ Redis lock thì bị GC pause lâu hơn TTL; B lấy lock và ghi. A tỉnh dậy và ghi tiếp. Cái gì chặn được lần ghi của A?"
+  options:
+    - "Redlock trên 5 node Redis độc lập"
+    - "Tăng TTL lên gấp đôi thời gian chạy trung bình"
+    - "Nhả lock bằng Lua so token"
+    - "Fencing token: storage từ chối token cũ hơn"
+  answer: 3
+  why: "Pause xảy ra sau khi đã lấy lock, nên không cơ chế nào phía Redis biết được; chỉ tài nguyên kiểm số token tăng dần mới chặn. Redlock giảm rủi ro failover, không chống được pause."
 ---
 
 ## Trả lời ngắn

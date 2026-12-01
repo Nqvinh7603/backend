@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, volume, storage]
 posts: [docker-cho-spring-boot]
 related: [docker-compose-when-to-use, docker-image-container-registry, docker-common-commands]
+quiz:
+  question: "Chạy Postgres bằng compose với named volume, rồi `docker compose down`. Lần `up` tiếp theo dữ liệu thế nào?"
+  options:
+    - "Mất hết, vì `down` xoá container cùng mọi volume gắn với nó"
+    - "Vẫn còn: `down` giữ volume, chỉ `down -v` mới xoá"
+    - "Chỉ còn nếu dùng bind mount, named volume thì bị xoá"
+    - "Mất, vì dữ liệu named volume nằm trong layer ghi của container"
+  answer: 1
+  why: "Named volume nằm ngoài vòng đời container, `docker compose down` không xoá nó; chỉ `down -v` mới xoá. Layer ghi của container mới là thứ mất khi xoá container."
 ---
 
 ## Trả lời ngắn

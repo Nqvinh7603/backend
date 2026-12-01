@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-budget-sync-service-calls, idempotency-distributed-systems]
+quiz:
+  question: "Client gửi `POST /orders` kèm `Idempotency-Key`, bị timeout, rồi retry. Key nên được sinh lúc nào?"
+  options:
+    - "Mỗi lần gửi HTTP sinh key mới để server phân biệt các lần thử"
+    - "Server sinh key và trả về sau khi tạo đơn thành công"
+    - "Một lần khi người dùng bấm đặt hàng, giữ nguyên cho mọi lần retry"
+    - "Lấy hash của timestamp lúc gửi từng request"
+  answer: 2
+  why: "Key định danh thao tác của người dùng, không phải từng lần gửi; retry phải mang đúng key cũ để server trả lại response đã lưu. Key mới mỗi lần thì server coi là đơn mới."
 ---
 
 ## Trả lời ngắn

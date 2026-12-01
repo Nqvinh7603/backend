@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, encapsulation, access-modifier]
 posts: [lap-trinh-huong-doi-tuong]
 related: [oop-four-pillars-java, java-class-object-constructor]
+quiz:
+  question: "`package a; public class Base { protected int x; }` và `package b; class Sub extends Base`. Trong một method của `Sub`, dòng nào lỗi compile?"
+  options:
+    - "`this.x = 1;`"
+    - "`Sub s = new Sub(); s.x = 1;`"
+    - "`super.x = 1;`"
+    - "`Base b = new Base(); b.x = 1;`"
+  answer: 3
+  why: "Lớp con ở package khác chỉ truy cập member `protected` qua tham chiếu kiểu của chính nó (hoặc lớp con của nó). Qua biến kiểu `Base` thì không được."
 ---
 
 ## Trả lời ngắn

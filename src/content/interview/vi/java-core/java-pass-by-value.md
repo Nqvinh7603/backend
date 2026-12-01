@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [methods, memory]
 posts: [java-co-ban-phan-2, pet-project-thuc-hanh-phan-2]
 related: [java-stack-vs-heap-memory, java-immutable-class-design]
+quiz:
+  question: "`void reset(List<String> l) { l = new ArrayList<>(); }`. `names` đang là `[x]`, gọi `reset(names)` xong thì `names` là gì?"
+  options:
+    - "Vẫn `[x]`: method chỉ gán lại bản copy của tham chiếu"
+    - "Rỗng, vì object được truyền theo tham chiếu"
+    - "`null`, vì tham chiếu cũ đã bị method thay thế"
+    - "Lỗi biên dịch: không được gán lại tham số"
+  answer: 0
+  why: "Java luôn pass-by-value; với object, giá trị được copy là tham chiếu. Gán lại tham số chỉ đổi ô nhớ của method, caller không thấy; sửa nội dung (`l.add`) thì caller mới thấy."
 ---
 
 ## Trả lời ngắn

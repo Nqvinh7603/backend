@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [partitioning, scaling, postgresql]
 posts: [join-algorithm-va-partition, database-bai-tap-thu-vien]
 related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-table, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "Bảng `orders` partition theo `created_at`. Truy vấn `WHERE customer_id = ?` không kèm điều kiện ngày. Chuyện gì xảy ra?"
+  options:
+    - "Partition pruning tự tìm đúng partition chứa khách hàng"
+    - "Nhanh hơn, vì mỗi partition nhỏ nên quét gần như tức thì"
+    - "Báo lỗi, vì truy vấn bảng partition bắt buộc có khoá partition"
+    - "Quét mọi partition, có thể chậm hơn cả bảng không partition"
+  answer: 3
+  why: "Pruning chỉ hoạt động khi truy vấn lọc theo khoá partition; không có `created_at` thì DB phải xem mọi partition và mọi index cục bộ. Truy vấn vẫn chạy, chỉ là chậm."
 ---
 
 ## Trả lời ngắn

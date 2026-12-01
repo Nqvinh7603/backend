@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer-lag, monitoring]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-message-key-partitioning]
+quiz:
+  question: "Lag keeps growing. The topic has 12 partitions, 12 consumers are running, and almost all lag sits on one partition. What should you do first?"
+  options:
+    - "Add 12 consumers to double processing speed"
+    - "Grow to 24 partitions, then add consumers"
+    - "Treat it as a hot partition: check key spread, change the key or salt it"
+    - "Raise `max.poll.records` so each poll pulls more"
+  answer: 2
+  why: "Consumers already equal partitions and lag is concentrated in one place, so more consumers or partitions cannot split one hot key's load. Diagnose the distribution first, then fix the key."
 ---
 
 ## Short answer

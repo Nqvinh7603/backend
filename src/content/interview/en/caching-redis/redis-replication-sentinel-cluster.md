@@ -7,6 +7,15 @@ subtopic: redis-ops
 tags: [redis, replication, sentinel, cluster]
 posts: [redis-persistence-replication-cluster]
 related: [redis-persistence-rdb-aof, redis-lock-fencing-token, redis-latency-hot-key-big-key]
+quiz:
+  question: "The master accepts a `SET`, replies OK, then dies before the replica gets it. Sentinel promotes the replica. What happens to that write?"
+  options:
+    - "It is kept, since the master only replies OK once a replica has it"
+    - "Sentinel replays it from its own log onto the new master"
+    - "The client resends it after getting a `MOVED` error"
+    - "It is lost, because Redis replication is asynchronous"
+  answer: 3
+  why: "The master replies OK before the replica receives the write, so failover can lose the last writes. Sentinel only monitors and promotes, it stores no data; `MOVED` is about Cluster slots."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: distributed-jobs
 tags: [scheduling, quartz, shedlock, distributed-lock]
 posts: [lap-lich-job-phan-tan-quartz-cluster, thanh-toan-ipn-muon-va-doi-soat, cron-job]
 related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, payment-reconciliation-late-ipn]
+quiz:
+  question: "A report job uses ShedLock with `lockAtMostFor = 5m`, but one day it takes 12 minutes. What can happen?"
+  options:
+    - "The lock expires after 5 minutes and another instance runs the same job"
+    - "By default ShedLock extends the lock until the job ends"
+    - "ShedLock kills the job mid-run at exactly the 5-minute mark"
+    - "Every instance runs it, because ShedLock only locks inside one JVM"
+  answer: 0
+  why: "`lockAtMostFor` must exceed the longest run; once it passes, the lock is released even though the job is not done. ShedLock does not stop the running job, so two runs overlap and the job must be idempotent."
 ---
 
 ## Short answer

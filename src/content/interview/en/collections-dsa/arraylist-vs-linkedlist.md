@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]
 related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, array-vs-arraylist]
+quiz:
+  question: "You insert into the middle of a 1-million-element list with `list.add(500_000, x)`. Which statement is true?"
+  options:
+    - "`LinkedList` inserts in O(1), so it is always much faster than `ArrayList`"
+    - "`ArrayList` inserts in O(1) because it writes a single array slot"
+    - "Both are O(n): `LinkedList` walks to the node, `ArrayList` shifts elements"
+    - "`LinkedList` inserts in O(log n) by walking from the nearer end"
+  answer: 2
+  why: "`LinkedList`'s O(1) insert only holds once you are already at the node; reaching an index is still O(n). `ArrayList` shifts with `System.arraycopy`, which is cache-friendly and usually faster in practice."
 ---
 
 ## Short answer

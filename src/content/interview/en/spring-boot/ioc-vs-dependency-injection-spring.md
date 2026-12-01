@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [ioc, di, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "`OrderService` receives `PaymentClient` through its constructor instead of calling `new VnpayClient()` itself. What is the biggest practical benefit?"
+  options:
+    - "The app runs faster because Spring caches objects up front"
+    - "Unit tests now require a Spring container to run"
+    - "Every method call receives a fresh `PaymentClient`"
+    - "A unit test just does `new OrderService(mockClient)`, no container needed"
+  answer: 3
+  why: "DI moves the choice of implementation out of the class, so a test passes a mock straight into the constructor. Speed is not the point, and beans are singletons by default, not new per call."
 ---
 
 ## Short answer

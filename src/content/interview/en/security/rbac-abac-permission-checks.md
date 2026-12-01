@@ -7,6 +7,15 @@ subtopic: authorization
 tags: [rbac, abac, authorization, spring-security]
 posts: [phan-quyen-rbac-sso-va-oauth2, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, idor-object-level-authorization, resource-server-jwt-validation-checklist]
+quiz:
+  question: "Code checks `hasRole('ADMIN')` everywhere. The company wants a new `SUPPORT` role that may issue refunds. What design is better?"
+  options:
+    - "Add `SUPPORT` to every place that checks `ADMIN`"
+    - "Check the `orders:refund` permission and map permissions to roles in data"
+    - "Let `SUPPORT` staff share the admin account"
+    - "Merge `SUPPORT` into `ADMIN` to avoid code changes"
+  answer: 1
+  why: "With permission checks, adding a role is just a data change in `roles → permissions`, with no redeploy. Role checks in code force edits everywhere each time the policy changes."
 ---
 
 ## Short answer

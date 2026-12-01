@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appointments-timezone-recurring]
+quiz:
+  question: "Cửa hàng ở Hà Nội, server chạy timezone UTC, code tính \"hôm nay\" bằng `LocalDate.now()`. Sai ở đâu?"
+  options:
+    - "Không sai, vì `LocalDate` là ngày lịch, không phụ thuộc timezone"
+    - "Nó lấy zone UTC của JVM, nên trước 7h sáng giờ VN ra ngày hôm qua"
+    - "Chỉ sai khi có DST, Việt Nam không có nên ổn"
+    - "Sai vì phải dùng `LocalDateTime.now()` để biết cả giờ hiện tại"
+  answer: 1
+  why: "`LocalDate.now()` dùng `ZoneId.systemDefault()`, nên kết quả phụ thuộc máy chạy. Ngày lịch phải tính bằng `ZoneId` của đúng chủ thể, với `Clock` được inject."
 ---
 
 ## Trả lời ngắn

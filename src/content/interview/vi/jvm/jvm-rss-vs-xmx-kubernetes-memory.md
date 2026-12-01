@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [kubernetes, container, native-memory, oom]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-gc-tuning]
+quiz:
+  question: "Pod có limit 1 GiB, chạy `-Xmx1g`, bị `OOMKilled` (exit 137) mà log không có `OutOfMemoryError`. Vì sao?"
+  options:
+    - "Heap đầy nên JVM tự thoát với exit code 137, không kịp log"
+    - "Kubernetes giết pod vì CPU bị throttle quá lâu"
+    - "GC log ghi đầy disk nên container bị dừng"
+    - "Ngoài heap còn metaspace, stack, direct buffer: RSS vượt limit"
+  answer: 3
+  why: "`-Xmx` chỉ giới hạn heap; phần ngoài heap đẩy RSS vượt limit và kernel giết process, nên không có log Java. Đặt heap 60–75% limit (`MaxRAMPercentage`) để chừa headroom."
 ---
 
 ## Trả lời ngắn

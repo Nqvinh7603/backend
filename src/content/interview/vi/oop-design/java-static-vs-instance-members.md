@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, static, spring]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-class-object-constructor, singleton-pattern-java-spring]
+quiz:
+  question: "Một `@Service` giữ `static Map<String, Cart> carts` để lưu giỏ hàng của user. Rủi ro chính là gì?"
+  options:
+    - "Không sao, vì bean Spring vốn đã là singleton"
+    - "Lỗi compile, vì bean Spring không được có field static"
+    - "Mỗi request có một bản `carts` riêng nên mất dữ liệu"
+    - "Biến toàn cục dùng chung: race condition, rò dữ liệu giữa user"
+  answer: 3
+  why: "Static mutable state là biến toàn cục mọi thread cùng thấy: race condition, rò dữ liệu giữa user và khó test. Singleton không làm nó an toàn; Spring không lo thread-safety thay bạn."
 ---
 
 ## Trả lời ngắn

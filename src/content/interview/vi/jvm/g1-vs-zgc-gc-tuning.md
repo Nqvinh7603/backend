@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-gc-reachability-generations-references, java-outofmemoryerror-types-memory-leak, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "Service heap 64 GB, cần p99 latency thấp, nhưng G1 có pause vài trăm ms. Lựa chọn hợp lý?"
+  options:
+    - "G1 với `-XX:MaxGCPauseMillis=1` để ép pause dưới 1 ms"
+    - "Serial GC, vì một thread GC thì ít overhead và pause ngắn nhất"
+    - "ZGC, vì nó không tốn CPU và không cần dư heap"
+    - "ZGC: dời object concurrent, pause dưới 1 ms, tốn thêm CPU"
+  answer: 3
+  why: "ZGC làm gần hết việc concurrent, kể cả di chuyển object, nên pause dưới 1 ms bất kể heap; giá là CPU và heap dư. `MaxGCPauseMillis` chỉ là mục tiêu, G1 vẫn copy object stop-the-world."
 ---
 
 ## Trả lời ngắn

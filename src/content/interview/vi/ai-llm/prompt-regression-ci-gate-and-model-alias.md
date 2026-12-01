@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-evaluation, ci, regression-test, model-versioning]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-spike-investigation]
+quiz:
+  question: "Không ai đổi prompt hay code, nhưng điểm đánh giá đêm qua giảm 4 điểm. Trace cho thấy `gen_ai.response.model` mang ngày phát hành mới. Làm gì trước?"
+  options:
+    - "Ghim lại model theo phiên bản có ngày thay vì dùng alias"
+    - "Sửa prompt cho tới khi điểm quay về như cũ"
+    - "Hạ ngưỡng cổng CI xuống để pipeline xanh lại"
+    - "Chạy lại đánh giá vài lần vì chắc chắn chỉ là nhiễu"
+  answer: 0
+  why: "Gọi qua alias như `-latest` thì provider tự chuyển sang bản mới: đó là một lần deploy bạn không làm. Ghim phiên bản có ngày trước, rồi đánh giá bản mới có chủ đích; sửa prompt hay hạ ngưỡng chỉ che vấn đề."
 ---
 
 ## Trả lời ngắn

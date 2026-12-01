@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [optimistic-locking, pessimistic-locking, concurrency]
 posts: [optimistic-va-pessimistic-locking, transaction-isolation-locking, orm-va-jpa-phan-2]
 related: [optimistic-locking-version-column, jpa-lock-mode-types-pessimistic-write, lost-update-write-skew-serializable]
+quiz:
+  question: "A product edit form: the user opens it and clicks save 5 minutes later. How should you stop users overwriting each other?"
+  options:
+    - "`SELECT ... FOR UPDATE` when the form opens, released on save"
+    - "`synchronized` on the service so only one person edits at a time"
+    - "Use SERIALIZABLE isolation for the save request"
+    - "Optimistic locking: send the version with the form, report a conflict on mismatch"
+  answer: 3
+  why: "You cannot hold a DB lock across HTTP requests, so a multi-request edit can only use optimistic locking: check the version on write. SERIALIZABLE protects within one transaction, but the read happened in a different request."
 ---
 
 ## Short answer

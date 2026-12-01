@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan, timeout-retry-va-circuit-breaker]
 related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment-reconciliation-late-ipn, idempotency-key-rest-api]
+quiz:
+  question: "A call to a payment provider to create a charge times out, and the provider has no idempotency key support. What should you do?"
+  options:
+    - "Resend right away, since a timeout means the charge failed"
+    - "Tell the customer it failed and let them pay again"
+    - "Cancel the order and create a new charge with a new reference"
+    - "Query status by reference, mark `UNKNOWN`, let reconciliation decide"
+  answer: 3
+  why: "A timeout means unknown: the provider may already have charged. Resending, or letting the customer pay again, without a key is how you charge twice; query the status and let reconciliation decide."
 ---
 
 ## Short answer

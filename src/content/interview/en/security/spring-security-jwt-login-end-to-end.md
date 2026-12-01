@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [spring-security, jwt, authentication, authorization]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [jwt-structure-resource-server, resource-server-jwt-validation-checklist, spring-security-filter-chain-jwt-filter, refresh-token-rotation-reuse-detection]
+quiz:
+  question: "You build JWT login in Spring Boot: `/auth/login` issues tokens with `JwtEncoder`. How should the other APIs accept and verify tokens?"
+  options:
+    - "Write your own `OncePerRequestFilter` to parse and verify the JWT"
+    - "Verify the token in each controller with `JwtDecoder`"
+    - "Read claims from the payload without verifying, since you issued it"
+    - "Use `oauth2ResourceServer().jwt()` to verify the signature and `exp`"
+  answer: 3
+  why: "The built-in resource server verifies the signature and `exp` and maps claims to authorities, with fewer places to get wrong than a custom filter or per-controller code. Without verification anyone can edit the payload."
 ---
 
 ## Short answer

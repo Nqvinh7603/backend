@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]
 related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting]
+quiz:
+  question: "Spring Boot with default settings has job A (runs 5 minutes) and job B (every minute). While A is running, what happens to B?"
+  options:
+    - "B runs in parallel on another thread as usual"
+    - "B has to wait, because the default scheduler has only 1 thread"
+    - "B is cancelled for good and never runs again"
+    - "B still runs, and A is paused to free the thread"
+  answer: 1
+  why: "`spring.task.scheduling.pool.size` defaults to 1, so a slow job blocks every other job. Raise the pool size or enable virtual threads so jobs do not wait on each other."
 ---
 
 ## Short answer

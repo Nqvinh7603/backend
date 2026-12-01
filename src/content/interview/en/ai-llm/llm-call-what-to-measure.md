@@ -7,6 +7,15 @@ subtopic: cost-observability
 tags: [observability, opentelemetry, llm, token-usage]
 posts: [observability-cho-llm-call]
 related: [llm-cost-spike-investigation, llm-prompt-content-logging-pii, how-to-test-llm-output]
+quiz:
+  question: "The log only says `POST /reply 200 4.2s`. To find which request burned 40,000 tokens, what should each LLM call record?"
+  options:
+    - "The full prompt and response, written straight into the shared application log"
+    - "Only the request's total duration, since tokens are proportional to time"
+    - "`user_id` as a metric label to split cost per person"
+    - "Tokens in/out/cached, model returned, `finish_reason`, feature, prompt"
+  answer: 3
+  why: "One user request can be several calls, so each call must be measured by tokens, model and business labels. Metric labels must be low-cardinality (no `user_id`), and prompt content does not go into the shared log."
 ---
 
 ## Short answer

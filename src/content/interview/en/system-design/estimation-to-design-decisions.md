@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, design-url-shortener]
+quiz:
+  question: "You estimate 30K read QPS, and the cache reaches a ~95% hit rate. Roughly how many read QPS actually hit the DB?"
+  options:
+    - "30K QPS, because a cache does not reduce read load"
+    - "About 28.5K QPS"
+    - "About 15K QPS"
+    - "About 1.5K QPS"
+  answer: 3
+  why: "Only misses reach the DB: 5% × 30K = 1.5K QPS, within reach of one DB with read replicas. Mistaking 95% for the share that hits the DB gives 28.5K and leads to needless sharding."
 ---
 
 ## Short answer

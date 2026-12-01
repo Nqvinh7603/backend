@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [performance, tomcat, load-balancer, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [timeout-budget-sync-service-calls, l4-vs-l7-load-balancer, stale-tcp-connections-after-db-failover]
+quiz:
+  question: "App Spring Boot sau load balancer xử lý một request quá lâu, vượt timeout của LB. Client thấy gì?"
+  options:
+    - "`502 Bad Gateway`"
+    - "`503 Service Unavailable`"
+    - "Connect timeout ngay từ phía client"
+    - "`504 Gateway Timeout`"
+  answer: 3
+  why: "LB đã gửi request đi nhưng chờ app quá timeout nên trả `504`. `502` là khi connection tới app bị đóng hoặc reset; `503` là hết target khoẻ hoặc load shedding; connect timeout là khi backlog đầy."
 ---
 
 ## Trả lời ngắn

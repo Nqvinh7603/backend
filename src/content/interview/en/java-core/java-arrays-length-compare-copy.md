@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]
 related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]
+quiz:
+  question: "`int[][] b = a.clone(); b[0][0] = 9;` Does `a[0][0]` change?"
+  options:
+    - "No: `clone()` deep-copies every inner array"
+    - "Compile error: 2D arrays have no `clone()`"
+    - "No: `b` is a new array, so every element is already separate"
+    - "Yes: `clone()` is shallow, so `b`'s rows are still `a`'s rows"
+  answer: 3
+  why: "A 2D array is an array of arrays; `clone()` copies only the outer array and the rows are shared. To separate them, copy each row, e.g. `map(int[]::clone)`."
 ---
 
 ## Short answer

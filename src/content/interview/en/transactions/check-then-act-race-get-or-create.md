@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [race-condition, unique-constraint, upsert]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, transaction-isolation-locking, xu-ly-loi-spring-boot]
 related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, lost-update-write-skew-serializable]
+quiz:
+  question: "PostgreSQL: two requests both `SELECT`, see the email is missing, then `INSERT`; the app runs 3 instances. What reliably prevents duplicates?"
+  options:
+    - "Wrap the SELECT and INSERT in the same `@Transactional`"
+    - "Mark the user-creation method `synchronized`"
+    - "`SELECT ... FOR UPDATE` on the email before the INSERT"
+    - "A unique constraint on email + upsert with `ON CONFLICT DO NOTHING`"
+  answer: 3
+  why: "A unique constraint lets the database check and write in one atomic step, so only one side wins. A transaction does not make SELECT-then-INSERT atomic, `FOR UPDATE` has no row to lock, and `synchronized` only locks within one JVM."
 ---
 
 ## Short answer

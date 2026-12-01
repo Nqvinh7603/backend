@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, latency, streaming, prompt-caching]
 posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]
 related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybrid-search-and-reciprocal-rank-fusion, hybrid-search-postgres-or-elasticsearch]
+quiz:
+  question: "Tính năng LLM có p99 9 giây; phần lớn thời gian là sinh khoảng 400 token ra. Đòn bẩy rõ nhất?"
+  options:
+    - "Giảm số token ra: yêu cầu ngắn hơn, giới hạn token, schema gọn"
+    - "Bật streaming để giảm tổng thời gian sinh câu trả lời"
+    - "Thêm retry để request chậm được gọi lại cho nhanh hơn"
+    - "Tăng số thread của server để model sinh token nhanh hơn"
+  answer: 0
+  why: "Token ra sinh tuần tự, nên độ trễ tăng theo số token ra. Streaming chỉ đưa chữ đầu tới sớm, tổng thời gian không đổi."
 ---
 
 ## Trả lời ngắn

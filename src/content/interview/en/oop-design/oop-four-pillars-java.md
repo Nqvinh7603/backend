@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, inheritance, polymorphism]
 posts: [ke-thua-dong-goi-va-da-hinh]
 related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abstract-class-vs-interface]
+quiz:
+  question: "`Account` has a `private balance` field plus public `getBalance()` and `setBalance()`. Regarding encapsulation, which is right?"
+  options:
+    - "Good encapsulation, because the field is `private`"
+    - "Good encapsulation, because all access goes through methods"
+    - "Encapsulation only matters when the class has subclasses"
+    - "Weak: anyone can set any balance; expose behavior like `deposit()`"
+  answer: 3
+  why: "Encapsulation means hiding state and exposing only behavior that keeps the rules, not a getter/setter per field. A public `setBalance` lets callers skip every check."
 ---
 
 ## Short answer

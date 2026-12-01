@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [persistence-context, cache, entitymanager]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-entity-states-persist-merge, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "Trong một transaction, gọi `em.find(User.class, 1L)` hai lần. Có bao nhiêu câu SELECT, và hai kết quả quan hệ thế nào?"
+  options:
+    - "Một SELECT, cả hai lần trả cùng một object (`==` là true)"
+    - "Hai SELECT, trả hai object khác nhau"
+    - "Một SELECT, nhưng trả hai bản copy khác nhau"
+    - "Không SELECT nào nếu chưa bật second-level cache"
+  answer: 0
+  why: "Persistence context là first-level cache luôn bật: lần `find` thứ hai theo id lấy từ context và trả đúng object cũ. Việc này không cần second-level cache."
 ---
 
 ## Trả lời ngắn

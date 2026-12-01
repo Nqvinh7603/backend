@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache-aside, hit-rate]
 posts: [cache-aside-va-invalidation]
 related: [cache-write-strategies, cache-invalidation-delete-vs-update, cache-db-consistency-race, spring-cache-cacheable-redis]
+quiz:
+  question: "A service takes 10,000 read QPS through cache-aside. Hit rate drops from 99% to 95%. How does the read load reaching the DB change?"
+  options:
+    - "Up about 4%, since hit rate only fell 4 points"
+    - "No change, since the DB only carries write load"
+    - "Up 5x, from about 100 to 500 QPS"
+    - "Doubles, since a miss reads the DB and then writes the cache"
+  answer: 2
+  why: "DB load = QPS × (1 − hit rate): 10,000 × 1% = 100 becomes 10,000 × 5% = 500. A few points of hit rate sounds small, but the miss share grows 5x."
 ---
 
 ## Short answer

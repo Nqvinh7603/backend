@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [design-pattern, structural, proxy, aop]
 posts: [spring-aop-proxy-advice-va-bean-post-processor, design-pattern-qua-refactor]
 related: [adapter-pattern-vs-facade-decorator, spring-jdk-dynamic-proxy-vs-cglib, spring-aop-concepts-advice-order, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "`@Transactional` của Spring được hiện thực bằng pattern nào?"
+  options:
+    - "Decorator, vì người gọi tự xếp chồng các lớp bọc"
+    - "Adapter, vì nó đổi interface của service"
+    - "Template Method, vì có khung begin/commit cố định"
+    - "Proxy sinh lúc chạy, kiểm soát lời gọi tới bean thật"
+  answer: 3
+  why: "Spring AOP sinh proxy (JDK proxy hoặc CGLIB) lúc chạy, giấu mình và kiểm soát lời gọi. Decorator thì người gọi chủ động ghép, như Java I/O."
 ---
 
 ## Trả lời ngắn

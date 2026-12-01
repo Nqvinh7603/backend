@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [heap, priority-queue, top-k]
 posts: [cay-va-heap-cho-phong-van, thuat-toan-co-ban-phan-2]
 related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external-sort-large-file]
+quiz:
+  question: "Lấy 100 số lớn nhất từ một luồng 1 tỷ số, bộ nhớ có hạn. Cách nào đúng?"
+  options:
+    - "Sort cả luồng rồi lấy 100 phần tử cuối"
+    - "Max-heap chứa hết 1 tỷ số rồi `poll` 100 lần"
+    - "`HashSet` 100 phần tử, tìm số nhỏ nhất trong O(1)"
+    - "Min-heap cỡ 100, số mới lớn hơn đỉnh thì thay đỉnh"
+  answer: 3
+  why: "Min-heap K phần tử giữ K số lớn nhất đã thấy, tốn O(n log K) thời gian và O(K) bộ nhớ. Max-heap chứa hết dữ liệu tốn O(n) bộ nhớ, còn `HashSet` không có thứ tự nên không tìm nhanh được số nhỏ nhất để thay."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [actuator, monitoring, security]
 posts: [spring-boot-actuator-va-giam-sat-production]
 related: [kubernetes-readiness-liveness-probes, micrometer-metrics-cardinality-alerting]
+quiz:
+  question: "A team sets `management.endpoints.web.exposure.include=*` in production with no authentication. What is the biggest risk?"
+  options:
+    - "Only a bit more CPU, since endpoints compute metrics constantly"
+    - "None: Actuator is read-only and cannot change anything"
+    - "`heapdump`/`env` leak secrets, `loggers` lets outsiders change log levels"
+    - "The app fails to start because Boot forbids exposing every endpoint"
+  answer: 2
+  why: "A heap dump holds passwords and tokens that are in memory, and `loggers` is a writable endpoint. That is why Boot exposes only `health` over HTTP by default."
 ---
 
 ## Short answer

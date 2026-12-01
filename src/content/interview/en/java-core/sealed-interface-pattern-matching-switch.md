@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
 related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]
+quiz:
+  question: "`sealed interface Result permits Ok, Err`, with a pattern `switch` that has no `default`. You add `record Pending` to `permits` and rebuild. What happens?"
+  options:
+    - "It builds; at runtime `Pending` falls into an empty branch"
+    - "It builds; the compiler adds a `default` that returns `null`"
+    - "It builds with a warning, nothing needs fixing"
+    - "A compile error in every `switch` that does not handle `Pending`"
+  answer: 3
+  why: "Sealed gives the compiler a closed set of types, so an exhaustive `switch` needs no `default` and a missing case is a compile error. That is the main gain over if/else `instanceof`."
 ---
 
 ## Short answer

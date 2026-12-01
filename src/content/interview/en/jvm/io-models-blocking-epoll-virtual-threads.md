@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [io, epoll, nio, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits, java-virtual-threads]
+quiz:
+  question: "A server holds 10,000 connections and only a few have data at any moment. Why does `epoll` scale better than `select`?"
+  options:
+    - "`epoll` creates one thread per connection, so it is more parallel"
+    - "`epoll` copies data out of the kernel faster for each connection"
+    - "It registers fds once and returns only ready ones, no full scan"
+    - "`select` only works for files, not for sockets"
+  answer: 2
+  why: "`select` costs O(n) in the number of fds on every call (and caps at 1024); `epoll_ctl` registers once and `epoll_wait` returns only ready fds. It does not make a single request faster."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, e-wallet, transaction, idempotency]
 posts: [du-an-miniwallet-vi-dien-tu]
 related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet, booking-system-data-model, double-entry-ledger-design]
+quiz:
+  question: "Transfers A→B and B→A run at once, each locking its sender first. How do you avoid deadlock while keeping one ACID transaction?"
+  options:
+    - "Always lock the two accounts in ascending id order"
+    - "Drop the locks and update balances with `double` for speed"
+    - "Lock the receiver first, then the sender"
+    - "Retry forever whenever the DB reports a deadlock"
+  answer: 0
+  why: "With id order both transfers lock the lower id first, so a circular wait is impossible. Locking the receiver first is still a role-based order, so A→B and B→A still lock in opposite order."
 ---
 
 ## Short answer

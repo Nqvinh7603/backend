@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, container]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkilled-debug]
+quiz:
+  question: "A vulnerability in the host's Linux kernel is exploited. Why is this more dangerous for containers than for virtual machines?"
+  options:
+    - "Containers run their own kernel, but it is older than the VM's"
+    - "All containers share the host kernel; a VM has its own kernel"
+    - "Containers have no namespaces, so all processes see each other"
+    - "VMs do not run on any kernel, so they are not affected"
+  answer: 1
+  why: "A container is just a process on the host, isolated with namespaces and cgroups, so a kernel bug affects every container. A VM runs its own kernel on a hypervisor, so isolation is stronger."
 ---
 
 ## Short answer

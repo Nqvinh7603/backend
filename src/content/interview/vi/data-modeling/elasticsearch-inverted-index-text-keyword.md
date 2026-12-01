@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyzer-shard-count]
+quiz:
+  question: "Field `status` có giá trị như `PAID`, cần lọc chính xác bằng `term` và aggregate. Nên map kiểu gì?"
+  options:
+    - "`keyword`: giữ nguyên chuỗi, dùng cho `term`, sort, aggregate"
+    - "`text`, vì analyzer giúp khớp chính xác hơn"
+    - "`text`, vì chỉ `text` mới được đưa vào inverted index"
+    - "Kiểu nào cũng được, `term` trên `text` cho cùng kết quả"
+  answer: 0
+  why: "`keyword` lưu nguyên chuỗi nên `term` khớp đúng và aggregate được. `text` qua analyzer (ví dụ thành `paid`), nên `term` với `PAID` có thể không ra gì."
 ---
 
 ## Trả lời ngắn

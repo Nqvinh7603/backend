@@ -7,6 +7,15 @@ subtopic: agents-tools
 tags: [ai-agent, authorization, least-privilege, idor]
 posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]
 related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query]
+quiz:
+  question: "Agent có tool `transactions(customerId, days)`. Người dùng gõ: tra giao dịch của khách 1002. Lỗ hổng là gì và sửa thế nào?"
+  options:
+    - "Không sao, vì system prompt đã dặn model chỉ tra cho đúng người"
+    - "IDOR qua model: bỏ `customerId`, lấy danh tính từ session qua `ToolContext`"
+    - "Model có thể đoán sai id; thêm ví dụ vào mô tả tool là đủ"
+    - "Chỉ cần giới hạn `days` tối đa 30 ngày để giảm dữ liệu lộ ra"
+  answer: 1
+  why: "Tham số do model điền thì ai cũng điều khiển được qua câu chat, nên danh tính phải lấy từ session. Dặn trong prompt không thi hành quyền."
 ---
 
 ## Trả lời ngắn

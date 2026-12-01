@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]
 related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship-tables, timestamp-vs-datetime-timestamptz]
+quiz:
+  question: "Bán vé hạng phổ thông có overbooking (`sell_limit` lớn hơn số ghế). Cách trừ chỗ nào đúng khi nhiều người mua cùng lúc?"
+  options:
+    - "`SELECT booked` ở Java, còn chỗ thì `UPDATE` cộng thêm"
+    - "Insert một dòng cho từng ghế cụ thể ngay lúc bán vé"
+    - "Đặt `CHECK (booked <= seat_count)` để vẫn overbook được"
+    - "Một `UPDATE` có điều kiện `booked + q <= sell_limit`, kiểm số dòng bị cập nhật"
+  answer: 3
+  why: "Điều kiện nằm trong chính `UPDATE` nên kiểm và trừ là một bước nguyên tử. Kiểm trước ở Java có race; giữ từng ghế hay `CHECK` theo số ghế thật thì không overbook được."
 ---
 
 ## Trả lời ngắn

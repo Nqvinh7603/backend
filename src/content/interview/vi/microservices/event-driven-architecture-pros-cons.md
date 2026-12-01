@@ -7,6 +7,15 @@ subtopic: communication
 tags: [event-driven, kafka, eventual-consistency]
 posts: [message-broker-va-cach-chon, microservices-ranh-gioi-service]
 related: [sync-vs-async-service-communication, kafka-dual-write-outbox, idempotent-kafka-consumer]
+quiz:
+  question: "Cần thêm tính năng cộng điểm thưởng khi có đơn hàng mới. Trong event-driven architecture, service đặt hàng phải sửa gì?"
+  options:
+    - "Thêm lời gọi tới service điểm thưởng ngay sau khi lưu đơn"
+    - "Không phải sửa: service điểm thưởng tự nghe event `OrderPlaced`"
+    - "Phát thêm event `GiveRewardPoints` gửi đích danh service điểm thưởng"
+    - "Chờ service điểm thưởng xác nhận rồi mới commit đơn hàng"
+  answer: 1
+  why: "Producer phát việc đã xảy ra và không biết consumer là ai, nên thêm tính năng chỉ là thêm consumer. Event dạng lệnh gửi đích danh một service là kéo coupling quay lại."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [sql-basics, query-execution]
 posts: [database-erd-join-group-by, sql-chay-the-nao-va-execution-plan]
 related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-explain-analyze]
+quiz:
+  question: "Why does `SELECT price * qty AS total FROM items WHERE total > 100` fail, while `ORDER BY total` works?"
+  options:
+    - "Aliases only work for plain columns, not for expressions"
+    - "`WHERE` runs after `ORDER BY`, by which time the alias is gone"
+    - "Aliases only take effect in `GROUP BY` and `HAVING`"
+    - "`WHERE` runs before `SELECT`, so the alias does not exist yet"
+  answer: 3
+  why: "The logical order is FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; the alias is created at the SELECT step, so `WHERE` cannot see it while `ORDER BY`, which runs later, can."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [spring-security, jwt, authentication, authorization]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [jwt-structure-resource-server, resource-server-jwt-validation-checklist, spring-security-filter-chain-jwt-filter, refresh-token-rotation-reuse-detection]
+quiz:
+  question: "Tự xây đăng nhập JWT trong Spring Boot: `/auth/login` phát token bằng `JwtEncoder`. Các API khác nên nhận và verify token thế nào?"
+  options:
+    - "Tự viết `OncePerRequestFilter` parse và verify JWT"
+    - "Verify token trong từng controller bằng `JwtDecoder`"
+    - "Đọc claim trong payload, khỏi verify vì token do mình phát"
+    - "Dùng `oauth2ResourceServer().jwt()` để verify chữ ký và `exp`"
+  answer: 3
+  why: "Resource server có sẵn verify chữ ký, `exp` và đổi claim thành authority, ít chỗ sai hơn filter tự viết hay code rải ở controller. Không verify thì ai cũng sửa được payload."
 ---
 
 ## Trả lời ngắn

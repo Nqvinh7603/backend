@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [group-by, aggregation, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]
 related: [sql-logical-query-processing-order, count-star-vs-count-column, window-function-vs-group-by]
+quiz:
+  question: "Find customers with more than 5 orders in `orders`. Which query is correct?"
+  options:
+    - "`... WHERE COUNT(*) > 5 GROUP BY customer_id`"
+    - "`... GROUP BY customer_id HAVING COUNT(*) > 5`"
+    - "`... GROUP BY customer_id WHERE COUNT(*) > 5`"
+    - "`... WHERE customer_id > 5 GROUP BY customer_id`"
+  answer: 1
+  why: "`WHERE` filters individual rows before grouping, so it cannot use aggregates; a condition on `COUNT` belongs in `HAVING`, after `GROUP BY`."
 ---
 
 ## Short answer

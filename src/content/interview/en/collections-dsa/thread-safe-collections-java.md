@@ -7,6 +7,15 @@ subtopic: concurrent-collections
 tags: [collections, concurrency, thread-safety]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]
 related: [concurrenthashmap-internals, fail-fast-iterator-cme, stack-queue-arraydeque, map-compute-merge-methods]
+quiz:
+  question: "A view-count map is updated by many threads. Which code is correct?"
+  options:
+    - "`ConcurrentHashMap` with `map.merge(key, 1, Integer::sum)`"
+    - "`HashMap` with `map.put(key, map.get(key) + 1)`, since `put` is atomic"
+    - "`ConcurrentHashMap` with `map.put(key, map.getOrDefault(key, 0) + 1)`"
+    - "`Collections.synchronizedMap` with `get` then `put`, since each method locks"
+  answer: 0
+  why: "`merge` on a `ConcurrentHashMap` combines with the old value atomically. A `get` followed by a `put` still races, even when each method on its own is thread-safe."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]
 posts: [message-broker-va-cach-chon, giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-offset]
+quiz:
+  question: "A new service must reread every event from the last 7 days to rebuild its data. Which broker fits and why?"
+  options:
+    - "Kafka, since it keeps messages by retention and allows rereading old offsets"
+    - "RabbitMQ, since exchanges can route to a newly created queue"
+    - "RabbitMQ, since the broker pushes messages to consumers faster"
+    - "Kafka, since it deletes messages right after the consumer acks"
+  answer: 0
+  why: "Kafka is a distributed log: reading does not delete, so a new consumer can rewind. RabbitMQ deletes messages after ack, and a new queue only gets messages that arrive after it is bound."
 ---
 
 ## Short answer

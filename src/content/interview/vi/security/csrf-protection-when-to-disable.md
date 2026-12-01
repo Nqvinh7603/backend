@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [csrf, spring-security, cors]
 posts: [tan-cong-web-va-owasp-top-10, spring-security-rest-jwt-resource-server]
 related: [xss-vs-csrf-and-csp, spa-token-storage-cookie-flags, owasp-top-10-spring-boot]
+quiz:
+  question: "API REST xác thực bằng session cookie, và đội tắt CSRF với lý do là REST thì không cần. Đánh giá đúng là gì?"
+  options:
+    - "Đúng, vì REST là stateless nên không bị CSRF"
+    - "Đúng, vì CORS đã chặn request từ domain khác"
+    - "Đúng, nếu mọi endpoint chỉ nhận và trả JSON"
+    - "Sai, vì trình duyệt tự gửi cookie nên vẫn bị CSRF"
+  answer: 3
+  why: "CSRF phụ thuộc vào việc trình duyệt tự gửi credential, không phải kiểu API. CORS không chặn request kèm cookie đi tới server; chỉ API dùng `Authorization: Bearer` do JS tự gắn mới tắt CSRF được."
 ---
 
 ## Trả lời ngắn

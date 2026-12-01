@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [lazy-loading, osiv, spring-boot]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2, loi-thuong-gap-spring-boot-va-cach-debug]
 related: [jpa-fetch-type-lazy-vs-eager, jpa-n-plus-one-problem, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "After turning OSIV off, an API returning `Order` hits `LazyInitializationException` on `items`. What is the right fix?"
+  options:
+    - "Load `items` in the service with `JOIN FETCH`, then map to a DTO"
+    - "Switch `items` to `FetchType.EAGER`"
+    - "Enable `hibernate.enable_lazy_load_no_trans`"
+    - "Turn `spring.jpa.open-in-view` back on for that endpoint"
+  answer: 0
+  why: "The right fix is loading the data inside the transaction. EAGER causes N+1 everywhere, while `enable_lazy_load_no_trans` and OSIV just hide the bug with hidden queries outside the transaction."
 ---
 
 ## Short answer

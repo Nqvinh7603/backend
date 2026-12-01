@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [distributed-lock, fencing-token, redlock]
 posts: [redis-distributed-lock-review]
 related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]
+quiz:
+  question: "Client A holds a Redis lock, then hits a GC pause longer than the TTL; B takes the lock and writes. A wakes up and keeps writing. What blocks A's write?"
+  options:
+    - "Redlock across 5 independent Redis nodes"
+    - "Raising the TTL to twice the average run time"
+    - "Releasing the lock with a Lua token check"
+    - "A fencing token: storage rejects older tokens"
+  answer: 3
+  why: "The pause happens after the lock is taken, so nothing on the Redis side can know; only the resource checking an increasing token can block it. Redlock reduces failover risk but does not stop pauses."
 ---
 
 ## Short answer

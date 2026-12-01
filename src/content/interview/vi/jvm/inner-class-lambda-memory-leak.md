@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]
 related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final, java-stack-vs-heap-memory]
+quiz:
+  question: "Mỗi lần tạo `ReportJob`, nó đăng ký `e -> this.handle(e)` vào một `EventBus` static và không bao giờ huỷ. Hệ quả?"
+  options:
+    - "`EventBus` giữ lambda, lambda giữ `this`, nên job không được thu"
+    - "GC thu lambda khi job xong, vì lambda không giữ tham chiếu nào"
+    - "Chỉ anonymous class mới giữ `this`, lambda thì không bao giờ"
+    - "GC tự nhận ra vòng tham chiếu và thu cả hai"
+  answer: 0
+  why: "Lambda giữ những gì nó capture, ở đây là `this`; một object static sống lâu giữ nó thì job không bao giờ unreachable. Sửa bằng unregister khi xong; tìm bằng heap dump, path to GC roots."
 ---
 
 ## Trả lời ngắn

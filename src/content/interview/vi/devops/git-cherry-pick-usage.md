@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, cherry-pick, hotfix]
 posts: [git, git-branching-merge-rebase]
 related: [git-reset-revert-reflog-undo, git-branching-strategy-trunk-vs-gitflow, git-merge-vs-rebase]
+quiz:
+  question: "Một bug cần sửa cho cả `main` và nhánh `release/1.4`. Nên làm theo hướng nào?"
+  options:
+    - "Sửa trên `release/1.4` rồi cherry-pick ngược lên `main` khi rảnh"
+    - "Sửa trên `main` rồi `cherry-pick -x` xuống `release/1.4`"
+    - "Merge cả `main` vào `release/1.4` để lấy bản sửa"
+    - "Cherry-pick giữ nguyên hash nên sửa ở nhánh nào cũng như nhau"
+  answer: 1
+  why: "Sửa trên `main` trước rồi pick xuống release để bản sửa không bị quên ở các bản sau; `-x` ghi lại commit nguồn. Merge `main` vào release kéo theo mọi feature chưa phát hành, và cherry-pick luôn tạo commit mới, hash mới."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
 related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak, java-outofmemoryerror-types-memory-leak]
+quiz:
+  question: "Hàm đệ quy duyệt một danh sách liên kết 1 triệu node thì chết. Lỗi nào, sửa thế nào?"
+  options:
+    - "`OutOfMemoryError`; tăng `-Xmx`"
+    - "`StackOverflowError`; tăng `-Xmx`"
+    - "`OutOfMemoryError`; gọi `System.gc()` thường xuyên"
+    - "`StackOverflowError`; đổi đệ quy sang vòng lặp"
+  answer: 3
+  why: "Mỗi lần gọi đệ quy thêm một frame vào stack của thread, quá sâu thì `StackOverflowError`. `-Xmx` chỉ chỉnh heap, không phải stack; cách sửa gốc là vòng lặp."
 ---
 
 ## Trả lời ngắn

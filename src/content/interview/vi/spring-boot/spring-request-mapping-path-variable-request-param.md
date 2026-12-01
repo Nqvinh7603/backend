@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, request-mapping, binding]
 posts: [thiet-ke-rest-api-spring-boot, spring-mvc-dispatcherservlet-va-view]
 related: [spring-controller-vs-restcontroller, spring-mvc-dispatcherservlet-request-flow, bean-validation-request-dto]
+quiz:
+  question: "Endpoint `GET /orders` có tham số `@RequestParam String status`. Client gọi `/orders` mà không có `status`. Kết quả?"
+  options:
+    - "`400 Bad Request`, vì `@RequestParam` mặc định là bắt buộc"
+    - "`status` nhận `null`, method chạy bình thường"
+    - "`status` nhận chuỗi rỗng, method chạy bình thường"
+    - "`404 Not Found` vì request không khớp mapping"
+  answer: 0
+  why: "`@RequestParam` mặc định `required = true`, thiếu là 400. Muốn tuỳ chọn thì dùng `required = false`, `defaultValue` hoặc `Optional`."
 ---
 
 ## Trả lời ngắn

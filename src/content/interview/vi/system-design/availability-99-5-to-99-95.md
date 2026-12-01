@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, cap-theorem-in-system-design]
+quiz:
+  question: "Đo xong thấy phần lớn downtime đến từ các lần deploy lỗi. Bước nào giúp nhiều nhất để lên 99,95%?"
+  options:
+    - "Tăng gấp đôi số server để đỡ tải trong lúc deploy"
+    - "Deploy canary và rollback tự động dưới 5 phút"
+    - "Chuyển DB sang máy cấu hình mạnh hơn"
+    - "Thêm Redis cache để giảm tải đọc cho DB"
+  answer: 1
+  why: "Lỗi do deploy thì thêm server không cứu được, vì mọi instance cùng chạy bản lỗi. Canary chặn bản lỗi ở vài phần trăm traffic, rollback nhanh rút ngắn mỗi sự cố."
 ---
 
 ## Trả lời ngắn

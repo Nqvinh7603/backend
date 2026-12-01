@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [denormalization, schema-design, performance]
 posts: [database-phan-2, bai-tap-sql-e-learning, bai-tap-sql-join-group-by]
 related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum, slow-query-investigation-sql]
+quiz:
+  question: "The order list page seems slow, and the team wants to add `customer_name` to `orders` to drop a JOIN. What is the right first step?"
+  options:
+    - "Add the column now, since denormalizing is always faster than a JOIN"
+    - "Add the column and let the app update it whenever, no reconciliation"
+    - "Drop the foreign key between the tables so the JOIN runs faster"
+    - "Measure with `EXPLAIN ANALYZE` and p95, try indexes, query fixes, cache first"
+  answer: 3
+  why: "Denormalize only once you have measured that the JOIN is the culprit and cheaper fixes fall short. Redundant data without a sync mechanism and reconciliation will drift sooner or later."
 ---
 
 ## Short answer

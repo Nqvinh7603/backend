@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, producer, batching]
 posts: [kafka-producer-ben-trong, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-message-key-partitioning]
+quiz:
+  question: "`kafkaTemplate.send()` usually returns at once, but when the cluster is unreachable the calling thread hangs for about 60 seconds. Why?"
+  options:
+    - "`send()` blocks up to `max.block.ms` waiting for metadata or buffer space"
+    - "`send()` is always synchronous and waits for each record's ACK"
+    - "`linger.ms` defaults to 60 seconds before a batch is sent"
+    - "The sender thread runs on the calling thread, so it blocks too"
+  answer: 0
+  why: "`send()` is asynchronous but still blocks up to `max.block.ms` (default 60 seconds) when metadata is missing or the buffer is full. `linger.ms` is only a few ms of batching, and the sender thread runs in the background."
 ---
 
 ## Short answer

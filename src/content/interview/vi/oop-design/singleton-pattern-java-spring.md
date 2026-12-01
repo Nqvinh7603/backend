@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]
 related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone-finalize-serialization, spring-bean-scopes-singleton-thread-safety]
+quiz:
+  question: "Cách viết singleton nào chống được cả reflection lẫn việc tạo bản thứ hai qua deserialization mà không cần code thêm?"
+  options:
+    - "Double-checked locking với field `volatile`"
+    - "Enum singleton (`enum Config { INSTANCE }`)"
+    - "Holder class lazy với field `static final`"
+    - "Đánh dấu class là `@Component` của Spring"
+  answer: 1
+  why: "Enum chống được reflection và serialization do JVM bảo đảm. Holder và double-checked locking thread-safe nhưng vẫn bị phá bằng hai cách đó; Spring singleton chỉ là một bean mỗi container."
 ---
 
 ## Trả lời ngắn

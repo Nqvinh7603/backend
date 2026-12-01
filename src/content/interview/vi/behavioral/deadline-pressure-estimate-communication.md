@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, stakeholder, trade-off]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, handling-technical-disagreement]
+quiz:
+  question: "PM đòi một ngày xong chắc chắn khi việc còn nhiều ẩn số. Câu trả lời nào page khuyên?"
+  options:
+    - "Đưa một ngày cụ thể cho PM yên tâm, trễ thì giải thích sau"
+    - "Đưa khoảng kèm độ tin cậy và giả định, như 85% xong trong 5–7 tuần"
+    - "Từ chối ước lượng cho tới khi hết ẩn số"
+    - "Nhân đôi ước lượng của mình rồi báo một ngày"
+  answer: 1
+  why: "Một khoảng kèm độ tin cậy và giả định cho PM thông tin thật để quyết. Một con số chắc chắn khi chưa có cơ sở là hứa suông; từ chối thì không giúp ai lên kế hoạch."
 ---
 
 ## Trả lời ngắn

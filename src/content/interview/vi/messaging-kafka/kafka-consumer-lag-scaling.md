@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer-lag, monitoring]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-message-key-partitioning]
+quiz:
+  question: "Lag tăng dần. Topic 12 partition, đang chạy 12 consumer, và lag dồn gần hết vào một partition. Việc đầu tiên nên làm là gì?"
+  options:
+    - "Thêm 12 consumer để gấp đôi tốc độ xử lý"
+    - "Tăng lên 24 partition rồi thêm consumer"
+    - "Coi là hot partition: xem phân bố key, đổi key hoặc salt"
+    - "Tăng `max.poll.records` để mỗi lần kéo nhiều hơn"
+  answer: 2
+  why: "Consumer đã bằng số partition và lag dồn vào một chỗ, nên thêm consumer hay partition không chia được tải của một key nóng. Phải chẩn đoán phân bố trước, rồi xử lý key."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: communication
 tags: [microservices, oauth2, jwt, authorization, zero-trust]
 posts: [spring-security-rest-jwt-resource-server, microservices-ranh-gioi-service]
 related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-checklist, mtls-service-to-service-authentication, idor-object-level-authorization]
+quiz:
+  question: "The gateway already verified the JWT. The internal `invoice` service gets a request with that JWT asking for invoice 42. What should it do?"
+  options:
+    - "Trust it, since internal requests already passed the gateway"
+    - "Just read `userId` from the token and skip the signature to save CPU"
+    - "Verify the signature via JWKS, `iss`, `aud`, and check access to invoice 42"
+    - "Call the IdP on every request, since a service cannot verify a JWT itself"
+  answer: 2
+  why: "Do not trust the internal network: each service verifies the JWT with public keys from JWKS, no IdP call needed. Access to a specific invoice can only be checked by the service that owns that data."
 ---
 
 ## Short answer

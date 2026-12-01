@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, window-function, lateral]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [window-function-vs-group-by, sql-second-highest-salary, composite-index-leftmost-prefix]
+quiz:
+  question: "You get each customer's 3 latest orders with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS rn`. Where do you filter `rn <= 3`?"
+  options:
+    - "Directly in the `WHERE` of the same SELECT"
+    - "In `HAVING`, because `ROW_NUMBER` is an aggregate"
+    - "With `GROUP BY customer_id` plus `LIMIT 3`"
+    - "In an outer query wrapped around the one with `ROW_NUMBER`"
+  answer: 3
+  why: "Window functions are computed at the SELECT step, after `WHERE` and `HAVING`, so wrap the query in a subquery or CTE and filter `rn <= 3` outside. `ROW_NUMBER` is not an aggregate, and `LIMIT` applies to the whole result, not per group."
 ---
 
 ## Short answer

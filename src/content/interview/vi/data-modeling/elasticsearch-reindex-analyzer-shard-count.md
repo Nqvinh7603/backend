@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, reindex, alias, sharding]
 posts: [elasticsearch-indexing-co-ban]
 related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyword]
+quiz:
+  question: "Cần đổi analyzer của field `name` trên index Elasticsearch production đang chạy. Làm thế nào?"
+  options:
+    - "Gọi API cập nhật mapping, ES tự phân tích lại dữ liệu cũ"
+    - "Tạo index mới với mapping mới, reindex, rồi đổi alias nguyên tử"
+    - "Tăng số primary shard để analyzer mới được áp dụng"
+    - "Xoá index rồi tạo lại cùng tên; chấp nhận downtime là cách duy nhất"
+  answer: 1
+  why: "Analyzer và kiểu field không đổi tại chỗ được vì dữ liệu cũ đã được index theo cách cũ. Ứng dụng đọc qua alias nên chuyển sang index mới không cần downtime."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, java-time, immutability]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, java-immutable-class-design]
+quiz:
+  question: "A `static final SimpleDateFormat` is shared by all requests. What is the risk?"
+  options:
+    - "No risk, because the field is `final`"
+    - "Wrong dates under concurrency: it is mutable and not thread-safe"
+    - "A compile error when it is used from several threads"
+    - "It is only slower, because all its methods are `synchronized`"
+  answer: 1
+  why: "`final` only locks the reference; `SimpleDateFormat` keeps internal state, so concurrent use gives wrong results. `DateTimeFormatter` is immutable and safe as `static final`."
 ---
 
 ## Short answer

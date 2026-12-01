@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]
 related: [spring-eventlistener-vs-transactional, java-object-initialization-order]
+quiz:
+  question: "A hand-written publisher calls 5 listeners in turn; the second one throws. What is the right handling?"
+  options:
+    - "Let the exception propagate; stopping the publisher is correct"
+    - "Hold a lock while calling listeners so the list cannot change"
+    - "Catch each listener's error, log it, and keep calling the rest"
+    - "Unregister all listeners after the first failure"
+  answer: 2
+  why: "Isolate each listener's failure so one broken listener does not block the others. Calling callbacks while holding a lock is its own trap (deadlocks); iterating over a copy of the list is the right fix."
 ---
 
 ## Short answer

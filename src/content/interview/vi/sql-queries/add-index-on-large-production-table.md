@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, production, migration]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-query-investigation-sql, composite-index-leftmost-prefix]
+quiz:
+  question: "PostgreSQL, bảng 200 triệu dòng đang nhận ghi liên tục. Cách thêm index mới an toàn nhất là gì?"
+  options:
+    - "`CREATE INDEX` thường vào giờ thấp điểm, vì nó chỉ khoá đọc chứ không khoá ghi"
+    - "Tạo index trên replica rồi failover sang, vì primary không tạo index online được"
+    - "`CREATE INDEX CONCURRENTLY` kèm `lock_timeout`; hỏng thì `DROP INDEX CONCURRENTLY`"
+    - "`CREATE INDEX` trong transaction, thấy chậm thì `ROLLBACK` nên không có rủi ro"
+  answer: 2
+  why: "`CONCURRENTLY` không khoá ghi trong lúc build; hỏng thì để lại index INVALID cần drop rồi làm lại. `CREATE INDEX` thường vẫn cho đọc nhưng chặn mọi INSERT/UPDATE/DELETE suốt thời gian build."
 ---
 
 ## Trả lời ngắn

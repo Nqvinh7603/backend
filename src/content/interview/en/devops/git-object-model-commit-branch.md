@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, internals]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]
+quiz:
+  question: "Creating a new branch in a 2 GB repo is almost instant. Why?"
+  options:
+    - "Git only copies the files that differ from the current branch"
+    - "A branch is just a small file holding one commit's hash"
+    - "Git creates the branch first and copies the data in the background"
+    - "Git stores the repo as diffs, so copying all of it is fast"
+  answer: 1
+  why: "A branch is a pointer: a small file under `refs/heads/` holding the latest commit's hash, so creating one copies no data. Commits store snapshots (blobs, trees), not diffs; packfile deltas are only a storage optimization."
 ---
 
 ## Short answer

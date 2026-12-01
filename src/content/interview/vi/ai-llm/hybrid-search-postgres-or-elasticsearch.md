@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [hybrid-search, elasticsearch, postgresql, trade-off]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what-is-rag-and-when-pgvector-is-enough]
+quiz:
+  question: "Bot RAG nội bộ, quyền tài liệu phức tạp và phải đúng ngay khi đổi; không cần facet hay gợi ý khi gõ. Làm tìm kiếm lai ở đâu?"
+  options:
+    - "PostgreSQL (`tsvector` + pgvector), lọc quyền trong cùng DB"
+    - "Elasticsearch, vì PostgreSQL không có full-text search thật sự"
+    - "Elasticsearch, vì đồng bộ qua CDC giữ quyền đúng tức thì"
+    - "Hai vector database riêng, mỗi nhánh tìm kiếm một cái"
+  answer: 0
+  why: "Quyền phức tạp và cần đúng ngay thì PostgreSQL hợp: full-text, pgvector và bảng quyền trong cùng một DB. Elasticsearch qua CDC trễ vài giây và thêm một hệ phải vận hành."
 ---
 
 ## Trả lời ngắn

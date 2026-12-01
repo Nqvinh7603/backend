@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, consumer-group, rebalance]
 posts: [kafka-consumer-group-rebalance-va-liveness, kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-pubsub-push-pull]
+quiz:
+  question: "Topic có 6 partition, một group chạy 8 consumer cùng `group.id`. Điều gì xảy ra?"
+  options:
+    - "8 consumer chia đều, mỗi consumer nhận 3/4 partition"
+    - "6 consumer mỗi cái một partition, 2 consumer ngồi chơi"
+    - "Mỗi consumer đọc cả 6 partition, mỗi message tới 8 nơi"
+    - "Kafka tự tạo thêm 2 partition cho đủ số consumer"
+  answer: 1
+  why: "Trong một group, mỗi partition chỉ giao cho một consumer, nên consumer hữu ích tối đa bằng số partition. Một message tới nhiều nơi là hành vi giữa các group khác nhau."
 ---
 
 ## Trả lời ngắn

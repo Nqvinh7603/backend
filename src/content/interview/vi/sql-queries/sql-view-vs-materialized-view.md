@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [view, materialized-view, postgresql, mysql]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [atomic-counters-and-aggregated-metrics, online-ddl-schema-migration-production]
+quiz:
+  question: "PostgreSQL: dashboard đọc một báo cáo nặng, chấp nhận số liệu trễ vài phút. Nên chọn gì, và đổi lại điều gì?"
+  options:
+    - "View thường: lưu sẵn kết quả nên đọc nhanh mà luôn mới"
+    - "View thường: database tự cache kết quả giữa các lần đọc"
+    - "Materialized view: đọc nhanh, nhưng chỉ mới tới lần `REFRESH` gần nhất"
+    - "Materialized view: tự cập nhật ngay mỗi khi bảng gốc đổi"
+  answer: 2
+  why: "Materialized view lưu sẵn kết quả, nên đọc nhanh nhưng trễ tới lần `REFRESH` kế tiếp. View thường chỉ lưu câu truy vấn, mỗi lần đọc chạy lại trên bảng gốc nên không nhanh hơn."
 ---
 
 ## Trả lời ngắn

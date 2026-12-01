@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, design-principles]
 posts: [solid-voi-vi-du-java]
 related: [srp-and-interface-segregation, open-closed-principle, liskov-substitution-principle, dependency-inversion-vs-injection]
+quiz:
+  question: "Team mới học SOLID, muốn thêm interface cho mọi class và Strategy cho mọi `if`. Lời khuyên đúng là gì?"
+  options:
+    - "Nên làm, áp SOLID càng sớm càng ít nợ kỹ thuật"
+    - "Chỉ áp SRP, bốn nguyên tắc còn lại là lý thuyết"
+    - "SOLID là heuristic; chỉ áp khi có áp lực thay đổi thật"
+    - "Bỏ SOLID, vì Spring DI đã lo hết mọi thứ"
+  answer: 2
+  why: "SOLID là heuristic, không phải luật; áp nơi không có áp lực thay đổi chỉ thêm lớp và độ phức tạp. Áp máy móc từ sớm không giảm nợ mà tạo trừu tượng thừa."
 ---
 
 ## Trả lời ngắn

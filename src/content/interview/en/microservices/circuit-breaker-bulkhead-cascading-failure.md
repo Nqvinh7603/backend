@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [resilience, circuit-breaker, bulkhead, resilience4j]
 posts: [timeout-retry-va-circuit-breaker]
 related: [timeout-retry-backoff-jitter, api-gateway-spring-cloud-gateway, sync-vs-async-service-communication]
+quiz:
+  question: "An SMS provider takes 30 seconds per call and holds every thread, so even the unrelated payment API hangs. Which mechanism caps the resources it can use?"
+  options:
+    - "Retry three times at every layer so slow calls succeed sooner"
+    - "A bulkhead for SMS: cap the number of concurrent calls to it"
+    - "Raise the thread pool to 2,000 so a thread is always free"
+    - "A liveness probe that calls SMS so Kubernetes restarts the pod"
+  answer: 1
+  why: "A bulkhead partitions resources per dependency, so a slow SMS provider only fills its own share. A bigger pool only delays the problem as threads still get held, and a liveness probe on an external dependency just restarts pods for nothing."
 ---
 
 ## Short answer

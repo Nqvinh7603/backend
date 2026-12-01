@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [cryptography, jwt, hashing]
 posts: [ma-hoa-hash-va-chu-ky-so, xac-thuc-session-cookie-va-jwt, spring-security-rest-jwt-resource-server]
 related: [hmac-vs-digital-signature, password-storage-bcrypt-argon2, resource-server-jwt-validation-checklist]
+quiz:
+  question: "A server issues a JWT (HS256) with the user's national ID number in the payload. Who can read that number?"
+  options:
+    - "Anyone holding the token, since the payload is just Base64URL"
+    - "Only the server with the secret, since the token is signed"
+    - "Nobody, since HS256 encrypts the payload"
+    - "Only clients holding the server's public key"
+  answer: 0
+  why: "A JWS is signed, not encrypted: the signature prevents tampering, but the payload is readable after Base64URL decoding. Signing and encrypting are different jobs, so keep sensitive data out of the payload."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [spring-cache, redis, cacheable, cache-aside]
 posts: [cache-aside-va-invalidation, redis-cau-truc-du-lieu-thuc-te]
 related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-dynamic-proxy-vs-cglib, cache-avalanche-breakdown]
+quiz:
+  question: "Trong `ProductService`, method `list()` gọi `this.find(id)`, và `find` có `@Cacheable`. Lời gọi này có dùng cache không?"
+  options:
+    - "Có, vì `@Cacheable` gắn trên chính method được gọi"
+    - "Có, miễn là ứng dụng đã bật `@EnableCaching`"
+    - "Có, nhưng chỉ khi `find` được khai báo `final`"
+    - "Không, vì self-invocation không đi qua proxy"
+  answer: 3
+  why: "`@Cacheable` chạy nhờ proxy AOP bọc bean; `this.find` gọi thẳng object thật nên bỏ qua proxy. `@EnableCaching` là cần nhưng không đủ: phải gọi qua bean khác."
 ---
 
 ## Trả lời ngắn

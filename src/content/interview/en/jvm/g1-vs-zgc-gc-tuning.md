@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-gc-reachability-generations-references, java-outofmemoryerror-types-memory-leak, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "A service has a 64 GB heap, needs low p99 latency, but G1 pauses for hundreds of ms. What is a sensible choice?"
+  options:
+    - "G1 with `-XX:MaxGCPauseMillis=1` to force pauses under 1 ms"
+    - "Serial GC, since one GC thread means the least overhead and pause"
+    - "ZGC, because it costs no CPU and needs no heap headroom"
+    - "ZGC: concurrent relocation, pauses under 1 ms, some extra CPU"
+  answer: 3
+  why: "ZGC does almost all work concurrently, including moving objects, so pauses stay under 1 ms regardless of heap; the price is CPU and spare heap. `MaxGCPauseMillis` is only a goal; G1 still copies objects stop-the-world."
 ---
 
 ## Short answer

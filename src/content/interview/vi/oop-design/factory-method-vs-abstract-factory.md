@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [factory, creational-pattern, spring]
 posts: [adapter-va-factory-pattern]
 related: [static-factory-vs-builder, strategy-pattern-spring]
+quiz:
+  question: "Factory chọn `PaymentProvider` theo key bằng `switch`, có nhánh `default -> new NoopProvider()`. Khi review, vấn đề chính là gì?"
+  options:
+    - "Nên đổi sang Abstract Factory vì có nhiều provider"
+    - "Key sai bị nuốt im lặng; nên fail fast và validate lúc startup"
+    - "`switch` chậm hơn `Map` nên ảnh hưởng hiệu năng đáng kể"
+    - "Factory phải là lớp con override method tạo, không được dùng key"
+  answer: 1
+  why: "`default` im lặng biến key sai thành một provider không làm gì, lỗi lộ ra rất muộn. Abstract Factory dành cho một họ sản phẩm đi cùng nhau, không phải chỗ này."
 ---
 
 ## Trả lời ngắn

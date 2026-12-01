@@ -7,6 +7,15 @@ subtopic: llm-calls
 tags: [llm, streaming, sse, async-job]
 posts: [goi-llm-tu-backend, rest-api-async-job-va-idempotency-key]
 related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]
+quiz:
+  question: "Bạn stream câu trả lời LLM qua SSE. Giữa chừng provider lỗi. Client thấy gì, và cần làm gì?"
+  options:
+    - "HTTP 500, nên client chỉ cần kiểm status code như thường"
+    - "Status đã là 200; cần timeout giữa chunk và kiểm lý do dừng"
+    - "Không thấy gì, vì SSE tự retry đoạn bị mất từ provider"
+    - "HTTP 504 từ Nginx, vì Nginx luôn đệm hết stream"
+  answer: 1
+  why: "Header 200 đã gửi trước khi lỗi xảy ra, nên câu bị cắt vẫn là HTTP 200; phải có timeout giữa hai chunk, kiểm lý do dừng và lưu trạng thái bị cắt. Nginx còn phải tắt buffering để stream chạy."
 ---
 
 ## Trả lời ngắn

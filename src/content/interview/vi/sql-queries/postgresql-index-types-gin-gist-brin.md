@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, postgresql]
 posts: [explain-analyze-postgres-thuc-hanh]
 related: [how-database-index-works-btree, why-index-not-used-sargable-query, table-partitioning-pitfalls]
+quiz:
+  question: "PostgreSQL: cột `tags text[]`, truy vấn `WHERE tags @> ARRAY['sale']`. Nên dùng loại index nào?"
+  options:
+    - "B-tree trên `tags`"
+    - "GIN trên `tags`"
+    - "BRIN trên `tags`"
+    - "Hash trên `tags`"
+  answer: 1
+  why: "GIN đánh index từng phần tử bên trong mảng hay JSONB, nên phục vụ được `@>`. B-tree và hash chỉ so cả giá trị mảng; BRIN chỉ hợp cột có thứ tự tự nhiên theo vị trí lưu."
 ---
 
 ## Trả lời ngắn

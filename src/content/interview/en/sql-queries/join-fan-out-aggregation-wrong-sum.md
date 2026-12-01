@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-denormalize-sql-schema]
+quiz:
+  question: "Order 1 has 3 `order_item` rows and 2 `payment` rows. You join the order to both tables, then `SUM(payment.amount)`. How is the result wrong?"
+  options:
+    - "It is not wrong; `SUM` skips repeated rows on its own"
+    - "The payment total is multiplied by 2"
+    - "The order is dropped because it joins two child tables"
+    - "The payment total is multiplied by 3"
+  answer: 3
+  why: "The join produces 3 × 2 = 6 rows; each payment appears 3 times (once per item), so the total is tripled. Fix it by aggregating each branch first and then joining; `DISTINCT` cannot fix `SUM`."
 ---
 
 ## Short answer

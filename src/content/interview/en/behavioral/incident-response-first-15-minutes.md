@@ -7,6 +7,15 @@ subtopic: incidents
 tags: [incident, on-call, rollback]
 posts: [xu-ly-su-co-va-postmortem]
 related: [blameless-postmortem-action-items, deadline-pressure-estimate-communication]
+quiz:
+  question: "The 5xx rate spikes 10 minutes after a deploy (no migration). What do you do first?"
+  options:
+    - "Read logs to find the root cause before touching anything"
+    - "Roll back, confirm 5xx drops on the metrics, investigate later"
+    - "Write a hotfix and deploy it on top of the bad release"
+    - "Wait to see if it clears up before telling anyone"
+  answer: 1
+  why: "Restore service first, understand later: with a recent change and a safe rollback, roll back. Hunting the root cause first keeps users in the outage longer."
 ---
 
 ## Short answer

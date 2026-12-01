@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [skip-locked, queue, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi]
 related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "Why should you not use `SELECT ... FOR UPDATE SKIP LOCKED` to count free seats?"
+  options:
+    - "It skips rows that are locked, so the result is deliberately incomplete"
+    - "It locks the whole table, blocking everyone who is booking"
+    - "It waits for every other lock to release before counting, so it is slow"
+    - "It reads uncommitted rows too, so it overcounts"
+  answer: 0
+  why: "SKIP LOCKED skips rows others have locked instead of waiting, so the result set is deliberately incomplete: good for handing work to workers, wrong for counting or checking availability. Waiting on locks is what plain `FOR UPDATE` does."
 ---
 
 ## Short answer

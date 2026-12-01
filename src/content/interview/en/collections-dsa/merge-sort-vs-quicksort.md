@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]
 related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comparator]
+quiz:
+  question: "Quicksort always picks the first element as pivot and runs on an already sorted array. What is the complexity?"
+  options:
+    - "O(n²), because each partition removes only one element"
+    - "O(n), because a sorted array needs no swaps"
+    - "O(n log n), because quicksort always halves the array"
+    - "O(log n), because each half is checked only once"
+  answer: 0
+  why: "The pivot is always the smallest element, so one side is empty and the other has n−1, giving n levels of partitioning. Halving only happens when the pivot is near the median; avoid this with a random pivot or introsort."
 ---
 
 ## Short answer

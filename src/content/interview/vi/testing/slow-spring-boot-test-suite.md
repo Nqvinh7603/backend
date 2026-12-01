@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [spring-boot, test-performance, ci]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]
+quiz:
+  question: "Log của bộ test cho thấy Spring context được dựng lại hơn 40 lần. Nguyên nhân hay gặp nhất là gì?"
+  options:
+    - "Các class khác nhau ở `@MockitoBean`, property, profile"
+    - "JUnit 5 mặc định dựng lại context cho mỗi method test"
+    - "Spring chỉ cache context khi test chạy song song"
+    - "Testcontainers bắt mỗi class có context riêng"
+  answer: 0
+  why: "Spring cache context theo cấu hình; mỗi tổ hợp mock, property, profile khác nhau (hoặc `@DirtiesContext`) là một context mới. Gom về một meta-annotation chung để các class dùng lại cùng context."
 ---
 
 ## Trả lời ngắn

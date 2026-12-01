@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]
 related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, kubernetes-pod-deployment-service]
+quiz:
+  question: "A Spring Boot app keeps user sessions in pod memory. After scaling to 3 pods, users get logged out at random. Per 12-Factor, how do you fix it?"
+  options:
+    - "Build a separate image per pod with different session settings"
+    - "Write sessions to a file in the container so every pod can read it"
+    - "Move sessions out (Redis or JWT) so the processes are stateless"
+    - "Keep a single pod, because 12-Factor forbids horizontal scaling"
+  answer: 2
+  why: "Stateless processes keep sessions in Redis or a JWT, so any pod can serve any request. A file inside a container exists only in that pod and is lost when the pod dies."
 ---
 
 ## Short answer

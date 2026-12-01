@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean, annotation, configuration]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-multiple-beans-qualifier-primary]
+quiz:
+  question: "In a `@Configuration` class, two `@Bean` methods `a()` and `b()` both call `common()` (also a `@Bean`). How many `common` instances exist?"
+  options:
+    - "Two, because each Java call is another `new`"
+    - "One: the `@Configuration` CGLIB proxy returns the existing bean"
+    - "One, but only if `common()` is annotated `@Lazy`"
+    - "Startup fails because cross-calling `@Bean` methods is forbidden"
+  answer: 1
+  why: "A `@Configuration` class is CGLIB-proxied, which intercepts cross-calls and returns the context singleton. Only in a `@Component` (lite mode) would you get two instances."
 ---
 
 ## Short answer

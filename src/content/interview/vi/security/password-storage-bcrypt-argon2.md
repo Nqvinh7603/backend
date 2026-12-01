@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [password, hashing, bcrypt, argon2]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [encoding-hashing-encryption-signing, aes-gcm-encrypt-pii-column]
+quiz:
+  question: "Hệ thống lưu mật khẩu bằng SHA-256 với salt riêng cho mỗi user. Điểm yếu còn lại là gì?"
+  options:
+    - "SHA-256 quá nhanh, GPU thử được hàng tỉ lần mỗi giây"
+    - "Salt làm lộ mật khẩu khi DB bị dump"
+    - "Có salt thì giải mã ngược được SHA-256"
+    - "Không còn điểm yếu, salt đã đủ chống brute force"
+  answer: 0
+  why: "Salt chống rainbow table nhưng không làm việc đoán chậm đi. Cần hàm chậm, memory-hard như Argon2id hoặc bcrypt; hash là một chiều nên không có chuyện giải mã ngược."
 ---
 
 ## Trả lời ngắn

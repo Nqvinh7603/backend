@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-n-plus-one-problem, jpa-lazyinitializationexception-osiv, jpa-owning-side-mappedby]
+quiz:
+  question: "`OrderItem` has `@ManyToOne Product product` with no `fetch` set. A JPQL query loads 100 `OrderItem`s. What happens?"
+  options:
+    - "`product` is LAZY, so no extra queries run"
+    - "Hibernate JOINs `product` into the same JPQL query"
+    - "It is EAGER by default: one extra SELECT per product, N+1"
+    - "An error, because `@ManyToOne` requires `fetch` to be set"
+  answer: 2
+  why: "To-one is EAGER by default; with `find` by id it becomes a JOIN, but with JPQL Hibernate runs an extra query per product. Make it LAZY and fetch per use case."
 ---
 
 ## Short answer

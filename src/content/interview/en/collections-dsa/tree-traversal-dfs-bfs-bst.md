@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]
 related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-case-stack-overflow]
+quiz:
+  question: "Insert 5, 3, 8, 1, 4 in that order into an empty BST, then traverse it inorder (left → root → right). What is printed?"
+  options:
+    - "5, 3, 1, 4, 8"
+    - "1, 3, 4, 5, 8"
+    - "5, 3, 8, 1, 4"
+    - "1, 4, 3, 8, 5"
+  answer: 1
+  why: "Every node on the left is smaller and every node on the right is larger than the root, so a BST's inorder is always ascending. The other sequences are preorder, level-order BFS and postorder."
 ---
 
 ## Short answer

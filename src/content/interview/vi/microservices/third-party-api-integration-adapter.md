@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [integration, anti-corruption-layer, testing]
 posts: [tich-hop-api-ben-thu-ba, thanh-toan-ipn-muon-va-doi-soat]
 related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-breaker-bulkhead-cascading-failure]
+quiz:
+  question: "Nhà cung cấp trả về mã trạng thái lạ `R07` chưa có trong bảng ánh xạ của adapter. Adapter nên làm gì?"
+  options:
+    - "Ánh xạ thành `UNKNOWN` kèm cảnh báo, không coi là thành công"
+    - "Coi là thành công vì nó không nằm trong danh sách mã lỗi"
+    - "Trả nguyên `R07` lên tầng nghiệp vụ để nghiệp vụ tự hiểu"
+    - "Coi là thất bại và cho khách thanh toán lại ngay"
+  answer: 0
+  why: "Mã lạ thì không biết kết quả: coi là thành công có thể giao hàng không thu tiền, coi là thất bại rồi thu lại có thể trừ hai lần. Trả mã thô lên làm mã của nhà cung cấp lan vào nghiệp vụ."
 ---
 
 ## Trả lời ngắn

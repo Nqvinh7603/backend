@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [refresh-token, jwt, token-rotation]
 posts: [refresh-token-xoay-vong-va-phan-quyen-spring, xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]
+quiz:
+  question: "Đã bật rotation: refresh token R1 đã được đổi lấy R2. Sau đó server lại nhận R1. Nên làm gì?"
+  options:
+    - "Cấp token mới, vì R1 vẫn còn hạn"
+    - "Từ chối R1, giữ nguyên R2 cho user"
+    - "Thu hồi cả family, vì có hai bên đang giữ token"
+    - "Trả lại R2 cho request đó để tránh lỗi mạng"
+  answer: 2
+  why: "Token đã dùng mà quay lại nghĩa là bị đánh cắp, nhưng server không biết bên nào là thật. Thu hồi cả family buộc đăng nhập lại; chỉ từ chối R1 thì kẻ trộm có thể đang giữ R2 và dùng tiếp."
 ---
 
 ## Trả lời ngắn

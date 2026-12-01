@@ -7,6 +7,15 @@ subtopic: distributed-jobs
 tags: [scheduling, quartz, shedlock, distributed-lock]
 posts: [lap-lich-job-phan-tan-quartz-cluster, thanh-toan-ipn-muon-va-doi-soat, cron-job]
 related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, payment-reconciliation-late-ipn]
+quiz:
+  question: "Job báo cáo dùng ShedLock với `lockAtMostFor = 5m`, nhưng có hôm chạy mất 12 phút. Chuyện gì có thể xảy ra?"
+  options:
+    - "Khoá hết hạn sau 5 phút, một instance khác chạy chồng cùng job"
+    - "ShedLock mặc định tự gia hạn khoá tới khi job xong"
+    - "ShedLock ngắt job giữa chừng đúng ở phút thứ 5"
+    - "Mọi instance đều chạy vì ShedLock chỉ khoá trong một JVM"
+  answer: 0
+  why: "`lockAtMostFor` phải lớn hơn thời gian chạy dài nhất; hết hạn thì khoá được nhả dù job chưa xong. ShedLock không ngắt job đang chạy, nên hai lần chạy chồng nhau và job phải idempotent."
 ---
 
 ## Trả lời ngắn

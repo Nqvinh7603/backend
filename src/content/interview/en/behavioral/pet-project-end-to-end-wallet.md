@@ -7,6 +7,15 @@ subtopic: project-stories
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-analysis-like-senior]
+quiz:
+  question: "For a wallet pet project, the interviewer asks why you did not start with microservices. What is a strong answer?"
+  options:
+    - "Microservices are outdated; even big companies dropped them"
+    - "Monolith first, split with a reason; splitting loses the shared transaction"
+    - "I do not know Kubernetes yet, so I left it for later"
+    - "Microservices are always slower than a monolith at any load"
+  answer: 1
+  why: "A strong answer gives the reason and the cost of splitting: network calls can fail, the shared transaction is gone, you need sagas. Saying outdated or I do not know it yet shows no trade-off."
 ---
 
 ## Short answer

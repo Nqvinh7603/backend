@@ -7,6 +7,15 @@ subtopic: approach
 tags: [interview-process, trade-off, communication]
 posts: [phan-tich-trade-off-nhu-senior, phong-van-system-design-quy-trinh-va-yeu-cau, giai-quyet-van-de-va-trade-off]
 related: [trade-off-analysis-like-senior, system-design-interview-first-10-minutes, estimation-to-design-decisions]
+quiz:
+  question: "Bạn biết thiết kế cache của mình sẽ trả dữ liệu cũ vài giây. Cách trình bày thuyết phục nhất với người phỏng vấn?"
+  options:
+    - "Không nhắc tới, chỉ trả lời nếu người phỏng vấn hỏi"
+    - "Khẳng định thiết kế không có điểm yếu nào đáng kể"
+    - "Tự nêu trước: chọn vì latency, chấp nhận dữ liệu cũ"
+    - "Thay cache bằng một công nghệ mới hơn để tránh bị hỏi"
+  answer: 2
+  why: "Tự nêu điểm yếu theo mẫu chọn X vì Y, chấp nhận Z, đổi sang V khi W cho thấy bạn đã cân nhắc. Giấu đi rồi bị hỏi trúng thì trông như chưa nghĩ tới."
 ---
 
 ## Trả lời ngắn

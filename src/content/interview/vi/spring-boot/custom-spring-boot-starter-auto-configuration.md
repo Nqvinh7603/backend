@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [auto-configuration, starter, library]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and-starters, spring-boot-property-precedence-configurationproperties]
+quiz:
+  question: "Starter nội bộ tạo bean `AuditClient` trong auto-configuration. Một service dùng starter muốn khai báo `AuditClient` của riêng mình. Starter cần làm gì?"
+  options:
+    - "Đánh `@ConditionalOnMissingBean` lên bean để bean của service thắng"
+    - "Đánh `@Primary` lên bean trong starter để Spring luôn chọn nó"
+    - "Đặt starter vào package con của service để component scan nhặt"
+    - "Không cần gì: Spring tự ghi đè bean cùng tên theo thứ tự nạp"
+  answer: 0
+  why: "Auto-config chạy sau bean của ứng dụng; `@ConditionalOnMissingBean` làm bean mặc định lùi lại khi service đã có. `@Primary` thì ngược lại, ép service dùng bean của starter."
 ---
 
 ## Trả lời ngắn

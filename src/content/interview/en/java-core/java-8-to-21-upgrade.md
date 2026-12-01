@@ -7,6 +7,15 @@ subtopic: performance-upgrades
 tags: [java-21, migration, jpms]
 posts: [java-17-21-record-sealed-pattern-matching, reflection-annotation-va-annotation-processor]
 related: [java-record-vs-class, java-annotations-retention-and-processing, java-reflection-uses-and-costs]
+quiz:
+  question: "You are moving a Spring Boot 2 service with old Lombok and Mockito from Java 8 to 21. What should come first?"
+  options:
+    - "Rewrite code to records and virtual threads to make use of Java 21"
+    - "Upgrade the build tool and dependencies first, then run tests on the new JDK"
+    - "Switch the production JDK first and fix whatever breaks"
+    - "Add `--illegal-access=permit` so the old libraries keep working"
+  answer: 1
+  why: "The biggest risk is dependencies (Spring Boot 3, Lombok, Mockito/ByteBuddy), so upgrade them first, then canary. `--illegal-access` was removed in Java 17 and cannot help."
 ---
 
 ## Short answer

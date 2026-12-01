@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]
 related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, java-clone-finalize-serialization]
+quiz:
+  question: "Constructor `Pizza(size, cheese, ham, olive, sauce, crust)` có 4 tham số tuỳ chọn. Cách tạo object nào page khuyên?"
+  options:
+    - "Builder, validate trong `build()` rồi trả object bất biến"
+    - "Nhiều constructor nạp chồng, mỗi cái thêm một tham số"
+    - "Constructor rỗng rồi gọi setter cho từng field"
+    - "Pool sẵn các `Pizza` để tái sử dụng cho nhanh"
+  answer: 0
+  why: "Builder hợp với nhiều tham số tuỳ chọn và cho object bất biến đã validate. Telescoping constructor khó đọc, còn setter kiểu JavaBeans để lộ object dở dang."
 ---
 
 ## Trả lời ngắn

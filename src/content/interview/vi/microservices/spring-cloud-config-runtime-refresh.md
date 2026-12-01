@@ -7,6 +7,15 @@ subtopic: communication
 tags: [spring-cloud, config-server, configuration]
 posts: [spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gateway]
+quiz:
+  question: "Cần đổi một ngưỡng cấu hình cho 50 instance đang chạy qua Spring Cloud Config. Cách nào an toàn nhất?"
+  options:
+    - "Sửa thẳng trên Config Server rồi broadcast Bus tới tất cả cùng lúc"
+    - "Sửa qua Git có review, `@Validated`, refresh canary theo đợt"
+    - "SSH vào từng máy sửa `application.yml` rồi restart dần"
+    - "Đặt mọi bean vào `@RefreshScope` để refresh không bao giờ lỗi"
+  answer: 1
+  why: "Git có review, validate và refresh theo đợt giúp một giá trị sai chỉ chạm vài instance và quay lui được. Broadcast cùng lúc đẩy giá trị sai tới cả 50 instance một lượt."
 ---
 
 ## Trả lời ngắn

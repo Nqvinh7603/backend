@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]
 related: [deadline-pressure-estimate-communication, onboarding-new-developer]
+quiz:
+  question: "A feature includes integrating a third-party API you have never used. How does the page say to estimate it?"
+  options:
+    - "Give one lump number and add a 20% buffer"
+    - "Split by layer (DB, service, UI) and add the parts up"
+    - "Timeboxed spike for the unknown part, then a range with assumptions"
+    - "Skip estimating; just build it and report when done"
+  answer: 2
+  why: "For unknowns, do a timeboxed spike first, then report a range with assumptions and risks. Splitting by technical layer is not a value-delivering vertical slice and does not remove the unknown."
 ---
 
 ## Short answer

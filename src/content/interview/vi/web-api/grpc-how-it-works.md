@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [grpc, protobuf, http2, streaming]
 posts: [giao-tiep-dong-bo-rest-grpc-http2]
 related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]
+quiz:
+  question: "Client cần gửi lên một luồng nhiều chunk dữ liệu rồi nhận về một kết quả tổng. Kiểu gọi gRPC nào hợp?"
+  options:
+    - "Server streaming"
+    - "Client streaming"
+    - "Unary, gửi tất cả chunk trong các tham số của một lần gọi"
+    - "Không có kiểu nào, gRPC chỉ hỗ trợ request–response"
+  answer: 1
+  why: "Client streaming cho client gửi nhiều message rồi server trả một response. Server streaming là chiều ngược lại; gRPC có đủ 4 kiểu: unary, server, client và bidirectional streaming."
 ---
 
 ## Trả lời ngắn

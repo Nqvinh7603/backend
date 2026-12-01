@@ -7,6 +7,15 @@ subtopic: observability
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]
 related: [logging-levels-stdout-structured, centralized-logging-elk-architecture, logs-metrics-traces-incident-debug, threadlocal-leak-context-propagation]
+quiz:
+  question: "Log trong method `@Async` mất traceId, dù log trong controller vẫn có. Vì sao?"
+  options:
+    - "MDC lưu theo thread (`ThreadLocal`), không tự sang thread của executor"
+    - "`@Async` tự sinh trace mới nên traceId bị đổi sang giá trị khác"
+    - "Logback không in MDC cho log ghi từ method bất đồng bộ"
+    - "traceId chỉ nằm trong header HTTP, không đưa vào log được"
+  answer: 0
+  why: "MDC là `ThreadLocal`, nên phải copy context sang thread khác, ví dụ bằng `ContextPropagatingTaskDecorator`. Logback vẫn in MDC bình thường, chỉ là thread mới không có giá trị đó."
 ---
 
 ## Trả lời ngắn

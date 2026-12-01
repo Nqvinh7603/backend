@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [booking, concurrency, system-design]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, orm-va-jpa-phan-2]
 related: [check-then-act-race-get-or-create, select-for-update-skip-locked, database-deadlock-prevention, double-entry-ledger-design]
+quiz:
+  question: "READ COMMITTED: hai người cùng gửi `UPDATE seats SET status = 'HELD' WHERE id = ? AND status = 'AVAILABLE'`. Kết quả?"
+  options:
+    - "Một bên được 1 dòng; bên kia chờ khoá, đánh giá lại `WHERE`, được 0 dòng"
+    - "Cả hai được 1 dòng, vì READ COMMITTED không chặn được, cần SERIALIZABLE"
+    - "Bên thứ hai luôn bị lỗi deadlock và phải retry"
+    - "Cả hai được 0 dòng vì khoá lẫn nhau"
+  answer: 0
+  why: "UPDATE khoá dòng rồi đánh giá lại `WHERE` trên bản mới nhất đã commit, nên bên sau thấy `HELD` và được 0 dòng. Vì vậy chỉ cần kiểm số dòng bị ảnh hưởng, không cần SERIALIZABLE."
 ---
 
 ## Trả lời ngắn

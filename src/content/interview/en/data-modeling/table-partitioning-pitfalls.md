@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [partitioning, scaling, postgresql]
 posts: [join-algorithm-va-partition, database-bai-tap-thu-vien]
 related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-table, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "Table `orders` is partitioned by `created_at`. A query has `WHERE customer_id = ?` with no date condition. What happens?"
+  options:
+    - "Partition pruning finds the partition holding that customer"
+    - "Faster, because each partition is small and scans almost instantly"
+    - "An error, because queries on partitioned tables must include the key"
+    - "It scans every partition and can be slower than an unpartitioned table"
+  answer: 3
+  why: "Pruning only works when the query filters on the partition key; without `created_at` the DB checks every partition and every local index. The query still runs, just slowly."
 ---
 
 ## Short answer

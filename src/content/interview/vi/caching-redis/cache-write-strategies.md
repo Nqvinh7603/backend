@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [write-through, write-back, cache-patterns]
 posts: [cache-aside-va-invalidation]
 related: [cache-aside-pattern, cache-invalidation-delete-vs-update, redis-counters-at-scale]
+quiz:
+  question: "Hệ thống đếm lượt xem ghi rất nhiều và chấp nhận mất vài giây số liệu nếu cache chết. Chiến lược ghi nào hợp nhất?"
+  options:
+    - "Write-back: ghi vào cache, flush xuống DB theo lô"
+    - "Write-through: ghi cache và DB đồng bộ mỗi lần"
+    - "Write-around: ghi thẳng DB, bỏ qua cache"
+    - "Read-through: cache tự nạp từ DB khi miss"
+  answer: 0
+  why: "Write-back gộp nhiều lần ghi thành lô, đổi lại có thể mất phần chưa flush, hợp với đếm view. Write-through vẫn ghi DB mỗi lần nên không giảm tải ghi, còn read-through là chiến lược đọc."
 ---
 
 ## Trả lời ngắn

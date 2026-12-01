@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [equals-hashcode, entity, identity]
 posts: [orm-va-jpa]
 related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]
+quiz:
+  question: "An entity's `hashCode()` uses its `id`, generated at persist. You add a new entity to a `HashSet`, then persist it. What does `set.contains(entity)` return?"
+  options:
+    - "`true`, since it is still the same object"
+    - "`false`: the hashCode changed when the id went from `null` to a value"
+    - "`true`, since Hibernate rehashes the `HashSet` bucket"
+    - "It throws `LazyInitializationException` while computing hashCode"
+  answer: 1
+  why: "A `HashSet` files the entity by its hashCode at insert time; a new id means a new hashCode, the lookup hits the wrong bucket, so `contains` is false. Fix: constant `hashCode`, `equals` on non-null id."
 ---
 
 ## Short answer

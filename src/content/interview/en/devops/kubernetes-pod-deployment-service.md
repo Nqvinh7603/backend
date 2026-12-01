@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, pod, service]
 posts: [kubernetes-cho-backend-dev]
 related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-hpa, zero-downtime-rolling-update-graceful-shutdown]
+quiz:
+  question: "Pods of the `order` service are replaced constantly and their IPs change every time. How should other services call `order`?"
+  options:
+    - "By pod IP, updated in a config file after every deploy"
+    - "Through a Service: stable name and IP, routed to ready pods matching labels"
+    - "Through the Deployment, because it has a fixed IP for its pods"
+    - "Through the ReplicaSet, because it tracks running pods and balances load"
+  answer: 1
+  why: "A Service gives a stable DNS name and ClusterIP, selects pods by label, and only sends to ready pods. Deployments and ReplicaSets only keep the right number of pods at the right version; they do not receive traffic."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [deployment, database, migration, flyway]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, ci-cd-pipeline-cho-backend, twelve-factor-app]
 related: [blue-green-vs-canary-deployment, zero-downtime-rolling-update-graceful-shutdown]
+quiz:
+  question: "Cần đổi tên cột `name` thành `full_name` trong lúc rolling deploy (code cũ và mới cùng chạy). Cách nào an toàn?"
+  options:
+    - "Một migration `RENAME COLUMN` chạy cùng lúc với bản code mới"
+    - "Mỗi pod tự chạy migration khi khởi động, pod nào lên trước thì đổi"
+    - "Expand/contract: thêm cột mới, ghi cả hai, backfill, sau mới xoá cột cũ"
+    - "Cứ đổi tên; nếu lỗi thì rollback deploy là DB tự quay lại"
+  answer: 2
+  why: "Lúc rolling, code cũ vẫn đọc `name`, nên schema phải tương thích với cả hai bản; expand/contract chia việc thành nhiều release. Rename một lần làm code cũ lỗi ngay, và rollback deploy không rollback DB."
 ---
 
 ## Trả lời ngắn

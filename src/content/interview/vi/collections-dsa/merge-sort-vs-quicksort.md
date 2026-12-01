@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]
 related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comparator]
+quiz:
+  question: "Quicksort luôn chọn phần tử đầu làm pivot, chạy trên mảng đã sắp sẵn. Độ phức tạp là bao nhiêu?"
+  options:
+    - "O(n²), vì mỗi lần phân hoạch chỉ bớt được một phần tử"
+    - "O(n), vì mảng đã sắp nên không cần đổi chỗ"
+    - "O(n log n), vì quicksort luôn chia đôi mảng"
+    - "O(log n), vì mỗi nửa chỉ cần kiểm tra một lần"
+  answer: 0
+  why: "Pivot luôn là phần tử nhỏ nhất nên một phía rỗng, phía kia n−1 phần tử, thành n tầng phân hoạch. Chia đôi chỉ xảy ra khi pivot gần trung vị; tránh bằng pivot ngẫu nhiên hoặc introsort."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-index-not-used-sargable-query]
+quiz:
+  question: "The same query takes 5 ms in psql; from the Java app the first few calls are fast too, then it gets much slower from around the 10th call. Top suspect?"
+  options:
+    - "The prepared statement switched to a generic plan, no longer tuned to the parameters"
+    - "The JVM has not finished JIT, so later calls fall back to the interpreter"
+    - "The database cache fills up after 10 calls, so it reads from disk"
+    - "HikariCP closes the connection after 10 uses and reopens it"
+  answer: 0
+  why: "pgjdbc prepares server-side from the 5th call, and PostgreSQL tries 5 custom plans before it may switch to a generic plan around call ~10. A generic plan does not know the parameter values, so it can pick the wrong index or join type; JIT only makes things faster."
 ---
 
 ## Short answer

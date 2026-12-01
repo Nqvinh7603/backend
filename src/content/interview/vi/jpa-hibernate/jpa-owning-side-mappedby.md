@@ -7,6 +7,15 @@ subtopic: relationships
 tags: [relationships, mappedby, foreign-key]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity, jpa-fetch-type-lazy-vs-eager]
+quiz:
+  question: "`Order.items` là phía `mappedBy`, `OrderItem.order` là `@ManyToOne`, cột cho phép null. Chỉ gọi `order.getItems().add(item)` rồi lưu (có cascade). `order_id` của item là gì?"
+  options:
+    - "Đúng id của order, vì Hibernate tự đồng bộ hai phía"
+    - "Lỗi vì `mappedBy` cấm thêm phần tử vào collection"
+    - "Hibernate chạy thêm một UPDATE để điền `order_id`"
+    - "`null`, vì khi ghi Hibernate chỉ đọc phía owning `item.order`"
+  answer: 3
+  why: "Hibernate bỏ qua inverse side khi ghi; chỉ `item.order` quyết định khoá ngoại. Dùng helper method set cả hai phía."
 ---
 
 ## Trả lời ngắn

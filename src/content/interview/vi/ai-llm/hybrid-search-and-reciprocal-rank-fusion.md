@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [hybrid-search, rrf, full-text-search, vector-search]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]
+quiz:
+  question: "Tìm kiếm lai có điểm BM25 (0–25) và cosine (0–1). Ghép hai danh sách thế nào cho đúng?"
+  options:
+    - "Cộng thẳng hai điểm, tài liệu nào tổng cao hơn đứng trước"
+    - "Chỉ giữ nhánh vector, vì nó đã hiểu cả từ đồng nghĩa"
+    - "Nhân hai điểm với nhau để thưởng tài liệu xuất hiện ở cả hai"
+    - "RRF theo hạng: `Σ 1/(k + hạng)`, thường `k = 60`"
+  answer: 3
+  why: "Hai điểm khác thang nên cộng hay nhân đều để một bên lấn át; RRF chỉ dùng hạng nên không cần chuẩn hoá. Bỏ nhánh full-text thì trượt mã, số, tên riêng."
 ---
 
 ## Trả lời ngắn

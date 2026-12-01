@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [idempotency, kafka, consumer]
 posts: [idempotency-kafka-va-ipn-thanh-toan]
 related: [messaging-delivery-semantics, kafka-dual-write-outbox, payment-ipn-vs-return-url]
+quiz:
+  question: "Consumer trừ tiền ví khi nhận `PaymentCaptured` rồi crash trước khi commit offset. Sau rebalance, message được giao lại. Cách nào tránh trừ tiền hai lần?"
+  options:
+    - "Lưu `eventId` vào bảng dedup unique, cùng transaction với việc trừ tiền"
+    - "Bật `enable.idempotence=true` ở producer để broker loại bản trùng"
+    - "Bật auto-commit để offset được commit trước khi crash"
+    - "Đặt `acks=all` để broker chỉ giao mỗi message đúng một lần"
+  answer: 0
+  why: "Kafka giao at-least-once nên nhận lặp là bình thường; chỉ consumer tự dedup cùng transaction mới chặn được. Idempotent producer chỉ loại bản trùng khi producer retry, không chống giao lại cho consumer."
 ---
 
 ## Trả lời ngắn

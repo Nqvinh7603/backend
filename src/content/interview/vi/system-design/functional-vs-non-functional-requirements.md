@@ -7,6 +7,15 @@ subtopic: approach
 tags: [requirements, nfr]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes, architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]
+quiz:
+  question: "Yêu cầu nào là non-functional requirement và được viết đúng cách?"
+  options:
+    - "p99 redirect dưới 100 ms ở 10K QPS"
+    - "Người dùng tạo được link ngắn từ một URL dài"
+    - "Hệ thống phải thật nhanh và dễ mở rộng"
+    - "Người dùng chuyển được tiền giữa hai ví"
+  answer: 0
+  why: "NFR nói hệ thống làm tốt đến đâu và phải có con số đo được. Thật nhanh, dễ mở rộng là NFR nhưng không đo được; tạo link và chuyển tiền là functional."
 ---
 
 ## Trả lời ngắn

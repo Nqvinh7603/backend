@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [oauth2, oidc, pkce]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [sso-logout-account-linking, resource-server-jwt-validation-checklist, spa-token-storage-cookie-flags]
+quiz:
+  question: "Authorization code bị lộ qua log trên đường redirect. Với PKCE, kẻ lấy được code có đổi được ra token không?"
+  options:
+    - "Có, vì code là đủ để gọi `/token`"
+    - "Có, nếu biết `code_challenge` đã gửi lúc `/authorize`"
+    - "Không, vì thiếu `code_verifier` gốc để khớp challenge"
+    - "Không, vì code đã bị `state` khoá theo phiên"
+  answer: 2
+  why: "IdP chỉ đổi code khi `SHA256(code_verifier)` khớp `code_challenge`; verifier nằm ở client, không đi qua redirect. Biết challenge cũng không suy ngược ra verifier, còn `state` là để chống CSRF trên callback."
 ---
 
 ## Trả lời ngắn

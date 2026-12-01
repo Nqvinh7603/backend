@@ -7,6 +7,15 @@ subtopic: authorization
 tags: [rbac, abac, authorization, spring-security]
 posts: [phan-quyen-rbac-sso-va-oauth2, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, idor-object-level-authorization, resource-server-jwt-validation-checklist]
+quiz:
+  question: "Code rải `hasRole('ADMIN')` khắp nơi. Công ty muốn thêm role `SUPPORT` được phép hoàn tiền. Thiết kế nào tốt hơn?"
+  options:
+    - "Thêm `SUPPORT` vào mọi chỗ đang kiểm `ADMIN`"
+    - "Kiểm permission `orders:refund`, gán permission cho role trong dữ liệu"
+    - "Cho nhân viên `SUPPORT` dùng chung tài khoản admin"
+    - "Gộp `SUPPORT` vào `ADMIN` để khỏi phải sửa code"
+  answer: 1
+  why: "Kiểm permission thì thêm role chỉ là đổi dữ liệu `roles → permissions`, không phải deploy lại. Kiểm role trong code buộc sửa mọi chỗ mỗi lần đổi chính sách."
 ---
 
 ## Trả lời ngắn

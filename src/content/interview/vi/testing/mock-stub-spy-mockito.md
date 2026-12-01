@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [mockito, mock, test-double]
 posts: [unit-test-junit-5-va-mockito]
 related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slice-tests]
+quiz:
+  question: "`list` là `spy(new ArrayList<String>())` đang rỗng. Dòng `when(list.get(0)).thenReturn(item)` ném `IndexOutOfBoundsException`. Vì sao, sửa thế nào?"
+  options:
+    - "Spy không stub được; phải đổi sang `mock()`"
+    - "Thiếu `@ExtendWith(MockitoExtension.class)` nên stub chưa bật"
+    - "List rỗng nên index 0 không bao giờ stub được"
+    - "`when` gọi `get(0)` thật; dùng `doReturn(item).when(list).get(0)`"
+  answer: 3
+  why: "Spy gọi code thật mặc định, nên `when(list.get(0))` chạy `get` thật trước khi kịp stub. `doReturn(...).when(...)` đăng ký stub mà không gọi method thật."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: database-locks
 tags: [deadlock, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi, optimistic-va-pessimistic-locking]
 related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, concurrent-seat-booking-no-double-sell]
+quiz:
+  question: "Hai transaction chuyển tiền ngược chiều A→B và B→A, mỗi bên khoá tài khoản nguồn trước. Cách phòng deadlock chính là gì?"
+  options:
+    - "Tăng `innodb_lock_wait_timeout` để hai bên chờ lâu hơn"
+    - "Đổi sang SERIALIZABLE cho mọi giao dịch chuyển tiền"
+    - "Luôn khoá tài khoản có id nhỏ hơn trước, bất kể chiều chuyển"
+    - "Để database tự phát hiện, bên bị huỷ không cần retry"
+  answer: 2
+  why: "Deadlock là vòng chờ; khoá theo thứ tự nhất quán (id nhỏ trước) thì không thể thành vòng. Tăng timeout chỉ làm chờ lâu hơn, còn bên bị database rollback vẫn phải được retry."
 ---
 
 ## Trả lời ngắn

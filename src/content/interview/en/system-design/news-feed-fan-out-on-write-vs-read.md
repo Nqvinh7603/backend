@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, news-feed, fan-out]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-celebrity-and-read-path, design-chat-system-discord]
+quiz:
+  question: "Users read their feed many times a day but rarely post. What does fan-out on write (push) give you, and at what cost?"
+  options:
+    - "Very fast feed reads, at the cost of O(followers) work per post"
+    - "Very cheap posting, at the cost of gathering posts on every feed open"
+    - "No cost at all, so real systems use push only"
+    - "Slower reads, but the inbox can store full post content"
+  answer: 0
+  why: "Push inserts the post id into each follower's inbox at write time, so a read is just fetching the inbox. Cheap writes and expensive reads describe pull; for celebrities the write cost of push is so high you need a hybrid."
 ---
 
 ## Short answer

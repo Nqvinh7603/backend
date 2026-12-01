@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [cache-avalanche, cache-stampede, resilience]
 posts: [su-co-cache-avalanche-breakdown-penetration]
 related: [cache-penetration-bloom-filter, redis-ttl-expiration-eviction, multi-level-cache-local-redis]
+quiz:
+  question: "Một key trang chủ cực nóng hết hạn, hàng nghìn request cùng miss và cùng query DB. Cách xử lý đúng trọng tâm nhất là gì?"
+  options:
+    - "Chỉ một request nạp lại (single-flight hoặc lock), số còn lại chờ hoặc trả bản cũ"
+    - "Thêm jitter vào TTL để các key hết hạn lệch nhau"
+    - "Cache giá trị null với TTL ngắn để chặn miss lặp lại"
+    - "Đặt Bloom filter trước cache để chặn request xuống DB"
+  answer: 0
+  why: "Đây là breakdown (stampede) của một hot key: cần gom các lần nạp về một. Jitter chữa avalanche (nhiều key hết hạn cùng lúc), còn cache null và Bloom filter chữa penetration."
 ---
 
 ## Trả lời ngắn

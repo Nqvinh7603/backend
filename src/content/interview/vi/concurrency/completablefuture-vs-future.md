@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [completablefuture, async]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo, executorservice-va-virtual-thread]
 related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-basics, java-virtual-threads]
+quiz:
+  question: "`getUser(id)` trả `CompletableFuture<User>`, `getOrders(u)` cũng trả `CompletableFuture<List<Order>>`. Viết `getUser(id).thenApply(u -> getOrders(u))` thì ra kiểu gì?"
+  options:
+    - "`CompletableFuture<List<Order>>`, Java tự làm phẳng"
+    - "Lỗi biên dịch vì `thenApply` không nhận hàm trả future"
+    - "`List<Order>`, vì `thenApply` chờ future bên trong xong"
+    - "`CompletableFuture<CompletableFuture<List<Order>>>`"
+  answer: 3
+  why: "`thenApply` là map nên bọc nguyên giá trị trả về, kể cả khi đó là một future. Muốn ra `CompletableFuture<List<Order>>` thì dùng `thenCompose`, tức flatMap."
 ---
 
 ## Trả lời ngắn

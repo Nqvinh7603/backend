@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [primitives, types]
 posts: [bien-va-kieu-du-lieu-java, mang-va-chuoi-java]
 related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narrowing, java-stack-vs-heap-memory]
+quiz:
+  question: "Trong một method: `int count; System.out.println(count);`. Kết quả?"
+  options:
+    - "In `0`, vì mọi biến `int` mặc định là `0`"
+    - "In `null`, vì biến chưa được gán giá trị"
+    - "Lỗi biên dịch: biến cục bộ chưa được gán"
+    - "Ném `NullPointerException` lúc chạy"
+  answer: 2
+  why: "Chỉ field và phần tử mảng mới có giá trị mặc định (`0`, `false`, `null`). Biến cục bộ phải được gán chắc chắn trước khi đọc, nếu không compiler báo lỗi."
 ---
 
 ## Trả lời ngắn

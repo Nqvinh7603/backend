@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, rest, methods]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]
 related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-codes-rest-api]
+quiz:
+  question: "Nút Xuất báo cáo gọi `GET /reports/export` để tạo một job export mới. Vấn đề là gì?"
+  options:
+    - "GET không mang được tham số nên không truyền được bộ lọc"
+    - "Không sao, GET và POST chỉ khác nhau về cú pháp"
+    - "GET luôn bị CORS chặn nên không gọi được từ browser"
+    - "GET phải không có side effect: prefetch, crawler hay retry có thể tạo job thừa"
+  answer: 3
+  why: "Hạ tầng coi GET là an toàn nên tự prefetch, cache, retry, và mỗi lần như vậy lại tạo job. Tham số vẫn đi được qua query string; việc có side effect thì dùng POST."
 ---
 
 ## Trả lời ngắn

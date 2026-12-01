@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareQuestions, isLevel, splitSections } from "./parse";
+import { compareQuestions, isLevel, parseQuiz, splitSections } from "./parse";
 
 describe("splitSections", () => {
   it("Given the three H2 sections, When split, Then short, details and tips come back in order regardless of heading language", () => {
@@ -96,5 +96,32 @@ describe("compareQuestions / isLevel", () => {
 
   it("accepts only the three levels", () => {
     expect(["junior", "mid", "senior", "middle", undefined].map(isLevel)).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe("parseQuiz", () => {
+  const good = { question: " Q? ", options: ["a", "b", "c", "d"], answer: 2, why: "because" };
+
+  it("Given a well-formed quiz block, When parsed, Then it keeps the trimmed fields", () => {
+    expect(parseQuiz(good)).toEqual({ question: "Q?", options: ["a", "b", "c", "d"], answer: 2, why: "because" });
+  });
+
+  it("Given a missing or empty block, When parsed, Then there is no quiz", () => {
+    expect([undefined, null, "x", {}].map(parseQuiz)).toEqual([null, null, null, null]);
+  });
+
+  it("Given the wrong number of options, duplicates or blanks, When parsed, Then there is no quiz", () => {
+    expect(parseQuiz({ ...good, options: ["a", "b", "c"] })).toBeNull();
+    expect(parseQuiz({ ...good, options: ["a", "b", "c", "d", "e"] })).toBeNull();
+    expect(parseQuiz({ ...good, options: ["a", "A", "c", "d"] })).toBeNull();
+    expect(parseQuiz({ ...good, options: ["a", " ", "c", "d"] })).toBeNull();
+  });
+
+  it("Given an answer outside 0–3 or not an integer, When parsed, Then there is no quiz", () => {
+    for (const answer of [-1, 4, 1.5, "1", undefined]) expect(parseQuiz({ ...good, answer }), String(answer)).toBeNull();
+  });
+
+  it("Given no explanation, When parsed, Then there is no quiz", () => {
+    expect(parseQuiz({ ...good, why: "" })).toBeNull();
   });
 });

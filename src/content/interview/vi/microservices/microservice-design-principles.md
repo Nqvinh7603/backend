@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, cohesion, coupling, design-principles]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, monolith-vs-microservices-tradeoffs, ddd-bounded-context-integration]
+quiz:
+  question: "Đội tách mỗi bảng DB thành một service; giờ thêm một tính năng phải sửa và deploy cùng lúc 5 service. Đây là dấu hiệu gì?"
+  options:
+    - "Thiết kế tốt: service càng nhỏ càng đúng tinh thần microservices"
+    - "Distributed monolith: chia theo bảng thay vì theo năng lực nghiệp vụ"
+    - "Bình thường, chỉ cần một pipeline deploy cả 5 service cùng lúc"
+    - "Thiếu circuit breaker nên 5 service mới phụ thuộc nhau như vậy"
+  answer: 1
+  why: "Một service nên lo một năng lực nghiệp vụ; chia theo bảng làm một tính năng trải qua nhiều service và mất deploy độc lập. Circuit breaker chống lỗi lan, không sửa được ranh giới sai."
 ---
 
 ## Trả lời ngắn

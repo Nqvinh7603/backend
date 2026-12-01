@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [hybrid-search, elasticsearch, postgresql, trade-off]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what-is-rag-and-when-pgvector-is-enough]
+quiz:
+  question: "An internal RAG bot has complex document permissions that must be correct immediately after changes; no facets or search-as-you-type needed. Where do you do hybrid search?"
+  options:
+    - "PostgreSQL (`tsvector` + pgvector), filtering permissions in the same DB"
+    - "Elasticsearch, because PostgreSQL has no real full-text search"
+    - "Elasticsearch, because CDC sync keeps permissions correct instantly"
+    - "Two separate vector databases, one for each search branch"
+  answer: 0
+  why: "Complex permissions that must be correct immediately favor PostgreSQL: full-text, pgvector and permission tables in one DB. Elasticsearch via CDC lags by seconds and adds another system to operate."
 ---
 
 ## Short answer

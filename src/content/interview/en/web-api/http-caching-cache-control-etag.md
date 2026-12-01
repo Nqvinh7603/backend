@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http, caching, performance]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]
+quiz:
+  question: "A response has `Cache-Control: no-cache`. What may the browser do with it?"
+  options:
+    - "Not store it anywhere"
+    - "Store it, but revalidate with the server before every use"
+    - "Only the browser may store it, not a CDN"
+    - "Store it and reuse it freely until `max-age` expires"
+  answer: 1
+  why: "`no-cache` allows storing but forces a check with the server (e.g. via ETag, getting `304` if unchanged). Forbidding storage entirely is `no-store`; browser-only is `private`."
 ---
 
 ## Short answer

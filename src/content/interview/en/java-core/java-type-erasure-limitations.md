@@ -7,6 +7,15 @@ subtopic: generics
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
+quiz:
+  question: "Inside `class Box<T>`, writing `T item = new T();` does what, and what replaces it?"
+  options:
+    - "It works because the JVM knows `T` at runtime"
+    - "It works as long as every `T` used has a no-arg constructor"
+    - "It compiles but throws `ClassCastException` at runtime"
+    - "Compile error since `T` is erased; pass in a `Supplier<T>`"
+  answer: 3
+  why: "Type erasure removes type arguments after checking, so at runtime there is no `T` to instantiate. When you need the type at runtime, pass in a `Supplier<T>` or `Class<T>`."
 ---
 
 ## Short answer

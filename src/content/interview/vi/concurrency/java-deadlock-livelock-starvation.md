@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [deadlock, lock, thread-dump]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-vs-reentrantlock, synchronized-how-it-works, thread-pool-sizing]
+quiz:
+  question: "Thread 1 khoá `A` rồi chờ `B`, thread 2 khoá `B` rồi chờ `A`. Cách nào loại bỏ được deadlock này?"
+  options:
+    - "Đánh dấu cả hai object lock là `volatile`"
+    - "Tăng số thread để luôn có thread rảnh lấy lock"
+    - "Mọi thread lấy lock theo cùng một thứ tự cố định"
+    - "Đổi sang lock fair để thread chờ lâu được ưu tiên"
+  answer: 2
+  why: "Thứ tự lock cố định phá điều kiện chờ vòng tròn nên deadlock không thể xảy ra. Lock fair chỉ chống starvation; hai thread vẫn giữ lock và chờ nhau mãi."
 ---
 
 ## Trả lời ngắn

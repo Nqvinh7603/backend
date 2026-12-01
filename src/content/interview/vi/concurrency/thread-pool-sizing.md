@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [thread-pool, performance, capacity]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread]
 related: [executorservice-thread-pool-basics, java-virtual-threads, process-vs-thread-java]
+quiz:
+  question: "Endpoint nhận 200 req/s, mỗi request giữ connection DB khoảng 50 ms, Hikari có 10 connection. Tăng thread pool từ 15 lên 100 thì sao?"
+  options:
+    - "Throughput tăng gần 7 lần vì có nhiều thread xử lý song song hơn"
+    - "Latency giảm vì việc được chia cho nhiều thread, mỗi thread làm ít hơn"
+    - "Gần như không đổi: thread thứ 11 trở đi chỉ chờ connection"
+    - "CPU lên 100% vì thread đang chờ I/O vẫn liên tục đốt CPU"
+  answer: 2
+  why: "Theo Little's Law chỉ cần khoảng 200 × 0,05 = 10 thread bận, và DB chỉ có 10 connection, nên thread thêm chỉ xếp hàng chờ pool. Kích thước pool phải theo tài nguyên phía sau."
 ---
 
 ## Trả lời ngắn

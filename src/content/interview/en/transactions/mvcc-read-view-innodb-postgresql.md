@@ -7,6 +7,15 @@ subtopic: acid-isolation
 tags: [mvcc, innodb, postgresql, vacuum]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking]
 related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transaction, acid-transaction-properties]
+quiz:
+  question: "InnoDB, REPEATABLE READ: A runs `BEGIN` but no statement yet. B commits a change. Only then does A run a `SELECT`. What does A see, and why?"
+  options:
+    - "It does not see it, because the read view is created at `BEGIN`"
+    - "It does not see it, because RR only shows data from before A started"
+    - "It sees it, because the read view is only created at the first SELECT"
+    - "It sees it, because under RR every SELECT creates a new read view"
+  answer: 2
+  why: "In InnoDB, `BEGIN` does not create a read view; it is created at the first SELECT and reused for the whole transaction. A new read view per statement is READ COMMITTED behavior, not REPEATABLE READ."
 ---
 
 ## Short answer

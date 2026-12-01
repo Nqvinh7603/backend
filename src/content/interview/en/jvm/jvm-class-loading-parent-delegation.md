@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [classloader, class-loading]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]
+quiz:
+  question: "In Tomcat you hit `ClassCastException: Order cannot be cast to Order`, with the same fully qualified name. Why?"
+  options:
+    - "The two `Order` classes live in different packages"
+    - "A class is identified by name + classloader, so these are two classes"
+    - "Type erasure drops the type information of `Order` at runtime"
+    - "`Order`'s static block has not run, so it is not initialized"
+  answer: 1
+  why: "The JVM identifies a class by its full name plus the classloader that loaded it. Tomcat is child-first per webapp, so one class loaded in two places becomes two types that cannot be cast."
 ---
 
 ## Short answer

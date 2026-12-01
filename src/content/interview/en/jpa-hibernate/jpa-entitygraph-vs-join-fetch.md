@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [entity-graph, join-fetch, fetching, performance]
 posts: [jpa-persistence-context-va-n-plus-1, phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-n-plus-one-problem, jpa-fetch-type-lazy-vs-eager, spring-data-pagination-pageable]
+quiz:
+  question: "A query `JOIN FETCH`es the `items` collection and takes a `Pageable` of size 20. What does Hibernate do?"
+  options:
+    - "Adds `LIMIT 20` to the JOIN and returns exactly 20 orders"
+    - "Loads everything and pages in RAM, logging warning HHH90003004"
+    - "Throws `MultipleBagFetchException`"
+    - "Splits it into two queries by itself: ids first, fetch after"
+  answer: 1
+  why: "A LIMIT on the JOIN would cut through a collection, so Hibernate drops the LIMIT, loads everything, and pages in memory. It does not split the query for you; page on ids first yourself."
 ---
 
 ## Short answer

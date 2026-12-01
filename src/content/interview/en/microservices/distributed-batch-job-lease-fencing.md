@@ -7,6 +7,15 @@ subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]
 related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems, redis-lock-fencing-token]
+quiz:
+  question: "Worker A claims a chunk with a 60-second lease, then hits a 90-second GC pause; worker B has re-claimed the chunk. A wakes up and tries to write. What stops A?"
+  options:
+    - "`FOR UPDATE SKIP LOCKED` aborts A's transaction once the lease expires"
+    - "Nothing needed: A and B produce the same result, so writing twice is harmless"
+    - "The JVM interrupts A's thread when the lease in the DB expires"
+    - "Fencing: the write carries `WHERE owner = ?` or an increasing token, so A is rejected"
+  answer: 3
+  why: "An expired lease does not stop the old worker; only a condition on the write itself (fencing) rejects it. `SKIP LOCKED` only helps claim chunks and knows nothing about the lease expiring."
 ---
 
 ## Short answer

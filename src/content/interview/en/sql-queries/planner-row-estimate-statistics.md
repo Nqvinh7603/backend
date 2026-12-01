@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [explain, statistics, query-optimization]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [explain-vs-explain-analyze, why-index-not-used-sargable-query, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "`EXPLAIN ANALYZE` shows a node estimated at 10 rows that actually returns 1 million, so the planner chose a nested loop. What is the right fix?"
+  options:
+    - "`SET enable_nestloop = off` globally so the planner drops nested loops"
+    - "Add many more indexes so the planner has more options"
+    - "Fix the statistics: `ANALYZE`, `CREATE STATISTICS` for correlated columns"
+    - "Raise `work_mem` so the nested loop runs entirely in memory"
+  answer: 2
+  why: "The plan is wrong because the estimate is wrong, so the root fix is statistics. Turning off nested loops or seqscan globally only forces the planner and breaks other queries that were running fine."
 ---
 
 ## Short answer

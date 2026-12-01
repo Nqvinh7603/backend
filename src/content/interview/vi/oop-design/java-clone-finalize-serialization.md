@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
 related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pattern-shallow-deep-copy]
+quiz:
+  question: "Một object giữ file handle cần được đóng chắc chắn khi dùng xong. Cách nào đúng?"
+  options:
+    - "Override `finalize()` để đóng khi GC thu hồi object"
+    - "Cài `AutoCloseable` và dùng try-with-resources"
+    - "Gọi `System.gc()` sau khi dùng để `finalize()` chạy"
+    - "Lưu object vào field `static` để đóng khi JVM tắt"
+  answer: 1
+  why: "Try-with-resources đóng tài nguyên ngay khi ra khỏi khối, kể cả khi có exception. `finalize()` không biết khi nào chạy, có thể không bao giờ chạy, và đã deprecated for removal."
 ---
 
 ## Trả lời ngắn

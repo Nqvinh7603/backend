@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [batch, performance, id-generation]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
 related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "Đã đặt `hibernate.jdbc.batch_size=50`, entity dùng `GenerationType.IDENTITY`. `saveAll()` 10.000 entity thì INSERT được gửi thế nào?"
+  options:
+    - "200 lô, mỗi lô 50 câu INSERT"
+    - "Từng INSERT một, vì phải INSERT ngay mới biết id"
+    - "Một câu INSERT nhiều dòng duy nhất"
+    - "Lỗi khởi động vì `IDENTITY` không hợp với `batch_size`"
+  answer: 1
+  why: "Với `IDENTITY`, id chỉ có sau khi INSERT, nên Hibernate phải INSERT ngay từng dòng và tắt batching. Dùng `SEQUENCE` có `allocationSize` thì batch mới có hiệu lực."
 ---
 
 ## Trả lời ngắn

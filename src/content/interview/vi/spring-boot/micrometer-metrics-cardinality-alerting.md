@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]
 related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness-probes, distributed-scheduled-jobs-quartz-shedlock]
+quiz:
+  question: "Bạn thêm tag `userId` vào Timer `payment.latency` cho dễ điều tra. Hệ quả chính là gì?"
+  options:
+    - "Không sao: Prometheus gộp các giá trị tag thành một series"
+    - "Timer mất percentile vì tag không phải số"
+    - "Mỗi user sinh một time series, số series bùng nổ làm nặng hệ metric"
+    - "Micrometer từ chối tag có hơn 100 giá trị ngay lúc khởi động"
+  answer: 2
+  why: "Mỗi tổ hợp giá trị tag là một time series riêng, nên `userId` tạo hàng triệu series. Dữ liệu theo user để vào log/trace; tag chỉ dùng giá trị ít như status, endpoint."
 ---
 
 ## Trả lời ngắn

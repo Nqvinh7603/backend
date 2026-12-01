@@ -7,6 +7,15 @@ subtopic: classes-enums-records
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]
 related: [java-final-finally-finalize, equals-hashcode-contract, java-string-immutability-string-pool, java-record-vs-class]
+quiz:
+  question: "`record Order(List<String> items) {}`. The caller passes an `ArrayList` and then `add`s to that list. Does `order.items()` change?"
+  options:
+    - "No: record fields are `final`, so it is fully immutable"
+    - "No: the compiler copies every collection when the record is built"
+    - "Compile error: records cannot take a mutable `List`"
+    - "Yes: records are only shallowly immutable; copy with `List.copyOf`"
+  answer: 3
+  why: "A record only makes the field `final`; it still points at the caller's list. Copy defensively with `List.copyOf` in the compact constructor to be truly immutable."
 ---
 
 ## Short answer

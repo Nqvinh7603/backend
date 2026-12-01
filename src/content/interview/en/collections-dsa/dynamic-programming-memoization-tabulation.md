@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [dynamic-programming, recursion]
 posts: [do-thi-va-quy-hoach-dong, bai-tap-de-quy-va-sap-xep, de-quy-va-tim-kiem-nhi-phan]
 related: [recursion-base-case-stack-overflow, big-o-complexity]
+quiz:
+  question: "Plain recursive Fibonacci `fib(n-1) + fib(n-2)` runs in O(2ⁿ). What does it become with a cache keyed by `n` (memoization)?"
+  options:
+    - "O(n): each `fib(k)` is computed once, overlapping subproblems are reused"
+    - "Still O(2ⁿ), since every call still branches into two recursive calls"
+    - "O(log n), since the cache halves the calls at each level"
+    - "O(n²), since each cache lookup costs O(n)"
+  answer: 0
+  why: "Memoization turns overlapping subproblems into O(1) cache lookups, leaving only n distinct subproblems. The recursion still makes two calls, but the second one hits the cache at once."
 ---
 
 ## Short answer

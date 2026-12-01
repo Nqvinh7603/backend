@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
 related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
+quiz:
+  question: "Bảng `order_items(order_id, product_id, product_name, qty)`, khoá `(order_id, product_id)`. `product_name` lặp ở nhiều dòng. Vi phạm dạng chuẩn nào?"
+  options:
+    - "2NF: `product_name` chỉ phụ thuộc `product_id`, một phần của khoá ghép"
+    - "1NF: dữ liệu lặp giữa các dòng chính là nhóm lặp"
+    - "3NF: `product_name` phụ thuộc bắc cầu qua cột `qty`"
+    - "Không vi phạm gì vì mỗi ô chứa một giá trị nguyên tử"
+  answer: 0
+  why: "Cột phụ thuộc vào một phần khoá ghép là vi phạm 2NF. Dữ liệu lặp giữa các dòng không phải vi phạm 1NF; 1NF chỉ nói mỗi ô một giá trị nguyên tử."
 ---
 
 ## Trả lời ngắn

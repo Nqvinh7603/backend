@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [exception, clean-code, spring]
 posts: [clean-code-loi-boundary-va-refactor, template-method-va-composition]
 related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, java-checked-vs-unchecked-exceptions, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "A `@Transactional` method writes to the DB, then throws `InsufficientFundsException extends Exception` (checked). What happens by default?"
+  options:
+    - "The transaction rolls back, as with any exception"
+    - "The transaction still commits; by default only unchecked ones roll back"
+    - "Spring wraps it in a `RuntimeException` and rolls back"
+    - "Compile error: `@Transactional` methods cannot throw checked exceptions"
+  answer: 1
+  why: "By default `@Transactional` rolls back only on unchecked exceptions and `Error`; a checked exception still commits. That is one reason business errors should be unchecked."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-signing, spring-security-filter-chain-jwt-filter, spring-security-jwt-login-end-to-end]
+quiz:
+  question: "A Spring resource server only configures `issuer-uri`. A valid token from the same IdP but issued for a different API arrives. What happens?"
+  options:
+    - "It passes authentication, since nothing checks `aud`"
+    - "It is rejected, since `issuer-uri` also checks `aud`"
+    - "It is rejected, since a signature is only valid for one API"
+    - "It is rejected, since each API has a JWKS with its own key"
+  answer: 0
+  why: "`issuer-uri` only finds the JWKS and checks `iss`; without `audiences` configured, a token issued for another API by the same IdP is still valid. Same IdP means same signing key, so the signature cannot tell APIs apart."
 ---
 
 ## Short answer

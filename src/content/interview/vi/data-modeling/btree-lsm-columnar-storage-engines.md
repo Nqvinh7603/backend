@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [storage-engine, lsm-tree, b-tree, columnar]
 posts: [chon-database-sql-nosql-newsql]
 related: [sql-vs-nosql-vs-newsql-choice, atomic-counters-and-aggregated-metrics]
+quiz:
+  question: "Hệ thống ghi metric hàng trăm nghìn dòng mỗi giây, đọc ít và chủ yếu theo khoá. Storage engine nào hợp nhất?"
+  options:
+    - "B-tree, vì sửa tại chỗ nên ghi random nhanh nhất"
+    - "LSM-tree: ghi tuần tự rất nhanh, đổi lại đọc tốn hơn và cần compaction"
+    - "Columnar, vì lưu theo cột nên insert từng dòng nhanh nhất"
+    - "LSM-tree, và nó đọc theo khoá nhanh hơn B-tree vì không cần compaction"
+  answer: 1
+  why: "LSM gom ghi vào bộ nhớ rồi xả tuần tự, hợp tải ghi rất nặng; cái giá là đọc phải xem nhiều file và chạy compaction. B-tree ghi random I/O, columnar thì sửa từng dòng chậm."
 ---
 
 ## Trả lời ngắn

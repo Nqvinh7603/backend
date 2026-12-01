@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partition, offset, retention]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-message-key-partitioning, kafka-consumer-group-basics, why-kafka-is-fast]
+quiz:
+  question: "Group `billing` đã đọc và commit hết topic `orders`. Group mới `analytics` subscribe topic đó với `auto.offset.reset=earliest`. Nó đọc được gì?"
+  options:
+    - "Không gì, vì message đã bị xoá sau khi `billing` đọc"
+    - "Chỉ message đến sau khi `analytics` tham gia"
+    - "Toàn bộ message còn trong retention, từ đầu"
+    - "Chỉ những message `billing` chưa commit"
+  answer: 2
+  why: "Kafka không xoá khi đọc; mỗi group có offset riêng, nên group mới đọc lại được từ đầu những gì còn trong retention. Chỉ retention hoặc compaction mới xoá dữ liệu."
 ---
 
 ## Trả lời ngắn

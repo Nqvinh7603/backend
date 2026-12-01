@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [json-column-vs-relational-columns, data-modeling-process-new-feature]
+quiz:
+  question: "You need constraints on translations and per-language name search with its own index. Which design fits better?"
+  options:
+    - "A separate translation table, primary key `(product_id, locale)`, indexed per language"
+    - "A JSON column `{vi, en}`, since it makes constraints and locale search easiest"
+    - "One table per language, `products_vi`, `products_en`, copying every column"
+    - "Translate every column, including price and stock, for consistency"
+  answer: 0
+  why: "A translation table gives full constraints and per-language indexes. JSON is compact but hard to constrain and search by locale; translate only display fields, never price or quantity."
 ---
 
 ## Short answer

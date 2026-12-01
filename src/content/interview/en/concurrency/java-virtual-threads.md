@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [virtual-thread, java-21, loom]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-context-propagation, process-vs-thread-java]
+quiz:
+  question: "You move a service to virtual threads. Requests mostly wait on the DB, and the Hikari pool has 10 connections. What is true?"
+  options:
+    - "Each request gets lower latency because virtual threads run code faster"
+    - "More requests can wait at once, but the DB still runs only 10 queries"
+    - "Virtual threads should go into a fixed pool so they can be reused"
+    - "Hikari grows its connections to match the number of virtual threads"
+  answer: 1
+  why: "Virtual threads raise how many I/O-waiting tasks run at once; they do not make a single request faster or change the DB pool size. They are cheap, so create one per task instead of pooling."
 ---
 
 ## Short answer

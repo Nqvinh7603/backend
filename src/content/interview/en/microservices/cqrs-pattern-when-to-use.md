@@ -7,6 +7,15 @@ subtopic: communication
 tags: [cqrs, read-model, eventual-consistency]
 posts: [microservices-ranh-gioi-service, replication-primary-replica-va-tach-doc-ghi]
 related: [event-driven-architecture-pros-cons, sync-vs-async-service-communication, read-your-writes-replica-routing-spring]
+quiz:
+  question: "A simple CRUD catalog app reads and writes the same shape of data under low load. What about applying CQRS with event sourcing?"
+  options:
+    - "Do it, because CQRS always requires event sourcing"
+    - "Do it, because splitting reads and writes keeps data instantly consistent"
+    - "Overkill: it doubles the complexity and adds eventual consistency for nothing"
+    - "Do it, because splitting the model early makes it easier to scale later"
+  answer: 2
+  why: "CQRS pays off when reads and writes have clearly different needs; for CRUD it only adds syncing, two places to debug and eventual consistency. CQRS does not require event sourcing either, so pick the lowest level that is enough."
 ---
 
 ## Short answer

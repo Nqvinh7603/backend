@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [ttl, eviction, lru, lfu]
 posts: [redis-ben-trong-vi-sao-nhanh, su-co-cache-avalanche-breakdown-penetration]
 related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replication-sentinel-cluster, cache-ttl-too-short-too-long]
+quiz:
+  question: "Redis dùng làm cache, chạm `maxmemory` mà vẫn để `maxmemory-policy` mặc định. Lệnh `SET` mới sẽ thế nào?"
+  options:
+    - "Bị từ chối với lỗi OOM, vì mặc định là `noeviction`"
+    - "Thành công, Redis đuổi key ít dùng gần đây nhất"
+    - "Thành công, Redis đuổi key sắp hết hạn trước"
+    - "Thành công, Redis ghi phần tràn xuống đĩa"
+  answer: 0
+  why: "`maxmemory-policy` mặc định là `noeviction`: lệnh ghi bị lỗi khi đầy. Cache phải tự đặt `allkeys-lru` hoặc `allkeys-lfu`; Redis không ghi tràn xuống đĩa."
 ---
 
 ## Trả lời ngắn

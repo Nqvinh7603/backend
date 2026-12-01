@@ -7,6 +7,15 @@ subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-threads-connections-limits]
+quiz:
+  question: "A Java pod hits 100% CPU. `top -H -p <pid>` shows thread TID 12345 as the hottest. What is a sensible next step?"
+  options:
+    - "Restart the pod right away to drop the CPU, then read the logs"
+    - "Raise `-Xmx` so GC runs less and takes load off the CPU"
+    - "Turn on `DEBUG` logging everywhere to find the running loop"
+    - "Take a thread dump and find `nid=0x3039` to see that thread's stack"
+  answer: 3
+  why: "A thread dump lists the TID in hex as `nid`, so convert 12345 to `0x3039` to find the right stack; take a few dumps apart to spot a hot loop. Restarting first throws away the evidence."
 ---
 
 ## Short answer

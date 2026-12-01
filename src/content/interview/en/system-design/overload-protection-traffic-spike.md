@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [scalability, resilience, load-shedding]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-vs-scale-out]
+quiz:
+  question: "A sale is expected to push traffic 10× at midnight. For capacity, what should you do beforehand?"
+  options:
+    - "Let autoscaling add instances when the traffic arrives"
+    - "Load test at 10–15×, pre-scale and warm caches before go time"
+    - "Ship new features right before the sale to make it in time"
+    - "Turn off rate limiting so no customer gets rejected"
+  answer: 1
+  why: "Autoscaling takes minutes to add machines while sale traffic jumps in seconds, so scale ahead. Load testing with real data finds the bottleneck before customers do."
 ---
 
 ## Short answer

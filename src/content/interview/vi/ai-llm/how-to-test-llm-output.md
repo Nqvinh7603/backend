@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-evaluation, golden-set, testing, llm-as-judge]
 posts: [danh-gia-output-llm]
 related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-model-alias, llm-call-what-to-measure]
+quiz:
+  question: "Bạn sửa prompt của tính năng tóm tắt dùng LLM. Cổng merge nào hợp lý?"
+  options:
+    - "`assertEquals` output với một câu tóm tắt mẫu cố định"
+    - "Bắt buộc tập vàng đạt 100% mới được merge"
+    - "So tỉ lệ đạt trên tập vàng với bản đang chạy, không cho giảm"
+    - "Chỉ unit test mock model, vì output LLM không test được"
+  answer: 2
+  why: "Output tự do nên đo bằng tỉ lệ đạt trên tập vàng, và cổng so với bản đang chạy chứ không đòi 100%. Unit test mock model chỉ kiểm code quanh LLM, không kiểm hành vi của prompt."
 ---
 
 ## Trả lời ngắn

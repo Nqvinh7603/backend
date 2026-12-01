@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, consistent-hashing, resharding]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, partition-vs-sharding]
+quiz:
+  question: "Data is split by `hash(key) % 8`; you grow to 12 machines and switch to `% 12`. How much data must move?"
+  options:
+    - "Only about 1/3 of keys, those going to the 4 new machines"
+    - "No key moves; the new machines only get new keys"
+    - "Most keys, about 2/3, land on a different machine and must move"
+    - "Only keys on the fullest machine are moved off"
+  answer: 2
+  why: "With modulo, changing N gives most keys a different result (8 → 12 moves about 2/3). The 1/3 figure belongs to consistent hashing, which moves only what the new machines take."
 ---
 
 ## Short answer

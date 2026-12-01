@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [grpc, protobuf, http2, streaming]
 posts: [giao-tiep-dong-bo-rest-grpc-http2]
 related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]
+quiz:
+  question: "A client needs to upload a stream of many data chunks and get back one aggregate result. Which gRPC call type fits?"
+  options:
+    - "Server streaming"
+    - "Client streaming"
+    - "Unary, putting all chunks into the parameters of a single call"
+    - "None; gRPC only supports request–response"
+  answer: 1
+  why: "Client streaming lets the client send many messages and the server reply once. Server streaming is the opposite direction; gRPC has all 4 kinds: unary, server, client and bidirectional streaming."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
 related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
+quiz:
+  question: "Table `order_items(order_id, product_id, product_name, qty)` with key `(order_id, product_id)`. `product_name` repeats across rows. Which normal form is violated?"
+  options:
+    - "2NF: `product_name` depends only on `product_id`, part of the composite key"
+    - "1NF: data repeated across rows is a repeating group"
+    - "3NF: `product_name` depends transitively through `qty`"
+    - "None, because every cell holds a single atomic value"
+  answer: 0
+  why: "A column depending on part of a composite key violates 2NF. Data repeated across rows is not a 1NF violation; 1NF only says each cell holds one atomic value."
 ---
 
 ## Short answer

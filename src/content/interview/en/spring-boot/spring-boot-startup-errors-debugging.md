@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [debugging, startup, troubleshooting]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, gio-hang-va-dat-hang-spring]
 related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-configurationproperties, spring-boot-auto-configuration-how-it-works]
+quiz:
+  question: "The code compiles, but at runtime a library throws `NoSuchMethodError`. What is the most common cause?"
+  options:
+    - "A version clash: the classpath has a different jar than at compile time"
+    - "A missing `@Component`, so Spring cannot create the bean"
+    - "Port 8080 is already taken by another process"
+    - "The method is `private`, so Spring cannot call it through a proxy"
+  answer: 0
+  why: "`NoSuchMethodError` means the class loaded at runtime lacks a method the compiled code relies on, usually two versions of one library. Check the dependency tree; a missing bean fails differently."
 ---
 
 ## Short answer

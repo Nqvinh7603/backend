@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]
 related: [design-chat-system-discord, http-vs-websocket]
+quiz:
+  question: "On a flaky network a chat client resends a message because no ack came back. How do you keep it from showing twice?"
+  options:
+    - "The server compares message text and drops identical ones"
+    - "The client attaches a `client_message_id`, the server dedups on it"
+    - "Switch from WebSocket to polling so resends never happen"
+    - "The client waits 30 seconds before resending to be sure"
+  answer: 1
+  why: "The client creates the `client_message_id` once and resends the same id, and the server dedups with a unique constraint. Comparing text would wrongly drop two intentionally identical messages like ok, ok."
 ---
 
 ## Short answer

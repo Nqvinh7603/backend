@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [booking, concurrency, system-design]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, orm-va-jpa-phan-2]
 related: [check-then-act-race-get-or-create, select-for-update-skip-locked, database-deadlock-prevention, double-entry-ledger-design]
+quiz:
+  question: "READ COMMITTED: two people send `UPDATE seats SET status = 'HELD' WHERE id = ? AND status = 'AVAILABLE'` at once. Result?"
+  options:
+    - "One gets 1 row; the other waits for the lock, re-checks `WHERE`, gets 0 rows"
+    - "Both get 1 row, since READ COMMITTED cannot prevent it; you need SERIALIZABLE"
+    - "The second one always fails with a deadlock and must retry"
+    - "Both get 0 rows because they lock each other"
+  answer: 0
+  why: "UPDATE locks the row and re-evaluates `WHERE` against the latest committed version, so the second one sees `HELD` and gets 0 rows. That is why checking the affected row count is enough; no SERIALIZABLE needed."
 ---
 
 ## Short answer

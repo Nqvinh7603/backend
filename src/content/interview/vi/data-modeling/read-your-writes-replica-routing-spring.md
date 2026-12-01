@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [replication, spring, read-your-writes]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, database-failover-backup-pitr]
+quiz:
+  question: "Dùng `AbstractRoutingDataSource` chọn primary/replica theo `readOnly`, nhưng không bọc `LazyConnectionDataSourceProxy`. Hệ quả?"
+  options:
+    - "Mọi truy vấn, kể cả lệnh ghi, đều đi replica"
+    - "Không ảnh hưởng gì, proxy đó chỉ dùng để ghi log"
+    - "Ứng dụng không khởi động được vì thiếu bean"
+    - "Connection bị lấy trước khi biết `readOnly`, nên mọi truy vấn đều đi primary"
+  answer: 3
+  why: "Transaction lấy connection ngay khi bắt đầu, lúc cờ `readOnly` chưa được đặt, nên routing luôn rơi về mặc định là primary. Lazy proxy hoãn việc lấy connection tới câu SQL đầu tiên."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [grpc, graphql, rest, protobuf]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-breaking-changes]
+quiz:
+  question: "Team chọn GraphQL cho app mobile và web. Rủi ro hiệu năng phía server hay gặp nhất là gì?"
+  options:
+    - "N+1 truy vấn trong resolver; chống bằng DataLoader và giới hạn chi phí query"
+    - "Mỗi field cần một round trip HTTP riêng từ client tới server"
+    - "Payload nhị phân Protobuf làm browser khó parse"
+    - "Server luôn trả mọi field, kể cả field client không chọn"
+  answer: 0
+  why: "Resolver lồng nhau dễ gọi DB một lần cho mỗi phần tử (N+1), nên cần gom lô bằng DataLoader. GraphQL cho client chọn field trong một round trip, nên hai lựa chọn kia nói ngược."
 ---
 
 ## Trả lời ngắn

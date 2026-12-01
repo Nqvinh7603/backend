@@ -7,6 +7,15 @@ subtopic: time-data
 tags: [date-time, timezone, scheduling]
 posts: [luu-ngay-gio-trong-database-va-json, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson]
+quiz:
+  question: "Người dùng đặt lịch hẹn 9:00 sáng ngày 10/3 năm sau tại New York. Nguồn sự thật nên lưu là gì?"
+  options:
+    - "Instant UTC tính ngay lúc đặt, vì UTC không bao giờ đổi"
+    - "Giờ địa phương kèm offset cố định `-05:00` lúc đặt"
+    - "Giờ Việt Nam của người đặt, đổi sang giờ New York khi hiển thị"
+    - "Giờ địa phương `09:00` + zone `America/New_York`; instant chỉ là cột tính sẵn"
+  answer: 3
+  why: "Luật múi giờ có thể đổi trước ngày hẹn, và 9:00 phải vẫn là 9:00 ở New York. Instant hay offset cố định tính lúc đặt sẽ lệch nếu tzdata đổi hoặc rơi vào DST."
 ---
 
 ## Trả lời ngắn

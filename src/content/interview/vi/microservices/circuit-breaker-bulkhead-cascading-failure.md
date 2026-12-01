@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [resilience, circuit-breaker, bulkhead, resilience4j]
 posts: [timeout-retry-va-circuit-breaker]
 related: [timeout-retry-backoff-jitter, api-gateway-spring-cloud-gateway, sync-vs-async-service-communication]
+quiz:
+  question: "Nhà cung cấp SMS chậm 30 giây mỗi lời gọi và giữ hết thread, làm cả API thanh toán không liên quan cũng treo. Cơ chế nào giới hạn phần tài nguyên nó được dùng?"
+  options:
+    - "Retry ba lần ở mọi tầng để lời gọi chậm sớm thành công"
+    - "Bulkhead riêng cho SMS: giới hạn số lời gọi đồng thời tới nó"
+    - "Tăng thread pool lên 2.000 để lúc nào cũng còn thread trống"
+    - "Liveness probe gọi tới SMS để Kubernetes restart pod"
+  answer: 1
+  why: "Bulkhead chia ngăn tài nguyên theo dependency, nên SMS chậm chỉ chiếm phần của nó. Tăng pool chỉ trì hoãn vì thread vẫn bị giữ hết, còn liveness phụ thuộc dependency ngoài chỉ làm pod restart vô ích."
 ---
 
 ## Trả lời ngắn

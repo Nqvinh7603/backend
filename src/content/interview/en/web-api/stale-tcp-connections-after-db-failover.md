@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tcp, connection-pool, dns, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [tcp-time-wait-connection-reset, what-happens-when-calling-https-url, server-overload-502-503-504]
+quiz:
+  question: "After a night with no traffic, the first query on a pooled connection hangs about 15 minutes before failing. What is the most likely cause?"
+  options:
+    - "A NAT/firewall dropped the idle connection without an RST; TCP retransmits until it gives up"
+    - "The DB locks tables overnight because nobody is using them"
+    - "The JVM caches DNS, so the connection points at the old primary's IP"
+    - "HikariCP waits 15 minutes by default before handing out a connection"
+  answer: 0
+  why: "Packets sent on a connection that a middlebox already forgot are silently dropped; Linux retransmits up to `tcp_retries2` (~15 minutes) before failing. DNS caching explains the failover case, not the idle one."
 ---
 
 ## Short answer

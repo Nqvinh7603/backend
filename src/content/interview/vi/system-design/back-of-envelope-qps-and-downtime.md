@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, availability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [littles-law-capacity-estimation, estimation-to-design-decisions, design-url-shortener]
+quiz:
+  question: "Hệ thống nhận 5 triệu request mỗi ngày. QPS trung bình khoảng bao nhiêu?"
+  options:
+    - "Khoảng 5.000 QPS"
+    - "Khoảng 500 QPS"
+    - "Khoảng 60 QPS"
+    - "Khoảng 5 QPS"
+  answer: 2
+  why: "Một ngày ≈ 86.400 ≈ 10⁵ giây, nên 5 × 10⁶ / 10⁵ ≈ 50, chính xác hơn là ~58 QPS. Ra 500 hay 5.000 là nhầm bậc độ lớn khi chia sai số giây trong ngày."
 ---
 
 ## Trả lời ngắn

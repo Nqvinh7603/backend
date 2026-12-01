@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]
 posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]
+quiz:
+  question: "Consumer đọc Kafka, ghi DB rồi gửi sang topic khác trong một Kafka transaction. Transaction abort sau khi đã ghi DB. Điều gì đúng?"
+  options:
+    - "DB cũng rollback vì Kafka transaction bao cả DB"
+    - "Không có gì lặp, vì đây đã là exactly-once"
+    - "Consumer `read_uncommitted` không thấy record đã abort"
+    - "DB vẫn giữ bản ghi, xử lý lại sẽ lặp nên phải idempotent"
+  answer: 3
+  why: "Kafka transaction chỉ gộp ghi các partition và commit offset; DB nằm ngoài nên không rollback theo. Exactly-once chỉ đúng khi read-process-write nằm trọn trong Kafka; `read_uncommitted` vẫn thấy record đã abort."
 ---
 
 ## Trả lời ngắn

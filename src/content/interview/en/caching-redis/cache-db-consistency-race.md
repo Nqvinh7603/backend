@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [consistency, invalidation, cdc]
 posts: [cache-aside-va-invalidation]
 related: [cache-invalidation-delete-vs-update, cache-aside-pattern, multi-level-cache-local-redis]
+quiz:
+  question: "A service writes the DB, commits, then calls `DEL` on the key, but Redis times out and the delete is lost. What makes sure the key is eventually deleted?"
+  options:
+    - "Wrap the DB write and the `DEL` in one `@Transactional` so they roll back together"
+    - "Remove the TTL so the key only changes on an explicit delete"
+    - "Switch to deleting the cache first, then writing the DB"
+    - "Send the delete through an outbox or CDC with retry, keeping TTL as a safety net"
+  answer: 3
+  why: "Redis is not part of the DB transaction, so `@Transactional` cannot roll back or retry the `DEL`. Outbox/CDC moves invalidation out of the request and retries until done; TTL cleans up anything still missed."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, shard-key, data-modeling]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, multi-tenant-database-isolation-models]
+quiz:
+  question: "Orders are sharded by `user_id`. The seller screen needs orders by `seller_id` at high traffic. What is the sensible approach?"
+  options:
+    - "Scatter-gather across all shards in every seller API request"
+    - "Switch the shard key to `created_at` so both directions spread evenly"
+    - "A copy of orders keyed by `seller_id`, updated asynchronously via outbox/CDC"
+    - "JOIN across shards in a distributed transaction on every view"
+  answer: 2
+  why: "A second query dimension gets its own copy keyed by that dimension. Scatter-gather on a hot path hits every shard; `created_at` is monotonic and funnels writes into one shard."
 ---
 
 ## Short answer

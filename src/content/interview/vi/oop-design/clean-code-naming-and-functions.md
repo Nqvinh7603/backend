@@ -7,6 +7,15 @@ subtopic: clean-code
 tags: [clean-code, naming, readability]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien, clean-code-loi-boundary-va-refactor]
 related: [code-complexity-and-dry, clean-exception-handling-business-errors, refactoring-legacy-code-safely]
+quiz:
+  question: "Hàm `boolean saveAndCheckValid(User u)` vừa ghi DB vừa trả kết quả kiểm tra. Theo clean code, vấn đề chính là gì?"
+  options:
+    - "Trộn command và query: một hàm nên làm một trong hai"
+    - "Tên quá dài, nên rút lại thành `save` cho gọn"
+    - "Thiếu comment mô tả từng dòng trong hàm làm gì"
+    - "Nên trả `Boolean` thay vì `boolean` cho rõ nghĩa"
+  answer: 0
+  why: "Một hàm là command (đổi state) hoặc query (trả dữ liệu), không cả hai. Comment lặp lại code làm gì không giúp; comment nên giải thích vì sao."
 ---
 
 ## Trả lời ngắn

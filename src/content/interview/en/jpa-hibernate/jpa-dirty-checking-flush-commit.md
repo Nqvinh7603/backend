@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [dirty-checking, flush, transaction]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2]
 related: [jpa-entity-states-persist-merge, jpa-persistence-context-first-level-cache]
+quiz:
+  question: "Inside a `@Transactional` method you `findById` a `User`, call `setName(...)`, and never call `save()`. What happens at commit?"
+  options:
+    - "Hibernate generates an UPDATE at flush because the entity is managed"
+    - "Nothing; without `save()` the change is discarded"
+    - "An error, because you changed the entity without calling `merge()`"
+    - "The UPDATE already ran when the setter was called, before commit"
+  answer: 0
+  why: "A managed entity is compared with its snapshot at flush (before commit) and Hibernate generates the UPDATE. The setter only changes the object in memory; SQL goes out at flush, not at set."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, service-discovery, dns, kube-proxy]
 posts: [kubernetes-cho-backend-dev]
 related: [service-discovery-eureka-vs-kubernetes, kubernetes-pod-deployment-service, kubernetes-readiness-liveness-probes]
+quiz:
+  question: "A gRPC client calls a ClusterIP Service with 5 ready pods, yet almost every request lands on one pod. Why?"
+  options:
+    - "CoreDNS always returns the same pod's IP to every client"
+    - "kube-proxy is a central proxy that gets overloaded and forwards to one pod"
+    - "ClusterIP balances per connection; gRPC keeps one long-lived HTTP/2 connection"
+    - "An EndpointSlice can only hold one ready pod at a time"
+  answer: 2
+  why: "kube-proxy/eBPF picks a pod when a connection opens, and gRPC reuses one long-lived HTTP/2 connection, so every request goes to the same pod; use a headless Service with client-side LB or a service mesh. CoreDNS returns the ClusterIP, not pod IPs."
 ---
 
 ## Short answer

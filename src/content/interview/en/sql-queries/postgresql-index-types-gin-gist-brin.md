@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, postgresql]
 posts: [explain-analyze-postgres-thuc-hanh]
 related: [how-database-index-works-btree, why-index-not-used-sargable-query, table-partitioning-pitfalls]
+quiz:
+  question: "PostgreSQL: a `tags text[]` column queried with `WHERE tags @> ARRAY['sale']`. Which index type fits?"
+  options:
+    - "B-tree on `tags`"
+    - "GIN on `tags`"
+    - "BRIN on `tags`"
+    - "Hash on `tags`"
+  answer: 1
+  why: "GIN indexes each element inside an array or JSONB value, so it serves `@>`. B-tree and hash only compare the whole array value; BRIN only fits columns naturally ordered by storage position."
 ---
 
 ## Short answer

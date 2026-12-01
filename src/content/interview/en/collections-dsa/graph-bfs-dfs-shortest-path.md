@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [graph, bfs, dijkstra]
 posts: [do-thi-va-quy-hoach-dong]
 related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, heap-priorityqueue-top-k]
+quiz:
+  question: "You need the fewest hops between two users in a friend network (unweighted edges). Which algorithm?"
+  options:
+    - "DFS, because going deep reaches the target faster"
+    - "Dijkstra is required, because BFS cannot handle cycles"
+    - "Bellman-Ford, because a friend graph has cycles"
+    - "BFS, because it explores layer by layer of distance"
+  answer: 3
+  why: "BFS expands by layers, so the first time it reaches a vertex is via the fewest edges. DFS follows any branch, so the first path it finds may not be shortest; BFS keeps a visited set, so cycles are no problem."
 ---
 
 ## Short answer

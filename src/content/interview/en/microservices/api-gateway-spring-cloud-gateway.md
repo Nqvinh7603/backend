@@ -7,6 +7,15 @@ subtopic: communication
 tags: [api-gateway, spring-cloud-gateway, webflux]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-refresh, circuit-breaker-bulkhead-cascading-failure, api-gateway-vs-load-balancer]
+quiz:
+  question: "A WebFlux Spring Cloud Gateway sometimes freezes for a few seconds, every route stalling while CPU is low. What should you suspect first?"
+  options:
+    - "A filter running blocking code such as JDBC or `block()` on the event loop"
+    - "The gateway's Tomcat thread pool only has 200 threads by default"
+    - "There are too many routes, so predicate matching is too slow"
+    - "Enabling CORS makes every request wait for a preflight first"
+  answer: 0
+  why: "The WebFlux flavor runs on a few Netty event-loop threads; one blocking call holds that thread and every route on it stalls. This gateway does not run on Tomcat, so its thread pool is irrelevant."
 ---
 
 ## Short answer

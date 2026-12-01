@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, monolith, architecture]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, strangler-fig-monolith-migration, sync-vs-async-service-communication]
+quiz:
+  question: "Startup 5 dev, một sản phẩm, tải thấp, muốn tách microservices vì nghe hiện đại hơn. Lời khuyên hợp lý nhất?"
+  options:
+    - "Tách ngay từ đầu, vì để sau mới tách sẽ khó hơn nhiều"
+    - "Tách theo tầng kỹ thuật: một service controller, một service DB"
+    - "Tách service nhưng dùng chung một DB để giữ transaction"
+    - "Giữ modular monolith, tách khi có nhiều đội hoặc cần scale khác nhau"
+  answer: 3
+  why: "Microservices đổi độ phức tạp trong code lấy độ phức tạp phân tán; lý do tách là tổ chức (nhiều đội cần deploy độc lập) hoặc scale khác nhau. Tách theo tầng hay dùng chung DB chỉ tạo distributed monolith."
 ---
 
 ## Trả lời ngắn

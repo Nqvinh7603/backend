@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [saga, tcc, isolation, concurrency]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempotency-key-external-call-timeout]
+quiz:
+  question: "Saga đặt hàng đang ở bước giữa thì một saga huỷ đơn chạy song song và ghi đè trạng thái của cùng đơn đó. Countermeasure nào hợp lý?"
+  options:
+    - "Bọc cả saga trong một transaction DB để có isolation"
+    - "Nâng isolation level của từng service lên SERIALIZABLE"
+    - "Semantic lock: trạng thái `*_PENDING` có timeout chặn saga khác"
+    - "Chạy compensation ngay khi thấy saga khác chạm vào cùng đơn"
+  answer: 2
+  why: "Mỗi bước saga commit riêng nên isolation level cục bộ không che được trạng thái trung gian giữa các bước. Semantic lock đánh dấu đơn đang dở để saga khác biết mà chờ hoặc từ chối."
 ---
 
 ## Trả lời ngắn

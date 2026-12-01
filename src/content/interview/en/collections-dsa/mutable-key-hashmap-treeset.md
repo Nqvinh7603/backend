@@ -7,6 +7,15 @@ subtopic: hashmap-inside
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]
 related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfalls]
+quiz:
+  question: "You use object `p` as a `HashMap` key, then change a field that `hashCode()` uses. What does `map.get(p)` return?"
+  options:
+    - "The old value, since the map holds a reference to `p` itself"
+    - "Usually `null`, even though the entry is still in the map"
+    - "A `ConcurrentModificationException`, since the key was modified"
+    - "The old value, since the map rehashes the entry when the field changes"
+  answer: 1
+  why: "The bucket is fixed by the hash at `put` time; the new hash points elsewhere, so nothing is found and no exception warns you. The entry stays there taking memory: a memory leak."
 ---
 
 ## Short answer

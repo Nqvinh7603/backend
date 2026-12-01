@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [equality, string, arrays]
 posts: [bat-bien-equals-hashcode-va-final, mang-va-chuoi-java]
 related: [equals-hashcode-contract, java-string-immutability-string-pool, java-wrapper-autoboxing-integer-cache]
+quiz:
+  question: "`String a = \"hi\"; String b = new String(\"hi\");` What do `a == b` and `a.equals(b)` give?"
+  options:
+    - "`true` and `true`"
+    - "`false` and `true`"
+    - "`false` and `false`"
+    - "`true` and `false`"
+  answer: 1
+  why: "`==` compares identity: `a` is the pooled literal, `b` is a new heap object. `String.equals` compares content, so it is `true`."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-evaluation, ci, regression-test, model-versioning]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-spike-investigation]
+quiz:
+  question: "Nobody changed the prompt or code, yet last night's eval dropped 4 points. Traces show `gen_ai.response.model` carrying a new release date. What do you do first?"
+  options:
+    - "Pin the model to a dated version instead of using an alias"
+    - "Tweak the prompt until the score returns to where it was"
+    - "Lower the CI gate threshold so the pipeline turns green again"
+    - "Rerun the eval a few times, since it is surely just noise"
+  answer: 0
+  why: "Calling through an alias like `-latest` lets the provider move you to a new version: a deploy you did not make. Pin the dated version first, then evaluate the new one deliberately; tweaking prompts or lowering thresholds only hides the problem."
 ---
 
 ## Short answer

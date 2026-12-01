@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [view, materialized-view, postgresql, mysql]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [atomic-counters-and-aggregated-metrics, online-ddl-schema-migration-production]
+quiz:
+  question: "PostgreSQL: a dashboard reads a heavy report and can accept data a few minutes stale. What should you pick, and what is the trade-off?"
+  options:
+    - "A plain view: it stores the result, so reads are fast and always fresh"
+    - "A plain view: the database caches its result between reads"
+    - "A materialized view: fast reads, but only as fresh as the last `REFRESH`"
+    - "A materialized view: it updates itself whenever the base tables change"
+  answer: 2
+  why: "A materialized view stores the result, so reads are fast but stale until the next `REFRESH`. A plain view stores only the query and re-runs it on the base tables every time, so it is not faster."
 ---
 
 ## Short answer

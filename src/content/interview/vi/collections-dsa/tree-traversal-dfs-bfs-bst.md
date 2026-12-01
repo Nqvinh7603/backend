@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]
 related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-case-stack-overflow]
+quiz:
+  question: "Chèn lần lượt 5, 3, 8, 1, 4 vào một BST rỗng rồi duyệt inorder (trái → gốc → phải). Thứ tự in ra là gì?"
+  options:
+    - "5, 3, 1, 4, 8"
+    - "1, 3, 4, 5, 8"
+    - "5, 3, 8, 1, 4"
+    - "1, 4, 3, 8, 5"
+  answer: 1
+  why: "Mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc, nên inorder của BST luôn ra dãy tăng. Các dãy còn lại lần lượt là preorder, BFS theo tầng và postorder."
 ---
 
 ## Trả lời ngắn

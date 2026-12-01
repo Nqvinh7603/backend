@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, quality]
 posts: [code-review-hieu-qua, code-review-bat-dong-va-review-mau]
 related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer, handling-technical-disagreement]
+quiz:
+  question: "Review một PR backend lớn, bạn bắt đầu đọc từ đâu?"
+  options:
+    - "Ý định và thiết kế trước, chi tiết sau"
+    - "Tên biến và format từng dòng trước"
+    - "Chạy happy path; chạy đúng là approve"
+    - "Số dòng test, càng nhiều càng tốt"
+  answer: 0
+  why: "Đọc thiết kế trước để không viết 20 comment về tên biến cho một PR sai hướng. Happy path chạy đúng không bắt được concurrency, lỗi ngoài hay tương thích ngược."
 ---
 
 ## Trả lời ngắn

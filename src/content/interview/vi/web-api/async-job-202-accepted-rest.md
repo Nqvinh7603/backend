@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [async, rest, api-design, webhook]
 posts: [rest-api-async-job-va-idempotency-key]
 related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-sync-service-calls]
+quiz:
+  question: "API export file 500 MB mất vài phút mới xong. `POST /exports` nên trả về gì?"
+  options:
+    - "`201 Created` ngay lập tức, dù file chưa được tạo"
+    - "`200 OK` và giữ request mở tới khi file xong"
+    - "`202 Accepted` kèm `Location: /exports/{id}` để client theo dõi job"
+    - "Chuyển sang `GET /exports/run` trả thẳng file cho browser tải"
+  answer: 2
+  why: "`202` nói đã nhận việc nhưng chưa xong, `Location` trỏ tới trạng thái job. `201` chỉ dùng khi tài nguyên đã tồn tại lúc trả về; giữ request mở thì dính timeout của LB và proxy."
 ---
 
 ## Trả lời ngắn

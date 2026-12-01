@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [versioning, api-design, compatibility]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "Which of these changes is breaking for clients already using the API?"
+  options:
+    - "Adding an optional `note` field to the response"
+    - "Adding a new endpoint `GET /orders/{id}/history`"
+    - "Renaming the response field `total` to `amount`"
+    - "Adding an optional `sort` query param that defaults to the old order"
+  answer: 2
+  why: "Renaming or removing a field breaks clients that read `total`. Adding fields, endpoints or optional params with the old default is backward compatible, since clients ignore what they do not know."
 ---
 
 ## Short answer

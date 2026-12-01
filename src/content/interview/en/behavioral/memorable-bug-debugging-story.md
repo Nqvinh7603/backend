@@ -7,6 +7,15 @@ subtopic: project-stories
 tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
 related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]
+quiz:
+  question: "Asked about the most memorable bug you debugged, which story scores best per the page?"
+  options:
+    - "The wildest bug, told line by line through everything you tried"
+    - "A bug someone else caused, stressing how fast you fixed it"
+    - "A hard-to-reproduce bug, told in STAR with numbers and how you prevented recurrence"
+    - "A simple bug fixed in 5 minutes to show you are fast"
+  answer: 2
+  why: "Interviewers grade your reasoning: narrowing down with evidence, finding the root cause, then preventing recurrence, with numbers. How wild the bug was or how fast you fixed it shows none of that."
 ---
 
 ## Short answer

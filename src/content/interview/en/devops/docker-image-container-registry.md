@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, image, container, registry]
 posts: [docker-cho-spring-boot]
 related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, ci-cd-pipeline-stages-spring-boot]
+quiz:
+  question: "You `docker exec` into a container and edit a config file. Then you run a new container from the same image. What does the file look like in the new container?"
+  options:
+    - "It has the edit, because containers write straight into the image"
+    - "It has the edit, as long as the old container is still running"
+    - "It is the original: the change lives only in the old container's writable layer"
+    - "The new container fails to start because the image digest changed"
+  answer: 2
+  why: "An image is read-only; each container has its own writable layer, so edits inside a container do not change the image. For a lasting change, edit the Dockerfile and rebuild."
 ---
 
 ## Short answer

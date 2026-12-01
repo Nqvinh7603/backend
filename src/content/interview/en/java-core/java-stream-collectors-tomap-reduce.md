@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-performance]
+quiz:
+  question: "`users.stream().collect(Collectors.toMap(User::email, u -> u))` and two users share an email. What happens?"
+  options:
+    - "It throws `IllegalStateException` unless you pass a merge function"
+    - "It keeps the last element, since it overwrites like `Map.put`"
+    - "It keeps the first element and drops the duplicate"
+    - "It collects the duplicate elements into a `List` for that key"
+  answer: 0
+  why: "Two-argument `toMap` does not resolve duplicate keys; it throws. Pass a third argument such as `(a, b) -> a`; to collect them into lists, use `groupingBy`."
 ---
 
 ## Short answer

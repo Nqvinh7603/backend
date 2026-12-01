@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [primary-key, uuid, innodb]
 posts: [database-phan-3, database, index-ben-trong-b-tree-clustered-heap]
 related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database-index-works-btree]
+quiz:
+  question: "Bảng InnoDB lớn dùng UUIDv4 làm khoá chính; insert chậm dần khi index vượt RAM. Vì sao?"
+  options:
+    - "So sánh UUID 16 byte chậm hơn số nên CPU thành nút cổ chai"
+    - "InnoDB khoá cả bảng khi khoá chính không tăng dần"
+    - "Khoá ngẫu nhiên rơi vào vị trí bất kỳ của B+tree: page split, ghi đĩa ngẫu nhiên"
+    - "UUIDv4 hay bị trùng nên DB phải kiểm unique nhiều lần"
+  answer: 2
+  why: "PK của InnoDB là clustered index, nên insert ngẫu nhiên phải nạp và tách page khắp cây. Khoá tăng dần (bigint, UUIDv7) luôn ghi vào cuối cây; chi phí so sánh CPU không phải vấn đề chính."
 ---
 
 ## Trả lời ngắn

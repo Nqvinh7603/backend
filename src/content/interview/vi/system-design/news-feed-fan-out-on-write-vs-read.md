@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, news-feed, fan-out]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-celebrity-and-read-path, design-chat-system-discord]
+quiz:
+  question: "Người dùng đọc feed nhiều lần mỗi ngày nhưng hiếm khi đăng bài. Fan-out on write (push) cho được gì và trả giá gì?"
+  options:
+    - "Đọc feed rất nhanh, đổi lại mỗi lần đăng tốn O(số follower)"
+    - "Đăng bài rất rẻ, đổi lại mỗi lần mở feed phải gom bài"
+    - "Không trả giá gì, nên hệ thống thật chỉ dùng push"
+    - "Đọc chậm hơn, nhưng inbox lưu được toàn bộ nội dung bài"
+  answer: 0
+  why: "Push chèn post id vào inbox từng follower lúc đăng, nên đọc chỉ là lấy inbox. Ghi rẻ, đọc đắt là mô tả của pull; với celebrity, giá ghi của push lớn tới mức phải dùng hybrid."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases-data-structures]
+quiz:
+  question: "A viral post gets 50,000 likes/second, and each like runs `UPDATE posts SET likes = likes + 1 WHERE id = ?`. What is the main bottleneck?"
+  options:
+    - "The index on the `likes` column is rebuilt every time"
+    - "Each query does a full table scan and drains the connection pool"
+    - "The disk fills up because each like inserts a new row"
+    - "Every request fights for the row lock on the same row"
+  answer: 3
+  why: "Every update queues on one row's lock, so throughput is stuck at a few hundred to a few thousand per second. The fix is aggregation: batch a few seconds, `INCRBY` into Redis, flush to the DB periodically."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [virtual-thread, java-21, loom]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-context-propagation, process-vs-thread-java]
+quiz:
+  question: "Chuyển service sang virtual thread. Request chủ yếu chờ DB, pool Hikari có 10 connection. Điều gì đúng?"
+  options:
+    - "Mỗi request có latency thấp hơn vì virtual thread chạy code nhanh hơn"
+    - "Nhiều request chờ được cùng lúc hơn, nhưng DB vẫn chỉ chạy 10 query song song"
+    - "Nên gom virtual thread vào một pool cố định để tái sử dụng chúng"
+    - "Hikari tự nới số connection theo số virtual thread đang chạy"
+  answer: 1
+  why: "Virtual thread tăng số việc chờ I/O chạy cùng lúc chứ không làm từng request nhanh hơn, và không đổi kích thước pool DB. Virtual thread rẻ nên tạo mới cho mỗi task, không pool."
 ---
 
 ## Trả lời ngắn

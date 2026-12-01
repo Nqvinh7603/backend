@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [spring, transactional, propagation]
 posts: [orm-va-jpa-phan-2]
 related: [transactional-self-invocation-rollback-rules, long-transaction-harm-idle-in-transaction]
+quiz:
+  question: "Method `@Transactional` gọi `auditService.log()` (bean khác, `REQUIRES_NEW`), sau đó ném exception và rollback. Bản ghi audit thế nào?"
+  options:
+    - "Bị rollback theo, vì dùng chung một transaction"
+    - "Bị rollback về savepoint, phần ngoài vẫn commit"
+    - "Vẫn còn, vì `REQUIRES_NEW` đã commit độc lập trên connection khác"
+    - "Chỉ còn nếu method ngoài bắt được exception"
+  answer: 2
+  why: "`REQUIRES_NEW` treo transaction ngoài, mở transaction mới trên connection khác và commit khi method xong, nên ngoài rollback cũng không ảnh hưởng. Savepoint là `NESTED`, và phần trong của `NESTED` sẽ mất nếu ngoài rollback."
 ---
 
 ## Trả lời ngắn

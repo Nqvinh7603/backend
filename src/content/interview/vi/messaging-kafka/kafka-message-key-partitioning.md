@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partitioning, message-key]
 posts: [kafka-producer-ben-trong, kafka-vi-sao-nhanh-va-ben, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partition-count-sizing]
+quiz:
+  question: "Topic 6 partition, key là `orderId`, thứ tự theo đơn đang đúng. Đội tăng lên 12 partition. Ảnh hưởng là gì?"
+  options:
+    - "Không gì, Kafka chuyển dữ liệu cũ theo ánh xạ mới"
+    - "Key giữ partition cũ vì Kafka nhớ ánh xạ của từng key"
+    - "Nhiều key sang partition khác, thứ tự có thể vỡ lúc chuyển tiếp"
+    - "Không làm được, số partition cố định sau khi tạo topic"
+  answer: 2
+  why: "Partition = `murmur2(key) % N`, đổi N là đổi ánh xạ, và dữ liệu cũ không được di chuyển. Số partition tăng được nhưng không giảm được."
 ---
 
 ## Trả lời ngắn

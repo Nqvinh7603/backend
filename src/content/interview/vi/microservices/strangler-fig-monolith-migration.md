@@ -7,6 +7,15 @@ subtopic: boundaries
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-per-service, kafka-dual-write-outbox]
+quiz:
+  question: "Đang tách module thanh toán khỏi monolith theo strangler fig. Dữ liệu nên chuyển vào lúc nào và thế nào?"
+  options:
+    - "Tách DB ngay bước đầu, trước khi chuyển bất kỳ traffic nào"
+    - "Dual write trong code: ghi cả DB cũ lẫn mới ngay từ đầu"
+    - "Sau cùng: CDC, shadow read, chuyển đọc rồi mới chuyển ghi"
+    - "Dùng chung DB cũ vĩnh viễn để khỏi phải đồng bộ gì"
+  answer: 2
+  why: "Dữ liệu là phần khó quay lui nhất nên tách sau cùng, từng bước có kiểm chứng: CDC, shadow read, chuyển đọc, rồi chuyển ghi. Dual write trong code dễ lệch khi một bên ghi lỗi."
 ---
 
 ## Trả lời ngắn

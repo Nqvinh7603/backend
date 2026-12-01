@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]
 related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions, java-race-condition]
+quiz:
+  question: "`executor.submit(() -> { throw new IllegalStateException(); })`, and nobody calls `get()` on the returned `Future`. Where does the exception go?"
+  options:
+    - "It is rethrown in the thread that called `submit()`"
+    - "It sits silently in the `Future`: no log, nobody knows"
+    - "It reaches the `UncaughtExceptionHandler` and the worker dies"
+    - "Spring catches it and logs it at ERROR level"
+  answer: 1
+  why: "`submit()` wraps the task, catches the exception and stores it in the `Future`; only `get()` rethrows it. The `UncaughtExceptionHandler` path belongs to `execute()`, not `submit()`."
 ---
 
 ## Short answer

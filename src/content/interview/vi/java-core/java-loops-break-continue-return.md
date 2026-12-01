@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [control-flow, loops]
 posts: [java-co-ban-phan-2]
 related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
+quiz:
+  question: "`try { System.exit(0); } finally { cleanup(); }`: `cleanup()` có chạy không?"
+  options:
+    - "Không: `System.exit` dừng cả JVM nên `finally` không chạy"
+    - "Có, vì `finally` luôn chạy, bất kể `try` làm gì"
+    - "Có, nhưng chỉ khi exit code khác 0"
+    - "Lỗi biên dịch: code sau `exit` không bao giờ tới được"
+  answer: 0
+  why: "`System.exit` dừng cả JVM ngay, bỏ qua `finally` và graceful shutdown của service. `break`/`return` thì vẫn chạy `finally`."
 ---
 
 ## Trả lời ngắn

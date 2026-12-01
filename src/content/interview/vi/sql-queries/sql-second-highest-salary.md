@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [sql-interview, window-function]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-not-in-avg]
+quiz:
+  question: "Lương: 100, 100, 90. `SELECT salary FROM emp ORDER BY salary DESC LIMIT 1 OFFSET 1` (không `DISTINCT`) trả về gì?"
+  options:
+    - "90, vì OFFSET tự bỏ qua giá trị trùng"
+    - "NULL, vì không đủ hai mức lương khác nhau"
+    - "100, vì dòng thứ hai vẫn là mức 100 bị trùng"
+    - "Báo lỗi, vì OFFSET phải đi kèm `DISTINCT`"
+  answer: 2
+  why: "Không có `DISTINCT` thì OFFSET 1 chỉ bỏ dòng đầu, dòng thứ hai vẫn là 100. Phải lấy `DISTINCT salary` (hoặc dùng `DENSE_RANK`) mới ra mức cao thứ 2 là 90."
 ---
 
 ## Trả lời ngắn

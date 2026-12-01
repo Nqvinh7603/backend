@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, cherry-pick, hotfix]
 posts: [git, git-branching-merge-rebase]
 related: [git-reset-revert-reflog-undo, git-branching-strategy-trunk-vs-gitflow, git-merge-vs-rebase]
+quiz:
+  question: "A bug must be fixed on both `main` and `release/1.4`. Which direction should you go?"
+  options:
+    - "Fix on `release/1.4`, then cherry-pick it back to `main` later"
+    - "Fix on `main`, then `cherry-pick -x` it down to `release/1.4`"
+    - "Merge all of `main` into `release/1.4` to get the fix"
+    - "Cherry-pick keeps the hash, so the branch you fix on does not matter"
+  answer: 1
+  why: "Fix on `main` first and pick it down to the release, so the fix is not forgotten in later versions; `-x` records the source commit. Merging `main` into the release drags in unreleased features, and cherry-pick always creates a new commit with a new hash."
 ---
 
 ## Short answer

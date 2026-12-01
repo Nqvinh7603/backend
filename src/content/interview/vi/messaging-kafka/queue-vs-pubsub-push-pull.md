@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]
+quiz:
+  question: "Event `OrderPlaced` phải tới service email, kho và analytics, mỗi service xử lý đủ mọi event. Trong Kafka cấu hình thế nào?"
+  options:
+    - "Ba service dùng chung một `group.id`"
+    - "Tạo ba partition, mỗi service đọc một partition"
+    - "Mỗi service dùng một `group.id` riêng"
+    - "Gửi event ba lần, mỗi lần với một key khác"
+  answer: 2
+  why: "Kafka là queue trong một group và pub/sub giữa các group: mỗi group nhận đủ mọi event. Chung một group thì ba service chia nhau partition, mỗi event chỉ tới một service."
 ---
 
 ## Trả lời ngắn

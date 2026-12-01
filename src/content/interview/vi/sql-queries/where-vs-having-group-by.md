@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [group-by, aggregation, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]
 related: [sql-logical-query-processing-order, count-star-vs-count-column, window-function-vs-group-by]
+quiz:
+  question: "Lấy các khách có hơn 5 đơn từ bảng `orders`. Câu nào đúng?"
+  options:
+    - "`... WHERE COUNT(*) > 5 GROUP BY customer_id`"
+    - "`... GROUP BY customer_id HAVING COUNT(*) > 5`"
+    - "`... GROUP BY customer_id WHERE COUNT(*) > 5`"
+    - "`... WHERE customer_id > 5 GROUP BY customer_id`"
+  answer: 1
+  why: "`WHERE` lọc từng dòng trước khi gom nhóm nên không dùng được hàm gộp; điều kiện trên `COUNT` phải đặt ở `HAVING`, sau `GROUP BY`."
 ---
 
 ## Trả lời ngắn

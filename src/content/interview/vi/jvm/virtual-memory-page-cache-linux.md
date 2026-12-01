@@ -7,6 +7,15 @@ subtopic: os-under-jvm
 tags: [virtual-memory, page-cache, linux]
 posts: [bo-nho-ao-page-cache-va-jvm, io-model-epoll-va-file-descriptor]
 related: [jvm-rss-vs-xmx-kubernetes-memory, file-descriptor-too-many-open-files]
+quiz:
+  question: "Máy 16 GB, `free -h` báo cột `free` còn 200 MB nhưng `available` là 11 GB. Có đáng lo không?"
+  options:
+    - "Không: phần lớn RAM là page cache thu hồi được"
+    - "Có: máy sắp hết RAM, cần nâng cấp ngay"
+    - "Có: Linux không bao giờ tự trả lại page cache"
+    - "Có: nên chạy `drop_caches` định kỳ để giải phóng RAM"
+  answer: 0
+  why: "Linux dùng RAM trống làm page cache và trả lại khi process cần, nên `free` thấp là bình thường. `available` mới ước lượng đúng lượng RAM còn dùng được; xoá cache chỉ làm I/O chậm đi."
 ---
 
 ## Trả lời ngắn

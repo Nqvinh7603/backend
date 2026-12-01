@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]
 related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, jpa-vs-hibernate-vs-jdbc-mybatis]
+quiz:
+  question: "Một câu JOIN trả mỗi đơn kèm nhiều item; bạn muốn dựng `Order` có `List<Item>`. Dùng gì?"
+  options:
+    - "`resultType` là `Order`, MyBatis tự gom dòng theo tên cột"
+    - "`resultMap` có `<id>` và `<collection>` cho items"
+    - "`resultType` kèm bật `map-underscore-to-camel-case`"
+    - "Hai `resultType` lồng nhau bằng `<include>`"
+  answer: 1
+  why: "`resultType` chỉ map phẳng theo tên cột, không dựng collection. `resultMap` với `<collection>` dựng list, và `<id>` cho MyBatis biết dòng nào thuộc cùng một `Order`."
 ---
 
 ## Trả lời ngắn

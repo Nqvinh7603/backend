@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, partitioning, message-key]
 posts: [kafka-producer-ben-trong, kafka-vi-sao-nhanh-va-ben, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partition-count-sizing]
+quiz:
+  question: "A topic has 6 partitions keyed by `orderId`, and per-order ordering works. The team grows it to 12 partitions. What is the effect?"
+  options:
+    - "None, Kafka moves old data to match the new mapping"
+    - "Keys keep their old partition since Kafka remembers each key's mapping"
+    - "Many keys move to another partition, so ordering can break during the switch"
+    - "It cannot be done, the partition count is fixed at creation"
+  answer: 2
+  why: "Partition = `murmur2(key) % N`, so changing N changes the mapping, and old data is not moved. The partition count can grow but never shrink."
 ---
 
 ## Short answer

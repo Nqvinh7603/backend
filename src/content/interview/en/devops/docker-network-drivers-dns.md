@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, network, dns]
 posts: [docker-cho-spring-boot]
 related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-virtual-machine]
+quiz:
+  question: "Containers `app` and `db` run on Docker's default bridge. When `app` calls `db:5432`, the name does not resolve. How do you fix it?"
+  options:
+    - "Create a user-defined network for both; it has DNS by name"
+    - "Publish `-p 5432:5432` on db and call `localhost:5432` from app"
+    - "Add `EXPOSE 5432` to db's Dockerfile to register the name"
+    - "Move db to the `none` network so it only takes internal connections"
+  answer: 0
+  why: "The default bridge only lets containers reach each other by IP; a user-defined network has internal DNS that resolves container names. `localhost` inside the app container is the app itself, not the host or db."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: choose-database
 tags: [nosql, newsql, database-choice]
 posts: [chon-database-sql-nosql-newsql]
 related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partition-vs-sharding]
+quiz:
+  question: "Hệ thống thanh toán cần SQL và transaction nhiều bản ghi, nhưng dữ liệu và lượng ghi đã vượt một node. Chọn gì?"
+  options:
+    - "NewSQL: SQL và transaction phân tán, đổi lại độ trễ ghi cao hơn"
+    - "NoSQL key-value, vì nó có transaction nhiều bản ghi như RDBMS"
+    - "Document store, vì nó giữ JOIN và transaction giống hệt RDBMS"
+    - "Thêm replica cho RDBMS, vì replica chia đều được lượng ghi"
+  answer: 0
+  why: "NewSQL dành cho đúng trường hợp vượt một node mà vẫn cần SQL và transaction, trả giá bằng độ trễ ghi do phải đồng thuận. NoSQL hợp truy vấn theo khoá, không cần transaction nhiều bản ghi."
 ---
 
 ## Trả lời ngắn

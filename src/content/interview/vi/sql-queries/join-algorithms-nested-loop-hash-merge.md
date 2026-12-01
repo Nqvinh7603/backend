@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [join, query-execution, explain]
 posts: [join-algorithm-va-partition, database-erd-join-group-by]
 related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, explain-vs-explain-analyze]
+quiz:
+  question: "Join hai bảng hàng triệu dòng bằng `=`, không có index phù hợp. Planner thường chọn thuật toán nào?"
+  options:
+    - "Hash join: dựng bảng băm từ bên nhỏ hơn rồi quét bên kia"
+    - "Nested loop: mỗi dòng ngoài quét toàn bộ bảng trong"
+    - "Merge join, vì merge join không cần đầu vào đã sắp"
+    - "Không join được, phải tạo index trên cột join trước"
+  answer: 0
+  why: "Hash join hợp join lớn bằng `=`: mỗi bên chỉ đọc một lần. Nested loop chỉ hợp khi bên ngoài ít dòng và bên trong có index; merge join lại cần đầu vào đã sắp."
 ---
 
 ## Trả lời ngắn

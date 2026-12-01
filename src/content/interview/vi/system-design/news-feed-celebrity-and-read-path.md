@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
+quiz:
+  question: "Celebrity có 100 triệu follower đăng bài. Thiết kế hybrid xử lý bài này thế nào?"
+  options:
+    - "Fan-out on write vào inbox của cả 100 triệu follower"
+    - "Bỏ bài celebrity khỏi feed vì quá tốn tài nguyên"
+    - "Ghi vào DB chính, mỗi lần mở feed thì query DB lấy bài"
+    - "Không fan-out; lúc đọc kéo từ cache tác giả, trộn với inbox"
+  answer: 3
+  why: "Fan-out 100 triệu lần cho một bài làm hàng đợi kẹt hàng giờ, nên celebrity đi pull từ cache bài gần đây của tác giả. Query DB chính mỗi lần đọc thì không đạt được dưới 100 ms."
 ---
 
 ## Trả lời ngắn

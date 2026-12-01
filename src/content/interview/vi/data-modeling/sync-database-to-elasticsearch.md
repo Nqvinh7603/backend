@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, cdc, outbox, consistency]
 posts: [elasticsearch-indexing-co-ban]
 related: [elasticsearch-reindex-analyzer-shard-count, elasticsearch-bool-filter-nested-refresh, homestay-booking-prevent-double-booking]
+quiz:
+  question: "Service lưu đơn vào PostgreSQL rồi gọi Elasticsearch để index ngay trong cùng hàm (dual write). Vấn đề là gì?"
+  options:
+    - "Không sao nếu bọc cả hai lệnh trong `@Transactional`"
+    - "Chỉ chậm hơn một chút, tính đúng không bị ảnh hưởng"
+    - "Một bên thành công, bên kia lỗi là lệch vĩnh viễn; nên dùng outbox hoặc CDC"
+    - "Ổn nếu đổi thứ tự: ghi ES trước, PostgreSQL sau"
+  answer: 2
+  why: "DB và ES không chung transaction, nên crash hay lỗi mạng giữa hai lệnh làm hai bên lệch mà không ai biết. `@Transactional` không bao được ES; outbox/CDC lấy thay đổi từ chính DB."
 ---
 
 ## Trả lời ngắn

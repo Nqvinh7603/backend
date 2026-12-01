@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [big-o, complexity]
 posts: [thuat-toan-co-ban, cau-truc-du-lieu]
 related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
+quiz:
+  question: "`ArrayList.add()` sometimes has to copy the whole array when it is full. Why do we still call appending O(1)?"
+  options:
+    - "Because copying a whole array is one CPU instruction, so O(1)"
+    - "Because Big-O only counts the best case and ignores resizes"
+    - "Because the JVM copies the array on a background thread"
+    - "It is amortized O(1): copy cost is spread over all appends"
+  answer: 3
+  why: "The array grows geometrically, so total copy cost over n appends is O(n), or O(1) per append on average. A single resize on its own is still O(n)."
 ---
 
 ## Short answer

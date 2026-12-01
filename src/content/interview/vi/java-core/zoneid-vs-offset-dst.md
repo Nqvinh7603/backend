@@ -7,6 +7,15 @@ subtopic: date-time
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system, future-appointments-timezone-recurring]
+quiz:
+  question: "`ZonedDateTime` 10:00 ở `Europe/Paris`, ngay trước đêm chuyển sang giờ mùa hè (ngày dài 23 giờ). `plusDays(1)` và `plus(Duration.ofHours(24))` cho ra mấy giờ?"
+  options:
+    - "Cả hai đều ra 10:00 hôm sau"
+    - "`plusDays(1)` ra 10:00, cộng 24 giờ ra 11:00"
+    - "`plusDays(1)` ra 11:00, cộng 24 giờ ra 10:00"
+    - "Cả hai đều ra 11:00 hôm sau"
+  answer: 1
+  why: "`plusDays` theo lịch nên giữ giờ đồng hồ 10:00. `Duration` là 24 giờ vật lý, mà ngày đó đồng hồ nhảy lên một giờ, nên ra 11:00."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: new-work
 tags: [behavioral, learning, spike]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressure-estimate-communication]
+quiz:
+  question: "Được giao một tính năng bạn chưa biết cách làm. Bước đầu tiên page khuyên là gì?"
+  options:
+    - "Hỏi senior ngay cách làm để khỏi mất thời gian"
+    - "Tự mày mò im lặng tới khi xong mới báo"
+    - "Chọn ngay thư viện phổ biến nhất rồi bắt tay code"
+    - "Làm rõ thế nào là xong bằng tiêu chí chấp nhận, gửi lại xác nhận"
+  answer: 3
+  why: "Làm rõ \"xong\" trước khi tìm công nghệ, rồi mới spike có timebox. Hỏi ngay khi chưa thử và im lặng ôm việc là hai thái cực người phỏng vấn muốn bạn tránh."
 ---
 
 ## Trả lời ngắn

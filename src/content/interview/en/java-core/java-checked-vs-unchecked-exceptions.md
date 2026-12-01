@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, error-handling]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions, java-exception-performance-cost]
+quiz:
+  question: "A method calls `Files.readString(path)` (declared to throw `IOException`) with no `try`/`catch` and no `throws`. What happens?"
+  options:
+    - "Compile error: `IOException` is checked and must be caught or declared"
+    - "It compiles and only fails if the file does not exist"
+    - "It compiles because `IOException` extends `RuntimeException`"
+    - "Just a warning; the JVM wraps it into a `RuntimeException`"
+  answer: 0
+  why: "The compiler forces checked exceptions to be caught or declared with `throws`. `IOException` extends `Exception`, not `RuntimeException`, so it cannot be ignored."
 ---
 
 ## Short answer

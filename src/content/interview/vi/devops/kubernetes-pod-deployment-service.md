@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, pod, service]
 posts: [kubernetes-cho-backend-dev]
 related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-hpa, zero-downtime-rolling-update-graceful-shutdown]
+quiz:
+  question: "Pod của service `order` bị thay liên tục và IP đổi mỗi lần. Các service khác nên gọi `order` qua đâu?"
+  options:
+    - "IP của pod, cập nhật vào file cấu hình sau mỗi lần deploy"
+    - "Một Service: tên và IP ổn định, chuyển tới pod ready khớp label"
+    - "Deployment, vì Deployment có IP cố định cho cả nhóm pod"
+    - "ReplicaSet, vì nó nắm danh sách pod đang chạy và chia tải"
+  answer: 1
+  why: "Service cho tên DNS và ClusterIP ổn định, chọn pod theo label và chỉ gửi tới pod ready. Deployment và ReplicaSet chỉ giữ đủ số pod đúng phiên bản, không nhận traffic."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]
 related: [overload-protection-traffic-spike, handling-technical-disagreement]
+quiz:
+  question: "Login OTPs arrive 10 minutes late because they queue behind 5 million promo messages in the same queue. How do you fix it?"
+  options:
+    - "Raise the OTP retry count so it gets sent sooner"
+    - "Separate topics by priority so OTPs never wait behind marketing"
+    - "Apply the same frequency cap to OTPs as to promotions"
+    - "Just add consumers to the shared queue, no need to split"
+  answer: 1
+  why: "In one shared queue an OTP still waits for the backlog ahead of it, and provider quotas cap the workers, so more consumers do not clear it. A separate priority topic gives OTPs their own lane."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [strategy, behavioral-pattern, spring]
 posts: [design-pattern-qua-refactor]
 related: [open-closed-principle, template-method-vs-strategy, factory-method-vs-abstract-factory]
+quiz:
+  question: "Strategy `ShippingFeeCalculator` là bean singleton, có field `currentOrder` được gán mỗi lần tính phí. Vấn đề gì?"
+  options:
+    - "Không sao, mỗi strategy chỉ phục vụ một hãng vận chuyển"
+    - "Bean dùng chung giữa các request, nên strategy phải stateless"
+    - "Phải đổi sang enum, vì strategy không được có field"
+    - "Spring báo lỗi lúc khởi động vì bean có state"
+  answer: 1
+  why: "Strategy là bean singleton dùng chung cho mọi request, nên field gán theo request bị ghi đè lẫn nhau. Một strategy cho một hãng không có nghĩa một request mỗi lúc."
 ---
 
 ## Trả lời ngắn

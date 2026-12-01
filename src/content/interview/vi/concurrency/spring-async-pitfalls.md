@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics, exception-in-executor-and-async-thread, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "Trong `OrderService`, `placeOrder()` gọi `this.sendEmail()` có `@Async`, và `@EnableAsync` đã bật. Email vẫn gửi đồng bộ. Vì sao?"
+  options:
+    - "Thiếu `@Transactional` nên Spring không tạo thread mới"
+    - "Method `@Async` phải trả `CompletableFuture` mới chạy async"
+    - "Executor mặc định chỉ có một thread nên người gọi phải chờ"
+    - "Gọi qua `this` không đi qua proxy nên `@Async` bị bỏ qua"
+  answer: 3
+  why: "`@Async` chạy nhờ proxy bao quanh bean; gọi `this.method()` trong cùng class đi thẳng vào object gốc. Method `void` vẫn chạy async được, chỉ là người gọi không thấy lỗi của nó."
 ---
 
 ## Trả lời ngắn

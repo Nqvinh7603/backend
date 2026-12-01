@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, spring-boot, image]
 posts: [docker-cho-spring-boot]
 related: [container-vs-virtual-machine, ci-cd-pipeline-stages-spring-boot, jvm-container-crashloop-oomkilled-debug, dockerfile-basics-instructions]
+quiz:
+  question: "Image Spring Boot dùng `ENTRYPOINT java -jar app.jar` (dạng shell). Khi Kubernetes dừng pod, chuyện gì xảy ra?"
+  options:
+    - "SIGTERM không tới JVM (shell là PID 1), JVM không tắt êm, bị SIGKILL"
+    - "Container không khởi động được vì Kubernetes cấm dạng shell"
+    - "JVM nhận SIGTERM hai lần nên tắt đột ngột giữa chừng request"
+    - "Không sao: dạng shell và dạng exec xử lý tín hiệu giống hệt nhau"
+  answer: 0
+  why: "Dạng shell chạy qua `/bin/sh` làm PID 1, SIGTERM không tới JVM nên không graceful shutdown, hết grace period thì bị SIGKILL. Dạng exec cho JVM làm PID 1 và nhận tín hiệu trực tiếp."
 ---
 
 ## Trả lời ngắn

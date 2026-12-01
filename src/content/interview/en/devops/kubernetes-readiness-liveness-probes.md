@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, probes, actuator]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev, spring-boot-actuator-va-giam-sat-production]
 related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-graceful-shutdown, jvm-container-crashloop-oomkilled-debug, spring-boot-actuator-endpoints-security]
+quiz:
+  question: "A Spring Boot app's liveness probe also checks the DB connection. The DB is slow for 30 seconds. What happens?"
+  options:
+    - "Pods are removed from the Service but keep running until the DB recovers"
+    - "Nothing, because liveness only runs while the pod starts up"
+    - "The startup probe pauses liveness until the DB is healthy"
+    - "Every pod restarts at once though none is broken, a cascading outage"
+  answer: 3
+  why: "A failed liveness probe makes the kubelet restart the container, so checking an external dependency restarts every pod at once when the DB is slow. Being removed from endpoints while still running is what readiness does."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]
 related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future, exception-in-executor-and-async-thread]
+quiz:
+  question: "A `ThreadPoolExecutor` has core=2, max=10 and a bounded queue of 100. Both core threads are busy and a third task arrives. What happens?"
+  options:
+    - "A third thread starts right away, since max=10 is not reached"
+    - "The task is rejected because all core threads are busy"
+    - "The task goes to the queue; extra threads start only when it is full"
+    - "The thread that called `execute()` runs the task itself"
+  answer: 2
+  why: "The order is core → queue → max → reject: threads beyond core are created only once the queue is full. Many people assume the pool grows to max first and queues afterwards."
 ---
 
 ## Short answer

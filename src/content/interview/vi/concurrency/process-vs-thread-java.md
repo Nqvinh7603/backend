@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [thread, process, os]
 posts: [he-dieu-hanh-kernel-process-thread, thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing]
+quiz:
+  question: "Hai thread trong cùng một JVM chia sẻ gì với nhau?"
+  options:
+    - "Không gì cả: mỗi thread có vùng nhớ riêng do OS cô lập"
+    - "Chung stack để gọi method nhanh, còn heap mỗi thread riêng"
+    - "Chung heap, còn mỗi thread có stack riêng"
+    - "Chung cả heap lẫn stack, nên biến cục bộ cũng phải đồng bộ"
+  answer: 2
+  why: "Thread nằm trong process nên dùng chung heap, còn stack (biến cục bộ, frame) là riêng. Vùng nhớ riêng do OS cô lập là đặc điểm của process, không phải thread."
 ---
 
 ## Trả lời ngắn

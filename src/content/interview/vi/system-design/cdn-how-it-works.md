@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [cdn, edge, caching]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overload-protection-traffic-spike]
+quiz:
+  question: "Trang `/account` trả thông tin riêng của từng user và đi qua CDN. Header `Cache-Control` nào hợp lý?"
+  options:
+    - "`private` hoặc `no-store`, để CDN không giữ response cá nhân"
+    - "`public, max-age=31536000, immutable` để origin nhẹ nhất"
+    - "`public, max-age=60`, vì TTL ngắn thì lộ dữ liệu cũng không sao"
+    - "Không đặt header, CDN tự biết trang nào là trang cá nhân"
+  answer: 0
+  why: "CDN cache chung cho mọi người, nên response cá nhân bị cache là user này thấy dữ liệu của user khác, dù chỉ 60 giây. `immutable` một năm chỉ dành cho file có hash trong tên."
 ---
 
 ## Trả lời ngắn

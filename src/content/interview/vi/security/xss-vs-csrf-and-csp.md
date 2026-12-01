@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, xss, csrf, csp]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp-top-10-spring-boot]
+quiz:
+  question: "Trang có lỗ XSS, nhưng mọi form đã có CSRF token đúng chuẩn. Kẻ tấn công có gửi được request đổi email thay user không?"
+  options:
+    - "Không, vì CSRF token chặn mọi request giả"
+    - "Không, vì `SameSite=Lax` chặn request từ script"
+    - "Chỉ được nếu nạn nhân bấm link độc từ trang khác"
+    - "Được, vì script cùng origin đọc được CSRF token rồi gửi kèm"
+  answer: 3
+  why: "XSS chạy trong chính origin của bạn nên đọc được token, và trình duyệt gửi cookie như request thật. Chống CSRF chỉ hiệu quả với trang khác origin; XSS phải chặn bằng output encoding và CSP."
 ---
 
 ## Trả lời ngắn

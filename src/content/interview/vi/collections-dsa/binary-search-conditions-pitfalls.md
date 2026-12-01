@@ -7,6 +7,15 @@ subtopic: algorithms
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]
 related: [big-o-complexity, recursion-base-case-stack-overflow]
+quiz:
+  question: "Trong binary search trên mảng rất lớn, dòng `int mid = (lo + hi) / 2;` có thể gây lỗi gì?"
+  options:
+    - "`lo + hi` tràn `int` thành số âm; viết `lo + (hi - lo) / 2`"
+    - "Phép chia nguyên làm tròn sai nên kết quả luôn lệch một phần tử"
+    - "Không lỗi gì, chỉ chậm hơn một chút so với dùng phép dịch bit"
+    - "Lặp vô hạn vì với công thức này `mid` luôn bằng `lo`"
+  answer: 0
+  why: "Khi `lo + hi` vượt `Integer.MAX_VALUE`, tổng tràn thành số âm và `mid` thành index âm. Lặp vô hạn là lỗi của cách cập nhật biên, không phải của công thức tính `mid`."
 ---
 
 ## Trả lời ngắn

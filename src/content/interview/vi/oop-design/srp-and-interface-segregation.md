@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, srp, isp]
 posts: [solid-voi-vi-du-java, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [solid-principles-overview, code-complexity-and-dry]
+quiz:
+  question: "`Employee` có `calculatePay()` (kế toán dùng) và `reportHours()` (nhân sự dùng). Vì sao class này vi phạm SRP?"
+  options:
+    - "Vì class có nhiều hơn một method public"
+    - "Vì method private không được dùng chung giữa hai method"
+    - "Vì thiếu một interface riêng cho từng method"
+    - "Vì hai actor khác nhau đều có thể là lý do để sửa class"
+  answer: 3
+  why: "Trách nhiệm là một lý do thay đổi, gắn với một actor; ở đây kế toán và nhân sự đều kéo class thay đổi. Số method không phải tiêu chí; tách interface theo người gọi là ISP."
 ---
 
 ## Trả lời ngắn

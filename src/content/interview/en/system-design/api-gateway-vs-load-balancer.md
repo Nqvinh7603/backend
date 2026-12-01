@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]
 posts: [spring-cloud-config-discovery-gateway, reverse-proxy-nginx-routing]
 related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-proxy-vs-forward-proxy]
+quiz:
+  question: "You must cap each API key at 100 requests/minute and block requests without a token. Which component does this?"
+  options:
+    - "The API gateway: authentication and per-client rate limits are its job"
+    - "An L4 load balancer, because it sits outermost and sees every request"
+    - "The load balancer, using health checks to drop clients that call too much"
+    - "Nothing: add instances and rate limiting is no longer needed"
+  answer: 0
+  why: "A load balancer only answers which instance gets the request; it does not understand tokens or clients. Authentication and per-client rate limits are the API-management job of a gateway, and health checks only test instances."
 ---
 
 ## Short answer

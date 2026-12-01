@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [bean-scope, singleton, thread-safety]
 posts: [ioc-va-dependency-injection]
 related: [spring-bean-lifecycle-beanpostprocessor, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "Một `@Service` singleton giữ `private User currentUser` gán ở đầu mỗi request. Chuyện gì xảy ra khi có nhiều request cùng lúc?"
+  options:
+    - "Không sao: Spring tạo một instance riêng cho mỗi request"
+    - "Các request ghi đè field của nhau: một instance dùng chung, nên có race condition"
+    - "Spring tự đồng bộ hoá mọi method của bean singleton nên chỉ chậm hơn"
+    - "Lỗi lúc khởi động vì bean singleton không được có field"
+  answer: 1
+  why: "Singleton là một instance dùng chung cho mọi thread; Spring không tự khoá gì. State của request phải đi qua tham số hoặc biến cục bộ."
 ---
 
 ## Trả lời ngắn

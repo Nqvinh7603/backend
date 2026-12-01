@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [idempotency, kafka, consumer]
 posts: [idempotency-kafka-va-ipn-thanh-toan]
 related: [messaging-delivery-semantics, kafka-dual-write-outbox, payment-ipn-vs-return-url]
+quiz:
+  question: "A consumer debits a wallet on `PaymentCaptured`, then crashes before committing the offset. After a rebalance the message is redelivered. How do you avoid debiting twice?"
+  options:
+    - "Store `eventId` in a unique dedup table, in the same transaction as the debit"
+    - "Turn on `enable.idempotence=true` in the producer so the broker drops duplicates"
+    - "Turn on auto-commit so the offset is committed before the crash"
+    - "Set `acks=all` so the broker delivers each message exactly once"
+  answer: 0
+  why: "Kafka delivers at-least-once, so duplicates are normal; only consumer-side dedup in the same transaction stops them. An idempotent producer only drops duplicates from producer retries, not redelivery to consumers."
 ---
 
 ## Short answer

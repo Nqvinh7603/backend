@@ -7,6 +7,15 @@ subtopic: elasticsearch
 tags: [elasticsearch, reindex, alias, sharding]
 posts: [elasticsearch-indexing-co-ban]
 related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyword]
+quiz:
+  question: "You need to change the analyzer of field `name` on a live production Elasticsearch index. How?"
+  options:
+    - "Call the update-mapping API; ES re-analyzes the old data itself"
+    - "Create a new index with the new mapping, reindex, then swap the alias atomically"
+    - "Raise the primary shard count so the new analyzer applies"
+    - "Delete and recreate the index with the same name; downtime is the only way"
+  answer: 1
+  why: "Analyzers and field types cannot change in place because old data was indexed the old way. The app reads through an alias, so switching to the new index needs no downtime."
 ---
 
 ## Short answer

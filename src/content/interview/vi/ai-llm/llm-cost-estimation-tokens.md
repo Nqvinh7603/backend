@@ -7,6 +7,15 @@ subtopic: basics
 tags: [llm, token, cost, estimation]
 posts: [chi-phi-va-do-tre-llm-api, uoc-luong-back-of-the-envelope]
 related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
+quiz:
+  question: "Ước chi phí một tính năng chat có gọi tool. Cách tính nào đúng?"
+  options:
+    - "Theo tác vụ hoàn thành: mọi vòng tool và retry, mỗi vòng gửi lại context"
+    - "Đếm ký tự của câu hỏi rồi chia 4 ra số token, nhân giá"
+    - "Chỉ tính token vào, vì token ra rẻ hơn nhiều so với token vào"
+    - "Tính một lời gọi cho mỗi câu hỏi, vì gọi tool không tốn thêm token nào"
+  answer: 0
+  why: "Mỗi vòng tool gửi lại toàn bộ context, và token ra đắt hơn token vào 4–8×, nên phải tính theo tác vụ hoàn thành với token đo thật từ `usage`. Ước theo ký tự sai, nhất là với tiếng Việt."
 ---
 
 ## Trả lời ngắn

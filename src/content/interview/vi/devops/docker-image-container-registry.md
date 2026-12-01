@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, image, container, registry]
 posts: [docker-cho-spring-boot]
 related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, ci-cd-pipeline-stages-spring-boot]
+quiz:
+  question: "Bạn `docker exec` vào container và sửa một file cấu hình. Sau đó chạy một container mới từ cùng image. File trong container mới thế nào?"
+  options:
+    - "Đã có bản sửa, vì container ghi thẳng vào image"
+    - "Đã có bản sửa, nếu container cũ vẫn còn đang chạy"
+    - "Vẫn là bản gốc: thay đổi chỉ nằm ở layer ghi của container cũ"
+    - "Container mới không chạy được vì image đã đổi digest"
+  answer: 2
+  why: "Image là read-only; mỗi container có layer ghi riêng, nên sửa trong container không đổi image. Muốn thay đổi bền thì sửa Dockerfile và build lại."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [thread, lifecycle]
 posts: [thread-va-concurrency-co-ban]
 related: [process-vs-thread-java, synchronized-how-it-works, interruptedexception-handling]
+quiz:
+  question: "Gọi `t.run()` thay vì `t.start()` trên một `Thread` vừa tạo. Chuyện gì xảy ra?"
+  options:
+    - "Code chạy đồng bộ trên thread hiện tại, không có thread mới"
+    - "Giống hệt `start()`, chỉ là cách gọi cũ hơn"
+    - "Ném `IllegalThreadStateException` vì thread chưa start"
+    - "Tạo OS thread mới nhưng bỏ qua trạng thái `NEW`"
+  answer: 0
+  why: "Chỉ `start()` mới tạo OS thread rồi gọi `run()` trên đó; gọi `run()` trực tiếp chỉ là gọi method bình thường. `IllegalThreadStateException` là khi gọi `start()` hai lần."
 ---
 
 ## Trả lời ngắn

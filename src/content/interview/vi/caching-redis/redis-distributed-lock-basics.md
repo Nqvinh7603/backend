@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]
 related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]
+quiz:
+  question: "A lấy lock bằng `SET lock:x tokenA NX PX 30000` nhưng chạy 40 giây, rồi nhả bằng `DEL lock:x`. Lúc đó B đang giữ lock. Chuyện gì xảy ra?"
+  options:
+    - "A xoá nhầm lock của B; phải nhả bằng Lua so token trước khi xoá"
+    - "Redis từ chối `DEL` vì key không phải do A tạo"
+    - "Không sao, vì `NX` bảo đảm chỉ một process giữ lock"
+    - "Không xảy ra, vì `PX` tự gia hạn lock khi A còn chạy"
+  answer: 0
+  why: "Lock của A đã hết TTL, key giờ là của B, và `DEL` không kiểm tra ai sở hữu. Lua script chỉ xoá khi giá trị bằng token của mình; `PX` chỉ đặt TTL, không tự gia hạn."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: async-virtual-threads
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics, exception-in-executor-and-async-thread, transactional-self-invocation-rollback-rules]
+quiz:
+  question: "In `OrderService`, `placeOrder()` calls `this.sendEmail()`, which is `@Async`, and `@EnableAsync` is on. The email still sends synchronously. Why?"
+  options:
+    - "`@Transactional` is missing, so Spring creates no new thread"
+    - "An `@Async` method must return `CompletableFuture` to run async"
+    - "The default executor has one thread, so the caller has to wait"
+    - "Calling through `this` skips the proxy, so `@Async` is ignored"
+  answer: 3
+  why: "`@Async` works through a proxy around the bean; `this.method()` inside the same class goes straight to the raw object. A `void` method can still run async; the caller just never sees its errors."
 ---
 
 ## Short answer

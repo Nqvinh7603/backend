@@ -7,6 +7,15 @@ subtopic: exceptions
 tags: [exceptions, resources]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]
+quiz:
+  question: "Trong try-with-resources, thân khối ném `A`, sau đó `close()` ném `B`. Caller nhận được gì?"
+  options:
+    - "`B`, vì `close()` chạy sau cùng nên ghi đè"
+    - "`B`, còn `A` thành suppressed"
+    - "Không gì cả, cả hai bị nuốt sau khi đóng"
+    - "`A`, còn `B` được gắn vào `A` làm suppressed"
+  answer: 3
+  why: "Exception của thân là chính, lỗi `close()` nằm trong `getSuppressed()`. Cách `finally` thủ công mới là cách để `B` đè mất lỗi gốc `A`."
 ---
 
 ## Trả lời ngắn

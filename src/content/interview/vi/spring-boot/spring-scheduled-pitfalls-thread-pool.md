@@ -7,6 +7,15 @@ subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]
 related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting]
+quiz:
+  question: "Spring Boot với cấu hình mặc định có job A (chạy 5 phút) và job B (mỗi phút). Trong lúc A đang chạy, B thế nào?"
+  options:
+    - "B chạy song song trên một thread khác như bình thường"
+    - "B phải chờ, vì scheduler mặc định chỉ có 1 thread"
+    - "B bị huỷ vĩnh viễn và không bao giờ chạy lại"
+    - "B vẫn chạy, còn A bị tạm dừng để nhường thread"
+  answer: 1
+  why: "`spring.task.scheduling.pool.size` mặc định là 1 nên job chậm chặn mọi job khác. Tăng pool size hoặc bật virtual thread để các job không phải chờ nhau."
 ---
 
 ## Trả lời ngắn

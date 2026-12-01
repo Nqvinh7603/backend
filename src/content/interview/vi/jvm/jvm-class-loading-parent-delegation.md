@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [classloader, class-loading]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]
+quiz:
+  question: "Trong Tomcat gặp `ClassCastException: Order cannot be cast to Order`, cùng một tên đầy đủ. Vì sao?"
+  options:
+    - "Hai class `Order` nằm ở hai package khác nhau"
+    - "Class được xác định bằng tên + classloader, nên đây là hai class"
+    - "Type erasure làm mất thông tin kiểu của `Order` lúc chạy"
+    - "Static block của `Order` chưa chạy nên chưa khởi tạo xong"
+  answer: 1
+  why: "JVM nhận diện class bằng tên đầy đủ cộng classloader đã nạp nó. Tomcat dùng child-first cho mỗi webapp, nên cùng một class nạp ở hai nơi sẽ thành hai kiểu không cast được."
 ---
 
 ## Trả lời ngắn

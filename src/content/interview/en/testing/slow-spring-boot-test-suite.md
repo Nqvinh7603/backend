@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [spring-boot, test-performance, ci]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]
+quiz:
+  question: "The test log shows the Spring context being rebuilt more than 40 times. What is the most common cause?"
+  options:
+    - "Classes differ in `@MockitoBean`, properties or profiles"
+    - "JUnit 5 rebuilds the context for every test method"
+    - "Spring caches contexts only when tests run in parallel"
+    - "Testcontainers forces one context per test class"
+  answer: 0
+  why: "Spring caches contexts by configuration; each different mix of mocks, properties and profiles (or `@DirtiesContext`) is a new context. Consolidate into one shared meta-annotation so classes reuse the same context."
 ---
 
 ## Short answer

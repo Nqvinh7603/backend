@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [union, set-operations, sql]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
 related: [sql-join-types-inner-left-self, sql-find-delete-duplicate-rows, sql-logical-query-processing-order]
+quiz:
+  question: "You combine logs from two monthly tables and know for sure no rows are duplicated. What should you use?"
+  options:
+    - "`UNION ALL`, since it only appends rows with no sort/hash to remove duplicates"
+    - "`UNION`, since `UNION ALL` does not guarantee keeping every row"
+    - "`UNION`, since it is faster when there are no duplicates"
+    - "`JOIN` the two tables on the time column"
+  answer: 0
+  why: "`UNION` always sorts or hashes the whole result to remove duplicates, even when there are none. `UNION ALL` keeps every row and just appends; `JOIN` combines columns, not rows."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: ddd
 tags: [ddd, aggregate, value-object]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, domain-model-vs-jpa-entity]
+quiz:
+  question: "Placing an order must create an `Order` aggregate and decrement stock in an `Inventory` aggregate. Per aggregate rules, how?"
+  options:
+    - "One transaction changes both so they are always consistent at once"
+    - "Merge `Inventory` into `Order` as one large aggregate"
+    - "Each transaction changes one aggregate; the other updates via an event"
+    - "`Order` holds an object reference to `Inventory` and edits it directly"
+  answer: 2
+  why: "One transaction changes one aggregate; aggregates reference each other by id and are eventually consistent. Changing both in one transaction bloats boundaries and causes lock contention."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, url-shortener, caching]
 posts: [thiet-ke-url-shortener, uoc-luong-back-of-the-envelope]
 related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions, back-of-envelope-qps-and-downtime]
+quiz:
+  question: "A URL shortener reads about 100× more than it writes, peaking near 35K redirects/s. What mainly carries the read path?"
+  options:
+    - "A token-range counter to generate codes faster"
+    - "Kafka to handle redirects asynchronously"
+    - "Redis cache-aside in front of the key-value store, caching misses too"
+    - "Writing analytics synchronously to the main DB on every redirect"
+  answer: 2
+  why: "A redirect is a `code → long_url` read, so Redis cache-aside absorbs most of it, including codes that do not exist so probing does not hit the DB. Token ranges serve the write path, and Kafka is for analytics."
 ---
 
 ## Short answer

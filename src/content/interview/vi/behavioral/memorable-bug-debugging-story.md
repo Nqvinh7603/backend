@@ -7,6 +7,15 @@ subtopic: project-stories
 tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
 related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]
+quiz:
+  question: "Được hỏi kể về bug bạn nhớ nhất, câu chuyện nào ghi điểm nhất theo page?"
+  options:
+    - "Bug ly kỳ nhất, kể chi tiết từng dòng code đã thử"
+    - "Bug do người khác gây ra, nhấn mạnh mình sửa rất nhanh"
+    - "Bug khó tái hiện, kể theo STAR có số liệu và cách chặn tái diễn"
+    - "Bug đơn giản sửa trong 5 phút để cho thấy mình nhanh"
+  answer: 2
+  why: "Người phỏng vấn chấm cách suy luận: thu hẹp bằng dữ kiện, tìm nguyên nhân gốc, rồi chặn tái diễn, kèm số liệu. Độ ly kỳ hay tốc độ sửa không cho thấy điều đó."
 ---
 
 ## Trả lời ngắn

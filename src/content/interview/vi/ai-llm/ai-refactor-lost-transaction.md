@@ -7,6 +7,15 @@ subtopic: ai-written-code
 tags: [spring, transactional, code-review, ai-generated-code, archunit]
 posts: [duyet-code-ai-viet, orm-va-jpa-phan-2]
 related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-pr]
+quiz:
+  question: "AI tách phần ghi DB sang method `@Transactional` mới và gọi qua `this.saveAll(...)` trong cùng class. Lỗi giữa chừng thì sao?"
+  options:
+    - "Rollback bình thường, vì annotation vẫn nằm trên method đó"
+    - "Spring báo lỗi lúc khởi động vì gọi nội bộ method `@Transactional`"
+    - "Transaction được mở hai lần lồng nhau nên rollback hai lần"
+    - "Không có transaction: gọi qua `this` bỏ qua proxy, dữ liệu ghi dở"
+  answer: 3
+  why: "`@Transactional` chạy qua proxy; self-invocation đi thẳng vào object nên không có transaction nào được mở. Spring không báo lỗi gì, nên cần test ép lỗi giữa chừng và kiểm rollback."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalanche-breakdown]
+quiz:
+  question: "6 pod dùng Caffeine (L1) trước Redis (L2). Admin đổi config và pod A xoá L1 của nó. Năm pod còn lại thì sao?"
+  options:
+    - "Cũng được xoá, vì Caffeine tự đồng bộ giữa các pod"
+    - "Vẫn giữ bản cũ tới khi hết TTL L1 hoặc nhận sự kiện invalidation"
+    - "Tự đọc lại từ Redis ngay, vì Redis là tầng L2 dùng chung"
+    - "Báo lỗi vì L1 và L2 không còn khớp nhau"
+  answer: 1
+  why: "Mỗi pod giữ bản L1 riêng trong heap, không ai đồng bộ hộ. Phải phát sự kiện (Pub/Sub, Kafka) và giữ TTL L1 ngắn, vì Pub/Sub có thể mất message."
 ---
 
 ## Trả lời ngắn

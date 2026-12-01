@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [template-method, behavioral-pattern, inheritance]
 posts: [template-method-va-composition]
 related: [strategy-pattern-spring, composition-over-inheritance, abstract-class-vs-interface]
+quiz:
+  question: "In Template Method, why is the skeleton method usually declared `final`?"
+  options:
+    - "So the JVM can inline it and run faster"
+    - "To force subclasses to override every step"
+    - "So subclasses cannot change the order, only fill in steps"
+    - "So the algorithm can be swapped at runtime like Strategy"
+  answer: 2
+  why: "A `final` skeleton keeps the order fixed; subclasses fill abstract steps and may override optional hooks. Swapping the whole algorithm at runtime is Strategy, not Template Method."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tomcat, thread-pool, connections, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-open-files, java-high-cpu-hang-troubleshooting]
+quiz:
+  question: "Tomcat with `maxThreads=200` has all 200 threads busy. A 201st request arrives on an already open connection. What happens?"
+  options:
+    - "It is rejected at once with `503 Service Unavailable`"
+    - "Tomcat creates a 201st thread beyond the limit"
+    - "It waits in a queue until a thread frees up; latency rises"
+    - "The connection is reset immediately"
+  answer: 2
+  why: "`maxThreads` caps concurrent request processing, not connections; the 201st request waits for a free thread. Refusals or timeouts only happen past `maxConnections` with a full backlog too."
 ---
 
 ## Short answer

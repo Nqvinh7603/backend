@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, quality]
 posts: [code-review-hieu-qua, code-review-bat-dong-va-review-mau]
 related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer, handling-technical-disagreement]
+quiz:
+  question: "Reviewing a large backend PR, where do you start reading?"
+  options:
+    - "Intent and design first, details later"
+    - "Variable names and formatting line by line"
+    - "Run the happy path; if it works, approve"
+    - "Count the test lines; the more the better"
+  answer: 0
+  why: "Read the design first so you do not write 20 comments about names on a PR heading the wrong way. A working happy path misses concurrency, external failures and backward compatibility."
 ---
 
 ## Short answer

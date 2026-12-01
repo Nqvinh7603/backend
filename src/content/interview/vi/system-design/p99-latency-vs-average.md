@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [performance, latency, observability]
 posts: [nguyen-tac-scalability-performance-availability, performance-test-load-stress-soak]
 related: [slow-service-optimization-order, littles-law-capacity-estimation]
+quiz:
+  question: "Hai instance báo p99 lần lượt 100 ms và 300 ms, nhận lượng request khác nhau. Muốn p99 của cả service thì làm thế nào?"
+  options:
+    - "Lấy trung bình: (100 + 300) / 2 = 200 ms"
+    - "Lấy số lớn hơn, 300 ms, coi như trường hợp xấu nhất"
+    - "Gộp histogram của hai instance rồi tính percentile"
+    - "Cộng hai số lại: 400 ms cho cả service"
+  answer: 2
+  why: "Percentile không cộng hay lấy trung bình được; phải gộp phân phối gốc (histogram) rồi tính lại. Lấy trung bình là lỗi hay gặp nhất và cho con số không ứng với request nào."
 ---
 
 ## Trả lời ngắn

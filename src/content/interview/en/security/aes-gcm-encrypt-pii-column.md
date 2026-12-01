@@ -7,6 +7,15 @@ subtopic: foundations
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
+quiz:
+  question: "A PII column is encrypted with AES-GCM, but one fixed nonce is used for every row for convenience. What is the consequence?"
+  options:
+    - "Nothing, since the key is still kept secret in KMS"
+    - "It is only slower, since GCM recomputes the tag each time"
+    - "Nonce reuse breaks GCM: plaintext info leaks and tags can be forged"
+    - "Data can no longer be decrypted, since GCM requires distinct nonces"
+  answer: 2
+  why: "GCM is built on CTR: same key and nonce give the same keystream and also leak the authentication key. Generate a fresh random 12-byte nonce every time and store it next to the ciphertext; guarding the key well cannot make up for this."
 ---
 
 ## Short answer

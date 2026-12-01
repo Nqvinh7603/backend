@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-n-plus-one-problem, jpa-lazyinitializationexception-osiv, jpa-owning-side-mappedby]
+quiz:
+  question: "`OrderItem` có `@ManyToOne Product product`, không ghi `fetch`. Một query JPQL lấy 100 `OrderItem`. Điều gì xảy ra?"
+  options:
+    - "`product` là LAZY nên không có thêm câu nào"
+    - "Hibernate tự JOIN `product` vào cùng câu JPQL"
+    - "Mặc định EAGER, thêm một SELECT cho mỗi product: N+1"
+    - "Lỗi vì `@ManyToOne` bắt buộc phải ghi `fetch`"
+  answer: 2
+  why: "To-one mặc định là EAGER; với `find` theo id nó thành JOIN, nhưng với JPQL Hibernate chạy thêm câu cho mỗi product. Đặt LAZY rồi fetch theo use case."
 ---
 
 ## Trả lời ngắn

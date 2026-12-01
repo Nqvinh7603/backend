@@ -7,6 +7,15 @@ subtopic: code-review
 tags: [code-review, pull-request]
 posts: [code-review-hieu-qua]
 related: [code-review-what-to-look-for, code-review-bottleneck-automation]
+quiz:
+  question: "You have a new feature plus a module-wide rename refactor, 1,500 lines in total. What should you do before sending it for review?"
+  options:
+    - "Send one PR so the reviewer sees the full context"
+    - "Send it now; the reviewer will split it up while reading"
+    - "Add a few other small fixes to avoid opening many PRs"
+    - "Self-review, and split the refactor from behavior changes into small PRs"
+  answer: 3
+  why: "One PR, one purpose, about 100–400 lines, with refactors separate from behavior changes, is what reviewers can read carefully. A mixed 1,500-line PR usually gets rubber-stamped."
 ---
 
 ## Short answer

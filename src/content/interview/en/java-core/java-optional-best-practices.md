@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [optional, api-design]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-pipeline-lazy-map-flatmap]
+quiz:
+  question: "`cache.find(id).orElse(loadFromDb(id))` when the cache **has** a value: does `loadFromDb` run?"
+  options:
+    - "No: `orElse` only evaluates when the `Optional` is empty"
+    - "No: the JIT sees the result is unused and drops the call"
+    - "Yes, but only on the first call; `Optional` caches it after that"
+    - "Yes: `orElse(x)` always evaluates `x`, even when a value exists"
+  answer: 3
+  why: "The argument of `orElse` is evaluated before the call, so the DB query runs even when a value exists. `orElseGet(() -> loadFromDb(id))` only calls the supplier when empty."
 ---
 
 ## Short answer

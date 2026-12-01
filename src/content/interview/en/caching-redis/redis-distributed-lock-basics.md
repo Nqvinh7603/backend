@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]
 related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]
+quiz:
+  question: "A takes a lock with `SET lock:x tokenA NX PX 30000` but runs for 40 seconds, then releases with `DEL lock:x`. B holds the lock by then. What happens?"
+  options:
+    - "A deletes B's lock; release must use Lua to compare the token first"
+    - "Redis rejects the `DEL` because A did not create the key"
+    - "Nothing, since `NX` guarantees only one process holds the lock"
+    - "It cannot happen, since `PX` extends the lock while A runs"
+  answer: 0
+  why: "A's lock already expired and the key now belongs to B, and `DEL` does not check the owner. A Lua script deletes only when the value equals your token; `PX` only sets a TTL, it never extends it."
 ---
 
 ## Short answer

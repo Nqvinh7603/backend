@@ -7,6 +7,15 @@ subtopic: basics
 tags: [tool-calling, function-calling, ai-agent, spring-ai]
 posts: [goi-tool-va-agent-trong-backend]
 related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-privilege, where-to-enforce-conventions-for-agents]
+quiz:
+  question: "The model returns a `tool_calls` entry for `getWeather(city=Hanoi)`. Who calls the weather API?"
+  options:
+    - "The model, since it decided to call the tool and filled in the arguments"
+    - "The application code: it runs the tool and sends the result back to the model"
+    - "The LLM provider calls the API on the application's behalf, server side"
+    - "Nobody; the model makes up the weather from its training data"
+  answer: 1
+  why: "The model only proposes a tool name and arguments; the application decides whether to run it, runs it, and returns the result. That is why permissions, argument checks and audit live in the tool code."
 ---
 
 ## Short answer

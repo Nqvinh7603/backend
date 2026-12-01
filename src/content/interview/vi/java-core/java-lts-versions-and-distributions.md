@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
 related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
+quiz:
+  question: "Hôm nay bắt đầu một dự án Spring Boot mới. Nên chọn bản Java nào?"
+  options:
+    - "Bản non-LTS mới nhất, vì có nhiều tính năng nhất"
+    - "Java 11, vì phổ biến và ổn định nhất"
+    - "Java 25, LTS mới nhất (hoặc 21 nếu thư viện chưa theo kịp)"
+    - "Java 8, vì thư viện nào cũng hỗ trợ"
+  answer: 2
+  why: "Production nên chạy LTS mới nhất mà framework hỗ trợ ổn định. Bản non-LTS chỉ được vá tới bản kế tiếp, còn Spring Boot 3 và 4 cần tối thiểu Java 17."
 ---
 
 ## Trả lời ngắn

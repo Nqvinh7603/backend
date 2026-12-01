@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [pagination, performance, index]
 posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql, rest-resource-design-stateless]
+quiz:
+  question: "Vì sao `LIMIT 20 OFFSET 100000` chậm, còn keyset `WHERE (created_at, id) < (?, ?) LIMIT 20` thì nhanh?"
+  options:
+    - "OFFSET đọc rồi bỏ 100.000 dòng; keyset seek index thẳng tới sau dòng cuối"
+    - "OFFSET không bao giờ dùng được index, còn keyset thì dùng được"
+    - "OFFSET khoá các dòng bị bỏ qua để giữ trang ổn định"
+    - "Keyset được database cache sẵn mọi trang trong bộ nhớ"
+  answer: 0
+  why: "Với OFFSET, database vẫn phải đi qua n dòng đầu rồi vứt, kể cả khi đi theo index, nên trang càng sâu càng chậm. Keyset lọc theo giá trị dòng cuối trang trước, mỗi trang chỉ là một lần seek."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [entity-lifecycle, persist, merge]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-commit]
+quiz:
+  question: "`Order o` đang detached. Trong một transaction, gọi `em.merge(o)` rồi `o.setNote(...)`. Ghi chú mới có xuống DB không?"
+  options:
+    - "Có, vì `merge` biến chính `o` thành managed"
+    - "Có, nhưng chỉ khi gọi thêm `flush()`"
+    - "Lỗi vì sửa entity detached trong transaction"
+    - "Không: `o` vẫn detached, phải sửa bản `merge` trả về"
+  answer: 3
+  why: "`merge` copy dữ liệu vào một bản managed khác và trả về bản đó; `o` vẫn detached nên sửa nó không được dirty checking. `persist` mới biến chính object thành managed."
 ---
 
 ## Trả lời ngắn

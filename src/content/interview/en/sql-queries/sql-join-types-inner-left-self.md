@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
 related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join-algorithms-nested-loop-hash-merge, sql-union-vs-union-all]
+quiz:
+  question: "`customers` has 10 customers, 3 with no orders. For those 3, how do `INNER JOIN orders` and `LEFT JOIN orders` differ?"
+  options:
+    - "Both keep those 3 customers, with NULL order columns"
+    - "`INNER` drops those 3; `LEFT` keeps them with NULL order columns"
+    - "`INNER` keeps them with NULL columns; `LEFT` drops those 3"
+    - "Both drop them; you need `UNION` to keep them"
+  answer: 1
+  why: "`INNER JOIN` keeps only pairs that match in both tables; `LEFT JOIN` keeps every left row and fills unmatched right columns with NULL. `UNION` appends rows; it is not how you keep unmatched rows."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [cors, browser, security, http]
 posts: [web-va-rest-api]
 related: [http-methods-get-post-put-delete, http-vs-https-tls-handshake]
+quiz:
+  question: "JS ở `app.com` gửi một `POST` đơn giản (form) tới `api.com`, trình duyệt báo lỗi CORS. Request có tới server không?"
+  options:
+    - "Không: trình duyệt chặn request trước khi gửi đi"
+    - "Không: server tự từ chối vì `Origin` không nằm trong danh sách"
+    - "Có, nhưng server tự rollback khi thấy origin lạ"
+    - "Có: server vẫn xử lý; trình duyệt chỉ chặn JS đọc response"
+  answer: 3
+  why: "Với request đơn giản, CORS chỉ chặn JS đọc kết quả, request vẫn tới và được xử lý. Vì vậy CORS không bảo vệ API; chỉ request cần preflight mà preflight hỏng mới không được gửi."
 ---
 
 ## Trả lời ngắn

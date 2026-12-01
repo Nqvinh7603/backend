@@ -7,6 +7,15 @@ subtopic: aop-proxy
 tags: [aop, proxy, cglib]
 posts: [spring-aop-proxy-advice-va-bean-post-processor, reflection-annotation-va-annotation-processor]
 related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollback-rules, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "Trong `OrderService`, `placeOrder()` gọi `this.saveAudit()`, một method `@Transactional(propagation = REQUIRES_NEW)` cùng class. Transaction mới có được mở không?"
+  options:
+    - "Không: gọi qua `this` bỏ qua proxy nên advice không chạy"
+    - "Có, vì Boot mặc định dùng CGLIB nên chặn được cả `this`"
+    - "Có, nếu `OrderService` implement một interface"
+    - "Không, vì `REQUIRES_NEW` chỉ chạy với JDK proxy"
+  answer: 0
+  why: "Cả JDK proxy lẫn CGLIB đều bọc từ bên ngoài; lời gọi nội bộ qua `this` đi thẳng vào object gốc. CGLIB là subclass nhưng vẫn chuyển lời gọi sang target nên không chặn được self-invocation."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, production, migration]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-query-investigation-sql, composite-index-leftmost-prefix]
+quiz:
+  question: "PostgreSQL, a 200-million-row table under constant writes. What is the safest way to add a new index?"
+  options:
+    - "A plain `CREATE INDEX` off-peak, since it only blocks reads, not writes"
+    - "Build the index on a replica and fail over, since the primary cannot index online"
+    - "`CREATE INDEX CONCURRENTLY` with `lock_timeout`; if it fails, `DROP INDEX CONCURRENTLY`"
+    - "`CREATE INDEX` inside a transaction and `ROLLBACK` if it is slow, so there is no risk"
+  answer: 2
+  why: "`CONCURRENTLY` does not block writes while building; a failed build leaves an INVALID index to drop and retry. A plain `CREATE INDEX` still allows reads but blocks every INSERT/UPDATE/DELETE for the whole build."
 ---
 
 ## Short answer

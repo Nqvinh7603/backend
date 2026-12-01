@@ -7,6 +7,15 @@ subtopic: performance-tests
 tags: [performance-test, load-test]
 posts: [performance-test-load-stress-soak]
 related: [p99-latency-vs-average, throughput-bottleneck-investigation]
+quiz:
+  question: "Service chạy ổn 30 phút ở tải bình thường, nhưng sau 8 tiếng thì heap đầy và hết connection. Loại test nào sinh ra để bắt lỗi này?"
+  options:
+    - "Load test, chạy ở tải dự kiến để kiểm SLO"
+    - "Stress test, đẩy tải vượt mức tới khi hỏng"
+    - "Soak test, giữ tải bình thường trong nhiều giờ"
+    - "Benchmark JMH cho method chậm nhất"
+  answer: 2
+  why: "Lỗi tích tụ như memory leak hay rò connection chỉ lộ ra khi chạy lâu, đó là việc của soak test. Stress test tìm điểm gãy theo mức tải, không theo thời gian."
 ---
 
 ## Trả lời ngắn

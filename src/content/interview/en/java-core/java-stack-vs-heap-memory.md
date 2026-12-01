@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
 related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak, java-outofmemoryerror-types-memory-leak]
+quiz:
+  question: "A recursive function walking a 1-million-node linked list crashes. Which error, and what is the fix?"
+  options:
+    - "`OutOfMemoryError`; raise `-Xmx`"
+    - "`StackOverflowError`; raise `-Xmx`"
+    - "`OutOfMemoryError`; call `System.gc()` often"
+    - "`StackOverflowError`; turn the recursion into a loop"
+  answer: 3
+  why: "Each recursive call pushes a frame on the thread's stack; too deep gives `StackOverflowError`. `-Xmx` sizes the heap, not the stack; the real fix is a loop."
 ---
 
 ## Short answer

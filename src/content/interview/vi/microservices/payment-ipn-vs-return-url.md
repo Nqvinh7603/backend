@@ -7,6 +7,15 @@ subtopic: integrations
 tags: [payment, ipn, vnpay, security]
 posts: [tich-hop-cong-thanh-toan-vnpay, idempotency-kafka-va-ipn-thanh-toan]
 related: [webhook-handler-security-ordering, payment-reconciliation-late-ipn, kafka-dual-write-outbox]
+quiz:
+  question: "Khách thanh toán xong, trình duyệt quay về return URL với tham số báo thành công, nhưng IPN chưa tới. Backend nên làm gì với đơn?"
+  options:
+    - "Chỉ dùng để hiển thị; đổi trạng thái đơn khi IPN có chữ ký tới"
+    - "Đánh dấu đã thanh toán ngay vì return URL đến từ cổng thanh toán"
+    - "Đánh dấu đã thanh toán nếu số tiền trên return URL khớp với đơn"
+    - "Đánh dấu đã thanh toán rồi bỏ qua IPN tới sau vì đã có kết quả"
+  answer: 0
+  why: "Tham số return URL đi qua trình duyệt nên sửa được, và nhiều người đóng tab trước khi quay về. IPN server-to-server có chữ ký mới là nguồn sự thật để cập nhật đơn."
 ---
 
 ## Trả lời ngắn

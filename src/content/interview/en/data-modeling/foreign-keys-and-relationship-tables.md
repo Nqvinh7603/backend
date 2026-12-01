@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-modeling, foreign-key, relationships]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay, database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries, database-normalization-1nf-2nf-3nf, primary-key-vs-unique-key]
+quiz:
+  question: "How should an N–N relationship between `students` and `courses` be stored?"
+  options:
+    - "A junction table `enrollments(student_id, course_id)` with a composite primary key"
+    - "A `course_ids` string column like `1,4,7` in `students`"
+    - "A `student_id` column in `courses`, with a `UNIQUE` constraint"
+    - "An id array in a JSON column on both tables for two-way reads"
+  answer: 0
+  why: "N–N needs a junction table to get FKs, indexes and no duplicates. A list of ids in one column has no constraints and is hard to JOIN; a column plus `UNIQUE` is how you model 1–1."
 ---
 
 ## Short answer

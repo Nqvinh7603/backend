@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [kafka, retry, dlq, poison-pill]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness]
 related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-lag-scaling]
+quiz:
+  question: "Một record JSON hỏng luôn làm consumer lỗi deserialize, và handler retry nó vô hạn. Hệ quả và cách xử lý đúng là gì?"
+  options:
+    - "Broker tự xoá record lỗi khỏi partition sau vài lần"
+    - "Chỉ record đó chậm, các record sau vẫn chạy song song"
+    - "Partition kẹt, lag tăng; lỗi vĩnh viễn thì đẩy sang DLT rồi đi tiếp"
+    - "Tăng số lần retry để chắc chắn record cuối cùng sẽ qua"
+  answer: 2
+  why: "Consumer đọc tuần tự trong partition, nên một poison pill chặn mọi record sau nó. Lỗi vĩnh viễn retry bao nhiêu cũng không qua: đưa sang dead letter topic kèm header lỗi, lỗi deserialize dùng `ErrorHandlingDeserializer`."
 ---
 
 ## Trả lời ngắn

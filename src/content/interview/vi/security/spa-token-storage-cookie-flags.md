@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]
+quiz:
+  question: "Refresh token nằm trong cookie `HttpOnly; Secure`. Trang dính lỗ XSS. Kẻ tấn công làm được gì?"
+  options:
+    - "Không làm được gì, vì `HttpOnly` chặn hoàn toàn XSS"
+    - "Không đọc được cookie, nhưng gửi request thay user được"
+    - "Đọc cookie bằng `document.cookie` rồi gửi ra ngoài"
+    - "Chỉ đọc được cookie khi trang chạy qua HTTP thường"
+  answer: 1
+  why: "`HttpOnly` chỉ ngăn JS đọc cookie; script vẫn gọi API từ trang và trình duyệt tự gửi cookie kèm. Nó chặn lấy trộm token, không chặn XSS."
 ---
 
 ## Trả lời ngắn

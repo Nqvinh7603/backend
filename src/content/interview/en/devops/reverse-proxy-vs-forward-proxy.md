@@ -7,6 +7,15 @@ subtopic: proxy
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]
 related: [nginx-in-front-of-spring-boot]
+quiz:
+  question: "A backend behind several proxies needs the real client IP from `X-Forwarded-For`. How should it be read?"
+  options:
+    - "Take the leftmost entry, because it is always the client IP"
+    - "Read from the right, skip trusted proxy IPs, take the next one"
+    - "Use the TCP connection's address, because the header is untrusted"
+    - "Take the rightmost entry, because it was written most recently"
+  answer: 1
+  why: "Each proxy appends to the end, so the right side is written by your proxies, while the first entry comes from the client and can be spoofed. The TCP peer address is just the nearest proxy's IP."
 ---
 
 ## Short answer

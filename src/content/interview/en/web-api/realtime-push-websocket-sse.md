@@ -7,6 +7,15 @@ subtopic: protocols
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
+quiz:
+  question: "A live score page: the server pushes one-way updates to viewers, and clients send nothing. What is the simplest choice?"
+  options:
+    - "WebSocket, because only WebSocket lets the server push data"
+    - "Polling every 100 ms to get as close to real time as possible"
+    - "One gRPC unary call from the browser per update"
+    - "SSE: plain HTTP, auto-reconnect with `Last-Event-ID`"
+  answer: 3
+  why: "One-way push only needs SSE: it runs over normal HTTP, and the browser reconnects and resumes from `Last-Event-ID`. Save WebSocket for when clients also send continuously."
 ---
 
 ## Short answer

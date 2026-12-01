@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [unit-test, junit5]
 posts: [unit-test-junit-5-va-mockito]
 related: [mock-stub-spy-mockito, test-pyramid-what-to-unit-test]
+quiz:
+  question: "Method kiểm tra coupon hết hạn bằng cách gọi `LocalDate.now()` bên trong. Viết unit test tất định thế nào?"
+  options:
+    - "Chỉ chạy test vào một ngày cố định trên CI"
+    - "Dùng `Thread.sleep` chờ tới khi coupon hết hạn"
+    - "Inject `Clock`; trong test truyền `Clock.fixed(...)`"
+    - "Bọc assert trong retry để bỏ qua kết quả lệch"
+  answer: 2
+  why: "Inject `Clock` để code đọc giờ từ nguồn test kiểm soát, nên test luôn ra cùng kết quả. Phụ thuộc ngày chạy hay retry chỉ che giấu một test không tất định."
 ---
 
 ## Trả lời ngắn

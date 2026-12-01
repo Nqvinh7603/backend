@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [session, jwt, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, refresh-token-rotation-reuse-detection]
+quiz:
+  question: "A same-domain web app runs 10 instances behind a load balancer and needs instant session revocation. Someone says sessions do not scale, so use JWT. Right?"
+  options:
+    - "Wrong: storing sessions in a shared store like Redis scales"
+    - "Right: sessions force you to use sticky sessions"
+    - "Right: JWT has no I/O and revokes instantly"
+    - "Wrong: sessions should live in each instance's RAM"
+  answer: 0
+  why: "Sessions only scale badly when held in each instance's RAM; Spring Session + Redis costs about one read per request, and deleting the key revokes. JWT is the one that is hard to revoke before `exp`."
 ---
 
 ## Short answer

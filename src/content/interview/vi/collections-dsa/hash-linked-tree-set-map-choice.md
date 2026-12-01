@@ -7,6 +7,15 @@ subtopic: choose-collection
 tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]
 related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator, lru-cache-linkedhashmap]
+quiz:
+  question: "Cần map từ thời điểm sang sự kiện; sự kiện được chèn không theo thứ tự thời gian, và hay hỏi mọi sự kiện từ 9h đến 10h. Chọn gì?"
+  options:
+    - "`HashMap`, vì tra cứu O(1) luôn nhanh nhất"
+    - "`TreeMap` với `subMap(from, to)` trên khoá đã sắp"
+    - "`LinkedHashMap`, vì chỉ cần giữ thứ tự là đủ"
+    - "`HashSet` chứa các cặp thời điểm–sự kiện đã gộp"
+  answer: 1
+  why: "`TreeMap` giữ khoá đã sắp nên truy vấn khoảng chỉ tốn O(log n + k). `LinkedHashMap` chỉ nhớ thứ tự chèn, không sắp theo khoá, còn `HashMap` phải quét toàn bộ."
 ---
 
 ## Trả lời ngắn

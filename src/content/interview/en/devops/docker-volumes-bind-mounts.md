@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, volume, storage]
 posts: [docker-cho-spring-boot]
 related: [docker-compose-when-to-use, docker-image-container-registry, docker-common-commands]
+quiz:
+  question: "You run Postgres with compose and a named volume, then `docker compose down`. On the next `up`, what happens to the data?"
+  options:
+    - "Gone, because `down` removes the containers and every attached volume"
+    - "Still there: `down` keeps volumes, only `down -v` deletes them"
+    - "Only kept with a bind mount; a named volume is deleted"
+    - "Gone, because named volume data lives in the container's writable layer"
+  answer: 1
+  why: "A named volume lives outside the container lifecycle; `docker compose down` does not remove it, only `down -v` does. The container's writable layer is what is lost when a container is removed."
 ---
 
 ## Short answer

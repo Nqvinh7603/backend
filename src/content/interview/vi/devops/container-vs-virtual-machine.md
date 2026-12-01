@@ -7,6 +7,15 @@ subtopic: docker
 tags: [docker, container]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkilled-debug]
+quiz:
+  question: "Một lỗ hổng trong kernel Linux của host bị khai thác. Vì sao điều này nguy hiểm với container hơn với máy ảo?"
+  options:
+    - "Container chạy kernel riêng nhưng kernel đó cũ hơn của máy ảo"
+    - "Mọi container dùng chung kernel host; máy ảo có kernel riêng"
+    - "Container không có namespace nên process nhìn thấy nhau hết"
+    - "Máy ảo không chạy trên kernel nào nên không bị ảnh hưởng"
+  answer: 1
+  why: "Container chỉ là process trên host, cô lập bằng namespace và cgroup, nên lỗi kernel ảnh hưởng mọi container. Máy ảo chạy kernel riêng trên hypervisor nên cô lập mạnh hơn."
 ---
 
 ## Trả lời ngắn

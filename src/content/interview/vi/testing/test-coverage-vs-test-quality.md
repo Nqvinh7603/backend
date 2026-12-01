@@ -7,6 +7,15 @@ subtopic: unit-tests
 tags: [coverage, mutation-testing, test-quality]
 posts: [unit-test-junit-5-va-mockito]
 related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]
+quiz:
+  question: "Test gọi `calculateDiscount(order)` đi qua mọi nhánh nhưng không có assert nào. Coverage và mutation testing báo gì?"
+  options:
+    - "Cả hai đều thấp vì test không có assert nào"
+    - "Coverage thấp nhưng mutation score lại cao"
+    - "Coverage cao, mutant sống sót nên mutation score thấp"
+    - "Cả hai đều cao vì mọi dòng và nhánh đã được chạy"
+  answer: 2
+  why: "Coverage chỉ đếm dòng được chạy nên vẫn cao. Mutation testing sửa code rồi xem test có fail không; không có assert thì không mutant nào bị giết."
 ---
 
 ## Trả lời ngắn

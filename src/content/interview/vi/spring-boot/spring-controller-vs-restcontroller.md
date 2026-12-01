@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, controller, redirect]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-mvc-dispatcherservlet-request-flow, servlet-filter-vs-handlerinterceptor]
+quiz:
+  question: "App có Thymeleaf. Một method trong `@Controller` (không có `@ResponseBody`) trả chuỗi `orders`. Client nhận được gì?"
+  options:
+    - "Body là chữ orders dạng `text/plain`"
+    - "Body là JSON chứa giá trị orders"
+    - "Trang HTML render từ view tên `orders`"
+    - "Lỗi 500 vì `@Controller` không được trả `String`"
+  answer: 2
+  why: "Với `@Controller`, chuỗi trả về là tên view để view resolver render. Muốn ghi thẳng vào body thì cần `@ResponseBody`, tức là dùng `@RestController`."
 ---
 
 ## Trả lời ngắn

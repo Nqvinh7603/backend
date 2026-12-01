@@ -7,6 +7,15 @@ subtopic: observability
 tags: [opentelemetry, sampling, tracing, kafka]
 posts: [distributed-tracing-opentelemetry]
 related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
+quiz:
+  question: "You want to always keep 100% of traces with errors but only a few percent of normal ones. Which sampling do you need?"
+  options:
+    - "Head sampling at the first service, since it knows upfront which traces fail"
+    - "10% head sampling in each service, each deciding on its own"
+    - "Tail sampling in the Collector, after seeing all spans of the trace"
+    - "No sampling, then delete normal traces by hand every day"
+  answer: 2
+  why: "Head sampling decides at the start, so it cannot know which traces will fail; tail sampling decides after seeing the whole trace, but all spans of a trace must reach the same Collector. Each service deciding on its own leaves broken traces."
 ---
 
 ## Short answer

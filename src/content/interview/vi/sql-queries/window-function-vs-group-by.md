@@ -7,6 +7,15 @@ subtopic: window-cte-classics
 tags: [window-function, aggregation]
 posts: [cte-de-quy-window-function-va-bang-tam, bai-tap-sql-join-group-by]
 related: [sql-top-n-per-group, sql-second-highest-salary]
+quiz:
+  question: "Điểm: 90, 90, 80 (sắp giảm dần). `RANK()` và `DENSE_RANK()` lần lượt cho dãy nào?"
+  options:
+    - "`RANK`: 1, 1, 3; `DENSE_RANK`: 1, 1, 2"
+    - "`RANK`: 1, 1, 2; `DENSE_RANK`: 1, 1, 3"
+    - "`RANK`: 1, 2, 3; `DENSE_RANK`: 1, 1, 2"
+    - "Cả hai đều cho 1, 1, 2"
+  answer: 0
+  why: "`RANK` cho đồng hạng cùng số rồi nhảy qua (1, 1, 3); `DENSE_RANK` không nhảy (1, 1, 2). Dãy 1, 2, 3 bất kể đồng hạng là của `ROW_NUMBER`."
 ---
 
 ## Trả lời ngắn

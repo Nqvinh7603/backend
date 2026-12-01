@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [collections, sorting, comparator]
 posts: [treemap-comparator-va-iterator]
 related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-sort-vs-quicksort]
+quiz:
+  question: "Cần sắp `User` theo tên ở màn này và theo ngày tạo ở màn khác; class `User` nằm trong thư viện, không sửa được. Dùng gì?"
+  options:
+    - "Cho `User` implement `Comparable` hai lần với hai kiểu"
+    - "Hai `Comparator`, ví dụ `Comparator.comparing(User::name)`"
+    - "Override `equals` của `User` để `sort` biết thứ tự"
+    - "Thêm vào `User` một `Comparable` có cờ static chọn tiêu chí"
+  answer: 1
+  why: "`Comparator` nằm ngoài class, tạo bao nhiêu cũng được, hợp cho class không sửa được hoặc cần nhiều cách sắp. `Comparable` chỉ cho một thứ tự tự nhiên và phải sửa chính class."
 ---
 
 ## Trả lời ngắn

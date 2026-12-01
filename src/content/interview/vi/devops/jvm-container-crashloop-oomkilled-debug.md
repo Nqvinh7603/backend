@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
 related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "Pod Spring Boot restart; `kubectl describe pod` báo Last State: OOMKilled, exit 137, nhưng log không có `OutOfMemoryError`. Giải thích nào đúng?"
+  options:
+    - "Log bị mất; JVM luôn in `OutOfMemoryError` trước khi bị OOMKilled"
+    - "Liveness probe fail nên kubelet giết container với exit 137"
+    - "Cgroup giết process vì RSS vượt memory limit, JVM không kịp báo"
+    - "Heap Java đầy nên JVM tự thoát với exit code 137"
+  answer: 2
+  why: "OOMKilled là kernel/cgroup giết từ ngoài khi RSS (heap và phần ngoài heap) vượt limit, nên JVM không ném `OutOfMemoryError`. Liveness fail gửi SIGTERM trước, tắt gọn thì ra 143, và không có nhãn OOMKilled."
 ---
 
 ## Trả lời ngắn

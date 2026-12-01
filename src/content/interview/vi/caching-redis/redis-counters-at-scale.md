@@ -7,6 +7,15 @@ subtopic: redis-patterns
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases-data-structures]
+quiz:
+  question: "Một bài viral nhận 50.000 like/giây, mỗi like chạy `UPDATE posts SET likes = likes + 1 WHERE id = ?`. Nút thắt chính là gì?"
+  options:
+    - "Index trên cột `likes` phải cập nhật lại mỗi lần"
+    - "Mỗi query full scan bảng nên hết connection pool"
+    - "Ổ đĩa đầy vì mỗi like ghi thêm một dòng mới"
+    - "Mọi request tranh row lock của cùng một dòng"
+  answer: 3
+  why: "Mọi update xếp hàng chờ lock của một dòng, throughput kẹt ở vài trăm tới vài nghìn lượt/giây. Cách chữa là gom: gộp vài giây, `INCRBY` vào Redis, flush định kỳ xuống DB."
 ---
 
 ## Trả lời ngắn

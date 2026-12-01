@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [idempotency, delivery-semantics, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan]
 related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, webhook-handler-security-ordering]
+quiz:
+  question: "A handler does `SELECT` to see if `payment_id` exists and `INSERT`s if not. Two retries of the same request arrive at once. Result?"
+  options:
+    - "Safe, because `SELECT` before `INSERT` is enough to stop duplicates"
+    - "Safe with a distributed lock, nothing else needed"
+    - "Both can see nothing and both insert; you need a unique constraint"
+    - "The DB merges two identical inserts, so there is only one row"
+  answer: 2
+  why: "Check-then-insert has a race: both reads see nothing. A unique constraint in the DB is what reliably blocks it; a distributed lock only reduces contention, and a retry after the lock is released still runs again."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: consumer
 tags: [kafka, consumer, liveness]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-commit-strategies]
+quiz:
+  question: "Mỗi `poll()` trả 500 record, xử lý hết mất 8 phút; `max.poll.interval.ms` để mặc định 5 phút, heartbeat vẫn đều. Chuyện gì xảy ra?"
+  options:
+    - "Không sao, heartbeat còn đều nên consumer vẫn trong group"
+    - "Broker tự gia hạn vì thấy consumer vẫn còn sống"
+    - "Consumer bị loại sau `session.timeout.ms` 45 giây"
+    - "Consumer rời group, commit lỗi và batch bị xử lý lại"
+  answer: 3
+  why: "Heartbeat chỉ chứng minh process còn sống; quá `max.poll.interval.ms` giữa hai lần `poll()` thì consumer tự rời group dù heartbeat đều. Sửa trước tiên bằng giảm `max.poll.records`."
 ---
 
 ## Trả lời ngắn

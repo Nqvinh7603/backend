@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]
 related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postgresql, innodb-gap-lock-next-key-lock]
+quiz:
+  question: "A job updating 5 million rows has run for 20 minutes and holds locks. You kill it on InnoDB. When are the locks released?"
+  options:
+    - "Immediately, since kill cancels the transaction instantly"
+    - "After `innodb_lock_wait_timeout`, 50 seconds by default"
+    - "When the job is restarted and finishes its commit"
+    - "After the undo rollback finishes, which can take about as long as it ran"
+  answer: 3
+  why: "InnoDB must undo each change from the undo log and keeps its locks throughout the rollback, often taking about as long as the job had run. The durable fix is batching 1,000–5,000 rows and committing each batch."
 ---
 
 ## Short answer

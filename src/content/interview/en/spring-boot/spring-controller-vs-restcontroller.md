@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, controller, redirect]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-mvc-dispatcherservlet-request-flow, servlet-filter-vs-handlerinterceptor]
+quiz:
+  question: "The app uses Thymeleaf. A method in a `@Controller` (no `@ResponseBody`) returns the string `orders`. What does the client get?"
+  options:
+    - "A body with the text orders as `text/plain`"
+    - "A JSON body holding the value orders"
+    - "An HTML page rendered from the view named `orders`"
+    - "A 500 error because a `@Controller` cannot return `String`"
+  answer: 2
+  why: "In a `@Controller`, the returned string is a view name that the view resolver renders. Writing it straight to the body needs `@ResponseBody`, which is what `@RestController` adds."
 ---
 
 ## Short answer

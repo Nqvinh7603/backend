@@ -7,6 +7,15 @@ subtopic: persistence-context
 tags: [equals-hashcode, entity, identity]
 posts: [orm-va-jpa]
 related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]
+quiz:
+  question: "Entity có `hashCode()` tính theo `id` sinh lúc persist. Bạn thêm entity mới vào `HashSet` rồi persist. Sau đó `set.contains(entity)` trả gì?"
+  options:
+    - "`true`, vì vẫn là cùng một object"
+    - "`false`: hashCode đổi khi id từ `null` thành có giá trị"
+    - "`true`, vì Hibernate cập nhật lại bucket của `HashSet`"
+    - "Ném `LazyInitializationException` khi tính hashCode"
+  answer: 1
+  why: "`HashSet` cất entity theo hashCode lúc thêm; id đổi thì hashCode đổi, tìm sai bucket nên `contains` trả false. Sửa bằng `hashCode` trả hằng số và `equals` theo id khác null."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [delivery-semantics, reliability]
 posts: [message-broker-va-cach-chon]
 related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-transactions-exactly-once]
+quiz:
+  question: "A consumer commits the offset first and processes afterward, and the process crashes mid-processing. Which semantic is this and what is the result?"
+  options:
+    - "At-least-once: the message is processed twice"
+    - "At-most-once: that message is lost"
+    - "Exactly-once: Kafka redelivers it exactly once"
+    - "At-most-once: the message is processed twice"
+  answer: 1
+  why: "Commit first, then process is at-most-once: the offset has moved on, so nobody reprocesses after the crash. Process first, then commit is at-least-once, where a crash causes a repeat."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, srp, isp]
 posts: [solid-voi-vi-du-java, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [solid-principles-overview, code-complexity-and-dry]
+quiz:
+  question: "`Employee` has `calculatePay()` (used by accounting) and `reportHours()` (used by HR). Why does it violate SRP?"
+  options:
+    - "Because the class has more than one public method"
+    - "Because private methods must not be shared by two methods"
+    - "Because each method lacks its own interface"
+    - "Because two different actors can each be a reason to change it"
+  answer: 3
+  why: "A responsibility is a reason to change, tied to one actor; here accounting and HR both pull the class into change. Method count is not the test; splitting interfaces by caller is ISP."
 ---
 
 ## Short answer

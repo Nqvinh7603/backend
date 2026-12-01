@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, xss, csrf, csp]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp-top-10-spring-boot]
+quiz:
+  question: "A page has an XSS hole, but every form has a proper CSRF token. Can the attacker send a change-email request as the user?"
+  options:
+    - "No, since the CSRF token blocks all forged requests"
+    - "No, since `SameSite=Lax` blocks requests from scripts"
+    - "Only if the victim clicks a malicious link on another site"
+    - "Yes, since a same-origin script can read the CSRF token and send it"
+  answer: 3
+  why: "XSS runs inside your own origin, so it can read the token, and the browser sends cookies as for a real request. CSRF defenses only work against other origins; XSS must be stopped with output encoding and CSP."
 ---
 
 ## Short answer

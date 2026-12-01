@@ -7,6 +7,15 @@ subtopic: performance-upgrades
 tags: [java-21, migration, jpms]
 posts: [java-17-21-record-sealed-pattern-matching, reflection-annotation-va-annotation-processor]
 related: [java-record-vs-class, java-annotations-retention-and-processing, java-reflection-uses-and-costs]
+quiz:
+  question: "Nâng một service Spring Boot 2 dùng Lombok, Mockito cũ từ Java 8 lên 21. Bước đầu nên làm gì?"
+  options:
+    - "Viết lại code sang record và virtual thread để tận dụng Java 21"
+    - "Nâng build tool và dependency trước, rồi chạy test trên JDK mới"
+    - "Đổi JDK trên production trước, lỗi ở đâu thì sửa ở đó"
+    - "Thêm `--illegal-access=permit` để thư viện cũ chạy tiếp"
+  answer: 1
+  why: "Rủi ro lớn nhất là dependency (Spring Boot 3, Lombok, Mockito/ByteBuddy), nên nâng chúng trước rồi mới canary. `--illegal-access` đã bị bỏ từ Java 17, không cứu được."
 ---
 
 ## Trả lời ngắn

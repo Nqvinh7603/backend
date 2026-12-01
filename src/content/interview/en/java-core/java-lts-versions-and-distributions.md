@@ -7,6 +7,15 @@ subtopic: how-java-runs
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
 related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]
+quiz:
+  question: "You are starting a new Spring Boot project today. Which Java version should you pick?"
+  options:
+    - "The latest non-LTS release, since it has the most features"
+    - "Java 11, because it is the most common and stable"
+    - "Java 25, the latest LTS (or 21 if libraries have not caught up)"
+    - "Java 8, because every library supports it"
+  answer: 2
+  why: "Production should run the latest LTS the framework supports well. A non-LTS release is patched only until the next one, and Spring Boot 3 and 4 need at least Java 17."
 ---
 
 ## Short answer

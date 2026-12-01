@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [spring-cache, redis, cacheable, cache-aside]
 posts: [cache-aside-va-invalidation, redis-cau-truc-du-lieu-thuc-te]
 related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-dynamic-proxy-vs-cglib, cache-avalanche-breakdown]
+quiz:
+  question: "In `ProductService`, method `list()` calls `this.find(id)`, and `find` has `@Cacheable`. Does this call use the cache?"
+  options:
+    - "Yes, because `@Cacheable` sits on the method being called"
+    - "Yes, as long as the app has `@EnableCaching`"
+    - "Yes, but only if `find` is declared `final`"
+    - "No, because self-invocation does not go through the proxy"
+  answer: 3
+  why: "`@Cacheable` works through an AOP proxy around the bean; `this.find` calls the real object and skips the proxy. `@EnableCaching` is needed but not enough: the call must come through another bean."
 ---
 
 ## Short answer

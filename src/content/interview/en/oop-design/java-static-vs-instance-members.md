@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, static, spring]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-class-object-constructor, singleton-pattern-java-spring]
+quiz:
+  question: "A `@Service` keeps `static Map<String, Cart> carts` to store user carts. What is the main risk?"
+  options:
+    - "None, because Spring beans are singletons anyway"
+    - "Compile error, because Spring beans cannot have static fields"
+    - "Each request gets its own `carts`, so data is lost"
+    - "Shared global state: race conditions and data leaking between users"
+  answer: 3
+  why: "Static mutable state is a global that every thread sees: race conditions, data leaking between users, hard to test. Being a singleton does not make it safe; Spring does not handle thread safety for you."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [auto-configuration, conditional, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, custom-spring-boot-starter-auto-configuration, spring-boot-property-precedence-configurationproperties]
+quiz:
+  question: "The app declares its own `DataSource` bean. Does `DataSourceAutoConfiguration` create another `DataSource`?"
+  options:
+    - "Yes, and startup fails because there are two beans of one type"
+    - "No: it has `@ConditionalOnMissingBean`, so it backs off"
+    - "Yes, auto-config always wins because it runs before your beans"
+    - "No, but only if you turn off `@EnableAutoConfiguration`"
+  answer: 1
+  why: "Auto-config is evaluated after the application's beans and is guarded by `@ConditionalOnMissingBean`. It does not run before your beans; that is why defaults can always be overridden."
 ---
 
 ## Short answer

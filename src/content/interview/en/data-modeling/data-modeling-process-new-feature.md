@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
 related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-triggers, json-column-vs-relational-columns]
+quiz:
+  question: "When starting the schema for a new feature, what should you do first?"
+  options:
+    - "List the main read/write queries with their frequency and target latency"
+    - "Draw an ERD of every entity, then think about queries"
+    - "Denormalize up front so you never need JOINs later"
+    - "Index every column so any query will be fast"
+  answer: 0
+  why: "Queries determine which tables and indexes you need, so they come first. Drawing tables first often gives a tidy schema that does not serve the hot read paths; denormalize only after measuring."
 ---
 
 ## Short answer

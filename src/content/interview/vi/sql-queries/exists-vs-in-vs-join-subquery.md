@@ -7,6 +7,15 @@ subtopic: joins-subqueries
 tags: [subquery, join, performance]
 posts: [join-algorithm-va-partition, cte-de-quy-window-function-va-bang-tam]
 related: [sql-null-pitfalls-not-in-avg, cte-vs-subquery-materialization, join-algorithms-nested-loop-hash-merge]
+quiz:
+  question: "Cần lấy các khách đã từng đặt hàng, mỗi khách một dòng. Vì sao `EXISTS` hợp hơn `JOIN orders`?"
+  options:
+    - "`EXISTS` luôn nhanh hơn `JOIN` vì không bao giờ dùng hash join"
+    - "`JOIN` không dùng được index trên `orders.customer_id`"
+    - "`EXISTS` chạy lại subquery cho từng dòng nên thời gian dễ đoán hơn"
+    - "`EXISTS` là semi-join: không nhân dòng, khỏi phải thêm `DISTINCT`"
+  answer: 3
+  why: "Khách có 5 đơn sẽ ra 5 dòng với `JOIN`, phải thêm `DISTINCT`; semi-join chỉ hỏi có tồn tại hay không. Về tốc độ, optimizer hiện đại thường cho cùng plan, nên lý do chọn là ý nghĩa chứ không phải tin đồn nhanh hơn."
 ---
 
 ## Trả lời ngắn

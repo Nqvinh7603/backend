@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [primitives, types]
 posts: [bien-va-kieu-du-lieu-java, mang-va-chuoi-java]
 related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narrowing, java-stack-vs-heap-memory]
+quiz:
+  question: "Inside a method: `int count; System.out.println(count);`. What happens?"
+  options:
+    - "It prints `0`, since every `int` variable defaults to `0`"
+    - "It prints `null`, because nothing was assigned yet"
+    - "Compile error: the local variable is not assigned"
+    - "It throws `NullPointerException` at runtime"
+  answer: 2
+  why: "Only fields and array elements get default values (`0`, `false`, `null`). A local variable must be definitely assigned before it is read, or the compiler rejects it."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: schema-basics
 tags: [constraints, data-integrity]
 posts: [database-bai-tap-thu-vien, database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-dml-delete-truncate-drop, check-then-act-race-get-or-create]
+quiz:
+  question: "A service checks `existsByEmail` before inserting a user. Two requests with the same email arrive at once and the DB has no `UNIQUE`. Result?"
+  options:
+    - "Only one succeeds because existence was checked before the insert"
+    - "Default `@Transactional` runs the two requests one after another, so no duplicate"
+    - "JPA detects the duplicate email in the persistence context and throws"
+    - "Both can pass the check and insert duplicates; only a DB `UNIQUE` can stop it"
+  answer: 3
+  why: "Check-then-insert has a gap between checking and writing; both requests see no row. A default transaction does not serialize this; only a constraint blocks it atomically."
 ---
 
 ## Short answer

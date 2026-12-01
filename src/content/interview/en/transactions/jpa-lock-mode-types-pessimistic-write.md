@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [jpa, lock-mode, distributed-lock]
 posts: [optimistic-va-pessimistic-locking]
 related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, lost-update-write-skew-serializable]
+quiz:
+  question: "Code path A reads a balance with `PESSIMISTIC_WRITE` and updates it; path B reads with a plain `findById` and updates it. Is this safe?"
+  options:
+    - "Safe: `FOR UPDATE` blocks every other read of that row"
+    - "Safe, because Hibernate locks every read within a transaction"
+    - "No: a plain SELECT is not blocked by `FOR UPDATE`, so lost updates remain"
+    - "No, because `PESSIMISTIC_WRITE` only locks inside Hibernate's memory"
+  answer: 2
+  why: "`FOR UPDATE` does not block MVCC snapshot reads, so path B still reads the old value and overwrites. Every contending code path must use a locking read; `PESSIMISTIC_WRITE` is a real database lock, not an in-memory one."
 ---
 
 ## Short answer

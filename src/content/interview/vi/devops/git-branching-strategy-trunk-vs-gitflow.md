@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, branching, trunk-based]
 posts: [git-branching-merge-rebase, ci-cd-pipeline-cho-backend, git]
 related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-canary-deployment]
+quiz:
+  question: "Team làm một web service deploy nhiều lần mỗi ngày, chỉ có một phiên bản đang chạy. Chọn branching thế nào, việc dở dang xử lý ra sao?"
+  options:
+    - "Git Flow với `develop` và `release/*`, việc dở để trên nhánh dài"
+    - "Mỗi feature một nhánh sống vài tuần, merge khi làm xong hẳn"
+    - "Push thẳng lên `main` không qua PR để tránh conflict"
+    - "Trunk-based: nhánh ngắn merge vào `main`, việc dở sau feature flag"
+  answer: 3
+  why: "Chỉ một phiên bản đang chạy thì trunk-based hợp: nhánh sống giờ tới ngày, `main` luôn deploy được, việc dở ẩn sau feature flag, vẫn có PR review. Git Flow chỉ đáng khi phải duy trì nhiều phiên bản song song."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: creational-patterns
 tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]
 related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, java-clone-finalize-serialization]
+quiz:
+  question: "Constructor `Pizza(size, cheese, ham, olive, sauce, crust)` has 4 optional parameters. Which creation approach does the page recommend?"
+  options:
+    - "A Builder that validates in `build()` and returns an immutable object"
+    - "Several overloaded constructors, each adding one parameter"
+    - "An empty constructor, then a setter for each field"
+    - "A pool of ready-made `Pizza` objects for reuse"
+  answer: 0
+  why: "A Builder suits many optional parameters and yields a validated immutable object. Telescoping constructors are hard to read, and JavaBeans-style setters expose half-built objects."
 ---
 
 ## Short answer

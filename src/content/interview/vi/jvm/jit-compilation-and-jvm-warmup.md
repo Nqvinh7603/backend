@@ -7,6 +7,15 @@ subtopic: jvm-internals
 tags: [jit, jvm, performance]
 posts: [java-co-ban]
 related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-lts-versions-and-distributions]
+quiz:
+  question: "Benchmark tự viết bằng `System.nanoTime()` thấy lần gọi đầu chậm gấp 20 lần lần thứ 1000. Giải thích và cách đo đúng?"
+  options:
+    - "Lần đầu GC phải dọn heap; gọi `System.gc()` trước khi đo"
+    - "CPU tăng xung nhịp dần; chạy benchmark trên máy mạnh hơn"
+    - "Lúc đầu chạy bằng interpreter, sau đó JIT dịch code nóng; đo bằng JMH"
+    - "Lần đầu phải nạp lại file `.class`; dùng `nanoTime` nhiều lần hơn"
+  answer: 2
+  why: "Code nóng đi từ interpreter lên C1 rồi C2, nên các lần đầu chậm hơn nhiều. JMH lo warm-up, dead-code elimination và các bẫy khác mà vòng lặp đo tay bỏ sót."
 ---
 
 ## Trả lời ngắn

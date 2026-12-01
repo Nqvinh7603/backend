@@ -7,6 +7,15 @@ subtopic: git
 tags: [git, fetch, pull, rebase]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-object-model-commit-branch, git-reset-revert-reflog-undo]
+quiz:
+  question: "You have uncommitted edits and want to see what colleagues pushed to `main` without touching your branch. What do you use?"
+  options:
+    - "`git fetch`, then look at `git log HEAD..origin/main`"
+    - "`git pull`, because it only downloads and does not integrate"
+    - "`git clone` the repo again into the current directory"
+    - "`git pull --rebase`, because rebase does not change the local branch"
+  answer: 0
+  why: "`fetch` only updates `origin/main` and never touches your branch or working files. `pull` is fetch + merge (or rebase with `--rebase`), so it integrates into your current branch."
 ---
 
 ## Short answer

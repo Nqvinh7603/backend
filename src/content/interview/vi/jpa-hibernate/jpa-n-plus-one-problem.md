@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyinitializationexception-osiv, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "`findAll()` lấy 100 `Order`, rồi vòng lặp gọi `order.getCustomer().getName()` (LAZY). Đổi `customer` sang EAGER thì sao?"
+  options:
+    - "Hết N+1, mọi thứ gộp vào một câu JOIN"
+    - "Hết N+1 nhờ Hibernate tự gom thành một câu `IN`"
+    - "Vẫn N+1: vẫn chạy thêm câu cho từng customer, chỉ sớm hơn"
+    - "Lỗi vì `@ManyToOne` không đặt EAGER được"
+  answer: 2
+  why: "EAGER không biến `findAll()` thành JOIN; Hibernate vẫn chạy thêm câu cho từng customer, chỉ là chạy ngay lúc load. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc `@BatchSize`."
 ---
 
 ## Trả lời ngắn

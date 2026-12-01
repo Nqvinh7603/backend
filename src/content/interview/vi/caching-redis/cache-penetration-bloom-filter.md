@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [cache-penetration, bloom-filter]
 posts: [su-co-cache-avalanche-breakdown-penetration, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-avalanche-breakdown, redis-distributed-rate-limiter]
+quiz:
+  question: "Bloom filter chứa mọi id sản phẩm. Request hỏi id 42 và filter trả lời là có thể có. Kết luận đúng là gì?"
+  options:
+    - "Id 42 chắc chắn có trong DB, trả luôn không cần hỏi cache"
+    - "Id 42 chắc chắn không có, trả 404 ngay"
+    - "Có thể là false positive, vẫn phải hỏi cache rồi DB"
+    - "Filter bị lỗi, vì Bloom filter chỉ trả lời chắc chắn có hoặc không"
+  answer: 2
+  why: "Bloom filter chỉ chắc chắn khi trả lời không; trả lời có thể có là false positive được, nên vẫn đi tiếp qua cache rồi DB. Nó chặn id bịa, chứ không thay được việc tra DB."
 ---
 
 ## Trả lời ngắn

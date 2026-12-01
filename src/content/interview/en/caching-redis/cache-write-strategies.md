@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [write-through, write-back, cache-patterns]
 posts: [cache-aside-va-invalidation]
 related: [cache-aside-pattern, cache-invalidation-delete-vs-update, redis-counters-at-scale]
+quiz:
+  question: "A view counter is extremely write-heavy and can lose a few seconds of counts if the cache dies. Which write strategy fits best?"
+  options:
+    - "Write-back: write to the cache, flush to the DB in batches"
+    - "Write-through: write cache and DB synchronously every time"
+    - "Write-around: write straight to the DB, skipping the cache"
+    - "Read-through: the cache loads from the DB itself on a miss"
+  answer: 0
+  why: "Write-back batches many writes, at the cost of losing whatever was not flushed, which fits view counts. Write-through still writes the DB every time so it cuts no write load, and read-through is a read strategy."
 ---
 
 ## Short answer

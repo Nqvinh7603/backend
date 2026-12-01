@@ -7,6 +7,15 @@ subtopic: design-problems
 tags: [sorting, external-sort, big-data]
 posts: [thuat-toan-co-ban-phan-2]
 related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]
+quiz:
+  question: "Sắp file 100 GB trên máy 8 GB RAM bằng external merge sort. Ở pha merge, gộp k run đã sắp bằng gì?"
+  options:
+    - "Nạp cả k run vào một `ArrayList` rồi `Collections.sort`"
+    - "Min-heap k phần tử, mỗi run một buffer đọc tuần tự"
+    - "`HashMap` từ giá trị sang run để tra cứu O(1)"
+    - "Binary search trên từng run để tìm phần tử nhỏ nhất"
+  answer: 1
+  why: "Heap k phần tử cho phần tử nhỏ nhất trong O(log k) và chỉ cần một buffer nhỏ cho mỗi run. Nạp hết các run vào RAM là không làm được, đó chính là lý do phải sort ngoài."
 ---
 
 ## Trả lời ngắn

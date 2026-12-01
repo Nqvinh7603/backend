@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [di, qualifier, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency]
+quiz:
+  question: "`SmsSender` has `@Primary`, and `EmailSender` exists too; both implement `Sender`. A constructor takes a `Sender` with `@Qualifier` pointing to `emailSender`. Which bean is injected?"
+  options:
+    - "`SmsSender`, because `@Primary` always takes priority"
+    - "`NoUniqueBeanDefinitionException`, because the two hints conflict"
+    - "`EmailSender`, because `@Qualifier` beats `@Primary`"
+    - "Whichever bean was registered first"
+  answer: 2
+  why: "`@Primary` is only the default when the caller does not say; `@Qualifier` is the caller choosing explicitly, so it wins. There is no conflict, so no error."
 ---
 
 ## Short answer

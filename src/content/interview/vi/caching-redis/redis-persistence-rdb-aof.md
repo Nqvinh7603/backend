@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, persistence, rdb, aof]
 posts: [redis-persistence-replication-cluster, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redis-ttl-expiration-eviction]
+quiz:
+  question: "Redis bật AOF với `appendfsync everysec` và crash đột ngột. Mất tối đa khoảng bao nhiêu dữ liệu?"
+  options:
+    - "Khoảng 1 giây ghi cuối cùng"
+    - "Không mất gì, vì AOF ghi từng lệnh"
+    - "Mọi thay đổi từ snapshot RDB cuối"
+    - "Toàn bộ, vì AOF chỉ ghi lúc shutdown"
+  answer: 0
+  why: "`everysec` fsync mỗi giây một lần, nên crash mất tối đa khoảng 1 giây. Gần như không mất cần `always` (chậm); mất tới snapshot cuối là khi chỉ có RDB."
 ---
 
 ## Trả lời ngắn

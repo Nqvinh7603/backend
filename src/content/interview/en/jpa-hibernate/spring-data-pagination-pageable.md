@@ -7,6 +7,15 @@ subtopic: spring-data-queries
 tags: [pagination, spring-data, pageable]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-specification-dynamic-filtering, slow-search-pagination-large-table]
+quiz:
+  question: "A list API sorts by `createdAt`, and many rows share a `createdAt`. A user sees the same row on page 1 and page 2. How do you fix it?"
+  options:
+    - "Change the return type from `Page` to `Slice`"
+    - "Raise `max-page-size` so there are fewer pages"
+    - "Number pages from 1 instead of 0"
+    - "Add `id` at the end of the sort so the order is unique"
+  answer: 3
+  why: "Rows with the same `createdAt` have no fixed order, so each `OFFSET` query may order them differently. Ending the sort with a unique key makes the order stable across pages."
 ---
 
 ## Short answer

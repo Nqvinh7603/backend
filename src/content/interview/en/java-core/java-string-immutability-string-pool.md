@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [string, immutability, memory]
 posts: [wrapper-bigdecimal-va-string]
 related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals, java-immutable-class-design]
+quiz:
+  question: "The first time `new String(\"abc\")` runs (with `abc` not yet in the pool), how many `String` objects are created?"
+  options:
+    - "2: the pooled `abc` literal plus a new heap object"
+    - "1: only the new object on the heap"
+    - "1: only the pooled literal, because `new` just reuses it"
+    - "0: the compiler optimizes it into the literal"
+  answer: 0
+  why: "The first time, the literal goes into the pool and `new` always creates a separate heap object. Later runs reuse the pooled literal, so each run adds just one object."
 ---
 
 ## Short answer

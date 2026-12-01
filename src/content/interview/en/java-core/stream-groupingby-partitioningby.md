@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [stream, collectors, groupingby]
 posts: [lambda-va-stream-api]
 related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap, where-vs-having-group-by]
+quiz:
+  question: "`orders.stream().collect(partitioningBy(o -> o.amount() > 1000))` when no order is above 1000. What is the resulting map?"
+  options:
+    - "Only the key `false`, because the `true` group has no elements"
+    - "Both keys `true` and `false`; `true` maps to an empty list"
+    - "An empty map, since no group matched"
+    - "It throws because the `true` group is empty"
+  answer: 1
+  why: "`partitioningBy` always returns both `true`/`false` keys, even for an empty group. `groupingBy(x -> bool)` only has keys for groups that actually have elements."
 ---
 
 ## Short answer

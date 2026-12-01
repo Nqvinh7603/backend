@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [explain, query-execution]
 posts: [sql-chay-the-nao-va-execution-plan, database-phan-3]
 related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-query-investigation-sql]
+quiz:
+  question: "Bạn chạy `EXPLAIN ANALYZE DELETE FROM orders WHERE created_at < '2020-01-01'` trên production. Chuyện gì xảy ra?"
+  options:
+    - "Chỉ in plan ước lượng, không dòng nào bị xoá"
+    - "In plan kèm thời gian thực tế, rồi tự rollback để an toàn"
+    - "DELETE chạy thật và xoá dòng, trừ khi tự bọc `BEGIN` ... `ROLLBACK`"
+    - "Báo lỗi, vì `EXPLAIN ANALYZE` chỉ dùng được với `SELECT`"
+  answer: 2
+  why: "`EXPLAIN ANALYZE` chạy thật câu lệnh để đo, nên DELETE xoá thật và không tự rollback. Muốn đo an toàn thì `BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;`; chỉ `EXPLAIN` thường mới không chạy câu lệnh."
 ---
 
 ## Trả lời ngắn

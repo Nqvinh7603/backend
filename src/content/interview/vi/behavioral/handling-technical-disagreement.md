@@ -7,6 +7,15 @@ subtopic: people
 tags: [disagreement, communication, trade-off]
 posts: [code-review-bat-dong-va-review-mau, mentoring-cho-senior-engineer, phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
 related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadline-pressure-estimate-communication, trade-off-analysis-like-senior]
+quiz:
+  question: "Team đã chốt phương án mà bạn phản đối. Disagree and commit nghĩa là bạn làm gì?"
+  options:
+    - "Làm hết sức theo quyết định; có dữ liệu mới thì mở lại"
+    - "Làm theo, nhưng âm thầm giữ phương án của mình làm dự phòng"
+    - "Tiếp tục phản đối trong mọi PR có liên quan"
+    - "Im lặng đồng ý ngay từ đầu để tránh xung đột"
+  answer: 0
+  why: "Phản đối rõ trước khi chốt, đã chốt thì làm hết sức, chỉ mở lại khi có dữ liệu mới. Im lặng từ đầu bỏ mất phần disagree; cãi tiếp sau khi chốt bỏ mất phần commit."
 ---
 
 ## Trả lời ngắn

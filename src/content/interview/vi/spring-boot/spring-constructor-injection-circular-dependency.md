@@ -7,6 +7,15 @@ subtopic: ioc-beans
 tags: [di, constructor-injection, circular-dependency]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-primary, spring-bean-lifecycle-beanpostprocessor]
+quiz:
+  question: "`A` nhận `B` qua constructor và `B` nhận `A` qua constructor, chạy Spring Boot 3. Chuyện gì xảy ra?"
+  options:
+    - "Khởi động lỗi: không bean nào tạo được trước, vòng tròn bị báo ngay"
+    - "Spring tự tạo proxy sớm để gỡ vòng tròn, app chạy bình thường"
+    - "App chạy được nhưng một trong hai field là `null`"
+    - "Chỉ lỗi khi lần đầu gọi method của `A`"
+  answer: 0
+  why: "Qua constructor, mỗi bean cần bean kia tạo xong trước nên lỗi ngay lúc khởi động. Early reference chỉ gỡ được vòng tròn field/setter, và từ Boot 2.6 cách đó cũng bị cấm mặc định."
 ---
 
 ## Trả lời ngắn

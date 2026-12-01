@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks, servlet-filter-vs-handlerinterceptor]
+quiz:
+  question: "JWT hết hạn bị filter bảo mật từ chối, nhưng `@RestControllerAdvice` xử lý `JwtException` không bao giờ chạy. Vì sao?"
+  options:
+    - "Advice thiếu `@Order` ưu tiên cao nhất"
+    - "Advice chỉ bắt được checked exception"
+    - "Lỗi xảy ra trong filter, trước `DispatcherServlet`, nên MVC không thấy"
+    - "Spring Security biến mọi exception thành 500"
+  answer: 2
+  why: "Filter bảo mật chạy trước `DispatcherServlet`, nên exception chưa tới Spring MVC. Trả 401/403 qua `AuthenticationEntryPoint` và `AccessDeniedHandler`."
 ---
 
 ## Trả lời ngắn

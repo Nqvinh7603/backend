@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-migration-during-rolling-deploy]
+quiz:
+  question: "You run `ALTER TABLE orders ADD COLUMN` (online) while a report transaction has been reading `orders` for 10 minutes. What happens?"
+  options:
+    - "Nothing; online DDL needs no lock, so it runs alongside as usual"
+    - "The ALTER waits for the lock, and every new query on `orders` queues behind it: the table stalls"
+    - "The ALTER kills the report transaction at once to take the lock"
+    - "Only writes are blocked; new reads keep running normally"
+  answer: 1
+  why: "Online DDL still needs a brief exclusive lock, so it waits for the long transaction; while it waits, even new reads queue behind it. Guard with a short `lock_timeout` and retries."
 ---
 
 ## Short answer

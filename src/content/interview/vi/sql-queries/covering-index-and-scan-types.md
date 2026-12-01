@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, covering-index, explain]
 posts: [database-phan-3, explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan]
 related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explain-vs-explain-analyze]
+quiz:
+  question: "PostgreSQL có index `(customer_id) INCLUDE (status)` trên `orders`. Câu nào có thể chạy Index Only Scan?"
+  options:
+    - "`SELECT status FROM orders WHERE customer_id = 7`"
+    - "`SELECT * FROM orders WHERE customer_id = 7`"
+    - "`SELECT total FROM orders WHERE customer_id = 7`"
+    - "`SELECT status FROM orders WHERE total > 100`"
+  answer: 0
+  why: "Index Only Scan cần index chứa đủ mọi cột câu lệnh dùng; ở đây `customer_id` và `status` đều có. `SELECT *` hay cột `total` buộc phải đọc bảng, nên phá covering."
 ---
 
 ## Trả lời ngắn

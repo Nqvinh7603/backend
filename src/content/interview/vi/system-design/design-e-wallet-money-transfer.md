@@ -7,6 +7,15 @@ subtopic: classic-designs
 tags: [classic-design, e-wallet, transaction, idempotency]
 posts: [du-an-miniwallet-vi-dien-tu]
 related: [prioritize-nfr-wallet-vs-social-network, pet-project-end-to-end-wallet, booking-system-data-model, double-entry-ledger-design]
+quiz:
+  question: "Hai lệnh A→B và B→A chạy cùng lúc, mỗi lệnh khoá tài khoản gửi trước. Làm sao tránh deadlock mà vẫn giữ một transaction ACID?"
+  options:
+    - "Luôn khoá hai tài khoản theo thứ tự id tăng dần"
+    - "Bỏ khoá, cộng trừ số dư bằng `double` cho nhanh"
+    - "Khoá tài khoản nhận trước rồi mới khoá tài khoản gửi"
+    - "Retry vô hạn mỗi khi DB báo deadlock là đủ"
+  answer: 0
+  why: "Khoá theo thứ tự id thì cả hai lệnh cùng khoá tài khoản nhỏ hơn trước, nên không thể chờ vòng tròn. Khoá tài khoản nhận trước vẫn là một thứ tự theo vai trò, nên A→B và B→A vẫn ngược nhau."
 ---
 
 ## Trả lời ngắn

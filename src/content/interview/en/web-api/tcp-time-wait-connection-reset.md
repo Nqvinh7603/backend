@@ -7,6 +7,15 @@ subtopic: failure-handling
 tags: [tcp, networking, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-failover, l4-vs-l7-load-balancer]
+quiz:
+  question: "A service opens and closes a new HTTP connection per request to the same target, then hits `Cannot assign requested address`. What is the right fix?"
+  options:
+    - "Enable `tcp_tw_recycle` to clear TIME_WAIT faster"
+    - "Lower the kernel's TIME_WAIT duration to 1 second"
+    - "Raise Tomcat `maxThreads` on the target service"
+    - "Reuse connections with a pool or keep-alive"
+  answer: 3
+  why: "Each actively closed connection leaves a TIME_WAIT holding an ephemeral port for 60 seconds, so constant open-close exhausts ports. Reusing connections fixes the root cause; `tcp_tw_recycle` was removed from Linux."
 ---
 
 ## Short answer

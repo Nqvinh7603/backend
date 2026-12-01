@@ -7,6 +7,15 @@ subtopic: domain-cases
 tags: [booking, concurrency, data-modeling]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
+quiz:
+  question: "Each room-night is one row. Two guests book the same room for the night of Dec 20. What reliably prevents a double booking?"
+  options:
+    - "`SELECT` availability in Java, insert the booking if free"
+    - "Filter free rooms in Elasticsearch, then create the booking"
+    - "One conditional `UPDATE` on `status = 'OPEN'`; if 0 rows change, roll back"
+    - "Cache room status in app memory and check it there"
+  answer: 2
+  why: "A conditional `UPDATE` checks and claims in one atomic DB step; the second guest updates 0 rows. Checking in Java or ES leaves a race window, and ES is only a copy for filtering."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [spring, transactional, aop]
 posts: [orm-va-jpa-phan-2, ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor]
 related: [transactional-propagation-requires-new-nested, lost-update-write-skew-serializable, long-transaction-harm-idle-in-transaction]
+quiz:
+  question: "Default settings: a `@Transactional` method writes 2 rows, then throws an `IOException` (a checked exception). What happens to those rows?"
+  options:
+    - "Rolled back, because every exception triggers rollback"
+    - "Committed, because by default only `RuntimeException` and `Error` roll back"
+    - "Rolled back, but only if the method is `public`"
+    - "The transaction hangs until its timeout, then rolls back"
+  answer: 1
+  why: "By default Spring rolls back only on unchecked exceptions (`RuntimeException`, `Error`); a checked exception still commits unless you declare `rollbackFor = Exception.class`."
 ---
 
 ## Short answer

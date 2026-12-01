@@ -7,6 +7,15 @@ subtopic: solid
 tags: [solid, dip, dependency-injection, spring]
 posts: [solid-voi-vi-du-java, kien-truc-layered-hexagonal-clean]
 related: [open-closed-principle, hexagonal-ports-and-adapters, solid-principles-overview]
+quiz:
+  question: "`OrderService` receives `MySqlOrderDao` (a concrete class) via its constructor. Which statement is right?"
+  options:
+    - "It follows DIP, because the dependency is injected from outside"
+    - "It violates DI, because it does not use `@Autowired` on a field"
+    - "It follows DIP, because the Spring container manages both beans"
+    - "DI without DIP: business code depends on a concrete infrastructure class"
+  answer: 3
+  why: "DI is the technique of injecting dependencies; DIP requires business code to depend on an abstraction it owns. Injecting `MySqlOrderDao` directly is DI without DIP."
 ---
 
 ## Short answer

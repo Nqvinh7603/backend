@@ -7,6 +7,15 @@ subtopic: kafka-core
 tags: [kafka, performance, zero-copy]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-high-watermark-durability]
+quiz:
+  question: "A team enables TLS between consumers and brokers and sees broker CPU rise on reads. What is the reason tied to Kafka's design?"
+  options:
+    - "TLS disables the page cache so every read hits disk"
+    - "TLS forces Kafka into random writes instead of appends"
+    - "TLS breaks end-to-end batch compression"
+    - "Zero-copy `sendfile` is lost, since data must be encrypted before sending"
+  answer: 3
+  why: "Zero-copy pushes data straight from page cache to the socket; with TLS the data must be read up to be encrypted, so it no longer applies. Sequential writes, page cache and batch compression are unchanged."
 ---
 
 ## Short answer

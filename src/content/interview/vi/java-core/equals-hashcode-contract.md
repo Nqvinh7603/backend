@@ -7,6 +7,15 @@ subtopic: strings-equality
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]
 related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-money-floating-point, jpa-entity-equals-hashcode]
+quiz:
+  question: "`Point` override `equals` nhưng quên `hashCode`. `set.add(new Point(1, 2))` rồi `set.contains(new Point(1, 2))` với `HashSet` thường ra gì?"
+  options:
+    - "`true`, vì `HashSet` chỉ dùng `equals` để so phần tử"
+    - "Lỗi biên dịch vì override `equals` mà thiếu `hashCode`"
+    - "`false`: hash khác nên tìm sai bucket, `equals` không được gọi tới"
+    - "Ném `IllegalStateException` ngay lúc `add`"
+  answer: 2
+  why: "`HashSet` chọn bucket theo `hashCode` trước rồi mới gọi `equals`. Hai object bằng nhau nhưng hash mặc định khác nhau thì rơi vào bucket khác, nên tìm không ra."
 ---
 
 ## Trả lời ngắn

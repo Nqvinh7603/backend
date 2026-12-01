@@ -7,6 +7,15 @@ subtopic: types-operators
 tags: [control-flow, loops]
 posts: [java-co-ban-phan-2]
 related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
+quiz:
+  question: "`try { System.exit(0); } finally { cleanup(); }`: does `cleanup()` run?"
+  options:
+    - "No: `System.exit` stops the whole JVM, so `finally` does not run"
+    - "Yes, because `finally` always runs, whatever happens in `try`"
+    - "Yes, but only when the exit code is non-zero"
+    - "Compile error: code after `exit` is unreachable"
+  answer: 0
+  why: "`System.exit` halts the JVM at once, skipping `finally` and the service's graceful shutdown. `break`/`return` still run `finally`."
 ---
 
 ## Short answer

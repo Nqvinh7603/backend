@@ -7,6 +7,15 @@ subtopic: sql-basics
 tags: [sql-basics, ddl]
 posts: [database, bai-tap-sql-e-learning]
 related: [primary-key-vs-unique-key, database-constraints-vs-app-validation]
+quiz:
+  question: "You need to wipe all data from a log table, keep the table structure, as fast as possible. Which command fits, and which group is it in?"
+  options:
+    - "`TRUNCATE`, a DDL command"
+    - "`TRUNCATE`, a DML command"
+    - "`DELETE` without `WHERE`, a DDL command"
+    - "`DROP TABLE`, a DDL command"
+  answer: 0
+  why: "`TRUNCATE` wipes the data but keeps the table, is fast because it does not delete row by row, and is classed as DDL. `DELETE` is DML and deletes row by row, so it is slow; `DROP` removes the table itself."
 ---
 
 ## Short answer

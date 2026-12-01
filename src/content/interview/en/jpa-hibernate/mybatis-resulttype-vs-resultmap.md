@@ -7,6 +7,15 @@ subtopic: mybatis
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]
 related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, jpa-vs-hibernate-vs-jdbc-mybatis]
+quiz:
+  question: "A JOIN query returns each order with many items; you want an `Order` with a `List<Item>`. What do you use?"
+  options:
+    - "`resultType` of `Order`; MyBatis groups rows by column name"
+    - "A `resultMap` with `<id>` and a `<collection>` for items"
+    - "`resultType` with `map-underscore-to-camel-case` enabled"
+    - "Two nested `resultType`s via `<include>`"
+  answer: 1
+  why: "`resultType` only maps flat rows by column name and cannot build a collection. A `resultMap` with `<collection>` builds the list, and `<id>` tells MyBatis which rows belong to the same `Order`."
 ---
 
 ## Short answer

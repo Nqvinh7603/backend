@@ -7,6 +7,15 @@ subtopic: time-data
 tags: [date-time, jackson, api]
 posts: [luu-ngay-gio-trong-database-va-json]
 related: [timestamp-vs-datetime-timestamptz, future-appointments-timezone-recurring]
+quiz:
+  question: "A Spring Boot API returns `LocalDate` as `[2023,10,1]` instead of the string `2023-10-01`. What is the most common cause?"
+  options:
+    - "The database stores the date column as an array of numbers"
+    - "Someone did `new ObjectMapper()`, losing Spring Boot's Jackson configuration"
+    - "`LocalDate` cannot be serialized as an ISO 8601 string"
+    - "Missing `@JsonFormat`, since Spring Boot writes dates as arrays by default"
+  answer: 1
+  why: "Spring Boot's `ObjectMapper` disables writing dates as timestamps, so you get ISO strings. A hand-made `ObjectMapper` drops that config; no per-field `@JsonFormat` is needed."
 ---
 
 ## Short answer

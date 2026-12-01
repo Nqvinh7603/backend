@@ -7,6 +7,15 @@ subtopic: web-mvc
 tags: [spring-mvc, dispatcherservlet, request-flow]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-controller-vs-restcontroller, servlet-filter-vs-handlerinterceptor, spring-restcontrolleradvice-exception-handling]
+quiz:
+  question: "Bạn muốn thêm interceptor và converter cho app Spring Boot. Thêm `@EnableWebMvc` vào một class config thì có vấn đề gì?"
+  options:
+    - "Không vấn đề gì: đó là cách chuẩn để tuỳ biến MVC"
+    - "Interceptor sẽ chạy trước filter thay vì sau"
+    - "Mọi controller chuyển sang trả view thay vì JSON"
+    - "Nó tắt auto-config MVC của Boot; chỉ nên implement `WebMvcConfigurer`"
+  answer: 3
+  why: "`@EnableWebMvc` nạp cấu hình MVC thủ công nên `WebMvcAutoConfiguration` lùi lại, mất các mặc định như static resource, converter. Implement `WebMvcConfigurer` thì thêm vào mà vẫn giữ mặc định."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: oop-basics
 tags: [oop, inheritance, polymorphism]
 posts: [ke-thua-dong-goi-va-da-hinh]
 related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abstract-class-vs-interface]
+quiz:
+  question: "Class `Account` có field `private balance` cùng `getBalance()` và `setBalance()` public. Về đóng gói, nhận xét nào đúng?"
+  options:
+    - "Đóng gói tốt, vì field đã là `private`"
+    - "Đóng gói tốt, vì mọi truy cập đều đi qua method"
+    - "Đóng gói chỉ cần khi class có lớp con kế thừa"
+    - "Đóng gói yếu: ai cũng set số dư tuỳ ý, nên lộ hành vi như `deposit()`"
+  answer: 3
+  why: "Đóng gói là giấu state và chỉ lộ hành vi giữ được quy tắc, không phải getter/setter cho mọi field. `setBalance` public cho phép bỏ qua mọi kiểm tra."
 ---
 
 ## Trả lời ngắn

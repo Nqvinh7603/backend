@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [rest, http, dto]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring]
 related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "User có `nickname` đang là `Vin`. Client gửi PATCH dạng JSON Merge Patch, body chỉ có field `name`. `nickname` sẽ thế nào?"
+  options:
+    - "Giữ nguyên: field vắng mặt là không đổi, chỉ gửi `null` mới là xoá"
+    - "Bị xoá thành `null` vì không có trong body"
+    - "Request bị `400` vì thiếu field bắt buộc `nickname`"
+    - "Về giá trị mặc định, vì PATCH thay toàn bộ tài nguyên"
+  answer: 0
+  why: "PATCH chỉ đổi phần được gửi; Merge Patch phân biệt vắng mặt (không đổi) với `null` (xoá). Thay toàn bộ và coi field thiếu là xoá là ngữ nghĩa của PUT."
 ---
 
 ## Trả lời ngắn

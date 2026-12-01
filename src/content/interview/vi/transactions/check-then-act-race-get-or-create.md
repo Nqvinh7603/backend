@@ -7,6 +7,15 @@ subtopic: concurrency-control
 tags: [race-condition, unique-constraint, upsert]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, transaction-isolation-locking, xu-ly-loi-spring-boot]
 related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, lost-update-write-skew-serializable]
+quiz:
+  question: "PostgreSQL: hai request cùng `SELECT` thấy email chưa có rồi `INSERT`, app chạy 3 instance. Cách nào chặn trùng chắc chắn?"
+  options:
+    - "Bọc SELECT rồi INSERT trong cùng một `@Transactional`"
+    - "Đánh dấu method tạo user là `synchronized`"
+    - "`SELECT ... FOR UPDATE` theo email trước khi INSERT"
+    - "Unique constraint trên email + upsert `ON CONFLICT DO NOTHING`"
+  answer: 3
+  why: "Unique constraint để database kiểm và ghi trong một thao tác nguyên tử, nên chỉ một bên thắng. Transaction không làm SELECT-rồi-INSERT thành nguyên tử, `FOR UPDATE` không có dòng nào để khoá, `synchronized` chỉ khoá trong một JVM."
 ---
 
 ## Trả lời ngắn

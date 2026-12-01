@@ -7,6 +7,15 @@ subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, spring-boot-property-precedence-configurationproperties, custom-spring-boot-starter-auto-configuration, spring-component-scan-base-package]
+quiz:
+  question: "You want to switch a Spring Boot web app from Tomcat to Jetty. What is the right way?"
+  options:
+    - "Add `@EnableJetty` to the main class"
+    - "Write a `@Bean` that builds a Jetty server and keep the starter"
+    - "Exclude `spring-boot-starter-tomcat` and add `spring-boot-starter-jetty`"
+    - "Set `server.type=jetty` in `application.yml`"
+  answer: 2
+  why: "A starter only brings libraries in; auto-config looks at the classpath to pick the server. Swap the starter and auto-config builds Jetty; no annotation or property selects the server."
 ---
 
 ## Short answer

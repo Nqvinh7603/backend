@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, producer, acks, idempotence]
 posts: [kafka-vi-sao-nhanh-va-ben, kafka-dual-write-exactly-once-va-thu-tu, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-isr-high-watermark-durability, kafka-offset-commit-strategies, kafka-transactions-exactly-once]
+quiz:
+  question: "Producer gửi record, broker ghi xong nhưng ACK mất trên mạng nên producer retry. Với `enable.idempotence=true`, chuyện gì xảy ra?"
+  options:
+    - "Record bị ghi hai lần, consumer phải tự lọc"
+    - "Producer báo lỗi và không gửi lại để tránh trùng"
+    - "Broker ghi bản mới rồi xoá bản cũ đi"
+    - "Broker thấy sequence đã có, bỏ bản trùng và vẫn ACK"
+  answer: 3
+  why: "Idempotent producer gắn producer id + sequence number cho mỗi batch, broker loại bản trùng khi retry. Bật mặc định từ Kafka 3.0; nó chống trùng do retry, không chống consumer xử lý lặp."
 ---
 
 ## Trả lời ngắn

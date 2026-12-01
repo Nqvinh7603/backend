@@ -7,6 +7,15 @@ subtopic: cache-basics
 tags: [cache, cache-layers, latency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache-control-etag, when-not-to-use-cache]
+quiz:
+  question: "Trang sản phẩm đọc giá qua Redis để nhanh hơn và đỡ tải DB. Cái giá luôn phải trả khi thêm tầng cache này là gì?"
+  options:
+    - "Dữ liệu có thể cũ và phải lo invalidation"
+    - "DB phải chuyển sang chế độ chỉ đọc"
+    - "Mất dữ liệu gốc khi cache bị xoá"
+    - "Mọi lệnh ghi phải đi qua cache trước"
+  answer: 0
+  why: "Cache là bản sao tạm, DB vẫn là nguồn gốc nên mất cache không mất dữ liệu; cái giá là bản sao có thể cũ và phải invalidation. Ghi qua cache trước chỉ là một chiến lược (write-through), không bắt buộc."
 ---
 
 ## Trả lời ngắn

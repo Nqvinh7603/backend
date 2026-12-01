@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, isr, durability, replication]
 posts: [kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-producer-no-message-loss-config, why-kafka-is-fast, kafka-partition-count-sizing]
+quiz:
+  question: "Topic RF=3, `min.insync.replicas=2`, producer `acks=all`. Hai follower rớt khỏi ISR, chỉ còn leader. Lệnh ghi mới thế nào?"
+  options:
+    - "Thành công, leader ghi trước rồi replica bắt kịp sau"
+    - "Bị từ chối với lỗi `NotEnoughReplicas`"
+    - "Thành công nhưng consumer không bao giờ đọc được"
+    - "Kafka tự bật unclean election để có thêm replica"
+  answer: 1
+  why: "Với `acks=all`, leader chỉ nhận ghi khi ISR còn ít nhất `min.insync.replicas` bản; chỉ còn 1 nên producer nhận `NotEnoughReplicas`. Đó là đánh đổi sẵn sàng lấy độ bền."
 ---
 
 ## Trả lời ngắn

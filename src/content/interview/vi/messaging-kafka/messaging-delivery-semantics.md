@@ -7,6 +7,15 @@ subtopic: messaging-basics
 tags: [delivery-semantics, reliability]
 posts: [message-broker-va-cach-chon]
 related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-transactions-exactly-once]
+quiz:
+  question: "Consumer commit offset trước rồi mới xử lý, và process crash giữa lúc xử lý. Đây là ngữ nghĩa nào và hậu quả là gì?"
+  options:
+    - "At-least-once: message bị xử lý lặp"
+    - "At-most-once: message đó bị mất"
+    - "Exactly-once: Kafka giao lại đúng một lần"
+    - "At-most-once: message bị xử lý lặp"
+  answer: 1
+  why: "Commit trước rồi xử lý là at-most-once: offset đã qua nên sau crash không ai xử lý lại. Xử lý trước rồi commit mới là at-least-once, crash thì lặp."
 ---
 
 ## Trả lời ngắn

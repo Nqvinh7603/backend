@@ -7,6 +7,15 @@ subtopic: thread-pools
 tags: [thread-pool, performance, capacity]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread]
 related: [executorservice-thread-pool-basics, java-virtual-threads, process-vs-thread-java]
+quiz:
+  question: "An endpoint gets 200 req/s, each request holds a DB connection for about 50 ms, and Hikari has 10 connections. What if you raise the thread pool from 15 to 100?"
+  options:
+    - "Throughput rises almost 7x because more threads work in parallel"
+    - "Latency drops because work is split across threads, each doing less"
+    - "Little changes: thread 11 onwards just waits for a connection"
+    - "CPU hits 100% because threads waiting on I/O still burn CPU"
+  answer: 2
+  why: "By Little's Law only about 200 × 0.05 = 10 threads are busy, and the DB has just 10 connections, so extra threads only queue for the pool. Size the pool by the resource behind it."
 ---
 
 ## Short answer

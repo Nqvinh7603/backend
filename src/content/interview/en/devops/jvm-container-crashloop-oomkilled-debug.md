@@ -7,6 +7,15 @@ subtopic: kubernetes
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
 related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices, jvm-rss-vs-xmx-kubernetes-memory]
+quiz:
+  question: "A Spring Boot pod restarts; `kubectl describe pod` shows Last State: OOMKilled, exit 137, but the logs have no `OutOfMemoryError`. Which explanation is right?"
+  options:
+    - "Logs were lost; the JVM always prints `OutOfMemoryError` before OOMKilled"
+    - "The liveness probe failed, so the kubelet killed it with exit 137"
+    - "The cgroup killed it when RSS exceeded the limit; the JVM could not log"
+    - "The Java heap filled up, so the JVM exited by itself with code 137"
+  answer: 2
+  why: "OOMKilled means the kernel/cgroup killed it from outside when RSS (heap plus off-heap) exceeded the limit, so the JVM never throws `OutOfMemoryError`. A liveness failure sends SIGTERM first, gives 143 on a clean exit, and is not labeled OOMKilled."
 ---
 
 ## Short answer

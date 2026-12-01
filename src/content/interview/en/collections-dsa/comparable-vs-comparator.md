@@ -7,6 +7,15 @@ subtopic: sorting-comparing
 tags: [collections, sorting, comparator]
 posts: [treemap-comparator-va-iterator]
 related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-sort-vs-quicksort]
+quiz:
+  question: "You must sort `User` by name on one screen and by creation date on another; `User` lives in a library you cannot change. What do you use?"
+  options:
+    - "Make `User` implement `Comparable` twice with two types"
+    - "Two `Comparator`s, e.g. `Comparator.comparing(User::name)`"
+    - "Override `User.equals` so `sort` knows the order"
+    - "Add a `Comparable` to `User` with a static flag picking the key"
+  answer: 1
+  why: "A `Comparator` lives outside the class and you can have as many as you like, which suits classes you cannot edit or need several orders. `Comparable` gives one natural order and requires changing the class."
 ---
 
 ## Short answer

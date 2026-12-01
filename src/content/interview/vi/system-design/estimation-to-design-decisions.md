@@ -7,6 +7,15 @@ subtopic: estimation
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, design-url-shortener]
+quiz:
+  question: "Ước lượng ra 30K QPS đọc, và cache đạt hit rate ~95%. DB thật sự phải chịu khoảng bao nhiêu QPS đọc?"
+  options:
+    - "30K QPS, vì cache không làm giảm tải đọc"
+    - "Khoảng 28,5K QPS"
+    - "Khoảng 15K QPS"
+    - "Khoảng 1,5K QPS"
+  answer: 3
+  why: "Chỉ phần miss đi xuống DB: 5% × 30K = 1,5K QPS, vừa sức một DB có read replica. Nhầm 95% là phần đi xuống DB sẽ ra 28,5K và dẫn tới shard không cần thiết."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: spring-transactional
 tags: [long-transaction, autocommit, connection-pool]
 posts: [transaction-gay-hai-va-cach-tim, transaction-ben-trong-mvcc-undo-log, orm-va-jpa]
 related: [mvcc-read-view-innodb-postgresql, long-transaction-incident-timeouts, transactional-propagation-requires-new-nested]
+quiz:
+  question: "Pool 10 connection, mỗi transaction giữ connection 1 giây vì gọi HTTP bên trong. Service xử lý tối đa cỡ bao nhiêu request/giây?"
+  options:
+    - "Khoảng 1.000, vì DB chạy câu SQL chỉ vài ms"
+    - "Khoảng 10, vì connection bị giữ suốt 1 giây"
+    - "Khoảng 100, nếu chuyển sang virtual thread"
+    - "Không giới hạn, connection rảnh trong lúc chờ HTTP"
+  answer: 1
+  why: "Throughput ≈ số connection / thời gian giữ = 10 / 1 giây. Trong lúc gọi HTTP, connection vẫn bị transaction giữ, nên SQL nhanh hay virtual thread đều không giúp; hãy đưa I/O ra ngoài transaction."
 ---
 
 ## Trả lời ngắn

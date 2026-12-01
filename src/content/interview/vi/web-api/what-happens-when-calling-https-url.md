@@ -7,6 +7,15 @@ subtopic: http-network
 tags: [http, dns, tcp, tls]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, web-va-rest-api]
 related: [http-vs-https-tls-handshake, tcp-time-wait-connection-reset, timeout-budget-sync-service-calls]
+quiz:
+  question: "Request thứ hai tới cùng `https://api.example.com` dùng lại connection từ pool keep-alive. Những bước nào được bỏ qua?"
+  options:
+    - "DNS, TCP handshake và TLS handshake; chỉ còn gửi HTTP request"
+    - "Chỉ DNS; TCP và TLS handshake vẫn làm lại mỗi request"
+    - "Chỉ TLS; DNS và TCP handshake vẫn làm lại mỗi request"
+    - "Không bước nào, HTTPS bắt buộc handshake lại mỗi request"
+  answer: 0
+  why: "Connection trong pool đã qua DNS, TCP và TLS, nên request sau chỉ tốn khoảng 1 RTT cho HTTP. Đó là lý do pool và keep-alive giảm latency rõ rệt so với mở kết nối mới."
 ---
 
 ## Trả lời ngắn

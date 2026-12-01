@@ -7,6 +7,15 @@ subtopic: connection-pool
 tags: [connection-pool, hikaricp, pgbouncer, capacity]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaustion]
+quiz:
+  question: "Service nhận 200 request/giây, mỗi request giữ connection khoảng 20 ms. Theo Little's Law cần cỡ bao nhiêu connection?"
+  options:
+    - "Khoảng 200, mỗi request trong giây đó một connection"
+    - "Khoảng 4, cộng thêm một ít biên cho p99"
+    - "Khoảng 20, bằng thời gian giữ tính theo ms"
+    - "Khoảng 400, gấp đôi throughput để chịu đỉnh"
+  answer: 1
+  why: "Connection cần ≈ throughput × thời gian giữ = 200 × 0,02 giây = 4, cộng biên p99. Lấy số request/giây làm kích thước pool là nhầm: mỗi connection phục vụ nhiều request nối tiếp trong một giây."
 ---
 
 ## Trả lời ngắn

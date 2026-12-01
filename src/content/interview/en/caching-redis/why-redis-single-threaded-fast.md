@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, performance, threading]
 posts: [redis-ben-trong-vi-sao-nhanh, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]
+quiz:
+  question: "Redis runs commands on one thread. App code does `GET stock`, subtracts 1 in Java, then `SET stock`. Is there a race condition?"
+  options:
+    - "No, since Redis is single-threaded every operation is sequential"
+    - "Yes, because another client's command can slip in between `GET` and `SET`"
+    - "No, since Redis 6 I/O threads lock the key being read"
+    - "Yes, because the two commands can run in parallel on two threads"
+  answer: 1
+  why: "Each command is atomic, but read, compute in the app, then write is two commands, so others can interleave. Commands still run one at a time on one thread; use `DECR`, Lua or `WATCH`/`MULTI`."
 ---
 
 ## Short answer

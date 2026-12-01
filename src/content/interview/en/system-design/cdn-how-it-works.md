@@ -7,6 +7,15 @@ subtopic: building-blocks
 tags: [cdn, edge, caching]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overload-protection-traffic-spike]
+quiz:
+  question: "The `/account` page returns each user's private data and goes through a CDN. Which `Cache-Control` header fits?"
+  options:
+    - "`private` or `no-store`, so the CDN never keeps personal responses"
+    - "`public, max-age=31536000, immutable` to offload the origin most"
+    - "`public, max-age=60`, since a short TTL makes leaks harmless"
+    - "No header, the CDN figures out which pages are personal"
+  answer: 0
+  why: "A CDN cache is shared by everyone, so a cached personal response shows one user's data to another, even for 60 seconds. A one-year `immutable` is only for files with a hash in the name."
 ---
 
 ## Short answer

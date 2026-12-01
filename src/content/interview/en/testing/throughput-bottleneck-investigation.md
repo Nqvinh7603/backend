@@ -7,6 +7,15 @@ subtopic: performance-tests
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]
 related: [load-stress-soak-test-types, p99-latency-vs-average]
+quiz:
+  question: "Throughput is stuck at 800 req/s, latency 50 ms, CPU 40%; each request holds one DB connection for its whole duration, and the pool has 40. What is the sound conclusion?"
+  options:
+    - "CPU has headroom, so more server threads will raise throughput"
+    - "800 × 0.05 = 40 concurrent requests = DB pool size: the pool is the limit"
+    - "The load generator is too strong, so these numbers cannot be trusted"
+    - "50 ms latency is too high, so the service needs more CPU cores"
+  answer: 1
+  why: "By Little's Law, concurrent requests = 800 × 0.05 s = 40, matching the pool size, so requests are queuing for a connection. Low CPU means waiting, not computing; more threads only lengthen the queue."
 ---
 
 ## Short answer

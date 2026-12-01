@@ -7,6 +7,15 @@ subtopic: testing-llm
 tags: [llm-evaluation, golden-set, testing, llm-as-judge]
 posts: [danh-gia-output-llm]
 related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-model-alias, llm-call-what-to-measure]
+quiz:
+  question: "You changed the prompt of an LLM summarization feature. What merge gate makes sense?"
+  options:
+    - "`assertEquals` the output against one fixed reference summary"
+    - "Require 100% on the golden set before merging"
+    - "Compare the golden-set pass rate with the live version; no drop allowed"
+    - "Only unit tests with a mocked model, since LLM output cannot be tested"
+  answer: 2
+  why: "Free-form output is measured as a pass rate on a golden set, and the gate compares against the live version rather than demanding 100%. Unit tests with a mocked model only cover the code around the LLM, not the prompt's behavior."
 ---
 
 ## Short answer

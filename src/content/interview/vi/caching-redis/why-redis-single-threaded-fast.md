@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, performance, threading]
 posts: [redis-ben-trong-vi-sao-nhanh, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]
+quiz:
+  question: "Redis chạy lệnh trên một luồng. Code app làm `GET stock`, trừ 1 trong Java, rồi `SET stock`. Có race condition không?"
+  options:
+    - "Không, vì Redis đơn luồng nên mọi thao tác đều tuần tự"
+    - "Có, vì lệnh của client khác chen vào được giữa `GET` và `SET`"
+    - "Không, vì từ Redis 6 I/O threads tự khoá key đang đọc"
+    - "Có, vì hai lệnh có thể chạy song song trên hai luồng"
+  answer: 1
+  why: "Mỗi lệnh atomic, nhưng đọc, tính ở app rồi ghi là hai lệnh nên lệnh khác xen vào được. Lệnh vẫn chạy tuần tự trên một luồng; dùng `DECR`, Lua hoặc `WATCH`/`MULTI`."
 ---
 
 ## Trả lời ngắn

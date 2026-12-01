@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-migration-during-rolling-deploy]
+quiz:
+  question: "Chạy `ALTER TABLE orders ADD COLUMN` (online) trong lúc một transaction báo cáo đang đọc `orders` 10 phút. Chuyện gì xảy ra?"
+  options:
+    - "Không sao, DDL online không cần khoá nên chạy song song bình thường"
+    - "ALTER chờ khoá, và mọi truy vấn mới trên `orders` xếp hàng sau nó: bảng đứng"
+    - "ALTER huỷ ngay transaction báo cáo để lấy khoá"
+    - "Chỉ lệnh ghi bị chặn, các truy vấn đọc mới vẫn chạy bình thường"
+  answer: 1
+  why: "DDL online vẫn cần khoá độc quyền trong chốc lát, nên phải chờ transaction dài; trong lúc chờ, cả truy vấn đọc mới cũng xếp hàng sau nó. Phòng bằng `lock_timeout` ngắn và thử lại."
 ---
 
 ## Trả lời ngắn

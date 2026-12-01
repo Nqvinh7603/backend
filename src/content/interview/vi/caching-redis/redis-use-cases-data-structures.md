@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, data-structures]
 posts: [redis-cau-truc-du-lieu-thuc-te, redis-ben-trong-vi-sao-nhanh]
 related: [why-redis-single-threaded-fast, redis-queue-streams-vs-kafka, redis-counters-at-scale]
+quiz:
+  question: "Cần leaderboard 10 triệu người chơi, điểm cập nhật liên tục và phải lấy được thứ hạng của một người. Kiểu dữ liệu nào hợp nhất?"
+  options:
+    - "List, sort lại sau mỗi lần cập nhật điểm"
+    - "Sorted set, với `ZADD` và `ZREVRANK`"
+    - "Hash, mỗi field là điểm của một người"
+    - "Set, vì mỗi người chơi chỉ xuất hiện một lần"
+  answer: 1
+  why: "Sorted set là skiplist + hashtable nên cập nhật điểm và lấy hạng đều O(log N) trên server. Hash và Set không có thứ tự, còn List phải sort lại cả danh sách."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: service-to-service
 tags: [mtls, service-to-service, zero-trust, spiffe]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, ma-hoa-hash-va-chu-ky-so]
 related: [http-vs-https-tls-handshake, oauth2-vs-oidc-authorization-code-pkce, authentication-vs-authorization-401-403]
+quiz:
+  question: "Service `order` gọi `payment` trong mạng nội bộ; đội phân vân giữa API key và mTLS. Điểm mạnh cốt lõi của mTLS là gì?"
+  options:
+    - "Mã hoá đường truyền, việc mà API key qua HTTPS không làm được"
+    - "Private key không rời máy, request không mang bí mật đi"
+    - "Không cần CA hay quy trình cấp certificate"
+    - "Xác định danh tính theo IP nguồn của pod"
+  answer: 1
+  why: "API key là bí mật gửi kèm mỗi request, lộ ở log hay proxy là bị dùng lại; mTLS chứng minh bằng private key không bao giờ gửi đi. Đổi lại cần PKI để cấp và xoay certificate; danh tính theo workload, không theo IP."
 ---
 
 ## Trả lời ngắn

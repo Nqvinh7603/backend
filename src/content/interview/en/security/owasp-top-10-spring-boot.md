@@ -7,6 +7,15 @@ subtopic: web-attacks
 tags: [owasp, ssrf, spring-boot]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]
+quiz:
+  question: "A Spring Boot app exposes `/actuator/env` and `/actuator/heapdump` to the internet. What is the right fix?"
+  options:
+    - "Leave it, Actuator masks every sensitive value by default"
+    - "Change the base path to `/manage` so it is harder to guess"
+    - "Block only `heapdump`, since `env` is just configuration"
+    - "Expose only `health`, `info`; keep the rest behind auth or an internal port"
+  answer: 3
+  why: "A heap dump contains secrets and tokens from memory, and `env` leaks configuration: this is Security Misconfiguration. Changing the path is only obscurity; expose just `health` and `info`."
 ---
 
 ## Short answer

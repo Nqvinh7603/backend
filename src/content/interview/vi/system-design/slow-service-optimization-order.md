@@ -7,6 +7,15 @@ subtopic: scale-reliability
 tags: [performance, problem-solving, caching]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-protection-traffic-spike]
+quiz:
+  question: "Service chậm mỗi sáng 9 giờ, sếp bảo thêm Redis đi. Bước đầu tiên đúng là gì?"
+  options:
+    - "Thêm Redis ngay, vì cache luôn làm đọc nhanh hơn"
+    - "Đo p99 theo endpoint, trace, slow query để tìm nút thắt"
+    - "Tăng gấp đôi số instance trước giờ cao điểm"
+    - "Viết lại service bằng một ngôn ngữ nhanh hơn"
+  answer: 1
+  why: "Đo trước, đoán sau: nếu thời gian nằm ở một query thiếu index hay chờ pool, Redis không giúp gì. Có baseline thì mới biết thay đổi nào thật sự có tác dụng."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: shared-state
 tags: [deadlock, lock, thread-dump]
 posts: [race-condition-volatile-deadlock]
 related: [synchronized-vs-reentrantlock, synchronized-how-it-works, thread-pool-sizing]
+quiz:
+  question: "Thread 1 locks `A` then waits for `B`; thread 2 locks `B` then waits for `A`. Which change removes this deadlock?"
+  options:
+    - "Mark both lock objects as `volatile`"
+    - "Add more threads so one is always free to take a lock"
+    - "Make every thread acquire the locks in one fixed order"
+    - "Switch to fair locks so long waiters get priority"
+  answer: 2
+  why: "A fixed lock order breaks the circular-wait condition, so the deadlock cannot happen. Fair locks only prevent starvation; the two threads still hold one lock each and wait forever."
 ---
 
 ## Short answer

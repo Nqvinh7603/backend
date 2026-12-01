@@ -7,6 +7,15 @@ subtopic: cache-failures
 tags: [invalidation, consistency]
 posts: [cache-aside-va-invalidation]
 related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies]
+quiz:
+  question: "Hai request cập nhật giá 100 → 120 rồi 120 → 130, mỗi request `SET` giá mới vào cache sau khi ghi DB. Rủi ro chính là gì?"
+  options:
+    - "Không có rủi ro, vì Redis đơn luồng nên `SET` là atomic"
+    - "Hai lệnh `SET` có thể đến sai thứ tự, cache giữ 120 tới hết TTL"
+    - "Redis từ chối `SET` thứ hai vì key đã tồn tại"
+    - "DB bị khoá lâu hơn vì phải chờ cache ghi xong"
+  answer: 1
+  why: "Mỗi `SET` atomic, nhưng thứ tự giữa hai writer thì không được bảo đảm, nên cache có thể lệch DB. Xoá key là idempotent: thứ tự nào cũng ra kết quả đúng, lần đọc sau nạp bản mới."
 ---
 
 ## Trả lời ngắn

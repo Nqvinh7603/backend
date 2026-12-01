@@ -7,6 +7,15 @@ subtopic: replication-ha
 tags: [replication, replica-lag]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr, partition-vs-sharding]
+quiz:
+  question: "User vừa đổi tên hiển thị, nhận thành công, nhưng trang hồ sơ (đọc từ replica) vẫn hiện tên cũ vài giây. Vì sao?"
+  options:
+    - "Primary chưa commit dù đã báo thành công cho user"
+    - "Replication lag: replica chưa phát lại kịp thay đổi từ primary"
+    - "Thiếu semi-sync; bật semi-sync thì đọc replica luôn thấy dữ liệu mới"
+    - "Query cache trên primary vẫn giữ bản cũ của dòng đó"
+  answer: 1
+  why: "Replica phát lại log sau primary một khoảng, trong lúc đó đọc replica thấy dữ liệu cũ. Semi-sync chỉ đảm bảo log đã tới replica, không đảm bảo đã áp dụng, nên không xoá lag đọc."
 ---
 
 ## Trả lời ngắn

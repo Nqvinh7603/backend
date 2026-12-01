@@ -7,6 +7,15 @@ subtopic: structural-behavioral-patterns
 tags: [strategy, behavioral-pattern, spring]
 posts: [design-pattern-qua-refactor]
 related: [open-closed-principle, template-method-vs-strategy, factory-method-vs-abstract-factory]
+quiz:
+  question: "The `ShippingFeeCalculator` strategy is a singleton bean with a `currentOrder` field set on every fee calculation. What is wrong?"
+  options:
+    - "Nothing; each strategy serves only one carrier"
+    - "The bean is shared across requests, so a strategy must be stateless"
+    - "It must become an enum, since strategies cannot have fields"
+    - "Spring fails at startup because the bean has state"
+  answer: 1
+  why: "A strategy is a singleton bean shared by all requests, so a per-request field gets overwritten between them. One strategy per carrier does not mean one request at a time."
 ---
 
 ## Short answer

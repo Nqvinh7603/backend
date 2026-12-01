@@ -7,6 +7,15 @@ subtopic: integration-tests
 tags: [testcontainers, integration-test, database]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-what-to-unit-test]
+quiz:
+  question: "Repository dùng `INSERT ... ON CONFLICT` và cột `jsonb` của PostgreSQL. Integration test nên chạy trên gì?"
+  options:
+    - "PostgreSQL cùng phiên bản production qua Testcontainers"
+    - "H2 ở chế độ tương thích PostgreSQL, vì chạy nhanh hơn"
+    - "Mock repository bằng Mockito, vì câu SQL không cần test"
+    - "H2 kèm `@Transactional` để rollback sau mỗi test"
+  answer: 0
+  why: "H2 là database khác: thiếu `jsonb`, khác dialect và lock, nên test xanh vẫn có thể hỏng trên production. Chế độ tương thích chỉ giả lập một phần cú pháp."
 ---
 
 ## Trả lời ngắn

@@ -7,6 +7,15 @@ subtopic: query-tuning
 tags: [explain, query-execution]
 posts: [sql-chay-the-nao-va-execution-plan, database-phan-3]
 related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-query-investigation-sql]
+quiz:
+  question: "You run `EXPLAIN ANALYZE DELETE FROM orders WHERE created_at < '2020-01-01'` on production. What happens?"
+  options:
+    - "It only prints the estimated plan; no rows are deleted"
+    - "It prints the plan with actual timings, then rolls back automatically for safety"
+    - "The DELETE really runs and removes rows, unless you wrap it in `BEGIN` ... `ROLLBACK`"
+    - "It errors, because `EXPLAIN ANALYZE` only works with `SELECT`"
+  answer: 2
+  why: "`EXPLAIN ANALYZE` actually executes the statement to measure it, so the DELETE really deletes and nothing rolls back on its own. To measure safely use `BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;`; only plain `EXPLAIN` does not run the statement."
 ---
 
 ## Short answer

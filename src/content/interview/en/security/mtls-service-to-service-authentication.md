@@ -7,6 +7,15 @@ subtopic: service-to-service
 tags: [mtls, service-to-service, zero-trust, spiffe]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, ma-hoa-hash-va-chu-ky-so]
 related: [http-vs-https-tls-handshake, oauth2-vs-oidc-authorization-code-pkce, authentication-vs-authorization-401-403]
+quiz:
+  question: "Service `order` calls `payment` on the internal network; the team is torn between an API key and mTLS. What is the core strength of mTLS?"
+  options:
+    - "Encrypting the transport, which an API key over HTTPS cannot do"
+    - "The private key never leaves the host, so requests carry no secret"
+    - "It needs no CA or certificate issuing process"
+    - "It identifies callers by the pod's source IP"
+  answer: 1
+  why: "An API key is a secret sent with every request, so leaking it in a log or proxy means reuse; mTLS proves identity with a private key that is never sent. The cost is PKI to issue and rotate certificates; identity is per workload, not per IP."
 ---
 
 ## Short answer

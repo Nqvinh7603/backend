@@ -7,6 +7,15 @@ subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]
 posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]
+quiz:
+  question: "A consumer reads Kafka, writes the DB, then sends to another topic inside one Kafka transaction. The transaction aborts after the DB write. What is true?"
+  options:
+    - "The DB rolls back too, since the Kafka transaction covers it"
+    - "Nothing repeats, since this is already exactly-once"
+    - "A `read_uncommitted` consumer does not see the aborted records"
+    - "The DB row stays, reprocessing repeats it, so it must be idempotent"
+  answer: 3
+  why: "A Kafka transaction only groups partition writes and the offset commit; the DB is outside and does not roll back. Exactly-once holds only when read-process-write stays inside Kafka; `read_uncommitted` still sees aborted records."
 ---
 
 ## Short answer

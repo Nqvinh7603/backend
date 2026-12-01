@@ -7,6 +7,15 @@ subtopic: partition-sharding
 tags: [sharding, partitioning, scaling]
 posts: [sharding-chon-shard-key-va-resharding, replication-primary-replica-va-tach-doc-ghi]
 related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashing-resharding, primary-replica-replication-lag]
+quiz:
+  question: "Primary đã bão hoà vì lượng ghi. Thêm replica hoặc partition bảng có giải quyết được không?"
+  options:
+    - "Không: replica chỉ giúp đọc, partition vẫn trên một máy; phải giảm ghi hoặc shard"
+    - "Có: mỗi replica nhận một phần lệnh ghi từ ứng dụng"
+    - "Có: partition rải các mảnh ra nhiều server nên scale được ghi"
+    - "Có: sau khi partition, mỗi partition có một primary riêng"
+  answer: 0
+  why: "Mọi lệnh ghi vẫn đi qua một primary dù có bao nhiêu replica, và partition chỉ chia bảng trên cùng một server. Muốn scale ghi phải giảm ghi hoặc shard ra nhiều máy."
 ---
 
 ## Trả lời ngắn

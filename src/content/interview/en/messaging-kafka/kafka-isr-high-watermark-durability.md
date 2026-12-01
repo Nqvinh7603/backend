@@ -7,6 +7,15 @@ subtopic: producer
 tags: [kafka, isr, durability, replication]
 posts: [kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-producer-no-message-loss-config, why-kafka-is-fast, kafka-partition-count-sizing]
+quiz:
+  question: "A topic has RF=3, `min.insync.replicas=2`, and the producer uses `acks=all`. Both followers drop out of the ISR, leaving only the leader. What happens to new writes?"
+  options:
+    - "They succeed, the leader writes and replicas catch up later"
+    - "They are rejected with a `NotEnoughReplicas` error"
+    - "They succeed but consumers can never read them"
+    - "Kafka enables unclean election to get more replicas"
+  answer: 1
+  why: "With `acks=all` the leader only accepts writes while the ISR has at least `min.insync.replicas` members; with 1 left the producer gets `NotEnoughReplicas`. That trades availability for durability."
 ---
 
 ## Short answer

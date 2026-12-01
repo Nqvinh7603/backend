@@ -7,6 +7,15 @@ subtopic: redis-core
 tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-distributed-lock-basics]
+quiz:
+  question: "Cần trừ tồn kho mà không để âm: đọc số lượng, đủ thì mới trừ. Cách nào atomic và không phải retry khi tranh chấp?"
+  options:
+    - "Pipeline `GET` rồi `DECRBY` trong một lượt"
+    - "Lua script đọc, so sánh rồi trừ ngay trên server"
+    - "`MULTI`, `GET`, kiểm tra ở app, `DECRBY`, rồi `EXEC`"
+    - "Hai lệnh riêng `GET` rồi `DECRBY`, vì Redis đơn luồng"
+  answer: 1
+  why: "Lua chạy atomic trên server và rẽ nhánh được theo kết quả đọc. Trong `MULTI`, `GET` chỉ được xếp hàng, kết quả có sau `EXEC` nên app không quyết định giữa chừng được; pipeline thì không atomic."
 ---
 
 ## Trả lời ngắn

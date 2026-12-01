@@ -7,6 +7,15 @@ subtopic: distributed-transactions
 tags: [distributed-transaction, 2pc, xa]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, kafka-dual-write-outbox, saga-isolation-semantic-lock-tcc]
+quiz:
+  question: "A 2PC coordinator dies right after every participant voted YES on `prepare`. What state are the participants in?"
+  options:
+    - "They commit on their own after a timeout, since all agreed"
+    - "They roll back at once, data goes back, nothing lost"
+    - "Stuck in-doubt, still holding locks until the coordinator returns"
+    - "They elect one participant as the new coordinator and commit"
+  answer: 2
+  why: "After voting YES a participant may not decide alone, since it does not know whether others got commit or rollback, so it holds its locks and waits. This blocking is the main reason microservices rarely use 2PC."
 ---
 
 ## Short answer

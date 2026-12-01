@@ -7,6 +7,15 @@ subtopic: lambda-streams
 tags: [lambda, closures]
 posts: [nested-class-va-lambda, java-co-ban-phan-2]
 related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, java-race-condition]
+quiz:
+  question: "`int count = 0; list.forEach(x -> count++);` What happens?"
+  options:
+    - "It runs and `count` equals the number of elements"
+    - "Compile error: `count` is not effectively final"
+    - "It runs, but `count` stays 0 since the lambda edits a copy"
+    - "It throws `ConcurrentModificationException`"
+  answer: 1
+  why: "A lambda captures a copy of an effectively final local variable, so it cannot modify it. To count, use the stream's `count()` or an `AtomicInteger`."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: schema-patterns
 tags: [json, jsonb, schema, gin-index]
 posts: [json-ddl-online-kieu-du-lieu-va-view, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [sql-data-types-money-int-varchar, multi-language-content-schema, online-ddl-schema-migration-production]
+quiz:
+  question: "Thuộc tính `brand` nằm trong cột JSON, nay được lọc ở `WHERE` và sort trên trang danh sách gọi rất nhiều. Nên làm gì?"
+  options:
+    - "Giữ trong JSON, vì thêm cột cần `ALTER TABLE` rất đắt"
+    - "Đổi sang kiểu `json` thay vì `jsonb` để đọc nhanh hơn"
+    - "Giữ nguyên, vì DB tự index mọi key bên trong JSON"
+    - "Tách `brand` thành cột thật (hoặc generated column) có index"
+  answer: 3
+  why: "Trường vào `WHERE`, JOIN hay sort nên là cột có index và ràng buộc. Thêm cột ngày nay không còn đắt; `json` còn chậm hơn `jsonb`, và DB không tự index key trong JSON."
 ---
 
 ## Trả lời ngắn

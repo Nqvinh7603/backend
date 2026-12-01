@@ -7,6 +7,15 @@ subtopic: sessions-tokens
 tags: [jwt, revocation, logout]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication, resource-server-jwt-validation-checklist]
+quiz:
+  question: "User bấm đăng xuất mọi thiết bị. Access token sống 10 phút, refresh token lưu ở server. Cách làm đúng là gì?"
+  options:
+    - "Xoá token khỏi `localStorage` của thiết bị hiện tại"
+    - "Đổi secret ký JWT, đăng xuất mọi user của hệ thống"
+    - "Không cần làm gì, chờ access token tự hết hạn"
+    - "Revoke mọi refresh token của user và tăng `token_version`"
+  answer: 3
+  why: "Xoá ở client không phải logout, token bị đánh cắp vẫn dùng được. Revoke refresh token chặn cấp token mới, còn `token_version` làm access token cũ bị từ chối ngay thay vì chờ hết hạn."
 ---
 
 ## Trả lời ngắn

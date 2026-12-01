@@ -7,6 +7,15 @@ subtopic: spring-security-oauth
 tags: [sso, oidc, logout, account-linking]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]
+quiz:
+  question: "A user signs in with Google for the first time, and the email matches an existing local account. How should the system handle it?"
+  options:
+    - "Merge into the local account automatically since the email matches"
+    - "Do not auto-merge; link only once the user has logged into the old account"
+    - "Merge if the local username matches the part before the @"
+    - "Delete the old local account and create a new one from Google"
+  answer: 1
+  why: "Identity is `(iss, sub)`, not email; merging by email opens account takeover through a weak IdP or email. Linking must be initiated by the user after proving they own the old account."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: indexes
 tags: [index, covering-index, explain]
 posts: [database-phan-3, explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan]
 related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explain-vs-explain-analyze]
+quiz:
+  question: "PostgreSQL has an index `(customer_id) INCLUDE (status)` on `orders`. Which query can run as an Index Only Scan?"
+  options:
+    - "`SELECT status FROM orders WHERE customer_id = 7`"
+    - "`SELECT * FROM orders WHERE customer_id = 7`"
+    - "`SELECT total FROM orders WHERE customer_id = 7`"
+    - "`SELECT status FROM orders WHERE total > 100`"
+  answer: 0
+  why: "An Index Only Scan needs every column the query uses in the index; here both `customer_id` and `status` are there. `SELECT *` or the `total` column forces a table read, which breaks covering."
 ---
 
 ## Short answer

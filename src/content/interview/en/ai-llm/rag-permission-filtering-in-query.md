@@ -7,6 +7,15 @@ subtopic: rag-search
 tags: [rag, authorization, multi-tenant, pgvector]
 posts: [rag-postgresql-pgvector]
 related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]
+quiz:
+  question: "A multi-tenant RAG bot quotes another branch's documents although the prompt says to answer only within permissions. Where do you fix it?"
+  options:
+    - "Rewrite the prompt more strictly and repeat the rule at the end"
+    - "Filter by tenant in the vector query, taking tenant from the authenticated user"
+    - "Let the model drop chunks from other tenants itself before answering"
+    - "Take the tenant from a request parameter so the client can pick the branch"
+  answer: 1
+  why: "A prompt does not enforce permissions: the model uses every word in its context. Permissions belong in the retrieval step, like `WHERE tenant_id = ?`, and the tenant never comes from a param, body or the question."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: resilience
 tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
 related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems, timeout-budget-sync-service-calls]
+quiz:
+  question: "Ba tầng gọi nối tiếp, tầng nào cũng retry tối đa 3 lần. Tầng cuối lỗi thì nó có thể nhận bao nhiêu lời gọi cho một request, và sửa thế nào?"
+  options:
+    - "3 lời gọi; retry ở nhiều tầng không sao cả"
+    - "27 lời gọi; chỉ retry ở một tầng và đặt retry budget"
+    - "9 lời gọi; thêm retry ở tầng thứ tư cho chắc"
+    - "1 lời gọi; tầng trên tự huỷ retry khi tầng dưới đã retry"
+  answer: 1
+  why: "Retry ở nhiều tầng nhân lên: 3 × 3 × 3 = 27 lời gọi dồn vào đúng dependency đang yếu. Retry ở một tầng, có retry budget, backoff và jitter, mới không làm sự cố nặng thêm."
 ---
 
 ## Trả lời ngắn

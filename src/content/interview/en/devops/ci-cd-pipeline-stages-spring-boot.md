@@ -7,6 +7,15 @@ subtopic: delivery
 tags: [ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]
 related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitflow, twelve-factor-app-spring-boot]
+quiz:
+  question: "The pipeline builds an image for staging, tests it, then rebuilds from the same commit to deploy to production. What is the right approach?"
+  options:
+    - "Keep it: rebuilding the same commit always yields an identical image"
+    - "Rebuild for production but disable the cache to be sure it is clean"
+    - "Skip staging and build and deploy straight to production"
+    - "Build the image once and promote the same digest through environments"
+  answer: 3
+  why: "Building once and promoting the same digest guarantees production runs exactly what was tested. A rebuild of the same commit can produce a different image (base image or dependencies changed), so the staging tests no longer prove anything."
 ---
 
 ## Short answer

@@ -7,6 +7,15 @@ subtopic: thread-basics
 tags: [thread, process, os]
 posts: [he-dieu-hanh-kernel-process-thread, thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing]
+quiz:
+  question: "What do two threads in the same JVM share?"
+  options:
+    - "Nothing: each thread has its own memory isolated by the OS"
+    - "One stack for fast method calls, while each has its own heap"
+    - "The heap, while each thread has its own stack"
+    - "Both heap and stack, so local variables need synchronization too"
+  answer: 2
+  why: "Threads live inside a process, so they share the heap, while the stack (local variables, frames) is private. Memory isolated by the OS describes a process, not a thread."
 ---
 
 ## Short answer

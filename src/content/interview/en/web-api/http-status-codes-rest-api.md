@@ -7,6 +7,15 @@ subtopic: rest-design
 tags: [http, status-code, rest]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot]
 related: [http-methods-get-post-put-delete, spring-api-error-response-design, async-job-202-accepted-rest]
+quiz:
+  question: "A logged-in user with a valid token calls the API to delete someone else's order and lacks that permission. What should the API return?"
+  options:
+    - "`403 Forbidden`"
+    - "`401 Unauthorized`"
+    - "`400 Bad Request`"
+    - "`500 Internal Server Error`"
+  answer: 0
+  why: "The server knows who the user is but they lack permission, so it is `403`. `401` is for a missing or invalid token, i.e. not authenticated."
 ---
 
 ## Short answer

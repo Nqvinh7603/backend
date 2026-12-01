@@ -7,6 +7,15 @@ subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyinitializationexception-osiv, jpa-entity-vs-dto-api-response]
+quiz:
+  question: "`findAll()` loads 100 `Order`s, then a loop calls `order.getCustomer().getName()` (LAZY). What changes if `customer` becomes EAGER?"
+  options:
+    - "No more N+1; everything goes into one JOIN"
+    - "No more N+1; Hibernate batches it into one `IN` query"
+    - "Still N+1: an extra query per customer runs, just earlier"
+    - "An error, because `@ManyToOne` cannot be EAGER"
+  answer: 2
+  why: "EAGER does not turn `findAll()` into a JOIN; Hibernate still runs an extra query per customer, just at load time. Fix it with `JOIN FETCH`, `@EntityGraph`, or `@BatchSize`."
 ---
 
 ## Short answer

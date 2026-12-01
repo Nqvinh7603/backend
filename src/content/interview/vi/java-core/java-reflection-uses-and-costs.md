@@ -7,6 +7,15 @@ subtopic: reflection-annotations
 tags: [reflection, framework]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs-cglib]
+quiz:
+  question: "Mỗi request, code gọi `getDeclaredMethod(...)` rồi `invoke`. Cách giảm chi phí chính?"
+  options:
+    - "Cache `Method` một lần, vì phần đắt là lookup"
+    - "Gọi `setAccessible(false)` trước mỗi lần `invoke`"
+    - "Gọi `Class.forName` mỗi lần thay vì giữ `Class`"
+    - "Không giảm được: `invoke` luôn chậm hàng nghìn lần"
+  answer: 0
+  why: "Chi phí chính của reflection là lookup; cache `Method`/`Field` một lần rồi dùng lại. Sau JIT warm-up, `invoke` chỉ chậm hơn gọi thẳng vài lần, không phải hàng nghìn."
 ---
 
 ## Trả lời ngắn
