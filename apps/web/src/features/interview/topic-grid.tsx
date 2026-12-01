@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import { isLearned, type QuestionLevel } from "./deck";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con, để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán.
-export type GridTopic = { id: string; title: string; description: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
+// parts: tên các chủ đề con, hiện ngay trên thẻ để người mới nhận ra bên trong có gì mà không phải bấm vào.
+export type GridTopic = { id: string; title: string; description: string; parts: string[]; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
 type Labels = { search: string; clear: string; results: string; questions: string; details: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
@@ -35,8 +36,8 @@ function loadQuestionIndex(locale: Locale) {
 }
 
 // Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
-// Thẻ: icon, số câu, tên, mô tả hai dòng, số câu theo cấp độ, thanh "đã học" (khi đã học ít nhất một câu), Xem chi tiết.
-type GridProps = { locale: Locale; topics: GridTopic[]; icons: Record<string, ReactNode>; labels: Labels; hero: ReactNode };
+// Thẻ: icon, số câu, tên, các chủ đề con, số câu theo cấp độ, thanh "đã học" (khi đã học ít nhất một câu), Xem chi tiết.
+type GridProps = { locale: Locale; topics: GridTopic[]; icons: Record<string, ReactNode>; labels: Labels; title: string };
 
 // Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
 export function TopicGrid(props: GridProps) {
@@ -47,7 +48,7 @@ export function TopicGrid(props: GridProps) {
 }
 
 // Khung tĩnh (Suspense của useSearchParams) và màn thật dùng chung phần này.
-export function TopicGridView({ locale, topics, icons, labels, hero, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
+export function TopicGridView({ locale, topics, icons, labels, title, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
   const store = useProgress();
   const isHydrated = useHydrated();
   const [index, setIndex] = useState<IndexEntry[] | null>(null);
@@ -71,16 +72,18 @@ export function TopicGridView({ locale, topics, icons, labels, hero, query = "",
 
   return (
     <>
-      <section className="border-b border-border pt-10 pb-10 text-center sm:pt-12">
-        {hero}
-        <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="mx-auto mt-6 max-w-xl" inputClassName="h-12 md:h-12 bg-card pl-10 text-ui" />
+      <section id="topics" className="mt-10 scroll-mt-20">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-subhead font-bold text-foreground">{title}</h2>
+          <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="sm:w-80" inputClassName="bg-card pl-10" />
+        </div>
         {/* Số kết quả cho trình đọc màn hình; mắt thường thấy lưới đổi ngay bên dưới. */}
         <p className="sr-only" aria-live="polite">
           {needle ? labels.results.replace("{topics}", String(visibleTopics.length)).replace("{questions}", String(questionHits.length)) : ""}
         </p>
       </section>
 
-      <div className="mt-8">
+      <div className="mt-5">
         {questionHits.length > 0 && (
           <section aria-label={labels.matching} className="mb-8">
             <h2 className="text-label text-muted-foreground">{labels.matching}</h2>
@@ -129,7 +132,15 @@ export function TopicGridView({ locale, topics, icons, labels, hero, query = "",
                     </span>
                   </div>
                   <h3 className="mt-4 text-item text-foreground group-hover:text-primary">{topic.title}</h3>
-                  <p className="mt-1.5 line-clamp-2 min-h-[45.5px] text-desc text-muted-foreground">{topic.description}</p>
+                  <p className="sr-only">{topic.description}</p>
+                  <ul className="mt-2.5 flex flex-wrap gap-x-1.5 gap-y-1 text-desc text-muted-foreground">
+                    {topic.parts.map((part, index) => (
+                      <li key={part}>
+                        {part}
+                        {index < topic.parts.length - 1 && <span aria-hidden="true"> ·</span>}
+                      </li>
+                    ))}
+                  </ul>
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {LEVELS.filter((level) => topic.levels[level] > 0).map((level) => (
                       <span key={level} title={`${labels.levels[level]}: ${topic.levels[level]} ${labels.questions}`} className="inline-flex h-6 items-center gap-1.5 border border-border px-2 text-tag text-foreground">
