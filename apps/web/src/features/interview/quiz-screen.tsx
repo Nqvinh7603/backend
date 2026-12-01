@@ -9,7 +9,10 @@ import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { gradeCard } from "@/features/progress/store";
 import { useHydrated } from "@/features/progress/use-progress";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import type { Locale } from "@/lib/i18n";
+import { formatQuizResult } from "@/features/share/quiz-result";
+import { ShareButton } from "@/features/share/share-button";
+import { localePath, type Locale } from "@/lib/i18n";
+import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
 import { matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
@@ -93,6 +96,10 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const results = Object.entries(saved.results).filter(([id]) => all.some((item) => item.id === id));
   const right = results.filter(([, result]) => result.ok).length;
   const missed = results.filter(([, result]) => !result.ok).map(([id]) => id);
+  // Khoe điểm (từ 5 câu đã làm): link /share/quiz/<đúng>-<tổng>-<nhóm>/ có ảnh điểm khi dán lên mạng xã hội.
+  const areaLabel = filters.area === "all" ? text.share.allAreas : (topics.find((topic) => topic.id === filters.area)?.label ?? text.share.allAreas);
+  const shareUrl = absoluteUrl(localePath(locale, `/share/quiz/${formatQuizResult({ right, total: results.length, area: filters.area })}/`));
+  const canShare = results.length >= 5;
   const topRef = useRef<HTMLDivElement>(null);
   // Sau khi chọn: kéo lời giải thích và nút Câu tiếp vào màn hình (trên điện thoại chúng nằm dưới 4 lựa chọn).
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -175,6 +182,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
             <span className="shrink-0 text-ui font-semibold tabular-nums text-foreground">{t.counter(Math.min(index + 1, deck.length), deck.length)}</span>
             <Progress value={(Math.min(index, deck.length) / Math.max(deck.length, 1)) * 100} aria-label={t.counter(Math.min(index + 1, deck.length), deck.length)} className="h-1.5" />
             <span className="shrink-0 text-ui tabular-nums text-muted-foreground">{t.score(right, results.length)}</span>
+            {canShare && <ShareButton locale={locale} url={shareUrl} title={text.share.shareTitle(right, results.length, areaLabel)} compact className="shrink-0" />}
           </div>
           {isRetrying && (
             <p className="mt-3 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground">
@@ -200,6 +208,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                   <RotateCcw />
                   {t.restart}
                 </Button>
+                {canShare && <ShareButton locale={locale} url={shareUrl} title={text.share.shareTitle(right, results.length, areaLabel)} />}
               </div>
             </section>
           ) : (

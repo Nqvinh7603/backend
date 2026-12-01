@@ -204,6 +204,6 @@ async function limitGuest(request: NextRequest, sessionId: string | undefined, l
 }
 
 export const config = {
-  // Bỏ qua API (Spring Boot), file build của Next và ảnh trong public/. Mọi URL khác (kể cả .rsc, .html, .txt) đi qua đây.
-  matcher: ["/((?!api(?:/|$)|_next/static/|_next/image|icons/|covers/|about/avatar\\.webp$|favicon\\.svg$|manifest\\.webmanifest$).*)"],
+  // Bỏ qua API (Spring Boot), file build của Next, ảnh trong public/ và ảnh chia sẻ /card/ (chỉ chữ công khai). Mọi URL khác (kể cả .rsc, .html, .txt) đi qua đây.
+  matcher: ["/((?!api(?:/|$)|_next/static/|_next/image|icons/|covers/|card/|about/avatar\\.webp$|favicon\\.svg$|manifest\\.webmanifest$).*)"],
 };
