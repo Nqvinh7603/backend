@@ -78,6 +78,22 @@ class ProController {
 			List<PlanBody> plans, boolean paymentsEnabled, OrderBody order) {
 	}
 
+	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled) {
+	}
+
+	/**
+	 * Public price list for the /pro comparison page (guests included): plan names, prices and the launch promo. Nothing
+	 * about the caller, so it needs no session; no-store because the promo's remaining count changes with each sale.
+	 */
+	@GetMapping("/plans")
+	ResponseEntity<PlansResponse> plans(@RequestParam(required = false) String locale,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		String lang = Views.locale(locale, acceptLanguage);
+		LocalDate today = payments.today();
+		return noStore(new PlansResponse(payments.offers().stream().map(o -> planBody(o, lang, today)).toList(),
+				payments.paymentsEnabled()));
+	}
+
 	@GetMapping("/status")
 	ResponseEntity<StatusResponse> status(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String locale,

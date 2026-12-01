@@ -39,6 +39,7 @@ const COPYRIGHT: Record<Locale, string> = {
   en: "© 2026 SteelReed. When quoting, please credit SteelReed and link to the source.",
 };
 const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
+const PLANS_LABEL: Record<Locale, string> = { vi: "Gói Pro", en: "Pro plans" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
@@ -134,6 +135,9 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
           <nav aria-label={FOOTER_NAV[locale]} className="flex gap-4">
             <Link href={localePath(locale, "/about/")} aria-current={pathname.startsWith("/about") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {labels.menu.about}
+            </Link>
+            <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {PLANS_LABEL[locale]}
             </Link>
             <Link href={localePath(locale, LEGAL_PATHS.terms)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).terms}

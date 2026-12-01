@@ -168,3 +168,7 @@ Mọi ô tìm, bộ lọc, tab, phân trang, form, nút đi qua `docs/polish-che
 - Cơ chế: cookie `sr_view_as` (8 giờ). `features/access/view-as.ts` → `applyViewAs` chỉ **hạ** quyền một phiên quản trị thật (bypass): phiên khác giữ nguyên dù cookie ghi gì, nên tự đặt cookie không mở được gì. Proxy áp cho mọi quyết định cổng (trang cần đăng nhập, câu pro, Phỏng vấn thử, SQL); khi đang giả vai trò thì không xem trước mục ẩn. Vai trò Pro thấy vùng bảo vệ nhưng **không ghi lượt xem / hạn mức**.
 - Giao diện (`CurrentUserProvider`): `user` là người dùng đã áp vai trò (bỏ hết quyền quản trị, khách thì null), `realUser` là tài khoản thật; đổi vai trò thì tải lại trang.
 - Kiểm: `view-as.test.ts`, `check-gate.mjs` mục 12 (thành viên tự đặt cookie vẫn bị khoá; quản trị + member/guest/pro đúng trang; không ghi lượt xem).
+
+## Bảng so sánh gói (/pro)
+
+01/12/2026, chủ dự án: "feature so sánh kiểu pricing". Trang công khai `/pro/` (có trong sitemap): ba cột Khách · Thành viên · Pro (Pro viền nhấn, "Đáng tiền nhất"), rồi bảng quyền lợi theo nhóm Phỏng vấn / Học và luyện / Tài khoản. Giá lấy từ `GET /api/pro/plans` (công khai, có ưu đãi đang chạy); số câu miễn phí / chuyên sâu đếm từ catalog. "Gói hiện tại" theo `useCurrentUser`, nên "xem với vai trò" cũng thấy đúng cột. Link tới trang: chân trang ("Gói Pro") và bảng khoá Pro ("So sánh các gói"). Thanh toán vẫn ở `/me/pro` (cần đăng nhập).

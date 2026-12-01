@@ -54,7 +54,7 @@ export function ProRequestForm({ locale, request, onChanged }: { locale: Locale;
   }
 
   return (
-    <form onSubmit={submit} className="border border-border bg-card p-5">
+    <form id="pro-request" onSubmit={submit} className="scroll-mt-20 border border-border bg-card p-5">
       <h3 className="text-item text-foreground">{text.title}</h3>
       <p className="mt-1 text-ui text-muted-foreground">{text.lead}</p>
       {request?.status === "REJECTED" && <p className="mt-3 text-ui text-muted-foreground">{text.rejected(request.decisionNote ?? "")}</p>}

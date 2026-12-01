@@ -9,9 +9,15 @@
 //   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; mọi phiên "valid-…" khác là MEMBER.
 //   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
+//   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
+
+const MOCK_PLANS = [
+  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
+  { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
+];
 
 const port = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 4790);
 let isDown = false;
@@ -101,6 +107,11 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ allowed: true, count: views.length, limit: 60 }));
     return;
   }
+  // Bảng giá công khai (/pro): không cần phiên.
+  if (url.pathname === "/api/pro/plans") {
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ paymentsEnabled: true, plans: MOCK_PLANS }));
+    return;
+  }
   if (url.pathname === "/api/pro/status" && isValid(session)) {
     const tier = tierOf(session);
     response.writeHead(200, { "Content-Type": "application/json" }).end(
@@ -111,10 +122,7 @@ const server = http.createServer(async (request, response) => {
         request: null,
         paymentsEnabled: true,
         order: null,
-        plans: [
-          { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
-          { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
-        ],
+        plans: MOCK_PLANS,
       }),
     );
     return;
