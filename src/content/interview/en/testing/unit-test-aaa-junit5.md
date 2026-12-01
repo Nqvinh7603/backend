@@ -11,7 +11,20 @@ related: [mock-stub-spy-mockito, test-pyramid-what-to-unit-test]
 
 ## Short answer
 
-A good unit test checks **one behavior**, runs fast (milliseconds), is **deterministic** (same result every time), independent of other tests, and touches no DB or network. It follows **AAA**: **Arrange** the data and dependencies, **Act** with exactly one call, **Assert** the outcome. The name describes the behavior, e.g. `shouldRejectOrder_whenStockIsInsufficient`, so a failure tells the reader what broke.
+A good unit test checks **one behavior**, runs fast, is **deterministic**, independent, and never touches the DB or network. Structure it as **AAA**: **Arrange** the setup, **Act** with exactly one action, **Assert** the result.
+
+```mermaid
+flowchart TD
+  A["Arrange<br/>data, dependencies"] --> B["Act<br/>one action"]
+  B --> C["Assert<br/>check the result"]
+  C --> N["Test name describes behavior"]
+```
+
+**3 points to say:**
+
+1. One **behavior**, fast (milliseconds), **deterministic**, independent of other tests.
+2. **Arrange, Act, Assert**; the name describes the behavior, e.g. `shouldRejectOrder_whenStockIsInsufficient`.
+3. Time and randomness: **inject a `Clock`** or a generator so the test always gives the same result.
 
 ## 1. What does an AAA test look like?
 
@@ -50,13 +63,6 @@ JUnit 5 consists of the **Platform** (runs tests), **Jupiter** (the new API) and
 - Don't call `LocalDateTime.now()` directly; **inject a `java.time.Clock`** and use `Clock.fixed(...)` in tests.
 - For time that moves: a custom clock with `advance(Duration)`.
 - Same for **UUIDs and random numbers**: inject the generator.
-
-## Summary
-
-- One behavior, fast, deterministic, independent.
-- Arrange, Act, Assert.
-- Test names describe behavior.
-- Time and randomness: inject a `Clock`/generator.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-trans
 
 ## Trả lời ngắn
 
-**At-most-once**: xử lý **tối đa một lần**, có thể mất (commit trước, xử lý sau). **At-least-once**: **không mất** nhưng có thể **xử lý lặp** (xử lý trước, commit sau). **Exactly-once**: hiệu ứng cuối **như thể** mỗi message được xử lý đúng một lần. Thực tế, mặc định chọn **at-least-once + consumer idempotent**: đó là cách đạt "exactly-once hiệu quả".
+**At-most-once** có thể **mất**, **at-least-once** có thể **xử lý lặp**, **exactly-once** là hiệu ứng cuối **như thể** mỗi message được xử lý đúng một lần. Mặc định chọn **at-least-once + consumer idempotent**.
+
+```mermaid
+flowchart TD
+  M["Nhận message"] --> Q{"Commit lúc nào?"}
+  Q -->|"Commit trước"| A["Crash: mất, at-most-once"]
+  Q -->|"Xử lý trước"| B["Crash: lặp, at-least-once"]
+  Q -->|"Cùng transaction"| C["Exactly-once"]
+  B -->|"+ consumer idempotent"| D["Exactly-once hiệu quả"]
+```
+
+**3 ý phải nói:**
+
+1. **At-most-once**: commit trước, xử lý sau, crash thì **mất**; **at-least-once**: ngược lại, crash thì **lặp**.
+2. **Exactly-once** thật chỉ khi **trạng thái và offset chung một transaction**: Kafka transaction, hoặc lưu offset cùng transaction DB.
+3. Mặc định **at-least-once + idempotent**; side effect ra ngoài (email, API thanh toán) dùng **idempotency key**.
 
 ## 1. Khác nhau ở đâu?
 
@@ -46,14 +61,6 @@ Side effect như gửi email, gọi API thanh toán bên ngoài: **không broker
 |---|---|
 | Metric, log | At-most-once chấp nhận được |
 | Đơn hàng, thanh toán | At-least-once + idempotent |
-
-## Tóm tắt
-
-- At-most-once: commit trước, có thể mất.
-- At-least-once: xử lý trước, có thể lặp.
-- Exactly-once: chỉ khi trạng thái và offset chung transaction.
-- Mặc định: at-least-once + idempotent.
-- Side effect ngoài: idempotency key.
 
 ## Câu hỏi nối tiếp
 

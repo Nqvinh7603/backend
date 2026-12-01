@@ -11,7 +11,21 @@ related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, archite
 
 ## Short answer
 
-**Turn rules into automated tests that run in CI** instead of relying on memory and code review: **ArchUnit** (or Spring Modulith `verify()`) checks dependency direction, package cycles and naming conventions. Combine this with **build structure** (a domain module with no JPA dependency), **ADRs** recording why decisions were made, and **clear ownership**. **Conway's law**: a system mirrors the communication structure of the organization, so **module boundaries should match team boundaries**.
+**Turn architecture rules into tests that run in CI** (ArchUnit, Spring Modulith `verify()`) instead of relying on memory and code review. **Conway's law**: a system mirrors how the organization communicates, so **module boundaries should match team boundaries**.
+
+```mermaid
+flowchart TD
+  R["Architecture rule"] --> T["ArchUnit, Modulith test"]
+  T --> C["Runs in CI"]
+  C -->|"violation"| X["Red build, merge blocked"]
+  C -->|"passes"| M["Merged"]
+```
+
+**3 points to say:**
+
+1. Rules must be **automated in CI**; strongest is the **build/compiler** (domain module has no JPA), then visibility, ArchUnit, lint, **ADRs**.
+2. A legacy codebase full of violations: **freeze the existing ones**, block new ones.
+3. **Conway's law**: module boundaries **match team boundaries**, with clear ownership.
 
 ## 1. What does an architecture test look like?
 
@@ -46,13 +60,6 @@ class ArchitectureTest {
 - **Two teams meeting for every API change**: the boundary is in the wrong place.
 - **Inverse Conway maneuver**: organize teams around the desired architecture (teams per bounded context) so the system grows in that direction.
 - **Don't split into more microservices than your teams can own**.
-
-## Summary
-
-- Rules must be automated in CI; what isn't automated drifts.
-- Strongest is build/compiler; then visibility, ArchUnit, lint, ADRs.
-- Legacy code: freeze old violations, block new ones.
-- Module boundaries match team boundaries.
 
 ## Follow-up questions
 

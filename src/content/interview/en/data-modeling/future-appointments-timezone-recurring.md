@@ -11,7 +11,21 @@ related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson
 
 ## Short answer
 
-The source of truth for a future appointment is **the wall-clock time the user chose + an IANA zone id** (`Asia/Ho_Chi_Minh`), **not an instant**, because time-zone rules (DST, zone changes) can change before the date. The instant is just a **derived column** for indexing, reminders and range queries, **recomputed when tzdata changes**. Recurring events store local time + zone + an **RRULE**, then generate occurrences within a window.
+The source of truth for a future appointment is **local time + an IANA zone id**, **not an instant**, because time-zone rules can change before the date. The instant is just a **derived column**; recurring events add an **RRULE**.
+
+```mermaid
+flowchart TD
+  U["User picks<br/>09:00 Asia/Ho_Chi_Minh"] --> S["Store local + zone<br/>source of truth"]
+  S --> I["Derived instant column"]
+  I --> Q["Index, reminders"]
+  Z["tzdata changes"] -->|"recompute"| I
+```
+
+**3 points to say:**
+
+1. Future appointments store **local + zone** as the source of truth; the **instant** is derived and **recomputed when tzdata changes**.
+2. Don't store a **fixed offset** for recurring events; have a policy for **gaps and overlaps** (non-existent / repeated times at DST).
+3. Recurrence: **RRULE** + generate occurrences within a **window**.
 
 ## 1. What does the schema look like?
 
@@ -48,14 +62,6 @@ A weekly 9:00 meeting in Berlin is **`+01:00` in winter** and **`+02:00` in summ
 - Store the **rule** (local + zone + RRULE).
 - **Generate occurrences within a window** (e.g. the next 90 days) as rows with `start_at`, via a rolling job.
 - **Exceptions** (one cancelled occurrence) are stored as separate rows.
-
-## Summary
-
-- Future appointments: local + zone is the source of truth.
-- The instant is derived and recomputed when tzdata changes.
-- Never store a fixed offset for recurring events.
-- Have a policy for gaps and overlaps.
-- Recurrence: RRULE + occurrences generated in a window.
 
 ## Follow-up questions
 

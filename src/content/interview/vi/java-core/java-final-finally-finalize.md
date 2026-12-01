@@ -11,7 +11,19 @@ related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-ex
 
 ## Trả lời ngắn
 
-Ba thứ chỉ giống tên. **`final`** là từ khoá: không gán lại, không override, không kế thừa. **`finally`** là khối đi kèm `try`, chạy dù có exception hay không, dùng để dọn tài nguyên. **`finalize()`** là method cũ GC gọi trước khi thu hồi object, **deprecated từ Java 9, đánh dấu for removal từ Java 18**.
+Ba thứ chỉ giống tên: **`final`** là từ khoá khoá gán lại / override / kế thừa, **`finally`** là khối dọn dẹp sau `try`, **`finalize()`** là method cũ GC gọi, **deprecated từ Java 9, for removal từ Java 18**.
+
+| | Là gì | Phải nhớ |
+|---|---|---|
+| `final` | từ khoá | chỉ khoá tham chiếu, không làm object bất biến |
+| `finally` | khối đi sau `try` | luôn chạy, trừ `System.exit`, JVM bị kill, thread treo |
+| `finalize()` | method GC gọi | đã deprecated; dùng try-with-resources, `Cleaner` |
+
+**3 ý phải nói:**
+
+1. **`final`** chỉ khoá **tham chiếu**: `final List` vẫn `add` được; muốn chặn sửa dùng `List.copyOf`.
+2. **`finally`** chạy cả khi `try` có `return`; **đừng `return`/`throw` trong `finally`** vì nó ghi đè giá trị và nuốt exception gốc.
+3. **`finalize`** bị loại vì không biết lúc nào chạy và làm chậm GC; thay bằng **try-with-resources** hoặc **`Cleaner`**.
 
 ## 1. `final` khoá cái gì?
 
@@ -55,13 +67,6 @@ static int f() {
 - **`java.lang.ref.Cleaner`**: lưới an toàn khi người dùng quên `close()`.
 
 `finalize` bị loại vì không đảm bảo thời điểm chạy, làm chậm GC (object phải qua hàng đợi finalizer) và có thể "hồi sinh" object.
-
-## Tóm tắt
-
-- `final`: khoá gán lại / override / kế thừa; không làm object bất biến.
-- `finally`: luôn chạy trừ khi JVM dừng hoặc thread treo.
-- Không `return`/`throw` trong `finally`.
-- `finalize` đã deprecated; dùng try-with-resources hoặc `Cleaner`.
 
 ## Câu hỏi nối tiếp
 

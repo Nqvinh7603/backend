@@ -11,7 +11,23 @@ related: [realtime-push-websocket-sse, chat-websocket-vs-polling, http2-http3-vs
 
 ## Trả lời ngắn
 
-**HTTP** là **request–response**: client hỏi, server trả lời, xong là hết lượt; server không tự gửi được gì. **WebSocket** bắt đầu bằng một request HTTP xin **nâng cấp** (`Upgrade: websocket`), server đồng ý bằng **101 Switching Protocols**, từ đó cùng kết nối TCP thành **kênh hai chiều** (full-duplex) sống lâu, bên nào cũng gửi được bất cứ lúc nào. Dùng WebSocket khi **cả hai phía cần gửi liên tục với độ trễ thấp**: chat, game, sửa tài liệu chung.
+**HTTP** là **request–response**: client hỏi, server trả lời, server không tự gửi được. **WebSocket** xin **nâng cấp** từ một request HTTP, server trả **`101 Switching Protocols`**, từ đó cùng kết nối TCP thành **kênh hai chiều sống lâu**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: GET kèm header Upgrade websocket
+  S->>C: 101 Switching Protocols
+  C->>S: frame bất kỳ lúc nào
+  S->>C: frame bất kỳ lúc nào
+```
+
+**3 ý phải nói:**
+
+1. HTTP: **client luôn mở lời**, mỗi request độc lập, tận dụng được **cache, CDN**.
+2. WebSocket: handshake **`101`**, rồi **full-duplex** trên cùng TCP, frame header chỉ 2–14 byte; hợp chat, game, sửa tài liệu chung.
+3. Chỉ cần server đẩy một chiều thì **SSE**; giá vận hành WebSocket là **pub/sub giữa node**, ping, reconnect.
 
 ## 1. Hai giao thức khác nhau ở đâu?
 
@@ -49,13 +65,6 @@ Sau đó không còn request/response nữa, chỉ có **frame** text, binary, p
 - **Scale**: mỗi node giữ hàng chục nghìn kết nối; tin cho user ở node khác phải đi qua **pub/sub** (Redis, Kafka).
 - **Load balancer** phải hỗ trợ Upgrade và có **idle timeout** (AWS ALB mặc định 60 giây) → gửi **ping** định kỳ.
 - **Deploy**: kết nối bị cắt hàng loạt → client **reconnect có jitter**.
-
-## Tóm tắt
-
-- HTTP: client hỏi, server trả lời; stateless, cache được.
-- WebSocket: nâng cấp từ HTTP, 101, rồi kênh hai chiều sống lâu.
-- Dùng khi hai phía gửi liên tục; một chiều thì SSE.
-- Giá vận hành: pub/sub giữa node, ping, reconnect.
 
 ## Câu hỏi nối tiếp
 

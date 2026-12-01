@@ -11,7 +11,21 @@ related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invali
 
 ## Short answer
 
-A **TTL** (time to live) is the **maximum lifetime** of an entry: once it expires the cache treats it as absent, and the next read must fetch from the source. A TTL that is **too short**: low hit rate, **the DB carries almost the full load**, and **stampedes** when hot keys expire. **Too long**: **stale data** lives on when an invalidation fails, and memory fills with keys nobody reads. Choose the TTL from the business's **acceptable staleness**, treat it as a **safety net** behind active invalidation, and **add jitter**.
+**TTL** is the **maximum lifetime** of an entry. **Too short**: low hit rate, the DB carries load as if there were no cache; **too long**: **stale data** lives on when a delete happened to fail. Choose it by how stale the business **can accept**, and **add jitter**.
+
+```mermaid
+flowchart TD
+  Q["How stale is acceptable?"] --> T["Base TTL, e.g. 10 minutes"]
+  T --> J["Add jitter ± 10%"]
+  J --> W["Delete key on DB write"]
+  W -->|"delete happens to fail"| S["TTL clears stale copy"]
+```
+
+**3 points to say:**
+
+1. TTL is a **safety net**, not the main update mechanism: **delete actively on write**; TTL covers the case where that delete fails.
+2. Too short: the DB carries the load and **stampedes** come easily; too long: **stale data**, memory full of keys nobody reads.
+3. Always add **jitter** to avoid avalanches; for hot keys **refresh early** in the background so they are never "empty".
 
 ## 1. What breaks when it is too short or too long?
 
@@ -40,13 +54,6 @@ redis.opsForValue().set(key, value, ttl);
 - **Jitter**: keys loaded together (after a deploy, a warm-up) don't expire together → no **avalanche**.
 - **Early refresh** (refresh-ahead): when little time is left, **one** request reloads in the background while others keep reading the old copy → a hot key is never "empty".
 - **Soft TTL + hard TTL**: past the soft TTL serve the old copy and reload in the background; only past the hard TTL must you read the source. When the DB fails you still have an old copy to serve.
-
-## Summary
-
-- TTL = maximum lifetime, a safety net rather than the main update mechanism.
-- Too short: the DB carries the load, stampedes; too long: stale data, full memory.
-- Choose by acceptable staleness, plus active deletes on write.
-- Always add jitter; refresh hot keys early.
 
 ## Follow-up questions
 

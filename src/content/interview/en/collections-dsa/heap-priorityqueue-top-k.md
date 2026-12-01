@@ -11,7 +11,22 @@ related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external
 
 ## Short answer
 
-Java's `PriorityQueue` is an array-backed binary **min-heap**: `peek` O(1), `offer`/`poll` O(log n); for a max-heap pass `Comparator.reverseOrder()`. **Top K largest**: keep **a min-heap of size K** and replace the top whenever a new element is bigger. That costs **O(n log K) time and O(K) memory** and works on streams; a full sort costs O(n log n) and O(n) memory.
+`PriorityQueue` is an array-backed **min-heap**: `peek` O(1), `offer`/`poll` O(log n). **Top K largest**: keep a **min-heap of size K** and replace the top when a new element is larger: **O(n log K) time, O(K) memory**.
+
+```mermaid
+flowchart TD
+  S["New element x"] --> F{"Heap below K?"}
+  F -->|"Yes"| A["offer(x)"]
+  F -->|"Full"| C{"x larger than top?"}
+  C -->|"Yes"| R["poll() then offer(x)"]
+  C -->|"No"| D["Skip x"]
+```
+
+**3 points to say:**
+
+1. **`PriorityQueue`** = **min-heap**; `offer`/`poll` **O(log n)**; for a max-heap pass `Comparator.reverseOrder()`.
+2. Top K largest: **min-heap of size K**, **O(n log K)**, works on a stream; merging K lists: a K-element heap, **O(N log K)**.
+3. **Median of a stream**: **two heaps**; for huge data use a **sketch**.
 
 ## 1. How do you get the top 100 of 10 million?
 
@@ -45,13 +60,6 @@ Total **O(N log K)** (N = total elements); merging lists one by one is O(N·K). 
 
 - **Iterating with an iterator is not in order**; only successive `poll`s are.
 - **`remove(Object)` is O(n)**.
-
-## Summary
-
-- `PriorityQueue` = a min-heap; `offer`/`poll` O(log n).
-- Top K largest: a size-K min-heap, O(n log K).
-- Merging K lists: a K-element heap, O(N log K).
-- Streaming median: two heaps; huge data uses sketches.
 
 ## Follow-up questions
 

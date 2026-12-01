@@ -11,7 +11,22 @@ related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-d
 
 ## Short answer
 
-`@EnableCaching` makes Spring wrap beans in an **AOP proxy**. When a method annotated `@Cacheable("products")` is called, the proxy computes a **key** from the arguments and asks the `CacheManager`; on a **hit** it returns at once **without running the method**; on a **miss** it runs the method and stores the result. That is **cache-aside** done by the framework. `@CacheEvict` deletes the key on writes, `@CachePut` always runs the method and overwrites. With `spring-boot-starter-data-redis`, Boot creates a **`RedisCacheManager`** for you.
+`@Cacheable` is **cache-aside done by the framework**: an **AOP proxy** builds the key from the arguments; on a **hit** it returns right away and **doesn't run the method**, on a **miss** it runs the method and writes the result to the cache. With `spring-boot-starter-data-redis`, Boot creates a **`RedisCacheManager`** for you.
+
+```mermaid
+flowchart TD
+  C["Call find with id 1"] --> P["Proxy builds the key"]
+  P --> R{"In Redis?"}
+  R -->|"hit"| H["Return, method not run"]
+  R -->|"miss"| M["Run method, query DB"]
+  M --> S["Write key products::1"]
+```
+
+**3 points to say:**
+
+1. **`@CacheEvict`** deletes the key on write, **`@CachePut`** always runs the method and overwrites; you need `@EnableCaching`.
+2. Caching "does nothing" on **self-invocation** (`this.find`) or a **non-public** method: the call doesn't go through the proxy.
+3. Always **set a TTL** (the default never expires), **cache DTOs** not JPA entities, use a JSON serializer, **evict after commit**.
 
 ## 1. The minimal code?
 
@@ -50,14 +65,6 @@ spring.cache.redis.cache-null-values: false
 | Caching **JPA entities** | Lazy proxies, session-bound | Cache DTOs |
 | `@CacheEvict` on a `@Transactional` method | Depending on proxy order, it may delete **before commit**: a reader reloads the old value | `transactionAware()` on the `RedisCacheManager`, or evict after commit |
 | `sync = true` | Locks **within one JVM** only | Several pods still load together; use a distributed lock if loading is very expensive |
-
-## Summary
-
-- `@Cacheable` = cache-aside through a proxy: on a hit the method doesn't run.
-- `@CacheEvict` on writes, `@CachePut` when you need to overwrite.
-- Self-invocation and non-public methods disable caching.
-- Always set a TTL, cache DTOs, use a JSON serializer.
-- Evict after commit, not inside the transaction.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-type-casting-widening-narrowing, java-arithmetic-operators-pitfal
 
 ## Trả lời ngắn
 
-**Không có exception**: `int`/`long` tràn thì **âm thầm quay vòng** theo bù hai (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`). Bẫy kinh điển: nhân hai `int` rồi mới gán vào `long`. Phòng tránh: chọn `long` từ đầu, **ép một toán hạng sang `long` trước khi nhân**, hoặc dùng **`Math.addExact`/`multiplyExact`** để ném `ArithmeticException` khi tràn.
+**Không có exception**: `int`/`long` tràn thì **âm thầm quay vòng** theo bù hai. Bẫy kinh điển là nhân hai `int` rồi mới gán vào `long`; phòng bằng **ép sang `long` trước khi nhân** hoặc **`Math.multiplyExact`**.
+
+```mermaid
+flowchart TD
+  A["n * (n + 1) / 2 với int"] -->|"vượt Integer.MAX_VALUE"| B["Quay vòng thành số âm"]
+  B -->|"gán vào long"| C["Vẫn sai: -363189984"]
+  D["(long) n * (n + 1) / 2"] --> E["Đúng: 500000500000"]
+  F["Math.multiplyExact"] -->|"khi tràn"| G["ArithmeticException"]
+```
+
+**3 ý phải nói:**
+
+1. Tràn `int`/`long` **không ném lỗi**, chỉ **quay vòng**: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.
+2. Gán vào `long` chưa đủ: **ép toán hạng trước khi nhân** `(long) a * b`; chỗ tràn là lỗi nghiệp vụ thì dùng **`Math.*Exact`**.
+3. Hay tràn ở **thời gian tính bằng ms, tiền, `(low + high) / 2`, ID tự tăng**; `Math.abs(Integer.MIN_VALUE)` vẫn âm, ID lâu năm dùng `long`/`BIGINT`.
 
 ## 1. Tràn số trông thế nào?
 
@@ -46,14 +60,6 @@ Math.abs(Integer.MIN_VALUE);            // vẫn là -2147483648!
 - **Binary search**: `(low + high) / 2`.
 - **Hash âm**: `Math.abs(hash) % n` vẫn âm với `MIN_VALUE`; dùng `Math.floorMod`.
 - **ID `int` tự tăng** hết 2,1 tỉ: bảng log, event lâu năm nên dùng `BIGINT`/`long` từ đầu.
-
-## Tóm tắt
-
-- Tràn `int`/`long` không ném lỗi, chỉ quay vòng.
-- Gán vào `long` chưa đủ; phải ép toán hạng trước khi tính.
-- `Math.*Exact` biến tràn thành exception.
-- `Math.abs(Integer.MIN_VALUE)` vẫn âm.
-- ID và bộ đếm lâu năm dùng `long`/`BIGINT`.
 
 ## Câu hỏi nối tiếp
 

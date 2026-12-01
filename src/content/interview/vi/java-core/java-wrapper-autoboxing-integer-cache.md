@@ -11,7 +11,22 @@ related: [java-primitive-types-and-default-values, java-double-equals-vs-equals,
 
 ## Trả lời ngắn
 
-**Wrapper** (`Integer`, `Long`, `Double`...) bọc primitive thành object để dùng với collection và generics, và biểu diễn được `null`. **Autoboxing** là compiler tự chèn `Integer.valueOf(x)`; **unboxing** tự chèn `x.intValue()`. `Integer.valueOf` **cache -128 đến 127**, nên `128 == 128` so hai object khác nhau và ra `false`. So giá trị wrapper phải dùng **`equals`**.
+**Autoboxing** là compiler tự chèn `Integer.valueOf(x)`, mà `valueOf` **cache -128 đến 127**. Nên `128 == 128` so **hai object khác nhau** và ra `false`; so giá trị wrapper phải dùng **`equals`**.
+
+```mermaid
+flowchart TD
+  A["Integer c = 128"] -->|"autoboxing"| V["Integer.valueOf(128)"]
+  V -->|"trong -128..127"| K["object trong cache"]
+  V -->|"ngoài khoảng"| N["object mới mỗi lần"]
+  N -->|"c == d"| F["false: so identity"]
+  N -->|"c.equals(d)"| T["true: so giá trị"]
+```
+
+**3 ý phải nói:**
+
+1. **Autoboxing** = `Integer.valueOf(x)`; **unboxing** = `x.intValue()`; unboxing `null` **ném NPE** (hay gặp với `Map.get`, field entity `Integer`).
+2. `Integer`/`Long`/`Short`/`Byte` **cache -128..127**; `==` trên wrapper **so identity**, nên so giá trị bằng **`equals`**.
+3. Mỗi `Integer` khoảng 16 byte, `int` chỉ 4 byte: dữ liệu số lớn dùng **mảng primitive, `IntStream`**, tránh `Long sum += i` trong vòng lặp.
 
 ## 1. Vì sao 127 thì `true` mà 128 thì `false`?
 
@@ -49,14 +64,6 @@ int x = m.get("missing");   // NullPointerException khi unbox null
 | `Character` | 0..127 |
 | `Boolean` | `TRUE`, `FALSE` |
 | `Double`, `Float` | Không |
-
-## Tóm tắt
-
-- Autoboxing = `valueOf`; unboxing = `xxxValue()`.
-- `Integer` cache -128..127; `==` ngoài khoảng đó ra `false`.
-- So wrapper bằng `equals`.
-- Unboxing `null` ném NPE.
-- Dữ liệu số lớn: mảng primitive, `IntStream`.
 
 ## Câu hỏi nối tiếp
 

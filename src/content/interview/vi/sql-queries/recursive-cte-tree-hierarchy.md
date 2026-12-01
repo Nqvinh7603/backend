@@ -11,7 +11,20 @@ related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]
 
 ## Trả lời ngắn
 
-Cách đơn giản nhất là **adjacency list**: mỗi dòng có `parent_id` trỏ tới cha, rồi dùng **recursive CTE** (`WITH RECURSIVE`) để đi xuống cả cây con. Cây **đọc nhiều, ít đổi** thì cân nhắc materialized path (`ltree`), closure table hoặc nested set: đọc nhanh hơn, ghi phức tạp hơn.
+Cách đơn giản nhất là **adjacency list**: mỗi dòng có `parent_id` trỏ tới cha, rồi dùng **recursive CTE** (`WITH RECURSIVE`) để đi xuống cả cây con. Cây **đọc nhiều, ít đổi** thì cân nhắc materialized path, closure table hoặc nested set.
+
+```mermaid
+flowchart TD
+  A["Anchor: dòng gốc<br/>chạy một lần"] --> R["Phần đệ quy:<br/>JOIN con theo parent_id"]
+  R -->|"còn dòng mới"| R
+  R -->|"hết dòng mới"| D["Trả cả cây con"]
+```
+
+**3 ý phải nói:**
+
+1. **`parent_id` + `WITH RECURSIVE`** là mặc định: anchor chạy một lần, phần đệ quy lặp trên **dòng mới** tới khi hết.
+2. **Index `parent_id`**, chống vòng lặp, giới hạn độ sâu.
+3. Đọc nhiều ít đổi: **materialized path (`ltree`)** hoặc **closure table**; cây nhỏ thì cache trong ứng dụng.
 
 ## 1. Viết recursive CTE thế nào?
 
@@ -46,14 +59,6 @@ SELECT * FROM sub ORDER BY path;
 ## 4. Cây nhỏ thì sao?
 
 Danh mục vài nghìn node: **load cả cây vào bộ nhớ ứng dụng** và cache. Đơn giản hơn mọi mô hình trên.
-
-## Tóm tắt
-
-- `parent_id` + `WITH RECURSIVE` là mặc định.
-- Anchor chạy một lần, phần đệ quy lặp trên dòng mới.
-- Index `parent_id`, chống vòng lặp, giới hạn độ sâu.
-- Đọc nhiều ít đổi: materialized path hoặc closure table.
-- Cây nhỏ: cache trong ứng dụng.
 
 ## Câu hỏi nối tiếp
 

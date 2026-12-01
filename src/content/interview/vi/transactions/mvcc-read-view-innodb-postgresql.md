@@ -11,7 +11,22 @@ related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transac
 
 ## Trả lời ngắn
 
-**MVCC** (kiểm soát đồng thời nhiều phiên bản) giữ nhiều phiên bản của một dòng để **người đọc không chặn người ghi** và ngược lại: mỗi transaction đọc từ một snapshot nhất quán. **InnoDB** sửa dòng tại chỗ, giữ bản cũ trong **undo log**; **PostgreSQL** ghi **tuple mới** cho mỗi UPDATE, tuple cũ nằm lại trong bảng chờ VACUUM. Ở REPEATABLE READ, InnoDB tạo **read view ở câu SELECT đầu tiên** rồi dùng suốt transaction; ở READ COMMITTED, **mỗi câu SELECT** tạo read view mới.
+**MVCC** giữ nhiều phiên bản của một dòng để **người đọc không chặn người ghi**: mỗi transaction đọc từ một snapshot nhất quán. **InnoDB** sửa tại chỗ, bản cũ nằm trong **undo log**; **PostgreSQL** ghi **tuple mới**, bản cũ nằm lại trong bảng chờ VACUUM.
+
+```mermaid
+flowchart TD
+  S["SELECT thường"] --> V["Read view<br/>RR: tạo ở SELECT đầu"]
+  V --> R["Bản mới nhất của dòng<br/>DB_TRX_ID"]
+  R -->|"chưa thấy được"| U["Lần theo undo<br/>qua DB_ROLL_PTR"]
+  U --> O["Phiên bản cũ hợp lệ"]
+  F["FOR UPDATE, UPDATE"] -->|"current read"| R
+```
+
+**3 ý phải nói:**
+
+1. **InnoDB**: bản cũ trong **undo log**, dọn bằng purge; **PostgreSQL**: **tuple mới** trong bảng, dọn bằng **VACUUM** (rủi ro bloat, wraparound).
+2. **REPEATABLE READ**: một read view tạo ở **câu SELECT đầu tiên**, dùng suốt transaction; **READ COMMITTED**: **mỗi câu** một read view.
+3. **Snapshot read khác current read**: `FOR UPDATE`/`UPDATE`/`DELETE` đọc bản mới nhất đã commit, nên cùng transaction có thể thấy hai giá trị.
 
 ## 1. InnoDB dựng phiên bản cũ thế nào?
 
@@ -41,13 +56,6 @@ SELECT thường đọc **snapshot**; `FOR UPDATE`, `UPDATE`, `DELETE` là **cur
 ## 4. Wraparound là gì?
 
 PostgreSQL dùng **transaction id 32-bit**; VACUUM phải "freeze" tuple cũ. Không freeze kịp (autovacuum bị chặn bởi transaction dài) thì DB tiến tới wraparound và **buộc ngừng nhận ghi** để bảo vệ dữ liệu.
-
-## Tóm tắt
-
-- MVCC: nhiều phiên bản, đọc không chặn ghi.
-- InnoDB: undo log; PostgreSQL: tuple mới trong bảng.
-- RR: một read view cho cả transaction; RC: mỗi câu một read view.
-- Snapshot read khác current read.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis
 
 ## Trả lời ngắn
 
-**Memcached** là **cache key–value thuần**: giá trị là chuỗi byte, **đa luồng**, không lưu xuống đĩa, không replication, cụm do **client tự chia key**. **Redis** là **kho dữ liệu trong bộ nhớ** có **nhiều kiểu dữ liệu** (hash, list, set, sorted set, stream), thao tác nguyên tử, Lua, **persistence**, **replication** và **Cluster**. Dự án mới gần như luôn chọn **Redis hoặc Valkey** (bản fork mã nguồn mở của Redis); Memcached chỉ thắng khi cần **cache chuỗi đơn giản, rất lớn**, tận dụng nhiều lõi CPU trên mỗi node.
+**Memcached** là **cache key–value thuần**: chuỗi byte, **đa luồng**, không persistence, không replication. **Redis** là **kho dữ liệu trong bộ nhớ** có **nhiều kiểu dữ liệu**, thao tác nguyên tử, persistence, replication và Cluster; dự án mới gần như luôn chọn **Redis hoặc Valkey**.
+
+```mermaid
+flowchart TD
+  Q{"Cần cấu trúc, atomic,<br/>persistence?"} -->|"có"| R["Redis hoặc Valkey"]
+  Q -->|"không"| F{"Cần replica, failover?"}
+  F -->|"có"| R
+  F -->|"không, cần đa luồng"| M["Memcached"]
+```
+
+**3 ý phải nói:**
+
+1. **Memcached**: key–value chuỗi, **đa luồng** dùng hết nhiều lõi mỗi node, mất cache là chấp nhận được.
+2. **Redis/Valkey**: leaderboard, `INCR`, rate limiter, lock, **thao tác nguyên tử** phía server, **replica và failover**.
+3. Giấy phép: Redis 7.4 đổi sang RSALv2/SSPLv1; **Valkey** là fork BSD; **Redis 8** thêm lựa chọn **AGPLv3**.
 
 ## 1. So sánh nhanh?
 
@@ -42,13 +56,6 @@ related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis
 - Redis 7.4 (2024) đổi sang giấy phép **RSALv2/SSPLv1**, không còn BSD.
 - Cộng đồng tách nhánh **Valkey** (Linux Foundation, BSD-3) từ Redis 7.2.4; Valkey 9.0 ra tháng 10/2025; AWS và Google Cloud đều có dịch vụ Valkey managed.
 - **Redis 8** (2025) thêm lựa chọn **AGPLv3**, gộp JSON, tìm kiếm, time series vào bản mã nguồn mở.
-
-## Tóm tắt
-
-- Memcached: key–value chuỗi, đa luồng, không persistence, không replication.
-- Redis/Valkey: nhiều kiểu dữ liệu, nguyên tử, persistence, Cluster.
-- Mặc định chọn Redis hoặc Valkey; Memcached cho cache chuỗi đơn giản rất lớn.
-- Xem giấy phép: Valkey BSD, Redis 8 có AGPLv3.
 
 ## Câu hỏi nối tiếp
 

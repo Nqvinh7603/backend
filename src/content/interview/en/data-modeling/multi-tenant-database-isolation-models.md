@@ -11,7 +11,21 @@ related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view
 
 ## Short answer
 
-Three increasing isolation levels: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**. More isolation is safer, makes per-tenant backup/deletion easier and avoids **noisy neighbours**, but **costs more to operate**. In practice you **mix**: small tenants share tables, large or regulated tenants get their own.
+Three increasing isolation levels: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**; more isolation is safer and avoids **noisy neighbors**, but **costs more to operate**. In practice you **mix** them.
+
+```mermaid
+flowchart TD
+  R["Request with tenant"] --> M["Routing table<br/>tenant → location"]
+  M -->|"small tenant"| S["Shared tables<br/>tenant_id + RLS"]
+  M -->|"large tenant"| SC["Own schema"]
+  M -->|"legal needs"| D["Own database"]
+```
+
+**3 points to say:**
+
+1. Shared tables → own schema → own DB: **safety goes up, operating cost goes up**.
+2. Shared tables: **`tenant_id` leads every key**, and forgotten `WHERE`s are stopped by **RLS** or an automatic filter.
+3. Large tenants or legal requirements get their own; have a **tenant → location routing table** from day one.
 
 ## 1. How do the three models compare?
 
@@ -43,13 +57,6 @@ CREATE POLICY tenant_isolation ON invoice
 - **Per-tenant connection pools** make connection counts explode.
 
 It suits enterprise customers needing **data residency** (data kept in a given country), their own encryption keys or SLAs.
-
-## Summary
-
-- Shared tables → own schema → own DB: safety up, cost up.
-- Shared tables: `tenant_id` first in keys, RLS or automatic filters.
-- Large/regulated tenants: separate them.
-- Keep a tenant → location routing table from day one.
 
 ## Follow-up questions
 

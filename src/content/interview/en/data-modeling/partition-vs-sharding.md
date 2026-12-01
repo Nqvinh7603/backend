@@ -11,7 +11,21 @@ related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashin
 
 ## Short answer
 
-**Partitioning** splits one table into pieces **on the same server**: fewer reads thanks to **partition pruning** (skipping irrelevant pieces), cheap removal of old data with `DROP PARTITION`, but **no write capacity beyond one machine**. **Sharding** spreads data over **many servers**: more write capacity and storage, at the cost of **global transactions, JOINs and uniqueness**. Shard only when everything else is exhausted.
+**Partitioning** splits a table **on one server** (pruning, cheap `DROP PARTITION`) but **doesn't scale writes**; **sharding** spreads data over **many servers**, scaling writes at the cost of **global transactions, JOINs and uniqueness**.
+
+```mermaid
+flowchart TD
+  B{"Where's the bottleneck?"} -->|"slow queries"| Q["Fix query, index"]
+  B -->|"read-heavy"| R["Cache, replicas"]
+  B -->|"huge time-based table"| P["Partition"]
+  B -->|"writes exceed one box"| S["Shard"]
+```
+
+**3 points to say:**
+
+1. **Partition**: one machine, pruning, cheap drops; **no write scaling**. **Shard**: many machines, scales writes; loses global transactions and JOINs.
+2. Scaling order: **queries, cache, replicas, partitions, fewer writes**, only then shard; replicas **only help reads**.
+3. **Hash** is the default; **time ranges** easily pile writes onto one hot piece.
 
 ## 1. How do they differ?
 
@@ -45,13 +59,6 @@ CREATE TABLE event (id bigint, created_at timestamptz, ...) PARTITION BY RANGE (
 CREATE TABLE event_2026_11 PARTITION OF event
   FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
 ```
-
-## Summary
-
-- Partitioning: one machine, pruning, cheap drops; doesn't scale writes.
-- Sharding: many machines, scales writes; loses global transactions and JOINs.
-- Scale in order: queries, cache, replicas, partitions, fewer writes, then shards.
-- Hash by default; time ranges tend to be hot.
 
 ## Follow-up questions
 

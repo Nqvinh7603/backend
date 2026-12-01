@@ -11,7 +11,21 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Trả lời ngắn
 
-**IoC** (Inversion of Control, đảo ngược quyền điều khiển) là nguyên lý: code của bạn không tự tạo dependency nữa mà giao cho framework. **DI** (Dependency Injection) là một cách làm IoC: dependency được truyền vào qua constructor, setter hoặc field. **Bean** là object do Spring tạo và quản lý; **`ApplicationContext`** là container đó.
+**IoC** là nguyên lý: code không tự tạo dependency mà giao cho framework. **DI** là cách làm IoC: dependency được truyền vào; **`ApplicationContext`** là container tạo và quản lý các **bean**.
+
+```mermaid
+flowchart TD
+  C["ApplicationContext"] -->|"tạo"| R["OrderRepository bean"]
+  C -->|"tạo"| S["OrderService bean"]
+  R -->|"inject qua constructor"| S
+  T["Unit test"] -->|"new với mock"| S
+```
+
+**3 ý phải nói:**
+
+1. **IoC** là nguyên lý, **DI** là kỹ thuật: truyền dependency qua constructor, setter hoặc field.
+2. **Bean** là object Spring quản lý; **`ApplicationContext`** là container, tạo sẵn singleton, có event, profile, i18n.
+3. Lợi ích thật của DI: **test không cần container** và domain giữ được độc lập với framework.
 
 ## 1. Không có DI thì sao?
 
@@ -47,13 +61,6 @@ Spring Boot gần như luôn dùng `ApplicationContext`. Muốn trì hoãn một
 
 - **Test**: `new OrderService(mockClient)`, không cần khởi động Spring.
 - **Kiến trúc**: domain phụ thuộc interface (port), adapter hạ tầng thay được mà không sửa nghiệp vụ (kiến trúc hexagonal).
-
-## Tóm tắt
-
-- IoC là nguyên lý, DI là kỹ thuật.
-- Bean là object Spring quản lý; ApplicationContext là container.
-- ApplicationContext tạo sẵn singleton, có event, profile, i18n.
-- DI giúp test không cần container và giữ domain độc lập.
 
 ## Câu hỏi nối tiếp
 

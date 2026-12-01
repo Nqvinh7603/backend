@@ -11,7 +11,21 @@ related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-
 
 ## Trả lời ngắn
 
-Quy tắc gốc: **hai object `equals` nhau thì bắt buộc cùng `hashCode`** (chiều ngược lại không cần). `HashMap`/`HashSet` tìm bucket theo hash trước rồi mới gọi `equals`, nên quên `hashCode` thì hai object "bằng nhau" nằm ở hai bucket khác nhau và map tìm không ra.
+Quy tắc gốc: **hai object `equals` nhau thì bắt buộc cùng `hashCode`** (chiều ngược lại không cần). `HashMap`/`HashSet` chọn bucket theo **hash trước**, rồi mới gọi `equals`, nên quên `hashCode` là map tìm không ra.
+
+```mermaid
+flowchart TD
+  A["set.contains(m)"] -->|"gọi hashCode"| B["Chọn bucket"]
+  B -->|"đúng bucket"| C["So bằng equals"]
+  C --> D["Tìm thấy"]
+  B -->|"quên hashCode: lệch bucket"| E["Không tìm thấy"]
+```
+
+**3 ý phải nói:**
+
+1. **`equals` bằng thì `hashCode` bằng**; cùng hash chưa chắc `equals` (collision hợp lệ, chỉ chậm hơn).
+2. HashMap chọn **bucket bằng hash** rồi mới `equals`; quên `hashCode` thì `contains` sai và `Set` chứa bản trùng.
+3. Dùng **cùng tập field** cho cả hai, class value nên **`final` hoặc `record`**; field trong hash không được đổi khi object đang làm key.
 
 ## 1. Hợp đồng của `equals` gồm những gì?
 
@@ -69,14 +83,6 @@ Thực tế: làm class `final` rồi dùng `instanceof`, hết cả hai vấn �
 ## 5. Entity JPA thì sao?
 
 Đừng dựa `hashCode` vào `id` tự sinh, vì `id` là `null` trước khi persist rồi mới đổi. Cách làm đúng ở câu [Cài equals/hashCode cho entity JPA](/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
-
-## Tóm tắt
-
-- `equals` bằng nhau ⇒ `hashCode` bằng nhau; ngược lại không bắt buộc.
-- HashMap chọn bucket bằng hash, rồi mới `equals`; quên `hashCode` là `contains` sai, `Set` có bản trùng.
-- Cùng tập field cho cả hai method; class value nên `final` hoặc `record`.
-- Field dùng trong `hashCode` không được đổi khi object đang làm key.
-- Entity JPA: business key bất biến, hoặc `id` + hash hằng số.
 
 ## Câu hỏi nối tiếp
 

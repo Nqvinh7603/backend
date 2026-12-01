@@ -11,7 +11,24 @@ related: [what-happens-when-calling-https-url, l4-vs-l7-load-balancer]
 
 ## Trả lời ngắn
 
-**HTTPS là HTTP chạy trên TLS**: cùng ngữ nghĩa request/response, nhưng dữ liệu được **mã hoá**, **toàn vẹn** và server được **xác thực bằng certificate**. TLS handshake thoả thuận thuật toán, xác thực certificate, rồi sinh **khoá phiên đối xứng**; TLS 1.3 chỉ tốn **1 RTT** (một vòng đi về). HTTP gửi plaintext nên ai trên đường truyền cũng đọc và sửa được.
+**HTTPS là HTTP chạy trên TLS**: cùng request/response, nhưng dữ liệu được **mã hoá**, **toàn vẹn** và server được **xác thực bằng certificate**. TLS 1.3 handshake chỉ tốn **1 RTT**, sau đó dùng **khoá phiên đối xứng**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: ClientHello, key share, SNI
+  S->>C: ServerHello, certificate, Finished
+  Note over C: verify certificate, tính khoá phiên
+  C->>S: Finished + HTTP request mã hoá
+  S->>C: HTTP response mã hoá
+```
+
+**3 ý phải nói:**
+
+1. HTTP gửi **plaintext**, ai trên đường truyền cũng đọc và sửa được; TLS thêm **mã hoá, toàn vẹn, xác thực server**.
+2. TLS 1.3: **1 RTT**, ECDHE cho **forward secrecy**; chi phí chính là **handshake**, không phải mã hoá.
+3. TLS dừng ở load balancer thì app cấu hình **forwarded headers** và **chỉ tin proxy** của mình.
 
 ## 1. TLS 1.3 handshake gồm gì?
 
@@ -35,13 +52,6 @@ LB/ingress giữ certificate, giải mã, rồi chuyển HTTP vào app:
 - App thấy scheme `http` và IP của LB, nên phải tin **`X-Forwarded-Proto`, `X-Forwarded-For`**. Spring Boot: `server.forward-headers-strategy=framework` (từ Boot 4.2 là `server.request.header.forwarded.strategy`). Thiếu thì redirect sai sang `http://`, cookie `Secure` hỏng.
 - **Chỉ tin header từ proxy tin cậy**, tránh client giả IP.
 - Đoạn LB → app là plaintext; dữ liệu nhạy cảm hoặc zero-trust thì re-encrypt hoặc **mTLS** (service mesh).
-
-## Tóm tắt
-
-- HTTPS = HTTP + TLS: mã hoá, toàn vẹn, xác thực server.
-- TLS 1.3: 1 RTT, ECDHE, forward secrecy.
-- Chi phí chính là handshake, không phải mã hoá.
-- TLS dừng ở LB: cấu hình forwarded headers, chỉ tin proxy.
 
 ## Câu hỏi nối tiếp
 

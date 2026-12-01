@@ -11,7 +11,21 @@ related: [java-record-vs-class, java-annotations-retention-and-processing, java-
 
 ## Trả lời ngắn
 
-Coi đây là **đổi nền tảng**, không phải đổi số version. Kiểm tra breaking change ở từng mốc LTS (8 → 11 → 17 → 21), **nâng build tool và thư viện trước**, chạy test trên JDK mới, canary rồi mới dùng tính năng mới. Rủi ro lớn nhất nằm ở **dependency**: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, thư viện dùng reflection vào nội bộ JDK.
+Coi đây là **đổi nền tảng**, không phải đổi số version: đọc breaking change từng mốc LTS, **nâng build tool và thư viện trước**, chạy test trên JDK mới, canary rồi mới dùng tính năng mới. Rủi ro lớn nhất nằm ở **dependency**.
+
+```mermaid
+flowchart TD
+  A["Kiểm kê: jdeps, dependency, flags"] --> B["Nâng build tool, thư viện"]
+  B --> C["Test trên JDK mới"]
+  C --> D["Canary: p99, GC, RSS"]
+  D --> E["Mới dùng record, virtual thread"]
+```
+
+**3 ý phải nói:**
+
+1. Đọc breaking change ở **9, 11, 17, 21**: API nội bộ bị che, Java EE và CMS bị xoá, **strong encapsulation** mặc định từ 16/17.
+2. Dependency hay vỡ nhất: **Spring Boot 3** (Java 17, javax → jakarta), **Lombok**, **Mockito/ByteBuddy**, agent APM; nâng chúng **trước** khi sửa code.
+3. **Canary** kèm số đo trước/sau (p99, GC pause, RSS, startup); tính năng mới chỉ bật khi bản nâng đã ổn định.
 
 ## 1. Mỗi mốc phá vỡ gì?
 
@@ -39,13 +53,6 @@ Coi đây là **đổi nền tảng**, không phải đổi số version. Kiểm
 ## 4. Hôm nay nên nhắm bản nào?
 
 Cuối 2026, dự án nâng cấp thường nhắm **Java 25 (LTS) + Spring Boot 4**. Boot 4 vẫn cần Java 17+, nhưng chuyển sang Jackson 3 và Jakarta EE 11. Spring Boot 3.5 đã hết hỗ trợ miễn phí từ 6/2026.
-
-## Tóm tắt
-
-- Đọc breaking change ở 9, 11, 17, 21; lỗi tích luỹ qua các mốc.
-- Nâng build tool và thư viện trước, code sau.
-- Canary + số đo trước/sau (p99, GC pause, RSS, startup).
-- Tính năng mới chỉ dùng khi bản nâng đã ổn định.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [functional-interface-lambda-method-reference, java-stream-pipeline-laz
 
 ## Short answer
 
-`Optional` was made to be **a return type** for methods that may have "no result", forcing callers to handle the empty case. **`orElse(x)` always evaluates `x`**, even when a value is present; **`orElseGet(supplier)` only calls it when empty**, so use it when the default is expensive. Don't use `Optional` for **fields, parameters or collection elements**.
+`Optional` is a **return type** for methods that may have "no result", forcing the caller to handle the empty case. **`orElse(x)` always evaluates `x`**; **`orElseGet(supplier)` calls it only when empty**. Don't use `Optional` as a **field, parameter or collection element**.
+
+```mermaid
+flowchart TD
+  A["repo.findById(id)"] --> B["Optional has a value?"]
+  B -->|"yes"| C["map, take the value"]
+  B -->|"empty, cheap default"| D["orElse(constant)"]
+  B -->|"empty, costly default"| E["orElseGet(supplier)"]
+  B -->|"empty is an error"| F["orElseThrow"]
+```
+
+**3 points to say:**
+
+1. `Optional` is for **return types**; **not** for fields, parameters or collection elements (return an empty collection, not `Optional<List>`).
+2. **`orElse(x)` always evaluates `x`**, even when a value is present; **`orElseGet`** is lazy, use it for DB queries or big objects.
+3. Services mostly use **`orElseThrow`**; avoid `isPresent()` + `get()`, use **`map`/`orElse`/`ifPresent`**.
 
 ## 1. How do you use `Optional` in the right place?
 
@@ -52,13 +67,6 @@ cache.find(key).orElse(loadFromDb(key));           // queries the DB even on a c
 - Unchecked `opt.get()`: since Java 10 use `orElseThrow()` to make intent clear.
 - Returning `null` from a method typed `Optional`.
 - `Optional<Integer>` on a hot path: use `OptionalInt`.
-
-## Summary
-
-- `Optional` for return types, not fields/parameters/collections.
-- `orElse` always evaluates; `orElseGet` is lazy.
-- Services mostly use `orElseThrow`.
-- No `isPresent() + get()`; use `map`/`orElse`/`ifPresent`.
 
 ## Follow-up questions
 

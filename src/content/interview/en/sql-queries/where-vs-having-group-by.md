@@ -11,7 +11,21 @@ related: [sql-logical-query-processing-order, count-star-vs-count-column, window
 
 ## Short answer
 
-`WHERE` filters **each row before** grouping, so it **can't use aggregates**. `HAVING` filters **each group after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there. A condition that doesn't depend on an aggregate should **always go in `WHERE`** to cut data early.
+`WHERE` filters **individual rows before** grouping, so it **cannot use aggregate functions**. `HAVING` filters **groups after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there.
+
+```mermaid
+flowchart TD
+  T["Table"] --> W["WHERE: filter rows<br/>no aggregates"]
+  W --> G["GROUP BY: form groups"]
+  G --> H["HAVING: filter groups<br/>COUNT, SUM, AVG"]
+  H --> S["SELECT"]
+```
+
+**3 points to say:**
+
+1. **`WHERE` filters rows before grouping** and cannot use aggregates.
+2. **`HAVING` filters groups after `GROUP BY`**; put plain conditions in `WHERE` to **use indexes and filter early**.
+3. Every `SELECT` column must be **in `GROUP BY` or aggregated**.
 
 ## 1. An example using both?
 
@@ -55,13 +69,6 @@ GROUP BY user_id HAVING SUM(total) > 1000;   -- correct; HAVING spent > 1000 onl
 ```
 
 PostgreSQL doesn't allow `SELECT` aliases in `HAVING` (because `HAVING` runs before `SELECT`); MySQL allows it as an extension. Repeating the expression works everywhere.
-
-## Summary
-
-- `WHERE` filters rows, before grouping; no aggregates.
-- `HAVING` filters groups, after grouping; aggregates allowed.
-- Put plain conditions in `WHERE` to use indexes and filter early.
-- `SELECT` columns must be grouped or aggregated.
 
 ## Follow-up questions
 

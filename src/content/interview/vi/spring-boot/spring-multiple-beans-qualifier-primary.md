@@ -11,7 +11,23 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Trả lời ngắn
 
-Spring tìm bean **theo kiểu** trước; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Bốn cách: **`@Primary`** cho bean mặc định, **`@Qualifier("tên")`** tại điểm inject, đặt tên tham số trùng tên bean (dự phòng cuối), hoặc inject cả **`List<T>`/`Map<String, T>`** khi thật sự cần nhiều implementation.
+Spring tìm bean **theo kiểu**; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Chỉ rõ bằng **`@Primary`**, **`@Qualifier`**, tên tham số, hoặc inject cả **`List<T>`/`Map<String, T>`**.
+
+```mermaid
+flowchart TD
+  I["Inject PaymentGateway"] --> Q["Có @Qualifier?"]
+  Q -->|"có"| A["Bean theo qualifier"]
+  Q -->|"không"| P["Có @Primary?"]
+  P -->|"có"| B["Bean @Primary"]
+  P -->|"không"| N["Tên tham số = tên bean?"]
+  N -->|"không"| E["NoUniqueBeanDefinitionException"]
+```
+
+**3 ý phải nói:**
+
+1. Nhiều bean cùng kiểu mà không chỉ rõ: **`NoUniqueBeanDefinitionException`** lúc khởi động.
+2. **`@Primary`** cho bean mặc định, **`@Qualifier`** khi caller chọn; **`@Qualifier` thắng `@Primary`**; tên tham số chỉ là dự phòng cuối.
+3. Cần tất cả implementation: inject **`List`/`Map`** (Strategy pattern), sắp thứ tự bằng `@Order`.
 
 ## 1. Spring chọn bean theo thứ tự nào?
 
@@ -46,13 +62,6 @@ class PaymentService {
 ```
 
 Thêm cổng mới chỉ cần thêm một bean, đúng nguyên tắc **Open/Closed** (mở để mở rộng, đóng để sửa). Cần thứ tự (chain of responsibility) thì đặt `@Order` trên bean; `List` được sắp theo đó.
-
-## Tóm tắt
-
-- Nhiều bean cùng kiểu mà không chỉ rõ: `NoUniqueBeanDefinitionException`.
-- `@Primary` cho mặc định, `@Qualifier` khi caller chọn.
-- `@Qualifier` thắng `@Primary`.
-- Cần tất cả: inject `List`/`Map`, có thể sắp bằng `@Order`.
 
 ## Câu hỏi nối tiếp
 

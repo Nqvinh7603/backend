@@ -11,7 +11,22 @@ related: [overload-protection-traffic-spike, handling-technical-disagreement]
 
 ## Short answer
 
-Business services **don't call providers directly** (SendGrid, APNs, SMS gateways); they call a stateless **Notification API** that deduplicates, checks user preferences, rate-limits, applies quiet hours, logs `PENDING`, and pushes into **queues per channel and priority**. Workers send within provider quotas, retry transient errors, and park exhausted ones in a **DLQ**. **At-least-once + an idempotency key** so nobody gets it twice.
+Business services **don't call providers directly**; they call a **Notification API** (dedup, user preferences, rate limits) that pushes into **queues per channel and priority**; workers send within quota, retry transient errors, and park exhausted ones in a **DLQ**.
+
+```mermaid
+flowchart TD
+  S["Business service"] --> A["Notification API<br/>dedup, preferences, limits"]
+  A --> Q["Queue per channel, priority"]
+  Q --> W["Worker within quota"]
+  W -->|"success"| P["Provider"]
+  W -->|"retries exhausted"| D["DLQ, alert"]
+```
+
+**3 points to say:**
+
+1. Decoupled from business logic: a slow or dead provider **can't break the ordering flow**; retries, templates, preferences live in one place.
+2. **Separate topics by priority**: OTP never waits behind promotions; retry timeouts/5xx/429 with **backoff + jitter**, never a 400.
+3. **At-least-once + an idempotency key** so nobody gets it twice; frequency caps apply only to marketing.
 
 ## 1. Estimates
 
@@ -50,13 +65,6 @@ order-service → outbox → Notification API → Kafka (otp | transactional | m
 - "3 promos per day": `INCR` a `user:day` counter in Redis before enqueueing.
 - "Nothing after 10 p.m.": in **the user's time zone**; out-of-hours messages are **delayed** (delayed queue), not dropped.
 - Applies to marketing only, **never to OTPs**.
-
-## Summary
-
-- A Notification API sits between business services and providers.
-- Separate queues per channel and priority.
-- Retry transient errors, not permanent ones; DLQ when retries run out.
-- At-least-once + idempotency key; frequency limits for marketing only.
 
 ## Follow-up questions
 

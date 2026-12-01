@@ -11,7 +11,21 @@ related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-
 
 ## Trả lời ngắn
 
-**Trước sự kiện**: ước lượng đỉnh theo từng luồng, **load test 10–15 lần** để tìm nút thắt, **scale trước** (không chờ autoscaling), warm cache, chuẩn bị kế hoạch degrade. **Trong sự kiện**: rate limit, queue san tải, **load shedding** ưu tiên luồng quan trọng (thanh toán), tắt tính năng phụ bằng feature flag. Mục tiêu: **chậm hoặc từ chối một phần, không sập toàn bộ**.
+**Trước sự kiện**: load test, **scale trước**, warm cache, chuẩn bị kế hoạch degrade. **Trong sự kiện**: rate limit, queue, **load shedding** ưu tiên thanh toán, tắt tính năng phụ. Mục tiêu: **chậm hoặc từ chối một phần, không sập toàn bộ**.
+
+```mermaid
+flowchart TD
+  A["Ước lượng đỉnh từng luồng"] --> B["Load test 10–15 lần"]
+  B --> C["Scale trước, warm cache,<br/>đóng băng deploy"]
+  C --> D["Trong sự kiện:<br/>rate limit, queue"]
+  D --> E["Load shedding,<br/>ưu tiên thanh toán"]
+```
+
+**3 ý phải nói:**
+
+1. Load test **10–15 lần** với dữ liệu thật để tìm nút thắt; **pre-scale** (không chờ autoscaling), warm cache, **đóng băng deploy**.
+2. Rate limit, waiting room, **load shedding**, **bulkhead** riêng cho thanh toán, tắt tính năng phụ bằng feature flag.
+3. Tồn kho trừ **atomic trong Redis**, đơn ghi qua queue có đối soát; **từ chối một phần tốt hơn sập toàn bộ**.
 
 ## 1. Chuẩn bị trước sự kiện gồm gì?
 
@@ -39,13 +53,6 @@ related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-
 ## 4. Sự cố đang diễn ra thì sao?
 
 **Giảm thiệt hại trước** (rollback, tắt flag, chặn traffic), phân tích sau.
-
-## Tóm tắt
-
-- Load test 10–15 lần, scale trước, warm cache, đóng băng deploy.
-- Rate limit, waiting room, load shedding, bulkhead cho thanh toán.
-- Tồn kho trừ atomic trong Redis, đơn ghi qua queue.
-- Từ chối một phần tốt hơn sập toàn bộ.
 
 ## Câu hỏi nối tiếp
 

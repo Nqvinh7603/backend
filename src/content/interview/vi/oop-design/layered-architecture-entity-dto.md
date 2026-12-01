@@ -11,7 +11,22 @@ related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture
 
 ## Trả lời ngắn
 
-**Layered architecture** chia ứng dụng thành các tầng theo trách nhiệm kỹ thuật, thường là **controller** (presentation), **service** (business), **repository** (persistence); **mỗi tầng chỉ gọi tầng ngay dưới**. "Tầng đóng" nghĩa là request bắt buộc đi qua tầng đó, không nhảy cóc (controller không gọi thẳng repository). Ở ranh giới controller, dữ liệu vào ra là **DTO** chứ không phải entity JPA (lý do chi tiết: xem câu entity vs DTO trong JPA).
+**Layered architecture** chia ứng dụng theo trách nhiệm kỹ thuật: **controller → service → repository**, **mỗi tầng chỉ gọi tầng ngay dưới**. Ở ranh giới controller, dữ liệu vào ra là **DTO**, không phải entity JPA.
+
+```mermaid
+flowchart TD
+  R["HTTP request"] -->|"Request DTO"| C["Controller"]
+  C --> S["Service: nghiệp vụ"]
+  S --> P["Repository"]
+  P --> DB["Database"]
+  C -->|"Response DTO"| O["HTTP response"]
+```
+
+**3 ý phải nói:**
+
+1. **Controller → service → repository**; tầng **đóng**, không nhảy cóc (controller không gọi thẳng repository).
+2. Ở ranh giới controller dùng **DTO riêng cho request và response**, không trả entity JPA.
+3. **Tắt open-in-view**; ưu tiên **package-by-feature** hơn package-by-layer.
 
 ## 1. DTO trông thế nào?
 
@@ -33,12 +48,6 @@ public record OrderResponse(String id, String status, BigDecimal total, List<Ite
 | Tách module sau này | khó | là bước đệm tự nhiên |
 
 Có thể kết hợp: **chia theo feature ở trên, theo layer bên trong**.
-
-## Tóm tắt
-
-- Layered: controller → service → repository, không nhảy cóc.
-- DTO riêng cho request và response.
-- Tắt open-in-view; ưu tiên package-by-feature.
 
 ## Câu hỏi nối tiếp
 

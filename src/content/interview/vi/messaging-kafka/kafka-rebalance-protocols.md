@@ -11,7 +11,22 @@ related: [kafka-consumer-group-basics, kafka-consumer-liveness-max-poll, kafka-o
 
 ## Trả lời ngắn
 
-**Eager**: mọi consumer **nhả toàn bộ partition** rồi chờ phân công lại, **cả group dừng**. **Cooperative** (incremental): chỉ partition **cần di chuyển** bị thu hồi, qua hai vòng rebalance, consumer khác vẫn xử lý. **KIP-848** (giao thức `consumer`, GA ở Kafka 4.0) chuyển việc phân công từ client leader về **group coordinator trên broker**, rebalance diễn ra từng bước theo từng thành viên. Rolling deploy mượt cần cooperative hoặc KIP-848, **static membership** và **tắt máy có trật tự**.
+**Eager** bắt mọi consumer **nhả hết partition**, cả group dừng; **cooperative** và **KIP-848** (GA ở Kafka 4.0, broker phân công) chỉ dời **partition cần di chuyển**. Rolling deploy mượt cần giao thức mới, **static membership** và **tắt máy có trật tự**.
+
+```mermaid
+flowchart TD
+  D["Tắt một pod"] --> G["Xử lý xong batch"]
+  G --> C["Commit offset, đóng consumer"]
+  C --> R["Pod lên lại, cùng instance id"]
+  R -->|"trước session.timeout.ms"| N["Nhận lại đúng partition"]
+  N -->|"lag bắt kịp"| X["Sang pod kế tiếp"]
+```
+
+**3 ý phải nói:**
+
+1. **Eager** dừng cả group; **cooperative** và **KIP-848** chỉ dời phần cần; KIP-848 để **broker phân công**, GA ở **Kafka 4.0**.
+2. **Static membership** (`group.instance.id`) tránh rebalance khi restart; đổi lại pod chết thật thì partition **đứng yên tới hết `session.timeout.ms`**.
+3. **Graceful shutdown**, deploy từng ít pod (`maxUnavailable` nhỏ), **theo dõi lag và rebalance rate**.
 
 ## 1. Ba giao thức khác nhau thế nào?
 
@@ -35,14 +50,6 @@ Với KIP-848, consumer gửi heartbeat chứa trạng thái mong muốn; coordi
 ## 3. Static membership đánh đổi gì?
 
 Pod **chết thật** thì partition của nó **đứng yên** tới hết `session.timeout.ms`.
-
-## Tóm tắt
-
-- Eager dừng cả group; cooperative và KIP-848 chỉ dời phần cần.
-- KIP-848: broker phân công, GA ở Kafka 4.0.
-- Static membership tránh rebalance khi restart.
-- Graceful shutdown: commit trong `onPartitionsRevoked`.
-- Deploy từ từ, theo dõi lag.
 
 ## Câu hỏi nối tiếp
 

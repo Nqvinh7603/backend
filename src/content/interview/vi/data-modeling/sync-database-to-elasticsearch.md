@@ -11,7 +11,21 @@ related: [elasticsearch-reindex-analyzer-shard-count, elasticsearch-bool-filter-
 
 ## Trả lời ngắn
 
-**Không ghi đôi** (dual write) từ ứng dụng. Dùng **outbox** trong cùng transaction hoặc **CDC** (Debezium đọc WAL/binlog qua Kafka), ghi vào ES **idempotent** với `_id` = khoá chính và `version_type=external` lấy version của dòng, kèm **job đối soát** và một luồng **reindex toàn bộ** từ DB. ES chỉ là **bản sao để tìm**; quyết định cần chính xác vẫn kiểm ở DB.
+**Không ghi đôi** từ ứng dụng: dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** với `_id` = khoá chính và **external version**, kèm **đối soát** và **reindex toàn bộ** được. ES chỉ là **bản sao để tìm**.
+
+```mermaid
+flowchart TD
+  D["PostgreSQL / MySQL"] -->|"outbox hoặc CDC"| K["Kafka, key = id"]
+  K --> W["Consumer ghi ES<br/>external version"]
+  W --> E["Elasticsearch"]
+  J["Job đối soát"] -.-> E
+```
+
+**3 ý phải nói:**
+
+1. **Không dual write**: dùng **outbox** cùng transaction hoặc **CDC** (Debezium đọc WAL/binlog).
+2. **Kafka key = id** giữ thứ tự; ES ghi với **`version_type=external`**, idempotent.
+3. **Đối soát định kỳ** + reindex toàn bộ từ DB; **ES chỉ lọc, DB quyết định**.
 
 ## 1. Vì sao ghi đôi hỏng?
 
@@ -40,14 +54,6 @@ App ── tx ──▶ DB (bảng nghiệp vụ + outbox)
 ## 4. Dữ liệu đổi liên tục có nên đưa vào ES?
 
 Lịch trống theo ngày của phòng đổi mỗi lần đặt: đưa vào ES là **reindex liên tục mà vẫn trễ vài giây**. Đưa thông tin thô để **lọc bớt ứng viên**, kiểm tra cuối cùng ở DB.
-
-## Tóm tắt
-
-- Không dual write; dùng outbox hoặc CDC.
-- Kafka key = id để giữ thứ tự.
-- ES ghi với external version, idempotent.
-- Đối soát định kỳ + reindex toàn bộ được.
-- ES chỉ lọc; DB quyết định.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,23 @@ related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-s
 
 ## Short answer
 
-**Don't hold the request open**: `POST /exports` creates a job and returns **`202 Accepted`** with **`Location: /exports/{id}`**; the client tracks it by polling, webhook or SSE. A worker processes it from a queue and writes the file to **object storage** (S3); when done, the status contains a **time-limited pre-signed URL** so the client downloads straight from storage. Use `201` when the resource **already exists** at response time; `202` when the work is **only accepted**.
+For long work, **don't hold the request open**: `POST /exports` creates a job and returns **`202 Accepted`** with **`Location: /exports/{id}`**. When it is done, the client downloads straight from storage through a **time-limited pre-signed URL**.
+
+```mermaid
+flowchart TD
+  C["POST /exports"] -->|"202 + Location"| Q["job into queue"]
+  Q --> W["worker processes"]
+  W --> S["file to S3"]
+  C -->|"polling / webhook / SSE"| G["GET job status"]
+  S --> G
+  G -->|"pre-signed URL"| D["client downloads directly"]
+```
+
+**3 points to say:**
+
+1. `POST` creates a job and returns **`202` + `Location`**; `201` only when the resource **already exists** at response time.
+2. The worker writes the file to **object storage**; the job status carries a **time-limited pre-signed URL**.
+3. Report the result via **polling, webhook or SSE** depending on the client; prevent duplicates with an **idempotency key**, outbox and job heartbeats.
 
 ## 1. What does the API flow look like?
 
@@ -49,13 +65,6 @@ States: `PENDING → RUNNING → SUCCEEDED | FAILED | CANCELLED`, with an `error
 - Put a **timestamp** in the signature and reject events older than ~5 minutes (replay protection).
 - **Dedupe by event id**: senders retry at-least-once.
 - Return `2xx` fast and process asynchronously.
-
-## Summary
-
-- `POST` creates a job, returns `202` + `Location`.
-- The worker writes to object storage and returns an expiring pre-signed URL.
-- Polling/webhook/SSE depending on the client.
-- Idempotency key, outbox, heartbeats for jobs.
 
 ## Follow-up questions
 

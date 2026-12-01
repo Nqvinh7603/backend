@@ -11,7 +11,21 @@ related: [git-merge-vs-rebase, git-object-model-commit-branch, git-reset-revert-
 
 ## Trả lời ngắn
 
-**`clone`** tạo repo mới ở máy mình từ remote, **một lần** khi bắt đầu. **`fetch`** tải commit, nhánh, tag mới về và cập nhật **remote-tracking branch** (`origin/main`), **không đụng** vào nhánh đang làm hay file đang sửa. **`pull`** = **fetch + merge** vào nhánh hiện tại; **`pull --rebase`** = **fetch + rebase**: phát lại commit local lên trên commit mới của remote, lịch sử thẳng, không có merge commit thừa.
+**`clone`** tạo repo local từ remote, **một lần**. **`fetch`** chỉ tải về và cập nhật **`origin/main`**, **không đụng** nhánh hay file đang sửa. **`pull`** = **fetch + merge**; **`pull --rebase`** = **fetch + rebase**, lịch sử thẳng.
+
+```mermaid
+flowchart TD
+  R["Remote"] -->|"git clone, lần đầu"| L["Repo local"]
+  R -->|"git fetch"| O["origin/main cập nhật<br/>nhánh của bạn y nguyên"]
+  O -->|"merge: pull"| M["main có merge commit"]
+  O -->|"rebase: pull --rebase"| B["Commit local phát lại<br/>lên trên, lịch sử thẳng"]
+```
+
+**3 ý phải nói:**
+
+1. **`fetch` luôn an toàn**: chỉ cập nhật remote-tracking branch; xem trước bằng `git log HEAD..origin/main` rồi mới tích hợp.
+2. **`pull` = fetch + merge**, **`pull --rebase` = fetch + rebase** (không có merge commit thừa).
+3. Đặt **`pull.rebase true`** cho nhánh cá nhân; rebase viết lại **commit local chưa push**, đừng rebase commit người khác đã dựa vào.
 
 ## 1. Bốn lệnh làm gì với repo của bạn?
 
@@ -54,13 +68,6 @@ git config --global rebase.autoStash true # tự cất thay đổi chưa commit 
 ```
 
 Git bản mới **từ chối pull** với thông báo "Need to specify how to reconcile divergent branches" khi hai bên đã rẽ nhánh mà bạn chưa chọn `pull.rebase` hoặc `pull.ff`.
-
-## Tóm tắt
-
-- clone: lần đầu; fetch: chỉ tải về, an toàn.
-- pull = fetch + merge; pull --rebase = fetch + rebase.
-- Fetch trước khi muốn xem rồi mới tích hợp.
-- Đặt `pull.rebase true` cho nhánh cá nhân.
 
 ## Câu hỏi nối tiếp
 

@@ -13,6 +13,20 @@ related: [window-function-vs-group-by, database-constraints-vs-app-validation, a
 
 **Tìm** bằng `GROUP BY` các cột định nghĩa "trùng" với `HAVING COUNT(*) > 1`. **Xoá** bằng `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, bỏ các dòng `rn > 1`. Sau đó **thêm `UNIQUE`** để database chặn trùng vĩnh viễn.
 
+```mermaid
+flowchart TD
+  F["Tìm: GROUP BY<br/>HAVING COUNT(*) > 1"] --> G["Gộp bảng con<br/>về dòng giữ lại"]
+  G --> D["Xoá: ROW_NUMBER<br/>bỏ rn > 1"]
+  D --> U["Thêm UNIQUE<br/>CONCURRENTLY"]
+  U --> A["App ghi bằng<br/>ON CONFLICT"]
+```
+
+**3 ý phải nói:**
+
+1. **Tìm** bằng `GROUP BY ... HAVING COUNT(*) > 1`; **xoá** bằng `ROW_NUMBER()` rồi bỏ `rn > 1`.
+2. Trên production: **gộp bảng con trước** khi xoá, rồi **thêm `UNIQUE`** bằng `CONCURRENTLY`.
+3. Ứng dụng dùng **`ON CONFLICT`**, không check-then-insert.
+
 ## 1. Viết ba bước thế nào?
 
 ```sql
@@ -46,14 +60,6 @@ Dùng **upsert** thay vì kiểm tra rồi chèn (check-then-insert):
 INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- PostgreSQL
 -- MySQL: INSERT ... ON DUPLICATE KEY UPDATE ...
 ```
-
-## Tóm tắt
-
-- Tìm: `GROUP BY ... HAVING COUNT(*) > 1`.
-- Xoá: `ROW_NUMBER()` rồi bỏ `rn > 1`.
-- Gộp bảng con trước khi xoá.
-- Thêm `UNIQUE` sau khi dọn, bằng `CONCURRENTLY`.
-- Ứng dụng dùng `ON CONFLICT`, không check-then-insert.
 
 ## Câu hỏi nối tiếp
 

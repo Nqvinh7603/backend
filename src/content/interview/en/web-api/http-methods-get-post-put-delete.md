@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-co
 
 ## Short answer
 
-**GET** reads, **POST** creates or triggers processing, **PUT** replaces entirely, **PATCH** modifies partially, **DELETE** removes. Choose the method **by semantics**, because caches, proxies, retries and browsers all rely on it: search uses GET with query params so it can be cached and bookmarked; anything with side effects, like creating an export job, must be POST.
+**GET** reads, **POST** creates or triggers processing, **PUT** replaces the whole resource, **PATCH** changes part of it, **DELETE** removes it. Pick the method **by its semantics**, because caches, proxies, retries and browsers all rely on it.
+
+```mermaid
+flowchart TD
+  Q{"what does it do?"} -->|"read, search"| G["GET + query params"]
+  Q -->|"create, start job"| P["POST"]
+  Q -->|"replace everything"| U["PUT"]
+  Q -->|"change some fields"| PA["PATCH"]
+  Q -->|"remove"| D["DELETE"]
+```
+
+**3 points to say:**
+
+1. **GET, PUT, DELETE are idempotent**; POST is not.
+2. Search uses **GET + query params** so it can be cached and bookmarked; switch to POST only when filters are too complex or the URL too long.
+3. Anything with a **side effect** (like starting an export job) is **never a GET**.
 
 ## 1. What properties does each method have?
 
@@ -40,13 +55,6 @@ RFC 9110 says a GET body has **no defined semantics**; many proxies, CDNs and cl
 ## 4. Why not create jobs with GET?
 
 GET is treated as safe: **crawlers, browser prefetch, link previews and proxy auto-retries** may all call it again. `GET /reports/export` would create a duplicate job every time someone opens the link. Use `POST /exports` returning `202 Accepted`.
-
-## Summary
-
-- GET reads, POST creates/acts, PUT replaces, PATCH partially updates, DELETE removes.
-- GET, PUT, DELETE are idempotent; POST isn't.
-- Search: GET + query params.
-- Side effects: never GET.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-
 
 ## Short answer
 
-**`Future`** only lets you get the result by **blocking on `get()`**. **`CompletableFuture`** (CF) lets you **chain the next step, combine results, and handle errors and timeouts** without blocking a thread. **`thenApply` is a map** over the value, **`thenCompose` is a flatMap** when the function returns another CF, and the **`...Async`** variants push the callback onto an executor.
+**`Future`** only lets you get the result by **blocking on `get()`**; **`CompletableFuture`** (CF) lets you **chain steps, combine results, handle errors and timeouts** without blocking a thread. **`thenApply` is map**, **`thenCompose` is flatMap**, and the **`...Async`** variants push the callback to an executor.
+
+```mermaid
+flowchart TD
+  A["supplyAsync<br/>load user"] -->|"thenCompose: fn returns CF"| B["Call order service"]
+  B -->|"thenApply: fn returns value"| C["Map to DTO"]
+  C -->|"exceptionally"| D["Fallback value"]
+  C --> E["join: final result"]
+```
+
+**3 points to say:**
+
+1. **`Future`** only has a **blocking `get()`**; **CF** chains, combines (`allOf`), and handles errors and timeouts **without blocking**.
+2. **`thenApply` = map** (fn returns a value), **`thenCompose` = flatMap** (fn returns a CF, avoids `CF<CF<U>>`); `...Async` runs the callback on an executor.
+3. Without an executor it runs on **`ForkJoinPool.commonPool()`**: I/O work needs a **dedicated executor**; `join()` throws `CompletionException`, so unwrap it.
 
 ## 1. How do you chain steps?
 
@@ -48,13 +62,6 @@ ForkJoinPool uses **work-stealing**: each worker has its own deque, and idle wor
 | `get()` | `ExecutionException` | checked |
 
 Both wrap the original error in `getCause()`. A later `exceptionally`/`handle` usually receives a `CompletionException`, so **unwrap before checking the error type**.
-
-## Summary
-
-- `Future`: blocking `get()` only. CF: chain, combine, handle errors without blocking.
-- `thenApply` = map, `thenCompose` = flatMap.
-- The default is the common pool; I/O needs its own executor.
-- `join()` throws `CompletionException`; remember to unwrap.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [merge-sort-vs-quicksort, comparator-contract-pitfalls]
 
 ## Trả lời ngắn
 
-**`Arrays.sort(int[])` dùng dual-pivot quicksort**: nhanh, tại chỗ, không cần ổn định vì hai số nguyên thuỷ bằng nhau không phân biệt được. **`Arrays.sort(Object[])` và `List.sort` dùng TimSort** vì object cần sort **ổn định** (Javadoc bảo đảm); TimSort cho **O(n log n) worst case** và **gần O(n) với dữ liệu đã sắp một phần**, rất phổ biến ngoài thực tế.
+**`Arrays.sort(int[])` dùng dual-pivot quicksort** vì số nguyên thuỷ bằng nhau không phân biệt được, không cần ổn định. **Object dùng TimSort** vì cần sort **ổn định**; TimSort **O(n log n) worst case** và **gần O(n)** với dữ liệu đã sắp một phần.
+
+```mermaid
+flowchart TD
+  S["Arrays.sort / List.sort"] --> T{"Kiểu phần tử?"}
+  T -->|"int[], long[]..."| Q["Dual-pivot quicksort<br/>tại chỗ"]
+  T -->|"Object[], List"| R["TimSort: tìm run"]
+  R --> I["Run ngắn: binary<br/>insertion sort"]
+  I --> M["Merge cân bằng<br/>+ galloping"]
+```
+
+**3 ý phải nói:**
+
+1. **Primitive**: **dual-pivot quicksort**, không cần ổn định; **Object**: **TimSort**, ổn định (Javadoc bảo đảm).
+2. **TimSort** = tìm **run** + **insertion sort** cho run ngắn + **merge** + **galloping**; gần **O(n)** với dữ liệu gần sắp.
+3. **`parallelSort`** dùng **common pool**; cẩn thận khi gọi trong web service.
 
 ## 1. Vì sao hai thuật toán khác nhau?
 
@@ -47,13 +62,6 @@ Thường không.
 - Một request sort lớn có thể chiếm hết core, tăng latency request khác.
 
 Tốt hơn: sort tuần tự, hoặc đẩy việc nặng sang DB (`ORDER BY` có index) hay batch job.
-
-## Tóm tắt
-
-- Primitive: dual-pivot quicksort, không cần ổn định.
-- Object: TimSort, ổn định, gần O(n) với dữ liệu gần sắp.
-- TimSort = tìm run + insertion sort + merge + galloping.
-- `parallelSort` dùng common pool; cẩn thận trong web service.
 
 ## Câu hỏi nối tiếp
 

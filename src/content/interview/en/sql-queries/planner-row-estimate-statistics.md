@@ -11,7 +11,21 @@ related: [explain-vs-explain-analyze, why-index-not-used-sargable-query, join-al
 
 ## Short answer
 
-Every planner decision (index or table scan, nested loop or hash join, join order) rests on **estimated row counts**. Estimate 10 when the truth is 1 million, and the planner picks a nested loop that runs a million times, thousands of times slower. **Fix the statistics**; don't force the planner with `enable_seqscan = off`.
+Every planner decision (index or table scan, nested loop or hash join, join order) rests on **estimated row counts**. Wrong estimates mean a wrong plan: **fix the statistics**, don't force the planner with `enable_seqscan = off`.
+
+```mermaid
+flowchart TD
+  S["Statistics<br/>from ANALYZE"] --> E["Estimated rows"]
+  E --> P["Plan choice:<br/>index, join type"]
+  E -->|"estimate 10, actual 1M"| B["Nested loop<br/>1 million loops"]
+  B -->|"fix"| F["ANALYZE,<br/>CREATE STATISTICS"]
+```
+
+**3 points to say:**
+
+1. A plan is only as good as the **row estimates**; they drift from **stale stats, correlated columns, skewed data, expressions**.
+2. Find the **lowest node off by more than 10x** between estimated and actual `rows` in `EXPLAIN ANALYZE`.
+3. **Fix statistics** (`ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`), don't disable seqscan globally; tune `random_page_cost` to the hardware.
 
 ## 1. Where do estimates come from?
 
@@ -38,14 +52,6 @@ In `EXPLAIN ANALYZE`, find the **lowest node** whose estimated `rows` is off by 
 
 - **`enable_seqscan = off` globally** is a sledgehammer: it fixes one query and breaks those that need a scan. Use it only in a session to diagnose ("would the index be faster?").
 - **Lowering `random_page_cost`** from 4 to 1.1–1.5 is **reasonable** on SSD/NVMe or when data fits in RAM: it describes the hardware correctly, it's not a trick.
-
-## Summary
-
-- Plan quality depends on estimated row counts.
-- Misestimates come from stale stats, correlated columns, skew, expressions.
-- Find the lowest node off by more than 10×.
-- Fix with `ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`.
-- Never disable seqscan globally; set `random_page_cost` to match the hardware.
 
 ## Follow-up questions
 

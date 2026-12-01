@@ -11,7 +11,20 @@ related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slic
 
 ## Trả lời ngắn
 
-**Stub** là test double (đối tượng đóng thế) trả dữ liệu dựng sẵn để code chạy được; ta kiểm **kết quả**. **Mock** là double mà ta **kiểm tương tác**: method nào được gọi, đối số gì, bao nhiêu lần. **Spy** bọc một object thật: mặc định gọi code thật, chỉ ghi đè vài method. Trong Mockito, `mock()` làm được cả stub (`when...thenReturn`) lẫn mock (`verify`); spy tạo bằng `spy()`.
+**Stub** trả dữ liệu dựng sẵn và ta kiểm **kết quả**; **mock** là double mà ta **kiểm tương tác**; **spy** bọc object thật, chỉ ghi đè vài method. Trong Mockito, `mock()` làm được cả stub (`when...thenReturn`) lẫn mock (`verify`).
+
+```mermaid
+flowchart TD
+  T["Test double"] --> S["Stub: when...thenReturn<br/>kiểm kết quả"]
+  T --> K["Mock: verify<br/>kiểm tương tác"]
+  T --> P["Spy: bọc object thật<br/>ghi đè vài method"]
+```
+
+**3 ý phải nói:**
+
+1. **Stub**: dữ liệu dựng sẵn, kiểm kết quả; **mock**: kiểm method nào được gọi, đối số gì, bao nhiêu lần bằng **`verify`**.
+2. **Spy** gọi code thật mặc định; stub spy bằng **`doReturn`**.
+3. **Strict stubs** của Mockito báo `UnnecessaryStubbingException` khi có stub thừa hoặc sai.
 
 ## 1. Stub và mock trong một test?
 
@@ -52,13 +65,6 @@ Strict stubs (mặc định với `MockitoExtension`) báo khi có stub không �
 - Xoá stub thừa.
 - Chuyển stub dùng chung trong `@BeforeEach` vào từng test.
 - Chỉ dùng `lenient()` có chủ đích.
-
-## Tóm tắt
-
-- Stub: dữ liệu dựng sẵn, kiểm kết quả.
-- Mock: kiểm tương tác bằng `verify`.
-- Spy: object thật, ghi đè vài method; stub bằng `doReturn`.
-- Strict stubs bắt stub thừa hoặc sai.
 
 ## Câu hỏi nối tiếp
 

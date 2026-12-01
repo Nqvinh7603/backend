@@ -11,7 +11,21 @@ related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyz
 
 ## Trả lời ngắn
 
-**Inverted index** ánh xạ **mỗi term tới danh sách document chứa nó** (kèm vị trí, tần suất), giống **mục lục cuối sách**: tìm một từ chỉ là tra term, không quét mọi document. Field **`text`** đi qua analyzer, bị cắt thành token để **tìm full-text** (`match`). Field **`keyword`** giữ nguyên chuỗi để **lọc chính xác** (`term`), sort và aggregate.
+**Inverted index** ánh xạ **mỗi term tới danh sách document** chứa nó, như mục lục cuối sách. **`text`** qua analyzer để **tìm full-text**; **`keyword`** giữ nguyên chuỗi để **lọc chính xác**, sort, aggregate.
+
+```mermaid
+flowchart TD
+  S["Máy Lạnh Mini"] -->|"text: analyzer"| T["máy · lạnh · mini"]
+  T --> M["match: full-text"]
+  S -->|"keyword: giữ nguyên"| K["Máy Lạnh Mini"]
+  K --> F["term, sort, aggregate"]
+```
+
+**3 ý phải nói:**
+
+1. **Inverted index**: term → danh sách document; tìm một từ là tra term, không quét mọi document.
+2. **`text`** qua analyzer cho `match`; **`keyword`** nguyên chuỗi cho `term`, sort, aggregate; analyzer phải **giống nhau lúc index và lúc tìm**.
+3. Tiếng Việt: **folding** bỏ dấu + **sub-field có dấu** được boost.
 
 ## 1. Analyzer gồm những gì?
 
@@ -45,14 +59,6 @@ Analyzer chạy **cả lúc index lẫn lúc tìm**; hai bên phải khớp, n�
 | Multi-field | Cần cả hai | `name` là `text`, `name.raw` là `keyword` |
 
 Sort/aggregate dùng **doc values** (lưu theo cột cho từng document), không dùng inverted index; `text` không có doc values nên không sort được.
-
-## Tóm tắt
-
-- Inverted index: term → danh sách document.
-- `text`: qua analyzer, tìm full-text.
-- `keyword`: nguyên chuỗi, lọc chính xác, sort, aggregate.
-- Analyzer giống nhau lúc index và lúc tìm.
-- Tiếng Việt: folding + sub-field có dấu được boost.
 
 ## Câu hỏi nối tiếp
 

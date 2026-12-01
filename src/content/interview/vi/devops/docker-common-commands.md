@@ -11,7 +11,21 @@ related: [docker-image-container-registry, dockerfile-basics-instructions, docke
 
 ## Trả lời ngắn
 
-Chia theo vòng đời: **image** (`build`, `pull`, `push`, `images`), **container** (`run`, `ps`, `stop`, `rm`), **xem và gỡ lỗi** (`logs`, `exec`, `inspect`, `stats`), **dọn dẹp** (`system df`, `prune`), và **nhiều container** bằng `docker compose`. Người phỏng vấn muốn nghe bạn biết **chẩn đoán một container lỗi** chứ không chỉ thuộc tên lệnh.
+Chia lệnh theo vòng đời: **image** (`build`, `pull`, `push`), **container** (`run`, `ps`, `stop`, `rm`), **gỡ lỗi** (`logs`, `inspect`, `exec`, `stats`), **dọn dẹp** (`system df`, `prune`). Người phỏng vấn muốn nghe bạn **chẩn đoán được một container lỗi**.
+
+```mermaid
+flowchart TD
+  A["docker ps -a<br/>còn sống? exit code?"] --> B["docker logs<br/>in gì trước khi chết?"]
+  B --> C["docker inspect<br/>env, mount, OOMKilled"]
+  C --> D["docker exec -it sh<br/>vào trong thử"]
+  D --> E["docker stats<br/>CPU, RAM so giới hạn"]
+```
+
+**3 ý phải nói:**
+
+1. Chạy container: `docker run -d -p 8080:8080 -e ... --name order <image>`; image đi qua `build`, `tag`, `push`, `pull`.
+2. Gỡ lỗi theo thứ tự **`ps -a` → `logs` → `inspect` → `exec` → `stats`**, đọc **exit code** (137 là SIGKILL).
+3. Dọn: xem `system df` trước, `prune` có chọn lọc; **`--volumes` xoá cả dữ liệu DB**.
 
 ## 1. Làm việc với image?
 
@@ -53,13 +67,6 @@ docker image prune          # xoá image "dangling" (không tag)
 docker system prune         # + container đã dừng, network không dùng, build cache
 docker volume prune         # chỉ xoá volume ẩn danh không dùng; -a mới xoá cả volume có tên
 ```
-
-## Tóm tắt
-
-- Image: `build`, `tag`, `push`, `pull`.
-- Container: `run -d -p -e --name`, `ps`, `stop`, `rm`.
-- Gỡ lỗi: `logs`, `inspect`, `exec`, `stats`, đọc exit code.
-- Dọn: `system df` trước, `prune` có chọn lọc; cẩn thận với volume.
 
 ## Câu hỏi nối tiếp
 

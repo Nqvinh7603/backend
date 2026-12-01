@@ -11,7 +11,22 @@ related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-
 
 ## Short answer
 
-Consumers **sharing a `group.id`** split the partitions: **each partition goes to one consumer** in the group at a time, so the number of active consumers is **at most the number of partitions**. A **group coordinator** on a broker tracks members. A **rebalance** happens when consumers join/leave, are considered dead (missed heartbeats or exceeded `max.poll.interval.ms`), when a topic's partition count changes, or when a subscription pattern matches a new topic.
+Consumers with **the same `group.id`** split the partitions: **each partition goes to one consumer** in the group, so useful consumers are **≤ the partition count**. A **rebalance** happens when members join/leave, are considered dead, or the partition count/subscription changes.
+
+```mermaid
+flowchart TD
+  T["Topic: 4 partitions"] --> G["Group A: 2 consumers"]
+  T --> H["Group B: 1 consumer"]
+  G --> A1["C1 reads P0, P1"]
+  G --> A2["C2 reads P2, P3"]
+  H --> B1["C3 reads P0–P3"]
+```
+
+**3 points to say:**
+
+1. Within a group, **one consumer per partition**; consumers beyond the partition count **sit idle**.
+2. **Different groups read independently**, each with its own offsets; one **`group.id`** per application.
+3. **Rebalance** on join/leave, lost heartbeat, exceeding `max.poll.interval.ms`, or a partition count change; **eager** stops the whole group, **cooperative/KIP-848** moves only what is needed.
 
 ## 1. What does the assignment look like?
 
@@ -41,14 +56,6 @@ Convention: **one logical application = its own `group.id`**.
 | Cooperative / KIP-848 | Only the necessary partitions move |
 
 A rebalance is also when **duplicates happen easily** if offsets weren't committed.
-
-## Summary
-
-- Same group: partitions are split, one consumer each.
-- Useful consumers ≤ partitions.
-- Different groups read independently.
-- One `group.id` per application.
-- Rebalance: eager stops the whole group; cooperative/KIP-848 moves only what's needed.
 
 ## Follow-up questions
 

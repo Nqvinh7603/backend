@@ -11,7 +11,22 @@ related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-do
 
 ## Trả lời ngắn
 
-**Không vẽ hộp ngay.** Dành **5–10 phút hỏi** để chốt phạm vi: ai dùng, **2–3 tính năng cốt lõi**, cái gì **ngoài phạm vi**, quy mô (DAU, tỉ lệ đọc/ghi) và **NFR quan trọng nhất**. Viết giả định lên bảng, xin người phỏng vấn xác nhận, rồi mới ước lượng, đưa API, data model và kiến trúc tổng thể.
+**Không vẽ hộp ngay.** Dành **5–10 phút hỏi** để chốt phạm vi, quy mô và **NFR quan trọng nhất**, viết giả định lên bảng, xin xác nhận, rồi mới ước lượng và thiết kế.
+
+```mermaid
+flowchart TD
+  U["Ai dùng?"] --> F["2–3 tính năng cốt lõi"]
+  F --> O["Ngoài phạm vi"]
+  O --> S["Quy mô: DAU,<br/>tỉ lệ đọc/ghi"]
+  S --> N["NFR quan trọng nhất"]
+  N --> W["Viết giả định,<br/>xin xác nhận"]
+```
+
+**3 ý phải nói:**
+
+1. Chốt **2–3 tính năng cốt lõi** và cái gì **ngoài phạm vi**.
+2. Hỏi **quy mô** (DAU, tỉ lệ đọc/ghi) và **NFR số một**; viết **giả định lên bảng** và xin xác nhận.
+3. Sau đó mới **ước lượng → API, data model → kiến trúc tổng thể**; đề rộng thì **chọn một lát cắt** và nói rõ.
 
 ## 1. Chia 45–60 phút thế nào?
 
@@ -47,13 +62,6 @@ Chọn **một lát cắt** và nói rõ:
 - **Câu hỏi mở**: giữ phòng bao lâu, huỷ, múi giờ, hai người đặt cùng phòng.
 - **Trong/ngoài phạm vi** → tiêu chí chấp nhận **Given/When/Then** → NFR có số.
 - Câu chưa trả lời được thì ghi thành **giả định**.
-
-## Tóm tắt
-
-- 5–10 phút đầu để hỏi, không vẽ.
-- Chốt 2–3 tính năng, ngoài phạm vi, quy mô, NFR số một.
-- Viết giả định lên bảng và xin xác nhận.
-- Đề rộng thì chọn một lát cắt và nói rõ.
 
 ## Câu hỏi nối tiếp
 

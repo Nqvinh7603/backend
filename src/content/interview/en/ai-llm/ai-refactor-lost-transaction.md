@@ -11,7 +11,21 @@ related: [transactional-self-invocation-rollback-rules, reviewing-ai-generated-p
 
 ## Short answer
 
-Usually `@Transactional` got **moved from a public method onto a method called internally via `this`**. An internal call **bypasses the proxy** (self-invocation), so the whole chain runs **without a transaction**: a failure midway leaves half-written data. The proxy mechanism and the fixes are in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/). Prevent it with **specification tests written before the refactor** (force a mid-way failure, check rollback) and **an ArchUnit rule** that keeps `@Transactional` on public service-layer methods only.
+Usually `@Transactional` was moved onto **a method called internally via `this`**: an internal call **bypasses the proxy**, so the whole chain runs **without a transaction** and a mid-way failure leaves half-written data.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> P["Spring proxy"]
+  P --> A["refund: annotation removed"]
+  A -->|"this.applyRefund"| B["applyRefund: @Transactional"]
+  B --> X["Proxy skipped,<br/>no transaction"]
+```
+
+**3 points to say:**
+
+1. `@Transactional` works through a **proxy**; calling via **`this`** (self-invocation) loses it. Details in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
+2. Catch it with a **spec test written before the refactor**: force a mid-way failure, assert **rollback**.
+3. **ArchUnit**: `@Transactional` only on **public service-layer methods**; scrutinize every "harmless" change in an AI refactor.
 
 ## 1. What does the refactored code look like?
 
@@ -50,13 +64,6 @@ It doesn't prove away every self-invocation, but it **blocks the most common for
 - **Swallowed exceptions**.
 - **Changed default values**.
 - **Two queries merged** into one.
-
-## Summary
-
-- `@Transactional` works through a proxy; calls via `this` lose it.
-- Specification tests before the refactor: force failure, check rollback.
-- ArchUnit: `@Transactional` only on public service-layer methods.
-- Scrutinise "harmless" changes in AI refactors.
 
 ## Follow-up questions
 

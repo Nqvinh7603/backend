@@ -11,7 +11,21 @@ related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-pr
 
 ## Short answer
 
-**Constructor injection** allows `final` fields, makes the object **valid the moment it exists**, shows dependencies clearly and is testable with `new` without Spring. With a circular dependency (A needs B, B needs A) through constructors, Spring **can't create either bean first**, so it fails at startup. Since Boot 2.6, cycles are **forbidden by default** even with field/setter injection; the right fix is the design.
+**Constructor injection** gives `final` fields, an object that is **valid from the moment it's created**, and tests with plain `new`. With a cycle through constructors Spring **can't create either bean first**; since **Boot 2.6** cycles are **forbidden by default**, and the right fix is the design.
+
+```mermaid
+flowchart TD
+  A["OrderService<br/>needs PaymentService"] --> B["PaymentService<br/>needs OrderService"]
+  B --> A
+  A -->|"at startup"| E["BeanCurrentlyInCreationException"]
+  E -->|"fix the design"| F["Split a service<br/>or use events"]
+```
+
+**3 points to say:**
+
+1. Constructor injection: **`final`**, valid immediately, explicit dependencies, **testable without Spring**.
+2. A constructor cycle **fails at startup**; **Boot 2.6+ forbids cycles by default**, even with field/setter injection.
+3. Fix it by **splitting a service or using events**; `@Lazy` is only a stopgap.
 
 ## 1. How do the three injection styles compare?
 
@@ -40,13 +54,6 @@ For field/setter injection Spring used a **three-level cache**: create a raw A, 
 3. **Temporarily**: `@Lazy` on the constructor parameter (injects a lazy proxy) or `ObjectProvider<A>`.
 
 `spring.main.allow-circular-references=true` is only for migrations, with a plan to remove it.
-
-## Summary
-
-- Constructor injection: `final`, valid at once, easy to test.
-- A constructor cycle fails at startup.
-- Boot 2.6+ forbids cycles by default.
-- Fix by extracting a service or using events; `@Lazy` is a stopgap.
 
 ## Follow-up questions
 

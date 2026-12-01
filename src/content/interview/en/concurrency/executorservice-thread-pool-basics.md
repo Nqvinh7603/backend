@@ -11,7 +11,24 @@ related: [thread-pool-sizing, interruptedexception-handling, completablefuture-v
 
 ## Short answer
 
-Creating an OS thread **costs memory (~1 MB of stack) and time**, and `new Thread()` per task is **unbounded**: rising load can take the JVM down. **A thread pool reuses a set of threads**, with a queue and a rejection policy. **`Executor`** only has `execute(Runnable)`; **`ExecutorService`** adds `submit`, `invokeAll` and lifecycle management; **`ThreadPoolExecutor`** is the concrete implementation with core/max size, a queue and a rejection policy.
+Creating an OS thread **costs memory (~1 MB stack) and time**, and `new Thread()` per task has **no limit**. A **thread pool reuses threads** and adds a queue and a rejection policy.
+
+```mermaid
+flowchart TD
+  T["New task"] --> C{"Below core threads?"}
+  C -->|"yes"| N["Create new thread"]
+  C -->|"no"| Q{"Queue has room?"}
+  Q -->|"yes"| W["Wait in queue"]
+  Q -->|"no"| M{"Below max threads?"}
+  M -->|"yes"| N
+  M -->|"no"| R["Reject"]
+```
+
+**3 points to say:**
+
+1. **`Executor`** only has `execute`; **`ExecutorService`** adds `submit`, `invokeAll`, `shutdown`; **`ThreadPoolExecutor`** is the implementation with core/max, queue, rejection policy.
+2. Task intake order: **core → queue → max → reject**.
+3. `submit` **hides errors in the `Future`** (call `get()` or log); shut down with **`shutdown` → `awaitTermination` → `shutdownNow`**.
 
 ## 1. How do the three types differ?
 
@@ -40,13 +57,6 @@ Creating an OS thread **costs memory (~1 MB of stack) and time**, and `new Threa
 | `shutdownNow()` | rejected | interrupts running tasks, returns the unstarted ones |
 
 The standard pattern: `shutdown()` → `awaitTermination(30, SECONDS)` → if not done, `shutdownNow()`. Tasks that ignore interrupts keep running. Java 19+: `ExecutorService` is `AutoCloseable`, usable with try-with-resources.
-
-## Summary
-
-- A pool = reused threads + a queue + limits.
-- Order: core → queue → max → reject.
-- `submit` hides errors in the `Future`; remember `get()` or logging.
-- Shutdown: `shutdown` → `awaitTermination` → `shutdownNow`.
 
 ## Follow-up questions
 

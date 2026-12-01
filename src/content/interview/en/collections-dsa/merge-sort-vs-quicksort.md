@@ -11,7 +11,21 @@ related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comp
 
 ## Short answer
 
-Both are **divide and conquer**. **Merge sort** splits in half, sorts both halves and merges them: **always O(n log n), stable**, but needs **O(n) extra memory**. **Quicksort** picks a pivot, moves smaller elements left and larger right, then recurses: **O(n log n) on average, in place, fast thanks to good caching**, but **O(n²) worst case and not stable**.
+Both are **divide and conquer**. **Merge sort** splits in half then merges: **always O(n log n), stable**, needs **O(n) extra memory**. **Quicksort** partitions around a pivot: **in place, fast on average**, but **O(n²) worst case and not stable**.
+
+```mermaid
+flowchart TD
+  A["Array of n items"] -->|"Merge sort"| M1["Split in half<br/>sort each half"]
+  M1 --> M2["Merge both halves<br/>needs O(n) memory"]
+  A -->|"Quicksort"| Q1["Pick pivot, partition<br/>smaller left, larger right"]
+  Q1 --> Q2["Recurse both sides<br/>in place"]
+```
+
+**3 points to say:**
+
+1. **Merge sort**: always **O(n log n)**, **stable**, **O(n)** extra memory; the real work happens while merging.
+2. **Quicksort**: **in place**, fast on average thanks to good cache use, worst **O(n²)**; avoid it with a random pivot, three-way partitioning, **introsort**.
+3. Comparison sorts can't beat **Ω(n log n)**; **counting/radix sort** can.
 
 ## 1. How do they differ?
 
@@ -41,13 +55,6 @@ When the pivot is always the smallest/largest element, each step removes just on
 
 - **Comparison-based** sorting needs at least **Ω(n log n)** comparisons: the decision tree has n! leaves, so its height is at least log₂ n!.
 - **Counting sort / radix sort** get around it by using values as indexes instead of comparing: O(n + k), only when the value range k is small (ages, scores 0–100).
-
-## Summary
-
-- Merge sort: always O(n log n), stable, O(n) memory.
-- Quicksort: in place, fast on average, O(n²) worst, not stable.
-- Avoid the worst case: random pivot, three-way partitioning, introsort.
-- Comparison sorts can't beat Ω(n log n); counting/radix sort can.
 
 ## Follow-up questions
 

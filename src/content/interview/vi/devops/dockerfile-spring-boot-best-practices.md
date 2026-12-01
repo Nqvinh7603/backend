@@ -11,7 +11,22 @@ related: [container-vs-virtual-machine, ci-cd-pipeline-stages-spring-boot, jvm-c
 
 ## Trả lời ngắn
 
-Dùng **multi-stage build**: stage build có JDK và Maven, stage runtime **chỉ có JRE**. Tách fat jar thành **layer** (dependencies, loader, snapshot, application) để đổi code chỉ build lại layer nhỏ nhất. Chạy bằng **user không phải root**, `ENTRYPOINT` **dạng exec** để JVM nhận SIGTERM, base image nhỏ, deploy theo **tag bất biến** (commit SHA hoặc digest) thay vì `latest`.
+Dùng **multi-stage build**: stage build có JDK và Maven, stage runtime **chỉ có JRE**; tách fat jar thành **layer** để đổi code chỉ build lại layer nhỏ nhất. Chạy **non-root**, `ENTRYPOINT` **dạng exec**, deploy theo **tag bất biến**.
+
+```mermaid
+flowchart TD
+  B["Stage build: JDK + Maven"] --> J["Fat jar"]
+  J -->|"tách layer"| L["dependencies, loader,<br/>snapshot, application"]
+  L --> R["Stage runtime: chỉ JRE"]
+  R --> U["USER non-root<br/>ENTRYPOINT dạng exec"]
+  U --> T["Tag theo commit SHA"]
+```
+
+**3 ý phải nói:**
+
+1. **Multi-stage**: JDK để build, **JRE để chạy**, image nhỏ và ít CVE.
+2. Layer theo mức độ thay đổi: **dependency trước, code sau**, nên đổi code không tải lại cả trăm MB thư viện.
+3. **Non-root**, `ENTRYPOINT` dạng exec để **JVM nhận SIGTERM**, tag bất biến theo **SHA/digest**, không `latest`.
 
 ## 1. Dockerfile mẫu
 
@@ -56,13 +71,6 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 | Shell | Có | Không |
 | CVE, kích thước | Nhỏ | Nhỏ, ít CVE |
 | Debug | Dễ | Khó: dùng `kubectl debug` với ephemeral container |
-
-## Tóm tắt
-
-- Multi-stage: JDK để build, JRE để chạy.
-- Layer theo mức độ thay đổi, dependency trước code.
-- Non-root, ENTRYPOINT dạng exec.
-- Tag bất biến theo SHA/digest, không `latest`.
 
 ## Câu hỏi nối tiếp
 

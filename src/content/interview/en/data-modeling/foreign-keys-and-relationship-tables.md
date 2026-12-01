@@ -11,7 +11,22 @@ related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-que
 
 ## Short answer
 
-**1–N**: the reference column goes in the child table. **1–1**: in the table created later, with `UNIQUE`. **N–N**: a join table whose PK combines two foreign keys. The reference column is **data**; a foreign key is a **constraint** on it so it always points at an existing parent row. By default **keep FKs** when parent and child live in the same database.
+**1–N**: the reference column sits in the child table; **1–1**: in the table created later, with `UNIQUE`; **N–N**: a **junction table**. A foreign key is a **constraint** on that column; by default **keep the FK** inside one database.
+
+```mermaid
+flowchart TD
+  R{"Relationship?"} -->|"1–N"| A["FK in child table"]
+  R -->|"1–1"| B["FK in later table<br/>+ UNIQUE"]
+  R -->|"N–N"| C["Junction table<br/>PK of 2 FKs"]
+  A --> K{"Parent, child on different<br/>shard/service?"}
+  K -->|"yes"| D["Drop FK, reconcile"]
+```
+
+**3 points to say:**
+
+1. 1–N in the **child table**; 1–1 in the later table + **`UNIQUE`**; N–N via a **junction table**, never a list in one column.
+2. **An FK is a constraint**: InnoDB takes a shared lock on the parent row, PostgreSQL only `FOR KEY SHARE`.
+3. Only **drop FKs** when parent and child live on different shards/services; compensate with keys and **reconciliation**.
 
 ## 1. Where does the reference column go?
 
@@ -42,13 +57,6 @@ Checking it is **one index lookup** on the parent key. Locking differs:
 - **Measured lock contention**.
 
 If you drop it, still **keep the index** on the reference column, and either check with a lock (`SELECT ... FOR SHARE`, then insert) or run an **orphan-detection job**. A plain `SELECT` then `INSERT` has a race condition.
-
-## Summary
-
-- 1–N in the child; 1–1 in the later table + `UNIQUE`; N–N via a join table.
-- An FK is a constraint on the reference column.
-- InnoDB share-locks the parent; PostgreSQL only `FOR KEY SHARE`.
-- Drop FKs across shards/services; compensate with locking and reconciliation.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-u
 
 ## Trả lời ngắn
 
-**`git revert`** tạo **commit mới đảo ngược** một commit, an toàn cho nhánh đã chia sẻ. **`git reset`** dịch con trỏ branch về commit cũ, tức **viết lại lịch sử**, chỉ dùng cho commit **chưa push**. `--amend` thay commit cuối bằng commit mới. Lỡ tay mất commit thì **`git reflog`** gần như luôn cứu được.
+**`git revert`** tạo **commit mới đảo ngược**, an toàn cho nhánh đã chia sẻ. **`git reset`** dịch con trỏ branch về commit cũ, tức **viết lại lịch sử**, chỉ dùng cho commit **chưa push**. Lỡ mất commit thì **`git reflog`** gần như luôn cứu được.
+
+```mermaid
+flowchart TD
+  Q["Muốn hoàn tác commit"] --> P{"Đã push lên nhánh chung?"}
+  P -->|"rồi"| V["git revert: commit đảo ngược"]
+  P -->|"chưa, chỉ commit cuối"| A["git commit --amend"]
+  P -->|"chưa, nhiều commit"| R["git reset --soft/--mixed/--hard"]
+  R -->|"lỡ tay"| L["git reflog rồi reset về"]
+```
+
+**3 ý phải nói:**
+
+1. **Revert** cho lịch sử chung; **reset, amend** chỉ cho commit chưa push.
+2. **`--soft`** giữ cả index và file, **`--mixed`** (mặc định) reset index, **`--hard`** ghi đè working tree.
+3. **Reflog** cứu được commit tới khi hết hạn và gc, nhưng **không cứu thay đổi chưa commit**.
 
 ## 1. Ba chế độ reset khác nhau thế nào?
 
@@ -43,12 +58,6 @@ git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 
 - Reflog **chỉ có ở local**, mặc định giữ **90 ngày** (mục không còn truy cập từ nhánh hiện tại: **30 ngày**).
 - Sửa đổi **chưa từng commit** mà bị `reset --hard` thì **không cứu được**.
-
-## Tóm tắt
-
-- Revert cho lịch sử chung; reset, amend cho commit chưa push.
-- soft giữ hết, mixed reset index, hard ghi đè working tree.
-- Reflog cứu commit, không cứu thay đổi chưa commit.
 
 ## Câu hỏi nối tiếp
 

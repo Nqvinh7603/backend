@@ -11,7 +11,21 @@ related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-cal
 
 ## Short answer
 
-**HTTP/1.1** is text, and each connection handles **one request at a time**, so browsers open 6 connections per host and still suffer **head-of-line blocking** (later requests wait for earlier ones). **HTTP/2** uses binary frames and **multiplexes** many streams over one TCP connection, compressing headers with HPACK. **HTTP/3** runs on **QUIC (UDP)**: it removes TCP-level head-of-line blocking, handshakes faster and keeps the connection when the client changes networks.
+**HTTP/1.1** runs **one request at a time per connection**, so it suffers **head-of-line blocking**. **HTTP/2** **multiplexes** many streams over one TCP connection; **HTTP/3** runs over **QUIC (UDP)** to remove the remaining HOL at the TCP layer.
+
+```mermaid
+flowchart TD
+  H1["HTTP/1.1<br/>1 request at a time"] -->|"multiplexing, HPACK"| H2["HTTP/2<br/>many streams, 1 TCP"]
+  H2 -->|"one TCP packet lost"| B["all streams wait"]
+  H2 -->|"replace TCP with QUIC"| H3["HTTP/3 over UDP"]
+  H3 --> I["HOL only per stream"]
+```
+
+**3 points to say:**
+
+1. HTTP/1.1: text, **one request at a time per connection**; browsers open 6 connections per host and still hit **HOL at the HTTP layer**.
+2. HTTP/2: **binary frames, multiplexing**, HPACK header compression; but **a lost TCP packet** stalls every stream.
+3. HTTP/3: **QUIC over UDP**, faster handshake, **keeps the connection when the network changes**; server push is gone, use **103 Early Hints**.
 
 ## 1. How do the three versions differ?
 
@@ -34,13 +48,6 @@ Multiplexing fixes HOL at the HTTP layer, but **TCP guarantees byte order**: one
 - **HTTP/2 server push** is effectively dead (Chrome removed it); use `103 Early Hints`.
 - **Inside a data center** (little packet loss), HTTP/2's main benefits are fewer connections and smaller headers; HTTP/3 adds little.
 - **Spring Boot**: `server.http2.enabled=true` (h2 needs TLS, or h2c internally).
-
-## Summary
-
-- HTTP/1.1: one request per connection, HOL at the HTTP layer.
-- HTTP/2: multiplexing, HPACK, HOL left at the TCP layer.
-- HTTP/3: QUIC over UDP, per-stream HOL, survives network changes.
-- Server push is gone; use 103 Early Hints.
 
 ## Follow-up questions
 

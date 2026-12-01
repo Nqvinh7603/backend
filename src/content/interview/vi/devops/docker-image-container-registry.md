@@ -11,7 +11,22 @@ related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, c
 
 ## Trả lời ngắn
 
-**Image** là **khuôn đóng gói chỉ đọc**: hệ điều hành tối thiểu, runtime, thư viện, ứng dụng, xếp thành nhiều **layer**. **Container** là **một lần chạy** của image: image cộng thêm **một layer ghi tạm** và một process đang chạy. Một image tạo được nhiều container; xoá container không ảnh hưởng image. **Registry** (Docker Hub, GHCR, ECR, Harbor) là nơi lưu và chia sẻ image, giống GitHub cho source code: `docker push` đẩy lên, `docker pull` kéo về.
+**Image** là **khuôn read-only** nhiều **layer**; **container** là **một lần chạy** của image, có thêm **layer ghi tạm** và một process. **Registry** (Docker Hub, GHCR, ECR, Harbor) lưu và chia sẻ image, giống GitHub cho code.
+
+```mermaid
+flowchart TD
+  D["Dockerfile"] -->|"docker build"| I["Image read-only<br/>nhiều layer"]
+  I -->|"docker push"| R["Registry"]
+  R -->|"docker pull"| I2["Image trên máy khác"]
+  I2 -->|"docker run"| C1["Container 1 + layer ghi"]
+  I2 -->|"docker run"| C2["Container 2 + layer ghi"]
+```
+
+**3 ý phải nói:**
+
+1. **Một image, nhiều container**; sửa file trong container chỉ đổi **layer ghi** của nó, image không đổi.
+2. Tên image = **`registry/repository:tag`**; tag đổi được, **digest** `sha256:...` mới là bất biến.
+3. **Push/pull** qua registry giống `git push`/`git pull`; xoá container (`docker rm`) không ảnh hưởng image (`docker rmi`).
 
 ## 1. Image và container khác nhau ở đâu?
 
@@ -55,13 +70,6 @@ docker push ghcr.io/shop/order-service:1.4.0
 ```
 
 Tag sẵn đúng tên registry khi build, hoặc `docker tag` lại trước khi push.
-
-## Tóm tắt
-
-- Image: khuôn read-only nhiều layer; container: lần chạy có layer ghi.
-- Một image, nhiều container.
-- Tên = registry/repository:tag; digest mới là bất biến.
-- Push/pull qua registry như git push/pull.
 
 ## Câu hỏi nối tiếp
 

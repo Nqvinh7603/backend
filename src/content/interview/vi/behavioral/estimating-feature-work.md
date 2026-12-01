@@ -11,7 +11,23 @@ related: [deadline-pressure-estimate-communication, onboarding-new-developer]
 
 ## Trả lời ngắn
 
-Chia tính năng thành **lát dọc** nhỏ (mỗi lát giao được giá trị, vài ngày công), **ước lượng ba điểm** cho từng lát, tách điều chưa biết thành **spike có timebox**, rồi báo **một khoảng kèm giả định và rủi ro**, không phải một con số. Việc còn quá nhiều ẩn số thì ước lượng spike trước.
+Chia tính năng thành **lát dọc** nhỏ, **ước lượng ba điểm** cho từng lát, tách điều chưa biết thành **spike có timebox**, rồi báo **một khoảng kèm giả định và rủi ro**, không phải một con số.
+
+```mermaid
+flowchart TD
+  S["Làm rõ phạm vi"] --> V["Chia lát dọc"]
+  V --> U{"Còn ẩn số lớn?"}
+  U -->|"Có"| K["Spike 1–2 ngày"]
+  K --> V
+  U -->|"Không"| E["Ba điểm O, M, P + việc ẩn"]
+  E --> B["Báo khoảng: 6–9 ngày"]
+```
+
+**3 ý phải nói:**
+
+1. Chia **lát dọc** giao được giá trị, không chia theo tầng DB, service, UI.
+2. **Ước lượng ba điểm** (PERT = (O + 4M + P) / 6), cộng **việc ẩn**: review, test, migration, deploy.
+3. Ẩn số thì **spike có timebox** trước; báo **khoảng kèm giả định, rủi ro**, cập nhật khi biết thêm.
 
 ## 1. Quy trình ước lượng gồm những bước nào?
 
@@ -43,13 +59,6 @@ Mình dùng point trong team, rồi đổi sang **khoảng ngày** dựa trên v
 ## 4. Câu trả lời mẫu
 
 > "Mình chưa thể cho con số đáng tin với phần tích hợp ngân hàng. Cho mình hai ngày spike, sau đó mình báo lại một khoảng hẹp hơn."
-
-## Tóm tắt
-
-- Lát dọc nhỏ, mỗi lát giao được giá trị.
-- Ước lượng ba điểm, cộng việc ẩn.
-- Ẩn số thì spike có timebox trước.
-- Báo khoảng kèm giả định, rủi ro; cập nhật khi biết thêm.
 
 ## Câu hỏi nối tiếp
 

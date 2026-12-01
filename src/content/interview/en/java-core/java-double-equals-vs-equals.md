@@ -11,7 +11,22 @@ related: [equals-hashcode-contract, java-string-immutability-string-pool, java-w
 
 ## Short answer
 
-`==` asks "**is this the same object?**" (for primitives it compares values). `equals` asks "**is the content equal?**", as the class defines it. Compare strings with `equals`, arrays with `Arrays.equals`, and enums with `==`.
+`==` asks "**is it the same object**" (for primitives it compares values). `equals` asks "**is the content equal**", as the class defines it. Compare strings with `equals`, arrays with `Arrays.equals`, enums with `==`.
+
+```mermaid
+flowchart TD
+  A["Comparing two values"] --> B["Primitive or enum?"]
+  B -->|"yes"| C["Use =="]
+  B -->|"no"| D["An array?"]
+  D -->|"yes"| E["Arrays.equals<br/>or deepEquals"]
+  D -->|"no"| F["equals<br/>or Objects.equals"]
+```
+
+**3 points to say:**
+
+1. **`==`**: primitives compare values, references compare **identity**; **`equals`** compares content when overridden, and `Object`'s default is still `==`.
+2. Strings use **`equals`** (or `Objects.equals` when `null` is possible); arrays use **`Arrays.equals`/`deepEquals`**.
+3. Enums use **`==`**: one instance per constant, `null`-safe, type-checked by the compiler; `"hi" == "hi"` is true only thanks to the **string pool**.
 
 ## 1. What does `==` compare?
 
@@ -69,14 +84,6 @@ Identical **literals** share one object in the **string pool**, so `==` happens 
 String s = readFromRequest();    // "hi"
 s == "hi";                       // false (new object at runtime)
 ```
-
-## Summary
-
-- `==`: primitives compare values, references compare identity.
-- `equals`: compares content if the class overrides it; `Object`'s default is still `==`.
-- Strings use `equals` (or `Objects.equals` when either may be `null`).
-- Arrays use `Arrays.equals` / `Arrays.deepEquals`.
-- Enums use `==`: correct, null-safe and type-checked by the compiler.
 
 ## Follow-up questions
 

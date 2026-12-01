@@ -11,7 +11,22 @@ related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-vir
 
 ## Short answer
 
-Both are **reentrant locks** with **the same visibility semantics**. **`synchronized`** is concise, releases automatically, and is enough for most cases. **`ReentrantLock`** adds **`tryLock` with a timeout, `lockInterruptibly`, a fair mode and multiple `Condition`s**, at the cost of **calling `unlock()` yourself in `finally`**. **`ReadWriteLock`** allows many concurrent readers when reads dominate; **`StampedLock`** adds optimistic reads but isn't reentrant.
+Both are **reentrant locks** with **the same visibility semantics**. **`synchronized`** is concise, releases automatically, and is enough for most cases; **`ReentrantLock`** adds **`tryLock` with timeout, `lockInterruptibly`, fairness, several `Condition`s**, at the cost of **calling `unlock()` yourself**.
+
+```mermaid
+flowchart TD
+  Q["Need to guard shared data"] --> R{"Mostly reads, few writes?"}
+  R -->|"yes"| W["ReadWriteLock<br/>or StampedLock"]
+  R -->|"no"| A{"Need timeout, interrupt, fairness?"}
+  A -->|"no"| S["synchronized"]
+  A -->|"yes"| L["ReentrantLock<br/>unlock in finally"]
+```
+
+**3 points to say:**
+
+1. Default to **`synchronized`**; use **`ReentrantLock`** for timeout, interrupt, fairness, several `Condition`s, and **always `unlock()` in `finally`**.
+2. **`ReadWriteLock`**: many readers at once when reads dominate; you **cannot upgrade** read → write.
+3. **`StampedLock`**: adds **optimistic reads** but is **not reentrant**.
 
 ## 1. How do the two differ?
 
@@ -44,13 +59,6 @@ if (lock.tryLock(200, TimeUnit.MILLISECONDS)) {
 - `tryOptimisticRead()` **locks nothing**; after reading, call `validate(stamp)`.
 - If a write happened in between, re-read under a read lock.
 - Fast for read-heavy data, but **not reentrant** and **no `Condition`s**.
-
-## Summary
-
-- Default to `synchronized`; `ReentrantLock` when you need timeouts, interruption, fairness, multiple Conditions.
-- Always `unlock()` a `ReentrantLock` in `finally`.
-- `ReadWriteLock`: read-heavy, write-light; no read → write upgrade.
-- `StampedLock`: optimistic reads, not reentrant.
 
 ## Follow-up questions
 

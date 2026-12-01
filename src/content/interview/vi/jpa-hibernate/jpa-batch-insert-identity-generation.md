@@ -11,7 +11,22 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Trả lời ngắn
 
-Bật **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), dùng id **`SEQUENCE`** có `allocationSize` thay vì `IDENTITY`, và **`flush()` + `clear()` theo lô** để persistence context không phình. `IDENTITY` buộc Hibernate INSERT ngay từng dòng để lấy id do DB sinh, nên **batching bị tắt**. Hàng triệu dòng thì bỏ ORM: `JdbcTemplate.batchUpdate`, `COPY` (PostgreSQL), `LOAD DATA` (MySQL).
+Bật **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), dùng id **`SEQUENCE`** thay vì `IDENTITY`, và **`flush()` + `clear()` theo lô**. `IDENTITY` buộc Hibernate INSERT ngay từng dòng để lấy id, nên **batching bị tắt**.
+
+```mermaid
+flowchart TD
+  P["persist từng entity"] --> I{"Chiến lược id?"}
+  I -->|"IDENTITY"| N["INSERT ngay từng dòng<br/>mất batch"]
+  I -->|"SEQUENCE hoặc UUID"| B["gom 50 câu<br/>một JDBC batch"]
+  B --> F["flush + clear mỗi lô"]
+  F --> C["context không phình"]
+```
+
+**3 ý phải nói:**
+
+1. Bật **`batch_size`** + **`order_inserts`**; `saveAll()` tự nó **không phải** batch insert.
+2. Dùng **`SEQUENCE`** có `allocationSize` hoặc **UUIDv7**, không `IDENTITY`; **`flush()` + `clear()`** mỗi lô để tránh OOM.
+3. Hàng triệu dòng thì bỏ ORM: **`JdbcTemplate.batchUpdate`**, **`COPY`** (PostgreSQL) hoặc `LOAD DATA` (MySQL).
 
 ## 1. Vì sao job 1 triệu dòng bị OOM và chậm dần?
 
@@ -49,13 +64,6 @@ Số tham khảo (tuỳ phần cứng):
 | Từng câu, autocommit | ~1–3 nghìn dòng/s |
 | JDBC batch | 10–50 nghìn dòng/s |
 | `COPY` | Hàng trăm nghìn dòng/s |
-
-## Tóm tắt
-
-- Bật `batch_size`, `order_inserts`.
-- Dùng `SEQUENCE` hoặc UUID, không `IDENTITY`.
-- `flush()` + `clear()` mỗi lô.
-- Hàng triệu dòng: JDBC batch hoặc `COPY`/`LOAD DATA`.
 
 ## Câu hỏi nối tiếp
 

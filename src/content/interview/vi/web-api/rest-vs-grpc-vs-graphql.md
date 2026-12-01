@@ -11,7 +11,21 @@ related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-brea
 
 ## Trả lời ngắn
 
-**REST + JSON** là mặc định cho API public và browser: đơn giản, dễ debug, tận dụng HTTP caching. **gRPC** (Protobuf trên HTTP/2) hợp cho **giao tiếp nội bộ giữa service**: payload nhỏ, nhanh, hợp đồng có kiểu chặt, sinh code đa ngôn ngữ, streaming. **GraphQL** hợp khi **nhiều loại client** cần hình dạng dữ liệu khác nhau từ nhiều nguồn: client tự chọn field, một round trip thay vì nhiều.
+**REST + JSON** là mặc định cho API public và browser; **gRPC** hợp **giao tiếp nội bộ giữa service**; **GraphQL** hợp khi **nhiều loại client** cần hình dạng dữ liệu khác nhau từ nhiều nguồn.
+
+```mermaid
+flowchart TD
+  Q{"ai gọi API?"} -->|"browser, đối tác"| R["REST + JSON"]
+  Q -->|"service nội bộ"| G["gRPC"]
+  Q -->|"nhiều client, UI phức tạp"| GQ["GraphQL"]
+  R -->|"mobile cần 5 API"| B["BFF gom lại"]
+```
+
+**3 ý phải nói:**
+
+1. **REST**: đơn giản, dễ debug, tận dụng **HTTP caching**.
+2. **gRPC**: Protobuf trên HTTP/2, payload nhỏ, **kiểu chặt**, streaming; tiến hoá chỉ **thêm tag mới**, `reserved` khi xoá.
+3. **GraphQL**: client tự chọn field, một round trip; phải chống **N+1** (DataLoader) và giới hạn chi phí query.
 
 ## 1. Ba lựa chọn so với nhau thế nào?
 
@@ -45,13 +59,6 @@ Chỉ thêm field với tag mới, **không đổi số tag hay kiểu**, xoá t
 
 - **BFF** (Backend for Frontend): gom 5 lời gọi nội bộ song song thành một endpoint cho màn hình. Đơn giản, giữ được HTTP cache.
 - **GraphQL**: khi nhiều màn hình, nhiều client cùng gặp vấn đề. Linh hoạt hơn nhưng cần **DataLoader** chống N+1 và giới hạn độ sâu/chi phí query.
-
-## Tóm tắt
-
-- REST: mặc định cho public và browser.
-- gRPC: nội bộ, nhanh, kiểu chặt, streaming.
-- GraphQL: nhiều client cần hình dạng dữ liệu khác nhau.
-- Protobuf: chỉ thêm tag mới, `reserved` khi xoá.
 
 ## Câu hỏi nối tiếp
 

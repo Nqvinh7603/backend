@@ -11,7 +11,20 @@ related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-prin
 
 ## Trả lời ngắn
 
-**OCP** (Open/Closed Principle): module nên **mở để mở rộng nhưng đóng với sửa đổi**; thêm hành vi mới bằng cách **thêm code** (một class mới) thay vì sửa code đã chạy ổn. Cách đạt được là **phụ thuộc vào abstraction** (DIP) rồi cắm implementation mới vào, thường qua **Strategy**, không phải qua kế thừa. OCP **không luôn tốt**: chỉ "đóng" ở **điểm biến thiên thực sự đã thấy**; dựng extension point cho mọi thứ là over-engineering.
+**OCP**: module **mở để mở rộng, đóng với sửa đổi**; thêm hành vi bằng **thêm class mới** thay vì sửa code đã chạy ổn. Cách làm là **phụ thuộc vào abstraction** rồi cắm implementation mới, thường qua **Strategy**.
+
+```mermaid
+flowchart TD
+  S["Code tính phí"] --> P["FeePolicy interface"]
+  P --> A["Policy có sẵn"]
+  P --> N["Policy mới:<br/>thêm class, không sửa cũ"]
+```
+
+**3 ý phải nói:**
+
+1. OCP: thêm hành vi bằng **code mới**, không sửa code đã chạy ổn.
+2. Đạt bằng **DIP + Strategy**, không bằng kế thừa.
+3. Chỉ "đóng" ở **điểm biến thiên đã thấy**; 2 trường hợp thì `switch`, **trường hợp thứ ba** mới refactor.
 
 ## 1. Nhận ra vi phạm OCP thế nào?
 
@@ -42,13 +55,6 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 - **Mới có 2 trường hợp**, chưa rõ trục biến thiên: một `switch` đơn giản dễ đọc hơn. Refactor khi có trường hợp thứ ba.
 - **Code nội bộ** của module bạn sở hữu: sửa trực tiếp rẻ hơn dựng plugin.
 - **Sealed + switch exhaustive**: thêm case thì compiler chỉ mọi chỗ phải sửa; đối lập với OCP nhưng an toàn.
-
-## Tóm tắt
-
-- OCP: thêm hành vi bằng code mới, không sửa code cũ.
-- Đạt bằng DIP + Strategy, không bằng kế thừa.
-- Chỉ đóng ở điểm biến thiên đã thấy.
-- 2 trường hợp thì `switch`; trường hợp thứ ba mới refactor.
 
 ## Câu hỏi nối tiếp
 

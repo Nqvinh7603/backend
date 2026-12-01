@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, hash-linked-tree-set-map-choice, stack-queue-
 
 ## Trả lời ngắn
 
-**Collections Framework** là bộ **interface + class có sẵn trong `java.util`** để chứa và thao tác một nhóm object. Bốn interface chính: **`List`** (có thứ tự, cho trùng), **`Set`** (không trùng), **`Queue`/`Deque`** (lấy theo thứ tự xử lý), **`Map`** (key → value, **không** kế thừa `Collection`). Chọn theo **thao tác gọi nhiều nhất**, không theo thói quen.
+**Collections Framework** là bộ **interface + class trong `java.util`** để chứa một nhóm object: **`List`** (có thứ tự, cho trùng), **`Set`** (không trùng), **`Queue`/`Deque`** (theo thứ tự xử lý), **`Map`** (key → value). Chọn theo **thao tác gọi nhiều nhất**.
+
+```mermaid
+flowchart TD
+  N["Thao tác gọi nhiều nhất?"] -->|"duyệt, theo index"| L["ArrayList"]
+  N -->|"đã có chưa?"| S["HashSet"]
+  N -->|"tra theo key, đếm"| M["HashMap"]
+  N -->|"hàng đợi, stack"| D["ArrayDeque"]
+  N -->|"nhỏ nhất trước"| P["PriorityQueue"]
+```
+
+**3 ý phải nói:**
+
+1. Framework = **interface + cài đặt** trong `java.util`; viết code **theo interface**.
+2. **`List`** có index, **`Set`** không trùng, **`Queue`** lấy theo thứ tự xử lý, **`Map`** key → value và **không phải `Collection`**.
+3. Chọn theo **thao tác gọi nhiều nhất**, không theo thói quen.
 
 ## 1. Vì sao cần nó thay vì mảng?
 
@@ -48,13 +63,6 @@ Từ Java 21 có thêm **`SequencedCollection`/`SequencedMap`** cho các loại 
 - **Tra theo id, đếm tần suất**: `HashMap`.
 - **Hàng đợi, stack**: `ArrayDeque`; **lấy phần tử nhỏ nhất trước**: `PriorityQueue`.
 - **Cần thứ tự chèn hoặc sắp theo key**: `LinkedHashMap` / `TreeMap`.
-
-## Tóm tắt
-
-- Framework = interface + cài đặt trong `java.util`, viết code theo interface.
-- `List` có index, `Set` không trùng, `Queue` lấy theo thứ tự xử lý, `Map` key → value.
-- `Map` không phải `Collection`.
-- Chọn theo thao tác gọi nhiều nhất.
 
 ## Câu hỏi nối tiếp
 

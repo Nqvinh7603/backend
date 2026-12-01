@@ -11,7 +11,20 @@ related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-p
 
 ## Short answer
 
-**Prefer reuse by holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the subclass to the parent's implementation details**, is fixed at compile time and has a single axis; composition lets you **combine behavior at runtime, test each piece separately and swap easily**. Inherit only when is-a **really holds behaviorally** (satisfies LSP) and the parent **is designed for inheritance**.
+**Prefer holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the subclass to the parent's details**; composition lets you **combine behavior at runtime, test pieces alone, swap easily**.
+
+```mermaid
+flowchart TD
+  N["Need to reuse behavior"] --> Q["True behavioral is-a<br/>and parent built for it?"]
+  Q -->|"Yes"| I["Inheritance"]
+  Q -->|"No"| C["Composition:<br/>hold and delegate"]
+```
+
+**3 points to say:**
+
+1. Inheritance is the **strongest coupling**: **fragile base class**, the subclass breaks when the parent's implementation changes.
+2. Composition = **hold and delegate**; inheriting just to reuse code makes the **number of classes explode**.
+3. Inherit only when **is-a holds for behavior** (LSP) and the parent is **designed for inheritance**; otherwise make it `final`.
 
 ## 1. How does inheritance hurt: the fragile base class?
 
@@ -48,13 +61,6 @@ new ReportJob(reader, formatter, sender);   // classes add up instead of multipl
 - A **small, stable** hierarchy within one package.
 - A parent **designed for extension** (`AbstractList`).
 - **Sealed hierarchies**.
-
-## Summary
-
-- Composition = hold and delegate; inheritance = the strongest coupling.
-- Fragile base class: the subclass depends on the parent's details.
-- Inheriting to reuse code makes classes multiply.
-- Inherit only when is-a holds behaviorally and the parent is designed for it.
 
 ## Follow-up questions
 

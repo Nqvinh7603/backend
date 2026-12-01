@@ -11,7 +11,21 @@ related: [llm-cost-estimation-tokens, llm-reduce-latency-p99]
 
 ## Short answer
 
-Provider prompt caching is **a prefix cache**: the start of the prompt must be **byte-for-byte identical** across requests. Common breakers: **the current time or a request id at the top of the system prompt**, **tool order changing** on each startup, **JSON with unsorted keys**, or a prompt **below the minimum length**. Fix: **stable parts first, changing parts last**, then **check the cache-read token count**.
+Prompt caching is a **prefix cache**: the start of the prompt must be **byte-for-byte identical** across requests. Fix it by putting **the fixed part first and the changing part last**, then **checking cache-read tokens**.
+
+```mermaid
+flowchart TD
+  A["Tools: fixed order"] --> B["System: fixed documents"]
+  B -->|"end of cacheable part"| C["Changing part: date, history"]
+  C --> D["New question"]
+  D -->|"check"| E["Cache-read tokens > 0"]
+```
+
+**3 points to say:**
+
+1. Usual culprits: **a time or request id at the top of the system prompt**, **tool order changing**, **unsorted JSON keys**, a prompt **below the minimum length**.
+2. Render order is **tools → system → messages**; the cache **is per model**, so routing across models splits it.
+3. Verify with **a test of two back-to-back requests** and **a cache-read ratio metric**; with Anthropic, a prefix that keeps changing **costs more than no cache**.
 
 ## 1. How do the providers work (November 2026)?
 
@@ -38,13 +52,6 @@ String system = POLICY_DOC + "\nDate: " + LocalDate.now();   // stable first, da
 - **Test**: send two requests in a row, assert cache-read tokens **> 0**.
 - **Metric**: cache-read share of input tokens per feature; alert when it drops.
 - With Anthropic, a prefix that changes every request is **worse than no caching**: you pay the write price every time.
-
-## Summary
-
-- Prefix cache: byte-for-byte identical.
-- Keep time, request ids, unstable tool order out of the prefix.
-- Check cache-read tokens with tests and metrics.
-- A constantly changing prefix can cost more than no caching.
 
 ## Follow-up questions
 

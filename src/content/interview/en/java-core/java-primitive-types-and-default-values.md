@@ -11,7 +11,21 @@ related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narr
 
 ## Short answer
 
-Java has **8 primitive types**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` is **not** a primitive but a class. **Fields and array elements get default values** (`0`, `false`, `null`...); **local variables do not**, and reading one before assigning it is a compile error.
+Java has **8 primitive types**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; `String` is **not** a primitive. **Fields and array elements have default values**; **local variables do not**.
+
+```mermaid
+flowchart TD
+  A["Unassigned variable"] --> B["Field or array element"]
+  A --> C["Local variable"]
+  B -->|"JVM zeroes memory"| D["0, false, null"]
+  C -->|"definite assignment"| E["Compile error<br/>if read before set"]
+```
+
+**3 points to say:**
+
+1. **8 primitives**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; **`String` is a class**.
+2. **Fields and array elements** default to `0`/`false`/`null` (they live on the heap); **local variables** must be definitely assigned before being read.
+3. `int` overflows at about **2.1 billion**, so IDs and millisecond timestamps use **`long`**; an `Integer` field defaults to `null`, and unboxing it throws NPE.
 
 ## 1. What are the eight primitives?
 
@@ -53,13 +67,6 @@ void demo() {
 | Can be `null` | No | Yes |
 
 Valid variable names start with a letter, `_` or `$`; not with a digit, and not a keyword.
-
-## Summary
-
-- 8 primitives; `String` is a class.
-- Fields and array elements: default `0`/`false`/`null`.
-- Local variables: no default, assign before reading.
-- IDs and millisecond timestamps should be `long`.
 
 ## Follow-up questions
 

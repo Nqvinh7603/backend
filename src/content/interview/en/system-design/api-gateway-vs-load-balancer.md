@@ -11,7 +11,21 @@ related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-
 
 ## Short answer
 
-A **load balancer** handles **load spreading and availability**: which healthy instance should get this request. An **API gateway** handles **API management**: who may call, how often, which service to route to, whether to transform or aggregate responses. They **complement** each other: usually the **LB sits outside** spreading load over the gateway fleet, and the **gateway sits behind it**, authenticating and routing to services; the gateway in turn uses an LB (or service discovery) to pick the target service's instance.
+A **load balancer** handles **load distribution**: which healthy instance gets this request. An **API gateway** handles **API management**: who may call, how often, and which service to route to. The two are **complementary**, not substitutes.
+
+```mermaid
+flowchart TD
+  C["Client"] --> LB["Load balancer"]
+  LB -->|"spreads load"| GW["API gateway cluster"]
+  GW -->|"auth, rate limit, route"| D["LB / service discovery"]
+  D --> S["Target service instance"]
+```
+
+**3 points to say:**
+
+1. **LB** (L4 or L7): health checks, balancing algorithm, TLS; no business knowledge, it only answers "which instance?".
+2. **Gateway** (L7): authentication, **per-client rate limits**, API routing, transformation, response aggregation.
+3. Usually **LB in front, gateway behind**; the gateway still needs an **LB/discovery** to pick instances. Small systems: one reverse proxy can be enough.
 
 ## 1. Where do they differ?
 
@@ -39,13 +53,6 @@ Internet → CDN/WAF → LB (L4/L7, TLS) → API gateway fleet
 - **Not necessarily**. One Nginx or ALB with path routing, TLS and per-IP rate limits is enough for a few services.
 - You need a gateway for **central authentication, per-client quotas, multiple API versions, external partners**.
 - The line is blurring: ALB can do OIDC authentication, Envoy/Kong act as both LB and gateway. Choose by **the jobs you need done**, not product names.
-
-## Summary
-
-- LB: load spreading, HA; gateway: managing and protecting APIs.
-- Usually LB first, gateway next, services last.
-- The gateway still needs LB/discovery to pick instances.
-- Small systems: one reverse proxy may suffice.
 
 ## Follow-up questions
 

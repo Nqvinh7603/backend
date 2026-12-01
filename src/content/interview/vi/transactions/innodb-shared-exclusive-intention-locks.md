@@ -11,7 +11,21 @@ related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]
 
 ## Trả lời ngắn
 
-**Shared lock (S)** cho nhiều transaction cùng đọc và chặn ghi; **exclusive lock (X)** chặn cả S lẫn X của người khác. `FOR SHARE` lấy S; `FOR UPDATE`/`UPDATE`/`DELETE` lấy X trên bản ghi index. **SELECT thường không khoá gì**: nó đọc snapshot qua MVCC (trừ ở SERIALIZABLE). **Intention lock** (IS/IX) là khoá mức bảng báo "trong bảng có dòng đang bị khoá".
+**Shared lock (S)** cho nhiều transaction cùng đọc và chặn ghi; **exclusive lock (X)** chặn mọi khoá khác. **SELECT thường không khoá gì** vì đọc snapshot qua MVCC; **intention lock** (IS/IX) là khoá mức bảng báo "có dòng đang bị khoá".
+
+```mermaid
+flowchart TD
+  T["Transaction muốn khoá dòng"] --> I["Lấy IS hoặc IX<br/>trên bảng"]
+  I --> R["Lấy S hoặc X<br/>trên bản ghi index"]
+  L["LOCK TABLES ... WRITE"] -->|"thấy IX, biết ngay phải chờ"| I
+  N["SELECT thường"] -->|"đọc snapshot MVCC"| Z["Không khoá gì"]
+```
+
+**3 ý phải nói:**
+
+1. **S** chia sẻ được, **X** độc quyền; **`FOR SHARE`** lấy S, **`FOR UPDATE`/UPDATE/DELETE** lấy X trên **bản ghi index**.
+2. **SELECT thường không khoá**: đọc snapshot qua MVCC (trừ ở SERIALIZABLE).
+3. **IS/IX** báo có khoá dòng bên trong để `LOCK TABLES` khỏi quét từng dòng; IS/IX không xung đột với nhau, chỉ với khoá bảng S/X.
 
 ## 1. S và X tương thích thế nào?
 
@@ -39,13 +53,6 @@ Trước khi khoá dòng, transaction lấy **IS/IX trên bảng**. IS/IX không
 - Gián tiếp khi UPDATE không dùng được index.
 
 InnoDB **không có lock escalation** (gộp nhiều khoá dòng thành khoá bảng) như SQL Server; khoá dòng lưu bằng bitmap theo trang nên rất rẻ về bộ nhớ.
-
-## Tóm tắt
-
-- S chia sẻ được; X độc quyền.
-- `FOR SHARE` lấy S, `FOR UPDATE`/UPDATE/DELETE lấy X.
-- SELECT thường đọc snapshot, không khoá.
-- IS/IX là khoá mức bảng báo có khoá dòng bên trong.
 
 ## Câu hỏi nối tiếp
 

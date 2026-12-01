@@ -11,7 +11,21 @@ related: [check-then-act-race-get-or-create, select-for-update-skip-locked, data
 
 ## Trả lời ngắn
 
-Đẩy tính đúng xuống database bằng **một thao tác nguyên tử**: ghế cụ thể thì **UPDATE có điều kiện `status = 'AVAILABLE'`** và kiểm tra số dòng bị ảnh hưởng; chỗ theo số lượng thì `held + ? <= capacity` ngay trong `WHERE`. Thêm **unique constraint** làm lớp chặn cuối, transaction giữ chỗ **cực ngắn**, giữ chỗ **có hạn**, và **idempotency key** cho request.
+Đẩy tính đúng xuống database bằng **một UPDATE có điều kiện** (`status = 'AVAILABLE'`, hoặc `held + ? <= capacity`) rồi **kiểm tra số dòng bị ảnh hưởng**. Thêm **unique constraint** làm lớp chặn cuối, giữ chỗ **có hạn**, và **idempotency key** cho request.
+
+```mermaid
+flowchart TD
+  A["Khách A và B<br/>cùng giữ ghế 5A"] --> U["UPDATE ... WHERE<br/>status = 'AVAILABLE'"]
+  U -->|"A tới trước"| H["A: 1 dòng, HELD"]
+  U -->|"B chờ khoá, re-check WHERE"| Z["B: 0 dòng, hết ghế"]
+  H --> C["UNIQUE trên vé đã xuất<br/>chốt chặn cuối"]
+```
+
+**3 ý phải nói:**
+
+1. **Một UPDATE có điều kiện**, 0 dòng là đã có người giữ; đúng ngay ở **READ COMMITTED** vì UPDATE khoá dòng rồi **đánh giá lại `WHERE`**.
+2. Lớp chặn cuối: **`UNIQUE(flight_id, seat_no)`**, `CHECK (held <= capacity)`; **idempotency key** để retry không giữ thêm.
+3. Transaction **cực ngắn**, giữ chỗ **có hạn**: truy vấn ghế trống coi **`expires_at < now()` là trống**, nên job dọn 30–60 giây không ảnh hưởng tính đúng.
 
 ## 1. Câu giữ chỗ trông thế nào?
 
@@ -40,13 +54,6 @@ UPDATE **khoá dòng**. Dòng đang bị transaction khác sửa thì nó **ch�
 
 - Job mỗi **30–60 giây** trả ghế quá hạn là đủ với phần lớn nghiệp vụ, miễn truy vấn "ghế trống" coi **`expires_at < now()` là trống**: độ trễ của job không ảnh hưởng tính đúng.
 - Hàng giá trị cao, cực khan (vé sự kiện): kiểm tra hạn ngay trong câu UPDATE thanh toán.
-
-## Tóm tắt
-
-- Một UPDATE có điều kiện, kiểm tra số dòng.
-- Unique/check constraint là lớp chặn cuối.
-- Transaction ngắn, giữ chỗ có hạn.
-- Idempotency key chống retry giữ thêm.
 
 ## Câu hỏi nối tiếp
 

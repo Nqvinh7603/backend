@@ -11,7 +11,22 @@ related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-
 
 ## Trả lời ngắn
 
-JWT dạng thường gặp (JWS) gồm **ba phần base64url nối bằng dấu chấm**: `header.payload.signature`. **Header** ghi thuật toán (`alg`) và mã khoá (`kid`); **payload** chứa **claims** như `iss`, `sub`, `aud`, `exp`, `scope`; **signature** là chữ ký trên hai phần đầu. Payload **chỉ được mã hoá base64, không bị giấu**: ai cũng đọc được. Trong Spring, `oauth2ResourceServer(o -> o.jwt(...))` bật `BearerTokenAuthenticationFilter`, dùng **`JwtDecoder`** để verify chữ ký và claim, rồi đổi claim thành **authority**.
+JWT (JWS) là **`header.payload.signature`**, ba phần **base64url**: payload **ai cũng đọc được**, chữ ký chỉ chống sửa. Spring Resource Server lấy token từ header, **`JwtDecoder` verify** chữ ký và claim, rồi đổi `scope` thành **authority**.
+
+```mermaid
+flowchart TD
+  R["Authorization: Bearer ..."] --> F["BearerTokenAuthenticationFilter"]
+  F --> D["JwtDecoder: khoá theo kid<br/>chữ ký, exp, iss, aud"]
+  D -->|"hỏng"| U["401 invalid_token"]
+  D -->|"hợp lệ"| C["scope thành SCOPE_ authority"]
+  C --> Z["AuthorizationFilter kiểm luật"]
+```
+
+**3 ý phải nói:**
+
+1. **Header** có `alg`, `kid`; **payload** có claims `iss`, `sub`, `aud`, `exp`, `scope`; **không bỏ dữ liệu nhạy cảm** vào payload.
+2. Cấu hình tối thiểu đúng: **`issuer-uri`** (tìm JWKS, kiểm `iss`) + **`audiences`** (kiểm `aud`).
+3. Token hỏng → **401** kèm `WWW-Authenticate`; token đúng mà thiếu quyền → **403**.
 
 ## 1. Ba phần trông thế nào?
 
@@ -40,13 +55,6 @@ Cấu hình tối thiểu chỉ cần `spring.security.oauth2.resourceserver.jwt
 3. `JwtAuthenticationConverter` đổi `scope` thành authority `SCOPE_...`.
 4. Đặt `JwtAuthenticationToken` vào `SecurityContext`; `AuthorizationFilter` kiểm luật.
 5. Lỗi: **401** kèm header `WWW-Authenticate: Bearer error="invalid_token"`; thiếu quyền: **403**.
-
-## Tóm tắt
-
-- JWT = header.payload.signature, base64url.
-- Payload đọc được: không bỏ dữ liệu nhạy cảm vào.
-- `issuer-uri` + `audiences` là cấu hình tối thiểu đúng.
-- `JwtDecoder` verify; converter đổi `scope` thành `SCOPE_` authority.
 
 ## Câu hỏi nối tiếp
 

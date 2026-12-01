@@ -11,7 +11,21 @@ related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson
 
 ## Trả lời ngắn
 
-Nguồn sự thật của lịch hẹn tương lai là **giờ đồng hồ người dùng chọn + zone id IANA** (`Asia/Ho_Chi_Minh`), **không phải instant**, vì luật múi giờ (DST, đổi múi) có thể thay đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn** để index, nhắc lịch và truy vấn khoảng, được **tính lại khi tzdata đổi**. Sự kiện lặp lại lưu giờ địa phương + zone + **RRULE**, rồi sinh các buổi trong một cửa sổ.
+Nguồn sự thật của lịch hẹn tương lai là **giờ địa phương + zone id IANA**, **không phải instant**, vì luật múi giờ có thể đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn**; lịch lặp thêm **RRULE**.
+
+```mermaid
+flowchart TD
+  U["User chọn<br/>09:00 Asia/Ho_Chi_Minh"] --> S["Lưu local + zone<br/>nguồn sự thật"]
+  S --> I["Cột instant tính sẵn"]
+  I --> Q["Index, nhắc lịch"]
+  Z["tzdata đổi"] -->|"tính lại"| I
+```
+
+**3 ý phải nói:**
+
+1. Lịch tương lai lưu **local + zone** là nguồn sự thật; **instant** là cột tính sẵn, **tính lại khi tzdata đổi**.
+2. Không lưu **offset cố định** cho lịch lặp; có chính sách cho **gap và overlap** (giờ không tồn tại / lặp hai lần khi DST).
+3. Lặp lại: **RRULE** + sinh các buổi trong một **cửa sổ**.
 
 ## 1. Schema trông thế nào?
 
@@ -48,14 +62,6 @@ Lịch 9:00 hằng tuần ở Berlin là **`+01:00` mùa đông** và **`+02:00`
 - Lưu **luật** (local + zone + RRULE).
 - **Sinh buổi theo cửa sổ** (ví dụ 90 ngày tới) thành dòng có `start_at`, job cuốn chiếu.
 - **Ngoại lệ** (huỷ một buổi) lưu thành dòng riêng.
-
-## Tóm tắt
-
-- Lịch tương lai: local + zone là nguồn sự thật.
-- Instant là cột tính sẵn, tính lại khi tzdata đổi.
-- Không lưu offset cố định cho lịch lặp.
-- Có chính sách cho gap và overlap.
-- Lặp lại: RRULE + sinh buổi trong cửa sổ.
 
 ## Câu hỏi nối tiếp
 

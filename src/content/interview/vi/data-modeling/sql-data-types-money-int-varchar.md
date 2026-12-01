@@ -11,7 +11,21 @@ related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]
 
 ## Trả lời ngắn
 
-**Tiền** dùng `DECIMAL(p, s)` trong DB và `BigDecimal` trong Java (hoặc **số nguyên theo đơn vị nhỏ nhất**), **không bao giờ `FLOAT`/`DOUBLE`**. **`INT(1)` và `INT(11)` giống hệt nhau**, đều 4 byte; số trong ngoặc chỉ là độ rộng hiển thị. Ở PostgreSQL, **`varchar(n)` và `text` lưu như nhau**; ở MySQL `TEXT` có hạn chế thật.
+**Tiền** dùng `DECIMAL(p, s)` + `BigDecimal` (hoặc **số nguyên đơn vị nhỏ nhất**), **không bao giờ `FLOAT`/`DOUBLE`**. **`INT(1)` và `INT(11)` giống hệt nhau**; ở PostgreSQL **`varchar(n)` và `text` lưu như nhau**.
+
+```mermaid
+flowchart TD
+  C{"Cột lưu gì?"} -->|"tiền"| M["DECIMAL + BigDecimal<br/>hoặc BIGINT đơn vị nhỏ"]
+  C -->|"khoá chính"| K["BIGINT từ đầu"]
+  C -->|"số nguyên"| I["INT: n trong INT(n)<br/>chỉ là độ rộng hiển thị"]
+  C -->|"chuỗi, PostgreSQL"| S["text hoặc varchar(n)<br/>như nhau"]
+```
+
+**3 ý phải nói:**
+
+1. Tiền: **`DECIMAL` + `BigDecimal`** hoặc `BIGINT` đơn vị nhỏ nhất; tạo `BigDecimal` **từ chuỗi hoặc `valueOf`**, không từ `double`.
+2. **`INT(n)`**: n chỉ là độ rộng hiển thị, đều 4 byte; PK dùng **`BIGINT` từ đầu**.
+3. PostgreSQL: **`varchar(n)` không nhanh hơn `text`**; MySQL `TEXT` có hạn chế thật.
 
 ## 1. Vì sao không dùng số thực cho tiền?
 
@@ -49,14 +63,6 @@ Khoá chính bảng có thể lớn: dùng **`BIGINT` ngay từ đầu**; đổi
 | `text` | Nén và đẩy ra TOAST tự động | Có thể nằm ngoài trang, chỉ index prefix, sort dùng bảng tạm trên đĩa |
 
 Ở PostgreSQL có thể dùng `text` + `CHECK` để **đổi giới hạn độ dài mà không viết lại bảng**.
-
-## Tóm tắt
-
-- Tiền: `DECIMAL` + `BigDecimal`, hoặc `BIGINT` đơn vị nhỏ nhất.
-- Tạo `BigDecimal` từ chuỗi hoặc `valueOf`, không từ `double`.
-- `INT(n)`: n chỉ là độ rộng hiển thị.
-- PK: `BIGINT` từ đầu.
-- PostgreSQL: `varchar(n)` không nhanh hơn `text`.
 
 ## Câu hỏi nối tiếp
 

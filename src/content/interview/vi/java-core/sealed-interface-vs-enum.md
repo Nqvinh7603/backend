@@ -11,7 +11,21 @@ related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immut
 
 ## Trả lời ngắn
 
-**Enum** hợp khi mọi giá trị **cùng hình dạng dữ liệu** và là singleton cố định (trạng thái đơn hàng, loại tiền tệ). **Sealed interface + record** hợp khi **mỗi biến thể mang dữ liệu khác nhau** và có nhiều instance. Cả hai đều cho switch kiểm tra đủ. Chuỗi if/else theo "loại" dài dần thì refactor bằng **đa hình**, **`Map` loại → handler**, hoặc **sealed + switch exhaustive**.
+**Enum** hợp khi mọi giá trị **cùng hình dạng dữ liệu** và là singleton cố định; **sealed interface + record** hợp khi **mỗi biến thể mang dữ liệu khác nhau**. Chuỗi if/else theo "loại" thì refactor bằng **đa hình**, **`Map` loại → handler**, hoặc **sealed + switch exhaustive**.
+
+```mermaid
+flowchart TD
+  Q["Các giá trị cùng dữ liệu?"] -->|"có, tập cố định"| E["enum, ví dụ OrderStatus"]
+  Q -->|"mỗi loại dữ liệu riêng"| S["sealed + record"]
+  S -->|"tập đóng, nhiều thao tác"| W["switch exhaustive"]
+  Q -->|"loại mới thêm thường xuyên"| M["đa hình hoặc Map handler"]
+```
+
+**3 ý phải nói:**
+
+1. **Enum**: mọi giá trị **cùng hình dạng dữ liệu**, singleton cố định, dễ lưu DB và serialize, có sẵn `values()`.
+2. **Sealed + record**: **mỗi biến thể dữ liệu riêng**, nhiều instance; switch **exhaustive**, thêm biến thể thì **compiler chỉ mọi chỗ cần sửa**.
+3. Refactor if/else theo loại: **đa hình**, **`Map` loại → handler**, hoặc **sealed + switch**; chọn theo hướng hay mở rộng: thêm loại hay thêm thao tác (**expression problem**).
 
 ## 1. Enum hay sealed + record?
 
@@ -56,13 +70,6 @@ Mục tiêu: **thêm loại mới mà không sửa code cũ**, hoặc ít nhất
 Bài toán kinh điển về hai hướng mở rộng:
 - **Đa hình**: dễ thêm loại, khó thêm thao tác.
 - **Sealed + switch**: dễ thêm thao tác, thêm loại thì compiler buộc cập nhật.
-
-## Tóm tắt
-
-- Cùng hình dạng, singleton → enum.
-- Mỗi biến thể dữ liệu riêng → sealed + record.
-- Refactor if/else: đa hình, map handler, hoặc sealed + switch.
-- Chọn theo hướng hay mở rộng: thêm loại hay thêm thao tác.
 
 ## Câu hỏi nối tiếp
 

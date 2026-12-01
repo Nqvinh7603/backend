@@ -11,7 +11,21 @@ related: [design-url-shortener]
 
 ## Trả lời ngắn
 
-Giữ **bộ đếm tuần tự** để không trùng, nhưng đưa số qua một **hoán vị có khoá bí mật** trên miền cố định (ví dụ **mạng Feistel 42 bit**) trước khi Base62: hoán vị là song ánh nên vẫn không trùng mà trông ngẫu nhiên. Mỗi URL một mã: bảng `url_by_hash` với **insert có điều kiện** theo SHA-256 của URL đã chuẩn hoá. Bộ cấp range (ZooKeeper) chết thì hầu như không sao, vì mỗi instance còn **khoảng số trong RAM**.
+Giữ **bộ đếm tuần tự** để không trùng, nhưng đưa số qua **hoán vị có khoá bí mật** trên miền cố định (ví dụ **mạng Feistel**) trước khi Base62: song ánh nên vẫn không trùng mà trông ngẫu nhiên. Mỗi URL một mã nhờ **insert có điều kiện** theo hash URL đã chuẩn hoá.
+
+```mermaid
+flowchart TD
+  N["Bộ đếm: n"] -->|"không trùng"| F["Feistel trên miền cố định,<br/>khoá bí mật"]
+  F -->|"song ánh, trông ngẫu nhiên"| B["Base62: 7 ký tự"]
+  U["URL đã chuẩn hoá"] -->|"SHA-256"| H["Insert có điều kiện<br/>url_by_hash"]
+  H -->|"bên thua"| R["Đọc lại mã đã có"]
+```
+
+**3 ý phải nói:**
+
+1. Tách hai tính chất: **duy nhất** (bộ đếm) và **khó đoán** (hoán vị); miền hoán vị phải nằm gọn trong **không gian mã** (7 ký tự Base62 ≈ 3,5 × 10¹²), không cần bảng ánh xạ.
+2. Một URL một mã: bảng `url_by_hash` với **insert có điều kiện** theo SHA-256 của URL đã chuẩn hoá; không "đọc rồi ghi".
+3. ZooKeeper chết hầu như không sao: mỗi instance giữ **khoảng số trong RAM** (~1 triệu số, dùng hơn 2 giờ), xin khoảng mới khi còn 20%.
 
 ## 1. Vì sao mã tuần tự nguy hiểm, và hoán vị sửa thế nào?
 
@@ -37,13 +51,6 @@ SELECT code FROM url_by_hash WHERE url_hash = ?;  -- bên thua đọc lại mã 
 - Mỗi instance giữ khoảng **1 triệu số**; ở 116 ghi/s toàn hệ thống, một khoảng dùng **hơn 2 giờ**.
 - Chỉ instance mới khởi động hoặc vừa dùng hết khoảng là không lấy được range mới.
 - Giảm rủi ro: **xin khoảng mới khi còn 20%**, cụm ZooKeeper 3–5 node, hoặc bảng counter với `UPDATE ... RETURNING`.
-
-## Tóm tắt
-
-- Tách hai tính chất: **duy nhất** (bộ đếm) và **khó đoán** (hoán vị).
-- Feistel 42 bit: song ánh, vừa 7 ký tự Base62.
-- Một URL một mã: insert có điều kiện theo hash URL đã chuẩn hoá.
-- Range giữ trong RAM giúp sống qua lúc ZooKeeper chết.
 
 ## Câu hỏi nối tiếp
 

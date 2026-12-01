@@ -11,7 +11,21 @@ related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet, homesta
 
 ## Short answer
 
-Store inventory per **room type × night**, because availability differs each night; a booking decrements each night with a **conditional update**. A booking **keeps the price at booking time** (a snapshot) instead of joining to the current price. Money uses **`NUMERIC`** or an integer in the smallest unit, never `double`. Booking–coupon N–M uses **a join table**.
+Inventory is stored per **room type × night**, decremented with a **conditional update**; a booking **stores the price at booking time** (snapshot); money uses **`NUMERIC`** or an integer; N–M coupons go through a **join table**.
+
+```mermaid
+flowchart TD
+  RT["room_type"] --> INV["room_inventory<br/>room type × night"]
+  B["booking<br/>price snapshot"] -->|"decrement each night"| INV
+  B --> BC["booking_coupon<br/>discount amount"]
+  CP["coupon"] --> BC
+```
+
+**3 points to say:**
+
+1. **Inventory per room type × night**, decremented with a conditional update `booked_rooms < total_rooms` plus a `CHECK`.
+2. A booking **snapshots the price** at booking time instead of joining to the current price.
+3. Money: **`NUMERIC`/`BigDecimal`** or an integer with a currency; N–M via a **join table** storing the actual discount.
 
 ## 1. How do you store room inventory?
 
@@ -48,13 +62,6 @@ CREATE TABLE room_inventory (
 - `booking_coupon(booking_id, coupon_id, discount_amount, PRIMARY KEY (booking_id, coupon_id))`.
 - Store **the discount actually applied**.
 - Cap usage with a conditional update `used < max_uses`.
-
-## Summary
-
-- Inventory per room type × night, decremented by conditional update + `CHECK`.
-- Bookings snapshot the price at booking time.
-- Money: `NUMERIC`/`BigDecimal` or integers, with currency.
-- N–M via a join table, storing the actual discount.
 
 ## Follow-up questions
 

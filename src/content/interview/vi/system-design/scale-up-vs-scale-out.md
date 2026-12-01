@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 ## Trả lời ngắn
 
-**Scale up** (vertical, mở rộng dọc) là nâng cấp một máy: thêm CPU, RAM, ổ nhanh hơn. **Scale out** (horizontal, mở rộng ngang) là thêm máy và chia tải. Scale up **đơn giản, không đổi code**, nhưng có trần phần cứng và vẫn là **một điểm chết**. Scale out gần như không giới hạn và tăng availability, nhưng cần **service stateless**, load balancer và xử lý dữ liệu phân tán.
+**Scale up** (mở rộng dọc) là nâng cấp một máy; **scale out** (mở rộng ngang) là thêm máy và chia tải. Scale up **đơn giản, không đổi code** nhưng có trần và là **một điểm chết**; scale out gần như không giới hạn nhưng cần **service stateless**, load balancer và xử lý dữ liệu phân tán.
+
+```mermaid
+flowchart TD
+  A["Tầng app stateless"] -->|"scale out sớm"| N["Thêm instance sau LB"]
+  D["Database"] --> Q["Tối ưu query, index"]
+  Q --> U["Scale up"]
+  U --> R["Read replica, cache"]
+  R --> S["Shard sau cùng"]
+```
+
+**3 ý phải nói:**
+
+1. **Scale up**: đơn giản, giá tăng phi tuyến, có trần phần cứng, vẫn là **một điểm chết**.
+2. **Scale out**: chịu được mất node, cần **service stateless** (session ở Redis hoặc JWT) và chịu phức tạp phân tán.
+3. App **scale out từ đầu**; DB **scale up lâu nhất có thể**, shard sau cùng. Scalability là **giữ performance khi tải tăng**.
 
 ## 1. Hai cách so với nhau thế nào?
 
@@ -41,13 +56,6 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 - **Performance**: một request nhanh cỡ nào.
 - **Scalability**: giữ được performance khi tải tăng.
 - Nhanh với 1 user nhưng chậm với 1.000 user là vấn đề **scalability**.
-
-## Tóm tắt
-
-- Scale up: đơn giản, có trần, một điểm chết.
-- Scale out: gần như không giới hạn, cần stateless và chịu phức tạp phân tán.
-- App scale out sớm; DB scale up lâu nhất có thể, shard sau cùng.
-- Scalability là giữ performance khi tải tăng.
 
 ## Câu hỏi nối tiếp
 

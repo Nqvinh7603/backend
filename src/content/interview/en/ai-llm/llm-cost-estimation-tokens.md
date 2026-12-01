@@ -11,7 +11,21 @@ related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
 
 ## Short answer
 
-**Cost = input tokens × input price + output tokens × output price**, times tasks per day. Measure tokens with **a token-counting API** or the **`usage`** field in responses, not by character count. Price it **per completed task**: include retries, tool-call rounds and re-calls when output fails checks.
+**Cost = input tokens × input price + output tokens × output price**, times the number of tasks per day. Count per **completed task**, including retries and tool-call rounds.
+
+```mermaid
+flowchart TD
+  A["Input tokens × input price"] --> S["Cost per call"]
+  B["Output tokens × output price"] --> S
+  S -->|"× tool rounds, retries"| T["Cost per task"]
+  T -->|"× tasks per day"| D["Cost per day"]
+```
+
+**3 points to say:**
+
+1. Measure real tokens with the **`usage`** field or a **token-counting API**, not by characters; Vietnamese text and a tokenizer change shift the count.
+2. **Every tool round resends the whole context**; **output tokens cost 4–8×** more than input tokens.
+3. Cut in this order: **prompt caching → batch → fewer input/output tokens**, and only then **a smaller model**, with quality measured.
 
 ## 1. A sample calculation?
 
@@ -44,13 +58,6 @@ a chatbot sending 20,000 tokens of documents × 50,000 questions/day
 2. **Batching** for non-urgent work.
 3. **Fewer input and output tokens**: fewer RAG chunks, summarised history, output limits.
 4. Only then **switch to a smaller model**, with quality measured.
-
-## Summary
-
-- Cost = input × input price + output × output price, times tasks.
-- Measure real tokens via `usage` or a token-counting API.
-- Price per completed task, including retries and tool rounds.
-- Cache, batch, trim tokens, then consider a smaller model.
 
 ## Follow-up questions
 

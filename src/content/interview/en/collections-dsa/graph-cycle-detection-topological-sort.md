@@ -11,7 +11,23 @@ related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]
 
 ## Short answer
 
-Use **three-state DFS** (unvisited / on the stack / done): an edge to a vertex **still on the stack** means a cycle. Or **Kahn's algorithm**: repeatedly take vertices with **in-degree 0** (no remaining dependencies); if some vertices are never taken, there is a cycle. Both are O(V + E) and also yield a **topological order**: an execution order where every dependency runs first.
+Use **three-state DFS**: an edge to a vertex **still on the stack** means a cycle; or **Kahn's algorithm**: keep taking vertices with **in-degree 0**, and any vertex left over means a cycle. Both are O(V + E) and also produce a **topological order**.
+
+```mermaid
+flowchart TD
+  A["Compute in-degree<br/>of every vertex"] --> Q["Queue vertices<br/>with in-degree 0"]
+  Q --> P["Emit a vertex<br/>decrement neighbors"]
+  P -->|"neighbor hits 0"| Q
+  P --> C{"Emitted all V?"}
+  C -->|"Yes"| T["Topological order"]
+  C -->|"No"| X["Cycle exists"]
+```
+
+**3 points to say:**
+
+1. **Three-color DFS** (unvisited / on stack / done): a **back edge** to a vertex on the stack is a cycle.
+2. **Kahn**: keep taking **in-degree 0** vertices; leftovers mean a cycle; both are **O(V + E)** and yield a **topological order**.
+3. Kahn also shows which steps **can run in parallel**: vertices that reach in-degree 0 together don't depend on each other.
 
 ## 1. How do you write Kahn's algorithm?
 
@@ -44,13 +60,6 @@ Kahn also shows **what can run in parallel**: vertices in `ready` at the same ti
 - **DB migrations, workflow/DAG engines** (Airflow, Temporal), CI pipelines.
 - **Foreign keys**: insert/delete order of tables when seeding or deleting data.
 - **Deadlock detection**: a cycle in the wait-for graph between transactions.
-
-## Summary
-
-- Three-color DFS: a back edge = a cycle.
-- Kahn: peel off in-degree-0 vertices; leftovers = a cycle.
-- Both are O(V + E) and give a topological order.
-- Kahn reveals which steps can run in parallel.
 
 ## Follow-up questions
 

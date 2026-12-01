@@ -11,7 +11,21 @@ related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql]
 
 ## Short answer
 
-**ACID** is four properties of a transaction: **Atomicity** (all or nothing), **Consistency** (from one valid state to another), **Isolation** (concurrent transactions don't see each other's half-done state) and **Durability** (once committed, it survives a crash). Atomicity relies on the **undo log**, durability on the **write-ahead log** (the redo log in InnoDB, the WAL in PostgreSQL).
+**ACID** is four properties of a transaction: **Atomicity** (all or nothing), **Consistency** (valid state to valid state), **Isolation** (concurrent transactions don't see each other's half-done state), **Durability** (once committed, never lost). Atomicity relies on the **undo log**, durability on the **write-ahead log**.
+
+```mermaid
+flowchart TD
+  U["UPDATE in a transaction"] --> L["Undo: old value<br/>InnoDB"]
+  U --> R["Redo/WAL: new change"]
+  R -->|"COMMIT: fsync log"| D["Durable<br/>dirty pages written later"]
+  L -->|"ROLLBACK or crash"| A["Undo uncommitted changes"]
+```
+
+**3 points to say:**
+
+1. **A**: all or nothing; **C**: constraints hold; **I**: no half-done state visible; **D**: committed means durable.
+2. **Durability via WAL**: the log hits disk before the data, so commit only needs a sequential `fsync` of the log; after a crash, **replay redo**.
+3. **Atomicity** via the **undo log** (InnoDB) or marking rows aborted (PostgreSQL); **Consistency** is shared between the DB and the application.
 
 ## 1. What do the four letters mean?
 
@@ -38,13 +52,6 @@ Before a modified data page is written to its file, **the log record describing 
 2. Use the **undo** to cancel uncommitted transactions.
 
 PostgreSQL has no undo log: old versions live in the table itself, and an uncommitted transaction is simply marked aborted.
-
-## Summary
-
-- A: all or nothing; C: constraints hold; I: no half-done states visible; D: commit is durable.
-- Durability via WAL: the log hits disk before the data.
-- Atomicity via undo (InnoDB) or marking aborted (PostgreSQL).
-- Consistency is shared between the DB and the application.
 
 ## Follow-up questions
 

@@ -11,7 +11,23 @@ related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-s
 
 ## Trả lời ngắn
 
-**Không giữ request đồng bộ**: `POST /exports` tạo job, trả **`202 Accepted`** kèm **`Location: /exports/{id}`**; client theo dõi bằng polling, webhook hoặc SSE. Worker xử lý từ queue, ghi file lên **object storage** (S3), xong thì trạng thái chứa **pre-signed URL có hạn** để client tải thẳng từ storage. `201` dùng khi tài nguyên **đã tồn tại** lúc trả về; `202` khi **mới nhận việc**.
+Việc dài thì **không giữ request đồng bộ**: `POST /exports` tạo job, trả **`202 Accepted`** kèm **`Location: /exports/{id}`**. Xong việc, client tải file thẳng từ storage qua **pre-signed URL có hạn**.
+
+```mermaid
+flowchart TD
+  C["POST /exports"] -->|"202 + Location"| Q["job vào queue"]
+  Q --> W["worker xử lý"]
+  W --> S["file lên S3"]
+  C -->|"polling / webhook / SSE"| G["GET trạng thái job"]
+  S --> G
+  G -->|"pre-signed URL"| D["client tải thẳng"]
+```
+
+**3 ý phải nói:**
+
+1. `POST` tạo job, trả **`202` + `Location`**; `201` chỉ dùng khi tài nguyên **đã tồn tại** lúc trả về.
+2. Worker ghi file lên **object storage**, trạng thái job chứa **pre-signed URL có hạn**.
+3. Báo kết quả bằng **polling, webhook hoặc SSE** tuỳ client; chống trùng bằng **idempotency key**, outbox, heartbeat cho job.
 
 ## 1. Luồng API trông thế nào?
 
@@ -49,13 +65,6 @@ Trạng thái: `PENDING → RUNNING → SUCCEEDED | FAILED | CANCELLED`, có `er
 - **Timestamp** trong chữ ký, từ chối sự kiện cũ hơn ~5 phút (chống replay).
 - **Dedupe theo event id**: sender retry at-least-once (ít nhất một lần).
 - Trả `2xx` nhanh, xử lý bất đồng bộ.
-
-## Tóm tắt
-
-- `POST` tạo job, trả `202` + `Location`.
-- Worker ghi lên object storage, trả pre-signed URL có hạn.
-- Polling/webhook/SSE tuỳ client.
-- Idempotency key, outbox, heartbeat cho job.
 
 ## Câu hỏi nối tiếp
 

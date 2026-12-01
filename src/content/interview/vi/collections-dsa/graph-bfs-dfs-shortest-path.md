@@ -11,7 +11,21 @@ related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, he
 
 ## Trả lời ngắn
 
-Đồ thị thưa (đa số đồ thị thực tế) lưu bằng **danh sách kề** (adjacency list): O(V + E) bộ nhớ; đồ thị dày hoặc cần kiểm tra cạnh O(1) thì dùng **ma trận kề** O(V²). Trên đồ thị không trọng số, **BFS mở rộng theo từng lớp khoảng cách**, nên lần đầu chạm tới một đỉnh chính là đường ngắn nhất; **DFS đi sâu theo nhánh bất kỳ** nên không bảo đảm. Có trọng số không âm thì dùng **Dijkstra**.
+Đồ thị thưa lưu bằng **danh sách kề** (O(V + E)), dày thì **ma trận kề** (O(V²)). **BFS mở rộng theo từng lớp khoảng cách** nên lần đầu chạm tới đỉnh là đường ngắn nhất; **DFS đi sâu theo nhánh bất kỳ** nên không bảo đảm.
+
+```mermaid
+flowchart TD
+  G["Tìm đường ngắn nhất"] --> W{"Cạnh có trọng số?"}
+  W -->|"Không"| B["BFS theo lớp<br/>O(V + E)"]
+  W -->|"Có, không âm"| D["Dijkstra + PriorityQueue<br/>O((V + E) log V)"]
+  W -->|"Có số âm"| F["Bellman-Ford"]
+```
+
+**3 ý phải nói:**
+
+1. Đồ thị thưa (đa số thực tế): **danh sách kề**; dày hoặc cần kiểm tra cạnh O(1): **ma trận kề**.
+2. Không trọng số: **BFS** cho đường ngắn nhất vì duyệt **theo lớp**; **DFS** không bảo đảm.
+3. Trọng số không âm: **Dijkstra**, O((V + E) log V); trọng số âm: **Bellman-Ford**.
 
 ## 1. Danh sách kề hay ma trận kề?
 
@@ -55,13 +69,6 @@ while (!pq.isEmpty()) {
 - **Gợi ý kết bạn bậc 2**: BFS giới hạn độ sâu.
 - **Định tuyến giao hàng**: Dijkstra/A*.
 - **Phân tích phụ thuộc** giữa các service.
-
-## Tóm tắt
-
-- Đồ thị thưa: danh sách kề; dày: ma trận.
-- Không trọng số: BFS cho đường ngắn nhất.
-- Trọng số không âm: Dijkstra, O((V + E) log V).
-- Trọng số âm: Bellman-Ford.
 
 ## Câu hỏi nối tiếp
 

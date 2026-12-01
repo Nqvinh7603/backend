@@ -11,7 +11,21 @@ related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-ind
 
 ## Trả lời ngắn
 
-Hai câu thường **không thật sự giống nhau**. Ba nghi phạm hàng đầu: **generic plan** của prepared statement (không tối ưu cho giá trị lệch), **kiểu tham số sai** làm mất index, và **môi trường khác** (transaction, setting, cache). Ngoài ra là thời gian **ngoài DB**: chờ pool, fetch và map hàng nghìn dòng.
+Hai câu thường **không thật sự giống nhau**. Ba nghi phạm hàng đầu: **generic plan** của prepared statement, **kiểu tham số sai** làm mất index, và **môi trường khác**; ngoài ra là thời gian **ngoài DB** (chờ pool, fetch, map dòng).
+
+```mermaid
+flowchart TD
+  J["Java chậm,<br/>psql nhanh"] --> G["Generic plan<br/>quanh lần gọi ~10"]
+  J --> T["Kiểu tham số sai<br/>mất index"]
+  J --> E["Môi trường khác<br/>transaction, setting, cache"]
+  J --> O["Ngoài DB: chờ pool,<br/>fetch, map"]
+```
+
+**3 ý phải nói:**
+
+1. pgjdbc prepare server-side từ lần 5, PostgreSQL thêm 5 lần custom plan: **generic plan** có thể thay vào quanh **lần gọi ~10**.
+2. **Kiểu tham số sai** làm ép kiểu trên cột, **mất index**; kiểm cả môi trường: transaction, setting, cache.
+3. **Đo trace** để chắc thời gian nằm trong DB, không phải chờ pool hay map dòng.
 
 ## 1. Generic plan là gì?
 
@@ -44,14 +58,6 @@ SET plan_cache_mode = force_custom_plan;   -- thử ép plan riêng
 - Chờ `getConnection()` từ pool.
 - Hibernate hydrate entity, **N+1** lazy loading.
 - `fetchSize` mặc định của pgjdbc là **tải hết** kết quả vào bộ nhớ.
-
-## Tóm tắt
-
-- "Cùng câu SQL" thường khác tham số, kiểu và chế độ prepare.
-- pgjdbc prepare server-side từ lần 5, PostgreSQL thêm 5 lần custom plan: plan có thể đổi quanh lần gọi thứ ~10.
-- Kiểu tham số sai làm ép kiểu trên cột, mất index.
-- Kiểm môi trường: transaction, setting, cache.
-- Đo trace để chắc thời gian nằm trong DB.
 
 ## Câu hỏi nối tiếp
 

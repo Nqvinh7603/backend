@@ -11,7 +11,22 @@ related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-dev
 
 ## Short answer
 
-At minimum, check: **the signature with an algorithm and key fixed on the server** (never trust the header's `alg`), **`exp`/`nbf`** with small clock skew (≤ 60 seconds), **`iss`** is the right issuer, **`aud`** contains your API, and the key is long enough. **Self-issued HS256** is enough for one API serving its own frontend; **many services, SSO, MFA or third parties** call for an **IdP** with asymmetric keys published via JWKS.
+You must check **the signature with an algorithm and key fixed on the server** (never trust `alg` from the header), **`exp`/`nbf`** with clock skew ≤ 60 seconds, **`iss`** and **`aud`**. **Self-issued HS256** is enough for one API + your own frontend; **many services, SSO, MFA, third parties** call for an **IdP** + JWKS.
+
+```mermaid
+flowchart TD
+  T["Incoming JWT"] --> A["Pinned algorithm<br/>block alg none"]
+  A --> K["Key from JWKS by kid"]
+  K --> C["exp, nbf, skew ≤ 60s"]
+  C --> I["iss correct, aud has API"]
+  I --> OK["Build Authentication"]
+```
+
+**3 points to say:**
+
+1. **Algorithm confusion**: switch RS256 to HS256 and sign with the public key; block it by **pinning the algorithm** (`jwsAlgorithm(RS256)`).
+2. Take keys only from the **trusted issuer's JWKS**, chosen by `kid`; HS256 needs a secret **≥ 256 bits**; add a `JwtClaimValidator` for `aud`.
+3. With HS256 every verifier **can also sign**, so one leaked service leaks the whole system; an **IdP** keeps the private key and rotates by `kid` without redeploys.
 
 ## 1. What's on the production checklist?
 
@@ -38,13 +53,6 @@ In Spring: pin the algorithm with `NimbusJwtDecoder...jwsAlgorithm(RS256)` and a
 | Key rotation | Redeploy | By `kid`, no deploy |
 | MFA, SSO | Build it yourself | Built in (Keycloak, Auth0, Cognito) |
 | Cost | Low | One more system to operate |
-
-## Summary
-
-- Algorithm and key fixed server-side; never trust the `alg` header.
-- Check `exp`, `nbf`, `iss`, `aud`.
-- Scope ≠ role; select claims carefully when issuing.
-- One API + its own frontend: HS256 suffices; many services/SSO: an IdP.
 
 ## Follow-up questions
 

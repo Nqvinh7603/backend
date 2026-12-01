@@ -11,7 +11,22 @@ related: [timeout-budget-sync-service-calls, l4-vs-l7-load-balancer, stale-tcp-c
 
 ## Short answer
 
-Requests **queue at several layers**: the kernel accept queue (backlog), Tomcat's connection queue (`max-connections`, `accept-count`), the thread pool (`threads.max`), then downstream resource pools like HikariCP. Each full layer produces a different symptom: full backlog → **connect timeout**; app slower than the LB timeout → **504**; no healthy backend or the app deliberately rejects → **503**; the backend closes/resets the connection → **502**.
+Requests **queue through several layers**: kernel backlog → Tomcat connections → thread pool → DB pool (HikariCP). Whichever layer fills up shows a different symptom: **connect timeout**, **504**, **503** or **502**.
+
+```mermaid
+flowchart TD
+  K["kernel backlog"] -->|"full"| E1["connect timeout"]
+  K --> T["Tomcat thread<br/>waits for HikariCP"]
+  T -->|"slower than LB timeout"| E2["504"]
+  T -->|"rejects, health fails"| E3["503"]
+  T -->|"crash, reset"| E4["502"]
+```
+
+**3 points to say:**
+
+1. Full backlog → **connect timeout**; app slower than the LB timeout → **504**; no healthy targets or load shedding → **503**; connection closed/reset → **502**.
+2. The usual bottleneck is a **10-connection DB pool** shared by **200 Tomcat threads**.
+3. **Fail fast** with `503` + `Retry-After`, **separate health checks**, and measure saturation (`threads.busy`, `connections.pending`, p99).
 
 ## 1. What are the queues in Tomcat (Spring Boot 3 and 4)?
 
@@ -36,13 +51,6 @@ The usual bottleneck is the **10-connection DB pool**: 200 threads fight over it
 - **Fail fast** instead of queueing long: bound the queues, short Hikari `connection-timeout` (1–3s), return `503` + `Retry-After` early.
 - **Lightweight health checks** separated from the main thread pool (a separate management port), so an overloaded instance doesn't trigger cascading restarts.
 - **Measure**: `tomcat.threads.busy`, `hikaricp.connections.pending`, p99 latency; scale on saturation, not just CPU.
-
-## Summary
-
-- Queues: backlog → Tomcat connections → threads → DB pool.
-- Connect timeout: full backlog; 504: slow app; 503: no healthy target/rejection; 502: broken connection.
-- Fail fast, return 503 + Retry-After.
-- Separate health checks, measure saturation.
 
 ## Follow-up questions
 

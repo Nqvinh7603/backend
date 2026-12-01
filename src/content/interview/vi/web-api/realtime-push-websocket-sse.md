@@ -11,7 +11,23 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, http-vs-websocket]
 
 ## Trả lời ngắn
 
-**Polling**: client hỏi định kỳ, đơn giản nhưng tốn request và trễ theo chu kỳ. **Long polling**: server **giữ request** tới khi có dữ liệu hoặc timeout. **SSE** (Server-Sent Events): một kết nối HTTP **một chiều server → client**, tự reconnect, hợp feed/notification. **WebSocket**: kênh **hai chiều**, hợp chat, game, trading. Đẩy cho rất nhiều người thì phần khó **không ở giao thức** mà ở **fan-out và giữ hàng trăm nghìn kết nối**.
+**Polling** hỏi định kỳ, **long polling** giữ request tới khi có dữ liệu, **SSE** đẩy **một chiều** server → client, **WebSocket** là kênh **hai chiều**. Đẩy cho rất nhiều người thì phần khó là **fan-out và giữ hàng trăm nghìn kết nối**, không phải giao thức.
+
+```mermaid
+flowchart TD
+  Q{"cần realtime?"} -->|"trễ vài chục giây ổn"| P["polling"]
+  Q -->|"có"| D{"client gửi lên liên tục?"}
+  D -->|"không, chỉ server đẩy"| S["SSE"]
+  D -->|"có"| W["WebSocket"]
+  S --> F["quy mô lớn: fan-out<br/>qua broker"]
+  W --> F
+```
+
+**3 ý phải nói:**
+
+1. Polling đơn giản nhưng tốn request; **long polling** gần realtime, làm fallback khi proxy chặn kết nối dài.
+2. **SSE**: HTTP thuần, tự reconnect với `Last-Event-ID`; **WebSocket** khi client cũng gửi liên tục (chat, game).
+3. Quy mô lớn: **tách gateway kết nối**, **fan-out qua broker**, conflation; deploy **drain dần**, reconnect có **jitter**.
 
 ## 1. Bốn cách so với nhau thế nào?
 
@@ -35,14 +51,6 @@ WebSocket bắt đầu bằng một request HTTP `Upgrade` rồi giữ một k�
 - **Nguồn cập nhật qua broker** (Kafka hoặc Redis Pub/Sub); mỗi gateway subscribe theo symbol và fan-out cho client của nó.
 - **Gộp và giảm tần suất**: snapshot/diff mỗi 100–250 ms thay vì từng thay đổi; client chậm thì **bỏ bản cũ** (conflation), không xếp hàng vô hạn.
 - **Vận hành**: tăng giới hạn file descriptor, ping để dọn kết nối chết, load balancer sticky hoặc L4; deploy thì **drain dần**, reconnect có jitter để tránh reconnect storm.
-
-## Tóm tắt
-
-- Polling đơn giản, tốn; long polling gần realtime.
-- SSE: một chiều, HTTP thuần, tự reconnect.
-- WebSocket: hai chiều.
-- Quy mô lớn: tách gateway kết nối, fan-out qua broker, conflation.
-- Deploy phải drain dần, reconnect có jitter.
 
 ## Câu hỏi nối tiếp
 

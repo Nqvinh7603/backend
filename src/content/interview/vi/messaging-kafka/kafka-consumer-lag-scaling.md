@@ -11,7 +11,22 @@ related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-
 
 ## Trả lời ngắn
 
-**Lag** của một partition = **log end offset − offset đã commit** của group; tổng lag là tổng các partition. Đo bằng `kafka-consumer-groups --describe`, Burrow, hoặc metric `records-lag-max`; nên **quy ra thời gian** vì 10K message có thể là 1 giây hay 1 giờ. Lag tăng thì **đừng thêm consumer ngay**: tìm nguyên nhân trước, vì thêm consumer chỉ giúp khi còn ít hơn số partition và tải phân bố đều.
+**Lag** = **log end offset − offset đã commit**, cộng qua các partition, và nên **quy ra thời gian**. Lag tăng thì **chẩn đoán trước rồi mới scale**: thêm consumer chỉ giúp khi còn ít hơn số partition và tải chia đều.
+
+```mermaid
+flowchart TD
+  L["Lag tăng"] --> D{"Dồn vài partition?"}
+  D -->|"Có"| H["Hot key: đổi key, salt"]
+  D -->|"Không"| S{"Xử lý chậm, rebalance?"}
+  S -->|"Có"| F["Sửa nguyên nhân trước"]
+  S -->|"Không, tải tăng thật"| G["Thêm consumer ≤ số partition"]
+```
+
+**3 ý phải nói:**
+
+1. **Lag = log end offset − committed offset**; đo bằng `kafka-consumer-groups`, Burrow, `records-lag-max`, và **quy ra giây**.
+2. **Chẩn đoán trước khi scale**: phân bố lag, rebalance, downstream chậm, lưu lượng tăng thật, poison pill.
+3. Số consumer hữu ích **tối đa = số partition**; **hot partition** thì đổi key, salt, tách topic.
 
 ## 1. Chẩn đoán trước khi scale thế nào?
 
@@ -38,13 +53,6 @@ Partition của merchant đó lag mãi vì **chỉ một consumer đọc đượ
 - **Under-replicated / offline partitions**, ISR shrink/expand.
 - **Latency p99** produce/fetch, disk, network.
 - **Controller active count**, **số lần rebalance**.
-
-## Tóm tắt
-
-- Lag = log end offset − committed offset; quy ra giây.
-- Chẩn đoán trước: phân bố, rebalance, downstream, lưu lượng, poison pill.
-- Hot partition: đổi key, salt, tách topic, song song theo key con.
-- Số consumer tối đa = số partition.
 
 ## Câu hỏi nối tiếp
 

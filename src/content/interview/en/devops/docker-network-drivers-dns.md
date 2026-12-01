@@ -11,7 +11,22 @@ related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-
 
 ## Short answer
 
-Each container has its **own network namespace** (its own IP, routing table and ports). A **Docker network** is a virtual network connecting containers: containers on **the same network** can talk directly, and on a **network you create** (user-defined) they can reach each other **by name** through Docker's embedded DNS. Common drivers: **bridge** (default, one host), **host** (use the host's network directly), **none** (no network), **overlay** (several hosts, Swarm).
+Every container has **its own network namespace**; containers on **the same network** call each other directly, and on a **user-defined network** they can call **by name** thanks to Docker's internal DNS. Common drivers: **bridge** (one host), **host**, **none**, **overlay** (many hosts).
+
+```mermaid
+flowchart TD
+  N["docker network create shop"] --> A["Container app"]
+  N --> D["Container db"]
+  A -->|"db:5432"| S["Internal DNS 127.0.0.11"]
+  S -->|"returns db IP"| D
+  A -->|"localhost"| A2["The app container itself"]
+```
+
+**3 points to say:**
+
+1. The **default bridge** only allows calls by IP; a **user-defined bridge** has **name-based DNS** and isolates by network.
+2. **`localhost` inside a container is the container itself**, not the host; containers on one network use the **original port**, no `-p` needed.
+3. **host** uses the machine's network directly, **none** has no network, **overlay** spans hosts; Kubernetes uses **CNI**, not Docker networks.
 
 ## 1. Why does calling `db:5432` work sometimes and not others?
 
@@ -44,14 +59,6 @@ Docker Compose creates a dedicated network per project, which is why calling by 
 
 - Docker Desktop: `host.docker.internal`.
 - Linux: add `--add-host=host.docker.internal:host-gateway`.
-
-## Summary
-
-- One network namespace per container.
-- Only containers on the same network talk directly.
-- User-defined networks have DNS by name; the default bridge does not.
-- `localhost` inside a container is the container.
-- Kubernetes uses CNI, not Docker networks.
 
 ## Follow-up questions
 

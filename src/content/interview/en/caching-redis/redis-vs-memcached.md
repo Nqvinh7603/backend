@@ -11,7 +11,21 @@ related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis
 
 ## Short answer
 
-**Memcached** is a **pure key–value cache**: values are byte strings, it is **multi-threaded**, has no persistence and no replication, and the cluster is formed by **clients splitting keys themselves**. **Redis** is an **in-memory data store** with **many data types** (hash, list, set, sorted set, stream), atomic operations, Lua, **persistence**, **replication** and **Cluster**. New projects almost always pick **Redis or Valkey** (the open-source fork of Redis); Memcached wins only when you need a **simple, very large string cache** that uses many CPU cores per node.
+**Memcached** is a **pure key–value cache**: byte strings, **multi-threaded**, no persistence, no replication. **Redis** is an **in-memory data store** with **many data types**, atomic operations, persistence, replication and Cluster; new projects almost always pick **Redis or Valkey**.
+
+```mermaid
+flowchart TD
+  Q{"Need structures, atomic ops,<br/>persistence?"} -->|"yes"| R["Redis or Valkey"]
+  Q -->|"no"| F{"Need replicas, failover?"}
+  F -->|"yes"| R
+  F -->|"no, want multi-threading"| M["Memcached"]
+```
+
+**3 points to say:**
+
+1. **Memcached**: string key–value, **multi-threaded** so one node uses many cores, and losing the cache is acceptable.
+2. **Redis/Valkey**: leaderboards, `INCR`, rate limiters, locks, **atomic server-side operations**, **replicas and failover**.
+3. Licensing: Redis 7.4 moved to RSALv2/SSPLv1; **Valkey** is the BSD fork; **Redis 8** added an **AGPLv3** option.
 
 ## 1. A quick comparison?
 
@@ -42,13 +56,6 @@ related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis
 - Redis 7.4 (2024) moved to **RSALv2/SSPLv1**, no longer BSD.
 - The community forked **Valkey** (Linux Foundation, BSD-3) from Redis 7.2.4; Valkey 9.0 shipped in October 2025; AWS and Google Cloud both offer managed Valkey.
 - **Redis 8** (2025) added an **AGPLv3** option and folded JSON, search and time series into the open-source distribution.
-
-## Summary
-
-- Memcached: string key–value, multi-threaded, no persistence, no replication.
-- Redis/Valkey: many data types, atomic operations, persistence, Cluster.
-- Default to Redis or Valkey; Memcached for a simple, very large string cache.
-- Check the licence: Valkey is BSD, Redis 8 offers AGPLv3.
 
 ## Follow-up questions
 

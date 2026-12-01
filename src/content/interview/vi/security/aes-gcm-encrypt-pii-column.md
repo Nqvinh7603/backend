@@ -11,7 +11,22 @@ related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-arg
 
 ## Trả lời ngắn
 
-Dùng **`AES/GCM/NoPadding`** (AEAD: vừa giữ bí mật vừa chống sửa), **nonce 12 byte ngẫu nhiên mới** cho mỗi lần mã hoá, lưu nonce cạnh ciphertext, và dùng **AAD** (dữ liệu xác thực kèm theo) gắn ciphertext với ngữ cảnh (bảng, cột, ID dòng). Khoá **không nằm trong code hay `application.yml`** mà trong KMS/Vault theo mô hình **envelope encryption**. Không bao giờ dùng `Cipher.getInstance("AES")` vì mặc định là **ECB**.
+Mã hoá cột PII bằng **`AES/GCM/NoPadding`**, mỗi lần một **nonce 12 byte mới**, kèm **AAD** gắn với bảng, cột, ID dòng. Khoá nằm trong **KMS/Vault** (envelope encryption), không nằm trong code hay `application.yml`.
+
+```mermaid
+flowchart TD
+  P["Số CCCD plaintext"] --> C["AES-GCM encrypt"]
+  N["Nonce 12 byte mới"] --> C
+  A["AAD: bảng, cột, ID"] --> C
+  K["Data key từ KMS"] --> C
+  C --> S["keyId + nonce +<br/>ciphertext + tag"]
+```
+
+**3 ý phải nói:**
+
+1. **`AES/GCM/NoPadding`** là AEAD: vừa giữ bí mật vừa chống sửa. Không bao giờ `Cipher.getInstance("AES")` vì mặc định là **ECB**.
+2. **Nonce 12 byte ngẫu nhiên mới** mỗi lần, lưu cạnh ciphertext; **lặp nonce** là phá GCM. **AAD** chặn việc chép ciphertext sang dòng khác.
+3. Khoá trong **KMS/Vault** theo **envelope encryption**, lưu **keyId** cùng dữ liệu để xoay khoá.
 
 ## 1. Code mã hoá trông thế nào?
 
@@ -44,13 +59,6 @@ Cùng khoá + cùng nonce cho hai thông điệp → XOR hai ciphertext ra XOR h
 - Lưu **nhị phân** (hoặc Base64), cột đủ dài.
 - Cột đã mã hoá **không index, không `LIKE`, không sort** được; cần **blind index** nếu phải tìm.
 - `AttributeConverter` để tích hợp, nhưng đừng để plaintext lọt vào **log, `toString`, cache**.
-
-## Tóm tắt
-
-- `AES/GCM/NoPadding`, nonce 12 byte mới mỗi lần.
-- AAD gắn ciphertext với bảng, cột, ID dòng.
-- Khoá trong KMS/Vault, envelope encryption, có keyId để xoay.
-- Không bao giờ ECB; không lặp nonce.
 
 ## Câu hỏi nối tiếp
 

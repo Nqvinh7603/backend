@@ -11,7 +11,20 @@ related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-ta
 
 ## Short answer
 
-**Partitioning** splits one logical table into several physical ones by a key (range, list, hash). It pays off when the table is **very large** (hundreds of GB, hundreds of millions of rows), **most queries filter on the partition key**, and you need to **delete/archive old data in blocks**. Main risks: queries **without the partition key scan every partition**, **unique/PK constraints must include the partition key**, and creating new partitions must be **automated**.
+**Partitioning** splits one logical table into several physical ones by a key; it pays off when the table is **very large**, queries **filter by the partition key**, and old data is **deleted in blocks**.
+
+```mermaid
+flowchart TD
+  Q["SELECT on orders<br/>partitioned by created_at"] --> K{"WHERE has<br/>created_at?"}
+  K -->|"yes"| P["Pruning: read<br/>a few partitions"]
+  K -->|"no, only id"| A["Scan every partition"]
+```
+
+**3 points to say:**
+
+1. Queries **without the partition key** scan every partition and can be slower than an unpartitioned table.
+2. **Unique/PK must include the partition key**; future partitions must be **created automatically**.
+3. The biggest win: **`DROP PARTITION`** instead of a mass `DELETE`.
 
 ## 1. Should you partition a large, slow table?
 
@@ -45,14 +58,6 @@ Pre-create partitions with **`pg_partman`** or a job running months ahead.
 
 - **Instant removal of old data** with `DETACH/DROP PARTITION` instead of `DELETE` on tens of millions of rows.
 - **Smaller vacuums and indexes** per partition.
-
-## Summary
-
-- Partition when the table is huge, queries filter on the key, and you delete in blocks.
-- Queries without the partition key get slower.
-- Unique/PK must include the partition key.
-- Automate creation of future partitions.
-- The main win: dropping partitions instead of deleting rows.
 
 ## Follow-up questions
 

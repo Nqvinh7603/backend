@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]
 
 ## Short answer
 
-try-with-resources **calls `close()` automatically** on every `AutoCloseable` resource (connection, stream, file) when the block ends, **whether it succeeds or throws**, in **reverse order** of opening. If both the `try` body and `close()` throw, **the body's exception is the primary one**, and the `close()` exception is attached as **suppressed** (`getSuppressed()`), so **the original error is never lost**.
+try-with-resources **calls `close()` automatically** on every `AutoCloseable` resource when the block ends, **whether it succeeded or threw**, in **reverse order** of opening. If both the body and `close()` throw, the `close()` error becomes **suppressed**, so **the original error isn't lost**.
+
+```mermaid
+flowchart TD
+  O["Open c, then ps"] --> B["try body runs"]
+  B -->|"finishes or throws"| C["close ps, then c<br/>reverse order"]
+  C -->|"close also throws"| S["addSuppressed onto<br/>body's exception"]
+  C --> F["catch, finally run after"]
+```
+
+**3 points to say:**
+
+1. It calls **`close()`** on every `AutoCloseable` **whether the body succeeds or throws**, in **reverse order** of opening.
+2. If body and `close()` both throw: **the body's exception wins**, the `close()` error becomes **suppressed** (`getSuppressed()`); a manual `finally` **loses the original error**.
+3. **`catch`/`finally` run after resources are closed**; `null` resources are skipped; for your own resource implement `AutoCloseable` with an idempotent `close()`.
 
 ## 1. How do you write it?
 
@@ -47,13 +61,6 @@ An exception in `finally` **replaces** the original: the log only says "close fa
 | Relationship | the base interface | a sub-interface for I/O |
 | `close()` throws | `Exception` | `IOException` |
 | Idempotent | encouraged | required |
-
-## Summary
-
-- Resources close automatically, in reverse order of opening.
-- The body's exception is primary; the `close()` failure becomes suppressed.
-- Replaces manual `finally`, which loses the original error.
-- `catch`/`finally` run after closing.
 
 ## Follow-up questions
 

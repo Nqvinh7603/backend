@@ -11,7 +11,22 @@ related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-l
 
 ## Short answer
 
-If a consumer keeps retrying, or never commits past a bad record, **the partition is stuck forever** (a **poison pill**): lag grows and later records are never processed. **Classify errors**: **transient** ones (timeouts, a busy DB) get bounded retries with backoff; **permanent** ones (broken deserialization, bad data) go to a **dead letter topic** with error details, and processing moves on. If you need **per-key ordering**, later records of the same key must wait too.
+If a record always fails and the consumer keeps retrying it or never commits past it, **the partition is stuck forever** (a **poison pill**). **Classify the error**: transient → **retry with backoff and a limit**; permanent → send it to a **dead letter topic** and move on.
+
+```mermaid
+flowchart TD
+  R["Record throws exception"] --> E{"Transient error?"}
+  E -->|"Yes"| B["Retry with backoff, limit"]
+  B -->|"attempts used up"| D["Dead letter topic + error headers"]
+  E -->|"No"| D
+  D --> N["Commit, next record"]
+```
+
+**3 points to say:**
+
+1. A poison pill **blocks the partition**: lag grows and later records never get processed.
+2. Transient: **bounded retry with backoff**; permanent: **DLT with error headers**; for deserialization errors use **`ErrorHandlingDeserializer`**.
+3. If per-key order matters, later records **with the same key must wait too** (a **parking set per key**), then **replay in order**.
 
 ## 1. How do you configure it in Spring Kafka?
 
@@ -44,14 +59,6 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> t) {
 3. After the fix: **replay in order**, then remove K from the parking set.
 
 Other keys are unaffected.
-
-## Summary
-
-- A poison pill stalls the partition.
-- Transient errors: bounded retries with backoff.
-- Permanent errors: DLT with error headers.
-- `ErrorHandlingDeserializer` for deserialization failures.
-- Ordering needed: a per-key parking set, replayed in order.
 
 ## Follow-up questions
 

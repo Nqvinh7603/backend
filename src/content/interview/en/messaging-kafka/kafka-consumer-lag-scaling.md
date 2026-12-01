@@ -11,7 +11,22 @@ related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-
 
 ## Short answer
 
-A partition's **lag** = **log end offset − the group's committed offset**; total lag sums the partitions. Measure it with `kafka-consumer-groups --describe`, Burrow, or the `records-lag-max` metric; **express it as time**, because 10K messages could be 1 second or 1 hour. When lag grows, **don't add consumers right away**: find the cause first, since more consumers only help while there are fewer consumers than partitions and load is even.
+**Lag** = **log end offset − committed offset**, summed over partitions, and it should be **expressed as time**. When lag grows, **diagnose before scaling**: more consumers help only while there are fewer consumers than partitions and the load is even.
+
+```mermaid
+flowchart TD
+  L["Lag grows"] --> D{"Piled on few partitions?"}
+  D -->|"Yes"| H["Hot key: change key, salt"]
+  D -->|"No"| S{"Slow processing, rebalances?"}
+  S -->|"Yes"| F["Fix that cause first"]
+  S -->|"No, real traffic growth"| G["Add consumers ≤ partitions"]
+```
+
+**3 points to say:**
+
+1. **Lag = log end offset − committed offset**; measure with `kafka-consumer-groups`, Burrow, `records-lag-max`, and **convert it to seconds**.
+2. **Diagnose before scaling**: lag distribution, rebalances, slow downstream, real traffic growth, poison pill.
+3. Useful consumers **max out at the partition count**; for a **hot partition**, change the key, salt it, or split the topic.
 
 ## 1. How do you diagnose before scaling?
 
@@ -38,13 +53,6 @@ That merchant's partition lags forever because **only one consumer can read it**
 - **Under-replicated / offline partitions**, ISR shrink/expand.
 - **p99 latency** for produce/fetch, disk, network.
 - **Active controller count**, **rebalance count**.
-
-## Summary
-
-- Lag = log end offset − committed offset; express it in seconds.
-- Diagnose first: distribution, rebalances, downstream, traffic, poison pills.
-- Hot partitions: change the key, salt, split topics, parallelize by sub-key.
-- Max useful consumers = partitions.
 
 ## Follow-up questions
 

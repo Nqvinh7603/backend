@@ -11,7 +11,20 @@ related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-k
 
 ## Trả lời ngắn
 
-**Safe** nghĩa là request **không thay đổi trạng thái server** theo ý client (GET, HEAD, OPTIONS). **Idempotent** nghĩa là gửi một lần hay N lần thì **trạng thái cuối như nhau** (mọi method safe, cộng PUT và DELETE). **PUT và DELETE** là ví dụ idempotent nhưng không safe; POST thì không có cả hai.
+**Safe**: request **không đổi trạng thái server** theo ý client. **Idempotent**: gửi một lần hay N lần thì **trạng thái cuối như nhau**; PUT và DELETE idempotent nhưng không safe, POST không có cả hai.
+
+| Method | Safe | Idempotent |
+|---|---|---|
+| GET, HEAD, OPTIONS | Có | Có |
+| PUT, DELETE | Không | Có |
+| POST | Không | Không |
+| PATCH | Không | Tuỳ cách viết |
+
+**3 ý phải nói:**
+
+1. Client timeout **không biết server đã xử lý chưa**; method idempotent thì client, proxy **retry tự động** được, POST cần **idempotency key**.
+2. Idempotent nói về **trạng thái**, không về response: DELETE lần hai có thể trả `404`.
+3. Safe vẫn được ghi log, tăng metric; và **code có thể phá idempotent** (PUT sinh id mới hay gửi email mỗi lần).
 
 ## 1. Vì sao hai tính chất này quan trọng?
 
@@ -35,13 +48,6 @@ Không. GET vẫn được ghi log, tăng metric, cập nhật cache. "Safe" là
 ## 4. Idempotent theo spec là đủ?
 
 Không, **implementation có thể phá**: PUT sinh `id` mới hoặc gửi email mỗi lần gọi thì không còn idempotent. Đó là trách nhiệm của code.
-
-## Tóm tắt
-
-- Safe: không đổi trạng thái (GET, HEAD, OPTIONS).
-- Idempotent: N lần như một lần (thêm PUT, DELETE).
-- PUT/DELETE idempotent nhưng không safe; POST không cả hai.
-- Idempotent nói về trạng thái, không về response.
 
 ## Câu hỏi nối tiếp
 

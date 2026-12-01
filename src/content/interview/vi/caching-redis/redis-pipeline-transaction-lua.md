@@ -11,7 +11,21 @@ related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-
 
 ## Trả lời ngắn
 
-**Pipeline** chỉ là **tối ưu mạng**: gửi nhiều lệnh một lượt để giảm round-trip, **không atomic**. **`MULTI/EXEC`** xếp lệnh vào hàng rồi chạy liền một khối **không bị xen**, nhưng không đọc được kết quả giữa chừng và **không rollback**. **Lua script** chạy **atomic trên server** và **rẽ nhánh được** theo kết quả đọc: lựa chọn cho logic "đọc rồi quyết định ghi".
+**Pipeline** chỉ **giảm round-trip mạng**, không atomic. **`MULTI/EXEC`** chạy một khối lệnh **không bị xen** nhưng **không rollback**. **Lua script** chạy **atomic trên server** và **rẽ nhánh được** theo kết quả đọc.
+
+```mermaid
+flowchart TD
+  Q{"Cần gì?"} -->|"chỉ giảm round-trip"| P["Pipeline"]
+  Q -->|"khối lệnh không bị xen"| M["MULTI/EXEC"]
+  Q -->|"đọc rồi quyết định ghi"| L["Lua script"]
+  M -->|"cần điều kiện"| W["WATCH, retry khi đổi"]
+```
+
+**3 ý phải nói:**
+
+1. **Pipeline** gửi nhiều lệnh một lượt, **không atomic**; **MULTI/EXEC** không đọc được kết quả giữa chừng, lệnh lỗi **không rollback**.
+2. **`WATCH`** là optimistic lock: tranh chấp cao thì **retry liên tục**, nên Lua thường tốt hơn.
+3. **Lua** cho "đọc rồi quyết định ghi"; giữ script **ngắn** vì nó chặn cả instance; trên Cluster mọi key phải **cùng slot**.
 
 ## 1. Ba cách khác nhau thế nào?
 
@@ -40,14 +54,6 @@ return redis.call('DECRBY', KEYS[1], ARGV[1])   -- trừ atomic
 - **Redis Cluster**: mọi key của script phải **cùng slot** (hash tag `{order:42}`).
 - **Truyền key qua `KEYS`**, không ghép chuỗi.
 - **Redis 7 Functions** (`FUNCTION LOAD`, `FCALL`): quản lý script như thư viện, bền qua restart.
-
-## Tóm tắt
-
-- Pipeline: giảm RTT, không atomic.
-- MULTI/EXEC: không bị xen, không rollback.
-- WATCH: optimistic, retry khi tranh chấp.
-- Lua: atomic + điều kiện; giữ script ngắn.
-- Cluster: key của script cùng slot.
 
 ## Câu hỏi nối tiếp
 

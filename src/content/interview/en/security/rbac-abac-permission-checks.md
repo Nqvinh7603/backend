@@ -11,7 +11,21 @@ related: [authentication-vs-authorization-401-403, idor-object-level-authorizati
 
 ## Short answer
 
-**RBAC** (role-based access control) assigns permissions to roles and roles to users: easy to administer when access follows job titles. Code should **check permissions** (`orders:refund`), **not roles** (`ADMIN`): adding a role or changing a role's permissions is then just data, not a code change and redeploy. RBAC **can't express contextual conditions** like "only edit orders of my own branch": that needs **ABAC** or ownership checks.
+**RBAC** grants permissions to roles and roles to users. Code should **check permissions** (`orders:refund`) **not roles** (`ADMIN`), so changing access is just changing data. Context conditions ("only orders from my branch") are beyond RBAC: you need **ABAC** or ownership checks.
+
+```mermaid
+flowchart TD
+  U["User"] --> R["Role: STORE_MANAGER"]
+  R --> P["Permission: orders:refund"]
+  P --> C["hasAuthority orders:refund"]
+  C --> A{"Order in same branch?<br/>ABAC, ownership"}
+```
+
+**3 points to say:**
+
+1. **`users → roles → permissions`**; at login collect permissions into `GrantedAuthority`, and code only asks **`hasAuthority`**.
+2. **`hasRole('ADMIN')` adds the `ROLE_` prefix**; checking roles in code means a new role needs a redeploy.
+3. Permissions **in the JWT** cost no I/O but **revoke slowly**; **looking them up per request** is instant but needs a cache (TTL 1–5 minutes).
 
 ## 1. The data model and the check?
 
@@ -43,13 +57,6 @@ The classic bug: store the role as `ADMIN`, then use `hasRole` → **always 403*
 | Per-user lookup per request | Instant updates | Needs caching (Caffeine/Redis, 1–5 min TTL, evict on change) |
 
 In practice: the JWT carries coarse scopes/roles; **fine-grained permissions come from a cache** in the service owning the data. Avoid an uncached DB lookup per (method, path) on every request.
-
-## Summary
-
-- RBAC: permissions to roles, roles to users.
-- Code checks permissions, not roles.
-- `hasRole` adds `ROLE_`.
-- Contextual conditions: ABAC or ownership checks.
 
 ## Follow-up questions
 

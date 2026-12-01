@@ -11,7 +11,21 @@ related: [code-review-what-to-look-for, code-review-bottleneck-automation]
 
 ## Trả lời ngắn
 
-Code review không chỉ để bắt bug: nó **giữ codebase nhất quán**, **chia sẻ kiến thức** để không ai là người duy nhất hiểu một module, và là nơi team **thống nhất chuẩn**. Trước khi gửi PR, mình **tự review diff**, giữ PR **nhỏ, một mục đích**, viết mô tả "vì sao, test thế nào, rủi ro gì", và để CI xanh.
+Code review không chỉ để bắt bug: nó **giữ codebase nhất quán**, **chia sẻ kiến thức** và là nơi team **thống nhất chuẩn**. Trước khi gửi PR, mình **tự review diff**, giữ PR **nhỏ, một mục đích**, viết mô tả "vì sao, test thế nào, rủi ro gì", và để CI xanh.
+
+```mermaid
+flowchart TD
+  D["Tự đọc diff như reviewer"] --> O["Một PR một mục đích"]
+  O --> S["Khoảng 100–400 dòng"]
+  S --> W["Mô tả: vì sao, test, rủi ro"]
+  W --> C["CI xanh rồi mới nhờ"]
+```
+
+**3 ý phải nói:**
+
+1. Review để **giữ chất lượng**, **chia sẻ kiến thức** (giảm bus factor) và **thống nhất chuẩn**.
+2. Tự review trước, **một PR một mục đích**, **100–400 dòng**; refactor tách khỏi thay đổi hành vi.
+3. Mô tả **vì sao, test thế nào, rủi ro gì**; **gắn nhãn comment** để tác giả biết cái nào chặn merge.
 
 ## 1. Code review để làm gì?
 
@@ -38,13 +52,6 @@ Code review không chỉ để bắt bug: nó **giữ codebase nhất quán**, *
 ## 4. Mô tả PR mẫu
 
 > "PR này thêm retry cho lời gọi thanh toán. Mình chọn retry ở client thay vì ở consumer vì… Đã test bằng WireMock với 3 kịch bản timeout. Nhờ anh xem kỹ phần idempotency key ở `PaymentClient`."
-
-## Tóm tắt
-
-- Review để giữ chất lượng, chia sẻ kiến thức, thống nhất chuẩn.
-- Tự review diff trước, một PR một mục đích, 100–400 dòng.
-- Mô tả: vì sao, test thế nào, rủi ro gì.
-- Nhãn comment rõ để tác giả biết cái nào chặn merge.
 
 ## Câu hỏi nối tiếp
 

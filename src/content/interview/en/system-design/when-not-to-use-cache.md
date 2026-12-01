@@ -11,7 +11,21 @@ related: [what-is-cache-where-to-cache, cache-db-consistency-race, cache-ttl-too
 
 ## Short answer
 
-A cache only pays off when **the same data is read many times** within a window where **the business accepts it being stale**, and the source is **much more expensive** than the cache. Missing any of the three, a cache only adds complexity: **data written more than read**, **little re-reading** (scattered keys), **data that must be exactly right at read time** (a balance when debiting), **a source that is already fast**, or **a cache hiding a bad query** that should be fixed. A senior also asks: **can the system survive when the cache dies**?
+A cache only pays off when **the same data is read many times**, the business **accepts it being stale** for a while, and the source is **much more expensive** than the cache. Missing any of the three, a cache only adds complexity.
+
+```mermaid
+flowchart TD
+  Q{"All 3 conditions met?"} -->|"one missing"| N["Don't cache"]
+  Q -->|"yes"| S{"Slow because of a bad query?"}
+  S -->|"yes"| F["Fix query, index first"]
+  S -->|"no"| C["Cache, DB still survives<br/>an empty cache"]
+```
+
+**3 points to say:**
+
+1. Avoid caching when **writes outnumber reads**, keys are scattered and rarely re-read, or **the source is already fast**.
+2. **Decisions that need the latest data** (stock decrement, balance check, just-revoked permissions) must **read the source** inside the transaction; cache is for display only.
+3. **Fix the query before caching it**, and ask: **can the DB survive an empty cache** (avoid an avalanche).
 
 ## 1. A quick check before adding a cache?
 
@@ -35,13 +49,6 @@ A cache only pays off when **the same data is read many times** within a window 
 - **A hidden capacity dependency**: the DB handles only 20% of the load, so a Redis restart takes the DB down too (avalanche).
 - **Hard-to-reproduce bugs**: users see stale data, only on some pods (local caches), only for a while.
 - **Authorization bugs**: responses cached by URL without the user/tenant in the key, so one person sees another's data.
-
-## Summary
-
-- A cache needs three things: frequent re-reads, accepted staleness, an expensive source.
-- Don't cache for decisions that need the latest data.
-- Fix the query before caching it.
-- Ask: can the DB survive an empty cache?
 
 ## Follow-up questions
 

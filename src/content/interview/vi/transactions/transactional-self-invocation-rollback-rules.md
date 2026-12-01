@@ -11,7 +11,22 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 
 ## Trả lời ngắn
 
-`@Transactional` chạy qua **proxy AOP**, nên gọi method trong cùng class (`this.save()`) **bỏ qua proxy** và không có transaction. Mặc định Spring chỉ rollback với **`RuntimeException` và `Error`**; **checked exception vẫn commit**, trừ khi khai báo `rollbackFor = Exception.class`. `readOnly`, `timeout`, `isolation` chỉ có hiệu lực khi **transaction được bắt đầu tại method đó**.
+`@Transactional` chạy qua **proxy AOP**, nên gọi method trong cùng class (`this.save()`) **bỏ qua proxy** và không có transaction. Mặc định chỉ rollback với **`RuntimeException` và `Error`**: **checked exception vẫn commit**.
+
+```mermaid
+flowchart TD
+  C["Bean khác gọi place"] --> P["Proxy mở transaction"]
+  P --> M["Method chạy"]
+  M -->|"RuntimeException, Error"| RB["Rollback"]
+  M -->|"xong, hoặc checked exception"| CM["Commit"]
+  S["this.place trong class"] -->|"bỏ qua proxy"| N["Không có transaction"]
+```
+
+**3 ý phải nói:**
+
+1. Gọi **`this.method()`** bỏ qua proxy nên **không có transaction**; method `private`/`final` cũng bị bỏ qua; sửa bằng **tách sang bean khác** hoặc `TransactionTemplate`.
+2. **Checked exception vẫn commit**, trừ khi khai báo `rollbackFor = Exception.class`; nuốt exception bằng try/catch bên trong thì **không rollback**.
+3. **`readOnly`, `timeout`, `isolation`** chỉ hiệu lực ở nơi **transaction bắt đầu**; `timeout` không ngắt code Java đang chạy.
 
 ## 1. Self-invocation trông thế nào?
 
@@ -46,13 +61,6 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 3. Method chạy xong: **commit**. Ném exception thuộc diện rollback: **rollback**. Rồi trả connection về pool.
 
 Vì vậy đặt ở tầng service: "lưu đơn, trừ kho, ghi lịch sử" thành công cùng nhau hoặc không thành công cái nào.
-
-## Tóm tắt
-
-- Gọi `this.method()` bỏ qua proxy: không transaction.
-- Không có transaction trên method `private`.
-- Checked exception mặc định vẫn commit.
-- readOnly/timeout/isolation chỉ hiệu lực ở nơi transaction bắt đầu.
 
 ## Câu hỏi nối tiếp
 

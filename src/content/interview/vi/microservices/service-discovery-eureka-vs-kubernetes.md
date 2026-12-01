@@ -11,7 +11,21 @@ related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh,
 
 ## Trả lời ngắn
 
-**Service discovery** giúp service tìm địa chỉ các instance **đang sống** của service khác, vì IP đổi liên tục khi scale và restart. **Client-side** (Eureka, Consul): bên gọi tải danh bạ về và **tự chọn instance**. **Server-side** (Kubernetes Service, load balancer): gọi một **tên cố định**, hạ tầng chọn instance. Trên Kubernetes thường **không cần Eureka** nữa.
+**Service discovery** giúp service tìm các instance **đang sống** của service khác khi IP đổi liên tục. **Client-side** (Eureka, Consul): bên gọi tải danh bạ và **tự chọn instance**; **server-side** (Kubernetes Service): gọi **tên cố định**, hạ tầng chọn; trên Kubernetes thường **không cần Eureka**.
+
+```mermaid
+flowchart TD
+  C["Bên gọi"] -->|"client-side"| E["Eureka: tải danh bạ"]
+  E -->|"tự chọn instance"| I["Instance đang sống"]
+  C -->|"server-side"| K["Kubernetes Service, tên cố định"]
+  K -->|"hạ tầng chọn pod"| I
+```
+
+**3 ý phải nói:**
+
+1. Discovery tìm **instance đang sống** khi IP đổi: **client-side** (Eureka, bên gọi tự chọn) hoặc **server-side** (Kubernetes Service, load balancer).
+2. **Eureka** là danh bạ AP: heartbeat **30 giây**, lease **90 giây**; danh bạ luôn trễ nên **resilience nằm ở bên gọi**.
+3. Trên Kubernetes dùng **Service + DNS + readiness probe**, **bỏ Eureka**; Eureka/Consul còn hữu ích khi trộn VM và cluster.
 
 ## 1. Eureka hoạt động thế nào?
 
@@ -36,13 +50,6 @@ Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thườn
 ## 3. Trên Kubernetes thì sao?
 
 **Service + DNS** đã làm discovery và load balancing, readiness probe gỡ pod lỗi gần như tức thì, nên thêm Eureka chỉ tạo hai danh bạ dễ lệch nhau. Eureka/Consul còn hữu ích khi **trộn VM và cluster** trong giai đoạn chuyển. Đường đi từ tên DNS tới pod ở câu [Service discovery trong Kubernetes](/interview/devops/kubernetes-service-discovery-dns/).
-
-## Tóm tắt
-
-- Discovery: tìm instance đang sống khi IP đổi liên tục.
-- Eureka: danh bạ AP, heartbeat 30s, lease 90s, client tự chọn.
-- Danh bạ luôn trễ: resilience nằm ở bên gọi.
-- Trên Kubernetes dùng Service + readiness, bỏ Eureka.
 
 ## Câu hỏi nối tiếp
 

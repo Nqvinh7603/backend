@@ -11,7 +11,21 @@ related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-s
 
 ## Trả lời ngắn
 
-**`Comparable`** định nghĩa **thứ tự tự nhiên** ngay trong class (`compareTo`), mỗi class chỉ có một. **`Comparator`** là cách so sánh **tách rời** (`compare`), tạo bao nhiêu cũng được, dùng cho class không sửa được hoặc khi cần nhiều kiểu sắp xếp. Từ Java 8 nên viết `Comparator` bằng factory như **`comparing`, `thenComparing`**.
+**`Comparable`** là **thứ tự tự nhiên** nằm trong class (`compareTo`), mỗi class một cái; **`Comparator`** là cách so **tách rời** (`compare`), tạo bao nhiêu cũng được, viết bằng **`comparing`, `thenComparing`**.
+
+```mermaid
+flowchart TD
+  C["record Employee"] -->|"bên trong, chỉ một"| A["Comparable<br/>compareTo theo name"]
+  C -->|"bên ngoài, nhiều cái"| B["Comparator<br/>compare"]
+  B --> B1["comparing(Employee::dept)"]
+  B1 --> B2["thenComparing salary<br/>giảm dần"]
+```
+
+**3 ý phải nói:**
+
+1. **`Comparable`** = một **thứ tự tự nhiên** nằm trong class; hợp với số tiền, ngày, mã version.
+2. **`Comparator`** nằm ngoài class, cho class không sửa được hoặc nhiều cách sắp; dùng **`comparing`/`thenComparing`/`reversed`/`nullsLast`**.
+3. Chỉ **dấu** của kết quả có nghĩa (so với 0, không so với -1); giữ **nhất quán với `equals`**.
 
 ## 1. Viết hai loại thế nào?
 
@@ -56,13 +70,6 @@ a.equals(b);                           // false
 new TreeSet<>(List.of(a, b)).size();   // 1
 new HashSet<>(List.of(a, b)).size();   // 2
 ```
-
-## Tóm tắt
-
-- `Comparable`: một thứ tự tự nhiên, nằm trong class.
-- `Comparator`: nhiều chiến lược, nằm ngoài class.
-- Dùng `comparing`/`thenComparing`/`reversed`/`nullsLast`.
-- Chỉ dấu của kết quả có ý nghĩa; giữ nhất quán với `equals`.
 
 ## Câu hỏi nối tiếp
 

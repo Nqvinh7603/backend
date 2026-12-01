@@ -11,7 +11,22 @@ related: [git-clone-fetch-pull-rebase, git-merge-vs-rebase, git-reset-revert-ref
 
 ## Trả lời ngắn
 
-**Đọc thông báo lỗi trước**, vì "rejected" có nhiều nguyên nhân. Hay gặp nhất là **remote đã có commit mà bạn chưa có** (`fetch first` / `non-fast-forward`): `git pull --rebase` (hoặc fetch rồi merge), chạy lại test, push lại. Các trường hợp khác: **nhánh được bảo vệ**, **hook phía server** từ chối, **không có quyền**, **file quá lớn**. Chỉ dùng **`--force-with-lease`** cho nhánh của riêng mình sau khi rebase; không bao giờ `--force` lên nhánh chung.
+**Đọc thông báo lỗi trước**: hay gặp nhất là **remote có commit bạn chưa có** (`non-fast-forward`), sửa bằng `git pull --rebase`, chạy test, push lại. Các nguyên nhân khác: **nhánh được bảo vệ**, **hook server**, **quyền**, **file quá lớn**.
+
+```mermaid
+flowchart TD
+  E["push bị rejected"] --> M{"Thông báo nói gì?"}
+  M -->|"non-fast-forward"| P["pull --rebase, test, push"]
+  M -->|"protected branch"| B["Push nhánh riêng, mở PR"]
+  M -->|"hook declined"| H["Đọc dòng remote: phía trên"]
+  M -->|"403, Large files"| A["Sửa quyền / dùng Git LFS"]
+```
+
+**3 ý phải nói:**
+
+1. **Non-fast-forward**: remote đã đi tiếp; `pull --rebase` (hoặc fetch + merge), **chạy lại test**, rồi push.
+2. Chỉ **`--force-with-lease`** trên **nhánh của riêng mình** sau rebase; không bao giờ `--force` lên nhánh chung.
+3. Nhánh chung lỡ có commit sai: **`git revert`**, không viết lại lịch sử.
 
 ## 1. "Non-fast-forward" nghĩa là gì?
 
@@ -44,13 +59,6 @@ git push
 - Chỉ trên **nhánh của riêng bạn** đã rebase hoặc sửa commit (`amend`, squash).
 - Dùng **`git push --force-with-lease`**: chỉ ghi đè nếu remote **vẫn đúng như lần fetch cuối** của bạn; ai đó đã push thêm thì bị từ chối thay vì xoá commit của họ. Thêm `--force-if-includes` để vá kẽ hở khi IDE tự fetch nền; chi tiết ở câu [Merge và rebase khác nhau thế nào](/interview/devops/git-merge-vs-rebase/).
 - Nhánh chung (`main`, `develop`): **không force**; sửa bằng `git revert`.
-
-## Tóm tắt
-
-- Đọc thông báo: fetch first, protected, hook, quyền, file lớn.
-- Non-fast-forward: `pull --rebase`, chạy test, push.
-- `--force-with-lease` thay `--force`, chỉ trên nhánh riêng.
-- Nhánh chung: revert, không viết lại lịch sử.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database
 
 ## Short answer
 
-**UUIDv4 is fully random**, so each insert lands **anywhere** in the B+tree: constant page splits, pages only about 50–70% full, a working set that doesn't fit the buffer pool, random disk writes. **InnoDB suffers most** because the PK is the clustered index and sits in every secondary index. Default to **`bigint` identity**; when ids must be generated client-side or distributed, use **UUIDv7/ULID** (time-prefixed, nearly increasing).
+**UUIDv4 is random**, so every insert lands at **any position** in the B+tree: constant page splits, random disk writes; **InnoDB suffers most** because the PK is the clustered index. Default to a **`bigint` identity**; for distributed ids use **UUIDv7/ULID**.
+
+```mermaid
+flowchart TD
+  I["INSERT new id"] --> T{"Id type?"}
+  T -->|"bigint, UUIDv7"| E["Append to last page<br/>full, sequential"]
+  T -->|"UUIDv4"| R["Any page"]
+  R --> S["Constant page splits<br/>index nearly 2x larger"]
+```
+
+**3 points to say:**
+
+1. **UUIDv4 fragments the B+tree**, slow once the index exceeds RAM; **InnoDB** suffers most since the clustered PK sits in every secondary index.
+2. Default to **`bigint`**; for client-side or distributed generation use **UUIDv7/ULID** (time prefix, nearly increasing), which do reveal creation time.
+3. Store UUIDs as **binary** (`BINARY(16)`/`uuid`), not `VARCHAR(36)`.
 
 ## 1. How do the three id types compare?
 
@@ -34,14 +48,6 @@ related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database
 - **Store as binary**: `uuid` in PostgreSQL, `BINARY(16)` in MySQL (`UUID_TO_BIN(uuid, 1)` reorders the time bits for v1).
 - **Generate v7**: PostgreSQL 18 has built-in `uuidv7()`; Java uses a library like `uuid-creator`; Hibernate 7 has `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
 - **A hard-to-guess public id with a compact PK**: an internal `bigint` PK + a `public_id` UUID column with a unique index.
-
-## Summary
-
-- UUIDv4 fragments the B+tree and slows down once indexes exceed RAM.
-- InnoDB is hit hardest because of the clustered PK.
-- `bigint` by default; UUIDv7/ULID when distributed.
-- Store UUIDs as binary, not `VARCHAR(36)`.
-- UUIDv7 reveals the creation time.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consume
 
 ## Short answer
 
-`enable.auto.commit=true` **commits periodically** (every 5 seconds by default) the offsets of whatever `poll()` returned, **regardless of whether you've finished processing**. With async or off-thread processing a crash can **lose messages**; a crash before the commit means messages are **processed again**. For important data, **disable auto-commit and commit manually after processing**. `auto.offset.reset` **only applies when the group has no offset** (or it expired with retention).
+`enable.auto.commit=true` **commits periodically** (every 5 seconds by default) whatever `poll()` returned, **without knowing whether processing finished**, so you can lose or repeat messages. For important data: **turn off auto-commit and commit manually after processing**.
+
+```mermaid
+flowchart TD
+  P["poll gets a batch"] --> X["Finish each record"]
+  X --> C["commitAsync in the loop"]
+  C --> P
+  X -->|"closing or revoked"| S["commitSync"]
+  P -->|"group has no offset"| A["Use auto.offset.reset"]
+```
+
+**3 points to say:**
+
+1. Auto-commit **doesn't know whether you finished**: processing on another thread can **lose** messages, a crash before the commit **reprocesses** them.
+2. For important data: **`commitAsync` in the loop, `commitSync` on close/rebalance**; never commit in **`onPartitionsLost`**.
+3. **`auto.offset.reset`** applies only when the group **has no offset** (or its offset has expired with retention).
 
 ## 1. How do you commit manually?
 
@@ -46,14 +61,6 @@ while (running) {
 | `earliest` | A new service that must process history |
 | `latest` | Only the present matters (realtime notifications); a new group skips everything sent before it first joins |
 | `none` | Throws an error, letting a human decide |
-
-## Summary
-
-- Auto-commit doesn't know whether you've finished.
-- Important data: commit manually after processing.
-- `commitAsync` in the loop, `commitSync` on close/rebalance.
-- Never commit in `onPartitionsLost`.
-- `auto.offset.reset` only applies without an offset.
 
 ## Follow-up questions
 

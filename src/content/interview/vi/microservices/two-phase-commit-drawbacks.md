@@ -11,7 +11,24 @@ related: [saga-orchestration-vs-choreography, kafka-dual-write-outbox, saga-isol
 
 ## Trả lời ngắn
 
-**2PC** (two-phase commit): coordinator gửi `prepare` tới mọi participant; tất cả trả lời yes thì gửi `commit`, có bên no hoặc timeout thì `rollback`. Nhược điểm: **giữ khoá suốt hai pha**, độ trễ theo bên **chậm nhất**, và **bị kẹt** (blocking) khi coordinator chết sau prepare. Microservices ít dùng vì Kafka, REST của đối tác **không hỗ trợ XA**, và nó buộc các service phải sống cùng nhau.
+**2PC**: coordinator gửi `prepare` tới mọi participant; tất cả YES thì `commit`, có NO hoặc timeout thì `rollback`. Nhược điểm: **giữ khoá suốt hai pha**, chậm theo bên **chậm nhất**, và **kẹt** khi coordinator chết sau prepare; Kafka, REST **không hỗ trợ XA**.
+
+```mermaid
+sequenceDiagram
+  Coordinator->>A: prepare
+  Coordinator->>B: prepare
+  A-->>Coordinator: YES, giữ lock
+  B-->>Coordinator: YES, giữ lock
+  Note over A,B: Coordinator chết lúc này thì kẹt
+  Coordinator->>A: commit
+  Coordinator->>B: commit
+```
+
+**3 ý phải nói:**
+
+1. **2PC**: coordinator gửi **prepare**, tất cả YES thì **commit**, có NO hoặc timeout thì **rollback**.
+2. Nhược điểm: **giữ khoá suốt hai pha**, chậm theo bên **chậm nhất**, **kẹt** (in-doubt transaction) khi coordinator chết sau prepare.
+3. REST, Kafka, phần lớn NoSQL **không có XA**; microservices đặt invariant trong một service, phần còn lại **saga + outbox**.
 
 ## 1. Hai pha diễn ra thế nào?
 
@@ -38,13 +55,6 @@ Pha 2: tất cả YES → commit;  có NO → rollback
 - Nó chỉ không làm chậm khi dữ liệu đã chia tốt, ít tranh chấp khoá.
 - Tranh nhau cùng tài nguyên thì thêm node chỉ thêm vòng mạng và thời gian giữ khoá.
 - Hỏi lại **nút thắt thật** (tranh chấp, I/O, CPU), rồi mới chọn shard, cache hay đổi thiết kế.
-
-## Tóm tắt
-
-- 2PC: prepare rồi commit/rollback.
-- Giữ khoá lâu, chậm theo bên chậm nhất, kẹt khi coordinator chết.
-- Không có XA ở REST, Kafka, phần lớn NoSQL.
-- Microservices: đặt invariant trong một service, phần còn lại saga + outbox.
 
 ## Câu hỏi nối tiếp
 

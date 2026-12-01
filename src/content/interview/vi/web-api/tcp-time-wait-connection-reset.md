@@ -11,7 +11,22 @@ related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-fa
 
 ## Trả lời ngắn
 
-**TIME_WAIT** là trạng thái bên **chủ động đóng** connection TCP phải giữ khoảng **2×MSL** (Linux cố định 60 giây) để gói trễ không lẫn vào connection mới cùng 4-tuple (IP và port hai đầu). Nó thành vấn đề khi client **mở rồi đóng liên tục** tới cùng đích: hết ephemeral port, lỗi `Cannot assign requested address`. **"Connection reset by peer"** nghĩa là bên kia gửi **RST**: thường do gửi request lên connection keep-alive mà server/LB đã đóng vì idle, server crash/restart, hoặc proxy cắt connection.
+**TIME_WAIT** là trạng thái bên **chủ động đóng** giữ khoảng **2×MSL** (Linux cố định 60 giây) để gói trễ không lẫn vào connection mới; mở rồi đóng liên tục tới cùng đích thì **cạn ephemeral port**. **"Connection reset by peer"** là bên kia gửi **RST**, hay gặp nhất khi gửi lên connection keep-alive đã bị đóng vì idle.
+
+```mermaid
+flowchart TD
+  A["bên chủ động đóng"] --> T["TIME_WAIT 60s"]
+  T -->|"mở, đóng liên tục"| P["cạn ephemeral port"]
+  P --> F["sửa: pool, keep-alive"]
+  K["keep-alive idle<br/>bị server hoặc LB đóng"] -->|"client gửi tiếp"| R["RST: reset by peer"]
+  R --> I["sửa: idle client ngắn nhất"]
+```
+
+**3 ý phải nói:**
+
+1. TIME_WAIT là **cơ chế đúng** của TCP; cạn port (`Cannot assign requested address`) chữa bằng **tái sử dụng connection**, không phải chỉnh kernel.
+2. Reset by peer do **keep-alive idle bị đóng**, server restart/crash, hoặc proxy/firewall cắt connection.
+3. Idle timeout xếp **client < server < LB**; đừng dùng `tcp_tw_recycle` (đã bị gỡ khỏi Linux).
 
 ## 1. TIME_WAIT gây cạn port thế nào?
 
@@ -36,13 +51,6 @@ related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-fa
 | Server đóng sớm khi body quá lớn | Upload lớn | Giới hạn kích thước rõ, trả `413` |
 
 **Debug**: so timestamp với deploy/GC, `tcpdump` xem ai gửi RST, đối chiếu idle timeout dọc đường (app server, LB, NAT).
-
-## Tóm tắt
-
-- TIME_WAIT: bên chủ động đóng giữ 60s, là cơ chế đúng của TCP.
-- Cạn port do mở/đóng connection liên tục; sửa bằng tái sử dụng connection.
-- Reset by peer: bên kia gửi RST, hay gặp nhất là keep-alive idle bị đóng.
-- Idle timeout: client < server < LB.
 
 ## Câu hỏi nối tiếp
 

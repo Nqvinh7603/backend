@@ -11,7 +11,21 @@ related: [jpa-owning-side-mappedby]
 
 ## Trả lời ngắn
 
-JPA có ba chiến lược **`@Inheritance`**: **`SINGLE_TABLE`** (mọi lớp con chung một bảng, có cột discriminator phân loại), **`JOINED`** (mỗi lớp một bảng, nối bằng khoá chính) và **`TABLE_PER_CLASS`** (mỗi lớp cụ thể một bảng đủ cột). **`@MappedSuperclass`** không phải kế thừa entity: nó chỉ chia sẻ field (id, `createdAt`, `version`), không có bảng riêng, không query đa hình được.
+JPA có ba chiến lược **`@Inheritance`**: **`SINGLE_TABLE`** (chung một bảng, có cột discriminator), **`JOINED`** (mỗi lớp một bảng, nối bằng khoá chính), **`TABLE_PER_CLASS`** (mỗi lớp cụ thể một bảng đủ cột). **`@MappedSuperclass`** chỉ chia sẻ field, không có bảng riêng, không query đa hình được.
+
+```mermaid
+flowchart TD
+  Q{"Cần query đa hình?"} -->|"không, chỉ tái dùng field"| MS["@MappedSuperclass"]
+  Q -->|"có"| D{"Lớp con khác nhau nhiều?"}
+  D -->|"ít, vài cột"| S["SINGLE_TABLE"]
+  D -->|"nhiều, cần NOT NULL"| J["JOINED"]
+```
+
+**3 ý phải nói:**
+
+1. **`SINGLE_TABLE`** (mặc định): nhanh nhất, không join, nhưng cột lớp con phải **nullable**.
+2. **`JOINED`**: chuẩn hoá, giữ được `NOT NULL`, nhưng đọc phải **join**; `TABLE_PER_CLASS` dùng `UNION ALL`, hiếm dùng.
+3. **`@MappedSuperclass`** không phải chiến lược `@Inheritance`: chỉ là kế thừa ở mức Java, **không có quan hệ ở DB**.
 
 ## 1. Ba chiến lược so với nhau thế nào?
 
@@ -38,13 +52,6 @@ class CardPayment extends Payment { String last4; }   // dòng có type = 'CARD'
 - **Lớp con khác nhau nhiều**, cần ràng buộc chặt → `JOINED`.
 - **Chỉ tái dùng field audit**, không cần query "tất cả" → `@MappedSuperclass`.
 - `TABLE_PER_CLASS` hiếm khi là lựa chọn tốt.
-
-## Tóm tắt
-
-- SINGLE_TABLE: một bảng, nhanh, cột nullable.
-- JOINED: chuẩn hoá, tốn join.
-- TABLE_PER_CLASS: UNION ALL, hiếm dùng.
-- `@MappedSuperclass`: chia sẻ field, không phải kế thừa ở DB.
 
 ## Câu hỏi nối tiếp
 

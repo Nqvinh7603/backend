@@ -11,7 +11,21 @@ related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-w
 
 ## Short answer
 
-Put each rule at **the cheapest level that's still reliable enough**: what needs understanding goes in **AGENTS.md**, what must always hold goes into **automated checks** (ArchUnit, linters), what must never happen goes into **hooks, permissions or hard CI blocks**, and design judgement stays with **human reviewers**. A convention that lives only in a reviewer's head **doesn't exist for an agent**. A review comment repeated **a third time** becomes a check.
+Put each rule at **the cheapest level that is still reliable enough**. A convention that lives only in the reviewer's head **doesn't exist for the agent**; when a review comment repeats **a third time**, turn it into a check.
+
+```mermaid
+flowchart TD
+  A["Review comment<br/>repeated a third time"] --> B["Turn it into a check"]
+  B --> C["because: how to fix"]
+  C --> D["Agent runs checks<br/>under 60 s"]
+  D -->|"red"| E["Agent reads error, fixes"]
+```
+
+**3 points to say:**
+
+1. Four levels: needs understanding → **AGENTS.md**; must always hold → **automated checks** (ArchUnit, linters); forbidden → **hooks, permissions, CI blocks**; judgment → **human reviewer**.
+2. **`because(...)`** turns a red build into **fix instructions**; for legacy violations use **`FreezingArchRule`**.
+3. Checks must be **fast** so the agent runs them in its loop; measure with **the share of PRs merged without fixes** and CI rounds per PR.
 
 ## 1. The four levels?
 
@@ -45,13 +59,6 @@ static final ArchRule noSystemClock =
 - A slow check is useless: an agent **won't run a 14-minute suite** after every edit.
 - Get module tests **under 60 seconds** and list the command in AGENTS.md.
 - Measure effectiveness: **share of agent PRs merged without changes**, **CI rounds per PR**.
-
-## Summary
-
-- Understanding → AGENTS.md; always true → checks; forbidden → hooks/CI; judgement → people.
-- A comment repeated a third time becomes a check.
-- `because()` makes failures self-explanatory.
-- Checks must be fast enough for the agent's loop.
 
 ## Follow-up questions
 

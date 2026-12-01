@@ -11,7 +11,21 @@ related: [jvm-rss-vs-xmx-kubernetes-memory, file-descriptor-too-many-open-files]
 
 ## Short answer
 
-**Virtual memory** gives every process **its own contiguous address space**; the MMU translates virtual addresses to physical pages (usually 4 KB) via page tables. A **page fault** happens when touching an unmapped page: a **minor** fault just maps a page already in RAM, a **major** fault reads from disk and is thousands of times slower. Linux uses free RAM as **page cache** for files, so a low `free` column is normal; **look at `available`**.
+**Virtual memory** gives each process its **own address space**; the MMU translates to physical pages (usually 4 KB) through the page table. **Page faults**: a **minor** one just maps a page already in RAM, a **major** one reads from disk and is thousands of times slower. Free RAM serves as **page cache**, so look at the **`available`** column.
+
+```mermaid
+flowchart TD
+  A["Process reads virtual address"] --> T{"Page table<br/>mapped?"}
+  T -->|"Yes"| R["MMU translates<br/>to RAM"]
+  T -->|"No, page in RAM"| Mi["Minor fault<br/>cheap"]
+  T -->|"No, read from disk"| Ma["Major fault<br/>thousands × slower"]
+```
+
+**3 points to say:**
+
+1. **Virtual memory**: isolates processes, **allocates lazily**, shares pages; a **minor fault** is cheap, a **major fault** reads disk and is very expensive.
+2. Free RAM is used as **page cache** for files; read the **`available`** column, not `free`.
+3. **`write()`** isn't durable until **`fsync`**; **the JVM and swap** don't get along.
 
 ## 1. What does virtual memory give you?
 
@@ -51,14 +65,6 @@ Normal file `read`/`write` goes through the page cache.
 ## 5. How does swap affect the JVM?
 
 The GC walks the whole heap; with heap pages swapped out, every GC triggers a burst of major faults and **pauses go from milliseconds to seconds**. Java servers should disable swap or set a low `vm.swappiness`; Kubernetes doesn't use swap by default.
-
-## Summary
-
-- Virtual memory: isolation, lazy allocation, shared pages.
-- Minor faults are cheap; major faults read the disk and are very expensive.
-- Watch `available`, not `free`.
-- `write()` isn't durable until `fsync`.
-- The JVM and swap don't mix.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 
 ## Short answer
 
-`@Transactional` works through an **AOP proxy**, so calling a method of the same class (`this.save()`) **bypasses the proxy** and gets no transaction. By default Spring rolls back only on **`RuntimeException` and `Error`**; **checked exceptions still commit** unless you declare `rollbackFor = Exception.class`. `readOnly`, `timeout` and `isolation` only take effect where **the transaction actually starts**.
+`@Transactional` works through an **AOP proxy**, so calling a method in the same class (`this.save()`) **skips the proxy** and gets no transaction. By default it only rolls back on **`RuntimeException` and `Error`**: **checked exceptions still commit**.
+
+```mermaid
+flowchart TD
+  C["Another bean calls place"] --> P["Proxy opens transaction"]
+  P --> M["Method runs"]
+  M -->|"RuntimeException, Error"| RB["Rollback"]
+  M -->|"done, or checked exception"| CM["Commit"]
+  S["this.place in class"] -->|"skips proxy"| N["No transaction"]
+```
+
+**3 points to say:**
+
+1. Calling **`this.method()`** skips the proxy, so **there is no transaction**; `private`/`final` methods are skipped too; fix by **moving it to another bean** or using `TransactionTemplate`.
+2. **Checked exceptions still commit** unless you declare `rollbackFor = Exception.class`; swallowing the exception in a try/catch inside means **no rollback**.
+3. **`readOnly`, `timeout`, `isolation`** only apply where **the transaction starts**; `timeout` does not interrupt running Java code.
 
 ## 1. What does self-invocation look like?
 
@@ -46,13 +61,6 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 3. The method returns: **commit**. It throws a rollback-eligible exception: **rollback**. Then the connection goes back to the pool.
 
 That's why it sits in the service layer: "save the order, decrease stock, write history" succeed together or not at all.
-
-## Summary
-
-- `this.method()` bypasses the proxy: no transaction.
-- No transaction on `private` methods.
-- Checked exceptions commit by default.
-- readOnly/timeout/isolation only count where the transaction starts.
 
 ## Follow-up questions
 

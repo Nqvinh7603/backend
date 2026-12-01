@@ -11,7 +11,22 @@ related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partiti
 
 ## Short answer
 
-A record **with a key** goes to partition **`murmur2(key) % partition count`**: the same key always lands in the same partition and **keeps its order**. A record **without a key** uses the **sticky partitioner** (since Kafka 2.4; improved to uniform sticky in 3.3+): it fills one partition until the batch is full, then switches, giving bigger batches. The partition count **can grow but not shrink**, and **growing it remaps keys**, breaking per-key order during the transition.
+A record **with a key** goes to partition **`murmur2(key) % N`**: same key, same partition, so **order is kept**. A record **without a key** uses the **sticky partitioner**, filling a batch before switching. The partition count **can only grow**, and growing it **moves keys to other partitions**.
+
+```mermaid
+flowchart TD
+  R["Record"] --> K{"Has a key?"}
+  K -->|"Yes"| H["murmur2 of key mod N"]
+  H --> P["Same key, same partition"]
+  K -->|"No"| S["Sticky: fill batch, switch"]
+  P -->|"N grows"| X["Key moves partition"]
+```
+
+**3 points to say:**
+
+1. With a key: **`murmur2(key) % N`**, same key same partition, **order kept per key**.
+2. Without a key: the **sticky partitioner** (Kafka 2.4+, uniform sticky since 3.3) gives bigger batches, **no ordering**.
+3. **Adding partitions remaps keys** and breaks ordering during the transition; you **can't shrink**, so create a new topic instead.
 
 ## 1. What does adding partitions cause?
 
@@ -30,14 +45,6 @@ From 6 to 8: `hash % 6` differs from `hash % 8`, so new events for `order-42` ma
 ## 3. What if one key is too hot?
 
 One merchant at 40% of traffic: add a **suffix** (`merchant-7#0..3`) to spread it over several partitions. The cost is **losing global order for that key**; only do it if the business accepts order per smaller unit (per order instead of per merchant).
-
-## Summary
-
-- With a key: `murmur2(key) % N`, same key, same partition.
-- Without a key: sticky partitioner, no ordering.
-- Adding partitions remaps keys.
-- No shrinking; create a new topic instead.
-- Hot keys: salt the key, accepting narrower ordering.
 
 ## Follow-up questions
 

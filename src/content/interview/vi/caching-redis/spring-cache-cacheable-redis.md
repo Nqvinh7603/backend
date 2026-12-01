@@ -11,7 +11,22 @@ related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-d
 
 ## Trả lời ngắn
 
-`@EnableCaching` cho Spring bọc bean bằng **proxy AOP**. Gọi method có `@Cacheable("products")`: proxy tính **key** từ tham số, hỏi `CacheManager`; **hit** thì trả luôn, **không chạy method**; **miss** thì chạy method rồi ghi kết quả vào cache. Đó chính là **cache-aside** do framework làm hộ. `@CacheEvict` xoá key khi ghi, `@CachePut` luôn chạy method và ghi đè. Có `spring-boot-starter-data-redis` thì Boot tự tạo **`RedisCacheManager`**.
+`@Cacheable` là **cache-aside do framework làm hộ**: **proxy AOP** tính key từ tham số, **hit** thì trả luôn và **không chạy method**, **miss** thì chạy method rồi ghi vào cache. Có `spring-boot-starter-data-redis` thì Boot tự tạo **`RedisCacheManager`**.
+
+```mermaid
+flowchart TD
+  C["Gọi find với id 1"] --> P["Proxy tính key"]
+  P --> R{"Có trong Redis?"}
+  R -->|"hit"| H["Trả luôn, method không chạy"]
+  R -->|"miss"| M["Chạy method, query DB"]
+  M --> S["Ghi key products::1"]
+```
+
+**3 ý phải nói:**
+
+1. **`@CacheEvict`** xoá key khi ghi, **`@CachePut`** luôn chạy method và ghi đè; cần `@EnableCaching`.
+2. Cache "không ăn" khi **self-invocation** (`this.find`) hoặc method **không public**: lời gọi không đi qua proxy.
+3. Luôn **đặt TTL** (mặc định không hết hạn), **cache DTO** thay entity JPA, serializer JSON, **evict sau commit**.
 
 ## 1. Code tối thiểu?
 
@@ -50,14 +65,6 @@ spring.cache.redis.cache-null-values: false
 | Cache **entity JPA** | Lazy proxy, dính session | Cache DTO |
 | `@CacheEvict` trên method `@Transactional` | Tuỳ thứ tự proxy, có thể xoá **trước commit**: reader kịp nạp lại bản cũ | `transactionAware()` trên `RedisCacheManager`, hoặc xoá sau commit |
 | `sync = true` | Chỉ khoá **trong một JVM** | Nhiều pod vẫn cùng nạp; cần lock phân tán nếu nạp rất đắt |
-
-## Tóm tắt
-
-- `@Cacheable` = cache-aside qua proxy: hit thì method không chạy.
-- `@CacheEvict` khi ghi, `@CachePut` khi cần ghi đè.
-- Self-invocation và method không public làm cache vô hiệu.
-- Luôn đặt TTL, cache DTO, serializer JSON.
-- Evict sau commit, không phải trong transaction.
 
 ## Câu hỏi nối tiếp
 

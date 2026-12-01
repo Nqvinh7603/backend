@@ -11,7 +11,21 @@ related: [jvm-rss-vs-xmx-kubernetes-memory, file-descriptor-too-many-open-files]
 
 ## Trả lời ngắn
 
-**Bộ nhớ ảo** cho mỗi process một **không gian địa chỉ riêng, liên tục**; MMU dịch địa chỉ ảo sang trang vật lý (thường 4 KB) qua page table. **Page fault** xảy ra khi chạm trang chưa được ánh xạ: **minor** chỉ gắn trang có sẵn trong RAM, **major** phải đọc đĩa nên chậm hàng nghìn lần. Linux dùng RAM trống làm **page cache** cho file, nên cột `free` thấp là bình thường; **hãy nhìn cột `available`**.
+**Bộ nhớ ảo** cho mỗi process một **không gian địa chỉ riêng**; MMU dịch sang trang vật lý (thường 4 KB) qua page table. **Page fault**: **minor** chỉ gắn trang có sẵn trong RAM, **major** phải đọc đĩa nên chậm hàng nghìn lần. RAM trống làm **page cache**, nên hãy nhìn cột **`available`**.
+
+```mermaid
+flowchart TD
+  A["Process đọc địa chỉ ảo"] --> T{"Page table<br/>đã ánh xạ?"}
+  T -->|"Có"| R["MMU dịch<br/>sang RAM"]
+  T -->|"Chưa, trang có trong RAM"| Mi["Minor fault<br/>rẻ"]
+  T -->|"Chưa, phải đọc đĩa"| Ma["Major fault<br/>chậm hàng nghìn lần"]
+```
+
+**3 ý phải nói:**
+
+1. **Bộ nhớ ảo**: cô lập process, **cấp phát lười**, dùng chung trang; **minor fault** rẻ, **major fault** đọc đĩa, rất đắt.
+2. RAM trống được dùng làm **page cache** cho file; xem cột **`available`**, không xem `free`.
+3. **`write()`** chưa bền tới khi **`fsync`**; **JVM và swap** không hợp nhau.
 
 ## 1. Bộ nhớ ảo giúp gì?
 
@@ -51,14 +65,6 @@ Mọi `read`/`write` file thông thường đi qua page cache.
 ## 5. Swap ảnh hưởng JVM thế nào?
 
 GC duyệt toàn heap; trang heap bị swap ra đĩa thì mỗi lần GC gây hàng loạt major fault, **pause từ mili giây thành giây**. Server Java nên tắt swap hoặc đặt `vm.swappiness` thấp; Kubernetes mặc định không dùng swap.
-
-## Tóm tắt
-
-- Bộ nhớ ảo: cô lập, cấp phát lười, dùng chung trang.
-- Minor fault rẻ; major fault đọc đĩa, rất đắt.
-- Xem `available`, không xem `free`.
-- `write()` chưa bền tới khi `fsync`.
-- JVM và swap không hợp nhau.
 
 ## Câu hỏi nối tiếp
 

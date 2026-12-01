@@ -11,7 +11,21 @@ related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narr
 
 ## Trả lời ngắn
 
-Java có **8 kiểu nguyên thuỷ** (primitive): `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` **không phải** primitive mà là class. **Field và phần tử mảng có giá trị mặc định** (`0`, `false`, `null`...); **biến cục bộ thì không**, đọc trước khi gán là lỗi biên dịch.
+Java có **8 kiểu nguyên thuỷ**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; `String` **không phải** primitive. **Field và phần tử mảng có giá trị mặc định**; **biến cục bộ thì không**.
+
+```mermaid
+flowchart TD
+  A["Biến chưa gán"] --> B["Field hoặc phần tử mảng"]
+  A --> C["Biến cục bộ"]
+  B -->|"JVM xoá về 0"| D["0, false, null"]
+  C -->|"definite assignment"| E["Lỗi biên dịch<br/>nếu đọc trước khi gán"]
+```
+
+**3 ý phải nói:**
+
+1. **8 primitive**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; **`String` là class**.
+2. **Field và phần tử mảng** mặc định `0`/`false`/`null` (nằm trên heap); **biến cục bộ** phải gán chắc chắn trước khi đọc.
+3. `int` tràn ở khoảng **2,1 tỉ**, nên ID và timestamp mili giây dùng **`long`**; field `Integer` mặc định `null`, unboxing ném NPE.
 
 ## 1. Tám kiểu nguyên thuỷ là gì?
 
@@ -53,13 +67,6 @@ void demo() {
 | Có thể `null` | Không | Có |
 
 Tên biến hợp lệ bắt đầu bằng chữ, `_` hoặc `$`; không bắt đầu bằng số, không trùng từ khoá.
-
-## Tóm tắt
-
-- 8 primitive; `String` là class.
-- Field và phần tử mảng: mặc định `0`/`false`/`null`.
-- Biến cục bộ: không có mặc định, phải gán trước khi đọc.
-- ID và timestamp mili giây nên dùng `long`.
 
 ## Câu hỏi nối tiếp
 

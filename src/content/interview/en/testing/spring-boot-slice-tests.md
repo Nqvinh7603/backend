@@ -11,7 +11,21 @@ related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, m
 
 ## Short answer
 
-**`@SpringBootTest`** builds the **whole** application context: complete but slow. **Slice tests** load only a slice: **`@WebMvcTest`** loads controllers, filters, `@ControllerAdvice`, Jackson, security and `MockMvc`, not services/repositories; **`@DataJpaTest`** loads JPA, repositories and the `DataSource`, and **wraps each test in a rolled-back transaction**. **`@Mock`** is a plain Mockito mock; **`@MockitoBean`** **replaces a bean** in the context with a mock.
+**`@SpringBootTest`** builds the **whole** context: complete but slow. A **slice test** loads one layer: **`@WebMvcTest`** for the web layer, **`@DataJpaTest`** for JPA. **`@MockitoBean`** replaces a bean in the context with a mock, while **`@Mock`** is a plain Mockito mock.
+
+```mermaid
+flowchart TD
+  Q["What are you testing?"] -->|"controller, JSON, security"| W["@WebMvcTest<br/>+ @MockitoBean service"]
+  Q -->|"JPA queries, mapping"| D["@DataJpaTest<br/>rollback per test"]
+  Q -->|"full flow"| S["@SpringBootTest<br/>slowest"]
+  Q -->|"pure logic"| U["@Mock, no context"]
+```
+
+**3 points to say:**
+
+1. **`@SpringBootTest`** is complete but slow; a **slice** loads one layer, so it's fast.
+2. **`@WebMvcTest`** doesn't load services, so use `@MockitoBean`; **`@DataJpaTest`** rolls back each test, remember **`flush()` + `clear()`**.
+3. **`@Mock`** is plain Mockito; **`@MockitoBean`** **replaces a bean in the context**.
 
 ## 1. What does each annotation load?
 
@@ -55,13 +69,6 @@ repo.findById(id);   // a real SELECT, exposing mapping and lazy-loading bugs
 
 - **In `@WebMvcTest`**: `spring-security-test` with `jwt()` or `@WithMockUser`. Check the matrix: no token → 401, wrong scope/role → 403, correct → 200, another user's resource → 403/404.
 - **In integration tests**: issue real tokens (Keycloak via Testcontainers, or a test signing key) to also check signature, `exp` and `aud`.
-
-## Summary
-
-- `@SpringBootTest` is complete and slow; slices load a part and are fast.
-- `@WebMvcTest` doesn't load services: use `@MockitoBean`.
-- `@DataJpaTest` rolls back each test; remember `flush()` + `clear()`.
-- `@Mock` is plain Mockito; `@MockitoBean` replaces a bean in the context.
 
 ## Follow-up questions
 

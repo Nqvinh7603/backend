@@ -11,7 +11,22 @@ related: [spring-controller-vs-restcontroller, servlet-filter-vs-handlerintercep
 
 ## Short answer
 
-The request goes through Tomcat and the **filter chain** to the **`DispatcherServlet`**. It asks the **`HandlerMapping`s** for the controller method and its interceptors, then uses a **`HandlerAdapter`** to call it; argument resolvers bind parameters and message converters read/write the body. The result is JSON or a view name to render. On an exception, a **`HandlerExceptionResolver`** handles it, which is where `@ControllerAdvice` lives.
+The request passes the **filter chain** to **`DispatcherServlet`**; it asks **`HandlerMapping`** for the controller, uses a **`HandlerAdapter`** to call the method, then writes JSON or renders a view. Exceptions go to a **`HandlerExceptionResolver`**, which is where `@ControllerAdvice` lives.
+
+```mermaid
+flowchart TD
+  F["Filter chain"] --> D["DispatcherServlet"]
+  D --> M["HandlerMapping<br/>controller + interceptors"]
+  M --> A["HandlerAdapter<br/>bind args, call method"]
+  A --> C["Message converter<br/>writes JSON"]
+  A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
+```
+
+**3 points to say:**
+
+1. Filters → **DispatcherServlet** → **HandlerMapping** → interceptors → **HandlerAdapter** → converter or view.
+2. **Argument resolvers** bind parameters, **message converters** read/write the body.
+3. Exceptions go through **`HandlerExceptionResolver`** (`@ControllerAdvice`); customize with **`WebMvcConfigurer`**, don't add `@EnableWebMvc`.
 
 ## 1. What are the steps?
 
@@ -43,13 +58,6 @@ class WebConfig implements WebMvcConfigurer {
 ## 4. Why not add `@EnableWebMvc`?
 
 It **switches off `WebMvcAutoConfiguration`**: you lose Boot's Jackson setup, static resources and default message converters. To customize, just implement `WebMvcConfigurer`.
-
-## Summary
-
-- Filters → DispatcherServlet → HandlerMapping → interceptors → HandlerAdapter → converter/view.
-- Argument resolvers bind parameters; message converters read/write the body.
-- Exceptions go through `HandlerExceptionResolver` (`@ControllerAdvice`).
-- Customize with `WebMvcConfigurer`, not `@EnableWebMvc`.
 
 ## Follow-up questions
 

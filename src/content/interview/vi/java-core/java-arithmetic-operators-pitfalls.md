@@ -11,7 +11,20 @@ related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race
 
 ## Trả lời ngắn
 
-**Chia hai số nguyên ra số nguyên**, cắt về phía 0 (`7 / 2 == 3`). **Dấu của `%` theo số bị chia** (`-7 % 2 == -1`). `a++` trả giá trị **trước** khi tăng, `++a` trả giá trị **sau**. `&&` **ngắn mạch** (bỏ qua vế phải khi đã biết kết quả), `&` luôn tính cả hai vế.
+**Chia hai số nguyên ra số nguyên**, cắt về phía 0; **dấu của `%` theo số bị chia**; `a++` trả giá trị **trước** khi tăng, `++a` trả giá trị **sau**; `&&` **ngắn mạch**, `&` luôn tính cả hai vế.
+
+| Biểu thức | Kết quả | Vì sao |
+|---|---|---|
+| `7 / 2` | `3` | chia nguyên, cắt về 0 |
+| `-7 % 2` | `-1` | `%` là remainder, theo dấu số bị chia |
+| `int x = a++;` (a = 5) | `x = 5`, `a = 6` | trả giá trị cũ rồi mới tăng |
+| `obj != null & obj.isActive()` | NPE khi `obj` null | `&` không ngắn mạch |
+
+**3 ý phải nói:**
+
+1. **Chia nguyên cắt về 0**; cần số thực thì một vế phải là số thực (`7 / 2.0`). Chia nguyên cho 0 ném `ArithmeticException`.
+2. **`%` là remainder, có thể âm**; tính bucket, shard thì dùng **`Math.floorMod`**.
+3. **`&&`/`||` ngắn mạch**, `&`/`|` tính cả hai vế; `a++` trả giá trị cũ, `++a` trả giá trị mới.
 
 ## 1. Chia nguyên bẫy ở đâu?
 
@@ -64,13 +77,6 @@ obj != null &  obj.isActive();   // NullPointerException khi obj null
 | `>>>` | dịch phải điền 0 | hay dùng khi xử lý hash |
 
 `>>` giữ bit dấu, `>>>` điền 0 từ bên trái.
-
-## Tóm tắt
-
-- Chia nguyên cắt về 0; cần số thực thì một vế phải là số thực.
-- `%` theo dấu số bị chia; cần không âm thì `Math.floorMod`.
-- `a++` trả giá trị cũ, `++a` trả giá trị mới.
-- `&&`/`||` ngắn mạch; `&`/`|` tính cả hai vế.
 
 ## Câu hỏi nối tiếp
 

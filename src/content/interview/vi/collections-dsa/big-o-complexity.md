@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
 
 ## Trả lời ngắn
 
-**Big-O** mô tả **chi phí tăng nhanh cỡ nào** (thời gian hoặc bộ nhớ) khi kích thước đầu vào n tăng, thường là cận trên ở worst case. Bỏ hằng số và số hạng bậc thấp vì **khi n đủ lớn, bậc tăng mới quyết định**. Nhưng với n nhỏ hoặc vừa, **hằng số và cache locality** có thể quan trọng hơn Big-O.
+**Big-O** mô tả **chi phí tăng nhanh cỡ nào** khi đầu vào n tăng. Bỏ hằng số vì **n đủ lớn thì bậc tăng quyết định**, nhưng với n nhỏ, **hằng số và cache** có thể quan trọng hơn.
+
+```mermaid
+flowchart TD
+  A["So hai thuật toán"] --> N{"n lớn?"}
+  N -->|"Có"| B["Bậc tăng quyết định<br/>chọn Big-O thấp"]
+  N -->|"Nhỏ hoặc vừa"| C["Hằng số, cache<br/>có thể thắng"]
+  B --> M["Đo bằng JMH"]
+  C --> M
+```
+
+**3 ý phải nói:**
+
+1. **Big-O** = tốc độ tăng chi phí (**thời gian hoặc bộ nhớ**) theo n; nói rõ case nào (worst, average).
+2. Bỏ **hằng số** và số hạng bậc thấp vì khi n đủ lớn, **bậc tăng** mới quyết định.
+3. **Amortized** là bảo đảm trên cả chuỗi thao tác; n nhỏ thì **hằng số và cache** có thể thắng, **đo trước** khi tối ưu.
 
 ## 1. Khi n tăng gấp đôi thì sao?
 
@@ -34,13 +49,6 @@ related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
 - **Hằng số**: insertion sort O(n²) nhanh hơn merge sort với mảng dưới khoảng 32 phần tử; vì thế TimSort dùng nó cho các run nhỏ.
 - **Cache locality**: duyệt mảng liền nhau nhanh hơn nhiều lần so với nhảy pointer qua `LinkedList`, dù cả hai O(n). Một cache miss tốn ~100 ns, một lần đọc L1 chỉ ~1 ns.
 - **Chi phí ẩn**: boxing `Integer`, cấp phát object, GC.
-
-## Tóm tắt
-
-- Big-O = tốc độ tăng chi phí theo n.
-- Bỏ hằng số vì n lớn thì bậc tăng quyết định.
-- Amortized là bảo đảm trên cả chuỗi, không phải may rủi.
-- n nhỏ: hằng số và cache có thể thắng Big-O; đo trước khi tối ưu.
 
 ## Câu hỏi nối tiếp
 

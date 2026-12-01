@@ -11,7 +11,22 @@ related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-part
 
 ## Short answer
 
-A **webhook** is a third party calling your endpoint when something happens; **polling** is you asking them periodically. Webhooks are fast and save requests but can be **lost, duplicated, or out of order**, so use webhooks as **the main path** and polling as **the safety net**. The handler must **verify the signature on the raw body**, block replays, **dedupe by event id**, store then return 2xx fast, and only let the **state machine move forward**.
+A **webhook** is a third party calling your endpoint when something happens; it's fast but can be **lost, duplicated or out of order**, so webhooks are the **main path** and polling is the **safety net**. The handler **verifies the signature on the raw body**, **dedupes by event id**, stores then returns 2xx fast, and lets the **state machine only move forward**.
+
+```mermaid
+flowchart TD
+  W["Webhook arrives"] --> S["Verify signature on raw body"]
+  S --> D["Dedupe by event id"]
+  D --> R["Store raw, return 2xx"]
+  R --> M["State machine moves forward only"]
+  P["Polling, reconciliation"] -->|"safety net"| M
+```
+
+**3 points to say:**
+
+1. Webhooks are **at-least-once** and can be **lost, duplicated, out of order**: webhooks are the **main path**, polling/reconciliation the **safety net**.
+2. Handler: **signature on the raw body** + timestamp against replay, **dedupe by event id** (unique constraint), store raw and **return 2xx fast**.
+3. Move state with a **conditional UPDATE**, forward only; an event that doesn't fit the current state means **ask the provider again**.
 
 ## 1. Why must the handler be idempotent?
 
@@ -38,13 +53,6 @@ WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 
 - A stale event arriving later (`succeeded` when already `REFUNDED`) is **ignored**, not written over.
 - An event that doesn't fit the current state is **a signal**: call the provider's API for the latest state and apply it through the same update function.
-
-## Summary
-
-- Webhooks as the main path, polling/reconciliation as the safety net.
-- Signature on the raw body, timestamp, dedupe by event id.
-- Store raw, return 2xx fast, process later.
-- The state machine only moves forward; on mismatch, ask the provider.
 
 ## Follow-up questions
 

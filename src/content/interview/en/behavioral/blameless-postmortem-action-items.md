@@ -11,7 +11,22 @@ related: [incident-response-first-15-minutes, estimating-feature-work]
 
 ## Short answer
 
-**Blameless** means the postmortem asks "**how did the system allow this to happen**", not "who got it wrong". A good action item is **specific, owned, dated and verifiable**, and favours making the failure impossible over "being more careful".
+**Blameless** means the postmortem asks "**how did the system allow this to happen**", not who got it wrong. A good action item is **specific, owned, dated and verifiable**, and favors **making the error impossible** over "be more careful".
+
+```mermaid
+flowchart TD
+  I["Incident resolved"] --> A["Impact: users, duration, money"]
+  A --> T["Minute-by-minute timeline"]
+  T --> R["Root cause, contributing factors"]
+  R --> X["Action items: owner, deadline"]
+  X --> V["Verify they are done"]
+```
+
+**3 points to say:**
+
+1. Blame makes people **hide information**, and **someone else will make the same mistake**: look for system gaps, not a person.
+2. A postmortem has **impact, timeline, root cause and contributing factors, action items**.
+3. Action items are **specific, owned, dated, verifiable**; prefer **eliminating the error and detecting it earlier** over "more training".
 
 ## 1. Why blameless?
 
@@ -48,13 +63,6 @@ Track the completion rate: a postmortem whose action items nobody does is wasted
 ## 5. Sample answer
 
 > "I once wrote the postmortem for an outage I caused myself. The main action item wasn't 'I'll be careful'; it was a CI step that blocks exactly that class of mistake, with a clear owner and due date."
-
-## Summary
-
-- Blameless: look for gaps in the system, not a person to blame.
-- Postmortem: impact, timeline, cause and contributing factors, action items.
-- Action items: specific, owned, dated, verifiable.
-- Prefer eliminating and detecting failures over "more training".
 
 ## Follow-up questions
 

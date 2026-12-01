@@ -11,7 +11,23 @@ related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing
 
 ## Short answer
 
-A **process** is a running program with **its own memory space**, isolated by the OS; a **thread** is a line of execution **inside a process**, where threads **share the heap** but each has **its own stack and registers**. Shared memory makes communication cheap but requires synchronization. **Concurrency** means several tasks make progress (possibly interleaved on one core); **parallelism** means several tasks **truly run at the same time** on several cores.
+A **process** is a running program with **its own memory**, isolated by the OS; a **thread** is a path of execution **inside a process**, **sharing the heap** but with **its own stack**. **Concurrency** is many tasks making progress together, **parallelism** is many tasks **truly running at the same time** on several cores.
+
+```mermaid
+flowchart TD
+  P["JVM process<br/>own memory"] --> H["Shared heap"]
+  P --> T1["Thread 1<br/>own stack"]
+  P --> T2["Thread 2<br/>own stack"]
+  T1 -->|"read, write"| H
+  T2 -->|"read, write"| H
+  H --> S["Needs synchronization"]
+```
+
+**3 points to say:**
+
+1. **Process**: own memory, isolated, talks via IPC; **thread**: **shared heap, own stack**, cheap communication but needs synchronization.
+2. A **platform thread** maps **1:1** to an OS thread (~1 MB stack); a context switch between threads is cheaper than between processes but **not free**.
+3. **Concurrency** is structure (can interleave on one core); **parallelism** is simultaneous execution and needs several cores.
 
 ## 1. How do processes and threads differ?
 
@@ -42,13 +58,6 @@ When the kernel switches the running thread it **saves/restores registers** and 
 | Meaning | many tasks making progress | many tasks running at once |
 | Needs several cores | No | Yes |
 | Example | one core interleaving two requests | `parallelStream` on 8 cores |
-
-## Summary
-
-- Process: own, isolated memory. Thread: shared heap, own stack.
-- Platform threads map 1:1 to OS threads, ~1 MB stack.
-- Switching threads is cheaper than switching processes, but not free.
-- Concurrency is structure; parallelism is simultaneous execution.
 
 ## Follow-up questions
 

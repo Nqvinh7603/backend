@@ -11,7 +11,21 @@ related: [authentication-vs-authorization-401-403, idor-object-level-authorizati
 
 ## Trả lời ngắn
 
-**RBAC** (phân quyền theo vai trò) gán quyền cho role, gán role cho user: dễ quản trị khi quyền theo chức danh. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`): thêm role mới hay đổi quyền của role chỉ là dữ liệu, không phải sửa và deploy lại code. RBAC **không diễn tả được điều kiện theo ngữ cảnh** như "chỉ sửa đơn của chi nhánh mình": lúc đó cần **ABAC** hoặc kiểm ownership.
+**RBAC** gán quyền cho role, gán role cho user. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`), để đổi quyền chỉ là đổi dữ liệu. Điều kiện theo ngữ cảnh ("chỉ đơn của chi nhánh mình") thì RBAC không diễn tả được: cần **ABAC** hoặc kiểm ownership.
+
+```mermaid
+flowchart TD
+  U["User"] --> R["Role: STORE_MANAGER"]
+  R --> P["Permission: orders:refund"]
+  P --> C["hasAuthority orders:refund"]
+  C --> A{"Đơn cùng chi nhánh?<br/>ABAC, ownership"}
+```
+
+**3 ý phải nói:**
+
+1. **`users → roles → permissions`**; khi đăng nhập gom permission thành `GrantedAuthority`, code chỉ hỏi **`hasAuthority`**.
+2. **`hasRole('ADMIN')` tự thêm tiền tố `ROLE_`**; kiểm role trong code thì thêm role mới là phải deploy lại.
+3. Permission để **trong JWT** thì không I/O nhưng **thu hồi chậm**; **tra mỗi request** thì tức thì nhưng cần cache (TTL 1–5 phút).
 
 ## 1. Mô hình dữ liệu và cách kiểm?
 
@@ -43,13 +57,6 @@ Lỗi kinh điển: lưu role là `ADMIN` rồi dùng `hasRole` → **luôn 403*
 | Tra theo user mỗi request | Cập nhật tức thì | Cần cache (Caffeine/Redis, TTL 1–5 phút, xoá khi đổi quyền) |
 
 Thực tế: JWT chỉ chứa scope thô/role; **quyền chi tiết tra từ cache** ở service sở hữu dữ liệu. Tránh tra DB theo cặp (method, path) mỗi request mà không cache.
-
-## Tóm tắt
-
-- RBAC: quyền gán cho role, role gán cho user.
-- Code kiểm permission, không kiểm role.
-- `hasRole` tự thêm `ROLE_`.
-- Điều kiện ngữ cảnh: ABAC hoặc kiểm ownership.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflo
 
 ## Trả lời ngắn
 
-**Merge** giữ nguyên lịch sử, nối hai nhánh bằng một **merge commit** (hoặc **fast-forward** nếu nhánh đích chưa đi tiếp). **Rebase** phát lại các commit của nhánh mình lên đỉnh nhánh đích, tạo **commit mới với hash mới**, cho lịch sử thẳng. Quy tắc: **rebase nhánh riêng** chưa ai dùng, **merge (hoặc squash merge qua PR)** khi vào nhánh chung, và chỉ force push bằng **`--force-with-lease`**.
+**Merge** giữ nguyên lịch sử, nối hai nhánh bằng **merge commit** (hoặc **fast-forward**). **Rebase** phát lại commit của mình lên đỉnh nhánh đích thành **commit mới, hash mới**, lịch sử thẳng.
+
+```mermaid
+flowchart TD
+  Q["Nhánh đã có người khác dùng?"] -->|"chưa: nhánh riêng"| R["Rebase lên main<br/>lịch sử thẳng"]
+  Q -->|"rồi: nhánh chung"| M["Merge hoặc squash merge qua PR"]
+  R --> P["Đã push trước đó?"]
+  P -->|"có"| F["push --force-with-lease"]
+```
+
+**3 ý phải nói:**
+
+1. Merge giữ **lịch sử thật**; rebase cho **lịch sử thẳng** nhưng **đổi hash**; squash gom một PR thành một commit.
+2. **Rebase nhánh riêng**, **merge/squash khi vào nhánh chung**; rebase chỉ nguy hiểm khi viết lại lịch sử **đã chia sẻ**.
+3. Force push chỉ bằng **`--force-with-lease`**; conflict lặp lại khi rebase thì bật **`rerere`**.
 
 ## 1. Fast-forward và merge commit khác gì?
 
@@ -42,13 +56,6 @@ git push --force-with-lease --force-if-includes
 - `--force` ghi đè bất kể remote có gì.
 - `--force-with-lease` chỉ ghi đè nếu remote **vẫn ở đúng commit mình thấy** lần fetch cuối.
 - `--force-if-includes` (Git 2.30+) bù cho trường hợp IDE **tự fetch nền** làm lease mất tác dụng.
-
-## Tóm tắt
-
-- Merge giữ lịch sử thật; rebase cho lịch sử thẳng với hash mới.
-- Rebase nhánh riêng, merge/squash khi vào nhánh chung.
-- `rerere` cho conflict lặp lại khi rebase.
-- Force push chỉ bằng `--force-with-lease`.
 
 ## Câu hỏi nối tiếp
 

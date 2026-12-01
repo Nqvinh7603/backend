@@ -11,7 +11,22 @@ related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-c
 
 ## Short answer
 
-Kafka checks **two different things**. **Heartbeats**, sent by a background thread, prove **the process is alive**; missing them for `session.timeout.ms` (45 seconds by default) gets you removed. **`max.poll.interval.ms`** (5 minutes by default) proves **the processing loop is making progress**: if two `poll()` calls are further apart than that, the consumer leaves the group, **even with healthy heartbeats**. A 6-minute batch causes a rebalance, a failed commit and endless reprocessing.
+Kafka checks **two different things**: the **heartbeat** (a background thread) proves the **process is alive**, and missing it past `session.timeout.ms` (45 seconds) gets it removed; **`max.poll.interval.ms`** (5 minutes) proves **the processing loop is progressing**, and if two `poll()` calls are further apart the consumer **leaves the group even though heartbeats keep flowing**.
+
+```mermaid
+flowchart TD
+  P["poll returns 500 records"] --> W["Processing takes 8 minutes"]
+  W -->|"exceeds max.poll.interval.ms"| L["Consumer leaves group"]
+  L --> R["Rebalance, commit fails"]
+  R --> A["Another consumer gets batch"]
+  A -->|"just as slow"| W
+```
+
+**3 points to say:**
+
+1. **Heartbeat = process alive**; **`max.poll.interval.ms` = processing loop progressing**: two independent mechanisms.
+2. A batch that runs too long → removed, **failed commits, endless reprocessing**; the first fix is **lowering `max.poll.records`**.
+3. Very long work: **`pause()`/`resume()`** or move it to a job queue; side effects must be **idempotent**.
 
 ## 1. What's the classic symptom?
 
@@ -42,14 +57,6 @@ consumer.resume(consumer.assignment());
 ```
 
 Or decouple completely: the consumer only writes a job into **a stateful job table/queue**, and separate workers process it and report via another topic.
-
-## Summary
-
-- Heartbeat = process alive; `max.poll.interval.ms` = loop making progress.
-- Batches too long: removed, commit fails, work repeats.
-- Lower `max.poll.records` first.
-- Long work: `pause()`/`resume()` or hand off to a job queue.
-- Side effects must be idempotent.
 
 ## Follow-up questions
 

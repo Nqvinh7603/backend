@@ -11,7 +11,22 @@ related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-trans
 
 ## Short answer
 
-**At-most-once**: processed **at most once**, may be lost (commit first, process later). **At-least-once**: **never lost** but may be **processed repeatedly** (process first, commit later). **Exactly-once**: the final effect is **as if** each message were processed exactly once. In practice the default is **at-least-once + idempotent consumers**: that's how you get "effectively exactly-once".
+**At-most-once** can **lose** messages, **at-least-once** can **process them twice**, **exactly-once** means the final effect is **as if** each message were processed once. The default choice is **at-least-once + an idempotent consumer**.
+
+```mermaid
+flowchart TD
+  M["Receive message"] --> Q{"When to commit?"}
+  Q -->|"Commit first"| A["Crash: lost, at-most-once"]
+  Q -->|"Process first"| B["Crash: repeated, at-least-once"]
+  Q -->|"Same transaction"| C["Exactly-once"]
+  B -->|"+ idempotent consumer"| D["Effectively exactly-once"]
+```
+
+**3 points to say:**
+
+1. **At-most-once**: commit first, process later, a crash **loses** it; **at-least-once**: the reverse, a crash **repeats** it.
+2. True **exactly-once** needs **state and offset in one transaction**: Kafka transactions, or storing the offset in the same DB transaction.
+3. Default to **at-least-once + idempotency**; external side effects (email, payment APIs) need an **idempotency key**.
 
 ## 1. Where's the difference?
 
@@ -46,14 +61,6 @@ For side effects like sending email or calling an external payment API, **no bro
 |---|---|
 | Metrics, logs | At-most-once is acceptable |
 | Orders, payments | At-least-once + idempotent |
-
-## Summary
-
-- At-most-once: commit first, may lose.
-- At-least-once: process first, may repeat.
-- Exactly-once: only when state and offsets share a transaction.
-- Default: at-least-once + idempotent.
-- External side effects: idempotency keys.
 
 ## Follow-up questions
 

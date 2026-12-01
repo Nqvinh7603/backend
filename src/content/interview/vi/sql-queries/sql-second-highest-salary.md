@@ -11,7 +11,21 @@ related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-no
 
 ## Trả lời ngắn
 
-Lấy các mức lương **khác nhau**, xếp giảm dần, bỏ N−1 mức đầu và lấy một: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. **Bọc trong subquery vô hướng** để khi không đủ N mức thì ra **NULL** thay vì rỗng. Cách tổng quát hơn là **`DENSE_RANK()`**.
+Lấy các mức lương **khác nhau**, xếp giảm dần, bỏ N−1 mức đầu và lấy một: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`, **bọc trong subquery vô hướng** để thiếu mức thì ra **NULL**. Cách tổng quát hơn là **`DENSE_RANK()`**.
+
+```mermaid
+flowchart TD
+  S["Lương: 100, 100, 90"] --> D["DISTINCT: 100, 90"]
+  D --> O["ORDER BY DESC<br/>OFFSET 1 LIMIT 1"]
+  O -->|"đủ mức"| R["Kết quả: 90"]
+  O -->|"không đủ mức"| N["Subquery vô hướng<br/>trả NULL"]
+```
+
+**3 ý phải nói:**
+
+1. **`DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`**, bọc **subquery vô hướng** để không đủ N mức thì ra **NULL** thay vì rỗng.
+2. **`DENSE_RANK`** xử lý đồng hạng và mở rộng theo nhóm; **`ROW_NUMBER` và `RANK` sai** khi có đồng hạng.
+3. Lương có NULL thì **lọc NULL** hoặc `NULLS LAST`; **index trên `salary`** giúp chỉ đọc vài entry đầu.
 
 ## 1. Có những cách viết nào?
 
@@ -49,14 +63,6 @@ Chỉ một nhân viên thì phải trả **một dòng NULL**:
 ## 4. Lương có NULL thì sao?
 
 PostgreSQL xếp NULL **lên đầu** khi `DESC`. Thêm `WHERE salary IS NOT NULL` hoặc `NULLS LAST`.
-
-## Tóm tắt
-
-- `DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`, bọc subquery để ra NULL.
-- `DENSE_RANK` xử lý đồng hạng và mở rộng theo nhóm.
-- `ROW_NUMBER` và `RANK` sai khi có đồng hạng.
-- Lọc NULL hoặc `NULLS LAST`.
-- Index trên `salary` giúp chỉ đọc vài entry đầu.
 
 ## Câu hỏi nối tiếp
 

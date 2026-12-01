@@ -11,7 +11,21 @@ related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity,
 
 ## Short answer
 
-In a one-to-many relation, **the foreign key always lives in the "many" table** (`order_item.order_id`), because a row can hold only one value. The side holding the foreign key is the **owning side**, usually the `@ManyToOne`; **only changes on the owning side are written to the DB**. **`mappedBy`** marks the other side as the **inverse side**: "this relation is already mapped by that field", so Hibernate creates no extra column or join table.
+In a 1-n relation, **the foreign key lives in the "n" side's table**; the side holding it is the **owning side** (usually `@ManyToOne`), and **only changes on the owning side are written to the DB**. **`mappedBy`** marks the other side as the **inverse side**.
+
+```mermaid
+flowchart TD
+  O["Order<br/>@OneToMany mappedBy"] -->|"inverse: ignored on write"| T["order_item table<br/>order_id column"]
+  I["OrderItem<br/>@ManyToOne"] -->|"owning: writes the FK"| T
+  H["addItem helper<br/>sets both sides"] --> O
+  H --> I
+```
+
+**3 points to say:**
+
+1. The foreign key is in **the "n" side's table**, which is the **owning side**; Hibernate **ignores the inverse side** on write.
+2. **`mappedBy`** goes on the side **without the foreign key**; forget `item.setOrder(order)` and `order_id = null`, so use a **helper method** that syncs both sides.
+3. **Unidirectional `@OneToMany`** produces poor SQL (an extra join table or extra UPDATEs); bidirectional with an owning `@ManyToOne` is the cleanest.
 
 ## 1. How do you map both directions?
 
@@ -55,13 +69,6 @@ Usually best: bidirectional with the `@ManyToOne` as owner, or just a unidirecti
 | `@ManyToMany` | Student ↔ Course | A join table `student_course` |
 
 All three should use `fetch = LAZY`; once the join table gets extra columns (enrollment date, grade), split it into its own entity.
-
-## Summary
-
-- The foreign key is in the "many" table; that side is the owner.
-- Only the owning side is written to the DB.
-- `mappedBy` goes on the side without the foreign key.
-- Use a helper method to sync both sides.
 
 ## Follow-up questions
 

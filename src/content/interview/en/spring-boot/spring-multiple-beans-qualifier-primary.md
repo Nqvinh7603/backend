@@ -11,7 +11,23 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Short answer
 
-Spring resolves beans **by type** first; with several candidates and no hint, startup fails with **`NoUniqueBeanDefinitionException`**. Four options: **`@Primary`** for the default bean, **`@Qualifier("name")`** at the injection point, a parameter name matching the bean name (last-resort fallback), or injecting **`List<T>`/`Map<String, T>`** when you really need every implementation.
+Spring resolves beans **by type**; with several candidates and nothing to pick one, startup fails with **`NoUniqueBeanDefinitionException`**. Pick with **`@Primary`**, **`@Qualifier`**, the parameter name, or inject them all as **`List<T>`/`Map<String, T>`**.
+
+```mermaid
+flowchart TD
+  I["Inject PaymentGateway"] --> Q["Has @Qualifier?"]
+  Q -->|"yes"| A["Bean by qualifier"]
+  Q -->|"no"| P["Has @Primary?"]
+  P -->|"yes"| B["The @Primary bean"]
+  P -->|"no"| N["Parameter name = bean name?"]
+  N -->|"no"| E["NoUniqueBeanDefinitionException"]
+```
+
+**3 points to say:**
+
+1. Several beans of one type and nothing to choose: **`NoUniqueBeanDefinitionException`** at startup.
+2. **`@Primary`** for the default bean, **`@Qualifier`** when the caller chooses; **`@Qualifier` beats `@Primary`**; the parameter name is the last fallback.
+3. Need every implementation: inject a **`List`/`Map`** (Strategy pattern), ordered with `@Order`.
 
 ## 1. In what order does Spring pick a bean?
 
@@ -46,13 +62,6 @@ class PaymentService {
 ```
 
 A new gateway is just a new bean, following the **Open/Closed** principle. If you need ordering (chain of responsibility), put `@Order` on the beans; the `List` is sorted by it.
-
-## Summary
-
-- Several beans of one type with no hint: `NoUniqueBeanDefinitionException`.
-- `@Primary` for the default, `@Qualifier` when the caller chooses.
-- `@Qualifier` beats `@Primary`.
-- Need them all: inject a `List`/`Map`, optionally ordered with `@Order`.
 
 ## Follow-up questions
 

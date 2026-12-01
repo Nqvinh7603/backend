@@ -11,7 +11,22 @@ related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache
 
 ## Short answer
 
-A **cache** holds a **temporary copy** of data that is read often or expensive to compute, placed **closer to users or faster** than the source. Benefits: **lower latency**, **less DB load**, no recomputing heavy work. The price: data can be **stale**, one more thing to operate, and the **invalidation** problem (clearing the cache at the right time). When not to cache is covered in [When should you NOT use a cache](/en/interview/system-design/when-not-to-use-cache/).
+A **cache** is a **temporary copy** of data that is read often or costly to compute, placed **closer to the user or faster** than the source. Gains: **lower latency, less DB load**; costs: data can be **stale** and you must handle **invalidation**.
+
+```mermaid
+flowchart TD
+  B["Browser"] -->|"miss"| C["CDN"]
+  C -->|"miss"| G["Gateway, Nginx"]
+  G --> A["App: Caffeine"]
+  A -->|"miss"| R["Redis"]
+  R -->|"miss"| D["DB, buffer pool"]
+```
+
+**3 points to say:**
+
+1. Cache = a **temporary copy**, faster or closer than the source: Caffeine ~100 ns, Redis ~0.2–0.5 ms, an indexed query ~1–5 ms.
+2. Gains: **latency, DB load, computation**; costs: **stale data**, one more thing to run, the **invalidation** problem.
+3. Caches live at **many layers**: browser, CDN, proxy, in-app, Redis, DB; each layer caches a different kind of data.
 
 ## 1. An easy way to picture it?
 
@@ -41,12 +56,6 @@ A bookshop till has a small shelf with the 10 bestsellers:
 | In the application | Caffeine | Config, small catalogues, very hot data |
 | Distributed cache | Redis, Memcached | Objects, sessions, counters, query results |
 | Inside the DB | Buffer pool, page cache | Data pages (the DB handles it) |
-
-## Summary
-
-- Cache = a temporary copy, faster or closer than the source.
-- Gains: latency, DB load, computation; costs: staleness, invalidation.
-- Many layers: browser, CDN, proxy, in-process, Redis, DB.
 
 ## Follow-up questions
 

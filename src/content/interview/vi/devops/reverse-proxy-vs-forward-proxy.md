@@ -11,7 +11,22 @@ related: [nginx-in-front-of-spring-boot]
 
 ## Trả lời ngắn
 
-**Forward proxy** đứng **phía client**, đi ra Internet thay client (proxy công ty, VPN); server chỉ thấy proxy. **Reverse proxy** đứng **phía server**, nhận request thay backend rồi chuyển tiếp: kết thúc TLS, load balancing, route theo path, cache, rate limit; client chỉ thấy proxy. Backend chỉ thấy IP proxy, nên proxy phải gửi **`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`**.
+**Forward proxy** đứng **phía client**, đi ra Internet thay client; server chỉ thấy proxy. **Reverse proxy** đứng **phía server**, nhận request thay backend (TLS, load balancing, cache); client chỉ thấy proxy, nên proxy phải gửi **`X-Forwarded-*`** cho backend.
+
+```mermaid
+flowchart TD
+  C["Client"] --> F["Forward proxy<br/>proxy công ty, VPN"]
+  F --> I["Internet"]
+  I --> R["Reverse proxy<br/>Nginx, Envoy"]
+  R -->|"X-Forwarded-For, Proto"| B1["Backend 1"]
+  R --> B2["Backend 2"]
+```
+
+**3 ý phải nói:**
+
+1. **Forward proxy thay client** (che IP client, kiểm soát đi ra); **reverse proxy thay server** (che backend, TLS, cân bằng tải).
+2. Thiếu **`X-Forwarded-*`**: backend log sai IP, redirect về `http://`, link sai host.
+3. Đọc `X-Forwarded-For` **từ phải sang**, bỏ proxy tin cậy; phần tử đầu **giả mạo được**. Cần logic theo API thì lên **API gateway**.
 
 ## 1. Thiếu X-Forwarded-* thì sao?
 
@@ -43,13 +58,6 @@ X-Forwarded-For: client, proxy1, proxy2   // mỗi lớp nối thêm IP nó th�
 |---|---|---|
 | Đủ khi | Một cửa vào, TLS, route theo path, rate limit theo IP | Logic theo API |
 | Thêm được | | Xác thực JWT, quota theo client, transform request, cấu hình động, quan sát theo route |
-
-## Tóm tắt
-
-- Forward proxy thay client; reverse proxy thay server.
-- Reverse proxy gửi X-Forwarded-* để backend biết client thật.
-- Đọc X-Forwarded-For từ phải, bỏ proxy tin cậy.
-- Cần logic theo API thì lên API gateway.
 
 ## Câu hỏi nối tiếp
 

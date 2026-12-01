@@ -11,7 +11,21 @@ related: [handling-technical-disagreement, mentoring-story-star, code-review-wha
 
 ## Trả lời ngắn
 
-Góp ý **riêng tư, sớm, cụ thể** theo **SBI**: tình huống, hành vi quan sát được, ảnh hưởng; rồi hỏi góc nhìn của họ và thống nhất bước tiếp theo. Nói về **hành vi và hệ quả**, không nói về con người. Lỗi nghiêm trọng trong review thì comment nêu vấn đề, vì sao nghiêm trọng, hướng sửa, và nói trực tiếp với người mới.
+Góp ý **riêng tư, sớm, cụ thể** theo **SBI**: tình huống, hành vi quan sát được, ảnh hưởng; rồi hỏi góc nhìn của họ và thống nhất bước tiếp theo. Nói về **hành vi và hệ quả**, không nói về con người.
+
+```mermaid
+flowchart TD
+  S["Situation: buổi demo thứ Ba"] --> B["Behavior: merge khi CI đỏ"]
+  B --> I["Impact: staging hỏng 2 giờ"]
+  I --> Q["Hỏi: bạn thấy sao?"]
+  Q --> A["Thống nhất cách tránh"]
+```
+
+**3 ý phải nói:**
+
+1. **Riêng tư, sớm, cụ thể**; khen công khai, góp ý riêng tư.
+2. **SBI**: tình huống, hành vi, ảnh hưởng, rồi **hỏi góc nhìn của họ**; nói về hành vi, không nói về con người.
+3. Lỗi nghiêm trọng: comment **vấn đề, vì sao, hướng sửa, đề nghị giúp**, nhắn riêng trước; code do AI viết thì **tác giả vẫn phải giải thích được**.
 
 ## 1. SBI là gì?
 
@@ -38,13 +52,6 @@ Sau đó hỏi: "Bạn thấy chuyện gì đã xảy ra?" và cùng thống nh�
 ## 4. Câu chuyện mẫu (STAR rút gọn)
 
 > "Một bạn mid thường gửi PR thiếu test. Mình hẹn 1:1, đưa ba ví dụ cụ thể và hai sự cố liên quan. Bạn ấy nói không biết test phần gọi Kafka. Mình pair một buổi về Testcontainers; hai sprint sau các PR của bạn ấy đều có integration test."
-
-## Tóm tắt
-
-- Riêng tư, sớm, cụ thể; khen công khai, góp ý riêng tư.
-- SBI: tình huống, hành vi, ảnh hưởng, rồi hỏi góc nhìn của họ.
-- Comment lỗi nghiêm trọng: vấn đề, vì sao, hướng sửa, đề nghị giúp.
-- Code do AI viết: tác giả vẫn phải giải thích được.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,23 @@ related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, 
 
 ## Short answer
 
-**Check-then-act** is the "check a condition, then act" pattern (`if (!exists) insert`, `if (seats > 0) seats--`) run as **two separate steps**. Under concurrency both requests see the condition as true before either acts: duplicates or overselling. Fix it by letting **the database check and act in one atomic operation**: a unique constraint + upsert, or a conditional UPDATE.
+**Check-then-act** (`if (!exists) insert`, `if (seats > 0) seats--`) is **two separate steps**: under concurrency both requests see the condition as true, causing duplicates or overselling. Fix it by letting **the database check and act in one atomic operation**.
+
+```mermaid
+flowchart TD
+  A["Requests A and B both<br/>get-or-create email"] --> I["INSERT ... ON CONFLICT DO NOTHING"]
+  I --> U{"Unique constraint"}
+  U -->|"one side wins"| W["Row created"]
+  U -->|"the other side"| S["Skipped, no duplicate"]
+  W --> R["SELECT id by email"]
+  S --> R
+```
+
+**3 points to say:**
+
+1. Separate check-then-act **races under concurrency**: both see "not there yet" and both INSERT.
+2. Make **the DB do it atomically**: **unique constraint + upsert** (`ON CONFLICT` / `ON DUPLICATE KEY`), and for counters a **conditional UPDATE** checking the row count; **the unique constraint is the last line of defense**.
+3. **These don't fix it**: SELECT then INSERT inside `@Transactional`, `FOR UPDATE` on a row that doesn't exist, `synchronized` in the JVM with several instances.
 
 ## 1. How does the race happen?
 
@@ -48,13 +64,6 @@ Fold the check into the write, then look at the affected row count:
 UPDATE flight SET available = available - 1
 WHERE id = ? AND available > 0;   -- 0 rows = sold out
 ```
-
-## Summary
-
-- A split check-then-act races under concurrency.
-- Let the DB do it atomically: unique + upsert, conditional UPDATE.
-- The unique constraint is the last line of defense.
-- Transactions and JVM locks don't fix it.
 
 ## Follow-up questions
 

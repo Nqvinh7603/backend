@@ -11,7 +11,22 @@ related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-mode
 
 ## Short answer
 
-Split it in two: **the code around the LLM** (JSON parsing, error handling, timeouts) gets **ordinary unit tests with a mocked model**; **the behaviour of prompt + model** is measured as **a pass rate over a golden set** of 100–300 cases. Each case goes through layers: **hard checks** (schema, citations, length), **reference comparison** (numbers, codes), then **LLM-as-judge** with a rubric. The merge gate **compares against the current production pass rate**, not 100%.
+Split it in two: **the code around the LLM** gets ordinary **unit tests with a mocked model**; **prompt + model behavior** is measured as a **pass rate on a golden set** of 100–300 cases, and the merge gate **compares to the version in production**, not to 100%.
+
+```mermaid
+flowchart TD
+  P["PR changes prompt, model"] --> G["Run golden set<br/>100–300 cases"]
+  G --> H["Hard checks: schema, sources"]
+  H --> R["Reference match: numbers, codes"]
+  R --> J["LLM-as-judge with rubric"]
+  J -->|"vs production version"| M["Merge gate"]
+```
+
+**3 points to say:**
+
+1. **Code around the LLM** (JSON parsing, errors, timeouts): unit tests with a mocked model; **behavior**: pass rate on the golden set.
+2. The **golden set** comes from real logs, incidents and edge cases; answers are **human-reviewed**.
+3. Check cheap to expensive: **hard checks → reference match → judge → human spot checks**; read results per **slice**.
 
 ## 1. Why do traditional tests fall short?
 
@@ -38,13 +53,6 @@ With a mocked model, **312 tests stay green** while **18%** of refund answers vi
 4. **Human spot-checks** to calibrate the judge.
 
 Look at results **per slice**: the overall number often hides a small slice dropping sharply.
-
-## Summary
-
-- Code around the LLM: normal unit tests; behaviour: pass rate on a golden set.
-- Golden set from real logs, incidents, edge cases; answers reviewed by people.
-- Hard checks → reference comparison → judge → human spot-checks.
-- The merge gate compares to production, per slice.
 
 ## Follow-up questions
 

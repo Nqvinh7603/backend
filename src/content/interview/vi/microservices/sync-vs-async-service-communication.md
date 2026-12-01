@@ -11,7 +11,21 @@ related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, w
 
 ## Trả lời ngắn
 
-**Đồng bộ** (REST/gRPC) khi bên gọi **cần kết quả ngay** để trả lời người dùng và thao tác ngắn. **Bất đồng bộ** (Kafka, RabbitMQ, webhook) khi việc **làm sau được**, mất lâu, hoặc **nhiều bên cần biết** cùng một sự kiện. Async giảm **coupling về thời gian** (service nhận chết thì message vẫn chờ), đổi lại là **eventual consistency** và phải xử lý trùng, lệch thứ tự.
+**Đồng bộ** (REST/gRPC) khi bên gọi **cần kết quả ngay** và thao tác ngắn; **bất đồng bộ** (Kafka, RabbitMQ, webhook) khi việc **làm sau được**, mất lâu, hoặc **nhiều bên cần biết**. Async giảm **coupling về thời gian**, đổi lại là **eventual consistency** và phải xử lý trùng, lệch thứ tự.
+
+```mermaid
+flowchart TD
+  Q["Bên gọi cần kết quả ngay?"] -->|"có, thao tác ngắn"| S["Đồng bộ: REST, gRPC"]
+  Q -->|"làm sau được"| A["Bất đồng bộ: Kafka, RabbitMQ"]
+  Q -->|"nhiều bên cần biết"| A
+  Q -->|"việc dài, bên thứ ba"| W["Queue + webhook, đang xử lý"]
+```
+
+**3 ý phải nói:**
+
+1. **Sync** khi cần kết quả ngay; **async** khi làm sau được, mất lâu, hoặc **nhiều bên cần biết** cùng một sự kiện.
+2. Chuỗi sync **nhân availability** (4 service 99,9% → ~99,6%); async đổi lấy **eventual consistency**, phải chống trùng và lệch thứ tự.
+3. Màn hình cần nhiều nguồn → **read model**; việc dài → **queue + webhook** và trạng thái "đang xử lý".
 
 ## 1. Hai cách so với nhau thế nào?
 
@@ -41,13 +55,6 @@ Availability chuỗi đồng bộ là **tích**: 4 service 99,9% → ~**99,6%**.
 ## 4. Command khác event thế nào?
 
 **Command** là "hãy làm X" gửi tới một bên; **event** là "X đã xảy ra" cho ai quan tâm. Chi tiết và bẫy "command trá hình" ở câu [Queue và pub/sub, event và command](/interview/messaging-kafka/queue-vs-pubsub-push-pull/).
-
-## Tóm tắt
-
-- Sync khi cần kết quả ngay; async khi làm sau được hoặc nhiều bên cần biết.
-- Chuỗi sync nhân availability; async đổi lấy eventual consistency.
-- Nhiều nguồn cho một màn hình → read model.
-- Việc dài → queue + webhook + "đang xử lý".
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,23 @@ related: [estimating-feature-work, handling-technical-disagreement]
 
 ## Short answer
 
-I don't give a firm number without a basis, but I don't refuse either: I give **a range with a confidence level**, state my **assumptions**, and propose **levers** (cut scope, add people in the right place, move the date). If the date is fixed, scope has to flex. When an estimate turns out wrong, I **flag it early** with the cause and options.
+I don't give a firm number without a basis, but I don't refuse either: I give **a range with a confidence level** and **assumptions**, then propose **levers** (cut scope, add the right people, move the date). When an estimate is badly off, I **raise it early** with the cause and the options.
+
+```mermaid
+flowchart TD
+  A["PM wants a firm date"] --> R["Range, confidence, assumptions"]
+  R --> F{"Is the date fixed?"}
+  F -->|"Yes"| S["Cut scope"]
+  F -->|"No"| D["Full scope, date as range"]
+  S --> P["PM picks an option"]
+  D --> P
+```
+
+**3 points to say:**
+
+1. Give **a range with confidence** ("85% sure it's done in 5–7 weeks") and assumptions, never a single number.
+2. **Fixed date means flexible scope**; the PM decides, my job is to make the trade-offs **transparent**.
+3. When it slips, **report the same day** with cause and options; improve estimates through retros, historical data, smaller tasks.
 
 ## 1. How do you discuss trade-offs with the PM?
 
@@ -34,13 +50,6 @@ The PM decides; my job is to make the trade-offs **transparent**.
 - Forecast with **historical data** (cycle time, throughput), not just gut feeling.
 - Split work smaller: smaller items, smaller error.
 - Write down the **hidden work** people forget: migrations, reconciliation, security sign-off.
-
-## Summary
-
-- Give a range with confidence and assumptions, not a single number.
-- Fixed date means cutting scope; the PM decides, I make trade-offs transparent.
-- When it drifts, say so immediately with cause and options.
-- Improve estimates through retros, historical data and smaller items.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, covering-index-and-scan-types, why-in
 
 ## Short answer
 
-Indexes follow **queries**, not tables: take the list of **real queries that run most often and cost the most** (`pg_stat_statements`, the slow query log), and for each one design **one composite index** ordered as **equality columns (`=`) → range or sort column → read-only columns** (if you want it covering). Confirm with `EXPLAIN ANALYZE`. Every index **slows down every write** and costs RAM, so merge indexes sharing a prefix and drop the ones nobody uses.
+Indexes follow **queries**, not tables: take the **real queries that run most and are slowest**, design a **composite index** ordered **`=` columns → range/sort column → read-only columns**, then confirm with `EXPLAIN ANALYZE`.
+
+```mermaid
+flowchart TD
+  S["pg_stat_statements,<br/>slow query log"] --> Q["Most frequent,<br/>slowest queries"]
+  Q --> C["Composite index:<br/>= → range → read cols"]
+  C --> E["Confirm with<br/>EXPLAIN ANALYZE"]
+  E --> G["Merge duplicates,<br/>drop unused"]
+```
+
+**3 points to say:**
+
+1. Index **for real queries**, measured with `pg_stat_statements`/slow log, verified with **`EXPLAIN ANALYZE`**, never guessed.
+2. Column order: **equality → range/sort → extra read columns** (for covering).
+3. Every index **costs writes and RAM**: merge indexes sharing a prefix, drop unused ones; remember to **index foreign keys on the child table**.
 
 ## 1. Where does the list of queries come from?
 
@@ -48,14 +62,6 @@ CREATE INDEX idx_orders_cust_status_created
 - There is no fixed number; write-heavy tables (logs, events) should keep **few indexes**, read-heavy ones can take more.
 - **Foreign keys** should be indexed on the child table: without it, `DELETE` on the parent and joins scan the whole child table (PostgreSQL does not create it for you).
 - Periodically look for unused indexes: `pg_stat_user_indexes.idx_scan = 0` (watch a full business cycle, replicas included).
-
-## Summary
-
-- Index for real queries, measured with `pg_stat_statements`/the slow log.
-- Order: equality → range/sort → extra read columns.
-- Check with `EXPLAIN ANALYZE`, don't guess.
-- Every index costs writes and RAM: merge duplicates, drop unused ones.
-- Index foreign keys on the child table.
 
 ## Follow-up questions
 

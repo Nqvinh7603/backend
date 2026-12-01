@@ -11,7 +11,20 @@ related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redi
 
 ## Trả lời ngắn
 
-**RDB** là **snapshot** nhị phân toàn bộ dữ liệu theo chu kỳ: file gọn, khởi động nhanh, nhưng **mất mọi thay đổi** kể từ snapshot gần nhất. **AOF** **ghi lại từng lệnh ghi**: mất ít hơn (thường tối đa khoảng **1 giây** với `appendfsync everysec`), nhưng file lớn hơn và cần rewrite. Production thường **bật cả hai**.
+**RDB** là **snapshot** định kỳ: file gọn, khởi động nhanh, nhưng **mất mọi thay đổi** từ snapshot cuối. **AOF** **ghi lại từng lệnh ghi**: với `appendfsync everysec` mất tối đa khoảng **1 giây**. Production thường **bật cả hai**.
+
+```mermaid
+flowchart TD
+  Q{"Crash thì mất được bao nhiêu?"} -->|"vài phút"| R["Chỉ RDB"]
+  Q -->|"khoảng 1 giây"| A["AOF everysec + RDB"]
+  Q -->|"gần như không"| D["Dữ liệu chính ở DB"]
+```
+
+**3 ý phải nói:**
+
+1. **RDB**: nhỏ, nạp nhanh, mất tới snapshot cuối; **AOF**: log lệnh, `everysec` mất ~1 giây, file lớn hơn, cần rewrite.
+2. **`fork()` chặn ngắn** (hàng chục tới hàng trăm ms với 20–30 GB); **copy-on-write** có thể làm RAM **gần gấp đôi**: chừa RAM, tắt THP.
+3. Redis làm **kho chính** chỉ cho dữ liệu chịu mất vài giây (session, giỏ hàng, leaderboard), không cho số dư hay đơn hàng.
 
 ## 1. Hai cách khác nhau thế nào?
 
@@ -40,14 +53,6 @@ Từ Redis 7.0 (và Valkey), AOF là **multi-part**: một file base + các file
 |---|---|
 | Session, giỏ hàng, leaderboard, feature flag | Số dư tài khoản, đơn hàng |
 | | Truy vấn ad-hoc, báo cáo, ràng buộc giữa bảng |
-
-## Tóm tắt
-
-- RDB: snapshot, nhỏ, nạp nhanh, mất tới snapshot cuối.
-- AOF: log lệnh, `everysec` mất ~1 giây.
-- Fork chặn ngắn; copy-on-write có thể gấp đôi RAM.
-- Production bật cả hai, chừa RAM, tắt THP.
-- Redis làm kho chính chỉ cho dữ liệu chịu được mất vài giây.
 
 ## Câu hỏi nối tiếp
 

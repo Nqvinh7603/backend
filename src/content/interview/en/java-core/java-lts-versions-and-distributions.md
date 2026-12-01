@@ -11,7 +11,21 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-
 
 ## Short answer
 
-Java ships a new release **every 6 months**; **some are LTS** (Long-Term Support: 8, 11, 17, 21, 25; 8 → 11 → 17 were 3 years apart, every 2 years since 17) that gets security patches for years. A new project picks **the latest LTS its framework supports well**, currently **Java 25** (or 21 if libraries lag). Temurin, Corretto, Zulu and Oracle JDK are all **built from OpenJDK**; they differ mainly in license, patch schedule and commercial support.
+Java ships a new release **every 6 months**; **some are LTS** (8, 11, 17, 21, 25) and get security patches for years. A new project picks **the newest LTS its frameworks support well**, currently **Java 25** (or 21).
+
+```mermaid
+flowchart TD
+  A["Java 8 LTS"] -->|"4.5 years"| B["Java 11 LTS"]
+  B -->|"3 years"| C["Java 17 LTS<br/>minimum for Boot 3, 4"]
+  C -->|"2 years"| D["Java 21 LTS"]
+  D -->|"2 years"| E["Java 25 LTS<br/>pick for new projects"]
+```
+
+**3 points to say:**
+
+1. **A release every 6 months**, non-LTS ones are patched only until the next release; from 17 on, **an LTS every 2 years**; production runs LTS.
+2. New projects: **Java 25** (or 21 if libraries lag behind); Spring Boot 3 and 4 need **at least Java 17**.
+3. **Temurin, Corretto, Zulu, Oracle JDK** are all built from **OpenJDK** with nearly identical performance; they differ in **license, patch schedule and commercial support**.
 
 ## 1. How does LTS differ from a regular release?
 
@@ -42,12 +56,6 @@ Performance across builds of the same OpenJDK version is **practically identical
 `var` is only **compile-time type inference**: `var list = new ArrayList<String>()` still has a static type. Avoid it when it hides information (`var x = service.process()`).
 
 What to watch when moving an old service to a newer LTS is in [Upgrading a service from Java 8 to Java 21](/en/interview/java-core/java-8-to-21-upgrade/).
-
-## Summary
-
-- A release every 6 months; since Java 17, an LTS every 2 years; production runs LTS.
-- New project: Java 25 (or 21).
-- Distributions share the OpenJDK source; they differ in license and patch schedule.
 
 ## Follow-up questions
 

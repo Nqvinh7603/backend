@@ -11,7 +11,22 @@ related: [java-pass-by-value, java-primitive-types-and-default-values, inner-cla
 
 ## Trả lời ngắn
 
-**Mỗi thread có một stack riêng** chứa frame của method đang chạy (biến cục bộ, tham số, địa chỉ trả về); frame tự mất khi method kết thúc. **Heap dùng chung**, chứa mọi object và mảng, do GC dọn. **`StackOverflowError`** khi chuỗi gọi quá sâu; **`OutOfMemoryError`** khi heap đầy object còn được tham chiếu.
+**Mỗi thread có một stack riêng** chứa frame của method đang chạy, frame tự mất khi method kết thúc. **Heap dùng chung**, chứa mọi object và mảng, do **GC** dọn.
+
+```mermaid
+flowchart TD
+  T1["Thread 1: stack frame<br/>biến o"] --> O["object Order trên heap"]
+  T2["Thread 2: stack frame"] --> O
+  O -->|"hết tham chiếu"| G["GC dọn"]
+  T1 -->|"gọi quá sâu"| SO["StackOverflowError"]
+  O -->|"heap đầy, còn tham chiếu"| OM["OutOfMemoryError"]
+```
+
+**3 ý phải nói:**
+
+1. **Stack riêng mỗi thread**, chứa frame (biến cục bộ, tham số, địa chỉ trả về); frame **tự mất khi method return**.
+2. **Heap dùng chung**, chứa mọi object và mảng, do **GC** dọn; field `int` của object cũng nằm trên heap cùng object.
+3. **`StackOverflowError`**: chuỗi gọi quá sâu, đổi sang vòng lặp; **`OutOfMemoryError`**: heap đầy object **còn bị giữ tham chiếu** (cache không giới hạn).
 
 ## 1. Cái gì nằm ở đâu?
 
@@ -43,13 +58,6 @@ Khi **đệ quy không có điểm dừng** hoặc **quá sâu**. Java không t�
 ## 4. `OutOfMemoryError` thường do đâu?
 
 Thường là **rò rỉ**: object không còn dùng nhưng vẫn bị giữ tham chiếu, ví dụ cache không giới hạn hay tải cả triệu dòng query vào bộ nhớ. Các loại OOM và cách lần leak trên production ở câu [Heap còn trống mà vẫn OutOfMemoryError](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
-
-## Tóm tắt
-
-- Stack: riêng mỗi thread, frame tự giải phóng.
-- Heap: dùng chung, object và mảng, GC dọn.
-- `StackOverflowError`: đệ quy sâu; đổi sang vòng lặp.
-- `OutOfMemoryError`: object còn bị giữ tham chiếu.
 
 ## Câu hỏi nối tiếp
 

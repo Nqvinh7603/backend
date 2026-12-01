@@ -11,7 +11,23 @@ related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]
 
 ## Trả lời ngắn
 
-Dùng **DFS ba trạng thái** (chưa thăm / đang trên stack / đã xong): gặp cạnh trỏ tới đỉnh **đang trên stack** là có chu trình. Hoặc **thuật toán Kahn**: liên tục lấy đỉnh có **in-degree 0** (không còn phụ thuộc); cuối cùng còn đỉnh chưa lấy được thì có chu trình. Cả hai O(V + E) và đồng thời cho ra **thứ tự topo**: thứ tự chạy sao cho mọi phụ thuộc chạy trước.
+Dùng **DFS ba trạng thái**: gặp cạnh trỏ tới đỉnh **đang trên stack** là có chu trình; hoặc **thuật toán Kahn**: lấy dần đỉnh **in-degree 0**, còn sót đỉnh là có chu trình. Cả hai O(V + E) và cho ra **thứ tự topo**.
+
+```mermaid
+flowchart TD
+  A["Tính in-degree<br/>mọi đỉnh"] --> Q["Queue các đỉnh<br/>in-degree 0"]
+  Q --> P["Lấy đỉnh ra thứ tự<br/>giảm in-degree hàng xóm"]
+  P -->|"hàng xóm về 0"| Q
+  P --> C{"Lấy đủ V đỉnh?"}
+  C -->|"Có"| T["Thứ tự topo"]
+  C -->|"Không"| X["Có chu trình"]
+```
+
+**3 ý phải nói:**
+
+1. **DFS ba màu** (chưa thăm / đang trên stack / xong): **back edge** tới đỉnh đang trên stack là chu trình.
+2. **Kahn**: lấy dần đỉnh **in-degree 0**; còn sót đỉnh là có chu trình; cả hai **O(V + E)** và cho **thứ tự topo**.
+3. Kahn cho thấy các bước **chạy song song** được: các đỉnh cùng lúc có in-degree 0 không phụ thuộc nhau.
 
 ## 1. Thuật toán Kahn viết thế nào?
 
@@ -44,13 +60,6 @@ Kahn còn cho biết **cái gì chạy song song được**: các đỉnh cùng 
 - **Migration DB, workflow/DAG engine** (Airflow, Temporal), CI pipeline.
 - **Foreign key**: thứ tự insert/xoá bảng khi seed hoặc xoá dữ liệu.
 - **Phát hiện deadlock**: chu trình trong wait-for graph giữa các transaction.
-
-## Tóm tắt
-
-- DFS ba màu: back edge = chu trình.
-- Kahn: lấy dần đỉnh in-degree 0; còn sót = chu trình.
-- Cả hai O(V + E) và cho thứ tự topo.
-- Kahn cho thấy các bước chạy song song được.
 
 ## Câu hỏi nối tiếp
 

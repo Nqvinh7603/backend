@@ -11,7 +11,20 @@ related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, 
 
 ## Short answer
 
-**`catch (Exception e) {}` turns errors into silently wrong data**: the system carries on in a broken state with no log to investigate. Business errors in a Spring service should be **clearly named unchecked exceptions** (`InsufficientBalanceException`) extending one base class, **handled centrally in a `@RestControllerAdvice`** as a standard response (RFC 9457 `ProblemDetail`). The practical reason: **`@Transactional` rolls back only on unchecked exceptions by default**.
+**Swallowing exceptions** (`catch (Exception e) {}`) turns errors into **silently wrong data**. Business errors should be **named unchecked exceptions**, handled centrally in **`@RestControllerAdvice`** as a `ProblemDetail` (RFC 9457).
+
+```mermaid
+flowchart TD
+  S["Service throws<br/>InsufficientBalanceException"] --> T["@Transactional rollback"]
+  T --> H["@RestControllerAdvice"]
+  H --> P["ProblemDetail RFC 9457"]
+```
+
+**3 points to say:**
+
+1. **Never swallow exceptions**: a silent error is worse than a crash; the system keeps running in a broken state with no log.
+2. Business errors: **unchecked**, named, with a `code`, sharing **one base class**; log **in one place**, the handler.
+3. **`@Transactional` rolls back only on unchecked exceptions by default**; a checked exception still commits.
 
 ## 1. Why unchecked for business errors?
 
@@ -49,13 +62,6 @@ Only when you **can do something about it**:
 - add context and rethrow.
 
 Otherwise let it propagate to the shared handler. If you really must ignore it, **log it with a reason and comment why**.
-
-## Summary
-
-- Never swallow exceptions: silent errors are worse than crashes.
-- Business errors: unchecked, named, with a `code`, one base class.
-- Handle centrally in `@RestControllerAdvice` → `ProblemDetail`.
-- Checked exceptions don't roll back `@Transactional` by default.
 
 ## Follow-up questions
 

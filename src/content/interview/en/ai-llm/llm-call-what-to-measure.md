@@ -11,7 +11,20 @@ related: [llm-cost-spike-investigation, llm-prompt-content-logging-pii, how-to-t
 
 ## Short answer
 
-Each call needs: **the requested model and the model actually returned**, **input, output and cache-read tokens**, **duration** (and time to first token when streaming), **`finish_reason`**, plus two business labels: **feature** and **prompt version**. OpenTelemetry has **GenAI semantic conventions** for these (`gen_ai.request.model`, `gen_ai.usage.input_tokens`), but they're still in **Development** status, so names can change.
+Each call needs: **requested model and the model actually returned**, **input, output and cache-read tokens**, **duration**, **`finish_reason`**, plus two business labels: **feature** and **prompt version**.
+
+```mermaid
+flowchart TD
+  A["Each LLM call"] --> M["Metric: tokens, model,<br/>feature, prompt_version"]
+  A --> T["Trace: one span per call"]
+  A -->|"only when needed"| N["Content: sampled,<br/>PII filtered"]
+```
+
+**3 points to say:**
+
+1. A log line `POST /reply 200 4.2s` can't tell which request burned **40,000 tokens**; one user request is **many calls**, each turn resending the whole context.
+2. Use the **OpenTelemetry GenAI conventions** (`gen_ai.usage.input_tokens`…), still at **Development** stability, so names may change; Spring AI emits them via Micrometer.
+3. Metrics get only **low-cardinality labels**, no `user_id`; content only when needed, **PII filtered**.
 
 ## 1. Why aren't ordinary logs enough?
 
@@ -36,13 +49,6 @@ Span name `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`.
 - **Content**: only when needed, **PII scrubbed**, sampled, short retention.
 
 Spring AI emits Micrometer observations out of the box: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
-
-## Summary
-
-- Requested/returned model, input/output/cache tokens, duration, finish reason.
-- Feature and prompt-version labels.
-- OTel GenAI conventions, still in Development, so names may change.
-- Low-cardinality metric labels; content only when needed, PII scrubbed.
 
 ## Follow-up questions
 

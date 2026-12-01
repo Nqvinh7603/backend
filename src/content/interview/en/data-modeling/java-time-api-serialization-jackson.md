@@ -11,7 +11,21 @@ related: [timestamp-vs-datetime-timestamptz, future-appointments-timezone-recurr
 
 ## Short answer
 
-**Instants** go out as RFC 3339/ISO 8601 strings **with an offset**, usually UTC (`"2023-09-25T09:20:52.342Z"`); **calendar dates** as `"2023-10-01"`. Don't return display formats like `25/09/2023`: the frontend renders in local time. Three common bugs: `LocalDate` comes out as **a number array**, Jackson **drops the original offset**, and an `Instant` read back **isn't equal** to what was written.
+**Instants** are returned as ISO 8601 **with an offset**, usually UTC (`"2023-09-25T09:20:52.342Z"`); **calendar dates** as `"2023-10-01"`. Never return a display format: the frontend renders in local time.
+
+```mermaid
+flowchart TD
+  V{"What is the value?"} -->|"a moment"| I["Instant / OffsetDateTime"]
+  I --> J1["2023-09-25T09:20:52.342Z"]
+  V -->|"a calendar date"| D["LocalDate"]
+  D --> J2["2023-10-01"]
+```
+
+**3 points to say:**
+
+1. `LocalDate` comes out as a **number array** `[2023,10,1]` because someone **created their own `new ObjectMapper()`**, losing Spring Boot's configuration.
+2. Jackson **normalizes the offset to UTC**; if you need the original offset, **store the zone separately**.
+3. An `Instant` read back unequal to what was written: **truncate precision** to match the DB (PostgreSQL keeps microseconds, MySQL rounds per column).
 
 ## 1. Which Java type?
 
@@ -44,14 +58,6 @@ Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 repo.save(new Event(now));
 assertThat(repo.findById(id).get().getAt()).isEqualTo(now);   // equal
 ```
-
-## Summary
-
-- Instants: ISO 8601 with offset, usually UTC. Dates: `"yyyy-MM-dd"`.
-- Don't return display formats from an API.
-- Number arrays: a hand-made mapper lost Boot's config.
-- Offsets are normalized to UTC; keep a separate zone if it matters.
-- Truncate precision to match the DB.
 
 ## Follow-up questions
 

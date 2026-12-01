@@ -11,7 +11,19 @@ related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, pri
 
 ## Short answer
 
-A **clustered index** is an index whose leaf level **is the row data**, so the table is stored in key order. **InnoDB** always organizes a table by its primary key. **PostgreSQL** stores tables as a **heap** (unordered); every index, the PK included, just points at a row's physical location.
+In **InnoDB** the table **is the clustered index** on the primary key: the leaf level holds the rows, ordered by key. **PostgreSQL** stores the table as a **heap** (no order); every index, including the PK, just points to the row's physical location (TID).
+
+```mermaid
+flowchart TD
+  S["InnoDB<br/>secondary index"] -->|"stores PK"| C["Clustered PK index<br/>leaf = row data"]
+  P["PostgreSQL<br/>every index, incl. PK"] -->|"stores TID"| H["Heap<br/>no order"]
+```
+
+**3 points to say:**
+
+1. InnoDB: the table is the **clustered index on the PK**, secondary indexes store the PK; so the PK should be **short and increasing** (UUIDv4 inserts randomly, slow).
+2. PostgreSQL: the table is a **heap**, every index points to a **TID**; keep **HOT updates** with `fillfactor` and few indexes on frequently changed columns.
+3. **Rebuild indexes when you measure bloat**, not on a schedule.
 
 ## 1. How do the two models differ?
 
@@ -45,14 +57,6 @@ SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'orders
 ## 4. Should you rebuild indexes on a schedule?
 
 **No blind schedule.** A B+tree doesn't become unbalanced, but it can **bloat** (half-empty pages after many deletes and updates). Measure with `pgstattuple`; if high, `REINDEX CONCURRENTLY` (PostgreSQL 12+) or `OPTIMIZE TABLE` in MySQL.
-
-## Summary
-
-- InnoDB: the table is the clustered index on the PK; secondaries store the PK.
-- PostgreSQL: the table is a heap; every index points at a TID.
-- InnoDB: short, increasing PKs.
-- PostgreSQL: keep HOT updates working with `fillfactor` and few indexes on frequently changed columns.
-- Rebuild when you measure bloat, not on a calendar.
 
 ## Follow-up questions
 

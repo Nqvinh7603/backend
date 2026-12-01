@@ -11,7 +11,21 @@ related: [kafka-message-key-partitioning, kafka-consumer-group-basics, why-kafka
 
 ## Short answer
 
-A **topic** is a named stream of events. Each topic is split into **partitions**; each partition is an **append-only, ordered log** replicated across brokers. An **offset** is a record's position **within one partition**, and consumers track how far they've read. Kafka **doesn't delete messages when they're read**: it keeps them by **retention** (time or size) or **compaction** by key.
+A **topic** is a named stream of events split into **partitions**; each partition is an ordered **append-only log**, and the **offset** is a record's position in that partition. Kafka **doesn't delete on read**: it keeps data by **retention** or **compaction**.
+
+```mermaid
+flowchart TD
+  T["Topic orders"] --> P0["Partition 0: offsets 0–5"]
+  T --> P1["Partition 1: offsets 0–3"]
+  P0 -->|"group A read to 4"| A["Consumer A"]
+  P0 -->|"group B read to 1"| B["Consumer B"]
+```
+
+**3 points to say:**
+
+1. A **partition** is an append-only log: **the unit of parallelism and the unit of ordering**; an offset only means something within one partition.
+2. **Reading doesn't delete**: consumers track their own offsets, so many groups read independently and **can replay**.
+3. Data goes away by **retention** (time/size) or **compaction** (latest value per key); **segments** make deleting old data cheap.
 
 ## 1. How do topics, partitions and offsets fit together?
 
@@ -40,14 +54,6 @@ A partition consists of **segments** (1 GB by default) with offset and timestamp
 
 - If a consumer hasn't read a message before retention removes it, it's **gone**; `auto.offset.reset` then decides whether to start from the beginning or the end of what's left.
 - **Compaction** suits state topics (user profiles, config) so new consumers can rebuild state.
-
-## Summary
-
-- Topic = a named stream; partition = an ordered append-only log.
-- Offset = a position within one partition.
-- Partitions are the unit of parallelism and of ordering.
-- Reading doesn't delete; retention or compaction does.
-- Segments make deleting old data cheap.
 
 ## Follow-up questions
 

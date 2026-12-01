@@ -11,7 +11,21 @@ related: [adapter-pattern-vs-facade-decorator, spring-jdk-dynamic-proxy-vs-cglib
 
 ## Short answer
 
-Both **wrap an object and implement the same interface** as it, so the code looks almost identical. The difference is **intent**: a **Proxy controls access** to the real object (lazy loading, permission checks, opening a transaction, remote calls) and usually **hides itself** from the caller. A **Decorator adds behaviour** and is **stacked deliberately by the caller** (`BufferedReader` around `InputStreamReader`). **Spring AOP is a proxy**: the container generates it at runtime (JDK proxy or CGLIB) and injects the proxy where it's needed.
+Both **wrap an object and implement the same interface**, so the code looks almost identical; the difference is **intent**. A **Proxy controls access** and usually hides itself, a **Decorator adds behavior** and the caller stacks it on purpose.
+
+```mermaid
+flowchart TD
+  C["Calling code"] --> P["Spring-generated proxy<br/>transaction, security"]
+  P --> T["Real bean"]
+  R["Caller stacks it"] --> B["BufferedReader"]
+  B --> I["InputStreamReader"]
+```
+
+**3 points to say:**
+
+1. Same structure: **wrap an object, same interface**; name it by **intent** so readers understand it.
+2. **Proxy controls access** (lazy loading, security checks, transactions, remote calls); **Decorator adds behavior**, composed by the caller.
+3. **Spring AOP and Hibernate lazy loading are proxies** (JDK proxy or CGLIB, generated at runtime); **Java I/O is decorators**.
 
 ## 1. When do you use a Proxy?
 
@@ -56,13 +70,6 @@ With inheritance, 3 features need up to 7 combination classes; with decorators y
 - The container **creates** the proxy at startup (via a `BeanPostProcessor`) and **injects it instead of the real bean**; your code never calls `new`.
 - The purpose is **intercepting calls** to run advice (transactions, security, caching).
 - Internally the advices run as an interceptor chain, rather like stacked decorators, but all behind **one** proxy.
-
-## Summary
-
-- Same structure: wrap an object, same interface.
-- Proxy: controls access, usually hidden. Decorator: adds behaviour, composed by the caller.
-- Spring AOP and Hibernate lazy loading are proxies; Java I/O is decorators.
-- Name it by intent so readers understand it correctly.
 
 ## Follow-up questions
 

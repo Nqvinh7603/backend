@@ -11,7 +11,21 @@ related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-
 
 ## Trả lời ngắn
 
-Bọc nhà cung cấp sau **một interface của mình** (**anti-corruption layer**, lớp chống "nhiễm" mô hình bên ngoài) để mã trạng thái, DTO, đơn vị tiền và cách ký của họ **không lan vào code nghiệp vụ**; đổi hay thêm nhà cung cấp chỉ cần thêm adapter. Test nghiệp vụ dùng **fake**, test adapter dùng **WireMock**, sandbox thật chỉ cho smoke test, **không chặn CI**.
+Bọc nhà cung cấp sau **một interface của mình** (**anti-corruption layer**) để mã trạng thái, DTO, đơn vị tiền và cách ký của họ **không lan vào code nghiệp vụ**; đổi hay thêm nhà cung cấp chỉ cần thêm adapter. Test nghiệp vụ dùng **fake**, test adapter dùng **WireMock**, sandbox thật **không chặn CI**.
+
+```mermaid
+flowchart TD
+  B["Code nghiệp vụ"] --> I["Interface PaymentGateway"]
+  I --> V["VnpayGateway adapter"]
+  I --> O["Adapter nhà cung cấp khác"]
+  V -->|"mã lạ"| U["UNKNOWN kèm cảnh báo"]
+```
+
+**3 ý phải nói:**
+
+1. **Anti-corruption layer**: interface của mình, **mỗi nhà cung cấp một adapter**; mã, DTO, đơn vị tiền của họ **không lan vào nghiệp vụ**.
+2. Mã lạ → **`UNKNOWN`** kèm cảnh báo, **không bao giờ** hiểu là thành công; **không lưu dữ liệu thẻ** để thoát phạm vi PCI DSS.
+3. Test: **fake** cho nghiệp vụ, **WireMock** cho adapter (cả timeout, 5xx), sandbox **không chặn CI**; chọn nhà cung cấp bằng tiêu chí + **ADR**.
 
 ## 1. Interface trông thế nào?
 
@@ -46,13 +60,6 @@ class VnpayGateway implements PaymentGateway { /* ký, đổi đơn vị, map m�
 | Phát triển | Chất lượng sandbox, hỗ trợ |
 
 Ghi **ADR** kèm ngày lấy số liệu.
-
-## Tóm tắt
-
-- Interface của mình, mỗi nhà cung cấp một adapter.
-- Mã lạ thành UNKNOWN, không bao giờ thành công.
-- Fake cho nghiệp vụ, WireMock cho adapter, sandbox không chặn CI.
-- Chọn nhà cung cấp bằng tiêu chí và ADR.
 
 ## Câu hỏi nối tiếp
 

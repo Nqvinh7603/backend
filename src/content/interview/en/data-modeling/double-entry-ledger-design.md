@@ -11,7 +11,22 @@ related: [concurrent-seat-booking-no-double-sell, optimistic-locking-version-col
 
 ## Short answer
 
-Three tables: **accounts** (`account`), **transactions** (`ledger_transaction`), **entries** (`ledger_entry`). Each transaction has **two or more entries** with signed amounts; the invariant: **a transaction's entries sum to 0**. Entries are **append-only**, never updated or deleted; mistakes are fixed with a **reversing transaction**. A balance is the sum of an account's entries. Store money as `DECIMAL`/`BigDecimal` or integer minor units, **never `double`**.
+Three tables **account**, **ledger_transaction**, **ledger_entry**; each transaction has ≥ 2 signed entries with the invariant **sum = 0**. Entries are **append-only**; mistakes are fixed with a **reversing transaction**.
+
+```mermaid
+flowchart TD
+  T["ledger_transaction<br/>external_ref unique"] --> E1["entry: customer wallet -100"]
+  T --> E2["entry: revenue +100"]
+  E1 --> A["account"]
+  E2 --> A
+  T -.->|"sum = 0"| C["Balanced"]
+```
+
+**3 points to say:**
+
+1. Every transaction **balances to 0**; entries are **append-only**, errors fixed by a **reversing transaction**.
+2. **Balance = sum of entries** for the account.
+3. Money in **`DECIMAL`/integers**, never `double`; **unique `external_ref`** for idempotency.
 
 ## 1. What does the schema look like?
 
@@ -40,13 +55,6 @@ Separate entries allow n legs and **a single balance formula**.
 
 - **Typical accounts**: held by gateway, bank, customer prepayments (a liability), fees, revenue (recognized once the flight happens).
 - **Stored balances** only when measurements say so: they create a **hot row** locked on every write.
-
-## Summary
-
-- Account, transaction, entry; every transaction balances to 0.
-- Append-only entries; fix mistakes with reversals.
-- Balance = sum of entries.
-- Money: `DECIMAL`/integers, not `double`; unique `external_ref` for idempotency.
 
 ## Follow-up questions
 

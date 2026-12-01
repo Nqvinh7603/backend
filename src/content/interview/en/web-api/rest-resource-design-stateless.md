@@ -11,7 +11,22 @@ related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-ap
 
 ## Short answer
 
-URLs are **plural nouns** describing resources (`/orders/123/items`), **actions are expressed by HTTP methods**, with nesting kept to 1–2 levels. Public URLs reflect the business model and **don't expose internals** like service names. **Stateless** means each request carries everything (token, parameters) needed to process it, **with no session kept in an instance's memory**; using a database is still stateless, since the state lives in shared storage.
+A URL is a **plural noun** naming a resource (`/orders/123/items`), the **action is the HTTP method**, nested at most 1–2 levels. **Stateless** means each request carries everything needed to handle it, with **no session in an instance's memory**.
+
+```mermaid
+flowchart TD
+  C["request + token"] --> LB["load balancer"]
+  LB --> A["instance A"]
+  LB --> B["instance B"]
+  A --> S["shared DB, Redis"]
+  B --> S
+```
+
+**3 points to say:**
+
+1. Plural nouns, 1–2 levels of nesting; URLs reflect the business model and **never expose internal service names**.
+2. A bulk-add endpoint must pick **all-or-nothing** (`422` for the batch) or **partial success** (a result per item).
+3. Using a database is still **stateless** because state lives in **shared storage**; the violation is a session in one instance's **heap**.
 
 ## 1. URL conventions?
 
@@ -37,13 +52,6 @@ Cap the batch size (e.g. 100) and support an idempotency key.
 ## 4. How does statelessness help scaling?
 
 Without sticky sessions, the LB can send a request to **any instance**: horizontal scaling and rolling deploys are easy. JWTs or sessions in Redis both keep the app stateless. What breaks it is **a session/cart held in one instance's heap**.
-
-## Summary
-
-- Plural nouns; actions are HTTP methods.
-- Nest 1–2 levels; no service names.
-- Batches: choose all-or-nothing or partial success explicitly.
-- Stateless: no session state in an instance's memory.
 
 ## Follow-up questions
 

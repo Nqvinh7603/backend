@@ -11,7 +11,22 @@ related: [merge-sort-vs-quicksort, comparator-contract-pitfalls]
 
 ## Short answer
 
-**`Arrays.sort(int[])` uses dual-pivot quicksort**: fast, in place, and stability doesn't matter because equal primitives are indistinguishable. **`Arrays.sort(Object[])` and `List.sort` use TimSort** because objects need a **stable** sort (the Javadoc guarantees it); TimSort gives **O(n log n) worst case** and **close to O(n) on partially sorted data**, which is very common in practice.
+**`Arrays.sort(int[])` uses dual-pivot quicksort** because equal primitives are indistinguishable, so stability is not needed. **Objects use TimSort** because they must sort **stably**; TimSort is **O(n log n) worst case** and **close to O(n)** on partly sorted data.
+
+```mermaid
+flowchart TD
+  S["Arrays.sort / List.sort"] --> T{"Element type?"}
+  T -->|"int[], long[]..."| Q["Dual-pivot quicksort<br/>in place"]
+  T -->|"Object[], List"| R["TimSort: find runs"]
+  R --> I["Short runs: binary<br/>insertion sort"]
+  I --> M["Balanced merge<br/>+ galloping"]
+```
+
+**3 points to say:**
+
+1. **Primitives**: **dual-pivot quicksort**, no stability needed; **objects**: **TimSort**, stable (guaranteed by the Javadoc).
+2. **TimSort** = find **runs** + **insertion sort** for short runs + **merge** + **galloping**; near **O(n)** on nearly sorted data.
+3. **`parallelSort`** uses the **common pool**; be careful calling it inside a web service.
 
 ## 1. Why two different algorithms?
 
@@ -47,13 +62,6 @@ Usually not.
 - One request with a big sort can grab every core and raise other requests' latency.
 
 Better: sort sequentially, or push heavy work to the DB (`ORDER BY` with an index) or a batch job.
-
-## Summary
-
-- Primitives: dual-pivot quicksort, no stability needed.
-- Objects: TimSort, stable, near O(n) on nearly sorted data.
-- TimSort = find runs + insertion sort + merge + galloping.
-- `parallelSort` uses the common pool; be careful in web services.
 
 ## Follow-up questions
 

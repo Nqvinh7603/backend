@@ -11,7 +11,20 @@ related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-i
 
 ## Short answer
 
-A **sealed interface** limits exactly which classes may implement it (`permits`), creating **a closed set of types** the compiler fully knows. Combined with **records** and **pattern matching for `switch`**, you get **sum types** ("one of these variants"): each variant carries its own data, and **forgetting a variant is a compile error**.
+A **sealed interface** limits exactly which classes may implement it (`permits`), creating **a closed set of types**. Combined with **records** and **pattern matching for `switch`**, you get a **sum type**: **forgetting a variant is a compile error**.
+
+```mermaid
+flowchart TD
+  S["sealed PaymentResult"] -->|"permits"| R["Approved, Declined,<br/>Pending, GatewayError"]
+  R --> W["switch pattern<br/>no default needed"]
+  S -->|"add Refunded"| X["switch missing case<br/>compile error"]
+```
+
+**3 points to say:**
+
+1. **Sealed** + `permits` creates a **closed set of types** the compiler knows fully; subclasses must be `final`, `sealed` or `non-sealed`.
+2. Sealed + **records** + **switch patterns** = a **sum type**: each variant carries its own data, exhaustive with no `default`, **a missing case is a compile error**.
+3. Put specific cases (with a **`when` guard**) before general ones; **`case null`** must be written explicitly, otherwise it still throws `NullPointerException`.
 
 ## 1. How do you model a result?
 
@@ -48,13 +61,6 @@ When to pick sealed over an enum is covered in [Sealed interface or enum](/en/in
 - **`case null`** must be written explicitly, or the switch still throws `NullPointerException`.
 - **Nested record patterns** and `var` in patterns; the unnamed pattern `_` is final since Java 22.
 - **Subclasses** of a sealed type must be `final`, `sealed` or `non-sealed`, in the same module (or the same package).
-
-## Summary
-
-- Sealed = a closed set of types the compiler fully knows.
-- Sealed + record + switch = sum types, checked for exhaustiveness at compile time.
-- Specific cases before general ones; `case null` must be explicit.
-- Add a variant: the compiler points at every place to update.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [generics-wildcards-pecs, java-type-erasure-limitations]
 
 ## Short answer
 
-Generics let you **parameterize types** so the compiler checks them at compile time: no manual casts, `ClassCastException` moves from runtime to compile time, and code is reusable across types. A **generic class** declares the type at class level (`Box<T>`); a **generic method** declares it on the method (`<T> T first(List<T>)`), and the compiler infers `T` on every call.
+Generics **parameterize types** so the compiler checks them: no manual casts, and `ClassCastException` moves from runtime to **compile time**. A **generic class** declares the type at class level (`Box<T>`); a **generic method** declares its own, and the compiler infers `T` on every call.
+
+```mermaid
+flowchart TD
+  R["Raw List holds Object"] -->|"get, then manual cast"| E["ClassCastException<br/>at runtime"]
+  G["List of String"] -->|"add(42)"| C["Compile error<br/>caught early"]
+  G -->|"get"| S["Returns String<br/>no cast"]
+```
+
+**3 points to say:**
+
+1. Generics give **compile-time type safety**, remove manual casts and let code work for many types; the bytecode is nearly identical, so it is not faster.
+2. The type is **object state** → generic class (`Repository<T, ID>`); it matters for **one call** only → generic method (`List.of`).
+3. Type parameters accept **reference types only** (no `int`); `var` + `<>` becomes `ArrayList<Object>`, so spell the type out.
 
 ## 1. What was it like before generics?
 
@@ -59,13 +72,6 @@ The diamond can only infer when there is a **target type**.
 - Type parameters accept **reference types only**: `T` can't be `int`.
 - `<T> void print(T[] arr)` won't take an `int[]`; use `Integer[]` or a separate overload.
 - Public APIs should take `List<T>` / `Collection<? extends T>` rather than arrays: arrays are covariant and not type-safe.
-
-## Summary
-
-- Generics = compile-time type safety, no manual casts.
-- Type is object state → class; only for one call → method.
-- `var` + `<>` gives `Object`; spell out the type.
-- Reference types only; prefer `List<T>` over arrays.
 
 ## Follow-up questions
 

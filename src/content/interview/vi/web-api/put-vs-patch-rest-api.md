@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, jpa-enti
 
 ## Trả lời ngắn
 
-**PUT** gửi **toàn bộ biểu diễn mới** và thay thế tài nguyên: field không gửi coi như bị xoá hoặc về mặc định; PUT **idempotent**. **PATCH** chỉ gửi **phần cần đổi**. Với DTO, PUT dùng DTO đầy đủ, validation `@NotNull` chặt; PATCH phải phân biệt **"không gửi field"** với **"gửi `null` để xoá"**, nên thường dùng JSON Merge Patch hoặc wrapper như `JsonNullable`.
+**PUT** gửi **toàn bộ biểu diễn mới** và thay thế tài nguyên: field không gửi coi như bị xoá hoặc về mặc định. **PATCH** chỉ gửi **phần cần đổi**, nên phải phân biệt **"không gửi"** với **"gửi `null` để xoá"**.
+
+```mermaid
+flowchart TD
+  R["user: name, phone, email"] -->|"PUT name + phone"| P["email mất<br/>hoặc về mặc định"]
+  R -->|"PATCH"| M{"field phone?"}
+  M -->|"có giá trị"| U["cập nhật phone"]
+  M -->|"gửi null"| X["xoá phone"]
+  M -->|"không gửi"| K["giữ nguyên"]
+```
+
+**3 ý phải nói:**
+
+1. **PUT** thay toàn bộ và **idempotent**: DTO đầy đủ, validation `@NotNull` chặt.
+2. **PATCH** sửa một phần; phân biệt vắng mặt với `null` bằng **JSON Merge Patch** hoặc **`JsonNullable`**.
+3. Sửa đồng thời thì dùng **`If-Match`/version** để chống ghi đè.
 
 ## 1. PUT thay thế nghĩa là gì?
 
@@ -44,13 +59,6 @@ Validation cũng khác: field PATCH không thể `@NotNull`, nhưng **nếu có 
 ## 4. Sửa đồng thời thì sao?
 
 Cả hai nên dùng **`ETag`/`If-Match`** hoặc `@Version` để tránh lost update khi hai người sửa cùng lúc.
-
-## Tóm tắt
-
-- PUT thay toàn bộ, idempotent; PATCH sửa một phần.
-- PUT: DTO đầy đủ, validation chặt.
-- PATCH: phân biệt vắng mặt và `null` (Merge Patch, `JsonNullable`).
-- Dùng `If-Match`/version chống ghi đè.
 
 ## Câu hỏi nối tiếp
 

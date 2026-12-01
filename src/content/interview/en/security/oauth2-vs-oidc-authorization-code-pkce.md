@@ -11,7 +11,24 @@ related: [sso-logout-account-linking, resource-server-jwt-validation-checklist, 
 
 ## Short answer
 
-**OAuth 2.0** is a **delegation** protocol: it issues access tokens so a client can call APIs on the user's behalf, **without saying who the user is**. **OpenID Connect** is an **authentication** layer on top: it adds the `openid` scope, an **ID token** (a JWT with `sub`, `iss`, `aud`, `nonce`) and a `userinfo` endpoint. **PKCE** stops an attacker who **intercepts the authorization code from exchanging it for tokens**, by making the client prove it started the flow.
+**OAuth 2.0** is **delegation**: it issues an **access token** to call APIs and says nothing about who the user is. **OpenID Connect** adds an **authentication** layer: the `openid` scope and an **ID token**. **PKCE** makes an **intercepted authorization code useless**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant I as IdP
+  C->>I: /authorize + code_challenge, state
+  I-->>C: redirect with code, state
+  C->>I: /token + code + code_verifier
+  I->>I: SHA256 verifier matches challenge?
+  I-->>C: access token, ID token
+```
+
+**3 points to say:**
+
+1. **OAuth 2.0 → access token** (which APIs the app may call); **OIDC → ID token** (who is logged in, with `sub`, `iss`, `aud`, `nonce`).
+2. **PKCE**: `code_challenge = BASE64URL(SHA256(code_verifier))`; a code leaked via a custom scheme, logs or Referer is **useless without the verifier**.
+3. **`state` stops CSRF** on the callback, **`nonce` stops ID token replay**; the implicit and password grants **are gone**.
 
 ## 1. How does authorization code + PKCE work?
 
@@ -53,13 +70,6 @@ OAuth 2.1 (still an IETF draft) requires PKCE for every client. **RFC 9700** (Ja
 | Resource server | The API holding the data, checks access tokens | Backend API |
 
 The `client_secret` lives only on a backend (confidential client); SPAs and mobile apps can't keep a secret, so they rely on PKCE.
-
-## Summary
-
-- OAuth 2.0: delegation, access tokens.
-- OIDC: authentication, ID tokens.
-- PKCE: an intercepted code is useless.
-- `state` against CSRF, `nonce` against ID token replay.
 
 ## Follow-up questions
 

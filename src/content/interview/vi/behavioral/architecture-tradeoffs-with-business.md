@@ -11,7 +11,22 @@ related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-c
 
 ## Trả lời ngắn
 
-**Đồng ý được, nhưng phải đổi ít nhất một thứ khác**: phạm vi, mục tiêu chất lượng tạm thời, hoặc nguồn lực (thêm người thường không nhanh hơn trong ngắn hạn). Đưa **các phương án có hệ quả rõ ràng**, nói rõ **thứ không được cắt** (bảo mật, không mất tiền/dữ liệu của khách), và **ghi nợ kỹ thuật có chủ đích kèm kế hoạch trả**. Với business, nói kiến trúc bằng **ngôn ngữ của họ**: rủi ro, chi phí thay đổi, tốc độ ra tính năng sau này.
+Ra sớm hơn **được, nhưng phải đổi một thứ khác**: phạm vi, chất lượng tạm thời hoặc nguồn lực. Đưa **phương án có hệ quả rõ**, giữ **thứ không được cắt**, và nói kiến trúc bằng **ngôn ngữ business**: rủi ro, chi phí thay đổi, tốc độ ra tính năng sau này.
+
+```mermaid
+flowchart TD
+  Y["PM muốn ra sớm 1 tháng"] --> S["Cắt phạm vi từ dưới lên"]
+  S --> Q["Giảm chất lượng có kiểm soát"]
+  Q --> N["Giữ: bảo mật, tiền, dữ liệu"]
+  N --> D["Ghi nợ kỹ thuật, có hạn"]
+  D --> P["PM chọn phương án"]
+```
+
+**3 ý phải nói:**
+
+1. Ra sớm = **đổi phạm vi, chất lượng tạm thời hoặc nguồn lực**; đưa lựa chọn và rủi ro để **PM quyết**, không âm thầm cắt test.
+2. Có danh sách **không được cắt**: bảo mật, tiền và dữ liệu của khách.
+3. **Nợ kỹ thuật có chủ đích**, có mốc trả ("trước khi vượt 1.000 đơn/ngày"); nói kiến trúc bằng **rủi ro và chi phí thay đổi**.
 
 ## 1. Phản hồi yêu cầu ra sớm theo các bước nào?
 
@@ -34,12 +49,6 @@ Lợi ích của kiến trúc là **thứ không xảy ra** (sự cố, viết l
 ## 4. Kiến trúc sư trong team hiện đại làm gì?
 
 Không phải người vẽ sơ đồ rồi giao xuống, mà là người làm rõ driver, đưa phương án và trade-off, ghi quyết định (ADR), viết code ở phần rủi ro nhất, dựng guardrail tự động, và giúp team tự quyết định tốt.
-
-## Tóm tắt
-
-- Ra sớm = đổi phạm vi, chất lượng tạm thời hoặc nguồn lực.
-- Có danh sách thứ không được cắt: bảo mật, tiền, dữ liệu.
-- Nợ kỹ thuật có chủ đích, có thời hạn trả.
 
 ## Câu hỏi nối tiếp
 

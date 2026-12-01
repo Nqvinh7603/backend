@@ -11,7 +11,21 @@ related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]
 
 ## Short answer
 
-**`SELECT ... FOR UPDATE SKIP LOCKED`** locks matching rows but **skips rows already locked by another transaction** instead of waiting. That lets **many workers** take work from one table without stepping on each other: job queues, outbox relays, auto-assigning free seats. Available in PostgreSQL 9.5+ and MySQL 8.0+.
+**`SELECT ... FOR UPDATE SKIP LOCKED`** locks matching rows but **skips rows already locked** instead of waiting, so **many workers** can pull work from one table without stepping on each other. Available in PostgreSQL 9.5+ and MySQL 8.0+.
+
+```mermaid
+flowchart TD
+  J["Job table, PENDING"] --> W1["Worker 1: FOR UPDATE<br/>SKIP LOCKED LIMIT 10"]
+  J --> W2["Worker 2: same query"]
+  W1 -->|"locks first 10 jobs"| A["Processes jobs 1–10"]
+  W2 -->|"skips locked rows"| B["Processes jobs 11–20"]
+```
+
+**3 points to say:**
+
+1. Fits **job queues, outbox relays, assigning free seats**: other workers take other work instead of waiting.
+2. The result is **deliberately incomplete**: never use it to count or check "is there room"; it needs an **index** matching `WHERE` + `ORDER BY`, and it is not strict FIFO.
+3. Long jobs: **claim the work and commit at once** (`PROCESSING`, `locked_until`), process outside the transaction; to fail immediately instead, use **`NOWAIT`**.
 
 ## 1. How does a worker take work?
 
@@ -46,13 +60,6 @@ Claim the work and **commit at once**, then process outside the transaction:
 ## 4. How does `NOWAIT` differ?
 
 `NOWAIT` **errors immediately** if the row is locked; good for failing fast to a user. `SKIP LOCKED` silently skips.
-
-## Summary
-
-- `SKIP LOCKED`: lock free rows, skip locked ones.
-- Fits job queues, outboxes, seat assignment.
-- Never for counting or existence checks.
-- Long jobs: claim, commit, process outside the transaction.
 
 ## Follow-up questions
 

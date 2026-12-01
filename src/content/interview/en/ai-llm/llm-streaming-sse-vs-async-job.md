@@ -11,7 +11,21 @@ related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]
 
 ## Short answer
 
-**Stream over Server-Sent Events** when the user **reads the text as it arrives** and the whole call finishes in **under about 30 s** (chat). Use **an async job** (return `202` with an id, the client polls or gets a webhook) when the task is **longer**, when you need **the complete result** before using it (JSON), or for **batch processing**. **Synchronous without streaming** fits only short outputs.
+**Stream over SSE** when the user **reads the text as it arrives** and the whole call finishes in **under about 30 s**; use an **async job** when the task is long, needs **the complete result** (JSON) or is **batch work**. Short output: a plain **synchronous** call.
+
+```mermaid
+flowchart TD
+  Q["Short output?"] -->|"yes"| S["Synchronous call"]
+  Q -->|"no"| R["Read progressively,<br/>under ~30 s?"]
+  R -->|"yes"| E["Stream via SSE"]
+  R -->|"no: JSON, batch"| J["Async job:<br/>202 + poll, webhook"]
+```
+
+**3 points to say:**
+
+1. **Streaming doesn't cut total time**, it only gets **the first words out early**; retrying mid-way is hard once half a sentence is sent.
+2. Streaming traps: **errors arrive after HTTP 200**, you need a **timeout between chunks**, and Nginx needs `proxy_buffering off`.
+3. **Collect chunks on the server**, save history when the stream ends **or is cut**, and mark its status.
 
 ## 1. How do the three compare?
 
@@ -34,13 +48,6 @@ related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]
 
 - **Accumulate chunks on the server**.
 - Write when the stream **ends or is cut**, marking the status (complete / interrupted).
-
-## Summary
-
-- Chat under 30 s: SSE.
-- Long, needs complete JSON, batch: async job (202 + poll/webhook).
-- Short: synchronous.
-- Streaming: errors after 200, inter-chunk timeouts, no proxy buffering.
 
 ## Follow-up questions
 

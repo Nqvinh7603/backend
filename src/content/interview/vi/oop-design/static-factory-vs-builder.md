@@ -11,7 +11,22 @@ related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, jav
 
 ## Trả lời ngắn
 
-**Static factory method** (`Money.of(...)`, `List.of(...)`) thay constructor khi cần **tên có nghĩa**, muốn **trả object có sẵn** (cache) hoặc **trả subtype ẩn**. **Builder** dùng khi object có **nhiều tham số, nhất là tham số tuỳ chọn**: tránh telescoping constructor khó đọc và tránh kiểu JavaBeans (setter) làm object **ở trạng thái dở dang** và không bất biến được.
+**Static factory method** (`Money.of(...)`, `List.of(...)`) thay constructor khi cần **tên có nghĩa**, **trả object có sẵn** hoặc **subtype ẩn**. **Builder** dùng khi có **nhiều tham số, nhất là tham số tuỳ chọn**.
+
+```mermaid
+flowchart TD
+  Q["Cần tạo object"] --> P["Nhiều tham số<br/>tuỳ chọn?"]
+  P -->|"Có"| B["Builder, validate trong build"]
+  P -->|"Không"| N["Cần tên, cache,<br/>subtype ẩn?"]
+  N -->|"Có"| F["Static factory"]
+  N -->|"Không"| C["Constructor"]
+```
+
+**3 ý phải nói:**
+
+1. **Static factory**: **tên có nghĩa**, trả object **cache**, trả **subtype ẩn**.
+2. **Builder**: object **bất biến**, validate trong `build()`; tránh **telescoping constructor** và setter kiểu JavaBeans (object dở dang).
+3. **Không tự pool object nhẹ**; chỉ pool tài nguyên đắt.
 
 ## 1. Static factory hơn constructor ở đâu?
 
@@ -49,13 +64,6 @@ Thường **không**.
 - **Dùng lại object bất biến** thì có: `Pattern` compile một lần làm `static final`, tránh autoboxing trong vòng lặp nóng.
 - **Object nhẹ**: GC thế hệ trẻ hiện đại cấp phát/thu hồi rất rẻ; pool làm code phức tạp, dễ rò và tranh chấp.
 - **Pool chỉ đáng** với tài nguyên đắt thật sự: connection DB (HikariCP), thread.
-
-## Tóm tắt
-
-- Static factory: tên có nghĩa, cache, trả subtype.
-- Builder: nhiều tham số tuỳ chọn, object bất biến, validate trong `build()`.
-- Tránh telescoping constructor và JavaBeans setter.
-- Không pool object nhẹ; chỉ pool tài nguyên đắt.
 
 ## Câu hỏi nối tiếp
 

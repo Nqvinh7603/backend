@@ -11,7 +11,23 @@ related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions,
 
 ## Trả lời ngắn
 
-Exception **không bay về thread gọi**. `execute()` làm chết worker và đi tới `UncaughtExceptionHandler`; `submit()` **giấu lỗi trong `Future`**, không ai gọi `get()` là mất dấu; `@Async` trả `void` thì Spring chuyển cho `AsyncUncaughtExceptionHandler`, trả `CompletableFuture` thì lỗi nằm trong future.
+Exception **không bay về thread gọi**: nó chỉ sống trong stack của worker ném nó. Nó đi đâu phụ thuộc vào **cách bạn chạy task**.
+
+```mermaid
+flowchart TD
+  T["Task ném exception"] --> X["execute"]
+  T --> S["submit"]
+  T --> A["@Async void"]
+  X --> U["Worker chết<br/>UncaughtExceptionHandler"]
+  S --> F["Giấu trong Future<br/>chỉ thấy khi get"]
+  A --> H["AsyncUncaughtExceptionHandler"]
+```
+
+**3 ý phải nói:**
+
+1. `execute()` làm **worker chết** và gọi **`UncaughtExceptionHandler`**: mặc định in ra `System.err`, có thể không vào log.
+2. `submit()` **giấu lỗi trong `Future`**: không ai gọi `get()` là mất dấu; `CompletableFuture` cần `exceptionally`/`handle` ở cuối chuỗi.
+3. `@Async void` cần **`AsyncUncaughtExceptionHandler`**; task định kỳ phải tự **`try/catch`**, nếu không lịch chạy **dừng hẳn**.
 
 ## 1. Vì sao lỗi không về thread gọi?
 
@@ -47,14 +63,6 @@ Spring: cài `AsyncConfigurer.getAsyncUncaughtExceptionHandler()` để ghi log 
 - **Self-invocation** (tự gọi trong cùng class): `@Async` không qua proxy, chạy đồng bộ, lỗi ném thẳng về caller.
 - **Context mất**: transaction, `SecurityContext`, MDC không tự sang thread mới; log mất correlation ID nếu thiếu `TaskDecorator`.
 - **`scheduleAtFixedRate`**: một lần chạy ném exception thì **các lần sau bị huỷ âm thầm**. Luôn bọc thân task bằng `try/catch`.
-
-## Tóm tắt
-
-- Exception chỉ sống trong stack của thread ném nó.
-- `execute()` → `UncaughtExceptionHandler`; `submit()` → giấu trong `Future`.
-- `CompletableFuture` cần `exceptionally`/`handle` ở cuối chuỗi.
-- `@Async void` cần `AsyncUncaughtExceptionHandler`.
-- Task định kỳ phải tự `try/catch`, nếu không lịch chạy dừng hẳn.
 
 ## Câu hỏi nối tiếp
 

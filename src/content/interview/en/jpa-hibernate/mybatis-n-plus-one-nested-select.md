@@ -11,7 +11,21 @@ related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
 
 ## Short answer
 
-MyBatis hits N+1 when a `<collection>` or `<association>` uses a **nested select** (the `select="..."` attribute): after fetching N users, MyBatis runs **one more query per user**. Fix it with a **nested result** (one JOIN, a `resultMap` that merges rows), or **two queries with `IN`** merged in Java. But a JOIN on a collection **breaks pagination**, so paginated lists usually use the two-query approach.
+MyBatis gets N+1 when a `<collection>`/`<association>` uses a **nested select** (`select="..."`): after loading N users it runs **one more query per user**. Fix it with a **nested result** (one JOIN query) or **two queries with `IN`**; for paginated lists use the two-query approach.
+
+```mermaid
+flowchart TD
+  Q{"What are you loading?"} -->|"one record"| NS["nested select: fine"]
+  Q -->|"list, no paging"| NR["nested result<br/>one JOIN query"]
+  Q -->|"paginated list"| TW["query 1: parents LIMIT<br/>query 2: children WHERE IN"]
+  TW --> G["stitch in Java"]
+```
+
+**3 points to say:**
+
+1. N+1 comes from **`select=` nested in a `resultMap`** when loading a list; it's about how the mapping is written, **not about having an ORM**.
+2. **JOIN + nested result**: one query, but parent data repeats and you **can't `LIMIT` by parent**.
+3. Paginated lists: **two queries**, children fetched with `IN`; nested select is only fine for **a single record** or rarely read relations.
 
 ## 1. What does N+1 look like?
 
@@ -48,13 +62,6 @@ Then `groupingBy(Order::getUserId)` in Java: always **2 queries**, however many 
 
 - **A single-record detail page**: 1 + 1 queries, acceptable.
 - **Rarely read relationships**, with lazy loading (`fetchType="lazy"`): runs only when the getter is called. Lazy loading needs a proxy, and the session must still be open when accessed.
-
-## Summary
-
-- N+1 in MyBatis comes from a nested `select=` in a `resultMap` when loading lists.
-- JOIN + nested result: one query, but no paging by parent.
-- Paginated lists: two queries, children fetched with `IN`.
-- Nested selects are only fine for one record or rarely read relationships.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-messag
 
 ## Trả lời ngắn
 
-`send()` là **bất đồng bộ**: nó serialize, chọn partition, đặt record vào **buffer theo partition** (RecordAccumulator) rồi **trả `Future` ngay**; một **sender thread nền** gom batch và gửi tới leader. Batch được gửi khi **đầy `batch.size`** hoặc **chờ quá `linger.ms`**. Producer tối thiểu cần `bootstrap.servers`, `key.serializer`, `value.serializer`. `send()` **có thể chặn** tối đa `max.block.ms` (mặc định 60 giây) khi chờ metadata hoặc buffer đầy.
+`send()` **bất đồng bộ**: serialize, chọn partition, bỏ record vào **buffer theo partition** (RecordAccumulator) rồi **trả `Future` ngay**; một **sender thread nền** gửi batch khi **đầy `batch.size`** hoặc **hết `linger.ms`**.
+
+```mermaid
+flowchart TD
+  S["send record"] --> Z["Serialize, chọn partition"]
+  Z --> A["RecordAccumulator: batch theo partition"]
+  S -->|"trả ngay"| F["Future hoặc callback"]
+  A -->|"đầy batch.size hoặc hết linger.ms"| T["Sender thread nền"]
+  T --> L["Leader của partition"]
+```
+
+**3 ý phải nói:**
+
+1. `send()` bất đồng bộ nhưng **vẫn chặn tới `max.block.ms`** (mặc định 60 giây) khi chờ metadata hoặc buffer đầy.
+2. **Linger + batch lớn + nén** = throughput cao, đổi lấy vài ms latency.
+3. Cluster lỗi: giảm `max.block.ms`, dùng **outbox**; message lớn (50 MB): **claim-check**, lưu file ngoài, gửi tham chiếu.
 
 ## 1. Gọi `send()` đúng cách?
 
@@ -43,14 +58,6 @@ Thread HTTP bị chặn khi không lấy được metadata hoặc `buffer.memory
 ## 4. Gửi file 50 MB qua Kafka được không?
 
 Mặc định giới hạn khoảng **1 MB** (`max.request.size`, `message.max.bytes`). Đừng tăng lên hàng chục MB; dùng **claim-check**: upload file lên S3, gửi event chứa đường dẫn và checksum.
-
-## Tóm tắt
-
-- `send()` bất đồng bộ: vào buffer, sender thread gửi.
-- Batch gửi khi đầy `batch.size` hoặc hết `linger.ms`.
-- Linger + batch lớn + nén = throughput cao.
-- `send()` vẫn chặn được: giảm `max.block.ms`, dùng outbox.
-- Message lớn: claim-check.
 
 ## Câu hỏi nối tiếp
 

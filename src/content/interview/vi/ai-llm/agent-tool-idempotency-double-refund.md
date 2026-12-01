@@ -11,7 +11,21 @@ related: [function-calling-who-executes-tools, agent-tool-authorization-least-pr
 
 ## Trả lời ngắn
 
-Hai thay đổi. **Một**: tool **không chuyển tiền** mà chỉ **tạo đề xuất hoàn tiền**; khách bấm xác nhận qua endpoint REST thường có `Idempotency-Key`, agent **không bao giờ cầm được** endpoint đó. **Hai**: tool **idempotent theo khoá nghiệp vụ** (unique index một đề xuất `PENDING` mỗi đơn), gọi lại trả đề xuất cũ. **`tool_call_id` không dùng làm khoá được** vì model sinh mới mỗi lần hội thoại được gửi lại.
+Tool **không chuyển tiền**, chỉ **tạo đề xuất hoàn tiền**; tiền chỉ đi khi **khách bấm xác nhận**. Tool **idempotent theo khoá nghiệp vụ**, nên model gọi lặp vẫn chỉ ra một đề xuất.
+
+```mermaid
+flowchart TD
+  M["Model gọi refund 2 lần"] --> T["Tool tạo đề xuất"]
+  T -->|"unique: 1 PENDING/đơn"| P["Trả đề xuất cũ"]
+  P --> K["Khách bấm xác nhận"]
+  K -->|"REST + Idempotency-Key"| R["Chuyển tiền 1 lần"]
+```
+
+**3 ý phải nói:**
+
+1. **Tách đề xuất khỏi thực thi**: endpoint chuyển tiền là REST thường có `Idempotency-Key`, agent **không bao giờ cầm được**.
+2. Khoá là **nghiệp vụ** (unique index một đề xuất `PENDING` mỗi đơn); **`tool_call_id` không dùng được** vì model sinh id mới mỗi lần gửi lại.
+3. Thêm **giới hạn lượt gọi**, **hạn mức tiền**, **audit** đầy đủ; at-least-once là mặc định, idempotent là việc của bên nhận.
 
 ## 1. Vì sao tool bị gọi lặp?
 
@@ -41,13 +55,6 @@ Tool làm `INSERT ... ON CONFLICT DO NOTHING` rồi `SELECT` đề xuất đang 
 - **Hạ giới hạn lượt gọi** cho tool này xuống vài lần; mặc định **40 lượt mỗi tool** của Spring AI là quá nhiều cho tool có tác dụng phụ.
 - **Audit** mỗi lần gọi: `user_id`, tool, tham số đã kiểm, kết quả, `gen_ai.response.id`.
 - **Hạn mức tổng tiền mỗi giờ** của cả hệ thống; vượt thì chuyển người.
-
-## Tóm tắt
-
-- Tool chỉ đề xuất; tiền chỉ đi khi người xác nhận.
-- Idempotent theo khoá nghiệp vụ, không theo `tool_call_id`.
-- Giới hạn lượt gọi, hạn mức tiền, audit đầy đủ.
-- At-least-once là mặc định; idempotent là trách nhiệm bên nhận.
 
 ## Câu hỏi nối tiếp
 

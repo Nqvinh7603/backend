@@ -11,7 +11,21 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appo
 
 ## Trả lời ngắn
 
-Quy ước cốt lõi: **lưu và truyền thời điểm bằng UTC** (`Instant`, cột `timestamptz`, ISO-8601 có `Z`), **chỉ đổi sang giờ địa phương ở rìa hiển thị**. Khái niệm lịch (ngày check-in, ngày sinh) dùng **`LocalDate` kèm `ZoneId` có chủ đích**. Không dựa vào timezone mặc định của JVM, và **inject `Clock`** thay vì gọi `Instant.now()` trực tiếp.
+**Lưu và truyền thời điểm bằng UTC** (`Instant`, `timestamptz`, ISO-8601 có `Z`), **chỉ đổi sang giờ địa phương ở rìa hiển thị**. Ngày lịch dùng **`LocalDate` kèm `ZoneId` có chủ đích**; không dựa vào timezone mặc định của JVM và **inject `Clock`**.
+
+```mermaid
+flowchart TD
+  A["API, event: ISO-8601 có Z"] --> S["Code: Instant + Clock inject"]
+  S --> D["DB: timestamptz, UTC"]
+  S -->|"ngày lịch"| L["LocalDate + ZoneId chủ thể"]
+  S -->|"rìa hiển thị"| V["Đổi sang giờ địa phương"]
+```
+
+**3 ý phải nói:**
+
+1. **Thời điểm UTC từ đầu tới cuối**: `Instant` trong code, `timestamptz` trong DB, ISO-8601 có `Z` trong API/event; **đổi zone ở rìa hiển thị**.
+2. Ngày lịch dùng **`LocalDate` + `ZoneId` của đúng chủ thể** (khách sạn, cửa hàng); **không dùng `ZoneId.systemDefault()`** cho logic nghiệp vụ.
+3. **Inject `Clock`** (`Clock.systemUTC()`), test bằng `Clock.fixed`; **tzdata** của JDK, OS, DB cập nhật định kỳ.
 
 ## 1. Bộ quy ước gồm những gì?
 
@@ -46,13 +60,6 @@ assertTrue(new TokenService(clock).expired(token));
 ```
 
 Spring: khai báo bean `Clock.systemUTC()`; test thay bằng `Clock.fixed` hoặc một mutable clock tự viết để "tua" thời gian.
-
-## Tóm tắt
-
-- Thời điểm: UTC từ đầu tới cuối; đổi zone ở rìa hiển thị.
-- Ngày lịch: `LocalDate` + `ZoneId` của đúng chủ thể.
-- Không dựa vào timezone mặc định của JVM.
-- Inject `Clock` để test được.
 
 ## Câu hỏi nối tiếp
 

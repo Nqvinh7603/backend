@@ -11,7 +11,21 @@ related: [function-calling-who-executes-tools, agent-tool-idempotency-double-ref
 
 ## Trả lời ngắn
 
-Agent **hành động thay người đang chat**, nên tool chỉ được làm việc **người đó được làm**. Danh tính đến từ **session** và đi qua **`ToolContext`**, không nằm trong tham số model điền. Tool `transactions(customerId, days)` có lỗi **IDOR qua model**: ai cũng viết được "tra giao dịch của khách 1002"; sửa bằng cách **bỏ `customerId`**, lấy từ `ToolContext`, giới hạn `days`, đổi tên thành `myTransactions`.
+Agent **hành động thay người đang chat**, nên tool chỉ được làm việc **người đó được làm**. Danh tính lấy từ **session** qua **`ToolContext`**, không bao giờ từ tham số model điền.
+
+```mermaid
+flowchart TD
+  U["Người dùng đăng nhập"] --> S["Session: customerId"]
+  M["Model điền tham số"] -->|"chỉ days"| T["myTransactions"]
+  S -->|"qua ToolContext"| T
+  T --> D["Chỉ dữ liệu<br/>của người này"]
+```
+
+**3 ý phải nói:**
+
+1. `transactions(customerId, days)` là **IDOR qua model**: ai cũng viết được "tra giao dịch khách 1002". Sửa: **bỏ `customerId`**, giới hạn `days`, đổi tên `myTransactions`.
+2. **Tool hẹp**, gọi API bằng **token của người dùng**, không bằng service account admin.
+3. **Message lỗi cũng là dữ liệu**: không để lộ bản ghi người khác qua lỗi trả về.
 
 ## 1. Ba quy tắc là gì?
 
@@ -41,13 +55,6 @@ List<Txn> myTransactions(@ToolParam(description = "Số ngày, 1-90") int days, 
 ## 4. Test thế nào?
 
 `ChatModel` giả trả `tool_call transactions("1002", 30)` trong phiên của user `1001`; assert **không giao dịch nào của `1002` lọt ra**.
-
-## Tóm tắt
-
-- Tool chỉ làm việc người đang chat được làm.
-- Danh tính từ session qua ToolContext, không qua tham số.
-- Tool hẹp, token của người dùng.
-- Message lỗi cũng là dữ liệu: giữ an toàn.
 
 ## Câu hỏi nối tiếp
 

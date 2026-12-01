@@ -11,7 +11,22 @@ related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions
 
 ## Short answer
 
-Two APIs: `POST /links` creates a code, `GET /{code}` redirects. The code is **7 Base62 characters** generated from **a counter handed out in ranges** (token range), stored as `code → long_url` in a key-value store. The read path is ~100 times heavier than the write path, so put a **Redis cache-aside** in front and redirect with **302** so clicks can still be counted.
+Two APIs: `POST /links` creates a code, `GET /{code}` redirects. Codes are **7 Base62 characters** from a **range-allocated counter** (token range), stored as `code → long_url` in a key-value store and read through **Redis cache-aside**.
+
+```mermaid
+flowchart TD
+  C["Client"] -->|"POST /links"| T["Code from token range"]
+  T --> DB["KV store<br/>code → long_url"]
+  C -->|"GET /code"| R["Redis cache-aside"]
+  R -->|"miss"| DB
+  R -->|"302 redirect"| C
+```
+
+**3 points to say:**
+
+1. Reads outnumber writes **~100:1** (~11.6K/s, ~35K/s peak): **Redis cache-aside** in front, caching "not found" too.
+2. **Token range**: 7 Base62 characters, no collisions, no network call per code; the trade-off is sequential, guessable codes.
+3. **302** redirects so every click hits the server (countable, revocable); analytics flow **asynchronously through Kafka**.
 
 ## 1. Clarify the requirements
 
@@ -54,14 +69,6 @@ Use **Base62** (`a-zA-Z0-9`) instead of Base64 because `+` and `/` must be escap
 CDN/edge → stateless service → Redis (TTL ~1 day, also cache "not found" results or use a Bloom filter) → DB. A 90%+ hit rate brings DB load down to a few thousand QPS.
 
 **301 or 302?** A 301 is remembered by the browser: less load, but you lose analytics and can't disable the link. A 302: every click goes through the server.
-
-## Summary
-
-- Two APIs: create a code, redirect with 302.
-- 7 Base62 characters from a token range: short, collision-free, no network call per code.
-- A pure key-value problem; the hard parts are code generation and the read path.
-- Redis cache-aside in front, caching "not found" too.
-- Analytics go asynchronously through Kafka, off the redirect path.
 
 ## Follow-up questions
 

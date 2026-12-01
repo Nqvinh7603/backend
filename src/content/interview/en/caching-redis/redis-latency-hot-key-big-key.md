@@ -11,7 +11,22 @@ related: [why-redis-single-threaded-fast, multi-level-cache-local-redis, redis-c
 
 ## Short answer
 
-Redis executes commands **on one thread**, so **anything that holds the thread** raises p99 for **every client**: O(N) commands like `KEYS *`, `HGETALL` on a big key, `DEL` of a key with millions of elements, fork during BGSAVE, swapping. A **hot key** piles load onto **one node**, so adding nodes doesn't help. The fixes: ban O(N) commands, split big keys, delete with `UNLINK`, and absorb hot keys with a local cache or key replication.
+Redis runs commands **on one thread**, so **anything that holds the thread** (O(N) commands, big keys, fork, swap) raises p99 for **every client**. A **hot key** piles load onto **one node**, so adding nodes doesn't help.
+
+```mermaid
+flowchart TD
+  T["p99 up, client timeouts"] --> S["SLOWLOG, LATENCY DOCTOR"]
+  S -->|"O(N) command, big key"| K["SCAN, UNLINK, split buckets"]
+  T -->|"one node overloaded"| H["Hot key: L1, replicate key"]
+  S --> I["INFO: memory, fork, CPU"]
+  I --> N["Network, swap, THP"]
+```
+
+**3 points to say:**
+
+1. **Replace `KEYS` with `SCAN`**, block dangerous commands with ACL or `rename-command`; find the culprit with `SLOWLOG GET`.
+2. **Big keys**: split into buckets, delete with **`UNLINK`**, read in parts with `HSCAN`.
+3. A **hot key** lives on one slot, one node, one core: an **L1 local cache** for a few seconds, **replicate the key**, read from replicas.
 
 ## 1. What are slow commands and where do you find them?
 
@@ -46,14 +61,6 @@ Find hot keys with `redis-cli --hotkeys` (needs an LFU policy) or client-side st
 - **Swap**: set `maxmemory` below RAM, disable swap.
 - **Transparent Huge Pages** make fork slow.
 - **AOF fsync** on slow disks; **noisy neighbours** on VMs.
-
-## Summary
-
-- One thread: a slow command slows everyone.
-- Replace `KEYS` with `SCAN`; block dangerous commands.
-- Big keys: buckets, `UNLINK`, partial reads.
-- Hot keys: L1 local cache, key replicas, replica reads.
-- Investigate: client timeouts → `SLOWLOG` → `INFO` (memory, fork, CPU) → network.
 
 ## Follow-up questions
 

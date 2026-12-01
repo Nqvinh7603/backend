@@ -11,7 +11,22 @@ related: [tomcat-threads-connections-limits, io-models-blocking-epoll-virtual-th
 
 ## Short answer
 
-A **file descriptor** (fd) is an integer the kernel gives a process to refer to an open resource: **a file, socket, pipe, or epoll instance**. "Too many open files" (`EMFILE`) means the process **hit its `ulimit -n`** (often 1024 by default, usually 1,048,576 in containers). The cause is genuinely high load, or more often **a leak: opened but never closed**.
+A **file descriptor** (fd) is an integer the kernel gives a process to refer to an open **file, socket, pipe, or epoll instance**. "Too many open files" (`EMFILE`) means the process **hit `ulimit -n`**; real high load happens, but more often it's a **leak: opened and never closed**.
+
+```mermaid
+flowchart TD
+  A["Too many open files"] --> L["Compare fd count to limit<br/>/proc/pid/limits"]
+  L --> T["lsof by type<br/>file, socket, pipe"]
+  T -->|"socket"| S["ss: many CLOSE_WAIT<br/>means not closed"]
+  T -->|"file"| F["Find missing<br/>try-with-resources"]
+  L --> M["Metric over time<br/>steady climb is a leak"]
+```
+
+**3 points to say:**
+
+1. **fd** = a handle to a file, socket, pipe, epoll; `EMFILE` = hitting **`ulimit -n`** (often 1024 by default, containers often 1,048,576).
+2. **`lsof`** classifies fds, **`ss`** shows socket states; lots of **`CLOSE_WAIT`** means our side forgot to close.
+3. **Raising `ulimit`** only hides the symptom; fix the root by **closing resources** (try-with-resources) and limiting connections.
 
 ## 1. What uses fds?
 
@@ -46,13 +61,6 @@ try (Stream<String> lines = Files.lines(path)) {   // Files.lines holds an fd un
 No. A TCP connection is identified by **a 4-tuple** (src IP, src port, dst IP, dst port); the server uses one port, and each distinct client is a distinct connection. The real limits are fds, RAM for socket buffers, and `somaxconn`.
 
 The 65,535 source-port limit applies **on the client side**, when opening many connections to **the same destination** (a service calling the same DB/proxy).
-
-## Summary
-
-- fd = a handle to a file, socket, pipe, epoll.
-- `EMFILE` = hit `ulimit -n`; usually a leak.
-- `lsof` to classify, `ss` for socket states; lots of `CLOSE_WAIT` means we forgot to close.
-- Raising `ulimit` only hides the symptom.
 
 ## Follow-up questions
 

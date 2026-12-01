@@ -11,7 +11,20 @@ related: [postgresql-index-types-gin-gist-brin, add-index-on-large-production-ta
 
 ## Trả lời ngắn
 
-**Partition** chia một bảng logic thành nhiều bảng vật lý theo khoá (range, list, hash). Đáng dùng khi bảng **rất lớn** (hàng trăm GB, hàng trăm triệu dòng), **hầu hết truy vấn lọc theo khoá partition**, và cần **xoá/lưu trữ dữ liệu cũ theo khối**. Rủi ro chính: truy vấn **thiếu khoá partition quét mọi partition**, **unique/PK phải chứa khoá partition**, và việc tạo partition mới phải **tự động hoá**.
+**Partition** chia một bảng logic thành nhiều bảng vật lý theo khoá; đáng dùng khi bảng **rất lớn**, truy vấn **lọc theo khoá partition**, và cần **xoá dữ liệu cũ theo khối**.
+
+```mermaid
+flowchart TD
+  Q["SELECT trên orders<br/>partition theo created_at"] --> K{"WHERE có<br/>created_at?"}
+  K -->|"có"| P["Pruning: chỉ đọc<br/>vài partition"]
+  K -->|"không, chỉ id"| A["Quét mọi partition"]
+```
+
+**3 ý phải nói:**
+
+1. Truy vấn **thiếu khoá partition** quét mọi partition, có thể chậm hơn bảng thường.
+2. **Unique/PK phải chứa khoá partition**; partition tương lai phải **tạo tự động**.
+3. Lợi ích lớn nhất: **`DROP PARTITION`** thay cho `DELETE` hàng loạt.
 
 ## 1. Có nên partition bảng lớn đang chậm?
 
@@ -45,14 +58,6 @@ Tạo trước partition bằng **`pg_partman`** hoặc job chạy trước vài
 
 - **Xoá dữ liệu cũ tức thì** bằng `DETACH/DROP PARTITION` thay vì `DELETE` hàng chục triệu dòng.
 - **Vacuum và index nhỏ** theo từng partition.
-
-## Tóm tắt
-
-- Partition khi bảng rất lớn, truy vấn lọc theo khoá partition, cần xoá theo khối.
-- Truy vấn thiếu khoá partition chậm hơn.
-- Unique/PK phải chứa khoá partition.
-- Tự động tạo partition tương lai.
-- Lợi ích chính: drop partition thay cho delete.
 
 ## Câu hỏi nối tiếp
 

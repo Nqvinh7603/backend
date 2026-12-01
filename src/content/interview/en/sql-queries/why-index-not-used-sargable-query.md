@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, composite-index-leftmost-prefix, plann
 
 ## Short answer
 
-There are two groups of reasons. Either the index **can't be used** (a function or arithmetic around the column, implicit casts, `LIKE '%abc'`, the wrong composite column order). Or the planner **chooses not to** because the condition matches too many rows, the table is tiny, or the statistics are wrong. **A Seq Scan isn't bad** when you read most of the table.
+There are two groups of reasons: the index **cannot be used** (a function wrapping the column, implicit casts, `LIKE '%abc'`, wrong composite column order), or the planner **chooses not to** (too many rows returned, small table, wrong statistics). A **Seq Scan is not bad** when reading most of the table.
+
+```mermaid
+flowchart TD
+  Q["Index not used"] --> C["Cannot be used"]
+  Q --> P["Planner skips it"]
+  C --> C1["Function on column, cast,<br/>LIKE '%abc', wrong order"]
+  P --> P1["Too many rows, small table,<br/>bad statistics"]
+```
+
+**3 points to say:**
+
+1. **Never wrap the column in a function or arithmetic** in `WHERE`; **parameter types must match column types**.
+2. When a function is unavoidable: an **expression index**; for special cases, partial indexes and trigram.
+3. A **Seq Scan is right** when reading most of the table; compare estimated vs actual `rows` with `EXPLAIN ANALYZE`.
 
 ## 1. What does "sargable" mean?
 
@@ -48,14 +62,6 @@ PostgreSQL: `LIKE 'abc%'` uses a B-tree **only if** the collation is `C` or the 
 - You need every column of many rows.
 
 It's wrong when estimated `rows` is **far from actual**: run `ANALYZE`, review the statistics.
-
-## Summary
-
-- Don't wrap functions or arithmetic around columns in `WHERE`.
-- Parameter types must match column types.
-- Expression, partial and trigram indexes for special cases.
-- A Seq Scan is right when reading most of the table.
-- Compare estimated and actual `rows` with `EXPLAIN ANALYZE`.
 
 ## Follow-up questions
 

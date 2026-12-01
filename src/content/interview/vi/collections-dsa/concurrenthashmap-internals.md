@@ -11,7 +11,22 @@ related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-met
 
 ## Trả lời ngắn
 
-**Đọc không khoá**, **ghi khoá theo từng bucket**: bucket rỗng thì chèn bằng **CAS**, bucket đã có node thì `synchronized` trên node đầu của bucket đó. Hai thread chỉ chặn nhau khi trúng cùng một bucket.
+**Đọc không khoá**, **ghi khoá theo từng bucket**: bucket rỗng thì chèn bằng **CAS**, có node thì **`synchronized` trên node đầu**. Hai thread chỉ chặn nhau khi trúng cùng một bucket.
+
+```mermaid
+flowchart TD
+  P["put(k, v)"] --> H["hash → bucket"]
+  H --> E{"Bucket rỗng?"}
+  E -->|"Có"| C["CAS chèn node"]
+  E -->|"Không"| S["synchronized<br/>node đầu bucket"]
+  G["get(k)"] -->|"volatile read"| R["Đọc, không khoá"]
+```
+
+**3 ý phải nói:**
+
+1. **Đọc**: volatile read, không khoá; **ghi**: **CAS** cho bucket rỗng, **`synchronized` trên node đầu** cho bucket có dữ liệu.
+2. **Resize** do nhiều thread cùng làm; **`size`** đếm phân tán kiểu **`LongAdder`**, chỉ ước lượng khi đang ghi.
+3. **`compute`/`merge`** nguyên tử nhưng hàm truyền vào phải **ngắn**; **cấm `null`** để `get` không mơ hồ.
 
 ## 1. Java 7 và Java 8 khác nhau thế nào?
 
@@ -43,14 +58,6 @@ map.computeIfAbsent(k, key -> load()); // load() phải ngắn, không I/O
 ## 4. Vì sao không cho `null`?
 
 Để `get` trả `null` chỉ có **một nghĩa**: không có key. Với map đồng thời, không thể `containsKey` rồi `get` một cách nguyên tử để phân biệt "không có" với "có, giá trị null".
-
-## Tóm tắt
-
-- Đọc: volatile read, không khoá.
-- Ghi: CAS cho bucket rỗng, `synchronized` trên node đầu cho bucket có dữ liệu.
-- Resize do nhiều thread cùng làm; `size` đếm phân tán kiểu `LongAdder`.
-- `compute`/`merge` nguyên tử, nhưng hàm truyền vào phải ngắn.
-- Cấm `null` để `get` không mơ hồ.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, java-collections-framework-overview, java-arr
 
 ## Short answer
 
-An **array** (`int[]`, `User[]`) has a **fixed size**, can hold **primitives**, and has no methods. **`ArrayList`** is a **self-growing array** wrapped in a class: easy to add/remove, but it **holds objects only**, so numbers are **boxed** (`int` → `Integer`). Business code uses `ArrayList`; arrays are for large numeric data, known sizes, or APIs that require them.
+An **array** has a **fixed size** and can hold **primitives**; **`ArrayList`** is a **growable array** wrapped in a class, with handy methods but it **holds only objects**, so numbers get **boxed**.
+
+```mermaid
+flowchart TD
+  Q["Need to store a sequence"] --> P{"Many primitive<br/>numbers?"}
+  P -->|"Yes"| A["int[] / long[]"]
+  P -->|"No"| F{"Fixed size<br/>or API needs array?"}
+  F -->|"Yes"| B["Plain array"]
+  F -->|"No"| L["ArrayList"]
+```
+
+**3 points to say:**
+
+1. **Array**: **fixed** size, can hold **primitives**, fast and compact in memory.
+2. **`ArrayList`**: grows **~1.5×**, rich methods, holds only objects, so numbers are **boxed** (`int` → `Integer`).
+3. Default to **`ArrayList`**; use an **array** for large numeric data, a known size, or when an API requires it.
 
 ## 1. Where do they differ?
 
@@ -49,13 +64,6 @@ Object[] objs = new String[1];
 objs[0] = 42;                       // ArrayStoreException at runtime
 List<Object> list = new ArrayList<String>();   // compile error
 ```
-
-## Summary
-
-- Array: fixed, can hold primitives, fast and compact.
-- `ArrayList`: grows, many methods, objects only.
-- Large numeric data: primitive arrays; everything else: `ArrayList`.
-- Arrays check types at runtime, generics at compile time.
 
 ## Follow-up questions
 

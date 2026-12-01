@@ -11,7 +11,20 @@ related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race
 
 ## Short answer
 
-**Integer division gives an integer**, truncated toward zero (`7 / 2 == 3`). **The sign of `%` follows the dividend** (`-7 % 2 == -1`). `a++` returns the value **before** incrementing, `++a` the value **after**. `&&` **short-circuits** (skips the right side once the result is known); `&` always evaluates both sides.
+**Dividing two integers gives an integer**, truncated toward zero; **the sign of `%` follows the dividend**; `a++` returns the value **before** the increment, `++a` the value **after**; `&&` **short-circuits**, `&` always evaluates both sides.
+
+| Expression | Result | Why |
+|---|---|---|
+| `7 / 2` | `3` | integer division, truncates toward 0 |
+| `-7 % 2` | `-1` | `%` is remainder, follows the dividend's sign |
+| `int x = a++;` (a = 5) | `x = 5`, `a = 6` | returns the old value, then increments |
+| `obj != null & obj.isActive()` | NPE when `obj` is null | `&` does not short-circuit |
+
+**3 points to say:**
+
+1. **Integer division truncates toward 0**; for a real result one side must be floating point (`7 / 2.0`). Integer division by 0 throws `ArithmeticException`.
+2. **`%` is a remainder and can be negative**; for buckets and shards use **`Math.floorMod`**.
+3. **`&&`/`||` short-circuit**, `&`/`|` evaluate both sides; `a++` returns the old value, `++a` the new one.
 
 ## 1. Where does integer division bite?
 
@@ -64,13 +77,6 @@ obj != null &  obj.isActive();   // NullPointerException when obj is null
 | `>>>` | shift right filling zeros | common when processing hashes |
 
 `>>` keeps the sign bit, `>>>` fills zeros from the left.
-
-## Summary
-
-- Integer division truncates toward 0; for decimals make one side floating point.
-- `%` follows the dividend's sign; use `Math.floorMod` for a non-negative result.
-- `a++` returns the old value, `++a` the new one.
-- `&&`/`||` short-circuit; `&`/`|` evaluate both sides.
 
 ## Follow-up questions
 

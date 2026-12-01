@@ -11,7 +11,21 @@ related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
 
 ## Short answer
 
-**Type erasure** is how Java implements generics: the compiler **checks types and then erases the type arguments**, replacing `T` with its bound (usually `Object`) and inserting casts where values are used. At runtime `List<String>` and `List<Integer>` **are the same class**. Consequences: no `List<int>`, no `new T()`, no `new T[]`, no `instanceof List<String>` on an `Object`.
+**Type erasure** is how Java implements generics: the compiler **checks types, then erases the type arguments**, replacing `T` with its bound (usually `Object`) and inserting casts. At runtime `List<String>` and `List<Integer>` **are the same class**.
+
+```mermaid
+flowchart TD
+  S["Source: List of String"] -->|"javac checks types"| X["Erase type arguments<br/>T becomes Object"]
+  X --> B["Bytecode: raw List<br/>+ inserted casts"]
+  B --> R["Runtime: one List class<br/>for every T"]
+  R --> L["No new T()<br/>no new T[n]"]
+```
+
+**3 points to say:**
+
+1. The compiler **checks types at compile time, then erases them**; at runtime **`List<String>` and `List<Integer>` are one class**.
+2. Why: **backward compatibility** with pre-Java 5 code. Consequences: no `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
+3. When you need the type at runtime, **pass a `Supplier<T>` or `Class<T>`**; avoid **raw types**: they cause heap pollution and a `ClassCastException` far from the bug.
 
 ## 1. Why did Java choose erasure?
 
@@ -45,13 +59,6 @@ class Repo<T> {
 - **Raw type** (`List` with no argument): turns off type checking, leaving only an unchecked warning.
 - **Heap pollution**: a `List<String>` variable actually holds an `Integer`; the `ClassCastException` fires where you read, far from where the bug is.
 - Use raw types only in **class literals** (`List.class`) and `instanceof`.
-
-## Summary
-
-- Erasure: checked at compile time, erased at runtime.
-- Reason: backward compatibility with pre-Java 5 code.
-- No `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
-- Pass a `Supplier<T>`/`Class<T>` when you need the type at runtime.
 
 ## Follow-up questions
 

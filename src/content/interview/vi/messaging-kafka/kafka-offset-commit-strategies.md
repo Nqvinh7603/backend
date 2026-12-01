@@ -11,7 +11,22 @@ related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consume
 
 ## Trả lời ngắn
 
-`enable.auto.commit=true` **commit định kỳ** (mặc định 5 giây) offset của những gì `poll()` đã trả về, **không quan tâm đã xử lý xong chưa**. Xử lý bất đồng bộ hoặc ở thread khác thì crash có thể **mất message**; crash trước lần commit thì message **bị xử lý lại**. Dữ liệu quan trọng: **tắt auto-commit, commit thủ công sau khi xử lý xong**. `auto.offset.reset` **chỉ áp dụng khi group chưa có offset** (hoặc offset đã hết retention).
+`enable.auto.commit=true` **commit định kỳ** (mặc định 5 giây) những gì `poll()` đã trả về, **không biết đã xử lý xong chưa**, nên có thể mất hoặc lặp. Dữ liệu quan trọng: **tắt auto-commit, commit thủ công sau khi xử lý xong**.
+
+```mermaid
+flowchart TD
+  P["poll lấy batch"] --> X["Xử lý xong từng record"]
+  X --> C["commitAsync trong vòng lặp"]
+  C --> P
+  X -->|"đóng hoặc bị thu hồi"| S["commitSync"]
+  P -->|"group chưa có offset"| A["Dùng auto.offset.reset"]
+```
+
+**3 ý phải nói:**
+
+1. Auto-commit **không biết bạn xử lý xong chưa**: xử lý ở thread khác có thể **mất**, crash trước lần commit thì **xử lý lại**.
+2. Dữ liệu quan trọng: **`commitAsync` trong vòng lặp, `commitSync` khi đóng/rebalance**; không commit trong **`onPartitionsLost`**.
+3. **`auto.offset.reset`** chỉ dùng khi group **chưa có offset** (hoặc offset đã hết retention).
 
 ## 1. Commit thủ công viết thế nào?
 
@@ -46,14 +61,6 @@ while (running) {
 | `earliest` | Service mới cần xử lý lịch sử |
 | `latest` | Chỉ quan tâm hiện tại (notification realtime); group mới bỏ qua mọi message trước khi join lần đầu |
 | `none` | Ném lỗi, để con người quyết định |
-
-## Tóm tắt
-
-- Auto-commit không biết bạn xử lý xong chưa.
-- Dữ liệu quan trọng: commit thủ công sau khi xử lý.
-- `commitAsync` trong vòng lặp, `commitSync` khi đóng/rebalance.
-- Không commit trong `onPartitionsLost`.
-- `auto.offset.reset` chỉ dùng khi chưa có offset.
 
 ## Câu hỏi nối tiếp
 

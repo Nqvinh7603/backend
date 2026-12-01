@@ -11,7 +11,21 @@ related: [primary-key-vs-unique-key, database-constraints-vs-app-validation]
 
 ## Trả lời ngắn
 
-SQL chia bốn nhóm: **DDL** (định nghĩa cấu trúc: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`), **DML** (thao tác dữ liệu: `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **DCL** (phân quyền: `GRANT`, `REVOKE`), **TCL** (giao dịch: `COMMIT`, `ROLLBACK`, `SAVEPOINT`). `DELETE` xoá **từng dòng theo điều kiện**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
+SQL chia bốn nhóm: **DDL** (cấu trúc), **DML** (dữ liệu), **DCL** (phân quyền), **TCL** (giao dịch). `DELETE` xoá **từng dòng theo điều kiện**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
+
+```mermaid
+flowchart TD
+  S["Lệnh SQL"] --> A["DDL: cấu trúc<br/>CREATE, ALTER, DROP, TRUNCATE"]
+  S --> B["DML: dữ liệu<br/>SELECT, INSERT, UPDATE, DELETE"]
+  S --> C["DCL: quyền<br/>GRANT, REVOKE"]
+  S --> D["TCL: giao dịch<br/>COMMIT, ROLLBACK, SAVEPOINT"]
+```
+
+**3 ý phải nói:**
+
+1. **DDL** cấu trúc, **DML** dữ liệu, **DCL** quyền, **TCL** giao dịch; `TRUNCATE` thuộc **DDL**.
+2. **`DELETE`** từng dòng, có `WHERE`, chạy trigger; **`TRUNCATE`** xoá sạch, nhanh (MySQL không rollback được); **`DROP`** xoá cả bảng.
+3. Xoá lượng lớn: **theo lô** hoặc **drop partition**, không dùng một `DELETE` khổng lồ.
 
 ## 1. Ba lệnh xoá khác nhau ra sao?
 
@@ -34,14 +48,6 @@ Có. Nó sinh **undo/WAL khổng lồ**, giữ lock lâu và để lại **bloat
 ## 3. Sao không tự ghi dữ liệu ra file cho nhanh?
 
 Database cho sẵn: truy vấn khai báo (SQL), **index**, ràng buộc toàn vẹn, transaction **ACID**, kiểm soát truy cập đồng thời, khôi phục sau crash. Tự làm lại những thứ đó trên file là tự viết một database tồi.
-
-## Tóm tắt
-
-- DDL cấu trúc, DML dữ liệu, DCL quyền, TCL giao dịch.
-- `DELETE` từng dòng, có `WHERE`, chạy trigger.
-- `TRUNCATE` xoá sạch, nhanh; MySQL reset auto-increment, PostgreSQL chỉ reset khi có `RESTART IDENTITY`; MySQL không rollback được.
-- `DROP` xoá cả bảng.
-- Xoá lượng lớn: theo lô hoặc drop partition.
 
 ## Câu hỏi nối tiếp
 

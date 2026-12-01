@@ -11,7 +11,20 @@ related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, 
 
 ## Trả lời ngắn
 
-Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** có wildcard đầu nên không dùng được B-tree index; **`OFFSET` lớn** buộc DB đọc rồi bỏ hàng trăm nghìn dòng; **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi đổi cách tìm (tiền tố, trigram, full-text), dùng **keyset pagination** cho trang sâu, và bỏ hoặc ước lượng tổng số.
+Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** không dùng được B-tree, **`OFFSET` lớn** đọc rồi bỏ hàng trăm nghìn dòng, **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi sửa từng nguồn.
+
+```mermaid
+flowchart TD
+  S["Trang tìm kiếm chậm"] --> L["LIKE '%từ%'<br/>→ trigram, full-text"]
+  S --> O["OFFSET lớn<br/>→ keyset pagination"]
+  S --> C["COUNT(*) mỗi trang<br/>→ bỏ, ước lượng, cache"]
+```
+
+**3 ý phải nói:**
+
+1. **Đo bằng `EXPLAIN ANALYZE`** trước khi sửa.
+2. **`LIKE '%x%'`** cần **trigram/full-text** (tìm phức tạp thì search engine); trang sâu dùng **keyset thay OFFSET**.
+3. Tổng số: dùng **`Slice`**, ước lượng hoặc cache thay vì `COUNT(*)` mỗi trang.
 
 ## 1. Tìm kiếm chậm thì đổi sang gì?
 
@@ -39,13 +52,6 @@ Tiếng Việt: thêm cột **không dấu** (`unaccent`) để gõ "dien thoai"
 - **Projection**: chỉ select cột cần.
 - **Không N+1** khi map sang DTO.
 - **Độ dài tối thiểu** của chuỗi tìm kiếm, ví dụ 3 ký tự.
-
-## Tóm tắt
-
-- Đo bằng `EXPLAIN ANALYZE` trước khi sửa.
-- `LIKE '%x%'` cần trigram/full-text; tìm phức tạp thì search engine.
-- Trang sâu: keyset thay OFFSET.
-- Tổng số: `Slice`, ước lượng hoặc cache.
 
 ## Câu hỏi nối tiếp
 

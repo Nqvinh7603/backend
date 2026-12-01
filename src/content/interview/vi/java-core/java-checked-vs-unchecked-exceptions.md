@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions,
 
 ## Trả lời ngắn
 
-**Checked exception** (như `IOException`, `SQLException`) **bắt buộc `catch` hoặc khai báo `throws`**, compiler kiểm tra. **Unchecked exception** (`RuntimeException` và lớp con) thì không bắt buộc. `Error` là lỗi môi trường JVM, thường không bắt. Exception nghiệp vụ trong backend hiện đại thường **kế thừa `RuntimeException`**.
+**Checked exception** (`IOException`, `SQLException`) **bắt buộc `catch` hoặc khai báo `throws`**; **unchecked** (`RuntimeException` và lớp con) thì không. Exception nghiệp vụ trong backend hiện đại thường **kế thừa `RuntimeException`**.
+
+```mermaid
+flowchart TD
+  A["Tự tạo exception"] --> B["Caller phục hồi được?<br/>thử file khác, retry"]
+  B -->|"có"| C["Checked<br/>extends Exception"]
+  B -->|"không: lỗi nghiệp vụ, bug"| D["Unchecked<br/>extends RuntimeException"]
+  D --> E["Xử lý tập trung<br/>@RestControllerAdvice"]
+```
+
+**3 ý phải nói:**
+
+1. **Checked** bị compiler ép **catch hoặc `throws`**; **unchecked** thì không; **`Error`** (OOM, StackOverflow) là lỗi môi trường, không bắt.
+2. Exception nghiệp vụ **kế thừa `RuntimeException`**, đặt tên theo nghiệp vụ; Spring cũng đổi `SQLException` thành `DataAccessException` unchecked.
+3. Gói lại thì **luôn giữ `cause`**, catch **lớp con trước lớp cha**; dọn tài nguyên bằng **try-with-resources**.
 
 ## 1. Cây exception trông thế nào?
 
@@ -64,13 +78,6 @@ try (var reader = Files.newBufferedReader(path)) {
     return reader.readLine();
 }   // reader.close() tự chạy, kể cả khi readLine() ném lỗi
 ```
-
-## Tóm tắt
-
-- Checked: compiler ép xử lý. Unchecked: không ép.
-- `Error` là lỗi môi trường, không nên bắt.
-- Exception nghiệp vụ: kế thừa `RuntimeException`, đặt tên theo nghiệp vụ.
-- Gói lại thì luôn giữ `cause`; catch con trước cha.
 
 ## Câu hỏi nối tiếp
 

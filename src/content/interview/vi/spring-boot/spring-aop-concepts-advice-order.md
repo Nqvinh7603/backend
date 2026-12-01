@@ -11,7 +11,21 @@ related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollb
 
 ## Trả lời ngắn
 
-**AOP** (lập trình hướng khía cạnh) tách các việc **cắt ngang** như transaction, log, metric, security, retry ra khỏi nghiệp vụ. Nhiều aspect cùng khớp thì sắp theo **`@Order`**: số nhỏ hơn nằm **ngoài cùng**, chạy trước khi vào và xong sau cùng khi ra.
+**AOP** tách việc **cắt ngang** (transaction, log, metric, retry) ra khỏi nghiệp vụ. Nhiều aspect cùng khớp thì xếp theo **`@Order`**: số nhỏ là **vỏ ngoài cùng**, vào trước và ra sau cùng.
+
+```mermaid
+flowchart TD
+  C["Caller"] --> R["Retry: @Order nhỏ<br/>vỏ ngoài"]
+  R --> T["Transaction: @Order lớn"]
+  T --> M["Method nghiệp vụ"]
+  M -->|"ra theo chiều ngược"| R
+```
+
+**3 ý phải nói:**
+
+1. AOP tách việc **cắt ngang** khỏi nghiệp vụ; Spring AOP chạy qua **proxy**.
+2. Trong một aspect: **Around → Before → method → AfterReturning/AfterThrowing → After → Around**.
+3. **`@Order` nhỏ là vỏ ngoài**: vào trước, ra sau; vì vậy **retry phải bọc ngoài transaction**.
 
 ## 1. Các khái niệm chính là gì?
 
@@ -56,13 +70,6 @@ class RetryOnDeadlockAspect {
 | Cơ chế | Proxy lúc runtime | Weaving bytecode (lúc compile/load) |
 | Join point | Method gọi qua proxy | Method, constructor, field, cả self-invocation |
 | Phạm vi | Chỉ bean Spring | Mọi object |
-
-## Tóm tắt
-
-- AOP tách việc cắt ngang khỏi nghiệp vụ.
-- Thứ tự: Around → Before → method → AfterReturning/AfterThrowing → After → Around.
-- `@Order` nhỏ là lớp vỏ ngoài: vào trước, ra sau.
-- Retry phải bọc ngoài transaction.
 
 ## Câu hỏi nối tiếp
 

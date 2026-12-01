@@ -11,7 +11,22 @@ related: [transactional-self-invocation-rollback-rules, long-transaction-harm-id
 
 ## Short answer
 
-**Propagation** decides what a method does when a transaction already exists: **`REQUIRED`** (default: join or create), **`REQUIRES_NEW`** (suspend the outer one and open an independent transaction **on another connection**), **`NESTED`** (a **savepoint** inside the same transaction), plus `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`. REQUIRES_NEW **commits independently** even if the outer one rolls back later; NESTED can roll back just the inner part to the savepoint, but only truly commits when the outer one does.
+**Propagation** decides what a method does when a transaction already exists: **`REQUIRED`** (default) joins or creates one, **`REQUIRES_NEW`** opens an independent transaction **on another connection**, **`NESTED`** sets a **savepoint** inside the same transaction. There are also `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`.
+
+```mermaid
+flowchart TD
+  O["Outer transaction<br/>connection 1"] -->|"REQUIRED"| J["Joins it"]
+  O -->|"REQUIRES_NEW"| N["Suspends outer, new tx<br/>connection 2"]
+  O -->|"NESTED"| S["Savepoint<br/>same connection"]
+  N --> C["Commits independently<br/>even if outer rolls back"]
+  S --> R["Really commits only<br/>when outer commits"]
+```
+
+**3 points to say:**
+
+1. **`REQUIRES_NEW`** commits independently, good for an **audit log**; **`NESTED`** rolls back alone to its savepoint but loses its work if the outer rolls back.
+2. An inner `REQUIRED` method throwing a RuntimeException marks **the whole transaction rollback-only**; if the outer swallows it, commit throws **`UnexpectedRollbackException`**.
+3. REQUIRES_NEW under load: each request holds **two connections**, and when the pool runs dry **everything hangs** (pool deadlock); avoid it on hot paths.
 
 ## 1. How does REQUIRES_NEW differ from NESTED?
 
@@ -39,13 +54,6 @@ Each request holds **two connections** at once. With a pool of 10 and 10 concurr
 Also, the inner transaction may wait for a row lock held by the suspended outer one: a deadlock **the DB can't detect**, because it spans two connections.
 
 Mitigation: avoid REQUIRES_NEW on hot paths, run it after commit, or use a separate pool.
-
-## Summary
-
-- REQUIRED: join or create (default).
-- REQUIRES_NEW: an independent transaction on a second connection.
-- NESTED: a savepoint in the same transaction.
-- Swallowing an exception under REQUIRED causes `UnexpectedRollbackException`.
 
 ## Follow-up questions
 

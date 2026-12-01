@@ -11,7 +11,22 @@ related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs
 
 ## Short answer
 
-The **OWASP Top 10** is a list of the **most common web risk categories**, not a complete checklist. The current edition is **2025** (replacing 2021): **Broken Access Control** stays on top, followed by Security Misconfiguration, Software Supply Chain Failures, Cryptographic Failures, Injection… and a new entry, **Mishandling of Exceptional Conditions**. In Spring Boot each item maps to a concrete habit: ownership checks, parameterized queries, Actuator configuration, dependency scanning.
+The **OWASP Top 10** lists the **most common web risk categories**; it isn't a complete checklist. The current edition is **2025**, and **Broken Access Control** is still #1. In Spring Boot each item maps to **a coding habit** and **a pipeline tool**.
+
+```mermaid
+flowchart TD
+  C["Write code"] -->|"ownership, PreparedStatement"| P["PR review"]
+  P -->|"SAST"| B["Build"]
+  B -->|"SCA: Dependency-Check, SBOM"| D["Deploy to staging"]
+  D -->|"DAST: ZAP"| R["Production"]
+  R -->|"logs, alerts"| C
+```
+
+**3 points to say:**
+
+1. **A01 Broken Access Control** is #1 in both 2021 and 2025 and **now absorbs SSRF**: deny-by-default, `@PreAuthorize`, owner checks in the query.
+2. New in 2025: **Software Supply Chain Failures** (A03) and **Mishandling of Exceptional Conditions** (A10, **fail closed**).
+3. Spring habits: Actuator exposes only `health`, `info`; **parameterized queries**; Argon2/bcrypt; **never log tokens/PII**.
 
 ## 1. The ten items and how to apply them?
 
@@ -38,13 +53,6 @@ An "import image from URL" feature or user-supplied webhook URL → the attacker
 - **Resolve DNS, then block** private/loopback/link-local IPs; re-check after every redirect (or disable redirects).
 - **Defeat DNS rebinding**: connect to exactly the IP you checked.
 - **Restricted egress** for the fetcher; on AWS enable **IMDSv2**.
-
-## Summary
-
-- The current OWASP Top 10 is the 2025 edition; Broken Access Control is #1.
-- New: Supply Chain Failures, Mishandling of Exceptional Conditions; SSRF folded into A01.
-- Each item ties to a coding habit and a pipeline tool.
-- Tie each item to a pipeline tool: SAST, DAST (ZAP), SCA.
 
 ## Follow-up questions
 

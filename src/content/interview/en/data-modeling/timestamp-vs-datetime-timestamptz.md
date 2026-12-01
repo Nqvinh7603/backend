@@ -11,7 +11,20 @@ related: [java-time-api-serialization-jackson, future-appointments-timezone-recu
 
 ## Short answer
 
-**System timestamps** (`created_at`, `paid_at`) are stored as **a UTC instant**: PostgreSQL uses `timestamptz`, MySQL uses `DATETIME(6)` with a UTC convention enforced in the driver (or `TIMESTAMP(6)` if you accept the 2038 limit), Java uses `Instant`. `timestamptz` **doesn't store a time zone**: it converts to UTC on write and to the session `TimeZone` on read.
+**System moments** are stored as **one UTC instant**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` with a UTC convention, Java `Instant`. `timestamptz` **stores no time zone**: it converts to UTC on write and to the session `TimeZone` on read.
+
+```mermaid
+flowchart TD
+  J["Java Instant"] -->|"write: convert to UTC"| D["timestamptz<br/>stores UTC instant"]
+  D -->|"read: session TimeZone"| O["10:00+07:00"]
+  D -->|"filter by day"| F["Half-open range<br/>with offset"]
+```
+
+**3 points to say:**
+
+1. Moments: a **UTC instant** (`timestamptz`, `DATETIME(6)` in UTC, `Instant`); `timestamptz` **doesn't remember the original offset**.
+2. MySQL **`TIMESTAMP` runs out in 2038**; declare **`(6)`** for microseconds.
+3. Filter days with a **half-open range with an offset**, not `date(created_at)` (session-timezone dependent, loses the index).
 
 ## 1. How do MySQL `TIMESTAMP` and `DATETIME` differ?
 
@@ -42,14 +55,6 @@ WHERE created_at >= '2024-06-10T00:00+07:00'
 1. **Stop the damage**: force JVM and driver to UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`).
 2. **Classify** old data by the service/version that wrote it.
 3. **Expand/contract**: a new UTC column, batched backfill with `CONVERT_TZ`, dual writes, reconciliation, drop the old column.
-
-## Summary
-
-- Instants: UTC (`timestamptz`, `DATETIME(6)` in UTC, `Instant`).
-- `timestamptz` doesn't remember the original offset.
-- MySQL `TIMESTAMP` runs out in 2038.
-- Declare `(6)` for microseconds.
-- Filter days with a half-open range with an offset.
 
 ## Follow-up questions
 

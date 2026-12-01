@@ -11,7 +11,22 @@ related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-met
 
 ## Short answer
 
-**Reads take no lock**, **writes lock per bucket**: an empty bucket is filled with **CAS**, a non-empty bucket is updated under `synchronized` on that bucket's head node. Two threads only block each other when they hit the same bucket.
+**Reads take no lock**, **writes lock per bucket**: an empty bucket gets a **CAS** insert, a non-empty one is **`synchronized` on its first node**. Two threads block each other only when they hit the same bucket.
+
+```mermaid
+flowchart TD
+  P["put(k, v)"] --> H["hash → bucket"]
+  H --> E{"Bucket empty?"}
+  E -->|"Yes"| C["CAS insert node"]
+  E -->|"No"| S["synchronized<br/>on first node"]
+  G["get(k)"] -->|"volatile read"| R["Read, no lock"]
+```
+
+**3 points to say:**
+
+1. **Reads**: volatile read, no lock; **writes**: **CAS** for an empty bucket, **`synchronized` on the first node** for a non-empty one.
+2. **Resize** is shared by several threads; **`size`** is counted in a spread-out **`LongAdder`** style, only an estimate during writes.
+3. **`compute`/`merge`** are atomic but the function passed in must be **short**; **`null` is banned** so `get` is never ambiguous.
 
 ## 1. How do Java 7 and Java 8 differ?
 
@@ -43,14 +58,6 @@ map.computeIfAbsent(k, key -> load()); // load() must be short, no I/O
 ## 4. Why is `null` not allowed?
 
 So that `get` returning `null` has **one meaning**: the key is absent. In a concurrent map you cannot call `containsKey` and then `get` atomically to tell "absent" from "present with a null value".
-
-## Summary
-
-- Reads: volatile read, no lock.
-- Writes: CAS for an empty bucket, `synchronized` on the head node for a non-empty one.
-- Resize is shared by many threads; `size` is counted in a distributed way, like `LongAdder`.
-- `compute`/`merge` are atomic, but the function you pass must be short.
-- `null` is banned so `get` is never ambiguous.
 
 ## Follow-up questions
 

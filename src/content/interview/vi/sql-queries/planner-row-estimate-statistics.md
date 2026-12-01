@@ -11,7 +11,21 @@ related: [explain-vs-explain-analyze, why-index-not-used-sargable-query, join-al
 
 ## Trả lời ngắn
 
-Mọi quyết định của planner (dùng index hay quét bảng, nested loop hay hash join, thứ tự join) đều dựa trên **số dòng ước lượng**. Ước lượng 10 mà thực tế 1 triệu thì planner chọn nested loop chạy 1 triệu vòng, chậm hàng nghìn lần. **Sửa thống kê**, đừng ép planner bằng `enable_seqscan = off`.
+Mọi quyết định của planner (index hay quét bảng, nested loop hay hash join, thứ tự join) đều dựa trên **số dòng ước lượng**. Ước lượng sai thì plan sai: **sửa thống kê**, đừng ép planner bằng `enable_seqscan = off`.
+
+```mermaid
+flowchart TD
+  S["Thống kê<br/>từ ANALYZE"] --> E["Số dòng ước lượng"]
+  E --> P["Chọn plan:<br/>index, kiểu join"]
+  E -->|"ước 10, thực 1 triệu"| B["Nested loop<br/>1 triệu vòng"]
+  B -->|"sửa"| F["ANALYZE,<br/>CREATE STATISTICS"]
+```
+
+**3 ý phải nói:**
+
+1. Plan tốt hay xấu tuỳ **số dòng ước lượng**; lệch do **thống kê cũ, cột tương quan, phân bố lệch, biểu thức**.
+2. Tìm **node thấp nhất lệch hơn 10 lần** giữa `rows` ước lượng và thực tế trong `EXPLAIN ANALYZE`.
+3. **Sửa thống kê** (`ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`), không tắt seqscan toàn cục; chỉnh `random_page_cost` theo phần cứng.
 
 ## 1. Planner ước lượng từ đâu?
 
@@ -38,14 +52,6 @@ Trong `EXPLAIN ANALYZE`, tìm **node thấp nhất** có `rows` ước lượng 
 
 - **`enable_seqscan = off` toàn cục** là búa tạ: sửa một câu, hỏng những câu cần quét bảng. Chỉ dùng trong session để chẩn đoán ("nếu dùng index thì có nhanh hơn không?").
 - **Hạ `random_page_cost`** từ 4 xuống 1.1–1.5 là **hợp lý** trên SSD/NVMe hoặc khi dữ liệu nằm gọn trong RAM: đó là mô tả đúng phần cứng, không phải mẹo.
-
-## Tóm tắt
-
-- Plan tốt hay xấu tuỳ số dòng ước lượng.
-- Lệch do thống kê cũ, cột tương quan, phân bố lệch, biểu thức.
-- Tìm node thấp nhất lệch hơn 10 lần.
-- Sửa bằng `ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`.
-- Không tắt seqscan toàn cục; chỉnh `random_page_cost` theo phần cứng.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [spring-mvc-dispatcherservlet-request-flow, servlet-filter-vs-handlerin
 
 ## Trả lời ngắn
 
-**`@RestController` = `@Controller` + `@ResponseBody`**: giá trị trả về được ghi thẳng vào body (thường là JSON). Với `@Controller`, chuỗi trả về là **tên view** để render template (Thymeleaf, JSP). **`redirect:`** trả 302 để trình duyệt gọi URL mới; **`forward:`** chuyển xử lý nội bộ, URL không đổi. **Post/Redirect/Get** (PRG) là POST xong thì redirect sang trang GET, để F5 không gửi lại form.
+**`@RestController` = `@Controller` + `@ResponseBody`**: giá trị trả về ghi thẳng vào body (JSON); với `@Controller`, chuỗi trả về là **tên view**. **Post/Redirect/Get** là POST xong thì redirect sang GET, để F5 không gửi lại form.
+
+```mermaid
+flowchart TD
+  C["@Controller"] -->|"trả chuỗi"| V["Tên view, render template"]
+  R["@RestController"] -->|"@ResponseBody"| J["JSON ghi vào body"]
+  P["POST form"] -->|"redirect: 302"| G["GET trang kết quả<br/>F5 chỉ GET lại"]
+```
+
+**3 ý phải nói:**
+
+1. **`@RestController`** trả dữ liệu; **`@Controller`** trả tên view (Thymeleaf, JSP).
+2. **`redirect:`**: 2 request, URL đổi; **`forward:`**: 1 request nội bộ, URL giữ nguyên.
+3. **PRG** chặn gửi lại form khi F5; REST API trả **`201 Created` + `Location`**, không redirect.
 
 ## 1. Hai annotation khác nhau ở đâu?
 
@@ -47,13 +60,6 @@ Không có PRG, F5 trang kết quả làm trình duyệt gửi lại POST và c�
 - Tách prefix: `/api/**` dùng `@RestController`, còn lại `@Controller`; chung tầng service.
 - Hai `@ControllerAdvice` (giới hạn bằng `basePackages`/`annotations`): một trả trang lỗi, một trả JSON.
 - Hai `SecurityFilterChain`: session + CSRF cho web, JWT stateless cho API.
-
-## Tóm tắt
-
-- `@RestController` trả dữ liệu; `@Controller` trả tên view.
-- redirect: 2 request, URL đổi; forward: 1 request, URL giữ.
-- PRG chặn gửi lại form khi F5.
-- REST API trả `201 Created` + `Location`, không redirect.
 
 ## Câu hỏi nối tiếp
 

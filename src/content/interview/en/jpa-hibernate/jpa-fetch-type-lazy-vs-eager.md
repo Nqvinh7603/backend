@@ -11,7 +11,21 @@ related: [jpa-n-plus-one-problem, jpa-lazyinitializationexception-osiv, jpa-owni
 
 ## Short answer
 
-**LAZY** loads a relation **only when code actually touches it** (through a proxy or a collection wrapper); **EAGER** loads it **right away** with the parent. JPA defaults: `@ManyToOne` and `@OneToOne` are **EAGER**; `@OneToMany` and `@ManyToMany` are **LAZY**. The practical rule: make **every relation LAZY**, then load per use case with `JOIN FETCH` or `@EntityGraph`.
+**LAZY** loads a relation **only when code touches it** (via a proxy); **EAGER** loads it **right away** with the parent. By default `@ManyToOne`/`@OneToOne` are **EAGER** and `@OneToMany`/`@ManyToMany` are **LAZY**; in practice make **every relation LAZY** and fetch per use case.
+
+```mermaid
+flowchart TD
+  Q["query N orders"] --> E{"customer EAGER?"}
+  E -->|"yes"| N["N extra SELECTs<br/>N+1"]
+  E -->|"LAZY"| L["loaded only on access"]
+  L --> J["when a use case needs it<br/>JOIN FETCH, @EntityGraph"]
+```
+
+**3 points to say:**
+
+1. Defaults: **to-one EAGER, to-many LAZY**; EAGER is a single JOIN only for `find` by id, with ordinary queries it becomes **N+1**.
+2. Make **every relation LAZY** and fetch per use case with **`JOIN FETCH`** or **`@EntityGraph`**.
+3. Touching a LAZY proxy after the context closes throws **`LazyInitializationException`**; the **inverse** side of `@OneToOne` can't be LAZY without extra work.
 
 ## 1. What's wrong with EAGER?
 
@@ -41,13 +55,6 @@ On the **inverse side** (`mappedBy`) the table has no foreign-key column. Hibern
 ## 4. What's the LAZY trap?
 
 A proxy can only load while **the persistence context is open**. Touching it after the transaction closes throws **`LazyInitializationException`**.
-
-## Summary
-
-- LAZY: load on access; EAGER: load immediately.
-- Defaults: to-one EAGER, to-many LAZY.
-- Make every relation LAZY, fetch per use case.
-- An inverse-side `@OneToOne` can't be LAZY without extra work.
 
 ## Follow-up questions
 

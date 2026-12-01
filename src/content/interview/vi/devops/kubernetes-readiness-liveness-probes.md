@@ -11,7 +11,23 @@ related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-gracef
 
 ## Trả lời ngắn
 
-**Readiness** fail thì pod bị **gỡ khỏi endpoint** của Service nhưng vẫn chạy; **liveness** fail thì kubelet **restart container**. **Startup probe** chặn hai probe kia cho tới khi ứng dụng khởi động xong, tránh JVM khởi động chậm bị liveness giết. Spring Boot có sẵn `/actuator/health/readiness` và `/actuator/health/liveness`.
+**Readiness** fail thì pod bị **gỡ khỏi endpoint** của Service nhưng vẫn chạy; **liveness** fail thì kubelet **restart container**. **Startup probe** chặn hai probe kia tới khi app khởi động xong, để JVM chậm không bị liveness giết.
+
+```mermaid
+flowchart TD
+  S["Startup probe"] -->|"chưa xong: chờ"| S
+  S -->|"xong"| P["Bật readiness + liveness"]
+  P --> R{"Readiness fail?"}
+  R -->|"có"| E["Gỡ khỏi endpoint, vẫn chạy"]
+  P --> L{"Liveness fail?"}
+  L -->|"có"| K["Restart container"]
+```
+
+**3 ý phải nói:**
+
+1. **Readiness**: có nên nhận traffic không; **liveness**: có kẹt tới mức cần restart không; **startup** cho JVM khởi động chậm.
+2. **Liveness không kiểm dependency ngoài** (DB): DB chậm là mọi pod restart cùng lúc, sập dây chuyền.
+3. Spring Boot có sẵn **`/actuator/health/readiness`** và **`/liveness`**; khi tắt, readiness chuyển **`REFUSING_TRAFFIC`** trước.
 
 ## 1. Mỗi probe trả lời câu hỏi gì?
 
@@ -48,13 +64,6 @@ livenessProbe:
 
 - Tự bật nhóm probe khi phát hiện chạy trên Kubernetes.
 - Khi tắt, readiness chuyển **`REFUSING_TRAFFIC`** trước để pod rời endpoint.
-
-## Tóm tắt
-
-- Readiness: có nhận traffic không; liveness: có cần restart không.
-- Startup probe cho JVM khởi động chậm.
-- Liveness không kiểm dependency bên ngoài.
-- Spring Boot có sẵn hai endpoint và chuyển readiness khi tắt.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-t
 
 ## Trả lời ngắn
 
-**Không bật ở mức toàn bộ.** Nội dung prompt và câu trả lời **chứa dữ liệu khách**; Spring AI và các instrumentation OpenTelemetry đều **tắt ghi nội dung mặc định** vì lý do này. Đề xuất: một advisor ghi **1–5% mẫu đã lọc PII** vào **kho riêng có phân quyền** và hạn lưu **14–30 ngày**, nối với trace bằng `gen_ai.response.id` và `prompt_version`.
+**Không bật ghi toàn bộ.** Prompt và câu trả lời **chứa dữ liệu khách**, nên thư viện **tắt ghi nội dung mặc định**; thay vào đó lấy **1–5% mẫu đã lọc PII** vào **kho riêng có phân quyền**.
+
+```mermaid
+flowchart TD
+  A["Call LLM"] -->|"metric, trace"| O["Observability chung,<br/>không nội dung"]
+  A -->|"1–5% mẫu"| P["Lọc PII"]
+  P --> K["Kho riêng phân quyền,<br/>lưu 14–30 ngày"]
+  K -->|"gen_ai.response.id"| O
+```
+
+**3 ý phải nói:**
+
+1. Spring AI (`log-prompt`, `log-completion` = `false`) và OTel GenAI (`NO_CONTENT`) **mặc định không ghi nội dung**.
+2. **Log chung** sai ở ba chỗ: **ai cũng đọc**, **hạn lưu sai chính sách**, **không lọc PII**.
+3. Kho mẫu: **lọc PII trước khi ghi**, lưu biến template + `prompt_version`, nối với trace qua **`gen_ai.response.id`**.
 
 ## 1. Mặc định của các thư viện?
 
@@ -35,13 +49,6 @@ Trong semantic conventions, `gen_ai.input.messages` và `gen_ai.output.messages`
 - Bảng `llm_sample` **có phân quyền**, **lọc PII trước khi ghi**, lấy mẫu **1–5%**, hạn lưu ngắn.
 - Lưu **biến điền vào template** và `prompt_version`; template nằm trong Git.
 - 2% của 100.000 call/ngày = **2.000 mẫu**, dư cho chấm chất lượng hằng tuần.
-
-## Tóm tắt
-
-- Không log toàn bộ nội dung; mặc định thư viện đã tắt.
-- Log chung: ai cũng đọc, hạn lưu sai, không lọc PII.
-- Kho riêng: lấy mẫu, lọc PII, phân quyền, hạn lưu ngắn.
-- Nối mẫu với trace qua `gen_ai.response.id`.
 
 ## Câu hỏi nối tiếp
 

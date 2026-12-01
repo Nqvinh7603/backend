@@ -11,7 +11,22 @@ related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-hands
 
 ## Trả lời ngắn
 
-**L4** cân bằng theo **connection** TCP/UDP (IP + port), không đọc nội dung: rất nhanh, hợp mọi giao thức. **L7** hiểu HTTP: route theo path/header, terminate TLS, retry, rate limit, cân bằng theo **từng request**. **gRPC** dùng **một connection HTTP/2 sống lâu** và dồn mọi request lên đó; Kubernetes Service (kube-proxy) là L4, nên client đã dính vào 3 pod cũ và 7 pod mới gần như không có traffic.
+**L4** cân bằng theo **connection** (IP + port), không đọc nội dung: rất nhanh, hợp mọi giao thức. **L7** hiểu HTTP, cân bằng theo **từng request**: route theo path/header, terminate TLS, retry.
+
+```mermaid
+flowchart TD
+  C["gRPC client"] -->|"1 connection HTTP/2"| L4["L4: kube-proxy"]
+  L4 --> O["pod cũ nhận hết"]
+  L4 -.->|"không có request"| N["pod mới rảnh"]
+  C -->|"qua L7 hoặc mesh"| L7["chia từng request"]
+  L7 --> A["mọi pod đều nhận"]
+```
+
+**3 ý phải nói:**
+
+1. **L4** theo connection, độ trễ thấp, hợp DB, Kafka, MQTT; **L7** theo request: routing, TLS, retry, canary.
+2. **gRPC** dồn mọi request lên **một connection HTTP/2 sống lâu**; sau L4 (kube-proxy) client dính vào pod cũ.
+3. Sửa bằng **client-side LB** (headless Service + `round_robin`), **proxy L7/service mesh**, hoặc **`MAX_CONNECTION_AGE`** phía server.
 
 ## 1. L4 khác L7 thế nào?
 
@@ -35,13 +50,6 @@ related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-hands
 3. **`MAX_CONNECTION_AGE`** phía server (ví dụ 5 phút): buộc client kết nối lại định kỳ, dần chia đều; đơn giản nhưng hội tụ chậm.
 
 Cùng vấn đề xảy ra với pool HTTP/1.1 keep-alive lớn hay pool connection DB sau L4, chỉ ít rõ hơn.
-
-## Tóm tắt
-
-- L4: theo connection, nhanh, không hiểu HTTP.
-- L7: theo request, route, TLS, retry.
-- gRPC sau L4: connection sống lâu dính vào pod cũ.
-- Sửa: client-side LB, service mesh, hoặc `MAX_CONNECTION_AGE`.
 
 ## Câu hỏi nối tiếp
 

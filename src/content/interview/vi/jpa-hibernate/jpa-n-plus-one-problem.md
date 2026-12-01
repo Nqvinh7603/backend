@@ -11,7 +11,22 @@ related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyi
 
 ## Trả lời ngắn
 
-**N+1** là khi 1 câu query lấy N bản ghi cha, rồi việc đọc quan hệ của từng bản ghi sinh thêm **N câu** nữa. 100 đơn hàng thành 101 câu SQL. Sửa bằng cách **lấy gộp một lần**: `JOIN FETCH`/`@EntityGraph`, batch fetching, hoặc projection DTO.
+**N+1** là khi 1 query lấy N bản ghi cha, rồi việc đọc quan hệ của từng bản ghi sinh thêm **N câu** nữa: 100 đơn hàng thành 101 câu SQL. Sửa bằng cách **lấy gộp một lần**.
+
+```mermaid
+flowchart TD
+  A["1 query: 100 order"] --> B["vòng lặp gọi<br/>order.getCustomer"]
+  B --> C["thêm 100 SELECT<br/>tổng 101 câu"]
+  C --> F["sửa: lấy gộp"]
+  F --> J["JOIN FETCH, @EntityGraph<br/>1 câu"]
+  F --> BS["@BatchSize 50<br/>1 + N/50 câu"]
+```
+
+**3 ý phải nói:**
+
+1. **Phát hiện**: log SQL, test **đếm số câu**, APM.
+2. **Sửa**: `JOIN FETCH`/`@EntityGraph`, **`@BatchSize`**, projection DTO; phân trang kèm collection thì **tách hai bước** (id trước, fetch sau).
+3. **EAGER không phải cách sửa**, nó cũng gây N+1; N+1 còn xảy ra ngoài ORM (HTTP, Redis trong vòng lặp), chữa vẫn là **gom lô**.
 
 ## 1. N+1 trông thế nào?
 
@@ -45,13 +60,6 @@ List<Order> findAllWithCustomer();               // 1 query
 ## 4. Đổi sang EAGER có hết không?
 
 **Không.** Với JPQL, EAGER vẫn sinh N+1, chỉ là chạy ngay sau query chính. Tệ hơn, nó áp lên **mọi** truy vấn của entity và không tắt được.
-
-## Tóm tắt
-
-- N+1: 1 query lấy cha + N query lấy quan hệ.
-- Phát hiện: log SQL, test đếm số câu, APM.
-- Sửa: `JOIN FETCH`/`@EntityGraph`, `@BatchSize`, projection DTO, hoặc tách hai bước khi phân trang.
-- EAGER không phải cách sửa.
 
 ## Câu hỏi nối tiếp
 

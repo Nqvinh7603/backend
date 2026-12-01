@@ -11,7 +11,20 @@ related: [sql-data-types-money-int-varchar, multi-language-content-schema, onlin
 
 ## Trả lời ngắn
 
-**JSON** hợp với thuộc tính **thưa**, khác nhau theo loại bản ghi, **đọc cùng cả bản ghi** và chỉ để hiển thị. Trường nào bắt đầu vào `WHERE`, JOIN, `ORDER BY`, cần ràng buộc, cập nhật riêng, hoặc hầu hết dòng đều có, thì **tách thành cột thật hay bảng**. Ở giữa: **generated column** hoặc **expression/GIN index** cho vài trường cần lọc thỉnh thoảng.
+**JSON** hợp với thuộc tính **thưa**, khác nhau theo loại bản ghi, **đọc cùng cả bản ghi**. Trường nào vào `WHERE`, JOIN, `ORDER BY` hay cần ràng buộc thì **tách thành cột hoặc bảng thật**.
+
+```mermaid
+flowchart TD
+  A["Thuộc tính mới"] --> J["Cột jsonb"]
+  J -->|"thỉnh thoảng lọc"| X["Expression / GIN index<br/>generated column"]
+  X -->|"WHERE, JOIN, sort,<br/>cần ràng buộc"| R["Cột hoặc bảng thật"]
+```
+
+**3 ý phải nói:**
+
+1. **JSON** cho thuộc tính thưa, đọc cùng bản ghi; trường vào `WHERE`/JOIN/sort hay cần ràng buộc thì **thành cột**.
+2. Ở giữa: **expression index, GIN, generated column**; PostgreSQL dùng **`jsonb`**, không dùng `json`.
+3. "Dùng JSON để khỏi `ALTER TABLE`" đã lỗi thời: **thêm cột không còn đắt**.
 
 ## 1. Đường nâng cấp từ JSON lên cột?
 
@@ -49,14 +62,6 @@ Mảng hợp khi tag **gần như bất biến** và đọc chiếm đa số.
 ## 4. "Dùng JSON để khỏi `ALTER TABLE`" còn đúng không?
 
 **Không.** Thêm cột nullable hay có default hằng là **thao tác metadata**, gần như tức thì: `ALGORITHM=INSTANT` ở MySQL 8, PostgreSQL 11+.
-
-## Tóm tắt
-
-- JSON cho thuộc tính thưa, đọc cùng bản ghi.
-- Trường vào `WHERE`/JOIN/sort hay cần ràng buộc: thành cột.
-- Ở giữa: expression index, GIN, generated column.
-- PostgreSQL dùng `jsonb`, không dùng `json`.
-- Thêm cột không còn đắt.
 
 ## Câu hỏi nối tiếp
 

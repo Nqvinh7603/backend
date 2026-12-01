@@ -11,7 +11,24 @@ related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr
 
 ## Trả lời ngắn
 
-**Primary** nhận mọi lệnh ghi và đẩy log thay đổi (binlog/WAL) sang các **replica**; replica phát lại log và phục vụ đọc. Mục đích: **scale đọc**, có bản sao để **failover**, chạy báo cáo/backup không ảnh hưởng primary. **Replication lag** là khoảng trễ giữa lúc primary commit và lúc replica phát lại xong; trong khoảng đó đọc replica **thấy dữ liệu cũ**.
+**Primary** nhận mọi lệnh ghi và đẩy log (binlog/WAL) sang **replica** để phát lại và phục vụ đọc. **Replication lag** là khoảng trễ đó; trong lúc lag, đọc replica **thấy dữ liệu cũ**.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Primary
+  participant R as Replica
+  U->>P: UPDATE tên mới, commit
+  P-->>R: binlog/WAL, đang trễ
+  U->>R: SELECT tên
+  R-->>U: tên cũ
+```
+
+**3 ý phải nói:**
+
+1. Primary ghi, replica phát lại log để **scale đọc**, sẵn sàng **failover**, chạy báo cáo/backup.
+2. **Async** có thể mất ghi khi failover; **semi-sync** không mất giao dịch đã báo thành công (trừ khi timeout lùi về async) nhưng thêm một RTT, và **không xoá lag đọc**.
+3. **Batch lớn** là thủ phạm hay gặp: chia nhỏ, dừng khi lag cao.
 
 ## 1. Lag gây bug gì?
 
@@ -36,14 +53,6 @@ related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr
 - **Query dài trên standby** chặn replay.
 
 Lag vọt từ 200 ms lên 10 phút lúc 2 giờ sáng gần như chắc là **batch job**: đối chiếu cron, xem `SHOW REPLICA STATUS` hoặc `pg_stat_replication.replay_lag`, rồi chia job thành batch vài nghìn dòng, tự dừng khi lag vượt ngưỡng.
-
-## Tóm tắt
-
-- Primary ghi, replica phát lại log và phục vụ đọc.
-- Lag = khoảng thấy dữ liệu cũ khi đọc replica.
-- Async có thể mất ghi khi failover; semi-sync không mất nhưng chậm hơn.
-- Semi-sync không xoá lag đọc.
-- Batch lớn là thủ phạm hay gặp; chia nhỏ, dừng khi lag cao.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [kafka-message-key-partitioning, kafka-producer-no-message-loss-config,
 
 ## Trả lời ngắn
 
-Kafka **chỉ đảm bảo thứ tự trong một partition**, không có thứ tự toàn cục trên cả topic. Muốn event của một đơn hàng giữ thứ tự: dùng **`orderId` làm key** để chúng vào cùng partition, giữ thứ tự khi producer retry (**idempotent producer**), và giữ thứ tự khi consumer xử lý (**không song song các record cùng key**, retry không nhảy cóc).
+Kafka **chỉ giữ thứ tự trong một partition**. Muốn event của một đơn đúng thứ tự từ đầu tới cuối: **`orderId` làm key**, **idempotent producer** khi retry, và consumer **không song song các record cùng key**.
+
+```mermaid
+flowchart TD
+  P["Producer, key = orderId"] -->|"idempotent producer"| T["Cùng partition, đúng thứ tự"]
+  T --> C["Consumer song song theo key"]
+  C -->|"retry không nhảy cóc"| D["Đích kiểm version"]
+```
+
+**3 ý phải nói:**
+
+1. Thứ tự **chỉ có trong một partition**; key = **entity cần thứ tự** (`orderId`).
+2. **Idempotent producer** giữ thứ tự khi retry; consumer **song song theo key, không theo record**.
+3. **Version ở đích** là lớp phòng thủ cuối: bỏ event có version nhỏ hơn hoặc bằng bản đã ghi.
 
 ## 1. Thứ tự vỡ ở những chặng nào?
 
@@ -42,14 +55,6 @@ Với state machine (CREATED → PAID → SHIPPED): từ chối chuyển trạng
 ## 4. Có thứ tự toàn cục không?
 
 Chỉ khi topic có **một partition**, đổi lại **không scale được**. Hiếm khi nghiệp vụ thật sự cần.
-
-## Tóm tắt
-
-- Thứ tự chỉ có trong một partition.
-- Key = entity cần thứ tự.
-- Idempotent producer giữ thứ tự khi retry.
-- Consumer song song theo key, không theo record.
-- Version ở đích là lớp phòng thủ cuối.
 
 ## Câu hỏi nối tiếp
 

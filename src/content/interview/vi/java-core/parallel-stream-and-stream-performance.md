@@ -11,7 +11,20 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Trả lời ngắn
 
-Trên vòng lặp nóng với dữ liệu primitive, stream **có thể chậm hơn `for` vài chục phần trăm** (lambda, boxing, overhead pipeline). Nhưng service backend tốn thời gian ở **I/O** (DB, HTTP), nên khác biệt hiếm khi đáng kể: **đo trước khi cấm**. Parallel stream chạy trên **`ForkJoinPool.commonPool()` dùng chung cả JVM**, nên trong web server gần như không dùng; chỉ cân nhắc cho batch job CPU-bound, dữ liệu lớn.
+Trên vòng lặp nóng, stream **có thể chậm hơn `for` vài chục phần trăm**, nhưng backend tốn thời gian ở **I/O**: **đo trước khi cấm**. Parallel stream chạy trên **`ForkJoinPool.commonPool()` dùng chung cả JVM**, nên trong web server gần như không dùng.
+
+```mermaid
+flowchart TD
+  Q["Muốn chạy song song?"] -->|"trong request handler"| N["Không: commonPool dùng chung"]
+  Q -->|"việc I/O, blocking"| E["Executor riêng<br/>hoặc virtual thread"]
+  Q -->|"batch CPU-bound, N lớn"| P["Cân nhắc parallel<br/>đo bằng JMH"]
+```
+
+**3 ý phải nói:**
+
+1. Stream **chậm hơn `for` chút ít** trên hot path (boxing, overhead pipeline), nhưng nút thắt thường là **I/O**: **đo bằng JMH/profiler** trước khi tối ưu.
+2. Parallel stream dùng **`ForkJoinPool.commonPool()`** (số core - 1 thread) chung cả JVM; I/O blocking trong đó làm **mọi request khác phải chờ**.
+3. Chỉ đáng cho **batch CPU-bound, dữ liệu lớn, nguồn chia tốt** (`ArrayList`, mảng); song song I/O dùng **executor riêng có giới hạn hoặc virtual thread**.
 
 ## 1. Khi nào stream chậm thật?
 
@@ -39,13 +52,6 @@ Cần song song I/O: dùng **executor riêng có giới hạn** hoặc **virtual
 ## 4. Đặt quy ước cho team thế nào?
 
 "**Stream cho code nghiệp vụ dễ đọc, `for` cho hot path mà profiler đã chỉ ra**", thay vì cấm. Bằng chứng: JMH, `-XX:+PrintCompilation`, async-profiler.
-
-## Tóm tắt
-
-- Stream chậm hơn `for` chút ít trên hot path; I/O mới là nút thắt thường gặp.
-- Đo bằng JMH/profiler trước khi tối ưu.
-- Parallel stream dùng common pool chung; tránh trong web server.
-- Song song I/O: executor riêng hoặc virtual thread.
 
 ## Câu hỏi nối tiếp
 

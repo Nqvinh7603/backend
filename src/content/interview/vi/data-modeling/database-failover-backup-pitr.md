@@ -11,7 +11,21 @@ related: [primary-replica-replication-lag, read-your-writes-replica-routing-spri
 
 ## Trả lời ngắn
 
-**Failover đúng**: xác nhận primary chết bằng nhiều nguồn, chọn replica mới nhất, **fencing** (cô lập hẳn) primary cũ, promote, chuyển client, rồi dựng primary cũ thành replica. Rủi ro chính: **mất giao dịch chưa sao chép** (async nên RPO > 0) và **split-brain** (hai primary cùng nhận ghi). **Replica không phải backup**: nó chép cả lỗi. Backup = bản full định kỳ + log liên tục để khôi phục tới **đúng một thời điểm (PITR)**.
+**Failover đúng** = xác nhận chết bằng quorum, **fencing** primary cũ, promote replica mới nhất, chuyển client. **Replica không phải backup**: nó chép cả lỗi; backup là **full + log** để khôi phục **PITR**.
+
+```mermaid
+flowchart TD
+  D["Quorum xác nhận<br/>primary chết"] --> F["Fencing primary cũ"]
+  F --> P["Promote replica<br/>mới nhất"]
+  P --> C["Chuyển client"]
+  C --> R["Primary cũ<br/>thành replica"]
+```
+
+**3 ý phải nói:**
+
+1. Rủi ro failover: async replication có thể **mất ghi** (RPO > 0) và **split-brain**, nên phải **fencing**.
+2. **Replica chép cả lỗi** (`DELETE` nhầm); backup = **full định kỳ + log liên tục**, khôi phục tới đúng thời điểm (**PITR**).
+3. **RPO/RTO** quyết định thiết kế backup; backup chưa từng **restore thử** là chưa có backup.
 
 ## 1. Failover gồm những bước nào?
 
@@ -40,14 +54,6 @@ related: [primary-replica-replication-lag, read-your-writes-replica-routing-spri
 
 - **RPO** (lượng dữ liệu chấp nhận mất): log phải chép ra ngoài thường xuyên cỡ nào; cần RPO = 0 thì replica bán đồng bộ/đồng bộ.
 - **RTO** (thời gian chấp nhận để chạy lại): kích thước bản full, tốc độ replay; có khi cần snapshot đĩa hoặc delayed replica.
-
-## Tóm tắt
-
-- Failover: phát hiện bằng quorum, fencing, promote, chuyển client.
-- Async replication có thể mất ghi; split-brain là rủi ro lớn nhất.
-- Replica chép cả lỗi; backup = full + log, khôi phục PITR.
-- RPO/RTO quyết định thiết kế backup.
-- Backup chưa từng restore thử là chưa có backup.
 
 ## Câu hỏi nối tiếp
 

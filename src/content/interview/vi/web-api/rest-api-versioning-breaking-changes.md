@@ -11,7 +11,22 @@ related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-
 
 ## Trả lời ngắn
 
-Mục tiêu là **hiếm khi phải tăng version**: tiến hoá theo hướng **tương thích ngược** (chỉ thêm field tuỳ chọn, thêm endpoint, client bỏ qua field lạ). Buộc phải breaking thì tăng **major version**, phổ biến nhất là **trong path** (`/v2/orders`) vì dễ route, cache, debug; chạy **song song hai version**, báo header `Deprecation`/`Sunset`, đo traffic version cũ và chỉ tắt khi gần như không còn ai dùng.
+Mục tiêu là **hiếm khi phải tăng version**: tiến hoá **tương thích ngược** (thêm field tuỳ chọn, thêm endpoint, client bỏ qua field lạ). Buộc phải breaking thì tăng **major version trong path** (`/v2/orders`), chạy **song song** và chỉ tắt bản cũ khi gần như không còn ai dùng.
+
+```mermaid
+flowchart TD
+  C{"thay đổi breaking?"} -->|"không"| A["thêm thẳng vào v1"]
+  C -->|"có"| V2["v2 chạy cạnh v1"]
+  V2 --> D["v1 trả Deprecation, Sunset"]
+  D --> M["đo traffic theo version"]
+  M -->|"gần như hết người dùng"| O["tắt v1"]
+```
+
+**3 ý phải nói:**
+
+1. Thêm field, thêm endpoint là **non-breaking**; xoá/đổi tên field, siết validation, đổi status code là **breaking**.
+2. Version **trong path** phổ biến nhất vì dễ route, cache, debug; **v1 và v2 chạy song song**, chung service layer.
+3. Báo **`Deprecation`/`Sunset`**, đo **traffic theo version và client**, **contract test** trong CI chặn breaking vô tình.
 
 ## 1. Thay đổi nào là breaking?
 
@@ -39,13 +54,6 @@ Mục tiêu là **hiếm khi phải tăng version**: tiến hoá theo hướng *
 3. **Metric theo version và client id**; liên hệ trực tiếp client lớn.
 4. **Contract test** (OpenAPI diff, Pact) trong CI chặn breaking change vô tình.
 5. Tắt v1 sau thời hạn (thường **6–12 tháng** với API public).
-
-## Tóm tắt
-
-- Ưu tiên thay đổi tương thích ngược.
-- Breaking: major version trong path, chạy song song.
-- `Deprecation`/`Sunset`, đo traffic trước khi tắt.
-- Contract test trong CI.
 
 ## Câu hỏi nối tiếp
 

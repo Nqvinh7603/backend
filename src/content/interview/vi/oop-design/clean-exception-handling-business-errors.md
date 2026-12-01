@@ -11,7 +11,20 @@ related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator, 
 
 ## Trả lời ngắn
 
-**`catch (Exception e) {}` biến lỗi thành dữ liệu sai âm thầm**: hệ thống chạy tiếp ở trạng thái hỏng, không có log để điều tra. Lỗi nghiệp vụ trong service Spring nên là **unchecked exception có tên rõ** (`InsufficientBalanceException`) kế thừa một lớp gốc, **xử lý tập trung ở `@RestControllerAdvice`** thành response chuẩn (RFC 9457 `ProblemDetail`). Lý do thực tế: **`@Transactional` mặc định chỉ rollback với unchecked exception**.
+**Nuốt exception** (`catch (Exception e) {}`) biến lỗi thành **dữ liệu sai âm thầm**. Lỗi nghiệp vụ nên là **unchecked exception có tên rõ**, xử lý tập trung ở **`@RestControllerAdvice`** thành `ProblemDetail` (RFC 9457).
+
+```mermaid
+flowchart TD
+  S["Service ném<br/>InsufficientBalanceException"] --> T["@Transactional rollback"]
+  T --> H["@RestControllerAdvice"]
+  H --> P["ProblemDetail RFC 9457"]
+```
+
+**3 ý phải nói:**
+
+1. **Không nuốt exception**: lỗi âm thầm tệ hơn crash, hệ thống chạy tiếp ở trạng thái hỏng và không có log.
+2. Lỗi nghiệp vụ: **unchecked**, có tên và `code`, chung **một lớp gốc**; log **một chỗ** ở handler.
+3. **`@Transactional` mặc định chỉ rollback với unchecked**; checked exception vẫn commit.
 
 ## 1. Vì sao chọn unchecked cho lỗi nghiệp vụ?
 
@@ -49,13 +62,6 @@ Chỉ khi bạn **làm được gì đó**:
 - bổ sung ngữ cảnh rồi ném lại.
 
 Còn lại để nó lan lên handler chung. Thật sự cần bỏ qua thì **log có lý do và comment vì sao**.
-
-## Tóm tắt
-
-- Không nuốt exception: lỗi âm thầm tệ hơn crash.
-- Lỗi nghiệp vụ: unchecked, có tên và `code`, một lớp gốc.
-- Xử lý tập trung ở `@RestControllerAdvice` → `ProblemDetail`.
-- Checked exception không rollback `@Transactional` mặc định.
 
 ## Câu hỏi nối tiếp
 

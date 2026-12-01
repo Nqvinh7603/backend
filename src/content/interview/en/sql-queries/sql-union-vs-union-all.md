@@ -11,7 +11,21 @@ related: [sql-join-types-inner-left-self, sql-find-delete-duplicate-rows, sql-lo
 
 ## Short answer
 
-Both **stack the results of several `SELECT`s vertically** (adding rows, unlike `JOIN`, which adds columns). **`UNION`** removes duplicate rows, so it must sort or hash the whole result; **`UNION ALL`** keeps every row and just appends, so it's **faster**. Default to `UNION ALL`; use `UNION` only when you really need a duplicate-free list.
+Both **stack the results of several `SELECT`s vertically** (adding rows). **`UNION`** removes duplicates, so it must sort or hash the whole result; **`UNION ALL`** keeps every row and just appends, so it is **faster**.
+
+```mermaid
+flowchart TD
+  A["First SELECT"] --> U["Append rows<br/>by column position"]
+  B["Second SELECT"] --> U
+  U -->|"UNION ALL"| K["Keep every row<br/>fast"]
+  U -->|"UNION"| D["Sort/hash to dedupe<br/>slower"]
+```
+
+**3 points to say:**
+
+1. `UNION`/`UNION ALL` **add rows**; `JOIN` adds **columns**.
+2. They need the **same number of columns**, matched **by position**, with names taken from the first query.
+3. **`UNION`** dedupes on the whole row with a sort/hash; default to **`UNION ALL`**, use `UNION` only when you need a distinct list.
 
 ## 1. What are the conditions for combining?
 
@@ -51,13 +65,6 @@ SELECT id, total, created_at, 'STORE'  AS source FROM store_orders;
 ```
 
 The constant `source` column both tells you the origin and keeps two orders with the same `id` in different tables from counting as duplicates.
-
-## Summary
-
-- `UNION`/`UNION ALL` stack rows; `JOIN` combines columns.
-- Same column count, matched by position, names from the first query.
-- `UNION` dedupes on whole rows and costs a sort/hash; `UNION ALL` is faster.
-- Default to `UNION ALL`, use `UNION` only for a unique list.
 
 ## Follow-up questions
 

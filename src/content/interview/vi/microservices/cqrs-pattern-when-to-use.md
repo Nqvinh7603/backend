@@ -11,7 +11,20 @@ related: [event-driven-architecture-pros-cons, sync-vs-async-service-communicati
 
 ## Trả lời ngắn
 
-**CQRS** (Command Query Responsibility Segregation) tách **mô hình ghi** (command: tạo, huỷ đơn; tối ưu cho ràng buộc và transaction) khỏi **mô hình đọc** (query: dữ liệu gộp sẵn, tối ưu cho màn hình). Hai bên có thể chung DB hoặc khác DB, đồng bộ qua **event hoặc CDC**. Đáng dùng khi đọc và ghi có nhu cầu **rất khác nhau**; với CRUD đơn giản thì nó **gấp đôi độ phức tạp** mà không đổi được gì.
+**CQRS** tách **mô hình ghi** (command; ràng buộc, transaction) khỏi **mô hình đọc** (query; dữ liệu gộp sẵn cho màn hình), đồng bộ qua **event hoặc CDC**. Đáng dùng khi đọc và ghi có nhu cầu **rất khác nhau**; với CRUD đơn giản nó **gấp đôi độ phức tạp**.
+
+```mermaid
+flowchart TD
+  U["Client"] -->|"command"| W["Mô hình ghi<br/>ràng buộc, transaction"]
+  W -->|"event hoặc CDC"| R["Mô hình đọc<br/>gộp sẵn cho màn hình"]
+  U -->|"query"| R
+```
+
+**3 ý phải nói:**
+
+1. Tách **mô hình ghi** (chuẩn hoá, ACID) khỏi **mô hình đọc** (phi chuẩn hoá, nhanh); **không bắt buộc event sourcing**.
+2. Có **bốn mức**, từ tách class cùng DB tới event sourcing; **chọn mức thấp nhất** đủ giải quyết vấn đề.
+3. Giá phải trả: **eventual consistency**, đồng bộ, debug hai nơi; đáng khi đọc/ghi **lệch rõ rệt**, CRUD thì thừa.
 
 ## 1. Vì sao phải tách?
 
@@ -44,13 +57,6 @@ Bắt đầu từ mức thấp nhất giải quyết được vấn đề.
 - CRUD đơn giản, tỉ lệ đọc/ghi gần nhau.
 - Domain còn đang đổi liên tục: sửa hai mô hình cho mỗi thay đổi.
 - Nghiệp vụ không chấp nhận đọc trễ dù vài giây.
-
-## Tóm tắt
-
-- Tách mô hình ghi (ràng buộc) và mô hình đọc (tốc độ).
-- Bốn mức, từ tách class tới event sourcing; chọn mức thấp nhất đủ dùng.
-- Giá phải trả: đồng bộ, eventual consistency, debug ở hai nơi.
-- Đọc lệch ghi rõ rệt và truy vấn phức tạp thì đáng; CRUD thì thừa.
 
 ## Câu hỏi nối tiếp
 

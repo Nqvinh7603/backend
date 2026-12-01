@@ -11,7 +11,22 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## Short answer
 
-Put **the traceId in the MDC** (Mapped Diagnostic Context, stored per thread) at the start of a request and print it in the log pattern or JSON. **Spring Boot 3** (Actuator + Micrometer Tracing) and **Spring Boot 4** (`spring-boot-starter-opentelemetry`) do it for you: read or create trace context per **W3C `traceparent`**, put `traceId`/`spanId` into the MDC, propagate through `RestClient`, `WebClient`, Kafka. The MDC is bound to a thread, so switching threads requires **copying the context** (`TaskDecorator`).
+Put the **traceId into the MDC** (stored per thread) at the start of a request and print it on every log line. **Spring Boot 3** (Micrometer Tracing) and **Spring Boot 4** (`spring-boot-starter-opentelemetry`) do this out of the box using **W3C `traceparent`**; crossing to another thread requires **copying the context**.
+
+```mermaid
+flowchart TD
+  R["Request with traceparent"] --> T["Tracing: reuse or create trace"]
+  T --> M["MDC: traceId, spanId"]
+  M --> L["Every log line has traceId"]
+  M -->|"TaskDecorator copies"| W["Executor thread"]
+  T --> H["Return traceId in header"]
+```
+
+**3 points to say:**
+
+1. traceId goes into the **MDC** and the log pattern/JSON; Spring Boot 3/4 **do it for you** and propagate through `RestClient`, `WebClient`, Kafka.
+2. The MDC is a **`ThreadLocal`**: use **`ContextPropagatingTaskDecorator`**, or if you write your own, **`MDC.clear()` in `finally`**.
+3. Log **metadata**, allowlist fields, mask sensitive data; **return the traceId to the client** so support can look it up.
 
 ## 1. How do you carry the MDC across threads?
 
@@ -32,13 +47,6 @@ The MDC is a ThreadLocal, so a task running on an executor thread doesn't see th
 
 - Return the traceId in **a response header** (`traceparent` or `X-Trace-Id`) so support can look it up.
 - The traceId **bridges** logs and traces (Jaeger/Tempo): jump from one log line to the whole trace.
-
-## Summary
-
-- traceId into the MDC and the logs; Spring Boot 3/4 do it out of the box.
-- The MDC is a ThreadLocal: copy it across threads, clear it in finally.
-- Log metadata, allowlist fields, mask sensitive data.
-- Return the traceId to clients for error lookup.
 
 ## Follow-up questions
 

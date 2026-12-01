@@ -11,7 +11,22 @@ related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator
 
 ## Trả lời ngắn
 
-**Bounded context** là ranh giới mà trong đó **một mô hình và ngôn ngữ chung** (ubiquitous language) **có nghĩa nhất quán**. "Product" ở Catalog (mô tả, ảnh), Inventory (tồn kho theo kho) và Billing (giá, thuế) là **ba khái niệm khác nhau**; ép thành một class `Product` khổng lồ là nguồn coupling. Hai context giao tiếp qua **hợp đồng hẹp**: API công khai hoặc event tích hợp, có **anti-corruption layer** dịch mô hình bên kia, **không chia sẻ bảng DB hay entity**.
+**Bounded context** là ranh giới trong đó **một mô hình và ngôn ngữ chung có nghĩa nhất quán**. Các context giao tiếp qua **hợp đồng hẹp** (API hoặc integration event) có **anti-corruption layer**, **không chung bảng DB hay entity**.
+
+```mermaid
+flowchart TD
+  P["Từ Product"] --> C["Catalog: mô tả, ảnh"]
+  P --> I["Inventory: tồn theo kho"]
+  P --> B["Billing: giá, thuế"]
+  C -->|"integration event"| A["ACL dịch mô hình"]
+  A --> B
+```
+
+**3 ý phải nói:**
+
+1. Cùng một từ "Product" là **ba khái niệm** ở Catalog, Inventory, Billing; ép thành một class khổng lồ là nguồn coupling.
+2. Giao tiếp qua **API công khai hoặc integration event**, có **ACL** dịch mô hình bên kia; **không chia sẻ DB**.
+3. Bounded context là **ranh giới mô hình**, chưa chắc là ranh giới triển khai (một service).
 
 ## 1. Tích hợp đồng bộ hay bất đồng bộ?
 
@@ -41,13 +56,6 @@ Dùng **outbox** để phát event cùng transaction với thay đổi dữ li�
 ## 4. Một bounded context có phải một service?
 
 Không bắt buộc. Bounded context là **ranh giới mô hình**, ứng viên tự nhiên cho module hoặc microservice. **Monolith module hoá** (Spring Modulith) với mỗi context một module là bước đầu tốt.
-
-## Tóm tắt
-
-- Bounded context = nơi một mô hình có nghĩa nhất quán.
-- Cùng một từ có thể là ba khái niệm ở ba context.
-- Giao tiếp qua API hoặc integration event, có ACL; không chung DB.
-- Context là ranh giới mô hình, chưa chắc là ranh giới triển khai.
 
 ## Câu hỏi nối tiếp
 

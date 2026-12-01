@@ -11,7 +11,24 @@ related: [http-vs-https-tls-handshake, oauth2-vs-oidc-authorization-code-pkce, a
 
 ## Short answer
 
-Internal calls have no user, so a service must prove **"I am service A"**. Three common ways: **API keys** (simple, weak), **JWT client credentials** (short-lived tokens from an authorisation server), and **mTLS**: **two-way** TLS where **both client and server present certificates** signed by an internal CA. mTLS gives strong cryptographic identity and encryption in transit at once; the hard part is **issuing and rotating certificates**, usually handed to a **service mesh**.
+Internal calls still have to prove **"I am service A"**. **mTLS** is **two-way** TLS: **both client and server present certificates** signed by an internal CA, giving strong identity and transport encryption at once; the hard part is **issuing and rotating certificates**, usually handed to a **service mesh**.
+
+```mermaid
+sequenceDiagram
+  participant A as Service order
+  participant B as Service payment
+  A->>B: ClientHello
+  B-->>A: payment's certificate
+  A->>B: order's certificate
+  B->>B: Check CA signature, identity
+  A->>B: Encrypted HTTP request
+```
+
+**3 points to say:**
+
+1. Zero trust: internal calls authenticate too; identity is per **workload** (certificate), **not per IP**.
+2. **API keys** are weak (secret sent on every request), **JWT client credentials** sit in the middle, **mTLS** is strongest because the **private key never leaves the machine**, but it needs a PKI.
+3. A **service mesh** (Istio, Linkerd) does mTLS for you, issues **SPIFFE** certificates that live a few hours and rotate automatically, and lets you write policies like "only `order` may call `payment`".
 
 ## 1. How does mTLS differ from ordinary TLS?
 
@@ -37,13 +54,6 @@ During the handshake the server sends a `CertificateRequest`; the client sends i
 - Sidecars or per-node proxies (Istio, Linkerd) **do mTLS on the application's behalf**; the app still calls plain HTTP.
 - Certificates are issued automatically following **SPIFFE** (`spiffe://cluster/ns/shop/sa/order`), live a few hours, and rotate themselves.
 - You can write policies: "only `order` may call `payment`".
-
-## Summary
-
-- Internal calls need authentication too (zero trust).
-- mTLS: both sides present certificates; identity per workload, not per IP.
-- API keys are weak, JWT is in the middle, mTLS is strongest but needs a PKI.
-- A mesh automates certificates and policies.
 
 ## Follow-up questions
 

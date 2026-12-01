@@ -11,7 +11,22 @@ related: [git-clone-fetch-pull-rebase, git-merge-vs-rebase, git-reset-revert-ref
 
 ## Short answer
 
-**Read the error message first**, because "rejected" has several causes. The most common is that **the remote has commits you don't have** (`fetch first` / `non-fast-forward`): `git pull --rebase` (or fetch and merge), rerun the tests, push again. Other cases: a **protected branch**, a **server-side hook** refusing it, **no permission**, a **file too large**. Use **`--force-with-lease`** only on your own branch after a rebase; never `--force` a shared branch.
+**Read the error first**: the most common case is **the remote has commits you don't** (`non-fast-forward`), fixed with `git pull --rebase`, run tests, push again. Other causes: **protected branch**, **server hook**, **permissions**, **file too large**.
+
+```mermaid
+flowchart TD
+  E["push rejected"] --> M{"What does it say?"}
+  M -->|"non-fast-forward"| P["pull --rebase, test, push"]
+  M -->|"protected branch"| B["Push own branch, open PR"]
+  M -->|"hook declined"| H["Read the remote: lines"]
+  M -->|"403, Large files"| A["Fix access / use Git LFS"]
+```
+
+**3 points to say:**
+
+1. **Non-fast-forward**: the remote moved on; `pull --rebase` (or fetch + merge), **rerun tests**, then push.
+2. Use **`--force-with-lease`** only on **your own branch** after a rebase; never `--force` a shared branch.
+3. A bad commit on a shared branch: **`git revert`**, don't rewrite history.
 
 ## 1. What does "non-fast-forward" mean?
 
@@ -44,13 +59,6 @@ git push
 - Only on **your own branch** after a rebase or a commit rewrite (`amend`, squash).
 - Use **`git push --force-with-lease`**: it overwrites only if the remote **is still what you saw at your last fetch**; if someone pushed meanwhile it is refused instead of deleting their commits. Add `--force-if-includes` to close the gap when an IDE fetches in the background; details in [How merge and rebase differ](/en/interview/devops/git-merge-vs-rebase/).
 - Shared branches (`main`, `develop`): **no force**; fix with `git revert`.
-
-## Summary
-
-- Read the message: fetch first, protected, hook, permission, large file.
-- Non-fast-forward: `pull --rebase`, run tests, push.
-- `--force-with-lease` instead of `--force`, only on your own branch.
-- Shared branches: revert, don't rewrite history.
 
 ## Follow-up questions
 

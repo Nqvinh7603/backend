@@ -11,7 +11,22 @@ related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempo
 
 ## Trả lời ngắn
 
-Các bước của saga **commit riêng lẻ**, nên saga khác có thể **đọc hoặc ghi đè trạng thái trung gian**. Chống bằng **countermeasure**: semantic lock (trạng thái `*_PENDING`), commutative update, kiểm version, đổi thứ tự bước. **TCC** (Try–Confirm–Cancel) hợp khi tài nguyên **giữ chỗ được** (tiền, tồn kho, ghế) và không muốn ai thấy trạng thái "đã trừ rồi hoàn".
+Các bước của saga **commit riêng lẻ**, nên saga khác có thể **đọc hoặc ghi đè trạng thái trung gian**. Chống bằng **countermeasure** (semantic lock, commutative update, version, đổi thứ tự bước), hoặc **TCC** (Try–Confirm–Cancel) khi tài nguyên **giữ chỗ được** như tiền, tồn kho, ghế.
+
+```mermaid
+flowchart TD
+  S["Bước saga commit riêng"] --> L["Trạng thái trung gian lộ ra"]
+  L --> K["Countermeasure: semantic lock, version"]
+  L --> T["TCC Try: giữ chỗ"]
+  T -->|"mọi bên ổn"| C["Confirm: trừ thật"]
+  T -->|"có bên lỗi"| X["Cancel: nhả phần giữ"]
+```
+
+**3 ý phải nói:**
+
+1. Saga **thiếu isolation**: mỗi bước commit riêng nên saga khác **thấy hoặc ghi đè trạng thái trung gian**.
+2. Countermeasure: **semantic lock** (`*_PENDING` có timeout), **commutative update**, **version**, đổi thứ tự bước.
+3. **TCC** giữ chỗ rồi Confirm/Cancel, không ai thấy "đã trừ rồi hoàn"; phải xử lý **empty rollback, suspension, idempotency**.
 
 ## 1. Có những countermeasure nào?
 
@@ -42,13 +57,6 @@ Người khác **không thấy tiền "đã trừ rồi hoàn"**, chỉ thấy p
 - Bước **không giữ chỗ được** (gọi API đối tác).
 - Chấp nhận trạng thái trung gian hiện ra.
 - Mỗi service không muốn viết ba API.
-
-## Tóm tắt
-
-- Saga thiếu isolation: trạng thái trung gian lộ ra.
-- Countermeasure: semantic lock, commutative update, version, đổi thứ tự.
-- TCC: giữ chỗ → xác nhận hoặc huỷ.
-- TCC phải xử lý empty rollback, suspension, idempotency.
 
 ## Câu hỏi nối tiếp
 

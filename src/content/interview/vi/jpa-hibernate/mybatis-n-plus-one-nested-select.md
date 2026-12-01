@@ -11,7 +11,21 @@ related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
 
 ## Trả lời ngắn
 
-MyBatis bị N+1 khi `<collection>` hoặc `<association>` dùng **nested select** (thuộc tính `select="..."`): lấy N user xong, MyBatis chạy thêm **một câu cho mỗi user**. Sửa bằng **nested result** (một câu JOIN, `resultMap` gộp dòng), hoặc **hai câu có `IN`** rồi ghép trong Java. Nhưng JOIN collection **phá phân trang**, nên danh sách có phân trang thường dùng cách hai câu.
+MyBatis bị N+1 khi `<collection>`/`<association>` dùng **nested select** (`select="..."`): lấy N user xong chạy thêm **một câu cho mỗi user**. Sửa bằng **nested result** (một câu JOIN) hoặc **hai câu có `IN`**; danh sách có phân trang thì dùng cách hai câu.
+
+```mermaid
+flowchart TD
+  Q{"Tải cái gì?"} -->|"một bản ghi"| NS["nested select: ổn"]
+  Q -->|"danh sách, không phân trang"| NR["nested result<br/>một câu JOIN"]
+  Q -->|"danh sách có phân trang"| TW["câu 1: cha LIMIT<br/>câu 2: con WHERE IN"]
+  TW --> G["ghép trong Java"]
+```
+
+**3 ý phải nói:**
+
+1. N+1 do **`select=` lồng trong `resultMap`** khi tải danh sách; nó do cách viết mapping, **không phụ thuộc ORM**.
+2. **JOIN + nested result**: một câu, nhưng lặp dữ liệu cha và **không `LIMIT` theo cha được**.
+3. Danh sách có phân trang: **hai câu**, con lấy bằng `IN`; nested select chỉ ổn cho **một bản ghi** hoặc quan hệ hiếm đọc.
 
 ## 1. N+1 trông thế nào?
 
@@ -48,13 +62,6 @@ Rồi `groupingBy(Order::getUserId)` trong Java: luôn đúng **2 câu**, dù tr
 
 - **Trang chi tiết một bản ghi**: 1 + 1 câu, chấp nhận được.
 - **Quan hệ hiếm khi đọc**, bật lazy (`fetchType="lazy"`): chỉ chạy khi gọi getter. Lazy cần proxy, và session phải còn mở lúc truy cập.
-
-## Tóm tắt
-
-- N+1 trong MyBatis do `select=` lồng trong `resultMap` khi tải danh sách.
-- JOIN + nested result: một câu, nhưng không phân trang theo cha.
-- Danh sách có phân trang: hai câu, con lấy bằng `IN`.
-- Nested select chỉ ổn cho một bản ghi hoặc quan hệ hiếm đọc.
 
 ## Câu hỏi nối tiếp
 

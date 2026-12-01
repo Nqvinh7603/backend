@@ -11,7 +11,20 @@ related: [spring-mvc-dispatcherservlet-request-flow, servlet-filter-vs-handlerin
 
 ## Short answer
 
-**`@RestController` = `@Controller` + `@ResponseBody`**: the return value is written straight into the body (usually JSON). With `@Controller`, the returned string is a **view name** for rendering a template (Thymeleaf, JSP). **`redirect:`** returns a 302 so the browser calls a new URL; **`forward:`** hands processing over internally and the URL stays. **Post/Redirect/Get** (PRG) means redirecting to a GET page after a POST, so F5 doesn't resubmit the form.
+**`@RestController` = `@Controller` + `@ResponseBody`**: the return value is written straight into the body (JSON); with `@Controller`, the returned string is a **view name**. **Post/Redirect/Get** means redirecting to a GET after a POST, so F5 doesn't resubmit the form.
+
+```mermaid
+flowchart TD
+  C["@Controller"] -->|"returns a string"| V["View name, render template"]
+  R["@RestController"] -->|"@ResponseBody"| J["JSON written to body"]
+  P["POST form"] -->|"redirect: 302"| G["GET result page<br/>F5 only re-GETs"]
+```
+
+**3 points to say:**
+
+1. **`@RestController`** returns data; **`@Controller`** returns a view name (Thymeleaf, JSP).
+2. **`redirect:`**: 2 requests, URL changes; **`forward:`**: 1 internal request, URL stays.
+3. **PRG** stops form resubmission on F5; a REST API returns **`201 Created` + `Location`**, not a redirect.
 
 ## 1. Where do the two annotations differ?
 
@@ -47,13 +60,6 @@ Without PRG, pressing F5 on the result page resends the POST and can **create a 
 - Split by prefix: `/api/**` uses `@RestController`, the rest `@Controller`; they share the service layer.
 - Two `@ControllerAdvice`s (scoped by `basePackages`/`annotations`): one returns error pages, one returns JSON.
 - Two `SecurityFilterChain`s: session + CSRF for the web, stateless JWT for the API.
-
-## Summary
-
-- `@RestController` returns data; `@Controller` returns a view name.
-- redirect: 2 requests, URL changes; forward: 1 request, URL stays.
-- PRG prevents form resubmission on F5.
-- A REST API returns `201 Created` + `Location`, not a redirect.
 
 ## Follow-up questions
 

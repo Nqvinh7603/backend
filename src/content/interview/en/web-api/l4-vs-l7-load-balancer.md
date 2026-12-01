@@ -11,7 +11,22 @@ related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-hands
 
 ## Short answer
 
-**L4** balances by TCP/UDP **connection** (IP + port) without reading content: very fast, works for any protocol. **L7** understands HTTP: routes by path/header, terminates TLS, retries, rate-limits and balances **per request**. **gRPC** uses **one long-lived HTTP/2 connection** and multiplexes every request over it; a Kubernetes Service (kube-proxy) is L4, so clients stay stuck on the 3 old pods and the 7 new ones get almost no traffic.
+**L4** balances by **connection** (IP + port) without reading content: very fast, works for any protocol. **L7** understands HTTP and balances **per request**: routes by path/header, terminates TLS, retries.
+
+```mermaid
+flowchart TD
+  C["gRPC client"] -->|"1 HTTP/2 connection"| L4["L4: kube-proxy"]
+  L4 --> O["old pods get everything"]
+  L4 -.->|"no requests"| N["new pods idle"]
+  C -->|"via L7 or mesh"| L7["split every request"]
+  L7 --> A["all pods receive"]
+```
+
+**3 points to say:**
+
+1. **L4** works per connection with very low latency, fits DBs, Kafka, MQTT; **L7** works per request: routing, TLS, retries, canary.
+2. **gRPC** puts every request on **one long-lived HTTP/2 connection**; behind L4 (kube-proxy) the client sticks to old pods.
+3. Fix with **client-side LB** (headless Service + `round_robin`), an **L7 proxy/service mesh**, or server-side **`MAX_CONNECTION_AGE`**.
 
 ## 1. How do L4 and L7 differ?
 
@@ -35,13 +50,6 @@ related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-hands
 3. **Server-side `MAX_CONNECTION_AGE`** (e.g. 5 minutes): forces clients to reconnect periodically and gradually even out; simple but slow to converge.
 
 The same thing happens with large HTTP/1.1 keep-alive pools or DB connection pools behind L4, just less visibly.
-
-## Summary
-
-- L4: per connection, fast, HTTP-blind.
-- L7: per request, routing, TLS, retries.
-- gRPC behind L4: long-lived connections stick to old pods.
-- Fix: client-side LB, a service mesh, or `MAX_CONNECTION_AGE`.
 
 ## Follow-up questions
 

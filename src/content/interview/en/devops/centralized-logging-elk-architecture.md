@@ -11,7 +11,22 @@ related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-me
 
 ## Short answer
 
-Apps write **JSON to stdout**; a lightweight agent (**Fluent Bit**, Vector) running as a DaemonSet reads container logs, adds Kubernetes metadata and pushes into **a durable buffer (Kafka)** to absorb spikes; a processing tier (Logstash, Vector) filters and **masks sensitive data**, then writes to a store (**Elasticsearch/OpenSearch** or **Loki**), viewed in Kibana/Grafana. Control cost with **a shared schema**, **storage tiers by age**, and retention per log type.
+The app writes **JSON to stdout**, a **DaemonSet** agent (Fluent Bit, Vector) collects it, pushes through **Kafka** as a buffer, a processing tier filters and **masks PII**, then writes to **Elasticsearch/OpenSearch or Loki**. Cost is controlled with a **shared schema**, **age-based tiering** and retention per log type.
+
+```mermaid
+flowchart TD
+  A["App: JSON to stdout"] --> F["DaemonSet agent<br/>Fluent Bit, Vector"]
+  F --> K["Kafka: durable buffer"]
+  K --> P["Processing: filter, mask PII"]
+  P --> S["ES/OpenSearch or Loki"]
+  S --> U["Kibana / Grafana"]
+```
+
+**3 points to say:**
+
+1. The flow is **stdout → DaemonSet agent → Kafka → processing → store → UI**; Kafka absorbs log **spikes**.
+2. A **shared schema** for every service (JSON, `traceId`, UTC); masking PII in processing is only the **second layer**.
+3. Disk full: stop the bleeding, cut input, **age-based ILM** (hot → warm → cold), fix the mapping; if you only filter by label, **Loki** is cheaper.
 
 ## 1. What does the data flow look like?
 
@@ -34,13 +49,6 @@ app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → E
 
 - Loki **indexes only labels** and stores content in object storage → **much cheaper**.
 - It fits when you mostly **grep by service and time** and don't need complex full-text search.
-
-## Summary
-
-- JSON stdout → DaemonSet agent → Kafka → processing → store → UI.
-- One schema for every service.
-- Out of disk: stop the bleeding, cut input, ILM by age, fix mappings.
-- Loki is cheaper when label filtering is enough.
 
 ## Follow-up questions
 

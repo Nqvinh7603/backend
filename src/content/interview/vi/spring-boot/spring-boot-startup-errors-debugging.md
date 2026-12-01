@@ -11,7 +11,22 @@ related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-
 
 ## Trả lời ngắn
 
-Đọc **"Caused by" sâu nhất** trong stack trace và khối **`APPLICATION FAILED TO START`** Boot in ra: đó là nguyên nhân gốc. Lỗi khởi động hay gặp: port bị chiếm, không tìm thấy bean, xung đột version thư viện, tên bảng trùng từ khoá SQL. Lỗi chỉ có trên staging thì **so sánh có hệ thống** những gì khác: config, dữ liệu, version, hạ tầng, tải.
+Đọc **"Caused by" sâu nhất** và khối **`APPLICATION FAILED TO START`**: đó là nguyên nhân gốc. Lỗi chỉ có trên staging thì **so sánh có hệ thống** những gì khác: config, dữ liệu, version, hạ tầng, tải.
+
+```mermaid
+flowchart TD
+  E["App không khởi động"] --> C["Đọc Caused by sâu nhất"]
+  C -->|"không thấy bean"| B["Scan, annotation, điều kiện"]
+  C -->|"NoSuchMethodError"| V["Xem dependency tree"]
+  S["Lỗi chỉ ở staging"] --> D["Thu bằng chứng, so khác biệt"]
+  D --> R["Tái hiện rồi sửa"]
+```
+
+**3 ý phải nói:**
+
+1. Đọc **"Caused by" cuối cùng** và khối **`APPLICATION FAILED TO START`**; hay gặp: port bị chiếm, thiếu bean, xung đột version.
+2. Không thấy bean: package scan, annotation, điều kiện; **`NoSuchMethodError`**: **xung đột version**, xem dependency tree.
+3. Lỗi chỉ ở staging: **thu bằng chứng → so khác biệt → tái hiện**, không đoán mò.
 
 ## 1. Lỗi khởi động hay gặp và cách sửa?
 
@@ -36,13 +51,6 @@ Classpath lúc chạy **khác** lúc biên dịch. Kiểm tra:
 2. **So khác biệt**: profile và biến môi trường (`/actuator/env`), version (`/actuator/info`), dữ liệu thật (null, unicode, khối lượng), timezone/locale, mạng (proxy, TLS, DNS), số instance.
 3. **Tái hiện gần nhất**: cùng image Docker với config staging; Testcontainers với bản sao dữ liệu đã ẩn danh.
 4. **Tăng quan sát tạm**: đổi log level qua `/actuator/loggers` thay vì deploy lại.
-
-## Tóm tắt
-
-- Đọc "Caused by" cuối cùng và khối `APPLICATION FAILED TO START`.
-- Không thấy bean: package scan, annotation, điều kiện.
-- `NoSuchMethodError`: xung đột version, xem dependency tree.
-- Lỗi chỉ ở staging: thu bằng chứng, so khác biệt, tái hiện.
 
 ## Câu hỏi nối tiếp
 

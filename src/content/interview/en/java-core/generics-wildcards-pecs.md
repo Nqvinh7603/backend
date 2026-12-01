@@ -11,7 +11,20 @@ related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitatio
 
 ## Short answer
 
-Generics are **invariant** (no subtyping through the type argument): `List<Integer>` is not a `List<Number>`, otherwise you could `add(3.14)` to a list of Integers. For safe flexibility use wildcards by **PECS: Producer Extends, Consumer Super**: read-only uses `? extends T`, write-only uses `? super T`.
+Generics are **invariant**: `List<Integer>` is not a `List<Number>`, otherwise you could `add(3.14)` to a list of Integer. For safe flexibility follow **PECS: Producer Extends, Consumer Super**.
+
+```mermaid
+flowchart TD
+  A["What does the parameter do?"] -->|"only read from"| B["? extends T"]
+  A -->|"only write to"| C["? super T"]
+  A -->|"read and write"| D["Exact type T"]
+```
+
+**3 points to say:**
+
+1. Generics are **invariant**: `List<Integer>` is not `List<Number>`; arrays are **covariant**, and mistakes surface at runtime as `ArrayStoreException`.
+2. **PECS**: read from **`? extends T`**, write to **`? super T`**, as in `Collections.copy(List<? super T> dest, List<? extends T> src)`.
+3. `List<?>` is read-only and differs from `List<Object>`; **wildcards for parameters**, a type parameter when types must be linked, never a wildcard return type.
 
 ## 1. Why isn't `List<Integer>` a `List<Number>`?
 
@@ -55,13 +68,6 @@ JDK examples score better than reciting the definition.
 - **Wildcard**: the type appears once and no link between parameters is needed. Cleaner API.
 - **Type parameter** `<T>`: you need a type link between parameters and the result, or you must write.
 - **Don't** use wildcards in return types (Effective Java rule): it pushes the complexity onto callers.
-
-## Summary
-
-- Generics are invariant, arrays covariant (runtime `ArrayStoreException`).
-- PECS: read with `? extends T`, write with `? super T`.
-- `List<?>` is read-only; `List<Object>` accepts only a `List<Object>`.
-- Wildcards for parameters; type parameters when types must be linked.
 
 ## Follow-up questions
 

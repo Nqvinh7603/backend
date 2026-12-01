@@ -11,7 +11,22 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql
 
 ## Short answer
 
-**Annotations** (`@Select`, `@Insert`) suit short, fixed statements. When you need **dynamic SQL** (optional conditions, lists, branches) or nested `resultMap`s, use **XML**. The common tags: `<where>` + `<if>` for optional conditions, `<foreach>` for `IN (...)` and multi-row inserts, `<choose>` for if/else, `<sql>` + `<include>` to reuse SQL fragments. Most important: **`#{}` binds parameters safely**, while **`${}` pastes a string straight into the SQL** and invites SQL injection.
+**Annotations** (`@Select`) fit short, fixed statements; for **dynamic SQL** or nested `resultMap`s use **XML** with `<where>`, `<if>`, `<foreach>`, `<choose>`, `<sql>`. Most important: **`#{}` binds parameters safely**, **`${}` pastes the string straight in** and invites SQL injection.
+
+```mermaid
+flowchart TD
+  Q{"What is the SQL like?"} -->|"short, fixed"| A["annotation @Select"]
+  Q -->|"optional filters, IN"| X["XML dynamic SQL"]
+  X --> V{"What goes into SQL?"}
+  V -->|"a value"| S["bound parameter<br/>safe"]
+  V -->|"column, table name"| U["string insert<br/>whitelist only"]
+```
+
+**3 points to say:**
+
+1. **`<where>` + `<if>`** for optional conditions, **`<foreach>`** for `IN` and multi-row inserts, `<sql>` + `<include>` for reuse.
+2. **`<choose>`** picks **exactly one branch**, the first that matches; with several `<if>`s every true branch is included.
+3. **Always `#{}`**; `${}` only for column names that passed a **whitelist**, MyBatis doesn't protect you from injection with `${}`.
 
 ## 1. How do you write a search with optional conditions?
 
@@ -60,13 +75,6 @@ ORDER BY <choose>
   <otherwise>id</otherwise>
 </choose>
 ```
-
-## Summary
-
-- Short fixed statements: annotations; dynamic SQL, `resultMap`: XML.
-- `<where>` + `<if>` for optional conditions; `<foreach>` for `IN` and multi-row inserts.
-- `<choose>` picks exactly one branch; `<sql>` reuses fragments.
-- Always `#{}`; `${}` only for whitelisted column names.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-
 
 ## Short answer
 
-`OutOfMemoryError` **isn't only about the heap**: its message tells you **which area ran out**. An OOM with free heap usually means **metaspace, direct memory, thread limits**, or humongous objects/fragmentation. For a suspected leak: **confirm it from the post-GC heap trend**, take a **heap dump**, inspect the **dominator tree** and the **path to GC roots**, fix and verify.
+`OutOfMemoryError` **isn't only "heap full"**: its message tells you **which area ran out**, such as **metaspace, direct memory, the thread limit**; even with free heap, **humongous objects/fragmentation** can cause it. For a suspected leak, **confirm it with the post-GC heap trend**, take a **heap dump**, and inspect the **dominator tree** and the **path to GC roots**.
+
+```mermaid
+flowchart TD
+  A["Post-GC heap<br/>rises over hours"] --> B["class_histogram<br/>twice, compare growth"]
+  B --> C["Pull from LB<br/>GC.heap_dump"]
+  C --> D["MAT: dominator tree<br/>path to GC roots"]
+  D --> E["Fix, post-GC heap<br/>goes flat"]
+```
+
+**3 points to say:**
+
+1. Read the **OOM message** to see which area ran out: heap, metaspace, direct buffer, native thread.
+2. A leak = **post-GC heap rising** over hours; always enable **`-XX:+HeapDumpOnOutOfMemoryError`** and analyze with **MAT**.
+3. **Metaspace** growing with every redeploy means a **classloader leak**.
 
 ## 1. What does each OOM message mean?
 
@@ -48,13 +62,6 @@ Each redeploy creates a new `WebappClassLoader`. If **any outside reference** re
 - `ThreadLocal`s on Tomcat's threads.
 
 Check with `jcmd <pid> VM.classloader_stats`, Tomcat's "memory leak" warnings, and a heap dump filtered by `WebappClassLoader`.
-
-## Summary
-
-- Read the OOM message to know which area ran out.
-- Leak: the post-GC heap rises over hours.
-- Enable heap dumps on OOM in advance; analyze in MAT.
-- Metaspace growing with redeploys: a classloader leak.
 
 ## Follow-up questions
 

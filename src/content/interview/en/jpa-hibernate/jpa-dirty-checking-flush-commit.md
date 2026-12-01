@@ -11,7 +11,21 @@ related: [jpa-entity-states-persist-merge, jpa-persistence-context-first-level-c
 
 ## Short answer
 
-**Dirty checking**: when an entity is loaded, Hibernate keeps a **snapshot**; at flush time it compares each managed entity with its snapshot and **generates UPDATEs** for the changed ones, no `save()` needed. **Flush** pushes pending changes to the DB as SQL **while still inside the transaction**; **commit** makes them durable and visible to other transactions.
+**Dirty checking**: Hibernate keeps a **snapshot** at load time; on flush it compares each managed entity with its snapshot and **generates the UPDATE itself**, no `save()` needed. **Flush** sends SQL to the DB but **stays inside the transaction**; only **commit** makes changes durable and visible to other transactions.
+
+```mermaid
+flowchart TD
+  L["load entity<br/>keep snapshot"] --> M["setter changes a field"]
+  M --> F["flush: compare to snapshot"]
+  F --> U["send UPDATE<br/>other tx can't see"]
+  U --> C["commit: durable<br/>other tx see it"]
+```
+
+**3 points to say:**
+
+1. A modified **managed** entity is **UPDATEd automatically on flush**; a detached one is not, it needs `merge()`.
+2. **Flush ≠ commit**: flush sends SQL but can still be **rolled back**; flush runs automatically **before commit** and **before related queries**.
+3. A large context makes flush slow: for heavy reads use **`readOnly`**, `@Immutable` or **projections**.
 
 ## 1. What does dirty checking look like?
 
@@ -48,13 +62,6 @@ Dirty checking compares **every** managed entity. To reduce the cost:
 - **`@Transactional(readOnly = true)`**: Spring sets the session to `FlushMode.MANUAL` and read-only, keeping no snapshots and not flushing.
 - **`@Immutable`** on an entity: never generates UPDATEs (lookup tables, views), in every transaction.
 - **DTO projections** for read-only screens, keeping entities out of the context.
-
-## Summary
-
-- A modified managed entity is UPDATEd automatically at flush.
-- Flush sends SQL but doesn't commit.
-- Flush runs before commit and before related queries.
-- Read-heavy work: `readOnly`, `@Immutable`, projections.
 
 ## Follow-up questions
 

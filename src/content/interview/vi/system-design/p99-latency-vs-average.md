@@ -11,7 +11,20 @@ related: [slow-service-optimization-order, littles-law-capacity-estimation]
 
 ## Trả lời ngắn
 
-**Trung bình che mất nhóm request chậm**: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms trông ổn, nhưng cứ 100 người thì một người chờ 5 giây. **p99** là ngưỡng mà 99% request nhanh hơn: nó phản ánh trải nghiệm của **nhóm người dùng tệ nhất**. SLO thường đặt theo p95/p99 cùng throughput.
+**Trung bình che mất nhóm request chậm**: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms trông ổn. **p99** là ngưỡng mà 99% request nhanh hơn: nó phản ánh trải nghiệm của **nhóm người dùng tệ nhất**.
+
+```mermaid
+flowchart TD
+  P["Trang gọi song song<br/>100 service"] --> S["Mỗi service<br/>1% lời gọi chậm"]
+  S -->|"1 − 0,99¹⁰⁰"| R["≈ 63% lượt tải trang<br/>gặp ít nhất 1 chậm"]
+  R --> T["p99 service ≈ p50 trang"]
+```
+
+**3 ý phải nói:**
+
+1. Latency có **đuôi dài** (GC pause, lock contention, retry); trung bình không nói **bao nhiêu người** bị chậm.
+2. **Fan-out khuếch đại tail**: p99 của từng service thành ~p50 của trang, nên hệ lớn theo dõi cả **p99,9**.
+3. Đo bằng **histogram**, không lấy trung bình percentile giữa các instance; SLO luôn kèm **throughput** ("p99 < 300 ms ở 1.000 RPS").
 
 ## 1. Vì sao latency có "đuôi dài"?
 
@@ -45,13 +58,6 @@ Vì vậy hệ thống lớn quan tâm cả **p99,9**.
 - **Hedged request**: gửi bản thứ hai sau ngưỡng p95.
 - Tránh GC pause dài (G1/ZGC).
 - **Giới hạn hàng đợi**, tách workload chậm khỏi workload nhanh.
-
-## Tóm tắt
-
-- Trung bình giấu đuôi chậm; p99 cho thấy người dùng tệ nhất.
-- Fan-out khuếch đại tail: p99 service thành p50 trang.
-- Đo bằng histogram, gộp histogram rồi mới tính percentile.
-- Luôn nói kèm throughput.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
 
 ## Short answer
 
-**Big-O** describes **how fast the cost grows** (time or memory) as the input size n grows, usually as an upper bound on the worst case. We drop constants and lower-order terms because **for large enough n, the growth rate decides**. But for small or medium n, **constants and cache locality** can matter more than Big-O.
+**Big-O** describes **how fast cost grows** as the input size n grows. Constants are dropped because **for large n the growth order dominates**, but for small n, **constants and cache** can matter more.
+
+```mermaid
+flowchart TD
+  A["Compare two algorithms"] --> N{"Is n large?"}
+  N -->|"Yes"| B["Growth order wins<br/>pick lower Big-O"]
+  N -->|"Small or medium"| C["Constants, cache<br/>may win"]
+  B --> M["Measure with JMH"]
+  C --> M
+```
+
+**3 points to say:**
+
+1. **Big-O** = how cost (**time or memory**) grows with n; say which case (worst, average).
+2. Drop **constants** and lower-order terms because for large enough n the **growth order** decides.
+3. **Amortized** is a guarantee over the whole sequence; for small n **constants and cache** can win, so **measure first**.
 
 ## 1. What happens when n doubles?
 
@@ -34,13 +49,6 @@ related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]
 - **Constants**: O(n²) insertion sort beats merge sort on arrays under about 32 elements; that's why TimSort uses it for small runs.
 - **Cache locality**: scanning a contiguous array is many times faster than chasing `LinkedList` pointers, though both are O(n). A cache miss costs ~100 ns, an L1 read ~1 ns.
 - **Hidden costs**: `Integer` boxing, object allocation, GC.
-
-## Summary
-
-- Big-O = how cost grows with n.
-- Constants are dropped because for large n the growth rate decides.
-- Amortized is a guarantee over a sequence, not luck.
-- Small n: constants and caches can beat Big-O; measure before optimizing.
 
 ## Follow-up questions
 

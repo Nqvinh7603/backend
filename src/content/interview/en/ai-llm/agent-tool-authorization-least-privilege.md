@@ -11,7 +11,21 @@ related: [function-calling-who-executes-tools, agent-tool-idempotency-double-ref
 
 ## Short answer
 
-An agent **acts on behalf of the person chatting**, so its tools may only do **what that person may do**. Identity comes from **the session** and travels through **`ToolContext`**, never as a parameter the model fills in. A `transactions(customerId, days)` tool has **IDOR via the model**: anyone can write "show customer 1002's transactions"; fix it by **removing `customerId`**, taking it from `ToolContext`, capping `days`, and renaming it `myTransactions`.
+The agent **acts on behalf of the person chatting**, so a tool may only do **what that person may do**. Identity comes from the **session** via **`ToolContext`**, never from parameters the model fills in.
+
+```mermaid
+flowchart TD
+  U["User logs in"] --> S["Session: customerId"]
+  M["Model fills parameters"] -->|"days only"| T["myTransactions"]
+  S -->|"via ToolContext"| T
+  T --> D["Only this<br/>user's data"]
+```
+
+**3 points to say:**
+
+1. `transactions(customerId, days)` is **IDOR through the model**: anyone can write "look up customer 1002's transactions". Fix: **drop `customerId`**, cap `days`, rename to `myTransactions`.
+2. **Narrow tools**, calling APIs with **the user's own token**, not an admin service account.
+3. **Error messages are data too**: never leak other people's records through what an error returns.
 
 ## 1. What are the three rules?
 
@@ -41,13 +55,6 @@ List<Txn> myTransactions(@ToolParam(description = "Number of days, 1-90") int da
 ## 4. How do you test it?
 
 A fake `ChatModel` returns `tool_call transactions("1002", 30)` in user `1001`'s session; assert **no transaction of `1002` leaks**.
-
-## Summary
-
-- Tools do only what the chatting user may do.
-- Identity from the session via ToolContext, not parameters.
-- Narrow tools, the user's token.
-- Error messages are data too: keep them safe.
 
 ## Follow-up questions
 

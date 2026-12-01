@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, concurrenthashm
 
 ## Trả lời ngắn
 
-Iterator **fail-fast** (`ArrayList`, `HashMap`) ghi lại **`modCount`** lúc tạo; collection bị **sửa cấu trúc không qua chính iterator đó** thì lần `next()` sau thấy lệch và ném **`ConcurrentModificationException`**. Lỗi hay gặp nhất xảy ra trong **một thread**: xoá phần tử trong vòng for-each. Iterator **weakly consistent / snapshot** (`ConcurrentHashMap`, `CopyOnWriteArrayList`) không ném lỗi.
+Iterator **fail-fast** ghi lại **`modCount`** lúc tạo; collection bị **sửa cấu trúc không qua iterator đó** thì `next()` thấy lệch và ném **`ConcurrentModificationException`**. Hay gặp nhất trong **một thread**: xoá trong for-each.
+
+```mermaid
+flowchart TD
+  I["Tạo iterator<br/>nhớ modCount"] --> L["list.remove(x)<br/>trong for-each"]
+  L -->|"modCount tăng"| N["next() thấy lệch"]
+  N --> E["ConcurrentModificationException"]
+  I --> R["it.remove() hoặc removeIf"]
+  R -->|"cập nhật cả hai"| K["Không lỗi"]
+```
+
+**3 ý phải nói:**
+
+1. **CME** = collection **đổi cấu trúc ngoài iterator** đang duyệt; hay gặp nhất là xoá trong **for-each**, một thread thôi.
+2. Xoá đúng: **`removeIf`** hoặc **`Iterator.remove()`**; cần duyệt khi thread khác ghi thì dùng **`ConcurrentHashMap`/`CopyOnWriteArrayList`**.
+3. Fail-fast chỉ là **phát hiện bug** theo kiểu best-effort, **không phải đồng bộ**.
 
 ## 1. Xoá phần tử khi duyệt cho đúng thế nào?
 
@@ -45,13 +60,6 @@ Kết quả: không exception, nhưng **phần tử cuối bị bỏ qua**. Bug 
 ## 4. Fail-fast có bảo vệ đa luồng không?
 
 Không. Fail-fast chỉ là **best-effort** để phát hiện bug. Nhiều thread cùng sửa có thể **không ném gì mà dữ liệu vẫn hỏng**. Giải pháp là collection concurrent hoặc khoá, không phải bắt CME.
-
-## Tóm tắt
-
-- CME = collection đổi cấu trúc ngoài iterator đang duyệt.
-- Hay gặp nhất trong một thread: xoá trong for-each.
-- Xoá đúng: `removeIf` hoặc `Iterator.remove()`.
-- Fail-fast chỉ là phát hiện bug, không phải đồng bộ.
 
 ## Câu hỏi nối tiếp
 

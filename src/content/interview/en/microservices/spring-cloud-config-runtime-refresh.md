@@ -11,7 +11,21 @@ related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gatew
 
 ## Short answer
 
-**Spring Cloud** is a set of libraries on top of Spring Boot: **Config** (centralised configuration), Eureka/Consul (discovery), **LoadBalancer**, **Gateway**, OpenFeign or HTTP interfaces, **CircuitBreaker** with Resilience4j; tracing is now Micrometer Tracing. To change configuration safely: Config Server reads **reviewed Git**, clients refresh via `/actuator/refresh` or **Spring Cloud Bus**, refresh **in waves**, and **validate** so bad values are rejected.
+**Spring Cloud** is a set of libraries on top of Spring Boot: **Config**, discovery, **LoadBalancer**, **Gateway**, OpenFeign/HTTP interfaces, **CircuitBreaker** with Resilience4j. To change config safely: Config Server reads **reviewed Git**, clients refresh via `/actuator/refresh` or **Spring Cloud Bus**, with **validation** and **staged** refreshes.
+
+```mermaid
+flowchart TD
+  G["Reviewed Git"] --> S["Config Server"]
+  S -->|"Bus or /actuator/refresh"| C["Client instance"]
+  C --> V["Validate: reject bad values"]
+  V --> R["Rebind, recreate @RefreshScope"]
+```
+
+**3 points to say:**
+
+1. Spring Cloud covers **Config, discovery, LoadBalancer, Gateway, OpenFeign/HTTP interfaces, CircuitBreaker**; **Ribbon, Hystrix and Zuul 1 are retired**.
+2. Runtime refresh: `@ConfigurationProperties` are **rebound**, `@RefreshScope` beans are **recreated**; the **Bus** broadcasts to every instance.
+3. Safety: **reviewed Git**, **`@Validated`**, **canary** refresh in waves, secrets in **Vault**; DataSource, port and pool sizes still need a restart.
 
 ## 1. Which component solves which problem?
 
@@ -44,13 +58,6 @@ public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → r
 - **Secrets in Vault**, not in Git.
 - Run **several** Config Server instances; clients use `fail-fast` + retry at startup.
 - Know the limits: **DataSource, server port, pool sizes** usually need a restart.
-
-## Summary
-
-- Spring Cloud: Config, discovery, LoadBalancer, Gateway, Feign/HTTP interfaces, CircuitBreaker.
-- Ribbon, Hystrix, Zuul 1 are retired.
-- Refresh: rebinds `@ConfigurationProperties`, recreates `@RefreshScope` beans.
-- Safety: reviewed Git, validation, canary, secrets in Vault.
 
 ## Follow-up questions
 

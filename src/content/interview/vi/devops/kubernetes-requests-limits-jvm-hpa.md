@@ -11,7 +11,21 @@ related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-d
 
 ## Trả lời ngắn
 
-**Requests** là lượng tài nguyên scheduler dùng để xếp pod và là **mức được đảm bảo**; **limits** là **giới hạn cứng**. Vượt CPU limit thì bị **throttle** (chậm), vượt memory limit thì bị **OOMKilled**. Với JVM: **memory request = limit**, heap **~70–75% limit** qua `MaxRAMPercentage`, CPU request theo mức dùng thật và thường **không đặt CPU limit chặt**.
+**Requests** là mức scheduler dùng để xếp pod và là **mức được đảm bảo**; **limits** là **trần cứng**. Vượt CPU limit thì bị **throttle**, vượt memory limit thì bị **OOMKilled**.
+
+```mermaid
+flowchart TD
+  R["requests"] --> S["Scheduler xếp pod<br/>mức được đảm bảo"]
+  L["limits: trần cứng"] --> C["Vượt CPU: throttle, p99 tăng"]
+  L --> M["Vượt memory: OOMKilled"]
+  R --> H["HPA tính % theo request"]
+```
+
+**3 ý phải nói:**
+
+1. JVM: **memory request = limit**, heap **~70–75% limit** qua `MaxRAMPercentage`, chừa chỗ cho phần ngoài heap.
+2. CPU request theo mức dùng thật, thường **không đặt CPU limit chặt**: CFS quota chu kỳ 100 ms làm GC, JIT bị **throttle**, p99 tăng.
+3. HPA dao động khi deploy vì JVM khởi động tốn CPU: dùng **stabilization window** và metric sát tải (**RPS mỗi pod, consumer lag**).
 
 ## 1. Đặt sai thì hậu quả gì?
 
@@ -39,13 +53,6 @@ env:
   - `behavior`: **stabilization window**, giới hạn số pod thêm mỗi phút.
   - Giảm CPU lúc khởi động: AppCDS, CRaC.
   - Scale theo metric sát tải hơn: **request/giây mỗi pod, consumer lag**.
-
-## Tóm tắt
-
-- Request để xếp lịch và đảm bảo; limit là trần cứng.
-- Memory request = limit, heap ~75%.
-- Tránh CPU limit chặt vì throttle làm tăng p99.
-- HPA: stabilization window, metric theo tải thật.
 
 ## Câu hỏi nối tiếp
 

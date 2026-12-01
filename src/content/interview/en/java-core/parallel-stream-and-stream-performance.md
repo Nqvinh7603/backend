@@ -11,7 +11,20 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Short answer
 
-On a hot loop over primitive data, a stream **can be some tens of percent slower than `for`** (lambdas, boxing, pipeline overhead). But backend services spend their time in **I/O** (DB, HTTP), so the difference rarely matters: **measure before banning**. Parallel streams run on **`ForkJoinPool.commonPool()`, shared by the whole JVM**, so in a web server you almost never use them; consider them only for CPU-bound batch jobs on large data.
+In a hot loop a stream **can be tens of percent slower than `for`**, but a backend spends its time on **I/O**: **measure before banning**. A parallel stream runs on **`ForkJoinPool.commonPool()`, shared by the whole JVM**, so it is almost never used in a web server.
+
+```mermaid
+flowchart TD
+  Q["Want to run in parallel?"] -->|"inside a request handler"| N["No: shared commonPool"]
+  Q -->|"I/O, blocking work"| E["Dedicated executor<br/>or virtual threads"]
+  Q -->|"CPU-bound batch, large N"| P["Consider parallel<br/>measure with JMH"]
+```
+
+**3 points to say:**
+
+1. Streams are **slightly slower than `for`** on hot paths (boxing, pipeline overhead), but the usual bottleneck is **I/O**: **measure with JMH/a profiler** before optimizing.
+2. Parallel streams use **`ForkJoinPool.commonPool()`** (cores - 1 threads), shared by the whole JVM; blocking I/O there makes **every other request wait**.
+3. Worth it only for **CPU-bound batches, large data, well-splitting sources** (`ArrayList`, arrays); for parallel I/O use a **bounded dedicated executor or virtual threads**.
 
 ## 1. When are streams really slower?
 
@@ -39,13 +52,6 @@ For parallel I/O use **a dedicated bounded executor** or **virtual threads** (Ja
 ## 4. What convention should the team follow?
 
 "**Streams for readable business code, `for` for hot paths the profiler has identified**", instead of a ban. Evidence: JMH, `-XX:+PrintCompilation`, async-profiler.
-
-## Summary
-
-- Streams are slightly slower than `for` on hot paths; I/O is the usual bottleneck.
-- Measure with JMH/a profiler before optimizing.
-- Parallel streams use the shared common pool; avoid them in web servers.
-- Parallel I/O: a dedicated executor or virtual threads.
 
 ## Follow-up questions
 

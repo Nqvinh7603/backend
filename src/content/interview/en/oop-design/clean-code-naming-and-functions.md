@@ -11,7 +11,21 @@ related: [code-complexity-and-dry, clean-exception-handling-business-errors, ref
 
 ## Short answer
 
-**Clean code** is code **others can read and change safely and quickly**. Code is read many times more than it's written, so maintenance is the main cost. Core habits: **names that reveal intent**, **functions that do one thing at one level of abstraction**, **guard clauses instead of nested `if`s**, **separating commands from queries**, and **comments that explain why**, not repeat what.
+**Clean code** is code **others can read and change safely, fast**. Code is read far more than written, so the core habits are **intention-revealing names**, **functions that do one thing**, **guard clauses** and **comments that say why**.
+
+```mermaid
+flowchart TD
+  N["Name reveals intent?"] --> F["Function does one thing?"]
+  F --> G["Guard clauses, no nested ifs?"]
+  G --> C["Command or query?"]
+  C --> W["Comment says why?"]
+```
+
+**3 points to say:**
+
+1. Clean code = **easy to read and change safely, fast**; maintenance is the main cost.
+2. **Business names** with units (`timeoutMs`), booleans read as questions; **guard clauses** keep the happy path flat.
+3. A function is a **command or a query**, not both; **comments explain why**, not what the code already says.
 
 ## 1. How do you name things?
 
@@ -47,14 +61,6 @@ Acceptable exceptions where splitting would cause races: `Queue.poll()`, `Atomic
 | Javadoc for public APIs, `TODO`s with a ticket | Outdated comments (worse than none) |
 
 Before commenting, try **renaming or extracting a function** so the code speaks for itself.
-
-## Summary
-
-- Clean code = easy to read, safe and quick to change.
-- Business names with units; booleans as questions.
-- Guard clauses for a flat happy path.
-- Command or query, not both.
-- Comments say why.
 
 ## Follow-up questions
 

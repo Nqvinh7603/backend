@@ -11,7 +11,21 @@ related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-
 
 ## Trả lời ngắn
 
-**Load balancer** lo **chia tải và sẵn sàng**: request này nên tới instance nào còn khoẻ. **API gateway** lo **quản lý API**: ai được gọi, gọi bao nhiêu lần, route vào service nào, có cần biến đổi hay gộp response. Hai thứ **bổ sung** cho nhau: thường **LB đứng ngoài** chia tải cho cụm gateway, **gateway đứng sau** xác thực và định tuyến vào service; gateway lại dùng LB (hoặc service discovery) để chọn instance của service đích.
+**Load balancer** lo **chia tải**: request tới instance nào còn khoẻ. **API gateway** lo **quản lý API**: ai được gọi, gọi bao nhiêu lần, vào service nào. Hai thứ **bổ sung** cho nhau, không thay nhau.
+
+```mermaid
+flowchart TD
+  C["Client"] --> LB["Load balancer"]
+  LB -->|"chia tải"| GW["Cụm API gateway"]
+  GW -->|"auth, rate limit, route"| D["LB / service discovery"]
+  D --> S["Instance service đích"]
+```
+
+**3 ý phải nói:**
+
+1. **LB** (L4 hoặc L7): health check, thuật toán chia tải, TLS; không hiểu nghiệp vụ, chỉ trả lời "instance nào?".
+2. **Gateway** (L7): xác thực, **rate limit theo client**, route theo API, transform, gộp response.
+3. Thường **LB trước, gateway sau**; gateway vẫn cần **LB/discovery** để chọn instance. Hệ nhỏ: một reverse proxy có thể đủ.
 
 ## 1. Khác nhau ở đâu?
 
@@ -39,13 +53,6 @@ Internet → CDN/WAF → LB (L4/L7, TLS) → cụm API gateway
 - **Không bắt buộc**. Một Nginx hay ALB với route theo path, TLS và rate limit theo IP đủ cho vài service.
 - Cần gateway khi có **xác thực tập trung, quota theo client, nhiều phiên bản API, đối tác bên ngoài**.
 - Ranh giới đang mờ dần: ALB có xác thực OIDC, Envoy/Kong vừa là LB vừa là gateway. Hãy chọn theo **việc cần làm**, không theo tên sản phẩm.
-
-## Tóm tắt
-
-- LB: chia tải, HA; gateway: quản lý và bảo vệ API.
-- Thường LB trước, gateway sau, service sau cùng.
-- Gateway vẫn cần LB/discovery để chọn instance.
-- Hệ nhỏ: một reverse proxy có thể đủ.
 
 ## Câu hỏi nối tiếp
 

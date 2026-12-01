@@ -11,7 +11,21 @@ related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals,
 
 ## Short answer
 
-`String` is **immutable** so it can be **shared safely in the string pool**, be **thread-safe without locks**, **cache its `hashCode`** (important as a `HashMap` key), and so sensitive values (file names, URLs, class names) can't be changed behind your back after being checked. `new String("abc")` creates **at most 2 objects**: the literal in the pool and a new object on the heap.
+`String` is **immutable** so it can be **safely shared in the string pool**, be **thread-safe**, **cache its `hashCode`** and keep checked values safe. `new String("abc")` creates **at most 2 objects**.
+
+```mermaid
+flowchart TD
+  L["s1, s2 = literal 'abc'"] --> P["'abc' in pool"]
+  N["new String('abc')"] -->|"first time, if absent"| P
+  N -->|"every execution"| H["new object on heap"]
+  H -->|"intern()"| P
+```
+
+**3 points to say:**
+
+1. Immutable so it can be **shared in the pool**, be **thread-safe** without locks, **cache `hashCode`** (cheap `HashMap` key), and file names/URLs can't change after checks.
+2. `new String("abc")` creates **at most 2 objects**: the literal in the pool (first time) and a **new heap object** (every execution).
+3. Every "modifying" method (`replace`, `substring`, `+`) **returns a new object**; the class is `final`, its internal array `private final`.
 
 ## 1. What is the string pool?
 
@@ -58,13 +72,6 @@ So at most 2, and only 1 from the second run onward.
 String t = s1;
 s1 = s1 + "d";   // creates a new object "abcd"; t is still "abc"
 ```
-
-## Summary
-
-- Immutable → pool sharing, thread safety, cached hash, security.
-- Identical literals = the same object; `new String` = a new object.
-- `new String("abc")`: at most 2 objects.
-- "Modifying" a string always creates a new one.
 
 ## Follow-up questions
 

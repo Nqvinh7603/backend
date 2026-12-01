@@ -11,7 +11,21 @@ related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer,
 
 ## Trả lời ngắn
 
-Mình tập trung vào thứ **test happy path không bắt được**: concurrency, lỗi khi dependency chậm hoặc chết, bảo mật, hiệu năng với dữ liệu thật, **tương thích ngược** và **khả năng debug lúc 3 giờ sáng**. Format để CI lo. Đọc **thiết kế trước, chi tiết sau**, để không viết 20 comment về tên biến cho một PR sai hướng.
+Mình tìm thứ **test happy path không bắt được**: concurrency, lỗi khi dependency chậm hoặc chết, bảo mật, hiệu năng với dữ liệu thật, **tương thích ngược** và **debug được lúc 3 giờ sáng**. Đọc **thiết kế trước, chi tiết sau**; format để CI lo.
+
+```mermaid
+flowchart TD
+  I["Đọc mô tả, test: ý định"] --> D{"Hướng thiết kế đúng?"}
+  D -->|"Không"| T["Bàn lại hướng trước"]
+  D -->|"Có"| R["Soi rủi ro test bỏ sót"]
+  R --> C["Comment: vấn đề, tác động, đề xuất"]
+```
+
+**3 ý phải nói:**
+
+1. Tìm cái **happy path bỏ sót**: concurrency, lỗi ngoài, bảo mật, hiệu năng, **tương thích ngược**, vận hành.
+2. Đọc **ý định và thiết kế trước, chi tiết sau**, để không viết 20 comment về tên biến cho một PR sai hướng.
+3. Comment gồm **vấn đề, tác động, đề xuất**; format để **CI** lo; bug ngoài phạm vi thì **tạo ticket**.
 
 ## 1. Đọc theo thứ tự nào?
 
@@ -44,13 +58,6 @@ Nêu **vấn đề, tác động, đề xuất**, không chỉ "chỗ này sai":
 - Không bắt tác giả sửa trong PR này.
 - **Nghiêm trọng** (bảo mật, mất dữ liệu): báo người phụ trách ngay, ticket ưu tiên cao.
 - Không nghiêm trọng: tạo ticket, để comment FYI.
-
-## Tóm tắt
-
-- Tìm cái test happy path bỏ sót: concurrency, lỗi ngoài, bảo mật, hiệu năng, tương thích.
-- Đọc ý định và thiết kế trước, chi tiết sau.
-- Comment: vấn đề, tác động, đề xuất.
-- Format để CI lo; bug ngoài phạm vi thì tạo ticket.
 
 ## Câu hỏi nối tiếp
 

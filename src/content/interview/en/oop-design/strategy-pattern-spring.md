@@ -11,7 +11,21 @@ related: [open-closed-principle, template-method-vs-strategy, factory-method-vs-
 
 ## Short answer
 
-**Strategy** wraps **interchangeable algorithms** behind a common interface so calling code **needs no `if/else` by type**. Backend examples: shipping fees per carrier (GHN, GHTK), discounts per voucher type. In Spring, **each strategy is a bean**; inject **`List<Strategy>`** into a registry, build **a `Map` by key**, and pick by request data.
+**Strategy** wraps **each interchangeable algorithm** behind a common interface, so the caller **needs no `if/else` by type** (GHN vs GHTK shipping fees, discounts by voucher type). In Spring, **each strategy is a bean**, picked through a **registry by key**.
+
+```mermaid
+flowchart TD
+  L["Spring injects list of Strategy"] --> R["Registry: Map by key<br/>duplicates checked at startup"]
+  Q["Request: carrier GHN"] --> R
+  R --> G["GHN strategy"]
+  G --> F["Shipping fee"]
+```
+
+**3 points to say:**
+
+1. Strategy = **interchangeable algorithms** behind one interface, replacing `if/else` by type.
+2. Spring: **`List<Strategy>` → `Map` by key**, duplicates checked at startup; **one single place chooses**, no scattered `switch`.
+3. A strategy is a singleton bean, so it must be **stateless**; for a small fixed set an **enum with methods** is enough.
 
 ## 1. Why is `if/else` by type a problem?
 
@@ -73,13 +87,6 @@ enum Rounding {
 ```
 
 If you need to inject repositories/HTTP clients, or let other modules add strategies, use beans.
-
-## Summary
-
-- Strategy = interchangeable algorithms behind one interface.
-- Spring: `List<Strategy>` → a `Map` by key, duplicates validated at startup.
-- One single selection point; no scattered `switch`es.
-- Stateless strategies; small fixed sets can be an enum.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies
 
 ## Short answer
 
-By default **delete the key instead of updating it**, in this order: **write the DB, commit, then delete from the cache**. Deleting is safer because two writers updating the cache can **overwrite in the wrong order**, while after a delete the next read always loads the latest value. **Deleting before writing the DB** opens a window for a reader to reload the old value.
+By default **delete the key instead of updating it**, in this order: **write the DB, commit, then delete the cache**. Deleting is **idempotent**, so ordering can't go wrong; deleting the cache before the DB write lets a reader load the old value back.
+
+```mermaid
+flowchart TD
+  A["Write the DB"] --> B["Commit"]
+  B -->|"AFTER_COMMIT"| C["DEL key"]
+  C -->|"a few hundred ms later"| D["DEL again"]
+  D --> E["Next read loads fresh value"]
+```
+
+**3 points to say:**
+
+1. **Delete, don't update**: two writers updating the cache can **arrive out of order**, leaving an old value until the TTL ends.
+2. **Write DB → commit → delete**; in Spring use `@TransactionalEventListener(AFTER_COMMIT)`, never delete inside the `@Transactional` method.
+3. **Delayed double delete** cleans up the rare slow-reader race; **TTL** is always the last safety net.
 
 ## 1. Why not update the cache?
 
@@ -47,14 +61,6 @@ void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ## 4. What is "delayed double delete"?
 
 Delete right after commit, then **delete again a few hundred ms later** to clear an old value a slow reader just loaded.
-
-## Summary
-
-- Delete keys, don't update them.
-- Write DB → commit → delete from cache.
-- Use `AFTER_COMMIT`; never delete inside `@Transactional`.
-- Delayed double delete clears the rare race.
-- A TTL is always the final safety net.
 
 ## Follow-up questions
 

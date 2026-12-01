@@ -11,7 +11,21 @@ related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-f
 
 ## Trả lời ngắn
 
-**RAG** (retrieval-augmented generation, sinh câu trả lời có truy xuất) tìm **các đoạn tài liệu gần câu hỏi nhất** rồi đưa vào prompt, để LLM **trả lời từ tài liệu của bạn** và **trích được nguồn**. **pgvector đủ** khi dữ liệu gốc đã ở PostgreSQL và số vector cỡ **vài triệu**: một transaction, một backup, join được với bảng quyền. **Vector database riêng** hợp khi tới **hàng trăm triệu vector** hoặc tải tìm kiếm làm chậm giao dịch chính.
+**RAG** tìm **các đoạn tài liệu gần câu hỏi nhất** rồi đưa vào prompt, để LLM **trả lời từ tài liệu của bạn** và **trích được nguồn**. **pgvector đủ** khi dữ liệu gốc đã ở PostgreSQL và cỡ **vài triệu vector**.
+
+```mermaid
+flowchart TD
+  D["Tài liệu"] -->|"chunk + embed"| V["pgvector, kèm quyền"]
+  Q["Câu hỏi"] -->|"embed"| V
+  V -->|"k chunk trong quyền"| P["Prompt + chunk"]
+  P --> L["LLM trả lời<br/>kèm nguồn"]
+```
+
+**3 ý phải nói:**
+
+1. Hai đường: **nạp** (chunk **200–800 token**, chồng **10–20%**, lưu kèm quyền) và **hỏi** (embed câu hỏi, lấy k chunk trong quyền).
+2. pgvector lợi nhất ở **một transaction, một backup, join bảng quyền**; **vector DB riêng** khi **hàng trăm triệu vector** hoặc tải tìm kiếm làm chậm giao dịch chính.
+3. Toán tử: **`<=>` cosine**, `<->` L2, `<#>` tích vô hướng âm; ước nhanh 3 triệu vector 1.536 chiều ≈ **18 GB**.
 
 ## 1. RAG gồm hai đường nào?
 
@@ -38,13 +52,6 @@ embedding <#>  :q  -- tích vô hướng âm
 ```
 
 `similarityThreshold(0.8)` của Spring AI tương ứng **khoảng cách cosine tối đa 0,2**.
-
-## Tóm tắt
-
-- RAG: tìm đoạn liên quan, đưa vào prompt, trả lời kèm nguồn.
-- Nạp: chunk 200–800 token, chồng 10–20%, lưu kèm quyền.
-- pgvector đủ tới vài triệu vector; vector DB riêng khi hàng trăm triệu.
-- `<=>` cosine, `<->` L2, `<#>` tích vô hướng âm.
 
 ## Câu hỏi nối tiếp
 

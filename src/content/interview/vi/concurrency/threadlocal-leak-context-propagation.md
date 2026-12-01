@@ -11,7 +11,21 @@ related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-po
 
 ## Trả lời ngắn
 
-Thread trong pool **sống rất lâu**, nên giá trị `ThreadLocal` không được `remove()` sẽ **ở lại**: rò rỉ bộ nhớ, và tệ hơn, **request sau thấy dữ liệu của request trước** (user, tenant). Ngược lại, MDC và `SecurityContext` nằm trong ThreadLocal của thread request, nên **việc chạy trên thread của executor thì không có chúng**: log mất trace id. Sửa: **luôn `remove()` trong `finally`**, và **chụp context lúc submit rồi đặt lại trên thread worker**.
+Thread trong pool **sống rất lâu**, nên `ThreadLocal` không `remove()` sẽ **ở lại**: rò bộ nhớ và **request sau thấy dữ liệu của request trước**. Ngược lại, MDC và `SecurityContext` nằm trong ThreadLocal của thread request, nên **việc chạy trên executor không có chúng**: log mất trace id.
+
+```mermaid
+flowchart TD
+  R1["Request A đặt user"] --> T["Thread pool sống lâu"]
+  T -->|"quên remove"| R2["Request B thấy user A"]
+  M["MDC trên thread request"] -->|"submit sang executor"| E["Thread worker: MDC trống"]
+  E -->|"TaskDecorator chụp, đặt lại"| OK["Log có trace id"]
+```
+
+**3 ý phải nói:**
+
+1. ThreadLocal trong pool phải **`remove()` trong `finally`**: quên là **rò bộ nhớ** và **lộ dữ liệu giữa request** (user, tenant).
+2. Context (MDC, `SecurityContext`) **không tự sang thread khác**: **chụp lúc submit, đặt lại trên worker**, ví dụ bằng `TaskDecorator`.
+3. Java 25: **`ScopedValue`** thay ThreadLocal cho context bất biến.
 
 ## 1. Vì sao `ThreadLocal` rò trong thread pool?
 
@@ -56,13 +70,6 @@ class MdcTaskDecorator implements TaskDecorator {
 - **Mỗi task một thread mới**: không rò dữ liệu giữa request.
 - Nhưng **hàng triệu thread**, mỗi cái giữ ThreadLocal lớn, sẽ tốn bộ nhớ.
 - **`ScopedValue`** (preview ở Java 21, chính thức ở Java 25): bất biến, gắn với một khối code, tự hết hiệu lực khi ra khỏi khối.
-
-## Tóm tắt
-
-- Thread pool sống lâu: ThreadLocal phải `remove()` trong `finally`.
-- Quên `remove()`: rò bộ nhớ và lộ dữ liệu giữa request.
-- Context (MDC, security) không tự sang thread khác: chụp lúc submit.
-- Java 25: `ScopedValue` thay ThreadLocal cho context bất biến.
 
 ## Câu hỏi nối tiếp
 

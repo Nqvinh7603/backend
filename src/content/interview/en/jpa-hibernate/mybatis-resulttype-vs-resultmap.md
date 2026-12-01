@@ -11,7 +11,22 @@ related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-selec
 
 ## Short answer
 
-**`resultType`** lets MyBatis **map by name automatically**: column `email` into field `email`. It suits **flat** results. **`resultMap`** is a **hand-declared** mapping: use it when column names differ from field names, types need converting, or JOIN results must become **nested objects** (`<association>`) or **collections** (`<collection>`). Turn on `map-underscore-to-camel-case` and `user_name` lands in `userName` automatically, removing most reasons to write a `resultMap`.
+**`resultType`** lets MyBatis **map by name**, column to field, fitting **flat** results. **`resultMap`** is a **hand-declared** mapping for mismatched names, type conversion, or building **nested objects** and **collections** from a JOIN.
+
+```mermaid
+flowchart TD
+  Q{"Flat result,<br/>columns match fields?"} -->|"yes, or camelCase on"| T["resultType"]
+  Q -->|"no"| R["resultMap"]
+  R --> I["id: merges JOIN rows"]
+  R --> A["association: nested object"]
+  R --> C["collection: child list"]
+```
+
+**3 points to say:**
+
+1. Turn on **`map-underscore-to-camel-case`** and `user_name` maps to `userName`, removing most reasons to write a `resultMap`.
+2. **`resultMap`** is for mismatched names, `TypeHandler`s (enum, JSON), and **`<association>`/`<collection>`** from a JOIN.
+3. **`<id>`** decides how JOIN rows are merged; duplicate column names need an **alias**, or fields end up `null` or overwritten.
 
 ## 1. When is `resultType` enough?
 
@@ -59,13 +74,6 @@ The JOIN returns **many rows per user**; MyBatis uses **`<id>`** to merge them i
 - **Missing `<id>`**: MyBatis has to compare every column to merge rows, slower and easy to merge wrongly.
 - **Duplicate column names** across two tables (`id`, `name`): alias them (`u.id AS user_id`), or the later table overwrites the earlier one.
 - **Changing the schema but forgetting the `resultMap`**: no compile-time error; test mappers against a real DB (Testcontainers).
-
-## Summary
-
-- `resultType`: automatic name mapping, for flat results.
-- `resultMap`: manual mapping, for mismatched names, type conversion, nesting.
-- Enable `map-underscore-to-camel-case` to need fewer `resultMap`s.
-- `<id>` decides how JOIN rows merge; alias duplicate column names.
 
 ## Follow-up questions
 

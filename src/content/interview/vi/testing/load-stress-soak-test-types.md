@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, throughput-bottleneck-investigation]
 
 ## Trả lời ngắn
 
-**Load test** chạy ở mức tải **dự kiến** (kể cả giờ cao điểm) để kiểm hệ thống đạt SLO. **Stress test** tăng tải **vượt** mức đó tới khi hỏng, để biết giới hạn và **cách hỏng**: từ chối có kiểm soát hay sập dây chuyền. **Soak test** giữ tải bình thường **nhiều giờ** để lộ lỗi tích tụ: memory leak, rò connection, đĩa đầy. Mục tiêu phải là **con số cụ thể**: throughput, percentile latency, error rate.
+**Load test** chạy ở tải **dự kiến** để kiểm SLO, **stress test** vượt mức tới khi hỏng để biết **giới hạn và cách hỏng**, **soak test** giữ tải thường **nhiều giờ** để lộ lỗi tích tụ. Mục tiêu phải là **con số cụ thể**.
+
+```mermaid
+flowchart TD
+  G["Mục tiêu bằng số<br/>throughput, p95/p99, error rate"] --> L["Load: tải dự kiến"]
+  L -->|"đạt SLO"| S["Stress: tăng tới khi gãy"]
+  L -->|"đạt SLO"| K["Soak: tải thường, nhiều giờ"]
+  S --> B["Điểm gãy, cách hỏng"]
+  K --> X["Memory leak, rò connection"]
+```
+
+**3 ý phải nói:**
+
+1. **Load**: mức dự kiến kể cả giờ cao điểm, kiểm có **đạt SLO** không.
+2. **Stress** tìm điểm gãy và **cách hỏng** (từ chối có kiểm soát hay sập dây chuyền); **soak** tìm **lỗi tích tụ**: memory leak, rò connection, đĩa đầy.
+3. Mục tiêu bằng **số**: throughput, **p95/p99** latency, error rate.
 
 ## 1. Các loại khác nhau thế nào?
 
@@ -42,13 +57,6 @@ export const options = {
 | Đo gì | Một đoạn code trong JVM | Cả hệ thống qua mạng |
 | Lo được | Warm-up JIT, dead-code elimination | Thread pool, connection pool, DB, GC dưới tải đồng thời |
 | Trả lời | Cách cài đặt nào nhanh hơn | Hệ thống chịu được bao nhiêu |
-
-## Tóm tắt
-
-- Load: mức dự kiến, kiểm SLO.
-- Stress: vượt mức, tìm điểm gãy và cách hỏng.
-- Soak: nhiều giờ, tìm lỗi tích tụ.
-- Mục tiêu bằng số: throughput, p95/p99, error rate.
 
 ## Câu hỏi nối tiếp
 

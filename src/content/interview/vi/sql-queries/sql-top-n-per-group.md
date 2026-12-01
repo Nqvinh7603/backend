@@ -11,7 +11,21 @@ related: [window-function-vs-group-by, sql-second-highest-salary, composite-inde
 
 ## Trả lời ngắn
 
-Cách phổ biến: **đánh số trong từng nhóm** bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` rồi lọc `rn <= 3` ở truy vấn ngoài. Khi **ít khách mà mỗi khách rất nhiều đơn**, `LATERAL` với index `(customer_id, created_at DESC)` nhanh hơn nhiều vì chỉ đọc 3 entry mỗi khách.
+Cách phổ biến: **đánh số trong từng nhóm** bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` rồi lọc `rn <= 3` ở truy vấn ngoài. Khi **mỗi khách rất nhiều đơn**, `LATERAL` với index `(customer_id, created_at DESC)` nhanh hơn nhiều.
+
+```mermaid
+flowchart TD
+  Q["Top 3 đơn<br/>mỗi khách"] -->|"hầu hết khách, ít đơn"| W["ROW_NUMBER<br/>PARTITION BY khách"]
+  W --> F["Lọc rn ≤ 3<br/>ở truy vấn ngoài"]
+  Q -->|"ít khách, nhiều đơn"| L["LATERAL + index<br/>khách, ngày giảm dần"]
+  L --> R["Đọc 3 entry<br/>mỗi khách rồi dừng"]
+```
+
+**3 ý phải nói:**
+
+1. **`ROW_NUMBER() OVER (PARTITION BY ...)`** rồi lọc `rn <= N` ở **truy vấn ngoài**.
+2. **`LATERAL` + index composite** khi ít nhóm, nhiều dòng mỗi nhóm: chỉ đọc N entry mỗi nhóm.
+3. Thêm **cột phân định** vào `ORDER BY`; chọn **`ROW_NUMBER` hay `RANK`** theo yêu cầu đồng hạng.
 
 ## 1. Viết bằng window function thế nào?
 
@@ -50,13 +64,6 @@ PostgreSQL và MySQL 8.0.14+ đều có `LATERAL`.
 
 - **Thêm `id DESC`** làm cột phân định: hai đơn cùng `created_at` sẽ cho kết quả không ổn định.
 - **Chọn hàm xếp hạng**: `ROW_NUMBER` cho đúng 3 dòng; `RANK`/`DENSE_RANK` có thể cho nhiều hơn khi đồng hạng.
-
-## Tóm tắt
-
-- `ROW_NUMBER() OVER (PARTITION BY ...)` rồi lọc `rn <= N` ở ngoài.
-- `LATERAL` + index composite khi ít nhóm, nhiều dòng mỗi nhóm.
-- Thêm cột phân định vào `ORDER BY`.
-- Chọn `ROW_NUMBER` hay `RANK` theo yêu cầu đồng hạng.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor
 
 ## Trả lời ngắn
 
-**`@RestControllerAdvice`** gom việc đổi exception thành HTTP response về **một chỗ**: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi **cùng format**, status nhất quán, dễ test. Try-catch rải rác dẫn tới format lệch, quên log, thậm chí trả 200 kèm thông báo lỗi. Nhiều handler cùng khớp thì Spring chọn **kiểu exception gần nhất** trong cây kế thừa.
+**`@RestControllerAdvice`** gom việc đổi exception thành HTTP response về **một chỗ**: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi **cùng format**. Nhiều handler cùng khớp thì Spring chọn **kiểu exception gần nhất**.
+
+```mermaid
+flowchart TD
+  C["Controller<br/>chỉ luồng thành công"] -->|"ném exception"| A["@RestControllerAdvice"]
+  A -->|"OrderNotFoundException"| N["404 ProblemDetail"]
+  A -->|"MethodArgumentNotValidException"| V["400 kèm errors"]
+  A -->|"Exception chung"| E["500, log ERROR"]
+```
+
+**3 ý phải nói:**
+
+1. Một advice, **một format lỗi** cho mọi endpoint; try-catch rải rác dẫn tới format lệch, quên log, thậm chí **200 kèm lỗi**.
+2. Nhiều handler cùng khớp: **handler cục bộ thắng**, rồi **kiểu exception gần nhất** trong cây kế thừa.
+3. Service ném **custom exception unchecked** mang mã lỗi; handler `Exception` chung **log ERROR, trả 500 không lộ chi tiết**.
 
 ## 1. Một advice trông thế nào?
 
@@ -60,14 +74,6 @@ orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
 ```
 
 Một handler cho `BusinessException` là đủ cho mọi lỗi nghiệp vụ: thêm lỗi mới không cần thêm handler.
-
-## Tóm tắt
-
-- Một advice, một format lỗi cho mọi endpoint.
-- Controller chỉ giữ luồng thành công.
-- Handler cục bộ thắng; kiểu gần nhất thắng.
-- Handler `Exception` chung: log ERROR, trả 500 không chi tiết.
-- Custom exception unchecked mang mã lỗi; service ném, advice chuyển thành response.
 
 ## Câu hỏi nối tiếp
 

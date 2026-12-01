@@ -11,7 +11,23 @@ related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashma
 
 ## Short answer
 
-A comparator must be **a consistent total order**: sign-symmetric, transitive, and returning the same result every call. **`(a, b) -> a - b` overflows** when the values are large with opposite signs. TimSort detects violations and throws **`IllegalArgumentException: Comparison method violates its general contract!`**. `TreeSet`/`TreeMap` treat **`compare == 0` as a duplicate**, so a comparator on one field silently "swallows" elements.
+A comparator must be a **consistent total order**: sign-symmetric, transitive, stable. **`a - b` overflows**, TimSort throws **`Comparison method violates its general contract!`** when it spots a violation, and `TreeSet` treats **`compare == 0` as a duplicate**.
+
+```mermaid
+flowchart TD
+  B["Broken comparator"] --> O["a - b overflows"]
+  B --> T["Not transitive<br/>or not stable"]
+  O --> X["TimSort throws<br/>IllegalArgumentException"]
+  T --> X
+  B --> Z["Compares one field"]
+  Z -->|"compare == 0"| S["TreeSet drops elements"]
+```
+
+**3 points to say:**
+
+1. Never use **`(a, b) -> a - b`** (overflows with large values of opposite sign); use **`Integer.compare`**, **`Comparator.comparing`**.
+2. A comparator must be **symmetric, transitive, stable**; on a violation **TimSort** throws the contract error, often only sometimes.
+3. **`TreeSet`/`TreeMap`** treat **`compare == 0` as equal**: add a **unique tie-breaker** so no element is lost.
 
 ## 1. What's wrong with `a - b`?
 
@@ -46,13 +62,6 @@ set.size();   // 1 (compare == 0, so treated as a duplicate)
 ```
 
 `TreeSet` **never calls `equals`**. Fix it with a unique tie-breaker: `.thenComparing(Employee::id)`.
-
-## Summary
-
-- Don't use `a - b`; use `Integer.compare`, `Comparator.comparing`.
-- Comparators must be symmetric, transitive, stable.
-- TimSort throws the contract error when it meets a violation.
-- `TreeSet`/`TreeMap` treat `compare == 0` as a duplicate; add a unique tie-breaker.
 
 ## Follow-up questions
 

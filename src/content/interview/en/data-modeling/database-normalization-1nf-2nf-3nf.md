@@ -11,7 +11,20 @@ related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
 
 ## Short answer
 
-**Normalization** organizes tables so that **each fact is stored once**, avoiding redundancy and insert/update/delete anomalies. **1NF**: one atomic value per cell, no repeating groups. **2NF**: non-key columns depend on the **whole** key. **3NF**: no **transitive** dependency through another non-key column.
+**Normalization** organizes tables so **each fact is stored once**, avoiding insert, update and delete anomalies.
+
+```mermaid
+flowchart TD
+  A["Raw table"] -->|"atomic cells,<br/>no repeating groups"| N1["1NF"]
+  N1 -->|"depends on whole key"| N2["2NF"]
+  N2 -->|"remove transitive deps"| N3["3NF"]
+```
+
+**3 points to say:**
+
+1. **1NF**: each cell holds one **atomic value**, no repeating groups.
+2. **2NF**: non-key columns depend on the **whole composite key**; **3NF**: no **transitive** dependency through another non-key column.
+3. Data repeated across rows is usually a **2NF/3NF** violation, not 1NF.
 
 ## 1. What's the line to remember?
 
@@ -42,14 +55,6 @@ A table with a single-column PK can't violate 2NF, but can still violate 3NF.
 ## 4. Where does an attribute belong?
 
 **A student's rating of a course** belongs to the `user_course` relationship, since it depends on the (user, course) pair. `course` should only hold an aggregate (average rating) if you need it cached.
-
-## Summary
-
-- Each fact stored once.
-- 1NF: atomic values, no repeating groups.
-- 2NF: depends on the whole composite key.
-- 3NF: no transitive dependencies.
-- Data repeated across rows usually violates 2NF/3NF, not 1NF.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, m
 
 ## Trả lời ngắn
 
-**`@SpringBootTest`** dựng **toàn bộ** application context: đầy đủ nhưng chậm. **Slice test** chỉ nạp một lát: **`@WebMvcTest`** nạp controller, filter, `@ControllerAdvice`, Jackson, security và `MockMvc`, không nạp service/repository; **`@DataJpaTest`** nạp JPA, repository, `DataSource` và **bọc mỗi test trong transaction rollback**. **`@Mock`** là mock thuần Mockito; **`@MockitoBean`** **thay một bean** trong context bằng mock.
+**`@SpringBootTest`** dựng **toàn bộ** context: đầy đủ nhưng chậm. **Slice test** chỉ nạp một lát: **`@WebMvcTest`** cho tầng web, **`@DataJpaTest`** cho JPA. **`@MockitoBean`** thay một bean trong context bằng mock, còn **`@Mock`** là mock thuần Mockito.
+
+```mermaid
+flowchart TD
+  Q["Muốn test gì?"] -->|"controller, JSON, security"| W["@WebMvcTest<br/>+ @MockitoBean service"]
+  Q -->|"query, mapping JPA"| D["@DataJpaTest<br/>rollback mỗi test"]
+  Q -->|"luồng đầy đủ"| S["@SpringBootTest<br/>chậm nhất"]
+  Q -->|"logic thuần"| U["@Mock, không cần context"]
+```
+
+**3 ý phải nói:**
+
+1. **`@SpringBootTest`** đầy đủ, chậm; **slice** nạp một lát nên nhanh.
+2. **`@WebMvcTest`** không nạp service, phải `@MockitoBean`; **`@DataJpaTest`** rollback mỗi test, nhớ **`flush()` + `clear()`**.
+3. **`@Mock`** là mock thuần Mockito; **`@MockitoBean`** **thay bean trong context**.
 
 ## 1. Ba annotation nạp những gì?
 
@@ -55,13 +69,6 @@ repo.findById(id);   // SELECT thật, lộ lỗi mapping và lazy loading
 
 - **Ở `@WebMvcTest`**: `spring-security-test` với `jwt()` hoặc `@WithMockUser`. Kiểm ma trận: không token → 401, sai scope/role → 403, đúng → 200, tài nguyên của user khác → 403/404.
 - **Ở integration test**: phát token thật (Keycloak qua Testcontainers, hoặc khoá ký riêng cho test) để kiểm cả chữ ký, `exp`, `aud`.
-
-## Tóm tắt
-
-- `@SpringBootTest` đầy đủ, chậm; slice nạp một lát, nhanh.
-- `@WebMvcTest` không nạp service: phải `@MockitoBean`.
-- `@DataJpaTest` rollback mỗi test; nhớ `flush()` + `clear()`.
-- `@Mock` thuần Mockito; `@MockitoBean` thay bean trong context.
 
 ## Câu hỏi nối tiếp
 

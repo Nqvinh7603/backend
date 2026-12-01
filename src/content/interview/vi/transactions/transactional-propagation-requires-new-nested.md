@@ -11,7 +11,22 @@ related: [transactional-self-invocation-rollback-rules, long-transaction-harm-id
 
 ## Trả lời ngắn
 
-**Propagation** quyết định method làm gì khi đã có transaction: **`REQUIRED`** (mặc định: tham gia hoặc tạo mới), **`REQUIRES_NEW`** (treo transaction ngoài, mở transaction độc lập **trên connection khác**), **`NESTED`** (**savepoint** trong cùng transaction), cùng `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`. REQUIRES_NEW **commit độc lập** dù ngoài rollback sau đó; NESTED rollback riêng phần trong về savepoint, nhưng chỉ commit thật khi ngoài commit.
+**Propagation** quyết định method làm gì khi đã có transaction: **`REQUIRED`** (mặc định) tham gia hoặc tạo mới, **`REQUIRES_NEW`** mở transaction độc lập **trên connection khác**, **`NESTED`** đặt **savepoint** trong cùng transaction. Còn có `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`.
+
+```mermaid
+flowchart TD
+  O["Transaction ngoài<br/>connection 1"] -->|"REQUIRED"| J["Tham gia luôn"]
+  O -->|"REQUIRES_NEW"| N["Treo ngoài, mở tx mới<br/>connection 2"]
+  O -->|"NESTED"| S["Savepoint<br/>cùng connection"]
+  N --> C["Commit độc lập<br/>dù ngoài rollback"]
+  S --> R["Chỉ commit thật<br/>khi ngoài commit"]
+```
+
+**3 ý phải nói:**
+
+1. **`REQUIRES_NEW`** commit độc lập, hợp cho **audit log**; **`NESTED`** rollback riêng về savepoint nhưng mất cả phần trong nếu ngoài rollback.
+2. Method trong `REQUIRED` ném RuntimeException làm **cả transaction rollback-only**; ngoài nuốt exception thì lúc commit gặp **`UnexpectedRollbackException`**.
+3. REQUIRES_NEW dưới tải cao: mỗi request giữ **hai connection**, pool cạn là **tất cả treo** (pool deadlock); tránh trên đường nóng.
 
 ## 1. REQUIRES_NEW khác NESTED thế nào?
 
@@ -39,13 +54,6 @@ Mỗi request giữ **hai connection** cùng lúc. Pool 10 connection, 10 reques
 Thêm nữa, transaction trong có thể chờ khoá dòng mà transaction ngoài (đang treo) giữ: deadlock **DB không phát hiện được** vì nằm ở hai connection.
 
 Giảm thiểu: tránh REQUIRES_NEW trên đường nóng, chạy sau commit, hoặc dùng pool riêng.
-
-## Tóm tắt
-
-- REQUIRED: tham gia hoặc tạo mới (mặc định).
-- REQUIRES_NEW: transaction độc lập, connection thứ hai.
-- NESTED: savepoint trong cùng transaction.
-- Nuốt exception trong REQUIRED gây `UnexpectedRollbackException`.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,24 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## Trả lời ngắn
 
-**Có.** Validation ở Java bảo vệ **một đường vào**; constraint trong database bảo vệ dữ liệu trước **mọi đường vào**: service khác, script migration, thao tác tay, và nhất là **race condition** giữa hai request đồng thời. Chỉ database mới giữ bất biến một cách **nguyên tử**.
+**Có.** Validation Java bảo vệ **một đường vào**; constraint DB bảo vệ **mọi đường vào** và là thứ duy nhất chặn được **race condition** một cách **nguyên tử**.
+
+```mermaid
+sequenceDiagram
+  participant A as Request A
+  participant B as Request B
+  participant DB as Database
+  A->>DB: email đã có? không
+  B->>DB: email đã có? không
+  A->>DB: INSERT ok
+  B->>DB: INSERT bị UNIQUE chặn
+```
+
+**3 ý phải nói:**
+
+1. Validation Java cho **lỗi thân thiện**; constraint DB giữ **bất biến thật** trước service khác, script, thao tác tay.
+2. **Check-then-insert** hỏng khi chạy đồng thời; chỉ **constraint** chặn được.
+3. PostgreSQL có **partial unique index**, MySQL dùng generated column + unique; **`CASCADE`** chỉ trong cùng aggregate.
 
 ## 1. Check-then-insert hỏng thế nào?
 
@@ -43,14 +60,6 @@ UNIQUE (book_id, open_flag)
 
 - **Dùng** khi dòng con vô nghĩa nếu thiếu cha và cùng một aggregate: `order → order_item`.
 - **Không dùng** với dữ liệu nghiệp vụ quan trọng (`user → payment`): dùng `RESTRICT` để tránh xoá dây chuyền.
-
-## Tóm tắt
-
-- Validation Java cho lỗi thân thiện; constraint DB cho bất biến thật.
-- Race condition chỉ chặn được bằng constraint.
-- PostgreSQL: partial unique index; MySQL: generated column + unique.
-- `CASCADE` chỉ trong cùng aggregate.
-- Constraint rẻ hơn nhiều so với dọn dữ liệu bẩn.
 
 ## Câu hỏi nối tiếp
 

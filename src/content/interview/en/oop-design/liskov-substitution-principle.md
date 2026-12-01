@@ -11,7 +11,20 @@ related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-
 
 ## Short answer
 
-**LSP** (Liskov Substitution Principle): **anywhere the parent type is used, a subtype must work and the program must stay correct**. A subtype **must not demand more** (stronger preconditions), **must not promise less** (weaker postconditions), and **must keep the parent's invariants**. `Square extends Rectangle` is wrong because `Rectangle` has independent width/height setters: set width=5, height=4 and expect area 20, but Square gives 16. **Mathematical "is-a" isn't behavioral substitutability.**
+**LSP**: **anywhere the parent type is used, the subtype must work and the program stay correct**. "Is-a" in math (a square is a rectangle) **is not the same as "substitutable in behavior"**.
+
+```mermaid
+flowchart TD
+  C["Code using Rectangle"] --> W["setWidth 5, setHeight 4"]
+  W -->|"real Rectangle"| E["Area 20: correct"]
+  W -->|"actually a Square"| S["Area 16: broken"]
+```
+
+**3 points to say:**
+
+1. LSP: **a subtype can replace its parent type** and the program stays correct.
+2. A subclass **demands no more** (preconditions), **promises no less** (postconditions), and **keeps the parent's invariants**.
+3. Square/Rectangle breaks with setters, works when immutable; fix with **split interfaces, composition, contract tests**.
 
 ## 1. How does Square/Rectangle break?
 
@@ -44,13 +57,6 @@ Square/Rectangle **is fine when both are immutable** (no setters): `new Square(4
 - **Composition** instead of inheritance.
 - **Immutable hierarchies**.
 - **Check it in practice**: run the same contract test suite (an abstract test class) against every implementation.
-
-## Summary
-
-- LSP = subtypes can replace the parent and stay correct.
-- No stronger preconditions, no weaker postconditions, keep invariants.
-- Square/Rectangle is wrong with setters, fine when immutable.
-- Fix with split interfaces, composition, contract tests.
 
 ## Follow-up questions
 

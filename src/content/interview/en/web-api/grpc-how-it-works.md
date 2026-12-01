@@ -11,7 +11,22 @@ related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]
 
 ## Short answer
 
-**gRPC** is an RPC framework: the caller invokes **a method on a stub** as if it were local, while the framework **serialises with Protobuf** and sends over **HTTP/2**. The contract is written in a **`.proto`** file, from which client and server **code is generated** for many languages. There are **4 call types**: unary and three streaming kinds. It fits **internal communication** between services best; for browser or partner APIs, REST is still easier.
+**gRPC** lets the caller invoke a **method on a stub** like a local call; the framework **serializes with Protobuf** and sends it over **HTTP/2**. The contract is a **`.proto`** file that generates client and server code for many languages.
+
+```mermaid
+flowchart TD
+  P[".proto contract"] -->|"generate code"| ST["client stub"]
+  P -->|"generate code"| SV["server service"]
+  A["calling code"] --> ST
+  ST -->|"Protobuf over HTTP/2"| SV
+  SV -->|"Protobuf reply"| ST
+```
+
+**3 points to say:**
+
+1. **`.proto`** is the contract that **generates code** for many languages; small binary payloads, strict types.
+2. **4 call types**: unary, server streaming, client streaming, bidirectional.
+3. Fits **internal service-to-service** calls; for browsers and public APIs REST is easier. Always set a **deadline**; it needs an **L7 LB**.
 
 ## 1. Which steps does a call go through?
 
@@ -51,14 +66,6 @@ message ChargeReply  { string payment_id = 1; string status = 2; }
 - **Always set a deadline**: by default gRPC **waits forever**.
 - **Load balancing**: HTTP/2 connections are long-lived, so an L4 LB pins all requests to one pod; use an L7 LB, a service mesh, or client-side LB.
 - **Retries**: only for transient statuses (`UNAVAILABLE`), configured via service config.
-
-## Summary
-
-- Call methods on a stub; Protobuf + HTTP/2 underneath.
-- `.proto` is the contract, generating code in many languages.
-- Unary, server streaming, client streaming, bidirectional.
-- Good internally; REST for browsers and public APIs.
-- Deadlines are mandatory; you need an L7 LB.
 
 ## Follow-up questions
 

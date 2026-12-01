@@ -11,7 +11,22 @@ related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transac
 
 ## Short answer
 
-**MVCC** (multi-version concurrency control) keeps several versions of a row so **readers don't block writers** and vice versa: each transaction reads from a consistent snapshot. **InnoDB** updates rows in place and keeps old versions in the **undo log**; **PostgreSQL** writes a **new tuple** for every UPDATE, and the old one stays in the table until VACUUM. Under REPEATABLE READ, InnoDB creates the **read view at the first SELECT** and keeps it for the whole transaction; under READ COMMITTED, **each SELECT** gets a fresh read view.
+**MVCC** keeps several versions of a row so **readers don't block writers**: each transaction reads from a consistent snapshot. **InnoDB** updates in place and keeps old versions in the **undo log**; **PostgreSQL** writes a **new tuple**, leaving the old one in the table until VACUUM.
+
+```mermaid
+flowchart TD
+  S["Plain SELECT"] --> V["Read view<br/>RR: made at first SELECT"]
+  V --> R["Latest row version<br/>DB_TRX_ID"]
+  R -->|"not visible yet"| U["Follow undo chain<br/>via DB_ROLL_PTR"]
+  U --> O["Visible older version"]
+  F["FOR UPDATE, UPDATE"] -->|"current read"| R
+```
+
+**3 points to say:**
+
+1. **InnoDB**: old versions in the **undo log**, cleaned by purge; **PostgreSQL**: **new tuples** in the table, cleaned by **VACUUM** (risk of bloat, wraparound).
+2. **REPEATABLE READ**: one read view made at the **first SELECT**, used for the whole transaction; **READ COMMITTED**: a new read view **per statement**.
+3. **Snapshot reads differ from current reads**: `FOR UPDATE`/`UPDATE`/`DELETE` read the latest committed version, so one transaction can see two values.
 
 ## 1. How does InnoDB rebuild old versions?
 
@@ -41,13 +56,6 @@ A plain SELECT reads the **snapshot**; `FOR UPDATE`, `UPDATE` and `DELETE` are *
 ## 4. What is wraparound?
 
 PostgreSQL uses **32-bit transaction ids**; VACUUM must "freeze" old tuples. If freezing falls behind (autovacuum blocked by long transactions), the DB approaches wraparound and **stops accepting writes** to protect data.
-
-## Summary
-
-- MVCC: multiple versions, reads don't block writes.
-- InnoDB: undo log; PostgreSQL: new tuples in the table.
-- RR: one read view per transaction; RC: one per statement.
-- Snapshot reads differ from current reads.
 
 ## Follow-up questions
 

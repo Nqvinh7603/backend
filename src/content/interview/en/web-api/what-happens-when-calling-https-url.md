@@ -11,7 +11,22 @@ related: [http-vs-https-tls-handshake, tcp-time-wait-connection-reset, timeout-b
 
 ## Short answer
 
-The client (a **program**, not a machine) parses the URL, **resolves DNS** to an IP, opens a **TCP connection** to port 443, performs the **TLS handshake**, then sends the **HTTP request** and reads the response. Each step can be slow or fail on its own, so each needs its own timeout: a **connect timeout** for the TCP step, a **read timeout** for waiting on data.
+The client (a **program**) parses the URL, **resolves DNS** to an IP, opens a **TCP connection** to port 443, does the **TLS handshake**, then sends the **HTTP request** and reads the response. Each step can be slow or fail on its own, so each needs **its own timeout**.
+
+```mermaid
+flowchart TD
+  U["parse URL"] --> D["DNS to IP"]
+  D --> T["TCP handshake, 1 RTT"]
+  T --> S["TLS 1.3, 1 RTT"]
+  S --> H["HTTP request, response"]
+  P["connection pool"] -->|"later requests skip DNS, TCP, TLS"| H
+```
+
+**3 points to say:**
+
+1. **URL → DNS → TCP → TLS → HTTP**: TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
+2. A **connection pool / keep-alive** keeps the connection, so later requests skip DNS, TCP and TLS.
+3. A short **connect timeout** for the TCP step, a **read timeout** from p99 while waiting for data, plus an **overall deadline**.
 
 ## 1. What are the steps, in order?
 
@@ -39,13 +54,6 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/ord
 ## 3. How does a URL differ from a URI?
 
 A **URL** is a kind of **URI** (a resource identifier) that also says how to access it. URI is broader: `urn:isbn:...` is a URI but not a URL.
-
-## Summary
-
-- URL → DNS → TCP → TLS → HTTP.
-- TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
-- Connection pools skip DNS, TCP and TLS for later requests.
-- Short connect timeout; read timeout from p99; add an overall deadline.
 
 ## Follow-up questions
 

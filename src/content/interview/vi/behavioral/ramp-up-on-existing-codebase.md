@@ -11,7 +11,22 @@ related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimati
 
 ## Trả lời ngắn
 
-Người phỏng vấn muốn nghe **một cách làm có thứ tự** và **kết quả cụ thể**, không phải "em đọc code". Khung gọn: **nắm bức tranh lớn** (tài liệu thiết kế, sơ đồ service, luồng nghiệp vụ chính) → **chạy được ở local** → **lần theo một request tiêu biểu** từ controller tới DB → **sửa một bug nhỏ** để đi hết quy trình review, CI, deploy → **ghi lại những gì học được**. Kết bằng mốc thời gian: sau bao lâu bạn tự nhận và giao được việc.
+Người phỏng vấn muốn nghe **cách làm có thứ tự** và **kết quả cụ thể**, không phải "em đọc code": **bức tranh lớn** → **chạy local** → **lần theo một request** → **sửa bug nhỏ** đi hết quy trình → **ghi lại** cho người sau.
+
+```mermaid
+flowchart TD
+  B["Bức tranh lớn: tài liệu, sơ đồ"] --> L["Chạy được ở local"]
+  L --> R["Lần theo một request"]
+  R --> F["Bug nhỏ có test"]
+  F --> P["Đi hết review, CI, deploy"]
+  P --> W["Ghi lại cho người sau"]
+```
+
+**3 ý phải nói:**
+
+1. Thứ tự: **bức tranh lớn → chạy local → lần theo một request** (controller → service → repository).
+2. Đóng góp đầu là **bug nhỏ có test tái hiện**, đi hết **review, CI, deploy** sớm.
+3. Tự tìm 15–30 phút rồi **hỏi kèm cái đã thử**; kết bằng **mốc thời gian** tự nhận và giao được việc.
 
 ## 1. Tuần đầu làm gì?
 
@@ -36,13 +51,6 @@ Người phỏng vấn muốn nghe **một cách làm có thứ tự** và **k�
 ## 4. Câu trả lời mẫu
 
 > "Khi vào dự án thanh toán đang chạy, ngày đầu mình đọc tài liệu thiết kế và vẽ lại sơ đồ 6 service để hỏi senior xem có đúng không. Ngày thứ hai mình dựng được môi trường local và sửa luôn README chỗ thiếu biến môi trường. Sau đó mình lần theo API tạo giao dịch từ controller xuống repository để hiểu cách đội dùng transaction và idempotency key. Cuối tuần mình nhận một bug làm tròn tiền, viết test tái hiện, sửa và deploy. Tuần thứ ba mình nhận được tính năng đầu tiên cỡ ba ngày."
-
-## Tóm tắt
-
-- Bức tranh lớn → chạy local → lần theo một request → bug nhỏ có test.
-- Đi hết quy trình review, CI, deploy sớm.
-- Hỏi kèm cái đã thử; ghi lại cho người sau.
-- Kết bằng mốc thời gian và việc cụ thể.
 
 ## Câu hỏi nối tiếp
 

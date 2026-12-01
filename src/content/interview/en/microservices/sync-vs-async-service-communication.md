@@ -11,7 +11,21 @@ related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, w
 
 ## Short answer
 
-**Synchronous** (REST/gRPC) when the caller **needs the result now** to answer the user and the operation is short. **Asynchronous** (Kafka, RabbitMQ, webhooks) when the work **can happen later**, takes long, or **several parties need to know** about the same event. Async reduces **temporal coupling** (if the receiver is down, the message waits), at the cost of **eventual consistency** and handling duplicates and reordering.
+Go **synchronous** (REST/gRPC) when the caller **needs the result now** and the operation is short; go **asynchronous** (Kafka, RabbitMQ, webhooks) when the work **can happen later**, takes long, or **many parties need to know**. Async removes **temporal coupling**, at the cost of **eventual consistency** and handling duplicates and reordering.
+
+```mermaid
+flowchart TD
+  Q["Caller needs result now?"] -->|"yes, short operation"| S["Sync: REST, gRPC"]
+  Q -->|"can happen later"| A["Async: Kafka, RabbitMQ"]
+  Q -->|"many parties need it"| A
+  Q -->|"long, third-party work"| W["Queue + webhook, processing"]
+```
+
+**3 points to say:**
+
+1. **Sync** when you need the result now; **async** when it can wait, takes long, or **many parties need** the same event.
+2. A sync chain **multiplies availability** (4 services at 99.9% → ~99.6%); async trades that for **eventual consistency** and must handle duplicates and reordering.
+3. A screen needing many sources → a **read model**; long work → **queue + webhook** and a "processing" status.
 
 ## 1. How do they compare?
 
@@ -41,13 +55,6 @@ A synchronous chain's availability is **a product**: 4 services at 99.9% → ~**
 ## 4. Command vs event?
 
 A **command** is "do X" sent to one party; an **event** is "X happened" for whoever cares. Details and the "disguised command" trap are in [Queues vs pub/sub, events vs commands](/en/interview/messaging-kafka/queue-vs-pubsub-push-pull/).
-
-## Summary
-
-- Sync when you need the result now; async when it can wait or many parties care.
-- Sync chains multiply availability; async trades for eventual consistency.
-- Many sources for one screen → a read model.
-- Long work → queue + webhook + "processing".
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [microservice-boundaries-database-per-service, monolith-vs-microservice
 
 ## Trả lời ngắn
 
-Ba nguyên tắc nền: mỗi service lo **một năng lực nghiệp vụ** (single responsibility), **gắn kết cao** bên trong (high cohesion) và **phụ thuộc lỏng** ra ngoài (loose coupling). Từ đó suy ra các luật cụ thể: **mỗi service sở hữu dữ liệu riêng**, chỉ nói chuyện qua **API hoặc event**, **deploy độc lập**, và **thiết kế sẵn cho lỗi**.
+Mỗi service lo **một năng lực nghiệp vụ**, **gắn kết cao** bên trong (high cohesion) và **phụ thuộc lỏng** ra ngoài (loose coupling). Từ đó ra các luật cụ thể: **dữ liệu riêng**, nói chuyện qua **API hoặc event**, **deploy độc lập**, **thiết kế sẵn cho lỗi**.
+
+```mermaid
+flowchart TD
+  P["Một năng lực nghiệp vụ"] --> C["Cohesion cao bên trong"]
+  P --> L["Coupling lỏng ra ngoài"]
+  L --> D["DB riêng, API hoặc event"]
+  L --> I["Deploy độc lập"]
+  L --> F["Thiết kế sẵn cho lỗi"]
+```
+
+**3 ý phải nói:**
+
+1. Một service = **một năng lực nghiệp vụ** (đặt hàng, thanh toán), không phải một bảng; chia quá nhỏ sinh **distributed monolith**.
+2. **Cohesion cao** bên trong, **coupling lỏng** ra ngoài: dữ liệu riêng, giao tiếp qua **API/event**, hợp đồng **có version**.
+3. **Deploy độc lập**, **thiết kế cho lỗi** (timeout, circuit breaker, consumer idempotent) và **quan sát được** ngay từ ngày đầu.
 
 ## 1. "Một việc" là việc cỡ nào?
 
@@ -44,13 +59,6 @@ void placeOrder(Order o) {
 - **Thiết kế cho lỗi**: timeout, retry có giới hạn, circuit breaker, consumer idempotent.
 - **Quan sát được**: log có `traceId`, metric, health check ngay từ ngày đầu.
 - **Đội sở hữu service**: một đội chịu trách nhiệm từ code tới vận hành.
-
-## Tóm tắt
-
-- Một service = một năng lực nghiệp vụ.
-- Cohesion cao bên trong, coupling lỏng ra ngoài.
-- Dữ liệu riêng, giao tiếp qua API/event, hợp đồng có version.
-- Deploy độc lập, thiết kế cho lỗi, quan sát được.
 
 ## Câu hỏi nối tiếp
 

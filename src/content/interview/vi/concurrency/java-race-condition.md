@@ -11,7 +11,21 @@ related: [synchronized-how-it-works, java-cas-atomic-classes, volatile-happens-b
 
 ## Trả lời ngắn
 
-**Race condition** là khi **kết quả phụ thuộc vào thứ tự xen kẽ** của các thread truy cập dữ liệu dùng chung mà ít nhất một thread ghi. **`count++` là ba bước đọc–cộng–ghi**, nên hai thread có thể cùng đọc 5 và cùng ghi 6. Sửa bằng `synchronized`/lock, **`AtomicInteger.incrementAndGet()` / `LongAdder`**, hoặc tránh chia sẻ trạng thái.
+**Race condition** là khi **kết quả phụ thuộc vào thứ tự xen kẽ** của các thread cùng truy cập dữ liệu chung mà ít nhất một thread ghi. **`count++` là ba bước đọc–cộng–ghi**, nên hai thread có thể cùng đọc 5 và cùng ghi 6.
+
+```mermaid
+flowchart TD
+  M["count = 5"] --> A["Thread 1 đọc 5"]
+  M --> B["Thread 2 đọc 5"]
+  A -->|"cộng 1, ghi"| R["count = 6<br/>mất một lần tăng"]
+  B -->|"cộng 1, ghi"| R
+```
+
+**3 ý phải nói:**
+
+1. Race = **kết quả phụ thuộc thứ tự xen kẽ**; hai dạng hay gặp: **read-modify-write** (`count++`) và **check-then-act**.
+2. Trong một JVM: **`AtomicInteger`**, **`LongAdder`** khi tranh chấp cao, **`synchronized`/lock** cho nhiều biến; ghép hai lời gọi Atomic **vẫn race**.
+3. **Nhiều instance**: lock trong JVM vô dụng, phải nguyên tử ở **DB** (điều kiện trong `UPDATE`, unique constraint) hoặc Redis.
 
 ## 1. Hai dạng race hay gặp?
 
@@ -49,13 +63,6 @@ Với `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` hoặc `compute`.
 | Nhiều biến theo một bất biến | `synchronized`/`ReentrantLock` |
 | Map dùng chung | `ConcurrentHashMap.merge`/`compute` |
 | Nhiều instance | ràng buộc ở DB hoặc Redis |
-
-## Tóm tắt
-
-- Race = kết quả phụ thuộc thứ tự xen kẽ.
-- `count++` không nguyên tử.
-- Check-then-act qua hai lời gọi vẫn race, kể cả với Atomic.
-- Nhiều instance: nguyên tử ở DB (điều kiện trong `UPDATE`, unique constraint).
 
 ## Câu hỏi nối tiếp
 

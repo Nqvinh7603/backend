@@ -11,7 +11,25 @@ related: [jwt-structure-resource-server, resource-server-jwt-validation-checklis
 
 ## Trả lời ngắn
 
-Chia làm hai nửa và **dùng đồ có sẵn của Spring Security**, không tự viết filter: **phát token** ở endpoint đăng nhập (`AuthenticationManager` kiểm mật khẩu, **`JwtEncoder`** ký token ngắn hạn), **nhận token** bằng **`oauth2ResourceServer().jwt()`** (verify chữ ký, `exp`, rồi đổi claim thành authority). **Authorization** khai báo bằng `authorizeHttpRequests` cho URL và `@PreAuthorize` cho method. Có nhiều service hoặc cần SSO/MFA thì thay nửa "phát token" bằng một IdP.
+Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` (`AuthenticationManager` kiểm mật khẩu, **`JwtEncoder`** ký token ngắn), **nhận token** bằng **`oauth2ResourceServer().jwt()`**. Phân quyền bằng `authorizeHttpRequests` cho URL và **`@PreAuthorize`** cho method.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant L as /auth/login
+  participant R as Resource server
+  C->>L: user, password
+  L->>L: AuthenticationManager, JwtEncoder
+  L-->>C: access_token 900s
+  C->>R: GET /orders, Bearer token
+  R->>R: JwtDecoder, authorities, @PreAuthorize
+```
+
+**3 ý phải nói:**
+
+1. Phát: **`AuthenticationManager` + `JwtEncoder`**, access token **5–15 phút**; không tự viết filter JWT.
+2. Nhận: **`oauth2ResourceServer().jwt()`** verify chữ ký, `exp`; converter đổi claim `roles` thành authority **`ROLE_`**.
+3. URL rule cho quyền thô, **`@PreAuthorize`** cho quyền theo dữ liệu; nhiều service hay cần SSO/MFA thì thay nửa phát token bằng **IdP**.
 
 ## 1. Luồng tổng thể?
 
@@ -74,13 +92,6 @@ public List<OrderDto> ordersOf(String customerId) { ... }
 - **Không kiểm `aud`/`iss`**: token phát cho hệ thống khác dùng chung khoá vẫn lọt qua.
 - **Trả 500 thay vì 401/403**: `@ExceptionHandler(Exception.class)` nuốt `AccessDeniedException`.
 - **Quên quyền theo dữ liệu**: có role USER là xem được đơn của mọi người (IDOR).
-
-## Tóm tắt
-
-- Phát: `AuthenticationManager` + `JwtEncoder`, token 5–15 phút.
-- Nhận: `oauth2ResourceServer().jwt()`, không tự viết filter.
-- Claim `roles` → `ROLE_` authority qua converter.
-- URL rule cho thô, `@PreAuthorize` cho quyền theo dữ liệu.
 
 ## Câu hỏi nối tiếp
 

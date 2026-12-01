@@ -11,7 +11,21 @@ related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, j
 
 ## Trả lời ngắn
 
-**Effectively final** là biến không khai báo `final` nhưng **không bị gán lại** sau khi khởi tạo. Lambda chỉ capture được loại biến này vì nó **nhận bản copy giá trị lúc tạo**, không phải chính biến. Trong lambda, **`this` là object của class bao ngoài**; trong anonymous class, `this` là chính instance anonymous class.
+**Effectively final** là biến không khai báo `final` nhưng **không bị gán lại** sau khi khởi tạo. Lambda chỉ capture được loại biến này vì nó **nhận bản copy giá trị lúc tạo**; **`this` trong lambda là object của class bao ngoài**.
+
+```mermaid
+flowchart TD
+  V["int count = 0<br/>trong stack frame"] -->|"lambda capture"| C["bản copy giá trị"]
+  V -->|"count++ trong lambda"| E["lỗi biên dịch"]
+  C --> L["lambda chạy sau<br/>trên executor"]
+  L -->|"this"| O["object class bao ngoài"]
+```
+
+**3 ý phải nói:**
+
+1. **Effectively final** = không khai báo `final` nhưng **không bị gán lại** sau khởi tạo.
+2. Lambda **capture bản copy** vì biến cục bộ mất khi method return còn lambda có thể sống lâu hơn; **field/static** không bị giới hạn nhưng đa luồng vẫn cần đồng bộ.
+3. **`this` trong lambda là class bao ngoài**, trong anonymous class là chính instance đó; cần đếm thì dùng `count()` hoặc `AtomicInteger`.
 
 ## 1. Effectively final trông thế nào?
 
@@ -50,13 +64,6 @@ class Service {
 | `this` | class bao ngoài | chính anonymous class |
 | Scope mới | Không | Có |
 | Khai báo lại biến trùng tên bên ngoài | Không được | Được (shadow) |
-
-## Tóm tắt
-
-- Effectively final = không gán lại sau khởi tạo.
-- Lambda nhận bản copy, nên cấm gán lại để không lệch.
-- Field/static không bị giới hạn, nhưng vẫn cần đồng bộ khi đa luồng.
-- `this` trong lambda là class bao ngoài.
 
 ## Câu hỏi nối tiếp
 

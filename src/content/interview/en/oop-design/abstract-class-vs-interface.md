@@ -11,7 +11,21 @@ related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-ove
 
 ## Short answer
 
-An **interface** describes **a capability/contract** ("what it can do"): a class can implement many, and there's no instance state. An **abstract class** is **an unfinished parent** ("what it is"): it has state, constructors and `protected` methods, but **you can extend only one**. Default to **an interface** for contracts between components; use an abstract class when subclasses **really share state and a common processing skeleton** (like Template Method).
+An **interface** is a **contract** ("what it can do"), and a class can implement many; an **abstract class** is an **unfinished parent** ("what it is"), with state and constructors, but you can extend only one. Default to an **interface**.
+
+```mermaid
+flowchart TD
+  Q["Subclasses share<br/>state, constructor?"] -->|"No"| I["Interface"]
+  Q -->|"Yes"| A["Abstract class"]
+  I --> M["implement many"]
+  A --> S["extend only one"]
+```
+
+**3 points to say:**
+
+1. **Interface**: a contract, implement many, **no instance state** and no constructor, even with `default` methods.
+2. **Abstract class**: state, constructors, `protected`; **extend only one**; use it when subclasses share **state and a processing skeleton** (Template Method).
+3. If two interfaces have the same **default method**, the class must override it and pick one with **`A.super.hi()`**.
 
 ## 1. How do they differ?
 
@@ -49,13 +63,6 @@ Precedence rules:
 - **Interfaces**: the door for mocking, JDK proxies, swapping implementations.
 - **Abstract classes**: base classes like `AbstractAuditableEntity` (a `@MappedSuperclass` holding `id`, `createdAt`, `updatedAt` for every entity), or processing skeletons with fixed steps.
 - **Combined**: an interface as the contract + an `AbstractXxx` skeleton implementation (like the JDK's `AbstractList`).
-
-## Summary
-
-- Interface: a contract, many allowed, no state.
-- Abstract class: an unfinished parent, one allowed, with state and constructors.
-- Default to interfaces; abstract classes for shared state/skeletons.
-- Clashing defaults: override and choose with `A.super.hi()`.
 
 ## Follow-up questions
 

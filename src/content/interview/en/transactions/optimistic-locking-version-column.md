@@ -11,7 +11,21 @@ related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-wri
 
 ## Short answer
 
-Each row has a **`version` column incremented on every write**. The UPDATE includes **the old version as a condition** and bumps it: if someone wrote first, the condition fails, **0 rows** change, and JPA throws `OptimisticLockException` (Spring: `ObjectOptimisticLockingFailureException`). Don't use a **timestamp**: resolution is limited, clocks across machines drift and can go backwards, so two writes may get the same value.
+Each row has a **`version` column bumped on every write**; the UPDATE carries **a condition on the old version**: if someone wrote first, **0 rows** are affected and JPA throws `OptimisticLockException`. Don't use a **timestamp**: its resolution is limited and clocks can drift or go backwards.
+
+```mermaid
+flowchart TD
+  A["A and B both read<br/>booking version 7"] --> W1["A: UPDATE ... WHERE version = 7"]
+  W1 -->|"1 row"| OK["A succeeds<br/>version becomes 8"]
+  A --> W2["B: UPDATE ... WHERE version = 7"]
+  W2 -->|"0 rows"| E["OptimisticLockException<br/>reload or retry"]
+```
+
+**3 points to say:**
+
+1. **`@Version` + `WHERE version = ?`**, bumping the version on each write; **0 rows means a conflict** (Spring: `ObjectOptimisticLockingFailureException`).
+2. Use an **integer**, not a timestamp; across several requests send **version/ETag + `If-Match`** and return **409/412** on mismatch.
+3. **Bulk UPDATEs** (`@Modifying`) don't bump the version and skip listeners: **`SET version = version + 1`** yourself and add a status condition.
 
 ## 1. The declaration and the generated SQL?
 
@@ -39,13 +53,6 @@ A job moving many bookings to `EXPIRED` with `@Modifying`:
 - **Doesn't bump `version`**: a user paying with the old version still succeeds and overwrites `EXPIRED`. You must `SET version = version + 1` yourself and add a state condition (`WHERE status = 'HELD' AND expires_at < now()`).
 - **Skips listeners/`@PreUpdate`**: audit tables fed by entity listeners stay empty; use a DB trigger or write history in the same transaction.
 - **Managed entities keep stale values** in the context.
-
-## Summary
-
-- `@Version` + `WHERE version = ?`; 0 rows means conflict.
-- Use integers, not timestamps.
-- Across requests: version/ETag + `If-Match`, return 409/412.
-- Bulk updates must bump the version themselves.
 
 ## Follow-up questions
 

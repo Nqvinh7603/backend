@@ -11,7 +11,21 @@ related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, k
 
 ## Trả lời ngắn
 
-**12-Factor** là bộ nguyên tắc viết ứng dụng chạy tốt trên cloud: một codebase, khai báo dependency, **config qua môi trường**, backing service là tài nguyên gắn vào, **tách build/release/run**, **process không trạng thái**, port binding, scale bằng thêm process, **khởi động nhanh, tắt êm**, dev/prod giống nhau, **log là stream**, tác vụ admin chạy một lần. Docker và Kubernetes giả định ứng dụng tuân theo phần lớn các điều này.
+**12-Factor** là bộ nguyên tắc cho ứng dụng chạy tốt trên cloud; quan trọng nhất là **config qua môi trường**, **tách build/release/run**, **process không trạng thái**, **khởi động nhanh, tắt êm**, **log là stream**. Docker và Kubernetes giả định app tuân theo các điều này.
+
+```mermaid
+flowchart TD
+  B["Build: một image từ code"] --> R["Release: image + config<br/>biến môi trường, ConfigMap"]
+  R --> P["Run: nhiều process<br/>không trạng thái"]
+  P --> S["Session, file ở ngoài<br/>Redis, S3"]
+  P --> L["Log ra stdout"]
+```
+
+**3 ý phải nói:**
+
+1. **Config ngoài image** (biến môi trường, relaxed binding); profile chỉ cho **khác biệt hành vi**; đổi ConfigMap cần **rollout** (hash trong annotation).
+2. **Không trạng thái**: session ở Redis hoặc JWT, file lên S3, nên pod nào cũng xử lý được mọi request.
+3. **Backing service** gắn qua URL và có thể chết: **timeout ngắn, retry giới hạn, circuit breaker**.
 
 ## 1. Config đặt ở đâu?
 
@@ -34,13 +48,6 @@ related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, k
 ## 4. Backing service cần gì?
 
 DB, Redis, Kafka gắn vào qua URL và **có thể chậm hay chết bất cứ lúc nào**: timeout ngắn, retry giới hạn, circuit breaker, fallback nếu Redis chỉ là cache.
-
-## Tóm tắt
-
-- Config ngoài image; profile chỉ cho khác biệt hành vi.
-- Đổi ConfigMap cần rollout (hash trong annotation).
-- Không trạng thái: session, file, cache ở ngoài pod.
-- Backing service có thể chết: timeout, retry, circuit breaker.
 
 ## Câu hỏi nối tiếp
 

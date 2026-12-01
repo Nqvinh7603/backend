@@ -11,7 +11,24 @@ related: [sso-logout-account-linking, resource-server-jwt-validation-checklist, 
 
 ## Trả lời ngắn
 
-**OAuth 2.0** là giao thức **uỷ quyền**: cấp access token để client gọi API thay mặt user, **không nói user là ai**. **OpenID Connect** là lớp **xác thực** trên OAuth 2.0: thêm scope `openid`, **ID token** (JWT chứa `sub`, `iss`, `aud`, `nonce`) và endpoint `userinfo`. **PKCE** chống việc kẻ tấn công **chặn được authorization code rồi đổi lấy token**, bằng cách buộc client chứng minh nó chính là bên đã khởi tạo luồng.
+**OAuth 2.0** là **uỷ quyền**: cấp **access token** để gọi API, không nói user là ai. **OpenID Connect** thêm lớp **xác thực**: scope `openid` và **ID token**. **PKCE** làm cho **authorization code bị chặn cũng vô dụng**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant I as IdP
+  C->>I: /authorize + code_challenge, state
+  I-->>C: redirect với code, state
+  C->>I: /token + code + code_verifier
+  I->>I: SHA256 verifier khớp challenge?
+  I-->>C: access token, ID token
+```
+
+**3 ý phải nói:**
+
+1. **OAuth 2.0 → access token** (app được gọi API gì); **OIDC → ID token** (ai đang đăng nhập, có `sub`, `iss`, `aud`, `nonce`).
+2. **PKCE**: `code_challenge = BASE64URL(SHA256(code_verifier))`; code lộ qua custom scheme, log, Referer mà **không có verifier thì vô dụng**.
+3. **`state` chống CSRF** trên callback, **`nonce` chống replay** ID token; implicit và password grant **đã bỏ**.
 
 ## 1. Authorization code + PKCE chạy thế nào?
 
@@ -53,13 +70,6 @@ OAuth 2.1 (vẫn là draft IETF) bắt buộc PKCE cho mọi client. **RFC 9700*
 | Resource server | API giữ dữ liệu, kiểm access token | Backend API |
 
 `client_secret` chỉ nằm ở backend (confidential client); SPA và mobile không giữ được secret nên dựa vào PKCE.
-
-## Tóm tắt
-
-- OAuth 2.0: uỷ quyền, access token.
-- OIDC: xác thực, ID token.
-- PKCE: code bị chặn cũng vô dụng.
-- `state` chống CSRF, `nonce` chống replay ID token.
 
 ## Câu hỏi nối tiếp
 

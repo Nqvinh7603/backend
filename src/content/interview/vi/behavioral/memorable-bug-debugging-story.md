@@ -11,7 +11,22 @@ related: [incident-response-first-15-minutes, blameless-postmortem-action-items,
 
 ## Trả lời ngắn
 
-Người phỏng vấn chấm **cách bạn suy luận**, không chấm độ "ly kỳ" của bug. Chọn một bug **khó tái hiện** (chỉ xảy ra trên production, theo tải, theo thời gian) rồi kể theo **STAR**: bối cảnh và ảnh hưởng → bạn **thu hẹp** vấn đề thế nào (dữ liệu, giả thuyết, thí nghiệm) → **nguyên nhân gốc** → sửa gì và **làm gì để nó không quay lại**. Có số liệu ở đầu và cuối câu chuyện.
+Người phỏng vấn chấm **cách bạn suy luận**, không chấm độ ly kỳ của bug. Chọn bug **khó tái hiện** và kể theo **STAR**: ảnh hưởng có số → **thu hẹp** bằng dữ kiện và thí nghiệm → **nguyên nhân gốc** → sửa và **chặn tái diễn**.
+
+```mermaid
+flowchart TD
+  S["Ổn định hệ thống"] --> D["Thu thập dữ kiện"]
+  D --> R["Tái hiện"]
+  R --> N["Thu hẹp bằng thí nghiệm"]
+  N --> F["Sửa gốc + test tái hiện"]
+  F --> G["Alert, guard chặn tái diễn"]
+```
+
+**3 ý phải nói:**
+
+1. Chọn bug **khó tái hiện** (race, leak, nhiều instance, múi giờ), có **chỗ bạn ra quyết định**.
+2. Kể theo **STAR**, có **số liệu** ảnh hưởng ở đầu và kết quả ở cuối.
+3. Kết bằng việc **chặn tái diễn**: test tái hiện, constraint, alert.
 
 ## 1. Chọn bug nào để kể?
 
@@ -30,13 +45,6 @@ Người phỏng vấn chấm **cách bạn suy luận**, không chấm độ "l
 ## 3. Câu trả lời mẫu
 
 > "Service thanh toán thỉnh thoảng trừ tiền hai lần, khoảng 3 đơn mỗi ngày trên 200 nghìn. Log cho thấy hai request cùng `orderId` cách nhau 40 ms, đến từ hai pod. Mình nghi client retry khi timeout. Mình dựng lại ở staging bằng cách cho gateway timeout 1 giây và làm chậm DB: tái hiện được trong 10 phút. Code kiểm tra 'đã thanh toán chưa' rồi mới ghi, hai pod cùng thấy 'chưa'. Mình thêm unique constraint trên `idempotency_key` và xử lý lỗi trùng thành trả kết quả cũ, kèm test bắn song song. Từ đó số đơn trừ trùng là 0; mình thêm alert đếm lỗi trùng key để biết client nào retry bất thường."
-
-## Tóm tắt
-
-- Chọn bug khó tái hiện, có chỗ bạn ra quyết định.
-- Kể theo STAR, có số liệu ảnh hưởng và kết quả.
-- Ổn định → dữ kiện → tái hiện → thu hẹp → sửa gốc.
-- Kết bằng việc chặn tái diễn: test, constraint, alert.
 
 ## Câu hỏi nối tiếp
 

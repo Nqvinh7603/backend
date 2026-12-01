@@ -11,7 +11,22 @@ related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollba
 
 ## Short answer
 
-A **JDK dynamic proxy** creates a new class that **implements the same interfaces** as the bean: it only intercepts interface methods and can't be cast back to the original class. **CGLIB** creates a **subclass** of the bean's class: it works without interfaces but can't handle `final` or `private` classes/methods. Spring Boot defaults to **`spring.aop.proxy-target-class=true`**, meaning **CGLIB** even when interfaces exist.
+A **JDK dynamic proxy** implements **the same interfaces** as the bean; **CGLIB** creates a **subclass** of the bean's class. Spring Boot defaults to **`spring.aop.proxy-target-class=true`**, i.e. **CGLIB** even when there is an interface.
+
+```mermaid
+flowchart TD
+  C["Caller"] --> P["Proxy<br/>runs advice"]
+  P --> B["Original bean"]
+  B -->|"this.method()"| X["Bypasses proxy"]
+  J["JDK proxy"] -.->|"implements interface"| P
+  G["CGLIB, Boot default"] -.->|"subclass of bean"| P
+```
+
+**3 points to say:**
+
+1. **JDK proxy** is **interface**-based: it only intercepts interface methods, and injecting by concrete class fails with `BeanNotOfRequiredTypeException`.
+2. **CGLIB** is **subclass**-based: it works without interfaces but **can't intercept `final`/`private`/`static`**.
+3. Calling **`this.method()`** inside the class **bypasses the proxy**, so advice (e.g. `@Transactional`) doesn't run.
 
 ## 1. How does a proxy work?
 
@@ -42,13 +57,6 @@ public void placeOrder() { this.saveAudit(); }      // internal call, skips the 
 ```
 
 This is the root of the **self-invocation** trap with `@Transactional`, `@Async` and `@Cacheable`.
-
-## Summary
-
-- JDK proxy: by interface; CGLIB: by subclass.
-- Spring Boot defaults to CGLIB.
-- CGLIB can't intercept `final`/`private`/`static`.
-- `this.method()` bypasses the proxy.
 
 ## Follow-up questions
 

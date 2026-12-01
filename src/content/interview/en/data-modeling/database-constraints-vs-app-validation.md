@@ -11,7 +11,24 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## Short answer
 
-**Yes.** Java validation protects **one entry point**; a database constraint protects the data from **every entry point**: other services, migration scripts, manual fixes, and above all **race conditions** between two concurrent requests. Only the database can enforce an invariant **atomically**.
+**Yes.** Java validation protects **one entry point**; DB constraints protect **every entry point** and are the only thing that stops a **race condition** **atomically**.
+
+```mermaid
+sequenceDiagram
+  participant A as Request A
+  participant B as Request B
+  participant DB as Database
+  A->>DB: email exists? no
+  B->>DB: email exists? no
+  A->>DB: INSERT ok
+  B->>DB: INSERT rejected by UNIQUE
+```
+
+**3 points to say:**
+
+1. Java validation gives **friendly errors**; DB constraints keep **real invariants** against other services, scripts and manual fixes.
+2. **Check-then-insert** breaks under concurrency; only a **constraint** stops it.
+3. PostgreSQL has **partial unique indexes**, MySQL uses a generated column + unique; **`CASCADE`** only inside one aggregate.
 
 ## 1. How does check-then-insert break?
 
@@ -43,14 +60,6 @@ UNIQUE (book_id, open_flag)
 
 - **Use it** when a child is meaningless without its parent and they're one aggregate: `order → order_item`.
 - **Don't** for important business data (`user → payment`): use `RESTRICT` to avoid chain deletes.
-
-## Summary
-
-- Java validation gives friendly errors; DB constraints give real invariants.
-- Race conditions can only be stopped by constraints.
-- PostgreSQL: partial unique index; MySQL: generated column + unique.
-- `CASCADE` only within one aggregate.
-- Constraints are far cheaper than cleaning up dirty data.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst
 
 ## Short answer
 
-The **base case** is the stopping condition that returns a result directly without recursing; every call must **move closer to it**. A missing or wrong base case means the recursion never stops and the JVM throws **`StackOverflowError`** when the thread stack runs out. Even with a correct base case, **recursion whose depth grows with the data** (a 100,000-element list, a skewed tree) can still overflow: for unbounded data, **switch to a loop with an explicit stack**.
+The **base case** is the stop condition that returns a result without recursing further; every call must **move closer to it**. A missing base case, or recursion **as deep as the data is large**, both make the JVM throw **`StackOverflowError`** when the thread stack runs out.
+
+```mermaid
+flowchart TD
+  C["Call f(n)"] --> B{"Base case?"}
+  B -->|"Yes"| R["Return result"]
+  B -->|"No"| N["Call f(n - 1)<br/>one more frame"]
+  N -->|"closer to base case"| B
+  N -->|"too deep"| S["StackOverflowError"]
+```
+
+**3 points to say:**
+
+1. **Base case** = the stopping point; every call must **move closer** to it.
+2. Recursion memory = **depth × frame size**; Java has **no tail-call optimization**, so a 100,000-element list or a skewed tree still overflows.
+3. For unbounded data, switch to a **loop + `ArrayDeque`** as an explicit stack, with **cycle protection**.
 
 ## 1. How much memory does recursion use?
 
@@ -47,13 +62,6 @@ while (!stack.isEmpty()) {
 
 - **Cap the depth** and return a clear error.
 - **Push the work to the DB**: a recursive CTE with a `depth` limit.
-
-## Summary
-
-- Base case = the stop; each call must approach it.
-- Recursion memory = depth × frame.
-- Java doesn't optimize tail calls.
-- Unbounded data: a loop + `ArrayDeque` + cycle protection.
 
 ## Follow-up questions
 

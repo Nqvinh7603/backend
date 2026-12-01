@@ -11,7 +11,22 @@ related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-part
 
 ## Trả lời ngắn
 
-**Webhook** là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; **polling** là mình định kỳ hỏi họ. Webhook nhanh và tiết kiệm request nhưng có thể **mất, trùng, sai thứ tự**, nên dùng webhook làm **đường chính**, polling làm **lưới an toàn**. Handler phải **kiểm chữ ký trên body thô**, chặn phát lại, **dedupe theo event id**, lưu rồi trả 2xx nhanh, và chỉ cho **state machine đi tiến**.
+**Webhook** là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; nhanh nhưng có thể **mất, trùng, sai thứ tự**, nên webhook là **đường chính**, polling là **lưới an toàn**. Handler **kiểm chữ ký trên body thô**, **dedupe theo event id**, lưu rồi trả 2xx nhanh, và chỉ cho **state machine đi tiến**.
+
+```mermaid
+flowchart TD
+  W["Webhook tới"] --> S["Kiểm chữ ký body thô"]
+  S --> D["Dedupe theo event id"]
+  D --> R["Lưu nguyên văn, trả 2xx"]
+  R --> M["State machine chỉ đi tiến"]
+  P["Polling, đối soát"] -->|"lưới an toàn"| M
+```
+
+**3 ý phải nói:**
+
+1. Webhook giao **at-least-once**, có thể **mất, trùng, sai thứ tự**: webhook là **đường chính**, polling/đối soát là **lưới an toàn**.
+2. Handler: **chữ ký trên body thô** + timestamp chống phát lại, **dedupe theo event id** (unique constraint), lưu thô và **trả 2xx nhanh**.
+3. Chuyển trạng thái bằng **UPDATE có điều kiện**, chỉ đi tiến; event lệch trạng thái thì **hỏi lại nhà cung cấp**.
 
 ## 1. Vì sao handler phải idempotent?
 
@@ -38,13 +53,6 @@ WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 
 - Event cũ tới sau (`succeeded` khi đã `REFUNDED`) bị **bỏ qua**, không ghi đè.
 - Event không khớp trạng thái hiện tại là **tín hiệu**: gọi API nhà cung cấp lấy trạng thái mới nhất, áp qua cùng hàm cập nhật.
-
-## Tóm tắt
-
-- Webhook đường chính, polling/đối soát làm lưới an toàn.
-- Chữ ký trên body thô, timestamp, dedupe event id.
-- Lưu thô, trả 2xx nhanh, xử lý sau.
-- State machine chỉ đi tiến; lệch thì hỏi lại nhà cung cấp.
 
 ## Câu hỏi nối tiếp
 

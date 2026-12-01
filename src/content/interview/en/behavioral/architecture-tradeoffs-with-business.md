@@ -11,7 +11,22 @@ related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-c
 
 ## Short answer
 
-**You can agree, but at least one other thing must change**: scope, temporary quality targets, or resources (adding people rarely speeds things up in the short term). Offer **options with clear consequences**, state **what can't be cut** (security, never losing customer money/data), and **record deliberate technical debt with a repayment plan**. With the business, talk about architecture in **their language**: risk, cost of change, speed of future features.
+Shipping earlier **is possible, but something else has to give**: scope, temporary quality, or resources. Offer **options with clear consequences**, protect **what must not be cut**, and talk about architecture in **business terms**: risk, cost of change, future feature speed.
+
+```mermaid
+flowchart TD
+  Y["PM wants one month earlier"] --> S["Cut scope from the bottom"]
+  S --> Q["Lower quality, under control"]
+  Q --> N["Keep: security, money, data"]
+  N --> D["Log tech debt, with deadline"]
+  D --> P["PM picks an option"]
+```
+
+**3 points to say:**
+
+1. Earlier = **trade scope, temporary quality or resources**; give the options and risks so **the PM decides**, never silently cut tests.
+2. Keep a **must-not-cut** list: security, customers' money and data.
+3. **Deliberate tech debt** with a payback trigger ("before we pass 1,000 orders/day"); explain architecture as **risk and cost of change**.
 
 ## 1. What steps do you take on a request to ship earlier?
 
@@ -34,12 +49,6 @@ Architecture's benefits are **things that don't happen** (incidents, rewrites) a
 ## 4. What does an architect do in a modern team?
 
 Not someone who draws diagrams and hands them down, but someone who clarifies drivers, presents options and trade-offs, records decisions (ADRs), writes code in the riskiest parts, builds automated guardrails, and helps the team make good decisions on its own.
-
-## Summary
-
-- Shipping earlier = changing scope, temporary quality or resources.
-- Keep a list of what can't be cut: security, money, data.
-- Deliberate technical debt with a repayment deadline.
 
 ## Follow-up questions
 

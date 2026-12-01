@@ -11,7 +11,22 @@ related: [arraylist-vs-linkedlist, java-collections-framework-overview, java-arr
 
 ## Trả lời ngắn
 
-**Mảng** (`int[]`, `User[]`) có **kích thước cố định**, chứa được **kiểu nguyên thuỷ**, không có method. **`ArrayList`** là **mảng tự giãn** bọc bên trong một class: thêm/xoá tiện, nhưng **chỉ chứa object** nên số phải **boxing** (`int` → `Integer`). Code nghiệp vụ dùng `ArrayList`; mảng cho dữ liệu số lớn, kích thước biết trước, hoặc API bắt buộc.
+**Mảng** có **kích thước cố định** và chứa được **kiểu nguyên thuỷ**; **`ArrayList`** là **mảng tự giãn** bọc trong class, nhiều method tiện nhưng **chỉ chứa object** nên số bị **boxing**.
+
+```mermaid
+flowchart TD
+  Q["Cần lưu một dãy"] --> P{"Nhiều số<br/>nguyên thuỷ?"}
+  P -->|"Có"| A["int[] / long[]"]
+  P -->|"Không"| F{"Size cố định<br/>hoặc API đòi mảng?"}
+  F -->|"Có"| B["Mảng thường"]
+  F -->|"Không"| L["ArrayList"]
+```
+
+**3 ý phải nói:**
+
+1. **Mảng**: kích thước **cố định**, giữ được **kiểu nguyên thuỷ**, nhanh và gọn bộ nhớ.
+2. **`ArrayList`**: tự giãn **~1,5 lần**, nhiều method, chỉ chứa object nên số bị **boxing** (`int` → `Integer`).
+3. Mặc định **`ArrayList`**; **mảng** khi dữ liệu số lớn, kích thước biết trước hoặc API bắt buộc.
 
 ## 1. Khác nhau ở những điểm nào?
 
@@ -49,13 +64,6 @@ Object[] objs = new String[1];
 objs[0] = 42;                       // ArrayStoreException lúc chạy
 List<Object> list = new ArrayList<String>();   // lỗi biên dịch
 ```
-
-## Tóm tắt
-
-- Mảng: cố định, chứa được kiểu nguyên thuỷ, nhanh và gọn bộ nhớ.
-- `ArrayList`: tự giãn, nhiều method, chỉ chứa object.
-- Dữ liệu số lớn: mảng nguyên thuỷ; còn lại: `ArrayList`.
-- Mảng kiểm tra kiểu lúc chạy, generics kiểm tra lúc biên dịch.
 
 ## Câu hỏi nối tiếp
 

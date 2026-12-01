@@ -11,7 +11,21 @@ related: [hmac-vs-digital-signature, password-storage-bcrypt-argon2, resource-se
 
 ## Short answer
 
-**Encoding** (Base64, URL encoding) only **changes the format**; anyone can decode it and it protects nothing. **Hashing** is **one-way**, used for integrity checks or comparisons. **Encryption** is two-way and **needs a key to read**: it protects confidentiality. **Signing** (HMAC, RSA/ECDSA) proves data **wasn't modified and who produced it**. A regular JWT (JWS) is only signed and Base64URL-encoded, so **anyone can read the payload**.
+**Encoding** only changes format, **hashing** is one-way, **encryption** needs a key to **read** (secrecy), **signing** needs a key to **create** (tamper-proof, proves origin). A normal JWT is only signed, so **anyone can read the payload**.
+
+```mermaid
+flowchart TD
+  Q{"What do you need?"} -->|"change format"| E["Encoding: Base64"]
+  Q -->|"compare, one-way"| H["Hashing: SHA-256"]
+  Q -->|"keep secret"| C["Encryption: AES-GCM"]
+  Q -->|"tamper-proof, origin"| S["Signing: HMAC, ECDSA"]
+```
+
+**3 points to say:**
+
+1. **Encoding** decodes for anyone and protects nothing; a **plain hash** has no key, so it **proves no origin** (modify, then recompute the hash).
+2. **Encryption** protects secrecy (AEAD adds integrity); **signing** (HMAC, RSA/ECDSA) protects integrity + origin.
+3. A JWT (**JWS**) is only signed + **Base64URL**: never put sensitive data in the payload.
 
 ## 1. How do the four differ?
 
@@ -41,13 +55,6 @@ Neither is inherently "safer": AES-256 and RSA-3072/ECDSA P-256 are both strong 
 - **Symmetric**: fast, but both sides must share the secret.
 - **Asymmetric**: the public key can be published.
 - **TLS** combines them: asymmetric key exchange, symmetric data encryption.
-
-## Summary
-
-- Encoding: format change, no security.
-- Hashing: one-way, no key.
-- Encryption: keyed, keeps secrets; signing: keyed, proves origin.
-- JWTs (JWS) are readable: no sensitive data inside.
 
 ## Follow-up questions
 

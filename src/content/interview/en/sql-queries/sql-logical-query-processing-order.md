@@ -11,7 +11,22 @@ related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-expl
 
 ## Short answer
 
-The **logical** order is `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Aliases are created at `SELECT`; `WHERE` runs **before** it, so it **can't see aliases**, while `ORDER BY` runs **after**, so it can.
+The **logical** order: `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT`. Aliases are created at the `SELECT` step, so `WHERE` **cannot see them yet**, while `ORDER BY` **can use them**.
+
+```mermaid
+flowchart TD
+  F["FROM / JOIN"] --> W["WHERE: filter rows"]
+  W --> G["GROUP BY → HAVING"]
+  G --> S["SELECT: aliases created"]
+  S --> O["DISTINCT → ORDER BY"]
+  O --> L["LIMIT / OFFSET"]
+```
+
+**3 points to say:**
+
+1. **FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT**.
+2. **`WHERE` cannot see aliases or window functions**; `ORDER BY` can. Filter rows in `WHERE`, groups in `HAVING`.
+3. This is the **logical** order; the optimizer's **physical** plan can differ.
 
 ## 1. Numbering a concrete query?
 
@@ -36,13 +51,6 @@ PostgreSQL allows aliases in `GROUP BY` (and `ORDER BY`) but not in `HAVING`; My
 ## 3. Does the database actually run in that order?
 
 **Not necessarily.** This is the **logical** order, which defines meaning. The optimizer is free to execute **physically** differently (push filters down early, use an index to skip a sort, reorder joins) as long as the result is the same. To see what really happens, read `EXPLAIN`.
-
-## Summary
-
-- FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
-- `WHERE` can't see aliases or window functions; `ORDER BY` can.
-- Filter rows in `WHERE`, groups in `HAVING`.
-- Logical order differs from the physical plan.
 
 ## Follow-up questions
 

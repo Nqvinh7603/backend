@@ -11,7 +11,21 @@ related: [adapter-pattern-vs-facade-decorator, spring-jdk-dynamic-proxy-vs-cglib
 
 ## Trả lời ngắn
 
-Cả hai đều **bọc một object và cài cùng interface** với nó, nên code gần như giống hệt. Khác nhau ở **mục đích**: **Proxy kiểm soát việc truy cập** object thật (tải lười, kiểm quyền, mở transaction, gọi từ xa), thường **giấu mình** với người gọi. **Decorator thêm hành vi** và được **người gọi chủ động xếp chồng** (`BufferedReader` bọc `InputStreamReader`). **Spring AOP là proxy**: container tự sinh lúc chạy (JDK proxy hoặc CGLIB) và tiêm proxy vào chỗ cần.
+Cả hai đều **bọc một object và cài cùng interface**, code gần như giống hệt; khác ở **mục đích**. **Proxy kiểm soát truy cập** và thường giấu mình, **Decorator thêm hành vi** và được người gọi chủ động xếp chồng.
+
+```mermaid
+flowchart TD
+  C["Code gọi"] --> P["Proxy Spring sinh ra<br/>transaction, kiểm quyền"]
+  P --> T["Bean thật"]
+  R["Người gọi tự xếp"] --> B["BufferedReader"]
+  B --> I["InputStreamReader"]
+```
+
+**3 ý phải nói:**
+
+1. Cấu trúc giống nhau: **bọc object, cùng interface**; chọn tên theo **ý đồ** để người đọc hiểu đúng.
+2. **Proxy kiểm soát truy cập** (tải lười, kiểm quyền, transaction, gọi từ xa); **Decorator thêm hành vi**, người gọi tự ghép.
+3. **Spring AOP, Hibernate lazy là proxy** (JDK proxy hoặc CGLIB, sinh lúc chạy); **Java I/O là decorator**.
 
 ## 1. Proxy dùng khi nào?
 
@@ -56,13 +70,6 @@ Với kế thừa, 3 tính năng cần tới 7 class tổ hợp; với decorator
 - Container **tự tạo** proxy lúc khởi động (qua `BeanPostProcessor`) và **tiêm proxy thay cho bean thật**; code của bạn không `new` gì.
 - Mục đích là **chặn lời gọi** để chạy advice (transaction, security, cache).
 - Bên trong, các advice chạy như một chuỗi interceptor, khá giống decorator xếp chồng, nhưng tất cả nằm sau **một** proxy.
-
-## Tóm tắt
-
-- Cấu trúc giống nhau: bọc object, cùng interface.
-- Proxy: kiểm soát truy cập, thường ẩn. Decorator: thêm hành vi, người gọi tự ghép.
-- Spring AOP, Hibernate lazy là proxy; Java I/O là decorator.
-- Chọn tên theo ý đồ để người đọc code hiểu đúng.
 
 ## Câu hỏi nối tiếp
 

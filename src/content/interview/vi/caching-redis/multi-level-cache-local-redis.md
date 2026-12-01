@@ -11,7 +11,21 @@ related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalan
 
 ## Trả lời ngắn
 
-**Local cache** (Caffeine) nhanh nhất, khoảng trăm nano giây, không qua mạng, nhưng **mỗi pod giữ một bản riêng** nên khó invalidate và tốn heap. Dùng cho dữ liệu **nhỏ, đọc rất nhiều, chịu được cũ vài giây**: config, danh mục, key cực nóng. **Redis** là cache **dùng chung** cho dữ liệu lớn hơn hoặc cần nhất quán hơn giữa các instance. Hai tầng thường đi cùng: **L1 local, L2 Redis, L3 DB**.
+**Local cache** (Caffeine) nhanh nhất, không qua mạng, nhưng **mỗi pod một bản riêng**; **Redis** là cache **dùng chung** giữa các instance. Hai tầng thường đi cùng nhau: **L1 local, L2 Redis, L3 DB**.
+
+```mermaid
+flowchart TD
+  R["Request"] --> L1{"L1 Caffeine<br/>~100 ns"}
+  L1 -->|"miss"| L2{"L2 Redis<br/>0,2–1 ms"}
+  L2 -->|"miss"| DB["L3 DB"]
+  W["Dữ liệu đổi"] -->|"Pub/Sub hoặc Kafka"| L1
+```
+
+**3 ý phải nói:**
+
+1. **L1 chỉ cho dữ liệu nhỏ, đọc rất nhiều, chịu được cũ vài giây**: config, danh mục, key cực nóng.
+2. Invalidate L1 ở nhiều pod: **TTL ngắn** (5–30 giây) cộng **sự kiện** Pub/Sub; Pub/Sub có thể mất message nên vẫn giữ TTL.
+3. L1 tốn **heap** và ảnh hưởng GC: đo heap trước khi tăng kích thước L1.
 
 ## 1. Hai loại cache khác nhau ra sao?
 
@@ -45,14 +59,6 @@ Product p = l1.get(key, k -> redisOrDb(k));   // gộp các lần nạp cùng ke
 
 - **Cache** giữ bản sao để đọc lại nhanh; **bỏ đi vẫn đúng**.
 - **Buffer** giữ dữ liệu tạm trên đường đi để gom ghi hoặc dàn đều tốc độ; **mất buffer là mất dữ liệu**.
-
-## Tóm tắt
-
-- L1 local cực nhanh, mỗi pod một bản.
-- L2 Redis dùng chung, qua mạng.
-- L1 chỉ cho dữ liệu nhỏ, nóng, chịu được cũ.
-- Invalidate L1: TTL ngắn + sự kiện.
-- Đo heap trước khi tăng kích thước L1.
 
 ## Câu hỏi nối tiếp
 

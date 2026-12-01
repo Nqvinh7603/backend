@@ -11,7 +11,21 @@ related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join
 
 ## Trả lời ngắn
 
-`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**. `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. Ngoài ra có `RIGHT`, `FULL OUTER`, `CROSS` và **self join** (bảng join với chính nó). JOIN ghép **theo chiều ngang** (thêm cột); nối thêm dòng là việc của `UNION`, xem câu [UNION và UNION ALL](/interview/sql-queries/sql-union-vs-union-all/).
+`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**; `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. JOIN ghép **theo chiều ngang** (thêm cột); nối thêm dòng là việc của `UNION`.
+
+```mermaid
+flowchart TD
+  Q["Cần giữ dòng nào?"] -->|"chỉ dòng khớp"| I["INNER JOIN"]
+  Q -->|"mọi dòng trái"| L["LEFT JOIN"]
+  Q -->|"dòng trái không khớp"| A["Anti-join:<br/>NOT EXISTS"]
+  Q -->|"quan hệ cùng bảng"| S["Self join"]
+```
+
+**3 ý phải nói:**
+
+1. **`INNER`** chỉ giữ dòng khớp cả hai bảng; **`LEFT`** giữ mọi dòng trái, phần phải không khớp thành NULL.
+2. Anti-join: **`LEFT JOIN ... WHERE right.id IS NULL`** hoặc **`NOT EXISTS`**.
+3. **Self join** cho quan hệ trong cùng bảng (nhân viên và quản lý); JOIN thêm **cột**, `UNION` thêm **dòng**.
 
 ## 1. Các loại JOIN cho ra gì?
 
@@ -43,12 +57,6 @@ SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
 -- Giám đốc không có quản lý: manager = NULL
 ```
-
-## Tóm tắt
-
-- `INNER` chỉ dòng khớp; `LEFT` giữ mọi dòng trái.
-- Anti-join: `LEFT JOIN ... WHERE right.id IS NULL` hoặc `NOT EXISTS`.
-- Self join cho quan hệ trong cùng bảng.
 
 ## Câu hỏi nối tiếp
 

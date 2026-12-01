@@ -11,7 +11,22 @@ related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-fa
 
 ## Short answer
 
-It's **a cascading failure**: slow LLM calls plus retries **hold threads for a long time**, and the LLM **shares a thread pool** with critical APIs, so when the pool runs dry **everything dies together**. Immediately: **switch the feature off with a flag** or cut traffic to the LLM; fix the root with **a dedicated bulkhead**, **an overall deadline**, **one retry layer** honouring `retry-after`, **a circuit breaker** and **fallbacks**.
+It's a **cascading failure**: slow LLM calls plus retries **hold threads for a long time**, and they **share a thread pool** with critical APIs, so when the pool drains **everything dies together**. Stop the bleeding with a **feature flag**; fix the root with **bulkhead, circuit breaker, fallback**.
+
+```mermaid
+flowchart TD
+  R["Request needing LLM"] --> B["Bulkhead: max N"]
+  B -->|"full"| F["Fallback immediately"]
+  B --> C["Circuit breaker"]
+  C -->|"open: errors, slow"| F
+  C --> L["LLM provider"]
+```
+
+**3 points to say:**
+
+1. First 15 minutes: **turn the feature off with a flag**, **cut retries, lower timeouts** to give threads back to other APIs.
+2. Root fix: **a dedicated bulkhead**, **an overall deadline**, **one retry layer** honoring `retry-after`, a **circuit breaker that counts slow calls too**.
+3. **Ordered fallback**: other provider/region → smaller model → default answer; **re-enable gradually** by tokens per minute.
 
 ## 1. What are the signs?
 
@@ -31,13 +46,6 @@ It's **a cascading failure**: slow LLM calls plus retries **hold threads for a l
 - **Circuit breaker** (Resilience4j) opening on failure rate **and slow-call rate**.
 - **Ordered fallbacks**: another region or provider → a smaller model → a default answer; **log which branch was used**.
 - **Re-enable gradually** (canary) based on measured tokens/minute.
-
-## Summary
-
-- Slow LLM + shared pool = every API dies.
-- Save it first: feature flag, fewer retries, lower timeouts.
-- A dedicated bulkhead, a breaker that counts slow calls.
-- Layered fallbacks, gradual re-enable.
 
 ## Follow-up questions
 

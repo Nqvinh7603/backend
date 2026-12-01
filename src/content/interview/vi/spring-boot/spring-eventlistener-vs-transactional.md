@@ -11,7 +11,20 @@ related: [observer-pattern-pitfalls, ddd-bounded-context-integration]
 
 ## Trả lời ngắn
 
-**`@EventListener`** chạy **ngay khi event được publish**, đồng bộ, **trong cùng transaction** của publisher: lỗi listener có thể rollback cả nghiệp vụ, và listener có thể phản ứng với dữ liệu **sau đó bị rollback**. **`@TransactionalEventListener`** (mặc định `AFTER_COMMIT`) **chỉ chạy khi transaction đã commit**. Spring event hợp khi phản ứng **nằm cùng service và mất được**; phản ứng ở service khác hoặc **phải bền** thì dùng **Kafka qua outbox**.
+**`@EventListener`** chạy **ngay khi publish, trong cùng transaction**; **`@TransactionalEventListener`** (mặc định `AFTER_COMMIT`) **chỉ chạy khi đã commit**. Phản ứng ở service khác hoặc **phải bền** thì dùng **Kafka qua outbox**.
+
+```mermaid
+flowchart TD
+  T["Transaction: lưu order"] -->|"publish event"| E["@EventListener<br/>chạy ngay, trong tx"]
+  T -->|"commit xong"| A["@TransactionalEventListener<br/>AFTER_COMMIT"]
+  A -->|"crash: mất event"| K["Cần bền: outbox + Kafka"]
+```
+
+**3 ý phải nói:**
+
+1. **`@EventListener`** đồng bộ, trong transaction: lỗi listener có thể **rollback nghiệp vụ**, và có thể phản ứng với dữ liệu sau đó bị rollback.
+2. **`@TransactionalEventListener`** chạy **sau commit**, nhưng app crash thì **vẫn mất event**.
+3. Cùng service và mất được: Spring event; khác service hoặc phải bền: **outbox + Kafka**.
 
 ## 1. Code trông thế nào?
 
@@ -51,13 +64,6 @@ void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 | Hợp với | xoá cache, ghi metric, email không quan trọng | nghiệp vụ phải xảy ra |
 
 **Đừng gửi Kafka trực tiếp trong transaction DB** (dual write: event cho booking đã rollback, hoặc mất event khi crash sau commit). Dùng **transactional outbox**: ghi event vào bảng `outbox` cùng transaction, relay/Debezium đẩy sang Kafka.
-
-## Tóm tắt
-
-- `@EventListener`: ngay lập tức, trong transaction.
-- `@TransactionalEventListener`: sau commit (mặc định).
-- `AFTER_COMMIT` vẫn mất event khi crash.
-- Cần bền, khác service: outbox + Kafka.
 
 ## Câu hỏi nối tiếp
 

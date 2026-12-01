@@ -11,7 +11,22 @@ related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]
 
 ## Trả lời ngắn
 
-Git là **kho object định địa chỉ theo nội dung** (hash): **blob** chứa nội dung file, **tree** chứa danh sách file của một thư mục, **commit** trỏ tới một tree gốc cùng parent, tác giả và message. **Branch** chỉ là **file nhỏ chứa hash** của commit mới nhất; **HEAD** trỏ tới branch đang đứng. **Staging area** (index) là bản nháp của commit tiếp theo.
+Git là **kho object định địa chỉ theo hash**: **blob** chứa nội dung file, **tree** liệt kê một thư mục, **commit** trỏ tới tree gốc cùng parent. **Branch** chỉ là **file nhỏ chứa hash** commit mới nhất; **HEAD** trỏ tới branch đang đứng.
+
+```mermaid
+flowchart TD
+  H["HEAD"] --> B["refs/heads/main"]
+  B --> C2["commit c2"]
+  C2 -->|"parent"| C1["commit c1"]
+  C2 --> T["tree gốc"]
+  T --> F["blob: nội dung file"]
+```
+
+**3 ý phải nói:**
+
+1. **Blob, tree, commit** đều là object định địa chỉ theo hash; file không đổi thì **dùng lại blob cũ**.
+2. Commit lưu **snapshot**, không lưu diff; delta trong packfile chỉ là **tối ưu lưu trữ**.
+3. **Branch là con trỏ**, HEAD trỏ tới branch; **detached HEAD** thì commit mới cần một branch để không bị gc dọn.
 
 ## 1. Commit lưu snapshot hay diff?
 
@@ -39,13 +54,6 @@ git cat-file -p HEAD^{tree} # xem tree: danh sách blob và tree con
 
 - **Git**: công cụ quản lý phiên bản phân tán, chạy local.
 - **GitHub/GitLab**: dịch vụ host repo kèm pull request, review, CI, phân quyền.
-
-## Tóm tắt
-
-- Blob, tree, commit: object định địa chỉ theo hash.
-- Commit là snapshot; delta chỉ là tối ưu lưu trữ.
-- Branch là con trỏ tới commit; HEAD trỏ tới branch.
-- Detached HEAD: commit mới cần một branch để không bị dọn.
 
 ## Câu hỏi nối tiếp
 

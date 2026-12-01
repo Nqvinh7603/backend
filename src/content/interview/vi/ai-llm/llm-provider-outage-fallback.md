@@ -11,7 +11,22 @@ related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-fa
 
 ## Trả lời ngắn
 
-Đây là **lỗi dây chuyền**: lời gọi LLM chậm cộng retry **giữ thread lâu**, LLM **dùng chung thread pool** với API quan trọng nên pool cạn thì **mọi thứ cùng chết**. Trước mắt **tắt tính năng bằng feature flag** hoặc giảm traffic tới LLM; sửa gốc bằng **bulkhead riêng**, **deadline tổng**, **một lớp retry** theo `retry-after`, **circuit breaker** và **fallback**.
+Đây là **lỗi dây chuyền**: LLM chậm cộng retry **giữ thread lâu**, lại **dùng chung thread pool** với API quan trọng, nên pool cạn là **mọi thứ cùng chết**. Cứu ngay bằng **feature flag**; sửa gốc bằng **bulkhead, circuit breaker, fallback**.
+
+```mermaid
+flowchart TD
+  R["Request cần LLM"] --> B["Bulkhead: tối đa N"]
+  B -->|"hết chỗ"| F["Fallback ngay"]
+  B --> C["Circuit breaker"]
+  C -->|"mở: lỗi, chậm"| F
+  C --> L["Provider LLM"]
+```
+
+**3 ý phải nói:**
+
+1. 15 phút đầu: **tắt tính năng bằng feature flag**, **giảm retry, hạ timeout** để trả thread cho API khác.
+2. Sửa gốc: **bulkhead riêng**, **deadline tổng**, **một lớp retry** theo `retry-after`, **circuit breaker tính cả gọi chậm**.
+3. **Fallback có thứ tự**: provider/region khác → model nhỏ hơn → câu mặc định; **bật lại dần** theo token/phút.
 
 ## 1. Dấu hiệu nhận ra?
 
@@ -31,13 +46,6 @@ related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-fa
 - **Circuit breaker** (Resilience4j) mở theo tỉ lệ lỗi **và tỉ lệ gọi chậm**.
 - **Fallback có thứ tự**: region hoặc provider khác → model nhỏ hơn → câu trả lời mặc định; **log nhánh đã dùng**.
 - **Bật lại dần** (canary) theo token/phút đo được.
-
-## Tóm tắt
-
-- LLM chậm + pool chung = mọi API cùng chết.
-- Cứu trước: feature flag, giảm retry, hạ timeout.
-- Bulkhead riêng, circuit breaker tính cả gọi chậm.
-- Fallback nhiều tầng, bật lại dần.
 
 ## Câu hỏi nối tiếp
 

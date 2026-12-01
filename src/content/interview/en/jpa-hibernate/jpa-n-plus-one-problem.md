@@ -11,7 +11,22 @@ related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyi
 
 ## Short answer
 
-**N+1** is when 1 query loads N parent rows, and then reading a relation of each row fires **N more queries**. 100 orders become 101 SQL statements. Fix it by **loading everything in one go**: `JOIN FETCH`/`@EntityGraph`, batch fetching or a DTO projection.
+**N+1** is when 1 query loads N parent rows, then reading each row's relation fires **N more queries**: 100 orders become 101 SQL statements. The fix is to **load it all in one go**.
+
+```mermaid
+flowchart TD
+  A["1 query: 100 orders"] --> B["loop calls<br/>order.getCustomer"]
+  B --> C["100 more SELECTs<br/>101 in total"]
+  C --> F["fix: load in bulk"]
+  F --> J["JOIN FETCH, @EntityGraph<br/>1 query"]
+  F --> BS["@BatchSize 50<br/>1 + N/50 queries"]
+```
+
+**3 points to say:**
+
+1. **Detect it**: SQL logs, tests that **count queries**, APM.
+2. **Fix it**: `JOIN FETCH`/`@EntityGraph`, **`@BatchSize`**, DTO projections; for pagination with a collection, **split into two steps** (ids first, then fetch).
+3. **EAGER is not a fix**, it causes N+1 too; N+1 also happens outside the ORM (HTTP, Redis in a loop), and the cure is still **batching**.
 
 ## 1. What does N+1 look like?
 
@@ -45,13 +60,6 @@ List<Order> findAllWithCustomer();               // 1 query
 ## 4. Does switching to EAGER fix it?
 
 **No.** With JPQL, EAGER still produces N+1, it just runs right after the main query. Worse, it applies to **every** query on that entity and cannot be turned off.
-
-## Summary
-
-- N+1: 1 query for the parents + N queries for the relation.
-- Detect: SQL logging, query-count tests, APM.
-- Fix: `JOIN FETCH`/`@EntityGraph`, `@BatchSize`, DTO projection, or two steps when paginating.
-- EAGER is not a fix.
 
 ## Follow-up questions
 

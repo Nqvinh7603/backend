@@ -11,7 +11,20 @@ related: [java-time-api-serialization-jackson, future-appointments-timezone-recu
 
 ## Trả lời ngắn
 
-**Thời điểm hệ thống** (`created_at`, `paid_at`) lưu dưới dạng **một instant UTC**: PostgreSQL dùng `timestamptz`, MySQL dùng `DATETIME(6)` với quy ước UTC ép ở driver (hoặc `TIMESTAMP(6)` nếu chấp nhận giới hạn 2038), Java dùng `Instant`. `timestamptz` **không lưu timezone**: nó đổi về UTC khi ghi và về `TimeZone` của session khi đọc.
+**Thời điểm hệ thống** lưu dưới dạng **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu timezone**: đổi về UTC khi ghi, về `TimeZone` của session khi đọc.
+
+```mermaid
+flowchart TD
+  J["Java Instant"] -->|"ghi: đổi về UTC"| D["timestamptz<br/>lưu instant UTC"]
+  D -->|"đọc: theo TimeZone session"| O["10:00+07:00"]
+  D -->|"lọc ngày"| F["Khoảng nửa mở<br/>có offset"]
+```
+
+**3 ý phải nói:**
+
+1. Thời điểm: **instant UTC** (`timestamptz`, `DATETIME(6)` UTC, `Instant`); `timestamptz` **không nhớ offset gốc**.
+2. MySQL **`TIMESTAMP` hết hạn năm 2038**; khai báo **`(6)`** cho micro giây.
+3. Lọc ngày bằng **khoảng nửa mở có offset**, không `date(created_at)` (phụ thuộc timezone session, mất index).
 
 ## 1. MySQL `TIMESTAMP` khác `DATETIME` ra sao?
 
@@ -42,14 +55,6 @@ WHERE created_at >= '2024-06-10T00:00+07:00'
 1. **Chặn thiệt hại**: ép JVM và driver về UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`).
 2. **Phân loại** dữ liệu cũ theo service/phiên bản đã ghi.
 3. **Expand/contract**: cột mới UTC, backfill theo batch bằng `CONVERT_TZ`, dual write, đối soát, bỏ cột cũ.
-
-## Tóm tắt
-
-- Thời điểm: instant UTC (`timestamptz`, `DATETIME(6)` UTC, `Instant`).
-- `timestamptz` không nhớ offset gốc.
-- MySQL `TIMESTAMP` hết hạn năm 2038.
-- Khai báo `(6)` cho micro giây.
-- Lọc ngày bằng khoảng nửa mở có offset.
 
 ## Câu hỏi nối tiếp
 

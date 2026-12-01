@@ -11,7 +11,21 @@ related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-t
 
 ## Short answer
 
-**Don't turn it on for everything.** Prompt and response content **contains customer data**; Spring AI and the OpenTelemetry instrumentations **disable content capture by default** for exactly this reason. Propose instead an advisor that writes **a 1–5% PII-scrubbed sample** to **a separate, access-controlled store** with **14–30 days** retention, linked to traces via `gen_ai.response.id` and `prompt_version`.
+**Don't turn on full logging.** Prompts and answers **contain customer data**, which is why libraries **don't record content by default**; instead, take a **1–5% PII-filtered sample** into a **separate, access-controlled store**.
+
+```mermaid
+flowchart TD
+  A["LLM call"] -->|"metrics, traces"| O["Shared observability,<br/>no content"]
+  A -->|"1–5% sample"| P["Filter PII"]
+  P --> K["Separate restricted store,<br/>kept 14–30 days"]
+  K -->|"gen_ai.response.id"| O
+```
+
+**3 points to say:**
+
+1. Spring AI (`log-prompt`, `log-completion` = `false`) and OTel GenAI (`NO_CONTENT`) **record no content by default**.
+2. **Shared logs** are wrong in three ways: **everyone can read them**, **retention ignores data policy**, **no PII filtering**.
+3. The sample store: **filter PII before writing**, keep template variables + `prompt_version`, link to traces via **`gen_ai.response.id`**.
 
 ## 1. What are the library defaults?
 
@@ -35,13 +49,6 @@ In the semantic conventions, `gen_ai.input.messages` and `gen_ai.output.messages
 - An `llm_sample` table with **access control**, **PII scrubbed before writing**, **1–5%** sampling, short retention.
 - Store **the template variables** and `prompt_version`; templates live in Git.
 - 2% of 100,000 calls/day = **2,000 samples**, plenty for weekly quality reviews.
-
-## Summary
-
-- Don't log all content; the library defaults already turn it off.
-- Shared logs: everyone reads them, wrong retention, no PII scrubbing.
-- A separate store: sampled, scrubbed, access-controlled, short retention.
-- Link samples to traces via `gen_ai.response.id`.
 
 ## Follow-up questions
 

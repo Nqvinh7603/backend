@@ -11,7 +11,22 @@ related: [springbootapplication-and-starters, custom-spring-boot-starter-auto-co
 
 ## Short answer
 
-`@EnableAutoConfiguration` loads the class list in the **`AutoConfiguration.imports`** file of every jar. Each class is an `@AutoConfiguration` with **conditions** such as `@ConditionalOnClass` and `@ConditionalOnMissingBean`. Auto-configuration runs **after your beans**, so if you declare a bean of the same type, the default backs off: "sensible defaults, always overridable".
+`@EnableAutoConfiguration` loads the classes listed in **`AutoConfiguration.imports`** of every jar; each one is an `@AutoConfiguration` with **conditions**. Auto-config runs **after your beans**, so if you declare a bean of the same type the default backs off.
+
+```mermaid
+flowchart TD
+  S["@SpringBootApplication"] -->|"@EnableAutoConfiguration"| F["AutoConfiguration.imports<br/>in every jar"]
+  F --> C["@ConditionalOnClass?"]
+  C -->|"library present"| M["@ConditionalOnMissingBean?"]
+  M -->|"you declared none"| D["Create default bean"]
+  M -->|"you declared one"| U["Use your bean"]
+```
+
+**3 points to say:**
+
+1. The list of auto-configs lives in **`AutoConfiguration.imports`**; each is a **conditional** `@Configuration`.
+2. Your bean wins thanks to **`@ConditionalOnMissingBean`**: "sensible defaults, always overridable".
+3. Debug with **`--debug`** (condition evaluation report) or **`/actuator/conditions`**.
 
 ## 1. What does an auto-configuration look like?
 
@@ -49,13 +64,6 @@ Ordering between auto-configurations is declared with `before`/`after`.
 ## 4. How do you debug it?
 
 Run with `--debug`, or call `/actuator/conditions`: you see each condition, whether it matched and why.
-
-## Summary
-
-- The auto-configuration list lives in `AutoConfiguration.imports`.
-- Each auto-configuration is a conditional `@Configuration`.
-- Your beans win thanks to `@ConditionalOnMissingBean`.
-- Debug: `--debug` or `/actuator/conditions`.
 
 ## Follow-up questions
 

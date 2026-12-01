@@ -11,7 +11,20 @@ related: [clean-code-naming-and-functions, srp-and-interface-segregation, refact
 
 ## Short answer
 
-Following Ousterhout, complexity shows up as three symptoms: **change amplification** (one idea requires edits in many places), **cognitive load** (you must know a lot to change something), **unknown unknowns** (you don't know where to change). As metrics: **cyclomatic complexity** counts paths, **cognitive complexity** measures how hard code is to read. **DRY applies to duplicated knowledge**, not to code that **looks alike**: merging two similar snippets that change for different reasons creates the wrong coupling.
+Complexity shows up as three symptoms: **change amplification**, **cognitive load**, **unknown unknowns** (Ousterhout). **DRY is about duplicated knowledge**, not code that merely **looks alike**.
+
+```mermaid
+flowchart TD
+  D["Two similar code blocks"] --> Q["Change for the<br/>same reason?"]
+  Q -->|"Yes: same knowledge"| G["Merge them, DRY"]
+  Q -->|"No"| K["Keep the duplication"]
+```
+
+**3 points to say:**
+
+1. Three symptoms: **change amplification** (one idea, many edits), **cognitive load**, **unknown unknowns** (not knowing where to change).
+2. **Cyclomatic** counts paths (tests needed); **cognitive** measures how hard it is to read; metrics are signals, weigh them with **change frequency**.
+3. Merging code that changes for different reasons creates **wrong coupling**; **duplication is cheaper than the wrong abstraction**.
 
 ## 1. How do cyclomatic and cognitive complexity differ?
 
@@ -45,13 +58,6 @@ void validateSupplierEmail(String e) { ... }
 - **Deep modules**: small interfaces hiding lots of logic.
 - **Information hiding**: a DB change doesn't leak out.
 - **Handle errors in one place**, or **define errors out of existence** (`remove` on a missing key doesn't throw).
-
-## Summary
-
-- Three symptoms: change amplification, cognitive load, unknown unknowns.
-- Cyclomatic for test count; cognitive for readability.
-- Metrics are signals, combined with change frequency.
-- DRY is about knowledge; duplication is cheaper than the wrong abstraction.
 
 ## Follow-up questions
 

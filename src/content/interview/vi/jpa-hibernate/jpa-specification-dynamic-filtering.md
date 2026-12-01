@@ -11,7 +11,22 @@ related: [spring-data-pagination-pageable, slow-search-pagination-large-table, j
 
 ## Trả lời ngắn
 
-**Query method** (`findByStatusAndPriceBetween`) được Spring Data dựng từ tên method, hợp với truy vấn cố định. **`Specification`** là các mảnh điều kiện viết bằng Criteria API, **ghép lúc runtime** bằng `and`/`or`, hợp với màn hình tìm kiếm nhiều bộ lọc tuỳ chọn mà không phải viết 2^n method.
+**Query method** (`findByStatusAndPriceBetween`) dựng từ tên method, hợp với truy vấn cố định. **`Specification`** là các mảnh điều kiện Criteria API **ghép lúc runtime** bằng `and`/`or`, hợp với màn hình nhiều bộ lọc tuỳ chọn mà không phải viết 2^n method.
+
+```mermaid
+flowchart TD
+  F["form: giá, hãng, tag"] --> S["mỗi bộ lọc<br/>một Specification"]
+  S --> N{"Tham số rỗng?"}
+  N -->|"có"| X["trả null: bỏ điều kiện"]
+  N -->|"không"| W["ghép and, or<br/>lúc runtime"]
+  W --> Q["repo.findAll spec, pageable"]
+```
+
+**3 ý phải nói:**
+
+1. **Query method** cho truy vấn cố định, **`@Query`** cho JPQL tường minh, **`Specification`** cho bộ lọc động; trả **`null`** để bỏ điều kiện.
+2. **OR trong cùng nhóm, AND giữa các nhóm**: `(giá A OR giá B) AND hãng IN (...)`.
+3. Lọc theo bảng con bằng join làm **trùng dòng, sai tổng**; dùng subquery **`EXISTS`** thay vì `distinct`.
 
 ## 1. Ba cách khai báo truy vấn khác nhau thế nào?
 
@@ -52,13 +67,6 @@ Lỗi hay gặp: AND tất cả (không ra gì), OR tất cả (ra quá nhiều)
 
 - **Sửa tạm**: `query.distinct(true)`.
 - **Sửa tốt hơn**: subquery **`EXISTS`**, không nhân dòng.
-
-## Tóm tắt
-
-- Query method cho truy vấn cố định; `@Query` cho JPQL tường minh; Specification cho bộ lọc động.
-- Specification trả `null` để bỏ điều kiện.
-- OR trong nhóm, AND giữa nhóm.
-- Lọc theo bảng con: dùng `EXISTS` thay vì join.
 
 ## Câu hỏi nối tiếp
 

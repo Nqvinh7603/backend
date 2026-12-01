@@ -11,7 +11,21 @@ related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-sy
 
 ## Trả lời ngắn
 
-Tách thành **một job lập kế hoạch** chia việc thành chunk, và **nhiều worker giành chunk bằng lease** (`FOR UPDATE SKIP LOCKED`). Mỗi đơn vị việc **idempotent** theo khoá nghiệp vụ trong bảng `UNIQUE`. Worker bị GC pause quá lease mà worker khác đã nhận lại chunk: chặn ghi bằng **fencing** (chỉ chủ lease hiện tại được ghi), chặn tác dụng trùng bằng **idempotency từng tác vụ**.
+Một **planner** chia việc thành chunk, **nhiều worker giành chunk bằng lease** (`FOR UPDATE SKIP LOCKED`). Worker bị GC pause quá lease thì **fencing** chặn nó ghi kết quả, còn **idempotency từng tác vụ** (bảng `UNIQUE`) chặn tác dụng trùng.
+
+```mermaid
+flowchart TD
+  P["Planner chia chunk"] --> Q["Bảng chunk PENDING"]
+  Q -->|"FOR UPDATE SKIP LOCKED"| W["Worker giữ lease"]
+  W -->|"mỗi email"| U["UNIQUE campaign_id + user_id"]
+  W -->|"ghi khi owner = mình"| D["Chunk DONE"]
+```
+
+**3 ý phải nói:**
+
+1. Một **planner** chia chunk, nhiều **worker giành chunk bằng lease** + `SKIP LOCKED`; tính ngược từ **quota nhà cung cấp** trước khi tối ưu code.
+2. GC pause dài hơn lease thì worker cũ vẫn chạy: **fencing** (`WHERE owner = ?` hoặc token tăng dần) chặn nó ghi kết quả.
+3. Fencing không thu hồi việc đã làm: **idempotency từng tác vụ** qua bảng `UNIQUE` chặn gửi trùng.
 
 ## 1. Gửi email cho 10 triệu user mất 2 ngày: nút thắt ở đâu?
 
@@ -39,13 +53,6 @@ Worker cũ tỉnh dậy vẫn gửi, worker mới cũng gửi → **gửi trùng
 - **Fencing**: `UPDATE chunk SET status='DONE' WHERE id = ? AND owner = ?` (hoặc fencing token tăng dần): worker cũ không ghi được kết quả.
 - **Heartbeat**: gia hạn lease định kỳ, kiểm còn giữ lease trước mỗi lô nhỏ.
 - Fencing **không thu hồi được việc đã làm**: mỗi email có khoá `campaign_id + user_id` trong bảng `UNIQUE`, lần hai bị chặn ở đó.
-
-## Tóm tắt
-
-- Một planner chia chunk, nhiều worker giành bằng lease + `SKIP LOCKED`.
-- Tính ngược từ quota bên ngoài trước khi tối ưu.
-- Fencing chặn ghi của chủ lease cũ.
-- Idempotency từng tác vụ chặn tác dụng trùng.
 
 ## Câu hỏi nối tiếp
 

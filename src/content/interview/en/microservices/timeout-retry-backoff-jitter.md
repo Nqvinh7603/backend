@@ -11,7 +11,22 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 ## Short answer
 
-**Without a timeout**, a hung dependency holds threads forever; pools are finite (**Tomcat defaults to 200**), so minutes later even unrelated APIs die. Retry only **transient errors** (timeouts, connection errors, 429, 502, 503, 504), **never request errors** (400, 401, 403, 404, 422). Use **exponential backoff with a cap and jitter** so clients don't all hit back at once.
+**Without timeouts**, a hung dependency holds threads forever; pools are finite (**Tomcat defaults to 200**), so even unrelated APIs die. Retry only **transient errors**, **never errors caused by the request**, and retry with **capped exponential backoff and jitter**.
+
+```mermaid
+flowchart TD
+  C["Call dependency with timeout"] --> E["Which error?"]
+  E -->|"400, 401, 404, 422"| N["Don't retry"]
+  E -->|"timeout, 429, 503"| I["Operation idempotent?"]
+  I -->|"no"| N
+  I -->|"yes"| R["Backoff + full jitter"]
+```
+
+**3 points to say:**
+
+1. **Always set timeouts**: short connect (1–2 seconds), read based on the other side's **p99**, plus an **overall deadline** across retries.
+2. Retry only **transient errors** (timeouts, connection errors, 429, 502–504); retry writes only when **surely idempotent**.
+3. **Exponential backoff + full jitter** prevents a thundering herd; retry at **one layer** with a **retry budget** (3 layers × 3 tries = 27 calls).
 
 ## 1. How do you set timeouts?
 
@@ -46,13 +61,6 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 - Multiple layers **multiply load**: 3 layers × 3 attempts = **27 calls** for one request.
 - Retry at **one layer**, closest to the failure.
 - Cap it with a **retry budget**: e.g. at most 10% of traffic can be retries.
-
-## Summary
-
-- Always set timeouts: short connect, read from p99, overall deadline.
-- Retry only transient errors; writes only when idempotent.
-- Exponential backoff + full jitter.
-- One retry layer, with a retry budget.
 
 ## Follow-up questions
 

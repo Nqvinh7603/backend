@@ -11,7 +11,20 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Short answer
 
-**`@Service`, `@Repository` and `@Controller`** are all `@Component` with a role attached; component scanning creates beans from those classes. **`@Bean`** goes on a method, for when you can't edit the class (an outside library) or need custom construction. **`@Configuration`** differs from `@Component` because it is **CGLIB-proxied**, so cross-calls between `@Bean` methods still return the same singleton.
+**`@Service`, `@Repository`, `@Controller`** are `@Component` with a role, and scanning creates the bean. **`@Bean`** goes on a method, for classes you can't edit or that need custom setup; **`@Configuration`** gets a **CGLIB proxy**, so cross-calls between `@Bean` methods still return the singleton.
+
+```mermaid
+flowchart TD
+  Q["Is the class yours?"] -->|"yes, editable"| S["@Service, @Repository...<br/>scan creates it"]
+  Q -->|"external library"| B["@Bean inside<br/>@Configuration"]
+  B -->|"cross-call @Bean method"| P["CGLIB proxy<br/>keeps singleton"]
+```
+
+**3 points to say:**
+
+1. **`@Service`/`@Repository`/`@Controller`** are role-flavored `@Component`s; `@Repository` translates exceptions to **`DataAccessException`**.
+2. **`@Bean`** is for external classes or custom initialization.
+3. **`@Configuration`** is proxied to **keep singletons on cross-method calls**; `@Bean` methods in a `@Component` are lite mode, without a proxy.
 
 ## 1. When do you annotate the class, and when use `@Bean`?
 
@@ -57,14 +70,6 @@ Spring Boot's auto-configurations use `@Configuration(proxyBeanMethods = false)`
 | XML `<bean>` | Legacy projects; not for new code |
 
 Spring Boot also adds beans through **auto-configuration**, only when you haven't declared your own (`@ConditionalOnMissingBean`).
-
-## Summary
-
-- `@Service`/`@Repository`/`@Controller` are `@Component`s with a role.
-- `@Repository` translates exceptions to `DataAccessException`.
-- `@Bean` for outside classes or custom construction.
-- `@Configuration` is proxied to keep singletons on cross-method calls.
-- Besides scanning and `@Bean` there are `@Import`, `BeanRegistrar` (Spring 7) and legacy XML.
 
 ## Follow-up questions
 

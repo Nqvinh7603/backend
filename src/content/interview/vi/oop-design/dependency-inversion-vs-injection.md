@@ -11,7 +11,20 @@ related: [open-closed-principle, hexagonal-ports-and-adapters, solid-principles-
 
 ## Trả lời ngắn
 
-**Dependency Inversion** (DIP) là **nguyên tắc thiết kế**: module cấp cao (nghiệp vụ) và cấp thấp (DB, HTTP client) **đều phụ thuộc vào abstraction**, và **abstraction thuộc về phía cấp cao**; chiều phụ thuộc bị đảo so với luồng gọi. **Dependency Injection** (DI) là **kỹ thuật**: object **nhận dependency từ bên ngoài** (constructor) thay vì tự `new`. DI giúp hiện thực DIP nhưng không đồng nghĩa: **tiêm thẳng `MySqlOrderDao` là DI mà không có DIP**.
+**DIP là nguyên tắc**: cả nghiệp vụ lẫn hạ tầng **phụ thuộc vào abstraction**, và abstraction **thuộc về phía nghiệp vụ**. **DI là kỹ thuật**: object **nhận dependency từ bên ngoài** (constructor) thay vì tự `new`.
+
+```mermaid
+flowchart TD
+  S["PlaceOrderService"] -->|"phụ thuộc"| P["OrderRepository interface<br/>thuộc phía nghiệp vụ"]
+  J["JpaOrderRepository"] -->|"implement"| P
+  C["Spring container"] -->|"inject qua constructor"| S
+```
+
+**3 ý phải nói:**
+
+1. **DIP = nguyên tắc**, **DI = kỹ thuật**, **IoC container = công cụ**; DI giúp hiện thực DIP nhưng không đồng nghĩa.
+2. "Đảo" ở chỗ **interface thuộc về phía nghiệp vụ**; tiêm thẳng `MySqlOrderDao` là **DI mà không có DIP**.
+3. **Constructor injection**, field `final`; interface cho **port** và chỗ có nhiều implementation, không cần cho mọi bean.
 
 ## 1. DIP trông thế nào trong code?
 
@@ -52,13 +65,6 @@ Không. Lý do lịch sử: JDK dynamic proxy cho `@Transactional` cần interfa
 
 - **Nên có interface**: port ra hệ thống ngoài (DB, payment, mail), nhiều implementation thật (strategy), ranh giới module/thư viện.
 - **Không cần**: service nội bộ một implementation, không lý do thay thế; `OrderService` + `OrderServiceImpl` một-một chỉ thêm file và nhiễu điều hướng.
-
-## Tóm tắt
-
-- DIP = nguyên tắc; DI = kỹ thuật; IoC container = công cụ.
-- "Đảo" ở chỗ interface thuộc về phía nghiệp vụ.
-- Constructor injection, field `final`.
-- Interface cho port và nhiều implementation; không cần cho mọi bean.
 
 ## Câu hỏi nối tiếp
 

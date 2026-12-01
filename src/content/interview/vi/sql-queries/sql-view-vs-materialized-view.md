@@ -11,7 +11,20 @@ related: [atomic-counters-and-aggregated-metrics, online-ddl-schema-migration-pr
 
 ## Trả lời ngắn
 
-**View** thường chỉ **lưu câu truy vấn**: mỗi lần đọc, DB chạy lại câu đó trên bảng gốc, nên luôn mới nhưng **không nhanh hơn**. **Materialized view** (PostgreSQL có, MySQL không) **lưu sẵn kết quả**: đọc nhanh nhưng **trễ** tới lần `REFRESH` kế tiếp. Dùng view để phân quyền thì nhớ: mặc định view chạy với **quyền của chủ view**.
+**View** chỉ **lưu câu truy vấn**: mỗi lần đọc chạy lại trên bảng gốc, luôn mới nhưng **không nhanh hơn**. **Materialized view** (PostgreSQL có, MySQL không) **lưu sẵn kết quả**: đọc nhanh nhưng **trễ** tới lần `REFRESH` kế tiếp.
+
+```mermaid
+flowchart TD
+  V["View"] -->|"mỗi lần đọc"| Q["Chạy lại câu<br/>luôn mới, không nhanh hơn"]
+  M["Materialized view"] -->|"mỗi lần đọc"| S["Đọc kết quả lưu sẵn<br/>nhanh, có thể trễ"]
+  M -->|"REFRESH"| B["Tính lại<br/>từ bảng gốc"]
+```
+
+**3 ý phải nói:**
+
+1. **View lưu câu**, **materialized view lưu kết quả**; view thường **không nhanh hơn** câu gốc.
+2. **`REFRESH` chặn người đọc**; `REFRESH ... CONCURRENTLY` cần **unique index**.
+3. Mặc định view kiểm quyền theo **chủ view**; PostgreSQL 15+ có **`security_invoker`**.
 
 ## 1. Hai loại khác nhau thế nào?
 
@@ -46,13 +59,6 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
 - PostgreSQL 15+: `security_invoker = true` để kiểm quyền người gọi.
 - `security_barrier` ngăn hàm do người dùng viết nhìn thấy dòng lẽ ra bị lọc.
 - Lọc theo dòng (multi-tenant): cân nhắc **Row-Level Security**.
-
-## Tóm tắt
-
-- View lưu câu, materialized view lưu kết quả.
-- View thường không nhanh hơn câu gốc.
-- `REFRESH` chặn người đọc; `CONCURRENTLY` cần unique index.
-- View kiểm quyền theo chủ; PG 15+ có `security_invoker`.
 
 ## Câu hỏi nối tiếp
 

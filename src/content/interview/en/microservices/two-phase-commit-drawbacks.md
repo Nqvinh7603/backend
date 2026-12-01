@@ -11,7 +11,24 @@ related: [saga-orchestration-vs-choreography, kafka-dual-write-outbox, saga-isol
 
 ## Short answer
 
-**2PC** (two-phase commit): the coordinator sends `prepare` to every participant; if all say yes it sends `commit`, if any says no or times out, `rollback`. Drawbacks: **locks held across both phases**, latency set by **the slowest** participant, and **blocking** when the coordinator dies after prepare. Microservices rarely use it because Kafka and partners' REST APIs **don't support XA**, and it forces services to be up together.
+**2PC**: the coordinator sends `prepare` to every participant; if all vote YES it sends `commit`, on any NO or timeout it sends `rollback`. Drawbacks: **locks held across both phases**, latency set by the **slowest** participant, and **blocking** when the coordinator dies after prepare; Kafka and REST **don't support XA**.
+
+```mermaid
+sequenceDiagram
+  Coordinator->>A: prepare
+  Coordinator->>B: prepare
+  A-->>Coordinator: YES, holds locks
+  B-->>Coordinator: YES, holds locks
+  Note over A,B: Coordinator dies here, all stuck
+  Coordinator->>A: commit
+  Coordinator->>B: commit
+```
+
+**3 points to say:**
+
+1. **2PC**: the coordinator sends **prepare**, all YES → **commit**, any NO or timeout → **rollback**.
+2. Drawbacks: **locks held through both phases**, as slow as the **slowest** participant, **blocked** (in-doubt transactions) if the coordinator dies after prepare.
+3. REST, Kafka and most NoSQL have **no XA**; in microservices keep each invariant inside one service and use **saga + outbox** for the rest.
 
 ## 1. How do the two phases work?
 
@@ -38,13 +55,6 @@ Phase 2: all YES → commit;  any NO → rollback
 - They only avoid slowing you down when data is well partitioned with little lock contention.
 - If transactions contend for the same resources, more nodes just add round trips and lock time.
 - Ask what **the real bottleneck** is (contention, I/O, CPU), then choose sharding, caching or a redesign.
-
-## Summary
-
-- 2PC: prepare, then commit/rollback.
-- Long locks, as slow as the slowest party, blocks if the coordinator dies.
-- No XA in REST, Kafka, most NoSQL.
-- Microservices: keep key invariants in one service, use saga + outbox for the rest.
 
 ## Follow-up questions
 

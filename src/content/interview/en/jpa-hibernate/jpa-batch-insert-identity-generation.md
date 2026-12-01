@@ -11,7 +11,22 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Short answer
 
-Turn on **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), use **`SEQUENCE`** ids with an `allocationSize` instead of `IDENTITY`, and **`flush()` + `clear()` per batch** so the persistence context stays small. `IDENTITY` forces Hibernate to INSERT each row immediately to get the DB-generated id, so **batching is disabled**. For millions of rows, skip the ORM: `JdbcTemplate.batchUpdate`, `COPY` (PostgreSQL), `LOAD DATA` (MySQL).
+Turn on **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), use a **`SEQUENCE`** id instead of `IDENTITY`, and **`flush()` + `clear()` per chunk**. `IDENTITY` forces Hibernate to INSERT each row immediately to get its id, so **batching is turned off**.
+
+```mermaid
+flowchart TD
+  P["persist each entity"] --> I{"Id strategy?"}
+  I -->|"IDENTITY"| N["INSERT row by row<br/>no batching"]
+  I -->|"SEQUENCE or UUID"| B["group 50 statements<br/>one JDBC batch"]
+  B --> F["flush + clear per chunk"]
+  F --> C["context stays small"]
+```
+
+**3 points to say:**
+
+1. Turn on **`batch_size`** + **`order_inserts`**; `saveAll()` by itself is **not** a batch insert.
+2. Use **`SEQUENCE`** with `allocationSize` or **UUIDv7**, not `IDENTITY`; **`flush()` + `clear()`** each chunk to avoid OOM.
+3. For millions of rows, skip the ORM: **`JdbcTemplate.batchUpdate`**, **`COPY`** (PostgreSQL) or `LOAD DATA` (MySQL).
 
 ## 1. Why does a 1-million-row job run out of memory and slow down?
 
@@ -49,13 +64,6 @@ Ballpark numbers (hardware-dependent):
 | One statement at a time, autocommit | ~1–3 thousand rows/s |
 | JDBC batch | 10–50 thousand rows/s |
 | `COPY` | Hundreds of thousands of rows/s |
-
-## Summary
-
-- Turn on `batch_size` and `order_inserts`.
-- Use `SEQUENCE` or UUIDs, not `IDENTITY`.
-- `flush()` + `clear()` every batch.
-- Millions of rows: JDBC batch or `COPY`/`LOAD DATA`.
 
 ## Follow-up questions
 

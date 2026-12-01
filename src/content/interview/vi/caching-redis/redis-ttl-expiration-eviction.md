@@ -11,7 +11,22 @@ related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replic
 
 ## Trả lời ngắn
 
-Key hết hạn **không bị xoá ngay**: Redis **xoá lười** (khi có ai truy cập key) và **xoá chủ động** bằng cách định kỳ lấy mẫu ngẫu nhiên các key có TTL. Khi chạm `maxmemory`, Redis áp dụng `maxmemory-policy`: mặc định **`noeviction`** từ chối lệnh ghi; với cache nên chọn **`allkeys-lru`** hoặc **`allkeys-lfu`**.
+Key hết hạn **không bị xoá ngay**: Redis **xoá lười** khi có người truy cập và **xoá chủ động** bằng cách lấy mẫu định kỳ. Chạm `maxmemory` thì áp dụng `maxmemory-policy`: mặc định **`noeviction`** từ chối ghi; cache nên dùng **`allkeys-lru`** hoặc **`allkeys-lfu`**.
+
+```mermaid
+flowchart TD
+  W["Lệnh ghi"] --> M{"Chạm maxmemory?"}
+  M -->|"chưa"| OK["Ghi bình thường"]
+  M -->|"noeviction"| E["Lỗi OOM"]
+  M -->|"allkeys-lru hoặc lfu"| V["Đuổi key ít dùng"]
+  M -->|"volatile-*"| T["Chỉ đuổi key có TTL"]
+```
+
+**3 ý phải nói:**
+
+1. Hết hạn = **lazy** (kiểm khi đọc) + **active** (khoảng 10 lần/giây lấy mẫu 20 key); RAM **không giải phóng đúng giây** hết hạn.
+2. **Replica không tự xoá** key hết hạn, nó chờ `DEL` từ master.
+3. LRU của Redis là **xấp xỉ** (lấy mẫu 5 key); **LFU** chống được một đợt scan đẩy dữ liệu nóng ra.
 
 ## 1. Key hết hạn bị xoá lúc nào?
 
@@ -35,14 +50,6 @@ Key hết hạn **không bị xoá ngay**: Redis **xoá lười** (khi có ai tr
 - **LRU xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key, đuổi key cũ nhất.
 - **LFU** (Redis 4+): bộ đếm logarit có suy giảm theo thời gian, **chống được một đợt scan** đẩy dữ liệu nóng ra.
 - **W-TinyLFU** (Caffeine): cửa sổ LRU nhỏ + bộ lọc tần suất quyết định key mới có được vào không; thường cho hit rate cao nhất cho local cache.
-
-## Tóm tắt
-
-- Hết hạn = xoá lười + xoá chủ động theo mẫu.
-- RAM không được giải phóng đúng giây hết hạn.
-- Replica chờ `DEL` từ master.
-- Mặc định `noeviction`; cache dùng `allkeys-lru`/`allkeys-lfu`.
-- LFU chống scan; Caffeine dùng W-TinyLFU.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,22 @@ related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-
 
 ## Short answer
 
-The quickest way: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`** returning `size() > capacity`. `get`/`put` are O(1), and the **least recently used** (LRU) entry is evicted automatically. A hand-written version combines **`HashMap<K, Node>`** (O(1) lookup) with **a doubly linked list** (O(1) move/remove). For multi-threaded production use **Caffeine** instead of writing your own.
+Quickest: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`** returning `size() > capacity`. Built by hand, it pairs a **`HashMap<K, Node>`** with a **doubly linked list**; for multi-threaded production use **Caffeine**.
+
+```mermaid
+flowchart TD
+  G["get / put key"] --> H["HashMap finds node<br/>O(1)"]
+  H -->|"just used"| F["Move node to list head"]
+  F --> C{"size > capacity?"}
+  C -->|"Yes"| E["Remove tail node<br/>the LRU entry"]
+  C -->|"No"| K["Keep as is"]
+```
+
+**3 points to say:**
+
+1. **`LinkedHashMap(accessOrder = true)`** + **`removeEldestEntry`** = LRU in a few lines, `get`/`put` **O(1)**.
+2. By hand: **`HashMap`** (O(1) lookup) + **doubly linked list** (O(1) move/remove).
+3. Access order **changes structure even on reads**, so it is not thread-safe; in production use **Caffeine**, across instances use **Redis**.
 
 ## 1. How do you build it with `LinkedHashMap`?
 
@@ -49,13 +64,6 @@ class LruCache<K, V> extends LinkedHashMap<K, V> {
 |---|---|
 | **Caffeine** | in-process cache: Window TinyLFU (better hit rate than plain LRU with hot keys and scans), records accesses in a ring buffer and applies them asynchronously so there's almost no contention, with TTL, weight-based limits, refresh, metrics |
 | **Redis** (`maxmemory-policy allkeys-lru`) | several instances need one shared cache, at the cost of a network hop |
-
-## Summary
-
-- `LinkedHashMap(accessOrder = true)` + `removeEldestEntry` = an LRU in a few lines.
-- Hand-written: `HashMap` + a doubly linked list, every operation O(1).
-- Access order mutates on reads: not thread-safe.
-- Production: Caffeine; across instances: Redis.
 
 ## Follow-up questions
 

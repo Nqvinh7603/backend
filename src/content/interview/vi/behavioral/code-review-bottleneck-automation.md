@@ -11,7 +11,21 @@ related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 
 ## Trả lời ngắn
 
-Ba hướng: **PR nhỏ**, **mục tiêu thời gian phản hồi được đo**, và **tự động hoá mọi thứ máy kiểm tra được**. Khi reviewer để 30 comment về đặt tên và format, mình không cãi từng cái mà đưa luật vào CI, và thống nhất góp ý thuần khẩu vị là **NIT** không chặn merge.
+Ba hướng: **PR nhỏ**, **thời gian phản hồi có mục tiêu và được đo**, và **tự động hoá mọi thứ máy kiểm tra được**. Góp ý thuần khẩu vị là **NIT**, không chặn merge, nên không cần cãi từng comment format.
+
+```mermaid
+flowchart TD
+  P["PR chờ 2–3 ngày"] --> M["Đo thời gian tới review đầu"]
+  M --> C["Format, lint, ArchUnit vào CI"]
+  C --> O["CODEOWNERS, PR dưới 400 dòng"]
+  O --> R["Review đầu dưới 1 ngày"]
+```
+
+**3 ý phải nói:**
+
+1. **PR nhỏ**, mục tiêu phản hồi trong vài giờ, tối đa **một ngày làm việc**, và **đo** nó.
+2. Máy kiểm được thì vào **CI**: format (Spotless), lint, test, quét bảo mật, kiến trúc (**ArchUnit**).
+3. **NIT không chặn merge**; chỉ chặn vì đúng đắn, bảo mật, chuẩn chung; kể bằng **số liệu trước và sau**.
 
 ## 1. Tình huống (STAR)
 
@@ -33,13 +47,6 @@ Ba hướng: **PR nhỏ**, **mục tiêu thời gian phản hồi được đo**
 > "Mình đề xuất để máy lo phần format. Góp ý còn lại về khẩu vị mình sẽ gắn NIT, bạn tự quyết. Comment chặn merge chỉ dành cho đúng đắn, bảo mật và vi phạm chuẩn đã thống nhất."
 
 Mục tiêu là sửa **quy trình**, không phải sửa **một người**.
-
-## Tóm tắt
-
-- PR nhỏ, thời gian phản hồi có mục tiêu và được đo.
-- Máy kiểm tra được thì đưa vào CI: format, lint, test, bảo mật, kiến trúc.
-- NIT không chặn merge; chặn merge chỉ vì đúng đắn, bảo mật, chuẩn chung.
-- Kể bằng số liệu trước và sau.
 
 ## Câu hỏi nối tiếp
 

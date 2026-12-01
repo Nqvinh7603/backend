@@ -11,7 +11,21 @@ related: [http-status-codes-rest-api, spring-controller-vs-restcontroller, sprin
 
 ## Trả lời ngắn
 
-**`ResponseEntity<T>`** đại diện cho cả HTTP response: **status, header và body**. Trả object thẳng thì Spring luôn trả **`200 OK`** kèm body JSON. Dùng `ResponseEntity` khi status hoặc header **phụ thuộc vào kết quả** (201 kèm `Location`, 204, 404, `ETag`); status cố định thì `@ResponseStatus` gọn hơn.
+**`ResponseEntity<T>`** là cả HTTP response: **status, header, body**. Trả object thẳng thì luôn **`200 OK`**; status hay header **phụ thuộc kết quả** thì dùng `ResponseEntity`, status cố định thì **`@ResponseStatus`** gọn hơn.
+
+```mermaid
+flowchart TD
+  Q["Response cần gì?"] -->|"luôn 200"| O["Trả object thẳng"]
+  Q -->|"status cố định, 201"| S["@ResponseStatus"]
+  Q -->|"tuỳ kết quả, có header"| R["ResponseEntity"]
+  Q -->|"lỗi, 404"| E["Ném exception<br/>advice xử lý"]
+```
+
+**3 ý phải nói:**
+
+1. **`ResponseEntity`** điều khiển status, header, body; trả object thẳng thì **luôn 200**.
+2. Status cố định: **`@ResponseStatus`**; phụ thuộc kết quả (201 + `Location`, 204, `ETag`): **`ResponseEntity`**.
+3. 404 và lỗi nói chung: **ném exception**, để advice trả format thống nhất.
 
 ## 1. Ba cách trả response khác nhau thế nào?
 
@@ -51,13 +65,6 @@ Cách này trả 404 **không body**, lệch với format lỗi chung. Thường
 
 - **`ResponseEntity<?>`** hay `ResponseEntity<Object>`: tài liệu OpenAPI không biết body trông thế nào; ghi kiểu cụ thể.
 - **Trả `null`** từ method trả object: Spring trả `200` body rỗng, client khó phân biệt với lỗi.
-
-## Tóm tắt
-
-- `ResponseEntity` điều khiển status, header, body.
-- Trả object thẳng: luôn 200.
-- Status cố định: `@ResponseStatus`; phụ thuộc kết quả: `ResponseEntity`.
-- 404 và lỗi nói chung: ném exception, để advice trả format thống nhất.
 
 ## Câu hỏi nối tiếp
 

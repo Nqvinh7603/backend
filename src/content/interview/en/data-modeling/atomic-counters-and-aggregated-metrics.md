@@ -11,7 +11,22 @@ related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]
 
 ## Short answer
 
-**Don't read-modify-write in Java**: two requests read the same value, both add one, both write, and one increment is lost (a **lost update**). Use an **atomic** update `SET cnt = cnt + 1`, or `@Version`. A dashboard shouldn't `COUNT(*)` the event table on every load: **pre-aggregate** per minute/hour. Counting distinct users over billions of events: **HyperLogLog**.
+**Don't read-modify-write in Java** (you lose increments to a **lost update**): use an **atomic** `SET cnt = cnt + 1`. Dashboards read **pre-aggregated tables**; counting distinct users on big data uses **HyperLogLog**.
+
+```mermaid
+flowchart TD
+  E["Click event"] --> C["UPDATE cnt = cnt + 1"]
+  C -->|"row too hot"| S["Split slots / Redis<br/>then flush"]
+  E --> R["Rollup per minute/hour"]
+  R --> D["Dashboard"]
+  E -->|"count distinct users"| H["HyperLogLog"]
+```
+
+**3 points to say:**
+
+1. Update counters **atomically in the DB** (`SET cnt = cnt + 1`) or with `@Version`, never read-modify-write in Java.
+2. **Hot row**: split into several slots or count in **Redis** and flush periodically.
+3. Dashboards use **rollup tables** per minute/hour, not `COUNT(*)`; large distinct counts use **HyperLogLog**.
 
 ## 1. How does a lost update happen?
 
@@ -56,13 +71,6 @@ Distinct users **don't add up** across days (the same user appears on many days)
 | HyperLogLog (Redis `PFADD`/`PFMERGE`, `postgresql-hll`, ClickHouse `uniq`) | A few KB per sketch | ~1% |
 
 Merge 30 daily sketches for a 30-day estimate. When it must be exact (billing), run a batch job.
-
-## Summary
-
-- Counters: `SET cnt = cnt + 1` in the DB, no read-modify-write.
-- Hot rows: split into slots, or Redis then flush.
-- Dashboards: summary tables per minute/hour.
-- Distinct counts at scale: HyperLogLog.
 
 ## Follow-up questions
 

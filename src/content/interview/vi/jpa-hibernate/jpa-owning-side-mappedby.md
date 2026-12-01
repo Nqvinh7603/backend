@@ -11,7 +11,21 @@ related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity,
 
 ## Trả lời ngắn
 
-Trong quan hệ 1-n, **khoá ngoại luôn nằm ở bảng phía "n"** (`order_item.order_id`), vì một dòng chỉ chứa được một giá trị. Phía giữ khoá ngoại là **owning side**, thường là `@ManyToOne`; **chỉ thay đổi ở owning side mới được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại là **inverse side**: "quan hệ này đã được map bởi field kia", nên Hibernate không tạo cột hay bảng trung gian thừa.
+Trong quan hệ 1-n, **khoá ngoại nằm ở bảng phía "n"**; phía giữ khoá ngoại là **owning side** (thường là `@ManyToOne`), và **chỉ thay đổi ở owning side mới được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại là **inverse side**.
+
+```mermaid
+flowchart TD
+  O["Order<br/>@OneToMany mappedBy"] -->|"inverse: bỏ qua khi ghi"| T["bảng order_item<br/>cột order_id"]
+  I["OrderItem<br/>@ManyToOne"] -->|"owning: ghi khoá ngoại"| T
+  H["helper addItem<br/>set cả hai phía"] --> O
+  H --> I
+```
+
+**3 ý phải nói:**
+
+1. Khoá ngoại ở **bảng phía "n"**, phía đó là **owning side**; Hibernate **bỏ qua inverse side** khi ghi.
+2. **`mappedBy`** đặt ở phía **không có khoá ngoại**; quên `item.setOrder(order)` thì `order_id = null`, nên dùng **helper method** đồng bộ hai phía.
+3. **`@OneToMany` một chiều** sinh SQL dở (bảng join thừa hoặc UPDATE thêm); hai chiều với `@ManyToOne` owning là gọn nhất.
 
 ## 1. Map hai chiều thế nào?
 
@@ -55,13 +69,6 @@ Thường tốt nhất là hai chiều với `@ManyToOne` làm owning, hoặc ch
 | `@ManyToMany` | Student ↔ Course | Bảng trung gian `student_course` |
 
 Cả ba đều nên đặt `fetch = LAZY`; bảng trung gian có thêm cột (ngày đăng ký, điểm) thì tách thành entity riêng.
-
-## Tóm tắt
-
-- Khoá ngoại ở bảng phía "n"; phía đó là owning side.
-- Chỉ owning side được ghi xuống DB.
-- `mappedBy` đặt ở phía không có khoá ngoại.
-- Dùng helper method đồng bộ hai phía.
 
 ## Câu hỏi nối tiếp
 

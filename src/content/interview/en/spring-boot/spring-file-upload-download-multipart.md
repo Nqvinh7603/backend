@@ -11,7 +11,22 @@ related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, 
 
 ## Short answer
 
-Upload takes a **`MultipartFile`** via `@RequestParam("file")`, limited by `spring.servlet.multipart.max-file-size` and `max-request-size`. Download returns a **`Resource`** with a **`Content-Disposition: attachment`** header. The hard part is safety: **generate the file name yourself** (never use the client's name as a path), **check the real content** instead of trusting the extension, and **stream** rather than reading the whole file into RAM. For large files, let the client **upload straight to object storage** with a presigned URL.
+Upload takes a size-limited **`MultipartFile`**; download returns a **`Resource`** with **`Content-Disposition: attachment`**. The hard part is safety: **generate the file name yourself**, **check the real content**, **stream**; for large files use a **presigned URL** to object storage.
+
+```mermaid
+flowchart TD
+  U["Upload MultipartFile"] -->|"over max-file-size"| X["Return 413"]
+  U --> K["Check magic bytes<br/>type whitelist"]
+  K --> N["Generate own file name"]
+  N --> S["Save to storage"]
+  S -->|"download, always stream"| D["Resource + Content-Disposition"]
+```
+
+**3 points to say:**
+
+1. Upload: **`MultipartFile`**, limits via `max-file-size` / `max-request-size`, oversize returns **413**.
+2. **Generate the file name** (never use the client's name as a path), check **magic bytes** rather than the extension; downloads **always stream**.
+3. Files of hundreds of MB: the client **uploads straight to object storage** with a **presigned URL**.
 
 ## 1. What does a minimal upload look like?
 
@@ -64,13 +79,6 @@ Going through the app server ties up a thread and bandwidth for the whole upload
 | Report completion, check and process (scan, thumbnails) | API, usually via an async job |
 
 Downloads too: return a presigned GET URL or a CDN link instead of streaming through the app.
-
-## Summary
-
-- Upload: `MultipartFile`, size limits, oversize returns 413.
-- Generate file names, check magic bytes, whitelist types.
-- Download: `Resource` + `Content-Disposition`, always stream.
-- Large files: presigned URLs to object storage.
 
 ## Follow-up questions
 

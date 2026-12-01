@@ -11,7 +11,22 @@ related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-trigge
 
 ## Trả lời ngắn
 
-**Bắt đầu từ truy vấn, không từ bảng**: liệt kê các truy vấn đọc và lệnh ghi chính, mỗi cái kèm **tần suất** và **mục tiêu độ trễ**. Rồi gom trường thành entity, phân loại bảng, **chuẩn hoá tới 3NF** làm nền, chọn khoá, và kiểm từng truy vấn nóng có index phục vụ không. Chỗ nào không phục vụ được mới **phi chuẩn hoá có chủ đích**.
+**Bắt đầu từ truy vấn, không từ bảng**: liệt kê đọc/ghi chính kèm **tần suất** và **độ trễ mục tiêu**, rồi mới dựng bảng, **chuẩn hoá tới 3NF** và kiểm index.
+
+```mermaid
+flowchart TD
+  A["Liệt kê access pattern"] --> B["Gom thành entity"]
+  B --> C["Chuẩn hoá tới 3NF"]
+  C --> D["Chọn khoá"]
+  D --> E{"Truy vấn nóng<br/>có index?"}
+  E -->|"không đủ"| F["Phi chuẩn hoá<br/>có chủ đích"]
+```
+
+**3 ý phải nói:**
+
+1. **Truy vấn trước, bảng sau**: mỗi truy vấn kèm tần suất và độ trễ mục tiêu.
+2. **3NF làm nền**; khoá tự nhiên chỉ khi ngắn, ổn định, còn lại **surrogate + unique**.
+3. Mỗi truy vấn nóng phải có index; **phi chuẩn hoá** phải có số đo và cơ chế đồng bộ.
 
 ## 1. Các bước theo thứ tự?
 
@@ -49,14 +64,6 @@ Dấu hiệu: truy vấn nóng **lọc ở bảng này, sắp xếp ở bảng k
 - Dữ liệu nguồn **ít đổi**.
 - **Một** cơ chế đồng bộ duy nhất (cùng transaction, trigger hoặc event).
 - Có **job đối soát**.
-
-## Tóm tắt
-
-- Truy vấn trước, bảng sau.
-- 3NF làm nền.
-- Khoá tự nhiên chỉ khi ngắn, ổn định; còn lại surrogate + unique.
-- Mỗi truy vấn nóng phải có index.
-- Phi chuẩn hoá có số đo và cơ chế đồng bộ.
 
 ## Câu hỏi nối tiếp
 

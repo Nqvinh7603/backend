@@ -11,7 +11,21 @@ related: [solid-principles-overview, code-complexity-and-dry]
 
 ## Trả lời ngắn
 
-Theo Robert Martin, **một "trách nhiệm" là một lý do để thay đổi**, gắn với **một actor** (nhóm người yêu cầu thay đổi): kế toán, vận hành, marketing. Class vi phạm SRP khi **thay đổi từ nhiều actor khác nhau cùng phải sửa nó**. **ISP** nhìn từ phía client: **không ép client phụ thuộc vào method nó không dùng**. SRP chia class theo **nguồn thay đổi**; ISP chia interface theo **nhu cầu người gọi**.
+**Một trách nhiệm là một lý do để thay đổi**, gắn với **một actor** (kế toán, nhân sự, DBA); class vi phạm SRP khi **nhiều actor cùng phải sửa nó**. **ISP**: **không ép client phụ thuộc vào method nó không dùng**.
+
+```mermaid
+flowchart TD
+  K["Kế toán"] -->|"calculatePay"| E["Employee"]
+  N["Nhân sự"] -->|"reportHours"| E
+  D["DBA"] -->|"save"| E
+  E -->|"tách theo actor"| S["Ba class riêng"]
+```
+
+**3 ý phải nói:**
+
+1. **Trách nhiệm = lý do thay đổi = một actor**; dùng chung hàm giữa hai actor thì sửa cho người này làm sai cho người kia.
+2. Dấu hiệu vi phạm: **git history** sửa vì nhiều lý do, cohesion thấp, nhiều dependency, tên mơ hồ.
+3. **SRP chia class theo nguồn thay đổi**; **ISP chia interface theo nhu cầu người gọi**.
 
 ## 1. Một class nhiều actor trông thế nào?
 
@@ -50,13 +64,6 @@ Class có thể đúng SRP mà vẫn **lộ interface quá to** (repository 40 m
 | Nhìn từ | người viết class | người gọi |
 | Chia theo | nguồn thay đổi (actor) | nhu cầu của client |
 | Đơn vị | class/module | interface |
-
-## Tóm tắt
-
-- Trách nhiệm = lý do thay đổi = một actor.
-- Dấu hiệu: git history, cohesion thấp, nhiều dependency, tên mơ hồ.
-- ISP: interface nhỏ theo nhu cầu client.
-- SRP chia class; ISP chia interface.
 
 ## Câu hỏi nối tiếp
 

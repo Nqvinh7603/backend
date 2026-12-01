@@ -11,7 +11,20 @@ related: [kafka-message-key-partitioning, kafka-producer-no-message-loss-config,
 
 ## Short answer
 
-Kafka **only guarantees order within a partition**; there's no global order across a topic. To keep an order's events in sequence: use **`orderId` as the key** so they share a partition, keep order on producer retries (**idempotent producer**), and keep order while consuming (**no parallel processing of records with the same key**, no retry that skips ahead).
+Kafka **only keeps order within one partition**. To keep one order's events in order end to end: **`orderId` as the key**, an **idempotent producer** for retries, and a consumer that **never parallelizes records with the same key**.
+
+```mermaid
+flowchart TD
+  P["Producer, key = orderId"] -->|"idempotent producer"| T["Same partition, in order"]
+  T --> C["Consumer parallel by key"]
+  C -->|"retries never skip ahead"| D["Target checks version"]
+```
+
+**3 points to say:**
+
+1. Order **exists only within a partition**; key = **the entity that needs order** (`orderId`).
+2. An **idempotent producer** keeps order on retry; the consumer goes **parallel by key, not by record**.
+3. A **version at the target** is the last line of defense: drop events whose version is less than or equal to what is stored.
 
 ## 1. Where can ordering break?
 
@@ -42,14 +55,6 @@ For a state machine (CREATED → PAID → SHIPPED): reject invalid transitions a
 ## 4. Is there global ordering?
 
 Only with **a single partition**, which **can't scale**. The business rarely needs it.
-
-## Summary
-
-- Order exists only within a partition.
-- Key = the entity that needs ordering.
-- An idempotent producer keeps order on retries.
-- Consumers parallelize by key, not by record.
-- Versions at the target are the last defence.
 
 ## Follow-up questions
 

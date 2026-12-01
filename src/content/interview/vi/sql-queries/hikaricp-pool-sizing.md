@@ -11,7 +11,21 @@ related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaust
 
 ## Trả lời ngắn
 
-Bắt đầu từ **Little's Law**: số connection cần ≈ **throughput × thời gian giữ connection**. Đối chiếu với sức của DB (gợi ý kinh điển `số core × 2 + số đĩa`), chia cho số instance, và giữ tổng **dưới `max_connections`**. Rồi tải thử: chỉ tăng khi có người chờ **và** DB còn dư. Nhiều instance quá thì đặt **PgBouncer** ở giữa.
+Bắt đầu từ **Little's Law**: số connection cần ≈ **throughput × thời gian giữ connection**, đối chiếu với sức của DB, chia cho số instance và giữ tổng **dưới `max_connections`**. Rồi tải thử: chỉ tăng khi có người chờ **và** DB còn dư.
+
+```mermaid
+flowchart TD
+  L["Little's Law<br/>throughput × thời gian giữ"] --> D["Đối chiếu sức DB<br/>core × 2 + số đĩa"]
+  D --> I["Chia cho số instance"]
+  I --> M["Tổng dưới<br/>max_connections"]
+  M --> T["Tải thử: tăng khi<br/>có chờ và DB dư"]
+```
+
+**3 ý phải nói:**
+
+1. Connection cần ≈ **throughput × thời gian giữ**, cộng biên p99; pool **nhỏ và cố định**.
+2. Tổng mọi instance (ở **số pod tối đa**) phải **< `max_connections`**; nhiều instance thì đặt **PgBouncer**, nhớ hạn chế của transaction mode.
+3. **Virtual thread** không đòi pool to hơn, nhưng đòi **timeout ngắn**.
 
 ## 1. Tính thử một ví dụ?
 
@@ -44,14 +58,6 @@ Ghép hàng nghìn connection client vào vài chục connection server, nhưng 
 - Prepared statement phía server.
 
 **Cách xử lý**: `SET LOCAL` trong transaction; PgBouncer 1.21+ với `max_prepared_statements`; hoặc `prepareThreshold=0` ở pgjdbc.
-
-## Tóm tắt
-
-- Connection cần = throughput × thời gian giữ, cộng biên p99.
-- Tổng mọi instance (ở số pod **tối đa**) < `max_connections`.
-- Pool nhỏ, cố định; tăng chỉ khi có chờ và DB còn dư.
-- Virtual thread không đòi pool to hơn, nhưng đòi timeout ngắn.
-- Nhiều instance: PgBouncer, nhớ các hạn chế của transaction mode.
 
 ## Câu hỏi nối tiếp
 

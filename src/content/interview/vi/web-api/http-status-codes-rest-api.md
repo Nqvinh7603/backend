@@ -11,7 +11,22 @@ related: [http-methods-get-post-put-delete, spring-api-error-response-design, as
 
 ## Trả lời ngắn
 
-Tạo mới trả **`201 Created`** kèm header **`Location`** trỏ tới tài nguyên mới; xoá thành công trả **`204 No Content`**. **`401`** là chưa xác thực (thiếu/sai token), **`403`** là đã biết bạn là ai nhưng không có quyền. **`4xx`** là lỗi phía client, sửa request rồi mới gửi lại; **`5xx`** là lỗi server, có thể retry với backoff.
+Tạo mới trả **`201 Created`** kèm **`Location`**, xoá thành công trả **`204 No Content`**. **`401`** là chưa xác thực, **`403`** là đã biết bạn là ai nhưng không có quyền.
+
+```mermaid
+flowchart TD
+  R["kết quả request"] -->|"tạo mới"| C["201 + Location"]
+  R -->|"xoá xong"| D["204 No Content"]
+  R -->|"thiếu hoặc sai token"| A["401"]
+  R -->|"không có quyền"| F["403"]
+  R -->|"lỗi phía server"| S["5xx: retry + backoff"]
+```
+
+**3 ý phải nói:**
+
+1. **`201`** kèm header `Location` trỏ tới tài nguyên mới; **`204`** khi thành công mà không có body.
+2. **`401`** thiếu/sai token; **`403`** đã xác thực nhưng **không có quyền**.
+3. **`4xx`** client sửa rồi mới gửi lại; **`5xx`** có thể **retry với backoff**; `429` kèm **`Retry-After`**.
 
 ## 1. Những code hay dùng?
 
@@ -46,13 +61,6 @@ DELETE idempotent **về trạng thái**: sau lần hai tài nguyên vẫn khôn
 - **Retry được**: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng; với method idempotent hoặc có idempotency key.
 - **Không retry**: `400/401/403/404/422`.
 - **`500`**: chỉ retry nếu thao tác idempotent.
-
-## Tóm tắt
-
-- Tạo: `201` + `Location`; xoá: `204`.
-- `401` chưa xác thực, `403` không có quyền.
-- `4xx` client sửa; `5xx` server, có thể retry.
-- `429` kèm `Retry-After`.
 
 ## Câu hỏi nối tiếp
 

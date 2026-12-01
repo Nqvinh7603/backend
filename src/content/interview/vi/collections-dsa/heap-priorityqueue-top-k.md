@@ -11,7 +11,22 @@ related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external
 
 ## Trả lời ngắn
 
-`PriorityQueue` của Java là **min-heap** nhị phân trên mảng: `peek` O(1), `offer`/`poll` O(log n); max-heap thì truyền `Comparator.reverseOrder()`. **Top K lớn nhất**: giữ **min-heap kích thước K**, phần tử mới lớn hơn đỉnh thì thay đỉnh. Tốn **O(n log K) thời gian, O(K) bộ nhớ**, chạy được trên luồng dữ liệu; sort toàn bộ tốn O(n log n) và O(n) bộ nhớ.
+`PriorityQueue` là **min-heap** trên mảng: `peek` O(1), `offer`/`poll` O(log n). **Top K lớn nhất**: giữ **min-heap kích thước K**, phần tử mới lớn hơn đỉnh thì thay đỉnh: **O(n log K) thời gian, O(K) bộ nhớ**.
+
+```mermaid
+flowchart TD
+  S["Phần tử mới x"] --> F{"Heap chưa đủ K?"}
+  F -->|"Đúng"| A["offer(x)"]
+  F -->|"Đủ rồi"| C{"x lớn hơn đỉnh?"}
+  C -->|"Có"| R["poll() rồi offer(x)"]
+  C -->|"Không"| D["Bỏ qua x"]
+```
+
+**3 ý phải nói:**
+
+1. **`PriorityQueue`** = **min-heap**; `offer`/`poll` **O(log n)**; max-heap thì truyền `Comparator.reverseOrder()`.
+2. Top K lớn nhất: **min-heap kích thước K**, **O(n log K)**, chạy được trên luồng; gộp K list: heap K phần tử, **O(N log K)**.
+3. **Median luồng số**: **hai heap**; dữ liệu khổng lồ thì dùng **sketch**.
 
 ## 1. Top 100 trong 10 triệu viết thế nào?
 
@@ -45,13 +60,6 @@ Tổng **O(N log K)** (N là tổng số phần tử); gộp lần lượt từn
 
 - **Duyệt bằng iterator không theo thứ tự**; chỉ `poll` lần lượt mới có thứ tự.
 - **`remove(Object)` là O(n)**.
-
-## Tóm tắt
-
-- `PriorityQueue` = min-heap; `offer`/`poll` O(log n).
-- Top K lớn nhất: min-heap kích thước K, O(n log K).
-- Gộp K list: heap K phần tử, O(N log K).
-- Median luồng: hai heap; dữ liệu khổng lồ dùng sketch.
 
 ## Câu hỏi nối tiếp
 

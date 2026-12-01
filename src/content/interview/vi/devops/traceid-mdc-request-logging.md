@@ -11,7 +11,22 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## Trả lời ngắn
 
-Đặt **traceId vào MDC** (Mapped Diagnostic Context, lưu theo thread) ở đầu request và in nó trong pattern hoặc JSON log. **Spring Boot 3** (Actuator + Micrometer Tracing) và **Spring Boot 4** (`spring-boot-starter-opentelemetry`) làm sẵn: lấy hoặc sinh trace context theo **W3C `traceparent`**, đưa `traceId`/`spanId` vào MDC, lan truyền qua `RestClient`, `WebClient`, Kafka. MDC gắn với thread, nên sang thread khác phải **copy context** (`TaskDecorator`).
+Đặt **traceId vào MDC** (lưu theo thread) ở đầu request và in nó trong mọi dòng log. **Spring Boot 3** (Micrometer Tracing) và **Spring Boot 4** (`spring-boot-starter-opentelemetry`) làm sẵn theo **W3C `traceparent`**; sang thread khác phải **copy context**.
+
+```mermaid
+flowchart TD
+  R["Request có traceparent"] --> T["Tracing: lấy hoặc sinh trace"]
+  T --> M["MDC: traceId, spanId"]
+  M --> L["Mọi dòng log có traceId"]
+  M -->|"TaskDecorator copy"| W["Thread của executor"]
+  T --> H["Trả traceId trong header"]
+```
+
+**3 ý phải nói:**
+
+1. traceId vào **MDC**, in trong pattern/JSON log; Spring Boot 3/4 **làm sẵn** và lan truyền qua `RestClient`, `WebClient`, Kafka.
+2. MDC là **`ThreadLocal`**: dùng **`ContextPropagatingTaskDecorator`**, tự viết thì **`MDC.clear()` trong `finally`**.
+3. Log **metadata**, allowlist trường, che dữ liệu nhạy cảm; **trả traceId cho client** để support tra lỗi.
 
 ## 1. Mang MDC qua ranh giới thread thế nào?
 
@@ -32,13 +47,6 @@ MDC là ThreadLocal, nên task chạy trên thread của executor không thấy 
 
 - Trả traceId trong **response header** (`traceparent` hoặc `X-Trace-Id`) để support tra cứu.
 - traceId là **cầu nối** giữa log và trace (Jaeger/Tempo): từ một dòng log nhảy sang toàn bộ trace.
-
-## Tóm tắt
-
-- traceId vào MDC, in trong log; Spring Boot 3/4 làm sẵn.
-- MDC là ThreadLocal: copy khi sang thread khác, clear trong finally.
-- Log metadata, allowlist trường, che dữ liệu nhạy cảm.
-- Trả traceId cho client để tra lỗi.
 
 ## Câu hỏi nối tiếp
 

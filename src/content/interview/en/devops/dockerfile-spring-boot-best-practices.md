@@ -11,7 +11,22 @@ related: [container-vs-virtual-machine, ci-cd-pipeline-stages-spring-boot, jvm-c
 
 ## Short answer
 
-Use a **multi-stage build**: the build stage has JDK and Maven, the runtime stage **only a JRE**. Split the fat jar into **layers** (dependencies, loader, snapshot, application) so a code change rebuilds only the smallest layer. Run as **a non-root user**, use the **exec form** of `ENTRYPOINT` so the JVM receives SIGTERM, keep the base image small, and deploy by **immutable tag** (commit SHA or digest) instead of `latest`.
+Use a **multi-stage build**: the build stage has the JDK and Maven, the runtime stage has **only a JRE**; split the fat jar into **layers** so a code change only rebuilds the smallest layer. Run as **non-root**, `ENTRYPOINT` in **exec form**, deploy by an **immutable tag**.
+
+```mermaid
+flowchart TD
+  B["Build stage: JDK + Maven"] --> J["Fat jar"]
+  J -->|"extract layers"| L["dependencies, loader,<br/>snapshot, application"]
+  L --> R["Runtime stage: JRE only"]
+  R --> U["USER non-root<br/>exec-form ENTRYPOINT"]
+  U --> T["Tag by commit SHA"]
+```
+
+**3 points to say:**
+
+1. **Multi-stage**: JDK to build, **JRE to run**, so the image is small with fewer CVEs.
+2. Layer by rate of change: **dependencies first, code last**, so a code change doesn't reship hundreds of MB of libraries.
+3. **Non-root**, exec-form `ENTRYPOINT` so the **JVM receives SIGTERM**, immutable tags by **SHA/digest**, never `latest`.
 
 ## 1. A sample Dockerfile
 
@@ -56,13 +71,6 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 | Shell | Yes | No |
 | CVEs, size | Small | Small, few CVEs |
 | Debugging | Easy | Hard: use `kubectl debug` with an ephemeral container |
-
-## Summary
-
-- Multi-stage: JDK to build, JRE to run.
-- Layers by rate of change, dependencies before code.
-- Non-root, exec-form ENTRYPOINT.
-- Immutable SHA/digest tags, never `latest`.
 
 ## Follow-up questions
 

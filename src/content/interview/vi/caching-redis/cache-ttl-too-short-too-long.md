@@ -11,7 +11,21 @@ related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invali
 
 ## Trả lời ngắn
 
-**TTL** (time to live) là **thời gian sống tối đa** của một entry: hết hạn thì cache coi như không có, lần đọc sau phải lấy lại từ nguồn. TTL **quá ngắn**: hit rate thấp, **DB chịu tải gần như không có cache**, và dễ **stampede** khi key nóng hết hạn. TTL **quá dài**: **dữ liệu cũ** sống lâu khi invalidation lỡ thất bại, tốn bộ nhớ cho key không ai đọc. Chọn TTL theo **mức cũ chấp nhận được** của nghiệp vụ, coi nó là **lưới an toàn** cho invalidation chủ động, và **thêm jitter**.
+**TTL** là **thời gian sống tối đa** của một entry. **Quá ngắn**: hit rate thấp, DB gánh tải như không có cache; **quá dài**: **dữ liệu cũ** sống lâu khi xoá lỡ thất bại. Chọn theo **mức cũ chấp nhận được** của nghiệp vụ và **thêm jitter**.
+
+```mermaid
+flowchart TD
+  Q["Cũ bao lâu thì chấp nhận?"] --> T["TTL gốc, ví dụ 10 phút"]
+  T --> J["Cộng jitter ± 10%"]
+  J --> W["Ghi DB thì xoá key"]
+  W -->|"xoá lỡ thất bại"| S["TTL dọn bản cũ"]
+```
+
+**3 ý phải nói:**
+
+1. TTL là **lưới an toàn**, không phải cơ chế cập nhật chính: **xoá chủ động khi ghi**, TTL chặn trường hợp xoá thất bại.
+2. Ngắn quá: DB gánh tải, dễ **stampede**; dài quá: **dữ liệu cũ**, đầy bộ nhớ vì key không ai đọc.
+3. Luôn **jitter** để tránh avalanche; key nóng thì **refresh sớm** ở nền để không bao giờ "trống".
 
 ## 1. Quá ngắn và quá dài hỏng gì?
 
@@ -40,13 +54,6 @@ redis.opsForValue().set(key, value, ttl);
 - **Jitter**: key nạp cùng lúc (sau deploy, warm-up) không hết hạn cùng lúc → tránh **avalanche**.
 - **Refresh sớm** (refresh-ahead): còn ít thời gian thì **một** request nạp lại ở nền, các request khác vẫn đọc bản cũ → key nóng không bao giờ "trống".
 - **Soft TTL + hard TTL**: quá soft TTL thì phục vụ bản cũ và nạp lại nền; quá hard TTL mới bắt buộc đọc nguồn. Khi DB lỗi vẫn còn bản cũ để trả.
-
-## Tóm tắt
-
-- TTL = thời gian sống tối đa, là lưới an toàn chứ không phải cơ chế cập nhật chính.
-- Ngắn quá: DB gánh tải, stampede; dài quá: dữ liệu cũ, đầy bộ nhớ.
-- Chọn theo mức cũ chấp nhận được, kèm xoá chủ động khi ghi.
-- Luôn jitter; key nóng thì refresh sớm.
 
 ## Câu hỏi nối tiếp
 

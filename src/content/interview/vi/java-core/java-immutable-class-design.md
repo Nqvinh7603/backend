@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, equals-hashcode-contract, java-string-imm
 
 ## Trả lời ngắn
 
-Class bất biến (immutable) cần: **field `private final`, không setter, class `final`**, **copy phòng thủ** field mutable khi nhận vào và trả ra, method "sửa" trả **object mới**. Đổi lại được thread-safe miễn phí, làm key `HashMap` an toàn, dễ cache. **Record chỉ bất biến nông**: component là `List` mutable thì vẫn sửa được từ ngoài.
+Class bất biến cần **field `private final`, không setter, class `final`**, **copy phòng thủ** field mutable, method "sửa" trả **object mới**. **Record chỉ bất biến nông**: component là `List` mutable thì vẫn sửa được từ ngoài.
+
+```mermaid
+flowchart TD
+  A["Caller truyền List"] -->|"List.copyOf trong constructor"| B["Field private final"]
+  A -->|"caller sửa list gốc"| E["Object không đổi"]
+  B --> C["Getter trả list<br/>không sửa được"]
+  B -->|"withItem"| D["Trả object mới"]
+```
+
+**3 ý phải nói:**
+
+1. Năm quy tắc: **field `private final`**, không setter, **class `final`**, **copy phòng thủ** khi nhận và trả, method "sửa" trả **object mới** (`withX`).
+2. Đổi lại được **thread-safe miễn phí**, làm key `HashMap` an toàn, dễ cache.
+3. **Record chỉ bất biến nông**: copy collection bằng **`List.copyOf`** trong compact constructor; `unmodifiableList` chỉ là view.
 
 ## 1. Năm quy tắc viết class bất biến?
 
@@ -49,13 +63,6 @@ Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đ
 | Nhận `null` | Không | Có |
 
 `java.time` (`Instant`, `LocalDate`) đã bất biến, không cần copy; `Date` cũ mutable, phải copy.
-
-## Tóm tắt
-
-- `private final` + không setter + class `final` + copy phòng thủ + `withX`.
-- Bất biến = thread-safe, key an toàn, dễ cache.
-- Record bất biến nông; copy collection trong compact constructor.
-- `List.copyOf` copy thật; `unmodifiableList` chỉ là view.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,23 @@ related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice
 
 ## Trả lời ngắn
 
-**Filter** thuộc Servlet API, bọc mọi request **trước khi tới `DispatcherServlet`**: hợp cho security, CORS, nén, correlation id. **Interceptor** thuộc Spring MVC, chạy **sau khi đã biết handler**: hợp cho logic cần biết controller hay annotation. Exception ném trong filter **không tới `@ControllerAdvice`**, vì nó xảy ra ngoài `DispatcherServlet`.
+**Filter** (Servlet API) bọc request **trước `DispatcherServlet`**; **Interceptor** (Spring MVC) chạy **sau khi đã biết handler**. Exception ném trong filter **không tới `@ControllerAdvice`**.
+
+```mermaid
+flowchart TD
+  R["Request"] --> F["Filter chain<br/>security, CORS"]
+  F --> D["DispatcherServlet"]
+  D --> I["Interceptor preHandle"]
+  I --> C["Controller"]
+  C -->|"exception ở đây"| A["@ControllerAdvice"]
+  F -->|"exception ở đây"| X["Không tới advice"]
+```
+
+**3 ý phải nói:**
+
+1. **Filter** ở tầng servlet, không biết handler: security, CORS, nén, correlation id.
+2. **Interceptor** ở tầng MVC, biết controller: `preHandle` / `postHandle` / `afterCompletion`.
+3. Lỗi trong filter dùng **`AuthenticationEntryPoint` / `AccessDeniedHandler`**; handler `Exception` chung có thể **nuốt 403 thành 500**.
 
 ## 1. Hai thứ khác nhau thế nào?
 
@@ -44,13 +60,6 @@ ProblemDetail forbidden(AccessDeniedException e) {
 ```
 
 Hoặc rethrow để Spring Security tự xử lý.
-
-## Tóm tắt
-
-- Filter: tầng servlet, trước `DispatcherServlet`, không biết handler.
-- Interceptor: tầng MVC, biết handler, có `preHandle`/`postHandle`/`afterCompletion`.
-- Lỗi trong filter không tới `@ControllerAdvice`; dùng `AuthenticationEntryPoint`/`AccessDeniedHandler`.
-- Handler `Exception` chung có thể nuốt 403 thành 500.
 
 ## Câu hỏi nối tiếp
 

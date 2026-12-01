@@ -11,7 +11,21 @@ related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-l
 
 ## Trả lời ngắn
 
-**JIT** (Just-In-Time compiler, biên dịch lúc chạy) theo dõi code nào chạy nhiều rồi **biên dịch nó sang mã máy tối ưu**. HotSpot đi từ interpreter → **C1** (nhanh, tối ưu nhẹ) → **C2** (tối ưu mạnh). Hệ quả: service mới khởi động **chậm hơn hẳn trong vài chục giây tới vài phút** (warm-up), và **benchmark tự viết bằng `System.nanoTime()` thường đo sai**.
+**JIT** theo dõi code nào chạy nhiều rồi **biên dịch nó sang mã máy tối ưu**: interpreter → **C1** → **C2**. Hệ quả: service mới khởi động **chạy chậm trong vài chục giây tới vài phút đầu** (warm-up), và **benchmark tự viết bằng `System.nanoTime()` thường đo sai**.
+
+```mermaid
+flowchart TD
+  S["Pod mới khởi động"] --> I["Interpreter<br/>chậm"]
+  I -->|"method bắt đầu ấm"| A["C1: biên dịch nhanh"]
+  A -->|"code thật sự nóng"| B["C2: tối ưu mạnh<br/>tốc độ đầy đủ"]
+  S -->|"che warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
+```
+
+**3 ý phải nói:**
+
+1. **JIT** biên dịch **code nóng** sang mã máy: interpreter → **C1** (nhanh, tối ưu nhẹ) → **C2** (tối ưu mạnh).
+2. Pod mới chậm **vài chục giây tới vài phút**; giảm bằng **readiness probe, slow start, CDS/AOT cache, native image**.
+3. Benchmark dùng **JMH**, không tự viết vòng lặp đo thời gian.
 
 ## 1. Tiered compilation chạy thế nào?
 
@@ -46,13 +60,6 @@ Dùng **JMH**: có warm-up iterations, fork JVM riêng, `Blackhole` chặn dead 
 @Benchmark
 public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 ```
-
-## Tóm tắt
-
-- JIT biên dịch code nóng: interpreter → C1 → C2.
-- Pod mới chậm vài chục giây tới vài phút: warm-up.
-- Giảm bằng readiness probe, slow start, CDS/AOT cache, native image.
-- Benchmark dùng JMH, không tự viết vòng lặp.
 
 ## Câu hỏi nối tiếp
 

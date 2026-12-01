@@ -11,7 +11,22 @@ related: [news-feed-celebrity-and-read-path, design-chat-system-discord]
 
 ## Short answer
 
-**Fan-out on write** (push): on posting, insert the post id into each follower's **inbox** (precomputed feed): reads are very fast, writes are expensive for people with many followers. **Fan-out on read** (pull): gather posts from everyone you follow when you open the feed: cheap writes, slow reads. Real systems use a **hybrid**: push for regular users, pull for celebrities. The inbox **stores only post ids** and paginates by **cursor**.
+**Fan-out on write** (push) inserts the post id into every follower's **inbox** at post time: very fast reads, expensive writes. **Fan-out on read** (pull) gathers posts when the feed opens: cheap writes, slow reads. Real systems use a **hybrid**.
+
+```mermaid
+flowchart TD
+  P["New post"] --> Q{"Author has<br/>huge follower count?"}
+  Q -->|"no"| W["Push: post id<br/>into follower inboxes"]
+  Q -->|"yes, celebrity"| R["Pull: gather at read"]
+  W --> F["Open feed: merge,<br/>cursor pagination"]
+  R --> F
+```
+
+**3 points to say:**
+
+1. **Push**: fast reads, O(followers) writes; **pull**: one write, expensive reads; the **hybrid** decides by follower count and activity.
+2. Inboxes **store only post ids**; content is hydrated at read time.
+3. Paginate with a **cursor**, not offset; fan-out runs **asynchronously through Kafka**.
 
 ## 1. How do they compare?
 
@@ -41,13 +56,6 @@ ZREVRANGEBYSCORE feed:{uid} (cursor -inf LIMIT 0 20
 ## 4. Where does fan-out run?
 
 Asynchronously: the post service saves the post → Kafka event → workers read followers **in batches** → write into inboxes.
-
-## Summary
-
-- Push: fast reads, costly writes; pull: cheap writes, costly reads.
-- Hybrid by follower count and activity.
-- The inbox holds ids only, hydrated at read time.
-- Cursors, not offsets; async fan-out via Kafka.
 
 ## Follow-up questions
 

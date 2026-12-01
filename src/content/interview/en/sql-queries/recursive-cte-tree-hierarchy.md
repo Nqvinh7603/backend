@@ -11,7 +11,20 @@ related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]
 
 ## Short answer
 
-The simplest model is an **adjacency list**: each row has a `parent_id` pointing to its parent, and a **recursive CTE** (`WITH RECURSIVE`) walks down the whole subtree. For trees that are **read a lot and rarely change**, consider a materialized path (`ltree`), a closure table or a nested set: faster reads, more complex writes.
+The simplest approach is an **adjacency list**: each row has a `parent_id` pointing to its parent, and a **recursive CTE** (`WITH RECURSIVE`) walks down the whole subtree. For a tree that is **read often and rarely changed**, consider a materialized path, closure table or nested set.
+
+```mermaid
+flowchart TD
+  A["Anchor: root row<br/>runs once"] --> R["Recursive part:<br/>JOIN children on parent_id"]
+  R -->|"new rows found"| R
+  R -->|"no new rows"| D["Return whole subtree"]
+```
+
+**3 points to say:**
+
+1. **`parent_id` + `WITH RECURSIVE`** is the default: the anchor runs once, the recursive part loops over **new rows** until none are left.
+2. **Index `parent_id`**, guard against cycles, cap the depth.
+3. Read-heavy, rarely changed: **materialized path (`ltree`)** or **closure table**; a small tree can be cached in the app.
 
 ## 1. How do you write the recursive CTE?
 
@@ -46,14 +59,6 @@ SELECT * FROM sub ORDER BY path;
 ## 4. And for small trees?
 
 A category tree of a few thousand nodes: **load it all into application memory** and cache it. Simpler than any model above.
-
-## Summary
-
-- `parent_id` + `WITH RECURSIVE` is the default.
-- The anchor runs once; the recursive part loops over new rows.
-- Index `parent_id`, guard against cycles, cap the depth.
-- Read-heavy, rarely changing: materialized path or closure table.
-- Small trees: cache them in the app.
 
 ## Follow-up questions
 

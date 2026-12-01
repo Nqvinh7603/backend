@@ -11,7 +11,22 @@ related: [messaging-delivery-semantics, kafka-dual-write-outbox, payment-ipn-vs-
 
 ## Short answer
 
-Kafka delivers **at-least-once**, so a consumer must produce **the same result even if it gets a message several times**. The common approach: each event carries **a unique `eventId`**; **in the same DB transaction** as the processing, insert the `eventId` into a `processed_message` table with a unique key, and skip on a unique violation. You can also rely on naturally idempotent operations (upserts, versioned state changes).
+Kafka delivers **at-least-once**, so a consumer must give **the same result even on duplicates**: store the **`eventId`** in a dedup table with a unique key **in the same transaction** as the processing; skip it if it is already there.
+
+```mermaid
+flowchart TD
+  M["Receive event + eventId"] --> T["Open DB transaction"]
+  T --> I["INSERT processed_message"]
+  I -->|"unique key violation"| S["Skip, commit offset"]
+  I -->|"insert succeeds"| P["Run business logic"]
+  P --> C["Commit DB, then offset"]
+```
+
+**3 points to say:**
+
+1. **At-least-once** means messages can repeat; the consumer must be **idempotent**, not rely on the broker.
+2. **`eventId` + a unique dedup table**, in the same transaction as the side effect; or naturally idempotent operations (**upsert**, **version**).
+3. For calls to external systems, send an **idempotency key**; keep the dedup table **≥ the topic's retention**.
 
 ## 1. How do you write an idempotent consumer?
 
@@ -46,14 +61,6 @@ Duplicates come from:
 - **Offset resets or replays**: up to the retention (e.g. 7 days).
 
 Keep it **at least retention + a few days**, partitioned by day so deletes are cheap (`DROP PARTITION`). At very high volume, keep it short and rely on versions for replays.
-
-## Summary
-
-- At-least-once means consumers must be idempotent.
-- `eventId` + a unique dedup table, in the same transaction as the side effect.
-- Or naturally idempotent operations, or versions.
-- External side effects: idempotency keys.
-- Keep dedup records ≥ the topic retention.
 
 ## Follow-up questions
 

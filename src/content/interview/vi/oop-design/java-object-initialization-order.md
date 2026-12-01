@@ -11,7 +11,22 @@ related: [java-class-object-constructor, observer-pattern-pitfalls]
 
 ## Trả lời ngắn
 
-Lần đầu `new Child()`: **static của cha rồi static của con** (một lần khi class được khởi tạo). Sau đó với mỗi object: **field/khối instance của cha → constructor cha → field/khối instance của con → constructor con**. Vì constructor cha chạy **trước khi field của con được gán**, gọi method mà con override từ constructor cha sẽ chạy code của con trên **object chưa khởi tạo xong**: thấy `null`, `0`, kể cả field `final` chưa có giá trị.
+Lần đầu `new Child()`: **static của cha rồi static của con** (một lần). Sau đó với mỗi object: **instance cha → constructor cha → instance con → constructor con**.
+
+```mermaid
+flowchart TD
+  A["Static cha"] --> B["Static con"]
+  B -->|"mỗi object"| C["Instance cha:<br/>field, khối"]
+  C --> D["Constructor cha"]
+  D --> E["Instance con:<br/>field, khối"]
+  E --> F["Constructor con"]
+```
+
+**3 ý phải nói:**
+
+1. Static chạy **một lần** khi class được khởi tạo, **cha trước con**.
+2. Constructor cha chạy **trước khi field của con được gán**: method override gọi từ đó thấy `null`, `0`, kể cả field `final`.
+3. **Không gọi method override được từ constructor**, và không để lộ `this` ra ngoài (this escape).
 
 ## 1. Thứ tự đầy đủ là gì?
 
@@ -45,13 +60,6 @@ Cùng gốc vấn đề: để lộ `this` ra ngoài trước khi constructor xo
 - **Constructor chỉ gán field**.
 - Logic đa hình hoặc đăng ký: đặt trong **static factory** (`create()` tạo xong rồi mới `subscribe`), method `init()` gọi tường minh, hoặc Spring `@PostConstruct` / `SmartInitializingSingleton`.
 - Bắt buộc gọi từ constructor thì method phải **`private` hoặc `final`**.
-
-## Tóm tắt
-
-- Static cha → static con (một lần); rồi instance cha → constructor cha → instance con → constructor con.
-- Constructor cha chạy trước khi field con được gán.
-- Không gọi method override được từ constructor.
-- Không để lộ `this` trong constructor.
 
 ## Câu hỏi nối tiếp
 

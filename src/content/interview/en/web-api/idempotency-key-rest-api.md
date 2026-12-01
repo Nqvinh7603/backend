@@ -11,7 +11,22 @@ related: [safe-vs-idempotent-http-methods, async-job-202-accepted-rest, timeout-
 
 ## Short answer
 
-The client generates **one unique key** (a UUID) per business operation, sends it in an **`Idempotency-Key`** header, and **reuses the same key on retries**. The server stores the key under a **`UNIQUE` constraint** along with a hash of the body and the first response; a repeat request with the same key **gets the stored response back** instead of being processed again. This is how Stripe and most payment APIs do it. Idempotency in general and delivery semantics are in [What is idempotency](/en/interview/microservices/idempotency-distributed-systems/); this question covers only the REST API server side.
+The client generates **one unique key** (UUID) per operation, sends it in an **`Idempotency-Key`** header and **reuses it on retries**. The server stores the key under **`UNIQUE`**; a repeat request **gets the stored response back** instead of being processed again (how Stripe does it).
+
+```mermaid
+flowchart TD
+  R["request + Idempotency-Key"] --> K{"key exists?"}
+  K -->|"no"| P["process, store response<br/>same transaction"]
+  K -->|"DONE, same hash"| S["return stored response"]
+  K -->|"different body hash"| E["422"]
+  K -->|"still PROCESSING"| C["409"]
+```
+
+**3 points to say:**
+
+1. The client generates the key **when the user clicks**, not per HTTP send, and **keeps it on retries**.
+2. The server stores the key under **`UNIQUE`** with a **body hash** and the response; different body → `422`, still running → `409`.
+3. Save the response **in the same transaction** as the business write; keys expire after about **24 hours**.
 
 ## 1. What does the key table look like?
 
@@ -42,13 +57,6 @@ CREATE TABLE idempotency_keys (
 ## 3. A hotel booking example?
 
 `POST /bookings` with an `Idempotency-Key`: on a flaky network the mobile app retries 3 times and there is still **only one booking**; all three calls get `201` with the same `bookingId`. The client creates the key **when the user taps "Book"**, not on every HTTP send.
-
-## Summary
-
-- The client creates one key per operation and reuses it on retry.
-- The server stores the key with UNIQUE, a body hash and the response.
-- Repeat: return the old response; different body: 422; still running: 409.
-- Store the response in the same transaction as the business change.
 
 ## Follow-up questions
 

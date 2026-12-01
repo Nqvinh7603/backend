@@ -11,7 +11,23 @@ related: [http-methods-get-post-put-delete, http-vs-https-tls-handshake]
 
 ## Trả lời ngắn
 
-**CORS** (chia sẻ tài nguyên khác origin) là cơ chế của **trình duyệt** cho phép server nới lỏng **same-origin policy**: JavaScript ở origin A chỉ đọc được response từ origin B nếu B trả header `Access-Control-Allow-Origin` phù hợp. Postman, curl hay service backend **không phải trình duyệt** nên không áp dụng: request vẫn tới server, chỉ là trình duyệt chặn JS đọc kết quả. Vì vậy **CORS không bảo vệ API**.
+**CORS** là luật của **trình duyệt**: JS ở origin A chỉ đọc được response từ origin B khi B trả **`Access-Control-Allow-Origin`** phù hợp. Postman, curl, service backend không phải trình duyệt nên không bị chặn, vì vậy **CORS không bảo vệ API**.
+
+```mermaid
+flowchart TD
+  J["JS ở origin A"] --> B["trình duyệt"]
+  B -->|"preflight OPTIONS nếu cần"| S["server origin B"]
+  S -->|"Access-Control-Allow-Origin"| B
+  B -->|"header khớp"| OK["JS đọc được"]
+  B -->|"không khớp"| X["chặn JS đọc"]
+  P["Postman / curl"] -->|"không có CORS"| S
+```
+
+**3 ý phải nói:**
+
+1. Request đơn giản **vẫn tới server**; trình duyệt chỉ **chặn JS đọc** response. Bảo vệ thật là **xác thực và phân quyền**.
+2. Request không "đơn giản" thì trình duyệt gửi **preflight `OPTIONS`** trước; preflight không qua thì request thật **không được gửi**.
+3. Có Spring Security thì bật **`http.cors(...)`**; không dùng **`*` cùng credentials**.
 
 ## 1. Origin là gì?
 
@@ -56,13 +72,6 @@ Với Spring Security, bật **`http.cors(...)`**, nếu không preflight `OPTIO
 | `CorsConfigurationSource` + `http.cors(...)` | Spring Security | Nên dùng khi có Security |
 
 Đưa danh sách origin ra **property theo môi trường** (dev, staging, prod). Cần wildcard subdomain kèm credentials thì dùng `setAllowedOriginPatterns("https://*.example.com")`, không phải `*`.
-
-## Tóm tắt
-
-- CORS là luật của trình duyệt, không phải của server.
-- Postman/curl không bị CORS.
-- Preflight `OPTIONS` cho request không đơn giản.
-- Spring Security: bật `http.cors(...)`; không dùng `*` với credentials.
 
 ## Câu hỏi nối tiếp
 

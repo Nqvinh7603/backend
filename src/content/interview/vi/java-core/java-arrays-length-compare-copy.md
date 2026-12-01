@@ -11,7 +11,21 @@ related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]
 
 ## Trả lời ngắn
 
-**`length` là field của mảng**, `length()` là method của `String`, `size()` là method của `Collection`. `clone()`, `Arrays.copyOf`, `System.arraycopy` đều **copy nông** (chỉ copy tham chiếu). Mảng 2D là **mảng của mảng**, nên copy 2D phải copy từng hàng.
+**`length` là field của mảng**, `length()` là method của `String`, `size()` là method của `Collection`. Mọi cách copy có sẵn đều **copy nông**; mảng 2D là **mảng của mảng**, nên phải copy từng hàng.
+
+```mermaid
+flowchart TD
+  G["grid: int[][]"] --> R0["hàng 0: {1, 2}"]
+  G --> R1["hàng 1: {3, 4}"]
+  S["grid.clone()"] -->|"chỉ copy vỏ ngoài"| R0
+  S -->|"dùng chung hàng"| R1
+```
+
+**3 ý phải nói:**
+
+1. **`arr.length`** là field của mảng, **`s.length()`** của `String`, **`list.size()`** của collection.
+2. `clone()`, `Arrays.copyOf`, `System.arraycopy` đều **copy nông**; mảng 2D phải copy từng hàng (`map(int[]::clone)`).
+3. Mảng 2D là **mảng của mảng** (hàng dài ngắn khác nhau được); duyệt **theo hàng** thân thiện cache hơn theo cột.
 
 ## 1. `length`, `length()`, `size()` khác gì?
 
@@ -53,13 +67,6 @@ Arrays.deepToString(grid);      // [[1, 2], [3, 4]]
 a.equals(b);                    // false nếu khác object (so tham chiếu)
 Arrays.equals(a, b);            // true nếu cùng phần tử; 2D dùng deepEquals
 ```
-
-## Tóm tắt
-
-- Mảng `length`, `String` `length()`, collection `size()`.
-- Mọi cách copy có sẵn đều nông; 2D phải copy từng hàng.
-- Mảng 2D = mảng của mảng, hàng có thể khác độ dài.
-- Duyệt theo hàng thân thiện cache hơn theo cột.
 
 ## Câu hỏi nối tiếp
 

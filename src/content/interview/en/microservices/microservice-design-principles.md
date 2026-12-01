@@ -11,7 +11,22 @@ related: [microservice-boundaries-database-per-service, monolith-vs-microservice
 
 ## Short answer
 
-Three foundations: each service owns **one business capability** (single responsibility), is **highly cohesive** inside and **loosely coupled** to the outside. Concrete rules follow from them: **each service owns its data**, talks only through **APIs or events**, is **deployed independently**, and is **designed for failure**.
+Each service owns **one business capability**, with **high cohesion** inside and **loose coupling** outside. The concrete rules follow: **its own data**, talking via **APIs or events**, **independent deploys**, and **designing for failure**.
+
+```mermaid
+flowchart TD
+  P["One business capability"] --> C["High cohesion inside"]
+  P --> L["Loose coupling outside"]
+  L --> D["Own DB, API or events"]
+  L --> I["Independent deploys"]
+  L --> F["Designed for failure"]
+```
+
+**3 points to say:**
+
+1. One service = **one business capability** (ordering, payment), not a table; splitting too fine creates a **distributed monolith**.
+2. **High cohesion** inside, **loose coupling** outside: own data, communication via **APIs/events**, **versioned** contracts.
+3. **Independent deploys**, **design for failure** (timeouts, circuit breakers, idempotent consumers) and **observability** from day one.
 
 ## 1. How big is "one thing"?
 
@@ -44,13 +59,6 @@ void placeOrder(Order o) {
 - **Design for failure**: timeouts, bounded retries, circuit breakers, idempotent consumers.
 - **Observable**: logs with a `traceId`, metrics, health checks from day one.
 - **A team owns the service**: one team is responsible from code to operations.
-
-## Summary
-
-- One service = one business capability.
-- High cohesion inside, loose coupling outside.
-- Own data, communicate via APIs/events, versioned contracts.
-- Independent deploys, designed for failure, observable.
 
 ## Follow-up questions
 

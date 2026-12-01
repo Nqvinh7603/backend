@@ -11,7 +11,21 @@ related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
 
 ## Trả lời ngắn
 
-**Type erasure** (xoá kiểu) là cách Java cài generics: compiler **kiểm tra kiểu rồi xoá type argument**, thay `T` bằng bound của nó (thường là `Object`) và chèn cast ở chỗ dùng. Lúc chạy, `List<String>` và `List<Integer>` **là cùng một class**. Hệ quả: không có `List<int>`, không `new T()`, không `new T[]`, không `instanceof List<String>` trên `Object`.
+**Type erasure** là cách Java cài generics: compiler **kiểm tra kiểu rồi xoá type argument**, thay `T` bằng bound (thường `Object`) và chèn cast. Lúc chạy, `List<String>` và `List<Integer>` **là cùng một class**.
+
+```mermaid
+flowchart TD
+  S["Source: List of String"] -->|"javac kiểm tra kiểu"| X["Xoá type argument<br/>T thành Object"]
+  X --> B["Bytecode: List thô<br/>+ cast chèn sẵn"]
+  B --> R["Runtime: một class List<br/>cho mọi T"]
+  R --> L["Không new T()<br/>không new T[n]"]
+```
+
+**3 ý phải nói:**
+
+1. Compiler **kiểm tra kiểu lúc biên dịch rồi xoá**; lúc chạy **`List<String>` và `List<Integer>` là một class**.
+2. Lý do: **tương thích ngược** với code trước Java 5. Hệ quả: không `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
+3. Cần kiểu lúc chạy thì **truyền `Supplier<T>` hoặc `Class<T>`**; tránh **raw type** vì gây heap pollution, `ClassCastException` nổ xa chỗ lỗi.
 
 ## 1. Vì sao Java chọn erasure?
 
@@ -45,13 +59,6 @@ class Repo<T> {
 - **Raw type** (`List` không tham số): tắt kiểm tra kiểu, chỉ còn cảnh báo unchecked.
 - **Heap pollution** (ô nhiễm heap): biến `List<String>` thực ra chứa `Integer`; `ClassCastException` nổ ở chỗ đọc, xa chỗ gây lỗi.
 - Chỉ dùng raw type ở **class literal** (`List.class`) và `instanceof`.
-
-## Tóm tắt
-
-- Erasure: kiểm tra lúc biên dịch, xoá lúc chạy.
-- Lý do: tương thích ngược trước Java 5.
-- Không `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
-- Truyền `Supplier<T>`/`Class<T>` khi cần kiểu lúc chạy.
 
 ## Câu hỏi nối tiếp
 

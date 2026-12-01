@@ -11,7 +11,24 @@ related: [thread-pool-sizing, interruptedexception-handling, completablefuture-v
 
 ## Trả lời ngắn
 
-Tạo OS thread **tốn bộ nhớ (~1 MB stack) và thời gian**, và `new Thread()` cho mỗi việc **không có giới hạn**: tải tăng là có thể sập JVM. **Thread pool tái sử dụng một số thread**, có hàng đợi và chính sách từ chối. **`Executor`** chỉ có `execute(Runnable)`; **`ExecutorService`** thêm `submit`, `invokeAll` và quản lý vòng đời; **`ThreadPoolExecutor`** là implementation cụ thể với core/max size, queue, rejection policy.
+Tạo OS thread **tốn bộ nhớ (~1 MB stack) và thời gian**, `new Thread()` cho mỗi việc lại **không có giới hạn**. **Thread pool tái sử dụng thread**, có hàng đợi và chính sách từ chối.
+
+```mermaid
+flowchart TD
+  T["Task mới"] --> C{"Dưới core thread?"}
+  C -->|"có"| N["Tạo thread mới"]
+  C -->|"không"| Q{"Queue còn chỗ?"}
+  Q -->|"có"| W["Vào queue chờ"]
+  Q -->|"không"| M{"Dưới max thread?"}
+  M -->|"có"| N
+  M -->|"không"| R["Reject"]
+```
+
+**3 ý phải nói:**
+
+1. **`Executor`** chỉ có `execute`; **`ExecutorService`** thêm `submit`, `invokeAll`, `shutdown`; **`ThreadPoolExecutor`** là implementation với core/max, queue, rejection policy.
+2. Thứ tự nhận task: **core → queue → max → reject**.
+3. `submit` **giấu lỗi trong `Future`** (nhớ `get()` hoặc log); tắt pool: **`shutdown` → `awaitTermination` → `shutdownNow`**.
 
 ## 1. Ba interface/class khác gì?
 
@@ -40,13 +57,6 @@ Tạo OS thread **tốn bộ nhớ (~1 MB stack) và thời gian**, và `new Thr
 | `shutdownNow()` | không nhận | interrupt task đang chạy, trả danh sách task chưa chạy |
 
 Mẫu chuẩn: `shutdown()` → `awaitTermination(30, SECONDS)` → chưa xong thì `shutdownNow()`. Task không phản hồi interrupt vẫn chạy tiếp. Java 19+: `ExecutorService` là `AutoCloseable`, dùng được try-with-resources.
-
-## Tóm tắt
-
-- Pool = tái dùng thread + hàng đợi + giới hạn.
-- Thứ tự: core → queue → max → reject.
-- `submit` giấu lỗi trong `Future`; nhớ `get()` hoặc log.
-- Tắt: `shutdown` → `awaitTermination` → `shutdownNow`.
 
 ## Câu hỏi nối tiếp
 

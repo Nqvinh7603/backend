@@ -11,7 +11,21 @@ related: [handling-technical-disagreement, mentoring-story-star, code-review-wha
 
 ## Short answer
 
-Give feedback **privately, early and specifically** using **SBI**: situation, observed behaviour, impact; then ask for their view and agree on next steps. Talk about **behaviour and consequences**, not the person. For a serious bug in review, the comment states the problem, why it's serious, and a fix, and you talk to a newcomer directly.
+Give feedback **privately, early and specifically** using **SBI**: situation, observed behavior, impact; then ask for their view and agree on next steps. Talk about **behavior and consequences**, not the person.
+
+```mermaid
+flowchart TD
+  S["Situation: Tuesday demo"] --> B["Behavior: merged with red CI"]
+  B --> I["Impact: staging down 2 hours"]
+  I --> Q["Ask: what's your view?"]
+  Q --> A["Agree how to avoid it"]
+```
+
+**3 points to say:**
+
+1. **Private, early, specific**; praise in public, criticize in private.
+2. **SBI**: situation, behavior, impact, then **ask for their view**; talk about behavior, not the person.
+3. For a serious bug: comment with **the issue, why it matters, the fix, an offer to help**, and message them first; AI-written code still has to be **explainable by its author**.
 
 ## 1. What is SBI?
 
@@ -38,13 +52,6 @@ Then ask: "What do you think happened?" and agree together on how to avoid it ne
 ## 4. Sample story (short STAR)
 
 > "A mid-level engineer kept sending PRs without tests. I set up a 1:1 with three concrete examples and two related incidents. He said he didn't know how to test the Kafka calls. We paired one session on Testcontainers; two sprints later all his PRs had integration tests."
-
-## Summary
-
-- Private, early, specific; praise in public, critique in private.
-- SBI: situation, behaviour, impact, then ask for their view.
-- Serious-bug comments: problem, why, fix, an offer to help.
-- AI-written code: the author still has to explain it.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [domain-model-vs-jpa-entity, functional-vs-non-functional-requirements,
 
 ## Short answer
 
-**Don't apply them fully** when the business logic is simple (CRUD, admin tools, reports), the product is still looking for product-market fit, the team is small and new to them, or the code is short-lived (prototypes, migration scripts). Tactical DDD and clean architecture **have a cost**: more layers, mapping, interfaces. Stay simple yet open: **modularize by business capability from day one**, keep **boundaries and dependency direction right where it matters**, and **defer decisions that are easy to add later**.
+**Don't apply the full** DDD or clean architecture when the domain is **simple CRUD**, the product is still searching for product-market fit, the team is small and new to it, or the code is short-lived, because they **have a cost** (more layers, mapping, interfaces). Stay simple but open: **modularize by business area from day one**.
+
+```mermaid
+flowchart TD
+  Q["Complex, long-lived<br/>business logic?"] -->|"No: CRUD, prototype"| S["Simple architecture"]
+  Q -->|"Yes: core domain"| D["Tactical DDD"]
+  S --> M["Still modularize<br/>by business area"]
+  D --> M
+```
+
+**3 points to say:**
+
+1. **Strategic DDD** (bounded contexts, shared language) is almost always worth it; **tactical** only in the **core domain**.
+2. **Do now what is cheap now but hard to change later** (module boundaries, dependency direction); **defer what is easy to add later**.
+3. **Modular monolith first**, microservices later; flexibility in every direction is expensive.
 
 ## 1. How does strategic DDD differ from tactical DDD?
 
@@ -44,13 +58,6 @@ Supporting/generic subdomains (user management, email): use CRUD or buy off the 
 - **One-way doors** (hard to reverse): data schemas, public API contracts, data boundaries. Think hard.
 - **Two-way doors**: move fast and fix later.
 - **A modular monolith** is a good default: split services once the boundaries are proven.
-
-## Summary
-
-- Strategic DDD is almost always worth it; tactical only in the core domain.
-- Simple CRUD doesn't need five layers.
-- Do now what's cheap but hard to fix later; defer what's expensive but easy to add.
-- Modular monolith first, microservices later.
 
 ## Follow-up questions
 

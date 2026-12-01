@@ -11,7 +11,22 @@ related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-
 
 ## Trả lời ngắn
 
-**Không đọc từ dòng 1 tới dòng 1.400.** Trước hết để **máy chạy hết cổng kiểm** (compile, test, ArchUnit, linter, quét phụ thuộc và secret, lint migration). Rồi **phân loại theo rủi ro**: file chạm **tiền, quyền, dữ liệu cá nhân, migration, concurrency** đọc từng dòng; phần còn lại duyệt lướt. PR trộn **đổi tên máy móc với đổi logic** thì yêu cầu **chia**, và đòi **test đặc tả hành vi cũ** trước refactor.
+**Không đọc từ dòng 1 tới dòng 1.400.** Để **máy chạy hết cổng kiểm** trước, rồi **phân loại theo rủi ro**: vùng tiền, quyền, PII, migration, concurrency đọc từng dòng, phần còn lại duyệt lướt.
+
+```mermaid
+flowchart TD
+  A["PR 1.400 dòng"] --> B["Máy chạy cổng kiểm"]
+  B --> C["Chia: đổi tên, test, logic"]
+  C --> D["Phân loại rủi ro"]
+  D -->|"tiền, quyền, PII"| E["Đọc từng dòng"]
+  D -->|"đổi tên, format"| F["Duyệt lướt"]
+```
+
+**3 ý phải nói:**
+
+1. Máy kiểm trước: **compile, test, ArchUnit, linter, quét phụ thuộc và secret, lint migration**.
+2. PR trộn **đổi tên với đổi logic** thì **chia**; đòi **test đặc tả hành vi cũ** merge trước refactor.
+3. Test cùng agent viết hay kiểm lại điều nó tin: dùng **mutation test (PIT)**; AI duyệt lượt đầu, **người ký** vùng rủi ro cao.
 
 ## 1. Vì sao PR do AI viết khó duyệt?
 
@@ -33,13 +48,6 @@ related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-
 | Tiền, quyền, PII, migration, concurrency | Đọc từng dòng |
 | Logic nghiệp vụ thường | Đọc theo test đặc tả |
 | Đổi tên, format, import | Duyệt lướt, máy đã kiểm |
-
-## Tóm tắt
-
-- Máy kiểm trước: compile, test, ArchUnit, lint, quét secret.
-- Đọc kỹ vùng rủi ro cao, lướt phần còn lại.
-- Chia PR: đổi tên / test đặc tả / logic.
-- Mutation test cho test do AI viết; người ký vùng rủi ro.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [json-column-vs-relational-columns, data-modeling-process-new-feature]
 
 ## Trả lời ngắn
 
-Có hai cách phổ biến: **cột JSON** chứa bản dịch ngay trong bảng (`name = {"vi": "...", "en": "..."}`), hoặc **bảng dịch riêng** `(entity_id, locale, field...)`. JSON đơn giản, không JOIN, thêm ngôn ngữ không đổi schema. Bảng dịch có đủ **ràng buộc, index và tìm kiếm theo từng ngôn ngữ**. Cách nào cũng phải có **ngôn ngữ dự phòng** (fallback) khi thiếu bản dịch.
+Hai cách: **cột JSON** chứa bản dịch (`{"vi": "...", "en": "..."}`) gọn, không JOIN; hoặc **bảng dịch riêng** có đủ **ràng buộc, index, tìm theo ngôn ngữ**. Cách nào cũng cần **fallback** khi thiếu bản dịch.
+
+```mermaid
+flowchart TD
+  P["product<br/>id, price"] --> T["product_translation<br/>PK product_id, locale"]
+  R["Request locale = en"] --> T
+  T -->|"thiếu bản en"| F["Fallback: vi"]
+```
+
+**3 ý phải nói:**
+
+1. **JSON**: gọn, không JOIN, thêm ngôn ngữ không đổi schema; nhưng **khó ràng buộc và tìm theo locale**.
+2. **Bảng dịch**: PK **`(entity_id, locale)`**, đủ ràng buộc và index theo từng ngôn ngữ.
+3. Luôn có **fallback** khi thiếu bản dịch; **chỉ dịch trường hiển thị**.
 
 ## 1. Bảng dịch viết thế nào?
 
@@ -55,13 +68,6 @@ ALTER TABLE product ADD CHECK (name ? 'vi');   -- bắt buộc có bản 'vi'
 - **Danh mục ít đổi** (quốc gia, tiền tệ): để bản dịch ở file i18n của ứng dụng.
 - **Tìm kiếm đa ngôn ngữ**: Elasticsearch với một field/analyzer cho mỗi ngôn ngữ.
 - **Cache theo `(entity, locale)`** vì nội dung dịch ít đổi.
-
-## Tóm tắt
-
-- JSON: gọn, không JOIN, khó ràng buộc và tìm theo locale.
-- Bảng dịch: PK `(entity_id, locale)`, đủ ràng buộc và index.
-- Luôn có fallback khi thiếu bản dịch.
-- Chỉ dịch trường hiển thị.
 
 ## Câu hỏi nối tiếp
 

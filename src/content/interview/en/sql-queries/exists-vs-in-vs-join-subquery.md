@@ -11,7 +11,20 @@ related: [sql-null-pitfalls-not-in-avg, cte-vs-subquery-materialization, join-al
 
 ## Short answer
 
-Choose by **meaning** first: need the other table's columns, use `JOIN`; only need "does one exist", use `EXISTS` or `IN` (a **semi-join**, no row multiplication); "none exists", use `NOT EXISTS` (NULL-safe). PostgreSQL and MySQL 8 often rewrite all three into **the same plan**, so a correlated subquery isn't slow by default.
+Choose by **meaning** first: need the other table's columns → `JOIN`; only need "exists" → `EXISTS`/`IN` (a **semi-join**, no row multiplication); "does not exist" → `NOT EXISTS` (NULL-safe). PostgreSQL and MySQL 8 often rewrite them into **the same plan**.
+
+```mermaid
+flowchart TD
+  Q["What do you need<br/>from the other table?"] -->|"its columns"| J["JOIN"]
+  Q -->|"just a match"| E["EXISTS / IN<br/>semi-join"]
+  Q -->|"no match"| N["NOT EXISTS<br/>NULL-safe"]
+```
+
+**3 points to say:**
+
+1. Need columns → **`JOIN`**; existence check → **`EXISTS`/`IN`**: a semi-join does not multiply rows, no `DISTINCT` needed.
+2. For non-existence use **`NOT EXISTS`**, because `NOT IN` returns no rows once the subquery contains a NULL.
+3. Modern optimizers often produce **the same plan**; decide from the plan (**`SubPlan` vs `Semi Join`**), not from rumors.
 
 ## 1. When do you use which?
 
@@ -46,13 +59,6 @@ Read `EXPLAIN ANALYZE`:
 
 - A `SubPlan` with `loops` = number of outer rows, each scanning a lot: rewrite as a join to a pre-aggregated set, an indexed `LATERAL`, or a window function.
 - A `Hash Semi Join` / `Nested Loop Semi Join`: keep it for readability.
-
-## Summary
-
-- Need columns: `JOIN`. Existence: `EXISTS`/`IN`. Non-existence: `NOT EXISTS`.
-- A semi-join doesn't multiply rows, no `DISTINCT` needed.
-- Modern optimizers often produce the same plan.
-- Decide from the plan (`SubPlan` vs `Semi Join`), not folklore.
 
 ## Follow-up questions
 

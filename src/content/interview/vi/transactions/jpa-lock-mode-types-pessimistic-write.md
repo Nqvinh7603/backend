@@ -11,7 +11,21 @@ related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, 
 
 ## Trả lời ngắn
 
-JPA có **`OPTIMISTIC`** (kiểm version lúc commit kể cả khi chỉ đọc), **`OPTIMISTIC_FORCE_INCREMENT`** (tăng version dù entity không đổi), **`PESSIMISTIC_READ`** (`FOR SHARE`), **`PESSIMISTIC_WRITE`** (`FOR UPDATE`), **`PESSIMISTIC_FORCE_INCREMENT`** (khoá và tăng version). Isolation cao **không thay được** chúng: REPEATABLE READ của MySQL vẫn cho lost update. Distributed lock cũng không, vì khoá có thể **hết hạn trong khi tiến trình vẫn đang ghi**.
+JPA có hai nhóm khoá: **optimistic** (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`: kiểm hoặc tăng version) và **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT`). Isolation cao hay distributed lock **không thay được** chúng.
+
+```mermaid
+flowchart TD
+  Q{"Tranh chấp thế nào?"} -->|"thấp"| O["OPTIMISTIC<br/>kiểm version lúc commit"]
+  Q -->|"cao, đọc rồi sửa"| W["PESSIMISTIC_WRITE<br/>FOR UPDATE"]
+  O --> F["Sửa phần con aggregate<br/>OPTIMISTIC_FORCE_INCREMENT"]
+  W --> N["Mọi đường ghi<br/>đều phải đọc có khoá"]
+```
+
+**3 ý phải nói:**
+
+1. Optimistic **kiểm/tăng version**, pessimistic là **`FOR SHARE`/`FOR UPDATE`**; isolation cao không thay được: **REPEATABLE READ của MySQL vẫn cho lost update**.
+2. `FOR UPDATE` **không chặn SELECT thường** (MVCC), nên **mọi đường code tranh chấp** phải dùng đọc có khoá.
+3. Distributed lock có thể **hết hạn khi tiến trình vẫn đang ghi** (GC pause, partition, TTL): cần **version hoặc fencing token** ở DB làm chốt cuối.
 
 ## 1. Khai báo khoá trên repository thế nào?
 
@@ -38,13 +52,6 @@ Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, chờ t
 ## 4. Có distributed lock rồi còn cần version không?
 
 Cần. Distributed lock (Redis/Redisson) giảm tranh chấp và việc thừa, nhưng có thể mất do **GC pause, network partition, TTL hết hạn**: hai tiến trình cùng nghĩ mình giữ khoá. **Version check hoặc fencing token** (số tăng dần đi kèm khoá) tại DB là chốt chặn cuối.
-
-## Tóm tắt
-
-- Optimistic: kiểm/tăng version; pessimistic: `FOR SHARE`/`FOR UPDATE`.
-- Isolation cao không thay được khoá tường minh.
-- `FOR UPDATE` không chặn SELECT thường.
-- Distributed lock cần version/fencing token ở DB.
 
 ## Câu hỏi nối tiếp
 

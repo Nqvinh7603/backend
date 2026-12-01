@@ -11,7 +11,21 @@ related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-leas
 
 ## Trả lời ngắn
 
-**Prompt không thi hành quyền**: model dùng mọi chữ có trong ngữ cảnh. Lỗi nằm ở **bước tìm kiếm, trước khi gọi model**, giống một `SELECT` thiếu `WHERE tenant_id = ?`. Đưa **điều kiện tenant và nhóm được xem vào chính câu truy vấn vector**, lấy giá trị **từ principal đã xác thực**, rồi viết test chứng minh user tenant A **không bao giờ** nhận chunk của tenant B.
+**Prompt không thi hành quyền**: model dùng mọi chữ có trong ngữ cảnh. Quyền phải nằm **trong câu truy vấn vector**, với tenant và nhóm lấy **từ principal đã xác thực**.
+
+```mermaid
+flowchart TD
+  U["User đăng nhập"] --> P["Principal: tenant, nhóm"]
+  P --> Q["Truy vấn vector<br/>lọc tenant, acl_groups"]
+  Q --> C["Chỉ chunk được xem"]
+  C --> M["Ghép prompt, gọi model"]
+```
+
+**3 ý phải nói:**
+
+1. Lỗi nằm ở **bước tìm kiếm, trước khi gọi model**, giống `SELECT` thiếu `WHERE tenant_id = ?`; tenant **không bao giờ** lấy từ param, body hay câu hỏi.
+2. Filter dựng bằng **`FilterExpressionBuilder`**, không ghép chuỗi; đổi quyền tài liệu thì cập nhật `acl_groups` của chunk **trong cùng transaction**.
+3. Chứng minh bằng **Testcontainers** + **`ChatModel` giả bắt prompt**: user tenant A **không bao giờ** nhận chunk của B.
 
 ## 1. Quyền đi theo dữ liệu thế nào?
 
@@ -38,13 +52,6 @@ LIMIT 5;
 - **Testcontainers** với image `pgvector/pgvector`, nạp chunk của hai tenant với nội dung gần như giống nhau.
 - Đăng nhập user tenant A, hỏi đúng nội dung của B.
 - Thay model bằng **`ChatModel` giả để bắt prompt**; assert **không chunk nào của B** lọt vào.
-
-## Tóm tắt
-
-- Quyền phải nằm trong truy vấn tìm kiếm, không trong prompt.
-- Tenant và nhóm từ principal đã xác thực.
-- Filter dựng bằng builder, không ghép chuỗi.
-- Test bắt prompt để chứng minh không rò dữ liệu chéo tenant.
 
 ## Câu hỏi nối tiếp
 

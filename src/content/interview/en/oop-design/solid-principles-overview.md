@@ -11,7 +11,22 @@ related: [srp-and-interface-segregation, open-closed-principle, liskov-substitut
 
 ## Short answer
 
-**SOLID** is five class-design principles that make **code easy to change**: **S**ingle Responsibility (one reason to change), **O**pen/Closed (extend without modifying old code), **L**iskov Substitution (subclasses can stand in for parents), **I**nterface Segregation (small interfaces tailored to clients), **D**ependency Inversion (depend on abstractions). The shared goal: **lower coupling, higher cohesion**, so a business change touches few places and stays easy to test.
+**SOLID** is five principles that make **code easy to change**: **S**ingle Responsibility, **O**pen/Closed, **L**iskov Substitution, **I**nterface Segregation, **D**ependency Inversion. The shared goal: **lower coupling, higher cohesion**.
+
+```mermaid
+flowchart TD
+  S["SOLID"] --> L["Low coupling"]
+  S --> H["High cohesion"]
+  L --> X["One business change<br/>touches few places"]
+  H --> X
+  X --> T["Easy to test, cheap to change"]
+```
+
+**3 points to say:**
+
+1. Five principles: **one reason to change**, extend without editing old code, **subclasses replace parents**, small client-shaped interfaces, **depend on abstractions**.
+2. Goal: **low coupling, high cohesion**; with Spring, DIP, SRP and OCP come fairly naturally through **DI**.
+3. They are **heuristics, not laws**; apply them where there is real **pressure to change**.
 
 ## 1. What does each violation look like day to day?
 
@@ -43,13 +58,6 @@ SOLID is **a heuristic, not a law**. Applying it mechanically leads to over-engi
 - classes split so finely that reading one flow means opening 12 files.
 
 Apply it under **real pressure to change** (rule of three), not upfront.
-
-## Summary
-
-- SOLID = five principles for cheap change.
-- Goal: low coupling, high cohesion.
-- Spring gives you DIP, SRP, OCP through DI.
-- A heuristic, not a law; apply it when change pressure is real.
 
 ## Follow-up questions
 

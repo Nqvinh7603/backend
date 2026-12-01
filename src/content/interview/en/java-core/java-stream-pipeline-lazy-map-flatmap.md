@@ -11,7 +11,21 @@ related: [functional-interface-lambda-method-reference, java-stream-collectors-t
 
 ## Short answer
 
-A stream pipeline has a **source**, **intermediate operations** (`filter`, `map`, `flatMap`) that are only recorded, and **one terminal operation** (`collect`, `forEach`, `count`) that **actually runs it**. Thanks to **laziness**, elements flow through the steps one at a time and can stop early. **`map` is 1 → 1**; **`flatMap` is 1 → many, then flattened**.
+A stream pipeline has a **source**, **intermediate operations** that are only recorded, and **one terminal operation** that actually runs it. Thanks to **laziness**, elements flow through one at a time and can stop early.
+
+```mermaid
+flowchart TD
+  S["Source: orders.stream()"] --> F["filter, map, flatMap<br/>only recorded"]
+  F --> T["Terminal operation<br/>toList, count"]
+  T -->|"triggers"| R["Each element<br/>goes through pipeline"]
+  R -->|"limit, findFirst"| D["Stop early"]
+```
+
+**3 points to say:**
+
+1. **Intermediate operations are lazy**: the pipeline runs only when a **terminal operation** is called, fused into **a single pass**.
+2. **Short-circuit** operations (`limit`, `findFirst`, `anyMatch`) stop early; **stateful** ones (`sorted`, `distinct`) must buffer data.
+3. **`map` is 1 → 1**, **`flatMap` is 1 → 0..n then flattened**; a stream **can be used only once**.
 
 ## 1. What does a pipeline look like?
 
@@ -46,13 +60,6 @@ List<String> emails = orders.stream()
 - **A collection stores data**; **a stream is one pass** over data.
 - A stream **can be used only once**: a second terminal operation throws `IllegalStateException`.
 - To traverse again, create a new stream from the source, or keep a `Supplier<Stream<T>>`.
-
-## Summary
-
-- Source → intermediate (lazy) → terminal (triggers).
-- Steps fuse into one pass; early stop is possible.
-- `map` 1 → 1, `flatMap` 1 → n then flattened.
-- Streams are single-use.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyw
 
 ## Short answer
 
-**You can't change an analyzer or field type in place**: create a new index version with the new mapping, reindex, then **switch the alias atomically**; the application always reads and writes **through the alias**. **The primary shard count is fixed** at creation: size it for expected volume, about **10–50 GB** per shard and under roughly 200 million documents; small indexes use 1 primary.
+**You can't change an analyzer or field type in place**: create a new index, reindex, then **swap the alias atomically**. **The primary shard count is fixed** at creation: about **10–50 GB** per shard.
+
+```mermaid
+flowchart TD
+  A["App reads/writes<br/>via alias"] --> V1["products_v1"]
+  N["Create products_v2<br/>new mapping"] --> R["_reindex v1 → v2"]
+  R --> S["Swap alias atomically"]
+  S --> V2["App uses products_v2"]
+```
+
+**3 points to say:**
+
+1. Changing mapping: **new index, reindex, atomic alias swap**; the app always uses an **alias** from day one.
+2. **Primary shards are fixed** at index creation: about **10–50 GB** per shard, under roughly 200 million documents; small indexes use 1 primary.
+3. Time-based data: **rollover**; read-heavy: add **replicas**.
 
 ## 1. How do you change a mapping with no downtime?
 
@@ -47,13 +61,6 @@ To change it later: `_split` (multiply), `_shrink` (reduce), or reindex.
 
 - **Logs/events**: data streams + ILM **rollover** by size (e.g. 50 GB), delete old indexes by age.
 - **Growing read load**: add **replicas**, not primaries. Replicas raise read throughput and availability but multiply write cost and storage.
-
-## Summary
-
-- Mapping change: new index, reindex, atomic alias switch.
-- The app always uses an alias, from day one.
-- Primary shards are fixed; 10–50 GB per shard.
-- Time-based data: rollover; read-heavy: more replicas.
 
 ## Follow-up questions
 

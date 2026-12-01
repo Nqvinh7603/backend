@@ -11,7 +11,23 @@ related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-gracef
 
 ## Short answer
 
-A failing **readiness** probe **removes the pod from the Service's endpoints** but leaves it running; a failing **liveness** probe makes the kubelet **restart the container**. A **startup probe** holds off the other two until the app has started, so a slow-starting JVM isn't killed by liveness. Spring Boot provides `/actuator/health/readiness` and `/actuator/health/liveness` out of the box.
+When **readiness** fails, the pod is **removed from the Service endpoints** but keeps running; when **liveness** fails, the kubelet **restarts the container**. A **startup probe** holds off the other two until the app has started, so a slow JVM isn't killed by liveness.
+
+```mermaid
+flowchart TD
+  S["Startup probe"] -->|"not done: wait"| S
+  S -->|"done"| P["Enable readiness + liveness"]
+  P --> R{"Readiness fails?"}
+  R -->|"yes"| E["Out of endpoints, still runs"]
+  P --> L{"Liveness fails?"}
+  L -->|"yes"| K["Restart container"]
+```
+
+**3 points to say:**
+
+1. **Readiness**: should I get traffic; **liveness**: am I stuck enough to need a restart; **startup**: for slow-starting JVMs.
+2. **Liveness must not check external dependencies** (DB): a slow DB would restart every pod at once, a cascading outage.
+3. Spring Boot ships **`/actuator/health/readiness`** and **`/liveness`**; on shutdown, readiness switches to **`REFUSING_TRAFFIC`** first.
 
 ## 1. What does each probe answer?
 
@@ -48,13 +64,6 @@ livenessProbe:
 
 - It enables the probe groups automatically when it detects Kubernetes.
 - On shutdown, readiness switches to **`REFUSING_TRAFFIC`** first so the pod leaves the endpoints.
-
-## Summary
-
-- Readiness: should it get traffic; liveness: does it need a restart.
-- A startup probe for slow-starting JVMs.
-- Liveness never checks external dependencies.
-- Spring Boot ships both endpoints and flips readiness on shutdown.
 
 ## Follow-up questions
 

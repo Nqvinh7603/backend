@@ -11,7 +11,21 @@ related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devi
 
 ## Trả lời ngắn
 
-**SSO** (đăng nhập một lần) là đăng nhập ở một **Identity Provider** rồi dùng được nhiều ứng dụng. Cách đúng: **IdP trung tâm** (Keycloak, Entra ID, Okta) với **OIDC authorization code + PKCE**, mỗi app giữ **phiên host-only của riêng mình**. **Đăng xuất** phải xử lý cả phiên app, phiên toàn cục ở IdP và token đã phát. **Không tự động gộp tài khoản chỉ dựa trên email.**
+SSO đúng là **IdP trung tâm** (Keycloak, Entra ID, Okta) với **OIDC authorization code + PKCE**, mỗi app giữ **phiên host-only riêng**, không dùng cookie domain cha. **Đăng xuất** phải đụng cả phiên app, phiên IdP và token; **không gộp tài khoản chỉ theo email**.
+
+```mermaid
+flowchart TD
+  U["User bấm Đăng xuất"] --> A["Huỷ phiên app<br/>xoá cookie"]
+  A --> I["RP-initiated logout<br/>end_session_endpoint"]
+  I --> B["Back-Channel Logout<br/>logout_token tới app khác"]
+  B --> T["Revoke refresh token"]
+```
+
+**3 ý phải nói:**
+
+1. **Cookie `Domain` cha** làm biên tin cậy quá rộng: subdomain bị takeover đọc và ghi đè được token (cookie tossing).
+2. Không huỷ **phiên IdP** thì user được đăng nhập lại ngay; front-channel (iframe) dễ hỏng vì trình duyệt chặn cookie bên thứ ba.
+3. Định danh là **`(iss, sub)`**, không phải email; gộp theo email là đường **chiếm tài khoản**, chỉ liên kết chủ động khi user đã đăng nhập.
 
 ## 1. SSO bằng cookie domain cha có gì sai?
 
@@ -35,13 +49,6 @@ Spring Security hỗ trợ `OidcClientInitiatedLogoutSuccessHandler` và `oidcLo
 
 - Chỉ cân nhắc khi `email_verified = true` và provider đáng tin cho domain đó (GitHub không trả `email_verified` trong userinfo; phải gọi API email).
 - **An toàn nhất**: liên kết chủ động khi user đã đăng nhập, hoặc xác nhận bằng phương thức cũ; audit và cho gỡ liên kết.
-
-## Tóm tắt
-
-- SSO đúng: IdP trung tâm + OIDC code + PKCE, phiên host-only mỗi app.
-- Cookie domain cha: biên tin cậy quá rộng.
-- Logout: phiên app + phiên IdP + back-channel cho app khác.
-- Định danh là `(iss, sub)`, không phải email.
 
 ## Câu hỏi nối tiếp
 

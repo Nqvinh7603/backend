@@ -11,7 +11,21 @@ related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-
 
 ## Short answer
 
-**Before the event**: estimate peak per flow, **load test at 10–15×** to find the bottleneck, **scale ahead** (don't wait for autoscaling), warm the caches, prepare a degradation plan. **During the event**: rate limiting, queues to smooth load, **load shedding** that protects critical flows (payment), and feature flags to switch off extras. The goal: **slow down or reject some traffic, never fall over completely**.
+**Before the event**: load test, **scale ahead of time**, warm caches, prepare a degradation plan. **During the event**: rate limits, queues, **load shedding** that protects checkout, non-essential features switched off. Goal: **slow down or reject some traffic, never fall over entirely**.
+
+```mermaid
+flowchart TD
+  A["Estimate peak per flow"] --> B["Load test at 10–15×"]
+  B --> C["Pre-scale, warm caches,<br/>freeze deploys"]
+  C --> D["During event:<br/>rate limit, queue"]
+  D --> E["Load shedding,<br/>checkout first"]
+```
+
+**3 points to say:**
+
+1. Load test at **10–15×** with real data to find the bottleneck; **pre-scale** (don't wait for autoscaling), warm caches, **freeze deploys**.
+2. Rate limits, a waiting room, **load shedding**, a dedicated **bulkhead** for payments, non-essential features off via feature flags.
+3. Decrement stock **atomically in Redis**, write orders through a queue with reconciliation; **rejecting some beats crashing entirely**.
 
 ## 1. What goes into preparation?
 
@@ -39,13 +53,6 @@ related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-
 ## 4. What if an incident is already under way?
 
 **Limit the damage first** (roll back, switch off flags, block traffic), analyse later.
-
-## Summary
-
-- Load test at 10–15×, scale ahead, warm caches, freeze deploys.
-- Rate limits, waiting room, load shedding, a bulkhead for payments.
-- Atomic stock decrement in Redis, orders written via a queue.
-- Rejecting part of the traffic beats total collapse.
 
 ## Follow-up questions
 

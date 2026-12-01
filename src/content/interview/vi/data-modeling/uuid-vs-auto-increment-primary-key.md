@@ -11,7 +11,21 @@ related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database
 
 ## Trả lời ngắn
 
-**UUIDv4 hoàn toàn ngẫu nhiên**, nên mỗi lần insert rơi vào **vị trí bất kỳ** của B+tree: page split liên tục, page chỉ đầy khoảng 50–70%, working set không vừa buffer pool, ghi đĩa ngẫu nhiên. **InnoDB còn tệ hơn** vì PK là clustered index và nằm trong mọi secondary index. Mặc định dùng **`bigint` identity**; cần id sinh phía client hoặc phân tán thì dùng **UUIDv7/ULID** (có tiền tố thời gian, gần như tăng dần).
+**UUIDv4 ngẫu nhiên** nên mỗi insert rơi vào **vị trí bất kỳ** của B+tree: page split liên tục, ghi đĩa ngẫu nhiên; **InnoDB tệ nhất** vì PK là clustered index. Mặc định **`bigint` identity**; cần id phân tán thì **UUIDv7/ULID**.
+
+```mermaid
+flowchart TD
+  I["INSERT id mới"] --> T{"Loại id?"}
+  T -->|"bigint, UUIDv7"| E["Ghi vào page cuối<br/>page đầy, tuần tự"]
+  T -->|"UUIDv4"| R["Page bất kỳ"]
+  R --> S["Page split liên tục<br/>index to gần gấp đôi"]
+```
+
+**3 ý phải nói:**
+
+1. **UUIDv4 làm B+tree phân mảnh**, chậm khi index vượt RAM; **InnoDB** chịu nặng nhất vì clustered PK nằm trong mọi secondary index.
+2. Mặc định **`bigint`**; sinh phía client hoặc phân tán thì **UUIDv7/ULID** (tiền tố thời gian, gần tăng dần), nhưng lộ thời điểm tạo.
+3. Lưu UUID **nhị phân** (`BINARY(16)`/`uuid`), không dùng `VARCHAR(36)`.
 
 ## 1. So sánh ba loại id?
 
@@ -34,14 +48,6 @@ related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database
 - **Lưu nhị phân**: `uuid` ở PostgreSQL, `BINARY(16)` ở MySQL (`UUID_TO_BIN(uuid, 1)` hoán vị bit thời gian cho v1).
 - **Sinh v7**: PostgreSQL 18 có `uuidv7()` sẵn; Java dùng thư viện như `uuid-creator`; Hibernate 7 có `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
 - **Id công khai khó đoán, PK vẫn gọn**: PK `bigint` nội bộ + cột `public_id` UUID có unique index.
-
-## Tóm tắt
-
-- UUIDv4 làm B+tree phân mảnh, chậm khi index vượt RAM.
-- InnoDB chịu nặng nhất vì clustered PK.
-- Mặc định `bigint`; phân tán thì UUIDv7/ULID.
-- Lưu UUID nhị phân, không dùng `VARCHAR(36)`.
-- UUIDv7 lộ thời điểm tạo.
 
 ## Câu hỏi nối tiếp
 

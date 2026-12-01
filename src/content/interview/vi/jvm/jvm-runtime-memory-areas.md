@@ -11,7 +11,22 @@ related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-
 
 ## Trả lời ngắn
 
-**Vùng dùng chung**: **heap** (mọi object và mảng, GC quản lý, giới hạn bởi `-Xmx`) và **metaspace** (metadata của class, ở native memory từ Java 8). **Vùng riêng mỗi thread**: **JVM stack** (một frame mỗi lời gọi method), **PC register** (lệnh bytecode đang chạy) và **native method stack**. **Biến static nằm trong heap** từ Java 7, gắn với object `Class`; metadata của class thì ở metaspace.
+**Vùng dùng chung**: **heap** (object, mảng, GC quản lý, giới hạn bởi `-Xmx`) và **metaspace** (metadata class, ở native memory từ Java 8). **Vùng riêng mỗi thread**: **JVM stack**, **PC register**, **native method stack**. **Biến static nằm trong heap** từ Java 7.
+
+```mermaid
+flowchart TD
+  J["JVM process"] --> S["Dùng chung"]
+  J --> T["Riêng mỗi thread"]
+  S --> H["Heap: object, mảng,<br/>static field"]
+  S --> M["Metaspace: metadata class<br/>native memory"]
+  T --> K["JVM stack, PC register,<br/>native method stack"]
+```
+
+**3 ý phải nói:**
+
+1. **Dùng chung**: heap, metaspace, code cache; **riêng mỗi thread**: stack, PC register, native method stack.
+2. **Static field ở heap** (gắn với object `Class`); **metadata class ở metaspace**.
+3. **PermGen** đã bị thay bằng **metaspace** từ Java 8.
 
 ## 1. Mỗi vùng chứa gì?
 
@@ -47,13 +62,6 @@ class Counter {
 - **Đến Java 6**: metadata class, static và string pool ở **PermGen**, một phần heap kích thước cố định, hay gây `OutOfMemoryError: PermGen space`.
 - **Java 7**: string pool và static chuyển sang heap.
 - **Java 8**: PermGen bị thay bằng **metaspace** ở native memory.
-
-## Tóm tắt
-
-- Chung: heap, metaspace, code cache.
-- Riêng mỗi thread: stack, PC register, native method stack.
-- Static field ở heap; metadata class ở metaspace.
-- PermGen đã bị thay bằng metaspace từ Java 8.
 
 ## Câu hỏi nối tiếp
 

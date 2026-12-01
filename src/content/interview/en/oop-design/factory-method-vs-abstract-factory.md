@@ -11,7 +11,21 @@ related: [static-factory-vs-builder, strategy-pattern-spring]
 
 ## Short answer
 
-**Factory Method**: a parent class defines a creation method and **subclasses override it to decide which concrete product to create**; it's based on **inheritance**. **Abstract Factory**: one object offers **several creation methods producing a family of products that belong together** (button + checkbox of one theme, connection + statement of one DB); it's based on **composition**. In Spring, the most common form is **a simple factory** choosing an implementation by key.
+**Factory Method**: a subclass overrides a creation method to decide **one product** (inheritance-based). **Abstract Factory**: one object creates **a whole family of products that go together** (composition-based). In Spring the most common one is a **simple factory picking an implementation by key**.
+
+```mermaid
+flowchart TD
+  L["Spring injects list of Impl"] --> F["Map key → Impl<br/>validated at startup"]
+  R["Request with a key"] --> F
+  F -->|"key found"| I["Matching Impl"]
+  F -->|"key missing"| E["Throw, fail fast"]
+```
+
+**3 points to say:**
+
+1. **Factory Method**: one product, **the subclass decides** what to create.
+2. **Abstract Factory**: **a family of products** that go together (button + checkbox in one theme, connection + statement for one DB).
+3. Key-based factory: **fail fast**, no silent `default`; Spring builds the map from `List<Impl>` and **validates it at startup**.
 
 ## 1. What do the two patterns look like?
 
@@ -52,13 +66,6 @@ PaymentGateway of(String type) {
 - **`default` returning a fallback gateway**: bad data (a typo like `"MOMO "`, a new type) is silently swallowed and **money goes through the wrong gateway**. Fail fast: throw `IllegalArgumentException` with the received value.
 - **Use an `enum` instead of a `String`** so the compiler checks it; a switch expression over an enum/sealed type without `default` makes the compiler flag missing cases.
 - **Adding a type means editing the factory** (an OCP violation). In Spring: inject `List<PaymentGateway>`, build a `Map<PaymentMethod, PaymentGateway>`, and **check for duplicate keys at startup**.
-
-## Summary
-
-- Factory Method: one product, the subclass decides.
-- Abstract Factory: a family of products that belong together.
-- Key-based factories: fail fast, no silent `default`.
-- Spring: build the map from `List<Impl>`, validate at startup.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [xss-vs-csrf-and-csp, spa-token-storage-cookie-flags, owasp-top-10-spri
 
 ## Trả lời ngắn
 
-**CSRF** (giả mạo request từ site khác) chỉ tồn tại khi **trình duyệt tự động gửi credential**: cookie, Basic auth, client certificate. API xác thực bằng **`Authorization: Bearer`** mà JS phải tự gắn thì trang khác không khiến trình duyệt gửi kèm token được, nên **tắt CSRF là hợp lý**. Đã dùng **session cookie** (kể cả SPA gọi REST) thì phải **giữ CSRF bật**.
+**CSRF** chỉ có khi **trình duyệt tự gửi credential** (cookie, Basic auth, client certificate). API dùng **`Authorization: Bearer`** do JS tự gắn thì **tắt CSRF được**; dùng **session cookie** thì **giữ CSRF bật**.
+
+```mermaid
+flowchart TD
+  Q{"Trình duyệt tự gửi<br/>credential?"} -->|"có: cookie, Basic, cert"| On["Giữ CSRF bật"]
+  Q -->|"không: Bearer header"| Off["Tắt CSRF được"]
+  On -->|"SPA gọi REST"| SPA["Double-submit<br/>csrf.spa()"]
+  On -->|"form server render"| F["Token trong form"]
+```
+
+**3 ý phải nói:**
+
+1. Trang tấn công khiến trình duyệt gửi request **kèm cookie**, nhưng **không đọc được CSRF token** nhờ Same-Origin Policy; nên **GET phải an toàn**.
+2. "REST thì tắt CSRF" là sai nếu xác thực bằng **cookie**; SPA dùng double-submit (**`csrf.spa()`** ở Spring Security 7).
+3. **CORS không chống CSRF**, và **XSS phá mọi lớp** chống CSRF.
 
 ## 1. Spring Security chống CSRF thế nào?
 
@@ -34,13 +48,6 @@ JS đọc cookie `XSRF-TOKEN` và gửi header `X-XSRF-TOKEN` (double-submit). T
 - **`th:utext`** render HTML không escape: **stored XSS**, mà XSS thì vô hiệu mọi biện pháp chống CSRF. Dùng `th:text` hoặc sanitize.
 
 Kết luận: request changes, mỗi điểm kèm lý do và cách sửa.
-
-## Tóm tắt
-
-- CSRF cần credential mà trình duyệt tự gắn (cookie).
-- Bearer token trong header: tắt CSRF được.
-- Session cookie: giữ CSRF, SPA dùng double-submit (`csrf.spa()` ở Spring Security 7).
-- XSS phá mọi lớp chống CSRF.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [oop-four-pillars-java, liskov-substitution-principle]
 
 ## Short answer
 
-**Overloading** is several methods **with the same name and different parameters** in one class; the compiler picks one **at compile time** from **the declared types** of the arguments (static binding). **Overriding** is a subclass **redefining** a parent method with the same signature; the JVM picks one **at runtime** from **the actual object type** (dynamic dispatch). `static`, `private` and `final` methods **can't be overridden**.
+**Overloading** (same name, different parameters) is chosen by the compiler **at compile time by declared type**; **overriding** (a subclass redefines the method, same signature) is chosen by the JVM **at runtime by the object's actual type**.
+
+```mermaid
+flowchart TD
+  A["Animal a = new Dog"] --> C["Compile: declared type<br/>what's callable, which overload"]
+  A --> R["Runtime: object type<br/>which override runs"]
+  R --> D["Runs Dog's version"]
+```
+
+**3 points to say:**
+
+1. **Overload: compile time**, by the arguments' declared types (static binding).
+2. **Override: runtime**, by the object's type (dynamic dispatch); **`static`, `private`, `final` methods can't be overridden**.
+3. When several overloads match, the order is **widening → boxing → varargs**.
 
 ## 1. What happens with `Animal a = new Dog();`?
 
@@ -45,13 +58,6 @@ f(1);   // picks f(long): widening beats boxing
 - The JVM uses **vtables** (itables for interfaces).
 - **JIT inline caches**: call sites seeing 1–2 types (monomorphic/bimorphic) get inlined, nearly free; megamorphic sites (3+ types) cost an extra table lookup.
 - **`super.method()`** compiles to `invokespecial`, always calling the parent's version.
-
-## Summary
-
-- Overload: compile time, by declared type.
-- Override: runtime, by object type.
-- `static`/`private`/`final` can't be overridden.
-- Overload resolution: widening → boxing → varargs.
 
 ## Follow-up questions
 

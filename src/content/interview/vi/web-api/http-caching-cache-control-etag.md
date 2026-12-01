@@ -11,7 +11,22 @@ related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]
 
 ## Trả lời ngắn
 
-**`Cache-Control`** cho browser, CDN, proxy biết được lưu response **bao lâu và ở đâu**. **`no-store`** cấm lưu hoàn toàn; **`no-cache`** cho lưu nhưng bắt **hỏi lại server** trước mỗi lần dùng. **ETag** là "phiên bản" của response: client gửi `If-None-Match`, không đổi thì server trả **`304 Not Modified`** không body. HTTP caching nằm **ngoài server**, nên giảm cả số request tới server, khác cache trong ứng dụng (Redis, Caffeine).
+**`Cache-Control`** báo browser, CDN, proxy được lưu response **bao lâu và ở đâu**. **ETag** là phiên bản của response: client gửi `If-None-Match`, chưa đổi thì server trả **`304 Not Modified`** không body.
+
+```mermaid
+flowchart TD
+  R["client cần response"] --> F{"còn trong max-age?"}
+  F -->|"còn tươi"| U["dùng bản đã lưu"]
+  F -->|"hết hạn hoặc no-cache"| Q["gửi If-None-Match"]
+  Q -->|"ETag khớp"| N["304, không body"]
+  Q -->|"đã đổi"| O["200 + ETag mới"]
+```
+
+**3 ý phải nói:**
+
+1. **`no-store`** cấm lưu hoàn toàn; **`no-cache`** vẫn lưu nhưng phải **revalidate** trước mỗi lần dùng.
+2. **ETag + `If-None-Match`** → **`304`** không body khi response chưa đổi.
+3. HTTP cache nằm **ngoài server** (browser, CDN), khác Redis/Caffeine; dữ liệu cá nhân chỉ **`private`**, không bao giờ `public`.
 
 ## 1. Các directive chính?
 
@@ -50,13 +65,6 @@ ResponseEntity<ProductDto> get(@PathVariable long id) {
 2. **HTTP cache/CDN** cho dữ liệu công khai.
 3. **Cache ứng dụng** (Caffeine local + Redis), có chiến lược invalidation, chống stampede.
 4. **Read replica**, precompute/denormalize.
-
-## Tóm tắt
-
-- `Cache-Control` quyết định lưu bao lâu, ở đâu.
-- `no-store` cấm lưu; `no-cache` lưu nhưng revalidate.
-- ETag + `If-None-Match` → `304`.
-- Dữ liệu cá nhân: `private`, không bao giờ `public`.
 
 ## Câu hỏi nối tiếp
 

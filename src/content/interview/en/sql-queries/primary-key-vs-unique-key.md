@@ -11,7 +11,20 @@ related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table,
 
 ## Short answer
 
-A **primary key** uniquely identifies each row: **exactly one** per table, **never NULL**. A **unique key** also blocks duplicates, but a table can have **many**, and the columns **may be NULL**. A key is a **rule about data**; an index is a **structure for fast lookup**. Databases usually implement PK/unique with a unique index.
+A **primary key** identifies each row: **exactly one** per table, **never NULL**. A **unique key** also blocks duplicates, but a table can have **many**, and the columns **may be NULL**. A key is a **rule about data**; an index is a **structure for fast lookup**.
+
+```mermaid
+flowchart TD
+  PK["Primary key<br/>one, not NULL"] -->|"implemented by"| UI["Unique index"]
+  UK["Unique key<br/>many, NULL allowed"] -->|"implemented by"| UI
+  FK["Child foreign key"] -->|"points to"| PK
+```
+
+**3 points to say:**
+
+1. **PK**: one, not NULL, identifies the row, target of FKs; **unique**: many, NULL allowed, blocks duplicate business keys.
+2. Unique allows **multiple NULLs** (PostgreSQL 15+ has `NULLS NOT DISTINCT`); a key is a **constraint**, an index is a **structure**.
+3. Use a **surrogate PK + unique on the natural key**; in PostgreSQL an FK **gets no index automatically**.
 
 ## 1. How do they differ?
 
@@ -43,14 +56,6 @@ CREATE TABLE users (
   email text NOT NULL UNIQUE
 );
 ```
-
-## Summary
-
-- PK: one, never NULL, row identity, FK target.
-- Unique: many, NULL allowed, blocks duplicate business keys.
-- Unique allows many NULLs; PostgreSQL 15+ has `NULLS NOT DISTINCT`.
-- Keys are constraints, indexes are structures; PostgreSQL FKs get no automatic index.
-- Surrogate PK + unique on the natural key.
 
 ## Follow-up questions
 

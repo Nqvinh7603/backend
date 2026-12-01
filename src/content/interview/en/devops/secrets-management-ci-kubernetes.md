@@ -11,7 +11,20 @@ related: [ci-cd-pipeline-stages-spring-boot]
 
 ## Short answer
 
-Secrets **never live in code or images**. In pipelines: store them **per environment** (GitHub Environments with approvers), give each job least privilege, and use **OIDC** for short-lived cloud credentials instead of long-lived keys. In Kubernetes, a Secret **is only base64**, so you need etcd encryption, tight RBAC, and preferably **syncing from a secret manager** (Vault, AWS Secrets Manager) via the External Secrets Operator. If a secret gets pushed: **revoke and rotate immediately**, clean history afterwards.
+Secrets **never live in code or images**. Pipelines use **OIDC** to get cloud credentials that **live a few minutes** instead of long-lived keys; a Kubernetes Secret is **just base64**, so the source of truth should be a **secret manager** synced into the cluster.
+
+```mermaid
+flowchart TD
+  CI["CI job"] -->|"OIDC token"| CL["Cloud: minutes-long credential"]
+  SM["Vault / Secrets Manager"] -->|"External Secrets"| KS["K8s Secret<br/>enable etcd encryption, RBAC"]
+  KS -->|"mounted as file"| P["Pod"]
+```
+
+**3 points to say:**
+
+1. CI: **OIDC** instead of long-lived keys, **pin actions by SHA**, minimal `permissions`, **no secrets for fork PRs**.
+2. A K8s Secret is **base64, not encryption**: enable encryption at rest, tight RBAC, **mount as files**, source from a **secret manager**.
+3. Leaked a secret: **revoke and rotate immediately**, check access logs, and only then clean Git history.
 
 ## 1. How do you protect secrets in the pipeline?
 
@@ -38,13 +51,6 @@ Secrets **never live in code or images**. In pipelines: store them **per environ
 2. Check **access logs** to see whether the key was used.
 3. Remove it from history with `git filter-repo` or BFG, force-push, have everyone re-clone; forks, caches and old PRs may still hold copies, so **step 1 is what matters**.
 4. Prevention: **secret scanning + push protection**, a `gitleaks` pre-commit hook.
-
-## Summary
-
-- No secrets in code/images; OIDC instead of long-lived keys.
-- Pin actions by SHA, least privilege, no secrets for fork PRs.
-- K8s Secrets are base64: encrypt etcd, RBAC, mount files, use a secret manager.
-- Leaked secret: rotate first, clean history later.
 
 ## Follow-up questions
 

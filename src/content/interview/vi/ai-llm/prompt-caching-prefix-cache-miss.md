@@ -11,7 +11,21 @@ related: [llm-cost-estimation-tokens, llm-reduce-latency-p99]
 
 ## Trả lời ngắn
 
-Cache prompt của provider là **cache theo prefix**: phần đầu prompt phải **giống hệt từng byte** giữa các request. Thứ hay làm hỏng: **giờ hiện tại hay id request ở đầu system prompt**, **thứ tự tool đổi** mỗi lần khởi động, **JSON không sắp key**, hoặc prompt **ngắn hơn ngưỡng tối thiểu**. Sửa: **phần cố định lên đầu, phần đổi xuống cuối**, rồi **kiểm số token đọc từ cache**.
+Cache prompt là **cache theo prefix**: phần đầu prompt phải **giống hệt từng byte** giữa các request. Sửa bằng cách đưa **phần cố định lên đầu, phần đổi xuống cuối**, rồi **kiểm token đọc từ cache**.
+
+```mermaid
+flowchart TD
+  A["Tool: thứ tự cố định"] --> B["System: tài liệu cố định"]
+  B -->|"hết phần cache được"| C["Phần đổi: ngày, lịch sử"]
+  C --> D["Câu hỏi mới"]
+  D -->|"kiểm"| E["Token đọc cache > 0"]
+```
+
+**3 ý phải nói:**
+
+1. Thủ phạm hay gặp: **giờ hoặc id request ở đầu system prompt**, **thứ tự tool đổi**, **JSON không sắp key**, prompt **dưới ngưỡng tối thiểu**.
+2. Thứ tự render là **tool → system → messages**; cache **gắn với model**, định tuyến nhiều model là chia nhỏ cache.
+3. Kiểm bằng **test hai request liên tiếp** và **metric tỉ lệ đọc cache**; với Anthropic, prefix đổi liên tục **còn đắt hơn không cache**.
 
 ## 1. Cơ chế của các provider (tháng 11/2026)?
 
@@ -38,13 +52,6 @@ String system = POLICY_DOC + "\nNgày: " + LocalDate.now();   // cố định tr
 - **Test**: gửi hai request liên tiếp, assert token đọc từ cache **> 0**.
 - **Metric** tỉ lệ token đọc cache theo tính năng; cảnh báo khi tụt.
 - Với Anthropic, prefix đổi mỗi request **còn tệ hơn không cache**: trả giá ghi cache mỗi lần.
-
-## Tóm tắt
-
-- Cache theo prefix: giống hệt từng byte.
-- Không để giờ, id request, thứ tự tool đổi ở phần đầu.
-- Kiểm token đọc từ cache bằng test và metric.
-- Prefix đổi liên tục có thể đắt hơn không cache.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time
 
 ## Short answer
 
-**A Unix timestamp doesn't depend on the timezone**: it is the number of seconds (or milliseconds) since `1970-01-01T00:00:00Z`, an **absolute point** on the timeline. The timezone only affects **how it's displayed**. Use **`Instant`** for "when did the event happen" (createdAt, logs, token expiry); use **`LocalDate`** for zone-free calendar dates (birthdays, holidays, check-in dates).
+**A Unix timestamp doesn't depend on timezone**: it is the number of seconds since `1970-01-01T00:00:00Z`, an **absolute point**; the timezone only changes **how it is displayed**. Use **`Instant`** for events and **`LocalDate`** for zone-less calendar dates.
+
+```mermaid
+flowchart TD
+  T["Unix timestamp 1695633652"] -->|"shown at +07:00"| A["2023-09-25T16:20:52+07:00"]
+  T -->|"shown in UTC"| B["2023-09-25T09:20:52Z"]
+  A -->|"toInstant()"| I["the same Instant"]
+  B --> I
+```
+
+**3 points to say:**
+
+1. A Unix timestamp is **seconds since `1970-01-01T00:00:00Z`**, an **absolute point** that is the same everywhere; the timezone only changes **the display**.
+2. **Events** (createdAt, logs, token expiry): **`Instant`**; **calendar dates** (birthday, check-in): **`LocalDate`**, since a birthday stored as `timestamptz` can shift back a day.
+3. `OffsetDateTime.equals` **also compares the offset**; to compare moments use **`isEqual`** or `Instant`; APIs use ISO-8601 with an offset (`...Z`).
 
 ## 1. Are these two strings the same moment?
 
@@ -41,13 +55,6 @@ OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
 
 - **A birthday stored as `Instant`/`timestamptz`**: shown in a negative timezone, it moves back a day.
 - **A payment time stored as `LocalDateTime`**: information is lost; you don't know where that time was.
-
-## Summary
-
-- A Unix timestamp is absolute, the same everywhere.
-- Events: `Instant`. Calendar dates: `LocalDate`.
-- `OffsetDateTime.equals` compares the offset too; for moments use `isEqual`/`Instant`.
-- APIs use ISO-8601 with an offset (`...Z`).
 
 ## Follow-up questions
 

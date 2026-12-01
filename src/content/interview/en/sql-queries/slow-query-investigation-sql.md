@@ -11,7 +11,22 @@ related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fas
 
 ## Short answer
 
-Go **from symptom to cause**: confirm the slowness really is in the DB (traces), find the costliest queries by **total time**, check for **N+1**, then `EXPLAIN (ANALYZE, BUFFERS)` with real parameters. In parallel ask **"what changed recently?"**: a deploy, data growth, locks, statistics, resources.
+Go **from symptom to cause**: confirm the slowness is really in the DB (trace), check for **N+1**, find the costliest queries by **total time**, then `EXPLAIN (ANALYZE, BUFFERS)` with real parameters. In parallel ask **"what changed recently?"**.
+
+```mermaid
+flowchart TD
+  T["Trace: DB,<br/>pool or code?"] --> N["Check N+1"]
+  N --> S["Rank queries by<br/>total time"]
+  S --> E["EXPLAIN ANALYZE, BUFFERS<br/>real parameters"]
+  E -->|"plan is fine"| L["Locks, memory,<br/>bloat, resources"]
+  E -->|"plan is bad"| F["Fix one thing,<br/>measure again"]
+```
+
+**3 points to say:**
+
+1. **Trace first** to know whether it is the DB, the pool or the code; then check for **N+1**.
+2. Rank queries by **total time**, read **`EXPLAIN (ANALYZE, BUFFERS)`**; ask **what changed recently** (deploys, data growth, statistics).
+3. If the plan is fine, look at **locks, memory, bloat, resources**; change **one thing at a time** and measure again.
 
 ## 1. Where is the time really spent?
 
@@ -48,14 +63,6 @@ One transaction that never commits can block a whole table.
 ## 5. What after the fix?
 
 **Change one thing at a time**, measure p95 again, and add a performance test or alert so you catch it earlier next time.
-
-## Summary
-
-- Trace first: DB, pool or code?
-- Check for N+1.
-- Rank queries by total time, read `EXPLAIN (ANALYZE, BUFFERS)`.
-- Not the plan: locks, memory, bloat, resources.
-- Change one thing, measure again.
 
 ## Follow-up questions
 

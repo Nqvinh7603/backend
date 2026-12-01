@@ -11,7 +11,20 @@ related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quar
 
 ## Trả lời ngắn
 
-**Cron job** là tác vụ chạy định kỳ: gửi email nhắc, đối soát cuối ngày, xoá dữ liệu cũ. Trong Spring, bật **`@EnableScheduling`** rồi đánh **`@Scheduled`** lên method. **`fixedRate`** tính từ lúc **bắt đầu** lần trước, **`fixedDelay`** tính từ lúc lần trước **kết thúc**, **`cron`** chạy theo giờ lịch. Cron của Spring có **6 field**, thêm giây ở đầu so với cron Unix 5 field.
+Bật **`@EnableScheduling`** rồi đánh **`@Scheduled`** lên method. **`fixedRate`** tính từ lúc lần trước **bắt đầu**, **`fixedDelay`** từ lúc lần trước **kết thúc**, **`cron`** chạy theo giờ lịch.
+
+```mermaid
+flowchart TD
+  S["Lần 1 bắt đầu lúc 0s<br/>chạy mất 3s"] -->|"fixedRate = 5s"| R["Lần 2 lúc 5s"]
+  S -->|"fixedDelay = 5s"| D["Lần 2 lúc 8s"]
+  S -->|"cron 0 0 2 * * *"| C["Đúng 2 giờ sáng"]
+```
+
+**3 ý phải nói:**
+
+1. **`fixedRate`**: từ lúc bắt đầu; **`fixedDelay`**: từ lúc kết thúc, các lần không chồng nhau; **`cron`**: theo lịch thật.
+2. Cron Spring có **6 field**, thêm **giây** ở đầu so với cron Unix 5 field.
+3. Luôn đặt **`zone`**, và dùng **tên thứ** (`MON-FRI`) thay vì số.
 
 ## 1. Ba kiểu viết thế nào?
 
@@ -50,13 +63,6 @@ Ký tự đặc biệt: `L` (ngày cuối tháng), `#` (`MON#1` là thứ Hai đ
 - **Quartz**: 1–7, `1` là Chủ nhật.
 
 Dùng tên (`MON`, `SUN`) để khỏi nhầm.
-
-## Tóm tắt
-
-- `fixedRate`: từ lúc bắt đầu; `fixedDelay`: từ lúc kết thúc; `cron`: theo lịch.
-- Cron Spring 6 field, có giây.
-- Luôn đặt `zone`.
-- Dùng tên thứ thay vì số.
 
 ## Câu hỏi nối tiếp
 

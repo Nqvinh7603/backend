@@ -11,7 +11,21 @@ related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-
 
 ## Trả lời ngắn
 
-`OutOfMemoryError` **không chỉ là hết heap**: thông điệp đi kèm cho biết **vùng nào cạn**. Heap trống mà vẫn OOM thường do **metaspace, direct memory, giới hạn thread**, hoặc humongous object/phân mảnh. Nghi leak thì: **xác nhận bằng xu hướng heap sau GC**, lấy **heap dump**, xem **dominator tree** và **đường giữ tới GC root**, sửa rồi kiểm chứng.
+`OutOfMemoryError` **không chỉ là hết heap**: thông điệp đi kèm cho biết **vùng nào cạn**, như **metaspace, direct memory, giới hạn thread**; heap còn chỗ vẫn có thể OOM do **humongous object/phân mảnh**. Nghi leak thì **xác nhận bằng xu hướng heap sau GC**, lấy **heap dump**, xem **dominator tree** và **đường giữ tới GC root**.
+
+```mermaid
+flowchart TD
+  A["Heap sau GC<br/>tăng qua nhiều giờ"] --> B["class_histogram<br/>hai lần, so class tăng"]
+  B --> C["Rút khỏi LB<br/>GC.heap_dump"]
+  C --> D["MAT: dominator tree<br/>path to GC roots"]
+  D --> E["Sửa, heap sau GC<br/>đi ngang"]
+```
+
+**3 ý phải nói:**
+
+1. Đọc **thông điệp OOM** để biết vùng nào cạn: heap, metaspace, direct buffer, native thread.
+2. Leak = **heap sau GC tăng dần** qua nhiều giờ; bật sẵn **`-XX:+HeapDumpOnOutOfMemoryError`**, phân tích bằng **MAT**.
+3. **Metaspace** tăng theo mỗi lần redeploy là **classloader leak**.
 
 ## 1. Mỗi thông điệp OOM nghĩa là gì?
 
@@ -48,13 +62,6 @@ Mỗi lần redeploy tạo một `WebappClassLoader` mới. Còn **bất kỳ th
 - `ThreadLocal` trên thread của Tomcat.
 
 Kiểm tra bằng `jcmd <pid> VM.classloader_stats`, cảnh báo "memory leak" trong log Tomcat, và heap dump lọc theo `WebappClassLoader`.
-
-## Tóm tắt
-
-- Đọc thông điệp OOM để biết vùng nào cạn.
-- Leak: heap sau GC tăng dần qua nhiều giờ.
-- Bật sẵn heap dump khi OOM; phân tích bằng MAT.
-- Metaspace tăng theo redeploy: classloader leak.
 
 ## Câu hỏi nối tiếp
 

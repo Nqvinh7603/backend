@@ -11,7 +11,22 @@ related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and
 
 ## Trả lời ngắn
 
-Tách hai module: **autoconfigure** chứa class `@AutoConfiguration` và `@ConfigurationProperties`, còn **starter** chỉ là pom kéo autoconfigure cùng thư viện cần thiết. Đăng ký class trong file **`AutoConfiguration.imports`**, bọc mọi bean bằng **`@ConditionalOnMissingBean`** để service dùng vẫn ghi đè được, và có công tắc tắt bằng `@ConditionalOnProperty`.
+Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký class trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service dùng vẫn ghi đè được.
+
+```mermaid
+flowchart TD
+  S["Service thêm starter"] --> P["Starter: chỉ pom"]
+  P --> A["Module autoconfigure"]
+  A -->|"AutoConfiguration.imports"| C["@AutoConfiguration"]
+  C -->|"service chưa có bean"| B["Bean mặc định"]
+  C -->|"service tự khai báo"| O["Dùng bean của service"]
+```
+
+**3 ý phải nói:**
+
+1. **Hai module**: autoconfigure chứa `@AutoConfiguration` và `@ConfigurationProperties`; starter chỉ là pom kéo autoconfigure cùng thư viện.
+2. Đăng ký trong **`AutoConfiguration.imports`**, không dựa vào component scan.
+3. Mọi bean **`@ConditionalOnMissingBean`**, có công tắc `@ConditionalOnProperty` (`enabled`); test bằng **`ApplicationContextRunner`**.
 
 ## 1. Cấu trúc module ra sao?
 
@@ -53,13 +68,6 @@ new ApplicationContextRunner()
     .withPropertyValues("acme.audit.enabled=false")
     .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));  // pass
 ```
-
-## Tóm tắt
-
-- Hai module: autoconfigure (code) và starter (pom).
-- Đăng ký trong `AutoConfiguration.imports`, không dựa vào component scan.
-- Mọi bean `@ConditionalOnMissingBean`, có công tắc `enabled`.
-- Test bằng `ApplicationContextRunner`.
 
 ## Câu hỏi nối tiếp
 

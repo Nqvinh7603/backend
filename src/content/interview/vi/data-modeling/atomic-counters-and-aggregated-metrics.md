@@ -11,7 +11,22 @@ related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]
 
 ## Trả lời ngắn
 
-**Đừng đọc-sửa-ghi trong Java**: hai request đọc cùng giá trị, cùng cộng một, cùng ghi, mất một lượt (**lost update**). Dùng cập nhật **nguyên tử** `SET cnt = cnt + 1`, hoặc `@Version`. Dashboard không nên `COUNT(*)` bảng sự kiện mỗi lần mở: **tổng hợp trước** theo phút/giờ. Đếm người dùng khác nhau trên hàng tỷ sự kiện: **HyperLogLog**.
+**Đừng đọc-sửa-ghi trong Java** (mất lượt vì **lost update**): cập nhật **nguyên tử** `SET cnt = cnt + 1`. Dashboard đọc **bảng tổng hợp trước**, đếm user khác nhau trên dữ liệu lớn dùng **HyperLogLog**.
+
+```mermaid
+flowchart TD
+  E["Sự kiện click"] --> C["UPDATE cnt = cnt + 1"]
+  C -->|"dòng quá nóng"| S["Chia slot / Redis<br/>rồi flush"]
+  E --> R["Tổng hợp theo phút/giờ"]
+  R --> D["Dashboard"]
+  E -->|"đếm user khác nhau"| H["HyperLogLog"]
+```
+
+**3 ý phải nói:**
+
+1. Bộ đếm cập nhật **nguyên tử trong DB** (`SET cnt = cnt + 1`) hoặc `@Version`, không đọc-sửa-ghi trong Java.
+2. **Dòng nóng**: chia thành nhiều slot hoặc đếm ở **Redis** rồi flush định kỳ.
+3. Dashboard dùng **bảng tổng hợp** theo phút/giờ, không `COUNT(*)`; distinct lớn dùng **HyperLogLog**.
 
 ## 1. Lost update xảy ra thế nào?
 
@@ -56,13 +71,6 @@ Số user khác nhau **không cộng dồn được** giữa các ngày (cùng m
 | HyperLogLog (Redis `PFADD`/`PFMERGE`, `postgresql-hll`, ClickHouse `uniq`) | Vài KB mỗi sketch | ~1% |
 
 Gộp 30 sketch ngày ra ước lượng 30 ngày. Cần chính xác tuyệt đối (tính tiền) thì chạy batch.
-
-## Tóm tắt
-
-- Bộ đếm: `SET cnt = cnt + 1` trong DB, không đọc-sửa-ghi.
-- Dòng nóng: chia slot hoặc Redis rồi flush.
-- Dashboard: bảng tổng hợp theo phút/giờ.
-- Distinct trên dữ liệu lớn: HyperLogLog.
 
 ## Câu hỏi nối tiếp
 

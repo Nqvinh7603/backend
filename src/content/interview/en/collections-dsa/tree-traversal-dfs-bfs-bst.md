@@ -11,7 +11,22 @@ related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-ca
 
 ## Short answer
 
-**DFS** (depth-first search) goes down one branch fully before backtracking, using **a stack** (or the call stack when recursive); **BFS** (breadth-first search) goes **level by level**, using **a queue**. DFS has three orders, **preorder, inorder, postorder**; BFS gives level order. In a **BST** (binary search tree) every node on the left is smaller and every node on the right larger than the root, so **inorder (left → root → right) yields an ascending sequence**.
+**DFS** goes down one branch fully before backtracking, using a **stack** (or recursion); **BFS** goes **level by level**, using a **queue**. In a **BST**, left is smaller and right is larger than the root, so **inorder (left → root → right) yields ascending order**.
+
+```mermaid
+flowchart TD
+  T["Traverse a tree"] -->|"stack / recursion"| D["DFS: whole branch<br/>memory O(h)"]
+  T -->|"queue"| B["BFS: level by level<br/>memory O(w)"]
+  D --> O["preorder, inorder,<br/>postorder"]
+  O -->|"inorder on a BST"| S["Ascending order"]
+  B --> V["Level-order"]
+```
+
+**3 points to say:**
+
+1. **DFS**: **stack**, goes deep, memory **O(h)**; **BFS**: **queue**, level by level, memory **O(w)**.
+2. **Inorder on a BST** = **ascending order**, since every left node is smaller and every right node larger than the root.
+3. Libraries use **self-balancing trees** to keep height h = **O(log n)**.
 
 ## 1. How do DFS and BFS differ?
 
@@ -53,13 +68,6 @@ To print each level on its own line, process exactly `q.size()` elements per rou
 - **Range queries, ordered iteration**: exactly how `TreeMap` returns a sorted `keySet()`.
 
 A plain BST can **degrade into a linked list** (inserting sorted data), so libraries use self-balancing trees: `TreeMap` is a red-black tree, guaranteeing h = O(log n).
-
-## Summary
-
-- DFS: stack, goes deep, O(h) memory.
-- BFS: queue, level by level, O(w) memory.
-- A BST's inorder = an ascending sequence.
-- Libraries use self-balancing trees so h = O(log n).
 
 ## Follow-up questions
 

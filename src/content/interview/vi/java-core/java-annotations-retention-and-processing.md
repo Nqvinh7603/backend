@@ -11,7 +11,21 @@ related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]
 
 ## Trả lời ngắn
 
-`@Retention` quyết định annotation **sống tới đâu**: `SOURCE` (mất khi biên dịch), `CLASS` (mặc định, có trong `.class` nhưng reflection không thấy), `RUNTIME` (reflection đọc được, thứ Spring cần). **Annotation processor chạy lúc biên dịch** để sinh file mới; **reflection chạy lúc runtime**. Lombok là ngoại lệ: nó sửa thẳng AST của `javac`.
+`@Retention` quyết định annotation **sống tới đâu**: `SOURCE`, `CLASS` (mặc định) hay `RUNTIME`. **Annotation processor chạy lúc biên dịch** để sinh file mới; **reflection chạy lúc runtime**; Lombok là ngoại lệ, sửa thẳng AST của `javac`.
+
+```mermaid
+flowchart TD
+  A["File .java"] -->|"javac chạy processor"| P["Sinh file mới<br/>MapStruct, Dagger"]
+  A -->|"SOURCE bị bỏ"| B["File .class"]
+  B -->|"CLASS dừng ở đây"| C["JVM nạp class"]
+  C -->|"chỉ RUNTIME còn"| R["Reflection: Spring, Jackson"]
+```
+
+**3 ý phải nói:**
+
+1. **`SOURCE`** mất khi biên dịch, **`CLASS`** (mặc định) có trong `.class` nhưng reflection không thấy, **`RUNTIME`** đọc được; Spring cần `RUNTIME`.
+2. **Annotation processor** chạy trong `javac`, sinh file mới, không tốn runtime; **reflection** đọc lúc chạy và có chi phí.
+3. **Lombok** sửa AST qua API nội bộ `javac` nên hay vỡ khi nâng JDK; annotation chỉ là metadata, phải có thứ đọc nó.
 
 ## 1. Ba giá trị `@Retention` khác nhau thế nào?
 
@@ -43,13 +57,6 @@ public @interface Audited { String action() default ""; }
 ## 4. `@Inherited` có tác dụng tới đâu?
 
 Chỉ với annotation **đặt trên class**, và chỉ truyền từ superclass xuống subclass. Annotation trên interface hay method không được "kế thừa" qua `getAnnotation`. Spring bù bằng `findAnnotation`/`MergedAnnotations`, tìm cả trên interface và method bị override.
-
-## Tóm tắt
-
-- `SOURCE` / `CLASS` (mặc định) / `RUNTIME`; Spring cần `RUNTIME`.
-- Processor: lúc biên dịch, sinh file mới. Reflection: lúc chạy.
-- Lombok sửa AST qua API nội bộ, nên hay vỡ khi nâng JDK.
-- Annotation chỉ là metadata; phải có thứ gì đó đọc nó.
 
 ## Câu hỏi nối tiếp
 

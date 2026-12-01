@@ -11,7 +11,22 @@ related: [service-discovery-eureka-vs-kubernetes, kubernetes-pod-deployment-serv
 
 ## Short answer
 
-Three pieces work together: the **EndpointSlice controller** watches pods matching the selector that are **ready** and writes their IPs into EndpointSlices; **CoreDNS** resolves `order.shop.svc.cluster.local` to the Service's **ClusterIP** (a virtual IP); **kube-proxy** (iptables or nftables) or an eBPF dataplane like Cilium programs rules on **every node** so packets sent to the ClusterIP are **DNATed** to one pod's IP. No proxy sits in between, and no Eureka is needed.
+**CoreDNS** resolves a Service name to its **ClusterIP** (a virtual IP); **kube-proxy** (iptables, nftables) or **eBPF** programs rules on **every node** to **DNAT** the ClusterIP to the IP of a **ready** pod taken from the **EndpointSlice**. No proxy in the middle, no Eureka needed.
+
+```mermaid
+flowchart TD
+  A["Pod calls http://order"] -->|"DNS lookup"| D["CoreDNS"]
+  D -->|"returns ClusterIP"| A
+  A --> K["kube-proxy / eBPF rules<br/>on that same node"]
+  K -->|"DNAT"| P["IP of a ready pod"]
+  E["EndpointSlice:<br/>ready pods matching selector"] --> K
+```
+
+**3 points to say:**
+
+1. **EndpointSlice** holds the **ready** pods; **CoreDNS**: name → ClusterIP; **kube-proxy/eBPF**: ClusterIP → pod.
+2. **No proxy hop**: traffic goes straight from the calling pod to the target pod; **readiness** decides who gets traffic.
+3. Balancing is **per connection**: gRPC/HTTP/2 piles onto one pod, so use **headless** + client-side LB or a service mesh.
 
 ## 1. Which steps does a call to `http://order/orders` go through?
 
@@ -34,13 +49,6 @@ Three pieces work together: the **EndpointSlice controller** watches pods matchi
 - **Balancing per connection, not per request**: gRPC or HTTP/2 keeps one long connection, every request lands on **one pod**, and adding pods doesn't help. Fix: headless + client-side load balancing, or a service mesh that balances per request.
 - **`ndots:5`**: names with fewer than 5 dots are first tried with each search domain appended, so calling `api.partner.com` generates several wasted DNS queries. Use the fully qualified name with a trailing dot (`api.partner.com.`) or lower `ndots` via `dnsConfig`.
 - **The JVM caches DNS**: lookups are kept; harmless with a ClusterIP since it never changes, but a headless Service needs a short TTL (`networkaddress.cache.ttl`).
-
-## Summary
-
-- EndpointSlices hold the list of ready pods.
-- CoreDNS: name → ClusterIP; kube-proxy/eBPF: ClusterIP → pod.
-- No proxy hop; readiness decides who gets traffic.
-- Long connections (gRPC) need headless or a mesh to balance.
 
 ## Follow-up questions
 

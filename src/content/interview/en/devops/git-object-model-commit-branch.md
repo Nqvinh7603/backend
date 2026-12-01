@@ -11,7 +11,22 @@ related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]
 
 ## Short answer
 
-Git is **a content-addressed object store** (by hash): a **blob** holds file contents, a **tree** lists a directory's files, a **commit** points to a root tree plus parents, author and message. A **branch** is just **a small file holding the hash** of its latest commit; **HEAD** points to the current branch. The **staging area** (index) is a draft of the next commit.
+Git is a **content-addressed object store**: a **blob** holds file content, a **tree** lists a directory, a **commit** points to a root tree plus parents. A **branch** is just a **small file holding the hash** of the latest commit; **HEAD** points to the current branch.
+
+```mermaid
+flowchart TD
+  H["HEAD"] --> B["refs/heads/main"]
+  B --> C2["commit c2"]
+  C2 -->|"parent"| C1["commit c1"]
+  C2 --> T["root tree"]
+  T --> F["blob: file content"]
+```
+
+**3 points to say:**
+
+1. **Blob, tree, commit** are all objects addressed by hash; an unchanged file **reuses the old blob**.
+2. A commit stores a **snapshot**, not a diff; deltas in packfiles are only a **storage optimization**.
+3. **A branch is a pointer**, HEAD points to a branch; in **detached HEAD**, new commits need a branch or gc will clean them up.
 
 ## 1. Does a commit store a snapshot or a diff?
 
@@ -39,13 +54,6 @@ git cat-file -p HEAD^{tree} # the tree: blobs and subtrees
 
 - **Git**: a distributed version-control tool running locally.
 - **GitHub/GitLab**: repo hosting services with pull requests, review, CI, permissions.
-
-## Summary
-
-- Blobs, trees, commits: objects addressed by hash.
-- Commits are snapshots; deltas are just a storage optimisation.
-- A branch is a pointer to a commit; HEAD points to a branch.
-- Detached HEAD: new commits need a branch so they aren't cleaned up.
 
 ## Follow-up questions
 

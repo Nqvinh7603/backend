@@ -11,7 +11,22 @@ related: [nginx-in-front-of-spring-boot]
 
 ## Short answer
 
-A **forward proxy** sits **on the client side** and goes out to the Internet on the client's behalf (corporate proxy, VPN); servers see only the proxy. A **reverse proxy** sits **on the server side**, accepting requests for the backends and forwarding them: TLS termination, load balancing, path routing, caching, rate limiting; clients see only the proxy. Backends see only the proxy's IP, so the proxy must send **`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`**.
+A **forward proxy** sits **on the client side** and goes out to the Internet for the client; the server only sees the proxy. A **reverse proxy** sits **on the server side** and receives requests for the backend (TLS, load balancing, cache); the client only sees the proxy, so the proxy must send **`X-Forwarded-*`** to the backend.
+
+```mermaid
+flowchart TD
+  C["Client"] --> F["Forward proxy<br/>corporate proxy, VPN"]
+  F --> I["Internet"]
+  I --> R["Reverse proxy<br/>Nginx, Envoy"]
+  R -->|"X-Forwarded-For, Proto"| B1["Backend 1"]
+  R --> B2["Backend 2"]
+```
+
+**3 points to say:**
+
+1. A **forward proxy acts for the client** (hides client IP, controls egress); a **reverse proxy acts for the server** (hides backends, TLS, load balancing).
+2. Without **`X-Forwarded-*`**: the backend logs the wrong IP, redirects to `http://`, builds links with the wrong host.
+3. Read `X-Forwarded-For` **from the right**, skipping trusted proxies; the first entry **can be spoofed**. Need per-API logic → **API gateway**.
 
 ## 1. What breaks without X-Forwarded-*?
 
@@ -43,13 +58,6 @@ X-Forwarded-For: client, proxy1, proxy2   // each layer appends the IP it saw
 |---|---|---|
 | Enough when | One entry point, TLS, path routing, per-IP rate limits | You need per-API logic |
 | Adds | | JWT validation, per-client quotas, request transforms, dynamic config, per-route observability |
-
-## Summary
-
-- A forward proxy acts for clients; a reverse proxy acts for servers.
-- Reverse proxies send X-Forwarded-* so backends know the real client.
-- Read X-Forwarded-For from the right, skipping trusted proxies.
-- For per-API logic, move up to an API gateway.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
 
 ## Trả lời ngắn
 
-**`while` kiểm tra trước** (có thể chạy 0 lần), **`do-while` chạy ít nhất 1 lần**, **`for` gom khởi tạo, điều kiện, bước nhảy** vào một dòng. `continue` bỏ phần còn lại của lượt này, `break` thoát vòng gần nhất, `return` thoát cả method, **`System.exit` dừng cả JVM**.
+**`while` kiểm tra trước** (có thể 0 lần), **`do-while` chạy ít nhất 1 lần**, **`for` gom khởi tạo, điều kiện, bước nhảy** vào một dòng. `continue` bỏ lượt, `break` thoát vòng gần nhất, `return` thoát method, **`System.exit` dừng cả JVM**.
+
+```mermaid
+flowchart TD
+  C["continue"] -->|"bỏ phần còn lại"| L["Lượt lặp kế tiếp"]
+  B["break"] -->|"thoát vòng gần nhất"| M["Lệnh sau vòng lặp"]
+  R["return"] -->|"thoát method"| K["Về caller"]
+  X["System.exit"] -->|"dừng cả JVM"| J["Shutdown hook chạy<br/>finally không chạy"]
+```
+
+**3 ý phải nói:**
+
+1. **`while`** kiểm tra trước (0+ lần), **`do-while`** chạy ít nhất 1 lần (retry, đọc input), **`for`** khi biết số lần lặp.
+2. `continue` bỏ lượt (với `for` thì `i++` vẫn chạy); **`break` chỉ thoát vòng gần nhất**, thoát nhiều vòng dùng `break label` hoặc tách method rồi `return`.
+3. **`System.exit`** dừng cả JVM, `finally` không chạy; không dùng trong code service vì bỏ qua graceful shutdown.
 
 ## 1. Ba kiểu vòng lặp khác gì?
 
@@ -56,13 +70,6 @@ Hợp lệ, nhưng thường dễ đọc hơn nếu tách method và dùng `retu
 | `break` | vòng / switch gần nhất, hoặc label | có |
 | `return` | method hiện tại | có |
 | `System.exit(n)` | cả JVM, chạy shutdown hook | không |
-
-## Tóm tắt
-
-- `while` 0+ lần, `do-while` 1+ lần, `for` khi biết số lần.
-- `continue` bỏ lượt, `break` thoát vòng gần nhất, `return` thoát method.
-- `break label` để thoát nhiều vòng.
-- Không dùng `System.exit` trong code service.
 
 ## Câu hỏi nối tiếp
 

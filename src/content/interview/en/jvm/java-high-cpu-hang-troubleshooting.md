@@ -11,7 +11,22 @@ related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-t
 
 ## Short answer
 
-First **limit the impact**: pull instances from the load balancer and **keep one broken instance** for investigation instead of restarting everything. Then **collect evidence before it's lost**: GC logs, a few thread dumps 5–10 seconds apart, CPU per thread. Classify: high CPU from **GC** or from **application code**; a hang with low CPU usually means **blocked threads** (deadlock, exhausted connection pool, waiting on a downstream with no timeout).
+First **reduce the impact** and **keep one broken instance**, then **capture evidence before it's gone**: GC log, a few thread dumps 5–10 seconds apart, CPU per thread. Classify: high CPU from **GC** or from **code**; a hang with low CPU is usually **blocked threads**.
+
+```mermaid
+flowchart TD
+  S["CPU 100% or hang"] --> K["Pull from LB<br/>keep one bad instance"]
+  K --> E["Capture GC log,<br/>a few thread dumps"]
+  E --> Q{"High CPU?"}
+  Q -->|"Yes"| T["top -H, TID in hex<br/>GC or code?"]
+  Q -->|"Low, hung"| B["Look for BLOCKED,<br/>empty pool, no timeout"]
+```
+
+**3 points to say:**
+
+1. **Reduce the impact**, **keep one broken instance**, gather evidence before restarting.
+2. High CPU: **`top -H`** → TID in hex → **thread dump**; tell **GC** from **code**; profile with **async-profiler/JFR**.
+3. Hung with low CPU: look for **`BLOCKED`**, an **exhausted pool**, sockets **without timeouts**; fix the root with timeouts, bulkheads, circuit breakers.
 
 ## 1. What do you do at 100% CPU?
 
@@ -37,13 +52,6 @@ First **limit the impact**: pull instances from the load balancer and **keep one
 | Tomcat out of worker threads | new requests queue up, health checks die too |
 
 **Root fixes**: timeouts on every network call, bulkheads (separate pools) per downstream, circuit breakers.
-
-## Summary
-
-- Limit impact, keep one broken instance, grab evidence first.
-- High CPU: `top -H` → hex TID → thread dump; GC or code?
-- Hang with low CPU: look for `BLOCKED`, exhausted pools, sockets without timeouts.
-- Profile with async-profiler/JFR; fix the root with timeouts, bulkheads, circuit breakers.
 
 ## Follow-up questions
 

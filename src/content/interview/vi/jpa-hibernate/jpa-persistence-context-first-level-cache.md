@@ -11,7 +11,24 @@ related: [jpa-entity-states-persist-merge, jpa-dirty-checking-flush-commit]
 
 ## Trả lời ngắn
 
-**Persistence context** là tập entity mà một `EntityManager` đang quản lý, thường sống đúng bằng **một transaction**. Nó đóng vai **first-level cache**: trong cùng context, `find` cùng id hai lần chỉ chạy một SELECT và trả **cùng một object** (identity map). **Second-level cache** dùng chung giữa các transaction, phải bật riêng và có bài toán làm mới dữ liệu (invalidation).
+**Persistence context** là tập entity mà một `EntityManager` đang quản lý, sống theo **một transaction**. Nó là **first-level cache**: `find` cùng id hai lần chỉ chạy một SELECT và trả **cùng một object**. **Second-level cache** dùng chung giữa các transaction, phải bật riêng.
+
+```mermaid
+sequenceDiagram
+  participant A as Code
+  participant P as Persistence context
+  participant D as DB
+  A->>P: find User 1
+  P->>D: SELECT
+  A->>P: find User 1 lần nữa
+  P-->>A: cùng object, không SELECT
+```
+
+**3 ý phải nói:**
+
+1. First-level cache **luôn bật**, mất khi **transaction kết thúc**; chỉ `find`/`getReference` theo id đọc cache, **JPQL vẫn chạy SQL**.
+2. `EntityManager` **không thread-safe**, nhưng Spring inject **proxy** gắn theo transaction nên dùng an toàn trong singleton.
+3. **Second-level cache** dùng chung cả `SessionFactory`, phải cấu hình, dễ **dữ liệu cũ** khi có đường ghi khác.
 
 ## 1. First-level cache có đặc điểm gì?
 
@@ -44,13 +61,6 @@ Spring inject một **proxy dùng chung**. Mỗi lần gọi, proxy tìm `Entity
 | Rủi ro | Context phình to | Dữ liệu cũ khi có đường ghi khác |
 
 Hợp khi dữ liệu **đọc rất nhiều, ít đổi** (danh mục, cấu hình) và **chỉ ghi qua Hibernate**. Nhiều service hoặc SQL thuần cùng ghi thì cache sẽ cũ; nhiều instance thì cần cache phân tán hoặc chấp nhận TTL.
-
-## Tóm tắt
-
-- Persistence context = first-level cache, sống theo transaction.
-- Cùng id trong một context: cùng object, một SELECT.
-- `EntityManager` qua proxy của Spring nên an toàn trong singleton.
-- Second-level cache dùng chung, phải bật, dễ cũ.
 
 ## Câu hỏi nối tiếp
 

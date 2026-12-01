@@ -11,7 +11,25 @@ related: [jwt-structure-resource-server, resource-server-jwt-validation-checklis
 
 ## Short answer
 
-Split it into two halves and **use Spring Security's built-in pieces** instead of writing a filter: **issue tokens** at a login endpoint (an `AuthenticationManager` checks the password, a **`JwtEncoder`** signs a short-lived token), and **accept tokens** with **`oauth2ResourceServer().jwt()`** (verifies the signature and `exp`, then turns claims into authorities). **Authorization** is declared with `authorizeHttpRequests` for URLs and `@PreAuthorize` for methods. With several services, or when you need SSO/MFA, replace the "issue" half with an IdP.
+Split it into two halves and **use what's built in**: **issue tokens** at `/auth/login` (`AuthenticationManager` checks the password, **`JwtEncoder`** signs a short token), **accept tokens** with **`oauth2ResourceServer().jwt()`**. Authorize with `authorizeHttpRequests` for URLs and **`@PreAuthorize`** for methods.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant L as /auth/login
+  participant R as Resource server
+  C->>L: user, password
+  L->>L: AuthenticationManager, JwtEncoder
+  L-->>C: access_token 900s
+  C->>R: GET /orders, Bearer token
+  R->>R: JwtDecoder, authorities, @PreAuthorize
+```
+
+**3 points to say:**
+
+1. Issue: **`AuthenticationManager` + `JwtEncoder`**, access tokens of **5–15 minutes**; don't hand-write a JWT filter.
+2. Accept: **`oauth2ResourceServer().jwt()`** verifies the signature and `exp`; a converter maps the `roles` claim to **`ROLE_`** authorities.
+3. URL rules for coarse access, **`@PreAuthorize`** for data-based access; with many services or SSO/MFA, replace the issuing half with an **IdP**.
 
 ## 1. The overall flow?
 
@@ -74,13 +92,6 @@ public List<OrderDto> ordersOf(String customerId) { ... }
 - **No `aud`/`iss` check**: tokens issued for another system sharing the key get through.
 - **Returning 500 instead of 401/403**: an `@ExceptionHandler(Exception.class)` swallows `AccessDeniedException`.
 - **Forgetting data-level permissions**: having the USER role lets anyone view everyone's orders (IDOR).
-
-## Summary
-
-- Issue: `AuthenticationManager` + `JwtEncoder`, tokens of 5–15 minutes.
-- Accept: `oauth2ResourceServer().jwt()`, no hand-written filter.
-- The `roles` claim → `ROLE_` authorities via a converter.
-- URL rules for coarse access, `@PreAuthorize` for data-level permissions.
 
 ## Follow-up questions
 

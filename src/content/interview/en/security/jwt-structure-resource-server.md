@@ -11,7 +11,22 @@ related: [resource-server-jwt-validation-checklist, encoding-hashing-encryption-
 
 ## Short answer
 
-The usual JWT form (JWS) is **three base64url parts joined by dots**: `header.payload.signature`. The **header** names the algorithm (`alg`) and key id (`kid`); the **payload** holds **claims** such as `iss`, `sub`, `aud`, `exp`, `scope`; the **signature** signs the first two parts. The payload is **only base64-encoded, not hidden**: anyone can read it. In Spring, `oauth2ResourceServer(o -> o.jwt(...))` enables the `BearerTokenAuthenticationFilter`, which uses a **`JwtDecoder`** to verify the signature and claims, then turns claims into **authorities**.
+A JWT (JWS) is **`header.payload.signature`**, three **base64url** parts: **anyone can read** the payload, the signature only stops tampering. Spring Resource Server takes the token from the header, **`JwtDecoder` verifies** signature and claims, then maps `scope` to **authorities**.
+
+```mermaid
+flowchart TD
+  R["Authorization: Bearer ..."] --> F["BearerTokenAuthenticationFilter"]
+  F --> D["JwtDecoder: key by kid<br/>signature, exp, iss, aud"]
+  D -->|"bad"| U["401 invalid_token"]
+  D -->|"valid"| C["scope to SCOPE_ authority"]
+  C --> Z["AuthorizationFilter checks rules"]
+```
+
+**3 points to say:**
+
+1. The **header** holds `alg`, `kid`; the **payload** holds claims `iss`, `sub`, `aud`, `exp`, `scope`; **never put sensitive data** in the payload.
+2. The minimal correct config: **`issuer-uri`** (finds JWKS, checks `iss`) + **`audiences`** (checks `aud`).
+3. Bad token → **401** with `WWW-Authenticate`; valid token without permission → **403**.
 
 ## 1. What do the three parts look like?
 
@@ -40,13 +55,6 @@ The minimal setup is just `spring.security.oauth2.resourceserver.jwt.issuer-uri`
 3. `JwtAuthenticationConverter` turns `scope` into `SCOPE_...` authorities.
 4. A `JwtAuthenticationToken` goes into the `SecurityContext`; `AuthorizationFilter` applies the rules.
 5. Failure: **401** with `WWW-Authenticate: Bearer error="invalid_token"`; missing permission: **403**.
-
-## Summary
-
-- JWT = header.payload.signature, base64url.
-- The payload is readable: keep sensitive data out of it.
-- `issuer-uri` + `audiences` is the correct minimal setup.
-- `JwtDecoder` verifies; the converter turns `scope` into `SCOPE_` authorities.
 
 ## Follow-up questions
 

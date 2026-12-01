@@ -11,7 +11,22 @@ related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, 
 
 ## Trả lời ngắn
 
-Upload nhận **`MultipartFile`** qua `@RequestParam("file")`, giới hạn bằng `spring.servlet.multipart.max-file-size` và `max-request-size`. Download trả **`Resource`** kèm header **`Content-Disposition: attachment`**. Phần khó là an toàn: **tự sinh tên file** (không dùng tên client gửi làm đường dẫn), **kiểm nội dung thật** chứ không tin đuôi file, **stream** thay vì đọc cả file vào RAM. File lớn thì cho client **upload thẳng lên object storage** bằng presigned URL.
+Upload nhận **`MultipartFile`** có giới hạn kích thước; download trả **`Resource`** kèm **`Content-Disposition: attachment`**. Phần khó là an toàn: **tự sinh tên file**, **kiểm nội dung thật**, **stream**; file lớn thì **presigned URL** lên object storage.
+
+```mermaid
+flowchart TD
+  U["Upload MultipartFile"] -->|"vượt max-file-size"| X["Trả 413"]
+  U --> K["Kiểm magic bytes<br/>whitelist loại"]
+  K --> N["Tự sinh tên file"]
+  N --> S["Lưu vào storage"]
+  S -->|"download, luôn stream"| D["Resource + Content-Disposition"]
+```
+
+**3 ý phải nói:**
+
+1. Upload: **`MultipartFile`**, giới hạn `max-file-size` / `max-request-size`, quá cỡ trả **413**.
+2. **Tự sinh tên file** (không dùng tên client làm đường dẫn), kiểm **magic bytes** chứ không tin đuôi file; download **luôn stream**.
+3. File vài trăm MB: client **upload thẳng lên object storage** bằng **presigned URL**.
 
 ## 1. Upload tối thiểu viết thế nào?
 
@@ -64,13 +79,6 @@ ResponseEntity<Resource> download(@PathVariable UUID id) {
 | Báo xong, kiểm và xử lý (quét, tạo thumbnail) | API, thường qua job bất đồng bộ |
 
 Download cũng vậy: trả presigned GET URL hoặc CDN, thay vì stream qua app.
-
-## Tóm tắt
-
-- Upload: `MultipartFile`, giới hạn kích thước, lỗi quá cỡ trả 413.
-- Tự sinh tên file, kiểm magic bytes, whitelist loại.
-- Download: `Resource` + `Content-Disposition`, luôn stream.
-- File lớn: presigned URL lên object storage.
 
 ## Câu hỏi nối tiếp
 

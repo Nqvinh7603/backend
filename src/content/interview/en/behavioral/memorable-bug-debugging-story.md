@@ -11,7 +11,22 @@ related: [incident-response-first-15-minutes, blameless-postmortem-action-items,
 
 ## Short answer
 
-The interviewer grades **how you reason**, not how dramatic the bug was. Pick a bug that was **hard to reproduce** (only in production, only under load, only at certain times) and tell it with **STAR**: context and impact → how you **narrowed it down** (data, hypotheses, experiments) → the **root cause** → the fix and **what stops it coming back**. Put numbers at the start and the end.
+The interviewer grades **how you reason**, not how dramatic the bug was. Pick a **hard-to-reproduce** bug and tell it with **STAR**: impact with numbers → how you **narrowed it down** with data and experiments → **root cause** → the fix and **how you stopped it coming back**.
+
+```mermaid
+flowchart TD
+  S["Stabilize the system"] --> D["Gather facts"]
+  D --> R["Reproduce"]
+  R --> N["Narrow down by experiment"]
+  N --> F["Fix root cause + repro test"]
+  F --> G["Alerts, guards against recurrence"]
+```
+
+**3 points to say:**
+
+1. Pick a **hard-to-reproduce** bug (race, leak, multi-instance, time zones) where **you made the decisions**.
+2. Tell it with **STAR**, with **numbers** for impact at the start and results at the end.
+3. End with **preventing recurrence**: a reproducing test, a constraint, an alert.
 
 ## 1. Which bug should you pick?
 
@@ -30,13 +45,6 @@ The interviewer grades **how you reason**, not how dramatic the bug was. Pick a 
 ## 3. Sample answer
 
 > "Our payment service occasionally charged twice, about 3 orders a day out of 200 thousand. Logs showed two requests with the same `orderId` 40 ms apart, from two pods. I suspected client retries on timeout. I rebuilt it on staging by setting the gateway timeout to 1 second and slowing the DB down: it reproduced within 10 minutes. The code checked 'already paid?' and then wrote, and both pods saw 'not yet'. I added a unique constraint on `idempotency_key` and turned the duplicate error into returning the earlier result, with a test firing requests in parallel. Double charges went to 0, and I added an alert counting duplicate-key hits so we notice clients retrying abnormally."
-
-## Summary
-
-- Pick a hard-to-reproduce bug with decisions of your own in it.
-- Tell it with STAR, with impact and result numbers.
-- Stabilise → facts → reproduce → narrow down → fix the root cause.
-- End with how you prevent a repeat: test, constraint, alert.
 
 ## Follow-up questions
 

@@ -11,7 +11,24 @@ related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-p
 
 ## Trả lời ngắn
 
-Model **không chạy gì cả**: nó chỉ trả về **đề xuất gọi tool** (tên tool + tham số). **Code của ứng dụng** quyết định có chạy hay không, chạy, gửi kết quả lại cho model, và lặp tới khi model trả lời xong. **Agent** là vòng lặp đó với nhiều bước tự quyết.
+Model **không chạy gì cả**: nó chỉ trả về **đề xuất gọi tool** (tên + tham số). **Code của ứng dụng** quyết định có chạy, chạy, gửi kết quả lại, và lặp tới khi model trả lời xong.
+
+```mermaid
+sequenceDiagram
+  participant A as Ứng dụng
+  participant M as Model
+  A->>M: Câu hỏi + định nghĩa tool
+  M-->>A: Đề xuất tool_calls
+  A->>A: Kiểm quyền, chạy tool
+  A->>M: Kết quả tool
+  M-->>A: Câu trả lời cuối
+```
+
+**3 ý phải nói:**
+
+1. Model chỉ trả **`tool_calls`**; **ứng dụng** mới là bên gọi API. **Agent** là vòng lặp đó với nhiều bước tự quyết.
+2. **Mô tả tool** quyết định model chọn tool nào và điền tham số ra sao.
+3. **Quyền, kiểm tham số, idempotency, audit** đều nằm trong code tool, không nằm trong prompt.
 
 ## 1. Ứng dụng gửi gì cho model?
 
@@ -53,13 +70,6 @@ Model chỉ đề xuất, nên **mọi kiểm soát nằm trong code tool**:
 - **Kiểm tham số** như input đến từ Internet.
 - **Idempotency** cho tool có tác dụng phụ (hoàn tiền, gửi mail).
 - **Audit** mọi lần gọi.
-
-## Tóm tắt
-
-- Model chỉ trả `tool_calls`; ứng dụng chạy tool.
-- Vòng lặp: gửi tool → model đề xuất → app kiểm và chạy → gửi kết quả → lặp.
-- Mô tả tool quyết định model chọn tool nào.
-- Quyền, kiểm tham số, idempotency, audit đều nằm trong code tool.
 
 ## Câu hỏi nối tiếp
 

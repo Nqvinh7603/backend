@@ -11,7 +11,21 @@ related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-
 
 ## Trả lời ngắn
 
-Kafka biến bài toán thành **ghi tuần tự nối đuôi vào log**, vốn nhanh trên cả HDD lẫn SSD. Nó dựa vào **page cache của OS** thay vì cache riêng trong JVM, **gom message thành batch có nén** ở cả producer, broker và consumer, và dùng **zero-copy** (`sendfile`) đẩy dữ liệu từ page cache ra socket không qua user space. **Partition** cho phép song song hoá trên nhiều đĩa và broker.
+Kafka biến việc ghi thành **ghi tuần tự nối đuôi vào log**, dựa vào **page cache của OS**, **gom batch có nén** end-to-end và đẩy dữ liệu ra socket bằng **zero-copy**; **partition** cho song song trên nhiều đĩa và broker.
+
+```mermaid
+flowchart TD
+  P["Producer: batch + nén"] --> L["Append tuần tự vào log"]
+  L --> C["Page cache của OS"]
+  C -->|"sendfile, zero-copy"| N["Socket tới consumer"]
+  N --> D["Consumer giải nén batch"]
+```
+
+**3 ý phải nói:**
+
+1. **Ghi tuần tự, chỉ append**, và dùng **page cache** thay vì cache riêng trong JVM.
+2. **Batch + nén end-to-end**, **zero-copy** `sendfile` (mất tác dụng khi bật **TLS**), **partition** để song song.
+3. Đánh đổi: latency từng message không thấp nhất, **cần RAM dư** cho page cache; consumer đọc dữ liệu cũ gây đọc đĩa.
 
 ## 1. Những kỹ thuật nào làm nên tốc độ?
 
@@ -34,14 +48,6 @@ Kafka biến bài toán thành **ghi tuần tự nối đuôi vào log**, vốn 
 | Latency từng message | Không thấp nhất, vì chờ batch |
 | Phụ thuộc RAM | Cần RAM dư cho page cache |
 | Consumer chậm | Đọc dữ liệu cũ ngoài page cache gây đọc đĩa, có thể làm chậm producer trên cùng broker |
-
-## Tóm tắt
-
-- Ghi tuần tự, chỉ append.
-- Page cache thay cache JVM.
-- Batch + nén end-to-end.
-- Zero-copy (mất khi dùng TLS).
-- Partition để song song.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]
 
 ## Short answer
 
-`@Retention` decides **how long an annotation lives**: `SOURCE` (gone after compiling), `CLASS` (the default, in the `.class` file but invisible to reflection), `RUNTIME` (readable by reflection, what Spring needs). **Annotation processors run at compile time** and generate new files; **reflection runs at runtime**. Lombok is the exception: it edits `javac`'s AST directly.
+`@Retention` decides **how long an annotation lives**: `SOURCE`, `CLASS` (the default) or `RUNTIME`. An **annotation processor runs at compile time** and generates new files; **reflection runs at runtime**; Lombok is the exception and edits `javac`'s AST directly.
+
+```mermaid
+flowchart TD
+  A["File .java"] -->|"javac runs processors"| P["New generated files<br/>MapStruct, Dagger"]
+  A -->|"SOURCE dropped"| B["File .class"]
+  B -->|"CLASS stops here"| C["JVM loads class"]
+  C -->|"only RUNTIME remains"| R["Reflection: Spring, Jackson"]
+```
+
+**3 points to say:**
+
+1. **`SOURCE`** is gone after compiling, **`CLASS`** (default) is in the `.class` but invisible to reflection, **`RUNTIME`** is readable; Spring needs `RUNTIME`.
+2. An **annotation processor** runs inside `javac` and generates new files at no runtime cost; **reflection** reads at runtime and has a cost.
+3. **Lombok** edits the AST through internal `javac` APIs, so JDK upgrades often break it; an annotation is just metadata, something must read it.
 
 ## 1. How do the three `@Retention` values differ?
 
@@ -43,13 +57,6 @@ public @interface Audited { String action() default ""; }
 ## 4. How far does `@Inherited` reach?
 
 Only for annotations **on a class**, and only from superclass to subclass. Annotations on interfaces or methods are not "inherited" through `getAnnotation`. Spring makes up for it with `findAnnotation`/`MergedAnnotations`, which also search interfaces and overridden methods.
-
-## Summary
-
-- `SOURCE` / `CLASS` (default) / `RUNTIME`; Spring needs `RUNTIME`.
-- Processor: compile time, generates new files. Reflection: runtime.
-- Lombok edits the AST via internal APIs, so it often breaks on JDK upgrades.
-- An annotation is just metadata; something has to read it.
 
 ## Follow-up questions
 

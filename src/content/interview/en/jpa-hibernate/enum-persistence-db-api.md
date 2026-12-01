@@ -11,7 +11,19 @@ related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-met
 
 ## Short answer
 
-**Never use `EnumType.ORDINAL`**: inserting or reordering constants makes old data **silently change meaning**. Use `EnumType.STRING`, or better **a separate stable code** (`code`) decoupled from the Java constant name, mapped with an `AttributeConverter`. The same goes for APIs: serialize with a stable code (`@JsonValue`), and **treat adding an enum value to a response as a change that can break clients**.
+**Don't store `EnumType.ORDINAL`**: store **a stable code** (`code`) separate from the constant's name, mapped with an `AttributeConverter`, and expose that code in the API with `@JsonValue`. Treat **adding an enum value** to a response as a change that can break clients.
+
+| Storage | Inserting / reordering constants | Renaming a Java constant |
+|---|---|---|
+| `ORDINAL` | old data **silently changes meaning** | safe |
+| `STRING` | safe | needs an `UPDATE` migration |
+| `code` + `AttributeConverter` | safe | safe |
+
+**3 points to say:**
+
+1. **No `ORDINAL`**; prefer a **stable code** + `AttributeConverter`; an `EnumSet` bitmask carries the same risk as ordinal.
+2. The API serializes the code (`@JsonValue`); **adding a value** can break clients that deserialize strictly.
+3. Deploy code that **reads** the new value **before** code that **writes** it; **never reuse an old code** for a new meaning.
 
 ## 1. What does a stable code look like?
 
@@ -55,13 +67,6 @@ It's compact (an `EnumSet` is a `long` internally), but **bits depend on positio
 - You must assign explicit fixed bits to each constant.
 - It's unreadable by eye and hard to query/index.
 - **A join table or an array/JSON** is usually easier to maintain.
-
-## Summary
-
-- No ORDINAL; prefer a stable code + `AttributeConverter`.
-- APIs serialize the code; adding values can break clients.
-- Deploy readers before writers; never reuse old codes.
-- Bitmasks carry the same risk as ORDINAL.
 
 ## Follow-up questions
 

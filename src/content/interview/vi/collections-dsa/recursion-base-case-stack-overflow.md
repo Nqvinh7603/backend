@@ -11,7 +11,22 @@ related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst
 
 ## Trả lời ngắn
 
-**Base case** là điều kiện dừng, trả kết quả trực tiếp mà không gọi đệ quy nữa; mỗi lời gọi phải **tiến gần hơn về nó**. Thiếu hoặc sai base case thì đệ quy không dừng và JVM ném **`StackOverflowError`** khi hết thread stack. Kể cả base case đúng, **đệ quy sâu theo kích thước dữ liệu** (list 100.000 phần tử, cây lệch) vẫn có thể tràn stack: với dữ liệu không giới hạn, **chuyển sang vòng lặp với stack tường minh**.
+**Base case** là điều kiện dừng, trả kết quả mà không gọi đệ quy nữa; mỗi lời gọi phải **tiến gần hơn về nó**. Thiếu base case, hoặc đệ quy **sâu theo kích thước dữ liệu**, đều làm JVM ném **`StackOverflowError`** khi hết thread stack.
+
+```mermaid
+flowchart TD
+  C["Gọi f(n)"] --> B{"Base case?"}
+  B -->|"Có"| R["Trả kết quả"]
+  B -->|"Không"| N["Gọi f(n - 1)<br/>thêm một frame"]
+  N -->|"tiến gần base case"| B
+  N -->|"quá sâu"| S["StackOverflowError"]
+```
+
+**3 ý phải nói:**
+
+1. **Base case** = điểm dừng; mỗi lời gọi phải **tiến gần** nó.
+2. Bộ nhớ đệ quy = **độ sâu × frame**; Java **không tối ưu tail call**, nên list 100.000 phần tử hay cây lệch vẫn tràn stack.
+3. Dữ liệu không giới hạn: chuyển sang **vòng lặp + `ArrayDeque`** làm stack tường minh, kèm **chống cycle**.
 
 ## 1. Đệ quy tốn bao nhiêu bộ nhớ?
 
@@ -47,13 +62,6 @@ while (!stack.isEmpty()) {
 
 - **Giới hạn độ sâu** và trả lỗi rõ ràng.
 - **Đẩy việc vào DB**: recursive CTE có giới hạn `depth`.
-
-## Tóm tắt
-
-- Base case = điểm dừng; mỗi lời gọi phải tiến gần nó.
-- Bộ nhớ đệ quy = độ sâu × frame.
-- Java không tối ưu tail call.
-- Dữ liệu không giới hạn: vòng lặp + `ArrayDeque` + chống cycle.
 
 ## Câu hỏi nối tiếp
 

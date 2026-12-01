@@ -11,7 +11,22 @@ related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-
 
 ## Trả lời ngắn
 
-**Trunk-based**: mọi người merge **nhánh ngắn** (vài giờ tới 1–2 ngày) vào `main`, `main` **luôn deploy được**, tính năng dở dang ẩn sau **feature flag**. **Git Flow** có `develop`, `release/*`, `hotfix/*`, hợp khi phải **duy trì nhiều phiên bản phát hành song song** (thư viện, app mobile, phần mềm cài tại khách hàng). Web service deploy liên tục: chọn trunk-based hoặc GitHub Flow.
+**Trunk-based**: merge **nhánh ngắn** (vài giờ tới 1–2 ngày) vào `main`, `main` **luôn deploy được**, việc dở ẩn sau **feature flag**. **Git Flow** (`develop`, `release/*`, `hotfix/*`) chỉ hợp khi phải **duy trì nhiều phiên bản song song**.
+
+```mermaid
+flowchart TD
+  Q["Phải duy trì nhiều<br/>phiên bản song song?"] -->|"có: thư viện, app mobile"| G["Git Flow"]
+  Q -->|"không: web service"| T["Trunk-based / GitHub Flow"]
+  T --> P["PR ngắn + CI bắt buộc"]
+  P --> M["main luôn deploy được"]
+  M --> F["Việc dở sau feature flag"]
+```
+
+**3 ý phải nói:**
+
+1. **Trunk-based**: nhánh sống giờ tới ngày, conflict **nhỏ và thường xuyên**, phát hành liên tục từ `main`.
+2. Đòi hỏi **CI nhanh**, **branch protection**, cách ly flaky test; vẫn có **PR review**, không push thẳng.
+3. **Git Flow** khi duy trì nhiều phiên bản phát hành; **Conventional Commits** giúp tự sinh changelog và version.
 
 ## 1. Hai cách so với nhau thế nào?
 
@@ -38,13 +53,6 @@ Chiến lược phụ thuộc **mô hình phát hành**, không phải sở thí
 - Đọc lịch sử dễ hơn.
 - Công cụ **sinh changelog** và **tăng semantic version** tự động.
 - Lọc commit theo loại khi điều tra.
-
-## Tóm tắt
-
-- Trunk-based: nhánh ngắn, `main` luôn deploy được, feature flag.
-- Git Flow: khi duy trì nhiều phiên bản song song.
-- Trunk-based cần CI nhanh, branch protection, cách ly flaky test.
-- Conventional Commits cho changelog và versioning tự động.
 
 ## Câu hỏi nối tiếp
 

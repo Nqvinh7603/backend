@@ -11,7 +11,23 @@ related: [tcp-time-wait-connection-reset, what-happens-when-calling-https-url, s
 
 ## Trả lời ngắn
 
-Cả hai đều là **connection "chết mà không ai biết"** trong pool. Sau failover, connection cũ vẫn trỏ tới **primary cũ** (đã chết hoặc thành read-only), và JVM có thể còn **cache DNS** trỏ IP cũ. Sau một đêm, **NAT/firewall/LB đã xoá connection idle** khỏi bảng trạng thái mà không gửi RST; gói gửi đi bị drop, TCP retransmit tới khi bỏ cuộc: khoảng **15 phút** với `tcp_retries2=15` mặc định của Linux.
+Cả hai là **connection chết mà không ai biết** trong pool: sau failover nó vẫn trỏ **primary cũ**; sau một đêm rảnh, **NAT/firewall/LB đã xoá connection idle** mà không gửi RST.
+
+```mermaid
+flowchart TD
+  P["connection trong pool"] -->|"DB failover"| F["vẫn trỏ primary cũ"]
+  P -->|"idle cả đêm"| N["NAT/LB xoá state<br/>không gửi RST"]
+  N --> R["TCP retransmit ~15 phút"]
+  F --> E["lỗi ghi, read-only"]
+  R --> X["sửa: timeout, maxLifetime,<br/>keepalive, evict pool"]
+  E --> X
+```
+
+**3 ý phải nói:**
+
+1. Failover: **JVM cache DNS** (đặt `networkaddress.cache.ttl` ~5–30s), pool giữ connection cũ, primary cũ có thể thành **read-only**.
+2. Sau idle: gói bị drop, TCP retransmit tới khi bỏ cuộc, **~15 phút** với `tcp_retries2=15` mặc định của Linux.
+3. Sửa: **socket timeout**, **`maxLifetime`** nhỏ hơn idle timeout trên đường đi, **`keepalive-time`**, **evict cả pool** khi failover.
 
 ## 1. Vì sao failover xong app vẫn lỗi?
 
@@ -39,13 +55,6 @@ spring.datasource.url: jdbc:mysql://db:3306/app?connectTimeout=3000&socketTimeou
 ```
 
 Không kiểm soát được pool thì đặt **TCP keepalive ở OS** ngắn hơn idle timeout.
-
-## Tóm tắt
-
-- Thủ phạm: connection chết lặng lẽ trong pool.
-- Failover: DNS cache, connection cũ, primary cũ read-only.
-- Sau idle: NAT/LB xoá state, TCP retransmit ~15 phút.
-- Sửa: socket timeout, `maxLifetime`, `keepalive-time`, evict pool.
 
 ## Câu hỏi nối tiếp
 

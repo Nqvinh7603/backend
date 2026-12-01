@@ -11,7 +11,21 @@ related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, he
 
 ## Short answer
 
-Sparse graphs (most real-world graphs) are stored as an **adjacency list**: O(V + E) memory; dense graphs, or when you need O(1) edge checks, use an **adjacency matrix** O(V²). On an unweighted graph, **BFS expands layer by layer of distance**, so the first time it reaches a vertex is the shortest path; **DFS dives down an arbitrary branch** and gives no such guarantee. With non-negative weights use **Dijkstra**.
+Sparse graphs are stored as an **adjacency list** (O(V + E)), dense ones as an **adjacency matrix** (O(V²)). **BFS expands layer by layer of distance**, so the first time it reaches a vertex is the shortest path; **DFS dives down any branch**, so it guarantees nothing.
+
+```mermaid
+flowchart TD
+  G["Find shortest path"] --> W{"Weighted edges?"}
+  W -->|"No"| B["BFS by layers<br/>O(V + E)"]
+  W -->|"Yes, non-negative"| D["Dijkstra + PriorityQueue<br/>O((V + E) log V)"]
+  W -->|"Has negatives"| F["Bellman-Ford"]
+```
+
+**3 points to say:**
+
+1. Sparse graph (most real ones): **adjacency list**; dense, or need an O(1) edge check: **adjacency matrix**.
+2. Unweighted: **BFS** gives the shortest path because it goes **layer by layer**; **DFS** does not.
+3. Non-negative weights: **Dijkstra**, O((V + E) log V); negative weights: **Bellman-Ford**.
 
 ## 1. Adjacency list or matrix?
 
@@ -55,13 +69,6 @@ while (!pq.isEmpty()) {
 - **Friend-of-friend suggestions**: depth-limited BFS.
 - **Delivery routing**: Dijkstra/A*.
 - **Dependency analysis** between services.
-
-## Summary
-
-- Sparse graphs: adjacency list; dense: matrix.
-- Unweighted: BFS gives shortest paths.
-- Non-negative weights: Dijkstra, O((V + E) log V).
-- Negative weights: Bellman-Ford.
 
 ## Follow-up questions
 

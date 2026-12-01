@@ -11,7 +11,22 @@ related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-
 
 ## Short answer
 
-**Hybrid search** runs **full-text** and **vector** search in parallel and merges the results. Full-text nails **codes, numbers, proper names**; vectors catch **synonyms** and paraphrases; each misses exactly where the other is strong. The scores are **on different scales**, so merge by **rank** with **RRF**: `score = Σ 1 / (k + rank)`, usually `k = 60`.
+**Hybrid search** runs **full-text** and **vector** search in parallel and merges the results, because each misses exactly where the other is strong. The scores **aren't on the same scale**, so you merge by **rank** with **RRF**.
+
+```mermaid
+flowchart TD
+  Q["Query"] --> F["Full-text: codes, names"]
+  Q --> V["Vector: synonyms"]
+  F -->|"rank"| R["RRF: Σ 1/(k + rank)"]
+  V -->|"rank"| R
+  R --> T["Top 10 results"]
+```
+
+**3 points to say:**
+
+1. **Full-text** nails **codes, numbers, proper names**; **vector** catches **synonyms** and different phrasings.
+2. BM25 and cosine are **on different scales**, so adding scores is wrong: use **RRF** `score = Σ 1 / (k + rank)`, usually **`k = 60`**.
+3. Fetch **wide** from each branch, **filter permissions in both branches**, and prove it with **recall@k, MRR**.
 
 ## 1. Where does each branch miss?
 
@@ -35,13 +50,6 @@ related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-
 - **Filter permissions in both branches**.
 - Elasticsearch has an **`rrf`** retriever with `rank_constant` defaulting to 60; in PostgreSQL write two CTEs and `SUM(1.0 / (60 + r))`.
 - Measure **recall@k** and **MRR** on real queries before and after.
-
-## Summary
-
-- Full-text for codes and names; vectors for synonyms.
-- Scores on different scales: merge by rank with RRF.
-- `k = 60`, fetch wide per branch, filter permissions in both.
-- Prove it with recall@k and MRR.
 
 ## Follow-up questions
 

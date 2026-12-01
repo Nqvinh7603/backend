@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, why-index-not-used-sargable-query, tab
 
 ## Short answer
 
-**Choose by the operator** your query uses. **B-tree** is the default for `=`, ranges and sorting. **GIN** is for values containing many elements (JSONB, arrays, full-text, trigrams). **GiST** is for spatial data, time ranges and exclusion constraints. **BRIN** is for huge tables naturally ordered by storage position (logs, time series).
+**Choose by the operator** the query uses: **B-tree** is the default for `=`, ranges and sorting; **GIN** for values holding many elements; **GiST** for spatial data and time ranges; **BRIN** for huge tables with a natural physical order.
+
+```mermaid
+flowchart TD
+  Q["Which operator<br/>does the query use?"] -->|"=, range, ORDER BY"| B["B-tree"]
+  Q -->|"JSONB, arrays, full-text"| G["GIN"]
+  Q -->|"overlapping ranges, spatial"| S["GiST"]
+  Q -->|"huge logs, time series"| R["BRIN"]
+```
+
+**3 points to say:**
+
+1. **B-tree** is the default for `=`, ranges, sorting; a hash index is rarely worth it.
+2. **GIN** for JSONB, arrays, full-text, trigram (fast reads, slow writes); **GiST** for ranges, spatial data and **exclusion constraints**.
+3. **BRIN** is tiny and fits only append-only tables with a **natural order** in physical storage.
 
 ## 1. What is each type good for?
 
@@ -45,14 +59,6 @@ ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ## 4. When does BRIN break down?
 
 BRIN only stores min/max per block range. **Updates or out-of-order inserts** destroy physical correlation, each range covers almost the whole value span, and the index becomes useless. Then go back to B-tree or partitioning.
-
-## Summary
-
-- B-tree by default; hash is rarely worth it.
-- GIN for JSONB, arrays, full-text, trigrams; fast reads, slow writes.
-- GiST for ranges, spatial data and exclusion constraints.
-- BRIN is tiny, for ordered append-only tables.
-- Pick the index by the query's operator.
 
 ## Follow-up questions
 

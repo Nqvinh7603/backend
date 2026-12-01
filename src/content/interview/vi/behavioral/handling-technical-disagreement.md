@@ -11,7 +11,23 @@ related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadl
 
 ## Trả lời ngắn
 
-Hỏi **lý do của người kia** trước, rồi tách **khẩu vị** khỏi **nguyên tắc**. Khẩu vị thì để tác giả quyết. Chạm nguyên tắc (đúng đắn, bảo mật, chi phí vận hành) thì đưa về **tiêu chí và dữ liệu**, nói trực tiếp, và nếu vẫn bế tắc thì nhờ người có quyền quyết. Đã chốt thì **disagree and commit**.
+Hỏi **lý do của người kia** trước, rồi tách **khẩu vị** khỏi **nguyên tắc**: khẩu vị thì để tác giả quyết; chạm nguyên tắc (đúng đắn, bảo mật, chi phí vận hành) thì đưa về **tiêu chí và dữ liệu**, bế tắc thì nhờ người có quyền quyết. Đã chốt thì **disagree and commit**.
+
+```mermaid
+flowchart TD
+  B["Bất đồng thiết kế"] --> W["Hỏi lý do của họ"]
+  W --> K{"Chỉ là khẩu vị?"}
+  K -->|"Có"| A["Để tác giả quyết"]
+  K -->|"Không"| D["Tiêu chí, dữ liệu, nói trực tiếp"]
+  D -->|"vẫn bế tắc"| E["Người có quyền quyết"]
+  E --> C["Disagree and commit"]
+```
+
+**3 ý phải nói:**
+
+1. **Hỏi lý do trước**; tách **khẩu vị** khỏi **nguyên tắc** (đúng đắn, bảo mật, chi phí vận hành).
+2. Đưa về **tiêu chí, dữ liệu, trade-off viết ra**; sau **2–3 lượt comment** thì gọi điện; quyết định lớn ghi **ADR**.
+3. **Disagree and commit**: phản đối rõ trước khi chốt, làm hết sức sau khi chốt, có dữ liệu mới thì mở lại.
 
 ## 1. Tình huống mẫu (STAR)
 
@@ -36,13 +52,6 @@ Hỏi **lý do của người kia** trước, rồi tách **khẩu vị** khỏi
 ## 4. Câu nói mẫu
 
 > "Mình nghĩ cách này có rủi ro X khi tải cao. Mình có thể sai, bạn đã cân nhắc trường hợp đó chưa? Nếu chưa chắc, mình thử đo nhanh nửa ngày rồi quyết nhé?"
-
-## Tóm tắt
-
-- Hỏi lý do trước; tách khẩu vị khỏi nguyên tắc.
-- Đưa về tiêu chí, dữ liệu, trade-off viết ra.
-- 2–3 lượt comment thì chuyển sang nói chuyện; bế tắc thì leo thang.
-- Disagree and commit: phản đối công khai trước, làm hết sức sau.
 
 ## Câu hỏi nối tiếp
 

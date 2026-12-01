@@ -11,7 +11,23 @@ related: [mentoring-story-star, giving-critical-feedback-engineer]
 
 ## Short answer
 
-The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment on **day one**, a small PR in production in **week one**, a dedicated **buddy** to ask, and a **30-60-90 day** plan. Measure onboarding by **time to first PR** and autonomy, not by documents read.
+The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment on **day one**, a small PR in production in **week one**, a dedicated **buddy**, and a **30-60-90 day** plan.
+
+```mermaid
+flowchart TD
+  N["Newcomer joins"] --> B["Fixed buddy, daily 1:1"]
+  B --> E["One-command setup"]
+  E -->|"over 1 day is a team bug"| F["Fix the setup script"]
+  E --> T["Pre-picked small ticket"]
+  T --> P["PR reaches production"]
+  P --> M["Measure: days to first PR"]
+```
+
+**3 points to say:**
+
+1. **App running on day 1**, **a PR in production in week 1**; setup taking over a day is the team's bug.
+2. **A fixed buddy** (not the manager), frequent 1:1s in week one, a **30-60-90 day** plan with clear goals.
+3. Measure by **time to first PR** and autonomy, not by how many documents they read.
 
 ## 1. What's the plan by milestone?
 
@@ -34,13 +50,6 @@ If setup takes more than a day, that's **a team bug** to fix.
 ## 3. Sample story (short STAR)
 
 > "When the team took on two new people, setup took three days. I rewrote the bootstrap script with Docker Compose and pre-picked five 'good first issue' tickets. Both had PRs in production on day three, and later onboardings needed only half a day of setup."
-
-## Summary
-
-- App running on day 1, a PR in production in week 1.
-- A dedicated buddy, frequent 1:1s in the first week.
-- A 30-60-90 day plan with clear goals.
-- Measure by time to first PR and autonomy.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyz
 
 ## Short answer
 
-An **inverted index** maps **each term to the list of documents containing it** (with positions and frequencies), like **the index at the back of a book**: finding a word is a term lookup, not a scan of every document. A **`text`** field goes through an analyzer and is split into tokens for **full-text search** (`match`). A **`keyword`** field keeps the whole string for **exact filtering** (`term`), sorting and aggregations.
+An **inverted index** maps **each term to the list of documents** containing it, like a book's index. **`text`** goes through an analyzer for **full-text search**; **`keyword`** keeps the string as-is for **exact filtering**, sorting and aggregations.
+
+```mermaid
+flowchart TD
+  S["Máy Lạnh Mini"] -->|"text: analyzer"| T["máy · lạnh · mini"]
+  T --> M["match: full-text"]
+  S -->|"keyword: as-is"| K["Máy Lạnh Mini"]
+  K --> F["term, sort, aggregate"]
+```
+
+**3 points to say:**
+
+1. **Inverted index**: term → list of documents; finding a word is a term lookup, not a scan of every document.
+2. **`text`** is analyzed for `match`; **`keyword`** is the raw string for `term`, sort, aggregate; the analyzer must be **the same at index and search time**.
+3. Vietnamese: **folding** strips accents + an **accented sub-field** that gets boosted.
 
 ## 1. What makes up an analyzer?
 
@@ -45,14 +59,6 @@ The analyzer runs **at both index and search time**; they must match, or queries
 | Multi-field | Both needed | `name` as `text`, `name.raw` as `keyword` |
 
 Sorting and aggregations use **doc values** (column-wise storage per document), not the inverted index; `text` has no doc values, so it can't be sorted.
-
-## Summary
-
-- Inverted index: term → list of documents.
-- `text`: analyzed, full-text search.
-- `keyword`: whole string, exact filters, sort, aggregations.
-- Same analyzer at index and search time.
-- Vietnamese: folding + a boosted accented sub-field.
 
 ## Follow-up questions
 

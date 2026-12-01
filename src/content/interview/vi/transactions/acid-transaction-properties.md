@@ -11,7 +11,21 @@ related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql]
 
 ## Trả lời ngắn
 
-**ACID** là bốn tính chất của transaction: **Atomicity** (tất cả hoặc không gì cả), **Consistency** (từ trạng thái hợp lệ sang trạng thái hợp lệ), **Isolation** (transaction đồng thời không thấy trạng thái dở dang của nhau), **Durability** (đã commit thì không mất dù sập máy). Atomicity dựa vào **undo log**, durability dựa vào **write-ahead log** (redo log ở InnoDB, WAL ở PostgreSQL).
+**ACID** là bốn tính chất của transaction: **Atomicity** (tất cả hoặc không), **Consistency** (hợp lệ sang hợp lệ), **Isolation** (không thấy trạng thái dở dang của nhau), **Durability** (commit rồi thì không mất). Atomicity dựa vào **undo log**, durability dựa vào **write-ahead log**.
+
+```mermaid
+flowchart TD
+  U["UPDATE trong transaction"] --> L["Undo: giá trị cũ<br/>InnoDB"]
+  U --> R["Redo/WAL: thay đổi mới"]
+  R -->|"COMMIT: fsync log"| D["Đã bền<br/>trang bẩn ghi sau"]
+  L -->|"ROLLBACK hoặc crash"| A["Huỷ thay đổi chưa commit"]
+```
+
+**3 ý phải nói:**
+
+1. **A**: tất cả hoặc không; **C**: giữ ràng buộc; **I**: không thấy dở dang; **D**: đã commit là bền.
+2. **Durability nhờ WAL**: log xuống đĩa trước dữ liệu, commit chỉ cần `fsync` log tuần tự; crash thì **phát lại redo**.
+3. **Atomicity** nhờ **undo log** (InnoDB) hoặc đánh dấu aborted (PostgreSQL); **Consistency** là trách nhiệm chung của DB và ứng dụng.
 
 ## 1. Bốn chữ nghĩa là gì?
 
@@ -38,13 +52,6 @@ Trước khi trang dữ liệu đã sửa được ghi xuống file, **bản ghi
 2. Dùng **undo** để huỷ transaction chưa commit.
 
 PostgreSQL không có undo log: phiên bản cũ nằm ngay trong bảng, transaction chưa commit chỉ bị đánh dấu aborted.
-
-## Tóm tắt
-
-- A: tất cả hoặc không; C: giữ ràng buộc; I: không thấy dở dang; D: commit là bền.
-- Durability nhờ WAL: log xuống đĩa trước dữ liệu.
-- Atomicity nhờ undo (InnoDB) hoặc đánh dấu aborted (PostgreSQL).
-- Consistency là trách nhiệm chung của DB và ứng dụng.
 
 ## Câu hỏi nối tiếp
 

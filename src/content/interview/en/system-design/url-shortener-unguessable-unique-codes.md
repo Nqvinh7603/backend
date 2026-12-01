@@ -11,7 +11,21 @@ related: [design-url-shortener]
 
 ## Short answer
 
-Keep a **sequential counter** for uniqueness, but pass the number through a **keyed permutation** on a fixed domain (e.g. a **42-bit Feistel network**) before Base62: a permutation is a bijection, so codes stay unique but look random. One code per URL: a `url_by_hash` table with a **conditional insert** keyed on the SHA-256 of the normalised URL. If the range allocator (ZooKeeper) dies, little happens, because each instance still holds **a range of numbers in RAM**.
+Keep a **sequential counter** for uniqueness, but run each number through a **keyed permutation** over a fixed domain (for example a **Feistel network**) before Base62: it is a bijection, so codes stay unique yet look random. One code per URL comes from a **conditional insert** keyed by the hash of the normalized URL.
+
+```mermaid
+flowchart TD
+  N["Counter: n"] -->|"unique"| F["Feistel over fixed domain,<br/>secret key"]
+  F -->|"bijection, looks random"| B["Base62: 7 characters"]
+  U["Normalized URL"] -->|"SHA-256"| H["Conditional insert<br/>url_by_hash"]
+  H -->|"loser"| R["Read existing code"]
+```
+
+**3 points to say:**
+
+1. Split two properties: **unique** (the counter) and **unguessable** (the permutation); the permutation domain must fit the **code space** (7 Base62 characters ≈ 3.5 × 10¹²), no mapping table needed.
+2. One code per URL: a `url_by_hash` table with a **conditional insert** on the SHA-256 of the normalized URL; never "read then write".
+3. ZooKeeper down barely matters: each instance holds a **number range in RAM** (~1 million numbers, over 2 hours of use) and requests a new one at 20% left.
 
 ## 1. Why are sequential codes dangerous, and how does a permutation fix it?
 
@@ -37,13 +51,6 @@ SELECT code FROM url_by_hash WHERE url_hash = ?;  -- the loser reads the existin
 - Each instance holds a range of **1 million numbers**; at 116 writes/s system-wide, a range lasts **over 2 hours**.
 - Only instances that just started or just ran out can't get a new range.
 - Reduce the risk: **request a new range at 20% remaining**, a 3–5 node ZooKeeper ensemble, or a counter table with `UPDATE ... RETURNING`.
-
-## Summary
-
-- Separate two properties: **unique** (counter) and **unguessable** (permutation).
-- 42-bit Feistel: a bijection that fits 7 Base62 characters.
-- One code per URL: conditional insert on the normalised URL's hash.
-- Ranges held in RAM ride out a ZooKeeper outage.
 
 ## Follow-up questions
 

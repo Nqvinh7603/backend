@@ -11,7 +11,22 @@ related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressu
 
 ## Trả lời ngắn
 
-Người phỏng vấn muốn thấy bạn **không im lặng ôm việc** và cũng **không hỏi ngay khi chưa thử**. Khung gọn: **làm rõ yêu cầu** (kết quả mong đợi, tiêu chí xong) → **tìm hiểu có giới hạn thời gian** (spike: tài liệu chính thức, code tương tự trong repo, một bản thử nhỏ) → **đề xuất cách làm** cho người có kinh nghiệm duyệt → **chia nhỏ và báo tiến độ sớm**, nhất là khi ước lượng thay đổi.
+Người phỏng vấn muốn thấy bạn **không im lặng ôm việc** và cũng **không hỏi ngay khi chưa thử**: **làm rõ "xong" là gì** → **spike có timebox** → **đề xuất cách làm** cho người có kinh nghiệm duyệt → **chia nhỏ, báo tiến độ sớm**.
+
+```mermaid
+flowchart TD
+  D["Làm rõ xong là gì"] --> S["Spike có timebox"]
+  S --> P["Bản thử nhỏ chạy được"]
+  P --> R["Đề xuất, xin review"]
+  R --> C["Chia nhỏ, báo tiến độ"]
+  C -->|"lệch quá 30%"| B["Báo ngay, cắt phạm vi"]
+```
+
+**3 ý phải nói:**
+
+1. **Làm rõ "xong"** trước khi tìm công nghệ: viết tiêu chí chấp nhận Given / When / Then, gửi lại xác nhận.
+2. **Spike có timebox** (nửa ngày đến một ngày): code tương tự trong repo trước, tài liệu chính thức sau, có **bản thử chạy được**.
+3. Kẹt 30–60 phút thì **hỏi kèm cái đã thử**; quyết định khó đảo ngược thì **xin review trước khi code**.
 
 ## 1. Bắt đầu từ đâu?
 
@@ -36,13 +51,6 @@ Người phỏng vấn muốn thấy bạn **không im lặng ôm việc** và c
 ## 4. Câu trả lời mẫu
 
 > "Mình được giao tích hợp ký số hợp đồng điện tử, chưa từng làm. Ngày đầu mình hỏi rõ PM luồng nghiệp vụ và viết 5 tiêu chí chấp nhận gửi lại xác nhận. Mình dành một ngày spike: đọc tài liệu API của nhà cung cấp, viết một test gọi sandbox ký thử được một file PDF. Từ đó mình thấy chỗ khó là callback bất đồng bộ, nên viết đề xuất một trang về bảng trạng thái và xử lý callback trùng để tech lead duyệt. Mình chia thành 4 PR nhỏ, báo tiến độ mỗi ngày ở standup. Tính năng xong sau 8 ngày, so với ước lượng 7 ngày sau spike."
-
-## Tóm tắt
-
-- Làm rõ "xong" là gì trước khi tìm công nghệ.
-- Spike có timebox, có bản thử chạy được.
-- Hỏi kèm cái đã thử; quyết định khó đảo ngược thì xin review trước.
-- Chia nhỏ, báo sớm khi ước lượng đổi.
 
 ## Câu hỏi nối tiếp
 

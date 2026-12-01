@@ -11,7 +11,21 @@ related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]
 
 ## Short answer
 
-**Not absolutely.** If the master dies before replicating the lock key, the promoted replica **has no lock** and a second process gets it. If the lock holder hits a **GC pause longer than the TTL**, the lock expires, someone else takes it, and the old process wakes up and **still writes**. **Redlock** reduces the failover risk (lock a majority of N independent nodes) but doesn't stop pauses. For correctness, use a **fencing token**: the target resource **rejects operations carrying an older token**.
+**Not absolutely.** A failover can **lose the lock key**, and a GC pause longer than the TTL lets two processes both believe they hold the lock. **Redlock** reduces the failover risk but can't stop pauses; for correctness use a **fencing token**: the resource **rejects older tokens**.
+
+```mermaid
+flowchart TD
+  Q{"Is duplicate work wrong?"} -->|"no, just costly"| R["A Redis lock is enough"]
+  Q -->|"yes"| D{"Resource lives in the DB?"}
+  D -->|"yes"| DB["FOR UPDATE, version column"]
+  D -->|"no"| F["Fencing token,<br/>ZooKeeper or etcd"]
+```
+
+**3 points to say:**
+
+1. A Redis lock can be lost: **the master dies before replicating**, or a process **pauses longer than the TTL** and still writes when it wakes up.
+2. **Fencing token**: every lock grant carries an **increasing number**, and storage accepts a write only when `fence < :token`.
+3. If the resource is in the DB, use **the DB's lock**; classify the lock as **"efficiency"** or **"correctness"** before choosing.
 
 ## 1. How does a fencing token work?
 
@@ -42,14 +56,6 @@ A Redis lock doesn't produce a safely monotonic token across failovers, so many 
 When the protected resource **lives in that DB**: `SELECT ... FOR UPDATE`, optimistic locking with a `version` column, or advisory locks (`pg_advisory_xact_lock`). Lock and data share **one transaction**, so there's no gap like with an external lock.
 
 A Redis lock suits **avoiding duplicate expensive work** (a cron running on one instance), where an occasional duplicate doesn't break business rules.
-
-## Summary
-
-- A Redis lock can be lost on failover or a pause.
-- Redlock lowers the failover risk, not the pause risk.
-- Fencing token: storage rejects old tokens.
-- Resources in a DB: use the DB's locks.
-- Classify the lock as "efficiency" or "correctness" before choosing.
 
 ## Follow-up questions
 

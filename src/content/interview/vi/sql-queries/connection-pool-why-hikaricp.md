@@ -11,7 +11,21 @@ related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing]
 
 ## Trả lời ngắn
 
-Mở một connection DB **đắt** (TCP, TLS, xác thực, PostgreSQL còn tạo một process). Mượn connection có sẵn từ **pool** gần như miễn phí. Pool còn là **chốt giới hạn** số connection, để khi tải tăng thì ứng dụng xếp hàng thay vì làm sập database.
+Mở một connection DB **đắt** (TCP, TLS, xác thực, PostgreSQL còn tạo một process); mượn connection có sẵn từ **pool** gần như miễn phí. Pool còn là **chốt giới hạn** số connection: tải tăng thì ứng dụng xếp hàng thay vì làm sập database.
+
+```mermaid
+flowchart TD
+  T["Thread cần DB"] -->|"mượn"| P["Pool HikariCP"]
+  P -->|"còn rảnh"| C["Connection có sẵn"]
+  P -->|"hết"| W["Xếp hàng tới<br/>connectionTimeout"]
+  C -->|"trả lại"| P
+```
+
+**3 ý phải nói:**
+
+1. Mở connection **đắt**, mượn từ pool gần như miễn phí; pool **giới hạn số connection** để bảo vệ DB (back-pressure).
+2. **`maxLifetime` ngắn hơn mọi timeout** trên đường đi; **`keepaliveTime` < `maxLifetime`** giữ connection rảnh còn sống.
+3. **`connectionTimeout` ngắn** để fail fast thay vì treo thread.
 
 ## 1. Mở mới tốn bao nhiêu?
 
@@ -42,14 +56,6 @@ spring.datasource.hikari:
 ## 4. Vì sao pool cũng là back-pressure?
 
 Pool có giới hạn nên khi DB chậm, request **chờ ở pool** chứ không dồn thêm connection vào DB. `connectionTimeout` ngắn (vài trăm ms tới vài giây) giúp **fail fast** thay vì treo thread 30 giây.
-
-## Tóm tắt
-
-- Mở connection đắt; mượn từ pool gần như miễn phí.
-- Pool giới hạn số connection, bảo vệ DB.
-- `maxLifetime` ngắn hơn mọi timeout trên đường đi.
-- `keepaliveTime` < `maxLifetime` giữ connection rảnh sống.
-- `connectionTimeout` ngắn để fail fast.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [synchronized-how-it-works, java-cas-atomic-classes, volatile-happens-b
 
 ## Short answer
 
-A **race condition** is when **the result depends on how threads interleave** while accessing shared data that at least one of them writes. **`count++` is three steps: read, add, write**, so two threads can both read 5 and both write 6. Fix it with `synchronized`/locks, **`AtomicInteger.incrementAndGet()` / `LongAdder`**, or by not sharing state.
+A **race condition** is when **the result depends on how threads interleave** while accessing shared data that at least one of them writes. **`count++` is three steps: read, add, write**, so two threads can both read 5 and both write 6.
+
+```mermaid
+flowchart TD
+  M["count = 5"] --> A["Thread 1 reads 5"]
+  M --> B["Thread 2 reads 5"]
+  A -->|"add 1, write"| R["count = 6<br/>one increment lost"]
+  B -->|"add 1, write"| R
+```
+
+**3 points to say:**
+
+1. A race = **the result depends on interleaving**; two common shapes: **read-modify-write** (`count++`) and **check-then-act**.
+2. In one JVM: **`AtomicInteger`**, **`LongAdder`** under high contention, **`synchronized`/a lock** for several variables; combining two Atomic calls **still races**.
+3. **Multiple instances**: an in-JVM lock is useless, make it atomic in the **DB** (a condition in the `UPDATE`, a unique constraint) or Redis.
 
 ## 1. What are the two common forms?
 
@@ -49,13 +63,6 @@ For a `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` or `compute`.
 | Several variables under one invariant | `synchronized`/`ReentrantLock` |
 | A shared map | `ConcurrentHashMap.merge`/`compute` |
 | Multiple instances | constraints in the DB or Redis |
-
-## Summary
-
-- A race = the result depends on interleaving.
-- `count++` isn't atomic.
-- Check-then-act across two calls still races, even with atomics.
-- Multiple instances: atomicity in the DB (conditions in `UPDATE`, unique constraints).
 
 ## Follow-up questions
 

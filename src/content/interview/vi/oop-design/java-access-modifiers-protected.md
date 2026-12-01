@@ -11,7 +11,20 @@ related: [oop-four-pillars-java, java-class-object-constructor]
 
 ## Trả lời ngắn
 
-Từ hẹp đến rộng: **`private`** (chỉ trong class), **package-private/default** (cùng package), **`protected`** (cùng package + lớp con ở package khác), **`public`** (mọi nơi). Điểm hay bị hỏi: lớp con ở package khác chỉ truy cập được member `protected` **qua tham chiếu kiểu của chính nó** (hoặc lớp con của nó), **không qua biến kiểu lớp cha**.
+Từ hẹp đến rộng: **`private`**, **package-private** (cùng package), **`protected`** (cùng package + lớp con ở package khác), **`public`**. Bẫy hay hỏi: lớp con khác package chỉ truy cập member `protected` **qua tham chiếu kiểu của chính nó**, không qua biến kiểu lớp cha.
+
+```mermaid
+flowchart TD
+  B["Lớp con khác package<br/>dùng member protected"] --> Q["Qua tham chiếu kiểu gì?"]
+  Q -->|"kiểu chính nó, this"| OK["Được"]
+  Q -->|"kiểu lớp cha"| NO["Lỗi compile"]
+```
+
+**3 ý phải nói:**
+
+1. Hẹp đến rộng: **`private`** < **default** (cùng package) < **`protected`** < **`public`**.
+2. **`protected` = cùng package + lớp con ở package khác**, nhưng chỉ **qua tham chiếu kiểu của chính lớp con** (hoặc lớp con của nó).
+3. Thực tế: field **`private`**; dùng **package-private** làm ranh giới module.
 
 ## 1. Bốn modifier cho truy cập từ đâu?
 
@@ -50,13 +63,6 @@ public class Dog extends a.Animal {
 
 - **Override không được thu hẹp** quyền truy cập (`public` không thành `protected`).
 - **Top-level class** chỉ có `public` hoặc package-private.
-
-## Tóm tắt
-
-- `private` < default < `protected` < `public`.
-- `protected` = cùng package + lớp con khác package.
-- Lớp con khác package chỉ truy cập qua tham chiếu kiểu của chính nó.
-- Field `private`; ranh giới module bằng package-private.
 
 ## Câu hỏi nối tiếp
 

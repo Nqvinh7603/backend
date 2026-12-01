@@ -11,7 +11,20 @@ related: [kubernetes-readiness-liveness-probes, micrometer-metrics-cardinality-a
 
 ## Trả lời ngắn
 
-**Actuator** thêm các endpoint vận hành: `health`, `info`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`… Mặc định qua HTTP chỉ mở **`health`**. Trên production: **chỉ expose cái cần**, đặt trên **port quản trị riêng** không ra internet, và **bắt xác thực** cho endpoint nhạy cảm.
+**Actuator** thêm endpoint vận hành (`health`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`…); mặc định qua HTTP chỉ mở **`health`**. Trên production: **expose tối thiểu**, **port quản trị riêng**, **có xác thực**.
+
+```mermaid
+flowchart TD
+  U["Internet"] -->|"port ứng dụng"| P["API nghiệp vụ"]
+  N["Mạng nội bộ"] -->|"port quản trị riêng"| H["health, prometheus"]
+  N -->|"phải xác thực"| S["loggers, env, heapdump"]
+```
+
+**3 ý phải nói:**
+
+1. Actuator là endpoint vận hành; mặc định qua HTTP **chỉ có `health`**.
+2. **`heapdump`, `env`, `loggers`** là nhạy cảm: lộ secret hoặc cho đổi hành vi app.
+3. Expose tối thiểu, port riêng không ra internet, có xác thực; **`show-details: when-authorized`** để không lộ tên DB, host.
 
 ## 1. Endpoint nào hay dùng?
 
@@ -49,13 +62,6 @@ http.securityMatcher(EndpointRequest.toAnyEndpoint())
 ```
 
 Trên Kubernetes, Prometheus scrape qua port quản trị bên trong cluster; ingress chỉ route port ứng dụng.
-
-## Tóm tắt
-
-- Actuator: endpoint vận hành, mặc định HTTP chỉ có `health`.
-- `heapdump`, `env`, `loggers` là nhạy cảm.
-- Expose tối thiểu, port riêng, có xác thực.
-- `show-details: when-authorized` để không lộ tên DB, host.
 
 ## Câu hỏi nối tiếp
 

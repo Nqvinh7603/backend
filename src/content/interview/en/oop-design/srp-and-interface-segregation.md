@@ -11,7 +11,21 @@ related: [solid-principles-overview, code-complexity-and-dry]
 
 ## Short answer
 
-Per Robert Martin, **a "responsibility" is a reason to change**, tied to **one actor** (a group that requests changes): accounting, operations, marketing. A class violates SRP when **changes from several different actors all have to edit it**. **ISP** takes the client's view: **don't force clients to depend on methods they don't use**. SRP splits classes by **source of change**; ISP splits interfaces by **caller needs**.
+**A responsibility is a reason to change**, tied to **one actor** (accounting, HR, the DBA); a class breaks SRP when **several actors all need to change it**. **ISP**: **don't force a client to depend on methods it doesn't use**.
+
+```mermaid
+flowchart TD
+  K["Accounting"] -->|"calculatePay"| E["Employee"]
+  N["HR"] -->|"reportHours"| E
+  D["DBA"] -->|"save"| E
+  E -->|"split by actor"| S["Three separate classes"]
+```
+
+**3 points to say:**
+
+1. **Responsibility = reason to change = one actor**; share a helper between two actors and a change for one breaks the other.
+2. Warning signs: **git history** changing for many reasons, low cohesion, many dependencies, vague names.
+3. **SRP splits classes by source of change**; **ISP splits interfaces by what callers need**.
 
 ## 1. What does a multi-actor class look like?
 
@@ -50,13 +64,6 @@ A class can satisfy SRP and still **expose too large an interface** (a 40-method
 | Viewpoint | the class author | the caller |
 | Splits by | source of change (actor) | client needs |
 | Unit | class/module | interface |
-
-## Summary
-
-- Responsibility = a reason to change = one actor.
-- Signs: git history, low cohesion, many dependencies, vague names.
-- ISP: small interfaces tailored to clients.
-- SRP splits classes; ISP splits interfaces.
 
 ## Follow-up questions
 

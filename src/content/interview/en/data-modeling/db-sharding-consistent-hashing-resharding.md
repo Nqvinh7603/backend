@@ -11,7 +11,20 @@ related: [shard-key-selection-cross-shard-queries, partition-vs-sharding]
 
 ## Short answer
 
-With `hash % N`, **changing N moves most keys**: 8 → 12 moves about 2/3 of the data. The practical approach for databases: **pre-split into many logical shards** (say 1,024), keep a **logical → machine map**, and move whole logical shards. **Consistent hashing** places nodes and keys on a ring: adding a node moves only about **1/(N+1)** of the keys.
+With `hash % N`, **changing N moves most keys**. The practical fix: **pre-split into many logical shards** and move whole blocks; **consistent hashing** moves only about **1/(N+1)** of keys when adding a node.
+
+```mermaid
+flowchart TD
+  K["key"] -->|"hash % 1024"| L["Logical shard"]
+  L -->|"mapping"| M["Physical machine"]
+  M -->|"add machine"| X["Move whole<br/>logical shards"]
+```
+
+**3 points to say:**
+
+1. **`hash % N`**: adding a machine relocates most keys (8 → 12 moves about **2/3** of the data).
+2. Pre-split into many **logical shards** (e.g. 1,024), keep a **logical → machine map**, move whole blocks.
+3. **Consistent hashing** moves only ~1/(N+1) of keys; **virtual nodes** even out load and spread the spillover when a node dies.
 
 ## 1. Why is `hash % N` hard to scale?
 
@@ -51,13 +64,6 @@ Each physical node becomes **many points** on the ring:
 - **Stronger nodes** get more vnodes (weighting).
 
 The cost: a routing table of N × v points; streaming and repair touch many machines. Cassandra used to default to 256 tokens per node; since 4.0 it's 16, with a better token allocation algorithm.
-
-## Summary
-
-- `hash % N` moves most keys when machines are added.
-- Pre-split into many logical shards, move them whole.
-- Consistent hashing: adding a node moves ~1/(N+1) of keys.
-- Virtual nodes even out load and spread a dead node's share.
 
 ## Follow-up questions
 

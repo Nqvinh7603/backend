@@ -11,7 +11,20 @@ related: [ci-cd-pipeline-stages-spring-boot]
 
 ## Trả lời ngắn
 
-Secret **không bao giờ nằm trong code hay image**. Pipeline: lưu **theo environment** (GitHub Environments có người duyệt), quyền tối thiểu cho từng job, dùng **OIDC** để lấy credential cloud ngắn hạn thay vì key dài hạn. Kubernetes: Secret **chỉ là base64**, nên cần mã hoá etcd, RBAC chặt, và tốt hơn là **đồng bộ từ secret manager** (Vault, AWS Secrets Manager) qua External Secrets Operator. Lỡ push secret: **thu hồi và xoay vòng ngay**, rồi mới dọn lịch sử.
+Secret **không bao giờ nằm trong code hay image**. Pipeline dùng **OIDC** lấy credential cloud **sống vài phút** thay key dài hạn; Kubernetes Secret **chỉ là base64**, nên nguồn sự thật nên là **secret manager** đồng bộ vào cluster.
+
+```mermaid
+flowchart TD
+  CI["Job CI"] -->|"OIDC token"| CL["Cloud: credential vài phút"]
+  SM["Vault / Secrets Manager"] -->|"External Secrets"| KS["K8s Secret<br/>bật mã hoá etcd, RBAC"]
+  KS -->|"mount dạng file"| P["Pod"]
+```
+
+**3 ý phải nói:**
+
+1. CI: **OIDC** thay key dài hạn, **pin action theo SHA**, `permissions` tối thiểu, **không secret cho PR fork**.
+2. K8s Secret là **base64, không phải mã hoá**: bật encryption at rest, RBAC chặt, **mount file**, nguồn từ **secret manager**.
+3. Lỡ push secret: **thu hồi và xoay vòng ngay**, kiểm log truy cập, rồi mới dọn lịch sử Git.
 
 ## 1. Bảo vệ secret trong pipeline thế nào?
 
@@ -38,13 +51,6 @@ Secret **không bao giờ nằm trong code hay image**. Pipeline: lưu **theo en
 2. Kiểm **log truy cập** xem key đã bị dùng chưa.
 3. Xoá khỏi lịch sử bằng `git filter-repo` hoặc BFG, force push, mọi người clone lại; fork, cache, PR cũ vẫn có thể giữ bản sao, nên **bước 1 mới quan trọng**.
 4. Phòng ngừa: **secret scanning + push protection**, pre-commit `gitleaks`.
-
-## Tóm tắt
-
-- Không secret trong code/image; OIDC thay key dài hạn.
-- Pin action theo SHA, quyền tối thiểu, không secret cho PR fork.
-- K8s Secret là base64: mã hoá etcd, RBAC, mount file, secret manager.
-- Lộ secret: xoay vòng trước, dọn lịch sử sau.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Short answer
 
-**`groupingBy(classifier)`** splits elements into a **`Map<K, List<T>>`** by the key the classifier returns, like SQL `GROUP BY`. The second argument is a **downstream collector** that decides what each group becomes: a count, a sum, a max, a list of names… **`partitioningBy(predicate)`** is the special case with **exactly two groups, `true`/`false`**.
+**`groupingBy(classifier)`** splits elements into a **`Map<K, List<T>>`**, like SQL `GROUP BY`; the second argument is a **downstream collector** that decides what each group becomes. **`partitioningBy(predicate)`** always yields **two groups, `true`/`false`**.
+
+```mermaid
+flowchart TD
+  O["orders.stream()"] -->|"groupingBy(status)"| G["status → List of Order"]
+  G -->|"downstream counting()"| C["status → Long"]
+  G -->|"downstream mapping(...)"| S["status → Set of names"]
+  O -->|"partitioningBy(isPaid)"| P["always keys true, false"]
+```
+
+**3 points to say:**
+
+1. **`groupingBy`** = in-memory `GROUP BY`, giving a **`Map<K, List<T>>`**; the default is `HashMap`, so pass `TreeMap::new` / `LinkedHashMap::new` for key order.
+2. The **downstream collector** decides what each group becomes: `counting()`, `summingLong()`, `mapping(f, toSet())`, `maxBy(...)`.
+3. **`partitioningBy`** always has **both keys `true`/`false`**; to keep keys of empty groups, use **`filtering`** inside instead of a `filter` before.
 
 ## 1. Basic grouping and downstream collectors?
 
@@ -60,13 +74,6 @@ parts.get(false);   // never null
 
 - **`filter(...)` before `groupingBy`**: a group that loses all its elements **loses its key**.
 - **`groupingBy(k, filtering(p, toList()))`**: **keeps the key** with an empty list. Good for reports that must list every status.
-
-## Summary
-
-- `groupingBy` = an in-memory `GROUP BY`, producing `Map<K, List<T>>`.
-- The downstream collector decides what each group becomes.
-- Need key order: pass `TreeMap::new` / `LinkedHashMap::new`.
-- `partitioningBy` always has both `true`/`false` keys.
 
 ## Follow-up questions
 

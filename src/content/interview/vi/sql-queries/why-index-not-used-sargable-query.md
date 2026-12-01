@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, composite-index-leftmost-prefix, plann
 
 ## Trả lời ngắn
 
-Có hai nhóm lý do. Hoặc index **không dùng được** (hàm hay phép tính bọc cột, ép kiểu ngầm, `LIKE '%abc'`, sai thứ tự cột composite). Hoặc planner **chọn không dùng** vì điều kiện trả quá nhiều dòng, bảng quá nhỏ, hay thống kê sai. **Seq Scan không xấu** khi đọc phần lớn bảng.
+Có hai nhóm lý do: index **không dùng được** (hàm bọc cột, ép kiểu ngầm, `LIKE '%abc'`, sai thứ tự cột composite), hoặc planner **chọn không dùng** (trả quá nhiều dòng, bảng nhỏ, thống kê sai). **Seq Scan không xấu** khi đọc phần lớn bảng.
+
+```mermaid
+flowchart TD
+  Q["Index không được dùng"] --> C["Không dùng được"]
+  Q --> P["Planner chọn bỏ"]
+  C --> C1["Hàm bọc cột, ép kiểu,<br/>LIKE '%abc', sai thứ tự"]
+  P --> P1["Quá nhiều dòng, bảng nhỏ,<br/>thống kê sai"]
+```
+
+**3 ý phải nói:**
+
+1. **Không bọc hàm hay phép tính quanh cột** trong `WHERE`; **kiểu tham số phải khớp kiểu cột**.
+2. Buộc phải dùng hàm: **expression index**; trường hợp đặc biệt có partial index, trigram.
+3. **Seq Scan đúng** khi đọc phần lớn bảng; so `rows` ước lượng và thực tế bằng `EXPLAIN ANALYZE`.
 
 ## 1. "Sargable" là gì?
 
@@ -48,14 +62,6 @@ PostgreSQL: `LIKE 'abc%'` dùng B-tree **chỉ khi** collation là `C` hoặc in
 - Cần mọi cột của nhiều dòng.
 
 Sai khi `rows` ước lượng **lệch xa thực tế**: chạy `ANALYZE`, xem lại thống kê.
-
-## Tóm tắt
-
-- Không bọc hàm hay phép tính quanh cột trong `WHERE`.
-- Kiểu tham số phải khớp kiểu cột.
-- Expression index, partial index, trigram cho trường hợp đặc biệt.
-- Seq Scan đúng khi đọc phần lớn bảng.
-- So `rows` ước lượng và thực tế bằng `EXPLAIN ANALYZE`.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## Short answer
 
-**A timeout means "unknown"**: the other side may already have created the transaction. Only resend if you have an **idempotency key** (same key, the other side returns the original result); without one, **query the status** by your own reference, mark it **`UNKNOWN`**, and let reconciliation settle it. On your side: if everything is in one DB, claim the key **in the same transaction**; with an external call, use **two phases, IN_PROGRESS → COMPLETED**.
+**A timeout means "unknown"**: the other side may already have created the transaction. Only resend with an **idempotency key**; without one, **query the status** by your own reference, mark it **`UNKNOWN`** and let **reconciliation** settle it.
+
+```mermaid
+flowchart TD
+  T["External call times out"] --> K["Have an idempotency key?"]
+  K -->|"yes"| R["Resend with same key"]
+  K -->|"no"| Q["Query status by reference"]
+  Q -->|"still unclear"| U["UNKNOWN, await reconciliation"]
+```
+
+**3 points to say:**
+
+1. **A timeout is "unknown"**, not a failure; resending without a key is how you **charge the customer twice**.
+2. When the work lives in **one DB**: claim the key, change the data and store the response **in the same transaction**.
+3. With an external call: **two phases IN_PROGRESS → COMPLETED**, no transaction held while waiting on HTTP; a stuck key frees when its **lease expires**, a different body is caught by the **fingerprint**.
 
 ## 1. When everything lives in one DB?
 
@@ -40,13 +54,6 @@ Never hold a transaction open while waiting on HTTP. You must handle:
 - A user saw "room already booked" right after booking successfully.
 - The retry reran the whole flow and found the nights BOOKED **by its own first attempt**.
 - Fix: unique `(user_id, request_id)`, **claim before locking availability**, and the repeat returns the original booking.
-
-## Summary
-
-- A timeout is "unknown", not "failed".
-- Resend only with a key; otherwise query status and reconcile.
-- One DB: claim the key in the same transaction.
-- External calls: two phases with a lease and a fingerprint.
 
 ## Follow-up questions
 

@@ -11,7 +11,19 @@ related: [sql-top-n-per-group, sql-second-highest-salary]
 
 ## Short answer
 
-`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a "window" of related rows but **keeps every row**. That lets you show order details next to the customer's total, rankings, and running totals.
+`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a "window" of related rows but **keeps every row**, so you can show order details next to the customer's total, rankings and running totals.
+
+```mermaid
+flowchart TD
+  R["Order rows"] -->|"GROUP BY customer"| G["1 row per customer<br/>details lost"]
+  R -->|"OVER PARTITION BY customer"| W["Every row kept<br/>+ total, rank, running sum"]
+```
+
+**3 points to say:**
+
+1. **`GROUP BY` collapses rows**; a **window function keeps them**.
+2. Window = **`PARTITION BY` + `ORDER BY` + frame**; `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
+3. Running totals look odd because the default frame is `RANGE`: spell out **`ROWS`** and add a **tiebreaker column**.
 
 ## 1. One query using several window functions?
 
@@ -49,13 +61,6 @@ Two transactions on the same day **both get the whole day's total** instead of i
 
 - **`LAG` / `LEAD`**: compare with the previous/next row.
 - **`FIRST_VALUE`**, **`NTILE`**, **`PERCENT_RANK`**.
-
-## Summary
-
-- `GROUP BY` collapses rows; window functions keep them.
-- Window = `PARTITION BY` + `ORDER BY` + frame.
-- `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
-- Running totals: use `ROWS` and a tiebreaker.
 
 ## Follow-up questions
 

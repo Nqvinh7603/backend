@@ -11,7 +11,20 @@ related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-i
 
 ## Trả lời ngắn
 
-**Sealed interface** giới hạn chính xác class nào được implement nó (`permits`), tạo **một tập kiểu đóng** mà compiler biết hết. Kết hợp **record** và **pattern matching cho `switch`**, ta có **sum type** (kiểu "một trong các biến thể"): mỗi biến thể mang dữ liệu riêng, và **quên xử lý một biến thể là lỗi biên dịch**.
+**Sealed interface** giới hạn chính xác class nào được implement nó (`permits`), tạo **một tập kiểu đóng**. Kết hợp **record** và **pattern matching cho `switch`**, ta có **sum type**: **quên xử lý một biến thể là lỗi biên dịch**.
+
+```mermaid
+flowchart TD
+  S["sealed PaymentResult"] -->|"permits"| R["Approved, Declined,<br/>Pending, GatewayError"]
+  R --> W["switch pattern<br/>không cần default"]
+  S -->|"thêm Refunded"| X["switch thiếu case<br/>lỗi biên dịch"]
+```
+
+**3 ý phải nói:**
+
+1. **Sealed** + `permits` tạo **tập kiểu đóng** compiler biết hết; class con phải `final`, `sealed` hoặc `non-sealed`.
+2. Sealed + **record** + **switch pattern** = **sum type**: mỗi biến thể mang dữ liệu riêng, exhaustive không cần `default`, **thiếu case là lỗi biên dịch**.
+3. Case cụ thể (có **`when` guard**) đặt trước case tổng quát; **`case null`** phải viết rõ, nếu không vẫn ném `NullPointerException`.
 
 ## 1. Mô hình hoá kết quả thế nào?
 
@@ -48,13 +61,6 @@ Khi nào chọn sealed thay vì enum thì xem câu [Sealed interface hay enum](/
 - **`case null`** phải viết tường minh, nếu không vẫn ném `NullPointerException`.
 - **Record pattern lồng nhau** và `var` trong pattern; unnamed pattern `_` chính thức từ Java 22.
 - **Class con** của sealed phải là `final`, `sealed` hoặc `non-sealed`, nằm cùng module (hoặc cùng package).
-
-## Tóm tắt
-
-- Sealed = tập kiểu đóng, compiler biết hết.
-- Sealed + record + switch = sum type, kiểm tra đủ lúc biên dịch.
-- Case cụ thể trước case tổng quát; `case null` phải viết rõ.
-- Thêm biến thể: compiler chỉ mọi chỗ cần sửa.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,20 @@ related: [java-stack-vs-heap-memory, java-immutable-class-design]
 
 ## Trả lời ngắn
 
-Java **luôn truyền tham trị** (pass-by-value). Với primitive, thứ được copy là con số; với object, thứ được copy là **tham chiếu** (địa chỉ). Vì vậy method **sửa được nội dung object**, nhưng **gán tham số sang object khác thì biến của caller không đổi**.
+Java **luôn truyền tham trị** (pass-by-value). Với object, thứ được copy là **tham chiếu**, nên method **sửa được nội dung object**, nhưng **gán tham số sang object khác thì biến của caller không đổi**.
+
+```mermaid
+flowchart TD
+  N["names: ô nhớ của caller"] -->|"cùng địa chỉ"| H["ArrayList trên heap"]
+  P["list: ô nhớ của method"] -->|"cùng địa chỉ"| H
+  P -->|"list = new ArrayList"| X["ArrayList mới<br/>caller không thấy"]
+```
+
+**3 ý phải nói:**
+
+1. Java **chỉ có pass-by-value**; với object, giá trị được copy là **tham chiếu** (địa chỉ).
+2. **Sửa nội dung** object qua tham số thì caller thấy; **gán lại tham số** thì caller không thấy.
+3. Vì vậy **không viết được `swap(a, b)`** như `int&` của C++; câu gọn: "pass-by-value, và với object thì value là reference".
 
 ## 1. Ví dụ nào chứng minh?
 
@@ -45,13 +58,6 @@ int k = 1; inc(k); // k vẫn 1
 
 - **Parameter** (tham số): biến khai báo trong chữ ký method, `int n`.
 - **Argument** (đối số): giá trị thật truyền vào khi gọi, `inc(k)`.
-
-## Tóm tắt
-
-- Java chỉ có pass-by-value.
-- Với object, giá trị được copy là tham chiếu.
-- Sửa nội dung object: caller thấy. Gán lại tham số: caller không thấy.
-- Không viết được `swap` hoán đổi biến của caller.
 
 ## Câu hỏi nối tiếp
 

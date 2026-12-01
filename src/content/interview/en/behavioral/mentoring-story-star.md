@@ -11,7 +11,21 @@ related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-
 
 ## Short answer
 
-Tell it as **STAR** with **a measurable result**: what that person could do on their own that they couldn't before, and how long it took. Mentoring works when they need **fewer review rounds**, handle new kinds of work alone, start helping others, and the team depends less on one person. Also prepare **a story where it didn't work** and how you adjusted.
+Tell it with **STAR** and a **measurable result**: what the person could do on their own that they couldn't before, and how long it took. Mentoring works when they need **fewer review rounds**, handle new work alone and start **helping others**.
+
+```mermaid
+flowchart TD
+  S["Junior: 4–5 review rounds"] --> P["Pair twice a week"]
+  P --> G["Gradually harder tasks"]
+  G --> D["Short design note first"]
+  D --> R["3 months: 1–2 rounds"]
+```
+
+**3 points to say:**
+
+1. **STAR with measurable results**: time to independence, **number of review rounds**, repeated mistakes.
+2. **Increase task difficulty gradually**, give feedback at the **design step** instead of waiting for the PR.
+3. Also prepare **a story that didn't work**: noticing your approach didn't fit, **changing it**, not hiding the problem.
 
 ## 1. A success story (sample)
 
@@ -32,13 +46,6 @@ The key point: **you noticed your approach didn't fit, changed it, and didn't hi
 - **Review rounds**, repeated mistakes.
 - They **propose solutions themselves** and ask better questions.
 - **Direct feedback** from the mentee in 1:1s.
-
-## Summary
-
-- STAR with measurable results, not generalities.
-- Increase difficulty step by step; give feedback at the design stage.
-- Have a failure story and how you adjusted.
-- Measure by autonomy, review rounds, and whether they help others.
 
 ## Follow-up questions
 

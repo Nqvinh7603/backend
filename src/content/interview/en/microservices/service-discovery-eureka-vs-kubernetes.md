@@ -11,7 +11,21 @@ related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh,
 
 ## Short answer
 
-**Service discovery** lets a service find the addresses of another service's **live** instances, since IPs change constantly with scaling and restarts. **Client-side** (Eureka, Consul): the caller downloads the registry and **picks an instance itself**. **Server-side** (Kubernetes Service, a load balancer): call a **fixed name** and the infrastructure picks. On Kubernetes you usually **don't need Eureka** anymore.
+**Service discovery** lets a service find the **live** instances of another service while IPs keep changing. **Client-side** (Eureka, Consul): the caller downloads the registry and **picks an instance itself**; **server-side** (Kubernetes Service): call a **stable name** and the infrastructure picks; on Kubernetes you usually **don't need Eureka**.
+
+```mermaid
+flowchart TD
+  C["Caller"] -->|"client-side"| E["Eureka: download registry"]
+  E -->|"picks an instance"| I["Live instance"]
+  C -->|"server-side"| K["Kubernetes Service, stable name"]
+  K -->|"infrastructure picks pod"| I
+```
+
+**3 points to say:**
+
+1. Discovery finds **live instances** as IPs change: **client-side** (Eureka, the caller picks) or **server-side** (Kubernetes Service, load balancer).
+2. **Eureka** is an AP registry: heartbeat every **30 seconds**, **90-second** lease; the registry always lags, so **resilience lives in the caller**.
+3. On Kubernetes use **Service + DNS + readiness probes** and **drop Eureka**; Eureka/Consul still help when mixing VMs and the cluster.
 
 ## 1. How does Eureka work?
 
@@ -36,13 +50,6 @@ Without `@LoadBalanced`, `order-service` is resolved by DNS like a normal hostna
 ## 3. And on Kubernetes?
 
 **Service + DNS** already do discovery and load balancing, and readiness probes remove failing pods almost instantly, so adding Eureka only creates two registries that can drift. Eureka/Consul still help when **mixing VMs and clusters** during a migration. The path from DNS name to pod is in [Service discovery in Kubernetes](/en/interview/devops/kubernetes-service-discovery-dns/).
-
-## Summary
-
-- Discovery: finding live instances when IPs keep changing.
-- Eureka: an AP registry, 30s heartbeats, 90s leases, client-side choice.
-- Registries always lag: resilience belongs in the caller.
-- On Kubernetes, use Services + readiness and drop Eureka.
 
 ## Follow-up questions
 

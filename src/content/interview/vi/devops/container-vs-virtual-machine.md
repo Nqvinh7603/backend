@@ -11,7 +11,21 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 ## Trả lời ngắn
 
-**Máy ảo** giả lập cả phần cứng, chạy **kernel riêng** trên hypervisor; **container** chỉ là **process trên host**, **dùng chung kernel**, cô lập bằng **namespace** và giới hạn tài nguyên bằng **cgroup**. Vì vậy container khởi động trong vài trăm mili giây, image vài chục tới vài trăm MB, nhưng **cô lập yếu hơn** máy ảo.
+**Máy ảo** chạy **kernel riêng** trên hypervisor; **container** chỉ là **process trên host**, **dùng chung kernel**, cô lập bằng **namespace** và giới hạn bằng **cgroup**. Nhẹ và khởi động nhanh hơn nhiều, nhưng **cô lập yếu hơn**.
+
+```mermaid
+flowchart TD
+  H["Phần cứng"] --> HV["Hypervisor"]
+  HV --> VM["VM: kernel riêng + app"]
+  H --> K["Kernel host dùng chung"]
+  K --> C1["Container = process<br/>namespace + cgroup"]
+```
+
+**3 ý phải nói:**
+
+1. **VM**: kernel riêng, cô lập mạnh, nặng (GB, khởi động chục giây); **container**: MB, khởi động mili giây tới giây.
+2. Lỗ hổng kernel ảnh hưởng **mọi container** trên host; thực tế container chạy **trên VM**, cần mạnh hơn thì dùng sandbox.
+3. JVM vượt **memory limit** của cgroup thì bị **OOM kill, exit 137** (128 + SIGKILL).
 
 ## 1. Container được tạo từ cơ chế nào?
 
@@ -38,13 +52,6 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 - JVM phải **nhận biết cgroup**: từ Java 10, `UseContainerSupport` bật mặc định, heap tính theo **limit của container**, không theo RAM host.
 - **PID 1 phải nhận tín hiệu**: chạy qua shell thì SIGTERM có thể không tới JVM.
-
-## Tóm tắt
-
-- VM: kernel riêng, cô lập mạnh, nặng.
-- Container: process dùng chung kernel, namespace + cgroup, nhẹ.
-- Vượt memory limit → OOM kill, exit 137.
-- Thực tế: container chạy trên VM; cần mạnh hơn thì sandbox.
 
 ## Câu hỏi nối tiếp
 

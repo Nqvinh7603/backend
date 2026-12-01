@@ -11,7 +11,22 @@ related: [equals-hashcode-contract, java-string-immutability-string-pool, java-w
 
 ## Trả lời ngắn
 
-`==` hỏi "**cùng một object không**" (với primitive thì so giá trị). `equals` hỏi "**nội dung có bằng nhau không**", theo cách class tự định nghĩa. Chuỗi so bằng `equals`, mảng so bằng `Arrays.equals`, enum so bằng `==`.
+`==` hỏi "**cùng một object không**" (với primitive thì so giá trị). `equals` hỏi "**nội dung có bằng nhau không**", theo cách class tự định nghĩa. Chuỗi so bằng `equals`, mảng bằng `Arrays.equals`, enum bằng `==`.
+
+```mermaid
+flowchart TD
+  A["So hai giá trị"] --> B["Primitive hoặc enum?"]
+  B -->|"có"| C["Dùng =="]
+  B -->|"không"| D["Là mảng?"]
+  D -->|"có"| E["Arrays.equals<br/>hoặc deepEquals"]
+  D -->|"không"| F["equals<br/>hoặc Objects.equals"]
+```
+
+**3 ý phải nói:**
+
+1. **`==`**: primitive so giá trị, reference so **identity**; **`equals`** so nội dung khi class override, bản mặc định của `Object` vẫn là `==`.
+2. String dùng **`equals`** (hoặc `Objects.equals` khi có thể `null`); mảng dùng **`Arrays.equals`/`deepEquals`**.
+3. Enum dùng **`==`**: một instance mỗi hằng, an toàn `null`, compiler kiểm kiểu; `"hi" == "hi"` đúng chỉ nhờ **string pool**.
 
 ## 1. `==` so cái gì?
 
@@ -69,14 +84,6 @@ Các **literal** giống nhau dùng chung một object trong **string pool**, n�
 String s = readFromRequest();    // "hi"
 s == "hi";                       // false (object mới lúc runtime)
 ```
-
-## Tóm tắt
-
-- `==`: primitive so giá trị, reference so identity.
-- `equals`: so nội dung nếu class override; mặc định của `Object` vẫn là `==`.
-- String dùng `equals` (hoặc `Objects.equals` khi có thể `null`).
-- Mảng dùng `Arrays.equals` / `Arrays.deepEquals`.
-- Enum dùng `==`: đúng, an toàn `null`, được compiler kiểm kiểu.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,23 @@ related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]
 
 ## Trả lời ngắn
 
-**Không fan-out cho celebrity**: bài chỉ vào cache "bài gần đây của tác giả"; follower mở feed thì feed service **kéo bài của celebrity** mình theo dõi và **trộn với inbox tính sẵn**. Đường đọc dưới 100 ms: inbox từ Redis, bài celebrity từ cache, trộn k-way lấy 20 id, **hydrate song song bằng `MGET`**, lọc unfollow/chặn, không chạm DB chính.
+**Không fan-out cho celebrity**: bài chỉ vào cache "bài gần đây của tác giả"; mở feed thì feed service **kéo bài celebrity** mình theo dõi và **trộn với inbox tính sẵn**, toàn bộ từ cache, dưới 100 ms.
+
+```mermaid
+flowchart TD
+  R["Mở feed"] --> I["Inbox tính sẵn<br/>Redis"]
+  R --> C["Bài celebrity<br/>từ cache"]
+  I --> M["Trộn k-way,<br/>cắt 20 id"]
+  C --> M
+  M --> H["Hydrate MGET song song"]
+  H --> F["Lọc unfollow, chặn"]
+```
+
+**3 ý phải nói:**
+
+1. **Hybrid**: push cho user thường, **pull cho celebrity**, trộn lúc đọc; chỉ fan-out cho **user đang hoạt động**.
+2. Đường đọc **p99 dưới 100 ms**: inbox Redis, bài celebrity từ cache, **`MGET` hydrate song song**, không chạm DB chính.
+3. Unfollow, xoá bài: **lọc lười lúc đọc**; counter like của bài viral **đếm theo lô**.
 
 ## 1. Vì sao không push cho celebrity?
 
@@ -46,13 +62,6 @@ SET active:{uid} 1 NX EX 86400   // heartbeat khi mở app
 ## 5. Counter like cho bài viral (50K like/s)?
 
 Ghi "ai đã like" để chống trùng, còn tổng số thì **gộp theo lô** vào Redis rồi flush xuống DB, xem câu [Thiết kế bộ đếm like/view cho hàng triệu QPS](/interview/caching-redis/redis-counters-at-scale/).
-
-## Tóm tắt
-
-- Hybrid: push cho user thường, pull cho celebrity, trộn lúc đọc.
-- Đường đọc toàn cache: inbox, bài celebrity, `MGET` hydrate.
-- Unfollow, xoá bài: lọc lười lúc đọc.
-- Chỉ fan-out cho user hoạt động; like đếm theo lô.
 
 ## Câu hỏi nối tiếp
 

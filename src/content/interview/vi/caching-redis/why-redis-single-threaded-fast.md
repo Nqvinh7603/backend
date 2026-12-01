@@ -11,7 +11,21 @@ related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis
 
 ## Trả lời ngắn
 
-Redis nhanh vì **dữ liệu nằm trong RAM**, **cấu trúc dữ liệu được tối ưu**, và **một event loop** dùng I/O multiplexing (epoll) phục vụ hàng nghìn kết nối mà **không tốn lock hay context switch**. Nút thắt thường là **mạng**, không phải CPU. Từ Redis 6, đọc/ghi socket có thể chạy trên nhiều I/O thread, nhưng **lệnh vẫn thực thi tuần tự trên một luồng chính**.
+Redis nhanh vì **dữ liệu nằm trong RAM**, **cấu trúc dữ liệu tối ưu**, và **một event loop** (epoll) phục vụ hàng nghìn kết nối **không tốn lock hay context switch**. Từ Redis 6, socket I/O có thể đa luồng, nhưng **lệnh vẫn chạy tuần tự trên một luồng chính**.
+
+```mermaid
+flowchart TD
+  C["Hàng nghìn kết nối"] --> IO["I/O threads, Redis 6+"]
+  IO --> E["Một luồng chạy lệnh"]
+  E --> RAM["Dữ liệu trong RAM"]
+  E -->|"việc nặng"| BG["Nền: lazy free, BGSAVE"]
+```
+
+**3 ý phải nói:**
+
+1. Chạy lệnh tốn **micro giây**, round-trip mạng 0,1–1 ms: **nút thắt là mạng**, một instance dễ đạt **100K+ ops/giây**.
+2. **Mỗi lệnh atomic**, nhưng chuỗi `GET` → tính ở app → `SET` thì **không**: dùng `DECR`, Lua hoặc `WATCH`/`MULTI`.
+3. **Một lệnh chậm chặn tất cả** (`KEYS *`, `DEL` big key): dùng `UNLINK`, lazy free.
 
 ## 1. Thời gian một request nằm ở đâu?
 
@@ -44,14 +58,6 @@ Sửa bằng lệnh atomic (`DECR`, `HINCRBY`), Lua script, hoặc `WATCH`/`MULT
 - **`UNLINK`, lazy free** (Redis 4+): giải phóng bộ nhớ ở background thread.
 - **`io-threads`** (Redis 6+) cho network I/O; Redis 8 viết lại cơ chế này, lệnh vẫn chạy trên một luồng.
 - **Persistence** (BGSAVE, AOF rewrite) chạy ở process con.
-
-## Tóm tắt
-
-- Nhanh nhờ RAM, cấu trúc dữ liệu tốt, event loop không lock.
-- Nút thắt thường là mạng.
-- Mỗi lệnh atomic; chuỗi lệnh thì không.
-- Lệnh chậm chặn mọi client.
-- "Đơn luồng" là ở tầng thực thi lệnh; vẫn có thread nền.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,24 @@ related: [jpa-entity-states-persist-merge, jpa-dirty-checking-flush-commit]
 
 ## Short answer
 
-The **persistence context** is the set of entities an `EntityManager` is managing, usually living exactly as long as **one transaction**. It acts as the **first-level cache**: within one context, two `find`s for the same id run one SELECT and return **the same object** (identity map). The **second-level cache** is shared across transactions, must be enabled separately and brings an invalidation problem.
+The **persistence context** is the set of entities one `EntityManager` manages, living for **one transaction**. It is the **first-level cache**: two `find` calls for the same id run one SELECT and return **the same object**. The **second-level cache** is shared across transactions and must be enabled separately.
+
+```mermaid
+sequenceDiagram
+  participant A as Code
+  participant P as Persistence context
+  participant D as DB
+  A->>P: find User 1
+  P->>D: SELECT
+  A->>P: find User 1 again
+  P-->>A: same object, no SELECT
+```
+
+**3 points to say:**
+
+1. The first-level cache is **always on** and gone when the **transaction ends**; only `find`/`getReference` by id hit it, **JPQL still runs SQL**.
+2. `EntityManager` is **not thread-safe**, but Spring injects a transaction-bound **proxy**, so it is safe in a singleton.
+3. The **second-level cache** is shared across the `SessionFactory`, needs configuration, and goes **stale** when something else writes.
 
 ## 1. What are the traits of the first-level cache?
 
@@ -44,13 +61,6 @@ Spring injects a **shared proxy**. On each call, the proxy finds the real `Entit
 | Risk | A bloated context | Stale data when other write paths exist |
 
 It fits data that is **read heavily and rarely changed** (catalogs, settings) and **written only through Hibernate**. If other services or plain SQL write the same tables, the cache goes stale; with several instances you need a distributed cache or accept a TTL.
-
-## Summary
-
-- Persistence context = first-level cache, living per transaction.
-- Same id in one context: same object, one SELECT.
-- The `EntityManager` goes through Spring's proxy, so it's safe in singletons.
-- The second-level cache is shared, opt-in and easily stale.
 
 ## Follow-up questions
 

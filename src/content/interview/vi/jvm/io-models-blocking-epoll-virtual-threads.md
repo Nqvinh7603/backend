@@ -11,7 +11,25 @@ related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits
 
 ## Trả lời ngắn
 
-**Blocking**: thread gọi `read` và ngủ tới khi có dữ liệu. **Non-blocking**: `read` trả về ngay (`EAGAIN`), phải hỏi lại. **Multiplexing**: một thread hỏi kernel "trong hàng nghìn fd, fd nào sẵn sàng?" (`select`/`poll`/`epoll`), nền của Java NIO, Netty, Tomcat NIO. **Async**: kernel làm xong cả việc chép dữ liệu rồi báo lại (`io_uring`, IOCP). **epoll scale tốt** vì đăng ký fd một lần và **chỉ trả về fd sẵn sàng**.
+**Blocking** ngủ trong `read`; **non-blocking** trả ngay (`EAGAIN`) để hỏi lại; **multiplexing** cho một thread chờ nhiều fd; **async** để kernel chép xong rồi báo. **epoll scale tốt** vì đăng ký fd một lần và **chỉ trả về fd sẵn sàng**.
+
+```mermaid
+sequenceDiagram
+  participant V as Virtual thread
+  participant J as JDK poller
+  participant K as Kernel epoll
+  V->>J: read socket, chưa có dữ liệu
+  J->>K: đăng ký fd một lần
+  Note over V: unmount, nhả carrier thread
+  K-->>J: chỉ trả fd sẵn sàng
+  J-->>V: mount lại, đọc tiếp
+```
+
+**3 ý phải nói:**
+
+1. Bốn mô hình: **blocking** ngủ, **non-blocking** hỏi lại, **multiplexing** (`select`/`poll`/`epoll`, nền của NIO, Netty) chờ nhiều fd, **async** (`io_uring`, IOCP) được báo khi xong.
+2. **epoll**: `epoll_ctl` **đăng ký một lần**, **chỉ trả fd sẵn sàng**; `select` duyệt mọi fd O(n), tối đa 1024.
+3. **Virtual thread** = code blocking chạy trên nền epoll; non-blocking không làm một request nhanh hơn, mà giúp **ít thread phục vụ nhiều kết nối**.
 
 ## 1. I/O là gì?
 
@@ -40,13 +58,6 @@ Trao đổi dữ liệu với **thiết bị ngoài** (đĩa, card mạng); đ�
 ## 4. Virtual thread viết code blocking mà vẫn chạy trên epoll?
 
 Java 21: virtual thread đọc socket chưa có dữ liệu thì JDK đăng ký fd với poller (epoll trên Linux) và **unmount** virtual thread khỏi carrier; epoll báo sẵn sàng thì nó được chạy tiếp. Code vẫn viết kiểu blocking, nhưng số carrier thread chỉ bằng số core. Chi tiết ở câu [Virtual thread giúp gì, không giúp gì](/interview/concurrency/java-virtual-threads/).
-
-## Tóm tắt
-
-- Blocking ngủ; non-blocking hỏi lại; multiplexing chờ nhiều fd; async được báo khi xong.
-- epoll: đăng ký một lần, chỉ trả fd sẵn sàng.
-- Virtual thread = code blocking trên nền epoll.
-- Non-blocking không làm một request nhanh hơn; nó giúp ít thread cho nhiều kết nối.
 
 ## Câu hỏi nối tiếp
 

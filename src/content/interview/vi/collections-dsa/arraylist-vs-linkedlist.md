@@ -11,7 +11,21 @@ related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, arra
 
 ## Trả lời ngắn
 
-**`ArrayList` dựa trên mảng liên tục**: `get(i)` O(1), thêm cuối O(1) khấu hao (amortized), chèn/xoá giữa O(n). **`LinkedList` là danh sách liên kết hai chiều**: `get(i)` O(n), chèn/xoá O(1) **chỉ khi đã đứng sẵn ở node đó**. Thực tế **gần như luôn chọn `ArrayList`**; cần hàng đợi hai đầu thì chọn **`ArrayDeque`**.
+**`ArrayList`** là **mảng liên tục** (`get(i)` O(1)), **`LinkedList`** là **node nối hai chiều** (`get(i)` O(n)). Thực tế **gần như luôn chọn `ArrayList`**; cần hàng đợi hai đầu thì **`ArrayDeque`**.
+
+```mermaid
+flowchart TD
+  N["Cần một danh sách"] --> Q{"Thêm/xoá<br/>ở hai đầu?"}
+  Q -->|"Có"| D["ArrayDeque"]
+  Q -->|"Không"| A["ArrayList"]
+  A --> W["Mảng liền nhau<br/>cache locality tốt"]
+```
+
+**3 ý phải nói:**
+
+1. **`ArrayList`**: `get(i)` **O(1)**, thêm cuối **O(1) khấu hao**, thân thiện **cache**.
+2. Chèn **O(1)** của **`LinkedList`** chỉ đúng khi đã đứng ở node; tìm tới vị trí vẫn **O(n)**, mỗi node lại tốn ~24–32 byte.
+3. Mặc định **`ArrayList`**; cần thêm/xoá ở hai đầu thì dùng **`ArrayDeque`**.
 
 ## 1. Vì sao `get(i)` khác nhau?
 
@@ -42,13 +56,6 @@ Mảng đầy thì cấp mảng mới **lớn gấp ~1,5 lần** (`old + (old >>
 - Xoá đầu nhiều lần, nhưng việc này **`ArrayDeque` làm tốt hơn**.
 
 Với n vài nghìn, chèn giữa `ArrayList` vẫn hay thắng: `arraycopy` trên vùng nhớ liền nhau nhanh hơn duyệt node rải rác.
-
-## Tóm tắt
-
-- `ArrayList`: mảng, truy cập O(1), thân thiện cache.
-- `LinkedList`: node, truy cập O(n), tốn bộ nhớ.
-- Chèn O(1) của `LinkedList` cần tìm vị trí trước, O(n).
-- Mặc định `ArrayList`; hàng đợi dùng `ArrayDeque`.
 
 ## Câu hỏi nối tiếp
 

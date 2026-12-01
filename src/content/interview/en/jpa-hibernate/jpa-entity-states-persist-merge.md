@@ -11,7 +11,21 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Short answer
 
-Four states: **transient** (just `new`ed), **managed** (tracked by the context), **detached** (was managed, but the context closed or it was `detach`ed/`clear`ed), **removed** (will be DELETEd at flush). **`persist`** makes **the object itself** managed. **`merge`** copies the object's state into **a different managed instance** and returns it; the object you passed stays detached.
+An entity has four states: **transient**, **managed**, **detached**, **removed**. **`persist`** makes **the object itself** managed; **`merge`** copies its data into **a different managed instance** and returns that, while the argument stays detached.
+
+```mermaid
+flowchart TD
+  T["transient<br/>just new"] -->|"persist"| M["managed<br/>tracked by context"]
+  M -->|"detach, clear, context closed"| D["detached"]
+  D -->|"merge returns a copy"| M
+  M -->|"remove"| R["removed<br/>DELETE on flush"]
+```
+
+**3 points to say:**
+
+1. After **`merge(o)`**, use the **returned value**; `o` is still detached.
+2. Spring Data **`save()`**: null id → `persist`, otherwise `merge`; an assigned id causes an **extra SELECT**, fix it with `Persistable` or `@Version`.
+3. **`getReferenceById`** returns a proxy to set a foreign key **without a SELECT**; `findById` selects immediately.
 
 ## 1. What do state transitions look like?
 
@@ -48,13 +62,6 @@ order.setCustomer(customerRepo.getReferenceById(id));   // no SELECT on customer
 ```
 
 Touching a proxy field for an id that doesn't exist throws `EntityNotFoundException`.
-
-## Summary
-
-- Four states: transient, managed, detached, removed.
-- `persist` makes the object itself managed; `merge` returns a new managed copy.
-- `save()` with assigned ids causes extra SELECTs: use `Persistable` or `@Version`.
-- `getReferenceById` sets foreign keys without a SELECT.
 
 ## Follow-up questions
 

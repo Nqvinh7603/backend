@@ -11,7 +11,20 @@ related: [optimistic-locking-version-column, jpa-lock-mode-types-pessimistic-wri
 
 ## Trả lời ngắn
 
-**Pessimistic locking** giả định xung đột sẽ xảy ra nên **khoá trước khi đọc** (`SELECT ... FOR UPDATE`), người khác phải chờ. **Optimistic locking** giả định xung đột hiếm: **không khoá**, chỉ kiểm tra lúc ghi bằng cột `version`; 0 dòng bị ảnh hưởng là xung đột, retry hoặc báo người dùng. Tranh chấp thấp, hoặc sửa qua nhiều request → **optimistic**; tranh chấp cao trên ít dòng nóng → **pessimistic**.
+**Pessimistic locking** giả định xung đột sẽ xảy ra nên **khoá trước khi đọc** (`SELECT ... FOR UPDATE`); **optimistic locking** giả định xung đột hiếm: **không khoá**, chỉ **kiểm `version` lúc ghi**. Chọn theo **mức tranh chấp**.
+
+```mermaid
+flowchart TD
+  Q{"Tranh chấp trên dòng?"} -->|"thấp, hoặc qua nhiều request"| O["Optimistic<br/>kiểm version khi ghi"]
+  Q -->|"cao, ít dòng nóng"| P["Pessimistic<br/>SELECT ... FOR UPDATE"]
+  Q -->|"bộ đếm nóng, flash sale"| U["UPDATE nguyên tử<br/>WHERE stock > 0"]
+```
+
+**3 ý phải nói:**
+
+1. **Pessimistic** khoá trước, người khác chờ; **optimistic** không khoá, **0 dòng là xung đột** thì retry hoặc báo người dùng.
+2. Form sửa qua nhiều request chỉ dùng được **optimistic** (không giữ khoá qua HTTP); flash sale 1.000 req/s vào một SKU thì optimistic có thể làm **90% request thất bại**.
+3. **`synchronized` không thay được**: chỉ khoá trong một JVM; **ranh giới đúng của tính đúng đắn là database**.
 
 ## 1. Hai cách khác nhau thế nào?
 
@@ -38,13 +51,6 @@ Hoặc pessimistic, hoặc xếp hàng.
 ## 3. Sao không dùng `synchronized`?
 
 Nó chỉ khoá **trong một JVM**. 3 instance là 3 khoá độc lập; còn job, admin tool, service khác cùng ghi. **Ranh giới đúng của tính đúng đắn là database.**
-
-## Tóm tắt
-
-- Pessimistic: khoá trước, người khác chờ.
-- Optimistic: không khoá, kiểm version khi ghi.
-- Tranh chấp thấp hoặc qua nhiều request: optimistic.
-- Bộ đếm nóng: UPDATE nguyên tử có điều kiện.
 
 ## Câu hỏi nối tiếp
 

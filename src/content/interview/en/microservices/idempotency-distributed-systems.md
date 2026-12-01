@@ -11,7 +11,21 @@ related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, w
 
 ## Short answer
 
-An **idempotent** operation yields **the same final state** whether it runs once or many times. Distributed systems need it because the sender **can't tell "request lost" from "response lost"**, so it must retry, and retries make every channel **at-least-once**. The surest tool is **a unique constraint in the DB**, not a check in code.
+An **idempotent** operation leaves the **same final state** whether it runs once or many times. A sender **can't tell "request lost" from "response lost"**, so it must retry, and retries make every channel **at-least-once**; the surest way to block duplicates is a **unique constraint in the DB**.
+
+```mermaid
+flowchart TD
+  S["Send request"] -->|"timeout"| Q["Request or response lost?"]
+  Q -->|"unknown, retry"| D["Receiver sees it twice"]
+  D --> U["UNIQUE blocks the second"]
+  U --> R["Return the old result"]
+```
+
+**3 points to say:**
+
+1. **Idempotent** = run many times, **same final state**; retries are mandatory, so every channel is really **at-least-once**.
+2. Use a **unique constraint** in the DB, catch the duplicate error and return the old result; **check-then-insert** has a race.
+3. A **distributed lock** only reduces contention, it **doesn't replace idempotency**: a retry after the lock is released runs again.
 
 ## 1. What delivery semantics exist?
 
@@ -43,13 +57,6 @@ if (!repo.existsByRequestId(id)) repo.save(order); // race: both requests see "n
 - **Conditional UPDATE** on state: `WHERE status = 'PENDING'`.
 - **Naturally idempotent** operations: `SET x = 5` instead of `x = x + 1`.
 - **Versions** (optimistic locking).
-
-## Summary
-
-- Idempotent: run many times, same result.
-- Retries are unavoidable, so every channel is effectively at-least-once.
-- A unique constraint in the DB, not check-then-insert.
-- Locks reduce contention; they don't replace idempotency.
 
 ## Follow-up questions
 

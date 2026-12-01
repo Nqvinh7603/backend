@@ -11,7 +11,21 @@ related: [primary-replica-replication-lag, database-failover-backup-pitr]
 
 ## Trả lời ngắn
 
-Dùng **`AbstractRoutingDataSource`** chọn primary/replica theo `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, bọc trong **`LazyConnectionDataSourceProxy`**, và đánh `@Transactional(readOnly = true)` cho phương thức chỉ đọc. **Read-your-writes** (đọc thấy cái mình vừa ghi): trả luôn dữ liệu vừa ghi, ghim user vào primary vài giây sau khi ghi, hoặc mang **LSN/GTID** theo request.
+Dùng **`AbstractRoutingDataSource`** chọn primary/replica theo transaction `readOnly`, bọc trong **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: trả luôn dữ liệu vừa ghi, **ghim primary** vài giây sau khi ghi, hoặc mang **LSN/GTID** theo request.
+
+```mermaid
+flowchart TD
+  T["@Transactional"] --> L["LazyConnectionDataSourceProxy"]
+  L --> R["AbstractRoutingDataSource"]
+  R -->|"readOnly = true"| RP["Replica"]
+  R -->|"ghi, hoặc vừa ghi"| P["Primary"]
+```
+
+**3 ý phải nói:**
+
+1. **`AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`**; thiếu proxy thì connection bị lấy trước khi biết readOnly, mọi thứ đi primary; replica dùng **user chỉ đọc**.
+2. Read-your-writes: **trả dữ liệu vừa ghi**, **ghim primary**, hoặc **LSN/GTID**; monotonic reads: một user một replica.
+3. Luồng cần độ tươi (**thanh toán, tồn kho**) đọc primary.
 
 ## 1. Định tuyến viết thế nào?
 
@@ -45,14 +59,6 @@ class RoutingDs extends AbstractRoutingDataSource {
 ## 4. "Thời gian chạy lùi" là gì?
 
 Lần đọc sau thấy dữ liệu **cũ hơn** lần trước, do đọc từ hai replica lag khác nhau. Chống bằng **monotonic reads**: gắn mỗi user vào một replica cố định.
-
-## Tóm tắt
-
-- `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`.
-- Replica dùng user chỉ đọc.
-- Read-your-writes: trả dữ liệu, ghim primary, hoặc LSN/GTID.
-- Monotonic reads: một user một replica.
-- Luồng cần độ tươi (thanh toán, tồn kho) đọc primary.
 
 ## Câu hỏi nối tiếp
 

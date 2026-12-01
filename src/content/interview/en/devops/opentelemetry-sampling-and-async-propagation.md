@@ -11,7 +11,22 @@ related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
 
 ## Short answer
 
-**Head sampling** decides at the start of a trace from the trace id: cheap and traces are always complete, but it can't know which traces will have errors. **Tail sampling** decides in the Collector **after seeing the whole trace**: it keeps errors and slow requests but costs memory and is stateful. Over Kafka, carry **`traceparent` in a header**; with an outbox, **store it in the row** so the relay can restore it. Control cost with sampling, low cardinality and TTLs.
+**Head sampling** decides at the first service, by trace id: cheap but **blind to which traces fail**. **Tail sampling** decides in the Collector **after seeing the whole trace**: it keeps errors and slow requests, but costs memory and holds state.
+
+```mermaid
+flowchart TD
+  S["First service"] -->|"head: sampled flag<br/>in traceparent"| D["Later services follow"]
+  D --> L["LB exporter by trace id"]
+  L --> C["Collector waits for spans<br/>decision_wait ~10 s"]
+  C -->|"error, slow"| K["Keep 100%"]
+  C -->|"the rest"| P["Keep a few %"]
+```
+
+**3 points to say:**
+
+1. Head is cheap but **blind to errors**; tail **always keeps error traces** but every span must reach **the same Collector**.
+2. Defaults: **Spring Boot keeps 10%**, the **Java agent keeps 100%**; downstream services must follow the **parent's decision** or traces break apart.
+3. Async: **Kafka** carries `traceparent` in a header, the **outbox stores `traceparent` in the row**, batch consumers use **span links**.
 
 ## 1. How do head and tail sampling differ?
 
@@ -43,13 +58,6 @@ related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
 - Services: CPU and heap for instrumentation, agent startup, the export queue.
 - Network and storage: **spans × requests**.
 - Control: disable instrumentation that creates noisy spans, template span names (`GET /orders/{id}`), low-cardinality attributes, backend TTLs, monitor dropped spans.
-
-## Summary
-
-- Head is cheap but blind to errors; tail keeps errors but costs memory.
-- Spring Boot defaults to 10%, the Java agent to 100%.
-- Kafka: headers; outbox: store `traceparent` in the row; batches: span links.
-- Always keep traces with errors.
 
 ## Follow-up questions
 

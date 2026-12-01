@@ -11,7 +11,21 @@ related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time
 
 ## Trả lời ngắn
 
-**Unix timestamp không phụ thuộc timezone**: nó là số giây (hoặc mili giây) tính từ `1970-01-01T00:00:00Z`, một **điểm tuyệt đối** trên trục thời gian. Timezone chỉ ảnh hưởng **cách hiển thị**. Dùng **`Instant`** cho "sự kiện xảy ra lúc nào" (createdAt, log, hết hạn token); dùng **`LocalDate`** cho ngày lịch không gắn zone (ngày sinh, ngày lễ, ngày check-in).
+**Unix timestamp không phụ thuộc timezone**: nó là số giây từ `1970-01-01T00:00:00Z`, một **điểm tuyệt đối**; timezone chỉ đổi **cách hiển thị**. Dùng **`Instant`** cho sự kiện, **`LocalDate`** cho ngày lịch không gắn zone.
+
+```mermaid
+flowchart TD
+  T["Unix timestamp 1695633652"] -->|"xem ở +07:00"| A["2023-09-25T16:20:52+07:00"]
+  T -->|"xem ở UTC"| B["2023-09-25T09:20:52Z"]
+  A -->|"toInstant()"| I["cùng một Instant"]
+  B --> I
+```
+
+**3 ý phải nói:**
+
+1. Unix timestamp là **số giây từ `1970-01-01T00:00:00Z`**, **điểm tuyệt đối** như nhau mọi nơi; timezone chỉ đổi **cách hiển thị**.
+2. **Sự kiện** (createdAt, log, hết hạn token): **`Instant`**; **ngày lịch** (ngày sinh, check-in): **`LocalDate`**, lưu bằng `timestamptz` thì ngày sinh có thể lùi một ngày.
+3. `OffsetDateTime.equals` **so cả offset**; so thời điểm dùng **`isEqual`** hoặc `Instant`; API dùng ISO-8601 có offset (`...Z`).
 
 ## 1. Hai chuỗi này có phải cùng thời điểm?
 
@@ -41,13 +55,6 @@ OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
 
 - **Ngày sinh lưu bằng `Instant`/`timestamptz`**: hiển thị ở timezone âm, ngày sinh lùi một ngày.
 - **Thời điểm thanh toán lưu bằng `LocalDateTime`**: mất thông tin, không biết là giờ ở đâu.
-
-## Tóm tắt
-
-- Unix timestamp tuyệt đối, như nhau ở mọi nơi.
-- Sự kiện: `Instant`. Ngày lịch: `LocalDate`.
-- `OffsetDateTime.equals` so cả offset; so thời điểm thì dùng `isEqual`/`Instant`.
-- API dùng ISO-8601 có offset (`...Z`).
 
 ## Câu hỏi nối tiếp
 

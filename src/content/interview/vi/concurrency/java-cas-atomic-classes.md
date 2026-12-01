@@ -11,7 +11,21 @@ related: [java-race-condition, volatile-happens-before, synchronized-vs-reentran
 
 ## Trả lời ngắn
 
-**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "giá trị hiện tại bằng giá trị tôi mong đợi thì ghi giá trị mới, không thì báo thất bại". `AtomicInteger`, `AtomicReference`... dựa trên **field `volatile` + CAS trong vòng lặp thử lại**, nên vừa có **visibility** của `volatile`, vừa có **read-modify-write nguyên tử** mà **không cần lock**.
+**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "bằng giá trị mong đợi thì ghi giá trị mới, không thì báo thất bại". Class `Atomic*` = **field `volatile` + vòng CAS thử lại**, nên có visibility lẫn **read-modify-write nguyên tử** mà **không cần lock**.
+
+```mermaid
+flowchart TD
+  R["Đọc giá trị hiện tại v"] --> N["Tính next = v + 1"]
+  N --> C{"CAS: vẫn bằng v?"}
+  C -->|"đúng"| W["Ghi next, xong"]
+  C -->|"sai, thread khác đã ghi"| R
+```
+
+**3 ý phải nói:**
+
+1. **`volatile`** chỉ cho visibility, **`count++` vẫn race**; `AtomicInteger.incrementAndGet()` thì nguyên tử.
+2. Lock-free không luôn nhanh hơn: **tranh chấp cao** thì CAS thử lại nhiều, bộ đếm nên dùng **`LongAdder`**.
+3. **ABA**: giá trị đổi A → B → A mà CAS không phát hiện; sửa bằng version (**`AtomicStampedReference`**).
 
 ## 1. `incrementAndGet` chạy thế nào bên trong?
 
@@ -50,14 +64,6 @@ Hàm truyền vào `updateAndGet` **phải không có side effect** vì có th�
 - **Nguy hiểm**: cấu trúc lock-free dùng con trỏ (stack, queue) khi node bị tái sử dụng.
 - **Xử lý**: `AtomicStampedReference` (kèm version), hoặc tạo object bất biến mới mỗi lần.
 - Trong Java, GC làm ABA hiếm hơn C/C++ vì node không bị giải phóng khi còn tham chiếu.
-
-## Tóm tắt
-
-- CAS = so rồi ghi, nguyên tử, ở mức CPU.
-- Atomic = `volatile` + vòng CAS.
-- `volatile` không làm `count++` an toàn; Atomic thì có.
-- Tranh chấp cao: `LongAdder`.
-- ABA: dùng version (`AtomicStampedReference`).
 
 ## Câu hỏi nối tiếp
 

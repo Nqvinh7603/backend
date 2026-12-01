@@ -11,7 +11,21 @@ related: [load-stress-soak-test-types, p99-latency-vs-average]
 
 ## Short answer
 
-Low CPU with flat throughput means requests are **waiting**, not computing. Check in order: is the **load generator** the bottleneck, then find **the resource whose queue is growing**: the DB connection pool, the HTTP client pool, the server thread pool, a lock, or a slow downstream service. **Little's law** narrows it fast: requests in flight = throughput × latency, compared against each pool size.
+Low CPU with flat throughput means requests are **waiting**, not computing. Rule out the **load generator** first, then use **Little's law** to find the **resource whose queue is growing**.
+
+```mermaid
+flowchart TD
+  S["800 req/s, CPU 40%"] --> G["Is the load generator the limit?"]
+  G -->|"no"| L["Little: concurrency =<br/>throughput × latency"]
+  L --> P["Compare with pool sizes"]
+  P --> Q["Where is a queue growing?"]
+```
+
+**3 points to say:**
+
+1. Low CPU, flat throughput: requests are **waiting**; **rule out the load generator** first.
+2. **Little's law**: concurrent requests = throughput × latency, **compared with each pool's size**.
+3. Look for queues: **DB connection pool**, HTTP client pool, server thread pool, locks, slow downstream services, throttling.
 
 ## 1. What do you rule out first?
 
@@ -34,13 +48,6 @@ Low CPU with flat throughput means requests are **waiting**, not computing. Chec
 - Grow a pool **only if the resource behind it has headroom**.
 - More effective: **hold resources for less time** (faster queries, no HTTP inside transactions), add timeouts, caching, or move I/O to virtual threads.
 - **Change one variable at a time**, then measure again.
-
-## Summary
-
-- Low CPU, flat throughput: requests are waiting.
-- Rule out the load generator first.
-- Little's law: concurrency = throughput × latency, compared with pools.
-- Find the queue: pools, locks, downstream, throttling.
 
 ## Follow-up questions
 

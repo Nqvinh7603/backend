@@ -11,7 +11,22 @@ related: [session-vs-jwt-authentication, spa-token-storage-cookie-flags, csrf-pr
 
 ## Short answer
 
-The three are **not the same kind of thing**, so you don't pick one of three. A **cookie** is the browser's **storage and transport mechanism**: the server asks it to store a string, and the browser **sends it back automatically** on every request to that domain. A **session** is **login state stored on the server**; the client only holds a random **session ID** (usually in a cookie). A **token** (such as a JWT) is a **self-contained, signed credential** the server can verify without looking up any state; it can travel in the `Authorization` header or also sit in a cookie.
+The three are **not the same kind of thing**: a **cookie** is the browser's **channel** that stores and auto-sends data, a **session** is login state **on the server**, a **token** (JWT) is a **signed, self-contained credential**. A cookie can carry a session ID or a token.
+
+```mermaid
+flowchart TD
+  C["Cookie: auto-sent channel"] -->|"carries"| S["Session ID"]
+  C -->|"or carries"| T["JWT token"]
+  H["Authorization header"] -->|"also carries"| T
+  S -->|"server looks up"| D["Session store<br/>RAM, Redis, DB"]
+  T -->|"server verifies"| V["Signature, no lookup"]
+```
+
+**3 points to say:**
+
+1. **A cookie is only a channel**; sessions usually travel in a cookie, tokens in a header or a cookie.
+2. **Sessions revoke instantly** (delete on the server); a **JWT** verifies without a lookup but is **hard to revoke** before it expires.
+3. Login cookie: **`HttpOnly; Secure; SameSite=Lax`**; cookies mean worrying about **CSRF**, while a token in `localStorage` leaks on **XSS**.
 
 ## 1. Which question does each one answer?
 
@@ -36,13 +51,6 @@ Cookie: SID=k3J9x...             → server looks up Redis: userId 42
 With a token, the client attaches it itself: `Authorization: Bearer eyJhbGciOi...`; the server verifies the signature and reads `sub` from the token.
 
 A login cookie should be `HttpOnly; Secure; SameSite=Lax`. For what each flag blocks, see [Where a SPA should store tokens, and which cookie flags to set](/en/interview/security/spa-token-storage-cookie-flags/).
-
-## Summary
-
-- A cookie is a channel; a session is server state; a token is a self-contained credential.
-- Sessions usually travel in cookies; tokens can travel in a header or a cookie.
-- Sessions revoke instantly; JWTs verify without a lookup but are hard to revoke.
-- Login cookie: `HttpOnly; Secure; SameSite=Lax`.
 
 ## Follow-up questions
 

@@ -11,7 +11,23 @@ related: [http-methods-get-post-put-delete, http-vs-https-tls-handshake]
 
 ## Short answer
 
-**CORS** (Cross-Origin Resource Sharing) is a **browser** mechanism letting a server relax the **same-origin policy**: JavaScript on origin A can only read a response from origin B if B returns a suitable `Access-Control-Allow-Origin` header. Postman, curl or backend services **aren't browsers**, so it doesn't apply: the request still reaches the server; the browser just stops JS from reading the result. So **CORS doesn't protect an API**.
+**CORS** is a **browser** rule: JS on origin A can read a response from origin B only when B returns a matching **`Access-Control-Allow-Origin`**. Postman, curl and backend services are not browsers, so nothing blocks them: **CORS does not protect your API**.
+
+```mermaid
+flowchart TD
+  J["JS on origin A"] --> B["browser"]
+  B -->|"preflight OPTIONS if needed"| S["server origin B"]
+  S -->|"Access-Control-Allow-Origin"| B
+  B -->|"header matches"| OK["JS can read"]
+  B -->|"no match"| X["JS read blocked"]
+  P["Postman / curl"] -->|"no CORS"| S
+```
+
+**3 points to say:**
+
+1. A simple request **still reaches the server**; the browser only **blocks JS from reading** the response. Real protection is **authentication and authorization**.
+2. For a non-"simple" request the browser first sends a **preflight `OPTIONS`**; if the preflight fails, the real request is **never sent**.
+3. With Spring Security, enable **`http.cors(...)`**; never use **`*` with credentials**.
 
 ## 1. What is an origin?
 
@@ -56,13 +72,6 @@ With Spring Security, turn on **`http.cors(...)`**; otherwise the authentication
 | `CorsConfigurationSource` + `http.cors(...)` | Spring Security | The way to go when Security is present |
 
 Move the origin list into **per-environment properties** (dev, staging, prod). For wildcard subdomains with credentials use `setAllowedOriginPatterns("https://*.example.com")`, not `*`.
-
-## Summary
-
-- CORS is a browser rule, not a server one.
-- Postman/curl are unaffected.
-- Non-simple requests get an `OPTIONS` preflight.
-- Spring Security: enable `http.cors(...)`; never `*` with credentials.
 
 ## Follow-up questions
 

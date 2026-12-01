@@ -11,7 +11,22 @@ related: [why-redis-single-threaded-fast, redis-queue-streams-vs-kafka, redis-co
 
 ## Short answer
 
-**Redis** is an **in-memory** key-value store with **built-in data structures**, commonly used for caches, sessions, counters, rate limits, locks, leaderboards and light queues. With the right type, an operation is **one O(1) or O(log N) command on the server**, instead of fetching a whole object into the app and writing it back.
+**Redis** is an **in-memory** key-value store with **built-in data structures**: caching, sessions, counters, rate limiting, locks, leaderboards, light queues. Pick the right type and each operation is **one O(1) or O(log N) command on the server**.
+
+```mermaid
+flowchart TD
+  Q{"What is the problem?"} -->|"cache, counter, lock"| S["String"]
+  Q -->|"edit single fields"| H["Hash"]
+  Q -->|"unique members"| ST["Set"]
+  Q -->|"ranking, delay queue"| Z["Sorted set"]
+  Q -->|"log with consumer groups"| X["Stream"]
+```
+
+**3 points to say:**
+
+1. Pick the type so the operation is **one atomic server-side command**, instead of reading the whole object into the app and writing it back.
+2. **Hash** for editing single fields, **JSON string** for reading and writing as a whole; small hashes are stored as a very compact **`listpack`**.
+3. **Sorted set** = **skiplist + hashtable**: `ZADD`/`ZRANK` in O(log N), a fit for leaderboards and delay queues.
 
 ## 1. Which type for what?
 
@@ -37,14 +52,6 @@ Small hashes (by default ≤ 128 fields, values ≤ 64 bytes) use the very compa
 - **Skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), top-K O(log N + K).
 - A skiplist was chosen over a balanced tree because it's **simple to implement and range scans come naturally**, with similar performance.
 - A leaderboard of **50 million players** still works on one ZSET (a few GB of RAM), or split by season/region.
-
-## Summary
-
-- Redis = in-memory key-value + atomic data structures.
-- Pick the type so each operation is one server-side command.
-- Hashes for per-field updates; JSON for whole-object reads.
-- Small hashes use listpack, very compact.
-- ZSET: a skiplist, good for leaderboards and delayed queues.
 
 ## Follow-up questions
 

@@ -11,7 +11,22 @@ related: [git-object-model-commit-branch, git-merge-vs-rebase, git-cherry-pick-u
 
 ## Short answer
 
-**`git revert`** creates **a new commit that undoes** another one, safe on shared branches. **`git reset`** moves the branch pointer back, i.e. **rewrites history**, so use it only for commits **not yet pushed**. `--amend` replaces the last commit with a new one. If you lose a commit by accident, **`git reflog`** almost always recovers it.
+**`git revert`** creates a **new commit that undoes** another, safe on shared branches. **`git reset`** moves the branch pointer back, **rewriting history**, so use it only on **unpushed** commits. If you lose a commit, **`git reflog`** almost always saves you.
+
+```mermaid
+flowchart TD
+  Q["Want to undo a commit"] --> P{"Pushed to a shared branch?"}
+  P -->|"yes"| V["git revert: inverse commit"]
+  P -->|"no, last commit only"| A["git commit --amend"]
+  P -->|"no, several commits"| R["git reset --soft/--mixed/--hard"]
+  R -->|"oops"| L["git reflog, reset back"]
+```
+
+**3 points to say:**
+
+1. **Revert** for shared history; **reset, amend** only for unpushed commits.
+2. **`--soft`** keeps index and files, **`--mixed`** (default) resets the index, **`--hard`** overwrites the working tree.
+3. **Reflog** recovers commits until they expire and gc runs, but **not uncommitted changes**.
 
 ## 1. How do the three reset modes differ?
 
@@ -43,12 +58,6 @@ git branch rescue a1b2c3d  # recreate a branch deleted by mistake
 
 - The reflog is **local only** and kept **90 days** by default (entries unreachable from the current branch: **30 days**).
 - Changes **never committed** and wiped by `reset --hard` **can't be recovered**.
-
-## Summary
-
-- Revert for shared history; reset and amend for unpushed commits.
-- soft keeps everything, mixed resets the index, hard overwrites the working tree.
-- Reflog rescues commits, not uncommitted changes.
 
 ## Follow-up questions
 

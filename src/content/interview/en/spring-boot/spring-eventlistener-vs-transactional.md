@@ -11,7 +11,20 @@ related: [observer-pattern-pitfalls, ddd-bounded-context-integration]
 
 ## Short answer
 
-**`@EventListener`** runs **as soon as the event is published**, synchronously, **inside the publisher's transaction**: a listener failure can roll back the whole operation, and the listener may react to data **that later gets rolled back**. **`@TransactionalEventListener`** (`AFTER_COMMIT` by default) **runs only once the transaction has committed**. Spring events fit reactions **within the same service that can be lost**; for reactions in other services or that **must be durable**, use **Kafka via an outbox**.
+**`@EventListener`** runs **as soon as the event is published, inside the same transaction**; **`@TransactionalEventListener`** (default `AFTER_COMMIT`) **runs only after commit**. If the reaction lives in another service or **must be durable**, use **Kafka via an outbox**.
+
+```mermaid
+flowchart TD
+  T["Transaction: save order"] -->|"publish event"| E["@EventListener<br/>runs now, inside tx"]
+  T -->|"after commit"| A["@TransactionalEventListener<br/>AFTER_COMMIT"]
+  A -->|"crash: event lost"| K["Needs durability: outbox + Kafka"]
+```
+
+**3 points to say:**
+
+1. **`@EventListener`** is synchronous and inside the transaction: a listener error can **roll back the business work**, and it may react to data that is later rolled back.
+2. **`@TransactionalEventListener`** runs **after commit**, but if the app crashes the **event is still lost**.
+3. Same service and losable: Spring events; another service or must be durable: **outbox + Kafka**.
 
 ## 1. What does the code look like?
 
@@ -51,13 +64,6 @@ void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 | Fits | cache eviction, metrics, non-critical emails | business actions that must happen |
 
 **Don't send to Kafka directly inside a DB transaction** (dual write: events for bookings that rolled back, or lost events on a crash after commit). Use a **transactional outbox**: write the event to an `outbox` table in the same transaction, and a relay/Debezium pushes it to Kafka.
-
-## Summary
-
-- `@EventListener`: immediate, inside the transaction.
-- `@TransactionalEventListener`: after commit (by default).
-- `AFTER_COMMIT` still loses events on a crash.
-- Durable, cross-service: outbox + Kafka.
 
 ## Follow-up questions
 

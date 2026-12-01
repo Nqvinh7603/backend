@@ -11,7 +11,21 @@ related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-
 
 ## Short answer
 
-A **pipeline** is only **a network optimization**: send many commands at once to cut round-trips, **not atomic**. **`MULTI/EXEC`** queues commands and runs them as one block **without interleaving**, but you can't read results midway and there's **no rollback**. A **Lua script** runs **atomically on the server** and **can branch** on what it reads: the choice for "read, then decide to write" logic.
+A **pipeline** only **cuts network round trips** and is not atomic. **`MULTI/EXEC`** runs a block of commands **without interleaving** but **has no rollback**. A **Lua script** runs **atomically on the server** and **can branch** on what it reads.
+
+```mermaid
+flowchart TD
+  Q{"What do you need?"} -->|"only fewer round trips"| P["Pipeline"]
+  Q -->|"a block, no interleaving"| M["MULTI/EXEC"]
+  Q -->|"read, then decide write"| L["Lua script"]
+  M -->|"needs a condition"| W["WATCH, retry on change"]
+```
+
+**3 points to say:**
+
+1. A **pipeline** sends many commands at once and is **not atomic**; **MULTI/EXEC** can't read results midway, and a failed command is **not rolled back**.
+2. **`WATCH`** is an optimistic lock: under heavy contention it **retries constantly**, so Lua is usually better.
+3. **Lua** handles "read, then decide to write"; keep scripts **short** because they block the whole instance; on Cluster all keys must share **one slot**.
 
 ## 1. How do the three differ?
 
@@ -40,14 +54,6 @@ return redis.call('DECRBY', KEYS[1], ARGV[1])   -- atomic decrement
 - **Redis Cluster**: all keys of a script must be **in the same slot** (hash tag `{order:42}`).
 - **Pass keys via `KEYS`**, don't build them into strings.
 - **Redis 7 Functions** (`FUNCTION LOAD`, `FCALL`): manage scripts as libraries that survive restarts.
-
-## Summary
-
-- Pipeline: fewer RTTs, not atomic.
-- MULTI/EXEC: no interleaving, no rollback.
-- WATCH: optimistic, retries under contention.
-- Lua: atomic + conditions; keep scripts short.
-- Cluster: a script's keys share a slot.
 
 ## Follow-up questions
 

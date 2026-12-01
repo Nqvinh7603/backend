@@ -11,7 +11,21 @@ related: [spring-bean-lifecycle-beanpostprocessor, spring-jdk-dynamic-proxy-vs-c
 
 ## Short answer
 
-The default is **singleton**: one instance per container. A singleton is **not automatically thread-safe**: Spring only guarantees one instance, while many requests still run on it in parallel. A bean is safe when it is **stateless** (it keeps no request data in fields).
+The default scope is **singleton**: one instance per container. A singleton is **not thread-safe by itself**: many requests run concurrently on the same instance, so the bean must be **stateless**.
+
+```mermaid
+flowchart TD
+  A["Request A"] --> S["OrderService singleton<br/>one instance"]
+  B["Request B"] --> S
+  S -->|"field holds request state"| X["Race condition"]
+  S -->|"stateless, local variables"| Y["Safe"]
+```
+
+**3 points to say:**
+
+1. Default is **singleton**: Spring guarantees one instance, **not thread safety**.
+2. Keep beans **stateless**; per-request data travels in **parameters and local variables**; anything shared is **immutable** or an `AtomicLong`/`ConcurrentHashMap`.
+3. A **prototype inside a singleton** is injected only once: use **`ObjectProvider`**; Spring never calls destroy on prototypes.
 
 ## 1. What scopes does Spring have?
 
@@ -55,14 +69,6 @@ Injection happens **once**, when the singleton is created. The singleton keeps t
 | Scoped proxy (`proxyMode = TARGET_CLASS`) | Each method call goes through the proxy and fetches the instance for the scope |
 
 `request`/`session` beans injected into a singleton also need a scoped proxy; `@RequestScope` and `@SessionScope` turn it on for you.
-
-## Summary
-
-- The default scope is singleton: one instance per container.
-- A singleton is not automatically thread-safe; keep beans stateless.
-- Shared state: local variables, immutable objects or concurrent structures.
-- A prototype in a singleton is injected only once; use `ObjectProvider`.
-- Spring does not call destroy callbacks for prototypes.
 
 ## Follow-up questions
 

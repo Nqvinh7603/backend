@@ -11,7 +11,21 @@ related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-f
 
 ## Short answer
 
-A container on a bridge network has its own IP that nothing outside the host can see. **Port mapping** (publishing) with `-p 8080:80` tells Docker to forward traffic from **port 8080 on the host** to **port 80 in the container**. The order is always **`host:container`**. `EXPOSE` in a Dockerfile is **only documentation** and opens nothing; `-P` publishes every `EXPOSE`d port to a **random host port**.
+**Port mapping** `-p 8080:80` forwards traffic on **host port 8080** to **container port 80**; the order is always **`host:container`**. `EXPOSE` in a Dockerfile is **only documentation**; it opens nothing.
+
+```mermaid
+flowchart TD
+  U["Client outside the host"] -->|"host-ip:8080"| H["Host, port 8080"]
+  H -->|"-p 8080:80"| C["Container, port 80"]
+  C --> A["App must listen on 0.0.0.0"]
+  O["Container on same network"] -->|"calls port 80 directly"| C
+```
+
+**3 points to say:**
+
+1. **`-p host:container`**, binding **all host IPs** by default; `-P` publishes `EXPOSE`d ports to **random host ports**.
+2. Published but unreachable: usually the app listens on **`127.0.0.1`** instead of **`0.0.0.0`** inside the container.
+3. Don't publish a DB on all IPs (use `127.0.0.1:5432:5432`): **ufw does not block** Docker-published ports.
 
 ## 1. What forms does `-p` take?
 
@@ -43,13 +57,6 @@ docker run -p 5000:5000/udp app         # UDP
 | Container to container on the same network | `db:5432`, original port, no `-p` |
 | A caller outside the host | Needs `-p` (or `--network host`) |
 | On Kubernetes | No `-p`; use a Service, Ingress/Gateway |
-
-## Summary
-
-- `-p host:container`; binds every host IP by default.
-- `EXPOSE` is documentation; `-P` publishes EXPOSEd ports to random ports.
-- The app must listen on `0.0.0.0` inside the container.
-- Don't publish a DB on all IPs; ufw does not block ports Docker publishes.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-f
 
 ## Trả lời ngắn
 
-SQL dùng **logic ba giá trị**: so sánh với NULL cho **UNKNOWN**, không phải TRUE hay FALSE, và `WHERE` chỉ giữ TRUE. Vì vậy `x NOT IN (1, 2, NULL)` **không bao giờ TRUE**: subquery trả về chỉ một NULL là `NOT IN` ra rỗng. Hàm gộp như `AVG`, `SUM`, `COUNT(col)` **bỏ qua NULL**, dễ làm sai số liệu.
+SQL dùng **logic ba giá trị**: so sánh với NULL cho **UNKNOWN**, và `WHERE` chỉ giữ TRUE. Vì vậy `x NOT IN (1, 2, NULL)` **không bao giờ TRUE**, còn `AVG`, `SUM`, `COUNT(col)` **bỏ qua NULL**, dễ làm sai số liệu.
+
+```mermaid
+flowchart TD
+  C["x NOT IN 1, 2, NULL"] --> E["x != NULL<br/>cho UNKNOWN"]
+  E --> A["TRUE AND UNKNOWN<br/>= UNKNOWN"]
+  A --> W["WHERE chỉ giữ TRUE<br/>kết quả rỗng"]
+```
+
+**3 ý phải nói:**
+
+1. So sánh với NULL cho **UNKNOWN**; **`WHERE` chỉ giữ TRUE**, nên kiểm NULL phải dùng `IS NULL`.
+2. Dùng **`NOT EXISTS`**, không dùng `NOT IN` với cột có thể NULL.
+3. **`AVG`, `SUM`, `COUNT(col)` bỏ qua NULL**; phòng tốt nhất là **`NOT NULL`** cho mọi cột không có lý do để rỗng.
 
 ## 1. Vì sao `NOT IN` ra rỗng?
 
@@ -47,14 +60,6 @@ ROUND(100.0 * completed / NULLIF(total, 0), 1)   -- NULL thay vì lỗi
 
 - **Sắp xếp**: PostgreSQL xếp NULL **cuối** khi tăng dần, MySQL xếp **đầu**; viết `NULLS LAST` cho rõ.
 - **Nối chuỗi**: `NULL || 'abc'` ra NULL ở PostgreSQL; `CONCAT` bỏ qua NULL.
-
-## Tóm tắt
-
-- So sánh với NULL cho UNKNOWN; `WHERE` chỉ giữ TRUE.
-- Dùng `NOT EXISTS`, không dùng `NOT IN` với cột có thể NULL.
-- `AVG`, `SUM`, `COUNT(col)` bỏ qua NULL.
-- `NULLIF` tránh chia cho 0; nhân `100.0` tránh chia nguyên.
-- Phòng tốt nhất: `NOT NULL` cho mọi cột không có lý do để rỗng.
 
 ## Câu hỏi nối tiếp
 

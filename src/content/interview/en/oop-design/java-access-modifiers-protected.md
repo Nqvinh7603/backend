@@ -11,7 +11,20 @@ related: [oop-four-pillars-java, java-class-object-constructor]
 
 ## Short answer
 
-From narrowest to widest: **`private`** (the class only), **package-private/default** (the same package), **`protected`** (the same package + subclasses in other packages), **`public`** (everywhere). The classic gotcha: a subclass in another package can access a `protected` member **only through a reference of its own type** (or a subtype), **not through a parent-typed variable**.
+From narrowest to widest: **`private`**, **package-private** (same package), **`protected`** (same package + subclasses in other packages), **`public`**. The classic trap: a subclass in another package can reach a `protected` member **only through a reference of its own type**, not through a variable of the parent type.
+
+```mermaid
+flowchart TD
+  B["Subclass in other package<br/>uses protected member"] --> Q["Through which reference type?"]
+  Q -->|"its own type, this"| OK["Allowed"]
+  Q -->|"parent type"| NO["Compile error"]
+```
+
+**3 points to say:**
+
+1. Narrow to wide: **`private`** < **default** (same package) < **`protected`** < **`public`**.
+2. **`protected` = same package + subclasses in other packages**, but only **through a reference of the subclass's own type** (or its subclasses).
+3. In practice: **`private`** fields; use **package-private** as a module boundary.
 
 ## 1. Where does each modifier allow access?
 
@@ -50,13 +63,6 @@ public class Dog extends a.Animal {
 
 - **Overrides can't narrow access** (`public` can't become `protected`).
 - **Top-level classes** can only be `public` or package-private.
-
-## Summary
-
-- `private` < default < `protected` < `public`.
-- `protected` = same package + subclasses in other packages.
-- Subclasses elsewhere access it only through references of their own type.
-- `private` fields; module boundaries through package-private.
 
 ## Follow-up questions
 

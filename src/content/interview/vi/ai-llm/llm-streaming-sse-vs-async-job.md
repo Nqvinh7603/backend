@@ -11,7 +11,21 @@ related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]
 
 ## Trả lời ngắn
 
-**Stream qua Server-Sent Events** khi người dùng **đọc dần văn bản** và cả lời gọi xong **dưới khoảng 30 s** (chat). **Job bất đồng bộ** (trả `202` kèm id, client poll hoặc nhận webhook) khi tác vụ **dài hơn**, khi cần **kết quả trọn vẹn** rồi mới dùng (JSON), hoặc **xử lý hàng loạt**. Gọi **đồng bộ không stream** chỉ hợp output ngắn.
+**Stream qua SSE** khi người dùng **đọc dần văn bản** và cả lời gọi xong **dưới khoảng 30 s**; **job bất đồng bộ** khi tác vụ dài, cần **kết quả trọn vẹn** (JSON) hoặc **chạy hàng loạt**. Output ngắn thì gọi **đồng bộ**.
+
+```mermaid
+flowchart TD
+  Q["Output ngắn?"] -->|"có"| S["Gọi đồng bộ"]
+  Q -->|"không"| R["Người đọc dần,<br/>dưới ~30 s?"]
+  R -->|"có"| E["Stream SSE"]
+  R -->|"không: JSON, batch"| J["Job async:<br/>202 + poll, webhook"]
+```
+
+**3 ý phải nói:**
+
+1. **Stream không giảm tổng thời gian**, chỉ đưa **chữ đầu tới sớm**; retry giữa chừng khó vì đã gửi nửa câu.
+2. Bẫy stream: **lỗi tới sau HTTP 200**, cần **timeout giữa hai chunk**, Nginx phải `proxy_buffering off`.
+3. **Gom chunk ở server**, lưu lịch sử khi stream kết thúc **hoặc bị cắt**, đánh dấu trạng thái.
 
 ## 1. Ba cách so với nhau thế nào?
 
@@ -34,13 +48,6 @@ related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]
 
 - **Gom chunk ở server**.
 - Ghi khi stream **kết thúc hoặc bị cắt**, đánh dấu trạng thái (hoàn chỉnh / bị gián đoạn).
-
-## Tóm tắt
-
-- Chat dưới 30 s: SSE.
-- Dài, cần JSON trọn vẹn, batch: job async (202 + poll/webhook).
-- Ngắn: đồng bộ.
-- Stream: lỗi sau 200, timeout giữa chunk, tắt buffering ở proxy.
 
 ## Câu hỏi nối tiếp
 

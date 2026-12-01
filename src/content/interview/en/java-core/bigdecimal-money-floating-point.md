@@ -11,7 +11,21 @@ related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxi
 
 ## Short answer
 
-`double` stores numbers in binary, and **0.1 has no exact binary form** (like 1/3 in decimal), so `0.1 + 0.2` gives `0.30000000000000004`. For money use **`BigDecimal` built from a `String`**, with an explicit scale and `RoundingMode`, or store an **integer in the smallest unit** (`long` cents, dong).
+`double` is stored in binary, and **0.1 cannot be written exactly in base 2**, so `0.1 + 0.2` gives `0.30000000000000004`. For money use **`BigDecimal` built from a `String`** with an explicit scale and `RoundingMode`, or a **`long` in the smallest unit**.
+
+```mermaid
+flowchart TD
+  A["0.1 + 0.2 as double"] -->|"0.1 repeats forever in base 2"| B["0.30000000000000004"]
+  M["Need to handle money"] --> D["BigDecimal from String"]
+  M --> E["long in cents"]
+  D -->|"divide with scale, RoundingMode"| F["Compare with compareTo"]
+```
+
+**3 points to say:**
+
+1. **0.1 has no exact base-2 form** (IEEE 754): the error is tiny, but over millions of transactions it becomes real money.
+2. Create it with **`new BigDecimal("0.1")`** or `valueOf`, never the `double` constructor; always pass **scale and `RoundingMode`** to `divide`.
+3. Compare with **`compareTo`** (`equals` includes scale: `2.0` differs from `2.00`); DB columns use **`NUMERIC`/`DECIMAL`**, not `FLOAT`.
 
 ## 1. Why is `0.1 + 0.2 != 0.3`?
 
@@ -58,14 +72,6 @@ total.divide(BigDecimal.valueOf(7));  // ArithmeticException (non-terminating de
 | `TreeMap` key | one key | uses `compareTo` |
 
 Compare money with `compareTo`. For keys, normalize first with `stripTrailingZeros()` or a fixed `setScale`.
-
-## Summary
-
-- `double` has errors because 0.1 has no exact binary form.
-- Money: `BigDecimal` from `String`/`valueOf`, or a `long` in the smallest unit.
-- `divide` always with a scale and `RoundingMode`; round in one agreed place.
-- Compare with `compareTo`, not `equals` (scale gets in the way).
-- In the DB use `NUMERIC`/`DECIMAL`, never `FLOAT`.
 
 ## Follow-up questions
 

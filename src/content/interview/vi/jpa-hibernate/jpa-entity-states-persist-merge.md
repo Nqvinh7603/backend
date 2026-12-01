@@ -11,7 +11,21 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Trả lời ngắn
 
-Bốn trạng thái: **transient** (vừa `new`), **managed** (context đang theo dõi), **detached** (từng managed nhưng context đã đóng hoặc bị `detach`/`clear`), **removed** (sẽ DELETE khi flush). **`persist`** biến **chính object** new thành managed. **`merge`** copy trạng thái của object vào **một bản managed khác** và trả về bản đó; object truyền vào vẫn detached.
+Entity có bốn trạng thái: **transient**, **managed**, **detached**, **removed**. **`persist`** biến **chính object** mới thành managed; **`merge`** copy dữ liệu vào **một bản managed khác** và trả về bản đó, object truyền vào vẫn detached.
+
+```mermaid
+flowchart TD
+  T["transient<br/>vừa new"] -->|"persist"| M["managed<br/>context theo dõi"]
+  M -->|"detach, clear, đóng context"| D["detached"]
+  D -->|"merge trả bản khác"| M
+  M -->|"remove"| R["removed<br/>DELETE khi flush"]
+```
+
+**3 ý phải nói:**
+
+1. Sau **`merge(o)`** phải dùng **giá trị trả về**; `o` vẫn detached.
+2. Spring Data **`save()`**: id null thì `persist`, có id thì `merge`; id tự gán gây **SELECT thừa**, sửa bằng `Persistable` hoặc `@Version`.
+3. **`getReferenceById`** trả proxy, dùng để gán khoá ngoại **không cần SELECT**; `findById` thì SELECT ngay.
 
 ## 1. Chuyển trạng thái trông thế nào?
 
@@ -48,13 +62,6 @@ order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT custome
 ```
 
 Truy cập field của proxy khi id không tồn tại sẽ ném `EntityNotFoundException`.
-
-## Tóm tắt
-
-- Bốn trạng thái: transient, managed, detached, removed.
-- `persist` làm chính object managed; `merge` trả bản managed mới.
-- `save()` với id tự gán gây SELECT thừa: dùng `Persistable` hoặc `@Version`.
-- `getReferenceById` để gán khoá ngoại không cần SELECT.
 
 ## Câu hỏi nối tiếp
 

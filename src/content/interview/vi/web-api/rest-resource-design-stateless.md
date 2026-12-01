@@ -11,7 +11,22 @@ related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-ap
 
 ## Trả lời ngắn
 
-URL là **danh từ số nhiều** mô tả tài nguyên (`/orders/123/items`), **hành động thể hiện bằng HTTP method**, lồng tối đa 1–2 cấp. URL công khai phản ánh mô hình nghiệp vụ, **không lộ cấu trúc nội bộ** như tên service. **Stateless** nghĩa là mỗi request mang đủ thông tin (token, tham số) để xử lý mà **không cần session trong bộ nhớ instance**; có database vẫn là stateless, vì trạng thái nằm ở storage chung.
+URL là **danh từ số nhiều** mô tả tài nguyên (`/orders/123/items`), **hành động là HTTP method**, lồng tối đa 1–2 cấp. **Stateless** nghĩa là mỗi request mang đủ thông tin để xử lý, **không cần session trong bộ nhớ instance**.
+
+```mermaid
+flowchart TD
+  C["request + token"] --> LB["load balancer"]
+  LB --> A["instance A"]
+  LB --> B["instance B"]
+  A --> S["DB, Redis dùng chung"]
+  B --> S
+```
+
+**3 ý phải nói:**
+
+1. Danh từ số nhiều, lồng 1–2 cấp; URL phản ánh nghiệp vụ, **không lộ tên service** nội bộ.
+2. Endpoint thêm nhiều phần tử phải chọn rõ **all-or-nothing** (`422` cả lô) hay **partial success** (kết quả từng phần tử).
+3. Có database vẫn **stateless** vì trạng thái ở **storage chung**; cái vi phạm là session nằm trong **heap** một instance.
 
 ## 1. Quy ước URL?
 
@@ -37,13 +52,6 @@ Giới hạn kích thước lô (ví dụ 100) và hỗ trợ idempotency key.
 ## 4. Stateless giúp scale thế nào?
 
 Không có sticky session nên LB gửi request tới **bất kỳ instance nào**: scale ngang và rolling deploy dễ. JWT hoặc session lưu ở Redis đều giữ app stateless. Cái vi phạm là **session/giỏ hàng nằm trong heap** của một instance.
-
-## Tóm tắt
-
-- Danh từ số nhiều, hành động là HTTP method.
-- Lồng 1–2 cấp; không lộ tên service.
-- Batch: chọn rõ all-or-nothing hay partial success.
-- Stateless: không giữ trạng thái phiên trong bộ nhớ instance.
 
 ## Câu hỏi nối tiếp
 

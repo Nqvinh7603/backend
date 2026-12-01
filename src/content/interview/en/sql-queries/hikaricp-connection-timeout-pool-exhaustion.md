@@ -11,7 +11,21 @@ related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
 
 ## Short answer
 
-The pool **has no idle connection** left, and the thread waited out `connectionTimeout` (30 seconds by default) without one being returned. It's almost always because connections are **held too long**, not because the pool is too small: long transactions, HTTP/Kafka calls inside `@Transactional`, connection leaks (never returned), or a slow DB.
+The pool has **no idle connections left**, and a thread waits out `connectionTimeout` (30 seconds by default) with nobody returning one. It is almost always connections **held too long**, not a pool too small: long transactions, HTTP/Kafka calls inside `@Transactional`, connection leaks, or a slow DB.
+
+```mermaid
+flowchart TD
+  H["Connections held long<br/>long tx, leak"] --> P["Pool drained<br/>active = max, idle = 0"]
+  R["New request"] --> P
+  P --> W["Wait connectionTimeout<br/>30 seconds default"]
+  W --> X["Timeout error,<br/>waiting grows"]
+```
+
+**3 points to say:**
+
+1. A pool timeout comes from **connections held too long**, rarely a small pool; Little's Law: **hold time decides throughput**.
+2. **No network calls inside `@Transactional`**, turn off **OSIV**, enable `leakDetectionThreshold` to catch unreturned connections.
+3. A **short `connectionTimeout`**, a **DB-side timeout**, and retries with **backoff** so the system recovers.
 
 ## 1. How do you read the error?
 
@@ -52,14 +66,6 @@ By **Little's Law** (in flight = arrival rate × time spent), 10 connections eac
 | `maxLifetime` < network timeouts | Never hands out dead connections |
 | `statement_timeout`, `idle_in_transaction_session_timeout` | One bad query can't hold a connection forever |
 | `leakDetectionThreshold` | Logs where code forgot to return one |
-
-## Summary
-
-- Pool timeout = connections held too long, rarely a small pool.
-- No network calls inside `@Transactional`; disable OSIV.
-- Little's Law: hold time determines throughput.
-- Short `connectionTimeout`, plus DB-side timeouts.
-- Retry with backoff so the system can recover.
 
 ## Follow-up questions
 

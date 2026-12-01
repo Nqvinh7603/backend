@@ -11,7 +11,21 @@ related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, 
 
 ## Short answer
 
-Plain `@Scheduled` runs on **every instance**, so the job runs N times. **ShedLock** uses a lock table so a fixed job runs on one instance; **Quartz cluster** gives dynamic schedules, misfires and catch-up, coordinated through row locks in the DB; a **Kubernetes CronJob** fits jobs that are separate processes that exit when done. Whatever you pick, the job **must still be idempotent**.
+Plain `@Scheduled` runs on **every instance**, so the job runs N times. Use **ShedLock** for fixed jobs, a **Quartz cluster** for dynamic schedules and catch-up runs, and a **Kubernetes CronJob** for standalone processes; whichever you pick, the job **must still be idempotent**.
+
+```mermaid
+flowchart TD
+  A["@Scheduled: runs N times"] --> B["What kind of job?"]
+  B -->|"fixed schedule"| S["ShedLock: one lock table"]
+  B -->|"dynamic, catch-up runs"| Q["Quartz cluster"]
+  B -->|"separate process"| K["Kubernetes CronJob"]
+```
+
+**3 points to say:**
+
+1. **ShedLock**: `lockAtMostFor` must be **longer than the longest run**, or the lock expires and another instance runs on top.
+2. A **Quartz cluster** coordinates via `SELECT … FOR UPDATE` on `QRTZ_LOCKS`; it needs `isClustered=true` and **synchronized clocks**.
+3. Lock expiry, GC pauses or a dead node can still cause a double run: the job **must be idempotent**.
 
 ## 1. How do the three options compare?
 
@@ -46,13 +60,6 @@ public void queryPendingPayments() { ... }
 
 - `@DisallowConcurrentExecution` prevents overlapping runs of **the same `JobKey`** (across nodes); two JobDetails of the same class still run in parallel.
 - **Misfire**: a run missed by more than `misfireThreshold` (default **60 seconds**); pick an instruction per business need: fire once now, skip, or fire all missed.
-
-## Summary
-
-- Plain `@Scheduled` runs N times on N instances.
-- ShedLock for fixed jobs; Quartz for dynamic schedules and misfires; CronJob for separate processes.
-- Quartz cluster coordinates via `SELECT … FOR UPDATE` on `QRTZ_LOCKS`.
-- Jobs must still be idempotent.
 
 ## Follow-up questions
 

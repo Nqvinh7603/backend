@@ -11,7 +11,21 @@ related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eurek
 
 ## Short answer
 
-A **load balancer** sits in front of a group of identical servers, receives requests and **spreads them over the healthy servers** using an **algorithm** (round robin, least connections…). It enables **horizontal scaling** (more machines, more capacity) and raises **availability** (a dead machine is dropped from the list). Two core jobs: **health checks** to know who's alive, and **picking a server** for each request or connection.
+A **load balancer** sits in front of a group of identical servers and **spreads requests across the healthy ones** using an **algorithm**. It enables **horizontal scaling** and raises **availability**: dead machines drop out of the list.
+
+```mermaid
+flowchart TD
+  C["Client"] -->|"DNS"| LB["Load balancer"]
+  LB --> H{"Health check:<br/>which servers are up?"}
+  H -->|"algorithm picks"| A["Healthy server"]
+  H -.->|"removed"| X["Failed server"]
+```
+
+**3 points to say:**
+
+1. **Health checks**: active (polls `/actuator/health/readiness` periodically) and passive (consecutive real failures temporarily remove a server).
+2. **Round robin** by default; **least connections** when request durations vary; **hashing** when a client must stick to one server.
+3. **Stateless** apps don't need sticky sessions; the **LB itself needs redundancy** (active–standby, managed LB, DNS/anycast).
 
 ## 1. Which steps does a request go through?
 
@@ -41,14 +55,6 @@ A **load balancer** sits in front of a group of identical servers, receives requ
 
 - Yes, if it's one machine. Run an **active–standby pair** with a virtual IP (keepalived/VRRP), or use a **managed cloud LB** (already many nodes).
 - At larger scale: several LBs behind **DNS** or **anycast**.
-
-## Summary
-
-- An LB spreads requests over healthy servers, enabling horizontal scaling and HA.
-- Active and passive health checks.
-- Round robin by default; least connections for uneven requests; hashing when you need affinity.
-- A stateless app needs no sticky sessions.
-- The LB needs redundancy too.
 
 ## Follow-up questions
 

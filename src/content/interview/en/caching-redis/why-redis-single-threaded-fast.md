@@ -11,7 +11,21 @@ related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis
 
 ## Short answer
 
-Redis is fast because **data lives in RAM**, its **data structures are optimized**, and **one event loop** with I/O multiplexing (epoll) serves thousands of connections **with no locks or context switches**. The bottleneck is usually **the network**, not the CPU. Since Redis 6, socket reads/writes can run on several I/O threads, but **commands still execute sequentially on one main thread**.
+Redis is fast because **the data lives in RAM**, its **data structures are optimized**, and **one event loop** (epoll) serves thousands of connections **with no locks or context switches**. Since Redis 6 socket I/O can be multi-threaded, but **commands still run one by one on a single main thread**.
+
+```mermaid
+flowchart TD
+  C["Thousands of connections"] --> IO["I/O threads, Redis 6+"]
+  IO --> E["One thread runs commands"]
+  E --> RAM["Data in RAM"]
+  E -->|"heavy work"| BG["Background: lazy free, BGSAVE"]
+```
+
+**3 points to say:**
+
+1. A command takes **microseconds**, a network round trip 0.1–1 ms: **the network is the bottleneck**, and one instance easily reaches **100K+ ops/second**.
+2. **Each command is atomic**, but a `GET` → compute in the app → `SET` sequence is **not**: use `DECR`, Lua or `WATCH`/`MULTI`.
+3. **One slow command blocks everyone** (`KEYS *`, `DEL` on a big key): use `UNLINK` and lazy free.
 
 ## 1. Where does a request's time go?
 
@@ -44,14 +58,6 @@ Fix it with atomic commands (`DECR`, `HINCRBY`), a Lua script, or `WATCH`/`MULTI
 - **`UNLINK`, lazy free** (Redis 4+): memory freed on a background thread.
 - **`io-threads`** (Redis 6+) for network I/O; Redis 8 reworked this, commands still run on one thread.
 - **Persistence** (BGSAVE, AOF rewrite) runs in a child process.
-
-## Summary
-
-- Fast thanks to RAM, good data structures, a lock-free event loop.
-- The bottleneck is usually the network.
-- Each command is atomic; a sequence isn't.
-- A slow command blocks every client.
-- "Single-threaded" means command execution; background threads still exist.
 
 ## Follow-up questions
 

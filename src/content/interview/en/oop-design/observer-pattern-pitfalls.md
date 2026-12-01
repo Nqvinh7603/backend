@@ -11,7 +11,21 @@ related: [spring-eventlistener-vs-transactional, java-object-initialization-orde
 
 ## Short answer
 
-**Observer** lets one object (subject/publisher) **notify many listeners of changes without knowing who they are**: adding a new reaction **doesn't require changing the publisher**. Traps when you write one yourself: **the listener list modified during iteration**, **one listener's exception breaking the rest**, **slow listeners blocking the publisher**, and **listeners never unsubscribed causing memory leaks**.
+**Observer** lets a publisher **notify many listeners about a change without knowing who they are**: adding a new reaction doesn't touch the publisher. The traps when you write it yourself are **listener errors, slowness and lifecycle**.
+
+```mermaid
+flowchart TD
+  P["Publisher"] -->|"iterates a copy,<br/>holds no lock"| A["Listener A"]
+  P --> B["Listener B throws:<br/>catch, log, continue"]
+  P --> C["Slow listener:<br/>runs async"]
+  A -->|"never unsubscribes"| X["Memory leak"]
+```
+
+**3 points to say:**
+
+1. Observer **decouples the publisher from the reactions**: adding a listener doesn't change the publisher.
+2. **Isolate each listener's errors**, iterate over a copy (the list may change mid-loop), **never call callbacks while holding a lock**.
+3. Short-lived listeners must **unsubscribe** or they leak; async with ordering needs **one thread, or one queue per key**.
 
 ## 1. What does a safe publisher look like?
 
@@ -53,13 +67,6 @@ A **long-lived** publisher (a singleton) holds **strong references** to **short-
 | One queue per key (like a Kafka partition) | preserved per key | parallel across keys |
 
 The queue must be **bounded**; on shutdown call `shutdown()` + `awaitTermination()`.
-
-## Summary
-
-- Observer decouples the publisher from its reactions.
-- Isolate each listener's failures; no callbacks under a lock.
-- Short-lived listeners must unsubscribe, or they leak.
-- Async with ordering: a single thread, or one queue per key.
 
 ## Follow-up questions
 

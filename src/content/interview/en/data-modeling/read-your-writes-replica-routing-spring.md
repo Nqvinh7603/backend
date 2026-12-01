@@ -11,7 +11,21 @@ related: [primary-replica-replication-lag, database-failover-backup-pitr]
 
 ## Short answer
 
-Use an **`AbstractRoutingDataSource`** that picks primary or replica from `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, wrap it in a **`LazyConnectionDataSourceProxy`**, and mark read-only methods `@Transactional(readOnly = true)`. For **read-your-writes**: return the written data directly, pin the user to the primary for a few seconds after a write, or carry the **LSN/GTID** with the request.
+Use **`AbstractRoutingDataSource`** to pick primary/replica from the transaction's `readOnly` flag, wrapped in **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: return the data you just wrote, **pin to the primary** for a few seconds after a write, or carry an **LSN/GTID** with the request.
+
+```mermaid
+flowchart TD
+  T["@Transactional"] --> L["LazyConnectionDataSourceProxy"]
+  L --> R["AbstractRoutingDataSource"]
+  R -->|"readOnly = true"| RP["Replica"]
+  R -->|"write, or just wrote"| P["Primary"]
+```
+
+**3 points to say:**
+
+1. **`AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`**; without the proxy the connection is fetched before readOnly is known, so everything hits the primary; replicas use a **read-only user**.
+2. Read-your-writes: **return what you wrote**, **pin to primary**, or **LSN/GTID**; monotonic reads: one user, one replica.
+3. Freshness-critical flows (**payments, inventory**) read the primary.
 
 ## 1. What does the routing look like?
 
@@ -45,14 +59,6 @@ class RoutingDs extends AbstractRoutingDataSource {
 ## 4. What is "time going backwards"?
 
 A later read shows **older** data than an earlier one, because two replicas lag differently. Prevent it with **monotonic reads**: stick each user to one replica.
-
-## Summary
-
-- `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`.
-- Replicas use a read-only user.
-- Read-your-writes: return the data, pin to the primary, or LSN/GTID.
-- Monotonic reads: one replica per user.
-- Freshness-critical flows (payments, stock) read the primary.
 
 ## Follow-up questions
 

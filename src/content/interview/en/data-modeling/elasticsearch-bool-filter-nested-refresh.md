@@ -11,7 +11,21 @@ related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsea
 
 ## Short answer
 
-In a `bool`, both `must` and `filter` **must match**, but only `must` **contributes to the relevance score**; `filter` **isn't scored and is cached**. Every yes/no condition (city, price range, status) belongs in `filter`. Use **`nested`** when a field is an array of objects and several conditions must match **on the same element**. A just-written doc isn't found because ES is **near real-time**: it waits for the next **refresh** (every 1 second by default).
+`must` and `filter` both **must match**, but only `must` **contributes to the score**; `filter` is **unscored and cached**. **`nested`** is for conditions on **the same array element**; a fresh write isn't found yet because you must wait for the **refresh** (default 1 second).
+
+```mermaid
+flowchart TD
+  Q["Search condition"] --> T{"Affects<br/>relevance?"}
+  T -->|"yes, full-text"| M["must: scored"]
+  T -->|"no, just filtering"| F["filter: cached"]
+  Q -->|"object array,<br/>same element"| N["nested query"]
+```
+
+**3 points to say:**
+
+1. **`must` scores**; **`filter`** doesn't score and is cached: yes/no conditions (city, price range, status) belong in `filter`.
+2. **`nested`** when several conditions must match **the same element** of an object array; it costs more.
+3. Search is **near real-time**: a document is searchable after the next **refresh**, by default every **1 second**.
 
 ## 1. How do `must` and `filter` differ?
 
@@ -53,13 +67,6 @@ New documents sit in a buffer; **a refresh creates a new segment** that makes th
 - **Don't force `refresh=true`** after every write: it creates many small segments and costly merges.
 - If needed, use `refresh=wait_for` for that one request, or read just-written data from the DB.
 - Large bulk loads: `refresh_interval: -1`, then turn it back on.
-
-## Summary
-
-- `must` is scored; `filter` isn't scored and is cached.
-- Yes/no conditions go in `filter`.
-- `nested` for conditions on the same array element; more expensive.
-- Search is near real-time; refresh defaults to 1 second.
 
 ## Follow-up questions
 

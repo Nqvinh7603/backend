@@ -11,7 +11,21 @@ related: [dependency-inversion-vs-injection, layered-architecture-entity-dto, do
 
 ## Short answer
 
-**Hexagonal architecture** puts the domain/application at the center, talking to the outside world through **ports** (interfaces defined by the core) and **adapters** (concrete implementations: REST controllers, Kafka consumers, JPA repositories, HTTP clients). **Inbound** (driving) ports are the use cases the core offers; **outbound** (driven) ports are what the core needs (saving orders, sending mail). What onion/clean change versus layered: **dependencies point inward**; the domain doesn't depend on the DB or frameworks.
+**Hexagonal** puts the domain/application in the center and talks to the outside through **ports** (interfaces the core defines) and **adapters** (implementations at the edge). Unlike layered, **dependencies point inward**: the domain knows nothing about the DB or framework.
+
+```mermaid
+flowchart TD
+  C["REST controller<br/>driving adapter"] --> I["Inbound port: use case"]
+  I --> D["Domain, application"]
+  D --> O["Outbound port: interface"]
+  J["JPA, Kafka adapter"] -->|"implements"| O
+```
+
+**3 points to say:**
+
+1. **Port = an interface the core defines**; **adapter** = an implementation at the edge (REST controller, Kafka consumer, JPA repository, HTTP client).
+2. **Inbound ports** (driving) are the use cases the core offers; **outbound ports** (driven) are what the core needs (save orders, send mail).
+3. **Dependencies point inward**; pure logic in the core, I/O in the shell (functional core, imperative shell).
 
 ## 1. What does the package structure look like?
 
@@ -45,13 +59,6 @@ Hexagonal, onion and clean are **variants of the same idea**; don't argue about 
 
 - **Functional core**: decision logic as pure functions (data in, result/decision out). Tested with fast unit tests, no mocks.
 - **Imperative shell**: a thin layer doing I/O (reading the DB, calling APIs, writing). Tested with a few integration tests (Testcontainers).
-
-## Summary
-
-- Port = the core's interface; adapter = the implementation at the edge.
-- Inbound ports: use cases; outbound ports: what the core needs.
-- Dependencies point inward; the domain doesn't know the DB.
-- Pure logic in the core, I/O in the shell.
 
 ## Follow-up questions
 

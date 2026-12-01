@@ -11,7 +11,22 @@ related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]
 
 ## Short answer
 
-Interruption is **cooperative cancellation**: one thread sets a flag and the other **decides for itself to stop**. When you catch `InterruptedException`, **the interrupt flag has already been cleared**, so you must **rethrow it**, or **restore the flag with `Thread.currentThread().interrupt()`** and stop what you're doing. **Never swallow it** in an empty catch.
+Interrupt is **cooperative cancellation**: one thread sets a flag, the other **decides for itself to stop**. When you catch `InterruptedException` the **flag has already been cleared**, so you must **rethrow** it or **restore the flag** and stop.
+
+```mermaid
+flowchart TD
+  A["Another thread calls interrupt"] --> B["Interrupt flag set"]
+  B --> C["Blocking method throws<br/>InterruptedException, clears flag"]
+  C --> D{"Can you rethrow?"}
+  D -->|"yes"| E["Declare throws"]
+  D -->|"no"| F["interrupt again<br/>then stop work"]
+```
+
+**3 points to say:**
+
+1. Interrupt is a **request to stop**, not a kill: the thread checks and stops on its own.
+2. Catching `InterruptedException` means **the flag is cleared**: rethrow, or call **`Thread.currentThread().interrupt()`** and stop; **never swallow** it in an empty catch.
+3. A compute loop that calls no blocking method must **check `isInterrupted()` itself**.
 
 ## 1. What does correct handling look like?
 
@@ -42,13 +57,6 @@ For example `Runnable.run`: **restore the flag** so upper layers (executor, fram
 ## 4. Why does this matter?
 
 `shutdownNow()`, `Future.cancel(true)` and **Spring's graceful shutdown** all rely on interrupts. A task that swallows interrupts makes **the application unable to stop**, waiting for a timeout and then getting killed.
-
-## Summary
-
-- An interrupt = a request to stop; the thread decides.
-- Catching `InterruptedException` means the flag is already cleared.
-- Rethrow, or call `interrupt()` again and stop.
-- Computation loops check `isInterrupted()` themselves.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [cache-invalidation-delete-vs-update, cache-aside-pattern, multi-level-
 
 ## Trả lời ngắn
 
-**Không có nhất quán mạnh** giữa cache và DB mà không trả giá lớn, nên mục tiêu là **nhất quán cuối cùng có giới hạn thời gian**. Đưa invalidation ra khỏi luồng request: dùng **outbox hoặc CDC** (Debezium đọc binlog) để xoá key **có retry**, luôn có **TTL làm lưới an toàn**, và chặn race "reader chậm nạp giá trị cũ" bằng **version hoặc lease**.
+Không có **nhất quán mạnh** giữa cache và DB mà không trả giá lớn, nên mục tiêu là **nhất quán cuối cùng có giới hạn thời gian**: xoá key qua **outbox hoặc CDC** có retry, luôn có **TTL** làm lưới an toàn.
+
+```mermaid
+flowchart TD
+  W["Ghi DB + commit"] --> O["Outbox hoặc binlog"]
+  O --> D["Worker hoặc Debezium"]
+  D -->|"DEL key, có retry"| C["Redis"]
+  C -->|"lỡ sót"| T["TTL hết hạn dọn"]
+```
+
+**3 ý phải nói:**
+
+1. Đưa invalidation ra khỏi luồng request: **outbox** hoặc **CDC** (Debezium đọc binlog) xoá key **có retry**; **TTL** luôn là lưới an toàn.
+2. Xoá rồi vẫn thấy dữ liệu cũ: nghi trước tiên **read replica bị lag**, rồi tới local cache, xoá sai key.
+3. Race **reader chậm** set lại giá trị cũ sau khi writer xoá: chặn bằng **version** hoặc **lease**.
 
 ## 1. Xoá cache thất bại thì sao?
 
@@ -40,14 +54,6 @@ Reader đọc DB (v1) → writer commit v2 và xoá key → reader set v1. Cache
 - **Version**: lưu kèm `version`/`updated_at`, set bằng Lua **chỉ khi version mới hơn**.
 - **Lease** (kiểu Memcache của Facebook): khi miss, cache cấp lease token; lệnh xoá làm lease mất hiệu lực, set bằng lease cũ bị từ chối.
 - **Delayed double delete**: xoá lần hai sau khoảng lớn hơn thời gian đọc DB. Đơn giản, nhưng chỉ giảm xác suất.
-
-## Tóm tắt
-
-- Mục tiêu: nhất quán cuối cùng có giới hạn.
-- Xoá qua outbox hoặc CDC, có retry.
-- TTL luôn có làm lưới an toàn.
-- Replica lag là nguyên nhân dữ liệu cũ hay gặp nhất.
-- Chặn reader chậm bằng version hoặc lease.
 
 ## Câu hỏi nối tiếp
 

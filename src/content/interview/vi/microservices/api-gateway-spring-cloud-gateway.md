@@ -11,7 +11,21 @@ related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-re
 
 ## Trả lời ngắn
 
-**API gateway** là cửa vào duy nhất cho client: **định tuyến**, **xác thực token**, rate limit, CORS, chuyển phiên bản API, đôi khi gộp response. Trong Spring Cloud Gateway, một **route** gồm `id`, đích `uri` (có thể `lb://ten-service`), **predicate** quyết định request nào khớp, và **filter** sửa request/response. **Không đặt logic nghiệp vụ** trong gateway.
+**API gateway** là **cửa vào duy nhất** cho client: định tuyến, xác thực token, rate limit, CORS rồi chuyển request tới đúng service, **không chứa logic nghiệp vụ**. Trong Spring Cloud Gateway mỗi **route** = `id` + `uri` + **predicate** + **filter**.
+
+```mermaid
+flowchart TD
+  C["Client"] --> P["Predicate khớp route?"]
+  P -->|"không"| N["404"]
+  P -->|"khớp"| F["Filter: auth, rate limit"]
+  F -->|"uri lb://order-service"| S["order-service"]
+```
+
+**3 ý phải nói:**
+
+1. Gateway lo việc chung: **định tuyến, xác thực, rate limit, CORS**; **không nghiệp vụ**, service phía sau vẫn tự kiểm quyền.
+2. Route = **id + uri + predicate + filter**; từ Spring Cloud **2025.0** cấu hình nằm dưới `spring.cloud.gateway.server.webflux` / `.webmvc`.
+3. Gateway thỉnh thoảng **treo toàn bộ** thường do **code chặn trên event loop** (JDBC, `block()`) ở bản WebFlux.
 
 ## 1. Một route trông thế nào?
 
@@ -41,13 +55,6 @@ spring.cloud.gateway.server.webflux.routes:
 - Vài request như vậy đã chiếm hết thread `reactor-http-nio-*`, mọi route đứng.
 - Kiểm: **thread dump**, hoặc **BlockHound** trong test.
 - Sửa: dùng API reactive, đẩy việc chặn sang `Schedulers.boundedElastic()`, hoặc chuyển sang Gateway Server MVC; kiểm thêm timeout tới service đích và pool kết nối HTTP client.
-
-## Tóm tắt
-
-- Gateway: định tuyến, xác thực, rate limit, CORS; không nghiệp vụ.
-- Route = id + uri + predicate + filter.
-- Spring Cloud 2025.x: `server.webflux` / `server.webmvc`.
-- Treo toàn bộ thường do code chặn trên event loop.
 
 ## Câu hỏi nối tiếp
 

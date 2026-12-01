@@ -11,7 +11,21 @@ related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-s
 
 ## Trả lời ngắn
 
-Xem **`gen_ai.response.model`** trong trace trước: nếu đổi sang một bản có ngày mới thì cấu hình đang gọi model **qua alias** và provider đã chuyển alias. Việc ngay: **ghim lại phiên bản có ngày cụ thể**. Lâu dài: **luôn ghim model**, nâng model là **một PR có chạy tập vàng đầy đủ**, cổng merge **so với baseline theo từng slice**, và **cảnh báo khi model trả về khác giá trị mong đợi**.
+Xem **`gen_ai.response.model`** trong trace trước: đổi sang bản có ngày mới nghĩa là cấu hình gọi **qua alias** và provider đã chuyển alias. Việc ngay là **ghim lại phiên bản có ngày**.
+
+```mermaid
+flowchart TD
+  A["Một slice tụt,<br/>repo không đổi"] --> B["Xem gen_ai.response.model"]
+  B -->|"bản ngày mới"| C["Alias đã chuyển"]
+  C --> D["Ghim bản có ngày"]
+  D --> E["Nâng model qua PR<br/>chạy tập vàng"]
+```
+
+**3 ý phải nói:**
+
+1. Alias như `-latest` **trỏ sang bản mới theo lịch provider**: đó là **một lần deploy bạn không làm**; luôn ghim model, cảnh báo khi model trả về khác mong đợi.
+2. Cổng merge **so với baseline theo slice** ("không slice nào giảm quá 3 điểm, tổng không giảm"), không ngưỡng tuyệt đối 95%.
+3. Giảm nhiễu: case sát ngưỡng chạy **2–3 lần lấy đa số**, đánh giá ở **cùng `temperature`** với production.
 
 ## 1. Vì sao nghi alias?
 
@@ -33,13 +47,6 @@ Quy tắc chặn: **"không slice nào giảm quá 3 điểm và tổng không g
 - Chạy mỗi case **2–3 lần lấy đa số** khi tỉ lệ sát ngưỡng.
 - Đánh giá ở **cùng `temperature`** với production.
 - Chi phí: 200 case × 2 call × 3 lần ≈ **1.200 call** mỗi lần chạy, đủ rẻ để chạy đêm.
-
-## Tóm tắt
-
-- Chất lượng tụt mà repo không đổi: kiểm `gen_ai.response.model`.
-- Luôn ghim model có ngày; nâng model qua PR có tập vàng.
-- Cổng so với baseline theo slice, không ngưỡng tuyệt đối.
-- Lặp case sát ngưỡng, cùng temperature với production.
 
 ## Câu hỏi nối tiếp
 

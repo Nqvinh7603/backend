@@ -11,7 +11,21 @@ related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, depen
 
 ## Short answer
 
-**An application service orchestrates one use case**: it loads aggregates through repositories, calls domain methods, saves, manages the transaction, authorization and event publishing; it's **thin, with no business rules**. **A domain service holds business rules that don't naturally belong to any entity** (often spanning several aggregates, like the fee for transferring between two accounts), and knows nothing of transactions or HTTP. **Repository interfaces live in the domain layer**, next to the aggregate they store; implementations live in infrastructure.
+An **application service orchestrates a use case** (load, call the domain, save, transaction); it is thin and holds no rules. A **domain service holds business rules** that belong to no single entity, and knows nothing about transactions or HTTP.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> A["Application service<br/>transaction, authorization"]
+  A -->|"load, save"| R["Repository interface<br/>in the domain layer"]
+  A --> D["Domain service<br/>cross-aggregate rules"]
+  D --> E["Aggregate"]
+```
+
+**3 points to say:**
+
+1. Application service: **orchestrates, thin**, knows transactions, authorization, publishing events.
+2. Domain service: rules **spanning several aggregates** (a transfer fee between two accounts); put logic in **entities/value objects first**.
+3. The **repository interface lives in the domain**, next to the aggregate it stores; the implementation lives in **infrastructure**.
 
 ## 1. What do the two services look like?
 
@@ -58,13 +72,6 @@ class TransferMoneyService {
 - The domain says "I need to store and find `Order`s" **in its own language**; infrastructure (JPA, JDBC) implements it.
 - **Dependencies point toward the domain** (DIP): changing persistence doesn't touch the domain, and tests use in-memory fakes.
 - **One repository per aggregate root**; none for child entities.
-
-## Summary
-
-- Application service: orchestration, thin, knows transactions.
-- Domain service: cross-entity business rules, no infrastructure.
-- Logic goes into entities/value objects first.
-- Repository interface in the domain, implementation in infrastructure.
 
 ## Follow-up questions
 

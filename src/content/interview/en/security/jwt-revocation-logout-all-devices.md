@@ -11,7 +11,22 @@ related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication,
 
 ## Short answer
 
-A JWT is **self-contained**, so it can't be "deleted"; it can only be invalidated by **some state the resource server checks**. The foundation: **very short access tokens** (5–10 minutes) + **server-side refresh tokens** that can be revoked. For immediate cut-off add a **`jti` denylist** in Redis (TTL = remaining lifetime), or a per-user **`token_version`/`sessions_valid_after`**. "Log out of all devices" = revoke all the user's refresh tokens + bump the version.
+A JWT is **self-contained**, so it can't be "deleted", only invalidated by **some state the resource server checks**. The base is **short access tokens** (5–10 minutes) + **server-side refresh tokens**; "log out of all devices" = revoke every refresh token + **bump `token_version`**.
+
+```mermaid
+flowchart TD
+  L["Log out all devices"] --> R["Revoke all refresh tokens"]
+  L --> V["token_version + 1<br/>written to Redis"]
+  A["Old access token<br/>with ver claim"] --> C{"ver lower than<br/>Redis value?"}
+  V --> C
+  C -->|"yes"| U["401"]
+```
+
+**3 points to say:**
+
+1. **Short access tokens + revocable refresh tokens** are the base; deleting the token on the client **is not logout**.
+2. One session: a **`jti` denylist** in Redis with TTL = remaining lifetime; all devices: **`token_version`** or `sessions_valid_after`.
+3. Trade **revocation delay** against **per-request cost**; choose by the endpoint's risk.
 
 ## 1. How do the options compare?
 
@@ -36,13 +51,6 @@ A JWT is **self-contained**, so it can't be "deleted"; it can only be invalidate
 - A Redis check per request means JWTs **aren't stateless anymore**.
 - If Redis fails: **fail-closed** (safe, hurts availability) or **fail-open** (accept risk for ≤ TTL).
 - Many services: check only at the gateway, or only on sensitive endpoints (payments, password change).
-
-## Summary
-
-- JWTs can't be deleted; you need state to check.
-- Short access tokens + revocable refresh tokens.
-- One session: a `jti` denylist; all devices: `token_version`.
-- Trade revocation delay against per-request cost.
 
 ## Follow-up questions
 

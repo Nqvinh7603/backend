@@ -11,7 +11,21 @@ related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-ind
 
 ## Short answer
 
-The two queries are usually **not really the same**. Top suspects: the prepared statement's **generic plan** (not tuned for skewed values), **wrong parameter types** that defeat the index, and a **different environment** (transaction, settings, cache). Then there's time **outside the DB**: waiting for the pool, fetching and mapping thousands of rows.
+The two queries are usually **not really the same**. The top three suspects: the prepared statement's **generic plan**, a **wrong parameter type** that loses the index, and a **different environment**; plus time spent **outside the DB** (pool wait, fetching, mapping rows).
+
+```mermaid
+flowchart TD
+  J["Slow in Java,<br/>fast in psql"] --> G["Generic plan<br/>around call ~10"]
+  J --> T["Wrong parameter type<br/>loses index"]
+  J --> E["Different environment<br/>transaction, settings, cache"]
+  J --> O["Outside DB: pool wait,<br/>fetch, mapping"]
+```
+
+**3 points to say:**
+
+1. pgjdbc prepares server-side from the 5th run, PostgreSQL adds 5 custom plans: a **generic plan** can take over around **call ~10**.
+2. A **wrong parameter type** casts the column and **loses the index**; also check the environment: transaction, settings, cache.
+3. **Measure with a trace** to be sure the time is in the DB, not pool waits or row mapping.
 
 ## 1. What's a generic plan?
 
@@ -44,14 +58,6 @@ SET plan_cache_mode = force_custom_plan;   -- try forcing custom plans
 - Waiting for `getConnection()` from the pool.
 - Hibernate hydrating entities, **N+1** lazy loading.
 - pgjdbc's default `fetchSize` **loads the whole result** into memory.
-
-## Summary
-
-- "The same SQL" often differs in parameters, types and prepare mode.
-- pgjdbc prepares server-side at the 5th call, PostgreSQL adds 5 custom-plan runs: the plan may flip around the ~10th call.
-- Wrong parameter types cast the column and lose the index.
-- Check the environment: transaction, settings, cache.
-- Trace to confirm the time is actually in the DB.
 
 ## Follow-up questions
 

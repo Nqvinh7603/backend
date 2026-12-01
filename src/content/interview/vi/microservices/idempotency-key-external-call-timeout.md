@@ -11,7 +11,21 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## Trả lời ngắn
 
-**Timeout nghĩa là "không biết"**: bên kia có thể đã tạo giao dịch. Chỉ gửi lại khi có **idempotency key** (cùng key, bên kia trả kết quả cũ); không có key thì **hỏi trạng thái** theo mã tham chiếu của mình, đánh dấu **`UNKNOWN`** và để đối soát giải quyết. Phía mình: nghiệp vụ trong một DB thì claim key **trong cùng transaction**; có gọi ra ngoài thì dùng **hai pha IN_PROGRESS → COMPLETED**.
+**Timeout nghĩa là "không biết"**: bên kia có thể đã tạo giao dịch. Chỉ gửi lại khi có **idempotency key**; không có key thì **hỏi trạng thái** theo mã tham chiếu của mình, đánh dấu **`UNKNOWN`** và để **đối soát** giải quyết.
+
+```mermaid
+flowchart TD
+  T["Gọi ngoài bị timeout"] --> K["Có idempotency key?"]
+  K -->|"có"| R["Gửi lại cùng key"]
+  K -->|"không"| Q["Query trạng thái theo mã"]
+  Q -->|"vẫn không rõ"| U["UNKNOWN, chờ đối soát"]
+```
+
+**3 ý phải nói:**
+
+1. **Timeout là "không biết"**, không phải thất bại; gửi lại khi không có key là cách **trừ tiền khách hai lần**.
+2. Nghiệp vụ nằm trong **một DB**: claim key, đổi dữ liệu và response **commit cùng một transaction**.
+3. Có gọi ra ngoài: **hai pha IN_PROGRESS → COMPLETED**, không giữ transaction lúc chờ HTTP; key kẹt thì **lease hết hạn**, body khác thì so **fingerprint**.
 
 ## 1. Khi mọi thứ nằm trong một DB?
 
@@ -40,13 +54,6 @@ Không giữ transaction mở trong lúc chờ HTTP. Cần xử lý:
 - Người dùng báo "phòng đã có người đặt" dù vừa đặt thành công.
 - Lần retry chạy lại toàn bộ luồng, thấy các đêm đã BOOKED **bởi chính lần đầu**.
 - Sửa: unique `(user_id, request_id)`, **claim trước khi lock availability**, lần lặp trả lại booking cũ.
-
-## Tóm tắt
-
-- Timeout là "không biết", không phải "thất bại".
-- Có key mới gửi lại; không có thì query trạng thái và đối soát.
-- Một DB: claim key trong cùng transaction.
-- Gọi ngoài: hai pha với lease và fingerprint.
 
 ## Câu hỏi nối tiếp
 

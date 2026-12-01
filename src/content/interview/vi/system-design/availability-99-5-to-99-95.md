@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, 
 
 ## Trả lời ngắn
 
-Từ ~3,6 giờ xuống **~22 phút downtime mỗi tháng** nghĩa là **không còn điểm chết đơn lẻ** và mỗi sự cố phải được phát hiện, khắc phục **trong vài phút**. Làm theo thứ tự: đo downtime đến từ đâu, dự phòng mọi tầng, deploy an toàn, cô lập lỗi dependency, giám sát theo SLO.
+Từ ~3,6 giờ xuống **~22 phút downtime mỗi tháng** nghĩa là **không còn điểm chết đơn lẻ** và mỗi sự cố được phát hiện, khắc phục **trong vài phút**.
+
+```mermaid
+flowchart TD
+  A["Đo nguồn downtime"] --> B["Bỏ điểm chết đơn lẻ"]
+  B --> C["Deploy an toàn, rollback nhanh"]
+  C --> D["Cô lập dependency"]
+  D --> E["Alert theo SLO"]
+```
+
+**3 ý phải nói:**
+
+1. **Đo trước**: downtime đến từ deploy, dependency hay hạ tầng; lỗi do deploy thì **thêm server không cứu được**.
+2. Bỏ **điểm chết đơn lẻ**: ≥ 3 instance trải 2–3 AZ, **DB failover tự động**; deploy canary, **rollback dưới 5 phút**.
+3. Cô lập dependency (timeout, circuit breaker), **alert theo SLO/burn rate**, giảm **MTTR**, dùng error budget điều tốc độ release.
 
 ## 1. Downtime hiện nay đến từ đâu?
 
@@ -43,13 +57,6 @@ mục tiêu 99,95% → error budget 0,05% ≈ 22 phút/tháng
 
 - Mỗi số 9 thêm vào thường **tăng chi phí đáng kể**: hạ tầng gấp đôi, multi-AZ, on-call.
 - Hỏi lại: doanh nghiệp cần 99,95% cho **luồng nào** (thanh toán? hay cả trang admin?).
-
-## Tóm tắt
-
-- Đo trước: downtime đến từ deploy, dependency hay hạ tầng?
-- Bỏ điểm chết đơn lẻ: nhiều instance, nhiều AZ, DB failover tự động.
-- Deploy an toàn và rollback dưới 5 phút.
-- Cô lập dependency, alert theo SLO, dùng error budget để điều tốc độ release.
 
 ## Câu hỏi nối tiếp
 

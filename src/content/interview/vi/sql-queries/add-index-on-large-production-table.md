@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-q
 
 ## Trả lời ngắn
 
-Quyết định bằng **bằng chứng**: truy vấn nào tốn nhiều tổng thời gian nhất, plan trước/sau trên dữ liệu cỡ thật, và cái giá khi ghi. Tạo index bằng cách **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL, chạy ngoài giờ cao điểm và có sẵn kế hoạch dọn dẹp.
+Quyết định bằng **bằng chứng** (truy vấn tốn tổng thời gian nhất, plan trước/sau trên dữ liệu cỡ thật), rồi tạo index **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL.
+
+```mermaid
+flowchart TD
+  A["Truy vấn tốn<br/>tổng thời gian nhất"] --> B["EXPLAIN ANALYZE<br/>trên dữ liệu thật"]
+  B --> C["CREATE INDEX<br/>CONCURRENTLY"]
+  C -->|"thành công"| D["Theo dõi lag,<br/>latency ghi"]
+  C -->|"hỏng, INVALID"| E["DROP INDEX<br/>CONCURRENTLY"]
+```
+
+**3 ý phải nói:**
+
+1. Chọn index theo **tổng thời gian truy vấn**, kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật, tính cả **giá khi ghi**.
+2. PostgreSQL: **`CONCURRENTLY` + `lock_timeout`**; hỏng thì `DROP INDEX CONCURRENTLY`; index unique thì **dọn trùng trước**.
+3. MySQL: **online DDL vẫn cần MDL**, gh-ost tránh lag replica; chạy ngoài giờ cao điểm, có sẵn **kế hoạch rollback**.
 
 ## 1. Lấy gì để quyết định có thêm index?
 
@@ -46,14 +60,6 @@ Một truy vấn dài đang giữ MDL sẽ làm mọi truy vấn sau **xếp hà
 - I/O, CPU, **replication lag**, tiến độ qua `pg_stat_progress_create_index`.
 - Sau khi xong: plan có dùng index không, latency ghi có tăng không.
 - Có người trực và kế hoạch rollback.
-
-## Tóm tắt
-
-- Chọn index theo tổng thời gian truy vấn, kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật.
-- PostgreSQL: `CONCURRENTLY` + `lock_timeout`; hỏng thì `DROP INDEX CONCURRENTLY`.
-- Unique: dọn trùng trước khi build.
-- MySQL: online DDL vẫn cần MDL; gh-ost tránh lag replica.
-- Theo dõi lag và latency ghi; có kế hoạch rollback.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [functional-interface-lambda-method-reference, java-stream-collectors-t
 
 ## Trả lời ngắn
 
-Stream pipeline gồm **nguồn**, các **thao tác trung gian** (`filter`, `map`, `flatMap`) chỉ được ghi nhận, và **một thao tác kết thúc** (`collect`, `forEach`, `count`) **mới thật sự chạy**. Nhờ **tính lười** (lazy), phần tử chảy qua từng bước một và dừng sớm được. **`map` là 1 → 1**; **`flatMap` là 1 → nhiều rồi làm phẳng**.
+Stream pipeline gồm **nguồn**, các **thao tác trung gian** chỉ được ghi nhận, và **một thao tác kết thúc** mới thật sự chạy. Nhờ **tính lười**, phần tử chảy qua từng bước một và dừng sớm được.
+
+```mermaid
+flowchart TD
+  S["Nguồn: orders.stream()"] --> F["filter, map, flatMap<br/>chỉ ghi nhận"]
+  F --> T["Thao tác kết thúc<br/>toList, count"]
+  T -->|"kích hoạt"| R["Từng phần tử<br/>đi hết pipeline"]
+  R -->|"limit, findFirst"| D["Dừng sớm"]
+```
+
+**3 ý phải nói:**
+
+1. **Thao tác trung gian lười**: chỉ khi có **thao tác kết thúc** pipeline mới chạy, các bước gộp thành **một lần duyệt**.
+2. **Short-circuit** (`limit`, `findFirst`, `anyMatch`) dừng sớm; **stateful** (`sorted`, `distinct`) phải gom dữ liệu.
+3. **`map` là 1 → 1**, **`flatMap` là 1 → 0..n rồi làm phẳng**; stream **chỉ dùng được một lần**.
 
 ## 1. Một pipeline trông thế nào?
 
@@ -46,13 +60,6 @@ List<String> emails = orders.stream()
 - **Collection lưu dữ liệu**; **stream là một lần duyệt** dữ liệu.
 - Stream **chỉ dùng được một lần**: gọi thao tác kết thúc thứ hai ném `IllegalStateException`.
 - Cần duyệt lại thì tạo stream mới từ nguồn, hoặc giữ `Supplier<Stream<T>>`.
-
-## Tóm tắt
-
-- Nguồn → trung gian (lười) → kết thúc (kích hoạt).
-- Các bước nối thành một lần duyệt; dừng sớm được.
-- `map` 1 → 1, `flatMap` 1 → n rồi làm phẳng.
-- Stream dùng một lần.
 
 ## Câu hỏi nối tiếp
 

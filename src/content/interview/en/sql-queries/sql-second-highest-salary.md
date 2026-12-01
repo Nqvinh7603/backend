@@ -11,7 +11,21 @@ related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-no
 
 ## Short answer
 
-Take the **distinct** salaries, sort descending, skip N−1 and take one: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. **Wrap it in a scalar subquery** so that with fewer than N values you get **NULL** instead of no rows. The more general way is **`DENSE_RANK()`**.
+Take the **distinct** salaries, sort descending, skip the first N−1 and take one: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`, **wrapped in a scalar subquery** so a missing level gives **NULL**. The more general approach is **`DENSE_RANK()`**.
+
+```mermaid
+flowchart TD
+  S["Salaries: 100, 100, 90"] --> D["DISTINCT: 100, 90"]
+  D --> O["ORDER BY DESC<br/>OFFSET 1 LIMIT 1"]
+  O -->|"level exists"| R["Result: 90"]
+  O -->|"not enough levels"| N["Scalar subquery<br/>returns NULL"]
+```
+
+**3 points to say:**
+
+1. **`DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`**, wrapped in a **scalar subquery** so fewer than N levels gives **NULL** instead of no rows.
+2. **`DENSE_RANK`** handles ties and extends to per-group; **`ROW_NUMBER` and `RANK` are wrong** with ties.
+3. With NULL salaries, **filter NULL** or use `NULLS LAST`; an **index on `salary`** means reading only the first few entries.
 
 ## 1. What are the ways to write it?
 
@@ -49,14 +63,6 @@ With one employee you must return **one NULL row**:
 ## 4. What if salaries contain NULL?
 
 PostgreSQL puts NULLs **first** with `DESC`. Add `WHERE salary IS NOT NULL` or `NULLS LAST`.
-
-## Summary
-
-- `DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`, wrapped in a subquery for NULL.
-- `DENSE_RANK` handles ties and extends to groups.
-- `ROW_NUMBER` and `RANK` are wrong with ties.
-- Filter NULLs or use `NULLS LAST`.
-- An index on `salary` means reading only the first few entries.
 
 ## Follow-up questions
 

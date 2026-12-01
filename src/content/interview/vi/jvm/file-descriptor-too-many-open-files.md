@@ -11,7 +11,22 @@ related: [tomcat-threads-connections-limits, io-models-blocking-epoll-virtual-th
 
 ## Trả lời ngắn
 
-**File descriptor** (fd) là một số nguyên kernel trả cho process để trỏ tới tài nguyên đã mở: **file, socket, pipe, epoll instance**. "Too many open files" (`EMFILE`) nghĩa là process **chạm giới hạn `ulimit -n`** (thường mặc định 1024, container thường 1.048.576). Nguyên nhân là tải thật sự cao, hoặc phổ biến hơn là **rò rỉ: mở mà không đóng**.
+**File descriptor** (fd) là số nguyên kernel cấp để process trỏ tới **file, socket, pipe, epoll**. "Too many open files" (`EMFILE`) là process **chạm `ulimit -n`**; tải cao cũng có, nhưng phổ biến hơn là **rò rỉ: mở mà không đóng**.
+
+```mermaid
+flowchart TD
+  A["Too many open files"] --> L["So số fd với limit<br/>/proc/pid/limits"]
+  L --> T["lsof phân loại<br/>file, socket, pipe"]
+  T -->|"socket"| S["ss: CLOSE_WAIT nhiều<br/>là quên đóng"]
+  T -->|"file"| F["Tìm chỗ thiếu<br/>try-with-resources"]
+  L --> M["Metric theo thời gian<br/>tăng đều là leak"]
+```
+
+**3 ý phải nói:**
+
+1. **fd** = tay cầm tới file, socket, pipe, epoll; `EMFILE` = chạm **`ulimit -n`** (thường 1024, container thường 1.048.576).
+2. **`lsof`** phân loại fd, **`ss`** xem trạng thái socket; **`CLOSE_WAIT`** nhiều là phía mình quên đóng.
+3. **Tăng `ulimit`** chỉ giảm triệu chứng; sửa gốc bằng **đóng tài nguyên** (try-with-resources) và giới hạn kết nối.
 
 ## 1. Cái gì tốn fd?
 
@@ -46,13 +61,6 @@ try (Stream<String> lines = Files.lines(path)) {   // Files.lines giữ fd tới
 Không. Kết nối TCP định danh bằng **bộ bốn** (src IP, src port, dst IP, dst port); server chỉ dùng một port, mỗi client khác nhau là một kết nối khác. Giới hạn thật là fd, RAM cho socket buffer và `somaxconn`.
 
 Giới hạn 65.535 port nguồn áp dụng **phía client**, khi mở nhiều kết nối tới **cùng một đích** (service gọi cùng một DB/proxy).
-
-## Tóm tắt
-
-- fd = tay cầm tới file, socket, pipe, epoll.
-- `EMFILE` = chạm `ulimit -n`; thường là leak.
-- `lsof` phân loại, `ss` xem trạng thái socket; `CLOSE_WAIT` nhiều là mình quên đóng.
-- Tăng `ulimit` chỉ giảm triệu chứng.
 
 ## Câu hỏi nối tiếp
 

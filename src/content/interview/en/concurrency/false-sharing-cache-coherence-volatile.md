@@ -11,7 +11,21 @@ related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile
 
 ## Short answer
 
-**Cache coherence** (the MESI protocol) only keeps **one cache line** consistent once a value **has actually been written to the cache**. It doesn't stop the JIT from keeping a variable in a register, doesn't stop instruction reordering, and doesn't stop the store buffer from delaying writes. **`volatile` is a Java Memory Model contract** about visibility and ordering. **False sharing** is two threads writing different variables that **share one 64-byte cache line**, so the line bounces between cores.
+**Cache coherence** (MESI) only keeps a **cache line that has actually been written** consistent; it does not stop the **JIT from keeping a variable in a register**, **instruction reordering**, or the **store buffer** delaying writes, so you still need **`volatile`** from the Java Memory Model. **False sharing** is two threads writing different variables that **share one 64-byte cache line**.
+
+```mermaid
+flowchart TD
+  C1["Core 1 writes a"] -->|"invalidate"| L["64-byte cache line<br/>holds a and b"]
+  C2["Core 2 writes b"] -->|"invalidate"| L
+  L --> P["Line bounces<br/>between cores"]
+  P -->|"fix"| F["Padding, @Contended,<br/>LongAdder"]
+```
+
+**3 points to say:**
+
+1. Coherence handles the **cache line**; **`volatile`** handles the **JIT, reordering, store buffer**, i.e. visibility and ordering under the Java Memory Model.
+2. **False sharing**: two different variables in the same **64 bytes**; every write bounces the line to the other core, slow even though no data is shared.
+3. Fix with **padding**, **`@Contended`** or **`LongAdder`**, but **only when a profiler points to it**.
 
 ## 1. What breaks without `volatile`?
 
@@ -44,12 +58,6 @@ Fixes:
 ## 3. When does it matter?
 
 Only in **extremely hot concurrent code**: shared counters, ring buffers (LMAX Disruptor), lock-free queues, metrics written millions of times per second. In CRUD services I/O dominates; use a profiler (cache misses via `perf`) before padding.
-
-## Summary
-
-- Coherence handles cache lines; `volatile` handles the JIT, reordering, the store buffer.
-- False sharing: different variables, the same 64 bytes.
-- Fix with padding, `@Contended`, `LongAdder`; only when a profiler shows it.
 
 ## Follow-up questions
 

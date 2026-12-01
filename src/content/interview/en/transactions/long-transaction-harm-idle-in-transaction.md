@@ -11,7 +11,20 @@ related: [mvcc-read-view-innodb-postgresql, long-transaction-incident-timeouts, 
 
 ## Short answer
 
-Long transactions do three kinds of harm: they **hold locks** so others wait, **hold connections** so the pool drains, and **pin an old MVCC snapshot** so undo (InnoDB) or dead tuples (PostgreSQL) can't be cleaned. A SELECT-only transaction still does the third. **"Idle in transaction"** is a session that ran `BEGIN` but isn't executing anything, usually because the app forgot to commit or is doing other work in between.
+A long transaction does three kinds of harm: it **holds locks**, **holds a connection** and drains the pool, and **pins an old MVCC snapshot** so undo or dead tuples can't be cleaned up. **"Idle in transaction"** is a session that ran `BEGIN` but is executing nothing, usually because the app forgot to commit or went off to do other work.
+
+```mermaid
+flowchart TD
+  L["Long transaction<br/>or idle in transaction"] --> K["Holds row locks<br/>others wait"]
+  L --> C["Holds a connection<br/>pool drains"]
+  L --> S["Pins MVCC snapshot<br/>undo, dead tuples grow"]
+```
+
+**3 points to say:**
+
+1. Three harms: **locks**, **connections** (a pool of 10 with each transaction held 1 second serves only ~10 requests/second), **snapshots**; a **SELECT-only transaction still pins a snapshot**.
+2. **Idle in transaction**: autocommit off (as with `@Transactional`), `BEGIN` issued, nothing running, never finished; find it via `pg_stat_activity` or `innodb_trx`.
+3. Transactions **wrap only SQL**, do external I/O before or after; set **`idle_in_transaction_session_timeout`**, alert on transactions over N seconds, turn off OSIV.
 
 ## 1. What are the three harms exactly?
 
@@ -34,13 +47,6 @@ Long transactions do three kinds of harm: they **hold locks** so others wait, **
 - Transactions **wrap only SQL**; external I/O happens before or after.
 - Timeouts: `idle_in_transaction_session_timeout` (PostgreSQL), `wait_timeout` (MySQL).
 - Alert when a transaction exceeds N seconds; turn off OSIV.
-
-## Summary
-
-- Long transactions: hold locks, hold connections, pin snapshots.
-- Read-only ones still pin snapshots.
-- Idle in transaction: BEGIN, nothing running, never ended.
-- Keep transactions short, set timeouts, alert.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metr
 
 ## Trả lời ngắn
 
-Bảng entity thường có bộ cột chuẩn: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic lock), có thể thêm `deleted_at` cho **soft delete** (xoá mềm). **Không áp máy móc**: sổ cái chỉ thêm, không sửa, nên chỉ cần `created_*`. **Trigger** hợp cho việc nhỏ, thuần dữ liệu, phải đúng bất kể ai ghi; không hợp cho logic nghiệp vụ.
+Bảng entity có bộ cột chuẩn `created_*`, `updated_*`, `version`, tuỳ chọn `deleted_at` cho **soft delete**; nhưng **không áp máy móc**. **Trigger** chỉ cho việc nhỏ, thuần dữ liệu.
+
+```mermaid
+flowchart TD
+  T{"Loại bảng?"} -->|"entity sửa được"| E["created_*, updated_*<br/>version"]
+  E -->|"cần khôi phục"| S["+ deleted_at"]
+  T -->|"sổ cái"| L["Chỉ created_*<br/>chặn UPDATE"]
+  T -->|"event ra ngoài"| O["Outbox / CDC<br/>không trigger"]
+```
+
+**3 ý phải nói:**
+
+1. Cột chuẩn: **`created_*`, `updated_*`, `version`**; **soft delete** cần unique có điều kiện và lọc ở mọi truy vấn, không thay được xoá thật.
+2. **Sổ cái** chỉ thêm, không sửa: chỉ cần `created_*`, chặn sửa bằng **quyền**.
+3. **Trigger** cho việc nhỏ thuần dữ liệu; logic nghiệp vụ và event ra ngoài dùng **outbox/CDC**.
 
 ## 1. Soft delete tốn gì?
 
@@ -46,13 +60,6 @@ Sai thì **ghi bút toán đảo**, không sửa. Bỏ `updated_*` và `version`
 
 - **Ứng dụng** (`@UpdateTimestamp`, JPA auditing): dễ đọc, nhưng script tay bỏ qua.
 - **Trigger**: luôn đúng, nhưng ẩn.
-
-## Tóm tắt
-
-- Cột chuẩn: `created_*`, `updated_*`, `version`, tuỳ chọn `deleted_at`.
-- Soft delete: unique có điều kiện, lọc ở mọi truy vấn; không thay được xoá thật.
-- Sổ cái: chỉ thêm, chặn sửa bằng quyền.
-- Trigger cho việc nhỏ thuần dữ liệu; event ra ngoài dùng outbox/CDC.
 
 ## Câu hỏi nối tiếp
 

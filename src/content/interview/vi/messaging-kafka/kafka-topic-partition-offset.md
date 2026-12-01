@@ -11,7 +11,21 @@ related: [kafka-message-key-partitioning, kafka-consumer-group-basics, why-kafka
 
 ## Trả lời ngắn
 
-**Topic** là một luồng sự kiện có tên. Mỗi topic chia thành nhiều **partition**; mỗi partition là một **log chỉ ghi nối đuôi**, có thứ tự, được replicate trên nhiều broker. **Offset** là số thứ tự của record **trong một partition**, và consumer tự nhớ mình đọc tới đâu. Kafka **không xoá message khi đọc**: nó giữ theo **retention** (thời gian hoặc dung lượng) hoặc **compaction** theo key.
+**Topic** là luồng sự kiện có tên, chia thành **partition**; mỗi partition là **log chỉ ghi nối đuôi**, có thứ tự, và **offset** là vị trí của record trong partition đó. Kafka **không xoá khi đọc**: nó giữ theo **retention** hoặc **compaction**.
+
+```mermaid
+flowchart TD
+  T["Topic orders"] --> P0["Partition 0: offset 0–5"]
+  T --> P1["Partition 1: offset 0–3"]
+  P0 -->|"group A đọc tới 4"| A["Consumer A"]
+  P0 -->|"group B đọc tới 1"| B["Consumer B"]
+```
+
+**3 ý phải nói:**
+
+1. **Partition** là log nối đuôi: **đơn vị song song và đơn vị thứ tự**; offset chỉ có nghĩa trong một partition.
+2. **Đọc không xoá**: consumer tự nhớ offset, nên nhiều group đọc độc lập và **đọc lại được**.
+3. Xoá theo **retention** (thời gian/dung lượng) hoặc **compaction** (giữ bản mới nhất mỗi key); chia **segment** để xoá dữ liệu cũ rẻ.
 
 ## 1. Topic, partition, offset nằm ra sao?
 
@@ -40,14 +54,6 @@ Partition gồm các **segment** (mặc định 1 GB), kèm file index theo offs
 
 - Consumer chưa đọc mà message đã hết retention thì **mất**; lúc đó `auto.offset.reset` quyết định đọc từ đầu hay cuối phần còn lại.
 - **Compaction** hợp cho topic trạng thái (profile user, cấu hình) để consumer mới dựng lại state.
-
-## Tóm tắt
-
-- Topic = luồng có tên; partition = log nối đuôi có thứ tự.
-- Offset = vị trí trong một partition.
-- Partition là đơn vị song song và đơn vị thứ tự.
-- Đọc không xoá; retention hoặc compaction mới xoá.
-- Segment giúp xoá dữ liệu cũ rẻ.
 
 ## Câu hỏi nối tiếp
 

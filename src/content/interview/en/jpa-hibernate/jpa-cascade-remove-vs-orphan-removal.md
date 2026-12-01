@@ -11,7 +11,21 @@ related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]
 
 ## Short answer
 
-Both delete child entities, but in different situations. **`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from its parent**, even though the parent stays. `orphanRemoval` includes REMOVE's behavior and only fits children owned exclusively by the parent.
+**`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from the parent**, even though the parent still exists; it also includes REMOVE's behavior.
+
+```mermaid
+flowchart TD
+  O["Order with items"] -->|"em.remove order"| A["both: delete items"]
+  O -->|"items.remove i"| Q{"orphanRemoval = true?"}
+  Q -->|"yes"| D["DELETE item"]
+  Q -->|"no"| U["only unlinks it"]
+```
+
+**3 points to say:**
+
+1. **REMOVE**: delete children when the parent is deleted; **orphanRemoval**: delete a child when it is **detached from the parent**, only fit when the parent is its **sole owner**.
+2. With orphanRemoval, use **`clear()` + `addAll()`**, don't assign a new collection ("collection was no longer referenced" error).
+3. **Never cascade REMOVE** on `@ManyToMany` or from child to parent; cascade is Hibernate behavior, **not a DB constraint**.
 
 ## 1. What does each operation do?
 
@@ -35,13 +49,6 @@ order.getItems().addAll(newItems);
 - **Row-by-row deletes**: a parent with 10,000 children means 10,000 DELETEs, and each child is loaded first. For large data use a bulk delete, or `ON DELETE CASCADE` in the DB (with `@OnDelete`).
 - **Wrong direction**: never cascade REMOVE on `@ManyToMany` or from child to parent (`@ManyToOne`). Deleting one student could delete a shared course.
 - **`CascadeType.ALL`** only fits **composition**: children live and die with the parent (order → order items, an aggregate in DDD).
-
-## Summary
-
-- REMOVE: delete children when the parent is deleted.
-- orphanRemoval: delete a child when it is detached from the parent.
-- With orphanRemoval, `clear()` + `addAll()`; don't assign a new collection.
-- No cascade REMOVE on ManyToMany or from child to parent.
 
 ## Follow-up questions
 

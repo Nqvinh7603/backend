@@ -11,7 +11,22 @@ related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-
 
 ## Short answer
 
-A **plain hash** can be computed by anyone, so it **doesn't prove origin**. **HMAC** mixes a **shared secret** into the hash: only holders of the secret can create and verify it. A **digital signature** uses a **private key to sign and a public key to verify**: verifiers can't forge it, and it gives **non-repudiation**. **HTTPS only protects the transport** between the two TLS endpoints; signing protects **the message itself**, through every proxy, queue and log.
+A **plain hash** can be computed by anyone, so it proves no origin; **HMAC** needs a **shared secret**; a **digital signature** signs with a **private key** and verifies with the public key. **HTTPS** only protects the **transport**; signing protects **the message itself**.
+
+```mermaid
+flowchart TD
+  M["Message"] --> H["Hash: anyone computes"]
+  M --> HM["HMAC: shared secret"]
+  M --> SG["Signature: private key"]
+  HM -->|"who can verify"| B1["Only secret holders"]
+  SG -->|"who can verify"| B2["Anyone with public key"]
+```
+
+**3 points to say:**
+
+1. Don't roll your own **`sha256(secret + message)`**; use standard **HMAC** and a **constant-time** comparison.
+2. **Digital signatures** give **non-repudiation** and suit many consumers (RS256/ES256 + JWKS); **HMAC** is very fast and fits 1–1 webhooks.
+3. **TLS terminates at the proxy** and does not stop replay; sign the **raw body bytes**, with a timestamp inside the signed part.
 
 ## 1. Why not `sha256(secret + message)`?
 
@@ -40,13 +55,6 @@ boolean ok = MessageDigest.isEqual(sig, HexFormat.of().parseHex(headerSig));   /
 - **TLS doesn't protect**: data after TLS ends at the LB/gateway, content sitting in queues or logs, application-level **replay**, leaked secrets.
 
 For payments, an HMAC over body + timestamp proves **the right partner sent exactly this content**, even across many hops.
-
-## Summary
-
-- A plain hash doesn't prove origin.
-- HMAC: a shared secret; signatures: private/public, non-repudiation.
-- Don't roll your own `sha256(secret + m)`; compare in constant time.
-- TLS protects the transport; signatures protect the message.
 
 ## Follow-up questions
 

@@ -11,7 +11,20 @@ related: [mvcc-read-view-innodb-postgresql, long-transaction-incident-timeouts, 
 
 ## Trả lời ngắn
 
-Transaction dài gây ba loại hại: **giữ khoá lâu** làm người khác chờ, **giữ connection** làm cạn pool, và **ghim snapshot MVCC cũ** khiến undo (InnoDB) hay dead tuple (PostgreSQL) không dọn được. Transaction chỉ có SELECT vẫn gây hại kiểu thứ ba. **"Idle in transaction"** là session đã `BEGIN` nhưng không chạy câu nào, thường do app quên commit hoặc làm việc khác giữa chừng.
+Transaction dài gây ba loại hại: **giữ khoá lâu**, **giữ connection** làm cạn pool, và **ghim snapshot MVCC cũ** khiến undo hay dead tuple không dọn được. **"Idle in transaction"** là session đã `BEGIN` nhưng không chạy câu nào, thường do app quên commit hoặc làm việc khác giữa chừng.
+
+```mermaid
+flowchart TD
+  L["Transaction dài<br/>hoặc idle in transaction"] --> K["Giữ khoá dòng<br/>request khác chờ"]
+  L --> C["Giữ connection<br/>cạn pool"]
+  L --> S["Ghim snapshot MVCC<br/>undo, dead tuple phình"]
+```
+
+**3 ý phải nói:**
+
+1. Ba hại: **khoá**, **connection** (pool 10, mỗi transaction giữ 1 giây thì chỉ ~10 request/giây), **snapshot**; transaction **chỉ có SELECT vẫn ghim snapshot**.
+2. **Idle in transaction**: autocommit tắt (như khi có `@Transactional`), đã `BEGIN` mà không làm gì và chưa kết thúc; tìm qua `pg_stat_activity` hoặc `innodb_trx`.
+3. Transaction **chỉ bao câu SQL**, I/O ngoài làm trước hoặc sau; đặt **`idle_in_transaction_session_timeout`**, cảnh báo transaction quá N giây, tắt OSIV.
 
 ## 1. Ba loại hại cụ thể?
 
@@ -34,13 +47,6 @@ Transaction dài gây ba loại hại: **giữ khoá lâu** làm người khác 
 - Transaction **chỉ bao các câu SQL**; I/O ngoài làm trước hoặc sau.
 - Timeout: `idle_in_transaction_session_timeout` (PostgreSQL), `wait_timeout` (MySQL).
 - Cảnh báo khi transaction quá N giây; tắt OSIV.
-
-## Tóm tắt
-
-- Transaction dài: giữ khoá, giữ connection, ghim snapshot.
-- SELECT-only vẫn ghim snapshot.
-- Idle in transaction: đã BEGIN, không làm gì, chưa kết thúc.
-- Giữ transaction ngắn, đặt timeout, có cảnh báo.
 
 ## Câu hỏi nối tiếp
 

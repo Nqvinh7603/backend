@@ -11,7 +11,21 @@ related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum
 
 ## Trả lời ngắn
 
-**Chỉ khi đã đo được** một đường đọc nóng bị chậm vì join hoặc tổng hợp, và các cách rẻ hơn (index, viết lại query, cache, materialized view) không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** (cột đếm, cột tổng, bảng tóm tắt) và **chọn rõ một cơ chế đồng bộ**: cùng transaction, trigger, event bất đồng bộ, hoặc job đối soát.
+**Chỉ khi đã đo được** đường đọc nóng chậm vì join/tổng hợp và các cách rẻ hơn không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** và **chọn rõ một cơ chế đồng bộ**.
+
+```mermaid
+flowchart TD
+  M["Đo: EXPLAIN ANALYZE, p95"] --> C["Thử index, viết lại query,<br/>cache, materialized view"]
+  C -->|"vẫn chậm"| D["Thêm cột/bảng dư thừa"]
+  D --> S["Chọn một cơ chế đồng bộ"]
+  S --> R["Job đối soát"]
+```
+
+**3 ý phải nói:**
+
+1. **Đo trước** (`EXPLAIN ANALYZE`, p95, tỉ lệ đọc/ghi), thử index, query, cache, materialized view trước.
+2. **Snapshot lịch sử** (giá lúc đặt) không phải phi chuẩn hoá.
+3. Chọn **một cơ chế đồng bộ** (cùng transaction, trigger, event/CDC) + **job đối soát**; **composite FK** giữ cột dư thừa không mâu thuẫn.
 
 ## 1. Cái gì trông giống phi chuẩn hoá mà không phải?
 
@@ -48,14 +62,6 @@ ALTER TABLE lesson ADD UNIQUE (id, course_id);
 ALTER TABLE user_course_lesson
   ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
 ```
-
-## Tóm tắt
-
-- Đo trước: `EXPLAIN ANALYZE`, p95, tỉ lệ đọc/ghi.
-- Thử index, viết lại query, cache, materialized view trước.
-- Snapshot lịch sử không phải phi chuẩn hoá.
-- Chọn một cơ chế đồng bộ và có job đối soát.
-- Dùng composite FK để cột dư thừa không mâu thuẫn.
 
 ## Câu hỏi nối tiếp
 

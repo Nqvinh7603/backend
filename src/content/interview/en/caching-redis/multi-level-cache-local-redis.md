@@ -11,7 +11,21 @@ related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalan
 
 ## Short answer
 
-A **local cache** (Caffeine) is the fastest, around a hundred nanoseconds with no network hop, but **every pod keeps its own copy**, so invalidation is hard and it costs heap. Use it for **small, very read-heavy data that tolerates a few seconds of staleness**: config, catalogs, extremely hot keys. **Redis** is the **shared** cache for larger data or data that must be more consistent across instances. The two often go together: **L1 local, L2 Redis, L3 DB**.
+A **local cache** (Caffeine) is the fastest, with no network hop, but **each pod keeps its own copy**; **Redis** is a cache **shared** across instances. The two usually work together: **L1 local, L2 Redis, L3 DB**.
+
+```mermaid
+flowchart TD
+  R["Request"] --> L1{"L1 Caffeine<br/>~100 ns"}
+  L1 -->|"miss"| L2{"L2 Redis<br/>0.2–1 ms"}
+  L2 -->|"miss"| DB["L3 DB"]
+  W["Data changes"] -->|"Pub/Sub or Kafka"| L1
+```
+
+**3 points to say:**
+
+1. **L1 only for small, very read-heavy data that tolerates a few seconds of staleness**: config, catalogs, extremely hot keys.
+2. Invalidating L1 across pods: **short TTL** (5–30 seconds) plus **events** over Pub/Sub; Pub/Sub can drop messages, so keep the TTL.
+3. L1 costs **heap** and affects GC: measure heap before growing L1.
 
 ## 1. How do the two caches differ?
 
@@ -45,14 +59,6 @@ Heap estimate: 10K objects × 2 KB = 20 MB is fine; 10 million objects isn't.
 
 - A **cache** keeps a copy for fast re-reads; **dropping it is still correct**.
 - A **buffer** holds data in transit to batch writes or smooth rates; **losing it loses data**.
-
-## Summary
-
-- L1 local is very fast, one copy per pod.
-- L2 Redis is shared, over the network.
-- L1 only for small, hot, staleness-tolerant data.
-- Invalidate L1 with short TTLs + events.
-- Measure heap before growing L1.
 
 ## Follow-up questions
 

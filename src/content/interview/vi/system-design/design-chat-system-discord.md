@@ -11,7 +11,22 @@ related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
 
 ## Trả lời ngắn
 
-Client giữ **WebSocket tới gateway node**; gửi tin qua API, message service gán **Snowflake id**, ghi vào **ScyllaDB/Cassandra** với partition `(channel_id, bucket thời gian)`, rồi publish sự kiện. **Guild service** biết mỗi phiên ở gateway nào nên chỉ gửi **một bản cho mỗi node**. Thứ tự trong kênh theo id do server cấp; lịch sử tải bằng cursor `?before=`.
+Client giữ **WebSocket tới gateway node**, gửi tin qua API; message service gán **Snowflake id**, ghi vào **ScyllaDB/Cassandra** theo partition `(channel_id, bucket thời gian)`, rồi **guild service** gửi **một bản cho mỗi gateway node**.
+
+```mermaid
+flowchart TD
+  C["Client gửi tin qua API"] --> M["Message service<br/>gán Snowflake id"]
+  M --> DB["ScyllaDB<br/>channel_id, bucket"]
+  M -->|"publish sự kiện"| G["Guild service"]
+  G -->|"một bản mỗi node"| GW["Gateway node"]
+  GW -->|"WebSocket"| U["Người trong kênh"]
+```
+
+**3 ý phải nói:**
+
+1. **Snowflake id do server cấp** quyết định thứ tự trong kênh; bảng sắp theo id giảm dần, lịch sử tải bằng cursor `?before=`.
+2. Kênh 100K người online: **gom theo gateway node** (~200 node, mỗi node một bản), **presence lười** chỉ gửi cho người đang xem.
+3. Gateway node chết: reconnect **backoff có jitter**, **resume** bằng session id + sequence cuối, không được thì tải bù `?after=`.
 
 ## 1. Ước lượng
 
@@ -54,13 +69,6 @@ CREATE TABLE messages (
 - Client reconnect với **backoff có jitter**, resume bằng session id + sequence cuối.
 - Không resume được thì tải bù `?after=`.
 - Presence có **khoảng ân hạn** để không nhấp nháy offline/online.
-
-## Tóm tắt
-
-- WebSocket tới gateway; gửi qua API; Snowflake id do server cấp.
-- Cassandra/ScyllaDB, partition `(channel_id, bucket)`, sắp theo id giảm dần.
-- Fan-out một bản mỗi gateway node, presence lười.
-- Reconnect có jitter, resume hoặc tải bù bằng cursor.
 
 ## Câu hỏi nối tiếp
 

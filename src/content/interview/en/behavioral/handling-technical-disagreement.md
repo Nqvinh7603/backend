@@ -11,7 +11,23 @@ related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadl
 
 ## Short answer
 
-Ask for **the other person's reasoning** first, then separate **taste** from **principle**. Taste: let the author decide. Principle (correctness, security, operating cost): move the discussion to **criteria and data**, talk face to face, and if it's still stuck, bring in whoever owns the decision. Once decided, **disagree and commit**.
+First ask for **the other person's reasoning**, then separate **taste** from **principle**: taste is the author's call; when it touches a principle (correctness, security, operating cost), move to **criteria and data**, and if still stuck, ask whoever owns the decision. Once decided, **disagree and commit**.
+
+```mermaid
+flowchart TD
+  B["Design disagreement"] --> W["Ask for their reasoning"]
+  W --> K{"Only a matter of taste?"}
+  K -->|"Yes"| A["Author decides"]
+  K -->|"No"| D["Criteria, data, talk directly"]
+  D -->|"still stuck"| E["Decision owner decides"]
+  E --> C["Disagree and commit"]
+```
+
+**3 points to say:**
+
+1. **Ask their reasoning first**; separate **taste** from **principle** (correctness, security, operating cost).
+2. Move to **criteria, data, written trade-offs**; after **2–3 rounds of comments**, get on a call; record big decisions as an **ADR**.
+3. **Disagree and commit**: object clearly before the decision, give it your all after, reopen only with new data.
 
 ## 1. Sample situation (STAR)
 
@@ -36,13 +52,6 @@ Ask for **the other person's reasoning** first, then separate **taste** from **p
 ## 4. Sample phrasing
 
 > "I think this has risk X under high load. I might be wrong; have you considered that case? If we're not sure, shall we spend half a day measuring and then decide?"
-
-## Summary
-
-- Ask for reasons first; separate taste from principle.
-- Move to criteria, data and written trade-offs.
-- After 2–3 comment rounds, talk; if stuck, escalate.
-- Disagree and commit: object openly first, then give it your best.
 
 ## Follow-up questions
 

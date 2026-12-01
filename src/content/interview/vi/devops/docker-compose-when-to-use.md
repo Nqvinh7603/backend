@@ -11,7 +11,22 @@ related: [docker-image-container-registry, container-vs-virtual-machine, kuberne
 
 ## Trả lời ngắn
 
-**Docker Compose** mô tả **nhiều container chạy cùng nhau** (app, DB, cache, broker) trong **một file YAML**, rồi bật tắt cả cụm bằng `docker compose up` / `down`. Compose tự tạo **network riêng** để service gọi nhau bằng **tên** (`db:5432`), quản lý volume và thứ tự khởi động. Hợp nhất cho **môi trường dev, test tích hợp và hệ nhỏ một máy**; cần nhiều máy, tự hồi phục, autoscale thì lên Kubernetes hoặc dịch vụ container managed.
+**Docker Compose** mô tả **nhiều container chạy cùng nhau** (app, DB, cache) trong **một file YAML** và bật tắt cả cụm bằng `docker compose up` / `down`. Hợp cho **dev, test tích hợp và hệ nhỏ một máy**; cần nhiều máy, tự hồi phục, autoscale thì lên Kubernetes.
+
+```mermaid
+flowchart TD
+  F["compose.yaml"] -->|"docker compose up"| N["Network riêng của project"]
+  N --> A["app"]
+  N --> D["db:5432"]
+  A -->|"gọi bằng tên service"| D
+  D --> V["Volume giữ dữ liệu"]
+```
+
+**3 ý phải nói:**
+
+1. Một file YAML, một lệnh; Compose tạo **network riêng** để service **gọi nhau bằng tên** (`db:5432`).
+2. **`depends_on`** chỉ là thứ tự khởi động; muốn đợi DB sẵn sàng thật thì cần **healthcheck** + `condition: service_healthy`.
+3. Dùng cho **dev, test, hệ nhỏ một máy**; nhiều máy, tự hồi phục, autoscale thì **Kubernetes**.
 
 ## 1. File compose tối thiểu trông thế nào?
 
@@ -57,13 +72,6 @@ docker compose down -v           # dừng và xoá cả volume (mất dữ liệ
 - Chạy **nhiều máy**, cần tự thay container chết trên máy khác, autoscale, rolling update không downtime.
 - Cần quản lý secret, RBAC, network policy nghiêm túc.
 - Một máy, ít service, chấp nhận vài giây gián đoạn khi deploy: Compose vẫn là lựa chọn **đơn giản và hợp lý**.
-
-## Tóm tắt
-
-- Nhiều container, một file YAML, một lệnh.
-- Network riêng, gọi nhau bằng tên service.
-- `depends_on` chỉ là thứ tự; đợi thật thì cần healthcheck.
-- Dev, test, hệ nhỏ một máy; nhiều máy thì Kubernetes.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
 
 ## Short answer
 
-A **derived query** is generated from the method name (`findByEmailAndStatus`) and suits simple conditions. Once the name goes past 2–3 conditions, or you need joins, complex `OR`s, aggregates or projections, switch to **`@Query`** with **JPQL** (queries over entities and Java fields) or native SQL. **`@Modifying`** is required for `@Query` UPDATE/DELETE, and it has a side effect: it **bypasses the persistence context**.
+A **derived query** is generated from the method name (`findByEmailAndStatus`) and fits simple conditions; for joins, complex `OR`s, aggregates or projections use **`@Query`** with **JPQL** or native SQL. **`@Modifying`** is required for UPDATE/DELETE and **bypasses the persistence context**.
+
+```mermaid
+flowchart TD
+  Q{"What kind of query?"} -->|"simple conditions"| D["derived query<br/>findByEmailAndStatus"]
+  Q -->|"join, OR, aggregate"| J["@Query JPQL"]
+  Q -->|"DB-specific feature"| N["@Query native"]
+  Q -->|"bulk UPDATE, DELETE"| M["@Query + @Modifying<br/>bypasses context"]
+```
+
+**3 points to say:**
+
+1. **JPQL** queries **entities and Java fields**, not tables and columns; use native only for DB-specific features.
+2. A bulk update **bypasses the context**: entities keep stale values (use **`clearAutomatically`**), `@Version` isn't bumped, `@PreUpdate` doesn't run.
+3. **Always bind parameters** (`:status`, `?1`) and **whitelist sort columns**; concatenating into JPQL is still SQL injection.
 
 ## 1. How does JPQL differ from SQL?
 
@@ -41,13 +55,6 @@ It must run inside a transaction (`@Transactional`).
 - **Bound parameters** (`:status`, `?1`): safe, because Hibernate uses `PreparedStatement`.
 - **String concatenation** into JPQL/native (`"... where name = '" + name + "'"`): injectable.
 - **Sort column names from the request** without a whitelist: injectable too.
-
-## Summary
-
-- Derived queries for simple conditions.
-- `@Query` JPQL for joins, aggregates, projections; native for DB-specific features.
-- `@Modifying` for UPDATE/DELETE, bypassing the persistence context.
-- Always bind parameters, whitelist sort columns.
 
 ## Follow-up questions
 

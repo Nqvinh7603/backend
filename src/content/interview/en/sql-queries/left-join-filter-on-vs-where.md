@@ -11,7 +11,19 @@ related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-p
 
 ## Short answer
 
-With `INNER JOIN` the result is **the same**. With `LEFT JOIN` it's **very different**: a condition in `ON` decides which right-table rows get matched, and left rows **stay**; a condition in `WHERE` runs **after** the join and drops rows whose right side is NULL, so the `LEFT JOIN` **becomes an `INNER JOIN`**.
+With `INNER JOIN` the result is **the same**. With `LEFT JOIN` it is **very different**: a condition in `ON` only picks which right rows get matched, and the left row **is kept**; a condition in `WHERE` runs **after** the join and drops rows whose right side is NULL.
+
+| Join + where the right-table condition goes | Unmatched left row |
+|---|---|
+| `INNER JOIN`, in `ON` or `WHERE` | Dropped (same either way) |
+| `LEFT JOIN`, in `ON` | Kept, right columns = NULL |
+| `LEFT JOIN`, in `WHERE` | Dropped: becomes an `INNER JOIN` |
+
+**3 points to say:**
+
+1. `INNER JOIN`: **`ON` or `WHERE` gives the same result**.
+2. `LEFT JOIN`: filtering the right table in **`WHERE`** runs after the join, drops the NULL rows and **turns it into an inner join**.
+3. Rule: **right-table conditions → `ON`**, **left-table conditions → `WHERE`**; count with `COUNT(o.id)` so customers with 0 orders show 0.
 
 ## 1. Wrong and right versions?
 
@@ -40,13 +52,6 @@ A customer with no PAID order has `o.status IS NULL`. `NULL = 'PAID'` is **UNKNO
 - Conditions on the **right table** of an outer join → `ON` (filter what gets matched).
 - **Deliberate exception**: `WHERE right.id IS NULL` for an anti-join.
 - With `INNER JOIN`: convention is `ON` for join conditions and `WHERE` for filters, purely for readability.
-
-## Summary
-
-- `INNER JOIN`: `ON` or `WHERE` gives the same result.
-- `LEFT JOIN`: filtering the right table in `WHERE` makes it inner.
-- Right-table conditions → `ON`; left-table → `WHERE`.
-- Count with `COUNT(o.id)` so zero-order customers show 0.
 
 ## Follow-up questions
 

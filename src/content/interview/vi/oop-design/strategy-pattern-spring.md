@@ -11,7 +11,21 @@ related: [open-closed-principle, template-method-vs-strategy, factory-method-vs-
 
 ## Trả lời ngắn
 
-**Strategy** đóng gói **từng thuật toán thay thế được cho nhau** sau một interface chung, để code gọi **không cần `if/else` theo loại**. Ví dụ backend: phí vận chuyển theo đơn vị (GHN, GHTK), giảm giá theo loại voucher. Trong Spring, **mỗi strategy là một bean**; tiêm **`List<Strategy>`** vào một registry, dựng **`Map` theo key**, rồi chọn theo dữ liệu của request.
+**Strategy** đóng gói **từng thuật toán thay thế được** sau một interface chung, để code gọi **không cần `if/else` theo loại** (phí vận chuyển GHN, GHTK; giảm giá theo voucher). Trong Spring, **mỗi strategy là một bean**, chọn qua một **registry theo key**.
+
+```mermaid
+flowchart TD
+  L["Spring inject list Strategy"] --> R["Registry: Map theo key<br/>check trùng lúc startup"]
+  Q["Request: carrier GHN"] --> R
+  R --> G["Strategy GHN"]
+  G --> F["Phí vận chuyển"]
+```
+
+**3 ý phải nói:**
+
+1. Strategy = **thuật toán thay thế được** sau một interface, bỏ `if/else` theo loại.
+2. Spring: **`List<Strategy>` → `Map` theo key**, validate trùng lúc startup; **một chỗ chọn duy nhất**, không `switch` rải rác.
+3. Strategy là bean singleton nên phải **stateless**; nhỏ và cố định thì **enum có method** là đủ.
 
 ## 1. Vì sao `if/else` theo loại là vấn đề?
 
@@ -73,13 +87,6 @@ enum Rounding {
 ```
 
 Cần tiêm repository/HTTP client, hoặc cho module khác thêm vào, thì dùng bean.
-
-## Tóm tắt
-
-- Strategy = thuật toán thay thế được sau một interface.
-- Spring: `List<Strategy>` → `Map` theo key, validate trùng lúc startup.
-- Một chỗ chọn duy nhất; không `switch` rải rác.
-- Strategy stateless; nhỏ và cố định thì enum là đủ.
 
 ## Câu hỏi nối tiếp
 

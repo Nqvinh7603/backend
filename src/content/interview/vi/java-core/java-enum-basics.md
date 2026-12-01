@@ -11,7 +11,20 @@ related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, ja
 
 ## Trả lời ngắn
 
-Enum cho **tập giá trị cố định được compiler kiểm tra**: không truyền nhầm `"ACTVE"`, IDE gợi ý, `switch` kiểm tra đủ trường hợp. Enum **có constructor nhưng luôn `private`**; mỗi hằng có đúng một instance nên so bằng `==` là đúng. Parse input thì **chuẩn hoá chuỗi** rồi xử lý `IllegalArgumentException`, vì `valueOf` phân biệt hoa thường.
+Enum cho **tập giá trị cố định được compiler kiểm tra**. Enum **có constructor nhưng luôn `private`**, mỗi hằng có đúng một instance nên so bằng `==`. Parse input thì **chuẩn hoá chuỗi** trước, vì `valueOf` phân biệt hoa thường.
+
+```mermaid
+flowchart TD
+  A["Input: ' paid '"] -->|"trim, toUpperCase Locale.ROOT"| B["OrderStatus.valueOf"]
+  B -->|"hợp lệ"| C["OrderStatus.PAID"]
+  B -->|"IllegalArgumentException"| D["Trả 400<br/>kèm giá trị hợp lệ"]
+```
+
+**3 ý phải nói:**
+
+1. Enum là **tập giá trị cố định được compiler kiểm tra**: không truyền nhầm chuỗi, `switch` báo thiếu hằng, có `EnumMap`/`EnumSet`.
+2. Constructor **luôn `private`**, mỗi hằng **đúng một instance** nên so bằng `==`; enum cũng là cách viết singleton an toàn nhất.
+3. Parse: **chuẩn hoá với `Locale.ROOT`** hoặc map theo `code`, input sai trả **400**; lưu DB bằng tên hoặc code, **không lưu `ordinal()`**.
 
 ## 1. Enum hơn hằng `String` ở đâu?
 
@@ -52,13 +65,6 @@ Input người dùng sai thì trả **400 kèm danh sách giá trị hợp lệ*
 ## 4. Lưu enum vào DB thế nào?
 
 Đừng lưu `ordinal()`; lưu tên hằng (`EnumType.STRING`) hoặc một `code` ổn định qua `AttributeConverter`. So sánh các cách và cách trả enum qua API ở câu [Lưu enum xuống DB và trả qua API](/interview/jpa-hibernate/enum-persistence-db-api/).
-
-## Tóm tắt
-
-- Enum = tập giá trị cố định, kiểm tra lúc biên dịch.
-- Constructor luôn private; mỗi hằng một instance, so bằng `==`.
-- Parse: chuẩn hoá với `Locale.ROOT`, hoặc map theo `code`.
-- Không lưu `ordinal()` vào DB.
 
 ## Câu hỏi nối tiếp
 

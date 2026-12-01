@@ -11,7 +11,22 @@ related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-check
 
 ## Short answer
 
-**Centralise authentication, distribute authorization.** An **IdP** (Keycloak, Auth0, Cognito) handles login via **OIDC** and issues **short-lived JWT access tokens**. The **gateway** rejects requests without a valid token early, but **every service still verifies the JWT itself** (signature via JWKS, `iss`, `aud`) because the internal network is not trusted. **Coarse** permissions (scopes, roles) are checked at the gateway or at the service's edge; **data-level** permissions ("is this order this user's") **can only be checked by the service that owns the data**. Service-to-service calls use **the service's own identity** (client credentials or mTLS), not a blindly forwarded user token.
+**Centralized authentication, distributed authorization**: an **IdP** handles login via **OIDC** and issues **short-lived JWTs**, the gateway rejects early, but **every service still verifies the JWT itself**. **Data-level** permissions can only be checked by the **service that owns the data**.
+
+```mermaid
+sequenceDiagram
+  Client->>IdP: Log in via OIDC
+  IdP-->>Client: Short-lived JWT access token
+  Client->>Gateway: Request with JWT
+  Gateway->>Service: Token valid, forward
+  Service->>Service: Verify JWT, check data permission
+```
+
+**3 points to say:**
+
+1. An **IdP** (Keycloak, Auth0, Cognito) handles login via **OIDC** and issues **short-lived JWTs**; the gateway drops requests without a valid token early.
+2. **Each service verifies the JWT itself** (signature via JWKS, `iss`, `aud`) because the internal network isn't trusted; **object-level** permissions are checked by the data owner.
+3. Service-to-service calls use **the service's own identity**: client credentials, **token exchange** or **mTLS**.
 
 ## 1. Who does what?
 
@@ -47,13 +62,6 @@ spring.security.oauth2.resourceserver.jwt:
 - Scopes/roles: `@PreAuthorize("hasAuthority('SCOPE_orders.read')")` right in the service.
 - Object permissions: query with the owner (`WHERE id = ? AND customer_id = ?`), preventing **IDOR**.
 - Complex rules shared across services: a policy engine (OPA, OpenFGA) next to the service; **don't** call a home-made "auth-service" on every request.
-
-## Summary
-
-- IdP + OIDC issue short-lived JWTs; the gateway filters early.
-- Every service verifies signature, `iss` and `aud` itself.
-- Data-level permissions can only be checked by the data's owner.
-- Service-to-service: client credentials, token exchange or mTLS.
 
 ## Follow-up questions
 

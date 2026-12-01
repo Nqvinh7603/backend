@@ -11,7 +11,22 @@ related: [cache-avalanche-breakdown, redis-distributed-rate-limiter]
 
 ## Trả lời ngắn
 
-**Penetration** (xuyên thủng cache) là khi request hỏi **key không tồn tại** (id âm, id ngẫu nhiên do bot dò): cache không có gì để trả nên **mọi request đều xuống DB**. Hai cách chính: **cache luôn kết quả "không tồn tại"** với TTL ngắn, hoặc đặt **Bloom filter** phía trước để loại ngay key chắc chắn không có.
+**Penetration** là khi request hỏi **key không tồn tại** (id âm, id ngẫu nhiên do bot dò): cache không có gì để trả nên **mọi request đều xuống DB**. Chữa bằng **cache kết quả "không tồn tại"** với TTL ngắn, hoặc **Bloom filter** phía trước.
+
+```mermaid
+flowchart TD
+  R["Request theo id"] --> V["Validate đầu vào"]
+  V --> B{"Bloom filter?"}
+  B -->|"chắc chắn không"| N["Trả không tồn tại"]
+  B -->|"có thể có"| C["Cache, miss thì DB"]
+  C -->|"DB không có"| S["Cache null, TTL ngắn"]
+```
+
+**3 ý phải nói:**
+
+1. **Cache null** (sentinel) với TTL ngắn 30–60 giây; nhớ **xoá sentinel khi insert** bản ghi đó.
+2. **Bloom filter**: "không" là chắc chắn, "có" chỉ là có thể; 1% false positive ≈ **9,6 bit mỗi phần tử**.
+3. **Validate đầu vào trước tiên**: id sai format thì chặn luôn, khỏi chạm cache hay DB.
 
 ## 1. Cache giá trị null thế nào?
 
@@ -50,14 +65,6 @@ return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 4. **Cache kết quả** ngắn hạn.
 
 Kết quả kiểm tra **không đảm bảo duy nhất**: unique constraint ở DB mới là chốt chặn thật khi đăng ký.
-
-## Tóm tắt
-
-- Penetration: hỏi key không tồn tại, mọi request xuống DB.
-- Cache null với TTL ngắn; xoá sentinel khi insert.
-- Bloom filter: "không" là chắc, "có" là có thể.
-- 1% false positive ≈ 9,6 bit mỗi phần tử.
-- Validate đầu vào trước tiên.
 
 ## Câu hỏi nối tiếp
 

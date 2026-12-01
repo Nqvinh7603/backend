@@ -11,7 +11,21 @@ related: [owasp-top-10-spring-boot, xss-vs-csrf-and-csp]
 
 ## Short answer
 
-**SQL injection** happens when user input is **concatenated straight into SQL**, so data gets interpreted as commands: `' OR '1'='1` bypasses a WHERE condition, for example. The main defense is **parameterized queries** (`PreparedStatement`, JPA named parameters) so the driver sends values **separately from the statement**. Add **whitelists** for parts that can't be parameterized and a **least-privilege DB account**.
+**SQL injection** happens when input is **concatenated straight into SQL** and read as code (`' OR '1'='1`). The main defence is a **parameterized query**: the driver sends values **separately from the statement**; what can't be bound goes through a **whitelist**.
+
+```mermaid
+flowchart TD
+  Q{"Where does input go?"} -->|"WHERE, INSERT value"| B["Bind as a parameter"]
+  Q -->|"column name, ORDER BY"| W["Whitelist, unknown is 400"]
+  Q -->|"LIKE"| L["Bind + escape % _"]
+  Q -->|"dynamic IN"| I["Generate enough ? marks"]
+```
+
+**3 points to say:**
+
+1. Always parameterize: **`PreparedStatement`**, JPA named parameters, MyBatis **`#{}`** (not `${}`).
+2. `PreparedStatement` **doesn't cover** column names/`ORDER BY`, **string-built JPQL/native queries**, or **second-order injection**.
+3. Defence in depth: a **least-privilege** DB user (no DDL), **SAST** (Semgrep, SonarQube) to catch concatenation.
 
 ## 1. What do wrong and right look like?
 
@@ -38,13 +52,6 @@ ps.setString(1, email);
 - **The app's DB user** has no DDL rights and isn't a superuser; separate read/write users if needed.
 - **Alerts** on unusual SQL syntax errors in logs.
 - **SAST** (Semgrep, SonarQube) catching concatenation in code review.
-
-## Summary
-
-- Injection: input concatenated into SQL becomes commands.
-- Always parameterize: `PreparedStatement`, named parameters, MyBatis `#{}`.
-- `ORDER BY`, column names: whitelist.
-- Least-privilege DB users, SAST in the pipeline.
 
 ## Follow-up questions
 

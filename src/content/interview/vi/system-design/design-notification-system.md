@@ -11,7 +11,22 @@ related: [overload-protection-traffic-spike, handling-technical-disagreement]
 
 ## Trả lời ngắn
 
-Service nghiệp vụ **không gọi thẳng nhà cung cấp** (SendGrid, APNs, SMS gateway) mà gọi **Notification API** stateless: chống trùng, kiểm tuỳ chọn người dùng, giới hạn tần suất, giờ yên lặng, ghi log `PENDING`, đẩy vào **hàng đợi theo kênh và ưu tiên**. Worker gửi dưới quota, retry lỗi tạm thời, hết lượt vào **DLQ**. **At-least-once + idempotency key** để không ai nhận hai lần.
+Service nghiệp vụ **không gọi thẳng nhà cung cấp** mà gọi **Notification API** (chống trùng, tuỳ chọn người dùng, giới hạn tần suất), đẩy vào **hàng đợi theo kênh và ưu tiên**; worker gửi dưới quota, retry lỗi tạm thời, hết lượt vào **DLQ**.
+
+```mermaid
+flowchart TD
+  S["Service nghiệp vụ"] --> A["Notification API<br/>dedup, tuỳ chọn, giới hạn"]
+  A --> Q["Queue theo kênh, ưu tiên"]
+  Q --> W["Worker gửi dưới quota"]
+  W -->|"thành công"| P["Nhà cung cấp"]
+  W -->|"hết lượt retry"| D["DLQ, alert"]
+```
+
+**3 ý phải nói:**
+
+1. Tách khỏi nghiệp vụ: nhà cung cấp chậm/chết **không kéo hỏng luồng đặt hàng**; retry, template, tuỳ chọn nằm một chỗ.
+2. **Topic riêng theo ưu tiên**: OTP không xếp sau tin khuyến mãi; retry timeout/5xx/429 có **backoff + jitter**, lỗi 400 thì không.
+3. **At-least-once + idempotency key** để không ai nhận hai lần; giới hạn tần suất chỉ áp cho marketing.
 
 ## 1. Ước lượng
 
@@ -50,13 +65,6 @@ order-service → outbox → Notification API → Kafka (otp | transactional | m
 - "3 tin khuyến mãi/ngày": `INCR` counter `user:ngày` trong Redis trước khi đẩy.
 - "Không gửi sau 22 giờ": theo **múi giờ người dùng**, ngoài giờ thì **hoãn** (delayed queue), không bỏ.
 - Chỉ áp cho marketing, **không áp cho OTP**.
-
-## Tóm tắt
-
-- Notification API đứng giữa nghiệp vụ và nhà cung cấp.
-- Hàng đợi riêng theo kênh và ưu tiên.
-- Retry lỗi tạm thời, không retry lỗi vĩnh viễn, DLQ khi hết lượt.
-- At-least-once + idempotency key; giới hạn tần suất chỉ cho marketing.
 
 ## Câu hỏi nối tiếp
 

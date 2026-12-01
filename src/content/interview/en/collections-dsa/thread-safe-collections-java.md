@@ -11,7 +11,21 @@ related: [concurrenthashmap-internals, fail-fast-iterator-cme, stack-queue-array
 
 ## Short answer
 
-**`HashMap` isn't thread-safe**: concurrent writes can lose entries and corrupt `size`, and on Java 7 a resize could even create an infinite loop. **`Hashtable` and `synchronizedMap`** are safe but **lock the whole map** for every operation. **`ConcurrentHashMap`** locks per bucket, reads without locking, and offers atomic operations like `compute`/`merge`: **the default choice**. **`CopyOnWriteArrayList`** copies the whole array on every write and only fits **read-heavy, write-rare** data.
+**`HashMap` is not thread-safe**; **`Hashtable`/`synchronizedMap`** are safe but **lock the whole map**. **`ConcurrentHashMap`** locks per bucket and reads without locking: **the default choice**. **`CopyOnWriteArrayList`** copies the array on write, so it only suits **very many reads, very few writes**.
+
+```mermaid
+flowchart TD
+  N["Data shared<br/>across threads?"] -->|"No"| H["HashMap"]
+  N -->|"Map, with writes"| C["ConcurrentHashMap<br/>compute / merge"]
+  N -->|"List, rare writes"| W["CopyOnWriteArrayList"]
+  N -->|"Producer–consumer"| B["Bounded<br/>BlockingQueue"]
+```
+
+**3 points to say:**
+
+1. **`HashMap`** with several writer threads can lose entries and miscount `size` (on Java 7 even loop forever on resize); **`Hashtable`/`synchronizedMap`** lock **the whole map**.
+2. **`ConcurrentHashMap`** is the default for shared maps; use **`putIfAbsent`/`compute`/`merge`** for atomic operations.
+3. **`CopyOnWriteArrayList`** for **many reads, rare writes**; producer–consumer uses a **bounded `BlockingQueue`**.
 
 ## 1. How do the five options differ?
 
@@ -52,14 +66,6 @@ cache.computeIfAbsent(userId, id -> loadUser(id));  // loadUser runs once per ke
 An unbounded queue turns a slow consumer into **an `OutOfMemoryError` a few hours later**. A bounded queue creates **backpressure**: producers block (`put`) or get rejected quickly (`offer` with a timeout) so you can return 429/503.
 
 That's also why a production `ThreadPoolExecutor` should have **a bounded queue** and an explicit `RejectedExecutionHandler`.
-
-## Summary
-
-- `HashMap` is unsafe with concurrent writers.
-- `Hashtable`/`synchronizedMap`: one lock for the whole map.
-- `ConcurrentHashMap`: the default; use `putIfAbsent`/`compute`/`merge`.
-- `CopyOnWriteArrayList`: many reads, rare writes.
-- Producer–consumer: a bounded `BlockingQueue`.
 
 ## Follow-up questions
 

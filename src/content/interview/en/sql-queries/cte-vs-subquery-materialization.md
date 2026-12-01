@@ -11,7 +11,21 @@ related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-r
 
 ## Short answer
 
-A **CTE** (`WITH ...`) is a **named** subquery written before the main statement; it can be reused and can be recursive. Logically it **equals a subquery**. The difference is execution: if a CTE is **materialized** (computed once into a temporary result), the planner can't push filters into it or use the base table's indexes, and it can be hundreds of times slower.
+A **CTE** (`WITH ...`) is a **named** subquery: identical logic, easier to read, reusable, and it can be **recursive**. The difference is execution: when a CTE is **materialized**, the planner cannot push filters into it or use the base table's indexes, which can make it hundreds of times slower.
+
+```mermaid
+flowchart TD
+  C["CTE: WITH t AS ..."] -->|"PG 12+, used once"| I["Inlined like a subquery"]
+  C -->|"used 2+ times or MATERIALIZED"| M["Materialized<br/>computed once"]
+  I --> F["Filters pushed down,<br/>indexes used"]
+  M --> S["Filters on temp result<br/>can be very slow"]
+```
+
+**3 points to say:**
+
+1. A CTE is a **named subquery** with the same logic; it wins on readability, reuse and **recursion**.
+2. **Materialization blocks filter pushdown** and indexes; PostgreSQL 12+ **inlines a CTE used once**, force it with `[NOT] MATERIALIZED`.
+3. A **`CTE Scan` with a heavy filter** in the plan is the tell; for multi-step reports use a **temp table + `ANALYZE`**.
 
 ## 1. How does materialization make it slow?
 
@@ -57,14 +71,6 @@ ANALYZE step1;   -- real statistics for the next step
 | Reuse | Copy it again | Reference it several times in one statement |
 | Recursion | No | `WITH RECURSIVE` for trees and graphs |
 | Scope | Right where it's written | Only within that statement, not a view or temp table |
-
-## Summary
-
-- A CTE is a named subquery; same logic.
-- Materialization blocks filter pushdown and index use.
-- PostgreSQL 12+ inlines single-use CTEs; force with `[NOT] MATERIALIZED`.
-- Look for a heavily filtered `CTE Scan` in the plan.
-- Complex reports: temp tables + `ANALYZE`.
 
 ## Follow-up questions
 

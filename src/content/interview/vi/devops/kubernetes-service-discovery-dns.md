@@ -11,7 +11,22 @@ related: [service-discovery-eureka-vs-kubernetes, kubernetes-pod-deployment-serv
 
 ## Trả lời ngắn
 
-Ba mảnh phối hợp: **EndpointSlice controller** theo dõi pod khớp selector và **đang ready**, ghi IP của chúng vào EndpointSlice; **CoreDNS** trả tên `order.shop.svc.cluster.local` về **ClusterIP** (IP ảo) của Service; **kube-proxy** (iptables hoặc nftables) hay một dataplane eBPF như Cilium lập trình rule trên **từng node** để gói tin gửi tới ClusterIP được **DNAT** sang IP một pod. Không có proxy đứng giữa, và không cần Eureka.
+**CoreDNS** trả tên Service về **ClusterIP** (IP ảo); **kube-proxy** (iptables, nftables) hoặc **eBPF** lập trình rule trên **từng node** để **DNAT** ClusterIP sang IP một pod **ready** lấy từ **EndpointSlice**. Không có proxy đứng giữa, không cần Eureka.
+
+```mermaid
+flowchart TD
+  A["Pod gọi http://order"] -->|"hỏi DNS"| D["CoreDNS"]
+  D -->|"trả ClusterIP"| A
+  A --> K["Rule kube-proxy / eBPF<br/>trên chính node đó"]
+  K -->|"DNAT"| P["IP một pod ready"]
+  E["EndpointSlice:<br/>pod ready khớp selector"] --> K
+```
+
+**3 ý phải nói:**
+
+1. **EndpointSlice** giữ danh sách pod **ready**; **CoreDNS**: tên → ClusterIP; **kube-proxy/eBPF**: ClusterIP → pod.
+2. **Không có hop proxy**: traffic đi thẳng từ pod gọi tới pod đích; **readiness** quyết định ai nhận traffic.
+3. Cân bằng **theo kết nối**: gRPC/HTTP/2 dồn vào một pod, cần **headless** + client-side LB hoặc service mesh.
 
 ## 1. Một lời gọi `http://order/orders` đi qua những bước nào?
 
@@ -34,13 +49,6 @@ Ba mảnh phối hợp: **EndpointSlice controller** theo dõi pod khớp select
 - **Cân bằng theo kết nối, không theo request**: gRPC hay HTTP/2 giữ một kết nối lâu, mọi request dồn vào **một pod**, scale thêm pod không đỡ tải. Sửa: headless + client-side load balancing, hoặc service mesh cân bằng theo request.
 - **`ndots:5`**: tên có ít hơn 5 dấu chấm được thử ghép lần lượt các search domain trước, nên gọi `api.partner.com` sinh vài truy vấn DNS thừa. Gọi tên đầy đủ có dấu chấm cuối (`api.partner.com.`) hoặc giảm `ndots` qua `dnsConfig`.
 - **JVM cache DNS**: kết quả tra cứu được giữ lại; với ClusterIP không sao vì IP không đổi, nhưng với headless cần TTL ngắn (`networkaddress.cache.ttl`).
-
-## Tóm tắt
-
-- EndpointSlice giữ danh sách pod ready.
-- CoreDNS: tên → ClusterIP; kube-proxy/eBPF: ClusterIP → pod.
-- Không có hop proxy; readiness quyết định ai nhận traffic.
-- Kết nối dài (gRPC) cần headless hoặc mesh để cân bằng.
 
 ## Câu hỏi nối tiếp
 

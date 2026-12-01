@@ -11,7 +11,22 @@ related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-
 
 ## Short answer
 
-**Trunk-based**: everyone merges **short-lived branches** (hours to 1–2 days) into `main`, `main` is **always deployable**, and unfinished features hide behind **feature flags**. **Git Flow** has `develop`, `release/*`, `hotfix/*`, and fits when you must **maintain several released versions in parallel** (libraries, mobile apps, on-premise software). For continuously deployed web services: trunk-based or GitHub Flow.
+**Trunk-based**: merge **short branches** (a few hours to 1–2 days) into `main`, `main` is **always deployable**, unfinished work hides behind **feature flags**. **Git Flow** (`develop`, `release/*`, `hotfix/*`) only fits when you must **maintain several versions in parallel**.
+
+```mermaid
+flowchart TD
+  Q["Several versions<br/>maintained in parallel?"] -->|"yes: library, mobile app"| G["Git Flow"]
+  Q -->|"no: web service"| T["Trunk-based / GitHub Flow"]
+  T --> P["Short PR + required CI"]
+  P --> M["main always deployable"]
+  M --> F["Unfinished work behind flag"]
+```
+
+**3 points to say:**
+
+1. **Trunk-based**: branches live hours to days, conflicts are **small and frequent**, releases flow continuously from `main`.
+2. It needs **fast CI**, **branch protection**, quarantined flaky tests; there is still **PR review**, no direct pushes.
+3. **Git Flow** when you maintain several released versions; **Conventional Commits** enable automatic changelogs and versioning.
 
 ## 1. How do they compare?
 
@@ -38,13 +53,6 @@ The strategy follows **the release model**, not personal taste.
 - History is easier to read.
 - Tools **generate changelogs** and **bump semantic versions** automatically.
 - You can filter commits by type when investigating.
-
-## Summary
-
-- Trunk-based: short branches, `main` always deployable, feature flags.
-- Git Flow: when maintaining several versions in parallel.
-- Trunk-based needs fast CI, branch protection, quarantined flaky tests.
-- Conventional Commits for automatic changelogs and versioning.
 
 ## Follow-up questions
 

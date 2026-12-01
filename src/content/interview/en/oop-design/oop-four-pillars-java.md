@@ -11,7 +11,20 @@ related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abst
 
 ## Short answer
 
-The four pillars: **encapsulation** (hide state, expose only behavior), **abstraction** (expose "what", hide "how"), **inheritance** (subclasses reuse and extend a parent), **polymorphism** (the same call, behavior depending on the actual object). Java **doesn't allow multiple class inheritance** (one `extends`) to avoid the **diamond problem** with state, but **a class can implement many interfaces**.
+Four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymorphism**. Java lets you **`extends` only one class** (avoiding the diamond problem for state) but **a class can implement many interfaces**.
+
+| Pillar | What it does | Java keyword |
+|---|---|---|
+| Encapsulation | hides state, exposes only behavior | `private` |
+| Abstraction | shows "what", hides "how" | `interface`, `abstract` |
+| Inheritance | reuses and extends a parent class | `extends`, `super` |
+| Polymorphism | one call, behavior depends on the real object | override, `@Override` |
+
+**3 points to say:**
+
+1. **Encapsulation** = exposing behavior, **not a getter/setter for every field**.
+2. Java: **one parent class, many interfaces**; no multiple class inheritance, to avoid the **diamond problem** for state.
+3. **Polymorphism through interfaces** is what Spring uses most.
 
 ## 1. What does each pillar look like in a backend?
 
@@ -56,13 +69,6 @@ When an interviewer says "polymorphism", they usually want the runtime kind.
 
 - **`super(...)`**: calls the parent constructor. Before Java 25 it had to come first; since Java 25 statements that don't use `this` may precede it.
 - **`super.method()`**: calls the parent's version, even if the subclass overrides it.
-
-## Summary
-
-- Encapsulation, abstraction, inheritance, polymorphism.
-- Encapsulation = exposing behavior, not getters/setters for every field.
-- Java: one parent class, many interfaces.
-- Polymorphism through interfaces is what Spring uses most.
 
 ## Follow-up questions
 

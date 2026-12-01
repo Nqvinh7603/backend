@@ -11,7 +11,24 @@ related: [design-chat-system-discord, http-vs-websocket]
 
 ## Trả lời ngắn
 
-**Polling** bắt client hỏi liên tục: phần lớn request rỗng, độ trễ bằng chu kỳ hỏi. **WebSocket** giữ một kết nối hai chiều lâu dài nên server **đẩy tin ngay** (vài chục ms), overhead mỗi tin vài byte. Chống tin trùng khi gửi lại: client sinh **`client_message_id`** (nonce) cho mỗi tin, server **dedup** theo nó.
+**Polling** bắt client hỏi liên tục: phần lớn request rỗng, trễ bằng chu kỳ hỏi. **WebSocket** giữ một kết nối hai chiều nên server **đẩy tin ngay**; chống trùng bằng **`client_message_id`** mà server **dedup**.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: mở WebSocket, giữ kết nối
+  C->>S: gửi tin, client_message_id abc
+  S-->>C: ack bị mất
+  C->>S: gửi lại, cùng id abc
+  S-->>C: dedup, trả đúng tin đã tạo
+```
+
+**3 ý phải nói:**
+
+1. **Polling** tốn request rỗng, trễ bằng chu kỳ; **WebSocket** đẩy ngay (vài chục ms), overhead mỗi tin vài byte.
+2. WebSocket **stateful**: cần gateway giữ kết nối, **heartbeat**, reconnect và tải bù tin bị lỡ.
+3. Chống trùng: client sinh **`client_message_id`**, server **dedup** theo nó; **id và thứ tự do server cấp**.
 
 ## 1. Vì sao chat chọn WebSocket thay vì polling?
 
@@ -31,12 +48,6 @@ lần 2 → trả lại tin đã tạo, không tạo mới
 ## 3. Reconnect rồi lấy tin bị lỡ thế nào?
 
 `GET /channels/{id}/messages?after={last_id}` để tải bù.
-
-## Tóm tắt
-
-- Polling tốn request rỗng, trễ bằng chu kỳ; WebSocket đẩy ngay.
-- WebSocket stateful: cần gateway, heartbeat, reconnect.
-- Dedup bằng `client_message_id`; id và thứ tự do server cấp.
 
 ## Câu hỏi nối tiếp
 

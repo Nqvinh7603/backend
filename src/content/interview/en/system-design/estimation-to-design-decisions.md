@@ -11,7 +11,21 @@ related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, de
 
 ## Short answer
 
-A number only matters **if it changes the design**. 30K read QPS exceeds a single DB, so you need a **cache** (Redis, CDN) at ~90–95% hit rate so the DB sees only **1.5–3K QPS**, plus read replicas and multiple stateless instances behind a load balancer. Also look at the read/write ratio, the working set and peak headroom.
+A number only matters when **it changes the design**. 30K read QPS is beyond a single DB, so you need a **cache** at ~90–95% hit rate to leave the DB only **1.5–3K QPS**, plus read replicas and stateless instances behind a load balancer.
+
+```mermaid
+flowchart TD
+  A["30K read QPS"] -->|"beyond one DB"| B["Cache, 95% hit rate"]
+  B --> C["DB left with ~1.5K QPS"]
+  C --> D["1 primary, 2 replicas"]
+  A -->|"many instances"| E["Stateless app behind LB"]
+```
+
+**3 points to say:**
+
+1. Every number leads to **a decision**: look at the read/write ratio, the **working set**, and headroom for the peak.
+2. **Overestimate what's hard to change** (Kafka partitions, ID length, shard key), **estimate tightly what scales elastically** (instances, cache).
+3. Cross-check with **Little's Law** to get connection and thread counts.
 
 ## 1. How do numbers turn into decisions?
 
@@ -39,13 +53,6 @@ concurrency = QPS × service time
 30K QPS × 5 ms (Redis)      = 150 concurrent requests   // easy
 1.5K QPS misses × 20 ms (DB) = 30 connections           // size the pool accordingly
 ```
-
-## Summary
-
-- Every number must lead to a decision.
-- Read-heavy → cache-aside; hit rate drives DB load down.
-- Overestimate what's hard to change, estimate tightly what's elastic.
-- Little's Law checks connections and threads.
 
 ## Follow-up questions
 

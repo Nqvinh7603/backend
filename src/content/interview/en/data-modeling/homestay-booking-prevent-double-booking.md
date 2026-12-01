@@ -11,7 +11,21 @@ related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
 
 ## Short answer
 
-There are two models: **one row per day** `(room_id, date, status, price)`, or **store the booking's date range** with an **exclusion constraint** that blocks overlaps (PostgreSQL). With the per-day model, booking 3 nights is **one conditional `UPDATE`** with `status = 'OPEN'` over three rows; check that **exactly 3 rows** changed, otherwise roll back. The final decision **always lives in the database**.
+Two models: **one row per day** updated with a **conditional `UPDATE`**, or **date ranges** with an **exclusion constraint** blocking overlaps (PostgreSQL). The final decision **always sits in the database**.
+
+```mermaid
+flowchart TD
+  R["Book 3 nights"] --> U["UPDATE 3 days<br/>OPEN → BOOKED"]
+  U --> C{"Exactly 3 rows<br/>updated?"}
+  C -->|"yes"| OK["Commit"]
+  C -->|"fewer"| RB["Rollback: sold out"]
+```
+
+**3 points to say:**
+
+1. Per day: **one conditional `UPDATE`** on `status = 'OPEN'`, check the **number of updated rows**, roll back if wrong.
+2. Per range: an **exclusion constraint** with `daterange` and `&&`, using **half-open `[checkin, checkout)`** ranges.
+3. Elasticsearch only **filters candidates**; **the DB decides**.
 
 ## 1. How does the per-day model work?
 
@@ -47,13 +61,6 @@ The DB **blocks overlapping ranges itself**, even under concurrency. MySQL lacks
 ## 4. Can Elasticsearch decide availability?
 
 **No.** ES filters **candidates** (location, amenities, price), but the calendar changes with every booking and ES lags by seconds. The final check and lock belong in the DB.
-
-## Summary
-
-- Per day: one conditional `UPDATE`, count the affected rows.
-- Per range: an exclusion constraint with `daterange` and `&&`.
-- Half-open ranges `[checkin, checkout)`.
-- ES only filters candidates; the DB decides.
 
 ## Follow-up questions
 

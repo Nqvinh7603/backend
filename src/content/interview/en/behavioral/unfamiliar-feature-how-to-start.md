@@ -11,7 +11,22 @@ related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressu
 
 ## Short answer
 
-The interviewer wants to see that you **don't sit on the task in silence** and also **don't ask before trying**. A tight frame: **clarify the requirements** (expected outcome, definition of done) → **time-boxed research** (a spike: official docs, similar code in the repo, a small prototype) → **propose an approach** for someone experienced to review → **split the work and report progress early**, especially when the estimate changes.
+The interviewer wants to see that you **don't silently sit on the task** and also **don't ask before trying**: **clarify what "done" means** → **a time-boxed spike** → **propose an approach** for an experienced person to review → **break it down and report progress early**.
+
+```mermaid
+flowchart TD
+  D["Clarify what done means"] --> S["Time-boxed spike"]
+  S --> P["Small working prototype"]
+  P --> R["Propose, ask for review"]
+  R --> C["Split up, report progress"]
+  C -->|"off by over 30%"| B["Report now, cut scope"]
+```
+
+**3 points to say:**
+
+1. **Clarify "done"** before picking technology: write Given / When / Then acceptance criteria and send them back for confirmation.
+2. **A time-boxed spike** (half a day to a day): similar code in the repo first, official docs next, ending in **a working prototype**.
+3. Stuck for 30–60 minutes → **ask with what you tried**; for hard-to-reverse decisions, **get a review before coding**.
 
 ## 1. Where do you start?
 
@@ -36,13 +51,6 @@ The interviewer wants to see that you **don't sit on the task in silence** and a
 ## 4. Sample answer
 
 > "I was asked to integrate electronic contract signing, which I had never done. On day one I clarified the business flow with the PM and wrote 5 acceptance criteria that I sent back for confirmation. I spent one day on a spike: read the provider's API docs and wrote a test that signed a PDF against their sandbox. That showed me the hard part was the asynchronous callback, so I wrote a one-page proposal on a status table and handling duplicate callbacks for the tech lead to review. I split it into 4 small PRs and reported progress daily at standup. The feature shipped after 8 days, against an estimate of 7 made after the spike."
-
-## Summary
-
-- Clarify what "done" means before looking at technology.
-- A time-boxed spike with a working prototype.
-- Ask with what you tried; get hard-to-reverse decisions reviewed first.
-- Split the work, flag early when the estimate moves.
 
 ## Follow-up questions
 

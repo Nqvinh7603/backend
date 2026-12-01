@@ -11,7 +11,22 @@ related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-ro
 
 ## Short answer
 
-**Rolling** replaces old pods with new ones gradually: cheap, but two versions run together and rollback is slow. **Blue-green** builds a full new environment and switches **all traffic at once**: instant rollback, double the resources. **Canary** sends **1–5% of traffic** to the new version, compares metrics, then ramps up: smaller blast radius, but needs good observability. **Feature flags** separate deploy from release.
+**Rolling** replaces old pods gradually (cheap), **blue-green** switches **all traffic at once** to a new stack (rollback in seconds, double the cost), **canary** sends **1–5% of traffic** to the new version and ramps up based on metrics. **Feature flags** separate deploy from release.
+
+```mermaid
+flowchart TD
+  Q["What matters most?"] -->|"cheap, simple"| R["Rolling"]
+  Q -->|"instant rollback"| B["Blue-green"]
+  Q -->|"limit blast radius"| C["Canary 1–5%"]
+  C -->|"metrics good"| U["Ramp up to 100%"]
+  C -->|"metrics bad"| X["Auto rollback"]
+```
+
+**3 points to say:**
+
+1. **Rolling** is cheap but slow to roll back; **blue-green** rolls back by flipping the router; **canary** exposes only a **small %** of users to a bug.
+2. Every strategy needs **backward compatibility**: both versions share the DB, connections and messages.
+3. Automated canary compares **technical and business metrics** and rolls back itself; **feature flags** separate deploy from release but must be cleaned up.
 
 ## 1. How do the three compare?
 
@@ -35,13 +50,6 @@ Every strategy has **two versions running side by side** at some point (or shari
 
 - **Give**: switch on/off in seconds without deploying, enable for internal users first, a **kill switch** during incidents.
 - **Cost**: each flag doubles the code paths to test; old flags become tech debt → give them **an expiry date** and clean up regularly.
-
-## Summary
-
-- Rolling is cheap, blue-green rolls back fast, canary limits the blast radius.
-- Every strategy needs backward compatibility.
-- Automated canary: compare technical and business metrics, auto-rollback.
-- Feature flags separate deploy from release, but must be cleaned up.
 
 ## Follow-up questions
 

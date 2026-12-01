@@ -11,7 +11,21 @@ related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions,
 
 ## Short answer
 
-**Checked exceptions** (like `IOException`, `SQLException`) **must be caught or declared with `throws`**, and the compiler checks it. **Unchecked exceptions** (`RuntimeException` and subclasses) are not enforced. `Error` is a JVM environment failure and usually not caught. Business exceptions in modern backends usually **extend `RuntimeException`**.
+A **checked exception** (`IOException`, `SQLException`) **must be caught or declared with `throws`**; an **unchecked** one (`RuntimeException` and subclasses) need not be. Business exceptions in modern backends usually **extend `RuntimeException`**.
+
+```mermaid
+flowchart TD
+  A["Creating your own exception"] --> B["Can the caller recover?<br/>other file, retry"]
+  B -->|"yes"| C["Checked<br/>extends Exception"]
+  B -->|"no: business error, bug"| D["Unchecked<br/>extends RuntimeException"]
+  D --> E["Handled centrally<br/>@RestControllerAdvice"]
+```
+
+**3 points to say:**
+
+1. **Checked** exceptions are forced by the compiler to be **caught or declared**; **unchecked** ones are not; **`Error`** (OOM, StackOverflow) is an environment failure, don't catch it.
+2. Business exceptions **extend `RuntimeException`** and are named after the business meaning; Spring likewise turns `SQLException` into the unchecked `DataAccessException`.
+3. When wrapping, **always keep the `cause`**, catch **subclasses before superclasses**; clean up with **try-with-resources**.
 
 ## 1. What does the exception tree look like?
 
@@ -64,13 +78,6 @@ try (var reader = Files.newBufferedReader(path)) {
     return reader.readLine();
 }   // reader.close() runs automatically, even if readLine() throws
 ```
-
-## Summary
-
-- Checked: the compiler forces handling. Unchecked: it doesn't.
-- `Error` is an environment failure; don't catch it.
-- Business exceptions: extend `RuntimeException`, named after the business meaning.
-- When wrapping, always keep the `cause`; catch children before parents.
 
 ## Follow-up questions
 

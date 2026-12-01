@@ -11,7 +11,23 @@ related: [distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardina
 
 ## Short answer
 
-Never run one big `DELETE`. Delete **in small batches** (a few thousand rows) following an index, each batch in a **short transaction**, with pauses, the ability to stop and resume, and an eye on **replication lag**. If the table is **partitioned by time**, `DROP PARTITION` is almost instant and the best option.
+Never run one big `DELETE`: delete **in small batches** along an index, each batch a **short transaction**, watching **replication lag**. With **time-based partitions**, `DROP PARTITION` is best.
+
+```mermaid
+flowchart TD
+  P{"Partitioned<br/>by time?"} -->|"yes"| D["DROP PARTITION"]
+  P -->|"no"| B["Delete a few thousand<br/>rows by index"]
+  B --> L{"Replica lag OK?"}
+  L -->|"OK"| B
+  L -->|"high"| W["Pause / stop"]
+  W --> B
+```
+
+**3 points to say:**
+
+1. Delete **in small batches**, short transactions, along an **indexed key**, optionally `SKIP LOCKED` and archiving in the same transaction.
+2. Watch **replica lag**, pause between batches, have a **kill switch**, and be resumable.
+3. Design **time-based partitions** so cleanup is just `DROP PARTITION`.
 
 ## 1. What harm does one big DELETE do?
 
@@ -47,13 +63,6 @@ DELETE FROM audit_log a USING batch b WHERE a.id = b.id;   -- archive + delete, 
 ## 4. Why not just soft delete?
 
 **Soft delete** (`deleted_at`) keeps history and allows restores, but the table keeps growing and every query must remember to filter. Right-to-erasure laws also require real deletion. So you still need a hard-delete job for expired data.
-
-## Summary
-
-- No single big DELETE: small batches, short transactions.
-- Follow an indexed key, `SKIP LOCKED`, archive in the same transaction.
-- Watch replica lag; have a stop switch.
-- Design time partitions so cleanup is just dropping a partition.
 
 ## Follow-up questions
 

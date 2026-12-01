@@ -11,7 +11,21 @@ related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxi
 
 ## Trả lời ngắn
 
-`double` lưu số ở hệ nhị phân, mà **0.1 không viết chính xác được ở hệ 2** (giống 1/3 ở hệ 10), nên `0.1 + 0.2` ra `0.30000000000000004`. Tiền dùng **`BigDecimal` tạo từ `String`**, đặt scale và `RoundingMode` rõ ràng, hoặc lưu **số nguyên theo đơn vị nhỏ nhất** (`long` cent, đồng).
+`double` lưu ở hệ nhị phân, mà **0.1 không viết chính xác được ở hệ 2**, nên `0.1 + 0.2` ra `0.30000000000000004`. Tiền dùng **`BigDecimal` tạo từ `String`** với scale và `RoundingMode` rõ ràng, hoặc **`long` theo đơn vị nhỏ nhất**.
+
+```mermaid
+flowchart TD
+  A["0.1 + 0.2 bằng double"] -->|"0.1 lặp vô hạn ở hệ 2"| B["0.30000000000000004"]
+  M["Cần tính tiền"] --> D["BigDecimal từ String"]
+  M --> E["long theo cent, đồng"]
+  D -->|"divide kèm scale, RoundingMode"| F["So bằng compareTo"]
+```
+
+**3 ý phải nói:**
+
+1. **0.1 không biểu diễn chính xác ở hệ 2** (IEEE 754): sai số nhỏ, nhưng cộng dồn hàng triệu giao dịch là lệch tiền thật.
+2. Tạo bằng **`new BigDecimal("0.1")`** hoặc `valueOf`, không dùng constructor `double`; `divide` luôn kèm **scale và `RoundingMode`**.
+3. So bằng **`compareTo`** (`equals` tính cả scale: `2.0` khác `2.00`); cột DB dùng **`NUMERIC`/`DECIMAL`**, không `FLOAT`.
 
 ## 1. Vì sao `0.1 + 0.2 != 0.3`?
 
@@ -58,14 +72,6 @@ total.divide(BigDecimal.valueOf(7));  // ArithmeticException (thập phân vô h
 | `TreeMap` key | một key | dùng `compareTo` |
 
 So tiền bằng `compareTo`. Làm key thì chuẩn hoá trước bằng `stripTrailingZeros()` hoặc `setScale` cố định.
-
-## Tóm tắt
-
-- `double` sai số vì 0.1 không biểu diễn chính xác ở hệ 2.
-- Tiền: `BigDecimal` từ `String`/`valueOf`, hoặc `long` theo đơn vị nhỏ nhất.
-- `divide` luôn kèm scale và `RoundingMode`; làm tròn ở một chỗ thống nhất.
-- So bằng `compareTo`, không dùng `equals` (vướng scale).
-- DB dùng `NUMERIC`/`DECIMAL`, không dùng `FLOAT`.
 
 ## Câu hỏi nối tiếp
 

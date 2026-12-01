@@ -11,7 +11,21 @@ related: [how-database-index-works-btree, why-index-not-used-sargable-query, tab
 
 ## Trả lời ngắn
 
-**Chọn theo toán tử** mà truy vấn dùng. **B-tree** là mặc định cho `=`, khoảng và sắp xếp. **GIN** cho giá trị chứa nhiều phần tử (JSONB, mảng, full-text, trigram). **GiST** cho không gian, khoảng thời gian và exclusion constraint. **BRIN** cho bảng cực lớn có thứ tự tự nhiên theo vị trí lưu (log, time series).
+**Chọn theo toán tử** mà truy vấn dùng: **B-tree** mặc định cho `=`, khoảng, sắp xếp; **GIN** cho giá trị chứa nhiều phần tử; **GiST** cho không gian, khoảng thời gian; **BRIN** cho bảng cực lớn có thứ tự tự nhiên.
+
+```mermaid
+flowchart TD
+  Q["Truy vấn dùng<br/>toán tử nào?"] -->|"=, khoảng, ORDER BY"| B["B-tree"]
+  Q -->|"JSONB, mảng, full-text"| G["GIN"]
+  Q -->|"khoảng chồng, không gian"| S["GiST"]
+  Q -->|"log, time series khổng lồ"| R["BRIN"]
+```
+
+**3 ý phải nói:**
+
+1. **B-tree** là mặc định cho `=`, khoảng, sắp xếp; hash index hiếm khi đáng.
+2. **GIN** cho JSONB, mảng, full-text, trigram (đọc nhanh, ghi chậm); **GiST** cho khoảng, không gian và **exclusion constraint**.
+3. **BRIN** siêu nhỏ, chỉ hợp bảng append-only có **thứ tự tự nhiên** theo vị trí lưu.
 
 ## 1. Mỗi loại hợp với gì?
 
@@ -45,14 +59,6 @@ ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ## 4. Khi nào BRIN hỏng?
 
 BRIN chỉ lưu min/max cho mỗi dải block. Dữ liệu bị **update hoặc chèn lộn xộn** làm mất tương quan vật lý, mỗi dải phủ gần hết khoảng giá trị, index vô dụng. Khi đó quay về B-tree hoặc partition.
-
-## Tóm tắt
-
-- B-tree mặc định; hash hiếm khi đáng.
-- GIN cho JSONB, mảng, full-text, trigram; đọc nhanh, ghi chậm.
-- GiST cho khoảng, không gian và exclusion constraint.
-- BRIN siêu nhỏ cho bảng append-only có thứ tự.
-- Chọn index theo toán tử của truy vấn.
 
 ## Câu hỏi nối tiếp
 

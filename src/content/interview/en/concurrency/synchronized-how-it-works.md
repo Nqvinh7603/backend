@@ -11,7 +11,22 @@ related: [java-race-condition, synchronized-vs-reentrantlock, volatile-happens-b
 
 ## Short answer
 
-Every Java object has a **monitor**; `synchronized` **acquires the monitor** before entering the block and **releases it on exit** (even on an exception). It gives you two things: **mutual exclusion** (one thread at a time) and **visibility** (changes made before releasing the lock are seen by the next thread that acquires it). **Instance methods lock `this`**, **static methods lock the `Class` object**, **blocks lock the object you pass**.
+Every Java object has a **monitor**; `synchronized` **acquires the monitor** on entering the block and **releases it on exit**, even on an exception. It gives **mutual exclusion** and **visibility**.
+
+```mermaid
+flowchart TD
+  T["Thread enters synchronized"] --> M{"Monitor free?"}
+  M -->|"no"| B["BLOCKED, waits"]
+  B --> M
+  M -->|"yes"| R["Take monitor, run code"]
+  R -->|"exit or exception"| U["Release monitor<br/>next thread sees changes"]
+```
+
+**3 points to say:**
+
+1. `synchronized` = **mutual exclusion** (one thread at a time) + **visibility** (changes made before releasing the lock are seen by the next thread that takes it).
+2. **An instance method locks `this`**, **a static method locks the `Class`**, **a block locks the object you pass**; prefer locking a `private final Object`.
+3. Call **`wait`** only while holding the monitor and always inside a **`while`** loop that rechecks the condition.
 
 ## 1. What does each form lock?
 
@@ -53,13 +68,6 @@ New code usually uses a `BlockingQueue` or `Condition` instead.
 - **Uncontended**: very cheap.
 - **Heavily contended**: threads get parked and context-switched; that's the real cost.
 - **Virtual threads**: on Java 21 they get pinned to the carrier while blocked in `synchronized`; JDK 24 ([JEP 491](https://openjdk.org/jeps/491)) removed this limitation.
-
-## Summary
-
-- `synchronized` = mutual exclusion + visibility.
-- Instance methods lock `this`, static ones the `Class`, blocks the given object.
-- Lock on a `private final Object`.
-- `wait` in a `while` loop, while holding the monitor.
 
 ## Follow-up questions
 

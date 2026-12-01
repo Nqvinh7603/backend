@@ -11,7 +11,23 @@ related: [kafka-message-key-partitioning, kafka-consumer-lag-scaling, kafka-isr-
 
 ## Short answer
 
-**Work from target throughput**: partitions ≥ max(throughput / one partition's producer capacity, throughput / one consumer's processing capacity), then **multiply by 2–3 years of growth**, because adding partitions later **breaks per-key order**. **Don't create huge numbers**: each partition costs file handles, memory and failover time, and makes rebalances and latency worse. In practice **6–60 partitions** suit most business topics.
+**Start from target throughput**: take the larger of throughput / one partition's capacity and throughput / one consumer's capacity, then **multiply by a 2–3 year growth factor**. **Don't create a huge number**: **6–60 partitions** is usually enough for a business topic.
+
+```mermaid
+flowchart TD
+  T["Target throughput"] --> A["Divide by partition capacity"]
+  T --> B["Divide by consumer capacity"]
+  A --> M["Take the larger"]
+  B --> M
+  M --> G["Multiply by growth factor"]
+  G --> N["Pick an easily divisible number"]
+```
+
+**3 points to say:**
+
+1. Partitions ≥ **throughput / one consumer's capacity** (and one partition's); measure consumer capacity with a **load test** before deciding.
+2. **Multiply by growth**, because adding partitions later **breaks per-key ordering**; pick a number **divisible by many numbers**.
+3. Too many partitions: **small batches, slow failover, heavy rebalances**, more file handles and memory.
 
 ## 1. How do you size a new payments topic?
 
@@ -39,14 +55,6 @@ For fewer partitions, **parallelize inside the consumer by key** (parallel consu
 | Consumers | Bigger rebalances and assignments, more fetch sessions |
 
 Rule of thumb: **a few thousand partitions (replicas included) per broker** is comfortable. KRaft (the only mode since Kafka 4.0) lets clusters reach hundreds of thousands or millions of partitions, but that's **a limit, not a target**.
-
-## Summary
-
-- Partitions ≥ throughput / one consumer's (and one partition's) capacity.
-- Multiply for growth; adding later breaks key order.
-- Pick a number divisible by many numbers.
-- Too many partitions: small batches, slow failover, heavy rebalances.
-- Measure one consumer's capacity with a load test first.
 
 ## Follow-up questions
 

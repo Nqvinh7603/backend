@@ -11,7 +11,22 @@ related: [docker-image-container-registry, container-vs-virtual-machine, kuberne
 
 ## Short answer
 
-**Docker Compose** describes **several containers running together** (app, DB, cache, broker) in **one YAML file**, then starts and stops the whole set with `docker compose up` / `down`. Compose creates a **private network** so services call each other by **name** (`db:5432`), and manages volumes and start order. It fits **development, integration tests and small single-machine systems** best; when you need several machines, self-healing or autoscaling, move to Kubernetes or a managed container service.
+**Docker Compose** describes **several containers running together** (app, DB, cache) in **one YAML file** and starts or stops the whole set with `docker compose up` / `down`. It fits **dev, integration tests and small single-host systems**; for many hosts, self-healing and autoscaling, move to Kubernetes.
+
+```mermaid
+flowchart TD
+  F["compose.yaml"] -->|"docker compose up"| N["Project network"]
+  N --> A["app"]
+  N --> D["db:5432"]
+  A -->|"calls by service name"| D
+  D --> V["Volume keeps data"]
+```
+
+**3 points to say:**
+
+1. One YAML file, one command; Compose creates a **private network** so services **call each other by name** (`db:5432`).
+2. **`depends_on`** only orders startup; to really wait for the DB you need a **healthcheck** + `condition: service_healthy`.
+3. Use it for **dev, tests, small single-host systems**; many hosts, self-healing, autoscaling → **Kubernetes**.
 
 ## 1. What does a minimal compose file look like?
 
@@ -57,13 +72,6 @@ docker compose down -v           # stop and delete volumes too (data lost)
 - Running on **several machines**, needing dead containers replaced elsewhere, autoscaling, zero-downtime rolling updates.
 - Needing serious secret management, RBAC, network policies.
 - One machine, few services, a few seconds of disruption per deploy acceptable: Compose is still a **simple, reasonable** choice.
-
-## Summary
-
-- Many containers, one YAML file, one command.
-- A private network; services call each other by name.
-- `depends_on` is only ordering; real waiting needs a healthcheck.
-- Dev, tests, small single-machine systems; many machines means Kubernetes.
 
 ## Follow-up questions
 

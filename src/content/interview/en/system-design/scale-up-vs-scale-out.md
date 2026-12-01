@@ -11,7 +11,22 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 ## Short answer
 
-**Scale up** (vertical) means upgrading one machine: more CPU, RAM, faster disks. **Scale out** (horizontal) means adding machines and splitting the load. Scale up is **simple with no code changes**, but has a hardware ceiling and remains **a single point of failure**. Scale out is nearly unlimited and improves availability, but needs **stateless services**, a load balancer and distributed data handling.
+**Scale up** (vertical) means a bigger machine; **scale out** (horizontal) means more machines sharing the load. Scaling up is **simple, no code changes**, but has a ceiling and stays **a single point of failure**; scaling out is nearly unlimited but needs **stateless services**, a load balancer and distributed data handling.
+
+```mermaid
+flowchart TD
+  A["Stateless app tier"] -->|"scale out early"| N["Add instances behind LB"]
+  D["Database"] --> Q["Tune queries, indexes"]
+  Q --> U["Scale up"]
+  U --> R["Read replicas, cache"]
+  R --> S["Shard last"]
+```
+
+**3 points to say:**
+
+1. **Scale up**: simple, nonlinear cost, a hardware ceiling, still **a single point of failure**.
+2. **Scale out**: survives losing nodes, needs **stateless services** (session in Redis or JWT) and accepts distributed complexity.
+3. Apps **scale out from day one**; the DB **scales up as long as possible**, sharding last. Scalability means **keeping performance as load grows**.
 
 ## 1. How do they compare?
 
@@ -41,13 +56,6 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 - **Performance**: how fast one request is.
 - **Scalability**: keeping that performance as load grows.
 - Fast for 1 user but slow for 1,000 users is a **scalability** problem.
-
-## Summary
-
-- Scale up: simple, has a ceiling, single point of failure.
-- Scale out: nearly unlimited, needs statelessness and distributed complexity.
-- Scale the app out early; scale the DB up as long as you can, shard last.
-- Scalability means holding performance as load grows.
 
 ## Follow-up questions
 

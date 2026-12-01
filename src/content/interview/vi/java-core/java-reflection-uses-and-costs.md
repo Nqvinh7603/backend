@@ -11,7 +11,22 @@ related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs
 
 ## Trả lời ngắn
 
-**Reflection** (`java.lang.reflect`) cho code **đọc cấu trúc class lúc runtime** (field, method, constructor, annotation) và **thao tác với chúng**: tạo instance, gọi method, ghi field kể cả `private`. Spring, Hibernate, Jackson, JUnit đều dựa vào nó. Nhược điểm: **chậm hơn gọi trực tiếp, mất kiểm tra lúc biên dịch, phá đóng gói, khó cho native image**.
+**Reflection** cho code **đọc cấu trúc class lúc runtime** và **thao tác với nó**: tạo instance, gọi method, ghi field kể cả `private`. Đổi lại: **chậm hơn, mất kiểm tra lúc biên dịch, phá đóng gói, khó cho native image**.
+
+```mermaid
+flowchart TD
+  C["Class.forName('...OrderService')"] --> L["getMethod, getDeclaredField"]
+  L -->|"lookup tốn kém"| K["cache Method, Field"]
+  L --> S["setAccessible(true)<br/>vượt private"]
+  S --> I["invoke, newInstance, set"]
+  I --> F["Spring, Hibernate, Jackson, JUnit"]
+```
+
+**3 ý phải nói:**
+
+1. Reflection **đọc và thao tác class lúc runtime**; là nền của **Spring** (inject, proxy), **Hibernate**, **Jackson**, **JUnit**.
+2. Chi phí chính là **lookup**: cache `Method`/`Field` hoặc dùng `MethodHandle`; sau JIT warm-up `invoke` chỉ chậm hơn gọi thẳng vài lần.
+3. Mất **kiểm tra lúc biên dịch**, phá đóng gói (Java 17+ cần `opens`), khó cho **native image**: xu hướng là **sinh code lúc build** (Spring AOT, Quarkus, Micronaut).
 
 ## 1. Reflection làm được gì?
 
@@ -47,13 +62,6 @@ Sau khi JIT warm-up, `invoke` chỉ chậm hơn gọi thẳng vài lần. Từ J
 ## 4. Khi nào không nên dùng?
 
 Trong **code nghiệp vụ**, **hot path**, hoặc khi interface, lambda, generics đã giải được bài toán. Reflection hợp cho framework, thư viện, công cụ test.
-
-## Tóm tắt
-
-- Reflection = đọc và thao tác class lúc runtime.
-- Nền móng của Spring, Hibernate, Jackson, JUnit.
-- Chi phí chính là lookup: cache lại.
-- Xu hướng: chuyển sang sinh code lúc build để giảm reflection.
 
 ## Câu hỏi nối tiếp
 

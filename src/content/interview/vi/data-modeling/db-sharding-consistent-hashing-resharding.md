@@ -11,7 +11,20 @@ related: [shard-key-selection-cross-shard-queries, partition-vs-sharding]
 
 ## Trả lời ngắn
 
-Với `hash % N`, **đổi N làm phần lớn key đổi chỗ**: 8 → 12 di chuyển khoảng 2/3 dữ liệu. Cách thực tế cho DB: **chia trước thành nhiều logical shard** (ví dụ 1.024), giữ **bản đồ logical → máy**, và chỉ di chuyển nguyên khối logical shard. **Consistent hashing** đặt node và key lên một vòng: thêm node chỉ di chuyển khoảng **1/(N+1)** số key.
+Với `hash % N`, **đổi N làm phần lớn key đổi chỗ**. Cách thực tế: **chia trước nhiều logical shard** và chỉ di chuyển nguyên khối; **consistent hashing** chỉ di chuyển khoảng **1/(N+1)** key khi thêm node.
+
+```mermaid
+flowchart TD
+  K["key"] -->|"hash % 1024"| L["Logical shard"]
+  L -->|"bản đồ"| M["Máy vật lý"]
+  M -->|"thêm máy"| X["Chuyển nguyên<br/>khối logical shard"]
+```
+
+**3 ý phải nói:**
+
+1. **`hash % N`**: thêm máy làm đổi chỗ phần lớn key (8 → 12 di chuyển khoảng **2/3** dữ liệu).
+2. Chia trước nhiều **logical shard** (ví dụ 1.024), giữ **bản đồ logical → máy**, di chuyển nguyên khối.
+3. **Consistent hashing** chỉ di chuyển ~1/(N+1) key; **virtual node** làm tải đều và rải phần dồn khi node chết.
 
 ## 1. Vì sao `hash % N` khó mở rộng?
 
@@ -51,13 +64,6 @@ Mỗi node thật thành **nhiều điểm** trên vòng:
 - **Node mạnh** nhận nhiều vnode hơn (trọng số).
 
 Cái giá: bảng định tuyến N × v điểm; streaming và repair chạm nhiều máy. Cassandra từng mặc định 256 token/node, từ 4.0 còn 16 kèm thuật toán phân bổ token tốt hơn.
-
-## Tóm tắt
-
-- `hash % N` làm đổi chỗ phần lớn key khi thêm máy.
-- Chia trước nhiều logical shard, di chuyển nguyên khối.
-- Consistent hashing: thêm node chỉ di chuyển ~1/(N+1) key.
-- Virtual node làm tải đều và rải phần dồn khi node chết.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,21 @@ related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]
 
 ## Short answer
 
-Use a **two-phase external merge sort**. **Phase 1**: read chunks that fit in RAM (~4–6 GB, leaving room for the JVM and buffers), sort them in memory, and write each to disk as a sorted **run**; about 20 runs. **Phase 2**: **k-way merge** the runs with a **min-heap** of size k, one sequential read buffer per run. The data is read/written only about **twice**; the bottleneck is **disk I/O**, not CPU.
+Use a **two-phase external merge sort**: sort RAM-sized chunks and write them to disk as **runs**, then **k-way merge** the runs with a **min-heap**. Data is read/written only about **twice**; the bottleneck is **disk I/O**.
+
+```mermaid
+flowchart TD
+  F["100 GB file"] -->|"read ~4–6 GB chunk"| S["Sort in RAM"]
+  S -->|"write to disk"| R["~20 sorted runs"]
+  R --> H["k-way merge<br/>min-heap of k"]
+  H -->|"sequential write"| O["Sorted file"]
+```
+
+**3 points to say:**
+
+1. **Phase 1**: read a RAM-sized chunk (leave room for the JVM and buffers), sort it, write it as a sorted **run**.
+2. **Phase 2**: **k-way merge** with a **min-heap** of size k, one sequential read buffer per run.
+3. Data is read/written ~**twice**, **I/O is the bottleneck**; prefer existing tools (`sort`, Spark, a DB) before writing your own.
 
 ## 1. What do you clarify first?
 
@@ -40,13 +54,6 @@ Usually not.
 - **GNU coreutils `sort`** already does external sorting: `sort -S 6G -T /tmp --parallel=8`.
 - **Recurring data**: use Spark/BigQuery, or load into a DB and `ORDER BY`/build an index.
 - **Only top K or counts per key**: no full sort needed; a size-K heap or a hash aggregate is enough.
-
-## Summary
-
-- Phase 1: sort RAM-sized chunks, write runs.
-- Phase 2: k-way merge with a min-heap.
-- Data is read/written ~twice; I/O is the bottleneck.
-- Prefer existing tools (`sort`, Spark, a DB) before writing your own.
 
 ## Follow-up questions
 

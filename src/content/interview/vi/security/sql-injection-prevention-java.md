@@ -11,7 +11,21 @@ related: [owasp-top-10-spring-boot, xss-vs-csrf-and-csp]
 
 ## Trả lời ngắn
 
-**SQL injection** xảy ra khi input người dùng được **nối thẳng vào câu SQL**, khiến dữ liệu bị hiểu thành lệnh: ví dụ `' OR '1'='1` vượt qua điều kiện WHERE. Cách phòng chính là **parameterized query** (`PreparedStatement`, JPA named parameter) để driver gửi giá trị **tách khỏi câu lệnh**. Bổ sung bằng **whitelist** cho phần không tham số hoá được và **tài khoản DB quyền tối thiểu**.
+**SQL injection** là khi input được **nối thẳng vào câu SQL** và bị hiểu thành lệnh (`' OR '1'='1`). Cách phòng chính là **parameterized query**: driver gửi giá trị **tách khỏi câu lệnh**; phần không bind được thì **whitelist**.
+
+```mermaid
+flowchart TD
+  Q{"Input đi vào đâu?"} -->|"giá trị WHERE, INSERT"| B["Bind thành tham số"]
+  Q -->|"tên cột, ORDER BY"| W["Whitelist, lạ thì 400"]
+  Q -->|"LIKE"| L["Bind + escape % _"]
+  Q -->|"IN động"| I["Sinh đủ số dấu ?"]
+```
+
+**3 ý phải nói:**
+
+1. Luôn tham số hoá: **`PreparedStatement`**, JPA named parameter, MyBatis **`#{}`** (không phải `${}`).
+2. `PreparedStatement` **không che** tên cột/`ORDER BY`, **JPQL/native query nối chuỗi**, và **second-order injection**.
+3. Nhiều lớp: user DB **quyền tối thiểu** (không DDL), **SAST** (Semgrep, SonarQube) bắt nối chuỗi.
 
 ## 1. Sai và đúng trông thế nào?
 
@@ -38,13 +52,6 @@ ps.setString(1, email);
 - **User DB** của app không có quyền DDL, không dùng superuser; tách user đọc/ghi nếu cần.
 - **Cảnh báo** lỗi cú pháp SQL bất thường trong log.
 - **SAST** (Semgrep, SonarQube) bắt nối chuỗi trong code review.
-
-## Tóm tắt
-
-- Injection: input nối vào SQL thành lệnh.
-- Luôn tham số hoá: `PreparedStatement`, named parameter, MyBatis `#{}`.
-- `ORDER BY`, tên cột: whitelist.
-- Quyền DB tối thiểu, SAST trong pipeline.
 
 ## Câu hỏi nối tiếp
 

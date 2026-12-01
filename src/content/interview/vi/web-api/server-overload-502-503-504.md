@@ -11,7 +11,22 @@ related: [timeout-budget-sync-service-calls, l4-vs-l7-load-balancer, stale-tcp-c
 
 ## Trả lời ngắn
 
-Request **xếp hàng qua nhiều tầng**: accept queue của kernel (backlog), hàng đợi connection của Tomcat (`max-connections`, `accept-count`), thread pool (`threads.max`), rồi pool tài nguyên phía sau như HikariCP. Tầng nào đầy sinh triệu chứng khác: backlog đầy → **connect timeout**; app chậm quá timeout của LB → **504**; LB không có backend khoẻ hoặc app chủ động từ chối → **503**; backend đóng/reset connection → **502**.
+Request **xếp hàng qua nhiều tầng**: backlog kernel → connection Tomcat → thread pool → DB pool (HikariCP). Tầng nào đầy sinh triệu chứng khác: **connect timeout**, **504**, **503** hay **502**.
+
+```mermaid
+flowchart TD
+  K["backlog kernel"] -->|"đầy"| E1["connect timeout"]
+  K --> T["Tomcat thread<br/>chờ HikariCP"]
+  T -->|"chậm quá timeout LB"| E2["504"]
+  T -->|"từ chối, health fail"| E3["503"]
+  T -->|"crash, reset"| E4["502"]
+```
+
+**3 ý phải nói:**
+
+1. Backlog đầy → **connect timeout**; app chậm quá timeout LB → **504**; hết target khoẻ hoặc load shedding → **503**; connection bị đóng/reset → **502**.
+2. Nút cổ chai hay gặp là **DB pool 10 connection** cho **200 thread** Tomcat.
+3. **Fail fast** trả `503` + `Retry-After`, **health check tách riêng**, đo độ bão hoà (`threads.busy`, `connections.pending`, p99).
 
 ## 1. Các hàng đợi trong Tomcat (Spring Boot 3 và 4)?
 
@@ -36,13 +51,6 @@ Nút cổ chai hay gặp là **DB pool 10 connection**: 200 thread tranh nhau, l
 - **Fail fast** thay vì xếp hàng lâu: giới hạn hàng đợi, Hikari `connection-timeout` ngắn (1–3s), trả `503` + `Retry-After` sớm.
 - **Health check nhẹ**, tách khỏi thread pool chính (management port riêng), để instance quá tải không bị restart dây chuyền.
 - **Đo**: `tomcat.threads.busy`, `hikaricp.connections.pending`, latency p99; scale theo độ bão hoà, không chỉ CPU.
-
-## Tóm tắt
-
-- Hàng đợi: backlog → Tomcat connection → thread → DB pool.
-- Connect timeout: backlog đầy; 504: app chậm; 503: không target khoẻ/từ chối; 502: connection hỏng.
-- Fail fast, trả 503 + Retry-After.
-- Health check tách riêng, đo độ bão hoà.
 
 ## Câu hỏi nối tiếp
 

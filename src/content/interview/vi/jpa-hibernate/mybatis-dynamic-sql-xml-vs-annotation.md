@@ -11,7 +11,22 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql
 
 ## Trả lời ngắn
 
-**Annotation** (`@Select`, `@Insert`) hợp với câu ngắn, cố định. Cần **dynamic SQL** (điều kiện tuỳ chọn, danh sách, nhánh) hay `resultMap` lồng nhau thì dùng **XML**. Các thẻ hay dùng: `<where>` + `<if>` cho điều kiện tuỳ chọn, `<foreach>` cho `IN (...)` và insert nhiều dòng, `<choose>` cho if/else, `<sql>` + `<include>` để tái dùng đoạn SQL. Quan trọng nhất: **`#{}` bind tham số an toàn**, **`${}` chèn chuỗi thẳng vào SQL** và dễ bị SQL injection.
+**Annotation** (`@Select`) hợp với câu ngắn, cố định; cần **dynamic SQL** hay `resultMap` lồng nhau thì dùng **XML** với `<where>`, `<if>`, `<foreach>`, `<choose>`, `<sql>`. Quan trọng nhất: **`#{}` bind tham số an toàn**, **`${}` chèn chuỗi thẳng** và dễ bị SQL injection.
+
+```mermaid
+flowchart TD
+  Q{"Câu SQL thế nào?"} -->|"ngắn, cố định"| A["annotation @Select"]
+  Q -->|"điều kiện tuỳ chọn, IN"| X["XML dynamic SQL"]
+  X --> V{"Đưa gì vào SQL?"}
+  V -->|"giá trị"| S["bind tham số<br/>an toàn"]
+  V -->|"tên cột, tên bảng"| U["chèn chuỗi<br/>chỉ qua whitelist"]
+```
+
+**3 ý phải nói:**
+
+1. **`<where>` + `<if>`** cho điều kiện tuỳ chọn, **`<foreach>`** cho `IN` và insert nhiều dòng, `<sql>` + `<include>` để tái dùng.
+2. **`<choose>`** chọn **đúng một nhánh** đầu tiên khớp; nhiều `<if>` thì mọi nhánh đúng đều vào.
+3. **Luôn `#{}`**; `${}` chỉ cho tên cột đã qua **whitelist**, MyBatis không tự chống injection với `${}`.
 
 ## 1. Tìm kiếm với điều kiện tuỳ chọn viết thế nào?
 
@@ -60,13 +75,6 @@ ORDER BY <choose>
   <otherwise>id</otherwise>
 </choose>
 ```
-
-## Tóm tắt
-
-- Câu ngắn cố định: annotation; dynamic SQL, `resultMap`: XML.
-- `<where>` + `<if>` cho điều kiện tuỳ chọn; `<foreach>` cho `IN` và insert nhiều dòng.
-- `<choose>` chọn đúng một nhánh; `<sql>` tái dùng đoạn SQL.
-- Luôn `#{}`; `${}` chỉ cho tên cột đã qua whitelist.
 
 ## Câu hỏi nối tiếp
 

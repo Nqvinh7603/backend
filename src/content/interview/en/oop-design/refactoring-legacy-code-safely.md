@@ -11,7 +11,22 @@ related: [code-complexity-and-dry, strategy-pattern-spring, clean-code-naming-an
 
 ## Short answer
 
-**Lock in current behavior first** with **characterization tests** (record the real output for many inputs, including the "wrong" cases the system relies on), then **refactor in small steps**, keeping tests green at each one, across **many small PRs**, and **never mix refactoring with business changes** in the same commit. **Don't refactor** when the code is about to be retired, nobody needs to change it, or the risk outweighs the benefit.
+**Lock in current behavior first** with **characterization tests**, then **refactor in small steps**, tests green after each one, across **many small PRs**. **Never mix refactoring with business changes** in the same commit.
+
+```mermaid
+flowchart TD
+  A["Characterization tests<br/>lock current behavior"] --> B["Refactor one small step"]
+  B --> C["Tests still green?"]
+  C -->|"Yes"| D["Small PR, merge"]
+  C -->|"No, results differ"| E["Revert, ask the owner"]
+  D --> B
+```
+
+**3 points to say:**
+
+1. **Lock behavior** with characterization tests: record real output for many inputs, including the "wrong" cases the system relies on.
+2. **Small steps, small PRs**, refactoring kept apart from business changes; for high risk use **shadow runs + feature flags**.
+3. A different result, even by 1 unit, is a **behavior change**: revert and ask the owner. Don't refactor code that is **about to be dropped or that nobody needs to change**.
 
 ## 1. A 300-line `if/else` method with no tests: which steps?
 
@@ -41,13 +56,6 @@ Yes. Unit tests that **mock every collaborator** check **how things are called**
 - **There's no way to verify behavior**.
 
 Apply the **boy scout rule**: improve what you're touching, and don't start a separate overhaul without a business reason.
-
-## Summary
-
-- Lock behavior with characterization tests first.
-- Small steps, small PRs, refactoring separate from business changes.
-- High risk: shadow runs + feature flags.
-- A result difference is a behavior change: revert and ask the owner.
 
 ## Follow-up questions
 

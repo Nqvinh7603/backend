@@ -11,7 +11,21 @@ related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what
 
 ## Short answer
 
-Look at **the search features you need** and **where permissions live**. Internal RAG, a few million chunks, **complex permission filters in the same transaction** → **PostgreSQL** with `tsvector` + pgvector and one RRF SQL query. Need **typo tolerance, facets, search-as-you-type, multilingual analyzers** → **Elasticsearch** has them built in, at the cost of running another system and accepting **data a few seconds behind via CDC**.
+Look at **which search features you need** and **where permissions live**. Internal RAG with complex permissions → **PostgreSQL** (`tsvector` + pgvector); you need **facets, search-as-you-type, typo correction** → **Elasticsearch**.
+
+```mermaid
+flowchart TD
+  Q["Need facets, suggestions,<br/>typo correction?"] -->|"yes"| E["Elasticsearch,<br/>synced via CDC"]
+  Q -->|"no"| G["PostgreSQL:<br/>tsvector + pgvector"]
+  E --> M["Decide by measurement:<br/>recall@k, MRR, p95"]
+  G --> M
+```
+
+**3 points to say:**
+
+1. **PostgreSQL**: full-text + pgvector + one RRF SQL query, **permission filtering in the same transaction**, data is correct immediately.
+2. **Elasticsearch** ships fuzzy, facets, search-as-you-type and the `rrf` retriever; the price is **one more system to run** and **a few seconds of lag via CDC**.
+3. A second system costs **syncing, backfills, data drift**; choose by **measurements on real questions**, not gut feeling.
 
 ## 1. What can PostgreSQL do?
 
@@ -35,13 +49,6 @@ Look at **the search features you need** and **where permissions live**. Interna
 | Operations | Small team | Someone to run the cluster |
 
 Either way, answer with **measurements on real queries** (recall@k, MRR, p95), not gut feel.
-
-## Summary
-
-- Internal RAG with complex permissions: PostgreSQL + pgvector.
-- Facets, suggestions, typo tolerance: Elasticsearch.
-- A second system costs syncing, backfills, data drift.
-- Decide with measurements on real queries.
 
 ## Follow-up questions
 

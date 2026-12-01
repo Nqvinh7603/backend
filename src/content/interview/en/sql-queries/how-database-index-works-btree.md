@@ -11,7 +11,21 @@ related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, cl
 
 ## Short answer
 
-An **index** is an extra structure holding one or more columns' values **pre-sorted**, with pointers to rows, so a row is found in **a few page reads** instead of a full scan. Databases use a **B+tree** because it's **short and wide**: each node is a page with hundreds of keys, so a billion-row table needs only **3–4 levels**.
+An **index** is an extra structure that keeps one or more columns' values **pre-sorted**, with pointers to the rows, so a lookup takes **a few page reads** instead of a full table scan. Databases use a **B+tree** because it is **short and wide**: a billion-row table needs only **3–4 levels**.
+
+```mermaid
+flowchart TD
+  R["Root page<br/>hundreds of keys"] --> B["Branch page"]
+  B --> L1["Leaf: key + pointer"]
+  L1 -->|"linked to next leaf"| L2["Next leaf"]
+  L1 -->|"pointer"| D["Row in the table"]
+```
+
+**3 points to say:**
+
+1. Index = **pre-sorted data + row pointers**: a few page reads instead of a table scan.
+2. **B+tree** fan-out ~500, only **3–4 levels** for a billion rows; **linked leaves** make range scans and sorting cheap.
+3. Indexes **slow down writes**; skip them for low-selectivity columns or small tables.
 
 ## 1. Why not a binary tree?
 
@@ -44,13 +58,6 @@ Each level can be **a random disk read**. In a B+tree the root and branch levels
 - **Duplicate indexes**: `(a)` is redundant when `(a, b)` exists.
 
 Indexes also cost disk space and room in the buffer pool.
-
-## Summary
-
-- Index = pre-sorted values + row pointers.
-- B+tree fan-out ~500, 3–4 levels for a billion rows.
-- Linked leaves make range scans and ordering cheap.
-- Indexes slow writes; skip them for low-selectivity columns and small tables.
 
 ## Follow-up questions
 

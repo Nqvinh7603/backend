@@ -11,7 +11,22 @@ related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-arg
 
 ## Short answer
 
-Use **`AES/GCM/NoPadding`** (AEAD: confidentiality plus tamper protection), a **fresh random 12-byte nonce** for every encryption, store the nonce next to the ciphertext, and use **AAD** (additional authenticated data) to bind the ciphertext to its context (table, column, row id). Keys **don't live in code or `application.yml`** but in a KMS/Vault using **envelope encryption**. Never use `Cipher.getInstance("AES")`, which defaults to **ECB**.
+Encrypt the PII column with **`AES/GCM/NoPadding`**, a **fresh 12-byte nonce** every time, and **AAD** bound to table, column and row ID. The key lives in **KMS/Vault** (envelope encryption), never in code or `application.yml`.
+
+```mermaid
+flowchart TD
+  P["National ID plaintext"] --> C["AES-GCM encrypt"]
+  N["Fresh 12-byte nonce"] --> C
+  A["AAD: table, column, ID"] --> C
+  K["Data key from KMS"] --> C
+  C --> S["keyId + nonce +<br/>ciphertext + tag"]
+```
+
+**3 points to say:**
+
+1. **`AES/GCM/NoPadding`** is AEAD: confidentiality plus tamper protection. Never `Cipher.getInstance("AES")`, because the default is **ECB**.
+2. A **fresh random 12-byte nonce** each time, stored next to the ciphertext; **reusing a nonce** breaks GCM. **AAD** stops ciphertext being copied to another row.
+3. The key sits in **KMS/Vault** with **envelope encryption**; store a **keyId** with the data so keys can rotate.
 
 ## 1. What does the encryption code look like?
 
@@ -44,13 +59,6 @@ Same key + same nonce for two messages → XORing the ciphertexts gives the XOR 
 - Store it **as binary** (or Base64) in a long enough column.
 - An encrypted column **can't be indexed, `LIKE`d or sorted**; use a **blind index** if you need lookups.
 - Integrate with an `AttributeConverter`, but keep plaintext out of **logs, `toString` and caches**.
-
-## Summary
-
-- `AES/GCM/NoPadding`, a fresh 12-byte nonce each time.
-- AAD binds the ciphertext to table, column, row id.
-- Keys in KMS/Vault, envelope encryption, a keyId for rotation.
-- Never ECB; never reuse a nonce.
 
 ## Follow-up questions
 

@@ -11,7 +11,21 @@ related: [prioritize-nfr-wallet-vs-social-network, availability-99-5-to-99-95]
 
 ## Short answer
 
-**CAP**: during a **network partition**, a distributed system must choose between **Consistency** (every read sees the latest write, or errors) and **Availability** (every live node answers). Partitions can't be avoided, so the real choice is **CP or AP during a failure**. The C in CAP is linearizability across replicas, not the C in ACID.
+During a **network partition**, a distributed system must choose **Consistency** (every read sees the latest write, or errors) or **Availability** (every live node answers). Partitions are unavoidable, so the real choice is **CP or AP during the failure**, per flow.
+
+```mermaid
+flowchart TD
+  P{"Network partition?"}
+  P -->|"Yes, must be correct"| CP["CP: reject minority side"]
+  P -->|"Yes, must answer"| AP["AP: answer, maybe stale"]
+  P -->|"No"| EL["PACELC: latency or consistency"]
+```
+
+**3 points to say:**
+
+1. Not "pick 2 of 3": **partitions will happen**, so choose C or A **per data flow** (wallet balance CP, feed AP).
+2. **PACELC**: even without partitions you trade **latency for consistency**; quorum **R + W > N** lets reads see the latest write (with caveats).
+3. **C in CAP** is linearizability across replicas, unlike **C in ACID** (data satisfies business constraints).
 
 ## 1. How do CP and AP differ?
 
@@ -42,13 +56,6 @@ W=1, R=1   → fastest, only eventual consistency
 - **CAP-C**: linearizability, all replicas behave like one.
 - **ACID-C**: data satisfies business rules: constraints, foreign keys, `CHECK (balance >= 0)`.
 - A system can be linearizable and still break business rules, and vice versa.
-
-## Summary
-
-- Partitions will happen; choose C or A for that moment.
-- Choose per data flow, not for the whole system.
-- PACELC: normal operation still trades latency for consistency.
-- Quorum R + W > N lets reads see the latest write (with caveats).
 
 ## Follow-up questions
 

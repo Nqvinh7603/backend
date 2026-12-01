@@ -11,7 +11,20 @@ related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]
 
 ## Trả lời ngắn
 
-**Functional interface** là interface có **đúng một abstract method**, nên một **lambda** hoặc **method reference** có thể đứng thay cho nó. Dùng method reference khi lambda chỉ chuyển tham số sang một method có sẵn; còn lại dùng lambda.
+**Functional interface** là interface có **đúng một abstract method**, nên một **lambda** hoặc **method reference** đứng thay được cho nó. Lambda chỉ chuyển tham số sang method có sẵn thì dùng method reference; còn lại dùng lambda.
+
+```mermaid
+flowchart TD
+  A["Functional interface<br/>đúng 1 abstract method"] --> B["Lambda chỉ gọi lại<br/>method có sẵn?"]
+  B -->|"có"| C["Method reference<br/>User::getName"]
+  B -->|"không: biến đổi, nhiều lệnh"| D["Lambda"]
+```
+
+**3 ý phải nói:**
+
+1. **Functional interface** = đúng **một abstract method** (`default`/`static` thoải mái); `@FunctionalInterface` để compiler chặn method thứ hai.
+2. Năm cái hay gặp: **`Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`**; method reference có bốn loại: static, object cụ thể, object bất kỳ, constructor.
+3. Lambda chỉ capture biến **effectively final**, và **`this`** trong lambda là object bao ngoài (khác anonymous class).
 
 ## 1. Functional interface là gì?
 
@@ -59,13 +72,6 @@ Supplier<List<String>> make = ArrayList::new;          // constructor
 
 - **Method reference**: lambda chỉ chuyển tiếp tham số sang method có sẵn. Ngắn hơn, đọc như mô tả ý đồ.
 - **Lambda**: cần biến đổi tham số, có nhiều hơn một biểu thức, hoặc method reference bị mơ hồ do overload.
-
-## Tóm tắt
-
-- Functional interface = đúng một abstract method.
-- Năm cái hay gặp: `Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`.
-- Bốn loại method reference: static, object cụ thể, object bất kỳ, constructor.
-- Lambda chỉ capture biến effectively final; `this` là object bao ngoài.
 
 ## Câu hỏi nối tiếp
 

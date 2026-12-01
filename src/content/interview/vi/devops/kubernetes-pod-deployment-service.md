@@ -11,7 +11,23 @@ related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-h
 
 ## Trả lời ngắn
 
-**Pod** là đơn vị nhỏ nhất Kubernetes lên lịch: một hoặc vài container **dùng chung network namespace** (cùng IP, `localhost`) và volume. **Deployment** quản lý ReplicaSet để luôn có **đủ N pod đúng phiên bản** và lo rolling update. **Service** là **địa chỉ ổn định** (ClusterIP + DNS) cân bằng tải tới các pod khớp label selector, vì IP pod đổi mỗi lần pod được tạo lại.
+**Pod** là đơn vị nhỏ nhất được lên lịch: một hoặc vài container **chung IP và volume**. **Deployment** giữ **đủ N pod đúng phiên bản** qua ReplicaSet và lo rolling update. **Service** là **tên và IP ổn định** cân bằng tải tới các pod khớp label, vì IP pod đổi liên tục.
+
+```mermaid
+flowchart TD
+  I["Ingress / Gateway API"] --> S["Service: ClusterIP + DNS"]
+  S -->|"label selector"| P1["Pod v2"]
+  S -->|"label selector"| P2["Pod v2"]
+  D["Deployment"] --> R["ReplicaSet: giữ đủ N pod"]
+  R --> P1
+  R --> P2
+```
+
+**3 ý phải nói:**
+
+1. **Pod**: một hoặc vài container dùng chung **network namespace** (`localhost`) và volume; pod chết là IP đổi.
+2. **Deployment** quản lý ReplicaSet: tự thay pod chết, **rolling update** và rollback.
+3. **Service** chỉ gửi tới pod **ready** khớp selector; ra ngoài cluster dùng **Ingress hoặc Gateway API**.
 
 ## 1. Vì sao không chạy container trực tiếp?
 
@@ -42,13 +58,6 @@ spec:
 
 - Chỉ gửi traffic tới pod đang **ready**: readiness probe fail thì endpoint bị gỡ.
 - Không vào được: `kubectl get endpoints` xem có pod nào **khớp selector và ready** không.
-
-## Tóm tắt
-
-- Pod: một hoặc vài container chung IP và volume.
-- Deployment giữ đủ N pod, lo rolling update.
-- Service: tên và IP ổn định trước các pod ready.
-- Ra ngoài cluster: Ingress hoặc Gateway API.
 
 ## Câu hỏi nối tiếp
 

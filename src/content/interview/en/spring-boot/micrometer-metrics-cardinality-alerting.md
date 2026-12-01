@@ -11,7 +11,22 @@ related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness
 
 ## Short answer
 
-A **Counter** only goes up (requests, errors), a **Gauge** is an instantaneous value that goes up and down (queue length), and a **Timer** records both count and duration and gives percentiles (latency). Tags must have **low cardinality** (few distinct values): tagging `userId` creates millions of time series. Alert on **symptoms users feel**: error rate and latency against the SLO.
+**Counter** only goes up, **Gauge** is a current value that goes up and down, **Timer** records count and duration and gives percentiles. Tags must have **low cardinality**, and alerts fire on **user-visible symptoms** against the SLO.
+
+```mermaid
+flowchart TD
+  Q["What to measure?"] -->|"counting events"| C["Counter"]
+  Q -->|"value up and down"| G["Gauge"]
+  Q -->|"duration, percentiles"| T["Timer"]
+  C --> A["Alert: error rate"]
+  T --> L["Alert: latency vs SLO"]
+```
+
+**3 points to say:**
+
+1. **Counter** (requests, errors), **Gauge** (queue length), **Timer** (latency, with percentiles).
+2. **Low-cardinality** tags: a `userId` tag creates millions of time series; per-user data goes to logs/traces.
+3. Alert on **symptoms and SLOs**, not CPU; for background jobs, alert on the **absence of a success signal**.
 
 ## 1. How do the three meter types differ?
 
@@ -54,13 +69,6 @@ It produces no errors, so alert on **absence**:
 
 - The job writes a `last_success_timestamp` gauge; alert when `time() - last_success > 2 × period`.
 - Or a **dead man's switch**: the job pings a heartbeat URL; no ping, alert.
-
-## Summary
-
-- Counter goes up, Gauge is instantaneous, Timer measures time and percentiles.
-- Few tag values; per-user data goes to logs/traces.
-- Alert on symptoms and SLOs, not CPU.
-- Background jobs: alert when the success signal goes missing.
 
 ## Follow-up questions
 

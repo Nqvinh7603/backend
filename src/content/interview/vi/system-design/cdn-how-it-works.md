@@ -11,7 +11,21 @@ related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overloa
 
 ## Trả lời ngắn
 
-**CDN** (Content Delivery Network) là mạng **máy chủ biên** (edge) đặt ở nhiều nơi trên thế giới, giữ **bản sao nội dung** gần người dùng. Người dùng ở Hà Nội tải ảnh từ edge ở Hà Nội hoặc Singapore thay vì từ **origin** ở Mỹ. Lợi ích: **tải nhanh hơn**, **origin nhẹ đi** (CDN có thể gánh phần lớn traffic tĩnh), và lớp chắn **DDoS/WAF** ở biên.
+**CDN** là mạng **máy chủ biên** (edge) khắp thế giới, giữ **bản sao nội dung** gần người dùng thay vì để mọi request chạy về **origin**. Lợi ích: **tải nhanh hơn**, **origin nhẹ đi**, và lớp chắn **DDoS/WAF** ở biên.
+
+```mermaid
+flowchart TD
+  U["Người dùng"] --> E{"Edge gần nhất<br/>có bản sao?"}
+  E -->|"hit"| R["Trả ngay từ edge"]
+  E -->|"miss"| O["Hỏi origin"]
+  O -->|"lưu theo Cache-Control"| R
+```
+
+**3 ý phải nói:**
+
+1. **Hit** trả ngay từ edge; **miss** hỏi origin rồi lưu lại theo **`Cache-Control`**.
+2. File có **hash trong tên**: cache một năm (`immutable`); HTML, trang công khai: **TTL ngắn hoặc purge**.
+3. **Không để CDN giữ response cá nhân** (`private`/`no-store`); purge toàn bộ vẫn dồn tải về origin.
 
 ## 1. Một request đi qua CDN thế nào?
 
@@ -40,13 +54,6 @@ Thời hạn do origin quyết định qua `Cache-Control` (`max-age`, `s-maxage
 - CDN **cache nhầm response cá nhân** (có `Set-Cookie`, dữ liệu tài khoản) → người khác thấy dữ liệu của bạn.
 - **Cache key** chứa query string vô nghĩa (`?utm_source=`) → hit rate thấp.
 - Quên header **`Vary`** khi response khác nhau theo `Accept-Encoding` hay ngôn ngữ.
-
-## Tóm tắt
-
-- CDN = edge gần người dùng giữ bản sao của origin.
-- Hit trả ngay; miss hỏi origin rồi lưu theo `Cache-Control`.
-- File có hash: cache một năm; HTML: TTL ngắn hoặc purge.
-- Không để CDN giữ response cá nhân.
 
 ## Câu hỏi nối tiếp
 
