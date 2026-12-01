@@ -12,9 +12,12 @@ subtopics:
   - id: creational-patterns
     title: "Pattern khởi tạo"
     description: "Static factory, Builder, Factory, Singleton, Prototype."
-  - id: structural-behavioral-patterns
-    title: "Pattern cấu trúc và hành vi"
-    description: "Strategy, Template Method, Adapter, Proxy và Observer."
+  - id: structural-patterns
+    title: "Pattern cấu trúc"
+    description: "Facade, Adapter, Proxy và Decorator, Composite, Flyweight."
+  - id: behavioral-patterns
+    title: "Pattern hành vi"
+    description: "Strategy, Template Method, State, Chain of Responsibility, Command, Observer và pattern trong Spring."
   - id: clean-code
     title: "Clean code và refactor"
     description: "Đặt tên, độ phức tạp, xử lý lỗi nghiệp vụ và refactor code cũ."

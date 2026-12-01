@@ -2,7 +2,7 @@
 title: "Làm sao giữ quy tắc kiến trúc khi team lớn lên? Conway's law ảnh hưởng thế nào?"
 level: senior
 access: pro
-order: 640
+order: 740
 subtopic: architecture
 tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]

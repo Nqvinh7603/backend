@@ -12,9 +12,12 @@ subtopics:
   - id: creational-patterns
     title: "Creational patterns"
     description: "Static factories, Builder, Factory, Singleton, Prototype."
-  - id: structural-behavioral-patterns
-    title: "Structural and behavioral patterns"
-    description: "Strategy, Template Method, Adapter, Proxy and Observer."
+  - id: structural-patterns
+    title: "Structural patterns"
+    description: "Facade, Adapter, Proxy and Decorator, Composite, Flyweight."
+  - id: behavioral-patterns
+    title: "Behavioral patterns"
+    description: "Strategy, Template Method, State, Chain of Responsibility, Command, Observer, and patterns in Spring."
   - id: clean-code
     title: "Clean code and refactoring"
     description: "Naming, complexity, business errors and refactoring legacy code."

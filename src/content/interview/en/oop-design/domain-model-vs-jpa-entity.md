@@ -2,7 +2,7 @@
 title: "Is it worth separating the domain model from JPA entities?"
 level: senior
 access: pro
-order: 630
+order: 730
 subtopic: architecture
 tags: [architecture, jpa, domain-model]
 posts: [kien-truc-layered-hexagonal-clean]

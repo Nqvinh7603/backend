@@ -2,8 +2,8 @@
 title: "What is the Adapter pattern, and how does it differ from Facade, Decorator and an anti-corruption layer?"
 level: mid
 access: pro
-order: 430
-subtopic: structural-behavioral-patterns
+order: 420
+subtopic: structural-patterns
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]
 related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory, proxy-vs-decorator-pattern]

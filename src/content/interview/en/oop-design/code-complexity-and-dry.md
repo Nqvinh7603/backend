@@ -2,7 +2,7 @@
 title: "How do you measure and reduce code complexity, and is DRY always right?"
 level: mid
 access: pro
-order: 520
+order: 620
 subtopic: clean-code
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]
