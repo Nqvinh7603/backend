@@ -1,0 +1,120 @@
+{
+  "name": "steelreed",
+  "displayName": "SteelReed – Java Interview Practice",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "steelreed",
+  "license": "UNLICENSED",
+  "private": true,
+  "icon": "media/icon.png",
+  "homepage": "https://steelreed.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nqvinh7603/backend.git",
+    "directory": "apps/ide-vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Education",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "java",
+    "interview",
+    "practice",
+    "steelreed",
+    "phỏng vấn"
+  ],
+  "main": "./dist/extension.js",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "steelreed.signIn", "title": "%cmd.signIn%", "category": "SteelReed", "icon": "$(sign-in)" },
+      { "command": "steelreed.signOut", "title": "%cmd.signOut%", "category": "SteelReed", "icon": "$(sign-out)" },
+      { "command": "steelreed.refresh", "title": "%cmd.refresh%", "category": "SteelReed", "icon": "$(refresh)" },
+      { "command": "steelreed.openExercise", "title": "%cmd.openExercise%", "category": "SteelReed", "icon": "$(go-to-file)" },
+      { "command": "steelreed.run", "title": "%cmd.run%", "category": "SteelReed", "icon": "$(play)" },
+      { "command": "steelreed.submit", "title": "%cmd.submit%", "category": "SteelReed", "icon": "$(check-all)" },
+      { "command": "steelreed.showStatement", "title": "%cmd.showStatement%", "category": "SteelReed", "icon": "$(book)" },
+      { "command": "steelreed.showSolution", "title": "%cmd.showSolution%", "category": "SteelReed", "icon": "$(lightbulb)" }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "steelreed", "title": "SteelReed", "icon": "media/activity.svg" }
+      ]
+    },
+    "views": {
+      "steelreed": [
+        { "id": "steelreed.exercises", "name": "%view.exercises%" }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "steelreed.exercises",
+        "contents": "%welcome.signedOut%",
+        "when": "!steelreed.signedIn"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "steelreed.refresh", "when": "view == steelreed.exercises && steelreed.signedIn", "group": "navigation@1" },
+        { "command": "steelreed.signOut", "when": "view == steelreed.exercises && steelreed.signedIn", "group": "overflow" }
+      ],
+      "editor/title": [
+        { "command": "steelreed.run", "when": "steelreed.exerciseActive", "group": "navigation@1" },
+        { "command": "steelreed.submit", "when": "steelreed.exerciseActive", "group": "navigation@2" },
+        { "command": "steelreed.showStatement", "when": "steelreed.exerciseActive", "group": "navigation@3" }
+      ],
+      "commandPalette": [
+        { "command": "steelreed.run", "when": "steelreed.exerciseActive" },
+        { "command": "steelreed.submit", "when": "steelreed.exerciseActive" },
+        { "command": "steelreed.showStatement", "when": "steelreed.exerciseActive" },
+        { "command": "steelreed.showSolution", "when": "steelreed.exerciseActive" },
+        { "command": "steelreed.signOut", "when": "steelreed.signedIn" }
+      ]
+    },
+    "keybindings": [
+      { "command": "steelreed.run", "key": "ctrl+enter", "mac": "cmd+enter", "when": "editorTextFocus && steelreed.exerciseActive" },
+      { "command": "steelreed.submit", "key": "ctrl+shift+enter", "mac": "cmd+shift+enter", "when": "editorTextFocus && steelreed.exerciseActive" }
+    ],
+    "configuration": {
+      "title": "SteelReed",
+      "properties": {
+        "steelreed.baseUrl": {
+          "type": "string",
+          "default": "https://steelreed.com",
+          "description": "%config.baseUrl%"
+        },
+        "steelreed.workspaceFolder": {
+          "type": "string",
+          "default": "~/SteelReed",
+          "description": "%config.workspaceFolder%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies --skip-license -o dist/steelreed.vsix"
+  },
+  "dependencies": {
+    "markdown-it": "14.1.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "14.1.2",
+    "@types/node": "22.10.2",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "3.2.1",
+    "esbuild": "0.24.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

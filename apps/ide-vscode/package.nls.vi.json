@@ -1,0 +1,15 @@
+{
+  "description": "Làm bài tập phỏng vấn Java backend của steelreed.com ngay trong VS Code: đọc đề, viết Main.java, chạy ví dụ và nộp bài để chấm.",
+  "cmd.signIn": "Đăng nhập",
+  "cmd.signOut": "Đăng xuất",
+  "cmd.refresh": "Tải lại danh sách bài",
+  "cmd.openExercise": "Mở bài tập",
+  "cmd.run": "Chạy ví dụ",
+  "cmd.submit": "Nộp bài",
+  "cmd.showStatement": "Xem đề",
+  "cmd.showSolution": "Xem lời giải",
+  "view.exercises": "Bài tập",
+  "welcome.signedOut": "Đăng nhập bằng token cá nhân để xem danh sách bài.\n[Đăng nhập](command:steelreed.signIn)\nTạo token ở [steelreed.com/me/ide](https://steelreed.com/me/ide/). Token chỉ dùng cho bài tập code và thu hồi được bất cứ lúc nào.",
+  "config.baseUrl": "Địa chỉ máy chủ SteelReed.",
+  "config.workspaceFolder": "Thư mục tạo file bài tập (mỗi bài một thư mục con)."
+}
