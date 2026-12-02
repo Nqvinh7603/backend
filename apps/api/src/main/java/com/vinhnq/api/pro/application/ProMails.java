@@ -5,9 +5,9 @@ import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProAlert;
-import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -15,10 +15,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Every Pro email, queued in the caller's transaction (outbox). Admin mails are Vietnamese. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProMails {
 
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -28,12 +31,6 @@ class ProMails {
 	private final MailComposer composer;
 
 	private final ProProperties properties;
-
-	ProMails(MailService mail, MailComposer composer, ProProperties properties) {
-		this.mail = mail;
-		this.composer = composer;
-		this.properties = properties;
-	}
 
 	void newRequest(AppUser user, String goal, String profileUrl) {
 		List<String> extra = new ArrayList<>();

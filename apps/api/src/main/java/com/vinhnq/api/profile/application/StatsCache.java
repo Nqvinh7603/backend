@@ -9,10 +9,13 @@ import com.vinhnq.api.progress.domain.Progress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Stats cache in profile_stats (shared by every API instance); runs inside the caller's transaction. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StatsCache {
 
 	static final Duration TTL = Duration.ofMinutes(10);
@@ -22,12 +25,6 @@ class StatsCache {
 	private final ProgressService progress;
 
 	private final ProgressParser parser;
-
-	StatsCache(ProfileRepository profiles, ProgressService progress, ProgressParser parser) {
-		this.profiles = profiles;
-		this.progress = progress;
-		this.parser = parser;
-	}
 
 	/** The cached row while the progress version is unchanged and the row is younger than {@link #TTL}. */
 	StoredStats fresh(long userId, Instant now) {

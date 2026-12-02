@@ -19,6 +19,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Code runner", description = "Java exercises run in throwaway sandbox containers")
 @RequestMapping("/api/code")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CodeRunController {
 
 	private final CodeRunService runs;
@@ -44,12 +47,6 @@ class CodeRunController {
 	private final CurrentUser currentUser;
 
 	private final ProAccess pro;
-
-	CodeRunController(CodeRunService runs, CurrentUser currentUser, ProAccess pro) {
-		this.pro = pro;
-		this.runs = runs;
-		this.currentUser = currentUser;
-	}
 
 	/** A member's standing on an exercise; {@code solutionUnlocked} = GET …/solution will answer. */
 	record Progress(boolean solved, boolean attempted, int runs, int submits, int failedSubmits,

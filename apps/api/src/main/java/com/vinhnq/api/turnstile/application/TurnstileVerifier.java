@@ -11,8 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -30,9 +29,8 @@ import org.springframework.web.client.RestClientException;
  * passing unchecked (Google sign-in stays available as the way in). Disabled (either key blank): every call passes.
  */
 @Component
+@Slf4j
 public class TurnstileVerifier {
-
-	private static final Logger log = LoggerFactory.getLogger(TurnstileVerifier.class);
 
 	/** Cloudflare's documented limit; anything longer is not a Turnstile token. */
 	static final int MAX_TOKEN = 2048;

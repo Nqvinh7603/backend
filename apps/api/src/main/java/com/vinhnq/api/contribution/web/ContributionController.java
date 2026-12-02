@@ -16,6 +16,8 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,16 +31,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Contributions", description = "Reader feedback and suggested questions")
 @RequestMapping("/api/contributions")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ContributionController {
 
 	private final ContributionService contributions;
 
 	private final CurrentUser currentUser;
-
-	ContributionController(ContributionService contributions, CurrentUser currentUser) {
-		this.contributions = contributions;
-		this.currentUser = currentUser;
-	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)

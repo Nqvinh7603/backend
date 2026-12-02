@@ -1,11 +1,14 @@
 package com.vinhnq.api.pro.application;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Pro background jobs, each on one replica (ShedLock). */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProHousekeeping {
 
 	private final PaymentService payments;
@@ -13,12 +16,6 @@ class ProHousekeeping {
 	private final ViewService views;
 
 	private final ProNotices notices;
-
-	ProHousekeeping(PaymentService payments, ViewService views, ProNotices notices) {
-		this.payments = payments;
-		this.views = views;
-		this.notices = notices;
-	}
 
 	@Scheduled(cron = "${app.pro.expire-cron:0 */10 * * * *}")
 	@SchedulerLock(name = "pro-orders-expire", lockAtMostFor = "PT5M")

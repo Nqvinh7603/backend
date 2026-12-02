@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -33,13 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @Tag(name = "Internal: Pro", description = "View counting for the web proxy")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InternalViewController {
 
 	private final ViewService views;
-
-	InternalViewController(ViewService views) {
-		this.views = views;
-	}
 
 	/** The servlet session id, else the raw SESSION cookie (same identity: Spring Session encodes the id in it). */
 	private static String sessionKey(HttpServletRequest request) {

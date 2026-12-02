@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Progress", description = "Learning progress sync with optimistic concurrency")
 @RequestMapping(ProgressController.PATH)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProgressController {
 
 	static final String PATH = "/api/progress";
@@ -31,11 +34,6 @@ class ProgressController {
 	private final ProgressService progress;
 
 	private final CurrentUser currentUser;
-
-	ProgressController(ProgressService progress, CurrentUser currentUser) {
-		this.progress = progress;
-		this.currentUser = currentUser;
-	}
 
 	/** 409 body: a ProblemDetail whose {@code current} member is the stored state to merge with. */
 	private static ProblemDetail conflictProblem(SaveOutcome.Conflict conflict) {

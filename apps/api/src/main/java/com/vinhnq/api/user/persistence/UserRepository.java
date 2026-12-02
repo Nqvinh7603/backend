@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Repository;
 
 /** Persistence port for users: hides JPA entities behind domain records. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class UserRepository {
 
 	private static final Sort RECENT_LOGIN_FIRST = Sort.by(Sort.Order.desc("lastLoginAt").nullsLast(),
@@ -26,28 +29,26 @@ public class UserRepository {
 
 	private final AppUserJpaRepository jpa;
 
-	UserRepository(AppUserJpaRepository jpa) {
-		this.jpa = jpa;
-	}
+	private final AppUserEntityMapper mapper;
 
 	public void upsert(GoogleProfile profile) {
 		jpa.upsert(profile.sub(), profile.email(), profile.name(), profile.avatarUrl());
 	}
 
 	public Optional<AppUser> findById(long id) {
-		return jpa.findById(id).map(AppUserEntity::toDomain);
+		return jpa.findById(id).map(mapper::toDomain);
 	}
 
 	public Optional<AppUser> findByGoogleSub(String sub) {
-		return jpa.findByGoogleSub(sub).map(AppUserEntity::toDomain);
+		return jpa.findByGoogleSub(sub).map(mapper::toDomain);
 	}
 
 	public List<AppUser> findAllById(Collection<Long> ids) {
-		return ids.isEmpty() ? List.of() : jpa.findByIdIn(ids).stream().map(AppUserEntity::toDomain).toList();
+		return ids.isEmpty() ? List.of() : jpa.findByIdIn(ids).stream().map(mapper::toDomain).toList();
 	}
 
 	public Optional<AppUser> findByEmail(String email) {
-		return jpa.findByEmailLower(email.toLowerCase(Locale.ROOT)).map(AppUserEntity::toDomain);
+		return jpa.findByEmailLower(email.toLowerCase(Locale.ROOT)).map(mapper::toDomain);
 	}
 
 	/** Email must already be lower-case; locale is {@code vi|en}. */
@@ -109,7 +110,7 @@ public class UserRepository {
 	public PageResult<AppUser> search(UserSearch search) {
 		Page<AppUserEntity> page = jpa.search(likePattern(search.query()), search.roleKey(), search.status(),
 				PageRequest.of(search.page(), search.size(), RECENT_LOGIN_FIRST));
-		return new PageResult<>(page.map(AppUserEntity::toDomain).getContent(), search.page(), search.size(),
+		return new PageResult<>(page.map(mapper::toDomain).getContent(), search.page(), search.size(),
 				page.getTotalElements());
 	}
 

@@ -8,18 +8,17 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MailOutboxRepository {
 
 	private static final int MAX_ERROR_LENGTH = 1000;
 
 	private final MailOutboxJpaRepository jpa;
-
-	MailOutboxRepository(MailOutboxJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	public void add(MailMessage message) {
 		insert(message, null);

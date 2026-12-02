@@ -1,6 +1,8 @@
 package com.vinhnq.api.admin.persistence;
 
 import com.vinhnq.api.admin.domain.SummaryCounts;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -10,13 +12,10 @@ import org.springframework.stereotype.Repository;
  * app_user_created_ix, entitlement_user_ix. Read straight from the tables so this feature depends on no other.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SummaryRepository {
 
 	private final JdbcClient jdbc;
-
-	SummaryRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	public SummaryCounts counts() {
 		return jdbc.sql("""

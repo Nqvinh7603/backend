@@ -4,6 +4,8 @@ import com.vinhnq.api.shared.config.InternalProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.function.Supplier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationResult;
@@ -15,15 +17,12 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
  * {@code X-Content-Token: <CONTENT_TOKEN>}. Network position is not trusted: public /api traffic reaches us through
  * the web container too.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class InternalAccess implements AuthorizationManager<RequestAuthorizationContext> {
 
 	static final String HEADER = "X-Content-Token";
 
 	private final InternalProperties properties;
-
-	InternalAccess(InternalProperties properties) {
-		this.properties = properties;
-	}
 
 	@Override
 	public AuthorizationResult authorize(Supplier<? extends Authentication> authentication,

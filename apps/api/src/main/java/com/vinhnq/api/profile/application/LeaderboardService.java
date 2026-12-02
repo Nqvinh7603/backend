@@ -10,8 +10,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * batch), then the four boards ranked in SQL into leaderboard_entry, all in one transaction.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+@Slf4j
 public class LeaderboardService {
 
 	public static final int PAGE_SIZE = 20;
@@ -29,19 +32,11 @@ public class LeaderboardService {
 	/** Rows kept per board; deeper positions are not shown. */
 	static final int MAX_PER_BOARD = 10_000;
 
-	private static final Logger log = LoggerFactory.getLogger(LeaderboardService.class);
-
 	private final ProfileRepository profiles;
 
 	private final ProgressService progress;
 
 	private final StatsCache cache;
-
-	LeaderboardService(ProfileRepository profiles, ProgressService progress, StatsCache cache) {
-		this.profiles = profiles;
-		this.progress = progress;
-		this.cache = cache;
-	}
 
 	public record Page(List<LeaderboardRow> items, Integer nextCursor, Instant computedAt) {
 	}

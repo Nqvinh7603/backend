@@ -2,6 +2,8 @@ package com.vinhnq.api.shared.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Component;
  * context stored in the session, fresh CSRF token cookie.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SessionSignIn {
 
 	private final SecurityContextHolderStrategy contexts = SecurityContextHolder.getContextHolderStrategy();
@@ -22,10 +25,6 @@ public class SessionSignIn {
 	private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
 	private final CsrfTokenRepository csrfTokens;
-
-	SessionSignIn(CsrfTokenRepository csrfTokens) {
-		this.csrfTokens = csrfTokens;
-	}
 
 	/** @param role role name without the {@code ROLE_} prefix */
 	public void signIn(long userId, String role, HttpServletRequest request, HttpServletResponse response) {

@@ -29,6 +29,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -48,6 +50,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @Tag(name = "Auth", description = "Email + password accounts")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class PasswordAuthController {
 
 	static final String INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng";
@@ -61,15 +64,6 @@ class PasswordAuthController {
 	private final AppProperties app;
 
 	private final TurnstileVerifier turnstile;
-
-	PasswordAuthController(PasswordAccountService accounts, CredentialService credentials, SessionSignIn sessions,
-			AppProperties app, TurnstileVerifier turnstile) {
-		this.accounts = accounts;
-		this.credentials = credentials;
-		this.sessions = sessions;
-		this.app = app;
-		this.turnstile = turnstile;
-	}
 
 	@Operation(summary = "Create a password account and email a verification link")
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(

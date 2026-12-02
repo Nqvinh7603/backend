@@ -5,17 +5,16 @@ import com.vinhnq.api.progress.domain.ProgressDocument;
 import java.util.Collection;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** Persistence port for progress; optimistic concurrency is enforced in SQL. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProgressRepository {
 
 	private final UserProgressJpaRepository jpa;
-
-	ProgressRepository(UserProgressJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	public Progress find(long userId) {
 		return jpa.findByUserId(userId).map(UserProgressEntity::toDomain).orElse(Progress.NONE);

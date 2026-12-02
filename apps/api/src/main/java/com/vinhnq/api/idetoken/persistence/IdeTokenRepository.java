@@ -6,17 +6,16 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class IdeTokenRepository {
 
 	private final JdbcClient jdbc;
-
-	IdeTokenRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	public long insert(long userId, String name, String hash, String prefix, int ttlDays) {
 		return jdbc.sql("""

@@ -7,6 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -19,16 +21,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class RequestSizeLimitFilter extends OncePerRequestFilter {
 
 	private final LimitsProperties limits;
 
 	private final ProblemWriter problems;
-
-	RequestSizeLimitFilter(LimitsProperties limits, ProblemWriter problems) {
-		this.limits = limits;
-		this.problems = problems;
-	}
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {

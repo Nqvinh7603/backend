@@ -17,21 +17,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Role catalogue and custom-role administration (audited). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoleService {
 
 	private final RoleRepository roles;
 
 	private final AuditService audit;
-
-	RoleService(RoleRepository roles, AuditService audit) {
-		this.roles = roles;
-		this.audit = audit;
-	}
 
 	@Transactional(readOnly = true)
 	public List<RoleView> list() {

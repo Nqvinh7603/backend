@@ -8,11 +8,14 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** Entitlements; every per-user read uses {@code entitlement_user_ix}. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class EntitlementRepository {
 
 	/** Per-user advisory lock namespace (comments 0x0C0C, contributions 0x0C0B). */
@@ -21,10 +24,6 @@ public class EntitlementRepository {
 	private static final String COLUMNS = "x.id, x.user_id, x.source, x.starts_at, x.expires_at, x.granted_by, x.note, x.order_id, x.created_at, x.revoked_at";
 
 	private final JdbcClient jdbc;
-
-	EntitlementRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	/** Serializes Pro changes, view counting and orders of one user across API instances (ends at commit). */
 	public void lockUser(long userId) {

@@ -7,6 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -16,13 +18,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * bounded after parsing by {@link ProgressDocument}.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProgressSizeLimitFilter extends OncePerRequestFilter {
 
 	private final ProblemWriter problems;
-
-	ProgressSizeLimitFilter(ProblemWriter problems) {
-		this.problems = problems;
-	}
 
 	/** Small allowance for the {"baseVersion":..,"data":..} envelope around the document. */
 	private static final long MAX_BODY_BYTES = ProgressDocument.MAX_BYTES + 1024;

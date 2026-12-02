@@ -6,17 +6,16 @@ import com.vinhnq.api.progress.domain.SaveOutcome;
 import com.vinhnq.api.progress.persistence.ProgressRepository;
 import java.util.Collection;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProgressService {
 
 	private final ProgressRepository progress;
-
-	ProgressService(ProgressRepository progress) {
-		this.progress = progress;
-	}
 
 	@Transactional(readOnly = true)
 	public Progress load(long userId) {

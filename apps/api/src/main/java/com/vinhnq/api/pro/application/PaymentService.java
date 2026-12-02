@@ -28,8 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,9 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * entitlement that extends any current Pro period.
  */
 @Service
+@Slf4j
 public class PaymentService implements PaymentConfirmation {
-
-	private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
 	private final PaymentRepository payments;
 

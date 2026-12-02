@@ -10,20 +10,20 @@ import com.vinhnq.api.invite.persistence.InviteRepository;
 import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.pro.application.EntitlementService;
+import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.rbac.application.RoleService;
+import com.vinhnq.api.rbac.domain.Actor;
+import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
 import com.vinhnq.api.rbac.domain.RoleDefinition;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.GoneException;
+import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.pro.application.EntitlementService;
-import com.vinhnq.api.pro.domain.EntitlementSource;
-import com.vinhnq.api.rbac.domain.Actor;
-import com.vinhnq.api.rbac.domain.Permission;
-import com.vinhnq.api.shared.domain.InvalidInputException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -32,10 +32,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class InviteService {
 
 	private final InviteRepository invites;
@@ -53,18 +56,6 @@ public class InviteService {
 	private final AppProperties app;
 
 	private final EntitlementService entitlements;
-
-	InviteService(InviteRepository invites, UserService users, AuditService audit, MailService mail,
-			MailComposer composer, RoleService roles, AppProperties app, EntitlementService entitlements) {
-		this.entitlements = entitlements;
-		this.invites = invites;
-		this.users = users;
-		this.audit = audit;
-		this.mail = mail;
-		this.composer = composer;
-		this.roles = roles;
-		this.app = app;
-	}
 
 	/** Convenience: role by key, Vietnamese email. */
 	@Transactional

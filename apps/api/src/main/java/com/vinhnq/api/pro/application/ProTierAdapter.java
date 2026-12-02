@@ -4,16 +4,15 @@ import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.user.application.ProTierLookup;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProTierAdapter implements ProTierLookup {
 
 	private final EntitlementService entitlements;
-
-	ProTierAdapter(EntitlementService entitlements) {
-		this.entitlements = entitlements;
-	}
 
 	@Override
 	public ProTier lookup(long userId, Set<Permission> permissions) {

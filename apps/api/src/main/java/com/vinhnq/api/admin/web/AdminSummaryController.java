@@ -5,6 +5,8 @@ import com.vinhnq.api.admin.domain.AdminSummary;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,15 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Admin: summary", description = "Pending counts and key numbers for the admin overview")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminSummaryController {
 
 	private static final String PERM = "PERM_";
 
 	private final AdminSummaryService summary;
-
-	AdminSummaryController(AdminSummaryService summary) {
-		this.summary = summary;
-	}
 
 	/** Numbers the caller may not see are {@code null}. Counts may be up to 30 s old. */
 	@GetMapping("/api/admin/summary")

@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Immutable;
 
@@ -12,6 +14,7 @@ import org.hibernate.annotations.Immutable;
 @Entity
 @Immutable
 @Table(name = "newsletter_campaign")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class NewsletterCampaignEntity {
 
 	@Id
@@ -44,8 +47,4 @@ class NewsletterCampaignEntity {
 
 	@Column(name = "finished_at")
 	Instant finishedAt;
-
-	protected NewsletterCampaignEntity() {
-	}
-
 }

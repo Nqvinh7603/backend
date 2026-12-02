@@ -14,11 +14,14 @@ import com.vinhnq.api.user.domain.UserSearch;
 import com.vinhnq.api.user.domain.UserStatus;
 import com.vinhnq.api.user.persistence.UserRepository;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** User management: listing, role and status changes (audited). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class UserAdminService {
 
 	private final UserRepository users;
@@ -28,13 +31,6 @@ public class UserAdminService {
 	private final AuditService audit;
 
 	private final SessionTerminator sessions;
-
-	UserAdminService(UserRepository users, RoleService roles, AuditService audit, SessionTerminator sessions) {
-		this.users = users;
-		this.roles = roles;
-		this.audit = audit;
-		this.sessions = sessions;
-	}
 
 	@Transactional(readOnly = true)
 	public PageResult<AppUser> search(UserSearch search) {

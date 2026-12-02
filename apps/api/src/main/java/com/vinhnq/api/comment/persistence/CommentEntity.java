@@ -9,12 +9,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 /** Read model of comment; writes are explicit SQL in {@link CommentJpaRepository}. */
 @Entity
 @Immutable
 @Table(name = "comment")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class CommentEntity {
 
 	@Id
@@ -46,8 +49,4 @@ class CommentEntity {
 
 	@Column(name = "edited_at")
 	Instant editedAt;
-
-	protected CommentEntity() {
-	}
-
 }

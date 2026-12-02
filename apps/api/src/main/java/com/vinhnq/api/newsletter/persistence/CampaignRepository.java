@@ -6,16 +6,15 @@ import com.vinhnq.api.newsletter.domain.Campaign;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CampaignRepository {
 
 	private final NewsletterCampaignJpaRepository jpa;
-
-	CampaignRepository(NewsletterCampaignJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	/** The new campaign, or empty if this slug was already announced. */
 	public Optional<Long> insert(String slug, String title, String postUrl, long sentBy, int recipients) {

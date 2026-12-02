@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,13 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @Tag(name = "Auth", description = "Email + password accounts")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class TurnstileConfigController {
 
 	private final TurnstileVerifier verifier;
-
-	TurnstileConfigController(TurnstileVerifier verifier) {
-		this.verifier = verifier;
-	}
 
 	@Operation(summary = "Turnstile site key for the password forms; siteKey is null while the bot check is off")
 	@GetMapping(AuthPaths.TURNSTILE)

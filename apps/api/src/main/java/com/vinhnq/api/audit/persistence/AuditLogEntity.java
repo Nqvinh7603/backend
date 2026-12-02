@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -13,6 +15,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Immutable
 @Table(name = "audit_log")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class AuditLogEntity {
 
 	@Id
@@ -29,9 +32,6 @@ class AuditLogEntity {
 	private String detail;
 
 	private Instant at;
-
-	protected AuditLogEntity() {
-	}
 
 	AuditEntry toDomain(String actorEmail) {
 		return new AuditEntry(id, actorId, actorEmail, action, target, detail, at);

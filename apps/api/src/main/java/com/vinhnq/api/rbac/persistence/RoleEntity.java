@@ -6,11 +6,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 @Entity
 @Immutable
 @Table(name = "role")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class RoleEntity {
 
 	@Id
@@ -25,9 +28,6 @@ class RoleEntity {
 	private int rank;
 
 	private boolean system;
-
-	protected RoleEntity() {
-	}
 
 	long id() {
 		return id;

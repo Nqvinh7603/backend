@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -16,13 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Admin: audit", description = "Audit log")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminAuditController {
 
 	private final AuditService audit;
-
-	AdminAuditController(AuditService audit) {
-		this.audit = audit;
-	}
 
 	/** Keyset pagination: follow {@code nextBefore}. (A legacy {@code page} parameter is ignored.) */
 	@GetMapping("/api/admin/audit")

@@ -8,6 +8,8 @@ import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.user.domain.AppUser;
 import java.util.Locale;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -15,16 +17,12 @@ import org.springframework.stereotype.Service;
  * transactions in {@link CredentialService}, so a login never holds one of the 5 pooled connections while hashing.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PasswordAccountService {
 
 	private final CredentialService credentials;
 
 	private final PasswordHasher hasher;
-
-	PasswordAccountService(CredentialService credentials, PasswordHasher hasher) {
-		this.credentials = credentials;
-		this.hasher = hasher;
-	}
 
 	/** @param notifyNewPosts the "email me about new posts" box on the sign-up form (unchecked by default) */
 	public void register(String rawEmail, String password, String name, MailLocale locale, boolean notifyNewPosts) {

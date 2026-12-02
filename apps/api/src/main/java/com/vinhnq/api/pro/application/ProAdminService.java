@@ -23,11 +23,14 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Direct grants, revocations, the Pro members list, view history and alerts (members.approve, rank rules). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProAdminService {
 
 	private final EntitlementRepository entitlementRows;
@@ -43,17 +46,6 @@ public class ProAdminService {
 	private final ProMails mails;
 
 	private final ProRequestService requests;
-
-	ProAdminService(EntitlementRepository entitlementRows, EntitlementService entitlements, ViewRepository views,
-			UserService users, AuditService audit, ProMails mails, ProRequestService requests) {
-		this.entitlementRows = entitlementRows;
-		this.entitlements = entitlements;
-		this.views = views;
-		this.users = users;
-		this.audit = audit;
-		this.mails = mails;
-		this.requests = requests;
-	}
 
 	@Transactional(readOnly = true)
 	public KeysetPage<AdminMember> members(Actor actor, String q, String cursor) {

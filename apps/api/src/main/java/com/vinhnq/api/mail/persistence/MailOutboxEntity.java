@@ -6,11 +6,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 @Entity
 @Immutable
 @Table(name = "mail_outbox")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class MailOutboxEntity {
 
 	@Id
@@ -32,9 +35,6 @@ class MailOutboxEntity {
 
 	@Column(name = "list_unsubscribe")
 	private String listUnsubscribe;
-
-	protected MailOutboxEntity() {
-	}
 
 	OutboxMail toDomain() {
 		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody, listUnsubscribe), attempts);

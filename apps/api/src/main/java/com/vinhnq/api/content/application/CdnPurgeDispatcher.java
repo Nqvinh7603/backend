@@ -5,8 +5,9 @@ import com.vinhnq.api.content.persistence.CdnPurgeRepository.Pending;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,20 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
  * request that enqueued the rows never waits on the CDN.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+@Slf4j
 public class CdnPurgeDispatcher {
 
 	static final int MAX_ATTEMPTS = 8;
 
-	private static final Logger log = LoggerFactory.getLogger(CdnPurgeDispatcher.class);
-
 	private final CdnPurgeRepository outbox;
 
 	private final CdnPurger purger;
-
-	CdnPurgeDispatcher(CdnPurgeRepository outbox, CdnPurger purger) {
-		this.outbox = outbox;
-		this.purger = purger;
-	}
 
 	static Duration backoff(int attempts) {
 		long seconds = 10L * (long) Math.pow(3, Math.max(0, attempts - 1));

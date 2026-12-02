@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * apps/runner). The API inserts, counts for rate limits, grades and cleans up; it never claims.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CodeJobRepository {
 
 	/** Namespace of the per-user advisory lock (contributions use their own). */
@@ -32,11 +35,6 @@ public class CodeJobRepository {
 	private final JdbcClient jdbc;
 
 	private final JsonMapper json;
-
-	CodeJobRepository(JdbcClient jdbc, JsonMapper json) {
-		this.jdbc = jdbc;
-		this.json = json;
-	}
 
 	/** Serialises run requests of one user for the rest of the transaction, on every API replica. */
 	public void lockUser(long userId) {

@@ -3,21 +3,19 @@ package com.vinhnq.api.audit.persistence;
 import com.vinhnq.api.audit.domain.AuditEntry;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuditRepository {
 
 	private final AuditLogJpaRepository jpa;
 
 	private final JsonMapper json;
-
-	AuditRepository(AuditLogJpaRepository jpa, JsonMapper json) {
-		this.jpa = jpa;
-		this.json = json;
-	}
 
 	public void append(Long actorId, String action, String target, Map<String, ?> detail) {
 		jpa.append(actorId, action, target, json.writeValueAsString(detail));

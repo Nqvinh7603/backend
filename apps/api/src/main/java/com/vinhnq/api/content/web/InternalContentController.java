@@ -14,6 +14,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,15 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @Tag(name = "Internal: content", description = "Status map and catalog sync for the web app")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InternalContentController {
 
 	static final String CATALOG_PATH = "/api/internal/content/catalog";
 
 	private final ContentStatusService content;
-
-	InternalContentController(ContentStatusService content) {
-		this.content = content;
-	}
 
 	@GetMapping("/api/internal/content/status")
 	ResponseEntity<SnapshotResponse> status(@RequestHeader(value = "If-None-Match", required = false) String etag) {

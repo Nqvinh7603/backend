@@ -10,6 +10,8 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @RestController
 @Tag(name = "Payments", description = "Bank-feed webhook (disabled by default)")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class PaymentWebhookController {
 
 	static final String PATH = "/api/payments/webhook";
@@ -35,12 +38,6 @@ class PaymentWebhookController {
 	private final PaymentConfirmation confirmation;
 
 	private final JsonMapper json;
-
-	PaymentWebhookController(ProProperties properties, PaymentConfirmation confirmation, JsonMapper json) {
-		this.properties = properties;
-		this.confirmation = confirmation;
-		this.json = json;
-	}
 
 	record Ack(String result) {
 	}

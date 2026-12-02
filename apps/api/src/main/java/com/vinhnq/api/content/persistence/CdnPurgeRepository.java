@@ -3,6 +3,8 @@ package com.vinhnq.api.content.persistence;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 /** Outbox of CDN URLs to purge; one row per URL (re-enqueueing only moves its time). */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CdnPurgeRepository {
 
 	public record Pending(long id, String url, int attempts) {
@@ -18,11 +21,6 @@ public class CdnPurgeRepository {
 	private final JdbcClient jdbc;
 
 	private final NamedParameterJdbcTemplate batch;
-
-	CdnPurgeRepository(JdbcClient jdbc, NamedParameterJdbcTemplate batch) {
-		this.jdbc = jdbc;
-		this.batch = batch;
-	}
 
 	public void enqueue(List<String> urls, Instant notBefore) {
 		MapSqlParameterSource[] rows = urls.stream()

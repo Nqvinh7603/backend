@@ -18,8 +18,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * with any number of API replicas; runners on any host pick jobs up from the same table.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CodeRunService {
 
 	private final ExerciseCatalog catalog;
@@ -35,12 +38,6 @@ public class CodeRunService {
 	private final CodeJobRepository jobs;
 
 	private final CodeRunProperties limits;
-
-	CodeRunService(ExerciseCatalog catalog, CodeJobRepository jobs, CodeRunProperties limits) {
-		this.catalog = catalog;
-		this.jobs = jobs;
-		this.limits = limits;
-	}
 
 	public Exercise exercise(String slug) {
 		return catalog.find(slug).orElseThrow(() -> new NotFoundException("No runnable exercise " + slug));

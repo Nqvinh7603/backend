@@ -6,21 +6,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** The catalog push (~1,300 items, a few hundred KB) has its own limit; the path is in app.limits.large-body-paths. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CatalogSizeLimitFilter extends OncePerRequestFilter {
 
 	static final long MAX_BODY_BYTES = 4L * 1024 * 1024;
 
 	private final ProblemWriter problems;
-
-	CatalogSizeLimitFilter(ProblemWriter problems) {
-		this.problems = problems;
-	}
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {

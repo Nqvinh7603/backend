@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,16 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link OutboxDispatcher}) only if that transaction commits, and never lost if SMTP is down.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MailService {
 
 	private final MailOutboxRepository outbox;
 
 	private final MailProperties properties;
-
-	MailService(MailOutboxRepository outbox, MailProperties properties) {
-		this.outbox = outbox;
-		this.properties = properties;
-	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void enqueue(MailMessage message) {

@@ -6,6 +6,8 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.function.Supplier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationResult;
@@ -17,13 +19,10 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
  * direct request from loopback / the private docker network. Public traffic always arrives through Cloudflare and
  * the Next.js proxy, which add {@code CF-Connecting-IP} / {@code X-Forwarded-For}, so it never counts as direct.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class MetricsAccess implements AuthorizationManager<RequestAuthorizationContext> {
 
 	private final ObservabilityProperties properties;
-
-	MetricsAccess(ObservabilityProperties properties) {
-		this.properties = properties;
-	}
 
 	@Override
 	public AuthorizationResult authorize(Supplier<? extends Authentication> authentication,

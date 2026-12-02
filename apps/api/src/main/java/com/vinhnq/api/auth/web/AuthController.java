@@ -4,19 +4,21 @@ import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.rbac.domain.Permission;
-import com.vinhnq.api.shared.security.SessionUser;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
+import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Tag(name = "Auth", description = "Google sign-in and logout")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AuthController {
 
 	static final String INVITE_TOKEN_ATTRIBUTE = "inviteToken";
@@ -36,11 +39,6 @@ class AuthController {
 	private final AppProperties app;
 
 	private final EntitlementService entitlements;
-
-	AuthController(AppProperties app, EntitlementService entitlements) {
-		this.app = app;
-		this.entitlements = entitlements;
-	}
 
 	/**
 	 * The only /api endpoint that redirects: starts the Google authorization code flow. With {@code invite}, the

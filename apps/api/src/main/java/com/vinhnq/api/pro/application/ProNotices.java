@@ -10,11 +10,14 @@ import com.vinhnq.api.user.application.UserService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Scheduled mail: the hourly admin digest and "Pro ends in 7 days" notices. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProNotices {
 
 	private static final int BATCH = 200;
@@ -32,17 +35,6 @@ public class ProNotices {
 	private final ProMails mails;
 
 	private final ProProperties properties;
-
-	ProNotices(ViewRepository views, PaymentRepository payments, EntitlementRepository entitlements,
-			EntitlementService entitlementService, UserService users, ProMails mails, ProProperties properties) {
-		this.views = views;
-		this.payments = payments;
-		this.entitlements = entitlements;
-		this.entitlementService = entitlementService;
-		this.users = users;
-		this.mails = mails;
-		this.properties = properties;
-	}
 
 	/** @return whether a digest was queued (nothing new = no mail) */
 	@Transactional

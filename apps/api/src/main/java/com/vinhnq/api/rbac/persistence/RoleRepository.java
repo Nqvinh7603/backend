@@ -11,16 +11,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoleRepository {
 
 	private final RoleJpaRepository jpa;
-
-	RoleRepository(RoleJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	public Optional<RoleDefinition> findById(long id) {
 		return jpa.findById(id).map(r -> r.toDomain(permissionsOf(r.id())));

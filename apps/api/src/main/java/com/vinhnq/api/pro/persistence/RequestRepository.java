@@ -8,19 +8,18 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RequestRepository {
 
 	private static final String COLUMNS = "x.id, x.user_id, x.status, x.goal, x.profile_url, x.locale, x.created_at, x.decided_at, x.decided_by, x.decision_note";
 
 	private final JdbcClient jdbc;
-
-	RequestRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	public long insert(long userId, String goal, String profileUrl, String locale) {
 		return jdbc.sql("""

@@ -15,6 +15,8 @@ import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Account", description = "The signed-in user")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class MeController {
 
 	private final CurrentUser currentUser;
@@ -30,12 +33,6 @@ class MeController {
 	private final UserService users;
 
 	private final ProTierLookup tiers;
-
-	MeController(CurrentUser currentUser, UserService users, ProTierLookup tiers) {
-		this.currentUser = currentUser;
-		this.users = users;
-		this.tiers = tiers;
-	}
 
 	@GetMapping("/api/me")
 	MeResponse me(@AuthenticationPrincipal SessionUser principal) {

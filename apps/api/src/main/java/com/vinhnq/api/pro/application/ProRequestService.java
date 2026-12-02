@@ -25,11 +25,14 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The free "Xin mở Pro" flow: members ask, admins with members.approve approve (MANUAL grant) or reject. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProRequestService {
 
 	private final RequestRepository requests;
@@ -45,17 +48,6 @@ public class ProRequestService {
 	private final ProMails mails;
 
 	private final ProProperties properties;
-
-	ProRequestService(RequestRepository requests, EntitlementRepository locks, EntitlementService entitlements,
-			UserService users, AuditService audit, ProMails mails, ProProperties properties) {
-		this.requests = requests;
-		this.locks = locks;
-		this.entitlements = entitlements;
-		this.users = users;
-		this.audit = audit;
-		this.mails = mails;
-		this.properties = properties;
-	}
 
 	@Transactional(readOnly = true)
 	public Optional<ProRequest> latest(long userId) {

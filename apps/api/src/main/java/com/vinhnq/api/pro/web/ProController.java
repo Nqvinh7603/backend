@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Pro", description = "Pro status, requests and payments of the signed-in user")
 @RequestMapping("/api/pro")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProController {
 
 	private final CurrentUser currentUser;
@@ -51,14 +54,6 @@ class ProController {
 	private final ProRequestService requests;
 
 	private final PaymentService payments;
-
-	ProController(CurrentUser currentUser, EntitlementService entitlements, ProRequestService requests,
-			PaymentService payments) {
-		this.currentUser = currentUser;
-		this.entitlements = entitlements;
-		this.requests = requests;
-		this.payments = payments;
-	}
 
 	record EntitlementBody(String source, Instant expiresAt) {
 	}

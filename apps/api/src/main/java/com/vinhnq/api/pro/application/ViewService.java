@@ -12,6 +12,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * check-and-insert, so parallel requests never exceed the limit.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ViewService {
 
 	private final ViewRepository views;
@@ -34,15 +37,6 @@ public class ViewService {
 	private final ProHasher hasher;
 
 	private final Clock clock = Clock.systemUTC();
-
-	ViewService(ViewRepository views, EntitlementRepository locks, EntitlementService entitlements,
-			ProProperties properties, ProHasher hasher) {
-		this.views = views;
-		this.locks = locks;
-		this.entitlements = entitlements;
-		this.properties = properties;
-		this.hasher = hasher;
-	}
 
 	/**
 	 * @throws ProException 403 pro_required when the user is not Pro
