@@ -6,6 +6,7 @@ import com.vinhnq.api.credentials.domain.PasswordPolicy;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.user.domain.AppUser;
+import io.micrometer.observation.annotation.Observed;
 import java.util.Locale;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -35,6 +36,7 @@ public class PasswordAccountService {
 	 * Every unknown email or wrong password costs one bcrypt check and one failed-attempt row, and gets the same
 	 * answer. Unverified / disabled are only revealed to someone who knows the password.
 	 */
+	@Observed(name = "auth.password.login", contextualName = "password-login")
 	public LoginOutcome login(String rawEmail, String password, String ip) {
 		String email = normalize(rawEmail);
 		if (credentials.isLoginRateLimited(email, ip)) {

@@ -41,7 +41,10 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `NEWSLETTER_SECRET` | empty | HMAC key of unsubscribe links; empty = derived from `GOOGLE_CLIENT_SECRET` (rotating it invalidates links already sent) |
 | `METRICS_TOKEN` | empty | bearer for scraping Prometheus through the proxy |
 | `API_DOCS_ENABLED`, `API_DOCS_PUBLIC` | `true`, `false` | serve OpenAPI; skip the ADMIN/OWNER check (local only) |
-| `LOG_FORMAT` | `ecs` | structured console logs (`ecs`, `logstash`, `gelf`; empty = plain text) |
+| `LOG_FORMAT` | `ecs` | structured console logs (`ecs`, `logstash`, `gelf`; empty = plain text); with tracing each line carries `trace.id` / `span.id` |
+| `TRACING_SAMPLING_PROBABILITY` | `0.1` | share of requests traced (OpenTelemetry via Micrometer Tracing; tests use `1.0`) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP collector, e.g. `http://otel-collector:4318`. Empty = spans are never exported (ids still in the logs). Other `OTEL_*` variables are mapped too |
+| `OTLP_METRICS_EXPORT_ENABLED` | `false` | also push metrics over OTLP (Prometheus scraping stays the default) |
 | `CODE_RUNS_PER_MINUTE`, `CODE_RUNS_PER_DAY`, `CODE_MAX_QUEUED` | `10`, `200`, `20` | code runner limits, checked in Postgres (hold across replicas); over them 429 + `Retry-After` |
 | `MAX_REQUEST_BODY` | `64KB` | body limit (progress has its own 512 KB limit) |
 | `SHUTDOWN_TIMEOUT` | `20s` | graceful shutdown window |

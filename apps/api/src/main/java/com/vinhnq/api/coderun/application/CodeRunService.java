@@ -13,6 +13,7 @@ import com.vinhnq.api.coderun.domain.TestCase;
 import com.vinhnq.api.coderun.persistence.CodeJobRepository;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import io.micrometer.observation.annotation.Observed;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,6 +73,7 @@ public class CodeRunService {
 	}
 
 	@Transactional
+	@Observed(name = "code.run.submit", contextualName = "code-run-submit")
 	public CodeJob submit(long userId, String slug, RunMode mode, String source) {
 		Exercise exercise = exercise(slug);
 		if (source == null || source.isBlank()) {

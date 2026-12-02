@@ -23,6 +23,7 @@ import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import io.micrometer.observation.annotation.Observed;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -218,6 +219,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	/** Idempotent: confirming a confirmed order returns it unchanged. */
 	@Transactional
+	@Observed(name = "pro.order.confirm", contextualName = "pro-order-confirm")
 	public PaymentOrder confirm(Actor actor, String code) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		return confirm(code, actor.userId(), null).order();
@@ -327,6 +329,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Override
 	@Transactional
+	@Observed(name = "pro.order.webhook", contextualName = "pro-order-webhook")
 	public Result confirmTransfer(String memo, long amountVnd, String providerRef) {
 		if (providerRef != null && payments.findByProviderRef(providerRef).isPresent()) {
 			return Result.DUPLICATE;
