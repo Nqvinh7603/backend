@@ -66,6 +66,15 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
+		<!-- In-memory cache for read-mostly public data (Caffeine: bounded, TTL, metrics on /prometheus). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-cache</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.github.ben-manes.caffeine</groupId>
+			<artifactId>caffeine</artifactId>
+		</dependency>
 		<!-- Tracing: Micrometer Observation → OpenTelemetry bridge; traceId/spanId in every log line, OTLP export opt-in. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

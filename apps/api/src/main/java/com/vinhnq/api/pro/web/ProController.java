@@ -85,7 +85,7 @@ class ProController {
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		String lang = Views.locale(locale, acceptLanguage);
 		LocalDate today = payments.today();
-		return noStore(new PlansResponse(payments.offers().stream().map(o -> planBody(o, lang, today)).toList(),
+		return noStore(new PlansResponse(payments.publicOffers().stream().map(o -> planBody(o, lang, today)).toList(),
 				payments.paymentsEnabled()));
 	}
 

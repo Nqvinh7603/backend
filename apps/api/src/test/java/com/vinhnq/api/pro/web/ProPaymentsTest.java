@@ -59,7 +59,10 @@ class ProPaymentsTest extends ProSupport {
 			.andExpect(jsonPath("$.paymentsEnabled").isBoolean())
 			.andExpect(jsonPath("$.tier").doesNotExist())
 			.andExpect(jsonPath("$.order").doesNotExist());
+		// Straight in the DB (no admin edit): the cached list keeps the old prices until it is evicted or expires.
 		jdbc.update("update pro_promo set active = true");
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].promo").doesNotExist());
+		clearCaches();
 		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].promo.priceVnd").value(49000));
 	}
 
@@ -184,12 +187,15 @@ class ProPaymentsTest extends ProSupport {
 		AppUser admin = admin();
 		getAs(admin, "/api/admin/pro/plans").andExpect(jsonPath("$[0].code").value("PRO_3M"))
 			.andExpect(jsonPath("$[0].nameVi").isNotEmpty());
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].priceVnd").value(79000)); // cached now
 		String body = "{\"nameVi\":\"Pro 3 tháng\",\"nameEn\":\"Pro 3 months\",\"priceVnd\":%d,\"months\":3,\"active\":true}";
 		mvc.perform(put("/api/admin/pro/plans/PRO_3M").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
 			.content(body.formatted(500))).andExpect(status().isBadRequest());
 		mvc.perform(put("/api/admin/pro/plans/PRO_3M").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
 			.content(body.formatted(89000))).andExpect(status().isOk()).andExpect(jsonPath("$.priceVnd").value(89000));
 		order(existingUser(), "PRO_3M").andExpect(jsonPath("$.amountVnd").value(89000));
+		// The admin edit evicted the public price list: guests see the new price at once, not after the TTL.
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].priceVnd").value(89000));
 		assertThat(auditRows("pro.plan.update", "pro_plan:PRO_3M")).isGreaterThanOrEqualTo(1);
 	}
 

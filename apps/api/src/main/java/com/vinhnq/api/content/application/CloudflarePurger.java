@@ -6,7 +6,10 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.resilience.annotation.ConcurrencyLimit;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /** {@code POST /zones/{zone}/purge_cache {"files": [...]}} with a scoped API token. */
@@ -40,7 +43,13 @@ class CloudflarePurger implements CdnPurger {
 		return properties.enabled();
 	}
 
+	/**
+	 * Network errors (timeouts, resets) are retried twice within the call (1 s, then 2 s); an API error is not. What
+	 * still fails is retried by the purge outbox with backoff. One purge at a time (Cloudflare rate-limits per zone).
+	 */
 	@Override
+	@Retryable(includes = ResourceAccessException.class, maxRetries = 2, delay = 1000, multiplier = 2)
+	@ConcurrencyLimit(1)
 	public void purge(List<String> urls) {
 		if (urls.size() > MAX_URLS) {
 			throw new IllegalArgumentException("At most " + MAX_URLS + " URLs per purge");
