@@ -9,8 +9,11 @@ import java.nio.charset.StandardCharsets;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.resilience.annotation.ConcurrencyLimit;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 
 /** SMTP delivery of one message as multipart/alternative (text + HTML). */
@@ -22,7 +25,13 @@ class MailTransport {
 
 	private final MailProperties properties;
 
-	void send(MailMessage message) throws MessagingException, UnsupportedEncodingException, MailException {
+	/**
+	 * A transient SMTP failure (connection reset, 4xx) is retried twice within the call (0.5 s, then 1 s); what still
+	 * fails goes back to the outbox, which retries with its own longer backoff. At most two sends run at once.
+	 */
+	@Retryable(includes = MailSendException.class, maxRetries = 2, delay = 500, multiplier = 2)
+	@ConcurrencyLimit(2)
+	public void send(MailMessage message) throws MessagingException, UnsupportedEncodingException, MailException {
 		if (properties.from() == null || properties.from().isBlank()) {
 			throw new IllegalStateException("MAIL_USERNAME is not configured");
 		}

@@ -29,8 +29,22 @@ public class FakeMailConfiguration {
 
 		private final AtomicBoolean failing = new AtomicBoolean();
 
+		private final java.util.concurrent.atomic.AtomicInteger failNext = new java.util.concurrent.atomic.AtomicInteger();
+
+		private final java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+
 		public void failing(boolean fail) {
 			failing.set(fail);
+		}
+
+		/** The next {@code times} sends fail with a transient SMTP error, then sending works again. */
+		public void failNext(int times) {
+			failNext.set(times);
+		}
+
+		/** Every SMTP send attempt, including failed ones. */
+		public int attempts() {
+			return attempts.get();
 		}
 
 		public List<SentMail> sentTo(String recipient) {
@@ -39,7 +53,8 @@ public class FakeMailConfiguration {
 
 		@Override
 		protected void doSend(MimeMessage[] messages, Object[] originals) {
-			if (failing.get()) {
+			attempts.incrementAndGet();
+			if (failing.get() || failNext.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
 				throw new MailSendException("SMTP unavailable (test)");
 			}
 			for (MimeMessage message : messages) {

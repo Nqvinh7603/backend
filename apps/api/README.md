@@ -11,6 +11,12 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
   - `pro.domain.ProOrderClaimed` / `ProOrderPaid` → admin notice and "payment received" mail. These run async after the commit (`@ApplicationModuleListener`).
   - Tests call `awaitEvents()` (also inside `deliverMail()`) before reading the outbox.
 
+**Resilience and cache:** Spring Framework 7 native (`@EnableResilientMethods` in `shared.config.ResilienceConfig`), no Resilience4j. The mail and CDN outboxes already give durable retries with backoff, so only a short in-call retry for transient I/O and a concurrency cap were missing.
+- **SMTP** (`MailTransport.send`): `@Retryable(MailSendException, 2 retries, 0.5 s ×2)` and `@ConcurrencyLimit(2)`.
+- **Cloudflare purge:** `@Retryable(ResourceAccessException, 2 retries, 1 s ×2)` and `@ConcurrencyLimit(1)`. API errors are not retried.
+- **Turnstile siteverify:** a `RetryTemplate` with 1 retry after 200 ms on network errors only, reusing the same idempotency key, so login stays fast and fail-closed.
+- **Cache:** Caffeine (`spring.cache`, max 100 entries, 60 s TTL, stats exposed in Prometheus). It holds only the public price list `GET /api/pro/plans` (`PaymentService.publicOffers`). Plan and promo edits and order confirmations (admin or webhook) evict it. Checkout prices are always computed live. Sessions, roles and entitlements are never cached.
+
 **Code conventions:**
 - **Values are records:** DTOs, domain values and response bodies are Java records, never `@Data`/`@Value` (`lombok.config` turns those, and `@EqualsAndHashCode`, into compile errors).
 - **Lombok** only removes boilerplate around beans and entities:

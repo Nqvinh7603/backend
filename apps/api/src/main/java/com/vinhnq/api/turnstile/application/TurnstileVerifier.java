@@ -13,11 +13,14 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -51,6 +54,13 @@ public class TurnstileVerifier {
 	private final TurnstileProperties properties;
 
 	private final RestClient client;
+
+	/** Network errors only (an answer, even an error answer, is final), 1 retry after 200 ms: login stays snappy. */
+	private static final RetryTemplate SITEVERIFY_RETRY = new RetryTemplate(RetryPolicy.builder()
+		.includes(ResourceAccessException.class)
+		.maxRetries(1)
+		.delay(Duration.ofMillis(200))
+		.build());
 
 	private final List<String> hostnames;
 
@@ -137,12 +147,13 @@ public class TurnstileVerifier {
 		// Lets a later retry of this same check be answered from Cloudflare's cache instead of "already spent".
 		form.add("idempotency_key", UUID.randomUUID().toString());
 		try {
-			Map<?, ?> answer = client.post()
+			// One quick retry when Cloudflare is unreachable; the same idempotency key makes it safe (no "already spent").
+			Map<?, ?> answer = SITEVERIFY_RETRY.invoke(() -> client.post()
 				.uri(properties.verifyUrl())
 				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
 				.body(form)
 				.retrieve()
-				.body(Map.class);
+				.body(Map.class));
 			if (answer == null) {
 				throw new TurnstileUnavailableException("siteverify sent an empty answer", null);
 			}

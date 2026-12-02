@@ -22,6 +22,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -107,10 +108,35 @@ class TurnstileVerifierTest {
 	}
 
 	@Test
-	void givenTimeout_whenVerifying_then503FailClosed() {
-		server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("Read timed out")));
+	void givenTimeoutTwice_whenVerifying_thenRetriedOnce_then503FailClosed() {
+		server.expect(ExpectedCount.times(2), requestTo(URL))
+			.andRespond(withException(new SocketTimeoutException("Read timed out")));
 		assertThatThrownBy(() -> verifier(ON).require("tok", TurnstileAction.FORGOT_PASSWORD, null))
 			.isInstanceOf(TurnstileUnavailableException.class);
+		server.verify();
+	}
+
+	@Test
+	void givenOneTimeout_whenVerifying_thenTheRetryWithTheSameIdempotencyKeyPasses() {
+		java.util.List<String> keys = new java.util.ArrayList<>();
+		server.expect(requestTo(URL)).andExpect(request -> keys.add(idempotencyKey(request)))
+			.andRespond(withException(new SocketTimeoutException("Read timed out")));
+		server.expect(requestTo(URL)).andExpect(request -> keys.add(idempotencyKey(request)))
+			.andRespond(withSuccess("{\"success\":true,\"hostname\":\"steelreed.com\",\"action\":\"login\"}",
+					MediaType.APPLICATION_JSON));
+		assertThatCode(() -> verifier(ON).require("tok", TurnstileAction.LOGIN, null)).doesNotThrowAnyException();
+		server.verify();
+		assertThat(keys).hasSize(2).doesNotContainNull();
+		assertThat(keys.get(0)).isEqualTo(keys.get(1));
+	}
+
+	private static String idempotencyKey(org.springframework.http.client.ClientHttpRequest request) throws java.io.IOException {
+		String body = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
+		return java.util.Arrays.stream(body.split("&"))
+			.filter(p -> p.startsWith("idempotency_key="))
+			.map(p -> URLDecoder.decode(p.substring("idempotency_key=".length()), StandardCharsets.UTF_8))
+			.findFirst()
+			.orElse(null);
 	}
 
 	@Test

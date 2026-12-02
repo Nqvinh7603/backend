@@ -43,6 +43,7 @@ class MailOutboxTest extends IntegrationTestSupport {
 	@AfterEach
 	void healSmtp() {
 		mailbox.failing(false);
+		mailbox.failNext(0);
 	}
 
 	@Test
@@ -59,6 +60,23 @@ class MailOutboxTest extends IntegrationTestSupport {
 			assertThat(m.fromName()).isEqualTo("SteelReed");
 		});
 		assertThat(row(to).get("status")).isEqualTo("SENT");
+	}
+
+	@Test
+	void givenOneTransientSmtpFailure_whenDispatching_thenRetriedInTheSameCall_andSentWithoutAnOutboxRetry() {
+		String to = uniqueEmail();
+		tx.executeWithoutResult(s -> mail.enqueue(message(to)));
+		int before = mailbox.attempts();
+		mailbox.failNext(1);
+
+		deliverMail();
+
+		assertThat(mailbox.sentTo(to)).hasSize(1);
+		assertThat(mailbox.attempts() - before).isEqualTo(2);
+		assertThat(row(to).get("status")).isEqualTo("SENT");
+		// One outbox delivery (markSent counts it), no failed one recorded: the retry happened inside the call.
+		assertThat(((Number) row(to).get("attempts")).intValue()).isEqualTo(1);
+		assertThat(row(to).get("last_error")).isNull();
 	}
 
 	@Test

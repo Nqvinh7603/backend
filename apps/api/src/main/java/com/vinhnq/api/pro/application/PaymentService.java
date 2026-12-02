@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,6 +116,19 @@ public class PaymentService implements PaymentConfirmation {
 			return promo != null && promo.appliesTo(plan.code(), today) ? Optional.of(promo) : Optional.empty();
 		}
 
+	}
+
+	/** Cache of the public price list ({@code GET /api/pro/plans}). */
+	public static final String PLANS_CACHE = "pro-plans";
+
+	/**
+	 * Public price list for guests (cached, ≤ 60 s): plans, prices and the launch promo with its remaining slots.
+	 * Evicted by plan / promo edits and order confirmations. Checkout never reads it: {@link #offers()} prices live.
+	 */
+	@Cacheable(cacheNames = PLANS_CACHE, key = "'offers'")
+	@Transactional(readOnly = true)
+	public List<PlanOffer> publicOffers() {
+		return offers();
 	}
 
 	@Transactional(readOnly = true)
@@ -219,6 +234,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	/** Idempotent: confirming a confirmed order returns it unchanged. */
 	@Transactional
+	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	@Observed(name = "pro.order.confirm", contextualName = "pro-order-confirm")
 	public PaymentOrder confirm(Actor actor, String code) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
@@ -277,6 +293,7 @@ public class PaymentService implements PaymentConfirmation {
 	}
 
 	@Transactional
+	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	public Plan updatePlan(Actor actor, String code, String nameVi, String nameEn, int priceVnd, int months,
 			boolean active) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
@@ -296,6 +313,7 @@ public class PaymentService implements PaymentConfirmation {
 	}
 
 	@Transactional
+	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		if (planCode == null || payments.plan(planCode).isEmpty()) {
@@ -329,6 +347,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Override
 	@Transactional
+	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	@Observed(name = "pro.order.webhook", contextualName = "pro-order-webhook")
 	public Result confirmTransfer(String memo, long amountVnd, String providerRef) {
 		if (providerRef != null && payments.findByProviderRef(providerRef).isPresent()) {

@@ -58,6 +58,15 @@ public abstract class IntegrationTestSupport {
 	}
 
 	/** Each test gets its own user so tests never share rows. */
+	@Autowired
+	private org.springframework.cache.CacheManager caches;
+
+	/** Tests change prices straight in the DB, which the app never does: start every test with empty caches. */
+	@org.junit.jupiter.api.BeforeEach
+	protected void clearCaches() {
+		caches.getCacheNames().forEach(name -> caches.getCache(name).clear());
+	}
+
 	protected AppUser existingUser() {
 		return users.upsert(google(UUID.randomUUID() + "@example.com"));
 	}
