@@ -55,6 +55,9 @@ class ArchitectureTest {
 	@ArchTest
 	static final ArchRule domain_is_plain_java = noClasses().that()
 		.resideInAPackage(DOMAIN)
+		// package-info only carries the Spring Modulith @NamedInterface marker (metadata, no runtime code).
+		.and()
+		.doNotHaveSimpleName("package-info")
 		.should()
 		.dependOnClassesThat()
 		.resideInAnyPackage("org.springframework..", "jakarta.persistence..", "org.hibernate..", "tools.jackson..",

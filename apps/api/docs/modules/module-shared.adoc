@@ -1,0 +1,19 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.shared`
+|Spring components
+|_Configuration properties_
+
+* `c.v.a.s.config.AppProperties`
+* `c.v.a.s.config.InternalProperties`
+* `c.v.a.s.config.LimitsProperties`
+* `c.v.a.s.config.ObservabilityProperties`
+
+_Others_
+
+* `c.v.a.s.error.ProblemWriter`
+* `c.v.a.s.security.SessionSignIn`
+* `c.v.a.s.security.SessionTerminator`
+* `c.v.a.s.web.RequestIdFilter`
+|===

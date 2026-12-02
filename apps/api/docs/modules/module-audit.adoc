@@ -1,0 +1,9 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.audit`
+|Spring components
+|_Services_
+
+* `c.v.a.a.application.AuditService`
+|===

@@ -1,0 +1,11 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.rbac`
+|Spring components
+|_Services_
+
+* `c.v.a.r.application.RoleService`
+|Bean references
+|* `c.v.a.a.application.AuditService` (in Audit)
+|===

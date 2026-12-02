@@ -1,0 +1,32 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.pro`
+|Spring components
+|_Services_
+
+* `c.v.a.p.application.EntitlementService`
+* `c.v.a.p.application.PaymentConfirmation` (via `c.v.a.p.application.PaymentService`)
+* `c.v.a.p.application.ProAdminService`
+* `c.v.a.p.application.ProNotices`
+* `c.v.a.p.application.ProRequestService`
+* `c.v.a.p.application.ViewService`
+
+_Configuration properties_
+
+* `c.v.a.p.application.ProProperties`
+
+_Others_
+
+* `c.v.a.p.application.ProAccess`
+|Bean references
+|* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.m.application.MailService` (in Mail)
+* `c.v.a.m.application.MailComposer` (in Mail)
+* `c.v.a.u.application.CurrentUser` (in User)
+|Events listened to
+|* `c.v.a.i.domain.InviteAccepted` 
+* `c.v.a.p.domain.ProOrderPaid` (async) 
+* `c.v.a.p.domain.ProOrderClaimed` (async) 
+|===

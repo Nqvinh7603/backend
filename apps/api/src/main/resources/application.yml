@@ -22,6 +22,15 @@ spring:
     url: ${DB_URL}
     user: ${DB_USER}
     password: ${DB_PASSWORD}
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false # table from Flyway V16
+      # An event whose listener did not finish (crash, deploy mid-flight) is handed to it again at startup.
+      republish-outstanding-events-on-restart: true
+      # Completed publications are deleted, the registry only keeps what is still in flight.
+      completion-mode: delete
   servlet:
     multipart:
       enabled: false # no uploads

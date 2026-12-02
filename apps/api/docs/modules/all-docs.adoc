@@ -1,0 +1,83 @@
+== ApiApplication
+plantuml::components.puml[,,format=svg]
+
+== Admin
+plantuml::module-admin.puml[,,format=svg]
+include::module-admin.adoc[]
+
+== Audit
+plantuml::module-audit.puml[,,format=svg]
+include::module-audit.adoc[]
+
+== Shared
+plantuml::module-shared.puml[,,format=svg]
+include::module-shared.adoc[]
+
+== Idetoken
+plantuml::module-idetoken.puml[,,format=svg]
+include::module-idetoken.adoc[]
+
+== Mail
+plantuml::module-mail.puml[,,format=svg]
+include::module-mail.adoc[]
+
+== Rbac
+plantuml::module-rbac.puml[,,format=svg]
+include::module-rbac.adoc[]
+
+== Turnstile
+plantuml::module-turnstile.puml[,,format=svg]
+include::module-turnstile.adoc[]
+
+== User
+plantuml::module-user.puml[,,format=svg]
+include::module-user.adoc[]
+
+== Comment
+plantuml::module-comment.puml[,,format=svg]
+include::module-comment.adoc[]
+
+== Content
+plantuml::module-content.puml[,,format=svg]
+include::module-content.adoc[]
+
+== Contribution
+plantuml::module-contribution.puml[,,format=svg]
+include::module-contribution.adoc[]
+
+== Invite
+plantuml::module-invite.puml[,,format=svg]
+include::module-invite.adoc[]
+
+== Newsletter
+plantuml::module-newsletter.puml[,,format=svg]
+include::module-newsletter.adoc[]
+
+== Progress
+plantuml::module-progress.puml[,,format=svg]
+include::module-progress.adoc[]
+
+== Settings
+plantuml::module-settings.puml[,,format=svg]
+include::module-settings.adoc[]
+
+== Credentials
+plantuml::module-credentials.puml[,,format=svg]
+include::module-credentials.adoc[]
+
+== Pro
+plantuml::module-pro.puml[,,format=svg]
+include::module-pro.adoc[]
+
+== Profile
+plantuml::module-profile.puml[,,format=svg]
+include::module-profile.adoc[]
+
+== Auth
+plantuml::module-auth.puml[,,format=svg]
+include::module-auth.adoc[]
+
+== Coderun
+plantuml::module-coderun.puml[,,format=svg]
+include::module-coderun.adoc[]
+

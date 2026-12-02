@@ -1,0 +1,59 @@
+@startuml
+title <size:24>Auth</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
+  Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
+    Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Invite, "Invite", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Settings, "Settings", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Credentials, "Credentials", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Auth, "Auth", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Rbac, "Rbac", $techn="Module", $descr="", $tags="", $link="")
+  }
+
+}
+
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Credentials, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Rbac, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Rbac, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Rbac, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Settings, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Settings, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

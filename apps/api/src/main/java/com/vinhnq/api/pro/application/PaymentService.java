@@ -8,6 +8,8 @@ import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProException;
+import com.vinhnq.api.pro.domain.ProOrderClaimed;
+import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProRules;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.domain.VietQrPayload;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,23 +54,24 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final AuditService audit;
 
-	private final ProMails mails;
-
 	private final ProProperties properties;
+
+	private final ApplicationEventPublisher events;
 
 	private final SecureRandom random = new SecureRandom();
 
 	private final String basePayload;
 
 	PaymentService(PaymentRepository payments, EntitlementRepository locks, EntitlementService entitlements,
-			UserService users, AuditService audit, ProMails mails, ProProperties properties) {
+			UserService users, AuditService audit, ProProperties properties,
+			ApplicationEventPublisher events) {
 		this.payments = payments;
 		this.locks = locks;
 		this.entitlements = entitlements;
 		this.users = users;
 		this.audit = audit;
-		this.mails = mails;
 		this.properties = properties;
+		this.events = events;
 		this.basePayload = validBase(properties.vietqrBasePayload());
 	}
 
@@ -179,7 +183,8 @@ public class PaymentService implements PaymentConfirmation {
 			throw new ProException(409, "not_open", "This order is no longer open");
 		}
 		payments.claim(order.id(), Instant.now());
-		mails.claimed(user, order, payments.plan(order.planCode()).orElse(null));
+		// The admin notice goes out after the commit (ProEventHandlers).
+		events.publishEvent(new ProOrderClaimed(user.id(), order.code()));
 		return payments.findByCode(order.code()).orElseThrow();
 	}
 
@@ -241,7 +246,8 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		audit.record(by, "pro.order.confirm", "payment_order:" + order.code(), detail);
 		PaymentOrder confirmed = payments.findByCode(code).orElseThrow();
-		mails.paid(users.requireById(order.userId()), confirmed, payments.plan(order.planCode()).orElse(null), end);
+		// The "payment received" mail goes out after the commit (ProEventHandlers).
+		events.publishEvent(new ProOrderPaid(order.userId(), order.code(), end));
 		return new Confirmed(confirmed, true);
 	}
 

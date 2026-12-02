@@ -1,0 +1,8 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.coderun`
+|Bean references
+|* `c.v.a.u.application.CurrentUser` (in User)
+* `c.v.a.p.application.ProAccess` (in Pro)
+|===

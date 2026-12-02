@@ -104,8 +104,29 @@ public abstract class IntegrationTestSupport {
 		return authentication(SessionAuthentication.of(userId, "MEMBER"));
 	}
 
+	/**
+	 * Waits until every event handed between modules has been processed (Spring Modulith deletes a publication once its
+	 * listener committed). Mail listeners run async after the commit, so a test reads the outbox only after this.
+	 */
+	protected void awaitEvents() {
+		long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+		while (jdbc.queryForObject("select count(*) from event_publication where completion_date is null",
+				Integer.class) > 0) {
+			assertThat(System.nanoTime()).as("events still in flight after 10 s").isLessThan(deadline);
+			Thread.onSpinWait();
+			try {
+				Thread.sleep(20);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException(e);
+			}
+		}
+	}
+
 	/** Sends everything due in the outbox (the scheduler is effectively off in tests). */
 	protected void deliverMail() {
+		awaitEvents();
 		while (outbox.deliverDue() > 0) {
 			// drain
 		}

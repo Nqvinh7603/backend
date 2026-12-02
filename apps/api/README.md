@@ -2,6 +2,15 @@
 
 Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password sign-in (HttpOnly `SESSION` cookie in Postgres), progress sync, RBAC admin, contributions, mail outbox, runnable Java exercises (`coderun`: queue + grading; execution in `apps/runner` + `apps/sandbox`, design in `apps/runner/README.md`). Layout `<feature>.{web,application,domain,persistence}` (auth, credentials, mail, rbac, user, invite, settings, audit, progress, contribution, coderun) + `shared`, enforced by `ArchitectureTest`.
 
+**Modules (Spring Modulith):**
+- **Modules:** every top-level feature package is an application module, and `shared` is open.
+- **Module API:** what a module offers the others is its `application` / `domain` package, marked `@NamedInterface` in `package-info.java`. `ModularityTest` fails on any other cross-module reference or cycle. `ArchitectureTest` still checks the layers inside each module.
+- **Diagrams:** C4/PlantUML module diagrams and canvases are in `docs/modules/`. `ModularityTest` regenerates them; commit the changes.
+- **Events between modules** are recorded in `event_publication` (Flyway V16), in the same transaction as the change that raised them. A publication is deleted once its listener commits, and republished on restart if it never did.
+  - `invite.domain.InviteAccepted` → the Pro module grants the bundled Pro period. This runs synchronously after the commit, so the member sees Pro in the sign-in response. invite no longer depends on pro.
+  - `pro.domain.ProOrderClaimed` / `ProOrderPaid` → admin notice and "payment received" mail. These run async after the commit (`@ApplicationModuleListener`).
+  - Tests call `awaitEvents()` (also inside `deliverMail()`) before reading the outbox.
+
 **Code conventions:**
 - **Values are records:** DTOs, domain values and response bodies are Java records, never `@Data`/`@Value` (`lombok.config` turns those, and `@EqualsAndHashCode`, into compile errors).
 - **Lombok** only removes boilerplate around beans and entities:
