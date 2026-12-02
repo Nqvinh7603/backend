@@ -1,0 +1,17 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.invite`
+|Spring components
+|_Services_
+
+* `c.v.a.i.application.InviteService`
+|Bean references
+|* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.m.application.MailService` (in Mail)
+* `c.v.a.m.application.MailComposer` (in Mail)
+* `c.v.a.r.application.RoleService` (in Rbac)
+* `c.v.a.s.config.AppProperties` (in Shared)
+* `c.v.a.u.application.CurrentUser` (in User)
+|===

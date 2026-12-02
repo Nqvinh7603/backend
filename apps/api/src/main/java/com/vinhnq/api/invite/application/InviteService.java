@@ -3,6 +3,7 @@ package com.vinhnq.api.invite.application;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
 import com.vinhnq.api.invite.domain.Invite;
+import com.vinhnq.api.invite.domain.InviteAccepted;
 import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.invite.domain.InviteToken;
@@ -10,8 +11,6 @@ import com.vinhnq.api.invite.persistence.InviteRepository;
 import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailLocale;
-import com.vinhnq.api.pro.application.EntitlementService;
-import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.rbac.application.RoleService;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
@@ -34,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +55,7 @@ public class InviteService {
 
 	private final AppProperties app;
 
-	private final EntitlementService entitlements;
+	private final ApplicationEventPublisher events;
 
 	/** Convenience: role by key, Vietnamese email. */
 	@Transactional
@@ -150,11 +150,10 @@ public class InviteService {
 		}
 		audit.record(user.id(), "invite.accept", target(invite.id()), Map.of("email", invite.email(), "role",
 				invite.role().key()));
-		if (invite.grantPro()) {
-			Instant end = invite.proDays() == null ? null : Instant.now().plus(Duration.ofDays(invite.proDays()));
-			entitlements.grant(user.id(), EntitlementSource.INVITE, null, end, invite.invitedBy(),
-					"invite " + invite.id(), null);
-		}
+		// A bundled Pro period is granted by the Pro module from this event, after the commit.
+		Instant proUntil = invite.grantPro() && invite.proDays() != null
+				? Instant.now().plus(Duration.ofDays(invite.proDays())) : null;
+		events.publishEvent(new InviteAccepted(invite.id(), user.id(), invite.invitedBy(), invite.grantPro(), proUntil));
 		return users.raiseRole(user, roles.require(invite.role().id()));
 	}
 

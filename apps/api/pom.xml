@@ -19,9 +19,37 @@
 		<shedlock.version>7.12.0</shedlock.version>
 		<springdoc.version>3.2.1</springdoc.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
+		<spring-modulith.version>2.2.0</spring-modulith.version>
 		<lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.springframework.modulith</groupId>
+				<artifactId>spring-modulith-bom</artifactId>
+				<version>${spring-modulith.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
 	<dependencies>
+		<!-- Application modules (one per feature package), verified boundaries, events between modules. -->
+		<dependency>
+			<groupId>org.springframework.modulith</groupId>
+			<artifactId>spring-modulith-starter-core</artifactId>
+		</dependency>
+		<!-- Event publication registry in Postgres: an event handed to another module survives a crash. -->
+		<dependency>
+			<groupId>org.springframework.modulith</groupId>
+			<artifactId>spring-modulith-starter-jdbc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.modulith</groupId>
+			<artifactId>spring-modulith-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<!-- Boilerplate: constructors, loggers, entity getters (records stay records). Compile-time only. -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>

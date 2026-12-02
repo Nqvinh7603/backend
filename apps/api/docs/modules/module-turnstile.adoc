@@ -1,0 +1,15 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.turnstile`
+|Spring components
+|_Configuration properties_
+
+* `c.v.a.t.application.TurnstileProperties`
+
+_Others_
+
+* `c.v.a.t.application.TurnstileVerifier`
+|Bean references
+|* `c.v.a.s.config.AppProperties` (in Shared)
+|===

@@ -1,0 +1,10 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.content`
+|Bean references
+|* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.s.config.AppProperties` (in Shared)
+* `c.v.a.u.application.CurrentUser` (in User)
+* `c.v.a.s.error.ProblemWriter` (in Shared)
+|===

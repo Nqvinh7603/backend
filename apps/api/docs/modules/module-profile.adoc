@@ -1,0 +1,7 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.profile`
+|Bean references
+|* `c.v.a.p.application.ProgressService` (in Progress)
+|===
