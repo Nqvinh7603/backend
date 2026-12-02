@@ -172,3 +172,7 @@ Mọi ô tìm, bộ lọc, tab, phân trang, form, nút đi qua `docs/polish-che
 ## Bảng so sánh gói (/pro)
 
 01/12/2026, chủ dự án: "feature so sánh kiểu pricing". Trang công khai `/pro/` (có trong sitemap): ba cột Khách · Thành viên · Pro (Pro viền nhấn, "Đáng tiền nhất"), rồi bảng quyền lợi theo nhóm Phỏng vấn / Học và luyện / Tài khoản. Giá lấy từ `GET /api/pro/plans` (công khai, có ưu đãi đang chạy); số câu miễn phí / chuyên sâu đếm từ catalog. "Gói hiện tại" theo `useCurrentUser`, nên "xem với vai trò" cũng thấy đúng cột. Link tới trang: chân trang ("Gói Pro") và bảng khoá Pro ("So sánh các gói"). Thanh toán vẫn ở `/me/pro` (cần đăng nhập).
+
+## Plugin IntelliJ / VS Code (/me/ide)
+
+02/12/2026, chủ dự án: tích hợp IDE cho phần Bài tập code; đã chọn token cá nhân, làm cả hai plugin, chạy/nộp theo luật như web (bài pro cần Pro). Trang `/me/ide` (cần đăng nhập, có trong menu tài khoản): tạo token (tên, hiện bí mật một lần, nút chép), danh sách token đang dùng (prefix, ngày tạo, dùng lần cuối, hết hạn), thu hồi có bước xác nhận. Token: `sr_` + 43 ký tự, API chỉ giữ SHA-256, 90 ngày, tối đa 5, chỉ nhận ở `/api/code/**` (`Authorization: Bearer`, không cần CSRF ở đó; nơi khác bỏ qua header). `GET /api/code/session` → `{name, pro}` cho plugin. Plugin ở `apps/ide-vscode`, `apps/ide-intellij`.

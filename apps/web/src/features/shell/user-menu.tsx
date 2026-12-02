@@ -1,11 +1,12 @@
 "use client";
 
-import { LogIn, LogOut } from "lucide-react";
+import { Code2, LogIn, LogOut } from "lucide-react";
+import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser } from "@/features/auth/current-user";
-import type { Locale } from "@/lib/i18n";
+import { localePath, type Locale } from "@/lib/i18n";
 import { ViewAsMenuItems } from "./view-as";
 
 export type UserMenuLabels = { signIn: string; signOut: string; loginHref: string };
@@ -38,6 +39,12 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
           <span className="truncate font-medium" title={user.name ?? undefined}>{user.name}</span>
           <span className="truncate text-xs font-normal text-muted-foreground" title={user.email}>{user.email}</span>
         </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link href={localePath(locale, "/me/ide/")} prefetch={false}>
+            <Code2 />
+            {locale === "vi" ? "Plugin IntelliJ / VS Code" : "IntelliJ / VS Code plugin"}
+          </Link>
+        </DropdownMenuItem>
         <ViewAsMenuItems locale={locale} />
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void signOut()}>
