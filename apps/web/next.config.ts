@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   skipTrailingSlashRedirect: true,
   outputFileTracingRoot: repoRoot,
+  // Ảnh chia sẻ (/card/…) đọc font Inter từ node_modules lúc chạy; đường đọc có turbopackIgnore nên Next không tự đưa vào bản
+  // standalone. Thiếu thì mọi ảnh og lỗi ENOENT (sự cố 02/12/2026): khai báo tường minh đúng các file cần.
+  outputFileTracingIncludes: {
+    "/card/**": ["./node_modules/@fontsource/inter/files/inter-{latin,latin-ext,vietnamese}-{400,700}-normal.woff"],
+  },
   turbopack: {
     root: repoRoot,
     rules: {

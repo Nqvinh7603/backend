@@ -110,7 +110,10 @@ services:
       API_ORIGIN: http://api:8080
       # Trạng thái bài / câu hỏi (tab Nội dung): web hỏi /api/internal/content/status bằng khoá này. Thiếu thì theo frontmatter.
       CONTENT_TOKEN: ${CONTENT_TOKEN:-}
-    mem_limit: 256m
+      # Heap V8 nhỏ hơn hẳn trần container, để Node tự dọn rác trước khi chạm trần (02/12/2026: 256m không đủ, chạm trần thì
+      # GC chạy liên tục, mọi trang treo, health check quá hạn).
+      NODE_OPTIONS: --max-old-space-size=320
+    mem_limit: 448m
 
   # Lấy job từ Postgres (FOR UPDATE SKIP LOCKED) và chuyển cho các sandbox qua thư mục tmpfs; không chạy mã người dùng.
   # Thêm máy runner khác: apps/runner/README.md ("Thêm một máy runner").
