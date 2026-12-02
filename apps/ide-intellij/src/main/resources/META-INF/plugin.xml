@@ -1,0 +1,61 @@
+<idea-plugin>
+    <id>com.steelreed.ide</id>
+    <!-- Marketplace names allow only letters, digits, spaces and .,+_-/:()#'&[]| (no en dash). -->
+    <name>SteelReed: Java Interview Practice</name>
+    <vendor url="https://steelreed.com">SteelReed</vendor>
+
+    <description><![CDATA[
+<p>Practise the coding exercises of <a href="https://steelreed.com">SteelReed</a> (Java backend interview prep) without leaving the IDE.</p>
+<ul>
+  <li>Browse the exercises by topic, with your solved ones marked.</li>
+  <li>Open an exercise: the starter <code>Main.java</code> goes to <code>~/SteelReed/&lt;exercise&gt;/</code> and the statement, examples and hints show in the SteelReed tool window.</li>
+  <li><b>Ctrl/Cmd+Enter</b> runs the examples, <b>Ctrl/Cmd+Shift+Enter</b> submits against every test. Compile errors are underlined on their line; results show verdict, time and memory per test.</li>
+  <li>Sign in with a personal token created at <a href="https://steelreed.com/me/ide/">steelreed.com/me/ide</a>. It is stored in the IDE password store and can be revoked from the website at any time.</li>
+</ul>
+<p>Pro exercises run for SteelReed Pro members, the same rule as on the website.</p>
+<hr/>
+<p>Luyện bài tập code của <a href="https://steelreed.com">SteelReed</a> (ôn phỏng vấn Java backend) ngay trong IDE: xem danh sách bài theo chủ đề, mở bài để có sẵn <code>Main.java</code> cùng đề bài, ví dụ và gợi ý; <b>Ctrl/Cmd+Enter</b> chạy thử ví dụ, <b>Ctrl/Cmd+Shift+Enter</b> nộp bài chấm với toàn bộ test. Đăng nhập bằng token cá nhân tạo ở <a href="https://steelreed.com/me/ide/">steelreed.com/me/ide</a>.</p>
+]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Services are light services (@Service), so they are not registered here. -->
+        <applicationConfigurable parentId="tools" instance="com.steelreed.ide.settings.SteelReedConfigurable"
+                                 id="com.steelreed.ide.settings" displayName="SteelReed"/>
+        <toolWindow id="SteelReed" anchor="right" icon="/icons/toolWindow.svg"
+                    factoryClass="com.steelreed.ide.ui.SteelReedToolWindowFactory"/>
+        <editorNotificationProvider implementation="com.steelreed.ide.ui.ExerciseBannerProvider"/>
+        <notificationGroup id="SteelReed" displayType="BALLOON"/>
+    </extensions>
+
+    <actions>
+        <action id="SteelReed.RunExamples" class="com.steelreed.ide.actions.RunExamplesAction"
+                text="Run Examples" description="Run the SteelReed exercise against its examples"
+                icon="AllIcons.Actions.Execute">
+            <keyboard-shortcut keymap="$default" first-keystroke="control ENTER"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+        </action>
+        <action id="SteelReed.Submit" class="com.steelreed.ide.actions.SubmitAction"
+                text="Submit" description="Submit the SteelReed exercise against all tests"
+                icon="AllIcons.Actions.Commit">
+            <keyboard-shortcut keymap="$default" first-keystroke="control shift ENTER"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="SteelReed.RunExamples"/>
+        </action>
+        <action id="SteelReed.ShowStatement" class="com.steelreed.ide.actions.ShowStatementAction"
+                text="Show Statement" icon="AllIcons.Actions.Preview"/>
+        <action id="SteelReed.ShowSolution" class="com.steelreed.ide.actions.ShowSolutionAction"
+                text="Show Solution" icon="AllIcons.Actions.IntentionBulb"/>
+
+        <group id="SteelReed.ToolbarGroup">
+            <action id="SteelReed.Refresh" class="com.steelreed.ide.actions.RefreshAction"
+                    text="Refresh" icon="AllIcons.Actions.Refresh"/>
+            <action id="SteelReed.SignIn" class="com.steelreed.ide.actions.SignInAction"
+                    text="Sign In" icon="AllIcons.General.User"/>
+            <action id="SteelReed.SignOut" class="com.steelreed.ide.actions.SignOutAction"
+                    text="Sign Out" icon="AllIcons.Actions.Exit"/>
+            <action id="SteelReed.Settings" class="com.steelreed.ide.actions.OpenSettingsAction"
+                    text="Settings" icon="AllIcons.General.Settings"/>
+        </group>
+    </actions>
+</idea-plugin>
