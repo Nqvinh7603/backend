@@ -2,11 +2,14 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { ApiError, RunTimeoutError, SteelReedClient, TOKEN_PATTERN, type Exercise, type Locale, type RunMode, type RunResponse, type Session } from "./api";
 import { editorDiagnostics, resultBody, summarize } from "./format";
+import { findJdk, localTimeLimit, runLocally, SERVER_JAVA, type JdkLookup } from "./local";
 import { page, statementBody } from "./pages";
 import { ensureStarter, resolveRoot, slugOf } from "./paths";
 import { ExerciseTree } from "./tree";
 
 const TOKEN_KEY = "steelreed.token";
+// Shown once per install: why Run went to the server instead of this machine.
+const NO_JDK_NOTICE = "steelreed.noJdkNotice";
 const t = (message: string, ...args: (string | number)[]) => vscode.l10n.t(message, ...args);
 
 class SteelReed {
@@ -19,6 +22,7 @@ class SteelReed {
   private statementPanel: vscode.WebviewPanel | null = null;
   private resultPanel: vscode.WebviewPanel | null = null;
   private isRunning = false;
+  private jdk: JdkLookup | null = null;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -40,6 +44,7 @@ class SteelReed {
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("steelreed.baseUrl")) void this.restore();
         if (event.affectsConfiguration("steelreed.workspaceFolder")) this.updateActiveContext();
+        if (event.affectsConfiguration("steelreed.javaHome")) this.jdk = null;
       }),
     );
     this.updateActiveContext();
@@ -52,6 +57,16 @@ class SteelReed {
 
   private get root() {
     return resolveRoot(vscode.workspace.getConfiguration("steelreed").get<string>("workspaceFolder"));
+  }
+
+  private get runLocally() {
+    return vscode.workspace.getConfiguration("steelreed").get<string>("runLocation", "local") !== "server";
+  }
+
+  // Looked up once (and again when steelreed.javaHome changes): setting → JAVA_HOME → javac on PATH.
+  private lookupJdk() {
+    this.jdk ??= findJdk({ setting: vscode.workspace.getConfiguration("steelreed").get<string>("javaHome") });
+    return this.jdk;
   }
 
   private get locale(): Locale {
@@ -194,7 +209,8 @@ class SteelReed {
       this.showStatement(exercise);
       if (!created) vscode.window.setStatusBarMessage(t("Opened your existing code for {0}.", exercise.title), 4000);
       if (!exercise.canRun) {
-        void vscode.window.showInformationMessage(t("You can read this exercise. Running and submitting it needs Pro."), t("Unlock Pro")).then((pick) => { if (pick) this.openPro(); });
+        const message = this.runLocally ? t("Try this exercise on your machine with Run. Submitting it for grading needs Pro.") : t("You can read this exercise. Running and submitting it needs Pro.");
+        void vscode.window.showInformationMessage(message, t("Unlock Pro")).then((pick) => { if (pick) this.openPro(); });
       }
     } catch (error) {
       this.showError(error);
@@ -254,6 +270,8 @@ class SteelReed {
     const document = editor.document;
     try {
       if (document.isDirty) await document.save();
+      // Run = the examples on this machine (no queue, no server cost); Submit always goes to the server.
+      if (mode === "RUN" && this.runLocally && (await this.runOnThisMachine(slug, document))) return;
       const label = mode === "SUBMIT" ? t("Submitting") : t("Running examples");
       this.setStatus(`$(sync~spin) ${label}…`);
       const result = await client.runAndWait(slug, mode, document.getText(), {
@@ -268,13 +286,39 @@ class SteelReed {
     }
   }
 
+  // True when the run happened locally; false to fall back to the server (no usable JDK).
+  private async runOnThisMachine(slug: string, document: vscode.TextDocument) {
+    const lookup = this.lookupJdk();
+    if (lookup.kind !== "found") {
+      if (!this.context.globalState.get<boolean>(NO_JDK_NOTICE)) {
+        void this.context.globalState.update(NO_JDK_NOTICE, true);
+        const message = lookup.kind === "old"
+          ? t("Your JDK is Java {0}; running locally needs JDK 21+. Running on the server for now.", lookup.major)
+          : t("No JDK found, running on the server. Install JDK 21+ (or set steelreed.javaHome) to run on your machine.");
+        void vscode.window.showInformationMessage(message);
+      }
+      return false;
+    }
+    const exercise = await this.loadExercise(slug);
+    if (!exercise) return true;
+    this.setStatus(`$(sync~spin) ${t("Running on your machine…")}`);
+    const run = await runLocally(lookup.jdk, document.getText(), exercise);
+    const notes = [
+      t("Ran on your machine · JDK {0} · not a submission", lookup.jdk.major),
+      t("Local time limit: {0} ms (machines differ; the server limit is {1} ms).", localTimeLimit(exercise.timeLimitMs), exercise.timeLimitMs),
+    ];
+    if (run.result && !run.result.compiled && lookup.jdk.major < SERVER_JAVA) notes.push(t("The server grades with Java {0}.", SERVER_JAVA));
+    this.showResult(slug, { ...run, exercise: slug }, document, notes);
+    return true;
+  }
+
   private setStatus(text: string) {
     this.status.text = text;
     this.status.tooltip = "SteelReed";
     this.status.show();
   }
 
-  private showResult(slug: string, run: RunResponse, document: vscode.TextDocument) {
+  private showResult(slug: string, run: RunResponse, document: vscode.TextDocument, notes: string[] = []) {
     const exercise = this.details.get(slug) ?? this.tree.find(slug);
     const title = exercise?.title ?? slug;
     this.diagnostics.set(
@@ -293,7 +337,7 @@ class SteelReed {
       this.resultPanel.reveal(vscode.ViewColumn.Beside, true);
     }
     this.resultPanel.title = t("Result: {0}", title);
-    this.resultPanel.webview.html = page(this.resultPanel.webview.cspSource, this.nonce(), title, resultBody(run, title, t));
+    this.resultPanel.webview.html = page(this.resultPanel.webview.cspSource, this.nonce(), title, resultBody(run, title, t, notes));
     const summary = summarize(run, t);
     if (summary.kind === "accepted") {
       void vscode.window.showInformationMessage(t("{0}: accepted. Nice work!", title));

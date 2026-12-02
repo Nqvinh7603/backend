@@ -66,17 +66,20 @@ function block(label: string, value: string | null) {
 function testRow(test: GradedTest, t: Translate) {
   const ok = test.verdict === "PASSED";
   const name = test.hidden ? t("Hidden test {0}", test.index + 1) : t("Example {0}", test.index + 1);
-  const meta = `${test.timeMs} ms · ${Math.round(test.memoryKb / 1024)} MB`;
+  // Local runs do not measure memory (memoryKb 0): show the time only.
+  const meta = test.memoryKb > 0 ? `${test.timeMs} ms · ${Math.round(test.memoryKb / 1024)} MB` : `${test.timeMs} ms`;
   const details = test.hidden
     ? ""
     : `<div class="io-grid">${block(t("Input"), test.input)}${block(t("Expected"), test.expected)}${block(t("Your output"), test.stdout)}${test.stderr ? block("stderr", test.stderr) : ""}</div>`;
   return `<details class="test ${ok ? "ok" : "bad"}"${ok || test.hidden ? "" : " open"}><summary><span class="dot"></span><span class="name">${escapeHtml(name)}</span><span class="verdict">${escapeHtml(verdictLabel(test.verdict, t))}</span><span class="meta">${escapeHtml(meta)}</span></summary>${details}</details>`;
 }
 
-// Body of the results panel (the extension wraps it in a page with a CSP and theme styles).
-export function resultBody(run: RunResponse, title: string, t: Translate) {
+// Body of the results panel (the extension wraps it in a page with a CSP and theme styles). `notes`: extra lines
+// under the heading, e.g. "Ran on your machine · JDK 25 · not a submission" and the Java-version hint.
+export function resultBody(run: RunResponse, title: string, t: Translate, notes: string[] = []) {
   const summary = summarize(run, t);
-  const heading = `<h1>${escapeHtml(title)}</h1><p class="mode">${escapeHtml(run.mode === "SUBMIT" ? t("Submission") : t("Run on examples"))}</p>`;
+  const noteHtml = notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join("");
+  const heading = `<h1>${escapeHtml(title)}</h1><p class="mode">${escapeHtml(run.mode === "SUBMIT" ? t("Submission") : t("Run on examples"))}</p>${noteHtml}`;
   const banner = `<div class="banner ${summary.kind}">${escapeHtml(summary.text)}</div>`;
   const result = run.result;
   if (!result) return heading + banner;

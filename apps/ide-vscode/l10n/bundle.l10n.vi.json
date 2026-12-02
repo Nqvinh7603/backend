@@ -67,5 +67,13 @@
   "Too many runs right now. Try again in {0} s.": "Đang chạy quá nhiều. Thử lại sau {0} giây.",
   "Too many runs right now. Try again shortly.": "Đang chạy quá nhiều. Thử lại sau ít phút.",
   "This exercise no longer exists. Refresh the list.": "Bài này không còn nữa. Tải lại danh sách nhé.",
-  "SteelReed error ({0}): {1}": "Lỗi SteelReed ({0}): {1}"
+  "SteelReed error ({0}): {1}": "Lỗi SteelReed ({0}): {1}",
+  "Try this exercise on your machine with Run. Submitting it for grading needs Pro.": "Bạn chạy thử bài này trên máy mình bằng Run được. Nộp bài để chấm cần Pro.",
+  "Your JDK is Java {0}; running locally needs JDK 21+. Running on the server for now.": "JDK của bạn là Java {0}; chạy trên máy cần JDK 21+. Tạm thời đang chạy trên server.",
+  "No JDK found, running on the server. Install JDK 21+ (or set steelreed.javaHome) to run on your machine.": "Không tìm thấy JDK, đang chạy trên server. Cài JDK 21+ (hoặc đặt steelreed.javaHome) để chạy ngay trên máy.",
+  "Running on your machine…": "Đang chạy trên máy bạn…",
+  "Ran on your machine · JDK {0} · not a submission": "Chạy trên máy bạn · JDK {0} · không tính lượt nộp",
+  "Local time limit: {0} ms (machines differ; the server limit is {1} ms).": "Giới hạn thời gian trên máy: {0} ms (máy mỗi người một khác; server giới hạn {1} ms).",
+  "The server grades with Java {0}.": "Server chấm bằng Java {0}.",
+  "Pro: try it on your machine with Run, submitting needs Pro": "Chạy thử được trên máy bạn, nộp bài cần Pro"
 }
