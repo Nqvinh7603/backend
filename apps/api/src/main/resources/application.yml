@@ -93,6 +93,19 @@ management:
   health:
     mail:
       enabled: false # SMTP being down must not mark the API unhealthy; the outbox retries
+  # Tracing (Micrometer Observation → OpenTelemetry). Every request gets a trace; traceId/spanId go into each log
+  # line (ECS trace.id / span.id). Spans leave the process only when OTEL_EXPORTER_OTLP_ENDPOINT is set (Boot maps
+  # the OTEL_* variables); with no collector nothing is exported and nothing retries in the background.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  observations:
+    annotations:
+      enabled: true # @Observed on key service methods: one timer + one span each
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_EXPORT_ENABLED:false} # metrics stay on /api/actuator/prometheus (pull)
 
 springdoc:
   api-docs:

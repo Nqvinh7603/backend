@@ -246,11 +246,17 @@ class ContentStatusTest extends IntegrationTestSupport {
 	void givenCloudflareFails_whenPurging_thenRowsRetryWithBackoffAndSucceedLater() throws Exception {
 		drainPurges();
 		change(existingUser(SystemRole.OWNER), "{\"items\":[" + ref("post", b) + "],\"status\":\"members\"}").andExpect(status().isOk());
+		// not_before comes from the JVM clock, "due" from the Postgres container's: make the rows due by the DB's clock.
+		jdbc.update("update cdn_purge set not_before = now()");
 		cdn.failNext(1);
 		purgeDispatcher.purgeDue();
 		assertThat(cdn.calls()).isEmpty();
-		assertThat(jdbc.queryForObject("select min(attempts) from cdn_purge", Integer.class)).isEqualTo(1);
-		assertThat(jdbc.queryForObject("select bool_and(not_before > now()) from cdn_purge", Boolean.class)).isTrue();
+		// One batch is at most CdnPurger.MAX_URLS rows; with many posts in the shared test DB a change can enqueue more
+		// (sitemap pages), so only the rows of that failed batch are checked: each was tried once and pushed back.
+		assertThat(jdbc.queryForObject("select max(attempts) from cdn_purge", Integer.class)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from cdn_purge where attempts = 1", Integer.class)).isPositive();
+		assertThat(jdbc.queryForObject("select bool_and(not_before > now()) from cdn_purge where attempts = 1",
+				Boolean.class)).isTrue();
 
 		jdbc.update("update cdn_purge set not_before = now()");
 		drainPurges();

@@ -12,6 +12,7 @@ import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
+import io.micrometer.observation.annotation.Observed;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class SignInService {
 
 	/** @param inviteToken token from the invite link, or null */
 	@Transactional
+	@Observed(name = "auth.google.signin", contextualName = "google-sign-in")
 	public SignInResult signIn(GoogleProfile google, String inviteToken) {
 		Optional<AppUser> existing = users.findBySub(google.sub());
 		if (existing.isEmpty() && google.email() != null) {
