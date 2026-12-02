@@ -18,6 +18,10 @@ class SteelReedSettings : PersistentStateComponent<SteelReedSettings.State> {
         var workspaceDir: String = ""
         /** "auto", "vi" or "en": language of the plugin UI and of the exercises. */
         var language: String = "auto"
+        /** "local" (default): Run examples on the member's JDK; "server": always on the SteelReed sandbox. Submit is always on the server. */
+        var runLocation: String = RUN_LOCAL
+        /** JDK home for local runs; empty = project SDK, then JAVA_HOME, then PATH. */
+        var jdkPath: String = ""
     }
 
     private var state = State()
@@ -33,11 +37,15 @@ class SteelReedSettings : PersistentStateComponent<SteelReedSettings.State> {
 
     val workspace: Path get() = Workspace.resolveDir(state.workspaceDir)
 
+    val runsLocally: Boolean get() = state.runLocation != RUN_SERVER
+
     /** Locale sent to the API for titles and statements. */
     val contentLocale: String get() = SteelReedBundle.language
 
     companion object {
         const val DEFAULT_BASE_URL = "https://steelreed.com"
+        const val RUN_LOCAL = "local"
+        const val RUN_SERVER = "server"
 
         fun get(): SteelReedSettings = ApplicationManager.getApplication().getService(SteelReedSettings::class.java)
     }
