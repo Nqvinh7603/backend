@@ -1,0 +1,15 @@
+{
+  "description": "Practise Java backend interview exercises from steelreed.com inside VS Code: read the task, write Main.java, run the examples and submit for grading.",
+  "cmd.signIn": "Sign in",
+  "cmd.signOut": "Sign out",
+  "cmd.refresh": "Refresh exercises",
+  "cmd.openExercise": "Open exercise",
+  "cmd.run": "Run examples",
+  "cmd.submit": "Submit",
+  "cmd.showStatement": "Show task",
+  "cmd.showSolution": "Show solution",
+  "view.exercises": "Exercises",
+  "welcome.signedOut": "Sign in with a personal token to see the exercises.\n[Sign in](command:steelreed.signIn)\nCreate a token on [steelreed.com/me/ide](https://steelreed.com/me/ide/). It only works for code exercises and you can revoke it any time.",
+  "config.baseUrl": "SteelReed server address.",
+  "config.workspaceFolder": "Folder where exercise files are created (one sub-folder per exercise)."
+}
