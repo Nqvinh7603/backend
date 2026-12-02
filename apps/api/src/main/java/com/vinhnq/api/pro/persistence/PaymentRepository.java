@@ -11,20 +11,19 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** Plans, the launch promo and payment orders. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
 	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref";
 
 	private final JdbcClient jdbc;
-
-	PaymentRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	// --- plans and promo ------------------------------------------------------------------------------------
 

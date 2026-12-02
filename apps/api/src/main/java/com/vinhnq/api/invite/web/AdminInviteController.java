@@ -23,6 +23,8 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,6 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag(name = "Admin: invites", description = "Invitations")
 @RequestMapping("/api/admin/invites")
 @PreAuthorize("hasAuthority('PERM_invites.manage')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminInviteController {
 
 	private final InviteService invites;
@@ -50,12 +53,6 @@ class AdminInviteController {
 	private final CurrentUser currentUser;
 
 	private final RoleService roles;
-
-	AdminInviteController(InviteService invites, CurrentUser currentUser, RoleService roles) {
-		this.invites = invites;
-		this.currentUser = currentUser;
-		this.roles = roles;
-	}
 
 	@Operation(summary = "Invite someone with a role ranked below yours; the link is emailed and returned")
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(

@@ -1,8 +1,8 @@
 package com.vinhnq.api.auth.web;
 
 import com.vinhnq.api.auth.application.SignInService;
-import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.auth.domain.SignInResult;
+import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.application.UserService;
@@ -11,6 +11,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
  * {@code SessionAuthentication}, then send the browser back to the site.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class LoginSuccessHandler implements AuthenticationSuccessHandler {
 
 	private final SignInService signIn;
@@ -31,13 +34,6 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 	private final AppProperties app;
 
 	private final UserService users;
-
-	LoginSuccessHandler(SignInService signIn, SessionSignIn sessions, AppProperties app, UserService users) {
-		this.signIn = signIn;
-		this.sessions = sessions;
-		this.app = app;
-		this.users = users;
-	}
 
 	@Override
 	public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,

@@ -31,6 +31,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -49,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Admin: Pro", description = "Pro approvals, grants, alerts and payments")
 @RequestMapping("/api/admin/pro")
 @PreAuthorize("hasAuthority('PERM_members.approve')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminProController {
 
 	private final CurrentUser currentUser;
@@ -59,13 +62,7 @@ class AdminProController {
 
 	private final PaymentService payments;
 
-	AdminProController(CurrentUser currentUser, ProRequestService requests, ProAdminService admin,
-			PaymentService payments) {
-		this.currentUser = currentUser;
-		this.requests = requests;
-		this.admin = admin;
-		this.payments = payments;
-	}
+	private final AdminProMapper mapper;
 
 	record Page<T>(List<T> items, String nextCursor) {
 
@@ -79,13 +76,6 @@ class AdminProController {
 
 	record AdminRequestBody(long id, UserBody user, String status, String goal, String profileUrl, Instant createdAt,
 			Instant decidedAt, String decidedByEmail, String decisionNote) {
-
-		static AdminRequestBody of(AdminRequest a) {
-			ProRequest r = a.request();
-			return new AdminRequestBody(r.id(), UserBody.of(a.user()), r.status().name(), r.goal(), r.profileUrl(),
-					r.createdAt(), r.decidedAt(), a.decidedByEmail(), r.decisionNote());
-		}
-
 	}
 
 	@GetMapping("/requests")
@@ -93,7 +83,7 @@ class AdminProController {
 			@RequestParam(defaultValue = "PENDING") String status, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
 		RequestStatus filter = "ALL".equalsIgnoreCase(status) ? null : parse(RequestStatus.class, status);
-		return Page.of(requests.page(actor(principal), filter, q, cursor), AdminRequestBody::of);
+		return Page.of(requests.page(actor(principal), filter, q, cursor), mapper::request);
 	}
 
 	record ApproveBody(LocalDate expiresAt, @Size(max = 500) String note) {
@@ -119,19 +109,12 @@ class AdminProController {
 
 	record MemberBody(long id, UserBody user, String source, Instant startsAt, Instant expiresAt, String grantedByEmail,
 			String note, Instant createdAt) {
-
-		static MemberBody of(AdminMember m) {
-			Entitlement e = m.entitlement();
-			return new MemberBody(e.id(), UserBody.of(m.user()), e.source().name(), e.startsAt(), e.expiresAt(),
-					m.grantedByEmail(), e.note(), e.createdAt());
-		}
-
 	}
 
 	@GetMapping("/members")
 	Page<MemberBody> members(@AuthenticationPrincipal SessionUser principal, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
-		return Page.of(admin.members(actor(principal), q, cursor), MemberBody::of);
+		return Page.of(admin.members(actor(principal), q, cursor), mapper::member);
 	}
 
 	record GrantBody(@NotBlank @Size(max = 320) String email, LocalDate expiresAt, @Size(max = 500) String note) {
@@ -162,12 +145,6 @@ class AdminProController {
 
 	record ViewBody(String question, LocalDate day, Instant firstAt, Instant lastAt, int hits, String country,
 			String ipHash, String sessionHash) {
-
-		static ViewBody of(QuestionView v) {
-			return new ViewBody(v.question(), v.day(), v.firstAt(), v.lastAt(), v.hits(), v.country(), v.ipHash(),
-					v.sessionHash());
-		}
-
 	}
 
 	record ViewsResponse(UserBody user, List<ViewBody> items, String nextCursor) {
@@ -177,20 +154,14 @@ class AdminProController {
 	ViewsResponse views(@AuthenticationPrincipal SessionUser principal, @PathVariable long userId,
 			@RequestParam(required = false) String cursor) {
 		ProAdminService.ViewHistory history = admin.views(actor(principal), userId, cursor);
-		return new ViewsResponse(UserBody.of(history.user()),
-				history.page().items().stream().map(ViewBody::of).toList(), history.page().nextCursor());
+		return new ViewsResponse(mapper.user(history.user()),
+				history.page().items().stream().map(mapper::view).toList(), history.page().nextCursor());
 	}
 
 	// --- alerts ---------------------------------------------------------------------------------------------
 
 	record AlertBody(long id, UserBody user, String kind, LocalDate day, String detail, Instant createdAt,
 			Instant acknowledgedAt) {
-
-		static AlertBody of(ProAlert a) {
-			return new AlertBody(a.id(), UserBody.of(a.user()), a.kind().name(), a.day(), a.detail(), a.createdAt(),
-					a.acknowledgedAt());
-		}
-
 	}
 
 	@GetMapping("/alerts")
@@ -199,7 +170,7 @@ class AdminProController {
 		if (!"OPEN".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
 			throw new InvalidInputException("status must be OPEN or ALL");
 		}
-		return Page.of(admin.alerts(actor(principal), "OPEN".equalsIgnoreCase(status), cursor), AlertBody::of);
+		return Page.of(admin.alerts(actor(principal), "OPEN".equalsIgnoreCase(status), cursor), mapper::alert);
 	}
 
 	@PostMapping("/alerts/{id}/ack")
@@ -213,17 +184,6 @@ class AdminProController {
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 			Instant confirmedAt, String cancelReason) {
-
-		static AdminOrderBody of(AdminOrder a) {
-			return of(a.order(), UserBody.of(a.user()));
-		}
-
-		static AdminOrderBody of(PaymentOrder o, UserBody user) {
-			return new AdminOrderBody(o.id(), o.code(), user, o.planCode(), o.amountVnd(), o.regularVnd(), o.promo(),
-					o.months(), o.status().name(), o.createdAt(), o.expiresAt(), o.claimedAt(), o.confirmedAt(),
-					o.cancelReason());
-		}
-
 	}
 
 	@GetMapping("/orders")
@@ -231,12 +191,12 @@ class AdminProController {
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
 		OrderStatus filter = "ALL".equalsIgnoreCase(status) ? null : parse(OrderStatus.class, status);
-		return Page.of(payments.page(actor(principal), filter, q, cursor), AdminOrderBody::of);
+		return Page.of(payments.page(actor(principal), filter, q, cursor), mapper::order);
 	}
 
 	@PostMapping("/orders/{code}/confirm")
 	AdminOrderBody confirm(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
-		return AdminOrderBody.of(payments.confirm(actor(principal), code.toUpperCase(Locale.ROOT)), null);
+		return mapper.order(payments.confirm(actor(principal), code.toUpperCase(Locale.ROOT)));
 	}
 
 	record CancelBody(@NotBlank @Size(max = 500) String reason) {
@@ -245,48 +205,37 @@ class AdminProController {
 	@PostMapping("/orders/{code}/cancel")
 	AdminOrderBody cancelOrder(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
 			@Valid @RequestBody CancelBody body) {
-		return AdminOrderBody.of(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()), null);
+		return mapper.order(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()));
 	}
 
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
 			@NotNull Integer priceVnd, @NotNull Integer months, @NotNull Boolean active) {
-
-		static PlanBody of(Plan p) {
-			return new PlanBody(p.code(), p.nameVi(), p.nameEn(), p.priceVnd(), p.months(), p.active());
-		}
-
 	}
 
 	@GetMapping("/plans")
 	List<PlanBody> plans(@AuthenticationPrincipal SessionUser principal) {
-		return payments.plans(actor(principal)).stream().map(PlanBody::of).toList();
+		return payments.plans(actor(principal)).stream().map(mapper::plan).toList();
 	}
 
 	@PutMapping("/plans/{code}")
 	PlanBody updatePlan(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
 			@Valid @RequestBody PlanBody body) {
-		return PlanBody.of(payments.updatePlan(actor(principal), code, body.nameVi(), body.nameEn(), body.priceVnd(),
+		return mapper.plan(payments.updatePlan(actor(principal), code, body.nameVi(), body.nameEn(), body.priceVnd(),
 				body.months(), body.active()));
 	}
 
 	record PromoBody(@NotBlank String planCode, @NotNull Integer priceVnd, @NotNull Integer cap, LocalDate endsAt,
 			@NotNull Boolean active, Integer confirmedCount, Integer remaining) {
-
-		static PromoBody of(Promo p) {
-			return new PromoBody(p.planCode(), p.priceVnd(), p.cap(), p.endsOn(), p.active(), p.confirmedCount(),
-					p.remaining());
-		}
-
 	}
 
 	@GetMapping("/promo")
 	PromoBody promo(@AuthenticationPrincipal SessionUser principal) {
-		return PromoBody.of(payments.promo(actor(principal)));
+		return mapper.promo(payments.promo(actor(principal)));
 	}
 
 	@PutMapping("/promo")
 	PromoBody updatePromo(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody PromoBody body) {
-		return PromoBody.of(payments.updatePromo(actor(principal), body.planCode(), body.priceVnd(), body.cap(),
+		return mapper.promo(payments.updatePromo(actor(principal), body.planCode(), body.priceVnd(), body.cap(),
 				body.endsAt(), body.active()));
 	}
 

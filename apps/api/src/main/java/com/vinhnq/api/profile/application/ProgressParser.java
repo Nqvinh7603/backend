@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -15,16 +17,13 @@ import tools.jackson.databind.json.JsonMapper;
  * fail the job (the document is written by browsers, old site versions included).
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProgressParser {
 
 	/** Same threshold as the web (features/me/overview.ts READ_PERCENT). */
 	static final int READ_PERCENT = 90;
 
 	private final JsonMapper json;
-
-	ProgressParser(JsonMapper json) {
-		this.json = json;
-	}
 
 	ProgressSnapshot parse(String data) {
 		if (data == null || data.isBlank()) {

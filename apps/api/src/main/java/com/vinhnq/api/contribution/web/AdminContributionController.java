@@ -16,6 +16,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Admin: contributions", description = "Contribution review queue")
 @RequestMapping("/api/admin/contributions")
 @PreAuthorize("hasAuthority('PERM_contributions.review')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminContributionController {
 
 	private static final int PAGE_SIZE = 20;
@@ -38,11 +41,6 @@ class AdminContributionController {
 	private final ContributionService contributions;
 
 	private final CurrentUser currentUser;
-
-	AdminContributionController(ContributionService contributions, CurrentUser currentUser) {
-		this.contributions = contributions;
-		this.currentUser = currentUser;
-	}
 
 	@GetMapping
 	PageResult<AdminContributionResponse> list(@RequestParam(required = false) ContributionStatus status,

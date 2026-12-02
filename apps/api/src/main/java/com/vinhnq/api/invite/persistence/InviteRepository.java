@@ -9,19 +9,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class InviteRepository {
 
 	private static final int LIST_LIMIT = 200;
 
 	private final InviteJpaRepository jpa;
-
-	InviteRepository(InviteJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	/** Expiry is computed by the database from its own clock, like {@code created_at}. */
 	public Invite insert(String email, long roleId, InviteToken token, long invitedBy, Duration ttl, boolean grantPro,

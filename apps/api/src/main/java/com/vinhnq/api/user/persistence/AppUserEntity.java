@@ -10,6 +10,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Immutable;
 
@@ -17,6 +20,8 @@ import org.hibernate.annotations.Immutable;
 @Entity
 @Immutable
 @Table(name = "app_user")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Getter
 class AppUserEntity {
 
 	@Id
@@ -60,13 +65,5 @@ class AppUserEntity {
 	private boolean notifyNewPosts;
 
 	private String locale;
-
-	protected AppUserEntity() {
-	}
-
-	AppUser toDomain() {
-		return new AppUser(id, googleSub, email, name, avatarUrl, new RoleSummary(roleId, roleKey, roleName, roleRank),
-				status, createdAt, lastLoginAt, hasPassword, notifyNewPosts, locale);
-	}
 
 }

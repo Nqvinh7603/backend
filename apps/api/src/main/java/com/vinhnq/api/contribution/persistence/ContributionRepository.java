@@ -9,21 +9,20 @@ import com.vinhnq.api.shared.domain.PageResult;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ContributionRepository {
 
 	/** Namespace for the per-author advisory lock key. */
 	private static final long LOCK_NAMESPACE = 0x0C0B_0000_0000_0000L;
 
 	private final ContributionJpaRepository jpa;
-
-	ContributionRepository(ContributionJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	/** Must run inside a transaction; the lock is released at commit. */
 	public long lockAndCountLast24Hours(long authorId) {

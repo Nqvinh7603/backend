@@ -2,6 +2,16 @@
 
 Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password sign-in (HttpOnly `SESSION` cookie in Postgres), progress sync, RBAC admin, contributions, mail outbox, runnable Java exercises (`coderun`: queue + grading; execution in `apps/runner` + `apps/sandbox`, design in `apps/runner/README.md`). Layout `<feature>.{web,application,domain,persistence}` (auth, credentials, mail, rbac, user, invite, settings, audit, progress, contribution, coderun) + `shared`, enforced by `ArchitectureTest`.
 
+**Code conventions:**
+- **Values are records:** DTOs, domain values and response bodies are Java records, never `@Data`/`@Value` (`lombok.config` turns those, and `@EqualsAndHashCode`, into compile errors).
+- **Lombok** only removes boilerplate around beans and entities:
+  - `@RequiredArgsConstructor` for constructor injection. Package-private beans use `access = AccessLevel.PACKAGE`, so nothing becomes more visible. A constructor with logic or annotated parameters stays hand-written.
+  - `@Slf4j` (field `log`) for loggers.
+  - `@NoArgsConstructor(access = PROTECTED)` for the constructor JPA needs.
+  - `@Getter` only where a mapper reads the entity. The entity class stays package-private.
+- **MapStruct** (`*Mapper` interfaces, Spring beans, `unmappedTargetPolicy=ERROR`) maps when there is real mapping: nested sources, renamed fields, or entity → domain. It lives in the layer that uses it: `pro.web.AdminProMapper`, `user.web.AdminUserMapper`, `idetoken.web.IdeTokenMapper`, `user.persistence.AppUserEntityMapper`. Two- or three-field bodies keep a static `of(...)`, which reads better.
+- **Annotation processors** are listed in `maven-compiler-plugin` (JDK 23+ no longer discovers them on the classpath): Lombok first, then the binding, then MapStruct.
+
 **Run locally:** Postgres on :5432 (db/user/pass `backend`), then `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… mvn spring-boot:run -Dspring-boot.run.profiles=local` (plain logs, public `/api/docs`). `mvn spring-boot:test-run` uses a throwaway Testcontainers Postgres instead.
 **Test:** `mvn verify` (needs Docker; non-default socket: set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`). **Image:** `docker build -t sob-api apps/api`.
 **Ops:** health `GET /api/actuator/health`; metrics `GET /api/actuator/prometheus` (direct from the host / docker network, or `Authorization: Bearer $METRICS_TOKEN`); OpenAPI `GET /api/docs` and `/api/docs/openapi.json` (ADMIN/OWNER). Logs are ECS JSON with `requestId` (from `X-Request-Id`, echoed back). Scheduled jobs use ShedLock, so several replicas are safe.

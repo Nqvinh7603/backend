@@ -1,9 +1,9 @@
 package com.vinhnq.api.auth.application;
 
+import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.auth.domain.SignInResult.Reason;
 import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.auth.domain.SignInResult.SignedIn;
-import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.credentials.application.CredentialService;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.Invite;
@@ -13,6 +13,8 @@ import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * on every login; invites never lower a role.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SignInService {
 
 	private final UserService users;
@@ -34,13 +37,6 @@ public class SignInService {
 	private final SettingsService settings;
 
 	private final CredentialService credentials;
-
-	SignInService(UserService users, InviteService invites, SettingsService settings, CredentialService credentials) {
-		this.users = users;
-		this.invites = invites;
-		this.settings = settings;
-		this.credentials = credentials;
-	}
 
 	/** @param inviteToken token from the invite link, or null */
 	@Transactional

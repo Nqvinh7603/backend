@@ -23,6 +23,8 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,16 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Admin: roles", description = "Roles and permissions (RBAC)")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminRoleController {
 
 	private final RoleService roles;
 
 	private final ActorProvider actors;
-
-	AdminRoleController(RoleService roles, ActorProvider actors) {
-		this.roles = roles;
-		this.actors = actors;
-	}
 
 	/** Readable by whoever needs to pick a role: role managers, role assigners, inviters. */
 	@GetMapping("/api/admin/roles")

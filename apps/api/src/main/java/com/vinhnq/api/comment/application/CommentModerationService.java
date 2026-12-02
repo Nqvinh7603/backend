@@ -22,11 +22,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Moderation queue (reported / hidden), restore, delete and comment bans; every decision is audited. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CommentModerationService {
 
 	private static final int PAGE_SIZE = 20;
@@ -36,12 +39,6 @@ public class CommentModerationService {
 	private final CommentService commentService;
 
 	private final AuditService audit;
-
-	CommentModerationService(CommentRepository comments, CommentService commentService, AuditService audit) {
-		this.comments = comments;
-		this.commentService = commentService;
-		this.audit = audit;
-	}
 
 	@Transactional(readOnly = true)
 	public CursorPage<ModerationItem> queue(Actor actor, ModerationFilter filter, Long before) {

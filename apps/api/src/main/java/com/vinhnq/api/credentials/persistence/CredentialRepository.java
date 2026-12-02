@@ -6,10 +6,13 @@ import com.vinhnq.api.shared.domain.SecretToken;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** Passwords, one-time email tokens and login attempts. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CredentialRepository {
 
 	private final CredentialJpaRepository credentials;
@@ -17,13 +20,6 @@ public class CredentialRepository {
 	private final AuthTokenJpaRepository tokens;
 
 	private final LoginAttemptJpaRepository attempts;
-
-	CredentialRepository(CredentialJpaRepository credentials, AuthTokenJpaRepository tokens,
-			LoginAttemptJpaRepository attempts) {
-		this.credentials = credentials;
-		this.tokens = tokens;
-		this.attempts = attempts;
-	}
 
 	public Optional<Credential> find(long userId) {
 		return credentials.findByUserId(userId).map(PasswordCredentialEntity::toDomain);

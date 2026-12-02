@@ -19,6 +19,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,15 +41,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Comments", description = "Comments under posts and interview questions")
 @RequestMapping("/api/comments")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CommentController {
 
 	private static final Duration GUEST_CACHE = Duration.ofSeconds(30);
 
 	private final CommentService comments;
-
-	CommentController(CommentService comments) {
-		this.comments = comments;
-	}
 
 	record ThreadItemBody(CommentBody comment, List<CommentBody> replies, int replyCount) {
 	}

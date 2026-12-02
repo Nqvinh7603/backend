@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,6 +36,7 @@ import org.springframework.stereotype.Repository;
  * the catalog sync is one batch. Every order has a matching index on {@code content_item}.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ContentRepository {
 
 	/** Shared (both-language) effective values, as the filters see them. */
@@ -44,11 +47,6 @@ public class ContentRepository {
 	private final JdbcClient jdbc;
 
 	private final NamedParameterJdbcTemplate batch;
-
-	ContentRepository(JdbcClient jdbc, NamedParameterJdbcTemplate batch) {
-		this.jdbc = jdbc;
-		this.batch = batch;
-	}
 
 	// --- state ---------------------------------------------------------------------------------------------
 

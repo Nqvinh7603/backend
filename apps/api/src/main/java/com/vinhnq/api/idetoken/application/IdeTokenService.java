@@ -9,6 +9,8 @@ import com.vinhnq.api.shared.domain.SecretToken;
 import com.vinhnq.api.shared.security.BearerTokenLookup;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,13 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
  * /api/code/** only (see shared.security.BearerTokenFilter). The secret is returned once and only its hash is kept.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class IdeTokenService implements BearerTokenLookup {
 
 	private final IdeTokenRepository tokens;
-
-	IdeTokenService(IdeTokenRepository tokens) {
-		this.tokens = tokens;
-	}
 
 	/** A new token: the full secret (shown once) and how it will be listed afterwards. */
 	public record Created(String token, IdeToken info) {

@@ -1,5 +1,7 @@
 package com.vinhnq.api.mail.application;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -9,15 +11,12 @@ import org.springframework.stereotype.Component;
  * a single poller active across replicas; SKIP LOCKED in the claim query stays as the second line of defence.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OutboxPoller {
 
 	private static final int MAX_BATCHES_PER_POLL = 10;
 
 	private final OutboxDispatcher dispatcher;
-
-	OutboxPoller(OutboxDispatcher dispatcher) {
-		this.dispatcher = dispatcher;
-	}
 
 	@Scheduled(fixedDelayString = "${app.mail.poll-interval:5s}", initialDelayString = "${app.mail.poll-interval:5s}")
 	@SchedulerLock(name = "mail-outbox-poll", lockAtMostFor = "PT2M")

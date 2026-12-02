@@ -11,11 +11,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 @Entity
 @Immutable
 @Table(name = "contribution")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class ContributionEntity {
 
 	@Id
@@ -54,9 +57,6 @@ class ContributionEntity {
 
 	@Column(name = "reviewed_at")
 	private Instant reviewedAt;
-
-	protected ContributionEntity() {
-	}
 
 	Contribution toDomain() {
 		return new Contribution(id, authorId, type, postSlug, locale, title, body, level, answer, status, reviewerId,

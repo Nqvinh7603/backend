@@ -3,11 +3,11 @@ package com.vinhnq.api.content.web;
 import com.vinhnq.api.content.application.ContentStatusService;
 import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.ContentCursor;
-import com.vinhnq.api.content.domain.ContentRules;
 import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentPage;
 import com.vinhnq.api.content.domain.ContentQuery;
 import com.vinhnq.api.content.domain.ContentRow;
+import com.vinhnq.api.content.domain.ContentRules;
 import com.vinhnq.api.content.domain.ContentSort;
 import com.vinhnq.api.content.domain.ContentType;
 import com.vinhnq.api.content.domain.Field;
@@ -28,6 +28,8 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,16 +48,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/content")
 @PreAuthorize("hasAuthority('PERM_content.manage')")
 @Tag(name = "Admin: content", description = "Publish, hide, feature or schedule posts and questions")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminContentController {
 
 	private final ContentStatusService content;
 
 	private final CurrentUser currentUser;
-
-	AdminContentController(ContentStatusService content, CurrentUser currentUser) {
-		this.content = content;
-		this.currentUser = currentUser;
-	}
 
 	/** Follow {@code next} for the following page (keyset); {@code total} counts every match. */
 	@GetMapping

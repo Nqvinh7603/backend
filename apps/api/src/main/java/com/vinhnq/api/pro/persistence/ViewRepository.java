@@ -7,18 +7,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** question_view (distinct-per-day counting, sharing signals) and pro_alert. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ViewRepository {
 
 	private final JdbcClient jdbc;
-
-	ViewRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	public boolean countedToday(long userId, LocalDate day, String question) {
 		return jdbc.sql("select exists (select 1 from question_view where user_id = :u and day = :d and question = :q)")

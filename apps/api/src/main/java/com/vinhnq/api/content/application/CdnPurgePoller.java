@@ -1,11 +1,14 @@
 package com.vinhnq.api.content.application;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Drives the purge outbox and the scheduled-publish check; ShedLock keeps one runner across API replicas. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CdnPurgePoller {
 
 	private static final int MAX_BATCHES_PER_POLL = 10;
@@ -13,11 +16,6 @@ public class CdnPurgePoller {
 	private final CdnPurgeDispatcher dispatcher;
 
 	private final ContentStatusService content;
-
-	CdnPurgePoller(CdnPurgeDispatcher dispatcher, ContentStatusService content) {
-		this.dispatcher = dispatcher;
-		this.content = content;
-	}
 
 	@Scheduled(fixedDelayString = "${app.cdn.poll-interval:5s}", initialDelayString = "${app.cdn.poll-interval:5s}")
 	@SchedulerLock(name = "cdn-purge-poll", lockAtMostFor = "PT2M")

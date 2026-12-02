@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,16 +35,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Admin: comments", description = "Reported comments and comment bans")
 @RequestMapping("/api/admin")
 @PreAuthorize("hasAuthority('PERM_comments.moderate')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminCommentController {
 
 	private final CommentModerationService moderation;
 
 	private final CurrentUser currentUser;
-
-	AdminCommentController(CommentModerationService moderation, CurrentUser currentUser) {
-		this.moderation = moderation;
-		this.currentUser = currentUser;
-	}
 
 	record ModerationAuthor(long id, String name, String email, String avatarUrl, int rank, boolean banned) {
 	}

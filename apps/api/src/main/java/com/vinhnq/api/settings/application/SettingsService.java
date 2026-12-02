@@ -4,20 +4,18 @@ import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.settings.persistence.SettingsRepository;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SettingsService {
 
 	private final SettingsRepository settings;
 
 	private final AuditService audit;
-
-	SettingsService(SettingsRepository settings, AuditService audit) {
-		this.settings = settings;
-		this.audit = audit;
-	}
 
 	@Transactional(readOnly = true)
 	public SignupMode signupMode() {

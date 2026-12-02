@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Immutable;
 
@@ -11,6 +13,7 @@ import org.hibernate.annotations.Immutable;
 @Entity(name = "CommentAuthorEntity")
 @Immutable
 @Table(name = "app_user")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class CommentAuthorEntity {
 
 	@Id
@@ -30,8 +33,4 @@ class CommentAuthorEntity {
 
 	@Formula("(select r.rank from role r where r.id = role_id)")
 	int rank;
-
-	protected CommentAuthorEntity() {
-	}
-
 }

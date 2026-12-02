@@ -5,6 +5,8 @@ import com.vinhnq.api.shared.config.AppProperties;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,16 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/newsletter")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class NewsletterController {
 
 	private final NewsletterService newsletter;
 
 	private final AppProperties app;
-
-	NewsletterController(NewsletterService newsletter, AppProperties app) {
-		this.newsletter = newsletter;
-		this.app = app;
-	}
 
 	@PostMapping("/unsubscribe")
 	@ResponseStatus(HttpStatus.NO_CONTENT)

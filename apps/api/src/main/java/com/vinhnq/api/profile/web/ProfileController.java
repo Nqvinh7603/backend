@@ -20,6 +20,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public profile and leaderboard reads are open and cacheable; the settings need a session. */
 @RestController
 @Tag(name = "Profiles", description = "Opt-in public learning profiles and the leaderboard")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProfileController {
 
 	private static final Duration PROFILE_CACHE = Duration.ofMinutes(5);
@@ -40,11 +43,6 @@ class ProfileController {
 	private final ProfileService profiles;
 
 	private final LeaderboardService leaderboard;
-
-	ProfileController(ProfileService profiles, LeaderboardService leaderboard) {
-		this.profiles = profiles;
-		this.leaderboard = leaderboard;
-	}
 
 	record SettingsBody(@Size(max = 30) String username, @NotNull Boolean isPublic) {
 

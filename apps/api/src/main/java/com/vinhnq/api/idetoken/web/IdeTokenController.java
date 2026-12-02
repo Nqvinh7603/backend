@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,20 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 /** "IDE tokens" on /me/ide: a signed-in member (session + CSRF, never a bearer token) manages their plugin tokens. */
 @RestController
 @RequestMapping("/api/me/ide-tokens")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class IdeTokenController {
 
 	private final IdeTokenService tokens;
 
-	IdeTokenController(IdeTokenService tokens) {
-		this.tokens = tokens;
-	}
+	private final IdeTokenMapper mapper;
 
 	record TokenBody(long id, String name, String prefix, Instant createdAt, Instant expiresAt, Instant lastUsedAt) {
-
-		static TokenBody of(IdeToken t) {
-			return new TokenBody(t.id(), t.name(), t.prefix(), t.createdAt(), t.expiresAt(), t.lastUsedAt());
-		}
-
 	}
 
 	/** {@code token} is the only time the secret is ever sent. */
@@ -51,7 +47,7 @@ class IdeTokenController {
 	ResponseEntity<List<TokenBody>> list(@AuthenticationPrincipal SessionUser principal) {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
-			.body(tokens.list(principal.id()).stream().map(TokenBody::of).toList());
+			.body(tokens.list(principal.id()).stream().map(mapper::body).toList());
 	}
 
 	@PostMapping
@@ -59,7 +55,7 @@ class IdeTokenController {
 		IdeTokenService.Created created = tokens.create(principal.id(), body.name());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.cacheControl(CacheControl.noStore())
-			.body(new CreatedBody(created.token(), TokenBody.of(created.info())));
+			.body(new CreatedBody(created.token(), mapper.body(created.info())));
 	}
 
 	@DeleteMapping("/{id}")

@@ -16,21 +16,19 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProfileRepository {
 
 	private final ProfileJpaRepository jpa;
 
 	private final JsonMapper json;
-
-	ProfileRepository(ProfileJpaRepository jpa, JsonMapper json) {
-		this.jpa = jpa;
-		this.json = json;
-	}
 
 	public ProfileSettings settings(long userId) {
 		Object[] row = jpa.settings(userId).getFirst();

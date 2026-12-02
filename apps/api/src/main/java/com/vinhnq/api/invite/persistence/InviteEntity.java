@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -16,6 +18,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Immutable
 @Table(name = "invite")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class InviteEntity {
 
 	@Id
@@ -62,9 +65,6 @@ class InviteEntity {
 
 	@Column(name = "pro_days")
 	private Integer proDays;
-
-	protected InviteEntity() {
-	}
 
 	Invite toDomain() {
 		RoleSummary role = roleId == null ? null : new RoleSummary(roleId, roleKey, roleName, roleRank);

@@ -5,12 +5,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 /** Anchor entity for the native queries in {@link ProfileJpaRepository}; rows are read and written with SQL. */
 @Entity
 @Immutable
 @Table(name = "profile_stats")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class ProfileStatsEntity {
 
 	@Id
@@ -22,8 +25,4 @@ class ProfileStatsEntity {
 
 	@Column(name = "computed_at")
 	Instant computedAt;
-
-	protected ProfileStatsEntity() {
-	}
-
 }

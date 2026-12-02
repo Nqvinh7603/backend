@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
@@ -20,6 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * is a 401 straight away (no fallback to a cookie). The context lives for this request only (nothing is saved to a
  * session); AccountStatusFilter then loads role/permissions and drops disabled accounts as for a session.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class BearerTokenFilter extends OncePerRequestFilter {
 
 	static final String SCOPE = "/api/code/";
@@ -29,11 +32,6 @@ final class BearerTokenFilter extends OncePerRequestFilter {
 	private final BearerTokenLookup tokens;
 
 	private final ProblemWriter problems;
-
-	BearerTokenFilter(BearerTokenLookup tokens, ProblemWriter problems) {
-		this.tokens = tokens;
-		this.problems = problems;
-	}
 
 	/** The request carries a bearer token on the one path that accepts it (also used to skip CSRF there). */
 	static boolean isBearerRequest(HttpServletRequest request) {

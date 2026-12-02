@@ -3,6 +3,8 @@ package com.vinhnq.api.pro.application;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.shared.security.SessionUser;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -10,13 +12,10 @@ import org.springframework.stereotype.Component;
  * user is Pro or staff with a bypass permission.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProAccess {
 
 	private final EntitlementService entitlements;
-
-	ProAccess(EntitlementService entitlements) {
-		this.entitlements = entitlements;
-	}
 
 	public ProStatus requirePro(SessionUser principal) {
 		if (principal == null) {

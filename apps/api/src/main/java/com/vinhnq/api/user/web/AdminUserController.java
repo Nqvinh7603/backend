@@ -16,6 +16,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,16 +33,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Tag(name = "Admin: users", description = "User management")
 @RequestMapping("/api/admin/users")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminUserController {
 
 	private final UserAdminService admin;
 
 	private final CurrentUser currentUser;
 
-	AdminUserController(UserAdminService admin, CurrentUser currentUser) {
-		this.admin = admin;
-		this.currentUser = currentUser;
-	}
+	private final AdminUserMapper mapper;
 
 	/** {@code role} filters by role key. */
 	@GetMapping
@@ -50,7 +50,7 @@ class AdminUserController {
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 		String roleKey = role == null || role.isBlank() ? null : role.strip().toUpperCase(Locale.ROOT);
-		return admin.search(new UserSearch(query, roleKey, status, page, size)).map(AdminUserResponse::from);
+		return admin.search(new UserSearch(query, roleKey, status, page, size)).map(mapper::response);
 	}
 
 	/** Role changes need roles.assign, status changes users.manage (checked per field in the service). */
@@ -66,7 +66,7 @@ class AdminUserController {
 		if (change.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "role, roleId or status is required");
 		}
-		return AdminUserResponse.from(admin.change(currentUser.actor(principal), id, change));
+		return mapper.response(admin.change(currentUser.actor(principal), id, change));
 	}
 
 	/** @param role a role key; {@code roleId} wins when both are given */
@@ -76,11 +76,6 @@ class AdminUserController {
 	/** {@code role} stays the role key (as before RBAC); name and rank are alongside. */
 	record AdminUserResponse(long id, String email, String name, String avatarUrl, String role, long roleId,
 			String roleName, int roleRank, UserStatus status, Instant createdAt, Instant lastLoginAt) {
-
-		static AdminUserResponse from(AppUser u) {
-			return new AdminUserResponse(u.id(), u.email(), u.name(), u.avatarUrl(), u.role().key(), u.role().id(),
-					u.role().name(), u.role().rank(), u.status(), u.createdAt(), u.lastLoginAt());
-		}
 
 	}
 

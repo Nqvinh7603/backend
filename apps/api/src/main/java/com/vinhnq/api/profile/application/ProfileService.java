@@ -9,6 +9,8 @@ import com.vinhnq.api.profile.domain.Username;
 import com.vinhnq.api.profile.persistence.ProfileRepository;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,16 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
  * (the streak depends on today's date). Private or unknown profiles are indistinguishable (404).
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProfileService {
 
 	private final ProfileRepository profiles;
 
 	private final StatsCache cache;
-
-	ProfileService(ProfileRepository profiles, StatsCache cache) {
-		this.profiles = profiles;
-		this.cache = cache;
-	}
 
 	@Transactional(readOnly = true)
 	public ProfileSettings settings(long userId) {

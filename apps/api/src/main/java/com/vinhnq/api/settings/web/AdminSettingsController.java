@@ -7,6 +7,8 @@ import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,16 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Admin: settings", description = "Site settings")
 @RequestMapping("/api/admin/settings")
 @PreAuthorize("hasAuthority('PERM_settings.manage')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminSettingsController {
 
 	private final SettingsService settings;
 
 	private final CurrentUser currentUser;
-
-	AdminSettingsController(SettingsService settings, CurrentUser currentUser) {
-		this.settings = settings;
-		this.currentUser = currentUser;
-	}
 
 	@GetMapping
 	SettingsBody get() {

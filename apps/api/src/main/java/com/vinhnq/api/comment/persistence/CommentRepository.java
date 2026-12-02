@@ -18,21 +18,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 
 /** Persistence port of the comment feature; every method issues a fixed number of statements (no N+1). */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CommentRepository {
 
 	/** Namespace for the per-author advisory lock key (contributions use 0x0C0B...). */
 	private static final long LOCK_NAMESPACE = 0x0C0C_0000_0000_0000L;
 
 	private final CommentJpaRepository jpa;
-
-	CommentRepository(CommentJpaRepository jpa) {
-		this.jpa = jpa;
-	}
 
 	public Optional<Comment> findById(long id) {
 		return jpa.findWithAuthor(id).stream().findFirst().map(CommentRepository::toComment);

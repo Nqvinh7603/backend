@@ -20,11 +20,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Reader feedback and suggested interview questions, reviewed by EDITOR+. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ContributionService {
 
 	private final ContributionRepository contributions;
@@ -32,12 +35,6 @@ public class ContributionService {
 	private final UserService users;
 
 	private final AuditService audit;
-
-	ContributionService(ContributionRepository contributions, UserService users, AuditService audit) {
-		this.contributions = contributions;
-		this.users = users;
-		this.audit = audit;
-	}
 
 	@Transactional
 	public Contribution submit(long authorId, NewContribution contribution) {
