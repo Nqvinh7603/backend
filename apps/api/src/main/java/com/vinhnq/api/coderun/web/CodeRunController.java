@@ -116,6 +116,18 @@ class CodeRunController {
 
 	}
 
+	/** Who the caller is, for the IDE plugins after sign-in (works with a session or a plugin token). */
+	record SessionBody(String name, boolean pro) {
+	}
+
+	@GetMapping("/session")
+	ResponseEntity<SessionBody> session(@AuthenticationPrincipal SessionUser principal) {
+		var user = currentUser.of(principal);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(new SessionBody(user.name() == null ? user.email() : user.name(), pro.isPro(user.id())));
+	}
+
 	/** The whole catalog with this member's status, from one progress query. */
 	@GetMapping("/exercises")
 	ResponseEntity<List<ExerciseSummary>> list(@AuthenticationPrincipal SessionUser principal,

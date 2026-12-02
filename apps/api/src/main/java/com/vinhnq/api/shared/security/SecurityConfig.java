@@ -66,7 +66,7 @@ class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
-			AccountLookup accounts, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
+			AccountLookup accounts, BearerTokenLookup bearerTokens, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
 			ObservabilityProperties observability, InternalProperties internal) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
@@ -86,7 +86,10 @@ class SecurityConfig {
 			.anyRequest()
 			.authenticated())
 			.cors(Customizer.withDefaults())
-			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS).ignoringRequestMatchers(INTERNAL_PATHS))
+			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS).ignoringRequestMatchers(INTERNAL_PATHS)
+				// IDE plugins: a bearer header is not sent by browsers on their own, so it cannot be forged cross-site.
+				.ignoringRequestMatchers(BearerTokenFilter::isBearerRequest))
+			.addFilterBefore(new BearerTokenFilter(bearerTokens, problems), CsrfFilter.class)
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
 			.headers(h -> securityHeaders(h, app))
