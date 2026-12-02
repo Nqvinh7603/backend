@@ -14,6 +14,8 @@
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 
+const landings = [];
+
 const MOCK_PLANS = [
   { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
   { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
@@ -105,6 +107,18 @@ const server = http.createServer(async (request, response) => {
     }
     views.push({ session, ...body });
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ allowed: true, count: views.length, limit: 60 }));
+    return;
+  }
+  // Đếm lượt vào theo nguồn (proxy gọi kèm X-Content-Token); GET /__mock/landings để kiểm.
+  if (url.pathname === "/api/internal/landings" && request.method === "POST") {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    landings.push(JSON.parse(body || "{}").source);
+    response.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/__mock/landings") {
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(landings));
     return;
   }
   // Bảng giá công khai (/pro): không cần phiên.

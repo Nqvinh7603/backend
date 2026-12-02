@@ -389,6 +389,7 @@ async function main() {
   // 11. Bí kíp Pro (chạy trước phần 10: phần 10 kết thúc bằng quét file đồng bộ).
   if (mock || args["pro-session"]) await checkProContent(publicBodies.join("\n"));
   if (mock) await checkViewAs();
+  if (mock) await checkSources();
   else warnings.push("no --mock / --pro-session: Pro content checks skipped");
 
   // 10. Test ẩn của bài tập code: không một dòng đặc trưng nào nằm trong bản build, file tĩnh hay JSON công khai.
@@ -619,6 +620,34 @@ async function checkViewAs() {
   const after = (await (await fetch(new URL("/__mock/views", mock))).json()).length;
   expect(after === before, "view-as: admin viewing as Pro must not record a view or spend a daily limit");
   console.log("view-as: escalation attempts, member, guest and Pro previews checked");
+}
+
+// 13. Nguồn người dùng (features/acquisition/source.ts): trình duyệt mới (người thật, chưa đăng nhập) nhận cookie sr_src
+// đúng nguồn và được đếm một lượt; đã có cookie, đã đăng nhập, bot, prefetch hay lượt từ chính site thì không.
+async function checkSources() {
+  let ipSeq = 0;
+  const browser = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131 Safari/537.36", "sec-fetch-dest": "document", accept: "text/html" };
+  const request = (url, headers = {}) => requestRaw(url, { headers: { "cf-connecting-ip": `198.21.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...browser, ...headers }, follow: 0 });
+  const landings = async () => (await (await fetch(new URL("/__mock/landings", mock))).json()).length;
+  const cookieOf = (res) => [].concat(res.headers["set-cookie"] ?? []).find((value) => value.startsWith("sr_src=")) ?? null;
+  const before = await landings();
+  const fresh = await request("/?ref=Threads");
+  expect(/^sr_src=threads;/.test(cookieOf(fresh) ?? "") && /HttpOnly/i.test(cookieOf(fresh)), `sources: a new browser on /?ref=Threads should get sr_src=threads (HttpOnly), got ${cookieOf(fresh)}`);
+  const google = await request("/interview/", { referer: "https://www.google.com.vn/" });
+  expect(/^sr_src=google;/.test(cookieOf(google) ?? ""), `sources: a visit from Google should be sr_src=google, got ${cookieOf(google)}`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect((await landings()) - before === 2, `sources: two new browsers should be two landings, got ${(await landings()) - before}`);
+  const cases = {
+    "already has the cookie": await request("/", { cookie: "sr_src=fb" }),
+    "signed in": await request("/", { cookie: "SESSION=valid-check-gate" }),
+    bot: await request("/", { "user-agent": "facebookexternalhit/1.1" }),
+    prefetch: await request("/", { "sec-purpose": "prefetch" }),
+    "internal navigation": await request("/posts/", { referer: `${base}/` , host: new URL(base).host }),
+  };
+  for (const [name, res] of Object.entries(cases)) expect(!cookieOf(res), `sources: no sr_src cookie expected when ${name}, got ${cookieOf(res)}`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect((await landings()) - before === 2, "sources: those visits must not be counted as landings");
+  console.log("sources: cookie + landing on new browsers only");
 }
 
 function sampleByAccess() {

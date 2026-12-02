@@ -1,0 +1,39 @@
+package com.vinhnq.api.acquisition.application;
+
+import com.vinhnq.api.acquisition.domain.Source;
+import com.vinhnq.api.acquisition.domain.SourceStats;
+import com.vinhnq.api.acquisition.persistence.AcquisitionRepository;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Landing counts from the web proxy, first-source attribution of new members, and the admin report. */
+@Service
+@RequiredArgsConstructor
+public class AcquisitionService {
+
+	/** Report periods the admin page offers. */
+	public static final List<Integer> PERIODS = List.of(1, 7, 30, 90);
+
+	private final AcquisitionRepository repository;
+
+	@Transactional
+	public void countLanding(String source) {
+		if (Source.isValid(source)) {
+			repository.countLanding(source);
+		}
+	}
+
+	/** Malformed cookie values are ignored. @return true when the source was stored for this member. */
+	@Transactional
+	public boolean attribute(long userId, String source) {
+		return Source.isValid(source) && repository.attribute(userId, source);
+	}
+
+	@Transactional(readOnly = true)
+	public List<SourceStats> stats(int days) {
+		return repository.stats(PERIODS.contains(days) ? days : 30);
+	}
+
+}

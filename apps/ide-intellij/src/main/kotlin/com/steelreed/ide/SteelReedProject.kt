@@ -31,8 +31,6 @@ import com.steelreed.ide.api.ExerciseDetail
 import com.steelreed.ide.api.RunMode
 import com.steelreed.ide.api.RunResponse
 import com.steelreed.ide.api.SteelReedApi
-import com.steelreed.ide.local.Jdk
-import com.steelreed.ide.local.LocalRunner
 import com.steelreed.ide.render.Html
 import com.steelreed.ide.session.SteelReedSession
 import com.steelreed.ide.settings.SteelReedSettings
@@ -120,13 +118,6 @@ class SteelReedProject(private val project: Project) {
         clearHighlights(document)
         resultView.show(Html.page(HtmlView.palette(), "<p class='muted'>${Html.escape(message(if (mode == RunMode.RUN) "task.running" else "task.submitting"))}</p>"))
         selectTab(TAB_RESULTS)
-        // Run examples on the member's JDK (owner, 02/12/2026); Submit always goes to the server (hidden tests, "solved").
-        if (mode == RunMode.RUN && SteelReedSettings.get().runsLocally) runLocally(slug, document, source) else runOnServer(slug, mode, document, source)
-    }
-
-    /** Sandbox on the server: queue, poll, grade. Pro exercises need Pro here (403 pro_required). */
-    private fun runOnServer(slug: String, mode: RunMode, document: Document, source: String) {
-        running = true
         val title = message(if (mode == RunMode.RUN) "task.running" else "task.submitting")
         object : Task.Backgroundable(project, title, true) {
             var result: RunResponse? = null
@@ -161,76 +152,6 @@ class SteelReedProject(private val project: Project) {
             }
         }.queue()
     }
-
-    /**
-     * Examples on the member's JDK: no queue, no server load, also for Pro exercises (reading them is open; submitting
-     * still needs Pro). Without a JDK 21+ it falls back to the server run, once telling the member why.
-     */
-    private fun runLocally(slug: String, document: Document, source: String) {
-        object : Task.Backgroundable(project, message("task.runningLocal"), true) {
-            var response: RunResponse? = null
-            var jdk: Jdk? = null
-            var fallback = false
-
-            override fun run(indicator: ProgressIndicator) {
-                val settings = SteelReedSettings.get()
-                val found = Jdk.locate(settings.state.jdkPath, projectSdk(), System.getenv("JAVA_HOME"), System.getenv("PATH"))
-                if (found == null || found.major < Jdk.MIN_MAJOR) {
-                    if (!fallbackNotified) {
-                        fallbackNotified = true
-                        val text = if (found == null) message("local.noJdk", Jdk.MIN_MAJOR) else message("local.jdkTooOld", found.major, Jdk.MIN_MAJOR)
-                        notify(text, NotificationType.INFORMATION, message("action.settings") to {
-                            com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, com.steelreed.ide.settings.SteelReedConfigurable::class.java)
-                        })
-                    }
-                    fallback = true
-                    return
-                }
-                jdk = found
-                // Examples and limits come from the API (signed in), cached once the exercise was opened.
-                val detail = details[slug]
-                    ?: apiOrAskSignIn()?.exercise(slug, settings.contentLocale)?.also { details[slug] = it }
-                    ?: return
-                indicator.text = message("task.runningLocalJdk", found.major)
-                val graded = LocalRunner.run(found, source, detail.examples.orEmpty(), detail.timeLimitMs, detail.memoryMb) { indicator.isCanceled }
-                response = RunResponse(exercise = slug, mode = RunMode.RUN, status = "DONE", result = graded)
-            }
-
-            override fun onSuccess() {
-                if (fallback) {
-                    runOnServer(slug, RunMode.RUN, document, source)
-                    return
-                }
-                val r = response ?: return
-                val major = jdk?.major ?: Jdk.SERVER_MAJOR
-                val hint = if (r.result?.compiled == false && major < Jdk.SERVER_MAJOR) message("local.olderJdkHint", major, Jdk.SERVER_MAJOR) else null
-                resultView.show(Html.result(HtmlView.palette(), r, messages, badge = message("local.badge", major), hint = hint))
-                selectTab(TAB_RESULTS)
-                highlight(document, r)
-            }
-
-            override fun onThrowable(error: Throwable) {
-                resultView.show(Html.page(HtmlView.palette(), ""))
-                handleError(error)
-            }
-
-            override fun onFinished() {
-                if (!fallback) running = false
-            }
-        }.queue()
-    }
-
-    /** The project SDK as (home, version string) when it is a Java SDK; read on any thread. */
-    private fun projectSdk(): Pair<String, String?>? = ApplicationManager.getApplication().runReadAction(
-        com.intellij.openapi.util.Computable<Pair<String, String?>?> {
-            val sdk = com.intellij.openapi.roots.ProjectRootManager.getInstance(project).projectSdk
-            val home = sdk?.homePath
-            if (sdk == null || home == null || sdk.sdkType.name != "JavaSDK") null else home to sdk.versionString
-        },
-    )
-
-    @Volatile
-    private var fallbackNotified = false
 
     private fun highlight(document: Document, run: RunResponse) {
         val diagnostics = run.result?.diagnostics.orEmpty().filter { it.line in 1..document.lineCount }

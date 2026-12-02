@@ -55,17 +55,6 @@ kotlin {
 
 intellijPlatform {
     pluginConfiguration {
-        changeNotes = """
-            <h3>0.2.0</h3>
-            <ul>
-              <li>Run examples on your own JDK (21+): instant results, no queue. Submit is still graded on the SteelReed server.</li>
-              <li>Pro exercises can be run locally by every member; submitting them needs Pro.</li>
-              <li>Settings &gt; Tools &gt; SteelReed: choose where Run examples runs and which JDK to use.</li>
-              <li>Chạy ví dụ ngay trên JDK của bạn (21+), không phải chờ hàng đợi. Nộp bài vẫn chấm trên server.</li>
-            </ul>
-            <h3>0.1.0</h3>
-            <ul><li>First release: exercises, statements, run and submit, results in the IDE.</li></ul>
-        """.trimIndent()
         ideaVersion {
             sinceBuild = providers.gradleProperty("pluginSinceBuild")
             untilBuild = provider { null }

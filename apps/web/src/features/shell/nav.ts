@@ -1,4 +1,5 @@
 import {
+  ChartNoAxesColumn,
   BadgeCheck,
   Bookmark,
   Code2,
@@ -58,6 +59,7 @@ const ADMIN_ICONS: Record<AdminPageKey, LucideIcon> = {
   users: Users,
   roles: KeyRound,
   invites: MailPlus,
+  sources: ChartNoAxesColumn,
   proOrders: ReceiptText,
   proRequests: Inbox,
   proMembers: BadgeCheck,

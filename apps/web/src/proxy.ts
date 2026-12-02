@@ -7,6 +7,7 @@ import { createSessionChecker } from "@/features/access/server/session-check";
 import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
 import { createViewRecorder } from "@/features/access/server/view-record";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
+import { isHumanNavigation, resolveSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
 import { sourceItems } from "@/features/content/server/source";
 import { createContentWatcher } from "@/features/content/server/watch";
@@ -46,6 +47,44 @@ const GUEST_PREVIEW_HEADERS = { "Cache-Control": "private, no-store" };
 // URL giữ như site cũ: tiếng Việt ở gốc (/posts/x), tiếng Anh dưới /en (/en/posts/x).
 // Route thật nằm dưới app/[lang], nên đường dẫn không có /en được viết lại ngầm sang /vi.
 export async function proxy(request: NextRequest) {
+  return withSource(request, await route(request));
+}
+
+// Nguồn người dùng (features/acquisition/source.ts): lần đầu một trình duyệt mở một trang (người thật, chưa đăng nhập,
+// chưa có cookie) thì ghi nguồn vào cookie sr_src 30 ngày và đếm một lượt vào ở API. API gán nguồn đó cho tài khoản khi
+// người này đăng ký rồi đăng nhập lần đầu. Không bao giờ làm hỏng response: lỗi ở đây chỉ bỏ qua.
+function withSource(request: NextRequest, response: Response): Response {
+  try {
+    const { pathname } = request.nextUrl;
+    if (request.method !== "GET" || response.status >= 400 || pathname.startsWith("/_next/") || pathname.startsWith("/internal/") || hasFileSuffix(pathname)) return response;
+    if (request.cookies.has(SOURCE_COOKIE) || request.cookies.has(SESSION_COOKIE) || !isHumanNavigation(request.headers)) return response;
+    const selfHosts = [(request.headers.get("host") ?? "").replace(/:\d+$/, ""), request.nextUrl.hostname, "steelreed.com", "backend.vinhnq.com"].filter(Boolean);
+    const source = resolveSource(request.nextUrl.searchParams.get("ref"), request.headers.get("referer"), selfHosts);
+    if (!source) return response;
+    const secure = request.headers.get("x-forwarded-proto") === "https" || request.nextUrl.protocol === "https:";
+    response.headers.append("Set-Cookie", `${SOURCE_COOKIE}=${source}; Path=/; Max-Age=${SOURCE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
+    void countLanding(source);
+  } catch {
+    // Response bất biến (hiếm) hay header lạ: bỏ qua, không ảnh hưởng trang.
+  }
+  return response;
+}
+
+async function countLanding(source: string) {
+  try {
+    await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/landings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
+      body: JSON.stringify({ source }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(1_500),
+    });
+  } catch {
+    // Đếm là phụ: API chậm hay lỗi thì mất một lượt đếm, trang vẫn trả bình thường.
+  }
+}
+
+async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
   const isEnglish = pathname === "/en" || pathname.startsWith("/en/");
   const locale = isEnglish ? "en" : "vi";

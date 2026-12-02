@@ -13,6 +13,10 @@ include::module-audit.adoc[]
 plantuml::module-shared.puml[,,format=svg]
 include::module-shared.adoc[]
 
+== Acquisition
+plantuml::module-acquisition.puml[,,format=svg]
+include::module-acquisition.adoc[]
+
 == Idetoken
 plantuml::module-idetoken.puml[,,format=svg]
 include::module-idetoken.adoc[]

@@ -8,7 +8,7 @@ const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: 
 
 describe("visibleSections", () => {
   it("Given an owner, Then every section in menu order", () => {
-    expect(visibleSections(owner)).toEqual(["users", "roles", "invites", "proOrders", "proRequests", "proMembers", "proPlans", "content", "comments", "contributions", "newsletter", "alerts", "audit", "settings"]);
+    expect(visibleSections(owner)).toEqual(["users", "roles", "invites", "sources", "proOrders", "proRequests", "proMembers", "proPlans", "content", "comments", "contributions", "newsletter", "alerts", "audit", "settings"]);
   });
   it("Given only contributions.review, Then only Contributions", () => {
     expect(visibleSections({ id: 3, permissions: ["contributions.review"] })).toEqual(["contributions"]);

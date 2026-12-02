@@ -19,6 +19,7 @@ export const ADMIN_SECTIONS = [
   { key: "users", path: "/admin/users/", group: "people", permissions: ["users.read"] },
   { key: "roles", path: "/admin/roles/", group: "people", permissions: ["roles.manage", "roles.assign"] },
   { key: "invites", path: "/admin/invites/", group: "people", permissions: ["invites.manage"] },
+  { key: "sources", path: "/admin/sources/", group: "people", permissions: ["users.read"] },
   { key: "proOrders", path: "/admin/pro/orders/", group: "pro", permissions: ["members.approve"], badge: "paymentsClaimed", filter: { status: "PAID_CLAIMED" } },
   { key: "proRequests", path: "/admin/pro/requests/", group: "pro", permissions: ["members.approve"], badge: "proRequestsPending", filter: { status: "PENDING" } },
   { key: "proMembers", path: "/admin/pro/members/", group: "pro", permissions: ["members.approve"] },
