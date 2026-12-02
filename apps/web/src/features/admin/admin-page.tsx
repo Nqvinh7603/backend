@@ -19,6 +19,7 @@ import { NewsletterPanel } from "./newsletter-panel";
 import { MembersSection, OrdersSection, PlansSection, RequestsSection } from "./pro-panel";
 import { has } from "./rbac";
 import { RolesPanel } from "./roles-panel";
+import { SourcesPanel } from "./sources-panel";
 import { canOpen, pageHref, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
 import { useResource } from "./use-resource";
@@ -82,6 +83,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <NewsletterPanel locale={locale} posts={newsletterPosts} />;
     case "alerts":
       return <AlertsPanel locale={locale} actor={user} />;
+    case "sources":
+      return <SourcesPanel locale={locale} />;
     case "audit":
       return <AuditPanel locale={locale} />;
     case "settings":

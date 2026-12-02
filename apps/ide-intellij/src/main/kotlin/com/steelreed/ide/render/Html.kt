@@ -108,11 +108,8 @@ object Html {
         markdown(source).trim().removePrefix("<p>").removeSuffix("</p>")
 
     /** Results of one run or submission; diagnostic lines link to `line:N` (the panel jumps to the line). */
-    fun result(p: Palette, run: RunResponse, m: Messages, badge: String? = null, hint: String? = null): String {
+    fun result(p: Palette, run: RunResponse, m: Messages): String {
         val b = StringBuilder()
-        // Local runs (LocalRunner): "ran on your machine · JDK n · not a submission"; memory is not measured there.
-        val isLocal = badge != null
-        badge?.let { b.append("<p class='muted'>").append(escape(it)).append("</p>") }
         val isSubmit = run.mode == RunMode.SUBMIT
         val r = run.result
         when {
@@ -121,7 +118,6 @@ object Html {
             }
             !r.compiled -> {
                 b.append("<p class='bad'>").append(escape(m("result.compileError", emptyArray()))).append("</p>")
-                hint?.let { b.append("<p class='muted'>").append(escape(it)).append("</p>") }
                 appendDiagnostics(b, r.diagnostics.orEmpty().map { it.line to (it.message ?: "") }, m)
                 r.compileOutput?.takeIf { it.isNotBlank() }?.let { b.append("<pre>").append(escape(it)).append("</pre>") }
             }
@@ -143,7 +139,7 @@ object Html {
                     b.append("<tr><td>").append(escape(name)).append("</td>")
                         .append("<td class='").append(css).append("'>").append(escape(verdict(t.verdict, m))).append("</td>")
                         .append("<td>").append(t.timeMs).append(" ms</td>")
-                        .append("<td>").append(if (isLocal) "—" else "${t.memoryKb / 1024} MB").append("</td></tr>")
+                        .append("<td>").append(t.memoryKb / 1024).append(" MB</td></tr>")
                 }
                 b.append("</table>")
                 r.tests.orEmpty().filter { !it.hidden && it.verdict != "PASSED" && it.verdict != "NOT_RUN" }.forEach { appendTestDetail(b, it, m) }

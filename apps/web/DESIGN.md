@@ -176,3 +176,7 @@ Mọi ô tìm, bộ lọc, tab, phân trang, form, nút đi qua `docs/polish-che
 ## Plugin IntelliJ / VS Code (/me/ide)
 
 02/12/2026, chủ dự án: tích hợp IDE cho phần Bài tập code; đã chọn token cá nhân, làm cả hai plugin, chạy/nộp theo luật như web (bài pro cần Pro). Trang `/me/ide` (cần đăng nhập, có trong menu tài khoản): tạo token (tên, hiện bí mật một lần, nút chép), danh sách token đang dùng (prefix, ngày tạo, dùng lần cuối, hết hạn), thu hồi có bước xác nhận. Token: `sr_` + 43 ký tự, API chỉ giữ SHA-256, 90 ngày, tối đa 5, chỉ nhận ở `/api/code/**` (`Authorization: Bearer`, không cần CSRF ở đó; nơi khác bỏ qua header). `GET /api/code/session` → `{name, pro}` cho plugin. Plugin ở `apps/ide-vscode`, `apps/ide-intellij`.
+
+## Nguồn người dùng (/admin/sources)
+
+02/12/2026, chủ dự án: "mục đích chính là tăng user cho web". Proxy (`withSource` trong proxy.ts, `features/acquisition/source.ts`): trình duyệt mới (người thật, chưa đăng nhập, chưa có cookie, không phải bot/prefetch) nhận cookie `sr_src` 30 ngày = `?ref=` (ưu tiên) hoặc nguồn đoán từ Referer (google, threads, fb, unikorn, vscode, chatgpt…; site lạ = host; không có = direct; từ chính site = bỏ qua) và được đếm một lượt (POST /api/internal/landings). API (module `acquisition`): lượt đăng nhập đầu của tài khoản tạo trong 24 giờ thì lưu nguồn vào `signup_source`, rồi đổi cookie thành `-`. Trang admin "Nguồn người dùng" (users.read): lượt vào mới, đăng ký, tỉ lệ, mua Pro theo 1/7/30/90 ngày, kèm các link có `?ref=` để chép.

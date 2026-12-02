@@ -9,8 +9,8 @@ const visibleLabels = (permissions: string[]) => admin.items.filter((item) => ca
 describe("admin group of the main sidebar", () => {
   it("Given an owner, Then Overview then every admin section, in the admin area's order and sub-groups", () => {
     const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage"];
-    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Vai trò", "Lời mời", "Đơn thanh toán", "Yêu cầu Pro", "Thành viên Pro", "Gói & ưu đãi", "Bài viết & câu hỏi", "Bình luận", "Đóng góp", "Bản tin", "Cảnh báo", "Nhật ký", "Cài đặt"]);
-    expect(admin.items.map((item) => item.section)).toEqual([undefined, "Người dùng", "Người dùng", "Người dùng", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Nội dung", "Nội dung", "Nội dung", undefined, "Hệ thống", "Hệ thống", "Hệ thống"]);
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Vai trò", "Lời mời", "Nguồn người dùng", "Đơn thanh toán", "Yêu cầu Pro", "Thành viên Pro", "Gói & ưu đãi", "Bài viết & câu hỏi", "Bình luận", "Đóng góp", "Bản tin", "Cảnh báo", "Nhật ký", "Cài đặt"]);
+    expect(admin.items.map((item) => item.section)).toEqual([undefined, "Người dùng", "Người dùng", "Người dùng", "Người dùng", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Nội dung", "Nội dung", "Nội dung", undefined, "Hệ thống", "Hệ thống", "Hệ thống"]);
   });
 
   it("Given only comments.moderate, Then Overview and Comments only", () => {

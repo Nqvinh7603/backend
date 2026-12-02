@@ -30,19 +30,6 @@ class HtmlTest {
     }
 
     @Test
-    fun `given a local run then the badge says so, memory is not shown and an older JDK gets the hint`() {
-        val ok = Html.result(palette, run(RunMode.RUN, GradedRun(compiled = true, tests = listOf(GradedTest(0, false, "PASSED", 30, 0)), passed = 1, total = 1)), vi,
-            badge = SteelReedBundle.format("vi", "local.badge", 25))
-        assertTrue(ok.contains("Chạy trên máy bạn · JDK 25 · không tính lượt nộp"))
-        assertTrue(ok.contains("—"))
-        assertFalse(ok.contains("0 MB"))
-
-        val failed = Html.result(palette, run(RunMode.RUN, GradedRun(compiled = false, diagnostics = listOf(Diagnostic(3, "error", "x")))), en,
-            badge = "local", hint = SteelReedBundle.format("en", "local.olderJdkHint", 21, 25))
-        assertTrue(failed.contains("the server grades with Java 25"))
-    }
-
-    @Test
     fun `given an accepted submission then the headline is Accepted`() {
         val html = Html.result(palette, run(RunMode.SUBMIT, GradedRun(compiled = true, tests = listOf(GradedTest(0, true, "PASSED")), passed = 1, total = 1, accepted = true)), vi)
 
