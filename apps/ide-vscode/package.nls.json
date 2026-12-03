@@ -11,5 +11,13 @@
   "view.exercises": "Exercises",
   "welcome.signedOut": "Sign in with a personal token to see the exercises.\n[Sign in](command:steelreed.signIn)\nCreate a token on [steelreed.com/me/ide](https://steelreed.com/me/ide/). It only works for code exercises and you can revoke it any time.",
   "config.baseUrl": "SteelReed server address.",
-  "config.workspaceFolder": "Folder where exercise files are created (one sub-folder per exercise)."
+  "config.workspaceFolder": "Folder where exercise files are created (one sub-folder per exercise).",
+  "config.runLocation": "Where Run (examples) executes. Submit always grades on the server.",
+  "config.runLocation.local": "On this machine with your JDK (falls back to the server when no JDK 21+ is found).",
+  "config.runLocation.server": "On the SteelReed server.",
+  "config.javaHome": "JDK folder for running locally (empty: JAVA_HOME, then javac on PATH).",
+  "config.language": "Language of the exercises and of the extension's messages and panels. Command names and these settings follow VS Code's display language.",
+  "config.language.auto": "Follow VS Code's display language.",
+  "config.language.vi": "Vietnamese (Tiếng Việt).",
+  "config.language.en": "English."
 }

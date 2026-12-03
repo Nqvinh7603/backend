@@ -2,7 +2,7 @@
   "name": "steelreed",
   "displayName": "SteelReed – Java Interview Practice",
   "description": "%description%",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "publisher": "steelreed",
   "license": "UNLICENSED",
   "private": true,
@@ -34,23 +34,88 @@
   ],
   "contributes": {
     "commands": [
-      { "command": "steelreed.signIn", "title": "%cmd.signIn%", "category": "SteelReed", "icon": "$(sign-in)" },
-      { "command": "steelreed.signOut", "title": "%cmd.signOut%", "category": "SteelReed", "icon": "$(sign-out)" },
-      { "command": "steelreed.refresh", "title": "%cmd.refresh%", "category": "SteelReed", "icon": "$(refresh)" },
-      { "command": "steelreed.openExercise", "title": "%cmd.openExercise%", "category": "SteelReed", "icon": "$(go-to-file)" },
-      { "command": "steelreed.run", "title": "%cmd.run%", "category": "SteelReed", "icon": "$(play)" },
-      { "command": "steelreed.submit", "title": "%cmd.submit%", "category": "SteelReed", "icon": "$(check-all)" },
-      { "command": "steelreed.showStatement", "title": "%cmd.showStatement%", "category": "SteelReed", "icon": "$(book)" },
-      { "command": "steelreed.showSolution", "title": "%cmd.showSolution%", "category": "SteelReed", "icon": "$(lightbulb)" }
+      {
+        "command": "steelreed.signIn",
+        "title": "%cmd.signIn%",
+        "category": "SteelReed",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "steelreed.signOut",
+        "title": "%cmd.signOut%",
+        "category": "SteelReed",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "steelreed.refresh",
+        "title": "%cmd.refresh%",
+        "category": "SteelReed",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "steelreed.openExercise",
+        "title": "%cmd.openExercise%",
+        "category": "SteelReed",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "steelreed.run",
+        "title": "%cmd.run%",
+        "category": "SteelReed",
+        "icon": "$(play)"
+      },
+      {
+        "command": "steelreed.submit",
+        "title": "%cmd.submit%",
+        "category": "SteelReed",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "steelreed.showStatement",
+        "title": "%cmd.showStatement%",
+        "category": "SteelReed",
+        "icon": "$(book)"
+      },
+      {
+        "command": "steelreed.showSolution",
+        "title": "%cmd.showSolution%",
+        "category": "SteelReed",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "steelreed.switchLanguage",
+        "title": "Đổi ngôn ngữ / Switch language",
+        "category": "SteelReed",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "steelreed.switchToVietnamese",
+        "title": "Tiếng Việt",
+        "category": "SteelReed",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "steelreed.switchToEnglish",
+        "title": "English",
+        "category": "SteelReed",
+        "icon": "$(globe)"
+      }
     ],
     "viewsContainers": {
       "activitybar": [
-        { "id": "steelreed", "title": "SteelReed", "icon": "media/activity.svg" }
+        {
+          "id": "steelreed",
+          "title": "SteelReed",
+          "icon": "media/activity.svg"
+        }
       ]
     },
     "views": {
       "steelreed": [
-        { "id": "steelreed.exercises", "name": "%view.exercises%" }
+        {
+          "id": "steelreed.exercises",
+          "name": "%view.exercises%"
+        }
       ]
     },
     "viewsWelcome": [
@@ -62,25 +127,88 @@
     ],
     "menus": {
       "view/title": [
-        { "command": "steelreed.refresh", "when": "view == steelreed.exercises && steelreed.signedIn", "group": "navigation@1" },
-        { "command": "steelreed.signOut", "when": "view == steelreed.exercises && steelreed.signedIn", "group": "overflow" }
+        {
+          "command": "steelreed.refresh",
+          "when": "view == steelreed.exercises && steelreed.signedIn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "steelreed.switchToVietnamese",
+          "when": "view == steelreed.exercises && steelreed.language != vi",
+          "group": "navigation@2"
+        },
+        {
+          "command": "steelreed.switchToEnglish",
+          "when": "view == steelreed.exercises && steelreed.language == vi",
+          "group": "navigation@2"
+        },
+        {
+          "command": "steelreed.signOut",
+          "when": "view == steelreed.exercises && steelreed.signedIn",
+          "group": "overflow"
+        }
       ],
       "editor/title": [
-        { "command": "steelreed.run", "when": "steelreed.exerciseActive", "group": "navigation@1" },
-        { "command": "steelreed.submit", "when": "steelreed.exerciseActive", "group": "navigation@2" },
-        { "command": "steelreed.showStatement", "when": "steelreed.exerciseActive", "group": "navigation@3" }
+        {
+          "command": "steelreed.run",
+          "when": "steelreed.exerciseActive",
+          "group": "navigation@1"
+        },
+        {
+          "command": "steelreed.submit",
+          "when": "steelreed.exerciseActive",
+          "group": "navigation@2"
+        },
+        {
+          "command": "steelreed.showStatement",
+          "when": "steelreed.exerciseActive",
+          "group": "navigation@3"
+        }
       ],
       "commandPalette": [
-        { "command": "steelreed.run", "when": "steelreed.exerciseActive" },
-        { "command": "steelreed.submit", "when": "steelreed.exerciseActive" },
-        { "command": "steelreed.showStatement", "when": "steelreed.exerciseActive" },
-        { "command": "steelreed.showSolution", "when": "steelreed.exerciseActive" },
-        { "command": "steelreed.signOut", "when": "steelreed.signedIn" }
+        {
+          "command": "steelreed.run",
+          "when": "steelreed.exerciseActive"
+        },
+        {
+          "command": "steelreed.submit",
+          "when": "steelreed.exerciseActive"
+        },
+        {
+          "command": "steelreed.showStatement",
+          "when": "steelreed.exerciseActive"
+        },
+        {
+          "command": "steelreed.showSolution",
+          "when": "steelreed.exerciseActive"
+        },
+        {
+          "command": "steelreed.signOut",
+          "when": "steelreed.signedIn"
+        },
+        {
+          "command": "steelreed.switchToVietnamese",
+          "when": "false"
+        },
+        {
+          "command": "steelreed.switchToEnglish",
+          "when": "false"
+        }
       ]
     },
     "keybindings": [
-      { "command": "steelreed.run", "key": "ctrl+enter", "mac": "cmd+enter", "when": "editorTextFocus && steelreed.exerciseActive" },
-      { "command": "steelreed.submit", "key": "ctrl+shift+enter", "mac": "cmd+shift+enter", "when": "editorTextFocus && steelreed.exerciseActive" }
+      {
+        "command": "steelreed.run",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && steelreed.exerciseActive"
+      },
+      {
+        "command": "steelreed.submit",
+        "key": "ctrl+shift+enter",
+        "mac": "cmd+shift+enter",
+        "when": "editorTextFocus && steelreed.exerciseActive"
+      }
     ],
     "configuration": {
       "title": "SteelReed",
@@ -94,6 +222,39 @@
           "type": "string",
           "default": "~/SteelReed",
           "description": "%config.workspaceFolder%"
+        },
+        "steelreed.runLocation": {
+          "type": "string",
+          "enum": [
+            "local",
+            "server"
+          ],
+          "enumDescriptions": [
+            "%config.runLocation.local%",
+            "%config.runLocation.server%"
+          ],
+          "default": "local",
+          "description": "%config.runLocation%"
+        },
+        "steelreed.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "vi",
+            "en"
+          ],
+          "enumDescriptions": [
+            "%config.language.auto%",
+            "%config.language.vi%",
+            "%config.language.en%"
+          ],
+          "default": "auto",
+          "description": "%config.language%"
+        },
+        "steelreed.javaHome": {
+          "type": "string",
+          "default": "",
+          "description": "%config.javaHome%"
         }
       }
     }
