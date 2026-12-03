@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Pessimistic locking** giả định xung đột sẽ xảy ra nên **khoá trước khi đọc** (`SELECT ... FOR UPDATE`); **optimistic locking** giả định xung đột hiếm: **không khoá**, chỉ **kiểm `version` lúc ghi**. Chọn theo **mức tranh chấp**.
+**Pessimistic** **khoá trước khi đọc** (`FOR UPDATE`); **optimistic** **không khoá**, chỉ **kiểm version lúc ghi**. Chọn theo **mức tranh chấp**.
 
 ```mermaid
 flowchart TD
@@ -29,41 +29,44 @@ flowchart TD
   Q -->|"bộ đếm nóng, flash sale"| U["UPDATE nguyên tử<br/>WHERE stock > 0"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Pessimistic** khoá trước, người khác chờ; **optimistic** không khoá, **0 dòng là xung đột** thì retry hoặc báo người dùng.
-2. Form sửa qua nhiều request chỉ dùng được **optimistic** (không giữ khoá qua HTTP); flash sale 1.000 req/s vào một SKU thì optimistic có thể làm **90% request thất bại**.
-3. **`synchronized` không thay được**: chỉ khoá trong một JVM; **ranh giới đúng của tính đúng đắn là database**.
+1. Pessimistic khoá trước, người khác chờ.
+2. Optimistic không khoá, xung đột thì retry.
+3. Form sửa qua nhiều request chỉ dùng được optimistic.
 
 ## 1. Hai cách khác nhau thế nào?
 
-| Tiêu chí | Optimistic | Pessimistic |
+Giống đặt bàn nhà hàng: pessimistic là gọi đặt trước (giữ chỗ chắc), optimistic là cứ tới, hết bàn thì đi chỗ khác.
+
+| | Optimistic | Pessimistic |
 |---|---|---|
 | Cơ chế | Kiểm version khi ghi | Khoá dòng khi đọc |
-| Xung đột thấp | Gần như miễn phí | Tốn khoá, phải chờ |
-| Xung đột cao | Retry liên tục, lãng phí | Xếp hàng có trật tự |
-| Qua nhiều request (form sửa) | Được, version gửi kèm | Không, không giữ khoá qua HTTP được |
-| Rủi ro | Lỗi phải xử lý ở UI/retry | Deadlock, giữ connection |
+| Ít tranh chấp | Gần như miễn phí | Tốn chờ khoá |
+| Nhiều tranh chấp | Retry liên tục | Xếp hàng có trật tự |
+| Qua nhiều request | Được | Không |
 
-## 2. Ví dụ có số liệu?
+## 2. Ví dụ chọn thế nào?
 
-- **Sửa hồ sơ khách hàng**: mỗi bản ghi vài lần sửa mỗi ngày, xác suất hai người sửa cùng lúc gần 0 → optimistic.
-- **Flash sale**: 1.000 request/giây vào một SKU. Optimistic có thể làm **90% request thất bại** và retry dồn dập. Dùng UPDATE nguyên tử:
+- **Sửa hồ sơ khách**: hiếm khi hai người sửa cùng lúc → optimistic.
+- **Flash sale** 1.000 request/giây vào một sản phẩm: optimistic làm phần lớn request thất bại. Dùng UPDATE nguyên tử:
 
 ```sql
 UPDATE product SET stock = stock - 1
-WHERE id = ? AND stock > 0;      -- khoá dòng ngắn trong chính câu UPDATE
+WHERE id = ? AND stock > 0;   -- 0 dòng = hết hàng
 ```
-
-Hoặc pessimistic, hoặc xếp hàng.
 
 ## 3. Sao không dùng `synchronized`?
 
-Nó chỉ khoá **trong một JVM**. 3 instance là 3 khoá độc lập; còn job, admin tool, service khác cùng ghi. **Ranh giới đúng của tính đúng đắn là database.**
+Nó chỉ khoá **trong một JVM**. Chạy 3 instance là 3 khoá riêng, còn job và service khác cùng ghi. **Chỗ đảm bảo đúng là database.**
 
 ## Câu hỏi nối tiếp
 
-- **UPDATE nguyên tử có điều kiện thuộc loại nào?** Dùng khoá dòng ngắn của chính câu UPDATE; thường là lựa chọn tốt nhất cho bộ đếm.
-- **Trả lời "tuỳ trường hợp" có đủ không?** Không; nêu con số tranh chấp và chi phí retry.
-- **Kết hợp được không?** Được: optimistic cho luồng sửa thường, pessimistic cho vài điểm nóng.
-- **Bẫy:** "Optimistic luôn nhanh hơn vì không khoá." Dưới tranh chấp cao, retry làm nó chậm hơn.
+- **Kết hợp được không?** Được: optimistic cho luồng thường, pessimistic cho vài điểm nóng.
+- **UPDATE có điều kiện thuộc loại nào?** Khoá dòng ngắn trong chính câu UPDATE, tốt nhất cho bộ đếm.
+- **Bẫy:** "Optimistic luôn nhanh hơn vì không khoá." Tranh chấp cao thì retry làm nó chậm hơn.

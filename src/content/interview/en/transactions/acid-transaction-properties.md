@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**ACID** is four properties of a transaction: **Atomicity** (all or nothing), **Consistency** (valid state to valid state), **Isolation** (concurrent transactions don't see each other's half-done state), **Durability** (once committed, never lost). Atomicity relies on the **undo log**, durability on the **write-ahead log**.
+**ACID** is four promises a transaction makes: **all or nothing**, **always valid**, **no one sees half-done work**, **committed means never lost**.
 
 ```mermaid
 flowchart TD
@@ -30,57 +30,35 @@ flowchart TD
   L -->|"ROLLBACK or crash"| A["Undo uncommitted changes"]
 ```
 
+
 **3 points to say:**
 
-1. **A**: all or nothing; **C**: constraints hold; **I**: no half-done state visible; **D**: committed means durable.
-2. **Durability via WAL**: the log hits disk before the data, so commit only needs a sequential `fsync` of the log; after a crash, **replay redo**.
-3. **Atomicity** via the **undo log** (InnoDB) or marking rows aborted (PostgreSQL); **Consistency** is shared between the DB and the application.
+1. The four letters: A, C, I, D.
+2. Durability comes from the **WAL**: log on disk before data.
+3. All-or-nothing comes from the **undo log**.
 
 ## 1. What do the four letters mean?
 
-- **Atomicity**: a transfer that debits A and fails before crediting B is undone entirely.
-- **Consistency**: every constraint (FK, unique, check) and business invariant holds.
-- **Isolation**: how much depends on the isolation level.
-- **Durability**: once commit returns OK, the data is safe on disk.
+Think of a bank transfer: money that leaves account A must arrive in account B, it never "gets lost on the way".
 
-## 2. How does the write-ahead log work?
+- **Atomicity**: debit A, then fail before crediting B, and both are undone.
+- **Consistency**: constraints always hold (foreign keys, unique, `CHECK`).
+- **Isolation**: other transactions don't see the half-done state.
+- **Durability**: once commit says OK, the data is safe.
 
-Before a modified data page is written to its file, **the log record describing the change must be on disk**. A commit only needs to `fsync` the log (sequential, fast) instead of randomly writing many pages. Dirty pages are written later, at checkpoints.
+## 2. What if the power goes out right after commit?
 
-## 3. How does the redo log differ from the undo log?
+The database uses a **write-ahead log (WAL)**: before changing the data files, it writes a "change journal" to disk. Commit only returns once the journal is `fsync`ed (forced to disk). After a power cut, startup **replays the journal (redo)**, so the change is still there.
 
-| Criterion | Redo log / WAL | Undo log (InnoDB) |
+## 3. Redo log vs undo log?
+
+| | Redo log / WAL | Undo log |
 |---|---|---|
-| Records | The "after" change | The "before" value |
-| Used for | Replay after a crash (durability) | Rollback (atomicity), old versions for MVCC |
-| Lifetime | Reused after a checkpoint | Purged when no transaction needs it |
-
-## 4. How does crash recovery work?
-
-1. Replay the **redo** to get every committed change.
-2. Use the **undo** to cancel uncommitted transactions.
-
-PostgreSQL has no undo log: old versions live in the table itself, and an uncommitted transaction is simply marked aborted.
+| Stores | New values | Old values |
+| Used for | Crash recovery | Rollback, reading old versions |
 
 ## Follow-up questions
 
-- **What does `innodb_flush_log_at_trx_commit=2` or `synchronous_commit=off` trade?** Faster, but you can lose about 1 second of transactions if the OS or machine crashes.
-- **Durability in distributed systems?** It also depends on replication: failing over to an async replica can lose committed transactions.
-- **Who enforces "balance never negative"?** The application, inside the transaction; or a `CHECK` constraint if it can be expressed.
-- **Trap:** "The C in ACID is the C in CAP." CAP's C is linearizability across nodes, something else entirely.
-
-::::deep[One money transfer walking through all four letters]
-A has 500, B has 200; A sends 100 to B.
-
-```sql
-BEGIN;
-UPDATE account SET balance = balance - 100 WHERE id = 'A';  -- 400
-UPDATE account SET balance = balance + 100 WHERE id = 'B';  -- 300
-COMMIT;
-```
-
-- **A**: if the second statement fails (connection lost), the first is undone too; A doesn't lose 100 for nothing.
-- **C**: A + B is 700 before and after; `CHECK (balance >= 0)` rejects a transfer that overdraws.
-- **I**: at the same moment C sends 50 to B; the two transactions don't overwrite each other, and B ends at 350, not 300 or 250. The exact protection depends on the isolation level and how you write it (`balance = balance + 100` is safer than read-then-overwrite).
-- **D**: once "transfer succeeded" is reported, a crash right after still shows 400 and 300 on restart.
-::::
+- **Can I skip `fsync` on commit to go faster?** Yes, but a crash may lose about one second of transactions.
+- **Who keeps "balance never negative"?** The application, or `CHECK (balance >= 0)` in the database.
+- **Trap:** "The C in ACID is the C in CAP." CAP's C is about nodes seeing the same data, a different thing.

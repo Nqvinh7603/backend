@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Lost update**: two transactions read, compute, and **overwrite the same row**, so one update is lost. **Write skew**: each side **writes a different row**, each valid alone but together breaking an invariant; only **SERIALIZABLE or explicit locks** stop it.
+**Lost update**: two sides **overwrite the same row**, one change disappears. **Write skew**: each side writes **a different row**, but together they break a shared rule; only **SERIALIZABLE or explicit locking** stops it.
 
 ```mermaid
 flowchart TD
@@ -31,51 +31,35 @@ flowchart TD
   Z -->|"prevent with"| F["SERIALIZABLE or<br/>FOR UPDATE the whole set"]
 ```
 
+
 **3 points to say:**
 
-1. **Lost update** overwrites the same row (balance 500 ends at 300 instead of 200); **write skew** writes **different rows** but breaks a shared invariant.
-2. **PostgreSQL RR blocks lost updates**, **MySQL RR does not**; on any DB: an atomic UPDATE (`balance = balance - 100`), `FOR UPDATE`, or a version.
-3. SERIALIZABLE (SSI in PostgreSQL) aborts one side with **`40001`**: **retry the whole transaction, from outside it**, with a cap and random backoff.
+1. Lost update: overwriting the same row.
+2. Write skew: writing different rows.
+3. SERIALIZABLE aborts one side; you must retry.
 
-## 1. What do the two look like?
+## 1. What do the two bugs look like?
 
-- **Lost update**: balance 500; A and B both read 500, A writes 400, B writes 300. The result is 300 instead of 200.
-- **Write skew**: the rule is "at least one doctor on call". Two doctors both see 2 on call and both request leave (each updating their own row): 0 left.
+Like two people checking the duty roster and both asking for leave: each sees "someone else is on duty", and in the end nobody is.
 
-## 2. Which isolation levels stop them?
+- **Lost update**: balance 500, both read 500, one writes 400, the other 300. Result 300 instead of 200.
+- **Write skew**: rule "at least one doctor on call". Two doctors both see 2 on call, each sets their own row to off: 0 left.
 
-| Anomaly | MySQL RR | PostgreSQL RR | SERIALIZABLE |
-|---|---|---|---|
-| Lost update | No, silent overwrite | Yes, serialization error | Yes |
-| Write skew | No | No | Yes |
+## 2. How do you prevent them?
 
-MySQL RR: `UPDATE` is a current read, so reading a snapshot and then `SET balance = ?` overwrites silently. PostgreSQL RR throws `could not serialize access due to concurrent update`.
+| Bug | Fix |
+|---|---|
+| Lost update | `UPDATE ... SET balance = balance - 100`, `FOR UPDATE` or a version |
+| Write skew | `FOR UPDATE` the whole set read, or SERIALIZABLE |
 
-## 3. Preventing lost updates on any DB?
+MySQL REPEATABLE READ does **not** stop lost updates; PostgreSQL REPEATABLE READ raises an error.
 
-```sql
-UPDATE account SET balance = balance - 100
-WHERE id = ? AND balance >= 100;      -- atomic update
-```
+## 3. With SERIALIZABLE, how do you retry?
 
-Or `SELECT ... FOR UPDATE`, or optimistic locking with a version.
-
-## 4. Preventing write skew?
-
-- **Lock the whole set you read**: `FOR UPDATE` on the related rows, or one shared "coordination" row.
-- **A DB constraint**, if it can be expressed.
-- **SERIALIZABLE**: PostgreSQL uses SSI (serializable snapshot isolation), which adds no locks but tracks read-write dependencies and aborts one side with SQLSTATE `40001`.
-
-## 5. With SERIALIZABLE, how must the app retry?
-
-- Retry **the whole transaction** on `40001` (and deadlock `40P01`), with a bounded count and random backoff.
-- The retry loop sits **outside the transaction**: an aborted transaction can't be reused; start a new one and reread.
-- Keep transactions short; declare `READ ONLY` when possible to reduce false aborts.
-- Non-repeatable side effects (emails, API calls) go outside, or through an outbox.
+PostgreSQL aborts one side with code **`40001`**. Retry **the whole transaction**, with the retry loop **outside** it, a limit and a random delay. Things you can't repeat (sending email) happen after commit.
 
 ## Follow-up questions
 
-- **Where does the retry go in Spring?** Around the `@Transactional` method, for example `@Retryable` (built into Spring Framework 7) on the calling layer.
-- **High abort rate?** Measure, narrow the transaction, use explicit locks on hot spots.
-- **Same isolation name, different behavior?** Yes: always say whether you mean MySQL or PostgreSQL.
-- **Trap:** "SERIALIZABLE runs transactions one at a time." It only guarantees a result equivalent to some serial order.
+- **Where does the retry go in Spring?** Around the `@Transactional` method, e.g. Spring Framework 7's `@Retryable`.
+- **High abort rate?** Shrink the transaction, lock the hot spots explicitly.
+- **Trap:** "SERIALIZABLE runs transactions one at a time." It only guarantees the same result as some one-at-a-time order.

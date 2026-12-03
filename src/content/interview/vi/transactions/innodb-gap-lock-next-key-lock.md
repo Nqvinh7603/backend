@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Record lock** khoá một bản ghi index, **gap lock** khoá **khoảng trống** để không ai INSERT vào, **next-key lock** = record lock + gap phía trước. Ở REPEATABLE READ, đọc có khoá theo khoảng đặt next-key lock lên mọi bản ghi quét được, nên **không có phantom**.
+**Gap lock** khoá **khoảng trống giữa hai bản ghi** để không ai chèn vào; **next-key lock** = khoá bản ghi + khoảng trống trước nó. Nhờ vậy REPEATABLE READ **không có phantom**.
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,42 @@ flowchart TD
   K2 --> I2["INSERT age 28: chờ"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Record lock**: một bản ghi; **gap lock**: khoảng trống giữa hai bản ghi; **next-key**: cả hai, chặn INSERT vào khoảng.
-2. RR khoá mọi bản ghi **quét được**, cả bản ghi ngoài điều kiện (30 ở ví dụ), nên **không có phantom**; READ COMMITTED gần như tắt gap lock.
-3. **Không có index** thì gần như **khoá cả bảng**; hai bên `FOR UPDATE` id chưa có rồi cùng INSERT là **deadlock kinh điển**, dùng `ON DUPLICATE KEY UPDATE`.
+1. Gap lock chặn INSERT vào khoảng.
+2. InnoDB khoá mọi thứ nó **quét**.
+3. Không index thì gần như khoá cả bảng.
 
 ## 1. Một câu khoá những gì?
 
-Index `age` có 10, 20, 30:
+Giống giữ chỗ trên ghế dài: không chỉ giữ người đang ngồi mà giữ luôn khoảng trống bên cạnh để không ai chen vào.
 
 ```sql
+-- index age có 10, 20, 30
 SELECT * FROM t WHERE age BETWEEN 15 AND 25 FOR UPDATE;
--- next-key (10, 20] và (20, 30]
--- INSERT age = 12 → chờ;  INSERT age = 28 → chờ
+-- khoá (10, 20] và (20, 30]: INSERT 12 hay 28 đều phải chờ
 ```
 
-Bản ghi 30 nằm ngoài khoảng vẫn bị khoá, vì InnoDB phải **quét tới bản ghi đầu tiên không thoả** mới biết dừng.
+Bản ghi 30 nằm ngoài khoảng vẫn bị khoá, vì InnoDB phải quét tới nó mới biết dừng.
 
-## 2. Đọc `data_locks` thế nào?
-
-- **`X,GAP`**: gap lock đang giữ.
-- **`X,GAP,INSERT_INTENTION` + `WAITING`**: một INSERT đang chờ chèn vào khoảng đó.
-
-Gap lock **không xung đột với gap lock khác** (hai transaction cùng giữ được), nhưng **chặn insert intention**.
-
-## 3. Mẫu deadlock kinh điển?
+## 2. Deadlock kinh điển với gap lock?
 
 1. Hai transaction cùng `SELECT ... FOR UPDATE` một id **chưa tồn tại**: cả hai được gap lock.
-2. Cả hai cùng INSERT: mỗi bên chờ gap lock của bên kia.
+2. Cả hai cùng INSERT: mỗi bên chờ bên kia.
 
-Sửa: `INSERT ... ON DUPLICATE KEY UPDATE`.
+Sửa: dùng `INSERT ... ON DUPLICATE KEY UPDATE`.
 
-## 4. UPDATE theo cột không index thì sao?
+## 3. UPDATE theo cột không có index?
 
-Ở REPEATABLE READ, nó quét toàn bộ clustered index và đặt next-key lock lên **mọi bản ghi** cùng supremum: coi như **khoá cả bảng** tới khi commit.
+InnoDB quét cả bảng và khoá **mọi bản ghi**: coi như **khoá cả bảng** tới khi commit.
 
 ## Câu hỏi nối tiếp
 
-- **Đẳng thức trên unique index có gap lock không?** Không, chỉ khoá đúng record.
-- **Điều tra UPDATE khoá diện rộng gây deadlock?** `EXPLAIN` xem có dùng index; `SHOW ENGINE INNODB STATUS` mục LATEST DETECTED DEADLOCK; thêm index đúng hoặc chuyển READ COMMITTED.
-- **Kiểm chứng phạm vi khoá?** Hai session: session 1 chạy UPDATE chưa commit rồi xem `performance_schema.data_locks` (`LOCK_TYPE`, `LOCK_MODE`, `LOCK_DATA`); session 2 thử INSERT ở biên khoảng.
-- **Bẫy:** "Khoá chỉ đặt trên các dòng thoả điều kiện." InnoDB khoá những gì nó quét, kể cả khoảng trống.
+- **Tìm bằng đẳng thức trên unique index có gap lock không?** Không, chỉ khoá đúng bản ghi.
+- **Bớt gap lock thế nào?** Chuyển sang READ COMMITTED, thêm index đúng.
+- **Bẫy:** "Chỉ dòng thoả điều kiện mới bị khoá." InnoDB khoá cả những gì nó quét qua.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ACID** là bốn tính chất của transaction: **Atomicity** (tất cả hoặc không), **Consistency** (hợp lệ sang hợp lệ), **Isolation** (không thấy trạng thái dở dang của nhau), **Durability** (commit rồi thì không mất). Atomicity dựa vào **undo log**, durability dựa vào **write-ahead log**.
+**ACID** là bốn lời hứa của transaction: **tất cả hoặc không**, **luôn hợp lệ**, **không thấy việc dở của nhau**, **commit rồi không mất**.
 
 ```mermaid
 flowchart TD
@@ -30,57 +30,39 @@ flowchart TD
   L -->|"ROLLBACK hoặc crash"| A["Huỷ thay đổi chưa commit"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **A**: tất cả hoặc không; **C**: giữ ràng buộc; **I**: không thấy dở dang; **D**: đã commit là bền.
-2. **Durability nhờ WAL**: log xuống đĩa trước dữ liệu, commit chỉ cần `fsync` log tuần tự; crash thì **phát lại redo**.
-3. **Atomicity** nhờ **undo log** (InnoDB) hoặc đánh dấu aborted (PostgreSQL); **Consistency** là trách nhiệm chung của DB và ứng dụng.
+1. Bốn chữ: A, C, I, D.
+2. Bền nhờ **WAL**: ghi log xuống đĩa trước dữ liệu.
+3. Tất cả hoặc không nhờ **undo log** để hoàn tác.
 
 ## 1. Bốn chữ nghĩa là gì?
 
-- **Atomicity**: chuyển tiền trừ bên A mà lỗi trước khi cộng bên B thì cả hai bị huỷ.
-- **Consistency**: giữ mọi constraint (FK, unique, check) và bất biến nghiệp vụ.
-- **Isolation**: mức độ tuỳ isolation level.
-- **Durability**: commit trả về OK là dữ liệu đã an toàn trên đĩa.
+Giống chuyển khoản ở ngân hàng: tiền rời tài khoản A thì phải tới tài khoản B, không có chuyện "mất giữa đường".
 
-## 2. Write-ahead log hoạt động thế nào?
+- **Atomicity**: trừ A xong mà lỗi trước khi cộng B thì huỷ cả hai.
+- **Consistency**: luôn giữ ràng buộc (khoá ngoại, unique, `CHECK`).
+- **Isolation**: transaction khác không thấy trạng thái dở dang.
+- **Durability**: báo commit thành công là dữ liệu đã an toàn.
 
-Trước khi trang dữ liệu đã sửa được ghi xuống file, **bản ghi log mô tả thay đổi phải nằm trên đĩa**. Commit chỉ cần `fsync` log (ghi tuần tự, nhanh) thay vì ghi ngẫu nhiên hàng loạt trang. Trang "bẩn" được ghi dần sau, lúc checkpoint.
+## 2. Mất điện ngay sau commit thì sao?
+
+Database dùng **write-ahead log (WAL)**: trước khi sửa file dữ liệu, nó ghi "nhật ký thay đổi" xuống đĩa. Commit chỉ trả về khi nhật ký đã `fsync` (ép ghi xuống đĩa). Mất điện thì lúc khởi động lại, nó **phát lại nhật ký (redo)** nên thay đổi vẫn còn.
 
 ## 3. Redo log khác undo log ra sao?
 
-| Tiêu chí | Redo log / WAL | Undo log (InnoDB) |
+| | Redo log / WAL | Undo log |
 |---|---|---|
-| Ghi gì | Thay đổi "sau" | Giá trị "trước" khi sửa |
-| Dùng để | Phát lại sau crash (durability) | Rollback (atomicity), dựng bản cũ cho MVCC |
-| Vòng đời | Tái dùng sau checkpoint | Xoá (purge) khi không còn transaction nào cần |
-
-## 4. Crash thì phục hồi ra sao?
-
-1. Phát lại **redo** để có mọi thay đổi đã commit.
-2. Dùng **undo** để huỷ transaction chưa commit.
-
-PostgreSQL không có undo log: phiên bản cũ nằm ngay trong bảng, transaction chưa commit chỉ bị đánh dấu aborted.
+| Ghi gì | Giá trị mới | Giá trị cũ |
+| Dùng để | Phục hồi sau crash | Rollback, đọc bản cũ |
 
 ## Câu hỏi nối tiếp
 
-- **`innodb_flush_log_at_trx_commit=2` hay `synchronous_commit=off` đánh đổi gì?** Nhanh hơn, có thể mất khoảng 1 giây giao dịch khi OS hoặc máy sập.
-- **Hệ phân tán thì durability sao?** Còn phụ thuộc replication: failover sang replica async có thể mất giao dịch đã commit.
-- **Ai giữ "số dư không âm"?** Ứng dụng, trong transaction; hoặc `CHECK` constraint nếu biểu diễn được.
-- **Bẫy:** "C của ACID giống C của CAP." C của CAP là linearizability (mọi node thấy cùng một thứ tự) giữa các node, khác hẳn.
-
-::::deep[Một lần chuyển tiền đi qua cả bốn chữ]
-A có 500, B có 200; A chuyển 100 cho B.
-
-```sql
-BEGIN;
-UPDATE account SET balance = balance - 100 WHERE id = 'A';  -- 400
-UPDATE account SET balance = balance + 100 WHERE id = 'B';  -- 300
-COMMIT;
-```
-
-- **A**: lệnh thứ hai lỗi (mất kết nối) thì lệnh thứ nhất cũng bị huỷ; A không mất 100 vô cớ.
-- **C**: tổng A + B trước và sau đều là 700; `CHECK (balance >= 0)` làm giao dịch rút quá số dư bị từ chối.
-- **I**: cùng lúc C chuyển 50 cho B; hai transaction không ghi đè nhau, B cuối cùng là 350, không phải 300 hay 250. Mức bảo vệ cụ thể tuỳ isolation level và cách viết (`balance = balance + 100` an toàn hơn đọc lên rồi ghi đè).
-- **D**: đã báo "chuyển thành công" thì máy sập ngay sau đó, khởi động lại vẫn thấy 400 và 300.
-::::
+- **Tắt `fsync` lúc commit để nhanh hơn được không?** Được, nhưng máy sập có thể mất khoảng 1 giây giao dịch.
+- **Ai giữ "số dư không âm"?** Ứng dụng, hoặc `CHECK (balance >= 0)` ở database.
+- **Bẫy:** "C của ACID giống C của CAP." C của CAP nói về các node thấy cùng dữ liệu, khác hẳn.

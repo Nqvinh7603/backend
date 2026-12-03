@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**MVCC** keeps several versions of a row so **readers don't block writers**: each transaction reads from a consistent snapshot. **InnoDB** updates in place and keeps old versions in the **undo log**; **PostgreSQL** writes a **new tuple**, leaving the old one in the table until VACUUM.
+**MVCC** keeps **several versions** of a row so **readers don't block writers**. **InnoDB** keeps old versions in the **undo log**; **PostgreSQL** keeps them in the table itself until **VACUUM** cleans up.
 
 ```mermaid
 flowchart TD
@@ -31,44 +31,40 @@ flowchart TD
   F["FOR UPDATE, UPDATE"] -->|"current read"| R
 ```
 
+
 **3 points to say:**
 
-1. **InnoDB**: old versions in the **undo log**, cleaned by purge; **PostgreSQL**: **new tuples** in the table, cleaned by **VACUUM** (risk of bloat, wraparound).
-2. **REPEATABLE READ**: one read view made at the **first SELECT**, used for the whole transaction; **READ COMMITTED**: a new read view **per statement**.
-3. **Snapshot reads differ from current reads**: `FOR UPDATE`/`UPDATE`/`DELETE` read the latest committed version, so one transaction can see two values.
+1. Reads use a snapshot and never wait for writers.
+2. RR takes the snapshot at the first SELECT.
+3. `FOR UPDATE` reads the latest version.
 
-## 1. How does InnoDB rebuild old versions?
+## 1. When is the snapshot taken?
 
-- A **read view** records the transaction ids active when it was created.
-- Each row has **`DB_TRX_ID`** (last writer) and **`DB_ROLL_PTR`** (a pointer into undo).
-- A version that isn't "visible yet" is rebuilt by following the undo chain.
+Like taking a photo of a room: you look at the photo while others keep tidying, and nobody waits for anyone.
 
-## 2. Why can one transaction read two different values for one row?
+- **REPEATABLE READ**: taken at the **first SELECT** (not at `BEGIN`) and used for the whole transaction.
+- **READ COMMITTED**: **each statement** takes a fresh one.
+
+## 2. Why can one transaction read two values?
 
 ```sql
 -- MySQL, REPEATABLE READ
 SELECT balance FROM account WHERE id = 1;             -- 500 (snapshot)
-SELECT balance FROM account WHERE id = 1 FOR UPDATE;  -- 300 (current read, latest version)
+SELECT balance FROM account WHERE id = 1 FOR UPDATE;  -- 300 (latest)
 ```
 
-A plain SELECT reads the **snapshot**; `FOR UPDATE`, `UPDATE` and `DELETE` are **current reads**: they read the latest committed version and lock it. Mix the two and you see two "worlds".
+A plain SELECT reads the **snapshot**; `FOR UPDATE`, UPDATE and DELETE read the **latest committed version** and lock it.
 
 ## 3. How do InnoDB and PostgreSQL differ?
 
-| Criterion | InnoDB | PostgreSQL |
+| | InnoDB | PostgreSQL |
 |---|---|---|
-| Old versions live in | The undo log | The table heap itself |
-| Cleanup | Purge thread | VACUUM / autovacuum |
-| Operational risk | Growing history list, undo bloat | Table/index bloat, transaction ID wraparound |
-| UPDATE | In place | New tuple, every index updated (except HOT updates) |
-
-## 4. What is wraparound?
-
-PostgreSQL uses **32-bit transaction ids**; VACUUM must "freeze" old tuples. If freezing falls behind (autovacuum blocked by long transactions), the DB approaches wraparound and **stops accepting writes** to protect data.
+| Old versions | Undo log | In the table |
+| Cleanup | Purge | VACUUM |
+| Risk | Undo growth | Table bloat, wraparound |
 
 ## Follow-up questions
 
-- **Why are long transactions dangerous for MVCC?** They pin an old snapshot: purge/VACUUM can't clean anything newer.
-- **Update-heavy tables on PostgreSQL?** A lower `fillfactor` to enable HOT updates (updates that don't touch indexes), per-table autovacuum tuning.
-- **When does PostgreSQL RR take its snapshot?** At the transaction's first statement, not at `BEGIN`.
-- **Trap:** "MVCC means no locks." Writes still lock rows; MVCC only keeps reads from waiting.
+- **How does a long transaction hurt MVCC?** It pins an old snapshot; nothing newer can be cleaned.
+- **What is wraparound?** PostgreSQL runs out of 32-bit transaction ids and stops writes if VACUUM falls behind.
+- **Trap:** "MVCC means no locks." Writes still lock rows; MVCC only spares readers from waiting.

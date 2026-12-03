@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A long transaction does three kinds of harm: it **holds locks**, **holds a connection** and drains the pool, and **pins an old MVCC snapshot** so undo or dead tuples can't be cleaned up. **"Idle in transaction"** is a session that ran `BEGIN` but is executing nothing, usually because the app forgot to commit or went off to do other work.
+A long transaction **holds locks**, **holds a connection** and drains the pool, and **keeps an old snapshot** so the database can't clean up. **"Idle in transaction"** means you ran `BEGIN` and then just sat there.
 
 ```mermaid
 flowchart TD
@@ -29,37 +29,35 @@ flowchart TD
   L --> S["Pins MVCC snapshot<br/>undo, dead tuples grow"]
 ```
 
+
 **3 points to say:**
 
-1. Three harms: **locks**, **connections** (a pool of 10 with each transaction held 1 second serves only ~10 requests/second), **snapshots**; a **SELECT-only transaction still pins a snapshot**.
-2. **Idle in transaction**: autocommit off (as with `@Transactional`), `BEGIN` issued, nothing running, never finished; find it via `pg_stat_activity` or `innodb_trx`.
-3. Transactions **wrap only SQL**, do external I/O before or after; set **`idle_in_transaction_session_timeout`**, alert on transactions over N seconds, turn off OSIV.
+1. Three harms: locks, connections, old snapshots.
+2. A read-only transaction still does harm.
+3. Wrap only the SQL; external API calls go outside.
 
-## 1. What are the three harms exactly?
+## 1. What exactly goes wrong?
 
-- **Locks**: an UPDATE at the start holds row locks until commit; 5 minutes stuck can block hundreds of requests.
-- **Connections**: HikariCP defaults to 10. If each transaction holds one for 1 second because of an external API call, the pool serves **~10 requests/second**; at 5 ms it serves **~2,000 requests/second**.
-- **MVCC**: InnoDB's history list length grows, undo bloats, SELECTs slow down walking long version chains; PostgreSQL autovacuum can't clean up, tables bloat, wraparound looms.
+Like holding the lift door to finish a phone call: one person waits, the whole queue behind is stuck.
 
-## 2. How does autocommit relate?
+- **Locks**: an UPDATE early in the transaction holds its row lock until commit.
+- **Connections**: pool of 10, each transaction holds one for 1 second because of an HTTP call, so you serve only **~10 requests/second**.
+- **Old snapshot**: MySQL can't purge undo, PostgreSQL VACUUM can't remove dead rows, tables bloat.
 
-- **Autocommit on** (the DB default): every statement is its own transaction.
-- **Autocommit off** (JDBC in Spring does this under `@Transactional`): statements stay in one transaction until commit/rollback. Forget to end it and you get **idle in transaction**.
+## 2. Where does idle in transaction come from?
 
-## 3. How do you find the offending transaction?
+With `@Transactional`, Spring **turns off autocommit**: every statement belongs to one transaction until commit. If the code does something else midway (calls an API, waits for a user), the session sits "idle in transaction".
 
-- **MySQL**: `SHOW ENGINE INNODB STATUS` (TRANSACTIONS section); `information_schema.innodb_trx` sorted by `trx_started`, joined with `processlist`/`performance_schema` for host, user and last SQL.
-- **PostgreSQL**: `pg_stat_activity` with `state = 'idle in transaction'` and an old `xact_start`.
+Find it: `pg_stat_activity` with `state = 'idle in transaction'` (PostgreSQL), `information_schema.innodb_trx` (MySQL).
 
-## 4. Prevention?
+## 3. How do you prevent it?
 
-- Transactions **wrap only SQL**; external I/O happens before or after.
-- Timeouts: `idle_in_transaction_session_timeout` (PostgreSQL), `wait_timeout` (MySQL).
-- Alert when a transaction exceeds N seconds; turn off OSIV.
+- The transaction **wraps only SQL**; external I/O happens before or after.
+- Set `idle_in_transaction_session_timeout` (PostgreSQL).
+- Alert when a transaction runs over N seconds.
 
 ## Follow-up questions
 
-- **Are replicas affected?** Yes: a long query on a PostgreSQL replica with `hot_standby_feedback` also blocks VACUUM on the primary.
-- **Catching connections held too long?** HikariCP `leakDetectionThreshold`, along with watching `maxLifetime`.
-- **External API calls inside `@Transactional`?** Move them out: call first, or write to an outbox and call after commit.
-- **Trap:** "Read-only transactions are harmless." They still pin a snapshot and hold a connection.
+- **Catch connections held too long?** HikariCP `leakDetectionThreshold`.
+- **Calling an external API after saving?** Call it after commit, or write to an outbox.
+- **Trap:** "A read-only transaction is harmless." It still holds a connection and an old snapshot.

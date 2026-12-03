@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JPA có hai nhóm khoá: **optimistic** (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`: kiểm hoặc tăng version) và **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT`). Isolation cao hay distributed lock **không thay được** chúng.
+JPA có hai nhóm khoá: **optimistic** (kiểm cột version lúc ghi) và **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`). Isolation cao hay distributed lock **không thay được** chúng.
 
 ```mermaid
 flowchart TD
@@ -30,13 +30,20 @@ flowchart TD
   W --> N["Mọi đường ghi<br/>đều phải đọc có khoá"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Optimistic **kiểm/tăng version**, pessimistic là **`FOR SHARE`/`FOR UPDATE`**; isolation cao không thay được: **REPEATABLE READ của MySQL vẫn cho lost update**.
-2. `FOR UPDATE` **không chặn SELECT thường** (MVCC), nên **mọi đường code tranh chấp** phải dùng đọc có khoá.
-3. Distributed lock có thể **hết hạn khi tiến trình vẫn đang ghi** (GC pause, partition, TTL): cần **version hoặc fencing token** ở DB làm chốt cuối.
+1. Optimistic kiểm version, pessimistic khoá dòng.
+2. `FOR UPDATE` không chặn SELECT thường.
+3. Distributed lock vẫn cần version làm chốt cuối.
 
-## 1. Khai báo khoá trên repository thế nào?
+## 1. Khai báo khoá thế nào?
+
+Giống mượn chìa khoá phòng: cầm chìa (`PESSIMISTIC_WRITE`) thì người khác muốn sửa phải chờ.
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -44,27 +51,16 @@ flowchart TD
 Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, chờ tối đa 2s
 ```
 
-## 2. Mỗi mode dùng khi nào?
+## 2. `PESSIMISTIC_WRITE` chặn ai?
 
-| Mode | SQL / hành vi | Dùng khi |
-|---|---|---|
-| `OPTIMISTIC` | Kiểm version lúc commit | Quyết định dựa trên dữ liệu chỉ đọc |
-| `OPTIMISTIC_FORCE_INCREMENT` | Tăng version | Sửa phần con của aggregate (thêm `OrderLine`, tăng version `Order`) |
-| `PESSIMISTIC_READ` | `FOR SHARE` | Đọc và cấm người khác sửa |
-| `PESSIMISTIC_WRITE` | `FOR UPDATE` | Đọc rồi sửa, tranh chấp cao |
-| `PESSIMISTIC_FORCE_INCREMENT` | `FOR UPDATE` + tăng version | Khoá và báo cho bên dùng optimistic |
+Nó **không chặn SELECT thường** (đọc bản chụp qua MVCC). Chỉ ai cũng xin khoá hoặc UPDATE dòng đó mới phải chờ. Vì vậy **mọi đường code** cùng đọc-rồi-sửa phải dùng đọc có khoá; một chỗ dùng `findById` thường là hỏng.
 
-## 3. `PESSIMISTIC_WRITE` chặn những ai?
+## 3. Có distributed lock rồi còn cần version không?
 
-**Không chặn SELECT thường**: nhờ MVCC, SELECT thường đọc snapshot, không chờ. Nó chỉ chặn ai cũng muốn khoá (`FOR UPDATE`/`FOR SHARE`), UPDATE hay DELETE dòng đó. Vì vậy **mọi đường code tham gia tranh chấp** đều phải dùng đọc có khoá; một đường đọc thường rồi ghi đè là phá hỏng.
-
-## 4. Có distributed lock rồi còn cần version không?
-
-Cần. Distributed lock (Redis/Redisson) giảm tranh chấp và việc thừa, nhưng có thể mất do **GC pause, network partition, TTL hết hạn**: hai tiến trình cùng nghĩ mình giữ khoá. **Version check hoặc fencing token** (số tăng dần đi kèm khoá) tại DB là chốt chặn cuối.
+Cần. Khoá Redis có thể **hết hạn khi tiến trình vẫn đang ghi** (GC dừng lâu, mạng đứt): hai bên cùng nghĩ mình giữ khoá. **Version hoặc fencing token** ở database chặn bên ghi muộn.
 
 ## Câu hỏi nối tiếp
 
-- **`PESSIMISTIC_READ` sinh câu gì?** `FOR SHARE` trên PostgreSQL; `FOR SHARE`/`LOCK IN SHARE MODE` trên MySQL.
-- **Hàng đợi việc dùng khoá sao?** `SKIP LOCKED` (hint lock timeout `-2` trong Hibernate).
-- **Có nên luôn đặt lock timeout?** Có, để request không treo vô hạn khi tranh chấp.
-- **Bẫy:** "`FOR UPDATE` làm người khác không đọc được dòng." Chỉ đọc có khoá mới phải chờ.
+- **Sửa phần con của aggregate (thêm dòng đơn hàng)?** `OPTIMISTIC_FORCE_INCREMENT` để tăng version của cha.
+- **Có nên luôn đặt lock timeout?** Có, để request không chờ vô hạn.
+- **Bẫy:** "`FOR UPDATE` làm người khác không đọc được." Chỉ người đọc có khoá mới phải chờ.

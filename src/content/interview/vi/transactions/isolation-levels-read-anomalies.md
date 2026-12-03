@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Isolation level quyết định một transaction **thấy được bao nhiêu thay đổi** của transaction khác: mức càng cao càng chặn nhiều hiện tượng đọc sai, đổi lại chạy đồng thời kém hơn. Mặc định: **PostgreSQL là READ COMMITTED**, **MySQL InnoDB là REPEATABLE READ**.
+**Isolation level** quyết định transaction **thấy bao nhiêu thay đổi** của người khác: càng cao càng ít đọc sai, nhưng chậm hơn. Mặc định: **PostgreSQL READ COMMITTED**, **MySQL REPEATABLE READ**.
 
 ```mermaid
 flowchart TD
@@ -29,49 +29,40 @@ flowchart TD
   RR -->|"chặn mọi hiện tượng"| S["SERIALIZABLE"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Dirty**: đọc dữ liệu chưa commit; **non-repeatable**: cùng một dòng đổi giá trị; **phantom**: cùng điều kiện, tập dòng đổi.
-2. Thực tế khác chuẩn: PostgreSQL READ UNCOMMITTED chạy như READ COMMITTED; RR của PG và InnoDB **không có phantom** với đọc snapshot.
-3. Đặt isolation **theo transaction** (`@Transactional(isolation = ...)`), đừng `SET SESSION` khi dùng connection pool.
+1. Dirty: đọc dữ liệu chưa commit.
+2. Non-repeatable: cùng dòng đọc lại ra giá trị khác.
+3. Phantom: cùng điều kiện, số dòng thay đổi.
 
-## 1. Ba hiện tượng đọc sai là gì?
+## 1. Ba kiểu đọc sai là gì?
 
-- **Dirty read**: đọc dữ liệu transaction khác **chưa commit** (có thể bị rollback).
-- **Non-repeatable read**: đọc lại **cùng một dòng** ra giá trị khác, vì transaction khác đã sửa và commit.
-- **Phantom read**: chạy lại **cùng điều kiện** thấy thêm hoặc bớt dòng.
+Giống đọc bảng tin đang có người sửa: lúc thì thấy bản nháp, lúc đọc lại thì chữ đã khác, lúc thì có thêm dòng mới.
 
-```sql
--- T1                                   -- T2
-SELECT balance FROM acc WHERE id = 1;  -- 100
-                                        UPDATE acc SET balance = 50 WHERE id = 1; COMMIT;
-SELECT balance FROM acc WHERE id = 1;  -- 50 ở READ COMMITTED (non-repeatable read)
-```
+- **Dirty read**: thấy dữ liệu người khác **chưa commit** (có thể bị huỷ).
+- **Non-repeatable read**: đọc lại **cùng một dòng**, giá trị đã đổi.
+- **Phantom read**: đếm lại **cùng điều kiện**, thấy thêm hoặc bớt dòng.
 
-## 2. Mức nào chặn hiện tượng nào?
+## 2. Mức nào chặn kiểu nào?
 
 | Mức | Dirty | Non-repeatable | Phantom |
 |---|---|---|---|
 | READ UNCOMMITTED | Có thể | Có thể | Có thể |
 | READ COMMITTED | Chặn | Có thể | Có thể |
-| REPEATABLE READ | Chặn | Chặn | Chuẩn cho phép; InnoDB và PG chặn với đọc snapshot |
+| REPEATABLE READ | Chặn | Chặn | Chuẩn cho phép; MySQL, PG chặn |
 | SERIALIZABLE | Chặn | Chặn | Chặn |
 
-## 3. Thực tế khác chuẩn SQL ở đâu?
+## 3. Đặt isolation thế nào cho an toàn?
 
-- **PostgreSQL** nhận READ UNCOMMITTED nhưng chạy như READ COMMITTED: dirty read không bao giờ xảy ra nhờ MVCC.
-- **MySQL** READ UNCOMMITTED thật sự cho dirty read.
-- **REPEATABLE READ của PG** là snapshot isolation, không có phantom. **InnoDB** dùng snapshot cho `SELECT` thường và next-key lock cho đọc có khoá (`FOR UPDATE`).
-
-## 4. Đặt isolation level thế nào cho an toàn?
-
-- `SET TRANSACTION ISOLATION LEVEL ...`: MySQL áp cho **transaction kế tiếp**; PG áp cho **transaction hiện tại** (gọi trước câu truy vấn đầu tiên).
-- `SET SESSION ...`: áp cho cả session, **nguy hiểm với connection pool** vì connection trả về pool vẫn mang setting đó.
-- Spring `@Transactional(isolation = ...)` tự đặt và khôi phục; `Isolation.DEFAULT` nghĩa là dùng mặc định của DB.
+Dùng `@Transactional(isolation = ...)` cho **từng transaction**. Đừng `SET SESSION` khi dùng connection pool: connection trả về pool vẫn mang setting đó.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao nhiều hệ thống chạy MySQL ở READ COMMITTED?** Ít gap lock hơn, nên ít deadlock hơn.
-- **Có nên nâng cả hệ thống lên SERIALIZABLE?** Không. Chọn theo từng nghiệp vụ, kết hợp khoá tường minh ở chỗ cần.
-- **Bảng chuẩn còn thiếu gì?** Lost update và write skew, hai lỗi hay gặp nhất trong nghiệp vụ, không có trong bảng.
-- **Bẫy:** "REPEATABLE READ thì an toàn với mọi race condition." Lost update và write skew vẫn xảy ra tuỳ DB.
+- **Có nên đặt cả hệ thống SERIALIZABLE?** Không; chọn theo nghiệp vụ, khoá tường minh ở chỗ cần.
+- **Bảng chuẩn thiếu lỗi nào?** Lost update và write skew, hai lỗi hay gặp nhất.
+- **Bẫy:** "REPEATABLE READ là an toàn với mọi race." Lost update và write skew vẫn có thể xảy ra.

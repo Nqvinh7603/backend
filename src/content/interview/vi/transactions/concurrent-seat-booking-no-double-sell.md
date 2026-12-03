@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đẩy tính đúng xuống database bằng **một UPDATE có điều kiện** (`status = 'AVAILABLE'`, hoặc `held + ? <= capacity`) rồi **kiểm tra số dòng bị ảnh hưởng**. Thêm **unique constraint** làm lớp chặn cuối, giữ chỗ **có hạn**, và **idempotency key** cho request.
+Giữ chỗ bằng **một câu UPDATE có điều kiện** rồi **xem số dòng bị ảnh hưởng**: 0 dòng là đã có người giữ. Thêm **unique constraint** và **idempotency key**.
 
 ```mermaid
 flowchart TD
@@ -30,47 +30,39 @@ flowchart TD
   H --> C["UNIQUE trên vé đã xuất<br/>chốt chặn cuối"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Một UPDATE có điều kiện**, 0 dòng là đã có người giữ; đúng ngay ở **READ COMMITTED** vì UPDATE khoá dòng rồi **đánh giá lại `WHERE`**.
-2. Lớp chặn cuối: **`UNIQUE(flight_id, seat_no)`**, `CHECK (held <= capacity)`; **idempotency key** để retry không giữ thêm.
-3. Transaction **cực ngắn**, giữ chỗ **có hạn**: truy vấn ghế trống coi **`expires_at < now()` là trống**, nên job dọn 30–60 giây không ảnh hưởng tính đúng.
+1. Một UPDATE có điều kiện, 0 dòng là thua.
+2. Unique constraint làm lớp chặn cuối.
+3. Giữ chỗ có hạn, request lặp không giữ thêm.
 
 ## 1. Câu giữ chỗ trông thế nào?
 
-```sql
--- ghế cụ thể
-UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ?
-WHERE id = ? AND status = 'AVAILABLE';        -- 0 dòng = đã có người giữ
+Giống quầy vé chỉ có một cái tem cho mỗi ghế: ai dán tem trước thì ghế là của người đó, người sau thấy tem rồi.
 
--- chỗ theo số lượng
-UPDATE allotment SET held = held + ?
-WHERE id = ? AND held + ? <= capacity;
+```sql
+UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ?
+WHERE id = ? AND status = 'AVAILABLE';   -- 0 dòng = đã có người giữ
 ```
 
-## 2. Vì sao đúng ở READ COMMITTED mà không cần khoá trước?
+## 2. Vì sao không bán trùng dù không khoá trước?
 
-UPDATE **khoá dòng**. Dòng đang bị transaction khác sửa thì nó **chờ**, rồi **đánh giá lại `WHERE`** trên phiên bản mới nhất đã commit (PostgreSQL re-check, InnoDB current read). Người đến sau thấy `HELD` nên cập nhật 0 dòng.
+UPDATE **khoá dòng**. Người đến sau phải **chờ**, rồi database **kiểm lại `WHERE`** trên dữ liệu mới nhất: ghế đã `HELD` nên cập nhật 0 dòng. Đúng ngay ở mức READ COMMITTED.
 
 ## 3. Các lớp bảo vệ là gì?
 
-1. **UPDATE có điều kiện** (hoặc `FOR UPDATE` theo thứ tự id khi giữ nhiều ghế).
-2. **Constraint**: `UNIQUE(flight_id, seat_no)` trên bảng vé đã xuất, `CHECK (held <= capacity)`.
-3. **Idempotency key**: retry không giữ thêm.
-4. **Đối soát định kỳ** phát hiện bất thường.
-
-## 4. Hết hạn giữ chỗ xử lý sao?
-
-- Job mỗi **30–60 giây** trả ghế quá hạn là đủ với phần lớn nghiệp vụ, miễn truy vấn "ghế trống" coi **`expires_at < now()` là trống**: độ trễ của job không ảnh hưởng tính đúng.
-- Hàng giá trị cao, cực khan (vé sự kiện): kiểm tra hạn ngay trong câu UPDATE thanh toán.
+- **UPDATE có điều kiện** (giữ nhiều ghế thì khoá theo thứ tự id).
+- **Constraint**: `UNIQUE(flight_id, seat_no)` trên vé đã xuất.
+- **Idempotency key**: retry không giữ thêm ghế.
+- **Hết hạn**: truy vấn ghế trống coi `expires_at < now()` là trống, job dọn chạy trễ cũng không sai.
 
 ## Câu hỏi nối tiếp
 
-- **Tự xếp ghế cho khách?** `SKIP LOCKED` để mỗi request lấy một ghế trống khác nhau.
-- **Tách dữ liệu thế nào?** Trạng thái giữ chỗ (ngắn hạn) riêng với vé đã xuất (bất biến) và sổ cái tiền.
-- **Hàng trăm người cùng giành một chuyến?** Xem phần gập bên dưới.
-- **Bẫy:** "Kiểm tra còn ghế trong code rồi lưu là đủ nếu có `@Transactional`." Đó chính là check-then-act.
-
-::::deep[Chịu tải dồn vào một chuyến (dịp Tết)]
-Vấn đề là **tranh chấp trên một dòng**, không phải thông lượng tổng. Giữ transaction chỉ gồm UPDATE + INSERT; tính giá và gọi dịch vụ ngoài làm trước; tác dụng phụ đi qua outbox; đặt `lock_timeout`. Bộ đếm một dòng có thông lượng tối đa khoảng **1 / thời gian giữ khoá** (giữ 5 ms thì khoảng 200 lượt/giây). Đo thấy không đủ thì trừ trước trên Redis có TTL, hoặc đặt hàng đợi ảo trước trang đặt vé. Load test phải dồn vào **đúng một chuyến**, không rải đều.
-::::
+- **Tự xếp ghế cho khách?** `FOR UPDATE SKIP LOCKED` để mỗi request lấy một ghế khác nhau.
+- **Hàng trăm người giành một chuyến?** Transaction thật ngắn, việc chậm làm ngoài; quá tải thì hàng đợi ảo.
+- **Bẫy:** "Kiểm còn ghế trong code rồi lưu là đủ." Đó chính là check-then-act, sẽ bán trùng.

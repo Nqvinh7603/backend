@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Lost update**: hai transaction cùng đọc, cùng tính rồi **ghi đè cùng một dòng**, một cập nhật bị mất. **Write skew**: mỗi bên **ghi dòng khác nhau**, riêng lẻ hợp lệ nhưng cộng lại phá bất biến; chỉ **SERIALIZABLE hoặc khoá tường minh** chặn được.
+**Lost update**: hai bên **ghi đè cùng một dòng**, mất một cập nhật. **Write skew**: mỗi bên ghi **dòng khác nhau** nhưng cộng lại phá luật chung; chỉ **SERIALIZABLE hoặc khoá tường minh** chặn được.
 
 ```mermaid
 flowchart TD
@@ -31,51 +31,39 @@ flowchart TD
   Z -->|"chặn bằng"| F["SERIALIZABLE hoặc<br/>FOR UPDATE cả tập"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Lost update** ghi đè cùng một dòng (số dư 500 ra 300 thay vì 200); **write skew** ghi **khác dòng** nhưng phá bất biến chung.
-2. **PostgreSQL RR chặn lost update**, **MySQL RR thì không**; mọi DB: UPDATE nguyên tử (`balance = balance - 100`), `FOR UPDATE` hoặc version.
-3. SERIALIZABLE (PostgreSQL dùng SSI) huỷ một bên với **`40001`**: **retry toàn bộ transaction, ngoài transaction**, giới hạn số lần, backoff ngẫu nhiên.
+1. Lost update: ghi đè cùng dòng.
+2. Write skew: ghi khác dòng.
+3. SERIALIZABLE huỷ một bên, phải retry.
 
 ## 1. Hai lỗi trông thế nào?
 
-- **Lost update**: số dư 500; A và B cùng đọc 500, A ghi 400, B ghi 300. Kết quả 300 thay vì 200.
-- **Write skew**: quy tắc "phải còn ít nhất một bác sĩ trực". Hai bác sĩ cùng thấy còn 2 người, cùng xin nghỉ (mỗi người sửa dòng của mình): còn 0.
+Giống hai người cùng xem lịch trực rồi cùng xin nghỉ: ai cũng thấy "còn người khác trực", kết quả không còn ai.
 
-## 2. Isolation nào chặn được?
+- **Lost update**: số dư 500, hai bên cùng đọc 500, một bên ghi 400, bên kia ghi 300. Kết quả 300 thay vì 200.
+- **Write skew**: luật "ít nhất một bác sĩ trực". Hai bác sĩ cùng thấy còn 2, mỗi người sửa dòng của mình thành nghỉ: còn 0.
 
-| Lỗi | MySQL RR | PostgreSQL RR | SERIALIZABLE |
-|---|---|---|---|
-| Lost update | Không, ghi đè im lặng | Có, báo lỗi serialization | Có |
-| Write skew | Không | Không | Có |
+## 2. Chống thế nào?
 
-MySQL RR: `UPDATE` là current read, nên đọc snapshot rồi `SET balance = ?` ghi đè im lặng. PostgreSQL RR ném `could not serialize access due to concurrent update`.
+| Lỗi | Cách chống |
+|---|---|
+| Lost update | `UPDATE ... SET balance = balance - 100`, `FOR UPDATE` hoặc version |
+| Write skew | `FOR UPDATE` cả tập đã đọc, hoặc SERIALIZABLE |
 
-## 3. Chống lost update ở mọi DB?
+MySQL REPEATABLE READ **không** chặn lost update; PostgreSQL REPEATABLE READ thì báo lỗi.
 
-```sql
-UPDATE account SET balance = balance - 100
-WHERE id = ? AND balance >= 100;      -- cập nhật nguyên tử
-```
+## 3. Dùng SERIALIZABLE thì retry thế nào?
 
-Hoặc `SELECT ... FOR UPDATE`, hoặc optimistic locking bằng version.
-
-## 4. Chống write skew?
-
-- **Khoá cả tập đã đọc**: `FOR UPDATE` trên các dòng liên quan, hoặc một dòng "điều phối" chung.
-- **Ràng buộc ở DB** nếu biểu diễn được.
-- **SERIALIZABLE**: PostgreSQL dùng SSI (serializable snapshot isolation), không khoá thêm mà theo dõi phụ thuộc đọc-ghi và huỷ một bên với SQLSTATE `40001`.
-
-## 5. Dùng SERIALIZABLE thì app phải retry ra sao?
-
-- Retry **toàn bộ transaction** khi gặp `40001` (và deadlock `40P01`), giới hạn số lần, backoff ngẫu nhiên.
-- Vòng retry **nằm ngoài transaction**: transaction đã huỷ không dùng lại được, phải mở mới và đọc lại.
-- Transaction ngắn; khai báo `READ ONLY` khi có thể để giảm huỷ nhầm.
-- Tác dụng phụ không lặp được (email, gọi API) để ngoài, hoặc qua outbox.
+PostgreSQL huỷ một bên với mã **`40001`**. Retry **cả transaction**, vòng retry nằm **ngoài** transaction, giới hạn số lần, chờ ngẫu nhiên giữa các lần. Việc không lặp được (gửi email) để sau commit.
 
 ## Câu hỏi nối tiếp
 
-- **Retry trong Spring đặt ở đâu?** Bọc ngoài method `@Transactional`, ví dụ `@Retryable` (có sẵn trong Spring Framework 7) ở lớp gọi.
-- **Tỉ lệ huỷ cao?** Đo, thu hẹp phạm vi transaction, khoá tường minh cho điểm nóng.
-- **Cùng tên isolation, hành vi khác?** Có: luôn nói rõ đang nói về MySQL hay PostgreSQL.
-- **Bẫy:** "SERIALIZABLE nghĩa là chạy tuần tự từng transaction." Nó chỉ đảm bảo kết quả tương đương một thứ tự tuần tự nào đó.
+- **Retry trong Spring đặt ở đâu?** Bọc ngoài method `@Transactional`, ví dụ `@Retryable` của Spring Framework 7.
+- **Tỉ lệ huỷ cao?** Thu hẹp transaction, khoá tường minh ở điểm nóng.
+- **Bẫy:** "SERIALIZABLE là chạy lần lượt từng transaction." Nó chỉ đảm bảo kết quả giống như chạy lần lượt.

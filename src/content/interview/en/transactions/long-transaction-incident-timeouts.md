@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The first suspect is a **large or long transaction** (a job UPDATE/DELETE-ing millions of rows, a transaction holding locks and then hanging): when it commits or times out, everything "recovers by itself". Check **lock waits, the oldest transaction, replication lag** during the incident, match it against the **job schedule**, then prevent it with **layered timeouts** and **batching**.
+Suspect **one big transaction** first (a job changing millions of rows) holding locks; when it ends, everything "heals itself". Find the **oldest transaction**, match it to the **job schedule**, then **batch** the work and set **timeouts at every layer**.
 
 ```mermaid
 flowchart TD
@@ -30,50 +30,42 @@ flowchart TD
   J --> F["Batch with commits,<br/>timeouts at every layer"]
 ```
 
+
 **3 points to say:**
 
-1. While it happens, look at **`innodb_trx`**, `data_lock_waits` (MySQL) or **`pg_stat_activity`**, `pg_blocking_pids()` (PostgreSQL); find the **common timing** with jobs.
-2. **Killing a large transaction** doesn't fix it instantly: InnoDB must **roll back via undo**, often as long as it already ran, and keeps its locks the whole time.
-3. **Batch** 1,000–5,000 rows, committing each batch (replicas stop lagging too), and set **timeouts at every layer**: HTTP, pool, transaction, statement, lock, idle.
+1. Find the oldest transaction.
+2. Killing it means waiting for rollback.
+3. Batch the work, timeouts at every layer.
 
 ## 1. Where do you look while it's happening?
 
-- **MySQL**: `information_schema.innodb_trx` (old transactions, `trx_rows_locked`), `performance_schema.data_lock_waits`, `SHOW PROCESSLIST`.
-- **PostgreSQL**: `pg_stat_activity` (`xact_start`, `wait_event_type = 'Lock'`), `pg_blocking_pids()`, `pg_locks`.
+Like a traffic jam: find the truck blocking the road, don't count the waiting cars.
 
-## 2. What do you look for afterwards?
+- **MySQL**: `information_schema.innodb_trx` (old transactions), `performance_schema.data_lock_waits`.
+- **PostgreSQL**: `pg_stat_activity` (`xact_start`), `pg_blocking_pids()`.
 
-Slow query log, connection pool metrics (waiting threads), replication lag, APM traces. Find **what lines up in time**: cron jobs, deploys, end-of-day reports.
+Afterwards: look for timing that matches a cron job, a deploy, an end-of-day report.
 
-## 3. Why doesn't killing a big transaction fix it at once?
+## 2. Why doesn't killing it fix things at once?
 
-InnoDB must **roll back every change** through undo, often taking as long as or longer than it ran. Locks **stay held** during the rollback; restarting the server just repeats the rollback during recovery.
-
-## 4. A million-row UPDATE makes replicas lag: how do you fix it?
-
-A big transaction replicates **as one block**; the replica must apply it fully before moving on. Batch it:
+InnoDB must **undo every change** through the undo log, often as long as it already ran, and **keeps its locks** the whole time. The lasting fix is batching:
 
 ```sql
 UPDATE orders SET archived = true
-WHERE id BETWEEN ? AND ?;        -- 1,000–5,000 rows per batch, commit each
+WHERE id BETWEEN ? AND ?;   -- 1,000–5,000 rows per batch, commit each
 ```
 
-Pause briefly between batches, watch lag and stop above a threshold, record the last id so you can resume.
-
-## 5. Which layers get timeouts?
+## 3. Which layers get a timeout?
 
 | Layer | Example |
 |---|---|
-| Client/HTTP | Service call timeouts, deadlines |
-| Pool | HikariCP `connectionTimeout` (~1–3 s) |
+| Pool | HikariCP `connectionTimeout` |
 | Transaction | `@Transactional(timeout = 5)` |
-| Statement | `statement_timeout` (PG), `max_execution_time` (MySQL SELECT) |
+| Statement | `statement_timeout` (PG) |
 | Lock | `lock_timeout`, `innodb_lock_wait_timeout` |
-| Idle | `idle_in_transaction_session_timeout` |
 
 ## Follow-up questions
 
-- **Which timeout is shorter?** Inner layers shorter than outer ones, so errors are explicit instead of the client giving up while the DB keeps working.
-- **Where do heavy report jobs run?** On a replica or a separate data store, not the primary.
-- **Preventing a repeat?** Alert when a transaction exceeds N seconds or history list length crosses a threshold.
-- **Trap:** "Killing it is fastest." For a big transaction, killing triggers a long rollback.
+- **Which timeout is shorter?** Inner layers shorter than outer ones, so errors are clear.
+- **Where do heavy reports run?** On a replica or a separate data store.
+- **Trap:** "Killing it is the fastest fix." For a big transaction, kill triggers a long rollback.

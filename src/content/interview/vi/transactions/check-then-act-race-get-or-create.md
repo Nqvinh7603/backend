@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Check-then-act** (`if (!exists) insert`, `if (seats > 0) seats--`) là **hai bước tách rời**: đồng thời thì cả hai request cùng thấy điều kiện đúng, dẫn tới tạo trùng hoặc bán quá. Sửa bằng cách để **database kiểm tra và hành động trong một thao tác nguyên tử**.
+**Check-then-act** ("kiểm rồi mới làm") gồm **hai bước tách rời**, nên hai request đồng thời cùng thấy "chưa có" và tạo trùng. Để **database kiểm và ghi trong một thao tác**.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,45 @@ flowchart TD
   S --> R
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Check-then-act tách rời thì **race khi đồng thời**: cả hai cùng thấy "chưa có" rồi cùng INSERT.
-2. Để **DB làm nguyên tử**: **unique constraint + upsert** (`ON CONFLICT` / `ON DUPLICATE KEY`), bộ đếm thì **UPDATE có điều kiện** và xem số dòng; **unique là chốt chặn cuối**.
-3. **Không sửa được**: SELECT rồi INSERT trong `@Transactional`, `FOR UPDATE` dòng chưa tồn tại, `synchronized` trong JVM khi chạy nhiều instance.
+1. Hai bước tách rời thì đồng thời sẽ cùng thấy "chưa có".
+2. Dùng **unique constraint + upsert**.
+3. `@Transactional` hay `synchronized` không sửa được.
 
 ## 1. Race xảy ra thế nào?
 
+Giống hai người cùng nhìn bảng thấy chỗ trống rồi cùng ngồi xuống: cả hai đều "thấy đúng", nhưng cộng lại thì sai.
+
 ```text
-Request A: SELECT ... email = x   → không có
-Request B: SELECT ... email = x   → không có
-Request A: INSERT email = x
-Request B: INSERT email = x       → trùng (nếu không có unique)
+A: SELECT email = x  → chưa có
+B: SELECT email = x  → chưa có
+A: INSERT x;  B: INSERT x  → trùng
 ```
 
-## 2. Get-or-create viết đúng thế nào?
+## 2. Viết get-or-create đúng thế nào?
 
 ```sql
--- PostgreSQL
 INSERT INTO customer(email, name) VALUES (?, ?)
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;        -- PostgreSQL
 SELECT id FROM customer WHERE email = ?;
--- MySQL: INSERT ... ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
 ```
 
-Hoặc trong code: thử INSERT, bắt `DataIntegrityViolationException` rồi SELECT lại. **Unique constraint là chốt chặn duy nhất thật sự đúng**; kiểm tra ở tầng app chỉ là tối ưu.
+**Unique constraint là chốt chặn thật sự**: database tự đảm bảo chỉ một bên thắng. Kiểm tra trong code chỉ để báo lỗi đẹp hơn.
 
 ## 3. Những cách nào sai?
 
-- **SELECT rồi INSERT trong `@Transactional`**: transaction không biến hai bước thành nguyên tử ở READ COMMITTED/REPEATABLE READ.
-- **`SELECT ... FOR UPDATE` dòng chưa tồn tại**: PostgreSQL không có gì để khoá; MySQL dùng gap lock và dễ deadlock khi cả hai cùng INSERT.
-- **`synchronized` trong JVM**: vô dụng khi chạy nhiều instance.
-
-## 4. Bộ đếm thì sao?
-
-Gộp kiểm tra vào câu ghi, rồi xem số dòng bị ảnh hưởng:
-
-```sql
-UPDATE flight SET available = available - 1
-WHERE id = ? AND available > 0;   -- 0 dòng = hết chỗ
-```
+- **SELECT rồi INSERT trong `@Transactional`**: transaction không gộp hai bước thành một.
+- **`synchronized`**: chỉ khoá trong một JVM, vô dụng khi chạy nhiều instance.
+- **`FOR UPDATE` dòng chưa tồn tại**: không có dòng nào để khoá.
 
 ## Câu hỏi nối tiếp
 
-- **Ràng buộc không biểu diễn bằng unique được, như khoảng thời gian không chồng nhau?** PostgreSQL có exclusion constraint (`EXCLUDE USING gist`); nếu không thì khoá một dòng cha chung.
-- **Client retry tạo bản ghi thứ hai?** Thêm idempotency key cho request.
-- **SERIALIZABLE có sửa được không?** Có, nhưng phải retry khi bị huỷ; upsert đơn giản và rẻ hơn.
-- **Bẫy:** "Bọc trong transaction là hết race." Transaction cô lập chứ không tuần tự hoá logic đọc-rồi-ghi.
+- **Bộ đếm (còn ghế, còn hàng) thì sao?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`, 0 dòng là hết.
+- **Client gửi lại request?** Thêm idempotency key (mã chống làm hai lần).
+- **Bẫy:** "Bọc trong transaction là hết race." Transaction không biến đọc-rồi-ghi thành một bước.
