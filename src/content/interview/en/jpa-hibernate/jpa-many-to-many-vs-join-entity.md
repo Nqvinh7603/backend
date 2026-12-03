@@ -20,56 +20,46 @@ quiz:
 
 ## Short answer
 
-**`@ManyToMany`** only fits when the join table is **just two foreign keys**. As soon as the link has **its own attributes** (enrollment date, status) or needs its own queries, turn it into a **join entity** such as `Enrollment` with two `@ManyToOne`.
+**`@ManyToMany`** fits only when the join table holds **just two foreign keys**. Once the link has **its own data** (enrolment date, grade, status), split it into a **join entity** such as `Enrollment` with two `@ManyToOne`.
 
 ```mermaid
 flowchart TD
-  Q{"Does the link have<br/>its own attributes?"} -->|"no, just 2 FKs"| M["@ManyToMany<br/>use a Set"]
-  Q -->|"yes: date, status"| E["Enrollment entity<br/>two @ManyToOne"]
-  E --> K{"Child tables reference<br/>the pair?"}
-  K -->|"yes"| C["composite @EmbeddedId"]
-  K -->|"no"| I["own id + UNIQUE pair"]
+  Q{"Does the link<br/>carry its own data?"} -->|"no, just 2 keys"| M["@ManyToMany<br/>use Set"]
+  Q -->|"yes: date, grade"| E["Enrollment entity<br/>two @ManyToOne"]
 ```
 
 **3 points to say:**
 
-1. With its own attributes, use a **join entity** with two `@ManyToOne`; that need comes very early, so many teams use it **by default**.
-2. A **composite `@EmbeddedId`** lets child tables reference the pair (the `@Embeddable` needs `equals/hashCode`); a surrogate id needs `UNIQUE(student_id, course_id)`.
-3. If you keep `@ManyToMany`, use **`Set`, not `List`**: removing one element from a `List` DELETEs all rows and re-INSERTs the rest.
+1. Own attributes mean a join entity.
+2. Many teams start with a join entity from day one.
+3. If you keep `@ManyToMany`, use `Set`, not `List`.
 
-## 1. How do you write a join entity?
+## 1. How do you write the join entity?
+
+Like an enrolment form: it does not just link a student to a course, it also records the date and the grade.
 
 ```java
 @Entity class Enrollment {
-    @EmbeddedId private EnrollmentId id;                       // (studentId, courseId)
-    @MapsId("studentId") @ManyToOne(fetch = LAZY) private Student student;
-    @MapsId("courseId")  @ManyToOne(fetch = LAZY) private Course course;
-    private Integer rating;
-    @Enumerated(EnumType.STRING) private Status status;
-    private Instant enrolledAt;
+    @Id @GeneratedValue Long id;
+    @ManyToOne(fetch = LAZY) Student student;
+    @ManyToOne(fetch = LAZY) Course course;
+    Instant enrolledAt; Integer grade;
 }
 ```
 
-## 2. Composite key or its own id?
+Add `UNIQUE(student_id, course_id)` so a student cannot enrol twice, or use a composite `@EmbeddedId` key.
 
-| Approach | Pros | Note |
-|---|---|---|
-| Composite `@EmbeddedId` | Child tables can reference the pair | The `@Embeddable` needs `equals/hashCode` |
-| Surrogate id + `UNIQUE(student_id, course_id)` | Simple, single-column FKs | Pair constraints must be checked elsewhere |
+## 2. Why should `@ManyToMany` use `Set`?
 
-A composite-key example: `lesson_progress` has an FK `(student_id, course_id)` to `enrollment` and an FK `(course_id, lesson_id)` to `lesson`. **The DB guarantees** progress is only recorded for enrolled courses, and only for lessons of that course.
+- `List`: removing one element makes Hibernate delete all the parent's rows in the join table and reinsert the rest.
+- `Set`: deletes exactly one row, but needs stable `equals/hashCode`.
 
-## 3. Still using `@ManyToMany`: what should you watch?
+## 3. How do you count students per course?
 
-Use a **`Set`**, not a `List`:
-
-- **`List` (bag)**: removing one element makes Hibernate DELETE all of the parent's join rows and INSERT the rest again.
-- **Fetching two bags at once** throws `MultipleBagFetchException`.
-- **`Set`** DELETEs exactly one row, but needs stable `equals/hashCode`.
+Query `Enrollment` with `GROUP BY course` instead of loading whole collections into memory.
 
 ## Follow-up questions
 
-- **Anything odd about `save()` with an `@EmbeddedId`?** The id is assigned, so Spring Data calls `merge` and issues an extra SELECT; use `Persistable`.
-- **Cascade REMOVE on `@ManyToMany`?** Never; managing links through a join entity is clearer.
-- **Counting students per course?** Query `Enrollment` with `GROUP BY`; don't load collections.
-- **Trap:** "`@ManyToMany` is shorter, so it's better." It's hard to extend and generates inefficient SQL.
+- **Cascade REMOVE on `@ManyToMany`?** Never: deleting one student could delete the course too.
+- **What is odd about `save()` with a composite key?** The id is already set, so Spring Data runs an extra SELECT; use `Persistable`.
+- **Trap:** "`@ManyToMany` is shorter, so it is better." It is hard to extend and produces poor SQL.

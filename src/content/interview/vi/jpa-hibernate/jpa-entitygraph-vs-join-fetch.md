@@ -20,62 +20,50 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai đều bảo Hibernate **"truy vấn này nạp luôn quan hệ X"**, giữ mapping LAZY mà vẫn tránh N+1. **`JOIN FETCH`** viết trong JPQL; **`@EntityGraph`** là annotation trên method repository, dùng được với derived query và luôn sinh **`LEFT JOIN`**.
+Cả hai bảo Hibernate **"nạp luôn quan hệ X"** để tránh N+1. **`JOIN FETCH`** viết trong JPQL; **`@EntityGraph`** là annotation trên method repository.
 
 ```mermaid
 flowchart TD
-  F{"Fetch cái gì?"} -->|"to-one hoặc 1 collection"| A["JOIN FETCH<br/>hoặc @EntityGraph"]
-  F -->|"2 collection List"| B["MultipleBagFetchException<br/>mỗi query 1 collection"]
-  F -->|"collection + phân trang"| P["cắt trang trong RAM<br/>phân trang id trước"]
+  F{"Nạp cái gì?"} -->|"1 quan hệ"| A["JOIN FETCH<br/>hoặc @EntityGraph"]
+  F -->|"2 collection List"| B["lỗi MultipleBag<br/>mỗi query 1 collection"]
+  F -->|"collection + phân trang"| P["cắt trang trong RAM<br/>lấy id trước"]
 ```
 
 **3 ý phải nói:**
 
-1. **`@EntityGraph`**: annotation, dùng với derived query và `findById`, luôn LEFT JOIN; **`JOIN FETCH`**: JPQL, tự chọn INNER hoặc LEFT.
-2. **Hai collection `List`** ném `MultipleBagFetchException`; đổi sang `Set` thì hết lỗi nhưng sinh **tích Descartes**.
-3. Fetch collection **kèm phân trang**: Hibernate tải hết rồi cắt trong RAM (HHH90003004); **phân trang trên id trước**, fetch sau.
+1. Mỗi query chỉ nạp một collection.
+2. Nạp collection kèm phân trang thì phân trang id trước.
+3. `@EntityGraph` luôn dùng LEFT JOIN.
 
 ## 1. Viết hai cách thế nào?
 
+Giống dặn người đi chợ "mua luôn rau" cho một chuyến (fetch plan theo lần gọi), thay vì đi lại nhiều lần.
+
 ```java
 @EntityGraph(attributePaths = {"customer", "items"})
-List<Order> findByStatus(Status status);                    // derived query + LEFT JOIN
+List<Order> findByStatus(Status status);
 
 @Query("select o from Order o join fetch o.customer where o.createdAt >= :from")
-List<Order> findRecentWithCustomer(Instant from);           // JPQL tường minh
+List<Order> findRecent(Instant from);
 ```
 
-Lồng nhiều tầng: `attributePaths = {"items", "items.product"}`.
+## 2. Nạp nhiều collection có gì sai?
 
-## 2. Chọn cái nào?
+- Hai `List` một lúc: lỗi `MultipleBagFetchException`.
+- Đổi sang `Set` cho hết lỗi: số dòng nhân lên (1 đơn × 50 dòng hàng × 20 thanh toán = 1.000 dòng).
+- Cách đúng: mỗi query một collection, hoặc `@BatchSize` cho collection còn lại.
 
-| Tiêu chí | `@EntityGraph` | `JOIN FETCH` |
-|---|---|---|
-| Viết ở đâu | Annotation trên method | Trong câu JPQL |
-| Dùng với derived query, `findById` | Được | Không |
-| Kiểu join | Luôn LEFT | Tự chọn INNER hoặc LEFT |
-| Hợp với | Fetch plan thay đổi theo use case | Query đã có điều kiện phức tạp |
+## 3. Nạp collection kèm phân trang thì sao?
 
-## 3. Fetch nhiều collection có gì sai?
-
-- **Hai `List` (bag)**: `MultipleBagFetchException`, Hibernate không biết dòng nào trùng.
-- **Đổi sang `Set` cho hết lỗi**: chạy được nhưng sinh **tích Descartes**. 1 đơn × 50 dòng hàng × 20 thanh toán = 1.000 dòng trả về cho một đơn.
-- **Cách đúng**: mỗi query fetch một collection (cùng persistence context nên kết quả tự ghép lại), hoặc `@BatchSize`/`default_batch_fetch_size` cho collection còn lại.
-
-## 4. Fetch collection kèm phân trang thì sao?
-
-Hibernate không thể `LIMIT` trên dòng join, nên **tải toàn bộ** rồi cắt trang trong RAM và log cảnh báo HHH90003004. Trên bảng lớn đây là cách làm sập heap. Làm hai bước:
+Hibernate không `LIMIT` được trên dòng join, nên **tải hết rồi cắt trong RAM** (cảnh báo HHH90003004). Làm hai bước:
 
 ```java
-Page<Long> ids = repo.findIdsByStatus(status, pageable);          // phân trang chỉ trên id
-List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());  // @EntityGraph("items")
+Page<Long> ids = repo.findIdsByStatus(status, pageable);           // phân trang trên id
+List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // rồi mới nạp items
 ```
-
-Có thể bật `hibernate.query.fail_on_pagination_over_collection_fetch=true` để biến cảnh báo thành exception ngay từ lúc test.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm điều kiện lên alias của collection đã fetch được không?** `join fetch o.items i where i.status = 'X'` cho ra entity với collection **thiếu phần tử**; Hibernate coi đó là trạng thái thật và cache trong persistence context, sửa rồi lưu tiếp thì dễ ghi sai. Lọc thì dùng DTO projection.
-- **`INNER JOIN FETCH` có bẫy gì?** Đơn không có dòng hàng nào biến mất khỏi kết quả.
-- **`type = FETCH` khác `LOAD`?** `FETCH` (mặc định): thuộc tính không liệt kê coi như LAZY; `LOAD`: thuộc tính không liệt kê theo mapping.
-- **Bẫy:** "Đổi `List` thành `Set` là sửa xong `MultipleBagFetchException`." Lỗi hết nhưng số dòng nhân lên, chậm hơn cả N+1.
+- **Lọc trên collection đã fetch được không?** Không nên: entity nhận collection thiếu phần tử, sửa rồi lưu dễ sai; lọc thì dùng DTO.
+- **`INNER JOIN FETCH` có bẫy gì?** Đơn không có dòng hàng biến mất khỏi kết quả.
+- **Bẫy:** "Đổi `List` thành `Set` là xong." Hết lỗi nhưng số dòng nhân lên, chậm hơn cả N+1.

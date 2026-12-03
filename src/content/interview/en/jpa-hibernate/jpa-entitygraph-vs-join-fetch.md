@@ -20,62 +20,50 @@ quiz:
 
 ## Short answer
 
-Both tell Hibernate **"this query loads relation X too"**, keeping the mapping LAZY while avoiding N+1. **`JOIN FETCH`** is written in JPQL; **`@EntityGraph`** is an annotation on a repository method, works with derived queries and always emits a **`LEFT JOIN`**.
+Both tell Hibernate **"load relation X with this query"** to avoid N+1. **`JOIN FETCH`** is written inside the JPQL; **`@EntityGraph`** is an annotation on a repository method and also works with derived queries.
 
 ```mermaid
 flowchart TD
-  F{"What do you fetch?"} -->|"to-one or 1 collection"| A["JOIN FETCH<br/>or @EntityGraph"]
-  F -->|"2 List collections"| B["MultipleBagFetchException<br/>1 collection per query"]
-  F -->|"collection + paging"| P["pages cut in RAM<br/>page ids first"]
+  F{"What to load?"} -->|"1 relation"| A["JOIN FETCH<br/>or @EntityGraph"]
+  F -->|"2 List collections"| B["MultipleBag error<br/>1 collection per query"]
+  F -->|"collection + paging"| P["paged in RAM<br/>fetch ids first"]
 ```
 
 **3 points to say:**
 
-1. **`@EntityGraph`**: annotation, works with derived queries and `findById`, always LEFT JOIN; **`JOIN FETCH`**: JPQL, you choose INNER or LEFT.
-2. **Two `List` collections** throw `MultipleBagFetchException`; switching to `Set` removes the error but creates a **Cartesian product**.
-3. Fetching a collection **with pagination**: Hibernate loads everything and pages in RAM (HHH90003004); **page over ids first**, then fetch.
+1. Load only one collection per query.
+2. Collection plus paging: page the ids first.
+3. `@EntityGraph` always uses a LEFT JOIN.
 
-## 1. How do you write the two ways?
+## 1. How do you write each one?
+
+Like telling whoever goes shopping "pick up the vegetables too" for this one trip (a fetch plan per call) instead of making several trips.
 
 ```java
 @EntityGraph(attributePaths = {"customer", "items"})
-List<Order> findByStatus(Status status);                    // derived query + LEFT JOIN
+List<Order> findByStatus(Status status);
 
 @Query("select o from Order o join fetch o.customer where o.createdAt >= :from")
-List<Order> findRecentWithCustomer(Instant from);           // explicit JPQL
+List<Order> findRecent(Instant from);
 ```
 
-Nested levels: `attributePaths = {"items", "items.product"}`.
+## 2. What goes wrong when fetching several collections?
 
-## 2. Which one do you choose?
+- Two `List`s at once: `MultipleBagFetchException`.
+- Switching to `Set` to silence it: rows multiply (1 order × 50 lines × 20 payments = 1,000 rows).
+- The right way: one collection per query, or `@BatchSize` for the others.
 
-| Criterion | `@EntityGraph` | `JOIN FETCH` |
-|---|---|---|
-| Where it's written | Annotation on the method | Inside the JPQL |
-| Works with derived queries, `findById` | Yes | No |
-| Join type | Always LEFT | Your choice of INNER or LEFT |
-| Fits | Fetch plans that vary by use case | Queries that already have complex conditions |
+## 3. What happens with collection fetch plus paging?
 
-## 3. What's wrong with fetching several collections?
-
-- **Two `List`s (bags)**: `MultipleBagFetchException`; Hibernate can't tell which rows are duplicates.
-- **Switching to `Set` makes the error go away**: it runs but produces a **Cartesian product**. 1 order × 50 items × 20 payments = 1,000 rows returned for one order.
-- **The right way**: fetch one collection per query (they share a persistence context, so the results merge), or use `@BatchSize`/`default_batch_fetch_size` for the remaining collections.
-
-## 4. What about fetching a collection with pagination?
-
-Hibernate can't apply `LIMIT` to joined rows, so it **loads everything**, cuts the page in RAM and logs warning HHH90003004. On a large table this is how you blow the heap. Do it in two steps:
+Hibernate cannot `LIMIT` joined rows, so it **loads everything and pages in RAM** (warning HHH90003004). Do it in two steps:
 
 ```java
-Page<Long> ids = repo.findIdsByStatus(status, pageable);          // paginate over ids only
-List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());  // @EntityGraph("items")
+Page<Long> ids = repo.findIdsByStatus(status, pageable);           // page over ids
+List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // then load items
 ```
-
-You can set `hibernate.query.fail_on_pagination_over_collection_fetch=true` to turn the warning into an exception already in tests.
 
 ## Follow-up questions
 
-- **Can you filter on the alias of a fetched collection?** `join fetch o.items i where i.status = 'X'` yields entities whose collection is **missing elements**; Hibernate treats that as the real state and caches it in the persistence context, so modifying and saving afterwards easily writes wrong data. Use a DTO projection to filter.
-- **Any trap with `INNER JOIN FETCH`?** Orders without any items disappear from the result.
-- **`type = FETCH` vs `LOAD`?** `FETCH` (default): unlisted attributes are treated as LAZY; `LOAD`: unlisted attributes follow the mapping.
-- **Trap:** "Changing `List` to `Set` fixes `MultipleBagFetchException`." The error goes away but rows multiply, which is slower than N+1.
+- **Can you filter on a fetched collection?** Better not: the entity gets a partial collection, and saving it later goes wrong; filter with a DTO.
+- **What is the `INNER JOIN FETCH` trap?** Orders with no lines vanish from the result.
+- **Trap:** "Switching `List` to `Set` fixes it." The error goes away but rows multiply, slower than N+1.

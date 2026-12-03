@@ -20,21 +20,23 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng lưu `EnumType.ORDINAL`**: lưu **một mã ổn định** (`code`) tách khỏi tên hằng, ánh xạ bằng `AttributeConverter`, và trả mã đó qua API bằng `@JsonValue`. Coi việc **thêm giá trị enum** trong response là thay đổi có thể phá client.
+**Đừng lưu `EnumType.ORDINAL`** (số thứ tự của hằng). Lưu **một mã cố định** cho từng hằng qua `AttributeConverter`, và API cũng trả mã đó.
 
-| Cách lưu | Chèn / đổi thứ tự hằng | Đổi tên hằng Java |
+| Cách lưu | Chèn / đổi thứ tự hằng | Đổi tên hằng |
 |---|---|---|
 | `ORDINAL` | dữ liệu cũ **đổi nghĩa âm thầm** | an toàn |
-| `STRING` | an toàn | cần migration `UPDATE` |
-| mã `code` + `AttributeConverter` | an toàn | an toàn |
+| `STRING` | an toàn | cần `UPDATE` dữ liệu |
+| mã `code` + converter | an toàn | an toàn |
 
 **3 ý phải nói:**
 
-1. **Không `ORDINAL`**; ưu tiên **mã ổn định** + `AttributeConverter`, bitmask `EnumSet` có cùng rủi ro với ordinal.
-2. API serialize bằng mã (`@JsonValue`); **thêm giá trị** có thể làm vỡ client deserialize chặt.
-3. Deploy code **đọc** giá trị mới **trước** code **ghi** nó; **không bao giờ tái dùng mã cũ** cho nghĩa mới.
+1. Không dùng `ORDINAL`; lưu mã ổn định.
+2. Thêm giá trị enum có thể làm vỡ client cũ.
+3. Không bao giờ dùng lại mã cũ cho nghĩa mới.
 
-## 1. Mã ổn định trông thế nào?
+## 1. Vì sao `ORDINAL` nguy hiểm?
+
+Giống đánh số ghế theo thứ tự ngồi: chen một người vào đầu hàng là ai cũng bị đổi số. Chèn `PENDING` vào đầu enum thì số `0` cũ (vốn là `PAID`) giờ đọc ra `PENDING`, không có lỗi nào báo.
 
 ```java
 public enum OrderStatus {
@@ -42,44 +44,23 @@ public enum OrderStatus {
     private final String code;
     OrderStatus(String code) { this.code = code; }
     @JsonValue public String code() { return code; }
-    @JsonCreator public static OrderStatus of(String c) {
-        return Arrays.stream(values()).filter(s -> s.code.equals(c)).findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Unknown status " + c));
-    }
 }
-@Converter(autoApply = true)
-class OrderStatusConverter implements AttributeConverter<OrderStatus, String> { ... }
 ```
 
-## 2. Tiến hoá enum khi đã có dữ liệu?
+## 2. Sửa enum khi đã có dữ liệu thế nào?
 
-| Thay đổi | Cách làm an toàn |
+| Thay đổi | Cách an toàn |
 |---|---|
-| Thêm giá trị | an toàn với DB nếu dùng mã; deploy code **đọc** được giá trị mới **trước** code **ghi** nó (rolling deploy có cả bản cũ lẫn mới) |
-| Đổi tên hằng Java | không ảnh hưởng nếu lưu `code`; lưu `STRING` thì cần migration `UPDATE` |
-| Xoá | deprecated → migrate dữ liệu → xoá; **không bao giờ tái dùng mã cũ** cho nghĩa mới |
+| Thêm giá trị | deploy code **đọc** được giá trị mới trước code **ghi** nó |
+| Đổi tên hằng | lưu `code` thì không ảnh hưởng |
+| Xoá giá trị | đánh dấu cũ → chuyển dữ liệu → xoá |
 
-Ràng buộc DB: `CHECK (status IN (...))` hoặc bảng tra cứu. Native enum của PostgreSQL khó đổi hơn: thêm được, xoá thì không dễ.
+## 3. Thêm giá trị vào API có phá client không?
 
-## 3. Thêm giá trị enum vào REST API có phải breaking change?
-
-Với client deserialize chặt thì **có**: Jackson mặc định ném lỗi với giá trị lạ, mobile app cũ có `switch` đầy đủ.
-
-- **Tài liệu hoá** rằng enum có thể mở rộng.
-- **Client** bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` với `@JsonEnumDefaultValue UNKNOWN`.
-- **Server** thông báo trước, hoặc chỉ trả giá trị mới cho API version mới.
-- **Request** có giá trị lạ: server trả 400 rõ ràng.
-
-## 4. Lưu `EnumSet` dạng bitmask được không?
-
-Gọn (`EnumSet` bên trong là một `long`), nhưng **bit phụ thuộc vị trí**: cùng vấn đề như ORDINAL.
-- Phải gán bit cố định tường minh cho từng hằng.
-- Không đọc được bằng mắt, khó query/index.
-- Thường **bảng nối hoặc mảng/JSON** dễ bảo trì hơn.
+Có, nếu client đọc chặt: Jackson mặc định báo lỗi khi gặp giá trị lạ. Client nên có giá trị dự phòng `UNKNOWN` (`@JsonEnumDefaultValue`), server báo trước khi thêm.
 
 ## Câu hỏi nối tiếp
 
-- **`EnumMap`/`EnumSet` dùng ordinal có sao không?** Không, chỉ trong bộ nhớ, không lưu ra ngoài.
-- **Enum trạng thái có quy tắc chuyển?** Đặt method `canTransitionTo` trong enum.
-- **Nguyên tắc chung cho API?** Postel's law: client chấp nhận rộng rãi, server gửi chặt chẽ.
-- **Bẫy:** "Thêm giá trị enum là tương thích ngược." Với consumer deserialize chặt, nó làm vỡ client.
+- **`EnumSet` lưu dạng bitmask được không?** Cũng phụ thuộc vị trí như `ORDINAL`; bảng nối hoặc mảng dễ bảo trì hơn.
+- **`EnumMap` dùng ordinal có sao không?** Không, nó chỉ nằm trong bộ nhớ, không lưu ra ngoài.
+- **Bẫy:** "Thêm giá trị enum luôn tương thích ngược." Client đọc chặt sẽ báo lỗi.

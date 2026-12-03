@@ -20,30 +20,30 @@ quiz:
 
 ## Short answer
 
-**LAZY** loads a relation **only when code touches it** (via a proxy); **EAGER** loads it **right away** with the parent. By default `@ManyToOne`/`@OneToOne` are **EAGER** and `@OneToMany`/`@ManyToMany` are **LAZY**; in practice make **every relation LAZY** and fetch per use case.
+**LAZY** loads a relation **only when code touches it**; **EAGER** loads it **immediately** with the parent. By default `@ManyToOne`/`@OneToOne` are **EAGER** and collections are LAZY. In practice: make **every relation LAZY** and load what each use case needs.
 
 ```mermaid
 flowchart TD
   Q["query N orders"] --> E{"customer EAGER?"}
   E -->|"yes"| N["N extra SELECTs<br/>N+1"]
-  E -->|"LAZY"| L["loaded only on access"]
-  L --> J["when a use case needs it<br/>JOIN FETCH, @EntityGraph"]
+  E -->|"LAZY"| L["load only when touched"]
+  L --> J["JOIN FETCH when needed"]
 ```
 
 **3 points to say:**
 
-1. Defaults: **to-one EAGER, to-many LAZY**; EAGER is a single JOIN only for `find` by id, with ordinary queries it becomes **N+1**.
-2. Make **every relation LAZY** and fetch per use case with **`JOIN FETCH`** or **`@EntityGraph`**.
-3. Touching a LAZY proxy after the context closes throws **`LazyInitializationException`**; the **inverse** side of `@OneToOne` can't be LAZY without extra work.
+1. To-one relations are EAGER by default.
+2. EAGER with JPQL usually becomes N+1.
+3. Touching LAZY data after the session closes fails.
 
-## 1. What's wrong with EAGER?
+## 1. What is wrong with EAGER?
 
-- **It's fixed in the mapping** and applies to every query: a screen that needs only the order name still drags in customer, address…
-- **With JPQL it isn't pre-joined**: Hibernate runs an extra SELECT per row, i.e. **N+1 you can't turn off**.
+Like a phone that forces you to buy the case too: you always carry it, even when you do not need it.
 
-LAZY lets you choose the fetch plan per query.
+- It applies to **every** query: a screen that only needs order names still drags in the customer.
+- With JPQL, Hibernate runs one extra SELECT per row: an N+1 you cannot turn off.
 
-## 2. How do you write LAZY + per-use-case fetching?
+## 2. How do you write LAZY and load on demand?
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY)
@@ -53,22 +53,14 @@ private Customer customer;
 List<Order> findByStatus(Status status);   // 1 query, customer included
 ```
 
-## 3. Why is a LAZY `@OneToOne` still loaded immediately?
+## 3. What are the LAZY traps?
 
-On the **inverse side** (`mappedBy`) the table has no foreign-key column. Hibernate must know whether the value is `null` or a proxy, so it **has to query**. Fixes:
-
-- **`@MapsId`**: share the primary key and map only one direction, from the owning side.
-- **Bytecode enhancement** with lazy loading.
-- Change it to `@ManyToOne` or a separate query.
-
-## 4. What's the LAZY trap?
-
-A proxy can only load while **the persistence context is open**. Touching it after the transaction closes throws **`LazyInitializationException`**.
+- Touching a relation after the transaction closes: `LazyInitializationException`.
+- `@OneToOne` on the side without the foreign key (`mappedBy`) still loads eagerly; use `@MapsId` or map it one way.
+- Lombok `@Data`, Jackson or logging a whole object can touch LAZY relations by accident.
 
 ## Follow-up questions
 
-- **Does `getId()` on a LAZY proxy query?** No, the id is already in the proxy.
-- **Preventing SQL-count regressions?** Query-count tests: datasource-proxy, Hypersistence `SQLStatementCountValidator`.
-- **Is `@LazyToOne` still used?** Deprecated since Hibernate 6.2; turning on bytecode enhancement is enough.
-- **LAZY is set but the log still shows the relationship query?** Something touches it: Lombok `@Data`'s `toString()`/`equals()`, Jackson serializing the entity, or a log line printing the whole object. Exclude relationships from `toString`/`equals` and return DTOs.
-- **Trap:** "EAGER produces one JOIN, so it's efficient." Only for `find` by id; with ordinary queries it becomes N+1.
+- **Does `getId()` on a LAZY proxy query?** No, the proxy already holds the id.
+- **How do you stop the SQL count creeping back?** Write tests that count SQL statements (datasource-proxy).
+- **Trap:** "EAGER makes one JOIN, so it is fast." Only for `find` by id; ordinary queries turn into N+1.

@@ -20,60 +20,51 @@ quiz:
 
 ## Short answer
 
-Pagination is built on **`LIMIT`** and **`OFFSET`**; Spring Data takes a **`Pageable`** (page **counted from 0**, size, sort) and generates the SQL. **`Page`** runs an extra `COUNT` to know the total pages; **`Slice`** fetches `size + 1` rows to know whether there is a next page.
+Spring Data takes a **`Pageable`** (page **counted from 0**, size, sort) and builds `LIMIT`/`OFFSET`. **`Page`** adds a `COUNT` for the total; **`Slice`** only knows if a next page exists.
 
 ```mermaid
 flowchart TD
-  C["request: page 2, size 10"] --> P["Pageable<br/>page counts from 0"]
-  P --> S["OFFSET = page × size<br/>LIMIT 10 OFFSET 20"]
+  C["page 2, size 10"] --> S["LIMIT 10 OFFSET 20"]
   S --> Q{"Return type?"}
   Q -->|"Page"| A["extra COUNT<br/>knows total pages"]
-  Q -->|"Slice"| B["fetch size + 1 rows<br/>only knows hasNext"]
+  Q -->|"Slice"| B["fetch size + 1 rows<br/>only hasNext"]
 ```
 
 **3 points to say:**
 
-1. Spring Data **counts pages from 0** (unless `one-indexed-parameters` is on); `Page` has a `COUNT`, **`Slice`** suits feeds and large tables.
-2. Guard URL parameters: **`max-page-size`** and a **sort column whitelist**.
-3. Always **end the sort with a unique key** (`id`), or rows with equal sort values **jump between pages**.
+1. Spring Data pages are counted from 0.
+2. Cap the page size and whitelist sort columns.
+3. Always end the sort with a unique key such as `id`.
 
-## 1. How does a controller take a Pageable?
+## 1. How does a controller receive a Pageable?
+
+Like splitting a book into pages: `size` is rows per page, `page` is which page you are on.
 
 ```java
 @GetMapping("/products")
-Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt",
-                      direction = Sort.Direction.DESC) Pageable pageable) {
-    return productService.search(pageable);   // GET /products?page=0&size=20&sort=price,asc
+Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt") Pageable pageable) {
+    return productService.search(pageable);   // ?page=0&size=20&sort=price,asc
 }
 ```
 
-With `@RequestParam int page` and no `page` in the URL you get a **400**, because `int` can't be null. Fix: `defaultValue = "0"`, or take a `Pageable` directly.
+## 2. How do `Page` and `Slice` differ?
 
-## 2. How does Page differ from Slice?
-
-| Criterion | `Page` | `Slice` |
+| | `Page` | `Slice` |
 |---|---|---|
-| Queries | Data + `COUNT(*)` | Data with `size + 1` rows |
-| Knows the total | Yes | No, only `hasNext()` |
-| Fits | Admin tables with page numbers | Feeds, infinite scroll, large tables |
+| Queries | data + `COUNT(*)` | data, one extra row |
+| Knows the total | yes | no, only `hasNext()` |
+| Fits | admin tables with page numbers | feeds, infinite scroll |
 
-## 3. What must you guard against in URL parameters?
+## 3. Why does a row show up on two pages?
 
-- **Huge sizes**: `spring.data.web.pageable.max-page-size=100`, so nobody calls `size=1000000`.
-- **Arbitrary sort**: filter with a **whitelist**. Sorting on an unindexed column causes a full scan; internal field names leak; a bad name throws `PropertyReferenceException` as a 500. Map public names (`price`, `newest`) to real properties.
-
-## 4. Why do rows jump between pages?
-
-Rows with **the same sort value** have no fixed order. Always end with a unique key:
+Rows with **the same sort value** (same `createdAt`) have no fixed order, so each query may order them differently. Add a unique key at the end:
 
 ```java
-Sort.by("createdAt").descending().and(Sort.by("id"))   // stable order
+Sort.by("createdAt").descending().and(Sort.by("id"))
 ```
 
 ## Follow-up questions
 
-- **Why is `COUNT(*)` slow on big tables?** Each call scans most of an index or the table.
-- **Any problem returning a `Page` as JSON?** `PageImpl` is an internal type and its JSON can change between versions. Return `new PagedModel<>(page)`, or enable `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)` to keep the `Page` signature.
-- **What does a `@Query` with a `JOIN` plus `Pageable` need?** A separate `countQuery` (no join, no fetch); otherwise the count Spring derives can be wrong or fail.
-- **Deep pages get slower?** A large offset reads and discards many rows; use keyset (seek) pagination.
-- **Trap:** "Spring Data pages start at 1." They start at 0 unless you set `spring.data.web.pageable.one-indexed-parameters=true`.
+- **What do you guard in URL parameters?** `max-page-size=100`, and allow sorting only by whitelisted columns.
+- **Deep pages get slower?** A big `OFFSET` reads and throws away many rows; use keyset pagination.
+- **Trap:** "Spring Data pages start at 1." They start at 0 unless you turn on `one-indexed-parameters`.

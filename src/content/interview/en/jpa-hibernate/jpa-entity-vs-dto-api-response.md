@@ -20,29 +20,30 @@ quiz:
 
 ## Short answer
 
-An **entity** is the storage model, a **response** is the API contract: tying them together leaks data, causes N+1 and infinite loops, and breaks the API when the schema changes. Map to a **DTO** (`record`), or query straight into a DTO with a **projection**.
+An **entity** is how data is stored, a **response** is a promise to the client; gluing them together causes **data leaks, N+1 and infinite loops**. Return a **DTO** (`record`), or query straight into a DTO with a **projection**.
 
 ```mermaid
 flowchart TD
-  Q{"Use case?"} -->|"read, list"| P["projection record<br/>select needed columns"]
-  Q -->|"write"| E["load entity, change field"]
-  E --> C["dirty checking saves"]
-  C --> M["service maps to DTO"]
-  P --> R["return DTO to API"]
+  Q{"Which job?"} -->|"read, list"| P["projection record<br/>only needed columns"]
+  Q -->|"write"| E["load entity, change fields"]
+  E --> M["service maps to DTO"]
+  P --> R["return DTO from the API"]
   M --> R
 ```
 
 **3 points to say:**
 
-1. Returning entities **leaks sensitive fields** (`passwordHash`), causes **N+1** or `LazyInitializationException`, and **infinite loops** on bidirectional relations.
-2. **Reads**: a `record` projection + JPQL, no persistence context, no snapshot; **writes**: load the entity, change it, let dirty checking save.
-3. `@JsonIgnore` is **not enough**: you still turn the DB structure into the API contract.
+1. Returning entities easily leaks fields like `passwordHash`.
+2. Projections for reads, entities for writes.
+3. `@JsonIgnore` is a patch; it does not separate the contract.
 
-## 1. What goes wrong when serializing entities?
+## 1. What goes wrong when you return entities?
 
-- **Infinite loop / `StackOverflowError`**: `Order.items` → `OrderItem.order` → `Order`… `@JsonManagedReference`/`@JsonBackReference` or `@JsonIgnore` only patch the symptom.
-- **`No serializer found for class ...ByteBuddyInterceptor`**: Jackson meets an unloaded LAZY proxy and tries to serialize its internal `hibernateLazyInitializer` field.
-- **Every LAZY getter** Jackson calls is a SELECT (OSIV on) or an exception (OSIV off).
+Like handing a customer the whole stock ledger instead of a receipt: they see things they should not.
+
+- Sensitive fields such as `passwordHash` leak.
+- Two-way relations (`Order` → `items` → `order`) loop forever in Jackson.
+- Every LAZY relation Jackson touches means one more SELECT or an exception.
 
 ## 2. How do you write a projection?
 
@@ -55,31 +56,16 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 List<OrderSummary> findSummaries(Status status);   // 1 SQL statement, 3 columns
 ```
 
-Besides constructor expressions there are **interface projections** (`interface OrderView { Long getId(); }`). With a derived query (`List<OrderView> findByStatus(Status s)`), Hibernate selects only the columns that have getters instead of pulling heavy `TEXT`/`BLOB` columns too.
+## 3. When do you use an entity, when a projection?
 
-## 3. When an entity, when a projection?
-
-| Criterion | Entity | DTO projection |
+| | Entity | Projection DTO |
 |---|---|---|
-| Used for | Modify and save | Read screens, lists |
-| Persistence context | Yes, with a snapshot | No |
-| Dirty checking | Yes | No |
-| Columns | All | Only those needed |
+| Used for | changing and saving | read screens, lists |
+| Change tracking | yes | no |
+| Columns fetched | all of them | only the needed ones |
 
 ## Follow-up questions
 
-- **Where do you map entities to DTOs?** In the service, inside the transaction; MapStruct cuts the hand-written code.
-- **Any trap with interface projections?** Open projections (`@Value` SpEL) or nested properties can load the whole entity and lose the benefit; prefer records + JPQL.
-- **Do requests need DTOs too?** Yes: it prevents mass assignment (a client sending forbidden fields like `role`).
-- **Should request and response share one DTO?** No: create, update and response usually differ in fields; keep them separate so each endpoint has its own shape.
-- **Trap:** "Adding `@JsonIgnore` is enough." You still turn your DB structure into the API contract.
-
-::::deep[What each layer does around DTOs, and catching lazy loading early]
-| Layer | Job | Should not |
-|---|---|---|
-| Controller | Parse the request, validate, pick the status code | Business logic, `@Transactional` |
-| Service | Business logic, transaction, map entity → DTO | Know about `HttpServletRequest` |
-| Repository | Queries, projections | Business logic |
-
-Turn off `spring.jpa.open-in-view` (Spring Boot enables it by default and logs a warning at startup): touching a LAZY relation outside a transaction then fails right away in development instead of becoming a hidden N+1 in production. With many DTO types, MapStruct generates the mapping code at compile time, without reflection.
-::::
+- **Where do you map entities to DTOs?** In the service, inside the transaction; MapStruct removes the hand-written code.
+- **Do requests need their own DTO?** Yes, so a client cannot send forbidden fields such as `role`.
+- **Trap:** "Adding `@JsonIgnore` is enough." Your database structure still becomes the API contract.

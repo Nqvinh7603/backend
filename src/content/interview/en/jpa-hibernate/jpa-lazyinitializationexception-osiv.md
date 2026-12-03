@@ -20,57 +20,47 @@ quiz:
 
 ## Short answer
 
-**`LazyInitializationException`** happens when code touches an unloaded LAZY relation **after the persistence context has closed**, usually while Jackson serializes. **OSIV** keeps the context open for the whole request so the error "disappears", at the cost of **hidden N+1** and **connections held longer**; turn it off.
+**`LazyInitializationException`** happens when code touches a LAZY relation **after the database session has closed**, usually while Jackson turns the object into JSON. **OSIV** keeps the session open for the whole request to hide the error, at the cost of **hidden N+1**; turn it off.
 
 ```mermaid
 flowchart TD
-  R["request arrives"] --> S["service opens transaction"]
-  S --> Q{"LAZY relations<br/>fully loaded?"}
-  Q -->|"yes: JOIN FETCH, DTO"| OK["safe JSON response"]
-  Q -->|"no"| J["Jackson touches LAZY<br/>after context closed"]
+  S["service opens a transaction"] --> Q{"All needed data loaded?"}
+  Q -->|"yes: JOIN FETCH, DTO"| OK["return JSON safely"]
+  Q -->|"no"| J["Jackson touches LAZY<br/>after the session closed"]
   J --> E["LazyInitializationException"]
 ```
 
 **3 points to say:**
 
-1. The real fix is **loading enough inside the transaction**: `JOIN FETCH`, `@EntityGraph`, a DTO projection, or mapping to a DTO in the service.
-2. **OSIV** hides the error behind **hidden N+1** and holds a connection for the whole request (HikariCP defaults to 10); EAGER or `enable_lazy_load_no_trans` are wrong fixes too.
-3. Spring Boot **enables OSIV by default**; turn it off with **`spring.jpa.open-in-view=false`**.
+1. The real fix: load everything inside the transaction.
+2. Turn OSIV off: `spring.jpa.open-in-view=false`.
+3. Switching to EAGER is the wrong fix.
 
 ## 1. How does the error happen?
 
+Like borrowing a library book: once you have left the library, nobody can fetch the appendix for you.
+
 ```java
 @Transactional
-public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // context closes on return
+public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // session closes on return
 
-// controller
-order.getItems().size();   // LazyInitializationException
+order.getItems().size();   // in the controller: LazyInitializationException
 ```
 
 ## 2. What is the right fix?
 
-**Load enough data inside the transaction**, per use case:
+- `JOIN FETCH` or `@EntityGraph` for queries that need the relation.
+- Query straight into a DTO (projection).
+- Map to a DTO in the service, inside the transaction.
 
-- **`JOIN FETCH`** or **`@EntityGraph`** for queries that need the relation.
-- **DTO projections**: query straight into DTOs.
-- **Map to DTOs in the service**, inside the transaction.
-- **`@BatchSize`/`default_batch_fetch_size`** when walking collections of many parents.
+## 3. Why is OSIV harmful?
 
-## 3. Which fixes are wrong?
-
-- **Switching to EAGER**: N+1 everywhere.
-- **`hibernate.enable_lazy_load_no_trans=true`**: each lazy load opens a new session and connection, outside any transaction.
-- **`Hibernate.initialize`** sprinkled around the code.
-
-## 4. Why is OSIV harmful?
-
-- **Hidden N+1**: lazy queries run in the serializer, outside the service, unseen.
-- **Pool exhaustion**: a connection can be held for the whole request, even during external API calls or slow rendering; HikariCP defaults to just 10 connections.
-- **Inconsistency**: lazy loads outside a transaction run in autocommit and may see different data than earlier reads.
+- **Hidden N+1**: queries run during serialization, invisible from the service.
+- **Connection exhaustion**: a connection is held for the whole request; HikariCP has only 10 by default.
+- Spring Boot **turns OSIV on by default**, so you must turn it off yourself.
 
 ## Follow-up questions
 
-- **Turning OSIV off in a legacy project?** Enable query logging or query-count tests, fix each failing endpoint, then switch it off.
-- **Where is the transaction boundary?** At the service layer; what leaves the service must be a complete DTO.
-- **Is `enable_lazy_load_no_trans` ever OK?** Almost never; it's an anti-pattern.
-- **Trap:** "Turning on OSIV fixes LazyInitializationException." It just turns the problem into a performance one.
+- **How do you turn OSIV off in an old project?** Add query-count tests, fix each failing endpoint, then turn it off.
+- **What about `enable_lazy_load_no_trans`?** It opens a new connection for every hidden load; an anti-pattern.
+- **Trap:** "Turning OSIV on fixes this error." It only turns the error into a performance problem.

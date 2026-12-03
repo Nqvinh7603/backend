@@ -20,61 +20,49 @@ quiz:
 
 ## Short answer
 
-MyBatis gets N+1 when a `<collection>`/`<association>` uses a **nested select** (`select="..."`): after loading N users it runs **one more query per user**. Fix it with a **nested result** (one JOIN query) or **two queries with `IN`**; for paginated lists use the two-query approach.
+MyBatis gets N+1 when a `<collection>` uses a **nested select** (`select="..."`): fetch N users, then run **one extra query per user**. For paged lists, fix it with **two queries**: the page of parents, then the children with `IN`.
 
 ```mermaid
 flowchart TD
   Q{"What are you loading?"} -->|"one record"| NS["nested select: fine"]
-  Q -->|"list, no paging"| NR["nested result<br/>one JOIN query"]
-  Q -->|"paginated list"| TW["query 1: parents LIMIT<br/>query 2: children WHERE IN"]
-  TW --> G["stitch in Java"]
+  Q -->|"list, no paging"| NR["one JOIN query"]
+  Q -->|"paged list"| TW["query 1: parents LIMIT<br/>query 2: children WHERE IN"]
 ```
 
 **3 points to say:**
 
-1. N+1 comes from **`select=` nested in a `resultMap`** when loading a list; it's about how the mapping is written, **not about having an ORM**.
-2. **JOIN + nested result**: one query, but parent data repeats and you **can't `LIMIT` by parent**.
-3. Paginated lists: **two queries**, children fetched with `IN`; nested select is only fine for **a single record** or rarely read relations.
+1. N+1 comes from how you write the mapping, not from an ORM.
+2. A collection JOIN cannot page correctly.
+3. For paging, use two queries with `IN`.
 
 ## 1. What does N+1 look like?
 
+Like phoning every customer to ask about their orders instead of printing one list.
+
 ```xml
-<resultMap id="UserMap" type="User">
-  <id property="id" column="id"/>
-  <collection property="orders" column="id" select="findOrdersByUserId"/>  <!-- 1 query / user -->
-</resultMap>
-<select id="findAll" resultMap="UserMap">SELECT * FROM users</select>
+<collection property="orders" column="id" select="findOrdersByUserId"/>  <!-- 1 query per user -->
 ```
 
-100 users become 101 SQL statements. Mapper logging at `DEBUG` (`logging.level.com.acme.mapper=DEBUG`) shows the same statement repeating with different `user_id`s.
+100 users become 101 SQL statements; mapper logs at `DEBUG` show the same statement repeating.
 
-## 2. How do the three fixes differ?
+## 2. Why does a JOIN break paging?
 
-| Approach | Queries | Pros | Cons |
-|---|---|---|---|
-| Nested result (JOIN + `<collection>`) | 1 | Compact | Parent data repeats per child; can't `LIMIT` by parent |
-| Two queries: parents, then children `WHERE user_id IN (...)` | 2 | Correct paging, no repeated data | Merge in Java |
-| Nested select + lazy loading | 1 + one per access | Loads only when needed | Still N+1 if you walk the whole list |
-
-## 3. Why does a collection JOIN break pagination?
-
-`LIMIT 20` applies to **JOIN rows**: if the first user has 15 orders, page 1 holds only 2 users, and the second user may have **some of its orders cut off**. Do it in two steps:
+`LIMIT 20` counts **joined rows**, not users: if the first user has 15 orders, page 1 holds only 2 users. Do it in two steps:
 
 ```sql
-SELECT id, name FROM users WHERE status = 'ACTIVE' ORDER BY id LIMIT 20;   -- the parent page
-SELECT * FROM orders WHERE user_id IN (/* the 20 ids above */);            -- children for the whole page
+SELECT id, name FROM users ORDER BY id LIMIT 20;
+SELECT * FROM orders WHERE user_id IN (/* the 20 ids above */);
 ```
 
-Then `groupingBy(Order::getUserId)` in Java: always **2 queries**, however many users the page holds.
+Then group by `userId` in Java: always exactly 2 queries.
 
-## 4. When is a nested select still fine?
+## 3. When is a nested select still fine?
 
-- **A single-record detail page**: 1 + 1 queries, acceptable.
-- **Rarely read relationships**, with lazy loading (`fetchType="lazy"`): runs only when the getter is called. Lazy loading needs a proxy, and the session must still be open when accessed.
+- A detail page for one record: 1 + 1 queries.
+- A rarely-read relation with lazy loading on: it runs only when the getter is called.
 
 ## Follow-up questions
 
-- **How do you stop N+1 from coming back?** Integration tests that count SQL statements (datasource-proxy) for list APIs.
-- **JOIN several collections at once?** A Cartesian product: 10 orders × 5 addresses = 50 rows per user; split the queries.
-- **The `IN` list is too long?** Batch it, or on PostgreSQL use `= ANY(#{ids}::bigint[])` with one array parameter (needs an `ArrayTypeHandler`).
-- **Trap:** "MyBatis isn't an ORM, so it has no N+1." N+1 comes from how the mapping is written, not from the ORM.
+- **How do you stop N+1 coming back?** Integration tests that count SQL statements for list APIs.
+- **The `IN` list is too long?** Split it into chunks, or use PostgreSQL `= ANY(...)` with one array parameter.
+- **Trap:** "MyBatis has no ORM, so no N+1." N+1 comes from how the mapping is written.

@@ -20,57 +20,47 @@ quiz:
 
 ## Trả lời ngắn
 
-**`LazyInitializationException`** xảy ra khi code chạm quan hệ LAZY chưa load **sau khi persistence context đã đóng**, thường lúc Jackson serialize. **OSIV** giữ context mở suốt request nên lỗi "biến mất", đổi lại là **N+1 ẩn** và **giữ connection lâu**; nên tắt.
+Lỗi xảy ra khi code chạm quan hệ LAZY **sau khi phiên với DB đã đóng**, thường lúc Jackson tạo JSON. **OSIV** giữ phiên mở để giấu lỗi, đổi lại **N+1 ngầm**; nên tắt.
 
 ```mermaid
 flowchart TD
-  R["request vào"] --> S["service mở transaction"]
-  S --> Q{"Đã load đủ<br/>quan hệ LAZY?"}
+  S["service mở transaction"] --> Q{"Đã nạp đủ dữ liệu?"}
   Q -->|"có: JOIN FETCH, DTO"| OK["trả JSON an toàn"]
-  Q -->|"không"| J["Jackson chạm LAZY<br/>sau khi context đóng"]
+  Q -->|"không"| J["Jackson chạm LAZY<br/>khi phiên đã đóng"]
   J --> E["LazyInitializationException"]
 ```
 
 **3 ý phải nói:**
 
-1. Sửa đúng là **load đủ trong transaction**: `JOIN FETCH`, `@EntityGraph`, projection DTO, hoặc map sang DTO trong service.
-2. **OSIV** che lỗi bằng **N+1 ẩn** và giữ connection suốt request (HikariCP mặc định chỉ 10); EAGER hay `enable_lazy_load_no_trans` cũng là sửa sai.
-3. Spring Boot **bật OSIV mặc định**; tắt bằng **`spring.jpa.open-in-view=false`**.
+1. Sửa đúng: nạp đủ dữ liệu trong transaction.
+2. Tắt OSIV: `spring.jpa.open-in-view=false`.
+3. Đổi sang EAGER là sửa sai.
 
 ## 1. Lỗi xảy ra thế nào?
 
+Giống mượn sách ở thư viện: ra khỏi thư viện rồi mới đòi xem phụ lục thì không còn ai lấy cho.
+
 ```java
 @Transactional
-public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // context đóng khi return
+public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // phiên đóng khi return
 
-// controller
-order.getItems().size();   // LazyInitializationException
+order.getItems().size();   // ở controller: LazyInitializationException
 ```
 
-## 2. Sửa đúng là gì?
+## 2. Sửa đúng thế nào?
 
-**Load đủ dữ liệu trong transaction**, theo từng use case:
+- `JOIN FETCH` hoặc `@EntityGraph` cho truy vấn cần quan hệ.
+- Query thẳng ra DTO (projection).
+- Map sang DTO ngay trong service, bên trong transaction.
 
-- **`JOIN FETCH`** hoặc **`@EntityGraph`** cho truy vấn cần quan hệ.
-- **Projection DTO**: query thẳng ra DTO.
-- **Map sang DTO trong service**, bên trong transaction.
-- **`@BatchSize`/`default_batch_fetch_size`** khi duyệt collection của nhiều cha.
+## 3. Vì sao OSIV có hại?
 
-## 3. Những cách sửa sai?
-
-- **Đổi sang EAGER**: N+1 khắp nơi.
-- **`hibernate.enable_lazy_load_no_trans=true`**: mỗi lần lazy load mở session và connection mới, ngoài transaction.
-- **`Hibernate.initialize`** rải rác khắp code.
-
-## 4. Vì sao OSIV có hại?
-
-- **N+1 ẩn**: lazy query chạy trong serializer, ngoài tầm service, không ai thấy.
-- **Cạn pool**: connection có thể bị giữ suốt request, cả lúc gọi API ngoài hay render chậm; HikariCP mặc định chỉ 10 connection.
-- **Không nhất quán**: lazy load ngoài transaction chạy autocommit, có thể thấy dữ liệu khác lúc đọc trước đó.
+- **N+1 ngầm**: query chạy lúc serialize, không ai thấy trong service.
+- **Cạn connection**: giữ connection suốt request; HikariCP mặc định chỉ có 10.
+- Spring Boot **bật OSIV mặc định**, nên phải tắt chủ động.
 
 ## Câu hỏi nối tiếp
 
-- **Tắt OSIV ở dự án cũ thế nào?** Bật log hoặc test đếm query, sửa từng endpoint lỗi, rồi mới tắt.
-- **Ranh giới transaction nằm đâu?** Ở tầng service; dữ liệu ra khỏi service phải là DTO đã đầy đủ.
-- **`enable_lazy_load_no_trans` có lúc nào ổn?** Gần như không; nó là anti-pattern.
-- **Bẫy:** "Bật OSIV là sửa được LazyInitializationException." Nó chỉ dời vấn đề thành hiệu năng.
+- **Tắt OSIV ở dự án cũ thế nào?** Bật test đếm query, sửa từng endpoint lỗi, rồi mới tắt.
+- **`enable_lazy_load_no_trans` thì sao?** Mở connection mới mỗi lần load ngầm; là anti-pattern.
+- **Bẫy:** "Bật OSIV là sửa được lỗi này." Nó chỉ biến lỗi thành vấn đề hiệu năng.

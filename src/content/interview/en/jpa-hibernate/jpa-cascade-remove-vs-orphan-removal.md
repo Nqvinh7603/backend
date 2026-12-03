@@ -20,48 +20,49 @@ quiz:
 
 ## Short answer
 
-**`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from the parent**, even though the parent still exists; it also includes REMOVE's behavior.
+**`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from the parent**, even though the parent stays.
 
 ```mermaid
 flowchart TD
-  O["Order with items"] -->|"em.remove order"| A["both: delete items"]
-  O -->|"items.remove i"| Q{"orphanRemoval = true?"}
+  O["Order with items"] -->|"delete order"| A["both: delete items"]
+  O -->|"items.remove(i)"| Q{"orphanRemoval?"}
   Q -->|"yes"| D["DELETE item"]
-  Q -->|"no"| U["only unlinks it"]
+  Q -->|"no"| U["only unlink"]
 ```
 
 **3 points to say:**
 
-1. **REMOVE**: delete children when the parent is deleted; **orphanRemoval**: delete a child when it is **detached from the parent**, only fit when the parent is its **sole owner**.
-2. With orphanRemoval, use **`clear()` + `addAll()`**, don't assign a new collection ("collection was no longer referenced" error).
-3. **Never cascade REMOVE** on `@ManyToMany` or from child to parent; cascade is Hibernate behavior, **not a DB constraint**.
+1. Use `orphanRemoval` only when a child belongs to one parent.
+2. With `orphanRemoval`, `clear()` + `addAll()`; never assign a new list.
+3. Cascade is Hibernate behaviour, not a database constraint.
 
 ## 1. What does each operation do?
 
+Think of an order and its lines: cancel the whole order and the lines go with it (REMOVE); strike one line off the order and that line goes (orphanRemoval).
+
 | Operation | REMOVE | orphanRemoval |
 |---|---|---|
-| `em.remove(order)` | Deletes the items | Deletes the items |
-| `order.getItems().remove(i)` | Only unlinks (or an FK error if `order_id NOT NULL`) | DELETEs the item |
-| `order.setItems(new ArrayList<>())` | Deletes nothing | Error "collection was no longer referenced" |
+| `em.remove(order)` | deletes items | deletes items |
+| `order.getItems().remove(i)` | only unlinks | DELETE item |
+| assign `new ArrayList<>()` | no delete | error "collection was no longer referenced" |
 
-## 2. Why does replacing the collection fail?
+## 2. Why does assigning a new collection fail?
 
-With `orphanRemoval`, Hibernate tracks **the original collection instance**. Assigning another one loses track. Fix:
+Hibernate tracks **that exact old list**; assign another one and it loses track.
 
 ```java
-order.getItems().clear();         // don't assign a new list
+order.getItems().clear();          // do not assign a new list
 order.getItems().addAll(newItems);
 ```
 
-## 3. What traps does cascading have?
+## 3. What are the cascade traps?
 
-- **Row-by-row deletes**: a parent with 10,000 children means 10,000 DELETEs, and each child is loaded first. For large data use a bulk delete, or `ON DELETE CASCADE` in the DB (with `@OnDelete`).
-- **Wrong direction**: never cascade REMOVE on `@ManyToMany` or from child to parent (`@ManyToOne`). Deleting one student could delete a shared course.
-- **`CascadeType.ALL`** only fits **composition**: children live and die with the parent (order → order items, an aggregate in DDD).
+- A parent with 10,000 children means 10,000 DELETEs; for big data use a bulk delete or `ON DELETE CASCADE` in the DB.
+- Never cascade REMOVE on `@ManyToMany` or from child to parent: deleting one student could delete a shared course.
+- `CascadeType.ALL` only fits when children live and die with the parent (order and order lines).
 
 ## Follow-up questions
 
-- **When is cascade PERSIST useful?** Saving an aggregate root together with its new children.
-- **What about soft delete?** `deleted_at` with `@SQLDelete` + `@SQLRestriction` turns DELETE into UPDATE, which changes the cascade problem entirely.
-- **Fastest way to delete a parent with thousands of children?** One bulk delete of the children by `order_id`, then the parent; or an FK with `ON DELETE CASCADE`.
-- **Trap:** "Cascade is a database constraint." It is only Hibernate behavior in memory; plain SQL never triggers it.
+- **When do you use cascade PERSIST?** When saving a parent should save its new children too.
+- **What about soft delete?** `@SQLDelete` turns DELETE into an UPDATE of `deleted_at`, which changes the cascade story entirely.
+- **Trap:** "Cascade is a database constraint." It only runs inside Hibernate; plain SQL never triggers it.

@@ -20,59 +20,50 @@ quiz:
 
 ## Short answer
 
-**`@Entity`** maps a class to a table, **`@Id`** marks the primary key, **`@GeneratedValue`** picks how the id is generated: **`IDENTITY`**, **`SEQUENCE`**, **`UUID`** or **`AUTO`**. In practice: MySQL uses `IDENTITY`, PostgreSQL uses `SEQUENCE`, and **don't leave `AUTO`** on MySQL.
+**`@Entity`** maps a class to a table, **`@Id`** marks the primary key, **`@GeneratedValue`** picks how ids are made. MySQL uses **`IDENTITY`**, PostgreSQL uses **`SEQUENCE`**; **never leave `AUTO` on MySQL**.
 
 ```mermaid
 flowchart TD
-  D{"Where is the id made?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
+  D{"Which database?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
   D -->|"PostgreSQL, Oracle"| S["SEQUENCE<br/>allocationSize = 50"]
-  D -->|"app, distributed"| U["UUID"]
-  I --> N["INSERT immediately<br/>no batch insert"]
-  S --> B["batch insert still works"]
+  D -->|"made in the app"| U["UUID"]
 ```
 
 **3 points to say:**
 
-1. **`IDENTITY`** is simple but must INSERT right away to learn the id, so it **disables JDBC batch insert**.
-2. **`SEQUENCE` + `allocationSize`** is fastest on PostgreSQL/Oracle: one DB call hands out 50 ids.
-3. **No `AUTO` on MySQL**: Hibernate 6 emulates the sequence with a `*_seq` **table**, slower and prone to contention.
+1. `IDENTITY` is simple but loses batch inserts.
+2. `SEQUENCE` grabs 50 ids at once, the fastest.
+3. `AUTO` on MySQL fakes a sequence with a table, slow.
 
 ## 1. What does a minimal entity look like?
 
+Like the ticket machine at a bank: `@Id` is the number, `@GeneratedValue` is the machine handing them out.
+
 ```java
-@Entity
-@Table(name = "users")
+@Entity @Table(name = "users")
 public class User {
-    @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_seq")
-    @SequenceGenerator(name = "users_seq", sequenceName = "users_id_seq", allocationSize = 50)
+    @Id @GeneratedValue(strategy = GenerationType.SEQUENCE)
     private Long id;
     private String email;
-    protected User() {}                 // Hibernate needs a no-arg constructor
+    protected User() {}   // Hibernate needs a no-arg constructor
 }
 ```
 
-## 2. How do the strategies differ?
+## 2. How do the id strategies differ?
 
-| Strategy | Where the id comes from | Fits | Note |
-|---|---|---|---|
-| `IDENTITY` | The DB, at INSERT | MySQL `AUTO_INCREMENT`, PostgreSQL `GENERATED AS IDENTITY` | Must INSERT immediately to learn the id, **loses JDBC batch insert** |
-| `SEQUENCE` | A DB sequence, before INSERT | PostgreSQL, Oracle | `allocationSize = 50`: one DB call fetches 50 ids |
-| `UUID` | The application | Distributed id generation, hides row counts | 16 bytes; random UUIDs fragment the index |
-| `AUTO` | Hibernate decides | Experiments | Numeric ids get SEQUENCE; MySQL has no sequences so it's emulated with a **table** |
+| Strategy | Made where | Note |
+|---|---|---|
+| `IDENTITY` | DB, at INSERT | must INSERT at once to know the id, no batch |
+| `SEQUENCE` | DB sequence, before INSERT | `allocationSize` must match `INCREMENT BY` |
+| `UUID` | the application | 16 bytes; random UUIDs fragment the index |
+| `AUTO` | Hibernate decides | MySQL has no sequence, so it uses a `*_seq` table |
 
-## 3. Why not leave `AUTO` on MySQL?
+## 3. Are gaps in ids (1, 2, 51…) a problem?
 
-Since Hibernate 6, `AUTO` with a numeric id means a sequence. MySQL has no sequences, so Hibernate creates a `users_seq` table and every id fetch reads and updates that table **in a separate transaction**, with locking. It's slower and more contended than `AUTO_INCREMENT`. Write `IDENTITY` explicitly.
-
-## 4. What traps does `allocationSize` have?
-
-- **It must match the sequence's `INCREMENT BY`** in the DB. JPA defaults to 50; hand-made sequences usually increment by 1, and the mismatch can produce **duplicate ids** or a startup error when schema validation is on.
-- **Gaps in ids** (1, 2, 51, 52…) after a restart: normal; don't use ids as a gapless counter.
+No. Restarts, rollbacks and pre-allocating 50 ids all leave gaps. Never use the id as a continuous counter.
 
 ## Follow-up questions
 
 - **`Long` or `long` for the id?** `Long`: `null` means a new entity, and Spring Data uses that to choose `persist` or `merge`.
-- **Assigning ids yourself (e.g. a pre-generated UUID) makes `save()` odd?** Spring Data sees a non-null id and calls `merge`, which adds a SELECT; implement `Persistable` or use a `@Version` field.
-- **Should ids appear in URLs?** Sequential ids let people guess and count records; still check authorization, and consider a separate public code.
-- **Trap:** "DB-generated ids are always consecutive." Rollbacks, restarts and sequence caching all leave gaps.
+- **Should ids appear in URLs?** Increasing ids let outsiders guess and count records; you still need authorization checks.
+- **Trap:** "DB-generated ids are always continuous." Rollbacks and restarts both leave gaps.

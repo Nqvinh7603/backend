@@ -20,67 +20,53 @@ quiz:
 
 ## Trả lời ngắn
 
-Bật **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), dùng id **`SEQUENCE`** thay vì `IDENTITY`, và **`flush()` + `clear()` theo lô**. `IDENTITY` buộc Hibernate INSERT ngay từng dòng để lấy id, nên **batching bị tắt**.
+Bật **JDBC batch** (`hibernate.jdbc.batch_size=50`), dùng id **`SEQUENCE`** thay vì `IDENTITY`, và **`flush()` + `clear()` theo lô**. `IDENTITY` bắt Hibernate INSERT ngay từng dòng để lấy id nên **batch bị tắt**.
 
 ```mermaid
 flowchart TD
   P["persist từng entity"] --> I{"Chiến lược id?"}
-  I -->|"IDENTITY"| N["INSERT ngay từng dòng<br/>mất batch"]
-  I -->|"SEQUENCE hoặc UUID"| B["gom 50 câu<br/>một JDBC batch"]
+  I -->|"IDENTITY"| N["INSERT từng dòng<br/>mất batch"]
+  I -->|"SEQUENCE / UUID"| B["gom 50 câu<br/>một lần gửi"]
   B --> F["flush + clear mỗi lô"]
-  F --> C["context không phình"]
 ```
 
 **3 ý phải nói:**
 
-1. Bật **`batch_size`** + **`order_inserts`**; `saveAll()` tự nó **không phải** batch insert.
-2. Dùng **`SEQUENCE`** có `allocationSize` hoặc **UUIDv7**, không `IDENTITY`; **`flush()` + `clear()`** mỗi lô để tránh OOM.
-3. Hàng triệu dòng thì bỏ ORM: **`JdbcTemplate.batchUpdate`**, **`COPY`** (PostgreSQL) hoặc `LOAD DATA` (MySQL).
+1. `saveAll()` tự nó không phải batch insert.
+2. Dùng `SEQUENCE` hoặc UUIDv7, không dùng `IDENTITY`.
+3. Hàng triệu dòng thì dùng `COPY` hoặc `JdbcTemplate.batchUpdate`.
 
-## 1. Vì sao job 1 triệu dòng bị OOM và chậm dần?
+## 1. Vì sao job 1 triệu dòng chậm dần rồi hết bộ nhớ?
 
-Mọi entity đã persist **nằm lại trong first-level cache**. Mỗi lần flush, dirty checking lại duyệt toàn bộ context: càng về sau càng chậm, rồi hết heap.
+Giống gom thư vào một cái túi mà không bao giờ đổ: mọi entity đã lưu **nằm lại trong persistence context** (bộ nhớ đệm của phiên làm việc), và mỗi lần flush Hibernate lại duyệt cả túi.
 
 ```java
 for (int i = 0; i < rows.size(); i++) {
     em.persist(toEntity(rows.get(i)));
-    if (i % 50 == 49) { em.flush(); em.clear(); }   // context luôn nhỏ
+    if (i % 50 == 49) { em.flush(); em.clear(); }   // đổ túi mỗi 50 dòng
 }
 ```
 
-## 2. Chọn chiến lược id thế nào?
+## 2. Chọn kiểu id thế nào?
 
-| Chiến lược | Batch insert | Ghi chú |
+| Kiểu id | Batch insert | Ghi chú |
 |---|---|---|
-| `IDENTITY` (auto increment) | Không, qua Hibernate | Đơn giản |
-| `SEQUENCE` + pooled (`allocationSize = 50`) | Có | Một lần gọi sequence cấp 50 id; mặc định trên PostgreSQL |
-| UUID sinh ở app | Có | Dùng UUIDv7 (tăng theo thời gian) để B-tree không phân mảnh như UUIDv4 |
+| `IDENTITY` (tự tăng) | Không | đơn giản |
+| `SEQUENCE`, `allocationSize = 50` | Có | một lần gọi lấy 50 id |
+| UUIDv7 sinh ở app | Có | tăng theo thời gian, index không bị phân mảnh |
 
-MySQL không có sequence: `IDENTITY` cho ghi lẻ, import lớn đi qua JDBC batch với **`rewriteBatchedStatements=true`**.
+MySQL không có sequence: import lớn đi thẳng JDBC batch với `rewriteBatchedStatements=true`.
 
-## 3. Đọc lô lớn thì sao?
+## 3. Nhanh tới mức nào?
 
-- **Stream/cursor**: `Stream<T>` kèm fetch size, `ScrollableResults`.
-- **Keyset**: `where id > :last order by id limit 1000`, không dùng `OFFSET`.
-- **Commit theo lô** để transaction không quá dài.
-
-## 4. Nhanh tới mức nào?
-
-Số tham khảo (tuỳ phần cứng):
-
-| Cách | Tốc độ |
+| Cách | Tốc độ tham khảo |
 |---|---|
-| Từng câu, autocommit | ~1–3 nghìn dòng/s |
-| JDBC batch | 10–50 nghìn dòng/s |
-| `COPY` | Hàng trăm nghìn dòng/s |
+| Từng câu, tự commit | 1–3 nghìn dòng/giây |
+| JDBC batch | 10–50 nghìn dòng/giây |
+| `COPY` (PostgreSQL) | hàng trăm nghìn dòng/giây |
 
 ## Câu hỏi nối tiếp
 
-- **Job batch cần restart, skip dòng lỗi?** Spring Batch với chunk-oriented step.
-- **Job lớn có dùng chung pool với API được không?** Nên tách pool, để job không giành hết connection.
-- **Kiểm tra batch có chạy thật không?** Log của JDBC driver hoặc datasource-proxy: thấy một lần gửi nhiều dòng.
-- **Bẫy:** "`saveAll()` là batch insert." Nó chỉ gọi `save` trong vòng lặp; batch hay không do cấu hình JDBC và chiến lược id.
-
-::::deep[UUIDv7 trong Hibernate và PostgreSQL]
-Hibernate có `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` để sinh UUIDv7 ở app. PostgreSQL 18 có thêm hàm `uuidv7()` nếu muốn DB sinh. UUIDv7 có phần đầu là timestamp, nên dòng mới luôn chèn vào cuối index, giống id tăng dần, trong khi UUIDv4 ngẫu nhiên làm page index bị tách liên tục.
-::::
+- **Đọc lô lớn thì sao?** Đọc theo keyset (`where id > :last limit 1000`), không dùng `OFFSET`, commit theo lô.
+- **Biết batch có chạy thật không?** Bật log driver hoặc datasource-proxy: một lần gửi nhiều dòng.
+- **Bẫy:** "`saveAll()` là batch insert." Nó chỉ gọi `save` trong vòng lặp; batch do cấu hình và kiểu id quyết định.

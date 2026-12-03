@@ -20,47 +20,46 @@ quiz:
 
 ## Short answer
 
-**`ddl-auto=update`** runs `ALTER` from the entities on its own, but it never drops or renames columns, migrates no data, keeps no history and can't be reviewed. Production uses **`validate`** or `none`; the schema goes through **versioned migrations** with **Flyway** or **Liquibase**.
+**`ddl-auto=update`** alters tables to match entities, but never drops or renames columns, never moves data and keeps no history. Production uses **`validate`**, and the schema goes through **versioned migrations** (Flyway, Liquibase).
 
 ```mermaid
 flowchart TD
-  W["write a versioned<br/>migration file"] --> R["review in the PR"]
+  W["write a migration file"] --> R["review in the PR"]
   R --> P["pipeline runs Flyway"]
-  P --> S["schema at new version"]
-  S --> V["app starts<br/>ddl-auto=validate"]
+  P --> V["app starts<br/>ddl-auto=validate"]
 ```
 
 **3 points to say:**
 
-1. Production: **`ddl-auto=validate`** or `none`; `update` lets the schema **drift and differ across environments**.
-2. The schema goes through **Flyway/Liquibase**, reviewed like code; never edit an applied file, **roll forward** with a new migration.
-3. Changing a column on a big table: **expand/contract** over several deploys; avoid table names that are **SQL keywords**.
+1. Production uses `validate` or `none`.
+2. Schema is code: versioned and reviewed.
+3. A bad migration is fixed by a new one, never by editing the old file.
 
 ## 1. Where does `update` go wrong?
 
-- **Renaming a field** creates a new column; the old one stays and the data seems lost.
-- **Unknown DDL**: one table-locking `ALTER` on a 100-million-row table can cause downtime.
-- **Several instances** starting together may run DDL concurrently.
-- **`create`/`create-drop`** switched on in production by mistake wipes the data.
+Like a builder who reshapes the house from new drawings without keeping a log: adding a room works, but renaming a room builds a new one and the furniture stays in the old.
+
+- Renaming a field creates a new empty column; the old one stays and the data looks lost.
+- You never see the `ALTER` beforehand: locking a 100-million-row table can take the app down.
+- Turning on `create`/`create-drop` in production wipes the data.
 
 ## 2. How does Flyway work?
 
-A file `V3__add_order_status.sql` runs **exactly once** and is recorded in the `flyway_schema_history` table. Hibernate stays on `validate` to catch mapping drift at startup.
+`V3__add_order_status.sql` runs **exactly once** and is recorded in `flyway_schema_history`. Hibernate `validate` fails at startup if entities and tables disagree.
 
 ```properties
 spring.jpa.hibernate.ddl-auto=validate
-spring.flyway.enabled=true      # runs src/main/resources/db/migration/V*.sql
+spring.flyway.enabled=true
 ```
 
-To rename a column on a big table without downtime, use expand/contract across several deploys; details in [Schema changes with zero-downtime deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
+Renaming a column on a big table without downtime: see [Schema changes during a zero-downtime deploy](/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## 3. What should table names avoid?
 
-SQL keywords like `user`, `order`, `group`: generated statements hit syntax errors depending on the database. Use `orders`, `app_user`. Quoting with `@Table(name = "\"user\"")` works but must be done everywhere.
+SQL keywords such as `user`, `order`, `group` cause syntax errors. Use `app_user`, `orders`.
 
 ## Follow-up questions
 
-- **Rolling back a migration?** Usually "roll forward" with a new migration; never edit a file that already ran.
-- **DDL on a large MySQL table?** Online DDL (`ALGORITHM=INPLACE/INSTANT`) or gh-ost/pt-osc.
-- **Does adding a column with a default lock PostgreSQL for long?** Since version 11, a non-volatile default is instant, with no table rewrite.
-- **Trap:** "`update` is safe because it only adds, never drops." Precisely because it only adds, the schema drifts and differs between environments.
+- **How do you roll a migration back?** Usually "roll forward": write a new migration that fixes it; never edit one that already ran.
+- **Does adding a column with a default lock PostgreSQL for long?** Since version 11 a constant default is instant.
+- **Trap:** "`update` is safe because it only adds." Precisely because it only adds, the schema drifts and differs between environments.

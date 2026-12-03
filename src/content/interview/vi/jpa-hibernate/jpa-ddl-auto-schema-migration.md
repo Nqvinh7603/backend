@@ -20,47 +20,46 @@ quiz:
 
 ## Trả lời ngắn
 
-**`ddl-auto=update`** tự chạy `ALTER` theo entity nhưng không xoá cột, không đổi tên, không migrate dữ liệu, không lịch sử, không review được. Production dùng **`validate`** hoặc `none`; schema đi qua **migration có version** như **Flyway** hoặc **Liquibase**.
+**`ddl-auto=update`** tự sửa bảng nhưng không đổi tên cột, không chuyển dữ liệu, không để lại lịch sử. Production dùng **`validate`**; schema đi qua **migration có version** (Flyway).
 
 ```mermaid
 flowchart TD
-  W["viết file migration<br/>có version"] --> R["review trong PR"]
+  W["viết file migration"] --> R["review trong PR"]
   R --> P["pipeline chạy Flyway"]
-  P --> S["schema lên version mới"]
-  S --> V["app khởi động<br/>ddl-auto=validate"]
+  P --> V["app khởi động<br/>ddl-auto=validate"]
 ```
 
 **3 ý phải nói:**
 
-1. Production: **`ddl-auto=validate`** hoặc `none`; `update` làm schema **trôi dần, lệch giữa các môi trường**.
-2. Schema đi qua **Flyway/Liquibase**, review như code; không sửa file đã chạy, lỗi thì **roll forward** bằng migration mới.
-3. Đổi cột trên bảng lớn: **expand/contract** qua nhiều lần deploy; tránh tên bảng trùng **từ khoá SQL**.
+1. Production để `validate` hoặc `none`.
+2. Schema là code: có version, được review.
+3. Migration lỗi thì viết migration mới sửa, không sửa file cũ.
 
 ## 1. `update` hỏng ở đâu?
 
-- **Đổi tên field** thành cột mới; cột cũ vẫn đó, dữ liệu như bị mất.
-- **Không biết trước DDL**: một `ALTER` khoá bảng 100 triệu dòng có thể gây downtime.
-- **Nhiều instance** khởi động cùng lúc có thể chạy DDL đồng thời.
-- **`create`/`create-drop`** lỡ bật ở production là xoá sạch dữ liệu.
+Giống thợ tự sửa nhà theo bản vẽ mới mà không ghi sổ: thêm phòng thì được, đổi tên phòng thì xây phòng mới, đồ đạc vẫn nằm phòng cũ.
+
+- Đổi tên field: tạo cột mới rỗng, cột cũ còn đó, dữ liệu như mất.
+- Không biết trước câu `ALTER`: khoá bảng 100 triệu dòng có thể làm sập app.
+- Lỡ bật `create`/`create-drop` ở production là xoá sạch dữ liệu.
 
 ## 2. Flyway hoạt động thế nào?
 
-File `V3__add_order_status.sql` chạy **đúng một lần**, ghi lại trong bảng `flyway_schema_history`. Hibernate để `validate` để phát hiện lệch mapping lúc khởi động.
+File `V3__add_order_status.sql` chạy **đúng một lần** và được ghi vào bảng `flyway_schema_history`. Hibernate `validate` báo lỗi lúc khởi động nếu entity lệch bảng.
 
 ```properties
 spring.jpa.hibernate.ddl-auto=validate
-spring.flyway.enabled=true      # chạy src/main/resources/db/migration/V*.sql
+spring.flyway.enabled=true
 ```
 
-Đổi tên cột bảng lớn mà không downtime thì dùng mẫu expand/contract qua nhiều lần deploy; chi tiết ở câu [Thay đổi schema khi deploy không downtime](/interview/devops/db-migration-during-rolling-deploy/).
+Đổi tên cột bảng lớn không downtime: xem [Thay đổi schema khi deploy không downtime](/interview/devops/db-migration-during-rolling-deploy/).
 
 ## 3. Đặt tên bảng cần tránh gì?
 
-Từ khoá SQL như `user`, `order`, `group`: câu sinh ra lỗi cú pháp tuỳ database. Đặt `orders`, `app_user`. Quote bằng `@Table(name = "\"user\"")` được nhưng phải quote mọi nơi.
+Từ khoá SQL như `user`, `order`, `group` gây lỗi cú pháp. Đặt `app_user`, `orders`.
 
 ## Câu hỏi nối tiếp
 
-- **Rollback migration?** Thường "roll forward" bằng migration mới; không sửa file đã chạy.
-- **DDL trên bảng MySQL lớn?** Online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc gh-ost/pt-osc.
-- **PostgreSQL thêm cột có default có khoá lâu không?** Từ bản 11, default không đổi (non-volatile) là tức thời, không viết lại bảng.
-- **Bẫy:** "`update` an toàn vì chỉ thêm, không xoá." Chính vì chỉ thêm nên schema trôi dần và lệch giữa các môi trường.
+- **Rollback migration thế nào?** Thường "roll forward": viết migration mới sửa lại, không sửa file đã chạy.
+- **PostgreSQL thêm cột có default có khoá lâu không?** Từ bản 11, default cố định là tức thời.
+- **Bẫy:** "`update` an toàn vì chỉ thêm." Chính vì chỉ thêm nên schema trôi dần, lệch giữa các môi trường.

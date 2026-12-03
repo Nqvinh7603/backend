@@ -20,61 +20,54 @@ quiz:
 
 ## Short answer
 
-An entity has four states: **transient**, **managed**, **detached**, **removed**. **`persist`** makes **the object itself** managed; **`merge`** copies its data into **a different managed instance** and returns that, while the argument stays detached.
+An entity has four states: **transient** (just created), **managed** (tracked), **detached** (left the session), **removed**. **`persist`** makes **that very object** managed; **`merge`** returns **another managed copy**, and the object you passed stays detached.
 
 ```mermaid
 flowchart TD
-  T["transient<br/>just new"] -->|"persist"| M["managed<br/>tracked by context"]
-  M -->|"detach, clear, context closed"| D["detached"]
+  T["transient<br/>just new"] -->|"persist"| M["managed"]
+  M -->|"session closed, clear"| D["detached"]
   D -->|"merge returns a copy"| M
-  M -->|"remove"| R["removed<br/>DELETE on flush"]
+  M -->|"remove"| R["removed<br/>DELETE at flush"]
 ```
 
 **3 points to say:**
 
-1. After **`merge(o)`**, use the **returned value**; `o` is still detached.
-2. Spring Data **`save()`**: null id → `persist`, otherwise `merge`; an assigned id causes an **extra SELECT**, fix it with `Persistable` or `@Version`.
-3. **`getReferenceById`** returns a proxy to set a foreign key **without a SELECT**; `findById` selects immediately.
+1. After `merge(o)`, use the returned value.
+2. Spring Data `save()`: null id means persist, otherwise merge.
+3. `getReferenceById` sets a foreign key without a SELECT.
 
-## 1. What do state transitions look like?
+## 1. What do the state changes look like?
+
+Like hotel guests: not checked in yet (transient), staying and watched by reception (managed), checked out (detached).
 
 ```java
-Order o = new Order();          // transient
-em.persist(o);                  // managed, INSERT at flush
-em.detach(o);                   // detached
-Order m = em.merge(o);          // m managed, o still detached
-em.remove(m);                   // removed, DELETE at flush
+Order o = new Order();     // transient
+em.persist(o);             // managed
+em.detach(o);              // detached
+Order m = em.merge(o);     // m managed, o still detached
 ```
 
-## 2. How do persist and merge differ?
+## 2. How do `persist` and `merge` differ?
 
-| Criterion | `persist` | `merge` |
+| | `persist` | `merge` |
 |---|---|---|
-| Input | A new object | Usually a detached object |
-| Result | The same object becomes managed | Returns another, managed instance |
-| SQL | INSERT at flush | Usually a SELECT by id first, then copies fields |
-| Called on a detached entity | Throws `EntityExistsException`/`PersistentObjectException` | Works |
+| Input | a new object | usually a detached object |
+| Result | that object becomes managed | another managed copy |
+| SQL | INSERT at flush | usually a SELECT first, then copies fields |
 
-## 3. Which does Spring Data `save()` use?
+A pre-assigned id (a UUID made upfront) makes `save()` think the entity is old, so it runs an **extra SELECT**; fix it with `Persistable` or `@Version`.
 
-It calls `isNew()`: a null id (or null `@Version`) means `persist`, otherwise `merge`. An entity with an **assigned id** (`@EmbeddedId`, pre-generated UUID) is always "not new": every `save` runs an **extra SELECT** before the INSERT.
+## 3. How does `findById` differ from `getReferenceById`?
 
-**Fix**: implement `Persistable<ID>` with an `isNew` flag (`@Transient`, flipped in `@PostLoad`/`@PostPersist`), or add `@Version`.
-
-## 4. How does `findById` differ from `getReferenceById`?
-
-- **`findById`**: SELECTs immediately, returns an `Optional`.
-- **`getReferenceById`**: returns an **unloaded proxy**. Good for setting a foreign key without a SELECT:
+- `findById`: SELECTs right away, returns `Optional`.
+- `getReferenceById`: returns an unloaded **proxy**, enough to set a foreign key.
 
 ```java
 order.setCustomer(customerRepo.getReferenceById(id));   // no SELECT on customer
 ```
 
-Touching a proxy field for an id that doesn't exist throws `EntityNotFoundException`.
-
 ## Follow-up questions
 
-- **Do you need `save()` after modifying a managed entity?** No, dirty checking handles it.
-- **Mapping a request DTO straight onto an entity and calling `merge`?** Avoid it: it can overwrite fields with nulls and skip business checks. Load the entity and change it deliberately.
-- **When does an entity become detached?** When the transaction/persistence context closes, or after `clear()`/`detach()`.
-- **Trap:** "After `merge(o)`, `o` is managed." You must use the return value.
+- **Does changing a managed entity need `save()`?** No, dirty checking saves it.
+- **Map a request DTO straight onto an entity and `merge`?** Avoid it: you may overwrite fields with null and skip business checks.
+- **Trap:** "After `merge(o)`, `o` is managed." You must use the returned value.

@@ -20,74 +20,51 @@ quiz:
 
 ## Trả lời ngắn
 
-**Query method** (`findByStatusAndPriceBetween`) dựng từ tên method, hợp với truy vấn cố định. **`Specification`** là các mảnh điều kiện Criteria API **ghép lúc runtime** bằng `and`/`or`, hợp với màn hình nhiều bộ lọc tuỳ chọn mà không phải viết 2^n method.
+**Query method** dựng từ tên method, hợp truy vấn cố định. **`Specification`** là mảnh điều kiện **ghép lúc chạy** bằng `and`/`or`, hợp bộ lọc tuỳ chọn.
 
 ```mermaid
 flowchart TD
   F["form: giá, hãng, tag"] --> S["mỗi bộ lọc<br/>một Specification"]
-  S --> N{"Tham số rỗng?"}
+  S --> N{"Người dùng bỏ trống?"}
   N -->|"có"| X["trả null: bỏ điều kiện"]
-  N -->|"không"| W["ghép and, or<br/>lúc runtime"]
-  W --> Q["repo.findAll spec, pageable"]
+  N -->|"không"| W["ghép and, or"]
 ```
 
 **3 ý phải nói:**
 
-1. **Query method** cho truy vấn cố định, **`@Query`** cho JPQL tường minh, **`Specification`** cho bộ lọc động; trả **`null`** để bỏ điều kiện.
-2. **OR trong cùng nhóm, AND giữa các nhóm**: `(giá A OR giá B) AND hãng IN (...)`.
-3. Lọc theo bảng con bằng join làm **trùng dòng, sai tổng**; dùng subquery **`EXISTS`** thay vì `distinct`.
+1. Trả `null` để bỏ một điều kiện.
+2. OR trong một nhóm, AND giữa các nhóm.
+3. Lọc theo bảng con thì dùng `EXISTS`, không join.
 
-## 1. Ba cách khai báo truy vấn khác nhau thế nào?
+## 1. Viết Specification thế nào?
 
-| Cách | Hợp với | Ghi chú |
-|---|---|---|
-| Query method | Ít điều kiện, cố định | Sai tên thì app lỗi lúc khởi động (fail fast) |
-| `@Query` | JPQL/SQL tường minh | Có cả tên `findBy...` lẫn `@Query` thì `@Query` thắng |
-| `Specification` | Bộ lọc động | Ghép điều kiện lúc runtime |
-
-## 2. Viết Specification thế nào?
+Giống lắp các mảnh lego: mỗi bộ lọc là một mảnh, người dùng chọn mảnh nào thì ghép mảnh đó.
 
 ```java
 static Specification<Product> brandIn(List<String> brands) {
     return (root, q, cb) -> brands.isEmpty() ? null : root.get("brand").in(brands);
 }
-static Specification<Product> priceIn(List<PriceRange> rs) {
-    return (root, q, cb) -> rs.isEmpty() ? null : cb.or(rs.stream()
-        .map(r -> cb.between(root.get("price"), r.min(), r.max())).toArray(Predicate[]::new));
-}
-repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable); // repo extends JpaSpecificationExecutor
+repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable);
 ```
 
-Trả **`null`** nghĩa là bỏ qua điều kiện đó.
+Repository cần kế thừa `JpaSpecificationExecutor`.
 
-## 3. Ghép AND/OR thế nào cho đúng?
+## 2. Ghép AND/OR thế nào cho đúng?
 
-**OR trong cùng một nhóm, AND giữa các nhóm.** Hai khoảng giá và hai hãng:
+Hai khoảng giá và hai hãng nghĩa là:
 
 ```sql
 (price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')
 ```
 
-Lỗi hay gặp: AND tất cả (không ra gì), OR tất cả (ra quá nhiều), quên ngoặc khi viết SQL tay.
+AND tất cả thì không ra kết quả, OR tất cả thì ra quá nhiều.
 
-## 4. Lọc theo bảng con có bẫy gì?
+## 3. Lọc theo bảng con có bẫy gì?
 
-`root.join("tags")` làm mỗi dòng cha lặp lại theo số dòng con khớp: **trang bị trùng, tổng số sai**.
-
-- **Sửa tạm**: `query.distinct(true)`.
-- **Sửa tốt hơn**: subquery **`EXISTS`**, không nhân dòng.
+Join sang `tags` làm mỗi sản phẩm lặp lại theo số tag khớp: **trang bị trùng, tổng số sai**. Dùng subquery `EXISTS`, không nhân dòng; `distinct` chỉ che triệu chứng.
 
 ## Câu hỏi nối tiếp
 
-- **Tránh gõ sai tên field?** Dùng JPA metamodel (`Product_.price`), sai là lỗi biên dịch.
-- **`fetch join` kèm phân trang?** Hibernate cảnh báo HHH90003004 và phân trang trong bộ nhớ; phân trang id trước rồi nạp chi tiết, hoặc `@EntityGraph`/batch fetch.
-- **Lựa chọn khác?** Querydsl, jOOQ.
-- **Bẫy:** "`distinct` là cách sửa chuẩn cho trùng dòng." Nó che triệu chứng và tốn sort; `EXISTS` thường đúng và nhanh hơn.
-
-::::deep[Criteria API bên dưới và Spring Data JPA 4]
-`Specification` chỉ là một lambda nhận `Root`, `CriteriaQuery`, `CriteriaBuilder` của **Criteria API** (API chuẩn của JPA để dựng truy vấn bằng code). Khi cần thứ Specification không làm được, như chọn cột tuỳ ý, `GROUP BY`, hay query nhiều bảng không có quan hệ map sẵn, viết Criteria trực tiếp trong custom repository qua `EntityManager.getCriteriaBuilder()`. Spring Data JPA 4.0 thêm `PredicateSpecification` (chỉ nhận `From` và `CriteriaBuilder`, dùng chung cho select, update, delete) cùng `UpdateSpecification`, `DeleteSpecification`.
-::::
-
-::::deep[Đếm dòng con trên trang danh sách]
-Trang admin cần hiện "đơn này có bao nhiêu dòng hàng" thì đừng nạp collection rồi gọi `size()`. Dùng subquery đếm hoặc `GROUP BY` trả về projection DTO: một câu SQL, không N+1, không đưa entity vào persistence context. `JpaSpecificationExecutor` cũng hỗ trợ projection qua `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
-::::
+- **Tránh gõ sai tên field?** Dùng metamodel (`Product_.price`), sai là lỗi biên dịch.
+- **Lựa chọn khác Specification?** Querydsl, jOOQ.
+- **Bẫy:** "Derived query truyền `null` là bỏ qua điều kiện." Nó thành `IS NULL`, không phải bỏ qua.

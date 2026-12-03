@@ -20,68 +20,51 @@ quiz:
 
 ## Trả lời ngắn
 
-Trong quan hệ 1-n, **khoá ngoại nằm ở bảng phía "n"**; phía giữ khoá ngoại là **owning side** (thường là `@ManyToOne`), và **chỉ thay đổi ở owning side mới được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại là **inverse side**.
+Phía giữ khoá ngoại là **owning side** (thường là `@ManyToOne`); **chỉ phía này được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại.
 
 ```mermaid
 flowchart TD
-  O["Order<br/>@OneToMany mappedBy"] -->|"inverse: bỏ qua khi ghi"| T["bảng order_item<br/>cột order_id"]
-  I["OrderItem<br/>@ManyToOne"] -->|"owning: ghi khoá ngoại"| T
-  H["helper addItem<br/>set cả hai phía"] --> O
-  H --> I
+  O["Order<br/>@OneToMany mappedBy"] -->|"bị bỏ qua khi ghi"| T["bảng order_item<br/>cột order_id"]
+  I["OrderItem<br/>@ManyToOne"] -->|"ghi khoá ngoại"| T
 ```
 
 **3 ý phải nói:**
 
-1. Khoá ngoại ở **bảng phía "n"**, phía đó là **owning side**; Hibernate **bỏ qua inverse side** khi ghi.
-2. **`mappedBy`** đặt ở phía **không có khoá ngoại**; quên `item.setOrder(order)` thì `order_id = null`, nên dùng **helper method** đồng bộ hai phía.
-3. **`@OneToMany` một chiều** sinh SQL dở (bảng join thừa hoặc UPDATE thêm); hai chiều với `@ManyToOne` owning là gọn nhất.
+1. Khoá ngoại ở bảng phía "n", phía đó là owning side.
+2. `mappedBy` đặt ở phía không có khoá ngoại.
+3. Viết helper method set cả hai phía.
 
 ## 1. Map hai chiều thế nào?
 
+Giống phiếu hàng ghi số đơn: chỉ con số trên phiếu (owning) mới là thật; danh sách trong đơn chỉ để tiện xem.
+
 ```java
 @Entity class Order {
-    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     private List<OrderItem> items = new ArrayList<>();
-    public void addItem(OrderItem i) { items.add(i); i.setOrder(this); }   // đồng bộ hai phía
-}
-@Entity class OrderItem {
-    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "order_id")
-    private Order order;   // owning side
+    public void addItem(OrderItem i) { items.add(i); i.setOrder(this); }   // set cả hai phía
 }
 ```
 
 ## 2. Quên set phía owning thì sao?
 
 ```java
-order.getItems().add(item);   // chỉ sửa inverse side
+order.getItems().add(item);   // chỉ sửa phía mappedBy
 // thiếu item.setOrder(order) → order_id = null
 ```
 
-Hibernate **bỏ qua inverse side** khi ghi. Vì vậy luôn viết helper method đồng bộ cả hai phía.
+Hibernate bỏ qua phía `mappedBy` khi ghi, nên khoá ngoại thành `null`.
 
-## 3. `@OneToMany` một chiều có gì dở?
+## 3. Ba loại quan hệ đặt khoá ngoại ở đâu?
 
-| Cách map | SQL sinh ra |
-|---|---|
-| Không `@JoinColumn`, không `mappedBy` | Bảng join `order_items(order_id, items_id)`, đôi khi xoá hết rồi insert lại |
-| Có `@JoinColumn(name = "order_id")` | INSERT rồi thêm UPDATE riêng để gán khoá ngoại |
-| Hai chiều, `@ManyToOne` là owning | INSERT có sẵn `order_id`, gọn nhất |
-
-Thường tốt nhất là hai chiều với `@ManyToOne` làm owning, hoặc chỉ một chiều `@ManyToOne`.
-
-## 4. Ba loại quan hệ map thế nào?
-
-| Annotation | Ví dụ | Khoá ngoại ở đâu |
+| Annotation | Ví dụ | Khoá ngoại |
 |---|---|---|
-| `@OneToOne` | User ↔ UserProfile | Bảng phụ thuộc (`user_profile.user_id UNIQUE`) |
-| `@ManyToOne` / `@OneToMany` | Order → OrderItem | Bảng phía "n" (`order_item.order_id`) |
-| `@ManyToMany` | Student ↔ Course | Bảng trung gian `student_course` |
-
-Cả ba đều nên đặt `fetch = LAZY`; bảng trung gian có thêm cột (ngày đăng ký, điểm) thì tách thành entity riêng.
+| `@OneToOne` | User ↔ Profile | bảng phụ thuộc, có `UNIQUE` |
+| `@ManyToOne` / `@OneToMany` | Order → OrderItem | bảng phía "n" |
+| `@ManyToMany` | Student ↔ Course | bảng trung gian |
 
 ## Câu hỏi nối tiếp
 
-- **`@OneToOne` thì khoá ngoại đặt đâu?** Ở bảng phụ thuộc; tốt nhất dùng `@MapsId` để chia sẻ khoá chính.
-- **Quan hệ nào cũng cần hai chiều?** Không. Collection lớn (hàng nghìn phần tử) nên bỏ `@OneToMany`, truy vấn bằng repository.
+- **`@OneToMany` một chiều có gì dở?** Sinh bảng nối thừa hoặc thêm câu UPDATE; hai chiều với `@ManyToOne` làm owning là gọn nhất.
 - **`mappedBy` trỏ tới gì?** Tên field ở entity bên kia, không phải tên cột.
-- **Bẫy:** "`mappedBy` nằm ở phía có khoá ngoại." Ngược lại: nó nằm ở phía không có khoá ngoại.
+- **Bẫy:** "`mappedBy` nằm ở phía có khoá ngoại." Ngược lại: nó nằm ở phía không có.
