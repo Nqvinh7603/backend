@@ -4,13 +4,15 @@ import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
-import com.steelreed.ide.SteelReedBundle.message
 import com.steelreed.ide.SteelReedBundle
+import com.steelreed.ide.SteelReedBundle.message
+import com.steelreed.ide.SteelReedProject
 import com.steelreed.ide.Workspace
 import com.steelreed.ide.api.SteelReedApi
 import com.steelreed.ide.local.Jdk
@@ -81,10 +83,12 @@ class SteelReedConfigurable : Configurable {
         val serverChanged = url != s.baseUrl
         s.baseUrl = url
         s.workspaceDir = folder.text.trim()
+        val languageChanged = language.selectedItem != s.language
         s.language = language.selectedItem as String
         s.runLocation = runLocation.selectedItem as String
         s.jdkPath = jdkHome
         SteelReedBundle.use(s.language)
+        if (languageChanged) ProjectManager.getInstance().openProjects.filterNot { it.isDisposed }.forEach { SteelReedProject.get(it).onLanguageChanged() }
         // A token belongs to one server: changing the server signs out.
         if (serverChanged) SteelReedSession.get().signOut() else SteelReedSession.get().notifyChanged()
     }

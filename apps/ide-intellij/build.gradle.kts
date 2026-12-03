@@ -60,8 +60,8 @@ intellijPlatform {
         changeNotes = """
             <h3>0.2.1</h3>
             <ul>
-              <li>Supports IntelliJ IDEA 2024.1 and newer.</li>
-              <li>Hỗ trợ IntelliJ IDEA 2024.1 trở lên.</li>
+              <li>Supports IntelliJ IDEA 2024.1 and newer; one-click Vietnamese/English switch (VI/EN in the SteelReed toolbar).</li>
+              <li>Hỗ trợ IntelliJ IDEA 2024.1 trở lên; chuyển tiếng Việt/English bằng một cú bấm (nút VI/EN trên thanh công cụ SteelReed).</li>
             </ul>
             <h3>0.2.0</h3>
             <ul>
