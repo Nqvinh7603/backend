@@ -58,6 +58,6 @@ async function roadmapPath(locale: Locale): Promise<PathStage[]> {
       const title = topicTitle.get(id);
       return title ? [{ title, href: questionHref(locale, id) }] : [];
     }),
-    exercises: (exercises.get(stage.id) ?? []).map((lab) => ({ title: lab.title, number: lab.number, href: localePath(locale, `/project/${lab.slug}/`) })),
+    exercises: (exercises.get(stage.id) ?? []).map((lab) => ({ title: lab.task || lab.title, number: lab.number, href: localePath(locale, `/project/${lab.slug}/`) })),
   }));
 }

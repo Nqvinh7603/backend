@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { isPostRead } from "@/features/me/overview";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { PostCover } from "@/features/posts/components/post-cover";
-import { postCoverSrc } from "@/features/posts/cover-src";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -48,13 +46,13 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: PathSt
         </div>
         <div className="min-h-12 min-w-0">
           {isHydrated && (
-            <Button asChild size="lg" className="h-12 w-full justify-between gap-3 md:w-auto md:max-w-[24rem]">
+            <Button asChild size="lg" className="h-auto min-h-12 w-full justify-between gap-3 py-2 md:w-[26rem]">
               <Link href={progress.next ? localePath(locale, `/posts/${progress.next.slug}/`) : localePath(locale, "/interview/review/")}>
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 text-left">
                   {progress.next ? (
                     <>
-                      <span className="mr-3 border-r border-primary-foreground/35 pr-3 font-normal">{progress.read ? text.continue : text.start}</span>
-                      {progress.next.title}
+                      <span className="block text-meta font-normal opacity-80">{progress.read ? text.continue : text.start}</span>
+                      <span className="block truncate">{progress.next.title}</span>
                     </>
                   ) : (
                     text.reviewAll
@@ -115,8 +113,8 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
       {!isLast && <span className="absolute top-12 bottom-0 left-4 w-px bg-border" aria-hidden="true" />}
       <span
         className={cn(
-          "absolute top-4 left-0 flex size-8 items-center justify-center bg-(--stage) text-ui font-semibold text-white tabular-nums dark:outline dark:outline-1 dark:outline-white/15",
-          isCurrent && "outline-2 outline-offset-2 outline-primary dark:outline-2 dark:outline-primary",
+          "absolute top-4 left-0 flex size-8 items-center justify-center border text-ui font-semibold tabular-nums",
+          progress.status === "done" && isHydrated ? "border-signal-ok bg-signal-ok text-white" : isCurrent ? "border-primary bg-primary text-primary-foreground outline-2 outline-offset-2 outline-primary" : "border-border-strong bg-card text-foreground",
         )}
         aria-hidden="true"
       >
@@ -161,7 +159,6 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
                           {read && <Check className="size-3.5" strokeWidth={3} />}
                           <span className="sr-only">{read ? text.read : ""}</span>
                         </span>
-                        <PostCover src={postCoverSrc(locale, post.slug)} className="w-16 shrink-0 border border-border max-sm:hidden" />
                         <span className={cn("min-w-0 flex-1 text-ui leading-6 font-medium", read ? "text-muted-foreground" : "text-foreground", "group-hover/row:text-primary")}>
                           {post.title}
                           {isNext && <span className="ml-2 text-meta font-semibold whitespace-nowrap text-primary">{text.next}</span>}
@@ -177,12 +174,12 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
           {stage.exercises.length > 0 && (
             <div className="mt-4 border-t border-border pt-4 text-ui">
               <p className="text-label text-muted-foreground">{text.exercises}</p>
-              <ul className="mt-1.5 flex flex-col gap-1">
+              <ul className="mt-1.5 flex flex-col">
                 {stage.exercises.map((exercise) => (
-                  <li key={exercise.href} className="flex gap-2">
-                    <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{String(exercise.number).padStart(2, "0")}</span>
-                    <Link href={exercise.href} className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-4 hover:underline">
-                      {exercise.title}
+                  <li key={exercise.href}>
+                    <Link href={exercise.href} className="group/lab -mx-2 flex min-h-9 items-baseline gap-3 px-2 py-1 hover:bg-item-hover">
+                      <span className="w-14 shrink-0 text-meta text-muted-foreground tabular-nums">{text.exerciseStep(exercise.number)}</span>
+                      <span className="min-w-0 flex-1 line-clamp-2 text-ui text-foreground group-hover/lab:text-primary">{exercise.title}</span>
                     </Link>
                   </li>
                 ))}
