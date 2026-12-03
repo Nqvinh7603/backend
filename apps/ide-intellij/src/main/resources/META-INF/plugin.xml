@@ -48,6 +48,8 @@
                 text="Show Solution" icon="AllIcons.Actions.IntentionBulb"/>
 
         <group id="SteelReed.ToolbarGroup">
+            <action id="SteelReed.ToggleLanguage" class="com.steelreed.ide.actions.ToggleLanguageAction"
+                    text="EN" description="Switch between Vietnamese and English"/>
             <action id="SteelReed.Refresh" class="com.steelreed.ide.actions.RefreshAction"
                     text="Refresh" icon="AllIcons.Actions.Refresh"/>
             <action id="SteelReed.SignIn" class="com.steelreed.ide.actions.SignInAction"

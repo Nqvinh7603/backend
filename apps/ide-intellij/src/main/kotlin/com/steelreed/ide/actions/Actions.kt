@@ -4,14 +4,20 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
+import com.steelreed.ide.LanguageToggle
+import com.steelreed.ide.SteelReedBundle
 import com.steelreed.ide.SteelReedBundle.message
 import com.steelreed.ide.SteelReedProject
 import com.steelreed.ide.api.RunMode
 import com.steelreed.ide.session.SteelReedSession
 import com.steelreed.ide.settings.SteelReedConfigurable
+import com.steelreed.ide.settings.SteelReedSettings
+import com.steelreed.ide.ui.LanguageIcon
 import com.steelreed.ide.ui.SignInDialog
+import java.util.concurrent.ConcurrentHashMap
 
 /** Texts come from SteelReedBundle at update time, so they follow the plugin's own vi/en setting. */
 abstract class SteelReedAction(private val textKey: String, private val descriptionKey: String? = null) : AnAction(), DumbAware {
@@ -96,5 +102,31 @@ class SignOutAction : SteelReedAction("action.signOut") {
 class OpenSettingsAction : SteelReedAction("action.settings") {
     override fun actionPerformed(e: AnActionEvent) {
         ShowSettingsUtil.getInstance().showSettingsDialog(e.project, SteelReedConfigurable::class.java)
+    }
+}
+
+/**
+ * Toolbar "VI" / "EN": shows the language in use; a click switches the plugin texts and the exercise content
+ * (titles, statements via ?locale=) to the other language, saves it as the explicit Settings choice and redraws
+ * the tree, statement and results in every open project.
+ */
+class ToggleLanguageAction : SteelReedAction("action.language", "action.language.description") {
+    private val icons = ConcurrentHashMap<String, LanguageIcon>()
+
+    override fun update(e: AnActionEvent) {
+        super.update(e)
+        val label = LanguageToggle.label(SteelReedBundle.language)
+        // The icon draws the language in use; the tooltip reads "VI · Ngôn ngữ: Tiếng Việt / English".
+        e.presentation.text = "$label · ${message("action.language")}"
+        e.presentation.icon = icons.getOrPut(label) { LanguageIcon(label) }
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val state = SteelReedSettings.get().state
+        val next = LanguageToggle.toggle(state.language, SteelReedBundle.language)
+        state.language = next
+        SteelReedBundle.use(next)
+        ProjectManager.getInstance().openProjects.filterNot { it.isDisposed }.forEach { SteelReedProject.get(it).onLanguageChanged() }
+        SteelReedSession.get().notifyChanged()
     }
 }

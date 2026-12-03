@@ -53,6 +53,10 @@ class SteelReedProject(private val project: Project) {
     private val details = ConcurrentHashMap<String, ExerciseDetail>()
     private val highlighters = mutableMapOf<Document, List<RangeHighlighter>>()
     private var lastRunFile: VirtualFile? = null
+    // What the Statement and Results tabs show, so a language switch can redraw them in the new language.
+    @Volatile
+    private var statementSlug: String? = null
+    private var redrawResult: (() -> String)? = null
 
     @Volatile
     var running = false
@@ -102,9 +106,52 @@ class SteelReedProject(private val project: Project) {
         }.queue()
     }
 
-    private fun showStatement(detail: ExerciseDetail) {
+    private fun showStatement(detail: ExerciseDetail, select: Boolean = true) {
+        statementSlug = detail.slug
         statementView.show(Html.statement(HtmlView.palette(), detail, messages))
-        selectTab(TAB_STATEMENT)
+        if (select) selectTab(TAB_STATEMENT)
+    }
+
+    private fun showResult(render: () -> String) {
+        redrawResult = render
+        resultView.show(render())
+    }
+
+    /**
+     * Language switched (toolbar VI/EN or Settings): tab titles, the statement (reloaded in the new locale from the
+     * API) and the last result are redrawn at once; the exercise tree reloads through SteelReedSession.notifyChanged().
+     */
+    fun onLanguageChanged() {
+        details.clear()
+        ToolWindowManager.getInstance(project).getToolWindow(TOOL_WINDOW_ID)?.contentManager?.contents?.forEach { content ->
+            when (content.getUserData(TAB_KEY)) {
+                TAB_EXERCISES -> content.displayName = message("tab.exercises")
+                TAB_STATEMENT -> content.displayName = message("tab.statement")
+                TAB_RESULTS -> content.displayName = message("tab.results")
+            }
+        }
+        val slug = statementSlug
+        if (slug == null) {
+            statementView.show(Html.page(HtmlView.palette(), "<p class='muted'>${Html.escape(message("statement.empty"))}</p>"))
+        } else {
+            object : Task.Backgroundable(project, message("task.loading"), true) {
+                private var detail: ExerciseDetail? = null
+
+                override fun run(indicator: ProgressIndicator) {
+                    // Signed out: keep the old statement rather than popping the sign-in dialog on a language click.
+                    val api = SteelReedSession.get().api() ?: return
+                    detail = api.exercise(slug, SteelReedSettings.get().contentLocale).also { details[slug] = it }
+                }
+
+                override fun onSuccess() {
+                    detail?.let { showStatement(it, select = false) }
+                }
+
+                override fun onThrowable(error: Throwable) = handleError(error)
+            }.queue()
+        }
+        val render = redrawResult
+        resultView.show(render?.invoke() ?: Html.page(HtmlView.palette(), "<p class='muted'>${Html.escape(message("result.empty"))}</p>"))
     }
 
     // ---- run and submit -------------------------------------------------------------------------------------------
@@ -141,7 +188,7 @@ class SteelReedProject(private val project: Project) {
 
             override fun onSuccess() {
                 val r = result ?: return
-                resultView.show(Html.result(HtmlView.palette(), r, messages))
+                showResult { Html.result(HtmlView.palette(), r, messages) }
                 selectTab(TAB_RESULTS)
                 highlight(document, r)
                 val graded = r.result
@@ -204,7 +251,7 @@ class SteelReedProject(private val project: Project) {
                 val r = response ?: return
                 val major = jdk?.major ?: Jdk.SERVER_MAJOR
                 val hint = if (r.result?.compiled == false && major < Jdk.SERVER_MAJOR) message("local.olderJdkHint", major, Jdk.SERVER_MAJOR) else null
-                resultView.show(Html.result(HtmlView.palette(), r, messages, badge = message("local.badge", major), hint = hint))
+                showResult { Html.result(HtmlView.palette(), r, messages, badge = message("local.badge", major), hint = hint) }
                 selectTab(TAB_RESULTS)
                 highlight(document, r)
             }

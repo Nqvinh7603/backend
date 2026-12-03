@@ -38,6 +38,7 @@ To try it against a local stack, set Settings → Tools → SteelReed → Server
 - **Access:** reading is open to everyone, and running the examples locally is open to every member. Submitting a Pro exercise (and running it on the server) needs Pro, the same rule as on the website. A 403 `pro_required` leads to the plans page.
 - **Token handling:** the token lives only in the IDE password store. It is sent only in the `Authorization: Bearer` header, never in a URL. A 401 forgets it and asks the member to sign in again.
 - **Language:** the UI text is in `messages/SteelReedBundle*.properties` (English and Vietnamese). IntelliJ has no Vietnamese language pack, so `SteelReedBundle` chooses the language itself: Auto follows the JVM locale, or the language set in Settings. A test checks that both files have the same keys.
+- **VI/EN switch (0.2.1):** the first button of the SteelReed toolbar draws the language in use (`LanguageIcon`). A click switches both the plugin texts and the exercise content (titles and statements are fetched again with `?locale=`). It saves the choice as the explicit Settings language, so `auto` becomes `vi` or `en`, and redraws the tree, tab titles, statement and last result in every open project (`SteelReedProject.onLanguageChanged`). The toggle rules are in `LanguageToggle` and covered by `LanguageToggleTest`. Changing the language in Settings redraws the same way.
 
 ## Publishing (owner)
 
