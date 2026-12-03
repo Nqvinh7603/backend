@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**DFS** goes down one branch fully before backtracking, using a **stack** (or recursion); **BFS** goes **level by level**, using a **queue**. In a **BST**, left is smaller and right is larger than the root, so **inorder (left → root → right) yields ascending order**.
+**DFS** goes down one branch then backtracks, using a **stack**; **BFS** goes **level by level**, using a **queue**. For a **BST**, an **inorder** walk (left → root → right) gives an **ascending sequence**.
 
 ```mermaid
 flowchart TD
@@ -33,53 +33,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. **DFS**: **stack**, goes deep, memory **O(h)**; **BFS**: **queue**, level by level, memory **O(w)**.
-2. **Inorder on a BST** = **ascending order**, since every left node is smaller and every right node larger than the root.
-3. Libraries use **self-balancing trees** to keep height h = **O(log n)**.
+1. DFS memory grows with the tree height.
+2. BFS memory grows with the level width.
+3. Libraries use self-balancing trees, height O(log n).
 
-## 1. How do DFS and BFS differ?
+## 1. What are the three DFS orders?
 
-| Criterion | DFS | BFS |
+Like reading a book's table of contents: the chapter title then its sections (preorder), or all the sections before the chapter title (postorder).
+
+| Order | Visits | Used for |
 |---|---|---|
-| Structure | stack / recursion | queue |
-| Memory | O(h), h = height | O(w), w = widest level |
-| Good for | path checks, serialization, height, deleting a tree (postorder) | nearest level, shortest distance, printing by level |
+| Preorder | root → left → right | copying a tree |
+| Inorder | left → root → right | BST gives ascending order |
+| Postorder | left → right → root | deleting a tree, computing size |
 
-A balanced tree of 1 million nodes: h ≈ 20, but the last level holds ~500,000 nodes, so **BFS uses far more memory**. In a skewed tree it's the reverse: **recursive DFS may overflow the stack**.
+## 2. Why is a BST's inorder ascending?
 
-## 2. What are the three DFS orders?
-
-- **Preorder**: root → left → right (copying, serializing a tree).
-- **Inorder**: left → root → right (a BST comes out ascending).
-- **Postorder**: left → right → root (deleting a tree, computing children before parents).
-
-## 3. How do you write BFS?
+Every node on the left is smaller than the root, every node on the right larger. Insert 5, 3, 8, 1, 4 and the inorder walk gives 1, 3, 4, 5, 8.
 
 ```java
-void bfs(Node root) {
-    Deque<Node> q = new ArrayDeque<>();
-    if (root != null) q.offer(root);
-    while (!q.isEmpty()) {
-        Node n = q.poll();
-        visit(n);
-        if (n.left != null) q.offer(n.left);
-        if (n.right != null) q.offer(n.right);
-    }
+void inorder(Node n, List<Integer> out) {
+    if (n == null) return;
+    inorder(n.left, out); out.add(n.value); inorder(n.right, out);
 }
 ```
 
-To print each level on its own line, process exactly `q.size()` elements per round.
+## 3. How do you write BFS?
 
-## 4. What is inorder on a BST used for?
-
-- **Validating a BST**: inorder must be strictly increasing; just remember the previous element, O(n) time, O(h) memory.
-- **The k-th smallest element**: stop at the k-th element during traversal.
-- **Range queries, ordered iteration**: exactly how `TreeMap` returns a sorted `keySet()`.
-
-A plain BST can **degrade into a linked list** (inserting sorted data), so libraries use self-balancing trees: `TreeMap` is a red-black tree, guaranteeing h = O(log n).
+Use an `ArrayDeque`: take a node out, add its left and right children to the back, and so on level by level.
 
 ## Follow-up questions
 
-- **How do you state memory to stand out?** In terms of h and w, not just "both O(n)".
-- **What about DFS on a deep skewed tree?** Switch to a loop with an `ArrayDeque` to avoid a stack overflow.
-- **Trap:** "To validate a BST, compare each node with its two children." You must check the whole (min, max) range inherited from ancestors, or use inorder.
+- **What about a skewed tree?** Inserting sorted data into a BST often makes it like a linked list, search O(n).
+- **Which tree does `TreeMap` use?** A red-black tree, rebalanced after each insert and delete.
+- **Trap:** "Any tree walked inorder gives ascending order." Only a BST does.

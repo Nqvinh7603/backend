@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`HashMap` is **an array of buckets**: the key is hashed to an index, keys sharing an index form a list, and a long list becomes a tree. `get`/`put` are **O(1)** on average.
+`HashMap` is an **array of buckets**: hash the key into an index, chain same-index entries into a list, turn long lists into a tree. `get`/`put` are **O(1)** on average.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Index = `hash & (n - 1)`**, where n is always a power of 2 (16 by default).
-2. **Collisions** form a list; a bucket with **≥ 8 nodes and a table ≥ 64** becomes a **red-black tree**.
-3. Past **0.75 × capacity** the table **doubles** (a resize costs O(n)).
+1. Index = `hash & (n - 1)`, n is a power of 2.
+2. A bucket of 8+ nodes becomes a tree.
+3. Past 0.75 × capacity the table doubles.
 
-## 1. What steps does `put` go through?
+## 1. What steps does `put` take?
 
-1. **Mix the hash**: `hash = h ^ (h >>> 16)`, folding the high 16 bits down because the index uses only a few low bits.
-2. **Compute the index**: `hash & (n - 1)`, equivalent to `hash % n` but faster, valid only when n is a power of 2.
-3. **Place it in the bucket**: empty means place the node; otherwise walk it comparing `hash` first, then `==`/`equals`; a matching key overwrites the value.
-4. **Treeify**: a bucket with ≥ 8 nodes becomes a tree (if the table is < 64, resize instead); shrinking to ≤ 6 turns it back into a list.
-5. **Resize**: if `++size > threshold`, double the table.
+Like a wall of mailboxes: the recipient's name turns into a box number; two letters for the same box stack inside it.
 
-## 2. How does a resize work?
+- Call `hashCode()` and mix the high bits into the low bits.
+- Index = `hash & (n - 1)` picks the bucket.
+- Empty bucket: place the node. Otherwise walk it: an `equals` key replaces the value, else append.
 
-- The table **doubles**.
-- Since n is a power of 2, each node **stays at its index** or **moves to `index + oldCap`**, decided by a single bit; no rehashing needed.
-- A resize is **O(n)**: if you know the size, create it with `HashMap.newHashMap(expected)` (Java 19+) or `new HashMap<>((int) (expected / 0.75f) + 1)`.
+## 2. When does resizing happen?
+
+Threshold = capacity × 0.75. By default 16 × 0.75 = 12: adding the 13th entry doubles the table to 32 and redistributes the nodes, costing O(n).
+
+```java
+new HashMap<>(16);                // resizes at the 13th entry
+new HashMap<>(2_000);             // known size: allocate up front, avoid resizes
+```
 
 ## 3. What if every key has the same `hashCode`?
 
-They all go into **one bucket**.
-
-| Version | The bucket becomes | Per operation |
-|---|---|---|
-| Before Java 8 | a linked list | O(n), once used for DoS attacks ("hash flooding") via HTTP parameters |
-| Java 8+ | a red-black tree | O(log n) when hashes differ or keys are `Comparable` (the tree uses `compareTo`); identical hashes with non-`Comparable` keys can still make lookups O(n) |
-
-## 4. What else should you remember?
-
-- **`null` key**: one is allowed (always in bucket 0); `null` values, many.
-- **Not thread-safe**: concurrent writes lose data; on Java 7 a resize could even create an infinite loop.
-- **No iteration order guarantee**.
+They all land in one bucket. Since Java 8 a bucket of 8+ nodes (with a table ≥ 64) becomes a red-black tree, so the worst case is O(log n) instead of O(n).
 
 ## Follow-up questions
 
-- **Why a 0.75 load factor?** A balance between memory and collision chain length; with a good hash, the chance of a bucket holding 8 nodes is about 6 × 10⁻⁸ (a Poisson estimate noted in the JDK source).
-- **What does your own key class need?** Override both `equals` and `hashCode` over the same fields, and never change those fields after `put`.
-- **Why treeify at 8 but untreeify at 6?** The hysteresis avoids flipping back and forth.
-- **Trap:** "`HashMap` is always O(1)." That's the average with a good hash; a bad `hashCode` pushes it to O(log n), or O(n) if keys aren't `Comparable`, plus resize costs.
+- **Why is capacity a power of 2?** So `hash & (n - 1)` replaces the slower modulo.
+- **Does `HashMap` allow a `null` key?** Yes, one `null` key, stored in bucket 0.
+- **Trap:** "The table resizes only when completely full." It resizes past 75%, keeping buckets short.

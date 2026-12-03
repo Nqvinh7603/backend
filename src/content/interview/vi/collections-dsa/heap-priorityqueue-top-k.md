@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`PriorityQueue` là **min-heap** trên mảng: `peek` O(1), `offer`/`poll` O(log n). **Top K lớn nhất**: giữ **min-heap kích thước K**, phần tử mới lớn hơn đỉnh thì thay đỉnh: **O(n log K) thời gian, O(K) bộ nhớ**.
+`PriorityQueue` là **min-heap**: phần tử nhỏ nhất luôn ở đỉnh, `offer`/`poll` **O(log n)**. **Top K lớn nhất**: giữ **min-heap K phần tử**, gặp số lớn hơn đỉnh thì thay.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`PriorityQueue`** = **min-heap**; `offer`/`poll` **O(log n)**; max-heap thì truyền `Comparator.reverseOrder()`.
-2. Top K lớn nhất: **min-heap kích thước K**, **O(n log K)**, chạy được trên luồng; gộp K list: heap K phần tử, **O(N log K)**.
-3. **Median luồng số**: **hai heap**; dữ liệu khổng lồ thì dùng **sketch**.
+1. Top K tốn O(n log K), bộ nhớ O(K).
+2. Max-heap: truyền `Comparator.reverseOrder()`.
+3. Median luồng số dùng hai heap.
 
-## 1. Top 100 trong 10 triệu viết thế nào?
+## 1. Top 100 trong 1 tỷ số viết thế nào?
+
+Giống giữ 100 ghế VIP: ai yếu nhất trong ghế VIP ngồi ở cửa; người mới mạnh hơn thì người ở cửa phải ra.
 
 ```java
-PriorityQueue<Long> heap = new PriorityQueue<>(101);
-for (long x : stream) {
-    if (heap.size() < 100) heap.offer(x);
-    else if (x > heap.peek()) { heap.poll(); heap.offer(x); }
+PriorityQueue<Integer> heap = new PriorityQueue<>();   // min-heap
+for (int x : stream) {
+    heap.offer(x);
+    if (heap.size() > 100) heap.poll();   // bỏ số nhỏ nhất
 }
 ```
 
-- log₂100 ≈ 7 so với log₂10⁷ ≈ 23.
-- Chỉ giữ 100 phần tử thay vì 10 triệu.
-- **Top sản phẩm bán chạy**: đếm theo `productId` bằng `HashMap` (hoặc `GROUP BY` trong DB) trước, rồi mới dùng heap trên các tổng.
-
 ## 2. Gộp K danh sách đã sắp thế nào?
 
-1. Đưa phần tử đầu của mỗi list vào min-heap.
-2. `poll` phần tử nhỏ nhất, đưa phần tử kế tiếp của list đó vào.
-3. Lặp tới khi heap rỗng.
+Heap chứa phần tử đầu của mỗi danh sách; lấy nhỏ nhất ra rồi nạp phần tử kế tiếp của danh sách đó. Tổng O(N log K).
 
-Tổng **O(N log K)** (N là tổng số phần tử); gộp lần lượt từng list thì O(N·K). Đây là bước merge của external sort và của compaction trong LSM-tree.
+## 3. `PriorityQueue` có bẫy gì?
 
-## 3. Median của luồng số?
-
-- **Hai heap**: max-heap giữ nửa nhỏ, min-heap giữ nửa lớn, kích thước chênh nhau tối đa 1.
-- Thêm O(log n), lấy median O(1).
-- **Quá lớn cho RAM**: chấp nhận xấp xỉ bằng sketch (t-digest, HdrHistogram, KLL); giá trị trong khoảng hữu hạn (latency tính bằng ms) thì dùng histogram đếm theo bucket.
-
-## 4. `PriorityQueue` có bẫy gì?
-
-- **Duyệt bằng iterator không theo thứ tự**; chỉ `poll` lần lượt mới có thứ tự.
-- **`remove(Object)` là O(n)**.
+- Duyệt bằng for-each **không theo thứ tự ưu tiên**; phải `poll` dần mới ra đúng thứ tự.
+- Không an toàn đa luồng; đa luồng dùng `PriorityBlockingQueue`.
+- Sửa field dùng để so sánh sau khi đã cho vào heap thì heap sai.
 
 ## Câu hỏi nối tiếp
 
-- **Quickselect thì sao?** Tìm phần tử thứ K trung bình O(n), nhưng cần cả dữ liệu trong RAM và sửa mảng.
-- **Top K trên hệ phân tán?** Mỗi node tính cục bộ rồi gộp; nhưng top K toàn cục cần đếm chính xác theo khoá trước, không gộp top K từng node một cách máy móc.
-- **Bẫy:** "Top K lớn nhất thì dùng max-heap." Max-heap phải chứa hết n phần tử; min-heap kích thước K mới tiết kiệm.
+- **Median của luồng số?** Max-heap giữ nửa nhỏ, min-heap giữ nửa lớn, cân bằng hai bên.
+- **Vì sao không sort hết rồi lấy 100?** Tốn O(n log n) và phải chứa hết dữ liệu.
+- **Bẫy:** "Top K lớn nhất thì dùng max-heap chứa hết." Tốn O(n) bộ nhớ; min-heap K phần tử chỉ tốn O(K).

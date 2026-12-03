@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nhanh nhất: **`LinkedHashMap` với `accessOrder = true`** và override **`removeEldestEntry`** trả `size() > capacity`. Tự cài thì ghép **`HashMap<K, Node>`** với **danh sách liên kết hai chiều**; production đa luồng dùng **Caffeine**.
+**LRU cache** bỏ phần tử **lâu không dùng nhất** khi đầy. Nhanh nhất: **`LinkedHashMap` với `accessOrder = true`** và override **`removeEldestEntry`**.
 
 ```mermaid
 flowchart TD
@@ -33,49 +33,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`LinkedHashMap(accessOrder = true)`** + **`removeEldestEntry`** = LRU trong vài dòng, `get`/`put` **O(1)**.
-2. Tự viết: **`HashMap`** (tra cứu O(1)) + **danh sách liên kết hai chiều** (di chuyển/xoá O(1)).
-3. Access order **sửa cấu trúc cả khi đọc** nên không an toàn đa luồng; production dùng **Caffeine**, nhiều instance dùng **Redis**.
+1. `get`/`put` đều O(1).
+2. Tự viết: `HashMap` + danh sách liên kết hai chiều.
+3. Đa luồng, production dùng Caffeine.
 
 ## 1. Cài bằng `LinkedHashMap` thế nào?
 
+Giống chồng áo trong tủ: áo vừa mặc đặt lên trên cùng, tủ đầy thì bỏ cái dưới đáy, cái lâu không mặc nhất.
+
 ```java
-class LruCache<K, V> extends LinkedHashMap<K, V> {
-    private final int capacity;
-    LruCache(int capacity) {
-        super(16, 0.75f, true);            // accessOrder = true
-        this.capacity = capacity;
-    }
-    @Override
-    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-        return size() > capacity;
-    }
+class Lru<K, V> extends LinkedHashMap<K, V> {
+    private final int cap;
+    Lru(int cap) { super(16, 0.75f, true); this.cap = cap; }   // true = thứ tự truy cập
+    protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > cap; }
 }
 ```
 
-- **`accessOrder = true`**: mỗi `get`/`put` đẩy entry về cuối danh sách; đầu danh sách là entry cũ nhất.
-- **`removeEldestEntry`**: sau mỗi `put`, map hỏi hàm này để quyết định xoá đầu.
-
 ## 2. Tự cài đặt thì gồm gì?
 
-- **`map: HashMap<K, Node>`**; list có sentinel `head`/`tail` để khỏi kiểm tra null.
-- **`get`**: tra map → tháo node → gắn về đầu.
-- **`put`**: có rồi thì cập nhật và di chuyển; chưa có thì thêm đầu, vượt capacity thì xoá node ở `tail.prev` và xoá khỏi map.
+- **`HashMap<K, Node>`**: tìm node theo key O(1).
+- **Danh sách liên kết hai chiều**: đưa node vừa dùng lên đầu, xoá node cuối, đều O(1).
+- Đầy thì xoá node cuối và key của nó trong map.
 
 ## 3. Vì sao không dùng thẳng cho đa luồng?
 
-- `LinkedHashMap` access-order **sửa cấu trúc cả khi `get`**, nên đọc đồng thời cũng hỏng.
-- Bọc `Collections.synchronizedMap` được, nhưng một lock cho mọi thao tác thành điểm nghẽn.
-
-## 4. Production nên dùng gì?
-
-| Lựa chọn | Khi nào |
-|---|---|
-| **Caffeine** | cache trong process: Window TinyLFU (hit rate tốt hơn LRU thuần khi có hot key và scan), ghi nhận truy cập vào ring buffer rồi áp dụng bất đồng bộ nên gần như không tranh chấp, có TTL, giới hạn theo trọng số, refresh, metrics |
-| **Redis** (`maxmemory-policy allkeys-lru`) | nhiều instance cần chung một cache, chấp nhận thêm network hop |
+Với access order, **cả `get` cũng sửa cấu trúc** (dời node), nên nhiều thread đọc cùng lúc là hỏng. Production dùng Caffeine (thread-safe, có hết hạn theo thời gian); nhiều server dùng chung thì dùng Redis.
 
 ## Câu hỏi nối tiếp
 
-- **LRU khác LFU?** LRU dễ bị "scan" (một lần đọc hàng loạt đẩy hết dữ liệu nóng); LFU giữ thứ dùng nhiều nhưng chậm thích nghi.
-- **Giới hạn theo gì ngoài số entry?** Theo **bộ nhớ** (trọng số mỗi entry), và luôn đo hit rate.
-- **Bẫy:** "Chỉ `put` mới đổi thứ tự." Với access order, `get` cũng di chuyển entry; vì vậy không an toàn cho đọc đồng thời.
+- **LRU khác LFU thế nào?** LRU bỏ cái lâu không dùng; LFU bỏ cái ít được dùng nhất.
+- **`initialCapacity` có giới hạn kích thước không?** Không, nó chỉ là kích thước ban đầu, map vẫn giãn.
+- **Bẫy:** "Bọc bằng `synchronizedMap` là xong." Đúng nhưng mọi thao tác dùng chung một khoá, rất chậm khi tải cao.

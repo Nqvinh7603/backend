@@ -20,47 +20,48 @@ quiz:
 
 ## Short answer
 
-**Big-O** describes **how fast cost grows** as the input size n grows. Constants are dropped because **for large n the growth order dominates**, but for small n, **constants and cache** can matter more.
+**Big-O** tells **how fast cost grows** as n gets bigger. Constants are dropped because **for large n the growth rate decides**.
 
 ```mermaid
 flowchart TD
-  A["Compare two algorithms"] --> N{"Is n large?"}
-  N -->|"Yes"| B["Growth order wins<br/>pick lower Big-O"]
-  N -->|"Small or medium"| C["Constants, cache<br/>may win"]
+  A["Compare two algorithms"] --> N{"Large n?"}
+  N -->|"Yes"| B["Growth rate decides<br/>pick lower Big-O"]
+  N -->|"Small or medium"| C["Constants, cache<br/>can win"]
   B --> M["Measure with JMH"]
   C --> M
 ```
 
 **3 points to say:**
 
-1. **Big-O** = how cost (**time or memory**) grows with n; say which case (worst, average).
-2. Drop **constants** and lower-order terms because for large enough n the **growth order** decides.
-3. **Amortized** is a guarantee over the whole sequence; for small n **constants and cache** can win, so **measure first**.
+1. Say time or memory, and which case.
+2. Amortized: an average over the whole sequence.
+3. For small n, constants and cache can win.
 
 ## 1. What happens when n doubles?
 
-| Complexity | Time when n × 2 | Example |
+Like finding a name in a phone book: flipping every page is O(n), opening the middle and halving is O(log n).
+
+| Complexity | When n × 2 | Example |
 |---|---|---|
-| O(1) | unchanged | `HashMap.get` on average |
-| O(log n) | one more step | binary search, `TreeMap.get` |
-| O(n) | × 2 | iterating a list |
-| O(n log n) | a bit more than × 2 | merge sort, `List.sort` |
+| O(1) | unchanged | `HashMap.get` |
+| O(log n) | one more step | binary search |
+| O(n) | × 2 | looping a list |
+| O(n log n) | a bit over × 2 | `List.sort` |
 | O(n²) | × 4 | two nested loops |
 
-## 2. Best, average, worst, amortized?
+## 2. Worst, average, amortized: what's the difference?
 
-- **Worst case**: the worst input (quicksort with bad pivots is O(n²)).
-- **Average case**: the expectation over an input distribution (quicksort O(n log n)).
-- **Amortized**: the average cost **over a sequence of operations**, not a probability. `ArrayList.add` occasionally copies in O(n), but over n adds each costs O(1).
+- **Worst case**: the worst input (quicksort with a bad pivot becomes O(n²)).
+- **Average case**: the average over typical inputs.
+- **Amortized**: `ArrayList.add` sometimes copies the whole array in O(n), but spread over n adds each add is O(1).
 
-## 3. When is Big-O misleading?
+## 3. When does Big-O mislead?
 
-- **Constants**: O(n²) insertion sort beats merge sort on arrays under about 32 elements; that's why TimSort uses it for small runs.
-- **Cache locality**: scanning a contiguous array is many times faster than chasing `LinkedList` pointers, though both are O(n). A cache miss costs ~100 ns, an L1 read ~1 ns.
-- **Hidden costs**: `Integer` boxing, object allocation, GC.
+- **Constants**: insertion sort O(n²) beats merge sort on arrays under ~32 elements.
+- **Cache**: walking a contiguous array is much faster than hopping through a `LinkedList`, though both are O(n).
 
 ## Follow-up questions
 
-- **When is O(n log n) slower than O(n²)?** Small n, large constants, or an O(n²) algorithm on nearly sorted data.
-- **How do you answer precisely?** State time or memory and which case; the senior touch: measure with JMH before optimizing, mention the memory hierarchy.
-- **Trap:** "Amortized O(1) is a probabilistic average." It is a guarantee over the whole sequence, independent of luck.
+- **When is O(n log n) slower than O(n²)?** Small n, large constants, or data that is almost sorted.
+- **How do you answer precisely?** Say time or memory, which case, and measure with JMH before optimizing.
+- **Trap:** "Amortized O(1) is an average by probability." It is a guarantee over the whole sequence, not luck.

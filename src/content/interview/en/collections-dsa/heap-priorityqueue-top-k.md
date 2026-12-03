@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`PriorityQueue` is an array-backed **min-heap**: `peek` O(1), `offer`/`poll` O(log n). **Top K largest**: keep a **min-heap of size K** and replace the top when a new element is larger: **O(n log K) time, O(K) memory**.
+`PriorityQueue` is a **min-heap**: the smallest element is always on top, `offer`/`poll` are **O(log n)**. **Top K largest**: keep a **K-element min-heap** and replace the top when a bigger number comes.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`PriorityQueue`** = **min-heap**; `offer`/`poll` **O(log n)**; for a max-heap pass `Comparator.reverseOrder()`.
-2. Top K largest: **min-heap of size K**, **O(n log K)**, works on a stream; merging K lists: a K-element heap, **O(N log K)**.
-3. **Median of a stream**: **two heaps**; for huge data use a **sketch**.
+1. Top K costs O(n log K) time and O(K) memory.
+2. Max-heap: pass `Comparator.reverseOrder()`.
+3. A running median uses two heaps.
 
-## 1. How do you get the top 100 of 10 million?
+## 1. How do you get the top 100 of 1 billion numbers?
+
+Like keeping 100 VIP seats: the weakest VIP sits by the door; when someone stronger arrives, the one by the door leaves.
 
 ```java
-PriorityQueue<Long> heap = new PriorityQueue<>(101);
-for (long x : stream) {
-    if (heap.size() < 100) heap.offer(x);
-    else if (x > heap.peek()) { heap.poll(); heap.offer(x); }
+PriorityQueue<Integer> heap = new PriorityQueue<>();   // min-heap
+for (int x : stream) {
+    heap.offer(x);
+    if (heap.size() > 100) heap.poll();   // drop the smallest
 }
 ```
 
-- log₂100 ≈ 7 versus log₂10⁷ ≈ 23.
-- Only 100 elements kept instead of 10 million.
-- **Best-selling products**: count by `productId` with a `HashMap` (or `GROUP BY` in the DB) first, then run the heap over the totals.
-
 ## 2. How do you merge K sorted lists?
 
-1. Put each list's first element into a min-heap.
-2. `poll` the smallest and push the next element from that list.
-3. Repeat until the heap is empty.
+The heap holds the first element of each list; take the smallest out, then load the next element from that list. Total O(N log K).
 
-Total **O(N log K)** (N = total elements); merging lists one by one is O(N·K). This is the merge step of external sort and of LSM-tree compaction.
+## 3. What are the `PriorityQueue` traps?
 
-## 3. Median of a stream?
-
-- **Two heaps**: a max-heap for the lower half, a min-heap for the upper half, sizes differing by at most 1.
-- Insert O(log n), read the median O(1).
-- **Too big for RAM**: accept an approximation with a sketch (t-digest, HdrHistogram, KLL); for values in a bounded range (latency in ms) use a bucketed histogram.
-
-## 4. What are the `PriorityQueue` traps?
-
-- **Iterating with an iterator is not in order**; only successive `poll`s are.
-- **`remove(Object)` is O(n)**.
+- A for-each loop does **not** iterate in priority order; only repeated `poll` gives sorted order.
+- Not thread-safe; for many threads use `PriorityBlockingQueue`.
+- Changing the compared field after inserting breaks the heap.
 
 ## Follow-up questions
 
-- **What about Quickselect?** Finds the K-th element in O(n) on average, but needs all data in RAM and mutates the array.
-- **Top K in a distributed system?** Each node computes locally and you merge; but a global top K needs exact per-key counts first, not a naive merge of each node's top K.
-- **Trap:** "For the top K largest, use a max-heap." A max-heap must hold all n elements; a size-K min-heap is what saves memory.
+- **Median of a number stream?** A max-heap keeps the lower half, a min-heap the upper half, balanced.
+- **Why not sort everything and take 100?** It costs O(n log n) and holds all the data.
+- **Trap:** "For the top K largest, use a max-heap holding everything." That takes O(n) memory; a K-element min-heap takes only O(K).

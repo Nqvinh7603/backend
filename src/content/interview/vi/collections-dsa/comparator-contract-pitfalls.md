@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Comparator phải là **thứ tự toàn phần nhất quán**: đối xứng về dấu, bắc cầu, ổn định. **`a - b` tràn số**, TimSort gặp vi phạm thì ném **`Comparison method violates its general contract!`**, còn `TreeSet` coi **`compare == 0` là trùng**.
+Comparator phải **đối xứng, bắc cầu, ổn định**. Viết **`a - b`** dễ **tràn số**; vi phạm thì sort ném lỗi **"violates its general contract"**.
 
 ```mermaid
 flowchart TD
@@ -34,46 +34,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Không dùng **`(a, b) -> a - b`** (tràn số khi giá trị lớn, trái dấu); dùng **`Integer.compare`**, **`Comparator.comparing`**.
-2. Comparator phải **đối xứng, bắc cầu, ổn định**; vi phạm thì **TimSort** ném lỗi contract, thường chỉ thỉnh thoảng.
-3. **`TreeSet`/`TreeMap`** coi **`compare == 0` là trùng**: thêm **khoá phụ duy nhất** để không mất phần tử.
+1. Dùng `Integer.compare`, không dùng `a - b`.
+2. Vi phạm contract thì sort thỉnh thoảng ném lỗi.
+3. `TreeSet` coi `compare == 0` là trùng.
 
 ## 1. `a - b` sai ở đâu?
 
+Giống đồng hồ 12 giờ: quá 12 lại quay về 1. Số `int` cũng vậy, vượt giới hạn thì quay sang số âm.
+
 ```java
 Comparator<Integer> bad = (a, b) -> a - b;
-bad.compare(Integer.MIN_VALUE, 1);   // MIN_VALUE - 1 tràn thành MAX_VALUE: dương, sai!
-Comparator<Integer> good = Integer::compare;   // hoặc Comparator.naturalOrder()
+bad.compare(Integer.MIN_VALUE, 1);   // tràn thành số dương: sai
+Comparator<Integer> good = Integer::compare;
 ```
 
-ID, timestamp, số tiền dạng `long` ép về `int` đều dễ tràn.
+## 2. Ba tính chất phải giữ là gì?
 
-## 2. Những gì gây "violates its general contract"?
+- **Đối xứng**: `compare(a, b)` và `compare(b, a)` trái dấu nhau.
+- **Bắc cầu**: a > b và b > c thì a > c.
+- **Ổn định**: cùng hai phần tử luôn cho cùng kết quả (không dùng random, không so field đang đổi).
 
-- **Không đối xứng**: `return a.x < b.x ? -1 : 1;` không bao giờ trả 0, nên `compare(a, a)` = 1.
-- **Không bắc cầu**: so "gần bằng" với ngưỡng (`abs(a - b) < 0.01 → 0`), hoặc trộn nhiều tiêu chí lộn xộn.
-- **Không ổn định theo thời gian**: dùng `Math.random()`, `System.currentTimeMillis()`, hoặc field bị thread khác sửa trong lúc sort.
-- **`null` hoặc `NaN`** xử lý không nhất quán.
+## 3. Vì sao `TreeSet` chỉ còn 1 phần tử?
 
-## 3. Debug thế nào?
-
-1. Viết test kiểm tra ba tính chất (đối xứng, bắc cầu, nhất quán) trên dữ liệu thật; property-based test với jqwik rất hợp.
-2. Log cặp phần tử vi phạm.
-3. Viết lại bằng `Comparator.comparing(...).thenComparing(...)`.
-
-## 4. Vì sao `TreeSet` chỉ còn 1 phần tử?
+`TreeSet` không gọi `equals`, nó coi `compare == 0` là trùng.
 
 ```java
-Set<Employee> set = new TreeSet<>(Comparator.comparing(Employee::dept));
+var set = new TreeSet<>(Comparator.comparing(Employee::dept));
 set.add(new Employee("IT", "An"));
 set.add(new Employee("IT", "Bình"));
-set.size();   // 1 (compare == 0 nên coi là trùng)
+set.size();   // 1 → thêm .thenComparing(Employee::id)
 ```
-
-`TreeSet` **không gọi `equals`**. Sửa bằng khoá phụ duy nhất: `.thenComparing(Employee::id)`.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao lỗi contract chỉ thỉnh thoảng xuất hiện?** TimSort chỉ phát hiện khi gặp đúng mẫu dữ liệu lúc merge run, thường với hơn 32 phần tử.
-- **So `double` thế nào?** `Double.compare`, xử lý đúng `NaN` và `-0.0`.
-- **Bẫy:** "`a - b` an toàn vì số không lớn tới vậy." Giá trị `long` ép về `int` và dữ liệu thật vượt giả định rất nhanh.
+- **Debug lỗi contract thế nào?** Viết test kiểm ba tính chất trên dữ liệu thật, log cặp phần tử vi phạm.
+- **Phần tử trùng có làm `a - b` sai không?** Không, trùng thì vẫn ra 0 đúng; lỗi nằm ở tràn số.
+- **Bẫy:** "Lỗi contract lần nào cũng xuất hiện." Nó chỉ lộ với một số dữ liệu, nên dễ lọt qua test.

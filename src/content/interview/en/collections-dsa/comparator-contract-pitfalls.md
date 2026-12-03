@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A comparator must be a **consistent total order**: sign-symmetric, transitive, stable. **`a - b` overflows**, TimSort throws **`Comparison method violates its general contract!`** when it spots a violation, and `TreeSet` treats **`compare == 0` as a duplicate**.
+A comparator must be **symmetric, transitive and stable**. Writing **`a - b`** easily **overflows**; violations make sort throw **"violates its general contract"**.
 
 ```mermaid
 flowchart TD
@@ -34,46 +34,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Never use **`(a, b) -> a - b`** (overflows with large values of opposite sign); use **`Integer.compare`**, **`Comparator.comparing`**.
-2. A comparator must be **symmetric, transitive, stable**; on a violation **TimSort** throws the contract error, often only sometimes.
-3. **`TreeSet`/`TreeMap`** treat **`compare == 0` as equal**: add a **unique tie-breaker** so no element is lost.
+1. Use `Integer.compare`, not `a - b`.
+2. A contract violation makes sort throw, only sometimes.
+3. `TreeSet` treats `compare == 0` as a duplicate.
 
 ## 1. What's wrong with `a - b`?
 
+Like a 12-hour clock: past 12 it wraps back to 1. An `int` does the same: past its limit it wraps to a negative number.
+
 ```java
 Comparator<Integer> bad = (a, b) -> a - b;
-bad.compare(Integer.MIN_VALUE, 1);   // MIN_VALUE - 1 overflows to MAX_VALUE: positive, wrong!
-Comparator<Integer> good = Integer::compare;   // or Comparator.naturalOrder()
+bad.compare(Integer.MIN_VALUE, 1);   // overflows to a positive: wrong
+Comparator<Integer> good = Integer::compare;
 ```
 
-IDs, timestamps and `long` amounts cast to `int` overflow easily.
+## 2. Which three properties must hold?
 
-## 2. What causes "violates its general contract"?
+- **Symmetric**: `compare(a, b)` and `compare(b, a)` have opposite signs.
+- **Transitive**: a > b and b > c means a > c.
+- **Stable**: the same two elements always give the same result (no random, no changing fields).
 
-- **Asymmetry**: `return a.x < b.x ? -1 : 1;` never returns 0, so `compare(a, a)` = 1.
-- **Non-transitivity**: "almost equal" comparisons with a threshold (`abs(a - b) < 0.01 → 0`), or criteria mixed haphazardly.
-- **Instability over time**: using `Math.random()`, `System.currentTimeMillis()`, or fields changed by another thread during the sort.
-- **Inconsistent handling of `null` or `NaN`**.
+## 3. Why does a `TreeSet` keep only 1 element?
 
-## 3. How do you debug it?
-
-1. Write tests checking the three properties (symmetry, transitivity, consistency) on real data; property-based testing with jqwik fits well.
-2. Log the violating pair.
-3. Rewrite with `Comparator.comparing(...).thenComparing(...)`.
-
-## 4. Why does the `TreeSet` keep only 1 element?
+`TreeSet` never calls `equals`; it treats `compare == 0` as a duplicate.
 
 ```java
-Set<Employee> set = new TreeSet<>(Comparator.comparing(Employee::dept));
+var set = new TreeSet<>(Comparator.comparing(Employee::dept));
 set.add(new Employee("IT", "An"));
-set.add(new Employee("IT", "Bình"));
-set.size();   // 1 (compare == 0, so treated as a duplicate)
+set.add(new Employee("IT", "Binh"));
+set.size();   // 1 → add .thenComparing(Employee::id)
 ```
-
-`TreeSet` **never calls `equals`**. Fix it with a unique tie-breaker: `.thenComparing(Employee::id)`.
 
 ## Follow-up questions
 
-- **Why does the contract error only appear sometimes?** TimSort only detects it when the right data pattern shows up while merging runs, usually with more than 32 elements.
-- **How do you compare `double`s?** `Double.compare`, which handles `NaN` and `-0.0` correctly.
-- **Trap:** "`a - b` is safe because the numbers aren't that big." `long` values cast to `int` and real data outgrow assumptions fast.
+- **How to debug a contract error?** Test the three properties on real data and log the violating pair.
+- **Do duplicates break `a - b`?** No, duplicates still give 0 correctly; the bug is overflow.
+- **Trap:** "A contract error shows up every time." It appears only with some data, so it slips past tests.

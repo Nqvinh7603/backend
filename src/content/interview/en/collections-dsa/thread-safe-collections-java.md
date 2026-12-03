@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`HashMap` is not thread-safe**; **`Hashtable`/`synchronizedMap`** are safe but **lock the whole map**. **`ConcurrentHashMap`** locks per bucket and reads without locking: **the default choice**. **`CopyOnWriteArrayList`** copies the array on write, so it only suits **very many reads, very few writes**.
+**`HashMap` is unsafe** with several writing threads. **`synchronizedMap`** is safe but **locks the whole map**. **`ConcurrentHashMap`** locks per bucket: **the default choice**.
 
 ```mermaid
 flowchart TD
@@ -32,60 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`HashMap`** with several writer threads can lose entries and miscount `size` (on Java 7 even loop forever on resize); **`Hashtable`/`synchronizedMap`** lock **the whole map**.
-2. **`ConcurrentHashMap`** is the default for shared maps; use **`putIfAbsent`/`compute`/`merge`** for atomic operations.
-3. **`CopyOnWriteArrayList`** for **many reads, rare writes**; producer–consumer uses a **bounded `BlockingQueue`**.
+1. Use `merge`, `compute` for atomic updates.
+2. `CopyOnWriteArrayList`: many reads, rare writes.
+3. Producer–consumer uses a bounded `BlockingQueue`.
 
-## 1. How do the five options differ?
+## 1. How do the options differ?
 
-| Type | Locking | Iterator | `null` | Use when |
-|---|---|---|---|---|
-| `HashMap` | none | fail-fast | allowed | one thread, or read-only after safe publication |
-| `Hashtable` | the whole map | fail-fast | forbidden | legacy, don't use |
-| `synchronizedMap` | the whole map | you must `synchronized` while iterating | as the wrapped map | a quick wrapper under low load |
-| `ConcurrentHashMap` | per bucket + CAS | weakly consistent | forbidden | the default for shared maps |
-| `CopyOnWriteArrayList` | locks on write, copies the array | snapshot | allowed | listener lists, configuration |
+Like a meeting room: `synchronizedMap` locks the whole room, one person at a time; `ConcurrentHashMap` locks each chair, so many work at once.
 
-## 2. Where do synchronized collections still race?
+| Kind | How it's safe | Good when |
+|---|---|---|
+| `synchronizedMap` | one lock for the map | few threads |
+| `ConcurrentHashMap` | lock per bucket | default |
+| `CopyOnWriteArrayList` | copies the array on write | many reads, very few writes |
+| `ArrayBlockingQueue` | lock + waiting | producer–consumer |
 
-Each method is atomic, but **a sequence of methods isn't**:
+## 2. Where does a race still happen?
 
-```java
-if (!map.containsKey(k)) map.put(k, v);   // a race, even with synchronizedMap
-map.putIfAbsent(k, v);                    // atomic on ConcurrentHashMap
-map.merge(k, 1, Integer::sum);            // safe counting
-```
-
-## 3. Why pick `ConcurrentHashMap` over `synchronizedMap`?
-
-- **Locking**: `synchronizedMap` has one lock for the whole map; `ConcurrentHashMap` (Java 8+) locks only the bucket being written, and reads take no lock.
-- **Iteration**: with `synchronizedMap` you must wrap the loop in `synchronized (map)`, otherwise you may get `ConcurrentModificationException` (fail-fast is best effort, not a guarantee). `ConcurrentHashMap` iterates freely and sees "roughly current" data.
-- **Atomic operations**: a cache that loads once per key:
+Each method is safe, but combining two is not: between `get` and `put` another thread can slip in.
 
 ```java
-cache.computeIfAbsent(userId, id -> loadUser(id));  // loadUser runs once per key
+map.put(k, map.get(k) + 1);       // race: lost counts
+map.merge(k, 1, Integer::sum);    // correct, atomic
 ```
 
-## 4. Which queue for producer–consumer?
+## 3. Which queue for producer–consumer?
 
-**A bounded `BlockingQueue`**:
-- **`ArrayBlockingQueue`**: one lock, fixed memory.
-- **`LinkedBlockingQueue(capacity)`**: separate put/take locks, higher throughput.
-
-An unbounded queue turns a slow consumer into **an `OutOfMemoryError` a few hours later**. A bounded queue creates **backpressure**: producers block (`put`) or get rejected quickly (`offer` with a timeout) so you can return 429/503.
-
-That's also why a production `ThreadPoolExecutor` should have **a bounded queue** and an explicit `RejectedExecutionHandler`.
+A **bounded** `ArrayBlockingQueue` or `LinkedBlockingQueue`: when full the producer waits, so memory never grows without limit.
 
 ## Follow-up questions
 
-- **Is `ConcurrentHashMap.size()` exact?** Only an estimate during concurrent writes; for large maps use `mappingCount()`.
-- **Why does `ConcurrentHashMap` forbid `null`?** `get(k) == null` must mean only "no such key"; with `null` values, another thread could change the map between `get` and `containsKey`, so you couldn't tell the cases apart.
-- **What must the `computeIfAbsent` function avoid?** It runs while holding the bucket lock: no slow work (HTTP, long DB calls) and no changes to the same map inside it. For slow loads, cache a `CompletableFuture` instead of the value.
-- **Is `Collections.unmodifiableList` immutable?** It's only a view: if the source list changes, so does the view; for true immutability use `List.copyOf`.
-- **Trap:** "Using `ConcurrentHashMap` makes the code thread-safe." Multi-step logic (`get` then `put`) still races without atomic operations.
-
-::::deep[Hashtable details, sorted maps for many threads]
-- `Hashtable` dates from Java 1.0: every method is `synchronized`, `null` keys/values are forbidden, default capacity is 11, and the index uses `%` rather than `& (n - 1)`. It has implemented `Map` since Java 1.2, but belongs to old code only.
-- For a **sorted** map shared by many threads: `ConcurrentSkipListMap` / `ConcurrentSkipListSet` (O(log n), lock-free reads). Wrapping `TreeMap` in `synchronizedMap` brings back one lock for the whole map.
-- Java 7's `ConcurrentHashMap` had 16 segments with one lock each; Java 8 dropped segments in favour of per-bucket locking plus CAS on empty buckets.
-::::
+- **What happens to `HashMap` with many writers?** Lost entries, wrong `size`; Java 7 could even loop forever while resizing.
+- **Iterating a `synchronizedList`?** Wrap the loop in `synchronized (list)`.
+- **Trap:** "A thread-safe collection makes the code using it safe." Combining methods still races.

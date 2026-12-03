@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Iterator **fail-fast** ghi lại **`modCount`** lúc tạo; collection bị **sửa cấu trúc không qua iterator đó** thì `next()` thấy lệch và ném **`ConcurrentModificationException`**. Hay gặp nhất trong **một thread**: xoá trong for-each.
+Iterator **fail-fast** nhớ **số lần collection bị sửa** (`modCount`) lúc tạo. Collection bị thêm/xoá **không qua iterator** thì `next()` ném **`ConcurrentModificationException`**, kể cả khi **chỉ có một thread**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **CME** = collection **đổi cấu trúc ngoài iterator** đang duyệt; hay gặp nhất là xoá trong **for-each**, một thread thôi.
-2. Xoá đúng: **`removeIf`** hoặc **`Iterator.remove()`**; cần duyệt khi thread khác ghi thì dùng **`ConcurrentHashMap`/`CopyOnWriteArrayList`**.
-3. Fail-fast chỉ là **phát hiện bug** theo kiểu best-effort, **không phải đồng bộ**.
+1. Xoá trong for-each là lỗi hay gặp nhất.
+2. Dùng `removeIf` hoặc `iterator.remove()`.
+3. Fail-fast không bảo vệ đa luồng.
 
-## 1. Xoá phần tử khi duyệt cho đúng thế nào?
+## 1. Xoá khi duyệt cho đúng thế nào?
+
+Giống đang đếm người xếp hàng mà có người chen ra: người đếm phát hiện số lượng đổi và dừng lại.
 
 ```java
-list.removeIf(o -> o.isCancelled());          // gọn nhất, O(n)
-
-Iterator<Order> it = list.iterator();
-while (it.hasNext()) if (it.next().isCancelled()) it.remove();
-
-map.entrySet().removeIf(e -> e.getValue() == 0);
+for (String s : list) if (s.isEmpty()) list.remove(s);   // CME
+list.removeIf(String::isEmpty);                          // đúng
+Iterator<String> it = list.iterator();
+while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // đúng
 ```
 
-## 2. Vì sao xoá phần tử áp chót lại không ném lỗi?
+## 2. Fail-fast khác fail-safe thế nào?
 
-- For-each gọi `hasNext()` trước `next()`.
-- `ArrayList.hasNext()` chỉ kiểm tra `cursor != size`.
-- Xoá phần tử áp chót: cursor đang là `size - 1` cũ, size giảm một nên `cursor == size`.
-- Vòng lặp dừng **trước khi** `next()` kịp kiểm tra `modCount`.
-
-Kết quả: không exception, nhưng **phần tử cuối bị bỏ qua**. Bug âm thầm.
-
-## 3. Fail-fast khác fail-safe thế nào?
-
-| Tiêu chí | Fail-fast | Weakly consistent / snapshot |
+| Loại | Ví dụ | Khi bị sửa lúc duyệt |
 |---|---|---|
-| Ví dụ | `ArrayList`, `HashMap`, `TreeMap` | `ConcurrentHashMap`, `CopyOnWriteArrayList` |
-| Sửa khi duyệt | ném CME (best-effort) | không ném |
-| Thấy thay đổi mới | không áp dụng | CHM: có thể thấy; COW: không (snapshot) |
-| Chi phí | rẻ | COW copy cả mảng mỗi lần ghi |
+| Fail-fast | `ArrayList`, `HashMap` | ném CME |
+| Fail-safe | `CopyOnWriteArrayList`, `ConcurrentHashMap` | duyệt bản chụp hoặc dữ liệu đang có, không ném |
 
-## 4. Fail-fast có bảo vệ đa luồng không?
+## 3. Fail-fast có bảo vệ đa luồng không?
 
-Không. Fail-fast chỉ là **best-effort** để phát hiện bug. Nhiều thread cùng sửa có thể **không ném gì mà dữ liệu vẫn hỏng**. Giải pháp là collection concurrent hoặc khoá, không phải bắt CME.
+Không. CME chỉ là "cố gắng phát hiện", không bảo đảm. Nhiều thread cùng ghi thì phải dùng collection an toàn luồng.
 
 ## Câu hỏi nối tiếp
 
-- **`entry.setValue` khi duyệt `HashMap` có ném CME không?** Không, vì không đổi cấu trúc.
-- **Duyệt `CopyOnWriteArrayList` có thấy phần tử vừa thêm không?** Không, iterator duyệt trên snapshot lúc tạo.
-- **Bẫy:** "CME chỉ xảy ra khi có nhiều thread." Đa số trường hợp là một thread sửa collection trong lúc đang duyệt nó.
+- **Vì sao xoá phần tử áp chót lại không lỗi?** `hasNext()` trả `false` ngay nên vòng lặp kết thúc trước khi `next()` kiểm tra.
+- **`synchronizedList` có sửa được lỗi này không?** Không, đây không phải lỗi đa luồng.
+- **Bẫy:** "CME chỉ xảy ra khi nhiều thread." Một thread xoá trong for-each cũng gây ra.

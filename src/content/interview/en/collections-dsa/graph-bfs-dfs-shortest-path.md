@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Sparse graphs are stored as an **adjacency list** (O(V + E)), dense ones as an **adjacency matrix** (O(V²)). **BFS expands layer by layer of distance**, so the first time it reaches a vertex is the shortest path; **DFS dives down any branch**, so it guarantees nothing.
+**BFS moves layer by layer of distance**, so the first time it reaches a vertex is the **fewest steps**. **DFS goes deep down one branch**, so it does not guarantee the shortest. With weights, use **Dijkstra**.
 
 ```mermaid
 flowchart TD
@@ -32,55 +32,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Sparse graph (most real ones): **adjacency list**; dense, or need an O(1) edge check: **adjacency matrix**.
-2. Unweighted: **BFS** gives the shortest path because it goes **layer by layer**; **DFS** does not.
-3. Non-negative weights: **Dijkstra**, O((V + E) log V); negative weights: **Bellman-Ford**.
+1. Store sparse graphs as adjacency lists.
+2. Unweighted: BFS; positive weights: Dijkstra.
+3. DFS suits cycle finding and exploring whole branches.
 
-## 1. Adjacency list or matrix?
+## 1. Why does BFS find the shortest path?
 
-| Criterion | Adjacency list | Adjacency matrix |
-|---|---|---|
-| Memory | O(V + E) | O(V²) |
-| Check edge u–v | O(degree of u) | O(1) |
-| Iterate neighbors | O(degree of u) | O(V) |
-
-1 million users with 200 friends each: the list has ~200 million entries; a matrix needs 10¹² cells, not feasible.
-
-## 2. Why does BFS find the shortest path?
-
-- BFS visits every vertex 1 step from the source, then 2 steps, then 3...
-- A vertex first reached in layer k has no path shorter than k.
-- DFS may wander far before reaching a vertex; to be sure of the shortest you'd have to enumerate every path.
-
-Mark `visited` when **enqueuing**, not when dequeuing, to avoid duplicates.
-
-## 3. How do you write Dijkstra with a `PriorityQueue`?
+Like dropping a pebble in a pond: ripples spread ring by ring, and the ring that reaches a vertex first is the shortest distance.
 
 ```java
-dist[src] = 0; pq.offer(new long[]{0, src});
-while (!pq.isEmpty()) {
-    long[] cur = pq.poll();
-    int u = (int) cur[1];
-    if (cur[0] > dist[u]) continue;      // skip a stale entry
-    for (Edge e : adj.get(u)) {
-        long nd = dist[u] + e.w();
-        if (nd < dist[e.to()]) { dist[e.to()] = nd; pq.offer(new long[]{nd, e.to()}); }
-    }
-}
+Queue<Integer> q = new ArrayDeque<>(List.of(start));
+dist.put(start, 0);
+while (!q.isEmpty()) { int u = q.poll();
+    for (int v : adj.get(u)) if (dist.putIfAbsent(v, dist.get(u) + 1) == null) q.add(v); }
 ```
 
-- Java's `PriorityQueue` **has no decrease-key**, so on a better path you add a new entry.
-- The `continue` skips stale entries so finalized vertices aren't processed again.
-- Complexity **O((V + E) log V)**. With negative weights Dijkstra is wrong; use **Bellman-Ford**.
+## 2. Adjacency list or matrix?
 
-## 4. Where does a backend use this?
+| Storage | Memory | Good when |
+|---|---|---|
+| Adjacency list | O(V + E) | sparse graphs (friend networks) |
+| Adjacency matrix | O(V²) | dense graphs, fast "is there an edge" |
 
-- **Friend-of-friend suggestions**: depth-limited BFS.
-- **Delivery routing**: Dijkstra/A*.
-- **Dependency analysis** between services.
+## 3. How does Dijkstra differ from BFS?
+
+It swaps the plain queue for a `PriorityQueue` by distance, always taking the nearest vertex first. Correct only with non-negative weights.
 
 ## Follow-up questions
 
-- **Weights of only 0 or 1?** 0-1 BFS with a deque: 0-edges push front, 1-edges push back, O(V + E).
-- **How much memory does BFS use?** O(V) for the queue and `visited`; on social graphs limit the depth.
-- **Trap:** "DFS also finds the shortest path if it explores everything." It must enumerate every path, which explodes exponentially.
+- **Where does a backend use it?** "Friends of friends" suggestions, routing, service dependencies.
+- **Does BFS loop forever on cycles?** No, the visited set stops it from revisiting.
+- **Trap:** "DFS reaches the target faster, so its path is shorter." The first path DFS finds is not necessarily the shortest.

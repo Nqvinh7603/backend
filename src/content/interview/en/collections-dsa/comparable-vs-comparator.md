@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`Comparable`** is the **natural order** inside the class (`compareTo`), one per class; **`Comparator`** is a **separate** comparison (`compare`), as many as you like, written with **`comparing`, `thenComparing`**.
+**`Comparable`** is the **natural order** written inside the class, one per class. **`Comparator`** is a way to compare **outside the class**, as many as you like.
 
 ```mermaid
 flowchart TD
@@ -32,56 +32,42 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`Comparable`** = one **natural order** inside the class; fits money amounts, dates, version codes.
-2. **`Comparator`** lives outside the class, for classes you can't edit or several orderings; use **`comparing`/`thenComparing`/`reversed`/`nullsLast`**.
-3. Only the **sign** of the result matters (compare with 0, not -1); keep it **consistent with `equals`**.
+1. `Comparable`: one single order, edited inside the class.
+2. `Comparator`: many orderings, works for any class.
+3. Only the sign of the result matters: negative, 0, positive.
 
 ## 1. How do you write each?
 
+Like lining up students: "by student number" is the natural order; "by height" or "by score" is a one-off ordering.
+
 ```java
 record Employee(String dept, String name, int salary) implements Comparable<Employee> {
-    public int compareTo(Employee o) { return name.compareTo(o.name); }   // natural order
+    public int compareTo(Employee o) { return name.compareTo(o.name); }
 }
-
-Comparator<Employee> byDeptThenSalaryDesc =
-    Comparator.comparing(Employee::dept)
-              .thenComparing(Employee::salary, Comparator.reverseOrder());
-
-list.sort(byDeptThenSalaryDesc);
-Comparator<Employee> nullSafe = Comparator.nullsLast(byDeptThenSalaryDesc);
+list.sort(Comparator.comparing(Employee::dept)
+    .thenComparing(Employee::salary, Comparator.reverseOrder()));
 ```
 
-## 2. When do you choose which?
+## 2. When to pick which?
 
-| Situation | Choose |
+| Situation | Pick |
 |---|---|
-| An obvious, single order (amounts, dates, version codes) | `Comparable` |
-| A library class you can't modify | `Comparator` |
-| Several orderings: by name, salary, department | `Comparator` |
-| Context-dependent order (locale, UI requirements) | `Comparator` |
+| Obvious, single order (date, amount) | `Comparable` |
+| Library class you cannot change | `Comparator` |
+| Many orderings: by name, by salary | `Comparator` |
 
-## 3. What does the return value mean?
+## 3. Why stay consistent with `equals`?
 
-- **Negative**: `a` comes before `b`.
-- **0**: equal.
-- **Positive**: `a` comes after `b`.
-
-Only **the sign** matters, not the magnitude. `TreeMap`, `TreeSet`, `PriorityQueue` and `Collections.sort` all rely on this contract.
-
-## 4. Why stay consistent with `equals`?
-
-Keep `compareTo == 0` **if and only if** `equals`. Otherwise `TreeSet` and `HashSet` disagree on the same data.
+Keep `compareTo == 0` exactly when `equals` is true; otherwise `TreeSet` and `HashSet` disagree.
 
 ```java
 var a = new BigDecimal("2.0"); var b = new BigDecimal("2.00");
-a.compareTo(b);                        // 0
-a.equals(b);                           // false
-new TreeSet<>(List.of(a, b)).size();   // 1
-new HashSet<>(List.of(a, b)).size();   // 2
+new TreeSet<>(List.of(a, b)).size();   // 1 (compareTo = 0)
+new HashSet<>(List.of(a, b)).size();   // 2 (equals differs)
 ```
 
 ## Follow-up questions
 
-- **Why is `(a, b) -> a - b` dangerous?** It overflows with large values; use `Integer.compare`.
-- **Comparing primitive fields without boxing?** `Comparator.comparingInt`, `comparingLong`.
-- **Trap:** "`compareTo` must return exactly -1/0/1." Only the sign matters; callers must compare with 0, not with -1.
+- **What about `null` elements?** Wrap with `Comparator.nullsLast(...)` or `nullsFirst`.
+- **Reverse the order?** Call `.reversed()` or use `Comparator.reverseOrder()`.
+- **Trap:** "The result must be exactly -1, 0, 1." Only the sign matters, so compare with 0.

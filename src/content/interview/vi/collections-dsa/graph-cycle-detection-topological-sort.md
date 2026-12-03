@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **DFS ba trạng thái**: gặp cạnh trỏ tới đỉnh **đang trên stack** là có chu trình; hoặc **thuật toán Kahn**: lấy dần đỉnh **in-degree 0**, còn sót đỉnh là có chu trình. Cả hai O(V + E) và cho ra **thứ tự topo**.
+**Thuật toán Kahn**: lấy dần đỉnh **không còn phải chờ ai** (in-degree 0); còn sót đỉnh là **có chu trình**. Cả hai cách đều O(V + E).
 
 ```mermaid
 flowchart TD
@@ -34,44 +34,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **DFS ba màu** (chưa thăm / đang trên stack / xong): **back edge** tới đỉnh đang trên stack là chu trình.
-2. **Kahn**: lấy dần đỉnh **in-degree 0**; còn sót đỉnh là có chu trình; cả hai **O(V + E)** và cho **thứ tự topo**.
-3. Kahn cho thấy các bước **chạy song song** được: các đỉnh cùng lúc có in-degree 0 không phụ thuộc nhau.
+1. Thứ tự topo: việc sau việc nó cần.
+2. Kahn còn sót đỉnh là có vòng.
+3. Hoặc dùng DFS ba màu.
 
-## 1. Thuật toán Kahn viết thế nào?
+## 1. Thuật toán Kahn chạy thế nào?
+
+Giống mặc đồ: phải mặc tất trước giày. Ai không cần gì trước thì làm trước, làm xong thì gạch khỏi danh sách chờ của người khác.
 
 ```java
-Map<String, Integer> indeg = ...;            // số phụ thuộc chưa xong
-Deque<String> ready = new ArrayDeque<>();
-indeg.forEach((v, d) -> { if (d == 0) ready.add(v); });
-List<String> order = new ArrayList<>();
-while (!ready.isEmpty()) {
-    String v = ready.poll();
-    order.add(v);
-    for (String w : adj.getOrDefault(v, List.of()))
-        if (indeg.merge(w, -1, Integer::sum) == 0) ready.add(w);
-}
-if (order.size() < indeg.size()) throw new IllegalStateException("cycle");
+Queue<String> ready = new ArrayDeque<>(nodesWithInDegree0);
+while (!ready.isEmpty()) { String u = ready.poll(); order.add(u);
+    for (String v : next.get(u)) if (inDeg.merge(v, -1, Integer::sum) == 0) ready.add(v); }
+boolean hasCycle = order.size() < nodeCount;
 ```
-
-Kahn còn cho biết **cái gì chạy song song được**: các đỉnh cùng nằm trong `ready` một lúc không phụ thuộc nhau.
 
 ## 2. Vì sao DFS cần ba màu?
 
-- **Đồ thị có hướng**: gặp lại đỉnh "đã xong" **không phải** chu trình, chỉ là hai đường cùng tới một đỉnh.
-- Chỉ **back edge** (cạnh quay về đỉnh đang xử lý) mới là chu trình.
-- **Hai màu** chỉ đủ cho đồ thị vô hướng.
+- **Trắng**: chưa thăm.
+- **Xám**: đang trên stack đệ quy; gặp cạnh tới đỉnh xám là có vòng.
+- **Đen**: đã xong; gặp đỉnh đen thì bình thường, không phải vòng.
 
-## 3. Backend gặp topological sort ở đâu?
+## 3. Backend gặp ở đâu?
 
-- **Build tool**: Maven/Gradle sắp module, Gradle task graph.
-- **Spring**: khởi tạo bean theo phụ thuộc, báo lỗi circular dependency.
-- **Migration DB, workflow/DAG engine** (Airflow, Temporal), CI pipeline.
-- **Foreign key**: thứ tự insert/xoá bảng khi seed hoặc xoá dữ liệu.
-- **Phát hiện deadlock**: chu trình trong wait-for graph giữa các transaction.
+- Thứ tự chạy migration, build module (Maven, Gradle).
+- Khởi tạo bean phụ thuộc nhau; vòng thì báo lỗi phụ thuộc vòng.
+- Pipeline job: bước nào chạy sau bước nào.
 
 ## Câu hỏi nối tiếp
 
-- **Báo chu trình cụ thể cho người dùng thế nào?** DFS lưu đường đi hiện tại; gặp back edge thì cắt đoạn từ đỉnh đó tới cuối.
-- **Thứ tự topo có duy nhất không?** Không; cần ổn định (build tái lập) thì dùng `PriorityQueue` thay queue.
-- **Bẫy:** "DFS gặp đỉnh đã thăm là có chu trình." Chỉ đúng với đồ thị vô hướng (trừ cạnh về cha); đồ thị có hướng phải phân biệt "đang trên stack".
+- **Đồ thị không liên thông thì sao?** Kahn vẫn chạy, vì bắt đầu từ mọi đỉnh in-degree 0.
+- **Thứ tự topo có duy nhất không?** Không, nhiều thứ tự cùng hợp lệ.
+- **Bẫy:** "Hai màu là đủ để tìm chu trình." Đồ thị có hướng cần phân biệt đỉnh đang thăm với đỉnh đã xong.
