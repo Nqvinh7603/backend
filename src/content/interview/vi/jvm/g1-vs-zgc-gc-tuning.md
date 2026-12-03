@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**G1** (mặc định từ Java 9) chia heap thành **region** (JVM tự chọn 1–32 MB; từ JDK 18 `-XX:G1HeapRegionSize` đặt được tới 512 MB), ưu tiên region **nhiều rác nhất**, nhưng phần copy object vẫn **stop-the-world**. **ZGC** làm gần như mọi việc **concurrent**, kể cả di chuyển object, nên **pause dưới 1 ms**; đổi lại tốn thêm CPU và cần dư heap.
+**G1** (mặc định) dọn heap theo từng ô, lúc chép object vẫn **dừng ứng dụng**. **ZGC** làm gần hết việc **song song**, dừng **dưới 1 ms**, đổi lại tốn CPU hơn.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,40 @@ flowchart TD
   C --> M
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **G1**: mặc định, cân bằng; pause tăng theo lượng **object sống**; **humongous object** gây phân mảnh.
-2. **ZGC**: pause **dưới 1 ms** bất kể heap; chọn khi **p99 latency** quan trọng hoặc heap hàng chục GB.
-3. **Đo trước** (GC log, JFR), chỉnh sau; **giảm allocation** là thắng lớn nhất.
+1. G1 mặc định, cân bằng.
+2. ZGC dừng dưới 1 ms, hợp heap lớn.
+3. Đo trước; bớt tạo object là thắng lớn.
 
 ## 1. G1 và ZGC khác nhau thế nào?
 
-| Tiêu chí | G1 | ZGC (generational) |
+Giống dọn nhà: G1 bắt cả nhà ra ngoài vài phút để dọn, ZGC dọn trong lúc mọi người vẫn sinh hoạt.
+
+| Tiêu chí | G1 | ZGC |
 |---|---|---|
-| Pause | vài chục tới vài trăm ms | thường dưới 1 ms |
-| Throughput | tốt | tốn thêm khoảng 5–15% CPU |
-| Heap phù hợp | vài GB tới ~32 GB | tới nhiều TB |
-| Cơ chế | region + evacuation stop-the-world | colored pointer + load barrier |
+| Dừng (pause) | vài chục tới vài trăm ms | thường dưới 1 ms |
+| CPU | tốt | tốn thêm khoảng 5–15% |
+| Heap hợp | vài GB tới ~32 GB | tới nhiều TB |
 | Bật | mặc định | `-XX:+UseZGC` |
 
-Pause của G1 **tăng theo lượng object còn sống** phải copy. Mục tiêu pause là `MaxGCPauseMillis`, mặc định 200 ms.
+Pause của G1 tăng theo lượng object còn sống phải chép.
 
-## 2. Humongous object trong G1 là gì?
+## 2. Nên chỉnh những gì?
 
-Object **lớn hơn nửa region** (ví dụ mảng 3 MB với region 4 MB) được cấp thẳng vào một hoặc nhiều region liên tục ở old gen.
+- **`-Xms` bằng `-Xmx`**: heap không co giãn, dễ đoán.
+- **Bật log**: `-Xlog:gc*:file=gc.log` và đo bằng JFR trước khi đổi gì.
+- **Container**: `-XX:MaxRAMPercentage` thay số cứng.
+- **`MaxGCPauseMillis`** đừng đặt quá thấp, G1 sẽ dọn liên tục.
 
-- **Hậu quả**: lãng phí phần đuôi region, phân mảnh, khó tìm vùng liên tục, có thể gây full GC dù heap còn trống.
-- **Phát hiện**: log `-Xlog:gc+humongous`.
-- **Xử lý**: `-XX:G1HeapRegionSize` lớn hơn, hoặc tránh buffer khổng lồ (đọc stream theo chunk).
+## 3. Humongous object là gì?
 
-## 3. Thực sự nên chỉnh những gì?
-
-- **`-Xms` bằng `-Xmx`** cho server: tránh resize heap, hành vi dự đoán được; thêm `-XX:+AlwaysPreTouch` nếu startup cho phép.
-- **`MaxGCPauseMillis` hợp lý**: đặt quá thấp thì G1 thu nhỏ young gen và GC liên tục.
-- **Bật log**: `-Xlog:gc*:file=gc.log:time,uptime`; đo bằng GC log và JFR trước khi chỉnh.
-- **Container**: dùng `-XX:MaxRAMPercentage` thay số cứng.
-
-Tuning hiệu quả nhất thường là **giảm allocation rate** (tốc độ cấp phát) trong code.
+Object lớn hơn nửa region (mảng vài MB) được cấp riêng ở old gen, gây phân mảnh và có thể gây full GC. Sửa: đọc dữ liệu theo từng phần (chunk) thay vì một buffer khổng lồ.
 
 ## Câu hỏi nối tiếp
 
-- **Kể số liệu thế nào?** Ví dụ: chuyển sang ZGC giảm p99 GC pause từ 150 ms xuống 1 ms, CPU tăng 8%.
-- **Parallel GC dùng khi nào?** Batch job cần throughput tối đa, chấp nhận pause dài.
-- **Còn lựa chọn pause thấp nào?** Shenandoah, có trong bản build của Red Hat/OpenJDK.
-- **Bẫy:** "ZGC không có pause nên luôn tốt hơn." Allocation vượt tốc độ thu gom thì ZGC stall (chặn) thread cấp phát; throughput cũng thấp hơn G1.
-
-::::deep[Phiên bản Generational ZGC]
-- Generational ZGC có từ Java 21.
-- Java 23 ([JEP 474](https://openjdk.org/jeps/474)): `-XX:+UseZGC` mặc định chạy chế độ generational.
-- Từ JDK 24 ([JEP 490](https://openjdk.org/jeps/490)): chế độ non-generational bị gỡ, chỉ còn generational.
-::::
+- **Parallel GC dùng khi nào?** Job chạy lô cần throughput cao nhất, chấp nhận dừng lâu.
+- **ZGC trên Java 25 có mấy chế độ?** Chỉ còn generational (chia young/old).
+- **Bẫy:** "ZGC không dừng nên luôn tốt hơn." Cấp phát nhanh hơn tốc độ dọn thì thread bị chặn; throughput cũng thấp hơn G1.

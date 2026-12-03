@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Rò rỉ xảy ra khi **một object sống lâu** (cache static, registry listener, scheduler, `ThreadLocal` trong pool) **giữ một lambda hoặc inner class**, mà nó lại giữ `this` hay dữ liệu lớn. Tìm bằng **heap dump** rồi xem **path to GC roots** trong Eclipse MAT.
+Rò rỉ khi **object sống lâu** (listener toàn cục, cache static) **giữ lambda hay inner class**, mà nó lại giữ `this` hoặc dữ liệu lớn. Tìm bằng **heap dump**.
 
 ```mermaid
 flowchart TD
@@ -30,50 +30,42 @@ flowchart TD
   X --> D["Heap dump, MAT<br/>path to GC roots"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Inner class non-static** giữ **`Outer.this`**; **lambda** giữ những gì nó **capture**.
-2. Nguồn hay gặp: **listener**, task lặp, **cache static**, **`ThreadLocal`**; tìm bằng **heap dump → dominator tree → path to GC roots**.
-3. Sửa bằng **vòng đời rõ ràng**: unregister, **giới hạn cache**, `ThreadLocal.remove()`.
+1. Inner class giữ `Outer.this`, lambda giữ thứ nó dùng.
+2. Hay gặp: listener, cache static.
+3. Sửa: huỷ đăng ký, giới hạn cache.
 
 ## 1. Inner class và lambda giữ gì?
 
-- **Inner class non-static**: luôn giữ ngầm `Outer.this`.
-- **Lambda**: chỉ giữ những gì nó capture (dùng tới), nhưng gọi method của instance là capture `this`.
+Giống buộc dây vào cột: cột (object sống lâu) không bao giờ đi, nên thứ bị buộc vào cũng không đi được.
+
+- **Inner class không static**: luôn giữ ngầm `Outer.this`.
+- **Lambda**: giữ những gì nó dùng tới; gọi method của instance là giữ `this`.
 - **Static nested class**: không giữ outer, an toàn hơn.
 
 ## 2. Tình huống thật trông thế nào?
 
 ```java
-@Service
-class ReportService {
-    private final EventBus bus;                // singleton, sống suốt ứng dụng
-    void generate(Report report) {             // report nặng vài MB
-        bus.register(event -> onProgress(report, event));  // capture report + this
-        // không bao giờ unregister: mỗi lần generate thêm một listener + một report
-    }
+void generate(Report report) {            // report nặng vài MB
+  bus.register(e -> onProgress(report, e)); // bus sống suốt ứng dụng, giữ report + this
+  // không bao giờ unregister → mỗi lần gọi thêm một report
 }
 ```
 
-Vài ngày sau, heap đầy listener, mỗi cái giữ một `Report` lớn.
+Vài ngày sau heap đầy listener, mỗi cái giữ một `Report` lớn.
 
-## 3. Còn những biến thể nào?
+## 3. Tìm và sửa thế nào?
 
-- **Task lặp lại**: anonymous `Runnable`/`TimerTask` lên lịch trong object tạo theo request.
-- **Cache static không giới hạn**: map `static` dùng lambda/inner class làm value, không `maximumSize`, không TTL.
-- **`ThreadLocal` không `remove()`**: giá trị sống theo thread, mà thread trong pool sống mãi.
-- **Inner class trả ra ngoài**: iterator, callback sống lâu hơn outer.
-
-## 4. Điều tra thế nào?
-
-1. **Dấu hiệu**: heap sau mỗi Full GC (mức "đáy" của old gen) tăng dần, GC chạy dày, cuối cùng OOM.
-2. **Lấy dump**: `jcmd <pid> GC.heap_dump /tmp/heap.hprof` hoặc bật `-XX:+HeapDumpOnOutOfMemoryError`.
-3. **Phân tích trong MAT**: Leak Suspects, dominator tree; tìm class có số instance bất thường (`ReportService$$Lambda`, `Outer$1`); mở path to GC roots, loại weak reference.
-4. **Sửa**: unregister trong `finally`/`@PreDestroy`; dùng static nested class hoặc chỉ capture dữ liệu cần; cache có giới hạn (Caffeine `maximumSize`, `expireAfterWrite`); `ThreadLocal.remove()`.
+1. Dấu hiệu: heap **sau mỗi GC** tăng dần, cuối cùng OOM.
+2. Lấy dump: `jcmd <pid> GC.heap_dump /tmp/heap.hprof`.
+3. Mở bằng Eclipse MAT: class có số instance bất thường (`$$Lambda`, `Outer$1`), xem đường giữ tới GC root.
+4. Sửa: unregister trong `finally`, cache có giới hạn (Caffeine `maximumSize`), `ThreadLocal.remove()`.
 
 ## Câu hỏi nối tiếp
 
-- **Một heap dump có đủ không?** So hai dump cách nhau vài giờ để thấy cái gì tăng, rõ hơn nhìn một dump.
-- **Dùng `WeakReference`/`WeakHashMap` cho listener được không?** Có ích, nhưng không thay được quản lý vòng đời rõ ràng.
-- **Phát hiện sớm thế nào?** Metric `jvm_memory_used_bytes` sau GC trên Grafana, alert khi xu hướng tăng.
-- **Bẫy:** "Java có GC nên không rò rỉ bộ nhớ." GC chỉ dọn object không còn ai tham chiếu; tham chiếu bị quên vẫn là rò rỉ.
+- **Một heap dump có đủ không?** So hai dump cách nhau vài giờ thấy rõ cái gì tăng.
+- **Dùng `WeakReference` cho listener được không?** Có ích, nhưng không thay được việc huỷ đăng ký rõ ràng.
+- **Bẫy:** "Java có GC nên không rò bộ nhớ." GC chỉ dọn object không ai giữ; tham chiếu bị quên vẫn là rò rỉ.

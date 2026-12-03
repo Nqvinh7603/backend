@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`-Xmx` limits only the heap**; RSS also includes **metaspace, code cache, every thread's stack, GC structures, direct buffers, native libraries**, so a 1 GB heap usually means **1.4–1.8 GB** RSS. When RSS exceeds the container limit, the kernel **kills it with SIGKILL**: **`OOMKilled`**, exit code **137**.
+**`-Xmx` only limits the heap**; real memory (RSS) also holds metaspace, stacks and GC data. A 1 GB heap often uses **1.4–1.8 GB**. Over the limit means **OOMKilled**, exit **137**.
 
 ```mermaid
 flowchart TD
@@ -30,52 +30,46 @@ flowchart TD
   R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
 ```
 
+
+
 **3 points to say:**
 
-1. **RSS = heap + a lot outside the heap**; a 1 GB heap usually means **1.4–1.8 GB** RSS.
-2. **`OOMKilled`** is the kernel killing the process, **exit 137**, no Java log; unlike **`OutOfMemoryError`**, raised by the JVM while the app lives on.
-3. **`MaxRAMPercentage` 60–75%**, **`requests` = `limits`**, leave headroom; cap metaspace, direct memory, thread count; measure with **NMT**.
+1. RSS = heap + much outside it.
+2. OOMKilled comes from the kernel, no Java log.
+3. Heap at 60–75% of the limit.
 
 ## 1. What makes up RSS?
 
-| Component | Example |
+Like renting a warehouse: the storage floor (heap) is not everything; there are aisles, desks and lockers too.
+
+| Part | Example |
 |---|---|
 | Heap (`-Xmx`) | 1,500 MB |
-| Metaspace + code cache | 150 + 50 MB |
-| Thread stacks (200 threads × ~1 MB, usually less in practice) | ~100 MB |
-| GC overhead (G1 ~5–10% of heap: remembered sets, mark bitmaps) | 100 MB |
-| Direct/Netty buffers, native libs, malloc slack | 100 MB |
-| **Total RSS** | **~2,000 MB** → limit 2.2–2.5 GiB |
+| Metaspace + JIT-compiled code | 200 MB |
+| Stacks of 200 threads | ~100 MB |
+| GC structures, off-heap buffers | ~200 MB |
+| **Total** | **~2,000 MB** → limit 2.2–2.5 GiB |
 
-## 2. How does `OutOfMemoryError` differ from `OOMKilled`?
+## 2. `OutOfMemoryError` vs `OOMKilled`?
 
-| Criterion | `OutOfMemoryError` | `OOMKilled` |
+| | `OutOfMemoryError` | `OOMKilled` |
 |---|---|---|
-| Caused by | the JVM | the kernel (cgroup) |
-| When | a JVM-managed area runs out | total RSS exceeds the memory limit |
-| Trace | stack trace, app still alive | no Java log, pod restarts, exit 137 |
+| Caused by | the JVM | the kernel |
+| When | one JVM area runs out | total RSS exceeds the limit |
+| Trace | a stack trace | no log, pod restarts, exit 137 |
 
-## 3. What's the process for sizing the memory limit?
-
-1. **`MaxRAMPercentage` at 60–75%** instead of a hard `-Xmx`, so the heap follows the container limit (the JVM is container-aware since Java 10/8u191).
-2. **`requests` = `limits`** for memory: avoids eviction and unpredictable behavior.
-3. **Load test**, measure steady RSS with NMT and `container_memory_working_set_bytes`, keep **10–20% headroom**.
-4. **Bound the areas with no default limit**: metaspace, direct memory, thread count.
+## 3. How do you set the limit?
 
 ```text
--XX:MaxRAMPercentage=70 -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=256m
--XX:NativeMemoryTracking=summary   # check: jcmd <pid> VM.native_memory summary
+-XX:MaxRAMPercentage=70          # heap = 70% of the container limit
+-XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=256m
+-XX:NativeMemoryTracking=summary # check: jcmd <pid> VM.native_memory summary
 ```
 
-## 4. OOMKilled but the heap isn't full: what do you suspect?
-
-- **A native leak**: glibc malloc arenas; try `MALLOC_ARENA_MAX=2`.
-- **Unbounded thread growth**.
-- **Unbounded direct buffers**.
+Set memory `requests` equal to `limits`, load test, then add 10–20% headroom.
 
 ## Follow-up questions
 
-- **Does page cache count toward the cgroup?** Yes, the page cache of files the container reads/writes counts, but it is reclaimable.
-- **How does a CPU limit affect the JVM?** GC threads, JIT threads and `availableProcessors()` follow the CPU quota; a limit that's too low causes throttling and slow GC.
-- **Can a Java pod use swap?** No: the GC touches the whole heap, and swapped-out pages make pauses explode.
-- **Trap:** "Set `-Xmx` equal to the memory limit." That guarantees OOMKilled, because non-heap memory has no room.
+- **OOMKilled while the heap isn't full?** Suspect an ever-growing thread count, off-heap buffers, or glibc malloc (try `MALLOC_ARENA_MAX=2`).
+- **Can a Java pod use swap?** No; the GC touches the whole heap, and swapped pages make pauses explode.
+- **Trap:** "Set `-Xmx` equal to the memory limit." That guarantees OOMKilled, because nothing is left for off-heap memory.

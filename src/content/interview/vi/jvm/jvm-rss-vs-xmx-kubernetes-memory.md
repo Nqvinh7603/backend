@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`-Xmx` chỉ giới hạn heap**; RSS còn gồm **metaspace, code cache, stack mọi thread, cấu trúc của GC, direct buffer, thư viện native**, nên heap 1 GB thường có RSS **1,4–1,8 GB**. RSS vượt limit container thì kernel **giết bằng SIGKILL**: **`OOMKilled`**, exit code **137**.
+**`-Xmx` chỉ giới hạn heap**; bộ nhớ thật (RSS) còn gồm metaspace, stack, phần của GC. Heap 1 GB thường dùng **1,4–1,8 GB**. Vượt limit là **OOMKilled**, exit **137**.
 
 ```mermaid
 flowchart TD
@@ -30,52 +30,46 @@ flowchart TD
   R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **RSS = heap + rất nhiều thứ ngoài heap**; heap 1 GB thường RSS **1,4–1,8 GB**.
-2. **`OOMKilled`** là kernel giết, **exit 137**, không log Java; khác **`OutOfMemoryError`** do JVM báo, app còn sống.
-3. **`MaxRAMPercentage` 60–75%**, **`requests` = `limits`**, chừa headroom; giới hạn metaspace, direct memory, số thread; đo bằng **NMT**.
+1. RSS = heap + nhiều thứ ngoài heap.
+2. OOMKilled do kernel, không có log Java.
+3. Heap 60–75% limit.
 
 ## 1. RSS gồm những gì?
+
+Giống thuê kho: diện tích chứa hàng (heap) chưa phải tất cả, còn lối đi, bàn làm việc, tủ đồ.
 
 | Thành phần | Ví dụ |
 |---|---|
 | Heap (`-Xmx`) | 1.500 MB |
-| Metaspace + code cache | 150 + 50 MB |
-| Thread stack (200 thread × ~1 MB, thực tế ít hơn) | ~100 MB |
-| GC overhead (G1 ~5–10% heap: remembered set, mark bitmap) | 100 MB |
-| Direct/Netty buffer, native lib, phần dư của malloc | 100 MB |
-| **Tổng RSS** | **~2.000 MB** → limit 2,2–2,5 GiB |
+| Metaspace + code đã JIT | 200 MB |
+| Stack của 200 thread | ~100 MB |
+| Phần của GC, buffer ngoài heap | ~200 MB |
+| **Tổng** | **~2.000 MB** → limit 2,2–2,5 GiB |
 
-## 2. `OutOfMemoryError` khác `OOMKilled` thế nào?
+## 2. `OutOfMemoryError` khác `OOMKilled` ra sao?
 
-| Tiêu chí | `OutOfMemoryError` | `OOMKilled` |
+| | `OutOfMemoryError` | `OOMKilled` |
 |---|---|---|
-| Ai gây | JVM | kernel (cgroup) |
-| Khi nào | một vùng JVM quản lý bị cạn | tổng RSS vượt memory limit |
-| Dấu vết | stack trace, app còn sống | không log Java, pod restart, exit 137 |
+| Ai gây | JVM | kernel |
+| Khi nào | một vùng JVM cạn | tổng RSS vượt limit |
+| Dấu vết | stack trace | không log, pod restart, exit 137 |
 
-## 3. Tính memory limit theo quy trình nào?
-
-1. **`MaxRAMPercentage` 60–75%** thay `-Xmx` cứng, để heap theo limit container (JVM container-aware từ Java 10/8u191).
-2. **`requests` = `limits`** cho memory: tránh bị evict và hành vi khó đoán.
-3. **Load test**, đo RSS ổn định bằng NMT và `container_memory_working_set_bytes`, chừa **10–20% headroom**.
-4. **Giới hạn vùng không có giới hạn mặc định**: metaspace, direct memory, số thread.
+## 3. Đặt limit thế nào?
 
 ```text
--XX:MaxRAMPercentage=70 -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=256m
--XX:NativeMemoryTracking=summary   # kiểm tra: jcmd <pid> VM.native_memory summary
+-XX:MaxRAMPercentage=70          # heap = 70% limit container
+-XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=256m
+-XX:NativeMemoryTracking=summary # xem: jcmd <pid> VM.native_memory summary
 ```
 
-## 4. OOMKilled mà heap không đầy thì nghi gì?
-
-- **Native leak**: glibc malloc arena; thử `MALLOC_ARENA_MAX=2`.
-- **Thread tăng không giới hạn**.
-- **Direct buffer** không giới hạn.
+Đặt `requests` bằng `limits` cho memory, load test rồi chừa thêm 10–20%.
 
 ## Câu hỏi nối tiếp
 
-- **Page cache có tính vào cgroup không?** Có, page cache của file container đọc/ghi được tính, nhưng là phần thu hồi được.
-- **CPU limit ảnh hưởng JVM ra sao?** Số GC thread, JIT thread, `availableProcessors()` tính theo CPU quota; limit quá thấp gây throttling, GC chậm.
-- **Cho pod Java dùng swap được không?** Không: GC chạm toàn heap, trang bị swap ra đĩa làm pause tăng vọt.
-- **Bẫy:** "Đặt `-Xmx` bằng memory limit." Chắc chắn OOMKilled vì phần non-heap không còn chỗ.
+- **OOMKilled mà heap không đầy?** Nghi số thread tăng mãi, buffer ngoài heap, hoặc malloc của glibc (thử `MALLOC_ARENA_MAX=2`).
+- **Cho pod Java dùng swap được không?** Không; GC chạm cả heap, phần bị swap làm pause tăng vọt.
+- **Bẫy:** "Đặt `-Xmx` bằng memory limit." Chắc chắn OOMKilled vì phần ngoài heap không còn chỗ.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Classes are **loaded lazily** on first use, through three phases: **loading → linking → initialization**. **Parent delegation**: a classloader **asks its parent first** before loading itself, so core classes like `java.lang.String` are **always loaded by the bootstrap loader**, never replaced or loaded twice.
+A class is **loaded the first time it's used**. **Parent delegation**: a classloader **asks its parent first**, so core classes like `String` always come from the JDK.
 
 ```mermaid
 flowchart TD
@@ -30,57 +30,44 @@ flowchart TD
   B -->|"not found"| C["Child loader loads it<br/>from the classpath"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Lazy loading**: **loading** (read bytecode) → **linking** (verify, prepare, resolve) → **initialization** (static blocks, run once).
-2. **Delegation** asks the parent first and **protects core classes**; Tomcat (child-first) and SPI such as JDBC break it on purpose.
-3. **Class identity = name + classloader**, which is why you can get `Order cannot be cast to Order`.
+1. Load, verify, run the static block once.
+2. Ask the parent first to protect core classes.
+3. Class identity = name + classloader.
 
-## 1. What do the three loading phases involve?
+## 1. How does delegation work?
 
-- **Loading**: the classloader finds and reads the bytecode and creates a `Class` object.
-- **Linking**:
-  - verify: check the bytecode is valid;
-  - prepare: allocate static fields with default values;
-  - resolve: turn symbolic references into real ones.
-- **Initialization**: run `<clinit>`, i.e. static assignments and static blocks.
+Like requesting paperwork: the clerk asks the supervisor first and only handles it if the supervisor can't.
+
+- **Bootstrap** loads core classes (`java.base`).
+- **Platform** loads JDK extensions.
+- **Application** loads your classes from the classpath.
+
+Tomcat deliberately reverses it (child first) so each webapp can use its own library versions.
 
 ## 2. When does a static block run?
 
-Exactly **once**, when the class is first initialized:
-- `new`;
-- calling a static method;
-- reading a static field that is **not** a compile-time constant;
-- `Class.forName(name)`.
+Exactly **once**, the first time the class is really used: `new`, a static method call, reading a static field (not a constant), `Class.forName`.
 
-`loader.loadClass(name)` only loads; it does **not** run static blocks yet.
+```java
+class Config { static { System.out.println("init"); } }
+new Config();   // prints "init"
+new Config();   // prints nothing
+```
 
-## 3. What do the hierarchy and delegation look like?
+## 3. Why `Order cannot be cast to Order`?
 
-**Bootstrap** (`java.base`) → **Platform** → **Application** (classpath) → custom loaders (Tomcat webapps, plugins).
+The JVM identifies a class by **(full name, the classloader that loaded it)**. Two loaders loading `com.acme.Order` create **two different types**.
 
-Deliberately breaking delegation:
-- **Tomcat** loads webapp classes first (child-first) so each app can use its own library versions.
-- **SPIs like JDBC** use the thread context classloader so core classes can call implementations on the classpath.
-
-## 4. Why "`Order cannot be cast to Order`"?
-
-A class's runtime identity is **(fully qualified name, the classloader that loaded it)**. Two loaders loading `com.acme.Order` create **two different types**.
-
-- **Common causes**: the JAR is in both `WEB-INF/lib` and `tomcat/lib`; Spring Boot DevTools (restart classloader) with objects from a shared cache; plugin systems; deserializing in another loader.
-- **Debug**: log `obj.getClass().getClassLoader()` on both sides.
-- **Fix**: put shared classes in the parent loader, remove duplicate JARs.
-
-## 5. `ClassNotFoundException` vs `NoClassDefFoundError`?
-
-| Criterion | `ClassNotFoundException` | `NoClassDefFoundError` |
-|---|---|---|
-| Kind | checked exception | `Error` |
-| When | dynamic loading (`Class.forName`, `loadClass`) finds nothing | present at compile time but missing at runtime, or static init failed earlier |
-| Handling | check the name, dependencies, classpath | `mvn dependency:tree` for version conflicts; find the first `ExceptionInInitializerError` in the log |
+- Common causes: the JAR is in both the webapp and `tomcat/lib`; DevTools restarts.
+- Debug: print `obj.getClass().getClassLoader()` on both sides.
+- Fix: remove the duplicate JAR and put shared classes in the parent loader.
 
 ## Follow-up questions
 
-- **Does reading `static final int X = 5` trigger initialization?** No, the compiler inlines the constant at the use site.
-- **What if static init fails once?** The class is marked broken; every later use throws `NoClassDefFoundError: Could not initialize class`.
-- **Trap:** "All classes are loaded at startup." The JVM loads lazily; `-verbose:class` shows which class loads when.
+- **`ClassNotFoundException` vs `NoClassDefFoundError`?** The first: dynamic loading can't find the class; the second: present at compile time, missing at runtime, or its static init failed before.
+- **Does reading `static final int X = 5` run the static block?** No, the compiler copied the constant into the caller.
+- **Trap:** "All classes load at startup." The JVM loads on demand; `-verbose:class` shows when each class loads.

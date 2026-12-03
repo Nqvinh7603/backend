@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Virtual memory** gives each process its **own address space**; the MMU translates to physical pages (usually 4 KB) through the page table. **Page faults**: a **minor** one just maps a page already in RAM, a **major** one reads from disk and is thousands of times slower. Free RAM serves as **page cache**, so look at the **`available`** column.
+**Virtual memory** gives each process its own address space. A **page fault** is cheap from RAM, very slow from disk. Free RAM becomes **page cache**, so read the **`available`** column.
 
 ```mermaid
 flowchart TD
@@ -30,19 +30,17 @@ flowchart TD
   T -->|"No, read from disk"| Ma["Major fault<br/>thousands × slower"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Virtual memory**: isolates processes, **allocates lazily**, shares pages; a **minor fault** is cheap, a **major fault** reads disk and is very expensive.
-2. Free RAM is used as **page cache** for files; read the **`available`** column, not `free`.
-3. **`write()`** isn't durable until **`fsync`**; **the JVM and swap** don't get along.
+1. Virtual memory isolates processes.
+2. Free RAM is cache; read `available`.
+3. `write()` isn't durable until `fsync`.
 
-## 1. What does virtual memory give you?
+## 1. Should `free` showing little RAM worry you?
 
-- **Process isolation**: one process can't read another's memory.
-- **Lazy allocation**: a page only really exists once it's first touched.
-- **Shared pages**: libraries, mmap'd files.
-
-## 2. Should you worry when `free` shows little RAM?
+Like a fridge: empty shelves hold leftovers for now (cache), cleared out the moment you need the space.
 
 ```text
 $ free -h
@@ -50,34 +48,21 @@ $ free -h
 Mem:     31Gi   12Gi  0.6Gi        18Gi        18Gi
 ```
 
-18 GiB is cache, but the kernel **reclaims it as soon as a process needs it**. Worry when:
-- `available` is low;
-- `si/so` in `vmstat` are non-zero (swapping);
-- major faults spike.
+18 GiB is cache, and the kernel hands it back as soon as a process needs it. Worry only when `available` is low or the machine starts swapping (`si/so` in `vmstat` above 0).
 
-## 3. Why don't PostgreSQL and Kafka grab all the RAM?
+## 2. Why don't PostgreSQL and Kafka grab all the RAM?
 
-Normal file `read`/`write` goes through the page cache.
+Every normal file read and write goes through the page cache.
 
-- **PostgreSQL**: `shared_buffers` around 25% of RAM, relying on the OS page cache for the rest.
-- **Kafka**: barely caches in the heap; it writes the log sequentially and lets the page cache serve consumers reading recent data (plus zero-copy `sendfile`).
-- **A cache in the Java heap** gets scanned by the GC, duplicates the page cache, and vanishes on restart.
+- **PostgreSQL**: caches about 25% of RAM itself and relies on the page cache for the rest.
+- **Kafka**: writes its log sequentially and lets the page cache serve consumers reading new data.
 
-## 4. `write()` succeeded, then the power failed?
+## 3. What if the power fails right after `write()`?
 
-`write()` returns once the data **is in the page cache** (a dirty page), not on disk. A power loss loses it.
-
-- **For durability**: `fsync`/`fdatasync` (Java: `FileChannel.force(true)`).
-- **Databases** fsync the WAL on commit.
-- **Kafka** relies on replication instead of fsyncing every message.
-
-## 5. How does swap affect the JVM?
-
-The GC walks the whole heap; with heap pages swapped out, every GC triggers a burst of major faults and **pauses go from milliseconds to seconds**. Java servers should disable swap or set a low `vm.swappiness`; Kubernetes doesn't use swap by default.
+`write()` returns once the data **is in the page cache**, not yet on disk; a power cut loses it. For durability call `fsync` (Java: `FileChannel.force(true)`). Databases fsync their log on commit.
 
 ## Follow-up questions
 
-- **Why does a process that allocated 10 GB have an RSS of only 1 GB?** Lazy allocation: pages exist only once first touched.
-- **How do you avoid runtime page faults for the JVM?** `-XX:+AlwaysPreTouch` touches the whole heap at startup.
-- **What do you monitor with?** `vmstat 1`, `sar -B`, `/proc/<pid>/status`.
+- **A process asks for 10 GB but uses only 1 GB of RAM?** Lazy allocation: a page really exists only when first touched.
+- **JVM and swap?** The GC touches the whole heap; swapped-out pages turn millisecond pauses into seconds.
 - **Trap:** "Free RAM is good RAM." RAM not used as cache is wasted RAM.

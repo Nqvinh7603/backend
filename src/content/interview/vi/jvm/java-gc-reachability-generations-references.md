@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java không đếm tham chiếu mà dùng **reachability**: đi từ **GC roots**, đánh dấu mọi object tới được, **phần còn lại là rác**. Heap chia **young/old** vì **đa số object chết rất trẻ**; ngoài strong còn có **soft, weak, phantom** reference.
+GC đi từ **GC roots** (biến local, static), đánh dấu object **tới được**; **còn lại là rác**, kể cả object trỏ vòng. Heap chia **young/old** vì đa số object **chết trẻ**.
 
 ```mermaid
 flowchart TD
@@ -30,51 +30,48 @@ flowchart TD
   D -->|"vòng tham chiếu"| C
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Rác = **không đi tới được từ GC roots**, kể cả khi các object **tham chiếu vòng** lẫn nhau.
-2. **Young** dọn thường và rẻ vì **đa số object chết trẻ**; old ít dọn; **full GC** là dấu hiệu sự cố.
-3. **Soft**: thu khi sắp hết RAM; **weak**: lần GC kế; **phantom**: dọn resource; `ThreadLocal` trong pool vẫn rò dù key weak, nhớ **`remove()`**.
+1. Rác là thứ roots không tới được.
+2. Young dọn thường; full GC là sự cố.
+3. Soft, weak, phantom: mức thu hồi khác.
 
 ## 1. GC roots là gì?
 
-- **Biến local** trên stack của các thread.
-- **Static field**.
-- **JNI reference** (tham chiếu từ code native).
-- **Monitor đang bị giữ** (object đang `synchronized`).
+Giống thả dây từ cửa hang: chỗ nào dây với tới là còn dùng, chỗ không với tới thì dọn.
 
-Object không đi tới được từ root nào là rác, kể cả khi chúng tham chiếu vòng lẫn nhau.
+- Biến local trên stack của các thread.
+- Static field.
+- Object đang bị `synchronized`.
+
+Hai object trỏ lẫn nhau nhưng không tới được từ root vẫn là rác.
 
 ## 2. Vì sao chia young và old?
 
-**Giả thuyết thế hệ**: đa số object chết rất trẻ (DTO của request, chuỗi tạm).
+Đa số object chỉ sống trong một request (DTO, chuỗi tạm).
 
 | Loại GC | Dọn gì | Đặc điểm |
 |---|---|---|
-| Minor (young) | Eden + survivor | ngắn, chỉ copy object sống; sống đủ số lần (tối đa 15) thì lên old |
-| Major/old | old generation | với G1 là mixed collection: young + một số region old |
-| Full | toàn bộ heap, có thể cả metaspace | compact cả heap, pause dài; với G1 là dấu hiệu sự cố |
+| Minor | young | ngắn, chỉ copy object còn sống |
+| Mixed (G1) | young + một phần old | vừa phải |
+| Full | cả heap | dừng lâu, cần điều tra |
 
-Để minor GC không phải quét cả old, JVM dùng **card table / remembered set** ghi lại tham chiếu từ old sang young.
+Object sống qua nhiều lần minor GC (tối đa 15) thì lên old.
 
-## 3. Bốn loại reference khác nhau thế nào?
+## 3. Bốn loại reference khác nhau ra sao?
 
 | Loại | GC thu hồi khi | Dùng cho |
 |---|---|---|
-| Strong | không bao giờ, khi còn reachable | mặc định |
-| `SoftReference` | sắp hết bộ nhớ | cache nhạy bộ nhớ (ít khi nên dùng) |
-| `WeakReference` | lần GC kế tiếp nếu chỉ còn weak | metadata gắn object, `WeakHashMap`, key của `ThreadLocalMap` |
-| `PhantomReference` | sau khi object đã finalize; `get()` luôn `null` | dọn resource (`Cleaner`) thay finalizer |
-
-## 4. `WeakHashMap` có bẫy gì?
-
-- **Value là strong**: value tham chiếu ngược tới key thì entry không bao giờ bị xoá.
-- **Key được cache** (`String` literal, `Integer` nhỏ) không bao giờ bị thu hồi.
-- **Không thread-safe**.
+| Strong | không bao giờ, khi còn tới được | mặc định |
+| Soft | sắp hết bộ nhớ | ít khi nên dùng |
+| Weak | lần GC kế tiếp | `WeakHashMap`, key của `ThreadLocal` |
+| Phantom | sau khi object chết | dọn resource (`Cleaner`) |
 
 ## Câu hỏi nối tiếp
 
-- **Soft reference làm cache có tốt không?** Không nên: GC quyết thời điểm, pause khó đoán; dùng Caffeine có giới hạn kích thước.
-- **Vì sao `ThreadLocal` rò trong thread pool?** Key weak nhưng value strong, mà thread trong pool sống mãi.
-- **Object không reachable là đã bị thu hồi?** Chưa chắc: GC chạy khi nào là JVM quyết.
+- **Dùng soft reference làm cache được không?** Không nên; dùng Caffeine có giới hạn kích thước.
+- **Vì sao `ThreadLocal` rò trong thread pool?** Key weak nhưng value strong, thread sống mãi; nhớ gọi `remove()`.
 - **Bẫy:** "Gán `null` cho biến giúp GC nhanh hơn." Hầu như không cần, trừ field sống lâu giữ object lớn.

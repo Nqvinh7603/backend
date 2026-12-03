@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-First **reduce the impact** and **keep one broken instance**, then **capture evidence before it's gone**: GC log, a few thread dumps 5–10 seconds apart, CPU per thread. Classify: high CPU from **GC** or from **code**; a hang with low CPU is usually **blocked threads**.
+**Limit the impact**, **keep one broken instance**, then **collect evidence before restarting**: thread dumps, GC logs, CPU per thread. A hang with low CPU usually means **threads are waiting**.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,35 @@ flowchart TD
   Q -->|"Low, hung"| B["Look for BLOCKED,<br/>empty pool, no timeout"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Reduce the impact**, **keep one broken instance**, gather evidence before restarting.
-2. High CPU: **`top -H`** → TID in hex → **thread dump**; tell **GC** from **code**; profile with **async-profiler/JFR**.
-3. Hung with low CPU: look for **`BLOCKED`**, an **exhausted pool**, sockets **without timeouts**; fix the root with timeouts, bulkheads, circuit breakers.
+1. Evidence first, restart later.
+2. High CPU: hottest thread, then a dump.
+3. Low CPU: blocked threads, empty pools.
 
 ## 1. What do you do at 100% CPU?
 
-1. **Find the hungry thread**: `top -H -p <pid>`, convert the TID to hex (`printf '%x' 12345`).
-2. **Look at its stack**: `jcmd <pid> Thread.print > td1.txt`, search for `nid=0x3039`. Repeat a few times: the same stack means a hot loop.
-3. **If it's a GC thread** (`GC Thread`, `G1 Conc`): check the GC log and `jstat -gcutil <pid> 1000`. Old gen near 100% with constant full GCs is **a memory problem** (a leak or too small a heap), not a CPU one.
-4. **Profile instead of guessing**: async-profiler (`asprof -d 30 -e cpu -f flame.html <pid>`) or JFR, both usable in production with low overhead.
+Like diagnosing a patient: find where it hurts most (the CPU-hungry thread), then take a few X-rays (thread dumps) to be sure.
 
-## 2. What are the usual CPU culprits?
+1. `top -H -p <pid>` finds the hottest thread; convert its id to hex: `printf '%x' 12345` gives `3039`.
+2. `jcmd <pid> Thread.print`, search for `nid=0x3039`; take several, and the same stack each time is the hot loop.
+3. If the hot thread is a GC thread, it's a **memory** problem (leak, small heap), not code.
+4. Measure, don't guess: async-profiler or JFR, both safe in production.
 
-- **Catastrophic regex backtracking**.
-- **A `HashMap` used concurrently** without synchronization (an infinite loop on old JDKs).
-- **Excessive logging**, serializing huge objects.
-- **Retries without backoff**.
+## 2. A hang with low CPU: how do you read the dump?
 
-## 3. A hang with low CPU: how do you read the dump?
-
-| Sign in the thread dump | Meaning |
+| Seen in the dump | Meaning |
 |---|---|
-| Many threads `BLOCKED` on the same monitor | lock contention; the JVM prints "Found one Java-level deadlock" if there is one |
-| Request threads `WAITING` in `HikariPool.getConnection` | exhausted pool: long transactions, leaked connections, a slow DB |
-| Threads `RUNNABLE` in `socketRead` | HTTP/DB calls without a timeout |
-| Tomcat out of worker threads | new requests queue up, health checks die too |
+| Many threads `BLOCKED` on one lock | lock contention, maybe deadlock |
+| Threads waiting in `HikariPool.getConnection` | DB connections used up |
+| Threads `RUNNABLE` in `socketRead` | network call without a timeout |
 
-**Root fixes**: timeouts on every network call, bulkheads (separate pools) per downstream, circuit breakers.
+Root fix: timeouts on every network call, a separate pool per downstream service.
 
 ## Follow-up questions
 
-- **Why take several thread dumps?** Only comparison shows repeating stacks; a single dump is easy to misread.
-- **What if the app uses virtual threads?** `jcmd <pid> Thread.dump_to_file -format=json`, because `Thread.print` doesn't list them.
-- **How do you make dumps easier to read?** Give thread pools clear names (`order-worker-%d`).
-- **Trap:** "Restart immediately." It wipes the evidence; take dumps first, at least on one instance.
+- **Why several thread dumps?** Comparing them shows the stacks that repeat; one dump is easy to misread.
+- **With virtual threads?** `jcmd <pid> Thread.dump_to_file -format=json`, because `Thread.print` doesn't list them.
+- **Trap:** "Restart right away and it's fixed." A restart erases the evidence; dump first, on at least one instance.
