@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **stub** returns canned data and you check the **result**; a **mock** is a double where you **verify interactions**; a **spy** wraps a real object and overrides only a few methods. In Mockito, `mock()` does both stubbing (`when...thenReturn`) and mocking (`verify`).
+A **stub** returns canned data and you check the **result**. A **mock** lets you check **whether it was called**. A **spy** wraps a real object and overrides only a few methods.
 
 ```mermaid
 flowchart TD
@@ -29,55 +29,44 @@ flowchart TD
   T --> P["Spy: wraps real object<br/>overrides some methods"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Stub**: canned data, check the result; **mock**: check which method was called, with what arguments, how often, using **`verify`**.
-2. A **spy** calls real code by default; stub a spy with **`doReturn`**.
-3. Mockito's **strict stubs** raise `UnnecessaryStubbingException` for unused or wrong stubs.
+1. Stubs use `when...thenReturn`; mocks are checked with `verify`.
+2. A spy calls real code; stub a spy with `doReturn`.
+3. Unused stubs raise `UnnecessaryStubbingException`.
 
 ## 1. A stub and a mock in one test?
 
-```java
-@ExtendWith(MockitoExtension.class)
-class OrderServiceTest {
-    @Mock PaymentGateway gateway;
-    @Mock OrderRepository repo;
-    @InjectMocks OrderService service;
-    @Captor ArgumentCaptor<Order> orderCaptor;
+Like a rehearsal: the stand-in (stub) reads prepared lines, the director (mock) writes down who said what.
 
-    @Test
-    void savesPaidOrder() {
-        when(gateway.charge(any())).thenReturn(new ChargeResult("OK"));   // stub
-        service.checkout(new Cart(/*...*/));
-        verify(repo).save(orderCaptor.capture());                          // mock
-        assertThat(orderCaptor.getValue().status()).isEqualTo(PAID);
-    }
-}
+```java
+when(gateway.charge(any())).thenReturn(new ChargeResult("OK")); // stub
+service.checkout(cart);
+verify(repo).save(any(Order.class));                            // mock
 ```
 
-**`ArgumentCaptor`**: use it when the argument is created **inside** the method under test and you need to check several fields. For one simple condition, `argThat(o -> o.total() == 100)` is shorter.
-
-## 2. What's the trap with spies?
+## 2. What is the spy trap?
 
 ```java
 List<String> list = spy(new ArrayList<>());
-when(list.get(0)).thenReturn("x");   // calls the REAL get(0) first → IndexOutOfBoundsException
-doReturn("x").when(list).get(0);     // doesn't call the real method
+when(list.get(0)).thenReturn("x");  // calls the REAL get(0) → IndexOutOfBoundsException
+doReturn("x").when(list).get(0);    // correct: the real method is not called
 ```
 
-With a spy, `when(spy.method())` runs the real method while stubbing; use `doReturn().when()`. Needing a spy is often a sign the **class is too big**: split out its dependencies.
+Needing a spy often means the class is too big; split out the dependency.
 
 ## 3. What does `UnnecessaryStubbingException` tell you?
 
-Strict stubs (the default with `MockitoExtension`) complain about unused stubs: leftover setup, or worse, **a stub with wrong arguments** so the code takes another branch and the test still passes.
+Mockito (strict mode, the default with `MockitoExtension`) reports a stub **nobody used**.
 
-- Delete unused stubs.
-- Move shared stubs from `@BeforeEach` into the tests that use them.
-- Use `lenient()` only on purpose.
+- It may just be extra setup: delete it.
+- Worse: a stub with **wrong arguments**, so the code took another branch and the test still passed.
+- Use `lenient()` only when you really need it.
 
 ## Follow-up questions
 
-- **When should you `verify`?** Only for important side effects: sending email, publishing events, charging payments; otherwise check state/results.
-- **What shouldn't be mocked?** Value objects, `List`, classes you don't own when the real thing works.
-- **How does `@InjectMocks` inject?** Constructor first, then setters, then fields.
-- **Trap:** "More `verify` calls make a stronger test." Verifying every call ties the test to the implementation: refactors break it even when behavior is unchanged.
+- **When should you `verify`?** For important side effects: sending email, charging a payment, publishing an event.
+- **What should you not mock?** Value objects, `List`, external libraries you can use for real.
+- **Trap:** "More `verify` calls make a stronger test." The test sticks to the implementation and breaks on refactoring even when behavior is unchanged.

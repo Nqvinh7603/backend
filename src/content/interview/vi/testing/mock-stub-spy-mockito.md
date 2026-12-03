@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stub** trả dữ liệu dựng sẵn và ta kiểm **kết quả**; **mock** là double mà ta **kiểm tương tác**; **spy** bọc object thật, chỉ ghi đè vài method. Trong Mockito, `mock()` làm được cả stub (`when...thenReturn`) lẫn mock (`verify`).
+**Stub** trả dữ liệu dựng sẵn, ta kiểm **kết quả**. **Mock** cho ta kiểm **nó có được gọi không**. **Spy** bọc object thật, chỉ ghi đè vài method.
 
 ```mermaid
 flowchart TD
@@ -29,55 +29,44 @@ flowchart TD
   T --> P["Spy: bọc object thật<br/>ghi đè vài method"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Stub**: dữ liệu dựng sẵn, kiểm kết quả; **mock**: kiểm method nào được gọi, đối số gì, bao nhiêu lần bằng **`verify`**.
-2. **Spy** gọi code thật mặc định; stub spy bằng **`doReturn`**.
-3. **Strict stubs** của Mockito báo `UnnecessaryStubbingException` khi có stub thừa hoặc sai.
+1. Stub dùng `when...thenReturn`; mock kiểm bằng `verify`.
+2. Spy gọi code thật; stub spy bằng `doReturn`.
+3. Stub thừa bị báo `UnnecessaryStubbingException`.
 
 ## 1. Stub và mock trong một test?
 
+Giống diễn tập: diễn viên đóng thế (stub) đọc thoại có sẵn, còn đạo diễn (mock) ghi lại ai đã nói gì.
+
 ```java
-@ExtendWith(MockitoExtension.class)
-class OrderServiceTest {
-    @Mock PaymentGateway gateway;
-    @Mock OrderRepository repo;
-    @InjectMocks OrderService service;
-    @Captor ArgumentCaptor<Order> orderCaptor;
-
-    @Test
-    void savesPaidOrder() {
-        when(gateway.charge(any())).thenReturn(new ChargeResult("OK"));   // stub
-        service.checkout(new Cart(/*...*/));
-        verify(repo).save(orderCaptor.capture());                          // mock
-        assertThat(orderCaptor.getValue().status()).isEqualTo(PAID);
-    }
-}
+when(gateway.charge(any())).thenReturn(new ChargeResult("OK")); // stub
+service.checkout(cart);
+verify(repo).save(any(Order.class));                            // mock
 ```
-
-**`ArgumentCaptor`**: dùng khi object truyền vào được tạo **bên trong** method cần test và cần kiểm nhiều field. Chỉ một điều kiện đơn giản thì `argThat(o -> o.total() == 100)` gọn hơn.
 
 ## 2. Spy có bẫy gì?
 
 ```java
 List<String> list = spy(new ArrayList<>());
-when(list.get(0)).thenReturn("x");   // gọi get(0) THẬT trước → IndexOutOfBoundsException
-doReturn("x").when(list).get(0);     // không gọi method thật
+when(list.get(0)).thenReturn("x");  // gọi get(0) THẬT → IndexOutOfBoundsException
+doReturn("x").when(list).get(0);    // đúng: không gọi method thật
 ```
 
-Với spy, `when(spy.method())` chạy method thật lúc stub; dùng `doReturn().when()`. Cần spy thường là dấu hiệu **class quá lớn**: nên tách phụ thuộc ra.
+Phải dùng spy thường là dấu hiệu class quá lớn, nên tách phụ thuộc ra.
 
-## 3. `UnnecessaryStubbingException` báo gì?
+## 3. `UnnecessaryStubbingException` nói gì?
 
-Strict stubs (mặc định với `MockitoExtension`) báo khi có stub không được dùng: setup thừa, hoặc tệ hơn, **stub sai đối số** nên code đi nhánh khác mà test vẫn pass.
+Mockito (chế độ strict, mặc định với `MockitoExtension`) báo có stub **không ai dùng tới**.
 
-- Xoá stub thừa.
-- Chuyển stub dùng chung trong `@BeforeEach` vào từng test.
-- Chỉ dùng `lenient()` có chủ đích.
+- Có thể chỉ là setup thừa: xoá đi.
+- Tệ hơn: stub **sai đối số**, code đi nhánh khác mà test vẫn xanh.
+- `lenient()` chỉ dùng khi thật sự cần.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào nên `verify`?** Chỉ cho tác dụng phụ quan trọng: gửi email, publish event, gọi thanh toán; còn lại kiểm trạng thái/kết quả.
-- **Mock những gì không nên?** Value object, `List`, class bạn không sở hữu khi dùng được bản thật.
-- **`@InjectMocks` inject thế nào?** Ưu tiên constructor, rồi setter, rồi field.
-- **Bẫy:** "Càng nhiều `verify` test càng chắc." Verify từng lời gọi làm test dính chặt vào cài đặt: refactor là vỡ dù hành vi không đổi.
+- **Khi nào nên `verify`?** Cho tác dụng phụ quan trọng: gửi email, gọi thanh toán, publish event.
+- **Không nên mock gì?** Value object, `List`, thư viện bên ngoài mà dùng bản thật được.
+- **Bẫy:** "Càng nhiều `verify` test càng chắc." Test dính vào cách cài đặt, refactor là vỡ dù hành vi không đổi.

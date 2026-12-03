@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Coverage** only tells you which lines **were executed**, not which behavior **was checked**. Start from **the bugs that escaped**, then measure with **mutation testing** (PIT) to see which assertions are missing.
+**Coverage** only tells you which lines **ran**, not whether the result **was checked**. Start from **the bugs that actually escaped**, then use **mutation testing** (PIT) to find missing asserts.
 
 ```mermaid
 flowchart TD
@@ -30,48 +30,42 @@ flowchart TD
   U --> P["Mutation testing PIT<br/>read surviving mutants"]
 ```
 
+
+
+
 **3 points to say:**
 
-1. **Coverage** measures executed lines, **not assertions**: 85% can still let bugs through.
-2. Learn from **escaped bugs**: a missing case in a unit test, or a missing **integration test** with a real DB/HTTP.
-3. **Mutation testing** finds missing assertions; change the goals to **bug-reproducing tests**, **mutation score**, integration tests for adapters.
+1. Coverage measures lines run, not asserts.
+2. Learn from escaped bugs: a missing case or a missing integration test.
+3. Mutation testing reveals missing asserts.
 
 ## 1. How do you analyze escaped bugs?
 
-Tabulate the last 10–20 bugs: the layer at fault, the kind of bug, which test should have caught it. Typical findings:
+Like a doctor reviewing missed diagnoses: which cases slipped through, and why the check missed them.
 
-- **Integration bugs**: a query wrong on real PostgreSQL, JSON serialization, security config, timeouts, while unit tests mock all of it.
-- **Edge cases**: nulls, empty lists, timezones, money rounding, concurrency.
-- **Misunderstood requirements**: tests confirm what the code does, not what the business needs.
+- **Wiring bugs**: a query wrong on real PostgreSQL, JSON, security, while unit tests mocked everything.
+- **Edge cases**: null, empty lists, money rounding, time zones.
+- **Misread requirements**: the test checks what the code does, not what the business needs.
 
-## 2. What signs of weak tests show in the code?
+## 2. How does mutation testing work?
 
-- No assertions, or only `assertNotNull`.
-- **"Mirror" tests**: stub returns X, then assert the result is X.
-- Happy path only; long-`@Disabled` tests; flaky tests retried until green.
-- All `verify` against the implementation: small refactors break dozens of tests.
-
-## 3. How does mutation testing work?
-
-PIT **changes the code** and runs the tests; a **surviving** mutant means no test noticed.
+PIT **changes the code on purpose** and runs the tests. If no test fails, the mutant "survives": an assert is missing.
 
 ```java
-if (total > 1_000_000) discount = 0.05;   // PIT flips it to >=, or deletes the assignment
-// a surviving mutant → no test covers exactly 1,000,000
+if (total > 1_000_000) discount = 0.05;  // PIT changes > to >=
+// surviving mutant → nothing tests exactly 1,000,000
 ```
 
-It's slow, so run it on a few core packages (pricing, payment) or only on code changed in the PR.
+It is slow, so run it on core packages (pricing, payments) or only on code changed in the PR.
 
-## 4. What should the goals become?
+## 3. What should the goals become?
 
-- Every bug fix comes with **a reproducing test first**.
-- Important business logic keeps a stable **mutation score**.
-- **Integration tests for each outbound adapter** (DB, HTTP, message broker).
-- Track **escaped-bug rate** and **flaky-test rate**.
+- Every bug fix comes with a **test that reproduces it**, written first.
+- Important logic keeps a stable **mutation score**.
+- Every outbound call (DB, HTTP, broker) has an **integration test**.
 
 ## Follow-up questions
 
-- **Is branch coverage better?** More useful than line coverage, but it still doesn't measure assertion quality.
-- **A hard coverage gate?** It tends to make teams write tests to hit the number; use it only as an alert on sudden drops.
-- **Is PIT slow?** Yes; limit it by package or to changed code (`scmMutationCoverage`).
-- **Trap:** "High coverage means safety." A test that calls a method without asserting still gives that method 100% coverage.
+- **Is branch coverage better?** More useful than line coverage, but it still doesn't measure asserts.
+- **A hard coverage gate?** Teams write tests to hit the number; only alert on a sharp drop.
+- **Trap:** "High coverage means safe." A test that calls a method without asserting still gives it 100% coverage.

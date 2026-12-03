@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Test pyramid**: **nhiều unit test** (nhanh, khoanh lỗi chính xác), **ít hơn integration test** (dây nối thật), **rất ít end-to-end** (chậm, dễ flaky). Unit test đáng viết cho **logic có nhánh**; method chỉ chuyển dữ liệu thì integration test có giá trị hơn.
+**Test pyramid**: nhiều **unit test** (nhanh, rẻ), ít hơn **integration test** (DB, HTTP thật), rất ít **end-to-end** (chậm). Unit test cho **logic có nhánh**.
 
 ```mermaid
 flowchart TD
@@ -29,38 +29,40 @@ flowchart TD
   X["SDK thanh toán, RestTemplate"] -->|"không mock trực tiếp"| W["Bọc sau interface<br/>WireMock, contract test"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Nhiều unit, ít integration, rất ít E2E**.
-2. Unit test cho **logic có nhánh** (tính giá, quy tắc nghiệp vụ); dây nối (query, mapping) thì **integration test**.
-3. **Không mock thứ bạn không sở hữu**: bọc sau interface; adapter ngoài test bằng **WireMock** hoặc contract test.
+1. Nhiều unit, ít integration, rất ít E2E.
+2. Logic nghiệp vụ: unit test; query, mapping: integration test.
+3. Không mock thứ mình không sở hữu: bọc sau interface.
 
-## 1. Cái gì nên unit test, cái gì nên integration test?
+## 1. Cái gì unit test, cái gì integration test?
 
-| Nên unit test | Nên integration test |
+Giống kiểm tra xe: từng chi tiết kiểm trên bàn (unit), lắp lại rồi chạy thử trong sân (integration).
+
+| Unit test | Integration test |
 |---|---|
-| Tính giá, khuyến mãi, phí | Query JPA/SQL, mapping entity |
-| State machine đơn hàng | Cấu hình security, serialization JSON |
-| Validation phức tạp | Transaction, lock, migration |
-| Thuật toán, parser | HTTP client với timeout/retry thật |
+| Tính giá, khuyến mãi | Query SQL, mapping entity |
+| Trạng thái đơn hàng | JSON, cấu hình security |
+| Validation phức tạp | Transaction, migration |
 
-Dấu hiệu unit test vô ích: **test "gương"** (`when(repo.find).thenReturn(x)` rồi `assertEquals(x, service.get())`), hoặc toàn `verify` theo đúng thứ tự gọi.
+Test vô ích: stub trả X rồi kiểm kết quả là X.
 
-## 2. Có mock `RestTemplate` hay SDK thanh toán không?
+## 2. Có mock SDK thanh toán hay `RestTemplate` không?
 
-**Không** mock trực tiếp `RestTemplate`/`RestClient`/`WebClient` hay SDK bên thứ ba: API phức tạp, mock sai cách dùng mà test vẫn pass ("đừng mock thứ bạn không sở hữu"). Thay vào đó:
+**Không mock trực tiếp**: API phức tạp, mock sai mà test vẫn xanh.
 
-- **Bọc SDK sau interface của mình** (`PaymentGateway`); unit test service bằng cách mock interface đó.
-- **Test adapter** (`StripePaymentGateway`) bằng integration test với WireMock hoặc `MockRestServiceServer`: request thật, response lỗi, timeout, retry.
-- **Contract test** (Spring Cloud Contract, Pact) nếu là service nội bộ.
+- Bọc SDK sau interface của mình (`PaymentGateway`), service test bằng mock interface đó.
+- Lớp bọc (adapter) test bằng **WireMock**: request thật, lỗi, timeout.
+- Service nội bộ: thêm **contract test** (Pact, Spring Cloud Contract).
 
-## 3. TDD áp dụng ở đâu?
+## 3. TDD dùng ở đâu?
 
-Viết test fail → code tối thiểu cho pass → refactor. Hiệu quả nhất với **logic nghiệp vụ** và khi **sửa bug** (test tái hiện trước). Không bắt buộc cho mọi dòng code.
+Viết test đỏ, code cho xanh, rồi dọn code. Hợp nhất với **logic nghiệp vụ** và **sửa bug** (viết test tái hiện bug trước).
 
 ## Câu hỏi nối tiếp
 
-- **"Testing trophy" là gì?** Biến thể đặt integration test ở giữa to nhất; với backend CRUD, integration test (Testcontainers) thường cho nhiều giá trị nhất trên mỗi giờ công.
-- **Tỉ lệ bao nhiêu là đúng?** Không có con số cố định; mục tiêu là feedback nhanh và tin được khi deploy.
-- **Phụ thuộc rẻ có cần mock?** Không, dùng object thật; chỉ thay thứ chậm hoặc không tất định.
+- **Tỉ lệ bao nhiêu là đúng?** Không có số cố định; cần phản hồi nhanh và tin được khi deploy.
+- **Phụ thuộc rẻ có cần mock?** Không; chỉ thay thứ chậm hoặc không ổn định.
 - **Bẫy:** "Unit test là test một class với mọi phụ thuộc bị mock." "Unit" là một hành vi, không phải một class.

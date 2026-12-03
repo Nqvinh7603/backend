@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@SpringBootTest`** dựng **toàn bộ** context: đầy đủ nhưng chậm. **Slice test** chỉ nạp một lát: **`@WebMvcTest`** cho tầng web, **`@DataJpaTest`** cho JPA. **`@MockitoBean`** thay một bean trong context bằng mock, còn **`@Mock`** là mock thuần Mockito.
+**`@SpringBootTest`** dựng **cả ứng dụng**: đủ nhưng chậm. **Slice test** chỉ dựng một lát: **`@WebMvcTest`** cho controller, **`@DataJpaTest`** cho repository. **`@MockitoBean`** thay một bean trong Spring bằng mock.
 
 ```mermaid
 flowchart TD
@@ -30,58 +30,49 @@ flowchart TD
   Q -->|"logic thuần"| U["@Mock, không cần context"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **`@SpringBootTest`** đầy đủ, chậm; **slice** nạp một lát nên nhanh.
-2. **`@WebMvcTest`** không nạp service, phải `@MockitoBean`; **`@DataJpaTest`** rollback mỗi test, nhớ **`flush()` + `clear()`**.
-3. **`@Mock`** là mock thuần Mockito; **`@MockitoBean`** **thay bean trong context**.
+1. Slice nạp ít nên nhanh hơn nhiều.
+2. `@WebMvcTest` không nạp service: phải `@MockitoBean`.
+3. `@Mock` Spring không thấy; `@MockitoBean` thì có.
 
-## 1. Ba annotation nạp những gì?
+## 1. Mỗi annotation nạp gì?
 
-| Annotation | Nạp | Không nạp | Tốc độ |
-|---|---|---|---|
-| `@SpringBootTest` | Mọi thứ | | Chậm |
-| `@WebMvcTest` | Controller, filter, advice, Jackson, security, `MockMvc` | Service, repository | Nhanh |
-| `@DataJpaTest` | JPA, repository, `DataSource` | Web, service | Nhanh |
+Giống sửa một phòng: không cần xây lại cả nhà (`@SpringBootTest`), chỉ dựng đúng phòng đó (slice).
 
-`@MockitoBean` có từ Spring Boot 3.4 và thay cho `@MockBean` (đã bị gỡ ở Boot 4).
+| Annotation | Nạp | Không nạp |
+|---|---|---|
+| `@SpringBootTest` | Mọi thứ | |
+| `@WebMvcTest` | Controller, JSON, security, `MockMvc` | Service, repository |
+| `@DataJpaTest` | JPA, repository | Web, service |
 
-## 2. Một `@WebMvcTest` trông thế nào?
+`@MockitoBean` thay cho `@MockBean` (đã bị gỡ ở Spring Boot 4).
+
+## 2. Một `@WebMvcTest` viết thế nào?
 
 ```java
 @WebMvcTest(OrderController.class)
 class OrderControllerTest {
-    @Autowired MockMvc mvc;
-    @MockitoBean OrderService service;
-
-    @Test
-    void returns404WhenMissing() throws Exception {
-        when(service.find(1L)).thenThrow(new OrderNotFoundException(1L));
-        mvc.perform(get("/orders/1").with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_orders.read"))))
-           .andExpect(status().isNotFound());
-    }
+  @Autowired MockMvc mvc;
+  @MockitoBean OrderService service;   // thiếu dòng này: context không khởi động
 }
 ```
 
 ## 3. Vì sao cần `flush()` và `clear()` trong `@DataJpaTest`?
 
-Trong cùng transaction, `save` chỉ đưa entity vào persistence context; `findById` sau đó trả **chính object trong bộ nhớ**, không chạy SQL. Test pass dù mapping sai, thiếu constraint.
+`findById` ngay sau `save` trả lại object trong bộ nhớ, không chạy SQL, nên mapping sai vẫn xanh.
 
 ```java
 repo.save(order);
-em.flush();      // ép ghi SQL, kích hoạt constraint
-em.clear();      // xoá cache cấp 1
-repo.findById(id);   // SELECT thật, lộ lỗi mapping và lazy loading
+em.flush();    // ép ghi SQL, kiểm constraint
+em.clear();    // xoá bộ nhớ đệm
+repo.findById(id);  // SELECT thật
 ```
-
-## 4. Test phân quyền với JWT thế nào?
-
-- **Ở `@WebMvcTest`**: `spring-security-test` với `jwt()` hoặc `@WithMockUser`. Kiểm ma trận: không token → 401, sai scope/role → 403, đúng → 200, tài nguyên của user khác → 403/404.
-- **Ở integration test**: phát token thật (Keycloak qua Testcontainers, hoặc khoá ký riêng cho test) để kiểm cả chữ ký, `exp`, `aud`.
 
 ## Câu hỏi nối tiếp
 
-- **`@MockitoBean` có làm chậm bộ test?** Có: mỗi tổ hợp khác nhau tạo một context khác.
-- **Cần server thật và filter chain đầy đủ?** `@SpringBootTest(webEnvironment = RANDOM_PORT)` với `RestTestClient`; Boot 4 không còn tạo sẵn bean `TestRestTemplate`, và 4.2 đánh dấu nó deprecated.
-- **`@DataJpaTest` dùng DB nào?** Mặc định DB nhúng; muốn DB thật thì `@AutoConfigureTestDatabase(replace = NONE)` kèm Testcontainers.
-- **Bẫy:** "`@WebMvcTest` nạp service thật." Không; thiếu `@MockitoBean` cho phụ thuộc thì context không khởi động được.
+- **`@MockitoBean` có làm chậm không?** Có: mỗi tổ hợp mock khác nhau là một context mới phải dựng.
+- **`@DataJpaTest` dùng DB nào?** Mặc định DB nhúng; muốn DB thật thì kèm Testcontainers.
+- **Bẫy:** "`@WebMvcTest` nạp service thật." Không; thiếu `@MockitoBean` thì context không lên.
