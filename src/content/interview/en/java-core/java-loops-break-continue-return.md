@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`while` checks first** (may run 0 times), **`do-while` runs at least once**, **`for` puts init, condition and step** on one line. `continue` skips the iteration, `break` leaves the nearest loop, `return` leaves the method, **`System.exit` stops the whole JVM**.
+**`while`** checks first and may run 0 times; **`do-while`** runs at least once; **`for`** is for a known number of iterations.
 
 ```mermaid
 flowchart TD
@@ -32,56 +32,44 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`while`** checks first (0+ times), **`do-while`** runs at least once (retries, reading input), **`for`** when the count is known.
-2. `continue` skips the iteration (in a `for`, `i++` still runs); **`break` leaves only the nearest loop**, use `break label` or extract a method and `return` for nested loops.
-3. **`System.exit`** stops the whole JVM and `finally` does not run; never use it in service code, it bypasses graceful shutdown.
+1. `continue` skips a turn, `break` leaves the nearest loop.
+2. `return` leaves the whole method, `finally` still runs.
+3. `System.exit` stops the whole JVM, `finally` does **not** run.
 
 ## 1. How do the three loops differ?
 
-| Loop | Condition checked | Minimum runs | Good for |
-|---|---|---|---|
-| `while` | before the body | 0 | unknown number of iterations |
-| `do-while` | after the body | 1 | "act, then ask": read input until valid, retry |
-| `for` | before the body | 0 | known number of iterations |
-| for-each | automatic | 0 | arrays or `Iterable` |
+| Loop | Minimum runs | Good for |
+|---|---|---|
+| `while` | 0 | unknown number of runs |
+| `do-while` | 1 | act first, check after: re-ask until valid |
+| `for` | 0 | known number of runs |
+| for-each | 0 | walking an array or list |
 
 ## 2. How do `continue` and `break` work?
 
+`continue` is skipping one song, `break` is stopping the whole playlist.
+
 ```java
 for (int i = 0; i < 5; i++) {
-    if (i == 1) continue;   // jumps to i++ and the condition check
-    if (i == 3) break;      // leaves the for loop
-    System.out.println(i);  // prints 0, 2
+    if (i == 1) continue; // skip i = 1
+    if (i == 3) break;    // leave the loop
+    System.out.println(i); // prints 0, 2
 }
 ```
 
-- In `for`, `i++` **still runs** after `continue`.
-- In `while`, a `continue` placed before the counter increment easily becomes an **infinite loop**.
+## 3. How do you leave nested loops?
 
-## 3. How do you leave several nested loops?
+`break` leaves only the nearest loop; to leave all of them use a label, or move the loops into a method and `return`, which reads better.
 
 ```java
 outer:
-for (int[] row : grid) {
-    for (int v : row) {
-        if (v < 0) break outer;   // labeled break: leaves both loops
-    }
-}
+for (int[] row : grid)
+    for (int v : row)
+        if (v < 0) break outer; // leaves both loops
 ```
-
-Valid, but extracting a method and using `return` usually reads better.
-
-## 4. How do `break`, `return` and `System.exit` differ?
-
-| Statement | Scope | Does `finally` run? |
-|---|---|---|
-| `continue` | current iteration | yes (if inside try) |
-| `break` | nearest loop / switch, or the label | yes |
-| `return` | current method | yes |
-| `System.exit(n)` | the whole JVM, runs shutdown hooks | no |
 
 ## Follow-up questions
 
-- **Can you remove elements inside a for-each?** No, you get `ConcurrentModificationException`; use `Iterator.remove()` or `removeIf`.
-- **Why not call `System.exit` in a service?** It kills the whole application and skips Spring's graceful shutdown. Throw an exception or return a result.
-- **Trap:** "`break` exits all nested loops." It only exits the nearest one, unless labeled.
+- **Can you remove items inside a for-each?** No, it throws `ConcurrentModificationException`; use `removeIf`.
+- **Why not call `System.exit` in a service?** It kills the whole app and skips the clean shutdown of connections.
+- **Trap:** "`break` leaves all nested loops." Only the nearest one, unless you use a label.

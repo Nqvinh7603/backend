@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **checked exception** (`IOException`, `SQLException`) **must be caught or declared with `throws`**; an **unchecked** one (`RuntimeException` and subclasses) need not be. Business exceptions in modern backends usually **extend `RuntimeException`**.
+A **checked exception** (like `IOException`) **must be caught or declared with `throws`**, or the code won't compile. **Unchecked** ones (`RuntimeException` and subclasses) are not forced.
 
 ```mermaid
 flowchart TD
@@ -32,66 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Checked** exceptions are forced by the compiler to be **caught or declared**; **unchecked** ones are not; **`Error`** (OOM, StackOverflow) is an environment failure, don't catch it.
-2. Business exceptions **extend `RuntimeException`** and are named after the business meaning; Spring likewise turns `SQLException` into the unchecked `DataAccessException`.
-3. When wrapping, **always keep the `cause`**, catch **subclasses before superclasses**; clean up with **try-with-resources**.
+1. Business errors usually extend `RuntimeException`.
+2. When wrapping an error, always keep the original (`cause`).
+3. Don't catch an `Error` like running out of memory.
 
-## 1. What does the exception tree look like?
+## 1. How do the two kinds differ?
 
-```
-Throwable
-├── Error                        (OOM, StackOverflow: don't catch)
-└── Exception                    (checked)
-    ├── IOException, SQLException...
-    └── RuntimeException         (unchecked)
-        ├── NullPointerException, IllegalArgumentException...
-        └── OrderNotFoundException (yours)
-```
+Checked is like a "helmet required" sign: the compiler forces you to deal with it. Unchecked is like a pothole: nobody forces you, but you still fall if you hit it.
 
-## 2. How do checked and unchecked differ?
-
-| Criterion | Checked | Unchecked |
+| | Checked | Unchecked |
 |---|---|---|
-| Extends | `Exception` (not via `RuntimeException`) | `RuntimeException` |
+| Extends | `Exception` | `RuntimeException` |
 | Compiler forces handling | Yes | No |
-| Use when | The caller can really recover (try another file, retry) | Programming errors, business errors handled centrally |
 | Example | `IOException` | `IllegalArgumentException` |
 
-That is also why Spring turns `SQLException` into the unchecked `DataAccessException`.
+## 2. How do `throw` and `throws` differ?
 
-## 3. How do `throw` and `throws` differ?
+- **`throw`**: throws an error right now, `throw new IllegalArgumentException("amount < 0")`.
+- **`throws`**: in the method signature, announces which errors it may throw.
 
-- **`throw`**: the statement that throws a specific exception, `throw new IllegalArgumentException("amount < 0")`.
-- **`throws`**: part of the method signature, declaring which checked exceptions it may throw.
-
-## 4. How do you catch and wrap correctly?
+## 3. How do you wrap an error correctly?
 
 ```java
 try {
     repository.save(order);
 } catch (SQLException e) {
-    throw new OrderPersistenceException("Cannot save order " + order.id(), e); // keep the cause
+    throw new OrderSaveException("Cannot save " + order.id(), e); // keep cause
 }
 ```
 
-- **Always pass the `cause`** to keep the original stack trace.
-- **Catch subclasses before parents**: `catch (Exception e)` before `catch (IOException e)` gives the compiler error "already been caught".
-- **Multi-catch** for identical handling: `catch (IOException | SQLException e)`.
-
-## 5. How do you clean up resources reliably?
-
-`finally` always runs, whether there's an exception or a `return` (unless the JVM stops entirely, e.g. `System.exit`). For resources implementing `AutoCloseable`, use **try-with-resources** instead of closing by hand in `finally`:
-
-```java
-try (var reader = Files.newBufferedReader(path)) {
-    return reader.readLine();
-}   // reader.close() runs automatically, even if readLine() throws
-```
+Catch subclasses before parents; clean up resources with try-with-resources.
 
 ## Follow-up questions
 
-- **Why are checked exceptions awkward in lambdas?** `Function` and other functional interfaces declare no `throws`, so you must wrap.
-- **Where do you log exceptions?** Once, at the final handling layer (e.g. `@RestControllerAdvice`); log-and-rethrow produces duplicate logs.
-- **How do you name them?** By business meaning (`InsufficientBalanceException`), with an error code that maps to an HTTP status.
-- **Can you use exceptions for control flow?** No: creating one is expensive (it captures a stack trace) and the code gets hard to read. Return `Optional` for an ordinary "not found"; save exceptions for the abnormal.
-- **Trap:** "Catch `Exception` to be safe." It swallows programming bugs and hides the real error.
+- **Where do you log errors?** Once, in a shared handler (`@RestControllerAdvice`); logging and rethrowing duplicates logs.
+- **Can exceptions drive normal branching?** No: creating them is costly; for "not found" return `Optional`.
+- **Trap:** "Catch the general `Exception` to be safe." It swallows bugs and hides the real error.

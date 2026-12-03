@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Sealed interface** giới hạn chính xác class nào được implement nó (`permits`), tạo **một tập kiểu đóng**. Kết hợp **record** và **pattern matching cho `switch`**, ta có **sum type**: **quên xử lý một biến thể là lỗi biên dịch**.
+**Sealed interface** liệt kê đúng những class được implement nó (`permits`). Dùng với `switch` thì **quên xử lý một loại là lỗi biên dịch**.
 
 ```mermaid
 flowchart TD
@@ -31,73 +31,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Sealed** + `permits` tạo **tập kiểu đóng** compiler biết hết; class con phải `final`, `sealed` hoặc `non-sealed`.
-2. Sealed + **record** + **switch pattern** = **sum type**: mỗi biến thể mang dữ liệu riêng, exhaustive không cần `default`, **thiếu case là lỗi biên dịch**.
-3. Case cụ thể (có **`when` guard**) đặt trước case tổng quát; **`case null`** phải viết rõ, nếu không vẫn ném `NullPointerException`.
+1. `switch` trên sealed type không cần `default`.
+2. Case có điều kiện `when` đặt trước case chung.
+3. Gặp `null` vẫn ném lỗi, trừ khi viết `case null`.
 
-## 1. Mô hình hoá kết quả thế nào?
+## 1. Mô hình hoá kết quả thanh toán thế nào?
+
+Giống phiếu khảo sát có đúng 4 ô để tick: compiler biết hết các ô, thiếu ô nào là báo ngay.
 
 ```java
-sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
-record Approved(String txnId, Money amount) implements PaymentResult {}
+sealed interface PaymentResult permits Approved, Declined, Pending {}
+record Approved(String txnId) implements PaymentResult {}
 record Declined(String reason, boolean retryable) implements PaymentResult {}
-record Pending(String txnId, Instant checkAfter) implements PaymentResult {}
-record GatewayError(int httpStatus, String body) implements PaymentResult {}
-
-String handle(PaymentResult r) {
-    return switch (r) {                                      // không cần default
-        case Approved a -> markPaid(a.txnId());
-        case Declined(var reason, var retry) when retry -> scheduleRetry(reason);
-        case Declined d -> fail(d.reason());
-        case Pending p -> pollLater(p.checkAfter());
-        case GatewayError e -> alert(e.httpStatus());
-    };
-}
+String handle(PaymentResult r) { return switch (r) {
+    case Approved a -> markPaid(a.txnId());
+    case Declined d when d.retryable() -> retryLater();
+    case Declined d -> fail(d.reason());
+    case Pending p -> pollLater(); }; }
 ```
 
 ## 2. Hơn cách cũ ở đâu?
 
-- **So với `boolean` + nhiều field nullable**: mọi trạng thái hiện rõ trong kiểu.
-- **So với ném exception cho kết quả nghiệp vụ**: không lẫn luồng lỗi với luồng bình thường.
-- **Thêm `Refunded` vào `permits`**: mọi `switch` chưa xử lý không biên dịch được.
+- So với class có cờ `boolean` và nhiều field `null`: mọi trạng thái hiện rõ trong kiểu.
+- So với ném exception cho kết quả nghiệp vụ: không lẫn lỗi với kết quả bình thường.
+- Thêm `Refunded` vào `permits`: mọi `switch` chưa xử lý không biên dịch được.
 
-Khi nào chọn sealed thay vì enum thì xem câu [Sealed interface hay enum](/interview/java-core/sealed-interface-vs-enum/).
+## 3. Quy tắc cần nhớ?
 
-## 3. Quy tắc của switch pattern (Java 21)?
-
-- **Exhaustive** khi dùng pattern; với sealed type không cần `default`.
-- **Thứ tự**: case cụ thể (có `when` guard) trước case tổng quát, nếu không là lỗi dominance.
-- **`case null`** phải viết tường minh, nếu không vẫn ném `NullPointerException`.
-- **Record pattern lồng nhau** và `var` trong pattern; unnamed pattern `_` chính thức từ Java 22.
-- **Class con** của sealed phải là `final`, `sealed` hoặc `non-sealed`, nằm cùng module (hoặc cùng package).
+- Class con của sealed phải là `final`, `sealed` hoặc `non-sealed`.
+- Khi nào chọn sealed thay enum: xem câu [Sealed interface hay enum](/interview/java-core/sealed-interface-vs-enum/).
 
 ## Câu hỏi nối tiếp
 
-- **So với Visitor pattern?** Switch exhaustive thay được Visitor mà ít boilerplate hơn.
-- **Jackson serialize sealed hierarchy thế nào?** Jackson 2 cần `@JsonTypeInfo` + `@JsonSubTypes` (core chưa tự đọc `permits`, trừ khi thêm module ngoài `jackson-modules-java-17-sealed-classes`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo`, nên đặt `@JsonTypeName` cố định.
-- **Client đã biên dịch gặp biến thể mới?** Ném `MatchException` lúc chạy.
-- **Enum cũng nên bỏ `default` trong switch expression?** Có, nếu muốn compiler báo đúng mọi chỗ cần sửa khi thêm hằng mới; `default` làm hằng mới lặng lẽ rơi vào nhánh mặc định.
-- **Bẫy:** "Sealed chỉ để chặn kế thừa cho an toàn." Giá trị chính là cho compiler kiểm tra đủ trường hợp.
-
-::::deep[Switch expression so với switch cổ điển]
-```java
-int fee = switch (tier) {
-    case GOLD -> 0;
-    case SILVER, BRONZE -> 10;
-    case NONE -> {
-        log.info("no tier");
-        yield 20;               // khối nhiều dòng trả giá trị bằng yield
-    }
-};
-```
-
-| Tiêu chí | Cổ điển `case X:` | Expression `case X ->` |
-|---|---|---|
-| Lọt case | Có (quên `break`) | Không |
-| Trả giá trị | Không | Có |
-| Nhiều nhãn một case | Xếp chồng case | `case A, B ->` |
-| Bắt phủ đủ | Không | Có (enum, sealed) |
-| Gặp `null` | `NullPointerException` | NPE, trừ khi có `case null` (Java 21) |
-
-Vẫn để `default` cho giá trị mở (`String`, `int`) hoặc enum từ hệ thống ngoài khi chủ động muốn nhánh dự phòng (kèm log/metric). `yield` là từ khoá theo ngữ cảnh, chỉ có nghĩa trong khối của switch expression.
-::::
+- **So với Visitor pattern?** `switch` đủ trường hợp thay được Visitor mà ngắn hơn nhiều.
+- **Code cũ đã build gặp loại mới thì sao?** Ném `MatchException` lúc chạy.
+- **Bẫy:** "Sealed chỉ để chặn kế thừa." Giá trị chính là compiler kiểm tra đủ mọi trường hợp.

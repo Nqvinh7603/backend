@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java có **8 kiểu nguyên thuỷ**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; `String` **không phải** primitive. **Field và phần tử mảng có giá trị mặc định**; **biến cục bộ thì không**.
+Java có **8 kiểu nguyên thuỷ** (primitive, lưu thẳng giá trị). **Field và mảng** có giá trị mặc định, **biến cục bộ thì không**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **8 primitive**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; **`String` là class**.
-2. **Field và phần tử mảng** mặc định `0`/`false`/`null` (nằm trên heap); **biến cục bộ** phải gán chắc chắn trước khi đọc.
-3. `int` tràn ở khoảng **2,1 tỉ**, nên ID và timestamp mili giây dùng **`long`**; field `Integer` mặc định `null`, unboxing ném NPE.
+1. `String` **không phải** primitive.
+2. Field mặc định `0`, `false`, `null`.
+3. ID dùng **`long`**: `int` tràn ở khoảng 2,1 tỉ.
 
 ## 1. Tám kiểu nguyên thuỷ là gì?
 
-| Kiểu | Kích thước | Phạm vi / ghi chú | Mặc định |
-|---|---|---|---|
-| `byte` | 8 bit | -128..127 | `0` |
-| `short` | 16 bit | -32 768..32 767 | `0` |
-| `int` | 32 bit | khoảng ±2,1 tỉ | `0` |
-| `long` | 64 bit | khoảng ±9,2 × 10^18, hậu tố `L` | `0L` |
-| `float` | 32 bit | IEEE 754, ~7 chữ số, hậu tố `f` | `0.0f` |
-| `double` | 64 bit | IEEE 754, ~15–16 chữ số | `0.0` |
-| `char` | 16 bit | ký tự UTF-16 không dấu 0..65 535 | `'\u0000'` |
-| `boolean` | JVM tự quyết | `true`/`false` | `false` |
+| Kiểu | Kích thước | Ghi chú |
+|---|---|---|
+| `byte`, `short` | 8, 16 bit | số nhỏ |
+| `int` | 32 bit | khoảng ±2,1 tỉ |
+| `long` | 64 bit | số rất lớn, hậu tố `L` |
+| `float`, `double` | 32, 64 bit | số thực, có sai số |
+| `char` | 16 bit | một ký tự |
+| `boolean` | tuỳ JVM | `true`/`false` |
 
-## 2. Giá trị mặc định áp dụng ở đâu?
+## 2. Giá trị mặc định có ở đâu?
+
+Chỉ field và phần tử mảng được JVM tự đặt về 0; biến cục bộ đọc trước khi gán là lỗi biên dịch.
 
 ```java
-int[] a = new int[3];          // [0, 0, 0]
-boolean[] b = new boolean[2];  // [false, false]
-String[] s = new String[2];    // [null, null]
-
-void demo() {
-    int x;
-    System.out.println(x);     // lỗi biên dịch: variable x might not have been initialized
-}
+int[] a = new int[3];      // [0, 0, 0]
+String[] s = new String[2]; // [null, null]
+int x;
+System.out.println(x);      // lỗi biên dịch: chưa gán
 ```
 
-## 3. Vì sao biến cục bộ không có mặc định?
+## 3. Primitive khác kiểu tham chiếu ở đâu?
 
-- **Biến cục bộ**: compiler bắt buộc "definite assignment" (phải gán chắc chắn trước khi đọc) để chặn bug dùng giá trị rác.
-- **Field và mảng**: nằm trên heap, JVM luôn xoá về 0 khi cấp phát.
+Primitive giống tờ tiền trong ví (có ngay giá trị), tham chiếu giống tờ giấy ghi địa chỉ nhà (trỏ tới object).
 
-## 4. Primitive khác kiểu tham chiếu ở đâu?
-
-| Tiêu chí | Primitive | Kiểu tham chiếu |
-|---|---|---|
-| Lưu gì | chính giá trị | địa chỉ tới object trên heap |
-| Có method | Không | Có |
-| Có thể `null` | Không | Có |
-
-Tên biến hợp lệ bắt đầu bằng chữ, `_` hoặc `$`; không bắt đầu bằng số, không trùng từ khoá.
+- Primitive lưu **chính giá trị**, không thể `null`.
+- Tham chiếu lưu **địa chỉ** tới object trên heap, có thể `null`.
 
 ## Câu hỏi nối tiếp
 
-- **Field `Integer count` mặc định là gì?** `null`; unboxing nó ném `NullPointerException`.
-- **`char` có phải số không?** Có, `'a' + 1` ra `int` 98.
-- **Vì sao ID nên là `long`?** `int` tràn ở khoảng 2,1 tỉ.
-- **Bẫy:** "`boolean` chiếm 1 bit." Kích thước tuỳ JVM; `boolean[]` thường tốn 1 byte mỗi phần tử.
+- **Field `Integer count` mặc định là gì?** `null`; đem ra tính toán sẽ ném `NullPointerException`.
+- **`char` có phải số không?** Có, `'a' + 1` ra `98`.
+- **Bẫy:** "`boolean` chiếm 1 bit." Kích thước tuỳ JVM, mảng `boolean` thường tốn 1 byte mỗi phần tử.

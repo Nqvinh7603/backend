@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Effectively final** là biến không khai báo `final` nhưng **không bị gán lại** sau khi khởi tạo. Lambda chỉ capture được loại biến này vì nó **nhận bản copy giá trị lúc tạo**; **`this` trong lambda là object của class bao ngoài**.
+Lambda chỉ dùng được biến cục bộ **effectively final**: biến **không bị gán lại** sau khi tạo. Lý do: lambda nhận **bản copy** giá trị lúc được tạo.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Effectively final** = không khai báo `final` nhưng **không bị gán lại** sau khởi tạo.
-2. Lambda **capture bản copy** vì biến cục bộ mất khi method return còn lambda có thể sống lâu hơn; **field/static** không bị giới hạn nhưng đa luồng vẫn cần đồng bộ.
-3. **`this` trong lambda là class bao ngoài**, trong anonymous class là chính instance đó; cần đếm thì dùng `count()` hoặc `AtomicInteger`.
+1. `count++` bên trong lambda là lỗi biên dịch.
+2. Cần đếm thì dùng `count()` hoặc `AtomicInteger`.
+3. `this` trong lambda là object của class bao ngoài.
 
 ## 1. Effectively final trông thế nào?
 
 ```java
 int count = 0;
-list.forEach(x -> count++);                     // lỗi: count bị gán lại
-
+list.forEach(x -> count++);                    // lỗi: count bị gán lại
 AtomicInteger counter = new AtomicInteger();
-list.forEach(x -> counter.incrementAndGet());   // OK: tham chiếu không đổi, object đổi
-long total = list.stream().filter(...).count(); // tốt hơn: không cần biến ngoài
+list.forEach(x -> counter.incrementAndGet());  // OK
+long total = list.stream().filter(...).count(); // gọn nhất
 ```
 
 ## 2. Vì sao lambda phải copy giá trị?
 
-- **Biến cục bộ nằm trong stack frame**, mất khi method return.
-- **Lambda có thể sống lâu hơn**: đưa vào executor, lưu làm callback.
-- Java chọn **capture theo giá trị và cấm gán lại** để ngữ nghĩa rõ, tránh data race trên biến cục bộ.
-- **Field và biến static** không bị giới hạn vì nằm trên heap (nhưng sửa từ nhiều thread vẫn cần đồng bộ).
+Giống chụp ảnh tấm bảng rồi mang đi: bạn có bản chụp, không sửa được tấm bảng gốc.
+
+- Biến cục bộ mất khi method kết thúc.
+- Lambda có thể chạy sau đó, trên thread khác.
+- Nên Java chỉ cho đọc bản copy và cấm gán lại.
 
 ## 3. `this` trong lambda trỏ tới đâu?
 
-```java
-class Service {
-    String name = "svc";
-    void run() {
-        Runnable r1 = () -> System.out.println(this.name);   // "svc": this là Service
-        Runnable r2 = new Runnable() {
-            public void run() { System.out.println(this); }   // instance anonymous class
-        };
-    }
-}
-```
-
-| Tiêu chí | Lambda | Anonymous class |
+| | Lambda | Anonymous class |
 |---|---|---|
 | `this` | class bao ngoài | chính anonymous class |
-| Scope mới | Không | Có |
-| Khai báo lại biến trùng tên bên ngoài | Không được | Được (shadow) |
 
 ## Câu hỏi nối tiếp
 
-- **Mẹo mảng 1 phần tử `int[] c = {0}` có ổn không?** Qua mặt compiler được, nhưng không thread-safe trong parallel stream; dùng `reduce`/`count`/`Collectors`.
-- **Lambda dùng `this` có rủi ro gì?** Nó capture cả object bao ngoài; đưa vào cache hay thread sống lâu có thể giữ object không được GC.
-- **Lambda không capture gì thì sao?** JVM có thể dùng lại một instance duy nhất.
-- **Bẫy:** "Effectively final nghĩa là object không đổi." Chỉ tham chiếu không gán lại; nội dung object vẫn sửa được.
+- **Mẹo `int[] c = {0}` có ổn không?** Qua mặt được compiler nhưng sai khi chạy song song; dùng `count()`.
+- **Lambda dùng `this` có rủi ro gì?** Nó giữ cả object bao ngoài; đưa vào chỗ sống lâu thì object đó không được dọn.
+- **Bẫy:** "Effectively final nghĩa là object không đổi." Chỉ biến không gán lại; nội dung object vẫn sửa được.

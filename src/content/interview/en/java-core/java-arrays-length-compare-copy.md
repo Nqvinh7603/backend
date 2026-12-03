@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`length` is an array field**, `length()` is a `String` method, `size()` is a `Collection` method. Every built-in copy is **shallow**; a 2D array is **an array of arrays**, so you copy it row by row.
+Arrays use **`length`** (a field), `String` uses `length()`, collections use `size()`. Every built-in way to copy an array is a **shallow copy**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,42 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`arr.length`** is an array field, **`s.length()`** belongs to `String`, **`list.size()`** to collections.
-2. `clone()`, `Arrays.copyOf`, `System.arraycopy` are all **shallow**; a 2D array must be copied row by row (`map(int[]::clone)`).
-3. A 2D array is **an array of arrays** (rows may differ in length); iterating **by row** is more cache-friendly than by column.
+1. Shallow copy: only the outer shell is copied, the elements are shared.
+2. A 2D array is an **array of arrays**, copy each row.
+3. Print with `Arrays.toString`, compare with `Arrays.equals`.
 
 ## 1. How do `length`, `length()` and `size()` differ?
 
-| Used on | Syntax | Kind |
+| For | Syntax | Size |
 |---|---|---|
-| Array | `arr.length` | field, fixed size |
-| `String` | `s.length()` | method |
-| `List`, `Set`, `Map` | `list.size()` | method, can change |
-
-An array is an object on the heap, with its size fixed at creation.
+| Array | `arr.length` | fixed at creation |
+| `String` | `s.length()` | fixed |
+| `List`, `Set` | `list.size()` | can change |
 
 ## 2. What is a shallow copy?
 
-It copies **the outer shell**; the elements inside are still shared.
+Like photocopying a folder cover: you get a new cover, but the papers inside are still the shared originals.
 
 ```java
 int[][] grid = {{1, 2}, {3, 4}};
-int[][] shallow = grid.clone();
-shallow[0][0] = 99;     // grid[0][0] becomes 99 too (same row array)
-
+int[][] copy = grid.clone();
+copy[0][0] = 9;   // grid[0][0] becomes 9 too
 int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
 ```
 
-- **1D primitive array**: a shallow copy is enough, elements are values.
-- **Object array** (`Order[]`): both arrays point to the same `Order`s; for independence copy each object or use immutable objects.
+For a one-dimensional `int` array a shallow copy is enough, since the elements are values.
 
-## 3. How is a 2D array stored?
-
-Each row is **a separate `int[]` array**, and rows may have different lengths (jagged). Each row is contiguous in memory, but the rows are not next to each other.
-
-So **row-by-row traversal is faster than column-by-column**: with `j` in the inner loop you use the cache line (64 bytes, 16 `int`s) and CPU prefetching. Column traversal jumps between arrays and causes cache misses; on large matrices it can be several times slower.
-
-## 4. How do you print and compare arrays?
+## 3. How do you print and compare arrays?
 
 ```java
-arr.toString();                 // [I@1b6d3586 (meaningless)
-Arrays.toString(arr);           // [1, 2, 3]
-Arrays.deepToString(grid);      // [[1, 2], [3, 4]]
-a.equals(b);                    // false for different objects (reference comparison)
-Arrays.equals(a, b);            // true for the same elements; 2D uses deepEquals
+arr.toString();           // [I@1b6d3586 (meaningless)
+Arrays.toString(arr);     // [1, 2, 3]
+a.equals(b);              // false for two different arrays
+Arrays.equals(a, b);      // true when the elements match
 ```
 
 ## Follow-up questions
 
-- **Which algorithm does `Arrays.sort` use?** Primitives: Dual-Pivot Quicksort (stability doesn't matter since equal values are indistinguishable). Objects: TimSort, stable, needed when sorting by several criteria.
-- **How does `Arrays.asList(arr)` differ from `List.of`?** `asList` is fixed-size and writes through to the original array; `List.of` is fully immutable.
-- **Is a getter returning an internal array a problem?** It leaks state; return a copy or `List.copyOf`.
-- **Trap:** "`clone()` on a 2D array is a deep copy." It only copies the outer array.
+- **How is `Arrays.asList(arr)` different from `List.of`?** `asList` can't grow or shrink and writes through to the array; `List.of` can't be changed at all.
+- **Is returning an internal array from a getter a problem?** Callers can change your data; return a copy.
+- **Trap:** "`clone()` on a 2D array is a deep copy." It copies only the outer array.

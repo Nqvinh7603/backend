@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An immutable class needs **`private final` fields, no setters, a `final` class**, **defensive copies** of mutable fields, and "modifying" methods that return a **new object**. **A record is only shallowly immutable**: a mutable `List` component can still be changed from outside.
+An immutable class **can't change once created**: `private final` fields, no setters, a `final` class, and **copies** of changeable fields like `List`.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,41 @@ flowchart TD
 
 **3 points to say:**
 
-1. Five rules: **`private final` fields**, no setters, **`final` class**, **defensive copies** in and out, "modifying" methods return a **new object** (`withX`).
-2. In return you get **free thread safety**, safe `HashMap` keys and easy caching.
-3. **Records are only shallowly immutable**: copy collections with **`List.copyOf`** in the compact constructor; `unmodifiableList` is just a view.
+1. To "change" it, return a new object (`withX`).
+2. Threads can share it without locks.
+3. A record still needs `List.copyOf` for a list inside.
 
 ## 1. What are the five rules?
 
-- **`private final`** on every field.
-- **No setters**.
-- **A `final` class** (or a private constructor + factory) so subclasses can't break it.
-- **Defensive copies** of mutable fields when receiving and returning them.
-- **"Modifying" methods return a new object** (`withX`).
+Like a printed receipt: to change it you print a new one, you don't scribble on the old one.
 
-## 2. Are records fully immutable?
+- Every field `private final`.
+- No setters.
+- A `final` class so subclasses can't break it.
+- Copy changeable fields when taking them in and handing them out.
+- "Change" methods return a new object.
 
-No. A record generates final fields, a constructor and `equals`/`hashCode`/`toString`, but it only locks references.
+## 2. Why does a record still need a copy?
+
+`final` locks the variable, not the list it points to. If the caller keeps the original list, it can still change it.
 
 ```java
-public record Order(String id, List<String> items, Instant createdAt) {
-    public Order {                         // compact constructor
-        Objects.requireNonNull(id);
-        items = List.copyOf(items);        // copy + unmodifiable
-    }
-    public Order withItem(String item) {
-        var next = new ArrayList<>(items); next.add(item);
-        return new Order(id, next, createdAt);
-    }
+record Order(String id, List<String> items) {
+    Order { items = List.copyOf(items); } // copy, can't be changed
 }
 ```
 
-Without `List.copyOf`, the caller still holds the original list and `list.add(...)` changes the record. How records differ from normal classes, and whether they can be entities, is in [What is a record and how does it differ from a class](/en/interview/java-core/java-record-vs-class/).
+For how records differ from classes, see [How is a record different from a class](/en/interview/java-core/java-record-vs-class/).
 
-## 3. How does `List.copyOf` differ from `unmodifiableList`?
+## 3. How is `List.copyOf` different from `unmodifiableList`?
 
-| Criterion | `List.copyOf` | `Collections.unmodifiableList` |
+| | `List.copyOf` | `Collections.unmodifiableList` |
 |---|---|---|
-| Copies data | Yes | No, only a view |
-| When the source changes | Unaffected | The view changes too |
-| Accepts `null` | No | Yes |
-
-`java.time` types (`Instant`, `LocalDate`) are already immutable; no copy needed. The old `Date` is mutable and must be copied.
+| Copies the data | Yes | No, just a "window" onto it |
+| When the original changes | No effect | Changes too |
 
 ## Follow-up questions
 
-- **Does sharing an immutable object across threads need `volatile`?** No, thanks to the `final` field guarantee in the Java Memory Model (as long as `this` doesn't escape the constructor).
-- **Isn't creating a new object per change expensive?** Small objects are cheap for the young-generation GC; for large structures that change constantly, use a builder or a local mutable variable and freeze it at the end.
-- **Trap:** "All fields `final` means immutable." A `final` field pointing to a mutable object still exposes changeable state.
-
-::::deep[Jackson and records]
-Jackson 2.12+ deserializes records directly through the canonical constructor, with no setters or no-arg constructor.
-::::
+- **Isn't a new object per change expensive?** Small objects are cheap for the GC; large data that changes constantly uses a builder.
+- **Does `LocalDate` need copying?** No, `java.time` classes are already immutable.
+- **Trap:** "All `final` fields means immutable." A `final` field pointing to a changeable list can still change.

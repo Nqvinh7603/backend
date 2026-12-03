@@ -51,6 +51,29 @@ Lần phân loại đầu (26/11/2026): 201 `free` / 246 `pro` trên 447 câu (4
 
 ## Cách viết đáp án
 
+### Chuẩn "cô đọng cho người mất gốc" (03/12/2026)
+
+Chủ dự án: "nội dung phỏng vấn phải cô đọng, không lan man, kiểu ôn phỏng vấn cho người mất gốc". Chuẩn này **thay** các giới hạn
+độ dài bên dưới cho mọi chủ đề đã viết lại (danh sách `CONCISE_TOPICS` trong `content.test.ts`; bắt đầu bằng `java-core`).
+Chủ đề chưa viết lại vẫn theo chuẩn cũ cho tới khi được thêm vào danh sách.
+
+- **Người đọc là người mất gốc.** Tiếng Việt bình dân, câu ngắn; thuật ngữ nào cũng giải nghĩa vài chữ ngay lần đầu
+  ("immutable (không đổi được)"); mỗi câu có **một ví dụ đời thường** ở mục đầu tiên (đồng hồ quay về 1, hộp có nhãn, tủ thư nhiều ngăn…).
+- **Thẻ chốt ("Trả lời ngắn")**: 1–2 câu trả lời thẳng + đúng một hình (sơ đồ hoặc bảng, như cũ) + "3 ý phải nói", mỗi ý ≤ 1 dòng
+  hiển thị. Phần chữ của thẻ (không tính hình) **≤ 60 từ** (bản en ≤ 70).
+- **2–4 mục đánh số**, mỗi mục: một câu trả lời + **một** thứ: code ≤ 6 dòng có kết quả ở comment / danh sách 3–5 dòng / bảng nhỏ.
+- **"Câu hỏi nối tiếp"**: 2–3 câu hỏi + đúng một dòng **Bẫy**, mỗi dòng một câu.
+- **Cả câu ≤ 300 từ hiển thị** (bản en ≤ 330; `count-words.mjs`, cột `visible`).
+- **Không dùng `::::deep`**: thứ không vừa thì **xoá**, không gập (quy tắc của chủ dự án: "delete, don't fold"). Sự kiện thật sự
+  quan trọng thì nén vào phần chính. Không bao giờ bỏ tính đúng; sửa sự kiện lỗi thời (Java 25 LTS, Spring Boot 4.x).
+- Câu `pro` giữ giá trị "bí kíp" (playbook, đánh đổi) nhưng cùng dạng ngắn này.
+- Bản en khớp 1:1 với bản vi (cùng mục, cùng hình, cùng đáp án trắc nghiệm), tiếng Anh tự nhiên.
+- Frontmatter giữ nguyên; trắc nghiệm phải trả lời được từ nội dung mới.
+
+Test `content.test.ts` kiểm các giới hạn trên cho chủ đề trong `CONCISE_TOPICS`. Viết lại xong một chủ đề thì thêm nó vào danh sách.
+
+### Chuẩn "ôn nhanh" (28/11/2026, chủ đề chưa viết lại)
+
 Từ 28/11/2026 mọi đáp án viết theo dạng "ôn nhanh": người đọc lướt được trong 2–3 phút, nhớ được ý chính, chi tiết nâng cao gập lại.
 Bản thử đầu tiên (12 câu, dùng làm mẫu khi viết lại các câu còn lại):
 `java-core/java-double-equals-vs-equals`, `java-core/equals-hashcode-contract`, `collections-dsa/concurrenthashmap-internals`,

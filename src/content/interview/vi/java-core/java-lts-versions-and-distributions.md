@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java ra bản mới **mỗi 6 tháng**; **một số bản là LTS** (8, 11, 17, 21, 25) được vá bảo mật nhiều năm. Dự án mới chọn **LTS mới nhất mà framework hỗ trợ ổn định**, hiện là **Java 25** (hoặc 21).
+Java ra bản mới **6 tháng một lần**; chỉ bản **LTS** (hỗ trợ dài hạn: 17, 21, 25) được vá nhiều năm. Dự án mới chọn **Java 25**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **6 tháng một bản**, bản thường chỉ được vá tới bản kế tiếp; từ 17 trở đi **2 năm một LTS**; production chạy LTS.
-2. Dự án mới: **Java 25** (hoặc 21 nếu thư viện chưa theo kịp); Spring Boot 3 và 4 cần **tối thiểu Java 17**.
-3. **Temurin, Corretto, Zulu, Oracle JDK** đều build từ **OpenJDK**, hiệu năng gần như nhau; khác ở **giấy phép, lịch vá, hỗ trợ thương mại**.
+1. Production chạy **LTS**.
+2. Spring Boot 3 và 4 cần **tối thiểu Java 17**.
+3. Temurin, Corretto, Oracle đều từ **OpenJDK**.
 
 ## 1. LTS khác bản thường thế nào?
 
+LTS giống điện thoại còn được cập nhật bảo mật lâu năm.
+
 | Loại | Ví dụ | Được vá tới |
 |---|---|---|
-| LTS | 17, 21, 25 | nhiều năm (tuỳ nhà phân phối) |
-| Bản thường | 22, 23, 24, 26 | chỉ tới khi bản kế tiếp ra (6 tháng) |
-
-Production nên chạy LTS. Spring Boot 3 và 4 đều cần tối thiểu Java 17; dòng 3.x hết hỗ trợ OSS từ 6/2026.
+| LTS | 17, 21, 25 | nhiều năm |
+| Bản thường | 22, 23, 24 | chỉ tới khi bản sau ra |
 
 ## 2. Chọn bản phân phối nào?
 
-- **OpenJDK**: mã nguồn chung.
-- **Temurin** (Eclipse Adoptium), **Corretto** (Amazon), **Zulu** (Azul): miễn phí, vá đều; doanh nghiệp hay chọn.
-- **Oracle JDK**: từ 17 có giấy phép NFTC miễn phí trong thời gian giới hạn, sau đó bản vá cần trả phí.
+Các bản build từ cùng mã nguồn OpenJDK nên chạy nhanh như nhau, khác ở giấy phép.
 
-Hiệu năng giữa các bản build từ cùng phiên bản OpenJDK **gần như giống nhau**.
+- **Temurin, Corretto, Zulu**: miễn phí, vá đều, doanh nghiệp hay dùng.
+- **Oracle JDK**: miễn phí một thời gian, sau đó bản vá phải trả phí.
 
-## 3. Từ 8 tới 21 có gì dùng hằng ngày?
+## 3. Các bản LTS gần đây thêm gì hay dùng?
 
 | Bản | Tính năng |
 |---|---|
 | 8 | lambda, Stream, `Optional`, `java.time` |
-| 10–11 | `var`, `HttpClient`, `String.isBlank/strip/lines` |
-| 14–17 | switch expression, text block `"""`, record, pattern matching `instanceof`, sealed class |
-| 21 | virtual thread, pattern matching cho switch, record pattern, sequenced collections |
+| 11 | `var`, `HttpClient` |
+| 17 | record, text block, sealed class |
+| 21 | virtual thread, pattern matching cho switch |
 
-`var` chỉ là **suy luận kiểu lúc biên dịch**: `var list = new ArrayList<String>()` vẫn có kiểu tĩnh. Tránh khi làm mất thông tin (`var x = service.process()`).
-
-Nâng một service cũ lên LTS mới cần lưu ý gì thì xem câu [Nâng service từ Java 8 lên Java 21](/interview/java-core/java-8-to-21-upgrade/).
+Nâng service cũ lên bản mới xem câu [Nâng service từ Java 8 lên Java 21](/interview/java-core/java-8-to-21-upgrade/).
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao phải nâng cấp nếu code vẫn chạy?** Hết hạn vá bảo mật, GC tốt hơn, image container nhỏ hơn; tính năng mới chỉ là phần thưởng.
-- **Giữ môi trường nhất quán thế nào?** Ghim bản JDK trong CI và Dockerfile, ví dụ `eclipse-temurin:25-jre`.
+- **Code vẫn chạy, sao phải nâng cấp?** Hết hạn vá bảo mật; bản mới còn có GC tốt hơn.
+- **Giữ môi trường giống nhau thế nào?** Ghim bản JDK trong CI và Dockerfile.
 - **Bẫy:** "OpenJDK kém ổn định hơn Oracle JDK." Từ Java 11 hai bên gần như cùng mã nguồn.

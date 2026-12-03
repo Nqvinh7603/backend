@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Autoboxing** means the compiler inserts `Integer.valueOf(x)`, and `valueOf` **caches -128 to 127**. So `128 == 128` compares **two different objects** and gives `false`; compare wrapper values with **`equals`**.
+**Autoboxing** is Java turning an `int` into an `Integer` for you. Numbers from **-128 to 127 are reused** (cached), so `127 == 127` is true but `128 == 128` is false.
 
 ```mermaid
 flowchart TD
@@ -33,54 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Autoboxing** = `Integer.valueOf(x)`; **unboxing** = `x.intValue()`; unboxing `null` **throws NPE** (common with `Map.get`, `Integer` entity fields).
-2. `Integer`/`Long`/`Short`/`Byte` **cache -128..127**; `==` on wrappers **compares identity**, so compare values with **`equals`**.
-3. An `Integer` is about 16 bytes, an `int` just 4: for large numeric data use **primitive arrays, `IntStream`**, and avoid `Long sum += i` in loops.
+1. Compare `Integer` values with `equals`.
+2. Turning `null` into an `int` throws `NullPointerException`.
+3. For large numeric data use `int`, not `Integer`.
 
 ## 1. Why is 127 `true` but 128 `false`?
 
-```java
-Integer a = 127, b = 127;   a == b;      // true (same cached object)
-Integer c = 128, d = 128;   c == d;      // false (two different objects)
-c.equals(d);                             // true
-c == 128;                                // true (one side is primitive, so c is unboxed)
-```
+`==` on `Integer` asks "same object?". Small numbers come from the cache, so they are the same object; numbers outside the range are new objects each time.
 
-`==` on wrappers **compares identity** (same object or not). Working for small numbers is just a side effect of the cache.
+```java
+Integer a = 127, b = 127;  a == b;  // true (same cached object)
+Integer c = 128, d = 128;  c == d;  // false (two objects)
+c.equals(d);                         // true
+```
 
 ## 2. What are wrappers for?
 
-- **Collections and generics**: there's no `List<int>`, only `List<Integer>`.
-- **Representing `null`**: nullable DB columns on entities.
-- **Utilities**: `Integer.parseInt`, `Integer.MAX_VALUE`.
+- Collections and generics: there is `List<Integer>`, no `List<int>`.
+- Expressing "no value yet" with `null`, for example a nullable database column.
 
-## 3. What are the three main traps?
-
-- **`==` compares identity**: tests with small IDs pass, production IDs above 127 break.
-- **Unboxing `null` throws NPE**: common with `Map.get`, `Integer` entity fields, and ternaries mixing `Integer` and `int`.
-- **Performance**: each `Integer` is about 16 bytes plus a 4–8 byte reference, an `int` only 4 bytes; a loop doing `Long sum += i` creates millions of garbage objects.
+## 3. What are the common traps?
 
 ```java
 Map<String, Integer> m = new HashMap<>();
-int x = m.get("missing");   // NullPointerException when unboxing null
+int x = m.get("missing");  // NullPointerException (null can't become an int)
 ```
 
-## 4. Which wrappers are cached?
-
-| Type | Cache |
-|---|---|
-| `Integer`, `Long`, `Short`, `Byte` | -128..127 |
-| `Character` | 0..127 |
-| `Boolean` | `TRUE`, `FALSE` |
-| `Double`, `Float` | None |
+Each `Integer` takes about 16 bytes, an `int` only 4; a loop with `Long sum += i` creates millions of garbage objects.
 
 ## Follow-up questions
 
-- **What about `new Integer(5)`?** It always creates a new object; deprecated since Java 9 and marked for removal since Java 16 ([JEP 390](https://openjdk.org/jeps/390)). Use `Integer.valueOf`.
-- **Can the cache be enlarged?** The upper bound can be raised with `-XX:AutoBoxCacheMax`, but never rely on it.
-- **Wrapper or primitive for entity fields?** Nullable in the DB: wrapper; always present: primitive, to avoid NPEs.
-- **Trap:** "`==` on `Integer` compares values because it works for small numbers." That's just a side effect of the cache.
-
-::::deep[Collection libraries for primitives]
-For very large numeric data, replace `List<Integer>` with primitive arrays, `IntStream`, or primitive collection libraries such as fastutil or Eclipse Collections. The reason: generics only accept reference types (type erasure to `Object`), so every element is a separate heap object.
-::::
+- **What about `new Integer(5)`?** It always creates a new object and is marked for removal; use `Integer.valueOf`.
+- **Should an entity field be `Integer` or `int`?** A nullable column uses `Integer`, an always-present value uses `int`.
+- **Trap:** "`==` on `Integer` compares values because it works for small numbers." That is only a side effect of the cache.

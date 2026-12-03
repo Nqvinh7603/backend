@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java **luôn truyền tham trị** (pass-by-value). Với object, thứ được copy là **tham chiếu**, nên method **sửa được nội dung object**, nhưng **gán tham số sang object khác thì biến của caller không đổi**.
+Java **luôn truyền tham trị** (copy giá trị vào method). Với object, thứ được copy là **địa chỉ** của object.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Java **chỉ có pass-by-value**; với object, giá trị được copy là **tham chiếu** (địa chỉ).
-2. **Sửa nội dung** object qua tham số thì caller thấy; **gán lại tham số** thì caller không thấy.
-3. Vì vậy **không viết được `swap(a, b)`** như `int&` của C++; câu gọn: "pass-by-value, và với object thì value là reference".
+1. Sửa nội dung object: caller thấy.
+2. Gán tham số sang object khác: caller không thấy.
+3. Vì vậy không viết được hàm `swap(a, b)`.
 
 ## 1. Ví dụ nào chứng minh?
 
-```java
-static void mutate(List<String> list) { list.add("x"); }
-static void reassign(List<String> list) { list = new ArrayList<>(); list.add("y"); }
-static void inc(int n) { n++; }
+Giống đưa bạn một bản photo địa chỉ nhà: bạn tới sửa nhà thì chủ nhà thấy, nhưng bạn gạch địa chỉ trên tờ photo thì nhà vẫn ở chỗ cũ.
 
+```java
+static void mutate(List<String> l) { l.add("x"); }
+static void reassign(List<String> l) { l = new ArrayList<>(); }
 List<String> names = new ArrayList<>();
-mutate(names);     // [x] (sửa object chung)
-reassign(names);   // vẫn [x] (chỉ đổi ô nhớ của method)
-int k = 1; inc(k); // k vẫn 1
+mutate(names);    // [x]
+reassign(names);  // vẫn [x]
 ```
 
 ## 2. Bên trong chuyện gì xảy ra?
 
-- Biến `names` của caller và tham số `list` là **hai ô nhớ riêng trên stack**.
-- Cả hai chứa **cùng một địa chỉ** trỏ tới một `ArrayList` trên heap.
-- `list.add(...)` đi theo địa chỉ, sửa object chung.
-- `list = new ...` chỉ ghi địa chỉ mới vào ô của method.
+- Biến `names` của caller và tham số `l` là **hai ô nhớ riêng**.
+- Cả hai chứa **cùng một địa chỉ** tới một danh sách trên heap.
+- `l.add` đi theo địa chỉ, sửa danh sách chung; `l = ...` chỉ đổi ô nhớ của method.
 
-## 3. Khác pass-by-reference của C++ ở đâu?
+## 3. Khác truyền tham chiếu của C++ ở đâu?
 
-| Tiêu chí | Java | C++ `int&` |
+| | Java | C++ `int&` |
 |---|---|---|
-| Method nhận | bản sao giá trị/tham chiếu | chính biến của caller |
+| Method nhận | bản copy | chính biến của caller |
 | Gán lại tham số | caller không thấy | caller thấy |
-| Viết được `swap(a, b)` | Không | Có |
-
-## 4. Parameter và argument khác gì?
-
-- **Parameter** (tham số): biến khai báo trong chữ ký method, `int n`.
-- **Argument** (đối số): giá trị thật truyền vào khi gọi, `inc(k)`.
 
 ## Câu hỏi nối tiếp
 
-- **Truyền `String` rồi "sửa" trong method?** `String` bất biến, mọi "sửa" tạo object mới, caller không đổi.
-- **Method sửa ngầm object tham số có ổn không?** Side effect (tác dụng phụ) khó lần bug; ưu tiên trả giá trị mới, dùng object bất biến, copy phòng thủ khi nhận collection.
-- **Trả lời thế nào cho gọn?** "Pass-by-value, và với object thì value là reference", kèm ví dụ gán lại tham số.
-- **Bẫy:** "Object được truyền theo tham chiếu." Tham chiếu được truyền theo giá trị; hai điều này khác nhau.
+- **Truyền `String` rồi "sửa" trong method?** `String` không sửa được, mọi thay đổi tạo chuỗi mới, caller không đổi.
+- **Trả lời gọn thế nào?** "Java truyền tham trị; với object, giá trị đó là địa chỉ."
+- **Bẫy:** "Object được truyền theo tham chiếu." Địa chỉ được truyền theo giá trị, hai điều này khác nhau.

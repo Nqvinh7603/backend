@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Mỗi thread có một stack riêng** chứa frame của method đang chạy, frame tự mất khi method kết thúc. **Heap dùng chung**, chứa mọi object và mảng, do **GC** dọn.
+**Mỗi thread có một stack riêng** chứa biến cục bộ của method đang chạy, tự xoá khi method kết thúc. **Heap dùng chung**, chứa mọi object, do **GC** (bộ dọn rác) dọn.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Stack riêng mỗi thread**, chứa frame (biến cục bộ, tham số, địa chỉ trả về); frame **tự mất khi method return**.
-2. **Heap dùng chung**, chứa mọi object và mảng, do **GC** dọn; field `int` của object cũng nằm trên heap cùng object.
-3. **`StackOverflowError`**: chuỗi gọi quá sâu, đổi sang vòng lặp; **`OutOfMemoryError`**: heap đầy object **còn bị giữ tham chiếu** (cache không giới hạn).
+1. Biến cục bộ ở stack, object ở heap.
+2. Đệ quy quá sâu: `StackOverflowError`.
+3. Heap đầy object còn bị giữ: `OutOfMemoryError`.
 
 ## 1. Cái gì nằm ở đâu?
 
+Stack như tờ nháp mỗi người tự cầm, xong việc thì vứt; heap như cái kho chung của cả nhóm.
+
 ```java
 void handle() {
-    int count = 0;           // trong stack frame của handle
-    Order o = new Order();   // biến o trong stack, object Order trên heap
-    process(o);              // frame mới cho process, nhận bản copy tham chiếu
+    int count = 0;          // trên stack
+    Order o = new Order();  // biến o trên stack, object Order trên heap
 }
 ```
 
 ## 2. Stack và heap khác nhau thế nào?
 
-| Tiêu chí | Stack | Heap |
+| | Stack | Heap |
 |---|---|---|
 | Phạm vi | riêng mỗi thread | dùng chung |
-| Chứa | frame, biến cục bộ | object, mảng |
-| Giải phóng | tự động khi return | GC |
-| Kích thước | `-Xss`, mặc định 1 MB (Linux/x64) hoặc 2 MB (AArch64) | `-Xms`/`-Xmx` |
-| Lỗi | `StackOverflowError` | `OutOfMemoryError` |
+| Chứa | biến cục bộ, tham số | object, mảng |
+| Dọn | tự động khi return | GC |
+| Lỗi khi đầy | `StackOverflowError` | `OutOfMemoryError` |
 
-## 3. `StackOverflowError` xảy ra khi nào?
+## 3. Sửa hai lỗi này thế nào?
 
-Khi **đệ quy không có điểm dừng** hoặc **quá sâu**. Java không tối ưu tail call (gọi đuôi), mỗi lần gọi thêm một frame.
-
-- **Nên đổi sang vòng lặp** + `ArrayDeque` làm stack tường minh: duyệt linked list 1 triệu node, cây lệch, DFS đồ thị lớn.
-- **Đệ quy vẫn ổn** khi độ sâu là log n: cây cân bằng, merge sort.
-
-## 4. `OutOfMemoryError` thường do đâu?
-
-Thường là **rò rỉ**: object không còn dùng nhưng vẫn bị giữ tham chiếu, ví dụ cache không giới hạn hay tải cả triệu dòng query vào bộ nhớ. Các loại OOM và cách lần leak trên production ở câu [Heap còn trống mà vẫn OutOfMemoryError](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **`StackOverflowError`**: đệ quy quá sâu (ví dụ duyệt 1 triệu node); đổi sang vòng lặp. Tăng `-Xmx` không giúp, vì đó là heap.
+- **`OutOfMemoryError`**: thường do giữ object không cần nữa, như cache không giới hạn. Xem câu [Heap còn trống mà vẫn OutOfMemoryError](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread có stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu.
-- **Object có luôn nằm trên heap?** Về ngữ nghĩa là có; nhưng JIT có thể dùng escape analysis thay object không "thoát" khỏi method bằng các biến scalar, không cấp phát.
-- **Bẫy:** "Primitive luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.
+- **Virtual thread để stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu cái.
+- **Đệ quy lúc nào vẫn ổn?** Khi độ sâu nhỏ, như cây cân bằng.
+- **Bẫy:** "Kiểu nguyên thuỷ luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.

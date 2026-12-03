@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**No exception**: an overflowing `int`/`long` **silently wraps around** in two's complement. The classic trap is multiplying two `int`s and only then assigning to a `long`; prevent it by **casting to `long` before multiplying** or with **`Math.multiplyExact`**.
+An integer that goes past its limit **throws nothing**; it **wraps around** to a negative number, like a clock going from 12 back to 1. Prevent it by **casting to `long` before multiplying** or with **`Math.multiplyExact`**.
 
 ```mermaid
 flowchart TD
@@ -32,46 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. `int`/`long` overflow **throws nothing**, it just **wraps**: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.
-2. Assigning to `long` is not enough: **cast an operand before multiplying** `(long) a * b`; where overflow is a business error use **`Math.*Exact`**.
-3. Typical spots: **millisecond durations, money, `(low + high) / 2`, auto-increment IDs**; `Math.abs(Integer.MIN_VALUE)` is still negative, long-lived IDs use `long`/`BIGINT`.
+1. `Integer.MAX_VALUE + 1` gives the smallest negative value.
+2. Write `(long) a * b`, not `(long) (a * b)`.
+3. Money, millisecond times and long-lived IDs use `long`.
 
 ## 1. What does overflow look like?
 
-```java
-int n = 1_000_000;
-long wrong = n * (n + 1) / 2;          // -363189984 (int multiply overflows before assignment)
-long right = (long) n * (n + 1) / 2;   // 500000500000
-Integer.MAX_VALUE + 1;                 // -2147483648
-```
-
-## 2. Why does Java wrap around?
-
-The CPU adds 32-bit binary numbers and **drops the carry bit** that overflows. Java picked these semantics to be fast and consistent on every platform. Unlike C, where signed overflow is undefined behavior.
-
-## 3. How do you prevent it?
+The multiplication runs on `int` and overflows first; assigning to `long` afterwards is still wrong.
 
 ```java
-Math.multiplyExact((long) n, n + 1L);   // throws if it exceeds long
-Math.toIntExact(3_000_000_000L);        // ArithmeticException
-Math.abs(Integer.MIN_VALUE);            // still -2147483648!
+int a = 100_000, b = 100_000;
+long wrong = a * b;          // 1410065408
+long right = (long) a * b;   // 10000000000
+Integer.MAX_VALUE + 1;       // -2147483648
 ```
 
-- **Choose `long`** for money in the smallest unit, counters, IDs.
-- **Cast before multiplying**: `(long) a * b`, not `(long) (a * b)`.
-- **`*Exact`** where overflow is a business error.
-- **Time constants**: use `Duration`/`TimeUnit` instead of multiplying by hand.
+## 2. How do you prevent it?
 
-## 4. Where does production code overflow?
+```java
+Math.multiplyExact(a, b);         // throws ArithmeticException on overflow
+Math.toIntExact(3_000_000_000L);  // throws instead of a wrong number
+```
 
-- **Time**: `days * 24 * 60 * 60 * 1000` in `int` overflows around `days` = 25.
-- **Money**: smallest units (VND, cents) times large quantities.
-- **Binary search**: `(low + high) / 2`.
-- **Negative hashes**: `Math.abs(hash) % n` is still negative for `MIN_VALUE`; use `Math.floorMod`.
-- **Auto-increment `int` IDs** running out at 2.1 billion: long-lived log or event tables should use `BIGINT`/`long` from day one.
+- Use `long` for money (smallest unit), counters, IDs.
+- For time, use `Duration` instead of multiplying `days * 24 * 60 * 60 * 1000` yourself.
+
+## 3. Where does it happen in production?
+
+- Milliseconds in an `int`: overflows at about 25 days.
+- Binary search: `(low + high) / 2`.
+- An `int` auto-increment ID running out at 2.1 billion: log tables should use `BIGINT` from the start.
 
 ## Follow-up questions
 
-- **What about `double` overflow?** It doesn't wrap, it becomes `Infinity`; for exact large numbers use `BigInteger`/`BigDecimal`.
-- **How do you monitor it?** Alert when a sequence passes 70% of its range; tell a real incident like IDs running out of `int` range or a counter going negative.
-- **Trap:** "Assigning the result to a `long` is enough." The arithmetic still runs in `int` if both operands are `int`.
+- **What about `double`?** It becomes `Infinity`; for exact values use `BigInteger`, `BigDecimal`.
+- **What is `Math.abs(Integer.MIN_VALUE)`?** Still negative, there is no matching positive value.
+- **Trap:** "Assigning the result to `long` is enough." The arithmetic still runs on `int` when both operands are `int`.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-try-with-resources **tự gọi `close()`** cho mọi tài nguyên `AutoCloseable` khi khối kết thúc, **dù thành công hay có exception**, theo **thứ tự ngược** lúc mở. Nếu cả thân và `close()` đều ném, lỗi `close()` thành **suppressed**, **không mất lỗi gốc**.
+try-with-resources **tự gọi `close()`** cho tài nguyên khi khối kết thúc, **dù thành công hay có lỗi**. Nếu cả thân khối và `close()` đều lỗi, **lỗi gốc vẫn được giữ**.
 
 ```mermaid
 flowchart TD
@@ -32,47 +32,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tự gọi **`close()`** cho mọi `AutoCloseable` **dù thành công hay ném**, theo **thứ tự ngược** lúc mở.
-2. Thân và `close()` cùng ném: **exception của thân là chính**, lỗi `close()` thành **suppressed** (`getSuppressed()`); `finally` thủ công thì **mất lỗi gốc**.
-3. **`catch`/`finally` chạy sau khi đã đóng**; tài nguyên `null` bị bỏ qua; tự viết thì implement `AutoCloseable`, `close()` nên idempotent.
+1. Đóng theo thứ tự ngược lúc mở.
+2. Lỗi của `close()` nằm trong `getSuppressed()`.
+3. `catch`, `finally` chạy sau khi đã đóng.
 
 ## 1. Viết thế nào?
+
+Giống cửa tự đóng: ra khỏi phòng là cửa tự sập, kể cả khi bạn chạy ra vì có cháy.
 
 ```java
 try (Connection c = dataSource.getConnection();
      PreparedStatement ps = c.prepareStatement(SQL)) {
     ps.setLong(1, id);
-    try (ResultSet rs = ps.executeQuery()) { ... }
-}   // đóng ps rồi mới tới c, kể cả khi executeQuery ném
+    ps.executeQuery();
+}   // đóng ps rồi tới c, kể cả khi executeQuery lỗi
 ```
 
 ## 2. Cách cũ với `finally` sai ở đâu?
 
 ```java
-InputStream in = null;
-try { in = open(); read(in); }
-finally { if (in != null) in.close(); }   // close() ném thì exception của read() bị mất
+try { read(in); }
+finally { in.close(); }  // close() lỗi thì lỗi của read() bị mất
 ```
 
-Exception trong `finally` **thay thế** exception gốc: log chỉ còn "close failed", mất nguyên nhân thật. try-with-resources sửa đúng chỗ này bằng `Throwable.addSuppressed`.
+Log chỉ còn "close failed", mất nguyên nhân thật. try-with-resources giữ lỗi gốc là lỗi chính.
 
-## 3. Chi tiết nào đáng nhớ?
+## 3. Tự viết tài nguyên thì cần gì?
 
-- **Biến tài nguyên ngầm `final`**; từ Java 9 dùng được biến effectively final khai báo trước: `try (conn) { ... }`.
-- **`catch` và `finally`** đi kèm chạy **sau** khi tài nguyên đã đóng.
-- **Tài nguyên `null`** thì bỏ qua, không gọi `close()`.
-- **Tự viết class tài nguyên**: implement `AutoCloseable`, `close()` nên idempotent (gọi nhiều lần vẫn an toàn).
-
-## 4. `Closeable` khác `AutoCloseable`?
-
-| Tiêu chí | `AutoCloseable` | `Closeable` |
-|---|---|---|
-| Quan hệ | interface gốc | interface con, dành cho I/O |
-| `close()` ném | `Exception` | `IOException` |
-| Idempotent | khuyến khích | bắt buộc |
+- Implement `AutoCloseable` và viết `close()`.
+- `close()` nên gọi nhiều lần vẫn an toàn.
+- Biến tài nguyên `null` thì bỏ qua, không gọi `close()`.
 
 ## Câu hỏi nối tiếp
 
-- **HikariCP báo "Connection is not available, request timed out"?** Thường do quên đóng connection trong JDBC thủ công; bật `leakDetectionThreshold` để tìm.
-- **Dùng Spring thì còn cần không?** `JdbcTemplate`/JPA tự quản connection, nhưng stream từ `Files.lines` hay `repository.streamAll()` vẫn phải đóng.
-- **Bẫy:** "GC sẽ tự đóng file/connection." GC không đảm bảo thời điểm; tài nguyên hệ điều hành cạn trước khi GC chạy.
+- **Báo "Connection is not available, request timed out"?** Thường do quên đóng connection; bật `leakDetectionThreshold` của HikariCP để tìm.
+- **Dùng Spring rồi còn cần không?** `JdbcTemplate` tự đóng connection, nhưng stream từ `Files.lines` vẫn phải đóng.
+- **Bẫy:** "GC sẽ tự đóng file, connection." GC chạy lúc nào không biết; tài nguyên cạn trước khi GC tới.

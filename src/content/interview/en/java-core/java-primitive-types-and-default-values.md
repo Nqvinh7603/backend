@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Java has **8 primitive types**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; `String` is **not** a primitive. **Fields and array elements have default values**; **local variables do not**.
+Java has **8 primitive types** (types that store the value directly): `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. **Fields and arrays** get default values, **local variables do not**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,41 @@ flowchart TD
 
 **3 points to say:**
 
-1. **8 primitives**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`; **`String` is a class**.
-2. **Fields and array elements** default to `0`/`false`/`null` (they live on the heap); **local variables** must be definitely assigned before being read.
-3. `int` overflows at about **2.1 billion**, so IDs and millisecond timestamps use **`long`**; an `Integer` field defaults to `null`, and unboxing it throws NPE.
+1. `String` is **not** a primitive, it is a class.
+2. Fields default to `0`, `false`, `null`; locals must be assigned before reading.
+3. IDs and timestamps use **`long`**, because `int` overflows around 2.1 billion.
 
 ## 1. What are the eight primitives?
 
-| Type | Size | Range / note | Default |
-|---|---|---|---|
-| `byte` | 8 bit | -128..127 | `0` |
-| `short` | 16 bit | -32,768..32,767 | `0` |
-| `int` | 32 bit | about ±2.1 billion | `0` |
-| `long` | 64 bit | about ±9.2 × 10^18, suffix `L` | `0L` |
-| `float` | 32 bit | IEEE 754, ~7 digits, suffix `f` | `0.0f` |
-| `double` | 64 bit | IEEE 754, ~15–16 digits | `0.0` |
-| `char` | 16 bit | unsigned UTF-16 unit 0..65,535 | `'\u0000'` |
-| `boolean` | JVM-defined | `true`/`false` | `false` |
+| Type | Size | Note |
+|---|---|---|
+| `byte`, `short` | 8, 16 bits | small numbers |
+| `int` | 32 bits | about ±2.1 billion |
+| `long` | 64 bits | very large numbers, suffix `L` |
+| `float`, `double` | 32, 64 bits | decimals, with rounding error |
+| `char` | 16 bits | one character |
+| `boolean` | JVM decides | `true`/`false` |
 
 ## 2. Where do default values apply?
 
-```java
-int[] a = new int[3];          // [0, 0, 0]
-boolean[] b = new boolean[2];  // [false, false]
-String[] s = new String[2];    // [null, null]
+Only fields and array elements are zeroed by the JVM; reading a local before assigning it is a compile error.
 
-void demo() {
-    int x;
-    System.out.println(x);     // compile error: variable x might not have been initialized
-}
+```java
+int[] a = new int[3];      // [0, 0, 0]
+String[] s = new String[2]; // [null, null]
+int x;
+System.out.println(x);      // compile error: not initialized
 ```
 
-## 3. Why don't local variables have defaults?
+## 3. How do primitives differ from references?
 
-- **Locals**: the compiler enforces "definite assignment" (assigned for sure before being read) to block bugs from garbage values.
-- **Fields and arrays**: they live on the heap, and the JVM always zeroes memory when allocating.
+A primitive is like cash in your wallet (the value itself), a reference is like a note with a home address (it points to an object).
 
-## 4. How do primitives differ from reference types?
-
-| Criterion | Primitive | Reference type |
-|---|---|---|
-| Stores | the value itself | an address of an object on the heap |
-| Has methods | No | Yes |
-| Can be `null` | No | Yes |
-
-Valid variable names start with a letter, `_` or `$`; not with a digit, and not a keyword.
+- A primitive stores **the value**, it can never be `null`.
+- A reference stores **an address** to an object on the heap, it can be `null`.
 
 ## Follow-up questions
 
-- **What is the default of an `Integer count` field?** `null`; unboxing it throws `NullPointerException`.
-- **Is `char` a number?** Yes, `'a' + 1` gives the `int` 98.
-- **Why should IDs be `long`?** `int` overflows around 2.1 billion.
-- **Trap:** "`boolean` takes 1 bit." The size is JVM-defined; a `boolean[]` usually uses 1 byte per element.
+- **What does an `Integer count` field default to?** `null`; using it in arithmetic throws `NullPointerException`.
+- **Is `char` a number?** Yes, `'a' + 1` gives `98`.
+- **Trap:** "`boolean` takes 1 bit." The size is up to the JVM; a `boolean` array usually uses 1 byte per element.

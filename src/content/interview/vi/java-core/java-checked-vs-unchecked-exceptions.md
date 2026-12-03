@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Checked exception** (`IOException`, `SQLException`) **bắt buộc `catch` hoặc khai báo `throws`**; **unchecked** (`RuntimeException` và lớp con) thì không. Exception nghiệp vụ trong backend hiện đại thường **kế thừa `RuntimeException`**.
+**Checked exception** (như `IOException`) **bắt buộc `catch` hoặc khai báo `throws`**, không thì lỗi biên dịch. **Unchecked** (`RuntimeException` và lớp con) thì không bắt buộc.
 
 ```mermaid
 flowchart TD
@@ -32,66 +32,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Checked** bị compiler ép **catch hoặc `throws`**; **unchecked** thì không; **`Error`** (OOM, StackOverflow) là lỗi môi trường, không bắt.
-2. Exception nghiệp vụ **kế thừa `RuntimeException`**, đặt tên theo nghiệp vụ; Spring cũng đổi `SQLException` thành `DataAccessException` unchecked.
-3. Gói lại thì **luôn giữ `cause`**, catch **lớp con trước lớp cha**; dọn tài nguyên bằng **try-with-resources**.
+1. Lỗi nghiệp vụ thường kế thừa `RuntimeException`.
+2. Gói lỗi lại thì luôn giữ lỗi gốc (`cause`).
+3. `Error` như hết bộ nhớ thì không bắt.
 
-## 1. Cây exception trông thế nào?
+## 1. Hai loại khác nhau thế nào?
 
-```
-Throwable
-├── Error                        (OOM, StackOverflow: không catch)
-└── Exception                    (checked)
-    ├── IOException, SQLException...
-    └── RuntimeException         (unchecked)
-        ├── NullPointerException, IllegalArgumentException...
-        └── OrderNotFoundException (của bạn)
-```
+Checked giống biển báo "bắt buộc đội mũ bảo hiểm": compiler ép bạn xử lý. Unchecked giống ổ gà: không ai ép, nhưng gặp thì vẫn ngã.
 
-## 2. Checked và unchecked khác nhau thế nào?
-
-| Tiêu chí | Checked | Unchecked |
+| | Checked | Unchecked |
 |---|---|---|
-| Kế thừa | `Exception` (không qua `RuntimeException`) | `RuntimeException` |
+| Kế thừa | `Exception` | `RuntimeException` |
 | Compiler ép xử lý | Có | Không |
-| Dùng khi | Caller thật sự phục hồi được (thử file khác, retry) | Lỗi lập trình, lỗi nghiệp vụ xử lý tập trung |
 | Ví dụ | `IOException` | `IllegalArgumentException` |
 
-Spring chuyển `SQLException` thành `DataAccessException` unchecked cũng vì lý do này.
+## 2. `throw` và `throws` khác gì?
 
-## 3. `throw` và `throws` khác gì?
+- **`throw`**: lệnh ném lỗi ngay, `throw new IllegalArgumentException("amount < 0")`.
+- **`throws`**: ghi ở chữ ký method, báo trước method có thể ném lỗi gì.
 
-- **`throw`**: lệnh ném một exception cụ thể, `throw new IllegalArgumentException("amount < 0")`.
-- **`throws`**: nằm trong chữ ký method, khai báo method có thể ném checked exception nào.
-
-## 4. Catch và gói exception đúng cách?
+## 3. Gói lỗi đúng cách thế nào?
 
 ```java
 try {
     repository.save(order);
 } catch (SQLException e) {
-    throw new OrderPersistenceException("Cannot save order " + order.id(), e); // giữ cause
+    throw new OrderSaveException("Cannot save " + order.id(), e); // giữ cause
 }
 ```
 
-- **Luôn truyền `cause`** để giữ stack trace gốc.
-- **Catch lớp con trước lớp cha**: `catch (Exception e)` đứng trước `catch (IOException e)` thì compiler báo "already been caught".
-- **Multi-catch** khi cùng cách xử lý: `catch (IOException | SQLException e)`.
-
-## 5. Dọn tài nguyên thế nào cho chắc?
-
-`finally` luôn chạy dù có exception hay `return` (trừ khi JVM dừng hẳn, ví dụ `System.exit`). Với tài nguyên cài `AutoCloseable`, dùng **try-with-resources** thay cho tự đóng trong `finally`:
-
-```java
-try (var reader = Files.newBufferedReader(path)) {
-    return reader.readLine();
-}   // reader.close() tự chạy, kể cả khi readLine() ném lỗi
-```
+Bắt lỗi con trước lỗi cha; dọn tài nguyên bằng try-with-resources.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao lambda khó dùng với checked exception?** `Function` và các interface hàm không khai báo `throws`, phải bọc lại.
-- **Log exception ở đâu?** Chỉ một lần ở tầng xử lý cuối (ví dụ `@RestControllerAdvice`); log rồi ném lại sẽ trùng log.
-- **Đặt tên thế nào?** Theo ý nghĩa nghiệp vụ (`InsufficientBalanceException`), kèm mã lỗi để map ra HTTP status.
-- **Dùng exception để điều khiển luồng được không?** Không: tạo exception tốn kém (chụp stack trace) và khó đọc. Trường hợp "không tìm thấy" bình thường thì trả `Optional`; exception dành cho chuyện bất thường.
-- **Bẫy:** "Bắt `Exception` chung cho an toàn." Nó nuốt cả bug lập trình và che lỗi thật.
+- **Log lỗi ở đâu?** Một lần ở tầng xử lý chung (`@RestControllerAdvice`); log rồi ném lại sẽ trùng log.
+- **Dùng exception để rẽ nhánh bình thường được không?** Không: tạo exception tốn kém; "không tìm thấy" thì trả `Optional`.
+- **Bẫy:** "Bắt `Exception` chung cho chắc." Nó nuốt cả bug và che lỗi thật.

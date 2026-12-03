@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Effectively final** means a variable not declared `final` but **never reassigned** after initialization. A lambda can capture only such variables because it **receives a copy of the value at creation**; **`this` in a lambda is the enclosing class's object**.
+A lambda can only use local variables that are **effectively final**: variables that are **never reassigned** after creation. The reason: the lambda gets a **copy** of the value when it is created.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Effectively final** = not declared `final` but **never reassigned** after initialization.
-2. A lambda **captures a copy** because locals die when the method returns while the lambda may live longer; **fields/statics** aren't restricted but still need synchronization across threads.
-3. **`this` in a lambda is the enclosing class**, in an anonymous class it is that instance itself; to count, use `count()` or an `AtomicInteger`.
+1. `count++` inside a lambda is a compile error.
+2. To count, use `count()` or an `AtomicInteger`.
+3. `this` in a lambda is the enclosing class's object.
 
 ## 1. What does effectively final look like?
 
 ```java
 int count = 0;
-list.forEach(x -> count++);                     // error: count is reassigned
-
+list.forEach(x -> count++);                    // error: count is reassigned
 AtomicInteger counter = new AtomicInteger();
-list.forEach(x -> counter.incrementAndGet());   // OK: the reference stays, the object changes
-long total = list.stream().filter(...).count(); // better: no outside variable needed
+list.forEach(x -> counter.incrementAndGet());  // OK
+long total = list.stream().filter(...).count(); // simplest
 ```
 
 ## 2. Why must a lambda copy the value?
 
-- **Local variables live in the stack frame** and vanish when the method returns.
-- **A lambda can outlive it**: passed to an executor, stored as a callback.
-- Java chose **capture by value and no reassignment** for clear semantics and to avoid data races on locals.
-- **Fields and static variables** aren't restricted because they live on the heap (but changing them from several threads still needs synchronization).
+Like photographing a whiteboard and walking away: you have the photo, you can't edit the original board.
 
-## 3. What does `this` mean inside a lambda?
+- A local variable disappears when the method ends.
+- The lambda may run later, on another thread.
+- So Java only lets it read the copy and forbids reassignment.
 
-```java
-class Service {
-    String name = "svc";
-    void run() {
-        Runnable r1 = () -> System.out.println(this.name);   // "svc": this is Service
-        Runnable r2 = new Runnable() {
-            public void run() { System.out.println(this); }   // the anonymous class instance
-        };
-    }
-}
-```
+## 3. What does `this` mean in a lambda?
 
-| Criterion | Lambda | Anonymous class |
+| | Lambda | Anonymous class |
 |---|---|---|
 | `this` | the enclosing class | the anonymous class itself |
-| New scope | No | Yes |
-| Redeclare an outer variable's name | Not allowed | Allowed (shadowing) |
 
 ## Follow-up questions
 
-- **Is the one-element array trick `int[] c = {0}` OK?** It fools the compiler but isn't thread-safe in a parallel stream; use `reduce`/`count`/`Collectors`.
-- **What's the risk of a lambda using `this`?** It captures the whole enclosing object; putting it in a cache or a long-lived thread can keep that object from being collected.
-- **What about a lambda that captures nothing?** The JVM can reuse a single instance.
-- **Trap:** "Effectively final means the object doesn't change." Only the reference isn't reassigned; the object's contents can still change.
+- **Is the `int[] c = {0}` trick OK?** It fools the compiler but breaks in parallel; use `count()`.
+- **What is the risk of using `this` in a lambda?** It holds the whole enclosing object; stored somewhere long-lived, that object is never collected.
+- **Trap:** "Effectively final means the object can't change." Only the variable isn't reassigned; the object's content can still change.

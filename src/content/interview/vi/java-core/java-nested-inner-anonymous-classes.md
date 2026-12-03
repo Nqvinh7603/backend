@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Static nested class không giữ tham chiếu tới object bên ngoài**; **inner class** gắn với một instance và **giữ ngầm `Outer.this`**; **local class** khai báo trong method, có tên; **anonymous class** không tên. Mặc định chọn **static nested**.
+**Static nested class** không dính tới object bên ngoài; **inner class** gắn với một object và **ngầm giữ `Outer.this`**; **anonymous class** là class không tên viết tại chỗ.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Static nested** không giữ outer, là **lựa chọn mặc định**; Builder là static nested vì phải tạo trước khi outer tồn tại.
-2. **Inner, local, anonymous** (trong ngữ cảnh instance) **giữ ngầm `Outer.this`**; inner sống lâu hơn outer (listener, cache, thread) gây **rò rỉ bộ nhớ**.
-3. Anonymous class một lần nay thường thay bằng **lambda**; khác ở **`this`** (lambda là class bao ngoài) và lambda dùng `invokedynamic`.
+1. Mặc định chọn static nested, như `Builder`.
+2. Inner class sống lâu hơn outer gây rò bộ nhớ.
+3. Callback một lần nay thường viết bằng lambda.
 
 ## 1. Bốn loại trông thế nào?
 
+Static nested như phòng trọ riêng trong toà nhà; inner class như phòng ngủ trong căn hộ, phải có căn hộ mới có phòng.
+
 ```java
-public class Order {
-    private final List<Line> lines = new ArrayList<>();
-
-    static class Builder { /* không cần Order instance */ }
-    class LineView { int count() { return lines.size(); } }   // dùng Order.this.lines
+class Order {
+    static class Builder { }                       // không cần Order
+    class LineView { int count() { return lines.size(); } } // dùng Order.this
 }
-
-Order.Builder b = new Order.Builder();
-Order.LineView v = new Order().new LineView();   // tạo inner class từ bên ngoài
-
-Comparator<String> byLen = new Comparator<>() {   // anonymous class
-    public int compare(String a, String b) { return a.length() - b.length(); }
-};
+new Order.Builder();             // tạo thẳng
+new Order().new LineView();      // phải có Order trước
 ```
 
-## 2. Khác nhau ở đâu, dùng khi nào?
+## 2. Dùng loại nào khi nào?
 
-| Loại | Giữ `Outer.this` | Có tên | Dùng khi |
-|---|---|---|---|
-| Static nested | không | có | Builder, DTO con, helper gắn với outer |
-| Inner | có | có | Iterator duyệt dữ liệu của outer |
-| Local | có (nếu trong method instance) | có | logic nhỏ dùng nhiều lần trong một method |
-| Anonymous | có (nếu trong method instance) | không | callback một lần, nay thường thay bằng lambda |
+| Loại | Giữ `Outer.this` | Dùng khi |
+|---|---|---|
+| Static nested | Không | Builder, class phụ trợ |
+| Inner | Có | cần đọc dữ liệu của outer |
+| Anonymous | Có (trong method thường) | callback một lần |
 
-## 3. Vì sao Builder là static nested?
+## 3. Vì sao `Builder` là static nested?
 
-- Builder phải được tạo **trước khi** object outer tồn tại: `new Order.Builder()...build()`.
-- Không nên giữ tham chiếu thừa tới outer.
-
-## 4. Anonymous class khác lambda ở đâu?
-
-- **Phạm vi**: lambda chỉ dùng cho functional interface; anonymous class có thể có state, nhiều method.
-- **`this`**: anonymous class có `this` riêng; `this` trong lambda là class bao ngoài.
-- **Sinh code**: lambda dùng `invokedynamic`, không có file `.class` riêng.
-- **Giống nhau**: cả hai chỉ capture biến cục bộ effectively final.
+Builder phải tạo được **trước khi** có `Order`: `new Order.Builder()...build()`. Nếu là inner class thì cần `Order` trước, vô lý.
 
 ## Câu hỏi nối tiếp
 
-- **Inner class gây rò rỉ bộ nhớ thế nào?** Nó giữ outer; nếu inner sống lâu hơn (listener, cache, thread) thì outer không được GC.
-- **Java 16 đổi gì?** Inner class được khai báo member static; record lồng nhau luôn ngầm static.
-- **Bẫy:** "Nested class nào cũng giữ tham chiếu tới outer." Chỉ inner (non-static), local và anonymous trong ngữ cảnh instance.
+- **Anonymous class khác lambda ở đâu?** `this` trong lambda là class bao ngoài; anonymous class có `this` riêng và có thể nhiều method.
+- **Rò bộ nhớ xảy ra thế nào?** Listener là inner class đăng ký vào chỗ sống lâu, kéo theo cả outer không được dọn.
+- **Bẫy:** "Class lồng nào cũng giữ outer." Chỉ inner, local và anonymous trong method thường mới giữ.

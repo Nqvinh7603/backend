@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Functional interface** là interface có **đúng một abstract method**, nên một **lambda** hoặc **method reference** đứng thay được cho nó. Lambda chỉ chuyển tham số sang method có sẵn thì dùng method reference; còn lại dùng lambda.
+**Functional interface** là interface có **đúng một method chưa cài** (abstract), nên một **lambda** viết ngắn gọn thay được cho nó.
 
 ```mermaid
 flowchart TD
@@ -31,69 +31,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Functional interface** = đúng **một abstract method** (`default`/`static` thoải mái); `@FunctionalInterface` để compiler chặn method thứ hai.
-2. Năm cái hay gặp: **`Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`**; method reference có bốn loại: static, object cụ thể, object bất kỳ, constructor.
-3. Lambda chỉ capture biến **effectively final**, và **`this`** trong lambda là object bao ngoài (khác anonymous class).
+1. Có thêm method `default`, `static` vẫn được.
+2. Hay gặp: `Function`, `Predicate`, `Consumer`, `Supplier`.
+3. Lambda chỉ gọi lại method có sẵn thì viết `User::getName`.
 
-## 1. Functional interface là gì?
+## 1. Những interface nào hay dùng nhất?
 
-Interface có đúng một abstract method. Được thêm `default` và `static` method thoải mái.
+Lambda giống tờ giấy ghi "việc cần làm" đưa cho người khác chạy sau.
 
-- **`@FunctionalInterface`**: không bắt buộc, nhưng compiler báo lỗi nếu ai thêm abstract method thứ hai.
-- **Bản primitive** như `IntPredicate`, `ToLongFunction`: tránh boxing (đóng gói `int` thành `Integer`).
-
-## 2. Những interface nào hay dùng nhất?
-
-| Interface | Method | Ví dụ |
+| Interface | Nhận vào → trả ra | Ví dụ |
 |---|---|---|
-| `Function<T,R>` | `R apply(T)` | `map(User::getEmail)` |
-| `Predicate<T>` | `boolean test(T)` | `filter(o -> o.isPaid())` |
-| `Consumer<T>` | `void accept(T)` | `forEach(log::info)` |
-| `Supplier<T>` | `T get()` | `orElseGet(User::new)` |
-| `Runnable`, `Callable<V>` | `run()`, `call()` | gửi task vào executor |
+| `Function<T,R>` | T → R | `map(User::getEmail)` |
+| `Predicate<T>` | T → `boolean` | `filter(o -> o.isPaid())` |
+| `Consumer<T>` | T → không gì | `forEach(log::info)` |
+| `Supplier<T>` | không gì → T | `orElseGet(User::new)` |
 
-Thêm: `BiFunction` (hai đầu vào), `UnaryOperator<T>` (T → T), `BinaryOperator<T>` (T, T → T, dùng trong `reduce`).
-
-## 3. Viết lambda thế nào cho đúng cú pháp?
+## 2. Viết lambda thế nào?
 
 ```java
-Runnable r = () -> log.info("hi");               // không tham số: bắt buộc ()
-Function<String, Integer> len = s -> s.length(); // một tham số: () tuỳ chọn
-BinaryOperator<Integer> add = (a, b) -> a + b;   // nhiều tham số: bắt buộc ()
-Function<Integer, Integer> f = x -> {            // nhiều lệnh: cần {} và return
-    int y = x * 2;
-    return y + 1;
-};
+Runnable r = () -> log.info("hi");               // không tham số
+Function<String, Integer> len = s -> s.length(); // một tham số
+BinaryOperator<Integer> add = (a, b) -> a + b;   // hai tham số
+Function<String, Integer> len2 = String::length; // method reference
 ```
 
-Một biểu thức thì tự trả về, không viết `return`. Khai báo kiểu tham số thì phải khai báo cho tất cả (hoặc dùng `var` cho tất cả, Java 11+).
+## 3. Khi nào dùng method reference?
 
-## 4. Có mấy loại method reference?
-
-```java
-Function<String, Integer> parse = Integer::parseInt;   // static method
-Consumer<String> print = System.out::println;          // method của một object cụ thể
-Function<User, String> name = User::getName;           // method của object bất kỳ (tham số đầu)
-Supplier<List<String>> make = ArrayList::new;          // constructor
-```
-
-## 5. Khi nào lambda, khi nào method reference?
-
-- **Method reference**: lambda chỉ chuyển tiếp tham số sang method có sẵn. Ngắn hơn, đọc như mô tả ý đồ.
-- **Lambda**: cần biến đổi tham số, có nhiều hơn một biểu thức, hoặc method reference bị mơ hồ do overload.
+- Lambda chỉ chuyển tham số sang method có sẵn: dùng `Class::method`, ngắn và dễ đọc.
+- Cần biến đổi hay nhiều lệnh: viết lambda.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao biến capture phải effectively final?** Lambda nhận bản sao giá trị; cho sửa sẽ gây nhầm lẫn và race condition giữa các thread.
-- **Lambda ném checked exception được không?** Interface có sẵn không khai báo `throws`, nên phải bọc lại hoặc tự định nghĩa functional interface.
-- **Ghép nhiều hàm thế nào?** `Predicate.and/or/negate`, `Function.andThen/compose`, `Comparator.comparing(...).thenComparing(...)`.
-- **`(a, b) -> a.getAge() - b.getAge()` làm comparator có sao không?** Phép trừ có thể tràn số với giá trị lớn hoặc âm; dùng `Comparator.comparingInt(User::getAge)`.
-- **Bẫy:** "Lambda chỉ là cú pháp rút gọn của anonymous class." Ngữ nghĩa `this` và cơ chế sinh code đều khác.
-
-::::deep[Lambda khác anonymous class ở đâu]
-| Tiêu chí | Lambda | Anonymous class |
-|---|---|---|
-| `this` | object bao ngoài | chính anonymous class |
-| Sinh code | `invokedynamic`, không có file `.class` riêng | file `Outer$1.class` |
-| Biến local capture | phải effectively final | phải effectively final |
-::::
+- **`@FunctionalInterface` để làm gì?** Nhờ compiler báo lỗi nếu ai thêm method abstract thứ hai.
+- **Comparator `(a, b) -> a.getAge() - b.getAge()` có sao không?** Phép trừ có thể tràn số; dùng `Comparator.comparingInt(User::getAge)`.
+- **Bẫy:** "Lambda chỉ là cách viết ngắn của anonymous class." `this` trong lambda là class bao ngoài, cách sinh code cũng khác.

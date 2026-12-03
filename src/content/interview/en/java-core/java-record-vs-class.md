@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **record** (Java 16) is a **carrier of immutable data**: declare the components once and the compiler generates the rest. **Don't use it as a JPA entity**, but it is **a great fit for DTOs and projections**.
+A **record** (since Java 16) is a class only for **carrying data that doesn't change**: declare the fields once and the compiler generates the rest.
 
 ```mermaid
 flowchart TD
@@ -33,52 +33,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. The compiler generates **`private final` fields**, a canonical constructor, accessors `x()` (no `get` prefix) and **`equals`/`hashCode`/`toString`** over all components.
-2. A record is always **`final`** and can't add instance fields; it is only **shallowly immutable**: copy collections with `List.copyOf` in the compact constructor.
-3. **Not a JPA entity** (Hibernate needs a no-arg constructor, proxies, changing state); use it for **DTOs, projections, `@Embeddable`**.
+1. It generates the constructor, getters, `equals`, `hashCode`, `toString`.
+2. Great as a DTO, not as a JPA entity.
+3. Only shallowly immutable: a list inside can still change.
 
 ## 1. What does a record generate?
 
+Like a ready meal: declare `record Money(amount, currency)` and you get everything.
+
 ```java
-public record Money(BigDecimal amount, String currency) {
-    public Money {                               // compact constructor: validation
-        Objects.requireNonNull(amount);
+record Money(BigDecimal amount, String currency) {
+    Money {   // validate as soon as it is created
         if (amount.signum() < 0) throw new IllegalArgumentException("negative");
-        currency = currency.toUpperCase();
     }
-    public Money plus(Money o) { return new Money(amount.add(o.amount), currency); }
 }
+new Money(BigDecimal.TEN, "VND").amount(); // getter is amount(), no get prefix
 ```
 
-- **A `private final` field** per component.
-- **A full constructor** (the canonical constructor).
-- **Accessors** `amount()`, without a `get` prefix.
-- **`equals`, `hashCode`, `toString`** based on every component.
+## 2. How does a record differ from a normal class?
 
-## 2. How does a record differ from a regular class?
-
-| Criterion | Record | Regular class |
+| | Record | Normal class |
 |---|---|---|
-| Extend another class | No (already extends `java.lang.Record`) | Yes |
-| `final` | Always | Optional |
-| Extra instance fields | No | Yes |
-| Interfaces, methods, static fields | Yes | Yes |
+| Extends another class | No | Yes |
+| Extra fields | No | Yes |
+| Implements interfaces | Yes | Yes |
 
-## 3. Why not a JPA entity?
+## 3. Why not use it as a JPA entity?
 
-- **Proxies and constructors**: Hibernate needs a no-arg constructor and creates proxy subclasses for lazy loading; a record is `final` with no no-arg constructor.
-- **Lifecycle**: entities change state (dirty checking, `@Version`, ids generated after persist); records are immutable.
-- **`equals`/`hashCode`**: all-field equality doesn't suit entities (use the id or a business key).
-
-## 4. Where do records fit in the persistence layer?
-
-- **DTO projections**: `select new com.acme.OrderSummary(o.id, o.total) from Order o`, or Spring Data projections.
-- **`@Embeddable`**: Hibernate 6.2+ supports embeddable records; value objects like `Money`.
-- **Others**: JDBC results (`JdbcClient`, `RowMapper`), request/response DTOs, Kafka messages, map/cache keys.
+- Hibernate needs a no-arg constructor and creates subclasses (proxies); a record is `final`.
+- An entity changes state all the time, a record does not.
 
 ## Follow-up questions
 
-- **Is a record fully immutable?** No, a `List` component can still change; use `List.copyOf` in the compact constructor.
-- **Record vs Lombok `@Value`?** A record is a language feature that supports record patterns in `switch`; Lombok is more flexible (builders, inheritance).
-- **Can Jackson read records?** Jackson 2.12+ deserializes them directly through the canonical constructor.
-- **Trap:** "A record is just shorthand." It is a semantic contract: state = the components, which enables deconstruction in pattern matching.
+- **How do you make a list inside a record unchangeable?** Use `List.copyOf` in the constructor.
+- **Can Jackson read records?** Yes, since Jackson 2.12.
+- **Trap:** "A record is just shorter syntax." It also lets you take data apart in pattern matching (`switch`).

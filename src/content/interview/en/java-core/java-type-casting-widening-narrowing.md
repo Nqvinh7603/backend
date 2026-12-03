@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Implicit casting** (widening) goes from a narrower to a wider type and the compiler does it; **explicit casting** (narrowing) needs `(int) x` and **can lose data**. `s = s + 1` fails because **`short` is promoted to `int`**, while **`s += 1` carries a hidden `(short)` cast**.
+Converting from a smaller to a bigger type (**widening**) is automatic; bigger to smaller (**narrowing**) needs a cast `(int) x` and **can lose data**.
 
 ```mermaid
 flowchart TD
@@ -33,52 +33,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Widening** (narrow → wide) is automatic; **narrowing** needs a cast and **can lose data**: `(byte) 130` → `-126`, `(int) 3.99` → `3`.
-2. In expressions **`byte`/`short`/`char` are promoted to `int`**, so `s = s + 1` fails; the compound assignment **`s += 1` has a hidden cast**.
-3. `int * int` is still `int` and **overflows before being assigned to `long`**; widening to `float`/`double` can still **lose precision** (above 2^24, 2^53).
+1. `(byte) 130` gives `-126`, `(int) 3.99` gives `3`.
+2. `short + 1` becomes `int`, so `s = s + 1` fails.
+3. `s += 1` casts implicitly, so it compiles.
 
-## 1. Why does `s = s + 1` fail but `s += 1` compile?
+## 1. Why does `s = s + 1` fail but `s += 1` work?
+
+In arithmetic, `byte`, `short` and `char` are always promoted to `int`, like pouring a small cup into a big jug that won't pour back by itself.
 
 ```java
 short s = 1;
-s = s + 1;     // error: possible lossy conversion from int to short
-s += 1;        // OK, same as s = (short)(s + 1)
-
-char c = 'a';
-int code = c + 1;   // 98 (char promoted to int)
-c += 1;             // 'b'
+s = s + 1;   // error: int is not assigned back to short
+s += 1;      // OK, like s = (short)(s + 1)
 ```
 
-## 2. What are the promotion rules in expressions?
+## 2. How does narrowing lose data?
 
-**Binary numeric promotion**, checked in order:
-1. If either side is `double` → both become `double`.
-2. Otherwise, if either is `float` → `float`.
-3. Otherwise, if either is `long` → `long`.
-4. Otherwise → `int`.
-
-That's why `int * int` stays `int` and can overflow before being assigned to a `long`.
-
-## 3. How does narrowing lose data?
+The value is cut, not rounded, and nothing warns you.
 
 ```java
-byte b = (byte) 130;         // -126 (keeps only the low 8 bits)
-int i = (int) 3.99;          // 3 (drops the fraction, no rounding)
-long l = (long) 1e20;        // Long.MAX_VALUE (large double is clamped)
-float f = 16_777_217;        // 1.6777216E7 (widening, yet precision is lost)
+byte b = (byte) 130;   // -126 (keeps only the low 8 bits)
+int i = (int) 3.99;    // 3 (fraction dropped)
+long r = 100_000 * 100_000; // still overflows: int multiply before assign
 ```
 
-## 4. How many kinds of data loss are there?
+## 3. How do you convert safely?
 
-| Loss | When | Example |
-|---|---|---|
-| Magnitude | narrowing integers: high bits cut, sign may flip | `(byte) 130` → `-126` |
-| Fraction | floating point → integer | `(int) 3.99` → `3` |
-| Precision | `int`/`long` → `float`/`double`, even though it's widening | values > 2^24 (float), > 2^53 (double) |
+- Round properly: `Math.round(x)`, not `(int) x`.
+- Fail when out of range: `Math.toIntExact(longValue)`.
+- Multiply large numbers: cast first, `(long) a * b`.
 
 ## Follow-up questions
 
-- **How do you narrow safely?** `Math.toIntExact(longValue)` throws `ArithmeticException` instead of silently being wrong.
-- **How do you round properly?** `Math.round`, not an `(int)` cast.
-- **Is sending a `long` ID in JSON to JavaScript a problem?** It loses precision beyond 2^53; serialize it as a string.
-- **Trap:** "Compound assignment is just shorthand." It adds a hidden cast, so it can hide overflow.
+- **Does `int` to `double` lose anything?** Not for `int`; a very large `long` to `double` can lose precision.
+- **What is `char` plus a number?** An `int`: `'a' + 1` is `98`.
+- **Trap:** "`+=` is just shorthand." It hides a cast, so it can hide an overflow.

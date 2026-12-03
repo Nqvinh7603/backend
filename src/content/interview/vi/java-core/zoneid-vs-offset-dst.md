@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Offset** (`+07:00`) chỉ là độ lệch so với UTC **tại một thời điểm**; **`ZoneId`** (`Europe/Paris`) là **một vùng có bộ luật**, gồm cả DST. **`plusDays(1)` giữ giờ trên đồng hồ**, còn **cộng `Duration.ofHours(24)` là 24 giờ vật lý**; qua ngày chuyển DST hai kết quả lệch một giờ.
+**Offset** (`+07:00`) chỉ là độ lệch so với UTC **tại một lúc**. **`ZoneId`** (`Europe/Paris`) là **một vùng có luật**, gồm cả đổi giờ mùa hè (DST).
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Offset** là **con số tại một thời điểm**; **`ZoneId`** là **bộ luật** có DST: lịch tương lai lưu **`LocalDateTime` + `ZoneId`**, sự kiện đã xảy ra lưu `Instant`.
-2. **`Period`/`plusDays`** theo lịch, giữ giờ đồng hồ; **`Duration`** theo giờ vật lý (timeout, TTL): ngày chuyển DST có **23 hoặc 25 giờ**.
-3. Giờ **gap** bị đẩy về sau, **overlap** mặc định chọn offset sớm hơn; luật tz đổi được nên **tzdata** của JDK, OS, DB phải cập nhật.
+1. `plusDays(1)` giữ nguyên giờ trên đồng hồ.
+2. Cộng `Duration` 24 giờ là 24 giờ thật.
+3. Ngày đổi giờ mùa hè chỉ có 23 hoặc 25 giờ.
 
 ## 1. Offset khác ZoneId thế nào?
 
-| Tiêu chí | Offset `+01:00` | ZoneId `Europe/Paris` |
+Offset giống ghi "đi trước London 1 tiếng"; ZoneId giống ghi "theo giờ Paris", tự biết lúc nào Paris đổi giờ.
+
+| | Offset `+01:00` | ZoneId `Europe/Paris` |
 |---|---|---|
-| Là gì | một con số cố định | vùng có luật lịch sử + tương lai |
-| Biết DST | Không | Có |
-| Cùng một giá trị quanh năm | Có | Không (`+01:00` mùa đông, `+02:00` mùa hè) |
-| Dùng cho | timestamp đã xảy ra | lịch tương lai, họp lặp lại, nhắc việc |
+| Biết đổi giờ mùa hè | Không | Có |
+| Dùng cho | thời điểm đã xảy ra | lịch họp, nhắc việc tương lai |
 
 ## 2. Vì sao `plusDays(1)` khác cộng 24 giờ?
 
 ```java
-ZoneId paris = ZoneId.of("Europe/Paris");
-ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, paris);   // trước ngày đổi giờ
-t.plusDays(1);                  // 2024-03-31T09:00+02:00 (giữ 09:00)
-t.plus(Duration.ofHours(24));   // 2024-03-31T10:00+02:00 (ngày đó chỉ có 23 giờ)
+ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, ZoneId.of("Europe/Paris"));
+t.plusDays(1);                 // 31/03 09:00 (giữ giờ đồng hồ)
+t.plus(Duration.ofHours(24));  // 31/03 10:00 (ngày đó chỉ 23 giờ)
 ```
 
-- **`Period`** (ngày, tháng, năm): theo lịch. Nhắc lịch hằng ngày dùng `Period`.
-- **`Duration`** (giây, nano): theo thời gian vật lý. Timeout, TTL dùng `Duration`.
+- Nhắc lịch hằng ngày dùng `plusDays` (theo lịch).
+- Timeout, hết hạn token dùng `Duration` (theo giờ thật).
 
-## 3. Giờ không tồn tại hoặc lặp lại thì sao?
+## 3. Lưu lịch tương lai thế nào?
 
-- **Gap** (giờ bị nhảy qua, ví dụ 02:30 ngày đổi sang giờ hè): bị đẩy về sau.
-- **Overlap** (giờ lặp hai lần khi đổi về giờ đông): mặc định chọn offset sớm hơn; có `withLaterOffsetAtOverlap()`.
-
-## 4. Luật timezone thay đổi thì sao?
-
-Chính phủ có thể đổi luật (bỏ DST, đổi offset) với thông báo ngắn. Luật nằm trong **dữ liệu tzdb đóng gói theo JDK**:
-- JVM cũ tính sai cho tới khi cập nhật JDK hoặc chạy `TZUpdater`; OS và database (PostgreSQL có tzdata riêng) cũng phải cập nhật.
-- **Sự kiện đã xảy ra** lưu bằng `Instant`: không ảnh hưởng.
-- **Lịch tương lai** lưu `LocalDateTime` + `ZoneId`: tự đúng sau khi cập nhật; lưu bằng UTC đã tính sẵn thì sai giờ địa phương.
+- Lưu `LocalDateTime` + `ZoneId`, không đổi sẵn ra UTC.
+- Chính phủ có thể đổi luật giờ; cập nhật JDK, hệ điều hành, database là tự đúng.
 
 ## Câu hỏi nối tiếp
 
-- **Việt Nam không có DST thì dùng offset cố định được không?** Việt Nam từng đổi offset trong lịch sử; đừng giả định offset cố định cho mọi zone.
-- **Dùng `EST`, `CST` được không?** Không, tên viết tắt mơ hồ, nhiều nghĩa; dùng `America/New_York`.
-- **Bẫy:** "Một ngày luôn có 24 giờ." Ngày chuyển DST có 23 hoặc 25 giờ.
+- **Việt Nam không đổi giờ mùa hè, dùng offset cố định được không?** Việt Nam từng đổi offset trong lịch sử; đừng giả định cố định cho mọi vùng.
+- **Dùng `EST`, `CST` được không?** Không, viết tắt mơ hồ; dùng `America/New_York`.
+- **Bẫy:** "Một ngày luôn có 24 giờ." Ngày đổi giờ mùa hè có 23 hoặc 25 giờ.

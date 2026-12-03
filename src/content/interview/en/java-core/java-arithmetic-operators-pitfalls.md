@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Dividing two integers gives an integer**, truncated toward zero; **the sign of `%` follows the dividend**; `a++` returns the value **before** the increment, `++a` the value **after**; `&&` **short-circuits**, `&` always evaluates both sides.
+**Dividing two integers gives an integer** (the fraction is cut). **`%` takes the sign of the dividend**. `a++` returns the **old** value, `++a` the **new** one.
 
 | Expression | Result | Why |
 |---|---|---|
@@ -31,65 +31,42 @@ quiz:
 
 **3 points to say:**
 
-1. **Integer division truncates toward 0**; for a real result one side must be floating point (`7 / 2.0`). Integer division by 0 throws `ArithmeticException`.
-2. **`%` is a remainder and can be negative**; for buckets and shards use **`Math.floorMod`**.
-3. **`&&`/`||` short-circuit**, `&`/`|` evaluate both sides; `a++` returns the old value, `++a` the new one.
+1. `7 / 2` is `3`; for `3.5` write `7 / 2.0`.
+2. `-7 % 2` is `-1`; for a non-negative result use `Math.floorMod`.
+3. `&&` stops early, `&` always evaluates both sides.
 
 ## 1. Where does integer division bite?
 
-```java
-7 / 2;               // 3
--7 / 2;              // -3 (truncated toward zero)
-7 / 2.0;             // 3.5
-(double) 7 / 2;      // 3.5
-(double) (7 / 2);    // 3.0 (integer division first, cast after)
-```
-
-- **Integer division by 0**: throws `ArithmeticException`.
-- **Floating-point division by 0**: `1.0 / 0` gives `Infinity`, no exception.
-
-## 2. Is `%` the mathematical mod?
-
-No. In Java it is the **remainder**, which can be negative.
+The fraction is dropped, like sharing sweets you can't break.
 
 ```java
-7 % -2;                  // 1
--7 % 2;                  // -1
-Math.floorMod(-7, 2);    // 1 (never negative when the divisor is positive)
+7 / 2;             // 3
+(double) 7 / 2;    // 3.5
+(double) (7 / 2);  // 3.0 (integer division first, cast after)
+5 / 0;             // ArithmeticException
+1.0 / 0;           // Infinity
 ```
 
-For buckets, shards or circular indexes use `Math.floorMod`: `hash % n` with a negative hash gives a negative index.
+## 2. Is `%` always positive?
 
-## 3. How do `a++` and `++a` differ?
+No. In Java it is a remainder and can be negative, so bucket or shard indexes can go negative.
 
 ```java
-int a = 5;
-int x = a++;   // x = 5, a = 6
-int y = ++a;   // y = 7, a = 7
-a = a++;       // a stays 7 (the old value overwrites the incremented one)
+-7 % 2;                // -1
+Math.floorMod(-7, 2);  // 1
 ```
 
-Production code avoids `a++` buried in complex expressions: hard to read, easy to get wrong.
+## 3. How do `&&` and `&` differ?
 
-## 4. `&&` vs `&`, and bitwise operators?
+`&&` stops when the left side is false, `&` still runs the right side.
 
 ```java
-obj != null && obj.isActive();   // safe thanks to short-circuiting
-obj != null &  obj.isActive();   // NullPointerException when obj is null
+obj != null && obj.isActive(); // safe
+obj != null &  obj.isActive(); // NPE when obj is null
 ```
-
-| Operator | Example | Result |
-|---|---|---|
-| `&` `\|` `^` | `5 & 3`, `5 \| 3`, `5 ^ 3` | `1`, `7`, `6` |
-| `<<` `>>` | `5 << 2`, `5 >> 2` | `20`, `1` |
-| `~` | `~5` | `-6` (in two's complement, `~x == -x - 1`) |
-| `>>>` | shift right filling zeros | common when processing hashes |
-
-`>>` keeps the sign bit, `>>>` fills zeros from the left.
 
 ## Follow-up questions
 
-- **What's wrong with `(a + b) / 2`?** It can overflow; use `a + (b - a) / 2` or `(a + b) >>> 1`.
-- **Where are bit operators used in practice?** Permission flags; `HashMap` uses `(n - 1) & hash` instead of `%` because `n` is a power of 2.
-- **Why is `~5` equal to `-6`?** All 32 bits flip, so the sign bit becomes 1.
-- **Trap:** "`%` is the mathematical mod." It is a remainder and can be negative.
+- **What is wrong with `(a + b) / 2`?** It can overflow; use `a + (b - a) / 2`.
+- **What does `a = a++` give?** `a` is unchanged, the old value is written back.
+- **Trap:** "`%` is mathematical modulo." It is a remainder and can be negative.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Enum cho **tập giá trị cố định được compiler kiểm tra**. Enum **có constructor nhưng luôn `private`**, mỗi hằng có đúng một instance nên so bằng `==`. Parse input thì **chuẩn hoá chuỗi** trước, vì `valueOf` phân biệt hoa thường.
+Enum là **tập giá trị cố định** (như trạng thái đơn hàng) được compiler kiểm tra. Mỗi hằng chỉ có **một object duy nhất**, nên so bằng `==`.
 
 ```mermaid
 flowchart TD
@@ -31,52 +31,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Enum là **tập giá trị cố định được compiler kiểm tra**: không truyền nhầm chuỗi, `switch` báo thiếu hằng, có `EnumMap`/`EnumSet`.
-2. Constructor **luôn `private`**, mỗi hằng **đúng một instance** nên so bằng `==`; enum cũng là cách viết singleton an toàn nhất.
-3. Parse: **chuẩn hoá với `Locale.ROOT`** hoặc map theo `code`, input sai trả **400**; lưu DB bằng tên hoặc code, **không lưu `ordinal()`**.
+1. `valueOf` phân biệt hoa thường, sai thì ném lỗi.
+2. Input sai trả 400, không để thành 500.
+3. Lưu database bằng tên hoặc mã, không lưu `ordinal()`.
 
 ## 1. Enum hơn hằng `String` ở đâu?
 
-- **Kiểm tra kiểu**: method nhận `OrderStatus` thì không truyền nhầm chuỗi được.
-- **`switch` đủ trường hợp**: compiler báo khi thiếu hằng (với switch expression).
-- **Mang dữ liệu và hành vi**: mỗi hằng có field, method riêng.
-- **`EnumMap`/`EnumSet`**: dùng mảng/bitmask bên trong, nhanh và gọn hơn `HashMap`/`HashSet`.
+Giống chọn trong danh sách thả xuống thay vì gõ tay: không thể gõ sai.
+
+- Method nhận `OrderStatus` thì không truyền nhầm chuỗi được.
+- `switch` báo khi thiếu trường hợp.
+- Mỗi hằng mang được dữ liệu và method riêng.
 
 ## 2. Enum có constructor không?
 
-Có, nhưng **ngầm `private`**. JVM tạo mỗi hằng đúng một lần khi nạp class.
+Có, nhưng luôn `private`: Java tự tạo mỗi hằng đúng một lần.
 
 ```java
-public enum OrderStatus {
-    PENDING("P"), PAID("D"), CANCELLED("C");
-
+enum OrderStatus {
+    PENDING("P"), PAID("D");
     private final String code;
-    OrderStatus(String code) { this.code = code; }   // ngầm private
-    public String code() { return code; }
+    OrderStatus(String code) { this.code = code; }
 }
 ```
 
-Enum là class `final` kế thừa `java.lang.Enum`; các hằng là field `public static final`. Reflection và deserialization cũng bị chặn tạo thêm instance, nên enum là cách viết **singleton** an toàn nhất.
-
-## 3. Parse enum từ input thế nào?
+## 3. Đọc enum từ input thế nào?
 
 ```java
-OrderStatus.valueOf("paid");                                  // IllegalArgumentException
-OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT));   // chuẩn hoá trước
-
-private static final Map<String, OrderStatus> BY_CODE =
-    Arrays.stream(values()).collect(Collectors.toMap(OrderStatus::code, s -> s));
-public static Optional<OrderStatus> fromCode(String c) { return Optional.ofNullable(BY_CODE.get(c)); }
+OrderStatus.valueOf("paid");   // IllegalArgumentException
+OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // chuẩn hoá trước
 ```
 
-Input người dùng sai thì trả **400 kèm danh sách giá trị hợp lệ**, đừng để `IllegalArgumentException` thành 500.
-
-## 4. Lưu enum vào DB thế nào?
-
-Đừng lưu `ordinal()`; lưu tên hằng (`EnumType.STRING`) hoặc một `code` ổn định qua `AttributeConverter`. So sánh các cách và cách trả enum qua API ở câu [Lưu enum xuống DB và trả qua API](/interview/jpa-hibernate/enum-persistence-db-api/).
+Lưu enum xuống database và trả qua API: xem câu [Lưu enum xuống DB và trả qua API](/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Câu hỏi nối tiếp
 
-- **Enum implement interface được không?** Được; mỗi hằng còn có thể override method abstract riêng (constant-specific body), hợp cho strategy nhỏ.
-- **Vì sao `Locale.ROOT` trong `toUpperCase`?** Tránh bẫy locale Thổ Nhĩ Kỳ (`i` → `İ`).
-- **Bẫy:** "Lưu `ordinal()` cho gọn." Thêm một hằng vào giữa là dữ liệu cũ sai nghĩa.
+- **Vì sao dùng `Locale.ROOT`?** Máy cài tiếng Thổ Nhĩ Kỳ đổi `i` thành `İ`, làm `valueOf` sai.
+- **Enum có làm singleton được không?** Được, đó là cách viết singleton an toàn nhất.
+- **Bẫy:** "Lưu `ordinal()` cho gọn." Thêm một hằng vào giữa là dữ liệu cũ đổi nghĩa.

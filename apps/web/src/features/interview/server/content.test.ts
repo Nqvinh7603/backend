@@ -25,6 +25,17 @@ function read(locale: string): Entry[] {
 
 const vi = read("vi");
 const en = read("en");
+// Chủ đề đã viết lại theo chuẩn "cô đọng cho người mất gốc" (README "Cách viết đáp án", 03/12/2026). Thêm dần khi viết lại.
+const CONCISE_TOPICS = new Set(["java-core"]);
+const wordCount = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+// Bỏ khối code / mermaid: chữ người đọc phải đọc, như count-words.mjs (cột visible). Thẻ chốt bỏ thêm bảng (hình của thẻ).
+const stripCode = (markdown: string) => markdown.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm, "");
+const stripFigures = (markdown: string) =>
+  stripCode(markdown)
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("|"))
+    .join("\n");
+
 const posts = new Set(fs.readdirSync(POSTS).map((file) => file.replace(/\.mdx?$/, "")));
 
 describe("interview knowledge base content", () => {
@@ -169,6 +180,30 @@ describe("interview knowledge base content", () => {
         if (quiz.why.length > 320) problems.push(`${locale}/${id}: why over 320 chars`);
       }
       if (pair[0][1] && pair[1][1] && pair[0][1].answer !== pair[1][1].answer) problems.push(`${id}: vi and en mark different correct options`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  // Chuẩn "cô đọng cho người mất gốc" (README, 03/12/2026): chủ đề nào đã viết lại thì vào CONCISE_TOPICS và phải giữ giới hạn.
+  it("Given the topics rewritten for beginners, Then each question stays short: small key card, 2–4 sections, 2–3 follow-ups and a trap, no deep blocks", () => {
+    const limits = { vi: { card: 60, visible: 300, trap: "**Bẫy:**" }, en: { card: 70, visible: 330, trap: "**Trap:**" } } as const;
+    const problems: string[] = [];
+    for (const [locale, entries] of [["vi", vi], ["en", en]] as const) {
+      const limit = limits[locale];
+      for (const entry of entries.filter((item) => CONCISE_TOPICS.has(item.topic))) {
+        const id = `${locale}/${entry.topic}/${entry.slug}`;
+        const { short, tips } = splitSections(entry.content);
+        const card = wordCount(stripFigures(short));
+        const visible = wordCount(stripCode(entry.content));
+        const sections = (entry.content.match(/^## \d+\. /gm) ?? []).length;
+        const bullets = tips.split("\n").filter((line) => line.startsWith("- "));
+        const traps = bullets.filter((line) => line.startsWith(`- ${limit.trap}`)).length;
+        if (card > limit.card) problems.push(`${id}: key card ${card} words > ${limit.card}`);
+        if (visible > limit.visible) problems.push(`${id}: ${visible} visible words > ${limit.visible}`);
+        if (sections < 2 || sections > 4) problems.push(`${id}: ${sections} numbered sections, want 2–4`);
+        if (/^:{4,}deep\b/m.test(entry.content)) problems.push(`${id}: ::::deep is not used in concise topics`);
+        if (traps !== 1 || bullets.length - traps < 2 || bullets.length - traps > 3) problems.push(`${id}: want 2–3 follow-ups and one trap, got ${bullets.length - traps} + ${traps}`);
+      }
     }
     expect(problems).toEqual([]);
   });

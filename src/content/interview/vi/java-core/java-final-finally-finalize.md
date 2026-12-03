@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba thứ chỉ giống tên: **`final`** là từ khoá khoá gán lại / override / kế thừa, **`finally`** là khối dọn dẹp sau `try`, **`finalize()`** là method cũ GC gọi, **deprecated từ Java 9, for removal từ Java 18**.
+Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** là khối dọn dẹp luôn chạy sau `try`, **`finalize()`** là method cũ đã **bị loại bỏ**.
 
 | | Là gì | Phải nhớ |
 |---|---|---|
@@ -30,55 +30,40 @@ Ba thứ chỉ giống tên: **`final`** là từ khoá khoá gán lại / overr
 
 **3 ý phải nói:**
 
-1. **`final`** chỉ khoá **tham chiếu**: `final List` vẫn `add` được; muốn chặn sửa dùng `List.copyOf`.
-2. **`finally`** chạy cả khi `try` có `return`; **đừng `return`/`throw` trong `finally`** vì nó ghi đè giá trị và nuốt exception gốc.
-3. **`finalize`** bị loại vì không biết lúc nào chạy và làm chậm GC; thay bằng **try-with-resources** hoặc **`Cleaner`**.
+1. `final List` vẫn thêm phần tử được.
+2. `finally` chạy cả khi `try` có `return`.
+3. Đừng `return` trong `finally`: nó nuốt lỗi gốc.
 
 ## 1. `final` khoá cái gì?
 
-| Đặt ở | Ý nghĩa |
-|---|---|
-| Biến | Không gán lại được |
-| Method | Lớp con không override được |
-| Class | Không kế thừa được (`String`) |
+`final` khoá **cái nhãn**, không khoá **đồ trong hộp**: không dán nhãn sang hộp khác được, nhưng vẫn bỏ đồ vào hộp được.
 
 ```java
-private final List<String> items = new ArrayList<>();
-items.add("a");               // OK: object bên dưới vẫn sửa được
-items = new ArrayList<>();    // lỗi biên dịch: không gán lại tham chiếu
+final List<String> items = new ArrayList<>();
+items.add("a");              // OK
+items = new ArrayList<>();   // lỗi biên dịch
 ```
 
-`final` chỉ khoá **tham chiếu**, không làm object bất biến. Muốn chặn sửa thì dùng `List.copyOf(...)` hoặc `Collections.unmodifiableList`.
+Đặt ở method thì lớp con không override được; đặt ở class thì không kế thừa được (như `String`).
 
 ## 2. `finally` có luôn chạy không?
 
-Chạy sau `try` bình thường, sau `catch`, kể cả khi `try` có `return`, `break`, `continue`.
-
-**Không chạy** khi:
-- `System.exit()`;
-- JVM bị kill (`kill -9`, OOM killer của container) hoặc mất điện;
-- thread treo vô hạn trong `try`.
-
-## 3. `return` trong `finally` có sao không?
+Chạy sau `try` và `catch`, kể cả khi có `return`. Chỉ không chạy khi gọi `System.exit()` hoặc JVM bị tắt đột ngột.
 
 ```java
-static int f() {
+int f() {
     try { return 1; }
-    finally { return 2; }   // trả 2, và nuốt luôn exception nếu có
+    finally { return 2; }  // trả 2, và nuốt luôn exception nếu có
 }
 ```
 
-Đừng `return` hay `throw` trong `finally`: nó ghi đè giá trị trả về và **nuốt exception gốc**.
+## 3. Dùng gì thay `finalize`?
 
-## 4. Dùng gì thay `finalize`?
-
-- **try-with-resources** với `AutoCloseable`: dọn tài nguyên đúng lúc, xác định.
-- **`java.lang.ref.Cleaner`**: lưới an toàn khi người dùng quên `close()`.
-
-`finalize` bị loại vì không đảm bảo thời điểm chạy, làm chậm GC (object phải qua hàng đợi finalizer) và có thể "hồi sinh" object.
+- **try-with-resources**: tự đóng tài nguyên đúng lúc.
+- `finalize` bị loại vì không biết lúc nào chạy và làm chậm GC.
 
 ## Câu hỏi nối tiếp
 
-- **Biến `final` trong method có ích gì?** Rõ ý đồ; lambda và anonymous class chỉ capture được biến (effectively) final.
-- **`static final` khác `final`?** Là hằng của class; nếu là compile-time constant thì được inline vào class gọi.
-- **Bẫy:** "`final List` là list bất biến." Chỉ tham chiếu bị khoá, nội dung vẫn đổi được.
+- **`static final` khác `final` thế nào?** Là hằng số của cả class, dùng chung một giá trị.
+- **Muốn list không sửa được thì làm sao?** Dùng `List.copyOf(...)`.
+- **Bẫy:** "`final List` là list bất biến." Chỉ biến bị khoá, nội dung vẫn đổi được.

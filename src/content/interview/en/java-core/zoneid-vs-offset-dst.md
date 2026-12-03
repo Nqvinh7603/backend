@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **offset** (`+07:00`) is just the difference from UTC **at one moment**; a **`ZoneId`** (`Europe/Paris`) is **a region with a set of rules**, DST included. **`plusDays(1)` keeps the wall-clock time**, while **adding `Duration.ofHours(24)` adds 24 physical hours**; across a DST change the results differ by one hour.
+An **offset** (`+07:00`) is just the difference from UTC **at one moment**. A **`ZoneId`** (`Europe/Paris`) is **a region with rules**, including daylight saving time (DST).
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. An **offset** is **a number at one moment**; a **`ZoneId`** is **a rulebook** with DST: store future schedules as **`LocalDateTime` + `ZoneId`**, past events as `Instant`.
-2. **`Period`/`plusDays`** follow the calendar and keep wall-clock time; **`Duration`** is physical time (timeouts, TTL): a DST-change day has **23 or 25 hours**.
-3. A **gap** time is pushed later, an **overlap** picks the earlier offset by default; tz rules change, so **tzdata** in the JDK, OS and DB must be updated.
+1. `plusDays(1)` keeps the wall-clock time.
+2. Adding a 24-hour `Duration` is 24 real hours.
+3. A DST change day has only 23 or 25 hours.
 
-## 1. How does an offset differ from a ZoneId?
+## 1. How is an offset different from a ZoneId?
 
-| Criterion | Offset `+01:00` | ZoneId `Europe/Paris` |
+An offset is like writing "one hour ahead of London"; a ZoneId is like writing "Paris time", which knows when Paris changes its clocks.
+
+| | Offset `+01:00` | ZoneId `Europe/Paris` |
 |---|---|---|
-| What it is | a fixed number | a region with historical + future rules |
-| Knows DST | No | Yes |
-| Same value all year | Yes | No (`+01:00` in winter, `+02:00` in summer) |
-| Use for | timestamps that already happened | future schedules, recurring meetings, reminders |
+| Knows daylight saving | No | Yes |
+| Used for | moments that already happened | future meetings, reminders |
 
-## 2. Why does `plusDays(1)` differ from adding 24 hours?
+## 2. Why is `plusDays(1)` different from adding 24 hours?
 
 ```java
-ZoneId paris = ZoneId.of("Europe/Paris");
-ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, paris);   // before the switch
-t.plusDays(1);                  // 2024-03-31T09:00+02:00 (keeps 09:00)
-t.plus(Duration.ofHours(24));   // 2024-03-31T10:00+02:00 (that day has only 23 hours)
+ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, ZoneId.of("Europe/Paris"));
+t.plusDays(1);                 // 31/03 09:00 (keeps the clock time)
+t.plus(Duration.ofHours(24));  // 31/03 10:00 (that day has only 23 hours)
 ```
 
-- **`Period`** (days, months, years): calendar-based. Daily reminders use `Period`.
-- **`Duration`** (seconds, nanos): physical time. Timeouts and TTLs use `Duration`.
+- Daily reminders use `plusDays` (calendar).
+- Timeouts and token expiry use `Duration` (real time).
 
-## 3. What about times that don't exist or repeat?
+## 3. How do you store future schedules?
 
-- **Gap** (skipped time, e.g. 02:30 on the spring-forward day): shifted later.
-- **Overlap** (an hour that happens twice in autumn): the earlier offset by default; `withLaterOffsetAtOverlap()` picks the other.
-
-## 4. What if timezone rules change?
-
-Governments can change rules (drop DST, change offsets) at short notice. The rules live in **tzdb data bundled with the JDK**:
-- An old JVM computes wrong times until you update the JDK or run `TZUpdater`; the OS and database (PostgreSQL has its own tzdata) need updating too.
-- **Past events** stored as `Instant`: unaffected.
-- **Future schedules** stored as `LocalDateTime` + `ZoneId`: correct again after the update; stored as precomputed UTC, they end up at the wrong local time.
+- Store `LocalDateTime` + `ZoneId`, don't convert to UTC in advance.
+- Governments can change time rules; once the JDK, OS and database are updated, it is correct again.
 
 ## Follow-up questions
 
-- **Vietnam has no DST, so can you use a fixed offset?** Vietnam has changed its offset in the past; never assume a fixed offset for every zone.
+- **Vietnam has no DST; can you use a fixed offset?** Vietnam changed its offset in the past; don't assume fixed offsets for every region.
 - **Can you use `EST`, `CST`?** No, abbreviations are ambiguous; use `America/New_York`.
-- **Trap:** "A day always has 24 hours." DST transition days have 23 or 25.
+- **Trap:** "A day always has 24 hours." A DST change day has 23 or 25 hours.

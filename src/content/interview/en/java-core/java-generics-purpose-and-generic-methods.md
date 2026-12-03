@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Generics **parameterize types** so the compiler checks them: no manual casts, and `ClassCastException` moves from runtime to **compile time**. A **generic class** declares the type at class level (`Box<T>`); a **generic method** declares its own, and the compiler infers `T` on every call.
+Generics let you **write the type in angle brackets** (`List<String>`) so the compiler checks it: no manual casts, and mistakes show up **early** instead of at runtime.
 
 ```mermaid
 flowchart TD
@@ -31,61 +31,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Generics give **compile-time type safety**, remove manual casts and let code work for many types; the bytecode is nearly identical, so it is not faster.
-2. The type is **object state** → generic class (`Repository<T, ID>`); it matters for **one call** only → generic method (`List.of`).
-3. Type parameters accept **reference types only** (no `int`); `var` + `<>` becomes `ArrayList<Object>`, so spell the type out.
+1. The goal is type safety, not speed.
+2. A generic class ties the type to an object; a generic method to one call.
+3. Only reference types: `List<Integer>`, not `List<int>`.
 
 ## 1. What was it like before generics?
 
-Before Java 5, `List` held `Object`. You had to cast on the way out, and wrong types only showed up at runtime.
+Like an unlabelled box: you can put anything in and only find out it's wrong when you take it out.
 
 ```java
 List raw = new ArrayList();
 raw.add(42);
-String s = (String) raw.get(0);   // ClassCastException at runtime
-
+String s = (String) raw.get(0); // ClassCastException at runtime
 List<String> names = new ArrayList<>();
-names.add(42);                    // compile error, blocked immediately
+names.add(42);                  // compile error right away
 ```
 
-## 2. How do generic classes and generic methods differ?
+## 2. How do a generic class and a generic method differ?
 
 ```java
-class Box<T> {                                       // generic class: T tied to the instance
-    private T value;
-    T get() { return value; }
-}
-static <T extends Comparable<T>> T max(T a, T b) {   // generic method
+class Box<T> { T value; }                         // type tied to the object
+static <T extends Comparable<T>> T max(T a, T b) { // type tied to the call
     return a.compareTo(b) >= 0 ? a : b;
 }
 ```
 
-| Criterion | Generic class | Generic method |
-|---|---|---|
-| The type is | object state (fields, used by many methods) | relevant to one call only |
-| Example | `Repository<T, ID>` | `Collections.sort`, `List.of` |
-| Usable from static methods? | The class's `T` is not | Yes, it declares its own `<T>` |
+Common examples: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
 
-## 3. What's the trap with diamond `<>` and `var`?
+## 3. What is the trap with `var` and `<>`?
 
-```java
-Box<String> b = new Box<>();      // inferred from the left-hand side
-var list = new ArrayList<>();     // becomes ArrayList<Object>
-var ok = new ArrayList<String>(); // spell it out with var
-```
-
-The diamond can only infer when there is a **target type**.
-
-## 4. What about primitives and arrays?
-
-- Type parameters accept **reference types only**: `T` can't be `int`.
-- `<T> void print(T[] arr)` won't take an `int[]`; use `Integer[]` or a separate overload.
-- Public APIs should take `List<T>` / `Collection<? extends T>` rather than arrays: arrays are covariant and not type-safe.
+`var list = new ArrayList<>()` becomes `ArrayList<Object>`; with `var`, write `new ArrayList<String>()` explicitly.
 
 ## Follow-up questions
 
-- **Do generics exist at runtime?** Objects don't keep their type argument (type erasure), but declarations in the class file do; reflection and Jackson's `TypeReference` read them from there.
-- **What are bounded types for?** `<T extends Number>` lets you call the bound's methods, such as `doubleValue()`.
-- **Where do you meet generics in real projects?** `JpaRepository<User, Long>`, an `ApiResponse<T>` wrapping response data, `Page<T>`, `Optional<T>`, `ResponseEntity<T>`.
-- **How are type parameters named?** By convention a single capital: `T` (type), `E` (element), `K`/`V` (key/value), `R` (result), plus `U`, `S` when you need more.
-- **Trap:** "Generics make code run faster." The bytecode is almost identical, plus compiler-inserted casts; the benefit is type safety.
+- **What is `<T extends Number>` for?** It bounds the type so you can call `Number` methods like `doubleValue()`.
+- **How are `T`, `E`, `K`, `V` named?** `T` is a type, `E` an element, `K`/`V` key and value.
+- **Trap:** "Generics make code faster." The bytecode is almost identical; the benefit is catching errors early.
