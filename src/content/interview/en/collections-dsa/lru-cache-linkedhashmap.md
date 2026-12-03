@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Quickest: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`** returning `size() > capacity`. Built by hand, it pairs a **`HashMap<K, Node>`** with a **doubly linked list**; for multi-threaded production use **Caffeine**.
+An **LRU cache** evicts the **least recently used** entry when full. Quickest way: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`**.
 
 ```mermaid
 flowchart TD
@@ -33,49 +33,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`LinkedHashMap(accessOrder = true)`** + **`removeEldestEntry`** = LRU in a few lines, `get`/`put` **O(1)**.
-2. By hand: **`HashMap`** (O(1) lookup) + **doubly linked list** (O(1) move/remove).
-3. Access order **changes structure even on reads**, so it is not thread-safe; in production use **Caffeine**, across instances use **Redis**.
+1. `get`/`put` are both O(1).
+2. Hand-written: `HashMap` + a doubly linked list.
+3. Multithreaded production use: Caffeine.
 
 ## 1. How do you build it with `LinkedHashMap`?
 
+Like a pile of shirts: the one you just wore goes on top; when the shelf is full, the bottom one, worn longest ago, goes out.
+
 ```java
-class LruCache<K, V> extends LinkedHashMap<K, V> {
-    private final int capacity;
-    LruCache(int capacity) {
-        super(16, 0.75f, true);            // accessOrder = true
-        this.capacity = capacity;
-    }
-    @Override
-    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-        return size() > capacity;
-    }
+class Lru<K, V> extends LinkedHashMap<K, V> {
+    private final int cap;
+    Lru(int cap) { super(16, 0.75f, true); this.cap = cap; }   // true = access order
+    protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > cap; }
 }
 ```
 
-- **`accessOrder = true`**: each `get`/`put` moves the entry to the end; the head is the oldest entry.
-- **`removeEldestEntry`**: after every `put`, the map asks this method whether to drop the head.
+## 2. What does a hand-written one need?
 
-## 2. What does a hand-written version contain?
-
-- **`map: HashMap<K, Node>`**; the list uses sentinel `head`/`tail` nodes to avoid null checks.
-- **`get`**: look up the map → unlink the node → relink it at the front.
-- **`put`**: if present, update and move it; otherwise add at the front, and when over capacity remove the node at `tail.prev` and delete it from the map.
+- **`HashMap<K, Node>`**: find a node by key in O(1).
+- **Doubly linked list**: move the used node to the front, remove the last node, both O(1).
+- When full, remove the last node and its key from the map.
 
 ## 3. Why not use it directly across threads?
 
-- An access-ordered `LinkedHashMap` **changes its structure even on `get`**, so even concurrent reads corrupt it.
-- Wrapping it in `Collections.synchronizedMap` works, but one lock for every operation becomes a bottleneck.
-
-## 4. What should production use?
-
-| Option | When |
-|---|---|
-| **Caffeine** | in-process cache: Window TinyLFU (better hit rate than plain LRU with hot keys and scans), records accesses in a ring buffer and applies them asynchronously so there's almost no contention, with TTL, weight-based limits, refresh, metrics |
-| **Redis** (`maxmemory-policy allkeys-lru`) | several instances need one shared cache, at the cost of a network hop |
+With access order, **even `get` changes the structure** (moves a node), so concurrent reads corrupt it. In production use Caffeine (thread-safe, time-based expiry); shared across servers, use Redis.
 
 ## Follow-up questions
 
-- **LRU vs LFU?** LRU suffers from "scans" (one bulk read evicts all hot data); LFU keeps frequently used items but adapts slowly.
-- **What to bound besides entry count?** **Memory** (a weight per entry), and always measure the hit rate.
-- **Trap:** "Only `put` changes the order." With access order, `get` moves the entry too; that's why it isn't safe for concurrent reads.
+- **LRU vs LFU?** LRU evicts the least recently used; LFU evicts the least frequently used.
+- **Does `initialCapacity` cap the size?** No, it is just the starting size; the map keeps growing.
+- **Trap:** "Wrapping it in `synchronizedMap` is enough." Correct but every operation shares one lock, very slow under load.

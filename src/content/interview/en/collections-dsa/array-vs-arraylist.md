@@ -20,69 +20,52 @@ quiz:
 
 ## Short answer
 
-An **array** has a **fixed size** and can hold **primitives**; **`ArrayList`** is a **growable array** wrapped in a class, with handy methods but it **holds only objects**, so numbers get **boxed**.
+An **array** has a **fixed size** and can hold `int`. An **`ArrayList`** **grows by itself** but **holds objects only**, so numbers get **boxed** (wrapped into `Integer`).
 
 ```mermaid
 flowchart TD
   Q["Need to store a sequence"] --> P{"Many primitive<br/>numbers?"}
   P -->|"Yes"| A["int[] / long[]"]
-  P -->|"No"| F{"Fixed size<br/>or API needs array?"}
+  P -->|"No"| F{"Fixed size<br/>or API wants an array?"}
   F -->|"Yes"| B["Plain array"]
   F -->|"No"| L["ArrayList"]
 ```
 
 **3 points to say:**
 
-1. **Array**: **fixed** size, can hold **primitives**, fast and compact in memory.
-2. **`ArrayList`**: grows **~1.5×**, rich methods, holds only objects, so numbers are **boxed** (`int` → `Integer`).
-3. Default to **`ArrayList`**; use an **array** for large numeric data, a known size, or when an API requires it.
+1. Array: fixed size, compact in memory.
+2. `ArrayList`: grows by itself, numbers get boxed.
+3. Default to `ArrayList`; for lots of numbers use an array.
 
-## 1. Where do they differ?
+## 1. How do they differ?
+
+An array is an egg box with exactly 10 slots: when full, you buy a new box. An `ArrayList` is a bag that stretches as you add things.
 
 | Criterion | Array | `ArrayList` |
 |---|---|---|
-| Size | fixed at creation | grows ~1.5× |
-| Primitives | yes (`int[]`) | no, needs `Integer` |
+| Size | fixed at creation | grows ~1.5x |
+| Primitives | yes (`int[]`) | no, must be `Integer` |
 | Length | `arr.length` | `list.size()` |
-| Helper methods | none, use the `Arrays` class | `add`, `remove`, `contains`… |
-| Type checking | at runtime (`ArrayStoreException`) | at compile time (generics) |
+| Methods | use the `Arrays` class | `add`, `remove`, `contains` |
 
-## 2. What does fixed size mean?
+## 2. How costly is boxing?
+
+- `int[]` with 1 million numbers: about **4 MB**, numbers side by side.
+- `ArrayList<Integer>` with 1 million numbers: each number is its own `Integer` object on the heap, usually **4–5x** the memory.
+- `ArrayList<int>` does not compile: generics do not accept primitives.
+
+## 3. What does fixed size mean?
 
 ```java
 int[] arr = new int[3];
-arr[3] = 1;               // ArrayIndexOutOfBoundsException
-arr = Arrays.copyOf(arr, 6);   // to grow: create a new array and copy
-
+arr[3] = 1;                    // ArrayIndexOutOfBoundsException
+arr = Arrays.copyOf(arr, 6);   // need more: make a new array and copy
 List<Integer> list = new ArrayList<>();
-list.add(1); list.add(2); // grows on its own, no size needed up front
-```
-
-## 3. How expensive is boxing?
-
-- An `int[]` of 1 million elements: **~4 MB**, numbers stored contiguously.
-- An `ArrayList<Integer>` of 1 million: an array of references **plus** 1 million `Integer` objects (~16 bytes each), usually **4–5× the memory** and many cache misses.
-- Every `add`/`get` boxes/unboxes; a `null` in the list throws `NullPointerException` on unboxing.
-
-## 4. How does type checking differ?
-
-Arrays are **covariant**: a `String[]` can be assigned to `Object[]`, and the error shows up only at runtime. Generics are **invariant**, so the compiler stops it up front.
-
-```java
-Object[] objs = new String[1];
-objs[0] = 42;                       // ArrayStoreException at runtime
-List<Object> list = new ArrayList<String>();   // compile error
+list.add(1);                   // grows, no size needed up front
 ```
 
 ## Follow-up questions
 
-- **How do you convert between them?** `List.of(arr)` / `Arrays.asList(arr)` for object arrays, `list.toArray(new User[0])` the other way. For `int[]`, `Arrays.stream(arr).boxed().toList()`.
-- **What does `Arrays.asList(intArray)` return?** A one-element `List<int[]>`, not a list of numbers: a classic trap.
-- **Want a list of numbers without boxing?** Libraries such as Eclipse Collections or fastutil offer `IntArrayList`; the JDK has none yet.
-- **Trap:** "Arrays have no type checking." They do, but at runtime; generics catch errors earlier.
-
-::::deep[Inside ArrayList, and multi-dimensional arrays]
-- `ArrayList` keeps an `Object[] elementData` and a `size`; `new ArrayList<>()` shares an empty array, the first `add` allocates 10 slots, then it grows by `old + (old >> 1)`.
-- `trimToSize()` drops spare capacity after loading; `ensureCapacity(n)` pre-allocates to avoid repeated copies.
-- A 2D array is **an array of arrays**: each row is its own object and rows can differ in length (jagged); iterating by row beats iterating by column because each row's data is contiguous.
-::::
+- **Array to list?** `Arrays.asList(arr)` for object arrays; for `int[]` use `Arrays.stream(arr).boxed().toList()`.
+- **The list holds `null` and you unbox it?** You get a `NullPointerException`.
+- **Trap:** "`Arrays.asList(intArray)` gives a list of numbers." It gives a `List<int[]>` with a single element.

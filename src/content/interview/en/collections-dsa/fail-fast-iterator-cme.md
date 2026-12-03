@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **fail-fast** iterator records **`modCount`** when created; if the collection is **structurally modified outside that iterator**, the next `next()` sees the mismatch and throws **`ConcurrentModificationException`**. The most common case is **single-threaded**: removing inside a for-each.
+A **fail-fast** iterator remembers **how many times the collection was modified** (`modCount`) when created. If the collection is changed **not through that iterator**, `next()` throws **`ConcurrentModificationException`**, even with **just one thread**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. **CME** = the collection **changes structure outside the iterator** in use; most often a removal inside a **for-each**, in a single thread.
-2. Remove correctly with **`removeIf`** or **`Iterator.remove()`**; to iterate while other threads write, use **`ConcurrentHashMap`/`CopyOnWriteArrayList`**.
-3. Fail-fast is only best-effort **bug detection**, **not synchronization**.
+1. Removing inside for-each is the most common cause.
+2. Use `removeIf` or `iterator.remove()`.
+3. Fail-fast does not protect multithreading.
 
-## 1. How do you remove elements while iterating?
+## 1. How do you remove while iterating?
+
+Like counting a queue while someone slips out: the counter notices the number changed and stops.
 
 ```java
-list.removeIf(o -> o.isCancelled());          // simplest, O(n)
-
-Iterator<Order> it = list.iterator();
-while (it.hasNext()) if (it.next().isCancelled()) it.remove();
-
-map.entrySet().removeIf(e -> e.getValue() == 0);
+for (String s : list) if (s.isEmpty()) list.remove(s);   // CME
+list.removeIf(String::isEmpty);                          // correct
+Iterator<String> it = list.iterator();
+while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // correct
 ```
 
-## 2. Why doesn't removing the second-to-last element throw?
+## 2. Fail-fast vs fail-safe?
 
-- For-each calls `hasNext()` before `next()`.
-- `ArrayList.hasNext()` only checks `cursor != size`.
-- After removing the second-to-last element, the cursor is the old `size - 1` and size dropped by one, so `cursor == size`.
-- The loop stops **before** `next()` gets to check `modCount`.
-
-Result: no exception, but **the last element is skipped**. A silent bug.
-
-## 3. Fail-fast vs fail-safe?
-
-| Criterion | Fail-fast | Weakly consistent / snapshot |
+| Kind | Example | When modified during iteration |
 |---|---|---|
-| Examples | `ArrayList`, `HashMap`, `TreeMap` | `ConcurrentHashMap`, `CopyOnWriteArrayList` |
-| Modified while iterating | throws CME (best effort) | doesn't throw |
-| Sees new changes | not applicable | CHM: may see them; COW: no (snapshot) |
-| Cost | cheap | COW copies the whole array on every write |
+| Fail-fast | `ArrayList`, `HashMap` | throws CME |
+| Fail-safe | `CopyOnWriteArrayList`, `ConcurrentHashMap` | iterates a snapshot or current data, no throw |
 
-## 4. Does fail-fast protect against concurrency?
+## 3. Does fail-fast protect multithreading?
 
-No. Fail-fast is only a **best-effort** bug detector. Several threads modifying at once may **throw nothing while data is still corrupted**. The fix is a concurrent collection or a lock, not catching CME.
+No. CME is a best-effort check, not a guarantee. Many threads writing need a thread-safe collection.
 
 ## Follow-up questions
 
-- **Does `entry.setValue` while iterating a `HashMap` throw CME?** No, the structure doesn't change.
-- **Does iterating a `CopyOnWriteArrayList` see newly added elements?** No, the iterator walks the snapshot taken at creation.
-- **Trap:** "CME only happens with multiple threads." Most cases are one thread modifying a collection while iterating it.
+- **Why does removing the second-to-last element not fail?** `hasNext()` returns `false` at once, so the loop ends before `next()` checks.
+- **Does `synchronizedList` fix this?** No, this is not a multithreading bug.
+- **Trap:** "CME only happens with many threads." One thread removing in a for-each causes it too.

@@ -31,52 +31,33 @@ The four methods differ in two ways: **whether they write to the map** and **whe
 
 **3 points to say:**
 
-1. **`getOrDefault`** only reads; **`putIfAbsent`** writes an **already created** value, so its argument is always evaluated.
-2. **`computeIfAbsent`** calls the function **only when the key is missing**: ideal for multimaps and caches.
-3. **`merge`** combines with the old value for counting and summing; on `ConcurrentHashMap` these methods are **atomic**.
+1. `getOrDefault` only reads, never writes.
+2. `computeIfAbsent` creates the value only when the key is missing.
+3. `merge` combines with the old value, great for counting.
 
-## 1. How is each method used?
+## 1. How is each one used?
+
+Like a roll-call sheet: `getOrDefault` only looks; `putIfAbsent` writes the name even though you prepared the paper anyway; `computeIfAbsent` fetches paper only when the name is missing; `merge` adds to the existing number.
 
 ```java
-Map<String, Integer> count = new HashMap<>();
-for (String w : words) count.merge(w, 1, Integer::sum);       // word frequency
-
-Map<String, List<Order>> byCustomer = new HashMap<>();
-for (Order o : orders)
-    byCustomer.computeIfAbsent(o.customerId(), k -> new ArrayList<>()).add(o);
-
-int n = count.getOrDefault("java", 0);                         // read only
-cache.putIfAbsent(key, expensive());   // expensive() ALWAYS runs, even if the key exists
+map.getOrDefault("a", 0);                                // read, no write
+map.computeIfAbsent(dept, k -> new ArrayList<>()).add(e); // one-line multimap
+counts.merge(word, 1, Integer::sum);                     // count occurrences
 ```
 
-## 2. How do they differ?
+## 2. How does `putIfAbsent` differ from `computeIfAbsent`?
 
-| Method | Writes the map? | Value created when | Returns |
-|---|---|---|---|
-| `getOrDefault` | no | never | value or default |
-| `putIfAbsent` | if absent | before the call | old value or `null` |
-| `computeIfAbsent` | if absent | only when absent | current value |
-| `merge` | always | merge function if present | new value |
+- `putIfAbsent(k, new ArrayList<>())`: the argument is evaluated **before the call**, so the list is always created even if the key exists.
+- `computeIfAbsent(k, x -> new ArrayList<>())`: calls the function **only when the key is missing** and returns the current value.
 
 ## 3. Which details are easy to get wrong?
 
-- **A function returning `null`**: in `computeIfAbsent` it adds **no** entry; in `merge`/`compute` it **removes** the entry.
-- **`null` values in a `HashMap`**: `putIfAbsent` and `computeIfAbsent` treat them as absent, but `getOrDefault` still returns `null` because the key exists.
-- **Don't modify the same map** inside the function: `HashMap` throws `ConcurrentModificationException`, `ConcurrentHashMap` may throw `IllegalStateException` or deadlock.
-
-## 4. What about `ConcurrentHashMap`?
-
-- These methods are **atomic**, replacing the racy "check-then-act" pattern:
-
-```java
-if (!map.containsKey(k)) map.put(k, v);   // race: two threads both see it missing
-map.putIfAbsent(k, v);                    // atomic
-```
-
-- The `computeIfAbsent` function runs **while holding the bucket lock**: keep it short, no DB/HTTP calls.
+- A `compute`/`merge` function returning `null` **removes** the entry.
+- Don't modify the same map inside the function you pass.
+- On `ConcurrentHashMap` these methods are atomic, so keep the function short.
 
 ## Follow-up questions
 
-- **Real examples?** Grouping orders by customer, counting requests per IP, a local cache with `computeIfAbsent`.
-- **Why not call the DB inside CHM's `computeIfAbsent`?** The bucket lock is held for the whole call, so other threads on that bucket wait.
-- **Trap:** "`putIfAbsent(k, create())` is lazy like `computeIfAbsent`." The argument is always evaluated first, so `create()` always runs.
+- **Does `getOrDefault` add the key?** No, the map is unchanged.
+- **Counting words with streams?** `groupingBy(w -> w, counting())` works too, but `merge` suits counting as you go.
+- **Trap:** "`putIfAbsent` only creates the object when the key is missing." The argument is always evaluated first, so the object is always created.

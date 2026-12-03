@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **external merge sort hai pha**: sort từng khối vừa RAM rồi ghi ra đĩa thành **run**, sau đó **k-way merge** các run bằng **min-heap**. Dữ liệu chỉ đọc/ghi khoảng **hai lần**; nút thắt là **I/O đĩa**.
+**External merge sort**: sort từng khối vừa RAM, ghi ra đĩa thành **run** (đoạn đã sắp), rồi **gộp các run bằng min-heap**.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Pha 1**: đọc khối vừa RAM (chừa chỗ cho JVM và buffer), sort, ghi thành **run** đã sắp.
-2. **Pha 2**: **k-way merge** bằng **min-heap** kích thước k, mỗi run một buffer đọc tuần tự.
-3. Đọc/ghi ~**2 lần**, **I/O là nút thắt**; ưu tiên công cụ có sẵn (`sort`, Spark, DB) trước khi tự viết.
+1. Pha 1: chia khối, sort, ghi thành run.
+2. Pha 2: min-heap k phần tử gộp k run.
+3. Dữ liệu chỉ đọc/ghi khoảng hai lần.
 
-## 1. Làm rõ đề trước?
+## 1. Vì sao không sort thẳng trong RAM?
 
-- Định dạng bản ghi, khoá sort.
-- Có bản ghi trùng không, có cần sort ổn định không.
-- Chạy một lần hay định kỳ.
+Giống xếp 100 thùng sách trong căn phòng chỉ chứa 8 thùng: xếp từng nhóm 8 thùng cho gọn, cất ra kho, rồi lấy dần cuốn nhỏ nhất ở đầu mỗi nhóm.
 
-## 2. Tính toán ra sao?
+- File 100 GB, RAM 8 GB: sort từng khối ~4 GB, được ~25 run.
+- Mỗi run giữ một buffer đọc tuần tự nhỏ.
 
-- **Số run**: 100 GB / 5 GB mỗi run ≈ 20 run.
-- **Merge**: 20 đường một lần là đủ; buffer ~100 MB mỗi run, tổng ~2 GB.
-- **Quá nhiều run** (hàng nghìn) thì buffer mỗi run nhỏ, đọc ngẫu nhiên nhiều: merge nhiều tầng.
-- **I/O**: ~2 lần đọc + 2 lần ghi 100 GB. SSD 500 MB/s mất khoảng 15 phút; HDD chậm hơn nhiều, nên đọc/ghi tuần tự theo khối lớn.
+## 2. Gộp các run thế nào?
+
+Min-heap chứa phần tử đầu của mỗi run; lấy nhỏ nhất ra ghi, rồi nạp phần tử kế tiếp của run đó. Mỗi bước O(log k).
+
+```java
+var heap = new PriorityQueue<Head>(Comparator.comparing(Head::value));
+runs.forEach(r -> heap.add(r.next()));
+while (!heap.isEmpty()) { Head h = heap.poll(); out.write(h.value()); if (h.run().hasNext()) heap.add(h.run().next()); }
+```
 
 ## 3. Tối ưu thêm thế nào?
 
-- **Replacement selection** ở pha 1: dùng heap để tạo run dài trung bình gấp đôi RAM, giảm số run.
-- **Nén run tạm** (LZ4) khi CPU dư và đĩa chậm.
-- **Bản ghi lớn**: chỉ sort cặp (khoá, offset), hoặc khoá cố định độ dài.
-- **Song song hoá pha 1** trên nhiều core; tránh hàng triệu object nhỏ trong Java (dùng `ByteBuffer`, mảng nguyên thuỷ) để GC không làm chậm.
-- **File đích ở đĩa khác** file nguồn để tránh tranh chấp.
-
-## 4. Có cần tự viết không?
-
-Thường là không.
-- **`sort` của GNU coreutils** đã làm external sort: `sort -S 6G -T /tmp --parallel=8`.
-- **Dữ liệu định kỳ**: đưa vào Spark/BigQuery, hoặc nạp vào DB rồi `ORDER BY`/tạo index.
-- **Chỉ cần top K hoặc đếm theo khoá**: không cần sort toàn bộ; heap kích thước K hoặc hash aggregate là đủ.
+- Đọc/ghi theo khối lớn (vài MB) để đĩa đọc tuần tự.
+- Nén run tạm nếu CPU dư mà đĩa chậm.
+- Nhiều run quá thì gộp nhiều lượt.
 
 ## Câu hỏi nối tiếp
 
-- **Database làm gì khi sort vượt bộ nhớ?** PostgreSQL vượt `work_mem` thì ghi temp file và merge; compaction trong LSM-tree cũng là merge các run đã sắp.
-- **Merge k run có chi phí bao nhiêu?** Mỗi phần tử một lần lấy ra/đưa vào heap: O(N log k).
-- **Bẫy:** "Tăng heap hoặc mmap file rồi sort như thường." Truy cập ngẫu nhiên 100 GB qua page cache gây thrashing, chậm hơn external sort nhiều lần.
+- **Có cần tự viết không?** Thường không: `sort` của Linux, Spark hoặc database đã làm sẵn.
+- **Vì sao không nạp hết run vào `ArrayList`?** Không đủ RAM, đó chính là lý do phải sort ngoài.
+- **Bẫy:** "Nút thắt là CPU so sánh." Thường là I/O đĩa, nên tối ưu số lần đọc/ghi.

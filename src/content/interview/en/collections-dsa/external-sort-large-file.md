@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Use a **two-phase external merge sort**: sort RAM-sized chunks and write them to disk as **runs**, then **k-way merge** the runs with a **min-heap**. Data is read/written only about **twice**; the bottleneck is **disk I/O**.
+Use **external merge sort**: sort chunks that fit in RAM and write them to disk as **runs** (sorted pieces), then **merge the runs with a min-heap**. The bottleneck is **disk I/O**.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Phase 1**: read a RAM-sized chunk (leave room for the JVM and buffers), sort it, write it as a sorted **run**.
-2. **Phase 2**: **k-way merge** with a **min-heap** of size k, one sequential read buffer per run.
-3. Data is read/written ~**twice**, **I/O is the bottleneck**; prefer existing tools (`sort`, Spark, a DB) before writing your own.
+1. Phase 1: split into chunks, sort, write as runs.
+2. Phase 2: a k-element min-heap merges k runs.
+3. Data is read and written only about twice.
 
-## 1. What do you clarify first?
+## 1. Why not sort in RAM directly?
 
-- Record format and sort key.
-- Duplicates? Does the sort need to be stable?
-- One-off or recurring?
+Like sorting 100 boxes of books in a room that fits 8: tidy each group of 8, store it away, then keep taking the smallest book from the front of each group.
 
-## 2. How do the numbers work out?
+- 100 GB file, 8 GB RAM: sort ~4 GB chunks, giving ~25 runs.
+- Each run keeps a small sequential read buffer.
 
-- **Runs**: 100 GB / 5 GB per run ≈ 20 runs.
-- **Merge**: one 20-way pass is enough; ~100 MB buffer per run, ~2 GB total.
-- **Too many runs** (thousands) make per-run buffers tiny and reads random: merge in several levels.
-- **I/O**: ~2 reads + 2 writes of 100 GB. At 500 MB/s SSD that's about 15 minutes; HDDs are much slower, so read/write sequentially in large blocks.
+## 2. How do you merge the runs?
 
-## 3. What else can you optimize?
+A min-heap holds the first element of each run; take the smallest out, write it, then load the next element of that run. Each step is O(log k).
 
-- **Replacement selection** in phase 1: a heap produces runs averaging twice the RAM size, fewer runs.
-- **Compress temporary runs** (LZ4) when CPU is spare and the disk is slow.
-- **Large records**: sort only (key, offset) pairs, or fixed-length keys.
-- **Parallelize phase 1** across cores; avoid millions of small Java objects (use `ByteBuffer`, primitive arrays) so the GC doesn't slow things down.
-- **Target file on a different disk** from the source to avoid contention.
+```java
+var heap = new PriorityQueue<Head>(Comparator.comparing(Head::value));
+runs.forEach(r -> heap.add(r.next()));
+while (!heap.isEmpty()) { Head h = heap.poll(); out.write(h.value()); if (h.run().hasNext()) heap.add(h.run().next()); }
+```
 
-## 4. Do you need to write it yourself?
+## 3. How do you optimize further?
 
-Usually not.
-- **GNU coreutils `sort`** already does external sorting: `sort -S 6G -T /tmp --parallel=8`.
-- **Recurring data**: use Spark/BigQuery, or load into a DB and `ORDER BY`/build an index.
-- **Only top K or counts per key**: no full sort needed; a size-K heap or a hash aggregate is enough.
+- Read and write in big blocks (a few MB) so the disk reads sequentially.
+- Compress temp runs if CPU is spare and the disk is slow.
+- Too many runs: merge in several passes.
 
 ## Follow-up questions
 
-- **What does a database do when a sort exceeds memory?** PostgreSQL beyond `work_mem` writes temp files and merges them; LSM-tree compaction is also merging sorted runs.
-- **What does merging k runs cost?** Each element is popped/pushed on the heap once: O(N log k).
-- **Trap:** "Raise the heap or mmap the file and sort normally." Random access over 100 GB through the page cache thrashes, many times slower than an external sort.
+- **Do you write it yourself?** Usually not: Linux `sort`, Spark or a database already do it.
+- **Why not load all runs into an `ArrayList`?** Not enough RAM, which is exactly why you sort externally.
+- **Trap:** "The bottleneck is CPU comparisons." It is usually disk I/O, so optimize the number of reads and writes.

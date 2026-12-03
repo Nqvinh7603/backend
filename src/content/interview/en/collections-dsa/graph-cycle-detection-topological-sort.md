@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Use **three-state DFS**: an edge to a vertex **still on the stack** means a cycle; or **Kahn's algorithm**: keep taking vertices with **in-degree 0**, and any vertex left over means a cycle. Both are O(V + E) and also produce a **topological order**.
+**Kahn's algorithm**: keep taking vertices **with nothing left that must come first** (in-degree 0); leftover vertices mean **a cycle**. Or **three-colour DFS**. Both are O(V + E) and give a **topological order**.
 
 ```mermaid
 flowchart TD
@@ -34,44 +34,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Three-color DFS** (unvisited / on stack / done): a **back edge** to a vertex on the stack is a cycle.
-2. **Kahn**: keep taking **in-degree 0** vertices; leftovers mean a cycle; both are **O(V + E)** and yield a **topological order**.
-3. Kahn also shows which steps **can run in parallel**: vertices that reach in-degree 0 together don't depend on each other.
+1. Topological order: each task after what it needs.
+2. Kahn leaving vertices behind means a cycle.
+3. DFS reaching a vertex still on the stack means a cycle.
 
-## 1. How do you write Kahn's algorithm?
+## 1. How does Kahn's algorithm run?
+
+Like getting dressed: socks before shoes. Whatever needs nothing first goes first; once done, cross it off everyone else's waiting list.
 
 ```java
-Map<String, Integer> indeg = ...;            // unfinished dependency count
-Deque<String> ready = new ArrayDeque<>();
-indeg.forEach((v, d) -> { if (d == 0) ready.add(v); });
-List<String> order = new ArrayList<>();
-while (!ready.isEmpty()) {
-    String v = ready.poll();
-    order.add(v);
-    for (String w : adj.getOrDefault(v, List.of()))
-        if (indeg.merge(w, -1, Integer::sum) == 0) ready.add(w);
-}
-if (order.size() < indeg.size()) throw new IllegalStateException("cycle");
+Queue<String> ready = new ArrayDeque<>(nodesWithInDegree0);
+while (!ready.isEmpty()) { String u = ready.poll(); order.add(u);
+    for (String v : next.get(u)) if (inDeg.merge(v, -1, Integer::sum) == 0) ready.add(v); }
+boolean hasCycle = order.size() < nodeCount;
 ```
 
-Kahn also shows **what can run in parallel**: vertices in `ready` at the same time don't depend on each other.
+## 2. Why does DFS need three colours?
 
-## 2. Why does DFS need three colors?
+- **White**: not visited.
+- **Grey**: on the recursion stack; an edge to a grey vertex means a cycle.
+- **Black**: finished; reaching a black vertex is fine, not a cycle.
 
-- **Directed graphs**: meeting a "done" vertex again is **not** a cycle, just two paths to the same vertex.
-- Only a **back edge** (to a vertex still being processed) is a cycle.
-- **Two colors** are enough only for undirected graphs.
+## 3. Where does a backend meet it?
 
-## 3. Where does a backend meet topological sort?
-
-- **Build tools**: Maven/Gradle module ordering, the Gradle task graph.
-- **Spring**: creating beans in dependency order, reporting circular dependencies.
-- **DB migrations, workflow/DAG engines** (Airflow, Temporal), CI pipelines.
-- **Foreign keys**: insert/delete order of tables when seeding or deleting data.
-- **Deadlock detection**: a cycle in the wait-for graph between transactions.
+- Order of migrations, module builds (Maven, Gradle).
+- Initializing beans that depend on each other; a cycle is a circular dependency error.
+- Job pipelines: which step runs after which.
 
 ## Follow-up questions
 
-- **How do you report the actual cycle?** DFS keeps the current path; on a back edge, cut the slice from that vertex to the end.
-- **Is the topological order unique?** No; for a stable order (reproducible builds) use a `PriorityQueue` instead of a queue.
-- **Trap:** "DFS meeting a visited vertex means a cycle." Only for undirected graphs (excluding the edge to the parent); directed graphs must distinguish "on the stack".
+- **What if the graph is disconnected?** Kahn still works, since it starts from every in-degree-0 vertex.
+- **Is the topological order unique?** No, many orders can be valid.
+- **Trap:** "Two colours are enough to find a cycle." A directed graph must tell vertices in progress from finished ones.

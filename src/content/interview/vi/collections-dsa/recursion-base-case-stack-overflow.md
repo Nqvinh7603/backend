@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Base case** là điều kiện dừng, trả kết quả mà không gọi đệ quy nữa; mỗi lời gọi phải **tiến gần hơn về nó**. Thiếu base case, hoặc đệ quy **sâu theo kích thước dữ liệu**, đều làm JVM ném **`StackOverflowError`** khi hết thread stack.
+**Base case** là **điều kiện dừng** của đệ quy; mỗi lời gọi phải tiến gần nó hơn. Thiếu base case, hoặc đệ quy **quá sâu**, thì JVM ném **`StackOverflowError`**.
 
 ```mermaid
 flowchart TD
@@ -33,48 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Base case** = điểm dừng; mỗi lời gọi phải **tiến gần** nó.
-2. Bộ nhớ đệ quy = **độ sâu × frame**; Java **không tối ưu tail call**, nên list 100.000 phần tử hay cây lệch vẫn tràn stack.
-3. Dữ liệu không giới hạn: chuyển sang **vòng lặp + `ArrayDeque`** làm stack tường minh, kèm **chống cycle**.
+1. Mỗi lời gọi tốn một frame trên stack.
+2. Java không tối ưu tail call.
+3. Dữ liệu lớn thì đổi sang vòng lặp.
 
 ## 1. Đệ quy tốn bao nhiêu bộ nhớ?
 
-Mỗi lời gọi chiếm **một stack frame** (tham số, biến cục bộ, địa chỉ trả về). Bộ nhớ phụ = **độ sâu tối đa** × kích thước frame, không phải tổng số lời gọi.
+Giống chồng đĩa: mỗi lời gọi đặt thêm một đĩa (frame), chỉ khi trả kết quả mới nhấc ra. Chồng quá cao (thread stack thường ~512 KB–1 MB) thì đổ.
 
-| Ví dụ | Số lời gọi | Độ sâu stack |
-|---|---|---|
-| Fibonacci đệ quy thuần | O(2ⁿ) | O(n) |
-| Binary search đệ quy | O(log n) | O(log n) |
-| Duyệt cây lệch | O(n) | O(n) |
+```java
+int sum(Node n) { return n == null ? 0 : n.value + sum(n.next); }   // 100.000 node: tràn stack
+```
 
 ## 2. Java có tối ưu tail call không?
 
-**Không.** JVM không làm tail-call optimization, kể cả khi lời gọi đệ quy là lệnh cuối. Stack mặc định mỗi thread tuỳ nền tảng (`-Xss`; JDK 25: 1 MB trên Linux/x64, 2 MB trên Linux và macOS AArch64), tức vài nghìn tới vài chục nghìn frame tuỳ kích thước frame.
+Không. Kể cả khi lời gọi đệ quy nằm cuối hàm, JVM vẫn giữ frame, nên list 100.000 node vẫn dễ tràn stack.
 
-## 3. Vì sao test pass mà production sập?
+## 3. Sửa thế nào?
 
-- **Test dùng dữ liệu nhỏ**.
-- **Production** gặp cây category sâu, chuỗi dài, hoặc **dữ liệu vòng** (cycle) khiến đệ quy không dừng.
-
-## 4. Sửa thế nào?
+Đổi sang vòng lặp; cần quay lui (duyệt cây, đồ thị) thì dùng `ArrayDeque` làm stack tự quản lý.
 
 ```java
-Deque<Node> stack = new ArrayDeque<>(List.of(root));   // đệ quy -> vòng lặp
-Set<Node> seen = new HashSet<>();
-while (!stack.isEmpty()) {
-    Node n = stack.pop();
-    if (!seen.add(n)) continue;      // chống cycle
-    process(n);
-    n.children().forEach(stack::push);
-}
+int total = 0;
+for (Node n = head; n != null; n = n.next) total += n.value;
 ```
-
-- **Giới hạn độ sâu** và trả lỗi rõ ràng.
-- **Đẩy việc vào DB**: recursive CTE có giới hạn `depth`.
 
 ## Câu hỏi nối tiếp
 
-- **`catch (StackOverflowError)` rồi chạy tiếp được không?** Không. Đó là `Error`, trạng thái có thể dở dang (lock, object nửa khởi tạo); sửa thuật toán.
-- **Tăng `-Xss` có giải quyết không?** Chỉ tạm thời, và nhân lên với hàng trăm thread.
-- **Virtual thread có miễn nhiễm không?** Không, stack vẫn hữu hạn; đệ quy sâu vẫn tràn.
-- **Bẫy:** "Viết dạng tail-recursive thì Java tự chuyển thành vòng lặp." Scala/Kotlin (`tailrec`) làm ở compiler, Java thì không.
+- **Vì sao test pass mà production sập?** Test dùng dữ liệu nhỏ; dữ liệu thật sâu hơn nhiều.
+- **Tăng `-Xss` có được không?** Chỉ hoãn lỗi; dữ liệu không giới hạn thì vẫn phải bỏ đệ quy.
+- **Bẫy:** "Viết dạng tail call thì Java tự đổi thành vòng lặp." Java không làm vậy.

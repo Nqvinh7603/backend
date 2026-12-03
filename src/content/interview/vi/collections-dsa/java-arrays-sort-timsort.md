@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Arrays.sort(int[])` dùng dual-pivot quicksort** vì số nguyên thuỷ bằng nhau không phân biệt được, không cần ổn định. **Object dùng TimSort** vì cần sort **ổn định**; TimSort **O(n log n) worst case** và **gần O(n)** với dữ liệu đã sắp một phần.
+**`int[]`** dùng **dual-pivot quicksort**. **Object** dùng **TimSort** vì cần **ổn định**: phần tử bằng nhau giữ nguyên thứ tự cũ.
 
 ```mermaid
 flowchart TD
@@ -33,47 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Primitive**: **dual-pivot quicksort**, không cần ổn định; **Object**: **TimSort**, ổn định (Javadoc bảo đảm).
-2. **TimSort** = tìm **run** + **insertion sort** cho run ngắn + **merge** + **galloping**; gần **O(n)** với dữ liệu gần sắp.
-3. **`parallelSort`** dùng **common pool**; cẩn thận khi gọi trong web service.
+1. Hai số `int` bằng nhau không phân biệt được.
+2. TimSort O(n log n), gần O(n) với dữ liệu gần sắp.
+3. `parallelSort` dùng chung common pool.
 
-## 1. Vì sao hai thuật toán khác nhau?
+## 1. Vì sao cần ổn định với object?
 
-| Tiêu chí | `int[]`, `long[]`... | `Object[]`, `List` |
-|---|---|---|
-| Thuật toán | dual-pivot quicksort | TimSort |
-| Ổn định | không cần | bắt buộc |
-| Bộ nhớ phụ | gần như không | tối đa n/2 |
-| Worst case | O(n log n) nhờ chuyển sang heap sort (JDK 14+) | O(n log n) |
+Giống danh sách nhân viên đã xếp theo tên, giờ xếp tiếp theo phòng ban: sort ổn định giữ tên vẫn theo thứ tự trong mỗi phòng.
 
-Ổn định quan trọng với object vì hai phần tử "bằng nhau" theo comparator vẫn là hai object khác nhau, và người dùng thường sort nhiều lượt theo nhiều tiêu chí.
+```java
+employees.sort(Comparator.comparing(Employee::name));
+employees.sort(Comparator.comparing(Employee::dept));   // trong mỗi phòng, tên vẫn theo A–Z
+```
+
+Với `int`, hai số 5 giống hệt nhau, đổi chỗ không ai biết, nên dùng quicksort nhanh hơn.
 
 ## 2. TimSort chạy thế nào?
 
-1. **Tìm run**: quét mảng tìm đoạn đã tăng (đoạn giảm nghiêm ngặt thì đảo lại).
-2. **Kéo dài run ngắn**: run ngắn hơn `minRun` (32–64) được nối dài bằng **binary insertion sort**; với mảng nhỏ, insertion sort thắng nhờ hằng số nhỏ và cache tốt, dù O(n²).
-3. **Merge cân bằng**: đẩy run lên stack, merge theo các bất biến kích thước.
-4. **Galloping**: một run liên tục "thắng" thì chuyển sang tìm kiếm mũ để copy cả khối.
+- Tìm các **run** (đoạn đã sắp sẵn) trong dữ liệu.
+- Run ngắn thì kéo dài bằng **insertion sort**.
+- **Merge** các run lại; dữ liệu gần sắp thì gần như chỉ còn một lần duyệt, O(n).
 
-Dữ liệu đã sắp: chỉ **n − 1 phép so sánh**. Dữ liệu thật hay gần sắp: log theo thời gian, list đã sort rồi thêm vài phần tử.
+## 3. Có nên `parallelSort` trong web service?
 
-## 3. Dual-pivot quicksort khác quicksort cổ điển ở đâu?
-
-- **Hai pivot** chia mảng thành ba phần, ít lần truy cập bộ nhớ hơn.
-- **Mảng nhỏ** chuyển sang insertion sort.
-- **JDK 14+** chuyển sang heap sort khi đệ quy quá sâu, tránh O(n²).
-
-## 4. Có nên `Arrays.parallelSort` trong web service?
-
-Thường không.
-- Nó sort trên **`ForkJoinPool.commonPool()`**, dùng chung với parallel stream và `CompletableFuture` mặc định.
-- Chỉ có lợi với mảng lớn (từ vài trăm nghìn phần tử; dưới 8192 phần tử thì chạy tuần tự).
-- Một request sort lớn có thể chiếm hết core, tăng latency request khác.
-
-Tốt hơn: sort tuần tự, hoặc đẩy việc nặng sang DB (`ORDER BY` có index) hay batch job.
+Thường không: nó dùng chung `ForkJoinPool.commonPool()` với stream song song khác, nhiều request cùng lúc sẽ tranh nhau CPU.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao thư viện chuẩn vẫn dùng insertion sort?** Hằng số nhỏ, adaptive (nhanh hơn với dữ liệu gần sắp), ổn định, tại chỗ.
-- **Vì sao TimSort ném "violates its general contract"?** Galloping dựa vào tính bắc cầu; comparator sai làm hỏng bất biến.
-- **Bẫy:** "`Arrays.sort(Integer[])` dùng quicksort như `int[]`." `Integer[]` là mảng object nên dùng TimSort, chậm hơn đáng kể do boxing và pointer.
+- **`Collections.sort(list)` dùng gì?** Chuyển list thành mảng rồi dùng TimSort.
+- **Worst case quicksort có là O(n²) không?** Có về lý thuyết; dual-pivot làm trường hợp này rất hiếm.
+- **Bẫy:** "Java dùng cùng một thuật toán cho mọi mảng." Primitive và object dùng hai thuật toán khác nhau.

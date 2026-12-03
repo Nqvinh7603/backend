@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Hash*`** là bảng băm: **O(1) trung bình, không thứ tự**. **`Linked*`** thêm linked list để **giữ thứ tự chèn** (hoặc truy cập). **`Tree*`** là cây đỏ-đen: **O(log n), sắp theo khoá**, có truy vấn khoảng.
+**`Hash*`**: **O(1), không thứ tự**. **`Linked*`**: như Hash nhưng **giữ thứ tự chèn**. **`Tree*`**: **O(log n), sắp theo khoá**, hỏi được theo khoảng.
 
 ```mermaid
 flowchart TD
@@ -32,63 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Hash**: nhanh, không thứ tự; **Linked**: giữ **thứ tự chèn**; **Tree**: **sắp theo khoá**, O(log n).
-2. Mặc định **`HashMap`/`HashSet`**, chỉ đổi khi cần thứ tự.
-3. **`TreeMap`** khi dữ liệu đổi liên tục và cần **range query**; `contains` nhiều lần trên `List` là **O(n·m)**, chuyển sang **`HashSet`** để còn O(n + m).
+1. Mặc định `HashMap`, `HashSet`.
+2. Cần giữ thứ tự chèn: `LinkedHashMap`.
+3. Cần sắp xếp hoặc hỏi khoảng: `TreeMap`.
 
 ## 1. Ba loại khác nhau thế nào?
 
-| Tiêu chí | `HashMap` | `LinkedHashMap` | `TreeMap` |
-|---|---|---|---|
-| Cấu trúc | bảng băm | bảng băm + linked list | cây đỏ-đen |
-| get/put | O(1) trung bình | O(1) trung bình | O(log n) |
-| Thứ tự | không đảm bảo | chèn hoặc truy cập | theo khoá |
-| So sánh khoá | `hashCode` + `equals` | như HashMap | `compareTo`/`compare` |
-| Key `null` | 1 cái | 1 cái | không (mặc định) |
+Giống ba kiểu tủ đồ: `Hash` là tủ nhiều ngăn đánh mã, lấy cực nhanh nhưng không theo thứ tự; `Linked` ghi thêm sổ thứ tự cất vào; `Tree` xếp ngăn theo bảng chữ cái.
 
-`HashSet`, `LinkedHashSet`, `TreeSet` thực chất bọc map tương ứng: phần tử là key, value là một object giả dùng chung.
+| Loại | Tốc độ | Thứ tự |
+|---|---|---|
+| `HashMap` | O(1) trung bình | không có |
+| `LinkedHashMap` | O(1) | thứ tự chèn (hoặc truy cập) |
+| `TreeMap` | O(log n) | sắp theo khoá |
 
-```java
-List<String> in = List.of("C", "A", "B");
-new HashSet<>(in);        // [A, B, C] hoặc thứ tự khác: không đảm bảo
-new LinkedHashSet<>(in);  // [C, A, B] (thứ tự chèn)
-new TreeSet<>(in);        // [A, B, C] (sắp theo khoá)
-```
+## 2. Khi nào `TreeMap` hơn `HashMap` rồi sort?
 
-## 2. Ví dụ dùng từng loại?
-
-- **`HashMap`**: đếm tần suất, cache tra cứu theo id.
-- **`LinkedHashMap`**: giữ thứ tự field JSON, LRU cache (thứ tự truy cập).
-- **`TreeMap`**: leaderboard, bảng giá theo bậc, lịch theo thời gian, tìm khoảng IP.
-
-## 3. Khi nào `TreeMap` hơn `HashMap` rồi sort?
-
-`TreeMap` (`NavigableMap`) đáng khi dữ liệu **đổi liên tục** và cần truy vấn theo thứ tự **nhiều lần**: `floorKey`, `ceilingKey`, `headMap`, `subMap`.
+Khi cần hỏi theo khoảng nhiều lần, ví dụ "mọi sự kiện từ 9h đến 10h": `TreeMap.subMap(from, to)` chỉ tốn O(log n + k), còn `HashMap` phải quét hết.
 
 ```java
-var prices = new TreeSet<>(List.of(1, 3, 5, 7, 9));
-prices.subSet(3, 8);   // [3, 5, 7]  (từ 3, tới trước 8)
-prices.headSet(5);     // [1, 3]
-prices.floor(6);       // 5 (lớn nhất ≤ 6)
+TreeMap<LocalTime, Event> byTime = new TreeMap<>();
+byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // các sự kiện 9h–10h
+byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất ≤ 9h30
 ```
 
-Build một lần, đọc theo thứ tự một lần thì `HashMap` + sort O(n log n) thường nhanh hơn: mỗi thao tác cây tốn nhiều cache miss.
+## 3. Giao hai danh sách cho nhanh?
 
-## 4. Giao và hiệu hai danh sách cho nhanh?
-
-```java
-Set<Long> b = new HashSet<>(listB);
-List<Long> both  = listA.stream().filter(b::contains).toList();        // giao
-List<Long> onlyA = listA.stream().filter(x -> !b.contains(x)).toList(); // hiệu
-```
-
-**Bẫy**: `listA.retainAll(listB)` hay `removeAll` với `listB` là `ArrayList` thì mỗi `contains` O(n), tổng **O(n·m)**. Chuyển bên tra cứu sang `HashSet` để còn **O(n + m)**.
+Đưa một danh sách vào `HashSet`, rồi `retainAll`: O(n + m) thay vì O(n × m) khi lồng hai vòng lặp.
 
 ## Câu hỏi nối tiếp
 
-- **`TreeSet` xác định trùng bằng gì?** `compareTo`/`compare`, không dùng `equals`.
-- **Đưa object của mình vào thì cần gì?** `Hash*` cần `equals` + `hashCode` nhất quán; `Tree*` cần `Comparable` hoặc truyền `Comparator`, thiếu thì `ClassCastException` ngay lần thêm đầu.
-- **`TreeMap` có nhận key `null` không?** Không với thứ tự tự nhiên (`NullPointerException`); value `null` thì được.
-- **Cần map có thứ tự cho nhiều thread?** `ConcurrentSkipListMap`/`ConcurrentSkipListSet`, đừng bọc `TreeMap` bằng `synchronizedMap`.
-- **`LinkedHashMap` làm LRU thế nào?** Bật thứ tự truy cập (`accessOrder = true`) và override `removeEldestEntry`.
-- **Bẫy:** "`HashMap` duyệt theo thứ tự chèn." Đôi khi trông như vậy với số nhỏ, nhưng không được đảm bảo và đổi khi resize.
+- **`LinkedHashMap` dùng làm gì nữa?** Làm LRU cache với chế độ thứ tự truy cập.
+- **`TreeMap` cho key `null` không?** Không với thứ tự tự nhiên, vì phải so sánh key.
+- **Bẫy:** "`LinkedHashMap` sắp xếp theo khoá." Nó chỉ nhớ thứ tự chèn, không sắp.
