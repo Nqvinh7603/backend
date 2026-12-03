@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Measure before fixing**: how many Spring contexts are created and why, which classes are slowest. The usual culprit is a **broken context cache**; fix it by consolidating config, **sharing containers**, **pushing logic down to unit tests** and **running in parallel**.
+**Measure before fixing**: how many contexts Spring builds and which classes are slowest. The usual culprit is **contexts rebuilt** over and over; fix it by unifying config, sharing containers and moving logic to unit tests.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,43 @@ flowchart TD
   U --> P["Run in parallel on CI"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Measure first**: number of contexts created and which test classes take the most time.
-2. Every distinct combination of `@MockitoBean`, properties and profiles creates a **new context**; consolidate with a **shared meta-annotation** and drop **`@DirtiesContext`**.
-3. A **singleton container** for Testcontainers, logic pushed into **unit tests**, integration tests **run in parallel**.
+1. Measure context count and slowest classes.
+2. Different test config creates a new context.
+3. Shared containers, parallel runs.
 
-## 1. How do you measure?
+## 1. Why are contexts rebuilt?
 
-- **Context cache logging**: `logging.level.org.springframework.test.context.cache=DEBUG` shows the context count and cache hits/misses.
-- **Surefire/Gradle reports**: sort classes by duration; typically 20% of classes take 80% of the time.
-- **Back-of-envelope**: 10–20 seconds of startup × 30 contexts is already 5–10 minutes.
+Spring caches contexts by configuration. Like a diner with one pot ready: if every customer orders something unusual, a new pot has to be cooked.
+
+- Each different combination of `@MockitoBean`, profile and properties is a new context.
+- `@DirtiesContext` forces an immediate rebuild.
+- See it with the log `org.springframework.test.context.cache=DEBUG`.
 
 ## 2. In what order do you fix it?
 
-1. **Standardize contexts**: a few base classes or a meta-annotation (`@IntegrationTest`) with the same `@MockitoBean`s, profiles and properties. No ad hoc `@TestPropertySource` per class.
-2. **Drop `@DirtiesContext`**: clean data between tests instead of rebuilding the context.
-3. **Right layer**: controllers with `@WebMvcTest`, repositories with `@DataJpaTest`; business logic as plain unit tests without Spring.
-4. **Shared Testcontainers**: one container per JVM (singleton), not one per class.
-5. **Split and parallelize**: unit tests (Surefire) on every commit; integration tests (Failsafe) across forks, each with its own schema; shard on CI by duration.
-6. **Faster startup**: `spring.main.lazy-initialization=true` for tests, turn off unneeded auto-configuration.
+1. **One shared meta-annotation** for all integration tests; drop `@DirtiesContext`.
+2. **Right layer**: business logic as plain unit tests, controllers with `@WebMvcTest`.
+3. **One container for the whole suite**, not one per class.
+4. **Run in parallel** on CI, each worker with its own schema.
 
 ```java
-@Target(TYPE) @Retention(RUNTIME)
 @SpringBootTest @ActiveProfiles("test") @Import(SharedContainers.class)
+@Retention(RUNTIME) @Target(TYPE)
 public @interface IntegrationTest {}   // every class shares one context
 ```
 
-## 3. Keeping it fast?
+## 3. How do you keep it fast?
 
-- **A time budget** for the pipeline.
-- **Track the context count** in CI.
-- **Review test annotations** in code review.
+- Set a **time budget** for the pipeline.
+- Track the **context count** in CI.
+- Review test annotations in code review.
 
 ## Follow-up questions
 
-- **Expected result?** Going from 40 contexts to 5 often cuts the time by more than half.
-- **Tests flaky in parallel?** Usually shared data or static state; use random data and separate schemas.
-- **Why does `@MockitoBean` slow things down?** Each distinct mock combination is a different cache key, hence a new context.
-- **Trap:** "It's slow because there are too many tests." It's usually the number of context startups, not the number of tests.
+- **Typical result?** Going from 40 contexts to 5 often cuts the time by more than half.
+- **Flaky when running in parallel?** Usually shared data; use random IDs and separate schemas.
+- **Trap:** "It's slow because there are too many tests." It is usually the number of context startups, not the number of tests.

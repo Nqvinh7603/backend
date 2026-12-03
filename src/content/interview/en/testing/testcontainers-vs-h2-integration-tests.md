@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**H2** is fast but it's **a different database**; **Testcontainers** runs the exact PostgreSQL/MySQL **production version** in Docker, so it's **the default choice**. `@Transactional` on integration tests makes rollback easy but **hides bugs**.
+**H2** is fast but **a different database**. **Testcontainers** runs the real PostgreSQL/MySQL **production version** in Docker, so pick it by default. `@Transactional` on an integration test cleans data but **hides bugs**.
 
 ```mermaid
 flowchart TD
@@ -30,41 +30,46 @@ flowchart TD
   T -->|"clean up data"| C["TRUNCATE, random IDs, @Sql"]
 ```
 
+
+
 **3 points to say:**
 
-1. **H2** differs in dialect, data types, locking, isolation; it lacks `jsonb`, `ON CONFLICT`, partial indexes, `SKIP LOCKED`.
-2. Default to **Testcontainers**, **sharing one container** across the suite.
-3. **`@Transactional`** on full-flow tests **hides bugs**; clean up with TRUNCATE, random IDs or `@Sql`.
+1. H2 lacks `jsonb`, `ON CONFLICT`, and locks differently.
+2. Use Testcontainers with one shared container.
+3. Clean data with TRUNCATE, not rollback.
 
-## 1. How do you set up Testcontainers?
+## 1. Why not trust H2?
+
+Like learning to drive an automatic and taking the test in a manual: close enough, but the differences fail you.
+
+- Different data types, syntax and row locking.
+- Migrations written for PostgreSQL often don't run on H2.
+
+## 2. How do you set up Testcontainers?
 
 ```java
 @SpringBootTest
 @Testcontainers
 class OrderFlowIT {
-    @Container @ServiceConnection
-    static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine");  // same version as production
+  @Container @ServiceConnection   // configures the DataSource for you
+  static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine");
 }
 ```
 
-`@ServiceConnection` (Boot 3.1+) configures the `DataSource` automatically. A `static` container is shared by the class; share it across the suite with a singleton or reuse.
+Pin the production version; `static` shares it across the class.
 
-## 2. When is H2 still acceptable?
+## 3. Why is `@Transactional` on a test dangerous?
 
-Simple, standard SQL, no Docker on CI, a small project. Even then, Flyway/Liquibase migrations written for PostgreSQL often **won't run on H2**, so you maintain two sets: a hidden cost.
+The test rolls back, so it **never commits**:
 
-## 3. Why is `@Transactional` on an integration test dangerous?
+- Listeners that run after commit never run.
+- Lazy loading "works" because the session is still open; production fails.
+- Real HTTP requests (`RANDOM_PORT`) run on another thread, so the rollback doesn't apply.
 
-- **It never commits**: deferred constraints, commit-time triggers and `@TransactionalEventListener(AFTER_COMMIT)` never run.
-- **Lazy loading "works"** because the session is still open; production throws `LazyInitializationException`.
-- **Other threads can't see the data**: `REQUIRES_NEW`, `@Async`, Kafka listeners.
-- **With `RANDOM_PORT`**: HTTP requests run on other threads, so the test's rollback doesn't apply.
-
-**Alternatives**: `TRUNCATE ... CASCADE` in `@BeforeEach`, random ids so tests don't collide, or `@Sql` cleanup. Rollback in `@DataJpaTest` is fine since it only checks repositories.
+Use `TRUNCATE` in `@BeforeEach` or data with random IDs instead.
 
 ## Follow-up questions
 
-- **Beyond databases?** Kafka, Redis, LocalStack: the principle is "test against what runs in production".
-- **CI slow from container startup?** Share containers, use small images (`-alpine`), run in parallel with separate schemas.
-- **Which image version?** Pin the production version; never `latest`.
-- **Trap:** "Passing on H2 means the query works on PostgreSQL." Differences in string comparison, timezones, numeric types and locking often show up only in production.
+- **Besides the DB?** Kafka, Redis, LocalStack: test against what runs in production.
+- **CI slow because of container startup?** Share the container, use `-alpine` images, run in parallel.
+- **Trap:** "Passing on H2 means correct on PostgreSQL." Differences in strings, time zones and locks often show up only in production.

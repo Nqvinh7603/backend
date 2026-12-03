@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Unit test tốt kiểm **một hành vi**, chạy nhanh, **tất định**, độc lập, không chạm DB/mạng. Cấu trúc theo **AAA**: **Arrange** chuẩn bị, **Act** gọi đúng một hành động, **Assert** kiểm kết quả.
+Unit test tốt kiểm **một hành vi**, chạy **nhanh**, lần nào cũng **cùng kết quả**, không chạm DB hay mạng. Viết theo **AAA**: chuẩn bị, gọi, kiểm.
 
 ```mermaid
 flowchart TD
@@ -29,53 +29,45 @@ flowchart TD
   C --> N["Tên test mô tả hành vi"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. Một **hành vi**, nhanh (mili giây), **tất định**, độc lập với test khác.
-2. **Arrange, Act, Assert**; tên test mô tả hành vi, như `shouldRejectOrder_whenStockIsInsufficient`.
-3. Thời gian và ngẫu nhiên: **inject `Clock`** hoặc nguồn sinh để test luôn ra cùng kết quả.
+1. Một hành vi, nhanh, độc lập với test khác.
+2. Arrange, Act, Assert; tên test nói rõ hành vi.
+3. Thời gian và số ngẫu nhiên: inject `Clock`.
 
 ## 1. Một test AAA trông thế nào?
 
+Giống thử công thức nấu ăn: chuẩn bị nguyên liệu (Arrange), nấu (Act), nếm (Assert).
+
 ```java
-class PricingServiceTest {
-    Clock clock = Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC);
-    PricingService service = new PricingService(clock);
-
-    @Test
-    void appliesBlackFridayDiscount() {
-        var cart = new Cart(List.of(new Item("A", 100_000)));   // Arrange
-        long total = service.total(cart);                       // Act
-        assertThat(total).isEqualTo(80_000);                    // Assert
-    }
-
-    @ParameterizedTest
-    @CsvSource({"0, 0", "99999, 99999", "100000, 80000"})      // các mốc biên
-    void discountBoundaries(long input, long expected) { /* ... */ }
-}
+var service = new PricingService(Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC));
+var cart = new Cart(List.of(new Item("A", 100_000)));  // Arrange
+long total = service.total(cart);                       // Act
+assertThat(total).isEqualTo(80_000);                    // Assert
 ```
 
-## 2. JUnit 5 khác JUnit 4 ở đâu?
+## 2. Code gọi `LocalDate.now()` thì test sao?
+
+Test phải **tất định** (chạy lúc nào cũng ra một kết quả).
+
+- Đừng gọi `now()` thẳng; **inject `java.time.Clock`**.
+- Trong test truyền `Clock.fixed(...)`.
+- UUID, số ngẫu nhiên: inject nguồn sinh như vậy.
+
+## 3. JUnit 5 khác JUnit 4 chỗ nào hay gặp?
 
 | JUnit 4 | JUnit 5 |
 |---|---|
-| `@Before`, `@BeforeClass` | `@BeforeEach`, `@BeforeAll` |
-| `@RunWith(...)` một runner | `@ExtendWith(...)` nhiều extension |
-| `@Test(expected = ...)` | `assertThrows(...)` trả exception để kiểm tiếp |
-| `@Ignore` | `@Disabled` |
-| | `@ParameterizedTest`, `@Nested`, `@DisplayName`, `@Tag` |
+| `@Before` | `@BeforeEach` |
+| `@Test(expected = ...)` | `assertThrows(...)` |
+| `@RunWith` | `@ExtendWith` |
 
-JUnit 5 gồm **Platform** (chạy test), **Jupiter** (API mới), **Vintage** (chạy test JUnit 4 cũ). Class và method test không cần `public`.
-
-## 3. Code phụ thuộc thời gian test sao?
-
-- Đừng gọi `LocalDateTime.now()` trực tiếp; **inject `java.time.Clock`**, trong test dùng `Clock.fixed(...)`.
-- Muốn thời gian trôi: clock tự viết có `advance(Duration)`.
-- Áp dụng tương tự cho **UUID và số ngẫu nhiên**: inject nguồn sinh.
+JUnit 5 có thêm `@ParameterizedTest` để chạy một test với nhiều bộ dữ liệu.
 
 ## Câu hỏi nối tiếp
 
-- **Nhiều assert trong một test được không?** Được nếu cùng kiểm một hành vi; `assertAll` hoặc AssertJ `SoftAssertions` để thấy hết lỗi.
-- **JUnit 6 thay đổi gì?** Spring Boot 4 dùng JUnit 6: giữ nguyên API Jupiter, cần Java 17+, các phần chung một số version, Vintage bị đánh dấu deprecated.
-- **TDD có viết test trước cho mọi thứ?** Hợp nhất với logic nghiệp vụ rõ ràng và bug fix; code khám phá hay glue code thì linh hoạt.
-- **Bẫy:** "Dùng `Thread.sleep` để chờ là ổn." Nó chậm và flaky; kiểm soát thời gian bằng `Clock`, hoặc Awaitility cho code bất đồng bộ.
+- **Nhiều assert trong một test được không?** Được nếu cùng kiểm một hành vi; dùng `assertAll` để thấy hết lỗi.
+- **Spring Boot 4 dùng JUnit mấy?** JUnit 6, giữ nguyên API Jupiter, cần Java 17+.
+- **Bẫy:** "Dùng `Thread.sleep` để chờ là ổn." Nó chậm và chập chờn; kiểm soát thời gian bằng `Clock`.

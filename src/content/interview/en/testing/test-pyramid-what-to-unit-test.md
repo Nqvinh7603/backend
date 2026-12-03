@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Test pyramid**: **many unit tests** (fast, pinpoint failures), **fewer integration tests** (real wiring), **very few end-to-end** (slow, flaky). Unit tests pay off for **branching logic**; for a method that only moves data, an integration test is worth more.
+**Test pyramid**: many **unit tests** (fast, cheap), fewer **integration tests** (real DB, HTTP), very few **end-to-end** tests (slow). Unit-test **logic with branches**.
 
 ```mermaid
 flowchart TD
@@ -29,38 +29,40 @@ flowchart TD
   X["Payment SDK, RestTemplate"] -->|"don't mock directly"| W["Wrap behind interface<br/>WireMock, contract test"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Many unit, fewer integration, very few E2E**.
-2. Unit tests for **branching logic** (pricing, business rules); wiring (queries, mapping) gets **integration tests**.
-3. **Don't mock what you don't own**: wrap it behind an interface; test external adapters with **WireMock** or contract tests.
+1. Many unit, fewer integration, very few E2E.
+2. Business logic: unit tests; queries and mapping: integration tests.
+3. Don't mock what you don't own: wrap it behind an interface.
 
-## 1. What deserves a unit test, and what an integration test?
+## 1. What gets a unit test, what gets an integration test?
+
+Like checking a car: each part on the bench (unit), then assembled and driven in the yard (integration).
 
 | Unit test | Integration test |
 |---|---|
-| Pricing, promotions, fees | JPA/SQL queries, entity mapping |
-| Order state machines | Security config, JSON serialization |
-| Complex validation | Transactions, locks, migrations |
-| Algorithms, parsers | HTTP clients with real timeouts/retries |
+| Pricing, promotions | SQL queries, entity mapping |
+| Order state rules | JSON, security config |
+| Complex validation | Transactions, migrations |
 
-Signs of a useless unit test: a **"mirror" test** (`when(repo.find).thenReturn(x)` then `assertEquals(x, service.get())`), or nothing but `verify` in the exact call order.
+A useless test: stub returns X, then assert the result is X.
 
-## 2. Do you mock `RestTemplate` or a payment SDK?
+## 2. Do you mock the payment SDK or `RestTemplate`?
 
-**No**, don't mock `RestTemplate`/`RestClient`/`WebClient` or third-party SDKs directly: their APIs are complex, and a mock can misuse them while the test still passes ("don't mock what you don't own"). Instead:
+**Not directly**: the API is complex, and a wrong mock still passes.
 
-- **Wrap the SDK behind your own interface** (`PaymentGateway`); unit-test the service by mocking that interface.
-- **Test the adapter** (`StripePaymentGateway`) with an integration test using WireMock or `MockRestServiceServer`: real requests, error responses, timeouts, retries.
-- **Contract tests** (Spring Cloud Contract, Pact) for internal services.
+- Wrap the SDK behind your own interface (`PaymentGateway`); test the service by mocking that interface.
+- Test the wrapper (adapter) with **WireMock**: real requests, errors, timeouts.
+- Internal services: add **contract tests** (Pact, Spring Cloud Contract).
 
 ## 3. Where does TDD fit?
 
-Write a failing test → minimal code to pass → refactor. It works best for **business logic** and **bug fixes** (reproducing test first). It isn't mandatory for every line.
+Write a failing test, make it pass, then clean up. It fits best for **business logic** and **bug fixes** (write the test that reproduces the bug first).
 
 ## Follow-up questions
 
-- **What is the "testing trophy"?** A variant with the biggest layer in the middle; for CRUD backends, integration tests (Testcontainers) often give the most value per hour.
-- **What's the right ratio?** No fixed number; the goal is fast feedback you can trust when deploying.
-- **Mock cheap dependencies?** No, use real objects; replace only what is slow or nondeterministic.
-- **Trap:** "A unit test tests one class with every dependency mocked." A "unit" is a behavior, not a class.
+- **What is the right ratio?** No fixed number; you want fast feedback you can trust when deploying.
+- **Mock cheap dependencies?** No; replace only what is slow or unstable.
+- **Trap:** "A unit test is one class with every dependency mocked." A "unit" is one behavior, not one class.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đo trước khi sửa**: bao nhiêu Spring context được tạo và vì sao, class nào chậm nhất. Thủ phạm hay gặp nhất là **context cache bị phá**; sửa bằng gom cấu hình, **dùng chung container**, **đẩy logic xuống unit test** và **chạy song song**.
+**Đo trước khi sửa**. Thủ phạm hay gặp nhất: Spring **dựng lại context** liên tục. Sửa bằng gom cấu hình, dùng chung container, đẩy logic xuống unit test.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,43 @@ flowchart TD
   U --> P["Chạy song song trên CI"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Đo trước**: số context được tạo và test class chiếm nhiều thời gian nhất.
-2. Mỗi tổ hợp `@MockitoBean`, property, profile khác nhau tạo **context mới**; gom bằng **meta-annotation chung**, bỏ **`@DirtiesContext`**.
-3. **Container singleton** cho Testcontainers, đẩy logic xuống **unit test**, integration test **chạy song song**.
+1. Đo số context và class chậm nhất.
+2. Cấu hình test khác nhau sinh context mới.
+3. Container dùng chung, chạy song song.
 
-## 1. Đo bằng gì?
+## 1. Vì sao context bị dựng lại?
 
-- **Log cache context**: `logging.level.org.springframework.test.context.cache=DEBUG` cho thấy số context và cache hit/miss.
-- **Báo cáo Surefire/Gradle**: sắp class theo thời gian; thường 20% class chiếm 80% thời gian.
-- **Tính nhẩm**: 10–20 giây khởi động × 30 context là 5–10 phút.
+Spring nhớ (cache) context theo cấu hình. Giống quán ăn nấu sẵn một nồi: khách nào cũng gọi món lạ thì phải nấu nồi mới.
+
+- Mỗi tổ hợp `@MockitoBean`, profile, property khác nhau là một context mới.
+- `@DirtiesContext` bắt dựng lại ngay.
+- Xem bằng log `org.springframework.test.context.cache=DEBUG`.
 
 ## 2. Sửa theo thứ tự nào?
 
-1. **Chuẩn hoá context**: vài base class hoặc meta-annotation (`@IntegrationTest`) cùng bộ `@MockitoBean`, profile, property. Không thêm `@TestPropertySource` lẻ tẻ.
-2. **Bỏ `@DirtiesContext`**: dọn dữ liệu giữa các test thay vì dựng lại context.
-3. **Đúng tầng**: controller dùng `@WebMvcTest`, repository dùng `@DataJpaTest`; logic nghiệp vụ là unit test thuần, không Spring.
-4. **Testcontainers dùng chung**: một container cho cả JVM (singleton), không phải mỗi class một cái.
-5. **Tách và song song**: unit test (Surefire) chạy mọi commit; integration test (Failsafe) chạy nhiều fork, mỗi fork schema riêng; CI chia shard theo thời gian chạy.
-6. **Khởi động nhanh hơn**: `spring.main.lazy-initialization=true` cho test, tắt auto-config không cần.
+1. **Một meta-annotation chung** cho mọi integration test, bỏ `@DirtiesContext`.
+2. **Đúng tầng**: logic nghiệp vụ là unit test thuần, controller dùng `@WebMvcTest`.
+3. **Một container cho cả bộ test**, không mỗi class một cái.
+4. **Chạy song song** trên CI, mỗi luồng một schema riêng.
 
 ```java
-@Target(TYPE) @Retention(RUNTIME)
 @SpringBootTest @ActiveProfiles("test") @Import(SharedContainers.class)
+@Retention(RUNTIME) @Target(TYPE)
 public @interface IntegrationTest {}   // mọi class dùng chung một context
 ```
 
-## 3. Giữ nhanh lâu dài?
+## 3. Giữ nhanh lâu dài thế nào?
 
-- **Ngân sách thời gian** cho pipeline.
-- **Theo dõi số context** trong CI.
-- **Review annotation test** khi code review.
+- Đặt **ngân sách thời gian** cho pipeline.
+- Theo dõi **số context** trong CI.
+- Review annotation test khi review code.
 
 ## Câu hỏi nối tiếp
 
-- **Kết quả kỳ vọng?** Từ 40 context xuống 5 thường cắt hơn một nửa thời gian.
-- **Test flaky khi chạy song song?** Thường do dữ liệu dùng chung hoặc trạng thái static; dùng dữ liệu ngẫu nhiên và schema riêng.
-- **Vì sao `@MockitoBean` làm chậm?** Mỗi tổ hợp mock khác nhau là một khoá cache khác, nên một context mới.
+- **Kết quả thường thấy?** Từ 40 context xuống 5 thường cắt hơn một nửa thời gian.
+- **Chạy song song bị chập chờn?** Thường do dữ liệu dùng chung; dùng ID ngẫu nhiên và schema riêng.
 - **Bẫy:** "Chậm vì có quá nhiều test." Thường do số lần khởi động context, không phải số test.
