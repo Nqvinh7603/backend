@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Lưu và truyền thời điểm bằng UTC** (`Instant`, `timestamptz`, ISO-8601 có `Z`), **chỉ đổi sang giờ địa phương ở rìa hiển thị**. Ngày lịch dùng **`LocalDate` kèm `ZoneId` có chủ đích**; không dựa vào timezone mặc định của JVM và **inject `Clock`**.
+**Lưu và truyền thời điểm bằng UTC** (`Instant`, `timestamptz`), **chỉ đổi sang giờ địa phương khi hiển thị**. Ngày lịch dùng `LocalDate` kèm **múi giờ của chủ thể**.
 
 ```mermaid
 flowchart TD
@@ -30,33 +30,30 @@ flowchart TD
   S -->|"rìa hiển thị"| V["Đổi sang giờ địa phương"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Thời điểm UTC từ đầu tới cuối**: `Instant` trong code, `timestamptz` trong DB, ISO-8601 có `Z` trong API/event; **đổi zone ở rìa hiển thị**.
-2. Ngày lịch dùng **`LocalDate` + `ZoneId` của đúng chủ thể** (khách sạn, cửa hàng); **không dùng `ZoneId.systemDefault()`** cho logic nghiệp vụ.
-3. **Inject `Clock`** (`Clock.systemUTC()`), test bằng `Clock.fixed`; **tzdata** của JDK, OS, DB cập nhật định kỳ.
+1. Không dựa vào múi giờ mặc định của server.
+2. "Hôm nay" phải rõ là của ai.
+3. Inject `Clock` để test được thời gian.
 
 ## 1. Bộ quy ước gồm những gì?
 
-- **Thời điểm**: `Instant` trong code, `timestamptz` trong DB, ISO-8601 có `Z` trong API và event.
-- **Môi trường**: container chạy `TZ=UTC` và `-Duser.timezone=UTC`; JDBC và Jackson cấu hình UTC rõ ràng (`spring.jackson.time-zone`, `hibernate.jdbc.time_zone=UTC`).
-- **Không dùng `ZoneId.systemDefault()`** cho logic nghiệp vụ.
-- **"Hôm nay" phải nói rõ của ai**: khách, khách sạn, cửa hàng.
-- **tzdata** cho JDK, OS, database cập nhật theo quy trình định kỳ.
-- **Log** luôn in UTC kèm offset để tương quan giữa các service.
+Giống sân bay: lịch bay nội bộ ghi theo một giờ chuẩn, màn hình cho khách mới đổi sang giờ địa phương.
 
-## 2. Vì sao không tin timezone mặc định của JVM?
+- Code dùng `Instant`, database dùng `timestamptz`, API dùng chuẩn ISO-8601 có `Z`.
+- Container chạy `TZ=UTC`; không dùng `ZoneId.systemDefault()` cho logic nghiệp vụ.
+- Log in giờ UTC để so giữa các service.
 
-JVM đọc biến `TZ`, `/etc/localtime` hoặc `-Duser.timezone` lúc khởi động rồi **cache lại**, nên có thể khác server. Image Docker tối giản thường không có tzdata nên rơi về UTC. Cùng một code, mỗi môi trường ra một kết quả.
+## 2. Case: "hôm nay" sai cho khách ở nước ngoài?
 
-## 3. Case: "hôm nay" sai cho khách ở nước ngoài?
+- **Lỗi**: `LocalDate.now()` lấy múi giờ của server.
+- **Sửa**: lưu `ZoneId` cho mỗi khách sạn, tính `LocalDate.now(clock.withZone(hotelZone))`.
+- **Test**: múi giờ lệch nhiều (+14, −11) và ngày đổi giờ mùa hè.
 
-1. **Nguyên nhân**: `LocalDate.now()` chạy theo zone của server.
-2. **Phân tích**: "hôm nay" của check-in là ngày **ở khách sạn**.
-3. **Sửa**: lưu `ZoneId` cho mỗi khách sạn; tính `LocalDate.now(clock.withZone(hotelZone))`; lưu ngày check-in là `LocalDate` (`date` trong DB).
-4. **Test**: zone lệch nhiều (`Pacific/Kiritimati` +14, `Pacific/Pago_Pago` −11) và ngày chuyển DST.
-
-## 4. Test code phụ thuộc thời gian thế nào?
+## 3. Test code phụ thuộc thời gian thế nào?
 
 ```java
 class TokenService {
@@ -65,13 +62,10 @@ class TokenService {
     boolean expired(Token t) { return Instant.now(clock).isAfter(t.expiresAt()); }
 }
 var clock = Clock.fixed(Instant.parse("2024-03-31T00:30:00Z"), ZoneOffset.UTC);
-assertTrue(new TokenService(clock).expired(token));
 ```
-
-Spring: khai báo bean `Clock.systemUTC()`; test thay bằng `Clock.fixed` hoặc một mutable clock tự viết để "tua" thời gian.
 
 ## Câu hỏi nối tiếp
 
-- **So thứ tự sự kiện giữa các service bằng giờ máy được không?** Không tin tuyệt đối: có clock skew (lệch đồng hồ), NTP chỉnh giờ; dùng sequence hoặc version.
-- **Cron chạy 2 giờ sáng ở zone có DST?** Có ngày không chạy hoặc chạy hai lần; chạy theo UTC, hoặc làm job idempotent.
-- **Bẫy:** "Để mọi thứ UTC là xong." Ngày lịch và lịch tương lai vẫn cần `ZoneId` của đúng chủ thể.
+- **So thứ tự sự kiện giữa các service bằng giờ máy được không?** Không chắc: đồng hồ các máy lệch nhau; dùng số thứ tự hoặc version.
+- **Cron chạy 2 giờ sáng ở vùng có đổi giờ mùa hè?** Có ngày không chạy hoặc chạy hai lần; chạy theo UTC hoặc làm job chạy lặp vẫn an toàn.
+- **Bẫy:** "Để mọi thứ UTC là xong." Ngày lịch và lịch tương lai vẫn cần múi giờ của đúng chủ thể.

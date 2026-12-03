@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Class bất biến cần **field `private final`, không setter, class `final`**, **copy phòng thủ** field mutable, method "sửa" trả **object mới**. **Record chỉ bất biến nông**: component là `List` mutable thì vẫn sửa được từ ngoài.
+Class bất biến là class **tạo xong không đổi được**: field `private final`, không setter, class `final`, và **copy** những field có thể sửa như `List`.
 
 ```mermaid
 flowchart TD
@@ -30,55 +30,60 @@ flowchart TD
   B -->|"withItem"| D["Trả object mới"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Năm quy tắc: **field `private final`**, không setter, **class `final`**, **copy phòng thủ** khi nhận và trả, method "sửa" trả **object mới** (`withX`).
-2. Đổi lại được **thread-safe miễn phí**, làm key `HashMap` an toàn, dễ cache.
-3. **Record chỉ bất biến nông**: copy collection bằng **`List.copyOf`** trong compact constructor; `unmodifiableList` chỉ là view.
+1. Muốn "sửa" thì trả object mới (`withX`).
+2. Dùng chung giữa nhiều thread không cần khoá.
+3. Record vẫn phải `List.copyOf` cho list bên trong.
 
-## 1. Năm quy tắc viết class bất biến?
+## 1. Năm quy tắc là gì?
 
-- **`private final`** cho mọi field.
-- **Không setter**.
-- **Class `final`** (hoặc constructor private + factory) để lớp con không phá.
-- **Copy phòng thủ** (defensive copy) field mutable khi nhận và khi trả.
-- **Method "sửa" trả object mới** (`withX`).
+Giống tờ hoá đơn đã in: muốn đổi thì in tờ mới, không tẩy xoá tờ cũ.
 
-## 2. Record có bất biến hoàn toàn không?
+- Mọi field `private final`.
+- Không có setter.
+- Class `final` để lớp con không phá.
+- Copy field có thể sửa khi nhận vào và khi trả ra.
+- Method "sửa" trả object mới.
 
-Không. Record sinh sẵn field final, constructor, `equals`/`hashCode`/`toString`, nhưng chỉ khoá tham chiếu.
+## 2. Vì sao record vẫn cần copy?
+
+`final` chỉ khoá biến, không khoá list mà biến trỏ tới. Caller còn giữ list gốc thì vẫn sửa được.
 
 ```java
-public record Order(String id, List<String> items, Instant createdAt) {
-    public Order {                         // compact constructor
-        Objects.requireNonNull(id);
-        items = List.copyOf(items);        // copy + không sửa được
-    }
-    public Order withItem(String item) {
-        var next = new ArrayList<>(items); next.add(item);
-        return new Order(id, next, createdAt);
-    }
+record Order(String id, List<String> items) {
+    Order { items = List.copyOf(items); } // copy, không sửa được
 }
 ```
 
-Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đổi record. Record khác class thường ra sao, có làm entity được không, xem câu [Record khác class thế nào](/interview/java-core/java-record-vs-class/).
+Record khác class thường ra sao: xem câu [Record khác class thế nào](/interview/java-core/java-record-vs-class/).
 
 ## 3. `List.copyOf` khác `unmodifiableList` ở đâu?
 
-| Tiêu chí | `List.copyOf` | `Collections.unmodifiableList` |
+| | `List.copyOf` | `Collections.unmodifiableList` |
 |---|---|---|
-| Copy dữ liệu | Có | Không, chỉ là view |
-| List gốc đổi thì | Không ảnh hưởng | View đổi theo |
-| Nhận `null` | Không | Có |
-
-`java.time` (`Instant`, `LocalDate`) đã bất biến, không cần copy; `Date` cũ mutable, phải copy.
+| Copy dữ liệu | Có | Không, chỉ là "cửa sổ nhìn" |
+| List gốc đổi thì | Không ảnh hưởng | Đổi theo |
 
 ## Câu hỏi nối tiếp
 
-- **Chia sẻ object bất biến giữa thread có cần `volatile`?** Không, nhờ đảm bảo của field `final` trong Java Memory Model (khi `this` không lộ ra trong constructor).
-- **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC thế hệ trẻ dọn rất rẻ; cấu trúc lớn đổi liên tục thì dùng builder hoặc biến mutable cục bộ rồi đóng băng ở cuối.
-- **Bẫy:** "Mọi field `final` là bất biến." Field `final` trỏ tới object mutable vẫn để lộ trạng thái đổi được.
-
-::::deep[Jackson và record]
-Jackson 2.12+ deserialize record trực tiếp qua canonical constructor, không cần setter hay constructor rỗng.
-::::
+- **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC dọn rất rẻ; dữ liệu lớn đổi liên tục thì dùng builder.
+- **`LocalDate` có cần copy không?** Không, các class `java.time` vốn đã bất biến.
+- **Bẫy:** "Mọi field `final` là bất biến." Field `final` trỏ tới list sửa được thì vẫn đổi được.

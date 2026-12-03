@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`@Retention` decides **how long an annotation lives**: `SOURCE`, `CLASS` (the default) or `RUNTIME`. An **annotation processor runs at compile time** and generates new files; **reflection runs at runtime**; Lombok is the exception and edits `javac`'s AST directly.
+`@Retention` decides **how long an annotation lives**: `SOURCE` is dropped at compile time, `CLASS` (the default) is in the class file but **can't be read at runtime**, `RUNTIME` can be read.
 
 ```mermaid
 flowchart TD
@@ -30,46 +30,46 @@ flowchart TD
   C -->|"only RUNTIME remains"| R["Reflection: Spring, Jackson"]
 ```
 
+
+
+
+
+
 **3 points to say:**
 
-1. **`SOURCE`** is gone after compiling, **`CLASS`** (default) is in the `.class` but invisible to reflection, **`RUNTIME`** is readable; Spring needs `RUNTIME`.
-2. An **annotation processor** runs inside `javac` and generates new files at no runtime cost; **reflection** reads at runtime and has a cost.
-3. **Lombok** edits the AST through internal `javac` APIs, so JDK upgrades often break it; an annotation is just metadata, something must read it.
+1. Spring needs `@Retention(RUNTIME)`.
+2. An annotation processor generates code at compile time.
+3. An annotation does nothing by itself; something must read it.
 
-## 1. How do the three `@Retention` values differ?
+## 1. How do the three levels differ?
 
-| Value | In `.class`? | Visible to reflection? | Example |
-|---|---|---|---|
-| `SOURCE` | No | No | `@Override`, Lombok |
-| `CLASS` (default) | Yes | No | bytecode tools |
-| `RUNTIME` | Yes | Yes | `@Transactional`, `@Entity` |
+Like sticky notes on a document: some are peeled off before printing, some are printed but nobody reads them, some the recipient can read.
 
-## 2. How does an annotation processor differ from reflection?
+| Level | Readable at runtime? | Example |
+|---|---|---|
+| `SOURCE` | No | `@Override`, Lombok |
+| `CLASS` (default) | No | bytecode tools |
+| `RUNTIME` | Yes | `@Transactional`, `@Entity` |
 
-- **Annotation processor**: runs inside `javac`, reads annotations and **generates new files** (MapStruct, Dagger, Hibernate metamodel). Through the standard API it cannot modify existing classes.
-- **Reflection**: reads annotations while running (Spring, Jackson). Has a runtime cost.
-- **Lombok**: uses internal `com.sun.tools.javac.*` APIs to **modify the AST** (syntax tree), a kind of hack.
-
-## 3. Your own annotation isn't picked up by Spring: what do you check?
+## 2. Spring ignores your custom annotation: what do you check?
 
 ```java
-@Target({ElementType.METHOD, ElementType.TYPE})
-@Retention(RetentionPolicy.RUNTIME)   // forget this → CLASS → reflection can't see it
-public @interface Audited { String action() default ""; }
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME) // forget this and Spring can't see it
+public @interface Audited { }
 ```
 
-1. `@Retention(RUNTIME)` is present and `@Target` matches where you put it.
-2. The bean is Spring-managed (calling `new` means no proxy, no aspect).
-3. Reading on a CGLIB proxy: use `AnnotationUtils.findAnnotation`/`AnnotatedElementUtils`, not `getAnnotation` on the proxy class.
-4. No self-invocation (calls within the same class skip the proxy).
+- The object must be created by Spring; with `new` there is no aspect.
+- A call inside the same class skips Spring's proxy.
 
-## 4. How far does `@Inherited` reach?
+## 3. How does an annotation processor differ from reflection?
 
-Only for annotations **on a class**, and only from superclass to subclass. Annotations on interfaces or methods are not "inherited" through `getAnnotation`. Spring makes up for it with `findAnnotation`/`MergedAnnotations`, which also search interfaces and overridden methods.
+- **Processor** (MapStruct, Dagger): runs at compile time, generates new files, costs nothing at runtime.
+- **Reflection** (Spring, Jackson): reads at runtime, with a cost.
+- **Lombok**: edits `javac`'s syntax tree directly, so it often breaks when you upgrade the JDK.
 
 ## Follow-up questions
 
-- **Why do JDK upgrades often break Lombok?** Internal `javac` classes change between releases, and since Java 16 strong encapsulation blocks access; old versions throw `IllegalAccessError` or don't generate getters. Upgrade Lombok and declare it in `annotationProcessorPaths`.
-- **What do you gain from compile-time generated code?** Early errors, no runtime cost, native-image friendly.
-- **Can you use less Lombok?** Records for immutable DTOs.
-- **Trap:** "The annotation itself does something." A processor, framework or aspect has to read it.
+- **Why does upgrading the JDK often break Lombok?** It uses `javac` internals; upgrade Lombok at the same time.
+- **Can you use less Lombok?** Immutable DTOs can be `record`s.
+- **Trap:** "The default retention is `SOURCE`." It is `CLASS`: in the class file but unreadable at runtime.

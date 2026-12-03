@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Unix timestamp không phụ thuộc timezone**: nó là số giây từ `1970-01-01T00:00:00Z`, một **điểm tuyệt đối**; timezone chỉ đổi **cách hiển thị**. Dùng **`Instant`** cho sự kiện, **`LocalDate`** cho ngày lịch không gắn zone.
+**Unix timestamp không phụ thuộc múi giờ**: nó là số giây tính từ `1970-01-01T00:00:00Z`, một **thời điểm tuyệt đối**. Múi giờ chỉ đổi **cách hiển thị**.
 
 ```mermaid
 flowchart TD
@@ -30,44 +30,49 @@ flowchart TD
   B --> I
 ```
 
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Unix timestamp là **số giây từ `1970-01-01T00:00:00Z`**, **điểm tuyệt đối** như nhau mọi nơi; timezone chỉ đổi **cách hiển thị**.
-2. **Sự kiện** (createdAt, log, hết hạn token): **`Instant`**; **ngày lịch** (ngày sinh, check-in): **`LocalDate`**, lưu bằng `timestamptz` thì ngày sinh có thể lùi một ngày.
-3. `OffsetDateTime.equals` **so cả offset**; so thời điểm dùng **`isEqual`** hoặc `Instant`; API dùng ISO-8601 có offset (`...Z`).
+1. Sự kiện như `createdAt`, log, hết hạn token dùng `Instant`.
+2. Ngày lịch như ngày sinh dùng `LocalDate`.
+3. So thời điểm dùng `isEqual` hoặc `Instant`.
 
 ## 1. Hai chuỗi này có phải cùng thời điểm?
 
-`2023-09-25T16:20:52+07:00` và `2023-09-25T09:20:52Z`: **có**, cùng một khoảnh khắc, cùng Unix timestamp.
+Giống cùng một khoảnh khắc pháo hoa: người Hà Nội ghi 16:20, người London ghi 09:20, nhưng chỉ có một lần nổ.
 
 ```java
 Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();
 Instant b = Instant.parse("2023-09-25T09:20:52Z");
-a.equals(b);   // true (cùng thời điểm)
-
-OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
-    .equals(OffsetDateTime.parse("2023-09-25T09:20:52Z"));   // false (so cả offset)
-// dùng isEqual() hoặc so sánh Instant
+a.equals(b);  // true (cùng thời điểm)
 ```
 
-## 2. Mỗi kiểu `java.time` dùng khi nào?
+`OffsetDateTime.equals` so cả độ lệch giờ nên ra `false`; so thời điểm thì dùng `isEqual`.
 
-| Kiểu | Ý nghĩa | Ví dụ dùng |
+## 2. Mỗi kiểu dùng khi nào?
+
+| Kiểu | Ý nghĩa | Ví dụ |
 |---|---|---|
-| `Instant` | điểm tuyệt đối (UTC) | `created_at`, audit, TTL |
-| `LocalDate` | ngày lịch, không giờ, không zone | ngày sinh, kỳ lương |
-| `LocalDateTime` | giờ "trên đồng hồ treo tường", chưa biết zone | giờ mở cửa 09:00 |
-| `ZonedDateTime` | ngày giờ + `ZoneId` (có luật DST) | lịch họp ở Paris |
-| `OffsetDateTime` | ngày giờ + offset cố định | timestamp trong API, JDBC |
+| `Instant` | thời điểm tuyệt đối | `created_at`, audit |
+| `LocalDate` | ngày lịch, không giờ | ngày sinh |
+| `ZonedDateTime` | ngày giờ + vùng, biết đổi giờ mùa hè | lịch họp ở Paris |
+| `OffsetDateTime` | ngày giờ + độ lệch cố định | thời gian trong API |
 
 ## 3. Chọn sai kiểu thì hỏng thế nào?
 
-- **Ngày sinh lưu bằng `Instant`/`timestamptz`**: hiển thị ở timezone âm, ngày sinh lùi một ngày.
-- **Thời điểm thanh toán lưu bằng `LocalDateTime`**: mất thông tin, không biết là giờ ở đâu.
+- Ngày sinh lưu bằng `Instant`: xem ở múi giờ âm thì ngày sinh lùi một ngày.
+- Thời điểm thanh toán lưu bằng `LocalDateTime`: không biết đó là giờ ở đâu.
 
 ## Câu hỏi nối tiếp
 
-- **Unix timestamp có tính giây nhuận không?** Không, mỗi ngày đúng 86.400 giây.
-- **Định dạng trong API?** ISO-8601 có offset, không dùng chuỗi kiểu `25/09/2023 16:20`.
-- **Còn `java.util.Date`?** Tránh `Date`/`Calendar`/`SimpleDateFormat` (mutable, không thread-safe); dùng `java.time`. Ngoài ra `LocalDateTime.now()` lấy zone mặc định của máy, nên truyền `Clock` hoặc `ZoneId` rõ ràng.
-- **Bẫy:** "Timestamp ở Việt Nam lớn hơn ở London 7 tiếng." Cùng khoảnh khắc thì Unix timestamp ở mọi nơi như nhau.
+- **API nên trả thời gian dạng gì?** Chuẩn ISO-8601 có độ lệch, như `2023-09-25T09:20:52Z`.
+- **Timestamp có tính giây nhuận không?** Không, mỗi ngày đúng 86.400 giây.
+- **Bẫy:** "Timestamp ở Việt Nam lớn hơn ở London 7 tiếng." Cùng khoảnh khắc thì timestamp ở mọi nơi như nhau.

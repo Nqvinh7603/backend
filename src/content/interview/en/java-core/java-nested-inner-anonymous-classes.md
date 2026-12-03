@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **static nested class holds no reference to the outer object**; an **inner class** is tied to an instance and **implicitly holds `Outer.this`**; a **local class** is declared in a method and has a name; an **anonymous class** has none. Default to **static nested**.
+A **static nested class** is not tied to an outer object; an **inner class** belongs to one object and **implicitly holds `Outer.this`**; an **anonymous class** is a nameless class written in place.
 
 ```mermaid
 flowchart TD
@@ -30,53 +30,54 @@ flowchart TD
   B -->|"yes"| D["Inner class<br/>holds Outer.this"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. **Static nested** holds no outer reference and is **the default choice**; a Builder is static nested because it exists before the outer object does.
-2. **Inner, local and anonymous** classes (in an instance context) **implicitly hold `Outer.this`**; an inner object outliving the outer (listener, cache, thread) causes a **memory leak**.
-3. One-off anonymous classes are now usually **lambdas**; they differ in **`this`** (a lambda's is the enclosing class) and lambdas use `invokedynamic`.
+1. Default to static nested, like `Builder`.
+2. An inner class that outlives its outer leaks memory.
+3. One-off callbacks are usually lambdas now.
 
 ## 1. What do the four kinds look like?
 
+A static nested class is like a separate rental room in a building; an inner class is like a bedroom in a flat, there's no bedroom without the flat.
+
 ```java
-public class Order {
-    private final List<Line> lines = new ArrayList<>();
-
-    static class Builder { /* no Order instance needed */ }
-    class LineView { int count() { return lines.size(); } }   // uses Order.this.lines
+class Order {
+    static class Builder { }                       // no Order needed
+    class LineView { int count() { return lines.size(); } } // uses Order.this
 }
-
-Order.Builder b = new Order.Builder();
-Order.LineView v = new Order().new LineView();   // creating an inner class from outside
-
-Comparator<String> byLen = new Comparator<>() {   // anonymous class
-    public int compare(String a, String b) { return a.length() - b.length(); }
-};
+new Order.Builder();             // create directly
+new Order().new LineView();      // needs an Order first
 ```
 
-## 2. How do they differ, and when do you use each?
+## 2. Which kind when?
 
-| Kind | Holds `Outer.this` | Named | Use when |
-|---|---|---|---|
-| Static nested | no | yes | Builder, child DTO, helper tied to the outer class |
-| Inner | yes | yes | an Iterator over the outer object's data |
-| Local | yes (inside an instance method) | yes | small logic reused within one method |
-| Anonymous | yes (inside an instance method) | no | one-off callback, now usually a lambda |
+| Kind | Holds `Outer.this` | Use when |
+|---|---|---|
+| Static nested | No | Builder, helper class |
+| Inner | Yes | it reads the outer's data |
+| Anonymous | Yes (in an instance method) | one-off callback |
 
-## 3. Why is a Builder static nested?
+## 3. Why is `Builder` static nested?
 
-- The builder must exist **before** the outer object: `new Order.Builder()...build()`.
-- It shouldn't hold a needless reference to an outer instance.
-
-## 4. How does an anonymous class differ from a lambda?
-
-- **Scope**: lambdas only implement functional interfaces; anonymous classes can have state and several methods.
-- **`this`**: an anonymous class has its own `this`; in a lambda `this` is the enclosing class.
-- **Code generation**: lambdas use `invokedynamic`, no separate `.class` file.
-- **Same**: both capture only effectively final locals.
+The builder must exist **before** the `Order`: `new Order.Builder()...build()`. As an inner class it would need an `Order` first, which makes no sense.
 
 ## Follow-up questions
 
-- **How can an inner class leak memory?** It holds the outer object; if the inner one lives longer (listener, cache, thread), the outer can't be collected.
-- **What changed in Java 16?** Inner classes may declare static members; nested records are always implicitly static.
-- **Trap:** "Every nested class references its outer object." Only inner (non-static), local and anonymous classes in an instance context.
+- **How is an anonymous class different from a lambda?** `this` in a lambda is the enclosing class; an anonymous class has its own `this` and can have several methods.
+- **How does the leak happen?** An inner-class listener registered somewhere long-lived keeps the whole outer object alive.
+- **Trap:** "Every nested class holds the outer." Only inner, local and anonymous classes in instance methods do.

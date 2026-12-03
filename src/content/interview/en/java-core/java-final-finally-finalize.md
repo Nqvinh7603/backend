@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The three only share a name: **`final`** is a keyword that blocks reassignment / overriding / inheritance, **`finally`** is the cleanup block after `try`, **`finalize()`** is an old method the GC calls, **deprecated since Java 9, for removal since Java 18**.
+Three things that only share a name: **`final`** blocks changes, **`finally`** is a cleanup block that always runs after `try`, **`finalize()`** is an old method that has been **removed from use**.
 
 | | What it is | Remember |
 |---|---|---|
@@ -30,55 +30,40 @@ The three only share a name: **`final`** is a keyword that blocks reassignment /
 
 **3 points to say:**
 
-1. **`final`** locks only the **reference**: a `final List` still accepts `add`; to block changes use `List.copyOf`.
-2. **`finally`** runs even when `try` returns; **never `return`/`throw` in `finally`**, it overrides the result and swallows the original exception.
-3. **`finalize`** was dropped because its timing is unknown and it slows GC; replace it with **try-with-resources** or **`Cleaner`**.
+1. A `final List` can still get new elements.
+2. `finally` runs even when `try` has a `return`.
+3. Don't `return` in `finally`: it swallows the original error.
 
 ## 1. What does `final` lock?
 
-| Placed on | Meaning |
-|---|---|
-| Variable | Cannot be reassigned |
-| Method | Subclasses cannot override it |
-| Class | Cannot be subclassed (`String`) |
+`final` locks **the label**, not **what is in the box**: you can't move the label to another box, but you can still put things in the box.
 
 ```java
-private final List<String> items = new ArrayList<>();
-items.add("a");               // OK: the underlying object can still change
-items = new ArrayList<>();    // compile error: the reference can't be reassigned
+final List<String> items = new ArrayList<>();
+items.add("a");              // OK
+items = new ArrayList<>();   // compile error
 ```
 
-`final` only locks the **reference**; it doesn't make the object immutable. To block changes use `List.copyOf(...)` or `Collections.unmodifiableList`.
+On a method, subclasses can't override it; on a class, nobody can extend it (like `String`).
 
 ## 2. Does `finally` always run?
 
-It runs after a normal `try`, after a `catch`, and even when `try` has a `return`, `break` or `continue`.
-
-It does **not** run when:
-- `System.exit()` is called;
-- the JVM is killed (`kill -9`, the container's OOM killer) or loses power;
-- the thread hangs forever inside `try`.
-
-## 3. Is `return` inside `finally` a problem?
+It runs after `try` and `catch`, even with a `return`. It only skips when `System.exit()` is called or the JVM is killed abruptly.
 
 ```java
-static int f() {
+int f() {
     try { return 1; }
-    finally { return 2; }   // returns 2, and swallows any exception too
+    finally { return 2; }  // returns 2 and swallows any exception
 }
 ```
 
-Don't `return` or `throw` inside `finally`: it overrides the return value and **swallows the original exception**.
+## 3. What replaces `finalize`?
 
-## 4. What replaces `finalize`?
-
-- **try-with-resources** with `AutoCloseable`: deterministic, timely cleanup.
-- **`java.lang.ref.Cleaner`**: a safety net when callers forget `close()`.
-
-`finalize` was dropped because its timing is not guaranteed, it slows the GC (objects must go through the finalizer queue), and it can "resurrect" objects.
+- **try-with-resources**: closes resources at the right moment.
+- `finalize` was dropped because nobody knows when it runs and it slows down GC.
 
 ## Follow-up questions
 
-- **What's the point of a `final` local variable?** Clear intent; lambdas and anonymous classes can only capture (effectively) final variables.
-- **How does `static final` differ from `final`?** It is a class constant; if it is a compile-time constant it gets inlined into calling classes.
-- **Trap:** "A `final List` is an immutable list." Only the reference is locked; the contents can still change.
+- **How is `static final` different?** It is a constant for the whole class, one shared value.
+- **How do you make a list that can't be changed?** Use `List.copyOf(...)`.
+- **Trap:** "A `final List` is immutable." Only the variable is locked, the content can still change.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`groupingBy(classifier)`** splits elements into a **`Map<K, List<T>>`**, like SQL `GROUP BY`; the second argument is a **downstream collector** that decides what each group becomes. **`partitioningBy(predicate)`** always yields **two groups, `true`/`false`**.
+**`groupingBy`** splits elements into groups, like `GROUP BY` in SQL. **`partitioningBy`** splits in two by a condition and **always has both `true` and `false` groups**.
 
 ```mermaid
 flowchart TD
@@ -30,63 +30,55 @@ flowchart TD
   O -->|"partitioningBy(isPaid)"| P["always keys true, false"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. **`groupingBy`** = in-memory `GROUP BY`, giving a **`Map<K, List<T>>`**; the default is `HashMap`, so pass `TreeMap::new` / `LinkedHashMap::new` for key order.
-2. The **downstream collector** decides what each group becomes: `counting()`, `summingLong()`, `mapping(f, toSet())`, `maxBy(...)`.
-3. **`partitioningBy`** always has **both keys `true`/`false`**; to keep keys of empty groups, use **`filtering`** inside instead of a `filter` before.
+1. The default result is `Map<Key, List<T>>`.
+2. The second argument decides what each group becomes, like `counting()`.
+3. An empty group still has its key in `partitioningBy`.
 
-## 1. Basic grouping and downstream collectors?
+## 1. How does basic grouping work?
+
+Like sorting students by class: one list per class.
 
 ```java
 Map<Status, List<Order>> byStatus = orders.stream()
-    .collect(groupingBy(Order::status));                            // {PAID=[...], NEW=[...]}
-
-Map<Status, Long> countByStatus = orders.stream()
-    .collect(groupingBy(Order::status, counting()));                // {PAID=12, NEW=3}
-
-Map<String, Set<String>> skillsByDept = employees.stream()
-    .collect(groupingBy(Employee::dept, mapping(Employee::skill, toSet())));
+    .collect(groupingBy(Order::status));            // {PAID=[...], NEW=[...]}
+Map<Status, Long> counts = orders.stream()
+    .collect(groupingBy(Order::status, counting())); // {PAID=12, NEW=3}
 ```
 
-Common downstreams:
-- **Counting, arithmetic**: `counting()`, `summingLong()`, `averagingDouble()`.
-- **Picking one element**: `maxBy(comparator)` (returns an `Optional`).
-- **Transforming**: `mapping(f, toList())`, `filtering(p, ...)`, `flatMapping(...)` (Java 9+).
+For keys in order, pass `TreeMap::new`.
 
-## 2. Multi-level grouping, ordered keys?
+## 2. How does `partitioningBy` differ from `groupingBy(x -> boolean)`?
 
-```java
-Map<String, Map<Integer, List<Employee>>> byDeptThenAge = employees.stream()
-    .collect(groupingBy(Employee::dept, groupingBy(Employee::age)));
-
-Map<Integer, List<User>> byAgeSorted = users.stream()
-    .collect(groupingBy(User::age, TreeMap::new, toList()));       // keys sorted
-```
-
-By default the result is a `HashMap`, with no key order guarantee.
-
-## 3. How does `partitioningBy` differ from `groupingBy(x -> bool)`?
-
-| Criterion | `partitioningBy` | `groupingBy` with a boolean key |
+| | `partitioningBy` | `groupingBy` with a boolean key |
 |---|---|---|
-| Keys | always both `true` and `false` | only keys that have elements |
-| Empty group | still present, empty list | key missing |
-| Intent | clear: split in two | generic |
+| Keys | always `true` and `false` | only groups with elements |
+| Empty group | present, empty list | no key |
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
-parts.get(false);   // never null
+parts.get(false); // never null
 ```
 
-## 4. `filter` first, or `filtering` inside?
+## 3. Filter before or inside the group?
 
-- **`filter(...)` before `groupingBy`**: a group that loses all its elements **loses its key**.
-- **`groupingBy(k, filtering(p, toList()))`**: **keeps the key** with an empty list. Good for reports that must list every status.
+- `filter` before `groupingBy`: a group that ends up empty loses its key.
+- `groupingBy(k, filtering(p, toList()))`: keeps the key with an empty list, good for reports.
 
 ## Follow-up questions
 
-- **What if the classifier returns `null`?** `NullPointerException` ("element cannot be mapped to a null key"); map `null` to a default value first.
-- **Should you load DB data and then `groupingBy`?** Usually not: SQL `GROUP BY` returns a few result rows instead of pulling a million records over the network.
-- **What about parallel streams?** `groupingByConcurrent` collects into a `ConcurrentHashMap`; faster, but element order within groups is lost.
-- **Trap:** "`maxBy` returns the element directly." It returns an `Optional`; use `collectingAndThen(maxBy(...), Optional::get)` when you're sure groups aren't empty.
+- **What if the data is in the database?** Use `GROUP BY` in SQL; don't pull a million rows up just to group them.
+- **What if the classifier returns `null`?** It throws `NullPointerException`; map `null` to a default first.
+- **Trap:** "`maxBy` returns the element." It returns an `Optional`.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Coi đây là **đổi nền tảng**, không phải đổi số version: đọc breaking change từng mốc LTS, **nâng build tool và thư viện trước**, chạy test trên JDK mới, canary rồi mới dùng tính năng mới. Rủi ro lớn nhất nằm ở **dependency**.
+Coi đây là **đổi nền tảng**: **nâng thư viện trước**, chạy test trên JDK mới, thử một máy (canary), ổn rồi mới dùng tính năng mới.
 
 ```mermaid
 flowchart TD
@@ -30,42 +30,42 @@ flowchart TD
   D --> E["Mới dùng record, virtual thread"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Đọc breaking change ở **9, 11, 17, 21**: API nội bộ bị che, Java EE và CMS bị xoá, **strong encapsulation** mặc định từ 16/17.
-2. Dependency hay vỡ nhất: **Spring Boot 3** (Java 17, javax → jakarta), **Lombok**, **Mockito/ByteBuddy**, agent APM; nâng chúng **trước** khi sửa code.
-3. **Canary** kèm số đo trước/sau (p99, GC pause, RSS, startup); tính năng mới chỉ bật khi bản nâng đã ổn định.
+1. Rủi ro lớn nhất ở thư viện, không ở code.
+2. Spring Boot 3 cần Java 17, đổi `javax` sang `jakarta`.
+3. Đo latency, GC, RAM trước và sau.
 
 ## 1. Mỗi mốc phá vỡ gì?
 
-| Mốc | Thay đổi chính | Hậu quả hay gặp |
+Giống chuyển nhà: đồ đạc cũ (thư viện) hay không vừa nhà mới hơn là chính bạn.
+
+| Mốc | Thay đổi | Hậu quả hay gặp |
 |---|---|---|
-| Java 9 | Module system, che API nội bộ (`sun.misc.*`); GC mặc định Parallel → G1 | Cảnh báo illegal access, hành vi GC khác |
-| Java 11 | Xoá Java EE modules (JAXB, JAX-WS) và CORBA | Thiếu class, phải thêm dependency |
-| Java 14 | Xoá CMS (`-XX:+UseConcMarkSweepGC`) | JVM không khởi động với flag cũ |
-| Java 16/17 | Strong encapsulation mặc định, bỏ `--illegal-access` | `InaccessibleObjectException` khi `setAccessible(true)` |
+| 9 | che API nội bộ JDK | cảnh báo truy cập trái phép |
+| 11 | xoá JAXB, JAX-WS | thiếu class, phải thêm dependency |
+| 14 | xoá bộ GC CMS | JVM không chạy với flag cũ |
+| 17 | khoá chặt API nội bộ | `InaccessibleObjectException` |
 
-## 2. Dependency nào hay vỡ?
+## 2. Thư viện nào hay vỡ?
 
-- **Spring Boot 3**: cần Java 17, Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6.
-- **Lombok**: dùng API nội bộ `javac`, phải nâng lên bản hỗ trợ JDK đích.
-- **Mockito/ByteBuddy, agent APM**: sinh bytecode, cần bản biết JDK mới.
-- **Thư viện reflection vào JDK**: cách tạm `--add-opens java.base/java.lang=ALL-UNNAMED`, cách đúng là nâng thư viện.
+- **Spring Boot 3**: cần Java 17, đổi `javax.*` sang `jakarta.*`.
+- **Lombok, Mockito, agent giám sát**: phải lên bản hỗ trợ JDK mới.
 
 ## 3. Kế hoạch từng bước?
 
-1. **Kiểm kê**: `jdeps --jdk-internals`, danh sách dependency, plugin Maven/Gradle, base Docker image, JVM flags.
-2. **Nâng công cụ**: Gradle/Maven, Lombok, Mockito, Jackson; chạy test trên JDK mới.
-3. **Canary** một instance: so latency p99, GC pause, RSS, startup time; theo dõi bằng JFR.
-4. **Rồi mới** dùng record, sealed, virtual thread, pattern matching, text block.
+1. Kiểm kê: `jdeps --jdk-internals`, danh sách thư viện, JVM flags.
+2. Nâng công cụ build và thư viện, chạy test.
+3. Canary một máy, so p99, GC pause, RAM.
+4. Rồi mới dùng record, virtual thread.
 
-## 4. Hôm nay nên nhắm bản nào?
-
-Cuối 2026, dự án nâng cấp thường nhắm **Java 25 (LTS) + Spring Boot 4**. Boot 4 vẫn cần Java 17+, nhưng chuyển sang Jackson 3 và Jakarta EE 11. Spring Boot 3.5 đã hết hỗ trợ miễn phí từ 6/2026.
+Cuối 2026, dự án mới thường nhắm **Java 25 + Spring Boot 4**.
 
 ## Câu hỏi nối tiếp
 
-- **Đi thẳng 8 → 21 được không?** Được, nhưng vẫn phải đọc migration guide của 9, 11, 17.
-- **Rollback thế nào?** Giữ image cũ sẵn sàng; tính năng rủi ro như virtual thread bật bằng feature flag.
-- **Container có khác gì?** Nhận biết giới hạn CPU/RAM của container tốt hơn từ 8u191/10; kiểm tra lại heap sizing.
-- **Bẫy:** "Chỉ cần đổi `sourceCompatibility`." Phần lớn công sức là dependency và flags runtime.
+- **Nhảy thẳng 8 lên 21 được không?** Được, nhưng vẫn phải đọc hướng dẫn nâng cấp của 9, 11, 17.
+- **Rollback thế nào?** Giữ sẵn image cũ; tính năng rủi ro bật bằng cờ (feature flag).
+- **Bẫy:** "Chỉ cần đổi số `sourceCompatibility`." Phần lớn công sức là thư viện và flags lúc chạy.

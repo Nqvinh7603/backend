@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Quy tắc gốc: **hai object `equals` nhau thì bắt buộc cùng `hashCode`** (chiều ngược lại không cần). `HashMap`/`HashSet` chọn bucket theo **hash trước**, rồi mới gọi `equals`, nên quên `hashCode` là map tìm không ra.
+Quy tắc gốc: **hai object `equals` nhau thì phải cùng `hashCode`**. `HashMap`, `HashSet` dùng hash để chọn ngăn trước, rồi mới so `equals`.
 
 ```mermaid
 flowchart TD
@@ -30,72 +30,58 @@ flowchart TD
   B -->|"quên hashCode: lệch bucket"| E["Không tìm thấy"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **`equals` bằng thì `hashCode` bằng**; cùng hash chưa chắc `equals` (collision hợp lệ, chỉ chậm hơn).
-2. HashMap chọn **bucket bằng hash** rồi mới `equals`; quên `hashCode` thì `contains` sai và `Set` chứa bản trùng.
-3. Dùng **cùng tập field** cho cả hai, class value nên **`final` hoặc `record`**; field trong hash không được đổi khi object đang làm key.
+1. Quên `hashCode` thì `contains` tìm không ra.
+2. Cùng hash chưa chắc `equals`, vẫn hợp lệ.
+3. Dùng cùng các field cho cả hai, gọn nhất là `record`.
 
-## 1. Hợp đồng của `equals` gồm những gì?
+## 1. Quên `hashCode` thì hỏng ở đâu?
 
-Năm điều kiện, đọc một lần là nhớ:
-
-- **Phản xạ** (reflexive): `x.equals(x)` luôn `true`.
-- **Đối xứng** (symmetric): `x.equals(y)` thì `y.equals(x)`.
-- **Bắc cầu** (transitive): `x = y` và `y = z` thì `x = z`.
-- **Nhất quán** (consistent): gọi lại nhiều lần cho cùng kết quả nếu object không đổi.
-- **Với `null`**: `x.equals(null)` là `false`, không ném lỗi.
-
-## 2. Quên `hashCode` thì hỏng ở đâu?
-
-`HashMap` làm hai bước: dùng `hashCode` chọn bucket, rồi dùng `equals` so trong bucket đó. Hash khác nhau thì không bao giờ tới bước `equals`.
+Giống tủ thư có nhiều ngăn: hash chọn ngăn, `equals` tìm đúng lá thư trong ngăn. Sai ngăn thì không bao giờ tìm thấy.
 
 ```java
-class Money { /* có override equals, QUÊN hashCode */ }
-
-Set<Money> set = new HashSet<>();
+Set<Money> set = new HashSet<>();   // Money có equals, QUÊN hashCode
 set.add(new Money(100, "VND"));
-set.contains(new Money(100, "VND"));  // false (khác bucket)
-set.add(new Money(100, "VND"));       // set giờ có 2 bản "trùng"
+set.contains(new Money(100, "VND")); // false (khác ngăn)
 ```
 
-## 3. Viết đúng thế nào?
+## 2. Viết đúng thế nào?
 
 ```java
-public final class Money {
-    private final long amount;
-    private final String currency;
-
-    @Override public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Money m)) return false;   // pattern matching, Java 16+
-        return amount == m.amount && currency.equals(m.currency);
-    }
-    @Override public int hashCode() { return Objects.hash(amount, currency); }
-}
-// Gọn nhất: record Money(long amount, String currency) {}
+record Money(long amount, String currency) {} // tự sinh equals + hashCode
+// Class thường: equals so amount, currency
+// hashCode: return Objects.hash(amount, currency);
 ```
 
-Dùng **cùng một tập field** cho cả `equals` và `hashCode`. Class value nên `final` (hoặc là `record`).
+Field dùng trong hash không được đổi khi object đang làm key, nếu không sẽ "mất" phần tử trong map.
 
-## 4. `instanceof` hay `getClass()`?
+## 3. Entity JPA thì sao?
 
-| Tiêu chí | `instanceof` | `getClass() != o.getClass()` |
-|---|---|---|
-| Lớp con bằng lớp cha | Được | Không |
-| Đối xứng khi lớp con thêm field | Dễ vỡ (`point.equals(colorPoint)` true, chiều ngược false) | An toàn |
-| Proxy Hibernate (là lớp con) | Bằng entity gốc | Không bằng, phá Liskov |
-| Khi dùng | Class `final` hoặc `record` | Khi buộc phải cho kế thừa |
-
-Thực tế: làm class `final` rồi dùng `instanceof`, hết cả hai vấn đề.
-
-## 5. Entity JPA thì sao?
-
-Đừng dựa `hashCode` vào `id` tự sinh, vì `id` là `null` trước khi persist rồi mới đổi. Cách làm đúng ở câu [Cài equals/hashCode cho entity JPA](/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+Đừng dùng `id` tự sinh để tính hash: `id` là `null` trước khi lưu rồi mới đổi. Xem câu [Cài equals/hashCode cho entity JPA](/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Câu hỏi nối tiếp
 
-- **Hai object khác nhau mà cùng hash có sao không?** Hợp lệ (collision), chỉ làm tra cứu chậm hơn.
-- **`hashCode` trả hằng số có sai không?** Vẫn đúng hợp đồng, nhưng mọi phần tử vào một bucket: tra cứu O(n), hoặc O(log n) khi bucket đã thành cây.
-- **`compareTo` liên quan gì?** Nên nhất quán với `equals`, nếu không `TreeSet` và `HashSet` cho kết quả khác nhau (ví dụ `BigDecimal`: `2.0` và `2.00`).
+- **`hashCode` luôn trả cùng một số có sai không?** Đúng quy tắc nhưng mọi phần tử dồn vào một ngăn, tìm rất chậm.
+- **`equals` cần đảm bảo gì?** `x.equals(x)` đúng, đối xứng, bắc cầu, và `x.equals(null)` là `false`.
 - **Bẫy:** "Cùng `hashCode` nghĩa là `equals`." Hash chỉ là bộ lọc nhanh, `equals` mới quyết định.

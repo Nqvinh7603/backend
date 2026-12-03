@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **enum** fits when every value has **the same data shape** and is a fixed singleton; a **sealed interface + records** fits when **each variant carries different data**. Refactor an if/else chain on "type" with **polymorphism**, a **type → handler `Map`**, or **sealed + exhaustive switch**.
+An **enum** fits when every value **has the same data** (order status). A **sealed interface + records** fits when **each kind has its own data** (payment type).
 
 ```mermaid
 flowchart TD
@@ -30,58 +30,48 @@ flowchart TD
   Q -->|"new kinds added often"| M["polymorphism or handler Map"]
 ```
 
+
+
+
+
+
+
 **3 points to say:**
 
-1. **Enum**: all values have **the same data shape**, fixed singletons, easy to store and serialize, `values()` built in.
-2. **Sealed + record**: **each variant has its own data**, many instances; switch is **exhaustive**, and adding a variant makes **the compiler point to every place to fix**.
-3. Refactoring if/else on type: **polymorphism**, a **type → handler `Map`**, or **sealed + switch**; choose by the usual direction of growth: new types or new operations (**the expression problem**).
+1. Enum: fixed constants, easy to store.
+2. Sealed + record: each kind has its own fields.
+3. Add a kind and the compiler points at what to update.
 
-## 1. Enum or sealed + record?
+## 1. Which one to choose?
 
-| Criterion | Enum | Sealed + record |
+An enum is like a fixed colour palette with names only; sealed + records are like payment cards, each type printed with different details.
+
+| | Enum | Sealed + record |
 |---|---|---|
-| Data per value | shared fields | own data per variant |
-| Instances | one per constant | many |
-| DB storage, serialization | easy | needs `@JsonTypeInfo`/`@JsonSubTypes` |
-| Listing | `values()` | nothing built in |
-| Example | `OrderStatus` | `CardPayment`, `BankTransfer`, `Wallet` |
+| Data | shared fields | per kind |
+| Objects | one per constant | many |
+| Example | `OrderStatus` | `Card`, `BankTransfer`, `Wallet` |
 
 ## 2. What does sealed + record look like?
 
 ```java
-sealed interface Payment permits CardPayment, BankTransfer, Wallet {}
-record CardPayment(String cardToken, BigDecimal amount) implements Payment {}
-record BankTransfer(String bankCode, String account, BigDecimal amount) implements Payment {}
+sealed interface Payment permits Card, BankTransfer, Wallet {}
+record Card(String token, BigDecimal amount) implements Payment {}
 record Wallet(String walletId, BigDecimal amount) implements Payment {}
-
 BigDecimal fee(Payment p) {
-    return switch (p) {
-        case CardPayment c when c.amount().compareTo(LIMIT) > 0 -> c.amount().multiply(RATE_HIGH);
-        case CardPayment c -> c.amount().multiply(RATE);
-        case BankTransfer b -> FLAT_FEE;
-        case Wallet w -> BigDecimal.ZERO;
-    };   // add a variant to permits: every unhandled switch fails to compile
+    return switch (p) { case Card c -> c.amount().multiply(RATE);
+        case BankTransfer b -> FLAT_FEE; case Wallet w -> BigDecimal.ZERO; };
 }
 ```
 
 ## 3. How do you refactor an if/else chain on "type"?
 
-The goal: **add new types without changing old code**, or at least have the compiler point at what to change.
-
-| Approach | Fits when | Trade-off |
-|---|---|---|
-| Polymorphism (a method on each type) | behavior is tightly tied to the data | logic spread over many classes |
-| `Map<Type, Handler>` / Spring injecting `List<Handler>` | new types are added often, maybe from other modules | no compile-time exhaustiveness |
-| Sealed + exhaustive switch | a closed set of variants, many operations on the same data | a new variant means updating every switch (the compiler shows where) |
-
-## 4. What is the expression problem?
-
-The classic problem of two directions of extension:
-- **Polymorphism**: easy to add types, hard to add operations.
-- **Sealed + switch**: easy to add operations; adding a type forces the compiler-guided updates.
+- **Polymorphism**: each kind has its own method; easy to add kinds.
+- **`Map<Type, Handler>`**: new kinds arrive often, maybe from other modules.
+- **Sealed + switch**: a fixed set of kinds, many operations on the same data.
 
 ## Follow-up questions
 
-- **How do sealed types help describe the domain?** `Success | Failure` results, state machine commands, instead of a class with many nullable fields and a `type` flag.
-- **Should you refactor as soon as you see if/else?** No; three simple branches still read better than a strategy framework.
-- **Trap:** "Sealed interfaces replace enums." They complement each other; enums remain best for constant sets without per-value data.
+- **Refactor every if/else you see?** No; three simple branches read better than a whole strategy framework.
+- **Can sealed types model results?** Yes: `Success | Failure` instead of a class with many `null` fields and a `type` flag.
+- **Trap:** "Sealed interfaces replace enums." They complement each other; enums are still best for constants without their own data.

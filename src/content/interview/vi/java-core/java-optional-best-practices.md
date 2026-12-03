@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Optional` là **kiểu trả về** cho method có thể "không có kết quả", buộc người gọi xử lý trường hợp rỗng. **`orElse(x)` luôn tính `x`**; **`orElseGet(supplier)` chỉ gọi khi rỗng**. Không dùng `Optional` làm **field, tham số hay phần tử collection**.
+`Optional` là **kiểu trả về** cho method có thể "không có kết quả". **`orElse(x)` luôn tính `x`**, **`orElseGet` chỉ tính khi rỗng**.
 
 ```mermaid
 flowchart TD
@@ -31,55 +31,53 @@ flowchart TD
   B -->|"rỗng là lỗi"| F["orElseThrow"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. `Optional` dành cho **kiểu trả về**; **không** làm field, tham số hay phần tử collection (trả collection rỗng thay vì `Optional<List>`).
-2. **`orElse(x)` luôn tính `x`**, kể cả khi đã có giá trị; **`orElseGet`** lười, dùng cho query DB hay object lớn.
-3. Service hay dùng **`orElseThrow`**; tránh `isPresent()` + `get()`, dùng **`map`/`orElse`/`ifPresent`**.
+1. Chỉ dùng làm kiểu trả về, không làm field hay tham số.
+2. Giá trị mặc định đắt (query DB) thì dùng `orElseGet`.
+3. Trong service hay dùng `orElseThrow`.
 
 ## 1. Dùng `Optional` đúng chỗ thế nào?
 
+Giống hộp quà có thể rỗng: phải mở ra kiểm tra trước khi dùng.
+
 ```java
-Optional<User> findByEmail(String email);          // đúng chỗ: kiểu trả về
-
-String city = repo.findByEmail(email)
-    .map(User::address)
-    .map(Address::city)
-    .orElse("UNKNOWN");                            // hằng số: orElse ổn
-
+Optional<User> findByEmail(String email);        // đúng chỗ: kiểu trả về
 User u = repo.findById(id)
-    .orElseThrow(() -> new NotFoundException(id)); // phổ biến nhất trong service
+    .orElseThrow(() -> new NotFoundException(id));
+String city = repo.findByEmail(email).map(User::city).orElse("UNKNOWN");
 ```
 
 ## 2. `orElse` khác `orElseGet` thế nào?
 
 ```java
-cache.find(key).orElseGet(() -> loadFromDb(key));  // chỉ query khi cache miss
-cache.find(key).orElse(loadFromDb(key));           // query DB cả khi cache hit
+cache.find(key).orElse(loadFromDb(key));         // query DB cả khi cache có sẵn
+cache.find(key).orElseGet(() -> loadFromDb(key)); // chỉ query khi rỗng
 ```
 
-| Tiêu chí | `orElse(x)` | `orElseGet(() -> x)` |
-|---|---|---|
-| Khi nào tính `x` | luôn luôn | chỉ khi rỗng |
-| Hợp với | hằng số, giá trị sẵn có | query DB, tạo object lớn |
+Tham số của `orElse` được tính trước khi gọi, nên lúc nào cũng chạy.
 
-## 3. Vì sao không làm field hay tham số?
+## 3. Anti-pattern nào hay gặp?
 
-- **Không `Serializable`**: rắc rối với JPA, Jackson cũ, session.
-- **Tốn thêm một object** cho mỗi field.
-- **Tham số `Optional` vẫn nhận được `null`**: không giải quyết gì. Dùng overload hoặc tham số nullable có tài liệu rõ.
-- **Collection**: trả collection rỗng, đừng trả `Optional<List<T>>`.
-
-## 4. Anti-pattern nào hay gặp?
-
-- `opt.isPresent() ? opt.get() : null`: chỉ là `null` check dài hơn; dùng `map/orElse/ifPresent`.
-- `opt.get()` không kiểm tra: từ Java 10 dùng `orElseThrow()` cho rõ ý.
+- `opt.isPresent() ? opt.get() : null`: chỉ là kiểm tra `null` dài hơn; dùng `map`, `orElse`.
 - Trả `null` từ method có kiểu `Optional`.
-- `Optional<Integer>` ở hot path: dùng `OptionalInt`.
+- Trả `Optional<List<T>>`: hãy trả list rỗng.
 
 ## Câu hỏi nối tiếp
 
-- **`map` khác `flatMap` trên Optional?** `flatMap` khi hàm trả về `Optional`, tránh `Optional<Optional<T>>`.
-- **Java 9+ thêm gì?** `ifPresentOrElse`, `or()`, `stream()` để nối vào stream pipeline.
-- **Spring Data thì sao?** `findById` trả `Optional`; `getReferenceById` thì không, vì trả proxy lười.
-- **Bẫy:** "`Optional` loại bỏ hết `NullPointerException`." Nó chỉ làm rõ hợp đồng ở kiểu trả về; chỗ khác vẫn có thể `null`.
+- **`map` khác `flatMap` thế nào?** Dùng `flatMap` khi hàm bên trong cũng trả `Optional`, tránh `Optional<Optional<T>>`.
+- **Spring Data dùng ở đâu?** `findById` trả `Optional`.
+- **Bẫy:** "`Optional` diệt hết `NullPointerException`." Nó chỉ làm rõ ở kiểu trả về, chỗ khác vẫn có thể `null`.

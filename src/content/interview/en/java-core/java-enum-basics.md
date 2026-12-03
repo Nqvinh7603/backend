@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An enum gives a **fixed set of values checked by the compiler**. It **has a constructor, but it is always `private`**, and each constant has exactly one instance, so compare with `==`. When parsing input, **normalize the string** first, because `valueOf` is case-sensitive.
+An enum is a **fixed set of values** (like order statuses) checked by the compiler. Each constant has **exactly one object**, so you compare with `==`.
 
 ```mermaid
 flowchart TD
@@ -29,54 +29,60 @@ flowchart TD
   B -->|"IllegalArgumentException"| D["Return 400<br/>with valid values"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. An enum is a **compiler-checked fixed set of values**: no mistyped strings, `switch` flags missing constants, and you get `EnumMap`/`EnumSet`.
-2. The constructor is **always `private`** and each constant is **exactly one instance**, so compare with `==`; an enum is also the safest way to write a singleton.
-3. Parsing: **normalize with `Locale.ROOT`** or look up by `code`, return **400** on bad input; store the name or a code in the DB, **never `ordinal()`**.
+1. `valueOf` is case-sensitive and throws on a wrong name.
+2. Bad user input returns 400, not 500.
+3. Store the name or a code in the database, never `ordinal()`.
 
-## 1. Why are enums better than `String` constants?
+## 1. Why is an enum better than `String` constants?
 
-- **Type checking**: a method taking `OrderStatus` can't receive a wrong string.
-- **Exhaustive `switch`**: the compiler complains about a missing constant (in switch expressions).
-- **Data and behavior**: each constant can have its own fields and methods.
-- **`EnumMap`/`EnumSet`**: backed by arrays/bitmasks, faster and smaller than `HashMap`/`HashSet`.
+Like picking from a dropdown instead of typing: you can't misspell it.
 
-## 2. Do enums have constructors?
+- A method taking `OrderStatus` can't receive a wrong string.
+- `switch` warns when a case is missing.
+- Each constant can carry its own data and methods.
 
-Yes, but **implicitly `private`**. The JVM creates each constant exactly once when the class loads.
+## 2. Does an enum have a constructor?
+
+Yes, but it is always `private`: Java creates each constant exactly once.
 
 ```java
-public enum OrderStatus {
-    PENDING("P"), PAID("D"), CANCELLED("C");
-
+enum OrderStatus {
+    PENDING("P"), PAID("D");
     private final String code;
-    OrderStatus(String code) { this.code = code; }   // implicitly private
-    public String code() { return code; }
+    OrderStatus(String code) { this.code = code; }
 }
 ```
 
-An enum is a `final` class extending `java.lang.Enum`; constants are `public static final` fields. Reflection and deserialization are also blocked from creating extra instances, so an enum is the safest way to write a **singleton**.
-
-## 3. How do you parse an enum from input?
+## 3. How do you read an enum from input?
 
 ```java
-OrderStatus.valueOf("paid");                                  // IllegalArgumentException
-OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT));   // normalize first
-
-private static final Map<String, OrderStatus> BY_CODE =
-    Arrays.stream(values()).collect(Collectors.toMap(OrderStatus::code, s -> s));
-public static Optional<OrderStatus> fromCode(String c) { return Optional.ofNullable(BY_CODE.get(c)); }
+OrderStatus.valueOf("paid");   // IllegalArgumentException
+OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // normalise first
 ```
 
-For bad user input return **400 with the list of valid values**; don't let `IllegalArgumentException` become a 500.
-
-## 4. How do you store an enum in the DB?
-
-Don't store `ordinal()`; store the constant name (`EnumType.STRING`) or a stable `code` via an `AttributeConverter`. The trade-offs and how to expose enums in an API are in [How do you store enums in the DB and expose them in an API](/en/interview/jpa-hibernate/enum-persistence-db-api/).
+For storing enums in the database and returning them from an API, see [Storing enums in the DB and returning them via the API](/en/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Follow-up questions
 
-- **Can an enum implement an interface?** Yes; each constant can also override its own abstract method (constant-specific body), good for small strategies.
-- **Why `Locale.ROOT` in `toUpperCase`?** It avoids the Turkish locale trap (`i` → `İ`).
-- **Trap:** "Store `ordinal()`, it's compact." Insert one constant in the middle and old data changes meaning.
+- **Why `Locale.ROOT`?** On a Turkish-locale machine `i` becomes `İ` and `valueOf` fails.
+- **Can an enum be a singleton?** Yes, it is the safest way to write one.
+- **Trap:** "Store `ordinal()`, it's compact." Insert a constant in the middle and old data changes meaning.

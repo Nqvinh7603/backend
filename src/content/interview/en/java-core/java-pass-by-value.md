@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Java **always passes by value**. For objects, what gets copied is **the reference**, so a method **can change the object's contents**, but **pointing the parameter at another object does not change the caller's variable**.
+Java **always passes by value** (it copies the value into the method). For objects, the copied value is the object's **address**.
 
 ```mermaid
 flowchart TD
@@ -29,48 +29,59 @@ flowchart TD
   P -->|"list = new ArrayList"| X["New ArrayList<br/>caller never sees"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. Java has **only pass-by-value**; for objects, the copied value is **the reference** (the address).
-2. **Changing the object's contents** through the parameter is visible to the caller; **reassigning the parameter** is not.
-3. So you **cannot write `swap(a, b)`** like C++'s `int&`; the short answer: "pass-by-value, and for objects the value is a reference".
+1. Changing the object's content: the caller sees it.
+2. Pointing the parameter at another object: the caller doesn't.
+3. That is why you can't write a `swap(a, b)` method.
 
-## 1. Which example proves it?
+## 1. What example proves it?
+
+Like handing someone a photocopy of your home address: if they go and repaint the house you see it, but crossing out the address on their copy doesn't move your house.
 
 ```java
-static void mutate(List<String> list) { list.add("x"); }
-static void reassign(List<String> list) { list = new ArrayList<>(); list.add("y"); }
-static void inc(int n) { n++; }
-
+static void mutate(List<String> l) { l.add("x"); }
+static void reassign(List<String> l) { l = new ArrayList<>(); }
 List<String> names = new ArrayList<>();
-mutate(names);     // [x] (changes the shared object)
-reassign(names);   // still [x] (only the method's slot changed)
-int k = 1; inc(k); // k is still 1
+mutate(names);    // [x]
+reassign(names);  // still [x]
 ```
 
 ## 2. What happens inside?
 
-- The caller's `names` and the parameter `list` are **two separate slots on the stack**.
-- Both hold **the same address** pointing to one `ArrayList` on the heap.
-- `list.add(...)` follows the address and changes the shared object.
-- `list = new ...` only writes a new address into the method's slot.
+- The caller's `names` and the parameter `l` are **two separate slots**.
+- Both hold **the same address** of one list on the heap.
+- `l.add` follows the address and changes the shared list; `l = ...` only changes the method's slot.
 
-## 3. How does it differ from C++ pass-by-reference?
+## 3. How is it different from C++ pass-by-reference?
 
-| Criterion | Java | C++ `int&` |
+| | Java | C++ `int&` |
 |---|---|---|
-| The method receives | a copy of the value/reference | the caller's variable itself |
-| Reassigning the parameter | invisible to the caller | visible to the caller |
-| Can you write `swap(a, b)`? | No | Yes |
-
-## 4. Parameter vs argument?
-
-- **Parameter**: the variable declared in the method signature, `int n`.
-- **Argument**: the actual value passed at the call, `inc(k)`.
+| Method receives | a copy | the caller's variable itself |
+| Reassigning the parameter | caller doesn't see it | caller sees it |
 
 ## Follow-up questions
 
-- **Pass a `String` and "modify" it in the method?** `String` is immutable; every "change" creates a new object and the caller is unaffected.
-- **Is silently mutating a parameter object OK?** Side effects make bugs hard to trace; prefer returning a new value, immutable objects, and defensive copies of received collections.
-- **What's the crisp answer?** "Pass-by-value, and for objects the value is a reference", plus the reassignment example.
-- **Trap:** "Objects are passed by reference." References are passed by value; those are different things.
+- **Pass a `String` and "change" it in the method?** A `String` can't change; every change makes a new string, the caller's is unchanged.
+- **How do you say it briefly?** "Java passes by value; for objects, that value is an address."
+- **Trap:** "Objects are passed by reference." The address is passed by value, which is not the same thing.

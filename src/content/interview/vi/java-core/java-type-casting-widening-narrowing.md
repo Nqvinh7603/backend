@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Ép ngầm định** (widening) đi từ kiểu hẹp sang rộng, compiler tự làm; **ép tường minh** (narrowing) phải viết `(int) x` và **có thể mất dữ liệu**. `s = s + 1` lỗi vì **`short` bị nâng lên `int`**, còn **`s += 1` có sẵn phép ép `(short)`**.
+Đổi từ kiểu nhỏ sang lớn (**widening**) thì tự động; từ lớn sang nhỏ (**narrowing**) phải ép `(int) x` và **có thể mất dữ liệu**.
 
 ```mermaid
 flowchart TD
@@ -31,54 +31,65 @@ flowchart TD
   W -->|"narrowing, ép tường minh"| X["có thể mất dữ liệu"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **Widening** (hẹp → rộng) compiler tự làm; **narrowing** phải ép và **có thể mất dữ liệu**: `(byte) 130` → `-126`, `(int) 3.99` → `3`.
-2. Trong biểu thức **`byte`/`short`/`char` nâng lên `int`**, nên `s = s + 1` lỗi; compound assignment **`s += 1` có phép ép ẩn**.
-3. `int * int` vẫn là `int`, **tràn trước khi gán vào `long`**; widening sang `float`/`double` vẫn **mất chính xác** (số > 2^24, > 2^53).
+1. `(byte) 130` ra `-126`, `(int) 3.99` ra `3`.
+2. `short + 1` thành `int`, nên `s = s + 1` lỗi.
+3. `s += 1` tự ép ngầm nên biên dịch được.
 
 ## 1. Vì sao `s = s + 1` lỗi còn `s += 1` thì không?
 
+Khi tính toán, `byte`, `short`, `char` luôn được nâng lên `int`, giống đổ cốc nước nhỏ vào bình lớn rồi không đổ ngược lại được.
+
 ```java
 short s = 1;
-s = s + 1;     // lỗi: possible lossy conversion from int to short
-s += 1;        // OK, tương đương s = (short)(s + 1)
-
-char c = 'a';
-int code = c + 1;   // 98 (char được nâng lên int)
-c += 1;             // 'b'
+s = s + 1;   // lỗi: int không tự gán về short
+s += 1;      // OK, như s = (short)(s + 1)
 ```
 
-## 2. Quy tắc nâng kiểu trong biểu thức?
+## 2. Ép thu hẹp mất dữ liệu thế nào?
 
-**Binary numeric promotion** (nâng kiểu hai vế), xét lần lượt:
-1. Một vế là `double` → cả hai thành `double`.
-2. Không thì một vế `float` → `float`.
-3. Không thì một vế `long` → `long`.
-4. Còn lại → `int`.
-
-Vì vậy `int * int` vẫn là `int` và có thể tràn trước khi gán vào `long`.
-
-## 3. Ép thu hẹp mất dữ liệu thế nào?
+Bị cắt bớt, không làm tròn và không báo lỗi.
 
 ```java
-byte b = (byte) 130;         // -126 (chỉ giữ 8 bit thấp)
-int i = (int) 3.99;          // 3 (cắt phần thập phân, không làm tròn)
-long l = (long) 1e20;        // Long.MAX_VALUE (double lớn bị kẹp)
-float f = 16_777_217;        // 1.6777216E7 (widening mà vẫn mất chính xác)
+byte b = (byte) 130;   // -126 (chỉ giữ 8 bit thấp)
+int i = (int) 3.99;    // 3 (bỏ phần lẻ)
+long r = 100_000 * 100_000; // vẫn tràn: nhân int trước khi gán
 ```
 
-## 4. Có mấy kiểu mất dữ liệu?
+## 3. Đổi kiểu an toàn thế nào?
 
-| Kiểu mất | Khi nào | Ví dụ |
-|---|---|---|
-| Mất độ lớn | thu hẹp số nguyên: bit cao bị cắt, có thể đổi dấu | `(byte) 130` → `-126` |
-| Mất phần lẻ | số thực → số nguyên | `(int) 3.99` → `3` |
-| Mất độ chính xác | `int`/`long` → `float`/`double`, dù là widening | số > 2^24 (float), > 2^53 (double) |
+- Làm tròn đúng: `Math.round(x)`, không phải `(int) x`.
+- Muốn báo lỗi khi vượt: `Math.toIntExact(longValue)`.
+- Nhân số lớn: ép trước khi nhân, `(long) a * b`.
 
 ## Câu hỏi nối tiếp
 
-- **Thu hẹp an toàn thế nào?** `Math.toIntExact(longValue)` ném `ArithmeticException` thay vì sai âm thầm.
-- **Làm tròn đúng?** `Math.round`, không phải ép `(int)`.
-- **ID `long` gửi ra JSON cho JavaScript có sao không?** Mất chính xác sau 2^53; serialize thành chuỗi.
-- **Bẫy:** "Compound assignment chỉ là cú pháp rút gọn." Nó có thêm phép ép ẩn, nên có thể che tràn số.
+- **`int` sang `double` có mất gì không?** Không với `int`; nhưng `long` rất lớn sang `double` có thể mất chính xác.
+- **`char` cộng số ra gì?** Ra `int`: `'a' + 1` bằng `98`.
+- **Bẫy:** "`+=` chỉ là viết tắt." Nó có phép ép ẩn nên có thể giấu lỗi tràn số.

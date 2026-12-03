@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Treat it as a **platform change**, not a version bump: read the breaking changes at each LTS step, **upgrade build tools and libraries first**, run the tests on the new JDK, canary, and only then use new features. The biggest risk is **dependencies**.
+Treat it as **a platform change**: **upgrade libraries first**, run the tests on the new JDK, try one machine (canary), then use new features.
 
 ```mermaid
 flowchart TD
@@ -30,42 +30,42 @@ flowchart TD
   D --> E["Then records, virtual threads"]
 ```
 
+
+
+
 **3 points to say:**
 
-1. Read the breaking changes at **9, 11, 17, 21**: internal APIs hidden, Java EE and CMS removed, **strong encapsulation** by default from 16/17.
-2. The dependencies that break most: **Spring Boot 3** (Java 17, javax → jakarta), **Lombok**, **Mockito/ByteBuddy**, APM agents; upgrade them **before** touching code.
-3. **Canary** with before/after numbers (p99, GC pause, RSS, startup); turn on new features only once the upgrade is stable.
+1. The biggest risk is in libraries, not in your code.
+2. Spring Boot 3 needs Java 17 and moves `javax` to `jakarta`.
+3. Measure latency, GC and memory before and after.
 
-## 1. What breaks at each step?
+## 1. What does each milestone break?
 
-| Step | Main change | Typical consequence |
+Like moving house: the old furniture (libraries) is more likely not to fit than you are.
+
+| Version | Change | Typical effect |
 |---|---|---|
-| Java 9 | Module system, internal APIs hidden (`sun.misc.*`); default GC Parallel → G1 | Illegal access warnings, different GC behavior |
-| Java 11 | Java EE modules (JAXB, JAX-WS) and CORBA removed | Missing classes, add dependencies |
-| Java 14 | CMS removed (`-XX:+UseConcMarkSweepGC`) | JVM won't start with the old flag |
-| Java 16/17 | Strong encapsulation by default, `--illegal-access` gone | `InaccessibleObjectException` on `setAccessible(true)` |
+| 9 | hides JDK internals | illegal-access warnings |
+| 11 | removes JAXB, JAX-WS | missing classes, add dependencies |
+| 14 | removes the CMS GC | JVM won't start with the old flag |
+| 17 | locks down internals | `InaccessibleObjectException` |
 
-## 2. Which dependencies usually break?
+## 2. Which libraries usually break?
 
-- **Spring Boot 3**: needs Java 17, Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6.
-- **Lombok**: uses internal `javac` APIs; upgrade to a version that supports the target JDK.
-- **Mockito/ByteBuddy, APM agents**: generate bytecode, need versions that know the new JDK.
-- **Libraries reflecting into the JDK**: workaround `--add-opens java.base/java.lang=ALL-UNNAMED`, real fix is upgrading the library.
+- **Spring Boot 3**: needs Java 17, moves `javax.*` to `jakarta.*`.
+- **Lombok, Mockito, monitoring agents**: need versions that support the new JDK.
 
 ## 3. What is the step-by-step plan?
 
-1. **Inventory**: `jdeps --jdk-internals`, dependency list, Maven/Gradle plugins, base Docker image, JVM flags.
-2. **Upgrade tools**: Gradle/Maven, Lombok, Mockito, Jackson; run tests on the new JDK.
-3. **Canary** one instance: compare p99 latency, GC pauses, RSS, startup time; watch with JFR.
-4. **Only then** adopt records, sealed types, virtual threads, pattern matching, text blocks.
+1. Inventory: `jdeps --jdk-internals`, the dependency list, JVM flags.
+2. Upgrade build tools and libraries, run the tests.
+3. Canary one machine, compare p99, GC pauses, memory.
+4. Only then use records, virtual threads.
 
-## 4. Which version should you target today?
-
-In late 2026, upgrades usually target **Java 25 (LTS) + Spring Boot 4**. Boot 4 still needs Java 17+, but moves to Jackson 3 and Jakarta EE 11. Spring Boot 3.5 lost free support in June 2026.
+At the end of 2026, new projects usually target **Java 25 + Spring Boot 4**.
 
 ## Follow-up questions
 
-- **Can you go straight from 8 to 21?** Yes, but you still read the migration guides for 9, 11 and 17.
-- **How do you roll back?** Keep the old image ready; put risky features like virtual threads behind a feature flag.
-- **Anything special in containers?** Container CPU/RAM limits are detected better since 8u191/10; recheck heap sizing.
-- **Trap:** "Just change `sourceCompatibility`." Most of the work is dependencies and runtime flags.
+- **Can you jump straight from 8 to 21?** Yes, but still read the upgrade guides for 9, 11 and 17.
+- **How do you roll back?** Keep the old image ready; risky features go behind a feature flag.
+- **Trap:** "Just change `sourceCompatibility`." Most of the work is libraries and runtime flags.

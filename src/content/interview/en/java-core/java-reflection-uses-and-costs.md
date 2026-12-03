@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Reflection** lets code **read a class's structure at runtime** and **act on it**: create instances, call methods, write fields even `private` ones. The price: **slower, no compile-time checks, broken encapsulation, harder for native image**.
+**Reflection** lets code **inspect and control classes while the program runs**: create objects, call methods, even change `private` fields. The price: slower, and no compile-time checks.
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,47 @@ flowchart TD
   I --> F["Spring, Hibernate, Jackson, JUnit"]
 ```
 
+
+
+
+
+
 **3 points to say:**
 
-1. Reflection **reads and manipulates classes at runtime**; it underpins **Spring** (injection, proxies), **Hibernate**, **Jackson**, **JUnit**.
-2. The main cost is **lookup**: cache `Method`/`Field` or use `MethodHandle`; after JIT warm-up `invoke` is only a few times slower than a direct call.
-3. It loses **compile-time checks**, breaks encapsulation (Java 17+ needs `opens`) and hurts **native image**: the trend is **build-time code generation** (Spring AOT, Quarkus, Micronaut).
+1. Spring, Hibernate, Jackson, JUnit all rely on it.
+2. Finding a method is the costly part; do it once and cache it.
+3. Business code should not use it.
 
 ## 1. What can reflection do?
+
+Like a mechanic opening the bonnet and touching parts the owner never sees.
 
 ```java
 Class<?> c = Class.forName("com.acme.OrderService");
 Object svc = c.getDeclaredConstructor().newInstance();
 Method m = c.getMethod("place", Order.class);
-Object result = m.invoke(svc, order);   // errors are wrapped in InvocationTargetException
-
+m.invoke(svc, order);
 Field f = c.getDeclaredField("repo");
-f.setAccessible(true);                  // bypasses private
-f.set(svc, mockRepo);
+f.setAccessible(true); // bypasses private
 ```
 
-## 2. What do frameworks use it for?
+## 2. What are the downsides?
 
-- **Spring**: scanning `@Component`, injecting dependencies, creating proxies.
-- **Hibernate**: reading/writing entity fields.
-- **Jackson**: mapping JSON onto objects.
-- **JUnit**: finding `@Test` methods.
+| Downside | Symptom |
+|---|---|
+| Slow | looking up methods on every call is costly; cache them |
+| No type safety | rename a method and it fails at runtime, the IDE won't tell you |
+| Hard for native builds | GraalVM needs it declared in advance |
 
-## 3. What are the downsides and mitigations?
+## 3. When should you not use it?
 
-| Downside | Symptom | Mitigation |
-|---|---|---|
-| Performance | lookup (`getMethod`) is expensive | cache `Method`/`Field`; `MethodHandle`/`LambdaMetafactory` approach direct-call speed |
-| Type safety | renaming a method → runtime `NoSuchMethodException`, invisible to IDE refactoring | keep it in frameworks/libraries |
-| Encapsulation | Java 17+: `setAccessible` into non-`opens` JDK packages throws `InaccessibleObjectException` | modules must `opens` packages to frameworks |
-| Native image, startup | GraalVM needs reflection declared upfront (reflect-config) | build-time code generation: Micronaut, Quarkus, Spring AOT |
+- In business code and hot paths.
+- When an interface, lambda or generics already solve the problem.
 
-After JIT warm-up, `invoke` is only a few times slower than a direct call. Since Java 18, core reflection is reimplemented on method handles.
-
-## 4. When should you avoid it?
-
-In **business code**, on **hot paths**, or when interfaces, lambdas or generics already solve the problem. Reflection suits frameworks, libraries and test tools.
+The newer trend: generate code at build time instead of reflection (Spring AOT, Quarkus).
 
 ## Follow-up questions
 
-- **How does Spring know which constructor to inject?** Reflection reads constructors and parameters, using types or the `-parameters` flag to resolve beans.
-- **`getMethods()` vs `getDeclaredMethods()`?** `getMethods()` returns public methods including inherited ones; `getDeclaredMethods()` returns all visibilities but only for that class.
-- **Trap:** "Reflection is always 100x slower." The main cost is lookup; once cached and JIT-optimized the gap is much smaller.
+- **How does Spring know which constructor to inject?** Reflection reads the constructors and parameter types.
+- **`getMethods()` versus `getDeclaredMethods()`?** The first returns public methods including inherited ones; the second returns all methods of that class only.
+- **Trap:** "Reflection is always 100 times slower." Once cached and optimised by the JVM, it is only a few times slower than a direct call.

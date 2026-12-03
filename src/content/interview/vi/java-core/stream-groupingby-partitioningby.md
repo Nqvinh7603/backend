@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`groupingBy(classifier)`** chia phần tử thành **`Map<K, List<T>>`**, giống `GROUP BY` trong SQL; tham số thứ hai là **downstream collector** quyết định mỗi nhóm thành gì. **`partitioningBy(predicate)`** luôn ra **hai nhóm `true`/`false`**.
+**`groupingBy`** chia phần tử thành từng nhóm, giống `GROUP BY` trong SQL. **`partitioningBy`** chia đôi theo điều kiện và **luôn có đủ hai nhóm `true`, `false`**.
 
 ```mermaid
 flowchart TD
@@ -30,63 +30,55 @@ flowchart TD
   O -->|"partitioningBy(isPaid)"| P["luôn đủ key true, false"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **`groupingBy`** = `GROUP BY` trong bộ nhớ, ra **`Map<K, List<T>>`**; mặc định `HashMap`, cần thứ tự key thì truyền `TreeMap::new` / `LinkedHashMap::new`.
-2. **Downstream collector** quyết định mỗi nhóm thành gì: `counting()`, `summingLong()`, `mapping(f, toSet())`, `maxBy(...)`.
-3. **`partitioningBy`** luôn có **đủ hai key `true`/`false`**; muốn giữ key của nhóm rỗng thì dùng **`filtering`** bên trong thay vì `filter` trước.
+1. Kết quả mặc định là `Map<Key, List<T>>`.
+2. Tham số thứ hai quyết định mỗi nhóm thành gì, như `counting()`.
+3. Nhóm rỗng vẫn có key trong `partitioningBy`.
 
-## 1. Nhóm cơ bản và downstream collector?
+## 1. Nhóm cơ bản thế nào?
+
+Giống chia học sinh theo lớp: mỗi lớp một danh sách.
 
 ```java
 Map<Status, List<Order>> byStatus = orders.stream()
-    .collect(groupingBy(Order::status));                            // {PAID=[...], NEW=[...]}
-
-Map<Status, Long> countByStatus = orders.stream()
-    .collect(groupingBy(Order::status, counting()));                // {PAID=12, NEW=3}
-
-Map<String, Set<String>> skillsByDept = employees.stream()
-    .collect(groupingBy(Employee::dept, mapping(Employee::skill, toSet())));
+    .collect(groupingBy(Order::status));            // {PAID=[...], NEW=[...]}
+Map<Status, Long> counts = orders.stream()
+    .collect(groupingBy(Order::status, counting())); // {PAID=12, NEW=3}
 ```
 
-Downstream hay dùng:
-- **Đếm, tính toán**: `counting()`, `summingLong()`, `averagingDouble()`.
-- **Chọn một phần tử**: `maxBy(comparator)` (trả `Optional`).
-- **Biến đổi**: `mapping(f, toList())`, `filtering(p, ...)`, `flatMapping(...)` (Java 9+).
+Cần key theo thứ tự thì truyền `TreeMap::new`.
 
-## 2. Nhóm nhiều cấp, giữ thứ tự key?
+## 2. `partitioningBy` khác `groupingBy(x -> boolean)` ở đâu?
 
-```java
-Map<String, Map<Integer, List<Employee>>> byDeptThenAge = employees.stream()
-    .collect(groupingBy(Employee::dept, groupingBy(Employee::age)));
-
-Map<Integer, List<User>> byAgeSorted = users.stream()
-    .collect(groupingBy(User::age, TreeMap::new, toList()));       // key đã sắp xếp
-```
-
-Mặc định map kết quả là `HashMap`, không đảm bảo thứ tự key.
-
-## 3. `partitioningBy` khác `groupingBy(x -> bool)` ở đâu?
-
-| Tiêu chí | `partitioningBy` | `groupingBy` với key boolean |
+| | `partitioningBy` | `groupingBy` với key boolean |
 |---|---|---|
-| Số key | luôn đủ `true` và `false` | chỉ key có phần tử |
+| Số key | luôn đủ `true`, `false` | chỉ nhóm có phần tử |
 | Nhóm rỗng | vẫn có, list rỗng | không có key |
-| Ý đồ | rõ: chia đôi | chung chung |
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
-parts.get(false);   // không bao giờ null
+parts.get(false); // không bao giờ null
 ```
 
-## 4. `filter` trước hay `filtering` bên trong?
+## 3. Lọc trước hay lọc bên trong nhóm?
 
-- **`filter(...)` trước `groupingBy`**: nhóm nào hết phần tử thì **mất luôn key**.
-- **`groupingBy(k, filtering(p, toList()))`**: **giữ key** với list rỗng. Hợp với báo cáo cần đủ mọi trạng thái.
+- `filter` trước `groupingBy`: nhóm hết phần tử thì mất luôn key.
+- `groupingBy(k, filtering(p, toList()))`: giữ key với list rỗng, hợp cho báo cáo.
 
 ## Câu hỏi nối tiếp
 
-- **Hàm phân loại trả `null` thì sao?** `NullPointerException` ("element cannot be mapped to a null key"); map `null` sang một giá trị mặc định trước.
-- **Dữ liệu nằm trong DB thì có nên kéo lên rồi `groupingBy`?** Thường không: `GROUP BY` trong SQL chỉ trả vài dòng kết quả thay vì kéo cả triệu bản ghi qua mạng.
-- **Parallel stream thì sao?** `groupingByConcurrent` gộp vào `ConcurrentHashMap`, nhanh hơn nhưng mất thứ tự phần tử trong nhóm.
-- **Bẫy:** "`maxBy` trả thẳng phần tử." Nó trả `Optional`; dùng `collectingAndThen(maxBy(...), Optional::get)` khi chắc nhóm không rỗng.
+- **Dữ liệu nằm trong database thì sao?** Dùng `GROUP BY` trong SQL, đừng kéo cả triệu dòng lên để nhóm.
+- **Hàm phân nhóm trả `null` thì sao?** Ném `NullPointerException`; đổi `null` thành giá trị mặc định trước.
+- **Bẫy:** "`maxBy` trả thẳng phần tử." Nó trả `Optional`.

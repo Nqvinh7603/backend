@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Record** (Java 16) là class **mang dữ liệu bất biến**: khai báo component một lần, compiler sinh phần còn lại. **Không nên làm JPA entity**, nhưng **rất hợp làm DTO và projection**.
+**Record** (từ Java 16) là class chỉ để **mang dữ liệu không đổi**: khai báo các field một lần, compiler tự sinh phần còn lại.
 
 ```mermaid
 flowchart TD
@@ -31,54 +31,57 @@ flowchart TD
   R -.->|"không làm"| J["JPA entity"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Compiler sinh **field `private final`**, canonical constructor, accessor `x()` (không có `get`) và **`equals`/`hashCode`/`toString`** theo mọi component.
-2. Record luôn **`final`**, không thêm instance field; chỉ **bất biến nông**: copy collection bằng `List.copyOf` trong compact constructor.
-3. **Không làm JPA entity** (Hibernate cần no-arg constructor, proxy, trạng thái đổi); dùng cho **DTO, projection, `@Embeddable`**.
+1. Tự sinh constructor, getter, `equals`, `hashCode`, `toString`.
+2. Rất hợp làm DTO, không nên làm JPA entity.
+3. Chỉ bất biến nông: list bên trong vẫn sửa được.
 
 ## 1. Record sinh sẵn những gì?
 
-```java
-public record Money(BigDecimal amount, String currency) {
-    public Money {                               // compact constructor: validate
-        Objects.requireNonNull(amount);
-        if (amount.signum() < 0) throw new IllegalArgumentException("negative");
-        currency = currency.toUpperCase();
-    }
-    public Money plus(Money o) { return new Money(amount.add(o.amount), currency); }
-}
-```
+Giống mua đồ ăn làm sẵn: khai báo `record Money(amount, currency)` là có đủ mọi thứ.
 
-- **Field `private final`** cho mỗi component.
-- **Constructor đầy đủ** (canonical constructor).
-- **Accessor** `amount()`, không có tiền tố `get`.
-- **`equals`, `hashCode`, `toString`** dựa trên mọi component.
+```java
+record Money(BigDecimal amount, String currency) {
+    Money {   // kiểm tra dữ liệu ngay khi tạo
+        if (amount.signum() < 0) throw new IllegalArgumentException("negative");
+    }
+}
+new Money(BigDecimal.TEN, "VND").amount(); // getter là amount(), không có get
+```
 
 ## 2. Record khác class thường ở đâu?
 
-| Tiêu chí | Record | Class thường |
+| | Record | Class thường |
 |---|---|---|
-| Kế thừa class khác | Không (đã kế thừa `java.lang.Record`) | Có |
-| `final` | Luôn luôn | Tuỳ |
-| Instance field thêm | Không | Có |
-| Implement interface, method, static field | Có | Có |
+| Kế thừa class khác | Không | Có |
+| Thêm field riêng | Không | Có |
+| Implement interface | Có | Có |
 
 ## 3. Vì sao không làm JPA entity?
 
-- **Proxy và constructor**: Hibernate cần constructor không tham số và tạo proxy subclass để lazy load; record `final`, không có no-arg constructor.
-- **Vòng đời**: entity đổi trạng thái (dirty checking, `@Version`, id sinh sau persist); record bất biến.
-- **`equals`/`hashCode`**: theo mọi field không hợp với entity (nên theo id hoặc business key).
-
-## 4. Trong tầng persistence, record dùng ở đâu?
-
-- **DTO projection**: `select new com.acme.OrderSummary(o.id, o.total) from Order o`, hoặc projection của Spring Data.
-- **`@Embeddable`**: Hibernate 6.2+ hỗ trợ record embeddable; value object như `Money`.
-- **Khác**: kết quả JDBC (`JdbcClient`, `RowMapper`), request/response DTO, message Kafka, key của map/cache.
+- Hibernate cần constructor không tham số và tạo class con (proxy); record là `final`.
+- Entity thay đổi trạng thái liên tục, record thì không đổi.
 
 ## Câu hỏi nối tiếp
 
-- **Record có bất biến hoàn toàn?** Không, component `List` vẫn sửa được; dùng `List.copyOf` trong compact constructor.
-- **Record khác Lombok `@Value`?** Record là tính năng ngôn ngữ, dùng được record pattern trong `switch`; Lombok linh hoạt hơn (builder, kế thừa).
-- **Jackson đọc record được không?** Jackson 2.12+ deserialize trực tiếp qua canonical constructor.
-- **Bẫy:** "Record chỉ là cú pháp rút gọn." Nó là hợp đồng ngữ nghĩa: state = các component, cho phép tách (deconstruct) trong pattern matching.
+- **Làm sao cho list trong record không sửa được?** Dùng `List.copyOf` trong constructor.
+- **Jackson đọc record được không?** Được, từ Jackson 2.12.
+- **Bẫy:** "Record chỉ là cú pháp rút gọn." Nó còn cho phép tách dữ liệu trong pattern matching (`switch`).

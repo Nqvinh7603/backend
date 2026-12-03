@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Có, nhưng **phần đắt là tạo exception, không phải khối `try`**: constructor gọi `fillInStackTrace()` để duyệt cả call stack (stack Spring thường sâu 100–200 frame). Chỉ thành vấn đề khi **dùng exception cho luồng bình thường trên hot path**.
+Có tốn, nhưng **phần đắt là lúc tạo exception** và ghi log. **Khối `try` không ném lỗi thì gần như miễn phí**.
 
 ```mermaid
 flowchart TD
@@ -30,51 +30,57 @@ flowchart TD
   U --> L["Log stack trace<br/>thường đắt nhất"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Đắt ở lúc **tạo** (chụp stack trace) và lúc **log**; khối `try` không ném thì gần như miễn phí.
-2. Đừng dùng exception cho **luồng bình thường trên hot path**: kiểm tra trước, trả `Optional` hoặc **kiểu kết quả**.
-3. Lỗi nghiệp vụ tần suất cao: **tắt stack trace** bằng `super(msg, null, false, false)`; NPE không stack trace là do **`OmitStackTraceInFastThrow`**.
+1. Đừng dùng exception cho luồng bình thường.
+2. Trường hợp "không có" thì trả `Optional`.
+3. Lỗi nghiệp vụ xảy ra nhiều có thể tắt stack trace.
 
 ## 1. Tiền tốn vào đâu?
 
-- **Tạo object** exception.
-- **Chụp stack trace**: tỉ lệ với độ sâu stack.
-- **Unwind** (tháo ngược) qua các frame tới `catch`.
-- **Log stack trace** ra file: thường còn đắt hơn cả chụp.
+Giống chụp ảnh hiện trường: mỗi lần ném lỗi, Java ghi lại toàn bộ đường đi của lời gọi (stack trace), có khi 100–200 tầng với Spring.
 
-Benchmark JMH điển hình: tạo exception có stack trace tốn vài micro giây; tắt stack trace thì nhanh hơn 1–2 bậc. Khối `try` không ném thì gần như miễn phí.
+- Tạo exception và chụp stack trace.
+- Ghi stack trace ra log, thường còn đắt hơn.
 
-## 2. Khi nào nên tránh throw?
+## 2. Khi nào nên tránh ném lỗi?
 
 ```java
-// tệ trên đường nóng: dùng exception cho trường hợp bình thường
+// tệ: lỗi xảy ra thường xuyên trên đường chạy nhiều
 try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
-
-// tốt hơn: kiểm tra trước, hoặc trả Optional / kiểu kết quả
+// tốt hơn: kiểm tra trước, hoặc trả Optional
 Optional<User> findUser(long id);
 ```
-
-Lỗi validation tỉ lệ cao (ví dụ 30% request) thì cân nhắc **kiểu kết quả** (`Result`, sealed interface) thay vì throw.
 
 ## 3. Tắt stack trace thế nào?
 
 ```java
-public class InsufficientBalanceException extends RuntimeException {
-    public InsufficientBalanceException(String msg) {
-        super(msg, null, false, false);   // tắt suppression và writableStackTrace
-    }
+class InsufficientBalanceException extends RuntimeException {
+    InsufficientBalanceException(String msg) { super(msg, null, false, false); }
 }
 ```
 
-Chỉ dùng cho **lỗi nghiệp vụ đã hiểu rõ**. Lỗi kỹ thuật cần stack trace để debug.
-
-## 4. Vì sao log production đôi khi chỉ có `NullPointerException` trống trơn?
-
-Cờ **`-XX:+OmitStackTraceInFastThrow`** (bật mặc định): exception JVM tự ném (như NPE) lặp lại nhiều lần ở cùng một chỗ sẽ được thay bằng instance dựng sẵn, không có stack trace. Tìm log **lần đầu** xuất hiện, hoặc tắt cờ khi điều tra.
+Chỉ dùng cho lỗi nghiệp vụ đã hiểu rõ; lỗi kỹ thuật cần stack trace để tìm bug.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên tối ưu ngay không?** Đo trước. Request gọi DB/HTTP vài ms thì vài micro giây cho exception không đáng kể; log stack trace dồn dập mới làm nghẽn I/O.
-- **Log exception thế nào?** Mỗi exception một lần, ở tầng xử lý cuối, kèm correlation ID.
+- **Có nên tối ưu ngay không?** Đo trước: request gọi database mất vài ms thì vài micro giây cho exception không đáng kể.
+- **Vì sao log đôi khi chỉ có `NullPointerException` trống?** JVM bỏ stack trace khi cùng lỗi lặp lại nhiều lần; tìm log của lần đầu tiên.
 - **Bẫy:** "Bọc code trong `try` làm chậm." Chi phí nằm ở lúc ném, không ở khối `try`.

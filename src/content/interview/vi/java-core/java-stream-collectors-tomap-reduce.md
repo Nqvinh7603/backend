@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Collectors.toMap(k, v)` **ném `IllegalStateException: Duplicate key`** khi hai phần tử cùng key; truyền **hàm merge** để xử lý. **`reduce` gộp giá trị bất biến**, **`collect` gộp vào container mutable**.
+`Collectors.toMap(key, value)` **ném lỗi `Duplicate key`** khi hai phần tử trùng key; muốn xử lý thì truyền thêm **hàm gộp** (tham số thứ ba).
 
 ```mermaid
 flowchart TD
@@ -30,69 +30,54 @@ flowchart TD
   Q -->|"nhiều"| G["groupingBy + downstream"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. `toMap` **ném khi trùng key**: truyền **merge function** (tham số 3), loại map ở tham số 4 (`LinkedHashMap::new` để giữ thứ tự).
-2. **`reduce`** cho giá trị bất biến (tổng, max), identity phải trung hoà; **`collect`** cho container mutable (list, map, nối chuỗi).
-3. **`Stream.toList()`** trả list **không sửa được**; `Collectors.toList()` hiện là `ArrayList` sửa được, nên đổi hàng loạt phải rà code.
+1. Mỗi key nhiều phần tử thì dùng `groupingBy`.
+2. `reduce` gộp thành một giá trị, như tổng tiền.
+3. `Stream.toList()` trả list không sửa được.
 
 ## 1. Key trùng trong `toMap` thì xử lý sao?
+
+Giống danh bạ: hai người trùng số điện thoại thì phải quyết định giữ ai.
 
 ```java
 Map<String, User> byEmail = users.stream()
     .collect(Collectors.toMap(User::email, u -> u,
-             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge: giữ bản mới
-             LinkedHashMap::new));                                     // chọn loại map, giữ thứ tự
+             (a, b) -> a,              // trùng thì giữ bản đầu
+             LinkedHashMap::new));     // giữ đúng thứ tự
 ```
 
-- **Tham số 3**: hàm merge khi trùng key.
-- **Tham số 4**: loại map; mặc định là `HashMap`, không đảm bảo thứ tự.
-- **Value `null`**: `toMap` ném `NullPointerException` (bên trong dùng `Map.merge`).
-
-## 2. Nhiều phần tử mỗi key thì dùng gì?
+## 2. `reduce` dùng khi nào?
 
 ```java
-Map<Status, List<Order>> grouped = orders.stream()
-    .collect(Collectors.groupingBy(Order::status));
-Map<Status, Long> counts = orders.stream()
-    .collect(Collectors.groupingBy(Order::status, Collectors.counting()));
+BigDecimal total = orders.stream()
+    .map(Order::amount)
+    .reduce(BigDecimal.ZERO, BigDecimal::add); // tổng; rỗng thì ra 0
 ```
 
-Downstream collector hay dùng: `counting()`, `mapping()`, `summingLong()`.
+Gom vào list, map hay nối chuỗi thì dùng `collect` (`toList()`, `joining()`), không dùng `reduce`.
 
-## 3. `reduce` hay `collect`?
+## 3. `toList()` khác `Collectors.toList()` ở đâu?
 
-```java
-BigDecimal total = orders.stream().map(Order::amount)
-    .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: giá trị bất biến
-
-Optional<Order> biggest = orders.stream()
-    .reduce((a, b) -> a.amount().compareTo(b.amount()) >= 0 ? a : b);  // không identity: trả Optional
-```
-
-- **Có identity** (`ZERO`): stream rỗng trả identity. **Không identity**: trả `Optional`.
-- Dạng ba tham số `reduce(identity, accumulator, combiner)` cho kiểu kết quả khác kiểu phần tử, nhưng thường `map(...).reduce(...)` hoặc `collect` dễ đọc hơn.
-- Identity phải **trung hoà** (`0` cho cộng, `1` cho nhân). `reduce(10, Integer::sum)` trên parallel stream cộng 10 cho **mỗi** phần chia, kết quả sai.
-
-| Tiêu chí | `reduce` | `collect` |
+| | `Stream.toList()` | `Collectors.toList()` |
 |---|---|---|
-| Gộp vào | một giá trị bất biến | container mutable |
-| Hợp với | tổng, max, phép gộp kết hợp được | list, map, nối chuỗi |
-| Nối chuỗi / thêm vào list | O(n²), tạo object mới mỗi bước | `joining()`, `toList()` |
+| Sửa được | Không | Hiện là có |
 
-## 4. Đổi hàng loạt `collect(toList())` sang `toList()` có an toàn?
-
-Không hoàn toàn.
-
-| Tiêu chí | `Stream.toList()` (Java 16) | `Collectors.toList()` |
-|---|---|---|
-| Sửa được | Không (`UnsupportedOperationException`) | Hiện là `ArrayList`, sửa được |
-| Phần tử `null` | Cho phép (khác `List.copyOf`) | Cho phép |
-
-Code nào sửa list sau đó sẽ hỏng lúc chạy. Rà chỗ dùng hoặc chạy test trước khi thay.
+Đổi hàng loạt sang `toList()` có thể làm hỏng code đang `add` vào list kết quả.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn merge function thế nào?** Hỏi lại "key trùng là lỗi dữ liệu hay hợp lệ?"; đôi khi ném exception mới là đúng.
-- **Muốn giữ thứ tự trong map?** Truyền `LinkedHashMap::new` ở tham số thứ tư.
-- **Bẫy:** "`Collectors.toList()` luôn trả `ArrayList`." Spec không cam kết kiểu, chỉ triển khai hiện tại là vậy.
+- **Key trùng là lỗi hay bình thường?** Hỏi lại nghiệp vụ; đôi khi ném lỗi mới đúng.
+- **Value `null` trong `toMap` thì sao?** Ném `NullPointerException`; lọc bỏ hoặc thay bằng giá trị mặc định trước.
+- **Bẫy:** "`Collectors.toList()` luôn trả `ArrayList`." Spec không hứa kiểu cụ thể, chỉ bản hiện tại là vậy.

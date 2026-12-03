@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`Collectors.toMap(k, v)` **throws `IllegalStateException: Duplicate key`** when two elements share a key; pass a **merge function** to handle it. **`reduce` combines immutable values**, **`collect` accumulates into a mutable container**.
+`Collectors.toMap(key, value)` **throws `Duplicate key`** when two elements share a key; to handle it, pass a **merge function** (third argument).
 
 ```mermaid
 flowchart TD
@@ -30,69 +30,54 @@ flowchart TD
   Q -->|"many"| G["groupingBy + downstream"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. `toMap` **throws on a duplicate key**: pass a **merge function** (3rd argument), and the map type as the 4th (`LinkedHashMap::new` to keep order).
-2. **`reduce`** is for immutable values (sum, max) and its identity must be neutral; **`collect`** is for mutable containers (list, map, string joining).
-3. **`Stream.toList()`** returns an **unmodifiable** list; `Collectors.toList()` is currently a modifiable `ArrayList`, so a bulk swap needs a code review.
+1. Many elements per key: use `groupingBy`.
+2. `reduce` combines into one value, like a total.
+3. `Stream.toList()` returns a list you can't change.
 
 ## 1. How do you handle duplicate keys in `toMap`?
+
+Like a phone book: if two people share a number, you must decide whom to keep.
 
 ```java
 Map<String, User> byEmail = users.stream()
     .collect(Collectors.toMap(User::email, u -> u,
-             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge: keep the newer
-             LinkedHashMap::new));                                     // map type, keeps order
+             (a, b) -> a,              // on a duplicate keep the first
+             LinkedHashMap::new));     // keep the order
 ```
 
-- **Argument 3**: the merge function for duplicate keys.
-- **Argument 4**: the map type; the default is `HashMap`, with no order guarantee.
-- **`null` values**: `toMap` throws `NullPointerException` (it uses `Map.merge` internally).
-
-## 2. What if there are many elements per key?
+## 2. When do you use `reduce`?
 
 ```java
-Map<Status, List<Order>> grouped = orders.stream()
-    .collect(Collectors.groupingBy(Order::status));
-Map<Status, Long> counts = orders.stream()
-    .collect(Collectors.groupingBy(Order::status, Collectors.counting()));
+BigDecimal total = orders.stream()
+    .map(Order::amount)
+    .reduce(BigDecimal.ZERO, BigDecimal::add); // total; empty gives 0
 ```
 
-Common downstream collectors: `counting()`, `mapping()`, `summingLong()`.
+To gather into a list, map or joined string, use `collect` (`toList()`, `joining()`), not `reduce`.
 
-## 3. `reduce` or `collect`?
+## 3. How does `toList()` differ from `Collectors.toList()`?
 
-```java
-BigDecimal total = orders.stream().map(Order::amount)
-    .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: immutable values
-
-Optional<Order> biggest = orders.stream()
-    .reduce((a, b) -> a.amount().compareTo(b.amount()) >= 0 ? a : b);  // no identity: returns Optional
-```
-
-- **With an identity** (`ZERO`): an empty stream returns the identity. **Without one**: you get an `Optional`.
-- The three-argument `reduce(identity, accumulator, combiner)` handles a result type different from the element type, but `map(...).reduce(...)` or `collect` usually reads better.
-- The identity must be **neutral** (`0` for addition, `1` for multiplication). `reduce(10, Integer::sum)` on a parallel stream adds 10 to **every** chunk, giving a wrong result.
-
-| Criterion | `reduce` | `collect` |
+| | `Stream.toList()` | `Collectors.toList()` |
 |---|---|---|
-| Combines into | one immutable value | a mutable container |
-| Good for | sums, max, associative operations | lists, maps, string joining |
-| Joining strings / adding to a list | O(n²), new object at every step | `joining()`, `toList()` |
+| Changeable | No | Currently yes |
 
-## 4. Is replacing every `collect(toList())` with `toList()` safe?
-
-Not entirely.
-
-| Criterion | `Stream.toList()` (Java 16) | `Collectors.toList()` |
-|---|---|---|
-| Modifiable | No (`UnsupportedOperationException`) | Currently an `ArrayList`, modifiable |
-| `null` elements | Allowed (unlike `List.copyOf`) | Allowed |
-
-Any code that later modifies the list breaks at runtime. Review the call sites or run tests before switching.
+Switching everything to `toList()` can break code that `add`s to the result.
 
 ## Follow-up questions
 
-- **How do you choose the merge function?** Ask "is a duplicate key bad data or valid?"; sometimes throwing is the right behavior.
-- **Want to keep order in the map?** Pass `LinkedHashMap::new` as the fourth argument.
-- **Trap:** "`Collectors.toList()` always returns an `ArrayList`." The spec promises no type; that's just the current implementation.
+- **Is a duplicate key an error or normal?** Ask the business; sometimes throwing is right.
+- **What about a `null` value in `toMap`?** It throws `NullPointerException`; filter it out or replace it with a default first.
+- **Trap:** "`Collectors.toList()` always returns `ArrayList`." The spec promises no specific type; it is just the current implementation.

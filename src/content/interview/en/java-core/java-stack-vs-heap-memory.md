@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Each thread has its own stack** holding the frames of running methods; a frame disappears when its method returns. **The heap is shared**, holds every object and array, and is cleaned by the **GC**.
+**Each thread has its own stack** holding the local variables of the running method, cleared when the method ends. The **heap is shared**, holds every object, and is cleaned by the **GC** (garbage collector).
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,59 @@ flowchart TD
   O -->|"heap full, still referenced"| OM["OutOfMemoryError"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 points to say:**
 
-1. **Stack is per thread**, holding frames (local variables, parameters, return address); a frame **vanishes when the method returns**.
-2. **Heap is shared**, holds all objects and arrays, cleaned by the **GC**; an object's `int` field also lives on the heap with the object.
-3. **`StackOverflowError`**: call chain too deep, switch to a loop; **`OutOfMemoryError`**: heap full of objects **still referenced** (unbounded cache).
+1. Local variables live on the stack, objects on the heap.
+2. Recursion too deep: `StackOverflowError`.
+3. Heap full of still-referenced objects: `OutOfMemoryError`.
 
 ## 1. What lives where?
 
+The stack is like scratch paper each person holds and throws away when done; the heap is the team's shared storeroom.
+
 ```java
 void handle() {
-    int count = 0;           // in handle's stack frame
-    Order o = new Order();   // variable o on the stack, the Order object on the heap
-    process(o);              // a new frame for process, receiving a copy of the reference
+    int count = 0;          // on the stack
+    Order o = new Order();  // variable o on the stack, the Order object on the heap
 }
 ```
 
 ## 2. How do stack and heap differ?
 
-| Criterion | Stack | Heap |
+| | Stack | Heap |
 |---|---|---|
-| Scope | per thread | shared |
-| Holds | frames, locals | objects, arrays |
-| Freed | automatically on return | by the GC |
-| Size | `-Xss`, default 1 MB (Linux/x64) or 2 MB (AArch64) | `-Xms`/`-Xmx` |
-| Error | `StackOverflowError` | `OutOfMemoryError` |
+| Scope | one per thread | shared |
+| Holds | local variables, parameters | objects, arrays |
+| Cleaned | automatically on return | by the GC |
+| Error when full | `StackOverflowError` | `OutOfMemoryError` |
 
-## 3. When does `StackOverflowError` happen?
+## 3. How do you fix these two errors?
 
-With **recursion that never stops** or **goes too deep**. Java doesn't optimize tail calls, so each call adds a frame.
-
-- **Switch to a loop** + an `ArrayDeque` as an explicit stack: walking a 1-million-node linked list, a skewed tree, DFS on a large graph.
-- **Recursion is fine** when depth is log n: balanced trees, merge sort.
-
-## 4. What usually causes `OutOfMemoryError`?
-
-Usually **a leak**: objects no longer used but still referenced, such as an unbounded cache or a million-row query result loaded into memory. OOM types and how to chase a leak in production are in [The heap has free space but you still get OutOfMemoryError](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **`StackOverflowError`**: recursion too deep (for example walking 1 million nodes); switch to a loop. Raising `-Xmx` doesn't help, that is the heap.
+- **`OutOfMemoryError`**: usually objects kept after they are no longer needed, like an unbounded cache. See [Heap has room but still OutOfMemoryError](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Follow-up questions
 
-- **Where is a virtual thread's stack?** On the heap, small and growable, so you can create millions.
-- **Are objects always on the heap?** Semantically yes; but the JIT can use escape analysis to replace an object that doesn't "escape" the method with scalar variables, with no allocation.
-- **Trap:** "Primitives always live on the stack." An object's `int` field lives on the heap with that object.
+- **Where do virtual threads keep their stack?** On the heap, small and growable, so you can create millions.
+- **When is recursion still fine?** When the depth is small, like a balanced tree.
+- **Trap:** "Primitives always live on the stack." An `int` field of an object lives on the heap with that object.

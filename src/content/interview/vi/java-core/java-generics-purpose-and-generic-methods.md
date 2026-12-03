@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Generics **tham số hoá kiểu** để compiler kiểm tra lúc biên dịch: bỏ cast tay, đẩy `ClassCastException` từ runtime lên **compile time**. **Generic class** khai báo kiểu ở mức class (`Box<T>`); **generic method** khai báo riêng ở method, compiler tự suy luận `T` mỗi lần gọi.
+Generics cho phép **ghi kiểu trong ngoặc nhọn** (`List<String>`) để compiler kiểm tra: bỏ ép kiểu tay, lỗi lộ ra **sớm** thay vì lúc chạy.
 
 ```mermaid
 flowchart TD
@@ -29,63 +29,56 @@ flowchart TD
   G -->|"get"| S["Ra String<br/>không cần cast"]
 ```
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Generics cho **an toàn kiểu lúc biên dịch**, bỏ cast tay, code dùng lại cho nhiều kiểu; bytecode gần như giống hệt nên không nhanh hơn.
-2. Kiểu là **trạng thái của object** → generic class (`Repository<T, ID>`); chỉ liên quan **một lần gọi** → generic method (`List.of`).
-3. Type parameter chỉ nhận **kiểu tham chiếu** (không `int`); `var` + `<>` thành `ArrayList<Object>`, nên ghi rõ kiểu.
+1. Mục đích là an toàn kiểu, không phải chạy nhanh.
+2. Generic class gắn kiểu với object, generic method với lần gọi.
+3. Có `List<Integer>`, không có `List<int>`.
 
 ## 1. Trước khi có generics thì sao?
 
-Trước Java 5, `List` chứa `Object`. Lấy ra phải cast, sai kiểu chỉ lộ khi chạy.
+Giống hộp không dán nhãn: bỏ gì vào cũng được, lúc lấy ra mới biết sai.
 
 ```java
 List raw = new ArrayList();
 raw.add(42);
-String s = (String) raw.get(0);   // ClassCastException lúc runtime
-
+String s = (String) raw.get(0); // ClassCastException lúc chạy
 List<String> names = new ArrayList<>();
-names.add(42);                    // lỗi compile, chặn ngay
+names.add(42);                  // lỗi ngay lúc biên dịch
 ```
 
 ## 2. Generic class và generic method khác gì?
 
 ```java
-class Box<T> {                                       // generic class: T gắn với instance
-    private T value;
-    T get() { return value; }
-}
-static <T extends Comparable<T>> T max(T a, T b) {   // generic method
+class Box<T> { T value; }                         // kiểu gắn với object
+static <T extends Comparable<T>> T max(T a, T b) { // kiểu gắn với lần gọi
     return a.compareTo(b) >= 0 ? a : b;
 }
 ```
 
-| Tiêu chí | Generic class | Generic method |
-|---|---|---|
-| Kiểu là | trạng thái của object (field, nhiều method dùng) | chỉ liên quan một lần gọi |
-| Ví dụ | `Repository<T, ID>` | `Collections.sort`, `List.of` |
-| Static method dùng được? | Không dùng được `T` của class | Có, tự khai báo `<T>` |
+Ví dụ hay gặp: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
 
-## 3. Diamond `<>` và `var` có bẫy gì?
+## 3. `var` và `<>` có bẫy gì?
 
-```java
-Box<String> b = new Box<>();      // suy luận từ vế trái
-var list = new ArrayList<>();     // thành ArrayList<Object>
-var ok = new ArrayList<String>(); // ghi rõ khi dùng var
-```
-
-Diamond chỉ suy luận được khi có **kiểu đích**.
-
-## 4. Primitive và mảng thì sao?
-
-- Type parameter chỉ nhận **kiểu tham chiếu**: `T` không thể là `int`.
-- `<T> void print(T[] arr)` không nhận `int[]`; phải dùng `Integer[]` hoặc overload riêng.
-- API công khai nên nhận `List<T>` / `Collection<? extends T>` thay vì mảng: mảng covariant, không an toàn kiểu.
+`var list = new ArrayList<>()` thành `ArrayList<Object>`; khi dùng `var` hãy ghi rõ `new ArrayList<String>()`.
 
 ## Câu hỏi nối tiếp
 
-- **Generics có tồn tại lúc runtime không?** Object không giữ type argument (type erasure), nhưng khai báo trong class file thì còn; reflection và `TypeReference` của Jackson đọc từ đó.
-- **Bounded type để làm gì?** `<T extends Number>` cho phép gọi method của bound, như `doubleValue()`.
-- **Trong dự án hay gặp generics ở đâu?** `JpaRepository<User, Long>`, `ApiResponse<T>` bọc dữ liệu trả về, `Page<T>`, `Optional<T>`, `ResponseEntity<T>`.
-- **Đặt tên type parameter thế nào?** Quy ước một chữ hoa: `T` (type), `E` (element), `K`/`V` (key/value), `R` (kết quả), thêm `U`, `S` khi cần nhiều kiểu.
-- **Bẫy:** "Generics làm code chạy nhanh hơn." Bytecode gần như giống hệt, chỉ thêm cast do compiler chèn; lợi ích là an toàn kiểu.
+- **`<T extends Number>` để làm gì?** Giới hạn kiểu để gọi được method của `Number`, như `doubleValue()`.
+- **Đặt tên `T`, `E`, `K`, `V` thế nào?** `T` là kiểu, `E` phần tử, `K`/`V` khoá và giá trị.
+- **Bẫy:** "Generics làm code nhanh hơn." Bytecode gần như giống hệt; lợi ích là bắt lỗi sớm.
