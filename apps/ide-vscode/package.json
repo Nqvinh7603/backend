@@ -2,7 +2,7 @@
   "name": "steelreed",
   "displayName": "SteelReed – Java Interview Practice",
   "description": "%description%",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "steelreed",
   "license": "UNLICENSED",
   "private": true,
@@ -81,6 +81,24 @@
         "title": "%cmd.showSolution%",
         "category": "SteelReed",
         "icon": "$(lightbulb)"
+      },
+      {
+        "command": "steelreed.switchLanguage",
+        "title": "Đổi ngôn ngữ / Switch language",
+        "category": "SteelReed",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "steelreed.switchToVietnamese",
+        "title": "Tiếng Việt",
+        "category": "SteelReed",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "steelreed.switchToEnglish",
+        "title": "English",
+        "category": "SteelReed",
+        "icon": "$(globe)"
       }
     ],
     "viewsContainers": {
@@ -113,6 +131,16 @@
           "command": "steelreed.refresh",
           "when": "view == steelreed.exercises && steelreed.signedIn",
           "group": "navigation@1"
+        },
+        {
+          "command": "steelreed.switchToVietnamese",
+          "when": "view == steelreed.exercises && steelreed.language != vi",
+          "group": "navigation@2"
+        },
+        {
+          "command": "steelreed.switchToEnglish",
+          "when": "view == steelreed.exercises && steelreed.language == vi",
+          "group": "navigation@2"
         },
         {
           "command": "steelreed.signOut",
@@ -157,6 +185,14 @@
         {
           "command": "steelreed.signOut",
           "when": "steelreed.signedIn"
+        },
+        {
+          "command": "steelreed.switchToVietnamese",
+          "when": "false"
+        },
+        {
+          "command": "steelreed.switchToEnglish",
+          "when": "false"
         }
       ]
     },
@@ -199,6 +235,21 @@
           ],
           "default": "local",
           "description": "%config.runLocation%"
+        },
+        "steelreed.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "vi",
+            "en"
+          ],
+          "enumDescriptions": [
+            "%config.language.auto%",
+            "%config.language.vi%",
+            "%config.language.en%"
+          ],
+          "default": "auto",
+          "description": "%config.language%"
         },
         "steelreed.javaHome": {
           "type": "string",

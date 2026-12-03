@@ -24,6 +24,8 @@ Practise the Java backend code exercises from [steelreed.com](https://steelreed.
 - Lỗi biên dịch gạch đỏ đúng dòng; kết quả từng test kèm đầu vào, kết quả đúng và output của bạn.
 - Code nằm trong `~/SteelReed/<bài>/Main.java`, không bao giờ bị ghi đè khi mở lại.
 
+**Tiếng Việt hay tiếng Anh:** bấm nút 🌐 trên thanh SteelReed (hoặc lệnh *SteelReed: Đổi ngôn ngữ / Switch language*) để đổi qua lại. Đề bài, thông báo và bảng kết quả đổi theo ngay, kể cả khi VS Code đang để tiếng Anh. Mặc định (`auto`) theo ngôn ngữ của VS Code. Tên lệnh và mục cài đặt vẫn theo ngôn ngữ của VS Code.
+
 **Quyền dùng:** ai có tài khoản cũng xem được đề và chạy thử mọi bài trên máy mình. Nộp bài giống trên web: bài miễn phí ai cũng nộp được, bài Pro cần gói Pro.
 
 **Bảo mật:** token lưu trong kho bí mật của VS Code, chỉ dùng được cho bài tập code, hết hạn sau 90 ngày và thu hồi được ở trang /me/ide.
@@ -41,6 +43,8 @@ Practise the Java backend code exercises from [steelreed.com](https://steelreed.
 - Without JDK 21+, Run falls back to the server as before.
 - Submit (hidden tests, solved status, solution unlock) always grades on the server with Java 25.
 
+**Vietnamese or English:** click the 🌐 button on the SteelReed view (or run *SteelReed: Đổi ngôn ngữ / Switch language*) to switch. Tasks, messages and results change right away, even when VS Code itself is in English. The default (`auto`) follows VS Code's display language. Command names and settings still follow VS Code's display language.
+
 **Access:** anyone with an account can read every task and run it on their machine. Submitting follows the website: free exercises for every member, Pro exercises need Pro.
 
 **Security:** the token is kept in VS Code's secret storage, works only for code exercises, expires after 90 days and can be revoked on /me/ide.
@@ -52,6 +56,7 @@ Practise the Java backend code exercises from [steelreed.com](https://steelreed.
 | `steelreed.baseUrl` | `https://steelreed.com` | Server address |
 | `steelreed.workspaceFolder` | `~/SteelReed` | Where exercise files are created |
 | `steelreed.runLocation` | `local` | `local`: Run on this machine (server fallback without JDK 21+); `server`: always on the server |
+| `steelreed.language` | `auto` | `auto`: follow VS Code; `vi` / `en`: language of tasks, messages and results |
 | `steelreed.javaHome` | (empty) | JDK folder for local runs; empty = `JAVA_HOME`, then `javac` on PATH |
 
 ## Development

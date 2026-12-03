@@ -1,10 +1,10 @@
 // Pure presentation helpers (no `vscode` import): grouping the catalog, run summaries, the results page HTML and
-// mapping compile diagnostics to 0-based editor lines. Strings go through `t` (vscode.l10n.t in the extension).
+// mapping compile diagnostics to 0-based editor lines. Strings go through `t` (i18n.ts in the extension).
 import type { Diagnostic, ExerciseSummary, GradedRun, GradedTest, RunResponse, Verdict } from "./api";
 
 export type Translate = (message: string, ...args: (string | number)[]) => string;
 
-// Same placeholder style as vscode.l10n.t ({0}, {1}…), used by tests and as a fallback.
+// Placeholder style {0}, {1}… (as vscode.l10n), used by i18n.ts, tests and as a fallback.
 export const identity: Translate = (message, ...args) => message.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)] ?? ""));
 
 export function escapeHtml(value: string) {

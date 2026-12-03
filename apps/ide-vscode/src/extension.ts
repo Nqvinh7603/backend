@@ -5,12 +5,12 @@ import { editorDiagnostics, resultBody, summarize } from "./format";
 import { findJdk, localTimeLimit, runLocally, SERVER_JAVA, type JdkLookup } from "./local";
 import { page, statementBody } from "./pages";
 import { ensureStarter, resolveRoot, slugOf } from "./paths";
+import { currentLanguage, otherLanguage, resolveLanguage, setLanguage, t, type Language } from "./i18n";
 import { ExerciseTree } from "./tree";
 
 const TOKEN_KEY = "steelreed.token";
 // Shown once per install: why Run went to the server instead of this machine.
 const NO_JDK_NOTICE = "steelreed.noJdkNotice";
-const t = (message: string, ...args: (string | number)[]) => vscode.l10n.t(message, ...args);
 
 class SteelReed {
   private client: SteelReedClient | null = null;
@@ -23,6 +23,9 @@ class SteelReed {
   private resultPanel: vscode.WebviewPanel | null = null;
   private isRunning = false;
   private jdk: JdkLookup | null = null;
+  // What the open panels show, so they can be drawn again in the other language.
+  private statementSlug: string | null = null;
+  private lastResult: { slug: string; run: RunResponse; uri: vscode.Uri; notes: () => string[] } | null = null;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -40,15 +43,56 @@ class SteelReed {
       vscode.commands.registerCommand("steelreed.submit", () => this.run("SUBMIT")),
       vscode.commands.registerCommand("steelreed.showStatement", () => this.showStatementForActive()),
       vscode.commands.registerCommand("steelreed.showSolution", () => this.showSolution()),
+      vscode.commands.registerCommand("steelreed.switchLanguage", () => this.switchLanguage()),
+      vscode.commands.registerCommand("steelreed.switchToVietnamese", () => this.switchLanguage("vi")),
+      vscode.commands.registerCommand("steelreed.switchToEnglish", () => this.switchLanguage("en")),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateActiveContext()),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("steelreed.baseUrl")) void this.restore();
         if (event.affectsConfiguration("steelreed.workspaceFolder")) this.updateActiveContext();
         if (event.affectsConfiguration("steelreed.javaHome")) this.jdk = null;
+        if (event.affectsConfiguration("steelreed.language")) void this.applyLanguage();
       }),
     );
     this.updateActiveContext();
+    this.syncLanguage();
     void this.restore();
+  }
+
+  // Effective language from the setting (auto = VS Code's display language), also a context key so the view-title
+  // button shows the language it switches to.
+  private syncLanguage(): Language {
+    const language = resolveLanguage(vscode.workspace.getConfiguration("steelreed").get<string>("language"), vscode.env.language);
+    setLanguage(language);
+    void vscode.commands.executeCommand("setContext", "steelreed.language", language);
+    return language;
+  }
+
+  private async switchLanguage(target?: Language) {
+    const next = target ?? otherLanguage(currentLanguage());
+    await vscode.workspace.getConfiguration("steelreed").update("language", next, vscode.ConfigurationTarget.Global);
+  }
+
+  // Setting changed: new strings, list and statement fetched again in the new language, open panels drawn again.
+  private async applyLanguage() {
+    const before = currentLanguage();
+    if (this.syncLanguage() === before) return;
+    this.details.clear();
+    await this.refresh();
+    if (this.statementPanel && this.statementSlug) {
+      try {
+        const exercise = await this.loadExercise(this.statementSlug, true);
+        if (exercise) this.showStatement(exercise);
+      } catch (error) {
+        this.showError(error);
+      }
+    }
+    if (this.resultPanel && this.lastResult) {
+      const { slug, run, uri, notes } = this.lastResult;
+      const document = vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === uri.toString());
+      if (document) this.renderResult(slug, run, document, notes);
+    }
+    vscode.window.setStatusBarMessage(currentLanguage() === "vi" ? "SteelReed: Tiếng Việt" : "SteelReed: English", 3000);
   }
 
   private get baseUrl() {
@@ -70,7 +114,7 @@ class SteelReed {
   }
 
   private get locale(): Locale {
-    return vscode.env.language.toLowerCase().startsWith("vi") ? "vi" : "en";
+    return currentLanguage();
   }
 
   private newClient(token: string) {
@@ -223,9 +267,13 @@ class SteelReed {
 
   private showStatement(exercise: Exercise) {
     const title = exercise.title;
+    this.statementSlug = exercise.slug;
     if (!this.statementPanel) {
       this.statementPanel = vscode.window.createWebviewPanel("steelreed.statement", title, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: false, enableFindWidget: true, localResourceRoots: [] });
-      this.statementPanel.onDidDispose(() => (this.statementPanel = null));
+      this.statementPanel.onDidDispose(() => {
+        this.statementPanel = null;
+        this.statementSlug = null;
+      });
     } else {
       this.statementPanel.reveal(vscode.ViewColumn.Beside, true);
     }
@@ -303,11 +351,14 @@ class SteelReed {
     if (!exercise) return true;
     this.setStatus(`$(sync~spin) ${t("Running on your machine…")}`);
     const run = await runLocally(lookup.jdk, document.getText(), exercise);
-    const notes = [
-      t("Ran on your machine · JDK {0} · not a submission", lookup.jdk.major),
+    const major = lookup.jdk.major;
+    const oldJava = Boolean(run.result && !run.result.compiled && major < SERVER_JAVA);
+    // A function, so the notes follow a later language switch.
+    const notes = () => [
+      t("Ran on your machine · JDK {0} · not a submission", major),
       t("Local time limit: {0} ms (machines differ; the server limit is {1} ms).", localTimeLimit(exercise.timeLimitMs), exercise.timeLimitMs),
+      ...(oldJava ? [t("The server grades with Java {0}.", SERVER_JAVA)] : []),
     ];
-    if (run.result && !run.result.compiled && lookup.jdk.major < SERVER_JAVA) notes.push(t("The server grades with Java {0}.", SERVER_JAVA));
     this.showResult(slug, { ...run, exercise: slug }, document, notes);
     return true;
   }
@@ -318,7 +369,21 @@ class SteelReed {
     this.status.show();
   }
 
-  private showResult(slug: string, run: RunResponse, document: vscode.TextDocument, notes: string[] = []) {
+  private showResult(slug: string, run: RunResponse, document: vscode.TextDocument, notes: () => string[] = () => []) {
+    const title = this.renderResult(slug, run, document, notes);
+    const summary = summarize(run, t);
+    if (summary.kind === "accepted") {
+      void vscode.window.showInformationMessage(t("{0}: accepted. Nice work!", title));
+      this.details.delete(slug);
+      void this.refresh();
+    } else {
+      vscode.window.setStatusBarMessage(`SteelReed: ${summary.text}`, 6000);
+    }
+  }
+
+  // Diagnostics and the results panel in the current language; returns the exercise title.
+  private renderResult(slug: string, run: RunResponse, document: vscode.TextDocument, notes: () => string[]) {
+    this.lastResult = { slug, run, uri: document.uri, notes };
     const exercise = this.details.get(slug) ?? this.tree.find(slug);
     const title = exercise?.title ?? slug;
     this.diagnostics.set(
@@ -332,20 +397,16 @@ class SteelReed {
     );
     if (!this.resultPanel) {
       this.resultPanel = vscode.window.createWebviewPanel("steelreed.result", t("Result"), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: false, enableFindWidget: true, localResourceRoots: [] });
-      this.resultPanel.onDidDispose(() => (this.resultPanel = null));
+      this.resultPanel.onDidDispose(() => {
+        this.resultPanel = null;
+        this.lastResult = null;
+      });
     } else {
       this.resultPanel.reveal(vscode.ViewColumn.Beside, true);
     }
     this.resultPanel.title = t("Result: {0}", title);
-    this.resultPanel.webview.html = page(this.resultPanel.webview.cspSource, this.nonce(), title, resultBody(run, title, t, notes));
-    const summary = summarize(run, t);
-    if (summary.kind === "accepted") {
-      void vscode.window.showInformationMessage(t("{0}: accepted. Nice work!", title));
-      this.details.delete(slug);
-      void this.refresh();
-    } else {
-      vscode.window.setStatusBarMessage(`SteelReed: ${summary.text}`, 6000);
-    }
+    this.resultPanel.webview.html = page(this.resultPanel.webview.cspSource, this.nonce(), title, resultBody(run, title, t, notes()));
+    return title;
   }
 
   private async showSolution() {

@@ -15,5 +15,9 @@
   "config.runLocation": "Nơi chạy thử (Run) các ví dụ. Nộp bài luôn chấm trên server.",
   "config.runLocation.local": "Trên máy bạn bằng JDK của bạn (không có JDK 21+ thì chạy trên server).",
   "config.runLocation.server": "Trên server SteelReed.",
-  "config.javaHome": "Thư mục JDK để chạy trên máy (để trống: dùng JAVA_HOME, rồi javac trong PATH)."
+  "config.javaHome": "Thư mục JDK để chạy trên máy (để trống: dùng JAVA_HOME, rồi javac trong PATH).",
+  "config.language": "Ngôn ngữ của đề bài và các thông báo, bảng kết quả của plugin. Tên lệnh và mục cài đặt này theo ngôn ngữ giao diện của VS Code.",
+  "config.language.auto": "Theo ngôn ngữ giao diện của VS Code.",
+  "config.language.vi": "Tiếng Việt.",
+  "config.language.en": "Tiếng Anh (English)."
 }
