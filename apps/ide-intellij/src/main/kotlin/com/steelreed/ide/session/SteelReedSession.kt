@@ -26,7 +26,7 @@ class SteelReedSession {
     var info: SessionInfo? = null
         private set
 
-    private fun attributes(baseUrl: String) = CredentialAttributes(generateServiceName("SteelReed", baseUrl))
+    private fun attributes(baseUrl: String): CredentialAttributes = CredentialKeys.forService(generateServiceName("SteelReed", baseUrl))
 
     /** Reads the password store: call from a background thread (it may block on the OS keychain). */
     fun token(): String? = PasswordSafe.instance.getPassword(attributes(SteelReedSettings.get().baseUrl))?.takeIf { it.isNotBlank() }
