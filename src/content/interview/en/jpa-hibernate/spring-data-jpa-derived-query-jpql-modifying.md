@@ -20,55 +20,50 @@ quiz:
 
 ## Short answer
 
-A **derived query** is generated from the method name (`findByEmailAndStatus`) and fits simple conditions; for joins, complex `OR`s, aggregates or projections use **`@Query`** with **JPQL** or native SQL. **`@Modifying`** is required for UPDATE/DELETE and **bypasses the persistence context**.
+A **derived query** builds the query from the method name (`findByEmailAndStatus`) and fits simple conditions. Joins or complex conditions use **`@Query`** with **JPQL**. **`@Modifying`** is required for UPDATE/DELETE and **skips the persistence context**.
 
 ```mermaid
 flowchart TD
-  Q{"What kind of query?"} -->|"simple conditions"| D["derived query<br/>findByEmailAndStatus"]
+  Q{"What kind of query?"} -->|"simple condition"| D["derived query"]
   Q -->|"join, OR, aggregate"| J["@Query JPQL"]
-  Q -->|"DB-specific feature"| N["@Query native"]
-  Q -->|"bulk UPDATE, DELETE"| M["@Query + @Modifying<br/>bypasses context"]
+  Q -->|"bulk UPDATE, DELETE"| M["@Query + @Modifying"]
 ```
 
 **3 points to say:**
 
-1. **JPQL** queries **entities and Java fields**, not tables and columns; use native only for DB-specific features.
-2. A bulk update **bypasses the context**: entities keep stale values (use **`clearAutomatically`**), `@Version` isn't bumped, `@PreUpdate` doesn't run.
-3. **Always bind parameters** (`:status`, `?1`) and **whitelist sort columns**; concatenating into JPQL is still SQL injection.
+1. JPQL talks about entities and fields, not tables and columns.
+2. A bulk update ignores entities already in memory.
+3. Always bind parameters; never concatenate strings.
 
-## 1. How does JPQL differ from SQL?
+## 1. How is JPQL different from SQL?
 
-- Written against **entity and field names**: `select o from Order o where o.customer.id = :id`.
-- **Polymorphic**, translated to the DB's dialect.
-- Can't use DB-specific features (advanced window functions, `ON CONFLICT`, JSON operators): use `nativeQuery = true` then.
+Like ordering by the dish names on the menu (entities, fields) instead of the shelf names in the kitchen (tables, columns).
+
+```java
+@Query("select o from Order o where o.customer.id = :id")
+List<Order> findByCustomer(Long id);
+```
+
+Use `nativeQuery = true` only when you need a database-specific feature (such as `ON CONFLICT`).
 
 ## 2. How do you write a bulk update?
 
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
-@Query("update Order o set o.status = :to where o.status = :from and o.createdAt < :before")
-int expire(Status from, Status to, Instant before);   // returns the number of rows changed
+@Query("update Order o set o.status = :to where o.status = :from")
+int changeStatus(Status from, Status to);   // returns the number of rows changed
 ```
 
-It must run inside a transaction (`@Transactional`).
+It must run inside `@Transactional`.
 
 ## 3. What side effects does a bulk update have?
 
-- **Entities in the context keep old values**: use `clearAutomatically`.
-- **Unflushed changes can be lost on clear**: use `flushAutomatically`.
-- **`@Version` isn't incremented** (unless you `set o.version = o.version + 1` yourself).
-- **No `@PreUpdate`**, no cascades, no per-entity second-level cache update.
-
-## 4. Is it vulnerable to SQL injection?
-
-- **Bound parameters** (`:status`, `?1`): safe, because Hibernate uses `PreparedStatement`.
-- **String concatenation** into JPQL/native (`"... where name = '" + name + "'"`): injectable.
-- **Sort column names from the request** without a whitelist: injectable too.
+- Loaded entities keep **old values**, hence `clearAutomatically`.
+- No `@Version` increment, no `@PreUpdate`, no cascade.
+- `deleteByStatus` (a derived delete) is not bulk: it loads and deletes entities one by one.
 
 ## Follow-up questions
 
-- **Dynamic filters with many conditions?** `Specification`/Criteria or Querydsl, instead of dozens of `findBy…` methods.
-- **Pagination with a collection `JOIN FETCH`?** Hibernate paginates in memory (warning HHH90003004).
-- **Is a derived delete (`deleteByStatus`) a bulk delete?** No: it loads each entity and deletes them one by one; for one statement use `@Modifying @Query`.
-- **JPQL or native query?** Prefer JPQL: Spring Data builds JPQL `@Query` strings at startup, so a wrong field name stops the app from starting (fail fast). Native queries only fail at runtime and tie you to one DB; use them for DB-specific features or when measurements show they're faster.
-- **Trap:** "Using an ORM makes you immune to SQL injection." Only if you always bind parameters.
+- **Dynamic filters with many conditions?** `Specification` or Querydsl instead of dozens of `findBy…` methods.
+- **JPQL or native?** Prefer JPQL: a wrong field name stops the app from starting, so you find it early.
+- **Trap:** "An ORM makes you immune to SQL injection." Only if you always bind parameters and never concatenate.

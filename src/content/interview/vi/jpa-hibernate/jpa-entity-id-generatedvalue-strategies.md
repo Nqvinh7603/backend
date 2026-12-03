@@ -20,59 +20,50 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Entity`** map class sang một bảng, **`@Id`** là khoá chính, **`@GeneratedValue`** chọn cách sinh id: **`IDENTITY`**, **`SEQUENCE`**, **`UUID`** hoặc **`AUTO`**. Thực tế: MySQL dùng `IDENTITY`, PostgreSQL dùng `SEQUENCE`, **đừng để `AUTO`** trên MySQL.
+**`@Entity`** map class sang một bảng, **`@Id`** là khoá chính, **`@GeneratedValue`** chọn cách sinh id. MySQL dùng **`IDENTITY`**, PostgreSQL dùng **`SEQUENCE`**; **đừng để `AUTO` trên MySQL**.
 
 ```mermaid
 flowchart TD
-  D{"Id sinh ở đâu?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
+  D{"Database nào?"} -->|"MySQL"| I["IDENTITY<br/>AUTO_INCREMENT"]
   D -->|"PostgreSQL, Oracle"| S["SEQUENCE<br/>allocationSize = 50"]
-  D -->|"ứng dụng, phân tán"| U["UUID"]
-  I --> N["INSERT ngay<br/>mất batch insert"]
-  S --> B["giữ được batch insert"]
+  D -->|"sinh ở app"| U["UUID"]
 ```
 
 **3 ý phải nói:**
 
-1. **`IDENTITY`** đơn giản nhưng phải INSERT ngay để biết id, nên **tắt JDBC batch insert**.
-2. **`SEQUENCE` + `allocationSize`** nhanh nhất cho PostgreSQL/Oracle: một lần gọi DB lấy 50 id.
-3. **Không `AUTO` trên MySQL**: Hibernate 6 giả lập sequence bằng **bảng** `*_seq`, chậm và dễ tranh chấp.
+1. `IDENTITY` đơn giản nhưng làm mất batch insert.
+2. `SEQUENCE` lấy sẵn 50 id một lần, nhanh nhất.
+3. `AUTO` trên MySQL giả lập sequence bằng bảng, chậm.
 
 ## 1. Entity tối thiểu trông thế nào?
 
+Giống phát số thứ tự ở ngân hàng: `@Id` là con số, `@GeneratedValue` là máy phát số.
+
 ```java
-@Entity
-@Table(name = "users")
+@Entity @Table(name = "users")
 public class User {
-    @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_seq")
-    @SequenceGenerator(name = "users_seq", sequenceName = "users_id_seq", allocationSize = 50)
+    @Id @GeneratedValue(strategy = GenerationType.SEQUENCE)
     private Long id;
     private String email;
-    protected User() {}                 // Hibernate cần constructor không tham số
+    protected User() {}   // Hibernate cần constructor không tham số
 }
 ```
 
-## 2. Các strategy khác nhau thế nào?
+## 2. Các cách sinh id khác nhau thế nào?
 
-| Strategy | Sinh id ở đâu | Hợp với | Lưu ý |
-|---|---|---|---|
-| `IDENTITY` | DB, lúc INSERT | MySQL `AUTO_INCREMENT`, PostgreSQL `GENERATED AS IDENTITY` | Phải INSERT ngay để biết id, **mất JDBC batch insert** |
-| `SEQUENCE` | Sequence của DB, trước INSERT | PostgreSQL, Oracle | `allocationSize = 50`: một lần gọi DB lấy 50 id |
-| `UUID` | Ứng dụng | Id sinh phân tán, không lộ số lượng | 16 byte; UUID ngẫu nhiên làm index phân mảnh |
-| `AUTO` | Hibernate tự chọn | Thử nghiệm | Số thì chọn SEQUENCE; MySQL không có sequence nên giả lập bằng **bảng** |
+| Cách | Sinh ở đâu | Lưu ý |
+|---|---|---|
+| `IDENTITY` | DB, lúc INSERT | phải INSERT ngay để biết id, mất batch |
+| `SEQUENCE` | sequence của DB, trước INSERT | `allocationSize` phải khớp `INCREMENT BY` |
+| `UUID` | ứng dụng | 16 byte; UUID ngẫu nhiên làm index phân mảnh |
+| `AUTO` | Hibernate tự chọn | MySQL không có sequence nên dùng bảng `*_seq` |
 
-## 3. Vì sao không để `AUTO` trên MySQL?
+## 3. Id có lỗ hổng (1, 2, 51…) có sao không?
 
-Từ Hibernate 6, `AUTO` với id kiểu số nghĩa là sequence. MySQL không có sequence, nên Hibernate tạo bảng `users_seq` và mỗi lần lấy id phải đọc và cập nhật bảng đó **trong transaction riêng**, có khoá. Chậm hơn và dễ tranh chấp hơn `AUTO_INCREMENT`. Ghi rõ `IDENTITY`.
-
-## 4. `allocationSize` có bẫy gì?
-
-- **Phải khớp `INCREMENT BY`** của sequence trong DB. JPA mặc định 50; sequence tạo tay thường tăng 1, lệch nhau dễ sinh **id trùng** hoặc lỗi lúc khởi động khi bật validate schema.
-- **Id có lỗ hổng** (1, 2, 51, 52…) sau restart: bình thường, đừng dùng id làm số thứ tự liên tục.
+Không. Restart, rollback và việc lấy sẵn 50 id đều tạo lỗ hổng. Đừng dùng id làm số thứ tự liên tục.
 
 ## Câu hỏi nối tiếp
 
 - **Id kiểu `Long` hay `long`?** `Long`: `null` nghĩa là entity mới, Spring Data dựa vào đó chọn `persist` hay `merge`.
-- **Tự gán id (như UUID sinh sẵn) thì `save()` có gì lạ?** Spring Data thấy id khác null nên gọi `merge`, sinh thêm một SELECT; implement `Persistable` hoặc dùng field `@Version`.
-- **Id có nên lộ ra URL?** Id tăng dần cho phép đoán và đếm bản ghi; vẫn phải kiểm quyền, có thể thêm mã công khai riêng.
-- **Bẫy:** "Id sinh bởi DB thì luôn liên tục." Rollback, restart và cache sequence đều tạo lỗ hổng.
+- **Có nên lộ id trên URL?** Id tăng dần cho người ngoài đoán và đếm bản ghi; vẫn phải kiểm quyền.
+- **Bẫy:** "Id do DB sinh thì luôn liên tục." Rollback và restart đều tạo lỗ hổng.

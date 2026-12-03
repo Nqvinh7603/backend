@@ -20,48 +20,49 @@ quiz:
 
 ## Trả lời ngắn
 
-**`CascadeType.REMOVE`** xoá con **khi cha bị xoá**. **`orphanRemoval = true`** xoá con **khi nó bị tách khỏi cha**, dù cha vẫn còn; nó bao gồm cả hành vi của REMOVE.
+**`CascadeType.REMOVE`** xoá con **khi cha bị xoá**. **`orphanRemoval = true`** xoá con **khi nó bị tách khỏi cha**, dù cha vẫn còn.
 
 ```mermaid
 flowchart TD
-  O["Order có items"] -->|"em.remove order"| A["cả hai: xoá items"]
-  O -->|"items.remove i"| Q{"orphanRemoval = true?"}
+  O["Order có items"] -->|"xoá order"| A["cả hai: xoá items"]
+  O -->|"items.remove(i)"| Q{"orphanRemoval?"}
   Q -->|"có"| D["DELETE item"]
   Q -->|"không"| U["chỉ ngắt liên kết"]
 ```
 
 **3 ý phải nói:**
 
-1. **REMOVE**: xoá con khi xoá cha; **orphanRemoval**: xoá con khi bị **tách khỏi cha**, chỉ hợp khi con thuộc **sở hữu duy nhất** của cha.
-2. Có orphanRemoval thì **`clear()` + `addAll()`**, đừng gán collection mới (lỗi "collection was no longer referenced").
-3. **Không cascade REMOVE** trên `@ManyToMany` hay từ con lên cha; cascade là hành vi của Hibernate, **không phải ràng buộc DB**.
+1. `orphanRemoval` chỉ dùng khi con thuộc riêng một cha.
+2. Có `orphanRemoval` thì `clear()` + `addAll()`, đừng gán list mới.
+3. Cascade là việc của Hibernate, không phải ràng buộc database.
 
 ## 1. Mỗi thao tác cho kết quả gì?
 
+Giống đơn hàng và các dòng hàng: huỷ cả đơn thì dòng hàng mất theo (REMOVE); gạch một dòng khỏi đơn thì dòng đó mất (orphanRemoval).
+
 | Thao tác | REMOVE | orphanRemoval |
 |---|---|---|
-| `em.remove(order)` | Xoá items | Xoá items |
-| `order.getItems().remove(i)` | Chỉ ngắt liên kết (hoặc lỗi FK nếu `order_id NOT NULL`) | DELETE item |
-| `order.setItems(new ArrayList<>())` | Không xoá | Lỗi "collection was no longer referenced" |
+| `em.remove(order)` | xoá items | xoá items |
+| `order.getItems().remove(i)` | chỉ ngắt liên kết | DELETE item |
+| gán `new ArrayList<>()` | không xoá | lỗi "collection was no longer referenced" |
 
-## 2. Vì sao thay collection mới lại lỗi?
+## 2. Vì sao gán collection mới lại lỗi?
 
-Với `orphanRemoval`, Hibernate theo dõi **chính collection cũ**. Gán collection khác là mất dấu. Sửa:
+Hibernate theo dõi **chính cái list cũ**; gán list khác là nó mất dấu.
 
 ```java
-order.getItems().clear();         // không gán list mới
+order.getItems().clear();          // đừng gán list mới
 order.getItems().addAll(newItems);
 ```
 
 ## 3. Cascade có bẫy gì?
 
-- **Xoá từng dòng**: cha có 10.000 con là 10.000 câu DELETE, mỗi con còn phải load trước. Dữ liệu lớn thì bulk delete, hoặc `ON DELETE CASCADE` ở DB (kèm `@OnDelete`).
-- **Sai hướng**: không bao giờ cascade REMOVE trên `@ManyToMany` hay từ con lên cha (`@ManyToOne`). Xoá một sinh viên có thể xoá luôn môn học dùng chung.
-- **`CascadeType.ALL`** chỉ hợp cho **composition**: con sống chết cùng cha (order → order items, aggregate trong DDD).
+- Cha có 10.000 con là 10.000 câu DELETE; dữ liệu lớn thì xoá hàng loạt hoặc `ON DELETE CASCADE` ở DB.
+- Không cascade REMOVE trên `@ManyToMany` hay từ con lên cha: xoá một sinh viên có thể xoá luôn môn học dùng chung.
+- `CascadeType.ALL` chỉ hợp khi con sống chết cùng cha (đơn hàng và dòng hàng).
 
 ## Câu hỏi nối tiếp
 
-- **Cascade PERSIST dùng khi nào?** Khi lưu aggregate root kéo theo các con mới.
-- **Soft delete thì sao?** `deleted_at` với `@SQLDelete` + `@SQLRestriction` biến DELETE thành UPDATE, đổi hẳn bài toán cascade.
-- **Xoá cha có hàng nghìn con nhanh nhất?** Một câu bulk delete con theo `order_id`, rồi xoá cha; hoặc FK `ON DELETE CASCADE`.
-- **Bẫy:** "Cascade là ràng buộc ở database." Nó chỉ là hành vi của Hibernate trong bộ nhớ; SQL thuần không kích hoạt nó.
+- **Cascade PERSIST dùng khi nào?** Khi lưu cha kéo theo các con mới.
+- **Soft delete thì sao?** `@SQLDelete` biến DELETE thành UPDATE `deleted_at`, bài toán cascade đổi hẳn.
+- **Bẫy:** "Cascade là ràng buộc ở database." Nó chỉ chạy trong Hibernate; SQL thuần không kích hoạt nó.

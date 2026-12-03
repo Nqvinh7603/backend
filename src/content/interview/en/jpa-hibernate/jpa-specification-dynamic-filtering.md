@@ -20,74 +20,51 @@ quiz:
 
 ## Short answer
 
-A **query method** (`findByStatusAndPriceBetween`) is built from the method name and fits fixed queries. A **`Specification`** is a Criteria API predicate piece **combined at runtime** with `and`/`or`, fitting search screens with many optional filters without writing 2^n methods.
+A **query method** (`findByStatusAndPriceBetween`) is built from the method name and fits fixed queries. A **`Specification`** is a piece of a condition **combined at runtime** with `and`/`or`, made for screens with many optional filters.
 
 ```mermaid
 flowchart TD
-  F["form: price, brand, tag"] --> S["each filter<br/>one Specification"]
-  S --> N{"Parameter empty?"}
+  F["form: price, brand, tag"] --> S["one Specification<br/>per filter"]
+  S --> N{"Left empty?"}
   N -->|"yes"| X["return null: skip it"]
-  N -->|"no"| W["combine and, or<br/>at runtime"]
-  W --> Q["repo.findAll spec, pageable"]
+  N -->|"no"| W["combine with and, or"]
 ```
 
 **3 points to say:**
 
-1. **Query methods** for fixed queries, **`@Query`** for explicit JPQL, **`Specification`** for dynamic filters; return **`null`** to skip a condition.
-2. **OR within a group, AND between groups**: `(price A OR price B) AND brand IN (...)`.
-3. Filtering on a child table with a join causes **duplicate rows and wrong totals**; use an **`EXISTS`** subquery instead of `distinct`.
+1. Dynamic filters use `Specification`; return `null` to skip one.
+2. OR inside a group, AND between groups.
+3. Filter on child tables with `EXISTS`, not a join.
 
-## 1. How do the three ways of declaring a query differ?
+## 1. How do you write a Specification?
 
-| Approach | Fits | Note |
-|---|---|---|
-| Query method | Few, fixed conditions | A wrong name fails the app at startup (fail fast) |
-| `@Query` | Explicit JPQL/SQL | With both a `findBy...` name and `@Query`, `@Query` wins |
-| `Specification` | Dynamic filters | Conditions combined at runtime |
-
-## 2. How do you write a Specification?
+Like Lego bricks: each filter is one brick, and you snap together only the bricks the user picked.
 
 ```java
 static Specification<Product> brandIn(List<String> brands) {
     return (root, q, cb) -> brands.isEmpty() ? null : root.get("brand").in(brands);
 }
-static Specification<Product> priceIn(List<PriceRange> rs) {
-    return (root, q, cb) -> rs.isEmpty() ? null : cb.or(rs.stream()
-        .map(r -> cb.between(root.get("price"), r.min(), r.max())).toArray(Predicate[]::new));
-}
-repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable); // repo extends JpaSpecificationExecutor
+repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable);
 ```
 
-Returning **`null`** means "skip this condition".
+The repository must extend `JpaSpecificationExecutor`.
 
-## 3. How do you combine AND/OR correctly?
+## 2. How do you combine AND/OR correctly?
 
-**OR within a group, AND between groups.** Two price ranges and two brands:
+Two price ranges and two brands mean:
 
 ```sql
 (price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')
 ```
 
-Common mistakes: AND everything (nothing matches), OR everything (too much matches), missing parentheses in hand-written SQL.
+AND everything and nothing matches; OR everything and far too much matches.
 
-## 4. What is the trap when filtering on a child table?
+## 3. What is the trap with child tables?
 
-`root.join("tags")` repeats each parent row once per matching child: **duplicate rows on the page, wrong totals**.
-
-- **Quick fix**: `query.distinct(true)`.
-- **Better fix**: an **`EXISTS`** subquery, which doesn't multiply rows.
+Joining `tags` repeats each product once per matching tag: **duplicate rows on the page, wrong totals**. Use an `EXISTS` subquery, which never multiplies rows; `distinct` only hides the symptom.
 
 ## Follow-up questions
 
-- **How do you avoid misspelled field names?** Use the JPA metamodel (`Product_.price`); a typo becomes a compile error.
-- **`fetch join` with pagination?** Hibernate warns HHH90003004 and paginates in memory; page the ids first then load details, or use `@EntityGraph`/batch fetching.
-- **Alternatives?** Querydsl, jOOQ.
-- **Trap:** "`distinct` is the standard fix for duplicate rows." It hides the symptom and costs a sort; `EXISTS` is usually correct and faster.
-
-::::deep[The Criteria API underneath, and Spring Data JPA 4]
-A `Specification` is just a lambda over the **Criteria API**'s `Root`, `CriteriaQuery` and `CriteriaBuilder` (JPA's standard API for building queries in code). When you need something a Specification can't do, such as arbitrary selected columns, `GROUP BY`, or querying tables without a mapped relationship, write Criteria directly in a custom repository via `EntityManager.getCriteriaBuilder()`. Spring Data JPA 4.0 adds `PredicateSpecification` (takes only `From` and `CriteriaBuilder`, shared by select, update and delete) along with `UpdateSpecification` and `DeleteSpecification`.
-::::
-
-::::deep[Counting child rows on a list page]
-If an admin page has to show "how many lines does this order have", don't load the collection and call `size()`. Use a counting subquery or a `GROUP BY` that returns a DTO projection: one SQL statement, no N+1, no entities in the persistence context. `JpaSpecificationExecutor` also supports projections through `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
-::::
+- **How do you avoid typos in field names?** Use the metamodel (`Product_.price`); a typo becomes a compile error.
+- **Alternatives to Specification?** Querydsl, jOOQ.
+- **Trap:** "Passing `null` to a derived query skips that condition." It becomes `IS NULL`, not a skip.

@@ -20,59 +20,52 @@ quiz:
 
 ## Trả lời ngắn
 
-**N+1** là khi 1 query lấy N bản ghi cha, rồi việc đọc quan hệ của từng bản ghi sinh thêm **N câu** nữa: 100 đơn hàng thành 101 câu SQL. Sửa bằng cách **lấy gộp một lần**.
+**N+1**: 1 query lấy N bản ghi, rồi mỗi bản ghi sinh thêm **một câu** đọc quan hệ: 100 đơn thành 101 câu SQL. Sửa bằng **lấy gộp một lần**.
 
 ```mermaid
 flowchart TD
   A["1 query: 100 order"] --> B["vòng lặp gọi<br/>order.getCustomer"]
-  B --> C["thêm 100 SELECT<br/>tổng 101 câu"]
-  C --> F["sửa: lấy gộp"]
-  F --> J["JOIN FETCH, @EntityGraph<br/>1 câu"]
-  F --> BS["@BatchSize 50<br/>1 + N/50 câu"]
+  B --> C["thêm 100 SELECT"]
+  C --> J["sửa: JOIN FETCH<br/>còn 1 câu"]
 ```
 
 **3 ý phải nói:**
 
-1. **Phát hiện**: log SQL, test **đếm số câu**, APM.
-2. **Sửa**: `JOIN FETCH`/`@EntityGraph`, **`@BatchSize`**, projection DTO; phân trang kèm collection thì **tách hai bước** (id trước, fetch sau).
-3. **EAGER không phải cách sửa**, nó cũng gây N+1; N+1 còn xảy ra ngoài ORM (HTTP, Redis trong vòng lặp), chữa vẫn là **gom lô**.
+1. Phát hiện bằng log SQL hoặc test đếm câu.
+2. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc `@BatchSize`.
+3. Đổi sang EAGER không hết N+1.
 
 ## 1. N+1 trông thế nào?
 
+Giống đi chợ mua 100 món mà mỗi món đi một chuyến, thay vì mang một danh sách đi một lần.
+
 ```java
 List<Order> orders = orderRepo.findAll();         // 1 query
-orders.forEach(o -> o.getCustomer().getName());   // +N query, mỗi order một câu
+orders.forEach(o -> o.getCustomer().getName());   // +N query
 ```
 
-Mỗi câu chỉ vài ms, nhưng 100 câu cộng lại thành **hàng trăm ms** cho một request.
+Mỗi câu vài ms, cộng lại thành hàng trăm ms cho một request.
 
-## 2. Phát hiện bằng cách nào?
+## 2. Sửa bằng cách nào?
 
-- **Log SQL**: bật `org.hibernate.SQL`, hoặc Hibernate statistics (`generate_statistics`).
-- **Test đếm số câu**: datasource-proxy hoặc Hypersistence Utils assert số câu SQL, chặn hồi quy trong CI.
-- **APM** (New Relic, Datadog): thấy cùng một câu SELECT lặp lại trong một trace.
-
-## 3. Sửa bằng cách nào?
-
-| Cách | Khi dùng | Lưu ý |
-|---|---|---|
-| `JOIN FETCH` / `@EntityGraph` | Quan hệ to-one, hoặc một collection | Join collection nhân số dòng |
-| `@BatchSize(size = 50)` / `default_batch_fetch_size` | Nhiều collection, có phân trang | N+1 thành 1 + N/50 câu `IN (...)` |
-| Projection DTO | Màn hình chỉ đọc | Ít cột nhất, không vào persistence context |
-| Hai bước | Phân trang + collection | Lấy id theo trang, rồi `JOIN FETCH ... where id in :ids` |
+| Cách | Khi dùng |
+|---|---|
+| `JOIN FETCH` / `@EntityGraph` | quan hệ to-one hoặc một collection → 1 câu |
+| `@BatchSize(size = 50)` | nhiều collection → 1 + N/50 câu `IN (...)` |
+| Projection DTO | màn hình chỉ đọc |
+| Hai bước | phân trang: lấy id trước, nạp sau |
 
 ```java
 @Query("select o from Order o join fetch o.customer")
-List<Order> findAllWithCustomer();               // 1 query
+List<Order> findAllWithCustomer();   // 1 query
 ```
 
-## 4. Đổi sang EAGER có hết không?
+## 3. Đổi sang EAGER có hết không?
 
-**Không.** Với JPQL, EAGER vẫn sinh N+1, chỉ là chạy ngay sau query chính. Tệ hơn, nó áp lên **mọi** truy vấn của entity và không tắt được.
+Không. Với JPQL, EAGER vẫn chạy thêm câu cho từng dòng, chỉ là chạy sớm hơn, và áp lên mọi truy vấn.
 
 ## Câu hỏi nối tiếp
 
-- **`JOIN FETCH` collection kèm phân trang thì sao?** Hibernate tải hết rồi phân trang trong bộ nhớ (log cảnh báo "applying in memory"); dùng cách hai bước.
-- **Fetch hai collection kiểu `List` cùng lúc?** Ném `MultipleBagFetchException`; dùng `Set`, hoặc `@BatchSize`.
-- **`JOIN FETCH` collection làm trùng cha?** Hibernate 6 tự loại trùng entity; bản cũ cần `distinct`.
-- **Bẫy:** "N+1 chỉ do LAZY." EAGER cũng gây N+1. Và N+1 còn xảy ra ngoài ORM, như gọi HTTP/Redis trong vòng lặp; cách chữa vẫn là gom lô.
+- **Phát hiện thế nào?** Bật log `org.hibernate.SQL`, viết test đếm câu SQL, xem APM thấy câu lặp lại.
+- **Ngoài ORM có N+1 không?** Có: gọi HTTP hay Redis trong vòng lặp; chữa vẫn là gom lô.
+- **Bẫy:** "N+1 chỉ do LAZY." EAGER cũng gây N+1.

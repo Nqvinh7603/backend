@@ -20,30 +20,30 @@ quiz:
 
 ## Trả lời ngắn
 
-**LAZY** chỉ load quan hệ **khi code truy cập** (qua proxy); **EAGER** load **ngay** cùng entity cha. Mặc định `@ManyToOne`/`@OneToOne` là **EAGER**, `@OneToMany`/`@ManyToMany` là **LAZY**; thực tế đặt **mọi quan hệ LAZY** rồi fetch theo use case.
+**LAZY** chỉ load quan hệ **khi code chạm tới**; **EAGER** load **ngay** cùng cha. Thực tế: đặt **mọi quan hệ LAZY**, cần đâu nạp đó.
 
 ```mermaid
 flowchart TD
   Q["query N order"] --> E{"customer EAGER?"}
   E -->|"có"| N["thêm N câu SELECT<br/>N+1"]
-  E -->|"LAZY"| L["chỉ load khi truy cập"]
-  L --> J["use case cần thì<br/>JOIN FETCH, @EntityGraph"]
+  E -->|"LAZY"| L["chỉ load khi chạm"]
+  L --> J["cần thì JOIN FETCH"]
 ```
 
 **3 ý phải nói:**
 
-1. Mặc định: **to-one EAGER, to-many LAZY**; EAGER chỉ thành một câu JOIN với `find` theo id, với query thường nó thành **N+1**.
-2. Đặt **mọi quan hệ LAZY**, fetch theo use case bằng **`JOIN FETCH`** hoặc **`@EntityGraph`**.
-3. Proxy LAZY truy cập sau khi context đóng gây **`LazyInitializationException`**; `@OneToOne` phía **inverse** không LAZY được nếu không xử lý thêm.
+1. Quan hệ to-one mặc định là EAGER.
+2. EAGER với JPQL thường thành N+1.
+3. LAZY truy cập sau khi đóng phiên thì lỗi.
 
 ## 1. EAGER dở ở đâu?
 
-- **Cố định ở mapping**, áp cho mọi truy vấn: màn hình chỉ cần tên đơn vẫn kéo theo customer, address…
-- **Với JPQL không được join sẵn**: Hibernate chạy thêm SELECT cho từng dòng, tức **N+1 không tắt được**.
+Giống mua điện thoại bắt buộc mua kèm ốp lưng: lúc nào cũng phải mang theo, kể cả khi không cần.
 
-LAZY cho bạn chọn fetch plan theo từng truy vấn.
+- Áp cho **mọi** truy vấn: màn hình chỉ cần tên đơn vẫn kéo theo customer.
+- Với JPQL, Hibernate chạy thêm SELECT cho từng dòng: N+1 không tắt được.
 
-## 2. Viết LAZY + fetch theo use case thế nào?
+## 2. Viết LAZY và nạp theo nhu cầu thế nào?
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY)
@@ -53,22 +53,14 @@ private Customer customer;
 List<Order> findByStatus(Status status);   // 1 query, có customer
 ```
 
-## 3. Vì sao `@OneToOne` LAZY vẫn bị load ngay?
+## 3. LAZY có bẫy gì?
 
-Ở **phía inverse** (`mappedBy`), bảng không có cột khoá ngoại. Hibernate phải biết giá trị là `null` hay một proxy, nên **buộc phải query**. Cách sửa:
-
-- **`@MapsId`**: chia sẻ khoá chính, chỉ map một chiều từ phía owning.
-- **Bytecode enhancement** với lazy loading.
-- Đổi thành `@ManyToOne` hoặc truy vấn riêng.
-
-## 4. LAZY có bẫy gì?
-
-Proxy chỉ load được khi **persistence context còn mở**. Truy cập sau khi transaction đóng gây **`LazyInitializationException`**.
+- Truy cập quan hệ sau khi transaction đóng: `LazyInitializationException`.
+- `@OneToOne` phía không giữ khoá ngoại (`mappedBy`) vẫn bị load ngay; dùng `@MapsId` hoặc map một chiều.
+- Lombok `@Data`, Jackson hay log in cả object có thể vô tình chạm quan hệ LAZY.
 
 ## Câu hỏi nối tiếp
 
-- **`getId()` trên proxy LAZY có query không?** Không, id đã có sẵn trong proxy.
-- **Chặn hồi quy số câu SQL?** Test đếm câu: datasource-proxy, Hypersistence `SQLStatementCountValidator`.
-- **`@LazyToOne` còn dùng không?** Đã deprecated từ Hibernate 6.2; bật bytecode enhancement là đủ.
-- **Đã đặt LAZY mà log vẫn thấy query quan hệ?** Có code chạm vào nó: `toString()`/`equals()` của Lombok `@Data`, Jackson serialize entity, hoặc log in cả object. Loại quan hệ khỏi `toString`/`equals`, trả DTO.
-- **Bẫy:** "EAGER sinh một câu JOIN nên hiệu quả." Chỉ đúng với `find` theo id; với query thường nó thành N+1.
+- **`getId()` trên proxy LAZY có query không?** Không, id có sẵn trong proxy.
+- **Chặn số câu SQL tăng lại?** Viết test đếm câu SQL (datasource-proxy).
+- **Bẫy:** "EAGER sinh một câu JOIN nên nhanh." Chỉ đúng với `find` theo id; query thường thành N+1.

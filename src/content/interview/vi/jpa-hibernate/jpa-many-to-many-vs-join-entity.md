@@ -20,56 +20,46 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@ManyToMany`** chỉ hợp khi bảng trung gian **thuần hai khoá ngoại**. Ngay khi liên kết có **thuộc tính riêng** (ngày đăng ký, status) hoặc cần query riêng, tách thành **entity trung gian** như `Enrollment` với hai `@ManyToOne`.
+**`@ManyToMany`** chỉ hợp khi bảng trung gian **chỉ có hai khoá ngoại**. Liên kết có **thông tin riêng** (ngày, điểm) thì tách **entity trung gian** `Enrollment`.
 
 ```mermaid
 flowchart TD
-  Q{"Liên kết có<br/>thuộc tính riêng?"} -->|"không, chỉ 2 FK"| M["@ManyToMany<br/>dùng Set"]
-  Q -->|"có: ngày, status"| E["entity Enrollment<br/>hai @ManyToOne"]
-  E --> K{"Bảng con tham chiếu<br/>cả cặp?"}
-  K -->|"có"| C["khoá ghép @EmbeddedId"]
-  K -->|"không"| I["id riêng + UNIQUE cặp"]
+  Q{"Liên kết có<br/>thông tin riêng?"} -->|"không, chỉ 2 khoá"| M["@ManyToMany<br/>dùng Set"]
+  Q -->|"có: ngày, điểm"| E["entity Enrollment<br/>hai @ManyToOne"]
 ```
 
 **3 ý phải nói:**
 
-1. Có thuộc tính riêng thì dùng **entity trung gian** với hai `@ManyToOne`; nhu cầu này đến rất sớm nên nhiều team **mặc định** dùng nó.
-2. **Khoá ghép `@EmbeddedId`** cho bảng con FK theo cặp (`@Embeddable` phải có `equals/hashCode`); id riêng thì cần `UNIQUE(student_id, course_id)`.
-3. Vẫn dùng `@ManyToMany` thì dùng **`Set`, không `List`**: `List` xoá một phần tử là DELETE hết rồi INSERT lại.
+1. Có thuộc tính riêng thì dùng entity trung gian.
+2. Nhiều team dùng entity trung gian ngay từ đầu.
+3. Vẫn dùng `@ManyToMany` thì dùng `Set`, không `List`.
 
 ## 1. Entity trung gian viết thế nào?
 
+Giống phiếu đăng ký học: không chỉ nối sinh viên với môn học mà còn ghi ngày đăng ký và điểm.
+
 ```java
 @Entity class Enrollment {
-    @EmbeddedId private EnrollmentId id;                       // (studentId, courseId)
-    @MapsId("studentId") @ManyToOne(fetch = LAZY) private Student student;
-    @MapsId("courseId")  @ManyToOne(fetch = LAZY) private Course course;
-    private Integer rating;
-    @Enumerated(EnumType.STRING) private Status status;
-    private Instant enrolledAt;
+    @Id @GeneratedValue Long id;
+    @ManyToOne(fetch = LAZY) Student student;
+    @ManyToOne(fetch = LAZY) Course course;
+    Instant enrolledAt; Integer grade;
 }
 ```
 
-## 2. Khoá ghép hay id riêng?
+Thêm `UNIQUE(student_id, course_id)` để một sinh viên không đăng ký một môn hai lần, hoặc dùng khoá ghép `@EmbeddedId`.
 
-| Cách | Ưu | Lưu ý |
-|---|---|---|
-| Khoá ghép `@EmbeddedId` | Bảng con tham chiếu được cả cặp | `@Embeddable` phải có `equals/hashCode` |
-| Id surrogate + `UNIQUE(student_id, course_id)` | Đơn giản, FK một cột | Ràng buộc cặp phải kiểm ở chỗ khác |
+## 2. Vì sao `@ManyToMany` nên dùng `Set`?
 
-Ví dụ khoá ghép: bảng `lesson_progress` có FK `(student_id, course_id)` tới `enrollment` và FK `(course_id, lesson_id)` tới `lesson`. **DB tự đảm bảo** chỉ ghi tiến độ cho khoá đã đăng ký, và bài thuộc đúng khoá đó.
+- `List`: xoá một phần tử thì Hibernate xoá hết dòng của cha trong bảng nối rồi chèn lại phần còn lại.
+- `Set`: xoá đúng một dòng, nhưng cần `equals/hashCode` ổn định.
 
-## 3. Vẫn dùng `@ManyToMany` thì cần lưu ý gì?
+## 3. Đếm số sinh viên mỗi môn thế nào?
 
-Dùng **`Set`**, không `List`:
-
-- **`List` (bag)**: xoá một phần tử thì Hibernate DELETE toàn bộ dòng của cha trong bảng join rồi INSERT lại phần còn lại.
-- **Fetch hai bag cùng lúc** ném `MultipleBagFetchException`.
-- **`Set`** DELETE đúng một dòng, nhưng cần `equals/hashCode` ổn định.
+Query trên `Enrollment` với `GROUP BY course`, không load cả collection vào bộ nhớ.
 
 ## Câu hỏi nối tiếp
 
-- **`save()` entity có `@EmbeddedId` có gì lạ?** Id đã gán nên Spring Data gọi `merge`, sinh SELECT thừa; dùng `Persistable`.
-- **Cascade REMOVE trên `@ManyToMany`?** Không bao giờ; quản lý liên kết qua entity trung gian rõ ràng hơn.
-- **Đếm số học viên mỗi khoá?** Query trên `Enrollment` với `GROUP BY`, không load collection.
-- **Bẫy:** "`@ManyToMany` gọn hơn nên tốt hơn." Nó khó mở rộng và sinh SQL kém hiệu quả.
+- **Cascade REMOVE trên `@ManyToMany` được không?** Không bao giờ: xoá một sinh viên có thể xoá luôn môn học.
+- **`save()` entity khoá ghép có gì lạ?** Id đã có nên Spring Data chạy thêm SELECT; dùng `Persistable`.
+- **Bẫy:** "`@ManyToMany` gọn hơn nên tốt hơn." Nó khó mở rộng và sinh SQL kém.

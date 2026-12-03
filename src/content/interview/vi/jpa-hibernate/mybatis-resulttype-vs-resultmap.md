@@ -20,73 +20,55 @@ quiz:
 
 ## Trả lời ngắn
 
-**`resultType`** để MyBatis **tự map theo tên** cột vào field, hợp với kết quả **phẳng**. **`resultMap`** là mapping **khai báo tay**, dùng khi tên lệch, cần đổi kiểu, hoặc dựng **object lồng nhau** và **collection** từ câu JOIN.
+**`resultType`** tự map cột vào field **theo tên**, hợp kết quả phẳng. **`resultMap`** là mapping **khai báo tay**, dùng khi tên lệch hoặc dựng **danh sách con** từ JOIN.
 
 ```mermaid
 flowchart TD
-  Q{"Kết quả phẳng,<br/>tên cột khớp field?"} -->|"có, hoặc bật camelCase"| T["resultType"]
+  Q{"Kết quả phẳng,<br/>tên cột khớp field?"} -->|"có"| T["resultType"]
   Q -->|"không"| R["resultMap"]
   R --> I["id: gộp dòng JOIN"]
-  R --> A["association: object lồng"]
   R --> C["collection: danh sách con"]
 ```
 
 **3 ý phải nói:**
 
-1. Bật **`map-underscore-to-camel-case`** thì `user_name` tự vào `userName`, bớt phần lớn lý do viết `resultMap`.
-2. **`resultMap`** cho tên lệch, `TypeHandler` (enum, JSON), và **`<association>`/`<collection>`** từ câu JOIN.
-3. **`<id>`** quyết định cách gộp dòng JOIN; cột trùng tên phải **alias**, nếu không field `null` hoặc bị ghi đè.
+1. Bật `map-underscore-to-camel-case` để bớt viết `resultMap`.
+2. Dựng `List` con từ JOIN thì cần `resultMap`.
+3. `<id>` quyết định cách gộp các dòng JOIN.
 
 ## 1. Khi nào `resultType` là đủ?
 
-```xml
-<select id="findById" resultType="com.acme.User">
-  SELECT id, user_name, created_at FROM users WHERE id = #{id}
-</select>
-```
+Giống điền form theo đúng tên ô: tên cột khớp tên field thì tự vào.
 
 ```yaml
 mybatis:
   configuration:
-    map-underscore-to-camel-case: true   # user_name → userName, created_at → createdAt
+    map-underscore-to-camel-case: true   # user_name → userName
 ```
 
-Không bật cờ này và không đặt alias (`user_name AS userName`) thì field nhận **`null` mà không báo lỗi**.
+Không bật cờ này và không đặt alias thì field nhận `null` mà **không báo lỗi**.
 
-## 2. Map quan hệ từ một câu JOIN thế nào?
+## 2. Map danh sách con từ JOIN thế nào?
 
 ```xml
 <resultMap id="UserWithOrders" type="User">
-  <id property="id" column="user_id"/>                <!-- khoá để gộp dòng -->
-  <result property="name" column="user_name"/>
+  <id property="id" column="user_id"/>          <!-- khoá để gộp dòng -->
   <collection property="orders" ofType="Order">
     <id property="id" column="order_id"/>
-    <result property="total" column="order_total"/>
   </collection>
 </resultMap>
 ```
 
-JOIN trả về **nhiều dòng cho một user**; MyBatis dựa vào **`<id>`** để gộp chúng thành một `User` có `List<Order>`. Quan hệ nhiều-một (đơn → khách hàng) thì dùng `<association>`.
+JOIN trả nhiều dòng cho một user; `<id>` giúp MyBatis gộp thành một `User` có `List<Order>`. Quan hệ nhiều-một thì dùng `<association>`.
 
-## 3. Chọn cái nào?
+## 3. Hay sai ở đâu?
 
-| Tình huống | Dùng |
-|---|---|
-| Tên cột khớp field (hoặc đã bật camelCase) | `resultType` |
-| Đếm, tổng | `resultType="long"` |
-| Không cần class | `resultType="map"` |
-| Đổi kiểu, dùng `TypeHandler` (enum, JSON) | `resultMap` |
-| Object lồng, collection từ JOIN | `resultMap` + `<association>`/`<collection>` |
-
-## 4. Viết `resultMap` hay sai ở đâu?
-
-- **Thiếu `<id>`**: MyBatis phải so mọi cột để gộp dòng, chậm và dễ gộp sai.
-- **Trùng tên cột** giữa hai bảng (`id`, `name`): phải đặt alias (`u.id AS user_id`), nếu không bảng sau ghi đè bảng trước.
-- **Sửa schema mà quên `resultMap`**: không có lỗi lúc biên dịch; cần test mapper với DB thật (Testcontainers).
+- Thiếu `<id>`: MyBatis phải so mọi cột, chậm và dễ gộp sai.
+- Hai bảng trùng tên cột (`id`, `name`): phải đặt alias, nếu không bảng sau ghi đè bảng trước.
+- Sửa schema quên sửa mapping: không lỗi lúc biên dịch, cần test với DB thật.
 
 ## Câu hỏi nối tiếp
 
-- **Map vào Java `record` được không?** Được, qua `<constructor>` với `<idArg>`/`<arg>` trong `resultMap`.
-- **Kết quả JOIN có collection kèm `LIMIT` thì sao?** `LIMIT` đếm theo dòng JOIN chứ không theo user cha; phân trang id cha trước.
-- **Cột thừa trong SELECT có hại không?** Không lỗi nhưng tốn băng thông; liệt kê cột thay cho `SELECT *`.
+- **Map vào Java `record` được không?** Được, qua `<constructor>` trong `resultMap`.
+- **JOIN có collection kèm `LIMIT` thì sao?** `LIMIT` đếm theo dòng JOIN; phân trang id cha trước.
 - **Bẫy:** "Field `null` là do DB không có dữ liệu." Rất hay là do tên cột không khớp field.

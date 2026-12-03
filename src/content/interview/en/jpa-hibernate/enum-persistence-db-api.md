@@ -20,21 +20,23 @@ quiz:
 
 ## Short answer
 
-**Don't store `EnumType.ORDINAL`**: store **a stable code** (`code`) separate from the constant's name, mapped with an `AttributeConverter`, and expose that code in the API with `@JsonValue`. Treat **adding an enum value** to a response as a change that can break clients.
+**Never store `EnumType.ORDINAL`** (the constant's position). Store **a fixed code** per constant through an `AttributeConverter`, and return that same code from the API.
 
-| Storage | Inserting / reordering constants | Renaming a Java constant |
+| How it is stored | Insert / reorder constants | Rename a constant |
 |---|---|---|
-| `ORDINAL` | old data **silently changes meaning** | safe |
-| `STRING` | safe | needs an `UPDATE` migration |
-| `code` + `AttributeConverter` | safe | safe |
+| `ORDINAL` | old rows **silently change meaning** | safe |
+| `STRING` | safe | needs an `UPDATE` |
+| `code` + converter | safe | safe |
 
 **3 points to say:**
 
-1. **No `ORDINAL`**; prefer a **stable code** + `AttributeConverter`; an `EnumSet` bitmask carries the same risk as ordinal.
-2. The API serializes the code (`@JsonValue`); **adding a value** can break clients that deserialize strictly.
-3. Deploy code that **reads** the new value **before** code that **writes** it; **never reuse an old code** for a new meaning.
+1. No `ORDINAL`; store a stable code.
+2. Adding an enum value can break old clients.
+3. Never reuse an old code for a new meaning.
 
-## 1. What does a stable code look like?
+## 1. Why is `ORDINAL` dangerous?
+
+Like numbering seats by arrival order: squeeze someone in at the front and everyone's number shifts. Insert `PENDING` first and the old `0` (which was `PAID`) now reads as `PENDING`, with no error at all.
 
 ```java
 public enum OrderStatus {
@@ -42,44 +44,23 @@ public enum OrderStatus {
     private final String code;
     OrderStatus(String code) { this.code = code; }
     @JsonValue public String code() { return code; }
-    @JsonCreator public static OrderStatus of(String c) {
-        return Arrays.stream(values()).filter(s -> s.code.equals(c)).findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Unknown status " + c));
-    }
 }
-@Converter(autoApply = true)
-class OrderStatusConverter implements AttributeConverter<OrderStatus, String> { ... }
 ```
 
-## 2. How do you evolve an enum once data exists?
+## 2. How do you change an enum that already has data?
 
-| Change | Safe approach |
+| Change | Safe way |
 |---|---|
-| Add a value | safe for the DB with codes; deploy code that **reads** the new value **before** code that **writes** it (rolling deploys run old and new together) |
-| Rename a Java constant | no impact when storing `code`; with `STRING`, a migration `UPDATE` is needed |
-| Remove | deprecate → migrate data → remove; **never reuse an old code** for a new meaning |
+| Add a value | deploy code that **reads** it before code that **writes** it |
+| Rename a constant | no effect when you store `code` |
+| Remove a value | deprecate → migrate data → remove |
 
-DB constraints: `CHECK (status IN (...))` or a lookup table. PostgreSQL native enums are harder to change: adding works, removing isn't easy.
+## 3. Does adding a value to the API break clients?
 
-## 3. Is adding an enum value to a REST API a breaking change?
-
-For strict deserializers, **yes**: Jackson throws on unknown values by default, and old mobile apps have exhaustive `switch`es.
-
-- **Document** that the enum may grow.
-- **Clients** enable `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` with `@JsonEnumDefaultValue UNKNOWN`.
-- **The server** announces it in advance, or only returns new values in a new API version.
-- **Requests** with unknown values: the server returns a clear 400.
-
-## 4. Can you store an `EnumSet` as a bitmask?
-
-It's compact (an `EnumSet` is a `long` internally), but **bits depend on position**: the same problem as ORDINAL.
-- You must assign explicit fixed bits to each constant.
-- It's unreadable by eye and hard to query/index.
-- **A join table or an array/JSON** is usually easier to maintain.
+Yes, for strict clients: Jackson fails on an unknown value by default. Clients should fall back to `UNKNOWN` (`@JsonEnumDefaultValue`); the server should announce new values first.
 
 ## Follow-up questions
 
-- **Is it a problem that `EnumMap`/`EnumSet` use ordinals?** No, they're in memory only and never persisted.
-- **Status enums with transition rules?** Put a `canTransitionTo` method on the enum.
-- **A general API principle?** Postel's law: clients accept liberally, servers send strictly.
-- **Trap:** "Adding an enum value is backward compatible." With strict consumers, it breaks clients.
+- **Can you store an `EnumSet` as a bitmask?** It depends on position just like `ORDINAL`; a join table or an array is easier to maintain.
+- **Is `EnumMap` using ordinals a problem?** No, it only lives in memory and is never stored.
+- **Trap:** "Adding an enum value is always backward compatible." Strict clients will fail.

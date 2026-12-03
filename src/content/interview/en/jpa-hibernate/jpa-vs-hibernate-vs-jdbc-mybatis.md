@@ -20,64 +20,51 @@ quiz:
 
 ## Short answer
 
-**JPA** is a **specification** (annotations, `EntityManager`), **Hibernate** is **one implementation** of it; **JdbcTemplate** is a thin layer over JDBC, and **MyBatis** lets you hand-write SQL and maps it to objects. JPA for domain CRUD; JdbcTemplate/MyBatis when SQL is complex or you need control over every statement.
+**JPA** is a **specification** (annotations, `EntityManager`), **Hibernate** is **a library that implements it**, and **Spring Data JPA** adds repositories on top. **JdbcTemplate** and **MyBatis** let you write the SQL yourself.
 
 ```mermaid
 flowchart TD
-  R["Spring Data JPA<br/>repository"] --> J["JPA: specification"]
+  R["Spring Data JPA"] --> J["JPA: specification"]
   J --> H["Hibernate: implementation"]
   H --> D["JDBC"]
   T["JdbcTemplate, MyBatis<br/>hand-written SQL"] --> D
-  D --> DB["database"]
 ```
 
 **3 points to say:**
 
-1. **JPA is the spec, Hibernate the implementation**, Spring Data JPA the repository layer on top.
-2. **JdbcTemplate**: hand-written SQL, no state; **MyBatis**: hand-written SQL kept apart from code, mapped automatically.
-3. Many teams use both: **ORM for aggregate writes**, plain SQL for **heavy reads and reports**; with an ORM you still must **read the SQL** it generates.
+1. JPA is the spec, Hibernate the implementation.
+2. JdbcTemplate and MyBatis give full control over SQL.
+3. With an ORM you still must read the SQL it generates.
 
 ## 1. How do the four differ?
 
-| Criterion | JPA/Hibernate | JdbcTemplate | MyBatis |
+Like the highway code (JPA) and a car maker that follows it (Hibernate); JdbcTemplate is driving a manual car yourself.
+
+| | JPA/Hibernate | JdbcTemplate | MyBatis |
 |---|---|---|---|
-| Writing SQL | Generated, JPQL/Criteria | By hand | By hand, kept outside code |
-| State | Persistence context, dirty checking, lazy loading | None | None (only a simple cache) |
-| CRUD productivity | High | Low | Medium |
-| SQL control | Low, surprising statements | Full | Full |
+| Writing SQL | generated | by hand | by hand, kept out of code |
+| Change tracking | yes | no | no |
+| CRUD speed | high | low | medium |
+| SQL control | low | full | full |
 
-**Spring Data JPA** is the repository layer on top of JPA, with Hibernate still underneath. The same task, "find a user by email":
+## 2. Which do you pick?
 
-```java
-// Plain JPA: write JPQL yourself through EntityManager
-em.createQuery("select u from User u where u.email = :e", User.class).setParameter("e", email).getResultList();
-// Spring Data JPA: just declare it, the implementation is generated at runtime
-interface UserRepository extends JpaRepository<User, Long> { Optional<User> findByEmail(String email); }
-```
-
-## 2. What do you gain and lose with an ORM?
-
-- **Gain**: it solves the "object-relational impedance mismatch": relations, inheritance, identity.
-- **Lose**: the "magic": N+1, implicit flushes, `LazyInitializationException`.
-
-Many teams use both: Spring Data JPA for **aggregate writes**, JdbcTemplate or jOOQ for **reports and heavy reads** (a light form of CQRS).
-
-## 3. Why does an entity need a no-arg constructor and no `final`?
-
-- **No-arg constructor** (at least `protected`): Hibernate creates the instance by reflection, then sets fields.
-- **Not `final`**: Hibernate generates a subclass at runtime as the **lazy proxy**.
+- Domain CRUD and writes: Spring Data JPA.
+- Reports and heavy reads: JdbcTemplate, MyBatis or jOOQ.
+- Many teams use both in one application.
 
 ```java
-@Entity
-public class Order {
-    protected Order() {}            // for Hibernate
-    public Order(Customer c) { ... } // for your code
+interface UserRepository extends JpaRepository<User, Long> {
+    Optional<User> findByEmail(String email);   // Spring Data builds the query
 }
 ```
 
+## 3. Why do entities need a no-arg constructor and no `final`?
+
+Hibernate creates objects through reflection (it needs a no-arg constructor) and generates subclasses as lazy proxies (so the class cannot be `final`).
+
 ## Follow-up questions
 
-- **Is swapping Hibernate for another implementation easy?** In theory yes (EclipseLink); in practice few do, since Hibernate-specific features creep in.
-- **How does jOOQ differ from MyBatis?** jOOQ builds type-safe SQL in Java, generated from the schema; MyBatis writes SQL as strings.
-- **Seeing the SQL Hibernate generates?** Enable the `org.hibernate.SQL` logger or datasource-proxy.
-- **Trap:** "With an ORM you don't need SQL." The opposite: you must be able to read Hibernate's SQL to use it safely.
+- **Is swapping Hibernate for another library easy?** In theory yes (EclipseLink); in practice almost nobody does.
+- **How do you see the SQL Hibernate generates?** Log `org.hibernate.SQL`.
+- **Trap:** "With an ORM you do not need SQL." The opposite: you must read the SQL to use it safely.

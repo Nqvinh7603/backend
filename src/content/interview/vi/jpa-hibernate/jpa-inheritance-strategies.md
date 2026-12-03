@@ -20,31 +20,33 @@ quiz:
 
 ## Trả lời ngắn
 
-JPA có ba chiến lược **`@Inheritance`**: **`SINGLE_TABLE`** (chung một bảng, có cột discriminator), **`JOINED`** (mỗi lớp một bảng, nối bằng khoá chính), **`TABLE_PER_CLASS`** (mỗi lớp cụ thể một bảng đủ cột). **`@MappedSuperclass`** chỉ chia sẻ field, không có bảng riêng, không query đa hình được.
+Ba cách lưu kế thừa: **`SINGLE_TABLE`** (chung bảng), **`JOINED`** (mỗi lớp một bảng, nối khoá chính), **`TABLE_PER_CLASS`**. **`@MappedSuperclass`** chỉ chia sẻ field.
 
 ```mermaid
 flowchart TD
-  Q{"Cần query đa hình?"} -->|"không, chỉ tái dùng field"| MS["@MappedSuperclass"]
+  Q{"Cần query mọi loại cùng lúc?"} -->|"không, chỉ dùng chung field"| MS["@MappedSuperclass"]
   Q -->|"có"| D{"Lớp con khác nhau nhiều?"}
-  D -->|"ít, vài cột"| S["SINGLE_TABLE"]
+  D -->|"ít cột"| S["SINGLE_TABLE"]
   D -->|"nhiều, cần NOT NULL"| J["JOINED"]
 ```
 
 **3 ý phải nói:**
 
-1. **`SINGLE_TABLE`** (mặc định): nhanh nhất, không join, nhưng cột lớp con phải **nullable**.
-2. **`JOINED`**: chuẩn hoá, giữ được `NOT NULL`, nhưng đọc phải **join**; `TABLE_PER_CLASS` dùng `UNION ALL`, hiếm dùng.
-3. **`@MappedSuperclass`** không phải chiến lược `@Inheritance`: chỉ là kế thừa ở mức Java, **không có quan hệ ở DB**.
+1. `SINGLE_TABLE` nhanh nhất nhưng cột lớp con phải cho phép null.
+2. `JOINED` chặt chẽ hơn nhưng đọc phải join.
+3. `@MappedSuperclass` chỉ là kế thừa trong Java.
 
-## 1. Ba chiến lược so với nhau thế nào?
+## 1. Ba cách so với nhau thế nào?
 
-| Chiến lược | Ưu | Nhược |
+Giống tủ hồ sơ: một ngăn chung cho mọi loại giấy tờ (`SINGLE_TABLE`), hay mỗi loại một ngăn riêng nối bằng mã số (`JOINED`).
+
+| Cách | Ưu | Nhược |
 |---|---|---|
-| `SINGLE_TABLE` (mặc định) | Nhanh nhất, không join, query đa hình rẻ | Cột lớp con phải nullable, bảng rộng |
-| `JOINED` | Chuẩn hoá, giữ được `NOT NULL` | Đọc phải join; query đa hình join mọi bảng con |
-| `TABLE_PER_CLASS` | Mỗi bảng độc lập | Query đa hình dùng `UNION ALL`, không dùng được `IDENTITY` |
+| `SINGLE_TABLE` | không join, nhanh | cột lớp con nullable, bảng rộng |
+| `JOINED` | giữ được `NOT NULL` | đọc phải join |
+| `TABLE_PER_CLASS` | bảng độc lập | query chung dùng `UNION ALL`, hiếm dùng |
 
-## 2. SINGLE_TABLE viết thế nào?
+## 2. `SINGLE_TABLE` viết thế nào?
 
 ```java
 @Entity @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
@@ -55,16 +57,12 @@ abstract class Payment { @Id Long id; BigDecimal amount; }
 class CardPayment extends Payment { String last4; }   // dòng có type = 'CARD'
 ```
 
-## 3. Chọn cái nào?
+## 3. `@MappedSuperclass` dùng khi nào?
 
-- **Ít lớp con**, khác nhau vài cột, hay query chung ("mọi payment của đơn") → `SINGLE_TABLE`.
-- **Lớp con khác nhau nhiều**, cần ràng buộc chặt → `JOINED`.
-- **Chỉ tái dùng field audit**, không cần query "tất cả" → `@MappedSuperclass`.
-- `TABLE_PER_CLASS` hiếm khi là lựa chọn tốt.
+Khi chỉ muốn dùng chung field như `id`, `createdAt` cho nhiều entity. Mỗi bảng con tự có các cột đó; không query "tất cả" qua lớp cha được.
 
 ## Câu hỏi nối tiếp
 
 - **Query đa hình là gì?** `select p from Payment p` trả về mọi lớp con.
-- **Có phương án ngoài kế thừa?** Composition thường tốt hơn; hoặc một bảng có cột JSON cho thuộc tính riêng của từng loại.
-- **Vì sao TABLE_PER_CLASS không dùng được IDENTITY?** Id phải duy nhất trên mọi bảng con, mà mỗi bảng có auto increment riêng.
-- **Bẫy:** "`@MappedSuperclass` là một chiến lược của `@Inheritance`." Nó chỉ là kế thừa ở mức Java, không có quan hệ ở DB.
+- **Có cách nào ngoài kế thừa?** Composition, hoặc một bảng có cột JSON cho thuộc tính riêng từng loại.
+- **Bẫy:** "`@MappedSuperclass` là một chiến lược kế thừa." Nó không tạo quan hệ gì ở database.

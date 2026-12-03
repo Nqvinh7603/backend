@@ -20,29 +20,30 @@ quiz:
 
 ## Trả lời ngắn
 
-**Entity** là mô hình lưu trữ, **response** là hợp đồng API: buộc hai thứ vào nhau gây lộ dữ liệu, N+1, lặp vô hạn và vỡ API khi đổi schema. Map sang **DTO** (`record`), hoặc query thẳng ra DTO bằng **projection**.
+Trả thẳng **entity** ra API gây **lộ dữ liệu, N+1 và lặp vô hạn**. Trả **DTO** (`record`), hoặc query thẳng ra DTO bằng **projection**.
 
 ```mermaid
 flowchart TD
-  Q{"Use case?"} -->|"đọc, danh sách"| P["projection record<br/>chỉ SELECT cột cần"]
+  Q{"Việc gì?"} -->|"đọc, danh sách"| P["projection record<br/>chỉ lấy cột cần"]
   Q -->|"ghi"| E["load entity, sửa field"]
-  E --> C["dirty checking lưu"]
-  C --> M["service map sang DTO"]
+  E --> M["service map sang DTO"]
   P --> R["trả DTO ra API"]
   M --> R
 ```
 
 **3 ý phải nói:**
 
-1. Trả entity gây **lộ field nhạy cảm** (`passwordHash`), **N+1** hoặc `LazyInitializationException`, và **lặp vô hạn** với quan hệ hai chiều.
-2. **Đọc**: projection `record` + JPQL, không persistence context, không snapshot; **ghi**: load entity, sửa, để dirty checking lưu.
-3. `@JsonIgnore` **không đủ**: vẫn biến cấu trúc DB thành hợp đồng API.
+1. Trả entity dễ lộ field như `passwordHash`.
+2. Đọc thì dùng projection, ghi thì dùng entity.
+3. `@JsonIgnore` chỉ vá, không tách được hợp đồng.
 
-## 1. Serialize entity hay gặp lỗi gì?
+## 1. Trả entity hay gặp lỗi gì?
 
-- **Lặp vô hạn / `StackOverflowError`**: `Order.items` → `OrderItem.order` → `Order`… `@JsonManagedReference`/`@JsonBackReference` hay `@JsonIgnore` chỉ vá triệu chứng.
-- **`No serializer found for class ...ByteBuddyInterceptor`**: Jackson gặp proxy LAZY chưa load, cố serialize field nội bộ `hibernateLazyInitializer`.
-- **Mỗi getter LAZY** Jackson gọi là một câu SELECT (OSIV bật) hoặc một exception (OSIV tắt).
+Giống đưa khách cả cuốn sổ kho thay vì hoá đơn: khách thấy cả thứ không nên thấy.
+
+- Lộ field nhạy cảm như `passwordHash`.
+- Quan hệ hai chiều (`Order` → `items` → `order`) làm Jackson lặp vô hạn.
+- Mỗi quan hệ LAZY Jackson chạm vào là thêm một câu SELECT hoặc một exception.
 
 ## 2. Projection viết thế nào?
 
@@ -55,31 +56,16 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 List<OrderSummary> findSummaries(Status status);   // 1 câu SQL, 3 cột
 ```
 
-Ngoài constructor expression còn có **interface projection** (`interface OrderView { Long getId(); }`). Dùng với derived query (`List<OrderView> findByStatus(Status s)`), Hibernate chỉ SELECT đúng các cột có getter, thay vì kéo cả cột `TEXT`/`BLOB` nặng.
-
 ## 3. Khi nào dùng entity, khi nào projection?
 
-| Tiêu chí | Entity | Projection DTO |
+| | Entity | Projection DTO |
 |---|---|---|
-| Dùng cho | Sửa và lưu | Màn hình đọc, danh sách |
-| Persistence context | Có, có snapshot | Không |
-| Dirty checking | Có | Không |
-| Số cột | Mọi cột | Chỉ cột cần |
+| Dùng cho | sửa và lưu | màn hình đọc, danh sách |
+| Theo dõi thay đổi | có | không |
+| Số cột lấy | mọi cột | chỉ cột cần |
 
 ## Câu hỏi nối tiếp
 
 - **Map entity sang DTO ở đâu?** Trong service, bên trong transaction; MapStruct bớt code tay.
-- **Interface projection có bẫy gì?** Open projection (`@Value` SpEL) hoặc property lồng nhau có thể load cả entity, mất lợi ích; ưu tiên record + JPQL.
-- **Có cần DTO cho request không?** Có: tránh mass assignment (client gửi field không được phép như `role`).
-- **Request và response có dùng chung một DTO?** Không nên: create, update và response thường khác field nhau; tách ra để mỗi endpoint có hình dạng riêng.
-- **Bẫy:** "Thêm `@JsonIgnore` là đủ." Bạn vẫn biến cấu trúc DB thành hợp đồng API.
-
-::::deep[Mỗi lớp làm gì quanh DTO, và bắt lỗi lazy loading sớm]
-| Lớp | Việc | Không nên |
-|---|---|---|
-| Controller | Parse request, validate, chọn status code | Nghiệp vụ, `@Transactional` |
-| Service | Nghiệp vụ, transaction, map entity → DTO | Biết về `HttpServletRequest` |
-| Repository | Query, projection | Logic nghiệp vụ |
-
-Tắt `spring.jpa.open-in-view` (Spring Boot mặc định bật và in cảnh báo lúc khởi động): truy cập quan hệ LAZY ngoài transaction sẽ ném lỗi ngay khi dev, thay vì thành N+1 ngầm trên production. Nhiều loại DTO thì MapStruct sinh code map lúc biên dịch, không dùng reflection.
-::::
+- **Request có cần DTO riêng không?** Có, để client không gửi được field cấm như `role`.
+- **Bẫy:** "Thêm `@JsonIgnore` là đủ." Cấu trúc database vẫn thành hợp đồng API.

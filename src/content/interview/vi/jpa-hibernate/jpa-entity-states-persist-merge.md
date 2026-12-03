@@ -20,61 +20,54 @@ quiz:
 
 ## Trả lời ngắn
 
-Entity có bốn trạng thái: **transient**, **managed**, **detached**, **removed**. **`persist`** biến **chính object** mới thành managed; **`merge`** copy dữ liệu vào **một bản managed khác** và trả về bản đó, object truyền vào vẫn detached.
+Bốn trạng thái: **transient** (mới tạo), **managed** (được theo dõi), **detached** (rời phiên), **removed**. **`persist`** biến **chính object** thành managed; **`merge`** trả về **bản managed khác**.
 
 ```mermaid
 flowchart TD
-  T["transient<br/>vừa new"] -->|"persist"| M["managed<br/>context theo dõi"]
-  M -->|"detach, clear, đóng context"| D["detached"]
+  T["transient<br/>vừa new"] -->|"persist"| M["managed"]
+  M -->|"đóng phiên, clear"| D["detached"]
   D -->|"merge trả bản khác"| M
   M -->|"remove"| R["removed<br/>DELETE khi flush"]
 ```
 
 **3 ý phải nói:**
 
-1. Sau **`merge(o)`** phải dùng **giá trị trả về**; `o` vẫn detached.
-2. Spring Data **`save()`**: id null thì `persist`, có id thì `merge`; id tự gán gây **SELECT thừa**, sửa bằng `Persistable` hoặc `@Version`.
-3. **`getReferenceById`** trả proxy, dùng để gán khoá ngoại **không cần SELECT**; `findById` thì SELECT ngay.
+1. Sau `merge(o)` phải dùng giá trị trả về.
+2. `save()` của Spring Data: id null thì persist, có id thì merge.
+3. `getReferenceById` gán khoá ngoại không cần SELECT.
 
 ## 1. Chuyển trạng thái trông thế nào?
 
+Giống khách trong khách sạn: chưa check-in (transient), đang ở và được lễ tân theo dõi (managed), đã trả phòng (detached).
+
 ```java
-Order o = new Order();          // transient
-em.persist(o);                  // managed, INSERT khi flush
-em.detach(o);                   // detached
-Order m = em.merge(o);          // m managed, o vẫn detached
-em.remove(m);                   // removed, DELETE khi flush
+Order o = new Order();     // transient
+em.persist(o);             // managed
+em.detach(o);              // detached
+Order m = em.merge(o);     // m managed, o vẫn detached
 ```
 
-## 2. persist khác merge thế nào?
+## 2. `persist` khác `merge` thế nào?
 
-| Tiêu chí | `persist` | `merge` |
+| | `persist` | `merge` |
 |---|---|---|
-| Đầu vào | Object new | Thường là object detached |
-| Kết quả | Chính object đó thành managed | Trả về bản managed khác |
-| SQL | INSERT khi flush | Thường SELECT theo id trước, rồi copy field |
-| Gọi trên entity detached | Ném `EntityExistsException`/`PersistentObjectException` | Bình thường |
+| Đầu vào | object mới | thường là object detached |
+| Kết quả | chính object đó managed | bản managed khác |
+| SQL | INSERT khi flush | thường SELECT trước, rồi copy field |
 
-## 3. Spring Data `save()` chọn cái nào?
+Id tự gán sẵn (UUID tạo trước) làm `save()` tưởng là bản cũ, chạy **SELECT thừa**; sửa bằng `Persistable` hoặc `@Version`.
 
-Gọi `isNew()`: id null (hoặc `@Version` null) thì `persist`, ngược lại `merge`. Entity có **id tự gán** (`@EmbeddedId`, UUID tạo sẵn) luôn bị coi là "không mới": mỗi `save` chạy **SELECT thừa** rồi mới INSERT.
+## 3. `findById` khác `getReferenceById` ra sao?
 
-**Sửa**: implement `Persistable<ID>` với cờ `isNew` (`@Transient`, đổi trong `@PostLoad`/`@PostPersist`), hoặc thêm `@Version`.
-
-## 4. `findById` khác `getReferenceById` ra sao?
-
-- **`findById`**: SELECT ngay, trả `Optional`.
-- **`getReferenceById`**: trả **proxy chưa load**. Hợp khi chỉ cần gán khoá ngoại mà không SELECT:
+- `findById`: SELECT ngay, trả `Optional`.
+- `getReferenceById`: trả **proxy** chưa load, đủ để gán khoá ngoại.
 
 ```java
 order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT customer
 ```
 
-Truy cập field của proxy khi id không tồn tại sẽ ném `EntityNotFoundException`.
-
 ## Câu hỏi nối tiếp
 
-- **Sửa entity managed có cần gọi `save()`?** Không, dirty checking lo.
-- **Map DTO từ request thẳng vào entity rồi `merge`?** Tránh: có thể ghi đè field bằng null và bỏ qua kiểm tra nghiệp vụ. Load entity rồi sửa có chủ đích.
-- **Entity detached khi nào?** Khi transaction/persistence context đóng, hoặc sau `clear()`/`detach()`.
+- **Sửa entity managed có cần `save()`?** Không, dirty checking tự lưu.
+- **Map DTO request thẳng vào entity rồi `merge`?** Tránh: dễ ghi đè field bằng null, bỏ qua kiểm tra nghiệp vụ.
 - **Bẫy:** "Sau `merge(o)` thì `o` đã managed." Phải dùng giá trị trả về.

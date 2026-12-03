@@ -20,59 +20,52 @@ quiz:
 
 ## Short answer
 
-**N+1** is when 1 query loads N parent rows, then reading each row's relation fires **N more queries**: 100 orders become 101 SQL statements. The fix is to **load it all in one go**.
+**N+1** is when 1 query fetches N records, then reading each record's relation fires **N more queries**: 100 orders become 101 SQL statements. Fix it by **fetching everything in one go**.
 
 ```mermaid
 flowchart TD
   A["1 query: 100 orders"] --> B["loop calls<br/>order.getCustomer"]
-  B --> C["100 more SELECTs<br/>101 in total"]
-  C --> F["fix: load in bulk"]
-  F --> J["JOIN FETCH, @EntityGraph<br/>1 query"]
-  F --> BS["@BatchSize 50<br/>1 + N/50 queries"]
+  B --> C["100 extra SELECTs"]
+  C --> J["fix: JOIN FETCH<br/>1 statement"]
 ```
 
 **3 points to say:**
 
-1. **Detect it**: SQL logs, tests that **count queries**, APM.
-2. **Fix it**: `JOIN FETCH`/`@EntityGraph`, **`@BatchSize`**, DTO projections; for pagination with a collection, **split into two steps** (ids first, then fetch).
-3. **EAGER is not a fix**, it causes N+1 too; N+1 also happens outside the ORM (HTTP, Redis in a loop), and the cure is still **batching**.
+1. Detect it with SQL logs or query-count tests.
+2. Fix it with `JOIN FETCH`, `@EntityGraph` or `@BatchSize`.
+3. Switching to EAGER does not remove N+1.
 
 ## 1. What does N+1 look like?
 
+Like buying 100 groceries with one trip per item instead of one trip with a list.
+
 ```java
 List<Order> orders = orderRepo.findAll();         // 1 query
-orders.forEach(o -> o.getCustomer().getName());   // +N queries, one per order
+orders.forEach(o -> o.getCustomer().getName());   // +N queries
 ```
 
-Each query takes only a few ms, but 100 of them add up to **hundreds of ms** for one request.
+Each query takes a few ms; together they add hundreds of ms to one request.
 
-## 2. How do you detect it?
+## 2. How do you fix it?
 
-- **SQL logging**: turn on `org.hibernate.SQL`, or Hibernate statistics (`generate_statistics`).
-- **Tests that count queries**: datasource-proxy or Hypersistence Utils assert the number of SQL statements and block regressions in CI.
-- **APM** (New Relic, Datadog): the same SELECT repeats within one trace.
-
-## 3. How do you fix it?
-
-| Approach | When to use | Note |
-|---|---|---|
-| `JOIN FETCH` / `@EntityGraph` | To-one relations, or one collection | Joining a collection multiplies the rows |
-| `@BatchSize(size = 50)` / `default_batch_fetch_size` | Several collections, with pagination | N+1 becomes 1 + N/50 `IN (...)` queries |
-| DTO projection | Read-only screens | Fewest columns, stays out of the persistence context |
-| Two steps | Pagination + a collection | Load ids for the page, then `JOIN FETCH ... where id in :ids` |
+| Fix | When |
+|---|---|
+| `JOIN FETCH` / `@EntityGraph` | a to-one relation or one collection → 1 statement |
+| `@BatchSize(size = 50)` | several collections → 1 + N/50 `IN (...)` statements |
+| Projection DTO | read-only screens |
+| Two steps | paging: fetch ids first, then load |
 
 ```java
 @Query("select o from Order o join fetch o.customer")
-List<Order> findAllWithCustomer();               // 1 query
+List<Order> findAllWithCustomer();   // 1 query
 ```
 
-## 4. Does switching to EAGER fix it?
+## 3. Does switching to EAGER fix it?
 
-**No.** With JPQL, EAGER still produces N+1, it just runs right after the main query. Worse, it applies to **every** query on that entity and cannot be turned off.
+No. With JPQL, EAGER still runs one extra query per row, just earlier, and it applies to every query.
 
 ## Follow-up questions
 
-- **What about `JOIN FETCH` on a collection with pagination?** Hibernate loads everything and paginates in memory (it logs an "applying in memory" warning); use the two-step approach.
-- **Fetching two `List` collections at once?** It throws `MultipleBagFetchException`; use a `Set`, or `@BatchSize`.
-- **Does `JOIN FETCH` on a collection duplicate the parents?** Hibernate 6 removes duplicate entities automatically; older versions need `distinct`.
-- **Trap:** "N+1 only comes from LAZY." EAGER causes N+1 too. And N+1 also happens outside the ORM, like HTTP/Redis calls in a loop; the cure is still batching.
+- **How do you detect it?** Log `org.hibernate.SQL`, write query-count tests, look for repeated statements in APM.
+- **Does N+1 happen outside the ORM?** Yes: HTTP or Redis calls in a loop; the fix is still batching.
+- **Trap:** "N+1 only comes from LAZY." EAGER causes N+1 too.

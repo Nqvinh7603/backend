@@ -2,6 +2,7 @@
 title: "JPA & Hibernate"
 description: "Persistence context, dirty checking, relationships and fetch types, N+1, LazyInitializationException and JSON mapping."
 order: 110
+concise: true
 subtopics:
   - id: setup-mapping
     title: "Choosing a tool and basic mapping"

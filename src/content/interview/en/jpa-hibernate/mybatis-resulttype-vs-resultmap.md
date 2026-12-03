@@ -20,73 +20,55 @@ quiz:
 
 ## Short answer
 
-**`resultType`** lets MyBatis **map by name**, column to field, fitting **flat** results. **`resultMap`** is a **hand-declared** mapping for mismatched names, type conversion, or building **nested objects** and **collections** from a JOIN.
+**`resultType`** lets MyBatis **map columns to fields by name** on its own, fine for flat results. **`resultMap`** is a **hand-declared** mapping, used when names differ or you need **nested objects** and **child lists** built from a JOIN.
 
 ```mermaid
 flowchart TD
-  Q{"Flat result,<br/>columns match fields?"} -->|"yes, or camelCase on"| T["resultType"]
+  Q{"Flat result,<br/>columns match fields?"} -->|"yes"| T["resultType"]
   Q -->|"no"| R["resultMap"]
-  R --> I["id: merges JOIN rows"]
-  R --> A["association: nested object"]
+  R --> I["id: merge JOIN rows"]
   R --> C["collection: child list"]
 ```
 
 **3 points to say:**
 
-1. Turn on **`map-underscore-to-camel-case`** and `user_name` maps to `userName`, removing most reasons to write a `resultMap`.
-2. **`resultMap`** is for mismatched names, `TypeHandler`s (enum, JSON), and **`<association>`/`<collection>`** from a JOIN.
-3. **`<id>`** decides how JOIN rows are merged; duplicate column names need an **alias**, or fields end up `null` or overwritten.
+1. Turn on `map-underscore-to-camel-case` to need fewer `resultMap`s.
+2. Building a child `List` from a JOIN needs a `resultMap`.
+3. `<id>` decides how JOIN rows are merged.
 
 ## 1. When is `resultType` enough?
 
-```xml
-<select id="findById" resultType="com.acme.User">
-  SELECT id, user_name, created_at FROM users WHERE id = #{id}
-</select>
-```
+Like filling a form by box name: when the column name matches the field name, it just fits.
 
 ```yaml
 mybatis:
   configuration:
-    map-underscore-to-camel-case: true   # user_name → userName, created_at → createdAt
+    map-underscore-to-camel-case: true   # user_name → userName
 ```
 
-Without this flag and without aliases (`user_name AS userName`), the field gets **`null` with no error**.
+Without this flag or an alias, the field gets `null` **with no error at all**.
 
-## 2. How do you map relationships from one JOIN?
+## 2. How do you map a child list from a JOIN?
 
 ```xml
 <resultMap id="UserWithOrders" type="User">
-  <id property="id" column="user_id"/>                <!-- key for merging rows -->
-  <result property="name" column="user_name"/>
+  <id property="id" column="user_id"/>          <!-- key for merging rows -->
   <collection property="orders" ofType="Order">
     <id property="id" column="order_id"/>
-    <result property="total" column="order_total"/>
   </collection>
 </resultMap>
 ```
 
-The JOIN returns **many rows per user**; MyBatis uses **`<id>`** to merge them into one `User` with a `List<Order>`. For many-to-one (order → customer) use `<association>`.
+A JOIN returns many rows per user; `<id>` lets MyBatis merge them into one `User` with a `List<Order>`. Many-to-one relations use `<association>`.
 
-## 3. Which do you choose?
+## 3. Where does it usually go wrong?
 
-| Situation | Use |
-|---|---|
-| Column names match fields (or camelCase is on) | `resultType` |
-| Counts, sums | `resultType="long"` |
-| No class needed | `resultType="map"` |
-| Type conversion, `TypeHandler` (enum, JSON) | `resultMap` |
-| Nested objects, collections from a JOIN | `resultMap` + `<association>`/`<collection>` |
-
-## 4. Where do people get `resultMap` wrong?
-
-- **Missing `<id>`**: MyBatis has to compare every column to merge rows, slower and easy to merge wrongly.
-- **Duplicate column names** across two tables (`id`, `name`): alias them (`u.id AS user_id`), or the later table overwrites the earlier one.
-- **Changing the schema but forgetting the `resultMap`**: no compile-time error; test mappers against a real DB (Testcontainers).
+- No `<id>`: MyBatis compares every column, which is slow and merges wrongly.
+- Two tables sharing column names (`id`, `name`): alias them, or the second overwrites the first.
+- Changing the schema but not the mapping: no compile error, so test against a real DB.
 
 ## Follow-up questions
 
-- **Can you map into a Java `record`?** Yes, via `<constructor>` with `<idArg>`/`<arg>` in the `resultMap`.
-- **A JOIN with a collection plus `LIMIT`?** `LIMIT` counts JOIN rows, not parent users; paginate the parent ids first.
-- **Are extra columns in the SELECT harmful?** No error, but wasted bandwidth; list columns instead of `SELECT *`.
-- **Trap:** "A `null` field means the DB has no data." Very often the column name just doesn't match the field.
+- **Can you map into a Java `record`?** Yes, through `<constructor>` in the `resultMap`.
+- **A JOIN with a collection plus `LIMIT`?** `LIMIT` counts joined rows; page the parent ids first.
+- **Trap:** "A `null` field means the DB has no data." Very often the column name just does not match the field.

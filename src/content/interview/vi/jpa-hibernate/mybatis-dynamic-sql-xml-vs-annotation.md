@@ -20,63 +20,47 @@ quiz:
 
 ## Trả lời ngắn
 
-**Annotation** (`@Select`) hợp với câu ngắn, cố định; cần **dynamic SQL** hay `resultMap` lồng nhau thì dùng **XML** với `<where>`, `<if>`, `<foreach>`, `<choose>`, `<sql>`. Quan trọng nhất: **`#{}` bind tham số an toàn**, **`${}` chèn chuỗi thẳng** và dễ bị SQL injection.
+**Annotation** hợp câu ngắn, cố định; **SQL động** thì dùng **XML** (`<where>`, `<if>`, `<foreach>`). **`#{}` truyền tham số an toàn**, **`${}` chèn chuỗi thẳng**, dễ bị SQL injection.
 
 ```mermaid
 flowchart TD
   Q{"Câu SQL thế nào?"} -->|"ngắn, cố định"| A["annotation @Select"]
-  Q -->|"điều kiện tuỳ chọn, IN"| X["XML dynamic SQL"]
-  X --> V{"Đưa gì vào SQL?"}
-  V -->|"giá trị"| S["bind tham số<br/>an toàn"]
-  V -->|"tên cột, tên bảng"| U["chèn chuỗi<br/>chỉ qua whitelist"]
+  Q -->|"điều kiện tuỳ chọn"| X["XML: where, if, foreach"]
+  X --> V{"Chèn gì vào SQL?"}
+  V -->|"giá trị"| S["bind tham số: an toàn"]
+  V -->|"tên cột"| U["chèn chuỗi: chỉ qua whitelist"]
 ```
 
 **3 ý phải nói:**
 
-1. **`<where>` + `<if>`** cho điều kiện tuỳ chọn, **`<foreach>`** cho `IN` và insert nhiều dòng, `<sql>` + `<include>` để tái dùng.
-2. **`<choose>`** chọn **đúng một nhánh** đầu tiên khớp; nhiều `<if>` thì mọi nhánh đúng đều vào.
-3. **Luôn `#{}`**; `${}` chỉ cho tên cột đã qua **whitelist**, MyBatis không tự chống injection với `${}`.
+1. Mọi giá trị đều dùng `#{}`.
+2. `${}` chỉ cho tên cột đã kiểm qua whitelist.
+3. `<choose>` chọn đúng một nhánh, nhiều `<if>` thì chọn mọi nhánh đúng.
 
 ## 1. Tìm kiếm với điều kiện tuỳ chọn viết thế nào?
 
-```xml
-<select id="search" resultType="User">
-  SELECT <include refid="userColumns"/> FROM users
-  <where>                                    <!-- tự bỏ AND thừa đầu tiên -->
-    <if test="name != null">AND name LIKE CONCAT('%', #{name}, '%')</if>
-    <if test="status != null">AND status = #{status}</if>
-  </where>
-</select>
-<sql id="userColumns">id, name, email, status, created_at</sql>
-```
-
-Viết dynamic SQL trong annotation phải bọc `<script>` trong chuỗi Java: khó đọc, dễ sai.
-
-## 2. `<foreach>` dùng cho gì?
+Giống điền phiếu tìm kiếm: ô nào người dùng điền mới thêm điều kiện đó.
 
 ```xml
-WHERE id IN
-<foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+<where>   <!-- tự bỏ AND thừa -->
+  <if test="name != null">AND name LIKE CONCAT('%', #{name}, '%')</if>
+  <if test="status != null">AND status = #{status}</if>
+</where>
 ```
 
-Cũng dùng cho `INSERT ... VALUES (...), (...)` nhiều dòng trong một câu. Chia lô vài trăm đến vài nghìn dòng: driver và DB đều giới hạn số tham số và kích thước một câu. Danh sách rỗng sinh `IN ()` là lỗi cú pháp, phải kiểm trước.
+`<foreach>` dựng `IN (...)`; danh sách rỗng sinh `IN ()` là lỗi cú pháp, phải kiểm trước.
 
-## 3. `<choose>` khác nhiều `<if>` ở đâu?
-
-| Thẻ | Số nhánh được chọn | Ví dụ |
-|---|---|---|
-| Nhiều `<if>` | Mọi nhánh đúng | Lọc theo tên **và** trạng thái |
-| `<choose>/<when>/<otherwise>` | Đúng một nhánh đầu tiên khớp | Tìm theo email, **hoặc** điện thoại, **hoặc** mặc định ACTIVE |
-
-## 4. `#{}` khác `${}` thế nào?
+## 2. `#{}` khác `${}` thế nào?
 
 | | `#{name}` | `${name}` |
 |---|---|---|
-| Cách hoạt động | Dấu `?` của `PreparedStatement` | Chèn nguyên chuỗi vào SQL |
-| SQL injection | An toàn | Có |
-| Dùng khi | Mọi giá trị | Tên cột, tên bảng không bind được |
+| Cách làm | dấu `?` của `PreparedStatement` | chèn nguyên chuỗi |
+| SQL injection | an toàn | có thể bị |
+| Dùng cho | mọi giá trị | tên cột, tên bảng |
 
-Sort động là chỗ hay dùng `${}`. Đừng chèn thẳng từ request; ánh xạ qua **whitelist** bằng `<choose>`:
+## 3. Sort động viết an toàn thế nào?
+
+Đừng chèn tên cột thẳng từ request; ánh xạ qua whitelist:
 
 ```xml
 ORDER BY <choose>
@@ -87,7 +71,6 @@ ORDER BY <choose>
 
 ## Câu hỏi nối tiếp
 
-- **Update chỉ các field khác null?** Dùng `<set>` + `<if>`: tự bỏ dấu phẩy thừa.
-- **Insert hàng chục nghìn dòng nhanh nhất?** `ExecutorType.BATCH` (JDBC batch) thường ổn định hơn một câu `<foreach>` khổng lồ; với MySQL bật `rewriteBatchedStatements=true`.
-- **Annotation và XML cho cùng một mapper được không?** Được, miễn mỗi method chỉ khai báo ở một nơi.
+- **Update chỉ field khác null?** Dùng `<set>` + `<if>`, tự bỏ dấu phẩy thừa.
+- **Insert hàng chục nghìn dòng?** Dùng `ExecutorType.BATCH`, chia lô vài trăm đến vài nghìn dòng.
 - **Bẫy:** "MyBatis tự chống SQL injection." Chỉ với `#{}`; `${}` là nối chuỗi.

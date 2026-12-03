@@ -20,23 +20,24 @@ quiz:
 
 ## Trả lời ngắn
 
-**Dirty checking**: Hibernate giữ **snapshot** lúc load, khi flush thì so entity managed với snapshot và **tự sinh UPDATE**, không cần `save()`. **Flush** gửi SQL xuống DB nhưng **vẫn trong transaction**; **commit** mới làm thay đổi bền vững và hiện ra cho transaction khác.
+**Dirty checking**: Hibernate chụp entity lúc load, khi flush thì so và **tự sinh UPDATE**. **Flush** gửi SQL nhưng vẫn trong transaction; **commit** mới chốt.
 
 ```mermaid
 flowchart TD
-  L["load entity<br/>lưu snapshot"] --> M["setter đổi field"]
-  M --> F["flush: so với snapshot"]
-  F --> U["gửi UPDATE<br/>tx khác chưa thấy"]
-  U --> C["commit: bền vững<br/>tx khác thấy"]
+  L["load: chụp ảnh entity"] --> M["setter đổi field"]
+  M --> F["flush: so với ảnh<br/>gửi UPDATE"]
+  F --> C["commit: chốt<br/>tx khác mới thấy"]
 ```
 
 **3 ý phải nói:**
 
-1. Entity **managed** bị sửa thì **tự UPDATE lúc flush**; entity detached thì không, phải `merge()`.
-2. **Flush ≠ commit**: flush gửi SQL nhưng vẫn **rollback được**; flush tự chạy **trước commit** và **trước query** liên quan.
-3. Context lớn làm flush chậm: đọc nhiều thì dùng **`readOnly`**, `@Immutable` hoặc **projection**.
+1. Entity đang được quản lý thì sửa là tự UPDATE.
+2. Flush khác commit: flush xong vẫn rollback được.
+3. Chỉ đọc thì dùng `readOnly` cho nhẹ.
 
 ## 1. Dirty checking trông thế nào?
+
+Giống giáo viên chụp bài làm lúc phát đề, lúc thu bài so lại để biết chỗ nào sửa.
 
 ```java
 @Transactional
@@ -46,35 +47,24 @@ public void rename(Long id, String name) {
 }
 ```
 
-## 2. Flush tự xảy ra khi nào?
+## 2. Flush khác commit ra sao?
 
-Với `FlushMode.AUTO` (mặc định):
-
-- **Trước khi commit**.
-- **Trước JPQL/native query** có thể đọc bảng đang có thay đổi chờ, để kết quả nhất quán.
-- Khi gọi **`em.flush()`**.
-
-## 3. Flush khác commit ra sao?
-
-| Tiêu chí | Flush | Commit |
+| | Flush | Commit |
 |---|---|---|
-| Gửi SQL xuống DB | Có | Có (flush trước nếu cần) |
+| Gửi SQL xuống DB | Có | Có |
 | Transaction khác thấy | Không | Có |
-| Rollback được | Có, mọi SQL đã gửi bị huỷ | Không |
+| Còn rollback được | Có | Không |
 
-Lỗi constraint thường nổ **lúc flush** chứ không phải lúc `setXxx`, nên stack trace có thể trỏ chỗ khác. Gọi `flush()` sớm khi cần bắt lỗi đúng chỗ.
+Flush tự chạy **trước commit** và **trước query** đọc bảng đang có thay đổi. Lỗi constraint thường nổ lúc flush, không phải lúc gọi setter.
 
-## 4. Context lớn làm flush chậm, giảm sao?
+## 3. Đọc nhiều thì làm nhẹ thế nào?
 
-Dirty checking so **mọi** entity managed. Cách giảm:
-
-- **`@Transactional(readOnly = true)`**: Spring đặt session `FlushMode.MANUAL` và read-only, không giữ snapshot, không flush.
-- **`@Immutable`** trên entity: không bao giờ sinh UPDATE (bảng tra cứu, view), ở mọi transaction.
-- **Projection DTO** cho màn hình chỉ đọc, không đưa entity vào context.
+- `@Transactional(readOnly = true)`: không chụp ảnh, không flush.
+- `@Immutable` trên entity chỉ đọc (bảng tra cứu).
+- Trả DTO projection thay vì entity.
 
 ## Câu hỏi nối tiếp
 
-- **Log có UPDATE dù không gọi save?** Code đã sửa nhầm entity managed, ví dụ để format dữ liệu hiển thị.
-- **`readOnly` khác `@Immutable`?** `readOnly` là gợi ý cho transaction và flush (có thể route sang replica); `@Immutable` là ràng buộc ở mapping.
+- **Log có UPDATE dù không gọi save?** Code đã sửa nhầm entity, ví dụ để format dữ liệu hiển thị.
 - **Sửa entity detached có UPDATE không?** Không, phải `merge()` hoặc load lại trong transaction.
-- **Bẫy:** "`flush()` là commit." Flush chưa hề làm dữ liệu hiện ra cho transaction khác.
+- **Bẫy:** "`flush()` là commit." Flush chưa làm dữ liệu hiện ra cho transaction khác.
