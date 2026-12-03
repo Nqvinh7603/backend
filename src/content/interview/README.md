@@ -54,7 +54,7 @@ Lần phân loại đầu (26/11/2026): 201 `free` / 246 `pro` trên 447 câu (4
 ### Chuẩn "cô đọng cho người mất gốc" (03/12/2026)
 
 Chủ dự án: "nội dung phỏng vấn phải cô đọng, không lan man, kiểu ôn phỏng vấn cho người mất gốc". Chuẩn này **thay** các giới hạn
-độ dài bên dưới cho mọi chủ đề đã viết lại (danh sách `CONCISE_TOPICS` trong `content.test.ts`; bắt đầu bằng `java-core`).
+độ dài bên dưới cho mọi chủ đề đã viết lại (danh sách `cờ `concise: true` trong `_index.md` của chủ đề (test đọc cờ này)` trong `content.test.ts`; bắt đầu bằng `java-core`).
 Chủ đề chưa viết lại vẫn theo chuẩn cũ cho tới khi được thêm vào danh sách.
 
 - **Người đọc là người mất gốc.** Tiếng Việt bình dân, câu ngắn; thuật ngữ nào cũng giải nghĩa vài chữ ngay lần đầu
@@ -70,7 +70,7 @@ Chủ đề chưa viết lại vẫn theo chuẩn cũ cho tới khi được th�
 - Bản en khớp 1:1 với bản vi (cùng mục, cùng hình, cùng đáp án trắc nghiệm), tiếng Anh tự nhiên.
 - Frontmatter giữ nguyên; trắc nghiệm phải trả lời được từ nội dung mới.
 
-Test `content.test.ts` kiểm các giới hạn trên cho chủ đề trong `CONCISE_TOPICS`. Viết lại xong một chủ đề thì thêm nó vào danh sách.
+Test `content.test.ts` kiểm các giới hạn trên cho chủ đề trong `cờ `concise: true` trong `_index.md` của chủ đề (test đọc cờ này)`. Viết lại xong một chủ đề thì thêm nó vào danh sách.
 
 ### Chuẩn "ôn nhanh" (28/11/2026, chủ đề chưa viết lại)
 
