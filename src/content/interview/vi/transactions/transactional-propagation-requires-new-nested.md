@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Propagation** quyết định method làm gì khi đã có transaction: **`REQUIRED`** (mặc định) tham gia hoặc tạo mới, **`REQUIRES_NEW`** mở transaction độc lập **trên connection khác**, **`NESTED`** đặt **savepoint** trong cùng transaction. Còn có `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`.
+**Propagation** quyết định method làm gì khi đã có transaction: **`REQUIRED`** tham gia, **`REQUIRES_NEW`** mở transaction **độc lập trên connection khác**, **`NESTED`** đặt **savepoint** (điểm quay lui).
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,41 @@ flowchart TD
   S --> R["Chỉ commit thật<br/>khi ngoài commit"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. **`REQUIRES_NEW`** commit độc lập, hợp cho **audit log**; **`NESTED`** rollback riêng về savepoint nhưng mất cả phần trong nếu ngoài rollback.
-2. Method trong `REQUIRED` ném RuntimeException làm **cả transaction rollback-only**; ngoài nuốt exception thì lúc commit gặp **`UnexpectedRollbackException`**.
-3. REQUIRES_NEW dưới tải cao: mỗi request giữ **hai connection**, pool cạn là **tất cả treo** (pool deadlock); tránh trên đường nóng.
+1. REQUIRES_NEW commit riêng, hợp cho audit log.
+2. NESTED chỉ là savepoint, ngoài lỗi thì mất hết.
+3. REQUIRES_NEW giữ hai connection, dễ cạn pool.
 
 ## 1. REQUIRES_NEW khác NESTED thế nào?
 
-| Tiêu chí | REQUIRES_NEW | NESTED |
-|---|---|---|
-| Connection | Mới (thứ hai) | Dùng chung |
-| Trong lỗi | Chỉ phần trong rollback | Rollback về savepoint |
-| Ngoài lỗi sau đó | Phần trong vẫn giữ | Mất cả phần trong |
-| Hỗ trợ | Mọi transaction manager | JDBC/`DataSourceTransactionManager`; JPA hạn chế |
+Giống viết nháp: REQUIRES_NEW là viết sang **tờ giấy khác** (giữ được dù tờ chính bị xé), NESTED là **đánh dấu trang** trên cùng tờ.
 
-Dùng REQUIRES_NEW cho **audit log** hay trạng thái lỗi phải còn lại dù nghiệp vụ chính rollback.
+| | REQUIRES_NEW | NESTED |
+|---|---|---|
+| Connection | Mới | Dùng chung |
+| Ngoài lỗi sau đó | Phần trong vẫn còn | Mất cả phần trong |
+| Hỗ trợ | Mọi nơi | Chủ yếu JDBC |
 
 ## 2. `UnexpectedRollbackException` từ đâu ra?
 
-1. Method trong (`REQUIRED`) ném RuntimeException: Spring đánh dấu **cả transaction rollback-only**.
-2. Method ngoài bắt exception và tiếp tục.
-3. Lúc commit, Spring thấy cờ rollback-only: rollback và ném `UnexpectedRollbackException`.
+1. Method trong (`REQUIRED`) ném RuntimeException: **cả transaction** bị đánh dấu chỉ được rollback.
+2. Method ngoài bắt exception rồi chạy tiếp.
+3. Lúc commit, Spring rollback và ném `UnexpectedRollbackException`.
 
-**Sửa**: không nuốt exception, hoặc dùng `REQUIRES_NEW`/`NESTED` cho phần được phép lỗi riêng.
+Sửa: đừng nuốt exception, hoặc dùng `REQUIRES_NEW`/`NESTED` cho phần được phép lỗi riêng.
 
-## 3. REQUIRES_NEW nguy hiểm gì dưới tải cao?
+## 3. REQUIRES_NEW nguy hiểm gì?
 
-Mỗi request giữ **hai connection** cùng lúc. Pool 10 connection, 10 request đồng thời đều giữ connection ngoài và chờ connection thứ hai: **pool cạn, tất cả treo** tới `connectionTimeout` (pool deadlock).
-
-Thêm nữa, transaction trong có thể chờ khoá dòng mà transaction ngoài (đang treo) giữ: deadlock **DB không phát hiện được** vì nằm ở hai connection.
-
-Giảm thiểu: tránh REQUIRES_NEW trên đường nóng, chạy sau commit, hoặc dùng pool riêng.
+Mỗi request giữ **hai connection** cùng lúc. Pool 10, có 10 request cùng giữ connection ngoài và chờ connection thứ hai: **tất cả treo**. Tránh dùng trên đường nóng.
 
 ## Câu hỏi nối tiếp
 
-- **`MANDATORY` dùng khi nào?** Cho method bắt buộc được gọi trong transaction có sẵn, ví dụ repository nội bộ.
-- **Tính kích thước pool thế nào?** Theo số connection tối đa mỗi request giữ cùng lúc, không chỉ theo số request.
-- **`NOT_SUPPORTED` để làm gì?** Treo transaction và chạy không transaction, ví dụ gọi một việc chậm không cần DB.
-- **Bẫy:** "NESTED là transaction con độc lập." Nó chỉ là savepoint.
+- **`MANDATORY` dùng khi nào?** Khi method bắt buộc phải được gọi trong transaction có sẵn.
+- **`NOT_SUPPORTED` để làm gì?** Tạm dừng transaction để chạy việc chậm không cần DB.
+- **Bẫy:** "NESTED là transaction con độc lập." Nó chỉ là một savepoint.

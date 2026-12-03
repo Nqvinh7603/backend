@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **deadlock** is transactions **waiting for each other's locks in a cycle**. The database detects it and **rolls one side back**; the main prevention is **acquiring locks in a consistent order**, and always **retrying** the victim.
+A **deadlock** is transactions **waiting for each other's locks in a circle**. The database **kills one side** on its own. Prevent it by **locking in the same order** everywhere.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,37 @@ flowchart TD
   B -.->|"prevent"| O["Lock in id order<br/>ORDER BY id FOR UPDATE"]
 ```
 
+
 **3 points to say:**
 
-1. The DB detects it and **rolls one side back**: MySQL error **1213**, PostgreSQL SQLSTATE **`40P01`**; always **retry** the victim, outside the transaction.
-2. Main prevention: **lock in a consistent order** (sorted by id); for money transfers lock the **lower account id first**, whatever the direction.
-3. **Short transactions**, **the right indexes** so fewer rows get locked, cap waits with `lock_timeout` / `innodb_lock_wait_timeout`; investigate with `SHOW ENGINE INNODB STATUS` or the PostgreSQL log.
+1. The database kills one side; the app must retry.
+2. Lock in a fixed order, e.g. lowest id first.
+3. Short transactions, correct indexes, fewer locks.
 
-## 1. How does a deadlock typically happen?
+## 1. How does a deadlock happen?
 
-Two customers both pick seats 5A and 5B, one sends `[5A, 5B]`, the other `[5B, 5A]`: each locks its first seat and waits for the second. Fix it by **sorting before locking**:
+Like two cars at a narrow crossing, each waiting for the other to back up: nobody moves.
+
+Transfers A→B and B→A at the same time: the first locks A and waits for B, the second locks B and waits for A. "Lock the source first" doesn't help.
+
+## 2. How do you prevent it?
+
+**Always lock by id order** (lowest first), whatever the direction:
 
 ```sql
-SELECT id FROM seat
-WHERE flight_id = ? AND seat_no IN ('5A','5B')
-ORDER BY id
-FOR UPDATE;          -- everyone locks in the same order
+SELECT id FROM account WHERE id IN (?, ?)
+ORDER BY id FOR UPDATE;   -- everyone locks in the same order
 ```
 
-## 2. What lock order for money transfers?
-
-"Debit the source first, credit the target second" does **not** prevent deadlocks: A→B and B→A still lock in opposite orders. Lock by **account id order** (smaller first), regardless of direction.
-
-## 3. Other measures?
+## 3. What else helps?
 
 - **Short transactions**, no external API calls while holding locks.
-- **Right indexes** so UPDATEs don't scan and over-lock; on MySQL consider READ COMMITTED for fewer gap locks.
-- **Avoid "SELECT FOR UPDATE a missing id, then INSERT"**: use `ON DUPLICATE KEY`/`ON CONFLICT`.
-- **Bound the wait**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
-
-## 4. Where do you investigate?
-
-- **MySQL**: `SHOW ENGINE INNODB STATUS` (LATEST DETECTED DEADLOCK), turn on `innodb_print_all_deadlocks`.
-- **PostgreSQL**: details go to the log; turn on `log_lock_waits`.
+- **Correct indexes** so an UPDATE doesn't scan and lock extra rows.
+- **Cap the wait**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
+- **See the details**: `SHOW ENGINE INNODB STATUS` (MySQL), the PostgreSQL log.
 
 ## Follow-up questions
 
-- **Are occasional deadlocks normal?** Under high load, yes; what matters is that they're retryable and their rate is monitored.
-- **Where does the retry go?** Outside the transaction, with a bounded count and jitter.
-- **Deadlock vs lock wait timeout?** A deadlock is detected immediately and one side is aborted; a lock wait timeout is just waiting too long.
-- **Trap:** "Deadlocks are a database bug." They result from the lock order in application code.
+- **What are the deadlock error codes?** MySQL 1213, PostgreSQL `40P01`.
+- **Where does the retry go?** Outside the transaction, with a limit and random delay.
+- **Trap:** "A deadlock is a database bug." It comes from the lock order in application code.

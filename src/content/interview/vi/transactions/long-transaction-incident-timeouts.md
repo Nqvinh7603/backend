@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nghi đầu tiên là một **transaction lớn hoặc dài** (job UPDATE/DELETE hàng triệu dòng, transaction giữ khoá rồi treo): nó commit hay timeout thì mọi thứ "tự hết". Xem **lock wait, transaction già nhất, replication lag** lúc sự cố, đối chiếu **lịch job**, rồi chặn bằng **timeout nhiều tầng** và **chia lô**.
+Nghi đầu tiên là **một transaction lớn** (job sửa hàng triệu dòng) giữ khoá, xong thì "tự hết". Tìm **transaction già nhất**, đối chiếu **lịch job**, rồi **chia lô** và đặt **timeout nhiều tầng**.
 
 ```mermaid
 flowchart TD
@@ -30,50 +30,46 @@ flowchart TD
   J --> F["Chia lô có commit,<br/>timeout mọi tầng"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. Đang xảy ra thì xem **`innodb_trx`**, `data_lock_waits` (MySQL) hoặc **`pg_stat_activity`**, `pg_blocking_pids()` (PostgreSQL); tìm **điểm chung về thời gian** với job.
-2. **Kill transaction lớn** không hết ngay: InnoDB phải **rollback bằng undo**, thường lâu bằng thời gian đã chạy, và khoá vẫn giữ suốt lúc đó.
-3. **Chia lô** 1.000–5.000 dòng, commit từng lô (replica cũng hết trễ), và **timeout ở mọi tầng**: HTTP, pool, transaction, câu lệnh, khoá, idle.
+1. Tìm transaction già nhất.
+2. Kill thì phải chờ rollback.
+3. Chia lô, timeout mọi tầng.
 
 ## 1. Đang xảy ra thì nhìn đâu?
 
-- **MySQL**: `information_schema.innodb_trx` (transaction già, `trx_rows_locked`), `performance_schema.data_lock_waits`, `SHOW PROCESSLIST`.
-- **PostgreSQL**: `pg_stat_activity` (`xact_start`, `wait_event_type = 'Lock'`), `pg_blocking_pids()`, `pg_locks`.
+Giống tắc đường: tìm chiếc xe tải đang chắn ngang, không phải đếm xe đang chờ.
 
-## 2. Sau sự cố thì tìm gì?
+- **MySQL**: `information_schema.innodb_trx` (transaction già), `performance_schema.data_lock_waits`.
+- **PostgreSQL**: `pg_stat_activity` (`xact_start`), `pg_blocking_pids()`.
 
-Slow query log, metric connection pool (thread đang chờ), replication lag, trace APM. Tìm **điểm chung về thời gian**: cron, deploy, báo cáo cuối ngày.
+Sau sự cố: tìm điểm trùng thời gian với cron, deploy, báo cáo cuối ngày.
 
-## 3. Vì sao kill transaction lớn không hết ngay?
+## 2. Vì sao kill không hết ngay?
 
-InnoDB phải **rollback toàn bộ thay đổi** bằng undo, thường lâu bằng hoặc hơn thời gian đã chạy. Khoá **vẫn giữ** suốt quá trình rollback; restart server cũng phải rollback lại lúc recovery.
-
-## 4. UPDATE hàng triệu dòng làm replica trễ, sửa sao?
-
-Một transaction lớn được replicate **như một khối**; replica phải áp xong mới tiến. Chia lô:
+InnoDB phải **hoàn tác từng thay đổi** bằng undo log, thường lâu bằng thời gian đã chạy, và **vẫn giữ khoá** suốt lúc đó. Cách bền là chia lô:
 
 ```sql
 UPDATE orders SET archived = true
-WHERE id BETWEEN ? AND ?;        -- 1.000–5.000 dòng/lô, commit từng lô
+WHERE id BETWEEN ? AND ?;   -- 1.000–5.000 dòng/lô, commit từng lô
 ```
 
-Nghỉ ngắn giữa các lô, theo dõi lag và dừng khi vượt ngưỡng, ghi lại id cuối để chạy tiếp.
-
-## 5. Đặt timeout theo tầng nào?
+## 3. Đặt timeout ở tầng nào?
 
 | Tầng | Ví dụ |
 |---|---|
-| Client/HTTP | Timeout gọi service, deadline |
-| Pool | HikariCP `connectionTimeout` (~1–3 s) |
+| Pool | HikariCP `connectionTimeout` |
 | Transaction | `@Transactional(timeout = 5)` |
-| Câu lệnh | `statement_timeout` (PG), `max_execution_time` (MySQL SELECT) |
+| Câu lệnh | `statement_timeout` (PG) |
 | Khoá | `lock_timeout`, `innodb_lock_wait_timeout` |
-| Idle | `idle_in_transaction_session_timeout` |
 
 ## Câu hỏi nối tiếp
 
-- **Timeout tầng nào ngắn hơn?** Tầng trong ngắn hơn tầng ngoài, để lỗi rõ ràng thay vì client bỏ đi còn DB vẫn chạy.
-- **Job báo cáo nặng chạy ở đâu?** Replica hoặc kho dữ liệu riêng, không trên primary.
-- **Ngăn tái diễn?** Cảnh báo khi transaction quá N giây hoặc history list length vượt ngưỡng.
-- **Bẫy:** "Kill là cách nhanh nhất." Với transaction lớn, kill kích hoạt rollback dài.
+- **Timeout tầng nào ngắn hơn?** Tầng trong ngắn hơn tầng ngoài, để lỗi rõ ràng.
+- **Báo cáo nặng chạy ở đâu?** Trên replica hoặc kho dữ liệu riêng.
+- **Bẫy:** "Kill là cách nhanh nhất." Với transaction lớn, kill kéo theo rollback dài.

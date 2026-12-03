@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Propagation** decides what a method does when a transaction already exists: **`REQUIRED`** (default) joins or creates one, **`REQUIRES_NEW`** opens an independent transaction **on another connection**, **`NESTED`** sets a **savepoint** inside the same transaction. There are also `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`.
+**Propagation** decides what a method does when a transaction already exists: **`REQUIRED`** joins it, **`REQUIRES_NEW`** opens an **independent one on another connection**, **`NESTED`** sets a **savepoint** (a point to roll back to).
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,37 @@ flowchart TD
   S --> R["Really commits only<br/>when outer commits"]
 ```
 
+
 **3 points to say:**
 
-1. **`REQUIRES_NEW`** commits independently, good for an **audit log**; **`NESTED`** rolls back alone to its savepoint but loses its work if the outer rolls back.
-2. An inner `REQUIRED` method throwing a RuntimeException marks **the whole transaction rollback-only**; if the outer swallows it, commit throws **`UnexpectedRollbackException`**.
-3. REQUIRES_NEW under load: each request holds **two connections**, and when the pool runs dry **everything hangs** (pool deadlock); avoid it on hot paths.
+1. REQUIRES_NEW commits on its own; good for audit logs.
+2. NESTED is just a savepoint; if the outer fails, all is lost.
+3. REQUIRES_NEW holds two connections and can drain the pool.
 
-## 1. How does REQUIRES_NEW differ from NESTED?
+## 1. How do REQUIRES_NEW and NESTED differ?
 
-| Criterion | REQUIRES_NEW | NESTED |
+Like drafting: REQUIRES_NEW writes on **a separate sheet** (kept even if the main one is torn up), NESTED puts **a bookmark** on the same sheet.
+
+| | REQUIRES_NEW | NESTED |
 |---|---|---|
-| Connection | A new (second) one | Shared |
-| Inner fails | Only the inner part rolls back | Rolls back to the savepoint |
-| Outer fails later | Inner work survives | Inner work is lost too |
-| Support | Every transaction manager | JDBC/`DataSourceTransactionManager`; limited with JPA |
-
-Use REQUIRES_NEW for an **audit log** or error state that must survive a rollback of the main work.
+| Connection | New | Shared |
+| Outer fails later | Inner part stays | Inner part lost too |
+| Support | Everywhere | Mainly JDBC |
 
 ## 2. Where does `UnexpectedRollbackException` come from?
 
-1. The inner method (`REQUIRED`) throws a RuntimeException: Spring marks **the whole transaction rollback-only**.
+1. The inner method (`REQUIRED`) throws a RuntimeException: **the whole transaction** is marked rollback-only.
 2. The outer method catches it and carries on.
-3. At commit, Spring sees the rollback-only flag: it rolls back and throws `UnexpectedRollbackException`.
+3. At commit, Spring rolls back and throws `UnexpectedRollbackException`.
 
-**Fix**: don't swallow the exception, or use `REQUIRES_NEW`/`NESTED` for the part allowed to fail on its own.
+Fix: don't swallow the exception, or use `REQUIRES_NEW`/`NESTED` for the part allowed to fail alone.
 
-## 3. Why is REQUIRES_NEW dangerous under load?
+## 3. Why is REQUIRES_NEW dangerous?
 
-Each request holds **two connections** at once. With a pool of 10 and 10 concurrent requests all holding their outer connection and waiting for a second: **the pool is drained and everything hangs** until `connectionTimeout` (pool deadlock).
-
-Also, the inner transaction may wait for a row lock held by the suspended outer one: a deadlock **the DB can't detect**, because it spans two connections.
-
-Mitigation: avoid REQUIRES_NEW on hot paths, run it after commit, or use a separate pool.
+Each request holds **two connections** at once. Pool of 10, 10 requests each holding an outer connection and waiting for a second: **everything hangs**. Avoid it on hot paths.
 
 ## Follow-up questions
 
-- **When is `MANDATORY` used?** For methods that must be called inside an existing transaction, such as internal repositories.
-- **How do you size the pool?** By the maximum number of connections a request holds at once, not just the request count.
-- **What is `NOT_SUPPORTED` for?** Suspend the transaction and run without one, for example a slow call that doesn't need the DB.
-- **Trap:** "NESTED is an independent child transaction." It's just a savepoint.
+- **When is `MANDATORY` used?** When a method must be called inside an existing transaction.
+- **What is `NOT_SUPPORTED` for?** Pausing the transaction to run slow work that doesn't need the database.
+- **Trap:** "NESTED is an independent child transaction." It's only a savepoint.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Pessimistic locking** assumes conflicts will happen, so it **locks before reading** (`SELECT ... FOR UPDATE`); **optimistic locking** assumes they are rare: **no lock**, just **check the `version` on write**. Choose by **how much contention** there is.
+**Pessimistic** **locks before reading** (`FOR UPDATE`); **optimistic** **takes no lock** and only **checks a version on write**. Choose by **how much contention** you expect.
 
 ```mermaid
 flowchart TD
@@ -29,41 +29,40 @@ flowchart TD
   Q -->|"hot counter, flash sale"| U["Atomic UPDATE<br/>WHERE stock > 0"]
 ```
 
+
 **3 points to say:**
 
-1. **Pessimistic** locks first and others wait; **optimistic** doesn't lock, and **0 rows means a conflict**, so retry or tell the user.
-2. An edit form spanning several requests can only use **optimistic** (no lock survives across HTTP); a flash sale at 1,000 req/s on one SKU can make **90% of optimistic requests fail**.
-3. **`synchronized` is no substitute**: it only locks inside one JVM; **the right boundary for correctness is the database**.
+1. Pessimistic locks first; others wait.
+2. Optimistic doesn't lock; on conflict, retry.
+3. A form edited over several requests can only use optimistic.
 
 ## 1. How do they differ?
 
-| Criterion | Optimistic | Pessimistic |
+Like a restaurant: pessimistic is booking a table in advance (a sure seat), optimistic is just showing up and leaving if it's full.
+
+| | Optimistic | Pessimistic |
 |---|---|---|
-| Mechanism | Version check on write | Row lock on read |
-| Low conflict | Almost free | Lock cost, waiting |
-| High conflict | Constant retries, waste | Orderly queueing |
-| Across requests (edit forms) | Yes, version travels along | No, can't hold a lock over HTTP |
-| Risk | Errors to handle in UI/retry | Deadlocks, held connections |
+| Mechanism | Check version on write | Lock row on read |
+| Low contention | Nearly free | Waiting on locks |
+| High contention | Endless retries | Orderly queue |
+| Across requests | Yes | No |
 
-## 2. An example with numbers?
+## 2. How do you pick?
 
-- **Editing customer profiles**: a few edits per record per day, the chance of two simultaneous edits is near 0 → optimistic.
-- **Flash sale**: 1,000 requests/second on one SKU. Optimistic can make **90% of requests fail** and retry in a storm. Use an atomic UPDATE:
+- **Editing a customer profile**: two people rarely edit at once → optimistic.
+- **Flash sale**, 1,000 requests/second on one product: optimistic makes most requests fail. Use an atomic UPDATE:
 
 ```sql
 UPDATE product SET stock = stock - 1
-WHERE id = ? AND stock > 0;      -- a short row lock inside the UPDATE itself
+WHERE id = ? AND stock > 0;   -- 0 rows = sold out
 ```
-
-Or pessimistic, or a queue.
 
 ## 3. Why not `synchronized`?
 
-It only locks **inside one JVM**. 3 instances mean 3 independent locks; plus jobs, admin tools and other services also write. **The right boundary for correctness is the database.**
+It locks **inside one JVM** only. Three instances are three separate locks, and jobs and other services write too. **The place that guarantees correctness is the database.**
 
 ## Follow-up questions
 
-- **Which category is a conditional atomic UPDATE?** It uses the UPDATE's own short row lock; usually the best choice for counters.
-- **Is "it depends" a good answer?** No; give contention numbers and retry costs.
-- **Can you combine them?** Yes: optimistic for normal edit flows, pessimistic for a few hot spots.
-- **Trap:** "Optimistic is always faster because it doesn't lock." Under high contention, retries make it slower.
+- **Can you combine them?** Yes: optimistic for normal flows, pessimistic for a few hot spots.
+- **What is a conditional UPDATE?** A short row lock inside the UPDATE itself, the best choice for counters.
+- **Trap:** "Optimistic is always faster since it doesn't lock." Under high contention, retries make it slower.

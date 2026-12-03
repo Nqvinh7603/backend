@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Each row has a **`version` column bumped on every write**; the UPDATE carries **a condition on the old version**: if someone wrote first, **0 rows** are affected and JPA throws `OptimisticLockException`. Don't use a **timestamp**: its resolution is limited and clocks can drift or go backwards.
+Each row has a **`version` column bumped on every write**. The UPDATE includes **the old version as a condition**: if someone wrote first, **0 rows** change and JPA throws `OptimisticLockException`.
 
 ```mermaid
 flowchart TD
@@ -30,20 +30,19 @@ flowchart TD
   W2 -->|"0 rows"| E["OptimisticLockException<br/>reload or retry"]
 ```
 
+
 **3 points to say:**
 
-1. **`@Version` + `WHERE version = ?`**, bumping the version on each write; **0 rows means a conflict** (Spring: `ObjectOptimisticLockingFailureException`).
-2. Use an **integer**, not a timestamp; across several requests send **version/ETag + `If-Match`** and return **409/412** on mismatch.
-3. **Bulk UPDATEs** (`@Modifying`) don't bump the version and skip listeners: **`SET version = version + 1`** yourself and add a status condition.
+1. `@Version` + `WHERE version = ?`, 0 rows means conflict.
+2. Use an integer, not a timestamp.
+3. Bulk UPDATEs don't bump the version.
 
-## 1. The declaration and the generated SQL?
+## 1. What SQL does it produce?
+
+Like editing a shared document with numbered versions: you edit version 7, but someone already saved version 8, so yours is rejected.
 
 ```java
-@Entity class Booking {
-    @Id Long id;
-    @Version Long version;
-    @Enumerated(EnumType.STRING) Status status;
-}
+@Entity class Booking { @Id Long id; @Version Long version; }
 ```
 
 ```sql
@@ -51,21 +50,16 @@ UPDATE booking SET status = 'PAID', version = 8
 WHERE id = 42 AND version = 7;   -- 0 rows → conflict
 ```
 
-## 2. Edits spanning several requests?
+## 2. What about a form edited over several requests?
 
-Send `version` (or an **ETag**) to the client; the client sends it back on save (`If-Match`); the server compares and returns **409/412** on mismatch so the user reloads. Without this, optimistic locking only protects **within one transaction**.
+Send the `version` (or an **ETag**) to the client; it sends it back when saving (`If-Match` header); a mismatch returns **409/412** so the user reloads.
 
 ## 3. What's the trap with bulk UPDATEs?
 
-A job moving many bookings to `EXPIRED` with `@Modifying`:
-
-- **Doesn't bump `version`**: a user paying with the old version still succeeds and overwrites `EXPIRED`. You must `SET version = version + 1` yourself and add a state condition (`WHERE status = 'HELD' AND expires_at < now()`).
-- **Skips listeners/`@PreUpdate`**: audit tables fed by entity listeners stay empty; use a DB trigger or write history in the same transaction.
-- **Managed entities keep stale values** in the context.
+A `@Modifying` bulk UPDATE **doesn't bump the version** and skips listeners. Add `SET version = version + 1` and a status condition yourself, or someone holding the old version can still overwrite.
 
 ## Follow-up questions
 
-- **Handling `OptimisticLockException`?** Retry automatically if the operation can be recomputed (idempotent), or return 409 to the user.
-- **`@Version` on an `Instant`?** JPA allows it, but it's less reliable; use `Long`/`Integer`.
+- **What to do on `OptimisticLockException`?** Retry if the work can be recomputed, or return 409.
 - **High contention?** Retries pile up; switch to an atomic UPDATE or a pessimistic lock.
-- **Trap:** "`@Version` protects every write path." Only writes that go through the entity check the version.
+- **Trap:** "`@Version` protects every write path." Only writes through the entity check the version.

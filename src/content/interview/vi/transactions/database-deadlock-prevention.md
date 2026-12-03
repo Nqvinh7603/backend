@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Deadlock** là khi các transaction **chờ khoá của nhau thành vòng tròn**. Database tự phát hiện và **rollback một bên**; phòng chính là **lấy khoá theo thứ tự nhất quán**, và luôn **retry** bên bị huỷ.
+**Deadlock** là các transaction **chờ khoá của nhau thành vòng tròn**. Database tự **huỷ một bên**. Phòng bằng cách **khoá theo cùng một thứ tự**.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,41 @@ flowchart TD
   B -.->|"phòng"| O["Khoá theo thứ tự id<br/>ORDER BY id FOR UPDATE"]
 ```
 
+
+
+
+
+
 **3 ý phải nói:**
 
-1. DB tự phát hiện và **rollback một bên**: MySQL lỗi **1213**, PostgreSQL SQLSTATE **`40P01`**; luôn **retry** bên bị huỷ, ngoài transaction.
-2. Phòng chính: **khoá theo thứ tự nhất quán** (sắp theo id); chuyển tiền thì khoá **tài khoản id nhỏ trước**, bất kể chiều chuyển.
-3. **Transaction ngắn**, **index đúng** để khoá ít, giới hạn chờ bằng `lock_timeout` / `innodb_lock_wait_timeout`; điều tra bằng `SHOW ENGINE INNODB STATUS` hoặc log PostgreSQL.
+1. Database tự huỷ một bên, ứng dụng phải retry.
+2. Khoá theo thứ tự cố định, ví dụ id nhỏ trước.
+3. Transaction ngắn, index đúng để khoá ít.
 
-## 1. Deadlock hay xảy ra thế nào?
+## 1. Deadlock xảy ra thế nào?
 
-Hai khách cùng chọn ghế 5A và 5B, một người gửi `[5A, 5B]`, người kia `[5B, 5A]`: mỗi bên khoá ghế đầu rồi chờ ghế thứ hai. Sửa bằng cách **sắp xếp trước khi khoá**:
+Giống hai xe ở ngã tư hẹp, mỗi xe chờ xe kia lùi: không ai đi được.
+
+Chuyển tiền A→B và B→A cùng lúc: bên thứ nhất khoá A rồi chờ B, bên thứ hai khoá B rồi chờ A. Quy tắc "khoá nguồn trước" không cứu được.
+
+## 2. Phòng thế nào?
+
+**Luôn khoá theo thứ tự id** (nhỏ trước), bất kể chiều chuyển:
 
 ```sql
-SELECT id FROM seat
-WHERE flight_id = ? AND seat_no IN ('5A','5B')
-ORDER BY id
-FOR UPDATE;          -- ai cũng khoá theo cùng thứ tự
+SELECT id FROM account WHERE id IN (?, ?)
+ORDER BY id FOR UPDATE;   -- ai cũng khoá cùng thứ tự
 ```
 
-## 2. Chuyển tiền thì khoá theo thứ tự nào?
-
-Quy tắc "trừ nguồn trước, cộng đích sau" **không** chống deadlock: A→B và B→A vẫn khoá ngược nhau. Phải khoá theo **thứ tự id tài khoản** (nhỏ trước), bất kể chiều chuyển.
-
-## 3. Biện pháp khác?
+## 3. Còn cách nào khác?
 
 - **Transaction ngắn**, không gọi API ngoài khi đang giữ khoá.
-- **Index đúng** để UPDATE không quét và khoá thừa; MySQL cân nhắc READ COMMITTED để bớt gap lock.
-- **Tránh "SELECT FOR UPDATE id chưa có rồi INSERT"**: dùng `ON DUPLICATE KEY`/`ON CONFLICT`.
-- **Giới hạn thời gian chờ**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
-
-## 4. Điều tra ở đâu?
-
-- **MySQL**: `SHOW ENGINE INNODB STATUS` (mục LATEST DETECTED DEADLOCK), bật `innodb_print_all_deadlocks`.
-- **PostgreSQL**: chi tiết nằm trong log; bật `log_lock_waits`.
+- **Index đúng** để UPDATE không quét và khoá thừa.
+- **Đặt giới hạn chờ**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
+- **Xem chi tiết**: `SHOW ENGINE INNODB STATUS` (MySQL), log của PostgreSQL.
 
 ## Câu hỏi nối tiếp
 
-- **Thỉnh thoảng deadlock có bình thường không?** Ở hệ tải cao thì có; quan trọng là retry được và theo dõi tần suất.
-- **Retry đặt ở đâu?** Ngoài transaction, giới hạn số lần, có jitter (độ trễ ngẫu nhiên).
-- **Deadlock khác lock wait timeout?** Deadlock bị phát hiện ngay và một bên bị huỷ; lock wait chỉ là chờ quá lâu.
-- **Bẫy:** "Deadlock là bug của database." Nó là hệ quả của thứ tự lấy khoá trong code ứng dụng.
+- **Mã lỗi deadlock là gì?** MySQL 1213, PostgreSQL `40P01`.
+- **Retry đặt ở đâu?** Ngoài transaction, giới hạn số lần, có độ trễ ngẫu nhiên.
+- **Bẫy:** "Deadlock là bug của database." Nó do thứ tự lấy khoá trong code ứng dụng.

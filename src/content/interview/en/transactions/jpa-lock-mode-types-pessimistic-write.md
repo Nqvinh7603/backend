@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-JPA has two groups of locks: **optimistic** (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`: check or bump the version) and **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT`). A higher isolation level or a distributed lock **cannot replace** them.
+JPA has two lock families: **optimistic** (check a version column on write) and **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`). A high isolation level or a distributed lock **doesn't replace** them.
 
 ```mermaid
 flowchart TD
@@ -30,41 +30,33 @@ flowchart TD
   W --> N["Every writing path<br/>must read with a lock"]
 ```
 
+
 **3 points to say:**
 
-1. Optimistic **checks/bumps a version**, pessimistic means **`FOR SHARE`/`FOR UPDATE`**; higher isolation doesn't replace them: **MySQL REPEATABLE READ still allows lost updates**.
-2. `FOR UPDATE` **does not block plain SELECTs** (MVCC), so **every contending code path** must use a locking read.
-3. A distributed lock can **expire while the process is still writing** (GC pause, partition, TTL): you need a **version or fencing token** in the DB as the last check.
+1. Optimistic checks a version, pessimistic locks the row.
+2. `FOR UPDATE` doesn't block a plain SELECT.
+3. A distributed lock still needs a version as the final guard.
 
-## 1. How do you declare a lock on a repository?
+## 1. How do you declare a lock?
+
+Like borrowing a room key: while you hold it (`PESSIMISTIC_WRITE`), anyone wanting to change the room waits.
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, waits at most 2s
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, wait up to 2s
 ```
 
-## 2. When do you use each mode?
+## 2. Whom does `PESSIMISTIC_WRITE` block?
 
-| Mode | SQL / behavior | Use when |
-|---|---|---|
-| `OPTIMISTIC` | Version check at commit | A decision based on data you only read |
-| `OPTIMISTIC_FORCE_INCREMENT` | Bumps the version | Changing a child of an aggregate (add an `OrderLine`, bump `Order`'s version) |
-| `PESSIMISTIC_READ` | `FOR SHARE` | Read and stop others from modifying |
-| `PESSIMISTIC_WRITE` | `FOR UPDATE` | Read then modify, high contention |
-| `PESSIMISTIC_FORCE_INCREMENT` | `FOR UPDATE` + version bump | Lock and signal optimistic readers |
+It **doesn't block a plain SELECT** (snapshot read through MVCC). Only others asking for a lock or updating that row wait. So **every code path** that reads-then-updates must use a locking read; one path using a plain `findById` breaks it.
 
-## 3. Who does `PESSIMISTIC_WRITE` block?
+## 3. With a distributed lock, do I still need a version?
 
-**Not plain SELECTs**: thanks to MVCC they read a snapshot and don't wait. It only blocks others who also want a lock (`FOR UPDATE`/`FOR SHARE`), and UPDATEs or DELETEs of that row. So **every code path taking part in the contention** must use locking reads; one path that reads plainly and then overwrites breaks it.
-
-## 4. With a distributed lock, do you still need versions?
-
-Yes. A distributed lock (Redis/Redisson) reduces contention and wasted work, but it can be lost to **GC pauses, network partitions, an expired TTL**: two processes both believe they hold it. A **version check or fencing token** (an increasing number issued with the lock) at the DB is the final guard.
+Yes. A Redis lock can **expire while the process is still writing** (long GC pause, network split): both sides think they hold it. A **version or fencing token** in the database stops the late writer.
 
 ## Follow-up questions
 
-- **What SQL does `PESSIMISTIC_READ` produce?** `FOR SHARE` on PostgreSQL; `FOR SHARE`/`LOCK IN SHARE MODE` on MySQL.
-- **Locks for a job queue?** `SKIP LOCKED` (lock timeout hint `-2` in Hibernate).
-- **Should you always set a lock timeout?** Yes, so requests don't hang forever under contention.
-- **Trap:** "`FOR UPDATE` stops others from reading the row." Only locking reads have to wait.
+- **Changing a child of an aggregate (adding an order line)?** `OPTIMISTIC_FORCE_INCREMENT` bumps the parent's version.
+- **Always set a lock timeout?** Yes, so requests never wait forever.
+- **Trap:** "`FOR UPDATE` stops others from reading." Only locking reads have to wait.
