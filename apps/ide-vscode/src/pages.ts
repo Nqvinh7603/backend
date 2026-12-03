@@ -32,6 +32,7 @@ pre code { background: none; padding: 0; }
 .keys { color: var(--vscode-descriptionForeground); margin-top: 24px; font-size: 0.9em; }
 kbd { border: 1px solid var(--vscode-panel-border); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; font-family: inherit; }
 .mode { color: var(--vscode-descriptionForeground); margin: 0 0 10px; }
+.note { margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid var(--vscode-textLink-foreground); color: var(--vscode-descriptionForeground); }
 .banner { padding: 8px 12px; border-radius: 4px; margin: 8px 0 14px; font-weight: 600; border-left: 4px solid; }
 .banner.accepted, .banner.passed { border-color: var(--vscode-testing-iconPassed); background: color-mix(in srgb, var(--vscode-testing-iconPassed) 12%, transparent); }
 .banner.failed, .banner.compile_error, .banner.sandbox_error { border-color: var(--vscode-testing-iconFailed); background: color-mix(in srgb, var(--vscode-testing-iconFailed) 12%, transparent); }

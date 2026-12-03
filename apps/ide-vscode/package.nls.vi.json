@@ -11,5 +11,9 @@
   "view.exercises": "Bài tập",
   "welcome.signedOut": "Đăng nhập bằng token cá nhân để xem danh sách bài.\n[Đăng nhập](command:steelreed.signIn)\nTạo token ở [steelreed.com/me/ide](https://steelreed.com/me/ide/). Token chỉ dùng cho bài tập code và thu hồi được bất cứ lúc nào.",
   "config.baseUrl": "Địa chỉ máy chủ SteelReed.",
-  "config.workspaceFolder": "Thư mục tạo file bài tập (mỗi bài một thư mục con)."
+  "config.workspaceFolder": "Thư mục tạo file bài tập (mỗi bài một thư mục con).",
+  "config.runLocation": "Nơi chạy thử (Run) các ví dụ. Nộp bài luôn chấm trên server.",
+  "config.runLocation.local": "Trên máy bạn bằng JDK của bạn (không có JDK 21+ thì chạy trên server).",
+  "config.runLocation.server": "Trên server SteelReed.",
+  "config.javaHome": "Thư mục JDK để chạy trên máy (để trống: dùng JAVA_HOME, rồi javac trong PATH)."
 }
