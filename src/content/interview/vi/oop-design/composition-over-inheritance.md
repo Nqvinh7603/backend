@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Ưu tiên chứa một object khác và uỷ quyền cho nó** (has-a) thay vì **kế thừa** (is-a). Kế thừa **gắn chặt lớp con vào chi tiết của cha**; composition cho **ghép hành vi lúc runtime, test riêng, thay dễ**.
+**Ưu tiên chứa object khác và uỷ quyền cho nó** (has-a) thay vì **kế thừa** (is-a). Kế thừa **gắn chặt lớp con vào bên trong lớp cha**.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,40 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Kế thừa là **coupling mạnh nhất**: **fragile base class**, lớp con vỡ khi cha đổi chi tiết implementation.
-2. Composition = **chứa và uỷ quyền**; kế thừa chỉ để dùng lại code làm **số lớp bùng nổ**.
-3. Chỉ kế thừa khi **is-a đúng về hành vi** (thoả LSP) và cha **được thiết kế để kế thừa**; không thì để `final`.
+1. Kế thừa là ràng buộc chặt nhất.
+2. Lớp con vỡ khi cha đổi bên trong.
+3. Class không định cho kế thừa thì để `final`.
 
-## 1. Kế thừa gây hại thế nào: fragile base class?
+## 1. Kế thừa gây hại thế nào?
+
+Giống thuê nhà mà đóng đinh vào tường của chủ: chủ sửa tường là đồ của mình rơi. Đây là **fragile base class**.
 
 ```java
 class CountingSet<E> extends HashSet<E> {
     int added;
-    @Override public boolean add(E e) { added++; return super.add(e); }
-    @Override public boolean addAll(Collection<? extends E> c) {
-        added += c.size(); return super.addAll(c);   // addAll gọi add() bên trong
-    }
+    public boolean add(E e) { added++; return super.add(e); }
+    public boolean addAll(Collection<? extends E> c) { added += c.size(); return super.addAll(c); }
 }
-// addAll(List.of(1,2,3)) -> added = 6, không phải 3
+// addAll(List.of(1,2,3)) → added = 6: HashSet.addAll gọi add() bên trong
 ```
 
-Lớp con phụ thuộc vào việc `HashSet.addAll` tự gọi `add`: **chi tiết không được hứa hẹn**. Sửa: wrapper chứa một `Set` và forward lời gọi (decorator).
+Sửa: class bọc chứa một `Set` và chuyển tiếp lời gọi.
 
 ## 2. Kế thừa để dùng lại code thì sao?
 
-`UpdateBuilder extends SelectBuilder` chỉ để dùng lại vài method, không phải vì UPDATE **là** SELECT.
-- `UpdateBuilder` lộ cả `orderBy()`, `limit()` vô nghĩa.
-- Mỗi chiều mới (dialect MySQL/Postgres × loại câu lệnh) **nhân** số lớp.
-- **Sửa**: tách phần chung (render `WHERE`, escape tên cột) thành component, mỗi builder chứa component đó.
+`UpdateBuilder extends SelectBuilder` chỉ để mượn vài method:
+- lộ cả `orderBy()`, `limit()` vô nghĩa;
+- thêm một chiều mới (MySQL/Postgres) là **nhân đôi** số lớp.
 
-## 3. Composition thay Template Method thế nào?
+Tách phần chung thành component, mỗi builder **chứa** nó.
 
-Template Method khoá các bước vào cây kế thừa. Các bước biến thiên độc lập (nguồn dữ liệu × định dạng xuất) thì **tiêm từng bước như strategy**:
+## 3. Khi nào kế thừa vẫn hợp lý?
 
-```java
-new ReportJob(reader, formatter, sender);   // số lớp cộng thay vì nhân, mỗi bước test riêng
-```
-
-## 4. Khi nào kế thừa vẫn hợp lý?
-
-- Hierarchy **nhỏ, ổn định**, trong cùng package.
-- Lớp cha **thiết kế sẵn cho mở rộng** (`AbstractList`).
-- **Sealed hierarchy**.
+- Is-a đúng về hành vi (lớp con thay được cha ở mọi chỗ).
+- Lớp cha **thiết kế sẵn để mở rộng** (`AbstractList`), hoặc sealed hierarchy nhỏ.
 
 ## Câu hỏi nối tiếp
 
-- **Class không định cho kế thừa nên làm gì?** `final`. Effective Java: "Design and document for inheritance or else prohibit it".
+- **Template Method thay bằng gì?** Tiêm từng bước như strategy: `new ReportJob(reader, formatter, sender)`.
 - **Spring khuyến khích gì?** Composition sẵn: bean tiêm vào bean khác qua constructor.
-- **Bẫy:** "Kế thừa là cách chính để tái sử dụng code trong OOP." Nó tạo coupling mạnh nhất giữa hai class.
+- **Bẫy:** "Kế thừa là cách chính để tái sử dụng code." Nó tạo ràng buộc chặt nhất giữa hai class.

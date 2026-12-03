@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **entity** has **identity** (equal when the id is equal); a **value object** is equal when **all its values are equal** and should be immutable. An **aggregate** is a cluster of entities and value objects **guarded by an aggregate root**: every change goes through the root.
+An **entity** is equal by **id**; a **value object** is equal when **all its values are equal** and should be immutable. An **aggregate** is a cluster of objects with **a single entry point**, the root.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Entities** are equal when the **id is equal**; **value objects** when all values are equal, and should be **immutable** (`Money`, `Address`).
-2. An **aggregate** is a cluster with a **root** and a consistency boundary; **every change goes through the root**.
-3. **One transaction changes one aggregate**; keep aggregates small, refer to others **by id**, eventual consistency between them.
+1. Entities compare by id, value objects by value.
+2. Every change goes through the aggregate root.
+3. One transaction changes one aggregate.
 
-## 1. How do the three concepts differ?
+## 1. How do the three differ?
 
-| Concept | Equal when | Mutable | Example |
-|---|---|---|---|
-| Entity | same id | Yes | `Order`, `Customer` |
-| Value object | same values | No (immutable) | `Money`, `Address` |
-| Aggregate | (it's a cluster) | through the root | `Order` + its `OrderLine`s |
+Like people and money: two people with the same name are still two people (entity, they have IDs); two 100k notes are interchangeable (value object).
 
-## 2. What does the code look like?
+| Concept | Equal when | Example |
+|---|---|---|
+| Entity | same id | `Order`, `Customer` |
+| Value object | all values equal, immutable | `Money`, `Address` |
+| Aggregate | a cluster, changed via the root | `Order` + its `OrderLine`s |
+
+## 2. How does the root protect the rules?
 
 ```java
-public record Money(BigDecimal amount, Currency currency) {
-    public Money { if (amount.signum() < 0) throw new IllegalArgumentException("negative"); }
-    public Money plus(Money o) { requireSame(o); return new Money(amount.add(o.amount), currency); }
-}
-
-public class Order {                                // aggregate root
-    private final OrderId id;
-    private final List<OrderLine> lines = new ArrayList<>();
-    private OrderStatus status;
-    public void addLine(ProductId p, int qty, Money price) {
-        if (status != OrderStatus.DRAFT) throw new OrderNotEditableException(id);
-        if (lines.size() >= 100) throw new TooManyLinesException(id);
-        lines.add(new OrderLine(p, qty, price));    // the root keeps the invariant
-    }
+public void addLine(ProductId p, int qty, Money price) {     // in Order (root)
+    if (status != OrderStatus.DRAFT) throw new OrderNotEditableException(id);
+    if (lines.size() >= 100) throw new TooManyLinesException(id);
+    lines.add(new OrderLine(p, qty, price));
 }
 ```
 
-`Money` avoids **primitive obsession**: validation in one place, and you can't add VND to USD.
+Nobody changes `lines` from outside, so the rules always hold.
 
-## 3. What rules guide aggregate boundaries?
+## 3. How do you draw aggregate boundaries?
 
-Following Vaughn Vernon:
-1. **Wrap true invariants** that must be consistent immediately (order total = sum of lines), not every relationship in the ERD.
-2. **Small aggregates**: `Customer` doesn't hold every `Order`; big aggregates cause lock contention and slow loads.
-3. **Reference other aggregates by id** (`CustomerId`), not by object.
-4. **Eventual consistency between aggregates**: after placing an order, publish a domain event to decrement stock in `Inventory` in a separate transaction.
+- **Around rules that must hold immediately** (total = sum of lines), not along foreign keys.
+- **Keep aggregates small**: `Customer` does not contain every `Order`, or you get lock contention and slow loads.
+- **Refer to other aggregates by id**; after placing an order, publish an event so `Inventory` reduces stock in its own transaction.
 
 ## Follow-up questions
 
-- **How do you map them with JPA?** Value objects via `@Embeddable`/records; aggregate roots get repositories, child entities don't.
-- **Two people editing the same aggregate?** Optimistic locking with `@Version` on the root.
-- **How do you share experience?** A time an oversized aggregate caused deadlocks/lock contention, and how you split it.
-- **Trap:** "An aggregate = a parent table with child tables from the ERD." Boundaries come from business invariants, not foreign keys.
+- **How does it map to JPA?** Value objects use `@Embeddable`; only aggregate roots get repositories.
+- **Two users editing one aggregate?** Optimistic locking with `@Version` on the root.
+- **Trap:** "An aggregate = a parent table and its child tables from the ERD." Boundaries come from business rules, not foreign keys.

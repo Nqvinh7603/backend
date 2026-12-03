@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **bounded context** is a boundary inside which **one model and its shared language mean one consistent thing**. Contexts talk through **narrow contracts** (an API or integration events) with an **anti-corruption layer**, and **never share DB tables or entities**.
+A **bounded context** is an area where **one model and its words mean the same thing**. Contexts talk through **APIs or events** with a **translation layer (ACL)**, **never shared DB tables or entities**.
 
 ```mermaid
 flowchart TD
@@ -33,68 +33,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. The same word "Product" is **three concepts** in Catalog, Inventory and Billing; forcing one giant class is a source of coupling.
-2. Talk through a **public API or integration events**, with an **ACL** translating the other model; **no shared database**.
-3. A bounded context is a **model boundary**, not necessarily a deployment boundary (one service).
+1. The same word means different things in each context.
+2. Talk through APIs or events, not a shared DB.
+3. A bounded context is not necessarily one service.
 
-## 1. Synchronous or asynchronous integration?
+## 1. Why does the same word mean different things?
 
-| Approach | How it works | Trade-off |
+Like "guest" in a hotel: reception needs a name and ID, the kitchen needs dietary needs, accounting needs an invoice. Forcing all of it into one 15-field `Product` class means every team meets whenever one field changes.
+
+## 2. Synchronous or asynchronous integration?
+
+| Style | How it works | Trade-off |
 |---|---|---|
-| Synchronous (REST/gRPC) | A calls B's API; A's ACL/adapter translates B's DTOs | simple; temporal coupling (if B is down, so is A) |
-| Asynchronous (events) | B publishes `OrderPlaced` (a versioned integration event with only the needed data); A keeps a local copy of what it needs | loose, resilient; eventual consistency |
+| Synchronous (REST) | A calls B's API, translates the DTO through an ACL | simple; if B is down, A suffers |
+| Asynchronous (events) | B publishes `ProductUpdated`, A keeps the copy it needs | loose, resilient; data lags a little |
 
-Use an **outbox** to publish events in the same transaction as the data change.
-
-## 2. Which relationships does a context map describe?
-
-| Relationship | Meaning |
-|---|---|
-| Customer/Supplier | the upstream listens to the downstream's needs |
-| Conformist | the downstream accepts the upstream model (often with large external systems) |
-| Anti-corruption layer | the downstream translates to protect itself |
-| Open host service / Published language | the upstream offers a standard API/schema to many clients |
-| Shared kernel | a small shared part of the model, requiring tight coordination |
+Publish events in the same transaction as the data change with an **outbox**.
 
 ## 3. What should you avoid?
 
-- **Sharing a database**: another context's tables become a hidden API nobody dares change.
-- **Sharing an entity library** between services.
-- **Events carrying whole internal entities**.
-
-## 4. Is one bounded context one service?
-
-Not necessarily. A bounded context is **a model boundary**, a natural candidate for a module or microservice. **A modular monolith** (Spring Modulith) with one module per context is a good first step.
+- **Reading another context's DB tables directly**: the table becomes a hidden API nobody dares change.
+- **A shared entity library** across services.
+- **Events carrying whole internal entities**: send only what the other side needs.
 
 ## Follow-up questions
 
-- **Domain event vs integration event?** Domain events are used inside a context; integration events are a public contract between contexts.
-- **How do you find boundaries?** Event storming, places where words change meaning, team structure (Conway).
-- **Evolving event schemas?** Add optional fields, use a schema registry, make consumers tolerate unknown fields.
-- **Trap:** "One bounded context = one microservice." It's a model boundary; it can be deployed as a module in a monolith.
-
-::::deep[Example: one "Customer", three models, and what an ACL looks like]
-```java
-// Sales context
-record Customer(String id, String name, BigDecimal creditLimit, String discountTier) {}
-// Support context
-record Customer(String id, String name, String supportPlan, int priorityLevel) {}
-// Shipping context
-record Customer(String id, String name, Address shippingAddress, String preferredCarrier) {}
-```
-
-Only `id` is shared; each context keeps exactly what its business needs. Merge them into one 15-field class and every team has to coordinate whenever a field changes.
-
-An anti-corruption layer is a small adapter on the downstream side:
-
-```java
-@Component
-class OrderTranslator {                       // inside Shipping
-    ShippingOrder from(OrderResponse o) {      // the Order service's DTO
-        return new ShippingOrder(o.id(), o.shippingAddress(), totalWeight(o.items()));
-    }
-}
-```
-
-When Order changes its response, only `OrderTranslator` changes; the rest of Shipping never notices.
-::::
+- **Domain event vs integration event?** A domain event is used inside a context; an integration event is a public contract between contexts.
+- **How do you find boundaries?** Where words change meaning, how teams are split, an event storming session with the business.
+- **Trap:** "One bounded context = one microservice." It is a model boundary; it may be just a module in a monolith.

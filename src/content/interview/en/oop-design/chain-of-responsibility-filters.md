@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Chain of Responsibility**: a request goes through **a chain of handlers**, and each handler **either handles it or passes it to the next**. The sender doesn't know who will handle it; adding a step = **adding a handler to the chain**, without touching the others.
+**Chain of Responsibility**: a request goes through **a chain of handlers**; each one **handles it or passes it to the next**. Adding a step only needs **a new handler**, no change to the others.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Each handler **handles or passes on**; stopping the chain is a **deliberate decision** (401, 429).
-2. Real examples: the **Servlet Filter chain**, **Spring Security `SecurityFilterChain`**, `HandlerInterceptor`, validation / discount rule chains.
-3. Traps: **order matters**, and **forgetting `chain.doFilter`** silently swallows the request.
+1. Each handler handles or passes on.
+2. Servlet Filters and Spring Security work exactly this way.
+3. Forgetting `chain.doFilter` silently swallows the request.
 
-## 1. What does a chain look like in code?
+## 1. How does it run?
+
+Like collecting signatures: the file goes to the team lead, the manager, the director; each can sign and pass it on, or send it back.
 
 ```java
-public class RateLimitFilter extends OncePerRequestFilter {
-    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
-                                    FilterChain chain) throws IOException, ServletException {
-        if (!limiter.tryAcquire(clientIp(req))) { res.setStatus(429); return; }   // deliberate stop
-        chain.doFilter(req, res);                                                  // pass on
-    }
+protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
+                                FilterChain chain) throws IOException, ServletException {
+    if (!limiter.tryAcquire(clientIp(req))) { res.setStatus(429); return; } // stop on purpose
+    chain.doFilter(req, res);                                              // pass on
 }
 ```
 
-There are two variants: the original GoF (**one** handler takes the request and stops) and the **pipeline** style (every handler does part of the work and passes on, like filters).
-
 ## 2. Where does Spring use it?
 
-- **Servlet Filter**: the container holds the `FilterChain`; order comes from `@Order` / `FilterRegistrationBean.setOrder`.
-- **Spring Security**: `DelegatingFilterProxy` → `FilterChainProxy` → one `SecurityFilterChain` matching the URL, containing more than a dozen filters in a fixed order.
-- **`HandlerInterceptor`**: `preHandle` returning `false` stops it. Compared with filters in [Servlet filter vs HandlerInterceptor](/en/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
-- **Business logic**: a `List<DiscountRule>` injected in `@Order`, each rule applies or skips.
+- **Servlet Filters**: ordered by `@Order`.
+- **Spring Security**: a `SecurityFilterChain` of many filters in a fixed order.
+- **`HandlerInterceptor`**: `preHandle` returning `false` stops the request.
+- **Business rules**: a `List<DiscountRule>` ordered by `@Order`, each applies or skips.
 
-## 3. What are the common mistakes?
+## 3. Common mistakes?
 
-| Mistake | Consequence |
+| Mistake | Result |
 |---|---|
-| Wrong order (logging after auth, CORS after auth) | requests blocked before being logged; preflight gets 401 |
-| Forgetting `chain.doFilter` | request swallowed, usually 200 with an empty body |
-| No handler accepts it (original GoF) | request silently dropped; add a default handler at the end |
-| A `@Component` filter both auto-registered and added to Security | runs twice |
+| Wrong order (CORS after auth) | preflight gets 401 |
+| Forgetting `chain.doFilter` | controller never runs, often 200 with an empty body |
+| A `@Component` filter also added to Security | runs twice |
 
 ## Follow-up questions
 
-- **How does it differ from Decorator?** Similar structure (wrapping each other); a Decorator always calls on and adds behavior, a Chain is allowed to stop.
-- **When does code after `chain.doFilter` run?** After the rest of the chain finishes: the place to measure time or log the response.
-- **How do you debug Security filter order?** Set `logging.level.org.springframework.security=TRACE` to see each filter run.
-- **Trap:** "An exception thrown in a filter reaches `@ControllerAdvice`." Filters run before `DispatcherServlet`, so it doesn't.
+- **How is it different from Decorator?** A Decorator always calls on and adds behaviour; a Chain may stop.
+- **When does code after `chain.doFilter` run?** After the rest of the chain: the place to time requests or log responses.
+- **Trap:** "An exception in a filter reaches `@ControllerAdvice`." Filters run before `DispatcherServlet`, so it does not.

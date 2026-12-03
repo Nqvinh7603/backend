@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Swallowing exceptions** (`catch (Exception e) {}`) turns errors into **silently wrong data**. Business errors should be **named unchecked exceptions**, handled centrally in **`@RestControllerAdvice`** as a `ProblemDetail` (RFC 9457).
+**Swallowing an exception** (`catch (Exception e) {}`) turns an error into **silently wrong data**. Business errors should be **named unchecked exceptions**, handled in one place in **`@RestControllerAdvice`**.
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Never swallow exceptions**: a silent error is worse than a crash; the system keeps running in a broken state with no log.
-2. Business errors: **unchecked**, named, with a `code`, sharing **one base class**; log **in one place**, the handler.
-3. **`@Transactional` rolls back only on unchecked exceptions by default**; a checked exception still commits.
+1. Never swallow exceptions: a silent error is worse than a crash.
+2. Business errors are unchecked, with a `code`.
+3. Checked exceptions don't roll back by default.
 
-## 1. Why unchecked for business errors?
+## 1. Why must you never swallow an exception?
 
-- **Checked** exceptions force `throws` on every layer and are awkward in lambdas/streams, so they often get swallowed just to compile. The general difference is in [Checked vs unchecked exceptions](/en/interview/java-core/java-checked-vs-unchecked-exceptions/).
-- **`@Transactional`** rolls back by default on `RuntimeException` and `Error`; a checked exception **commits**, unless `rollbackFor` is declared.
-- **Lombok `@SneakyThrows`** smuggles a checked exception past the compiler: `@Transactional` still treats it as checked and **commits half-done data**; callers don't know to catch it either.
+Like switching off a fire alarm because it's noisy: it stops beeping but the house is still burning. The system keeps running in a broken state and leaves no log.
 
-## 2. What does a business exception class look like?
+## 2. Why should business errors be unchecked?
+
+- **Checked** ones force `throws` on every layer and are awkward in lambdas, so people swallow them to get done.
+- **`@Transactional`** rolls back by default only on unchecked exceptions and `Error`; a checked one **still commits**.
 
 ```java
 public abstract class BusinessException extends RuntimeException {
-    private final String code;
-    protected BusinessException(String code, String message) { super(message); this.code = code; }
-}
-public class InsufficientBalanceException extends BusinessException {
-    public InsufficientBalanceException(AccountId id, Money need, Money has) {
-        super("BALANCE_INSUFFICIENT", "Account %s needs %s but has %s".formatted(id, need, has));
-    }
+    private final String code;   // "BALANCE_INSUFFICIENT": clients act on the code
+    protected BusinessException(String code, String msg) { super(msg); this.code = code; }
 }
 ```
 
-One shared handler in a `@RestControllerAdvice` maps the `code` to an HTTP status and a `ProblemDetail`. How to write that handler is in [Why handle errors with @RestControllerAdvice](/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
+A shared handler maps the `code` to an HTTP status and a `ProblemDetail` (the standard error format, RFC 9457). Details in [Handling errors with @RestControllerAdvice](/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
-## 3. What makes a good error message?
+## 3. When should you catch an exception?
 
-- **What broke, with which data**: the id, the received value, the expected value; a hint for fixing it if possible.
-- **Keep the `cause`** when wrapping: `new XxxException(msg, e)`, so the stack trace isn't lost.
-- **For logs**: detailed. **For clients**: no SQL or stack traces, plus a stable `code` they can act on.
-
-## 4. When should you catch an exception?
-
-Only when you **can do something about it**:
-- retry or fall back;
-- translate it into a domain error at a boundary (adapter);
+Only when you **can do something**:
+- retry or use a fallback;
+- translate to a domain error in an adapter, keeping the `cause`: `new XxxException(msg, e)`;
 - add context and rethrow.
 
-Otherwise let it propagate to the shared handler. If you really must ignore it, **log it with a reason and comment why**.
+Otherwise let it reach the shared handler and log it there, once.
 
 ## Follow-up questions
 
-- **Use exceptions for predictable outcomes?** No; "not found" can be an `Optional` or a sealed result.
-- **Where do you log?** In one place (the handler); log-and-rethrow produces several lines for one error.
-- **How do you classify errors?** 4xx (the client can fix it) vs 5xx (the system); retryable vs not.
-- **Trap:** "`@Transactional` rolls back on every exception." Checked exceptions still commit by default.
+- **Should "not found" be an exception?** Usually not; use `Optional` or a typed result.
+- **What makes a good error message?** What failed and with which data; never show SQL or stack traces to clients.
+- **Trap:** "`@Transactional` rolls back on any exception." A checked exception still commits by default.

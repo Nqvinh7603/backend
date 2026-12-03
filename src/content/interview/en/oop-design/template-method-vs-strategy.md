@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Template Method**: the parent keeps a **fixed algorithm skeleton** in a **`final`** method and subclasses **override some steps** (inheritance, chosen at compile time). **Strategy**: **swap the whole algorithm** for another object through an interface (composition, changed at runtime).
+**Template Method**: the parent keeps **a fixed algorithm skeleton** in a **`final`** method and subclasses **fill in the steps**. **Strategy**: **swap the whole algorithm** for another object at runtime.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,44 @@ flowchart TD
 
 **3 points to say:**
 
-1. Template Method: the skeleton is **`final`** so subclasses can't change the order; subclasses **only fill in steps**.
-2. A **hook** is an optional step with a default (often empty); an **abstract** step is mandatory.
-3. Strategy **replaces the whole algorithm at runtime**; Spring templates (`JdbcTemplate`…) = **fixed skeleton + strategy-like callbacks**.
+1. A `final` skeleton keeps the order fixed.
+2. A hook is an optional step with a default.
+3. Strategy swaps the whole algorithm at runtime.
 
 ## 1. What does Template Method look like?
 
+Like a pho recipe: simmering the bones, blanching the noodles and pouring the broth are fixed steps; each shop only changes the seasoning within each step.
+
 ```java
 public abstract class ImportJob {
-    public final void run(Path file) {            // the template: final
-        var rows = parse(file);                   // abstract step
-        validate(rows);
-        beforeSave(rows);                         // hook
+    public final void run(Path file) {   // skeleton: final
+        var rows = parse(file);          // abstract step: required
+        beforeSave(rows);                // hook: optional
         save(rows);
     }
     protected abstract List<Row> parse(Path file);
-    protected void validate(List<Row> rows) { /* shared default */ }
-    protected void beforeSave(List<Row> rows) {}  // empty hook
+    protected void beforeSave(List<Row> rows) {}   // empty hook
     protected abstract void save(List<Row> rows);
 }
 ```
 
-## 2. Why must the template method be `final`?
+`run()` is `final` so subclasses can't skip steps or reorder them.
 
-- If a subclass could override `run()`, it could **skip `validate`** or **reorder steps**: breaking exactly the invariant the pattern protects.
-- Steps should be **`protected`** so they can't be called piecemeal from outside.
-
-## 3. How does Template Method differ from Strategy?
+## 2. How does it differ from Strategy?
 
 | Criterion | Template Method | Strategy |
 |---|---|---|
 | Mechanism | inheritance | composition |
-| Changes at | compile time | runtime, by configuration |
-| What varies | individual steps | the whole algorithm |
-| Testing | requires a subclass | mock/fake each strategy |
+| Changes at | compile time | runtime |
+| Scope of change | individual steps | the whole algorithm |
+| Testing | needs a subclass | mock each strategy |
 
-## 4. How does Spring combine them?
+## 3. How does Spring combine the two?
 
-`JdbcTemplate` and `RestTemplate` are Template Methods in **callback** form: the skeleton (open the connection, handle errors, close) is fixed, and you **pass a `RowMapper` in as a strategy**. A good combination of both.
+`JdbcTemplate` is a fixed skeleton (open the connection, handle errors, close), and you **pass a `RowMapper` in as a strategy**.
 
 ## Follow-up questions
 
-- **When do you drop Template Method?** When steps vary independently (source × format), classes multiply; switch to composition.
-- **JDK examples?** `AbstractList` (the `get` step + a ready-made `iterator()`), `HttpServlet.service` calling `doGet`/`doPost`.
-- **Can you call hooks from the constructor?** No; the parent constructor must not call abstract/hook methods.
-- **Trap:** "`@Transactional` on a template step will take effect." Internal calls through `this` bypass the proxy, so the annotation is ignored.
+- **When do you drop Template Method?** When steps vary independently (source × format) and classes multiply; switch to composition.
+- **Examples in the JDK?** `HttpServlet.service` calling `doGet`, `doPost`.
+- **Trap:** "`@Transactional` on one step of the template takes effect." An internal call through `this` bypasses the proxy, so it's ignored.

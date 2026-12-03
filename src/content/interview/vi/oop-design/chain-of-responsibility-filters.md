@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chain of Responsibility**: request đi qua **một chuỗi handler**, mỗi handler **tự xử lý hoặc chuyển cho handler kế**. Người gửi không biết ai sẽ xử lý; thêm bước = **thêm handler vào chuỗi**, không sửa handler khác.
+**Chain of Responsibility**: request đi qua **một chuỗi handler**, mỗi handler **tự xử lý hoặc chuyển cho handler kế**. Thêm bước chỉ cần **thêm handler**, không sửa handler khác.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mỗi handler **xử lý hoặc chuyển tiếp**; dừng chuỗi là **quyết định có chủ ý** (401, 429).
-2. Ví dụ thật: **Servlet Filter chain**, **Spring Security `SecurityFilterChain`**, `HandlerInterceptor`, chuỗi rule validate / giảm giá.
-3. Bẫy: **thứ tự quan trọng**, **quên `chain.doFilter`** làm request bị nuốt im lặng.
+1. Mỗi handler xử lý hoặc chuyển tiếp.
+2. Servlet Filter, Spring Security dùng đúng kiểu này.
+3. Quên `chain.doFilter` là request bị nuốt im lặng.
 
-## 1. Code một chuỗi trông thế nào?
+## 1. Chạy ra sao?
+
+Giống xin chữ ký: hồ sơ qua tổ trưởng, trưởng phòng, giám đốc; ai cũng có thể ký tiếp hoặc trả về.
 
 ```java
-public class RateLimitFilter extends OncePerRequestFilter {
-    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
-                                    FilterChain chain) throws IOException, ServletException {
-        if (!limiter.tryAcquire(clientIp(req))) { res.setStatus(429); return; }   // dừng có chủ ý
-        chain.doFilter(req, res);                                                  // chuyển tiếp
-    }
+protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
+                                FilterChain chain) throws IOException, ServletException {
+    if (!limiter.tryAcquire(clientIp(req))) { res.setStatus(429); return; } // dừng có chủ ý
+    chain.doFilter(req, res);                                              // chuyển tiếp
 }
 ```
 
-Có hai biến thể: GoF gốc (**một** handler nhận xử lý rồi dừng) và kiểu **pipeline** (mọi handler đều làm một phần rồi chuyển tiếp, như filter).
-
 ## 2. Spring dùng nó ở đâu?
 
-- **Servlet Filter**: container giữ `FilterChain`, thứ tự theo `@Order` / `FilterRegistrationBean.setOrder`.
-- **Spring Security**: `DelegatingFilterProxy` → `FilterChainProxy` → một `SecurityFilterChain` khớp URL, bên trong hơn chục filter có thứ tự cố định.
-- **`HandlerInterceptor`**: `preHandle` trả `false` là dừng. So sánh với filter ở [Servlet filter và HandlerInterceptor](/interview/spring-boot/servlet-filter-vs-handlerinterceptor/).
-- **Nghiệp vụ**: `List<DiscountRule>` inject theo `@Order`, mỗi rule áp hoặc bỏ qua.
+- **Servlet Filter**: thứ tự theo `@Order`.
+- **Spring Security**: một `SecurityFilterChain` gồm nhiều filter thứ tự cố định.
+- **`HandlerInterceptor`**: `preHandle` trả `false` là dừng.
+- **Nghiệp vụ**: `List<DiscountRule>` theo `@Order`, mỗi rule áp hoặc bỏ qua.
 
 ## 3. Những lỗi hay gặp?
 
 | Lỗi | Hậu quả |
 |---|---|
-| Sai thứ tự (log sau auth, CORS sau auth) | request bị chặn trước khi log; preflight bị 401 |
-| Quên `chain.doFilter` | request bị nuốt, thường trả 200 body rỗng |
-| Không handler nào nhận (GoF gốc) | request rơi mất, không lỗi; cần handler mặc định cuối chuỗi |
-| Filter `@Component` vừa tự đăng ký vừa thêm vào Security | chạy hai lần |
+| Sai thứ tự (CORS sau auth) | preflight bị 401 |
+| Quên `chain.doFilter` | controller không chạy, thường trả 200 body rỗng |
+| Filter `@Component` lại thêm vào Security | chạy hai lần |
 
 ## Câu hỏi nối tiếp
 
-- **Khác Decorator ở đâu?** Cấu trúc gần giống (bọc lẫn nhau); Decorator luôn gọi tiếp và thêm hành vi, Chain được phép dừng.
-- **Code sau `chain.doFilter` chạy khi nào?** Sau khi phần còn lại của chuỗi xong: chỗ để đo thời gian, ghi log response.
-- **Debug thứ tự Security filter?** Bật `logging.level.org.springframework.security=TRACE` để thấy từng filter chạy.
+- **Khác Decorator ở đâu?** Decorator luôn gọi tiếp và thêm hành vi; Chain được phép dừng.
+- **Code sau `chain.doFilter` chạy khi nào?** Sau khi phần còn lại xong: chỗ để đo thời gian, log response.
 - **Bẫy:** "Ném exception trong filter sẽ tới `@ControllerAdvice`." Filter chạy trước `DispatcherServlet` nên không tới.

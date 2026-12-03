@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Prototype** creates a new object by **copying an existing template object** instead of building from scratch, worth it when building is **expensive** and copies differ in a few fields. You must say whether it's a **shallow** or **deep copy**.
+**Prototype** creates a new object by **copying a template object**, when building from scratch is **expensive**. Be clear whether it is a **shallow copy** (sharing child objects) or a **deep copy** (copying them too).
 
 ```mermaid
 flowchart TD
@@ -33,58 +33,46 @@ flowchart TD
 
 **3 points to say:**
 
-1. Prototype: create objects by **copying a template**, when building from scratch is **expensive** (reading config, parsing templates).
-2. **Shallow copy shares child objects**, so changing one leaks into the other; **deep copy** copies the children too.
-3. Use a **copy constructor / copy factory**, avoid `clone()`; prefer **immutable objects**.
+1. Copy a template instead of rebuilding.
+2. A shallow copy shares child objects.
+3. Use a copy constructor, avoid `clone()`.
 
-## 1. What problem does Prototype solve?
+## 1. What does Prototype solve?
+
+Like printing wedding invitations: design the template once, then print many copies changing only the guest's name.
 
 ```java
-ReportTemplate base = ReportTemplate.load("monthly");   // reads a file, parses: slow
-ReportTemplate forHanoi = base.copy().withTitle("Hanoi");    // copied from memory: fast
-ReportTemplate forHcm   = base.copy().withTitle("HCMC");
+ReportTemplate base = ReportTemplate.load("monthly");        // read file, parse: slow
+ReportTemplate forHanoi = base.copy().withTitle("Hanoi");    // copy in memory: fast
 ```
-
-- The heavy part runs **once**, for the template.
-- Each copy changes only what differs.
 
 ## 2. How do shallow and deep copies differ?
 
-| Criterion | Shallow copy | Deep copy |
+| | Shallow copy | Deep copy |
 |---|---|---|
-| Primitive fields, `String` | copied | copied |
-| Child objects (`List`, `Address`) | reference **shared** | new instances |
-| Editing the copy affects the original | yes, through children | no |
-| Cost | cheap | higher, depends on depth |
+| Child objects (`List`, `Address`) | shared references | new copies |
+| Editing the copy affects the original | yes | no |
+| Cost | cheap | more expensive |
 
 ```java
 Order copy = original.shallowCopy();
-copy.items().add(item);      // original.items() now has the item too: a subtle bug
+copy.items().add(item);   // original.items() has it too: a hard-to-see bug
 ```
 
-## 3. How do you write a Prototype in Java?
+## 3. How do you write it correctly?
 
 ```java
-public Order(Order other) {                         // copy constructor
-    this.id = other.id;
-    this.items = new ArrayList<>(other.items);      // copy the mutable part
-    this.shipping = other.shipping;                 // Address is immutable: safe to share
+public Order(Order other) {                       // copy constructor
+    this.items = new ArrayList<>(other.items);    // copy the mutable part
+    this.shipping = other.shipping;               // immutable Address: safe to share
 }
 ```
 
-- **Copy constructor/factory**: explicit, and it runs through a constructor so invariants are still checked.
-- **`Cloneable` + `clone()`**: a shallow copy by default, bypasses constructors, throws a checked exception; Effective Java advises avoiding it.
-- **Immutable objects** (records, `List.copyOf`) can be shared freely, no copy needed.
-
-## 4. When don't you need Prototype?
-
-- The object is **cheap** to create: just `new` it; young-generation GC handles it very fast.
-- The object is **immutable**: share the original.
-- You only need "a fresh object on each lookup" in Spring: **prototype scope** is enough.
+- `clone()` copies shallowly by default and skips the constructor: avoid it.
+- Immutable objects (records, `List.copyOf`) can be shared freely, no copying needed.
 
 ## Follow-up questions
 
-- **Is Spring's `@Scope("prototype")` the Prototype pattern?** Not really: Spring creates a new bean by re-running the bean definition, not by copying a template object. The only similarity is that each lookup returns a new object.
-- **Fast deep copy via serialize then deserialize?** It works but is slow, requires `Serializable`, and carries security risks; keep it for tools/tests.
-- **JDK examples?** `new ArrayList<>(other)`, `ArrayList.clone()` (shallow), `Arrays.copyOf`.
-- **Trap:** "`clone()` makes an independent copy." By default it's a shallow copy: inner collections are still shared.
+- **Is Spring's `@Scope("prototype")` the Prototype pattern?** Not really: Spring builds a new bean from its definition, it doesn't copy a template.
+- **When don't you need it?** Cheap objects: just `new`; immutable ones: share them.
+- **Trap:** "`clone()` makes an independent copy." By default it copies shallowly: inner collections are still shared.

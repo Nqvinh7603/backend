@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **interface** is a **contract** ("what it can do"), and a class can implement many; an **abstract class** is an **unfinished parent** ("what it is"), with state and constructors, but you can extend only one. Default to an **interface**.
+An **interface** is a **contract** ("what it can do"); a class can implement many. An **abstract class** is an **unfinished parent** ("what it is"): it has state and constructors, but you can extend only one. Default to an **interface**.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Interface**: a contract, implement many, **no instance state** and no constructor, even with `default` methods.
-2. **Abstract class**: state, constructors, `protected`; **extend only one**; use it when subclasses share **state and a processing skeleton** (Template Method).
-3. If two interfaces have the same **default method**, the class must override it and pick one with **`A.super.hi()`**.
+1. Interface: implement many, no instance state.
+2. Abstract class: state, constructors, extend only one.
+3. Clashing default methods: override and pick with `A.super.hi()`.
 
-## 1. How do they differ?
+## 1. Where do they differ?
+
+Think of licences and parents: a person can hold **many licences** (interfaces) but has **one father** (abstract class).
 
 | Criterion | Interface | Abstract class |
 |---|---|---|
 | Inheritance | many | one |
-| State | only `static final` constants | any instance fields |
-| Constructor | no | yes (called via `super`) |
-| Methods | `abstract`, `default`, `static`, `private` (Java 9+) | every kind, any access |
-| API evolution | adding a `default` doesn't break implementors | adding regular methods works too |
+| State | only `static final` constants | any fields |
+| Constructor | none | yes, called via `super(...)` |
 
-## 2. Does an abstract class have constructors? Must it have abstract methods?
+## 2. What if two interfaces share a default method?
 
-- **Constructors**: yes, to initialize shared state; only callable via `super(...)` from a subclass.
-- **Abstract methods**: not required. An `abstract` class with none is valid, used when you only want to **forbid direct `new`** (e.g. `HttpServlet`).
-
-## 3. What if two interfaces share a default method?
-
-It won't compile until the class overrides it and chooses explicitly:
+It does not compile until the class overrides it and picks one:
 
 ```java
 interface A { default String hi() { return "A"; } }
 interface B { default String hi() { return "B"; } }
 class C implements A, B {
-    @Override public String hi() { return A.super.hi(); }
+    public String hi() { return A.super.hi(); }  // "A"
 }
 ```
 
-Precedence rules:
-- **Class methods** (including those inherited from a superclass) beat default methods.
-- **A more specific sub-interface** beats its parent.
+## 3. How are they used in Spring?
 
-## 4. How are they used in Spring?
-
-- **Interfaces**: the door for mocking, JDK proxies, swapping implementations.
-- **Abstract classes**: base classes like `AbstractAuditableEntity` (a `@MappedSuperclass` holding `id`, `createdAt`, `updatedAt` for every entity), or processing skeletons with fixed steps.
-- **Combined**: an interface as the contract + an `AbstractXxx` skeleton implementation (like the JDK's `AbstractList`).
+- **Interface**: to mock in tests, to create proxies, to swap implementations.
+- **Abstract class**: a shared base such as `AbstractAuditableEntity` holding `id`, `createdAt`.
+- **Together**: an interface as the contract, `AbstractXxx` as the shared part (like `AbstractList`).
 
 ## Follow-up questions
 
-- **What are `default` methods for?** API evolution, not for stuffing in business logic or faking multiple inheritance.
-- **Any other options?** Sealed interfaces (Java 17) for closed subtype sets; composition is often better than an abstract class.
-- **What are interface fields and methods by default?** Fields are always `public static final` (constants); bodiless methods are implicitly `public abstract`, so writing those keywords is redundant.
-- **Trap:** "Since Java 8 interfaces are the same as abstract classes." Interfaces still have no instance state or constructors.
+- **Must an abstract class have an abstract method?** No; it may exist only to forbid direct `new`.
+- **What are `default` methods for?** Adding methods to an old interface without breaking existing implementations.
+- **Trap:** "Since Java 8 interfaces equal abstract classes." Interfaces still have no instance state or constructors.

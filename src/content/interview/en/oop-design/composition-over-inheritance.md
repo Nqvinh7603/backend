@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Prefer holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the subclass to the parent's details**; composition lets you **combine behavior at runtime, test pieces alone, swap easily**.
+**Prefer holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the child to the parent's internals**; composition is easy to swap and test.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. Inheritance is the **strongest coupling**: **fragile base class**, the subclass breaks when the parent's implementation changes.
-2. Composition = **hold and delegate**; inheriting just to reuse code makes the **number of classes explode**.
-3. Inherit only when **is-a holds for behavior** (LSP) and the parent is **designed for inheritance**; otherwise make it `final`.
+1. Inheritance is the tightest coupling.
+2. The child breaks when the parent's internals change.
+3. Make classes not meant for inheritance `final`.
 
-## 1. How does inheritance hurt: the fragile base class?
+## 1. How does inheritance hurt?
+
+Like renting a flat and nailing things into the landlord's wall: when the landlord fixes the wall, your things fall. This is the **fragile base class**.
 
 ```java
 class CountingSet<E> extends HashSet<E> {
     int added;
-    @Override public boolean add(E e) { added++; return super.add(e); }
-    @Override public boolean addAll(Collection<? extends E> c) {
-        added += c.size(); return super.addAll(c);   // addAll calls add() internally
-    }
+    public boolean add(E e) { added++; return super.add(e); }
+    public boolean addAll(Collection<? extends E> c) { added += c.size(); return super.addAll(c); }
 }
-// addAll(List.of(1,2,3)) -> added = 6, not 3
+// addAll(List.of(1,2,3)) → added = 6: HashSet.addAll calls add() inside
 ```
 
-The subclass relies on `HashSet.addAll` calling `add`: **a detail nobody promised**. Fix: a wrapper holding a `Set` and forwarding calls (a decorator).
+Fix: a wrapper class holding a `Set` and forwarding calls.
 
 ## 2. What about inheriting just to reuse code?
 
-`UpdateBuilder extends SelectBuilder` only to reuse a few methods, not because UPDATE **is** a SELECT.
-- `UpdateBuilder` exposes meaningless `orderBy()`, `limit()`.
-- Every new axis (MySQL/Postgres dialect × statement type) **multiplies** the classes.
-- **Fix**: extract the shared parts (rendering `WHERE`, escaping column names) into a component that each builder holds.
+`UpdateBuilder extends SelectBuilder` only to borrow a few methods:
+- it exposes meaningless `orderBy()`, `limit()`;
+- adding a new dimension (MySQL/Postgres) **doubles** the classes.
 
-## 3. How does composition replace Template Method?
+Extract the shared part into a component that each builder **holds**.
 
-Template Method locks the steps into an inheritance tree. When the steps vary independently (data source × output format), **inject each step as a strategy**:
+## 3. When is inheritance still fine?
 
-```java
-new ReportJob(reader, formatter, sender);   // classes add up instead of multiplying, each step testable
-```
-
-## 4. When is inheritance still fine?
-
-- A **small, stable** hierarchy within one package.
-- A parent **designed for extension** (`AbstractList`).
-- **Sealed hierarchies**.
+- A true behavioural is-a (the child can replace the parent everywhere).
+- A parent **designed for extension** (`AbstractList`), or a small sealed hierarchy.
 
 ## Follow-up questions
 
-- **What about classes not meant for inheritance?** Make them `final`. Effective Java: "Design and document for inheritance or else prohibit it".
-- **What does Spring encourage?** Composition by default: beans injected into other beans through constructors.
-- **Trap:** "Inheritance is OOP's main reuse mechanism." It creates the strongest coupling between two classes.
+- **What replaces Template Method?** Inject each step as a strategy: `new ReportJob(reader, formatter, sender)`.
+- **What does Spring encourage?** Composition out of the box: beans injected into beans via constructors.
+- **Trap:** "Inheritance is the main way to reuse code." It creates the tightest coupling between two classes.

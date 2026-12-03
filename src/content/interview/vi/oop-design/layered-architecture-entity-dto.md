@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Layered architecture** chia ứng dụng theo trách nhiệm kỹ thuật: **controller → service → repository**, **mỗi tầng chỉ gọi tầng ngay dưới**. Ở ranh giới controller, dữ liệu vào ra là **DTO**, không phải entity JPA.
+**Layered architecture** chia app theo tầng: **controller → service → repository**, mỗi tầng chỉ gọi tầng ngay dưới. Ở controller, dữ liệu vào ra là **DTO**, không phải entity JPA.
 
 ```mermaid
 flowchart TD
@@ -33,34 +33,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Controller → service → repository**; tầng **đóng**, không nhảy cóc (controller không gọi thẳng repository).
-2. Ở ranh giới controller dùng **DTO riêng cho request và response**, không trả entity JPA.
-3. **Tắt open-in-view**; ưu tiên **package-by-feature** hơn package-by-layer.
+1. Controller không gọi thẳng repository.
+2. API trả DTO, không trả entity.
+3. Ưu tiên chia package theo tính năng.
 
-## 1. DTO trông thế nào?
+## 1. Vì sao không trả thẳng entity?
+
+Giống đưa khách xem nhà mà mở luôn két sắt: khách chỉ cần phòng khách.
+- Lộ field nhạy cảm (`passwordHash`).
+- Quan hệ lazy kích hoạt query ẩn lúc chuyển sang JSON, hoặc lỗi `LazyInitializationException`.
+- Đổi bảng DB là vỡ API.
 
 ```java
-public record OrderResponse(String id, String status, BigDecimal total, List<ItemDto> items) {
-    static OrderResponse from(Order o) { ... }   // map tường minh, hoặc MapStruct
+public record UserResponse(String id, String name) {
+    static UserResponse from(User u) { return new UserResponse(u.id(), u.name()); }
 }
 ```
 
-Đặt **`spring.jpa.open-in-view=false`** để lỗi lazy lộ ra sớm thay vì thành N+1 trên production.
+Đặt **`spring.jpa.open-in-view=false`** để lỗi lazy lộ sớm, không âm thầm chạy thêm query.
 
-## 2. Package-by-layer hay package-by-feature?
+## 2. Chia package theo tầng hay theo tính năng?
 
-| Tiêu chí | Package-by-layer | Package-by-feature |
+| Tiêu chí | Theo tầng | Theo tính năng |
 |---|---|---|
-| Cấu trúc | `controller/`, `service/`, `repository/` | `order/`, `payment/`, mỗi package đủ ba lớp |
-| Một tính năng nằm ở | rải khắp các package | một chỗ |
-| Visibility | mọi thứ phải `public` | class package-private được |
-| Tách module sau này | khó | là bước đệm tự nhiên |
+| Cấu trúc | `controller/`, `service/`, `repository/` | `order/`, `payment/`, mỗi cái đủ ba lớp |
+| Một tính năng nằm ở | rải khắp nơi | một chỗ |
+| Giấu bên trong | phải để `public` hết | dùng được package-private |
+| Tách module sau này | khó | dễ |
 
-Có thể kết hợp: **chia theo feature ở trên, theo layer bên trong**.
+Có thể kết hợp: theo tính năng ở ngoài, theo tầng bên trong.
 
 ## Câu hỏi nối tiếp
 
-- **Nhược điểm của layered thuần?** Tầng business phụ thuộc tầng persistence (JPA lọt vào domain); đó là động lực của hexagonal/clean.
-- **Sinkhole anti-pattern là gì?** Các tầng chỉ chuyển tiếp mà không làm gì; chấp nhận được ở mức ít.
-- **API versioning liên quan gì?** DTO cho phép version API độc lập với schema DB.
-- **Bẫy:** "DTO là trùng lặp vô ích." Nó là hợp đồng công khai có vòng đời riêng, khác mô hình lưu trữ.
+- **Nhược điểm của layered thuần?** Nghiệp vụ phụ thuộc tầng lưu trữ; đó là lý do có hexagonal.
+- **Tầng chỉ chuyển tiếp có sao không?** Ít thì chấp nhận được; nhiều thì gộp bớt.
+- **Bẫy:** "DTO là trùng lặp vô ích." DTO là hợp đồng API, có vòng đời riêng, khác bảng DB.

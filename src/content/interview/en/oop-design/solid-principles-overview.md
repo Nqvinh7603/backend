@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**SOLID** is five principles that make **code easy to change**: **S**ingle Responsibility, **O**pen/Closed, **L**iskov Substitution, **I**nterface Segregation, **D**ependency Inversion. The shared goal: **lower coupling, higher cohesion**.
+**SOLID** is five principles that keep **code easy to change**: Single Responsibility, Open/Closed, Liskov, Interface Segregation, Dependency Inversion. The goal: **few dependencies, each class focused on one job**.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Five principles: **one reason to change**, extend without editing old code, **subclasses replace parents**, small client-shaped interfaces, **depend on abstractions**.
-2. Goal: **low coupling, high cohesion**; with Spring, DIP, SRP and OCP come fairly naturally through **DI**.
-3. They are **heuristics, not laws**; apply them where there is real **pressure to change**.
+1. Tie each letter to a real example.
+2. Spring DI brings DIP, SRP, OCP fairly naturally.
+3. They are heuristics; apply them under real change pressure.
 
-## 1. What does each violation look like day to day?
+## 1. What does each violation look like?
 
-| Principle | Sign of a violation | Common fix |
+Like a toolbox with compartments: one kind of tool per compartment, adding a tool doesn't mean reorganising the whole box.
+
+| Principle | Sign of violation | Typical fix |
 |---|---|---|
-| SRP | a 2,000-line `OrderService` that prices, emails and exports PDFs | split into `PricingService`, `OrderNotifier` |
-| OCP | adding a payment method means editing a `switch` in 5 places | Strategy + bean registration |
-| LSP | a subclass throwing `UnsupportedOperationException` | split the interface, rework the hierarchy |
-| ISP | implementing a 15-method interface with 10 left empty | split interfaces by role |
-| DIP | a service doing `new MySqlOrderDao()` | depend on `OrderRepository`, inject via the constructor |
+| SRP | a 2,000-line `OrderService` that prices, emails and exports PDFs | split `PricingService`, `OrderNotifier` |
+| OCP | a new payment method edits a `switch` in 5 places | Strategy |
+| LSP | a subclass throws `UnsupportedOperationException` | split the interface |
+| ISP | implementing 15 methods, 10 left empty | split interfaces by role |
+| DIP | a service doing `new MySqlOrderDao()` | depend on an interface, inject via constructor |
 
-## 2. How does Spring support SOLID?
+## 2. How does Spring help?
 
-Most of it comes naturally:
 - **DIP**: constructor injection.
-- **SRP**: one bean, one responsibility.
-- **OCP**: inject `List<PaymentHandler>` to extend.
+- **SRP**: one responsibility per bean.
+- **OCP**: inject `List<PaymentHandler>`; a new handler is a new bean.
 
-## 3. What are the measurable benefits?
+## 3. Can applying SOLID be wrong?
 
-- **Smaller diffs** per feature.
-- **Fewer merge conflicts**, since people edit different files.
-- **Unit tests** that don't need the whole context.
-
-## 4. Can applying SOLID be wrong?
-
-SOLID is **a heuristic, not a law**. Applying it mechanically leads to over-engineering:
+Yes, when applied mechanically:
 - an interface for every class with a single implementation;
-- classes split so finely that reading one flow means opening 12 files.
+- classes split so finely that reading one flow opens 12 files.
 
-Apply it under **real pressure to change** (rule of three), not upfront.
+Apply them only when a change really repeats (rule of three).
 
 ## Follow-up questions
 
-- **What do interviewers dig into?** "What is a responsibility in SRP?", "How does DIP differ from DI?", "Is OCP always good?".
-- **How do you make the answer convincing?** A real project example per letter, including a time you misapplied one.
-- **Trap:** "SRP means a class does one thing / has one method." It's about one source of reasons to change.
+- **Measurable benefits?** Smaller feature diffs, fewer merge conflicts, unit tests without starting Spring.
+- **What do interviewers dig into?** "What is a responsibility in SRP?", "How does DIP differ from DI?".
+- **Trap:** "SRP means a class has one method." It means one source of reasons to change.

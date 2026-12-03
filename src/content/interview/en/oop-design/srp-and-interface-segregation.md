@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**A responsibility is a reason to change**, tied to **one actor** (accounting, HR, the DBA); a class breaks SRP when **several actors all need to change it**. **ISP**: **don't force a client to depend on methods it doesn't use**.
+**A responsibility is one reason to change**, tied to **one actor** (accounting, HR). SRP is violated when **several actors must change one class**. **ISP**: don't force clients to depend on methods they don't need.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,43 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Responsibility = reason to change = one actor**; share a helper between two actors and a change for one breaks the other.
-2. Warning signs: **git history** changing for many reasons, low cohesion, many dependencies, vague names.
-3. **SRP splits classes by source of change**; **ISP splits interfaces by what callers need**.
+1. A responsibility is an actor, not a method.
+2. SRP splits classes by source of change.
+3. ISP splits interfaces by caller.
 
-## 1. What does a multi-actor class look like?
+## 1. How does a class with many actors break?
+
+Like one employee doing both accounting and HR: when the accounting boss changes a process, the HR report drifts too.
 
 ```java
-class Employee {                // violation: 3 actors
-    Money calculatePay() {}     // accounting (CFO)
-    Duration reportHours() {}   // HR (COO)
+class Employee {
+    Money calculatePay() {}     // accounting
+    Duration reportHours() {}   // HR
     void save() {}              // DBA
 }
 ```
 
-If `calculatePay` and `reportHours` share a `regularHours()` helper, accounting changing how hours are counted **breaks HR's report**.
+If the first two share `regularHours()`, accounting changing how hours count breaks HR's report.
 
-## 2. Which signs reveal an SRP violation?
+## 2. Signs of an SRP violation?
 
-- **Git history**: the file is edited by tickets from unrelated business areas; frequent merge conflicts.
-- **Low cohesion**: method group A uses only fields x, y; group B only z (measured by LCOM).
-- **Dependencies**: a constructor injecting 8–10 beans; imports of JPA, SMTP and PDF together.
-- **Names**: `OrderManager`, `XxxHelper`, `Utils`, or a class description that needs the word "and".
-- **Tests**: testing a pricing rule requires mocking the mail sender.
+- Commit history: the file is changed by tickets from unrelated business areas.
+- The constructor injects 8–10 beans; imports mix JPA, SMTP and PDF.
+- Vague names: `OrderManager`, `XxxHelper`, `Utils`.
+- Testing one pricing rule means mocking the mail sender.
 
 ## 3. What does ISP look like?
 
 ```java
-interface Printer { void print(); }
-interface Scanner { void scan(); }
-class SimplePrinter implements Printer { ... }   // not forced to implement scan()
+interface OrderReader { Optional<Order> find(OrderId id); }
+interface OrderWriter { void save(Order o); }
+class ReportService { ReportService(OrderReader reader) { ... } }   // sees only reads
 ```
 
-A class can satisfy SRP and still **expose too large an interface** (a 40-method repository where each client uses 2). With Spring Data, split **`OrderReader`** for reads and **`OrderWriter`** for writes: clients see only what they need, and test mocks shrink.
-
-## 4. How do SRP and ISP differ?
-
-| Criterion | SRP | ISP |
-|---|---|---|
-| Viewpoint | the class author | the caller |
-| Splits by | source of change (actor) | client needs |
-| Unit | class/module | interface |
+A class can follow SRP yet expose too wide an interface (a 40-method repository where each client uses 2). Splitting keeps clients lean and test mocks small.
 
 ## Follow-up questions
 
-- **Is one method per class good?** No: too little cohesion is a problem too, scattering related logic.
-- **How do ISP violations show up?** Methods throwing `UnsupportedOperationException`, which also signals an LSP violation.
-- **SRP at the module level?** Group what changes together (the Common Closure Principle).
-- **Trap:** "SRP = a class does exactly one thing." "One thing" is too vague; use the actor/reason-to-change criterion.
+- **Is one method per class good?** No: related logic gets scattered and hard to read.
+- **How does an ISP violation show up?** Methods throwing `UnsupportedOperationException`.
+- **Trap:** "SRP means a class does exactly one thing." "One thing" is too vague; use the actor test.

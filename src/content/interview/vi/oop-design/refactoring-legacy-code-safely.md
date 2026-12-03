@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Khoá hành vi hiện tại trước** bằng **characterization test**, rồi **refactor từng bước nhỏ**, mỗi bước test vẫn xanh, qua **nhiều PR nhỏ**. **Không trộn refactor với thay đổi nghiệp vụ** trong cùng commit.
+**Khoá hành vi hiện tại trước** bằng **characterization test**, rồi **refactor từng bước nhỏ**, test luôn xanh, qua nhiều PR nhỏ. **Không trộn refactor với thay đổi nghiệp vụ**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Khoá hành vi** bằng characterization test: ghi output thật trên nhiều input, kể cả các case "sai" mà hệ thống đang dựa vào.
-2. **Bước nhỏ, PR nhỏ**, refactor tách khỏi thay đổi nghiệp vụ; rủi ro cao thì **shadow run + feature flag**.
-3. Lệch kết quả, dù 1 đồng, là **thay đổi hành vi**: revert và hỏi owner. Không refactor code **sắp bỏ hoặc không ai cần sửa**.
+1. Ghi lại kết quả hiện tại trước khi sửa.
+2. Bước nhỏ, PR nhỏ.
+3. Lệch dù 1 đồng là thay đổi hành vi.
 
-## 1. Method 300 dòng `if/else` không có test: làm theo bước nào?
+## 1. Method 300 dòng không có test: làm theo bước nào?
 
-1. **Tìm seam** (đường nối để chen test vào): tách dependency (thời gian, DB, HTTP) ra tham số hoặc interface.
-2. **Characterization/golden master test**: chạy trên dữ liệu thật đã ẩn danh, lưu output, so từng byte. Logic tiền thì so đến từng đồng.
-3. **Refactor cơ học** có IDE hỗ trợ: extract method, rename, gom nhánh theo loại.
-4. **Chuyển từng nhánh** sang strategy/class riêng, mỗi PR một nhánh.
-5. **Shadow/parallel run** khi rủi ro cao: chạy cả cũ và mới, trả kết quả cũ, log chênh lệch; bật dần bằng feature flag.
-6. **Xoá code cũ** khi chênh lệch bằng 0 trong đủ lâu.
+Giống sửa nhà đang có người ở: chụp ảnh hiện trạng trước, sửa từng phòng, phòng nào xong mới sang phòng khác.
+1. **Characterization test**: chạy trên nhiều input thật, lưu output, kể cả case "sai" mà hệ thống đang dựa vào.
+2. Tách phụ thuộc (thời gian, DB, HTTP) ra tham số để test được.
+3. Refactor cơ học bằng IDE: extract method, rename.
+4. Rủi ro cao: **chạy song song** cũ và mới, log chênh lệch, bật dần bằng feature flag.
 
-## 2. Refactor làm lệch tổng tiền 1 đồng trên 338/20.000 đơn thì sao?
+## 2. Test lệch 1 đồng thì sao?
 
-Đây là **thay đổi hành vi**, không phải chi tiết: **revert bước đó**.
-- **Nguyên nhân thường gặp**: đổi thời điểm làm tròn (từng dòng vs tổng), hoặc `double` lẫn vào.
-- **Thời điểm và cách làm tròn là quy tắc nghiệp vụ**: hỏi kế toán/owner, ghi thành đặc tả có test.
-- **Muốn đổi**: làm trong thay đổi riêng, có thông báo và kế hoạch đối soát đơn cũ.
+Đây là **thay đổi hành vi**: **revert bước đó** và hỏi owner.
+- Nguyên nhân hay gặp: đổi chỗ làm tròn, hoặc `double` lẫn vào.
+- Không sửa test cho khớp kết quả mới: test đó đang khoá hành vi.
 
-## 3. Test có thể cản refactor không?
+## 3. Khi nào không nên refactor?
 
-Có. Unit test **mock mọi collaborator** kiểm tra **cách gọi** (`verify(repo).save(...)`) chứ không phải kết quả, nên vỡ mỗi khi đổi cấu trúc nội bộ dù hành vi không đổi. Ưu tiên **test hành vi qua API công khai**, dùng fake/Testcontainers cho DB.
-
-## 4. Khi nào không nên refactor?
-
-- Code **ổn định, không ai sửa**.
-- Module **sắp bị thay thế**.
-- **Ngay trước release lớn**.
-- **Không có cách kiểm tra hành vi**.
-
-Áp dụng **boy scout rule**: cải thiện phần mình đang chạm, không mở cuộc đại tu riêng nếu không có lý do kinh doanh.
+Code ổn định không ai sửa, module sắp bị thay, ngay trước release lớn, hoặc không có cách kiểm tra hành vi. Chỉ cải thiện phần mình đang chạm vào.
 
 ## Câu hỏi nối tiếp
 
-- **Đưa clean code vào team có codebase cũ?** Thống nhất vài quy tắc; formatter/Sonar chỉ áp cho code mới (quality gate trên "new code"); refactor theo hotspot.
-- **Đo thành công bằng gì?** Số incident/rollback và lead time, không phải "điểm Sonar".
-- **Sách nên nhắc?** "Working Effectively with Legacy Code" (Feathers): legacy là code không có test.
-- **Bẫy:** "Refactor lớn một lần cho xong." Big-bang rewrite là nơi dự án chết; đi từng bước, luôn deploy được.
+- **Test có thể cản refactor không?** Có: test mock mọi thứ sẽ vỡ khi đổi cấu trúc dù hành vi không đổi.
+- **Đo thành công bằng gì?** Số sự cố và rollback, không phải điểm Sonar.
+- **Bẫy:** "Viết lại một lần cho xong." Viết lại toàn bộ là nơi dự án chết; đi từng bước, luôn deploy được.

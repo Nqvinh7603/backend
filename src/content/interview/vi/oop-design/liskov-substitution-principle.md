@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**LSP**: **mọi chỗ dùng kiểu cha phải dùng được kiểu con mà chương trình vẫn đúng**. "Là" trong toán học (hình vuông là hình chữ nhật) **không bằng "thay thế được về hành vi"**.
+**LSP**: chỗ nào dùng kiểu cha thì **dùng kiểu con vẫn phải đúng**. Hình vuông "là" hình chữ nhật trong toán học **chưa chắc thay thế được về hành vi**.
 
 ```mermaid
 flowchart TD
@@ -31,11 +31,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. LSP: **kiểu con thay được kiểu cha** mà chương trình vẫn đúng.
-2. Lớp con **không đòi hỏi nhiều hơn** (precondition), **không hứa ít hơn** (postcondition), **giữ invariant** của cha.
-3. Square/Rectangle sai khi có setter, đúng khi bất biến; sửa bằng **tách interface, composition, contract test**.
+1. Kiểu con thay được kiểu cha.
+2. Không đòi nhiều hơn, không hứa ít hơn cha.
+3. Sửa bằng tách interface hoặc composition.
 
 ## 1. Square/Rectangle vỡ thế nào?
+
+Giống thuê tài xế: hợp đồng ghi "lái được xe số sàn", người thay ca chỉ lái xe số tự động thì không thay được dù cũng là tài xế.
 
 ```java
 void resize(Rectangle r) {
@@ -44,32 +46,24 @@ void resize(Rectangle r) {
 }
 ```
 
-Square/Rectangle **chấp nhận được khi cả hai bất biến** (không setter): `new Square(4)` là hình chữ nhật 4×4 hợp lệ, mọi hành vi chỉ đọc đều đúng. Vấn đề nằm ở **hành vi thay đổi**, không ở quan hệ.
+Nếu cả hai **bất biến** (không setter) thì `new Square(4)` vẫn đúng mọi nơi. Lỗi nằm ở hành vi thay đổi.
 
 ## 2. Ba điều kiện của LSP là gì?
 
 | Điều kiện | Lớp con phải | Ví dụ vi phạm |
 |---|---|---|
-| Precondition | không chặt hơn | `PremiumAccount.withdraw()` đòi thêm OTP |
-| Postcondition | không yếu hơn | `CachedPriceService.getPrice()` trả giá cũ tới 10 phút, trong khi cha hứa giá hiện tại |
-| Invariant | giữ nguyên | `Square` ép width = height |
+| Đầu vào | không đòi nhiều hơn | `withdraw()` của lớp con đòi thêm OTP |
+| Kết quả | không hứa ít hơn | `getPrice()` trả giá cũ 10 phút, cha hứa giá hiện tại |
+| Quy tắc chung | giữ nguyên | `Square` ép width = height |
 
-## 3. Backend còn vi phạm LSP ở đâu?
+## 3. Backend còn vi phạm ở đâu?
 
-- **`ReadOnlyRepository implements Repository`** nhưng `save()` ném `UnsupportedOperationException` (giống `List.of(...).add()` của JDK: có tài liệu hoá nhưng vẫn là dấu hiệu).
-- **Lớp con ném exception mới** mà caller của cha không xử lý.
-- **`equals` ở lớp con thêm field**: phá tính đối xứng.
-
-## 4. Sửa thế nào?
-
-- **Tách interface theo năng lực**: `Readable`, `Writable`.
-- **Composition** thay kế thừa.
-- **Hierarchy bất biến**.
-- **Kiểm tra thực tế**: chạy cùng một bộ contract test (abstract test class) cho mọi implementation.
+- `ReadOnlyRepository implements Repository` nhưng `save()` ném `UnsupportedOperationException`.
+- Lớp con ném exception mới mà code gọi cha không xử lý.
+- Sửa: tách interface theo năng lực (`Readable`, `Writable`), chạy cùng một bộ contract test cho mọi implementation.
 
 ## Câu hỏi nối tiếp
 
-- **Dấu hiệu nhanh của vi phạm?** `instanceof` để xử lý riêng một lớp con trong code dùng kiểu cha.
-- **Liên quan design by contract?** Pre/postcondition, invariant, history constraint là ngôn ngữ của LSP.
-- **Vì sao LSP quan trọng với kế thừa?** Kế thừa chỉ nên dùng khi is-a đúng về hành vi, không phải về phân loại.
-- **Bẫy:** "Compile được, override đúng signature là thoả LSP." LSP là về ngữ nghĩa hành vi; compiler không kiểm tra.
+- **Dấu hiệu nhanh của vi phạm?** Có `instanceof` để xử lý riêng một lớp con.
+- **Vì sao quan trọng với kế thừa?** Chỉ kế thừa khi "là" đúng về hành vi, không phải về cách phân loại.
+- **Bẫy:** "Override đúng signature là thoả LSP." LSP là về hành vi; compiler không kiểm tra được.

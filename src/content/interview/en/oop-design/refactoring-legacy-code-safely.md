@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Lock in current behavior first** with **characterization tests**, then **refactor in small steps**, tests green after each one, across **many small PRs**. **Never mix refactoring with business changes** in the same commit.
+**Lock current behaviour first** with **characterization tests**, then **refactor in small steps**, tests always green, through many small PRs. **Never mix refactoring with business changes**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Lock behavior** with characterization tests: record real output for many inputs, including the "wrong" cases the system relies on.
-2. **Small steps, small PRs**, refactoring kept apart from business changes; for high risk use **shadow runs + feature flags**.
-3. A different result, even by 1 unit, is a **behavior change**: revert and ask the owner. Don't refactor code that is **about to be dropped or that nobody needs to change**.
+1. Record current results before changing anything.
+2. Small steps, small PRs.
+3. Even a 1-unit difference is a behaviour change.
 
-## 1. A 300-line `if/else` method with no tests: which steps?
+## 1. A 300-line method with no tests: what are the steps?
 
-1. **Find a seam** (a point where you can slip a test in): pull dependencies (time, DB, HTTP) out into parameters or interfaces.
-2. **Characterization/golden master tests**: run on anonymized real data, store the output, compare byte by byte. For money logic, compare to the last unit.
-3. **Mechanical, IDE-assisted refactoring**: extract method, rename, group branches by type.
-4. **Move one branch at a time** into its own strategy/class, one PR per branch.
-5. **Shadow/parallel runs** when the risk is high: run old and new, return the old result, log differences; roll out with a feature flag.
-6. **Delete the old code** once differences stay at zero for long enough.
+Like renovating a house people still live in: photograph it first, fix one room at a time, finish a room before starting the next.
+1. **Characterization tests**: run many real inputs, save the outputs, including "wrong" cases the system relies on.
+2. Pull dependencies (time, DB, HTTP) out into parameters so you can test.
+3. Mechanical refactors with the IDE: extract method, rename.
+4. High risk: **run old and new side by side**, return the old result, log differences; switch over gradually with a feature flag.
 
-## 2. The refactor shifts totals by 1 unit on 338 of 20,000 orders?
+## 2. A test is off by 1 unit: now what?
 
-That's **a behavior change**, not a detail: **revert that step**.
-- **Usual causes**: rounding moved (per line vs on the total), or a `double` crept in.
-- **When and how to round is a business rule**: ask accounting/the owner and write it down as a tested spec.
-- **If it should change**: do it as a separate change, announced, with a plan to reconcile old orders.
+That's **a behaviour change**: **revert that step** and ask the owner.
+- Common causes: rounding moved (per line vs total), or a `double` sneaking in.
+- Rounding is a business rule; change it separately, with notice.
+- Don't edit the test to match the new output: that breaks exactly what locks the behaviour.
 
-## 3. Can tests block refactoring?
+## 3. When should you not refactor?
 
-Yes. Unit tests that **mock every collaborator** check **how things are called** (`verify(repo).save(...)`) rather than results, so they break whenever internal structure changes even though behavior doesn't. Prefer **behavioral tests through the public API**, with fakes/Testcontainers for the DB.
+- Stable code nobody touches.
+- A module about to be replaced.
+- Right before a big release.
+- No way to check the behaviour.
 
-## 4. When shouldn't you refactor?
-
-- The code is **stable and nobody changes it**.
-- The module is **about to be replaced**.
-- **Right before a big release**.
-- **There's no way to verify behavior**.
-
-Apply the **boy scout rule**: improve what you're touching, and don't start a separate overhaul without a business reason.
+Improve what you are already touching (boy scout rule); don't overhaul without a business reason.
 
 ## Follow-up questions
 
-- **Introducing clean code to a team with a legacy codebase?** Agree on a few rules; apply formatters/Sonar to new code only (a quality gate on "new code"); refactor hotspots.
-- **How do you measure success?** Incident/rollback counts and lead time, not "Sonar score".
-- **Which book to mention?** "Working Effectively with Legacy Code" (Feathers): legacy code is code without tests.
-- **Trap:** "Do one big refactor and be done." Big-bang rewrites are where projects die; go step by step, always deployable.
+- **Can tests block refactoring?** Yes: tests that mock everything and verify how calls are made break on structural changes even when behaviour is unchanged.
+- **How do you measure success?** Incidents, rollbacks and delivery time, not Sonar scores.
+- **Trap:** "Rewrite it all in one go." Big-bang rewrites are where projects die; go step by step, always deployable.

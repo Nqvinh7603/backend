@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Command** biến **một yêu cầu thành object** (`execute()`, đôi khi `undo()`), tách **người tạo lệnh** khỏi **người chạy lệnh**. Khi lệnh đã là object thì **xếp hàng, ghi log, retry, chạy sau, undo** được.
+**Command** biến **một yêu cầu thành object** (`execute()`), tách **người tạo lệnh** khỏi **người chạy lệnh**. Lệnh là object thì **xếp hàng, retry, chạy sau, undo** được.
 
 ```mermaid
 flowchart TD
@@ -32,20 +32,26 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Command = **yêu cầu đóng gói thành object**: ai tạo, ai chạy, chạy khi nào **tách nhau**.
-2. Trong Java: **`Runnable`/`Callable` gửi vào executor**, job queue, undo stack, **command message** qua broker/outbox.
-3. Khác Strategy: Command là **"làm việc gì"** (một hành động có dữ liệu), Strategy là **"làm theo cách nào"**.
+1. Ai tạo, ai chạy, chạy khi nào tách nhau.
+2. Gặp ở executor, job queue, command message.
+3. Queue bền thì lệnh phải là dữ liệu.
 
 ## 1. Command trong Java trông thế nào?
 
+Giống phiếu gọi món ở quán: khách ghi phiếu, phiếu xếp hàng, bếp nấu theo phiếu; khách không cần biết ai nấu.
+
 ```java
 Callable<Report> job = () -> reportService.build(month);   // lệnh = object
-Future<Report> f = executor.submit(job);                   // người chạy là executor
+Future<Report> f = executor.submit(job);                   // executor là người chạy
 ```
 
-`ExecutorService` là invoker: nó không biết lệnh làm gì, chỉ biết gọi `call()`. Thread pool chi tiết ở [ExecutorService và thread pool](/interview/concurrency/executorservice-thread-pool-basics/).
+## 2. Muốn queue bền, retry thì cần gì?
 
-## 2. Undo stack trông thế nào?
+- **Lệnh là dữ liệu**, không phải lambda: `{type: "SEND_EMAIL", orderId: 42}` lưu trong bảng job hoặc topic. Lambda trong bộ nhớ mất khi JVM chết.
+- Ghi lệnh cùng transaction nghiệp vụ bằng **outbox**: [Dual write và outbox](/interview/messaging-kafka/kafka-dual-write-outbox/).
+- Retry thì handler phải **idempotent** (chạy lại không gây hậu quả gấp đôi).
+
+## 3. Undo ở backend làm sao?
 
 ```java
 interface Command { void execute(); void undo(); }
@@ -54,18 +60,10 @@ void run(Command c) { c.execute(); history.push(c); }
 void undoLast()    { history.pop().undo(); }
 ```
 
-Ở backend hiếm có undo thật; thường là **lệnh bù** (refund cho charge), như các bước compensate của saga.
-
-## 3. Muốn queue bền, retry thì cần gì?
-
-- **Lệnh là dữ liệu**, không phải lambda: `{type: "SEND_EMAIL", orderId: 42}` lưu trong bảng job hoặc topic.
-- **Command message** (`ChargePayment`) gửi tới **một** người xử lý; khác event (`PaymentCharged`) báo cho nhiều bên.
-- Ghi lệnh cùng transaction nghiệp vụ bằng **outbox**: [Dual write và outbox](/interview/messaging-kafka/kafka-dual-write-outbox/).
-- Retry thì handler phải **idempotent**: chạy lại lệnh cũ không gây trừ tiền hai lần.
+Backend hiếm có undo thật; thường là **lệnh bù** (refund cho lần trừ tiền).
 
 ## Câu hỏi nối tiếp
 
-- **Command khác Strategy?** Cùng là "object chứa hành vi"; Strategy được gọi nhiều lần với dữ liệu khác nhau, Command mang sẵn dữ liệu, thường chạy một lần.
-- **Command trong CQRS?** Cùng tên, cùng tinh thần: một yêu cầu ghi có tên, đi qua một handler.
-- **Macro command?** Một command chứa danh sách command, chạy lần lượt; undo theo thứ tự ngược.
+- **Command khác Strategy?** Command là "làm việc gì", mang sẵn dữ liệu; Strategy là "làm theo cách nào".
+- **Command message khác event?** Command gửi tới một người xử lý; event báo cho nhiều bên.
 - **Bẫy:** "`@Async` là queue bền." Nó chỉ là executor trong bộ nhớ: restart là mất lệnh đang chờ.

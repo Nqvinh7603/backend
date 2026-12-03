@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **Adapter** converts the interface of something existing (usually a third-party SDK) into **the interface your code expects**; a **Facade** simplifies a subsystem, a **Decorator** keeps the interface and **adds behavior**. An **ACL** is an adapter at the **model level**.
+An **Adapter** turns the interface of something existing (often an outside SDK) into the **interface your code needs**. A **Facade** simplifies a group of classes; a **Decorator** keeps the interface and **adds behaviour**.
 
 ```mermaid
 flowchart TD
@@ -32,56 +32,44 @@ flowchart TD
 
 **3 points to say:**
 
-1. Adapter **changes the interface**; Facade **simplifies**; Decorator **same interface, extra behavior** (retry, logging, caching).
-2. An **ACL** translates the outside system's concepts too; **vendor types never leak** past the adapter, and exceptions map to domain errors.
-3. A payment **timeout = UNKNOWN**, not a failure; timeouts and circuit breakers live in a **decorator** around the adapter.
+1. Adapter changes the interface, Decorator adds behaviour.
+2. Vendor types never leak out of the adapter.
+3. A payment timeout is UNKNOWN, not a failure.
 
 ## 1. How do the four differ?
 
+An adapter is like a **travel plug adapter**: the plug stays the same, it just fits the socket.
+
 | Pattern | Interface in/out | Purpose |
 |---|---|---|
-| Adapter | different | make things compatible |
-| Facade | new, simpler | hide the complexity of many classes |
-| Decorator | the same | add behavior, stackable |
-| ACL | translates the model | protect a bounded context |
+| Adapter | different | make it compatible |
+| Facade | new, simpler | hide many complex classes |
+| Decorator | the same | add retry, logging, caching |
+| ACL (anti-corruption layer) | translates the model | keep outside concepts out |
 
 ## 2. How do you wrap a vendor SDK?
 
 ```java
-public interface PaymentGateway {                 // your domain's language
-    ChargeResult charge(OrderId id, Money amount, IdempotencyKey key);
-}
-class StripeGatewayAdapter implements PaymentGateway {
-    public ChargeResult charge(OrderId id, Money amount, IdempotencyKey key) {
-        try {
-            var pi = stripe.paymentIntents().create(toParams(id, amount), opts(key));
-            return ChargeResult.approved(pi.getId());
-        } catch (CardException e) { return ChargeResult.declined(e.getDeclineCode()); }
-          catch (ApiConnectionException e) { return ChargeResult.unknown(id); }
+class StripeGatewayAdapter implements PaymentGateway {   // your own interface
+    public ChargeResult charge(OrderId id, Money amount) {
+        try { return ChargeResult.approved(stripe.create(toParams(id, amount)).getId()); }
+        catch (CardException e) { return ChargeResult.declined(e.getDeclineCode()); }
+        catch (ApiConnectionException e) { return ChargeResult.unknown(id); }
     }
 }
 ```
 
-- **Vendor types** never leave the adapter.
-- **Switching vendors or upgrading the SDK**: one place to change.
-- **Testing the domain** with a fake.
+Switching vendor or upgrading the SDK changes only this class.
 
 ## 3. What does the adapter return on a timeout?
 
-**Not "failed"**: the money may already have been taken.
-- Return **UNKNOWN/PENDING** and record it for reconciliation (query the transaction status, wait for the webhook/IPN).
-- **Retry with the same idempotency key**.
-- Distinguish three cases: **business errors** (card declined), **transient errors** (5xx, retryable), **unknown outcome**.
-
-## 4. What is a learning test?
-
-Before writing the adapter, write a few tests that **call the SDK directly** (sandbox) to learn how it really behaves. When you upgrade the SDK, rerun them to catch behavior changes.
+Not "failed": the money may already be taken.
+- Return **UNKNOWN**, then reconcile: query the transaction status or wait for the webhook.
+- Retry with the **same idempotency key** (a key that prevents doing it twice).
+- Put timeouts and the circuit breaker in a **decorator** around the adapter.
 
 ## Follow-up questions
 
-- **JDK and Spring examples?** `Arrays.asList` (adapter), `InputStreamReader` (byte-to-char adapter), `BufferedInputStream` (decorator); Spring MVC's `HandlerAdapter` lets `DispatcherServlet` call every kind of controller the same way.
-- **Does an adapter violate Open/Closed?** No. A new vendor = a new adapter, business code unchanged. If the vendor changes its API you must edit the adapter, but the change **stops at one class** instead of spreading through the system; that's exactly what OCP is after.
-- **Object adapter or class adapter?** Almost always an object adapter (hold the SDK as a field, composition); a class adapter (`extends` the vendor class) leaks vendor methods and uses up the single inheritance slot.
-- **How does it relate to hexagonal architecture?** Every outbound adapter implements a port.
-- **Where do timeouts/circuit breakers go?** In a decorator around the adapter.
-- **Trap:** "A timeout means the transaction failed." For payments, a timeout is an unknown outcome.
+- **Examples in the JDK?** `InputStreamReader` is an adapter (bytes to chars), `BufferedInputStream` a decorator.
+- **Object adapter or class adapter?** Almost always an object adapter: hold the SDK as a field instead of `extends`.
+- **Trap:** "A timeout means the payment failed." For payments a timeout means the result is unknown.

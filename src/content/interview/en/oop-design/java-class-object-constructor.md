@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **class** is a **blueprint** (fields + methods); an **object** is **one concrete instance** on the heap with its own state. A **constructor** runs **when you create an object with `new`**: same name as the class, no return type, not inherited.
+A **class** is a **blueprint**; an **object** is **one concrete instance** on the heap with its own state. A **constructor** runs on `new`: same name as the class, no return type, not inherited.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Class = blueprint**; **object = an instance** on the heap, each with its own state.
-2. Constructor: **same name as the class, no return type, not inherited**; chain with `this(...)`, call the parent with `super(...)`.
-3. With no constructor declared, the compiler adds a **default constructor**; declare one with parameters and **it is gone**.
+1. One class creates many objects.
+2. A constructor has no return type.
+3. Declaring a constructor with parameters removes the default one.
 
-## 1. How does a constructor differ from a regular method?
+## 1. How do the three differ?
+
+Like a house plan (class), the houses built from it (objects), and the crew that builds each house (constructor). Each house gets its own paint: each object has its own state.
 
 | Criterion | Constructor | Method |
 |---|---|---|
-| Name | the class name | anything |
-| Return type | none (not even `void`) | required |
-| Inherited / overridden | No | Yes |
-| Called via | `new`, `this(...)`, `super(...)` | an object/class reference |
+| Name | same as the class | anything |
+| Return type | none, not even `void` | required |
+| Inherited | no | yes |
 
 ## 2. When does the default constructor disappear?
 
-It only exists when the class has **no constructors at all**. Add `User(String name)` and **`User()` is gone**; frameworks needing a no-arg constructor (JPA, Jackson) will fail.
+The compiler adds `User()` only when the class has **no constructor at all**. Add `User(String name)` and `new User()` no longer compiles; JPA and Jackson, which need a no-arg constructor, break.
 
 ## 3. How do `this(...)` and `super(...)` work?
 
 ```java
 class User {
-    private final String name;
-    private final int age;
-    User(String name) { this(name, 0); }      // delegates to another constructor
-    User(String name, int age) {              // implicitly calls super()
-        this.name = name; this.age = age;
-    }
+    private final String name; private final int age;
+    User(String name) { this(name, 0); }                  // calls another constructor
+    User(String name, int age) { this.name = name; this.age = age; }   // implicit super()
 }
 ```
 
-- Each constructor calls **exactly one** of `this(...)` **or** `super(...)`; if you write neither, the compiler inserts `super()`.
-- **Up to Java 24**: that call had to be the first statement.
-- **Since Java 25** ([JEP 513](https://openjdk.org/jeps/513)): statements that don't use `this` (e.g. argument checks) may come **before** it.
-- You still **can't call both** in one constructor.
-
-## 4. Are there ways to create objects besides `new`?
-
-- Reflection (`Constructor.newInstance`).
-- `clone()`, deserialization.
-- Static factories (`List.of`).
-- The Spring container creating beans.
-
-Every class inherits from `Object`: `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
+Each constructor calls **one** of the two; if you write neither, the compiler inserts `super()`. Since Java 25 you may put argument checks before that call.
 
 ## Follow-up questions
 
 - **Can a constructor be `private`?** Yes: singletons, static factories, utility classes.
-- **Why use `this(...)`?** To funnel initialization into one main constructor and avoid repetition.
-- **Do objects always go through a constructor?** No: deserialization and `clone()` create objects **without the constructor**, so invariants checked there can be bypassed.
-- **Trap:** "A constructor is a method returning `void`." It isn't a method and has no return type.
+- **Does every object go through a constructor?** No: `clone()` and deserialization skip it.
+- **Trap:** "A constructor is a method returning `void`." It is not a method and has no return type.

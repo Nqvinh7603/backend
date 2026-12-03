@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring là **bộ sưu tập pattern đang chạy**: Singleton (bean), Factory (`BeanFactory`), Proxy (AOP, `@Transactional`), Template Method (`JdbcTemplate`), Observer (event)… Nhưng pattern là **từ vựng để gọi tên giải pháp**, không phải mục tiêu: dùng khi **vấn đề đã xuất hiện**, không phải "để sau này".
+Spring dùng đầy pattern: Singleton (bean), Factory (`BeanFactory`), Proxy (`@Transactional`), Template Method (`JdbcTemplate`), Observer (event). Pattern là **từ vựng để gọi tên giải pháp**, dùng khi **vấn đề đã có**.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Kể được pattern **gắn với class Spring/JDK cụ thể**: Proxy ↔ `@Transactional`, Template ↔ `JdbcTemplate`, Decorator ↔ `BufferedInputStream`.
-2. Dấu hiệu over-engineering: **interface một implementation mãi mãi**, **factory của factory**, **pattern trước use case thứ hai**.
-3. **Rule of three**: lặp lần ba mới trừu tượng hoá; đơn giản bây giờ, refactor khi cần nhờ có test.
+1. Gắn pattern với class Spring cụ thể.
+2. Không tạo abstraction trước use case thứ hai.
+3. Lặp lần ba mới tách.
 
 ## 1. Spring và JDK dùng pattern nào?
 
 | Pattern | Ở đâu |
 |---|---|
-| Singleton | bean scope mặc định (một instance mỗi container, không phải `static`) |
-| Factory | `BeanFactory`, `FactoryBean<T>`; JDK `List.of`, `Calendar.getInstance` |
-| Proxy | AOP: `@Transactional`, `@Cacheable`, `@Async` (JDK dynamic proxy / CGLIB) |
-| Template Method | `JdbcTemplate`, `RestTemplate`, `AbstractController`, `HttpServlet.service` |
+| Proxy | `@Transactional`, `@Cacheable`, `@Async` |
+| Template Method | `JdbcTemplate`, `HttpServlet.service` |
 | Observer | `ApplicationEventPublisher` + `@EventListener` |
-| Strategy | inject `List`/`Map` bean, `Comparator`, `HandlerMethodArgumentResolver` |
-| Adapter | `HandlerAdapter`: `DispatcherServlet` gọi mọi kiểu handler qua một interface |
-| Chain | Servlet filter, `SecurityFilterChain`, `HandlerInterceptor` |
-| Builder | `UriComponentsBuilder`, `RestClient.builder()`, Lombok `@Builder`, `HttpRequest.newBuilder()` |
-| Decorator | `new BufferedInputStream(new FileInputStream(f))`, `Collections.unmodifiableList` |
-
-Proxy và Decorator khác nhau ở ý đồ, xem [Proxy và Decorator](/interview/oop-design/proxy-vs-decorator-pattern/).
+| Chain | Servlet filter, `SecurityFilterChain` |
+| Decorator | `new BufferedInputStream(new FileInputStream(f))` |
+| Builder | `RestClient.builder()`, `UriComponentsBuilder` |
 
 ## 2. Dấu hiệu over-engineering là gì?
 
-- **Interface có đúng một implementation, không có lý do thứ hai**: Spring proxy được class (CGLIB), Mockito mock được class.
-- **Factory của factory**, `XxxManager`/`XxxProvider` chỉ chuyển tiếp lời gọi.
-- **Pattern có trước vấn đề**: Strategy cho một thuật toán duy nhất, Observer cho một listener.
-- Mở một tính năng phải nhảy qua 5 file mới tới logic thật.
+Giống mua cả bộ dụng cụ 100 món chỉ để vặn một con vít.
+- Interface chỉ có **một implementation mãi mãi**.
+- **Factory của factory**, `XxxManager` chỉ chuyển tiếp lời gọi.
+- Mở một tính năng phải nhảy qua 5 file mới thấy logic thật.
 
-Ngoại lệ hợp lý: interface ở **ranh giới** (port tới hệ thống ngoài, module khác) vì đổi nó sau rất đắt.
+Ngoại lệ: interface ở **ranh giới** (cửa ra hệ ngoài) vì đổi sau rất đắt.
 
-## 3. Rule of three nghĩa là gì?
+## 3. Nói gì khi phỏng vấn?
 
-- Lần một: viết thẳng. Lần hai: chấp nhận lặp, ghi chú. Lần ba: **giờ mới thấy rõ phần chung**, tách abstraction.
-- Abstraction sai đắt hơn code lặp: mọi use case mới phải uốn theo nó.
-- Điều kiện để dám trì hoãn: **có test**, refactor sau là rẻ.
+> "Phí vận chuyển có ba hãng, `if/else` ngày càng dài, tôi tách Strategy. Service chỉ có một cách làm thì tôi viết class cụ thể, tách interface khi có use case thứ hai."
 
-## 4. Nói gì khi phỏng vấn?
-
-> "Tôi dùng pattern như từ vựng. Ví dụ phí vận chuyển có ba hãng với `if/else` ngày càng dài, tôi tách Strategy với registry; còn service chỉ có một cách làm thì tôi viết class cụ thể, tách interface khi có use case thứ hai."
-
-Luôn kể **vấn đề trước, pattern sau**, kèm cái giá phải trả.
+Kể **vấn đề trước, pattern sau**; abstraction sai đắt hơn code lặp.
 
 ## Câu hỏi nối tiếp
 
-- **Singleton của Spring khác GoF?** Một instance **mỗi container**, không chặn `new`; chi tiết ở [Singleton thread-safe và singleton của Spring](/interview/oop-design/singleton-pattern-java-spring/).
-- **`RestTemplate` còn dùng không?** Đang ở chế độ bảo trì; code mới dùng `RestClient` (đồng bộ) hoặc `WebClient`.
-- **Pattern nào JDK dùng nhiều nhất?** Iterator (mọi collection), Decorator (IO), Factory method tĩnh.
-- **Bẫy:** "Biết nhiều pattern = thiết kế tốt." Người phỏng vấn senior chấm phần **khi nào không dùng**.
+- **Singleton của Spring khác GoF?** Một instance mỗi container, không chặn `new`; xem [Singleton thread-safe và singleton của Spring](/interview/oop-design/singleton-pattern-java-spring/).
+- **`RestTemplate` còn dùng không?** Đang bảo trì; code mới dùng `RestClient`.
+- **Bẫy:** "Biết nhiều pattern là thiết kế tốt." Người phỏng vấn chấm phần **khi nào không dùng**.

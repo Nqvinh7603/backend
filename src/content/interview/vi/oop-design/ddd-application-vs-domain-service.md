@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Application service điều phối một use case** (load, gọi domain, lưu, transaction), mỏng và không chứa quy tắc. **Domain service chứa quy tắc nghiệp vụ** không thuộc về entity nào, không biết transaction hay HTTP.
+**Application service điều phối một use case** (load, gọi domain, lưu, transaction), mỏng, không chứa quy tắc. **Domain service chứa quy tắc nghiệp vụ** không thuộc riêng entity nào.
 
 ```mermaid
 flowchart TD
@@ -32,58 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Application service: **điều phối, mỏng**, biết transaction, phân quyền, phát event.
-2. Domain service: quy tắc **liên nhiều aggregate** (phí chuyển tiền giữa hai tài khoản); logic vào **entity/value object trước tiên**.
-3. **Repository interface ở domain**, cạnh aggregate nó lưu; implementation ở **infrastructure**.
+1. Application service điều phối, không có quy tắc.
+2. Quy tắc liên nhiều aggregate vào domain service.
+3. Repository interface đặt ở domain.
 
 ## 1. Hai loại service trông thế nào?
 
-```java
-// domain: quy tắc thuần, không annotation framework
-public class TransferPolicy {
-    public Money feeFor(Account from, Account to, Money amount) {
-        return from.bank().equals(to.bank()) ? Money.zero(amount.currency()) : amount.percent(0.1);
-    }
-}
+Giống nhà hàng: **quản lý** (application service) nhận order, gọi bếp, thu tiền; **đầu bếp** (domain service) biết công thức.
 
-// application: điều phối
-@Service
-class TransferMoneyService {
-    @Transactional
-    public void transfer(TransferCmd cmd) {
-        var from = accounts.findById(cmd.from()).orElseThrow();
-        var to   = accounts.findById(cmd.to()).orElseThrow();
-        var fee  = policy.feeFor(from, to, cmd.amount());
-        from.withdraw(cmd.amount().plus(fee));
-        to.deposit(cmd.amount());
-        events.publish(new MoneyTransferred(cmd.from(), cmd.to(), cmd.amount()));
-    }
+```java
+public Money feeFor(Account from, Account to, Money amount) {      // domain: quy tắc thuần
+    return from.bank().equals(to.bank()) ? Money.zero(amount.currency()) : amount.percent(0.1);
+}
+@Transactional public void transfer(TransferCmd c) {                 // application: điều phối
+    var from = accounts.get(c.from()); var to = accounts.get(c.to());
+    from.withdraw(c.amount().plus(policy.feeFor(from, to, c.amount()))); to.deposit(c.amount());
 }
 ```
 
-## 2. Khác nhau ở đâu?
+## 2. Dấu hiệu đặt sai chỗ?
 
-| Tiêu chí | Application service | Domain service |
-|---|---|---|
-| Chứa | luồng use case | quy tắc nghiệp vụ |
-| Biết transaction, security | Có | Không |
-| Phụ thuộc | repository, port, domain | chỉ domain |
-| Test | integration/fake | unit test thuần |
+- **Application service đầy `if` nghiệp vụ**: entity chỉ còn getter/setter (anemic model).
+- **Domain service gọi repository hay HTTP**: lẫn hạ tầng vào domain.
+- Ưu tiên đặt logic vào **entity, value object trước**; domain service khi không có chỗ tự nhiên.
 
-## 3. Dấu hiệu đặt sai chỗ?
+## 3. Vì sao repository interface ở domain?
 
-- **Application service đầy `if` nghiệp vụ**: anemic domain model (entity chỉ có getter/setter).
-- **Domain service gọi repository/HTTP**: lẫn hạ tầng vào domain.
-- Ưu tiên đặt logic vào **entity/value object trước**; domain service khi không có chỗ tự nhiên.
-
-## 4. Vì sao repository interface ở domain?
-
-- Domain nói "tôi cần lưu và tìm `Order`" **bằng ngôn ngữ của nó**; infrastructure (JPA, JDBC) hiện thực.
-- **Chiều phụ thuộc hướng vào domain** (DIP): đổi persistence không chạm domain, test dùng fake in-memory.
-- **Mỗi aggregate root một repository**; không có repository cho entity con.
+- Domain nói "tôi cần lưu, tìm `Order`" bằng ngôn ngữ của nó; tầng hạ tầng (JPA) hiện thực.
+- Đổi cách lưu không chạm domain; test dùng bản giả trong bộ nhớ.
+- **Mỗi aggregate root một repository**, entity con thì không.
 
 ## Câu hỏi nối tiếp
 
-- **Repository trả DTO cho màn hình được không?** Nên trả aggregate hoàn chỉnh; query đọc phức tạp đi đường riêng (CQRS nhẹ).
-- **Anemic domain model có lúc nào chấp nhận được?** Với CRUD đơn giản, transaction script là đủ.
-- **Bẫy:** "Mọi logic để ở `@Service` là đúng DDD." Đó là transaction script; DDD đặt hành vi vào domain model.
+- **Repository trả DTO cho màn hình được không?** Nên trả aggregate; truy vấn đọc phức tạp đi đường riêng.
+- **CRUD đơn giản có cần tách vậy không?** Không, viết thẳng trong service là đủ.
+- **Bẫy:** "Mọi logic để ở `@Service` là đúng DDD." DDD đặt hành vi vào domain model.

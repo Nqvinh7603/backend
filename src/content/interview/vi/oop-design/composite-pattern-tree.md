@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Composite** cho phép đối xử **một phần tử lẻ và một nhóm phần tử như nhau**: cả hai cài **cùng interface**, nhóm thì gọi lại từng con. Hợp với mọi thứ có dạng **cây**: menu/danh mục, nhóm quyền, luật giá, file/thư mục.
+**Composite** cho phép đối xử **một phần tử lẻ và một nhóm như nhau**: cả hai cài **cùng interface**, nhóm thì gọi lại từng con. Hợp với mọi thứ dạng **cây**.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Một interface chung (`Component`), hai loại cài: **Leaf** (lá) và **Composite** (giữ danh sách con, gọi đệ quy).
-2. Người gọi **không cần `instanceof`**: `root.price()` hay `group.permissions()` chạy đúng cho cả lá lẫn nhóm.
-3. Bẫy: **method quản lý con trên lá**, **đệ quy quá sâu** (tràn stack), **vòng lặp** (con chứa lại cha).
+1. Lá và nhóm cài cùng một interface.
+2. Người gọi không cần `instanceof`.
+3. Coi chừng cây quá sâu và vòng lặp.
 
 ## 1. Code trông thế nào?
 
-```java
-sealed interface PriceRule permits Discount, RuleGroup {
-    Money apply(Money price);
-}
-record Discount(int percent) implements PriceRule {          // Leaf
-    public Money apply(Money p) { return p.minusPercent(percent); }
-}
-record RuleGroup(List<PriceRule> rules) implements PriceRule { // Composite
-    public Money apply(Money p) {
-        for (var r : rules) p = r.apply(p);                  // gọi từng con
-        return p;
-    }
-}
-```
+Giống thùng hàng: hỏi giá một thùng thì thùng cộng giá từng món, món lại có thể là thùng nhỏ hơn.
 
-`new RuleGroup(List.of(new Discount(10), vipRules)).apply(price)`: nhóm lồng nhóm bao nhiêu tầng cũng được.
+```java
+sealed interface PriceRule permits Discount, RuleGroup { Money apply(Money p); }
+record Discount(int pct) implements PriceRule {                 // lá
+    public Money apply(Money p) { return p.minusPercent(pct); } }
+record RuleGroup(List<PriceRule> rules) implements PriceRule {  // nhóm
+    public Money apply(Money p) { for (var r : rules) p = r.apply(p); return p; } }
+```
 
 ## 2. Gặp ở đâu trong backend?
 
-- **Danh mục / menu**: đếm sản phẩm, render cây.
-- **Nhóm quyền**: quyền của nhóm = quyền riêng + quyền của các nhóm con.
+- **Danh mục, menu**: đếm sản phẩm, vẽ cây.
+- **Nhóm quyền**: quyền của nhóm = quyền riêng + quyền các nhóm con.
 - **Luật giá, luật validate**: ghép luật nhỏ thành luật lớn.
-- **Spring**: `CompositeCacheManager`, `CompositePropertySource` gom nhiều nguồn thành một.
-- **JDK**: Swing `Container` chứa các `Component`.
+- **Spring**: `CompositeCacheManager` gom nhiều cache manager thành một.
 
-## 3. Đặt `add()`/`remove()` ở đâu?
+## 3. Bẫy đệ quy là gì?
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Trong interface chung | người gọi coi mọi node như nhau | lá phải ném `UnsupportedOperationException` |
-| Chỉ ở Composite | lá không có method vô nghĩa, lỗi bắt lúc biên dịch | phải biết node là nhóm mới thêm con được |
-
-Ở code nghiệp vụ, chọn cách thứ hai: an toàn hơn và rõ hơn.
-
-## 4. Đệ quy sâu và vòng lặp xử lý sao?
-
-- **Quá sâu**: cây do người dùng tạo (thư mục, comment lồng nhau) có thể sâu hàng chục nghìn tầng → `StackOverflowError`. Giới hạn độ sâu hoặc duyệt bằng vòng lặp với `Deque` làm stack.
-- **Vòng lặp**: `A` chứa `B`, `B` chứa `A` → đệ quy vô hạn. Kiểm khi thêm con (con không được là tổ tiên) hoặc giữ tập `visited` khi duyệt.
+- **Vòng lặp**: nhóm `ADMIN` chứa `EDITOR`, `EDITOR` lại chứa `ADMIN` → đệ quy vô hạn, `StackOverflowError`. Chặn khi thêm con, hoặc giữ tập `visited` khi duyệt.
+- **Quá sâu**: cây do người dùng tạo có thể rất sâu; giới hạn độ sâu hoặc duyệt bằng vòng lặp với `Deque`.
 
 ## Câu hỏi nối tiếp
 
-- **Cây nằm trong DB thì sao?** Đừng đệ quy gọi lazy load từng tầng (N+1); tải cả cây một lần bằng `WITH RECURSIVE` hoặc cột `path`, rồi dựng cây trong bộ nhớ.
-- **Composite khác Decorator?** Cùng kiểu bọc; Decorator bọc **một** object để thêm hành vi, Composite giữ **nhiều** con để gộp kết quả.
-- **Bẫy:** "Composite là để tái dùng code bằng kế thừa." Nó là **composition**: nhóm giữ tham chiếu tới con, không kế thừa từ con.
+- **Cây nằm trong DB thì sao?** Đừng lazy load từng tầng (N+1); tải cả cây một lần bằng `WITH RECURSIVE` rồi dựng trong bộ nhớ.
+- **`add()` đặt ở đâu?** Chỉ ở nhóm, để lá không có method vô nghĩa.
+- **Bẫy:** "Composite là dùng lại code bằng kế thừa." Nó là composition: nhóm giữ tham chiếu tới con.

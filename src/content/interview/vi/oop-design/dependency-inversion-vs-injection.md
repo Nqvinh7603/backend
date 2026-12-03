@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**DIP là nguyên tắc**: cả nghiệp vụ lẫn hạ tầng **phụ thuộc vào abstraction**, và abstraction **thuộc về phía nghiệp vụ**. **DI là kỹ thuật**: object **nhận dependency từ bên ngoài** (constructor) thay vì tự `new`.
+**DIP là nguyên tắc**: code **phụ thuộc interface do phía nghiệp vụ sở hữu**. **DI là kỹ thuật**: object **nhận dependency từ ngoài** thay vì tự `new`.
 
 ```mermaid
 flowchart TD
@@ -31,52 +31,43 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **DIP = nguyên tắc**, **DI = kỹ thuật**, **IoC container = công cụ**; DI giúp hiện thực DIP nhưng không đồng nghĩa.
-2. "Đảo" ở chỗ **interface thuộc về phía nghiệp vụ**; tiêm thẳng `MySqlOrderDao` là **DI mà không có DIP**.
-3. **Constructor injection**, field `final`; interface cho **port** và chỗ có nhiều implementation, không cần cho mọi bean.
+1. DIP là nguyên tắc, DI là kỹ thuật.
+2. Tiêm lớp cụ thể là có DI mà không có DIP.
+3. Không cần interface cho mọi bean.
 
-## 1. DIP trông thế nào trong code?
+## 1. "Đảo" ở chỗ nào?
+
+Giống ổ cắm điện: nhà quy định chuẩn ổ cắm, nhà sản xuất thiết bị làm phích theo chuẩn đó, chứ nhà không đi đổi ổ theo từng thiết bị.
 
 ```java
-// domain/application sở hữu interface
-public interface OrderRepository { Optional<Order> findById(OrderId id); void save(Order o); }
-
-@Service
+public interface OrderRepository { void save(Order o); }          // ở domain
 class PlaceOrderService {
-    private final OrderRepository orders;                                  // phụ thuộc abstraction
+    private final OrderRepository orders;                          // phụ thuộc interface
     PlaceOrderService(OrderRepository orders) { this.orders = orders; }   // DI
 }
-
-// infrastructure implement, phụ thuộc ngược vào domain
-@Repository
-class JpaOrderRepository implements OrderRepository { ... }
+class JpaOrderRepository implements OrderRepository { ... }       // hạ tầng theo domain
 ```
 
-## 2. Điểm "đảo" nằm ở đâu?
+Nếu `OrderRepository` nằm cạnh code JPA thì nghiệp vụ vẫn phụ thuộc hạ tầng.
 
-Ở **vị trí của interface**:
-- `OrderRepository` nằm trong package persistence cạnh JPA: nghiệp vụ **vẫn phụ thuộc** tầng hạ tầng.
-- Đặt ở domain: **infrastructure mới phụ thuộc vào domain**.
-
-## 3. DIP, DI, IoC container khác nhau thế nào?
+## 2. DIP, DI, IoC container khác nhau thế nào?
 
 | Khái niệm | Là gì | Ví dụ |
 |---|---|---|
-| DIP | nguyên tắc: ai sở hữu abstraction | interface ở domain |
+| DIP | nguyên tắc: ai sở hữu interface | interface ở domain |
 | DI | kỹ thuật: nhận dependency từ ngoài | constructor injection |
 | IoC container | công cụ tự làm DI | Spring |
 
-**Constructor injection** hơn field injection: dependency rõ ràng, field `final`, test không cần Spring.
+Dùng **constructor injection**, field `final`: dependency rõ, test không cần Spring.
 
-## 4. Có cần interface cho mọi bean không?
+## 3. Có cần interface cho mọi bean không?
 
-Không. Lý do lịch sử: JDK dynamic proxy cho `@Transactional` cần interface, và mock dễ. Nay Spring Boot mặc định **CGLIB proxy**, Mockito mock được class thường.
-
-- **Nên có interface**: port ra hệ thống ngoài (DB, payment, mail), nhiều implementation thật (strategy), ranh giới module/thư viện.
-- **Không cần**: service nội bộ một implementation, không lý do thay thế; `OrderService` + `OrderServiceImpl` một-một chỉ thêm file và nhiễu điều hướng.
+Không. Spring Boot mặc định dùng **CGLIB proxy** cho class thường, Mockito mock được class.
+- **Nên có**: cửa ra hệ thống ngoài (DB, thanh toán, mail), nhiều implementation thật.
+- **Không cần**: `OrderService` + `OrderServiceImpl` một-một chỉ thêm file.
 
 ## Câu hỏi nối tiếp
 
-- **DIP liên quan gì tới hexagonal/clean architecture?** Là nền của chúng: "dependency rule" hướng vào trong.
-- **Vì sao Spring từng khuyên "code to an interface"?** JDK proxy cần interface; nay CGLIB thay thế được.
-- **Bẫy:** "Dùng `@Autowired` là đã áp dụng DIP." Chỉ là DI; DIP phụ thuộc vào ai sở hữu abstraction.
+- **DIP liên quan gì hexagonal architecture?** Là nền của nó: phụ thuộc luôn hướng vào domain.
+- **Vì sao trước kia ai cũng tạo interface?** JDK proxy cần interface; nay CGLIB thay thế được.
+- **Bẫy:** "Dùng `@Autowired` là đã áp dụng DIP." Đó chỉ là DI; DIP phụ thuộc vào ai sở hữu interface.

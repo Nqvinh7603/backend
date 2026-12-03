@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Clean code** is code **others can read and change safely, fast**. Code is read far more than written, so the core habits are **intention-revealing names**, **functions that do one thing**, **guard clauses** and **comments that say why**.
+**Clean code** is code **others can read and change safely and quickly**. The core: **names that show intent**, **functions that do one thing**, **early returns** instead of nested `if`s, **comments that say why**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. Clean code = **easy to read and change safely, fast**; maintenance is the main cost.
-2. **Business names** with units (`timeoutMs`), booleans read as questions; **guard clauses** keep the happy path flat.
-3. A function is a **command or a query**, not both; **comments explain why**, not what the code already says.
+1. Business names, with units.
+2. A function is a command or a query.
+3. Comments explain why, not repeat the code.
 
 ## 1. How do you name things?
 
-- **By business meaning**: `overdueInvoices`, not `list2`; units in the name: `timeoutMs`, `amountVnd`.
-- **Booleans read as questions**: `isActive`, `hasPermission`, `canRefund`; avoid negatives (`isNotDisabled`) and vague names (`flag`, `status`).
-- **Methods are verbs** (`calculateTax`), **classes are concrete nouns** (avoid `Manager`, `Helper`).
+A good name is like the label on a moving box: read it and you know what's inside without opening it.
+- `overdueInvoices` instead of `list2`; include units: `timeoutMs`, `amountVnd`.
+- Booleans read as questions: `isActive`, `canRefund`; avoid `flag`, `isNotDisabled`.
+- Methods are verbs (`calculateTax`), classes concrete nouns (avoid `Manager`, `Helper`).
 
 ## 2. What is a guard clause?
 
-Check special cases **at the top of the function** and exit early, so the main flow isn't nested.
+Check special cases **at the top** and return early, so the main flow is not nested.
 
 ```java
 Money refund(Order o) {
-    if (o == null) throw new IllegalArgumentException("order is null");
     if (!o.isPaid()) return Money.ZERO;
     if (o.isRefunded()) throw new AlreadyRefundedException(o.id());
-    return o.total().minus(o.fee());     // the happy path isn't nested
+    return o.total().minus(o.fee());   // flat main flow
 }
 ```
 
-## 3. What is Command Query Separation?
+## 3. What are commands and queries?
 
-A method **either changes state** (a command, returning `void`) **or answers a question** (a query, no side effects), **not both**.
-
-Acceptable exceptions where splitting would cause races: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, or a `save()` returning the saved entity.
-
-## 4. When do you write comments?
-
-| Do | Don't |
-|---|---|
-| Non-obvious reasons ("bank X requires rounding down") | Restate the code |
-| Warnings about consequences, links to tickets/RFCs | Commented-out code (git keeps it) |
-| Javadoc for public APIs, `TODO`s with a ticket | Outdated comments (worse than none) |
-
-Before commenting, try **renaming or extracting a function** so the code speaks for itself.
+A function **either changes data** (command) **or answers a question** (query), not both.
+- `boolean saveAndCheckValid(u)` mixes the two: split into `validate(u)` and `save(u)`.
+- Fair exceptions: `Queue.poll()`, `incrementAndGet()`, because splitting them causes races between threads.
 
 ## Follow-up questions
 
-- **What's the business value?** Faster onboarding, fewer bugs when changing code, better estimates.
-- **What about the mechanical parts?** Automate them: formatters (Spotless), linters (Checkstyle, SonarQube), so reviews focus on design.
-- **Is there a trade-off with deadlines?** Yes; leave deliberate debt and record it.
-- **Trap:** "The shorter the function, the better." Over-splitting forces you through many shallow functions; aim for **deep** functions with simple interfaces.
+- **When do you write a comment?** When the reason is not obvious ("the bank requires rounding down"); first try renaming or extracting.
+- **What about the mechanical part?** Leave it to formatters and linters (Spotless, Checkstyle); reviews focus on design.
+- **Trap:** "The shorter the function the better." Over-splitting forces readers to jump through many shallow functions.

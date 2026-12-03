@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Factory Method**: lớp con override một method tạo để quyết định **một sản phẩm** (dựa trên kế thừa). **Abstract Factory**: một object tạo **cả một họ sản phẩm đi cùng nhau** (dựa trên composition). Trong Spring hay gặp nhất là **simple factory chọn implementation theo key**.
+**Factory Method**: lớp con quyết định tạo **một sản phẩm**. **Abstract Factory**: tạo **cả một họ sản phẩm đi cùng nhau**. Spring hay gặp **factory chọn theo key**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Factory Method**: một sản phẩm, **lớp con quyết định** tạo gì.
-2. **Abstract Factory**: **một họ sản phẩm** đi cùng nhau (button + checkbox cùng theme, connection + statement cùng một DB).
-3. Factory theo key: **fail fast**, không `default` im lặng; Spring dựng map từ `List<Impl>`, **validate lúc startup**.
+1. Factory Method: lớp con quyết định tạo gì.
+2. Abstract Factory: một họ sản phẩm khớp nhau.
+3. Key sai thì ném lỗi ngay.
 
 ## 1. Hai pattern trông thế nào?
 
-```java
-// Factory Method
-abstract class NotificationJob {
-    abstract Sender createSender();              // lớp con quyết định
-    void run(Message m) { createSender().send(m); }
-}
-
-// Abstract Factory: một họ sản phẩm nhất quán
-interface CloudStorageFactory { BlobClient blob(); QueueClient queue(); }
-class AwsFactory implements CloudStorageFactory { ... }   // S3 + SQS
-class GcpFactory implements CloudStorageFactory { ... }   // GCS + Pub/Sub
-```
-
-## 2. Bốn loại "factory" khác nhau ra sao?
-
-| Loại | Là gì | Ví dụ |
-|---|---|---|
-| Static factory method | method static thay constructor | `List.of`, `Calendar.getInstance()` |
-| Simple factory | một chỗ chọn implementation theo key | `PaymentGatewayFactory.of(type)` |
-| Factory Method (GoF) | lớp con override method tạo | `NotificationJob.createSender()` |
-| Abstract Factory (GoF) | tạo cả một họ object tương thích | `DocumentBuilderFactory`, `CloudStorageFactory` |
-
-## 3. Review factory dùng `switch` có `default` thế nào?
+Giống mua nội thất: Factory Method là thợ tự chọn kiểu ghế; Abstract Factory là mua **cả bộ** bàn ghế tủ cùng một phong cách.
 
 ```java
-PaymentGateway of(String type) {
-    switch (type) {
-        case "VNPAY": return vnpay;
-        case "MOMO":  return momo;
-        default:      return vnpay;   // nguy hiểm
-    }
-}
+abstract class NotificationJob { abstract Sender createSender(); }   // Factory Method
+interface CloudFactory { BlobClient blob(); QueueClient queue(); }  // Abstract Factory
+class AwsFactory implements CloudFactory { ... }                    // S3 + SQS đi cùng nhau
 ```
 
-- **`default` trả gateway mặc định**: lỗi dữ liệu (typo `"MOMO "`, loại mới) bị nuốt âm thầm, **tiền đi nhầm cổng**. Fail fast: ném `IllegalArgumentException` kèm giá trị nhận được.
-- **Dùng `enum` thay `String`** để compiler kiểm tra; switch expression trên enum/sealed bỏ `default` để compiler báo thiếu case.
-- **Thêm loại phải sửa factory** (vi phạm OCP). Spring: tiêm `List<PaymentGateway>` rồi dựng `Map<PaymentMethod, PaymentGateway>`, **kiểm tra trùng key lúc khởi động**.
+## 2. Review factory dùng `switch` có `default` thế nào?
+
+```java
+default: return vnpay;   // nguy hiểm: key sai vẫn chạy
+```
+
+- `default` trả cổng mặc định: typo `"MOMO "` bị nuốt, **tiền đi nhầm cổng**. Ném `IllegalArgumentException` kèm giá trị nhận được.
+- Dùng `enum` thay `String` để compiler kiểm tra.
+- Spring: tiêm `List<PaymentGateway>`, dựng `Map` theo key, **kiểm tra trùng hay thiếu key lúc khởi động**.
+
+## 3. Bốn loại "factory" khác nhau ra sao?
+
+| Loại | Ví dụ |
+|---|---|
+| Static factory method | `List.of`, `Integer.valueOf` |
+| Simple factory theo key | `PaymentGatewayFactory.of(type)` |
+| Factory Method (GoF) | `NotificationJob.createSender()` |
+| Abstract Factory (GoF) | `DocumentBuilderFactory` |
 
 ## Câu hỏi nối tiếp
 
-- **Factory giúp gì so với `new` trực tiếp?** Code gọi chỉ biết interface (`PaymentGateway`), không biết `MomoGateway`; logic khởi tạo phức tạp (cấu hình, credential) gom về một chỗ, service gọn và dễ test.
-- **Simple factory vi phạm OCP, có nên tránh?** Không cần tránh khi tập loại nhỏ và ít đổi: một `switch` trên enum dễ đọc hơn cả chục class factory. Loại thêm thường xuyên hoặc do module khác cắm vào thì chuyển sang registry/Factory Method.
-- **Spring có factory nào?** `FactoryBean`, `BeanFactory`.
-- **Vì sao validate lúc startup?** Lỗi cấu hình lộ ra ngay khi deploy, không đợi request đầu tiên.
-- **Bẫy:** "Abstract Factory là factory có method abstract." Cốt lõi là tạo một họ object tương thích với nhau.
+- **Factory giúp gì so với `new`?** Code gọi chỉ biết interface; khởi tạo phức tạp (cấu hình, credential) gom về một chỗ.
+- **Vì sao validate lúc startup?** Lỗi cấu hình lộ ngay khi deploy, không đợi request đầu tiên.
+- **Bẫy:** "Abstract Factory là factory có method abstract." Cốt lõi là tạo một họ object khớp nhau.
