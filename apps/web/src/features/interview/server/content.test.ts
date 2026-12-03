@@ -25,8 +25,14 @@ function read(locale: string): Entry[] {
 
 const vi = read("vi");
 const en = read("en");
-// Chủ đề đã viết lại theo chuẩn "cô đọng cho người mất gốc" (README "Cách viết đáp án", 03/12/2026). Thêm dần khi viết lại.
-const CONCISE_TOPICS = new Set(["java-core"]);
+// Chủ đề đã viết lại theo chuẩn "cô đọng cho người mất gốc" (README "Cách viết đáp án", 03/12/2026): `concise: true` trong
+// _index.md (vi) của chủ đề. Cờ nằm ở từng chủ đề để nhiều PR viết lại song song không sửa chung một dòng.
+const CONCISE_TOPICS = new Set(
+  fs.readdirSync(path.join(ROOT, "vi")).filter((topic) => {
+    const index = path.join(ROOT, "vi", topic, "_index.md");
+    return fs.existsSync(index) && matter(fs.readFileSync(index, "utf8")).data.concise === true;
+  }),
+);
 const wordCount = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 // Bỏ khối code / mermaid: chữ người đọc phải đọc, như count-words.mjs (cột visible). Thẻ chốt bỏ thêm bảng (hình của thẻ).
 const stripCode = (markdown: string) => markdown.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm, "");
