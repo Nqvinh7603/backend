@@ -29,15 +29,6 @@ flowchart TD
   J["java.time: LocalDate, Instant"] -->|"plusDays returns new object"| S["safe to share"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. A date without time uses `LocalDate`.

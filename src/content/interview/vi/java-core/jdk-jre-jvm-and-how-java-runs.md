@@ -30,33 +30,6 @@ flowchart TD
   I -->|"code nóng"| T["JIT dịch ra mã máy"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. JDK để **viết**, JRE để **chạy**, JVM **thực thi**.

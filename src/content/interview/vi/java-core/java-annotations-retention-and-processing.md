@@ -30,11 +30,6 @@ flowchart TD
   C -->|"chỉ RUNTIME còn"| R["Reflection: Spring, Jackson"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Spring cần `@Retention(RUNTIME)`.

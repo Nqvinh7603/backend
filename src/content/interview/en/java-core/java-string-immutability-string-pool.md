@@ -30,28 +30,6 @@ flowchart TD
   H -->|"intern()"| P
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Immutable means safe sharing and no locks for many threads.

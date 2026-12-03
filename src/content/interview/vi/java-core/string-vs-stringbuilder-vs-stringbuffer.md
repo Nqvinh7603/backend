@@ -30,28 +30,6 @@ flowchart TD
   B["sb.append(item)"] -->|"mảng đầy thì gấp đôi"| A["O(1) khấu hao"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `s += x` trong vòng lặp copy lại cả chuỗi mỗi lượt.

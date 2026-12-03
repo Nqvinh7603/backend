@@ -30,33 +30,6 @@ flowchart TD
   D -->|"2 years"| E["Java 25 LTS<br/>pick for new projects"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Production runs **LTS**; other versions get fixes for 6 months only.

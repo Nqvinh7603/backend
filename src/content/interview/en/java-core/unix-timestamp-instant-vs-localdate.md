@@ -30,15 +30,6 @@ flowchart TD
   B --> I
 ```
 
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Events like `createdAt`, logs, token expiry use `Instant`.

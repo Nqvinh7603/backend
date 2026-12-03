@@ -29,23 +29,6 @@ flowchart TD
   B -->|"IllegalArgumentException"| D["Return 400<br/>with valid values"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `valueOf` is case-sensitive and throws on a wrong name.

@@ -30,31 +30,6 @@ flowchart TD
   F["Math.multiplyExact"] -->|"on overflow"| G["ArithmeticException"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `Integer.MAX_VALUE + 1` gives the smallest negative value.

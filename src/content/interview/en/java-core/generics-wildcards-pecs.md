@@ -29,21 +29,6 @@ flowchart TD
   A -->|"read and write"| D["Exact type T"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Read only: `List<? extends Number>`.

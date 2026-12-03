@@ -29,19 +29,6 @@ flowchart TD
   B -->|"no: transforms, many statements"| D["Lambda"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Extra `default` and `static` methods are fine.

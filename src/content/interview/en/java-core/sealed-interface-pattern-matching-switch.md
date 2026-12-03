@@ -29,12 +29,6 @@ flowchart TD
   S -->|"add Refunded"| X["switch missing case<br/>compile error"]
 ```
 
-
-
-
-
-
-
 **3 points to say:**
 
 1. A `switch` on a sealed type needs no `default`.

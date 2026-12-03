@@ -30,12 +30,6 @@ flowchart TD
   Q -->|"loại mới thêm thường xuyên"| M["đa hình hoặc Map handler"]
 ```
 
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Enum: tập hằng cố định, dễ lưu database.

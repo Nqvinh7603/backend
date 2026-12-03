@@ -29,15 +29,6 @@ flowchart TD
   J["java.time: LocalDate, Instant"] -->|"plusDays trả object mới"| S["dùng chung an toàn"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Ngày không giờ dùng `LocalDate`.

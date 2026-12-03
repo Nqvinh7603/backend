@@ -30,9 +30,6 @@ flowchart TD
   D --> E["Then records, virtual threads"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. The biggest risk is in libraries, not in your code.

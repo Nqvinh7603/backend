@@ -30,33 +30,6 @@ flowchart TD
   C -->|"definite assignment"| E["Compile error<br/>if read before set"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `String` is **not** a primitive, it is a class.

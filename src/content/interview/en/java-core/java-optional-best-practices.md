@@ -31,19 +31,6 @@ flowchart TD
   B -->|"empty is an error"| F["orElseThrow"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Use it only as a return type, not as a field or parameter.

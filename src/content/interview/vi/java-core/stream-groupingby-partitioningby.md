@@ -30,17 +30,6 @@ flowchart TD
   O -->|"partitioningBy(isPaid)"| P["luôn đủ key true, false"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Kết quả mặc định là `Map<Key, List<T>>`.

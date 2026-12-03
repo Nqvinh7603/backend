@@ -30,9 +30,6 @@ flowchart TD
   S -->|"rìa hiển thị"| V["Đổi sang giờ địa phương"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Không dựa vào múi giờ mặc định của server.

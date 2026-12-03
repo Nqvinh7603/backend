@@ -30,21 +30,6 @@ flowchart TD
   R --> L["Không new T()<br/>không new T[n]"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Xoá để code cũ trước Java 5 vẫn chạy chung được.

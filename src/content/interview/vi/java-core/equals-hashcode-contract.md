@@ -30,26 +30,6 @@ flowchart TD
   B -->|"quên hashCode: lệch bucket"| E["Không tìm thấy"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Quên `hashCode` thì `contains` tìm không ra.

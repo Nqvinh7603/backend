@@ -30,23 +30,6 @@ flowchart TD
   B -->|"withItem"| D["Returns new object"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. To "change" it, return a new object (`withX`).

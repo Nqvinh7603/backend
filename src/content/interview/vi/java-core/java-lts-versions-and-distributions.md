@@ -30,33 +30,6 @@ flowchart TD
   D -->|"2 năm"| E["Java 25 LTS<br/>chọn cho dự án mới"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Production chạy **LTS**.

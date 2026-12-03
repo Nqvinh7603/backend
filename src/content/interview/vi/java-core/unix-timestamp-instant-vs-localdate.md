@@ -30,15 +30,6 @@ flowchart TD
   B --> I
 ```
 
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Sự kiện như `createdAt`, log, hết hạn token dùng `Instant`.

@@ -31,23 +31,6 @@ flowchart TD
   R -.->|"không làm"| J["JPA entity"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Tự sinh constructor, getter, `equals`, `hashCode`, `toString`.

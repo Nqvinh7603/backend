@@ -29,21 +29,6 @@ flowchart TD
   G -->|"get"| S["Returns String<br/>no cast"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. The goal is type safety, not speed.

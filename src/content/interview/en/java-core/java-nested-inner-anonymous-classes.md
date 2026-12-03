@@ -30,21 +30,6 @@ flowchart TD
   B -->|"yes"| D["Inner class<br/>holds Outer.this"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Default to static nested, like `Builder`.

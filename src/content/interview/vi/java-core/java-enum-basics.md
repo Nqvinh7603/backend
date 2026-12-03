@@ -29,23 +29,6 @@ flowchart TD
   B -->|"IllegalArgumentException"| D["Trả 400<br/>kèm giá trị hợp lệ"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `valueOf` phân biệt hoa thường, sai thì ném lỗi.

@@ -29,15 +29,6 @@ flowchart TD
   Q -->|"CPU-bound batch, large N"| P["Consider parallel<br/>measure with JMH"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Parallel streams share one pool across the whole JVM.

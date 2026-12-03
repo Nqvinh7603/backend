@@ -30,17 +30,6 @@ flowchart TD
   O -->|"partitioningBy(isPaid)"| P["always keys true, false"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. The default result is `Map<Key, List<T>>`.

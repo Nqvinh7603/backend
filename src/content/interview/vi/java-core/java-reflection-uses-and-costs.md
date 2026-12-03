@@ -31,11 +31,6 @@ flowchart TD
   I --> F["Spring, Hibernate, Jackson, JUnit"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Spring, Hibernate, Jackson, JUnit đều dựa vào nó.

@@ -31,28 +31,6 @@ flowchart TD
   N -->|"c.equals(d)"| T["true: compares value"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Compare `Integer` values with `equals`.

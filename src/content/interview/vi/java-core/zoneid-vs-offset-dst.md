@@ -28,15 +28,6 @@ flowchart TD
   T -->|"plus 24 giờ Duration"| H["03-31 10:00+02:00<br/>ngày đó chỉ 23 giờ"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `plusDays(1)` giữ nguyên giờ trên đồng hồ.

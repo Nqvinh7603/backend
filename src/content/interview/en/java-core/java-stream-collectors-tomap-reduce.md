@@ -30,17 +30,6 @@ flowchart TD
   Q -->|"many"| G["groupingBy + downstream"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Many elements per key: use `groupingBy`.

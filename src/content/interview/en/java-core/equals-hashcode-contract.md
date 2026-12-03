@@ -30,26 +30,6 @@ flowchart TD
   B -->|"no hashCode: wrong bucket"| E["Not found"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Forget `hashCode` and `contains` can't find the item.

@@ -29,15 +29,6 @@ flowchart TD
   Q -->|"batch CPU-bound, N lớn"| P["Cân nhắc parallel<br/>đo bằng JMH"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Parallel stream dùng chung một pool cả JVM.

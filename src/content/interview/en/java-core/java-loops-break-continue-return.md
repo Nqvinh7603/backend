@@ -30,29 +30,6 @@ flowchart TD
   X["System.exit"] -->|"stop the JVM"| J["Shutdown hooks run<br/>finally does not"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `continue` skips a turn, `break` leaves the nearest loop.

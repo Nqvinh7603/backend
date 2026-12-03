@@ -31,31 +31,6 @@ flowchart TD
   W -->|"narrowing, explicit cast"| X["may lose data"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `(byte) 130` gives `-126`, `(int) 3.99` gives `3`.

@@ -30,21 +30,6 @@ flowchart TD
   R --> L["No new T()<br/>no new T[n]"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Erasure keeps pre-Java 5 code working alongside new code.

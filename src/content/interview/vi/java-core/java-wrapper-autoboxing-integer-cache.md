@@ -31,28 +31,6 @@ flowchart TD
   N -->|"c.equals(d)"| T["true: so giá trị"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. So giá trị `Integer` phải dùng `equals`.

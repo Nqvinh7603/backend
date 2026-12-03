@@ -30,33 +30,6 @@ flowchart TD
   I -->|"hot code"| T["JIT compiles to machine code"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. JDK to **write**, JRE to **run**, JVM **executes**.

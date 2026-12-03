@@ -31,26 +31,6 @@ flowchart TD
   O -->|"heap full, still referenced"| OM["OutOfMemoryError"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Local variables live on the stack, objects on the heap.

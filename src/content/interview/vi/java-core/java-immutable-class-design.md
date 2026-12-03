@@ -30,23 +30,6 @@ flowchart TD
   B -->|"withItem"| D["Trả object mới"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Muốn "sửa" thì trả object mới (`withX`).

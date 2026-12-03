@@ -30,23 +30,6 @@ flowchart TD
   U --> L["Log stack trace<br/>often the costliest"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Don't use exceptions for normal flow.

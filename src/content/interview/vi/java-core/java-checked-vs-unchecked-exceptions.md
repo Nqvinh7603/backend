@@ -30,24 +30,6 @@ flowchart TD
   D --> E["Xử lý tập trung<br/>@RestControllerAdvice"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Lỗi nghiệp vụ thường kế thừa `RuntimeException`.

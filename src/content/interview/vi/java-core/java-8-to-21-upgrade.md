@@ -30,9 +30,6 @@ flowchart TD
   D --> E["Mới dùng record, virtual thread"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Rủi ro lớn nhất ở thư viện, không ở code.

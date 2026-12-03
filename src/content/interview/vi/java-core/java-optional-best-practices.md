@@ -31,19 +31,6 @@ flowchart TD
   B -->|"rỗng là lỗi"| F["orElseThrow"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Chỉ dùng làm kiểu trả về, không làm field hay tham số.

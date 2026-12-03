@@ -29,12 +29,6 @@ flowchart TD
   S -->|"thêm Refunded"| X["switch thiếu case<br/>lỗi biên dịch"]
 ```
 
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `switch` trên sealed type không cần `default`.

@@ -31,28 +31,6 @@ flowchart TD
   D -->|"no"| F["equals<br/>or Objects.equals"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Compare strings with `equals`, not `==`.

@@ -30,19 +30,6 @@ flowchart TD
   L -->|"this"| O["enclosing class object"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `count++` inside a lambda is a compile error.

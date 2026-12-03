@@ -30,24 +30,6 @@ flowchart TD
   C --> F["catch, finally run after"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Resources close in reverse order of opening.

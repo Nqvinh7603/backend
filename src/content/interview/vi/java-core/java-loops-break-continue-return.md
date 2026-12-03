@@ -30,29 +30,6 @@ flowchart TD
   X["System.exit"] -->|"dừng cả JVM"| J["Shutdown hook chạy<br/>finally không chạy"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `continue` bỏ lượt, `break` thoát vòng gần nhất.

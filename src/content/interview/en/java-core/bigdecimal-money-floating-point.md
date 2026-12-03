@@ -30,29 +30,6 @@ flowchart TD
   D -->|"divide with scale, RoundingMode"| F["Compare with compareTo"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Create it with `new BigDecimal("0.1")`, never from a `double`.

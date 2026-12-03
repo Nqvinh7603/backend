@@ -30,24 +30,6 @@ flowchart TD
   D --> E["Handled centrally<br/>@RestControllerAdvice"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Business errors usually extend `RuntimeException`.

@@ -30,17 +30,6 @@ flowchart TD
   Q -->|"nhiều"| G["groupingBy + downstream"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Mỗi key nhiều phần tử thì dùng `groupingBy`.

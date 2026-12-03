@@ -30,28 +30,6 @@ flowchart TD
   H -->|"intern()"| P
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Bất biến nên nhiều thread đọc chung không cần khoá.

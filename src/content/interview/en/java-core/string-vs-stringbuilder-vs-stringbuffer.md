@@ -30,28 +30,6 @@ flowchart TD
   B["sb.append(item)"] -->|"array full, double it"| A["amortized O(1)"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `s += x` in a loop copies the whole string every turn.

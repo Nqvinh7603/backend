@@ -31,31 +31,6 @@ flowchart TD
   W -->|"narrowing, ép tường minh"| X["có thể mất dữ liệu"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `(byte) 130` ra `-126`, `(int) 3.99` ra `3`.

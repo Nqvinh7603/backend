@@ -30,33 +30,6 @@ flowchart TD
   C -->|"definite assignment"| E["Lỗi biên dịch<br/>nếu đọc trước khi gán"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `String` **không phải** primitive.

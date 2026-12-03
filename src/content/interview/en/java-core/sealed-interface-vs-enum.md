@@ -30,12 +30,6 @@ flowchart TD
   Q -->|"new kinds added often"| M["polymorphism or handler Map"]
 ```
 
-
-
-
-
-
-
 **3 points to say:**
 
 1. Enum: fixed constants, easy to store.

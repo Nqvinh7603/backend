@@ -30,17 +30,6 @@ flowchart TD
   R -->|"limit, findFirst"| D["Dừng sớm"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Không có bước kết thúc thì không chạy gì.

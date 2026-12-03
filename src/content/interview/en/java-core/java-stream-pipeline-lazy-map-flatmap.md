@@ -30,17 +30,6 @@ flowchart TD
   R -->|"limit, findFirst"| D["Stop early"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Without a terminal step, nothing runs.

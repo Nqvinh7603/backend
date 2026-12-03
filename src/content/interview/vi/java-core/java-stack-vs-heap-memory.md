@@ -31,26 +31,6 @@ flowchart TD
   O -->|"heap đầy, còn tham chiếu"| OM["OutOfMemoryError"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Biến cục bộ ở stack, object ở heap.

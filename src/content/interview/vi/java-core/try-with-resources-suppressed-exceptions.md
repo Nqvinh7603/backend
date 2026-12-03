@@ -30,24 +30,6 @@ flowchart TD
   C --> F["catch, finally chạy sau"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Đóng theo thứ tự ngược lúc mở.

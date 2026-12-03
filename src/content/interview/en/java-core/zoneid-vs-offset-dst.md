@@ -28,15 +28,6 @@ flowchart TD
   T -->|"plus 24-hour Duration"| H["03-31 10:00+02:00<br/>that day has 23 hours"]
 ```
 
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. `plusDays(1)` keeps the wall-clock time.

@@ -30,21 +30,6 @@ flowchart TD
   B -->|"có"| D["Inner class<br/>giữ ngầm Outer.this"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Mặc định chọn static nested, như `Builder`.

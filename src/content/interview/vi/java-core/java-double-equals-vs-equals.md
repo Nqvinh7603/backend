@@ -31,28 +31,6 @@ flowchart TD
   D -->|"không"| F["equals<br/>hoặc Objects.equals"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Chuỗi so bằng `equals`, không bằng `==`.

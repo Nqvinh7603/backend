@@ -29,26 +29,6 @@ flowchart TD
   P -->|"list = new ArrayList"| X["ArrayList mới<br/>caller không thấy"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Sửa nội dung object: caller thấy.

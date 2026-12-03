@@ -30,23 +30,6 @@ flowchart TD
   U --> L["Log stack trace<br/>thường đắt nhất"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Đừng dùng exception cho luồng bình thường.

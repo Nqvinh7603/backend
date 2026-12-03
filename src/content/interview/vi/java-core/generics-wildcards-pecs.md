@@ -29,21 +29,6 @@ flowchart TD
   A -->|"vừa đọc vừa ghi"| D["Kiểu T cụ thể"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Chỉ đọc ra: `List<? extends Number>`.

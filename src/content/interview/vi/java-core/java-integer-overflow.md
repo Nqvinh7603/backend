@@ -30,31 +30,6 @@ flowchart TD
   F["Math.multiplyExact"] -->|"khi tràn"| G["ArithmeticException"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `Integer.MAX_VALUE + 1` ra số âm nhỏ nhất.

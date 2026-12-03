@@ -29,19 +29,6 @@ flowchart TD
   B -->|"không: biến đổi, nhiều lệnh"| D["Lambda"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Có thêm method `default`, `static` vẫn được.

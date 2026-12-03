@@ -30,9 +30,6 @@ flowchart TD
   S -->|"display edge"| V["Convert to local time"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. Never rely on the server's default time zone.

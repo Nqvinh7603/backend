@@ -30,29 +30,6 @@ flowchart TD
   S -->|"rows are shared"| R1
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Shallow copy: only the outer shell is copied, the elements are shared.

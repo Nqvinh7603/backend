@@ -29,26 +29,6 @@ flowchart TD
   P -->|"list = new ArrayList"| X["New ArrayList<br/>caller never sees"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. Changing the object's content: the caller sees it.

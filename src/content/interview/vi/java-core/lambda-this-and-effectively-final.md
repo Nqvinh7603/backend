@@ -30,19 +30,6 @@ flowchart TD
   L -->|"this"| O["object class bao ngoài"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `count++` bên trong lambda là lỗi biên dịch.

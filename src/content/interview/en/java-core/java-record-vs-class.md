@@ -31,23 +31,6 @@ flowchart TD
   R -.->|"not as"| J["JPA entity"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 points to say:**
 
 1. It generates the constructor, getters, `equals`, `hashCode`, `toString`.

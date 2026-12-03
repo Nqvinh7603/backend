@@ -30,29 +30,6 @@ flowchart TD
   S -->|"dùng chung hàng"| R1
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Copy nông: chỉ copy vỏ ngoài, phần tử bên trong dùng chung.

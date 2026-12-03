@@ -29,21 +29,6 @@ flowchart TD
   G -->|"get"| S["Ra String<br/>không cần cast"]
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Mục đích là an toàn kiểu, không phải chạy nhanh.
