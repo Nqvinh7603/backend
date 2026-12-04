@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Three increasing isolation levels: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**; more isolation is safer and avoids **noisy neighbors**, but **costs more to operate**. In practice you **mix** them.
+Three increasing levels of isolation: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**. More isolation is safer, but **costlier to operate**. In practice you **mix** them.
 
 ```mermaid
 flowchart TD
@@ -32,43 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Shared tables → own schema → own DB: **safety goes up, operating cost goes up**.
-2. Shared tables: **`tenant_id` leads every key**, and forgotten `WHERE`s are stopped by **RLS** or an automatic filter.
-3. Large tenants or legal requirements get their own; have a **tenant → location routing table** from day one.
+1. More separation: safer and costlier.
+2. Shared tables: block a forgotten `WHERE` automatically.
+3. Move big tenants out.
 
-## 1. How do the three models compare?
+## 1. How do the three models differ?
 
-| Aspect | Shared tables | Schema/tenant | DB/tenant |
+Like housing: shared tables are rooms in a shared house, a schema per tenant is flats in one building, a database per tenant is a detached house.
+
+| Criterion | Shared tables | Own schema | Own DB |
 |---|---|---|---|
-| Reasonable tenant count | Tens of thousands+ | Hundreds–thousands | Tens–hundreds |
-| Migrations | Once | N times | N times |
-| Data-leak risk | High (forgotten `WHERE`) | Low | Very low |
-| Back up/restore one tenant | Hard | Possible | Easy |
-| Noisy neighbours | Yes | Yes (same server) | Can be isolated |
+| Reasonable tenant count | tens of thousands | hundreds | tens |
+| Migrations | once | N times | N times |
+| Data-leak risk | high | low | very low |
+| Backing up one tenant | hard | possible | easy |
 
 ## 2. How do you do shared tables right?
 
-- **`tenant_id` first** in the PK and every index: `PRIMARY KEY (tenant_id, id)`; it doubles as the shard key later.
-- **Don't rely on remembering `WHERE tenant_id`**: use Row-Level Security, or Hibernate `@TenantId` / a repository-level filter.
-- **Per-tenant quotas and rate limits** so one tenant can't slow everyone down.
+Tenants are separated by one `WHERE` condition; forget it once and **data leaks**.
+- `tenant_id` **leads** the primary key and indexes: `PRIMARY KEY (tenant_id, id)`.
+- Don't rely on remembering the filter: use PostgreSQL **Row-Level Security** (RLS) or Hibernate `@TenantId`.
 
 ```sql
 ALTER TABLE invoice ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
--- each transaction: SET LOCAL app.tenant_id = '42';
 ```
 
-## 3. What's hard about schema/DB per tenant?
+## 3. When do you separate?
 
-- **The catalog bloats** with thousands of schemas.
-- **Migrations run N times**, and you must track which tenant failed.
-- **Per-tenant connection pools** make connection counts explode.
-
-It suits enterprise customers needing **data residency** (data kept in a given country), their own encryption keys or SLAs.
+Enterprise customers needing data in a specific country, their own encryption keys, or heavy load that slows others. A **tenant → location routing table** from day one makes moving them easy later.
 
 ## Follow-up questions
 
-- **How do you move a big tenant to its own DB?** Copy by `tenant_id` + CDC, cut over, update the tenant → DB routing table.
-- **Where do cross-tenant reports run?** In an analytics store, not by scanning the operational DB.
-- **Trap:** Session-level `SET` for the tenant id behind PgBouncer transaction mode. You must use `SET LOCAL`.
+- **Moving a big tenant to its own DB?** Copy by `tenant_id` + CDC, cut over, update the routing table.
+- **Where do cross-tenant reports run?** A separate analytics store, not the operational DB.
+- **Trap:** setting the tenant id with a session-level `SET` behind PgBouncer in transaction mode. Use `SET LOCAL` in every transaction.

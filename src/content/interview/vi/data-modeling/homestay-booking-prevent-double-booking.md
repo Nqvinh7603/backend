@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai mô hình: **mỗi ngày một dòng** cập nhật bằng **`UPDATE` có điều kiện**, hoặc **khoảng ngày** kèm **exclusion constraint** chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
+Hai mô hình: **mỗi phòng mỗi đêm một dòng**, giữ chỗ bằng **`UPDATE` có điều kiện**; hoặc **khoảng ngày** kèm ràng buộc chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Theo ngày: **một `UPDATE` có điều kiện** `status = 'OPEN'`, kiểm **số dòng bị cập nhật**, sai thì rollback.
-2. Theo khoảng: **exclusion constraint** với `daterange` và `&&`, khoảng **nửa mở `[checkin, checkout)`**.
-3. Elasticsearch chỉ **lọc ứng viên**; **DB là nguồn quyết định**.
+1. Kiểm và giữ chỗ trong một `UPDATE`.
+2. Khoảng ngày nửa mở.
+3. Elasticsearch chỉ lọc ứng viên.
 
-## 1. Mô hình mỗi ngày một dòng chạy ra sao?
+## 1. Mỗi đêm một dòng chạy ra sao?
+
+Giống bảng đặt sân bóng: mỗi ô là một sân một khung giờ; ai gạch ô trước thì người sau thấy ô đã gạch.
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
 WHERE room_id = :r AND day >= :checkin AND day < :checkout
   AND status = 'OPEN';
--- affected rows phải = số đêm, nếu không: ROLLBACK
+-- số dòng cập nhật phải = số đêm, nếu không: ROLLBACK
 ```
 
-Transaction đến sau **chờ khoá dòng**; khi được chạy, nó đánh giá lại điều kiện (`status` đã là `BOOKED`), cập nhật ít dòng hơn, nên rollback. **Không cần `SELECT` trước**.
+Người đến sau **chờ khoá dòng**, rồi thấy `status` đã là `BOOKED`, cập nhật thiếu dòng nên rollback. Không cần `SELECT` trước.
 
 ## 2. Mô hình khoảng ngày chạy ra sao?
 
 ```sql
-CREATE EXTENSION btree_gist;
 ALTER TABLE booking ADD CONSTRAINT no_overlap
   EXCLUDE USING gist (room_id WITH =, daterange(checkin, checkout) WITH &&)
   WHERE (status <> 'CANCELLED');
 ```
 
-DB **tự chặn hai khoảng giao nhau**, kể cả khi đồng thời. MySQL không có: phải khoá dòng phòng (`SELECT ... FOR UPDATE`) rồi kiểm tra giao nhau.
+DB tự chặn hai khoảng giao nhau, kể cả khi đặt đồng thời (cần extension `btree_gist`). MySQL không có: khoá dòng phòng bằng `SELECT ... FOR UPDATE` rồi kiểm giao nhau.
 
 ## 3. Chọn mô hình nào?
 
-| Tiêu chí | Mỗi ngày một dòng | Khoảng + exclusion |
-|---|---|---|
-| Giá, trạng thái theo ngày | Dễ | Khó |
-| Lịch tháng "ngày nào trống" | Dễ | Phải tính |
-| Số dòng | Phòng × 365, cần job sinh trước | Một dòng mỗi booking |
-| Có ở MySQL | Có | Không |
-
-## 4. Elasticsearch có quyết định được tình trạng trống không?
-
-**Không.** ES lọc **ứng viên** (vị trí, tiện ích, giá), nhưng lịch đổi mỗi lần đặt và ES trễ vài giây. Kiểm tra cuối cùng và khoá phải ở DB.
+- **Mỗi đêm một dòng**: dễ có giá, trạng thái theo ngày và lịch tháng; cần job sinh dòng trước.
+- **Khoảng ngày**: một dòng mỗi booking, gọn hơn, nhưng chỉ có ở PostgreSQL.
+- Elasticsearch lọc ứng viên (vị trí, giá) nhưng trễ vài giây, không quyết định được phòng trống.
 
 ## Câu hỏi nối tiếp
 
-- **Khách trả phòng và nhận phòng cùng ngày có bị coi là trùng?** Không, nếu dùng khoảng nửa mở `[checkin, checkout)`.
+- **Trả phòng và nhận phòng cùng ngày có bị coi là trùng?** Không, nếu dùng khoảng nửa mở `[checkin, checkout)`.
 - **Giữ chỗ trong lúc thanh toán?** Trạng thái `HELD` có `expires_at` và job giải phóng.
-- **Pessimistic hay optimistic?** `UPDATE` có điều kiện là khoá bi quan ngắn; chú ý điểm nóng khi nhiều người tranh cùng phòng ngày lễ.
-- **Bẫy:** `SELECT` kiểm tra trống rồi `INSERT`: hai request cùng thấy trống và cùng đặt được.
+- **Bẫy:** `SELECT` kiểm trống rồi `INSERT`: hai request cùng thấy trống và cùng đặt được.

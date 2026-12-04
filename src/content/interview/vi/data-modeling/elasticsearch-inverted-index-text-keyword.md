@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Inverted index** ánh xạ **mỗi term tới danh sách document** chứa nó, như mục lục cuối sách. **`text`** qua analyzer để **tìm full-text**; **`keyword`** giữ nguyên chuỗi để **lọc chính xác**, sort, aggregate.
+**Inverted index** ánh xạ **mỗi từ tới danh sách document** chứa nó, như mục lục cuối sách. **`text`** qua bộ phân tích (analyzer) để tìm full-text; **`keyword`** giữ nguyên chuỗi để lọc chính xác.
 
 ```mermaid
 flowchart TD
@@ -32,46 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Inverted index**: term → danh sách document; tìm một từ là tra term, không quét mọi document.
-2. **`text`** qua analyzer cho `match`; **`keyword`** nguyên chuỗi cho `term`, sort, aggregate; analyzer phải **giống nhau lúc index và lúc tìm**.
-3. Tiếng Việt: **folding** bỏ dấu + **sub-field có dấu** được boost.
+1. Tra từ, không quét document.
+2. `text` để tìm, `keyword` để lọc.
+3. Tiếng Việt: bỏ dấu kèm bản có dấu.
 
-## 1. Analyzer gồm những gì?
+## 1. Inverted index là gì?
 
-- **Character filter** (0 hoặc nhiều): sửa chuỗi thô, ví dụ bỏ HTML.
-- **Tokenizer** (đúng 1): cắt thành token.
-- **Token filter** (0 hoặc nhiều): lowercase, stop word, synonym, stemming.
+Giống mục lục cuối sách: tra "transaction" thấy ngay trang 12, 40, 87, khỏi lật cả cuốn. Analyzer cắt chuỗi thành từ, đổi chữ thường, bỏ HTML; nó chạy **cả lúc ghi lẫn lúc tìm**, hai bên phải giống nhau.
 
-Analyzer chạy **cả lúc index lẫn lúc tìm**; hai bên phải khớp, nếu không query không ra gì.
-
-## 2. Tìm tiếng Việt không dấu thế nào?
-
-`lowercase` + `asciifolding` (đổi cả `đ` → `d`). Bỏ dấu làm nhiều từ khác nghĩa trùng nhau ("bàn", "bán", "bạn"), nên **giữ thêm sub-field có dấu** và boost nó để kết quả đúng dấu xếp trên.
-
-```json
-"name": {
-  "type": "text",
-  "analyzer": "vi_folding",
-  "fields": {
-    "accent": { "type": "text", "analyzer": "standard" },
-    "raw":    { "type": "keyword" }
-  }
-}
-```
-
-## 3. Khi nào dùng `text`, khi nào `keyword`?
+## 2. Khi nào `text`, khi nào `keyword`?
 
 | Kiểu | Dùng cho | Truy vấn |
 |---|---|---|
-| `text` | Tên sản phẩm, mô tả, nội dung | `match` |
-| `keyword` | Mã, email, trạng thái, tag | `term`/`terms`, sort, `terms` aggregation |
-| Multi-field | Cần cả hai | `name` là `text`, `name.raw` là `keyword` |
+| `text` | tên sản phẩm, mô tả | `match` |
+| `keyword` | mã, email, trạng thái | `term`, sort, aggregate |
+| cả hai | cần cả tìm lẫn lọc | `name` là `text`, `name.raw` là `keyword` |
 
-Sort/aggregate dùng **doc values** (lưu theo cột cho từng document), không dùng inverted index; `text` không có doc values nên không sort được.
+Trạng thái `PAID` map `text` sẽ thành `paid`, nên `term` với `PAID` không ra gì.
+
+## 3. Tìm tiếng Việt không dấu thế nào?
+
+Dùng `lowercase` + `asciifolding` (bỏ dấu, `đ` thành `d`). Bỏ dấu làm nhiều từ trùng nhau ("bàn", "bán", "bạn"), nên giữ thêm **field con có dấu** và tăng điểm cho nó:
+
+```json
+"name": { "type": "text", "analyzer": "vi_folding",
+  "fields": { "accent": { "type": "text" }, "raw": { "type": "keyword" } } }
+```
 
 ## Câu hỏi nối tiếp
 
-- **`term` query trên field `text` thì sao?** Thường không ra kết quả, vì term đã bị lowercase và cắt.
-- **Chặn mapping phình thế nào?** `dynamic: strict` cho index quan trọng để chuỗi lạ không tự thành `text` + `keyword`.
-- **Đổi analyzer của field đã có dữ liệu được không?** Phải reindex.
-- **Bẫy:** "Elasticsearch là database chính." Nó là index tìm kiếm; nguồn sự thật nên ở RDBMS.
+- **Đổi analyzer của field đã có dữ liệu được không?** Không, phải reindex sang index mới.
+- **Chặn mapping phình thế nào?** `dynamic: strict` để chuỗi lạ không tự thành field mới.
+- **Bẫy:** "Elasticsearch là database chính." Nó là index tìm kiếm; nguồn sự thật nên ở DB quan hệ.

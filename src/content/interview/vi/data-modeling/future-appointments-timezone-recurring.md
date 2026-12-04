@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nguồn sự thật của lịch hẹn tương lai là **giờ địa phương + zone id IANA**, **không phải instant**, vì luật múi giờ có thể đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn**; lịch lặp thêm **RRULE**.
+Lịch hẹn tương lai lưu **giờ địa phương + zone IANA** (như `America/New_York`) làm nguồn sự thật, **không phải instant**, vì luật múi giờ có thể đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Lịch tương lai lưu **local + zone** là nguồn sự thật; **instant** là cột tính sẵn, **tính lại khi tzdata đổi**.
-2. Không lưu **offset cố định** cho lịch lặp; có chính sách cho **gap và overlap** (giờ không tồn tại / lặp hai lần khi DST).
-3. Lặp lại: **RRULE** + sinh các buổi trong một **cửa sổ**.
+1. Local + zone là nguồn sự thật.
+2. Không lưu offset cố định.
+3. Lịch lặp lưu luật, sinh buổi.
 
-## 1. Schema trông thế nào?
+## 1. Vì sao không cứ lưu UTC?
+
+Giống hẹn "9 giờ sáng ở quán quen": dù đồng hồ thành phố có đổi giờ mùa hè, bạn vẫn đến lúc 9 giờ theo đồng hồ treo tường.
+
+Nếu đổi 9:00 New York sang UTC ngay lúc đặt, rồi nước đó đổi luật giờ mùa hè (DST), lịch sẽ lệch một giờ. Với chuyện **đã xảy ra** thì UTC đúng; với lịch **tương lai theo giờ đồng hồ** thì sai.
 
 ```sql
 CREATE TABLE appointment (
-  id          bigint PRIMARY KEY,
-  local_start timestamp   NOT NULL,   -- 2027-03-28 09:00
-  zone_id     text        NOT NULL,   -- 'Europe/Berlin'
-  start_at    timestamptz NOT NULL,   -- tính từ hai cột trên
-  rrule       text                    -- 'FREQ=WEEKLY;BYDAY=MO'
-);
-CREATE INDEX ON appointment(start_at);
+  local_start timestamp NOT NULL,     -- 2027-03-10 09:00
+  zone_id     text NOT NULL,          -- 'America/New_York'
+  start_at    timestamptz NOT NULL,   -- tính từ hai cột trên, để index và nhắc lịch
+  rrule       text);                  -- 'FREQ=WEEKLY;BYDAY=MO'
 ```
 
-```java
-Instant startAt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null).toInstant();
-```
+## 2. Những ca khó là gì?
 
-## 2. Sao không lưu offset cố định?
+- **Offset cố định** (`-05:00`) sai cho lịch lặp: cùng 9:00 nhưng mùa đông `-05:00`, mùa hè `-04:00`.
+- **Giờ không tồn tại** khi nhảy DST (02:30): có chính sách rõ, ví dụ dời sau.
+- **Cập nhật dữ liệu múi giờ** (tzdata): job tính lại `start_at` cho mọi lịch tương lai.
 
-Lịch 9:00 hằng tuần ở Berlin là **`+01:00` mùa đông** và **`+02:00` mùa hè**. Lưu offset hoặc instant của buổi đầu rồi cộng 7 ngày sẽ **lệch một giờ** sau khi đổi DST.
-
-## 3. Những ca khó là gì?
-
-| Ca | Xử lý |
-|---|---|
-| **Gap**: giờ không tồn tại khi nhảy DST (02:30) | Chính sách rõ ràng, ví dụ dời sau gap (mặc định của `ZonedDateTime.ofLocal`) |
-| **Overlap**: giờ xuất hiện hai lần | Chọn offset sớm hơn, báo cho người dùng |
-| Zone viết tắt như `EST` | Không nhận; validate bằng `ZoneId.of` |
-| Cập nhật tzdata (JVM, DB) | Job tính lại `start_at` cho lịch tương lai |
-
-## 4. Sự kiện lặp lại lưu thế nào?
+## 3. Sự kiện lặp lại lưu thế nào?
 
 - Lưu **luật** (local + zone + RRULE).
-- **Sinh buổi theo cửa sổ** (ví dụ 90 ngày tới) thành dòng có `start_at`, job cuốn chiếu.
-- **Ngoại lệ** (huỷ một buổi) lưu thành dòng riêng.
+- Sinh các buổi trong **cửa sổ** 90 ngày tới thành dòng có `start_at`.
+- Huỷ một buổi: lưu thành dòng ngoại lệ riêng.
 
 ## Câu hỏi nối tiếp
 
-- **API trả gì?** Cả giờ địa phương + zone (hiển thị đúng ý người đặt) và instant (để client đếm ngược).
-- **Kiểu nào cho việc gì?** Đã xảy ra → instant; tương lai theo giờ đồng hồ → local + zone; ngày lịch → `LocalDate`.
+- **API trả gì?** Cả giờ địa phương + zone (hiển thị đúng ý người đặt) và instant (để đếm ngược).
+- **Ngày sinh thì sao?** `LocalDate`, không có giờ cũng không có zone.
 - **Bẫy:** "Cứ lưu UTC là xong." Đúng cho quá khứ, sai cho lịch tương lai theo giờ địa phương.

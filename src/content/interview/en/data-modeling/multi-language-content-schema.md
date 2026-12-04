@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Two approaches: a **JSON column** holding translations (`{"vi": "...", "en": "..."}`), compact with no JOIN; or a **separate translation table** with full **constraints, indexes and per-language search**. Either way you need a **fallback** for missing translations.
+Two options: a **JSON column** holding translations, compact, no JOINs; or a **separate translation table** with full constraints and per-language indexes. Either way you need a **fallback** when a translation is missing.
 
 ```mermaid
 flowchart TD
@@ -31,55 +31,45 @@ flowchart TD
 
 **3 points to say:**
 
-1. **JSON**: compact, no JOIN, new languages need no schema change; but **hard to constrain and search per locale**.
-2. **Translation table**: PK **`(entity_id, locale)`**, full constraints and per-language indexes.
-3. Always have a **fallback** for missing translations; **only translate display fields**.
+1. Need to filter by language: a translation table.
+2. Missing translation: use the default language.
+3. Translate display fields only.
 
 ## 1. What does a translation table look like?
 
+Like a bilingual menu: each dish and its price exist once; only the dish name has several versions.
+
 ```sql
 CREATE TABLE product_translation (
-  product_id  BIGINT      NOT NULL REFERENCES product(id),
-  locale      VARCHAR(10) NOT NULL,          -- 'vi', 'en', 'en-US'
-  name        TEXT        NOT NULL,
-  description TEXT,
-  PRIMARY KEY (product_id, locale)
-);
+  product_id BIGINT NOT NULL REFERENCES product(id),
+  locale     VARCHAR(10) NOT NULL,      -- 'vi', 'en'
+  name       TEXT NOT NULL,
+  PRIMARY KEY (product_id, locale));
 
-SELECT p.id, COALESCE(t.name, d.name) AS name      -- no 'en', fall back to 'vi'
+SELECT p.id, COALESCE(t.name, d.name) AS name    -- no 'en' → use 'vi'
 FROM product p
 LEFT JOIN product_translation t ON t.product_id = p.id AND t.locale = 'en'
 JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 ```
 
-## 2. What does the JSON column look like?
+## 2. JSON or a translation table?
 
-```sql
-SELECT COALESCE(name->>'en', name->>'vi') FROM product;
-ALTER TABLE product ADD CHECK (name ? 'vi');   -- a 'vi' version is required
-```
-
-## 3. Which one do you pick?
-
-| Aspect | JSON column | Translation table |
+| Criterion | JSON column | Translation table |
 |---|---|---|
-| JOIN | No | Yes (twice with fallback) |
-| Adding a language | No schema change | No schema change |
-| Per-translation constraints | Hard | `NOT NULL`, length, FK |
-| Index/full-text per locale | Hard | Easy |
-| Finding missing translations | Hard | One query |
+| JOIN | no | yes |
+| Constraints per translation | hard | `NOT NULL`, FK |
+| Index, search per language | hard | easy |
 
-**Decide by queries**: filtering/searching by language means a translation table; display only means JSON.
+For display only, JSON is enough; to search by name in each language, use a translation table.
 
-## 4. What else to keep in mind?
+## 3. What else to watch?
 
-- **Translate only display fields**; codes, prices, statuses stay in the base table.
-- **Rarely changing catalogs** (countries, currencies): keep translations in the app's i18n files.
-- **Multilingual search**: Elasticsearch with one field/analyzer per language.
-- **Cache by `(entity, locale)`**, since translated content rarely changes.
+- **Translate display fields only**: codes, prices, stock stay in the base table.
+- Rarely-changing lookups (countries, currencies): keep them in the app's i18n files.
+- Multilingual search: Elasticsearch, one field and analyzer per language.
 
 ## Follow-up questions
 
-- **Where does the `en-US` → `en` → default fallback live?** In the app or via `COALESCE`; keep one shared function.
-- **Do small catalogs need a translation table?** Usually not; i18n files are enough.
-- **Trap:** Adding `name_vi`, `name_en`... columns: every new language is a migration and the table grows with the language count.
+- **Where does the `en-US` → `en` → default fallback live?** One shared function in the app, or `COALESCE`.
+- **Does adding a language change the schema?** No, with either option.
+- **Trap:** adding columns `name_vi`, `name_en`...: every new language is a migration and the table grows with the language count.

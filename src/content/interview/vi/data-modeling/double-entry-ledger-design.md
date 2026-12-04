@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba bảng **account**, **ledger_transaction**, **ledger_entry**; mỗi giao dịch có ≥ 2 bút toán có dấu với bất biến **tổng bằng 0**. Bút toán **chỉ thêm**; sai thì ghi **giao dịch đảo**.
+Ba bảng **account**, **ledger_transaction**, **ledger_entry**; mỗi giao dịch có ít nhất 2 bút toán có dấu, **tổng bằng 0**. Bút toán **chỉ thêm**; sai thì ghi **giao dịch đảo**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mỗi transaction **cân bằng về 0**; bút toán **chỉ thêm**, sửa sai bằng **giao dịch đảo**.
-2. **Số dư = tổng bút toán** của tài khoản.
-3. Tiền dùng **`DECIMAL`/số nguyên**, không bao giờ `double`; **`external_ref` unique** cho idempotency.
+1. Mỗi giao dịch cân bằng về 0.
+2. Số dư = tổng bút toán.
+3. Sửa sai bằng giao dịch đảo.
 
-## 1. Schema trông thế nào?
+## 1. Ghi kép là gì?
+
+Giống chuyển tiền giữa hai túi áo: túi này bớt 100 thì túi kia thêm 100, tổng không đổi. Tiền không tự sinh ra hay mất đi.
 
 ```sql
-ledger_transaction(id, type, booking_id, external_ref UNIQUE, created_at)
+ledger_transaction(id, type, external_ref UNIQUE, created_at)
 ledger_entry(id, transaction_id, account_id, amount NUMERIC(19,4), currency)
 -- khách trả 1.000.000:
---   +1.000.000 tài khoản "cổng thanh toán giữ hộ"
---   -1.000.000 tài khoản "tiền khách trả trước"      → tổng = 0
+--   +1.000.000 "tiền cổng thanh toán giữ hộ"
+--   -1.000.000 "tiền khách trả trước"   → tổng = 0
 ```
 
-## 2. Sao không dùng hai cột debit/credit trên giao dịch?
+## 2. Vì sao không sửa bút toán?
 
-- Không biểu diễn được giao dịch **nhiều chân**: tiền vé + phí + thuế, hoàn một phần.
-- Tính số dư phải **union hai cột**.
+- Sổ cái là **lịch sử kiểm toán**: sửa hay xoá tại chỗ làm mất dấu vết.
+- Sai số tiền: ghi giao dịch **đảo** bù lại, rồi ghi giao dịch đúng.
+- Chặn bằng quyền: user của ứng dụng không có `UPDATE`, `DELETE`.
 
-Bút toán riêng cho phép n chân và **một công thức số dư duy nhất**.
+## 3. Giữ đúng thế nào?
 
-## 3. Giữ bất biến cân bằng thế nào?
-
-- **PostgreSQL**: constraint trigger `DEFERRABLE INITIALLY DEFERRED` kiểm tổng bằng 0 lúc commit.
-- **MySQL**: kiểm trong code, kèm truy vấn đối soát định kỳ.
-- **`external_ref` unique**: idempotency cho callback cổng thanh toán, callback lặp không ghi hai lần.
-
-## 4. Tài khoản và số dư tổ chức sao?
-
-- **Tài khoản điển hình**: tiền cổng giữ hộ, ngân hàng, tiền khách trả trước (nợ phải trả), phí, doanh thu (ghi nhận khi đã bay).
-- **Số dư lưu sẵn** chỉ khi đo thấy cần: nó tạo **dòng nóng** phải khoá mỗi lần ghi.
+- **Tổng bằng 0**: PostgreSQL kiểm lúc commit bằng constraint trigger hoãn (`DEFERRABLE`); MySQL kiểm trong code kèm job đối soát.
+- **`external_ref` unique**: callback cổng thanh toán lặp lại không ghi hai lần.
+- Tiền dùng `NUMERIC`/`BigDecimal`, không bao giờ `double`.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao không `double`?** Nhị phân không biểu diễn chính xác 0.1, cộng dồn sai lệch; dùng `BigDecimal` với `RoundingMode` rõ ràng.
+- **Có lưu sẵn cột số dư?** Chỉ khi đo thấy cần: nó tạo dòng nóng phải khoá mỗi lần ghi.
 - **Audit log khác sổ cái?** Audit ghi lịch sử thay đổi; sổ cái là nguồn sự thật về tiền.
-- **Booking nên tách thế nào?** Xem phần gập.
 - **Bẫy:** "Cột `balance` cập nhật trực tiếp là đủ." Không có bút toán thì không đối soát và không giải thích được số dư.
-
-::::deep[Mô hình đặt vé đi cùng sổ cái]
-Tách `booking` thành `booking_direction` (chiều đi/về) và `booking_line` (từng hành khách × chặng), để mỗi dòng có giá, trạng thái, hoàn huỷ riêng. Lưu `total_amount` trên booking là **phi chuẩn hoá có chủ đích**: đó là số tiền đã chốt với khách lúc đặt (snapshot), không được đổi khi bảng giá thay đổi, và được đọc rất thường xuyên.
-::::

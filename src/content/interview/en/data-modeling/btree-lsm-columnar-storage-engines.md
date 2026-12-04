@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**B-tree** updates in place (fast reads, random writes), **LSM-tree** writes sequentially then runs **compaction** (very fast writes, costlier reads), **columnar** stores by column (blazing analytical scans, slow single-row updates).
+A **B-tree** updates in place: fast reads, random writes. An **LSM-tree** writes sequentially and later merges files (compaction): very fast writes, costlier reads. **Columnar** stores by column: very fast analytical scans.
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **B-tree**: good key reads, random-I/O writes; the default for **OLTP**.
-2. **LSM**: fast sequential writes, paid for with **reads and compaction**; **columnar** is for analytics, not OLTP.
-3. Inserts slowing down: **fewer indexes**, increasing keys, batched writes; pick the engine by **read/write ratio** and query patterns.
+1. B-tree is the OLTP default.
+2. LSM writes fast and pays at read time.
+3. Columnar is for reporting, not OLTP.
 
-## 1. What is each engine type good for?
+## 1. How do the three differ?
 
-| Aspect | B-tree | LSM | Columnar |
+Like three ways to keep a ledger: B-tree is a book with an index where you edit the right page; LSM appends to the end and periodically recopies it tidily; columnar keeps one book per column, so summing a column is very fast.
+
+| Criterion | B-tree | LSM | Columnar |
 |---|---|---|---|
-| Writes | Random I/O, in place | Sequential, very fast | In batches |
-| Single-row read | Fast | May check several levels | Slow (spread over every column file) |
-| Analytical scans | Medium | Medium | Very fast, compresses well |
-| Good for | OLTP | Write-heavy, time series | Reporting, analytics |
+| Writes | random, in place | sequential, very fast | in batches |
+| Reading one row | fast | may check several files | slow |
+| Analytical scans | medium | medium | very fast, compresses well |
+| Fits | OLTP | write-heavy, metrics | reporting |
 
-## 2. Why do inserts slow down on a table with many indexes?
+## 2. Why do inserts slow down on a heavily indexed table?
 
-Each index is a B+tree; each insert must find the right leaf **in every tree**. Once indexes exceed RAM, each lookup is random I/O. **Random keys** (UUIDv4) are worse: inserting mid-tree causes page splits and poor buffer-pool use.
-
+Each index is a tree; each insert goes into **every tree**. Once indexes exceed RAM, each insert means random disk reads. Random keys (UUIDv4) are worse because they insert into the middle of the tree.
 - Drop secondary indexes you don't need.
-- Use increasing keys (UUIDv7, Snowflake).
-- Insert in batches, or use LSM for write-dominated workloads.
+- Use increasing keys (UUIDv7).
+- Insert in batches.
 
-## 3. How does "amplification" differ?
+## 3. Where does LSM pay?
 
-| Kind | B-tree | LSM |
-|---|---|---|
-| Write | Rewrites a whole page for a small change | Rewrites data several times via compaction, but sequentially |
-| Read | Low (a few pages) | May touch several levels; **bloom filters** skip files without the key |
-| Space | Fragmentation | Old versions and tombstones awaiting compaction |
-
-## 4. Why is columnar fast?
-
-- **Reads only the needed column files**.
-- **Compresses very well**: same-typed values sit together.
-- **Vectorized execution**.
-
-A common architecture: OLTP on a row store, streamed into columnar via **CDC/Kafka** for reporting.
+- Reads may have to check several files; **bloom filters** skip files that don't contain the key.
+- **Compaction** takes IO and CPU and can spike latency.
+- Deletes leave "tombstones" that slow reads until compacted.
 
 ## Follow-up questions
 
-- **What problems does compaction cause?** Latency spikes, IO/CPU usage, tombstones slowing reads.
-- **Is there an LSM engine for MySQL?** MyRocks: same SQL, different engine.
+- **A common architecture?** OLTP on a B-tree, streamed to columnar via CDC/Kafka for reporting.
+- **Does MySQL have an LSM?** MyRocks: still SQL, different engine.
 - **Trap:** "LSM is always faster." It trades write speed for read and compaction cost.
-
-::::deep[Example: metrics for 1 million devices, one point every 10 seconds, kept 90 days]
-100,000 points per second, about 8.6 billion points per day, about 170 GB per day uncompressed. Use a time-series DB (TimescaleDB if you need joins with business data): a hypertable chunked by day, compress old chunks (often around 10×), retention that drops chunks after 90 days, continuous aggregates for dashboards, writes via Kafka then batch inserts. Dropping a chunk/partition is far cheaper than deleting rows one by one.
-::::

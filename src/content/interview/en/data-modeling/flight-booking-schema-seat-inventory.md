@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Seat inventory has two models: a **per-class counter** (can overbook, but one hot row) or **per-seat rows** (seat selection, no overbooking). Airlines usually **combine** them: sell by counter, assign seats at check-in.
+Seat inventory has two forms: a **per-class counter** (can oversell, but one hot row) or **per seat** (seat selection possible). Airlines usually **combine** the two.
 
 ```mermaid
 flowchart TD
@@ -32,47 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Class counter** for selling, **specific seat** at check-in; overbook with a `sell_limit` above the real seat count.
-2. The condition **`booked + q <= sell_limit`** lives inside the `UPDATE`, not in a prior Java check.
-3. Flight times stored as an **instant** (`timestamptz`), zone in the airport table; the search index: **two equality columns first, departure time last**.
+1. Sell by counter, assign seats later.
+2. Check and decrement in one `UPDATE`.
+3. Store flight times as instants.
 
-## 1. How do the two inventory models differ?
+## 1. What is overbooking, and how is it written correctly?
 
-| Aspect | Counter per class | Individual seats |
-|---|---|---|
-| Seat selection | No | Yes |
-| Overbooking | Possible | No |
-| Contention | One row | Spread over many rows |
-| Prevents double sale | Condition inside `UPDATE` | PK `(flight_id, seat_no)` |
-
-## 2. How do you write overbooking correctly?
-
-A known share of passengers don't show up, so the sell limit is `floor(capacity × (1 + rate))`. A booking of `q` seats is valid only if **`booked + q ≤ sell_limit`**:
+Like a restaurant taking 105 bookings for 100 tables because it knows a few guests won't show. The sell limit `sell_limit` is above the real seat count; booking `q` seats is valid only if **`booked + q ≤ sell_limit`**:
 
 ```sql
-UPDATE flight_class
-SET booked = booked + :q
+UPDATE flight_class SET booked = booked + :q
 WHERE flight_id = :f AND class = 'Y'
-  AND booked + :q <= sell_limit;          -- 0 rows = sold out
--- sell_limit is a generated column, plus CHECK (booked <= sell_limit)
+  AND booked + :q <= sell_limit;   -- 0 rows = sold out
 ```
 
-The rate is per flight and class (business is often 0). Lowering it below what's already sold needs its own process.
+The condition sits inside the `UPDATE`, so check and decrement are one step; check first in Java and two buyers both get through.
 
-## 3. How do you store flight times?
+## 2. Counter or per seat?
 
-A flight spans **two time zones**. Storing local times without zones makes subtraction give the wrong duration, and `CHECK (arrival > departure)` can fail for westbound flights.
+| Criterion | Per-class counter | Per seat |
+|---|---|---|
+| Seat selection | no | yes |
+| Overselling | possible | no |
+| Preventing double sale | condition in the `UPDATE` | primary key `(flight_id, seat_no)` |
 
-- Store an **instant** (`timestamptz`, or UTC in `DATETIME`).
-- Store the **IANA zone** on the `airport` table.
-- Convert to local time **for display**.
+## 3. Flight times and the search index?
 
-## 4. What's the flight search index?
-
-`(departure_airport, arrival_airport, departure_time)`: **two equality columns first, the time range last**. Verify with `EXPLAIN ANALYZE` on real data.
+- A flight spans **two time zones**: store an **instant** (`timestamptz`), keep the zone on the `airport` table, convert to local time for display.
+- Search index `(departure_airport, arrival_airport, departure_time)`: the two equality columns first, the time range last.
 
 ## Follow-up questions
 
-- **The counter is too hot in peak season?** Split the class into several buckets, or take reservations through a queue.
-- **Does reviewing the formula matter?** As much as reviewing the SQL: `booked < total × rate` is wrong under either reading.
-- **Trap:** Comparing `booked < sell_limit` and then adding: group bookings overshoot the limit.
+- **Counter too hot in peak season?** Split the class into several parts, or hold seats through a queue.
+- **Is business class overbooked?** Usually not: the rate is set per flight and class.
+- **Trap:** checking `booked < sell_limit` and then adding: a group booking overshoots the limit.

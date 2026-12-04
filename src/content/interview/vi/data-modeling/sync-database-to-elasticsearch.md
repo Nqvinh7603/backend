@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không ghi đôi** từ ứng dụng: dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** với `_id` = khoá chính và **external version**, kèm **đối soát** và **reindex toàn bộ** được. ES chỉ là **bản sao để tìm**.
+**Không ghi đôi** từ ứng dụng (lưu DB rồi gọi ES trong cùng hàm): dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** theo khoá chính, kèm **đối soát**. ES chỉ là **bản sao để tìm**.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Không dual write**: dùng **outbox** cùng transaction hoặc **CDC** (Debezium đọc WAL/binlog).
-2. **Kafka key = id** giữ thứ tự; ES ghi với **`version_type=external`**, idempotent.
-3. **Đối soát định kỳ** + reindex toàn bộ từ DB; **ES chỉ lọc, DB quyết định**.
+1. Không ghi đôi; lấy thay đổi từ DB.
+2. Ghi ES theo version, idempotent.
+3. Đối soát và reindex được.
 
 ## 1. Vì sao ghi đôi hỏng?
 
-- **DB commit, ES lỗi** (timeout, mạng): lệch vĩnh viễn, không ai biết.
+Giống thủ quỹ ghi sổ rồi tự tay chép sang bảng thông báo: lỡ quên chép một lần là bảng sai mãi mà không ai biết.
+- **DB commit, ES lỗi** (timeout, mạng): lệch vĩnh viễn.
 - **ES thành công, DB rollback**: tìm thấy bản ghi không tồn tại.
-- **Hai request đồng thời** đến ES sai thứ tự: bản cũ đè bản mới.
+- `@Transactional` không bao được ES: hai hệ không chung transaction.
 
 ## 2. Kiến trúc đúng trông thế nào?
 
-```text
-App ── tx ──▶ DB (bảng nghiệp vụ + outbox)
-               │ WAL/binlog
-           Debezium ──▶ Kafka (key = entity id) ──▶ Indexer ──▶ ES
-```
-
-- **Key Kafka = id thực thể**: sự kiện cùng bản ghi giữ thứ tự trong một partition.
-- **Ghi có version**: `PUT /products/_doc/{id}?version={row_version}&version_type=external`. Sự kiện cũ đến muộn bị từ chối (409), retry an toàn.
-- **Xoá**: CDC phát tombstone, indexer xoá document.
-- **Bulk API** theo lô để giảm overhead.
+- **Outbox**: ghi bảng nghiệp vụ và bảng `outbox` trong cùng transaction; một tiến trình đọc outbox gửi đi. Hoặc **CDC** (Debezium đọc log của DB).
+- Gửi qua Kafka với **key = id bản ghi**, để thay đổi của cùng bản ghi giữ đúng thứ tự.
+- Ghi ES có version: `PUT /products/_doc/{id}?version={row_version}&version_type=external`; sự kiện cũ đến muộn bị từ chối, thử lại an toàn.
 
 ## 3. Đối soát làm gì?
 
-- So **số lượng/checksum** theo khoảng id hoặc `updated_at`, sửa chỗ lệch.
-- **Reindex toàn bộ** để khôi phục sau sự cố hoặc khi đổi mapping.
-
-## 4. Dữ liệu đổi liên tục có nên đưa vào ES?
-
-Lịch trống theo ngày của phòng đổi mỗi lần đặt: đưa vào ES là **reindex liên tục mà vẫn trễ vài giây**. Đưa thông tin thô để **lọc bớt ứng viên**, kiểm tra cuối cùng ở DB.
+- Định kỳ so số lượng hoặc checksum theo khoảng id, sửa chỗ lệch.
+- Có sẵn cách **reindex toàn bộ** từ DB để khôi phục sau sự cố hoặc khi đổi mapping.
 
 ## Câu hỏi nối tiếp
 
-- **Độ trễ đồng bộ bao nhiêu là chấp nhận được?** Nêu SLO (ví dụ p99 < 5 s) và theo dõi consumer lag.
-- **Document gộp nhiều bảng (sản phẩm + giá + tồn kho)?** Thay đổi ở bảng con phải kích hoạt reindex document cha. Polling JDBC theo `updated_at` đơn giản nhưng bỏ sót xoá và cập nhật cùng timestamp.
+- **Trễ đồng bộ bao nhiêu là chấp nhận được?** Đặt mục tiêu (ví dụ p99 dưới 5 giây) và theo dõi độ trễ consumer.
+- **Polling theo `updated_at` được không?** Đơn giản, nhưng bỏ sót lệnh xoá và các cập nhật cùng timestamp.
 - **Bẫy:** "`@Transactional` bao quanh ghi DB và ghi ES làm chúng nguyên tử." ES không tham gia transaction của DB.

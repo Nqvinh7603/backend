@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The source of truth for a future appointment is **local time + an IANA zone id**, **not an instant**, because time-zone rules can change before the date. The instant is just a **derived column**; recurring events add an **RRULE**.
+Future appointments store **local time + an IANA zone** (like `America/New_York`) as the source of truth, **not an instant**, because time-zone rules can change before the date. The instant is only a **derived column**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Future appointments store **local + zone** as the source of truth; the **instant** is derived and **recomputed when tzdata changes**.
-2. Don't store a **fixed offset** for recurring events; have a policy for **gaps and overlaps** (non-existent / repeated times at DST).
-3. Recurrence: **RRULE** + generate occurrences within a **window**.
+1. Local + zone is the source of truth.
+2. Never store a fixed offset.
+3. Recurring events store a rule and generate occurrences.
 
-## 1. What does the schema look like?
+## 1. Why not just store UTC?
+
+Like agreeing to meet "at 9 a.m. at our usual café": even if the city switches to summer time, you still turn up at 9 by the wall clock.
+
+Convert 9:00 New York to UTC at booking time, then the country changes its daylight-saving (DST) rules, and the appointment is an hour off. For things that **already happened** UTC is right; for **future wall-clock** appointments it's wrong.
 
 ```sql
 CREATE TABLE appointment (
-  id          bigint PRIMARY KEY,
-  local_start timestamp   NOT NULL,   -- 2027-03-28 09:00
-  zone_id     text        NOT NULL,   -- 'Europe/Berlin'
-  start_at    timestamptz NOT NULL,   -- derived from the two above
-  rrule       text                    -- 'FREQ=WEEKLY;BYDAY=MO'
-);
-CREATE INDEX ON appointment(start_at);
+  local_start timestamp NOT NULL,     -- 2027-03-10 09:00
+  zone_id     text NOT NULL,          -- 'America/New_York'
+  start_at    timestamptz NOT NULL,   -- derived from the two above, for indexing and reminders
+  rrule       text);                  -- 'FREQ=WEEKLY;BYDAY=MO'
 ```
 
-```java
-Instant startAt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null).toInstant();
-```
+## 2. What are the hard cases?
 
-## 2. Why not store a fixed offset?
+- **A fixed offset** (`-05:00`) is wrong for recurring events: the same 9:00 is `-05:00` in winter, `-04:00` in summer.
+- **Non-existent times** at a DST jump (02:30): have a clear policy, e.g. shift forward.
+- **Time-zone data updates** (tzdata): a job recomputes `start_at` for all future appointments.
 
-A weekly 9:00 meeting in Berlin is **`+01:00` in winter** and **`+02:00` in summer**. Storing the offset or the first occurrence's instant and adding 7 days drifts **one hour** after the DST change.
+## 3. How are recurring events stored?
 
-## 3. What are the hard cases?
-
-| Case | Handling |
-|---|---|
-| **Gap**: a time that doesn't exist at the DST jump (02:30) | A clear policy, e.g. shift past the gap (the default of `ZonedDateTime.ofLocal`) |
-| **Overlap**: a time that occurs twice | Pick the earlier offset, tell the user |
-| Abbreviations like `EST` | Reject them; validate with `ZoneId.of` |
-| tzdata updates (JVM, DB) | A job recomputes `start_at` for future appointments |
-
-## 4. How do you store recurring events?
-
-- Store the **rule** (local + zone + RRULE).
-- **Generate occurrences within a window** (e.g. the next 90 days) as rows with `start_at`, via a rolling job.
-- **Exceptions** (one cancelled occurrence) are stored as separate rows.
+- Store **the rule** (local + zone + RRULE).
+- Generate occurrences for a **window** of the next 90 days as rows with `start_at`.
+- Cancelling one occurrence: store it as a separate exception row.
 
 ## Follow-up questions
 
-- **What does the API return?** Both local time + zone (shows what the user meant) and the instant (for client countdowns).
-- **Which type for what?** Already happened → instant; future wall-clock time → local + zone; calendar date → `LocalDate`.
+- **What does the API return?** Both local time + zone (shows what the user meant) and the instant (for countdowns).
+- **What about birthdays?** `LocalDate`, no time and no zone.
 - **Trap:** "Just store UTC." Right for the past, wrong for future local-time appointments.

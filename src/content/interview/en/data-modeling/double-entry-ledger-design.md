@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Three tables **account**, **ledger_transaction**, **ledger_entry**; each transaction has ≥ 2 signed entries with the invariant **sum = 0**. Entries are **append-only**; mistakes are fixed with a **reversing transaction**.
+Three tables, **account**, **ledger_transaction**, **ledger_entry**; each transaction has at least 2 signed entries that **sum to 0**. Entries are **append-only**; mistakes get a **reversing transaction**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Every transaction **balances to 0**; entries are **append-only**, errors fixed by a **reversing transaction**.
-2. **Balance = sum of entries** for the account.
-3. Money in **`DECIMAL`/integers**, never `double`; **unique `external_ref`** for idempotency.
+1. Every transaction balances to 0.
+2. Balance = sum of entries.
+3. Fix mistakes with a reversing transaction.
 
-## 1. What does the schema look like?
+## 1. What is double entry?
+
+Like moving money between two pockets: one pocket loses 100, the other gains 100, the total stays the same. Money never appears or vanishes.
 
 ```sql
-ledger_transaction(id, type, booking_id, external_ref UNIQUE, created_at)
+ledger_transaction(id, type, external_ref UNIQUE, created_at)
 ledger_entry(id, transaction_id, account_id, amount NUMERIC(19,4), currency)
 -- customer pays 1,000,000:
---   +1,000,000 on "held by payment gateway"
---   -1,000,000 on "customer prepayments"         → sum = 0
+--   +1,000,000 "funds held by payment gateway"
+--   -1,000,000 "customer prepayments"   → sum = 0
 ```
 
-## 2. Why not two debit/credit columns on the transaction?
+## 2. Why never edit an entry?
 
-- They can't express **multi-leg** transactions: fare + fee + tax, partial refunds.
-- Balances need a **union over two columns**.
+- The ledger is **the audit history**: editing or deleting in place erases the trail.
+- Wrong amount: write a **reversing** transaction, then the correct one.
+- Enforce it with permissions: the app's user has no `UPDATE` or `DELETE`.
 
-Separate entries allow n legs and **a single balance formula**.
+## 3. How do you keep it correct?
 
-## 3. How do you enforce the balance invariant?
-
-- **PostgreSQL**: a `DEFERRABLE INITIALLY DEFERRED` constraint trigger checks the sum is 0 at commit.
-- **MySQL**: check in code, plus a periodic reconciliation query.
-- **Unique `external_ref`**: idempotency for payment-gateway callbacks; a repeated callback isn't recorded twice.
-
-## 4. How are accounts and balances organized?
-
-- **Typical accounts**: held by gateway, bank, customer prepayments (a liability), fees, revenue (recognized once the flight happens).
-- **Stored balances** only when measurements say so: they create a **hot row** locked on every write.
+- **Sum to 0**: PostgreSQL checks at commit with a deferred constraint trigger (`DEFERRABLE`); MySQL checks in code plus a reconciliation job.
+- **`external_ref` unique**: a repeated payment-gateway callback doesn't post twice.
+- Money uses `NUMERIC`/`BigDecimal`, never `double`.
 
 ## Follow-up questions
 
-- **Why not `double`?** Binary can't represent 0.1 exactly and errors accumulate; use `BigDecimal` with an explicit `RoundingMode`.
-- **Audit log vs ledger?** The audit log records change history; the ledger is the source of truth for money.
-- **How should a booking be split?** See the fold.
+- **Store a balance column?** Only when measured as needed: it creates a hot row locked on every write.
+- **Audit log vs ledger?** An audit log records change history; the ledger is the source of truth for money.
 - **Trap:** "Updating a `balance` column directly is enough." Without entries you can't reconcile or explain the balance.
-
-::::deep[The booking model alongside the ledger]
-Split `booking` into `booking_direction` (outbound/return) and `booking_line` (each passenger × segment), so every line has its own price, status and refund. Storing `total_amount` on the booking is **deliberate denormalization**: it is the amount agreed with the customer at booking time (a snapshot), must not change when the fare table changes, and is read very often.
-::::

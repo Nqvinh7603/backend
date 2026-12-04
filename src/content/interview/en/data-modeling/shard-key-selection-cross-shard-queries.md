@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A good shard key is **the root entity of the main query**, high-cardinality, **evenly spread** and **immutable**: e.g. `user_id` for orders. Queries along **another dimension** use a **copy keyed by that dimension**, updated asynchronously.
+A good shard key **matches the main queries**, is **evenly spread**, and **never changes**: e.g. `user_id` for orders. Queries along **another dimension** use **a copy keyed by that dimension**.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. Shard key = **root entity of the hot query**, even, immutable; avoid **low-cardinality or monotonic** keys; split oversized partitions with a **time bucket**.
-2. Other query dimensions: an **async copy** via outbox/CDC, not API-level scatter-gather.
-3. Payments: **double-entry per account**, saga + **reconciliation**.
+1. Even, immutable, matches hot queries.
+2. Other dimensions use a copy.
+3. Avoid keys that increase over time.
 
-## 1. What are the criteria?
+## 1. How do you pick a shard key?
 
-- **High, even cardinality**: avoid `country` (few values, one country with 90%).
-- **Matches the hot queries**: each main request touches **exactly one shard**.
-- **Immutable**: changing the shard key means moving data.
-- **Not monotonic** when range-based: `created_at` sends every write to the newest shard.
+Like sorting mail by recipient: each person collects from exactly one pigeonhole. Sort by sending date and all of today's mail lands in one pigeonhole.
+- **Many, evenly spread values**: avoid `country` (few values, one country is 90%).
+- **Matches hot queries**: each main request hits **exactly one shard**.
+- **Immutable**: changing the key means moving data.
+- **Not increasing**: `created_at` sends every write to the newest shard.
 
-## 2. How do you split chat messages?
+## 2. What about queries along another dimension?
 
-By **`channel_id`**, ordered within the partition by `message_id` (Snowflake, time-based): a channel's history is **one sequential read** on one node. Huge channels make partitions too big, so add **a time bucket**: `(channel_id, bucket)`, the bucket being a fixed window (e.g. 10 days).
+Orders are sharded by `user_id`, but sellers need orders by `seller_id`.
 
-## 3. What's hard about payments?
-
-A transaction touches **two accounts**, so sharding by transaction or by account both lead to cross-shard queries.
-
-- **Postpone sharding as long as possible.**
-- When forced: **double-entry**, each transaction produces two `ledger_entry` rows (debit, credit), each on the shard of its own `account_id`.
-- Two writes on two shards: **saga/outbox + idempotency key + reconciliation**.
-
-## 4. How do you serve secondary-dimension queries?
-
-| Approach | Suits |
+| Approach | Fits |
 |---|---|
-| Scatter-gather every shard | Internal jobs, not low-p99 APIs (tail latency = slowest shard) |
-| A copy by `shop_id` (side table or Elasticsearch), updated via outbox/CDC → Kafka | APIs; accept a few seconds of lag, plus reconciliation |
+| Ask every shard and merge (scatter-gather) | internal jobs; for an API it's as slow as the slowest shard |
+| A copy keyed by `seller_id`, updated via outbox/CDC | APIs; accept a few seconds' lag, with a reconciliation job |
 
-Very large shops need a bucket too, `(shop_id, month)`. The source of truth remains the table sharded by `user_id`.
+The source of truth stays the table sharded by `user_id`.
+
+## 3. Example: chat messages?
+
+Shard by `channel_id`, ordered by time within the channel. For huge channels add a **time bucket**: `(channel_id, bucket)`.
 
 ## Follow-up questions
 
-- **How do you generate global IDs?** Snowflake/UUIDv7 instead of per-shard auto-increment.
-- **How do you validate a key before committing?** List the queries and mark which ones hit a single shard.
-- **Trap:** Picking a column every table has (`created_at`) without considering hotspots.
+- **Generating global IDs?** Snowflake or UUIDv7 instead of per-shard auto-increment.
+- **A payment touching two accounts on two shards?** Delay sharding as long as possible; if forced, saga + idempotency key + reconciliation.
+- **Trap:** choosing a key because every table has it (`created_at`) without considering hotspots.

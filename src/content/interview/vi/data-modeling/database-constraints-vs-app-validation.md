@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Có.** Validation Java bảo vệ **một đường vào**; constraint DB bảo vệ **mọi đường vào** và là thứ duy nhất chặn được **race condition** một cách **nguyên tử**.
+**Có.** Validation Java bảo vệ **một đường vào**; ràng buộc (constraint) trong DB bảo vệ **mọi đường vào**, kể cả hai request ghi **đồng thời**.
 
 ```mermaid
 sequenceDiagram
@@ -35,43 +35,34 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. Validation Java cho **lỗi thân thiện**; constraint DB giữ **bất biến thật** trước service khác, script, thao tác tay.
-2. **Check-then-insert** hỏng khi chạy đồng thời; chỉ **constraint** chặn được.
-3. PostgreSQL có **partial unique index**, MySQL dùng generated column + unique; **`CASCADE`** chỉ trong cùng aggregate.
+1. Java cho lỗi thân thiện, DB giữ luật thật.
+2. Kiểm rồi mới insert hỏng khi chạy song song.
+3. `CASCADE` chỉ trong cùng một khối dữ liệu.
 
-## 1. Check-then-insert hỏng thế nào?
+## 1. Kiểm rồi mới insert hỏng thế nào?
 
-Luật: "một cuốn sách chỉ có một phiếu mượn đang mở". Hai request song song cùng kiểm "chưa có" rồi cùng insert, nên ra hai phiếu. Chi tiết ở câu [check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/). Constraint chặn triệt để:
+Giống hai người cùng nhìn bãi xe thấy còn một chỗ, cùng lái vào: chỉ vạch kẻ cứng (constraint) mới phân xử được.
+
+Hai request cùng kiểm `existsByEmail` thấy "chưa có", rồi cùng insert: trùng email. Chi tiết ở câu [check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/). Ngoài ra script tay, service khác cũng ghi thẳng vào DB, bỏ qua validation Java.
 
 ```sql
--- PostgreSQL: partial unique index
+-- "một cuốn sách chỉ có một phiếu mượn đang mở" (PostgreSQL)
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
 ```
 
-## 2. MySQL không có partial index thì sao?
+MySQL không có index có điều kiện: dùng cột sinh (generated column) rồi đặt unique.
 
-Dùng **generated column** rồi unique, tận dụng việc unique cho nhiều NULL:
+## 2. Báo lỗi cho người dùng thế nào?
 
-```sql
-open_flag TINYINT AS (IF(returned_at IS NULL, 1, NULL)),
-UNIQUE (book_id, open_flag)
-```
+Cứ insert; bắt `DataIntegrityViolationException` và trả 409 với thông báo dễ hiểu. Validation Java vẫn giữ để báo lỗi sớm cho dữ liệu sai định dạng.
 
-## 3. Lưu trạng thái bằng gì?
+## 3. Khi nào dùng `ON DELETE CASCADE`?
 
-| Cách | Hợp khi |
-|---|---|
-| `varchar` + `CHECK (status IN (...))` | Đơn giản, thêm giá trị chỉ cần đổi constraint |
-| `ENUM` (MySQL) | Gọn, nhưng đổi thứ tự/xoá giá trị cần `ALTER TABLE` |
-| Bảng tham chiếu + FK | Trạng thái có thuộc tính kèm (tên hiển thị, thứ tự) hoặc do người dùng quản lý |
-
-## 4. Khi nào dùng `ON DELETE CASCADE`?
-
-- **Dùng** khi dòng con vô nghĩa nếu thiếu cha và cùng một aggregate: `order → order_item`.
-- **Không dùng** với dữ liệu nghiệp vụ quan trọng (`user → payment`): dùng `RESTRICT` để tránh xoá dây chuyền.
+- **Dùng** khi dòng con vô nghĩa nếu thiếu cha: `order → order_item`.
+- **Không dùng** với dữ liệu quan trọng (`user → payment`): dùng `RESTRICT` để tránh xoá dây chuyền.
 
 ## Câu hỏi nối tiếp
 
-- **Báo lỗi cho người dùng thế nào?** Bắt `DataIntegrityViolationException`, trả 409 thân thiện, thay vì kiểm trước rồi insert.
-- **Có bỏ FK cho nhanh không?** Chỉ ở hệ cực lớn/sharded, và phải bù bằng job đối soát.
-- **Bẫy:** "Check-then-insert trong `@Transactional` là đủ." Ở READ COMMITTED hai transaction vẫn cùng thấy "chưa có".
+- **Có bỏ FK cho nhanh không?** Chỉ ở hệ cực lớn/chia shard, và phải bù bằng job đối soát.
+- **Lưu trạng thái bằng gì?** `varchar` + `CHECK (status IN (...))`; cần thêm thuộc tính thì bảng tham chiếu + FK.
+- **Bẫy:** "Kiểm rồi insert trong `@Transactional` là đủ." Ở READ COMMITTED hai transaction vẫn cùng thấy "chưa có".

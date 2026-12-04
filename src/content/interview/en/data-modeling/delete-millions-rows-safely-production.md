@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Never run one big `DELETE`: delete **in small batches** along an index, each batch a **short transaction**, watching **replication lag**. With **time-based partitions**, `DROP PARTITION` is best.
+Don't run one big `DELETE`: delete **in small batches** following an index, each batch a **short transaction**, watching replica lag. With **time-based partitions**, `DROP PARTITION` is best.
 
 ```mermaid
 flowchart TD
@@ -34,52 +34,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Delete **in small batches**, short transactions, along an **indexed key**, optionally `SKIP LOCKED` and archiving in the same transaction.
-2. Watch **replica lag**, pause between batches, have a **kill switch**, and be resumable.
-3. Design **time-based partitions** so cleanup is just `DROP PARTITION`.
+1. Small batches, short transactions.
+2. Watch replica lag; be able to stop.
+3. Partition by time from the start.
 
 ## 1. What harm does one big DELETE do?
 
-- **Holds locks for a long time**: blocks write traffic to the table.
-- **Bloats undo/WAL**: eats disk, replicas fall behind.
-- **Takes ages to roll back** if cancelled halfway.
+Like clearing a warehouse by closing it all day: it gets cleared, but nobody can pick up goods.
+- **Holds locks for long**: blocks other writes.
+- **Bloats the log** (undo/WAL): uses disk, replicas lag badly.
+- If cancelled midway, **the rollback takes ages**.
 
-## 2. What does a safe batch look like? (PostgreSQL)
+## 2. What does a safe batch look like?
 
 ```sql
-WITH batch AS (
+DELETE FROM audit_log WHERE id IN (
   SELECT id FROM audit_log
   WHERE created_at < now() - interval '180 days'
-  ORDER BY id LIMIT 5000
-  FOR UPDATE SKIP LOCKED
-), moved AS (
-  INSERT INTO audit_log_archive SELECT a.* FROM audit_log a JOIN batch b ON a.id = b.id
-)
-DELETE FROM audit_log a USING batch b WHERE a.id = b.id;   -- archive + delete, 1 transaction
+  ORDER BY id LIMIT 5000);
 ```
 
-- **Archive and delete in one transaction**: split them and a crash in between loses data or archives duplicates.
-- **`SKIP LOCKED`**: skips rows locked by others instead of waiting, so it doesn't block traffic and can run in parallel.
+- Keep each batch under about a second; start at 1,000–5,000 rows and shrink when replicas lag.
+- You need an index on `created_at`.
+- Have a stop switch and be resumable; if you archive, archive and delete **in the same transaction**.
 
-## 3. How do you pick a batch size and run it?
+## 3. How do partitions help?
 
-- **Batch size**: start at 1,000–5,000 and keep each batch under about 1 second; back off automatically when replica lag crosses a threshold.
-- **Index**: you need an index on `created_at`.
-- **One node at a time**: ShedLock.
-- **Observability**: a metric for rows deleted, `last_success`, an emergency off switch in config.
-- **Rehearse**: run it on a copy, dry-run a count first.
-
-## 4. Why not just soft delete?
-
-**Soft delete** (`deleted_at`) keeps history and allows restores, but the table keeps growing and every query must remember to filter. Right-to-erasure laws also require real deletion. So you still need a hard-delete job for expired data.
+Partition log and audit tables by month from the start, and 180-day retention is just dropping an old partition monthly: no row locks, no big log, done in an instant.
 
 ## Follow-up questions
 
-- **Need to delete 90% of the table?** Build a new table with the 10% you keep and swap names; for concurrent writes use a tool like `gh-ost` (MySQL) or `pg_repack` (PostgreSQL).
-- **Does the disk space come back on its own?** PostgreSQL needs `VACUUM` (autovacuum may not keep up); MySQL may need `OPTIMIZE TABLE`.
-- **What else is easy to forget?** Foreign keys and cascades: deleting a parent can drag millions of child rows with it.
-- **Trap:** "Delete by `OFFSET`." Every later batch rescans what it already passed; always walk a key (`id > :last`) or an indexed condition.
-
-::::deep[The design-level proposal]
-Log, event and audit tables should be partitioned by month from day one. Then a 180-day retention policy is just a monthly job that drops old partitions: no row locks, no big WAL, no vacuum. Raising this in an interview shows you think about operations, not just the SQL statement.
-::::
+- **Deleting 90% of a table?** Create a new table with the 10% to keep and swap names; with live writes use `gh-ost` (MySQL) or `pg_repack` (PostgreSQL).
+- **Does disk space come back by itself?** PostgreSQL needs `VACUUM`; MySQL may need `OPTIMIZE TABLE`.
+- **Trap:** "Delete with `OFFSET`." Each later batch rescans what's already passed; always walk the key (`id > :last`) or an indexed column.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thời điểm hệ thống** lưu dưới dạng **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu timezone**: đổi về UTC khi ghi, về `TimeZone` của session khi đọc.
+**Thời điểm hệ thống** lưu thành **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu múi giờ**: đổi về UTC khi ghi, theo múi giờ phiên kết nối khi đọc.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Thời điểm: **instant UTC** (`timestamptz`, `DATETIME(6)` UTC, `Instant`); `timestamptz` **không nhớ offset gốc**.
-2. MySQL **`TIMESTAMP` hết hạn năm 2038**; khai báo **`(6)`** cho micro giây.
-3. Lọc ngày bằng **khoảng nửa mở có offset**, không `date(created_at)` (phụ thuộc timezone session, mất index).
+1. Lưu instant UTC.
+2. MySQL `TIMESTAMP` hết hạn 2038.
+3. Lọc ngày bằng khoảng nửa mở.
 
-## 1. MySQL `TIMESTAMP` khác `DATETIME` ra sao?
+## 1. Vì sao lưu UTC?
 
-| Tiêu chí | `TIMESTAMP` | `DATETIME` |
-|---|---|---|
-| Lưu | UTC, đổi theo `time_zone` của session | Nguyên giá trị, không múi giờ |
-| Phạm vi | 1970 → 2038-01-19 03:14:07 UTC | Năm 1000 → 9999 |
-| Dung lượng | 4 byte (+ phần lẻ) | 5 byte (+ phần lẻ) |
+Giống mọi chi nhánh cùng chỉnh đồng hồ theo giờ trụ sở: so sánh, sắp xếp không bao giờ lệch; ai muốn xem giờ địa phương thì tự đổi khi hiển thị.
 
-Cả hai mặc định **0 chữ số thập phân và làm tròn**: khai báo `(6)` nếu cần micro giây.
+- **PostgreSQL**: `timestamptz` cho thời điểm; `timestamp` (không múi giờ) chỉ là "giờ đồng hồ", không hợp cho thời điểm.
+- **MySQL**: `TIMESTAMP` chỉ tới 2038-01-19; dùng `DATETIME(6)` quy ước UTC. Khai báo `(6)` để giữ micro giây, mặc định là làm tròn về giây.
 
-## 2. PostgreSQL thì sao?
+## 2. Lọc theo ngày thế nào cho đúng?
 
-- **`timestamptz`**: lưu micro giây UTC. Giá trị có offset đổi về UTC; không có offset thì hiểu theo `TimeZone` của session.
-- **`timestamp`** (without time zone): chỉ là "giờ đồng hồ", hợp cho giờ địa phương có chủ đích, **không hợp cho thời điểm**.
-
-## 3. Lọc theo ngày thế nào cho đúng?
-
-`WHERE date(created_at) = '2024-06-10'` vừa **phụ thuộc timezone session** (pgjdbc đặt theo timezone JVM), vừa **bọc cột nên mất index**. Viết khoảng nửa mở với offset rõ ràng:
+`WHERE date(created_at) = '2026-12-01'` vừa **phụ thuộc múi giờ của phiên kết nối**, vừa **bọc cột nên mất index**. Viết khoảng nửa mở với offset rõ ràng:
 
 ```sql
-WHERE created_at >= '2024-06-10T00:00+07:00'
-  AND created_at <  '2024-06-11T00:00+07:00'
+WHERE created_at >= '2026-12-01T00:00+07:00'
+  AND created_at <  '2026-12-02T00:00+07:00'
 ```
 
-## 4. Dữ liệu đã lẫn UTC và giờ địa phương thì sửa sao?
+Lấy ngày theo UTC thì lệch 7 giờ so với ngày Việt Nam.
 
-1. **Chặn thiệt hại**: ép JVM và driver về UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`).
-2. **Phân loại** dữ liệu cũ theo service/phiên bản đã ghi.
-3. **Expand/contract**: cột mới UTC, backfill theo batch bằng `CONVERT_TZ`, dual write, đối soát, bỏ cột cũ.
+## 3. Dữ liệu đã lẫn UTC và giờ địa phương thì sửa sao?
+
+1. Chặn thiệt hại: ép JVM và driver về UTC (`-Duser.timezone=UTC`, `connectionTimeZone=UTC`).
+2. Phân loại dữ liệu cũ theo service hoặc phiên bản đã ghi.
+3. Thêm cột mới UTC, chép và chuyển đổi theo lô, đối soát, rồi bỏ cột cũ.
 
 ## Câu hỏi nối tiếp
 
 - **Lịch hẹn tương lai thì sao?** Lưu giờ địa phương + zone id, không chỉ instant.
-- **Debug lệch 7 tiếng xem gì?** `SHOW time_zone` / `SHOW TimeZone` và `-Duser.timezone`; viết quy ước thời gian thành ADR, có test tích hợp ghi rồi đọc qua driver thật.
-- **Bẫy:** "`timestamptz` lưu kèm timezone." Nó không nhớ offset gốc; cần thì lưu zone id ở cột riêng.
+- **Debug lệch 7 tiếng xem gì?** Múi giờ phiên DB (`SHOW TimeZone`) và `-Duser.timezone` của JVM.
+- **Bẫy:** "`timestamptz` lưu kèm múi giờ." Nó không nhớ offset gốc; cần thì lưu zone id ở cột riêng.

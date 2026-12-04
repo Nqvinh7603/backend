@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chỉ khi đã đo được** đường đọc nóng chậm vì join/tổng hợp và các cách rẻ hơn không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** và **chọn rõ một cơ chế đồng bộ**.
+**Chỉ khi đã đo được** trang đọc nhiều chậm vì JOIN, và cách rẻ hơn không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** và **chọn rõ một cơ chế đồng bộ**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,40 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Đo trước** (`EXPLAIN ANALYZE`, p95, tỉ lệ đọc/ghi), thử index, query, cache, materialized view trước.
-2. **Snapshot lịch sử** (giá lúc đặt) không phải phi chuẩn hoá.
-3. Chọn **một cơ chế đồng bộ** (cùng transaction, trigger, event/CDC) + **job đối soát**; **composite FK** giữ cột dư thừa không mâu thuẫn.
+1. Đo trước, thử cách rẻ trước.
+2. Một cơ chế đồng bộ duy nhất.
+3. Có job đối soát.
 
-## 1. Cái gì trông giống phi chuẩn hoá mà không phải?
+## 1. Đo gì trước khi phi chuẩn hoá?
 
-`order_item.unit_price` trông như bản sao `product.price`, nhưng nó là **một sự thật khác**: giá tại thời điểm mua. **Snapshot lịch sử là đúng chuẩn.**
+Giống ghi sẵn số dư lên bìa sổ tiết kiệm: xem nhanh, nhưng mỗi lần gửi rút phải nhớ sửa bìa, quên là sai.
+
+- `EXPLAIN ANALYZE` và độ trễ p95 của trang chậm.
+- Thử index, viết lại query, cache, materialized view trước.
+- Chú ý: `order_item.unit_price` (giá lúc mua) là **sự thật lịch sử**, không phải phi chuẩn hoá.
 
 ## 2. Ví dụ thật?
 
-% tiến độ trên trang "My courses":
-
-- Dữ liệu nhỏ: tính `COUNT` bài xong / tổng bài cho 50 khoá mỗi lần mở trang vẫn ổn.
-- Bảng tiến độ hàng trăm triệu dòng: lưu sẵn `user_course.completed_lessons` và `course.total_lessons`.
+% tiến độ trên trang "Khoá học của tôi": bảng tiến độ hàng trăm triệu dòng thì lưu sẵn `user_course.completed_lessons`.
 
 ```sql
--- cùng transaction với việc đánh dấu hoàn thành
+-- cùng transaction với việc đánh dấu hoàn thành bài học
 UPDATE user_course SET completed_lessons = completed_lessons + 1
-WHERE user_id = ? AND course_id = ?;   -- nguyên tử, không đọc-sửa-ghi trong Java
+WHERE user_id = ? AND course_id = ?;
 ```
 
 ## 3. Đồng bộ bằng cơ chế nào?
 
 | Cơ chế | Ưu | Nhược |
 |---|---|---|
-| Cùng transaction | Luôn đúng | Ghi chậm hơn, dòng nóng |
-| Trigger | Không quên được | Ẩn logic, khó debug |
-| Event/CDC | Không chặn ghi | Eventual consistency |
-| Job đối soát | Sửa được lệch | Có cửa sổ sai |
+| cùng transaction | luôn đúng | ghi chậm hơn, dòng nóng |
+| trigger | không quên được | logic ẩn, khó debug |
+| event/CDC | không chặn ghi | trễ vài giây |
 
-## 4. Cột dư thừa có thể mâu thuẫn không?
-
-Có. `user_course_lesson` lưu cả `course_id` lẫn `lesson_id` có thể ghi lesson của **khoá khác**. Chặn bằng composite FK:
-
-```sql
-ALTER TABLE lesson ADD UNIQUE (id, course_id);
-ALTER TABLE user_course_lesson
-  ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
-```
+Kèm **job đối soát** so giá trị dư thừa với nguồn và sửa chỗ lệch.
 
 ## Câu hỏi nối tiếp
 
-- **OLTP và báo cáo khác gì?** OLTP chuẩn hoá để ghi nhanh, nhất quán; báo cáo dùng star schema (bảng fact + dimension) phi chuẩn hoá trong warehouse/columnar store, nạp bằng ETL/CDC.
-- **Dấu hiệu senior?** Có job đối soát so giá trị dư thừa với nguồn.
-- **Bẫy:** "Chuẩn hoá luôn chậm." Nhiều join trên index tốt vẫn chỉ vài ms; nút thắt thường là thiếu index.
+- **Báo cáo thì sao?** Kho phân tích dùng mô hình phi chuẩn hoá (bảng fact + dimension), nạp qua ETL/CDC; OLTP vẫn chuẩn hoá.
+- **Cột dư thừa có thể mâu thuẫn không?** Có; dùng khoá ngoại ghép, ví dụ `(lesson_id, course_id)`, để chặn.
+- **Bẫy:** "Chuẩn hoá luôn chậm." Nhiều JOIN trên index tốt vẫn chỉ vài ms; nút thắt thường là thiếu index.

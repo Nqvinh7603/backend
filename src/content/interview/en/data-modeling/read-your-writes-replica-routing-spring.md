@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Use **`AbstractRoutingDataSource`** to pick primary/replica from the transaction's `readOnly` flag, wrapped in **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: return the data you just wrote, **pin to the primary** for a few seconds after a write, or carry an **LSN/GTID** with the request.
+Use an **`AbstractRoutingDataSource`** that picks primary or replica by the transaction's `readOnly`, wrapped in a **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: return the just-written data directly, or **pin to the primary** for a few seconds.
 
 ```mermaid
 flowchart TD
@@ -32,11 +32,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`**; without the proxy the connection is fetched before readOnly is known, so everything hits the primary; replicas use a **read-only user**.
-2. Read-your-writes: **return what you wrote**, **pin to primary**, or **LSN/GTID**; monotonic reads: one user, one replica.
-3. Freshness-critical flows (**payments, inventory**) read the primary.
+1. Without the lazy proxy everything hits the primary.
+2. Just wrote: read the primary.
+3. Payments and stock read the primary.
 
-## 1. What does the routing look like?
+## 1. How is the routing written?
+
+Like bank counters: deposits go to the main counter, enquiries to a side counter; the clerk must know your errand before pointing you to one.
 
 ```java
 class RoutingDs extends AbstractRoutingDataSource {
@@ -52,25 +54,21 @@ class RoutingDs extends AbstractRoutingDataSource {
 
 ## 2. Where does it usually go wrong?
 
-- **No `LazyConnectionDataSourceProxy`**: the transaction manager grabs a connection **before** the read-only flag is set, so everything goes to the primary.
-- **No `@Transactional`**: routing never runs.
-- **`readOnly` on a read that drives a write** (check a balance, then debit): stale data.
-- **The replica's DB user can write**: misrouting goes unnoticed. Use a read-only user.
+- **No `LazyConnectionDataSourceProxy`**: the transaction grabs a connection **before** the `readOnly` flag is set, so every query hits the primary.
+- Forgetting `@Transactional`: routing never runs.
+- Marking `readOnly` on a read that decides a write (check balance, then deduct): it reads stale data.
+- The replica's DB user can write: misrouting goes unnoticed. Use a read-only user.
 
-## 3. What levels of read-your-writes exist?
+## 3. Levels of read-your-writes?
 
 | Approach | Pro | Con |
 |---|---|---|
-| Return the written data in the response | Simplest | Only helps the next screen |
-| Pin to the primary for N seconds after a write (cookie/session) | Easy | N must exceed p99 lag; wrong when lag spikes |
-| Carry LSN/GTID, pick a replica that has reached it | Exact | Must track each replica's position |
-
-## 4. What is "time going backwards"?
-
-A later read shows **older** data than an earlier one, because two replicas lag differently. Prevent it with **monotonic reads**: stick each user to one replica.
+| return the written data in the response | simplest | only helps the next screen |
+| pin to the primary for N seconds after writing | easy | N must exceed typical lag |
+| carry the log position (LSN/GTID), pick a replica that reached it | precise | track each replica |
 
 ## Follow-up questions
 
-- **Does Spring Boot split reads and writes out of the box?** No (neither 3 nor 4); many teams use a proxy (ProxySQL, pgpool, an RDS Proxy reader endpoint) instead of routing in code.
-- **What if a replica lags past the threshold?** Drop it from the read pool automatically.
+- **What is data "going back in time"?** Two reads hit two replicas with different lag; pin each user to one replica.
+- **A replica lagging too much?** Remove it from the read pool automatically.
 - **Trap:** "`readOnly = true` automatically goes to a replica." Only if you build the routing datasource yourself.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Inventory is stored per **room type × night**, decremented with a **conditional update**; a booking **stores the price at booking time** (snapshot); money uses **`NUMERIC`** or an integer; N–M coupons go through a **join table**.
+Store inventory per **room type × night**, decrement with a **conditional update**. A booking **keeps the price at booking time** (snapshot). Money uses **`NUMERIC`**; coupons are N–M via a **join table**.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Inventory per room type × night**, decremented with a conditional update `booked_rooms < total_rooms` plus a `CHECK`.
-2. A booking **snapshots the price** at booking time instead of joining to the current price.
-3. Money: **`NUMERIC`/`BigDecimal`** or an integer with a currency; N–M via a **join table** storing the actual discount.
+1. Inventory is counted per night.
+2. A booking keeps its booking-time price.
+3. Money never uses `double`.
 
-## 1. How do you store room inventory?
+## 1. How is room inventory stored?
+
+Like a meeting-room schedule: each cell is one room on one day, and you check each cell, not just "how many rooms are left".
 
 ```sql
 CREATE TABLE room_inventory (
-  room_type_id bigint, stay_date date,
-  total_rooms int, booked_rooms int, price numeric(12,2),
-  PRIMARY KEY (room_type_id, stay_date),
-  CHECK (booked_rooms <= total_rooms));
+  room_type_id bigint, stay_date date, total_rooms int, booked_rooms int,
+  PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-- A single `available_rooms` column can't answer "**is there a room from A to B?**".
-- The cost: a **job that pre-generates** inventory for the coming months.
-- A booking bumps `booked_rooms` for each night with a conditional update `booked_rooms < total_rooms`; for preventing double booking see [availability and double booking](/en/interview/data-modeling/homestay-booking-prevent-double-booking/) and [never selling a seat twice](/en/interview/transactions/concurrent-seat-booking-no-double-sell/).
+Booking increments `booked_rooms` per night with `UPDATE ... WHERE booked_rooms < total_rooms`. For preventing double booking see [availability and preventing double booking](/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
 ## 2. Why does a booking store its own price?
 
-- A booking is **a closed transaction**: the guest pays exactly what was agreed.
-- Invoices, refunds and reconciliation rely on that number, not today's price list.
-- Tables: `booking(id, …, total_amount, currency)` and `booking_night(booking_id, stay_date, price)`.
+- The booking-time price is **historical fact**: the guest pays exactly that.
+- Joining to the current price table changes old invoices whenever the hotel edits prices.
+- Tables: `booking(…, total_amount, currency)` and `booking_night(booking_id, stay_date, price)`.
 
-## 3. What type do you use for money?
+## 3. How are money and coupons stored?
 
-```java
-0.1 + 0.2 == 0.3;  // false with double
-```
-
-- Java: **`BigDecimal`** with an explicit `RoundingMode`.
-- DB: `numeric(12,2)` or a `bigint` in the smallest unit.
-- Always store a **`currency`** alongside.
-
-## 4. How do you model N–M coupons?
-
-- `booking_coupon(booking_id, coupon_id, discount_amount, PRIMARY KEY (booking_id, coupon_id))`.
-- Store **the discount actually applied**.
-- Cap usage with a conditional update `used < max_uses`.
+- `0.1 + 0.2 == 0.3` is false with `double`. Java uses **`BigDecimal`**, the DB `numeric(12,2)` or a `bigint` in the smallest unit, always with a `currency`.
+- Coupons: `booking_coupon(booking_id, coupon_id, discount_amount)`, storing **the actual discount applied**.
+- Cap usage with `UPDATE ... WHERE used < max_uses`.
 
 ## Follow-up questions
 
-- **Holding a room during payment?** A `HELD` status with `expires_at`, and a job releases expired holds.
-- **Trap:** "Maximum normalisation is always right." The price snapshot is deliberate denormalisation to keep historical truth.
-
-::::deep[Table size, and reference vs transactional data]
-10,000 hotels × a few room types × 365 nights ≈ tens of millions of rows per year, fine with the composite key `(room_type_id, stay_date)`. Separate two kinds of data: **reference** (the price list, which can change anytime) and **transactional** (an immutable snapshot of what was agreed). Joining bookings to the current price list would change old invoices whenever prices change.
-::::
+- **Holding a room during payment?** A `HELD` status with `expires_at`; a job releases expired holds.
+- **Must inventory be generated ahead?** Yes, a job pre-creates the next few months; in return "available from A to B" is very fast.
+- **Trap:** "Maximum normalization is always right." A price snapshot is deliberate denormalization to keep historical fact.

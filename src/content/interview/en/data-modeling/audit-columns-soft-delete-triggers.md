@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Entity tables get a standard set `created_*`, `updated_*`, `version`, optionally `deleted_at` for **soft delete**; but **don't apply it blindly**. **Triggers** are only for small, pure-data jobs.
+Entity tables get standard columns `created_*`, `updated_*`, `version`, optionally `deleted_at` for **soft delete**; but don't apply them blindly. **Triggers** are only for small, pure-data jobs.
 
 ```mermaid
 flowchart TD
@@ -32,68 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Standard columns: **`created_*`, `updated_*`, `version`**; **soft delete** needs a conditional unique and a filter on every query, and doesn't replace real deletion.
-2. A **ledger** is append-only: it only needs `created_*`, and updates are blocked by **permissions**.
-3. **Triggers** for small pure-data jobs; business logic and external events go through **outbox/CDC**.
+1. Soft delete needs a conditional unique index.
+2. A ledger is append-only.
+3. Triggers never call outside systems.
 
 ## 1. What does soft delete cost?
 
+Like moving files to the recycle bin: you can restore them, but the bin still takes space and still clashes on names.
+
 ```sql
 ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
--- uniqueness only among live rows
 CREATE UNIQUE INDEX uq_customer_email ON customer(email) WHERE deleted_at IS NULL;
 ```
 
-- **Every query** must remember `WHERE deleted_at IS NULL` (Hibernate 6 has `@SoftDelete`, or use a view).
-- **FKs can still point** at "deleted" rows; the table grows.
-- **MySQL has no partial indexes**: a generated column is the usual workaround for uniqueness.
-- **GDPR "real deletion"**: soft delete isn't enough.
+- Without the conditional unique, a user who deletes their account can't sign up again with the same email.
+- **Every query** must remember `deleted_at IS NULL` (Hibernate has `@SoftDelete`).
+- A "really delete" requirement (GDPR) isn't met by soft delete.
 
-If you only need restore/audit, consider moving rows to an **archive/history** table.
+## 2. How is a ledger table different?
 
-## 2. How is a ledger different?
-
-Mistakes are fixed with **a reversing entry**, never an edit. Drop `updated_*` and `version`, since they imply edits are allowed. Turn the convention into a constraint: `REVOKE UPDATE, DELETE` from the app role, or a blocking trigger.
+Mistakes get **a reversing entry**, never an edit. Drop `updated_*` and `version`; block edits with permissions: `REVOKE UPDATE, DELETE` from the app's user.
 
 ## 3. What do triggers give and cost?
 
 | Gain | Cost |
 |---|---|
-| Nobody can bypass them, not even manual scripts | Logic hidden from code review |
-| Good for `updated_at`, audit tables | Every write gets slower (MySQL runs them per row) |
-| | Triggers calling triggers are hard to debug; affect bulk loads and migrations; hard to test and to port |
+| Nobody can bypass them, not even manual scripts | logic hidden from code review |
+| Good for `updated_at`, audit tables | slower writes, hard to test and debug |
 
-**Don't use triggers to call external systems** or publish events: use an outbox or CDC.
-
-## 4. Set `updated_at` in the app or in a trigger?
-
-- **App** (`@UpdateTimestamp`, JPA auditing): readable, but manual scripts skip it.
-- **Trigger**: always right, but hidden.
+For events to outside systems use an **outbox** or **CDC**, not triggers.
 
 ## Follow-up questions
 
-- **What's `version` for?** With `@Version` it prevents lost updates when two people edit the same record.
-- **What does serious auditing need?** Who changed what, old and new values: a history table or CDC into a separate store, not just `updated_by`.
-- **What does Spring Data JPA auditing need?** `@EnableJpaAuditing`, entities with `AuditingEntityListener` (via a shared `@MappedSuperclass`) and an `AuditorAware` bean returning the current user; bulk `@Modifying` updates and hand-written SQL are not audited.
-- **Trap:** "Soft delete is a safe default for every table." It invites missing-filter bugs and leaks of "deleted" data.
-
-::::deep[Setting up JPA auditing, and where it does not run]
-```java
-@Configuration @EnableJpaAuditing          // its own class, not on @SpringBootApplication
-class JpaAuditingConfig {}
-
-@MappedSuperclass @EntityListeners(AuditingEntityListener.class)
-public abstract class BaseEntity {
-    @CreatedDate @Column(updatable = false) private Instant createdAt;
-    @LastModifiedDate private Instant updatedAt;
-    @CreatedBy @Column(updatable = false) private String createdBy;
-    @LastModifiedBy private String updatedBy;
-}
-```
-
-- `AuditorAware` reads `SecurityContextHolder` and returns `"system"` for jobs/consumers with no user; store an id rather than a username (usernames change).
-- It doesn't run for `@Modifying @Query("update ...")`, native SQL or migration scripts; an entity with no changes produces no UPDATE, so `updatedAt` stays put. If it must always be right, use `DEFAULT now()` or a DB trigger.
-- `@EnableJpaAuditing` on the `@SpringBootApplication` class breaks test slices such as `@WebMvcTest` at startup.
-- Use `Instant`, not `LocalDateTime`. `@LastModifiedDate` is also filled on insert (`modifyOnCreate = true`).
-- Hibernate's `@CreationTimestamp`/`@UpdateTimestamp` only handle time; for old/new values use Hibernate Envers, a history table or CDC.
-::::
+- **`updated_at` in the app or a trigger?** The app (`@LastModifiedDate`) is readable but manual scripts skip it; a trigger is always right but hidden.
+- **What does serious auditing need?** Who changed what, old and new values: a history table or Hibernate Envers.
+- **Trap:** "Soft delete is a safe default for every table." It's easy to forget the filter and leak "deleted" data.

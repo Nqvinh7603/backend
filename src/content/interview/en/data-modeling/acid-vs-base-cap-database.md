@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**ACID** promises each transaction is atomic, consistent, isolated and durable; **BASE** accepts replicas being **temporarily out of sync** so the system always serves and scales out. Distributed systems trade off by **CAP/PACELC**.
+**ACID**: each transaction is all-or-nothing, consistent, isolated, durable. **BASE**: replicas may **drift temporarily** so the system always serves and scales out. Distributed systems trade off by **CAP/PACELC**.
 
 ```mermaid
 flowchart TD
@@ -33,39 +33,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **ACID**: atomic, consistent, isolated, durable; **BASE**: always available, accepts **temporary divergence** then converges (eventual consistency).
-2. **CAP**: during a partition choose A or C; CAP's C is **linearizability**, not ACID's C.
-3. **PACELC**: even without a partition you still trade **latency** for **consistency**.
+1. BASE: drift for a while, then converge.
+2. CAP's C is not ACID's C.
+3. Pick CP or AP per flow.
 
 ## 1. How do ACID and BASE differ?
 
-| Aspect | ACID | BASE |
+Like a savings book and a class noticeboard: the savings book must be right to the cent immediately (ACID); the noticeboard can lag a few minutes (BASE).
+
+| Criterion | ACID | BASE |
 |---|---|---|
-| Priority | Correct and consistent | Always available, scale out |
-| Replicas | Synchronous or a single node | May diverge temporarily |
-| Examples | PostgreSQL, MySQL | Cassandra, DynamoDB by default |
+| Priority | correct, consistent | always serving, scale out |
+| Replicas | synchronous or one node | may drift temporarily |
+| Examples | PostgreSQL, MySQL | Cassandra, DynamoDB |
 
-## 2. What does eventual consistency look like in a product?
+## 2. What does eventual consistency look like?
 
-Stop writing and all replicas converge, but **with no promise of when**. Symptoms:
+Stop writing and replicas become identical, but **with no promise of when**:
+- you edit your profile, reload, and still see the old one;
+- like counts jump up and down.
 
-- You edit your profile, reload, and still see the old one.
-- Like counts jump up and down.
-- Two people both buy the last item.
+The app handles it: read from the primary after writing (read-your-writes), idempotent operations, reconciliation jobs.
 
-The application must cope: **read-your-writes**, **idempotent** operations, conflict resolution (versions, last-write-wins, CRDTs), reconciliation jobs.
+## 3. What do CAP and PACELC say?
 
-## 3. What does PACELC add?
-
-CAP only covers partitions: choose A or C, where C means linearizability, not ACID's C. A single-node MySQL isn't distributed, so CAP doesn't apply; add asynchronous replicas and you've already given up C. **PACELC**: **E**lse (normal operation) you still trade **L**atency for **C**onsistency.
-
-| System | During a partition | Normally |
-|---|---|---|
-| PostgreSQL + sync replica | C (if the sync replica is lost, `COMMIT` blocks waiting for its ack instead of being refused; the change is already in the primary's WAL) | Prefers C |
-| Cassandra/DynamoDB default | A | Prefers L |
-| CockroachDB/Spanner | C | Prefers C, paying consensus latency |
+- **CAP**: during a network partition, choose **A** (still answer, maybe stale) or **C** (refuse rather than be wrong). This C means "every read sees the latest write", unlike ACID's C (keeping data constraints).
+- **PACELC**: even normally you choose **fast** or **consistent**. Cassandra favours speed; Spanner and CockroachDB favour consistency, paying in latency.
 
 ## Follow-up questions
 
-- **Is your system CP or AP?** Answer per flow: payments CP, feeds/likes AP.
-- **Trap:** treating consistency as an on/off switch. It is a spectrum: linearizable, causal, read-your-writes, eventual.
+- **Is your system CP or AP?** Per flow: payments CP, feed/likes AP.
+- **Is single-node MySQL part of CAP?** No, it isn't distributed; add an async replica and stale reads become possible.
+- **Trap:** treating consistency as an on/off switch. It's a spectrum: strongest, causal, read-your-writes, eventual.

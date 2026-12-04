@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**No dual writes** from the app: use an **outbox** or **CDC**, write to ES **idempotently** with `_id` = primary key and an **external version**, plus **reconciliation** and a **full reindex** path. ES is only a **search copy**.
+**Don't dual-write** from the app (save to the DB, then call ES in the same method): use an **outbox** or **CDC**, write to ES **idempotently** by primary key, plus **reconciliation**. ES is only **a copy for searching**.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. **No dual write**: use an **outbox** in the same transaction or **CDC** (Debezium reading WAL/binlog).
-2. **Kafka key = id** keeps ordering; ES writes with **`version_type=external`**, idempotent.
-3. **Periodic reconciliation** + full reindex from the DB; **ES filters, the DB decides**.
+1. No dual writes; take changes from the DB.
+2. Write ES with versions, idempotently.
+3. Be able to reconcile and reindex.
 
 ## 1. Why do dual writes break?
 
-- **The DB commits, ES fails** (timeout, network): permanently out of sync, unnoticed.
-- **ES succeeds, the DB rolls back**: search finds a record that doesn't exist.
-- **Two concurrent requests** reach ES out of order: an old version overwrites a new one.
+Like a cashier who writes the ledger and then copies it onto a noticeboard by hand: forget once and the board is wrong forever, unnoticed.
+- **DB commits, ES fails** (timeout, network): permanently out of sync.
+- **ES succeeds, DB rolls back**: search finds a record that doesn't exist.
+- `@Transactional` can't cover ES: the two systems share no transaction.
 
 ## 2. What does the right architecture look like?
 
-```text
-App ── tx ──▶ DB (business tables + outbox)
-               │ WAL/binlog
-           Debezium ──▶ Kafka (key = entity id) ──▶ Indexer ──▶ ES
-```
-
-- **Kafka key = entity id**: events for one record stay ordered in one partition.
-- **Versioned writes**: `PUT /products/_doc/{id}?version={row_version}&version_type=external`. A late old event is rejected (409); retries are safe.
-- **Deletes**: CDC emits a tombstone, the indexer deletes the document.
-- **Bulk API** in batches to cut overhead.
+- **Outbox**: write the business table and an `outbox` table in the same transaction; a process reads the outbox and sends it on. Or **CDC** (Debezium reading the DB's log).
+- Send through Kafka with **key = record id**, so changes to the same record stay in order.
+- Write to ES with a version: `PUT /products/_doc/{id}?version={row_version}&version_type=external`; a stale event arriving late is rejected, so retries are safe.
 
 ## 3. What does reconciliation do?
 
-- Compare **counts/checksums** per id range or `updated_at`, fix drift.
-- **Full reindex** to recover after incidents or mapping changes.
-
-## 4. Should constantly changing data go into ES?
-
-A room's per-day availability changes with every booking: putting it in ES means **constant reindexing that still lags by seconds**. Index coarse data to **narrow candidates**, and do the final check in the DB.
+- Periodically compare counts or checksums by id range and fix the gaps.
+- Have a ready way to **reindex everything** from the DB to recover after incidents or mapping changes.
 
 ## Follow-up questions
 
-- **What sync delay is acceptable?** State an SLO (e.g. p99 < 5 s) and track consumer lag.
-- **Documents combining several tables (product + price + stock)?** A change in a child table must trigger a reindex of the parent document. JDBC polling on `updated_at` is simple but misses deletes and same-timestamp updates.
-- **Trap:** "`@Transactional` around the DB write and the ES write makes them atomic." ES doesn't take part in the DB transaction.
+- **How much sync lag is acceptable?** Set a target (e.g. p99 under 5 seconds) and monitor consumer lag.
+- **Is polling by `updated_at` OK?** Simple, but it misses deletes and updates sharing a timestamp.
+- **Trap:** "`@Transactional` around the DB write and ES write makes them atomic." ES doesn't take part in the DB's transaction.

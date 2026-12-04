@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Only after measuring** a hot read path that is slow because of joins/aggregation, when cheaper fixes aren't enough. Then add **deliberate redundant data** and **pick one clear sync mechanism**.
+**Only once you've measured** that a hot read path is slow because of JOINs or aggregation, and cheaper fixes aren't enough. Then add **deliberate redundant data** and **pick one clear sync mechanism**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Measure first** (`EXPLAIN ANALYZE`, p95, read/write ratio); try indexes, queries, cache, materialized views first.
-2. A **historical snapshot** (price at booking) is not denormalization.
-3. Pick **one sync mechanism** (same transaction, trigger, event/CDC) + a **reconciliation job**; a **composite FK** keeps redundant columns from contradicting.
+1. Measure first, try cheap fixes first.
+2. One sync mechanism only.
+3. A reconciliation job.
 
-## 1. What looks like denormalization but isn't?
+## 1. What do you measure before denormalizing?
 
-`order_item.unit_price` looks like a copy of `product.price`, but it's **a different fact**: the price at the time of purchase. **A historical snapshot is correct normalization.**
+Like writing the balance on the cover of a savings book: quick to read, but every deposit or withdrawal must update the cover too, and forgetting makes it wrong.
+
+- `EXPLAIN ANALYZE` and the p95 latency of the slow page.
+- Try indexes, query rewrites, caching, materialized views first.
+- Note: `order_item.unit_price` (price at purchase) is **historical fact**, not denormalization.
 
 ## 2. A real example?
 
-The % progress on a "My courses" page:
-
-- Small data: computing completed / total lessons with `COUNT` for 50 courses per page load is fine.
-- A progress table with hundreds of millions of rows: store `user_course.completed_lessons` and `course.total_lessons`.
+Progress % on a "My courses" page: with a progress table of hundreds of millions of rows, store `user_course.completed_lessons` ahead of time.
 
 ```sql
--- in the same transaction as marking a lesson complete
+-- in the same transaction as marking the lesson complete
 UPDATE user_course SET completed_lessons = completed_lessons + 1
-WHERE user_id = ? AND course_id = ?;   -- atomic, no read-modify-write in Java
+WHERE user_id = ? AND course_id = ?;
 ```
 
 ## 3. Which sync mechanism?
 
 | Mechanism | Pro | Con |
 |---|---|---|
-| Same transaction | Always right | Slower writes, hot rows |
-| Trigger | Can't be forgotten | Hidden logic, hard to debug |
-| Event/CDC | Doesn't block writes | Eventual consistency |
-| Reconciliation job | Fixes drift | A window of wrong data |
+| same transaction | always right | slower writes, hot rows |
+| trigger | can't be forgotten | hidden logic, hard to debug |
+| event/CDC | doesn't block writes | a few seconds' lag |
 
-## 4. Can redundant columns contradict each other?
-
-Yes. `user_course_lesson` storing both `course_id` and `lesson_id` can record a lesson from **another course**. Block it with a composite FK:
-
-```sql
-ALTER TABLE lesson ADD UNIQUE (id, course_id);
-ALTER TABLE user_course_lesson
-  ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
-```
+Plus a **reconciliation job** that compares redundant values with the source and fixes gaps.
 
 ## Follow-up questions
 
-- **How do OLTP and reporting differ?** OLTP is normalized for fast, consistent writes; reporting uses a denormalized star schema (fact + dimension tables) in a warehouse/columnar store, loaded by ETL/CDC.
-- **A senior signal?** A reconciliation job comparing redundant values against the source.
-- **Trap:** "Normalization is always slow." Several joins on good indexes take a few ms; the bottleneck is usually a missing index.
+- **What about reporting?** An analytics store uses a denormalized model (fact + dimension tables) loaded via ETL/CDC; OLTP stays normalized.
+- **Can redundant columns contradict each other?** Yes; use a composite foreign key, e.g. `(lesson_id, course_id)`, to block it.
+- **Trap:** "Normalization is always slow." Many JOINs on good indexes still take a few ms; the bottleneck is usually a missing index.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Partition** chia một bảng logic thành nhiều bảng vật lý theo khoá; đáng dùng khi bảng **rất lớn**, truy vấn **lọc theo khoá partition**, và cần **xoá dữ liệu cũ theo khối**.
+**Partition** chia một bảng thành nhiều bảng vật lý theo một khoá. Đáng dùng khi bảng **rất lớn**, truy vấn **lọc theo khoá partition**, và cần **xoá dữ liệu cũ theo khối**.
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Truy vấn **thiếu khoá partition** quét mọi partition, có thể chậm hơn bảng thường.
-2. **Unique/PK phải chứa khoá partition**; partition tương lai phải **tạo tự động**.
-3. Lợi ích lớn nhất: **`DROP PARTITION`** thay cho `DELETE` hàng loạt.
+1. Thiếu khoá partition là quét hết.
+2. Khoá chính phải chứa khoá partition.
+3. Lợi lớn nhất: xoá theo khối.
 
-## 1. Có nên partition bảng lớn đang chậm?
+## 1. Partition có làm truy vấn nhanh hơn?
 
-Hỏi theo thứ tự trước:
+Giống cất hoá đơn vào hộp theo tháng: tìm "hoá đơn tháng 3" rất nhanh, nhưng tìm "hoá đơn của khách A" thì phải mở mọi hộp.
+- Truy vấn **có** `created_at`: DB chỉ đọc vài partition (pruning).
+- Truy vấn **chỉ có** `customer_id` hay `id`: dò index của **mọi** partition, có thể chậm hơn bảng thường.
+- Tra theo `id` không nhanh hơn: cây index 3 tầng hay 4 tầng chênh rất ít.
 
-1. Query/index đã tối ưu chưa?
-2. Archive được dữ liệu cũ không?
-3. Có cần read replica, cache?
+## 2. Partition `orders` theo `created_at` thì cái gì hỏng?
 
-Partition **không làm lookup theo id nhanh hơn**: B-tree 3 tầng hay 4 tầng chênh rất ít.
+- **Khoá chính**: PostgreSQL bắt khoá partition nằm trong mọi unique, nên PK thành `(id, created_at)`; `id` không còn được đảm bảo duy nhất toàn bảng, FK trỏ tới `orders` cần cả hai cột.
+- **Pruning thất bại** khi bọc cột: `WHERE created_at::date = ?`.
+- **Quên tạo partition tương lai**: insert lỗi. Tạo trước bằng `pg_partman` hoặc job.
+- **Quá nhiều partition**: truy vấn chậm.
 
-## 2. Khi nào không nên partition?
+## 3. Lợi ích lớn nhất là gì?
 
-- **Bảng nhỏ**: thêm overhead lúc lập plan, nhiều file.
-- **Bảng truy vấn chủ yếu theo `id`**: `WHERE id = ?` không có `created_at` phải dò index của **mọi** partition.
-
-## 3. Partition `orders` theo `created_at` thì cái gì hỏng?
-
-| Vấn đề | Chi tiết |
-|---|---|
-| PK/unique | PostgreSQL bắt khoá partition nằm trong mọi unique: PK thành `(id, created_at)`, `id` không còn được đảm bảo duy nhất toàn cục |
-| FK tới `orders` | Cần cả hai cột; Hibernate phải map composite id hoặc bỏ FK |
-| Pruning thất bại | `WHERE created_at::date = ?`, tham số khác kiểu, `now()` trong prepared statement (PG 11+ có runtime pruning, nhưng không mọi trường hợp) |
-| Quên tạo partition tương lai | Insert lỗi, hoặc rơi vào default partition phình to |
-| Update đổi khoá partition | Di chuyển dòng giữa partition (delete + insert) |
-| Hàng nghìn partition | Planning chậm, tốn lock |
-
-Tạo trước partition bằng **`pg_partman`** hoặc job chạy trước vài tháng.
-
-## 4. Lợi ích lớn nhất là gì?
-
-- **Xoá dữ liệu cũ tức thì** bằng `DETACH/DROP PARTITION` thay vì `DELETE` hàng chục triệu dòng.
-- **Vacuum và index nhỏ** theo từng partition.
+**Xoá dữ liệu cũ tức thì** bằng `DROP PARTITION` thay vì `DELETE` hàng chục triệu dòng, và vacuum, index nhỏ theo từng partition.
 
 ## Câu hỏi nối tiếp
 
-- **Màn hình "phiếu quá hạn" chậm trên bảng 50 triệu dòng?** Partial index `WHERE returned_at IS NULL` thường đủ, chưa cần partition.
-- **Chia theo khoảng nào?** Theo truy vấn và retention; theo tháng là phổ biến.
+- **Bảng chậm thì partition ngay?** Không, trước hết tối ưu query, index và archive dữ liệu cũ.
+- **Màn hình "phiếu quá hạn" chậm trên 50 triệu dòng?** Index có điều kiện `WHERE returned_at IS NULL` thường đủ.
 - **Bẫy:** "Partition làm mọi truy vấn nhanh hơn." Truy vấn không có khoá partition thường chậm hơn.

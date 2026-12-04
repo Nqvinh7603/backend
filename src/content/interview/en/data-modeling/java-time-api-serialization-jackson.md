@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Instants** are returned as ISO 8601 **with an offset**, usually UTC (`"2023-09-25T09:20:52.342Z"`); **calendar dates** as `"2023-10-01"`. Never return a display format: the frontend renders in local time.
+**Moments** are returned as ISO 8601 strings **with an offset**, usually UTC (`"2023-09-25T09:20:52.342Z"`); **calendar dates** as `"2023-10-01"`. Don't return display formats: the frontend converts to local time.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. `LocalDate` comes out as a **number array** `[2023,10,1]` because someone **created their own `new ObjectMapper()`**, losing Spring Boot's configuration.
-2. Jackson **normalizes the offset to UTC**; if you need the original offset, **store the zone separately**.
-3. An `Instant` read back unequal to what was written: **truncate precision** to match the DB (PostgreSQL keeps microseconds, MySQL rounds per column).
+1. Use Spring Boot's `ObjectMapper`.
+2. Jackson normalizes offsets to UTC.
+3. Truncate precision to match the DB.
 
 ## 1. Which Java type?
 
+Like telling apart "9:20 this morning in Hanoi" (a moment) and "1 October" (a square on the calendar, the same date everywhere).
+
 | Data | Type | JSON |
 |---|---|---|
-| A moment that happened | `Instant` / `OffsetDateTime` | `"2023-09-25T09:20:52.342Z"` |
-| Birthday, holiday | `LocalDate` | `"2023-10-01"` |
-| Future appointment time | `LocalDateTime` + `ZoneId` | Two fields |
+| a moment that happened | `Instant` | `"2023-09-25T09:20:52.342Z"` |
+| birthday, holiday | `LocalDate` | `"2023-10-01"` |
+| future appointment | `LocalDateTime` + `ZoneId` | two fields |
 
-## 2. Why does `LocalDate` become `[2023,10,1]`?
+## 2. Why does `LocalDate` come out as `[2023,10,1]`?
 
-`WRITE_DATES_AS_TIMESTAMPS` is on. Spring Boot turns it off by default, so usually someone **called `new ObjectMapper()`** or overrode the bean, losing Boot's configuration.
+Spring Boot configures Jackson to write dates as ISO strings. Usually someone **did `new ObjectMapper()`** and lost that configuration.
+- Inject Spring's mapper, or customize via Boot's customizer (Boot 4 uses Jackson 3: `JsonMapperBuilderCustomizer`).
+- Add a serialization test for DTOs with dates.
 
-- Inject Spring's mapper, or customize through Boot's customizer.
-- Add a **serialization test** for DTOs with dates.
+## 3. Two other common date bugs?
 
-## 3. Why does `OffsetDateTime` lose its offset?
-
-`ADJUST_DATES_TO_CONTEXT_TIME_ZONE` is on by default: `"2024-01-01T10:00+07:00"` becomes `03:00Z`. **The instant is still right; the original offset is gone.**
-
-- Only need the instant: use `Instant` in the DTO to say so.
-- The offset/zone matters to the business (an invoice printed in local time): disable the feature or accept **the zone id as a separate field**, since `timestamptz` doesn't keep the offset either.
-
-## 4. Why isn't a written `Instant` equal when read back?
-
-`Instant.now()` on JDK 17+ can carry **micro/nanoseconds**. PostgreSQL keeps microseconds; MySQL keeps the column's precision (0 by default) and **rounds**.
-
-```java
-Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-repo.save(new Event(now));
-assertThat(repo.findById(id).get().getAt()).isEqualTo(now);   // equal
-```
+- **Lost offset**: Jackson turns `"10:00+07:00"` into `03:00Z`. The moment is still right, but the original offset is gone; if local time matters, store **the zone as its own field**.
+- **Write then read isn't equal**: `Instant.now()` has nanoseconds, PostgreSQL keeps microseconds, MySQL rounds to the column. Truncate before saving: `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
 
 ## Follow-up questions
 
 - **How do you test time logic?** Inject a `Clock` and use `Clock.fixed(...)` instead of calling `now()` directly.
-- **Which time zone should the JVM run in?** `-Duser.timezone=UTC` so results don't depend on the machine.
-- **Trap:** Using `LocalDateTime` for system timestamps. It has no time zone, so it isn't a moment in time.
-
-::::deep[Spring Boot 4 and Jackson 3]
-Spring Boot 4 defaults to Jackson 3 (package `tools.jackson`). In Jackson 3, `java.time` support is built in with no extra module, writing dates as numbers is off by default, and date-time flags such as `WRITE_DATES_AS_TIMESTAMPS` and `ADJUST_DATES_TO_CONTEXT_TIME_ZONE` moved to `DateTimeFeature`. The matching customizer is `JsonMapperBuilderCustomizer`; projects still on Jackson 2 use `Jackson2ObjectMapperBuilderCustomizer`. The rule is unchanged: use the mapper Boot configures, don't create your own.
-::::
+- **What time zone should the JVM run in?** `-Duser.timezone=UTC` so results don't depend on the machine.
+- **Trap:** using `LocalDateTime` for system moments. It has no time zone, so it isn't a moment.

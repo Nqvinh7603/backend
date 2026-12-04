@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Partitioning** splits a table **on one server** (pruning, cheap `DROP PARTITION`) but **doesn't scale writes**; **sharding** spreads data over **many servers**, scaling writes at the cost of **global transactions, JOINs and uniqueness**.
+**Partitioning** splits a table **on one server**: faster filtering, cheap deletion of old data, but **no extra write capacity**. **Sharding** splits across **many servers**: more write capacity, at the cost of shared transactions and JOINs.
 
 ```mermaid
 flowchart TD
@@ -32,56 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Partition**: one machine, pruning, cheap drops; **no write scaling**. **Shard**: many machines, scales writes; loses global transactions and JOINs.
-2. Scaling order: **queries, cache, replicas, partitions, fewer writes**, only then shard; replicas **only help reads**.
-3. **Hash** is the default; **time ranges** easily pile writes onto one hot piece.
+1. Partition: one machine; shard: many.
+2. Replicas only help reads.
+3. Sharding is the last step.
 
 ## 1. How do they differ?
 
-| Aspect | Partition | Shard |
+Like filing records: partitioning splits them into drawers in one cabinet; sharding spreads them across cabinets in several rooms, each with its own clerk.
+
+| Criterion | Partition | Shard |
 |---|---|---|
-| Lives on | One server | Many servers |
-| More write capacity | No | Yes |
-| Global transactions, JOINs | Unchanged | Lost or very expensive |
-| Removing old data | Cheap `DROP PARTITION` | Per shard |
-| Operational complexity | Low | High, long term |
+| Lives on | one server | many servers |
+| More write capacity | no | yes |
+| Shared transactions, JOINs | unchanged | lost or very costly |
+| Deleting old data | cheap `DROP PARTITION` | per shard |
 
 ## 2. What's a sensible scaling order?
 
-1. **Fix queries/indexes**: one bad query on five replicas is still five bad queries.
-2. **Cache** repeated reads.
-3. **Replicas** for reads; an **analytics store** (columnar via CDC) for heavy reports.
-4. **Partition** big time-based tables.
-5. **Reduce writes**: batch, defer non-urgent work to queues, split off hot write tables.
-6. **Sharding**: when writes or storage exceed one machine.
+1. Fix queries and indexes.
+2. Cache repeated reads.
+3. Replicas for reads; an analytics store for heavy reports.
+4. Partition big time-based tables.
+5. Reduce writes: batch, push non-urgent work to a queue.
+6. Shard when writes or data size exceed one machine.
 
-Replicas **only help reads**, since each replica replays every write.
+Replicas **don't help writes**, because every replica still replays every write.
 
-## 3. Range or hash?
+## 3. Split by range or by hash?
 
-- **Hash**: spreads storage and load evenly; the default choice; loses range queries across keys.
-- **Range**: good when range queries dominate; time ranges are **almost always hot at the newest range**.
-- **Combined**: hash by entity (user, channel), ordered by time within a shard.
-
-```sql
-CREATE TABLE event (id bigint, created_at timestamptz, ...) PARTITION BY RANGE (created_at);
-CREATE TABLE event_2026_11 PARTITION OF event
-  FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
-```
+- **Hash**: spreads load evenly; the default choice.
+- **Time range**: handy for deleting old data, but all writes pile onto the newest piece.
 
 ## Follow-up questions
 
-- **What are PostgreSQL partitioning's limits?** Unique/PK must include the partition key; queries without it scan every partition.
-- **How do you justify sharding?** Concrete thresholds: TB of data, write TPS, backup/restore time. Tools: Vitess, Citus, or NewSQL.
-- **What is vertical partitioning?** Splitting **by columns**: move large, rarely read columns (`bio`, `avatar`, detailed JSON) to a separate table with the same primary key, so the main table stays small and fits in memory. Partitioning/sharding above is **by rows** (horizontal).
-- **Trap:** "Partitioning scales writes." All partitions are still on one machine.
-
-::::deep[Three ways to decide which shard a row lives on]
-| Approach | Example | Gain | Loss |
-|---|---|---|---|
-| Range | `user_id` 1–1M on shard 1, 1M–2M on shard 2 | Easy range queries | Skewed load; the newest shard runs hot |
-| Hash | `hash(user_id) % N` | Even spread | Changing N with `% N` moves almost all data; use consistent hashing or a fixed slot count |
-| Directory (lookup table) | A `tenant → shard` table | Flexible, can move tenants one by one | The lookup must be fast and highly available, one more step per request |
-
-Sharding's three hardest problems remain whichever you choose: **cross-shard JOINs**, **cross-shard transactions**, and **resharding** when a shard fills up.
-::::
+- **PostgreSQL partitioning limits?** Primary and unique keys must include the partition column; queries without it scan every partition.
+- **How do you justify sharding?** Give concrete thresholds: TB of data, writes per second, restore time.
+- **Trap:** "Partitioning scales writes." All partitions still live on one machine.
