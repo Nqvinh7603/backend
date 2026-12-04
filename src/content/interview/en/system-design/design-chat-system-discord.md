@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Clients hold a **WebSocket to a gateway node** and send messages through an API; the message service assigns a **Snowflake id**, writes to **ScyllaDB/Cassandra** partitioned by `(channel_id, time bucket)`, and the **guild service** sends **one copy per gateway node**.
+Clients hold a **WebSocket to a gateway node**; the message service assigns a **Snowflake id** (server-issued, time-ordered), writes to **Cassandra/ScyllaDB** by channel, then sends **one copy per gateway node**.
 
 ```mermaid
 flowchart TD
@@ -31,60 +31,39 @@ flowchart TD
   GW -->|"WebSocket"| U["Channel members"]
 ```
 
+
 **3 points to say:**
 
-1. **Server-assigned Snowflake ids** define order within a channel; rows sorted by id descending, history loaded with a `?before=` cursor.
-2. A channel with 100K online: **group by gateway node** (~200 nodes, one copy each); **lazy presence**, sent only to people watching.
-3. A gateway node dies: reconnect with **jittered backoff**, **resume** with session id + last sequence, otherwise backfill with `?after=`.
+1. Snowflake ids decide order.
+2. Fan out per gateway node, not per user.
+3. Node down: jittered reconnect, catch up.
 
-## 1. Estimates
+## 1. How are messages stored?
 
-| Quantity | Number |
-|---|---|
-| Online users | 10 million |
-| Messages | 1 billion/day ≈ 12K writes/s, peak ~50K |
-| Storage | ~200 B/message → 200 GB/day, append-only |
-
-## 2. Data model
+Like a post office: it doesn't deliver each letter to each house from the centre, it sends one bag to each local branch.
 
 ```sql
 CREATE TABLE messages (
-  channel_id bigint, bucket int, message_id bigint,
-  author_id bigint, content text,
+  channel_id bigint, bucket int, message_id bigint, content text,
   PRIMARY KEY ((channel_id, bucket), message_id)
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-- **`bucket`** (e.g. 10 days) stops partitions growing forever for channels active for years.
-- Scrolling history = one **range scan** on one partition.
-- A 1–1 chat is a two-member conversation; read state = `last_read_message_id` on the members table.
+- **`bucket`** (e.g. 10 days) stops partitions growing forever.
+- Scrolling history reads one contiguous range, cursor `?before=`.
 
-## 3. Why Cassandra/ScyllaDB?
+## 2. Fan-out for a channel with 100K online?
 
-| Pros | Cons |
-|---|---|
-| Very fast sequential writes (LSM) | No joins, no transactions |
-| Scales horizontally | Deletes create tombstones that slow reads |
-| Queries always by key | Tables designed per query; consistency tuned via quorum |
+- 100K users across ~200 gateway nodes: send **~200 copies**, each node pushes to its own connections.
+- **Lazy presence**: online status only goes to people viewing the member list.
 
-## 4. Fan-out for a channel with 100K online?
+## 3. A gateway node dies (50K connections)?
 
-- **Don't** make 100K separate calls: the guild service groups by gateway node (~200 nodes); each node gets one copy and pushes to its own connections.
-- **Lazy presence**: sent only to people viewing the member list; typing only to people with the channel open.
-- **Request coalescing** when many people load the same chunk of history.
-
-## 5. A gateway node dies (50K connections)?
-
-- Clients reconnect with **backoff and jitter**, resuming with session id + last sequence.
-- If resume fails, catch up with `?after=`.
-- Presence has **a grace period** so users don't flicker offline/online.
+- Clients reconnect with **jittered backoff** (growing, randomized waits) so they don't stampede.
+- Resume with session id + last sequence; otherwise catch up with `?after=`.
 
 ## Follow-up questions
 
-- **Do you need global ordering?** No, only within a channel; route each channel to one shard/partition.
+- **Need global ordering?** No, only within a channel.
 - **Message search?** Index asynchronously into Elasticsearch via Kafka.
-- **Trap:** "Sort by client timestamp." Client clocks drift; use server-assigned ids.
-
-::::deep[Hot partitions for huge channels]
-A channel with hundreds of thousands of constantly active members sends most reads and writes to one partition. To relieve it: **smaller buckets** (per day instead of 10 days) to spread load over time, **cache the latest messages** of the channel (most people read only the last few dozen), and coalesce duplicate read requests before they reach the DB.
-::::
+- **Trap:** "Sort by client timestamp." Client clocks drift; use server ids.

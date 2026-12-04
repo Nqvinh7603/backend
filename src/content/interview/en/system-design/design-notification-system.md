@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Business services **don't call providers directly**; they call a **Notification API** (dedup, user preferences, rate limits) that pushes into **queues per channel and priority**; workers send within quota, retry transient errors, and park exhausted ones in a **DLQ**.
+Business services **don't call providers directly**; they call a **Notification API**, which pushes into **queues per channel and priority**; workers send within quota, retry transient errors, and send exhausted ones to a **DLQ**.
 
 ```mermaid
 flowchart TD
@@ -31,57 +31,39 @@ flowchart TD
   W -->|"retries exhausted"| D["DLQ, alert"]
 ```
 
+
 **3 points to say:**
 
-1. Decoupled from business logic: a slow or dead provider **can't break the ordering flow**; retries, templates, preferences live in one place.
-2. **Separate topics by priority**: OTP never waits behind promotions; retry timeouts/5xx/429 with **backoff + jitter**, never a 400.
-3. **At-least-once + an idempotency key** so nobody gets it twice; frequency caps apply only to marketing.
+1. Decouple from the business flow.
+2. Separate topics by priority: OTP never waits on marketing.
+3. At-least-once plus an idempotency key.
 
-## 1. Estimates
+## 1. What is the flow?
 
-| Quantity | Number |
-|---|---|
-| Average | 16 million/day ≈ 185 messages/s |
-| Campaign peak | ~2,800 messages/s |
-| Logs | ~1.5 KB/message ≈ 24 GB/day |
-
-## 2. What's the flow, and why not call providers directly?
+Like a post office with its own express counter: urgent letters don't queue behind a truckload of flyers.
 
 ```text
-order-service → outbox → Notification API → Kafka (otp | transactional | marketing) × channel
-  → worker → provider → delivered/bounced webhook
+order-service → outbox → Notification API → Kafka (otp | transactional | marketing)
+  → worker → SMS/email/push provider
 ```
 
-- A slow or dead provider would **slow down or break checkout**.
-- Retry logic, templates, preferences and limits would be **duplicated in every service**.
-- **An OTP never queues behind 5 million promo messages**: separate topics by priority.
+16 million/day ≈ 185 messages/s, peak ~2,800/s. A slow provider **doesn't break checkout**.
 
-## 3. Which errors do you retry?
+## 2. Which errors are retried?
 
 | Error | Handling |
 |---|---|
-| Timeout, 5xx, 429 | Retry with backoff + jitter, honour `Retry-After` |
-| 400 bad format, expired device token, blocked number | No retry; mark failed, remove the token |
-| Retries exhausted | DLQ, alert |
+| Timeout, 5xx, 429 | Retry with backoff + jitter |
+| 400, blocked number | No retry, mark failed |
+| Retries exhausted | **DLQ** (dead-letter queue), alert |
 
-## 4. How do you avoid sending an OTP twice?
+## 3. How do you avoid sending an OTP twice?
 
-- An idempotency key from the business event: `otp:{request_id}`, **`SET NX`** before sending.
-- OTPs have a TTL; expired messages still in the queue are **dropped**.
-
-## 5. Rate limits and quiet hours?
-
-- "3 promos per day": `INCR` a `user:day` counter in Redis before enqueueing.
-- "Nothing after 10 p.m.": in **the user's time zone**; out-of-hours messages are **delayed** (delayed queue), not dropped.
-- Applies to marketing only, **never to OTPs**.
+- Key `otp:{request_id}`, **`SET NX`** in Redis before sending.
+- Frequency caps ("3 promos/day") apply **only to marketing**, never to OTP.
 
 ## Follow-up questions
 
-- **What's a worker?** A stateless consumer reading the queue, scaled by lag.
-- **The SMS provider dies?** The circuit breaker opens, weighted routing shifts to a backup provider, switchable at runtime.
-- **Trap:** "Exactly-once with an external provider." It doesn't exist; only at-least-once plus dedup.
-
-::::deep[A campaign sent by mistake, and the metrics to watch]
-- **Wrong campaign**: an emergency stop per `campaign_id` makes workers drop the campaign's remaining queued messages; then send a correction to those who received it.
-- **Metrics**: lag per topic, time from receipt to send, error rate by code and by provider, DLQ volume.
-::::
+- **SMS provider down?** Circuit breaker, switch to a backup provider.
+- **Are more consumers enough?** No; OTP still waits behind the backlog in a shared queue.
+- **Trap:** "Exactly-once with external providers." It doesn't exist; only at-least-once plus dedup.

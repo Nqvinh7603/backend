@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Scale up** (vertical) means a bigger machine; **scale out** (horizontal) means more machines sharing the load. Scaling up is **simple, no code changes**, but has a ceiling and stays **a single point of failure**; scaling out is nearly unlimited but needs **stateless services**, a load balancer and distributed data handling.
+**Scale up** upgrades one machine; **scale out** adds machines and spreads load. Scale up is **simple** but has a ceiling; scale out is nearly unlimited but needs **stateless** services.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,37 @@ flowchart TD
   R --> S["Shard last"]
 ```
 
+
 **3 points to say:**
 
-1. **Scale up**: simple, nonlinear cost, a hardware ceiling, still **a single point of failure**.
-2. **Scale out**: survives losing nodes, needs **stateless services** (session in Redis or JWT) and accepts distributed complexity.
-3. Apps **scale out from day one**; the DB **scales up as long as possible**, sharding last. Scalability means **keeping performance as load grows**.
+1. Scale up has a ceiling, still one point of failure.
+2. Scale out needs statelessness.
+3. Apps scale out early, the DB scales up longest.
 
 ## 1. How do they compare?
 
+Like hauling goods: buy a bigger truck (scale up) or hire more small vans (scale out).
+
 | | Scale up | Scale out |
 |---|---|---|
-| How | A bigger machine | More machines |
-| Code changes | None | Stateless, session stored outside |
-| Limit | Finite hardware, non-linear price | Coordination cost, distributed data |
-| Availability | Single point of failure | Survives losing a node |
-| Fits | Relational DB early on | App tier, caches, NoSQL |
+| How | Bigger machine | More machines |
+| Code changes | None | Must be stateless |
+| Limit | Finite hardware | Distributed complexity |
+| Availability | One point of failure | Survives losing a node |
 
-## 2. How are they combined in practice?
+## 2. Why statelessness?
 
-- **App tier**: scale out from the start; stateless is easy (sessions in Redis or JWT).
-- **Database**: scale up as long as possible; one Postgres on a 64 vCPU, 512 GB RAM machine handles a lot.
+With sessions in each machine's RAM, the next request on another machine **loses the login**. Move sessions to **Redis** or use **JWT** so any machine can serve any request. The load balancer doesn't sync sessions.
 
-## 3. In what order do you scale a database?
+## 3. In what order does a database scale?
 
-1. Tune **queries/indexes**.
-2. **Scale up**.
-3. **Read replicas** (scale out reads).
-4. **Cache**.
-5. **Partition/shard** (scale out writes), last, because you lose joins and cross-shard transactions and operations get harder.
-
-## 4. How does scalability differ from performance?
-
-- **Performance**: how fast one request is.
-- **Scalability**: keeping that performance as load grows.
-- Fast for 1 user but slow for 1,000 users is a **scalability** problem.
+1. Tune queries and indexes.
+2. Scale up.
+3. Read replicas, cache.
+4. Shard, last, because you lose joins and shared transactions.
 
 ## Follow-up questions
 
-- **How do you make a service stateless?** Move sessions, uploads and local caches out (Redis, S3).
-- **What does scaling out cost extra?** Monitoring, deploys, load balancing, partial-failure handling.
-- **Does scaling up cause downtime?** Usually: resizing a VM or adding RAM needs a restart. For a DB, upgrade a replica first, fail over to it, then upgrade the old machine; for apps, scaling out needs no stop.
-- **Trap:** "Scale out is always better." For data needing strong transactions, scaling up is usually cheaper and safer for a very long time.
-
-::::deep[Why scale-up pricing is non-linear]
-A machine with double the spec usually costs more than double, and at the top of a product line prices climb steeply for specialised hardware. There's also a hard ceiling: a machine has only so many sockets and so much RAM. But before you reach it, the cost of sharding (rewriting queries, losing shared transactions, migrating data, extra operators) is usually far greater than the bill for a big machine.
-::::
+- **Scalability vs performance?** Performance is how fast one request is; scalability is keeping that speed as load grows.
+- **Does scaling up cause downtime?** Usually, since the machine restarts.
+- **Trap:** "Scale out is always better." For strongly transactional data, scaling up stays cheaper and safer for a long time.

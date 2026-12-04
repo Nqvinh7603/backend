@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Polling** makes the client ask over and over: most requests come back empty and latency equals the poll interval. **WebSocket** keeps one two-way connection so the server **pushes messages instantly**; duplicates are stopped by a **`client_message_id`** the server **dedups** on.
+**Polling** makes clients ask constantly: most requests are empty and latency equals the poll interval. **WebSocket** keeps one two-way connection so the server **pushes instantly**; duplicates are stopped by a **`client_message_id`** the server **dedups**.
 
 ```mermaid
 sequenceDiagram
@@ -33,37 +33,35 @@ sequenceDiagram
   S-->>C: dedup, return the existing message
 ```
 
+
 **3 points to say:**
 
-1. **Polling** wastes empty requests and lags by one interval; **WebSocket** pushes instantly (tens of ms) with a few bytes of overhead per message.
-2. WebSocket is **stateful**: it needs gateways holding connections, **heartbeats**, reconnects and catching up on missed messages.
-3. Dedup: the client generates a **`client_message_id`**, the server **dedups** on it; **ids and order are assigned by the server**.
+1. Polling wastes empty requests, WebSocket pushes.
+2. WebSocket needs heartbeats, reconnects.
+3. Dedup on `client_message_id`.
 
-## 1. Why does chat pick WebSocket over polling?
+## 1. Why does chat pick WebSocket?
 
-Polling lags by the poll interval and wastes empty requests: 10 million clients asking every 2 seconds is **5 million requests/s**. WebSocket just holds connections (one gateway node holds ~**50–100K**) and pushes immediately, but it is **stateful**, so you need a dedicated gateway, heartbeats and reconnects. The full comparison is in [How do HTTP and WebSocket differ](/en/interview/web-api/http-vs-websocket/).
+Like waiting for mail: polling is walking to the mailbox every 2 minutes; WebSocket is the postman ringing the bell.
 
-## 2. Preventing duplicates on a flaky network?
+10 million clients polling every 2 seconds is **5 million requests/s**, mostly empty. WebSocket just holds connections (~50–100K per node), but is **stateful**: it needs dedicated gateways, **heartbeats** (periodic pings), reconnects.
+
+## 2. Stopping duplicates on a flaky network?
 
 ```text
-client sends (client_message_id = "c-81f…") → ack lost → resends
+client sends (client_message_id = "c-81f…") → ack lost → resends same id
 server: UNIQUE (channel_id, client_message_id)
-2nd time → return the existing message, don't create a new one
+second time → returns the existing message, creates nothing
 ```
 
-- The client uses that id to **replace its "sending" message** with the confirmed one.
-- The official id and ordering (Snowflake) are **assigned by the server**.
+Comparing text is wrong: a user may deliberately send two identical messages. **Official ids and order come from the server**.
 
-## 3. Catching up after a reconnect?
+## 3. Fetching missed messages after reconnect?
 
-`GET /channels/{id}/messages?after={last_id}` to fetch what was missed.
+Call `GET /channels/{id}/messages?after={last_id}` to catch up.
 
 ## Follow-up questions
 
-- **Send over WebSocket or REST?** Many systems send over REST (easy retries, rate limiting, auth) and only receive over WebSocket.
-- **"Ghost" connections behind NAT/proxies?** Heartbeats and timeouts to detect and clean them up.
-- **Trap:** "TCP guarantees no duplicates." Only within one connection; an application-level retry over a new connection can still send twice.
-
-::::deep[Storing dedup keys and when they expire]
-Two options: a **unique constraint** on `(channel_id, client_message_id)` in the messages table (durable, but the index lives forever), or a **dedup cache** for a few minutes in Redis (`SET key NX EX 300`), since retries only happen in a short window after sending. On a duplicate, return the exact message already created (same server id) so the client merges the two copies into one.
-::::
+- **Send via WebSocket or REST?** Many systems send via REST (easy retries, auth) and receive via WebSocket.
+- **"Ghost" connections?** Heartbeats and timeouts detect and clean them.
+- **Trap:** "TCP guarantees no duplicates." A retry over a new connection still sends twice.

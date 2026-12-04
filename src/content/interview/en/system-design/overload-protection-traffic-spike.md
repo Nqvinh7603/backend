@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Before the event**: load test, **scale ahead of time**, warm caches, prepare a degradation plan. **During the event**: rate limits, queues, **load shedding** that protects checkout, non-essential features switched off. Goal: **slow down or reject some traffic, never fall over entirely**.
+**Before the event**: load test, **pre-scale**, warm caches. **During it**: rate limits, queues, **load shedding** that favours payments, turn off extras. Goal: **reject some, never collapse entirely**.
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,39 @@ flowchart TD
   D --> E["Load shedding,<br/>checkout first"]
 ```
 
+
 **3 points to say:**
 
-1. Load test at **10–15×** with real data to find the bottleneck; **pre-scale** (don't wait for autoscaling), warm caches, **freeze deploys**.
-2. Rate limits, a waiting room, **load shedding**, a dedicated **bulkhead** for payments, non-essential features off via feature flags.
-3. Decrement stock **atomically in Redis**, write orders through a queue with reconciliation; **rejecting some beats crashing entirely**.
+1. Load test at 10–15×, pre-scale.
+2. Load shedding, a bulkhead for payments.
+3. Atomic stock decrements in Redis.
 
-## 1. What goes into preparation?
+## 1. What does preparation include?
 
-- **Split the flows**: browsing (reads, cacheable), cart, ordering, payment (writes, must be correct).
-- **Load test with real data** and find the first bottleneck: usually the DB, the connection pool, or a third party (a payment gateway with a quota).
-- **Pre-scale** instances and the DB, add partitions/consumers, a CDN for images and static pages, **freeze deploys**.
+Like preparing a wedding: book enough tables in advance, don't wait for guests to arrive before borrowing chairs.
 
-## 2. How do you protect against overload?
+- **Load test with real data** at 10–15×, finding the first bottleneck (usually the DB or payment gateway).
+- **Pre-scale** instances and DB, warm caches, **freeze deploys**.
+
+Autoscaling takes minutes; sale traffic spikes in seconds.
+
+## 2. What protects you under overload?
 
 | Technique | Effect |
 |---|---|
-| Rate limit (token bucket per user/IP) | Stops bots and frantic clicking |
-| Waiting room / queue | Turns a demand spike into a steady processing rate |
-| Load shedding | Returns 429/503 early for less important requests when CPU/latency crosses a threshold |
-| Timeout + circuit breaker | A slow dependency can't drain the threads |
-| Degradation | Switch off recommendations, reviews, real-time exact stock counts |
-| Bulkhead | A separate pool for payments that reads can't consume |
+| Rate limiting | Stops bots and button mashers |
+| Waiting room | Smooths sudden demand into a steady rate |
+| Load shedding | Returns 503 early for less important requests |
+| Bulkhead | A separate pool for payments |
 
-## 3. Flash-sale inventory?
+## 3. Flash-sale stock?
 
-- Decrement in **Redis with an atomic command** (`DECR` or a Lua script).
-- Write orders **asynchronously through a queue**, **reconciled** with the DB.
-- Better to show "sold out" wrongly for a few seconds than to **oversell**.
-
-## 4. What if an incident is already under way?
-
-**Limit the damage first** (roll back, switch off flags, block traffic), analyse later.
+- Decrement in Redis with an **atomic command** (`DECR` or Lua).
+- Write orders **through a queue**, with **reconciliation** against the DB.
+- Better to show sold out wrongly for a few seconds than to **oversell**.
 
 ## Follow-up questions
 
-- **Is autoscaling enough?** No: JVM startup and warm-up take minutes, the peak arrives in seconds.
-- **What's a retry storm?** Clients retrying without jitter can triple the load right when the system is weakest.
-- **Trap:** "An unbounded queue means no lost requests." An unbounded queue just turns overload into unbounded latency and OOM.
-
-::::deep[How load shedding picks what to drop]
-Tag each request with a priority (header or by route): payment > ordering > cart > browsing > recommendations. When an overload signal crosses its threshold (p99 latency, queue length, CPU), drop from the lowest priority up, and **drop early at the entrance** (gateway) so no resources are wasted on half-done work. Dropped requests get 503 with `Retry-After` so clients back off instead of retrying immediately.
-::::
+- **What is a retry storm?** Clients retrying without jitter multiply load exactly when the system is weakest.
+- **An incident is underway?** Limit damage first (rollback, flip flags), analyse later.
+- **Trap:** "Turn off rate limits so no customer is refused." Without limits everything collapses and you lose everyone.

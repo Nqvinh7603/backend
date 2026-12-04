@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Service nghiệp vụ **không gọi thẳng nhà cung cấp** mà gọi **Notification API** (chống trùng, tuỳ chọn người dùng, giới hạn tần suất), đẩy vào **hàng đợi theo kênh và ưu tiên**; worker gửi dưới quota, retry lỗi tạm thời, hết lượt vào **DLQ**.
+Service nghiệp vụ **không gọi thẳng nhà cung cấp** mà gọi **Notification API**, đẩy vào **hàng đợi theo kênh và ưu tiên**; worker gửi dưới quota, retry lỗi tạm thời, hết lượt thì vào **DLQ**.
 
 ```mermaid
 flowchart TD
@@ -31,57 +31,41 @@ flowchart TD
   W -->|"hết lượt retry"| D["DLQ, alert"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Tách khỏi nghiệp vụ: nhà cung cấp chậm/chết **không kéo hỏng luồng đặt hàng**; retry, template, tuỳ chọn nằm một chỗ.
-2. **Topic riêng theo ưu tiên**: OTP không xếp sau tin khuyến mãi; retry timeout/5xx/429 có **backoff + jitter**, lỗi 400 thì không.
-3. **At-least-once + idempotency key** để không ai nhận hai lần; giới hạn tần suất chỉ áp cho marketing.
+1. Tách khỏi luồng nghiệp vụ.
+2. Topic riêng theo ưu tiên: OTP không chờ marketing.
+3. At-least-once cộng idempotency key.
 
-## 1. Ước lượng
+## 1. Luồng đi thế nào?
 
-| Đại lượng | Con số |
-|---|---|
-| Trung bình | 16 triệu/ngày ≈ 185 tin/s |
-| Đỉnh chiến dịch | ~2.800 tin/s |
-| Log | ~1,5 KB/tin ≈ 24 GB/ngày |
-
-## 2. Luồng đi thế nào, và vì sao không gọi thẳng?
+Giống bưu điện có quầy chuyển phát nhanh riêng: thư khẩn không phải xếp sau xe tải quảng cáo.
 
 ```text
-order-service → outbox → Notification API → Kafka (otp | transactional | marketing) × kênh
-  → worker → nhà cung cấp → webhook delivered/bounced
+order-service → outbox → Notification API → Kafka (otp | transactional | marketing)
+  → worker → nhà cung cấp SMS/email/push
 ```
 
-- Nhà cung cấp chậm/chết sẽ **kéo chậm hoặc làm hỏng luồng đặt hàng**.
-- Logic retry, template, tuỳ chọn, giới hạn bị **lặp ở mọi service**.
-- **OTP không bao giờ xếp sau 5 triệu tin khuyến mãi**: tách topic theo ưu tiên.
+16 triệu tin/ngày ≈ 185 tin/s, đỉnh ~2.800 tin/s. Nhà cung cấp chậm thì **không kéo hỏng đặt hàng**.
 
-## 3. Lỗi nào retry, lỗi nào không?
+## 2. Lỗi nào retry?
 
 | Lỗi | Xử lý |
 |---|---|
-| Timeout, 5xx, 429 | Retry có backoff + jitter, tôn trọng `Retry-After` |
-| 400 sai định dạng, token hết hạn, số bị chặn | Không retry; đánh dấu thất bại, gỡ token |
-| Hết lượt retry | DLQ, alert |
+| Timeout, 5xx, 429 | Retry có backoff + jitter |
+| 400, số bị chặn | Không retry, đánh dấu thất bại |
+| Hết lượt | **DLQ** (hàng đợi lỗi), alert |
 
-## 4. Không gửi OTP hai lần thế nào?
+## 3. Không gửi OTP hai lần thế nào?
 
-- Idempotency key từ nghiệp vụ: `otp:{request_id}`, **`SET NX`** trước khi gửi.
-- OTP có TTL; tin quá hạn trong hàng đợi thì **bỏ**.
-
-## 5. Giới hạn tần suất và giờ yên lặng?
-
-- "3 tin khuyến mãi/ngày": `INCR` counter `user:ngày` trong Redis trước khi đẩy.
-- "Không gửi sau 22 giờ": theo **múi giờ người dùng**, ngoài giờ thì **hoãn** (delayed queue), không bỏ.
-- Chỉ áp cho marketing, **không áp cho OTP**.
+- Key `otp:{request_id}`, **`SET NX`** trong Redis trước khi gửi.
+- Giới hạn tần suất ("3 tin khuyến mãi/ngày") **chỉ áp cho marketing**, không áp cho OTP.
 
 ## Câu hỏi nối tiếp
 
-- **Worker là gì?** Consumer stateless đọc hàng đợi, scale theo lag.
-- **Nhà cung cấp SMS chết?** Circuit breaker mở, routing có trọng số sang nhà dự phòng, đổi được lúc chạy.
-- **Bẫy:** "Exactly-once với nhà cung cấp bên ngoài." Không có; chỉ có at-least-once cộng dedup.
-
-::::deep[Chiến dịch gửi nhầm và metric cần theo dõi]
-- **Gửi nhầm**: nút dừng khẩn theo `campaign_id`, worker bỏ tin còn lại của chiến dịch trong hàng đợi; sau đó gửi đính chính cho những người đã nhận.
-- **Metric**: lag theo topic, thời gian từ nhận tới gửi, tỉ lệ lỗi theo mã và theo nhà cung cấp, số tin vào DLQ.
-::::
+- **Nhà cung cấp SMS chết?** Circuit breaker, chuyển sang nhà dự phòng.
+- **Thêm consumer có đủ không?** Không; OTP vẫn chờ phần tồn phía trước trong cùng hàng đợi.
+- **Bẫy:** "Exactly-once với nhà cung cấp ngoài." Không có; chỉ có at-least-once cộng dedup.

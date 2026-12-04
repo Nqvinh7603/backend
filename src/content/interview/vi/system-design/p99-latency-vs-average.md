@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trung bình che mất nhóm request chậm**: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms trông ổn. **p99** là ngưỡng mà 99% request nhanh hơn: nó phản ánh trải nghiệm của **nhóm người dùng tệ nhất**.
+**Trung bình che nhóm request chậm**: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms. **p99** là ngưỡng mà 99% request nhanh hơn, phản ánh **người dùng tệ nhất**.
 
 ```mermaid
 flowchart TD
@@ -29,51 +29,38 @@ flowchart TD
   R --> T["p99 service ≈ p50 trang"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Latency có **đuôi dài** (GC pause, lock contention, retry); trung bình không nói **bao nhiêu người** bị chậm.
-2. **Fan-out khuếch đại tail**: p99 của từng service thành ~p50 của trang, nên hệ lớn theo dõi cả **p99,9**.
-3. Đo bằng **histogram**, không lấy trung bình percentile giữa các instance; SLO luôn kèm **throughput** ("p99 < 300 ms ở 1.000 RPS").
+1. Latency có đuôi dài.
+2. Fan-out khuếch đại tail.
+3. Gộp histogram, không lấy trung bình p99.
 
 ## 1. Vì sao latency có "đuôi dài"?
 
-Phân phối latency thường **lệch phải** (long tail) vì:
+Giống thời gian đi làm: đa số ngày 20 phút, nhưng hôm kẹt xe mất 2 tiếng; trung bình không kể chuyện hôm đó.
 
-- **GC pause**, cache miss, lock contention.
-- **Retry**, noisy neighbor (máy khác chung host chiếm tài nguyên).
-
-Trung bình bị vài giá trị lớn kéo lên, nhưng vẫn không nói **bao nhiêu người** bị ảnh hưởng.
+Nguyên nhân: **GC pause**, cache miss, tranh khoá, retry. Trung bình không nói **bao nhiêu người** bị chậm.
 
 ## 2. Vì sao p99 quan trọng với microservices?
 
 ```text
 trang gọi song song 100 service, mỗi service p99 = 1 s
 P(ít nhất 1 lời gọi chậm) = 1 − 0,99¹⁰⁰ ≈ 63%
-→ p99 của từng service thành ~p50 của trang
 ```
 
-Vì vậy hệ thống lớn quan tâm cả **p99,9**.
+p99 của từng service thành gần **trung vị của cả trang**.
 
 ## 3. Đo thế nào cho đúng?
 
 - Dùng **histogram** (Micrometer + Prometheus `histogram_quantile`).
-- **Không lấy trung bình percentile** giữa các instance: percentile không cộng gộp được.
-- Đo phía client **cả thời gian xếp hàng** (tránh coordinated omission: công cụ đo bỏ qua thời gian request đáng lẽ đã được gửi).
-- SLO dạng: "p99 < 300 ms ở 1.000 RPS, cửa sổ 5 phút".
-
-## 4. Giảm tail latency bằng gì?
-
-- **Timeout** hợp lý.
-- **Hedged request**: gửi bản thứ hai sau ngưỡng p95.
-- Tránh GC pause dài (G1/ZGC).
-- **Giới hạn hàng đợi**, tách workload chậm khỏi workload nhanh.
+- p99 của hai instance **không lấy trung bình được**: gộp histogram rồi mới tính.
+- SLO luôn kèm tải: "p99 < 300 ms ở 1.000 RPS".
 
 ## Câu hỏi nối tiếp
 
-- **Percentile tính ở client hay server?** Cả hai; client phản ánh trải nghiệm thật.
-- **p99 ở 10 RPS và 10K RPS giống nhau không?** Không, là hai câu chuyện khác; luôn kèm throughput.
-- **Bẫy:** "Lấy trung bình p99 của 10 pod ra p99 toàn hệ thống." Phải gộp histogram rồi mới tính percentile.
-
-::::deep[Hedged request hoạt động thế nào và cái giá]
-Gửi request tới một bản sao; nếu sau thời gian bằng p95 chưa có trả lời, gửi thêm bản thứ hai tới bản sao khác và lấy kết quả nào về trước, huỷ cái còn lại. Chỉ ~5% request bị nhân đôi nên tải tăng ít, nhưng tail giảm mạnh. Chỉ dùng cho thao tác **đọc hoặc idempotent**; với ghi không idempotent, gửi hai lần là sai dữ liệu.
-::::
+- **Đo ở client hay server?** Cả hai; client phản ánh trải nghiệm thật.
+- **Giảm tail latency?** Timeout hợp lý, giới hạn hàng đợi, tách việc chậm khỏi việc nhanh.
+- **Bẫy:** "Lấy trung bình p99 của 10 pod ra p99 toàn hệ thống." Phải gộp histogram.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **bộ đếm cấp theo khoảng** (token range), lưu `code → long_url` trong key-value store, đọc qua **Redis cache-aside**.
+Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **bộ đếm cấp theo khoảng**, lưu `code → long_url`, đọc qua **Redis cache-aside**.
 
 ```mermaid
 flowchart TD
@@ -31,65 +31,38 @@ flowchart TD
   R -->|"302 redirect"| C
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Đọc nặng gấp **~100 lần ghi** (~11,6K/s, đỉnh ~35K/s): **Redis cache-aside** phía trước, cache cả kết quả "không tồn tại".
-2. **Token range**: 7 ký tự Base62, không trùng, không gọi mạng mỗi lần sinh mã; đổi lại mã tuần tự nên đoán được.
-3. Redirect **302** để mọi click qua server (đếm được, tắt link được); analytics đi **bất đồng bộ qua Kafka**.
+1. Đọc gấp 100 lần ghi: Redis gánh đọc.
+2. Cache cả mã không tồn tại.
+3. Redirect 302, analytics qua Kafka.
 
-## 1. Làm rõ yêu cầu
+## 1. Ước lượng
 
-- **Chức năng**: tạo link, redirect, hết hạn tuỳ chọn, thống kê click.
-- **Phi chức năng**: redirect p99 < 50 ms, availability 99,99%, mã không bao giờ trùng.
-
-## 2. Ước lượng
+Giống quầy gửi đồ: ghi phiếu thì ít, khách đến hỏi lấy đồ thì nhiều.
 
 | Đại lượng | Con số |
 |---|---|
 | Ghi | 10⁷/ngày ≈ 116/s |
 | Đọc (100:1) | ≈ 11,6K/s, đỉnh ~35K/s |
-| Lưu 4 năm | ≈ 1,46 × 10¹⁰ link × ~500 B ≈ 7,3 TB (chưa nhân replication) |
-| Không gian mã | 62⁶ ≈ 5,7 × 10¹⁰ đã đủ; chọn 7 ký tự (3,5 × 10¹²) để dư nhiều |
+| 7 ký tự Base62 | 62⁷ ≈ 3,5 × 10¹² mã |
 
-## 3. Data model và API
+## 2. Sinh mã thế nào?
 
-```text
-POST /links  {longUrl, expiresAt?}  → 201 {code}
-GET  /{code}                         → 302 Location: long_url
+- **Token range**: mỗi instance xin trước một khoảng số (ví dụ 1–1 triệu), cấp dần không cần gọi mạng, rồi đổi sang **Base62** (`a-zA-Z0-9`).
+- Không trùng, nhưng **tuần tự nên đoán được**.
 
-links(code PK, long_url, user_id, created_at, expires_at)
-```
+## 3. Đường đọc
 
-Chỉ truy cập theo khoá, nên Cassandra/DynamoDB hay PostgreSQL chia partition đều được.
+CDN → service stateless → **Redis cache-aside** (tìm cache, miss thì đọc DB rồi lưu) → DB. Cache cả kết quả **"không tồn tại"** để kẻ dò mã không đâm vào DB.
 
-## 4. Sinh mã thế nào?
-
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Ngẫu nhiên | Không đoán được | Có thể trùng, phải insert có điều kiện |
-| Hash (MD5 cắt ngắn) | Cùng URL ra cùng mã | Trùng khi cắt ngắn |
-| Snowflake | Không trùng, không cần điều phối | ~11 ký tự, đoán được |
-| Token range | 7 ký tự, không trùng, không gọi mạng mỗi lần | Tuần tự nên đoán được |
-
-Dùng **Base62** (`a-zA-Z0-9`) thay vì Base64 vì `+` và `/` phải escape trong URL.
-
-## 5. Đường đọc
-
-CDN/edge → service stateless → Redis (TTL ~1 ngày, cache cả kết quả "không tồn tại" hoặc dùng Bloom filter) → DB. Hit rate 90%+ đưa tải DB xuống vài nghìn QPS.
-
-**301 hay 302?** 301 được trình duyệt nhớ: giảm tải, nhưng mất analytics và không tắt link được. 302: mọi click đi qua server.
+**302** thay vì 301: trình duyệt không nhớ, mọi click qua server nên đếm được, tắt link được.
 
 ## Câu hỏi nối tiếp
 
-- **Mã tuần tự bị đoán, sửa sao?** Xáo bộ đếm bằng một phép hoán vị khả nghịch trước khi mã hoá Base62, hoặc dùng mã ngẫu nhiên với insert có điều kiện.
-- **Dịch vụ cấp range (ví dụ ZooKeeper) chết thì sao?** Mỗi instance giữ sẵn một range đủ dùng một lúc; mất range đang giữ chỉ bỏ phí vài số.
-- **Một link cực nóng?** Thêm cache trong tiến trình (Caffeine) vài giây cho mã đó.
-- **Bẫy:** "Cần database quan hệ phức tạp." Đây là bài key-value; mất vài click khi Kafka lỗi là chấp nhận được.
-
-::::deep[Kịch bản trả lời 45 phút]
-1. **5 phút** làm rõ yêu cầu: có custom alias không, link hết hạn không, có cần analytics thời gian thực không.
-2. **5 phút** ước lượng như bảng trên, chốt 7 ký tự.
-3. **10 phút** API, data model, vẽ đường ghi và đường đọc.
-4. **15 phút** đào sâu sinh mã (bảng so sánh) và cache (hit rate, cache rỗng, hot link).
-5. **10 phút** câu hỏi nối tiếp: đoán mã, range service chết, 301/302, analytics qua Kafka.
-::::
+- **Mã bị đoán?** Xáo bộ đếm bằng hoán vị có khoá trước khi Base62.
+- **Một link cực nóng?** Thêm cache trong tiến trình vài giây.
+- **Bẫy:** "Cần database quan hệ phức tạp." Đây là bài key-value.

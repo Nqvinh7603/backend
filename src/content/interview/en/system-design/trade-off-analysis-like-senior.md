@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **trade-off** is when improving one property worsens another: a cache cuts latency but raises the risk of stale data. A senior compares options **with numbers, in context**, picks the **simplest one that is good enough**, records why, and when possible **removes the conflict** instead of compromising.
+A **trade-off**: better here means worse there, like a cache being fast but possibly stale. Seniors compare **with numbers** and pick **good enough, simplest**.
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,33 @@ flowchart TD
   P --> A["Write ADR,<br/>revisit signals"]
 ```
 
+
 **3 points to say:**
 
-1. Always say **"in this context"**: compare 2–3 options on **weighted criteria**, including **reversibility**.
-2. Pick the **simplest good-enough option** (boring technology), write an **ADR** and the signals for revisiting the decision.
-3. When possible, **change the design so the conflict disappears**: CQRS to split write and read paths, functional core, imperative shell.
+1. Compare 2–3 options with weights.
+2. Pick the simplest, write an ADR.
+3. Set signals to revisit.
 
-## 1. What kinds of trade-offs are there?
+## 1. A compact analysis process?
 
-- **Dimensional**: one option, turning one knob moves another. Bigger batches raise throughput and latency; longer TTLs raise hit rate and staleness.
-- **Alternative**: choosing between discrete options: Kafka or RabbitMQ, SQL or NoSQL, monolith or microservices. Compare with **a weighted criteria table**.
-
-## 2. A compact analysis process?
+Like choosing a flat to rent: compare price, distance and noise against your own needs; no flat is "best" for everyone.
 
 1. Define **goals and constraints**.
 2. List **2–3 options**.
-3. Compare on criteria: correctness, latency, operating cost, team familiarity, **reversibility**.
-4. Choose and write an **ADR**.
-5. Define **signals for revisiting** the decision.
+3. Compare on criteria: correctness, latency, running cost, team familiarity, **reversibility**.
+4. Choose and write an **ADR** (a short record of the decision and why).
+5. Define **signals to revisit** it.
 
-## 3. Removing the conflict instead of compromising?
+## 2. What is "boring technology"?
 
-| Conflict | How to remove it |
-|---|---|
-| Fast writes and fast reads | Separate the write and read paths: CQRS, outbox + read model |
-| Easy-to-test logic that still does I/O | **Functional core, imperative shell**: a pure core with no I/O, an outer shell for DB and network |
+Choosing familiar tech (Postgres, Redis, Kafka) for **known risks** and people who can run it. If two options both meet the requirements, the simpler one is **cheaper to run** and easier to reverse.
 
-TRIZ calls this moving towards **"ideality"**: maximum benefit, minimum cost and harm.
+## 3. Remove the conflict instead of compromising?
 
-## 4. What is "boring technology"?
-
-- Choose familiar technology (Postgres, Redis, Kafka) because **its risks are known**, it's documented, and people can run it.
-- Each new technology costs an **"innovation token"**: spend them only where they create a real advantage.
+Where possible, redesign so the conflict disappears: fast writes and fast reads → **separate the write and read paths** (CQRS).
 
 ## Follow-up questions
 
-- **Tell me about a trade-off you resolved?** Prepare a real example with before/after numbers.
-- **What's the senior signal?** Stating the cost of reversing the decision and what would change your mind.
-- **Trap:** "Listing pros and cons is trade-off analysis." It must tie to specific requirements and conclude what you chose and what you gave up.
-
-::::deep[Functional core, imperative shell in a Spring service]
-The core is pure functions that take data and return decisions: `TransferDecision decide(Account from, Account to, Money amount)` returns "allowed" or "insufficient funds", calling no DB or network. The shell is a `@Transactional` service that loads accounts, calls the core, saves the result, publishes events. The core is covered by very fast unit tests for every edge case; the shell needs only a few integration tests. The "easy to test" vs "does I/O" conflict disappears because the two live in different places.
-::::
+- **A senior signal?** Stating the cost of reversing a decision and what would change your mind.
+- **Describe a trade-off you resolved?** Prepare a real example with before/after numbers.
+- **Trap:** "Listing pros and cons is trade-off analysis." You must conclude what you pick and what you sacrifice.

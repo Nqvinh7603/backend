@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **CDN** is a network of **edge servers** around the world that keeps **copies of content** close to users instead of sending every request to the **origin**. Benefits: **faster loads**, **less load on the origin**, and a **DDoS/WAF** shield at the edge.
+A **CDN** is a network of **edge servers** holding **copies of content** near users, instead of every request going to the **origin**. Benefits: **faster**, **lighter origin**, **DDoS** shielding.
 
 ```mermaid
 flowchart TD
@@ -30,46 +30,39 @@ flowchart TD
   O -->|"store per Cache-Control"| R
 ```
 
+
 **3 points to say:**
 
-1. A **hit** is served straight from the edge; a **miss** goes to the origin and is stored per **`Cache-Control`**.
-2. Files with a **hash in the name**: cache for a year (`immutable`); HTML and public pages: **short TTL or purge**.
-3. **Never let the CDN keep personal responses** (`private`/`no-store`); a full purge still dumps traffic on the origin.
+1. Hits served at the edge, misses ask origin.
+2. Hashed file names cache for a year.
+3. Personal responses: `private` or `no-store`.
 
-## 1. How does a request travel through a CDN?
+## 1. How does a request pass through a CDN?
 
-1. DNS (or anycast) sends the user to the nearest **PoP** (point of presence).
-2. **Hit**: the edge has an unexpired copy → returns it immediately.
-3. **Miss** or expired: the edge asks the origin (possibly via an **origin shield** tier so the origin is asked only once), stores the result per the cache headers, then returns it.
+Like a convenience-store chain: the item is stocked at the shop near you, and only when it runs out does the shop call the central warehouse.
 
-The lifetime is set by the origin via `Cache-Control` (`max-age`, and `s-maxage` specifically for shared caches).
+1. The user is routed to the nearest **PoP** (server location).
+2. **Hit**: the edge has a fresh copy → returns it.
+3. **Miss**: the edge asks the origin, stores it per the **`Cache-Control`** header, then returns it.
 
-## 2. What do you cache, and for how long?
+## 2. What to cache, and for how long?
 
-| Content | Suggested header | Note |
-|---|---|---|
-| JS/CSS/images with a hash in the name (`app.3f9a.js`) | `max-age=31536000, immutable` | New content means a new name, no purge needed |
-| Public pages that rarely change | `s-maxage=60, stale-while-revalidate=300` | Short edge TTL, still serving the old copy while refreshing |
-| Per-user responses | `private` or `no-store` | Never let the CDN keep them |
+| Content | Header |
+|---|---|
+| Hashed JS/CSS (`app.3f9a.js`) | `max-age=31536000, immutable` |
+| Public pages | `s-maxage=60` |
+| Per-user responses | `private` or `no-store` |
 
-## 3. How do you clear the cache when content changes?
+A CDN cache is **shared by everyone**: cache a personal response and one user sees another's data.
 
-- **Change the URL** (versioned filenames): the safest way, old copies expire on their own.
-- **Purge** via the CDN's API: for HTML pages, edited images; takes seconds to minutes to reach every PoP.
-- **Short TTLs** for content whose changes are hard to predict.
+## 3. How do you clear cache after changes?
 
-## 4. Common mistakes?
-
-- The CDN **caches a personal response** (with `Set-Cookie`, account data) → other people see your data.
-- The **cache key** includes meaningless query strings (`?utm_source=`) → low hit rate.
-- Forgetting the **`Vary`** header when responses differ by `Accept-Encoding` or language.
+- **Rename the file** (with a hash): most reliable.
+- **Purge** via the CDN API, taking seconds to minutes.
+- **Short TTLs** for content that changes unpredictably.
 
 ## Follow-up questions
 
-- **Push vs pull CDN?** Pull: the edge fetches from the origin on a miss (most common). Push: you upload content to the CDN yourself (large, rarely changing files).
-- **Can a CDN cache APIs?** Yes, for public GETs that are the same for everyone (catalogues, list prices) with short TTLs.
-- **Trap:** "With a CDN, the origin needn't handle load." A full purge or mass TTL expiry sends all traffic back to the origin; you still need an origin shield and load limits.
-
-::::deep[A CDN does more than caching]
-Modern CDNs also terminate TLS and HTTP/3 at the edge, compress with Brotli, optimise images per device, block bots and L3–L7 DDoS, apply a WAF, and run code at the edge (Cloudflare Workers, CloudFront Functions) to rewrite, A/B test or check tokens before a request reaches the origin. The origin should **accept traffic only from the CDN** (an IP allowlist or a secret header); otherwise attackers go around the CDN and hit the origin directly.
-::::
+- **Can a CDN cache APIs?** Yes for public GETs identical for everyone, with short TTLs.
+- **Why a low hit rate?** Cache keys with junk query strings like `?utm_source=`.
+- **Trap:** "With a CDN the origin carries no load." A full purge sends all traffic back to origin.
