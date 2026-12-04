@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "bằng giá trị mong đợi thì ghi giá trị mới, không thì báo thất bại". Class `Atomic*` = **field `volatile` + vòng CAS thử lại**, nên có visibility lẫn **read-modify-write nguyên tử** mà **không cần lock**.
+**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "còn đúng giá trị cũ thì ghi giá trị mới, không thì báo thất bại". Class **`Atomic*`** dùng CAS thử lại để tăng, giảm **không cần lock**.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`volatile`** chỉ cho visibility, **`count++` vẫn race**; `AtomicInteger.incrementAndGet()` thì nguyên tử.
-2. Lock-free không luôn nhanh hơn: **tranh chấp cao** thì CAS thử lại nhiều, bộ đếm nên dùng **`LongAdder`**.
-3. **ABA**: giá trị đổi A → B → A mà CAS không phát hiện; sửa bằng version (**`AtomicStampedReference`**).
+1. `volatile` không làm `count++` an toàn.
+2. Tranh chấp cao thì dùng `LongAdder`.
+3. ABA: giá trị đổi rồi đổi về.
 
-## 1. `incrementAndGet` chạy thế nào bên trong?
+## 1. `incrementAndGet` chạy thế nào?
+
+Giống sửa bảng trắng chung: đọc số hiện tại, cộng một, chỉ ghi nếu chưa ai sửa trong lúc bạn tính; ai đã sửa thì đọc lại và thử lần nữa.
 
 ```java
-int prev, next;
-do {
-    prev = value;                        // đọc volatile
-    next = prev + 1;
-} while (!compareAndSet(prev, next));    // thất bại thì thử lại
+AtomicInteger count = new AtomicInteger();
+count.incrementAndGet();                  // nguyên tử, không lock
+volatile int raw; raw++;                  // vẫn race: đọc–cộng–ghi ba bước
 ```
 
 ## 2. Atomic khác `volatile` ở đâu?
 
-| Tiêu chí | `volatile int` | `AtomicInteger` |
+| | `volatile` | `AtomicInteger` |
 |---|---|---|
-| Visibility | Có | Có |
-| Đọc/ghi đơn lẻ | an toàn | an toàn |
-| `count++` | **race** | `incrementAndGet()` nguyên tử |
-| Cập nhật theo hàm | không | `updateAndGet`, `accumulateAndGet` |
+| Thấy giá trị mới | có | có |
+| Đọc–sửa–ghi nguyên tử | không | có |
 
-Hàm truyền vào `updateAndGet` **phải không có side effect** vì có thể bị gọi nhiều lần.
+## 3. ABA problem là gì?
 
-## 3. Lock-free có luôn nhanh hơn?
-
-- **Lock-free**: không thread nào bị park (đưa vào trạng thái ngủ).
-- **Tranh chấp cao**: nhiều thread spin thử lại, tốn CPU; có thể tệ hơn một lock tốt.
-- **Counter nóng**: `LongAdder` chia counter ra nhiều cell, cộng lại khi đọc; throughput tốt hơn hẳn.
-
-## 4. ABA problem là gì?
-
-1. Thread A đọc giá trị `A`.
-2. Thread B đổi `A → B → A`.
-3. CAS của thread A **vẫn thành công**, dù trạng thái đã đổi ở giữa.
-
-- **Với số đếm**: vô hại.
-- **Nguy hiểm**: cấu trúc lock-free dùng con trỏ (stack, queue) khi node bị tái sử dụng.
-- **Xử lý**: `AtomicStampedReference` (kèm version), hoặc tạo object bất biến mới mỗi lần.
-- Trong Java, GC làm ABA hiếm hơn C/C++ vì node không bị giải phóng khi còn tham chiếu.
+Giá trị đổi A → B → A trong lúc bạn tính; CAS thấy vẫn là A nên tưởng không ai sửa. Sửa bằng kèm version: `AtomicStampedReference`.
 
 ## Câu hỏi nối tiếp
 
-- **Optimistic locking trong DB có liên quan CAS không?** Cùng ý tưởng: `UPDATE ... WHERE version = ?`, thất bại thì thử lại.
-- **Khi nào không dùng Atomic?** Cập nhật nhiều biến cùng nhau theo một bất biến: dùng lock, hoặc gói vào object bất biến trong `AtomicReference`.
-- **Bẫy:** "Lock-free luôn nhanh hơn lock." Dưới tranh chấp cao, vòng CAS có thể tệ hơn một lock tốt.
+- **Lock-free có luôn nhanh hơn?** Không, tranh chấp cao thì CAS thử lại rất nhiều lần.
+- **`LongAdder` khác gì?** Chia bộ đếm thành nhiều ô cho từng thread, cộng lại khi đọc.
+- **Bẫy:** "Đánh dấu `volatile` là `count++` an toàn." `volatile` chỉ cho thấy giá trị mới, hai thread vẫn có thể mất lần tăng.

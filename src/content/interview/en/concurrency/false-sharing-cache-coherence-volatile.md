@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Cache coherence** (MESI) only keeps a **cache line that has actually been written** consistent; it does not stop the **JIT from keeping a variable in a register**, **instruction reordering**, or the **store buffer** delaying writes, so you still need **`volatile`** from the Java Memory Model. **False sharing** is two threads writing different variables that **share one 64-byte cache line**.
+Hardware keeps **cache lines** coherent, but it doesn't stop **the JIT keeping a variable in a register** or **reordering instructions**, so you still need **`volatile`**. **False sharing**: two different variables **share one 64-byte cache line**.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Coherence handles the **cache line**; **`volatile`** handles the **JIT, reordering, store buffer**, i.e. visibility and ordering under the Java Memory Model.
-2. **False sharing**: two different variables in the same **64 bytes**; every write bounces the line to the other core, slow even though no data is shared.
-3. Fix with **padding**, **`@Contended`** or **`LongAdder`**, but **only when a profiler points to it**.
+1. `volatile` handles visibility and ordering.
+2. False sharing is slow though no data is shared.
+3. Fix only when a profiler points to it.
 
 ## 1. What breaks without `volatile`?
 
 ```java
-class Worker {
-    private boolean running = true;               // missing volatile
-    void run() { while (running) { work(); } }    // the JIT may hoist this to while(true)
-    void stop() { running = false; }
-}
+boolean running = true;               // no volatile
+while (running) { work(); }           // the JIT may read running once and loop forever
+volatile boolean running = true;      // every read sees the latest value
 ```
-
-The JIT may **read `running` once and loop forever**. CPU coherence can't help because the value is never read again. With `volatile`, every read sees the latest write; what `volatile` guarantees (and that it gives no atomicity) is in [What does volatile guarantee](/en/interview/concurrency/volatile-happens-before/).
 
 ## 2. What does false sharing look like?
 
-```java
-class Counters {
-    volatile long a;   // written by thread 1
-    volatile long b;   // written by thread 2, same cache line as a
-}
-```
+Like two people writing different lines on the same sheet of paper: every time one writes, the sheet must pass to the other.
 
-On every write a core must **take exclusive ownership of the whole line**, invalidating the other core's copy. Benchmarks often get several times slower even though the logic shares nothing.
+- Two threads each increment their own `long` field, but the fields sit side by side.
+- Each write bounces the whole cache line between cores, so it's unusually slow.
+- There's no race and no lock, just a shared "sheet".
 
-Fixes:
-- **Padding** to put the two variables on separate lines.
-- **`@jdk.internal.vm.annotation.Contended`** (needs `-XX:-RestrictContended`).
-- **`LongAdder`**: splits the counter into several padded cells.
+## 3. How do you fix it?
 
-## 3. When does it matter?
-
-Only in **extremely hot concurrent code**: shared counters, ring buffers (LMAX Disruptor), lock-free queues, metrics written millions of times per second. In CRUD services I/O dominates; use a profiler (cache misses via `perf`) before padding.
+- Use `LongAdder` for counters many threads write.
+- `@Contended` or padding to put fields on separate lines.
+- Only when a profiler shows it's the bottleneck.
 
 ## Follow-up questions
 
-- **`LongAdder` vs `AtomicLong`?** Less CAS contention with many writers; in exchange `sum()` is more expensive to read.
-- **Why does a missing-`volatile` bug work fine on a dev machine?** x86 has a fairly strong memory model (TSO); the bug may only show on ARM (Graviton, Apple Silicon).
-- **Trap:** "`volatile` means don't use the CPU cache." It is an ordering and visibility constraint implemented with memory barriers; data still goes through the cache.
+- **How big is a cache line?** Usually 64 bytes on common x86 and ARM.
+- **Can you use `@Contended` directly?** Outside the JDK it needs `-XX:-RestrictContended`.
+- **Trap:** "With cache coherence you don't need `volatile`." Coherence doesn't stop the JIT caching variables or reordering.

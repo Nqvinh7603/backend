@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Creating an OS thread **costs memory (~1 MB stack) and time**, and `new Thread()` per task has **no limit**. A **thread pool reuses threads** and adds a queue and a rejection policy.
+Creating OS threads **costs memory and time**, and `new Thread()` per task has **no limit**. A **thread pool reuses threads**, with a queue and a way to reject work when overloaded.
 
 ```mermaid
 flowchart TD
@@ -35,41 +35,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`Executor`** only has `execute`; **`ExecutorService`** adds `submit`, `invokeAll`, `shutdown`; **`ThreadPoolExecutor`** is the implementation with core/max, queue, rejection policy.
-2. Task intake order: **core → queue → max → reject**.
-3. `submit` **hides errors in the `Future`** (call `get()` or log); shut down with **`shutdown` → `awaitTermination` → `shutdownNow`**.
+1. Order: core → queue → max → reject.
+2. `submit` hides errors in the `Future`.
+3. Shut down with `shutdown`, then `awaitTermination`.
 
-## 1. How do the three types differ?
+## 1. In what order does the pool take tasks?
 
-| Type | Provides |
-|---|---|
-| `Executor` | `execute(Runnable)` |
-| `ExecutorService` | + `submit`, `invokeAll`, `shutdown`, `awaitTermination` |
-| `ThreadPoolExecutor` | the implementation: core size, max size, queue, `RejectedExecutionHandler` |
+Like a restaurant: regular staff (core) serve first; when all are busy, guests wait in line (queue); only when the line is full are temp staff called in (max); still overloaded, guests are turned away.
 
-## 2. In what order does `ThreadPoolExecutor` take tasks?
+```java
+new ThreadPoolExecutor(2, 10, 60, SECONDS,
+    new ArrayBlockingQueue<>(100),              // bounded queue
+    new ThreadPoolExecutor.CallerRunsPolicy()); // overloaded: caller runs it
+```
 
-1. Below **core** threads: create a new thread.
-2. At core: put it in the **queue**.
-3. Queue full: add threads up to **max**.
-4. Beyond max: **reject**.
+## 2. How do the three types differ?
 
-## 3. How do `execute` and `submit` handle exceptions?
+- **`Executor`**: only `execute`.
+- **`ExecutorService`**: adds `submit`, `invokeAll`, `shutdown`.
+- **`ThreadPoolExecutor`**: the implementation with core, max, queue and rejection policy.
 
-`execute` lets the exception kill the worker and reach the `UncaughtExceptionHandler`; `submit` **stores it in the `Future`**, and if nobody calls `get()` the error silently disappears. Details and where to catch errors are in [Where does an exception go in an executor or @Async method](/en/interview/concurrency/exception-in-executor-and-async-thread/).
+## 3. How do you shut a pool down properly?
 
-## 4. How do you shut a pool down properly?
-
-| Method | New tasks | Running / queued tasks |
-|---|---|---|
-| `shutdown()` | rejected | run to completion |
-| `shutdownNow()` | rejected | interrupts running tasks, returns the unstarted ones |
-
-The standard pattern: `shutdown()` → `awaitTermination(30, SECONDS)` → if not done, `shutdownNow()`. Tasks that ignore interrupts keep running. Java 19+: `ExecutorService` is `AutoCloseable`, usable with try-with-resources.
+`shutdown()` stops new tasks; `awaitTermination` waits for running tasks; past the deadline, `shutdownNow()` interrupts them.
 
 ## Follow-up questions
 
-- **Do idle threads use CPU?** No: they're parked in `queue.take()` and only cost stack memory. To reclaim core threads, use `allowCoreThreadTimeOut(true)`.
-- **502s during Spring Boot deploys?** Without graceful shutdown (`server.shutdown=graceful`) and a sensible preStop, in-flight requests get cut off.
-- **How do you make pools easy to operate?** Name threads through a `ThreadFactory` for readable thread dumps; measure queue size and active count.
-- **Trap:** "`submit` is safer than `execute`." It just hides the error in the `Future`; forget `get()` and the error log is gone.
+- **Why avoid `Executors.newFixedThreadPool`?** Its queue is unbounded, so under load memory keeps growing.
+- **How do `execute` and `submit` differ on errors?** `execute` lets the thread die and prints it; `submit` stores it in the `Future`.
+- **Trap:** "The pool grows to max before queuing." Threads beyond core are created only once the queue is full.

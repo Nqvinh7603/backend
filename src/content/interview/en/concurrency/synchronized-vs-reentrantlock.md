@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Both are **reentrant locks** with **the same visibility semantics**. **`synchronized`** is concise, releases automatically, and is enough for most cases; **`ReentrantLock`** adds **`tryLock` with timeout, `lockInterruptibly`, fairness, several `Condition`s**, at the cost of **calling `unlock()` yourself**.
+Both are **reentrant locks**. **`synchronized`** is short and releases itself; **`ReentrantLock`** adds **`tryLock` with a timeout**, interruptible waits, fairness, but **you must `unlock()` yourself**.
 
 ```mermaid
 flowchart TD
@@ -33,44 +33,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. Default to **`synchronized`**; use **`ReentrantLock`** for timeout, interrupt, fairness, several `Condition`s, and **always `unlock()` in `finally`**.
-2. **`ReadWriteLock`**: many readers at once when reads dominate; you **cannot upgrade** read → write.
-3. **`StampedLock`**: adds **optimistic reads** but is **not reentrant**.
+1. Default to `synchronized`.
+2. Always `unlock()` in `finally`.
+3. Many reads, few writes: `ReadWriteLock`.
 
-## 1. How do the two differ?
+## 1. What does `tryLock` give you?
 
-| Criterion | `synchronized` | `ReentrantLock` |
-|---|---|---|
-| Release | automatic | mandatory `finally` |
-| Timed wait | No | `tryLock(timeout)` |
-| Interruptible wait | No | `lockInterruptibly()` |
-| Fairness | No | optional (slower) |
-| Conditions | one (wait/notify) | many via `newCondition()` |
-
-## 2. How does `tryLock` help?
+Like waiting for a lift: `synchronized` waits forever; `tryLock` waits at most 100 ms, then takes the stairs (returns an error) instead of getting stuck.
 
 ```java
-if (lock.tryLock(200, TimeUnit.MILLISECONDS)) {
-    try { transfer(); } finally { lock.unlock(); }
-} else {
-    throw new BusyException();   // no endless wait, avoids deadlock
-}
+if (lock.tryLock(100, MILLISECONDS)) {
+    try { update(); } finally { lock.unlock(); }
+} else throw new BusyException();
 ```
 
-## 3. When do you use a `ReadWriteLock`?
+## 2. How do they differ?
 
-`ReentrantReadWriteLock`: **many threads read in parallel**, writes are exclusive.
-- It only pays off with **many reads, few writes, and long enough read sections**; otherwise its overhead exceeds the gain.
-- **Downgrading** write → read works; **upgrading** read → write doesn't (self-deadlock).
+| | `synchronized` | `ReentrantLock` |
+|---|---|---|
+| Timeout | no | `tryLock` |
+| Interrupt while waiting | no | `lockInterruptibly` |
+| Fairness | no | optional |
+| Releases itself | yes | must `unlock()` |
 
-## 4. How is `StampedLock` different?
+## 3. When do you use `ReadWriteLock`?
 
-- `tryOptimisticRead()` **locks nothing**; after reading, call `validate(stamp)`.
-- If a write happened in between, re-read under a read lock.
-- Fast for read-heavy data, but **not reentrant** and **no `Condition`s**.
+When reads dominate: many threads read at once, writes are exclusive. You can't upgrade a read lock to a write lock.
 
 ## Follow-up questions
 
-- **How do virtual threads affect the choice?** On Java 21–23, `ReentrantLock` doesn't pin the carrier like `synchronized` does; since JDK 24 that difference is gone.
-- **Do you always need a lock?** Often not: `ConcurrentHashMap`, `AtomicReference`, immutable objects.
-- **Trap:** "Fair locks are always better." Fairness cuts throughput significantly; use it only when starvation is a real problem.
+- **How is `StampedLock` different?** It has optimistic reads (no lock, validate later), but it isn't reentrant.
+- **Forget `unlock()`?** The lock is held forever and other threads get stuck.
+- **Trap:** "`synchronized` can wait at most N ms." It waits forever; for a timeout use `tryLock`.

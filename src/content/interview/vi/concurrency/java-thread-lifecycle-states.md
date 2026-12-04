@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Thread.State` có **6 trạng thái**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` mới tạo OS thread mới**; **gọi `run()` trực tiếp chỉ là gọi method** trên thread hiện tại.
+Thread có **6 trạng thái**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` mới tạo thread mới**; gọi **`run()` trực tiếp** chỉ là gọi method bình thường.
 
 ```mermaid
 flowchart TD
@@ -34,59 +34,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **6 trạng thái**, không có "RUNNING" riêng: `RUNNABLE` gồm cả đang chạy, sẵn sàng chạy và chờ I/O socket.
-2. **`start()`** tạo OS thread mới rồi gọi `run()` trên đó; gọi **`run()`** trực tiếp chỉ chạy trên thread hiện tại.
-3. **`sleep` giữ lock**, **`wait` nhả lock**; nên truyền `Runnable`/`Callable` cho **executor**, đừng `extends Thread`.
+1. Không có trạng thái "RUNNING" riêng.
+2. `sleep` giữ lock, `wait` nhả lock.
+3. Nên giao việc cho executor.
 
 ## 1. Sáu trạng thái là gì?
 
-| Trạng thái | Khi nào |
-|---|---|
-| `NEW` | đã `new Thread(...)`, chưa `start()` |
-| `RUNNABLE` | đang chạy **hoặc** sẵn sàng chạy; cả khi đang chờ I/O socket |
-| `BLOCKED` | chờ lấy monitor của `synchronized` |
-| `WAITING` | `wait()`, `join()`, `LockSupport.park()` không timeout |
-| `TIMED_WAITING` | `sleep(ms)`, `wait(ms)`, `join(ms)` |
-| `TERMINATED` | `run()` kết thúc (bình thường hoặc do exception) |
-
-Java **không tách** "running" và "ready": cả hai là `RUNNABLE`. Gọi `start()` lần hai ném `IllegalThreadStateException`.
+Giống một nhân viên: mới tuyển (`NEW`), đang làm hoặc sẵn sàng làm (`RUNNABLE`), đứng chờ cửa phòng họp đang khoá (`BLOCKED`), chờ sếp gọi (`WAITING`), chờ có hẹn giờ (`TIMED_WAITING`), nghỉ việc (`TERMINATED`).
 
 ## 2. `start()` khác `run()` thế nào?
 
 ```java
-Thread t = Thread.ofPlatform().name("worker").unstarted(() -> work());
-t.run();     // chạy work() trên thread hiện tại, không có thread mới
-t.start();   // tạo thread mới, work() chạy trên "worker"
-t.join();    // thread gọi chờ t xong
+Thread t = new Thread(() -> System.out.println(Thread.currentThread().getName()));
+t.run();     // in "main": chạy trên thread hiện tại
+t.start();   // in "Thread-0": thread mới
+t.start();   // IllegalThreadStateException: không start hai lần
 ```
 
 ## 3. `sleep()` khác `wait()` ra sao?
 
-| Tiêu chí | `sleep` | `wait` |
+| | `sleep` | `wait` |
 |---|---|---|
-| Thuộc | static của `Thread` | `Object` |
-| Cần giữ monitor | Không | Có |
-| Nhả lock khi chờ | Không | Có |
-
-## 4. Có mấy cách tạo thread? Nên chọn cách nào?
-
-```java
-new MyThread().start();                         // 1. extends Thread: ít dùng
-new Thread(() -> work()).start();               // 2. Runnable (lambda)
-executor.submit(() -> compute());               // 3. Runnable/Callable qua ExecutorService
-Thread.ofVirtual().start(() -> work());         // 4. virtual thread (Java 21+)
-```
-
-
-- **`Callable<V>`**: trả kết quả và ném checked exception; `Runnable` thì không.
-- **Tách task khỏi thread**: tái dùng pool, test dễ hơn.
-- **`extends Thread`**: gắn chặt logic với cơ chế chạy, và dùng mất suất kế thừa duy nhất.
-- **Trong code production**: gần như luôn là cách 3 (pool có giới hạn, đặt tên thread) hoặc cách 4 cho việc chờ I/O.
+| Giữ lock | có | nhả lock |
+| Gọi ở đâu | bất kỳ đâu | trong `synchronized` |
+| Thức dậy | hết giờ | `notify` hoặc hết giờ |
 
 ## Câu hỏi nối tiếp
 
-- **T1, T2, T3 chạy lần lượt thế nào?** `join()` nối tiếp, hoặc một single-thread executor; chờ cả ba thì `invokeAll` hoặc `CountDownLatch`.
-- **Daemon thread là gì?** JVM thoát khi mọi user thread kết thúc; daemon bị dừng đột ngột, không chạy `finally`. Dùng cho việc nền, không dùng để ghi dữ liệu.
-- **Thread dump nhiều `BLOCKED` trên một lock?** Dấu hiệu tranh chấp lock.
-- **`setPriority(10)` có làm thread chạy trước không?** Không đảm bảo: priority chỉ là gợi ý, trên Linux HotSpot mặc định bỏ qua. Virtual thread luôn priority 5.
-- **Bẫy:** "Thread đang đọc socket ở trạng thái `WAITING`." Nó là `RUNNABLE` vì đang nằm trong native I/O.
+- **Có mấy cách tạo thread?** `extends Thread`, `Runnable`, `Callable`; thực tế nên đưa `Runnable` cho executor.
+- **Thread chờ I/O socket ở trạng thái nào?** `RUNNABLE`, vì JVM không phân biệt chờ I/O.
+- **Bẫy:** "`run()` cũng chạy song song." Nó chỉ chạy trên thread đang gọi.

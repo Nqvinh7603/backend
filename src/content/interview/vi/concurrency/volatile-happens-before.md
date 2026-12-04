@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`volatile` bảo đảm visibility và thứ tự**, **không bảo đảm nguyên tử** cho `count++`. **Happens-before** là quy tắc của JMM: A happens-before B thì **mọi thứ A ghi đều thấy được ở B**.
+**`volatile`** bảo đảm **thấy giá trị mới và đúng thứ tự**, **không** làm `count++` nguyên tử. **Happens-before**: A happens-before B thì **mọi thứ A ghi, B đều thấy**.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`volatile`** = **visibility + thứ tự**, **không nguyên tử**: `count++` trên biến volatile vẫn race.
-2. **Happens-before** quyết định ai thấy được gì; nhờ **bắc cầu**, field thường ghi trước khi ghi volatile cũng được thấy.
-3. **Safe publication**: static init, field `volatile`/`final`, lock, hoặc concurrent collection; thiếu thì thread khác có thể thấy **object khởi tạo dở**.
+1. `count++` trên volatile vẫn race.
+2. Quan hệ happens-before bắc cầu.
+3. Publish object an toàn để không thấy object dở.
 
-## 1. Những quan hệ happens-before nào quan trọng?
+## 1. Tính bắc cầu giúp gì?
 
-- **Cùng một thread**: theo thứ tự chương trình.
-- **Monitor**: nhả monitor → lấy cùng monitor đó sau.
-- **`volatile`**: ghi → đọc cùng biến đó sau.
-- **Thread**: `Thread.start()` → mọi hành động trong thread mới; mọi hành động trong thread → `join()` trả về.
-- **Concurrent collection, Future**: đặt vào `ConcurrentHashMap`/`BlockingQueue` → lấy ra; `Future` hoàn thành → `get()`.
-
-## 2. Tính bắc cầu giúp gì?
-
-Ghi field thường **trước** khi ghi volatile cũng được nhìn thấy:
+Giống gửi thư kèm giấy báo nhận: thấy giấy báo nhận (biến volatile) thì chắc chắn thư (dữ liệu ghi trước đó) đã tới.
 
 ```java
-int data; volatile boolean ready;
-// Thread A
-data = 42; ready = true;
-// Thread B
-if (ready) assert data == 42;   // đúng nhờ happens-before
+data = 42;            // field thường
+ready = true;         // volatile write
+// thread khác:
+if (ready) print(data);   // chắc chắn in 42
 ```
 
-## 3. Khi nào dùng `volatile`?
+## 2. Những quan hệ nào quan trọng?
 
-- **Cờ dừng**: `while (!stop)`.
-- **Một writer, nhiều reader**.
-- **Double-checked locking**: field instance phải `volatile`, không thì thread khác thấy reference trước khi constructor chạy xong.
+- Ghi `volatile` happens-before lần đọc thấy giá trị đó.
+- Nhả lock happens-before lần lấy lock sau.
+- `Thread.start()` và `join()`; field `final` sau constructor.
 
-## 4. Safe publication là gì?
+## 3. Safe publication là gì?
 
-Chia sẻ object sang thread khác sao cho thread đó **thấy object đã khởi tạo đầy đủ**. Cách an toàn:
-- khởi tạo trong **static initializer**;
-- gán vào field **`volatile`** hoặc **`final`**;
-- đưa qua **lock** hoặc **collection concurrent**.
-
-**Field `final`** có bảo đảm riêng: sau khi constructor kết thúc, thread khác thấy đúng giá trị, **với điều kiện `this` không bị lộ trong constructor** (đăng ký listener, khởi động thread trong constructor).
+Đưa object cho thread khác sao cho nó thấy object **đã khởi tạo xong**: qua static init, field `volatile` hoặc `final`, lock, hoặc concurrent collection. Thiếu thì có thể thấy field còn mặc định.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao cần JMM khi x86 khá mạnh về thứ tự?** JIT cũng sắp xếp lại và cache giá trị vào thanh ghi; vòng `while (!stop)` không volatile có thể chạy mãi.
-- **Cách đơn giản nhất để chia sẻ an toàn?** Object bất biến: mọi field `final`, không lộ `this`.
-- **Bẫy:** "`volatile` thay được `synchronized`." Chỉ khi mỗi thao tác là một lần đọc hoặc ghi độc lập.
+- **Khi nào dùng `volatile`?** Cờ dừng, cấu hình đọc nhiều; một thread ghi, nhiều thread đọc.
+- **Double-checked locking cần gì?** Field instance phải `volatile`.
+- **Bẫy:** "Phải đánh dấu mọi field là `volatile`." Nhờ bắc cầu, field thường ghi trước volatile write cũng được thấy.

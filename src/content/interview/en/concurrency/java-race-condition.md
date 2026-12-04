@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **race condition** is when **the result depends on how threads interleave** while accessing shared data that at least one of them writes. **`count++` is three steps: read, add, write**, so two threads can both read 5 and both write 6.
+A **race condition** is when **the result depends on how threads interleave** while reading and writing the same data. **`count++` is three steps**, read–add–write, so two threads can both write 6.
 
 ```mermaid
 flowchart TD
@@ -32,78 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. A race = **the result depends on interleaving**; two common shapes: **read-modify-write** (`count++`) and **check-then-act**.
-2. In one JVM: **`AtomicInteger`**, **`LongAdder`** under high contention, **`synchronized`/a lock** for several variables; combining two Atomic calls **still races**.
-3. **Multiple instances**: an in-JVM lock is useless, make it atomic in the **DB** (a condition in the `UPDATE`, a unique constraint) or Redis.
+1. Two forms: read–modify–write and check-then-act.
+2. One JVM: Atomic or a lock.
+3. Many instances: make it atomic in the database.
 
 ## 1. What are the two common forms?
 
-- **Read-modify-write**: `count++`, `map.put(k, map.get(k) + 1)`.
-- **Check-then-act**: acting on a check result that's already stale.
+Like two clerks both seeing 1 item in stock, both selling it, leaving stock at -1.
 
-## 2. Is combining two atomic operations safe?
+- **Read–modify–write**: `count++`.
+- **Check-then-act**: `if (!map.containsKey(k)) map.put(k, v)`; another thread slips in between.
 
-No. Each step being atomic doesn't make the sequence atomic.
+## 2. Are two Atomic calls together safe?
+
+No. Each call is safe, but another thread can slip in between them.
 
 ```java
-// Wrong: two threads both see left = 1, both decrement, oversold
-if (left.get() > 0) left.decrementAndGet();
-
-// Right: check and decrement in one atomic operation
-left.getAndUpdate(v -> v > 0 ? v - 1 : v);
+if (stock.get() > 0) stock.decrementAndGet();   // race between get and decrement
+stock.updateAndGet(s -> s > 0 ? s - 1 : s);     // one atomic step
 ```
 
-For a `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` or `compute`.
+## 3. What about running several instances?
 
-## 3. What about multiple instances?
+`synchronized` and Atomic only work inside one JVM. Three instances are three separate memories, so let the database do it atomically.
 
-`synchronized` **only locks within one JVM**. Three pods means three independent locks, and stock still gets oversold. Push atomicity down to **the shared place**:
-
-- **Conditional SQL**: `UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty > 0`, then check the affected row count.
-- **Optimistic locking** (`@Version`) or `SELECT ... FOR UPDATE`.
-- **Redis** `DECR`/a Lua script, or a distributed lock (Redisson) with a fencing token when really needed.
-
-## 4. Which fix should you choose?
-
-| Situation | Approach |
-|---|---|
-| One counter in one JVM | `AtomicInteger`/`AtomicLong` |
-| A highly contended counter | `LongAdder` (split into cells) |
-| Several variables under one invariant | `synchronized`/`ReentrantLock` |
-| A shared map | `ConcurrentHashMap.merge`/`compute` |
-| Multiple instances | constraints in the DB or Redis |
+```sql
+UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;
+-- 0 rows affected means out of stock
+```
 
 ## Follow-up questions
 
-- **How do you reproduce a race in a test?** Start many threads together with a `CountDownLatch` and repeat many times; or use jcstress.
-- **Why prefer database constraints?** They're correct regardless of instance count.
-- **Trap:** "Using Atomic classes removes race conditions." Check-then-act across two calls is still a race.
-
-::::deep[Race conditions in a Spring Boot application: three common spots]
-**1. Stateful fields in a singleton bean.** Every request shares one instance:
-
-```java
-@Service
-class ReportService {
-    private List<Row> rows = new ArrayList<>();    // wrong: two requests write into one list
-    Report build(long userId) { rows.clear(); rows.addAll(load(userId)); return render(rows); }
-}
-// Fix: local variables in the method; a singleton bean holds only immutable dependencies
-```
-
-**2. Read-then-write through JPA, even inside `@Transactional`:**
-
-```java
-@Transactional
-void withdraw(long id, long amount) {
-    Account a = repo.findById(id).orElseThrow();      // two requests both read balance = 100
-    a.setBalance(a.getBalance() - amount);            // both write 100 - amount: lost update
-}
-```
-
-`@Transactional` at READ COMMITTED does **not** prevent it. Pick one: `@Version` (optimistic, retry on `OptimisticLockException`), `@Lock(PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`), or a single `UPDATE account SET balance = balance - :amt WHERE id = :id AND balance >= :amt` and check the row count.
-
-**3. "Create if it doesn't exist"** (email sign-up, creating a wallet): two requests both see "doesn't exist". Put a **unique constraint** in place and catch `DataIntegrityViolationException` instead of `existsBy...` followed by `save`.
-
-Test with Testcontainers on a real DB and 50 threads released together; H2 locks differently and easily gives a false green.
-::::
+- **How do you find races?** Run tests in parallel many times, tools like jcstress; review code for check-then-act.
+- **Several variables must change together?** Use `synchronized` or a lock around the whole group.
+- **Trap:** "`synchronized` keeps you safe when scaling out." A JVM lock can't stop another instance.

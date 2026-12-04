@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai là **lock reentrant** với **cùng ngữ nghĩa visibility**. **`synchronized`** gọn, tự nhả lock, đủ cho đa số trường hợp; **`ReentrantLock`** thêm **`tryLock` có timeout, `lockInterruptibly`, fair, nhiều `Condition`**, đổi lại **phải tự `unlock()`**.
+Cả hai là **khoá vào lại được** (reentrant). **`synchronized`** gọn, tự nhả khoá; **`ReentrantLock`** thêm **`tryLock` có timeout**, ngắt được, công bằng, đổi lại **phải tự `unlock()`**.
 
 ```mermaid
 flowchart TD
@@ -33,44 +33,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mặc định **`synchronized`**; **`ReentrantLock`** khi cần timeout, interrupt, fair, nhiều `Condition`, và **luôn `unlock()` trong `finally`**.
-2. **`ReadWriteLock`**: nhiều reader cùng lúc khi đọc chiếm đa số; **không nâng cấp** read → write được.
-3. **`StampedLock`**: thêm **optimistic read** nhưng **không reentrant**.
+1. Mặc định dùng `synchronized`.
+2. `unlock()` luôn trong `finally`.
+3. Đọc nhiều ghi ít: `ReadWriteLock`.
 
-## 1. Hai loại khác nhau ở đâu?
+## 1. `tryLock` giúp gì?
 
-| Tiêu chí | `synchronized` | `ReentrantLock` |
-|---|---|---|
-| Nhả lock | tự động | bắt buộc `finally` |
-| Chờ có timeout | Không | `tryLock(timeout)` |
-| Ngắt khi đang chờ | Không | `lockInterruptibly()` |
-| Fairness | Không | tuỳ chọn (chậm hơn) |
-| Condition | một (wait/notify) | nhiều `newCondition()` |
-
-## 2. `tryLock` giúp gì?
+Giống chờ thang máy: `synchronized` đứng chờ mãi; `tryLock` chờ tối đa 100 ms, quá thì đi cầu thang (trả lỗi) thay vì kẹt.
 
 ```java
-if (lock.tryLock(200, TimeUnit.MILLISECONDS)) {
-    try { transfer(); } finally { lock.unlock(); }
-} else {
-    throw new BusyException();   // không chờ vô hạn, tránh deadlock
-}
+if (lock.tryLock(100, MILLISECONDS)) {
+    try { update(); } finally { lock.unlock(); }
+} else throw new BusyException();
 ```
+
+## 2. Hai loại khác nhau ở đâu?
+
+| | `synchronized` | `ReentrantLock` |
+|---|---|---|
+| Timeout | không | `tryLock` |
+| Ngắt khi đang chờ | không | `lockInterruptibly` |
+| Công bằng | không | tuỳ chọn |
+| Tự nhả | có | phải `unlock()` |
 
 ## 3. Khi nào dùng `ReadWriteLock`?
 
-`ReentrantReadWriteLock`: **nhiều thread đọc song song**, ghi thì độc quyền.
-- Chỉ có lợi khi **đọc nhiều, ghi ít, vùng đọc đủ dài**; không thì chi phí quản lý cao hơn lợi ích.
-- **Hạ cấp** write → read được; **nâng cấp** read → write thì không (tự deadlock).
-
-## 4. `StampedLock` khác gì?
-
-- `tryOptimisticRead()` **không khoá gì**; đọc xong gọi `validate(stamp)`.
-- Có ghi xen vào thì đọc lại dưới read lock.
-- Nhanh cho dữ liệu đọc rất nhiều, nhưng **không reentrant** và **không có `Condition`**.
+Khi đọc chiếm đa số: nhiều thread đọc cùng lúc, ghi thì độc quyền. Không nâng cấp được từ khoá đọc lên khoá ghi.
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread ảnh hưởng lựa chọn thế nào?** Java 21–23, `ReentrantLock` không pin carrier như `synchronized`; từ JDK 24 khác biệt này không còn.
-- **Có luôn cần lock không?** Nhiều trường hợp không: `ConcurrentHashMap`, `AtomicReference`, object bất biến.
-- **Bẫy:** "Fair lock luôn tốt hơn." Fair giảm throughput đáng kể; chỉ dùng khi starvation là vấn đề thật.
+- **`StampedLock` khác gì?** Có đọc lạc quan (không khoá, kiểm lại sau), nhưng không reentrant.
+- **Quên `unlock()` thì sao?** Khoá bị giữ mãi, các thread khác kẹt.
+- **Bẫy:** "`synchronized` chờ được tối đa N ms." Nó chờ vô hạn; cần timeout thì dùng `tryLock`.

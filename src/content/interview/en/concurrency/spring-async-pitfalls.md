@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@Async` works through a proxy**: calling `this.method()` inside the same class **skips the proxy and runs synchronously**. Once it does run async, errors from a `void` method **never reach the caller**, and the caller's **transaction and `SecurityContext`** do not follow to the new thread.
+**`@Async` works through a proxy**: calling `this.method()` in the same class **skips the proxy, so it runs synchronously**. Errors from a `void` method **never reach the caller**, and **the transaction doesn't carry over**.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. It needs the **proxy**: no self-invocation, no `private`/`final`, **`@EnableAsync`** present, and the object must be a **Spring bean** (not created with `new`).
-2. For `void`, configure an **`AsyncUncaughtExceptionHandler`**, or return a **`CompletableFuture`** so the caller can handle errors.
-3. **The transaction does not follow**: called inside a transaction, the task may run **before commit**; use `@TransactionalEventListener(AFTER_COMMIT)` or an outbox.
+1. Call through another bean, not `this`.
+2. `void` needs an `AsyncUncaughtExceptionHandler`.
+3. The task may run before the commit.
 
 ## 1. Why does `@Async` still run synchronously?
 
-`@Async` works through a **proxy**, like `@Transactional`: calling `this.method()` from the same class, or a `private`/`final` method, can't be intercepted, so the method runs synchronously. Fix it by moving the method to another bean. The proxy mechanism is explained in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
+Like mailing a letter: only going through the post office (the proxy) gets it delivered for you; handing it to the person next to you skips the post office.
 
-Two more causes specific to `@Async`:
-- **Missing `@EnableAsync`** on a `@Configuration`.
-- **Creating the object with `new`** instead of letting Spring inject it.
+```java
+public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchronously
+@Async public void sendEmail() { ... }
+// fix: move sendEmail into an injected EmailService
+```
+
+The method must also be `public`, the bean created by Spring, and `@EnableAsync` on.
 
 ## 2. Where do exceptions go?
 
-Return a `CompletableFuture<T>` and the error stays in the future for the caller to handle. Return `void` and it goes to the `AsyncUncaughtExceptionHandler`, so configure one through `AsyncConfigurer` to at least get a log. Details are in [Where does an exception go in an executor or @Async method](/en/interview/concurrency/exception-in-executor-and-async-thread/).
+- A `void` method: the error goes to `AsyncUncaughtExceptionHandler`, which only logs by default.
+- For the caller to handle errors, return `CompletableFuture<T>`.
 
 ## 3. Does the transaction carry over?
 
-No. Spring transactions are bound to the thread via **ThreadLocal**.
-- The `@Async` method runs **outside** the caller's transaction.
-- Calling `@Async` inside a transaction: the task may **run before the commit** and read data that isn't there yet.
-- **Fix**: `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
-
-## 4. Which executor does it run on?
-
-- Spring Boot (3 and 4) auto-creates a `ThreadPoolTaskExecutor`, configured via `spring.task.execution.*`.
-- With `spring.threads.virtual.enabled=true` it uses virtual threads.
-- Declare **a dedicated, named, bounded executor**, with a `TaskDecorator` to propagate MDC.
+No. The task runs on another thread and may run **before the transaction commits**, so it doesn't see the new data. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
 
 ## Follow-up questions
 
-- **`@Transactional` and `@Async` on the same method?** A new transaction opens on the async thread, independent of the caller.
-- **Use `@Async` for must-complete work?** No (money transfers, critical emails): a crash loses it; use a durable queue.
-- **Trap:** "`@Async` on a `private` method still runs asynchronously." The proxy can't intercept private methods.
+- **Which executor runs it?** Spring Boot preconfigures a `ThreadPoolTaskExecutor`; give each kind of work its own bounded pool.
+- **Does `SecurityContext` reach the new thread?** Not by itself; use `DelegatingSecurityContextAsyncTaskExecutor`.
+- **Trap:** "A `void` method can't run async." It still runs async; the caller just doesn't see its errors.

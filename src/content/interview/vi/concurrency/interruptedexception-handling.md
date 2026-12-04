@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Interrupt là **huỷ hợp tác** (cooperative cancellation): một thread đặt cờ, thread kia **tự quyết định dừng**. Bắt `InterruptedException` thì **cờ đã bị xoá**, nên phải **ném tiếp** hoặc **khôi phục cờ** rồi dừng.
+Interrupt là **yêu cầu dừng lịch sự**: một thread đặt cờ, thread kia **tự quyết định dừng**. Bắt `InterruptedException` thì **cờ đã bị xoá**, nên phải **ném tiếp** hoặc **đặt lại cờ**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Interrupt là **yêu cầu dừng**, không phải giết thread: thread tự kiểm tra và tự dừng.
-2. Bắt `InterruptedException` là **cờ đã bị xoá**: ném tiếp, hoặc **`Thread.currentThread().interrupt()`** rồi dừng; **không bao giờ nuốt** trong catch rỗng.
-3. Vòng lặp tính toán không gọi method chặn phải **tự kiểm tra `isInterrupted()`**.
+1. Interrupt không giết thread.
+2. Không bao giờ để catch rỗng.
+3. Vòng lặp tính toán tự kiểm tra cờ.
 
 ## 1. Xử lý đúng trông thế nào?
 
+Giống người quản lý gõ cửa nhắc "nghỉ thôi": bạn tự cất đồ rồi về, không ai lôi bạn ra. Nhưng nếu bạn nghe rồi quên, sẽ không ai nhắc lại.
+
 ```java
-public void run() {
-    while (!Thread.currentThread().isInterrupted()) {
-        try {
-            Job job = queue.take();              // chặn, phản hồi interrupt
-            process(job);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();  // khôi phục cờ
-            return;                              // dừng gọn
-        }
-    }
+try { Thread.sleep(1000); }
+catch (InterruptedException e) {
+    Thread.currentThread().interrupt();   // đặt lại cờ
+    return;                               // rồi dừng
 }
 ```
 
-## 2. Ai phản hồi interrupt, ai không?
+## 2. Ai phản hồi interrupt?
 
-- **Method chặn** (`sleep`, `wait`, `join`, `BlockingQueue.take`, `Future.get`): ném `InterruptedException` và **xoá cờ**.
-- **Vòng lặp tính toán** không gọi method chặn: phải **tự kiểm tra** `isInterrupted()`.
-- **I/O socket cổ điển**: không phản hồi interrupt; dùng timeout của client hoặc đóng socket. Với virtual thread, nhiều thao tác I/O đã phản hồi interrupt.
+- `sleep`, `wait`, `join`, `BlockingQueue.take`: ném `InterruptedException` ngay.
+- Vòng lặp tính toán thuần: không tự dừng, phải kiểm tra `Thread.currentThread().isInterrupted()`.
+- I/O socket cũ: thường không phản hồi, phải đóng socket hoặc đặt timeout.
 
-## 3. Method không được ném checked exception thì sao?
+## 3. Vì sao chuyện này quan trọng?
 
-Ví dụ `Runnable.run`: **khôi phục cờ** để tầng trên (executor, framework) biết thread đã bị yêu cầu dừng. Bọc thành `RuntimeException` cũng được, nhưng **vẫn gọi `interrupt()` trước khi ném**.
-
-## 4. Vì sao chuyện này quan trọng?
-
-`shutdownNow()`, `Future.cancel(true)` và **graceful shutdown của Spring** đều dựa vào interrupt. Task nuốt interrupt làm **ứng dụng không tắt được**, phải chờ timeout rồi bị kill.
+`shutdownNow()` của pool và huỷ `Future` đều dựa vào interrupt. Nuốt cờ thì task không dừng, ứng dụng tắt chậm hoặc treo.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên dùng `Thread.stop()`?** Không; nó đã bị bỏ, dừng thread giữa chừng làm hỏng trạng thái.
-- **Huỷ task trong executor thế nào?** `Future.cancel(true)` hoặc `shutdownNow()` gửi interrupt; task phải phản hồi như trên.
-- **Bẫy:** "`catch (InterruptedException e) { log.warn(...) }` là đủ." Log xong mà tiếp tục chạy là làm mất yêu cầu huỷ.
+- **`Thread.interrupted()` khác `isInterrupted()` gì?** `interrupted()` đọc rồi **xoá** cờ; `isInterrupted()` chỉ đọc.
+- **Method không được ném checked exception thì sao?** Đặt lại cờ rồi trả về, hoặc bọc trong exception runtime.
+- **Bẫy:** "Catch rỗng là xong." Cờ đã bị xoá, yêu cầu dừng bị mất.

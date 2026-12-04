@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`volatile` guarantees visibility and ordering**, but **not atomicity** for `count++`. **Happens-before** is the JMM rule: if A happens-before B, **everything A wrote is visible to B**.
+**`volatile`** guarantees **seeing the latest value in the right order**; it does **not** make `count++` atomic. **Happens-before**: if A happens-before B, **B sees everything A wrote**.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`volatile`** = **visibility + ordering**, **not atomicity**: `count++` on a volatile still races.
-2. **Happens-before** decides who sees what; thanks to **transitivity**, plain fields written before the volatile write are also visible.
-3. **Safe publication**: static init, a `volatile`/`final` field, a lock, or a concurrent collection; without it another thread may see a **half-constructed object**.
+1. `count++` on a volatile still races.
+2. Happens-before is transitive.
+3. Publish objects safely so nobody sees a half-built one.
 
-## 1. Which happens-before relationships matter?
+## 1. How does transitivity help?
 
-- **Within one thread**: program order.
-- **Monitors**: releasing a monitor → later acquiring the same monitor.
-- **`volatile`**: a write → later reads of the same variable.
-- **Threads**: `Thread.start()` → everything in the new thread; everything in a thread → `join()` returning.
-- **Concurrent collections, Futures**: putting into a `ConcurrentHashMap`/`BlockingQueue` → taking out; a `Future` completing → `get()`.
-
-## 2. How does transitivity help?
-
-Plain field writes made **before** a volatile write are visible too:
+Like mail with a delivery receipt: once you see the receipt (the volatile variable), you know the letter (data written before it) has arrived.
 
 ```java
-int data; volatile boolean ready;
-// Thread A
-data = 42; ready = true;
-// Thread B
-if (ready) assert data == 42;   // holds thanks to happens-before
+data = 42;            // plain field
+ready = true;         // volatile write
+// another thread:
+if (ready) print(data);   // guaranteed to print 42
 ```
 
-## 3. When do you use `volatile`?
+## 2. Which relations matter?
 
-- **Stop flags**: `while (!stop)`.
-- **One writer, many readers**.
-- **Double-checked locking**: the instance field must be `volatile`, or another thread may see the reference before the constructor finishes.
+- A `volatile` write happens-before a read that sees it.
+- Releasing a lock happens-before the next acquire.
+- `Thread.start()` and `join()`; `final` fields after the constructor.
 
-## 4. What is safe publication?
+## 3. What is safe publication?
 
-Sharing an object with another thread so that thread **sees it fully constructed**. Safe ways:
-- initialize it in a **static initializer**;
-- assign it to a **`volatile`** or **`final`** field;
-- hand it over through a **lock** or a **concurrent collection**.
-
-**`final` fields** have their own guarantee: once the constructor finishes, other threads see the correct values, **as long as `this` doesn't escape the constructor** (registering listeners, starting threads in the constructor).
+Handing an object to another thread so it sees it **fully built**: via static init, a `volatile` or `final` field, a lock, or a concurrent collection. Otherwise it may see fields still at defaults.
 
 ## Follow-up questions
 
-- **Why need the JMM when x86 orders memory fairly strongly?** The JIT also reorders and caches values in registers; a non-volatile `while (!stop)` loop may spin forever.
-- **The simplest way to share safely?** Immutable objects: all fields `final`, `this` never escaping.
-- **Trap:** "`volatile` can replace `synchronized`." Only when each operation is a single independent read or write.
+- **When do you use `volatile`?** Stop flags, read-mostly config; one writer, many readers.
+- **What does double-checked locking need?** The instance field must be `volatile`.
+- **Trap:** "Every field must be `volatile`." Thanks to transitivity, plain fields written before a volatile write are visible too.

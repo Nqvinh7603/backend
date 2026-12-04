@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Deadlock** là khi các thread **chờ nhau vòng tròn**: mỗi thread giữ một lock mà thread kia cần. Phòng bằng **lấy lock theo thứ tự cố định** hoặc **`tryLock` có timeout**; phát hiện bằng **thread dump**.
+**Deadlock** là các thread **chờ nhau vòng tròn**: mỗi thread giữ một lock mà thread kia cần. Phòng bằng **lấy lock theo thứ tự cố định** hoặc **`tryLock` có timeout**.
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Deadlock cần đủ **bốn điều kiện Coffman**; phòng bằng phá một điều kiện: **thứ tự lock cố định** hoặc **`tryLock` có timeout**.
-2. Phát hiện bằng **thread dump** (`jstack`, JVM báo "Found one Java-level deadlock") hoặc giám sát `ThreadMXBean.findDeadlockedThreads()`.
-3. **Livelock**: thread vẫn chạy mà không tiến (sửa bằng backoff ngẫu nhiên); **starvation**: một thread mãi không tới lượt (lock fair).
+1. Phát hiện bằng thread dump.
+2. Livelock: vẫn chạy mà không tiến.
+3. Starvation: một thread mãi không tới lượt.
 
-## 1. Bốn điều kiện Coffman là gì?
+## 1. Ví dụ kinh điển và cách sửa?
 
-- **Loại trừ lẫn nhau**: tài nguyên chỉ một thread giữ.
-- **Giữ và chờ**: giữ lock này trong khi chờ lock khác.
-- **Không thể giành lại**: không ai cướp lock của thread khác.
-- **Chờ vòng tròn**: A chờ B, B chờ A.
-
-## 2. Ví dụ kinh điển và cách sửa?
+Giống hai người gặp nhau ở cầu hẹp, ai cũng chờ người kia lùi. Quy ước "luôn nhường xe đi từ phía bắc" là hết kẹt.
 
 ```java
-// Chuyển tiền A→B và B→A cùng lúc: deadlock nếu khoá theo thứ tự tham số
-void transfer(Account from, Account to, long amt) {
-    Account first = from.id() < to.id() ? from : to;   // thứ tự cố định
-    Account second = first == from ? to : from;
-    synchronized (first) { synchronized (second) { move(from, to, amt); } }
-}
+// Thread 1: lock(A) rồi lock(B); Thread 2: lock(B) rồi lock(A) → deadlock
+Object first = a.id() < b.id() ? a : b, second = first == a ? b : a;
+synchronized (first) { synchronized (second) { transfer(a, b); } }   // luôn cùng thứ tự
 ```
 
-Các cách phòng:
-- **Thứ tự lock toàn cục** (theo id): phá chờ vòng tròn.
-- **`tryLock(timeout)`**: thất bại thì nhả hết, thử lại có jitter (độ trễ ngẫu nhiên).
-- **Giữ lock ngắn nhất**: không gọi I/O hay callback lạ khi đang giữ lock.
-- **Giảm số lock**: cấu trúc concurrent hoặc một lock thô hơn.
+## 2. Phát hiện thế nào?
 
-## 3. Phát hiện thế nào?
-
-- `jstack <pid>` hoặc `jcmd <pid> Thread.print`.
+- `jstack <pid>`: JVM in "Found one Java-level deadlock".
 - Giám sát bằng `ThreadMXBean.findDeadlockedThreads()`.
-- Cả `synchronized` và `ReentrantLock` đều được phát hiện.
+- Triệu chứng: request treo, CPU thấp, thread pool cạn.
 
-## 4. Livelock và starvation khác gì?
+## 3. Livelock và starvation khác gì?
 
-| Hiện tượng | Thread có chạy không | Ví dụ | Sửa |
-|---|---|---|---|
-| Deadlock | bị block | chờ lock vòng tròn | thứ tự lock, `tryLock` |
-| Livelock | vẫn chạy, không tiến triển | hai bên cùng `tryLock` thất bại, cùng lùi, cùng thử lại | backoff ngẫu nhiên |
-| Starvation | một thread mãi không tới lượt | lock không fair, ưu tiên thấp | lock fair, giới hạn thời gian giữ |
+| Vấn đề | Trông thế nào | Sửa |
+|---|---|---|
+| Deadlock | đứng im chờ nhau | thứ tự lock, `tryLock` |
+| Livelock | vẫn chạy, cứ nhường nhau mãi | chờ ngẫu nhiên trước khi thử lại |
+| Starvation | một thread mãi không tới lượt | lock công bằng (fair) |
 
 ## Câu hỏi nối tiếp
 
-- **Deadlock ngoài lock Java?** Thread-pool starvation deadlock: task chờ `Future` của task con trên cùng pool, pool đầy thì tất cả cùng chờ. Database cũng có deadlock giữa transaction, DB tự phát hiện và huỷ một bên.
-- **Production bị treo, làm gì?** Lấy 2–3 thread dump cách nhau vài giây, xem thread nào đứng yên ở cùng chỗ.
-- **Bẫy:** "Deadlock làm CPU tăng cao." Thread bị block nên CPU thường thấp; CPU cao kèm không tiến triển gợi ý livelock.
+- **Bốn điều kiện để có deadlock?** Độc quyền, giữ và chờ, không cướp được, chờ vòng tròn; phá một cái là hết.
+- **Database có deadlock không?** Có; DB tự phát hiện và huỷ một transaction, code phải thử lại.
+- **Bẫy:** "Dùng lock fair là hết deadlock." Fair chỉ chống starvation; hai thread vẫn chờ nhau mãi.

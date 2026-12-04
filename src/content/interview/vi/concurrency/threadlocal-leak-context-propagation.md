@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thread trong pool **sống rất lâu**, nên `ThreadLocal` không `remove()` sẽ **ở lại**: rò bộ nhớ và **request sau thấy dữ liệu của request trước**. Ngược lại, MDC và `SecurityContext` nằm trong ThreadLocal của thread request, nên **việc chạy trên executor không có chúng**: log mất trace id.
+Thread trong pool **sống rất lâu**, nên `ThreadLocal` không `remove()` sẽ **ở lại** cho request sau: rò bộ nhớ và **lộ dữ liệu**. Ngược lại, context như trace id **không tự sang thread khác**.
 
 ```mermaid
 flowchart TD
@@ -32,56 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. ThreadLocal trong pool phải **`remove()` trong `finally`**: quên là **rò bộ nhớ** và **lộ dữ liệu giữa request** (user, tenant).
-2. Context (MDC, `SecurityContext`) **không tự sang thread khác**: **chụp lúc submit, đặt lại trên worker**, ví dụ bằng `TaskDecorator`.
-3. Java 25: **`ScopedValue`** thay ThreadLocal cho context bất biến.
+1. `remove()` trong `finally`.
+2. Chụp context lúc submit, đặt lại trên worker.
+3. Java 25: `ScopedValue` cho context bất biến.
 
-## 1. Vì sao `ThreadLocal` rò trong thread pool?
+## 1. Vì sao `ThreadLocal` rò trong pool?
 
-- `ThreadLocalMap` của mỗi thread giữ **key yếu (weak) nhưng value mạnh**.
-- Thread không chết thì value không được thu hồi.
-- Trong app server, value tham chiếu class của ứng dụng còn **giữ cả classloader** khi redeploy.
+Giống tủ đồ khách sạn: khách cũ quên lấy đồ ra, khách mới nhận phòng lại thấy đồ của người trước.
 
 ```java
 try {
-    TenantContext.set(tenant);
-    handle(request);
+    CURRENT_USER.set(user);
+    chain.doFilter(req, res);
 } finally {
-    TenantContext.remove();   // bắt buộc trên thread pool
+    CURRENT_USER.remove();   // không có dòng này: request sau thấy user cũ
 }
 ```
 
 ## 2. Vì sao log async mất trace id?
 
-MDC là một ThreadLocal. Task chạy trên thread khác thì **MDC của thread đó trống**. Phải chụp lại lúc submit:
+MDC và `SecurityContext` nằm trong `ThreadLocal` của thread request. Task chạy trên executor là thread khác, nên không có chúng.
 
-```java
-class MdcTaskDecorator implements TaskDecorator {
-    public Runnable decorate(Runnable r) {
-        Map<String, String> ctx = MDC.getCopyOfContextMap();   // chụp trên thread gọi
-        return () -> {
-            if (ctx != null) MDC.setContextMap(ctx);
-            try { r.run(); } finally { MDC.clear(); }
-        };
-    }
-}
-```
+- Spring: `TaskDecorator` chụp MDC lúc submit rồi đặt lại trên worker.
+- Micrometer Context Propagation tự làm việc này cho nhiều thư viện.
 
-## 3. Spring và thư viện hỗ trợ gì?
+## 3. Virtual thread thay đổi gì?
 
-- **`ThreadPoolTaskExecutor.setTaskDecorator(...)`** cho MDC.
-- **`DelegatingSecurityContextExecutor`** cho `SecurityContext`.
-- **Micrometer Tracing / Context Propagation** (`ContextSnapshot`): tự xử lý cho executor được bọc và cho Reactor.
-- **`CompletableFuture`** với executor tự tạo: cũng phải bọc executor đó.
-
-## 4. Virtual thread thay đổi gì?
-
-- **Mỗi task một thread mới**: không rò dữ liệu giữa request.
-- Nhưng **hàng triệu thread**, mỗi cái giữ ThreadLocal lớn, sẽ tốn bộ nhớ.
-- **`ScopedValue`** (preview ở Java 21, chính thức ở Java 25): bất biến, gắn với một khối code, tự hết hiệu lực khi ra khỏi khối.
+Mỗi task một thread mới nên ít rò kiểu "khách cũ", nhưng hàng nghìn thread thì `ThreadLocal` lớn tốn bộ nhớ. `ScopedValue` (Java 25) gắn giá trị theo phạm vi, tự hết khi ra khỏi phạm vi.
 
 ## Câu hỏi nối tiếp
 
-- **`InheritableThreadLocal` có giải quyết được không?** Không với thread pool: nó chỉ copy lúc tạo thread, không phải lúc submit task.
-- **Kể sự cố thế nào cho ghi điểm?** "User A thấy dữ liệu của user B" do quên `remove()`.
-- **Bẫy:** "Key weak nghĩa là ThreadLocal tự dọn." Chỉ key được dọn; value còn đến khi thread chết hoặc map tự dọn ngẫu nhiên.
+- **`InheritableThreadLocal` có giải quyết được không?** Chỉ copy lúc tạo thread; pool dùng lại thread nên không đúng.
+- **Rò bộ nhớ ở redeploy?** Giá trị giữ class của ứng dụng cũ, classloader không được dọn.
+- **Bẫy:** "Request kết thúc thì `ThreadLocal` tự xoá." Thread trong pool không chết, giá trị vẫn còn.

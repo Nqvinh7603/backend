@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Future`** chỉ cho lấy kết quả bằng cách **chặn ở `get()`**; **`CompletableFuture`** (CF) cho **nối bước, gộp kết quả, xử lý lỗi và timeout** mà không chặn thread. **`thenApply` là map**, **`thenCompose` là flatMap**, bản **`...Async`** đẩy callback sang executor.
+**`Future`** chỉ lấy kết quả bằng cách **chặn ở `get()`**. **`CompletableFuture`** cho **nối bước, gộp kết quả, xử lý lỗi** mà không chặn thread.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`Future`** chỉ có `get()` **chặn thread**; **CF** nối bước, gộp (`allOf`), xử lý lỗi và timeout **không chặn**.
-2. **`thenApply` = map** (hàm trả giá trị), **`thenCompose` = flatMap** (hàm trả CF, tránh `CF<CF<U>>`); `...Async` chạy callback trên executor.
-3. Không truyền executor thì chạy trên **`ForkJoinPool.commonPool()`**: việc I/O cần **executor riêng**; `join()` ném `CompletionException`, nhớ unwrap.
+1. `thenApply` là map, `thenCompose` là flatMap.
+2. Không truyền executor thì chạy trên common pool.
+3. `join()` bọc lỗi trong `CompletionException`.
 
-## 1. Nối các bước thế nào?
+## 1. Khác nhau ở đâu?
+
+Giống đặt bánh: `Future` là đứng chờ ở quầy tới khi có bánh; `CompletableFuture` là để lại số điện thoại, bánh xong thì tự gói, giao và báo bạn.
 
 ```java
-CompletableFuture<Order> order = supplyAsync(() -> repo.find(id), ioPool);
-CompletableFuture<Invoice> inv = order
-    .thenApply(Order::total)                       // map: T -> U
-    .thenCompose(total -> billing.charge(total))   // trả CF<Invoice>, không phải CF<CF<..>>
-    .orTimeout(2, TimeUnit.SECONDS)
-    .exceptionally(ex -> Invoice.failed(ex));
+CompletableFuture.supplyAsync(() -> loadUser(id), pool)
+    .thenApply(User::email)               // biến đổi kết quả
+    .exceptionally(e -> "unknown")        // lỗi thì giá trị mặc định
+    .thenAccept(this::send);
 ```
 
-## 2. `thenApply`, `thenCompose`, `thenApplyAsync` khác gì?
+## 2. `thenApply` và `thenCompose` khác gì?
 
-| Method | Hàm trả về | Callback chạy trên |
+| Method | Hàm trả về | Kết quả |
 |---|---|---|
-| `thenApply` | giá trị `U` | thread hoàn thành bước trước, hoặc thread gọi nếu CF đã xong |
-| `thenCompose` | `CompletableFuture<U>` | như `thenApply` |
-| `thenApplyAsync` | giá trị `U` | executor truyền vào, mặc định common pool |
+| `thenApply` | giá trị `U` | `CF<U>` |
+| `thenApply` với hàm trả CF | `CF<U>` | `CF<CF<U>>`, lồng nhau |
+| `thenCompose` | `CF<U>` | `CF<U>`, phẳng |
 
 ## 3. Không truyền executor thì chạy ở đâu?
 
-- `supplyAsync` mặc định dùng **`ForkJoinPool.commonPool()`**, chung cả JVM, khoảng (số core − 1) thread, dành cho **tính toán**.
-- **I/O blocking** trong đó làm nghẽn mọi CF và `parallelStream` khác.
-- Việc I/O **luôn truyền executor riêng có giới hạn**.
-
-ForkJoinPool dùng **work-stealing**: mỗi worker có deque riêng, worker rảnh lấy việc từ đuôi deque của worker khác; hợp chia nhỏ việc tính toán đệ quy.
-
-## 4. Lỗi được bọc thế nào?
-
-| Cách lấy | Ném | Loại |
-|---|---|---|
-| `join()` | `CompletionException` | unchecked |
-| `get()` | `ExecutionException` | checked |
-
-Cả hai bọc lỗi gốc trong `getCause()`. `exceptionally`/`handle` ở bước sau thường nhận `CompletionException`, nên **unwrap trước khi kiểm tra kiểu lỗi**.
+Trên `ForkJoinPool.commonPool()`, dùng chung cả ứng dụng. Việc I/O (gọi API, database) phải truyền executor riêng, nếu không sẽ làm nghẽn pool chung.
 
 ## Câu hỏi nối tiếp
 
-- **Gộp nhiều CF?** `allOf` trả `CF<Void>`, phải `join()` từng CF để lấy kết quả; `anyOf` lấy cái xong đầu tiên.
-- **`cancel(true)` có dừng task đang chạy?** Không, nó không interrupt task.
-- **Bẫy:** "`thenApplyAsync` luôn tốt hơn." Nó thêm một lần chuyển thread; chỉ dùng khi callback nặng hoặc không được chạy trên thread hiện tại.
+- **Gộp nhiều future?** `allOf` chờ tất cả, `anyOf` lấy cái xong trước.
+- **Bản `...Async` khác gì?** Callback chạy trên executor thay vì thread vừa hoàn thành bước trước.
+- **Bẫy:** "`getUser(id).thenApply(u -> getOrders(u))` ra `CF<List<Order>>`." Nó ra `CF<CF<List<Order>>>`; phải dùng `thenCompose`.

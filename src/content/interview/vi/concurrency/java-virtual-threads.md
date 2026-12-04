@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Virtual thread là **thread rẻ do JVM quản lý**, chạy **M:N** trên vài carrier thread: gặp I/O blocking thì **tự gỡ khỏi carrier** để carrier chạy việc khác. Nó tăng **số request chờ I/O phục vụ cùng lúc**; **không** giảm latency, không làm việc CPU nhanh hơn, không nới connection pool DB.
+Virtual thread là **thread rẻ do JVM quản lý**: gặp I/O chặn thì **tự nhường thread thật** cho việc khác. Nó tăng **số request chờ I/O chạy cùng lúc**, **không** làm từng request nhanh hơn.
 
 ```mermaid
 flowchart TD
@@ -32,61 +32,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tăng **throughput cho việc chờ I/O** mà vẫn viết code blocking dễ đọc; **không** giúp việc nặng CPU hay latency của một request.
-2. **Không pool virtual thread**: tạo mới mỗi task, giới hạn tầng dưới bằng **`Semaphore`**; pinning do `synchronized` đã sửa từ **JDK 24 (JEP 491)**, nên dùng Java 25 LTS.
-3. **CompletableFuture** chỉ còn cần cho pipeline không chặn, API sẵn trả CF, hoặc khi còn chạy Java cũ.
+1. Không pool virtual thread.
+2. Giới hạn tài nguyên bằng `Semaphore`.
+3. Việc nặng CPU không nhanh hơn.
 
 ## 1. Virtual thread là gì?
 
-- **Rẻ**: vài trăm byte đến vài KB mỗi thread, tạo hàng trăm nghìn cái được.
-- **M:N**: nhiều virtual thread chạy trên vài **carrier thread** (một `ForkJoinPool` cỡ số core).
-- **Unmount** (gỡ ra): khi chờ I/O, virtual thread rời carrier; carrier chạy virtual thread khác.
+Giống nhà hàng: thread thường là mỗi khách một bồi bàn đứng chờ khách gọi món; virtual thread là bồi bàn đi phục vụ bàn khác trong lúc khách còn đọc menu.
 
 ```java
 try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
-    var user   = exec.submit(() -> userClient.get(id));
-    var orders = exec.submit(() -> orderClient.list(id));
-    return new View(user.get(), orders.get());   // code blocking, vẫn scale
+    exec.submit(() -> callDatabase());   // mỗi task một virtual thread mới
 }
 ```
 
-Spring Boot 3.2+ (cả Boot 4): `spring.threads.virtual.enabled=true`.
-
 ## 2. Giúp gì, không giúp gì?
 
-| Tình huống | Có giúp? | Vì sao |
-|---|---|---|
-| Hàng chục nghìn request chờ HTTP/DB | Có | Thread chờ không giữ carrier |
-| Latency của một request | Không | Request vẫn chờ I/O y như cũ |
-| Việc nặng CPU (nén, mã hoá, tính toán) | Không | Vẫn chỉ có số core để chạy |
-| Gọi DB với pool 20 connection | Không | 10.000 thread vẫn tranh 20 connection |
+| Việc | Có lợi? |
+|---|---|
+| Nhiều request chờ DB, API | có, phục vụ nhiều hơn cùng lúc |
+| Một request đơn lẻ | không nhanh hơn |
+| Tính toán nặng CPU | không |
+| Pool kết nối DB | không đổi kích thước |
 
-## 3. Bẫy khi chuyển sang virtual thread?
+## 3. Bẫy khi chuyển sang?
 
-- **Pinning** (ghim carrier): trên Java 21–23, block trong `synchronized` giữ chặt carrier. **JDK 24 (JEP 491)** đã sửa phần này, nên Java 25 LTS là bản nên dùng.
-- **Đừng pool virtual thread**: tạo mới cho mỗi task. Giới hạn đồng thời bằng `Semaphore`, không bằng pool size.
-- **Dồn tải xuống dependency**: thread rẻ nhưng DB thì không; vẫn cần giới hạn tầng dưới.
-- **ThreadLocal lớn** nhân với số thread rất lớn sẽ tốn bộ nhớ.
-
-```java
-Semaphore db = new Semaphore(20);       // khớp kích thước Hikari pool
-db.acquire();
-try { repo.save(order); } finally { db.release(); }
-```
-
-## 4. Còn cần CompletableFuture không?
-
-Với code nghiệp vụ gọi I/O thì **thường không**: virtual thread + code blocking cho hiệu năng tương đương, mà stack trace và debug rõ hơn. CompletableFuture vẫn hợp khi cần pipeline không chặn, khi API sẵn có trả về `CompletableFuture`, hoặc khi còn chạy Java cũ.
+- Pool DB 10 kết nối thì vẫn chỉ 10 truy vấn cùng lúc; phần còn lại chờ.
+- `ThreadLocal` lớn nhân theo hàng nghìn thread.
+- `synchronized` bám carrier thread đã được sửa từ JDK 24; dùng Java 25 LTS.
 
 ## Câu hỏi nối tiếp
 
-- **So với WebFlux?** Cả hai giải quyết I/O concurrency; virtual thread giữ code mệnh lệnh, reactive vẫn mạnh ở backpressure và streaming.
-- **Chuyển đổi thế nào cho an toàn?** Đo trước và sau, bật JFR để bắt pinning, kiểm giới hạn của pool DB và client HTTP.
-- **Việc nặng CPU đặt ở đâu?** Pool platform thread cỡ số core.
-- **Bẫy:** "Virtual thread làm mỗi request nhanh hơn." Latency từng request không đổi; cái tăng là số request đồng thời.
-
-::::deep[Pinning còn sót, công cụ phát hiện và structured concurrency]
-- **Sau JEP 491 vẫn còn ghim** khi native code gọi ngược vào Java rồi chặn, hoặc khi chặn trong class initializer.
-- **Phát hiện**: JFR event `jdk.VirtualThreadPinned`. Cờ `jdk.tracePinnedThreads` đã bị bỏ ở JDK 24.
-- **Structured concurrency** (`StructuredTaskScope`): vẫn là preview tới JDK 27, chính thức ở JDK 28. Nó gắn vòng đời task con với khối code tạo ra chúng: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CompletableFuture.
-::::
+- **Bật trong Spring Boot thế nào?** `spring.threads.virtual.enabled=true`.
+- **Còn cần `CompletableFuture` không?** Ít hơn; chủ yếu cho pipeline không chặn hoặc API sẵn trả CF.
+- **Bẫy:** "Virtual thread làm request nhanh hơn." Nó tăng số request phục vụ cùng lúc, không giảm thời gian chờ DB.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**CPU-heavy work**: about **the core count**; **I/O-bound work**: use **Little's Law**, threads ≈ throughput × latency. That number is only a **starting point**: cap it by the **resources behind it** and tune with load tests.
+**CPU-heavy work**: about **the number of cores**. **I/O-waiting work**: by **Little's Law**, threads ≈ requests per second × time per request. That's only **a starting point**: cap it by **the resources behind it**.
 
 ```mermaid
 flowchart TD
@@ -33,44 +33,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. Example: **200 req/s × 50 ms = 10** busy threads, plus 50% headroom is 15; but with only **10 Hikari connections**, thread 11 onward just waits.
-2. Avoid `newFixedThreadPool`/`newCachedThreadPool`: use a **bounded queue** + an explicit **rejection policy**, and separate **bulkheads** per kind of work.
-3. In containers, watch for **CFS throttling**: low average CPU but p99 spikes in bursts.
+1. The pool can't exceed the DB pool.
+2. A bounded queue with a clear rejection policy.
+3. Tune it with load tests.
 
-## 1. A worked example?
+## 1. Let's work an example.
 
-- You need **200 req/s**, each waiting **50 ms** on the DB.
-- Threads busy at once ≈ `200 × 0.05 = 10`; with 50% headroom, **15**.
-- But if Hikari has only **10 connections**, threads 11 and up **just wait for a connection**.
+Like a restaurant with 10 tables (10 DB connections): hire 100 waiters and 90 of them just stand around waiting for a table.
 
-## 2. Why not `Executors.newFixedThreadPool`/`newCachedThreadPool`?
+- 200 requests/s × 0.05 s = **10** busy threads, plus 50% headroom is 15.
+- Hikari has only **10** connections, so thread 11 onward just queue for a connection.
+- Growing the pool to 100 adds no throughput, only more waiting threads.
 
-| Factory | Problem | Consequence under overload |
-|---|---|---|
-| `newFixedThreadPool` | an unbounded `LinkedBlockingQueue` | tasks pile up until OOM, latency grows without bound |
-| `newCachedThreadPool` | max threads `Integer.MAX_VALUE` | thousands of threads, `unable to create native thread` |
+## 2. Why avoid `Executors.newFixedThreadPool`?
 
-```java
-new ThreadPoolExecutor(16, 32, 60, SECONDS,
-    new ArrayBlockingQueue<>(500),
-    namedFactory("report-"),
-    new ThreadPoolExecutor.CallerRunsPolicy());   // backpressure
-```
+Its queue is unbounded: under load tasks pile up, memory grows and latency rises silently. Use a `ThreadPoolExecutor` with a bounded queue and a rejection policy.
 
 ## 3. How do containers affect it?
 
-- **`availableProcessors()`** follows the container's CPU limit.
-- **40% average CPU but bursty p99 spikes**: often **CFS throttling**: too many threads burn the whole quota early in a 100 ms period and get frozen for the rest.
-- **A high load average** on Linux doesn't mean CPU shortage: it counts threads waiting on I/O (state D); also look at CPU utilization and the run queue.
-
-## 4. How do you operate a pool?
-
-- **Bulkheads**: separate pools per kind of work, so one slow dependency can't take every thread.
-- **Measure**: active count, queue size, time waiting in the queue, rejections; alert on them.
-- **Java 21, I/O-bound**: consider virtual threads, limiting concurrency with a `Semaphore` instead of thread count.
+A container's CPU limit throttles threads in bursts: average CPU looks low while p99 spikes. Size CPU threads by the cores the container actually gets.
 
 ## Follow-up questions
 
-- **What does `CallerRunsPolicy` do?** Runs the task on the submitting thread when the pool is full, slowing the producer: a form of backpressure.
-- **Why separate pools per dependency?** So a hanging dependency only fills its own pool.
-- **Trap:** "A bigger pool means more throughput." If the DB is the bottleneck, more threads just move the queue elsewhere and make the DB worse.
+- **How do you operate a pool?** Measure queue size, wait time and rejected tasks.
+- **Separate pools per kind of work?** Yes (bulkhead): slow work can't eat all the threads of fast work.
+- **Trap:** "A bigger pool is always faster." Extra threads just fight over the resources behind them.

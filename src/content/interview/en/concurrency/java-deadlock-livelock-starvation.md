@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **deadlock** is threads **waiting on each other in a cycle**: each holds a lock the other needs. Prevent it by **acquiring locks in a fixed order** or with **`tryLock` and a timeout**; detect it with a **thread dump**.
+**Deadlock** is threads **waiting on each other in a circle**: each holds a lock the other needs. Prevent it by **taking locks in a fixed order** or **`tryLock` with a timeout**.
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. A deadlock needs all **four Coffman conditions**; prevent it by breaking one: a **fixed lock order** or **`tryLock` with a timeout**.
-2. Detect it with a **thread dump** (`jstack`, the JVM reports "Found one Java-level deadlock") or monitor `ThreadMXBean.findDeadlockedThreads()`.
-3. **Livelock**: threads keep running but make no progress (fix with random backoff); **starvation**: one thread never gets its turn (use a fair lock).
+1. Detect it with a thread dump.
+2. Livelock: running but making no progress.
+3. Starvation: one thread never gets its turn.
 
-## 1. What are the four Coffman conditions?
+## 1. The classic example and its fix?
 
-- **Mutual exclusion**: a resource is held by one thread.
-- **Hold and wait**: holding one lock while waiting for another.
-- **No preemption**: nobody can take a lock away from another thread.
-- **Circular wait**: A waits for B, B waits for A.
-
-## 2. The classic example and its fix?
+Like two people meeting on a narrow bridge, each waiting for the other to back off. A rule like "cars from the north always yield" ends the jam.
 
 ```java
-// Transferring A→B and B→A at once: deadlock if locking in argument order
-void transfer(Account from, Account to, long amt) {
-    Account first = from.id() < to.id() ? from : to;   // fixed order
-    Account second = first == from ? to : from;
-    synchronized (first) { synchronized (second) { move(from, to, amt); } }
-}
+// Thread 1: lock(A) then lock(B); Thread 2: lock(B) then lock(A) → deadlock
+Object first = a.id() < b.id() ? a : b, second = first == a ? b : a;
+synchronized (first) { synchronized (second) { transfer(a, b); } }   // always the same order
 ```
 
-Prevention:
-- **A global lock order** (by id): breaks the circular wait.
-- **`tryLock(timeout)`**: on failure release everything and retry with jitter.
-- **Hold locks as briefly as possible**: no I/O or foreign callbacks while holding one.
-- **Fewer locks**: concurrent structures or one coarser lock.
+## 2. How do you detect it?
 
-## 3. How do you detect it?
+- `jstack <pid>`: the JVM prints "Found one Java-level deadlock".
+- Monitor with `ThreadMXBean.findDeadlockedThreads()`.
+- Symptoms: hanging requests, low CPU, exhausted thread pool.
 
-- `jstack <pid>` or `jcmd <pid> Thread.print`.
-- Monitoring via `ThreadMXBean.findDeadlockedThreads()`.
-- Both `synchronized` and `ReentrantLock` deadlocks are detected.
+## 3. How do livelock and starvation differ?
 
-## 4. How do livelock and starvation differ?
-
-| Phenomenon | Do threads run? | Example | Fix |
-|---|---|---|---|
-| Deadlock | blocked | circular lock wait | lock ordering, `tryLock` |
-| Livelock | running, no progress | both sides fail `tryLock`, back off, retry at the same moment | randomized backoff |
-| Starvation | one thread never gets its turn | unfair locks, low priority | fair locks, bounded hold times |
+| Problem | Looks like | Fix |
+|---|---|---|
+| Deadlock | frozen, waiting on each other | lock order, `tryLock` |
+| Livelock | running, endlessly yielding | random wait before retrying |
+| Starvation | one thread never gets a turn | fair lock |
 
 ## Follow-up questions
 
-- **Deadlocks beyond Java locks?** Thread-pool starvation deadlock: tasks wait for `Future`s of subtasks on the same pool, and when it's full everyone waits. Databases also deadlock between transactions; the DB detects it and aborts one side.
-- **Production hangs: what do you do?** Take 2–3 thread dumps a few seconds apart and see which threads sit at the same spot.
-- **Trap:** "Deadlock drives CPU up." Blocked threads keep CPU low; high CPU with no progress suggests livelock.
+- **The four conditions for deadlock?** Mutual exclusion, hold and wait, no preemption, circular wait; break one and it's gone.
+- **Do databases deadlock?** Yes; the DB detects it and aborts one transaction, so code must retry.
+- **Trap:** "A fair lock removes deadlock." Fairness only fights starvation; the two threads still wait forever.
