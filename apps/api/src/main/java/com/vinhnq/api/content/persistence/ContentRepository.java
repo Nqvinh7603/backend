@@ -229,14 +229,14 @@ public class ContentRepository {
 			case OLDEST -> "i.sort_date, i.content_type, i.slug";
 			case TITLE -> "i.sort_title, i.content_type, i.slug";
 		};
-		params.addValue("limit", query.size() + 1);
+		params.addValue("limit", query.size() + 1).addValue("offset", query.offset());
 		List<Object[]> rows = batch.query("""
 				select i.*, s.content_type as s_type, s.status as s_status, s.featured as s_featured,
 				       s.publish_at as s_publish_at, s.access as s_access, s.updated_at as s_updated_at, u.email as s_email
 				from content_item i
 				left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
 				left join app_user u on u.id = s.updated_by
-				where """ + " " + where + keyset + " order by " + order + " limit :limit", params, (rs, n) -> {
+				where """ + " " + where + keyset + " order by " + order + " limit :limit offset :offset", params, (rs, n) -> {
 			CatalogItem item = catalogItem(rs);
 			StatusOverride shared = rs.getString("s_type") == null ? null
 					: new StatusOverride(item.key().type(), item.key().slug(), Lang.BOTH, visibility(rs.getString("s_status")),

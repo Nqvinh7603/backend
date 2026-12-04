@@ -58,8 +58,10 @@ class AdminUsersTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenPageSizeOver100_whenListing_then400() throws Exception {
-		mvc.perform(get("/api/admin/users").with(signedInAs(existingUser(SystemRole.ADMIN))).param("size", "101"))
+	void givenPageSizeUpTo1000_whenListing_thenOkAndOver1000Is400() throws Exception {
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		mvc.perform(get("/api/admin/users").with(signedInAs(admin)).param("size", "1000")).andExpect(status().isOk());
+		mvc.perform(get("/api/admin/users").with(signedInAs(admin)).param("size", "1001"))
 			.andExpect(status().isBadRequest());
 	}
 

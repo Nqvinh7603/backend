@@ -132,6 +132,15 @@ class ContentStatusTest extends IntegrationTestSupport {
 		// The cursor of one order is refused by another.
 		mvc.perform(get("/api/admin/content?sort=title&cursor=" + next).with(signedInAs(owner)))
 			.andExpect(status().isBadRequest());
+		// Numbered pages jump by offset; "show all" asks for up to 1000 at once.
+		String filter = "/api/admin/content?type=post&query=" + a.substring(a.indexOf('-'));
+		mvc.perform(get(filter + "&size=2&offset=2").with(signedInAs(owner)))
+			.andExpect(jsonPath("$.total").value(3))
+			.andExpect(jsonPath("$.items.length()").value(1))
+			.andExpect(jsonPath("$.items[0].slug").value(c));
+		mvc.perform(get(filter + "&size=1000").with(signedInAs(owner))).andExpect(jsonPath("$.items.length()").value(3));
+		mvc.perform(get(filter + "&size=1001").with(signedInAs(owner))).andExpect(status().isBadRequest());
+		mvc.perform(get(filter + "&offset=1&cursor=" + next).with(signedInAs(owner))).andExpect(status().isBadRequest());
 
 		String run = a.substring(a.indexOf('-'));
 		mvc.perform(get("/api/admin/content?lang=en&type=post&query=" + run).with(signedInAs(owner)))
