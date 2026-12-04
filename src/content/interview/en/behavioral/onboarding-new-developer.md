@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment on **day one**, a small PR in production in **week one**, a dedicated **buddy**, and a **30-60-90 day** plan.
+The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment **on day one**, a small PR in production **in week one**, a fixed **buddy**, and a **30-60-90 day** plan.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **App running on day 1**, **a PR in production in week 1**; setup taking over a day is the team's bug.
-2. **A fixed buddy** (not the manager), frequent 1:1s in week one, a **30-60-90 day** plan with clear goals.
-3. Measure by **time to first PR** and autonomy, not by how many documents they read.
+1. Set up on day one.
+2. First PR in production in week one.
+3. Measure days to the first PR.
 
-## 1. What's the plan by milestone?
+## 1. What's in the first week?
 
-| Milestone | Goal |
-|---|---|
-| Day 1 | Machine, access, the app running locally with one command (Docker Compose / Testcontainers) |
-| Week 1 | A pre-picked small ticket through review, CI and deploy; a 1-hour architecture overview |
-| 30 days | Medium tickets alone within one module; on-call shadowing |
-| 60 days | A feature spanning several services; starts reviewing PRs |
-| 90 days | Owns an area, joins the on-call rotation |
+Like welcoming a student who switched schools: a classmate sits next to them and shows the way (the buddy), their books are ready, and they get a small exercise right away to feel they're keeping up.
+- **A fixed buddy**, 15 minutes of talk every day.
+- **One-command setup** (a script, Docker Compose). Taking more than a day is **the team's bug**: the newcomer fixes the script and notes what got in the way.
+- **A pre-picked small ticket** that goes through review, CI and deploy, to learn the whole process.
 
-If setup takes more than a day, that's **a team bug** to fix.
+## 2. What is 30-60-90?
 
-## 2. How do you support a newcomer?
+- **30 days**: small tasks in one module, knows whom to ask.
+- **60 days**: medium features alone, takes part in reviews.
+- **90 days**: joins the on-call rota, contributes to designs.
 
-- A **buddy** who isn't the manager; short daily 1:1s in week one, then less often.
-- The newcomer **fixes the onboarding docs** when they're wrong: learning while improving docs for the next person.
-- **Pairing** for the hard parts: deploys, production debugging.
+Review with the newcomer at each milestone and adjust if it's too fast or slow.
 
-## 3. Sample story (short STAR)
+## 3. How do you measure success?
 
-> "When the team took on two new people, setup took three days. I rewrote the bootstrap script with Docker Compose and pre-picked five 'good first issue' tickets. Both had PRs in production on day three, and later onboardings needed only half a day of setup."
+- **Days to the first PR** in production.
+- **Autonomy**: what are they still asking the buddy after a month?
+- Ask the newcomer which docs were wrong or missing, then fix them right away.
 
 ## Follow-up questions
 
-- **How do you tell a newcomer is struggling?** Few questions, a first PR that drags on, silence in stand-up; ask proactively instead of waiting.
-- **How does onboarding differ for juniors and seniors?** Juniors need structure; seniors need context and decision rights.
-- **Trap:** "Have newcomers read docs for the first two weeks." Learning through real work is faster and keeps motivation up.
-
-::::deep[Picking a newcomer's first ticket]
-A good first ticket is small (a few hours to a day), has few dependencies, has existing tests to follow, and **goes through the whole pipeline** from code to production. The point isn't the feature's value; it's for the newcomer to touch review, CI, deploy and monitoring once, clearing every access and tooling snag in week one.
-::::
+- **The newcomer is shy about asking?** The buddy asks "where are you stuck?" daily and makes clear that asking is expected.
+- **The team has no time to onboard?** Good onboarding is an investment: newcomers become effective weeks sooner.
+- **Trap:** measuring by pages of docs read; reading a lot doesn't mean being able to do the work.

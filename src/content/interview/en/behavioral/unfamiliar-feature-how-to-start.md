@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The interviewer wants to see that you **don't silently sit on the task** and also **don't ask before trying**: **clarify what "done" means** → **a time-boxed spike** → **propose an approach** for an experienced person to review → **break it down and report progress early**.
+Don't **silently sit on it**, and don't **ask before trying**: **clarify what "done" means**, run a **timeboxed spike**, **propose an approach** for someone experienced to review, then **split it up and report progress early**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,29 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Clarify "done"** before picking technology: write Given / When / Then acceptance criteria and send them back for confirmation.
-2. **A time-boxed spike** (half a day to a day): similar code in the repo first, official docs next, ending in **a working prototype**.
-3. Stuck for 30–60 minutes → **ask with what you tried**; for hard-to-reverse decisions, **get a review before coding**.
+1. Clarify "done" first.
+2. Experiment within a time limit.
+3. Off plan: say so early.
 
-## 1. Where do you start?
+## 1. How do you clarify "done"?
 
-- **Ask what "done" means**: input, output, error cases, who uses it, the real deadline.
-- **Rewrite the requirement** as a few acceptance criteria (Given / When / Then) and send it back for confirmation.
-- Misunderstanding the requirement costs far more than not knowing the technology.
+Like agreeing to cook a dish you've never made: first ask "how many people, any allergies, what time", then look for a recipe.
 
-## 2. How do you research quickly without drifting?
+Write **acceptance criteria** as Given/When/Then and send them back for confirmation: "Export the report as PDF, up to 10,000 rows, within 30 seconds, sent by email."
 
-- **Set a timebox**: say half a day to a day for the spike; when time is up, report what you have even if it is unfinished.
-- Source order: **similar code in the repo** → **official documentation** → the library's issue tracker → blogs.
-- **Build a small prototype** that runs (one test, a fake endpoint) to find where the real difficulty is.
+## 2. How do you spike and propose?
 
-## 3. When do you ask someone?
+- **A timeboxed spike** of 1–2 days: read docs, try 1–2 libraries, build a small working prototype.
+- Still stuck when time's up: ask, with **what you tried and where you're stuck**.
+- Write **a short proposal**: the approach, the alternatives you rejected and why, the risks. Get a senior to review before building it for real.
 
-| Situation | What to do |
-|---|---|
-| Searched alone for 30–60 minutes, still stuck | Ask, with **what you tried** and **your hypothesis** |
-| A hard-to-reverse decision (schema, public API, new library) | Write a short proposal, get it reviewed **before coding** |
-| The estimate is off by more than 30% | Say so right away, with options to cut scope |
+## 3. And while building?
 
-## 4. Sample answer
-
-> "I was asked to integrate electronic contract signing, which I had never done. On day one I clarified the business flow with the PM and wrote 5 acceptance criteria that I sent back for confirmation. I spent one day on a spike: read the provider's API docs and wrote a test that signed a PDF against their sandbox. That showed me the hard part was the asynchronous callback, so I wrote a one-page proposal on a status table and handling duplicate callbacks for the tech lead to review. I split it into 4 small PRs and reported progress daily at standup. The feature shipped after 8 days, against an estimate of 7 made after the spike."
+- Split into 1–2 day tasks and report progress at stand-up.
+- If you drift more than about 30% from plan: say so immediately and propose cutting scope or moving the date.
 
 ## Follow-up questions
 
-- **How do you estimate when you know nothing?** Estimate the spike on its own; commit to a number for the rest only after the spike.
-- **Trap:** "I'll research until I can do it." It sounds like you will disappear for a week; the interviewer wants to hear a timebox and when you speak up.
-
-::::deep[A one-page proposal template before coding]
-1. **Context**: the business problem, acceptance criteria.
-2. **Options**: 2–3 approaches, one paragraph each: pros, cons, cost.
-3. **Recommendation**: which one, why, remaining risks.
-4. **Plan**: small PRs in order, which ones can run in parallel.
-5. **Open questions**: what others need to decide.
-
-A page like this takes an hour or two to write but saves a week in the wrong direction, and leaves documentation for whoever comes next.
-::::
+- **When is the right time to ask?** After a time-limited attempt (e.g. 30–60 minutes), noting what you tried.
+- **Nobody knows the technology?** A longer spike, plus a simple fallback option in the proposal.
+- **Trap:** grabbing the most popular library and coding straight away, without asking what "done" means.

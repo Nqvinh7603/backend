@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Người phỏng vấn muốn nghe **cách làm có thứ tự** và **kết quả cụ thể**, không phải "em đọc code": **bức tranh lớn** → **chạy local** → **lần theo một request** → **sửa bug nhỏ** đi hết quy trình → **ghi lại** cho người sau.
+Người phỏng vấn muốn nghe **thứ tự** và **kết quả cụ thể**, không phải "em đọc code": **bức tranh lớn**, **chạy local**, **lần theo một request**, **sửa bug nhỏ**, rồi **ghi lại** cho người sau.
 
 ```mermaid
 flowchart TD
@@ -33,44 +33,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Thứ tự: **bức tranh lớn → chạy local → lần theo một request** (controller → service → repository).
-2. Đóng góp đầu là **bug nhỏ có test tái hiện**, đi hết **review, CI, deploy** sớm.
-3. Tự tìm 15–30 phút rồi **hỏi kèm cái đã thử**; kết bằng **mốc thời gian** tự nhận và giao được việc.
+1. Không đọc hết code.
+2. Lần theo một request thật.
+3. Bug nhỏ đi hết quy trình.
 
-## 1. Tuần đầu làm gì?
+## 1. Làm theo thứ tự nào?
 
-- **Bức tranh lớn**: README, tài liệu thiết kế, ADR, sơ đồ service; hỏi "luồng nào mang tiền về cho công ty?".
-- **Chạy local**: dựng được app, DB, dữ liệu mẫu; ghi lại mọi chỗ vấp.
-- **Lần theo một API tiêu biểu**: controller → service → repository, xem cách đội viết transaction, xử lý lỗi, map DTO, log.
-- **Đọc PR đã merge gần đây**: thấy chuẩn review và loại việc đội hay làm.
+Giống đến thành phố mới: xem bản đồ, đi thử một tuyến xe buýt, rồi mới tự đi ngõ nhỏ.
+1. **Bức tranh lớn**: sơ đồ hệ thống, các service, DB, ai phụ trách gì.
+2. **Chạy local**: vướng chỗ nào thì ghi lại.
+3. **Lần theo một request**, ví dụ "đặt hàng": từ controller qua service tới DB, bằng debugger và log.
+4. **Một bug nhỏ có test**, đi hết review, CI, deploy.
 
-## 2. Làm sao có đóng góp đầu tiên mà không phá gì?
+## 2. Câu chuyện mẫu?
 
-- Nhận **bug nhỏ hoặc việc "good first issue"** có test.
-- Viết **test tái hiện** trước khi sửa.
-- Đi hết **quy trình**: branch, PR, CI, review, deploy, xem metric sau deploy.
-- Mục tiêu tuần đầu là **hiểu quy trình**, không phải số dòng code.
+"Vào dự án thanh toán đang chạy, tuần đầu mình chạy local và lần theo luồng tạo đơn bằng debugger. Ngày thứ 4 mình sửa một bug làm tròn tiền kèm test, PR lên production ngày thứ 6. Mình viết lại hướng dẫn setup, người vào sau giảm từ 2 ngày xuống nửa ngày."
 
-## 3. Hỏi thế nào cho hiệu quả?
+## 3. Học nhanh nhờ đâu?
 
-- Tự tìm 15–30 phút trước; hỏi kèm **cái đã thử** và **giả thuyết** của mình.
-- Gom câu hỏi không gấp vào một buổi với senior.
-- Ghi câu trả lời vào tài liệu chung: người sau đỡ hỏi lại.
-
-## 4. Câu trả lời mẫu
-
-> "Khi vào dự án thanh toán đang chạy, ngày đầu mình đọc tài liệu thiết kế và vẽ lại sơ đồ 6 service để hỏi senior xem có đúng không. Ngày thứ hai mình dựng được môi trường local và sửa luôn README chỗ thiếu biến môi trường. Sau đó mình lần theo API tạo giao dịch từ controller xuống repository để hiểu cách đội dùng transaction và idempotency key. Cuối tuần mình nhận một bug làm tròn tiền, viết test tái hiện, sửa và deploy. Tuần thứ ba mình nhận được tính năng đầu tiên cỡ ba ngày."
+- Đọc **test** để hiểu hành vi mong đợi.
+- `git log`, `git blame` xem vì sao code thành như vậy.
+- Hỏi đúng người, sau khi đã thử 30 phút và ghi rõ đã thử gì.
 
 ## Câu hỏi nối tiếp
 
-- **Không có tài liệu nào thì sao?** Đọc test, schema DB, file cấu hình, lịch sử commit của module; vẽ sơ đồ rồi nhờ người cũ xác nhận.
-- **Codebase rất cũ, không có test?** Viết characterization test (test ghi lại hành vi hiện tại) quanh chỗ cần sửa trước khi đụng vào.
-- **Bẫy:** "Em đọc hết code rồi mới làm." Không ai đọc hết được; người phỏng vấn muốn thấy bạn biết **đọc có mục tiêu** và tạo giá trị sớm.
-
-::::deep[Kế hoạch 30 / 60 / 90 ngày nếu được hỏi tiếp]
-- **30 ngày**: chạy được mọi service mình phụ trách, sửa vài bug, nắm luồng nghiệp vụ chính, biết dashboard và cách trực sự cố.
-- **60 ngày**: tự làm tính năng cỡ vừa từ thiết kế tới deploy, review được PR của người khác trong module của mình.
-- **90 ngày**: đề xuất một cải tiến có số liệu (thời gian build, một query chậm, một chỗ hay lỗi) và dẫn dắt nó tới khi xong.
-
-Trả lời bằng kế hoạch như vậy cho thấy bạn tự đặt mục tiêu đo được, thay vì chờ được giao việc.
-::::
+- **Không có tài liệu nào?** Tự vẽ sơ đồ khi lần theo request, nhờ người cũ xem lại.
+- **Thấy code xấu ngay tuần đầu?** Ghi lại, chưa refactor lớn khi chưa hiểu vì sao nó như vậy.
+- **Bẫy:** "em đọc toàn bộ code từ đầu tới cuối"; không có thứ tự và không có kết quả.

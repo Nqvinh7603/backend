@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba hướng: **PR nhỏ**, **thời gian phản hồi có mục tiêu và được đo**, và **tự động hoá mọi thứ máy kiểm tra được**. Góp ý thuần khẩu vị là **NIT**, không chặn merge, nên không cần cãi từng comment format.
+Ba hướng: **PR nhỏ**, **thời gian phản hồi có mục tiêu và được đo**, và **tự động hoá mọi thứ máy kiểm được**. Góp ý thuần khẩu vị gắn **NIT**, không chặn merge.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **PR nhỏ**, mục tiêu phản hồi trong vài giờ, tối đa **một ngày làm việc**, và **đo** nó.
-2. Máy kiểm được thì vào **CI**: format (Spotless), lint, test, quét bảo mật, kiến trúc (**ArchUnit**).
-3. **NIT không chặn merge**; chỉ chặn vì đúng đắn, bảo mật, chuẩn chung; kể bằng **số liệu trước và sau**.
+1. Format để máy lo.
+2. Đo thời gian chờ review.
+3. Góp ý khẩu vị là NIT.
 
-## 1. Tình huống (STAR)
+## 1. Vì sao format không nên cãi trong review?
 
-- **Situation**: PR chờ trung bình 2–3 ngày, review xoay quanh format, dev bắt đầu gộp PR to để "đỡ phải chờ".
-- **Task**: giảm thời gian chờ mà không giảm chất lượng.
-- **Action**: đo thời gian từ mở PR tới review đầu; mục tiêu phản hồi trong vài giờ, tối đa một ngày làm việc; format và lint vào CI; **CODEOWNERS** để chia người review; khuyến khích PR dưới 400 dòng.
-- **Result**: thời gian tới review đầu giảm từ ~2 ngày xuống dưới 1 ngày, comment về format gần như biến mất.
+Giống trận bóng có trọng tài: luật việt vị máy đo được thì không ai cãi tay đôi nữa. Formatter (Spotless, Prettier) và lint chạy trong CI; sai format thì CI đỏ, reviewer khỏi nhắc. Luật kiến trúc ("controller không gọi repository") cũng viết thành test (ArchUnit).
 
-## 2. Đưa luật gì vào CI (codebase Spring Boot)?
+## 2. Giảm thời gian chờ thế nào?
 
-- **Format**: Spotless (google-java-format hoặc palantir), fail build nếu chưa format.
-- **Phân tích tĩnh**: Checkstyle, SpotBugs, Error Prone, quality gate SonarQube.
-- **Test**: unit và integration với Testcontainers; **diff coverage** cho code mới thay vì ép coverage tổng.
-- **Bảo mật**: quét dependency (OWASP Dependency-Check, Dependabot/Renovate), quét secret (gitleaks).
-- **Kiến trúc**: ArchUnit, ví dụ controller không gọi thẳng repository, domain không phụ thuộc Spring.
+- **Đo** thời gian từ lúc mở PR tới review đầu; đặt mục tiêu, ví dụ dưới 1 ngày làm việc.
+- **PR nhỏ**, dưới khoảng 400 dòng: đọc nhanh, review kỹ.
+- **CODEOWNERS** tự gán đúng người; xoay vòng để không dồn vào một senior.
+- Dành giờ cố định trong ngày để review.
 
-## 3. Nói với reviewer khó tính thế nào?
+## 3. Góp ý thế nào cho khỏi tắc?
 
-> "Mình đề xuất để máy lo phần format. Góp ý còn lại về khẩu vị mình sẽ gắn NIT, bạn tự quyết. Comment chặn merge chỉ dành cho đúng đắn, bảo mật và vi phạm chuẩn đã thống nhất."
-
-Mục tiêu là sửa **quy trình**, không phải sửa **một người**.
+Gắn nhãn cho comment:
+- **Chặn merge**: bug, bảo mật, sai nghiệp vụ.
+- **NIT**: đặt tên, khẩu vị; tác giả tự quyết.
+- **Hỏi**: "vì sao chọn cách này?", không ra lệnh.
 
 ## Câu hỏi nối tiếp
 
-- **Team chỉ có một senior?** Chia review cho mid, senior chỉ xem thiết kế và vùng rủi ro cao; pairing cho thay đổi lớn.
-- **Điều gì làm câu trả lời ghi điểm?** Số liệu trước/sau và việc sửa quy trình thay vì sửa người.
-- **Bẫy:** "Cần hai người approve mọi PR cho an toàn." Thường chỉ chậm gấp đôi; hai approve dành cho vùng rủi ro cao.
-
-::::deep[Đo thời gian review và chọn công cụ]
-- Chỉ số đáng đo: thời gian tới review đầu tiên, thời gian từ mở tới merge, số vòng review, kích thước PR.
-- Format: Spotless chạy được cả `apply` ở máy dev và `check` trong CI, nên không còn tranh cãi.
-- Diff coverage tập trung vào code mới; ép coverage tổng dễ dẫn tới test vô nghĩa cho code cũ.
-- ArchUnit biến quy ước kiến trúc thành test, chạy cùng unit test.
-::::
+- **Hai người cãi mãi một comment?** Quá hai lượt thì nói trực tiếp 5 phút; vẫn không xong thì ghi thành quy ước team.
+- **PR gấp lúc sự cố?** Cho merge với một người duyệt, review bổ sung sau.
+- **Bẫy:** bắt sửa mọi comment, kể cả NIT, trước khi merge: review chậm và mọi người ngại mở PR.

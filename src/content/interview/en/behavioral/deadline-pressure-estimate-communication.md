@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-I don't give a firm number without a basis, but I don't refuse either: I give **a range with a confidence level** and **assumptions**, then propose **levers** (cut scope, add the right people, move the date). When an estimate is badly off, I **raise it early** with the cause and the options.
+Don't promise a firm date, and don't refuse either: give **a range with confidence and assumptions**, propose **cutting scope or moving the date**. If wrong, **say so early**.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Give **a range with confidence** ("85% sure it's done in 5–7 weeks") and assumptions, never a single number.
-2. **Fixed date means flexible scope**; the PM decides, my job is to make the trade-offs **transparent**.
-3. When it slips, **report the same day** with cause and options; improve estimates through retros, historical data, smaller tasks.
+1. Give a range, not a date.
+2. Fixed date: cut scope.
+3. Running late: say so early.
 
-## 1. How do you discuss trade-offs with the PM?
+## 1. How do you answer the PM?
 
-- "With the current scope, I'm **85%** confident we finish in **5–7 weeks**."
-- "If 1 March is a must, the first release has card payments only; e-wallets come next."
-- Lay out a table of **option, scope, date, risk** for the PM to choose from.
+Like a weather forecast: "80% chance of rain this afternoon" is more useful than "it will definitely rain at 3".
 
-The PM decides; my job is to make the trade-offs **transparent**.
+Sample line: "With the current scope I'm **85% confident we finish in 5–7 weeks**, assuming the payment API is stable and requirements don't change. If 15 March is a must, I suggest leaving reports out of the first release."
 
-## 2. When an estimate is badly off (STAR)
+## 2. What if the date is fixed?
 
-- **Situation**: inventory sync estimated at 2 weeks, only 20% done after week one.
-- **Task**: flag it early and get back on track.
-- **Action**: told the PM that same day instead of waiting for sprint review. Cause: the partner API's pagination was unstable. Two options: full scope with 2 more weeks, or nightly sync first and real-time later. The team chose option two.
-- **Result**: nightly sync shipped on time; the team added a mandatory **spike** (a short experiment) for every external integration.
+Ask: **is the date fixed or the scope fixed?** You can't fix both while unknowns remain.
+- Fixed date: rank features by priority and cut from the bottom.
+- More people only help if the work splits and newcomers don't need much ramp-up.
 
-## 3. How do you help the team estimate better over time?
+## 3. What if the estimate was badly wrong?
 
-- Compare estimates with actuals in retros and find **the kinds of work that drift**.
-- Forecast with **historical data** (cycle time, throughput), not just gut feeling.
-- Split work smaller: smaller items, smaller error.
-- Write down the **hidden work** people forget: migrations, reconciliation, security sign-off.
+- **Raise it immediately** when you see the drift, not at the deadline: "We've used 60% of the time and done 30% of the work."
+- Give the **cause** (the partner API differs from its docs) and **options** (cut, delay, add people).
+- Afterwards, learn from it: record estimates against actuals to get closer next time.
 
 ## Follow-up questions
 
-- **The PM pushes for a shorter commitment?** Write down the risks, propose cutting scope; never silently cut tests.
-- **What makes the answer stand out?** Owning your part in the bad estimate instead of blaming others.
-- **Trap:** "Adding people finishes sooner." Adding people late usually slows things down (Brooks's law).
-
-::::deep[Brooks's law and why late additions slow things down]
-Brooks's law: adding people to a late software project makes it later. Newcomers need onboarding, existing members spend time helping, and communication channels grow as n(n−1)/2. Adding people helps only when the work splits into independent parts and the newcomers already know the codebase.
-::::
+- **The PM still insists on a date?** Give the high-confidence date (the end of the range) and write the assumptions down.
+- **Does raising it early make you look weak?** The opposite; raising it late is what loses trust.
+- **Trap:** giving a date to reassure the PM and then quietly slipping, or doubling your estimate without stating assumptions.

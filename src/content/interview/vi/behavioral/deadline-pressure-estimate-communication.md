@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mình không đưa con số chắc chắn khi chưa có cơ sở, nhưng cũng không từ chối: đưa **một khoảng kèm độ tin cậy** và **giả định**, rồi đề xuất **đòn bẩy** (cắt phạm vi, thêm người đúng chỗ, dời ngày). Ước lượng sai thì **báo sớm** kèm nguyên nhân và lựa chọn.
+Không hứa một ngày chắc chắn, cũng không từ chối: đưa **một khoảng kèm độ tin cậy và giả định**, đề xuất **cắt phạm vi hoặc dời ngày**. Sai thì **báo sớm**.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Đưa **khoảng kèm độ tin cậy** ("85% xong trong 5–7 tuần") và giả định, không đưa một con số.
-2. **Ngày cố định thì phạm vi linh hoạt**; PM quyết, mình làm trade-off **minh bạch**.
-3. Lệch thì **báo ngay trong ngày**, kèm nguyên nhân và lựa chọn; cải thiện ước lượng bằng retro, dữ liệu lịch sử, việc nhỏ hơn.
+1. Báo khoảng, không báo một ngày.
+2. Ngày cố định thì cắt phạm vi.
+3. Trễ thì báo sớm.
 
-## 1. Trao đổi trade-off với PM thế nào?
+## 1. Trả lời PM thế nào?
 
-- "Với phạm vi hiện tại, mình tự tin **85%** là xong trong **5–7 tuần**."
-- "Nếu cần chắc ngày 1/3, bản đầu chỉ có thanh toán thẻ; ví điện tử làm bản sau."
-- Đưa bảng **phương án, phạm vi, ngày, rủi ro** để PM chọn.
+Giống dự báo thời tiết: "80% khả năng mưa chiều nay" hữu ích hơn "chắc chắn mưa lúc 3 giờ".
 
-PM là người quyết; việc của mình là làm trade-off **minh bạch**.
+Câu mẫu: "Với phạm vi hiện tại, mình **85% tin xong trong 5–7 tuần**, giả định API thanh toán ổn định và không đổi yêu cầu. Nếu ngày 15/3 là bắt buộc, mình đề xuất bỏ báo cáo khỏi bản đầu."
 
-## 2. Khi ước lượng sai nhiều (STAR)
+## 2. Ngày cố định thì làm gì?
 
-- **Situation**: đồng bộ tồn kho ước lượng 2 tuần, hết tuần đầu mới làm 20%.
-- **Task**: báo sớm, đưa dự án về đường ray.
-- **Action**: báo PM ngay trong ngày, không đợi sprint review. Nguyên nhân: API đối tác phân trang không ổn định. Hai lựa chọn: làm đủ thêm 2 tuần, hoặc đồng bộ ban đêm trước, real-time sau. Team chọn phương án hai.
-- **Result**: giao bản đồng bộ ban đêm đúng hạn; team thêm bước **spike** (thử nghiệm ngắn) bắt buộc cho mọi việc tích hợp bên ngoài.
+Hỏi: **ngày cố định hay phạm vi cố định?** Không thể cố định cả hai khi còn ẩn số.
+- Ngày cố định: xếp tính năng theo ưu tiên, cắt từ dưới lên.
+- Thêm người chỉ giúp khi việc chia được.
 
-## 3. Giúp team ước lượng tốt hơn theo thời gian?
+## 3. Ước lượng đã sai nhiều thì sao?
 
-- So ước lượng với thực tế trong retro, tìm **loại việc hay lệch**.
-- Dự báo bằng **dữ liệu lịch sử** (cycle time, throughput), không chỉ cảm giác.
-- Chia việc nhỏ hơn: việc càng nhỏ, sai số càng nhỏ.
-- Ghi lại **việc ẩn** hay bị quên: migration, đối soát, phê duyệt bảo mật.
+- **Báo ngay** khi thấy lệch, không đợi tới hạn: "Đã dùng 60% thời gian mà mới xong 30% việc."
+- Nêu **nguyên nhân** (API đối tác khác tài liệu) và **lựa chọn** (cắt, dời, thêm người).
+- Ghi lại ước lượng và thực tế để lần sau sát hơn.
 
 ## Câu hỏi nối tiếp
 
-- **PM ép cam kết ngày ngắn hơn?** Ghi rõ rủi ro bằng văn bản, đề xuất cắt phạm vi; không âm thầm cắt test.
-- **Điều gì làm câu trả lời ghi điểm?** Nhận phần trách nhiệm của mình trong chuyện ước lượng sai, không đổ lỗi.
-- **Bẫy:** "Thêm người sẽ xong sớm hơn." Thêm người muộn thường làm chậm hơn (luật Brooks).
-
-::::deep[Luật Brooks và vì sao thêm người muộn làm chậm]
-Luật Brooks: thêm người vào dự án phần mềm đang trễ làm nó trễ hơn. Người mới cần onboarding, người cũ mất thời gian kèm, và số kênh giao tiếp tăng theo kiểu n(n−1)/2. Thêm người chỉ giúp khi việc chia được thành phần độc lập và người mới đã quen codebase.
-::::
+- **PM vẫn ép một ngày?** Đưa ngày ở mức tin cậy cao (ngày cuối khoảng), ghi rõ giả định bằng văn bản.
+- **Báo sớm có làm mình trông yếu?** Ngược lại; báo muộn mới làm mất lòng tin.
+- **Bẫy:** đưa một ngày cho PM yên tâm rồi lặng lẽ trễ, hoặc tự nhân đôi ước lượng mà không nói giả định.

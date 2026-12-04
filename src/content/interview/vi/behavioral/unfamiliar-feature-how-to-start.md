@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Người phỏng vấn muốn thấy bạn **không im lặng ôm việc** và cũng **không hỏi ngay khi chưa thử**: **làm rõ "xong" là gì** → **spike có timebox** → **đề xuất cách làm** cho người có kinh nghiệm duyệt → **chia nhỏ, báo tiến độ sớm**.
+Đừng **im lặng ôm việc**, cũng đừng **hỏi ngay khi chưa thử**: **làm rõ "xong" là gì**, **spike có timebox**, **đề xuất cách làm** cho người có kinh nghiệm duyệt, rồi **chia nhỏ, báo tiến độ sớm**.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,29 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Làm rõ "xong"** trước khi tìm công nghệ: viết tiêu chí chấp nhận Given / When / Then, gửi lại xác nhận.
-2. **Spike có timebox** (nửa ngày đến một ngày): code tương tự trong repo trước, tài liệu chính thức sau, có **bản thử chạy được**.
-3. Kẹt 30–60 phút thì **hỏi kèm cái đã thử**; quyết định khó đảo ngược thì **xin review trước khi code**.
+1. Làm rõ "xong" trước.
+2. Thử có giới hạn thời gian.
+3. Lệch kế hoạch thì báo sớm.
 
-## 1. Bắt đầu từ đâu?
+## 1. Làm rõ "xong" thế nào?
 
-- **Hỏi "xong" nghĩa là gì**: input, output, trường hợp lỗi, ai dùng, deadline thật.
-- **Viết lại yêu cầu** thành vài tiêu chí chấp nhận (Given / When / Then) và gửi lại cho người giao việc xác nhận.
-- Hiểu sai yêu cầu tốn kém hơn nhiều so với chưa biết công nghệ.
+Giống nhận nấu một món chưa từng nấu: hỏi trước "mấy người ăn, có ai dị ứng, mấy giờ ăn", rồi mới tìm công thức.
 
-## 2. Tìm hiểu thế nào cho nhanh mà không lan man?
+Viết **tiêu chí chấp nhận** dạng Given/When/Then và gửi lại người giao việc xác nhận: "Xuất báo cáo PDF, tối đa 10.000 dòng, xong trong 30 giây, gửi qua email."
 
-- **Đặt timebox**: ví dụ nửa ngày đến một ngày cho spike, hết giờ thì báo kết quả dù dở dang.
-- Thứ tự nguồn: **code tương tự trong repo** → **tài liệu chính thức** → issue tracker của thư viện → blog.
-- **Làm một bản thử nhỏ** chạy được (một test, một endpoint giả) để biết chỗ khó thật nằm ở đâu.
+## 2. Spike rồi đề xuất ra sao?
 
-## 3. Khi nào hỏi người khác?
+- **Spike có timebox** 1–2 ngày: đọc tài liệu, thử 1–2 thư viện, làm bản thử nhỏ chạy được.
+- Hết giờ mà vẫn kẹt thì hỏi, kèm **đã thử gì, vướng ở đâu**.
+- Viết **đề xuất ngắn**: cách làm, phương án khác đã loại vì sao, rủi ro. Nhờ senior duyệt trước khi làm thật.
 
-| Tình huống | Làm gì |
-|---|---|
-| Đã tự tìm 30–60 phút, vẫn kẹt | Hỏi, kèm **cái đã thử** và **giả thuyết** |
-| Quyết định khó đảo ngược (schema, API công khai, thư viện mới) | Viết đề xuất ngắn, xin review **trước khi code** |
-| Ước lượng lệch quá 30% | Báo ngay, kèm phương án cắt phạm vi |
+## 3. Trong lúc làm thì sao?
 
-## 4. Câu trả lời mẫu
-
-> "Mình được giao tích hợp ký số hợp đồng điện tử, chưa từng làm. Ngày đầu mình hỏi rõ PM luồng nghiệp vụ và viết 5 tiêu chí chấp nhận gửi lại xác nhận. Mình dành một ngày spike: đọc tài liệu API của nhà cung cấp, viết một test gọi sandbox ký thử được một file PDF. Từ đó mình thấy chỗ khó là callback bất đồng bộ, nên viết đề xuất một trang về bảng trạng thái và xử lý callback trùng để tech lead duyệt. Mình chia thành 4 PR nhỏ, báo tiến độ mỗi ngày ở standup. Tính năng xong sau 8 ngày, so với ước lượng 7 ngày sau spike."
+- Chia thành việc nhỏ 1–2 ngày, báo tiến độ ở standup.
+- Thấy lệch kế hoạch quá khoảng 30%: báo ngay, đề xuất cắt phạm vi hoặc dời ngày.
 
 ## Câu hỏi nối tiếp
 
-- **Ước lượng thế nào khi chưa biết gì?** Ước lượng riêng phần spike; sau spike mới cam kết con số cho phần còn lại.
-- **Bẫy:** "Em sẽ tự tìm hiểu đến khi làm được." Nghe như sẽ biến mất một tuần; người phỏng vấn muốn nghe timebox và lúc bạn lên tiếng.
-
-::::deep[Mẫu đề xuất một trang trước khi code]
-1. **Bối cảnh**: vấn đề nghiệp vụ, tiêu chí chấp nhận.
-2. **Phương án**: 2–3 cách, mỗi cách một đoạn: ưu, nhược, chi phí.
-3. **Khuyến nghị**: chọn cách nào, vì sao, rủi ro còn lại.
-4. **Kế hoạch**: các PR nhỏ theo thứ tự, PR nào có thể tách ra làm song song.
-5. **Câu hỏi mở**: những gì cần người khác quyết định.
-
-Một trang như vậy mất một hai giờ để viết nhưng tránh được cả tuần làm sai hướng, và để lại tài liệu cho người sau.
-::::
+- **Hỏi lúc nào là vừa?** Sau khi tự thử có giới hạn thời gian (ví dụ 30–60 phút) và ghi lại đã thử gì.
+- **Không có ai biết công nghệ đó?** Spike dài hơn, đề xuất thêm phương án dự phòng đơn giản.
+- **Bẫy:** chọn ngay thư viện phổ biến nhất rồi code, chưa hỏi "xong" nghĩa là gì.

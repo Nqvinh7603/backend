@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The priority is **reducing impact**, not finding the root cause yet: confirm the scope, open an incident channel with an **incident commander**, ask "**what just changed?**", and if something changed recently, **roll back first and investigate later**, while updating stakeholders on a fixed cadence.
+The priority is **reducing impact**, not finding the root cause yet: confirm the scope, ask "**what just changed**". If there was a recent deploy, **roll back first, investigate later**.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Restore service first, understand the cause later**; declare the incident and open a dedicated channel.
-2. **The IC coordinates and doesn't debug**; ask "what just changed?", default to **rollback** when safe (no backward-incompatible migration).
-3. Verify the mitigation **on metrics** (5xx rate, latency); update **on a fixed cadence**: what's affected, what we're doing, when the next update comes.
+1. Restore first, find the cause later.
+2. Ask what just changed.
+3. Update on a fixed cadence.
 
-## 1. Minutes 0–3: confirm and declare the incident
+## 1. What happens in minutes 0–5?
 
-- Is the alert real? Check the dashboard: **which endpoint, which region, what % of requests**.
-- If it is real, **declare an incident** and open a dedicated channel; don't handle it piecemeal in a shared chat.
+Like firefighters: put the fire out first, investigate the cause later.
+- **Confirm** on the dashboard: what % of 5xx, which endpoints, since when.
+- **Declare an incident** and open a dedicated channel.
+- Split roles: an **incident commander** (IC) coordinates and reports, others debug. One person doesn't do both.
 
-## 2. Minutes 3–5: assign roles
+## 2. What do you look for in minutes 5–10?
 
-- **Incident commander (IC)**: coordinates, decides, communicates.
-- **Debuggers**: find the cause and carry out the mitigation.
-- The IC **doesn't debug**: diving into debugging loses the big picture and leaves no one coordinating.
+Ask "**what just changed**": a deploy, config, feature flag, a dependency, traffic.
+- 5xx up 10 minutes after a deploy, no migration: **roll back** now.
+- A non-backward-compatible migration: rolling back may break more; disable via a feature flag or fix forward.
+- An external service is down: switch to the fallback, shed load.
 
-## 3. Minutes 5–10: find "what just changed"
+## 3. And minutes 10–15?
 
-| Change | First action |
-|---|---|
-| Deploy 20 minutes ago | Roll back |
-| Config, feature flag | Restore the old value, turn the flag off |
-| Failing dependency | Enable fallback, circuit breaker |
-| Traffic spike | Rate limit, scale out |
-
-**Roll back or fix forward?** Lean towards **rolling back** by default because the old version is proven, as long as the rollback is safe (no backward-incompatible migration). Fix forward when you can't roll back (the schema changed, data was written in a new format), or when the fix is small, clear and the pipeline is fast.
-
-## 4. Minutes 10–15: verify and report
-
-- Does the mitigation **show on the metrics** (5xx rate, latency)?
-- Send an update with three points: **what is affected, what we are doing, when the next update is**.
-
-## 5. Sample answer (one minute out loud)
-
-> "First I confirm the scope on the dashboard, declare an incident and open a dedicated channel. I take the incident commander role and hand debugging to a teammate. I see a deploy 15 minutes ago, so I roll back right away because it's the most obvious suspect; the root cause goes to the postmortem. Once the 5xx rate is back to normal, I update stakeholders and set the time of the next update."
+- **Check metrics**: has 5xx really dropped, not just "we rolled back".
+- **Update stakeholders** on a fixed cadence (15–30 minutes): impact, what's being done, when the next update is.
+- Keep a timeline for the postmortem.
 
 ## Follow-up questions
 
-- **The log says "Connection is not available, request timed out after 30000ms"; do you grow the pool?** Not yet. Hikari is out of connections; ask who is holding them (see the folded section below).
-- **A dependency is slow and clients retry en masse?** That's a retry storm; see the folded section below.
-- **What makes the answer stand out?** Talking about stakeholder communication and update cadence, not only the technical part.
-- **Trap:** "You must understand the cause before acting." Restore first, understand later.
-
-::::deep[Two common follow-ups: Hikari out of connections and retry storms]
-**"Connection is not available, request timed out after 30000ms"**: Hikari is out of connections. Don't rush to grow the pool. Ask: who is holding the connections? Usually a slow query (missing index, waiting on a lock), a transaction holding a connection while calling HTTP outside, or a connection leak. Check `hikaricp_connections_pending`, the slow query log, `pg_stat_activity`. Growing the pool can push even more load onto a DB that is already overloaded.
-
-**Retry storm**: when a dependency is slow, every client retries at once, multiplying the load so the dependency can't recover. Prevent it with exponential backoff with jitter, a retry limit, a retry budget, a circuit breaker, and retrying at one layer only.
-::::
+- **Nothing changed recently?** Check dependencies, unusual traffic, resources (DB connections, full disks).
+- **When do you call in more people?** Early; calling too many is cheaper than calling too late.
+- **Trap:** reading logs for the root cause before touching anything, so users suffer longer.

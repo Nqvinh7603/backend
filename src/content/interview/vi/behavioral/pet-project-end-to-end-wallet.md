@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn nghiệp vụ **nhỏ nhưng không cho phép sai**, như **ví điện tử**: nó buộc dùng đúng transaction, lock, idempotency, outbox, và sổ cái **tự kiểm tra được**. Bắt đầu bằng **modular monolith** một DB, chỉ tách service khi có lý do.
+Chọn nghiệp vụ **nhỏ nhưng không được sai**, như **ví điện tử**: nó buộc dùng đúng transaction, khoá, idempotency, outbox. Bắt đầu bằng **modular monolith** một DB, chỉ tách service khi có lý do.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,27 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Ví điện tử **nhỏ nhưng không được sai**: buộc dùng transaction, lock, idempotency, outbox; **tổng bút toán khớp số dư**.
-2. **Monolith trước**, tách khi có lý do; kể **cái giá khi tách**: lời gọi mạng có thể lỗi, mất transaction chung, saga.
-3. Công nghệ nào cũng **có lý do chọn**; chứng minh bằng **test race** (tổng tiền không đổi) và **load test** có p95.
+1. Đề tài nhỏ mà không được sai.
+2. Monolith trước, tách khi có lý do.
+3. Có bằng chứng kiểm chứng.
 
-## 1. Lộ trình làm theo phase?
+## 1. Vì sao chọn ví điện tử?
 
-| Phase | Nội dung | Học được |
-|---|---|---|
-| 1 | `wallet-service` monolith, Postgres, chuyển tiền trong một transaction | Lock, isolation, idempotency |
-| 2 | Redis cache, outbox, Kafka cho sự kiện | Consistency giữa DB và message |
-| 3 | Tách `payment-service`, `notification-service` | Saga, message trùng/muộn, tracing |
+Giống học lái xe ở bãi tập có đủ dốc, vạch, góc cua: nhỏ nhưng có mọi tình huống khó. Ví điện tử nhỏ nhưng buộc bạn xử lý chuyển tiền đồng thời, trừ trùng, sổ cái ghi kép tự kiểm tra được (tổng mọi bút toán bằng 0).
 
-## 2. Vì sao không microservices từ đầu?
+## 2. Kể kiến trúc thế nào?
 
-- Chưa hiểu nghiệp vụ thì **ranh giới vạch sai rất đắt** để sửa.
-- Tách sớm = đổi lời gọi hàm lấy **lời gọi mạng có thể lỗi**, mất transaction chung, thêm deploy và monitoring.
-- Phase 3 cho thấy rõ cái giá đó, và **chính điều đó đáng kể** trong phỏng vấn.
+- **Yêu cầu có số**: ví dụ 100 lệnh chuyển song song không lệch số dư, API p95 dưới 200 ms.
+- **Modular monolith**: module `wallet`, `transfer`, `ledger` tách rõ trong một app, một PostgreSQL.
+- **Quyết định khó**: khoá dòng ví theo thứ tự id để tránh deadlock; idempotency key cho mỗi lệnh chuyển; outbox để gửi thông báo.
+- **Kiểm chứng**: test 100 lệnh song song bằng Testcontainers, kiểm tổng số dư không đổi.
 
-## 3. Chọn công nghệ có lý do
+## 3. Vì sao không microservices ngay?
 
-- **Spring MVC + virtual thread** cho service nghiệp vụ: JPA/JDBC là blocking, trọng tâm là transaction.
-- **WebFlux** chỉ ở gateway và endpoint SSE, nơi giữ nhiều kết nối chờ I/O.
-
-## 4. Kiểm chứng thế nào?
-
-- Integration test với **Testcontainers**: bắn **100 lệnh chuyển song song**, khẳng định **tổng tiền không đổi**.
-- Load test có p95; dashboard metric.
-
-## 5. Có dùng AI thì nói sao?
-
-- Nói rõ phần **tự viết**: domain logic, ranh giới transaction, SQL, test chứng minh race.
-- Phần **để agent sinh**: build, Docker Compose, UI; và bạn đã review/kiểm chứng thế nào.
+Tách service là **mất transaction chung**: chuyển tiền giữa hai service phải dùng saga, xử lý lỗi mạng, đối soát. Với một người và chưa có tải thật, cái giá đó không đáng. Ranh giới module rõ thì sau này tách dễ.
 
 ## Câu hỏi nối tiếp
 
-- **Nếu làm lại bạn đổi gì?** Có câu trả lời thật, thể hiện tự đánh giá.
-- **Giới hạn hiện tại?** Nói được (single region, chưa đối soát tự động) và cách mở rộng.
-- **Bẫy:** "Pet project càng nhiều công nghệ càng ấn tượng." Ít công nghệ nhưng giải thích được vì sao mới ghi điểm.
-
-::::deep[Chuẩn bị 2–3 quyết định khó để bị đào sâu]
-Người phỏng vấn đào vào quyết định, không vào danh sách công nghệ. Chuẩn bị mỗi quyết định theo khung: bối cảnh, phương án đã cân nhắc, số liệu (ví dụ "optimistic lock retry 3% ở 200 TPS nên đổi sang `FOR UPDATE`"), cái giá đã chấp nhận, và dấu hiệu khiến bạn xem lại. Ví dụ tốt: pessimistic vs optimistic lock, outbox vs gửi Kafka trong transaction, khi nào tách notification ra service riêng.
-::::
+- **Nếu phải tách, tách gì trước?** Phần có tải hoặc nhịp phát hành khác hẳn, ví dụ thông báo.
+- **Học được gì?** Nêu một sai lầm thật, ví dụ ban đầu dùng `double` cho tiền.
+- **Bẫy:** trả lời "microservices lỗi thời rồi" hoặc "em chưa biết Kubernetes"; không cho thấy trade-off.

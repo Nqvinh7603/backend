@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Split the feature into small **vertical slices**, give each slice a **three-point estimate**, turn unknowns into a **time-boxed spike**, then report **a range with assumptions and risks**, not a single number.
+Split the feature into small **vertical slices**, give each a **three-point estimate**, turn unknowns into **timeboxed spikes**, then report **a range with assumptions**, not a single number.
 
 ```mermaid
 flowchart TD
@@ -34,47 +34,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. Split into **vertical slices** that each deliver value, not by layer (DB, service, UI).
-2. **Three-point estimates** (PERT = (O + 4M + P) / 6), plus **hidden work**: review, tests, migration, deploy.
-3. For unknowns, run a **time-boxed spike** first; report **a range with assumptions and risks**, update it as you learn.
+1. Small vertical slices.
+2. Spike the unknowns first.
+3. Report a range with assumptions.
 
-## 1. What are the steps?
+## 1. What is a vertical slice?
 
-1. **Clarify scope**: acceptance criteria, what's out of scope.
-2. **Slice vertically**: "minimal create-order API" → "add payment" → "add notifications". Don't slice by layer (DB, service, UI), because no layer ships on its own.
-3. **Three-point estimate**: optimistic (O), most likely (M), pessimistic (P).
-4. **Add hidden work**: review, tests, migrations, deploy, docs, on-call.
-5. **Report a range**: "6–9 days, assuming the partner API is stable; the biggest risk is reconciliation."
+Like a layer cake: cut a slice from top to bottom and every piece has all the flavours; peel it layer by layer and you can't eat until it's all done.
 
-```text
-PERT = (O + 4M + P) / 6     // e.g. O=3, M=5, P=13 → 6 days
-```
+A vertical slice is a small piece that works end to end (API, logic, DB) and delivers value, e.g. "users can see their order history". Don't split by layer: "DB, then service, then UI".
 
-## 2. What is a spike?
+## 2. How do you estimate each slice?
 
-- A task with **a specific question** and **a time box** of 1–2 days: "Can library X sign PDFs to standard Y?"
-- The output is **an answer and a new estimate**, not production code.
+- **Three points**: optimistic (O), most likely (M), pessimistic (P). E.g. 2, 3, 6 days.
+- Add **easily forgotten work**: tests, review, migrations, logging, docs, deploys.
+- Unknowns (a third-party API you've never used): **a 1–2 day spike** to try it out, then re-estimate.
 
-## 3. Story points or person-days?
+## 3. How do you report?
 
-| | Story points | Person-days |
-|---|---|---|
-| Measures | Relative size | Time |
-| For whom | Inside the team, comparing items | Stakeholders |
-| Forecast | Via velocity | Directly |
-
-I use points inside the team, then convert to **a range of days** based on actual velocity when talking to others.
-
-## 4. Sample answer
-
-> "I can't give a reliable number for the bank integration yet. Give me a two-day spike, and I'll come back with a narrower range."
+"About **6–9 days**, assuming the partner API matches its docs. The biggest risk is the sync part; we'll know more after Wednesday's spike." While working, compare actuals with the estimate and update early if they drift.
 
 ## Follow-up questions
 
-- **Is an estimate a commitment?** It's a commitment about **the level of uncertainty**, and it should be updated as you learn more.
-- **Is summing PERT across many tasks correct?** Usually too optimistic (see the fold).
-- **Trap:** "Add 30% padding to be safe." Gut-feel padding doesn't say where the risk is; spelling the risks out is better.
-
-::::deep[The limits of PERT when you add up many tasks]
-Summing "most likely" estimates gives an overly optimistic number because durations are **right-skewed**: slow tasks are very slow, fast tasks are only a little fast. The tasks aren't independent either (they share an API), so risks pile up rather than cancel out. Report a percentile (say 85%), or forecast from historical data: cycle time and Monte Carlo simulation over the team's throughput.
-::::
+- **Story points or days?** Up to the team; what matters is comparing with actuals to calibrate.
+- **Estimating as a team?** Estimate together (planning poker); big disagreements signal hidden unknowns.
+- **Trap:** giving one number plus 20% buffer for comfort; unknowns don't disappear thanks to a buffer.
