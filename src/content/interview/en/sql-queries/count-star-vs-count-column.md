@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`COUNT(*)` counts **every row**, `COUNT(col)` counts only rows where `col` is **not NULL**, `COUNT(DISTINCT col)` counts **distinct values** (ignoring NULL). Example: column `x` with three rows `1`, `NULL`, `1`:
+`COUNT(*)` counts **every row**, `COUNT(col)` counts only rows where `col` is **not NULL**, `COUNT(DISTINCT col)` counts **distinct values**. Column `x` holds `1`, `NULL`, `1`:
 
 | Expression | Result | Why |
 |---|---|---|
@@ -30,54 +30,36 @@ quiz:
 
 **3 points to say:**
 
-1. **`COUNT(*)`** counts rows, **`COUNT(col)`** skips NULL, **`COUNT(DISTINCT col)`** counts distinct values; `COUNT(1)` is not faster than `COUNT(*)`.
-2. After a **`LEFT JOIN`**, count the **right table's PK** so unmatched groups correctly show 0.
-3. **`DISTINCT`** fixes a fanned-out count, **not a `SUM`**.
+1. `COUNT(1)` is not faster than `COUNT(*)`.
+2. After `LEFT JOIN`, count the right table's PK.
+3. `DISTINCT` fixes counts, not `SUM`.
 
 ## 1. How do the three counts differ?
 
+Like a class roll call: count the occupied seats (`COUNT(*)`), count who handed in homework (`COUNT(homework)`), count how many different schools the students came from (`COUNT(DISTINCT school)`).
+
 | Expression | Counts | NULL |
 |---|---|---|
-| `COUNT(*)` | Every row | Includes all-NULL rows |
-| `COUNT(col)` | Rows with a value | Skipped |
-| `COUNT(DISTINCT col)` | Distinct values | Skipped |
+| `COUNT(*)` | every row | counted |
+| `COUNT(col)` | rows with a value | skipped |
+| `COUNT(DISTINCT col)` | distinct values | skipped |
 
-`COUNT(col)` is handy for counting "filled in", e.g. users with a phone number.
+## 2. What is the trap after `LEFT JOIN`?
 
-## 2. What's the trap after a `LEFT JOIN`?
-
-Unmatched rows remain, with the right-table columns NULL.
+Unmatched rows stay, with NULLs in the right table's columns.
 
 ```sql
-SELECT m.id, COUNT(*) AS wrong, COUNT(l.invoice_no) AS loans
+SELECT m.id, COUNT(*) AS wrong, COUNT(l.id) AS right_count
 FROM member m LEFT JOIN loan l ON l.member_id = m.id
-GROUP BY m.id;
--- Member with no loans: wrong = 1, loans = 0
+GROUP BY m.id;   -- member with no loans: wrong = 1, right_count = 0
 ```
 
-Rule: after an outer join, count a **NOT NULL column of the right table** (usually its PK).
+## 3. Why is `COUNT(*)` on a big table slow?
 
-## 3. Does `COUNT(DISTINCT)` fix fan-out?
-
-Yes, **for counts**. A course has 3 chapters with 5 lessons each; joining `course → chapter → lesson` gives 15 rows:
-
-- `COUNT(ch.id)` = 15 (wrong), `COUNT(DISTINCT ch.id)` = 3 (right).
-- `COUNT(l.id)` = 15 (the right number of lessons).
-
-But `DISTINCT` **doesn't fix `SUM`**: two orders with the same amount collapse into one.
-
-## 4. Can counting be made faster?
-
-- `COUNT(*)` and `COUNT(1)` are **identical** in PostgreSQL and MySQL.
-- `COUNT(*)` on a big table is slow because of **MVCC**: each row's visibility must be checked; there's no stored counter (MyISAM has one).
-- For an estimate: `pg_class.reltuples` or `information_schema.tables.TABLE_ROWS`.
+PostgreSQL and InnoDB must check each row's visibility (MVCC); there's no stored counter. For an estimate, read `pg_class.reltuples`.
 
 ## Follow-up questions
 
-- **Why does `SELECT COUNT(*) FROM orders` take 20 seconds?** MVCC forces a full scan; use an estimate or a separate counter table.
-- **What does `SUM(col)` return for an all-NULL group?** NULL, not 0; wrap it in `COALESCE(SUM(col), 0)`.
-- **Trap:** "`COUNT(1)` is faster than `COUNT(*)`." Both are optimized the same way.
-
-::::deep[Distinct counts on very large data]
-`COUNT(DISTINCT)` on a large set has to sort or hash every value. At billions of rows, consider HyperLogLog (e.g. PostgreSQL's `hll` extension or Redis `PFCOUNT`): about 1% error using a few KB of memory.
-::::
+- **`SUM(col)` over an all-NULL group?** NULL, not 0; wrap it in `COALESCE(SUM(col), 0)`.
+- **Can `DISTINCT` fix a `SUM` inflated by duplicated rows?** No; two orders with the same amount merge into one.
+- **Trap:** "`COUNT(1)` is faster than `COUNT(*)`." Both are optimized identically.

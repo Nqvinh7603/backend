@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **view** only **stores the query**: each read reruns it on the base tables, always fresh but **no faster**. A **materialized view** (PostgreSQL has it, MySQL does not) **stores the result**: fast to read but **stale** until the next `REFRESH`.
+A **view** only **stores the query**: every read reruns it on the base tables, always fresh but **no faster**. A **materialized view** (PostgreSQL has them) **stores the result**: fast to read but **stale** until the next `REFRESH`.
 
 ```mermaid
 flowchart TD
@@ -29,27 +29,26 @@ flowchart TD
   M -->|"REFRESH"| B["Recomputed<br/>from base tables"]
 ```
 
+
+
+
 **3 points to say:**
 
-1. A **view stores the query**, a **materialized view stores the result**; a view is usually **no faster** than the query itself.
-2. **`REFRESH` blocks readers**; `REFRESH ... CONCURRENTLY` needs a **unique index**.
-3. By default a view checks permissions as **the view owner**; PostgreSQL 15+ has **`security_invoker`**.
+1. A view stores the query; a materialized view stores the result.
+2. `REFRESH` usually blocks readers.
+3. Views check permissions as the view owner.
 
 ## 1. How do the two differ?
 
-| Aspect | View | Materialized view |
+Like a recipe versus a pre-cooked lunch box: the recipe must be cooked each time (always hot), the lunch box is ready now but was cooked this morning.
+
+| | View | Materialized view |
 |---|---|---|
-| Stores | The query | The result |
-| Freshness | Always fresh | As of the last `REFRESH` |
-| Read speed | Same as the underlying query | Fast, can be indexed |
-| Available in | PostgreSQL, MySQL | PostgreSQL |
+| Stores | the query | the result |
+| Freshness | always fresh | as of the last `REFRESH` |
+| Read speed | like running the query | fast, can be indexed |
 
-## 2. How does MySQL run a view?
-
-- **MERGE**: folds your query into the view definition and runs it on the base tables, using indexes.
-- **TEMPTABLE**: computes the view into a temp table first, then filters. Required when the view has `GROUP BY`, `DISTINCT`, aggregates, `LIMIT`, `UNION`. Outer conditions may not be pushed in, so an aggregate view over a big table can be very slow.
-
-## 3. Does refreshing a materialized view block anyone?
+## 2. Does a refresh block anyone?
 
 ```sql
 CREATE MATERIALIZED VIEW daily_revenue AS
@@ -58,23 +57,16 @@ CREATE UNIQUE INDEX ON daily_revenue(day);            -- required for CONCURRENT
 REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
 ```
 
-- Plain `REFRESH` takes an **`ACCESS EXCLUSIVE`** lock, blocking readers.
-- `CONCURRENTLY` **doesn't block readers**, but needs a unique index without `WHERE`, and is slower because it diffs row by row.
-- **No incremental refresh**: for large data, build your own summary table updated in batches.
+- A plain `REFRESH` **blocks readers too**.
+- `CONCURRENTLY` doesn't block readers, but needs a unique index and is slower.
+- There's no partial refresh: for large data, build your own summary table updated in batches.
 
-## 4. What's the trap with views as an access-control layer?
+## 3. What's the trap with views as a permission layer?
 
-- By default a view **checks its owner's privileges**: someone with rights only on the view can still read the base table through it.
-- PostgreSQL 15+: `security_invoker = true` checks the caller's privileges.
-- `security_barrier` stops user-written functions from seeing rows that should be filtered out.
-- Row filtering (multi-tenant): consider **Row-Level Security**.
+By default a view **checks permissions as the view owner**: someone with rights only on the view can still read the base table through it. PostgreSQL 15+ has `security_invoker = true` to check the caller's rights.
 
 ## Follow-up questions
 
-- **What are views good for?** A compatibility layer during schema changes: keep the old name while migrating.
-- **What if refresh keeps getting slower?** Time to move to an incrementally updated summary table (or a TimescaleDB continuous aggregate).
-- **Trap:** "Views store data" or "`REFRESH` doesn't affect readers." Both are wrong.
-
-::::deep[Pushing conditions into TEMPTABLE views]
-Since MySQL 8.0.22 the optimizer has derived condition pushdown: an outer `WHERE` condition on grouping columns is pushed into a derived table or TEMPTABLE view, but not through joins or into views with `LIMIT`. Check with `EXPLAIN` whether the temp table still holds every group.
-::::
+- **What are views good for?** Keeping an old name working while you change a table's structure.
+- **Does MySQL have materialized views?** No; build a summary table and update it with a job.
+- **Trap:** "Views store data, so they're faster." A view usually just reruns the original query.

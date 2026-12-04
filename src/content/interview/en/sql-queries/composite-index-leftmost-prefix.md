@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Index `(a, b, c)` is sorted by `a`, then `b`, then `c` (like a **phone book sorted by last name, then first name**), so it serves only the **leftmost prefix**: `a`, `a + b`, `a + b + c`. Column order: **equality `=` first**, range or `ORDER BY` column **last**.
+An index on `(a, b, c)` is sorted by `a`, then `b`, then `c`, like **a phone book sorted by last name, then first name**. It only serves the **leftmost part**.
 
 ```mermaid
 flowchart TD
@@ -29,55 +29,41 @@ flowchart TD
   R --> X["Columns after a range<br/>only filter"]
 ```
 
+
+
 **3 points to say:**
 
-1. The index works for the **leftmost prefix**; after a range column, the later columns **only filter**.
-2. Filtering on `b` alone needs a **skip scan** (MySQL 8.0.13+, PostgreSQL 18+), worth it only when `a` has few values.
-3. Design indexes **from real queries**: a column always present as `=` matters more than a highly selective one.
+1. Usable for the leftmost prefix.
+2. After a range column, later columns only filter.
+3. Equality columns first, range or sort columns last.
 
-## 1. Which queries can index `(a, b, c)` serve?
+## 1. Which queries can `(a, b, c)` serve?
+
+A phone book sorted by last name: finding "Smith" is fast, finding first name "John" means reading the whole book.
 
 | Query | Uses the index? |
 |---|---|
 | `a = 1` | Yes |
 | `a = 1 AND b = 2` | Yes |
-| `a = 1 AND c = 3` | Seeks on `a`; `c` is only a filter |
-| `b = 2` | No direct seek (see section 3) |
-| `a = 1 ORDER BY b` | Yes, and skips the Sort step |
-| `a > 1 AND b = 2` | Seeks on `a`; `b` is only a filter |
+| `a = 1 AND c = 3` | Seek on `a`, `c` only filters |
+| `b = 2` | Can't seek directly |
+| `a = 1 ORDER BY b` | Yes, no sort needed |
 
-## 2. Why must the range comparison go last?
+## 2. Why put the range column last?
 
-After a range column (`>`, `<`, `BETWEEN`), the following columns are **no longer sorted contiguously**, so they can only filter, not seek.
+After `>`, `<`, `BETWEEN`, the following columns are no longer in one continuous order, so they can only filter.
 
 ```sql
--- Query
 WHERE status = 'PAID' AND created_at > now() - interval '7 days'
-ORDER BY created_at;
-
-CREATE INDEX ON orders (status, created_at);   -- right: = first, range last
--- (created_at, status): status can only filter
+CREATE INDEX ON orders (status, created_at);  -- right: equality first, range last
 ```
 
 ## 3. What if you only filter on `b`?
 
-There is no direct seek. A **skip scan** jumps through each value of `a` and seeks `b` inside it:
-
-- Available in **MySQL 8.0.13+** and **PostgreSQL 18+**.
-- Only worth it when `a` has **few distinct values**.
-- PostgreSQL 17 and earlier just scan the whole index.
-
-## 4. Should the most selective column always go first?
-
-**Not necessarily.** That is only a secondary rule. What matters more is which column **always appears with `=`** in your queries. For example, `(tenant_id, created_at)` serves most queries of a multi-tenant system, even though `tenant_id` is not very selective.
+No direct seek. **Skip scan** (MySQL 8.0.13+, PostgreSQL 18+) jumps through each `a` value and seeks `b`, worth it only when `a` has few values.
 
 ## Follow-up questions
 
-- **Can index `(a, b)` skip the Sort for `WHERE a BETWEEN x AND y ORDER BY b`?** No. Within each value of `a`, `b` is ordered, but across several `a` values it isn't. Only `a = const` skips the Sort; with a small `LIMIT`, an index on `(b)` that filters `a` can be faster.
-- **What index does `ORDER BY a ASC, b DESC` need?** `(a, b DESC)`.
-- **Can several single-column indexes replace it?** PostgreSQL can combine them with BitmapAnd, but that is worse than one good composite index.
-- **Trap:** "The order of conditions in `WHERE` must match the index column order." The optimizer ignores the written order; it only cares which columns are present.
-
-::::deep[Where to start choosing indexes]
-List the queries with the highest **total time** (`pg_stat_statements` in PostgreSQL, Performance Schema in MySQL), then design indexes for them. One right composite index often replaces several single-column indexes, making reads faster and writes lighter.
-::::
+- **Most selective column always first?** Not really; a column always present with `=` matters more, like `(tenant_id, created_at)`.
+- **Index for `ORDER BY a ASC, b DESC`?** `(a, b DESC)`.
+- **Trap:** "Conditions in `WHERE` must follow the index column order." The optimizer doesn't care about the written order.

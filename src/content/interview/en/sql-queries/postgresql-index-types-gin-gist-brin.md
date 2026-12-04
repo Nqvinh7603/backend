@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Choose by the operator** the query uses: **B-tree** is the default for `=`, ranges and sorting; **GIN** for values holding many elements; **GiST** for spatial data and time ranges; **BRIN** for huge tables with a natural physical order.
+Pick the index type **by the operator** the query uses: **B-tree** for `=`, ranges, sorting; **GIN** for values holding many elements (JSONB, arrays); **GiST** for time ranges and geometry; **BRIN** for huge tables with a natural order.
 
 ```mermaid
 flowchart TD
@@ -30,51 +30,43 @@ flowchart TD
   Q -->|"huge logs, time series"| R["BRIN"]
 ```
 
+
+
 **3 points to say:**
 
-1. **B-tree** is the default for `=`, ranges, sorting; a hash index is rarely worth it.
-2. **GIN** for JSONB, arrays, full-text, trigram (fast reads, slow writes); **GiST** for ranges, spatial data and **exclusion constraints**.
-3. **BRIN** is tiny and fits only append-only tables with a **natural order** in physical storage.
+1. B-tree is the default.
+2. GIN for JSONB, arrays, text search.
+3. BRIN is tiny but needs a natural order.
 
-## 1. What is each type good for?
+## 1. What does each type fit?
 
-| Type | Operators | Example | Trade-off |
-|---|---|---|---|
-| B-tree | `= < > BETWEEN ORDER BY` | id, dates, email | General purpose |
-| Hash | `=` | long tokens | No range/sort; WAL-safe since PG 10 |
-| GIN | `@> ? && @@`, `LIKE '%x%'` (pg_trgm) | `jsonb`, `text[]`, `tsvector` | Fast reads, slow writes, large |
-| GiST | `&& <-> @>` | PostGIS, `tstzrange`, nearest neighbour | Lossy, needs a recheck |
-| SP-GiST | Unbalanced partitioning | IPs, quadtrees | Niche |
-| BRIN | Min/max per block range | `created_at` of an append-only log | Tiny, only good with physical correlation |
+Like organizing storage: by number (B-tree), by each item inside the boxes (GIN), by area on a map (GiST), a "from date… to date…" label on each shelf (BRIN).
 
-## 2. What does it look like?
+| Type | Example query | Trade-off |
+|---|---|---|
+| B-tree | `id = 5`, `created_at > ...` | general purpose |
+| GIN | `tags @> ARRAY['sale']`, `jsonb @> ...` | fast reads, slow writes |
+| GiST | overlapping time ranges, coordinates | results need a recheck |
+| BRIN | `created_at` on an append-only log table | very small |
+
+## 2. How do you write them?
 
 ```sql
 CREATE INDEX ON product USING gin (attributes jsonb_path_ops);  -- attributes @> '{"color":"red"}'
 CREATE INDEX ON users   USING gin (name gin_trgm_ops);          -- name ILIKE '%nguyen%'
-CREATE INDEX ON events  USING brin (created_at);                -- 2-billion-row table
+CREATE INDEX ON events  USING brin (created_at);                -- billions of rows
 ```
 
-## 3. What does an exclusion constraint block that unique can't?
+## 3. What can GiST block that unique can't?
 
-Unique only blocks **equal values**. GiST can block **two overlapping ranges**:
+Unique only blocks **equal** values. GiST blocks **two overlapping ranges**, such as two bookings of the same room at overlapping times:
 
 ```sql
--- needs the btree_gist extension
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
--- two bookings for the same room with overlapping stays: error
 ```
-
-## 4. When does BRIN break down?
-
-BRIN only stores min/max per block range. **Updates or out-of-order inserts** destroy physical correlation, each range covers almost the whole value span, and the index becomes useless. Then go back to B-tree or partitioning.
 
 ## Follow-up questions
 
-- **Is PostgreSQL full-text enough, or do you need Elasticsearch?** `tsvector` + GIN covers many cases; split out when you need complex ranking, fuzzy matching, many languages.
-- **What does MySQL have?** InnoDB is mostly B-tree, plus FULLTEXT, spatial (R-tree), and an internal adaptive hash index.
-- **Trap:** "Hash indexes are faster than B-tree for `=`." The difference is usually negligible, and you lose ranges and sorting.
-
-::::deep[GIN pending list and BRIN size]
-GIN writes are slow because one JSONB or `tsvector` value produces many entries. The `fastupdate` option (on by default) collects new entries in a pending list and merges them into the main tree during vacuum or when the list exceeds `gin_pending_list_limit`; reads must scan that list too. A BRIN on a table of hundreds of GB is usually tens to hundreds of KB, since each 128-page range stores just one min/max pair.
-::::
+- **When does BRIN break?** Data inserted out of order loses its physical order; each range then covers almost every value.
+- **Is PostgreSQL full-text enough?** `tsvector` + GIN covers many cases; use Elasticsearch for complex ranking.
+- **Trap:** "Hash indexes beat B-trees for `=`." The difference is usually negligible, and you lose ranges and sorting.

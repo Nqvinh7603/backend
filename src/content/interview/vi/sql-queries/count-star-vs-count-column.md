@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`COUNT(*)` đếm **mọi dòng**, `COUNT(col)` chỉ đếm dòng có `col` **khác NULL**, `COUNT(DISTINCT col)` đếm **số giá trị khác nhau** (bỏ NULL). Ví dụ cột `x` có ba dòng `1`, `NULL`, `1`:
+`COUNT(*)` đếm **mọi dòng**, `COUNT(col)` chỉ đếm dòng `col` **khác NULL**, `COUNT(DISTINCT col)` đếm **số giá trị khác nhau**. Cột `x` có `1`, `NULL`, `1`:
 
 | Biểu thức | Kết quả | Vì sao |
 |---|---|---|
@@ -30,54 +30,36 @@ quiz:
 
 **3 ý phải nói:**
 
-1. **`COUNT(*)`** đếm dòng, **`COUNT(col)`** bỏ NULL, **`COUNT(DISTINCT col)`** đếm giá trị khác nhau; `COUNT(1)` không nhanh hơn `COUNT(*)`.
-2. Sau **`LEFT JOIN`**, đếm theo **PK bảng phải** thì nhóm không khớp mới ra đúng 0.
-3. **`DISTINCT`** sửa được đếm bị fan-out, **không sửa được `SUM`**.
+1. `COUNT(1)` không nhanh hơn `COUNT(*)`.
+2. Sau `LEFT JOIN`, đếm theo PK bảng phải.
+3. `DISTINCT` sửa được đếm, không sửa được `SUM`.
 
 ## 1. Ba cách đếm khác nhau thế nào?
 
+Giống điểm danh lớp: đếm số ghế có người (`COUNT(*)`), đếm số bạn có nộp bài (`COUNT(bai_nop)`), đếm số trường khác nhau các bạn đến từ (`COUNT(DISTINCT truong)`).
+
 | Biểu thức | Đếm gì | NULL |
 |---|---|---|
-| `COUNT(*)` | Mọi dòng | Tính cả dòng toàn NULL |
-| `COUNT(col)` | Dòng có giá trị | Bỏ qua |
-| `COUNT(DISTINCT col)` | Giá trị khác nhau | Bỏ qua |
-
-`COUNT(col)` hợp để đếm "có điền", ví dụ số user có số điện thoại.
+| `COUNT(*)` | mọi dòng | tính |
+| `COUNT(col)` | dòng có giá trị | bỏ |
+| `COUNT(DISTINCT col)` | giá trị khác nhau | bỏ |
 
 ## 2. Bẫy sau `LEFT JOIN` là gì?
 
-Dòng không khớp vẫn còn, với cột bảng phải là NULL.
+Dòng không khớp vẫn còn, cột bảng phải là NULL.
 
 ```sql
-SELECT m.id, COUNT(*) AS wrong, COUNT(l.invoice_no) AS loans
+SELECT m.id, COUNT(*) AS sai, COUNT(l.id) AS dung
 FROM member m LEFT JOIN loan l ON l.member_id = m.id
-GROUP BY m.id;
--- Thành viên chưa mượn: wrong = 1, loans = 0
+GROUP BY m.id;   -- thành viên chưa mượn: sai = 1, dung = 0
 ```
 
-Quy tắc: sau outer join, đếm theo **cột NOT NULL của bảng phải** (thường là PK của nó).
+## 3. `COUNT(*)` cả bảng lớn sao chậm?
 
-## 3. `COUNT(DISTINCT)` cứu được fan-out không?
-
-Được **khi đếm**. Một khoá có 3 chương, mỗi chương 5 bài; join `course → chapter → lesson` ra 15 dòng:
-
-- `COUNT(ch.id)` = 15 (sai), `COUNT(DISTINCT ch.id)` = 3 (đúng).
-- `COUNT(l.id)` = 15 (đúng số bài).
-
-Nhưng `DISTINCT` **không cứu được `SUM`**: hai đơn cùng số tiền sẽ bị gộp làm một.
-
-## 4. Đếm nhanh hơn được không?
-
-- `COUNT(*)` và `COUNT(1)` **như nhau** trong PostgreSQL và MySQL.
-- `COUNT(*)` cả bảng lớn chậm vì **MVCC**: phải xét dòng nào nhìn thấy được, không có bộ đếm sẵn (MyISAM thì có).
-- Cần số xấp xỉ: `pg_class.reltuples` hoặc `information_schema.tables.TABLE_ROWS`.
+PostgreSQL và InnoDB phải xét từng dòng có nhìn thấy được không (MVCC), không có bộ đếm sẵn. Cần số xấp xỉ thì đọc `pg_class.reltuples`.
 
 ## Câu hỏi nối tiếp
 
-- **Sao `SELECT COUNT(*) FROM orders` mất 20 giây?** MVCC buộc quét toàn bộ; dùng số ước lượng hoặc bảng đếm riêng.
 - **`SUM(col)` trên nhóm toàn NULL trả gì?** NULL, không phải 0; bọc `COALESCE(SUM(col), 0)`.
+- **`DISTINCT` có cứu được `SUM` bị nhân dòng?** Không; hai đơn cùng số tiền bị gộp làm một.
 - **Bẫy:** "`COUNT(1)` nhanh hơn `COUNT(*)`." Hai cách được tối ưu y hệt.
-
-::::deep[Đếm distinct trên dữ liệu rất lớn]
-`COUNT(DISTINCT)` trên tập lớn phải sort hoặc hash toàn bộ giá trị. Với hàng tỉ dòng, cân nhắc HyperLogLog (ví dụ extension `hll` của PostgreSQL hoặc `PFCOUNT` của Redis): sai số khoảng 1% với bộ nhớ vài KB.
-::::

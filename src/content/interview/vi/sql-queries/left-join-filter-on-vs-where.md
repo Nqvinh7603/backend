@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Với `INNER JOIN`, kết quả **như nhau**. Với `LEFT JOIN` thì **khác hẳn**: điều kiện ở `ON` chỉ chọn dòng phải nào được ghép, dòng trái **vẫn giữ**; điều kiện ở `WHERE` chạy **sau** join, loại luôn dòng có phần phải là NULL.
+Với `INNER JOIN`, đặt điều kiện ở `ON` hay `WHERE` **như nhau**. Với `LEFT JOIN` thì **khác hẳn**: `WHERE` chạy **sau** join, loại luôn dòng bên phải bị NULL.
 
 | Join + chỗ đặt điều kiện bảng phải | Dòng trái không khớp |
 |---|---|
@@ -30,40 +30,29 @@ Với `INNER JOIN`, kết quả **như nhau**. Với `LEFT JOIN` thì **khác h�
 
 **3 ý phải nói:**
 
-1. `INNER JOIN`: **`ON` hay `WHERE` cho cùng kết quả**.
-2. `LEFT JOIN`: lọc bảng phải ở **`WHERE`** chạy sau join, loại dòng NULL, **biến nó thành inner join**.
-3. Quy tắc: điều kiện **bảng phải → `ON`**, **bảng trái → `WHERE`**; đếm bằng `COUNT(o.id)` để khách 0 đơn ra 0.
+1. INNER: `ON` hay `WHERE` như nhau.
+2. LEFT: lọc bảng phải ở `WHERE` thành inner.
+3. Bảng phải → `ON`, bảng trái → `WHERE`.
 
 ## 1. Ví dụ sai và đúng?
 
-Yêu cầu: mọi khách hàng kèm số đơn đã thanh toán, **kể cả người 0 đơn**.
+Giống danh sách học sinh kèm điểm thi: lọc "điểm môn Toán" trong lúc ghép thì bạn chưa thi vẫn còn tên; lọc sau khi ghép thì bạn chưa thi biến mất.
 
 ```sql
 -- SAI: khách chưa có đơn PAID biến mất
 SELECT c.id, COUNT(o.id) FROM customer c
 LEFT JOIN orders o ON o.customer_id = c.id
-WHERE o.status = 'PAID'
-GROUP BY c.id;
-
--- ĐÚNG: điều kiện của bảng phải nằm trong ON
-SELECT c.id, COUNT(o.id) FROM customer c
-LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID'
-GROUP BY c.id;
+WHERE o.status = 'PAID' GROUP BY c.id;
+-- ĐÚNG: điều kiện bảng phải nằm trong ON
+... LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID' ...
 ```
 
 ## 2. Vì sao `WHERE` loại mất dòng?
 
-Khách không có đơn PAID có `o.status IS NULL`. `NULL = 'PAID'` cho **UNKNOWN**, nên `WHERE` bỏ dòng đó. PostgreSQL và MySQL còn nhận ra và **đổi join thành inner**: plan hiện `Hash Join` thay vì `Hash Left Join`.
-
-## 3. Quy tắc nhớ là gì?
-
-- Điều kiện trên **bảng trái** → `WHERE` (lọc tập gốc).
-- Điều kiện trên **bảng phải** của outer join → `ON` (lọc cái được ghép).
-- **Ngoại lệ cố ý**: `WHERE right.id IS NULL` để làm anti-join.
-- Với `INNER JOIN`: quy ước `ON` cho điều kiện nối, `WHERE` cho điều kiện lọc, chỉ để dễ đọc.
+Khách chưa có đơn PAID có `o.status` là NULL. `NULL = 'PAID'` ra **không biết** (UNKNOWN), nên `WHERE` bỏ dòng đó; database còn đổi luôn thành inner join.
 
 ## Câu hỏi nối tiếp
 
-- **Với `FULL OUTER JOIN` thì sao?** Điều kiện ở `WHERE` có thể biến nó thành LEFT, RIGHT hay INNER tuỳ phía bị lọc.
-- **Sao `COUNT(*)` cho 1 thay vì 0?** Dòng khách vẫn còn sau `LEFT JOIN`; đếm theo cột bảng phải.
-- **Bẫy:** "ON và WHERE luôn tương đương, optimizer sẽ lo." Chỉ đúng với INNER JOIN.
+- **Khi nào cố ý đặt ở `WHERE`?** `WHERE o.id IS NULL` để tìm khách **chưa có** đơn nào.
+- **Sao `COUNT(*)` ra 1 thay vì 0?** Dòng khách vẫn còn sau `LEFT JOIN`; đếm theo cột bảng phải như `COUNT(o.id)`.
+- **Bẫy:** "`ON` và `WHERE` luôn tương đương, optimizer sẽ lo." Chỉ đúng với `INNER JOIN`.

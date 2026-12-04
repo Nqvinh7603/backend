@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-In **InnoDB** the table **is the clustered index** on the primary key: the leaf level holds the rows, ordered by key. **PostgreSQL** stores the table as a **heap** (no order); every index, including the PK, just points to the row's physical location (TID).
+**InnoDB** stores the table **as the primary-key index itself** (clustered index): rows sorted by key. **PostgreSQL** stores the table as a **heap** (no order); every index just points to the row's location.
 
 ```mermaid
 flowchart TD
@@ -28,51 +28,39 @@ flowchart TD
   P["PostgreSQL<br/>every index, incl. PK"] -->|"stores TID"| H["Heap<br/>no order"]
 ```
 
+
 **3 points to say:**
 
-1. InnoDB: the table is the **clustered index on the PK**, secondary indexes store the PK; so the PK should be **short and increasing** (UUIDv4 inserts randomly, slow).
-2. PostgreSQL: the table is a **heap**, every index points to a **TID**; keep **HOT updates** with `fillfactor` and few indexes on frequently changed columns.
-3. **Rebuild indexes when you measure bloat**, not on a schedule.
+1. InnoDB: keep the PK short and increasing.
+2. PostgreSQL: a heap, keep HOT updates.
+3. Rebuild indexes only when bloat is measured.
 
-## 1. How do the two models differ?
+## 1. How do the two layouts differ?
 
-| Aspect | InnoDB (MySQL) | PostgreSQL |
+Like libraries: InnoDB shelves books by call number (PK); PostgreSQL puts books anywhere and uses catalog cards that record their location.
+
+| | InnoDB | PostgreSQL |
 |---|---|---|
-| Table stored as | Clustered index on the PK | Unordered heap |
-| Secondary index holds | The PK value | A TID (physical location) |
-| Lookup via secondary | Two tree traversals | One traversal, then the heap |
-| No PK defined | First unique NOT NULL key, or a hidden row id | No effect |
+| Table ordered by | PK | nothing |
+| Secondary index holds | the PK value | the row location |
+| Lookup via secondary | two tree walks | one tree, then the table |
 
-## 2. Why does an InnoDB secondary index store the PK?
+## 2. Why should an InnoDB PK be short and increasing?
 
-When a page splits, rows move. If secondaries stored addresses they would all need updating; storing the PK means **only the clustered index changes**. Consequences:
+- Every secondary index carries the PK, so a long PK bloats them all.
+- An increasing PK appends at the end; a **random UUIDv4** inserts in the middle, splitting pages, which is slow.
+- UUIDv7 grows with time, so it does better.
 
-- **Keep the PK short**: every secondary index carries it.
-- **Keep the PK increasing**: inserts go to the end, fewer page splits. UUIDv4 inserts randomly, so it's slow.
-- **PK range queries** are fast because neighbouring rows share pages.
+## 3. What is the heap's weak spot?
 
-## 3. What's the weakness of PostgreSQL's heap?
-
-Because of MVCC, an `UPDATE` writes a **new row version in a new place**, so in principle every index must be updated. A **HOT update** (Heap-Only Tuple) avoids that when:
-
-- no indexed column changed, and
-- the current page has free space.
+`UPDATE` writes a new row version elsewhere, so every index must change. A **HOT update** avoids that when the changed columns have no index and the page has room.
 
 ```sql
 ALTER TABLE orders SET (fillfactor = 85);  -- leave room for HOT updates
-SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'orders';
 ```
-
-## 4. Should you rebuild indexes on a schedule?
-
-**No blind schedule.** A B+tree doesn't become unbalanced, but it can **bloat** (half-empty pages after many deletes and updates). Measure with `pgstattuple`; if high, `REINDEX CONCURRENTLY` (PostgreSQL 12+) or `OPTIMIZE TABLE` in MySQL.
 
 ## Follow-up questions
 
-- **Why is UUIDv4 a slow InnoDB PK?** Random inserts into the clustered index cause page splits and poor caching; UUIDv7 is time-ordered and behaves better.
-- **Which model is better?** InnoDB is fast for PK lookups; PostgreSQL is cheaper for secondary lookups but heavier on updates.
-- **Trap:** "PostgreSQL has clustered indexes via `CLUSTER`." `CLUSTER` reorders the table once; new rows don't keep the order.
-
-::::deep[Implicit covering, HOT and updated_at]
-An InnoDB secondary index is automatically covering for the PK columns, since the PK value sits in its leaves. In PostgreSQL, an index on a frequently changed column like `updated_at` breaks HOT for every update; only index it when a real query needs it. Track `n_tup_hot_upd / n_tup_upd` to see whether a `fillfactor` of 80–90 helps.
-::::
+- **Rebuild indexes on a schedule?** No; run `REINDEX CONCURRENTLY` only when bloat is measured.
+- **Which model is better?** InnoDB is fast for PK lookups; PostgreSQL is cheap for secondary lookups but heavier on updates.
+- **Trap:** "PostgreSQL has a clustered index via `CLUSTER`." `CLUSTER` sorts the table once; new data doesn't keep the order.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Fan-out** (row multiplication) happens when you join a parent row to **two 1–N child tables at once**: each parent row is multiplied m × n times, so `SUM` and `COUNT` come out **inflated**. Fix: **aggregate each branch separately** first, then join.
+**Fan-out** (row multiplication): joining a parent row to **two child tables at once** repeats it **m × n** times, so `SUM` and `COUNT` come out **wrong**. Fix: **aggregate each branch separately** first, then join.
 
 ```mermaid
 flowchart TD
@@ -30,55 +30,44 @@ flowchart TD
   P --> X
 ```
 
+
+
 **3 points to say:**
 
-1. Joining a parent to **two 1–N branches** at once multiplies each parent row **m × n**, so `SUM`/`COUNT` are wrong.
-2. Standard fix: **aggregate each branch first** (subquery/CTE), then join the aggregated results.
-3. **`COUNT(DISTINCT)` fixes counts, not `SUM`**; test with data that has several children in every branch.
+1. Two child branches at once: m × n rows.
+2. Aggregate each branch first, then join.
+3. `DISTINCT` doesn't fix `SUM`.
 
 ## 1. Where does it go wrong?
 
-An order has 3 `order_item` rows and 2 `payment` rows. Joining both gives **6 rows**:
+Like pairing photos: 3 boys and 2 girls paired up give 6 photos; counting people from the photos gives the wrong number.
 
 ```sql
 SELECT o.id, SUM(i.amount), SUM(p.amount)
 FROM orders o
-JOIN order_item i ON i.order_id = o.id
-JOIN payment   p ON p.order_id = o.id
-GROUP BY o.id;
--- SUM(i.amount) doubled, SUM(p.amount) tripled
+JOIN order_item i ON i.order_id = o.id   -- 3 rows
+JOIN payment   p ON p.order_id = o.id    -- 2 rows → 6 rows
+GROUP BY o.id;   -- SUM(i) doubled, SUM(p) tripled
 ```
 
 ## 2. How do you fix it?
 
 ```sql
 WITH items AS (SELECT order_id, SUM(amount) s FROM order_item GROUP BY order_id),
-     pays  AS (SELECT order_id, SUM(amount) s FROM payment    GROUP BY order_id)
-SELECT o.id, COALESCE(i.s, 0) AS item_total, COALESCE(p.s, 0) AS paid
-FROM orders o
-LEFT JOIN items i ON i.order_id = o.id
-LEFT JOIN pays  p ON p.order_id = o.id;
+     pays  AS (SELECT order_id, SUM(amount) s FROM payment GROUP BY order_id)
+SELECT o.id, COALESCE(i.s, 0), COALESCE(p.s, 0)
+FROM orders o LEFT JOIN items i ON i.order_id = o.id LEFT JOIN pays p ON p.order_id = o.id;
 ```
 
-Each branch is down to **one row per order** before the join.
+Each branch has one row per order before the join.
 
-## 3. Are there other ways?
+## 3. How do you spot it?
 
-| Approach | When |
-|---|---|
-| Scalar subquery / `LATERAL` per branch | Few orders filtered and an index on `order_id` |
-| `COUNT(DISTINCT child.id)` | Fixes **counts** only |
-| `SUM(DISTINCT amount)` | **Wrong**: merges equal amounts |
-
-The parent's own columns (e.g. `orders.shipping_fee`) are also multiplied after joining children; compute them at the parent level.
-
-## 4. How do you detect fan-out?
-
-- Compare `COUNT(*)` **before and after** the join; an unexpected jump means fan-out.
-- Test with data that has **several children in both branches**; one child per branch hides the bug.
+- Compare row counts **before and after** the join; an unexpected jump means fan-out.
+- Test with **several children in both branches**; one child per branch hides the bug.
 
 ## Follow-up questions
 
-- **Count chapters and lessons per course in one query?** `COUNT(DISTINCT ch.id)` for chapters, `COUNT(l.id)` for lessons.
-- **What's "grain"?** What one row represents at each step of the query; keeping the grain clear is how you avoid fan-out.
-- **Trap:** "Adding `DISTINCT` to `SELECT` removes the duplicates." The totals are already wrong before `DISTINCT` runs.
+- **Does `SUM(DISTINCT amount)` fix it?** No; two payments with the same amount merge into one.
+- **Count chapters and lessons in one query?** `COUNT(DISTINCT ch.id)` for chapters, `COUNT(l.id)` for lessons.
+- **Trap:** "Adding `DISTINCT` to `SELECT` removes the duplicates." The totals were already wrong before `DISTINCT` ran.

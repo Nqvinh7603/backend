@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The common way: **number rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` and filter `rn <= 3` in the outer query. When **each customer has very many orders**, `LATERAL` with an index on `(customer_id, created_at DESC)` is much faster.
+**Number rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)`, then filter `rn <= 3` in an **outer query**. When each customer has very many orders, use `LATERAL` with an index.
 
 ```mermaid
 flowchart TD
@@ -30,13 +30,16 @@ flowchart TD
   L --> R["Read 3 entries<br/>per customer, stop"]
 ```
 
+
 **3 points to say:**
 
-1. **`ROW_NUMBER() OVER (PARTITION BY ...)`**, then filter `rn <= N` in the **outer query**.
-2. **`LATERAL` + a composite index** for few groups with many rows each: reads only N entries per group.
-3. Add a **tiebreaker column** to `ORDER BY`; choose **`ROW_NUMBER` or `RANK`** by how ties should behave.
+1. `ROW_NUMBER`, filter in the outer query.
+2. Many rows per group: `LATERAL` + index.
+3. Add `id` to `ORDER BY`.
 
 ## 1. How do you write it with a window function?
+
+Like picking the top 3 students in each class: rank within each class first, then take ranks 1–3.
 
 ```sql
 SELECT *
@@ -46,7 +49,7 @@ FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id
 WHERE rn <= 3;
 ```
 
-You need the wrapping subquery: window functions are computed **after** `WHERE`, so `rn` can't be filtered at the same level.
+It must be wrapped: window functions run **after** `WHERE`, so you can't filter `rn` at the same level.
 
 ## 2. How do you write it with `LATERAL`?
 
@@ -54,28 +57,14 @@ You need the wrapping subquery: window functions are computed **after** `WHERE`,
 SELECT c.id, o.*
 FROM customer c
 CROSS JOIN LATERAL (
-  SELECT * FROM orders o
-  WHERE o.customer_id = c.id
+  SELECT * FROM orders o WHERE o.customer_id = c.id
   ORDER BY created_at DESC LIMIT 3) o;   -- one index seek per customer
 ```
 
-PostgreSQL and MySQL 8.0.14+ both support `LATERAL`.
-
-## 3. Which one do you pick?
-
-| Aspect | Window function | `LATERAL` + index |
-|---|---|---|
-| Reads | All of `orders` (or the filtered part), sorts, discards most | 3 rows per customer, then stops |
-| Good when | Most customers needed, few orders each | A page of 50 customers, or thousands of orders each |
-| Index needed | Not required | `(customer_id, created_at DESC)` |
-
-## 4. What's easy to get wrong?
-
-- **Add `id DESC`** as a tiebreaker: two orders with the same `created_at` make the result unstable.
-- **Pick the ranking function**: `ROW_NUMBER` gives exactly 3 rows; `RANK`/`DENSE_RANK` may give more on ties.
+It needs an index on `(customer_id, created_at DESC)`. This reads only 3 rows per customer, while the window function reads and sorts the whole table.
 
 ## Follow-up questions
 
-- **What about N = 1?** PostgreSQL has `DISTINCT ON (customer_id)`.
-- **MySQL 5.7 has no window functions?** User variables or a correlated subquery counting newer orders; better to upgrade.
-- **Trap:** "`GROUP BY customer_id ORDER BY created_at DESC LIMIT 3`." `LIMIT` applies to the whole result, not per group.
+- **What if N = 1?** PostgreSQL has `DISTINCT ON (customer_id)`.
+- **`ROW_NUMBER` or `RANK`?** `ROW_NUMBER` gives exactly 3 rows; `RANK` may give more on ties.
+- **Trap:** "`GROUP BY customer_id ... LIMIT 3`." `LIMIT` applies to the whole result, not per group.

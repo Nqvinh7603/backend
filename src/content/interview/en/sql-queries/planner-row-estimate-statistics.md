@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Every planner decision (index or table scan, nested loop or hash join, join order) rests on **estimated row counts**. Wrong estimates mean a wrong plan: **fix the statistics**, don't force the planner with `enable_seqscan = off`.
+The planner chooses index or full scan, nested loop or hash join, from **estimated row counts**. Wrong estimates mean wrong plans: **fix the statistics**, don't force the planner with `enable_seqscan = off`.
 
 ```mermaid
 flowchart TD
@@ -30,41 +30,34 @@ flowchart TD
   B -->|"fix"| F["ANALYZE,<br/>CREATE STATISTICS"]
 ```
 
+
+
 **3 points to say:**
 
-1. A plan is only as good as the **row estimates**; they drift from **stale stats, correlated columns, skewed data, expressions**.
-2. Find the **lowest node off by more than 10x** between estimated and actual `rows` in `EXPLAIN ANALYZE`.
-3. **Fix statistics** (`ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`), don't disable seqscan globally; tune `random_page_cost` to the hardware.
+1. Plan quality depends on estimates.
+2. Find the lowest node off by more than 10×.
+3. Fix statistics, never disable seqscan globally.
 
 ## 1. Where do estimates come from?
 
-From `pg_statistic`, collected by `ANALYZE` or autovacuum:
+Like guessing party guests from last year's notebook: if the notebook is old or wrong, you order the wrong amount of food.
 
-- **NULL fraction** and **number of distinct values**.
-- **Most common values**: the most frequent values and their frequencies.
-- **Histogram**: the distribution of the remaining values.
+Statistics are gathered by `ANALYZE` (or autovacuum): NULL fraction, number of distinct values, most common values, value distribution.
 
-## 2. Why do estimates go wrong?
+## 2. Why are estimates off?
 
 | Cause | Fix |
 |---|---|
-| Stale stats after a bulk load or big delete | Run `ANALYZE` |
-| Correlated columns: `city = 'Hanoi' AND district = 'Ba Dinh'` multiplied as if independent | `CREATE STATISTICS s (dependencies, ndistinct) ON city, district FROM address` |
-| Skewed data the default sample (`default_statistics_target = 100`) misses | `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000` |
-| Functions, complex `LIKE`, unknown parameters | Planner falls back to default constants; rewrite or split the step |
+| Stale stats after big loads or deletes | run `ANALYZE` |
+| Related columns (city, district) | `CREATE STATISTICS ... ON city, district` |
+| Skewed data, sample too small | `ALTER COLUMN ... SET STATISTICS 1000` |
 
-## 3. How do you find the misestimate in a plan?
+## 3. How do you find the bad estimate?
 
-In `EXPLAIN ANALYZE`, find the **lowest node** whose estimated `rows` is off by **more than 10×** from the actual. The error there propagates to every node above it.
-
-## 4. What about `enable_seqscan = off` and `random_page_cost`?
-
-- **`enable_seqscan = off` globally** is a sledgehammer: it fixes one query and breaks those that need a scan. Use it only in a session to diagnose ("would the index be faster?").
-- **Lowering `random_page_cost`** from 4 to 1.1–1.5 is **reasonable** on SSD/NVMe or when data fits in RAM: it describes the hardware correctly, it's not a trick.
+In `EXPLAIN ANALYZE`, find the **lowest node** whose estimated `rows` is off **more than 10×** from actual; the error spreads to every node above it.
 
 ## Follow-up questions
 
-- **MySQL equivalents?** `ANALYZE TABLE`, histograms (`ANALYZE TABLE ... UPDATE HISTOGRAM ON col`), `innodb_stats_persistent_sample_pages`.
-- **The plan changed suddenly at midnight?** Autoanalyze ran after a batch job, or data crossed a threshold.
-- **Can you force a plan with hints?** `pg_hint_plan` exists, but it's the last resort.
-- **Trap:** "The planner chose wrong, so force it." Usually it chose right for the information it had; the information was wrong.
+- **When is `enable_seqscan = off` OK?** Only in one session to diagnose; globally it breaks other queries.
+- **Is lowering `random_page_cost` a hack?** No; 1.1–1.5 on SSDs correctly describes the hardware.
+- **Trap:** "The planner chose wrong, so force it." Usually the planner is right for the information it has; the information is wrong.

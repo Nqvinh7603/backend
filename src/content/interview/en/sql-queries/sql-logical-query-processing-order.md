@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The **logical** order: `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT`. Aliases are created at the `SELECT` step, so `WHERE` **cannot see them yet**, while `ORDER BY` **can use them**.
+The **logical** order: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. Aliases are created at the `SELECT` step, so `WHERE` **can't see them** while `ORDER BY` **can**.
 
 ```mermaid
 flowchart TD
@@ -31,13 +31,16 @@ flowchart TD
   O --> L["LIMIT / OFFSET"]
 ```
 
+
 **3 points to say:**
 
-1. **FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT**.
-2. **`WHERE` cannot see aliases or window functions**; `ORDER BY` can. Filter rows in `WHERE`, groups in `HAVING`.
-3. This is the **logical** order; the optimizer's **physical** plan can differ.
+1. FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.
+2. `WHERE` can't see aliases.
+3. The optimizer may run things in another order.
 
-## 1. Numbering a concrete query?
+## 1. Number the steps of a real query?
+
+Like cooking: get the ingredients, throw out bad ones, split into portions, drop portions that fail, then plate and name the dish.
 
 ```sql
 SELECT customer_id, SUM(amount) AS total      -- 5
@@ -45,24 +48,21 @@ FROM orders                                   -- 1
 WHERE status = 'PAID'                         -- 2  filter rows
 GROUP BY customer_id                          -- 3
 HAVING SUM(amount) > 1000                     -- 4  filter groups
-ORDER BY total DESC                           -- 6  alias allowed
+ORDER BY total DESC                           -- 6  alias works
 LIMIT 10;                                     -- 7
 ```
 
-## 2. Which mistakes does this order explain?
+## 2. What errors does this order cause?
 
-- **`WHERE total > 1000` fails**: repeat the expression, use `HAVING`, or wrap it in a subquery/CTE and filter outside.
-- **A window function in `WHERE` fails**: `ROW_NUMBER() OVER ...` is computed at `SELECT`; "top N per group" needs a wrapping subquery.
-- **Unstable pagination**: `LIMIT` is applied last, so an `ORDER BY` without a unique tiebreaker repeats or skips rows across pages.
+- **`WHERE total > 1000` fails**: repeat the expression, use `HAVING`, or wrap in a subquery and filter outside.
+- **Window functions in `WHERE` fail**: `ROW_NUMBER()` is computed at `SELECT`; for "top N per group" wrap it in a subquery.
 
-PostgreSQL allows aliases in `GROUP BY` (and `ORDER BY`) but not in `HAVING`; MySQL allows them in `HAVING` too. Aliases in `GROUP BY`/`HAVING` are an **extension**, not the standard.
+## 3. Does the database really run in that order?
 
-## 3. Does the database actually run in that order?
-
-**Not necessarily.** This is the **logical** order, which defines meaning. The optimizer is free to execute **physically** differently (push filters down early, use an index to skip a sort, reorder joins) as long as the result is the same. To see what really happens, read `EXPLAIN`.
+**Not necessarily.** The logical order defines **meaning**; the optimizer may run differently (filter earlier, use an index to skip a sort) as long as the result is the same. Check `EXPLAIN` for what actually happens.
 
 ## Follow-up questions
 
-- **`WHERE` or `HAVING` for a condition?** If it doesn't depend on an aggregate, put it in `WHERE` to filter early.
-- **What does pagination need?** An `ORDER BY` with a unique tiebreaker (add `id`).
-- **Trap:** "The database runs the clauses in the order they're written." The optimizer often reorders completely.
+- **`WHERE` or `HAVING`?** If no aggregate is involved, use `WHERE` to filter early.
+- **What does pagination need?** An `ORDER BY` with a unique column (add `id`), because `LIMIT` applies last.
+- **Trap:** "The database runs the query in written order." It's written starting with `SELECT`, but `SELECT` runs near the end.

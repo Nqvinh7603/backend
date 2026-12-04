@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cách đơn giản nhất là **adjacency list**: mỗi dòng có `parent_id` trỏ tới cha, rồi dùng **recursive CTE** (`WITH RECURSIVE`) để đi xuống cả cây con. Cây **đọc nhiều, ít đổi** thì cân nhắc materialized path, closure table hoặc nested set.
+Cách đơn giản nhất: mỗi dòng có **`parent_id`** trỏ tới cha, rồi dùng **`WITH RECURSIVE`** để đi xuống cả cây con. Cây **đọc nhiều, ít đổi** thì cân nhắc lưu đường dẫn hoặc closure table.
 
 ```mermaid
 flowchart TD
@@ -29,18 +29,21 @@ flowchart TD
   R -->|"hết dòng mới"| D["Trả cả cây con"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **`parent_id` + `WITH RECURSIVE`** là mặc định: anchor chạy một lần, phần đệ quy lặp trên **dòng mới** tới khi hết.
-2. **Index `parent_id`**, chống vòng lặp, giới hạn độ sâu.
-3. Đọc nhiều ít đổi: **materialized path (`ltree`)** hoặc **closure table**; cây nhỏ thì cache trong ứng dụng.
+1. `parent_id` + `WITH RECURSIVE` là mặc định.
+2. Index `parent_id`, chống vòng lặp.
+3. Cây nhỏ thì cache trong ứng dụng.
 
 ## 1. Viết recursive CTE thế nào?
+
+Giống tìm cả họ hàng: bắt đầu từ ông, tìm các con, rồi tìm con của các con, tới khi không còn ai mới.
 
 ```sql
 WITH RECURSIVE sub AS (
   SELECT id, parent_id, name, 1 AS depth, ARRAY[id] AS path
-  FROM category WHERE id = 10                          -- anchor (điểm xuất phát)
+  FROM category WHERE id = 10                          -- anchor: điểm xuất phát
   UNION ALL
   SELECT c.id, c.parent_id, c.name, s.depth + 1, s.path || c.id
   FROM category c JOIN sub s ON c.parent_id = s.id     -- bước đệ quy
@@ -51,26 +54,21 @@ SELECT * FROM sub ORDER BY path;
 
 ## 2. Nó chạy ra sao?
 
-- Chạy phần **anchor** một lần.
-- Lặp **phần đệ quy** trên các dòng **mới sinh ở vòng trước**, tới khi không còn dòng mới.
-- Cần **index trên `parent_id`**, nếu không mỗi vòng là một lần quét bảng.
-- PostgreSQL 14+ có cú pháp `CYCLE ... SET is_cycle` và `SEARCH DEPTH FIRST BY`.
+- Phần **anchor** chạy một lần.
+- **Phần đệ quy** lặp, mỗi vòng chỉ JOIN với **các dòng mới sinh ở vòng trước**; không còn dòng mới thì dừng.
+- Dữ liệu có vòng lặp sẽ chạy mãi, nên cần chống lặp và giới hạn độ sâu.
+- Cần **index `parent_id`**, nếu không mỗi vòng quét cả bảng.
 
 ## 3. Các mô hình cây khác?
 
-| Mô hình | Đọc cây con | Di chuyển nhánh | Ghi chú |
-|---|---|---|---|
-| Adjacency list | Recursive CTE | Sửa 1 dòng | Mặc định nên dùng |
-| Materialized path | `path LIKE '1/5/%'` hoặc `ltree` | Sửa cả nhánh | Đọc rất nhanh |
-| Closure table | Join một bảng | Xoá/chèn nhiều dòng | Hỏi tổ tiên/con cháu linh hoạt |
-| Nested set | Range `lft..rgt` | Đánh số lại nửa cây | Hầu như không còn đáng dùng |
-
-## 4. Cây nhỏ thì sao?
-
-Danh mục vài nghìn node: **load cả cây vào bộ nhớ ứng dụng** và cache. Đơn giản hơn mọi mô hình trên.
+| Mô hình | Đọc cây con | Di chuyển nhánh |
+|---|---|---|
+| `parent_id` | recursive CTE | sửa 1 dòng |
+| Lưu đường dẫn (`ltree`, `'1/5/%'`) | rất nhanh | sửa cả nhánh |
+| Closure table | join một bảng | xoá/chèn nhiều dòng |
 
 ## Câu hỏi nối tiếp
 
-- **Lấy breadcrumb (tổ tiên) thế nào?** Đệ quy ngược chiều: `c.id = s.parent_id`.
-- **Recursive CTE còn dùng làm gì?** Sinh dãy ngày, duyệt đồ thị quan hệ.
-- **Bẫy:** Gọi đệ quy từ Java, mỗi tầng một truy vấn: sinh N+1 truy vấn, trong khi một recursive CTE là đủ.
+- **Lấy breadcrumb (tổ tiên)?** Đệ quy ngược chiều: `c.id = s.parent_id`.
+- **Danh mục vài nghìn node?** Nạp cả cây vào bộ nhớ ứng dụng và cache.
+- **Bẫy:** Gọi từ Java mỗi tầng một truy vấn: thành N+1 truy vấn, trong khi một recursive CTE là đủ.

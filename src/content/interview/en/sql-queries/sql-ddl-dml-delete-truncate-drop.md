@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-SQL has four groups: **DDL** (structure), **DML** (data), **DCL** (permissions), **TCL** (transactions). `DELETE` removes **rows matching a condition**, `TRUNCATE` **empties the table but keeps it**, `DROP` **removes the whole table**.
+SQL has groups: **DDL** (table structure), **DML** (data), **DCL** (permissions), **TCL** (transactions). `DELETE` removes **row by row**, `TRUNCATE` **empties the data but keeps the table**, `DROP` **removes the whole table**.
 
 ```mermaid
 flowchart TD
@@ -30,37 +30,33 @@ flowchart TD
   S --> D["TCL: transactions<br/>COMMIT, ROLLBACK, SAVEPOINT"]
 ```
 
+
 **3 points to say:**
 
-1. **DDL** structure, **DML** data, **DCL** permissions, **TCL** transactions; `TRUNCATE` is **DDL**.
-2. **`DELETE`** goes row by row, takes `WHERE`, fires triggers; **`TRUNCATE`** empties fast (cannot be rolled back in MySQL); **`DROP`** removes the table.
-3. Deleting a lot: **in batches** or **drop a partition**, never one giant `DELETE`.
+1. `TRUNCATE` is DDL and fast.
+2. `DELETE` has `WHERE` and fires triggers.
+3. Delete large volumes in batches.
 
-## 1. How do the three deletes differ?
+## 1. How do the three differ?
 
-| Aspect | `DELETE` | `TRUNCATE` | `DROP` |
+Like clearing a cupboard: take items out one by one (`DELETE`), empty it but keep the cupboard (`TRUNCATE`), throw out the cupboard itself (`DROP`).
+
+| | `DELETE` | `TRUNCATE` | `DROP` |
 |---|---|---|---|
 | Group | DML | DDL | DDL |
-| `WHERE` | Yes | No | No |
-| Mechanism | Row by row, logs each row, fires triggers | Drops whole pages/files, very fast | Removes structure, indexes, grants |
-| Rollback | Yes | PostgreSQL: yes. MySQL: no (implicit commit) | Like `TRUNCATE` |
-| Auto-increment | Kept | MySQL: reset. PostgreSQL: sequence kept unless `RESTART IDENTITY` | Gone |
-| Referenced by an FK | Checks each row | MySQL refuses; PostgreSQL needs `CASCADE` | Needs `CASCADE` |
+| `WHERE` | yes | no | no |
+| Speed | slow, logs each row | very fast | fast |
+| Rollback | yes | PostgreSQL yes; MySQL no | like `TRUNCATE` |
 
-## 2. Is `DELETE` on 100 million rows a problem?
+## 2. Is deleting 100 million rows with `DELETE` a problem?
 
-Yes. It produces **huge undo/WAL**, holds locks for a long time and leaves **bloat**.
+Yes. It produces a huge log, holds locks for a long time and leaves the table bloated.
 
-- Deleting everything: use `TRUNCATE`.
-- Deleting a large part: **delete in batches** (e.g. 10,000 rows per round), or design **partitions** so you can `DROP PARTITION`.
-
-## 3. Why not just write data to files?
-
-A database gives you for free: declarative queries (SQL), **indexes**, integrity constraints, **ACID** transactions, concurrency control, crash recovery. Rebuilding that on files means writing a bad database yourself.
+- To remove everything: use `TRUNCATE`.
+- To remove a large part: **delete in batches** (say 10,000 rows per round), or **partition** by time and drop whole partitions.
 
 ## Follow-up questions
 
-- **How do you delete 50 million old rows in production?** In batches, off-peak; better, partition by time and drop partitions.
-- **Does `TRUNCATE` fire `ON DELETE` triggers?** Not row-level ones.
-- **Can you name a column `order` or `user`?** You must quote it everywhere, which breaks easily in ORMs; pick another name like `sort_order`.
-- **Trap:** "`TRUNCATE` is a faster `DELETE` and can always be rolled back." In MySQL it commits implicitly.
+- **Does `TRUNCATE` fire `ON DELETE` triggers?** It doesn't fire row-level triggers.
+- **Can you name columns `order` or `user`?** You'd have to quote them everywhere, which is error-prone; use names like `sort_order`.
+- **Trap:** "`TRUNCATE` is a faster `DELETE` and can always be rolled back." On MySQL it commits implicitly.

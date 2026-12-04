@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chọn theo toán tử** mà truy vấn dùng: **B-tree** mặc định cho `=`, khoảng, sắp xếp; **GIN** cho giá trị chứa nhiều phần tử; **GiST** cho không gian, khoảng thời gian; **BRIN** cho bảng cực lớn có thứ tự tự nhiên.
+Chọn loại index **theo toán tử** truy vấn dùng: **B-tree** cho `=`, khoảng, sắp xếp; **GIN** cho JSONB, mảng; **GiST** cho khoảng thời gian, toạ độ; **BRIN** cho bảng cực lớn có thứ tự.
 
 ```mermaid
 flowchart TD
@@ -30,51 +30,43 @@ flowchart TD
   Q -->|"log, time series khổng lồ"| R["BRIN"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **B-tree** là mặc định cho `=`, khoảng, sắp xếp; hash index hiếm khi đáng.
-2. **GIN** cho JSONB, mảng, full-text, trigram (đọc nhanh, ghi chậm); **GiST** cho khoảng, không gian và **exclusion constraint**.
-3. **BRIN** siêu nhỏ, chỉ hợp bảng append-only có **thứ tự tự nhiên** theo vị trí lưu.
+1. B-tree là mặc định.
+2. GIN cho JSONB, mảng, tìm chữ.
+3. BRIN nhỏ, cần thứ tự tự nhiên.
 
 ## 1. Mỗi loại hợp với gì?
 
-| Loại | Toán tử | Ví dụ | Đánh đổi |
-|---|---|---|---|
-| B-tree | `= < > BETWEEN ORDER BY` | id, ngày, email | Đa dụng |
-| Hash | `=` | token dài | Không range/sort; an toàn WAL từ PG 10 |
-| GIN | `@> ? && @@`, `LIKE '%x%'` (pg_trgm) | `jsonb`, `text[]`, `tsvector` | Đọc nhanh, ghi chậm, to |
-| GiST | `&& <-> @>` | PostGIS, `tstzrange`, láng giềng gần nhất | Lossy (xấp xỉ), phải recheck |
-| SP-GiST | Phân hoạch không cân bằng | IP, quadtree | Ngách |
-| BRIN | Min/max theo khối block | `created_at` bảng log chỉ chèn thêm | Rất nhỏ, chỉ tốt khi dữ liệu có tương quan vật lý |
+Giống chọn cách sắp tủ: theo số thứ tự (B-tree), theo từng món bên trong hộp (GIN), theo vùng trên bản đồ (GiST), ghi nhãn "từ ngày… đến ngày…" cho mỗi kệ (BRIN).
 
-## 2. Viết ra trông thế nào?
+| Loại | Ví dụ truy vấn | Đánh đổi |
+|---|---|---|
+| B-tree | `id = 5`, `created_at > ...` | đa dụng |
+| GIN | `tags @> ARRAY['sale']`, `jsonb @> ...` | đọc nhanh, ghi chậm |
+| GiST | khoảng thời gian chồng nhau, toạ độ | phải kiểm lại kết quả |
+| BRIN | `created_at` trên bảng log chỉ chèn thêm | rất nhỏ |
+
+## 2. Viết ra thế nào?
 
 ```sql
 CREATE INDEX ON product USING gin (attributes jsonb_path_ops);  -- attributes @> '{"color":"red"}'
 CREATE INDEX ON users   USING gin (name gin_trgm_ops);          -- name ILIKE '%nguyen%'
-CREATE INDEX ON events  USING brin (created_at);                -- bảng 2 tỉ dòng
+CREATE INDEX ON events  USING brin (created_at);                -- bảng hàng tỉ dòng
 ```
 
-## 3. Exclusion constraint chặn gì mà unique không chặn được?
+## 3. GiST chặn được gì mà unique không chặn được?
 
-Unique chỉ chặn **giá trị bằng nhau**. GiST chặn được **hai khoảng chồng nhau**:
+Unique chỉ chặn giá trị **bằng nhau**. GiST chặn **hai khoảng chồng nhau**, ví dụ hai lượt đặt cùng một phòng trùng giờ:
 
 ```sql
--- cần extension btree_gist
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
--- hai booking cùng phòng, thời gian chồng nhau: lỗi
 ```
-
-## 4. Khi nào BRIN hỏng?
-
-BRIN chỉ lưu min/max cho mỗi dải block. Dữ liệu bị **update hoặc chèn lộn xộn** làm mất tương quan vật lý, mỗi dải phủ gần hết khoảng giá trị, index vô dụng. Khi đó quay về B-tree hoặc partition.
 
 ## Câu hỏi nối tiếp
 
-- **Full-text của PostgreSQL có đủ không, hay cần Elasticsearch?** `tsvector` + GIN đủ cho nhiều trường hợp; tách ra khi cần ranking, fuzzy phức tạp, đa ngôn ngữ.
-- **MySQL có những loại nào?** InnoDB chủ yếu B-tree, có FULLTEXT, spatial (R-tree), và adaptive hash index nội bộ.
-- **Bẫy:** "Hash index nhanh hơn B-tree cho `=`." Khác biệt thường không đáng kể, mà mất range và sort.
-
-::::deep[GIN pending list và kích thước BRIN]
-GIN ghi chậm vì một giá trị JSONB hay `tsvector` sinh ra nhiều entry. Tuỳ chọn `fastupdate` (mặc định bật) gom các entry mới vào pending list rồi gộp vào cây chính khi vacuum hoặc khi list vượt `gin_pending_list_limit`; đọc phải quét thêm list này. BRIN cho bảng hàng trăm GB thường chỉ vài chục đến vài trăm KB, vì mỗi dải 128 page chỉ lưu một cặp min/max.
-::::
+- **Khi nào BRIN hỏng?** Dữ liệu chèn lộn xộn, mất thứ tự theo vị trí lưu; mỗi dải phủ gần hết giá trị.
+- **Full-text PostgreSQL có đủ không?** `tsvector` + GIN đủ cho nhiều trường hợp; cần xếp hạng phức tạp thì dùng Elasticsearch.
+- **Bẫy:** "Hash index nhanh hơn B-tree cho `=`." Khác biệt thường không đáng kể, mà mất tìm khoảng và sắp xếp.

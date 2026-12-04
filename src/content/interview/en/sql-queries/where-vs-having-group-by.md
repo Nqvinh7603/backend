@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`WHERE` filters **individual rows before** grouping, so it **cannot use aggregate functions**. `HAVING` filters **groups after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there.
+`WHERE` filters **each row before** grouping, so it **can't use aggregates**. `HAVING` filters **each group after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there.
 
 ```mermaid
 flowchart TD
@@ -30,57 +30,36 @@ flowchart TD
   H --> S["SELECT"]
 ```
 
+
 **3 points to say:**
 
-1. **`WHERE` filters rows before grouping** and cannot use aggregates.
-2. **`HAVING` filters groups after `GROUP BY`**; put plain conditions in `WHERE` to **use indexes and filter early**.
-3. Every `SELECT` column must be **in `GROUP BY` or aggregated**.
+1. `WHERE` filters rows before grouping.
+2. `HAVING` filters groups after grouping.
+3. `SELECT` columns must be in `GROUP BY`.
 
 ## 1. An example using both?
 
-"Which book genres were reserved more than 10 times in 2024, counting only Vietnamese books":
+Like a class competition: throw out late submissions first (`WHERE`), then praise only classes with more than 10 passing papers (`HAVING`).
 
 ```sql
-SELECT b.genre, COUNT(*) AS reservations
-FROM reservation r JOIN book b ON b.id = r.book_id
-WHERE b.language = 'vi'                    -- row condition
-  AND r.created_at >= '2024-01-01'
-  AND r.created_at <  '2025-01-01'
-GROUP BY b.genre
-HAVING COUNT(*) > 10;                      -- group condition
+SELECT customer_id, COUNT(*) AS orders
+FROM orders
+WHERE created_at >= '2026-01-01'   -- condition on rows
+GROUP BY customer_id
+HAVING COUNT(*) > 5;               -- condition on groups
 ```
 
 ## 2. Why not put everything in `HAVING`?
 
-- **Meaning**: `HAVING b.language = 'vi'` isn't valid if `language` isn't in the `GROUP BY`.
-- **Performance**: `WHERE` can use indexes and drops rows **before** grouping; `HAVING` groups everything and then throws some away.
-- PostgreSQL may push conditions on grouping columns down itself, but don't rely on it.
+- `WHERE` can use indexes and drops rows **before** grouping; `HAVING` groups everything and then throws some away.
+- `WHERE COUNT(*) > 5` fails, because no groups exist yet when `WHERE` runs.
 
 ## 3. What's the `GROUP BY` rule?
 
-Every column in `SELECT` must be **in the `GROUP BY` or inside an aggregate**.
-
-| Database | On violation |
-|---|---|
-| MySQL with `ONLY_FULL_GROUP_BY` off | Runs and returns an arbitrary value from the group (a hidden bug) |
-| MySQL 5.7+ default, PostgreSQL | Error |
-| PostgreSQL | Allows columns functionally dependent on a grouped PK |
-
-## 4. What happens when you get it wrong?
-
-```sql
-SELECT user_id, SUM(total) FROM orders
-WHERE SUM(total) > 1000            -- ERROR: aggregates aren't allowed in WHERE
-GROUP BY user_id;
-
-SELECT user_id, SUM(total) AS spent FROM orders
-GROUP BY user_id HAVING SUM(total) > 1000;   -- correct; HAVING spent > 1000 only runs on MySQL
-```
-
-PostgreSQL doesn't allow `SELECT` aliases in `HAVING` (because `HAVING` runs before `SELECT`); MySQL allows it as an extension. Repeating the expression works everywhere.
+Every column in `SELECT` must be **in `GROUP BY` or inside an aggregate**. PostgreSQL and MySQL reject violations by default; MySQL with `ONLY_FULL_GROUP_BY` off returns an arbitrary value from the group, a hard-to-see bug.
 
 ## Follow-up questions
 
-- **Can you have `HAVING` without `GROUP BY`?** Yes, the whole table is one group.
-- **How do you filter a date range and still use the index?** `>=` and `<` on the column itself, no function around it.
-- **Trap:** "`HAVING` is just `WHERE` written after `GROUP BY`." They run at different stages on different things.
+- **`HAVING` without `GROUP BY`?** Allowed; the whole table is one group.
+- **Aliases in `HAVING`?** Not in PostgreSQL (`HAVING` runs before `SELECT`), yes in MySQL; repeating the expression works everywhere.
+- **Trap:** "`HAVING` is just `WHERE` written after `GROUP BY`." They run at different steps, on rows versus groups.

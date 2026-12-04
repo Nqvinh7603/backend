@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Có hai nhóm lý do: index **không dùng được** (hàm bọc cột, ép kiểu ngầm, `LIKE '%abc'`, sai thứ tự cột composite), hoặc planner **chọn không dùng** (trả quá nhiều dòng, bảng nhỏ, thống kê sai). **Seq Scan không xấu** khi đọc phần lớn bảng.
+Hai nhóm lý do: index **không dùng được** (hàm bọc cột, ép kiểu ngầm, `LIKE '%abc'`), hoặc planner **chọn không dùng** (quá nhiều dòng, bảng nhỏ). Đọc phần lớn bảng thì **quét cả bảng là đúng**.
 
 ```mermaid
 flowchart TD
@@ -30,50 +30,40 @@ flowchart TD
   P --> P1["Quá nhiều dòng, bảng nhỏ,<br/>thống kê sai"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Không bọc hàm hay phép tính quanh cột** trong `WHERE`; **kiểu tham số phải khớp kiểu cột**.
-2. Buộc phải dùng hàm: **expression index**; trường hợp đặc biệt có partial index, trigram.
-3. **Seq Scan đúng** khi đọc phần lớn bảng; so `rows` ước lượng và thực tế bằng `EXPLAIN ANALYZE`.
+1. Không bọc hàm quanh cột.
+2. Kiểu tham số khớp kiểu cột.
+3. Đọc nhiều thì quét là đúng.
 
 ## 1. "Sargable" là gì?
 
-**Sargable** (dùng được index để tìm) nghĩa là điều kiện so sánh **trực tiếp trên cột**, không bọc gì.
+**Sargable** nghĩa là điều kiện so sánh **trực tiếp trên cột**, nên dùng được index. Giống tra danh bạ theo tên: tìm "tên bắt đầu bằng An" thì nhanh, tìm "tên viết ngược bắt đầu bằng nA" thì phải đọc hết.
 
 ```sql
-WHERE DATE(created_at) = CURDATE()                          -- không dùng được index
-WHERE created_at >= CURDATE()
-  AND created_at <  CURDATE() + INTERVAL 1 DAY              -- dùng được
+WHERE DATE(created_at) = '2024-05-01'                       -- không dùng được index
+WHERE created_at >= '2024-05-01'
+  AND created_at <  '2024-05-02'                            -- dùng được
 ```
 
 ## 2. Những dạng nào làm mất index?
 
-- **Phép tính trên cột**: `WHERE amount * 1.1 > 100`.
-- **Hàm trên cột**: `WHERE lower(email) = ?`.
-- **Ép kiểu ngầm**: `WHERE phone = 0912...` khi `phone` là `varchar`.
-- **`OR` sang cột không có index**: `WHERE a = ? OR b = ?`.
+- **Phép tính hoặc hàm trên cột**: `amount * 1.1 > 100`, `lower(email) = ?`.
+- **Ép kiểu ngầm**: `phone = 0912...` khi `phone` là `varchar`.
 - **Wildcard đầu**: `LIKE '%abc'`.
+- Buộc phải dùng hàm: tạo **index theo biểu thức**, như `CREATE INDEX ON users (lower(email))`.
 
-## 3. Buộc phải dùng hàm thì sao?
-
-| Index | Ví dụ | Dùng khi |
-|---|---|---|
-| Expression index | `CREATE INDEX ON users (lower(email))` | Luôn truy vấn qua hàm |
-| Partial index | `CREATE INDEX ON orders (created_at) WHERE status = 'PENDING'` | Chỉ hỏi một phần nhỏ dữ liệu; nhỏ, rẻ khi ghi |
-| GIN + `pg_trgm` | `LIKE '%abc%'` | Tìm chuỗi con |
-
-PostgreSQL: `LIKE 'abc%'` dùng B-tree **chỉ khi** collation là `C` hoặc index tạo với `text_pattern_ops`.
-
-## 4. Khi nào Seq Scan là đúng?
+## 3. Khi nào quét cả bảng là đúng?
 
 - Điều kiện khớp **hơn khoảng 5–10%** bảng.
-- Bảng chỉ vài page.
-- Cần mọi cột của nhiều dòng.
+- Bảng chỉ vài trang dữ liệu.
 
-Sai khi `rows` ước lượng **lệch xa thực tế**: chạy `ANALYZE`, xem lại thống kê.
+Sai khi `rows` ước lượng trong `EXPLAIN ANALYZE` **lệch xa thực tế**: chạy `ANALYZE` để cập nhật thống kê.
 
 ## Câu hỏi nối tiếp
 
-- **Ép planner dùng index được không?** Được để thử, nhưng sửa nguyên nhân gốc mới đúng.
-- **Liệt kê nhanh các lý do?** Hàm trên cột, ép kiểu, wildcard đầu, leftmost prefix, độ chọn lọc thấp, thống kê cũ.
-- **Bẫy:** "Thấy Seq Scan là thêm index." Với báo cáo đọc 60% bảng, index chỉ làm chậm hơn.
+- **Ép planner dùng index được không?** Được để thử, nhưng phải sửa nguyên nhân gốc.
+- **`CAST(created_at AS date)` có ổn không?** Không, vẫn là bọc hàm quanh cột.
+- **Bẫy:** "Thấy quét cả bảng là thêm index." Báo cáo đọc 60% bảng thì index chỉ làm chậm hơn.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Pool **hết connection rảnh**, thread chờ hết `connectionTimeout` (mặc định 30 giây) mà không ai trả. Gần như luôn do connection **bị giữ quá lâu**, không phải pool quá nhỏ: transaction dài, gọi HTTP/Kafka trong `@Transactional`, connection leak, hoặc DB đang chậm.
+Pool **hết connection rảnh** và thread chờ quá `connectionTimeout` (mặc định 30 giây). Gần như luôn do connection **bị giữ quá lâu**, không phải pool nhỏ: transaction dài, gọi HTTP trong `@Transactional`, quên trả.
 
 ```mermaid
 flowchart TD
@@ -30,58 +30,42 @@ flowchart TD
   W --> X["Lỗi timeout,<br/>waiting tăng"]
 ```
 
+
 **3 ý phải nói:**
 
-1. Timeout pool là do **connection bị giữ lâu**, hiếm khi do pool nhỏ; Little's Law: **thời gian giữ quyết định throughput**.
-2. **Không gọi mạng trong `@Transactional`**, tắt **OSIV**, bật `leakDetectionThreshold` để bắt chỗ quên trả.
-3. **`connectionTimeout` ngắn**, có **timeout phía DB**, retry có **backoff** để hệ tự hồi phục.
+1. Thời gian giữ quyết định throughput.
+2. Không gọi mạng trong `@Transactional`.
+3. Timeout ngắn để báo lỗi nhanh.
 
-## 1. Đọc lỗi thế nào?
+## 1. Vì sao giữ lâu lại nghẽn?
 
-Thông báo lỗi ghi `active`, `idle`, `waiting`. `active` = max, `idle` = 0, `waiting` cao là **pool cạn**. Xem tiếp metric:
+Giống bãi xe 10 chỗ: mỗi xe đỗ 1 giờ thì mỗi giờ chỉ phục vụ được 10 xe, xây thêm cổng cũng vậy.
 
-- **`hikaricp.connections.usage`**: mỗi lần mượn giữ bao lâu.
-- **`hikaricp.connections.pending`**: bao nhiêu thread đang chờ.
-- **`pg_stat_activity`**: tìm phiên `idle in transaction`.
+- 10 connection, mỗi cái giữ 1 giây: chỉ được **10 request/giây** (định luật Little).
+- Xem metric `hikaricp.connections.usage` (giữ bao lâu) và `pending` (bao nhiêu thread chờ).
 
-## 2. Nguyên nhân hay gặp nhất là gì?
-
-Gọi bên ngoài **trong** transaction:
+## 2. Nguyên nhân hay gặp nhất?
 
 ```java
 @Transactional
 public void checkout(Order o) {
-    repo.save(o);
-    paymentClient.charge(o);   // 800 ms giữ connection mà không dùng
+  repo.save(o);
+  paymentClient.charge(o);   // 800 ms giữ connection mà không dùng
 }
 ```
 
-Theo **Little's Law** (số đang xử lý = tốc độ đến × thời gian ở lại), 10 connection mỗi cái giữ 1 giây chỉ phục vụ được **10 request/giây**.
+Sửa: gọi bên ngoài trước hoặc sau, chỉ mở transaction ngắn để ghi. Đặt `spring.jpa.open-in-view=false` vì nó giữ connection suốt request.
 
-**Sửa**: gọi ngoài trước (hoặc sau, qua outbox), chỉ mở transaction ngắn để ghi. Đặt `spring.jpa.open-in-view=false` vì OSIV giữ connection suốt request.
+## 3. Còn cách phòng nào?
 
-## 3. Vì sao DB ổn rồi mà pool vẫn nghẽn?
-
-- **Hàng đợi tồn và retry dồn dập** giữ tải cao.
-- **Connection chết lặng** sau NAT/firewall: mỗi lần mượn phải chờ timeout TCP mới biết.
-- **Leak** giữ connection mãi.
-
-## 4. Xử lý thế nào?
-
-| Biện pháp | Tác dụng |
+| Cách | Tác dụng |
 |---|---|
-| Retry có backoff + jitter, circuit breaker | Không dội thêm tải |
-| `connectionTimeout` 1–3 s | Fail fast, trả 503 thay vì treo thread |
-| `maxLifetime` < timeout mạng | Không đưa ra connection chết |
-| `statement_timeout`, `idle_in_transaction_session_timeout` | Một truy vấn tệ không chiếm connection mãi |
-| `leakDetectionThreshold` | Log chỗ code quên trả |
+| `connectionTimeout` 1–3 giây | báo lỗi nhanh thay vì treo thread |
+| `statement_timeout` phía DB | một truy vấn tệ không chiếm mãi |
+| `leakDetectionThreshold` | log chỗ code quên trả |
 
 ## Câu hỏi nối tiếp
 
-- **Có nên tăng pool lên 100?** Chỉ khi có người chờ **và** DB còn dư CPU/IO; nếu không chỉ đẩy nghẽn xuống DB.
-- **Vì sao 30 s là quá dài?** API nên fail fast trong 1–3 s; chờ 30 s làm cạn thread của cả server.
-- **Bẫy:** "Timeout pool nghĩa là DB chết." Thường DB vẫn sống; ứng dụng mới là bên giữ connection.
-
-::::deep[Số liệu từ một thí nghiệm]
-Thêm 50 ms giữ connection mỗi task làm 200 task chạy đồng thời chậm từ khoảng 55 ms lên khoảng 1.100 ms; với `connectionTimeout` 500 ms thì khoảng một nửa số task lỗi. Thời gian chờ tăng theo hàng đợi chứ không tuyến tính, nên một lời gọi ngoài chậm hơn một chút có thể làm cả API sập.
-::::
+- **Có nên tăng pool lên 100?** Chỉ khi có người chờ và DB còn dư sức; nếu không chỉ dồn nghẽn xuống DB.
+- **Vì sao 30 giây là quá dài?** API nên báo lỗi trong 1–3 giây; chờ 30 giây làm cạn thread cả server.
+- **Bẫy:** "Timeout pool nghĩa là DB chết." Thường DB vẫn sống; app mới là bên giữ connection.
