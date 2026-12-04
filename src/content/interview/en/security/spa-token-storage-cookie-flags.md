@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The safest option is **keeping tokens out of JavaScript**: use a **BFF**, and the browser only holds a session cookie **`HttpOnly; Secure; SameSite=Lax`**. If the SPA must hold tokens: **access token in memory**, **refresh token in an `HttpOnly` cookie** with a narrow `Path`; with **`localStorage`** any XSS can read it.
+Safest is **keeping tokens out of JavaScript**: use a **BFF**, so the browser only holds an **`HttpOnly; Secure; SameSite=Lax`** session cookie. Tokens in **`localStorage`** can be read by any XSS.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. A **BFF** is best: the backend holds the tokens and JS never sees them.
-2. Cookie flags: **`HttpOnly`** (JS can't read), **`Secure`**, **`SameSite=Lax`** (reduces CSRF), the **`__Host-`** prefix (host-only, `Path=/`).
-3. **`HttpOnly` does not stop XSS**: the script can still send requests as the user, it just can't **steal** the cookie.
+1. A BFF is the best option.
+2. An SPA holding tokens: access token in memory.
+3. `HttpOnly` doesn't stop XSS.
 
-## 1. What does each cookie flag do?
+## 1. How do the storage options compare?
 
-| Flag | Effect |
-|---|---|
-| `HttpOnly` | JS can't read it → XSS can't steal the cookie |
-| `Secure` | Sent only over HTTPS |
-| `SameSite=Lax` | Cross-site, sent only on top-level GET navigations; no subrequest (fetch, img, iframe, any method) carries it → less CSRF; sibling subdomains are same-site, so Lax doesn't block them; `Strict` is tighter but breaks arrivals from external links |
-| `Path=/auth/refresh` | The refresh token only goes to that endpoint |
-| No `Domain` | Host-only cookie, other subdomains don't get it |
-| `__Host-` prefix | Enforces `Secure`, `Path=/`, no `Domain` |
-| `Max-Age` | Omitted → a session cookie, gone when the browser closes |
+Like leaving your house key: `localStorage` is under the doormat, anyone in the yard takes it; an `HttpOnly` cookie is a safe only the postman (the browser) can open.
 
-```java
-ResponseCookie c = ResponseCookie.from("__Host-SID", sessionId)
-    .httpOnly(true).secure(true).sameSite("Lax").path("/")
-    .maxAge(Duration.ofHours(8)).build();
-response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
-```
+| Storage | XSS can read it? | Note |
+|---|---|---|
+| `localStorage` | yes | easiest, riskiest |
+| JS memory | yes, while the page is open | gone on reload |
+| `HttpOnly` cookie | can't read it | needs CSRF protection |
+| BFF | JS never sees tokens | the backend keeps them |
 
-## 2. How do the storage options compare?
+## 2. What do the cookie flags do?
 
-| Location | Readable by XSS? | CSRF? | Notes |
-|---|---|---|---|
-| `localStorage` | Yes | No | Long-lived; a leak lasts |
-| JS memory | Harder | No | Lost on reload, needs silent refresh |
-| `HttpOnly` cookie | No | Yes → needs `SameSite`/CSRF token | Recommended |
+- `HttpOnly`: JavaScript can't read it.
+- `Secure`: sent over HTTPS only.
+- `SameSite=Lax`: limits sending from other sites.
+- `__Host-` prefix: exact host only, `Path=/`, no domain attribute.
 
 ## 3. Does `HttpOnly` stop XSS?
 
-**No.** With XSS the attacker **can still call the API as the user**, even without the token. `HttpOnly` only limits the damage: the token can't be carried off and used elsewhere.
+No. Malicious script can still call APIs from the page, and the browser attaches the cookie; it just can't **steal** the cookie and take it elsewhere.
 
 ## Follow-up questions
 
-- **Cookies need CSRF protection, so are they worse?** CSRF can be stopped completely (`SameSite` + tokens); XSS can't.
-- **What does the IETF recommend?** A BFF for browser-based apps (the OAuth 2.0 for Browser-Based Apps document).
-- **What is session fixation?** The attacker plants a session id on the victim; prevent it by changing the session id after login (Spring Security does this by default).
-- **Trap:** "`SameSite` fully replaces CSRF tokens." Same-site subdomains can still send requests, and older browsers behave differently.
+- **What is a BFF?** Backend-for-frontend: a small server in front of the APIs that keeps tokens and gives the browser a cookie.
+- **Where does the refresh token go?** An `HttpOnly` cookie whose `Path` points only to `/auth/refresh`.
+- **Trap:** "An `HttpOnly` cookie means no more XSS worries." XSS still sends requests as the user; fix XSS at the root.

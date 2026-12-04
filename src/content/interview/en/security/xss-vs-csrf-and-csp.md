@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**XSS** is **foreign script running inside your page**, able to do anything the user can; **CSRF** is **another site tricking the browser into sending a request with the cookie**, without the attacker reading the response. Fight XSS with **output encoding** and **CSP**; fight CSRF with **CSRF tokens** and `SameSite`.
+**XSS** is **foreign script running in your page**, able to do anything the user can. **CSRF** is **another site tricking the browser into sending a request with cookies**. Stop XSS with **output escaping** and **CSP**.
 
 ```mermaid
 flowchart TD
@@ -32,40 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Against XSS: **auto-escaping templates** (`th:text`, not `th:utext`), **whitelist sanitizing** for HTML, a CSP with a **nonce or hash**.
-2. A CSP with `'unsafe-inline'`/`'unsafe-eval'` is nearly useless; run **`Report-Only`** first, then enforce.
-3. **XSS beats every CSRF defence**: a same-origin script can read the CSRF token.
+1. Templates escape by default; avoid `th:utext`.
+2. A CSP with `unsafe-inline` is nearly useless.
+3. XSS defeats every CSRF defense.
 
-## 1. How do they differ?
+## 1. How do the two differ?
 
-| Criterion | XSS | CSRF |
+Like burglary: XSS is the intruder already inside your house (can do anything); CSRF is someone outside tricking you into signing a paper, unable to see what you sign.
+
+| | XSS | CSRF |
 |---|---|---|
-| Exploits | A page trusting unencoded data | The browser attaching cookies automatically |
-| Attacker | Runs code in your origin | Can only send requests, not read responses |
-| Defense | Output encoding, HTML sanitizing, CSP, `HttpOnly` | CSRF tokens, `SameSite`, `Origin` checks |
-
-Kinds of XSS: **stored** (saved in the DB, e.g. comments), **reflected** (from the query string), **DOM-based** (JS setting `innerHTML` from `location.hash`).
+| Runs where | in your origin | another site |
+| Reads responses | yes | no |
+| Defense | escaping, CSP | CSRF token, `SameSite` |
 
 ## 2. How do you prevent XSS?
 
-- **Auto-escaping templates**: Thymeleaf `th:text` is safe, `th:utext` isn't. React escapes by default, except `dangerouslySetInnerHTML`.
-- **When HTML must be allowed** (rich text): sanitize with a whitelist library such as the OWASP Java HTML Sanitizer.
-- **JSON APIs** return the correct `Content-Type: application/json`.
+- Auto-escaping templates: `th:text`, never `th:utext` with user data.
+- User-supplied HTML: filter by an allowed-tags list.
+- Never assign user strings to `innerHTML`.
 
 ## 3. What does an effective CSP look like?
 
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m';
-  object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+Content-Security-Policy: script-src 'self' 'nonce-r4nd0m'; object-src 'none'
 ```
 
-- **Nonces or hashes** for scripts; avoid `'unsafe-inline'` and `'unsafe-eval'`, which make CSP nearly useless against XSS.
-- **`Content-Security-Policy-Report-Only`** first to collect violation reports, then enforce.
-- **`frame-ancestors`** prevents clickjacking (framing your page to trick clicks).
+Run `Content-Security-Policy-Report-Only` first to see what gets blocked, then enforce it.
 
 ## Follow-up questions
 
-- **Do CSRF tokens help once there's XSS?** No; same-origin script can read the token.
-- **Can CSP replace encoding?** No; CSP is a second line of defense.
-- **Why not change data with GET?** GETs get prefetched, cached and logged, and an image tag can trigger one: easy CSRF.
-- **Trap:** "`HttpOnly` cookies stop XSS." They only stop reading the cookie; the script still sends requests as the user.
+- **Why does XSS beat CSRF tokens?** Same-origin script reads the token and sends a valid request.
+- **Does an `HttpOnly` cookie stop XSS?** It only stops reading the cookie; script still sends requests as the user.
+- **Trap:** "With a CSRF token, XSS can't send a change-email request." XSS reads the token and sends it like a real request.

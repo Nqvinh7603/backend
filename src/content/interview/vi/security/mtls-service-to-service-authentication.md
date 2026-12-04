@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Gọi nội bộ vẫn phải chứng minh **"tôi là service A"**. **mTLS** là TLS **hai chiều**: **cả client lẫn server trình certificate** do CA nội bộ ký, cho danh tính mạnh và mã hoá đường truyền cùng lúc; cái khó là **cấp và xoay certificate**, thường giao cho **service mesh**.
+**mTLS** là TLS **hai chiều**: **cả client lẫn server trình certificate** do CA nội bộ ký, cho **danh tính mạnh** và **mã hoá**; khó ở chỗ **cấp và xoay certificate**.
 
 ```mermaid
 sequenceDiagram
@@ -35,46 +35,31 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. Zero trust: gọi nội bộ cũng xác thực; danh tính theo **workload** (certificate), **không theo IP**.
-2. **API key** yếu (bí mật gửi mỗi request), **JWT client credentials** ở giữa, **mTLS** mạnh nhất vì **private key không rời máy**, nhưng cần PKI.
-3. **Service mesh** (Istio, Linkerd) tự làm mTLS, cấp certificate **SPIFFE** sống vài giờ, tự xoay, và cho viết policy "chỉ `order` gọi `payment`".
+1. Gọi nội bộ cũng phải xác thực.
+2. Private key không bao giờ gửi đi.
+3. Service mesh tự cấp và xoay certificate.
 
 ## 1. mTLS khác TLS thường ở đâu?
 
-| | TLS thường (HTTPS) | mTLS |
-|---|---|---|
-| Ai trình certificate | Chỉ server | Cả hai bên |
-| Server biết client là ai | Không, phải dựa vào token | Có, từ certificate |
-| Dùng ở | Browser → website | Service → service |
+Giống ra vào toà nhà: TLS thường là bạn kiểm thẻ của bảo vệ; mTLS là hai bên cùng kiểm thẻ của nhau.
 
-Trong handshake, server gửi `CertificateRequest`; client gửi certificate và **chứng minh giữ private key**. Danh tính gắn với certificate, **không gắn với IP**, hợp Kubernetes nơi IP pod đổi liên tục.
+- TLS thường: chỉ server chứng minh danh tính.
+- mTLS: client cũng trình certificate, server kiểm CA ký.
 
 ## 2. So với API key và JWT?
 
-| | API key | JWT (client credentials) | mTLS |
-|---|---|---|---|
-| Bí mật dùng chung | Có, gửi mỗi request | Client secret để xin token | Không; private key không rời máy |
-| Hết hạn | Thường không | Vài phút | Certificate ngắn hạn (giờ, ngày) |
-| Mã hoá đường truyền | Cần TLS riêng | Cần TLS riêng | Có sẵn |
-| Vận hành | Dễ nhất | Cần authorization server | Cần PKI, xoay vòng tự động |
+| Cách | Bí mật gửi đi mỗi request? | Độ mạnh |
+|---|---|---|
+| API key | có, lộ ở log là bị dùng lại | yếu |
+| JWT client credentials | token ngắn hạn | trung bình |
+| mTLS | không, private key ở yên trên máy | mạnh, cần PKI |
 
-## 3. Service mesh làm gì cho mTLS?
+## 3. Service mesh làm gì?
 
-- Sidecar hoặc proxy theo node (Istio, Linkerd) **tự làm mTLS** thay ứng dụng; ứng dụng vẫn gọi HTTP thường.
-- Certificate cấp tự động theo chuẩn **SPIFFE** (`spiffe://cluster/ns/shop/sa/order`), sống vài giờ, tự xoay.
-- Có thể viết policy: "chỉ `order` được gọi `payment`".
+Istio, Linkerd tự bật mTLS giữa các service, cấp certificate sống vài giờ và tự xoay, cho viết luật như "chỉ `order` được gọi `payment`".
 
 ## Câu hỏi nối tiếp
 
-- **mTLS có cho biết user nào đang gọi?** Không, chỉ biết **service** nào. Danh tính user đi kèm bằng JWT từ gateway; thực tế hay dùng **cả hai**.
-- **Không có mesh thì sao?** Spring Boot dùng **SSL bundle** (`spring.ssl.bundle.*`) và `server.ssl.client-auth=need`; certificate do cert-manager hoặc Vault PKI cấp và xoay.
-- **Bẫy:** "Mạng nội bộ đã an toàn, gọi HTTP trần là đủ." Một pod bị chiếm là đọc và giả được mọi lời gọi trong cluster.
-
-::::deep[Lỗi mTLS hay gặp và cách đọc]
-- `PKIX path building failed`: truststore không có CA đã ký certificate bên kia.
-- `bad_certificate` / `certificate_required`: server đòi certificate mà client không gửi (sai keystore, sai alias).
-- Hết hạn hàng loạt cùng lúc: xoay vòng thủ công bị quên; certificate ngắn hạn tự động xoay chính là để tránh việc này.
-- Certificate đúng nhưng bị từ chối: SAN không khớp tên host đang gọi.
-
-`openssl s_client -connect payment:8443 -cert client.pem -key client.key` cho thấy chuỗi certificate và lỗi handshake cụ thể.
-::::
+- **Vì sao không xác thực theo IP?** IP đổi liên tục trong container, và kẻ trong mạng có thể giả mạo.
+- **Certificate hết hạn thì sao?** Gọi lỗi hàng loạt; phải tự động xoay và cảnh báo trước hạn.
+- **Bẫy:** "Mạng nội bộ nên không cần xác thực." Kẻ đã lọt vào mạng sẽ gọi được mọi service.

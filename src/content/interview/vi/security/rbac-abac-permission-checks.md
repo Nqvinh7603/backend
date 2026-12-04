@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RBAC** gán quyền cho role, gán role cho user. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`), để đổi quyền chỉ là đổi dữ liệu. Điều kiện theo ngữ cảnh ("chỉ đơn của chi nhánh mình") thì RBAC không diễn tả được: cần **ABAC** hoặc kiểm ownership.
+**RBAC** gán quyền cho role, gán role cho user. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`), để đổi quyền chỉ là đổi dữ liệu.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`users → roles → permissions`**; khi đăng nhập gom permission thành `GrantedAuthority`, code chỉ hỏi **`hasAuthority`**.
-2. **`hasRole('ADMIN')` tự thêm tiền tố `ROLE_`**; kiểm role trong code thì thêm role mới là phải deploy lại.
-3. Permission để **trong JWT** thì không I/O nhưng **thu hồi chậm**; **tra mỗi request** thì tức thì nhưng cần cache (TTL 1–5 phút).
+1. Dùng `hasAuthority`, không rải `hasRole`.
+2. Điều kiện theo ngữ cảnh cần ABAC.
+3. Permission trong JWT thì thu hồi chậm.
 
 ## 1. Mô hình dữ liệu và cách kiểm?
 
-`users ⟷ user_roles ⟷ roles ⟷ role_permissions ⟷ permissions`. Khi đăng nhập, gom permission của mọi role thành `GrantedAuthority`.
+Giống thẻ nhân viên: thẻ ghi "được hoàn tiền" (permission), không ghi "là quản lý" (role). Thêm vị trí mới chỉ cần in thẻ với đúng quyền.
 
 ```java
+// users → roles → permissions, gom thành GrantedAuthority khi đăng nhập
 @PreAuthorize("hasAuthority('orders:refund')")
-public void refund(Long orderId) { ... }
+public void refund(long orderId) { ... }
 ```
 
-## 2. `hasRole` khác `hasAuthority` thế nào?
+Thêm role `SUPPORT` được hoàn tiền: chỉ thêm dòng vào bảng `role_permissions`, không sửa code.
 
-- **`hasRole('ADMIN')`** tự thêm tiền tố, thực chất kiểm authority `ROLE_ADMIN`.
-- **`hasAuthority('ADMIN')`** kiểm đúng chuỗi `ADMIN`.
+## 2. RBAC không đủ thì sao?
 
-Lỗi kinh điển: lưu role là `ADMIN` rồi dùng `hasRole` → **luôn 403**.
+"Chỉ được duyệt đơn của chi nhánh mình" phụ thuộc thuộc tính của user và bản ghi: dùng **ABAC** (theo thuộc tính) hoặc kiểm chủ sở hữu ngay trong query.
 
-## 3. RBAC không đủ thì sao?
-
-- **Role explosion** (bùng nổ role): `MANAGER_HCM`, `MANAGER_HN_READONLY`… khi cố nhét ngữ cảnh vào role.
-- **ABAC** quyết định theo thuộc tính user (phòng ban), tài nguyên (owner, trạng thái), môi trường (giờ, IP). Trong Spring: `@PreAuthorize("@orderPolicy.canEdit(authentication, #id)")` hoặc `AuthorizationManager` tuỳ biến.
-- **Quy mô lớn**: policy engine (OPA, Cedar) hoặc ReBAC (OpenFGA, kiểu Google Zanzibar).
-
-## 4. Permission để trong JWT hay tra mỗi request?
+## 3. Permission để trong JWT hay tra mỗi request?
 
 | Cách | Ưu | Nhược |
 |---|---|---|
-| Trong JWT | Không I/O | Thu hồi chậm tới khi token hết hạn, token phình |
-| Tra theo user mỗi request | Cập nhật tức thì | Cần cache (Caffeine/Redis, TTL 1–5 phút, xoá khi đổi quyền) |
-
-Thực tế: JWT chỉ chứa scope thô/role; **quyền chi tiết tra từ cache** ở service sở hữu dữ liệu. Tránh tra DB theo cặp (method, path) mỗi request mà không cache.
+| Trong JWT | không gọi DB | thu hồi phải chờ token hết hạn |
+| Tra mỗi request | đổi là có hiệu lực ngay | cần cache 1–5 phút |
 
 ## Câu hỏi nối tiếp
 
-- **Đổi quyền thì user đang đăng nhập bị ảnh hưởng ngay không?** Tuỳ nơi lưu quyền; nêu đánh đổi độ trễ thu hồi.
-- **RBAC thay được kiểm ownership không?** Không; tách function-level (permission) khỏi object-level (ownership).
-- **Mặc định nên là gì?** Deny-by-default: `anyRequest().authenticated()` hoặc `denyAll()` ở cuối cấu hình.
-- **Bẫy:** "`if (user.isAdmin())` rải trong code là phân quyền." Khó audit, khó đổi, dễ sót.
+- **`hasRole` khác `hasAuthority` gì?** `hasRole('ADMIN')` tự thêm tiền tố, kiểm `ROLE_ADMIN`.
+- **Kiểm quyền ở controller hay service?** Service, để mọi đường gọi đều bị kiểm.
+- **Bẫy:** "Kiểm role trong code là đủ linh hoạt." Mỗi lần đổi chính sách lại phải sửa code và deploy.

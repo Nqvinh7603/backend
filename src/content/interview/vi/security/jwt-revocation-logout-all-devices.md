@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JWT **tự chứa** nên không "xoá" được, chỉ vô hiệu bằng **một trạng thái resource server kiểm**. Nền tảng là **access token ngắn** (5–10 phút) + **refresh token lưu server-side**; "đăng xuất mọi thiết bị" = revoke mọi refresh token + **tăng `token_version`**.
+JWT **tự chứa** nên không "xoá" được, chỉ vô hiệu bằng **một trạng thái server kiểm**. Nền tảng: **access token ngắn** (5–10 phút) và **refresh token lưu ở server**.
 
 ```mermaid
 flowchart TD
@@ -33,37 +33,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Access token ngắn + refresh token thu hồi được** là nền; xoá token ở client **không phải logout**.
-2. Một phiên: **denylist theo `jti`** trong Redis, TTL bằng thời gian sống còn lại; mọi thiết bị: **`token_version`** hoặc `sessions_valid_after`.
-3. Đánh đổi **độ trễ thu hồi** với **chi phí mỗi request**; chọn theo mức rủi ro của endpoint.
+1. Xoá token ở client không phải đăng xuất.
+2. Một phiên: denylist theo `jti`.
+3. Mọi thiết bị: tăng `token_version`.
 
-## 1. Các lựa chọn so với nhau thế nào?
+## 1. "Đăng xuất mọi thiết bị" làm thế nào?
 
-| Cách | Chi phí mỗi request | Độ trễ thu hồi | Ghi chú |
-|---|---|---|---|
-| Chỉ dựa vào `exp` ngắn | 0 | ≤ TTL token | Đơn giản nhất |
-| Denylist `jti` | 1 lần Redis `EXISTS` | Tức thì | Đăng xuất một phiên |
-| `token_version` theo user | 1 lần đọc cache | Tức thì | Đăng xuất mọi thiết bị |
-| Opaque token + introspection | Gọi IdP (cache được) | Tức thì | Trạng thái hoàn toàn ở IdP |
+Giống đổi khoá nhà: chìa cũ ai đang giữ cũng hết mở được, không cần đi thu từng chìa.
 
-## 2. "Đăng xuất mọi thiết bị" làm thế nào?
+- Thu hồi mọi refresh token của user.
+- Tăng `token_version` của user; access token mang version cũ bị từ chối ngay.
 
-1. **Một transaction**: `UPDATE refresh_token SET revoked_at = now() WHERE user_id = ?` và `UPDATE users SET token_version = token_version + 1`.
-2. Ghi `user:{id}:ver` vào Redis; access token mang claim `ver`.
-3. Resource server (một `OAuth2TokenValidator` tuỳ biến) so `ver` trong token với Redis; nhỏ hơn → **401**.
-4. Phát event (Kafka) để service khác xoá cache phiên, đóng WebSocket đang mở.
+```java
+if (jwt.getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
+```
 
-Có thể dùng `iat < sessions_valid_after` thay version, không cần thêm claim.
+## 2. Các lựa chọn so với nhau thế nào?
+
+| Cách | Thu hồi | Chi phí mỗi request |
+|---|---|---|
+| Chỉ chờ hết hạn | chậm tới 10 phút | không |
+| Denylist `jti` trong Redis | tức thì, một token | một lần tra Redis |
+| `token_version` | tức thì, mọi token | tra version (có thể cache) |
 
 ## 3. Đánh đổi là gì?
 
-- Kiểm Redis mỗi request nghĩa là JWT **không còn stateless**.
-- Redis lỗi: **fail-closed** (an toàn, hại availability) hay **fail-open** (chấp nhận rủi ro trong ≤ TTL).
-- Nhiều service: chỉ kiểm ở gateway, hoặc chỉ ở endpoint nhạy cảm (thanh toán, đổi mật khẩu).
+Thu hồi càng nhanh thì mỗi request càng phải tra cứu thêm. Endpoint nhạy cảm (chuyển tiền, đổi mật khẩu) đáng tra; endpoint đọc thường có thể chấp nhận chờ hết hạn.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi mật khẩu thì làm gì?** Chạy cùng luồng đăng xuất mọi thiết bị, có thể trừ phiên hiện tại.
-- **Denylist có phình mãi không?** Không, chỉ cần giữ tới `exp` của token.
-- **Chọn cách nào?** Theo mức rủi ro của endpoint: độ trễ thu hồi chấp nhận được bao nhiêu, chi phí mỗi request bao nhiêu.
-- **Bẫy:** "Xoá token ở client là logout." Token bị đánh cắp vẫn dùng được tới khi hết hạn.
+- **TTL của denylist bao lâu?** Bằng thời gian sống còn lại của token, hết hạn thì tự xoá.
+- **Đổi mật khẩu có nên đăng xuất mọi thiết bị?** Nên, tăng `token_version`.
+- **Bẫy:** "Xoá token trong `localStorage` là đăng xuất." Token bị đánh cắp vẫn dùng được tới khi hết hạn.

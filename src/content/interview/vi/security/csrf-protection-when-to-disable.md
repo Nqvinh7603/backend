@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CSRF** chỉ có khi **trình duyệt tự gửi credential** (cookie, Basic auth, client certificate). API dùng **`Authorization: Bearer`** do JS tự gắn thì **tắt CSRF được**; dùng **session cookie** thì **giữ CSRF bật**.
+**CSRF** chỉ xảy ra khi **trình duyệt tự gửi thông tin đăng nhập**, như cookie. API dùng **`Authorization: Bearer`** do JS tự gắn thì **tắt CSRF được**; dùng **session cookie** thì **giữ bật**.
 
 ```mermaid
 flowchart TD
@@ -32,35 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Trang tấn công khiến trình duyệt gửi request **kèm cookie**, nhưng **không đọc được CSRF token** nhờ Same-Origin Policy; nên **GET phải an toàn**.
-2. "REST thì tắt CSRF" là sai nếu xác thực bằng **cookie**; SPA dùng double-submit (**`csrf.spa()`** ở Spring Security 7).
-3. **CORS không chống CSRF**, và **XSS phá mọi lớp** chống CSRF.
+1. "REST thì tắt CSRF" là sai nếu dùng cookie.
+2. CORS không chống CSRF.
+3. GET không được đổi dữ liệu.
 
-## 1. Spring Security chống CSRF thế nào?
+## 1. CSRF xảy ra thế nào?
 
-`CsrfFilter` sinh token, bắt mọi request không an toàn (POST/PUT/PATCH/DELETE) gửi lại token qua header hoặc form field. Trang tấn công **không đọc được token** nhờ Same-Origin Policy. Đó cũng là lý do **GET phải an toàn** (không đổi dữ liệu): GET không bị kiểm CSRF.
+Giống ai đó lừa bạn ký vào tờ giấy khi bạn đang cầm con dấu công ty: con dấu (cookie) tự đi theo bạn, kẻ gian chỉ cần bạn bấm vào link.
 
-## 2. SPA dùng cookie session cấu hình sao?
+- Trang độc hại tạo form gửi tới `bank.com/transfer`.
+- Trình duyệt tự kèm cookie của `bank.com`.
+- Server tưởng chính bạn gửi.
+
+## 2. Spring Security chống thế nào?
+
+Mỗi request đổi dữ liệu phải kèm **CSRF token** mà trang độc hại không đọc được (nhờ Same-Origin Policy).
 
 ```java
-http.csrf(csrf -> csrf
-    .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-    .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()));
+http.csrf(c -> c.spa());   // SPA dùng session cookie (Spring Security 7)
+http.csrf(c -> c.disable());   // chỉ khi xác thực bằng Bearer token
 ```
 
-JS đọc cookie `XSRF-TOKEN` và gửi header `X-XSRF-TOKEN` (double-submit). Từ **Spring Security 7** (Spring Boot 4) có sẵn **`csrf.spa()`** gói cấu hình này; bản 6 phải tự ráp. Thêm lớp thứ hai: cookie `SameSite=Lax` và kiểm header `Origin`.
+## 3. Vì sao CORS không chống CSRF?
 
-## 3. Review PR: tắt CSRF + CORS `*` + `th:utext`?
-
-- **Tắt CSRF** trong app dùng form login/session: mở cửa CSRF. Chỉ chấp nhận nếu chỉ còn Bearer token.
-- **CORS `*`**: không đi cùng `allowCredentials(true)` (trình duyệt chặn); người ta hay "sửa" bằng phản chiếu mọi `Origin` + credentials, còn tệ hơn. Dùng whitelist origin.
-- **`th:utext`** render HTML không escape: **stored XSS**, mà XSS thì vô hiệu mọi biện pháp chống CSRF. Dùng `th:text` hoặc sanitize.
-
-Kết luận: request changes, mỗi điểm kèm lý do và cách sửa.
+CORS chỉ chặn trang khác **đọc** phản hồi; request kèm cookie vẫn tới server và vẫn được xử lý.
 
 ## Câu hỏi nối tiếp
 
-- **CORS có chống CSRF không?** Không; CORS chỉ quyết định JS có đọc được response, form POST đơn giản vẫn được gửi.
-- **Giải thích CSRF ngắn gọn?** "Ambient credentials": trình duyệt tự gắn, thay vì nhớ máy móc "REST thì tắt CSRF".
-- **Login/logout có cần chống CSRF?** Có: login CSRF ép nạn nhân đăng nhập vào tài khoản kẻ tấn công.
-- **Bẫy:** "API REST thì luôn tắt CSRF." Sai nếu xác thực bằng cookie.
+- **`SameSite=Lax` có đủ không?** Giảm nhiều rủi ro nhưng không thay CSRF token hoàn toàn.
+- **XSS ảnh hưởng gì?** XSS đọc được token, phá mọi lớp chống CSRF.
+- **Bẫy:** "API REST thì không cần CSRF." Phụ thuộc vào cách gửi credential, không phải kiểu API.

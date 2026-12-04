@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-SSO đúng là **IdP trung tâm** (Keycloak, Entra ID, Okta) với **OIDC authorization code + PKCE**, mỗi app giữ **phiên host-only riêng**, không dùng cookie domain cha. **Đăng xuất** phải đụng cả phiên app, phiên IdP và token; **không gộp tài khoản chỉ theo email**.
+SSO đúng là **IdP trung tâm** (Keycloak, Okta) với **OIDC + PKCE**, mỗi app **phiên riêng**. **Đăng xuất** xoá cả phiên app lẫn phiên IdP; **không gộp tài khoản theo email**.
 
 ```mermaid
 flowchart TD
@@ -32,36 +32,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Cookie `Domain` cha** làm biên tin cậy quá rộng: subdomain bị takeover đọc và ghi đè được token (cookie tossing).
-2. Không huỷ **phiên IdP** thì user được đăng nhập lại ngay; front-channel (iframe) dễ hỏng vì trình duyệt chặn cookie bên thứ ba.
-3. Định danh là **`(iss, sub)`**, không phải email; gộp theo email là đường **chiếm tài khoản**, chỉ liên kết chủ động khi user đã đăng nhập.
+1. Không dùng cookie domain cha.
+2. Định danh là `(iss, sub)`, không phải email.
+3. Liên kết tài khoản do user chủ động.
 
 ## 1. SSO bằng cookie domain cha có gì sai?
 
-`Domain=example.com` gửi cookie tới mọi subdomain nên "chạy được", nhưng:
+Giống dùng một chìa khoá mở mọi phòng trong toà nhà: một phòng bị chiếm (subdomain bị takeover) là kẻ gian đọc và ghi đè được cookie của mọi app.
 
-- **Biên tin cậy quá rộng**: subdomain nào (kể cả bị takeover, hay app marketing kém an toàn) cũng đọc được và ghi đè token (cookie tossing).
-- **Không sang được domain khác**, không hỗ trợ đối tác.
-- **Các app dính nhau** qua DB phiên chung; logout, MFA, khoá tài khoản phải tự làm.
+## 2. Đăng xuất gồm mấy lớp?
 
-## 2. Đăng xuất trong SSO gồm mấy lớp?
+| Lớp | Phải làm gì |
+|---|---|
+| Phiên app | xoá session của app |
+| Phiên IdP | gọi endpoint logout của IdP, không thì đăng nhập lại ngay |
+| Token | thu hồi refresh token |
 
-1. **Phiên app**: huỷ session, xoá cookie.
-2. **Phiên IdP**: không huỷ thì user được đăng nhập lại ngay lần redirect sau. Dùng **RP-initiated logout** (`end_session_endpoint` + `id_token_hint`).
-3. **App khác và token**: **OIDC Back-Channel Logout**, IdP gửi `logout_token` tới từng app; access token ngắn hạn, revoke refresh token. Front-channel (iframe) dễ hỏng vì trình duyệt chặn cookie bên thứ ba.
+Back-channel logout (IdP gọi server-to-server) đáng tin hơn front-channel bằng iframe, vì trình duyệt hay chặn cookie bên thứ ba.
 
-Spring Security hỗ trợ `OidcClientInitiatedLogoutSuccessHandler` và `oidcLogout().backChannel()`.
+## 3. Google và GitHub cùng email: có gộp không?
 
-## 3. Đăng nhập Google rồi GitHub cùng email: có gộp không?
-
-**Không gộp tự động.** Định danh là cặp **`(iss, sub)`**; email chỉ là thuộc tính, có thể đổi, có thể chưa xác minh. Gộp theo email → kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và **chiếm tài khoản**.
-
-- Chỉ cân nhắc khi `email_verified = true` và provider đáng tin cho domain đó (GitHub không trả `email_verified` trong userinfo; phải gọi API email).
-- **An toàn nhất**: liên kết chủ động khi user đã đăng nhập, hoặc xác nhận bằng phương thức cũ; audit và cho gỡ liên kết.
+Không gộp tự động. Gộp theo email mở đường chiếm tài khoản qua một IdP kém tin cậy. User phải đăng nhập tài khoản cũ trước, rồi chủ động bấm liên kết.
 
 ## Câu hỏi nối tiếp
 
-- **SSO khác OAuth2 thế nào?** SSO là trải nghiệm; OIDC/SAML là giao thức hiện thực nó.
-- **Một user nhiều identity lưu sao?** Bảng `user_identities(user_id, issuer, subject)` tách khỏi `users`.
-- **Khách enterprise dùng SAML?** Vẫn phổ biến; IdP thường làm cầu nối SAML ↔ OIDC.
-- **Bẫy:** "Logout ở app là xong." Phiên IdP còn sống thì user vào lại không cần mật khẩu.
+- **Mỗi app một cookie thế nào?** Cookie host-only cho từng app, đăng nhập lại qua IdP rất nhanh nhờ phiên IdP.
+- **`email_verified` có đủ để gộp không?** Không; mỗi IdP kiểm email khác nhau.
+- **Bẫy:** "Cùng email thì chắc chắn cùng người." Định danh thật là `(iss, sub)` của từng IdP.

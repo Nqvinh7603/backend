@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A request goes through **`DelegatingFilterProxy` → `FilterChainProxy` → the matching `SecurityFilterChain`** and runs every security filter **before reaching `DispatcherServlet`**. Token errors happen in a filter, so **`@RestControllerAdvice` never sees them**; handle them with **`AuthenticationEntryPoint`** and **`AccessDeniedHandler`**.
+A request passes **the security filter chain before reaching `DispatcherServlet`**. Token errors happen in a filter, so **`@RestControllerAdvice` never sees them**; respond with **`AuthenticationEntryPoint`** and **`AccessDeniedHandler`**.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. Errors in a filter **never reach Spring MVC**: 401 via `AuthenticationEntryPoint`, 403 via `AccessDeniedHandler`.
-2. `@ExceptionHandler(Exception.class)` swallows the **`AccessDeniedException`** from `@PreAuthorize` and returns **500**: catch specific types or rethrow.
-3. Prefer **`oauth2ResourceServer().jwt()`** over a hand-written JWT filter; a filter marked **`@Component`** gets registered **twice**.
+1. 401 via the entry point, 403 via the access-denied handler.
+2. A catch-all `Exception` handler turns 403 into 500.
+3. Prefer `oauth2ResourceServer` over a hand-written filter.
 
-## 1. What does an API chain look like?
+## 1. What does a request pass through?
+
+Like an airport: security screening (filters) comes before check-in (controller). If you're stopped at security, check-in never knows.
+
+- `DelegatingFilterProxy` → `FilterChainProxy` → the `SecurityFilterChain` matching the URL.
+- Only after the filters does it reach `DispatcherServlet` and the controller.
 
 ```java
-@Bean
-SecurityFilterChain api(HttpSecurity http) throws Exception {
-    return http.securityMatcher("/api/**")
-        .csrf(c -> c.disable())
-        .sessionManagement(s -> s.sessionCreationPolicy(STATELESS))
-        .authorizeHttpRequests(a -> a.requestMatchers("/api/public/**").permitAll()
-                                     .anyRequest().authenticated())
-        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
-                                    .authenticationEntryPoint(problemEntryPoint))   // 401
-        .exceptionHandling(e -> e.accessDeniedHandler(problemDeniedHandler))        // 403
-        .build();
-}
+http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
+    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(denied));
 ```
 
-## 2. Why do users without permission get a 500?
+## 2. Why do users lacking permission get a 500?
 
-`@PreAuthorize` throws `AccessDeniedException` **inside the controller/service**, already inside Spring MVC. A catch-all `@ExceptionHandler(Exception.class)` grabs it and returns 500, instead of letting it rise to `ExceptionTranslationFilter` as a 403. **Fix**: catch specific types, or rethrow `AccessDeniedException`/`AuthenticationException`.
+`@PreAuthorize` throws `AccessDeniedException` inside the controller; an `@ExceptionHandler(Exception.class)` catches it and returns 500. Catch specific exceptions, or rethrow `AccessDeniedException`.
 
-## 3. Reviewing a hand-written `JwtAuthenticationFilter`?
+## 3. Where do hand-written JWT filters go wrong?
 
-The filter `extends OncePerRequestFilter`, is a `@Component`, loads the user from the DB on every request and uses `@Lazy` to break a dependency cycle:
-
-- **`@Component` registers it twice**: once in the servlet container (running even for `permitAll`) and once in the security chain. Drop `@Component` or use `FilterRegistrationBean.setEnabled(false)`.
-- **`@Lazy` hides a design problem**: move `JwtDecoder`/`PasswordEncoder` into their own config.
-- **A DB query per request** throws away JWT's benefit: build the `Authentication` from claims or a cache.
-- **Best**: use the built-in `oauth2ResourceServer().jwt()`, which already checks signature, `exp`, `nbf` and handles errors per RFC 6750.
+- Annotated `@Component`, the filter is registered twice: once in the security chain, once as a servlet filter.
+- Forgetting to check `exp`, `aud`, or swallowing exceptions and letting the request through.
 
 ## Follow-up questions
 
-- **Several `SecurityFilterChain`s?** `securityMatcher` + `@Order`; the first matching chain wins.
-- **Debugging which filter rejected a request?** `logging.level.org.springframework.security=TRACE`.
-- **Losing the user under `@Async` or virtual threads?** `SecurityContextHolder` uses a ThreadLocal; propagate the context.
-- **Trap:** "`permitAll()` means authentication filters don't run." They still run; a bad token can still get a 401.
+- **Separate chains for API and web?** Declare several `SecurityFilterChain`s with `securityMatcher` and `@Order`.
+- **Seeing which filters run?** Turn on DEBUG logging for `org.springframework.security`.
+- **Trap:** "`@RestControllerAdvice` catches JWT errors." The error happens in a filter, before Spring MVC.

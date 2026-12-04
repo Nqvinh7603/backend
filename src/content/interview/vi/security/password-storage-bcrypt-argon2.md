@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **hàm băm mật khẩu chậm** có **salt** và **tham số chi phí**: **Argon2id** mặc định, **bcrypt** vẫn ổn, **PBKDF2** khi cần FIPS. **SHA-256/MD5** quá nhanh (GPU thử hàng tỉ lần mỗi giây), còn **mã hoá** là sai mô hình vì không bao giờ cần đọc lại mật khẩu.
+Dùng **hàm băm mật khẩu chậm** có **salt**: **Argon2id** mặc định, **bcrypt** vẫn ổn. **SHA-256** quá nhanh; **mã hoá** cũng sai vì không bao giờ cần đọc lại mật khẩu.
 
 ```mermaid
 flowchart TD
@@ -33,46 +33,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Thuật toán **chậm và memory-hard**: Argon2id (OWASP gợi ý m=19 MiB, t=2, p=1); bcrypt cost 10–12, **giới hạn 72 byte**.
-2. **Salt riêng mỗi mật khẩu** (chống rainbow table); **pepper** để ngoài DB.
-3. **`DelegatingPasswordEncoder`** ghi tiền tố `{id}` để đổi thuật toán dần khi user đăng nhập lại.
+1. Mỗi mật khẩu một salt riêng.
+2. Hàm chậm làm việc đoán thử đắt.
+3. `DelegatingPasswordEncoder` để đổi thuật toán dần.
 
-## 1. Salt và pepper là gì?
+## 1. Vì sao phải chậm?
 
-- **Salt**: giá trị ngẫu nhiên riêng cho từng mật khẩu, **không cần bí mật**, lưu cạnh hash (bcrypt/Argon2 nhúng sẵn vào chuỗi kết quả). Cùng mật khẩu ra hash khác nhau → rainbow table vô dụng, phải brute force từng user.
-- **Pepper**: secret chung, **không lưu trong DB** (để ở KMS/vault), thêm một lớp nếu chỉ lộ DB.
+Giống khoá số: khoá mở trong 1 giây thì trộm thử được cả triệu mã; khoá mở mất vài giây mỗi lần thì đoán thử gần như vô vọng. GPU tính SHA-256 hàng tỉ lần mỗi giây, Argon2id thì chậm và tốn RAM.
 
-## 2. Chọn thuật toán nào?
+## 2. Salt và pepper là gì?
 
-| Thuật toán | Ghi chú |
-|---|---|
-| Argon2id | Memory-hard (tốn RAM), chống GPU/ASIC; OWASP gợi ý m=19 MiB, t=2, p=1 |
-| bcrypt | Cost 10–12, chưa lỗi thời; giới hạn 72 byte input |
-| scrypt | Memory-hard, ít phổ biến trong Java |
-| PBKDF2-HMAC-SHA256 | Cần ≥ 600.000 vòng; dùng khi bắt buộc FIPS |
-
-Chỉnh cost sao cho một lần verify mất khoảng **100–500 ms** trên phần cứng production.
+| | Là gì | Chống |
+|---|---|---|
+| Salt | chuỗi ngẫu nhiên riêng mỗi user, lưu cạnh hash | bảng tra sẵn (rainbow table), hai user cùng mật khẩu ra cùng hash |
+| Pepper | bí mật chung, để ngoài DB | lộ DB mà không lộ pepper thì khó đoán |
 
 ## 3. Viết trong Spring Security thế nào?
 
 ```java
 PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
-String hash = encoder.encode(raw);          // "{bcrypt}$2a$10$..."
-boolean ok = encoder.matches(raw, hash);
-if (ok && encoder.upgradeEncoding(hash)) { /* rehash bằng thuật toán mới */ }
+String stored = encoder.encode(raw);       // "{bcrypt}$2a$10$..."
+encoder.matches(raw, stored);              // tiền tố {id} cho biết thuật toán
 ```
-
-`DelegatingPasswordEncoder` lưu prefix `{id}` nên **đổi thuật toán mà không phá dữ liệu cũ**.
-
-## 4. Hệ đang lưu MD5 không salt thì nâng cấp sao?
-
-1. **Bọc ngay** hash cũ cho toàn bảng: `argon2(md5(password))`, đánh dấu loại hash. Không đợi user đăng nhập.
-2. User đăng nhập thành công: rehash thẳng sang `argon2(password)`.
-3. Cân nhắc ép reset mật khẩu cho tài khoản không hoạt động.
 
 ## Câu hỏi nối tiếp
 
-- **Salt có cần bí mật?** Không; chỉ cần duy nhất và ngẫu nhiên.
-- **Hash chậm có rủi ro gì?** Login tốn CPU, nên rate limit endpoint login để không thành vector DoS.
-- **Còn gì ngoài hash?** So sánh constant-time (encoder đã lo), MFA, kiểm mật khẩu đã lộ để chống credential stuffing.
-- **Bẫy:** "SHA-256 + salt là đủ." Salt chặn rainbow table nhưng không làm brute force chậm đi.
+- **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, băm lại bằng Argon2id và lưu đè.
+- **bcrypt có giới hạn gì?** Chỉ dùng 72 byte đầu của mật khẩu.
+- **Bẫy:** "SHA-256 có salt là đủ." Salt không làm việc đoán chậm đi; cần hàm chậm.

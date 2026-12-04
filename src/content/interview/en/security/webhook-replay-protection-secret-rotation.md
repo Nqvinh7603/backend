@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**A signature alone doesn't stop replay**: a captured valid request stays valid. **Sign the timestamp and a nonce too**, reject requests outside the window (say 5 minutes) or with a seen nonce, plus **idempotency by event ID**; rotate secrets with a **`kid`** and a period that **accepts both old and new keys**.
+**A signature alone doesn't stop replays**: a captured valid request stays valid. **Sign the timestamp and a nonce too**, add **idempotency by event ID**, and rotate secrets with a **`kid`**.
 
 ```mermaid
 flowchart TD
@@ -33,41 +33,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. The signature covers **integrity**, timestamp + nonce cover **freshness**, idempotency (`processed_events`) covers **business effect**; senders retry, so idempotency is always required.
-2. **Verify the signature first, then record the nonce**, with nonce TTL ≥ the timestamp window.
-3. Key rotation: load **both `k1` and `k2`**, the signer switches to `kid=k2`, wait until `k1`-signed data expires, then remove it; **one secret per partner**.
+1. Reject requests older than 5 minutes.
+2. Verify the signature before recording the nonce.
+3. One secret per partner.
 
 ## 1. How do you check an incoming request?
 
-```java
-long ts = Long.parseLong(req.getHeader("X-Timestamp"));
-if (Math.abs(now - ts) > 300) throw unauthorized();
-String payload = ts + "." + nonce + "." + rawBody;
-if (!verifyHmac(keys.get(kid), payload, signature)) throw unauthorized();
-// record the nonce only AFTER the signature checks out, atomically
-Boolean fresh = redis.opsForValue().setIfAbsent("nonce:" + kid + ":" + nonce, "1", Duration.ofMinutes(10));
-if (!Boolean.TRUE.equals(fresh)) throw conflict();
-```
+Like a dated cheque: the signature proves it's genuine, but you check the date so nobody cashes an old cheque again.
 
-- **Verify the signature before storing the nonce**, or attackers can flood Redis with junk nonces.
-- **Nonce TTL ≥ the timestamp window**, so memory stays bounded.
-- **Business layer**: a `processed_events(event_id UNIQUE)` table; reprocessing the same event is a no-op. Webhook senders retry, so idempotency is mandatory even without attackers.
+- Verify the signature over `timestamp + "." + rawBody`.
+- Timestamp off by more than 5 minutes: reject.
+- Nonce already seen in Redis (TTL ≥ the window): reject.
+- Event ID already in `processed_events`: return 200, don't redo it.
 
-## 2. How do you rotate a secret with zero downtime?
+## 2. How do you rotate the secret with no downtime?
 
-1. Create key `k2` in the secret manager/KMS; the verifier loads **both `k1` and `k2`** (dynamic reload, no deploy).
-2. The signer switches to `k2` and sends `kid=k2` in a header (or sends two signatures in parallel, as Stripe does).
-3. Wait out the lifetime of data signed with `k1` (webhook retries, live tokens), then remove `k1`.
+- Load both the old key `k1` and the new key `k2`, chosen by the `kid` header.
+- The sender switches to signing with `k2`.
+- Wait until no `k1`-signed requests remain, then remove the old key.
 
-**If a secret leaks**: rotate now, investigate later, and shorten the overlap period.
+## 3. Why is idempotency still required?
 
-## 3. What about data-encryption keys?
-
-With envelope encryption, rotating the KEK **only re-encrypts the DEKs**. Old ciphertexts carry a `keyId` and still decrypt; re-encrypt them gradually with a background job.
+The sender retries when it doesn't get a 200 in time; the same event can legitimately arrive several times, so processing must be safe to repeat with the same result.
 
 ## Follow-up questions
 
-- **Clock skew between the two sides?** Use NTP, a window of a few minutes, and return a clear error so the partner knows.
-- **Why one secret per partner?** A leak at one partner doesn't affect others, and each can be revoked separately.
-- **Log rejected nonces?** Yes, and alert on spikes: a sign of replay or a partner-side bug.
-- **Trap:** "A timestamp alone is enough." Within a 5-minute window a request can still be replayed many times.
+- **Does an RSA signature stop replays?** No, every kind of signature only stops tampering.
+- **Rotating a data-encryption key?** Store a `keyId` with the data and re-encrypt gradually in the background.
+- **Trap:** "Signed with HMAC, so nobody can replay it." A captured request still carries a valid signature.

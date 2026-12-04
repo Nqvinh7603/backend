@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Request đi qua **`DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain`** khớp URL, chạy hết filter bảo mật **trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter nên **`@RestControllerAdvice` không thấy**; xử lý bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**.
+Request đi qua **chuỗi filter bảo mật trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter nên **`@RestControllerAdvice` không thấy**; trả lỗi bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Lỗi trong filter **không tới Spring MVC**: 401 qua `AuthenticationEntryPoint`, 403 qua `AccessDeniedHandler`.
-2. `@ExceptionHandler(Exception.class)` nuốt **`AccessDeniedException`** từ `@PreAuthorize` thành **500**: bắt cụ thể hoặc rethrow.
-3. Ưu tiên **`oauth2ResourceServer().jwt()`** thay filter JWT tự viết; filter có **`@Component`** bị đăng ký **hai lần**.
+1. 401 qua entry point, 403 qua access denied handler.
+2. Bắt `Exception` chung biến 403 thành 500.
+3. Ưu tiên `oauth2ResourceServer`, không tự viết filter.
 
-## 1. Một chain cho API trông thế nào?
+## 1. Request đi qua những gì?
+
+Giống vào sân bay: qua cổng an ninh (filter) trước, rồi mới tới quầy làm thủ tục (controller). Bị giữ ở an ninh thì quầy thủ tục không bao giờ biết.
+
+- `DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain` khớp URL.
+- Hết chuỗi filter mới tới `DispatcherServlet` và controller.
 
 ```java
-@Bean
-SecurityFilterChain api(HttpSecurity http) throws Exception {
-    return http.securityMatcher("/api/**")
-        .csrf(c -> c.disable())
-        .sessionManagement(s -> s.sessionCreationPolicy(STATELESS))
-        .authorizeHttpRequests(a -> a.requestMatchers("/api/public/**").permitAll()
-                                     .anyRequest().authenticated())
-        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
-                                    .authenticationEntryPoint(problemEntryPoint))   // 401
-        .exceptionHandling(e -> e.accessDeniedHandler(problemDeniedHandler))        // 403
-        .build();
-}
+http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
+    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(denied));
 ```
 
 ## 2. Vì sao người thiếu quyền lại nhận 500?
 
-`@PreAuthorize` ném `AccessDeniedException` **bên trong controller/service**, tức đã vào Spring MVC. Handler `@ExceptionHandler(Exception.class)` tóm luôn và trả 500, thay vì để exception bay lên `ExceptionTranslationFilter` thành 403. **Sửa**: bắt cụ thể, hoặc rethrow `AccessDeniedException`/`AuthenticationException`.
+`@PreAuthorize` ném `AccessDeniedException` bên trong controller; `@ExceptionHandler(Exception.class)` bắt chung và trả 500. Bắt exception cụ thể, hoặc ném lại `AccessDeniedException`.
 
-## 3. Review một `JwtAuthenticationFilter` tự viết?
+## 3. Filter JWT tự viết hay sai chỗ nào?
 
-Filter `extends OncePerRequestFilter`, có `@Component`, nạp user từ DB mỗi request, dùng `@Lazy` gỡ vòng phụ thuộc:
-
-- **`@Component` đăng ký filter hai lần**: một trong servlet container (chạy cả cho `permitAll`), một trong security chain. Bỏ `@Component` hoặc `FilterRegistrationBean.setEnabled(false)`.
-- **`@Lazy` che vấn đề thiết kế**: tách `JwtDecoder`/`PasswordEncoder` ra config riêng.
-- **Query DB mỗi request** mất lợi ích của JWT: dựng `Authentication` từ claim hoặc cache.
-- **Tốt nhất**: dùng `oauth2ResourceServer().jwt()` có sẵn: đã kiểm chữ ký, `exp`, `nbf`, xử lý lỗi chuẩn RFC 6750.
+- Gắn `@Component` thì filter bị đăng ký hai lần: một lần trong chuỗi bảo mật, một lần ở servlet.
+- Quên kiểm `exp`, `aud` hoặc nuốt exception rồi cho qua.
 
 ## Câu hỏi nối tiếp
 
-- **Nhiều `SecurityFilterChain`?** `securityMatcher` + `@Order`; chain đầu tiên khớp thắng.
-- **Debug filter nào từ chối?** `logging.level.org.springframework.security=TRACE`.
-- **`@Async` hay virtual thread mất user?** `SecurityContextHolder` dùng ThreadLocal; phải propagate context.
-- **Bẫy:** "`permitAll()` nghĩa là filter xác thực không chạy." Vẫn chạy; token sai vẫn có thể bị 401.
+- **Nhiều chain cho API và web?** Khai báo nhiều `SecurityFilterChain` với `securityMatcher` và `@Order`.
+- **Xem filter nào đang chạy?** Bật log `org.springframework.security` mức DEBUG.
+- **Bẫy:** "`@RestControllerAdvice` bắt được lỗi JWT." Lỗi xảy ra trong filter, trước Spring MVC.

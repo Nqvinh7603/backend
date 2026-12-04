@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Encoding** only changes format, **hashing** is one-way, **encryption** needs a key to **read** (secrecy), **signing** needs a key to **create** (tamper-proof, proves origin). A normal JWT is only signed, so **anyone can read the payload**.
+**Encoding** just changes format, **hashing** is one-way, **encryption** needs a key to **read**, **signing** needs a key to **create** a tamper-proof signature. JWTs are usually only signed, so **anyone can read the payload**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,27 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Encoding** decodes for anyone and protects nothing; a **plain hash** has no key, so it **proves no origin** (modify, then recompute the hash).
-2. **Encryption** protects secrecy (AEAD adds integrity); **signing** (HMAC, RSA/ECDSA) protects integrity + origin.
-3. A JWT (**JWS**) is only signed + **Base64URL**: never put sensitive data in the payload.
+1. Base64 is not security.
+2. A plain hash doesn't prove origin.
+3. Keep sensitive data out of JWTs.
 
 ## 1. How do the four differ?
 
-| Technique | Reversible? | Needs a key? | Protects |
-|---|---|---|---|
-| Encoding | Yes, no key | No | Nothing |
-| Hashing (SHA-256) | No | No | Integrity (if the hash is protected) |
-| Encryption (AES-GCM, RSA-OAEP) | Yes, with a key | Yes | Confidentiality (+ integrity with AEAD) |
-| Signing (HMAC, ECDSA) | Not applicable | Yes | Integrity + origin |
+Like sending a letter: encoding is writing it in another alphabet (anyone can translate), hashing is the letter's fingerprint, encryption is locking it in a box, signing is a wax seal proving it's genuine.
+
+| Technique | Needs a key? | Protects |
+|---|---|---|
+| Encoding (Base64) | no | nothing |
+| Hashing (SHA-256) | no | detects accidental change |
+| Encryption (AES) | yes, to read | secrecy |
+| Signing (HMAC, RSA) | yes, to create | tampering, proof of origin |
 
 ## 2. Is a JWT payload secret?
 
-A JWT is `header.payload.signature`, each part Base64URL. The signature guarantees **no claim can be changed undetected**, but it **doesn't hide the content**: paste it into jwt.io and it's readable.
-
-```text
-eyJzdWIiOiJ1XzQyIn0  →  {"sub":"u_42"}   // just Base64URL
-```
-
-- Don't put emails, phone numbers, national ids or balances in the payload; use a hard-to-guess internal id as `sub`.
-- Tokens end up in logs, history and proxies: treat the payload as **public data**.
-- To hide content: **JWE**, or opaque tokens + introspection.
-
-## 3. Is symmetric or asymmetric crypto safer?
-
-Neither is inherently "safer": AES-256 and RSA-3072/ECDSA P-256 are both strong enough. The difference is **key distribution**:
-
-- **Symmetric**: fast, but both sides must share the secret.
-- **Asymmetric**: the public key can be published.
-- **TLS** combines them: asymmetric key exchange, symmetric data encryption.
+No. A signed JWT (JWS) only Base64URL-encodes the payload; anyone holding the token can decode and read the ID number or email. The signature prevents changes, it doesn't hide anything.
 
 ## Follow-up questions
 
-- **Is a hash "one-way encryption"?** Better not to call it that; a hash has no key and can't be decrypted.
-- **Does a plain hash prove origin?** No: an attacker modifies the data and recomputes the hash; you need HMAC or a signature.
-- **The biggest real-world risk?** Key management (KMS, rotation), not algorithm strength.
-- **Trap:** "JWTs are encrypted, so they can hold sensitive data." Base64 isn't encryption.
+- **Symmetric or asymmetric: which is safer?** Both are safe with the right algorithm; asymmetric suits many verifiers.
+- **What about passwords?** A slow salted hash like bcrypt or Argon2, never plain SHA-256.
+- **Trap:** "A signed JWT keeps its data secret." Signing only stops tampering; to hide data you encrypt (JWE).

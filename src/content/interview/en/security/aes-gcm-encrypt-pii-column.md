@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Encrypt the PII column with **`AES/GCM/NoPadding`**, a **fresh 12-byte nonce** every time, and **AAD** bound to table, column and row ID. The key lives in **KMS/Vault** (envelope encryption), never in code or `application.yml`.
+Encrypt the personal-data column with **`AES/GCM/NoPadding`**, a **fresh 12-byte nonce** every time, and keep the key in **KMS/Vault**, not in code or `application.yml`.
 
 ```mermaid
 flowchart TD
@@ -33,61 +33,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`AES/GCM/NoPadding`** is AEAD: confidentiality plus tamper protection. Never `Cipher.getInstance("AES")`, because the default is **ECB**.
-2. A **fresh random 12-byte nonce** each time, stored next to the ciphertext; **reusing a nonce** breaks GCM. **AAD** stops ciphertext being copied to another row.
-3. The key sits in **KMS/Vault** with **envelope encryption**; store a **keyId** with the data so keys can rotate.
+1. Never `Cipher.getInstance("AES")`: it defaults to ECB.
+2. Repeating a nonce breaks GCM.
+3. Store a keyId so you can rotate keys.
 
 ## 1. What does the encryption code look like?
 
+Like a safe where every locking needs a new extra code (the nonce); the extra code is written outside, anyone may see it, only the main key stays hidden.
+
 ```java
-byte[] nonce = new byte[12]; secureRandom.nextBytes(nonce);
+byte[] nonce = new byte[12]; random.nextBytes(nonce);       // fresh each time
 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-c.init(Cipher.ENCRYPT_MODE, dataKey, new GCMParameterSpec(128, nonce));
-c.updateAAD(("customer.national_id:" + customerId).getBytes(UTF_8));
-byte[] ct = c.doFinal(plain.getBytes(UTF_8));
-// store: version(1B) | keyId | nonce(12B) | ct+tag  in a BYTEA/VARBINARY column
+c.init(ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
+c.updateAAD(("user:" + id + ":phone").getBytes());          // bound to this row and column
+byte[] stored = concat(nonce, c.doFinal(plain));             // store the nonce with the ciphertext
 ```
 
 ## 2. Why GCM and AAD?
 
-- **ECB** encrypts identical blocks identically: data patterns leak. **CBC** lacks integrity and invites padding-oracle attacks.
-- **AAD** stops someone copying user A's ciphertext into user B's row: decryption fails because the AAD differs.
+- **GCM** both hides the content and detects tampering.
+- **AAD** (extra data, authenticated but not encrypted): copy the ciphertext to another row and decryption fails.
 
-## 3. How are keys managed?
+## 3. How do you manage keys?
 
-- **Envelope encryption**: the KMS holds the master key (KEK); the app uses a data key (DEK) encrypted by the KEK, cached in memory with a TTL.
-- **Store the `keyId`/version** in the ciphertext to allow rotation.
-- **Restrict who can call KMS decrypt** and audit every decryption.
-
-## 4. How dangerous is nonce reuse in GCM?
-
-Same key + same nonce for two messages → XORing the ciphertexts gives the XOR of the plaintexts, and an attacker can **recover the GHASH authentication key** and forge ciphertexts. Avoid it: random 96-bit nonces with a cap of about **2³² encryptions per key** (then rotate), or use **AES-GCM-SIV**, which tolerates nonce reuse.
-
-## 5. What about JPA and the database?
-
-- Store it **as binary** (or Base64) in a long enough column.
-- An encrypted column **can't be indexed, `LIKE`d or sorted**; use a **blind index** if you need lookups.
-- Integrate with an `AttributeConverter`, but keep plaintext out of **logs, `toString` and caches**.
+**Envelope encryption**: data keys are encrypted by a master key in KMS; each record stores a `keyId` so you know which key, and rotate gradually without re-encrypting everything at once.
 
 ## Follow-up questions
 
-- **Why not the database's TDE?** TDE only protects disks/backups; anyone who can query still reads plaintext. App-level encryption also defends against DBAs and SQL injection.
-- **Anything better than encrypting?** Data minimization: what you don't store needs no encryption; or tokenization.
-- **Where's the real risk?** Key management and wherever plaintext leaks (logs, errors, caches).
-- **With AES-GCM in place, how do you look a customer up by phone number?** Add a **blind index** column: HMAC-SHA256 with a separate index key over the normalised value, indexed, equality search only.
-- **Trap:** "Once it's encrypted, we're done." The algorithm is rarely the weak point; keys and plaintext leaks are.
-
-::::deep[Blind indexes: searching an encrypted column]
-```sql
-ALTER TABLE customer
-  ADD COLUMN phone_enc  BYTEA NOT NULL,   -- keyId | nonce | ciphertext | tag
-  ADD COLUMN phone_bidx BYTEA NOT NULL;   -- HMAC-SHA256(indexKey, "+84901234567"), truncated to 16 bytes
-CREATE INDEX idx_customer_phone_bidx ON customer (phone_bidx);
-```
-
-- **Normalise** before hashing (E.164 `+84901234567`): `0901 234 567` and `+84 901234567` must give the same index.
-- **Keep the index key separate from the encryption key**, also in KMS. **Never plain SHA-256**: the phone number space is about 10⁹, brute-forced in seconds.
-- Query: compute `bidx` from the input → `WHERE phone_bidx = ?` → decrypt the matching rows to confirm (truncation can collide).
-- **Leakage**: reveals that two rows share a value and the frequency distribution; no prefix or range search.
-- Rotating the index key means recomputing the whole column (run two columns side by side during the switch). AES-SIV (deterministic encryption) leaks equality just the same but uses one ciphertext for both reading and searching; a blind index separates the two and rotates more flexibly.
-::::
+- **Searching an encrypted column?** Add a column with an HMAC of the value for equality lookups.
+- **JPA integration?** An `AttributeConverter` encrypts on write and decrypts on read.
+- **Trap:** "A fixed nonce is fine if you guard the key." Same key and nonce leaks the data; guarding the key can't fix it.

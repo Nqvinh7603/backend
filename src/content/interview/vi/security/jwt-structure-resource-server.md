@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JWT (JWS) là **`header.payload.signature`**, ba phần **base64url**: payload **ai cũng đọc được**, chữ ký chỉ chống sửa. Spring Resource Server lấy token từ header, **`JwtDecoder` verify** chữ ký và claim, rồi đổi `scope` thành **authority**.
+JWT là **`header.payload.signature`**, ba phần mã hoá **base64url**: payload **ai cũng đọc được**, chữ ký chỉ chống sửa. Resource server phải kiểm **chữ ký, `iss`, `aud`, `exp`**.
 
 ```mermaid
 flowchart TD
@@ -33,57 +33,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Header** có `alg`, `kid`; **payload** có claims `iss`, `sub`, `aud`, `exp`, `scope`; **không bỏ dữ liệu nhạy cảm** vào payload.
-2. Cấu hình tối thiểu đúng: **`issuer-uri`** (tìm JWKS, kiểm `iss`) + **`audiences`** (kiểm `aud`).
-3. Token hỏng → **401** kèm `WWW-Authenticate`; token đúng mà thiếu quyền → **403**.
+1. Không để dữ liệu nhạy cảm trong payload.
+2. Cấu hình cả `issuer-uri` lẫn `audiences`.
+3. Token hỏng: 401; thiếu quyền: 403.
 
 ## 1. Ba phần trông thế nào?
 
-```text
-eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0      ← {"alg":"RS256","kid":"k1"}
-.eyJpc3MiOiJodHRwczovL2lkLnNob3Audm4iLCJzdWIiOiI0MiIsImV4cCI6MTc5NTAwMDAwMH0
-                                         ← {"iss":"https://id.shop.vn","sub":"42","exp":1795000000}
-.MEUCIQ...                               ← chữ ký RS256 trên "header.payload"
+Giống phong bì có dán tem niêm phong: thông tin ghi ngoài phong bì ai cũng đọc được, tem chỉ cho biết phong bì chưa bị bóc sửa.
+
+| Phần | Chứa gì |
+|---|---|
+| Header | `alg` (thuật toán ký), `kid` (khoá nào) |
+| Payload | `iss` (ai phát), `sub` (user), `aud` (cho API nào), `exp`, `scope` |
+| Signature | chữ ký trên header + payload |
+
+## 2. Spring Resource Server cấu hình thế nào?
+
+```yaml
+spring.security.oauth2.resourceserver.jwt:
+  issuer-uri: https://idp.example.com      # tìm khoá công khai, kiểm iss
+  audiences: orders-api                     # kiểm aud: token phát cho đúng API này
 ```
 
-| Claim | Nghĩa |
-|---|---|
-| `iss` | Ai phát token |
-| `sub` | Token nói về ai (user id) |
-| `aud` | Token dành cho API nào |
-| `exp`, `nbf`, `iat` | Hết hạn, chưa được dùng trước, phát lúc (giây Unix) |
-| `jti` | Mã riêng của token, dùng cho denylist |
-| `scope` / `scp` | Quyền client được uỷ |
-
-## 2. Một request đi qua những bước nào?
-
-Cấu hình tối thiểu chỉ cần `spring.security.oauth2.resourceserver.jwt.issuer-uri` (tìm JWKS, kiểm `iss`) và `audiences` (kiểm `aud`). Bean `SecurityFilterChain` đầy đủ ở câu [JWT trong Spring Security từ đầu đến cuối](/interview/security/spring-security-jwt-login-end-to-end/).
-
-1. `BearerTokenAuthenticationFilter` lấy token từ `Authorization: Bearer ...`.
-2. `JwtAuthenticationProvider` gọi `JwtDecoder`: lấy public key theo `kid` từ JWKS (có cache), verify chữ ký, kiểm `exp`, `nbf`, `iss`, `aud`.
-3. `JwtAuthenticationConverter` đổi `scope` thành authority `SCOPE_...`.
-4. Đặt `JwtAuthenticationToken` vào `SecurityContext`; `AuthorizationFilter` kiểm luật.
-5. Lỗi: **401** kèm header `WWW-Authenticate: Bearer error="invalid_token"`; thiếu quyền: **403**.
+Thiếu `audiences` thì token phát cho API khác cùng IdP vẫn được chấp nhận, vì cùng khoá ký.
 
 ## Câu hỏi nối tiếp
 
-- **Muốn dùng claim `roles` cho `hasRole`?** `authorities-claim-name: roles` và `authority-prefix: ROLE_` (thuộc tính Boot) hoặc cấu hình `JwtGrantedAuthoritiesConverter`.
-- **Muốn payload không ai đọc được?** Dùng JWE (token mã hoá), hoặc opaque token + introspection.
-- **Bẫy:** "Có `issuer-uri` thì app gọi IdP lúc khởi động, IdP sập là app không lên." Spring Security trì hoãn việc tìm JWKS tới request đầu tiên có JWT.
-
-::::deep[Đọc thông tin user trong controller và test không cần IdP]
-```java
-@GetMapping("/me")
-Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
-    return Map.of("userId", jwt.getSubject(), "scopes", jwt.getClaimAsStringList("scope"));
-}
-
-// Test: không cần IdP, tự tạo Jwt giả
-mockMvc.perform(get("/orders/1").with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_orders.read"))))
-       .andExpect(status().isOk());
-```
-
-`jwt()` thuộc `SecurityMockMvcRequestPostProcessors`, bỏ qua bước giải mã nên test nhanh; muốn test cả bước verify thì dựng IdP thật bằng Testcontainers (Keycloak) cho một vài test tích hợp.
-
-Khoá xoay vòng: IdP công bố khoá mới trong JWKS trước khi ký bằng nó; gặp `kid` lạ, decoder tải lại JWKS. Vì vậy không cần deploy lại service khi xoay khoá.
-::::
+- **`scope` thành quyền thế nào?** Spring đổi `scope` thành authority `SCOPE_xxx`.
+- **Khoá ký đổi thì sao?** Resource server tải lại JWKS theo `kid`.
+- **Bẫy:** "Chỉ cần `issuer-uri` là đủ." Không kiểm `aud` thì token của API khác cũng lọt.

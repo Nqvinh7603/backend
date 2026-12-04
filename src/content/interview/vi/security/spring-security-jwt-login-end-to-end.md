@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` (`AuthenticationManager` kiểm mật khẩu, **`JwtEncoder`** ký token ngắn), **nhận token** bằng **`oauth2ResourceServer().jwt()`**. Phân quyền bằng `authorizeHttpRequests` cho URL và **`@PreAuthorize`** cho method.
+Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` bằng **`JwtEncoder`**, **nhận token** bằng **`oauth2ResourceServer().jwt()`**. Phân quyền bằng URL rule và **`@PreAuthorize`**.
 
 ```mermaid
 sequenceDiagram
@@ -36,99 +36,35 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. Phát: **`AuthenticationManager` + `JwtEncoder`**, access token **5–15 phút**; không tự viết filter JWT.
-2. Nhận: **`oauth2ResourceServer().jwt()`** verify chữ ký, `exp`; converter đổi claim `roles` thành authority **`ROLE_`**.
-3. URL rule cho quyền thô, **`@PreAuthorize`** cho quyền theo dữ liệu; nhiều service hay cần SSO/MFA thì thay nửa phát token bằng **IdP**.
+1. Access token sống 5–15 phút.
+2. Không tự viết filter JWT.
+3. Nhiều service, SSO thì dùng IdP.
 
-## 1. Luồng tổng thể?
+## 1. Phát token ở endpoint login?
 
-```text
-POST /auth/login {user, pass} → AuthenticationManager → JwtEncoder → {access_token, 900s}
-GET /orders  Authorization: Bearer <token>
-   → BearerTokenAuthenticationFilter → JwtDecoder (chữ ký, exp) → authorities → @PreAuthorize
-```
-
-## 2. Phát token ở endpoint login?
+Giống quầy cấp thẻ ra vào: kiểm giấy tờ (mật khẩu) rồi in thẻ có hạn dùng, ký bằng con dấu công ty.
 
 ```java
-@PostMapping("/auth/login")
-TokenResponse login(@RequestBody LoginRequest req) {
-    Authentication auth = authManager.authenticate(
-        UsernamePasswordAuthenticationToken.unauthenticated(req.username(), req.password()));
-    Instant now = Instant.now();
-    var claims = JwtClaimsSet.builder()
-        .issuer("https://api.shop.vn").subject(auth.getName()).audience(List.of("shop-api"))
-        .issuedAt(now).expiresAt(now.plus(Duration.ofMinutes(15)))
-        .claim("roles", auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-                            .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5)).toList())
-        .build();
-    var header = JwsHeader.with(MacAlgorithm.HS256).build();
-    return new TokenResponse(encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(), 900);
-}   // sai mật khẩu: BadCredentialsException → 401
+Authentication auth = authManager.authenticate(new UsernamePasswordAuthenticationToken(user, pass));
+JwtClaimsSet claims = JwtClaimsSet.builder().subject(auth.getName())
+    .expiresAt(Instant.now().plus(15, MINUTES)).claim("roles", roles(auth)).build();
+return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
 ```
 
-Lọc chỉ lấy `ROLE_*` vì từ Spring Security 7, `getAuthorities()` còn chứa authority yếu tố xác thực như `FACTOR_PASSWORD`.
+## 2. Nhận token và phân quyền?
 
-## 3. Nhận token và phân quyền?
+- `oauth2ResourceServer().jwt()` tự kiểm chữ ký và `exp`.
+- `JwtAuthenticationConverter` đổi claim `roles` thành authority `ROLE_...`.
+- URL rule cho quyền thô (`/admin/**`), `@PreAuthorize` cho quyền theo dữ liệu.
 
-```java
-@Bean
-SecurityFilterChain api(HttpSecurity http) throws Exception {
-    var roles = new JwtGrantedAuthoritiesConverter();
-    roles.setAuthoritiesClaimName("roles");
-    roles.setAuthorityPrefix("ROLE_");
-    var converter = new JwtAuthenticationConverter();
-    converter.setJwtGrantedAuthoritiesConverter(roles);
+## 3. Lỗi hay gặp khi tự làm?
 
-    return http.csrf(c -> c.disable())                    // chỉ vì token đi bằng header, không cookie
-        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(a -> a.requestMatchers("/auth/login").permitAll()
-                                     .requestMatchers("/admin/**").hasRole("ADMIN")
-                                     .anyRequest().authenticated())
-        .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)))
-        .build();
-}
-
-@PreAuthorize("hasRole('ADMIN') or #customerId == authentication.name")   // cần @EnableMethodSecurity
-public List<OrderDto> ordersOf(String customerId) { ... }
-```
-
-## 4. Những lỗi hay gặp khi tự triển khai?
-
-- **Token sống quá lâu** (vài ngày) mà không có refresh token: lộ một lần là mất quyền kiểm soát cả tuần.
-- **Secret yếu hoặc nằm trong Git**: HS256 cần khoá ngẫu nhiên ≥ 256 bit, đọc từ secret manager.
-- **Nhét dữ liệu nhạy cảm vào payload**: payload chỉ là base64, ai cầm token cũng đọc được.
-- **Không kiểm `aud`/`iss`**: token phát cho hệ thống khác dùng chung khoá vẫn lọt qua.
-- **Trả 500 thay vì 401/403**: `@ExceptionHandler(Exception.class)` nuốt `AccessDeniedException`.
-- **Quên quyền theo dữ liệu**: có role USER là xem được đơn của mọi người (IDOR).
+- Không verify token, chỉ decode: ai cũng sửa được payload.
+- Token sống quá lâu, không có refresh token để thu hồi.
+- Để dữ liệu nhạy cảm trong payload.
 
 ## Câu hỏi nối tiếp
 
-- **Token hết hạn thì sao?** Refresh token lưu cookie `HttpOnly`, xoay vòng mỗi lần dùng; xem câu riêng.
-- **Vì sao không tự viết `JwtAuthenticationFilter`?** Dễ quên kiểm `alg`, `exp`, xử lý lỗi sai chuẩn, đăng ký filter hai lần.
-- **Bẫy:** "Tắt CSRF là chuẩn cho mọi API JWT." Chỉ đúng khi token không nằm trong cookie; để token trong cookie thì phải bật lại chống CSRF.
-
-::::deep[Bean khoá, encoder, decoder và AuthenticationManager (Spring Security 7)]
-```java
-@Bean SecretKey jwtKey(@Value("${app.jwt.secret}") String base64) {          // ≥ 256 bit, từ secret manager
-    return new SecretKeySpec(Base64.getDecoder().decode(base64), "HmacSHA256");
-}
-@Bean JwtEncoder jwtEncoder(SecretKey key) { return NimbusJwtEncoder.withSecretKey(key).build(); }  // 7.0+
-
-@Bean JwtDecoder jwtDecoder(SecretKey key) {
-    var d = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
-    d.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-        JwtValidators.createDefaultWithIssuer("https://api.shop.vn"),
-        new JwtClaimValidator<List<String>>("aud", a -> a != null && a.contains("shop-api"))));
-    return d;
-}
-
-@Bean AuthenticationManager authManager(UserDetailsService users, PasswordEncoder encoder) {
-    var provider = new DaoAuthenticationProvider(users);
-    provider.setPasswordEncoder(encoder);
-    return new ProviderManager(provider);
-}
-```
-
-Khi chuyển sang IdP: xoá endpoint login, `JwtEncoder`, `JwtDecoder` và bean khoá; thay bằng `spring.security.oauth2.resourceserver.jwt.issuer-uri`. Phần phân quyền giữ nguyên, đó là lợi ích của việc dùng resource server ngay từ đầu.
-::::
+- **Đăng xuất thế nào?** Thu hồi refresh token; access token ngắn tự hết hạn.
+- **Khoá ký để đâu?** RSA private key trong Vault/KMS; API khác chỉ cần public key.
+- **Bẫy:** "Decode được payload là đã xác thực." Phải verify chữ ký, không thì ai cũng sửa được.

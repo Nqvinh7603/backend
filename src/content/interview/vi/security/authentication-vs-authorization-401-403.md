@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Authentication** trả lời **"bạn là ai"**, **authorization** trả lời **"bạn được làm gì"**, và AuthN luôn đi trước. Chưa biết là ai thì **401**, biết rồi mà không đủ quyền thì **403**.
+**Authentication** trả lời **"bạn là ai"**, **authorization** trả lời **"bạn được làm gì"**. Chưa biết là ai thì **401**, biết rồi mà không đủ quyền thì **403**.
 
 ```mermaid
 flowchart TD
@@ -33,48 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **AuthN** kiểm credential (password, JWT, chứng chỉ); **AuthZ** kiểm quyền trên tài nguyên cụ thể.
-2. **401**: client đăng nhập lại hoặc refresh rồi thử lại; **403**: refresh cũng vô ích.
-3. Spring: **`AuthenticationEntryPoint`** → 401, **`AccessDeniedHandler`** → 403; tài nguyên của người khác thì cân nhắc trả **404**.
+1. Xác thực luôn đi trước phân quyền.
+2. 401: đăng nhập lại có thể qua; 403: vô ích.
+3. Tài nguyên của người khác có thể trả 404.
 
 ## 1. Hai khái niệm khác nhau thế nào?
 
-| Tiêu chí | Authentication | Authorization |
-|---|---|---|
-| Câu hỏi | Ai đang gọi? | Được phép làm gì? |
-| Đầu vào | Credential (password, JWT, mTLS) | Danh tính + quyền + tài nguyên |
-| Lỗi | 401 | 403 |
-| Ví dụ | Đăng nhập, verify JWT | `hasAuthority('orders:write')`, kiểm owner |
+Giống vào toà nhà: bảo vệ kiểm thẻ nhân viên (bạn là ai); thẻ chỉ mở được tầng của phòng bạn (được làm gì).
 
-Tên "401 Unauthorized" là cách đặt tên kém của HTTP: nghĩa thật là **"unauthenticated"**.
+| | Authentication | Authorization |
+|---|---|---|
+| Câu hỏi | bạn là ai | được làm gì |
+| Kiểm gì | mật khẩu, JWT, chứng chỉ | role, quyền trên tài nguyên |
+| Lỗi | 401 | 403 |
 
 ## 2. Spring Security xử lý ở đâu?
 
-- **`AuthenticationEntryPoint`**: request chưa xác thực (không token, hết hạn, chữ ký sai) → 401, kèm `WWW-Authenticate: Bearer error="invalid_token"` với resource server.
-- **`AccessDeniedHandler`**: đã xác thực nhưng `AuthorizationManager` từ chối (`hasAuthority`, `@PreAuthorize`) → 403.
-- Cả hai do **`ExceptionTranslationFilter`** xử lý trong filter chain, trước controller.
+- `AuthenticationEntryPoint`: chưa xác thực → 401.
+- `AccessDeniedHandler`: đã xác thực, thiếu quyền → 403.
+
+```java
+http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
+                                 .anyRequest().authenticated());
+```
 
 ## 3. Có nên trả 404 thay 403?
 
-Với tài nguyên của người khác (`/orders/124`), nhiều hệ trả **404** để **không lộ việc tài nguyên tồn tại**. Đó là lựa chọn có chủ đích, cần thống nhất toàn API.
-
-## 4. Cấu hình hai tầng trong Spring Security thế nào?
-
-```java
-http.authorizeHttpRequests(auth -> auth
-    .requestMatchers("/auth/**").permitAll()                // không cần đăng nhập
-    .requestMatchers(HttpMethod.DELETE, "/users/**").hasAuthority("users:delete")
-    .anyRequest().authenticated());                          // chỉ cần đăng nhập
-
-@PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")   // cần @EnableMethodSecurity
-UserResponse getUser(String userId) { ... }
-```
-
-URL rule chặn thô ở filter chain; `@PreAuthorize` kiểm chi tiết hơn ở tầng method, kể cả theo tham số.
+Với tài nguyên của người khác (`/orders/123` không phải của bạn), trả 404 để không lộ là bản ghi đó có tồn tại.
 
 ## Câu hỏi nối tiếp
 
-- **Token hết hạn: 401 hay 403?** 401; client refresh rồi thử lại. Với 403 thì refresh vô ích.
-- **AuthZ có mấy tầng?** Hai: function-level (được gọi endpoint không) và object-level (được đụng bản ghi này không); thiếu tầng hai là IDOR.
-- **AuthN và AuthZ đặt ở đâu?** AuthN có thể uỷ thác cho IdP (OIDC); AuthZ thường vẫn nằm ở service sở hữu dữ liệu.
-- **Bẫy:** "Trả 403 cho mọi lỗi bảo mật." Client không phân biệt được lúc cần đăng nhập lại và lúc thật sự bị cấm.
+- **Token hết hạn trả gì?** 401, client refresh rồi thử lại.
+- **Phân quyền theo từng bản ghi ở đâu?** Ở tầng service, ví dụ `@PreAuthorize` kiểm chủ sở hữu.
+- **Bẫy:** "Đã đăng nhập mà thiếu quyền thì trả 401." Đó là 403, vì server đã biết bạn là ai.
