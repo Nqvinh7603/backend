@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Rolling** replaces old pods gradually (cheap), **blue-green** switches **all traffic at once** to a new stack (rollback in seconds, double the cost), **canary** sends **1–5% of traffic** to the new version and ramps up based on metrics. **Feature flags** separate deploy from release.
+**Rolling** replaces pods gradually (cheap), **blue-green** moves **all traffic at once** to a new cluster (rollback in seconds, double the cost), **canary** gives **1–5% of users** the new version, then grows by metrics.
 
 ```mermaid
 flowchart TD
@@ -31,41 +31,36 @@ flowchart TD
   C -->|"metrics bad"| X["Auto rollback"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Rolling** is cheap but slow to roll back; **blue-green** rolls back by flipping the router; **canary** exposes only a **small %** of users to a bug.
-2. Every strategy needs **backward compatibility**: both versions share the DB, connections and messages.
-3. Automated canary compares **technical and business metrics** and rolls back itself; **feature flags** separate deploy from release but must be cleaned up.
+1. Canary limits how many users hit a bug.
+2. Blue-green rolls back fastest.
+3. Every strategy needs backward compatibility.
 
 ## 1. How do the three compare?
 
+Like changing dishes at a restaurant: swap table by table (rolling), switch the whole menu at once but keep the old kitchen to go back (blue-green), let a few tables taste first (canary).
+
 | | Rolling | Blue-green | Canary |
 |---|---|---|---|
-| Infra cost | Low | Double during the switch | Low – medium |
-| Rollback | Roll out again, minutes | Flip the router, seconds | Stop, seconds |
-| Blast radius | Grows pod by pod | 100% at the switch | Only the canary % |
-| Needs | Proper probes | Two environments, smoke tests | Metrics, weighted traffic split |
+| Cost | low | double during the switch | low – medium |
+| Rollback | minutes | seconds | seconds |
+| Users hit by a bug | grows by pod | 100% at once | only the canary % |
 
-Every strategy has **two versions running side by side** at some point (or sharing one DB), so schema and API must be **backward compatible**.
+## 2. How do you canary a payment service?
 
-## 2. Automated canary for a critical service (payments)?
+- Step **5% → 25% → 50% → 100%**, 10–15 minutes each (Argo Rollouts, Flagger).
+- Compare new versus old: 5xx rate, latency, and **business metrics** like payment success rate.
+- Over a threshold, **roll back automatically**.
 
-- Steps **5% → 25% → 50% → 100%**, 10–15 minutes each, with **Argo Rollouts** or **Flagger**.
-- Compare canary to baseline: 5xx rate, p99 latency, and a **business metric** (payment success rate), not just CPU.
-- Crossing a threshold means **automatic rollback**; you need enough traffic for statistical meaning, so off-peak steps take longer.
-- **Sticky routing** per user so one person doesn't bounce between versions.
+## 3. How is a feature flag different?
 
-## 3. What do feature flags give and cost?
-
-- **Give**: switch on/off in seconds without deploying, enable for internal users first, a **kill switch** during incidents.
-- **Cost**: each flag doubles the code paths to test; old flags become tech debt → give them **an expiry date** and clean up regularly.
+A feature flag **separates deploy from release**: the code is in production, but the feature turns on or off through config in seconds. The cost: each flag adds a code path to test and must be cleaned up when done.
 
 ## Follow-up questions
 
-- **Blue-green with a DB?** Usually one shared DB, so migrations still need expand/contract.
-- **How do you combine them?** Canary catches technical faults, feature flags control business risk.
-- **Trap:** "Blue-green has no downtime, so backward compatibility isn't needed." It still is, because connections, messages and the DB are shared.
-
-::::deep[Dark launches and shadow traffic]
-Copy real requests to the new version but **discard its responses**: users still get results from the old version, while the new one runs under real load so you can compare latency, errors and results. It suits **read-only** changes (search ranking, recommendations). For writes it's dangerous, since the new version would write data or call third parties a second time.
-::::
+- **Blue-green and the DB?** Both clusters usually share one DB, so schema changes still go step by step.
+- **Combining them?** Canary catches technical bugs; feature flags control business risk.
+- **Trap:** "Blue-green has no downtime, so backward compatibility doesn't matter." It still does; the DB and messages are shared.

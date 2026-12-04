@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Head sampling** decides at the first service, by trace id: cheap but **blind to which traces fail**. **Tail sampling** decides in the Collector **after seeing the whole trace**: it keeps errors and slow requests, but costs memory and holds state.
+**Head sampling** decides at the first service: cheap, but it **can't know which traces will fail**. **Tail sampling** decides at the Collector **after seeing the whole trace**: it keeps every error and slow request, at a memory cost.
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,40 @@ flowchart TD
   C -->|"the rest"| P["Keep a few %"]
 ```
 
+
+
 **3 points to say:**
 
-1. Head is cheap but **blind to errors**; tail **always keeps error traces** but every span must reach **the same Collector**.
-2. Defaults: **Spring Boot keeps 10%**, the **Java agent keeps 100%**; downstream services must follow the **parent's decision** or traces break apart.
-3. Async: **Kafka** carries `traceparent` in a header, the **outbox stores `traceparent` in the row**, batch consumers use **span links**.
+1. Head is cheap but blind to errors.
+2. Tail reliably keeps failed traces.
+3. Async flows must carry `traceparent`.
 
-## 1. How do head and tail sampling differ?
+## 1. How do head and tail differ?
+
+Like choosing articles to save: head decides from the headline alone; tail reads the whole article first, so important ones are always kept.
 
 | | Head | Tail |
 |---|---|---|
-| Decided at | The first service | The Collector, once spans arrive |
-| Example | `parentbased_traceidratio` 10% | the `tail_sampling` processor |
-| Reliably keeps errors | No | Yes |
-| Cost | Cheap | Memory, state, routing by trace id |
+| Decided at | the first service | the Collector, once spans arrive |
+| Always keeps failed traces | no | yes |
+| Cost | cheap | memory; all spans must reach one Collector |
 
-- Head: the sampled flag travels in `traceparent`, so **every service agrees**.
-- Defaults: **Spring Boot** keeps **10%** (`management.tracing.sampling.probability`), the **Java agent** keeps **100%** (`parentbased_always_on`).
-- Tail: every span must reach **the same Collector instance** (a load-balancing exporter keyed on trace id), and it must wait long enough (`decision_wait` ~10 seconds).
+- Head: the decision travels in `traceparent`, so **every service follows the first one**. Services deciding on their own break traces into pieces.
+- Defaults: Spring Boot keeps **10%**, the Java agent **100%**.
 
-## 2. Which policy in practice?
+## 2. Which policy?
 
-- **Low traffic**: keep 100% with a short TTL.
-- **High traffic**: tail-sample to keep **errors, slow requests, critical flows** plus a few percent of the rest; add head sampling in front if the Collector can't cope.
-- Any policy must **always keep traces with errors**.
+- **Low traffic**: keep 100%, delete after a few days.
+- **High traffic**: tail keeps **every error, slow request and critical flow**, plus a few percent of the rest.
 
-## 3. Propagation through async flows?
+## 3. Context across async flows?
 
-- **Kafka**: the producer puts `traceparent` in a header (the agent does it), the consumer creates a child span.
-- **Outbox**: the original request only writes to the DB; the relay runs on another thread **without context**, so it reads `traceparent` **from the outbox row**.
-- **Batch consumers**: use **span links**, since a span can't have several parents.
-
-## 4. Where's the cost, and how do you control it?
-
-- Services: CPU and heap for instrumentation, agent startup, the export queue.
-- Network and storage: **spans × requests**.
-- Control: disable instrumentation that creates noisy spans, template span names (`GET /orders/{id}`), low-cardinality attributes, backend TTLs, monitor dropped spans.
+- **Kafka**: the producer puts `traceparent` in message headers; the consumer creates a child span.
+- **Outbox**: store `traceparent` in the outbox row, since the thread sending later has no context.
+- **Batch processing**: use **span links**, because a span can't have several parents.
 
 ## Follow-up questions
 
-- **How much memory does tail sampling need?** Proportional to spans/second × `decision_wait`; estimate it and set a `memory_limiter`.
-- **Can you still filter logs for unsampled spans?** Yes: logs always carry the trace id.
-- **Trap:** "Sample 1% independently in each service." Without following the parent's decision, traces come out fragmented.
-
-::::deep[What if the Collector dies?]
-Export runs **asynchronously in batches** (BatchSpanProcessor), so a dead Collector doesn't slow user requests: once the export queue fills, spans are **dropped**. The cost is lost trace data during that time. Monitor dropped-span metrics in the SDK and Collector, run several Collector instances, and set a `memory_limiter` so the Collector refuses data instead of running out of memory.
-::::
+- **Does a dead Collector slow requests?** No; spans are exported in async batches, and a full queue drops spans.
+- **Can you filter logs for unsampled spans?** Yes, logs still carry the trace id.
+- **Trap:** "Each service samples 1% on its own." Traces break into pieces.

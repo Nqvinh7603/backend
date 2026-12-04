@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CoreDNS** trả tên Service về **ClusterIP** (IP ảo); **kube-proxy** (iptables, nftables) hoặc **eBPF** lập trình rule trên **từng node** để **DNAT** ClusterIP sang IP một pod **ready** lấy từ **EndpointSlice**. Không có proxy đứng giữa, không cần Eureka.
+**CoreDNS** đổi tên Service thành **ClusterIP** (một IP ảo); luật mạng trên **từng node** (kube-proxy hoặc eBPF) đổi IP ảo đó sang IP một pod **ready**. Không có proxy đứng giữa, và không cần Eureka.
 
 ```mermaid
 flowchart TD
@@ -31,52 +31,37 @@ flowchart TD
   E["EndpointSlice:<br/>pod ready khớp selector"] --> K
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **EndpointSlice** giữ danh sách pod **ready**; **CoreDNS**: tên → ClusterIP; **kube-proxy/eBPF**: ClusterIP → pod.
-2. **Không có hop proxy**: traffic đi thẳng từ pod gọi tới pod đích; **readiness** quyết định ai nhận traffic.
-3. Cân bằng **theo kết nối**: gRPC/HTTP/2 dồn vào một pod, cần **headless** + client-side LB hoặc service mesh.
+1. DNS: tên → ClusterIP.
+2. Luật trên node: ClusterIP → pod.
+3. Chia tải theo kết nối, không theo request.
 
-## 1. Một lời gọi `http://order/orders` đi qua những bước nào?
+## 1. Một lời gọi `http://order/orders` đi qua đâu?
 
-1. App tra DNS `order`; `/etc/resolv.conf` của pod có `search shop.svc.cluster.local svc.cluster.local cluster.local` nên thành `order.shop.svc.cluster.local`.
+Giống gọi số tổng đài: bạn bấm một số chung (ClusterIP), tổng đài tự nối máy tới một nhân viên đang rảnh (pod ready).
+
+1. App tra DNS `order`, thành `order.shop.svc.cluster.local`.
 2. **CoreDNS** trả ClusterIP, ví dụ `10.96.12.7`.
-3. App mở kết nối TCP tới `10.96.12.7:80`.
-4. Rule trên node **chọn một pod ready** và đổi đích thành `10.244.3.15:8080`.
-5. Pod chết hoặc readiness fail: controller gỡ khỏi EndpointSlice, rule trên mọi node cập nhật sau vài giây.
+3. App mở kết nối tới `10.96.12.7:80`.
+4. Luật trên node **chọn một pod ready**, đổi đích thành `10.244.3.15:8080`.
 
-## 2. Các kiểu Service ảnh hưởng discovery thế nào?
+## 2. Các kiểu Service khác nhau thế nào?
 
 | Kiểu | DNS trả về | Dùng khi |
 |---|---|---|
-| ClusterIP (mặc định) | Một IP ảo | Gọi nội bộ, cân bằng theo kết nối |
-| Headless (`clusterIP: None`) | IP **từng pod** | StatefulSet, client tự chọn pod, gRPC tự cân bằng |
-| ExternalName | Bản ghi CNAME | Đặt tên nội bộ cho dịch vụ ngoài (DB managed) |
+| ClusterIP | một IP ảo | gọi nội bộ thông thường |
+| Headless (`clusterIP: None`) | IP **từng pod** | StatefulSet, client tự chọn pod |
+| ExternalName | tên miền khác | đặt tên nội bộ cho dịch vụ ngoài |
 
-## 3. Cái bẫy hay gặp ở production?
+## 3. Bẫy hay gặp ở production?
 
-- **Cân bằng theo kết nối, không theo request**: gRPC hay HTTP/2 giữ một kết nối lâu, mọi request dồn vào **một pod**, scale thêm pod không đỡ tải. Sửa: headless + client-side load balancing, hoặc service mesh cân bằng theo request.
-- **`ndots:5`**: tên có ít hơn 5 dấu chấm được thử ghép lần lượt các search domain trước, nên gọi `api.partner.com` sinh vài truy vấn DNS thừa. Gọi tên đầy đủ có dấu chấm cuối (`api.partner.com.`) hoặc giảm `ndots` qua `dnsConfig`.
-- **JVM cache DNS**: kết quả tra cứu được giữ lại; với ClusterIP không sao vì IP không đổi, nhưng với headless cần TTL ngắn (`networkaddress.cache.ttl`).
+Pod được chọn **lúc mở kết nối**. gRPC dùng **một kết nối HTTP/2 lâu dài**, nên mọi request dồn vào một pod dù có 5 pod. Sửa: Service headless + client tự chia tải, hoặc service mesh.
 
 ## Câu hỏi nối tiếp
 
-- **kube-proxy hiện dùng chế độ nào?** iptables vẫn là mặc định; **nftables** GA từ 1.33; **IPVS bị deprecate** từ 1.35 và đã có lịch gỡ bỏ.
-- **Ping ClusterIP không được có phải lỗi?** Không: IP ảo chỉ có rule cho cổng của Service, ICMP thường không trả lời; thử bằng `curl` hoặc `nc`.
-- **Bẫy:** "Service là một load balancer process chạy đâu đó." Chỉ là rule trên mỗi node; traffic đi thẳng từ pod gọi tới pod đích.
-
-::::deep[Gỡ lỗi "gọi service không được" theo thứ tự]
-```bash
-kubectl get svc order -n shop                       # có Service, đúng port không
-kubectl get endpointslice -n shop -l kubernetes.io/service-name=order   # có IP pod nào không
-kubectl get pods -n shop -l app=order -o wide       # selector có khớp label, pod có Ready không
-kubectl run tmp -n shop --rm -it --image=nicolaka/netshoot -- \
-  sh -c "dig order.shop.svc.cluster.local; curl -sv order/actuator/health"
-```
-
-- EndpointSlice **rỗng**: selector sai label hoặc pod chưa ready.
-- DNS lỗi: xem pod CoreDNS trong `kube-system`.
-- DNS đúng mà timeout: `targetPort` sai, app nghe `127.0.0.1`, hoặc NetworkPolicy chặn.
-
-`spec.trafficDistribution: PreferSameZone` bảo dataplane ưu tiên pod cùng zone với bên gọi, giảm độ trễ và phí truyền dữ liệu giữa zone (`PreferClose` là tên cũ đã deprecate).
-::::
+- **Gọi service không được?** Kiểm `kubectl get endpointslice`: rỗng nghĩa là label sai hoặc pod chưa ready.
+- **Pod chết thì sao?** Bị gỡ khỏi danh sách, luật trên mọi node cập nhật sau vài giây.
+- **Bẫy:** "Có 5 pod thì mỗi pod nhận 20% request." Chỉ đúng khi mỗi request mở kết nối mới.

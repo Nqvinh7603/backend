@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đọc thông báo lỗi trước**: hay gặp nhất là **remote có commit bạn chưa có** (`non-fast-forward`), sửa bằng `git pull --rebase`, chạy test, push lại. Các nguyên nhân khác: **nhánh được bảo vệ**, **hook server**, **quyền**, **file quá lớn**.
+**Đọc lỗi trước**. Hay gặp nhất là **remote có commit bạn chưa có** (`non-fast-forward`): `git pull --rebase`, chạy test, push lại. Nguyên nhân khác: **nhánh được bảo vệ**, **hook server**, **quyền**, **file quá lớn**.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,44 @@ flowchart TD
   M -->|"403, Large files"| A["Sửa quyền / dùng Git LFS"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Non-fast-forward**: remote đã đi tiếp; `pull --rebase` (hoặc fetch + merge), **chạy lại test**, rồi push.
-2. Chỉ **`--force-with-lease`** trên **nhánh của riêng mình** sau rebase; không bao giờ `--force` lên nhánh chung.
-3. Nhánh chung lỡ có commit sai: **`git revert`**, không viết lại lịch sử.
+1. Lấy về rồi push lại.
+2. Không force push nhánh chung.
+3. Commit sai thì revert.
 
 ## 1. "Non-fast-forward" nghĩa là gì?
+
+Giống nộp bài vào sổ chung khi bạn cùng lớp đã viết thêm trang mới: phải đọc trang mới đó và viết tiếp bên dưới, không được xé trang của bạn.
 
 ```text
 remote main:  A ─ B ─ C        (đồng nghiệp đã push C)
 local main:   A ─ B ─ D        (bạn commit D trên B)
-git push  →  ! [rejected] main -> main (fetch first)
 ```
 
-Push chỉ được nhận khi nó **chỉ thêm commit vào đầu nhánh** (fast-forward). Nhận D thì C bị mất, nên Git từ chối.
-
 ```bash
-git pull --rebase origin main   # phát lại D lên trên C → A-B-C-D'
-# conflict: sửa file, git add, git rebase --continue
+git pull --rebase origin main   # D phát lại lên trên C
 ./mvnw test                     # code của bạn giờ chạy trên nền mới
 git push
 ```
 
-## 2. Các nguyên nhân khác đọc ra sao?
+## 2. Các lỗi khác đọc ra sao?
 
 | Thông báo | Nguyên nhân | Xử lý |
 |---|---|---|
-| `protected branch`, `GH006` | Nhánh cấm push thẳng | Push nhánh riêng, mở PR |
-| `pre-receive hook declined` | Hook server: thiếu review, sai format commit, quét thấy secret | Đọc dòng `remote:` phía trên |
-| `Permission denied`, `403` | Sai tài khoản, token hết hạn, thiếu quyền ghi | Kiểm `git remote -v`, credential |
-| `GH001: Large files` | File trên giới hạn (GitHub: 100 MB) | Bỏ file khỏi lịch sử, dùng Git LFS |
+| `protected branch` | nhánh cấm push thẳng | push nhánh riêng, mở PR |
+| `pre-receive hook declined` | hook server chặn (thấy secret, sai format) | đọc dòng `remote:` |
+| `Permission denied`, `403` | sai tài khoản, token hết hạn | kiểm credential |
+| `Large files` | file quá 100 MB trên GitHub | dùng Git LFS |
 
 ## 3. Khi nào được force push?
 
-- Chỉ trên **nhánh của riêng bạn** đã rebase hoặc sửa commit (`amend`, squash).
-- Dùng **`git push --force-with-lease`**: chỉ ghi đè nếu remote **vẫn đúng như lần fetch cuối** của bạn; ai đó đã push thêm thì bị từ chối thay vì xoá commit của họ. Thêm `--force-if-includes` để vá kẽ hở khi IDE tự fetch nền; chi tiết ở câu [Merge và rebase khác nhau thế nào](/interview/devops/git-merge-vs-rebase/).
-- Nhánh chung (`main`, `develop`): **không force**; sửa bằng `git revert`.
+Chỉ trên **nhánh của riêng bạn** sau khi rebase, và dùng `--force-with-lease`; chi tiết ở câu [Merge và rebase khác nhau thế nào](/interview/devops/git-merge-vs-rebase/).
 
 ## Câu hỏi nối tiếp
 
-- **Lỡ `--force` xoá commit của người khác?** Họ vẫn có commit ở máy họ; hoặc tìm hash trong `git reflog` của ai đã có nó, rồi push lại.
-- **Secret bị quét chặn khi push?** Đừng chỉ xoá trong commit mới; sửa commit chứa secret (rebase), và **thu hồi secret** vì có thể đã lộ.
-- **Bẫy:** "`pull` lỗi thì `push -f` cho nhanh." Đó là cách nhanh nhất để xoá công việc của đồng nghiệp.
+- **Lỡ `--force` xoá commit người khác?** Họ vẫn có commit ở máy họ; tìm trong `git reflog` rồi push lại.
+- **Bị chặn vì có secret?** Sửa commit chứa secret và **thu hồi secret**, vì có thể đã lộ.
+- **Bẫy:** "`pull` lỗi thì `push -f` cho nhanh." Đó là cách nhanh nhất để xoá việc của đồng nghiệp.

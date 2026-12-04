@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Máy ảo** chạy **kernel riêng** trên hypervisor; **container** chỉ là **process trên host**, **dùng chung kernel**, cô lập bằng **namespace** và giới hạn bằng **cgroup**. Nhẹ và khởi động nhanh hơn nhiều, nhưng **cô lập yếu hơn**.
+**Máy ảo** chạy **kernel riêng**. **Container** chỉ là **process trên máy chủ**, **dùng chung kernel**, cô lập bằng **namespace**, giới hạn bằng **cgroup**: nhẹ, khởi động nhanh, nhưng **cô lập yếu hơn**.
 
 ```mermaid
 flowchart TD
@@ -30,60 +30,37 @@ flowchart TD
   K --> C1["Container = process<br/>namespace + cgroup"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **VM**: kernel riêng, cô lập mạnh, nặng (GB, khởi động chục giây); **container**: MB, khởi động mili giây tới giây.
-2. Lỗ hổng kernel ảnh hưởng **mọi container** trên host; thực tế container chạy **trên VM**, cần mạnh hơn thì dùng sandbox.
-3. JVM vượt **memory limit** của cgroup thì bị **OOM kill, exit 137** (128 + SIGKILL).
+1. Container dùng chung kernel.
+2. Lỗi kernel ảnh hưởng mọi container.
+3. Vượt memory limit: mã 137.
 
-## 1. Container được tạo từ cơ chế nào?
+## 1. Container được tạo từ đâu?
 
-- **Namespace**: cho process cái nhìn riêng về PID, network, mount, UTS, user; trong container ứng dụng thấy mình là **PID 1**.
-- **Cgroup**: giới hạn CPU, memory, I/O; vượt memory limit thì kernel **OOM killer** giết process (**exit code 137**).
-- **Image**: các layer read-only xếp chồng (union filesystem); container thêm **một layer ghi tạm** phía trên, xoá container là mất layer này.
+Giống chung cư và nhà riêng: máy ảo là nhà riêng có móng riêng (kernel); container là căn hộ chung móng, có cửa riêng nhưng móng hỏng thì cả toà ảnh hưởng.
+
+- **Namespace**: cho process cái nhìn riêng về process, mạng, ổ đĩa; app thấy mình là PID 1.
+- **Cgroup**: giới hạn CPU, RAM; vượt RAM thì kernel giết process (**exit code 137**).
+- **Image**: các lớp chỉ đọc chồng lên nhau; container thêm một lớp ghi tạm, xoá container là mất.
 
 ## 2. So sánh
 
 | | Máy ảo | Container |
 |---|---|---|
-| Kernel | Riêng | Dùng chung host |
-| Khởi động | Vài chục giây – phút | Mili giây – giây |
+| Kernel | riêng | dùng chung |
+| Khởi động | chục giây – phút | mili giây – giây |
 | Kích thước | GB | MB |
-| Cô lập | Mạnh (biên hypervisor) | Yếu hơn (lỗ hổng kernel ảnh hưởng mọi container) |
-| Mật độ | Thấp | Cao |
+| Cô lập | mạnh | yếu hơn |
 
-## 3. Production thường dùng thế nào?
+## 3. Production dùng thế nào?
 
-- **Kết hợp**: cloud cấp VM làm node, Kubernetes chạy nhiều container trên mỗi VM.
-- Cần cô lập mạnh cho code không tin cậy (multi-tenant): sandbox như **gVisor, Kata Containers, Firecracker microVM**.
-
-## 4. Điều gì cần nhớ khi chạy JVM trong container?
-
-- JVM phải **nhận biết cgroup**: từ Java 10, `UseContainerSupport` bật mặc định, heap tính theo **limit của container**, không theo RAM host.
-- **PID 1 phải nhận tín hiệu**: chạy qua shell thì SIGTERM có thể không tới JVM.
+Kết hợp: cloud cấp máy ảo làm node, Kubernetes chạy nhiều container trên mỗi máy. Chạy code không tin cậy thì dùng sandbox như **gVisor** hoặc **Firecracker**.
 
 ## Câu hỏi nối tiếp
 
-- **Container Linux chạy trên Mac thế nào?** Docker Desktop chạy một VM Linux nhỏ ở dưới.
-- **Vì sao exit code 137?** 128 + 9 (SIGKILL), do OOM killer hoặc bị kill cưỡng bức.
-- **Vì sao dùng Docker?** Đóng gói app cùng runtime và thư viện thành **một image có version**: chạy giống nhau ở máy dev, CI và production (hết "máy em chạy được"), khởi động nhanh, dễ nhân bản khi scale.
+- **Vì sao exit code 137?** 128 + 9 (SIGKILL), thường do vượt memory limit.
+- **JVM trong container cần nhớ gì?** Java 10+ tự tính heap theo limit của container, không theo RAM máy chủ.
 - **Bẫy:** "Container là máy ảo nhẹ." Thực ra nó là process bình thường bị cô lập.
-
-::::deep[Vì sao chạy qua shell làm mất SIGTERM]
-`ENTRYPOINT java -jar app.jar` (dạng shell) chạy `/bin/sh -c "java …"`: shell là PID 1, JVM là process con, và nhiều shell không chuyển SIGTERM cho con. Kubernetes gửi SIGTERM, JVM không nhận, hết grace period thì bị SIGKILL: không graceful shutdown. Dùng dạng exec `ENTRYPOINT ["java","-jar","app.jar"]`, hoặc `exec java …` trong script, hoặc một init nhỏ như `tini`.
-::::
-
-::::deep[Luồng tối thiểu: Dockerfile → image → container]
-```dockerfile
-FROM eclipse-temurin:25-jre
-COPY target/app.jar /app/app.jar
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
-```
-
-```bash
-docker build -t shop/order:1.4.0 .          # tạo image
-docker run -d -p 8080:8080 shop/order:1.4.0  # chạy một container từ image
-```
-
-Image `openjdk` chính thức đã bị **ngừng cập nhật** từ 2022; dùng bản phân phối đang được bảo trì như **Eclipse Temurin**, Amazon Corretto hoặc image distroless. Bản này cho ý tưởng; Dockerfile production còn cần multi-stage build, user không phải root và layer riêng cho thư viện.
-::::

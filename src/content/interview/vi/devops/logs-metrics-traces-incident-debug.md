@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Metric** trả lời "**có vấn đề không, lớn cỡ nào, từ khi nào**" và dùng để alert; **trace** trả lời "**chậm ở đâu**"; **log** trả lời "**chính xác chuyện gì**". Điều tra đi theo thứ tự đó, nối bằng **traceId**.
+**Metric** trả lời "**có vấn đề không, lớn cỡ nào**" và dùng để cảnh báo; **trace** trả lời "**chậm ở đâu**"; **log** trả lời "**chuyện gì xảy ra**". Điều tra theo thứ tự đó, nối bằng **traceId**.
 
 ```mermaid
 flowchart TD
@@ -29,46 +29,36 @@ flowchart TD
   L --> C["Nguyên nhân: timeout, pool"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Metric** rẻ, dùng để alert; **trace** khoanh vùng trong chuỗi gọi; **log** cho chi tiết.
-2. Thứ tự **metric → trace → log theo traceId**; số tròn như **5 giây** thường là một **timeout** (connect, DNS, pool).
-3. Nối ba tín hiệu bằng **traceId** trong log, **exemplar** trên metric, và **OpenTelemetry** làm chuẩn thu thập.
+1. Metric để cảnh báo.
+2. Trace khoanh vùng, log chi tiết.
+3. 5 giây tròn thường là timeout.
 
 ## 1. Điều tra theo các bước nào?
 
-1. **Metric**: p99 tăng lúc nào; trùng deploy, giờ cao điểm, GC pause, pool chờ (`hikaricp_connections_pending`), CPU throttle không? **Một pod hay tất cả?**
-2. **Trace**: lọc trace > 3 giây (tail-based sampling giữ đủ trace chậm). Span chậm là DB, cổng thanh toán, hay **khoảng trống không có span** (chờ thread pool, GC, lock)?
-3. **Log**: theo traceId xem retry, timeout, câu SQL, tham số.
+Giống khám bệnh: đo nhiệt độ (metric) để biết có sốt; chụp phim (trace) để biết chỗ nào; xét nghiệm chi tiết (log) để biết bệnh gì.
+
+1. **Metric**: p99 tăng lúc nào; trùng lúc deploy, GC, pool chờ kết nối không? **Một pod hay tất cả?**
+2. **Trace**: lọc trace trên 3 giây; span chậm là DB, cổng thanh toán, hay **khoảng trống không có span** (chờ thread, GC)?
+3. **Log**: lọc theo traceId xem thử lại, timeout, câu SQL.
 
 ## 2. Con số 5 giây gợi ý gì?
 
-Thường là **một timeout mặc định**, không phải xử lý chậm thật:
-
-- Connect timeout, DNS.
-- Retry sau timeout.
-- `connectionTimeout` của pool.
+Thường là **một timeout mặc định**, không phải xử lý chậm thật: timeout kết nối, DNS, `connectionTimeout` của pool, hoặc thử lại sau timeout.
 
 ## 3. Ba loại tín hiệu khác nhau thế nào?
 
 | | Metric | Trace | Log |
 |---|---|---|---|
-| Câu hỏi | Bao nhiêu, xu hướng | Ở đâu trong chuỗi gọi | Chi tiết gì |
-| Chi phí | Thấp (tổng hợp) | Vừa (cần sampling) | Cao (theo dòng) |
-| Alert | Chính | Hiếm | Hạn chế |
-
-## 4. Nối ba thứ với nhau thế nào?
-
-- **traceId** trong log và trace; **exemplar** (điểm metric gắn traceId mẫu).
-- **OpenTelemetry** làm chuẩn thu thập chung.
-- Spring Boot 3 và 4: Micrometer cho metric và tracing, xuất qua OTLP; **Spring Boot 4** gom vào `spring-boot-starter-opentelemetry`.
+| Câu hỏi | bao nhiêu, xu hướng | ở đâu trong chuỗi gọi | chi tiết gì |
+| Chi phí | thấp | vừa (lấy mẫu) | cao |
+| Dùng cảnh báo | chính | hiếm | hạn chế |
 
 ## Câu hỏi nối tiếp
 
-- **Alert theo gì?** SLO (tỉ lệ request dưới 300 ms) và burn rate, không theo ngưỡng CPU.
-- **Sampling 1% có mất trace chậm hiếm không?** Có với head-based; tail-based giữ trace lỗi/chậm.
-- **Bẫy:** "Có log tập trung là đủ observability." Thiếu metric và trace thì khó biết bắt đầu tìm từ đâu.
-
-::::deep[Đọc percentile cho đúng]
-Trung bình che outlier: luôn nhìn percentile tính từ **histogram**. Không lấy trung bình các p99 của từng pod; gộp histogram rồi tính (`histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))`). Kiểm tra thêm p99 theo từng pod: chỉ một pod chậm thường là node có vấn đề, noisy neighbor, hoặc pod đó đang GC nặng.
-::::
+- **Cảnh báo theo gì?** Theo SLO (tỉ lệ request dưới 300 ms), không theo ngưỡng CPU.
+- **Vì sao nhìn p99 mà không nhìn trung bình?** Trung bình che mất số ít request rất chậm.
+- **Bẫy:** "Có log tập trung là đủ." Thiếu metric và trace thì không biết bắt đầu tìm từ đâu.

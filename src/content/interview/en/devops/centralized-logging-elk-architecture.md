@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The app writes **JSON to stdout**, a **DaemonSet** agent (Fluent Bit, Vector) collects it, pushes through **Kafka** as a buffer, a processing tier filters and **masks PII**, then writes to **Elasticsearch/OpenSearch or Loki**. Cost is controlled with a **shared schema**, **age-based tiering** and retention per log type.
+Apps write **JSON logs to stdout**, an agent on each node (Fluent Bit, Vector) collects them, pushes them through **Kafka** as a buffer, then into **Elasticsearch** or **Loki**. Cost is controlled by **expiring logs by age**.
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,36 @@ flowchart TD
   S --> U["Kibana / Grafana"]
 ```
 
+
 **3 points to say:**
 
-1. The flow is **stdout → DaemonSet agent → Kafka → processing → store → UI**; Kafka absorbs log **spikes**.
-2. A **shared schema** for every service (JSON, `traceId`, UTC); masking PII in processing is only the **second layer**.
-3. Disk full: stop the bleeding, cut input, **age-based ILM** (hot → warm → cold), fix the mapping; if you only filter by label, **Loki** is cheaper.
+1. stdout → agent → Kafka → store.
+2. Kafka absorbs log spikes.
+3. Every service shares one format.
 
 ## 1. What does the data flow look like?
 
+Like a post office: each house drops letters in a box (stdout), the carrier collects them (agent), letters pile up at a sorting depot when busy (Kafka), then get filed (Elasticsearch).
+
 ```text
-app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → Elasticsearch → Kibana
+app (stdout JSON) → Fluent Bit → Kafka → Logstash/Vector → Elasticsearch → Kibana
 ```
 
-- **A shared schema** (e.g. ECS): `service`, `env`, `level`, `traceId`, `@timestamp` the same in every service; otherwise cross-service queries are useless and mappings explode.
-- **Kafka** decouples sources from the store: when ES is slow or under maintenance, logs queue instead of being lost or clogging nodes.
-- **Multi-tenancy**: indices per service group or data streams, quotas per team.
+- **Kafka** holds logs when the store behind it is slow; without it, a spike loses logs or slows the app.
+- **Shared format**: `service`, `level`, `traceId`, UTC time the same in every service.
 
-## 2. ES is out of disk, growing 2 TB/day: what now?
+## 2. What if Elasticsearch runs out of disk?
 
-1. **Stop the bleeding**: delete/close the oldest indices, temporarily reduce replicas on hot indices; ES makes indices **read-only** past the **flood-stage watermark (95%)**.
-2. **Cut the input**: find the noisiest services/loggers (aggregate by `service`), turn off DEBUG, sample success logs, drop useless fields; usually **20% of sources produce 80% of the volume**.
-3. **ILM**: roll over by size (~50 GB/shard), **hot → warm → cold/frozen** (snapshots to S3), delete after 7–30 days by type; keep audit logs longer in cheap storage.
-4. **Mappings**: disable indexing for fields you never search, avoid dynamic mapping for free-form fields, don't make shards too small.
+1. **Stop the bleeding**: delete the oldest indexes; ES goes read-only by itself at 95% disk.
+2. **Cut the input**: find the noisiest services, turn off DEBUG, drop useless fields.
+3. **Tier by age**: new logs on fast disks, old ones on cheap storage, delete after 7–30 days.
 
-## 3. When do you choose Loki over ES?
+## 3. When choose Loki?
 
-- Loki **indexes only labels** and stores content in object storage → **much cheaper**.
-- It fits when you mostly **grep by service and time** and don't need complex full-text search.
+Loki indexes only labels (service, time) and keeps content in object storage, so it's **much cheaper**. It fits when you mostly filter by service and time.
 
 ## Follow-up questions
 
-- **What do you ask before designing?** Retention, acceptable latency (seconds or minutes), budget, who queries it.
-- **Alert on error counts from logs?** Use metrics: cheaper and faster.
-- **Why not SSH into the machines and `grep`?** Dozens of services, each with many replicas; when a pod dies its in-container logs go with it; one request scatters logs across several services.
-- **Trap:** "Keep every log in the hot tier, just in case." Most logs are never read after a few days.
-
-::::deep[Why tiny shards hurt, and where to mask PII]
-Every shard costs heap and management overhead on the master; tens of thousands of small shards (daily indices × many services × little data) **slow the whole cluster** even at modest total size. Size-based rollover keeps shards at tens of GB. Masking PII in the processing tier is only **the second line of defence**; the first is the app not logging PII at all.
-::::
-
-::::deep[Four application-side rules that make central logs worth having]
-1. **Structured JSON**: separate fields (`user_id`, `amount`) instead of concatenated strings. Spring Boot 3.4+ ships `logging.structured.format.console=ecs` (or `logstash`), no extra encoder needed.
-2. **A `traceId` on every log line**: Micrometer Tracing puts it in the MDC. Without it, the log store is just "a bigger pile of logs".
-3. **UTC timestamps, ISO 8601**: with logs from several regions in local time, correlating events goes wrong easily.
-4. **Stable field names**: don't generate dynamic keys like `request_8f3a`, because each new key becomes a mapping field and the cluster slowly bloats.
-
-Also: use an asynchronous appender when logging heavily, and never write passwords, tokens or card numbers from the code in the first place.
-::::
+- **Why not SSH in and `grep`?** Many services, many replicas; when a pod dies, its logs go with it.
+- **Alerting on error counts from logs?** Use metrics; cheaper and faster.
+- **Trap:** "Keep every log on fast disks to be safe." Most logs are never read after a few days.

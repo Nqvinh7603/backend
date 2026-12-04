@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Image** là **khuôn read-only** nhiều **layer**; **container** là **một lần chạy** của image, có thêm **layer ghi tạm** và một process. **Registry** (Docker Hub, GHCR, ECR, Harbor) lưu và chia sẻ image, giống GitHub cho code.
+**Image** là **khuôn chỉ đọc** gồm nhiều lớp; **container** là **một lần chạy** của image, có thêm **lớp ghi tạm**. **Registry** (Docker Hub, GHCR, ECR) lưu và chia sẻ image, giống GitHub cho code.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,37 @@ flowchart TD
   I2 -->|"docker run"| C2["Container 2 + layer ghi"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **Một image, nhiều container**; sửa file trong container chỉ đổi **layer ghi** của nó, image không đổi.
-2. Tên image = **`registry/repository:tag`**; tag đổi được, **digest** `sha256:...` mới là bất biến.
-3. **Push/pull** qua registry giống `git push`/`git pull`; xoá container (`docker rm`) không ảnh hưởng image (`docker rmi`).
+1. Một image, nhiều container.
+2. Sửa trong container không đổi image.
+3. Tag đổi được, digest thì không.
 
 ## 1. Image và container khác nhau ở đâu?
 
-| Tiêu chí | Image | Container |
+Giống bộ cài IntelliJ và IntelliJ đang mở: một bộ cài mở được nhiều cửa sổ, đóng cửa sổ không làm hỏng bộ cài.
+
+| | Image | Container |
 |---|---|---|
-| Bản chất | Khuôn tĩnh, read-only | Process đang chạy + layer ghi |
+| Bản chất | khuôn tĩnh, chỉ đọc | process đang chạy + lớp ghi |
 | Tạo bằng | `docker build`, `docker pull` | `docker run <image>` |
-| Số lượng | Một | Nhiều từ cùng một image |
 | Xoá | `docker rmi` | `docker rm` |
 
-Hình dung: image là **bộ cài** IntelliJ, container là IntelliJ **đang mở**; mở ba cửa sổ là ba container.
+Sửa file trong container chỉ đổi lớp ghi của container đó; container mới từ cùng image vẫn thấy file gốc. Muốn đổi lâu dài thì sửa Dockerfile và build lại.
 
-## 2. Lệnh hằng ngày?
-
-```bash
-docker pull postgres:18                     # kéo image về
-docker run -d --name pg -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:18
-docker ps -a                                # container đang chạy và đã dừng
-docker logs -f pg                           # xem log
-docker exec -it pg psql -U postgres         # chạy lệnh trong container
-docker stop pg && docker rm pg              # dừng rồi xoá container
-```
-
-## 3. Tên image và tag gồm những gì?
+## 2. Tên image gồm những gì?
 
 ```text
 ghcr.io/shop/order-service:1.4.0
 └registry┘ └repository──────┘ └tag┘
 ```
 
-- Không ghi registry thì mặc định là **Docker Hub**.
+- Không ghi registry thì mặc định là Docker Hub.
 - **Tag đổi được**: `1.4` hôm nay và tuần sau có thể là hai image khác nhau.
-- **Digest** (`@sha256:…`) là định danh **không đổi** theo nội dung.
+- **Digest** (`@sha256:…`) tính theo nội dung, **không đổi**.
 
-## 4. Push lên registry thế nào?
+## 3. Đẩy lên registry thế nào?
 
 ```bash
 docker login ghcr.io
@@ -78,16 +69,8 @@ docker build -t ghcr.io/shop/order-service:1.4.0 .
 docker push ghcr.io/shop/order-service:1.4.0
 ```
 
-Tag sẵn đúng tên registry khi build, hoặc `docker tag` lại trước khi push.
-
 ## Câu hỏi nối tiếp
 
-- **Dữ liệu trong container có giữ lại không?** Không: layer ghi mất khi xoá container. Dữ liệu cần giữ đặt trong **volume**.
-- **Vì sao không dùng tag `latest`?** Không biết đang chạy bản nào, rollback khó; production nên gắn version cụ thể hoặc digest.
-- **Bẫy:** "Sửa file trong container đang chạy là sửa image." Thay đổi chỉ nằm ở layer ghi của container đó; image và container khác không đổi.
-
-::::deep[Layer, cache khi build và chọn registry cho production]
-Mỗi lệnh `COPY`, `RUN` trong Dockerfile tạo một layer; layer giống nhau được **dùng chung** giữa các image và được **cache** khi build lại, nên đặt thứ ít đổi (thư viện) trước thứ hay đổi (code). Khi pull, Docker chỉ tải layer máy chưa có.
-
-Production thường dùng registry riêng (ECR, GCR/Artifact Registry, GHCR, Harbor) thay vì Docker Hub: gần cụm, có phân quyền theo đội, quét lỗ hổng, và không vướng **giới hạn số lần pull** của Docker Hub với client chưa đăng nhập. Image công khai hay dùng (postgres, redis) nên được mirror vào registry nội bộ.
-::::
+- **Dữ liệu trong container có giữ lại không?** Không; xoá container là mất lớp ghi. Dữ liệu cần giữ đặt trong **volume**.
+- **Vì sao tránh tag `latest`?** Không biết đang chạy bản nào, rollback khó; production dùng version cụ thể hoặc digest.
+- **Bẫy:** "Sửa file trong container đang chạy là sửa image." Image và các container khác không đổi.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Trunk-based**: merge **short branches** (a few hours to 1–2 days) into `main`, `main` is **always deployable**, unfinished work hides behind **feature flags**. **Git Flow** (`develop`, `release/*`, `hotfix/*`) only fits when you must **maintain several versions in parallel**.
+**Trunk-based**: merge **short branches** (hours to 1–2 days) into `main`, keep `main` **always deployable**, hide unfinished work behind **feature flags**. **Git Flow** only fits when you **maintain several versions in parallel**.
 
 ```mermaid
 flowchart TD
@@ -31,44 +31,38 @@ flowchart TD
   M --> F["Unfinished work behind flag"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Trunk-based**: branches live hours to days, conflicts are **small and frequent**, releases flow continuously from `main`.
-2. It needs **fast CI**, **branch protection**, quarantined flaky tests; there is still **PR review**, no direct pushes.
-3. **Git Flow** when you maintain several released versions; **Conventional Commits** enable automatic changelogs and versioning.
+1. Branches live hours to days.
+2. PR review and CI are still required.
+3. Git Flow for parallel versions.
 
-## 1. How do they compare?
+## 1. How do the two compare?
 
-| | Trunk-based / GitHub Flow | Git Flow |
+Like co-writing a book: adding small passages every day causes few clashes; each person writing a whole chapter alone for a month and merging at the end means painful fixes.
+
+| | Trunk-based | Git Flow |
 |---|---|---|
-| Branch age | Hours – days | Weeks |
-| Merge conflicts | Small, frequent | Large, piled up |
-| Releases | Continuous from `main` | In batches via `release/*` |
-| Requires | Fast CI, good tests, feature flags | Process, many long-lived branches |
+| Branch age | hours – days | weeks |
+| Conflicts | small, frequent | large, bunched |
+| Releases | continuous from `main` | in batches via `release/*` |
 
-The strategy follows **the release model**, not personal taste.
+Choose by **how you release**, not by taste.
 
-## 2. What does trunk-based demand of the pipeline?
+## 2. What does trunk-based require?
 
-- Every merge to `main` **must be deployable**: CI **under 10 minutes** and trustworthy.
-- **Branch protection**: required reviews and green checks.
-- **Flaky** tests must be quarantined immediately.
-- In return: fast feedback, little "merge hell", **short lead time**, exactly the good DORA metrics.
+- CI **under 10 minutes** and reliable, since every merge must be deployable.
+- **Branch protection**: required review and green checks.
+- Flaky tests quarantined immediately.
 
 ## 3. Do commit messages matter?
 
-**Conventional Commits** (`feat:`, `fix:`, `feat!:` for breaking changes):
-
-- History is easier to read.
-- Tools **generate changelogs** and **bump semantic versions** automatically.
-- You can filter commits by type when investigating.
+**Conventional Commits** (`feat:`, `fix:`, `feat!:` for breaking changes) make history easy to read and let tools generate changelogs and bump versions automatically.
 
 ## Follow-up questions
 
-- **A feature that takes 3 weeks?** Split it, merge continuously behind a feature flag or branch by abstraction; no long-lived branch.
-- **Hotfixes in trunk-based?** Fix on `main` and deploy; with release branches, cherry-pick from `main` down.
-- **Trap:** "Trunk-based means pushing straight to `main` without review." There are still short PRs and mandatory CI.
-
-::::deep[Branch by abstraction for large changes]
-To replace a big component (say, swap the ORM library) without a long-lived branch: put an interface in front of the old code, move every caller onto the interface, write the new implementation behind it, enable it gradually with a flag, then delete the old implementation. Each step is a small PR merged into `main` with the system still working.
-::::
+- **A feature that takes 3 weeks?** Split it, merge continuously behind a feature flag, no long-lived branch.
+- **Hotfixes in trunk-based?** Fix on `main` and deploy; with a release branch, cherry-pick down.
+- **Trap:** "Trunk-based means pushing straight to `main` without review." Short PRs and required CI still apply.

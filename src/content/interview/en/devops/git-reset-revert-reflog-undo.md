@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`git revert`** creates a **new commit that undoes** another, safe on shared branches. **`git reset`** moves the branch pointer back, **rewriting history**, so use it only on **unpushed** commits. If you lose a commit, **`git reflog`** almost always saves you.
+**`git revert`** creates a **new commit that undoes** another, safe for shared branches. **`git reset`** moves the branch back to an older commit, **rewriting history**, so use it only for **unpushed** commits. Lost a commit? **`git reflog`** almost always saves you.
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,43 @@ flowchart TD
   R -->|"oops"| L["git reflog, reset back"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Revert** for shared history; **reset, amend** only for unpushed commits.
-2. **`--soft`** keeps index and files, **`--mixed`** (default) resets the index, **`--hard`** overwrites the working tree.
-3. **Reflog** recovers commits until they expire and gc runs, but **not uncommitted changes**.
+1. Revert for shared branches.
+2. Reset and amend only for unpushed commits.
+3. Reflog saves commits, not uncommitted files.
 
 ## 1. How do the three reset modes differ?
 
-| Command | Branch | Index | Working tree |
-|---|---|---|---|
-| `--soft` | Moves | Kept | Kept |
-| `--mixed` (default) | Moves | Reset | Kept |
-| `--hard` | Moves | Reset | Overwritten (uncommitted changes lost) |
+Like fixing a diary: revert adds a line "yesterday's entry was wrong, here's the fix"; reset tears out the page, fine only if nobody has read it.
 
-`reset --soft HEAD~3` is a common way to **squash 3 commits** into one.
+| Command | Branch | Staging area | Edited files |
+|---|---|---|---|
+| `--soft` | moves | kept | kept |
+| `--mixed` (default) | moves | cleared | kept |
+| `--hard` | moves | cleared | **overwritten, edits lost** |
+
+`reset --soft HEAD~3` is a common way to squash 3 commits into one.
 
 ## 2. Revert or reset?
 
-- On a **pushed** `main`: always **revert**; history keeps moving forward and others pull without conflicts.
-- Reverting **a merge commit** needs `-m 1` to name the mainline parent.
+- A commit already pushed to `main` and pulled by teammates: always **revert**.
+- `commit --amend` fixes the last commit (message, forgotten file); it makes a new hash, so **don't amend pushed commits**.
 
-## 3. When do you use amend?
-
-- **`commit --amend`**: fix the message or add a forgotten file to the last commit; it creates a new hash, so **don't amend pushed commits** on a shared branch.
-- To copy a commit to another branch, use `cherry-pick`; see [How to use git cherry-pick](/en/interview/devops/git-cherry-pick-usage/).
-
-## 4. How do you recover a lost commit?
+## 3. How do you recover a lost commit?
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
 git reset --hard HEAD@{2}  # go back there, or
-git branch rescue a1b2c3d  # recreate a branch deleted by mistake
+git branch rescue a1b2c3d  # rebuild a branch deleted by mistake
 ```
 
-- The reflog is **local only** and kept **90 days** by default (entries unreachable from the current branch: **30 days**).
-- Changes **never committed** and wiped by `reset --hard` **can't be recovered**.
+The reflog **exists only on your machine** and is kept about 30–90 days. Edits **never committed** and wiped by `reset --hard` can't be recovered.
 
 ## Follow-up questions
 
-- **Finding the commit that caused a regression among 500?** `git bisect start`, mark good/bad, ~9 steps (log₂ 500); `git bisect run ./test.sh` automates it.
-- **A less confusing command than `checkout`?** `git restore` and `git switch` (Git 2.23+) split up `checkout`'s jobs.
-- **Trap:** "`reset --hard` deletes commits permanently right away." They remain in the reflog until it expires and gc runs.
-
-::::deep[Grouping operations by how safe they are for shared history]
-- **Safe for shared history**: `revert`, `merge`, new commits. They only add, never remove.
-- **Rewriting history**: `reset`, `commit --amend`, `rebase`, `filter-repo`. They create new hashes; use them only on commits nobody else builds on, or when the whole team agrees (e.g. removing a committed secret, while rotating that secret immediately).
-::::
+- **Finding the bad commit among 500?** `git bisect`, about 9 steps by halving.
+- **Copying a commit to another branch?** Use `cherry-pick`; see [How to use git cherry-pick](/en/interview/devops/git-cherry-pick-usage/).
+- **Trap:** "`reset --hard` deletes commits forever, immediately." They stay in the reflog for a while.

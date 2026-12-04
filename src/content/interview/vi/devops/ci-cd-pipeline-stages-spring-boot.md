@@ -31,58 +31,35 @@ flowchart TD
   E -->|"duyệt hoặc tự động"| F["Production cùng digest"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **CI** bắt lỗi tích hợp sớm; **delivery** = luôn deploy được, **deployment** = tự lên production không cần duyệt.
-2. **Build image một lần**, quét lỗ hổng, rồi **promote cùng digest** qua các môi trường; integration test dùng **Testcontainers** thay H2.
-3. Feedback **dưới 10 phút** (cache, song song); CI là **cổng bắt buộc**, hook và AI review chỉ hỗ trợ.
+1. CI bắt lỗi tích hợp sớm.
+2. Build image một lần, promote cùng digest.
+3. Feedback dưới 10 phút.
 
-## 1. Các stage và lý do
+## 1. Pipeline gồm những bước nào?
 
-1. **Build + unit test** (`./mvnw verify`): nhanh, chạy mỗi push, fail sớm.
-2. **Integration test** với **Testcontainers** (PostgreSQL, Kafka thật) thay vì H2, để bắt lỗi SQL và cấu hình.
-3. **Phân tích tĩnh**: SpotBugs/Sonar, format, quét dependency (OWASP Dependency-Check). Dependabot/Renovate mở PR nâng version (đặt **cooldown** vài ngày), PR đó qua đúng các check như PR của người.
-4. **AI review** (ví dụ Copilot code review bật bằng ruleset): comment lượt đầu; mặc định **không tính vào số approve bắt buộc**.
-5. **Build image một lần**, tag theo commit SHA; quét image (Trivy, Grype).
-6. **Staging** + smoke test; **production** qua rolling/canary, tự rollback.
+Giống dây chuyền đóng hộp: kiểm từng chi tiết, lắp thử, đóng hộp một lần, rồi đưa đúng hộp đó qua các cửa kiểm tra.
 
-## 2. Giữ pipeline nhanh thế nào?
+1. **Build + unit test** (`./mvnw verify`) mỗi lần push.
+2. **Integration test** với **Testcontainers** (PostgreSQL, Kafka thật) thay vì H2.
+3. **Phân tích tĩnh** và quét thư viện có lỗ hổng.
+4. **Build image một lần**, gắn tag theo commit, quét image.
+5. **Staging** + smoke test; **production** qua rolling hoặc canary.
 
-Mục tiêu feedback PR **dưới 10 phút**:
+## 2. Vì sao build một lần rồi promote?
 
-- **Cache** `~/.m2` và Docker layer.
-- **Song song** job độc lập, **chia test** (sharding).
-- Monorepo: chỉ build **module bị ảnh hưởng**.
-- Đẩy test chậm (E2E, performance) sang **nightly** hoặc sau merge.
+Production chạy **đúng image đã test** (cùng digest `sha256:...`), chỉ đổi cấu hình. Build lại từ cùng commit có thể ra image khác vì base image hay thư viện đã đổi. Rollback chỉ là deploy lại digest cũ.
 
-## 3. "Máy tôi chạy được" mà CI fail?
+## 3. Giữ pipeline nhanh thế nào?
 
-| Nguyên nhân | Cách sửa |
-|---|---|
-| JDK/Maven khác phiên bản | Maven Wrapper, toolchain |
-| File chưa commit, bị `.gitignore` | Kiểm `git status` |
-| Test phụ thuộc thứ tự, timezone, locale | Cố định `Clock`, locale; test độc lập |
-| Cache cũ, thiếu service ngoài | Xoá cache, dùng Testcontainers |
-
-Tái hiện bằng cách chạy **đúng image của runner** ở local.
+- **Cache** `~/.m2` và layer Docker.
+- Chạy **song song** các job độc lập.
+- Đẩy test chậm (E2E, hiệu năng) sang chạy hằng đêm.
 
 ## Câu hỏi nối tiếp
 
-- **Có pre-commit hook rồi bỏ check trên CI?** Không: hook bỏ qua được bằng `--no-verify`; CI mới là cổng (kèm branch protection).
-- **Có AI review rồi bỏ người review?** Không: AI là gate phụ, không bắt hết lỗi và bỏ qua một số file (như file dependency); bot chỉ nên tự merge bản patch đã qua đủ check.
-- **Vì sao build image một lần rồi promote?** Để thứ chạy ở production đúng là thứ đã test; build lại cho từng môi trường có thể ra image khác và mất điểm tựa khi rollback.
-- **Bẫy:** "CI là có Jenkins." CI là thói quen merge thường xuyên vào nhánh chính với build tự động luôn xanh.
-
-::::deep[Jenkins declarative vs scripted, và DORA metrics]
-- **Declarative pipeline** có cấu trúc cố định (`pipeline { stages { … } }`), được validate trước khi chạy; **scripted** là Groovy tự do. Nên dùng declarative, logic phức tạp đưa vào shared library.
-- Đánh giá pipeline bằng **DORA metrics**: deployment frequency, lead time for changes, change failure rate, MTTR (thời gian khôi phục).
-::::
-
-::::deep[Build once, promote cùng digest]
-1. CI build image **một lần**, tag bằng commit SHA (`order:3f9c2a1`), push, ghi lại **digest** `sha256:...`.
-2. Deploy staging bằng đúng digest đó, chạy smoke test và integration test.
-3. **Promote**: production tham chiếu cùng digest, chỉ đổi config (ConfigMap, Secret, biến môi trường); thường qua GitOps, một PR đổi digest trong repo manifest.
-4. **Rollback** = deploy lại digest trước, tính bằng giây, không cần build.
-
-Điều kiện: image không chứa config theo môi trường (không `application-prod.yml` nhúng mật khẩu, không `-Pprod` lúc build), registry bật immutable tags, ký image bằng cosign kèm SBOM. Đây là **build, release, run** của 12-factor. "Cùng commit thì build lại ra cùng image" chỉ đúng khi pin base image theo digest, khoá version dependency và cố định timestamp trong JAR (`project.build.outputTimestamp`).
-::::
+- **Có pre-commit hook rồi bỏ check trên CI?** Không; hook bỏ qua được bằng `--no-verify`, CI mới là cổng.
+- **"Máy tôi chạy được" mà CI fail?** Thường do khác bản JDK, file chưa commit, hoặc test phụ thuộc giờ và locale.
+- **Bẫy:** "CI là có Jenkins." CI là thói quen merge thường xuyên vào nhánh chính với build luôn xanh.
