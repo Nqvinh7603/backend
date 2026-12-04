@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hỏi **"sai cái gì thì đắt nhất"**: NFR số một là cái mà vi phạm gây **thiệt hại lớn nhất**. **Ví điện tử**: correctness, durability, bảo mật trên availability; **mạng xã hội**: **availability và latency trên hết**, chấp nhận eventual consistency.
+Hỏi **"sai cái gì thì đắt nhất"**. **Ví điện tử**: correctness, durability trên availability; **mạng xã hội**: **availability và latency trên hết**.
 
 ```mermaid
 flowchart TD
@@ -30,44 +30,37 @@ flowchart TD
   S --> AP["AP: eventual consistency"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Tìm thứ tự bằng cách hỏi **hậu quả** của từng loại lỗi, **quy định pháp lý**, tỉ lệ đọc/ghi.
-2. Ví: **ACID, double-entry, replication đồng bộ**; khi phân vùng mạng **thà từ chối còn hơn ghi sai** (CP).
-3. Mạng xã hội: cache nhiều tầng, fan-out bất đồng bộ (AP); **xếp hạng theo từng luồng** và nói rõ mình hy sinh gì.
+1. Hỏi hậu quả của từng loại lỗi.
+2. Ví: thà từ chối còn hơn ghi sai.
+3. Xếp hạng theo từng luồng.
 
 ## 1. Thứ tự NFR của hai hệ thống?
 
+Giống ngân hàng và quán cà phê: ngân hàng thà đóng cửa còn hơn đếm sai tiền, quán cà phê thà pha hơi chậm còn hơn đóng cửa.
+
 | Thứ tự | Ví điện tử | Mạng xã hội |
 |---|---|---|
-| 1 | Correctness: không mất, không nhân đôi tiền | Availability: feed luôn mở được |
-| 2 | Durability + audit (RPO = 0) | Latency: p99 đọc feed < 200 ms |
-| 3 | Bảo mật, chống gian lận | Scalability cho đỉnh viral |
-| 4 | Availability | Consistency: like trễ vài giây không sao |
-| 5 | Latency | Chi phí lưu trữ |
+| 1 | Correctness: không mất, không nhân đôi tiền | Availability: feed luôn mở |
+| 2 | Durability + audit | Latency: p99 < 200 ms |
+| 3 | Bảo mật | Scalability cho bài viral |
+| 4 | Availability | Consistency: like trễ vài giây |
 
 ## 2. Thứ tự đó dẫn tới kiến trúc gì?
 
-- **Ví điện tử**: DB quan hệ với transaction ACID, sổ cái double-entry, idempotency key, replication đồng bộ; khi phân vùng mạng thì **thà từ chối còn hơn ghi sai** (CP).
-- **Mạng xã hội**: cache nhiều tầng, fan-out bất đồng bộ, counter gộp lô, replica đọc có thể trễ (AP).
+- **Ví**: transaction ACID, sổ cái double-entry, replication đồng bộ; khi mạng đứt thì **thà từ chối** (CP).
+- **Mạng xã hội**: cache nhiều tầng, fan-out bất đồng bộ, replica trễ được (AP).
 
-## 3. Tìm ra thứ tự trong phỏng vấn thế nào?
+## 3. Một hệ thống có một thứ tự duy nhất?
 
-- Hỏi **hậu quả** của từng loại lỗi.
-- **Quy định pháp lý** (dữ liệu tài chính).
-- **Tỉ lệ đọc/ghi**, người dùng chịu đựng được gì.
-
-## 4. Một hệ thống có một thứ tự duy nhất không?
-
-- Không: **xếp hạng theo từng luồng**.
-- Trong ví: lịch sử giao dịch đọc từ **replica trễ** được; số dư khi chuyển tiền thì **không**.
+Không: **xếp theo từng luồng**. Trong ví, lịch sử giao dịch đọc từ replica trễ được; số dư khi chuyển tiền thì không.
 
 ## Câu hỏi nối tiếp
 
-- **DB chính của ví chết thì sao?** Failover RPO 0 cần replication đồng bộ, đổi lại latency ghi tăng.
-- **Nói trade-off cụ thể thế nào?** "Feed có thể thiếu một bài vài giây, đổi lại không bao giờ trả lỗi."
-- **Bẫy:** "Mọi NFR đều quan trọng nhất." Không dám xếp hạng thì không có cơ sở để ra trade-off.
-
-::::deep[Vì sao RPO 0 làm ghi chậm hơn]
-RPO 0 nghĩa là failover không được mất giao dịch nào đã báo thành công. Muốn vậy, primary phải chờ ít nhất một replica xác nhận đã ghi (replication đồng bộ, ví dụ `synchronous_commit` trong PostgreSQL) trước khi trả lời client. Mỗi lần commit cộng thêm một round-trip mạng: vài ms trong cùng AZ, hàng chục ms nếu khác region. Mạng xã hội thường chọn replication bất đồng bộ và chấp nhận mất vài giây dữ liệu khi failover.
-::::
+- **DB chính của ví chết?** Failover không mất dữ liệu cần replication đồng bộ, đổi lại ghi chậm hơn.
+- **Nói trade-off cụ thể?** "Feed có thể thiếu một bài vài giây, đổi lại không bao giờ lỗi."
+- **Bẫy:** "Mọi NFR đều quan trọng nhất." Không xếp hạng thì không có cơ sở chọn trade-off.

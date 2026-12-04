@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **load balancer** sits in front of a group of identical servers and **spreads requests across the healthy ones** using an **algorithm**. It enables **horizontal scaling** and raises **availability**: dead machines drop out of the list.
+A **load balancer** sits in front of identical servers and **sends each request to a healthy one** using an **algorithm**. It enables **horizontal scaling** and raises **availability**: dead machines are dropped.
 
 ```mermaid
 flowchart TD
@@ -30,47 +30,38 @@ flowchart TD
   H -.->|"removed"| X["Failed server"]
 ```
 
+
 **3 points to say:**
 
-1. **Health checks**: active (polls `/actuator/health/readiness` periodically) and passive (consecutive real failures temporarily remove a server).
-2. **Round robin** by default; **least connections** when request durations vary; **hashing** when a client must stick to one server.
-3. **Stateless** apps don't need sticky sessions; the **LB itself needs redundancy** (active–standby, managed LB, DNS/anycast).
+1. Health checks remove broken servers.
+2. Uneven request lengths: least connections.
+3. Stateless apps need no sticky sessions.
 
-## 1. Which steps does a request go through?
+## 1. What steps does a request go through?
 
-1. DNS points the domain at the LB's address.
-2. The LB filters the server list via **health checks**:
-   - **Active**: it calls `/actuator/health/readiness` every few seconds.
-   - **Passive**: after consecutive failures on real requests, it temporarily drops the server.
-3. It picks a server by the algorithm, forwards, receives the response, returns it to the client.
+Like supermarket checkouts: a coordinator sends shoppers to open tills with the shortest queue.
 
-## 2. Which algorithms are there?
+1. DNS points the domain at the LB.
+2. The LB filters servers via **health checks**: calling `/actuator/health/readiness` periodically.
+3. It picks a server by algorithm and forwards the request.
 
-| Algorithm | How it picks | Fits when |
-|---|---|---|
-| Round robin | In turn A → B → C | Identical servers, uniform requests |
-| Weighted round robin | Stronger machines get a bigger share | Mixed server sizes, a 5% canary |
-| Least connections | Fewest open connections | Request durations vary widely |
-| Power of two choices | Pick 2 at random, take the lighter | Many LBs balancing at once; close to least-conn but cheap |
-| IP hash / consistent hash | By IP or a key (`userId`) | The same client must reach the same server (local cache) |
+## 2. Which algorithms exist?
 
-## 3. Should you use sticky sessions?
+| Algorithm | Fits when |
+|---|---|
+| Round robin (in turn) | Identical servers, even requests |
+| Weighted round robin | Different server sizes, 5% canary |
+| Least connections | Very uneven request durations |
+| Hash by key | Same user must hit the same server |
 
-- Stickiness (an LB cookie, IP hash) keeps a user on one server because **the session lives in that server's RAM**.
-- Consequences: skewed load, users lose their session when the server dies, scaling in is hard.
-- Better: a **stateless application**, with sessions in Redis or tokens; then the LB can pick freely.
+Round robin spreads **request counts**, not **load**: servers stuck with long requests pile up.
 
-## 4. Is the LB a single point of failure?
+## 3. Is the LB a single point of failure?
 
-- Yes, if it's one machine. Run an **active–standby pair** with a virtual IP (keepalived/VRRP), or use a **managed cloud LB** (already many nodes).
-- At larger scale: several LBs behind **DNS** or **anycast**.
+Yes, if it's one machine. Run an **active–standby pair** or use the cloud's **managed LB**.
 
 ## Follow-up questions
 
-- **Server-side or client-side LB?** Server-side: the client calls one address (Nginx, ALB, a Kubernetes Service). Client-side: a library in the client picks the instance (Spring Cloud LoadBalancer, gRPC).
-- **How do you deploy without dropping requests?** Fail readiness before shutting down, let the LB **drain** in-flight connections, then stop the process.
-- **Trap:** "Nginx actively checks server health on a schedule." The open-source build only has **passive** health checks (`max_fails`, `fail_timeout`); active checks are an NGINX Plus feature, or you use HAProxy/Envoy.
-
-::::deep[How a Kubernetes Service balances load]
-In iptables mode, kube-proxy picks a **random** endpoint per **new connection**; IPVS mode supports round robin, least connection and a few others. Both work at L4, so long-lived connections (HTTP/2, gRPC, keep-alive pools) stick to the pod they first chose. For per-request balancing, use an L7 LB or a service mesh.
-::::
+- **Sticky sessions?** Avoid; move sessions to Redis so the LB can choose freely.
+- **Deploy without dropping requests?** Fail readiness first, let the LB drain connections, then stop.
+- **Trap:** "Nginx actively health checks servers." The open-source version only checks passively via real requests.

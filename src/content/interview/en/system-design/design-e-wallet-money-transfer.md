@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A transfer is **one ACID transaction**: **lock both accounts in id order**, check the balance, write two **double-entry** rows to `ledger_entry`, update balances, store a **unique `Idempotency-Key`**; outgoing events go through an **outbox**.
+A transfer is **one ACID transaction**: **lock both accounts in id order**, check the balance, write two **double-entry** postings, store a **unique `Idempotency-Key`**; outgoing events go through an **outbox**.
 
 ```mermaid
 flowchart TD
@@ -31,60 +31,41 @@ flowchart TD
   E --> O["Commit with outbox"]
 ```
 
+
 **3 points to say:**
 
-1. One transaction: **lock in id order** so A→B and B→A don't deadlock; **double-entry**, each transfer's `amount` **sums to 0**.
-2. **Unique `Idempotency-Key` in the DB**: resending the same key returns the old result; outgoing events go through an **outbox**.
-3. Money is an **integer in the smallest unit** or `DECIMAL`, never `double`; the top NFR is **correct and durable** (RPO 0).
+1. Lock in id order to avoid deadlock.
+2. Unique idempotency key in the DB.
+3. Money is an integer, never `double`.
 
-## 1. Which NFRs matter most?
+## 1. Why lock in id order?
 
-- **Correctness and durability**: no lost updates, no duplicates, RPO 0.
-- Full **audit**.
-- p99 latency < 300 ms is enough.
+Like two people grabbing two chairs: if everyone must touch the lower-numbered chair first, nobody ends up waiting on the other.
 
-## 2. Data model and invariants
+A→B locks A then waits for B, B→A locks B then waits for A: **deadlock**. Locking by ascending id makes both lock the smaller account first.
 
-- `account(id, balance, version)`, `ledger_entry(id, transfer_id, account_id, amount, created_at)`, `transfer(id, idempotency_key UNIQUE, status, …)`, `outbox(…)`.
-- Invariants: each transfer's `amount`s **sum to zero**; a balance equals **the sum of its postings**.
-
-## 3. The transfer code
+## 2. Transfer code
 
 ```java
 @Transactional
 public Transfer transfer(String key, long from, long to, long amount) {
     var existing = transferRepo.findByIdempotencyKey(key);
-    if (existing.isPresent()) return existing.get();          // resend → original result
-    var accounts = accountRepo.lockAllByIdOrdered(            // SELECT … FOR UPDATE
-        List.of(Math.min(from, to), Math.max(from, to)));
-    if (accounts.get(from).balance() < amount) throw new InsufficientFunds();
-    ledger.debit(accounts.get(from), amount); ledger.credit(accounts.get(to), amount);
-    var t = transferRepo.save(new Transfer(key, from, to, amount)); // unique key
-    outbox.add(new TransferCompleted(t.id()));
-    return t;
+    if (existing.isPresent()) return existing.get();          // resend → old result
+    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));
+    if (acc.get(from).balance() < amount) throw new InsufficientFunds();
+    ledger.debit(acc.get(from), amount); ledger.credit(acc.get(to), amount);
+    outbox.add(new TransferCompleted(transferRepo.save(new Transfer(key, from, to, amount)).id()));
 }
 ```
 
-## 4. Why lock, and how?
+**Double-entry**: each transfer has one debit and one credit posting, summing **to zero**.
 
-- Without a lock, two transactions read the same old balance and overwrite each other (**lost update**).
-- **Pessimistic** (`FOR UPDATE`): fits high contention.
-- **Optimistic** (`version`): fits low contention; the loser retries.
-- Lock **in id order** so A→B and B→A don't deadlock.
+## 3. Where does idempotency live?
 
-## 5. Where does idempotency live?
-
-- A **unique constraint**, so the DB itself blocks two parallel requests, not application code.
-- Same key with a different payload → **422**.
+A **unique constraint** in the DB, so the DB itself blocks two parallel requests. Same key with different content returns **422**.
 
 ## Follow-up questions
 
-- **Transfers across two services/banks?** Saga + outbox, intermediate states, end-of-day reconciliation.
-- **A hot account (merchant wallet)?** Split into sub-accounts or batch postings.
-- **Trap:** "`@Transactional` is enough." At READ COMMITTED, without a lock or version you still get lost updates.
-
-::::deep[An instalment job running twice, splitting odd amounts, reading from replicas]
-- **Duplicate job runs**: a fixed key `installment-{id}` plus a conditional update `WHERE status = 'DUE'`. ShedLock only makes duplicate runs less likely; it can't replace those two.
-- **Splitting 1,000,000 VND into 3 instalments**: 333,333 + 333,333 + 333,334, the last one takes the remainder so the total matches.
-- **Reads**: transaction history can come from a replica; a balance used to **make a decision** is read from the primary inside the transaction.
-::::
+- **Transfers between two banks?** Saga + outbox, end-of-day reconciliation.
+- **A very hot merchant wallet?** Split into sub-accounts.
+- **Trap:** "`@Transactional` is enough." Without locks or versions you still get lost updates.

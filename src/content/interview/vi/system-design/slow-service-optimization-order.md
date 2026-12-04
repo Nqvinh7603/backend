@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool). Rồi **sửa từ rẻ tới đắt**; "thêm Redis đi" chỉ là **một phương án**, phải đo nút thắt trước khi đồng ý.
+**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool). Rồi **sửa từ rẻ tới đắt**; "thêm Redis đi" chỉ là **một phương án**.
 
 ```mermaid
 flowchart TD
@@ -31,43 +31,38 @@ flowchart TD
   S --> V["Đo lại so baseline"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Đo trước**: p50/p99 theo endpoint, trace, slow query log, mức dùng pool; theo **luật Amdahl**, sửa phần chiếm nhiều thời gian nhất.
-2. **Rẻ trước, đắt sau**: query/index → cache → async → scale; có khi **đổi lịch hoặc tính sẵn** là đủ, không cần thêm máy.
-3. Sếp nói "thêm Redis": **hỏi mục tiêu**, đo nút thắt, luôn có **baseline** và đo lại sau thay đổi.
+1. Đo p99, trace, slow query trước.
+2. Rẻ trước: query, rồi cache, rồi scale.
+3. Luôn có baseline, đo lại sau khi sửa.
 
 ## 1. Thứ tự tối ưu thế nào?
 
-1. **Đo**: p50/p99 theo endpoint, trace phân rã thời gian, slow query log, mức dùng thread/connection pool, GC.
-2. **Code và data access**: thiếu index, N+1, `SELECT *`, gọi tuần tự lẽ ra song song được, payload thừa.
-3. **Cache**: dữ liệu đọc nhiều, đổi ít; chốt TTL, invalidation, hit rate mục tiêu.
-4. **Async / san tải**: đẩy việc không cần đồng bộ (email, báo cáo) vào queue; job nặng dời khỏi giờ cao điểm.
-5. **Scale**: thêm instance, read replica; đổi kiến trúc sau cùng.
+Giống sửa xe chạy yếu: kiểm lốp non và lọc gió trước, chưa vội thay động cơ.
 
-Theo **luật Amdahl**: sửa phần chiếm nhiều thời gian nhất trước.
+1. **Đo**: p99 theo endpoint, **trace** (dòng thời gian của một request qua các service), slow query log.
+2. **Code**: thiếu index, N+1, gọi tuần tự lẽ ra song song.
+3. **Cache** dữ liệu đọc nhiều, đổi ít.
+4. **Async**: việc không cần đồng bộ đẩy vào queue.
+5. **Scale**: thêm instance, replica.
 
 ## 2. Ví dụ quá tải lúc 9 giờ sáng
 
-Mọi nhân viên đăng nhập và mở dashboard cùng lúc. Có thể **không cần thêm capacity**:
+Mọi người đăng nhập cùng lúc. Có khi **không cần thêm máy**:
 
-- **Tính sẵn** dashboard lúc 8:50, cache theo phòng ban.
-- **Giãn** job đồng bộ đang chạy đúng 9:00.
-- **Đổi cảm nhận**: hiện khung trước, tải số liệu sau.
-
-Mỗi bước **đo lại** để biết có hiệu quả.
+- **Tính sẵn** dashboard lúc 8:50.
+- **Dời** job đồng bộ đang chạy đúng 9:00.
 
 ## 3. Trả lời "thêm Redis đi" thế nào?
 
-- Hỏi: **chậm ở đâu**, mục tiêu p99 bao nhiêu, dữ liệu có chịu được **stale** (cũ) không.
-- Nếu nút thắt là một query thiếu index, Redis chỉ thêm **một hệ thống phải vận hành** và bài toán invalidation.
+Hỏi **chậm ở đâu**, mục tiêu p99 bao nhiêu. Nếu nút thắt là một query thiếu index, Redis chỉ thêm **một hệ thống phải vận hành**.
 
 ## Câu hỏi nối tiếp
 
-- **Cache xong dữ liệu sai thì sao?** TTL, cache-aside, xoá key khi ghi.
-- **Không có số thì sao?** Không biết mình đã sửa được gì; luôn ghi baseline trước khi đổi.
-- **Bẫy:** "Chậm thì thêm server." Nút thắt là DB hoặc lock thì thêm app server còn làm tệ hơn.
-
-::::deep[Luật Amdahl trong tối ưu hiệu năng]
-Nếu một phần chiếm tỉ lệ p của tổng thời gian và bạn làm nó nhanh gấp s lần, tổng chỉ nhanh lên 1 / ((1 − p) + p/s). Ví dụ query chiếm 80% thời gian request: làm nó nhanh gấp 10 lần thì request nhanh ~3,6 lần. Còn tối ưu phần serialize chiếm 5% thì dù nhanh vô hạn cũng chỉ được ~5%. Vì vậy trace phân rã thời gian phải có trước mọi quyết định.
-::::
+- **Sửa phần nào trước?** Phần chiếm nhiều thời gian nhất (luật Amdahl).
+- **Không có số thì sao?** Không biết mình đã sửa được gì.
+- **Bẫy:** "Chậm thì thêm server." Nút thắt là DB thì thêm app server còn tệ hơn.

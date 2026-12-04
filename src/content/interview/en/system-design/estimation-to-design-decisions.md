@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A number only matters when **it changes the design**. 30K read QPS is beyond a single DB, so you need a **cache** at ~90–95% hit rate to leave the DB only **1.5–3K QPS**, plus read replicas and stateless instances behind a load balancer.
+A number only matters if it **changes the design**. 30K read QPS exceeds one DB, so add a **cache** at ~95% hit rate to leave the DB **~1.5K QPS**.
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,39 @@ flowchart TD
   A -->|"many instances"| E["Stateless app behind LB"]
 ```
 
+
 **3 points to say:**
 
-1. Every number leads to **a decision**: look at the read/write ratio, the **working set**, and headroom for the peak.
-2. **Overestimate what's hard to change** (Kafka partitions, ID length, shard key), **estimate tightly what scales elastically** (instances, cache).
-3. Cross-check with **Little's Law** to get connection and thread counts.
+1. Each number leads to a decision.
+2. The DB only sees the misses.
+3. Generous for hard-to-change, tight for elastic.
 
-## 1. How do numbers turn into decisions?
+## 1. How do numbers become decisions?
 
-| Number | Design consequence |
+Like counting party guests: 30 people you cook at home, 300 you book a restaurant.
+
+| Number | Consequence |
 |---|---|
-| 30K read QPS, 300 write QPS | 100:1 read-heavy → optimise the read path, cache-aside |
-| Hot working set 20% ≈ 50 GB | Fits a small Redis cluster → cacheable |
-| 95% hit rate → DB 1.5K QPS | One primary + 2 replicas, no sharding yet |
-| 300 write QPS × 1 KB × 5 years ≈ 50 TB | Outgrows one node long term → plan sharding/partitioning |
-| p99 < 50 ms | No long synchronous call chains, cache close to the client |
+| 30K reads, 300 writes QPS | Read-heavy → optimize the read path |
+| 95% hit rate | DB sees **5% × 30K = 1.5K QPS** |
+| 1.5K QPS | One primary + 2 replicas, no sharding yet |
 
-Speak in **"because X, therefore Y"**: never estimate and then drop the number.
+Mistaking 95% as the DB share gives 28.5K and **needless sharding**.
 
-## 2. Overestimate or estimate tightly?
+## 2. Estimate generously or tightly?
 
-| **Overestimate** | Estimate **tightly** |
-|---|---|
-| Hard to change later: Kafka partition count, ID/code length, shard key, long-term storage | Elastic and billed now: instance count, cache size, autoscaling |
-| ~10× headroom for schema/IDs | 2–3× headroom for peaks |
+- **Generously** for hard-to-change things: Kafka partitions, ID length, shard key.
+- **Tightly** for elastic things: instance count, cache size.
 
 ## 3. Cross-check with Little's Law
 
 ```text
-concurrency = QPS × service time
-30K QPS × 5 ms (Redis)      = 150 concurrent requests   // easy
-1.5K QPS misses × 20 ms (DB) = 30 connections           // size the pool accordingly
+concurrency = QPS × processing time
+1.5K QPS misses × 20 ms = 30 DB connections
 ```
 
 ## Follow-up questions
 
-- **What if the cache dies?** 30K QPS hit the DB directly; you need request coalescing, load limiting, warm-up.
-- **Which decisions need the most care?** Irreversible ones (shard key), unlike reversible ones (instance count).
-- **Trap:** "High QPS means microservices." Scale is mostly solved with caches, replicas and stateless scaling, not by splitting services.
-
-::::deep[Why hit rate matters more than it looks]
-DB load is proportional to **miss rate**, not hit rate. Going from 90% to 95% sounds like a 5% gain, but misses drop from 10% to 5%: DB load **halves** (3K → 1.5K QPS). Conversely, on a cold start or a cache flush the miss rate can approach 100% for minutes, so you need warm-up and load limiting before treating the cache as "always there".
-::::
+- **What if the cache dies?** 30K QPS hits the DB; you need load limits and warm-up.
+- **From 90% to 95% hit rate?** Misses drop from 10% to 5%: DB load halves.
+- **Trap:** "High QPS needs microservices." Scale is mostly solved by cache, replicas, stateless instances.

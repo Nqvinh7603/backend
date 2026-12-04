@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-During a **network partition**, a distributed system must choose **Consistency** (every read sees the latest write, or errors) or **Availability** (every live node answers). Partitions are unavoidable, so the real choice is **CP or AP during the failure**, per flow.
+When **the network between nodes breaks** (partition), a distributed system picks **Consistency** (latest value, or an error) or **Availability** (always answers). Choose **CP or AP** per flow.
 
 ```mermaid
 flowchart TD
@@ -30,48 +30,39 @@ flowchart TD
   P -->|"No"| EL["PACELC: latency or consistency"]
 ```
 
+
 **3 points to say:**
 
-1. Not "pick 2 of 3": **partitions will happen**, so choose C or A **per data flow** (wallet balance CP, feed AP).
-2. **PACELC**: even without partitions you trade **latency for consistency**; quorum **R + W > N** lets reads see the latest write (with caveats).
-3. **C in CAP** is linearizability across replicas, unlike **C in ACID** (data satisfies business constraints).
+1. Partitions will happen.
+2. Wallet balance CP, feed AP.
+3. C in CAP differs from C in ACID.
 
 ## 1. How do CP and AP differ?
 
+Like two bank branches that lose contact: either pause withdrawals (CP), or keep allowing them and reconcile later (AP).
+
 | | CP | AP |
 |---|---|---|
-| During a partition | Refuses reads/writes on the minority side | Keeps answering, possibly stale |
-| Examples | ZooKeeper, etcd, wallet balances | Cassandra (default), DNS, feeds, shopping carts |
-| Cost | Temporary loss of availability | Conflicts reconciled later |
+| During partition | Minority side refuses | Still answers, maybe stale |
+| Examples | etcd, wallet balance | Cassandra, feed, cart |
 
-One system chooses **differently per data type**: balances CP, transaction history or notifications AP.
+A wrong wallet balance loses real money: **better to return an error**. A feed a few seconds stale is fine.
 
-## 2. What about when there's no partition? (PACELC)
-
-- **PACELC**: with no partition (Else), you still trade **Latency** for **Consistency**.
-- Example: synchronous replication to another region gives consistency, but each write costs tens of extra ms.
-
-## 3. How does a quorum work?
+## 2. How does quorum help?
 
 ```text
 N replicas, writes wait for W nodes, reads ask R nodes
-R + W > N  → read set and write set always share at least 1 node
-N=3, W=2, R=2 (QUORUM) → survives losing 1 node for reads and writes
-W=1, R=1   → fastest, only eventual consistency
+R + W > N → read and write sets overlap in at least 1 node
+N=3, W=2, R=2 → still reads and writes with 1 node down
 ```
 
-## 4. How does CAP's C differ from ACID's C?
+## 3. C in CAP vs C in ACID?
 
-- **CAP-C**: linearizability, all replicas behave like one.
-- **ACID-C**: data satisfies business rules: constraints, foreign keys, `CHECK (balance >= 0)`.
-- A system can be linearizable and still break business rules, and vice versa.
+- **CAP-C**: all replicas look like one.
+- **ACID-C**: data satisfies business rules, e.g. `CHECK (balance >= 0)`.
 
 ## Follow-up questions
 
-- **Does a quorum guarantee strict linearizability?** Not quite (see the fold).
-- **Do CA systems exist?** Only a single node; once there's a network, you live with P.
-- **Trap:** "Pick 2 of 3." The accurate phrasing is "when a partition happens, choose C or A per flow".
-
-::::deep[Why a quorum still isn't linearizable]
-R + W > N guarantees overlap only **if** versions are compared correctly. What breaks it: **sloppy quorums** and **hinted handoff** (writes temporarily go to nodes outside the N set when a primary node is down), **last-write-wins** on timestamps when node clocks drift, and reads overlapping a write that succeeded on only some nodes. Real linearizability needs a consensus protocol like Raft/Paxos (etcd, ZooKeeper).
-::::
+- **No partition?** PACELC: you still trade latency for consistency.
+- **Do CA systems exist?** Only a single node.
+- **Trap:** "Pick 2 of 3." Correctly: during a partition, choose C or A per flow.

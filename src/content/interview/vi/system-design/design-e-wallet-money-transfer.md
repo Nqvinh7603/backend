@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chuyển tiền là **một transaction ACID**: **khoá hai tài khoản theo thứ tự id**, kiểm số dư, ghi hai bút toán **double-entry** vào `ledger_entry`, cập nhật số dư, lưu **`Idempotency-Key` unique**; sự kiện ra ngoài đi qua **outbox**.
+Chuyển tiền là **một transaction ACID**: **khoá hai tài khoản theo thứ tự id**, kiểm số dư, ghi hai bút toán **double-entry**, lưu **`Idempotency-Key` unique**; sự kiện ra ngoài đi qua **outbox**.
 
 ```mermaid
 flowchart TD
@@ -31,60 +31,43 @@ flowchart TD
   E --> O["Commit cùng outbox"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Một transaction: **khoá theo thứ tự id** để A→B và B→A không deadlock; **double-entry**, tổng `amount` mỗi transfer **bằng 0**.
-2. **`Idempotency-Key` unique trong DB**: gửi lại cùng key nhận lại kết quả cũ; sự kiện ra ngoài qua **outbox**.
-3. Tiền là **số nguyên đơn vị nhỏ nhất** hoặc `DECIMAL`, không bao giờ `double`; NFR số một là **đúng và bền** (RPO 0).
+1. Khoá theo thứ tự id để tránh deadlock.
+2. Idempotency key unique trong DB.
+3. Tiền là số nguyên, không `double`.
 
-## 1. NFR nào quan trọng nhất?
+## 1. Vì sao khoá theo thứ tự id?
 
-- **Đúng và bền**: không lost update, không nhân đôi, RPO 0.
-- **Audit** đầy đủ.
-- Latency p99 < 300 ms là đủ.
+Giống hai người cùng giành hai cái ghế: nếu ai cũng phải chạm ghế số nhỏ trước thì không ai kẹt chờ nhau.
 
-## 2. Data model và bất biến
+A→B khoá A rồi chờ B, B→A khoá B rồi chờ A: **deadlock**. Khoá theo id tăng dần thì cả hai cùng khoá tài khoản nhỏ hơn trước.
 
-- `account(id, balance, version)`, `ledger_entry(id, transfer_id, account_id, amount, created_at)`, `transfer(id, idempotency_key UNIQUE, status, …)`, `outbox(…)`.
-- Bất biến: tổng `amount` của mỗi transfer **bằng 0**; số dư bằng **tổng các bút toán**.
-
-## 3. Code chuyển tiền
+## 2. Code chuyển tiền
 
 ```java
 @Transactional
 public Transfer transfer(String key, long from, long to, long amount) {
     var existing = transferRepo.findByIdempotencyKey(key);
     if (existing.isPresent()) return existing.get();          // gửi lại → kết quả cũ
-    var accounts = accountRepo.lockAllByIdOrdered(            // SELECT … FOR UPDATE
-        List.of(Math.min(from, to), Math.max(from, to)));
-    if (accounts.get(from).balance() < amount) throw new InsufficientFunds();
-    ledger.debit(accounts.get(from), amount); ledger.credit(accounts.get(to), amount);
-    var t = transferRepo.save(new Transfer(key, from, to, amount)); // unique key
-    outbox.add(new TransferCompleted(t.id()));
-    return t;
+    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));
+    if (acc.get(from).balance() < amount) throw new InsufficientFunds();
+    ledger.debit(acc.get(from), amount); ledger.credit(acc.get(to), amount);
+    outbox.add(new TransferCompleted(transferRepo.save(new Transfer(key, from, to, amount)).id()));
 }
 ```
 
-## 4. Vì sao phải khoá, và khoá kiểu gì?
+**Double-entry**: mỗi transfer có một bút ghi nợ và một bút ghi có, tổng **bằng 0**.
 
-- Không khoá: hai transaction cùng đọc số dư cũ rồi ghi đè (**lost update**).
-- **Pessimistic** (`FOR UPDATE`): hợp khi tranh chấp nhiều.
-- **Optimistic** (`version`): hợp khi ít tranh chấp, lệnh thua retry.
-- Khoá **theo thứ tự id** để A→B và B→A không deadlock.
+## 3. Idempotency làm ở đâu?
 
-## 5. Idempotency làm ở đâu?
-
-- **Unique constraint** để chính DB chặn hai request song song, không dựa vào code.
-- Cùng key nhưng nội dung khác → **422**.
+**Unique constraint** trong DB để chính DB chặn hai request song song. Cùng key nhưng nội dung khác trả **422**.
 
 ## Câu hỏi nối tiếp
 
-- **Chuyển giữa hai service/ngân hàng?** Saga + outbox, trạng thái trung gian, đối soát cuối ngày.
-- **Hot account (ví merchant)?** Chia sub-account hoặc gộp bút toán theo lô.
-- **Bẫy:** "`@Transactional` là đủ." Ở READ COMMITTED, không có lock hoặc version vẫn bị lost update.
-
-::::deep[Job trả góp chạy hai lần, chia tiền lẻ, đọc từ replica]
-- **Job chạy trùng**: key cố định `installment-{id}` và update có điều kiện `WHERE status = 'DUE'`. ShedLock chỉ giảm khả năng chạy trùng, không thay được hai điều này.
-- **Chia 1.000.000 đ thành 3 kỳ**: 333.333 + 333.333 + 333.334, kỳ cuối nhận phần dư để tổng khớp.
-- **Đọc**: lịch sử giao dịch đọc từ replica được; số dư dùng để **quyết định** thì đọc từ primary trong transaction.
-::::
+- **Chuyển giữa hai ngân hàng?** Saga + outbox, đối soát cuối ngày.
+- **Ví merchant quá nóng?** Chia sub-account.
+- **Bẫy:** "`@Transactional` là đủ." Không khoá hay version thì vẫn bị lost update.

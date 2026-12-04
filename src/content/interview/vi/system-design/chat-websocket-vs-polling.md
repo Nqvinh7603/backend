@@ -33,37 +33,37 @@ sequenceDiagram
   S-->>C: dedup, trả đúng tin đã tạo
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Polling** tốn request rỗng, trễ bằng chu kỳ; **WebSocket** đẩy ngay (vài chục ms), overhead mỗi tin vài byte.
-2. WebSocket **stateful**: cần gateway giữ kết nối, **heartbeat**, reconnect và tải bù tin bị lỡ.
-3. Chống trùng: client sinh **`client_message_id`**, server **dedup** theo nó; **id và thứ tự do server cấp**.
+1. Polling tốn request rỗng, WebSocket đẩy ngay.
+2. WebSocket cần heartbeat, reconnect.
+3. Dedup theo `client_message_id`.
 
-## 1. Vì sao chat chọn WebSocket thay vì polling?
+## 1. Vì sao chat chọn WebSocket?
 
-Polling trễ bằng chu kỳ hỏi và tốn request rỗng: 10 triệu client hỏi mỗi 2 giây là **5 triệu request/s**. WebSocket chỉ giữ kết nối (một gateway node giữ ~**50–100K**) và đẩy tin ngay, đổi lại là **stateful** nên cần gateway riêng, heartbeat, reconnect. So sánh đầy đủ các cách ở câu [HTTP và WebSocket khác nhau thế nào](/interview/web-api/http-vs-websocket/).
+Giống chờ thư: polling là chạy ra hộp thư mỗi 2 phút, WebSocket là bưu tá bấm chuông khi có thư.
+
+10 triệu client hỏi mỗi 2 giây là **5 triệu request/s**, hầu hết rỗng. WebSocket chỉ giữ kết nối (một node giữ ~50–100K), đổi lại là **stateful**: cần gateway riêng, **heartbeat** (gói ping định kỳ), reconnect.
 
 ## 2. Chống tin trùng khi mạng chập chờn?
 
 ```text
-client gửi tin (client_message_id = "c-81f…") → mất ack → gửi lại
+client gửi tin (client_message_id = "c-81f…") → mất ack → gửi lại cùng id
 server: UNIQUE (channel_id, client_message_id)
 lần 2 → trả lại tin đã tạo, không tạo mới
 ```
 
-- Client dùng id đó để **thay tin "đang gửi"** bằng tin đã xác nhận.
-- Thứ tự và id chính thức (Snowflake) do **server cấp**.
+So nội dung tin là sai: người dùng có thể cố ý gửi hai tin giống nhau. **Id và thứ tự chính thức do server cấp**.
 
-## 3. Reconnect rồi lấy tin bị lỡ thế nào?
+## 3. Reconnect rồi lấy tin bị lỡ?
 
-`GET /channels/{id}/messages?after={last_id}` để tải bù.
+Gọi `GET /channels/{id}/messages?after={last_id}` để tải bù.
 
 ## Câu hỏi nối tiếp
 
-- **Gửi tin qua WebSocket hay REST?** Nhiều hệ thống gửi qua REST (dễ retry, rate limit, auth) và chỉ nhận qua WebSocket.
-- **Kết nối "ma" sau NAT/proxy?** Heartbeat và timeout để phát hiện, dọn.
-- **Bẫy:** "TCP đảm bảo tin không trùng." TCP chỉ đảm bảo trong một kết nối; retry ở tầng ứng dụng qua kết nối mới vẫn gửi hai lần.
-
-::::deep[Cách lưu dedup và khi nào hết hạn]
-Hai cách: **unique constraint** `(channel_id, client_message_id)` trong bảng tin nhắn (bền, nhưng tốn index vĩnh viễn), hoặc **cache dedup** vài phút trong Redis (`SET key NX EX 300`), vì retry chỉ xảy ra trong cửa sổ ngắn sau khi gửi. Khi trùng, trả về đúng tin đã tạo (cùng server id) để client gộp hai bản thành một.
-::::
+- **Gửi tin qua WebSocket hay REST?** Nhiều hệ thống gửi qua REST (dễ retry, auth), nhận qua WebSocket.
+- **Kết nối "ma"?** Heartbeat và timeout để phát hiện, dọn.
+- **Bẫy:** "TCP đảm bảo tin không trùng." Retry qua kết nối mới vẫn gửi hai lần.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Fan-out on write** (push) inserts the post id into every follower's **inbox** at post time: very fast reads, expensive writes. **Fan-out on read** (pull) gathers posts when the feed opens: cheap writes, slow reads. Real systems use a **hybrid**.
+**Fan-out on write** (push) inserts the post id into each follower's **inbox** at post time: very fast reads, costly writes. **Fan-out on read** (pull) gathers posts when the feed opens: cheap writes, slow reads. Real systems use a **hybrid**.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,33 @@ flowchart TD
   R --> F
 ```
 
+
 **3 points to say:**
 
-1. **Push**: fast reads, O(followers) writes; **pull**: one write, expensive reads; the **hybrid** decides by follower count and activity.
-2. Inboxes **store only post ids**; content is hydrated at read time.
-3. Paginate with a **cursor**, not offset; fan-out runs **asynchronously through Kafka**.
+1. Push: fast reads, O(followers) writes.
+2. Inboxes store only post ids.
+3. Paginate with cursors.
 
-## 1. How do they compare?
+## 1. How do the two compare?
+
+Like newspapers: push is home delivery every morning; pull is everyone going to the newsstand to collect them.
 
 | | Fan-out on write | Fan-out on read |
 |---|---|---|
-| On posting | O(followers) writes | 1 write |
-| On reading | 1 inbox read | Gather from N people, merge, sort |
-| Read latency | Very low | High, grows with following count |
-| Waste | Pushing to people who never open the app | Recomputing on every open |
-| Fits | Regular users, read-heavy | Celebrities, inactive users |
+| On post | O(followers) writes | 1 write |
+| On read | 1 inbox read | Gather from N people, merge |
+| Fits | Normal users, read-heavy | Celebrities |
 
-## 2. Why does the inbox store only post ids?
+## 2. Why do inboxes store only post ids?
 
-- One post sits in thousands of inboxes: storing the content costs **thousands of times** the memory.
-- Editing/deleting a post would touch thousands of places.
-- The inbox is a Redis sorted set `feed:{user_id}` with the ~**800** latest ids (8 bytes each); reads hydrate content, author, likes with `MGET`.
+One post sits in thousands of inboxes: storing content costs **a thousand times** more, and editing means updating a thousand places. The inbox is a Redis sorted set `feed:{user_id}` of ~800 ids; content is fetched at read time.
 
-## 3. Why a cursor instead of an offset?
+## 3. Why cursors instead of offsets?
 
-```text
-ZREVRANGEBYSCORE feed:{uid} (cursor -inf LIMIT 0 20
-```
-
-- New posts keep landing at the top: with `OFFSET 20`, page 2 shifts and users **see repeats** or **miss posts**.
-- The cursor is the last post id (or score) of the previous page; **Snowflake ids** are time-ordered, so they work directly as scores.
-
-## 4. Where does fan-out run?
-
-Asynchronously: the post service saves the post → Kafka event → workers read followers **in batches** → write into inboxes.
+New posts keep landing on top: with `OFFSET 20`, page 2 shifts and users **see repeats** or **miss** posts. The cursor is the last post id of the previous page.
 
 ## Follow-up questions
 
-- **A celebrity with 100 million followers?** Pull for them, merged at read time (hybrid).
-- **Someone scrolls past 800 posts?** Cap the inbox length; deep scrolling falls back to pull.
-- **Trap:** "Pick one for the whole system." Almost every large social network uses a hybrid.
-
-::::deep[Ranked feeds instead of chronological]
-A relevance-ranked feed adds a step: gather a **candidate set** (inbox + celebrity posts, a few hundred ids), score it with a model or rules (affinity, recency, engagement), then cut the top 20. The cursor is then no longer a timestamp; systems usually keep a per-session snapshot of the scored candidates so page 2 isn't reshuffled.
-::::
+- **Where does fan-out run?** Asynchronously: Kafka event → workers write inboxes in batches.
+- **Scrolling past 800 posts?** Fall back to pull.
+- **Trap:** "Pick one for the whole system." Nearly every large social network uses a hybrid.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client giữ **WebSocket tới gateway node**, gửi tin qua API; message service gán **Snowflake id**, ghi vào **ScyllaDB/Cassandra** theo partition `(channel_id, bucket thời gian)`, rồi **guild service** gửi **một bản cho mỗi gateway node**.
+Client giữ **WebSocket tới gateway node**; message service gán **Snowflake id** (id do server cấp, tăng theo thời gian), ghi vào **Cassandra/ScyllaDB** theo kênh, rồi gửi **một bản cho mỗi gateway node**.
 
 ```mermaid
 flowchart TD
@@ -31,60 +31,41 @@ flowchart TD
   GW -->|"WebSocket"| U["Người trong kênh"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Snowflake id do server cấp** quyết định thứ tự trong kênh; bảng sắp theo id giảm dần, lịch sử tải bằng cursor `?before=`.
-2. Kênh 100K người online: **gom theo gateway node** (~200 node, mỗi node một bản), **presence lười** chỉ gửi cho người đang xem.
-3. Gateway node chết: reconnect **backoff có jitter**, **resume** bằng session id + sequence cuối, không được thì tải bù `?after=`.
+1. Snowflake id quyết định thứ tự.
+2. Fan-out theo gateway node, không theo user.
+3. Node chết: reconnect có jitter, tải bù.
 
-## 1. Ước lượng
+## 1. Lưu tin nhắn thế nào?
 
-| Đại lượng | Con số |
-|---|---|
-| Người online | 10 triệu |
-| Tin | 1 tỉ/ngày ≈ 12K ghi/s, đỉnh ~50K |
-| Dung lượng | ~200 B/tin → 200 GB/ngày, chỉ append |
-
-## 2. Data model
+Giống bưu điện chia thư: không giao từng lá tới từng nhà, mà gửi một bao cho mỗi bưu cục khu vực.
 
 ```sql
 CREATE TABLE messages (
-  channel_id bigint, bucket int, message_id bigint,
-  author_id bigint, content text,
+  channel_id bigint, bucket int, message_id bigint, content text,
   PRIMARY KEY ((channel_id, bucket), message_id)
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-- **`bucket`** (ví dụ 10 ngày) chặn partition phình mãi với kênh sống nhiều năm.
-- Cuộn lịch sử = một **range scan** trên một partition.
-- Chat 1–1 là conversation hai thành viên; đã đọc = `last_read_message_id` trên bảng thành viên.
+- **`bucket`** (ví dụ 10 ngày) để partition không phình mãi.
+- Cuộn lịch sử là đọc một đoạn liên tiếp, cursor `?before=`.
 
-## 3. Vì sao Cassandra/ScyllaDB?
+## 2. Kênh 100K người online fan-out sao?
 
-| Ưu | Nhược |
-|---|---|
-| Ghi tuần tự (LSM) rất nhanh | Không join, không transaction |
-| Scale ngang | Xoá tạo tombstone làm chậm đọc |
-| Truy vấn luôn theo khoá | Thiết kế bảng theo truy vấn; consistency chỉnh bằng quorum |
+- 100K người rải trên ~200 gateway node: gửi **~200 bản**, mỗi node tự đẩy cho kết nối nó giữ.
+- **Presence lười**: trạng thái online chỉ gửi cho người đang xem danh sách.
 
-## 4. Fan-out cho kênh 100K người online?
+## 3. Gateway node chết (50K kết nối)?
 
-- **Không** gửi 100K lời gọi riêng: guild service gom theo gateway node (~200 node), mỗi node nhận một bản và tự đẩy cho kết nối của mình.
-- **Presence lười**: chỉ gửi cho người đang xem danh sách; typing chỉ cho người đang mở kênh.
-- **Request coalescing** khi nhiều người cùng tải một đoạn lịch sử.
-
-## 5. Gateway node chết (50K kết nối)?
-
-- Client reconnect với **backoff có jitter**, resume bằng session id + sequence cuối.
-- Không resume được thì tải bù `?after=`.
-- Presence có **khoảng ân hạn** để không nhấp nháy offline/online.
+- Client reconnect với **backoff có jitter** (chờ tăng dần, lệch ngẫu nhiên) để không dồn cùng lúc.
+- Resume bằng session id + sequence cuối; không được thì tải bù `?after=`.
 
 ## Câu hỏi nối tiếp
 
-- **Cần thứ tự toàn cục không?** Không, chỉ trong một kênh; định tuyến mỗi kênh về một shard/partition.
+- **Cần thứ tự toàn cục không?** Không, chỉ trong một kênh.
 - **Tìm kiếm tin nhắn?** Index bất đồng bộ sang Elasticsearch qua Kafka.
 - **Bẫy:** "Sắp theo timestamp của client." Đồng hồ client lệch; dùng id server cấp.
-
-::::deep[Hot partition với kênh cực lớn]
-Kênh vài trăm nghìn người hoạt động liên tục làm một partition nhận phần lớn đọc và ghi. Cách giảm: **bucket nhỏ hơn** (theo ngày thay vì 10 ngày) để chia tải theo thời gian, **cache đoạn tin mới nhất** của kênh (đa số người chỉ đọc vài chục tin cuối), và gộp các request đọc trùng nhau (coalescing) trước khi chạm DB.
-::::

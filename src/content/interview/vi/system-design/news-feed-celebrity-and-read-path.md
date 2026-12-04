@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không fan-out cho celebrity**: bài chỉ vào cache "bài gần đây của tác giả"; mở feed thì feed service **kéo bài celebrity** mình theo dõi và **trộn với inbox tính sẵn**, toàn bộ từ cache, dưới 100 ms.
+**Không fan-out cho celebrity**: bài chỉ vào cache của tác giả; mở feed thì **kéo bài celebrity** và **trộn với inbox tính sẵn**, toàn bộ từ cache, dưới 100 ms.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,39 @@ flowchart TD
   H --> F["Lọc unfollow, chặn"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Hybrid**: push cho user thường, **pull cho celebrity**, trộn lúc đọc; chỉ fan-out cho **user đang hoạt động**.
-2. Đường đọc **p99 dưới 100 ms**: inbox Redis, bài celebrity từ cache, **`MGET` hydrate song song**, không chạm DB chính.
-3. Unfollow, xoá bài: **lọc lười lúc đọc**; counter like của bài viral **đếm theo lô**.
+1. Push cho user thường, pull cho celebrity.
+2. Đường đọc chỉ chạm cache.
+3. Unfollow, xoá bài: lọc lười lúc đọc.
 
 ## 1. Vì sao không push cho celebrity?
 
-- Push cho 100 triệu inbox = **100 triệu lần ghi** cho một bài, mất nhiều phút, làm trễ fan-out của mọi người khác.
-- Ngưỡng hybrid: tác giả **> ~10K follower** (hoặc theo tốc độ fan-out) được đánh dấu "pull".
+Giống ca sĩ nổi tiếng ra bài mới: không gửi đĩa tới từng fan, fan tự vào trang của ca sĩ để nghe.
+
+Push cho 100 triệu inbox = **100 triệu lần ghi** cho một bài, hàng đợi kẹt hàng giờ. Tác giả **> ~10K follower** được đánh dấu "pull".
 
 ## 2. Ngân sách đường đọc (p99 < 100 ms)
 
 | Bước | Thời gian |
 |---|---|
-| `ZREVRANGE` inbox | ~2 ms |
-| Bài mới của ~20 celebrity đang theo dõi (pipeline) | ~5 ms |
-| Trộn k-way, cắt 20 id | < 1 ms |
-| Hydrate bài + tác giả + counter (`MGET` song song) | ~10 ms |
-| Ranking nhẹ, serialize | ~10–20 ms |
+| Đọc inbox Redis | ~2 ms |
+| Bài mới của ~20 celebrity đang theo dõi | ~5 ms |
+| Trộn, cắt 20 id | < 1 ms |
+| Lấy nội dung bằng `MGET` song song | ~10 ms |
 
-## 3. Unfollow và xoá bài xử lý sao?
+Query DB chính mỗi lần mở feed thì không đạt 100 ms.
 
-- **Không xoá đồng bộ** hàng trăm id trong inbox.
-- Lúc hydrate, **lọc** bài của người không còn trong tập `following` (đã cache); job nền dọn sau.
-- Xoá bài cũng **lười**: hydrate thấy bài đã xoá thì bỏ qua.
+## 3. Unfollow và user không hoạt động?
 
-## 4. User không hoạt động?
-
-```text
-SET active:{uid} 1 NX EX 86400   // heartbeat khi mở app
-```
-
-- Chỉ fan-out cho user **hoạt động trong 30 ngày**.
-- Ai quay lại thì dựng inbox bằng pull một lần → tiết kiệm phần lớn lượt ghi.
-
-## 5. Counter like cho bài viral (50K like/s)?
-
-Ghi "ai đã like" để chống trùng, còn tổng số thì **gộp theo lô** vào Redis rồi flush xuống DB, xem câu [Thiết kế bộ đếm like/view cho hàng triệu QPS](/interview/caching-redis/redis-counters-at-scale/).
+- Unfollow, xoá bài: **lọc lúc đọc**, job nền dọn sau.
+- Chỉ fan-out cho user **hoạt động trong 30 ngày**; ai quay lại thì dựng inbox bằng pull.
 
 ## Câu hỏi nối tiếp
 
-- **Redis chết thì sao?** Inbox là dữ liệu dẫn xuất, dựng lại được từ bảng follow + bài viết bằng pull.
-- **Bẫy:** "Feed phải nhất quán tuyệt đối." Thiếu một bài vài giây chấp nhận được; chậm hay lỗi thì không.
-
-::::deep[Cache stampede khi bài celebrity hết hạn]
-Cache "bài gần đây của celebrity" bị hàng triệu follower đọc. Khi key hết hạn, hàng nghìn request cùng miss và cùng dựng lại từ DB. Chặn bằng **lock một người dựng lại** (`SET lock NX EX 5`, người khác đợi hoặc dùng bản cũ) hoặc **refresh sớm**: làm mới key trước khi hết hạn khi thấy TTL còn ít, để key không bao giờ thật sự trống.
-::::
+- **Redis chết?** Inbox là dữ liệu dẫn xuất, dựng lại được từ bảng follow và bài viết.
+- **Bài viral 50K like/s?** Gộp counter theo lô trong Redis rồi mới ghi DB.
+- **Bẫy:** "Feed phải nhất quán tuyệt đối." Thiếu một bài vài giây được; chậm hay lỗi thì không.

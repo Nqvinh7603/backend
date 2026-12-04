@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Ask **"which failure is most expensive"**: the top NFR is the one whose violation causes **the most damage**. **E-wallet**: correctness, durability and security above availability; **social network**: **availability and latency first**, eventual consistency accepted.
+Ask **"what is most expensive to get wrong"**. **E-wallet**: correctness and durability above availability; **social network**: **availability and latency first**.
 
 ```mermaid
 flowchart TD
@@ -30,44 +30,35 @@ flowchart TD
   S --> AP["AP: eventual consistency"]
 ```
 
+
 **3 points to say:**
 
-1. Find the order by asking the **consequence** of each failure type, the **regulations**, and the read/write ratio.
-2. Wallet: **ACID, double-entry, synchronous replication**; under a network partition **reject rather than write wrong** (CP).
-3. Social network: multi-layer caches, async fan-out (AP); **rank per flow** and say clearly what you sacrifice.
+1. Ask the consequence of each failure type.
+2. Wallet: better to refuse than to write wrong.
+3. Rank per flow.
 
 ## 1. NFR order for the two systems?
 
+Like a bank versus a café: the bank would rather close than miscount money; the café would rather serve a bit slowly than close.
+
 | Rank | E-wallet | Social network |
 |---|---|---|
-| 1 | Correctness: no lost or doubled money | Availability: the feed always opens |
-| 2 | Durability + audit (RPO = 0) | Latency: feed read p99 < 200 ms |
-| 3 | Security, fraud prevention | Scalability for viral peaks |
-| 4 | Availability | Consistency: likes a few seconds late are fine |
-| 5 | Latency | Storage cost |
+| 1 | Correctness: no lost or doubled money | Availability: feed always opens |
+| 2 | Durability + audit | Latency: p99 < 200 ms |
+| 3 | Security | Scalability for viral posts |
+| 4 | Availability | Consistency: likes a few seconds late |
 
-## 2. What architecture follows from that order?
+## 2. What architecture follows?
 
-- **E-wallet**: a relational DB with ACID transactions, a double-entry ledger, idempotency keys, synchronous replication; during a partition, **better to refuse than to write wrongly** (CP).
-- **Social network**: multi-layer caches, async fan-out, batched counters, read replicas that may lag (AP).
+- **Wallet**: ACID transactions, double-entry ledger, synchronous replication; when the network splits, **refuse** (CP).
+- **Social network**: multi-layer caches, async fan-out, lagging replicas are fine (AP).
 
-## 3. How do you find the order in an interview?
+## 3. Does one system have a single order?
 
-- Ask about the **consequences** of each kind of failure.
-- **Regulation** (financial data).
-- **Read/write ratio**, and what users will tolerate.
-
-## 4. Does one system have a single order?
-
-- No: **rank per flow**.
-- In the wallet: transaction history can come from a **lagging replica**; the balance during a transfer **cannot**.
+No: **rank per flow**. In a wallet, transaction history can come from a lagging replica; the balance during a transfer cannot.
 
 ## Follow-up questions
 
-- **The wallet's main DB dies?** Failover with RPO 0 needs synchronous replication, at the cost of higher write latency.
-- **How do you phrase a concrete trade-off?** "The feed may miss a post for a few seconds, but it never returns an error."
-- **Trap:** "Every NFR is the most important." If you won't rank them, you have no basis for trade-offs.
-
-::::deep[Why RPO 0 makes writes slower]
-RPO 0 means failover must not lose any transaction already reported as successful. For that, the primary must wait for at least one replica to confirm the write (synchronous replication, e.g. `synchronous_commit` in PostgreSQL) before answering the client. Each commit adds a network round trip: a few ms within an AZ, tens of ms across regions. Social networks usually pick asynchronous replication and accept losing a few seconds of data on failover.
-::::
+- **The wallet's main DB dies?** Lossless failover needs synchronous replication, at the cost of slower writes.
+- **Stating a concrete trade-off?** "The feed may miss a post for a few seconds, but never errors."
+- **Trap:** "Every NFR is the most important." Without ranking there's no basis for trade-offs.

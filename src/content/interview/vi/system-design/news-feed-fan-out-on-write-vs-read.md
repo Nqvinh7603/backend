@@ -31,47 +31,35 @@ flowchart TD
   R --> F
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Push**: đọc nhanh, ghi O(số follower); **pull**: ghi một lần, đọc đắt; **hybrid** chọn theo số follower và mức hoạt động.
-2. Inbox **chỉ lưu post id**, nội dung được hydrate lúc đọc.
-3. Phân trang bằng **cursor**, không offset; fan-out chạy **bất đồng bộ qua Kafka**.
+1. Push đọc nhanh, ghi O(số follower).
+2. Inbox chỉ lưu post id.
+3. Phân trang bằng cursor.
 
 ## 1. Hai cách so với nhau thế nào?
+
+Giống phát báo: push là giao báo tận nhà mỗi sáng, pull là mỗi người tự ra sạp gom báo.
 
 | | Fan-out on write | Fan-out on read |
 |---|---|---|
 | Khi đăng | O(số follower) lần ghi | 1 lần ghi |
-| Khi đọc | 1 lần đọc inbox | Gom từ N người, trộn, sắp |
-| Latency đọc | Rất thấp | Cao, tăng theo số following |
-| Lãng phí | Push cho người không mở app | Tính lại mỗi lần mở |
-| Hợp với | User thường, read-heavy | Celebrity, user ít hoạt động |
+| Khi đọc | 1 lần đọc inbox | Gom từ N người, trộn |
+| Hợp với | User thường, đọc nhiều | Celebrity |
 
 ## 2. Vì sao inbox chỉ lưu post id?
 
-- Một bài nằm trong hàng nghìn inbox: lưu cả nội dung tốn **gấp nghìn lần** bộ nhớ.
-- Sửa/xoá bài phải cập nhật hàng nghìn chỗ.
-- Inbox là Redis sorted set `feed:{user_id}`, ~**800 id** gần nhất (8 byte mỗi id); lúc đọc hydrate nội dung, tác giả, like bằng `MGET`.
+Một bài nằm trong hàng nghìn inbox: lưu cả nội dung tốn **gấp nghìn lần**, sửa bài phải sửa nghìn chỗ. Inbox là Redis sorted set `feed:{user_id}` ~800 id; lúc đọc mới lấy nội dung.
 
 ## 3. Vì sao cursor thay vì offset?
 
-```text
-ZREVRANGEBYSCORE feed:{uid} (cursor -inf LIMIT 0 20
-```
-
-- Bài mới liên tục chèn lên đầu: với `OFFSET 20`, trang 2 bị lệch, người dùng **thấy lại** bài cũ hoặc **bỏ sót**.
-- Cursor là post id (hoặc score) cuối của trang trước; **Snowflake id** sắp theo thời gian nên dùng thẳng làm score.
-
-## 4. Fan-out chạy ở đâu?
-
-Bất đồng bộ: post service ghi bài → sự kiện Kafka → worker đọc follower **theo lô** → ghi vào inbox.
+Bài mới liên tục chèn lên đầu: với `OFFSET 20`, trang 2 bị lệch, người dùng **thấy lại** hoặc **bỏ sót** bài. Cursor là id bài cuối của trang trước.
 
 ## Câu hỏi nối tiếp
 
-- **Celebrity 100 triệu follower?** Pull cho họ, trộn lúc đọc (hybrid).
-- **Người cuộn sâu hơn 800 bài?** Giới hạn độ dài inbox; cuộn sâu thì fallback sang pull.
+- **Fan-out chạy ở đâu?** Bất đồng bộ: sự kiện Kafka → worker ghi inbox theo lô.
+- **Cuộn sâu hơn 800 bài?** Chuyển sang pull.
 - **Bẫy:** "Chọn một trong hai cho cả hệ thống." Gần như mọi mạng xã hội lớn dùng hybrid.
-
-::::deep[Feed có ranking thay vì theo thời gian]
-Feed xếp theo độ liên quan thêm một bước: gom **tập ứng viên** (inbox + bài celebrity, vài trăm id), chấm điểm bằng model hoặc luật (độ thân, độ mới, tương tác), rồi cắt top 20. Cursor lúc này không còn là timestamp; thường lưu snapshot tập ứng viên đã chấm theo phiên để trang 2 không bị trộn lại.
-::::

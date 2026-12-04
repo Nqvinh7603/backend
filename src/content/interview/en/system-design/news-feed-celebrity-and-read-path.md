@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**No fan-out for celebrities**: their posts go only into a "recent posts by author" cache; when a follower opens the feed, the feed service **pulls the celebrities' posts** and **merges them with the precomputed inbox**, all from cache, under 100 ms.
+**No fan-out for celebrities**: the post only goes into the author's cache; opening a feed **pulls celebrity posts** and **merges them with the precomputed inbox**, all from cache, under 100 ms.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,37 @@ flowchart TD
   H --> F["Filter unfollows, blocks"]
 ```
 
+
 **3 points to say:**
 
-1. **Hybrid**: push for regular users, **pull for celebrities**, merge at read time; fan out only to **active users**.
-2. Read path **p99 under 100 ms**: Redis inbox, celebrity posts from cache, **parallel `MGET` hydration**, never touching the primary DB.
-3. Unfollows and deletes: **filter lazily at read time**; likes on a viral post are **counted in batches**.
+1. Push for normal users, pull for celebrities.
+2. The read path only touches cache.
+3. Unfollows and deletes: filter lazily on read.
 
 ## 1. Why not push for celebrities?
 
-- Pushing into 100 million inboxes = **100 million writes** for one post, taking many minutes and delaying everyone else's fan-out.
-- Hybrid threshold: authors with **> ~10K followers** (or by fan-out speed) are marked "pull".
+Like a famous singer releasing a song: they don't mail a disc to every fan; fans visit the singer's page to listen.
+
+Pushing to 100 million inboxes = **100 million writes** for one post, jamming the queue for hours. Authors with **> ~10K followers** are flagged "pull".
 
 ## 2. Read-path budget (p99 < 100 ms)
 
 | Step | Time |
 |---|---|
-| `ZREVRANGE` inbox | ~2 ms |
-| Recent posts from ~20 followed celebrities (pipelined) | ~5 ms |
-| k-way merge, cut to 20 ids | < 1 ms |
-| Hydrate posts + authors + counters (parallel `MGET`) | ~10 ms |
-| Light ranking, serialisation | ~10–20 ms |
+| Read Redis inbox | ~2 ms |
+| New posts from ~20 followed celebrities | ~5 ms |
+| Merge, cut to 20 ids | < 1 ms |
+| Fetch content with parallel `MGET` | ~10 ms |
 
-## 3. How do you handle unfollows and deletions?
+Querying the main DB on every feed open won't hit 100 ms.
 
-- **Don't synchronously delete** hundreds of ids from the inbox.
-- At hydration time, **filter out** posts by people no longer in the (cached) `following` set; a background job cleans up later.
-- Deletions are **lazy** too: hydration skips posts that were deleted.
+## 3. Unfollows and inactive users?
 
-## 4. Inactive users?
-
-```text
-SET active:{uid} 1 NX EX 86400   // heartbeat on app open
-```
-
-- Fan out only to users **active in the last 30 days**.
-- Returning users get their inbox rebuilt once by pull → saves most of the writes.
-
-## 5. Like counters for a viral post (50K likes/s)?
-
-Record "who liked" to block duplicates, and **batch** the total into Redis before flushing to the DB; see [How would you design a like/view counter for millions of QPS](/en/interview/caching-redis/redis-counters-at-scale/).
+- Unfollows, deletes: **filter at read time**, a background job cleans up.
+- Only fan out to users **active in the last 30 days**; returning users get an inbox rebuilt by pull.
 
 ## Follow-up questions
 
-- **What if Redis dies?** The inbox is derived data, rebuildable by pull from the follow and post tables.
-- **Trap:** "The feed must be perfectly consistent." Missing a post for a few seconds is fine; slow or failing is not.
-
-::::deep[Cache stampede when a celebrity's posts expire]
-The "recent posts by celebrity" cache is read by millions of followers. When the key expires, thousands of requests miss at once and all rebuild from the DB. Prevent it with **a single rebuilder lock** (`SET lock NX EX 5`; others wait or serve the stale copy) or **early refresh**: refresh the key before it expires when its TTL runs low, so it's never actually empty.
-::::
+- **Redis dies?** Inboxes are derived data, rebuildable from follows and posts.
+- **A viral post at 50K likes/s?** Batch counters in Redis before writing to the DB.
+- **Trap:** "The feed must be perfectly consistent." Missing a post for seconds is fine; slow or failing isn't.
