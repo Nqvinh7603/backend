@@ -23,11 +23,15 @@ quiz:
 **Topic** chia thành **partition**; mỗi partition là **log chỉ ghi nối đuôi**, **offset** là vị trí record. Kafka **không xoá khi đọc**: chỉ xoá theo **retention** hoặc **compaction**.
 
 ```mermaid
-flowchart TD
-  T["Topic orders"] --> P0["Partition 0: offset 0, 1, 2..."]
-  T --> P1["Partition 1: offset 0, 1, 2..."]
-  P0 --> G1["Group billing: offset riêng"]
-  P0 --> G2["Group analytics: offset riêng"]
+flowchart LR
+  PR["Producer"] -->|"key order-7"| P1
+  subgraph T["Topic orders"]
+    P0["P0: offset 0 1 2 ... 41"]
+    P1["P1: offset 0 1 2 ... 37"]
+    P2["P2: offset 0 1 2 ... 55"]
+  end
+  P0 -->|"commit offset 41"| G1["Group billing"]
+  P0 -->|"commit offset 12"| G2["Group analytics"]
 ```
 
 **3 ý phải nói:**

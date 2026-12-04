@@ -80,8 +80,6 @@ PostgreSQL has no undo log: each `UPDATE` writes a new version right in the tabl
 | Cleanup | Purge | VACUUM, table bloats |
 
 ### Remember
-- Redo: replay what committed (durability).
-- Undo: roll back what didn't, rebuild old versions (atomicity, MVCC).
 - SERIALIZABLE on both needs a whole-transaction retry.
 - The shared enemy: long-open transactions.
 ### Interview points
@@ -105,8 +103,6 @@ The table is the document's current page; the undo log is its edit history. Whil
 **WAL** (write-ahead logging): a commit only needs a sequential append to the redo log plus an fsync; 16 KB data pages reach disk later. After a crash: **replay** the redo, then use undo to **roll back** uncommitted transactions.
 
 In REPEATABLE READ the **read view** is created at **the first read**; in READ COMMITTED, at each statement. `FOR UPDATE`, `UPDATE` and `DELETE` are *current reads*: they skip the read view and read the latest committed version, with a lock.
-
-Anything you will write back must come from a current read, or the condition must live inside the `UPDATE` itself.
 
 ### 2.1 Where does reality differ from theory?
 
@@ -196,7 +192,6 @@ Alert 2 usually fires first and points straight at the culprit. Alert 1 also cat
 - In RR the read view starts at the first read; `FOR UPDATE` reads the latest version.
 - InnoDB's RR doesn't stop lost updates; PostgreSQL raises an error to retry.
 - InnoDB keeps old versions in the undo log, PostgreSQL in the table (needs VACUUM).
-- A long-open transaction, even read-only, slows the whole database.
 
 Read more: [Harmful transactions and how to find them](/en/posts/transaction-gay-hai-va-cach-tim).
 

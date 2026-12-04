@@ -23,11 +23,16 @@ quiz:
 Record **có key** vào partition **`murmur2(key) % N`**: cùng key cùng partition nên **giữ thứ tự**. Không key thì gom theo batch, **không giữ thứ tự**. Tăng số partition thì **key đổi partition**.
 
 ```mermaid
-flowchart TD
-  R["Record"] --> K{"Có key?"}
-  K -->|"có"| H["murmur2 key mod N"]
-  H --> P["Cùng key, cùng partition"]
-  K -->|"không"| S["Sticky partitioner, dồn batch"]
+flowchart LR
+  A["order-7: created"] -->|"murmur2 mod 3 = 1"| P1
+  B["order-7: paid"] -->|"cùng key"| P1
+  C["order-9: created"] -->|"mod 3 = 0"| P0
+  N["Record không key"] -->|"sticky, dồn batch"| P2
+  subgraph T["Topic orders, 3 partition"]
+    P0["P0"]
+    P1["P1: created, paid đúng thứ tự"]
+    P2["P2"]
+  end
 ```
 
 **3 ý phải nói:**

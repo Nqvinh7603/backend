@@ -45,7 +45,6 @@ Clients, proxies, HTTP libraries and service meshes **retry automatically** on t
 - A second DELETE returning 404 is still idempotent
 - JSON Merge Patch is idempotent, "add 10" isn't
 - POST can be made idempotent with an Idempotency-Key
-- Auto-retry only idempotent methods
 
 ### URLs through an API gateway
 URLs are plural nouns, versioned, kebab-case. A **service name** at the start of the path lets the gateway route by prefix but exposes internal structure.
@@ -85,9 +84,6 @@ Allow sorting only by **whitelisted** fields, map API field names to real column
 
 ### Remember
 - State whether `page` starts at 0 or 1.
-- Fetch `limit + 1` rows for `has_next`, skip `COUNT(*)`.
-- Base64 isn't encryption: clients can edit the cursor.
-- Run an OpenAPI diff in CI to block breaking changes.
 ### Interview points
 - Idempotent but not safe? → PUT, DELETE.
 - What makes a cursor correct? → Unique sort key, matching index, opaque cursor.
@@ -113,8 +109,6 @@ Public APIs are the hardest thing to change because you don't control the client
 | DELETE | no | yes | deletes |
 | POST | no | no | creates, actions; made idempotent with an Idempotency-Key |
 | PATCH | no | not guaranteed | `{"age": 34}` is idempotent, "add 10 to balance" isn't |
-
-Proxies and service meshes retry on timeout: retrying a money-transfer POST without a key is a second transfer.
 
 ### 2.1 Which pagination?
 
@@ -152,7 +146,7 @@ String sql = """
 // page 1 or page 10,000 both take ~0.02 ms; rows deleted between calls don't make others vanish
 ```
 
-Base64 isn't encryption: clients can decode and edit cursors. Reapply filters and authorization on every request; never put `tenant_id` in a cursor and trust it. Other languages: the same SQL.
+Base64 isn't encryption: clients can decode and edit cursors. Reapply filters and authorization on every request; never put `tenant_id` in a cursor and trust it.
 
 ::::deep[Deferred join when you must use OFFSET]
 ```sql

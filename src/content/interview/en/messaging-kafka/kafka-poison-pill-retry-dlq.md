@@ -23,12 +23,15 @@ quiz:
 A **poison pill** is a record that always makes the consumer fail; retrying it forever **blocks the partition**. Classify errors: **transient** ones get bounded retries, **permanent** ones go to a **dead letter topic** (DLT) and processing moves on.
 
 ```mermaid
-flowchart TD
-  R["Failing record"] --> T{"Transient error?"}
-  T -->|"yes"| B["Retry with backoff, bounded"]
-  B -->|"still failing"| D["DLT with error headers"]
-  T -->|"permanent"| D
-  D --> N["Continue with next record"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0: 40, 41 bad, 42"]
+  end
+  P0 --> C["Group billing"]
+  C -->|"transient: retry with backoff"| R["orders-retry"]
+  R -->|"retries exhausted"| D
+  C -->|"permanent error"| D["orders-dlt with error headers"]
+  C -.->|"commit 42, move on"| P0
 ```
 
 **3 points to say:**

@@ -80,8 +80,6 @@ PostgreSQL không có undo log: mỗi `UPDATE` ghi bản mới ngay trong bảng
 | Dọn dẹp | Purge | VACUUM, bảng phình |
 
 ### Ghi nhớ
-- Redo: làm lại cái đã commit (durability).
-- Undo: huỷ cái chưa commit, dựng bản cũ (atomicity, MVCC).
 - SERIALIZABLE ở cả hai đều cần retry cả transaction.
 - Kẻ thù chung: transaction mở lâu.
 ### Điểm phỏng vấn
@@ -105,8 +103,6 @@ Bảng là trang hiện tại, undo log là lịch sử chỉnh sửa; còn ngư
 **WAL** (write-ahead logging): commit chỉ cần ghi nối vào redo log tuần tự và fsync; page dữ liệu 16 KB xuống đĩa sau. Khi crash: **làm lại** redo, rồi dùng undo **huỷ** transaction chưa commit.
 
 **Read view** ở REPEATABLE READ tạo ở **câu đọc đầu tiên**, ở READ COMMITTED tạo mỗi câu. `FOR UPDATE`, `UPDATE`, `DELETE` là *current read*: bỏ qua read view, đọc bản mới nhất đã commit và khoá.
-
-Giá trị sẽ ghi lại phải đọc bằng current read, hoặc gói điều kiện vào chính câu `UPDATE`.
 
 ### 2.1 Chạy thật khác lý thuyết ở đâu?
 
@@ -196,7 +192,6 @@ Cảnh báo 2 thường đến trước và chỉ thẳng thủ phạm. Cảnh b
 - Read view ở RR tạo ở câu đọc đầu tiên; `FOR UPDATE` đọc bản mới nhất.
 - RR của InnoDB không chặn lost update; PostgreSQL báo lỗi để retry.
 - InnoDB giữ bản cũ trong undo log, PostgreSQL trong bảng (cần VACUUM).
-- Transaction mở lâu, kể cả chỉ đọc, làm chậm cả database.
 
 Đọc thêm: [Transaction gây hại và cách tìm](/posts/transaction-gay-hai-va-cach-tim).
 

@@ -23,11 +23,22 @@ quiz:
 Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ một consumer** trong group. Vì vậy số consumer hữu ích **không vượt số partition**; dư thì **ngồi chơi**.
 
 ```mermaid
-flowchart TD
-  T["Topic 6 partition"] --> G["Group billing: 8 consumer"]
-  G --> A["6 consumer, mỗi cái một partition"]
-  G --> I["2 consumer ngồi chơi"]
-  T --> H["Group analytics: đọc độc lập"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0"]
+    P1["P1"]
+    P2["P2"]
+  end
+  subgraph G["Group billing"]
+    C1["Consumer 1"]
+    C2["Consumer 2"]
+    C3["Consumer 3"]
+    C4["Consumer 4: ngồi chơi"]
+  end
+  P0 --> C1
+  P1 --> C2
+  P2 --> C3
+  T -.->|"đọc độc lập"| A["Group analytics: 1 consumer"]
 ```
 
 **3 ý phải nói:**

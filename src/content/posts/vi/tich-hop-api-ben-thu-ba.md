@@ -85,7 +85,6 @@ sealed interface GatewayStatus {
 ```
 
 ### Ghi nhớ
-- Webhook là đường chính, polling và job quét là lưới an toàn.
 - So chữ ký bằng `MessageDigest.isEqual` (thời gian hằng).
 - Log cả "mình đã trả lời mã gì, sau bao lâu".
 - Test: sandbox, server giả lập lỗi, vector chữ ký cố định.
@@ -105,7 +104,7 @@ Controller webhook nhận `@RequestBody WebhookEvent`, tính HMAC trên JSON ser
 
 ## 2. Ý chính
 
-Adapter là phiên dịch viên duy nhất giữa mình và nhà cung cấp. Xét trước thứ sai thì mất nhiều nhất: bảo mật sai là mất tiền thật, hiệu năng sai còn bù được bằng cache và thêm máy.
+Adapter là phiên dịch viên duy nhất giữa mình và nhà cung cấp.
 
 | Kiểu | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -144,7 +143,7 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Ngoài adapter, code nghiệp vụ chỉ thấy `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback` và enum của mình; không có `vnp_ResponseCode` nào lọt ra. Ngôn ngữ khác: Node.js cần `express.raw()` để giữ body thô.
+Ngoài adapter, code nghiệp vụ chỉ thấy `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback` và enum của mình; không có `vnp_ResponseCode` nào lọt ra.
 
 ::::deep[Chọn nhà cung cấp]
 So theo bảy nhóm: bảo mật và tuân thủ, phí, độ tin cậy (SLA, API truy vấn trạng thái, cách retry callback), tiền về (T+1 hay T+n, đối soát file hay API), tích hợp (tài liệu, sandbox), vận hành (hỗ trợ, kênh sự cố), chi phí thoát.
@@ -191,7 +190,6 @@ Sửa: chỉ trả `00` sau khi đã ghi bền (bản ghi callback + cập nhậ
 
 ## Tóm tắt
 
-- Xét bảo mật trước, độ phức tạp sau cùng.
 - Việc lâu: tạo đồng bộ, kết quả qua webhook, kèm polling và job quét.
 - Kiểm chữ ký trên body thô, kiểm timestamp, dedupe, lưu rồi trả 2xx.
 - State machine chỉ đi tiến; webhook trùng và sai thứ tự là bình thường.

@@ -23,12 +23,16 @@ quiz:
 **Lag** là số message chưa được xử lý: **log end offset trừ offset đã commit**, nên quy ra **giây**. Lag tăng thì **chẩn đoán trước rồi mới scale**; thêm consumer chỉ giúp khi tải chia đều.
 
 ```mermaid
-flowchart TD
-  L["Lag tăng"] --> P{"Lag dồn vào một partition?"}
-  P -->|"có"| H["Hot key: đổi key hoặc salt"]
-  P -->|"không"| D{"Downstream chậm?"}
-  D -->|"có"| F["Sửa DB, API phía sau"]
-  D -->|"không"| S["Thêm consumer, tối đa bằng số partition"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0: cuối log 1.000"]
+    P1["P1: cuối log 9.000"]
+  end
+  P0 -->|"commit 990, lag 10"| C1["Consumer 1"]
+  P1 -->|"commit 2.000, lag 7.000"| C2["Consumer 2: hot key"]
+  C3["Consumer 3: thừa, ngồi chơi"]
+  C1 --> DB["DB phía sau"]
+  C2 --> DB
 ```
 
 **3 ý phải nói:**

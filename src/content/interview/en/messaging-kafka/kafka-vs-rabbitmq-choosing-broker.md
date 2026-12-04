@@ -23,10 +23,18 @@ quiz:
 **Kafka** is a **distributed log**: it keeps messages for the retention period and consumers track their own offsets, so they **can re-read**. **RabbitMQ** is a **smart queue**: the broker routes via exchanges, **pushes** to consumers and **deletes after ack**.
 
 ```mermaid
-flowchart TD
-  Q{"What matters most?"} -->|"replay, many groups, volume"| K["Kafka"]
-  Q -->|"flexible routing, task queue"| R["RabbitMQ"]
-  Q -->|"both kinds of work"| B["Use both"]
+flowchart LR
+  subgraph R["RabbitMQ: deleted after ack"]
+    RP["Producer"] -->|"key order.created"| RX["Exchange orders"]
+    RX -->|"binding order.*"| RQ["Queue billing"]
+    RQ -->|"push"| RC["Consumer"]
+    RC -.->|"ack: message deleted"| RQ
+  end
+  subgraph K["Kafka: kept for retention"]
+    KP["Producer"] -->|"append"| KL["orders P0: offsets 0..41"]
+    KL -->|"pull, offset 41"| KB["Group billing"]
+    KL -->|"replay from 0"| KA["New group analytics"]
+  end
 ```
 
 **3 points to say:**

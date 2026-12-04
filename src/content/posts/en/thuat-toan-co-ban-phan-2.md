@@ -96,8 +96,6 @@ A **Comparator** must be symmetric, transitive and stable over time. In a backen
 ### Remember
 - Merge sort is stable because `<=` takes the left item first.
 - Quicksort is fastest in practice: in-place and cache-friendly.
-- Allocate the merge buffer once, reuse it at every level.
-- Data bigger than RAM: external merge sort, k-way merge.
 ### Interview points
 - Avoid quicksort's worst case? → Random pivot, three-way partition, introsort.
 - Why do primitives and objects sort differently? → Objects need stability, primitives don't.
@@ -124,8 +122,6 @@ A job sorts 1 million orders by id with a hand-written quick sort, pivot = last 
 | Counting / Radix | O(n + k) | O(n + k) | O(n + k) | yes |
 | TimSort | O(n log n), best O(n) | O(n log n) | O(n) | yes |
 
-Why Ω(n log n): there are `n!` permutations and each comparison yields 1 bit, so you need at least `log₂(n!) ≈ n log₂ n` comparisons.
-
 ### 2.1 Defeating quick sort's worst case
 
 | Problem | Fix |
@@ -140,8 +136,6 @@ Why Ω(n log n): there are `n!` permutations and each comparison yields 1 bit, s
 | --- | --- | --- |
 | `Arrays.sort(int[])` | Dual-Pivot Quicksort, O(n log n) worst case since Java 14 | equal primitives are indistinguishable, no stability needed |
 | `Arrays.sort(Object[])`, `List.sort` | TimSort: find existing runs, merge them | objects need stability |
-
-Sort where the data lives: `ORDER BY ... LIMIT 20` with an index reads 20 rows.
 
 ## 3. In Java
 
@@ -164,8 +158,6 @@ Comparator<Integer> bad = (x, y) -> x - y;
 bad.compare(Integer.MIN_VALUE, 1);              // 2147483647: claims MIN_VALUE > 1
 Comparator<Integer> good = Integer::compare;
 ```
-
-Other languages: Python's `sorted` uses TimSort; Go's `sort.Slice` isn't stable.
 
 ::::deep[Merge sort for data larger than RAM]
 Databases use **external merge sort** when an `ORDER BY` doesn't fit `work_mem` (PostgreSQL) or `sort_buffer_size` (MySQL): sort memory-sized chunks, write them to disk, then do a k-way merge with a heap. "external merge" in `EXPLAIN ANALYZE` is the sign.

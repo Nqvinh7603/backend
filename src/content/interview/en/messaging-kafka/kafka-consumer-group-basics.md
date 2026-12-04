@@ -23,11 +23,22 @@ quiz:
 Consumers with the **same `group.id`** split partitions: **each partition goes to one consumer** in the group. So useful consumers **never exceed the partition count**; extras **sit idle**.
 
 ```mermaid
-flowchart TD
-  T["Topic with 6 partitions"] --> G["Group billing: 8 consumers"]
-  G --> A["6 consumers, one partition each"]
-  G --> I["2 consumers idle"]
-  T --> H["Group analytics: reads independently"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0"]
+    P1["P1"]
+    P2["P2"]
+  end
+  subgraph G["Group billing"]
+    C1["Consumer 1"]
+    C2["Consumer 2"]
+    C3["Consumer 3"]
+    C4["Consumer 4: idle"]
+  end
+  P0 --> C1
+  P1 --> C2
+  P2 --> C3
+  T -.->|"reads independently"| A["Group analytics: 1 consumer"]
 ```
 
 **3 points to say:**
