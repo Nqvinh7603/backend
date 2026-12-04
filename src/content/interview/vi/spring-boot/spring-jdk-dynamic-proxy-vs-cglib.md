@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JDK dynamic proxy** implement **cùng interface** với bean; **CGLIB** tạo **subclass** của class bean. Spring Boot mặc định **`spring.aop.proxy-target-class=true`**, tức dùng **CGLIB** kể cả khi có interface.
+**JDK dynamic proxy** implement **cùng interface** với bean; **CGLIB** tạo **lớp con** của class bean. Spring Boot mặc định dùng **CGLIB** kể cả khi có interface (`spring.aop.proxy-target-class=true`).
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,44 @@ flowchart TD
   G["CGLIB, mặc định Boot"] -.->|"subclass của bean"| P
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **JDK proxy** theo **interface**: chỉ chặn method trên interface, inject theo class cụ thể thì lỗi `BeanNotOfRequiredTypeException`.
-2. **CGLIB** theo **subclass**: chặn được class không có interface, nhưng **không chặn `final`/`private`/`static`**.
-3. Gọi **`this.method()`** trong cùng class **bỏ qua proxy**, nên advice (ví dụ `@Transactional`) không chạy.
+1. JDK proxy theo interface, CGLIB theo lớp con.
+2. CGLIB không chặn `final`, `private`.
+3. Gọi `this.method()` bỏ qua proxy.
 
 ## 1. Proxy hoạt động thế nào?
 
-Caller giữ tham chiếu tới **proxy**. Proxy chạy chuỗi interceptor (transaction, security, cache…) rồi mới gọi object thật.
+Giống thư ký đứng trước phòng giám đốc: mọi cuộc gọi qua thư ký mới được ghi sổ (transaction, security), còn giám đốc tự nói chuyện với chính mình thì thư ký không biết.
+
+Caller giữ tham chiếu tới **proxy**; proxy chạy các interceptor rồi mới gọi object thật.
 
 ## 2. Hai loại khác nhau ra sao?
 
-| Tiêu chí | JDK dynamic proxy | CGLIB |
+| | JDK dynamic proxy | CGLIB |
 |---|---|---|
-| Cơ chế | `java.lang.reflect.Proxy` + `InvocationHandler` | Sinh subclass bằng bytecode (Spring đóng gói sẵn) |
-| Yêu cầu | Bean có interface | Class không `final` |
+| Cơ chế | Implement interface | Sinh lớp con |
+| Yêu cầu | Có interface | Class không `final` |
 | Không chặn được | Method ngoài interface | Method `final`, `private`, `static` |
-| Inject theo class cụ thể | Lỗi `BeanNotOfRequiredTypeException` | Được |
+| Inject theo class cụ thể | Lỗi | Được |
 
-## 3. Vì sao Boot chọn CGLIB?
+Boot chọn CGLIB để inject theo class cụ thể không bị lỗi.
 
-Để tránh một lỗi rất phổ biến: inject theo **class cụ thể** thay vì interface. Với JDK proxy, bean thật nằm sau một class lạ chỉ implement interface, nên inject `OrderServiceImpl` sẽ lỗi.
-
-Kotlin: class mặc định `final`, cần plugin **`kotlin-spring`** (all-open) cho CGLIB.
-
-## 4. Hệ quả hay bị quên?
-
-Proxy chỉ chặn lời gọi **đi qua nó**. `this.otherMethod()` gọi thẳng object thật:
+## 3. Hệ quả hay bị quên?
 
 ```java
-public void placeOrder() { this.saveAudit(); }      // gọi nội bộ, bỏ qua proxy
-@Transactional public void saveAudit() { ... }      // không có transaction
+public void placeOrder() { this.saveAudit(); }   // gọi nội bộ, bỏ qua proxy
+@Transactional(propagation = REQUIRES_NEW)
+public void saveAudit() { ... }                    // không có transaction mới
 ```
 
-Đây là gốc của bẫy **self-invocation** với `@Transactional`, `@Async`, `@Cacheable`.
+Cả hai loại proxy đều bọc **từ bên ngoài**, nên lời gọi qua `this` không đi qua advice.
 
 ## Câu hỏi nối tiếp
 
-- **`@Transactional` trên method `private`?** Không tác dụng: proxy không override được method private.
-- **Kiểm tra loại proxy?** `AopUtils.isCglibProxy(bean)`, hoặc tên class kiểu `OrderService$$SpringCGLIB$$0` khi debug.
-- **Constructor có bị gọi hai lần?** Không. CGLIB dùng Objenesis để tạo proxy mà không gọi constructor gốc.
-- **Bẫy:** "Có interface thì Spring Boot dùng JDK proxy." Đúng với Spring Framework thuần, sai với Spring Boot mặc định.
-
-::::deep[Proxy trong native image]
-Với GraalVM native image, class proxy được sinh lúc build (AOT), không sinh lúc chạy. Vì vậy cấu hình nào quyết định có proxy hay không (điều kiện, profile) phải xác định được từ lúc build.
-::::
+- **`@Transactional` trên method `private`?** Không tác dụng.
+- **Kotlin cần gì?** Plugin `kotlin-spring` vì class mặc định `final`.
+- **Bẫy:** "Có interface thì Boot dùng JDK proxy." Đúng với Spring thuần, sai với Boot mặc định.

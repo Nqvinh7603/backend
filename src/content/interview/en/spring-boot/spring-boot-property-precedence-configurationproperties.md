@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Spring Boot merges many **property sources** and **the higher source wins**; files inside the jar are lowest. For a group of settings use **`@ConfigurationProperties`** (typed, validatable); **`@Value`** only suits a single value.
+Spring Boot merges many **property sources** and the **higher one wins**; the file inside the jar is the **lowest**. For groups of settings use **`@ConfigurationProperties`** (typed, validated); **`@Value`** is for single values.
 
 ```mermaid
 flowchart TD
@@ -31,29 +31,30 @@ flowchart TD
   E --> F["Files inside jar<br/>lowest"]
 ```
 
+
 **3 points to say:**
 
-1. Many sources, **the higher one wins**: command line > `-D` > env vars > files outside the jar > files inside (a profile file beats the plain one in the same place).
-2. Investigate with **`/actuator/env/<key>`**; the usual culprits are **environment variables** and **profiles**.
-3. Grouped config: **`@ConfigurationProperties` + `@Validated`**; `@Value` only for one-off values.
+1. Environment variables beat the jar file.
+2. Investigate with `/actuator/env/<key>`.
+3. Groups of settings: `@ConfigurationProperties`.
 
-## 1. A value is being overridden. What do you check?
+## 1. A value got overridden, what do you check?
 
-Call **`/actuator/env/my.prop`**: you see the final value and which source it came from. Common causes:
+Like company policy versus your manager's direct order: the jar file is the general policy, an environment variable is the direct order, and the direct order wins.
 
-- **Environment variables** via relaxed binding: `PAYMENT_TIMEOUT` overrides `payment.timeout`; on Kubernetes `SERVER_PORT` is a classic.
-- **The active profile** isn't what you expected (`SPRING_PROFILES_ACTIVE`), or an `application-{profile}` file overrides it.
-- **External files**: a ConfigMap mounted as `config/application.yml` next to the jar.
-- **Tests**: `@TestPropertySource` or `properties = ...` have high priority.
+Call **`/actuator/env/my.prop`** to see the final value and its source. Usual suspects:
+
+- **Environment variables**: `APP_TIMEOUT` overrides `app.timeout`.
+- **An unexpected active profile**.
+- **An external config file** mounted next to the jar (ConfigMap).
 
 ## 2. `@Value` or `@ConfigurationProperties`?
 
-| Criterion | `@Value("${x}")` | `@ConfigurationProperties("x")` |
+| | `@Value("${x}")` | `@ConfigurationProperties("x")` |
 |---|---|---|
-| Types | String, simple conversion, SpEL | Typed record/class, `Duration`, `DataSize`, lists, maps |
-| Validation | No | `@Validated` + `@NotNull`, `@Min` |
-| Relaxed binding | Limited | Full |
-| IDE hints | No | Yes, via the configuration processor |
+| Types | Simple | Typed record, `Duration`, lists |
+| Validation | No | `@Validated` |
+| IDE hints | No | Yes |
 
 ## 3. How do you write `@ConfigurationProperties`?
 
@@ -63,11 +64,10 @@ Call **`/actuator/env/my.prop`**: you see the final value and which source it ca
 public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRetries) {}
 ```
 
-Register it with `@ConfigurationPropertiesScan` or `@EnableConfigurationProperties`. A missing required value **fails the app at startup** instead of failing late in production.
+A missing required value **fails at startup**, not later in production.
 
 ## Follow-up questions
 
-- **Where do secrets go?** Not in files; from environment variables or a secret manager (Vault, AWS Secrets Manager).
-- **Loading external config sources?** `spring.config.import`, failing fast when they're missing.
-- **Changing config at runtime?** Spring Cloud's `@RefreshScope` can, but it has a cost and can leave mixed state.
-- **Trap:** "The file inside the jar is the source of truth." It has the lowest priority; any outside source can override it.
+- **Where do secrets go?** Environment variables or a secret manager (Vault), not files.
+- **Change config at runtime?** Spring Cloud's `@RefreshScope` can, but it gets messy.
+- **Trap:** "The jar file is the source of truth." It has the lowest priority.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@SpringBootApplication`** gộp `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** và **`@ComponentScan`**. **Starter** chỉ mang thư viện tương thích vào; **auto-configuration** quyết định tạo bean gì dựa trên classpath.
+**`@SpringBootApplication`** gộp `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** và **`@ComponentScan`**. **Starter** chỉ mang thư viện vào; **auto-configuration** quyết định tạo bean gì dựa trên classpath.
 
 ```mermaid
 flowchart TD
@@ -31,34 +31,28 @@ flowchart TD
   E -->|"tạo bean"| B["DataSource, Tomcat..."]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **`@SpringBootApplication`** = configuration + **auto-config** + **component scan**.
-2. **Starter** mang thư viện vào, **auto-config** tạo bean; đổi Tomcat sang Jetty bằng cách **đổi starter**.
-3. Đặt `main` sai chỗ là lỗi **"bean not found"** hay gặp nhất, vì scan chỉ từ package của class chính trở xuống.
+1. Ba annotation gộp thành một.
+2. Starter mang thư viện, auto-config tạo bean.
+3. Đổi Tomcat sang Jetty bằng cách đổi starter.
 
 ## 1. Starter khác auto-configuration ở đâu?
 
-| Tiêu chí | Starter | Auto-configuration |
+Giống mua bộ nguyên liệu nấu lẩu (starter) và đầu bếp nhìn nguyên liệu để biết nấu món gì (auto-config).
+
+| | Starter | Auto-configuration |
 |---|---|---|
-| Là gì | File pom gom dependency | Class `@AutoConfiguration` có điều kiện |
+| Là gì | File pom gom dependency | Class có điều kiện |
 | Việc | Mang thư viện vào classpath | Tạo bean nếu điều kiện khớp |
-| Ví dụ | `spring-boot-starter-web` kéo Spring MVC, Jackson, Tomcat | Tạo `DispatcherServlet`, Tomcat server factory |
+| Ví dụ | `spring-boot-starter-web` | Tạo `DispatcherServlet`, Tomcat |
 
-Version các thư viện do BOM `spring-boot-dependencies` quản lý, nên thường không cần ghi version.
+## 2. Đổi Tomcat sang Jetty thế nào?
 
-## 2. Tuỳ biến hay gặp?
-
-```properties
-server.port=8081                          # 0 = port ngẫu nhiên, hữu ích cho test
-spring.main.web-application-type=none     # app không web server (batch, consumer)
-```
-
-Tắt một auto-config: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`, hoặc property `spring.autoconfigure.exclude`.
-
-## 3. Đổi Tomcat sang Jetty thế nào?
-
-Loại `spring-boot-starter-tomcat` khỏi starter web, thêm `spring-boot-starter-jetty`:
+Loại `spring-boot-starter-tomcat`, thêm `spring-boot-starter-jetty`:
 
 ```xml
 <artifactId>spring-boot-starter-web</artifactId>
@@ -68,15 +62,16 @@ Loại `spring-boot-starter-tomcat` khỏi starter web, thêm `spring-boot-start
 </exclusion></exclusions>
 ```
 
-Auto-config thấy Jetty trên classpath và không còn Tomcat, nên tạo Jetty server.
+Auto-config thấy Jetty trên classpath nên tạo Jetty server.
+
+## 3. Tuỳ biến hay gặp?
+
+- `server.port=8081` (0 là port ngẫu nhiên).
+- `spring.main.web-application-type=none` cho app không cần web server.
+- Tắt một auto-config: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`.
 
 ## Câu hỏi nối tiếp
 
-- **Biết auto-config nào bật và vì sao?** Chạy `--debug` để xem condition evaluation report.
-- **Không có web dependency thì sao?** Boot tự chọn `NONE`; `web-application-type` chỉ để ép.
-- **Trộn starter web và webflux?** Boot chọn MVC; chỉ trộn khi hiểu rõ điều đó.
-- **Bẫy:** "Starter chứa cấu hình." Starter gần như chỉ là file pom; logic nằm trong module autoconfigure.
-
-::::deep[Thay đổi ở Spring Boot 4]
-Spring Boot 4 chia auto-config thành nhiều module nhỏ theo công nghệ, nên một số class đổi package (ví dụ `DataSourceAutoConfiguration` giờ nằm trong module `spring-boot-jdbc`, package `org.springframework.boot.jdbc.autoconfigure`). Dùng `exclude = X.class` thay vì chuỗi tên đầy đủ thì IDE tự báo khi tên đổi. Boot 4 cũng bỏ hỗ trợ Undertow; Tomcat và Jetty vẫn còn.
-::::
+- **Biết auto-config nào bật?** Chạy `--debug`.
+- **Vì sao không cần ghi version?** BOM của Spring Boot quản lý version.
+- **Bẫy:** "Starter chứa cấu hình." Starter gần như chỉ là file pom.

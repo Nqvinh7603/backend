@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Constructor injection** gives `final` fields, an object that is **valid from the moment it's created**, and tests with plain `new`. With a cycle through constructors Spring **can't create either bean first**; since **Boot 2.6** cycles are **forbidden by default**, and the right fix is the design.
+**Constructor injection** gives `final` fields and an object **valid from creation**. A cycle through constructors means Spring **can't create either bean first** and fails at startup; the right fix is **redesign**.
 
 ```mermaid
 flowchart TD
@@ -30,43 +30,35 @@ flowchart TD
   E -->|"fix the design"| F["Split a service<br/>or use events"]
 ```
 
+
 **3 points to say:**
 
-1. Constructor injection: **`final`**, valid immediately, explicit dependencies, **testable without Spring**.
-2. A constructor cycle **fails at startup**; **Boot 2.6+ forbids cycles by default**, even with field/setter injection.
-3. Fix it by **splitting a service or using events**; `@Lazy` is only a stopgap.
+1. Constructor: `final`, easy to test.
+2. Constructor cycles fail immediately.
+3. Fix by extracting a service or using events.
 
 ## 1. How do the three injection styles compare?
 
+Like buying a toy: a box with every part from the start (constructor) is reassuring; a box that gets parts added later (setter, field) may end up missing some.
+
 | Style | Pros | Cons |
 |---|---|---|
-| Constructor | `final`, immutable, all dependencies present, easy to test | Grows long when the class does too much (a good signal) |
-| Setter | Optional dependencies | Object may be half-initialized |
-| Field `@Autowired` | Short | Not `final`, tests need reflection, hides dependencies |
+| Constructor | `final`, complete, easy to test | Long when a class does too much |
+| Setter | Optional dependencies | Object may be incomplete |
+| Field `@Autowired` | Short | Not `final`, hard to test |
 
-```java
-@Service
-class OrderService {
-    private final PaymentClient client;
-    OrderService(PaymentClient client) { this.client = client; }  // single constructor: no @Autowired needed
-}
-```
+## 2. Why do constructor cycles fail?
 
-## 2. How did Spring break cycles before?
+A needs B built, B needs A built: **neither can go first**, and startup fails with `BeanCurrentlyInCreationException`. Since **Spring Boot 2.6**, cycles are **banned by default** even through fields/setters.
 
-For field/setter injection Spring used a **three-level cache**: create a raw A, put an `ObjectFactory` for A into the "early singleton" cache; when B needs A it gets this early reference (possibly already proxied). That can't work for constructors, because A **doesn't exist yet** while it waits for B.
+## 3. How do you fix it?
 
-## 3. How do you fix a `BeanCurrentlyInCreationException`?
-
-1. **Extract** the shared logic into a third service that both A and B depend on.
-2. **Invert with an event** (`ApplicationEventPublisher`) if B only needs to notify A.
-3. **Temporarily**: `@Lazy` on the constructor parameter (injects a lazy proxy) or `ObjectProvider<A>`.
-
-`spring.main.allow-circular-references=true` is only for migrations, with a plan to remove it.
+1. **Extract** the shared part into a third service.
+2. **Use an event** if B only needs to notify A.
+3. **Temporarily**: `@Lazy` on the constructor parameter or `ObjectProvider<A>`.
 
 ## Follow-up questions
 
-- **How does `@Lazy` work?** It injects a proxy; the real bean is created on the first call.
-- **Shorter constructors?** Lombok `@RequiredArgsConstructor`.
-- **Catch cycles early?** Automated architecture checks with ArchUnit; a cycle usually means a wrong module boundary.
-- **Trap:** "Spring resolves circular dependencies, so they're fine." Modern Spring Boot blocks them on purpose because they hide bad design.
+- **How does `@Lazy` work?** It injects a proxy; the real bean is created on first call.
+- **Catch cycles early?** ArchUnit checks dependencies between modules.
+- **Trap:** "Spring resolves cycles, so it's fine." Modern Boot blocks them on purpose because they hide bad design.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@RequestMapping`** là annotation gốc; **`@GetMapping`, `@PostMapping`…** là dạng viết tắt đã gắn sẵn HTTP method. Dữ liệu vào tham số từ ba nguồn: **`@PathVariable`** (đường dẫn), **`@RequestParam`** (query string, form), **`@RequestBody`** (body JSON).
+**`@RequestMapping`** là annotation gốc; **`@GetMapping`, `@PostMapping`…** là dạng viết tắt có sẵn HTTP method. Dữ liệu vào từ ba nguồn: **`@PathVariable`** (đường dẫn), **`@RequestParam`** (query), **`@RequestBody`** (body JSON).
 
 ```mermaid
 flowchart TD
@@ -29,36 +29,39 @@ flowchart TD
   R -->|"body"| B["@RequestBody OrderRequest"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **`@RequestMapping`** là gốc (URL, method, header, content type); prefix đặt ở cấp class, **viết tắt** ở cấp method.
-2. **Path** cho id, **query** cho lọc/phân trang, **body** cho dữ liệu tạo/sửa.
-3. **`@RequestParam` mặc định bắt buộc** (thiếu trả `400`): dùng `required = false`, `defaultValue` hoặc `Optional`.
+1. Path cho id, query cho lọc, body cho dữ liệu.
+2. Prefix ở class, viết tắt ở method.
+3. `@RequestParam` mặc định bắt buộc.
 
 ## 1. Viết controller thế nào cho gọn?
 
+Giống địa chỉ gửi thư: số nhà (path), ghi chú "giao giờ hành chính" (query), và món hàng trong thùng (body).
+
 ```java
 @RestController
-@RequestMapping("/api/users")                 // prefix chung ở cấp class
+@RequestMapping("/api/users")            // prefix chung
 class UserController {
-    @GetMapping("/{id}")                       // = @RequestMapping(value="/{id}", method=GET)
-    UserResponse get(@PathVariable long id) { ... }
-    @PostMapping
-    UserResponse create(@Valid @RequestBody CreateUserRequest req) { ... }
+    @GetMapping("/{id}") UserResponse get(@PathVariable long id) { ... }
+    @PostMapping UserResponse create(@Valid @RequestBody CreateUserRequest req) { ... }
 }
 ```
 
-`@RequestMapping` ở cấp class cho prefix; ở cấp method dùng dạng viết tắt cho rõ nghĩa.
-
 ## 2. Ba annotation lấy dữ liệu từ đâu?
 
-| Annotation | Nguồn | Ví dụ request | Hay dùng cho |
-|---|---|---|---|
-| `@PathVariable` | Đường dẫn | `GET /users/10` | Id của tài nguyên |
-| `@RequestParam` | Query string, form | `GET /users?keyword=an&page=1` | Lọc, tìm kiếm, phân trang |
-| `@RequestBody` | Body | `POST /users` + JSON | Tạo, cập nhật |
+| Annotation | Ví dụ request | Hay dùng cho |
+|---|---|---|
+| `@PathVariable` | `GET /users/10` | Id |
+| `@RequestParam` | `GET /users?keyword=an&page=1` | Lọc, phân trang |
+| `@RequestBody` | `POST /users` + JSON | Tạo, sửa |
 
 ## 3. Tham số tuỳ chọn khai báo ra sao?
+
+`@RequestParam` mặc định **bắt buộc**: thiếu thì trả **`400`**.
 
 ```java
 @GetMapping
@@ -66,15 +69,8 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
                           @RequestParam(defaultValue = "0") int page) { ... }
 ```
 
-`@RequestParam` mặc định là **bắt buộc**: thiếu thì trả `400`. Dùng `required = false`, `defaultValue` hoặc `Optional<String>`.
-
-## 4. Chuyển đổi kiểu lỗi thì sao?
-
-`GET /users/abc` với `long id` ném `MethodArgumentTypeMismatchException`, Spring trả `400`. Body JSON sai cú pháp ném `HttpMessageNotReadableException`, cũng `400`. Bắt chúng trong `@RestControllerAdvice` để trả lỗi đúng format chung.
-
 ## Câu hỏi nối tiếp
 
-- **Vì sao đôi khi phải ghi `@PathVariable("id")`?** Khi code biên dịch thiếu cờ `-parameters`, Spring không đọc được tên tham số; Spring Boot đã bật sẵn cờ này qua plugin Maven/Gradle.
-- **Nhận nhiều query param vào một object?** Bỏ annotation và dùng một class/record làm tham số (data binding), ví dụ `UserFilter filter`.
-- **GET có body được không?** HTTP không cấm nhưng nhiều proxy và client bỏ body; lọc phức tạp thì dùng `POST /users/search`.
-- **Bẫy:** "Dữ liệu nhạy cảm để trong query string cũng được vì đã có HTTPS." URL vẫn nằm trong access log, lịch sử trình duyệt và header `Referer`.
+- **Sai kiểu (`/users/abc` với `long id`)?** Spring trả `400`.
+- **Nhiều query param vào một object?** Dùng một record làm tham số, không cần annotation.
+- **Bẫy:** "Dữ liệu nhạy cảm để trong query cũng được vì có HTTPS." URL vẫn nằm trong log và lịch sử trình duyệt.

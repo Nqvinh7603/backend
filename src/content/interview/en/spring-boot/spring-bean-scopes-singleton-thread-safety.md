@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The default scope is **singleton**: one instance per container. A singleton is **not thread-safe by itself**: many requests run concurrently on the same instance, so the bean must be **stateless**.
+The default scope is **singleton**: one object for the whole container. A singleton is **not thread-safe by itself**: many requests run on the same object at once, so the bean must **hold no state** (stateless).
 
 ```mermaid
 flowchart TD
@@ -30,59 +30,42 @@ flowchart TD
   S -->|"stateless, local variables"| Y["Safe"]
 ```
 
+
 **3 points to say:**
 
-1. Default is **singleton**: Spring guarantees one instance, **not thread safety**.
-2. Keep beans **stateless**; per-request data travels in **parameters and local variables**; anything shared is **immutable** or an `AtomicLong`/`ConcurrentHashMap`.
-3. A **prototype inside a singleton** is injected only once: use **`ObjectProvider`**; Spring never calls destroy on prototypes.
+1. Singleton is one object, not thread-safe.
+2. Request data travels through parameters.
+3. Prototype in a singleton: use `ObjectProvider`.
 
-## 1. What scopes does Spring have?
+## 1. What does the bug look like?
 
-| Scope | Instances | Use for |
-|---|---|---|
-| `singleton` (default) | One per container | Services, repositories, controllers |
-| `prototype` | A new one on every lookup | Objects with short-lived state |
-| `request` | One per HTTP request | Request-bound data |
-| `session` | One per HTTP session | Shopping cart, user preferences |
-| `application` | One per `ServletContext` | Rarely used |
-
-## 2. What does a thread-safety bug in a singleton look like?
-
-The classic bug: storing request data in a **field**.
+Like one shared notebook for the whole office: everyone overwrites the same page and the information gets mixed up.
 
 ```java
-@Service
-class ReportService {
+@Service class ReportService {
     private Long currentUserId;          // BUG: shared by every thread
     void generate(Long userId) {
-        this.currentUserId = userId;     // another thread can overwrite it right here
-        // ... user A gets user B's report
+        this.currentUserId = userId;     // another thread overwrites it right here
     }
 }
 ```
 
-How to fix it:
+**Fix**: pass it as a **parameter** or local variable; for shared state use `AtomicLong`, `ConcurrentHashMap`.
 
-- **Pass it as a parameter** or a local variable (each thread has its own copy).
-- **Shared counters and caches**: `AtomicLong`, `ConcurrentHashMap`.
-- **`final` dependencies** injected at startup are safe because they are read-only.
+## 2. Which scopes does Spring have?
+
+| Scope | Number of objects |
+|---|---|
+| `singleton` (default) | One per container |
+| `prototype` | A new one per lookup |
+| `request` / `session` | One per request / session |
 
 ## 3. What's wrong with injecting a prototype into a singleton?
 
-Injection happens **once**, when the singleton is created. The singleton keeps the same prototype instance forever, which defeats "a new one each time".
-
-| How to get a fresh instance | Note |
-|---|---|
-| `ObjectProvider<T>.getObject()` | Concise, recommended |
-| `@Lookup` method | Spring overrides the method with CGLIB |
-| Scoped proxy (`proxyMode = TARGET_CLASS`) | Each method call goes through the proxy and fetches the instance for the scope |
-
-`request`/`session` beans injected into a singleton also need a scoped proxy; `@RequestScope` and `@SessionScope` turn it on for you.
+Injection happens **only once**, so the singleton keeps one prototype object forever. For a fresh one each time, use **`ObjectProvider<T>.getObject()`**.
 
 ## Follow-up questions
 
-- **Is a `ThreadLocal` in a singleton bean OK?** Yes, but you must `remove()` it because thread pools reuse threads; with virtual threads the thread count is huge, so watch memory even more.
-- **A real bug example?** `SimpleDateFormat` as a singleton field; replace it with `DateTimeFormatter` (immutable).
-- **Do prototypes need manual cleanup?** Yes. Spring doesn't manage prototype destruction, so you must close resources yourself.
-- **Which scopes do you use in practice?** Almost every bean is a singleton. `prototype` for short-lived stateful objects such as builders or parsers. `request` only when you really need per-request data (tenant, current user); passing it explicitly as a parameter is usually easier to test.
-- **Trap:** "A Spring singleton is the Singleton pattern." The GoF pattern is one instance per ClassLoader; Spring's is one instance per container, per bean name.
+- **`ThreadLocal` in a singleton?** Fine, but call `remove()` because threads are reused.
+- **A real bug example?** `SimpleDateFormat` as a field; use `DateTimeFormatter` instead.
+- **Trap:** "Spring's singleton is the Singleton pattern." Spring means one per container, not one per ClassLoader.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring Boot gộp nhiều **nguồn property** và **nguồn cao hơn thắng**; file trong jar thấp nhất. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ cho một giá trị lẻ.
+Spring Boot gộp nhiều **nguồn property** và **nguồn cao hơn thắng**; file trong jar **thấp nhất**. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ cho giá trị lẻ.
 
 ```mermaid
 flowchart TD
@@ -31,29 +31,32 @@ flowchart TD
   E --> F["File trong jar<br/>thấp nhất"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Nhiều nguồn, **nguồn cao thắng**: command line > `-D` > biến môi trường > file ngoài jar > file trong jar (profile thắng file thường cùng chỗ).
-2. Điều tra bằng **`/actuator/env/<key>`**; thủ phạm hay gặp là **biến môi trường** và **profile**.
-3. Nhóm cấu hình: **`@ConfigurationProperties` + `@Validated`**; `@Value` chỉ cho giá trị lẻ.
+1. Biến môi trường thắng file trong jar.
+2. Điều tra bằng `/actuator/env/<key>`.
+3. Nhóm cấu hình dùng `@ConfigurationProperties`.
 
 ## 1. Giá trị bị ghi đè, kiểm tra gì?
 
-Gọi **`/actuator/env/my.prop`**: thấy giá trị cuối cùng và nó đến từ nguồn nào. Nguyên nhân hay gặp:
+Giống quy định công ty và lệnh của sếp: file trong jar là quy định chung, biến môi trường là lệnh riêng, lệnh riêng thắng.
 
-- **Biến môi trường** qua relaxed binding (khớp tên lỏng): `PAYMENT_TIMEOUT` ghi đè `payment.timeout`; trên Kubernetes hay gặp `SERVER_PORT`.
-- **Profile** active khác dự kiến (`SPRING_PROFILES_ACTIVE`), hoặc `application-{profile}` ghi đè.
-- **File ngoài**: ConfigMap mount thành `config/application.yml` cạnh jar.
-- **Test**: `@TestPropertySource` hoặc `properties = ...` có ưu tiên cao.
+Gọi **`/actuator/env/my.prop`** để thấy giá trị cuối và nguồn của nó. Hay gặp:
+
+- **Biến môi trường**: `APP_TIMEOUT` ghi đè `app.timeout`.
+- **Profile** đang bật khác dự kiến.
+- **File cấu hình ngoài** mount cạnh jar (ConfigMap).
 
 ## 2. `@Value` hay `@ConfigurationProperties`?
 
-| Tiêu chí | `@Value("${x}")` | `@ConfigurationProperties("x")` |
+| | `@Value("${x}")` | `@ConfigurationProperties("x")` |
 |---|---|---|
-| Kiểu | String, ép kiểu đơn giản, có SpEL | Record/class có kiểu, `Duration`, `DataSize`, list, map |
-| Validate | Không | `@Validated` + `@NotNull`, `@Min` |
-| Relaxed binding | Hạn chế | Đầy đủ |
-| Gợi ý trong IDE | Không | Có, qua configuration processor |
+| Kiểu | Đơn giản | Record có kiểu, `Duration`, list |
+| Validate | Không | `@Validated` |
+| Gợi ý trong IDE | Không | Có |
 
 ## 3. Viết `@ConfigurationProperties` thế nào?
 
@@ -63,11 +66,10 @@ Gọi **`/actuator/env/my.prop`**: thấy giá trị cuối cùng và nó đến
 public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRetries) {}
 ```
 
-Đăng ký bằng `@ConfigurationPropertiesScan` hoặc `@EnableConfigurationProperties`. Thiếu giá trị bắt buộc thì **app lỗi ngay lúc khởi động**, thay vì lỗi muộn trên production.
+Thiếu giá trị bắt buộc thì **app lỗi ngay lúc khởi động**, không đợi lỗi trên production.
 
 ## Câu hỏi nối tiếp
 
-- **Secret để đâu?** Không trong file; lấy từ biến môi trường hoặc secret manager (Vault, AWS Secrets Manager).
-- **Nạp nguồn cấu hình ngoài?** `spring.config.import`, và fail fast khi thiếu.
-- **Đổi config lúc runtime?** `@RefreshScope` của Spring Cloud làm được, nhưng có chi phí và dễ gây trạng thái lẫn lộn.
-- **Bẫy:** "File trong jar là nguồn sự thật." Nó có ưu tiên thấp nhất; mọi nguồn bên ngoài đều ghi đè được.
+- **Secret để đâu?** Biến môi trường hoặc secret manager (Vault), không để trong file.
+- **Đổi cấu hình lúc đang chạy?** `@RefreshScope` của Spring Cloud làm được nhưng dễ rối.
+- **Bẫy:** "File trong jar là nguồn sự thật." Nó có ưu tiên thấp nhất.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**AOP** pulls **cross-cutting** work (transactions, logging, metrics, retry) out of business code. When several aspects match, **`@Order`** decides: the lower number is the **outermost shell**, first in and last out.
+**AOP** pulls **cross-cutting** work (transactions, logging, retry) out of business code and runs it through a **proxy**. When several aspects match, **`@Order`** decides: the smaller number is the **outer shell**, entering first and leaving last.
 
 ```mermaid
 flowchart TD
@@ -30,63 +30,35 @@ flowchart TD
   M -->|"exits in reverse"| R
 ```
 
+
 **3 points to say:**
 
-1. AOP separates **cross-cutting** concerns from business logic; Spring AOP works through **proxies**.
-2. Within one aspect: **Around → Before → method → AfterReturning/AfterThrowing → After → Around**.
-3. **Lower `@Order` is the outer shell**: in first, out last; that's why **retry must wrap the transaction**.
+1. AOP separates cross-cutting work from business code.
+2. Smaller `@Order` is the outer shell.
+3. Retry must wrap the transaction.
 
-## 1. What are the core concepts?
+## 1. What are the main concepts?
+
+Like Russian nesting dolls: each aspect is a shell around the method, and the outer one opens first and closes last.
 
 - **Aspect**: a module holding cross-cutting logic.
-- **Join point**: a place you can hook into; in Spring AOP, only a method call.
-- **Pointcut**: an expression selecting join points, for example `@annotation(RetryOnDeadlock)`.
+- **Pointcut**: picks which methods, e.g. `@annotation(RetryOnDeadlock)`.
 - **Advice**: the code that runs there: `@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`.
 
-## 2. In what order does advice run within one aspect?
+## 2. In what order do advices in one aspect run?
 
 ```text
-@Around (before proceed)
-  → @Before → method
-  → @AfterReturning or @AfterThrowing
-  → @After (like finally)
-@Around (after proceed)
+@Around (before) → @Before → method
+→ @AfterReturning or @AfterThrowing → @After (like finally)
+→ @Around (after)
 ```
 
-Use `@Around` when you need to control the call: timing, retry, caching, changing arguments. Otherwise pick narrower advice; it reads better.
+## 3. Why must retry sit outside the transaction?
 
-## 3. Why must a deadlock retry sit outside the transaction?
-
-If the retry is inside, the next attempt still uses the transaction the DB already rolled back, and it fails. Transaction advice has the lowest precedence by default (`LOWEST_PRECEDENCE`), so `@Order(1)` sits outside it.
-
-```java
-@Aspect @Component @Order(1)        // outside the transaction
-class RetryOnDeadlockAspect {
-    @Around("@annotation(RetryOnDeadlock)")
-    Object retry(ProceedingJoinPoint pjp) throws Throwable {
-        for (int i = 1; ; i++) {
-            try { return pjp.proceed(); }
-            catch (CannotAcquireLockException e) { if (i == 3) throw e; Thread.sleep(50L * i); }
-        }
-    }
-}
-```
-
-## 4. How does Spring AOP differ from AspectJ?
-
-| Criterion | Spring AOP | AspectJ |
-|---|---|---|
-| Mechanism | Runtime proxy | Bytecode weaving (compile/load time) |
-| Join points | Method calls through the proxy | Methods, constructors, fields, even self-invocation |
-| Scope | Spring beans only | Any object |
+If retry is inside, the retry still uses the **already rolled-back transaction** and fails. The transaction has the lowest priority by default, so give retry `@Order(1)` to wrap it: **each attempt opens a new transaction**.
 
 ## Follow-up questions
 
-- **Two advice methods of the same type in one aspect?** Their order is undefined; split them into separate aspects to be sure.
-- **Is retrying safe?** Only when the operation is idempotent or the whole transaction is rerun.
-- **Which design patterns sit under Spring?** Proxy, Template Method (`JdbcTemplate`), Factory (`BeanFactory`), Observer (events), Chain of Responsibility (filter chain).
-- **Trap:** "`@Order(1)` runs first, so it finishes first." It enters first but exits last, like an outer shell.
-
-::::deep[Built-in retry in Spring Framework 7]
-Spring Framework 7 (shipped with Spring Boot 4) brings retry into the core: `@Retryable` and `@ConcurrencyLimit` in `org.springframework.resilience.annotation`, enabled with `@EnableResilientMethods`, plus `RetryTemplate` in `org.springframework.core.retry`. The old Spring Retry project moved to maintenance mode. Whichever you use, the rule stays the same: the retry layer wraps the transaction from outside.
-::::
+- **Spring AOP vs AspectJ?** Spring AOP uses proxies and only intercepts calls that go through them; AspectJ rewrites bytecode and catches self-invocation too.
+- **Is retry safe?** Only if the operation is idempotent or the whole transaction reruns.
+- **Trap:** "`@Order(1)` runs first so it finishes first." It enters first but leaves last.

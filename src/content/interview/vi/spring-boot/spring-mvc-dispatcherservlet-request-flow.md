@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Request qua **chuỗi filter** tới **`DispatcherServlet`**; nó hỏi **`HandlerMapping`** tìm controller, dùng **`HandlerAdapter`** gọi method, rồi ghi JSON hoặc render view. Có exception thì **`HandlerExceptionResolver`** xử lý, nơi `@ControllerAdvice` hoạt động.
+Request đi qua **chuỗi filter** tới **`DispatcherServlet`**; nó tìm controller qua **`HandlerMapping`**, gọi method qua **`HandlerAdapter`**, rồi ghi JSON hoặc render view. Có exception thì **`@ControllerAdvice`** xử lý.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,43 @@ flowchart TD
   A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Filter → **DispatcherServlet** → **HandlerMapping** → interceptor → **HandlerAdapter** → converter hoặc view.
-2. **Argument resolver** bind tham số, **message converter** đọc/ghi body.
-3. Exception đi qua **`HandlerExceptionResolver`** (`@ControllerAdvice`); tuỳ biến bằng **`WebMvcConfigurer`**, không thêm `@EnableWebMvc`.
+1. Filter → DispatcherServlet → HandlerMapping → Adapter.
+2. Message converter đọc, ghi JSON.
+3. Tuỳ biến bằng `WebMvcConfigurer`, không `@EnableWebMvc`.
 
 ## 1. Từng bước cụ thể?
 
-1. **Filter chain** (servlet): encoding, Spring Security, CORS, logging. Chạy trước Spring MVC.
-2. **HandlerMapping**: `RequestMappingHandlerMapping` khớp URL, HTTP method, header, `produces/consumes`.
-3. **Interceptor `preHandle`**: trả `false` để chặn.
-4. **HandlerAdapter**: gọi method; `HandlerMethodArgumentResolver` tạo tham số (`@PathVariable`, `@RequestBody` qua Jackson, `Pageable`), chạy `@Valid`.
-5. **Return value**: `@ResponseBody` → `HttpMessageConverter` chọn theo header `Accept`; còn lại → `ModelAndView`.
-6. **`postHandle`**, render view, **`afterCompletion`**.
+Giống tổng đài: lễ tân (filter) kiểm tra trước, tổng đài viên (`DispatcherServlet`) tra danh bạ (`HandlerMapping`) rồi nối máy tới đúng người (controller).
 
-## 2. HandlerAdapter để làm gì?
+1. **Filter chain**: encoding, Spring Security, CORS.
+2. **HandlerMapping**: khớp URL và HTTP method với controller.
+3. **Interceptor `preHandle`**.
+4. **HandlerAdapter**: tạo tham số (`@PathVariable`, `@RequestBody`), chạy `@Valid`, gọi method.
+5. **Kết quả**: `HttpMessageConverter` ghi JSON, hoặc render view.
 
-Để `DispatcherServlet` **không phụ thuộc kiểu handler**: method có annotation, `HttpRequestHandler`, functional endpoint đều gọi được qua adapter tương ứng.
-
-## 3. Muốn controller nhận tham số tự định nghĩa?
-
-Viết `HandlerMethodArgumentResolver`, đăng ký qua `WebMvcConfigurer`:
+## 2. Muốn controller nhận tham số tự định nghĩa?
 
 ```java
 @Configuration
 class WebConfig implements WebMvcConfigurer {
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-        resolvers.add(new CurrentUserArgumentResolver());   // controller nhận thẳng CurrentUser
+        resolvers.add(new CurrentUserArgumentResolver());   // controller nhận CurrentUser
     }
 }
 ```
 
-## 4. Vì sao không thêm `@EnableWebMvc`?
+## 3. Vì sao không thêm `@EnableWebMvc`?
 
-Nó **tắt `WebMvcAutoConfiguration`**: mất cấu hình Jackson của Boot, static resource, message converter mặc định. Muốn tuỳ biến thì chỉ implement `WebMvcConfigurer`.
+Nó **tắt cấu hình MVC tự động của Boot**: mất cấu hình Jackson, static resource, converter mặc định. Muốn tuỳ biến thì chỉ implement `WebMvcConfigurer`.
 
 ## Câu hỏi nối tiếp
 
-- **Lỗi 406 Not Acceptable?** Không converter nào ghi được kiểu mà `Accept` yêu cầu.
-- **Mỗi request dùng bao nhiêu thread?** Với Tomcat, một thread suốt luồng này; từ Java 21 (nay là Java 25 LTS) có thể bật `spring.threads.virtual.enabled=true`.
-- **`/users/` còn khớp `/users` không?** Không. Từ Spring Framework 6 (Boot 3) trailing slash không còn được khớp mặc định.
-- **Bẫy:** "Spring Security là interceptor." Nó là servlet filter (`DelegatingFilterProxy`), chạy trước `DispatcherServlet`.
+- **Lỗi 406 Not Acceptable?** Không converter nào trả được kiểu client yêu cầu trong `Accept`.
+- **`/users/` còn khớp `/users` không?** Không, từ Spring Framework 6.
+- **Bẫy:** "Spring Security là interceptor." Nó là filter, chạy trước `DispatcherServlet`.

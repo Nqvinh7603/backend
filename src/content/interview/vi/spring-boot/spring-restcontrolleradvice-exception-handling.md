@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@RestControllerAdvice`** gom việc đổi exception thành HTTP response về **một chỗ**: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi **cùng format**. Nhiều handler cùng khớp thì Spring chọn **kiểu exception gần nhất**.
+**`@RestControllerAdvice`** gom việc đổi exception thành HTTP response về **một chỗ**: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi **cùng format**. Nhiều handler cùng khớp thì chọn **kiểu exception gần nhất**.
 
 ```mermaid
 flowchart TD
@@ -30,64 +30,40 @@ flowchart TD
   A -->|"Exception chung"| E["500, log ERROR"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Một advice, **một format lỗi** cho mọi endpoint; try-catch rải rác dẫn tới format lệch, quên log, thậm chí **200 kèm lỗi**.
-2. Nhiều handler cùng khớp: **handler cục bộ thắng**, rồi **kiểu exception gần nhất** trong cây kế thừa.
-3. Service ném **custom exception unchecked** mang mã lỗi; handler `Exception` chung **log ERROR, trả 500 không lộ chi tiết**.
+1. Một advice, một format lỗi.
+2. Kiểu exception gần nhất thắng.
+3. Handler chung trả 500, không lộ chi tiết.
 
 ## 1. Một advice trông thế nào?
+
+Giống phòng chăm sóc khách hàng chung: mọi khiếu nại từ các phòng ban đều được trả lời theo một mẫu.
 
 ```java
 @RestControllerAdvice
 class GlobalExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
-    ProblemDetail notFound(OrderNotFoundException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());   // 404
-    }
+    ProblemDetail notFound(OrderNotFoundException e) { return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage()); }
     @ExceptionHandler(Exception.class)
-    ProblemDetail unexpected(Exception e) {
-        log.error("Unhandled", e);
-        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);                // 500, không lộ chi tiết
-    }
+    ProblemDetail unexpected(Exception e) { log.error("Unhandled", e); return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR); }
 }
 ```
-
-Lỗi validate (`MethodArgumentNotValidException`) thì thêm property `errors` liệt kê `field` và `message`.
 
 ## 2. Nhiều handler cùng khớp thì ai thắng?
 
-- `@ExceptionHandler` **trong chính controller** thắng advice.
-- Sau đó tới các advice theo **`@Order`**; nhiều advice mà không đặt order thì thứ tự không được đảm bảo.
-- Trong mỗi nơi, kiểu **gần nhất** thắng: `OrderNotFoundException` > `RuntimeException` > `Exception`.
+- Handler **trong chính controller** thắng advice.
+- Trong một nơi, kiểu **gần nhất** thắng: `OrderNotFoundException` > `RuntimeException` > `Exception`. Không phụ thuộc thứ tự khai báo.
 
-## 3. `@Valid` khác `@Validated` thế nào?
+## 3. Custom exception nên viết thế nào?
 
-| Tiêu chí | `@Valid` (Jakarta) | `@Validated` (Spring) |
-|---|---|---|
-| Dùng cho | Tham số, object lồng | Validation group; đặt ở class để validate tham số method |
-| Lỗi `@RequestBody` | `MethodArgumentNotValidException` | |
-| Lỗi tham số method | `HandlerMethodValidationException` (Spring 6.1+) hoặc `ConstraintViolationException` | |
-
-## 4. Custom exception nên viết thế nào?
-
-Mỗi lỗi nghiệp vụ là một exception **unchecked**, mang sẵn **mã lỗi**. Service chỉ việc ném; advice quyết định status và body.
-
-```java
-public class OrderNotFoundException extends BusinessException {
-    public OrderNotFoundException(long id) {
-        super(ErrorCode.ORDER_NOT_FOUND, "Order not found: " + id);   // ErrorCode có sẵn status 404
-    }
-}
-orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
-```
-
-Một handler cho `BusinessException` là đủ cho mọi lỗi nghiệp vụ: thêm lỗi mới không cần thêm handler.
+Mỗi lỗi nghiệp vụ là exception **unchecked**, mang sẵn **mã lỗi**. Service chỉ việc ném; một handler cho lớp cha `BusinessException` là đủ, thêm lỗi mới không cần thêm handler.
 
 ## Câu hỏi nối tiếp
 
-- **Có sẵn xử lý cho exception chuẩn của Spring MVC?** Kế thừa `ResponseEntityExceptionHandler`.
-- **Lỗi framework trả RFC 9457?** Bật `spring.mvc.problemdetails.enabled=true`.
-- **Log mức nào?** Lỗi nghiệp vụ dự đoán được: WARN, không stack trace; chỉ lỗi bất ngờ mới ERROR.
-- **Vì sao custom exception là unchecked?** Checked exception buộc mọi tầng khai báo `throws`, và theo mặc định `@Transactional` không rollback với nó.
-- **Bẫy:** "`@Valid` tự validate cả object lồng nhau." Field lồng phải được đánh `@Valid` thì mới cascade.
+- **Vì sao unchecked?** Checked bắt mọi tầng khai báo `throws`, và `@Transactional` mặc định không rollback với nó.
+- **Lỗi validate thì sao?** Bắt `MethodArgumentNotValidException`, trả danh sách field lỗi.
+- **Bẫy:** "`@Valid` tự validate cả object lồng." Field lồng phải đánh `@Valid` mới kiểm.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Component scanning** walks the classpath, finds classes with `@Component` (and `@Service`, `@Repository`…) and registers them as beans. Spring Boot **scans from the main class's package downward**; a "bean not found" usually means the class sits **outside** that range.
+**Component scan** finds classes with `@Component` (`@Service`, `@Repository`…) and makes beans. Boot **scans from the main class's package downward**; a "bean not found" usually means the class sits **outside**.
 
 ```mermaid
 flowchart TD
@@ -29,57 +29,37 @@ flowchart TD
   X["com.common.AuditService"] -->|"out of range"| N["No bean found"]
 ```
 
+
 **3 points to say:**
 
-1. Scanning finds **stereotype**-annotated classes in the given packages and creates beans.
-2. Spring Boot scans **from the `@SpringBootApplication` class's package downward**.
-3. Bean out of range: move the main class, use **`@Import`** or **`scanBasePackages`**; shared libraries should use **auto-configuration**, not scanning.
+1. Scanning finds annotated classes and makes beans.
+2. Only the main class's package and below.
+3. Shared libraries use auto-configuration.
 
-## 1. What if there were no component scanning?
+## 1. What is the default scan range?
 
-Every bean would be declared by hand with `@Bean`, and each new class means editing a configuration file:
-
-```java
-@Configuration
-class AppConfig {
-    @Bean UserService userService(UserRepository r) { return new UserService(r); }
-    @Bean OrderService orderService(PaymentService p) { return new OrderService(p); }
-    // ... 50 more beans
-}
-```
-
-With scanning, putting `@Service` on the class is enough.
-
-## 2. What is the default scan range?
+Like roll call in a classroom: the teacher only calls their own students; a student from next door isn't counted even if present.
 
 ```text
-com.acme.shop.ShopApplication      ← @SpringBootApplication here
+com.acme.shop.ShopApplication      ← @SpringBootApplication
 com.acme.shop.order.OrderService   ← scanned
-com.acme.common.IdGenerator        ← NOT scanned (sibling package)
+com.acme.common.IdGenerator        ← NOT scanned
 ```
 
-Fixes, in order of preference:
+## 2. How do you fix it?
+
+In order of preference:
 
 - **Move the main class** up to the root package (`com.acme`).
 - **`@Import(IdGenerator.class)`** when you only need a few classes.
 - **`scanBasePackages = "com.acme"`** when you really need a wider scan.
 
-## 3. Should a shared library rely on scanning?
+## 3. Should shared libraries rely on scanning?
 
-**No.** Requiring every service to use the right package so the library "just shows up" is a hidden constraint. A library should ship **auto-configuration** (registered in `META-INF/spring/...AutoConfiguration.imports`): the app just adds the dependency and can still override the beans.
-
-## 4. How do you exclude classes from the scan?
-
-```java
-@ComponentScan(excludeFilters = @ComponentScan.Filter(
-    type = FilterType.REGEX, pattern = "com\\.acme\\.legacy\\..*"))
-```
-
-More common: switch beans per environment with `@Profile` or `@ConditionalOnProperty` instead of excluding them from the scan.
+**No.** Forcing services into the right package is a hidden constraint. Libraries should use **auto-configuration**: add the dependency and it works, still overridable.
 
 ## Follow-up questions
 
-- **Is adding a `@ComponentScan` next to `@SpringBootApplication` a problem?** It replaces Boot's default filters (`TypeExcludeFilter`, `AutoConfigurationExcludeFilter`) and may pick up auto-config classes by mistake; use `scanBasePackages` instead.
-- **Does scanning slow down startup?** Scanning a very wide package (`com`) costs time and creates unintended beans; keep the range narrow.
-- **Do test slices like `@WebMvcTest` scan every bean?** No, only web-layer beans; services must be mocked.
-- **Trap:** "If it has `@Service`, it's definitely a bean." Only if the class is in a scanned package or is `@Import`ed.
+- **Adding `@ComponentScan` next to `@SpringBootApplication`?** It replaces Boot's default filters; use `scanBasePackages`.
+- **Is a wide scan harmful?** Slower startup, unintended beans.
+- **Trap:** "Having `@Service` guarantees a bean." Only if the class is within the scan range.

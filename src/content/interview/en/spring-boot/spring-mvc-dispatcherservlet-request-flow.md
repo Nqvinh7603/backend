@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The request passes the **filter chain** to **`DispatcherServlet`**; it asks **`HandlerMapping`** for the controller, uses a **`HandlerAdapter`** to call the method, then writes JSON or renders a view. Exceptions go to a **`HandlerExceptionResolver`**, which is where `@ControllerAdvice` lives.
+A request passes the **filter chain** to **`DispatcherServlet`**; it finds the controller via **`HandlerMapping`**, invokes it via **`HandlerAdapter`**, then writes JSON or renders a view. Exceptions go to **`@ControllerAdvice`**.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,41 @@ flowchart TD
   A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
 ```
 
+
 **3 points to say:**
 
-1. Filters → **DispatcherServlet** → **HandlerMapping** → interceptors → **HandlerAdapter** → converter or view.
-2. **Argument resolvers** bind parameters, **message converters** read/write the body.
-3. Exceptions go through **`HandlerExceptionResolver`** (`@ControllerAdvice`); customize with **`WebMvcConfigurer`**, don't add `@EnableWebMvc`.
+1. Filter → DispatcherServlet → HandlerMapping → Adapter.
+2. Message converters read and write JSON.
+3. Customize with `WebMvcConfigurer`, not `@EnableWebMvc`.
 
-## 1. What are the steps?
+## 1. Step by step?
 
-1. **Filter chain** (servlet): encoding, Spring Security, CORS, logging. Runs before Spring MVC.
-2. **HandlerMapping**: `RequestMappingHandlerMapping` matches URL, HTTP method, headers, `produces/consumes`.
-3. **Interceptor `preHandle`**: return `false` to stop the request.
-4. **HandlerAdapter**: calls the method; `HandlerMethodArgumentResolver`s build parameters (`@PathVariable`, `@RequestBody` via Jackson, `Pageable`) and run `@Valid`.
-5. **Return value**: `@ResponseBody` → an `HttpMessageConverter` chosen by the `Accept` header; otherwise → `ModelAndView`.
-6. **`postHandle`**, view rendering, **`afterCompletion`**.
+Like a switchboard: the receptionist (filter) checks first, the operator (`DispatcherServlet`) looks up the directory (`HandlerMapping`) and connects you to the right person (controller).
 
-## 2. What is the HandlerAdapter for?
+1. **Filter chain**: encoding, Spring Security, CORS.
+2. **HandlerMapping**: matches URL and HTTP method to a controller.
+3. **Interceptor `preHandle`**.
+4. **HandlerAdapter**: builds arguments (`@PathVariable`, `@RequestBody`), runs `@Valid`, calls the method.
+5. **Result**: `HttpMessageConverter` writes JSON, or a view is rendered.
 
-So that `DispatcherServlet` **doesn't depend on the handler type**: annotated methods, `HttpRequestHandler`s and functional endpoints are all called through a matching adapter.
-
-## 3. Want a controller to take a custom parameter?
-
-Write a `HandlerMethodArgumentResolver` and register it through `WebMvcConfigurer`:
+## 2. A controller wants a custom argument?
 
 ```java
 @Configuration
 class WebConfig implements WebMvcConfigurer {
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-        resolvers.add(new CurrentUserArgumentResolver());   // controllers receive CurrentUser directly
+        resolvers.add(new CurrentUserArgumentResolver());   // controller receives CurrentUser
     }
 }
 ```
 
-## 4. Why not add `@EnableWebMvc`?
+## 3. Why not add `@EnableWebMvc`?
 
-It **switches off `WebMvcAutoConfiguration`**: you lose Boot's Jackson setup, static resources and default message converters. To customize, just implement `WebMvcConfigurer`.
+It **turns off Boot's MVC auto-configuration**: you lose Boot's Jackson setup, static resources, default converters. To customize, just implement `WebMvcConfigurer`.
 
 ## Follow-up questions
 
-- **A 406 Not Acceptable?** No converter can write the type the `Accept` header asks for.
-- **How many threads per request?** With Tomcat, one thread for the whole flow; since Java 21 (now Java 25 LTS) you can turn on `spring.threads.virtual.enabled=true`.
-- **Does `/users/` still match `/users`?** No. Since Spring Framework 6 (Boot 3), trailing slashes no longer match by default.
-- **Trap:** "Spring Security is an interceptor." It's a servlet filter (`DelegatingFilterProxy`) that runs before `DispatcherServlet`.
+- **406 Not Acceptable?** No converter can produce the type the client asked for in `Accept`.
+- **Does `/users/` still match `/users`?** No, since Spring Framework 6.
+- **Trap:** "Spring Security is an interceptor." It's a filter, running before `DispatcherServlet`.
