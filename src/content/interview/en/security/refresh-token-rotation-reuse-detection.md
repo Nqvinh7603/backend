@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **short access token** (5–15 minutes) does little harm if leaked; a **long refresh token** is **stored on the server, so it's revocable**. **Rotation**: each refresh invalidates the old token and issues a new one in the same **family**; a used token presented again is a **sign of theft** → revoke the whole family.
+**Short access tokens** (5–15 minutes), **long refresh tokens stored on the server**. **Rotation**: each refresh invalidates the old token; an old token **coming back** is a sign it was **stolen**.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. The access token is **not stored** and goes on every request; the refresh token is **stored as a hash** and only goes to `/auth/refresh`.
-2. **Reuse detection**: an old token coming back means two parties hold it, so **revoke the whole family**.
-3. Store the token's **SHA-256** (the token is already random, no BCrypt needed); handle races with a **conditional UPDATE**.
+1. An old token returning: revoke the whole family.
+2. Store the token's SHA-256, not the token.
+3. Stop races with a conditional UPDATE.
 
-## 1. The schema and the refresh flow?
+## 1. How does the refresh flow work?
 
-```sql
-CREATE TABLE refresh_token (
-  id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL,
-  family_id UUID NOT NULL, token_hash CHAR(64) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ
-);
-```
+Like a parking ticket swapped each time you go in or out: if someone brings an already-swapped ticket, it was copied, so the car park locks that car until the real owner verifies.
 
-`/auth/refresh`: compute `sha256(token)` and look it up.
+- The client sends R1 → the server issues a new access token + R2 and marks R1 used.
+- Someone sends R1 again → two parties hold tokens from the same "family".
+- The server revokes the whole family, forcing a new login.
 
-- **Unused, unexpired**: set `used_at`, issue a new token with the same `family_id`.
-- **Already used**: revoke **the whole family**, return 401, write an audit log.
+## 2. Why SHA-256 and not BCrypt?
 
-## 2. Why store a hash, and why SHA-256 rather than BCrypt?
-
-- **Store a hash**: a DB leak doesn't leak usable tokens.
-- **SHA-256 is enough**: the token is 256 random bits from `SecureRandom`, impossible to brute-force, so no slow function is needed.
-- **BCrypt doesn't fit**: its random salt makes lookup by hash impossible (you'd scan every row), and it costs ~100 ms CPU each time.
+A refresh token is already a long random string that can't be guessed; a fast hash is enough so a leaked DB can't reuse tokens. Slow BCrypt is only needed for human-chosen passwords.
 
 ## 3. Where do implementations go wrong?
 
-- **Race conditions**: two tabs refreshing at once → one looks like reuse and the user is logged out. Use `UPDATE ... SET used_at = now() WHERE id = ? AND used_at IS NULL` (check rows affected), with a **grace period** of a few seconds returning the same new token.
-- **No absolute expiry** for the family: endless rotation becomes a permanent session.
-- **Forgetting to revoke the family** on password change/logout.
-- **Returning the refresh token in a JSON body** to an SPA instead of an `HttpOnly` cookie.
-- **Never cleaning the table**: millions of rows; add a job deleting expired tokens.
+Two simultaneous refreshes with R1 can both succeed. Use one conditional UPDATE:
 
-## 4. How does an access token differ from a refresh token?
-
-| Criterion | Access token | Refresh token |
-|---|---|---|
-| Used for | Calling APIs | Getting a new access token |
-| Lifetime | 5–15 minutes | A few days to a few weeks |
-| Sent | On every request, `Authorization` header | Only to `/auth/refresh` |
-| Stored by server | No | Yes (hashed), so it can be revoked |
-
-Example: a user is locked at 10:00 and the access token is valid until 10:15. For those 15 minutes the token still calls APIs, but the next refresh is rejected. The shorter the token, the smaller the gap.
+```sql
+UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL;
+-- 0 rows affected: already used → treat as stolen
+```
 
 ## Follow-up questions
 
-- **Should refresh tokens be JWTs?** No need; random opaque strings are better since you query the DB anyway.
-- **What are reuse detection's limits?** It only fires when both the thief and the real user use the token.
-- **Showing "active sessions"?** Bind refresh tokens to a client/device so each one can be revoked.
-- **Trap:** "With refresh tokens, 24-hour access tokens are fine." That defeats the point of short-lived tokens.
+- **Are access tokens stored on the server?** No, they're self-contained and short-lived.
+- **Where does the refresh token go?** Only to `/auth/refresh`, in an `HttpOnly` cookie with a narrow `Path`.
+- **Trap:** "Just rejecting R1 is enough." The thief may hold R2; revoke the whole family.

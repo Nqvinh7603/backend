@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **plain hash** can be computed by anyone, so it proves no origin; **HMAC** needs a **shared secret**; a **digital signature** signs with a **private key** and verifies with the public key. **HTTPS** only protects the **transport**; signing protects **the message itself**.
+A **plain hash** can be computed by anyone, so it proves no origin. **HMAC** needs a **shared secret**; a **digital signature** is made with a **private key** and anyone can verify it with the public key.
 
 ```mermaid
 flowchart TD
@@ -33,41 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Don't roll your own **`sha256(secret + message)`**; use standard **HMAC** and a **constant-time** comparison.
-2. **Digital signatures** give **non-repudiation** and suit many consumers (RS256/ES256 + JWKS); **HMAC** is very fast and fits 1–1 webhooks.
-3. **TLS terminates at the proxy** and does not stop replay; sign the **raw body bytes**, with a timestamp inside the signed part.
+1. Never roll your own `sha256(secret + body)`.
+2. Compare signatures in constant time.
+3. HTTPS doesn't replace message signing.
 
 ## 1. Why not `sha256(secret + message)`?
 
-SHA-256 uses the Merkle–Damgård construction, so it's open to a **length extension attack**: knowing `sha256(secret + m)` and the length, an attacker can compute the hash of `secret + m + padding + anything` **without the secret**. HMAC is immune. Always compare in **constant time**:
+It's open to a **length extension attack**: knowing the hash, you can append data and still get a valid hash without the secret. HMAC is designed to prevent this.
 
 ```java
 Mac mac = Mac.getInstance("HmacSHA256");
 mac.init(new SecretKeySpec(secret, "HmacSHA256"));
-byte[] sig = mac.doFinal((timestamp + "." + body).getBytes(UTF_8));
-boolean ok = MessageDigest.isEqual(sig, HexFormat.of().parseHex(headerSig));   // never equals
+boolean ok = MessageDigest.isEqual(mac.doFinal(rawBody), received);   // constant-time compare
 ```
 
 ## 2. HMAC or a digital signature?
 
-| Criterion | HMAC | Digital signature (ECDSA/Ed25519/RSA) |
+HMAC is like a password two people share; a digital signature is a handwritten signature: only you can make it, anyone can check it.
+
+| | HMAC | Digital signature (RS256, ES256) |
 |---|---|---|
-| Keys | One shared secret | A private/public key pair |
-| Who can verify | Only secret holders | Anyone with the public key |
-| Non-repudiation | No | Yes |
-| Speed | Very fast | Slower |
-| Used for | 1-to-1 webhooks, internal HS256 | Multi-consumer JWTs (RS256/ES256 + JWKS), document signing, software releases |
+| Keys | one shared secret | private signs, public verifies |
+| Non-repudiation | no | yes |
+| Fits | 1–1 webhooks | many verifiers (JWKS) |
 
 ## 3. Why sign when you already have HTTPS?
 
-- **TLS protects**: confidentiality and integrity in transit, server authentication (and client, with mTLS).
-- **TLS doesn't protect**: data after TLS ends at the LB/gateway, content sitting in queues or logs, application-level **replay**, leaked secrets.
-
-For payments, an HMAC over body + timestamp proves **the right partner sent exactly this content**, even across many hops.
+TLS only protects the transport and ends at the proxy; signing protects the message itself, with a timestamp against replays.
 
 ## Follow-up questions
 
-- **Can you sign parsed JSON?** No; sign the **raw body bytes**, since re-serializing can change field order and whitespace.
-- **Can mTLS replace signatures?** They complement each other: mTLS authenticates the connection, HMAC/signatures the message.
-- **Preventing replay?** Put a timestamp (and event id) inside the signed part and reject old messages.
-- **Trap:** "With HTTPS there's no need to sign." TLS ends at the proxy and doesn't stop replay.
+- **Sign which data?** The raw body bytes, not re-serialized JSON.
+- **Why constant-time comparison?** Comparing byte by byte and stopping early leaks timing, letting attackers guess the signature.
+- **Trap:** "With HTTPS you don't need to sign webhooks." HTTPS doesn't prove the sender or stop replays.

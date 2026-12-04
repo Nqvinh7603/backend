@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SQL injection** là khi input được **nối thẳng vào câu SQL** và bị hiểu thành lệnh (`' OR '1'='1`). Cách phòng chính là **parameterized query**: driver gửi giá trị **tách khỏi câu lệnh**; phần không bind được thì **whitelist**.
+**SQL injection** là khi input được **nối thẳng vào câu SQL** và bị hiểu thành lệnh. Phòng bằng **query có tham số**; phần không bind được thì **whitelist**.
 
 ```mermaid
 flowchart TD
@@ -32,39 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Luôn tham số hoá: **`PreparedStatement`**, JPA named parameter, MyBatis **`#{}`** (không phải `${}`).
-2. `PreparedStatement` **không che** tên cột/`ORDER BY`, **JPQL/native query nối chuỗi**, và **second-order injection**.
-3. Nhiều lớp: user DB **quyền tối thiểu** (không DDL), **SAST** (Semgrep, SonarQube) bắt nối chuỗi.
+1. Luôn dùng `PreparedStatement` hoặc tham số JPA.
+2. Tên cột, `ORDER BY` phải whitelist.
+3. User DB chỉ có quyền tối thiểu.
 
 ## 1. Sai và đúng trông thế nào?
 
+Giống điền phiếu: nối chuỗi là để khách tự viết thêm dòng lệnh vào phiếu; tham số là khách chỉ được điền vào ô trống có sẵn.
+
 ```java
-// Sai: nối chuỗi
-String sql = "SELECT * FROM users WHERE email = '" + email + "'";
-// Đúng: tham số hoá
-PreparedStatement ps = conn.prepareStatement("SELECT * FROM users WHERE email = ?");
-ps.setString(1, email);
+"SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → lộ hết
+var ps = conn.prepareStatement("SELECT * FROM users WHERE name = ?");
+ps.setString(1, name);                                  // an toàn: giá trị chỉ là dữ liệu
 ```
 
-## 2. PreparedStatement không che được chỗ nào?
+## 2. `PreparedStatement` không che được chỗ nào?
 
-- **Tên cột/bảng, `ORDER BY`, hướng sắp xếp**: không bind được bằng `?`. Map qua whitelist: `Map.of("price", "p.price", "date", "p.created_at")`, giá trị lạ → 400.
-- **JPQL/HQL nối chuỗi**: `em.createQuery("... where name = '" + name + "'")` vẫn bị injection.
-- **Native query** nối chuỗi, hoặc **MyBatis `${}`** thay vì `#{}`.
-- **`LIKE`**: bind được nhưng cần escape `%`/`_` nếu không muốn user điều khiển pattern.
-- **Stored procedure** dùng dynamic SQL (`EXECUTE` + concat).
-- **Second-order injection**: dữ liệu lưu an toàn, sau đó một job khác lấy ra nối vào SQL.
-- **`IN (...)` động**: sinh đúng số dấu `?`, không nối danh sách.
+- Tên cột, hướng sắp xếp: không bind được, phải chọn từ danh sách cho phép.
+- JPQL hoặc native query vẫn nối chuỗi.
+- MyBatis `${}` (nối chuỗi) thay vì `#{}` (tham số).
+
+```java
+String column = Set.of("name", "created_at").contains(sort) ? sort : "created_at";
+```
 
 ## 3. Phòng thủ nhiều lớp gồm gì?
 
-- **User DB** của app không có quyền DDL, không dùng superuser; tách user đọc/ghi nếu cần.
-- **Cảnh báo** lỗi cú pháp SQL bất thường trong log.
-- **SAST** (Semgrep, SonarQube) bắt nối chuỗi trong code review.
+- User DB của ứng dụng không có quyền DDL, không phải superuser.
+- Công cụ quét code (Semgrep, SonarQube) bắt chỗ nối chuỗi.
+- Không trả lỗi SQL chi tiết ra ngoài.
 
 ## Câu hỏi nối tiếp
 
-- **Escape ký tự đặc biệt thay PreparedStatement được không?** Không nên; escape dễ sót theo charset và dialect.
-- **Dùng ORM là an toàn?** Không, nếu tự build chuỗi query; Criteria API/QueryDSL an toàn hơn cho query động.
-- **Dấu hiệu có kinh nghiệm thật?** Nêu được `ORDER BY` + whitelist và MyBatis `${}`.
-- **Bẫy:** "Validate input ở frontend là đủ." Kẻ tấn công gọi API trực tiếp.
+- **Second-order injection là gì?** Dữ liệu bẩn lưu vào DB trước, sau đó bị nối vào câu SQL khác.
+- **JPA có tự an toàn không?** Chỉ khi dùng tham số; nối chuỗi trong `@Query` vẫn bị.
+- **Bẫy:** "Escape dấu nháy là đủ." Dễ sót trường hợp; dùng tham số hoặc whitelist.

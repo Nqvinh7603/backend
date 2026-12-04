@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Use a **slow password hash** with a **salt** and **cost parameters**: **Argon2id** by default, **bcrypt** is still fine, **PBKDF2** when you need FIPS. **SHA-256/MD5** are too fast (GPUs try billions per second), and **encryption** is the wrong model because you never need to read the password back.
+Use a **slow password hash** with a **salt**: **Argon2id** by default, **bcrypt** is still fine. **SHA-256** is too fast; **encryption** is wrong too, since you never need to read a password back.
 
 ```mermaid
 flowchart TD
@@ -33,46 +33,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. A **slow, memory-hard** algorithm: Argon2id (OWASP suggests m=19 MiB, t=2, p=1); bcrypt cost 10–12, **72-byte input limit**.
-2. A **unique salt per password** (defeats rainbow tables); keep the **pepper** outside the DB.
-3. **`DelegatingPasswordEncoder`** stores an `{id}` prefix so you can migrate algorithms gradually as users log in again.
+1. A separate salt per password.
+2. A slow function makes guessing expensive.
+3. `DelegatingPasswordEncoder` lets you switch algorithms gradually.
 
-## 1. What are salt and pepper?
+## 1. Why must it be slow?
 
-- **Salt**: a random value unique to each password, **not secret**, stored with the hash (bcrypt/Argon2 embed it in the output string). Identical passwords hash differently → rainbow tables are useless and each user must be brute-forced separately.
-- **Pepper**: a shared secret **not stored in the DB** (kept in a KMS/vault), adding a layer if only the DB leaks.
+Like a combination lock: if each try takes a second a thief can try millions of codes; if each try takes seconds, guessing is nearly hopeless. A GPU computes SHA-256 billions of times a second, while Argon2id is slow and memory-hungry.
 
-## 2. Which algorithm?
+## 2. What are salt and pepper?
 
-| Algorithm | Notes |
-|---|---|
-| Argon2id | Memory-hard, resists GPUs/ASICs; OWASP suggests m=19 MiB, t=2, p=1 |
-| bcrypt | Cost 10–12, not obsolete; 72-byte input limit |
-| scrypt | Memory-hard, less common in Java |
-| PBKDF2-HMAC-SHA256 | Needs ≥ 600,000 iterations; use when FIPS is mandatory |
+| | What | Stops |
+|---|---|---|
+| Salt | random string per user, stored next to the hash | precomputed tables (rainbow tables), two users with the same password sharing a hash |
+| Pepper | a shared secret kept outside the DB | a leaked DB without the pepper is hard to crack |
 
-Tune the cost so one verification takes about **100–500 ms** on production hardware.
-
-## 3. How does it look in Spring Security?
+## 3. How do you write it in Spring Security?
 
 ```java
 PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
-String hash = encoder.encode(raw);          // "{bcrypt}$2a$10$..."
-boolean ok = encoder.matches(raw, hash);
-if (ok && encoder.upgradeEncoding(hash)) { /* rehash with the new algorithm */ }
+String stored = encoder.encode(raw);       // "{bcrypt}$2a$10$..."
+encoder.matches(raw, stored);              // the {id} prefix names the algorithm
 ```
-
-`DelegatingPasswordEncoder` stores an `{id}` prefix, so you can **change algorithms without breaking old data**.
-
-## 4. Upgrading a system storing unsalted MD5?
-
-1. **Wrap every old hash now**: `argon2(md5(password))` for the whole table, marking the hash type. Don't wait for logins.
-2. On successful login, rehash directly to `argon2(password)`.
-3. Consider forcing password resets for inactive accounts.
 
 ## Follow-up questions
 
-- **Must the salt be secret?** No; it just needs to be unique and random.
-- **Any risk with slow hashes?** Logins cost CPU, so rate-limit the login endpoint so it doesn't become a DoS vector.
-- **Beyond hashing?** Constant-time comparison (the encoder handles it), MFA, and breached-password checks against credential stuffing.
-- **Trap:** "SHA-256 + salt is enough." The salt stops rainbow tables but doesn't slow brute force.
+- **Upgrading from stored MD5?** When the user logs in correctly, rehash with Argon2id and overwrite.
+- **What's bcrypt's limit?** It only uses the first 72 bytes of the password.
+- **Trap:** "Salted SHA-256 is enough." A salt doesn't slow guessing; you need a slow function.

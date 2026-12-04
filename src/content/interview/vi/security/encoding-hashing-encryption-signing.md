@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Encoding** chỉ đổi định dạng, **hashing** là một chiều, **encryption** cần khoá để **đọc** (giữ bí mật), **signing** cần khoá để **tạo** (chống sửa, chứng minh nguồn gốc). JWT thông thường chỉ được ký, nên **payload ai cũng đọc được**.
+**Encoding** chỉ đổi định dạng, **hashing** là một chiều, **encryption** cần khoá để **đọc**, **signing** cần khoá để **ký**. JWT thường chỉ được ký, nên **payload ai cũng đọc được**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,27 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Encoding** ai cũng decode, không bảo mật gì; **hash thuần** không có khoá nên **không chứng minh nguồn gốc** (sửa rồi tính lại hash).
-2. **Encryption** bảo vệ bí mật (AEAD thêm toàn vẹn); **signing** (HMAC, RSA/ECDSA) bảo vệ toàn vẹn + nguồn gốc.
-3. JWT (**JWS**) chỉ ký + **Base64URL**: không để dữ liệu nhạy cảm trong payload.
+1. Base64 không phải bảo mật.
+2. Hash thuần không chứng minh nguồn gốc.
+3. Không để dữ liệu nhạy cảm trong JWT.
 
 ## 1. Bốn thứ khác nhau thế nào?
 
-| Kỹ thuật | Đảo ngược? | Cần khoá? | Bảo vệ |
-|---|---|---|---|
-| Encoding | Có, không cần khoá | Không | Không gì cả |
-| Hashing (SHA-256) | Không | Không | Toàn vẹn (khi hash được bảo vệ) |
-| Encryption (AES-GCM, RSA-OAEP) | Có, cần khoá | Có | Bí mật (+ toàn vẹn nếu AEAD) |
-| Signing (HMAC, ECDSA) | Không áp dụng | Có | Toàn vẹn + nguồn gốc |
+Giống gửi thư: encoding là viết bằng chữ khác (ai cũng dịch được), hashing là dấu vân tay của thư, encryption là khoá thư trong hộp, signing là đóng dấu đỏ để biết thư thật.
+
+| Kỹ thuật | Cần khoá? | Bảo vệ gì |
+|---|---|---|
+| Encoding (Base64) | không | không gì cả |
+| Hashing (SHA-256) | không | phát hiện thay đổi vô tình |
+| Encryption (AES) | có, để đọc | bí mật |
+| Signing (HMAC, RSA) | có, để tạo | chống sửa, chứng minh nguồn gốc |
 
 ## 2. Payload JWT có bí mật không?
 
-JWT gồm `header.payload.signature`, mỗi phần Base64URL. Chữ ký đảm bảo **không ai sửa claim mà không bị phát hiện**, nhưng **không che nội dung**: dán vào jwt.io là đọc được.
-
-```text
-eyJzdWIiOiJ1XzQyIn0  →  {"sub":"u_42"}   // chỉ là Base64URL
-```
-
-- Không đặt email, số điện thoại, CCCD, số dư vào payload; dùng `sub` là ID nội bộ khó đoán.
-- Token nằm trong log, history, proxy: coi payload như **dữ liệu công khai**.
-- Cần giấu nội dung: **JWE**, hoặc opaque token + introspection.
-
-## 3. Đối xứng hay bất đối xứng an toàn hơn?
-
-Không cái nào "an toàn hơn" về bản chất: AES-256 và RSA-3072/ECDSA P-256 đều đủ mạnh. Khác ở **phân phối khoá**:
-
-- **Đối xứng**: nhanh, nhưng hai bên phải chia sẻ bí mật.
-- **Bất đối xứng**: public key công khai được.
-- **TLS** kết hợp cả hai: trao đổi khoá bất đối xứng, mã hoá dữ liệu đối xứng.
+Không. JWT ký (JWS) chỉ Base64URL payload; ai cầm token cũng decode và đọc được số CCCD, email. Chữ ký chỉ chống sửa, không giấu.
 
 ## Câu hỏi nối tiếp
 
-- **Hash có phải "mã hoá một chiều"?** Không nên gọi vậy; hash không có khoá và không giải mã được.
-- **Hash thuần chứng minh nguồn gốc được không?** Không: kẻ tấn công sửa dữ liệu rồi tính lại hash; cần HMAC hoặc chữ ký.
-- **Rủi ro thực tế lớn nhất?** Quản lý khoá (KMS, rotation), không phải độ mạnh thuật toán.
-- **Bẫy:** "JWT được mã hoá nên chứa thông tin nhạy cảm được." Base64 không phải mã hoá.
+- **Đối xứng hay bất đối xứng an toàn hơn?** Cả hai an toàn nếu đúng thuật toán; bất đối xứng hợp khi nhiều bên cần kiểm tra.
+- **Mật khẩu thì dùng gì?** Hash chậm có salt như bcrypt, Argon2, không dùng SHA-256 thuần.
+- **Bẫy:** "JWT đã ký nên dữ liệu bên trong được giữ bí mật." Ký chỉ chống sửa; muốn giấu phải mã hoá (JWE).

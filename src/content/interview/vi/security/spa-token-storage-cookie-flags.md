@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-An toàn nhất là **token không vào JavaScript**: dùng **BFF**, browser chỉ có session cookie **`HttpOnly; Secure; SameSite=Lax`**. SPA buộc phải tự giữ token thì **access token trong bộ nhớ**, **refresh token trong cookie `HttpOnly`** có `Path` hẹp; **`localStorage`** thì bất kỳ XSS nào cũng đọc được.
+An toàn nhất là **token không vào JavaScript**: dùng **BFF**, trình duyệt chỉ giữ session cookie **`HttpOnly; Secure; SameSite=Lax`**. Token trong **`localStorage`** thì XSS nào cũng đọc được.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **BFF** là tốt nhất: backend giữ token, JS không bao giờ thấy token.
-2. Cờ cookie: **`HttpOnly`** (JS không đọc), **`Secure`**, **`SameSite=Lax`** (giảm CSRF), tiền tố **`__Host-`** (host-only, `Path=/`).
-3. **`HttpOnly` không chặn được XSS**: script vẫn gửi request thay user, chỉ không **lấy trộm** được cookie.
+1. BFF là lựa chọn tốt nhất.
+2. SPA tự giữ: access token trong bộ nhớ.
+3. `HttpOnly` không chặn được XSS.
 
-## 1. Các cờ cookie làm gì?
+## 1. Các nơi lưu so với nhau thế nào?
 
-| Cờ | Tác dụng |
-|---|---|
-| `HttpOnly` | JS không đọc được → XSS không lấy trộm được cookie |
-| `Secure` | Chỉ gửi qua HTTPS |
-| `SameSite=Lax` | Cross-site chỉ gửi khi điều hướng top-level bằng GET, mọi subrequest (fetch, img, iframe, mọi method) không kèm → giảm CSRF; subdomain anh em là same-site nên Lax không chặn; `Strict` chặt hơn nhưng phá luồng vào từ link ngoài |
-| `Path=/auth/refresh` | Refresh token chỉ đi tới đúng endpoint |
-| Không đặt `Domain` | Cookie host-only, subdomain khác không nhận |
-| Tiền tố `__Host-` | Ép `Secure`, `Path=/`, không `Domain` |
-| `Max-Age` | Bỏ trống → session cookie, đóng trình duyệt là mất |
+Giống để chìa khoá nhà: `localStorage` là để dưới thảm, ai vào được sân cũng lấy được; cookie `HttpOnly` là két mà chỉ người đưa thư (trình duyệt) mở được.
 
-```java
-ResponseCookie c = ResponseCookie.from("__Host-SID", sessionId)
-    .httpOnly(true).secure(true).sameSite("Lax").path("/")
-    .maxAge(Duration.ofHours(8)).build();
-response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
-```
+| Nơi lưu | XSS đọc được? | Ghi chú |
+|---|---|---|
+| `localStorage` | có | dễ nhất, rủi ro nhất |
+| Bộ nhớ JS | có, khi trang đang mở | mất khi tải lại trang |
+| Cookie `HttpOnly` | không đọc được | phải chống CSRF |
+| BFF | JS không thấy token | backend giữ token |
 
-## 2. Các nơi lưu so với nhau thế nào?
+## 2. Các cờ cookie làm gì?
 
-| Nơi | XSS đọc được? | CSRF? | Ghi chú |
-|---|---|---|---|
-| `localStorage` | Có | Không | Sống lâu, lộ là lộ dài |
-| Bộ nhớ JS | Khó hơn | Không | Mất khi reload, cần silent refresh |
-| Cookie `HttpOnly` | Không | Có → cần `SameSite`/CSRF token | Khuyến nghị |
+- `HttpOnly`: JavaScript không đọc được.
+- `Secure`: chỉ gửi qua HTTPS.
+- `SameSite=Lax`: hạn chế gửi từ site khác.
+- Tiền tố `__Host-`: chỉ đúng host, `Path=/`, không gán domain.
 
 ## 3. `HttpOnly` có chặn được XSS không?
 
-**Không.** Có XSS thì kẻ tấn công **vẫn gọi API thay người dùng** dù không lấy được token. `HttpOnly` chỉ giảm thiệt hại: token không bị mang đi dùng chỗ khác.
+Không. Script độc vẫn gọi API từ trang, trình duyệt tự kèm cookie; nó chỉ không **lấy trộm** cookie mang đi nơi khác được.
 
 ## Câu hỏi nối tiếp
 
-- **Cookie phải chống CSRF, vậy có tệ hơn?** CSRF chặn triệt để được (`SameSite` + token), XSS thì không.
-- **IETF khuyến nghị gì?** BFF cho ứng dụng chạy trên trình duyệt (tài liệu OAuth 2.0 for Browser-Based Apps).
-- **Session fixation là gì?** Kẻ tấn công cài sẵn session ID cho nạn nhân; chống bằng đổi session ID sau khi đăng nhập (Spring Security mặc định làm).
-- **Bẫy:** "`SameSite` thay được CSRF token hoàn toàn." Subdomain cùng site vẫn gửi được, và trình duyệt cũ hành xử khác.
+- **BFF là gì?** Backend-for-frontend: server nhỏ đứng trước API, giữ token và cấp cookie cho trình duyệt.
+- **Refresh token để đâu?** Cookie `HttpOnly` với `Path` chỉ tới `/auth/refresh`.
+- **Bẫy:** "Cookie `HttpOnly` là hết lo XSS." XSS vẫn gửi request thay người dùng; phải chống XSS tận gốc.

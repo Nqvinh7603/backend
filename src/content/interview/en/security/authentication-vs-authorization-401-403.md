@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Authentication** answers **"who are you"**, **authorization** answers **"what may you do"**, and AuthN always comes first. Identity unknown → **401**; known but not allowed → **403**.
+**Authentication** answers **"who are you"**, **authorization** answers **"what may you do"**. Not knowing who you are is **401**; known but lacking permission is **403**.
 
 ```mermaid
 flowchart TD
@@ -33,48 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **AuthN** checks credentials (password, JWT, certificate); **AuthZ** checks permission on a specific resource.
-2. **401**: the client logs in again or refreshes and retries; **403**: refreshing will not help.
-3. Spring: **`AuthenticationEntryPoint`** → 401, **`AccessDeniedHandler`** → 403; for someone else's resource consider returning **404**.
+1. Authentication always comes first.
+2. 401: logging in again may work; 403: pointless.
+3. Someone else's resource may return 404.
 
-## 1. How do the two concepts differ?
+## 1. How do the two differ?
 
-| Criterion | Authentication | Authorization |
+Like entering an office building: security checks your staff card (who you are); the card only opens your own floor (what you may do).
+
+| | Authentication | Authorization |
 |---|---|---|
-| Question | Who is calling? | What are they allowed to do? |
-| Input | Credentials (password, JWT, mTLS) | Identity + permissions + resource |
+| Question | who are you | what may you do |
+| Checks | password, JWT, certificate | roles, permissions on a resource |
 | Error | 401 | 403 |
-| Example | Login, JWT verification | `hasAuthority('orders:write')`, owner checks |
 
-"401 Unauthorized" is a historical misnomer in HTTP: it really means **"unauthenticated"**.
+## 2. Where does Spring Security handle it?
 
-## 2. Where does Spring Security handle them?
+- `AuthenticationEntryPoint`: not authenticated → 401.
+- `AccessDeniedHandler`: authenticated, missing permission → 403.
 
-- **`AuthenticationEntryPoint`**: an unauthenticated request (no token, expired, bad signature) → 401, with `WWW-Authenticate: Bearer error="invalid_token"` on a resource server.
-- **`AccessDeniedHandler`**: authenticated, but the `AuthorizationManager` denies (`hasAuthority`, `@PreAuthorize`) → 403.
-- Both are driven by **`ExceptionTranslationFilter`** in the filter chain, before the controller.
+```java
+http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
+                                 .anyRequest().authenticated());
+```
 
 ## 3. Should you return 404 instead of 403?
 
-For someone else's resource (`/orders/124`), many systems return **404** so as **not to reveal that it exists**. It's a deliberate choice that must be consistent across the API.
-
-## 4. How do you configure both layers in Spring Security?
-
-```java
-http.authorizeHttpRequests(auth -> auth
-    .requestMatchers("/auth/**").permitAll()                // no login needed
-    .requestMatchers(HttpMethod.DELETE, "/users/**").hasAuthority("users:delete")
-    .anyRequest().authenticated());                          // login only
-
-@PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")   // needs @EnableMethodSecurity
-UserResponse getUser(String userId) { ... }
-```
-
-URL rules do the coarse check in the filter chain; `@PreAuthorize` checks in more detail at the method level, including by parameter.
+For someone else's resource (`/orders/123` isn't yours), return 404 so you don't reveal the record exists.
 
 ## Follow-up questions
 
-- **Expired token: 401 or 403?** 401; the client refreshes and retries. With 403, refreshing won't help.
-- **How many layers does AuthZ have?** Two: function-level (may you call this endpoint) and object-level (may you touch this record); missing the second is IDOR.
-- **Where do AuthN and AuthZ live?** AuthN can be delegated to an IdP (OIDC); AuthZ usually stays in the service that owns the data.
-- **Trap:** "Return 403 for every security error." Clients can't tell when to re-login versus when they're truly forbidden.
+- **What does an expired token return?** 401; the client refreshes and retries.
+- **Where do per-record permissions go?** In the service layer, e.g. `@PreAuthorize` checking ownership.
+- **Trap:** "Logged in but lacking permission returns 401." That's 403, because the server knows who you are.

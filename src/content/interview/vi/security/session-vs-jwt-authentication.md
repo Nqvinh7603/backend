@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Session** giữ trạng thái ở server, **thu hồi tức thì**, hợp web app cùng domain; **JWT** tự chứa, **verify không I/O**, hợp mobile và nhiều service, nhưng **khó thu hồi**. Session **không khó scale**: chỉ cần store dùng chung như Redis.
+**Session** giữ trạng thái ở server, **thu hồi tức thì**; **JWT** tự chứa, **kiểm không cần gọi DB**, nhưng **khó thu hồi**. Session **không khó scale**: chỉ cần lưu chung trong Redis.
 
 ```mermaid
 flowchart TD
@@ -31,39 +31,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Session**: client giữ ~32 byte ID, mỗi request một lần đọc Redis (~0,5 ms), **xoá key là thu hồi xong**.
-2. **JWT**: verify chữ ký, không gọi DB; cái giá là **chờ hết hạn hoặc denylist** mới thu hồi được.
-3. "Session khó scale" chỉ đúng khi session **nằm trong RAM từng instance** (sticky session); Redis chịu hàng chục nghìn ops/giây.
+1. Web cùng domain: session thường hợp hơn.
+2. Mobile, nhiều service: JWT tiện hơn.
+3. Session chỉ khó scale khi nằm trong RAM.
 
 ## 1. Hai cách so với nhau thế nào?
 
-| Tiêu chí | Session | JWT (access token ngắn hạn) |
+Giống vào phòng tập: session là tên bạn trong sổ ở quầy, gạch tên là bạn không vào được nữa; JWT là thẻ có hạn in sẵn, thu hồi phải chờ thẻ hết hạn.
+
+| | Session | JWT |
 |---|---|---|
-| Trạng thái | Server (Redis/DB) | Trong token |
-| Thu hồi | Xoá key là xong | Chờ hết hạn hoặc denylist |
-| Mỗi request | 1 lần đọc Redis (~0,5 ms) | Verify chữ ký, không I/O |
-| Kích thước | ~32 byte ID | 500 byte – vài KB |
-| Đa service/domain | Cần gateway hoặc chia sẻ store | Tự nhiên |
-| CSRF | Có (cookie) | Không, nếu gửi qua header |
+| Client giữ | ID ngắn | token có dữ liệu |
+| Mỗi request | một lần đọc Redis (~0,5 ms) | kiểm chữ ký, không I/O |
+| Thu hồi | xoá key là xong | chờ hết hạn hoặc denylist |
 
 ## 2. "Session khó scale" có đúng không?
 
-Chỉ đúng khi session nằm **trong RAM từng instance**, phải dùng sticky session. Với **Spring Session + Redis**, mọi instance đọc chung; Redis xử lý **hàng chục nghìn ops/giây** trên một node. Đa số hệ thống không bao giờ chạm giới hạn đó.
+Chỉ đúng khi session nằm trong RAM từng instance, phải dùng sticky session. Với Spring Session + Redis, 10 instance dùng chung một store, Redis chịu hàng chục nghìn thao tác mỗi giây.
 
-## 3. Basic auth thì sao?
+## 3. Thực tế chọn thế nào?
 
-Gửi `username:password` Base64 trong **mọi request**: chỉ chấp nhận qua HTTPS cho máy-với-máy nội bộ. Không logout, không MFA, mật khẩu bị gửi liên tục. Với người dùng cuối thì không nên.
-
-## 4. Thực tế chọn thế nào?
-
-- **Web app monolith hoặc BFF**: session cookie `HttpOnly`.
-- **Mobile + microservices**: access token JWT 5–15 phút + refresh token xoay vòng lưu server-side.
-- **Cả hai**: browser giữ session với BFF, BFF giữ token gọi API phía sau.
+- Web app cùng domain, cần đăng xuất tức thì: session.
+- Mobile, nhiều API, bên thứ ba: JWT access token ngắn + refresh token.
 
 ## Câu hỏi nối tiếp
 
-- **JWT stateless thì logout thế nào?** Token ngắn hạn + thu hồi refresh token, hoặc denylist theo `jti`.
-- **Đã tra denylist mỗi request thì sao?** Bạn đã có lại trạng thái; nên cân nhắc session ngay từ đầu.
-- **JWT to có hại gì?** Tăng header mỗi request; nhồi permission vào token dễ vượt giới hạn 8 KB của proxy.
-- **JWT gồm những phần nào?** `header.payload.signature`, mỗi phần mã hoá Base64URL. Payload **chỉ encode, không mã hoá**: ai cũng đọc được, nên không để mật khẩu hay dữ liệu nhạy cảm vào đó.
-- **Bẫy:** "JWT an toàn hơn session." Chúng giải bài toán khác nhau; JWT lưu sai chỗ còn rủi ro hơn.
+- **Basic auth thì sao?** Gửi mật khẩu mỗi request, chỉ hợp công cụ nội bộ qua HTTPS.
+- **Session có cần chống CSRF không?** Có, vì đi bằng cookie.
+- **Bẫy:** "Nhiều instance thì bắt buộc phải JWT." Session dùng chung Redis scale tốt.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The **OWASP Top 10** lists the **most common web risk categories**; it isn't a complete checklist. The current edition is **2025**, and **Broken Access Control** is still #1. In Spring Boot each item maps to **a coding habit** and **a pipeline tool**.
+The **OWASP Top 10** lists **the most common web risk categories**; the current edition is **2025**, and **Broken Access Control** is still first. Each item maps to a **coding habit** in Spring Boot.
 
 ```mermaid
 flowchart TD
@@ -33,39 +33,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **A01 Broken Access Control** is #1 in both 2021 and 2025 and **now absorbs SSRF**: deny-by-default, `@PreAuthorize`, owner checks in the query.
-2. New in 2025: **Software Supply Chain Failures** (A03) and **Mishandling of Exceptional Conditions** (A10, **fail closed**).
-3. Spring habits: Actuator exposes only `health`, `info`; **parameterized queries**; Argon2/bcrypt; **never log tokens/PII**.
+1. Access control defaults to deny.
+2. Expose only `health`, `info` on Actuator.
+3. Always parameterize queries, never concatenate.
 
-## 1. The ten items and how to apply them?
+## 1. Which items show up in Spring Boot?
 
-| 2025 (2021 position) | Applying it in Spring Boot |
+Like a home safety check: lock the doors (access control), don't leave the key under the mat (configuration), don't open the door to strangers (SSRF).
+
+| Risk | Spring Boot habit |
 |---|---|
-| A01 Broken Access Control (A01; absorbs SSRF, formerly A10) | Deny-by-default, `@PreAuthorize`, owner checks in queries (IDOR), validating user-supplied URLs |
-| A02 Security Misconfiguration (A05) | Actuator exposes only `health`, `info`; no stack traces; CORS whitelist |
-| A03 Software Supply Chain Failures (expands A06) | Dependabot/Renovate, OWASP Dependency-Check, SBOMs, pinned CI actions |
-| A04 Cryptographic Failures (A02) | TLS, Argon2/bcrypt, AES-GCM, secrets in Vault/KMS |
-| A05 Injection (A03) | `PreparedStatement`, JPA parameters, `ORDER BY` whitelists; XSS lives here |
-| A06 Insecure Design (A04) | Threat modeling, rate limits on sensitive flows (OTP, password reset) |
-| A07 Authentication Failures (A07) | MFA, lockout after failures, session fixation, correct JWT validation |
-| A08 Software or Data Integrity Failures (A08) | No deserialization of untrusted data; signed artifacts |
-| A09 Security Logging and Alerting Failures (A09) | Log logins/denials, never tokens/PII, with alerts |
-| A10 Mishandling of Exceptional Conditions (new) | Fail closed: an exception during an authorization check must not let the request through; error handlers leak no details |
+| Broken Access Control | `@PreAuthorize`, owner checks in queries |
+| Injection | `PreparedStatement`, JPA parameters |
+| Security Misconfiguration | disable sensitive Actuator endpoints, hide stack traces |
+| Software Supply Chain (new in 2025) | scan dependencies, pin versions |
 
-Versus 2021: Misconfiguration rose to #2, Supply Chain and Exceptional Conditions are new, SSRF merged into Broken Access Control. Source: [top10.owasp.org/2025](https://top10.owasp.org/2025).
+## 2. Why is Actuator dangerous?
 
-## 2. How do you prevent SSRF?
+`/actuator/heapdump` holds tokens and passwords from memory; `/actuator/env` leaks configuration. Expose only `health`, `info`; renaming the path is just hiding.
 
-An "import image from URL" feature or user-supplied webhook URL → the attacker points it at `http://169.254.169.254/` (cloud metadata, leaking IAM credentials) or `http://localhost:8080/actuator`.
+```yaml
+management.endpoints.web.exposure.include: health,info
+```
 
-- **Whitelist** domains/schemes.
-- **Resolve DNS, then block** private/loopback/link-local IPs; re-check after every redirect (or disable redirects).
-- **Defeat DNS rebinding**: connect to exactly the IP you checked.
-- **Restricted egress** for the fetcher; on AWS enable **IMDSv2**.
+## 3. How do you prevent SSRF?
+
+If the server fetches a URL the user typed, an attacker points it at internal addresses. Allow only a fixed list of domains and block internal IPs.
 
 ## Follow-up questions
 
-- **Which items show up most in real projects?** A01 (IDOR) and A02 (Actuator, CORS, secrets in the repo).
-- **DDoS against a public API?** Not solvable in the app alone: CDN/WAF at layers 3–7, gateway rate limits, timeouts and bulkheads, autoscaling with a cost cap.
-- **A list closer to backends?** The OWASP API Security Top 10 (BOLA, mass assignment); apps calling LLMs also have the OWASP Top 10 for LLM Applications (led by prompt injection).
-- **Trap:** "Passing the OWASP Top 10 means we're secure." It's minimum awareness; for verification use ASVS.
+- **What's new in 2025?** Software Supply Chain Failures and Mishandling of Exceptional Conditions (fail closed, not open).
+- **What about logging?** Never log tokens, passwords or personal data.
+- **Trap:** "The OWASP Top 10 is a complete safety checklist." It's just the most common risk categories.

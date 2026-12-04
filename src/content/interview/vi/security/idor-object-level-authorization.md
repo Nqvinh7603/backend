@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đó là **IDOR** (hay **BOLA**), thuộc **Broken Access Control**, số 1 OWASP Top 10: endpoint kiểm "được gọi API" nhưng **quên kiểm "bản ghi này của bạn không"**. Sửa bằng cách **ràng buộc query theo danh tính trong token**.
+Đó là **IDOR**: endpoint kiểm "được gọi API" nhưng **quên kiểm "bản ghi này có phải của bạn"**. Sửa bằng cách **lọc theo user trong token** ngay trong query.
 
 ```mermaid
 flowchart TD
@@ -33,41 +33,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Function-level** (được gọi endpoint) khác **object-level** (được đụng bản ghi); IDOR là thiếu tầng thứ hai.
-2. Đặt **owner/tenant ngay trong `WHERE`** (`findByIdAndOwnerId`), không tin ID từ client; trả **404** để không lộ bản ghi tồn tại.
-3. **UUID hay ẩn nút UI không thay được kiểm quyền**; test hai user A/B cho mọi endpoint trong CI.
+1. Kiểm quyền theo từng bản ghi, không chỉ theo endpoint.
+2. Không tin ID gửi từ client.
+3. UUID không thay được kiểm quyền.
 
 ## 1. Sửa thế nào?
 
-```java
-@GetMapping("/orders/{id}")
-@PreAuthorize("hasAuthority('orders:read')")
-public OrderDto get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-    Long userId = Long.valueOf(jwt.getSubject());
-    return orderRepo.findByIdAndOwnerId(id, userId)        // owner nằm trong WHERE
-        .map(OrderDto::from)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-}
-```
+Giống tủ đồ có số: biết số tủ người khác không có nghĩa được mở; bảo vệ phải kiểm chìa khoá khớp đúng tủ của bạn.
 
-- **Điều kiện owner/tenant trong `WHERE`**, không load xong rồi so trong Java (dễ quên ở endpoint khác).
-- **Trả 404** thay 403 để không lộ bản ghi tồn tại.
-- **Logic phức tạp** (admin chi nhánh, người được chia sẻ): gom vào policy bean, `@PreAuthorize("@orderPolicy.canRead(authentication, #id)")`.
-- **Multi-tenant**: Hibernate `@TenantId`/filter hoặc PostgreSQL Row-Level Security làm lưới an toàn tầng dưới.
+```java
+orderRepo.findById(id);                                   // lỗi: ai đổi id cũng xem được
+orderRepo.findByIdAndOwnerId(id, currentUser.id())        // đúng: lọc theo chủ sở hữu
+    .orElseThrow(NotFoundException::new);                 // trả 404, không lộ bản ghi
+```
 
 ## 2. IDOR hay ẩn ở đâu?
 
-- **Endpoint con**: `/orders/{id}/invoice`, `/attachments/{fileId}`.
-- **Body PUT/PATCH** chứa `ownerId`/`userId`: **mass assignment** cho phép đổi chủ sở hữu. Dùng DTO riêng, không bind thẳng entity.
-- **GraphQL resolver lồng nhau**, export CSV, job bất đồng bộ nhận ID.
+- Endpoint sửa, xoá: `PUT /orders/{id}`, `DELETE /files/{id}`.
+- Tham số trong body: `{"accountId": 5}`.
+- Hệ nhiều tenant thiếu điều kiện `tenant_id`.
 
 ## 3. Đổi sang UUID có giải quyết không?
 
-UUID ngẫu nhiên làm **khó đoán** ID, nhưng ID vẫn lộ qua URL, log, email chia sẻ. Chỉ là giảm thiểu, **không thay được kiểm quyền**.
+Không. UUID chỉ làm khó đoán; ID lộ qua link, log hoặc email thì vẫn xem được. Phải kiểm quyền thật trên server.
 
 ## Câu hỏi nối tiếp
 
-- **Phát hiện IDOR có hệ thống?** Test tích hợp với hai user A/B: A gọi tài nguyên của B phải nhận 404; đưa vào CI cho mọi endpoint.
-- **Function-level khác object-level ra sao?** Function-level: được gọi endpoint không; object-level: được đụng bản ghi này không.
-- **Phát hiện kẻ dò ID?** Log và cảnh báo khi một user nhận nhiều 404/403 liên tiếp trên ID tuần tự.
-- **Bẫy:** "Ẩn nút trên UI là đủ." Kẻ tấn công gọi API trực tiếp.
+- **Test thế nào?** Tạo hai user A, B; A gọi mọi endpoint với ID của B, mong đợi 404 hoặc 403.
+- **Vì sao trả 404 chứ không 403?** Để không xác nhận bản ghi có tồn tại.
+- **Bẫy:** "Đã kiểm role USER nên an toàn." Đó là kiểm theo chức năng; IDOR thiếu kiểm theo bản ghi.

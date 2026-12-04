@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**OWASP Top 10** là danh sách **nhóm rủi ro web phổ biến nhất**, không phải checklist đầy đủ; bản hiện hành là **2025**, **Broken Access Control** vẫn đứng đầu. Trong Spring Boot, mỗi mục gắn với **một thói quen code** và **một công cụ trong pipeline**.
+**OWASP Top 10** là danh sách **nhóm rủi ro web phổ biến nhất**; bản **2025** vẫn xếp **Broken Access Control** đứng đầu.
 
 ```mermaid
 flowchart TD
@@ -33,39 +33,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **A01 Broken Access Control** đứng đầu cả 2021 lẫn 2025 và **gộp luôn SSRF**: deny-by-default, `@PreAuthorize`, kiểm owner trong query.
-2. Mới ở 2025: **Software Supply Chain Failures** (A03) và **Mishandling of Exceptional Conditions** (A10, **fail closed**).
-3. Thói quen Spring: Actuator chỉ mở `health`, `info`; **parameterized query**; Argon2/bcrypt; **không log token/PII**.
+1. Kiểm quyền mặc định là từ chối.
+2. Actuator chỉ mở `health`, `info`.
+3. Query luôn dùng tham số, không nối chuỗi.
 
-## 1. Mười mục và cách áp dụng?
+## 1. Những mục hay gặp trong Spring Boot?
 
-| 2025 (vị trí 2021) | Áp dụng trong Spring Boot |
+Giống kiểm tra an toàn nhà: khoá cửa (phân quyền), không để chìa dưới thảm (cấu hình), không mở cửa cho người lạ (SSRF).
+
+| Rủi ro | Thói quen trong Spring Boot |
 |---|---|
-| A01 Broken Access Control (A01; gộp SSRF, trước là A10) | Deny-by-default, `@PreAuthorize`, kiểm owner trong query (IDOR), kiểm URL do user cung cấp |
-| A02 Security Misconfiguration (A05) | Actuator chỉ `health`, `info`; tắt stack trace; CORS whitelist |
-| A03 Software Supply Chain Failures (mở rộng A06) | Dependabot/Renovate, OWASP Dependency-Check, SBOM, pin CI action |
-| A04 Cryptographic Failures (A02) | TLS, Argon2/bcrypt, AES-GCM, secret trong Vault/KMS |
-| A05 Injection (A03) | `PreparedStatement`, JPA parameter, whitelist `ORDER BY`; XSS nằm ở đây |
-| A06 Insecure Design (A04) | Threat modeling, rate limit luồng nhạy cảm (OTP, reset password) |
-| A07 Authentication Failures (A07) | MFA, khoá theo số lần sai, session fixation, verify JWT đúng |
-| A08 Software or Data Integrity Failures (A08) | Không deserialize dữ liệu không tin cậy; ký artifact |
-| A09 Security Logging and Alerting Failures (A09) | Log đăng nhập/từ chối quyền, không log token/PII, có alert |
-| A10 Mishandling of Exceptional Conditions (mới) | Fail closed: exception khi kiểm quyền không cho request đi tiếp; handler lỗi không lộ chi tiết |
+| Broken Access Control | `@PreAuthorize`, kiểm chủ sở hữu trong query |
+| Injection | `PreparedStatement`, tham số trong JPA |
+| Security Misconfiguration | tắt Actuator nhạy cảm, không lộ stack trace |
+| Software Supply Chain (mới 2025) | quét thư viện, khoá phiên bản |
 
-So với 2021: Misconfiguration lên #2, thêm Supply Chain và Exceptional Conditions; SSRF gộp vào Broken Access Control. Nguồn: [top10.owasp.org/2025](https://top10.owasp.org/2025).
+## 2. Vì sao Actuator nguy hiểm?
 
-## 2. Chống SSRF thế nào?
+`/actuator/heapdump` chứa token, mật khẩu trong bộ nhớ; `/actuator/env` lộ cấu hình. Chỉ mở `health`, `info` ra ngoài; đổi đường dẫn chỉ là che giấu.
 
-Tính năng "tải ảnh từ URL" hay webhook do user nhập URL → kẻ tấn công trỏ tới `http://169.254.169.254/` (metadata cloud, lộ IAM credential) hay `http://localhost:8080/actuator`.
+```yaml
+management.endpoints.web.exposure.include: health,info
+```
 
-- **Whitelist** domain/scheme.
-- **Resolve DNS rồi chặn IP** private/loopback/link-local; kiểm lại sau mỗi redirect (hoặc tắt redirect).
-- **Chống DNS rebinding**: kết nối đúng IP đã kiểm.
-- **Mạng egress hạn chế** cho fetcher; trên AWS bật **IMDSv2**.
+## 3. Chống SSRF thế nào?
+
+Server tự gọi URL do user nhập thì kẻ gian trỏ vào địa chỉ nội bộ. Chỉ cho phép danh sách domain cố định, chặn IP nội bộ.
 
 ## Câu hỏi nối tiếp
 
-- **Mục nào hay gặp nhất trong dự án thật?** A01 (IDOR) và A02 (Actuator, CORS, secret trong repo).
-- **DDoS cho API công khai?** Không giải ở tầng app một mình: CDN/WAF lớp 3–7, rate limit ở gateway, timeout và bulkhead, autoscale có giới hạn chi phí.
-- **Có danh sách sát backend hơn?** OWASP API Security Top 10 (BOLA, mass assignment); app gọi LLM thì có OWASP Top 10 for LLM Applications (đứng đầu là prompt injection).
-- **Bẫy:** "Qua hết OWASP Top 10 là an toàn." Nó là mức tối thiểu để nhận thức; kiểm định thì dùng ASVS.
+- **Mục nào mới ở bản 2025?** Software Supply Chain Failures và Mishandling of Exceptional Conditions (lỗi thì phải từ chối, không cho qua).
+- **Log thì cần chú ý gì?** Không log token, mật khẩu, dữ liệu cá nhân.
+- **Bẫy:** "OWASP Top 10 là checklist đủ để an toàn." Nó chỉ là các nhóm rủi ro phổ biến nhất.

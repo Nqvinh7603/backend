@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**SQL injection** happens when input is **concatenated straight into SQL** and read as code (`' OR '1'='1`). The main defence is a **parameterized query**: the driver sends values **separately from the statement**; what can't be bound goes through a **whitelist**.
+**SQL injection** happens when input is **concatenated into the SQL** and read as commands. The main defense: **parameterized queries**, with values sent **separately from the statement**; whatever can't be bound gets a **whitelist**.
 
 ```mermaid
 flowchart TD
@@ -32,39 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Always parameterize: **`PreparedStatement`**, JPA named parameters, MyBatis **`#{}`** (not `${}`).
-2. `PreparedStatement` **doesn't cover** column names/`ORDER BY`, **string-built JPQL/native queries**, or **second-order injection**.
-3. Defence in depth: a **least-privilege** DB user (no DDL), **SAST** (Semgrep, SonarQube) to catch concatenation.
+1. Always use `PreparedStatement` or JPA parameters.
+2. Column names and `ORDER BY` need a whitelist.
+3. The DB user gets minimal privileges.
 
 ## 1. What do wrong and right look like?
 
+Like filling in a form: concatenation lets the customer write extra commands onto the form; parameters only let them fill in the blank boxes.
+
 ```java
-// Wrong: string concatenation
-String sql = "SELECT * FROM users WHERE email = '" + email + "'";
-// Right: parameterized
-PreparedStatement ps = conn.prepareStatement("SELECT * FROM users WHERE email = ?");
-ps.setString(1, email);
+"SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → everything leaks
+var ps = conn.prepareStatement("SELECT * FROM users WHERE name = ?");
+ps.setString(1, name);                                  // safe: the value is only data
 ```
 
-## 2. Where doesn't PreparedStatement protect you?
+## 2. What doesn't `PreparedStatement` cover?
 
-- **Column/table names, `ORDER BY`, sort direction**: can't be bound with `?`. Map through a whitelist: `Map.of("price", "p.price", "date", "p.created_at")`, unknown values → 400.
-- **Concatenated JPQL/HQL**: `em.createQuery("... where name = '" + name + "'")` is still injectable.
-- **Concatenated native queries**, or **MyBatis `${}`** instead of `#{}`.
-- **`LIKE`**: bindable, but escape `%`/`_` unless users may control the pattern.
-- **Stored procedures** using dynamic SQL (`EXECUTE` + concatenation).
-- **Second-order injection**: data stored safely, later concatenated into SQL by another job.
-- **Dynamic `IN (...)`**: generate the right number of `?`s, don't concatenate the list.
+- Column names and sort direction: can't be bound, pick from an allowed list.
+- JPQL or native queries that still concatenate.
+- MyBatis `${}` (concatenation) instead of `#{}` (parameter).
+
+```java
+String column = Set.of("name", "created_at").contains(sort) ? sort : "created_at";
+```
 
 ## 3. What does defense in depth include?
 
-- **The app's DB user** has no DDL rights and isn't a superuser; separate read/write users if needed.
-- **Alerts** on unusual SQL syntax errors in logs.
-- **SAST** (Semgrep, SonarQube) catching concatenation in code review.
+- The app's DB user has no DDL rights and isn't a superuser.
+- Code scanners (Semgrep, SonarQube) flag concatenation.
+- Never return detailed SQL errors to clients.
 
 ## Follow-up questions
 
-- **Can escaping special characters replace PreparedStatement?** Better not; escaping easily misses charset and dialect edge cases.
-- **Is an ORM automatically safe?** Not if you build query strings yourself; the Criteria API/QueryDSL are safer for dynamic queries.
-- **What signals real experience?** Naming `ORDER BY` + whitelists and MyBatis `${}`.
-- **Trap:** "Frontend validation is enough." Attackers call the API directly.
+- **What is second-order injection?** Dirty data is saved first, then later concatenated into another SQL statement.
+- **Is JPA automatically safe?** Only with parameters; concatenating in `@Query` is still vulnerable.
+- **Trap:** "Escaping quotes is enough." Cases get missed; use parameters or a whitelist.

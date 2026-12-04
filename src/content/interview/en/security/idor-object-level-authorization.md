@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-That is **IDOR** (or **BOLA**), part of **Broken Access Control**, #1 in the OWASP Top 10: the endpoint checks "may you call this API" but **forgets "is this record yours"**. Fix it by **scoping the query to the identity in the token**.
+That's **IDOR**: the endpoint checks "may you call this API" but **forgets to check "is this record yours"**. Fix it by **filtering by the user in the token** right in the query.
 
 ```mermaid
 flowchart TD
@@ -33,41 +33,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Function-level** (may call the endpoint) differs from **object-level** (may touch this record); IDOR is the missing second layer.
-2. Put **owner/tenant right in the `WHERE`** (`findByIdAndOwnerId`), never trust the client's ID; return **404** so the record's existence doesn't leak.
-3. **UUIDs or hidden UI buttons don't replace authorization checks**; test two users A/B on every endpoint in CI.
+1. Check permission per record, not just per endpoint.
+2. Never trust IDs sent by the client.
+3. UUIDs don't replace permission checks.
 
 ## 1. How do you fix it?
 
-```java
-@GetMapping("/orders/{id}")
-@PreAuthorize("hasAuthority('orders:read')")
-public OrderDto get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-    Long userId = Long.valueOf(jwt.getSubject());
-    return orderRepo.findByIdAndOwnerId(id, userId)        // owner in the WHERE clause
-        .map(OrderDto::from)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-}
-```
+Like numbered lockers: knowing someone else's locker number doesn't let you open it; the guard must check your key matches your own locker.
 
-- **Put the owner/tenant condition in the `WHERE`**, rather than loading and comparing in Java (easy to forget elsewhere).
-- **Return 404** instead of 403 so existence isn't revealed.
-- **Complex rules** (branch admins, shared access): centralize in a policy bean, `@PreAuthorize("@orderPolicy.canRead(authentication, #id)")`.
-- **Multi-tenant**: Hibernate `@TenantId`/filters or PostgreSQL Row-Level Security as a safety net underneath.
+```java
+orderRepo.findById(id);                                   // bug: anyone changing id can read it
+orderRepo.findByIdAndOwnerId(id, currentUser.id())        // right: filtered by owner
+    .orElseThrow(NotFoundException::new);                 // 404, doesn't reveal the record
+```
 
 ## 2. Where does IDOR hide?
 
-- **Sub-resources**: `/orders/{id}/invoice`, `/attachments/{fileId}`.
-- **PUT/PATCH bodies** containing `ownerId`/`userId`: **mass assignment** lets users change ownership. Use dedicated DTOs; never bind entities directly.
-- **Nested GraphQL resolvers**, CSV exports, async jobs that take ids.
+- Update and delete endpoints: `PUT /orders/{id}`, `DELETE /files/{id}`.
+- Parameters in the body: `{"accountId": 5}`.
+- Multi-tenant systems missing a `tenant_id` condition.
 
 ## 3. Does switching to UUIDs fix it?
 
-Random UUIDs make ids **hard to guess**, but they still leak through URLs, logs and shared emails. It's mitigation, **not a substitute for authorization**.
+No. UUIDs only make guessing harder; an ID leaked via a link, log or email is still readable. Check permissions for real on the server.
 
 ## Follow-up questions
 
-- **Finding IDOR systematically?** Integration tests with two users A/B: A requesting B's resource must get 404; run it in CI for every endpoint.
-- **Function-level vs object-level?** Function-level: may you call the endpoint; object-level: may you touch this record.
-- **Spotting id enumeration?** Log and alert when one user gets many consecutive 404/403s on sequential ids.
-- **Trap:** "Hiding the button in the UI is enough." Attackers call the API directly.
+- **How do you test it?** Create users A and B; A calls every endpoint with B's IDs, expecting 404 or 403.
+- **Why 404 rather than 403?** So you don't confirm the record exists.
+- **Trap:** "We check the USER role, so it's safe." That's function-level; IDOR is missing the per-record check.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba thứ **không cùng loại**: **cookie** là **kênh** trình duyệt lưu và tự gửi, **session** là trạng thái đăng nhập **ở server**, **token** (JWT) là **chứng nhận có chữ ký**, tự chứa. Cookie có thể chở session ID hoặc token.
+**Cookie** là **cách trình duyệt lưu và tự gửi** dữ liệu, **session** là trạng thái đăng nhập **lưu ở server**, **token** (JWT) là **giấy chứng nhận có chữ ký**, tự chứa thông tin.
 
 ```mermaid
 flowchart TD
@@ -33,41 +33,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Cookie chỉ là kênh**; session thường đi bằng cookie, token đi bằng header hoặc cookie.
-2. **Session thu hồi tức thì** (xoá ở server); **JWT** verify không cần tra cứu nhưng **khó thu hồi** trước khi hết hạn.
-3. Cookie đăng nhập: **`HttpOnly; Secure; SameSite=Lax`**; dùng cookie thì phải lo **CSRF**, còn token trong `localStorage` thì lộ khi **XSS**.
+1. Cookie chỉ là kênh chở.
+2. Session thu hồi tức thì, JWT thì khó.
+3. Dùng cookie thì phải chống CSRF.
 
-## 1. Mỗi thứ trả lời câu hỏi gì?
+## 1. Mỗi thứ là gì?
 
-| | Cookie | Session | Token (JWT) |
-|---|---|---|---|
-| Là gì | Kênh lưu và gửi dữ liệu | Dữ liệu đăng nhập ở server | Chứng nhận có chữ ký |
-| Nằm ở đâu | Trình duyệt | Server (RAM, Redis, DB) | Client |
-| Server cần tra cứu | Không (chỉ là kênh) | Có, theo session ID | Không, verify chữ ký |
-| Thu hồi | Xoá cookie phía client | Xoá session là xong ngay | Khó trước khi hết hạn |
+Giống đi xem phim: **session** là tên bạn trong danh sách ở quầy (server giữ), **token** là vé có đóng dấu (bạn giữ), **cookie** là túi áo đựng thứ đó.
 
-## 2. Một luồng đăng nhập session trông thế nào?
+| | Lưu ở đâu | Thu hồi |
+|---|---|---|
+| Session | server (DB, Redis) | xoá là xong ngay |
+| JWT | client | phải chờ hết hạn hoặc thêm denylist |
+| Cookie | trình duyệt | là kênh, không phải cơ chế xác thực |
+
+## 2. Cookie đăng nhập cần những cờ nào?
 
 ```http
-POST /login                      → server tạo session, lưu {userId: 42} ở Redis
-HTTP/1.1 200 OK
-Set-Cookie: SID=k3J9x...; HttpOnly; Secure; SameSite=Lax; Path=/
-
-GET /orders                      → trình duyệt tự gửi
-Cookie: SID=k3J9x...             → server tra Redis: userId 42
+Set-Cookie: SESSION=abc; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
-Với token, client tự đính kèm: `Authorization: Bearer eyJhbGciOi...`; server verify chữ ký và đọc `sub` trong token.
-
-Cookie đăng nhập nên có `HttpOnly; Secure; SameSite=Lax`. Mỗi cờ chặn gì, xem câu [SPA nên lưu token ở đâu, cookie cần cờ nào](/interview/security/spa-token-storage-cookie-flags/).
+- `HttpOnly`: JavaScript không đọc được, giảm hại khi bị XSS.
+- `Secure`: chỉ gửi qua HTTPS.
+- `SameSite=Lax`: hạn chế gửi từ site khác.
 
 ## Câu hỏi nối tiếp
 
-- **Mobile app có dùng cookie không?** Được nhưng không tự nhiên; thường lưu token trong Keychain/Keystore và gửi qua header.
-- **Dùng cookie thì phải lo gì mà header không phải lo?** CSRF, vì trình duyệt tự gửi cookie; header `Authorization` thì không tự gửi.
-- **Bẫy:** "Cookie không an toàn, token an toàn hơn." Token trong `localStorage` bị mọi XSS đọc được; cookie `HttpOnly` thì không.
-
-::::deep[Trình duyệt hiện xử lý SameSite và cookie bên thứ ba ra sao]
-- Cookie **không khai báo `SameSite`**: Chrome coi như `Lax`; các trình duyệt khác không hoàn toàn giống nhau, nên luôn ghi rõ thay vì dựa vào mặc định.
-- **Cookie bên thứ ba** (gửi kèm khi trang khác nhúng site của bạn): Safari và Firefox chặn mặc định; Chrome vẫn cho phép nhưng có thể bị người dùng tắt. Luồng đăng nhập đừng phụ thuộc vào chúng; nếu buộc phải nhúng, cookie cần `SameSite=None; Secure` và nên dùng `Partitioned` (CHIPS), mỗi site nhúng có một "hũ" cookie riêng.
-::::
+- **Lưu token trong `localStorage` được không?** Được nhưng bị XSS là lộ; cookie `HttpOnly` an toàn hơn.
+- **Session có scale được không?** Được, lưu chung trong Redis hoặc DB cho mọi instance.
+- **Bẫy:** "Cookie và session là hai cách đăng nhập khác nhau." Cookie thường chính là thứ chở session ID.
