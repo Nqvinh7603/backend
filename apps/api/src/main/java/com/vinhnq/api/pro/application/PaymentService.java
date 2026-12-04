@@ -97,6 +97,11 @@ public class PaymentService implements PaymentConfirmation {
 		return basePayload != null;
 	}
 
+	/** A bank feed (SePay) confirms transfers by itself: checkout tells the buyer Pro opens within a minute. */
+	public boolean autoConfirm() {
+		return paymentsEnabled() && properties.sepayApiKey() != null;
+	}
+
 	public String accountName() {
 		return properties.vietqrAccountName();
 	}

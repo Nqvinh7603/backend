@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
@@ -24,7 +24,21 @@ const formatDate = (locale: Locale, iso: string, withTime = false) =>
 export function ProCheckout({ locale }: { locale: Locale }) {
   const text = proStrings(locale);
   const t = text.checkout;
-  const { status, error, setStatus } = useProStatus(locale);
+  const { status, error, setStatus, reload } = useProStatus(locale);
+  const isWaiting = !!status?.autoConfirm && !!status.order && (status.order.status === "PENDING" || status.order.status === "PAID_CLAIMED");
+  // Đơn đang mở và ngân hàng báo tự động: hỏi lại trạng thái 5 giây một lần (tối đa 30 phút) để mở Pro ngay khi tiền về.
+  const hadOpenOrder = useRef(false);
+  const [isPaid, setPaid] = useState(false);
+  useEffect(() => {
+    if (!isWaiting) return;
+    hadOpenOrder.current = true;
+    const started = Date.now();
+    const timer = setInterval(() => (Date.now() - started > 30 * 60_000 ? clearInterval(timer) : reload()), 5000);
+    return () => clearInterval(timer);
+  }, [isWaiting, reload]);
+  useEffect(() => {
+    if (hadOpenOrder.current && status?.entitlement) setPaid(true);
+  }, [status?.entitlement]);
   const [selected, setSelected] = useState<string | null>(null);
   const [state, setState] = useState<{ isBusy: boolean; error?: string }>({ isBusy: false });
 
@@ -49,6 +63,11 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 
   return (
     <div className="grid gap-6">
+      {isPaid && (
+        <p role="status" className="border border-success px-4 py-3 text-ui font-medium text-success">
+          {t.paid}
+        </p>
+      )}
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
       {!status.paymentsEnabled && !order ? (
         <section className="border border-border bg-card p-5">
@@ -77,7 +96,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             </div>
           </div>
           <ol className="grid gap-1.5 border-t border-border px-5 py-4 text-ui text-foreground sm:px-6">
-            {t.steps.map((step, index) => (
+            {(status.autoConfirm ? t.autoSteps : t.steps).map((step, index) => (
               <li key={step} className="flex gap-2">
                 <span className="font-semibold text-primary tabular-nums">{index + 1}.</span>
                 {step}
@@ -85,7 +104,17 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             ))}
           </ol>
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
-            {order.status === "PAID_CLAIMED" ? (
+            {status.autoConfirm ? (
+              <>
+                <p role="status" className="flex items-center gap-2 text-ui text-muted-foreground">
+                  <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+                  {t.waiting}
+                </p>
+                <Button variant="outline" disabled={state.isBusy} onClick={() => run(async () => (await api(`/pro/orders/${order.code}/cancel`, { method: "POST" }), setOrder(null)))}>
+                  {t.cancel}
+                </Button>
+              </>
+            ) : order.status === "PAID_CLAIMED" ? (
               <p role="status" className="text-ui font-medium text-success">
                 {t.claimed}
               </p>

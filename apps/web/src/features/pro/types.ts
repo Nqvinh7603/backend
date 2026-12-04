@@ -28,6 +28,8 @@ export type ProStatus = {
   request?: ProRequest | null;
   plans: ProPlan[];
   paymentsEnabled: boolean;
+  // Tiền về được ngân hàng báo tự động (SePay): Pro mở trong khoảng một phút, không chờ chủ site duyệt.
+  autoConfirm?: boolean;
   order?: ProOrder | null;
 };
 

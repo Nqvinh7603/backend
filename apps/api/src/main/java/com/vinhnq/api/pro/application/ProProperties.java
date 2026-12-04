@@ -21,12 +21,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param claimReminderAge PAID_CLAIMED orders older than this go into the admin digest
  * @param webhookEnabled accept bank-feed webhooks (PAYMENT_WEBHOOK_ENABLED)
  * @param webhookSecret HMAC-SHA256 key of the webhook body (PAYMENT_WEBHOOK_SECRET)
+ * @param sepayApiKey API key SePay sends as {@code Authorization: Apikey <key>} (SEPAY_API_KEY); blank = SePay webhook off
  */
 @ConfigurationProperties("app.pro")
 public record ProProperties(String adminNotifyEmail, Integer dailyLimit, ZoneId dayZone, Integer alertMaxCountries,
 		Integer alertMaxSessions, Integer burstCount, Duration burstWindow, Duration viewRetention, String hashSecret,
 		Integer requestsPerDay, String vietqrBasePayload, String vietqrAccountName, Duration orderTtl,
-		Duration claimReminderAge, boolean webhookEnabled, String webhookSecret) {
+		Duration claimReminderAge, boolean webhookEnabled, String webhookSecret, String sepayApiKey) {
 
 	public ProProperties {
 		adminNotifyEmail = blank(adminNotifyEmail) ? "contact@steelreed.com" : adminNotifyEmail.strip();
@@ -41,6 +42,7 @@ public record ProProperties(String adminNotifyEmail, Integer dailyLimit, ZoneId 
 		vietqrBasePayload = blank(vietqrBasePayload) ? null : vietqrBasePayload.strip();
 		vietqrAccountName = blank(vietqrAccountName) ? "NGUYEN QUANG VINH" : vietqrAccountName.strip();
 		orderTtl = orderTtl == null ? Duration.ofHours(24) : orderTtl;
+		sepayApiKey = blank(sepayApiKey) ? null : sepayApiKey.strip();
 		claimReminderAge = claimReminderAge == null ? Duration.ofHours(2) : claimReminderAge;
 	}
 

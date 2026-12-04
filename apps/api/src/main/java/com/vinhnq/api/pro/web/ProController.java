@@ -70,7 +70,7 @@ class ProController {
 	}
 
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
-			List<PlanBody> plans, boolean paymentsEnabled, OrderBody order) {
+			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order) {
 	}
 
 	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled) {
@@ -104,7 +104,7 @@ class ProController {
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
-				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), order));
+				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order));
 	}
 
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
