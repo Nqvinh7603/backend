@@ -194,3 +194,4 @@ app:
     claim-reminder-age: 2h
     webhook-enabled: ${PAYMENT_WEBHOOK_ENABLED:false}
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    sepay-api-key: ${SEPAY_API_KEY:} # SePay bank-feed webhook (POST /api/payments/sepay); empty = off

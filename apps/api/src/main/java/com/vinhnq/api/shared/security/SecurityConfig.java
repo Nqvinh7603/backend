@@ -59,7 +59,7 @@ class SecurityConfig {
 	 * webhook is authenticated by its HMAC signature (and 404 unless enabled).
 	 */
 	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe",
-			"/api/payments/webhook" };
+			"/api/payments/webhook", "/api/payments/sepay" };
 
 	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
 	private static final String INTERNAL_PATHS = "/api/internal/**";

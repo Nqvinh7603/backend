@@ -218,6 +218,27 @@ class ProPaymentsTest extends ProSupport {
 		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
 	}
 
+	@Test
+	void givenSepay_whenKeyWrong_then401_andIncomingMatchConfirmsOnce() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		String body = "{\"id\":92704,\"gateway\":\"MBBank\",\"transferType\":\"in\",\"transferAmount\":79000,"
+				+ "\"code\":null,\"content\":\"MBVCB.123 " + code + " FT2611\",\"referenceCode\":\"FT2611\"}";
+		mvc.perform(post("/api/payments/sepay").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey wrong").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isUnauthorized());
+		String outgoing = body.replace("\"in\"", "\"out\"").replace("92704", "92705");
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content(outgoing))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("IGNORED"));
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.autoConfirm").value(true));
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true)).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("DUPLICATE"));
+		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
+	}
+
 	private int confirmedPromos() {
 		return jdbc.queryForObject("select count(*) from payment_order where promo and status = 'CONFIRMED' and plan_code = 'PRO_3M'", Integer.class);
 	}
