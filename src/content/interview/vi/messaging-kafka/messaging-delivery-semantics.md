@@ -20,59 +20,43 @@ quiz:
 
 ## Trả lời ngắn
 
-**At-most-once** có thể **mất**, **at-least-once** có thể **xử lý lặp**, **exactly-once** là hiệu ứng cuối **như thể** mỗi message được xử lý đúng một lần. Mặc định chọn **at-least-once + consumer idempotent**.
+**At-most-once** có thể **mất**, **at-least-once** có thể **lặp**, **exactly-once** là kết quả cuối **như thể** mỗi message xử lý đúng một lần. Mặc định chọn **at-least-once + consumer idempotent**.
 
 ```mermaid
 flowchart TD
-  M["Nhận message"] --> Q{"Commit lúc nào?"}
-  Q -->|"Commit trước"| A["Crash: mất, at-most-once"]
-  Q -->|"Xử lý trước"| B["Crash: lặp, at-least-once"]
-  Q -->|"Cùng transaction"| C["Exactly-once"]
-  B -->|"+ consumer idempotent"| D["Exactly-once hiệu quả"]
+  A["Commit trước, xử lý sau"] -->|"crash giữa chừng"| M["At-most-once: mất"]
+  B["Xử lý trước, commit sau"] -->|"crash giữa chừng"| L["At-least-once: lặp"]
+  L --> I["Consumer idempotent"]
+  I --> E["Hiệu quả như exactly-once"]
 ```
 
 **3 ý phải nói:**
 
-1. **At-most-once**: commit trước, xử lý sau, crash thì **mất**; **at-least-once**: ngược lại, crash thì **lặp**.
-2. **Exactly-once** thật chỉ khi **trạng thái và offset chung một transaction**: Kafka transaction, hoặc lưu offset cùng transaction DB.
-3. Mặc định **at-least-once + idempotent**; side effect ra ngoài (email, API thanh toán) dùng **idempotency key**.
+1. Thứ tự commit quyết định mất hay lặp.
+2. Mặc định at-least-once + idempotent.
+3. Exactly-once cần offset chung transaction.
 
 ## 1. Khác nhau ở đâu?
 
-Mấu chốt là **thứ tự** giữa "xử lý" và "ghi nhận đã xử lý" (commit offset / ack):
+Giống gạch tên trong danh sách gọi điện: gạch trước rồi mới gọi, lỡ mất sóng là người đó không bao giờ được gọi (mất). Gọi xong mới gạch, lỡ quên gạch là gọi hai lần (lặp).
 
-| Ngữ nghĩa | Thứ tự | Crash giữa chừng thì |
+| Ngữ nghĩa | Cách làm | Crash thì |
 |---|---|---|
-| At-most-once | commit → xử lý | Đã commit mà chưa xử lý: **mất** |
-| At-least-once | xử lý → commit | Đã xử lý mà chưa commit: **xử lý lại** |
-| Exactly-once | xử lý + commit atomic | Cả hai cùng thành công hoặc cùng không |
+| At-most-once | commit rồi xử lý | mất |
+| At-least-once | xử lý rồi commit | lặp |
+| Exactly-once | trạng thái + offset chung transaction | đúng một hiệu ứng |
 
-## 2. Phía producer có giống vậy không?
+## 2. Exactly-once làm được khi nào?
 
-Có:
+- **Kafka transaction**: đọc, xử lý, ghi trọn trong Kafka.
+- Lưu **offset cùng transaction DB** với kết quả, khởi động thì đọc offset từ DB.
 
-- **Gửi không retry**: có thể mất.
-- **Retry khi timeout**: có thể trùng (broker đã ghi nhưng ACK bị mất).
-- **Idempotent producer**: broker loại bản trùng do producer retry, theo từng partition, trong một phiên producer.
+## 3. Side effect bên ngoài thì sao?
 
-## 3. Exactly-once thật làm được khi nào?
-
-Khi **trạng thái và offset cùng nằm trong một hệ thống có transaction**:
-
-- **Kafka → Kafka**: Kafka transactions (Kafka Streams `processing.guarantee=exactly_once_v2`).
-- **Kafka → DB**: lưu offset trong **cùng transaction DB** với dữ liệu.
-
-Side effect như gửi email, gọi API thanh toán bên ngoài: **không broker nào** đảm bảo exactly-once; cần **idempotency key** ở phía nhận.
-
-## 4. Chọn theo nghiệp vụ thế nào?
-
-| Dữ liệu | Ngữ nghĩa |
-|---|---|
-| Metric, log | At-most-once chấp nhận được |
-| Đơn hàng, thanh toán | At-least-once + idempotent |
+Email, API thanh toán không nằm trong transaction nào của bạn: gửi kèm **idempotency key** để bên kia tự chống trùng.
 
 ## Câu hỏi nối tiếp
 
-- **Kafka có exactly-once không?** Có trong phạm vi Kafka (read-process-write), không cho side effect bên ngoài.
-- **Nói "exactly-once delivery" có đúng không?** Nên nói "exactly-once processing": giao qua mạng không đảm bảo được đúng một lần.
-- **Bẫy:** "Bật `enable.idempotence=true` là có exactly-once end-to-end." Nó chỉ chống trùng do producer retry, trong từng partition và trong một phiên producer.
+- **Kafka có exactly-once không?** Có trong phạm vi Kafka, không cho side effect bên ngoài.
+- **Nói "exactly-once delivery" có đúng không?** Nên nói "exactly-once processing": giao qua mạng không thể đảm bảo đúng một lần.
+- **Bẫy:** "Bật `enable.idempotence=true` là có exactly-once từ đầu tới cuối." Nó chỉ chống trùng do producer retry.

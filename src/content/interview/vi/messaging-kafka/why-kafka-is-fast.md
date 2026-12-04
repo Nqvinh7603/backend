@@ -20,46 +20,42 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka biến việc ghi thành **ghi tuần tự nối đuôi vào log**, dựa vào **page cache của OS**, **gom batch có nén** end-to-end và đẩy dữ liệu ra socket bằng **zero-copy**; **partition** cho song song trên nhiều đĩa và broker.
+Kafka **ghi tuần tự nối đuôi**, dựa vào **page cache của OS**, **gom batch có nén**, và đẩy dữ liệu ra mạng bằng **zero-copy**. **Partition** cho chạy song song trên nhiều đĩa, nhiều broker.
 
 ```mermaid
 flowchart TD
-  P["Producer: batch + nén"] --> L["Append tuần tự vào log"]
+  P["Producer gửi batch nén"] --> L["Ghi nối đuôi vào log"]
   L --> C["Page cache của OS"]
-  C -->|"sendfile, zero-copy"| N["Socket tới consumer"]
-  N --> D["Consumer giải nén batch"]
+  C -->|"zero-copy sendfile"| S["Socket tới consumer"]
+  C -->|"bật TLS"| E["Phải đọc lên để mã hoá"]
 ```
 
 **3 ý phải nói:**
 
-1. **Ghi tuần tự, chỉ append**, và dùng **page cache** thay vì cache riêng trong JVM.
-2. **Batch + nén end-to-end**, **zero-copy** `sendfile` (mất tác dụng khi bật **TLS**), **partition** để song song.
-3. Đánh đổi: latency từng message không thấp nhất, **cần RAM dư** cho page cache; consumer đọc dữ liệu cũ gây đọc đĩa.
+1. Ghi tuần tự, dùng page cache.
+2. Batch nén, zero-copy, partition.
+3. Cần RAM dư cho page cache.
 
 ## 1. Những kỹ thuật nào làm nên tốc độ?
 
-- **Sequential I/O**: ghi ngẫu nhiên trên HDD chỉ vài trăm IOPS, ghi tuần tự đạt hàng trăm MB/s. Kafka chỉ append, đọc cũng tuần tự theo offset.
-- **Page cache**: broker ghi vào page cache và để OS flush; consumer bắt kịp đầu log **đọc thẳng từ RAM**. Heap JVM nhỏ (khoảng 6 GB), RAM còn lại cho page cache.
-- **Batching**: producer gom record theo partition (`batch.size`, `linger.ms`); một request chứa hàng nghìn record.
-- **Nén end-to-end**: nén lz4/zstd ở producer, **lưu nguyên dạng nén** trên broker, giải nén ở consumer.
-- **Zero-copy**: `FileChannel.transferTo` dùng `sendfile`, dữ liệu đi page cache → NIC, bỏ hai lần copy và context switch.
-- **Định dạng nhị phân thống nhất**: producer, đĩa, network cùng một định dạng record batch; broker không chuyển đổi.
-- **Song song**: partition rải trên nhiều broker và đĩa; consumer group đọc song song.
+Giống chép sổ: viết liền mạch xuống trang cuối nhanh hơn nhiều so với lật tìm chỗ trống để chèn.
+
+- **Ghi tuần tự**: đĩa, kể cả HDD, ghi nối đuôi rất nhanh.
+- **Page cache**: OS cache sẵn, khỏi giữ thêm cache trong JVM.
+- **Batch + nén**: producer nén, broker giữ nguyên, consumer giải nén.
+- **Zero-copy** (`sendfile`): dữ liệu đi thẳng từ page cache ra socket, không qua bộ nhớ ứng dụng.
 
 ## 2. Zero-copy có luôn hoạt động không?
 
-**Không.** **TLS làm mất zero-copy**, vì phải mã hoá ở user space. Topic đặt codec nén khác producer cũng buộc broker giải nén và nén lại.
+Không. Bật **TLS** thì dữ liệu phải được đọc lên để mã hoá trước khi gửi, nên mất zero-copy và CPU broker tăng.
 
 ## 3. Đánh đổi là gì?
 
-| Đánh đổi | Chi tiết |
-|---|---|
-| Latency từng message | Không thấp nhất, vì chờ batch |
-| Phụ thuộc RAM | Cần RAM dư cho page cache |
-| Consumer chậm | Đọc dữ liệu cũ ngoài page cache gây đọc đĩa, có thể làm chậm producer trên cùng broker |
+- Độ trễ từng message không thấp nhất, vì chờ gom batch.
+- Cần **RAM dư** cho page cache; consumer đọc dữ liệu cũ phải xuống đĩa và đẩy dữ liệu nóng khỏi cache.
 
 ## Câu hỏi nối tiếp
 
-- **Không fsync mỗi message thì sao gọi là bền?** Độ bền đến từ replication, không phải fsync.
-- **Consumer chậm ảnh hưởng gì tới broker?** Đọc đĩa dữ liệu cũ, đẩy dữ liệu nóng khỏi page cache.
+- **Không fsync từng message sao gọi là bền?** Độ bền đến từ nhiều bản sao trên nhiều broker.
+- **Consumer chậm ảnh hưởng gì tới broker?** Đọc đĩa nhiều, làm chậm cả consumer khác.
 - **Bẫy:** "Kafka nhanh vì giữ mọi thứ trong RAM." Nó ghi đĩa, chỉ là ghi theo cách đĩa thích nhất.

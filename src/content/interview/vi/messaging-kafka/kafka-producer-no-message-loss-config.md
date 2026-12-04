@@ -20,58 +20,48 @@ quiz:
 
 ## Trả lời ngắn
 
-Không mất message: **`acks=all`**, topic **RF=3** và **`min.insync.replicas=2`**, retry giới hạn bằng `delivery.timeout.ms`. Retry không gây trùng hay đảo thứ tự: **`enable.idempotence=true`** (mặc định từ Kafka 3.0).
+Không mất message cần ba lớp: producer **`acks=all`**, topic **RF=3 + `min.insync.replicas=2`**, consumer **xử lý xong mới commit**. Retry không gây trùng nhờ **`enable.idempotence=true`** (mặc định từ Kafka 3.0).
 
 ```mermaid
-sequenceDiagram
-  participant P as Producer
-  participant B as Broker
-  P->>B: Gửi batch PID 7, seq 5
-  B--xP: ACK mất trên mạng
-  P->>B: Retry batch PID 7, seq 5
-  B-->>P: Seq đã có, bỏ bản trùng, vẫn ACK
+flowchart TD
+  P["Producer acks=all, idempotence"] --> B["Topic RF=3, min ISR=2"]
+  B --> C["Consumer: xử lý xong mới commit"]
+  P -->|"ACK mất, retry"| D["Broker thấy sequence cũ, bỏ bản trùng"]
 ```
 
 **3 ý phải nói:**
 
-1. **`acks=all` + RF=3 + `min.insync.replicas=2`**, và tắt **unclean leader election**.
-2. **Idempotence** (mặc định từ 3.0, in-flight ≤ 5): broker dùng **producer id + sequence number** loại bản trùng.
-3. Giới hạn retry **bằng thời gian**, không bằng số lần; phía consumer **tắt auto-commit, xử lý xong mới commit, idempotent**.
+1. Ba lớp: producer, topic, consumer.
+2. Idempotence loại bản trùng khi retry.
+3. Giới hạn retry bằng thời gian.
 
 ## 1. Các mức `acks` khác nhau thế nào?
 
-| acks | Mất dữ liệu khi | Latency |
+Giống gửi thư bảo đảm: `acks=0` là bỏ thùng thư rồi đi, `acks=1` là bưu cục nhận, `acks=all` là bưu cục đã sao lưu xong mới ký nhận.
+
+| `acks` | Chờ gì | Rủi ro |
 |---|---|---|
-| 0 | Mạng lỗi, broker chết | Thấp nhất |
-| 1 | Leader chết trước khi follower kịp sao chép | Trung bình |
-| all | Chỉ khi mất hết ISR (với `min.insync` ≥ 2) | Cao hơn |
+| 0 | không chờ | mất bất kỳ lúc nào |
+| 1 | leader ghi | leader chết trước khi follower chép |
+| all | mọi replica trong ISR | an toàn nhất |
 
-`acks=all` mà `min.insync.replicas=1` thì ISR có thể co còn mỗi leader: **tương đương `acks=1`**.
+## 2. Idempotent producer chống trùng thế nào?
 
-## 2. Cấu hình cho dữ liệu tài chính?
+Broker ghi xong nhưng ACK mất trên mạng, producer gửi lại. Mỗi batch mang **producer id + sequence number**; broker thấy sequence đã có thì **bỏ bản trùng và vẫn ACK**.
+
+Nó chỉ chống trùng do producer retry, không chống consumer xử lý lặp.
+
+## 3. Cấu hình cho dữ liệu tài chính?
 
 ```properties
 acks=all
 enable.idempotence=true
-max.in.flight.requests.per.connection=5   # ≤ 5 vẫn giữ thứ tự khi idempotent
-retries=2147483647
-delivery.timeout.ms=120000
-# topic: replication.factor=3, min.insync.replicas=2
-# broker: unclean.leader.election.enable=false
+delivery.timeout.ms=120000   # giới hạn retry bằng thời gian
+unclean.leader.election.enable=false
 ```
-
-**Đừng đặt `retries=3` rồi coi là an toàn**: một lần bầu leader có thể lâu hơn ba lần thử. Giới hạn bằng **thời gian** (`delivery.timeout.ms`) và xử lý lỗi cuối trong callback (ghi lại, alert, đưa vào outbox).
-
-## 3. Idempotent producer có giới hạn gì?
-
-Mỗi producer có **PID**; mỗi batch tới một partition mang **sequence tăng dần**; broker từ chối batch có sequence đã thấy. Giới hạn:
-
-- **Chỉ trong một phiên producer**: restart là PID mới, trừ khi dùng `transactional.id`.
-- **Chỉ trong từng partition**.
-- **Không chống trùng do ứng dụng tự gọi `send()` hai lần**.
 
 ## Câu hỏi nối tiếp
 
-- **`min.insync.replicas=2` mà chỉ còn một replica?** Producer nhận `NotEnoughReplicas`, ghi bị từ chối: chọn bền thay vì sẵn sàng.
-- **`acks=all` chậm hơn bao nhiêu?** Đo p99; thường chỉ thêm vài ms trong cùng region. Mất message hay do quên một trong ba lớp: producer, topic/broker, consumer.
+- **Chỉ còn một replica thì sao?** Producer nhận `NotEnoughReplicas`: chọn bền thay vì sẵn sàng.
+- **`acks=all` chậm hơn bao nhiêu?** Thường thêm vài ms trong cùng region; đo p99.
 - **Bẫy:** "`acks=all` là ghi vào tất cả replica." Chỉ là các replica đang trong ISR.

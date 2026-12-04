@@ -20,59 +20,46 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka giao **at-least-once** nên consumer phải cho **cùng kết quả dù nhận lặp**: lưu **`eventId`** vào bảng dedup có unique key **trong cùng transaction** với việc xử lý; trùng thì bỏ qua.
+Kafka giao **at-least-once** (ít nhất một lần) nên message có thể **lặp**. Consumer phải cho **cùng kết quả dù nhận lặp**: lưu **`eventId`** vào bảng dedup unique **cùng transaction** với việc xử lý.
 
 ```mermaid
 flowchart TD
-  M["Nhận event + eventId"] --> T["Mở transaction DB"]
-  T --> I["INSERT processed_message"]
-  I -->|"trùng unique key"| S["Bỏ qua, commit offset"]
-  I -->|"insert được"| P["Xử lý nghiệp vụ"]
-  P --> C["Commit DB, rồi offset"]
+  M["Nhận PaymentCaptured"] --> T["Mở transaction DB"]
+  T --> D{"INSERT eventId vào bảng dedup"}
+  D -->|"trùng key"| S["Bỏ qua, commit offset"]
+  D -->|"mới"| W["Trừ tiền ví"]
+  W --> C["Commit DB, rồi commit offset"]
 ```
 
 **3 ý phải nói:**
 
-1. **At-least-once** nên message có thể lặp; consumer phải **idempotent**, không trông vào broker.
-2. **`eventId` + bảng dedup unique**, cùng transaction với side effect; hoặc thao tác vốn idempotent (**upsert**, **version**).
-3. Gọi hệ thống ngoài thì gửi **idempotency key**; giữ bảng dedup **≥ retention của topic**.
+1. Nhận lặp là chuyện bình thường.
+2. Dedup cùng transaction với xử lý.
+3. Gọi ra ngoài thì gửi idempotency key.
 
 ## 1. Viết consumer idempotent thế nào?
 
-```java
-@Transactional
-public void handle(PaymentEvent e) {
-    int inserted = jdbc.update(
-        "INSERT INTO processed_message(consumer, event_id, processed_at) " +
-        "VALUES (?, ?, now()) ON CONFLICT DO NOTHING", "billing", e.id());
-    if (inserted == 0) return;                       // đã xử lý rồi
-    accountRepo.credit(e.accountId(), e.amount());
-}
-// commit offset sau khi transaction commit
+Giống thủ quỹ đóng dấu "đã chi" lên phiếu: phiếu đưa lại lần hai thấy dấu là không chi nữa.
+
+```sql
+INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId);
+-- trùng unique key thì bỏ qua; không thì trừ tiền trong cùng transaction
 ```
 
-**Insert dedup và side effect phải cùng transaction.** Kiểm ở Redis rồi ghi DB riêng thì crash giữa hai bước vẫn gây mất hoặc trùng.
+Consumer crash trước khi commit offset thì message được giao lại; dòng dedup đã commit cùng việc trừ tiền nên lần hai bị chặn.
 
 ## 2. Còn cách nào khác?
 
-| Cách | Ví dụ |
-|---|---|
-| Idempotent tự nhiên | `UPDATE order SET status='PAID' WHERE id=? AND status='PENDING'`; upsert theo khoá nghiệp vụ |
-| Version | Chỉ áp event có version lớn hơn trạng thái hiện tại: chống cả trùng lẫn đảo thứ tự |
-| Side effect ra ngoài | Truyền **idempotency key** cho bên nhận (cổng thanh toán, email), hoặc ghi "ý định" vào outbox |
+- Thao tác vốn idempotent: **upsert**, `SET status = 'PAID'` thay vì cộng dồn.
+- **Version**: chỉ áp event có version lớn hơn bản đang có.
+- Gọi API ngoài (email, cổng thanh toán): gửi `eventId` làm **idempotency key**.
 
 ## 3. Bảng dedup giữ bao lâu?
 
-Trùng lặp đến từ:
-
-- **Retry của producer**: vài phút.
-- **Rebalance**: vài giây tới vài phút.
-- **Reset offset hoặc replay**: tới mức retention (ví dụ 7 ngày).
-
-Giữ **ít nhất bằng retention + vài ngày**, partition bảng theo ngày để xoá rẻ (`DROP PARTITION`). Khối lượng rất lớn thì chỉ giữ ngắn hạn và dựa vào version cho trường hợp replay.
+Ít nhất bằng **retention của topic**, vì message cũ hơn retention không thể được giao lại. Dọn bằng job xoá theo thời gian.
 
 ## Câu hỏi nối tiếp
 
-- **`eventId` sinh ở đâu?** Ở producer, ổn định qua retry; không sinh lại ở consumer. Khoá dedup nên gồm tên consumer để nhiều group dùng chung bảng.
-- **Kafka exactly-once có thay được việc này?** Không, khi đích là DB hay API bên ngoài.
+- **`eventId` sinh ở đâu?** Ở producer, giữ nguyên qua các lần retry; khoá dedup nên gồm tên consumer.
+- **Bật `enable.idempotence` ở producer có đủ?** Không: nó chỉ chống trùng khi producer retry, không chống giao lại cho consumer.
 - **Bẫy:** "Kiểm tra đã xử lý chưa rồi mới xử lý là đủ." Không atomic thì hai consumer đồng thời đều thấy "chưa".

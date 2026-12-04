@@ -20,59 +20,45 @@ quiz:
 
 ## Short answer
 
-Kafka checks **two different things**: the **heartbeat** (a background thread) proves the **process is alive**, and missing it past `session.timeout.ms` (45 seconds) gets it removed; **`max.poll.interval.ms`** (5 minutes) proves **the processing loop is progressing**, and if two `poll()` calls are further apart the consumer **leaves the group even though heartbeats keep flowing**.
+Kafka checks **two different things**: the **heartbeat** proves the process is alive; **`max.poll.interval.ms`** (default 5 minutes) proves the processing loop is moving. If two `poll()` calls are too far apart, the consumer **leaves the group**.
 
 ```mermaid
 flowchart TD
-  P["poll returns 500 records"] --> W["Processing takes 8 minutes"]
-  W -->|"exceeds max.poll.interval.ms"| L["Consumer leaves group"]
-  L --> R["Rebalance, commit fails"]
-  R --> A["Another consumer gets batch"]
-  A -->|"just as slow"| W
+  P["poll returns 500 records"] --> X["Processing takes 8 minutes"]
+  X --> O{"Over max.poll.interval.ms?"}
+  O -->|"yes"| L["Leaves group, commit fails"]
+  L --> R["Batch processed again"]
+  O -->|"no"| C["Commit, poll again"]
 ```
 
 **3 points to say:**
 
-1. **Heartbeat = process alive**; **`max.poll.interval.ms` = processing loop progressing**: two independent mechanisms.
-2. A batch that runs too long → removed, **failed commits, endless reprocessing**; the first fix is **lowering `max.poll.records`**.
-3. Very long work: **`pause()`/`resume()`** or move it to a job queue; side effects must be **idempotent**.
+1. Steady heartbeats aren't enough.
+2. Lower `max.poll.records` first.
+3. Long work: split it out, stay idempotent.
 
-## 1. What's the classic symptom?
+## 1. What are the symptoms?
 
-No errors, steady heartbeats, but **lag doesn't drop** and side effects **repeat** (emails sent several times).
+Like a work shift: the guard sees you're still at your desk (heartbeat), but the manager sees no task finished in 8 minutes and hands your work to someone else.
 
-```text
-max.poll.records = 500 × 1 second/record = 8 minutes > 5 minutes
-→ kicked out of the group → CommitFailedException
-→ the partition moves to another consumer → re-reads from the old offset → also times out → forever
-```
+- Lag grows with no obvious error.
+- Logs show "leaving group" or "poll timeout expired".
+- Commits fail and the same batch is processed **over and over**.
 
-## 2. How do you fix it, step by step?
+## 2. In what order do you fix it?
 
-1. **Lower `max.poll.records`** (e.g. 50) so each loop is shorter: the first fix.
-2. **Raise `max.poll.interval.ms`** to the worst-case processing time plus margin.
-3. **Process faster**: parallel I/O within the batch, timeouts on external calls.
-4. **6–10 minutes per record**: don't keep it in the poll loop (see section 3).
+1. **Lower `max.poll.records`** so each batch finishes fast.
+2. Make processing faster: batch DB writes, fewer network calls.
+3. Raise `max.poll.interval.ms` if long batches are legitimate.
 
 ## 3. What about very long work?
 
-**`pause()`** the partitions, process on a worker thread, keep calling `poll()` (which returns nothing) to stay alive, then **`resume()`** and commit:
-
-```java
-consumer.pause(consumer.assignment());
-future = executor.submit(() -> process(record));
-while (!future.isDone()) consumer.poll(Duration.ofMillis(100));   // stay alive
-consumer.resume(consumer.assignment());
-```
-
-Or decouple completely: the consumer only writes a job into **a stateful job table/queue**, and separate workers process it and report via another topic.
+- `pause()` the partitions, process on another thread, keep calling `poll()`, then `resume()`.
+- Or move the work to a separate job queue.
+- Side effects must be **idempotent**, since reprocessing can still happen.
 
 ## Follow-up questions
 
-- **Which logs do you look for?** "leaving group" or "poll timeout expired" when lag grows without errors.
-- **How do you set heartbeats?** `heartbeat.interval.ms` at about a third of `session.timeout.ms`. A small session timeout detects deaths fast but evicts consumers wrongly during GC pauses.
-- **Trap:** "Steady heartbeats mean a healthy consumer." Heartbeats run on their own thread and don't prove the loop is running.
-
-::::deep[With the new consumer protocol (KIP-848)]
-Since Kafka 4.0, the new consumer group protocol (`group.protocol=consumer`) moves most coordination to the broker: the session timeout and heartbeat interval are broker settings (`group.consumer.session.timeout.ms`, `group.consumer.heartbeat.interval.ms`), and clients no longer set `session.timeout.ms`/`heartbeat.interval.ms`. `max.poll.interval.ms` remains a client setting and still decides whether a consumer counts as stuck.
-::::
+- **When does the heartbeat get you evicted?** No heartbeat for `session.timeout.ms` (45 s): dead process, long GC pause.
+- **How to set `heartbeat.interval.ms`?** About a third of `session.timeout.ms`.
+- **Trap:** "Steady heartbeats mean a healthy consumer." Heartbeats run on their own thread and don't prove the loop is moving.

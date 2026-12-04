@@ -20,51 +20,48 @@ quiz:
 
 ## Trả lời ngắn
 
-**Queue**: mỗi message **chỉ một consumer** xử lý, để **chia việc**; **pub/sub**: **mỗi subscriber nhận một bản**, để **phát sự kiện**. **Push** là broker đẩy (RabbitMQ), **pull** là consumer tự kéo (Kafka); **command** là "hãy làm X", **event** là "X đã xảy ra".
+**Queue**: mỗi message **chỉ một consumer** xử lý, để **chia việc**. **Pub/sub**: **mỗi subscriber nhận một bản**, để **phát sự kiện**. Kafka là queue trong một group, pub/sub giữa các group.
 
 ```mermaid
 flowchart TD
-  E["Event OrderPlaced"] --> T["Topic orders"]
-  T -->|"pub/sub giữa các group"| G1["Group inventory"]
-  T --> G2["Group email"]
-  G1 -->|"queue trong group"| C1["Chỉ một consumer nhận"]
+  E["OrderPlaced"] --> G1["Group email"]
+  E --> G2["Group kho"]
+  E --> G3["Group analytics"]
+  G1 --> C1["Các consumer chia partition"]
 ```
 
 **3 ý phải nói:**
 
-1. **Queue chia việc**, **pub/sub phát cho nhiều bên**; Kafka là **queue trong một group, pub/sub giữa các group**.
-2. **Push** latency thấp nhưng cần prefetch; **pull** có **backpressure tự nhiên**: chậm thì kéo chậm.
-3. **Command** (một người nhận, có thể bị từ chối) khác **event** (sự thật đã xảy ra, nhiều người nhận): quyết định topic/queue và ai sở hữu schema.
+1. Queue chia việc, pub/sub phát tin.
+2. Pull có sẵn cơ chế tự hãm.
+3. Command khác event.
 
 ## 1. Kafka là queue hay pub/sub?
 
-**Cả hai.**
+Giống loa phát thanh trong toà nhà: mỗi phòng (group) đều nghe đủ thông báo; trong một phòng, mọi người chia nhau việc được giao.
 
-- **Trong một consumer group**: mỗi partition chỉ một consumer đọc, giống **queue**.
-- **Giữa các group**: mỗi group đọc toàn bộ topic độc lập, giống **pub/sub**.
-- Message không bị xoá khi đọc, nên **thêm group mới không ảnh hưởng group cũ**.
+- Email, kho, analytics cần đủ mọi event: **mỗi service một `group.id`**.
+- Chung một group thì ba service chia nhau partition, mỗi event chỉ tới một service.
 
 ## 2. Push và pull khác nhau thế nào?
 
-| Tiêu chí | Push | Pull |
+| | Push (RabbitMQ) | Pull (Kafka) |
 |---|---|---|
-| Latency | Thấp, giao ngay | Theo chu kỳ poll (long polling giảm bớt) |
-| Backpressure | Cần prefetch/QoS để không làm ngập consumer | Tự nhiên: chậm thì kéo chậm |
-| Batch | Khó hơn | Dễ, kéo nhiều record một lần |
-| Ví dụ | RabbitMQ (`basic.qos` prefetch) | Kafka `poll()`, SQS |
+| Ai chủ động | broker đẩy | consumer kéo |
+| Độ trễ | thấp | phụ thuộc chu kỳ kéo |
+| Consumer chậm | cần giới hạn prefetch | tự kéo chậm lại |
 
-## 3. Command, event, response khác gì?
+Pull có **backpressure tự nhiên**: chậm thì kéo ít đi. Long polling giảm request rỗng.
 
-| Loại | Ví dụ | Đặc điểm |
-|---|---|---|
-| Command | `ChargePayment` | Một người nhận, mong việc được làm, có thể bị từ chối; tên dạng mệnh lệnh |
-| Event | `PaymentCharged` | Sự thật đã xảy ra, không từ chối được, nhiều người nhận; tên thì quá khứ |
-| Response | Kết quả của command | Thường qua reply queue với correlation id |
+## 3. Command và event khác gì?
 
-Event giảm coupling; nhưng service phát event rồi thực chất **"chờ" bên kia làm** thì đó là **command trá hình**.
+- **Command**: "hãy làm X", gửi tới **một** bên, có thể bị từ chối.
+- **Event**: "X đã xảy ra", sự thật đã rồi, **nhiều** bên nghe.
+
+Khác biệt quyết định dùng queue hay topic, và ai sở hữu schema.
 
 ## Câu hỏi nối tiếp
 
-- **Event nên chứa gì?** Đủ dữ liệu để consumer khỏi gọi ngược (event-carried state), hay chỉ id (notification)? Đánh đổi giữa kích thước và coupling.
-- **Long polling giúp gì?** Giảm số request rỗng và latency của pull.
-- **Bẫy:** "Kafka chỉ là pub/sub." Consumer group biến nó thành work queue trong từng group.
+- **Event nên chứa gì?** Đủ dữ liệu để consumer khỏi gọi ngược, hoặc chỉ id; đánh đổi giữa kích thước và phụ thuộc.
+- **Gửi event ba lần, mỗi lần một key?** Không cần: mỗi group tự đọc đủ.
+- **Bẫy:** "Kafka chỉ là pub/sub." Consumer group biến nó thành hàng đợi chia việc trong từng group.

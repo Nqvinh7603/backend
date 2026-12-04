@@ -20,59 +20,50 @@ quiz:
 
 ## Trả lời ngắn
 
-`enable.auto.commit=true` **commit định kỳ** (mặc định 5 giây) những gì `poll()` đã trả về, **không biết đã xử lý xong chưa**, nên có thể mất hoặc lặp. Dữ liệu quan trọng: **tắt auto-commit, commit thủ công sau khi xử lý xong**.
+**Auto-commit** commit định kỳ, **không biết đã xử lý xong chưa**, nên có thể mất hoặc lặp. Dữ liệu quan trọng: **tắt auto-commit, xử lý xong mới commit**.
 
 ```mermaid
 flowchart TD
-  P["poll lấy batch"] --> X["Xử lý xong từng record"]
-  X --> C["commitAsync trong vòng lặp"]
+  P["poll"] --> X["Xử lý xong batch"]
+  X --> C["commitAsync"]
   C --> P
-  X -->|"đóng hoặc bị thu hồi"| S["commitSync"]
-  P -->|"group chưa có offset"| A["Dùng auto.offset.reset"]
+  R["Rebalance hoặc đóng"] --> S["commitSync phần đã xong"]
 ```
 
 **3 ý phải nói:**
 
-1. Auto-commit **không biết bạn xử lý xong chưa**: xử lý ở thread khác có thể **mất**, crash trước lần commit thì **xử lý lại**.
-2. Dữ liệu quan trọng: **`commitAsync` trong vòng lặp, `commitSync` khi đóng/rebalance**; không commit trong **`onPartitionsLost`**.
-3. **`auto.offset.reset`** chỉ dùng khi group **chưa có offset** (hoặc offset đã hết retention).
+1. Auto-commit không biết xử lý xong chưa.
+2. Commit thủ công sau khi xử lý.
+3. `auto.offset.reset` chỉ dùng khi chưa có offset.
 
-## 1. Commit thủ công viết thế nào?
+## 1. Auto-commit nguy hiểm khi nào?
+
+Giống đánh dấu "đã giao" ngay khi đưa hàng lên xe, chưa biết khách nhận chưa: xe hỏng giữa đường là hàng mất mà sổ vẫn ghi đã giao.
+
+- Đẩy record sang **thread pool** xử lý rồi auto-commit chạy: crash lúc đó thì record **chưa xử lý mà đã commit**, bị mất.
+- Xử lý xong nhưng crash trước lần commit kế: record bị **xử lý lại**.
+
+Auto-commit chỉ ổn khi xử lý đồng bộ trong vòng `poll()` và chấp nhận lặp.
+
+## 2. Commit thủ công viết thế nào?
 
 ```java
-props.put("enable.auto.commit", "false");
 while (running) {
     var records = consumer.poll(Duration.ofMillis(500));
-    for (var r : records) handle(r);              // idempotent
-    if (!records.isEmpty()) consumer.commitAsync();
+    process(records);          // xong hết mới commit
+    consumer.commitAsync();
 }
-// khi tắt: consumer.commitSync() trong finally
+// khi đóng hoặc bị thu partition: commitSync() phần đã xử lý
 ```
 
-- **`commitAsync`** nhanh nhưng không retry (tránh offset cũ đè offset mới); **`commitSync`** lúc đóng hoặc khi rebalance.
-- Offset commit là **"offset tiếp theo cần đọc"**, tức `lastProcessed + 1`. Spring Kafka lo việc này với `AckMode.BATCH` hoặc `MANUAL`.
+Không commit trong `onPartitionsLost`: partition đã thuộc consumer khác.
 
-## 2. Auto-commit có phải luôn nguy hiểm?
+## 3. `auto.offset.reset` chọn gì?
 
-**Không hẳn.** Nếu **xử lý đồng bộ trong vòng poll**, auto-commit vẫn là at-least-once, vì commit xảy ra trong lần `poll()` kế tiếp. Rủi ro **mất dữ liệu** đến khi bạn **đẩy record sang thread pool rồi poll tiếp**.
-
-## 3. Commit lúc rebalance thế nào?
-
-| Callback | Tình huống | Làm gì |
-|---|---|---|
-| `onPartitionsRevoked` | Partition bị lấy lại có trật tự | Commit offset đã xử lý |
-| `onPartitionsLost` | Consumer bị coi là chết, partition có thể đã sang người khác | **Không commit**, chỉ dọn tài nguyên |
-
-## 4. `auto.offset.reset` chọn gì?
-
-| Giá trị | Hợp với |
-|---|---|
-| `earliest` | Service mới cần xử lý lịch sử |
-| `latest` | Chỉ quan tâm hiện tại (notification realtime); group mới bỏ qua mọi message trước khi join lần đầu |
-| `none` | Ném lỗi, để con người quyết định |
+Chỉ dùng khi group **chưa có offset** (hoặc offset đã hết retention): `earliest` đọc từ đầu, `latest` chỉ đọc message mới.
 
 ## Câu hỏi nối tiếp
 
-- **Exactly-once với DB?** Lưu offset trong cùng transaction DB với kết quả, và `seek()` tới đó khi khởi động.
 - **Có nên commit từng record?** Tốn request; commit theo batch hoặc theo thời gian.
+- **Exactly-once với DB?** Lưu offset trong cùng transaction DB với kết quả, khởi động thì `seek()` tới đó.
 - **Bẫy:** "`earliest` làm consumer đọc lại từ đầu mỗi lần restart." Nó chỉ có tác dụng khi chưa có offset đã commit.

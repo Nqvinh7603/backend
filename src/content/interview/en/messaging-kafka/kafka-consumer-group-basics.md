@@ -20,54 +20,42 @@ quiz:
 
 ## Short answer
 
-Consumers with **the same `group.id`** split the partitions: **each partition goes to one consumer** in the group, so useful consumers are **≤ the partition count**. A **rebalance** happens when members join/leave, are considered dead, or the partition count/subscription changes.
+Consumers with the **same `group.id`** split partitions: **each partition goes to one consumer** in the group. So useful consumers **never exceed the partition count**; extras **sit idle**.
 
 ```mermaid
 flowchart TD
-  T["Topic: 4 partitions"] --> G["Group A: 2 consumers"]
-  T --> H["Group B: 1 consumer"]
-  G --> A1["C1 reads P0, P1"]
-  G --> A2["C2 reads P2, P3"]
-  H --> B1["C3 reads P0–P3"]
+  T["Topic with 6 partitions"] --> G["Group billing: 8 consumers"]
+  G --> A["6 consumers, one partition each"]
+  G --> I["2 consumers idle"]
+  T --> H["Group analytics: reads independently"]
 ```
 
 **3 points to say:**
 
-1. Within a group, **one consumer per partition**; consumers beyond the partition count **sit idle**.
-2. **Different groups read independently**, each with its own offsets; one **`group.id`** per application.
-3. **Rebalance** on join/leave, lost heartbeat, exceeding `max.poll.interval.ms`, or a partition count change; **eager** stops the whole group, **cooperative/KIP-848** moves only what is needed.
+1. One consumer per partition in a group.
+2. Different groups read independently.
+3. Rebalance when membership changes.
 
-## 1. What does the assignment look like?
+## 1. What does assignment look like?
 
-```text
-topic orders (6 partitions), group billing
-  consumer A: p0, p1
-  consumer B: p2, p3
-  consumer C: p4
-  consumer D: p5
-```
+Like checkout counters: each counter has one cashier. With 6 counters and 8 staff, 2 stand around.
 
-- **Two consumers in one group never read the same partition**: that's how Kafka keeps per-partition order.
-- **Different groups read independently**, each with its own offsets.
-- **A 7th consumer** with 6 partitions sits idle: going beyond the partition count adds no throughput.
+- 6 partitions, 3 consumers: 2 partitions each.
+- 6 partitions, 8 consumers: 6 work, 2 idle. Kafka never adds partitions by itself.
 
-## 2. What if two services share a `group.id`?
+## 2. Two services share a `group.id`?
 
-**A common bug.** If an email service and an analytics service share a group, **each message reaches only one of them**: each loses about half the data. Even subscribing to different topics in one group, a rebalance on one side still stalls the other.
+They **split** the messages: each message reaches only one of them. Each application needs **its own `group.id`**; each group keeps its own offsets, so each gets every message.
 
-Convention: **one logical application = its own `group.id`**.
+## 3. What is a rebalance, and what does it cost?
 
-## 3. What does a rebalance cost?
+A **rebalance** reassigns partitions when a consumer joins or leaves, misses heartbeats, exceeds `max.poll.interval.ms`, or the topic gains partitions.
 
-| Protocol | Behaviour |
-|---|---|
-| Eager (old) | Every consumer drops all partitions, stops, and gets a new assignment: "stop-the-world" for seconds to tens of seconds |
-| Cooperative / KIP-848 | Only the necessary partitions move |
-
-A rebalance is also when **duplicates happen easily** if offsets weren't committed.
+- The **eager** protocol stops the whole group while reassigning.
+- **Cooperative** and **KIP-848** move only what must move.
 
 ## Follow-up questions
 
-- **How do you reduce rebalances during deploys?** `group.instance.id` (static membership) + a large enough `session.timeout.ms`, and a cooperative assignor.
-- **What do you monitor?** Rebalance count as a metric; constant rebalancing is a symptom of consumers processing too slowly.
-- **Trap:** "More consumers always speed things up." The partition count is the limit.
+- **Fewer rebalances on deploy?** `group.instance.id` (static membership) plus the cooperative assignor.
+- **What do constant rebalances signal?** Usually consumers too slow and considered dead.
+- **Trap:** "More consumers always means faster." It's capped by the partition count.

@@ -20,53 +20,40 @@ quiz:
 
 ## Short answer
 
-Kafka **only keeps order within one partition**. To keep one order's events in order end to end: **`orderId` as the key**, an **idempotent producer** for retries, and a consumer that **never parallelizes records with the same key**.
+Kafka **only keeps order within a partition**. For an order's events to stay in sequence: use **`orderId` as the key**, enable the **idempotent producer**, and have the consumer **never process same-key records in parallel**.
 
 ```mermaid
 flowchart TD
-  P["Producer, key = orderId"] -->|"idempotent producer"| T["Same partition, in order"]
-  T --> C["Consumer parallel by key"]
-  C -->|"retries never skip ahead"| D["Target checks version"]
+  P["Producer, key = orderId"] --> K["Same partition"]
+  K --> C["Consumer: parallel by key"]
+  C --> D["Target checks version"]
 ```
 
 **3 points to say:**
 
-1. Order **exists only within a partition**; key = **the entity that needs order** (`orderId`).
-2. An **idempotent producer** keeps order on retry; the consumer goes **parallel by key, not by record**.
-3. A **version at the target** is the last line of defense: drop events whose version is less than or equal to what is stored.
+1. Order exists only within a partition.
+2. The key is the entity that needs order.
+3. A version at the target is the last guard.
 
-## 1. Where can ordering break?
+## 1. Where does ordering break?
 
-| Stage | What breaks it | How to keep it |
-|---|---|---|
-| Source | Two instances emit events for one order, clock skew | One source of truth (outbox in commit order), increasing versions |
-| Producer | Retries with several in-flight requests write a later batch first | `enable.idempotence=true` (keeps order with in-flight ≤ 5) |
-| Partition | Different keys, adding partitions | Key = `orderId`, fixed partition count |
-| Consumer | Parallel thread pools, retries via another topic | Parallelize by key, block retries per key |
-| Target | Async DB writes reordering | Check the version on write |
+Like sending three letters to one person through three different post offices: the later one may arrive first. Send them through one office and they arrive in order.
 
-## 2. How do you parallelize but keep per-key order?
+- **Producer**: without a key, `Created`, `Paid`, `Shipped` scatter across partitions.
+- **Retries**: without idempotence, a resent batch can land after a newer one.
+- **Consumer**: parallel processing in a thread pool reorders records.
 
-- **Confluent Parallel Consumer** with ordering = KEY.
-- Or **hash keys into N single-threaded queues**: each key always uses one queue.
+## 2. Parallel yet ordered per key?
 
-## 3. Where's the last line of defence?
+- Route work by **key hash** into internal queues: same key, same thread.
+- Or use a library (Confluent Parallel Consumer, key-ordered mode).
 
-**At the target.** Each event carries a `version` or `sequence`; the consumer drops events with a version less than or equal to the current state:
+## 3. Where is the last line of defense?
 
-```sql
-UPDATE orders SET status = :s, version = :v WHERE id = :id AND version < :v;
--- 0 rows: an old or duplicate event, skip
-```
-
-For a state machine (CREATED → PAID → SHIPPED): reject invalid transitions and **park the event to wait**.
-
-## 4. Is there global ordering?
-
-Only with **a single partition**, which **can't scale**. The business rarely needs it.
+The target stores a **version**: drop events whose version is less than or equal to the stored one. Retry topics, replays or infrastructure glitches may reorder, and data still stays correct.
 
 ## Follow-up questions
 
-- **Ordering per what unit?** Usually per entity, not system-wide.
-- **Does a retry topic break ordering?** Yes: the failed record takes a detour while later records of the same key move on. Design consumers to tolerate reordering rather than trusting the infrastructure absolutely.
+- **Is there global ordering?** Only with a single-partition topic, losing parallelism; rarely truly needed.
+- **Do retry topics break ordering?** Yes: a failed record takes a detour while later same-key records continue.
 - **Trap:** "A Kafka topic is ordered." Only each partition is.

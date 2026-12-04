@@ -2,6 +2,7 @@
 title: "Messaging & Kafka"
 description: "Message broker, kiến trúc Kafka, producer và consumer group, rebalance, thứ tự, exactly-once và outbox."
 order: 140
+concise: true
 subtopics:
   - id: messaging-basics
     title: "Message broker cơ bản"

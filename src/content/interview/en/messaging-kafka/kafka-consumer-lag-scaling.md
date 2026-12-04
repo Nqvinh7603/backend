@@ -20,51 +20,45 @@ quiz:
 
 ## Short answer
 
-**Lag** = **log end offset − committed offset**, summed over partitions, and it should be **expressed as time**. When lag grows, **diagnose before scaling**: more consumers help only while there are fewer consumers than partitions and the load is even.
+**Lag** is the backlog of unprocessed messages: **log end offset minus committed offset**, best expressed in **seconds**. When lag grows, **diagnose before scaling**; more consumers only help when load is evenly spread.
 
 ```mermaid
 flowchart TD
-  L["Lag grows"] --> D{"Piled on few partitions?"}
-  D -->|"Yes"| H["Hot key: change key, salt"]
-  D -->|"No"| S{"Slow processing, rebalances?"}
-  S -->|"Yes"| F["Fix that cause first"]
-  S -->|"No, real traffic growth"| G["Add consumers ≤ partitions"]
+  L["Lag grows"] --> P{"Lag on one partition?"}
+  P -->|"yes"| H["Hot key: change key or salt"]
+  P -->|"no"| D{"Downstream slow?"}
+  D -->|"yes"| F["Fix the DB or API behind"]
+  D -->|"no"| S["Add consumers, up to partition count"]
 ```
 
 **3 points to say:**
 
-1. **Lag = log end offset − committed offset**; measure with `kafka-consumer-groups`, Burrow, `records-lag-max`, and **convert it to seconds**.
-2. **Diagnose before scaling**: lag distribution, rebalances, slow downstream, real traffic growth, poison pill.
-3. Useful consumers **max out at the partition count**; for a **hot partition**, change the key, salt it, or split the topic.
+1. Express lag as time.
+2. Diagnose before scaling.
+3. Hot partition: fix the key.
 
-## 1. How do you diagnose before scaling?
+## 1. How do you diagnose?
 
-1. **Even lag or concentrated on a few partitions?** One hot partition means a hot key or one bad consumer: more consumers won't help.
-2. **Are consumers rebalancing constantly** (exceeding `max.poll.interval.ms`)?
-3. **Is per-record processing time rising?** Usually a slow downstream (DB, external API): more consumers just hammer it harder.
-4. **Has inbound traffic really grown** (a flash sale)? Only then scale, within the partition count.
-5. **Is a poison pill** stalling a partition?
+Like a supermarket queue getting longer: maybe too few counters, or maybe one counter is stuck with a customer buying a whole cart.
 
-## 2. What if one merchant is 40% of the traffic?
+- Look at lag **per partition**: concentrated or even?
+- Are there constant **rebalances**?
+- Is the **downstream** (DB, API) slower?
+- Did incoming traffic really grow, or is a **bad message** blocking?
 
-That merchant's partition lags forever because **only one consumer can read it**.
+## 2. One key is 40% of traffic?
 
-| Option | Trade-off |
-|---|---|
-| A finer key (`orderId` instead of `merchantId`) | Lose per-merchant order |
-| Salt the key (`merchantId#0..7`) | Order only within each salt |
-| Move big merchants to their own topic with more partitions | Another topic to operate |
-| Parallelize inside the consumer by sub-key (parallel consumer) | A more complex consumer |
+All messages with that key land in one partition, so one consumer carries them. More consumers or partitions can't split it.
 
-## 3. What do you monitor on the cluster?
+- Use a finer key, or **salt** it (add a random suffix) if strict ordering isn't needed.
+- Move the big customer to its own topic.
 
-- **Lag per group**, also as time.
-- **Under-replicated / offline partitions**, ISR shrink/expand.
-- **p99 latency** for produce/fetch, disk, network.
-- **Active controller count**, **rebalance count**.
+## 3. How do you measure lag?
+
+`kafka-consumer-groups --describe`, Burrow, the `records-lag-max` metric. Alert on a **steady upward trend**, not a fixed threshold.
 
 ## Follow-up questions
 
-- **How do you alert on lag?** On a sustained upward trend, not a fixed threshold. Autoscale on lag (KEDA), capped by partitions and downstream capacity.
-- **Is zero lag good?** Not necessarily: consumers may commit without really processing (auto-commit with async processing).
-- **Trap:** "Rising lag means too few consumers." Very often it's a slow downstream or skewed distribution.
+- **Autoscale on lag?** Yes (KEDA), but cap it at the partition count and downstream capacity.
+- **Is zero lag good?** Not always: auto-commit with async processing can commit before processing.
+- **Trap:** "Growing lag means too few consumers." Very often it's a slow downstream or skewed keys.

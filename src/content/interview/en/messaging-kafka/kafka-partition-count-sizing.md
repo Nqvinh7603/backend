@@ -20,53 +20,42 @@ quiz:
 
 ## Short answer
 
-**Start from target throughput**: take the larger of throughput / one partition's capacity and throughput / one consumer's capacity, then **multiply by a 2–3 year growth factor**. **Don't create a huge number**: **6–60 partitions** is usually enough for a business topic.
+**Start from the target throughput**: take the larger of throughput divided by one partition's capacity and throughput divided by one consumer's capacity, then **multiply by a growth factor**. Don't create huge numbers: **6–60** is usually enough.
 
 ```mermaid
 flowchart TD
-  T["Target throughput"] --> A["Divide by partition capacity"]
-  T --> B["Divide by consumer capacity"]
-  A --> M["Take the larger"]
+  T["Target 60 MB/s"] --> A["Divide by partition 10 MB/s = 6"]
+  T --> B["Divide by consumer 5 MB/s = 12"]
+  A --> M["Take the larger: 12"]
   B --> M
   M --> G["Multiply by growth factor"]
-  G --> N["Pick an easily divisible number"]
 ```
 
 **3 points to say:**
 
-1. Partitions ≥ **throughput / one consumer's capacity** (and one partition's); measure consumer capacity with a **load test** before deciding.
-2. **Multiply by growth**, because adding partitions later **breaks per-key ordering**; pick a number **divisible by many numbers**.
-3. Too many partitions: **small batches, slow failover, heavy rebalances**, more file handles and memory.
+1. Size by consumer and partition capacity.
+2. Apply the growth factor up front.
+3. Too many partitions cost too.
 
-## 1. How do you size a new payments topic?
+## 1. How do you size a new topic?
 
-```text
-Current peak 3,000 msg/s, ×3 in 2 years      = 9,000 msg/s
-One consumer (DB call ~5 ms/record, serial)   ≈ 200 msg/s
-Parallelism needed                            = 45 consumers
-One partition writes several MB/s             → not the bottleneck
-Choose                                        = 48 or 60
-```
+Like opening checkout counters: count customers per hour, divide by one counter's capacity, then add room for peak season.
 
-- **48 or 60** divide by many numbers, spreading evenly over 6, 12 or 24 consumers.
-- **Key** = `paymentId` or `accountId`, depending on what needs ordering; check the key distribution isn't skewed.
-- **RF=3**, `min.insync.replicas=2`.
-
-For fewer partitions, **parallelize inside the consumer by key** (parallel consumer) instead of adding partitions.
+- 60 MB/s, a partition writes 10 MB/s: need 6. A consumer handles 5 MB/s: need 12.
+- Each partition has one consumer per group, so take **12**.
+- Multiply by 2–3 years of growth, because adding partitions later **breaks per-key ordering**.
+- Measure consumer capacity with a **load test**, don't guess.
 
 ## 2. What do too many partitions cost?
 
-| Cost | Detail |
-|---|---|
-| Brokers | Each partition × RF is replicas with segments, indexes, file handles |
-| Failover | Leaders must be elected for every partition of a dead broker; KRaft is much faster than old ZooKeeper mode but still proportional |
-| Producers | Batches are per partition: more partitions, smaller batches, worse compression, more buffer |
-| Consumers | Bigger rebalances and assignments, more fetch sessions |
+- Smaller batches, worse compression.
+- When a broker dies, many leaders must be re-elected: **slower failover**.
+- Heavier rebalances, more file handles and memory.
 
-Rule of thumb: **a few thousand partitions (replicas included) per broker** is comfortable. KRaft (the only mode since Kafka 4.0) lets clusters reach hundreds of thousands or millions of partitions, but that's **a limit, not a target**.
+Pick a number **divisible by many numbers** (12, 24, 48) so it splits evenly as consumer counts change.
 
 ## Follow-up questions
 
 - **More consumers than partitions?** The extras sit idle.
-- **How do you make the answer convincing?** Show the calculation, not a gut number.
+- **How do you answer convincingly?** Show the calculation, not a gut-feel number.
 - **Trap:** "More partitions are always faster." Past a point, latency and operational cost grow faster than throughput.

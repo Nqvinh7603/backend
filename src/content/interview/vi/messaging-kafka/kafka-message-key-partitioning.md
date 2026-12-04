@@ -20,43 +20,41 @@ quiz:
 
 ## Trả lời ngắn
 
-Record **có key** vào partition **`murmur2(key) % N`**: cùng key cùng partition nên **giữ thứ tự**. Record **không key** dùng **sticky partitioner**, dồn đầy batch rồi chuyển. Số partition **chỉ tăng được**, và tăng thì **key đổi partition**.
+Record **có key** vào partition **`murmur2(key) % N`**: cùng key cùng partition nên **giữ thứ tự**. Không key thì gom theo batch, **không giữ thứ tự**. Tăng số partition thì **key đổi partition**.
 
 ```mermaid
 flowchart TD
   R["Record"] --> K{"Có key?"}
-  K -->|"Có"| H["murmur2 của key mod N"]
+  K -->|"có"| H["murmur2 key mod N"]
   H --> P["Cùng key, cùng partition"]
-  K -->|"Không"| S["Sticky: đầy batch rồi chuyển"]
-  P -->|"tăng N"| X["Key sang partition khác"]
+  K -->|"không"| S["Sticky partitioner, dồn batch"]
 ```
 
 **3 ý phải nói:**
 
-1. Có key: **`murmur2(key) % N`**, cùng key cùng partition, **giữ thứ tự theo key**.
-2. Không key: **sticky partitioner** (Kafka 2.4+, uniform sticky từ 3.3) cho batch lớn, **không giữ thứ tự**.
-3. **Tăng partition đổi ánh xạ key**, phá thứ tự lúc chuyển tiếp; **không giảm được**, muốn giảm thì tạo topic mới.
+1. Cùng key giữ thứ tự.
+2. Tăng partition đổi ánh xạ key.
+3. Số partition không giảm được.
 
 ## 1. Tăng partition gây gì?
 
-Từ 6 lên 8: `hash % 6` khác `hash % 8`, nên event mới của `order-42` có thể **vào partition khác** event cũ.
+Giống chia thư theo `số nhà % 6` vào 6 hộc. Đổi thành 12 hộc thì nhiều nhà sang hộc khác, thư cũ vẫn nằm ở hộc cũ.
 
-- Hai consumer có thể xử lý event cũ và mới của **cùng đơn song song**, sai thứ tự.
-- **Topic compacted**: bản cũ và mới của một key nằm ở hai partition; compaction không còn giữ "bản mới nhất" đúng nghĩa.
+- 6 lên 12 partition: nhiều key sang partition mới, dữ liệu cũ **không được di chuyển**.
+- Lúc chuyển tiếp, event mới của một đơn có thể được xử lý trước event cũ còn nằm ở partition cũ: **vỡ thứ tự**.
 
 ## 2. Tăng an toàn hơn thế nào?
 
-- **Dừng producer**, chờ consumer xử lý hết, rồi tăng.
-- Hoặc **tạo topic mới** nhiều partition hơn và chuyển dần (dual write hoặc mirror), cho consumer đọc hết topic cũ trước.
-
-**Giảm partition** thì Kafka không hỗ trợ (phải trộn log nhiều partition và hỏng offset): tạo topic mới và migrate.
+- Chọn số partition **dư ngay từ đầu** để khỏi phải tăng.
+- Buộc phải đổi: tạo **topic mới**, dừng producer, chờ consumer đọc hết topic cũ rồi chuyển sang.
+- Muốn giảm partition cũng phải tạo topic mới.
 
 ## 3. Một key quá nóng thì sao?
 
-Một merchant chiếm 40% traffic: thêm **hậu tố** (`merchant-7#0..3`) để rải ra nhiều partition. Đổi lại **mất thứ tự toàn cục của key đó**; chỉ làm khi nghiệp vụ cho phép thứ tự theo đơn vị nhỏ hơn (theo đơn hàng thay vì theo merchant).
+Mọi message của key đó dồn vào một partition. Chọn key theo **đơn vị cần thứ tự** (`orderId`), không theo thứ ít giá trị như `country`; key nóng thì thêm hậu tố (salt) nếu không cần thứ tự.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn key thế nào?** Theo đơn vị cần thứ tự (`orderId`, `accountId`), không theo thứ ít giá trị (`country`) gây lệch tải.
-- **Key null có giữ thứ tự không?** Không. Nên chọn số partition dư ngay từ đầu để khỏi phải tăng.
-- **Bẫy:** "Tăng partition là an toàn, không ảnh hưởng gì." Nó đổi ánh xạ key → partition.
+- **Key null có giữ thứ tự không?** Không; sticky partitioner chỉ tối ưu batch.
+- **Tự viết partitioner được không?** Được, nhưng mọi producer phải dùng cùng một cái.
+- **Bẫy:** "Tăng partition là an toàn, không ảnh hưởng gì." Nó đổi ánh xạ key sang partition.
