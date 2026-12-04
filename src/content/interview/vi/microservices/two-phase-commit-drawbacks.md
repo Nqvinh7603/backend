@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**2PC**: coordinator gửi `prepare` tới mọi participant; tất cả YES thì `commit`, có NO hoặc timeout thì `rollback`. Nhược điểm: **giữ khoá suốt hai pha**, chậm theo bên **chậm nhất**, và **kẹt** khi coordinator chết sau prepare; Kafka, REST **không hỗ trợ XA**.
+**2PC**: coordinator hỏi mọi bên "sẵn sàng chưa"; tất cả YES thì commit, có NO thì rollback. Nhược điểm: **giữ khoá suốt hai pha** và **kẹt** khi coordinator chết sau khi mọi bên đã YES.
 
 ```mermaid
 sequenceDiagram
@@ -35,42 +35,33 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. **2PC**: coordinator gửi **prepare**, tất cả YES thì **commit**, có NO hoặc timeout thì **rollback**.
-2. Nhược điểm: **giữ khoá suốt hai pha**, chậm theo bên **chậm nhất**, **kẹt** (in-doubt transaction) khi coordinator chết sau prepare.
-3. REST, Kafka, phần lớn NoSQL **không có XA**; microservices đặt invariant trong một service, phần còn lại **saga + outbox**.
+1. Giữ khoá qua nhiều vòng mạng.
+2. Coordinator chết thì các bên kẹt.
+3. Microservices dùng saga + outbox.
 
 ## 1. Hai pha diễn ra thế nào?
 
+Giống đám cưới: chủ lễ hỏi cả hai "có đồng ý không". Cả hai đã nói "có" mà chủ lễ ngất trước khi tuyên bố, thì không ai dám tự coi là đã cưới hay chưa.
+
 ```text
-Pha 1: coordinator → prepare → A, B   (mỗi bên ghi redo/undo, giữ lock, trả YES/NO)
+Pha 1: coordinator → prepare → A, B   (mỗi bên ghi log, giữ lock, trả YES/NO)
 Pha 2: tất cả YES → commit;  có NO → rollback
 ```
 
 ## 2. Vấn đề của 2PC là gì?
 
-- **Blocking**: participant đã YES phải chờ quyết định; coordinator chết thì dòng bị khoá tới khi nó hồi phục (**in-doubt transaction**).
-- **Khoá dài**: lock giữ qua ít nhất hai vòng mạng; tranh chấp cao làm throughput tụt mạnh.
+- **Kẹt**: bên đã YES không được tự quyết vì không biết bên kia nhận commit hay rollback; giữ khoá tới khi coordinator quay lại.
+- **Khoá dài**: tranh chấp cao làm throughput tụt mạnh.
 - **Availability là tích**: mọi bên phải sống cùng lúc.
-- **Hỗ trợ hạn chế**: XA có ở PostgreSQL (`PREPARE TRANSACTION`), MySQL, JMS; **không có** ở REST, phần lớn NoSQL, Kafka.
+- REST, Kafka, phần lớn NoSQL **không hỗ trợ XA** (chuẩn 2PC).
 
 ## 3. Khi nào 2PC vẫn hợp lý?
 
-- Trong Java: **JTA** với Atomikos/Narayana.
-- Hai resource trong **cùng hệ thống nội bộ**, tải thấp, cần atomicity tuyệt đối (ví dụ DB + JMS cũ).
-
-## 4. "Dùng distributed transaction để tăng TPS"?
-
-- Distributed transaction là để **giữ đúng** (atomicity), **không để nhanh**.
-- Nó chỉ không làm chậm khi dữ liệu đã chia tốt, ít tranh chấp khoá.
-- Tranh nhau cùng tài nguyên thì thêm node chỉ thêm vòng mạng và thời gian giữ khoá.
-- Hỏi lại **nút thắt thật** (tranh chấp, I/O, CPU), rồi mới chọn shard, cache hay đổi thiết kế.
+- Hai tài nguyên nội bộ, tải thấp, cần atomicity tuyệt đối (DB + JMS cũ, qua JTA).
+- Trong microservices: đặt luật nhất quán trong **một service**, phần còn lại dùng **saga + outbox**.
 
 ## Câu hỏi nối tiếp
 
-- **3PC có giải quyết blocking không?** Giảm trong mô hình lý thuyết, nhưng không chịu được network partition; hầu như không dùng thực tế.
-- **Spanner, CockroachDB dùng 2PC sao vẫn ổn?** Kết hợp 2PC với Paxos/Raft để coordinator không là điểm chết.
-- **Bẫy:** "2PC đảm bảo nhất quán trong mọi tình huống lỗi." Coordinator mất log hoặc heuristic commit vẫn để lại trạng thái lệch.
-
-::::deep[Heuristic commit là gì]
-Khi participant chờ quyết định quá lâu (coordinator chết hẳn), một số hệ thống cho phép quản trị viên hoặc chính participant **tự quyết** commit hay rollback để nhả khoá: đó là heuristic decision. Nếu nó đoán khác quyết định thật của coordinator, hai bên lệch nhau và phải sửa tay. Đây là lý do "2PC đảm bảo atomicity" chỉ đúng khi coordinator và log của nó cuối cùng hồi phục.
-::::
+- **Spanner, CockroachDB dùng 2PC sao vẫn ổn?** Kết hợp 2PC với Raft/Paxos nên coordinator không là điểm chết.
+- **Dùng distributed transaction để tăng TPS?** Không: nó để giữ đúng, không để nhanh; tìm nút thắt thật trước.
+- **Bẫy:** "2PC đảm bảo nhất quán trong mọi tình huống lỗi." Coordinator mất log vẫn để lại trạng thái lệch.

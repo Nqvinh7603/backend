@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Each service owns **one business capability**, with **high cohesion** inside and **loose coupling** outside. The concrete rules follow: **its own data**, talking via **APIs or events**, **independent deploys**, and **designing for failure**.
+Each service handles **one business capability** (ordering, payment), with **high cohesion** inside and **loose coupling** outside. The rules follow: **own data**, **independent deploys**, **designed for failure**.
 
 ```mermaid
 flowchart TD
@@ -33,48 +33,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. One service = **one business capability** (ordering, payment), not a table; splitting too fine creates a **distributed monolith**.
-2. **High cohesion** inside, **loose coupling** outside: own data, communication via **APIs/events**, **versioned** contracts.
-3. **Independent deploys**, **design for failure** (timeouts, circuit breakers, idempotent consumers) and **observability** from day one.
+1. One business capability, not one table.
+2. Deploying together means wrong boundaries.
+3. Design for failure from day one.
 
-## 1. How big is "one thing"?
+## 1. How big is "one job"?
 
-- One **business capability** (ordering, payment, shipping), not one table or one CRUD operation.
-- Too small ("a tax service", "a send-order-email service") creates long call chains and a distributed monolith.
+Like a restaurant: kitchen, cashier and delivery each do their whole part.
 
-```java
-// Wrong: OrderService does three other services' jobs
-void placeOrder(Order o) {
-    validateUser(o);      // User's job
-    chargeCard(o);        // Payment's job
-    sendEmail(o);         // Notification's job
-    orders.save(o);
-}
-```
+- A service is **one business capability**, not a table or a CRUD operation.
+- One service per table means a feature must change and deploy 5 services at once: that is a **distributed monolith**.
 
 ## 2. How do cohesion and coupling differ?
 
 | | High cohesion | Loose coupling |
 |---|---|---|
-| About | Inside one service | Relationships between services |
-| Good sign | Order logic (create, cancel, compute totals) lives together | Changing Payment doesn't require redeploying Order |
-| Bad sign | One feature means editing three services | Reading another service's tables directly |
+| About | inside one service | relations between services |
+| Good sign | order logic lives together | changing Payment doesn't redeploy Order |
+| Bad sign | one feature edits three services | reading another service's tables |
 
-## 3. Which concrete rules follow?
+## 3. What concrete rules follow?
 
-- **Database per service**: nobody else reads your tables; if they need data, they call an API or keep a copy from events.
-- **Clear, versioned contracts**: OpenAPI, `.proto`, event schemas; changes must be backward compatible.
-- **Independent deploys**: one pipeline per service; needing to deploy together is a problem.
+- **Own DB**: need data? Call an API or keep a copy from events.
+- **Versioned contracts**: OpenAPI, `.proto`, event schemas; changes stay backward compatible.
 - **Design for failure**: timeouts, bounded retries, circuit breakers, idempotent consumers.
-- **Observable**: logs with a `traceId`, metrics, health checks from day one.
-- **A team owns the service**: one team is responsible from code to operations.
 
 ## Follow-up questions
 
-- **What if two services always change together?** Merge them; the boundary is in the wrong place.
-- **Can services share libraries?** Technical libraries (logging, HTTP clients), yes; libraries holding business entities, no.
-- **Trap:** "The smaller the service, the more microservice-y." Size isn't the goal; changing and deploying independently is.
-
-::::deep[Smart endpoints, dumb pipes]
-Business logic lives in the services, while the pipes (HTTP, Kafka) just move data. The opposite is the old ESB style: a broker or gateway holding business routing rules, transforming messages, orchestrating processes. It is fast at first but becomes the place every team queues up to change. Putting business orchestration in the gateway or in broker configuration is a sign you're walking down that road again.
-::::
+- **Two services always change together?** Merge them; the boundary is wrong.
+- **Can services share libraries?** Technical ones yes; libraries with business entities no.
+- **Trap:** "A circuit breaker removes tight coupling." Breakers stop failures spreading; they don't fix wrong boundaries.

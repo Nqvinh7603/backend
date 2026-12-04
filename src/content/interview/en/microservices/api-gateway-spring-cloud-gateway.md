@@ -20,11 +20,11 @@ quiz:
 
 ## Short answer
 
-An **API gateway** is the **single entry point** for clients: it routes, validates tokens, rate-limits, handles CORS and forwards the request to the right service, with **no business logic**. In Spring Cloud Gateway each **route** = `id` + `uri` + **predicates** + **filters**.
+An **API gateway** is the **single entry point** for clients: routing, authentication, rate limiting, with **no business logic**. If the WebFlux version **freezes entirely**, suspect **blocking code on the event loop**.
 
 ```mermaid
 flowchart TD
-  C["Client"] --> P["Predicate matches route?"]
+  C["Client"] --> P["Predicate matches a route?"]
   P -->|"no"| N["404"]
   P -->|"match"| F["Filters: auth, rate limit"]
   F -->|"uri lb://order-service"| S["order-service"]
@@ -32,57 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. The gateway does cross-cutting work: **routing, authentication, rate limiting, CORS**; **no business logic**, and services still check permissions themselves.
-2. A route = **id + uri + predicates + filters**; since Spring Cloud **2025.0** config lives under `spring.cloud.gateway.server.webflux` / `.webmvc`.
-3. A gateway that **freezes entirely** now and then usually has **blocking code on the event loop** (JDBC, `block()`) in the WebFlux variant.
+1. The gateway holds no business logic.
+2. A route = id, uri, predicates, filters.
+3. Never run blocking code on the event loop.
 
 ## 1. What does a route look like?
+
+Like a building's front desk: it checks badges and points to the right floor, but does no office's work.
 
 ```yaml
 spring.cloud.gateway.server.webflux.routes:
   - id: orders
     uri: lb://order-service           # via service discovery
     predicates: [ Path=/api/orders/** ]
-    filters:
-      - StripPrefix=1                  # /api/orders/1 → /orders/1
-      - name: Retry
-        args: { retries: 2, methods: GET }
+    filters: [ StripPrefix=1 ]        # /api/orders/1 → /orders/1
 ```
 
-- **Predicates**: Path, Host, Method, Header, Query, time.
-- **Filters**: StripPrefix, AddRequestHeader, TokenRelay, RequestRateLimiter (Redis), Retry, CircuitBreaker.
+- **Predicates** pick the route: Path, Host, Method, Header.
+- **Filters** process the request: add headers, rate limit, retry, circuit breaker.
 
-## 2. What changed in current versions?
+Since Spring Cloud 2025.0, config lives under `spring.cloud.gateway.server.webflux` or `.webmvc`.
 
-- Since Spring Cloud **2025.0**, configuration lives under `spring.cloud.gateway.server.webflux.*` or `.webmvc.*`.
-- Starters: `spring-cloud-starter-gateway-server-webflux` / `-webmvc`; the **2025.1** train removed the old artifacts.
-- Two flavours: **WebFlux** (Netty, event loop) and **Server MVC** (servlet, works well with virtual threads).
+## 2. The gateway sometimes freezes for seconds?
 
-## 3. The whole gateway hangs for a few seconds now and then?
+The WebFlux version runs on **a few Netty event-loop threads**, not Tomcat.
 
-- First suspect: **blocking code on the event loop** in the WebFlux flavour: a custom filter calling JDBC, `RestTemplate`, reading files, `block()`.
-- A few such requests occupy all the `reactor-http-nio-*` threads and every route stalls.
-- Check: **a thread dump**, or **BlockHound** in tests.
-- Fix: use reactive APIs, move blocking work to `Schedulers.boundedElastic()`, or switch to Gateway Server MVC; also check timeouts to target services and the HTTP client connection pool.
+- A custom filter calling JDBC, `RestTemplate` or `block()` holds that thread, and every route on it stalls.
+- Check with a thread dump, or BlockHound in tests.
+- Fix: use reactive APIs, move blocking work to `Schedulers.boundedElastic()`, or switch to the Server MVC version.
 
 ## Follow-up questions
 
-- **Does the gateway become a single point of failure?** Run several instances behind a load balancer and keep them stateless.
-- **If the gateway authenticates, can services skip checks?** No: services still check authorization (defence in depth, zero trust).
-- **Trap:** "Put business orchestration in the gateway for convenience." It becomes a new monolith every team has to edit.
-
-::::deep[The BFF (Backend for Frontend) pattern]
-When web, mobile and partners need different data, instead of one bloated gateway with every kind of aggregation, each client type gets **its own thin gateway** owned by the matching frontend team. A BFF may combine a few calls and trim fields to fit a screen, but still holds no business rules; those live in the services behind it.
-::::
-
-::::deep[The gateway's three groups of jobs, and what they cost]
-| Group | Concrete jobs |
-|---|---|
-| Protection | Token validation (JWT, API key), rate limiting per IP/user, CORS, rejecting oversized bodies |
-| Routing and transformation | Route by path/host, add an `X-User-Id` header after authentication, gRPC-JSON transcoding, aggregate a few responses (BFF) |
-| Operations | Shared access logs and metrics, attaching a trace id, caching read-heavy responses, a circuit breaker towards each target service |
-
-Without a gateway, clients must know every service's address, and every service re-implements authentication, CORS and rate limiting in its own way.
-
-The cost: **one more hop** (usually under 1–2 ms), **one more component to scale and be on call for**, and with a single instance it's a **single point of failure**. Fine-grained authorisation ("can this user edit this order?") still belongs in the service, because only the service understands the data.
-::::
+- **Is the gateway a single point of failure?** Run several instances behind a load balancer and keep it stateless.
+- **If the gateway authenticates, can services skip checks?** No: each service still checks permissions on its own data.
+- **Trap:** "Put business logic in the gateway, it's handy." It becomes a new monolith every team must edit.

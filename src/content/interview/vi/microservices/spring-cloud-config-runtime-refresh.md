@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Spring Cloud** là bộ thư viện trên Spring Boot: **Config**, discovery, **LoadBalancer**, **Gateway**, OpenFeign/HTTP interface, **CircuitBreaker** với Resilience4j. Đổi cấu hình an toàn: Config Server đọc **Git có review**, client refresh qua `/actuator/refresh` hoặc **Spring Cloud Bus**, **validate** và refresh **theo đợt**.
+**Spring Cloud Config** đọc cấu hình từ **Git** và phát cho các service; client refresh lúc chạy, không cần restart. Đổi an toàn: **review qua Git**, **validate**, rồi refresh **theo đợt**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,42 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Spring Cloud gồm **Config, discovery, LoadBalancer, Gateway, OpenFeign/HTTP interface, CircuitBreaker**; **Ribbon, Hystrix, Zuul 1 đã ngừng**.
-2. Refresh lúc chạy: `@ConfigurationProperties` được **rebind**, bean `@RefreshScope` **tạo lại**; **Bus** broadcast tới mọi instance.
-3. An toàn: **Git có review**, **`@Validated`**, refresh **canary theo đợt**, secret ở **Vault**; DataSource, port, pool vẫn cần restart.
+1. Cấu hình nằm trong Git có review.
+2. Validate để giá trị sai bị từ chối.
+3. Refresh từng đợt, không cùng lúc.
 
-## 1. Thành phần nào giải vấn đề nào?
+## 1. Refresh lúc chạy hoạt động thế nào?
 
-| Vấn đề | Thành phần |
-|---|---|
-| Cấu hình tập trung | Spring Cloud Config |
-| Discovery | Eureka, Consul, Kubernetes |
-| Chia tải phía client | Spring Cloud LoadBalancer |
-| Cửa vào | Spring Cloud Gateway |
-| Gọi service | OpenFeign, `@HttpExchange` |
-| Chịu lỗi | Spring Cloud CircuitBreaker + Resilience4j |
-
-**Ribbon, Hystrix, Zuul 1 đã ngừng.** Trên Kubernetes, ConfigMap/Secret (kèm External Secrets hoặc Vault) thường thay Config Server.
-
-## 2. Refresh lúc chạy hoạt động thế nào?
+Giống đổi bảng giá ở chuỗi cửa hàng: in thử ở một cửa hàng, ổn rồi mới phát cho cả chuỗi.
 
 ```java
 @ConfigurationProperties("pricing") @Validated
 public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → bị từ chối
 ```
 
-- `@ConfigurationProperties` được **rebind** khi refresh.
+- `@ConfigurationProperties` được **gắn lại giá trị mới** khi refresh.
 - Bean `@RefreshScope` bị **tạo lại** ở lần dùng kế tiếp.
-- **Bus** (Kafka/RabbitMQ) broadcast refresh tới mọi instance.
+- **Spring Cloud Bus** (qua Kafka, RabbitMQ) báo refresh tới mọi instance.
 
-## 3. Làm sao refresh an toàn?
+## 2. Làm sao refresh an toàn cho 50 instance?
 
-- Nguồn cấu hình là **Git**: có review, lịch sử, rollback.
-- **Canary**: refresh một nhóm trước, xem metric, rồi mới tới phần còn lại.
-- **Secret ở Vault**, không ở Git.
-- Config Server chạy **nhiều bản**; client `fail-fast` + retry khi khởi động.
-- Biết giới hạn: **DataSource, port server, kích thước pool** thường cần restart.
+- **Canary**: refresh vài instance trước, xem metric, rồi mới tới phần còn lại. Broadcast cùng lúc đẩy giá trị sai tới cả 50.
+- Secret để ở **Vault**, không để trong Git.
+- Biết giới hạn: DataSource, port, kích thước pool vẫn cần restart.
+
+## 3. Spring Cloud còn gồm gì?
+
+| Vấn đề | Thành phần |
+|---|---|
+| Cấu hình tập trung | Spring Cloud Config |
+| Cửa vào | Spring Cloud Gateway |
+| Chia tải phía client | Spring Cloud LoadBalancer |
+| Chịu lỗi | CircuitBreaker + Resilience4j |
+
+Ribbon, Hystrix, Zuul 1 đã ngừng.
 
 ## Câu hỏi nối tiếp
 
-- **Feature flag có nên để trong Config Server?** Flag đổi thường xuyên và cần target theo user; dùng hệ chuyên dụng (Unleash, LaunchDarkly).
-- **Trên Kubernetes còn giữ Spring Cloud không?** Bỏ Config Server/Eureka được, thường vẫn giữ Gateway và Resilience4j.
+- **Trên Kubernetes còn cần Config Server?** Thường thay bằng ConfigMap, Secret; vẫn giữ Gateway, Resilience4j.
+- **Feature flag để trong Config Server?** Nên dùng hệ chuyên dụng (Unleash) vì flag đổi thường và cần nhắm theo user.
 - **Bẫy:** "`@RefreshScope` đổi được mọi thứ không cần restart." Bean hạ tầng như connection pool không tự khởi tạo lại an toàn.
-
-::::deep[Release train và audit thay đổi cấu hình]
-Spring Cloud đi theo **release train** khớp với Boot: 2025.1 "Oakwood" cho Boot 4.0/4.1, 2026.0 "Paddington" cho Boot 4.2 từ 11/2026. Chọn train theo bảng tương thích chính thức, đừng trộn phiên bản lẻ. Refresh lúc chạy là **một thay đổi production**: cần audit (ai đổi, đổi gì, lúc nào), canary và metric để biết khi nào giá trị mới thật sự có hiệu lực trên từng instance.
-::::

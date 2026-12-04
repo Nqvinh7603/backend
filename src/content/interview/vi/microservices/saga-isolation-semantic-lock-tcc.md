@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Các bước của saga **commit riêng lẻ**, nên saga khác có thể **đọc hoặc ghi đè trạng thái trung gian**. Chống bằng **countermeasure** (semantic lock, commutative update, version, đổi thứ tự bước), hoặc **TCC** (Try–Confirm–Cancel) khi tài nguyên **giữ chỗ được** như tiền, tồn kho, ghế.
+Mỗi bước saga **commit riêng**, nên saga khác **thấy hoặc ghi đè trạng thái dở dang**. Chống bằng **semantic lock**, **version**, hoặc **TCC** khi tài nguyên **giữ chỗ được** (tiền, tồn kho, ghế).
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,19 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Saga **thiếu isolation**: mỗi bước commit riêng nên saga khác **thấy hoặc ghi đè trạng thái trung gian**.
-2. Countermeasure: **semantic lock** (`*_PENDING` có timeout), **commutative update**, **version**, đổi thứ tự bước.
-3. **TCC** giữ chỗ rồi Confirm/Cancel, không ai thấy "đã trừ rồi hoàn"; phải xử lý **empty rollback, suspension, idempotency**.
+1. Saga không có isolation.
+2. Semantic lock có timeout.
+3. TCC: giữ chỗ rồi xác nhận hoặc huỷ.
 
-## 1. Có những countermeasure nào?
+## 1. Có những cách chống nào?
 
-- **Semantic lock**: bước đầu đặt `order.status = APPROVAL_PENDING`; bước khác gặp trạng thái này thì trả lỗi để client retry. Cần **timeout** để không kẹt mãi.
-- **Commutative update** (cập nhật giao hoán): `balance = balance - 100` thay vì ghi đè số dư đã đọc.
-- **Version / optimistic lock**: `UPDATE … WHERE version = ?`, lệch thì đọc lại.
-- **Reread value**: đọc lại trước khi ghi ở bước sau.
-- **Đổi thứ tự bước**: bước có thể thất bại đặt trước bước làm lộ dữ liệu ra ngoài.
+Giống treo biển "đang sửa" lên cửa phòng: người khác thấy biển thì chờ, không xông vào.
+
+- **Semantic lock**: bước đầu đặt `order.status = APPROVAL_PENDING`; saga khác gặp trạng thái này thì chờ hoặc từ chối. Cần **timeout** để không kẹt mãi.
+- **Cập nhật giao hoán**: `balance = balance - 100` thay vì ghi đè số dư đã đọc.
+- **Version**: `UPDATE … WHERE version = ?`, lệch thì đọc lại.
+
+Nâng isolation level từng DB không giúp được: trạng thái dở dang nằm **giữa** các transaction.
 
 ## 2. TCC hoạt động thế nào?
 
@@ -57,22 +59,12 @@ Người khác **không thấy tiền "đã trừ rồi hoàn"**, chỉ thấy p
 
 ## 3. TCC phải xử lý những ca khó nào?
 
-- **Empty rollback**: Cancel tới mà Try chưa từng chạy (Try bị timeout) → ghi nhận và **trả thành công**.
-- **Suspension**: Try tới **sau** Cancel → phải **từ chối**, nếu không tài nguyên bị giữ mãi.
-- **Idempotency**: Confirm/Cancel bị gọi lại nhiều lần.
-
-## 4. Khi nào chọn saga thay vì TCC?
-
-- Bước **không giữ chỗ được** (gọi API đối tác).
-- Chấp nhận trạng thái trung gian hiện ra.
-- Mỗi service không muốn viết ba API.
+- **Cancel tới mà Try chưa chạy** (Try bị timeout): ghi nhận và trả thành công.
+- **Try tới sau Cancel**: phải từ chối, nếu không tài nguyên bị giữ mãi.
+- Confirm, Cancel bị gọi lại nhiều lần: phải idempotent.
 
 ## Câu hỏi nối tiếp
 
-- **Ai điều phối TCC?** Transaction coordinator (Seata TCC mode) hoặc orchestrator tự viết, lưu trạng thái từng nhánh.
-- **Áp mọi countermeasure cho mọi saga?** Không: chọn theo rủi ro nghiệp vụ.
+- **Khi nào dùng saga thay TCC?** Bước không giữ chỗ được (gọi API đối tác), hoặc chấp nhận trạng thái dở dang hiện ra.
+- **Áp mọi cách chống cho mọi saga?** Không: chọn theo rủi ro nghiệp vụ.
 - **Bẫy:** "TCC là 2PC nên chậm như 2PC." TCC không giữ lock DB qua mạng; nó giữ chỗ ở mức nghiệp vụ.
-
-::::deep[TCC trong đời thực: giữ ghế có hạn]
-Giữ ghế 20 phút khi khách vào trang thanh toán chính là **Try**; thanh toán thành công là **Confirm**; job hết hạn nhả ghế là **Cancel**. Ca suspension ở đây: IPN thành công tới sau khi job đã nhả ghế. Vì vậy phải ghi nhận "đã Cancel" bền vững và quyết định rõ: tiền vẫn ghi nhận, thử giữ ghế khác hoặc hoàn tiền, không âm thầm giữ lại ghế đã nhả.
-::::

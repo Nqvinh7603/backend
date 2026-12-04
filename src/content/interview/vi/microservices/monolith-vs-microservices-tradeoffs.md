@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Monolith** deploy một khối, gọi nhau bằng method call, chung một transaction; **microservices** chia thành service **deploy độc lập**, mỗi service **sở hữu dữ liệu riêng**, gọi nhau qua mạng. Tách khi **nhiều đội cần deploy độc lập** hoặc các phần **cần scale khác nhau**, không phải vì "hiện đại hơn".
+**Monolith** deploy một khối. **Microservices** deploy độc lập, dữ liệu riêng, gọi nhau qua mạng. Tách khi **nhiều đội cần deploy độc lập** hoặc **cần scale khác nhau**.
 
 ```mermaid
 flowchart TD
@@ -33,72 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Microservices đổi **độ phức tạp trong code** lấy **độ phức tạp phân tán**: mạng chậm và lỗi, dữ liệu trễ, debug qua nhiều service.
-2. Lý do tách trước hết là **tổ chức** (luật Conway, nhiều đội) rồi mới tới **scale khác nhau**; bắt đầu bằng **modular monolith**.
-3. Tránh **distributed monolith**: phải **deploy nhiều service cùng lúc** là dấu hiệu rõ nhất.
+1. Đổi phức tạp code lấy phức tạp phân tán.
+2. Bắt đầu bằng modular monolith.
+3. Tránh distributed monolith.
 
 ## 1. Hai kiểu khác nhau ở đâu?
 
-| Tiêu chí | Monolith | Microservices |
+Monolith như một căn nhà: đi phòng này sang phòng kia vài bước. Microservices như dãy nhà riêng: tự chủ hơn, nhưng sang nhau phải ra đường.
+
+| | Monolith | Microservices |
 |---|---|---|
-| Deploy | Một artifact | Mỗi service một pipeline |
-| Gọi nhau | Method call, nano giây | HTTP/gRPC/message, mili giây, có thể lỗi |
-| Transaction | ACID trong một DB | Saga, outbox, eventual consistency |
-| Scale | Scale cả khối | Scale riêng phần nóng |
-| Lỗi | Một bug rò bộ nhớ kéo sập cả app | Lỗi khoanh trong một service (nếu có timeout, breaker) |
-| Công nghệ | Một stack | Mỗi service chọn được stack riêng |
-| Vận hành | Đơn giản | Discovery, tracing, CI/CD, on-call từng service |
+| Deploy | một artifact | mỗi service một pipeline |
+| Gọi nhau | method call, nano giây | HTTP, message: mili giây, có thể lỗi |
+| Transaction | ACID trong một DB | saga, outbox, dữ liệu trễ |
+| Vận hành | đơn giản | tracing, discovery, on-call từng service |
 
-## 2. Đổi cái gì lấy cái gì?
+## 2. Dự án mới nên bắt đầu thế nào?
 
-- Đổi **độ phức tạp trong code** lấy **độ phức tạp phân tán**: mạng chậm và lỗi, dữ liệu trễ, debug qua nhiều service.
-- Lợi ích thật: **tự chủ của đội** (đổi và deploy không chờ ai) và **cô lập lỗi/scale**.
-- Nêu lý do **tổ chức** (luật Conway, số đội) trước lý do kỹ thuật.
+- **Modular monolith**: module tách rõ, không truy cập bảng của nhau.
+- Tách module thành service khi có **lý do đo được**: đội chờ nhau deploy, hoặc một phần có tải khác hẳn.
 
-## 3. Dự án mới nên bắt đầu thế nào?
+## 3. Distributed monolith là gì?
 
-- **Modular monolith**: ranh giới module rõ (package riêng, không truy cập bảng của nhau).
-- Tách module thành service khi có **lý do đo được**.
+Tách nhiều service nhưng vẫn **buộc chặt**, trạng thái tệ nhất. Dấu hiệu:
 
-## 4. Distributed monolith là gì?
-
-Tách thành nhiều service nhưng vẫn **ràng buộc chặt**, trạng thái tệ nhất. Dấu hiệu:
-
-- Một tính năng phải **deploy nhiều service cùng lúc theo thứ tự**.
-- Service **đọc bảng của nhau**; chuỗi gọi đồng bộ dài.
-- **Thư viện chung chứa entity**.
-
-Sửa: **gộp** các service luôn đổi cùng nhau, chuyển giao tiếp sang **event**, mỗi service sở hữu dữ liệu, thêm **contract test**.
-
-## 5. Tình huống nào chọn cái nào?
-
-| Tình huống | Chọn |
-|---|---|
-| Startup, team nhỏ, còn đang thử ý tưởng | Modular monolith |
-| Nhiều đội cùng sửa một codebase, chờ nhau deploy | Tách theo ranh giới đội |
-| Một phần có tải khác hẳn (ngày sale chỉ order, payment nóng) | Tách phần đó, scale riêng |
-| Monolith chậm nhưng chưa đo được nút thắt | Đo và tối ưu trước, chưa tách |
+- Một tính năng phải deploy nhiều service cùng lúc, theo thứ tự.
+- Service đọc bảng của nhau, hoặc tách theo tầng (một service controller, một service DB).
+- Thư viện chung chứa entity nghiệp vụ.
 
 ## Câu hỏi nối tiếp
 
-- **Tách monolith đang chạy thế nào?** Strangler fig: chặn từng route qua gateway, chuyển dần sang service mới.
-- **Chi phí vận hành cụ thể?** Tracing, centralized logging, service mesh hoặc gateway, mỗi service một on-call.
-- **Bẫy:** "Microservices tự động giúp hệ thống nhanh hơn." Mỗi hop mạng thêm độ trễ và điểm lỗi.
-
-::::deep[Tính nhanh cái giá của một hop mạng]
-Method call trong process mất vài nano giây; một lời gọi HTTP trong cùng datacenter mất ~0,5–1 ms kèm serialize/deserialize, và có thể timeout. Một request đi qua 5 service tuần tự cộng vài ms trong trường hợp tốt, và availability nhân với nhau: năm service 99,9% còn ~99,5%. Đó là lý do ranh giới tốt giữ luồng chính trong ít service nhất có thể.
-::::
-
-::::deep[Cần có gì trước khi tách service đầu tiên]
-Tách xong mới lo hạ tầng thì sự cố đầu tiên sẽ rất khó gỡ. Tối thiểu nên có trước:
-
-- **CI/CD riêng từng service** và môi trường tạo được bằng code.
-- **Cửa vào chung**: API gateway hoặc Ingress, lo TLS, xác thực, rate limit.
-- **Discovery và cấu hình tập trung**: trên Kubernetes là Service + ConfigMap/Secret; ngoài Kubernetes là Eureka/Consul + config server.
-- **Observability**: log tập trung có `traceId`, metric, distributed tracing.
-- **Message broker** (Kafka, RabbitMQ) nếu có luồng bất đồng bộ, kèm outbox.
-
-Quy mô tham khảo: một đội dưới khoảng 10 người, sản phẩm còn đang tìm hướng, thì modular monolith gần như luôn rẻ hơn.
-
-**Polyglot** (mỗi service một ngôn ngữ) cũng có giá: mỗi stack thêm một bộ thư viện, cách build, cách debug và người trực. Phần lớn đội chọn một stack chính, chỉ ngoại lệ khi có lý do rõ (ví dụ Python cho ML).
-::::
+- **Tách monolith đang chạy thế nào?** Strangler fig: chuyển dần từng route qua gateway sang service mới.
+- **Tách service mà dùng chung DB để giữ transaction?** Vẫn là distributed monolith: đổi một cột là vỡ bên kia.
+- **Bẫy:** "Microservices tự làm hệ thống nhanh hơn." Mỗi lần gọi qua mạng thêm độ trễ và thêm chỗ có thể lỗi.

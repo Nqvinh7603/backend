@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**IPN** là callback **server-to-server có chữ ký**, là **nguồn sự thật** về kết quả thanh toán; **return URL** là trình duyệt quay về, tham số **sửa được** và có thể **không bao giờ tới**, nên **chỉ để hiển thị**. Số tiền luôn do **backend tính từ DB và ký vào URL**.
+**IPN** là callback **server gọi server, có chữ ký**: **nguồn sự thật**. **Return URL** đi qua trình duyệt, **sửa được**, có thể **không tới**: **chỉ để hiển thị**.
 
 ```mermaid
 sequenceDiagram
@@ -36,47 +36,32 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. **IPN** có chữ ký là **nguồn sự thật**, cổng gửi lại nếu không nhận phản hồi hợp lệ; **return URL** chỉ để hiển thị.
-2. **Backend tính số tiền** từ DB và ký **HMAC** vào URL, nên số tiền không sửa được trên đường đi.
-3. Handler IPN: **lưu nguyên văn**, kiểm chữ ký, đơn, số tiền, trạng thái, rồi **UPDATE có điều kiện**; lỗi hệ thống trả `99` để cổng gửi lại.
+1. Chỉ IPN được đổi trạng thái đơn.
+2. Backend tính số tiền, ký HMAC.
+3. Handler IPN kiểm đủ rồi mới cập nhật.
 
-## 1. Vì sao backend tính số tiền?
+## 1. Vì sao không tin return URL?
 
-- Frontend nằm trong tay người dùng: sửa request để trả **1.000đ cho vé 6 triệu** chỉ mất vài giây.
-- Backend tính từ booking, ký **HMAC** (ví dụ HMAC-SHA512 với hash secret) vào URL; cổng kiểm chữ ký nên số tiền không sửa được trên đường đi.
+Giống khách tự cầm tờ "đã thanh toán" về quầy: giấy sửa được. Thu ngân tin tin nhắn ngân hàng gửi thẳng (IPN).
 
-## 2. HMAC bảo vệ gì, không bảo vệ gì?
+- Tham số return URL đi qua trình duyệt, người dùng sửa được.
+- Nhiều người đóng tab trước khi quay về, nên return URL có thể không bao giờ tới.
+- Trang return hỏi lại backend, hiện "đang xác nhận".
 
-| Bảo vệ | Không bảo vệ (cần thêm) |
-|---|---|
-| Toàn vẹn: không có secret thì không sửa được số tiền | Phát lại → state machine + unique constraint |
-| Nguồn gốc: không giả được IPN | Bí mật nội dung → HTTPS |
-| | Lộ secret → secret manager, xoay khoá |
+## 2. Vì sao backend tính số tiền?
+
+Frontend nằm trong tay người dùng: sửa request để trả **1.000đ cho vé 6 triệu** chỉ mất vài giây. Backend tính từ DB, ký **HMAC** (chữ ký bằng khoá bí mật) vào URL; cổng kiểm chữ ký nên số tiền không sửa được.
 
 ## 3. Handler IPN kiểm theo thứ tự nào? (mã kiểu VNPay)
 
-1. **Lưu nguyên văn** callback vào `gateway_callback`.
-2. Chữ ký sai → `97`.
-3. Không tìm thấy giao dịch → `01`.
-4. Số tiền lệch (chú ý đơn vị, **VNPay nhân 100**) → `04`.
-5. Đã chốt trước đó → `02`.
-6. Chuyển trạng thái bằng **UPDATE có điều kiện** → `00`. Kết quả thất bại cũng ghi và trả `00` để cổng ngừng gửi.
-7. Lỗi hệ thống → `99` để cổng gửi lại.
-
-So sánh chữ ký bằng **thời gian hằng** (`MessageDigest.isEqual`).
-
-## 4. Vì sao tách bảng payment khỏi booking?
-
-- Một booking có **nhiều lần thử**: thẻ bị từ chối, URL hết hạn, đổi phương thức.
-- Mỗi lần cần **mã tham chiếu riêng** vì cổng không nhận mã trùng.
-- **Partial unique index** đảm bảo "tối đa một lần thử đang mở".
+1. **Lưu nguyên văn** callback.
+2. Chữ ký sai → `97`. Không thấy giao dịch → `01`.
+3. Số tiền lệch (VNPay nhân 100) → `04`. Đã chốt trước đó → `02`.
+4. **UPDATE có điều kiện** trạng thái → `00`.
+5. Lỗi hệ thống → `99` để cổng gửi lại.
 
 ## Câu hỏi nối tiếp
 
-- **Trang return hiện gì khi IPN chưa tới?** Hỏi lại backend, hiện "đang xác nhận"; không kết luận từ tham số URL.
-- **Handler nên làm nhiều không?** Không: chỉ chuyển trạng thái và trả lời nhanh; email, xuất vé đi qua outbox.
-- **Bẫy:** "Cập nhật đơn thành công khi trình duyệt về return URL." Người dùng sửa được tham số, và nhiều người đóng tab trước khi quay về.
-
-::::deep[Vì sao lỗi hệ thống trả 99 còn thất bại nghiệp vụ trả 00]
-Mã trả về là để **điều khiển việc cổng gửi lại**, không phải để báo kết quả thanh toán. Thanh toán thất bại (khách huỷ, thẻ bị từ chối) là thông tin đã nhận đủ: ghi lại và trả `00` để cổng ngừng gửi. Lỗi hệ thống (DB chết) nghĩa là mình **chưa ghi được**: trả `99` để cổng gửi lại sau, và handler idempotent nên lần gửi lại không gây hại.
-::::
+- **Handler nên làm nhiều không?** Không: chỉ đổi trạng thái và trả lời nhanh; email, xuất vé đi qua outbox.
+- **So chữ ký thế nào?** So trong thời gian hằng (`MessageDigest.isEqual`) để tránh lộ qua thời gian phản hồi.
+- **Bẫy:** "Cập nhật đơn thành công khi trình duyệt về return URL." Tham số sửa được, và nhiều người không bao giờ quay về.

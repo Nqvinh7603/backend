@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Một **planner** chia việc thành chunk, **nhiều worker giành chunk bằng lease** (`FOR UPDATE SKIP LOCKED`). Worker bị GC pause quá lease thì **fencing** chặn nó ghi kết quả, còn **idempotency từng tác vụ** (bảng `UNIQUE`) chặn tác dụng trùng.
+**Planner** chia việc thành chunk, **worker giành chunk bằng lease** (quyền giữ có hạn). Worker pause quá lease thì **fencing** chặn nó ghi, **khoá `UNIQUE`** chặn gửi trùng.
 
 ```mermaid
 flowchart TD
@@ -32,43 +32,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Một **planner** chia chunk, nhiều **worker giành chunk bằng lease** + `SKIP LOCKED`; tính ngược từ **quota nhà cung cấp** trước khi tối ưu code.
-2. GC pause dài hơn lease thì worker cũ vẫn chạy: **fencing** (`WHERE owner = ?` hoặc token tăng dần) chặn nó ghi kết quả.
-3. Fencing không thu hồi việc đã làm: **idempotency từng tác vụ** qua bảng `UNIQUE` chặn gửi trùng.
+1. Tính từ quota nhà cung cấp.
+2. Fencing chặn worker cũ ghi kết quả.
+3. Khoá `UNIQUE` chặn tác dụng trùng.
 
 ## 1. Gửi email cho 10 triệu user mất 2 ngày: nút thắt ở đâu?
 
-- 2 ngày / 10 triệu ≈ **17 ms/email** tuần tự: nút thắt là **chờ mạng**, song song hoá là đúng hướng.
-- Giới hạn thật là **quota nhà cung cấp**: 1.000 email/s ≈ gần 3 giờ; nhanh hơn phải nâng gói hoặc chia nhiều nhà cung cấp.
-- Tính ngược từ rate limit bên ngoài **trước khi** tối ưu code.
+Giống chia việc phát tờ rơi: mỗi người nhận một khu, ghi tên lên bảng kèm giờ hết hạn. Quá giờ chưa xong thì người khác nhận lại khu đó.
+
+- 2 ngày / 10 triệu ≈ 17 ms/email: chủ yếu là **chờ mạng**, song song hoá là đúng.
+- Giới hạn thật là **quota nhà cung cấp**: 1.000 email/s thì mất gần 3 giờ.
 
 ## 2. Worker giành chunk thế nào?
 
 ```sql
-UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min', attempts = attempts + 1
+UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min'
 WHERE id = (SELECT id FROM chunk WHERE status = 'PENDING'
               OR (status = 'RUNNING' AND lease_until < now())
             ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-RETURNING id, from_user_id, to_user_id;
+RETURNING id;
 ```
 
-- Chunk có **trạng thái, số lần thử, lỗi cuối**.
-- Lỗi quá N lần → `FAILED` để người xem, không retry mãi.
+`SKIP LOCKED` cho mỗi worker bỏ qua chunk đang bị người khác khoá, nên không ai chờ ai.
 
-## 3. GC pause 6 phút, lease 5 phút thì sao?
+## 3. GC pause 6 phút mà lease chỉ 5 phút thì sao?
 
-Worker cũ tỉnh dậy vẫn gửi, worker mới cũng gửi → **gửi trùng**.
+Lease hết hạn **không dừng được** worker cũ; nó tỉnh dậy vẫn chạy tiếp.
 
-- **Fencing**: `UPDATE chunk SET status='DONE' WHERE id = ? AND owner = ?` (hoặc fencing token tăng dần): worker cũ không ghi được kết quả.
-- **Heartbeat**: gia hạn lease định kỳ, kiểm còn giữ lease trước mỗi lô nhỏ.
-- Fencing **không thu hồi được việc đã làm**: mỗi email có khoá `campaign_id + user_id` trong bảng `UNIQUE`, lần hai bị chặn ở đó.
+- **Fencing**: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`; worker cũ ghi không được.
+- **Heartbeat**: gia hạn lease định kỳ.
+- Fencing không thu hồi email đã gửi: bảng `UNIQUE (campaign_id, user_id)` chặn lần gửi thứ hai.
 
 ## Câu hỏi nối tiếp
 
-- **Sao không dùng Kafka?** Được: mỗi chunk một message, consumer group thay lease; vẫn cần idempotency.
-- **Vận hành campaign thế nào?** Metric tiến độ (chunk DONE/total), tốc độ, tỉ lệ lỗi; có pause/resume.
-- **Bẫy:** "Redis lock với TTL đảm bảo chỉ một worker chạy." Pause dài hơn TTL phá vỡ điều đó; cần fencing token.
-
-::::deep[Đây là giới hạn của mọi distributed lock có TTL]
-Lock có TTL chỉ nói "không ai khác lấy được khoá **trong khoảng thời gian này**". Tiến trình giữ khoá có thể bị dừng (GC, swap, VM bị tạm dừng) lâu hơn TTL mà không biết. Cách duy nhất an toàn là để **nơi nhận ghi** (DB, storage) kiểm: mỗi lần cấp khoá kèm một số tăng dần (fencing token), nơi ghi từ chối token cũ hơn token lớn nhất đã thấy.
-::::
+- **Sao không dùng Kafka?** Được: mỗi chunk một message, consumer group thay lease; vẫn cần chống trùng.
+- **Chunk lỗi mãi thì sao?** Quá N lần thì chuyển `FAILED` để người xem, không retry mãi.
+- **Bẫy:** "Redis lock có TTL đảm bảo chỉ một worker chạy." Pause dài hơn TTL phá vỡ điều đó; cần fencing.

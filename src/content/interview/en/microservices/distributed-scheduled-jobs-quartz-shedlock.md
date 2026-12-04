@@ -20,62 +20,49 @@ quiz:
 
 ## Short answer
 
-Plain `@Scheduled` runs on **every instance**, so the job runs N times. Use **ShedLock** for fixed jobs, a **Quartz cluster** for dynamic schedules and catch-up runs, and a **Kubernetes CronJob** for standalone processes; whichever you pick, the job **must still be idempotent**.
+Plain `@Scheduled` runs on **every instance**, so the job runs N times. Fixed jobs use **ShedLock**, dynamic schedules use **Quartz cluster**; whichever you pick, the job **must still be idempotent**.
 
 ```mermaid
 flowchart TD
   A["@Scheduled: runs N times"] --> B["What kind of job?"]
   B -->|"fixed schedule"| S["ShedLock: one lock table"]
-  B -->|"dynamic, catch-up runs"| Q["Quartz cluster"]
+  B -->|"dynamic, catch-up"| Q["Quartz cluster"]
   B -->|"separate process"| K["Kubernetes CronJob"]
 ```
 
 **3 points to say:**
 
-1. **ShedLock**: `lockAtMostFor` must be **longer than the longest run**, or the lock expires and another instance runs on top.
-2. A **Quartz cluster** coordinates via `SELECT … FOR UPDATE` on `QRTZ_LOCKS`; it needs `isClustered=true` and **synchronized clocks**.
-3. Lock expiry, GC pauses or a dead node can still cause a double run: the job **must be idempotent**.
+1. `lockAtMostFor` above the longest run.
+2. Quartz cluster locks via a DB table.
+3. Jobs must still be idempotent.
 
-## 1. How do the three options compare?
+## 1. How do you use ShedLock?
 
-| | ShedLock | Quartz cluster | K8s CronJob |
-|---|---|---|---|
-| Fits | Fixed jobs, one instance | Dynamic schedules, catch-up, scheduling API | Separate processes |
-| Cost | One table | 11 tables, DB locks | A new pod each run, slow JVM startup |
-| Misfire | No | Yes | `startingDeadlineSeconds` |
+Like a meeting room with a sign "in use until 10:00": whoever hangs the sign first gets in. Once the time on the sign passes, someone else may enter, even if the old meeting isn't over.
 
 ```java
 @Scheduled(cron = "0 */5 * * * *")
-@SchedulerLock(name = "queryPendingPayments", lockAtMostFor = "4m", lockAtLeastFor = "30s")
+@SchedulerLock(name = "queryPendingPayments", lockAtMostFor = "15m", lockAtLeastFor = "30s")
 public void queryPendingPayments() { ... }
 ```
 
-`lockAtMostFor` must be **longer than the longest run**, or the lock expires and another instance overlaps.
+`lockAtMostFor` must be **longer than the longest run**. When it expires the lock is released even if the job isn't done, and ShedLock **does not stop** the running job: two runs overlap.
 
-## 2. What are Quartz's concepts?
+## 2. How do the three options compare?
 
-- **`Job`**: the class with the code; Quartz creates **a new instance per run**, so state between runs lives in `JobDataMap` or a business table.
-- **`JobDetail`**: one registration of a Job with a name and data (e.g. one per merchant).
-- **`Trigger`**: the schedule; one JobDetail can have several triggers.
+| | ShedLock | Quartz cluster | K8s CronJob |
+|---|---|---|---|
+| Fits | Fixed jobs | Dynamic schedules, catch-up on misfire | Independent processes |
+| Cost | One table | 11 tables, DB locks | A new pod each run |
 
-## 3. How does a Quartz cluster avoid duplicate runs?
+## 3. How does Quartz cluster avoid duplicate runs?
 
-- All nodes share the `QRTZ_*` tables.
-- To take due triggers, a node grabs the `TRIGGER_ACCESS` row in `QRTZ_LOCKS` with **`SELECT … FOR UPDATE`**, marks the triggers acquired, then releases.
-- Requirements: `isClustered=true`, distinct `instanceId`s, **synchronised clocks**, no non-clustered instance pointing at the same tables.
-- A node dies: another detects it via check-in and reruns jobs with `requestsRecovery`.
-
-## 4. `@DisallowConcurrentExecution` and misfires?
-
-- `@DisallowConcurrentExecution` prevents overlapping runs of **the same `JobKey`** (across nodes); two JobDetails of the same class still run in parallel.
-- **Misfire**: a run missed by more than `misfireThreshold` (default **60 seconds**); pick an instruction per business need: fire once now, skip, or fire all missed.
+- All nodes share the `QRTZ_*` tables and claim triggers with `SELECT … FOR UPDATE` on `QRTZ_LOCKS`.
+- It needs `isClustered=true`, distinct `instanceId`s and **synchronized clocks**.
+- When a run is missed by more than `misfireThreshold` (default 60 s), you choose: catch up once or skip.
 
 ## Follow-up questions
 
-- **Need to spread work across nodes?** ShedLock/Quartz only guarantee one runner; for parallelism use chunks + `FOR UPDATE SKIP LOCKED`.
-- **A periodic job (daily reconciliation) missed several runs?** Compute the missing periods from the data, don't rely on misfire catch-up counts.
-- **Trap:** "With ShedLock you don't need idempotency." Lock expiry, GC pauses or a dead node can still cause two runs.
-
-::::deep[Why Quartz creates a new Job per run]
-A fresh instance per run means runs **don't share state through fields**: with a shared object, overlapping runs (or a later run reading leftover values from an earlier one) cause subtle bugs. State that must survive between runs goes into `JobDataMap` (with `@PersistJobDataAfterExecution` if you want it saved back) or, better, into a business table with transactions and audit.
-::::
+- **Need to split work over nodes?** ShedLock and Quartz only ensure one runner; for parallelism split into chunks + `FOR UPDATE SKIP LOCKED`.
+- **Daily reconciliation missed a few times?** Compute missing periods from the data, don't rely on misfire.
+- **Trap:** "With ShedLock we don't need idempotency." Lock expiry, GC pauses or dead nodes can still cause double runs.
