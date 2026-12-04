@@ -231,6 +231,8 @@ class ProPaymentsTest extends ProSupport {
 		String outgoing = body.replace("\"in\"", "\"out\"").replace("92704", "92705");
 		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content(outgoing))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("IGNORED"));
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content("{\"gateway\":\"MBBank\"}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("IGNORED"));
 		getAs(member, "/api/pro/status").andExpect(jsonPath("$.autoConfirm").value(true));
 		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true)).andExpect(jsonPath("$.result").value("CONFIRMED"));
