@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bộ nhớ ảo** cho mỗi process một **không gian địa chỉ riêng**; MMU dịch sang trang vật lý (thường 4 KB) qua page table. **Page fault**: **minor** chỉ gắn trang có sẵn trong RAM, **major** phải đọc đĩa nên chậm hàng nghìn lần. RAM trống làm **page cache**, nên hãy nhìn cột **`available`**.
+**Bộ nhớ ảo** cho mỗi process vùng địa chỉ riêng. **Page fault** lấy trang từ RAM thì rẻ, từ đĩa thì rất chậm. RAM trống làm **page cache**, nên xem cột **`available`**.
 
 ```mermaid
 flowchart TD
@@ -30,19 +30,17 @@ flowchart TD
   T -->|"Chưa, phải đọc đĩa"| Ma["Major fault<br/>chậm hàng nghìn lần"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Bộ nhớ ảo**: cô lập process, **cấp phát lười**, dùng chung trang; **minor fault** rẻ, **major fault** đọc đĩa, rất đắt.
-2. RAM trống được dùng làm **page cache** cho file; xem cột **`available`**, không xem `free`.
-3. **`write()`** chưa bền tới khi **`fsync`**; **JVM và swap** không hợp nhau.
+1. Bộ nhớ ảo cô lập process.
+2. RAM trống làm cache; xem `available`.
+3. `write()` chưa bền tới khi `fsync`.
 
-## 1. Bộ nhớ ảo giúp gì?
+## 1. `free` báo còn ít RAM có đáng lo không?
 
-- **Cô lập process**: process này không đọc được bộ nhớ process kia.
-- **Cấp phát lười**: trang chỉ thật sự có khi được chạm lần đầu.
-- **Dùng chung trang**: thư viện, file mmap.
-
-## 2. `free` báo còn ít RAM có đáng lo không?
+Giống tủ lạnh: ngăn trống được để tạm đồ ăn thừa (cache), cần chỗ thì dọn ra ngay.
 
 ```text
 $ free -h
@@ -50,34 +48,21 @@ $ free -h
 Mem:     31Gi   12Gi  0.6Gi        18Gi        18Gi
 ```
 
-18 GiB đang làm cache nhưng kernel **thu hồi ngay khi process cần**. Đáng lo khi:
-- `available` thấp;
-- `si/so` trong `vmstat` khác 0 (đang swap);
-- major fault tăng mạnh.
+18 GiB đang làm cache nhưng kernel trả lại ngay khi process cần. Chỉ đáng lo khi `available` thấp hoặc máy bắt đầu swap (`si/so` trong `vmstat` khác 0).
 
-## 3. Vì sao PostgreSQL và Kafka không chiếm hết RAM?
+## 2. Vì sao PostgreSQL và Kafka không chiếm hết RAM?
 
-Mọi `read`/`write` file thông thường đi qua page cache.
+Mọi lần đọc ghi file đều đi qua page cache.
 
-- **PostgreSQL**: `shared_buffers` khoảng 25% RAM, phần còn lại dựa vào page cache của OS.
-- **Kafka**: gần như không cache trong heap; ghi tuần tự vào log, để page cache phục vụ consumer đọc phần mới (thêm `sendfile` zero-copy).
-- **Cache trong heap Java** thì bị GC quét, nhân đôi với page cache, và mất khi restart.
+- **PostgreSQL**: tự cache khoảng 25% RAM, phần còn lại dựa vào page cache.
+- **Kafka**: ghi log tuần tự, để page cache phục vụ consumer đọc dữ liệu mới.
 
-## 4. `write()` thành công rồi mất điện thì sao?
+## 3. `write()` xong rồi mất điện thì sao?
 
-`write()` trả về khi dữ liệu **mới vào page cache** (dirty page), chưa xuống đĩa. Mất điện là mất.
-
-- **Muốn bền**: `fsync`/`fdatasync` (Java: `FileChannel.force(true)`).
-- **Database** fsync WAL khi commit.
-- **Kafka** dựa vào replication thay vì fsync mỗi message.
-
-## 5. Swap ảnh hưởng JVM thế nào?
-
-GC duyệt toàn heap; trang heap bị swap ra đĩa thì mỗi lần GC gây hàng loạt major fault, **pause từ mili giây thành giây**. Server Java nên tắt swap hoặc đặt `vm.swappiness` thấp; Kubernetes mặc định không dùng swap.
+`write()` trả về khi dữ liệu **mới vào page cache**, chưa xuống đĩa; mất điện là mất. Muốn bền phải `fsync` (Java: `FileChannel.force(true)`). Database fsync log khi commit.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao process cấp phát 10 GB mà RSS chỉ 1 GB?** Cấp phát lười: trang chỉ có khi được chạm tới lần đầu.
-- **Tránh page fault lúc chạy cho JVM?** `-XX:+AlwaysPreTouch` chạm trước toàn bộ heap lúc khởi động.
-- **Theo dõi bằng gì?** `vmstat 1`, `sar -B`, `/proc/<pid>/status`.
+- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Cấp phát lười: trang chỉ thật sự có khi được chạm tới lần đầu.
+- **JVM với swap có sao không?** GC chạm cả heap; trang bị swap ra đĩa làm pause từ mili giây thành giây.
 - **Bẫy:** "RAM trống là RAM tốt." RAM không dùng làm cache là RAM lãng phí.

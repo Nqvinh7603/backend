@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The **JIT** watches which code runs often and **compiles it into optimized machine code**: interpreter → **C1** → **C2**. As a result a freshly started service is **noticeably slower for tens of seconds to a few minutes** (warm-up), and **hand-written benchmarks with `System.nanoTime()` usually measure wrong**.
+The **JIT** compiles **frequently run code** to optimized machine code: interpreter → **C1** → **C2**. So a fresh service **is slow at first**, and hand-written benchmarks **measure wrong**.
 
 ```mermaid
 flowchart TD
@@ -30,40 +30,36 @@ flowchart TD
   S -->|"hide warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
 ```
 
+
+
 **3 points to say:**
 
-1. The **JIT** compiles **hot code** to machine code: interpreter → **C1** (fast, light optimization) → **C2** (heavy optimization).
-2. A new pod is slow for **tens of seconds to minutes**; reduce it with **readiness probes, slow start, CDS/AOT cache, native image**.
-3. Benchmark with **JMH**, never a hand-written timing loop.
+1. Hot code compiles in steps: C1, then C2.
+2. New pods are slow; use readiness probes, AOT cache.
+3. Benchmark with JMH.
 
-## 1. How does tiered compilation work?
+## 1. How does the JIT work?
 
-| Tier | What it does | When |
+Like a new hire: at first they follow the manual step by step (interpreter); after enough repetitions they know it by heart and work fast (machine code).
+
+| Tier | Does | When |
 |---|---|---|
-| Interpreter | executes bytecode one instruction at a time | right at the start |
-| C1 | quick compile, light optimization | a method starts getting "warm" |
-| C2 | inlining, escape analysis, removing redundant checks | truly hot code |
+| Interpreter | runs bytecode one instruction at a time | at first |
+| C1 | compiles fast, light optimization | a method gets "warm" |
+| C2 | heavy optimization | code is really hot |
 
-If a C2 assumption breaks (say a new subclass appears), the JVM **deoptimizes** back to a lower tier.
+## 2. How does warm-up hit production?
 
-## 2. How does warm-up affect production?
+Right after a deploy, latency can be several times higher. To reduce it:
 
-Right after a deploy, p99 latency can be **several times higher**: code is still interpreted, classes are newly loaded, connection pools and caches are empty. A rolling deploy or autoscaling that sends full traffic to new pods raises timeouts.
+- A **readiness probe** reports ready only after calling the main endpoints once.
+- **Ramp traffic up** to new pods (slow start, canary).
+- **AOT cache** (Java 24+, Java 25 also stores JIT profiles) to preload classes.
+- GraalVM native image when startup must take milliseconds.
 
-Mitigations:
-- **Readiness probe** that reports ready only after warm-up (hit the main endpoints, initialize pools).
-- **Ramp traffic gradually**: load balancer slow start, canary.
-- **CDS/AppCDS** (class data sharing) cuts class loading time.
-- **AOT cache** (Project Leyden): Java 24+ preloads and links classes; Java 25 also stores JIT profiles.
-- **GraalVM native image** or **CRaC** (checkpoint/restore) for millisecond startup, at the cost of some peak optimization or a more complex build.
+## 3. Why do hand-written benchmarks lie?
 
-## 3. Why do hand-written benchmarks mislead?
-
-- **Dead code elimination**: the JIT drops code whose result is unused.
-- **Hoisting**: constant results are moved out of the loop.
-- **Mixed measurements**: interpreter time, GC, deoptimization.
-
-Use **JMH**: warm-up iterations, a separate forked JVM, and `Blackhole` to block dead code elimination.
+The JIT may drop code whose result nobody uses, and the first runs are still interpreted. **JMH** handles warm-up and prevents dropped code:
 
 ```java
 @Benchmark
@@ -72,7 +68,6 @@ public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 
 ## Follow-up questions
 
-- **How do you tell warm-up from a bug?** Track latency by pod age; a spike after every deploy is warm-up.
-- **How do container CPU limits matter?** Too low (say 0.5 core) and JIT threads compete with requests, stretching warm-up.
-- **How do you see which methods get compiled?** `-XX:+PrintCompilation` or JFR, including deoptimizations.
-- **Trap:** "Run the loop 1000 times and average it." Without warm-up and forking, results are often off by an order of magnitude.
+- **Warm-up or a bug?** High latency that repeats right after every deploy and then goes away is warm-up.
+- **What does a low CPU limit do?** JIT threads compete with requests for CPU, so warm-up takes longer.
+- **Trap:** "Looping 1,000 times and averaging is enough." Without warm-up the result can be off by many times.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**File descriptor** (fd) là số nguyên kernel cấp để process trỏ tới **file, socket, pipe, epoll**. "Too many open files" (`EMFILE`) là process **chạm `ulimit -n`**; tải cao cũng có, nhưng phổ biến hơn là **rò rỉ: mở mà không đóng**.
+**File descriptor** (fd) là số kernel cấp để process cầm **file, socket**. "Too many open files" là chạm giới hạn **`ulimit -n`**, thường do **mở mà không đóng**.
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,41 @@ flowchart TD
   L --> M["Metric theo thời gian<br/>tăng đều là leak"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **fd** = tay cầm tới file, socket, pipe, epoll; `EMFILE` = chạm **`ulimit -n`** (thường 1024, container thường 1.048.576).
-2. **`lsof`** phân loại fd, **`ss`** xem trạng thái socket; **`CLOSE_WAIT`** nhiều là phía mình quên đóng.
-3. **Tăng `ulimit`** chỉ giảm triệu chứng; sửa gốc bằng **đóng tài nguyên** (try-with-resources) và giới hạn kết nối.
+1. fd là tay cầm tới file và socket.
+2. Nhiều `CLOSE_WAIT`: mình quên đóng.
+3. Tăng `ulimit` chỉ che triệu chứng.
 
 ## 1. Cái gì tốn fd?
 
-- **Mỗi kết nối TCP**: cả phía nhận lẫn phía gọi ra.
-- **Mỗi file đang mở**: log, file upload, `Files.lines`.
-- **Mỗi JAR trên classpath**.
-- **Pipe, epoll instance**.
+Giống thẻ gửi xe: mỗi lần mở file hay kết nối là nhận một thẻ, không trả thì bãi hết thẻ.
+
+- Mỗi kết nối TCP, cả vào lẫn ra.
+- Mỗi file đang mở: log, file upload, `Files.lines`.
+- Mỗi JAR trên classpath.
 
 ## 2. Điều tra theo thứ tự nào?
 
-1. **Giới hạn và mức dùng**: `cat /proc/<pid>/limits | grep "open files"`, `ls /proc/<pid>/fd | wc -l`.
-2. **Phân loại fd**: `lsof -p <pid> | awk '{print $5}' | sort | uniq -c` để biết là file, `IPv4` socket hay pipe.
-3. **Nếu là socket**: `ss -tanp | grep <pid>`.
-   - Nhiều `CLOSE_WAIT`: phía mình không đóng kết nối (quên `close` response HTTP client, pool cấu hình sai).
-   - Nhiều `ESTABLISHED` tới một host: pool không giới hạn, hoặc tạo client mới mỗi request.
-4. **Nếu là file**: tìm chỗ mở không dùng try-with-resources (`Files.lines`, `Files.list`, `FileInputStream`).
-5. **So với metric theo thời gian** (`process_files_open_files` của Micrometer): tăng đều là leak, nhảy theo traffic là thiếu giới hạn.
+1. **Giới hạn và mức dùng**: `ls /proc/<pid>/fd | wc -l`, so với `/proc/<pid>/limits`.
+2. **Loại fd**: `lsof -p <pid>` xem là file hay socket.
+3. **Socket**: `ss -tanp`; nhiều `CLOSE_WAIT` là phía kia đã đóng mà app mình chưa `close()`.
+4. **File**: tìm chỗ mở không dùng try-with-resources.
 
 ```java
-try (Stream<String> lines = Files.lines(path)) {   // Files.lines giữ fd tới khi close
-    return lines.filter(l -> l.startsWith("ERR")).count();
+try (Stream<String> lines = Files.lines(path)) {  // giữ fd tới khi close
+  return lines.filter(l -> l.startsWith("ERR")).count();
 }
 ```
 
-## 3. Vì sao hay nổ lúc 3 giờ sáng?
+## 3. Server port 8080 có bị giới hạn 65.535 kết nối không?
 
-- **Batch job hoặc cron** mở nhiều file cùng lúc.
-- **Downstream chậm** khiến kết nối dồn lại, không trả về pool kịp.
-
-## 4. Server port 8080 có bị giới hạn 65.535 kết nối không?
-
-Không. Kết nối TCP định danh bằng **bộ bốn** (src IP, src port, dst IP, dst port); server chỉ dùng một port, mỗi client khác nhau là một kết nối khác. Giới hạn thật là fd, RAM cho socket buffer và `somaxconn`.
-
-Giới hạn 65.535 port nguồn áp dụng **phía client**, khi mở nhiều kết nối tới **cùng một đích** (service gọi cùng một DB/proxy).
+Không. Kết nối được nhận diện bằng 4 thứ (IP và port hai đầu), nên một port server nhận được rất nhiều client. Giới hạn 65.535 port áp dụng **phía client** khi gọi nhiều kết nối tới cùng một đích.
 
 ## Câu hỏi nối tiếp
 
-- **Tăng `ulimit` (`LimitNOFILE` trong systemd) có đủ không?** Không, chỉ giảm triệu chứng; phải tìm leak.
-- **Phía client cạn port nguồn thì sao?** Theo dõi `TIME_WAIT`, dùng connection pool và keep-alive.
-- **Dựa vào GC để đóng được không?** Không; đóng trong try-with-resources/`finally`, đừng dựa vào GC hay finalizer.
-- **Bẫy:** "fd chỉ dành cho file." Socket và epoll cũng là fd, nên server nhiều kết nối là đối tượng chính.
+- **Vì sao hay nổ lúc 3 giờ sáng?** Batch job mở nhiều file cùng lúc, hoặc service phía sau chậm làm kết nối dồn lại.
+- **Dựa vào GC để đóng file được không?** Không; đóng trong try-with-resources.
+- **Bẫy:** "fd chỉ dành cho file." Socket cũng là fd, nên server nhiều kết nối là đối tượng chính.

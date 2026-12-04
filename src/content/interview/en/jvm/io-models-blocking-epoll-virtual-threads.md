@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Blocking** sleeps inside `read`; **non-blocking** returns at once (`EAGAIN`) so you ask again; **multiplexing** lets one thread wait on many fds; **async** lets the kernel finish copying and then notify. **epoll scales** because fds are registered once and it **returns only ready fds**.
+**Blocking** sleeps for data, **non-blocking** asks again, **multiplexing** lets one thread wait on many connections, **async** gets notified when done. **epoll** returns **only connections with data**.
 
 ```mermaid
 sequenceDiagram
@@ -34,49 +34,42 @@ sequenceDiagram
   J-->>V: mount again, keep reading
 ```
 
+
+
+
+
 **3 points to say:**
 
-1. Four models: **blocking** sleeps, **non-blocking** polls again, **multiplexing** (`select`/`poll`/`epoll`, the base of NIO, Netty) waits on many fds, **async** (`io_uring`, IOCP) is notified when done.
-2. **epoll**: `epoll_ctl` **registers once**, **returns only ready fds**; `select` scans every fd, O(n), max 1024.
-3. **Virtual threads** = blocking code running on epoll; non-blocking doesn't make one request faster, it lets **few threads serve many connections**.
+1. Four ways to wait for data.
+2. epoll registers once, returns ready fds.
+3. Virtual threads run on top of epoll.
 
-## 1. What is I/O?
+## 1. How do the four models differ?
 
-Data exchange between CPU/RAM and **external devices** (disks, network cards). Reading RAM is not I/O. Devices use **DMA** (direct memory access) to copy data into RAM without occupying the CPU.
+Like waiting for food: stand at the counter (blocking), check back now and then (non-blocking), one person watches many counters (multiplexing), leave your number and get a call (async).
 
-## 2. How do the four models differ?
-
-| Model | What the thread does while data isn't ready | Example |
+| Model | When no data yet | Example |
 |---|---|---|
-| Blocking | sleeps inside `read` | classic `InputStream` |
-| Non-blocking | gets `EAGAIN`, asks again itself | a socket in non-blocking mode |
-| Multiplexing | one thread waits on many fds at once | `select`/`poll`/`epoll`, NIO `Selector`, Netty |
-| Async | doesn't wait; the kernel reports when the copy is done | `io_uring`, Windows IOCP |
+| Blocking | thread sleeps in `read` | classic `InputStream` |
+| Non-blocking | gets `EAGAIN`, asks again | non-blocking socket |
+| Multiplexing | one thread waits on many fds | `epoll`, NIO, Netty |
+| Async | the kernel notifies when done | `io_uring` |
 
-## 3. Why does epoll scale better than select?
+## 2. Why does epoll scale better than select?
 
-| Criterion | select/poll | epoll |
-|---|---|---|
-| Registration | pass the whole fd list on every call | `epoll_ctl` once, the kernel keeps it |
-| Kernel check | scans every fd, O(n) | a callback puts fds on a ready list |
-| Returns | the caller must scan everything | only ready fds |
-| Limit | `select` max 1024 fds | per `ulimit -n` |
+10,000 connections, only 50 with data:
 
-10,000 connections with only 50 carrying data: `select` scans 10,000 fds every round, `epoll_wait` returns just 50. The cost is **O(events)** instead of O(total fds).
+- `select` **scans all 10,000** every call, and caps at 1,024 fds.
+- `epoll` **registers once**, and `epoll_wait` **returns just the 50** that are ready.
 
-## 4. Virtual threads write blocking code yet run on epoll?
+epoll doesn't make one request faster; it lets **few threads serve many connections**.
 
-Java 21: when a virtual thread reads a socket with no data, the JDK registers the fd with a poller (epoll on Linux) and **unmounts** the virtual thread from its carrier; when epoll reports readiness, it runs again. The code stays blocking, but you only need as many carrier threads as cores. Details are in [What virtual threads help with and what they don't](/en/interview/concurrency/java-virtual-threads/).
+## 3. Where do virtual threads fit?
+
+When a virtual thread (Java 21) reads a socket with no data yet, the JDK registers it with epoll and **parks the virtual thread**, freeing the real thread for other work. The code stays readable blocking code but scales like Netty.
 
 ## Follow-up questions
 
-- **Why wrap `FileInputStream` in `BufferedInputStream`?** Each one-byte `read()` is a system call (a user/kernel switch, hundreds of ns); the buffer reads 8 KB blocks, cutting syscalls by thousands of times.
-- **Do you still need WebFlux with virtual threads?** Rarely for scaling I/O; reactive still helps with backpressure and streaming.
-- **What I/O limits do virtual threads have?** File I/O on Linux has no real epoll, so the JDK temporarily adds carriers; `synchronized` around I/O causes pinning in Java 21 (fixed in Java 24).
-- **Trap:** "Java NIO is async I/O." The NIO selector is multiplexing over non-blocking I/O; `AsynchronousFileChannel` on Linux actually uses a thread pool.
-
-::::deep[epoll edge-triggered vs level-triggered]
-- **Level-triggered** (the default): epoll keeps reporting while the fd has unread data.
-- **Edge-triggered**: only reports on state changes; you must read until `EAGAIN` each time or you'll miss data.
-- Netty has an epoll native transport that uses epoll directly instead of going through the NIO `Selector`.
-::::
+- **Still need WebFlux with virtual threads?** Rarely for I/O scaling; reactive is still useful for streaming with flow control.
+- **How many fds can `select` watch?** 1,024; epoll follows `ulimit -n`.
+- **Trap:** "Java NIO is async I/O." The NIO selector is multiplexing on non-blocking I/O, not async.

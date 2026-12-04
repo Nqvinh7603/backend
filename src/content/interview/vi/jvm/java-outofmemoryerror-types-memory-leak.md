@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`OutOfMemoryError` **không chỉ là hết heap**: thông điệp đi kèm cho biết **vùng nào cạn**, như **metaspace, direct memory, giới hạn thread**; heap còn chỗ vẫn có thể OOM do **humongous object/phân mảnh**. Nghi leak thì **xác nhận bằng xu hướng heap sau GC**, lấy **heap dump**, xem **dominator tree** và **đường giữ tới GC root**.
+`OutOfMemoryError` **không chỉ là hết heap**: thông báo cho biết **vùng nào cạn**. Nghi rò thì xem **heap sau GC có tăng dần**, rồi lấy **heap dump** tìm ai giữ object.
 
 ```mermaid
 flowchart TD
@@ -30,51 +30,41 @@ flowchart TD
   D --> E["Sửa, heap sau GC<br/>đi ngang"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Đọc **thông điệp OOM** để biết vùng nào cạn: heap, metaspace, direct buffer, native thread.
-2. Leak = **heap sau GC tăng dần** qua nhiều giờ; bật sẵn **`-XX:+HeapDumpOnOutOfMemoryError`**, phân tích bằng **MAT**.
-3. **Metaspace** tăng theo mỗi lần redeploy là **classloader leak**.
+1. Đọc thông báo để biết vùng nào cạn.
+2. Leak: heap sau GC tăng dần.
+3. Metaspace tăng mỗi lần redeploy: classloader leak.
 
-## 1. Mỗi thông điệp OOM nghĩa là gì?
+## 1. Mỗi thông báo OOM nghĩa là gì?
 
-| Thông điệp | Nguyên nhân hay gặp |
+Giống đèn báo trên xe: đèn dầu khác đèn nhiệt, phải đọc đúng đèn nào sáng.
+
+| Thông báo | Nguyên nhân hay gặp |
 |---|---|
 | `Java heap space` | heap đầy object còn sống |
-| `GC overhead limit exceeded` | hơn 98% thời gian chạy GC mà thu hồi dưới 2% heap |
-| `Metaspace` | classloader leak: redeploy trên Tomcat, sinh class động (CGLIB, Groovy) không giới hạn |
-| `Direct buffer memory` | `ByteBuffer.allocateDirect`, Netty pool, vượt `-XX:MaxDirectMemorySize` |
-| `unable to create native thread` | quá nhiều thread, `ulimit -u`, hết RAM native cho stack |
-| `Requested array size exceeds VM limit` | xin mảng lớn hơn giới hạn của JVM |
+| `Metaspace` | class cũ không được giải phóng (redeploy) |
+| `Direct buffer memory` | buffer ngoài heap (Netty) quá giới hạn |
+| `unable to create native thread` | quá nhiều thread |
 
-## 2. Điều tra leak theo quy trình nào?
+## 2. Điều tra leak thế nào?
 
-1. **Xác nhận**: đồ thị heap **sau mỗi GC** (old gen) tăng dần qua nhiều giờ; không nhìn heap lúc cao điểm.
-2. **Chuẩn bị sẵn**: luôn bật `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`.
-3. **Thu thập**: `jcmd <pid> GC.class_histogram` hai lần cách nhau để thấy class tăng; `jcmd <pid> GC.heap_dump /tmp/h.hprof` (gây pause, rút instance khỏi load balancer trước).
-4. **Phân tích** bằng Eclipse MAT: dominator tree, "Path to GC Roots", leak suspects.
-5. **Sửa và kiểm chứng**: đồ thị heap sau GC đi ngang.
+1. **Xác nhận**: đồ thị heap **ngay sau mỗi GC** tăng dần qua nhiều giờ.
+2. **Bật sẵn** `-XX:+HeapDumpOnOutOfMemoryError`.
+3. **Lấy dump**: `jcmd <pid> GC.heap_dump /tmp/h.hprof` (gây dừng, nên rút instance ra trước).
+4. **Mở bằng Eclipse MAT**: xem object nào chiếm nhiều nhất và đường giữ tới GC root.
 
-## 3. Nghi phạm quen thuộc là ai?
+Nghi phạm quen thuộc: `static Map` làm cache không giới hạn, `ThreadLocal` không `remove()`, listener không gỡ.
 
-- **`static Map`** làm cache không giới hạn.
-- **`ThreadLocal`** không `remove()`.
-- **Listener** không gỡ.
-- **Metric tag** có cardinality cao (nhiều giá trị khác nhau như userId).
-- **Session** giữ quá nhiều dữ liệu.
+## 3. Metaspace tăng sau mỗi lần redeploy?
 
-## 4. Metaspace tăng sau mỗi lần redeploy?
-
-Mỗi lần redeploy tạo một `WebappClassLoader` mới. Còn **bất kỳ tham chiếu nào từ bên ngoài** thì loader cũ cùng toàn bộ class không được thu hồi:
-- JDBC driver đăng ký trong `DriverManager`;
-- thread do app tạo chưa dừng;
-- `ThreadLocal` trên thread của Tomcat.
-
-Kiểm tra bằng `jcmd <pid> VM.classloader_stats`, cảnh báo "memory leak" trong log Tomcat, và heap dump lọc theo `WebappClassLoader`.
+Mỗi lần redeploy tạo classloader mới. Còn thứ gì giữ tham chiếu (driver JDBC, thread do app tạo, `ThreadLocal`) thì classloader cũ **không được thu hồi**.
 
 ## Câu hỏi nối tiếp
 
-- **Tìm leak mà không dump cả heap?** JFR (`jcmd <pid> JFR.start`) với Old Object Sample.
-- **Có nên bắt `OutOfMemoryError` để chạy tiếp?** Không; để process chết và restart (`-XX:+ExitOnOutOfMemoryError`).
-- **Heap dump có rủi ro gì?** Chứa dữ liệu nhạy cảm (token, PII); xử lý như dữ liệu production.
-- **Bẫy:** "Tăng `-Xmx` là sửa được OOM." Với leak, nó chỉ kéo dài thời gian tới lần crash tiếp theo.
+- **Có nên bắt `OutOfMemoryError` để chạy tiếp?** Không; để process chết và khởi động lại (`-XX:+ExitOnOutOfMemoryError`).
+- **Heap dump có rủi ro gì?** Chứa dữ liệu nhạy cảm (token, thông tin cá nhân); giữ như dữ liệu production.
+- **Bẫy:** "Tăng `-Xmx` là sửa được OOM." Với leak, nó chỉ kéo dài thời gian tới lần sập kế tiếp.

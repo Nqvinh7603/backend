@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JIT** theo dõi code nào chạy nhiều rồi **biên dịch nó sang mã máy tối ưu**: interpreter → **C1** → **C2**. Hệ quả: service mới khởi động **chạy chậm trong vài chục giây tới vài phút đầu** (warm-up), và **benchmark tự viết bằng `System.nanoTime()` thường đo sai**.
+**JIT** dịch **code chạy nhiều** sang mã máy tối ưu: interpreter → **C1** → **C2**. Vì vậy service mới khởi động **chạy chậm lúc đầu**, và benchmark tự viết **đo sai**.
 
 ```mermaid
 flowchart TD
@@ -30,40 +30,36 @@ flowchart TD
   S -->|"che warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **JIT** biên dịch **code nóng** sang mã máy: interpreter → **C1** (nhanh, tối ưu nhẹ) → **C2** (tối ưu mạnh).
-2. Pod mới chậm **vài chục giây tới vài phút**; giảm bằng **readiness probe, slow start, CDS/AOT cache, native image**.
-3. Benchmark dùng **JMH**, không tự viết vòng lặp đo thời gian.
+1. Code nóng được dịch dần: C1 rồi C2.
+2. Pod mới chậm; dùng readiness probe, AOT cache.
+3. Benchmark bằng JMH.
 
-## 1. Tiered compilation chạy thế nào?
+## 1. JIT chạy thế nào?
+
+Giống người mới vào nghề: lúc đầu đọc hướng dẫn từng bước (interpreter), làm nhiều thì thuộc lòng và làm nhanh (mã máy).
 
 | Tầng | Làm gì | Khi nào |
 |---|---|---|
-| Interpreter | chạy từng lệnh bytecode | ngay lúc đầu |
-| C1 | biên dịch nhanh, tối ưu nhẹ | method bắt đầu "ấm" |
-| C2 | inline, escape analysis, bỏ kiểm tra thừa | code thật sự nóng |
-
-Nếu giả định của C2 bị phá (ví dụ xuất hiện lớp con mới), JVM **deoptimize** quay lại tầng thấp hơn.
+| Interpreter | chạy từng lệnh bytecode | lúc đầu |
+| C1 | dịch nhanh, tối ưu nhẹ | method bắt đầu "ấm" |
+| C2 | tối ưu mạnh | code thật sự nóng |
 
 ## 2. Warm-up ảnh hưởng production ra sao?
 
-Ngay sau deploy, p99 latency có thể **cao gấp nhiều lần**: code còn chạy interpreter, class mới nạp, connection pool và cache còn trống. Rolling deploy hoặc autoscale đẩy full traffic vào pod mới là timeout tăng.
+Ngay sau deploy, latency có thể cao gấp nhiều lần. Cách giảm:
 
-Cách giảm:
-- **Readiness probe** chỉ báo sẵn sàng sau bước warm-up (gọi endpoint chính, khởi tạo pool).
-- **Tăng traffic dần**: slow start ở load balancer, canary.
-- **CDS/AppCDS** (class data sharing) giảm thời gian nạp class.
-- **AOT cache** (Project Leyden): Java 24+ nạp và link class sẵn; Java 25 lưu thêm profile cho JIT.
-- **GraalVM native image** hoặc **CRaC** (checkpoint/restore) khi cần khởi động tính bằng mili giây, đổi lại mất một phần tối ưu đỉnh hoặc build phức tạp hơn.
+- **Readiness probe** chỉ báo sẵn sàng sau khi đã gọi thử các endpoint chính.
+- **Tăng traffic dần** cho pod mới (slow start, canary).
+- **AOT cache** (Java 24+, Java 25 lưu thêm profile cho JIT) để nạp class sẵn.
+- GraalVM native image khi cần khởi động tính bằng mili giây.
 
 ## 3. Vì sao benchmark tự viết đo sai?
 
-- **Dead code elimination**: JIT bỏ code mà kết quả không được dùng.
-- **Hoisting**: đưa kết quả hằng ra ngoài vòng lặp.
-- **Đo lẫn**: thời gian interpreter, GC, deoptimization.
-
-Dùng **JMH**: có warm-up iterations, fork JVM riêng, `Blackhole` chặn dead code elimination.
+JIT có thể bỏ code mà kết quả không ai dùng, và các lần đầu còn chạy interpreter. **JMH** lo warm-up và chặn việc bỏ code:
 
 ```java
 @Benchmark
@@ -72,7 +68,6 @@ public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 
 ## Câu hỏi nối tiếp
 
-- **Phân biệt warm-up với bug thế nào?** Theo dõi latency theo tuổi pod; spike lặp lại sau mỗi deploy là warm-up.
-- **Giới hạn CPU container ảnh hưởng gì?** Quá thấp (ví dụ 0,5 core) thì thread JIT tranh CPU với request, warm-up kéo dài.
-- **Xem method nào được biên dịch?** `-XX:+PrintCompilation` hoặc JFR, thấy cả deoptimization.
-- **Bẫy:** "Chạy vòng lặp 1000 lần rồi lấy trung bình là đủ." Thiếu warm-up và fork, kết quả thường sai cả bậc độ lớn.
+- **Phân biệt warm-up với bug?** Latency cao lặp lại ngay sau mỗi deploy rồi tự hết là warm-up.
+- **Giới hạn CPU thấp ảnh hưởng gì?** Thread JIT tranh CPU với request, warm-up kéo dài.
+- **Bẫy:** "Chạy vòng lặp 1000 lần rồi lấy trung bình là đủ." Thiếu warm-up, kết quả có thể sai gấp nhiều lần.
