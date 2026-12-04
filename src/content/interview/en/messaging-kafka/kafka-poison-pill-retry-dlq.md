@@ -23,7 +23,7 @@ quiz:
 A **poison pill** is a record that always makes the consumer fail; retrying it forever **blocks the partition**. Classify errors: **transient** ones get bounded retries, **permanent** ones go to a **dead letter topic** (DLT) and processing moves on.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph T["Topic orders"]
     P0["P0: 40, 41 bad, 42"]
   end

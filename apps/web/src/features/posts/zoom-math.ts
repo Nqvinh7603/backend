@@ -3,11 +3,13 @@
 export type Size = { width: number; height: number };
 export type Transform = { scale: number; x: number; y: number };
 
-// Sơ đồ trong cột co vừa bề ngang cột (giữ tỉ lệ), không bao giờ tràn hay bị cắt; hẹp hơn cột thì giữ cỡ tự nhiên (--dg-w).
-// Chữ nhỏ ở cột hẹp thì đã có khung Phóng to. prose.css viết đúng quy tắc này bằng CSS; hàm này là bản đối chiếu để test.
+// Sơ đồ trong cột co vừa bề ngang cột (giữ tỉ lệ); hẹp hơn cột thì giữ cỡ tự nhiên (--dg-w). Không co dưới MIN_DIAGRAM_SCALE
+// (chữ 15px của build-diagrams → ≥ 12px): rộng hơn thì tràn, khung cuộn ngang (overflow = true, hiện nhãn "Kéo ngang để xem").
+// prose.css viết đúng quy tắc này bằng CSS; hàm này là bản đối chiếu để test.
+export const MIN_DIAGRAM_SCALE = 0.8;
 export function inlineDiagramWidth(natural: number, column: number) {
-  const width = Math.max(0, Math.min(natural, column));
-  return { width, scale: natural > 0 ? width / natural : 1 };
+  const width = Math.max(0, Math.max(Math.min(natural, column), natural * MIN_DIAGRAM_SCALE));
+  return { width, scale: natural > 0 ? width / natural : 1, overflow: width > column };
 }
 
 // Dấu hiệu còn nội dung ở mép của khung cuộn ngang (mờ dần ở mép phải). Sai số 1px vì scrollLeft có thể lẻ.

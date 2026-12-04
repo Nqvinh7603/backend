@@ -23,7 +23,7 @@ quiz:
 A **message broker** sits in the middle, **receiving, storing and delivering** messages: it **decouples services**, **absorbs traffic spikes**, enables **async** work and fan-out to many parties. The price: one more system to run, and data that **updates later**.
 
 ```mermaid
-flowchart LR
+flowchart TB
   P["Order API: 10,000 orders/s"] -->|"publish, no waiting"| Q
   subgraph B["Broker"]
     Q["orders: buffers 50,000 messages"]

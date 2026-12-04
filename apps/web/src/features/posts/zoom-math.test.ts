@@ -3,13 +3,16 @@ import { diagramNaturalSize, edgeHints, fitTransform, inlineDiagramWidth, zoomAr
 
 describe("inlineDiagramWidth", () => {
   it("keeps a narrow diagram at its natural width", () => {
-    expect(inlineDiagramWidth(400, 700)).toEqual({ width: 400, scale: 1 });
+    expect(inlineDiagramWidth(400, 700)).toEqual({ width: 400, scale: 1, overflow: false });
   });
-  it("shrinks a wide diagram to the column, however wide, instead of overflowing", () => {
-    expect(inlineDiagramWidth(800, 700).width).toBe(700);
-    const r = inlineDiagramWidth(2000, 311);
-    expect(r.width).toBe(311);
-    expect(r.scale).toBeCloseTo(0.1555);
+  it("given a diagram a little wider than the column, when laid out, then it shrinks to the column without scrolling", () => {
+    expect(inlineDiagramWidth(800, 700)).toEqual({ width: 700, scale: 0.875, overflow: false });
+  });
+  it("given a very wide diagram, when laid out, then it never shrinks below 80% (15px text stays >= 12px) and scrolls", () => {
+    const r = inlineDiagramWidth(1339, 288);
+    expect(r.scale).toBeCloseTo(0.8);
+    expect(r.overflow).toBe(true);
+    expect(15 * r.scale).toBeGreaterThanOrEqual(12);
   });
 });
 

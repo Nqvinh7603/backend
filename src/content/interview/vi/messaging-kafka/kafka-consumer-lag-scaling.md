@@ -23,7 +23,7 @@ quiz:
 **Lag** là số message chưa được xử lý: **log end offset trừ offset đã commit**, nên quy ra **giây**. Lag tăng thì **chẩn đoán trước rồi mới scale**; thêm consumer chỉ giúp khi tải chia đều.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph T["Topic orders"]
     P0["P0: cuối log 1.000"]
     P1["P1: cuối log 9.000"]

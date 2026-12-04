@@ -96,6 +96,12 @@ export function MediaZoom({ labels }: { labels: ZoomLabels }) {
           hint.innerHTML = `${ICON}<span></span>`;
           hint.lastElementChild!.textContent = l.hint;
           el.append(hint);
+          // Sơ đồ rộng không co dưới 80% (chữ ≥ 12px) nên cuộn ngang: nhãn góc trên trái chỉ hiện khi tràn (prose.css).
+          const swipe = document.createElement("span");
+          swipe.className = "swipe-hint";
+          swipe.setAttribute("aria-hidden", "true");
+          swipe.textContent = `${l.swipe} →`;
+          el.append(swipe);
           const scroller = el.querySelector<HTMLElement>(":scope > .diagram-scroll");
           if (scroller) {
             resize.observe(scroller);

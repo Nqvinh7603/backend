@@ -28,6 +28,7 @@ export type ZoomLabels = {
   close: string;
   gestures: string;
   zoomLevel: string;
+  swipe: string;
 };
 
 const PADDING = 24;

@@ -23,7 +23,7 @@ quiz:
 **Kafka** là **log phân tán**: giữ message theo retention, consumer tự nhớ offset nên **đọc lại được**. **RabbitMQ** là **hàng đợi thông minh**: broker định tuyến qua exchange, **đẩy** cho consumer và **xoá sau ack**.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph R["RabbitMQ: xoá sau ack"]
     RP["Producer"] -->|"key order.created"| RX["Exchange orders"]
     RX -->|"binding order.*"| RQ["Queue billing"]
@@ -35,6 +35,7 @@ flowchart LR
     KL -->|"pull, offset 41"| KB["Group billing"]
     KL -->|"đọc lại từ 0"| KA["Group analytics mới"]
   end
+  RC ~~~ KP
 ```
 
 **3 ý phải nói:**

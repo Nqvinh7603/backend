@@ -13,7 +13,7 @@ tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, r
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   M["Message / IPN arrives again"] --> D{"Key already there?"}
   D -->|"no"| W["Write marker + business change<br/>in one transaction"]
   D -->|"yes"| S["Skip, reply 'already confirmed'"]

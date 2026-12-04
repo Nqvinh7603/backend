@@ -23,7 +23,7 @@ quiz:
 **Poison pill** là record luôn lỗi; retry mãi thì **partition kẹt**. Phân loại lỗi: **tạm thời** thì retry có giới hạn, **vĩnh viễn** thì đẩy sang **dead letter topic** (DLT) rồi đi tiếp.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph T["Topic orders"]
     P0["P0: 40, 41 lỗi, 42"]
   end

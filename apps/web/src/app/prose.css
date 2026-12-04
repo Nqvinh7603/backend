@@ -150,14 +150,15 @@
 .prose details.callout > .callout-body { margin: 0; padding: 1.25rem; border-top: 1px solid var(--border); }
 
 /* Sơ đồ Mermaid: SVG vẽ sẵn lúc build (scripts/build-diagrams.mjs), chữ là <text> SVG thuần nên không phụ thuộc
-   trình duyệt đo font. Trong khung kẻ tóc như một hình; không phóng quá cỡ tự nhiên (--dg-w) và co vừa bề ngang cột, giữ tỉ lệ
-   (đổi 29/11/2026: trước đây không co dưới 80% nên trong khối Nhớ nhanh hay ở điện thoại nút bên phải bị cắt sau vệt mờ;
-   zoom-math.ts inlineDiagramWidth). Chữ nhỏ thì bấm Phóng to. Sơ đồ hẹp giữ nguyên cỡ, ở giữa (margin auto).
+   trình duyệt đo font. Trong khung kẻ tóc như một hình; không phóng quá cỡ tự nhiên (--dg-w) và co vừa bề ngang cột, giữ tỉ lệ,
+   nhưng không co dưới 80% (chữ 15px → ≥ 12px; đổi 05/12/2026: co hết cỡ thì sơ đồ rộng chỉ còn chữ 3–7px). Rộng hơn thế thì
+   cuộn ngang trong khung, nhãn "Kéo ngang để xem" góc trên trái và vệt mờ mép phải báo còn nội dung (zoom-math.ts
+   inlineDiagramWidth). Sơ đồ hẹp giữ nguyên cỡ, ở giữa (margin auto).
    Dải trên của khung (padding-top) để dành cho nhãn Phóng to, nên nhãn không bao giờ đè lên sơ đồ.
    Nhấp hay Enter mở khung phóng to (media-lightbox.tsx). */
 .prose .diagram { position: relative; background: var(--card); border: 1px solid var(--border); }
 .prose .diagram-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding: 2.75rem 1.25em 1.25em; }
-.prose .diagram-scroll > svg { display: block; width: 100%; max-width: min(100%, var(--dg-w, 100%)); height: auto; margin-inline: auto; }
+.prose .diagram-scroll > svg { display: block; width: 100%; max-width: min(100%, var(--dg-w, 100%)); min-width: calc(var(--dg-w, 0px) * 0.8); height: auto; margin-inline: auto; }
 @media (max-width: 639px) { .prose .diagram-scroll { padding: 2.75rem 0.75rem 0.75rem; } }
 .prose .diagram::before { content: ""; position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: 3.5rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--card)); opacity: 0; transition: opacity 0.2s; }
 .prose .diagram[data-more-right]::before { opacity: 1; }
@@ -170,13 +171,15 @@
 .zoom-hint { position: absolute; z-index: 2; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; gap: 0.375rem; height: 1.75rem; padding: 0 0.5rem; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); font-size: 0.75rem; line-height: 1rem; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 .zoom-hint svg { flex: none; width: 0.875rem; height: 0.875rem; }
 .prose .diagram:is(:hover, :focus-visible, [data-overflow]) > .zoom-hint, .zoom-hint.is-visible { opacity: 1; }
+.swipe-hint { position: absolute; z-index: 2; top: 0.5rem; left: 0.5rem; display: none; align-items: center; height: 1.75rem; padding: 0 0.5rem; color: var(--muted-foreground); font-size: 0.75rem; line-height: 1rem; font-weight: 500; white-space: nowrap; pointer-events: none; }
+.prose .diagram[data-overflow] > .swipe-hint { display: inline-flex; }
 @media (hover: none) { .prose .diagram > .zoom-hint { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .prose .diagram::before, .zoom-hint { transition: none; } }
 /* Màu của sơ đồ là biến --dg-* (mặc định là bảng sáng, ghi sẵn trong SVG); nền tối chỉ đổi biến, cộng vài màu
    Mermaid tự suy ra từ bảng sáng (chữ, nền nhãn mũi tên, đường nối) nên phải ép. */
 .dark :is(.prose .diagram, .zoom-diagram) {
-  --dg-node: #14213d; --dg-text: #e6eaf3; --dg-border: #60a5fa; --dg-line: #9aa3b6; --dg-secondary: #161c29;
-  --dg-surface: var(--card); --dg-cluster: #0b0f19; --dg-cluster-border: #3a4254; --dg-note: #2a2614;
+  --dg-node: #1f3157; --dg-text: #f1f4fa; --dg-border: #7cb4fc; --dg-line: #b3bccd; --dg-secondary: #232b3b;
+  --dg-surface: var(--card); --dg-cluster: #151b27; --dg-cluster-border: #5a6680; --dg-note: #3a3418;
 }
 .dark :is(.prose .diagram, .zoom-diagram) :is(text, tspan) { fill: var(--dg-text) !important; }
 .dark :is(.prose .diagram, .zoom-diagram) :is(.node rect, .node polygon, .node circle, .node ellipse, .node path, rect.actor, .note, .er.entityBox, .entityBox) { fill: var(--dg-node) !important; stroke: var(--dg-border) !important; }

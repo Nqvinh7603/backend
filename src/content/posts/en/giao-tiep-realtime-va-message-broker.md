@@ -13,7 +13,7 @@ tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   S["Business service"] --> K["Kafka / Redis pub/sub"]
   K --> G1["WebSocket gateway 1"] --> C1["Client"]
   K --> G2["WebSocket gateway 2"] --> C2["Client"]

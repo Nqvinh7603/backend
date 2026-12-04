@@ -23,7 +23,7 @@ quiz:
 The **ISR** is the set of replicas **keeping up with the leader**; the **high watermark** is the offset **every ISR replica has**, and consumers read only up to it. Kafka is **durable through copies**, not through flushing each message to disk.
 
 ```mermaid
-flowchart LR
+flowchart TB
   P["Producer acks=all"] -->|"write offset 42"| L
   subgraph B["Partition orders-0, RF=3"]
     L["Broker 1 leader: up to 42"]
