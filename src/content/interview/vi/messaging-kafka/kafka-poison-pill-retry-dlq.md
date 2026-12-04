@@ -20,57 +20,45 @@ quiz:
 
 ## Trả lời ngắn
 
-Một record luôn lỗi mà consumer cứ retry hoặc không commit qua thì **partition kẹt vĩnh viễn** (**poison pill**). Phải **phân loại lỗi**: tạm thời thì **retry có backoff, có giới hạn**; vĩnh viễn thì đẩy sang **dead letter topic** rồi đi tiếp.
+**Poison pill** là record luôn lỗi; retry mãi thì **partition kẹt**. Phân loại lỗi: **tạm thời** thì retry có giới hạn, **vĩnh viễn** thì đẩy sang **dead letter topic** (DLT) rồi đi tiếp.
 
 ```mermaid
 flowchart TD
-  R["Record ném exception"] --> E{"Lỗi tạm thời?"}
-  E -->|"Có"| B["Retry có backoff, giới hạn"]
-  B -->|"hết lượt"| D["Dead letter topic + header lỗi"]
-  E -->|"Không"| D
-  D --> N["Commit, đi record tiếp"]
+  R["Record lỗi"] --> T{"Lỗi tạm thời?"}
+  T -->|"có"| B["Retry backoff, có giới hạn"]
+  B -->|"vẫn lỗi"| D["DLT kèm header lỗi"]
+  T -->|"vĩnh viễn"| D
+  D --> N["Đi tiếp record sau"]
 ```
 
 **3 ý phải nói:**
 
-1. Poison pill làm **partition kẹt**: lag tăng, record sau không được xử lý.
-2. Tạm thời: **retry backoff có giới hạn**; vĩnh viễn: **DLT kèm header lỗi**; lỗi deserialize dùng **`ErrorHandlingDeserializer`**.
-3. Cần thứ tự theo key: record sau **cùng key cũng phải chờ** (**parking set theo key**), rồi **replay đúng thứ tự**.
+1. Poison pill chặn cả partition.
+2. Lỗi vĩnh viễn thì sang DLT.
+3. Cần thứ tự thì cùng key phải chờ.
 
-## 1. Cấu hình trong Spring Kafka thế nào?
+## 1. Vì sao một record làm kẹt cả partition?
+
+Giống băng chuyền hành lý: một vali kẹt ở cửa thì mọi vali phía sau đứng im.
+
+Consumer đọc **tuần tự** trong partition. Record JSON hỏng retry bao nhiêu cũng không qua, nên lag tăng mãi.
+
+## 2. Cấu hình trong Spring Kafka thế nào?
 
 ```java
-@Bean
-DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> t) {
-    var recoverer = new DeadLetterPublishingRecoverer(t);          // -> orders.DLT
-    var h = new DefaultErrorHandler(recoverer, new ExponentialBackOff(500, 2));
-    h.addNotRetryableExceptions(ValidationException.class);       // lỗi vĩnh viễn: không retry
-    return h;
-}
+var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang topic .DLT
+var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
+handler.addNotRetryableExceptions(ValidationException.class);  // lỗi vĩnh viễn: sang DLT ngay
 ```
 
-**Lỗi deserialize** xảy ra trước khi tới listener: bọc bằng `ErrorHandlingDeserializer` để nó cũng vào DLT, thay vì làm consumer chết lặp lại.
+Lỗi deserialize xảy ra trước code của bạn: dùng **`ErrorHandlingDeserializer`** để nó thành lỗi xử lý được.
 
-## 2. Retry chặn hay không chặn?
+## 3. Cần thứ tự theo key thì sao?
 
-| Tiêu chí | Retry tại chỗ (blocking) | Retry topic (non-blocking) |
-|---|---|---|
-| Thứ tự | Giữ | Vỡ: record sau đi trước |
-| Khi downstream chết | Partition đứng | Partition chính vẫn chạy |
-| Hợp với | Event cần thứ tự (trạng thái đơn) | Event độc lập (gửi email) |
-
-`@RetryableTopic` tạo chuỗi `orders-retry-0`, `orders-retry-1`, `orders-dlt` với độ trễ tăng dần.
-
-## 3. Giữ thứ tự theo key khi có poison pill thế nào?
-
-1. Record của key K vào DLQ: ghi K vào **"parking set"** (bảng DB hoặc state store).
-2. Record sau của K **chuyển thẳng vào hàng chờ đó**, không xử lý, để không áp event mới lên trạng thái thiếu.
-3. Sửa lỗi xong: **replay theo đúng thứ tự**, rồi bỏ K khỏi parking set.
-
-Các key khác không bị ảnh hưởng.
+Bỏ qua một event có thể làm sai mọi event sau của cùng key. Record sau **cùng key** phải chờ (ghi chú key vào bảng "đang đỗ"), sửa xong thì **phát lại đúng thứ tự**.
 
 ## Câu hỏi nối tiếp
 
-- **DLQ cần gì để không thành nơi mất dữ liệu?** Người sở hữu, alert, dashboard, công cụ replay; lưu header lỗi (exception, offset gốc, số lần thử).
-- **Lỗi thiết kế phổ biến nhất ở consumer?** Retry vô hạn trên lỗi vĩnh viễn.
+- **DLT cần gì để không thành nơi mất dữ liệu?** Người phụ trách, cảnh báo, công cụ phát lại; header lưu lỗi, offset gốc, số lần thử.
+- **Retry chặn hay không chặn?** Chặn giữ thứ tự nhưng kẹt; retry topic không chặn nhưng đảo thứ tự.
 - **Bẫy:** "Cứ đưa vào DLQ là xong." Nghiệp vụ cần thứ tự thì bỏ qua một event có thể làm sai mọi event sau của cùng key.

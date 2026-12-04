@@ -20,53 +20,44 @@ quiz:
 
 ## Short answer
 
-The **ISR** is the set of replicas **keeping up with the leader** (within `replica.lag.time.max.ms`, default 30 seconds); the **high watermark** is the offset **every ISR replica has**, and consumers read only up to it. Kafka is **durable through replication, not fsync**.
+The **ISR** is the set of replicas **keeping up with the leader**; the **high watermark** is the offset **every ISR replica has**, and consumers read only up to it. Kafka is **durable through copies**, not through flushing each message to disk.
 
 ```mermaid
 flowchart TD
-  P["Producer acks=all"] --> L["Leader has offsets 0–9"]
-  L --> F1["Follower 1 has 0–9"]
-  L --> F2["Follower 2 has 0–7"]
-  F1 --> HW["HW = 8: read up to 7"]
-  F2 --> HW
+  P["Producer acks=all"] --> L["Leader"]
+  L --> F1["Follower 1 in ISR"]
+  L --> F2["Follower 2 in ISR"]
+  F1 --> H["High watermark advances"]
+  F2 --> H
+  H --> C["Consumer reads up to HW"]
 ```
 
 **3 points to say:**
 
-1. **ISR** = replicas keeping up with the leader; **HW** = the offset all ISR replicas have, consumers read only up to the HW.
-2. Durability comes from **several copies in page cache**, not fsync: **`acks=all` + RF=3 + `min.insync.replicas=2`**.
-3. **Unclean leader election** lets an out-of-ISR replica lead: **more available, but loses acknowledged messages**.
+1. Consumers read only up to the high watermark.
+2. `acks=all`, RF=3, `min.insync.replicas=2`.
+3. Unclean election can lose data.
 
-## 1. Why doesn't Kafka fsync every message?
+## 1. Why doesn't Kafka fsync each message?
 
-- Kafka lets **the OS flush the page cache** (by default it doesn't force `flush.messages`).
-- **A broker crash** (the process dies) doesn't lose the page cache; only **a machine losing power** does.
-- With RF=3 spread over 3 racks/AZs, losing an acknowledged message needs **simultaneous power loss in several zones** before the flush.
+Like copying an important document to three different machines: one dies and two copies remain, no need to print after every line.
 
-Kafka 4.0 runs KRaft; recovery uses **leader epochs** to truncate old replicas' logs to match the new leader, avoiding divergence after failover.
+It writes to the OS **page cache** and replicates to other brokers. Lose one machine and the copies elsewhere survive.
 
-## 2. What does the high watermark protect?
+## 2. How do ISR and `min.insync.replicas` work?
 
-```text
-leader:   0 1 2 3 4 5     LEO=6
-follower: 0 1 2 3         LEO=4
-HW = 4 → consumers read up to offset 3
-```
+- A replica that can't fetch within `replica.lag.time.max.ms` (30 s) drops out of the ISR.
+- With `acks=all`, the leader accepts writes only while the ISR has **at least `min.insync.replicas`**.
+- RF=3, min ISR=2, only the leader left: writes fail with `NotEnoughReplicas`. That chooses durability over availability.
 
-If consumers could read unreplicated data and the leader then died, with the new leader lacking those offsets, consumers would see **data "vanish"**. The HW prevents that.
+## 3. What does the high watermark protect?
 
-## 3. How do durability and availability conflict?
+Consumers can't read messages that too few replicas hold. If the leader dies, the new leader (from the ISR) surely has everything consumers saw.
 
-| Setting | Durability | Availability |
-|---|---|---|
-| `min.insync.replicas=2`, RF=3 | Lose 1 broker with no data loss | Lose 2 and writes are rejected |
-| `unclean.leader.election.enable=true` | May lose acknowledged messages | The partition comes back at once |
-| `acks=1` | Lost if the leader dies | Writes need only the leader |
-
-Unclean election only suits **data you can afford to lose** (logs, metrics). For payments keep it `false` and accept the partition being offline until an ISR replica returns.
+**Unclean leader election** lets an out-of-ISR replica lead: more available, but **acknowledged messages are lost**.
 
 ## Follow-up questions
 
-- **When does a replica drop out of the ISR?** When it can't fetch within `replica.lag.time.max.ms`: slow disks, GC, network.
-- **What do you monitor?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; set rack awareness (`broker.rack`).
-- **Trap:** "RF=3 tolerates losing 2 brokers and still writes." With `min.insync.replicas=2` it tolerates losing only 1.
+- **What do you monitor?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; spread replicas across racks (`broker.rack`).
+- **Why do replicas drop out of the ISR?** Slow disks, GC, flaky networks.
+- **Trap:** "RF=3 survives losing 2 brokers and still writes." With `min.insync.replicas=2` it survives losing 1.

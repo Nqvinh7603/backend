@@ -20,53 +20,44 @@ quiz:
 
 ## Trả lời ngắn
 
-**ISR** là các replica **theo kịp leader** (trong `replica.lag.time.max.ms`, mặc định 30 giây); **high watermark** là offset mà **mọi replica ISR đã có**, consumer chỉ đọc tới đó. Kafka **bền nhờ replication, không nhờ fsync**.
+**ISR** là các replica **theo kịp leader**; **high watermark** là offset mà **mọi replica ISR đã có**, consumer chỉ đọc tới đó. Kafka **bền nhờ nhiều bản sao**, không nhờ ghi đĩa ngay từng message.
 
 ```mermaid
 flowchart TD
-  P["Producer acks=all"] --> L["Leader có offset 0–9"]
-  L --> F1["Follower 1 có 0–9"]
-  L --> F2["Follower 2 có 0–7"]
-  F1 --> HW["HW = 8: đọc tới offset 7"]
-  F2 --> HW
+  P["Producer acks=all"] --> L["Leader"]
+  L --> F1["Follower 1 trong ISR"]
+  L --> F2["Follower 2 trong ISR"]
+  F1 --> H["High watermark tăng"]
+  F2 --> H
+  H --> C["Consumer đọc tới HW"]
 ```
 
 **3 ý phải nói:**
 
-1. **ISR** = replica theo kịp leader; **HW** = offset mọi ISR đã có, consumer chỉ đọc tới HW.
-2. Bền nhờ **nhiều bản sao trong page cache**, không nhờ fsync: **`acks=all` + RF=3 + `min.insync.replicas=2`**.
-3. **Unclean leader election** cho replica ngoài ISR làm leader: **sẵn sàng hơn nhưng mất message đã ACK**.
+1. Consumer chỉ đọc tới high watermark.
+2. `acks=all`, RF=3, `min.insync.replicas=2`.
+3. Unclean election có thể mất dữ liệu.
 
-## 1. Vì sao Kafka không fsync mỗi message?
+## 1. Vì sao Kafka không fsync từng message?
 
-- Kafka để **OS flush page cache** (mặc định không ép `flush.messages`).
-- **Broker crash** (process chết) không mất page cache; chỉ **mất điện máy** mới mất.
-- RF=3 rải trên 3 rack/AZ: muốn mất message đã ACK phải **mất điện đồng thời nhiều zone** trước khi flush.
+Giống chép tài liệu quan trọng ra ba máy khác nhau: một máy hỏng vẫn còn hai bản, khỏi phải in ra giấy sau mỗi dòng.
 
-Kafka 4.0 chạy KRaft; recovery dựa trên **leader epoch** để cắt log của replica cũ cho khớp leader mới, tránh lệch dữ liệu sau failover.
+Ghi vào **page cache** của OS rồi nhân bản sang các broker khác. Mất một máy thì bản sao trên máy khác vẫn còn.
 
-## 2. High watermark bảo vệ gì?
+## 2. ISR và `min.insync.replicas` hoạt động ra sao?
 
-```text
-leader:   0 1 2 3 4 5     LEO=6
-follower: 0 1 2 3         LEO=4
-HW = 4 → consumer đọc tới offset 3
-```
+- Replica không kịp fetch trong `replica.lag.time.max.ms` (30 giây) bị loại khỏi ISR.
+- Với `acks=all`, leader chỉ nhận ghi khi ISR còn **ít nhất `min.insync.replicas`** bản.
+- RF=3, min ISR=2, mà chỉ còn leader: ghi bị từ chối với `NotEnoughReplicas`. Đó là chọn bền thay vì sẵn sàng.
 
-Nếu consumer đọc được phần chưa replicate, rồi leader chết và leader mới không có các offset đó, consumer sẽ thấy **dữ liệu "biến mất"**. HW ngăn điều này.
+## 3. High watermark bảo vệ gì?
 
-## 3. Bền và sẵn sàng xung đột thế nào?
+Consumer không đọc được message mà chưa đủ replica có. Nếu leader chết, leader mới (từ ISR) chắc chắn có mọi thứ consumer đã thấy.
 
-| Cấu hình | Bền | Sẵn sàng |
-|---|---|---|
-| `min.insync.replicas=2`, RF=3 | Mất 1 broker không mất dữ liệu | Mất 2 broker thì từ chối ghi |
-| `unclean.leader.election.enable=true` | Có thể mất message đã ACK | Partition sống lại ngay |
-| `acks=1` | Mất khi leader chết | Chỉ cần leader là ghi được |
-
-Unclean election chỉ hợp cho **dữ liệu chịu mất** (log, metric). Thanh toán: giữ `false`, chấp nhận partition offline tới khi replica trong ISR quay lại.
+**Unclean leader election** cho replica ngoài ISR làm leader: sẵn sàng hơn nhưng **mất message đã ACK**.
 
 ## Câu hỏi nối tiếp
 
-- **Replica bị loại khỏi ISR khi nào?** Không fetch kịp trong `replica.lag.time.max.ms`: đĩa chậm, GC, mạng.
-- **Theo dõi gì?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; đặt rack awareness (`broker.rack`).
+- **Theo dõi gì?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; đặt replica khác rack (`broker.rack`).
+- **Replica bị loại khỏi ISR vì sao?** Đĩa chậm, GC, mạng chập chờn.
 - **Bẫy:** "RF=3 chịu mất 2 broker mà vẫn ghi." Với `min.insync.replicas=2` chỉ chịu mất 1.

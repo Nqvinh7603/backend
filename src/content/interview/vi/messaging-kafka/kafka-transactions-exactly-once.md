@@ -20,55 +20,42 @@ quiz:
 
 ## Trả lời ngắn
 
-**Kafka transaction** gộp **ghi nhiều partition + commit offset** thành một đơn vị atomic; consumer **`read_committed`** chỉ thấy phần đã commit. **Exactly-once chỉ đúng khi read-process-write nằm trọn trong Kafka**; ghi DB hay gọi API ngoài thì consumer **vẫn phải idempotent**.
+**Kafka transaction** gộp **ghi nhiều partition + commit offset** thành một khối atomic; consumer **`read_committed`** chỉ thấy phần đã commit. Exactly-once **chỉ đúng trong Kafka**; ghi DB hay gọi API thì **vẫn phải idempotent**.
 
 ```mermaid
-sequenceDiagram
-  participant A as App
-  participant C as Coordinator
-  participant T as Topic output
-  A->>C: initTransactions với transactional.id
-  A->>T: beginTransaction, ghi kết quả
-  A->>C: sendOffsetsToTransaction
-  A->>C: commitTransaction
-  C->>T: Ghi commit marker
+flowchart TD
+  C["Đọc từ topic A"] --> P["Xử lý"]
+  P --> W["Ghi topic B"]
+  W --> O["Commit offset A"]
+  O --> X{"Commit transaction"}
+  X -->|"abort"| R["read_committed không thấy"]
+  P -->|"ghi DB"| D["DB không rollback theo"]
 ```
 
 **3 ý phải nói:**
 
-1. Transaction gộp **ghi nhiều partition + commit offset**; consumer phải đặt **`isolation.level=read_committed`**.
-2. **`transactional.id` + epoch** chặn **zombie producer**; transaction treo làm **kẹt LSO**, lag tăng dù consumer không lỗi.
-3. Exactly-once **chỉ trong Kafka**: DB hay API ngoài Kafka không rollback được, nên consumer **vẫn phải idempotent**.
+1. Gộp ghi và commit offset.
+2. Consumer phải `read_committed`.
+3. Ngoài Kafka vẫn cần idempotent.
 
 ## 1. Bên dưới chạy ra sao?
 
-1. **`initTransactions()`**: coordinator gán PID, tăng epoch cho `transactional.id`, huỷ transaction dở của phiên cũ.
-2. **`beginTransaction()`**, `send()` tới các partition; coordinator ghi partition tham gia vào `__transaction_state`.
-3. **`sendOffsetsToTransaction(offsets, groupMetadata)`**: offset của input cũng vào transaction.
-4. **`commitTransaction()`**: coordinator ghi PREPARE_COMMIT, ghi COMMIT marker vào từng partition, rồi COMPLETE_COMMIT.
+Giống chuyển khoản trong cùng một ngân hàng: trừ bên này, cộng bên kia, hoặc cả hai hoặc không. Nhưng ngân hàng không gỡ được tin nhắn đã gửi cho bạn.
 
-Consumer `read_committed` chỉ đọc tới **LSO** (last stable offset) và lọc record của transaction bị abort.
+- Producer có `transactional.id`, gọi `beginTransaction`, ghi, `sendOffsetsToTransaction`, rồi `commitTransaction`.
+- Broker ghi dấu commit hoặc abort vào log; `read_committed` bỏ qua phần abort, còn `read_uncommitted` vẫn thấy.
 
 ## 2. Zombie producer bị chặn thế nào?
 
-Instance cũ bị coi là chết (GC pause, mạng) nhưng **vẫn sống và tiếp tục ghi**. Instance mới gọi `initTransactions()` với cùng `transactional.id` thì **epoch tăng**; mọi request mang epoch cũ bị từ chối với `ProducerFencedException`. Đó là **fencing**.
+Instance cũ bị coi là chết nhưng vẫn chạy. Mỗi lần khởi động với cùng `transactional.id`, **epoch** tăng; broker từ chối producer mang epoch cũ.
 
-## 3. Lag tăng trên topic transactional mà consumer không lỗi?
+## 3. Vì sao vẫn cần idempotent?
 
-Một producer **mở transaction rồi treo**: LSO kẹt, consumer `read_committed` **không đọc qua được** dù log vẫn dài thêm.
-
-- Kiểm bằng `kafka-transactions.sh describe` / `find-hanging`.
-- Giảm `transaction.timeout.ms`, abort transaction treo.
-
-## 4. Vì sao vẫn cần idempotent?
-
-Consumer ghi PostgreSQL rồi crash **trước khi commit offset** trong transaction Kafka: lần sau xử lý lại và **ghi DB lần hai**. DB không nằm trong transaction Kafka.
-
-- Dedup theo `eventId` trong DB.
-- Hoặc lưu offset **trong cùng transaction DB**.
+- Transaction abort sau khi đã ghi DB: DB **vẫn giữ** bản ghi, xử lý lại sẽ lặp.
+- Email, API thanh toán không rollback được.
 
 ## Câu hỏi nối tiếp
 
-- **Kafka Streams bật thế nào?** `processing.guarantee=exactly_once_v2`, không cần tự viết transaction.
-- **Tốn gì?** Thêm latency theo chu kỳ commit; consumer `read_committed` chậm hơn khi transaction dài. Nói rõ phạm vi "exactly-once" trước khi hứa với nghiệp vụ.
-- **Bẫy:** "Bật transaction là email/thanh toán chỉ xảy ra một lần." Side effect bên ngoài không được rollback.
+- **Lag tăng trên topic transactional mà consumer không lỗi?** Một transaction treo chặn `read_committed` đọc qua (kẹt LSO).
+- **Kafka Streams bật thế nào?** `processing.guarantee=exactly_once_v2`.
+- **Bẫy:** "Bật transaction là email, thanh toán chỉ xảy ra một lần." Side effect bên ngoài không được rollback.

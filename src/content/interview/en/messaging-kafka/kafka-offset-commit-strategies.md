@@ -20,59 +20,50 @@ quiz:
 
 ## Short answer
 
-`enable.auto.commit=true` **commits periodically** (every 5 seconds by default) whatever `poll()` returned, **without knowing whether processing finished**, so you can lose or repeat messages. For important data: **turn off auto-commit and commit manually after processing**.
+**Auto-commit** periodically commits whatever `poll()` returned, **without knowing if processing finished**, so messages can be lost or repeated. For important data: **disable auto-commit and commit after processing**.
 
 ```mermaid
 flowchart TD
-  P["poll gets a batch"] --> X["Finish each record"]
-  X --> C["commitAsync in the loop"]
+  P["poll"] --> X["Finish processing the batch"]
+  X --> C["commitAsync"]
   C --> P
-  X -->|"closing or revoked"| S["commitSync"]
-  P -->|"group has no offset"| A["Use auto.offset.reset"]
+  R["Rebalance or close"] --> S["commitSync what is done"]
 ```
 
 **3 points to say:**
 
-1. Auto-commit **doesn't know whether you finished**: processing on another thread can **lose** messages, a crash before the commit **reprocesses** them.
-2. For important data: **`commitAsync` in the loop, `commitSync` on close/rebalance**; never commit in **`onPartitionsLost`**.
-3. **`auto.offset.reset`** applies only when the group **has no offset** (or its offset has expired with retention).
+1. Auto-commit doesn't know if work finished.
+2. Commit manually after processing.
+3. `auto.offset.reset` only applies without an offset.
 
-## 1. How do you commit manually?
+## 1. When is auto-commit dangerous?
+
+Like marking "delivered" as soon as goods are loaded on the truck: if the truck breaks down, the goods are lost while the book says delivered.
+
+- Records handed to a **thread pool**, then auto-commit runs: a crash then means records **committed but never processed**, lost.
+- Processed but crashed before the next commit: records are **processed again**.
+
+Auto-commit is fine only when processing is synchronous inside the `poll()` loop and repeats are acceptable.
+
+## 2. What does manual commit look like?
 
 ```java
-props.put("enable.auto.commit", "false");
 while (running) {
     var records = consumer.poll(Duration.ofMillis(500));
-    for (var r : records) handle(r);              // idempotent
-    if (!records.isEmpty()) consumer.commitAsync();
+    process(records);          // finish everything, then commit
+    consumer.commitAsync();
 }
-// on shutdown: consumer.commitSync() in finally
+// on close or partition revocation: commitSync() what was processed
 ```
 
-- **`commitAsync`** is fast but doesn't retry (so an old offset can't overwrite a newer one); **`commitSync`** on close or rebalance.
-- The committed offset is **"the next offset to read"**, i.e. `lastProcessed + 1`. Spring Kafka handles this with `AckMode.BATCH` or `MANUAL`.
+Don't commit in `onPartitionsLost`: the partitions already belong to another consumer.
 
-## 2. Is auto-commit always dangerous?
+## 3. What should `auto.offset.reset` be?
 
-**Not quite.** If you **process synchronously inside the poll loop**, auto-commit is still at-least-once, because the commit happens in the next `poll()`. The **data-loss** risk appears when you **hand records to a thread pool and keep polling**.
-
-## 3. How do you commit during a rebalance?
-
-| Callback | Situation | Action |
-|---|---|---|
-| `onPartitionsRevoked` | Partitions taken away in an orderly way | Commit processed offsets |
-| `onPartitionsLost` | The consumer was deemed dead; partitions may already belong to someone else | **Don't commit**, just clean up |
-
-## 4. Which `auto.offset.reset`?
-
-| Value | Suits |
-|---|---|
-| `earliest` | A new service that must process history |
-| `latest` | Only the present matters (realtime notifications); a new group skips everything sent before it first joins |
-| `none` | Throws an error, letting a human decide |
+It only applies when the group **has no offset** (or it expired): `earliest` reads from the start, `latest` reads only new messages.
 
 ## Follow-up questions
 
-- **Exactly-once with a DB?** Store the offset in the same DB transaction as the result, and `seek()` to it on startup.
-- **Commit per record?** Too many requests; commit per batch or on a timer.
-- **Trap:** "`earliest` makes consumers re-read from the start on every restart." It only matters when there's no committed offset.
+- **Commit every record?** Too many requests; commit per batch or per interval.
+- **Exactly-once with a DB?** Store the offset in the same DB transaction as the result and `seek()` to it on startup.
+- **Trap:** "`earliest` re-reads from the start on every restart." It only applies when no offset has been committed.

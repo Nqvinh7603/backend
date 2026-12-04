@@ -20,56 +20,47 @@ quiz:
 
 ## Short answer
 
-`send()` is **asynchronous**: it serializes, picks a partition, puts the record into a **per-partition buffer** (RecordAccumulator) and **returns a `Future` right away**; a **background sender thread** ships a batch when it **fills `batch.size`** or **`linger.ms` expires**.
+`send()` is **asynchronous**: it puts the record in a **per-partition buffer** and returns a `Future` at once; a **background thread** sends batches when full or when `linger.ms` expires. But it still **blocks up to `max.block.ms`** (60 s) waiting for metadata or a full buffer.
 
 ```mermaid
 flowchart TD
-  S["send record"] --> Z["Serialize, pick partition"]
-  Z --> A["RecordAccumulator: per-partition batches"]
-  S -->|"returns at once"| F["Future or callback"]
-  A -->|"batch.size full or linger.ms up"| T["Background sender thread"]
-  T --> L["Partition leader"]
+  S["send()"] --> A["Per-partition buffer"]
+  A -->|"batch.size full or linger.ms over"| T["Sender thread sends batch"]
+  T --> B["Broker"]
+  S -->|"no metadata, buffer full"| W["Blocks up to max.block.ms"]
 ```
 
 **3 points to say:**
 
-1. `send()` is async but **can still block up to `max.block.ms`** (60 seconds by default) waiting for metadata or a full buffer.
-2. **Linger + big batches + compression** = high throughput, at the cost of a few ms of latency.
-3. Cluster down: lower `max.block.ms`, use an **outbox**; large messages (50 MB): **claim-check**, store the file elsewhere and send a reference.
+1. `send()` returning isn't on the broker yet.
+2. Linger, batching, compression give throughput.
+3. A broken cluster can hang `send()`.
 
 ## 1. How do you call `send()` properly?
 
+Like dropping a letter in the post office box: dropping it doesn't mean it arrived. To know, wait for the receipt.
+
 ```java
-producer.send(new ProducerRecord<>("orders", orderId, json), (meta, ex) -> {
-    if (ex != null) log.error("send failed {}", orderId, ex);   // handle real failures
-});
-// producer.send(...).get() makes it synchronous and throughput drops sharply
+template.send("orders", orderId, event)
+        .whenComplete((res, ex) -> { if (ex != null) log.error("send failed", ex); });
 ```
 
-The callback runs on **the sender thread**: don't do heavy work in it.
+The producer is thread-safe: use **one instance** for the whole application.
 
-## 2. How do `linger.ms` and `batch.size` affect things?
+## 2. What do `linger.ms` and `batch.size` do?
 
-- **`batch.size`** (16 KB by default): an upper bound per partition batch, **not a threshold it waits to reach**.
-- **`linger.ms`** (5 ms by default since Kafka 4.0, previously 0): how long to wait for more records. At high traffic batches fill first; at low traffic linger decides latency.
-- Raising `linger.ms` to 10–50 ms and `batch.size` to 64–256 KB, plus **`compression.type=lz4` or `zstd`**, often multiplies throughput.
+- A few ms of `linger.ms` lets the producer gather more records.
+- Large batches + compression (`lz4`, `zstd`): high throughput for a few ms of latency.
 
-Compress at **the producer** and leave the topic at `compression.type=producer`. If the topic sets a different codec, the broker must **decompress and recompress** every batch: CPU cost and no zero-copy.
+## 3. A broken cluster hangs `send()` for 60 s?
 
-## 3. What if a cluster problem makes `send()` hang for 60 seconds?
+- The calling thread blocks up to `max.block.ms` without metadata or with a full buffer.
+- Lower `max.block.ms` for APIs that must answer fast, or write an **outbox** row in the DB and publish later.
 
-HTTP threads block when metadata can't be fetched or `buffer.memory` (32 MB) is full.
-
-- Lower **`max.block.ms`** (e.g. 1–2 s) and set a sensible `delivery.timeout.ms`.
-- **Don't call Kafka directly** on critical request paths: write to an **outbox** in the DB.
-- Add a **circuit breaker**.
-
-## 4. Can you send a 50 MB file through Kafka?
-
-The default limit is about **1 MB** (`max.request.size`, `message.max.bytes`). Don't raise it to tens of MB; use a **claim check**: upload the file to S3 and send an event with its path and checksum.
+Very large messages (a 50 MB file): store the file in object storage and send a **reference** through Kafka (claim-check).
 
 ## Follow-up questions
 
-- **Is the producer thread-safe?** Yes; use one instance for the whole application.
 - **Which metrics matter?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
-- **Trap:** "When `send()` returns, the message is on the broker." It's only in an in-memory buffer.
+- **Does `linger.ms=0` make it faster?** Each message leaves sooner, but small batches lower total throughput.
+- **Trap:** "When `send()` returns, the message is on the broker." It has only reached an in-memory buffer.

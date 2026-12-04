@@ -20,46 +20,42 @@ quiz:
 
 ## Short answer
 
-A **message broker** sits in the middle, **receiving, storing, then delivering** messages from producers to consumers: it **decouples services**, **absorbs spikes**, enables **async** processing and **fan-out**. The cost: one more distributed system to run, **eventual consistency**, duplicate or out-of-order messages.
+A **message broker** sits in the middle, **receiving, storing and delivering** messages: it **decouples services**, **absorbs traffic spikes**, enables **async** work and fan-out to many parties. The price: one more system to run, and data that **updates later**.
 
 ```mermaid
 flowchart TD
-  O["order-service"] -->|"OrderPlaced"| B["Broker stores message"]
-  B --> I["inventory"]
-  B --> P["payment"]
-  B -->|"down? delivered later"| E["email-service"]
+  U["Flash sale 10,000 orders/s"] --> B["Broker queues them"]
+  B --> C["Consumer steadily handles 2,000/s"]
+  B --> N["Notification service listens too"]
 ```
 
 **3 points to say:**
 
-1. Decoupling **in time** (orders still accepted while a receiver is down) and **in receivers** (fan-out without knowing who listens).
-2. **Load leveling**: 10K orders/second in a flash sale get queued, consumers work through 2K/second instead of crashing.
-3. The price: **operations, eventual consistency, duplicates, ordering, dual write**; for small volumes use **a job table in the DB**, when you need the result now **call synchronously**.
+1. Decoupled in time and in receivers.
+2. Absorb load instead of crashing.
+3. The price: duplicates, delay, operations.
 
 ## 1. What does a broker give you?
 
-- **Temporal decoupling**: the order service still takes orders while the email service is down; emails go out when it recovers.
-- **Load leveling**: 10K orders/second in a flash sale are queued, and consumers process a steady 2K/second instead of collapsing.
-- **Fan-out**: `OrderPlaced` reaches inventory, payment and analytics without the producer knowing how many listen.
-- **Lower user-facing latency**: respond immediately, do the slow work in the background.
+Like a laundry's drop-off counter: customers leave clothes and go home, and the shop washes at its machines' pace. A rush means a queue of orders, not burnt-out machines.
 
-## 2. What do you pay for it?
+- **Decoupled in time**: orders are accepted even if the processor is down.
+- **Decoupled receivers**: add listeners without changing the producer.
+- **Load leveling**: 10,000 orders/s are queued and the consumer handles a steady 2,000/s. The broker doesn't make the service faster or reject orders.
 
-| Cost | Real consequence |
-|---|---|
-| Operations | A broker cluster to monitor, upgrade, size disks for, secure |
-| Eventual consistency | Users may see stale state for seconds |
-| At-least-once | Consumers must be idempotent |
-| Ordering | Only within a partition/queue |
-| Dual writes | DB write and publish aren't atomic; you need an outbox |
-| Observability | Tracing across async hops, lag monitoring, DLQs |
+## 2. What is the price?
+
+- Another distributed system to operate and monitor.
+- Results arrive **later** (eventual consistency).
+- Messages can be **duplicated** or **reordered**; DB writes and sends can diverge (needs an outbox).
 
 ## 3. When don't you need a broker?
 
-- **A few background jobs at low volume**: a DB job table (`SELECT ... FOR UPDATE SKIP LOCKED`) may suffice, sharing a transaction with the business data.
-- **The caller needs the result now** to answer the user: call synchronously.
+- Low traffic: a **job table in the DB** is enough.
+- The caller needs the result now: **call synchronously**.
 
 ## Follow-up questions
 
-- **How do you make the answer convincing?** Always give a business example (placing orders, sending notifications), and state the costs before the benefits: it shows you've actually run one.
-- **Trap:** "Adding a broker makes the system fault-tolerant." It just turns failures into other forms: duplicates, delays, reordering.
+- **How do you answer convincingly?** Give a business example, and state the cost before the benefit.
+- **Which broker?** Replay and high volume: Kafka; routing and task queues: RabbitMQ.
+- **Trap:** "Adding a broker makes the system fault-tolerant." It just turns failures into other forms: duplicates, delay, reordering.

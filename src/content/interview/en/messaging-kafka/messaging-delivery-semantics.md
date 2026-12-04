@@ -20,59 +20,43 @@ quiz:
 
 ## Short answer
 
-**At-most-once** can **lose** messages, **at-least-once** can **process them twice**, **exactly-once** means the final effect is **as if** each message were processed once. The default choice is **at-least-once + an idempotent consumer**.
+**At-most-once** may **lose** messages, **at-least-once** may **repeat** them, and **exactly-once** means the end result is **as if** each message was processed once. The default choice is **at-least-once + an idempotent consumer**.
 
 ```mermaid
 flowchart TD
-  M["Receive message"] --> Q{"When to commit?"}
-  Q -->|"Commit first"| A["Crash: lost, at-most-once"]
-  Q -->|"Process first"| B["Crash: repeated, at-least-once"]
-  Q -->|"Same transaction"| C["Exactly-once"]
-  B -->|"+ idempotent consumer"| D["Effectively exactly-once"]
+  A["Commit first, process later"] -->|"crash midway"| M["At-most-once: lost"]
+  B["Process first, commit later"] -->|"crash midway"| L["At-least-once: repeated"]
+  L --> I["Idempotent consumer"]
+  I --> E["Effectively exactly-once"]
 ```
 
 **3 points to say:**
 
-1. **At-most-once**: commit first, process later, a crash **loses** it; **at-least-once**: the reverse, a crash **repeats** it.
-2. True **exactly-once** needs **state and offset in one transaction**: Kafka transactions, or storing the offset in the same DB transaction.
-3. Default to **at-least-once + idempotency**; external side effects (email, payment APIs) need an **idempotency key**.
+1. Commit order decides loss or repeat.
+2. Default: at-least-once + idempotent.
+3. Exactly-once needs offsets in the same transaction.
 
-## 1. Where's the difference?
+## 1. How do they differ?
 
-The key is **the order** of "process" and "record as processed" (offset commit / ack):
+Like crossing names off a call list: cross off first, then call, and if the line drops that person is never called (lost). Call first, then cross off, and if you forget you call twice (repeated).
 
-| Semantics | Order | A crash in between means |
+| Semantics | How | On crash |
 |---|---|---|
-| At-most-once | commit → process | Committed but not processed: **lost** |
-| At-least-once | process → commit | Processed but not committed: **processed again** |
-| Exactly-once | process + commit atomically | Both succeed or neither does |
+| At-most-once | commit, then process | lost |
+| At-least-once | process, then commit | repeated |
+| Exactly-once | state + offset in one transaction | one effect |
 
-## 2. Is it the same on the producer side?
+## 2. When is exactly-once achievable?
 
-Yes:
+- **Kafka transactions**: read, process and write entirely within Kafka.
+- Store the **offset in the same DB transaction** as the result, and read it from the DB on startup.
 
-- **Send without retries**: may be lost.
-- **Retry on timeout**: may duplicate (the broker wrote it but the ACK was lost).
-- **Idempotent producer**: the broker drops duplicates caused by producer retries, per partition, within one producer session.
+## 3. What about external side effects?
 
-## 3. When is true exactly-once possible?
-
-When **state and offsets live in one transactional system**:
-
-- **Kafka → Kafka**: Kafka transactions (Kafka Streams `processing.guarantee=exactly_once_v2`).
-- **Kafka → DB**: store the offset in **the same DB transaction** as the data.
-
-For side effects like sending email or calling an external payment API, **no broker** guarantees exactly-once; you need **an idempotency key** at the receiver.
-
-## 4. How do you choose by business need?
-
-| Data | Semantics |
-|---|---|
-| Metrics, logs | At-most-once is acceptable |
-| Orders, payments | At-least-once + idempotent |
+Emails and payment APIs aren't in any of your transactions: send an **idempotency key** so the other side deduplicates.
 
 ## Follow-up questions
 
-- **Does Kafka have exactly-once?** Within Kafka (read-process-write), yes; not for external side effects.
+- **Does Kafka have exactly-once?** Yes within Kafka, not for external side effects.
 - **Is "exactly-once delivery" the right phrase?** Say "exactly-once processing": delivery over a network can't be guaranteed exactly once.
-- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from producer retries, per partition, within one producer session.
+- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from producer retries.

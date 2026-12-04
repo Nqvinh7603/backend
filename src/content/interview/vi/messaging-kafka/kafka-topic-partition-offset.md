@@ -20,52 +20,42 @@ quiz:
 
 ## Trả lời ngắn
 
-**Topic** là luồng sự kiện có tên, chia thành **partition**; mỗi partition là **log chỉ ghi nối đuôi**, có thứ tự, và **offset** là vị trí của record trong partition đó. Kafka **không xoá khi đọc**: nó giữ theo **retention** hoặc **compaction**.
+**Topic** chia thành **partition**; mỗi partition là **log chỉ ghi nối đuôi**, **offset** là vị trí record. Kafka **không xoá khi đọc**: chỉ xoá theo **retention** hoặc **compaction**.
 
 ```mermaid
 flowchart TD
-  T["Topic orders"] --> P0["Partition 0: offset 0–5"]
-  T --> P1["Partition 1: offset 0–3"]
-  P0 -->|"group A đọc tới 4"| A["Consumer A"]
-  P0 -->|"group B đọc tới 1"| B["Consumer B"]
+  T["Topic orders"] --> P0["Partition 0: offset 0, 1, 2..."]
+  T --> P1["Partition 1: offset 0, 1, 2..."]
+  P0 --> G1["Group billing: offset riêng"]
+  P0 --> G2["Group analytics: offset riêng"]
 ```
 
 **3 ý phải nói:**
 
-1. **Partition** là log nối đuôi: **đơn vị song song và đơn vị thứ tự**; offset chỉ có nghĩa trong một partition.
-2. **Đọc không xoá**: consumer tự nhớ offset, nên nhiều group đọc độc lập và **đọc lại được**.
-3. Xoá theo **retention** (thời gian/dung lượng) hoặc **compaction** (giữ bản mới nhất mỗi key); chia **segment** để xoá dữ liệu cũ rẻ.
+1. Partition: đơn vị song song, thứ tự.
+2. Đọc không xoá, nhiều group đọc độc lập.
+3. Xoá theo retention hoặc compaction.
 
 ## 1. Topic, partition, offset nằm ra sao?
 
-```text
-topic orders
-  partition 0: [0][1][2][3][4] ...   leader broker 1, replica 2,3
-  partition 1: [0][1][2] ...         leader broker 2, replica 1,3
-  partition 2: [0][1][2][3] ...      leader broker 3, replica 1,2
-```
+Giống cuốn sổ nhật ký: chỉ viết thêm ở cuối, mỗi dòng có số thứ tự. Ai đọc thì tự kẹp thẻ đánh dấu chỗ mình đọc tới, sổ không bị xé trang.
 
-- **Partition là đơn vị song song** (mỗi consumer trong group đọc một số partition) và **đơn vị thứ tự** (chỉ có thứ tự trong partition).
-- **Offset chỉ có nghĩa trong một partition**: offset 5 của partition 0 và 1 không liên quan nhau.
-- Consumer group commit offset vào topic nội bộ **`__consumer_offsets`**.
+- Offset chỉ có nghĩa **trong một partition**.
+- Mỗi group lưu offset riêng, nên group mới (`auto.offset.reset=earliest`) đọc lại được mọi thứ còn trong retention.
 
 ## 2. Trên đĩa lưu thế nào?
 
-Partition gồm các **segment** (mặc định 1 GB), kèm file index theo offset và timestamp. Retention **xoá nguyên segment cũ**, nên rất rẻ.
+Mỗi partition là một thư mục gồm nhiều **segment** (file log + index). Xoá dữ liệu cũ chỉ là xoá cả file segment, rất rẻ.
 
 ## 3. Retention và compaction khác nhau ra sao?
 
-| Cấu hình | Ý nghĩa |
-|---|---|
-| `retention.ms` (mặc định 7 ngày) | Xoá segment cũ hơn ngưỡng |
-| `retention.bytes` | Giới hạn dung lượng mỗi partition |
-| `cleanup.policy=compact` | Giữ bản mới nhất cho mỗi key; tombstone (value null) để xoá |
-
-- Consumer chưa đọc mà message đã hết retention thì **mất**; lúc đó `auto.offset.reset` quyết định đọc từ đầu hay cuối phần còn lại.
-- **Compaction** hợp cho topic trạng thái (profile user, cấu hình) để consumer mới dựng lại state.
+| | Retention | Compaction |
+|---|---|---|
+| Giữ gì | dữ liệu trong N ngày hoặc N GB | bản mới nhất của mỗi key |
+| Hợp với | log sự kiện | trạng thái hiện tại (cấu hình, profile) |
 
 ## Câu hỏi nối tiếp
 
-- **Replay dữ liệu thế nào?** Reset offset của group: `kafka-consumer-groups --reset-offsets --to-datetime`.
-- **Retention nên dài bao nhiêu?** Đủ bù sự cố consumer dài nhất có thể (ví dụ một kỳ nghỉ cuối tuần). Tiered storage (early access từ Kafka 3.6, sẵn sàng production từ 3.9) giữ dữ liệu lâu trên object storage.
+- **Đọc lại dữ liệu thế nào?** Reset offset: `kafka-consumer-groups --reset-offsets --to-datetime`.
+- **Retention nên dài bao nhiêu?** Đủ bù sự cố consumer lâu nhất có thể, ví dụ một kỳ nghỉ cuối tuần.
 - **Bẫy:** "Kafka xoá message khi consumer đã đọc, như một queue." Đọc không làm thay đổi log.

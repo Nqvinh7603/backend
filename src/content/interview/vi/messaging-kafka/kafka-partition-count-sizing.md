@@ -20,53 +20,42 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tính từ throughput mục tiêu**: lấy số lớn hơn giữa throughput / sức một partition và throughput / sức một consumer, rồi **nhân hệ số tăng trưởng 2–3 năm**. **Đừng tạo thật nhiều**: thường **6–60 partition** là đủ cho topic nghiệp vụ.
+**Tính từ throughput mục tiêu**: lấy số lớn hơn giữa throughput chia sức một partition và throughput chia sức một consumer, rồi **nhân hệ số tăng trưởng**. Đừng tạo thật nhiều: thường **6–60** là đủ.
 
 ```mermaid
 flowchart TD
-  T["Throughput mục tiêu"] --> A["Chia sức một partition"]
-  T --> B["Chia sức một consumer"]
-  A --> M["Lấy số lớn hơn"]
+  T["Mục tiêu 60 MB/s"] --> A["Chia sức partition 10 MB/s = 6"]
+  T --> B["Chia sức consumer 5 MB/s = 12"]
+  A --> M["Lấy số lớn hơn: 12"]
   B --> M
   M --> G["Nhân hệ số tăng trưởng"]
-  G --> N["Chọn số dễ chia"]
 ```
 
 **3 ý phải nói:**
 
-1. Partition ≥ **throughput / sức một consumer** (và một partition); đo sức consumer bằng **load test** trước khi chốt.
-2. **Nhân hệ số tăng trưởng** vì tăng partition sau này **phá thứ tự theo key**; chọn số **chia hết cho nhiều số**.
-3. Quá nhiều partition: **batch nhỏ, failover chậm, rebalance nặng**, tốn file handle và bộ nhớ.
+1. Tính theo sức consumer và partition.
+2. Nhân trước hệ số tăng trưởng.
+3. Quá nhiều partition cũng tốn.
 
-## 1. Tính cho một topic thanh toán mới thế nào?
+## 1. Tính cho một topic mới thế nào?
 
-```text
-Đỉnh hiện tại 3.000 msg/s, ×3 trong 2 năm   = 9.000 msg/s
-Một consumer (gọi DB ~5 ms/record, tuần tự)   ≈ 200 msg/s
-Cần song song                                 = 45 consumer
-Một partition ghi được vài MB/s               → không phải nút thắt
-Chọn                                          = 48 hoặc 60
-```
+Giống mở quầy thu ngân: đếm khách mỗi giờ, chia cho sức một quầy, rồi chừa thêm cho mùa cao điểm.
 
-- **48 hoặc 60** chia hết cho nhiều số, dễ chia đều cho 6, 12, 24 consumer.
-- **Key** = `paymentId` hoặc `accountId` tuỳ đơn vị cần thứ tự; kiểm phân bố key không lệch.
-- **RF=3**, `min.insync.replicas=2`.
-
-Muốn ít partition hơn: **tăng song song bên trong consumer theo key** (parallel consumer) thay vì tăng partition.
+- 60 MB/s, một partition ghi 10 MB/s: cần 6. Một consumer xử lý 5 MB/s: cần 12.
+- Mỗi partition chỉ một consumer trong group, nên lấy **12**.
+- Nhân hệ số tăng trưởng 2–3 năm, vì tăng partition sau này **phá thứ tự theo key**.
+- Đo sức consumer bằng **load test**, không đoán.
 
 ## 2. Quá nhiều partition tốn gì?
 
-| Chi phí | Chi tiết |
-|---|---|
-| Broker | Mỗi partition × RF là các replica có segment, index, file handle |
-| Failover | Phải bầu leader cho mọi partition của broker chết; KRaft nhanh hơn ZooKeeper cũ nhiều nhưng vẫn tỉ lệ |
-| Producer | Batch chia theo partition: nhiều partition thì batch nhỏ, nén kém, buffer tăng |
-| Consumer | Rebalance và assignment lớn hơn, nhiều fetch session |
+- Batch nhỏ hơn, nén kém hơn.
+- Broker chết thì nhiều leader phải bầu lại, **failover chậm**.
+- Rebalance nặng, tốn file handle và bộ nhớ.
 
-Hướng dẫn chung: **vài nghìn partition (tính cả replica) mỗi broker** là thoải mái. KRaft (từ Kafka 4.0 là chế độ duy nhất) cho cluster tới hàng trăm nghìn hoặc triệu partition, nhưng đó là **giới hạn, không phải mục tiêu**.
+Chọn số **chia hết cho nhiều số** (12, 24, 48) để chia đều khi số consumer thay đổi.
 
 ## Câu hỏi nối tiếp
 
 - **Consumer nhiều hơn partition thì sao?** Phần dư ngồi không.
 - **Trả lời sao cho thuyết phục?** Đưa phép tính cụ thể, không đưa con số cảm tính.
-- **Bẫy:** "Nhiều partition hơn luôn nhanh hơn." Qua một ngưỡng, latency và chi phí vận hành tăng nhanh hơn throughput.
+- **Bẫy:** "Nhiều partition hơn luôn nhanh hơn." Qua một ngưỡng, độ trễ và chi phí vận hành tăng nhanh hơn throughput.

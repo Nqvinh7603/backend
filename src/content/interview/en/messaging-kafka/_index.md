@@ -2,6 +2,7 @@
 title: "Messaging & Kafka"
 description: "Message brokers, Kafka architecture, producers and consumer groups, rebalancing, ordering, exactly-once and the outbox."
 order: 140
+concise: true
 subtopics:
   - id: messaging-basics
     title: "Message broker basics"

@@ -20,51 +20,48 @@ quiz:
 
 ## Short answer
 
-**Queue**: each message is handled by **exactly one consumer**, to **share work**; **pub/sub**: **every subscriber gets a copy**, to **broadcast events**. **Push** means the broker sends (RabbitMQ), **pull** means the consumer fetches (Kafka); a **command** is "do X", an **event** is "X happened".
+**Queue**: each message is processed by **only one consumer**, to **share work**. **Pub/sub**: **every subscriber gets a copy**, to **broadcast events**. Kafka is a queue within a group and pub/sub across groups.
 
 ```mermaid
 flowchart TD
-  E["Event OrderPlaced"] --> T["Topic orders"]
-  T -->|"pub/sub across groups"| G1["Group inventory"]
-  T --> G2["Group email"]
-  G1 -->|"queue within group"| C1["Only one consumer gets it"]
+  E["OrderPlaced"] --> G1["Group email"]
+  E --> G2["Group warehouse"]
+  E --> G3["Group analytics"]
+  G1 --> C1["Consumers split partitions"]
 ```
 
 **3 points to say:**
 
-1. **Queues share work**, **pub/sub broadcasts**; Kafka is **a queue within a group, pub/sub across groups**.
-2. **Push** has low latency but needs prefetch limits; **pull** has **natural backpressure**: slow consumers simply fetch slower.
-3. A **command** (one receiver, may be rejected) differs from an **event** (a fact that happened, many receivers): it decides topic/queue and who owns the schema.
+1. Queues share work, pub/sub broadcasts.
+2. Pull has built-in backpressure.
+3. Commands differ from events.
 
 ## 1. Is Kafka a queue or pub/sub?
 
-**Both.**
+Like a building's PA system: every room (group) hears every announcement; within a room, people split the assigned tasks.
 
-- **Within one consumer group**: each partition is read by one consumer, like a **queue**.
-- **Across groups**: each group reads the whole topic independently, like **pub/sub**.
-- Messages aren't deleted on read, so **a new group doesn't affect existing ones**.
+- Email, warehouse and analytics each need every event: **one `group.id` per service**.
+- Sharing one group, the three services split partitions and each event reaches only one.
 
 ## 2. How do push and pull differ?
 
-| Aspect | Push | Pull |
+| | Push (RabbitMQ) | Pull (Kafka) |
 |---|---|---|
-| Latency | Low, immediate | Depends on the poll interval (long polling helps) |
-| Backpressure | Needs prefetch/QoS so consumers aren't flooded | Natural: slow consumers pull slowly |
-| Batching | Harder | Easy, fetch many records at once |
-| Example | RabbitMQ (`basic.qos` prefetch) | Kafka `poll()`, SQS |
+| Who acts | broker pushes | consumer pulls |
+| Latency | low | depends on poll cycle |
+| Slow consumer | needs a prefetch limit | just pulls slower |
 
-## 3. How do commands, events and responses differ?
+Pull has **natural backpressure**: slow consumers fetch less. Long polling cuts empty requests.
 
-| Type | Example | Traits |
-|---|---|---|
-| Command | `ChargePayment` | One receiver, the sender wants it done, can be refused; imperative name |
-| Event | `PaymentCharged` | A fact that happened, can't be refused, many receivers; past-tense name |
-| Response | The result of a command | Usually via a reply queue with a correlation id |
+## 3. How do commands and events differ?
 
-Events reduce coupling; but if a service emits an event and really **waits for the other side to act**, it's **a disguised command**.
+- **Command**: "do X", sent to **one** party, may be rejected.
+- **Event**: "X happened", a done fact, heard by **many**.
+
+The difference decides queue versus topic, and who owns the schema.
 
 ## Follow-up questions
 
-- **What should an event contain?** Enough data that consumers don't call back (event-carried state), or just an id (notification)? A trade-off between size and coupling.
-- **What does long polling buy?** Fewer empty requests and lower latency for pull.
+- **What should an event contain?** Enough data so consumers needn't call back, or just an id; a trade-off of size versus coupling.
+- **Send the event three times with different keys?** No need: each group reads everything itself.
 - **Trap:** "Kafka is just pub/sub." Consumer groups make it a work queue within each group.

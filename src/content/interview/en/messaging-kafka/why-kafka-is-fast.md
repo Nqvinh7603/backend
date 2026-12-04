@@ -20,46 +20,42 @@ quiz:
 
 ## Short answer
 
-Kafka turns writing into **sequential appends to a log**, relies on the **OS page cache**, **batches and compresses** end to end, and pushes data to the socket with **zero-copy**; **partitions** spread the work over many disks and brokers.
+Kafka **writes sequentially by appending**, relies on the **OS page cache**, **batches with compression**, and sends data to the network with **zero-copy**. **Partitions** spread work across many disks and brokers.
 
 ```mermaid
 flowchart TD
-  P["Producer: batch + compress"] --> L["Sequential append to log"]
+  P["Producer sends compressed batch"] --> L["Append to the log"]
   L --> C["OS page cache"]
-  C -->|"sendfile, zero-copy"| N["Socket to consumer"]
-  N --> D["Consumer decompresses batch"]
+  C -->|"zero-copy sendfile"| S["Socket to consumer"]
+  C -->|"TLS enabled"| E["Must read it up to encrypt"]
 ```
 
 **3 points to say:**
 
-1. **Sequential, append-only writes**, using the **page cache** instead of a cache inside the JVM.
-2. **End-to-end batching + compression**, **zero-copy** `sendfile` (lost once **TLS** is on), **partitions** for parallelism.
-3. Trade-offs: per-message latency isn't the lowest, it **needs spare RAM** for the page cache; consumers reading old data cause disk reads.
+1. Sequential writes, the page cache.
+2. Compressed batches, zero-copy, partitions.
+3. Needs spare RAM for the page cache.
 
 ## 1. Which techniques make it fast?
 
-- **Sequential I/O**: random writes on an HDD manage a few hundred IOPS; sequential writes reach hundreds of MB/s. Kafka only appends, and reads sequentially by offset.
-- **Page cache**: brokers write into the page cache and let the OS flush; consumers at the head of the log **read straight from RAM**. A small JVM heap (about 6 GB) leaves the rest of RAM to the page cache.
-- **Batching**: producers group records per partition (`batch.size`, `linger.ms`); one request carries thousands of records.
-- **End-to-end compression**: lz4/zstd at the producer, **stored compressed** on the broker, decompressed by consumers.
-- **Zero-copy**: `FileChannel.transferTo` uses `sendfile`; data goes page cache → NIC, skipping two copies and context switches.
-- **One binary format**: producer, disk and network share the record-batch format; the broker doesn't convert.
-- **Parallelism**: partitions spread across brokers and disks; consumer groups read in parallel.
+Like writing in a notebook: writing straight on at the last page is much faster than flipping around for gaps to squeeze lines into.
 
-## 2. Does zero-copy always apply?
+- **Sequential writes**: disks, even HDDs, append very fast.
+- **Page cache**: the OS caches, so no extra cache inside the JVM.
+- **Batching + compression**: the producer compresses, the broker stores as is, the consumer decompresses.
+- **Zero-copy** (`sendfile`): data goes straight from page cache to socket, skipping application memory.
 
-**No.** **TLS removes zero-copy**, since encryption happens in user space. A topic codec different from the producer's also forces the broker to decompress and recompress.
+## 2. Does zero-copy always work?
+
+No. With **TLS**, data must be read up and encrypted before sending, so zero-copy is lost and broker CPU rises.
 
 ## 3. What are the trade-offs?
 
-| Trade-off | Detail |
-|---|---|
-| Per-message latency | Not the lowest, because of batching |
-| RAM dependence | Needs spare RAM for the page cache |
-| Slow consumers | Reading old data outside the page cache hits disk and can slow producers on the same broker |
+- Per-message latency isn't the lowest, because of batching.
+- It needs **spare RAM** for the page cache; consumers reading old data hit the disk and push hot data out of cache.
 
 ## Follow-up questions
 
-- **Without fsync per message, how is it durable?** Durability comes from replication, not fsync.
-- **How do slow consumers affect a broker?** Disk reads of old data, pushing hot data out of the page cache.
+- **No fsync per message, so how is it durable?** Durability comes from copies on several brokers.
+- **How do slow consumers affect the broker?** More disk reads, slowing other consumers too.
 - **Trap:** "Kafka is fast because it keeps everything in RAM." It writes to disk, just in the way disks like best.

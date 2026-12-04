@@ -20,57 +20,45 @@ quiz:
 
 ## Short answer
 
-If a record always fails and the consumer keeps retrying it or never commits past it, **the partition is stuck forever** (a **poison pill**). **Classify the error**: transient → **retry with backoff and a limit**; permanent → send it to a **dead letter topic** and move on.
+A **poison pill** is a record that always makes the consumer fail; retrying it forever **blocks the partition**. Classify errors: **transient** ones get bounded retries, **permanent** ones go to a **dead letter topic** (DLT) and processing moves on.
 
 ```mermaid
 flowchart TD
-  R["Record throws exception"] --> E{"Transient error?"}
-  E -->|"Yes"| B["Retry with backoff, limit"]
-  B -->|"attempts used up"| D["Dead letter topic + error headers"]
-  E -->|"No"| D
-  D --> N["Commit, next record"]
+  R["Failing record"] --> T{"Transient error?"}
+  T -->|"yes"| B["Retry with backoff, bounded"]
+  B -->|"still failing"| D["DLT with error headers"]
+  T -->|"permanent"| D
+  D --> N["Continue with next record"]
 ```
 
 **3 points to say:**
 
-1. A poison pill **blocks the partition**: lag grows and later records never get processed.
-2. Transient: **bounded retry with backoff**; permanent: **DLT with error headers**; for deserialization errors use **`ErrorHandlingDeserializer`**.
-3. If per-key order matters, later records **with the same key must wait too** (a **parking set per key**), then **replay in order**.
+1. A poison pill blocks the partition.
+2. Permanent errors go to the DLT.
+3. If order matters, same-key records wait.
 
-## 1. How do you configure it in Spring Kafka?
+## 1. Why does one record block a whole partition?
+
+Like a baggage belt: one suitcase stuck at the gate and every bag behind it stops.
+
+Consumers read a partition **sequentially**. A broken JSON record never passes however often it's retried, so lag keeps growing.
+
+## 2. How do you configure Spring Kafka?
 
 ```java
-@Bean
-DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> t) {
-    var recoverer = new DeadLetterPublishingRecoverer(t);          // -> orders.DLT
-    var h = new DefaultErrorHandler(recoverer, new ExponentialBackOff(500, 2));
-    h.addNotRetryableExceptions(ValidationException.class);       // permanent: no retry
-    return h;
-}
+var recoverer = new DeadLetterPublishingRecoverer(template);   // publish to the .DLT topic
+var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
+handler.addNotRetryableExceptions(ValidationException.class);  // permanent: straight to DLT
 ```
 
-**Deserialization errors** happen before the listener: wrap with `ErrorHandlingDeserializer` so they also reach the DLT instead of crashing the consumer repeatedly.
+Deserialization errors happen before your code runs: use **`ErrorHandlingDeserializer`** so they become handleable errors.
 
-## 2. Blocking or non-blocking retries?
+## 3. What if you need per-key ordering?
 
-| Aspect | In-place retry (blocking) | Retry topic (non-blocking) |
-|---|---|---|
-| Ordering | Kept | Broken: later records go first |
-| When downstream is down | The partition stalls | The main partition keeps flowing |
-| Suits | Order-sensitive events (order status) | Independent events (sending email) |
-
-`@RetryableTopic` creates a chain `orders-retry-0`, `orders-retry-1`, `orders-dlt` with increasing delays.
-
-## 3. How do you keep per-key order with a poison pill?
-
-1. A record for key K goes to the DLQ: record K in a **"parking set"** (a DB table or state store).
-2. Later records of K **go straight to that waiting area** without processing, so new events aren't applied to incomplete state.
-3. After the fix: **replay in order**, then remove K from the parking set.
-
-Other keys are unaffected.
+Skipping one event can corrupt every later event for that key. Later records **with the same key** must wait (note the key in a "parked" table), then **replay in order** once fixed.
 
 ## Follow-up questions
 
-- **What keeps a DLQ from becoming a data graveyard?** An owner, alerts, a dashboard, a replay tool; store error headers (exception, original offset, attempt count).
-- **The most common consumer design bug?** Infinite retries on permanent errors.
-- **Trap:** "Just send it to the DLQ." If ordering matters, skipping one event can corrupt every later event for that key.
+- **What keeps a DLT from becoming a data graveyard?** An owner, alerts, a replay tool; headers with the error, original offset and attempt count.
+- **Blocking or non-blocking retries?** Blocking keeps order but stalls; retry topics don't stall but reorder.
+- **Trap:** "Just send it to the DLQ and you're done." When order matters, skipping one event can corrupt every later event for that key.
