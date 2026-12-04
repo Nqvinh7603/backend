@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HTTP/1.1** chỉ chạy **một request tại một thời điểm trên mỗi connection** nên bị **head-of-line blocking**. **HTTP/2** **multiplexing** nhiều stream trên một TCP connection; **HTTP/3** chạy trên **QUIC (UDP)** để bỏ nốt HOL ở tầng TCP.
+**HTTP/1.1** chạy **một request mỗi lúc trên một kết nối**. **HTTP/2** chạy **nhiều request song song** trên một kết nối; **HTTP/3** dùng **QUIC (UDP)** để mất gói không chặn nhau.
 
 ```mermaid
 flowchart TD
@@ -30,37 +30,37 @@ flowchart TD
   H3 --> I["HOL chỉ trong stream"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. HTTP/1.1: text, **một request mỗi lúc trên một connection**; browser mở 6 connection mỗi host mà vẫn **HOL ở tầng HTTP**.
-2. HTTP/2: **frame nhị phân, multiplexing**, nén header HPACK; nhưng **mất gói TCP** thì mọi stream cùng chờ.
-3. HTTP/3: **QUIC trên UDP**, handshake nhanh, **giữ connection khi đổi mạng**; server push đã bỏ, dùng **103 Early Hints**.
+1. HTTP/1.1: một request mỗi lúc.
+2. HTTP/2: mất gói TCP thì cùng chờ.
+3. HTTP/3: chỉ chặn đúng luồng đó.
 
 ## 1. Ba phiên bản khác nhau thế nào?
 
-| Tiêu chí | HTTP/1.1 | HTTP/2 | HTTP/3 |
+Giống đường một làn, đường nhiều làn chung một trạm thu phí, và nhiều làn có trạm riêng.
+
+| | HTTP/1.1 | HTTP/2 | HTTP/3 |
 |---|---|---|---|
-| Định dạng | Text | Frame nhị phân | Frame nhị phân |
-| Đồng thời | 1 request/connection | Nhiều stream/connection | Nhiều stream độc lập |
-| Header | Gửi lặp nguyên văn | HPACK | QPACK |
-| Transport | TCP | TCP | QUIC trên UDP |
-| HOL blocking | Tầng HTTP | Tầng TCP | Không (theo stream) |
-| Handshake | TCP + TLS | TCP + TLS | 1 RTT (0-RTT khi resume) |
+| Định dạng | Chữ | Nhị phân | Nhị phân |
+| Song song | 1 request/kết nối | Nhiều luồng | Nhiều luồng độc lập |
+| Chạy trên | TCP | TCP | QUIC (UDP) |
 
-## 2. HTTP/2 còn head-of-line blocking ở đâu?
+## 2. HTTP/2 còn chặn nhau ở đâu?
 
-Multiplexing sửa HOL ở tầng HTTP, nhưng **TCP bảo đảm thứ tự byte**: mất một gói thì **mọi stream** trên connection chờ retransmit. Mạng di động mất gói nhiều thì HTTP/2 có thể tệ hơn nhiều connection HTTP/1.1. QUIC đánh số gói theo stream nên mất gói **chỉ chặn stream đó**.
+TCP giao dữ liệu **đúng thứ tự byte**: mất một gói thì **mọi luồng** trên kết nối chờ gửi lại. QUIC đánh số theo từng luồng nên mất gói **chỉ chặn luồng đó**.
 
 ## 3. Backend cần biết gì?
 
-- **gRPC dựa trên HTTP/2**: streaming hai chiều, connection sống lâu, kéo theo vấn đề cân bằng tải theo connection.
-- **Server push** của HTTP/2 gần như bị bỏ (Chrome đã gỡ); dùng `103 Early Hints`.
-- **Trong data center** (ít mất gói), lợi ích chính của HTTP/2 là ít connection, header nhỏ; HTTP/3 không giúp mấy.
-- **Spring Boot**: `server.http2.enabled=true` (h2 cần TLS, hoặc h2c nội bộ).
+- **gRPC chạy trên HTTP/2**: kết nối sống lâu, cần load balancer theo request.
+- **Server push** của HTTP/2 gần như bỏ; dùng `103 Early Hints`.
+- **Spring Boot**: bật bằng `server.http2.enabled=true`.
 
 ## Câu hỏi nối tiếp
 
-- **HTTP/2 còn cần domain sharding, bundle file?** Không, các mẹo đó còn phản tác dụng với multiplexing.
-- **HTTP/3 bật ở đâu?** Thường chỉ ở biên (CDN, LB); từ LB vào service vẫn HTTP/1.1 hoặc HTTP/2 vì UDP bị nhiều firewall hạn chế và tốn CPU hơn.
-- **Đổi mạng Wi-Fi sang 4G giữ được connection?** Với QUIC có, nhờ connection ID không gắn với IP/port.
-- **Bẫy:** "HTTP/2 loại bỏ hoàn toàn head-of-line blocking." Nó chỉ dời vấn đề xuống tầng TCP.
+- **HTTP/2 còn cần gộp file, chia domain?** Không, các mẹo đó còn phản tác dụng.
+- **Đổi Wi-Fi sang 4G giữ được kết nối?** Với QUIC có, nhờ connection ID không gắn với IP.
+- **Bẫy:** "HTTP/2 hết hẳn chuyện chặn nhau." Nó chỉ dời vấn đề xuống tầng TCP.

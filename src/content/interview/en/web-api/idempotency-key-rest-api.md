@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The client generates **one unique key** (UUID) per operation, sends it in an **`Idempotency-Key`** header and **reuses it on retries**. The server stores the key under **`UNIQUE`**; a repeat request **gets the stored response back** instead of being processed again (how Stripe does it).
+The client creates **one unique key** per operation, sends it as **`Idempotency-Key`** and **keeps it on retries**. The server stores it with **`UNIQUE`**, and a repeat **gets the old result back**.
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,34 @@ flowchart TD
   K -->|"still PROCESSING"| C["409"]
 ```
 
+
 **3 points to say:**
 
-1. The client generates the key **when the user clicks**, not per HTTP send, and **keeps it on retries**.
-2. The server stores the key under **`UNIQUE`** with a **body hash** and the response; different body → `422`, still running → `409`.
-3. Save the response **in the same transaction** as the business write; keys expire after about **24 hours**.
+1. Create the key when the user clicks.
+2. The server stores the key and the response.
+3. Save it in the same transaction as the business data.
 
-## 1. What does the key table look like?
+## 1. Why is it needed?
 
-```sql
-CREATE TABLE idempotency_keys (
-  client_id     BIGINT      NOT NULL,
-  idem_key      VARCHAR(64) NOT NULL,
-  request_hash  CHAR(64)    NOT NULL,
-  status        VARCHAR(16) NOT NULL,   -- PROCESSING | DONE
-  response_code INT,
-  response_body JSON,
-  created_at    TIMESTAMP   NOT NULL,
-  PRIMARY KEY (client_id, idem_key)
-);
-```
+Like a parcel tracking number: you can call twice about the same number, and the post office doesn't send a second parcel.
 
-## 2. What is the processing flow?
+On a flaky network the client sends `POST /orders`, times out, and **doesn't know whether the order was created**. Resending without a key creates **a second order**.
 
-1. **`INSERT ... status=PROCESSING`**. Success: this is the first request, continue.
-2. **Primary-key violation**, i.e. it already exists:
-   - Different `request_hash` → **`422`**: reusing a key for a different request is a client error.
-   - `PROCESSING` → **`409`** (or a short wait): the earlier request is still running.
-   - `DONE` → return the stored `response_code` + `response_body`.
-3. Create the order and set `DONE` + response **in the same transaction**, so there's no "order created but response not stored" state.
-4. Validation errors (`4xx`) may be left unstored so the client can fix and resend; infrastructure failures midway roll back and remove the key so retries work.
-5. Keys expire after **about 24 hours** (a cleanup job or TTL).
+## 2. How does the server handle it?
 
-## 3. A hotel booking example?
+1. `INSERT` the key with status `PROCESSING`. Success: this is the first time, carry on.
+2. The key already exists:
+   - Different body from the first time → **`422`**.
+   - Still running → **`409`**.
+   - Finished → return **the stored response as is**.
+3. Create the order and store the response **in one transaction**; keys expire after about **24 hours**.
 
-`POST /bookings` with an `Idempotency-Key`: on a flaky network the mobile app retries 3 times and there is still **only one booking**; all three calls get `201` with the same `bookingId`. The client creates the key **when the user taps "Book"**, not on every HTTP send.
+## 3. A booking example?
+
+A mobile app retries `POST /bookings` three times with the same `Idempotency-Key`: still **one booking**, and all three get `201` with the same `bookingId`.
 
 ## Follow-up questions
 
-- **Can you use Redis `SET NX`?** For speed, yes, but if the business write goes to the DB, storing the key in the same DB transaction is what makes it safe.
-- **Can't change the client?** A natural key (a client-side unique `order_ref`), or PUT with a client-chosen id.
-- **Should keys be scoped to the caller?** Yes (`client_id`), to avoid collisions and leaking responses across tenants. Calls to the payment provider must pass an idempotency key down too.
-- **Trap:** "`SELECT` to check the key, then insert." Two concurrent retries both pass; rely on the `UNIQUE` constraint.
+- **Can Redis `SET NX` do it?** For speed, yes, but storing the key in the DB within one transaction is what's certain.
+- **Should keys be tied to the caller?** Yes (`client_id`), to avoid clashes between customers.
+- **Trap:** "`SELECT` the key, then insert." Two concurrent retries both pass; rely on UNIQUE.

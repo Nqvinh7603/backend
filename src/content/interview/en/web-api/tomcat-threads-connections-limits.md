@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`maxThreads` (200)** is how many requests are **processed concurrently**, **`maxConnections` (8,192)** is how many **TCP connections are held**. Request 201 **waits in line for a thread**; connections beyond 8,192 sit in the **kernel backlog** (`acceptCount` 100), and once it's full clients time out, so connection 9,000 most likely times out.
+**`maxThreads` (200)** is how many requests are **handled at once**, **`maxConnections` (8,192)** how many **connections are kept**. Request 201 **waits for a thread**; extra connections go to the OS queue.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,37 @@ flowchart TD
   E -->|"all threads busy"| W["request waits"]
 ```
 
+
 **3 points to say:**
 
-1. **Request 201 is not rejected**: it waits for a free thread and latency rises; idle keep-alive connections count as connections but **hold no thread**.
-2. Beyond `maxConnections` → **kernel backlog**; when that is full the client gets a **timeout or connection refused**.
-3. Size threads with **Little's Law** (1,000 req/s × 100 ms ≈ 100); the **downstream** such as the DB pool is the real limit, even with virtual threads.
+1. Request 201 waits; it isn't rejected.
+2. Idle connections don't use threads.
+3. The real limit is usually the DB pool.
 
 ## 1. What path does a connection take?
 
+Like a café: there are seats (connections) and baristas (threads). A customer sitting without ordering doesn't need a barista.
+
 ```text
-client ──► kernel accept queue (acceptCount=100, capped by somaxconn)
-        ──► Acceptor: at most maxConnections=8192 open sockets
-        ──► Poller (epoll): which sockets have data
-        ──► Executor: maxThreads=200 process requests, the rest queue
+client → OS queue (acceptCount=100)
+       → open connections (maxConnections=8192)
+       → worker threads (maxThreads=200), the rest wait
 ```
 
-Spring Boot: `server.tomcat.threads.max`, `server.tomcat.max-connections`, `server.tomcat.accept-count`.
+## 2. How do connections and threads differ?
 
-## 2. How do connections differ from threads?
-
-| Criterion | Connection | Request in progress |
+| | Connection | Request being handled |
 |---|---|---|
-| Costs | an fd, socket memory | a thread |
+| Costs | One socket | One thread |
 | Limit | `maxConnections` | `maxThreads` |
-| Idle keep-alive connection | still counts | takes no thread |
+| Idle keep-alive | Still counted | Uses no thread |
 
-That's NIO's advantage over one thread per connection.
+## 3. Does raising `maxThreads` help?
 
-## 3. Does raising `maxThreads` fix it?
-
-Only if threads mostly **wait on I/O** and **the downstream can take it**. With a DB pool of 20 connections, 1,000 threads just wait in `getConnection`.
-
-- **Little's Law**: concurrency = throughput × latency. 1,000 req/s × 100 ms ≈ **100 threads**.
-- **Timeouts on downstream calls** so threads aren't held forever.
-- **Watch** `tomcat.threads.busy` and the queue length.
-
-## 4. What about virtual threads?
-
-Spring Boot 3.2+ with `spring.threads.virtual.enabled=true`: every request runs on a virtual thread, so **the 200-thread limit stops being the bottleneck**. The bottleneck moves to real resources: connection pools, downstream rate limits, CPU. Use **semaphores or bulkheads** so you don't crush the DB.
+Only if threads mostly **wait on I/O** and **what's behind can cope**. With a 20-connection DB pool, 1,000 threads just wait. Estimate with **Little's Law**: 1,000 requests/second × 100 ms ≈ **100 threads**.
 
 ## Follow-up questions
 
-- **Why do health checks fail when threads are exhausted?** Health checks need a thread too; consider a separate management port.
-- **How should the load balancer be configured?** Bounded timeouts and retries, so it doesn't amplify load on an overloaded server.
-- **Trap:** "200 threads means at most 200 users." One thread serves many requests in sequence, and idle connections take no thread.
+- **What about virtual threads?** The 200-thread cap goes away, the bottleneck moves to the DB pool; use a semaphore.
+- **Why do health checks fail when threads are full?** Health checks need a thread too; use a separate management port.
+- **Trap:** "200 threads means at most 200 users." One thread serves many requests one after another.

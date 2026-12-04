@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Standardize on **RFC 9457 (Problem Details)**, add a **stable `code`** for machines and a **`traceId`** for log lookup. **Never return stack traces**: they leak internals and users can't read them.
+Errors follow **RFC 9457 (Problem Details)**, plus a **stable `code`** for machines and a **`traceId`** to find the logs. **Never return stack traces**.
 
 ```mermaid
 flowchart TD
@@ -31,61 +31,39 @@ flowchart TD
   A -->|"stack trace"| L["written to log only"]
 ```
 
+
 **3 points to say:**
 
-1. Body follows **RFC 9457**: `type`, `title`, `status`, `detail`, `instance`, plus `errors` for validation failures.
-2. Clients rely on the **stable `code`** (`ORDER_OUT_OF_STOCK`), **never parse `message`**.
-3. Stack traces stay in the logs, linked by **`traceId`**; the gateway **maps downstream errors** and keeps the trace id.
+1. The body follows RFC 9457.
+2. Clients rely on `code`.
+3. Stack traces stay in the logs.
 
 ## 1. What does an error response look like?
 
+Like a repair-shop fault slip: an error code for the technician, a description for the customer, a slip number to find the file.
+
 ```json
-{
-  "type": "https://errors.acme.vn/order-out-of-stock",
-  "title": "Out of stock",
-  "status": 409,
-  "detail": "Only 2 left of SKU-123",
-  "code": "ORDER_OUT_OF_STOCK",
-  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-}
+{ "type": "https://errors.acme.vn/order-out-of-stock", "status": 409,
+  "detail": "SKU-123 has only 2 left",
+  "code": "ORDER_OUT_OF_STOCK", "traceId": "4bf92f3577b34da6" }
 ```
 
 ## 2. Why no stack traces?
 
-- **Leaks internals**: table names, SQL, library versions, file paths, all useful to an attacker.
+- **Leaks internals**: table names, SQL, library versions, all useful to attackers.
 - **Useless to users**: they can't read it.
-- **Use the `traceId` instead**: the detail lives in the logs, linked to the response by this id.
+- **Use `traceId`**: details are in the logs, found by this id.
 
-Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`; don't turn them on in production.
+Spring Boot doesn't return stack traces by default; don't turn them on in production.
 
-## 3. What must a multi-service system decide?
+## 3. What does a multi-service system need?
 
-- **A shared error-code catalog**, prefixed by domain, documented and versioned; changing `message` doesn't break clients.
-- **Classification**: 4xx the client can fix; 5xx are system errors and get only a generic message.
-- **Don't pass downstream errors through raw**: the gateway/BFF maps service C's error to something meaningful for the client and keeps the `traceId` via the W3C `traceparent` header.
-- **Retry hints**: `Retry-After`, or 503 (retryable) versus 409 (don't retry).
-
-## 4. How is the server code organized?
-
-Each business exception carries an **`ErrorCode`** (an enum with status and title). The `@RestControllerAdvice` just converts it, so a new error needs no new handler.
+- **A shared catalogue of error codes**, documented; rewording a message never breaks clients.
+- **The gateway maps downstream errors** into ones meaningful to the client, keeping the `traceId`.
+- Use Spring's **`ProblemDetail`**, adding `code` and `traceId` with `setProperty(...)`.
 
 ## Follow-up questions
 
-- **Where does i18n happen?** On the client by `code`, or on the server with `MessageSource` and `Accept-Language`.
-- **How should a login API fail?** The same message for "no such user" and "wrong password", to prevent user enumeration.
-- **Keeping the error contract between services?** Define it in OpenAPI and add contract tests.
-- **Your own `record ErrorResponse` or `ProblemDetail`?** Prefer `ProblemDetail` (Spring 6+): it already follows RFC 9457, and `instance` replaces a `path` field; add `code`, `traceId`, `timestamp` with `setProperty(...)`. A hand-written record only makes sense when an existing error contract already has clients.
-- **Why not wrap every response in `{meta, data}` and always return `200`?** It breaks retries, caching, alerts and SLOs, which all key off the HTTP status; if an envelope is mandatory, the real status must still be correct.
-- **Trap:** "Returning exception details helps the frontend debug faster." Debugging uses the `traceId` and central logs; leaking stack traces is a security misconfiguration in the OWASP Top 10.
-
-::::deep[Logging and measuring errors]
-Log 4xx errors at a low level (INFO/DEBUG) so they don't flood alerts: they are usually bad client input. The 5xx rate is the SLI worth alerting on. Using `code` as a metric tag is fine because the catalog has a bounded set of values.
-::::
-
-::::deep[Enabling ProblemDetail, validation errors and numeric codes]
-- Spring Boot 3 and 4 ship an RFC 9457 handler you switch on with `spring.mvc.problemdetails.enabled=true`; validation errors add an `errors: [{"field": "checkIn", "message": "must be in the future"}]` array.
-- Some teams use **6-digit business codes** (first 3 digits = HTTP status, last 3 = sequence, e.g. `409003`). That only helps if the prefix **always matches the real status**, enforced by an automated test; one meaning per code, never reused.
-- The error code catalog is a **contract**: adding a code is non-breaking, changing what an existing code means is breaking.
-- Give a dedicated code only to errors the client must handle differently (room sold out vs voucher expired), not to every exception.
-- Share it through an internal starter so every service returns the same format.
-::::
+- **Where does translation happen?** On the client by `code`, or on the server by `Accept-Language`.
+- **How should a login API report errors?** The same message for "no such user" and "wrong password".
+- **Trap:** "Send exception details so the frontend can debug fast." Debug with the `traceId` and logs.

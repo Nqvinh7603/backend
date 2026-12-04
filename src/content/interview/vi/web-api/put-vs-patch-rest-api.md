@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**PUT** gửi **toàn bộ biểu diễn mới** và thay thế tài nguyên: field không gửi coi như bị xoá hoặc về mặc định. **PATCH** chỉ gửi **phần cần đổi**, nên phải phân biệt **"không gửi"** với **"gửi `null` để xoá"**.
+**PUT** gửi **toàn bộ dữ liệu mới**: field không gửi coi như bị xoá. **PATCH** chỉ gửi **phần cần đổi**, phải phân biệt **không gửi** với **gửi `null`**.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,39 @@ flowchart TD
   M -->|"không gửi"| K["giữ nguyên"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **PUT** thay toàn bộ và **idempotent**: DTO đầy đủ, validation `@NotNull` chặt.
-2. **PATCH** sửa một phần; phân biệt vắng mặt với `null` bằng **JSON Merge Patch** hoặc **`JsonNullable`**.
-3. Sửa đồng thời thì dùng **`If-Match`/version** để chống ghi đè.
+1. PUT thay toàn bộ, idempotent.
+2. PATCH: vắng mặt khác `null`.
+3. Sửa đồng thời dùng `If-Match`.
 
 ## 1. PUT thay thế nghĩa là gì?
+
+Giống nộp lại cả tờ khai mới (PUT) so với gửi giấy "chỉ sửa số điện thoại" (PATCH).
 
 ```json
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
 
-Server thay **cả tài nguyên**. Quên gửi `phone` là `phone` bị xoá. Hợp khi client có sẵn toàn bộ object (form sửa đầy đủ), hoặc với tập con như `PUT /roles/1/permissions` thay cả danh sách.
+Quên gửi `phone` là `phone` bị xoá.
 
 ## 2. PATCH có những định dạng nào?
 
 | Định dạng | Ví dụ | Đặc điểm |
 |---|---|---|
-| JSON Merge Patch (RFC 7386) | `{"phone": null}` = xoá phone; field vắng = giữ | Đơn giản, không thao tác được phần tử mảng |
-| JSON Patch (RFC 6902) | `[{"op":"replace","path":"/phone","value":"0902"}]` | Mạnh hơn, phức tạp hơn |
-
-Content type: `application/merge-patch+json` và `application/json-patch+json`.
+| JSON Merge Patch | `{"phone": null}` = xoá; field vắng = giữ | Đơn giản |
+| JSON Patch | `[{"op":"replace","path":"/phone","value":"0902"}]` | Mạnh hơn, phức tạp hơn |
 
 ## 3. DTO cho PATCH khó ở đâu?
 
-Với Jackson, `String phone` **không phân biệt vắng mặt và `null`**. Giải pháp:
-
-- **`JsonNullable<String>`** (thư viện openapi-jackson-nullable).
-- Nhận **`JsonNode`/`Map`** rồi áp từng field.
-- Tách thành **endpoint hành động** rõ ràng (`POST /users/42/deactivate`).
-
-Validation cũng khác: field PATCH không thể `@NotNull`, nhưng **nếu có mặt thì phải hợp lệ**.
-
-## 4. Sửa đồng thời thì sao?
-
-Cả hai nên dùng **`ETag`/`If-Match`** hoặc `@Version` để tránh lost update khi hai người sửa cùng lúc.
+Với Jackson, `String phone` **không phân biệt vắng mặt và `null`**. Cách xử lý: dùng `JsonNullable<String>`, nhận `JsonNode` rồi áp từng field, hoặc tách thành endpoint hành động (`POST /users/42/deactivate`).
 
 ## Câu hỏi nối tiếp
 
-- **PATCH có idempotent không?** Tuỳ: merge patch "đặt giá trị" thì có, thao tác "tăng thêm" thì không.
-- **Tạo bằng PUT?** `PUT /files/{uuid}` với id do client chọn là cách tạo idempotent tự nhiên.
-- **Có nên luôn dùng PATCH?** Nhiều API làm vậy vì client hiếm khi có đủ object; nói rõ đánh đổi thay vì giáo điều.
-- **Bẫy:** "Dùng chung một DTO cho PUT và PATCH, bỏ qua field `null`." Khi đó client không thể xoá giá trị một field.
+- **PATCH có idempotent không?** Tuỳ: "đặt giá trị" thì có, "tăng thêm" thì không.
+- **Tạo bằng PUT được không?** Được, `PUT /files/{uuid}` với id do client chọn.
+- **Bẫy:** "Dùng chung DTO cho PUT và PATCH, bỏ qua field `null`." Khi đó client không xoá được field nào.

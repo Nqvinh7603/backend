@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**HTTP** is **request–response**: the client asks, the server answers, and the server cannot send on its own. **WebSocket** asks to **upgrade** from an HTTP request, the server replies **`101 Switching Protocols`**, and the same TCP connection becomes a **long-lived two-way channel**.
+**HTTP** is **ask and answer**; the server can't send on its own. **WebSocket** upgrades from one HTTP request (**`101`**), and that connection becomes a **long-lived two-way channel**.
 
 ```mermaid
 sequenceDiagram
@@ -32,21 +32,22 @@ sequenceDiagram
   S->>C: frame at any time
 ```
 
+
 **3 points to say:**
 
-1. HTTP: **the client always speaks first**, each request stands alone, and **caches/CDNs** work.
-2. WebSocket: a **`101`** handshake, then **full-duplex** on the same TCP connection with 2–14 byte frame headers; fits chat, games, collaborative editing.
-3. If only the server pushes, use **SSE**; WebSocket's operational cost is **pub/sub between nodes**, pings, reconnects.
+1. HTTP: the client always speaks first.
+2. WebSocket: two-way on the same TCP connection.
+3. Server-to-client only: use SSE.
 
-## 1. Where do the two protocols differ?
+## 1. Where do they differ?
 
-| Criterion | HTTP | WebSocket |
+Like letters versus a phone call: letters go one at a time and wait for a reply; on the phone the line is open and either side can talk anytime.
+
+| | HTTP | WebSocket |
 |---|---|---|
-| Who speaks first | Always the client | Both, after the handshake |
-| State | Each request independent (stateless) | A long-held connection (stateful) |
-| Cost per message | Headers of hundreds of bytes to a few KB | A 2–14 byte frame header |
-| Caching, CDN | Usable | No |
-| Ports | 80/443 | Also 80/443 (`ws://`, `wss://`) |
+| Who speaks first | Always the client | Both |
+| Connection | Each request separate | Kept open |
+| Cache, CDN | Usable | No |
 
 ## 2. What does the handshake look like?
 
@@ -54,33 +55,19 @@ sequenceDiagram
 GET /chat HTTP/1.1
 Upgrade: websocket
 Connection: Upgrade
-Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-
 HTTP/1.1 101 Switching Protocols
-Upgrade: websocket
-Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
 ```
 
-After that there are no more requests/responses, only **frames**: text, binary, ping/pong, close.
+After that there are only **frames** (text, binary, ping, close).
 
-## 3. When do you use which?
+## 3. What's hard about long-lived connections?
 
-- **HTTP**: CRUD, forms, loading pages and static files, anything that benefits from caching.
-- **WebSocket**: chat, multiplayer games, constantly updating prices combined with user actions, live driver location.
-- **Server push only** (notifications, an LLM streaming its answer): **SSE** is simpler than WebSocket.
-
-## 4. What operational trouble do long-lived connections bring?
-
-- **Scaling**: each node holds tens of thousands of connections; a message for a user on another node must go through **pub/sub** (Redis, Kafka).
-- **Load balancers** must support Upgrade and have an **idle timeout** (AWS ALB defaults to 60 seconds) → send periodic **pings**.
-- **Deploys**: connections are cut en masse → clients **reconnect with jitter**.
+- **Several nodes**: a message for a user on another node goes through **pub/sub** (Redis, Kafka).
+- **Load balancers** cut silent connections, so send **pings** regularly.
+- **Deploys** drop connections in bulk; clients must **reconnect with a random delay**.
 
 ## Follow-up questions
 
-- **How do you authenticate a WebSocket?** At the handshake: a session cookie or a short-lived token; the browser WebSocket API **can't set arbitrary headers**, so avoid long-lived tokens in the query string (they leak into logs).
-- **Why check `Origin`?** To stop a foreign page opening a WebSocket with the user's cookies (cross-site WebSocket hijacking).
-- **Trap:** "WebSocket is faster, so replace REST with it." You lose caching, status codes and familiar tooling, and have to rebuild request–response on top of one channel.
-
-::::deep[Why client-to-server frames must be masked]
-Every frame from client to server is XORed with a random 4-byte key (which is why client headers are 4 bytes longer). The point isn't encryption but preventing **cache poisoning** in old intermediary proxies: an attacker can't craft a byte stream that looks like a valid HTTP request and trick a proxy into caching it. Confidentiality is still TLS's job (`wss://`).
-::::
+- **How do you authenticate a WebSocket?** At the handshake, with a session cookie or a short-lived token.
+- **Why check `Origin`?** To stop a foreign page opening a WebSocket with the user's cookie.
+- **Trap:** "WebSocket is faster, so replace all REST." You lose caching, status codes and familiar tools.

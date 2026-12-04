@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Safe**: request **không đổi trạng thái server** theo ý client. **Idempotent**: gửi một lần hay N lần thì **trạng thái cuối như nhau**; PUT và DELETE idempotent nhưng không safe, POST không có cả hai.
+**Safe**: request **không đổi dữ liệu** trên server. **Idempotent**: gửi một lần hay N lần thì **trạng thái cuối như nhau**. PUT và DELETE idempotent nhưng không safe; POST không có cả hai.
 
 | Method | Safe | Idempotent |
 |---|---|---|
@@ -31,36 +31,32 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Client timeout **không biết server đã xử lý chưa**; method idempotent thì client, proxy **retry tự động** được, POST cần **idempotency key**.
-2. Idempotent nói về **trạng thái**, không về response: DELETE lần hai có thể trả `404`.
-3. Safe vẫn được ghi log, tăng metric; và **code có thể phá idempotent** (PUT sinh id mới hay gửi email mỗi lần).
+1. Idempotent thì retry tự động được.
+2. Idempotent xét trạng thái, không xét response.
+3. Code có thể phá idempotent.
 
 ## 1. Vì sao hai tính chất này quan trọng?
 
-Mạng không tin được: client timeout **không biết server đã xử lý hay chưa**. Method idempotent thì client, proxy, service mesh **retry tự động** được mà không gây hậu quả. POST retry có thể tạo đơn trùng: cần idempotency key.
+Giống bấm nút thang máy: bấm một lần hay mười lần thang vẫn chỉ tới một lần (idempotent); còn bỏ tiền vào máy bán nước mười lần là mười lon (không idempotent).
+
+Client bị timeout **không biết server đã xử lý chưa**. Method idempotent thì client, proxy **retry tự động** được. POST thì cần **idempotency key**.
 
 ## 2. Ví dụ cụ thể?
 
 ```http
-PUT /users/42/email {"email":"a@x.com"}   ×3 → email vẫn là a@x.com   (idempotent, không safe)
-DELETE /carts/7                            ×2 → giỏ vẫn bị xoá; lần 2 có thể 404
-POST /orders                               ×2 → 2 đơn                 (không idempotent)
-PATCH /accounts/1 {"op":"increment","balance":100} → không idempotent
+PUT /users/42/email {"email":"a@x.com"}  ×3 → email vẫn là a@x.com
+DELETE /carts/7                           ×2 → giỏ vẫn bị xoá; lần 2 có thể 404
+POST /orders                              ×2 → 2 đơn
 ```
 
-PATCH dạng "đặt field = giá trị" thì idempotent.
+DELETE lần hai trả `404` vẫn **idempotent**, vì trạng thái cuối giống nhau.
 
-## 3. Safe có nghĩa là không side effect nào?
+## 3. Safe có nghĩa là không ghi gì?
 
-Không. GET vẫn được ghi log, tăng metric, cập nhật cache. "Safe" là **client không yêu cầu và không chịu trách nhiệm** về thay đổi trạng thái. GET tăng `view_count` chấp nhận được; GET trừ tiền thì không.
-
-## 4. Idempotent theo spec là đủ?
-
-Không, **implementation có thể phá**: PUT sinh `id` mới hoặc gửi email mỗi lần gọi thì không còn idempotent. Đó là trách nhiệm của code.
+Không. GET vẫn được ghi log, tăng lượt xem. "Safe" là **client không yêu cầu thay đổi dữ liệu**. GET trừ tiền thì sai.
 
 ## Câu hỏi nối tiếp
 
-- **Làm POST idempotent thế nào?** Idempotency key + bảng lưu kết quả có UNIQUE constraint.
-- **Hai PUT giống nhau tới cùng lúc?** Vẫn phải ra một kết quả; idempotency phải đúng cả khi đồng thời.
-- **Retry policy bật cho method nào?** Mặc định chỉ method idempotent, dù dùng Resilience4j hay `@Retryable` của Spring Framework 7.
-- **Bẫy:** "Idempotent nghĩa là response giống hệt nhau." Chỉ trạng thái server phải giống; status code có thể khác.
+- **Làm POST idempotent thế nào?** Idempotency key + bảng lưu kết quả có UNIQUE.
+- **PUT có luôn idempotent?** Không nếu code sinh id mới hay gửi email mỗi lần gọi.
+- **Bẫy:** "Idempotent nghĩa là response giống hệt nhau." Chỉ trạng thái server phải giống.

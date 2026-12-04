@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-URL là **danh từ số nhiều** mô tả tài nguyên (`/orders/123/items`), **hành động là HTTP method**, lồng tối đa 1–2 cấp. **Stateless** nghĩa là mỗi request mang đủ thông tin để xử lý, **không cần session trong bộ nhớ instance**.
+URL là **danh từ số nhiều** (`/orders/123/items`), **hành động là HTTP method**. **Stateless** là mỗi request đủ thông tin, **không có session trong bộ nhớ** một instance.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,33 @@ flowchart TD
   B --> S
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Danh từ số nhiều, lồng 1–2 cấp; URL phản ánh nghiệp vụ, **không lộ tên service** nội bộ.
-2. Endpoint thêm nhiều phần tử phải chọn rõ **all-or-nothing** (`422` cả lô) hay **partial success** (kết quả từng phần tử).
-3. Có database vẫn **stateless** vì trạng thái ở **storage chung**; cái vi phạm là session nằm trong **heap** một instance.
+1. Danh từ số nhiều, lồng 1–2 cấp.
+2. Không lộ tên service.
+3. Session trong heap là vi phạm.
 
-## 1. Quy ước URL?
+## 1. Đặt URL thế nào?
 
-- `GET /users/42/orders?status=PAID` thay vì `/getOrdersByUser?id=42`.
-- **Hành động không khớp CRUD**: mô hình hoá thành tài nguyên con hoặc động từ con: `POST /orders/123/cancellation` hoặc `POST /orders/123:cancel`.
-- Kebab-case, chữ thường, không đuôi `.json`, id ổn định (UUID/ULID tránh lộ số lượng).
+Giống địa chỉ nhà: chỉ ra "ở đâu" (`/users/42/orders`), còn "làm gì" là động từ đi kèm (GET, POST).
+
+- `GET /users/42/orders?status=PAID`, không phải `/getOrdersByUser?id=42`.
+- Hành động ngoài CRUD: `POST /orders/123/cancellation`.
+- Chữ thường, gạch nối, không đuôi `.json`.
 
 ## 2. Sao không đặt tên service vào URL?
 
-`/order-service/api/orders` gắn client với **cách bạn chia microservice**. Tách hay gộp service là URL phải đổi. Gateway route theo tài nguyên (`/orders/**` → order-service), bên trong tự do tái cấu trúc.
+`/order-service/api/orders` buộc client theo **cách bạn chia microservice**. Tách hay gộp service là URL phải đổi. Gateway route theo tài nguyên (`/orders/**` → order-service) để bên trong tự do thay đổi.
 
-## 3. Endpoint thêm nhiều phần tử thiết kế sao?
+## 3. Stateless giúp scale thế nào?
 
-`POST /carts/7/items:batch` hoặc `POST /carts/7/items` nhận mảng. Quyết định quan trọng:
-
-| Kiểu | Hành vi | Response |
-|---|---|---|
-| All-or-nothing | Một transaction, lỗi là huỷ hết | `422` cho cả lô |
-| Partial success | Từng phần tử độc lập | `207`/`200` kèm kết quả từng phần tử |
-
-Giới hạn kích thước lô (ví dụ 100) và hỗ trợ idempotency key.
-
-## 4. Stateless giúp scale thế nào?
-
-Không có sticky session nên LB gửi request tới **bất kỳ instance nào**: scale ngang và rolling deploy dễ. JWT hoặc session lưu ở Redis đều giữ app stateless. Cái vi phạm là **session/giỏ hàng nằm trong heap** của một instance.
+Không có session dính một instance nên load balancer gửi request tới **instance nào cũng được**: thêm máy và deploy dễ. JWT hoặc session lưu ở Redis đều giữ app stateless. Vi phạm là **lưu session trong `HashMap`** của một instance.
 
 ## Câu hỏi nối tiếp
 
-- **REST có bắt buộc HATEOAS?** Đó là cấp cao nhất của Richardson Maturity Model; hầu hết API thực tế dừng ở cấp 2 (tài nguyên + method + status).
-- **Giữ nhất quán giữa các team?** API style guide và lint OpenAPI (Spectral) có giá trị hơn tranh luận từng endpoint.
-- **Lồng sâu `/a/1/b/2/c/3`?** Khó dùng; nếu `c` có id toàn cục thì truy cập thẳng `/c/3`.
-- **Bẫy:** "Stateless nghĩa là app không lưu gì." Nó chỉ cấm trạng thái phiên trong bộ nhớ của một instance cụ thể.
+- **Thêm nhiều phần tử một lần?** Chọn rõ all-or-nothing (lỗi là huỷ hết) hay thành công từng phần.
+- **REST có bắt buộc HATEOAS?** Không; hầu hết API dừng ở tài nguyên + method + status.
+- **Bẫy:** "Stateless nghĩa là app không lưu gì." Có database vẫn stateless; chỉ cấm trạng thái trong bộ nhớ một instance.

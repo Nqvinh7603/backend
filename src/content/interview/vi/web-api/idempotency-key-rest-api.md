@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client sinh **một key duy nhất** (UUID) cho mỗi thao tác, gửi qua header **`Idempotency-Key`** và **giữ nguyên khi retry**. Server lưu key với **`UNIQUE`**; request lặp lại **nhận đúng response đã lưu** thay vì xử lý lần nữa (cách Stripe làm).
+Client sinh **một mã duy nhất** cho mỗi thao tác, gửi qua **`Idempotency-Key`** và **giữ nguyên khi retry**. Server lưu mã với **`UNIQUE`**, lần lặp **nhận lại kết quả cũ**.
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,36 @@ flowchart TD
   K -->|"đang PROCESSING"| C["409"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Client sinh key **khi người dùng bấm**, không phải mỗi lần gửi HTTP, và **giữ nguyên khi retry**.
-2. Server lưu key với **`UNIQUE`**, **hash body** và response; body khác → `422`, đang chạy → `409`.
-3. Ghi response **cùng transaction** với nghiệp vụ; key hết hạn sau khoảng **24 giờ**.
+1. Sinh mã khi người dùng bấm.
+2. Server lưu mã và response.
+3. Lưu cùng transaction nghiệp vụ.
 
-## 1. Bảng lưu key trông thế nào?
+## 1. Vì sao cần?
 
-```sql
-CREATE TABLE idempotency_keys (
-  client_id     BIGINT      NOT NULL,
-  idem_key      VARCHAR(64) NOT NULL,
-  request_hash  CHAR(64)    NOT NULL,
-  status        VARCHAR(16) NOT NULL,   -- PROCESSING | DONE
-  response_code INT,
-  response_body JSON,
-  created_at    TIMESTAMP   NOT NULL,
-  PRIMARY KEY (client_id, idem_key)
-);
-```
+Giống mã vận đơn: bạn gọi hỏi hai lần về cùng một mã, bưu cục không gửi thêm gói thứ hai.
 
-## 2. Luồng xử lý ra sao?
+Mạng chập chờn: client gửi `POST /orders`, bị timeout, **không biết đơn đã tạo chưa**. Gửi lại mà không có mã thì tạo **đơn thứ hai**.
 
-1. **`INSERT ... status=PROCESSING`**. Thành công: request đầu tiên, xử lý tiếp.
-2. **Vi phạm khoá chính**, tức đã có:
-   - `request_hash` khác → **`422`**: dùng lại key cho request khác là lỗi client.
-   - `PROCESSING` → **`409`** (hoặc chờ ngắn): request trước đang chạy.
-   - `DONE` → trả nguyên `response_code` + `response_body`.
-3. Tạo đơn và cập nhật `DONE` + response **trong cùng transaction**, không có trạng thái "đã tạo đơn nhưng chưa lưu response".
-4. Lỗi validation (`4xx`) có thể không lưu để client sửa và gửi lại; lỗi hạ tầng giữa chừng thì rollback, xoá key để retry được.
-5. Key hết hạn sau **khoảng 24 giờ** (job dọn hoặc TTL).
+## 2. Server xử lý ra sao?
+
+1. `INSERT` mã với trạng thái `PROCESSING`. Thành công: đây là lần đầu, xử lý tiếp.
+2. Mã đã có:
+   - Body khác lần đầu → **`422`**.
+   - Đang chạy → **`409`**.
+   - Đã xong → trả **nguyên response đã lưu**.
+3. Tạo đơn và lưu response **trong cùng transaction**; mã hết hạn sau khoảng **24 giờ**.
 
 ## 3. Ví dụ đặt phòng?
 
-`POST /bookings` với `Idempotency-Key`: mạng chập chờn, app mobile retry 3 lần vẫn **chỉ một booking**, cả ba lần nhận `201` cùng `bookingId`. Key do client sinh **khi người dùng bấm "Đặt"**, không phải mỗi lần gửi HTTP.
+App mobile retry 3 lần `POST /bookings` cùng `Idempotency-Key`: vẫn **chỉ một booking**, cả ba lần nhận `201` cùng `bookingId`.
 
 ## Câu hỏi nối tiếp
 
-- **Dùng Redis `SET NX` được không?** Được cho tốc độ, nhưng nghiệp vụ ghi DB thì lưu key cùng DB trong một transaction mới chắc chắn.
-- **Không đổi được client?** Natural key (`order_ref` unique từ phía client), hoặc PUT với id do client chọn.
-- **Key có cần gắn người gọi?** Có (`client_id`), tránh xung đột và rò response giữa các tenant. Gọi sang payment provider cũng phải truyền idempotency key xuống.
-- **Bẫy:** "`SELECT` kiểm key rồi mới insert." Hai retry đồng thời đều qua; phải dựa vào `UNIQUE` constraint.
+- **Dùng Redis `SET NX` được không?** Được cho nhanh, nhưng lưu mã cùng DB trong một transaction mới chắc.
+- **Mã có cần gắn người gọi?** Có (`client_id`), tránh trùng giữa các khách hàng.
+- **Bẫy:** "`SELECT` kiểm mã rồi mới insert." Hai retry đồng thời đều qua; phải dựa vào UNIQUE.

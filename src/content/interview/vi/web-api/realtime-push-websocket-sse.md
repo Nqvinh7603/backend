@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Polling** hỏi định kỳ, **long polling** giữ request tới khi có dữ liệu, **SSE** đẩy **một chiều** server → client, **WebSocket** là kênh **hai chiều**. Đẩy cho rất nhiều người thì phần khó là **fan-out và giữ hàng trăm nghìn kết nối**, không phải giao thức.
+**Polling** hỏi định kỳ, **long polling** chờ tới khi có tin, **SSE** đẩy **một chiều**, **WebSocket** **hai chiều**. Quy mô lớn thì khó ở **giữ kết nối và chia tin**.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,39 @@ flowchart TD
   W --> F
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Polling đơn giản nhưng tốn request; **long polling** gần realtime, làm fallback khi proxy chặn kết nối dài.
-2. **SSE**: HTTP thuần, tự reconnect với `Last-Event-ID`; **WebSocket** khi client cũng gửi liên tục (chat, game).
-3. Quy mô lớn: **tách gateway kết nối**, **fan-out qua broker**, conflation; deploy **drain dần**, reconnect có **jitter**.
+1. Polling tốn request.
+2. SSE một chiều, WebSocket hai chiều.
+3. Tách gateway, chia tin qua broker.
 
 ## 1. Bốn cách so với nhau thế nào?
 
-| Tiêu chí | Polling | Long polling | SSE | WebSocket |
+Giống hỏi bưu điện: polling là chạy ra hỏi mỗi giờ, long polling là đứng chờ tới khi có thư, SSE là đăng ký nhận báo về nhà, WebSocket là gọi điện hai chiều.
+
+| | Polling | Long polling | SSE | WebSocket |
 |---|---|---|---|---|
 | Chiều | Client hỏi | Client hỏi | Server → client | Hai chiều |
-| Latency | Chu kỳ poll | Gần realtime | Realtime | Realtime |
-| Hạ tầng | HTTP thường | HTTP thường | HTTP, qua proxy dễ | Cần proxy hỗ trợ Upgrade |
-| Reconnect | Không cần | Tự làm | Có sẵn (`Last-Event-ID`) | Tự làm |
+| Độ trễ | Theo chu kỳ | Gần tức thì | Tức thì | Tức thì |
+| Tự nối lại | Không cần | Tự làm | Có sẵn | Tự làm |
 
 ## 2. SSE hay WebSocket?
 
-- **SSE**: chỉ cần server đẩy xuống (giá cổ phiếu, thông báo, tiến độ job). HTTP thuần, dễ qua load balancer, có resume.
-- **WebSocket**: client cũng **gửi lên liên tục**.
+- **SSE**: chỉ cần server đẩy xuống (tỉ số, thông báo, chatbot trả lời từng chữ). HTTP thường, tự nối lại với `Last-Event-ID`.
+- **WebSocket**: client cũng gửi lên liên tục (chat, game).
 
-WebSocket bắt đầu bằng một request HTTP `Upgrade` rồi giữ một kết nối TCP hai chiều. Handshake và so sánh với HTTP ở câu [HTTP và WebSocket khác nhau thế nào](/interview/web-api/http-vs-websocket/).
+## 3. Đẩy cho hàng trăm nghìn người xem?
 
-## 3. Đẩy order book cho hàng trăm nghìn người xem?
-
-- **Gateway giữ kết nối** (Netty, Spring WebFlux) tách khỏi service nghiệp vụ; mỗi node khoảng **50K–100K kết nối** tuỳ RAM và tần suất.
-- **Nguồn cập nhật qua broker** (Kafka hoặc Redis Pub/Sub); mỗi gateway subscribe theo symbol và fan-out cho client của nó.
-- **Gộp và giảm tần suất**: snapshot/diff mỗi 100–250 ms thay vì từng thay đổi; client chậm thì **bỏ bản cũ** (conflation), không xếp hàng vô hạn.
-- **Vận hành**: tăng giới hạn file descriptor, ping để dọn kết nối chết, load balancer sticky hoặc L4; deploy thì **drain dần**, reconnect có jitter để tránh reconnect storm.
+- **Gateway giữ kết nối** tách khỏi service nghiệp vụ.
+- **Tin cập nhật đi qua broker** (Kafka, Redis Pub/Sub), mỗi gateway chia lại cho client của nó.
+- **Gộp tin** mỗi 100–250 ms; client chậm thì bỏ bản cũ.
+- **Deploy** từ từ, client nối lại có độ trễ ngẫu nhiên.
 
 ## Câu hỏi nối tiếp
 
-- **Một triệu kết nối WebSocket cần lo gì?** Bộ nhớ mỗi kết nối, fan-out giữa các node, reconnect storm.
-- **Vì sao tách gateway?** "Giữ kết nối" và "logic nghiệp vụ" scale độc lập.
-- **SSE trên HTTP/1.1 có giới hạn gì?** Trình duyệt chỉ mở khoảng **6 kết nối mỗi domain**, nên mở nhiều tab là hết chỗ; qua HTTP/2 thì các stream dùng chung một kết nối.
-- **Bẫy:** "WebSocket luôn tốt hơn SSE." Với luồng một chiều, SSE đơn giản và thân thiện hạ tầng hơn.
-
-::::deep[Mỗi cách hợp với bài toán thật nào]
-| Cách | Ví dụ hợp | Vì sao |
-|---|---|---|
-| Polling 10–30 giây | Trạng thái đơn giao đồ ăn, tiến độ export | Ít người xem, chấp nhận trễ, không cần hạ tầng mới |
-| Long polling | Fallback khi proxy công ty chặn kết nối dài | Chỉ cần HTTP thường; timeout mỗi 20–30 giây rồi hỏi lại |
-| SSE | Trả lời từng chữ của chatbot LLM, bảng tỉ số, thông báo | Một chiều, có `id:` để nối lại đúng chỗ |
-| WebSocket | Chat, game nhiều người, con trỏ khi sửa chung tài liệu | Client gửi lên liên tục với độ trễ thấp |
-
-Short polling ở 100K người dùng, mỗi 5 giây một lần, đã là **20K request/giây** mà phần lớn trả "không có gì mới".
-::::
+- **SSE trên HTTP/1.1 có giới hạn gì?** Trình duyệt chỉ mở khoảng 6 kết nối mỗi domain; HTTP/2 thì không lo.
+- **Vì sao tách gateway?** "Giữ kết nối" và "logic nghiệp vụ" scale riêng.
+- **Bẫy:** "WebSocket luôn tốt hơn SSE." Luồng một chiều thì SSE đơn giản hơn.

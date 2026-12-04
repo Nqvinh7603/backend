@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Việc dài thì **không giữ request đồng bộ**: `POST /exports` tạo job, trả **`202 Accepted`** kèm **`Location: /exports/{id}`**. Xong việc, client tải file thẳng từ storage qua **pre-signed URL có hạn**.
+Việc chạy lâu thì **không giữ request chờ**: `POST /exports` tạo job, trả **`202 Accepted`** kèm **`Location`** để theo dõi; xong thì tải file qua **link có hạn**.
 
 ```mermaid
 flowchart TD
@@ -32,52 +32,42 @@ flowchart TD
   G -->|"pre-signed URL"| D["client tải thẳng"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. `POST` tạo job, trả **`202` + `Location`**; `201` chỉ dùng khi tài nguyên **đã tồn tại** lúc trả về.
-2. Worker ghi file lên **object storage**, trạng thái job chứa **pre-signed URL có hạn**.
-3. Báo kết quả bằng **polling, webhook hoặc SSE** tuỳ client; chống trùng bằng **idempotency key**, outbox, heartbeat cho job.
+1. Trả `202` + `Location`, không phải `201`.
+2. File lên storage, trả link có hạn.
+3. Báo kết quả: polling, webhook, SSE.
 
 ## 1. Luồng API trông thế nào?
 
+Giống gửi đồ đi giặt: tiệm đưa bạn phiếu hẹn (`202` + mã job), bạn quay lại hỏi theo phiếu, không đứng chờ ở quầy.
+
 ```http
-POST /exports  {"type":"orders","from":"2026-01-01"}
-Idempotency-Key: 6f1c...
-→ 202 Accepted   Location: /exports/exp_123   {"id":"exp_123","status":"PENDING"}
-
-GET /exports/exp_123
-→ 200 {"status":"RUNNING","progress":42}
-→ 200 {"status":"SUCCEEDED","downloadUrl":"https://s3...&X-Amz-Expires=900"}
+POST /exports            → 202 Accepted  Location: /exports/exp_123
+GET  /exports/exp_123    → 200 {"status":"RUNNING","progress":42}
+GET  /exports/exp_123    → 200 {"status":"SUCCEEDED","downloadUrl":"https://..."}
 ```
-
-Trạng thái: `PENDING → RUNNING → SUCCEEDED | FAILED | CANCELLED`, có `error` khi thất bại.
 
 ## 2. Phía server cần gì?
 
-- **Outbox**: lưu job và publish message trong cùng transaction, không mất job.
-- **Stream theo cursor**: không load hết vào heap; ghi bằng multipart upload.
-- **Idempotency key**: bấm hai lần không tạo hai job; giới hạn số job đồng thời mỗi user.
-- **Job treo**: heartbeat + timeout để worker khác nhận lại, đếm số lần thử.
+- **Idempotency key**: bấm hai lần không tạo hai job.
+- **Outbox**: lưu job và gửi message trong cùng transaction, không mất job.
+- **Đọc dữ liệu theo từng lô**, không nạp hết vào bộ nhớ.
+- **Heartbeat**: job treo thì worker khác nhận lại.
 
 ## 3. Báo kết quả bằng cách nào?
 
-| Cách | Hợp khi | Nhược |
-|---|---|---|
-| Polling | Đơn giản, mọi client | Tốn request; gợi ý `Retry-After` |
-| Webhook | Server-to-server | Receiver phải public, xử lý retry/trùng |
-| SSE | Browser cần cập nhật tiến độ | Giữ connection, một chiều |
-| WebSocket | Tương tác hai chiều | Phức tạp, quá sức cho thông báo job |
-
-## 4. Bảo vệ webhook receiver thế nào?
-
-- Xác thực **chữ ký HMAC** trên raw body bằng secret chung, so sánh constant-time (thời gian không phụ thuộc dữ liệu).
-- **Timestamp** trong chữ ký, từ chối sự kiện cũ hơn ~5 phút (chống replay).
-- **Dedupe theo event id**: sender retry at-least-once (ít nhất một lần).
-- Trả `2xx` nhanh, xử lý bất đồng bộ.
+| Cách | Hợp khi |
+|---|---|
+| Polling | Đơn giản, mọi client |
+| Webhook | Server gọi server |
+| SSE | Trình duyệt cần xem tiến độ |
 
 ## Câu hỏi nối tiếp
 
-- **Sao không stream file thẳng trong response?** Request vài phút dễ bị LB/proxy cắt (timeout 60s), chiếm thread, không resume được.
-- **Dọn file và bảo mật?** Lifecycle rule xoá file sau N ngày, kiểm quyền khi cấp URL, ghi audit vì export là kênh rò rỉ dữ liệu.
-- **Huỷ job?** `DELETE /exports/{id}` hoặc `POST .../cancel`; worker kiểm cờ huỷ giữa các lô.
-- **Bẫy:** "Trả `200` kèm `"status":"processing"` là đủ." `202` + `Location` là hợp đồng chuẩn mà client và gateway hiểu.
+- **Sao không trả thẳng file trong response?** Request vài phút dễ bị load balancer cắt (timeout 60 giây) và không tải tiếp được.
+- **Bảo vệ webhook thế nào?** Ký HMAC, kèm timestamp chống gửi lại, lọc trùng theo event id.
+- **Bẫy:** "Trả `200` kèm `"status":"processing"` là đủ." `202` + `Location` mới là hợp đồng chuẩn.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`maxThreads` (200)** là số request **xử lý đồng thời**, **`maxConnections` (8.192)** là số **kết nối TCP được giữ**. Request thứ 201 **xếp hàng chờ thread**; kết nối vượt 8.192 nằm trong **backlog kernel** (`acceptCount` 100), backlog đầy thì timeout, nên kết nối thứ 9.000 nhiều khả năng timeout.
+**`maxThreads` (200)** là số request **xử lý cùng lúc**, **`maxConnections` (8.192)** là số **kết nối được giữ**. Request thứ 201 **chờ thread**; vượt kết nối thì vào hàng chờ OS.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,39 @@ flowchart TD
   E -->|"thread bận hết"| W["request xếp hàng"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Request thứ 201 không bị từ chối**: nó chờ thread rảnh, latency tăng; keep-alive nhàn rỗi tính vào kết nối nhưng **không chiếm thread**.
-2. Vượt `maxConnections` → **backlog kernel**; backlog đầy thì client **timeout hoặc connection refused**.
-3. Tính thread bằng **Little's Law** (1.000 req/s × 100 ms ≈ 100); **downstream** như DB pool mới là giới hạn thật, kể cả với virtual thread.
+1. Request thứ 201 chờ, không bị từ chối.
+2. Kết nối rảnh không chiếm thread.
+3. Giới hạn thật thường là pool DB.
 
 ## 1. Đường đi của một kết nối?
 
-```text
-client ──► kernel accept queue (acceptCount=100, bị chặn bởi somaxconn)
-        ──► Acceptor: tối đa maxConnections=8192 socket mở
-        ──► Poller (epoll): socket nào có dữ liệu
-        ──► Executor: maxThreads=200 xử lý request, còn lại xếp hàng
-```
+Giống quán cà phê: có ghế (kết nối) và nhân viên pha chế (thread). Khách ngồi chơi không gọi món thì không tốn nhân viên.
 
-Spring Boot: `server.tomcat.threads.max`, `server.tomcat.max-connections`, `server.tomcat.accept-count`.
+```text
+client → hàng chờ OS (acceptCount=100)
+       → kết nối mở (maxConnections=8192)
+       → thread xử lý (maxThreads=200), còn lại xếp hàng
+```
 
 ## 2. Kết nối và thread khác nhau ở đâu?
 
-| Tiêu chí | Kết nối | Request đang xử lý |
+| | Kết nối | Request đang xử lý |
 |---|---|---|
-| Tốn | fd, bộ nhớ socket | một thread |
+| Tốn | Một socket | Một thread |
 | Giới hạn | `maxConnections` | `maxThreads` |
-| Kết nối keep-alive nhàn rỗi | vẫn tính | không chiếm thread |
+| Keep-alive đang rảnh | Vẫn tính | Không chiếm thread |
 
-Đó là lợi ích của NIO so với mô hình một thread mỗi kết nối.
+## 3. Tăng `maxThreads` có giải quyết?
 
-## 3. Tăng `maxThreads` có giải quyết được không?
-
-Chỉ khi thread chủ yếu **chờ I/O** và **downstream chịu được**. DB pool chỉ có 20 connection thì 1.000 thread cũng chỉ đứng chờ ở `getConnection`.
-
-- **Little's Law**: concurrency = throughput × latency. 1.000 req/s × 100 ms ≈ **100 thread**.
-- **Timeout cho downstream** để thread không bị giữ vô hạn.
-- **Theo dõi** `tomcat.threads.busy` và độ dài hàng đợi.
-
-## 4. Với virtual thread thì sao?
-
-Spring Boot 3.2+ với `spring.threads.virtual.enabled=true`: mỗi request chạy trên một virtual thread, **giới hạn 200 thread hết là nút thắt**. Nút thắt chuyển sang tài nguyên thật: connection pool, rate limit downstream, CPU. Cần **semaphore hoặc bulkhead** để không đè sập DB.
+Chỉ khi thread chủ yếu **chờ I/O** và **phía sau chịu được**. Pool DB chỉ 20 connection thì 1.000 thread cũng đứng chờ. Ước lượng bằng **Little's Law**: 1.000 request/giây × 100 ms ≈ **100 thread**.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao health check fail khi thread đầy?** Health check cũng cần thread; cân nhắc port management riêng.
-- **Load balancer nên cấu hình gì?** Timeout và retry có giới hạn, tránh khuếch đại tải khi server đã quá tải.
-- **Bẫy:** "200 thread nghĩa là tối đa 200 người dùng." Một thread phục vụ nhiều request nối tiếp, và kết nối nhàn rỗi không chiếm thread.
+- **Virtual thread thì sao?** Hết giới hạn 200 thread, nút cổ chai dời sang pool DB; cần semaphore.
+- **Vì sao health check fail khi thread đầy?** Health check cũng cần thread; tách port quản trị riêng.
+- **Bẫy:** "200 thread nghĩa là tối đa 200 người dùng." Một thread phục vụ nhiều request nối tiếp.

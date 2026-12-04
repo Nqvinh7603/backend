@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**GET** reads, **POST** creates or triggers processing, **PUT** replaces the whole resource, **PATCH** changes part of it, **DELETE** removes it. Pick the method **by its semantics**, because caches, proxies, retries and browsers all rely on it.
+**GET** reads, **POST** creates or runs an action, **PUT** replaces everything, **PATCH** changes part, **DELETE** removes. Choose **by meaning**, because caches and retries rely on it.
 
 ```mermaid
 flowchart TD
@@ -31,43 +31,41 @@ flowchart TD
   Q -->|"remove"| D["DELETE"]
 ```
 
+
 **3 points to say:**
 
-1. **GET, PUT, DELETE are idempotent**; POST is not.
-2. Search uses **GET + query params** so it can be cached and bookmarked; switch to POST only when filters are too complex or the URL too long.
-3. Anything with a **side effect** (like starting an export job) is **never a GET**.
+1. GET, PUT, DELETE are idempotent.
+2. Searches use GET.
+3. Anything with side effects never uses GET.
 
-## 1. What properties does each method have?
+## 1. What are the properties of each method?
 
-| Method | Meaning | Safe | Idempotent | Body |
-|---|---|---|---|---|
-| GET | Read | Yes | Yes | Avoid |
-| POST | Create / action | No | No | Yes |
-| PUT | Replace entirely | No | Yes | Yes |
-| PATCH | Partial update | No | Not required | Yes |
-| DELETE | Remove | No | Yes | Rare |
+Like verbs in a sentence: "look", "add", "replace", "edit", "remove"; use the wrong verb and you're misunderstood.
 
-**Safe** = doesn't change server state; **idempotent** = calling it many times has the same effect as once.
+| Method | Meaning | Safe | Idempotent |
+|---|---|---|---|
+| GET | Read | Yes | Yes |
+| POST | Create / action | No | No |
+| PUT | Replace all | No | Yes |
+| PATCH | Partial change | No | Not necessarily |
+| DELETE | Remove | No | Yes |
 
-## 2. Search: GET or POST?
+**Safe**: changes no data. **Idempotent**: calling many times ends like calling once.
+
+## 2. GET or POST for search?
 
 ```http
 GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
 ```
 
-GET can be cached by CDNs/browsers, shared as a link, retried safely and logged clearly. Only move to `POST /hotels/search` when filters are too complex or exceed URL length limits (often **~8 KB** at proxies), accepting the loss of caching.
+GET can be cached, shared as a link and retried safely. Use `POST /hotels/search` only when the filter is too complex or the URL too long.
 
-## 3. Can GET have a body?
+## 3. Why not use GET to create a job?
 
-RFC 9110 says a GET body has **no defined semantics**; many proxies, CDNs and client libraries drop or reject it. Don't design APIs that depend on it.
-
-## 4. Why not create jobs with GET?
-
-GET is treated as safe: **crawlers, browser prefetch, link previews and proxy auto-retries** may all call it again. `GET /reports/export` would create a duplicate job every time someone opens the link. Use `POST /exports` returning `202 Accepted`.
+Infrastructure treats GET as safe, so **crawlers, browser prefetch and proxy retries** may call it again anytime. `GET /reports/export` would create extra jobs. Use `POST /exports`.
 
 ## Follow-up questions
 
-- **What are HEAD and OPTIONS for?** HEAD fetches headers (existence, size); OPTIONS is used for CORS preflight.
-- **Sensitive data in GET query strings?** Avoid it: queries show up in access logs, history and the `Referer` header.
-- **Is there a standard "GET with a body"?** Yes: the `QUERY` method (RFC 10008, June 2026), safe and idempotent but with a body. It's new, so check that your proxies, CDN and framework support it before relying on it.
-- **Trap:** "POST is safer than GET because it hides parameters." Both need HTTPS; the difference is semantics, not security.
+- **Can GET have a body?** Avoid it; many proxies drop or reject a GET body.
+- **What are HEAD and OPTIONS for?** HEAD fetches headers; OPTIONS is used for CORS preflight.
+- **Trap:** "POST is safer than GET because it hides parameters." Both need HTTPS; they differ in meaning.

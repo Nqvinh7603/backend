@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client (một **chương trình**) phân tích URL, **phân giải DNS** ra IP, mở **kết nối TCP** tới cổng 443, **bắt tay TLS**, rồi gửi **HTTP request** và đọc response. Mỗi bước có thể chậm hoặc lỗi riêng, nên cần **timeout riêng**.
+Client **tra DNS** ra IP, mở **kết nối TCP** cổng 443, **bắt tay TLS**, rồi gửi **HTTP request**. Mỗi bước có thể chậm riêng nên cần **timeout riêng**.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,41 @@ flowchart TD
   P["connection pool"] -->|"request sau bỏ qua DNS, TCP, TLS"| H
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **URL → DNS → TCP → TLS → HTTP**: TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
-2. **Connection pool / keep-alive** giữ kết nối, request sau bỏ qua DNS, TCP, TLS.
-3. **Connect timeout** ngắn cho bước TCP, **read timeout** theo p99 lúc chờ dữ liệu, thêm **deadline tổng**.
+1. URL → DNS → TCP → TLS → HTTP.
+2. Pool bỏ qua DNS, TCP, TLS.
+3. Connect timeout ngắn.
 
 ## 1. Các bước lần lượt là gì?
 
-1. **Phân tích URL**: scheme `https`, host `api.example.com`, port mặc định 443, path `/orders`.
-2. **DNS**: tra cache của JVM/OS, rồi resolver. JVM cache theo `networkaddress.cache.ttl`; cache quá lâu là lý do service không theo kịp khi IP đổi.
-3. **TCP 3-way handshake**: SYN → SYN-ACK → ACK, tốn **1 RTT**. Connect timeout giới hạn bước này.
-4. **TLS handshake**: thoả thuận cipher, server gửi certificate, client verify chain và hostname (SNI), trao đổi khoá. TLS 1.3 tốn **1 RTT**.
-5. **HTTP**: gửi request line, header, body; server xử lý; client đọc response.
-6. **Tái sử dụng kết nối**: keep-alive / connection pool giữ kết nối, request sau bỏ qua bước 2–4.
+Giống gửi bưu phẩm: tra địa chỉ (DNS), gọi xác nhận có người nhận (TCP), kiểm tra danh tính (TLS), rồi mới giao hàng (HTTP).
+
+1. **Phân tích URL**: `https`, host `api.example.com`, cổng 443, path `/orders`.
+2. **DNS**: tra cache của JVM/OS, rồi hỏi DNS server.
+3. **TCP**: bắt tay 3 bước, tốn 1 lượt đi-về.
+4. **TLS**: kiểm certificate, thống nhất khoá; TLS 1.3 tốn 1 lượt đi-về.
+5. **HTTP**: gửi request, đọc response.
 
 ## 2. Đặt timeout trong Java thế nào?
 
 ```java
 HttpClient client = HttpClient.newBuilder()
-    .connectTimeout(Duration.ofSeconds(2))       // bước TCP
+    .connectTimeout(Duration.ofSeconds(2))      // bước TCP
     .build();
 HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/orders"))
-    .timeout(Duration.ofSeconds(5))              // giới hạn chờ response
-    .build();
+    .timeout(Duration.ofSeconds(5)).build();    // chờ response
 ```
 
-- **Connect timeout** ngắn (vài trăm ms tới 2s): host sống trả SYN-ACK rất nhanh.
-- **Read timeout** theo độ trễ thực tế của API (p99). Read (socket) timeout là thời gian tối đa **giữa hai lần nhận dữ liệu**, không phải tổng thời gian request.
+## 3. Vì sao connection pool quan trọng?
 
-## 3. URL khác URI thế nào?
-
-**URL** là một loại **URI** (định danh tài nguyên) kèm cách truy cập. URI rộng hơn: `urn:isbn:...` là URI nhưng không phải URL.
+Request sau dùng lại kết nối đã mở nên **bỏ qua DNS, TCP và TLS**, chỉ còn một lượt đi-về cho HTTP. Mỗi lời gọi tiết kiệm 2 lượt đi-về và CPU bắt tay.
 
 ## Câu hỏi nối tiếp
 
-- **Connect timeout xảy ra khi nào?** Host không tồn tại, firewall drop SYN, backlog đầy. "Connection refused" thì trả về ngay (cổng không ai nghe).
-- **Read timeout có đủ không?** Không: server nhỏ giọt từng byte vẫn giữ request mãi; cần thêm deadline tổng.
-- **Vì sao connection pool quan trọng?** Tiết kiệm 2 RTT (TCP + TLS) và CPU handshake cho mỗi lời gọi liên service.
-- **Bẫy:** "Server là cái máy." Server là chương trình lắng nghe cổng; một máy chạy nhiều server, và một service vừa là server vừa là client khi gọi service khác.
+- **Connect timeout xảy ra khi nào?** Host không tồn tại, firewall bỏ gói, hàng chờ đầy.
+- **Read timeout có đủ không?** Không; server nhả từng byte vẫn giữ request mãi, cần thêm deadline tổng.
+- **Bẫy:** "Server là cái máy." Server là chương trình nghe ở một cổng; một máy chạy nhiều server.

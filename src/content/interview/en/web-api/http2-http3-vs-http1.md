@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**HTTP/1.1** runs **one request at a time per connection**, so it suffers **head-of-line blocking**. **HTTP/2** **multiplexes** many streams over one TCP connection; **HTTP/3** runs over **QUIC (UDP)** to remove the remaining HOL at the TCP layer.
+**HTTP/1.1** runs **one request at a time per connection**. **HTTP/2** runs **many requests in parallel** on one connection; **HTTP/3** uses **QUIC (UDP)** so a lost packet doesn't block the others.
 
 ```mermaid
 flowchart TD
@@ -30,37 +30,35 @@ flowchart TD
   H3 --> I["HOL only per stream"]
 ```
 
+
 **3 points to say:**
 
-1. HTTP/1.1: text, **one request at a time per connection**; browsers open 6 connections per host and still hit **HOL at the HTTP layer**.
-2. HTTP/2: **binary frames, multiplexing**, HPACK header compression; but **a lost TCP packet** stalls every stream.
-3. HTTP/3: **QUIC over UDP**, faster handshake, **keeps the connection when the network changes**; server push is gone, use **103 Early Hints**.
+1. HTTP/1.1: one request at a time.
+2. HTTP/2: a lost TCP packet stalls everything.
+3. HTTP/3: only that stream waits.
 
 ## 1. How do the three versions differ?
 
-| Criterion | HTTP/1.1 | HTTP/2 | HTTP/3 |
+Like a one-lane road, a multi-lane road sharing one toll booth, and multiple lanes each with their own booth.
+
+| | HTTP/1.1 | HTTP/2 | HTTP/3 |
 |---|---|---|---|
-| Format | Text | Binary frames | Binary frames |
-| Concurrency | 1 request/connection | Many streams/connection | Many independent streams |
-| Headers | Repeated verbatim | HPACK | QPACK |
-| Transport | TCP | TCP | QUIC over UDP |
-| HOL blocking | HTTP layer | TCP layer | None (per stream) |
-| Handshake | TCP + TLS | TCP + TLS | 1 RTT (0-RTT on resume) |
+| Format | Text | Binary | Binary |
+| Parallel | 1 request/connection | Many streams | Many independent streams |
+| Runs on | TCP | TCP | QUIC (UDP) |
 
-## 2. Where does HTTP/2 still have head-of-line blocking?
+## 2. Where does HTTP/2 still block?
 
-Multiplexing fixes HOL at the HTTP layer, but **TCP guarantees byte order**: one lost packet makes **every stream** on the connection wait for the retransmit. On lossy mobile networks HTTP/2 can be worse than several HTTP/1.1 connections. QUIC numbers packets per stream, so a loss **blocks only that stream**.
+TCP delivers bytes **strictly in order**: one lost packet makes **every stream** on the connection wait for the resend. QUIC numbers packets per stream, so a loss **blocks only that stream**.
 
-## 3. What should backend engineers know?
+## 3. What does a backend engineer need to know?
 
-- **gRPC is built on HTTP/2**: bidirectional streaming, long-lived connections, and with them connection-level load-balancing problems.
-- **HTTP/2 server push** is effectively dead (Chrome removed it); use `103 Early Hints`.
-- **Inside a data center** (little packet loss), HTTP/2's main benefits are fewer connections and smaller headers; HTTP/3 adds little.
-- **Spring Boot**: `server.http2.enabled=true` (h2 needs TLS, or h2c internally).
+- **gRPC runs on HTTP/2**: long-lived connections need per-request load balancing.
+- **HTTP/2 server push** is effectively dropped; use `103 Early Hints`.
+- **Spring Boot**: enable with `server.http2.enabled=true`.
 
 ## Follow-up questions
 
-- **Does HTTP/2 still need domain sharding or file bundling?** No, those tricks even backfire with multiplexing.
-- **Where is HTTP/3 enabled?** Usually only at the edge (CDN, LB); LB → service stays HTTP/1.1 or HTTP/2, since UDP is restricted by many firewalls and costs more CPU.
-- **Switching from Wi-Fi to 4G keeps the connection?** With QUIC yes, because the connection ID isn't tied to the IP/port.
-- **Trap:** "HTTP/2 eliminates head-of-line blocking." It only moves the problem down to TCP.
+- **Still need bundling and domain sharding with HTTP/2?** No, those tricks even backfire.
+- **Switching Wi-Fi to 4G keeps the connection?** With QUIC yes, since the connection ID isn't tied to the IP.
+- **Trap:** "HTTP/2 ends head-of-line blocking completely." It just moves it down to TCP.

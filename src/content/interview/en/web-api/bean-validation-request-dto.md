@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@Valid`** + Bean Validation on the DTO rejects **badly shaped** data early with `400` and a list of field errors. Data-dependent rules are checked in the **service**, and uniqueness is guaranteed by the **database `UNIQUE` constraint**.
+**`@Valid`** with `@NotBlank`, `@Email` stops **badly shaped** data at the door and returns `400`. Preventing duplicates has to be done by the **database's `UNIQUE` constraint**.
 
 ```mermaid
 flowchart TD
@@ -31,41 +31,35 @@ flowchart TD
   DB -->|"duplicate"| E2["409 Conflict"]
 ```
 
+
 **3 points to say:**
 
-1. `@NotBlank`, `@Size`, `@Email` + **`@Valid`** are only **syntax checks**, returning `400` with the failing fields.
-2. Business rules (email not taken yet, referenced id exists) are checked in the **service**.
-3. `existsByEmail` still races: the **DB `UNIQUE` constraint** is the real guarantee, mapped to `409`; create/update get **two separate DTOs**.
+1. `@Valid` only checks shape.
+2. Business rules live in the service.
+3. The real duplicate guard is `UNIQUE` in the DB.
 
 ## 1. How do you validate a DTO?
+
+Like a guard checking tickets at the door: he only checks the ticket looks right; whether the seat is free is someone else's job.
 
 ```java
 public record CreateUserRequest(
     @NotBlank @Email String email,
     @NotBlank @Size(min = 8, max = 72) String password) {}
-
 @PostMapping("/users")
-ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... }  // invalid → 400
+ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... } // bad → 400
 ```
 
-Collect errors in a `@RestControllerAdvice` handling `MethodArgumentNotValidException`, returning Problem Details with an `errors[{field, message}]` array.
+## 2. With `existsByEmail`, why still need UNIQUE?
 
-## 2. Create and update: groups or two DTOs?
+Two requests with the same email at the same time can **both pass `existsByEmail`** and both insert. Only a **`UNIQUE` index** stops it for sure; catch `DataIntegrityViolationException` and return **`409`**.
 
-**Validation groups** (`@NotNull(groups = Create.class)`) fit in one class but are hard to read and easy to get wrong. **Two DTOs** (`CreateUserRequest`, `UpdateUserRequest`) are clearer, with their own constraints, evolving independently: the sensible default.
+## 3. One DTO for create and update?
 
-## 3. With `existsByEmail`, why still `UNIQUE`?
-
-Two concurrent requests can both pass `existsByEmail` and both insert, so the `UNIQUE` index is the real guard; catch `DataIntegrityViolationException` and return `409`. Details in [DB constraints vs Java validation](/en/interview/data-modeling/database-constraints-vs-app-validation/) and [Check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/).
-
-## 4. Any other traps?
-
-- **Missing referenced ids**: `findAllById(ids)` silently drops bad ids. Take a `Set`, compare result size with input, and return `404`/`422` naming the missing ids.
-- **Passwords and BCrypt**: BCrypt only uses the first **72 bytes**. `@Size(max=72)` counts characters, not UTF-8 bytes; you need a byte-counting constraint or Argon2. Always set an upper bound to avoid DoS with huge strings.
+Better to **split into two DTOs** (`CreateUserRequest`, `UpdateUserRequest`): the rules stay clear and changing one doesn't affect the other. Validation groups can share one class but are hard to read.
 
 ## Follow-up questions
 
-- **Validating path/query params?** Put `@Validated` on the controller so `@Min` on `@RequestParam` takes effect.
-- **What are the three layers of checks?** Shape (DTO), business (service/domain), integrity (DB constraints); the DB is the source of truth.
-- **What do method-parameter validation failures throw?** `HandlerMethodValidationException` (Spring 6.1+).
-- **Trap:** "Frontend validation is enough." Any client can call the API directly; the server must validate itself.
+- **Validating path and query params?** Put `@Validated` on the controller so `@Min` on `@RequestParam` takes effect.
+- **How do you return nice errors?** A `@RestControllerAdvice` catches validation errors and returns a `{field, message}` list.
+- **Trap:** "The frontend already validates." Anyone can call the API directly; the server must check too.

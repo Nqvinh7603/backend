@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai là **connection chết mà không ai biết** trong pool: sau failover nó vẫn trỏ **primary cũ**; sau một đêm rảnh, **NAT/firewall/LB đã xoá connection idle** mà không gửi RST.
+Đều là **connection chết nằm trong pool**: sau failover vẫn trỏ **database cũ**; sau đêm rảnh, **NAT/firewall đã xoá** mà không báo cho app.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,40 @@ flowchart TD
   E --> X
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Failover: **JVM cache DNS** (đặt `networkaddress.cache.ttl` ~5–30s), pool giữ connection cũ, primary cũ có thể thành **read-only**.
-2. Sau idle: gói bị drop, TCP retransmit tới khi bỏ cuộc, **~15 phút** với `tcp_retries2=15` mặc định của Linux.
-3. Sửa: **socket timeout**, **`maxLifetime`** nhỏ hơn idle timeout trên đường đi, **`keepalive-time`**, **evict cả pool** khi failover.
+1. Failover: JVM nhớ IP cũ.
+2. Sau đêm rảnh: TCP gửi lại ~15 phút.
+3. Socket timeout, `maxLifetime` ngắn.
 
 ## 1. Vì sao failover xong app vẫn lỗi?
 
-- DNS endpoint (RDS, Aurora) đổi sang IP primary mới, nhưng **JVM cache DNS** (`networkaddress.cache.ttl`, nên đặt ~5–30s).
-- **Pool vẫn giữ connection cũ**; mỗi connection chỉ phát hiện lỗi khi chạm socket timeout.
-- **Primary cũ có thể thành read-only**: lỗi ghi `read-only transaction` kéo dài.
+Giống chuyển nhà mà danh bạ vẫn ghi số cũ: gọi mãi không ai nghe.
 
-**Chữa**: socket timeout trên driver, `maxLifetime` vừa phải, **evict cả pool** khi gặp lỗi kiểu failover (HikariCP `softEvictConnections()`), hoặc driver hiểu cluster (AWS JDBC Wrapper) / proxy (RDS Proxy, ProxySQL).
+- **JVM cache DNS**: tên host đã trỏ sang IP mới nhưng JVM vẫn nhớ IP cũ (đặt `networkaddress.cache.ttl` khoảng 5–30 giây).
+- **Pool giữ connection cũ**, chỉ phát hiện lỗi khi chạm timeout.
+- **Database cũ có thể thành chỉ-đọc**: lỗi ghi kéo dài.
 
 ## 2. Vì sao treo 15 phút sau một đêm rảnh?
 
-- **Idle timeout trên đường đi**: AWS NAT Gateway 350s, NLB 350s, firewall doanh nghiệp thường 30–60 phút. Không có RST nên client không biết.
-- **Không có socket timeout**: thread chờ suốt quá trình retransmit.
+NAT, load balancer, firewall **xoá connection im lặng quá lâu** (AWS NAT khoảng 350 giây) mà không gửi gói báo. App gửi lên connection đó, gói bị bỏ, TCP **gửi lại nhiều lần** tới khoảng **15 phút** mới bỏ cuộc.
 
-**Điều tra**: `tcpdump` thấy retransmit không có ACK; so thời gian rảnh với idle timeout của NAT/LB; `ss -ti` xem `retrans`.
-
-## 3. Cấu hình HikariCP + MySQL ra sao?
+## 3. Cấu hình HikariCP ra sao?
 
 ```yaml
 spring.datasource.hikari:
-  max-lifetime: 300000        # 5 phút, nhỏ hơn idle timeout trên đường đi
-  keepalive-time: 60000       # ping connection idle mỗi 60s
+  max-lifetime: 300000      # 5 phút, ngắn hơn idle timeout trên đường đi
+  keepalive-time: 60000     # ping connection rảnh mỗi 60 giây
   connection-timeout: 3000
-spring.datasource.url: jdbc:mysql://db:3306/app?connectTimeout=3000&socketTimeout=30000
 ```
 
-Không kiểm soát được pool thì đặt **TCP keepalive ở OS** ngắn hơn idle timeout.
+Thêm `socketTimeout` trên URL JDBC để không chờ vô hạn.
 
 ## Câu hỏi nối tiếp
 
-- **Tiếp cận thế nào?** Khoanh vùng theo thời điểm (sau failover, sau idle), rồi chứng minh bằng packet capture thay vì đoán.
-- **Biết app phục hồi mất bao lâu?** Viết runbook failover và diễn tập (chaos test) để đo thời gian phục hồi thật của ứng dụng, không chỉ của DB.
-- **`socketTimeout` đặt bao nhiêu?** Lớn hơn query chậm nhất hợp lệ, hoặc dùng statement timeout phía DB cho từng query.
-- **Bẫy:** "DB failover 30 giây thì app cũng phục hồi sau 30 giây." Không có timeout và eviction đúng, app có thể lỗi lâu hơn nhiều.
+- **Failover thì xoá pool thế nào?** HikariCP `softEvictConnections()`, hoặc dùng proxy như RDS Proxy.
+- **Chứng minh nguyên nhân?** `tcpdump` thấy gói gửi lại mà không có trả lời.
+- **Bẫy:** "DB failover 30 giây thì app cũng hồi phục sau 30 giây." Thiếu timeout đúng, app lỗi lâu hơn nhiều.
