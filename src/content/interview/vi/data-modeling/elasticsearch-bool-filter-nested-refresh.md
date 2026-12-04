@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`must` và `filter` đều **bắt buộc khớp**, nhưng chỉ `must` **tính điểm**; `filter` **không tính điểm, được cache**. **`nested`** cho điều kiện trên **cùng một phần tử mảng**; ghi xong chưa thấy vì phải chờ **refresh** (mặc định 1 giây).
+`must` và `filter` đều **bắt buộc khớp**, nhưng chỉ `must` **tính điểm**; `filter` không tính điểm, được cache. **`nested`** cho điều kiện trên **cùng một phần tử mảng**. Ghi xong phải chờ **refresh**.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`must` tính điểm**; **`filter`** không tính điểm, được cache: điều kiện có/không (thành phố, khoảng giá, trạng thái) đặt ở `filter`.
-2. **`nested`** khi nhiều điều kiện phải khớp **cùng một phần tử** mảng object; tốn hơn.
-3. Search là **near real-time**: tài liệu chỉ tìm thấy sau lần **refresh** kế tiếp, mặc định **1 giây**.
+1. Lọc có/không đặt ở `filter`.
+2. `nested` cho cùng phần tử mảng.
+3. Search trễ khoảng 1 giây.
 
 ## 1. `must` và `filter` khác nhau thế nào?
 
+Giống tìm nhà trên app: "ở Đà Lạt, dưới 1,5 triệu" là lọc có/không; "view đồi đẹp" mới cần chấm điểm độ hợp.
+
 ```json
 { "query": { "bool": {
-    "must":   [ { "match": { "name": "homestay đà lạt view đồi" } } ],
+    "must":   [ { "match": { "name": "homestay view đồi" } } ],
     "filter": [ { "term":  { "city": "da-lat" } },
                 { "range": { "price": { "lte": 1500000 } } } ] } } }
 ```
 
-| Mệnh đề | Bắt buộc khớp | Tính điểm | Cache |
-|---|---|---|---|
-| `must` | Có | Có | Không |
-| `filter` | Có | Không | Có (bitset theo segment) |
-| `should` (khi đã có `must`/`filter`) | Không | Cộng điểm | Không |
+`filter` không tính điểm nên nhanh hơn và được cache; đặt thành phố, giá, trạng thái ở `must` là tính điểm vô ích.
 
 ## 2. Vì sao cần `nested`?
 
-Mảng object mặc định **bị làm phẳng**:
-
-```text
-rooms.type  = ["double", "single"]
-rooms.price = [900, 400]
-"phòng double giá dưới 500" → khớp chéo, SAI
-```
-
-`nested` lưu mỗi phần tử thành **document ẩn riêng** nên đúng, nhưng tốn:
-
-- Thêm document, query `nested` chậm hơn.
-- Sửa một phần tử phải **reindex cả cha**.
-- Giới hạn `index.mapping.nested_objects.limit` (mặc định 10.000).
-
-Phần tử thay đổi nhiều thì cân nhắc **tách index riêng**.
+Mảng object mặc định **bị làm phẳng**: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Hỏi "phòng double dưới 500" sẽ khớp chéo, **sai**. `nested` lưu mỗi phần tử thành document ẩn riêng nên đúng, đổi lại truy vấn chậm hơn và sửa một phần tử phải ghi lại cả document cha.
 
 ## 3. Vì sao ghi xong chưa tìm thấy?
 
-Document mới nằm trong buffer; **refresh tạo segment mới** thì mới tìm được.
-
-- **Đừng ép `refresh=true`** sau mỗi lần ghi: sinh nhiều segment nhỏ, tốn merge.
-- Cần thì dùng `refresh=wait_for` cho đúng request đó, hoặc đọc dữ liệu vừa ghi từ DB.
-- Bulk load lớn: `refresh_interval: -1` rồi bật lại.
+Document mới nằm trong bộ đệm; **refresh** (mặc định 1 giây) mới đưa nó vào chỗ tìm được.
+- Đừng ép `refresh=true` mỗi lần ghi: sinh nhiều mảnh nhỏ, tốn gộp.
+- Cần thì `refresh=wait_for` cho đúng request đó, hoặc đọc lại từ DB.
 
 ## Câu hỏi nối tiếp
 
-- **`GET` theo `_id` có phải chờ refresh không?** Không, nó là real-time; chỉ search bị ảnh hưởng.
-- **Tối ưu dễ nhất cho tìm kiếm của người dùng?** Tách tham số thành `must` (văn bản) và `filter` (facet).
-- **Bẫy:** "`refresh` là `flush`." Refresh làm dữ liệu tìm được; flush làm dữ liệu bền trên đĩa (trước đó translog lo phần bền).
+- **`GET` theo `_id` có phải chờ refresh không?** Không, chỉ search bị ảnh hưởng.
+- **Nạp dữ liệu lớn thì sao?** Đặt `refresh_interval: -1`, nạp xong bật lại.
+- **Bẫy:** "`refresh` là `flush`." Refresh làm dữ liệu tìm được; flush làm dữ liệu bền trên đĩa.

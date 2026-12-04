@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Yes.** Java validation protects **one entry point**; DB constraints protect **every entry point** and are the only thing that stops a **race condition** **atomically**.
+**Yes.** Java validation protects **one entry point**; database constraints protect **every entry point** and are the only thing that stops two **concurrent** requests from both writing.
 
 ```mermaid
 sequenceDiagram
@@ -35,43 +35,34 @@ sequenceDiagram
 
 **3 points to say:**
 
-1. Java validation gives **friendly errors**; DB constraints keep **real invariants** against other services, scripts and manual fixes.
-2. **Check-then-insert** breaks under concurrency; only a **constraint** stops it.
-3. PostgreSQL has **partial unique indexes**, MySQL uses a generated column + unique; **`CASCADE`** only inside one aggregate.
+1. Java gives friendly errors; the DB enforces the real rule.
+2. Check-then-insert breaks under concurrency.
+3. `CASCADE` only within one unit of data.
 
 ## 1. How does check-then-insert break?
 
-Rule: "a book has at most one open loan". Two parallel requests both check "none yet" and both insert, so you get two loans. Details in [check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/). A constraint blocks it completely:
+Like two drivers both seeing one free parking spot and both pulling in: only painted lines (a constraint) settle it.
+
+Two requests both call `existsByEmail`, both see "not there", both insert: a duplicate email. Details in [check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/). Manual scripts and other services also write straight to the DB, skipping Java validation.
 
 ```sql
--- PostgreSQL: partial unique index
+-- "a book has at most one open loan" (PostgreSQL)
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
 ```
 
-## 2. MySQL has no partial indexes, so what then?
+MySQL has no conditional index: use a generated column with a unique key.
 
-Use a **generated column** plus unique, exploiting the fact that unique allows many NULLs:
+## 2. How do you report the error to the user?
 
-```sql
-open_flag TINYINT AS (IF(returned_at IS NULL, 1, NULL)),
-UNIQUE (book_id, open_flag)
-```
+Just insert; catch `DataIntegrityViolationException` and return a 409 with a clear message. Keep Java validation to reject malformed data early.
 
-## 3. How do you store a status?
+## 3. When do you use `ON DELETE CASCADE`?
 
-| Approach | Good when |
-|---|---|
-| `varchar` + `CHECK (status IN (...))` | Simple; adding a value only changes the constraint |
-| `ENUM` (MySQL) | Compact, but reordering/removing values needs `ALTER TABLE` |
-| Reference table + FK | The status has attributes (display name, order) or users manage it |
-
-## 4. When do you use `ON DELETE CASCADE`?
-
-- **Use it** when a child is meaningless without its parent and they're one aggregate: `order → order_item`.
-- **Don't** for important business data (`user → payment`): use `RESTRICT` to avoid chain deletes.
+- **Use** it when a child row is meaningless without its parent: `order → order_item`.
+- **Don't** for important data (`user → payment`): use `RESTRICT` to avoid chain deletes.
 
 ## Follow-up questions
 
-- **How do you report the error to the user?** Catch `DataIntegrityViolationException` and return a friendly 409, instead of check-then-insert.
-- **Drop FKs for speed?** Only in very large/sharded systems, compensated by reconciliation jobs.
-- **Trap:** "Check-then-insert inside `@Transactional` is enough." Under READ COMMITTED both transactions still see "none".
+- **Drop FKs for speed?** Only in very large or sharded systems, compensated with reconciliation jobs.
+- **How do you store a status?** `varchar` + `CHECK (status IN (...))`; if it needs attributes, a lookup table + FK.
+- **Trap:** "Check-then-insert inside `@Transactional` is enough." Under READ COMMITTED both transactions still see "not there".

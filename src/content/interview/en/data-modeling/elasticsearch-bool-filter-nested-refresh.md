@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`must` and `filter` both **must match**, but only `must` **contributes to the score**; `filter` is **unscored and cached**. **`nested`** is for conditions on **the same array element**; a fresh write isn't found yet because you must wait for the **refresh** (default 1 second).
+`must` and `filter` both **must match**, but only `must` **scores**; `filter` doesn't score and is cached. **`nested`** is for conditions that must match **the same array element**. After a write you wait for a **refresh** before it's searchable.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`must` scores**; **`filter`** doesn't score and is cached: yes/no conditions (city, price range, status) belong in `filter`.
-2. **`nested`** when several conditions must match **the same element** of an object array; it costs more.
-3. Search is **near real-time**: a document is searchable after the next **refresh**, by default every **1 second**.
+1. Yes/no conditions go in `filter`.
+2. `nested` for the same array element.
+3. Search lags about 1 second.
 
 ## 1. How do `must` and `filter` differ?
 
+Like searching a rental app: "in Da Lat, under 1.5 million" is a yes/no filter; only "nice hill view" needs relevance scoring.
+
 ```json
 { "query": { "bool": {
-    "must":   [ { "match": { "name": "homestay da lat hill view" } } ],
+    "must":   [ { "match": { "name": "homestay hill view" } } ],
     "filter": [ { "term":  { "city": "da-lat" } },
                 { "range": { "price": { "lte": 1500000 } } } ] } } }
 ```
 
-| Clause | Must match | Scored | Cached |
-|---|---|---|---|
-| `must` | Yes | Yes | No |
-| `filter` | Yes | No | Yes (bitset per segment) |
-| `should` (with `must`/`filter` present) | No | Adds score | No |
+`filter` skips scoring, so it's faster and cached; putting city, price or status in `must` scores for nothing.
 
 ## 2. Why do you need `nested`?
 
-Arrays of objects are **flattened** by default:
+Object arrays are **flattened** by default: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Asking "double room under 500" matches across elements, **wrong**. `nested` stores each element as its own hidden document so it's correct, at the cost of slower queries and rewriting the whole parent to change one element.
 
-```text
-rooms.type  = ["double", "single"]
-rooms.price = [900, 400]
-"double room under 500" → cross-matches, WRONG
-```
+## 3. Why isn't a new write searchable yet?
 
-`nested` stores each element as a **separate hidden document**, so it's correct, but it costs:
-
-- More documents, slower `nested` queries.
-- Changing one element means **reindexing the whole parent**.
-- A limit of `index.mapping.nested_objects.limit` (10,000 by default).
-
-If elements change often, consider **a separate index**.
-
-## 3. Why isn't a just-written document found?
-
-New documents sit in a buffer; **a refresh creates a new segment** that makes them searchable.
-
-- **Don't force `refresh=true`** after every write: it creates many small segments and costly merges.
-- If needed, use `refresh=wait_for` for that one request, or read just-written data from the DB.
-- Large bulk loads: `refresh_interval: -1`, then turn it back on.
+The new document sits in a buffer; a **refresh** (every 1 second by default) makes it searchable.
+- Don't force `refresh=true` on every write: it creates many small pieces that must be merged.
+- If needed, use `refresh=wait_for` for that one request, or read back from the DB.
 
 ## Follow-up questions
 
-- **Does a `GET` by `_id` wait for refresh?** No, it's real-time; only search is affected.
-- **Easiest performance win for user search?** Split parameters into `must` (text) and `filter` (facets).
-- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush makes it durable on disk (the translog covers durability until then).
+- **Does `GET` by `_id` wait for refresh?** No, only search is affected.
+- **Bulk loading?** Set `refresh_interval: -1`, then turn it back on.
+- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush makes it durable on disk.

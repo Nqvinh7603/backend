@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **inverted index** maps **each term to the list of documents** containing it, like a book's index. **`text`** goes through an analyzer for **full-text search**; **`keyword`** keeps the string as-is for **exact filtering**, sorting and aggregations.
+An **inverted index** maps **each word to the list of documents** containing it, like the index at the back of a book. **`text`** goes through an analyzer for full-text search; **`keyword`** keeps the string as-is for exact filters, sorting and aggregations.
 
 ```mermaid
 flowchart TD
@@ -32,46 +32,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Inverted index**: term → list of documents; finding a word is a term lookup, not a scan of every document.
-2. **`text`** is analyzed for `match`; **`keyword`** is the raw string for `term`, sort, aggregate; the analyzer must be **the same at index and search time**.
-3. Vietnamese: **folding** strips accents + an **accented sub-field** that gets boosted.
+1. Look up words, don't scan documents.
+2. `text` to search, `keyword` to filter.
+3. Vietnamese: accent-free plus an accented copy.
 
-## 1. What makes up an analyzer?
+## 1. What is an inverted index?
 
-- **Character filters** (zero or more): fix the raw string, e.g. strip HTML.
-- **Tokenizer** (exactly one): splits into tokens.
-- **Token filters** (zero or more): lowercase, stop words, synonyms, stemming.
+Like a book's back index: look up "transaction" and see pages 12, 40, 87 at once, no flipping through the whole book. The analyzer splits strings into words, lowercases, strips HTML; it runs **at both write and search time**, and both sides must match.
 
-The analyzer runs **at both index and search time**; they must match, or queries find nothing.
+## 2. When `text`, when `keyword`?
 
-## 2. How do you search Vietnamese without diacritics?
+| Type | Used for | Query |
+|---|---|---|
+| `text` | product names, descriptions | `match` |
+| `keyword` | codes, emails, statuses | `term`, sort, aggregate |
+| both | need search and filtering | `name` is `text`, `name.raw` is `keyword` |
 
-`lowercase` + `asciifolding` (which also maps `đ` → `d`). Folding makes different words collide ("bàn", "bán", "bạn"), so **keep an accented sub-field** and boost it so correctly accented matches rank higher.
+A status `PAID` mapped as `text` becomes `paid`, so a `term` query for `PAID` finds nothing.
+
+## 3. How do you search Vietnamese without accents?
+
+Use `lowercase` + `asciifolding` (strip accents, `đ` to `d`). Stripping accents merges many words ("bàn", "bán", "bạn"), so keep an **accented sub-field** and boost it:
 
 ```json
-"name": {
-  "type": "text",
-  "analyzer": "vi_folding",
-  "fields": {
-    "accent": { "type": "text", "analyzer": "standard" },
-    "raw":    { "type": "keyword" }
-  }
-}
+"name": { "type": "text", "analyzer": "vi_folding",
+  "fields": { "accent": { "type": "text" }, "raw": { "type": "keyword" } } }
 ```
-
-## 3. When `text` and when `keyword`?
-
-| Type | Used for | Queries |
-|---|---|---|
-| `text` | Product names, descriptions, content | `match` |
-| `keyword` | Codes, emails, statuses, tags | `term`/`terms`, sort, `terms` aggregation |
-| Multi-field | Both needed | `name` as `text`, `name.raw` as `keyword` |
-
-Sorting and aggregations use **doc values** (column-wise storage per document), not the inverted index; `text` has no doc values, so it can't be sorted.
 
 ## Follow-up questions
 
-- **What about a `term` query on a `text` field?** Usually no results, because the terms were lowercased and split.
-- **How do you stop mapping bloat?** `dynamic: strict` on important indexes so unknown strings don't become `text` + `keyword` automatically.
-- **Can you change the analyzer of a field with data?** Only by reindexing.
-- **Trap:** "Elasticsearch is the primary database." It's a search index; the source of truth belongs in an RDBMS.
+- **Can you change the analyzer of a field with data?** No, you reindex into a new index.
+- **How do you stop mappings from bloating?** `dynamic: strict` so unknown strings don't become new fields.
+- **Trap:** "Elasticsearch is the primary database." It's a search index; the source of truth belongs in a relational DB.

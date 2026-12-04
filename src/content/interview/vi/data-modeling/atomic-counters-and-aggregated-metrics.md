@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng đọc-sửa-ghi trong Java** (mất lượt vì **lost update**): cập nhật **nguyên tử** `SET cnt = cnt + 1`. Dashboard đọc **bảng tổng hợp trước**, đếm user khác nhau trên dữ liệu lớn dùng **HyperLogLog**.
+**Đừng đọc-sửa-ghi trong Java** (mất lượt vì **lost update**): cập nhật **nguyên tử** `SET cnt = cnt + 1`. Dashboard đọc **bảng tổng hợp sẵn**; đếm user khác nhau dùng **HyperLogLog**.
 
 ```mermaid
 flowchart TD
@@ -33,56 +33,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Bộ đếm cập nhật **nguyên tử trong DB** (`SET cnt = cnt + 1`) hoặc `@Version`, không đọc-sửa-ghi trong Java.
-2. **Dòng nóng**: chia thành nhiều slot hoặc đếm ở **Redis** rồi flush định kỳ.
-3. Dashboard dùng **bảng tổng hợp** theo phút/giờ, không `COUNT(*)`; distinct lớn dùng **HyperLogLog**.
+1. Cộng nguyên tử ngay trong DB.
+2. Dòng quá nóng thì chia slot hoặc dùng Redis.
+3. Dashboard đọc bảng tổng hợp.
 
 ## 1. Lost update xảy ra thế nào?
 
-```java
-// SAI: hai thread cùng đọc 10, cùng ghi 11
-Post p = repo.findById(id).orElseThrow();
-p.setViews(p.getViews() + 1);
+Giống hai người cùng xem bảng điểm ghi 100, mỗi người tự cộng 1 rồi ghi đè "101": mất một lượt.
 
-// ĐÚNG: nguyên tử trong DB
-@Modifying
-@Query("update Post p set p.views = p.views + 1 where p.id = :id")
-int incrementViews(long id);
+```java
+Post p = repo.findById(id).orElseThrow();   // SAI: hai request cùng đọc 100
+p.setViews(p.getViews() + 1);               // cùng ghi 101
+
+@Modifying @Query("update Post p set p.views = p.views + 1 where p.id = :id")
+int incrementViews(long id);                // ĐÚNG: DB tự cộng, không mất lượt
 ```
 
 ## 2. Bộ đếm quá nóng thì sao?
 
-Một bài viral làm **một dòng thành điểm tranh khoá**.
+Bài viral làm **một dòng thành điểm tranh khoá**.
+- **Chia slot**: N dòng `(post_id, slot)`, cộng vào một slot ngẫu nhiên, đọc thì `SUM`.
+- **Đếm trong Redis** (`INCR`) rồi ghi xuống DB định kỳ.
 
-- **Chia slot**: N dòng `(post_id, slot)`, cộng ngẫu nhiên vào một slot, đọc thì `SUM`.
-- **Đếm trong Redis** (`INCR`) rồi flush định kỳ xuống DB.
+## 3. Vì sao dashboard cần bảng tổng hợp?
 
-## 3. Vì sao dashboard cần tổng hợp trước?
-
-`COUNT(*)` tăng tuyến tính theo số sự kiện (2 triệu click khoảng 200 ms), mà dashboard mở liên tục.
+`COUNT(*)` trên hàng triệu click chậm dần theo dữ liệu. Gom theo phút:
 
 ```sql
--- click_minute(link_id, minute, cnt), upsert theo batch
 INSERT INTO click_minute VALUES (?, ?, ?)
 ON CONFLICT (link_id, minute) DO UPDATE SET cnt = click_minute.cnt + EXCLUDED.cnt;
--- dashboard một ngày chỉ cộng 1.440 dòng
 ```
 
-Đổi lại: dữ liệu **trễ tới một phút** và phải xử lý sự kiện đến muộn.
-
-## 4. Đếm số user khác nhau thế nào?
-
-Số user khác nhau **không cộng dồn được** giữa các ngày (cùng một user nhiều ngày), và đếm chính xác tốn bộ nhớ theo số user.
-
-| Cách | Bộ nhớ | Sai số |
-|---|---|---|
-| Đếm chính xác | Theo số user | 0 |
-| HyperLogLog (Redis `PFADD`/`PFMERGE`, `postgresql-hll`, ClickHouse `uniq`) | Vài KB mỗi sketch | ~1% |
-
-Gộp 30 sketch ngày ra ước lượng 30 ngày. Cần chính xác tuyệt đối (tính tiền) thì chạy batch.
+Dashboard một ngày chỉ cộng 1.440 dòng; đổi lại số liệu trễ tối đa một phút. Đếm user khác nhau không cộng dồn được giữa các ngày: dùng HyperLogLog (Redis `PFADD`), sai số khoảng 1%, vài KB bộ nhớ.
 
 ## Câu hỏi nối tiếp
 
-- **Atomic update hay optimistic lock?** Atomic cho bộ đếm đơn thuần; `@Version` khi sửa nhiều trường theo logic.
-- **Nên chốt gì trước khi chọn thiết kế?** Độ tươi chấp nhận được (1 phút?); tách luồng ghi sự kiện (append-only, có thể qua Kafka) khỏi luồng đọc thống kê.
+- **Atomic update hay `@Version`?** Atomic cho bộ đếm đơn thuần; `@Version` khi sửa nhiều trường theo logic.
+- **Cần chính xác tuyệt đối (tính tiền)?** Chạy batch đếm chính xác, không dùng HyperLogLog.
 - **Bẫy:** "`synchronized` trong Java giải quyết lost update." Không, khi có nhiều instance ứng dụng.

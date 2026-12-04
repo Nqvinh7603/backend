@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Với `hash % N`, **đổi N làm phần lớn key đổi chỗ**. Cách thực tế: **chia trước nhiều logical shard** và chỉ di chuyển nguyên khối; **consistent hashing** chỉ di chuyển khoảng **1/(N+1)** key khi thêm node.
+Với `hash % N`, **đổi N làm phần lớn key đổi chỗ**. Cách thực tế: **chia trước nhiều shard logic** rồi chỉ chuyển nguyên khối. **Consistent hashing** chỉ chuyển khoảng **1/(N+1)** key khi thêm máy.
 
 ```mermaid
 flowchart TD
@@ -31,52 +31,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`hash % N`**: thêm máy làm đổi chỗ phần lớn key (8 → 12 di chuyển khoảng **2/3** dữ liệu).
-2. Chia trước nhiều **logical shard** (ví dụ 1.024), giữ **bản đồ logical → máy**, di chuyển nguyên khối.
-3. **Consistent hashing** chỉ di chuyển ~1/(N+1) key; **virtual node** làm tải đều và rải phần dồn khi node chết.
+1. `% N` đổi N là xáo trộn gần hết.
+2. Chia sẵn 1.024 shard logic.
+3. Virtual node giúp tải đều.
 
 ## 1. Vì sao `hash % N` khó mở rộng?
 
-| Đổi số máy | Tỉ lệ key phải đổi chỗ |
+Giống chia học sinh vào lớp theo "số thứ tự chia cho số lớp lấy dư": mở thêm lớp là gần như cả trường phải đổi lớp.
+
+| Đổi số máy | Key phải đổi chỗ |
 |---|---|
-| 4 → 5 | ~80% |
-| 8 → 12 | ~2/3 |
-| Consistent hashing, N → N+1 | ~1/(N+1) |
+| 8 → 12 với `% N` | khoảng 2/3 |
+| Consistent hashing, N → N+1 | khoảng 1/(N+1) |
 
-## 2. Resharding 8 → 12 bằng logical shard thế nào?
+## 2. Resharding 8 → 12 bằng shard logic thế nào?
 
-1. `logical = hash(user_id) % 1024`; ban đầu mỗi máy giữ 128 logical shard.
-2. Chọn khoảng 1/3 logical shard chuyển sang 4 máy mới; copy bằng **snapshot + CDC**.
-3. Kiểm checksum, **cutover từng nhóm**: chặn ghi vài giây, chờ CDC đuổi kịp, đổi bản đồ, mở ghi.
-4. Dọn dữ liệu cũ sau thời gian quan sát.
+1. `logical = hash(user_id) % 1024`; ban đầu mỗi máy giữ 128 shard logic.
+2. Chọn khoảng 1/3 shard logic chuyển sang 4 máy mới; copy bằng snapshot + CDC (đọc log thay đổi).
+3. Cutover từng nhóm: chặn ghi vài giây, chờ đuổi kịp, đổi bản đồ, mở ghi.
 
-Vitess, Citus, DynamoDB/Cassandra đều dựa trên ý "**nhiều mảnh nhỏ hơn số máy**".
+## 3. Consistent hashing và virtual node chạy ra sao?
 
-## 3. Consistent hashing chạy ra sao?
-
-```java
-TreeMap<Long, Node> ring = new TreeMap<>();
-Node locate(String key) {
-  var e = ring.ceilingEntry(hash(key));                     // node đầu tiên theo chiều kim đồng hồ
-  return (e != null ? e : ring.firstEntry()).getValue();    // hết vòng thì quay về đầu
-}
-```
-
-Node mới chiếm một đoạn vòng; chỉ key trong đoạn đó chuyển từ node kế tiếp sang. Gỡ node thì key dồn sang node kế tiếp: **không có vnode, node đó gánh gấp đôi**.
-
-## 4. Virtual node giải quyết gì?
-
-Mỗi node thật thành **nhiều điểm** trên vòng:
-
-- **Tải đều hơn**: độ lệch giảm khoảng theo `1/√v` khi tăng số vnode `v`.
-- **Node chết, phần dồn rải ra nhiều node**.
-- **Node mạnh** nhận nhiều vnode hơn (trọng số).
-
-Cái giá: bảng định tuyến N × v điểm; streaming và repair chạm nhiều máy. Cassandra từng mặc định 256 token/node, từ 4.0 còn 16 kèm thuật toán phân bổ token tốt hơn.
+- Máy và key đều được băm lên một **vòng tròn**; key thuộc máy đầu tiên theo chiều kim đồng hồ.
+- Thêm máy: chỉ key trong đoạn vòng của nó chuyển sang.
+- **Virtual node**: mỗi máy thật thành nhiều điểm trên vòng, nên tải đều hơn và máy chết thì phần dồn rải ra nhiều máy.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn bao nhiêu logical shard?** Đủ lớn ngay từ đầu (lũy thừa của 2): rẻ lúc đầu, cứu bạn về sau.
+- **Chọn bao nhiêu shard logic?** Đủ lớn ngay từ đầu (lũy thừa của 2): rẻ lúc đầu, cứu bạn về sau.
 - **Hot key thì sao?** Consistent hashing chia đều key, không chia đều tải khi một key nóng.
-- **Có lựa chọn khác không?** Rendezvous hashing, đơn giản khi số node nhỏ.
 - **Bẫy:** "Consistent hashing loại bỏ việc di chuyển dữ liệu." Nó chỉ giảm lượng phải di chuyển.

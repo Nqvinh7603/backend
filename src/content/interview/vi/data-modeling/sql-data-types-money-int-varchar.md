@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tiền** dùng `DECIMAL(p, s)` + `BigDecimal` (hoặc **số nguyên đơn vị nhỏ nhất**), **không bao giờ `FLOAT`/`DOUBLE`**. **`INT(1)` và `INT(11)` giống hệt nhau**; ở PostgreSQL **`varchar(n)` và `text` lưu như nhau**.
+**Tiền** dùng `DECIMAL` + `BigDecimal` (hoặc **số nguyên theo đơn vị nhỏ nhất**), **không bao giờ `FLOAT`/`DOUBLE`**. **`INT(1)` và `INT(11)` giống hệt nhau**; ở PostgreSQL `varchar(n)` và `text` lưu như nhau.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tiền: **`DECIMAL` + `BigDecimal`** hoặc `BIGINT` đơn vị nhỏ nhất; tạo `BigDecimal` **từ chuỗi hoặc `valueOf`**, không từ `double`.
-2. **`INT(n)`**: n chỉ là độ rộng hiển thị, đều 4 byte; PK dùng **`BIGINT` từ đầu**.
-3. PostgreSQL: **`varchar(n)` không nhanh hơn `text`**; MySQL `TEXT` có hạn chế thật.
+1. Tiền không dùng số thực.
+2. `INT(n)`: n chỉ để hiển thị.
+3. Khoá chính dùng `BIGINT` từ đầu.
 
 ## 1. Vì sao không dùng số thực cho tiền?
 
-`FLOAT`/`DOUBLE` (IEEE 754) lưu **giá trị nhị phân gần nhất**, nên 0,1 không chính xác:
+Giống viết 1/3 thành 0,333: viết bao nhiêu chữ số cũng thiếu một chút. Máy tính lưu số thực ở hệ nhị phân nên 0,1 cũng là số "viết mãi không hết".
 
 ```java
 double s = 0; for (int i = 0; i < 10; i++) s += 0.10;   // 0.9999999999999999
-new BigDecimal(0.1);       // 0.1000000000000000055511151231257827...
-BigDecimal.valueOf(0.1);   // 0.1
+BigDecimal.valueOf(0.1);   // 0.1 (đừng dùng new BigDecimal(0.1))
 new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 ```
 
-Sai số nhỏ, nhưng cộng dồn qua hàng triệu giao dịch thì **đối soát lệch**.
-
-- DB: `DECIMAL(19, 4)` hoặc theo yêu cầu nghiệp vụ.
-- Hệ thanh toán: `BIGINT` theo đơn vị nhỏ nhất (xu, đồng) kèm cột **mã tiền tệ**.
+Sai số nhỏ, nhưng cộng qua hàng triệu giao dịch thì **đối soát lệch**; làm tròn khi hiển thị không sửa được tổng đã sai. DB dùng `DECIMAL(19, 4)`, hoặc `BIGINT` theo đồng/xu kèm cột mã tiền tệ.
 
 ## 2. Số trong `INT(11)` nghĩa là gì?
 
-**Chỉ là độ rộng hiển thị**, không đổi miền giá trị. MySQL 8 đã deprecate nó; `INT(11)` hiện thành `INT`.
+**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8 đã bỏ nó. Khoá chính bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu khoá trên bảng trăm triệu dòng rất đắt.
 
-| Kiểu | Kích thước | Miền |
-|---|---|---|
-| `TINYINT` | 1 byte | -128..127 |
-| `INT` | 4 byte | ±2,1 tỷ |
-| `BIGINT` | 8 byte | ±9,2 × 10¹⁸ |
+## 3. `varchar` hay `text`?
 
-Khoá chính bảng có thể lớn: dùng **`BIGINT` ngay từ đầu**; đổi kiểu cột khoá trên bảng hàng trăm triệu dòng rất đắt.
-
-## 3. `varchar` và `text` khác nhau thế nào?
-
-| Tiêu chí | PostgreSQL | MySQL (InnoDB) |
-|---|---|---|
-| `varchar(n)` | = `text` + ràng buộc độ dài | Lưu inline, index được toàn bộ (tới giới hạn 3072 byte) |
-| `text` | Nén và đẩy ra TOAST tự động | Có thể nằm ngoài trang, chỉ index prefix, sort dùng bảng tạm trên đĩa |
-
-Ở PostgreSQL có thể dùng `text` + `CHECK` để **đổi giới hạn độ dài mà không viết lại bảng**.
+- **PostgreSQL**: `varchar(n)` chỉ là `text` thêm giới hạn độ dài, không nhanh hơn.
+- **MySQL**: `TEXT` có hạn chế thật: chỉ index được phần đầu, sort dễ tạo bảng tạm trên đĩa; chuỗi ngắn dùng `VARCHAR`.
 
 ## Câu hỏi nối tiếp
 
-- **Làm tròn tiền theo quy tắc nào?** `RoundingMode.HALF_EVEN` (banker's rounding), làm tròn ở bước cuối, không ở từng bước.
-- **Chọn kiểu cột có gì cần nghĩ xa?** Kiểu cột là hợp đồng dài hạn; đổi sau này cần migration online, nên chọn rộng vừa đủ ngay từ đầu.
+- **Làm tròn tiền theo quy tắc nào?** `RoundingMode.HALF_EVEN`, làm tròn ở bước cuối, không ở từng bước.
+- **Vì sao chọn kiểu cột cẩn thận?** Đổi sau này cần migration online, nên chọn rộng vừa đủ ngay từ đầu.
 - **Bẫy:** "`INT(11)` chứa được số 11 chữ số" hay "`varchar(255)` nhanh hơn `text` ở PostgreSQL." Cả hai đều sai.

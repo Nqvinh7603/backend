@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Two models: **one row per day** updated with a **conditional `UPDATE`**, or **date ranges** with an **exclusion constraint** blocking overlaps (PostgreSQL). The final decision **always sits in the database**.
+Two models: **one row per room per night**, held with a **conditional `UPDATE`**; or **date ranges** with a constraint that blocks overlaps (PostgreSQL). The final decision **always lives in the database**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,41 @@ flowchart TD
 
 **3 points to say:**
 
-1. Per day: **one conditional `UPDATE`** on `status = 'OPEN'`, check the **number of updated rows**, roll back if wrong.
-2. Per range: an **exclusion constraint** with `daterange` and `&&`, using **half-open `[checkin, checkout)`** ranges.
-3. Elasticsearch only **filters candidates**; **the DB decides**.
+1. Check and hold in one `UPDATE`.
+2. Half-open date ranges.
+3. Elasticsearch only filters candidates.
 
-## 1. How does the per-day model work?
+## 1. How does one row per night work?
+
+Like a football-pitch booking sheet: each cell is one pitch in one time slot; whoever crosses it out first wins, and the next person sees it taken.
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
 WHERE room_id = :r AND day >= :checkin AND day < :checkout
   AND status = 'OPEN';
--- affected rows must equal the nights, otherwise ROLLBACK
+-- updated rows must equal the number of nights, else ROLLBACK
 ```
 
-The later transaction **waits on the row locks**; when it runs, it re-evaluates the condition (`status` is now `BOOKED`), updates fewer rows, and rolls back. **No prior `SELECT` needed**.
+The later request **waits for the row lock**, then sees `status` is already `BOOKED`, updates too few rows and rolls back. No `SELECT` needed first.
 
-## 2. How does the range model work?
+## 2. How does the date-range model work?
 
 ```sql
-CREATE EXTENSION btree_gist;
 ALTER TABLE booking ADD CONSTRAINT no_overlap
   EXCLUDE USING gist (room_id WITH =, daterange(checkin, checkout) WITH &&)
   WHERE (status <> 'CANCELLED');
 ```
 
-The DB **blocks overlapping ranges itself**, even under concurrency. MySQL lacks this: lock the room row (`SELECT ... FOR UPDATE`) and check for overlap.
+The DB itself blocks two overlapping ranges, even when booked concurrently (needs the `btree_gist` extension). MySQL lacks this: lock the room row with `SELECT ... FOR UPDATE` and then check for overlap.
 
-## 3. Which model do you pick?
+## 3. Which model do you choose?
 
-| Aspect | One row per day | Range + exclusion |
-|---|---|---|
-| Per-day price and status | Easy | Hard |
-| Monthly "which days are free" | Easy | Must compute |
-| Row count | Rooms × 365, needs a pre-generation job | One row per booking |
-| Available in MySQL | Yes | No |
-
-## 4. Can Elasticsearch decide availability?
-
-**No.** ES filters **candidates** (location, amenities, price), but the calendar changes with every booking and ES lags by seconds. The final check and lock belong in the DB.
+- **One row per night**: easy per-day prices, statuses and month calendars; needs a job to pre-create rows.
+- **Date ranges**: one row per booking, more compact, but PostgreSQL only.
+- Elasticsearch filters candidates (location, price) but lags by seconds, so it can't decide availability.
 
 ## Follow-up questions
 
-- **Is checkout and check-in on the same day a clash?** Not with half-open ranges `[checkin, checkout)`.
+- **Is checking out and checking in on the same day an overlap?** No, if you use half-open ranges `[checkin, checkout)`.
 - **Holding a room during payment?** A `HELD` status with `expires_at` and a release job.
-- **Pessimistic or optimistic?** The conditional `UPDATE` is a short pessimistic lock; watch for hotspots when many people compete for one room on a holiday.
 - **Trap:** `SELECT` to check availability, then `INSERT`: two requests both see it free and both book.

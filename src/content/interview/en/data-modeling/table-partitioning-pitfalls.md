@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Partitioning** splits one logical table into several physical ones by a key; it pays off when the table is **very large**, queries **filter by the partition key**, and old data is **deleted in blocks**.
+**Partitioning** splits one table into several physical tables by a key. It's worth it when the table is **very large**, queries **filter by the partition key**, and you need to **delete old data in blocks**.
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Queries **without the partition key** scan every partition and can be slower than an unpartitioned table.
-2. **Unique/PK must include the partition key**; future partitions must be **created automatically**.
-3. The biggest win: **`DROP PARTITION`** instead of a mass `DELETE`.
+1. No partition key: scan everything.
+2. The primary key must include the partition key.
+3. The big win: deleting in blocks.
 
-## 1. Should you partition a large, slow table?
+## 1. Does partitioning make queries faster?
 
-Ask these first, in order:
+Like filing receipts in boxes by month: "March receipts" is quick to find, but "customer A's receipts" means opening every box.
+- Queries **with** `created_at`: the DB reads only a few partitions (pruning).
+- Queries with **only** `customer_id` or `id`: probe the index of **every** partition, possibly slower than a plain table.
+- Lookups by `id` aren't faster: a 3-level or 4-level index tree differs very little.
 
-1. Are the queries/indexes optimized?
-2. Can old data be archived?
-3. Would read replicas or a cache help?
+## 2. What breaks when partitioning `orders` by `created_at`?
 
-Partitioning **doesn't make lookups by id faster**: a 3-level and a 4-level B-tree differ very little.
+- **Primary key**: PostgreSQL requires the partition key in every unique key, so the PK becomes `(id, created_at)`; `id` is no longer guaranteed unique table-wide, and FKs to `orders` need both columns.
+- **Pruning fails** when you wrap the column: `WHERE created_at::date = ?`.
+- **Forgetting future partitions**: inserts fail. Pre-create them with `pg_partman` or a job.
+- **Thousands of partitions**: slow query planning.
 
-## 2. When shouldn't you partition?
+## 3. What's the biggest benefit?
 
-- **Small tables**: extra planning overhead, many files.
-- **Tables queried mostly by `id`**: `WHERE id = ?` without `created_at` probes the index of **every** partition.
-
-## 3. What breaks when you partition `orders` by `created_at`?
-
-| Problem | Detail |
-|---|---|
-| PK/unique | PostgreSQL requires the partition key in every unique constraint: the PK becomes `(id, created_at)`, so `id` is no longer guaranteed globally unique |
-| FKs to `orders` | Need both columns; Hibernate must map a composite id or drop the FK |
-| Pruning fails | `WHERE created_at::date = ?`, mismatched parameter types, `now()` in a prepared statement (PG 11+ has runtime pruning, but not for every case) |
-| Forgotten future partitions | Inserts fail, or land in a bloating default partition |
-| Updates that change the key | Rows move between partitions (delete + insert) |
-| Thousands of partitions | Slow planning, many locks |
-
-Pre-create partitions with **`pg_partman`** or a job running months ahead.
-
-## 4. What's the biggest win?
-
-- **Instant removal of old data** with `DETACH/DROP PARTITION` instead of `DELETE` on tens of millions of rows.
-- **Smaller vacuums and indexes** per partition.
+**Instant deletion of old data** with `DROP PARTITION` instead of `DELETE`-ing tens of millions of rows, plus smaller vacuum and indexes per partition.
 
 ## Follow-up questions
 
-- **An "overdue loans" screen is slow on a 50-million-row table?** A partial index `WHERE returned_at IS NULL` is usually enough, no partitioning needed.
-- **What interval do you partition by?** By queries and retention; monthly is common.
-- **Trap:** "Partitioning makes every query faster." Queries without the partition key are usually slower.
+- **Slow table: partition right away?** No, first tune queries and indexes, archive old data, add caching or replicas.
+- **An "overdue loans" screen slow on 50 million rows?** A conditional index `WHERE returned_at IS NULL` is usually enough.
+- **Trap:** "Partitioning makes every query faster." Queries without the partition key are often slower.

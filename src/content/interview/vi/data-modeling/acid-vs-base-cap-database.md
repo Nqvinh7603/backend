@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ACID** hứa mỗi transaction trọn vẹn, nhất quán, cô lập, bền; **BASE** chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ và scale ngang. Hệ phân tán phải đổi chác theo **CAP/PACELC**.
+**ACID**: mỗi transaction trọn vẹn, nhất quán, cô lập, bền. **BASE**: chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ. Hệ phân tán đổi chác theo **CAP/PACELC**.
 
 ```mermaid
 flowchart TD
@@ -33,39 +33,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **ACID**: trọn vẹn, nhất quán, cô lập, bền; **BASE**: luôn sẵn sàng, chấp nhận **lệch tạm** rồi hội tụ (eventual consistency).
-2. **CAP**: khi partition phải chọn A hoặc C; C của CAP là **linearizability**, không phải C của ACID.
-3. **PACELC**: lúc bình thường vẫn phải đổi **latency** lấy **consistency**.
+1. BASE: lệch tạm rồi hội tụ.
+2. C của CAP khác C của ACID.
+3. Chọn CP hay AP theo từng luồng.
 
 ## 1. ACID và BASE khác nhau thế nào?
 
+Giống sổ tiết kiệm và bảng tin lớp: sổ tiết kiệm phải đúng từng đồng ngay (ACID); bảng tin cập nhật chậm vài phút cũng không sao (BASE).
+
 | Tiêu chí | ACID | BASE |
 |---|---|---|
-| Ưu tiên | Đúng và nhất quán | Luôn phục vụ, scale ngang |
-| Bản sao | Đồng bộ hoặc một node | Có thể lệch tạm thời |
-| Ví dụ | PostgreSQL, MySQL | Cassandra, DynamoDB mặc định |
+| Ưu tiên | đúng, nhất quán | luôn phục vụ, scale ngang |
+| Bản sao | đồng bộ hoặc một node | có thể lệch tạm |
+| Ví dụ | PostgreSQL, MySQL | Cassandra, DynamoDB |
 
-## 2. Eventual consistency trông ra sao trong sản phẩm?
+## 2. Eventual consistency trông ra sao?
 
-Ngừng ghi thì mọi bản sao sẽ hội tụ, nhưng **không hứa khi nào**. Biểu hiện:
+Ngừng ghi thì các bản sao sẽ giống nhau, nhưng **không hứa khi nào**: vừa sửa profile, tải lại vẫn thấy bản cũ. Ứng dụng tự lo: đọc từ primary ngay sau khi ghi, job đối soát.
 
-- Vừa sửa profile, tải lại vẫn thấy bản cũ.
-- Số like nhảy lên xuống.
-- Hai người cùng mua được món hàng cuối.
+## 3. CAP và PACELC nói gì?
 
-Ứng dụng phải tự lo: **read-your-writes**, thao tác **idempotent**, giải quyết xung đột (version, last-write-wins, CRDT), job đối soát.
-
-## 3. PACELC bổ sung gì?
-
-CAP chỉ nói lúc có partition: chọn A hay C, mà C ở đây là linearizability chứ không phải C của ACID. MySQL một node không phân tán nên không nằm trong CAP; thêm replica bất đồng bộ là đã mất C. **PACELC**: lúc bình thường (**E**lse) vẫn phải đổi **L**atency lấy **C**onsistency.
-
-| Hệ | Khi partition | Lúc bình thường |
-|---|---|---|
-| PostgreSQL + sync replica | C (mất replica đồng bộ thì `COMMIT` treo chờ ack chứ không bị từ chối; thay đổi đã nằm trong WAL của primary) | Ưu tiên C |
-| Cassandra/DynamoDB mặc định | A | Ưu tiên L |
-| CockroachDB/Spanner | C | Ưu tiên C, trả giá bằng độ trễ đồng thuận |
+- **CAP**: khi mạng bị chia, chọn **A** (vẫn trả lời, có thể cũ) hoặc **C** (từ chối để không sai). C ở đây là "mọi lần đọc thấy lần ghi mới nhất", khác C của ACID (giữ ràng buộc dữ liệu).
+- **PACELC**: lúc bình thường vẫn phải chọn **nhanh** hay **nhất quán**. Cassandra ưu tiên nhanh; Spanner, CockroachDB ưu tiên nhất quán, trả giá bằng độ trễ.
 
 ## Câu hỏi nối tiếp
 
-- **Hệ của bạn chọn CP hay AP?** Trả lời theo từng luồng: thanh toán CP, feed/like AP.
-- **Bẫy:** coi consistency là công tắc bật/tắt. Nó là một phổ: linearizable, causal, read-your-writes, eventual.
+- **Hệ của bạn chọn CP hay AP?** Theo từng luồng: thanh toán CP, feed/like AP.
+- **MySQL một node có nằm trong CAP không?** Không, nó không phân tán.
+- **Bẫy:** coi consistency là công tắc bật/tắt. Nó là một phổ: mạnh nhất, theo nhân quả, đọc thấy mình ghi, cuối cùng.

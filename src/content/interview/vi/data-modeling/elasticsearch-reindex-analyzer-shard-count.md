@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index mới, reindex, rồi **đổi alias nguyên tử**. **Số primary shard cố định** lúc tạo: mỗi shard khoảng **10–50 GB**.
+**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index mới, reindex, rồi **đổi alias một lần**. **Số primary shard cố định** lúc tạo index; mỗi shard nên khoảng **10–50 GB**.
 
 ```mermaid
 flowchart TD
@@ -32,17 +32,17 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Đổi mapping: **index mới, reindex, đổi alias nguyên tử**; ứng dụng luôn dùng **alias** từ ngày đầu.
-2. **Primary shard cố định** lúc tạo index: khoảng **10–50 GB** mỗi shard, dưới khoảng 200 triệu document; index nhỏ dùng 1 primary.
-3. Dữ liệu theo thời gian: **rollover**; đọc nhiều: thêm **replica**.
+1. App luôn dùng alias.
+2. Index mới, reindex, đổi alias.
+3. Mỗi shard 10–50 GB.
 
 ## 1. Đổi mapping không downtime thế nào?
 
-1. Tạo `products_v2` với mapping mới; alias `products` vẫn trỏ `products_v1`.
-2. **Reindex**: `_reindex` từ v1 (nhanh) hoặc nạp lại từ DB (sạch hơn nếu v1 thiếu field).
-3. Trong lúc đó **ghi cả hai index**, hoặc ghi lại thay đổi từ thời điểm bắt đầu (CDC từ offset đã ghi nhận).
-4. **Kiểm số lượng và chất lượng** tìm kiếm bằng bộ truy vấn mẫu.
-5. **Đổi alias nguyên tử**:
+Giống chuyển cửa hàng sang mặt bằng mới: dọn hàng sang chỗ mới xong mới đổi biển chỉ đường, khách không thấy cửa đóng.
+1. Tạo `products_v2` với mapping mới; alias `products` vẫn trỏ v1.
+2. `_reindex` từ v1, hoặc nạp lại từ DB; trong lúc đó ghi vào cả hai.
+3. Kiểm số lượng và chất lượng tìm kiếm bằng bộ truy vấn mẫu.
+4. Đổi alias trong một lệnh:
 
 ```json
 POST _aliases
@@ -51,28 +51,20 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-6. Giữ v1 một thời gian để rollback, rồi xoá.
+Giữ v1 một thời gian để quay lại nếu lỗi.
 
-## 2. Thêm field mới có phải reindex không?
+## 2. Chọn số shard thế nào?
 
-**Không.** `PUT _mapping` thêm field, rồi `_update_by_query` nếu cần điền dữ liệu cũ. Chỉ **đổi** field có sẵn mới phải reindex.
+- **Quá nhiều shard nhỏ**: mỗi truy vấn hỏi nhiều shard, tốn bộ nhớ cluster.
+- **Quá ít shard lớn**: khôi phục, di chuyển chậm.
+- Index nhỏ: 1 primary. Đọc nhiều thì thêm **replica**, không thêm primary.
 
-## 3. Chọn số shard thế nào?
+## 3. Dữ liệu tăng theo thời gian thì sao?
 
-| Vấn đề | Hậu quả |
-|---|---|
-| Quá nhiều shard nhỏ | Mỗi truy vấn hỏi nhiều shard, tốn heap cho metadata, cluster state phình |
-| Quá ít shard lớn | Recovery/relocation chậm, không tận dụng được nhiều node |
-
-Đổi sau khi tạo: `_split` (nhân lên), `_shrink` (giảm), hoặc reindex.
-
-## 4. Dữ liệu tăng theo thời gian thì sao?
-
-- **Log/event**: data stream + ILM **rollover** theo dung lượng (ví dụ 50 GB), xoá index cũ theo tuổi.
-- **Tải đọc tăng**: thêm **replica**, không thêm primary. Replica tăng throughput đọc và độ sẵn sàng, nhưng nhân chi phí ghi và dung lượng.
+Log và sự kiện dùng **rollover**: đầy khoảng 50 GB thì sang index mới, index cũ xoá theo tuổi.
 
 ## Câu hỏi nối tiếp
 
-- **Tăng tốc reindex lớn thế nào?** Trên index mới đặt `refresh_interval: -1`, `number_of_replicas: 0`, bật lại trước khi đổi alias.
-- **Đồng bộ trong lúc reindex?** Ghi kép, hoặc phát lại CDC từ offset lúc bắt đầu.
+- **Thêm field mới có phải reindex không?** Không, `PUT _mapping` thêm được; chỉ **đổi** field cũ mới phải reindex.
+- **Tăng tốc reindex lớn?** Trên index mới tắt refresh và replica, bật lại trước khi đổi alias.
 - **Bẫy:** "Thêm primary shard làm truy vấn nhanh hơn." Với index nhỏ thường ngược lại.

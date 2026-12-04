@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Primary** nhận mọi lệnh ghi và đẩy log (binlog/WAL) sang **replica** để phát lại và phục vụ đọc. **Replication lag** là khoảng trễ đó; trong lúc lag, đọc replica **thấy dữ liệu cũ**.
+**Primary** nhận mọi lệnh ghi và gửi log thay đổi sang **replica** để phát lại và phục vụ đọc. **Replication lag** là độ trễ đó; trong lúc trễ, đọc replica **thấy dữ liệu cũ**.
 
 ```mermaid
 sequenceDiagram
@@ -35,37 +35,31 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. Primary ghi, replica phát lại log để **scale đọc**, sẵn sàng **failover**, chạy báo cáo/backup.
-2. **Async** có thể mất ghi khi failover; **semi-sync** không mất giao dịch đã báo thành công (trừ khi timeout lùi về async) nhưng thêm một RTT, và **không xoá lag đọc**.
-3. **Batch lớn** là thủ phạm hay gặp: chia nhỏ, dừng khi lag cao.
+1. Replica giúp đọc, không giúp ghi.
+2. Lag làm đọc thấy bản cũ.
+3. Batch lớn hay gây lag.
 
 ## 1. Lag gây bug gì?
 
-- User đổi ảnh đại diện (ghi primary), trang hồ sơ ngay sau đọc replica nên **vẫn hiện ảnh cũ**; user tưởng lỗi và bấm lại.
+Giống bảng tin chi nhánh chép từ trụ sở: trụ sở vừa sửa, chi nhánh chưa chép kịp thì vẫn hiện bản cũ.
+- User đổi tên, trang hồ sơ đọc replica **vẫn hiện tên cũ**.
 - Tạo đơn xong chuyển sang trang chi tiết thì **báo 404**.
 
 ## 2. Bất đồng bộ và bán đồng bộ khác gì?
 
 | Kiểu | Commit trả về khi | Được | Mất |
 |---|---|---|---|
-| Bất đồng bộ (mặc định MySQL, PostgreSQL streaming) | Primary ghi xong | Nhanh | Failover có thể mất vài giao dịch cuối |
-| Bán đồng bộ (MySQL semi-sync) | Ít nhất một replica xác nhận đã **nhận** log | Không mất giao dịch đã báo thành công | Thêm một RTT mỗi commit |
+| bất đồng bộ (mặc định) | primary ghi xong | nhanh | failover có thể mất vài giao dịch cuối |
+| bán đồng bộ (semi-sync) | ít nhất một replica **nhận** log | không mất giao dịch đã báo thành công | chậm thêm một vòng mạng |
 
-- Quá `rpl_semi_sync_source_timeout` thì MySQL **tự lùi về bất đồng bộ**.
-- PostgreSQL tương đương: `synchronous_standby_names` + `synchronous_commit`.
-- Bán đồng bộ **không làm hết lag đọc**: chỉ chờ nhận, không chờ phát lại.
+Bán đồng bộ chỉ chờ replica **nhận**, không chờ **phát lại**, nên vẫn có lag đọc.
 
 ## 3. Lag tăng do đâu?
 
-- **Transaction lớn** (xoá hàng triệu dòng, `ALTER TABLE`): replica phát lại cả khối.
-- **Applier đơn luồng**, replica yếu hơn primary.
-- **Query dài trên standby** chặn replay.
-
-Lag vọt từ 200 ms lên 10 phút lúc 2 giờ sáng gần như chắc là **batch job**: đối chiếu cron, xem `SHOW REPLICA STATUS` hoặc `pg_stat_replication.replay_lag`, rồi chia job thành batch vài nghìn dòng, tự dừng khi lag vượt ngưỡng.
+Thủ phạm hay gặp là **transaction lớn** (xoá hàng triệu dòng, `ALTER TABLE`): replica phát lại cả khối. Lag vọt lên 10 phút lúc 2 giờ sáng gần như chắc là batch job: chia lô vài nghìn dòng, tự dừng khi lag cao.
 
 ## Câu hỏi nối tiếp
 
-- **Đảm bảo user thấy cái mình vừa ghi thế nào?** Read-your-writes: trả luôn dữ liệu vừa ghi, ghim primary, hoặc theo LSN/GTID.
-- **Theo dõi lag ra sao?** Như một SLO (p99) có alert; định tuyến đọc phải loại replica lag quá ngưỡng.
-- **Trang nào nên luôn đọc primary?** Luồng tiền và trạng thái quyết định ngay (thanh toán, giỏ hàng, số dư); trang tin, danh sách, báo cáo thì đọc replica được.
+- **Đảm bảo user thấy cái mình vừa ghi?** Trả luôn dữ liệu vừa ghi, hoặc đọc primary vài giây sau khi ghi.
+- **Trang nào nên luôn đọc primary?** Thanh toán, giỏ hàng, số dư; trang tin, danh sách thì đọc replica được.
 - **Bẫy:** "Thêm replica giúp scale ghi." Mỗi replica phát lại mọi lệnh ghi, nên tải ghi không giảm.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tồn kho lưu theo **loại phòng × từng đêm**, trừ bằng **update có điều kiện**; booking **lưu giá lúc đặt** (snapshot); tiền dùng **`NUMERIC`** hoặc số nguyên; coupon N–M qua **bảng nối**.
+Tồn kho lưu theo **loại phòng × từng đêm**, trừ bằng **update có điều kiện**. Booking **lưu giá lúc đặt** (snapshot). Tiền dùng **`NUMERIC`**; coupon N–M qua **bảng nối**.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Inventory theo loại phòng × đêm**, trừ bằng update có điều kiện `booked_rooms < total_rooms` kèm `CHECK`.
-2. Booking **snapshot giá** lúc đặt, không join sang giá hiện tại.
-3. Tiền: **`NUMERIC`/`BigDecimal`** hoặc số nguyên kèm currency; N–M qua **bảng nối** lưu số tiền giảm thực tế.
+1. Tồn kho tính theo từng đêm.
+2. Booking giữ giá lúc đặt.
+3. Tiền không dùng `double`.
 
 ## 1. Tồn kho phòng lưu thế nào?
 
+Giống bảng xếp lịch phòng họp: mỗi ô là một phòng trong một ngày, kiểm từng ô chứ không chỉ "còn bao nhiêu phòng".
+
 ```sql
 CREATE TABLE room_inventory (
-  room_type_id bigint, stay_date date,
-  total_rooms int, booked_rooms int, price numeric(12,2),
-  PRIMARY KEY (room_type_id, stay_date),
-  CHECK (booked_rooms <= total_rooms));
+  room_type_id bigint, stay_date date, total_rooms int, booked_rooms int,
+  PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-- Một cột `available_rooms` duy nhất không trả lời được "**còn phòng từ A đến B không**".
-- Đổi lại cần **job sinh trước** inventory vài tháng tới.
-- Đặt phòng tăng `booked_rooms` từng đêm bằng update có điều kiện `booked_rooms < total_rooms`; chống đặt trùng xem ở câu [lịch trống và chống đặt trùng](/interview/data-modeling/homestay-booking-prevent-double-booking/) và câu [không bán một ghế cho hai người](/interview/transactions/concurrent-seat-booking-no-double-sell/).
+Đặt phòng tăng `booked_rooms` từng đêm bằng `UPDATE ... WHERE booked_rooms < total_rooms`. Chống đặt trùng xem [lịch trống và chống đặt trùng](/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
 ## 2. Vì sao booking lưu giá riêng?
 
-- Booking là **giao dịch đã chốt**: khách trả đúng số tiền lúc đặt.
-- Hoá đơn, hoàn tiền, đối soát dựa vào số đó, không vào bảng giá hôm nay.
-- Bảng: `booking(id, …, total_amount, currency)` và `booking_night(booking_id, stay_date, price)`.
+- Giá lúc đặt là **sự thật lịch sử**: khách trả đúng số đó.
+- Join sang bảng giá hiện tại thì hoá đơn cũ đổi mỗi lần khách sạn chỉnh giá.
+- Bảng: `booking(…, total_amount, currency)` và `booking_night(booking_id, stay_date, price)`.
 
-## 3. Tiền lưu kiểu gì?
+## 3. Tiền và coupon lưu thế nào?
 
-```java
-0.1 + 0.2 == 0.3;  // false với double
-```
-
-- Java: **`BigDecimal`** với `RoundingMode` rõ ràng.
-- DB: `numeric(12,2)` hoặc `bigint` đơn vị nhỏ nhất.
-- Luôn lưu kèm **`currency`**.
-
-## 4. Coupon N–M biểu diễn ra sao?
-
-- `booking_coupon(booking_id, coupon_id, discount_amount, PRIMARY KEY (booking_id, coupon_id))`.
-- Lưu **số tiền giảm thực tế** đã áp.
-- Giới hạn lượt dùng bằng update có điều kiện `used < max_uses`.
+- `0.1 + 0.2 == 0.3` sai với `double`. Java dùng **`BigDecimal`**, DB dùng `numeric(12,2)` hoặc `bigint` đơn vị nhỏ nhất, luôn kèm `currency`.
+- Coupon: `booking_coupon(booking_id, coupon_id, discount_amount)`, lưu **số tiền giảm thực tế**.
+- Giới hạn lượt dùng bằng `UPDATE ... WHERE used < max_uses`.
 
 ## Câu hỏi nối tiếp
 
 - **Giữ phòng trong lúc thanh toán?** Trạng thái `HELD` có `expires_at`, job nhả phòng khi hết hạn.
-- **Bẫy:** "Chuẩn hoá tối đa là luôn đúng." Snapshot giá là phi chuẩn hoá có chủ đích để giữ sự thật lịch sử.
-
-::::deep[Kích thước bảng và dữ liệu tham chiếu vs giao dịch]
-10.000 khách sạn × vài loại phòng × 365 đêm ≈ chục triệu dòng mỗi năm, ổn với khoá chính ghép `(room_type_id, stay_date)`. Phân biệt hai loại dữ liệu: **tham chiếu** (bảng giá, có thể đổi bất cứ lúc nào) và **giao dịch** (snapshot bất biến của những gì đã thoả thuận). Join booking sang bảng giá hiện tại sẽ làm hoá đơn cũ đổi số khi giá đổi.
-::::
+- **Phải sinh inventory trước à?** Có, job sinh sẵn vài tháng tới; đổi lại hỏi "còn phòng từ A đến B" rất nhanh.
+- **Bẫy:** "Chuẩn hoá tối đa luôn đúng." Snapshot giá là phi chuẩn hoá có chủ đích để giữ sự thật lịch sử.

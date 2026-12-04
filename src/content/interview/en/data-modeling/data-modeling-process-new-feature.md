@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Start from the queries, not the tables**: list the main reads/writes with their **frequency** and **latency target**, then build tables, **normalize to 3NF** and check indexes.
+**Start from queries, not tables**: list the main reads and writes with their **frequency** and **target latency**, then build tables, **normalize to 3NF** and check indexes.
 
 ```mermaid
 flowchart TD
@@ -33,49 +33,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Queries first, tables second**: each query with its frequency and latency target.
-2. **3NF as the baseline**; natural keys only when short and stable, otherwise **surrogate + unique**.
-3. Every hot query needs an index; **denormalization** needs measurements and a sync mechanism.
+1. Queries first, tables second.
+2. 3NF as the base.
+3. Denormalize only with measurements.
 
 ## 1. What are the steps in order?
 
-1. **List access patterns**: reads, writes, frequency, latency target.
-2. **Group fields into entities**, classify tables.
-3. **Normalize to 3NF**.
-4. **Pick keys** for each table.
-5. **Check each hot query** against indexes; where it fails, consider denormalizing.
+Like designing a kitchen: first ask what dishes the family cooks and for how many, then choose cupboards and stoves.
+1. List reads, writes, frequency, target latency.
+2. Group fields into tables: entities (with a lifecycle), N–N join tables, rarely-changing lookups.
+3. Normalize to 3NF.
+4. Choose a key for each table.
+5. Check every hot query against indexes.
 
-## 2. How do you classify tables?
+## 2. Natural key or generated key?
 
-| Type | Traits | Example |
-|---|---|---|
-| Entity | Identity, lifecycle, `status` changes over time | Orders, posts |
-| Relation | Many-to-many link, composite PK | `(user_id, course_id)` |
-| Config/catalog | Rarely changes, no real lifecycle | Countries, currencies |
+- **IATA airport code**: short, stable, meaningful: a good primary key.
+- **A flight**: the number repeats daily, times change with delays: use a generated `id` + `UNIQUE (flight_no, departure_date)`.
 
-Entities get surrogate keys and full audit columns; catalogs suit natural keys and app-side caching.
+A value that **can change** shouldn't be a primary key referenced by millions of rows.
 
-## 3. Natural or surrogate key?
+## 3. When do you denormalize?
 
-Decide by **the nature of the data**:
-
-- **IATA airport codes**: short, stable, meaningful to external systems: a good PK, no JOIN just to show the code.
-- **Flights**: the flight number repeats daily, times change with delays: use `id` + `UNIQUE (flight_no, departure_date)`.
-
-A value that **can change** shouldn't be a PK referenced by millions of rows.
-
-## 4. When do you denormalize?
-
-The sign: a hot query **filters on one table and sorts on another**, so no composite index serves it fully. Example, a feed by author's country: add `post.author_country` + an index on `(author_country, created_at)`, dropping from over 100,000 buffers to a few dozen.
+When a hot query **filters on one table and sorts on another** and no index serves it fully. Example: a feed by author country: add `post.author_country` + index `(author_country, created_at)`.
 
 Conditions:
-
-- The source data **rarely changes**.
-- **One** sync mechanism (same transaction, trigger or event).
-- A **reconciliation job**.
+- the source data rarely changes;
+- **one** sync mechanism only;
+- a reconciliation job.
 
 ## Follow-up questions
 
-- **Checklist before signing off?** Indexes for hot queries; data volume after 1–3 years; which columns are nullable and why; `UNIQUE`/`CHECK` for business rules; how to migrate when it changes.
-- **When do you add a redundant column?** Answer with an example with before/after numbers (buffers, latency).
-- **Trap:** Maximum normalization is always right, or denormalizing "for speed" with no mechanism to keep it in sync.
+- **Checklist before signing off?** Indexes for hot queries, data volume in 1–3 years, `UNIQUE`/`CHECK` for business rules.
+- **How do you prove denormalization is worth it?** Latency and pages read, before and after.
+- **Trap:** denormalizing "for speed" without a way to keep copies in sync.

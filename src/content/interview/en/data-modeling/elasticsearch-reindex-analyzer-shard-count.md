@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**You can't change an analyzer or field type in place**: create a new index, reindex, then **swap the alias atomically**. **The primary shard count is fixed** at creation: about **10–50 GB** per shard.
+**You can't change an analyzer or field type in place**: create a new index, reindex, then **swap the alias in one step**. **The primary shard count is fixed** at creation; aim for about **10–50 GB** per shard.
 
 ```mermaid
 flowchart TD
@@ -32,17 +32,17 @@ flowchart TD
 
 **3 points to say:**
 
-1. Changing mapping: **new index, reindex, atomic alias swap**; the app always uses an **alias** from day one.
-2. **Primary shards are fixed** at index creation: about **10–50 GB** per shard, under roughly 200 million documents; small indexes use 1 primary.
-3. Time-based data: **rollover**; read-heavy: add **replicas**.
+1. The app always uses an alias.
+2. New index, reindex, swap alias.
+3. 10–50 GB per shard.
 
-## 1. How do you change a mapping with no downtime?
+## 1. How do you change mapping with no downtime?
 
-1. Create `products_v2` with the new mapping; alias `products` still points to `products_v1`.
-2. **Reindex**: `_reindex` from v1 (fast) or reload from the DB (cleaner if v1 lacks fields).
-3. Meanwhile **write to both indexes**, or replay changes since the start (CDC from a recorded offset).
-4. **Check counts and search quality** with a sample query set.
-5. **Switch the alias atomically**:
+Like moving a shop to new premises: move the stock first, then change the signpost, and customers never see a closed door.
+1. Create `products_v2` with the new mapping; alias `products` still points to v1.
+2. `_reindex` from v1, or reload from the DB; meanwhile write to both.
+3. Check counts and search quality with a set of sample queries.
+4. Swap the alias in one call:
 
 ```json
 POST _aliases
@@ -51,28 +51,20 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-6. Keep v1 for a while for rollback, then delete it.
+Keep v1 for a while so you can roll back.
 
-## 2. Does adding a field need a reindex?
+## 2. How do you choose the shard count?
 
-**No.** `PUT _mapping` to add the field, then `_update_by_query` if old documents need filling. Only **changing** an existing field needs a reindex.
+- **Too many small shards**: each query asks many shards and wastes cluster memory.
+- **Too few large shards**: slow recovery and relocation.
+- A small index: 1 primary. For heavy reads add **replicas**, not primaries.
 
-## 3. How do you choose the shard count?
+## 3. What about data that grows over time?
 
-| Problem | Consequence |
-|---|---|
-| Too many small shards | Each query fans out widely, heap spent on metadata, cluster state bloats |
-| Too few large shards | Slow recovery/relocation, can't use many nodes |
-
-To change it later: `_split` (multiply), `_shrink` (reduce), or reindex.
-
-## 4. What about data growing over time?
-
-- **Logs/events**: data streams + ILM **rollover** by size (e.g. 50 GB), delete old indexes by age.
-- **Growing read load**: add **replicas**, not primaries. Replicas raise read throughput and availability but multiply write cost and storage.
+Logs and events use **rollover**: at about 50 GB switch to a new index, and delete old ones by age.
 
 ## Follow-up questions
 
-- **How do you speed up a big reindex?** On the new index set `refresh_interval: -1`, `number_of_replicas: 0`, and restore them before switching the alias.
-- **How do you stay in sync during the reindex?** Dual writes, or replay CDC from the starting offset.
-- **Trap:** "More primary shards make queries faster." For small indexes it's usually the opposite.
+- **Does adding a field need a reindex?** No, `PUT _mapping` adds it; only **changing** an existing field needs a reindex.
+- **Speeding up a big reindex?** Turn off refresh and replicas on the new index, re-enable before the swap.
+- **Trap:** "More primary shards make queries faster." For small indexes it's often the opposite.

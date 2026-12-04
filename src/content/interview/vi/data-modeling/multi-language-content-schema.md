@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai cách: **cột JSON** chứa bản dịch (`{"vi": "...", "en": "..."}`) gọn, không JOIN; hoặc **bảng dịch riêng** có đủ **ràng buộc, index, tìm theo ngôn ngữ**. Cách nào cũng cần **fallback** khi thiếu bản dịch.
+Hai cách: **cột JSON** chứa bản dịch, gọn, không JOIN; hoặc **bảng dịch riêng**, đủ ràng buộc và index theo ngôn ngữ. Cách nào cũng cần **dự phòng** khi thiếu bản dịch.
 
 ```mermaid
 flowchart TD
@@ -31,55 +31,45 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **JSON**: gọn, không JOIN, thêm ngôn ngữ không đổi schema; nhưng **khó ràng buộc và tìm theo locale**.
-2. **Bảng dịch**: PK **`(entity_id, locale)`**, đủ ràng buộc và index theo từng ngôn ngữ.
-3. Luôn có **fallback** khi thiếu bản dịch; **chỉ dịch trường hiển thị**.
+1. Lọc theo ngôn ngữ: bảng dịch.
+2. Thiếu bản dịch thì lấy ngôn ngữ mặc định.
+3. Chỉ dịch trường hiển thị.
 
 ## 1. Bảng dịch viết thế nào?
 
+Giống thực đơn song ngữ: món ăn và giá chỉ có một, chỉ tên món là có nhiều bản.
+
 ```sql
 CREATE TABLE product_translation (
-  product_id  BIGINT      NOT NULL REFERENCES product(id),
-  locale      VARCHAR(10) NOT NULL,          -- 'vi', 'en', 'en-US'
-  name        TEXT        NOT NULL,
-  description TEXT,
-  PRIMARY KEY (product_id, locale)
-);
+  product_id BIGINT NOT NULL REFERENCES product(id),
+  locale     VARCHAR(10) NOT NULL,      -- 'vi', 'en'
+  name       TEXT NOT NULL,
+  PRIMARY KEY (product_id, locale));
 
-SELECT p.id, COALESCE(t.name, d.name) AS name      -- thiếu 'en' thì lấy 'vi'
+SELECT p.id, COALESCE(t.name, d.name) AS name    -- thiếu 'en' thì lấy 'vi'
 FROM product p
 LEFT JOIN product_translation t ON t.product_id = p.id AND t.locale = 'en'
 JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 ```
 
-## 2. Cột JSON viết thế nào?
-
-```sql
-SELECT COALESCE(name->>'en', name->>'vi') FROM product;
-ALTER TABLE product ADD CHECK (name ? 'vi');   -- bắt buộc có bản 'vi'
-```
-
-## 3. Chọn cách nào?
+## 2. Chọn JSON hay bảng dịch?
 
 | Tiêu chí | Cột JSON | Bảng dịch |
 |---|---|---|
-| JOIN | Không | Có (hai lần nếu fallback) |
-| Thêm ngôn ngữ | Không đổi schema | Không đổi schema |
-| Ràng buộc từng bản dịch | Khó | `NOT NULL`, độ dài, FK |
-| Index/full-text theo locale | Khó | Dễ |
-| Tìm sản phẩm thiếu bản dịch | Khó | Một truy vấn |
+| JOIN | không | có |
+| Ràng buộc từng bản dịch | khó | `NOT NULL`, FK |
+| Index, tìm theo ngôn ngữ | khó | dễ |
 
-**Chọn theo truy vấn**: cần lọc/tìm theo ngôn ngữ thì bảng dịch; chỉ hiển thị thì JSON.
+Chỉ hiển thị thì JSON đủ; cần tìm theo tên ở từng ngôn ngữ thì bảng dịch.
 
-## 4. Còn lưu ý gì?
+## 3. Còn lưu ý gì?
 
-- **Chỉ dịch trường hiển thị**; mã, giá, trạng thái giữ ở bảng gốc.
-- **Danh mục ít đổi** (quốc gia, tiền tệ): để bản dịch ở file i18n của ứng dụng.
-- **Tìm kiếm đa ngôn ngữ**: Elasticsearch với một field/analyzer cho mỗi ngôn ngữ.
-- **Cache theo `(entity, locale)`** vì nội dung dịch ít đổi.
+- **Chỉ dịch trường hiển thị**: mã, giá, tồn kho giữ ở bảng gốc.
+- Danh mục ít đổi (quốc gia, tiền tệ): để ở file i18n của ứng dụng.
+- Tìm kiếm đa ngôn ngữ: Elasticsearch, mỗi ngôn ngữ một field và bộ phân tích riêng.
 
 ## Câu hỏi nối tiếp
 
-- **Fallback `en-US` → `en` → mặc định làm ở đâu?** Ở ứng dụng hoặc bằng `COALESCE`; nên có một hàm dùng chung.
-- **Danh mục nhỏ có cần bảng dịch?** Thường không, file i18n là đủ.
+- **Dự phòng `en-US` → `en` → mặc định làm ở đâu?** Một hàm dùng chung ở ứng dụng, hoặc `COALESCE`.
+- **Thêm ngôn ngữ có phải đổi schema?** Không, với cả hai cách.
 - **Bẫy:** Thêm cột `name_vi`, `name_en`...: mỗi ngôn ngữ mới là một migration và bảng phình theo số ngôn ngữ.

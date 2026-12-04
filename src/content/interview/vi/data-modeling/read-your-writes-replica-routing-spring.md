@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **`AbstractRoutingDataSource`** chọn primary/replica theo transaction `readOnly`, bọc trong **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: trả luôn dữ liệu vừa ghi, **ghim primary** vài giây sau khi ghi, hoặc mang **LSN/GTID** theo request.
+Dùng **`AbstractRoutingDataSource`** chọn primary/replica theo transaction `readOnly`, bọc trong **`LazyConnectionDataSourceProxy`**. **Đọc thấy cái mình vừa ghi** (read-your-writes): trả luôn dữ liệu vừa ghi, hoặc **ghim primary** vài giây.
 
 ```mermaid
 flowchart TD
@@ -32,11 +32,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **`AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`**; thiếu proxy thì connection bị lấy trước khi biết readOnly, mọi thứ đi primary; replica dùng **user chỉ đọc**.
-2. Read-your-writes: **trả dữ liệu vừa ghi**, **ghim primary**, hoặc **LSN/GTID**; monotonic reads: một user một replica.
-3. Luồng cần độ tươi (**thanh toán, tồn kho**) đọc primary.
+1. Thiếu lazy proxy thì mọi thứ đi primary.
+2. Vừa ghi thì đọc primary.
+3. Thanh toán, tồn kho đọc primary.
 
 ## 1. Định tuyến viết thế nào?
+
+Giống quầy giao dịch: việc gửi tiền đi quầy chính, việc tra cứu đi quầy phụ; nhân viên phải biết bạn làm việc gì trước khi chỉ quầy.
 
 ```java
 class RoutingDs extends AbstractRoutingDataSource {
@@ -52,25 +54,21 @@ class RoutingDs extends AbstractRoutingDataSource {
 
 ## 2. Hay sai ở đâu?
 
-- **Thiếu `LazyConnectionDataSourceProxy`**: transaction manager lấy connection **trước** khi cờ read-only được đặt, nên mọi thứ đi primary.
-- **Quên `@Transactional`**: định tuyến không chạy.
-- **Đánh `readOnly` cho chỗ đọc để quyết định ghi** (kiểm số dư rồi trừ): đọc dữ liệu cũ.
-- **User DB của replica có quyền ghi**: định tuyến sai mà không ai biết. Dùng user chỉ đọc.
+- **Thiếu `LazyConnectionDataSourceProxy`**: transaction lấy connection **trước** khi cờ `readOnly` được đặt, nên mọi truy vấn đi primary.
+- Quên `@Transactional`: định tuyến không chạy.
+- Đọc để quyết định ghi (kiểm số dư rồi trừ) mà đánh `readOnly`: đọc dữ liệu cũ.
+- User DB của replica có quyền ghi: định tuyến sai mà không ai biết. Dùng user chỉ đọc.
 
 ## 3. Các mức read-your-writes?
 
 | Cách | Ưu | Nhược |
 |---|---|---|
-| Trả dữ liệu vừa ghi trong response | Đơn giản nhất | Chỉ giúp màn hình kế tiếp |
-| Ghim primary N giây sau khi ghi (cookie/session) | Dễ làm | N phải > lag p99; sai khi lag bất thường |
-| Mang LSN/GTID, chọn replica đã tới vị trí đó | Chính xác | Phải theo dõi vị trí từng replica |
-
-## 4. "Thời gian chạy lùi" là gì?
-
-Lần đọc sau thấy dữ liệu **cũ hơn** lần trước, do đọc từ hai replica lag khác nhau. Chống bằng **monotonic reads**: gắn mỗi user vào một replica cố định.
+| trả dữ liệu vừa ghi trong response | đơn giản nhất | chỉ giúp màn hình kế tiếp |
+| ghim primary N giây sau khi ghi | dễ làm | N phải lớn hơn lag thường gặp |
+| mang vị trí log (LSN/GTID), chọn replica đã tới | chính xác | phải theo dõi từng replica |
 
 ## Câu hỏi nối tiếp
 
-- **Spring Boot có sẵn tách đọc ghi không?** Không (cả 3 lẫn 4); nhiều đội dùng proxy (ProxySQL, pgpool, RDS Proxy reader endpoint) thay vì định tuyến trong code.
-- **Replica lag quá ngưỡng thì sao?** Tự động loại khỏi pool đọc.
+- **Đọc thấy dữ liệu "lùi về quá khứ" là sao?** Hai lần đọc rơi vào hai replica lag khác nhau; gắn mỗi user vào một replica cố định.
+- **Replica lag quá ngưỡng thì sao?** Tự động loại khỏi nhóm đọc.
 - **Bẫy:** "`readOnly = true` tự động đi replica." Chỉ khi bạn tự dựng routing datasource.
