@@ -20,85 +20,49 @@ quiz:
 
 ## Short answer
 
-A **monolith** deploys as one unit, calls are method calls, one shared transaction; **microservices** split into **independently deployed** services, each **owning its data**, calling each other over the network. Split when **many teams need independent deploys** or parts **need to scale differently**, not because it's "more modern".
+A **monolith** deploys as one unit, with method calls inside. **Microservices** deploy independently, each owns its data, and they call each other over the network. Split when **many teams need independent deploys** or parts **need different scaling**.
 
 ```mermaid
 flowchart TD
   S["New project"] --> M["Modular monolith"]
-  M --> Q["Measurable reason to split?"]
+  M --> Q["A measurable reason?"]
   Q -->|"teams wait on deploys"| T["Split along team lines"]
-  Q -->|"one part's load differs"| X["Split it, scale separately"]
+  Q -->|"one part has very different load"| X["Split it, scale it alone"]
   Q -->|"not measured yet"| O["Measure, optimize first"]
 ```
 
 **3 points to say:**
 
-1. Microservices trade **complexity in code** for **distributed complexity**: slow and failing networks, lagging data, debugging across services.
-2. The reason to split is **organizational** first (Conway's law, many teams), then **different scaling**; start with a **modular monolith**.
-3. Avoid a **distributed monolith**: having to **deploy several services together** is the clearest sign.
+1. Trade code complexity for distributed complexity.
+2. Start with a modular monolith.
+3. Avoid the distributed monolith.
 
-## 1. How do they differ?
+## 1. How do the two differ?
 
-| Criterion | Monolith | Microservices |
+A monolith is one house: rooms are a few steps apart. Microservices are a row of houses: more independence, but visiting means going out on the street.
+
+| | Monolith | Microservices |
 |---|---|---|
-| Deploy | One artifact | One pipeline per service |
-| Calls | Method calls, nanoseconds | HTTP/gRPC/messages, milliseconds, can fail |
-| Transactions | ACID in one DB | Sagas, outbox, eventual consistency |
-| Scaling | Scale the whole thing | Scale the hot parts alone |
-| Failures | One memory leak takes down the whole app | A failure stays inside one service (given timeouts, breakers) |
-| Technology | One stack | Each service can pick its own stack |
-| Operations | Simple | Discovery, tracing, CI/CD, on-call per service |
+| Deploy | one artifact | one pipeline per service |
+| Calls | method call, nanoseconds | HTTP, messages: milliseconds, can fail |
+| Transactions | ACID in one DB | sagas, outbox, lagging data |
+| Operations | simple | tracing, discovery, on-call per service |
 
-## 2. What do you trade for what?
+## 2. How should a new project start?
 
-- You swap **complexity in code** for **distributed complexity**: slow and failing networks, lagging data, debugging across services.
-- The real benefits: **team autonomy** (change and deploy without waiting) and **isolation of failures/scaling**.
-- Give the **organisational** reason (Conway's law, number of teams) before the technical one.
+- A **modular monolith**: clear modules that don't touch each other's tables.
+- Split a module into a service when there is a **measurable reason**: teams waiting on each other's deploys, or one part with very different load.
 
-## 3. How should a new project start?
+## 3. What is a distributed monolith?
 
-- A **modular monolith**: clear module boundaries (separate packages, no access to each other's tables).
-- Split a module into a service when there's **a measurable reason**.
+Many services that are still **tightly bound**, the worst of both. Signs:
 
-## 4. What is a distributed monolith?
-
-Many services that are still **tightly coupled**, the worst of both. Signs:
-
-- A feature requires **deploying several services together, in order**.
-- Services **read each other's tables**; long synchronous call chains.
-- **A shared library containing entities**.
-
-Fix: **merge** services that always change together, move communication to **events**, give each service its own data, add **contract tests**.
-
-## 5. Which situation calls for which?
-
-| Situation | Choose |
-|---|---|
-| Startup, small team, still testing the idea | Modular monolith |
-| Many teams editing one codebase, waiting on each other to deploy | Split along team boundaries |
-| One part has very different load (on sale days only order and payment are hot) | Split that part, scale it alone |
-| The monolith is slow but the bottleneck isn't measured | Measure and optimize first, don't split yet |
+- One feature needs several services deployed together, in order.
+- Services read each other's tables, or are split by layer (a controller service, a DB service).
+- Shared libraries hold business entities.
 
 ## Follow-up questions
 
-- **How do you split a running monolith?** Strangler fig: intercept routes one by one at the gateway and move them to new services.
-- **Concrete operating costs?** Tracing, centralised logging, a service mesh or gateway, on-call per service.
-- **Trap:** "Microservices make the system faster." Every network hop adds latency and a failure point.
-
-::::deep[Quick maths on the cost of a network hop]
-An in-process method call takes nanoseconds; an HTTP call within a datacenter takes ~0.5–1 ms plus serialisation, and can time out. A request passing through 5 services sequentially adds several ms in the good case, and availability multiplies: five 99.9% services give ~99.5%. That's why good boundaries keep the main flow within as few services as possible.
-::::
-
-::::deep[What to have before splitting off the first service]
-If you only build the platform after splitting, the first incident will be very hard to untangle. At minimum, have:
-
-- **Per-service CI/CD** and environments created from code.
-- **A shared entry point**: an API gateway or Ingress handling TLS, authentication, rate limiting.
-- **Discovery and central configuration**: on Kubernetes, Service + ConfigMap/Secret; outside it, Eureka/Consul + a config server.
-- **Observability**: centralised logs with a `traceId`, metrics, distributed tracing.
-- **A message broker** (Kafka, RabbitMQ) if there are asynchronous flows, plus an outbox.
-
-A rough yardstick: for a team under about 10 people with a product still finding its shape, a modular monolith is almost always cheaper.
-
-**Polyglot** (a language per service) has a price too: every stack adds its own libraries, build, debugging and on-call knowledge. Most teams pick one main stack and make exceptions only with a clear reason (say, Python for ML).
-::::
+- **How do you split a running monolith?** Strangler fig: move routes one by one through the gateway to new services.
+- **Split services but share one DB to keep transactions?** Still a distributed monolith: change a column and the other side breaks.
+- **Trap:** "Microservices make the system faster." Every network hop adds latency and another place to fail.

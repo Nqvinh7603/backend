@@ -20,55 +20,50 @@ quiz:
 
 ## Short answer
 
-**A timeout means "unknown"**: the other side may already have created the transaction. Only resend with an **idempotency key**; without one, **query the status** by your own reference, mark it **`UNKNOWN`** and let **reconciliation** settle it.
+**A timeout means "unknown"**: the other side may already have created the transaction. Resend only with an **idempotency key**; without one, **query the status** by your own reference, mark it **`UNKNOWN`** and leave it to **reconciliation**.
 
 ```mermaid
 flowchart TD
-  T["External call times out"] --> K["Have an idempotency key?"]
-  K -->|"yes"| R["Resend with same key"]
+  T["External call times out"] --> K["Idempotency key?"]
+  K -->|"yes"| R["Resend with the same key"]
   K -->|"no"| Q["Query status by reference"]
   Q -->|"still unclear"| U["UNKNOWN, await reconciliation"]
 ```
 
 **3 points to say:**
 
-1. **A timeout is "unknown"**, not a failure; resending without a key is how you **charge the customer twice**.
-2. When the work lives in **one DB**: claim the key, change the data and store the response **in the same transaction**.
-3. With an external call: **two phases IN_PROGRESS → COMPLETED**, no transaction held while waiting on HTTP; a stuck key frees when its **lease expires**, a different body is caught by the **fingerprint**.
+1. A timeout is not a failure.
+2. Don't hold a transaction while waiting on HTTP.
+3. No key: only query, never resend.
 
-## 1. When everything lives in one DB?
+## 1. Why not just resend?
 
-Claim the key, change the data and store the response **in one transaction**; concurrent duplicates wait on the unique index. This only works when there's **no external I/O**. The key table, 409/422 codes and TTL are in [Idempotency keys for a REST API](/en/interview/web-api/idempotency-key-rest-api/); idempotency in general is in [What is idempotency](/en/interview/microservices/idempotency-distributed-systems/).
+Like sending money by post and losing the receipt: if you don't know whether it arrived, sending again may pay twice. Ask the post office first.
 
-## 2. With an external call: two phases
+- **Connect timeout**: the request never left, so retrying is safer.
+- **Read timeout**: the request may have been processed; retry only with a key.
+
+## 2. How do you store the key around an external call?
+
+Use **two phases**, never holding a transaction open while waiting on HTTP:
 
 ```text
-1. INSERT idempotency_key(key, status=IN_PROGRESS, locked_until=now()+30s)  -- commit
-2. Call the external API, passing that same key (Idempotency-Key header)
-3. UPDATE status=COMPLETED, response=...                                     -- commit
+1. INSERT key(status=IN_PROGRESS, locked_until=now()+30s)   -- commit
+2. Call the external API with an Idempotency-Key header
+3. UPDATE status=COMPLETED, response=...                     -- commit
 ```
 
-Never hold a transaction open while waiting on HTTP. You must handle:
+- Duplicate while `IN_PROGRESS`: return `409`. Same key, different body: `422`.
+- Process dies between steps 2 and 3: the lease expires so the next try continues; safe because the other side also dedups by key.
 
-- A duplicate while the key is **IN_PROGRESS** → `409`; same key with a different body (compare a **fingerprint**) → `422`, as on any server.
-- A key **stuck** because the process died between steps 2 and 3 → the lease expires so a later attempt can continue; safe **only because** the external call is idempotent on the key too.
+## 3. How do you handle `UNKNOWN`?
 
-## 3. Which timeouts are safer to retry?
-
-- **Connect timeout**: the request never left → safer to retry.
-- **Read timeout**: it may have been processed → retry only with a key.
-
-## 4. A real bug
-
-- A user saw "room already booked" right after booking successfully.
-- The retry reran the whole flow and found the nights BOOKED **by its own first attempt**.
-- Fix: unique `(user_id, request_id)`, **claim before locking availability**, and the repeat returns the original booking.
+- The screen shows "processing" and doesn't let the customer pay again.
+- A periodic job queries the status and moves it to `SUCCESS` or `FAILED`.
+- Still unclear after N tries: send it to end-of-day reconciliation.
 
 ## Follow-up questions
 
-- **The partner doesn't support idempotency keys?** Pass your own reference as a unique id on their side if possible; otherwise only query status, never resend.
-- **Trap:** "A timeout is a failure, just resend." That's how you charge a customer twice.
-
-::::deep[A process for the UNKNOWN state]
-`UNKNOWN` must not be left for the user to click again. A periodic job **queries the status** on the other side by your reference, moves it to `SUCCESS`/`FAILED` once there's an answer, and after N inconclusive attempts hands it to **reconciliation** (comparing end-of-day transaction files). The user sees "processing" and gets notified when the result arrives.
-::::
+- **Partner has no key support?** Send your reference as their unique id if possible; otherwise only query status.
+- **What if everything is in one DB?** Claim the key, change data and store the response in **one transaction**.
+- **Trap:** "A timeout is a failure, just resend." That is how customers get charged twice.

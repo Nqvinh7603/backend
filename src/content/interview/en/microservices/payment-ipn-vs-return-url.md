@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**IPN** is a **signed server-to-server** callback and the **source of truth** for the payment result; the **return URL** is the browser coming back, its parameters **can be tampered with** and it may **never arrive**, so it is **for display only**. The amount is always **computed by the backend from the DB and signed into the URL**.
+The **IPN** is a **signed server-to-server** callback: it is the **source of truth**. The **return URL** goes through the browser, its parameters **can be edited** and it may **never arrive**, so it is **for display only**.
 
 ```mermaid
 sequenceDiagram
@@ -36,47 +36,32 @@ sequenceDiagram
 
 **3 points to say:**
 
-1. The signed **IPN** is the **source of truth**, and the gateway resends it until it gets a valid reply; the **return URL** is display only.
-2. The **backend computes the amount** from the DB and signs it with **HMAC** into the URL, so it can't be altered in transit.
-3. IPN handler: **store the raw callback**, check signature, order, amount, status, then a **conditional UPDATE**; a system error returns `99` so the gateway retries.
+1. Only the IPN may change order status.
+2. The backend computes and signs the amount.
+3. The IPN handler checks everything first.
 
-## 1. Why does the backend compute the amount?
+## 1. Why not trust the return URL?
 
-- The frontend is in the user's hands: editing a request to pay **1,000 VND for a 6-million ticket** takes seconds.
-- The backend computes it from the booking and signs it with **HMAC** (e.g. HMAC-SHA512 with the hash secret) into the URL; the gateway checks the signature, so the amount can't be altered in transit.
+Like a customer walking back to the till with a "paid" slip: the slip can be edited. The cashier must trust the bank's message sent straight to them (the IPN).
 
-## 2. What does HMAC protect, and what not?
+- Return URL parameters pass through the browser, so users can edit them.
+- Many people close the tab before coming back, so the return URL may never arrive.
+- The return page only asks the backend and shows "confirming".
 
-| Protects | Doesn't protect (needs more) |
-|---|---|
-| Integrity: without the secret you can't change the amount | Replays → state machine + unique constraint |
-| Origin: you can't forge an IPN | Confidentiality → HTTPS |
-| | Leaked secrets → a secret manager, key rotation |
+## 2. Why does the backend compute the amount?
+
+The frontend is in the user's hands: editing a request to pay **1,000 VND for a 6-million ticket** takes seconds. The backend computes from the DB and signs it with **HMAC** (a signature with a secret key) in the URL; the gateway checks it, so the amount can't be changed.
 
 ## 3. In what order does the IPN handler check? (VNPay-style codes)
 
-1. **Store the raw** callback in `gateway_callback`.
-2. Bad signature → `97`.
-3. Transaction not found → `01`.
-4. Amount mismatch (watch the units, **VNPay multiplies by 100**) → `04`.
-5. Already finalised → `02`.
-6. Change state with a **conditional UPDATE** → `00`. A failed payment is also recorded and answered with `00` so the gateway stops resending.
-7. System error → `99` so the gateway retries.
-
-Compare signatures in **constant time** (`MessageDigest.isEqual`).
-
-## 4. Why keep payments separate from bookings?
-
-- One booking has **several attempts**: card declined, URL expired, method changed.
-- Each attempt needs **its own reference** because the gateway rejects duplicates.
-- A **partial unique index** enforces "at most one open attempt".
+1. **Store the raw** callback.
+2. Bad signature → `97`. Transaction not found → `01`.
+3. Amount mismatch (VNPay multiplies by 100) → `04`. Already settled → `02`.
+4. **Conditional UPDATE** of the status → `00`.
+5. System error → `99` so the gateway resends.
 
 ## Follow-up questions
 
-- **What does the return page show before the IPN arrives?** Ask the backend and show "confirming"; never conclude from URL parameters.
-- **Should the handler do a lot?** No: just change state and respond fast; emails and ticket issuing go through an outbox.
-- **Trap:** "Mark the order paid when the browser hits the return URL." Users can edit the parameters, and many close the tab before returning.
-
-::::deep[Why a system error returns 99 but a business failure returns 00]
-The response code **controls the gateway's resending**, not the payment result. A failed payment (customer cancelled, card declined) is information fully received: record it and return `00` so the gateway stops. A system error (DB down) means you **haven't recorded it**: return `99` so the gateway resends later, and since the handler is idempotent, the resend does no harm.
-::::
+- **Should the handler do much?** No: just change status and reply fast; emails and tickets go via an outbox.
+- **How do you compare signatures?** In constant time (`MessageDigest.isEqual`) so response timing leaks nothing.
+- **Trap:** "Mark the order paid when the browser hits the return URL." Parameters can be edited, and many users never come back.

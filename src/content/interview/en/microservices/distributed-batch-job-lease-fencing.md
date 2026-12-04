@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **planner** splits the work into chunks and **many workers claim chunks with a lease** (`FOR UPDATE SKIP LOCKED`). When a worker's GC pause outlasts its lease, **fencing** stops it from writing results and **per-task idempotency** (a `UNIQUE` table) stops duplicate side effects.
+A **planner** splits the work into chunks, and **many workers claim chunks with a lease** (a time-limited right to hold them). If a worker pauses past its lease, **fencing** blocks it from writing results, and a **`UNIQUE` key** per task blocks duplicate sends.
 
 ```mermaid
 flowchart TD
@@ -32,43 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. A **planner** creates chunks, many **workers claim them with a lease** + `SKIP LOCKED`; work backwards from the **provider's quota** before optimizing code.
-2. A GC pause longer than the lease leaves the old worker running: **fencing** (`WHERE owner = ?` or an increasing token) blocks its writes.
-3. Fencing can't undo work already done: **per-task idempotency** via a `UNIQUE` table blocks duplicate sends.
+1. Work backwards from the provider's quota.
+2. Fencing stops the old worker writing results.
+3. A `UNIQUE` key stops duplicate effects.
 
 ## 1. Emailing 10 million users takes 2 days: where's the bottleneck?
 
-- 2 days / 10 million ≈ **17 ms/email** sequentially: the bottleneck is **waiting on the network**, so parallelising is right.
-- The real limit is **the provider's quota**: 1,000 emails/s ≈ almost 3 hours; faster needs a bigger plan or several providers.
-- Work backwards from the external rate limit **before** optimising code.
+Like handing out flyers: each person takes an area and writes their name on a board with an expiry time. If they're not done by then, someone else takes the area.
 
-## 2. How do workers claim chunks?
+- 2 days / 10 million ≈ 17 ms per email: mostly **waiting on the network**, so parallelism is right.
+- The real limit is the **provider's quota**: at 1,000 emails/s it takes nearly 3 hours.
+
+## 2. How does a worker claim a chunk?
 
 ```sql
-UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min', attempts = attempts + 1
+UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min'
 WHERE id = (SELECT id FROM chunk WHERE status = 'PENDING'
               OR (status = 'RUNNING' AND lease_until < now())
             ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-RETURNING id, from_user_id, to_user_id;
+RETURNING id;
 ```
 
-- A chunk has **a status, attempt count, last error**.
-- After N failures → `FAILED` for a human to look at, no infinite retries.
+`SKIP LOCKED` lets each worker skip chunks someone else has locked, so nobody waits.
 
 ## 3. A 6-minute GC pause with a 5-minute lease?
 
-The old worker wakes up and keeps sending, the new worker sends too → **duplicates**.
+An expired lease **cannot stop** the old worker; it wakes up and carries on.
 
-- **Fencing**: `UPDATE chunk SET status='DONE' WHERE id = ? AND owner = ?` (or an increasing fencing token): the old worker can't record its result.
-- **Heartbeat**: renew the lease periodically and check you still hold it before each small batch.
-- Fencing **can't undo work already done**: each email has a `campaign_id + user_id` key in a `UNIQUE` table, so the second send is blocked there.
+- **Fencing**: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`; the old worker's write fails.
+- **Heartbeat**: renew the lease periodically.
+- Fencing cannot take back sent emails: a `UNIQUE (campaign_id, user_id)` table blocks the second send.
 
 ## Follow-up questions
 
-- **Why not Kafka?** You can: one message per chunk, the consumer group replaces the lease; you still need idempotency.
-- **Operating the campaign?** Progress metrics (chunks DONE/total), throughput, error rate; pause/resume.
-- **Trap:** "A Redis lock with a TTL guarantees only one worker runs." A pause longer than the TTL breaks that; you need a fencing token.
-
-::::deep[This is the limit of every TTL-based distributed lock]
-A TTL lock only says "nobody else can take the lock **during this window**". The process holding it can be stopped (GC, swapping, a paused VM) for longer than the TTL without knowing. The only safe approach is for **the system receiving the write** (DB, storage) to check: every lock grant carries an increasing number (fencing token), and the writer rejects tokens older than the largest it has seen.
-::::
+- **Why not Kafka?** You can: one message per chunk, consumer groups replace leases; you still need dedup.
+- **What if a chunk keeps failing?** After N tries mark it `FAILED` for a human, don't retry forever.
+- **Trap:** "A Redis lock with a TTL guarantees one worker." A pause longer than the TTL breaks that; you need fencing.

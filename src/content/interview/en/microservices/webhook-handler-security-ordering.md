@@ -20,55 +20,51 @@ quiz:
 
 ## Short answer
 
-A **webhook** is a third party calling your endpoint when something happens; it's fast but can be **lost, duplicated or out of order**, so webhooks are the **main path** and polling is the **safety net**. The handler **verifies the signature on the raw body**, **dedupes by event id**, stores then returns 2xx fast, and lets the **state machine only move forward**.
+A **webhook** is a third party calling your endpoint when something happens; it may be **lost, duplicated or out of order**. The handler **checks the signature**, **dedups by event id**, replies 2xx fast, and status **only moves forward**.
 
 ```mermaid
 flowchart TD
-  W["Webhook arrives"] --> S["Verify signature on raw body"]
-  S --> D["Dedupe by event id"]
+  W["Webhook arrives"] --> S["Check signature on raw body"]
+  S --> D["Dedup by event id"]
   D --> R["Store raw, return 2xx"]
-  R --> M["State machine moves forward only"]
+  R --> M["State machine only moves forward"]
   P["Polling, reconciliation"] -->|"safety net"| M
 ```
 
 **3 points to say:**
 
-1. Webhooks are **at-least-once** and can be **lost, duplicated, out of order**: webhooks are the **main path**, polling/reconciliation the **safety net**.
-2. Handler: **signature on the raw body** + timestamp against replay, **dedupe by event id** (unique constraint), store raw and **return 2xx fast**.
-3. Move state with a **conditional UPDATE**, forward only; an event that doesn't fit the current state means **ask the provider again**.
+1. Polling is the safety net.
+2. Signature on the raw body, dedup.
+3. Conditional UPDATE, forward only.
 
-## 1. Why must the handler be idempotent?
+## 1. Why must the handler dedup?
 
-- Senders deliver **at-least-once**: no valid response in time and they resend (a VNPay-style gateway resends **about 10 times in 5 minutes**).
-- Sometimes **two copies arrive at once**.
-- Without idempotency you credit money twice, decrement stock twice.
+Like a courier: if nobody signs, they come back and deliver again, and sometimes two couriers show up together.
+
+- If the sender doesn't get a valid reply in time, it **resends** (VNPay-style gateways resend about 10 times in 5 minutes).
+- Without dedup you credit money twice and deduct stock twice.
 
 ## 2. Endpoint protection checklist?
 
-- Verify the signature on **the raw body**, compare in **constant time**, and sign a **timestamp** to block replays. Nonces, the time window and secret rotation are in [Preventing webhook replay and rotating secrets](/en/interview/security/webhook-replay-protection-secret-rotation/).
-- **Dedupe by event id** with a unique constraint.
-- Source-IP filtering is only **an extra layer**.
-- **Store the raw payload, return 2xx fast**, process asynchronously.
-- Return **the exact codes from the docs**, because they decide whether the sender retries.
+- Check the signature on the **raw body** (before parsing), compare in constant time, include a **timestamp** to block replays of old copies.
+- **Dedup by event id** with a unique constraint.
+- **Store raw, return 2xx fast**, process in a worker.
+- Source-IP filtering is only an extra layer.
 
 ## 3. `refunded` arrives before `succeeded`?
 
-Don't apply in arrival order; move state with a conditional UPDATE:
+Don't apply in arrival order; change status with a conditional UPDATE:
 
 ```sql
 UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-- A stale event arriving later (`succeeded` when already `REFUNDED`) is **ignored**, not written over.
-- An event that doesn't fit the current state is **a signal**: call the provider's API for the latest state and apply it through the same update function.
+- `succeeded` arriving after `REFUNDED` is **ignored** and can't move status backwards.
+- An event that doesn't fit the current state means **ask the provider** again. Returning 500 won't make them resend in order.
 
 ## Follow-up questions
 
-- **Your webhook endpoint is down for an hour?** They retry a limited number of times; polling/reconciliation fills the gap.
-- **The handler is slow because of business logic?** Separate receiving (write to an inbox) from processing (a worker), so the handler never waits on business logic.
-- **Trap:** "Webhooks are ordered and arrive exactly once." Almost no provider promises that.
-
-::::deep[Why sign over the raw body]
-The signature is computed over **the exact bytes** the sender sent. If the framework parses the JSON into an object and you reserialise it to check, field order, whitespace, Unicode escaping or float formatting can differ by a byte, and the signature fails even though the data is fine. Read the raw body (e.g. `@RequestBody byte[]` or `String`), verify, then parse. Storing the raw payload also helps investigation and replay later.
-::::
+- **Endpoint down for an hour?** They retry a limited number of times; polling and reconciliation fill the gap.
+- **Handler slow due to business logic?** Split receiving (write to an inbox) from processing (worker); the handler never waits on business logic.
+- **Trap:** "Webhooks arrive in order and exactly once." Almost no provider promises that.

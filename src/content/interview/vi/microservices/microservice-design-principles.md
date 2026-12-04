@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi service lo **một năng lực nghiệp vụ**, **gắn kết cao** bên trong (high cohesion) và **phụ thuộc lỏng** ra ngoài (loose coupling). Từ đó ra các luật cụ thể: **dữ liệu riêng**, nói chuyện qua **API hoặc event**, **deploy độc lập**, **thiết kế sẵn cho lỗi**.
+Mỗi service lo **một năng lực nghiệp vụ**, **gắn kết chặt** bên trong, **phụ thuộc lỏng** ra ngoài: **dữ liệu riêng**, **deploy độc lập**.
 
 ```mermaid
 flowchart TD
@@ -33,48 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Một service = **một năng lực nghiệp vụ** (đặt hàng, thanh toán), không phải một bảng; chia quá nhỏ sinh **distributed monolith**.
-2. **Cohesion cao** bên trong, **coupling lỏng** ra ngoài: dữ liệu riêng, giao tiếp qua **API/event**, hợp đồng **có version**.
-3. **Deploy độc lập**, **thiết kế cho lỗi** (timeout, circuit breaker, consumer idempotent) và **quan sát được** ngay từ ngày đầu.
+1. Không chia theo bảng.
+2. Deploy cùng nhau là sai ranh giới.
+3. Thiết kế cho lỗi từ ngày đầu.
 
 ## 1. "Một việc" là việc cỡ nào?
 
-- Một **năng lực nghiệp vụ** (đặt hàng, thanh toán, vận chuyển), không phải một bảng hay một thao tác CRUD.
-- Quá nhỏ ("service tính thuế", "service gửi email cho đơn") sinh ra chuỗi gọi dài và distributed monolith.
+Giống quán ăn: bếp, thu ngân, giao hàng mỗi bên tự làm trọn phần mình.
 
-```java
-// Sai: OrderService làm việc của ba service khác
-void placeOrder(Order o) {
-    validateUser(o);      // việc của User
-    chargeCard(o);        // việc của Payment
-    sendEmail(o);         // việc của Notification
-    orders.save(o);
-}
-```
+- Một service là **một năng lực nghiệp vụ**, không phải một bảng hay một thao tác CRUD.
+- Chia mỗi bảng một service thì một tính năng phải sửa và deploy 5 service cùng lúc: đó là **distributed monolith**.
 
 ## 2. Cohesion và coupling khác nhau thế nào?
 
-| | High cohesion | Loose coupling |
+| | Cohesion cao | Coupling lỏng |
 |---|---|---|
-| Nói về | Bên trong một service | Quan hệ giữa các service |
-| Dấu hiệu tốt | Logic của đơn hàng (tạo, huỷ, tính tổng) nằm cùng chỗ | Đổi Payment không phải deploy lại Order |
-| Dấu hiệu xấu | Một tính năng phải sửa ba service | Đọc thẳng bảng của service khác |
+| Nói về | bên trong một service | quan hệ giữa các service |
+| Dấu hiệu tốt | logic đơn hàng nằm cùng chỗ | đổi Payment không phải deploy Order |
+| Dấu hiệu xấu | một tính năng sửa ba service | đọc thẳng bảng của service khác |
 
 ## 3. Những luật cụ thể nào đi theo?
 
-- **Database per service**: không ai khác đọc bảng của bạn; cần dữ liệu thì gọi API hoặc giữ bản sao từ event.
-- **Hợp đồng rõ và có version**: OpenAPI, `.proto`, schema event; thay đổi phải tương thích ngược.
-- **Deploy độc lập**: mỗi service một pipeline; cần deploy cùng nhau là có vấn đề.
+- **DB riêng**: cần dữ liệu thì gọi API hoặc giữ bản sao từ event.
+- **Hợp đồng có version**: OpenAPI, `.proto`, schema event; thay đổi phải tương thích ngược.
 - **Thiết kế cho lỗi**: timeout, retry có giới hạn, circuit breaker, consumer idempotent.
-- **Quan sát được**: log có `traceId`, metric, health check ngay từ ngày đầu.
-- **Đội sở hữu service**: một đội chịu trách nhiệm từ code tới vận hành.
 
 ## Câu hỏi nối tiếp
 
-- **Hai service luôn đổi cùng nhau thì sao?** Gộp lại; ranh giới đang đặt sai.
-- **Dùng chung thư viện được không?** Thư viện kỹ thuật (logging, client HTTP) thì được; thư viện chứa entity nghiệp vụ thì không.
-- **Bẫy:** "Service càng nhỏ càng đúng tinh thần microservices." Kích thước không phải mục tiêu; mục tiêu là đổi và deploy độc lập.
-
-::::deep[Smart endpoints, dumb pipes]
-Logic nghiệp vụ nằm trong service, còn kênh truyền (HTTP, Kafka) chỉ chuyển dữ liệu. Ngược lại là kiểu ESB cũ: broker hay gateway chứa luật định tuyến theo nghiệp vụ, biến đổi message, điều phối quy trình. Nó nhanh lúc đầu nhưng biến thành chỗ mọi đội phải xếp hàng sửa. Đặt orchestration nghiệp vụ trong gateway hay trong cấu hình broker là dấu hiệu đang đi lại con đường đó.
-::::
+- **Hai service luôn đổi cùng nhau thì sao?** Gộp lại; ranh giới đang sai.
+- **Dùng chung thư viện được không?** Thư viện kỹ thuật thì được; thư viện chứa entity nghiệp vụ thì không.
+- **Bẫy:** "Có circuit breaker là hết phụ thuộc chặt." Breaker chống lỗi lan, không sửa được ranh giới sai.

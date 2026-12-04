@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bọc nhà cung cấp sau **một interface của mình** (**anti-corruption layer**) để mã trạng thái, DTO, đơn vị tiền và cách ký của họ **không lan vào code nghiệp vụ**; đổi hay thêm nhà cung cấp chỉ cần thêm adapter. Test nghiệp vụ dùng **fake**, test adapter dùng **WireMock**, sandbox thật **không chặn CI**.
+Bọc nhà cung cấp sau **interface của mình** (anti-corruption layer) để mã, DTO của họ **không lan vào nghiệp vụ**. Mã lạ thì ánh xạ thành **`UNKNOWN`**, không bao giờ coi là thành công.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,39 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Anti-corruption layer**: interface của mình, **mỗi nhà cung cấp một adapter**; mã, DTO, đơn vị tiền của họ **không lan vào nghiệp vụ**.
-2. Mã lạ → **`UNKNOWN`** kèm cảnh báo, **không bao giờ** hiểu là thành công; **không lưu dữ liệu thẻ** để thoát phạm vi PCI DSS.
-3. Test: **fake** cho nghiệp vụ, **WireMock** cho adapter (cả timeout, 5xx), sandbox **không chặn CI**; chọn nhà cung cấp bằng tiêu chí + **ADR**.
+1. Mỗi nhà cung cấp một adapter.
+2. Mã lạ là `UNKNOWN`.
+3. Test bằng fake và WireMock.
 
 ## 1. Interface trông thế nào?
+
+Giống ổ cắm chuyển đổi khi đi nước ngoài: thiết bị của mình giữ nguyên phích, chỉ đổi đầu chuyển cho từng nước.
 
 ```java
 public interface PaymentGateway {
     CheckoutUrl createCheckout(PaymentAttempt attempt);
     GatewayStatus query(String reference);   // SUCCEEDED, FAILED, PENDING, UNKNOWN
-    CallbackResult verifyCallback(Map<String, String> raw);
 }
 class VnpayGateway implements PaymentGateway { /* ký, đổi đơn vị, map mã */ }
 ```
 
-- Mã lạ → **`UNKNOWN`** kèm cảnh báo, **không bao giờ** hiểu nhầm là thành công.
-- Bảng payment attempt **độc lập với nhà cung cấp**.
-- **Không lưu dữ liệu thẻ**: redirect hoặc field nhúng để thoát phạm vi PCI DSS.
+Mã lạ như `R07`: coi là thành công thì có thể giao hàng không thu tiền; coi là thất bại rồi thu lại thì có thể trừ hai lần. Nên là `UNKNOWN`, chờ hỏi lại hoặc đối soát.
 
 ## 2. Test không phụ thuộc sandbox thế nào?
 
-- **Unit test chữ ký** bằng bộ tham số và chữ ký mẫu cố định.
-- **Integration test** với Testcontainers (DB thật): tự ký callback bằng khoá test rồi gọi thẳng endpoint; mỗi failure mode một kịch bản BDD (thành công, gửi lại, đồng thời, sai chữ ký, sai số tiền, tới muộn).
-- API tạo URL và truy vấn giả lập bằng **WireMock**, gồm cả timeout và 5xx.
-- **Contract test** cho mỗi adapter; sandbox thật chạy nightly hoặc thủ công.
+- Code nghiệp vụ test với **fake** của interface.
+- Adapter test với **WireMock** giả lập API, gồm cả timeout và lỗi 5xx.
+- Callback: tự ký bằng khoá test rồi gọi thẳng endpoint.
+- Sandbox thật chạy hằng đêm, **không chặn CI**.
 
-## 3. Chọn giữa hai nhà cung cấp theo gì?
+## 3. Còn lưu ý gì?
 
-| Tiêu chí | Hỏi gì |
-|---|---|
-| Bảo mật | PCI DSS, cách ký callback |
-| Độ tin cậy | SLA, lịch sử sự cố |
-| Vận hành | API truy vấn, file đối soát, thời gian settlement |
-| Chi phí | Phí tổng |
-| Phát triển | Chất lượng sandbox, hỗ trợ |
-
-Ghi **ADR** kèm ngày lấy số liệu.
+- **Không lưu dữ liệu thẻ**: redirect hoặc dùng ô nhập của nhà cung cấp, để thoát phạm vi PCI DSS.
+- Mỗi nhà cung cấp một timeout, circuit breaker và metric riêng.
+- Không gọi nhà cung cấp trong transaction DB: giữ connection và lock khi chờ mạng.
 
 ## Câu hỏi nối tiếp
 
-- **Gọi nhà cung cấp trong transaction DB được không?** Không: giữ connection và lock trong lúc chờ mạng.
-- **Chịu lỗi theo nhà cung cấp?** Mỗi nhà một timeout, bulkhead, circuit breaker và metric riêng.
+- **Chọn giữa hai nhà cung cấp theo gì?** Bảo mật, SLA, API truy vấn, file đối soát, phí, chất lượng sandbox; ghi lại thành ADR.
+- **Trả nguyên mã của họ lên nghiệp vụ được không?** Không: mã của nhà cung cấp sẽ lan khắp codebase.
 - **Bẫy:** "Dùng thẳng SDK và DTO của nhà cung cấp cho nhanh." Đến lúc đổi thì phải sửa khắp codebase.
-
-::::deep[Chạy hai nhà cung cấp song song khi chuyển đổi]
-Có interface chung thì chuyển nhà cung cấp như một lần deploy canary: **routing theo phần trăm** (ví dụ 5% giao dịch mới đi qua adapter mới), so tỉ lệ thành công, latency, lỗi chữ ký và kết quả đối soát giữa hai bên, rồi tăng dần. Giao dịch đang dở vẫn kết thúc ở nhà cung cấp cũ, vì callback và truy vấn phải đi đúng nơi đã tạo.
-::::

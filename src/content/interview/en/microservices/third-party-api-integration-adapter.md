@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Wrap the provider behind **an interface of your own** (an **anti-corruption layer**) so their status codes, DTOs, currency units and signing **don't leak into business code**; switching or adding a provider means adding an adapter. Business tests use a **fake**, adapter tests use **WireMock**, and the real sandbox **doesn't block CI**.
+Wrap the provider behind **your own interface** (an anti-corruption layer) so their status codes, DTOs and money units **don't leak into business code**. Map unknown codes to **`UNKNOWN`**, never to success.
 
 ```mermaid
 flowchart TD
@@ -32,50 +32,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Anti-corruption layer**: your own interface, **one adapter per provider**; their codes, DTOs and currency units **never leak into business logic**.
-2. An unknown code → **`UNKNOWN`** with an alert, **never** read as success; **don't store card data** to stay out of PCI DSS scope.
-3. Testing: **fakes** for business logic, **WireMock** for adapters (including timeouts, 5xx), the sandbox **doesn't block CI**; choose providers by criteria + an **ADR**.
+1. One adapter per provider.
+2. Unknown codes are `UNKNOWN`, with an alert.
+3. Test with fakes and WireMock.
 
 ## 1. What does the interface look like?
+
+Like a travel plug adapter: your device keeps its plug, and you only swap the adapter for each country.
 
 ```java
 public interface PaymentGateway {
     CheckoutUrl createCheckout(PaymentAttempt attempt);
     GatewayStatus query(String reference);   // SUCCEEDED, FAILED, PENDING, UNKNOWN
-    CallbackResult verifyCallback(Map<String, String> raw);
 }
 class VnpayGateway implements PaymentGateway { /* sign, convert units, map codes */ }
 ```
 
-- Unknown codes → **`UNKNOWN`** with an alert, **never** mistaken for success.
-- The payment-attempt table is **provider-independent**.
-- **Never store card data**: redirect or embedded fields to stay out of PCI DSS scope.
+An unknown code like `R07`: treating it as success may ship goods unpaid; treating it as failure and charging again may charge twice. So it is `UNKNOWN`, waiting for a status query or reconciliation.
 
-## 2. How do you test without depending on the sandbox?
+## 2. How do you test without the sandbox?
 
-- **Signature unit tests** with fixed sample parameters and signatures.
-- **Integration tests** with Testcontainers (a real DB): sign callbacks yourself with a test key and call the endpoint directly; one BDD scenario per failure mode (success, resend, concurrency, bad signature, wrong amount, late arrival).
-- The create-URL and query APIs mocked with **WireMock**, including timeouts and 5xx.
-- **Contract tests** per adapter; the real sandbox runs nightly or manually.
+- Business code is tested against a **fake** of the interface.
+- The adapter is tested with **WireMock** simulating the API, including timeouts and 5xx.
+- Callbacks: sign them with a test key and call the endpoint directly.
+- The real sandbox runs nightly and **doesn't block CI**.
 
-## 3. How do you choose between two providers?
+## 3. What else should you watch?
 
-| Criterion | What to ask |
-|---|---|
-| Security | PCI DSS, how callbacks are signed |
-| Reliability | SLA, incident history |
-| Operations | Query API, reconciliation files, settlement time |
-| Cost | Total fees |
-| Development | Sandbox quality, support |
-
-Write an **ADR** with the date the figures were collected.
+- **Never store card data**: redirect or use the provider's input fields to stay out of PCI DSS scope.
+- Each provider gets its own timeout, circuit breaker and metrics.
+- Don't call the provider inside a DB transaction: it holds connections and locks while waiting on the network.
 
 ## Follow-up questions
 
-- **Can you call the provider inside a DB transaction?** No: it holds the connection and locks while waiting on the network.
-- **Fault tolerance per provider?** Each gets its own timeout, bulkhead, circuit breaker and metrics.
-- **Trap:** "Use the provider's SDK and DTOs directly to save time." When you switch, you have to edit the whole codebase.
-
-::::deep[Running two providers side by side during a switch]
-With a shared interface, switching providers works like a canary deploy: **percentage routing** (e.g. 5% of new transactions through the new adapter), compare success rate, latency, signature errors and reconciliation results between the two, then ramp up. In-flight transactions still finish with the old provider, because callbacks and queries must go to where they were created.
-::::
+- **How do you choose between two providers?** Security, SLA, query API, reconciliation files, fees, sandbox quality; record it as an ADR.
+- **Pass their raw code up to business logic?** No: provider codes would spread across the codebase.
+- **Trap:** "Use the provider's SDK and DTOs directly, it's faster." Switching later means editing the whole codebase.

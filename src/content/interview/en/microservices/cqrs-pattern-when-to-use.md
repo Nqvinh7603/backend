@@ -20,65 +20,47 @@ quiz:
 
 ## Short answer
 
-**CQRS** splits the **write model** (commands; constraints, transactions) from the **read model** (queries; data pre-shaped for screens), kept in sync via **events or CDC**. It pays off when reads and writes have **very different needs**; for plain CRUD it **doubles the complexity**.
+**CQRS** separates the **write model** (constraints, transactions) from the **read model** (data pre-shaped for screens). It pays off when reads and writes **differ sharply**; for simple CRUD it only **doubles the complexity**.
 
 ```mermaid
 flowchart TD
   U["Client"] -->|"command"| W["Write model<br/>constraints, transactions"]
-  W -->|"events or CDC"| R["Read model<br/>pre-shaped for screens"]
+  W -->|"event or CDC"| R["Read model<br/>pre-shaped for screens"]
   U -->|"query"| R
 ```
 
 **3 points to say:**
 
-1. Separate the **write model** (normalized, ACID) from the **read model** (denormalized, fast); **event sourcing is not required**.
-2. There are **four levels**, from separate classes on one DB to event sourcing; **pick the lowest level** that solves the problem.
-3. The cost: **eventual consistency**, syncing, debugging in two places; worth it when reads and writes are **clearly lopsided**, overkill for CRUD.
+1. Event sourcing is not required.
+2. Pick the lowest level that works.
+3. The price: reads may lag a few seconds.
 
 ## 1. Why separate them?
 
-- **Writes** need normalisation, constraints, ACID transactions.
-- **Reads** need speed, multi-dimensional filters, full-text, and often want **denormalised** data.
-- With one model for both, a dashboard query joining 8 tables **competes for resources** with write transactions.
+Like a restaurant: the kitchen (writes) needs strict process, the menu (reads) needs to be easy to scan.
 
-## 2. What levels of adoption are there?
+- **Writes** need normalization, constraints, transactions.
+- **Reads** need speed, many filters, and usually pre-joined data.
+
+## 2. What levels are there?
 
 | Level | How | Fits |
 |---|---|---|
-| 1 | Same DB, separate classes: JPA entities for writes, DTOs + dedicated SQL for reads | Most projects |
-| 2 | Same DB, dedicated tables or materialized views for reads | Reports, summary pages |
-| 3 | Two stores: PostgreSQL for writes, Elasticsearch/MongoDB for reads, synced via Kafka/Debezium | Reads hundreds of times writes, search needed |
-| 4 | CQRS + event sourcing: the write store is a sequence of events, the read store is a projection | Audit, rebuilding state |
+| 1 | Same DB, separate read and write classes | Most projects |
+| 2 | Same DB, separate tables or views for reads | Reports, summary pages |
+| 3 | Two stores: PostgreSQL writes, Elasticsearch reads, synced via Kafka | Reads 100× writes, search needed |
+| 4 | Add event sourcing | Audit, rebuilding state |
 
-Start at the lowest level that solves the problem.
+## 3. Just placed an order but the list doesn't show it?
 
-## 3. Just placed an order and the list doesn't show it?
+That is **eventual consistency**: the read side updates a few seconds later. Ways to handle it:
 
-That's **eventual consistency** between the two models. Ways to handle it:
-
-- Return the freshly written data in the command's response.
-- **Read-your-writes**: for a few seconds after a write, that user's reads go to the write side.
-- Optimistic UI updates.
-- Track **sync lag** as a metric with an alert.
-
-## 4. When shouldn't you use it?
-
-- Simple CRUD, with read/write ratios close to each other.
-- A domain still changing constantly: every change means editing two models.
-- A business that can't accept stale reads, even for a few seconds.
+- Return the written data right in the response.
+- For a few seconds after a write, route that user's reads to the write side.
+- Track sync lag as a metric with an alert.
 
 ## Follow-up questions
 
-- **Does CQRS require event sourcing?** No; most CQRS systems store current state normally.
-- **What if the read model gets corrupted?** Rebuild it by replaying events or from a snapshot + CDC; have a rebuild tool ready.
-- **Trap:** "Using a read replica means we're doing CQRS." A replica has the same data model; CQRS is **a different model** for the read side.
-
-::::deep[Syncing the read side: events or CDC, and the usual bugs]
-**Application events** (via an outbox) carry business meaning (`OrderShipped`) and suit cases where several services consume them. **CDC** (Debezium reading the WAL/binlog) needs no change to the write code, but its events are "row X changed column Y", so consumers must infer the business meaning.
-
-Common bugs when building projections:
-
-- **Non-idempotent** event handling: a duplicated event adds a total twice. Store the version or the ids of applied events.
-- **Reordering** across entities on different partitions: ignore events with an older version than the one you have.
-- Changing the read model's schema without a **parallel rebuild** path (build a new index, switch the alias, drop the old one).
-::::
+- **When not to use it?** Simple CRUD, a domain still changing constantly, or a business that cannot tolerate stale reads.
+- **What if the read model breaks?** Rebuild it by replaying events; have a rebuild tool ready.
+- **Trap:** "Using a read replica means we do CQRS." A replica has the same data model; CQRS is a **different model** for reads.

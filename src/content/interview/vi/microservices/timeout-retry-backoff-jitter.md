@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không có timeout**, dependency treo giữ thread mãi; pool có hạn (**Tomcat mặc định 200**) nên cả API không liên quan cũng chết. Chỉ retry **lỗi thoáng qua**, **không retry lỗi do request**, và retry bằng **exponential backoff có giới hạn trên và jitter**.
+**Không có timeout** thì dependency treo giữ thread mãi, cả API không liên quan cũng chết. Chỉ retry **lỗi thoáng qua**, ở **một tầng**, bằng **backoff tăng dần có jitter** (độ trễ ngẫu nhiên).
 
 ```mermaid
 flowchart TD
@@ -33,52 +33,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Luôn có timeout**: connect ngắn 1–2 giây, read theo **p99** bên kia, cộng một **deadline tổng** cho mọi lần retry.
-2. Chỉ retry **lỗi thoáng qua** (timeout, lỗi kết nối, 429, 502–504); thao tác ghi chỉ retry khi **chắc idempotent**.
-3. **Exponential backoff + full jitter** chống thundering herd; retry ở **một tầng** với **retry budget** (3 tầng × 3 lần = 27 lời gọi).
+1. Luôn có timeout và deadline tổng.
+2. Không retry lỗi do request.
+3. Retry một tầng, có giới hạn.
 
 ## 1. Đặt timeout thế nào?
 
-- **Connect timeout ngắn** (1–2 giây): không kết nối được thì thường không bao giờ được.
-- **Read timeout** theo p99 của bên kia cộng biên, không phải 30–60 giây mặc định.
-- **Deadline tổng** cho cả các lần retry, để người dùng không chờ 3 × timeout. Chia ngân sách thời gian qua cả chuỗi service ở câu [Thiết kế timeout cho chuỗi service đồng bộ](/interview/web-api/timeout-budget-sync-service-calls/).
+Giống gọi điện cho người không nghe máy: đổ chuông mãi thì mình chẳng làm được gì khác. Gọi lại thì nên chờ lâu dần, không bấm gọi liên tục.
+
+- **Connect timeout** ngắn (1–2 giây).
+- **Read timeout** theo p99 của bên kia, không phải 30–60 giây mặc định.
+- **Deadline tổng** cho mọi lần retry, để người dùng không chờ 3 lần timeout.
 
 ## 2. Lỗi nào retry, lỗi nào không?
 
 | Retry | Không retry |
 |---|---|
-| Timeout, lỗi kết nối | 400, 401, 403, 404, 422 |
-| 429 (tôn trọng `Retry-After`) | Lỗi validate, lỗi nghiệp vụ |
-| 502, 503, 504 | Ghi không idempotent |
+| timeout, lỗi kết nối | 400, 401, 403, 404, 422 |
+| 429 (theo `Retry-After`) | lỗi validate, lỗi nghiệp vụ |
+| 502, 503, 504 | thao tác ghi không idempotent |
 
-Lỗi do request gửi lại y nguyên vẫn sai. Thao tác ghi chỉ retry khi **chắc idempotent** (thường nhờ idempotency key).
+Lỗi do request thì gửi lại y nguyên vẫn sai.
 
-## 3. Backoff và jitter
+## 3. Backoff, jitter và số tầng retry?
 
 ```java
-long cap = 10_000, base = 100;
-long exp = Math.min(cap, base * (1L << attempt));            // 100, 200, 400… tối đa 10 s
+long exp = Math.min(10_000, 100 * (1L << attempt));          // 100, 200, 400… tối đa 10 s
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-- **Backoff** cho bên kia thời gian hồi phục.
-- Không có **jitter**, hàng nghìn client lỗi cùng lúc sẽ retry cùng lúc (**thundering herd**).
-- **Full jitter** (ngẫu nhiên từ 0 tới mức tối đa) trải tải đều nhất.
-
-## 4. Retry ở bao nhiêu tầng?
-
-- Nhiều tầng **nhân tải**: 3 tầng × 3 lần = **27 lời gọi** cho một request.
-- Chỉ retry ở **một tầng**, gần lỗi nhất.
-- Giới hạn bằng **retry budget**: ví dụ tối đa 10% lưu lượng là retry.
+- Không có jitter, nghìn client lỗi cùng lúc sẽ retry cùng lúc (thundering herd).
+- Retry nhiều tầng **nhân tải**: 3 tầng × 3 lần = **27 lời gọi** dồn vào dependency đang yếu.
+- Chỉ retry ở một tầng, kèm **retry budget** (ví dụ tối đa 10% lưu lượng là retry).
 
 ## Câu hỏi nối tiếp
 
-- **Timeout bao nhiêu là hợp lý?** Đo p99/p99.9 của dependency, đặt trên đó, xem lại khi SLA đổi.
-- **Connect hay read timeout an toàn để retry hơn?** Connect: với read timeout bên kia có thể đã xử lý xong.
-- **Xếp Retry, CircuitBreaker, TimeLimiter thế nào trong Resilience4j?** Mặc định của Spring Boot: `Retry(CircuitBreaker(RateLimiter(TimeLimiter(Bulkhead(call)))))`. Mỗi lần thử có timeout riêng và được breaker đếm; breaker mở thì đừng retry `CallNotPermittedException`.
-- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, nó chỉ bọc `CompletableFuture`/kiểu reactive; lời gọi đồng bộ phải đặt timeout ở HTTP client.
+- **Connect hay read timeout an toàn để retry hơn?** Connect: với read timeout, bên kia có thể đã xử lý xong.
+- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, nó chỉ bọc `CompletableFuture`; code đồng bộ đặt timeout ở HTTP client.
 - **Bẫy:** "Retry nhiều lần làm hệ thống bền hơn." Khi dependency quá tải, retry không giới hạn chính là thứ làm nó sập hẳn.
-
-::::deep[Cấu hình trong Spring]
-`RestClient`/`WebClient` không tự có timeout hợp lý: cấu hình ở HTTP client bên dưới (JDK `HttpClient` qua `JdkClientHttpRequestFactory`, Reactor Netty cho `WebClient`), gồm connect timeout và read/response timeout. Retry dùng Resilience4j `Retry` với `IntervalFunction.ofExponentialRandomBackoff(...)` để có backoff + jitter, và `retryOnException` chỉ cho các lỗi thoáng qua.
-::::

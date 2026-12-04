@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Modular monolith trước** để ranh giới rõ trong code, rồi **strangler fig**: đặt **gateway** phía trước, tách **từng phần** thành service, chuyển traffic dần và **luôn có đường quay lui**. **Dữ liệu tách sau cùng**: CDC, shadow read, chuyển đọc rồi mới chuyển ghi.
+**Strangler fig**: đặt **gateway** trước monolith, tách **từng phần** thành service, chuyển traffic dần và **luôn quay lui được**. **Dữ liệu tách sau cùng** vì khó quay lui nhất.
 
 ```mermaid
 flowchart TD
@@ -32,38 +32,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Modular monolith trước**; chỉ tách khi có **lý do đo được** (deploy chờ đội khác, cần scale riêng).
-2. **Strangler fig**: gateway phía trước, tách **từng phần**, **ngoại vi trước**, chuyển traffic dần (1% → 10% → 100%), mỗi bước **rollback được**.
-3. **Dữ liệu tách sau cùng**: **CDC → shadow read → chuyển đọc → chuyển ghi → xoá cũ**; không dual write trong code.
+1. Modular monolith trước.
+2. Tách từng phần, traffic chuyển dần.
+3. Dữ liệu tách sau cùng.
 
 ## 1. Các bước tách thế nào?
 
-1. **Đo và chọn lý do**: phần nào deploy chậm vì phụ thuộc đội khác, phần nào cần scale riêng. Không có lý do đo được thì **dừng ở modular monolith**.
-2. **Modular hoá trong monolith**: package theo bounded context, cấm truy cập bảng chéo (ArchUnit, Spring Modulith), giao tiếp qua interface hoặc event nội bộ.
-3. **Gateway/routing phía trước** để chuyển được từng route.
-4. **Tách phần ngoại vi trước** (thông báo, báo cáo) để luyện pipeline, observability, on-call; phần lõi sau.
-5. **Chuyển traffic dần** bằng feature flag hoặc phần trăm route (1% → 10% → 100%), theo dõi error rate, latency.
+Giống cây sung bóp nghẹt: rễ mới mọc dần quanh cây cũ, tới khi cây cũ không còn cần nữa.
+
+1. **Có lý do đo được** (đội chờ nhau deploy, cần scale riêng); không có thì dừng ở modular monolith.
+2. **Chia module trong monolith**: cấm truy cập bảng chéo (ArchUnit, Spring Modulith).
+3. **Gateway phía trước** để chuyển được từng route.
+4. **Tách phần ngoại vi trước** (thông báo, báo cáo), phần lõi sau.
+5. **Chuyển traffic dần** (1% → 10% → 100%), theo dõi lỗi và độ trễ.
 
 ## 2. Dữ liệu chuyển theo thứ tự nào?
 
 1. Service mới đọc **bản sao đồng bộ qua CDC** (Debezium) từ bảng cũ.
-2. **Shadow read**: gọi cả hai, trả kết quả cũ, log khác biệt.
-3. **Chuyển đọc** sang service mới.
-4. **Chuyển ghi**; monolith đọc qua API hoặc event.
-5. **Xoá** bảng/code cũ khi traffic về 0 một thời gian.
+2. **Shadow read**: gọi cả hai, trả kết quả cũ, ghi log chỗ khác nhau.
+3. **Chuyển đọc**, rồi **chuyển ghi** sang service mới.
+4. **Xoá** bảng và code cũ.
 
-## 3. Rủi ro chính là gì?
-
-- **Dual write** trong giai đoạn chuyển: dùng outbox hoặc CDC, không ghi hai nơi trong code.
-- **Transaction cũ giờ xuyên service**: cần saga, hoặc giữ phần đó lại chung.
-- **Tách quá nhiều cùng lúc** → distributed monolith.
+Không **dual write** trong code (ghi cả hai DB): một bên lỗi là hai bên lệch nhau.
 
 ## Câu hỏi nối tiếp
 
-- **Biết đã tách xong một phần thế nào?** Monolith không còn code và bảng của phần đó; service deploy độc lập không cần phối hợp.
-- **Phần không tách được theo route?** **Branch by abstraction**: đặt interface trong monolith, đổi implementation dần sang gọi service mới.
-- **Bẫy:** "Viết lại từ đầu (big bang rewrite) nhanh hơn." Hệ thống cũ vẫn thay đổi trong lúc viết lại, và ngày chuyển đổi là một rủi ro khổng lồ.
-
-::::deep[Ghi tiêu chí thành công trước khi chuyển traffic]
-Trước mỗi nấc 1% → 10% → 100%, ghi rõ ngưỡng: error rate không cao hơn bản cũ quá 0,1 điểm, p99 không tăng quá 20%, tỉ lệ khác biệt trong shadow read dưới 0,01%. Vượt ngưỡng thì quay lui về bản cũ bằng flag, không sửa nóng trên traffic thật. Có số từ trước thì quyết định đi tiếp hay dừng không còn là cảm tính.
-::::
+- **Phần không tách được theo route?** **Branch by abstraction**: đặt interface trong monolith, đổi dần implementation sang gọi service mới.
+- **Biết đã tách xong thế nào?** Monolith không còn code và bảng của phần đó; service deploy độc lập.
+- **Bẫy:** "Viết lại từ đầu nhanh hơn." Hệ thống cũ vẫn đổi trong lúc viết lại, và ngày chuyển đổi là rủi ro khổng lồ.

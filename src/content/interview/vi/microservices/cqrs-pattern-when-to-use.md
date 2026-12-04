@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CQRS** tách **mô hình ghi** (command; ràng buộc, transaction) khỏi **mô hình đọc** (query; dữ liệu gộp sẵn cho màn hình), đồng bộ qua **event hoặc CDC**. Đáng dùng khi đọc và ghi có nhu cầu **rất khác nhau**; với CRUD đơn giản nó **gấp đôi độ phức tạp**.
+**CQRS** tách **mô hình ghi** khỏi **mô hình đọc** (dữ liệu gộp sẵn cho màn hình). Đáng dùng khi đọc và ghi **lệch rõ rệt**; CRUD đơn giản thì **thừa**.
 
 ```mermaid
 flowchart TD
@@ -31,54 +31,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tách **mô hình ghi** (chuẩn hoá, ACID) khỏi **mô hình đọc** (phi chuẩn hoá, nhanh); **không bắt buộc event sourcing**.
-2. Có **bốn mức**, từ tách class cùng DB tới event sourcing; **chọn mức thấp nhất** đủ giải quyết vấn đề.
-3. Giá phải trả: **eventual consistency**, đồng bộ, debug hai nơi; đáng khi đọc/ghi **lệch rõ rệt**, CRUD thì thừa.
+1. Không bắt buộc event sourcing.
+2. Chọn mức thấp nhất đủ dùng.
+3. Cái giá: đọc có thể trễ vài giây.
 
 ## 1. Vì sao phải tách?
 
-- **Ghi** cần chuẩn hoá, ràng buộc, transaction ACID.
-- **Đọc** cần nhanh, lọc nhiều chiều, full-text, thường muốn **phi chuẩn hoá**.
-- Một mô hình cho cả hai thì truy vấn dashboard JOIN 8 bảng **tranh tài nguyên** với transaction ghi.
+Giống nhà hàng: bếp (ghi) cần quy trình chặt, thực đơn (đọc) cần dễ xem.
 
-## 2. Có những mức áp dụng nào?
+- **Ghi** cần chuẩn hoá, ràng buộc, transaction.
+- **Đọc** cần nhanh, lọc nhiều chiều, thường muốn dữ liệu gộp sẵn.
+
+## 2. Có những mức nào?
 
 | Mức | Cách làm | Hợp với |
 |---|---|---|
-| 1 | Cùng DB, tách class: entity JPA để ghi, DTO + SQL riêng để đọc | Phần lớn dự án |
-| 2 | Cùng DB, bảng hoặc materialized view riêng cho đọc | Báo cáo, trang tổng hợp |
-| 3 | Hai kho: PostgreSQL ghi, Elasticsearch/MongoDB đọc, đồng bộ qua Kafka/Debezium | Đọc gấp hàng trăm lần ghi, cần search |
-| 4 | CQRS + event sourcing: kho ghi là chuỗi event, kho đọc là projection | Audit, cần dựng lại trạng thái |
-
-Bắt đầu từ mức thấp nhất giải quyết được vấn đề.
+| 1 | Cùng DB, tách class đọc và ghi | Phần lớn dự án |
+| 2 | Cùng DB, bảng hoặc view riêng cho đọc | Báo cáo, trang tổng hợp |
+| 3 | Hai kho: PostgreSQL ghi, Elasticsearch đọc, đồng bộ qua Kafka | Đọc gấp trăm lần ghi, cần search |
+| 4 | Thêm event sourcing | Cần audit, dựng lại trạng thái |
 
 ## 3. Vừa đặt đơn xong mà danh sách chưa thấy?
 
-Đó là **eventual consistency** giữa hai mô hình. Cách xử lý:
+Đó là **eventual consistency**: phía đọc cập nhật sau vài giây. Cách xử lý:
 
-- Trả dữ liệu vừa ghi ngay trong response của command.
-- **Read-your-writes**: vài giây sau khi ghi, đọc của chính user đó đi vào phía ghi.
-- Cập nhật lạc quan trên UI.
-- Theo dõi **độ trễ đồng bộ** (lag) như một metric có alert.
-
-## 4. Khi nào không nên?
-
-- CRUD đơn giản, tỉ lệ đọc/ghi gần nhau.
-- Domain còn đang đổi liên tục: sửa hai mô hình cho mỗi thay đổi.
-- Nghiệp vụ không chấp nhận đọc trễ dù vài giây.
+- Trả dữ liệu vừa ghi ngay trong response.
+- Vài giây sau khi ghi, đọc của chính user đó đi vào phía ghi.
+- Theo dõi độ trễ đồng bộ như một metric có cảnh báo.
 
 ## Câu hỏi nối tiếp
 
-- **CQRS có bắt buộc event sourcing?** Không; đa số hệ thống CQRS lưu trạng thái hiện tại bình thường.
-- **Read model hỏng thì sao?** Dựng lại bằng cách phát lại event hoặc snapshot + CDC; nên có sẵn công cụ rebuild.
+- **Khi nào không nên?** CRUD đơn giản, domain còn đổi liên tục, hoặc nghiệp vụ không chịu được đọc trễ.
+- **Read model hỏng thì sao?** Dựng lại bằng cách phát lại event; nên có sẵn công cụ rebuild.
 - **Bẫy:** "Dùng read replica là đã làm CQRS." Replica cùng một mô hình dữ liệu; CQRS là **mô hình khác** cho phía đọc.
-
-::::deep[Đồng bộ phía đọc: event hay CDC, và những lỗi hay gặp]
-**Event từ ứng dụng** (qua outbox) mang ý nghĩa nghiệp vụ (`OrderShipped`), hợp khi nhiều service cùng dùng. **CDC** (Debezium đọc WAL/binlog) không cần sửa code ghi, nhưng event là "hàng X đổi cột Y", consumer phải tự hiểu nghiệp vụ.
-
-Lỗi hay gặp khi dựng projection:
-
-- Xử lý event **không idempotent**: event lặp làm cộng tổng hai lần. Lưu version hoặc id event đã áp dụng.
-- **Lệch thứ tự** giữa các thực thể khác partition: bỏ qua event có version cũ hơn bản đang có.
-- Đổi schema read model mà không có đường **rebuild song song** (dựng index mới, chuyển alias, xoá cũ).
-::::

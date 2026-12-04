@@ -20,63 +20,48 @@ quiz:
 
 ## Short answer
 
-**Service discovery** lets a service find the **live** instances of another service while IPs keep changing. **Client-side** (Eureka, Consul): the caller downloads the registry and **picks an instance itself**; **server-side** (Kubernetes Service): call a **stable name** and the infrastructure picks; on Kubernetes you usually **don't need Eureka**.
+**Service discovery** finds instances that are **alive** while IPs keep changing. **Eureka**: the caller downloads a registry and **picks itself**. **Kubernetes Service**: call a **fixed name** and the platform picks a pod, so you usually **don't need Eureka**.
 
 ```mermaid
 flowchart TD
   C["Caller"] -->|"client-side"| E["Eureka: download registry"]
-  E -->|"picks an instance"| I["Live instance"]
-  C -->|"server-side"| K["Kubernetes Service, stable name"]
-  K -->|"infrastructure picks pod"| I
+  E -->|"pick an instance"| I["Live instance"]
+  C -->|"server-side"| K["Kubernetes Service, fixed name"]
+  K -->|"platform picks a pod"| I
 ```
 
 **3 points to say:**
 
-1. Discovery finds **live instances** as IPs change: **client-side** (Eureka, the caller picks) or **server-side** (Kubernetes Service, load balancer).
-2. **Eureka** is an AP registry: heartbeat every **30 seconds**, **90-second** lease; the registry always lags, so **resilience lives in the caller**.
-3. On Kubernetes use **Service + DNS + readiness probes** and **drop Eureka**; Eureka/Consul still help when mixing VMs and the cluster.
+1. Eureka is just a registry, always stale.
+2. Callers need timeouts and retries.
+3. On Kubernetes, drop Eureka.
 
 ## 1. How does Eureka work?
 
-- It's just a **registry**; it doesn't forward requests.
-- Services register themselves and **heartbeat every 30 seconds**; no heartbeat for **90 seconds** and the lease expires.
-- Callers **cache the registry** (refreshed ~every 30 seconds) and pick instances via **Spring Cloud LoadBalancer**.
-- It favours **availability (AP)**: servers replicate asynchronously; if heartbeats drop below **85%** of expected, it enters **self-preservation** and evicts nobody.
+Like a printed phone book: quick to look up, but when someone changes number or moves, the book isn't updated yet.
+
+- Services register themselves and send a heartbeat every **30 seconds**; silent for **90 seconds** means removal.
+- Callers cache the registry and pick an instance via **Spring Cloud LoadBalancer**.
 
 ```java
 @Bean @LoadBalanced
 RestClient.Builder restClientBuilder() { return RestClient.builder(); }
-// http://order-service/orders → the interceptor swaps in one instance's IP:port
+// http://order-service/orders → replaced with one instance's IP:port
 ```
 
-Without `@LoadBalanced`, `order-service` is resolved by DNS like a normal hostname → **`UnknownHostException`**.
+Without `@LoadBalanced`, `order-service` is resolved by DNS as a normal hostname: `UnknownHostException`.
 
-## 2. Why do errors continue minutes after an instance crashes?
+## 2. An instance crashed but errors last for minutes?
 
-- A crash **doesn't deregister**: 90-second lease + server cache + client/LoadBalancer cache ~30 seconds, plus self-preservation.
-- Fix it **on the caller**: short connect timeouts, **retry on another instance** (idempotent requests only), Actuator health checks, **graceful shutdown** to deregister on stop.
+- A crash doesn't deregister: the 90-second lease plus several caches can mean minutes.
+- Fix it at the **caller**: short connect timeouts, retry on another instance (idempotent requests only), graceful shutdown so instances deregister.
 
-## 3. And on Kubernetes?
+## 3. What about Kubernetes?
 
-**Service + DNS** already do discovery and load balancing, and readiness probes remove failing pods almost instantly, so adding Eureka only creates two registries that can drift. Eureka/Consul still help when **mixing VMs and clusters** during a migration. The path from DNS name to pod is in [Service discovery in Kubernetes](/en/interview/devops/kubernetes-service-discovery-dns/).
+**Service + DNS** already finds and balances; the **readiness probe** removes bad pods almost at once. Adding Eureka just creates two registries that drift apart. Eureka still pays off when mixing VMs with a cluster.
 
 ## Follow-up questions
 
-- **What does client-side load balancing buy you?** One fewer hop, zone-aware choice, retries on another instance.
-- **Is Ribbon still used?** No, it's retired; Spring Cloud LoadBalancer replaced it.
+- **Is Ribbon still used?** No, it's retired; Spring Cloud LoadBalancer replaces it.
+- **What does client-side balancing give you?** One less hop, zone-aware picks, retries on another instance.
 - **Trap:** "Eureka is a load balancer or proxy." It only returns a list; requests go straight from client to instance.
-
-::::deep[Self-preservation and why Eureka chooses AP]
-When the network between the Eureka server and many instances gets flaky, heartbeats drop sharply even though the instances are alive. Evicting them all would leave clients with nobody to call. Self-preservation chooses **a possibly stale registry** over an empty one: better to call a dead instance occasionally (callers can retry) than to have no instances at all. That's why caller-side resilience is mandatory.
-::::
-
-::::deep[Client-side vs server-side discovery at a glance]
-| Criterion | Client-side (Eureka + Spring Cloud LoadBalancer) | Server-side (Kubernetes Service, ALB) |
-|---|---|---|
-| Who picks the instance | A library inside the caller | Infrastructure in between |
-| Hops | Straight to the instance | One extra hop (with kube-proxy, practically none) |
-| Polyglot | Each language needs its own client | The caller only needs a DNS name |
-| Customisation | Zone-aware choice, easy retry on another instance | Limited to what the LB/mesh offers |
-
-The trend today favours server-side because Kubernetes has it built in; when you need smarter algorithms (least request, per-instance retries), use a service mesh rather than going back to client-side.
-::::

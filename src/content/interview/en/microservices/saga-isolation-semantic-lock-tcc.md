@@ -20,59 +20,51 @@ quiz:
 
 ## Short answer
 
-Saga steps **commit individually**, so another saga can **read or overwrite intermediate state**. Counter it with **countermeasures** (semantic lock, commutative updates, versioning, reordering steps), or with **TCC** (Try–Confirm–Cancel) when the resource **can be reserved**, like money, stock or seats.
+Each saga step **commits on its own**, so another saga can **see or overwrite half-done state**. Guard with a **semantic lock**, **versions**, or **TCC** when the resource **can be reserved** (money, stock, seats).
 
 ```mermaid
 flowchart TD
-  S["Saga steps commit separately"] --> L["Intermediate state is visible"]
+  S["Saga step commits alone"] --> L["Intermediate state is visible"]
   L --> K["Countermeasures: semantic lock, version"]
   L --> T["TCC Try: reserve"]
-  T -->|"all parties OK"| C["Confirm: deduct for real"]
-  T -->|"a party failed"| X["Cancel: release reservation"]
+  T -->|"all parties OK"| C["Confirm: really deduct"]
+  T -->|"a party fails"| X["Cancel: release the hold"]
 ```
 
 **3 points to say:**
 
-1. Sagas **lack isolation**: each step commits on its own, so other sagas **see or overwrite intermediate state**.
-2. Countermeasures: **semantic lock** (`*_PENDING` with a timeout), **commutative updates**, **versioning**, reordering steps.
-3. **TCC** reserves, then Confirms or Cancels, so nobody sees "deducted then refunded"; it must handle **empty rollback, suspension, idempotency**.
+1. Sagas have no isolation.
+2. Semantic lock: a `*_PENDING` status with a timeout.
+3. TCC: reserve, then confirm or cancel.
 
 ## 1. What countermeasures exist?
 
-- **Semantic lock**: the first step sets `order.status = APPROVAL_PENDING`; other steps that hit this state return an error for the client to retry. It needs a **timeout** so it can't stick forever.
-- **Commutative update**: `balance = balance - 100` instead of overwriting a balance read earlier.
-- **Version / optimistic lock**: `UPDATE … WHERE version = ?`, reread on mismatch.
-- **Reread value**: read again before writing in a later step.
-- **Reorder steps**: put steps that can fail before steps that expose data to the outside.
+Like hanging an "under repair" sign on a door: others see it and wait instead of barging in.
+
+- **Semantic lock**: the first step sets `order.status = APPROVAL_PENDING`; another saga seeing it waits or refuses. It needs a **timeout** so it can't stick forever.
+- **Commutative update**: `balance = balance - 100` instead of overwriting a balance you read.
+- **Version**: `UPDATE … WHERE version = ?`; on mismatch, reread.
+
+Raising each DB's isolation level doesn't help: the half-done state sits **between** transactions.
 
 ## 2. How does TCC work?
 
 ```text
-Try:     frozen = frozen + 100        // reserve, not yet debited
+Try:     frozen = frozen + 100        // reserve, not deducted yet
 Confirm: available -= 100, frozen -= 100
 Cancel:  frozen -= 100
 ```
 
-Others **never see money "debited then refunded"**, only the reserved amount.
+Others **never see money "deducted then refunded"**, only the held part.
 
 ## 3. Which hard cases must TCC handle?
 
-- **Empty rollback**: Cancel arrives but Try never ran (Try timed out) → record it and **return success**.
-- **Suspension**: Try arrives **after** Cancel → it must be **rejected**, or the resource stays reserved forever.
-- **Idempotency**: Confirm/Cancel called repeatedly.
-
-## 4. When do you choose a saga over TCC?
-
-- The step **can't reserve** anything (a partner API call).
-- Intermediate state being visible is acceptable.
-- Services don't want to implement three APIs each.
+- **Cancel arrives but Try never ran** (Try timed out): record it and return success.
+- **Try arrives after Cancel**: refuse it, or the resource stays held forever.
+- Confirm and Cancel called repeatedly: they must be idempotent.
 
 ## Follow-up questions
 
-- **Who coordinates TCC?** A transaction coordinator (Seata TCC mode) or a hand-written orchestrator storing each branch's state.
+- **When a saga instead of TCC?** Steps that can't reserve (calling a partner API), or when visible half-done state is acceptable.
 - **Apply every countermeasure to every saga?** No: choose by business risk.
-- **Trap:** "TCC is 2PC, so it's as slow as 2PC." TCC doesn't hold DB locks across the network; it reserves at the business level.
-
-::::deep[TCC in real life: a timed seat hold]
-Holding a seat for 20 minutes when the customer reaches checkout is the **Try**; a successful payment is the **Confirm**; the expiry job releasing the seat is the **Cancel**. The suspension case here: a successful IPN arrives after the job released the seat. So "cancelled" must be recorded durably, with a clear decision: the money is still recorded, then hold another seat or refund, never silently re-take the released seat.
-::::
+- **Trap:** "TCC is 2PC, so it's as slow as 2PC." TCC holds no DB locks across the network; it reserves at the business level.
