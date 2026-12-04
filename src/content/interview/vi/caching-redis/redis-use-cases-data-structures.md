@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Redis** là kho key-value **trong RAM** với **cấu trúc dữ liệu có sẵn**: cache, session, bộ đếm, rate limit, lock, leaderboard, hàng đợi nhẹ. Chọn đúng kiểu thì mỗi thao tác là **một lệnh O(1) hoặc O(log N) trên server**.
+**Redis** là kho key-value **trong RAM** có sẵn **nhiều kiểu dữ liệu**. Chọn đúng kiểu thì mỗi việc là **một lệnh chạy trên server**, nhanh và không bị xen ngang.
 
 ```mermaid
 flowchart TD
@@ -33,38 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Chọn kiểu để thao tác là **một lệnh atomic trên server**, thay vì đọc cả object về app rồi ghi lại.
-2. **Hash** khi sửa từng field, **JSON string** khi đọc ghi nguyên khối; hash nhỏ lưu dạng **`listpack`** rất gọn.
-3. **Sorted set** = **skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), hợp leaderboard và hàng đợi trễ.
+1. Một lệnh trên server, không đọc về app.
+2. Hash khi sửa từng field.
+3. Sorted set cho xếp hạng, O(log N).
 
 ## 1. Kiểu nào cho việc gì?
+
+Giống hộp đồ nghề: đinh vít thì tua vít, đinh thì búa. Chọn sai kiểu thì phải kéo cả dữ liệu về app để xử lý.
 
 | Kiểu | Ví dụ dùng | Lệnh tiêu biểu |
 |---|---|---|
 | String | Cache JSON, counter, lock | `SET k v EX 60 NX`, `INCR` |
-| Hash | Object nhiều field, giỏ hàng (`cart:{user}` → sku: qty) | `HSET`, `HINCRBY`, `HGETALL` |
-| List | Feed gần đây, hàng đợi đơn giản | `LPUSH`, `LTRIM`, `BLMOVE` |
-| Set | Tag, người đã like, phần tử duy nhất | `SADD`, `SISMEMBER`, `SINTER` |
-| Sorted set | Leaderboard, hàng đợi trễ, sliding window | `ZADD`, `ZREVRANGE`, `ZRANK` |
-| Stream | Log sự kiện có consumer group | `XADD`, `XREADGROUP`, `XACK` |
-| HyperLogLog / Bitmap | Đếm unique xấp xỉ, điểm danh theo ngày | `PFADD`, `SETBIT` |
+| Hash | Object nhiều field, giỏ hàng | `HSET`, `HINCRBY` |
+| List | Feed gần đây, hàng đợi đơn giản | `LPUSH`, `LTRIM` |
+| Set | Tag, người đã like | `SADD`, `SISMEMBER` |
+| Sorted set | Leaderboard, hàng đợi trễ | `ZADD`, `ZREVRANK` |
+| Stream | Log sự kiện có consumer group | `XADD`, `XREADGROUP` |
 
 ## 2. Hash hay JSON string cho một user?
 
-- **Hash**: khi cần đọc/sửa **từng field** (`HINCRBY` điểm thưởng) mà không ghi đè cả object.
-- **JSON string**: khi luôn đọc/ghi **nguyên khối** và object lồng nhau.
+- **Hash**: cần sửa **từng field** (`HINCRBY` điểm thưởng) mà không ghi đè cả object.
+- **JSON string**: luôn đọc ghi **nguyên khối**, object lồng nhau.
 
-Hash nhỏ (mặc định ≤ 128 field, giá trị ≤ 64 byte) lưu dạng **`listpack`** rất gọn; vượt ngưỡng thì chuyển sang hashtable tốn RAM hơn nhiều. **Chia nhỏ hash** có thể tiết kiệm đáng kể bộ nhớ.
+Hash nhỏ (≤ 128 field) được lưu dạng nén `listpack`, rất tiết kiệm RAM.
 
 ## 3. Sorted set nhanh nhờ đâu?
 
-- **Skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), lấy top-K O(log N + K).
-- Chọn skiplist thay cây cân bằng vì **cài đơn giản, range scan tự nhiên**, hiệu năng tương đương.
-- Leaderboard **50 triệu người chơi** vẫn chạy tốt trên một ZSET (vài GB RAM), hoặc chia theo season/region.
+Bên trong là **skiplist + hashtable**: `ZADD` và `ZREVRANK` đều O(log N), lấy top 10 cũng O(log N). Leaderboard hàng chục triệu người chơi vẫn chạy tốt trên một sorted set.
 
 ## Câu hỏi nối tiếp
 
-- **Ví dụ cụ thể?** Giỏ hàng bằng hash + TTL 30 ngày.
-- **Khi nào không dùng Redis?** Cần truy vấn ad-hoc, join, transaction ACID bền, hoặc dữ liệu lớn hơn RAM nhiều.
-- **Kiểm tra encoding và kích thước?** `OBJECT ENCODING key`, `MEMORY USAGE key`.
-- **Bẫy:** "Redis chỉ là cache string." Giá trị lớn nhất nằm ở cấu trúc dữ liệu atomic trên server.
+- **Khi nào không dùng Redis?** Cần truy vấn tuỳ ý, join, transaction bền, hoặc dữ liệu lớn hơn RAM nhiều.
+- **Xem một key tốn bao nhiêu RAM?** `MEMORY USAGE key`, `OBJECT ENCODING key`.
+- **Bẫy:** "Redis chỉ là cache string." Giá trị lớn nhất là cấu trúc dữ liệu chạy atomic trên server.

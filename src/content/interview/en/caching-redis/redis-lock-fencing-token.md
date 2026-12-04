@@ -20,54 +20,48 @@ quiz:
 
 ## Short answer
 
-**Not absolutely.** A failover can **lose the lock key**, and a GC pause longer than the TTL lets two processes both believe they hold the lock. **Redlock** reduces the failover risk but can't stop pauses; for correctness use a **fencing token**: the resource **rejects older tokens**.
+**Not absolutely**: a failover or a GC pause longer than the TTL lets two processes both think they hold it. To be correct, use a **fencing token**: the store **rejects old tokens**.
 
 ```mermaid
 flowchart TD
-  Q{"Is duplicate work wrong?"} -->|"no, just costly"| R["A Redis lock is enough"]
-  Q -->|"yes"| D{"Resource lives in the DB?"}
+  Q{"Is duplicate work wrong?"} -->|"no, only costly"| R["A Redis lock is enough"]
+  Q -->|"yes"| D{"Is the data in the DB?"}
   D -->|"yes"| DB["FOR UPDATE, version column"]
-  D -->|"no"| F["Fencing token,<br/>ZooKeeper or etcd"]
+  D -->|"no"| F["Fencing token"]
 ```
 
 **3 points to say:**
 
-1. A Redis lock can be lost: **the master dies before replicating**, or a process **pauses longer than the TTL** and still writes when it wakes up.
-2. **Fencing token**: every lock grant carries an **increasing number**, and storage accepts a write only when `fence < :token`.
-3. If the resource is in the DB, use **the DB's lock**; classify the lock as **"efficiency"** or **"correctness"** before choosing.
+1. A Redis lock can be lost on failover or a pause.
+2. Fencing token: an increasing number; old tokens are rejected.
+3. Data in the DB uses the DB's own locks.
 
 ## 1. How does a fencing token work?
 
-Each lock grant comes with **an increasing number** (e.g. `INCR lock:res:fence`). Every write carries the token, and storage checks it:
+Like queue tickets at a bank: the counter only serves numbers newer than the last one called, so someone returning with an old ticket is turned away.
 
 ```sql
 UPDATE inventory SET qty = :qty, fence = :token
-WHERE sku = :sku AND fence < :token;
--- 0 rows updated: an old token, rejected
+WHERE sku = :sku AND fence < :token;   -- 0 rows: old token, rejected
 ```
 
 | Step | Who | Token | Result |
 |---|---|---|---|
 | 1 | A takes the lock, then pauses | 33 | |
-| 2 | The lock expires, B takes it and writes | 34 | Succeeds |
-| 3 | A wakes up and writes | 33 | **Rejected** |
+| 2 | the lock expires, B takes it and writes | 34 | success |
+| 3 | A wakes up and writes | 33 | **rejected** |
 
-A Redis lock doesn't produce a safely monotonic token across failovers, so many teams use **ZooKeeper/etcd** (zxid, revision) for this.
+## 2. What if the job runs longer than the TTL?
 
-## 2. What if the work outlasts the TTL?
+- Renew automatically while the process lives (Redisson's watchdog): fewer false expiries, but no defence against pauses.
+- Very long jobs: keep state in the DB (`status`, `owner`, `heartbeat_at`) instead of a lock.
 
-- **A watchdog** renews the TTL while the process is alive (Redisson): fewer false expiries, no protection from pauses.
-- **Small steps with checkpoints**, verifying you still hold the lock before each.
-- **Very long work**: state in the DB (`status = PROCESSING, owner, heartbeat_at`) instead of a lock.
+## 3. When do you use the DB's lock?
 
-## 3. When do you use the DB's own locks?
-
-When the protected resource **lives in that DB**: `SELECT ... FOR UPDATE`, optimistic locking with a `version` column, or advisory locks (`pg_advisory_xact_lock`). Lock and data share **one transaction**, so there's no gap like with an external lock.
-
-A Redis lock suits **avoiding duplicate expensive work** (a cron running on one instance), where an occasional duplicate doesn't break business rules.
+When the data you protect lives in that DB: `SELECT ... FOR UPDATE` or a `version` column. Lock and data share one transaction, with no gap. A Redis lock fits avoiding costly duplicate work, such as a cron job that should run on one instance.
 
 ## Follow-up questions
 
-- **How many nodes does Redlock need?** Usually 5 independent masters, winning 3.
-- **What's the Redlock debate?** Kleppmann vs antirez: Redlock relies on assumptions of bounded clock drift and delay.
-- **Trap:** "Redlock is an absolutely safe distributed lock." Without fencing, a paused process can still overwrite.
+- **What is Redlock?** Taking a lock on a majority of 5 independent Redis nodes; it reduces failover risk but does not stop pauses.
+- **Where do you get a safe increasing token?** ZooKeeper or etcd (they have increasing revision numbers).
+- **Trap:** "Redlock is an absolutely safe lock." Without fencing, a paused process can still overwrite data.

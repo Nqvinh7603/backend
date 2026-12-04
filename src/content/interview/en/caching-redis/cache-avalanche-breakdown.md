@@ -20,64 +20,50 @@ quiz:
 
 ## Short answer
 
-**Avalanche**: a great many keys expire at the same moment, or the whole cache cluster goes down, and all the load hits the DB. **Breakdown** (stampede): **one extremely hot key** expires and thousands of requests miss together and all go to reload it.
+**Avalanche**: many keys expire at once (or the cache goes down) and the load hits the DB. **Breakdown**: **one very hot key** expires and thousands of requests all rush to reload it.
 
 ```mermaid
 flowchart TD
-  M["Misses flood the DB"] --> Q{"What caused it?"}
+  M["Misses flood the DB"] --> Q{"Cause?"}
   Q -->|"many keys expire together"| A["TTL with jitter"]
   Q -->|"one hot key expires"| B["Only one request reloads"]
-  Q -->|"whole cache cluster down"| C["Circuit breaker, serve stale"]
+  Q -->|"whole cache cluster down"| C["Circuit breaker"]
 ```
 
 **3 points to say:**
 
-1. **TTL = base + random** (e.g. 600 s ± 10%) so keys don't **all expire together** after a deploy or warm-up.
-2. Hot key: **only one request reloads** (single-flight or a `SET NX PX` lock); the rest wait or get the stale copy.
-3. Cache down: **circuit breaker**, bulkhead, serve stale data, prioritize critical flows; different from **penetration** (asking for keys that don't exist).
+1. Add a random amount to the TTL so keys do not expire together.
+2. Hot key: only one request reloads it.
+3. Cache down: cap the load sent to the DB.
 
-## 1. How do the three concepts differ?
+## 1. How do the three differ?
 
-| Problem | Cause | Main fix |
+Like a whole class handing in work in the same minute (avalanche), or the whole class asking the same single question (breakdown).
+
+| Problem | Cause | Fix |
 |---|---|---|
-| Avalanche | Many keys expire together, or Redis goes down | TTL + jitter, multi-level cache, circuit breaker |
-| Breakdown | One hot key expires | Single-flight, logical expiry, early refresh |
-| Penetration | Queries for keys that **don't exist**, so the cache never hits | Cache empty values, Bloom filter |
+| Avalanche | many keys expire at once | TTL + jitter |
+| Breakdown | one hot key expires | single-flight, early refresh |
+| Penetration | asking for keys that do not exist | cache empty values, Bloom filter |
 
-Define the three concepts clearly before talking about solutions: interviewers often check this.
+## 2. How do you stop a breakdown?
 
-## 2. How do you prevent breakdown?
-
-| Approach | Idea | Trade-off |
-|---|---|---|
-| Mutex / single-flight | Only one request loads from the DB; the rest wait or get the old copy | Waiters get slower |
-| Logical expiry | Store a logical expiry; once past it, return the old copy and reload in the background | Accept slightly stale data |
-| Refresh-ahead / XFetch | Randomly refresh before expiry | A few extra DB reads |
-| No TTL for hot keys | Delete actively when the data changes | Invalidation must be right |
+Only one request reloads from the DB; the rest wait or get the old copy.
 
 ```text
-SET lock:product:42 <token> NX PX 3000   # only one instance may reload
-# Within one JVM: Caffeine LoadingCache already merges loads for the same key
+SET lock:product:42 <token> NX PX 3000   # only one instance reloads
 ```
 
-## 3. How do you prevent avalanche?
+Inside one JVM, Caffeine `LoadingCache` already merges loads of the same key.
 
-- **TTL = base + random**, e.g. 600 s ± 10%, so keys don't all expire together after a warm-up or deploy.
-- **Multi-level cache**: a local cache in the JVM still absorbs load when Redis is slow.
-- **When the whole Redis cluster dies at peak**: see section 4.
+## 3. Redis goes down at peak time: what do you do?
 
-## 4. What do you do when Redis goes down at peak time?
-
-1. **Circuit breaker with a short timeout** (tens of ms) so threads don't hang waiting on Redis.
-2. **Limit the number of requests that reach the DB** (bulkhead); don't let every request "fall back to the DB".
-3. **Return defaults or stale data** for non-critical endpoints.
-4. **Prioritize critical flows** such as payments.
-
-The goal is **controlled degradation**: shedding load on purpose is better than letting the DB go down too.
+- Short timeouts and a circuit breaker so threads do not hang.
+- Cap the requests that reach the DB; do not let all of them "fall back to the DB".
+- Serve old or default data for minor features; protect key flows such as payments.
 
 ## Follow-up questions
 
-- **How do you warm up the cache after a deploy?** Preload the hottest keys and ramp up traffic gradually.
-- **What if the reload lock expires before the reload finishes?** Another request reloads too; set `PX` longer than the reload time and delete the lock only with your own token.
-- **Why not let every request fall back to the DB?** The DB can't take the cache's full load and will go down too.
-- **Trap:** "Adding Redis replicas prevents avalanche." If the avalanche comes from TTLs expiring together, replicas don't help.
+- **How do you warm the cache after a deploy?** Preload the hottest keys and ramp traffic up gradually.
+- **The lock expires before the reload finishes?** Another request reloads too; set `PX` longer than the load time.
+- **Trap:** "Adding Redis replicas prevents avalanches." When keys expire together, replicas do not help.

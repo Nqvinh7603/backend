@@ -20,61 +20,49 @@ quiz:
 
 ## Short answer
 
-Choose by the reliability you need: a **List** is simple but **loses messages** when a worker crashes after popping, **Pub/Sub** loses messages while a subscriber is offline, **Streams** have consumer groups and acks, a **Sorted Set** gives you a delay queue. For **long retention, replay and very high throughput**, choose **Kafka**.
+A **List** is simple but **loses messages** when a worker dies after taking one; **Streams** have consumer groups and acknowledgements (ack). For **long retention, replay and very high volume**, use **Kafka**.
 
 ```mermaid
 flowchart TD
-  Q{"What does the queue need?"} -->|"simplest possible"| L["List + BLMOVE"]
-  Q -->|"run after a time"| Z["Sorted Set, score is time"]
-  Q -->|"acks, consumer groups"| S["Redis Streams"]
+  Q{"What does the queue need?"} -->|"simplest"| L["List + BLMOVE"]
+  Q -->|"run after a time"| Z["Sorted Set"]
+  Q -->|"ack, consumer groups"| S["Redis Streams"]
   Q -->|"long retention, replay"| K["Kafka"]
-  Q -->|"broadcast, loss is fine"| P["Pub/Sub"]
 ```
 
 **3 points to say:**
 
-1. **List**: use `BLMOVE` into a "processing" list plus a **reaper** so messages survive a dying worker.
-2. A **ZSET** works as a delay queue, claimed with a **visibility timeout**; jobs can run again, so **handlers must be idempotent**.
-3. **Streams**: consumer groups, `XACK`, the **PEL** and `XAUTOCLAIM`; but they live in RAM, one stream per node, so for retention and big scale use **Kafka**.
+1. Lists use `BLMOVE` so jobs are not lost.
+2. Streams have acks and a pending list.
+3. Long retention and big scale mean Kafka.
 
 ## 1. How do you make a List safer?
 
-`BRPOP` removes the message from the list; if the worker dies midway, the message is gone.
+Like a postman who carries a letter out of the office and then falls off the bike: the letter is gone. `BRPOP` takes the job out; if the worker dies midway, the job vanishes.
 
 ```text
-BLMOVE queue processing RIGHT LEFT 0   # atomically move to an "in progress" list
-... process ...
+BLMOVE queue processing RIGHT LEFT 0   # move to the "in progress" list
 LREM processing 1 <msg>                # remove when done
 ```
 
-A **reaper** moves messages stuck too long in `processing` back to the queue.
+A cleanup process moves jobs stuck too long in `processing` back to the queue.
 
-## 2. A delayed queue with a ZSET?
+## 2. What can Streams do?
 
-- `ZADD delayed <runAt> <jobId>`.
-- Workers claim with Lua: `ZRANGEBYSCORE delayed 0 now LIMIT 0 10`; only the worker whose `ZREM` returns 1 owns the job.
-- **A crash right after claiming loses the job.** The fix: claim by **setting the score to `now + visibilityTimeout`** instead of removing, and `ZREM` only when done; if it expires, the job reappears for another worker.
+- `XREADGROUP`: each message goes to **one consumer** in the group, then `XACK`.
+- Unacked messages sit in a pending list (PEL); `XAUTOCLAIM` hands stuck ones to another consumer.
+- Delayed jobs use a Sorted Set scored by run time.
 
-Because jobs can run again, **handlers must be idempotent**.
+## 3. Redis Streams or Kafka?
 
-## 3. What can Streams do?
-
-- `XADD`; `XREADGROUP`: each message goes to **one consumer** in the group; `XACK`.
-- Unacked messages sit in the **PEL** (pending entries list); `XAUTOCLAIM` hands stuck ones to another consumer.
-- Cap the size with `MAXLEN ~`.
-
-## 4. Redis Streams or Kafka?
-
-| Aspect | Redis Streams | Kafka |
+| | Redis Streams | Kafka |
 |---|---|---|
-| Storage | RAM, bounded by memory | Disk, kept for days/weeks |
-| Durability | Depends on AOF, async replication | Replication + ISR, `acks=all` |
-| Scaling | One stream lives on one node | Partitions across many brokers |
-| Operations | Free if you already run Redis | A separate cluster |
+| Stored in | RAM | disk, kept for days |
+| Scale | one stream per node | many partitions, many brokers |
+| Operations | free if you already run Redis | a separate cluster |
 
 ## Follow-up questions
 
-- **What is Pub/Sub good for?** Realtime notifications, local-cache invalidation: places where losing a few messages is fine.
-- **How far do Streams go?** Internal jobs at a few thousand messages per second; choose by durability and replay needs, not taste.
-- **What does any at-least-once queue need?** Idempotent consumers and a dead-letter path for jobs that keep failing.
-- **Trap:** "Redis has AOF, so a Redis queue is as durable as Kafka." Async replication and failover can still lose acknowledged messages.
+- **Where does Pub/Sub fit?** Realtime notifications, local cache invalidation: places where losing a few messages is fine.
+- **Jobs may run twice: what then?** Consumers must be safe to rerun (idempotent), with a dead-letter queue for jobs that keep failing.
+- **Trap:** "Redis has AOF, so it queues as durably as Kafka." Async replication can still lose acked messages on failover.

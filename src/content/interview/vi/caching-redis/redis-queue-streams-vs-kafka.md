@@ -20,61 +20,49 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn theo mức tin cậy cần có: **List** đơn giản nhưng **mất message** khi worker crash sau pop, **Pub/Sub** subscriber offline là mất, **Streams** có consumer group và ack, **Sorted Set** cho hàng đợi trễ. Cần **lưu lâu, replay, throughput rất lớn** thì chọn **Kafka**.
+**List** đơn giản nhưng **mất message** khi worker chết sau khi lấy ra; **Streams** có nhóm consumer và xác nhận (ack). Cần **lưu lâu, đọc lại, lượng rất lớn** thì dùng **Kafka**.
 
 ```mermaid
 flowchart TD
   Q{"Cần gì ở hàng đợi?"} -->|"đơn giản nhất"| L["List + BLMOVE"]
-  Q -->|"chạy sau một thời điểm"| Z["Sorted Set, score là giờ"]
+  Q -->|"chạy sau một thời điểm"| Z["Sorted Set"]
   Q -->|"ack, consumer group"| S["Redis Streams"]
-  Q -->|"lưu lâu, replay"| K["Kafka"]
-  Q -->|"broadcast, mất cũng được"| P["Pub/Sub"]
+  Q -->|"lưu lâu, đọc lại"| K["Kafka"]
 ```
 
 **3 ý phải nói:**
 
-1. **List**: dùng `BLMOVE` sang list "đang xử lý" + **reaper** để không mất message khi worker chết.
-2. **ZSET** làm hàng đợi trễ, claim bằng **visibility timeout**; job có thể chạy lại nên **handler phải idempotent**.
-3. **Streams**: consumer group, `XACK`, **PEL** và `XAUTOCLAIM`; nhưng nằm trong RAM, một stream một node, nên lưu lâu và scale lớn thì **Kafka**.
+1. List dùng `BLMOVE` để không mất job.
+2. Streams có ack và danh sách chờ.
+3. Lưu lâu, scale lớn thì dùng Kafka.
 
 ## 1. Làm List an toàn hơn thế nào?
 
-`BRPOP` lấy message ra khỏi list; worker chết giữa chừng thì message biến mất.
+Giống bưu tá cầm thư ra khỏi bưu cục rồi ngã xe: thư mất luôn. `BRPOP` lấy job ra; worker chết giữa chừng là job biến mất.
 
 ```text
-BLMOVE queue processing RIGHT LEFT 0   # chuyển atomic sang list "đang xử lý"
-... xử lý ...
+BLMOVE queue processing RIGHT LEFT 0   # chuyển sang list "đang xử lý"
 LREM processing 1 <msg>                # xong thì xoá
 ```
 
-Một **reaper** đưa message kẹt quá lâu ở `processing` về lại queue.
+Một tiến trình dọn dẹp đưa job kẹt quá lâu trong `processing` về lại hàng đợi.
 
-## 2. Hàng đợi trễ bằng ZSET?
+## 2. Streams làm được gì?
 
-- `ZADD delayed <runAt> <jobId>`.
-- Worker dùng Lua để claim: `ZRANGEBYSCORE delayed 0 now LIMIT 0 10`, chỉ worker có `ZREM` trả về 1 mới sở hữu job.
-- **Crash ngay sau claim thì mất job.** Cách chữa: claim bằng cách **đặt score thành `now + visibilityTimeout`** thay vì xoá, xong mới `ZREM`; quá hạn thì job tự hiện lại cho worker khác.
+- `XREADGROUP`: mỗi message giao cho **một consumer** trong nhóm, xong thì `XACK`.
+- Message chưa ack nằm trong danh sách chờ (PEL); `XAUTOCLAIM` chuyển message treo sang consumer khác.
+- Hàng đợi trễ thì dùng Sorted Set, điểm số là giờ chạy.
 
-Vì job có thể chạy lại, **handler phải idempotent**.
+## 3. Redis Streams hay Kafka?
 
-## 3. Streams làm được gì?
-
-- `XADD`; `XREADGROUP`: mỗi message giao cho **một consumer** trong group; `XACK`.
-- Message chưa ack nằm trong **PEL** (pending entries list); `XAUTOCLAIM` chuyển message treo sang consumer khác.
-- Giới hạn kích thước bằng `MAXLEN ~`.
-
-## 4. Redis Streams hay Kafka?
-
-| Tiêu chí | Redis Streams | Kafka |
+| | Redis Streams | Kafka |
 |---|---|---|
-| Lưu trữ | RAM, giới hạn bởi bộ nhớ | Đĩa, giữ ngày/tuần |
-| Độ bền | Phụ thuộc AOF, replication async | Replication + ISR, `acks=all` |
-| Scale | Một stream nằm trên một node | Partition trên nhiều broker |
-| Vận hành | Có sẵn nếu đã có Redis | Cụm riêng |
+| Lưu ở | RAM | đĩa, giữ nhiều ngày |
+| Scale | một stream một node | nhiều partition, nhiều broker |
+| Vận hành | có sẵn nếu đã có Redis | cụm riêng |
 
 ## Câu hỏi nối tiếp
 
-- **Pub/Sub dùng vào đâu?** Thông báo realtime, invalidation cho local cache: nơi mất vài message cũng không sao.
-- **Streams đủ cho cỡ nào?** Job nội bộ vài nghìn message/giây; chọn theo yêu cầu độ bền và replay, không theo sở thích.
-- **Hàng đợi at-least-once cần gì?** Consumer idempotent và dead-letter cho job lỗi lặp lại.
-- **Bẫy:** "Redis có AOF nên làm queue bền như Kafka." Replication async và failover vẫn có thể mất message đã ack.
+- **Pub/Sub dùng vào đâu?** Thông báo realtime, xoá local cache: nơi mất vài message không sao.
+- **Job có thể chạy lại thì cần gì?** Consumer chạy lại không gây hại (idempotent), có hàng đợi lỗi cho job hỏng lặp lại.
+- **Bẫy:** "Redis có AOF nên làm queue bền như Kafka." Replication bất đồng bộ vẫn có thể mất message đã ack khi failover.

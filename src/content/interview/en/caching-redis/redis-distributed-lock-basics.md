@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Acquire the lock with **one atomic command** `SET lock:res <token> NX PX 30000`, with a **random token** per acquisition and **always a TTL**. Release it with a **Lua script that deletes only when the token matches**; in Java you can use **Redisson**.
+Take the lock with **one command** `SET lock:res <token> NX PX 30000`: a **random token** and **always a TTL**. Release it with a **Lua script that deletes only when the token matches**.
 
 ```mermaid
 flowchart TD
@@ -28,46 +28,41 @@ flowchart TD
   A -->|"nil"| X["Someone else holds it"]
   B --> C{"Lua: token matches?"}
   C -->|"matches"| D["DEL lock"]
-  C -->|"no match"| E["Delete nothing"]
+  C -->|"does not match"| E["Delete nothing"]
 ```
 
 **3 points to say:**
 
-1. **One `SET NX PX` command**, not `SETNX` then `EXPIRE`: a crash between them leaves the lock forever; the TTL frees the lock when the process dies.
-2. **Random token + Lua token check** on release, otherwise A's TTL runs out and A **deletes B's lock**.
-3. Several locks: acquire in a **fixed order**, with a timeout, release all if one is missing; a Redis lock is an **"efficiency"** lock, not absolutely correct.
+1. One `SET NX PX` command, not `SETNX` and `EXPIRE` separately.
+2. Compare the token on release, or you delete someone else's lock.
+3. A Redis lock does not guarantee absolute correctness.
 
-## 1. How do you acquire and release?
+## 1. How do you take and release the lock?
+
+Like a meeting-room key tagged with the borrower's name: you only return it after checking it is your name on the tag.
 
 ```java
 String token = UUID.randomUUID().toString();
 Boolean ok = redis.opsForValue().setIfAbsent("lock:order:42", token, Duration.ofSeconds(30));
 if (!Boolean.TRUE.equals(ok)) throw new LockBusyException();
-try { process(); }
-finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42"), token); }
-// UNLOCK_SCRIPT:
-// if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end
+try { process(); } finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42"), token); }
+// if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 ```
 
-## 2. Which bugs do reviews catch?
+## 2. What do code reviews usually catch?
 
-| Bug | Consequence |
+| Mistake | Result |
 |---|---|
-| `SETNX` then a separate `EXPIRE` | A crash between them: a permanent lock |
-| `DEL` without a token check | A's TTL expires, B takes the lock, A finishes and deletes B's lock |
-| Client-side `GET` then `DEL` | Not atomic, same problem |
-| `catch (Exception e) { return false; }` around acquiring | A network timeout can happen **after** Redis set the key: reporting "not acquired" is wrong, and the lock hangs until the TTL |
-
-For the last one: distinguish **"someone else holds it"** from **"unknown"**, log the error, and consider deleting by token.
+| `SETNX` then `EXPIRE` separately | a crash in between: the lock lives forever |
+| `DEL` without checking the token | A expires, B takes the lock, A deletes B's lock |
+| `GET` then `DEL` on the client | not atomic, same problem |
 
 ## 3. How do you take several locks at once?
 
-- **Always acquire in a fixed order** (e.g. sorted by id) to avoid deadlocks.
-- Set a **wait timeout**; if you can't get them all, **release everything**.
-- Redisson has `MultiLock`. On Redis Cluster, keys in different slots can't be locked atomically with one command.
+Always take them in a **fixed order** (sort by id) to avoid deadlock, with a maximum wait; if you cannot get them all, release everything.
 
 ## Follow-up questions
 
-- **What if the work outlasts the TTL?** A watchdog renews it (Redisson renews every 10 seconds when no lease time is set), plus a fencing token.
-- **What happens when you can't get the lock?** State the wait time and behaviour: retry with backoff or return 409.
-- **Trap:** "With a TTL it's safe." A GC pause or a slow network can make two processes both believe they hold the lock.
+- **The job runs longer than the TTL?** Automatic renewal (Redisson's watchdog) plus a fencing token.
+- **What if you cannot get the lock?** Retry with backoff, or return 409.
+- **Trap:** "A TTL makes it safe." A GC pause or a slow network can make two processes both believe they hold the lock.

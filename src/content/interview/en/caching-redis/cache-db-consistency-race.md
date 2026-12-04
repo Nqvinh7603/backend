@@ -20,74 +20,44 @@ quiz:
 
 ## Short answer
 
-There is no **strong consistency** between cache and DB without paying a big price, so the goal is **bounded eventual consistency**: delete keys through an **outbox or CDC** with retries, and always keep a **TTL** as the safety net.
+The goal is for the cache to **match the DB again quickly**: delete keys through an **outbox or CDC** with retries, and always keep a **TTL** as the safety net.
 
 ```mermaid
 flowchart TD
   W["Write DB + commit"] --> O["Outbox or binlog"]
   O --> D["Worker or Debezium"]
   D -->|"DEL key, with retry"| C["Redis"]
-  C -->|"missed one"| T["TTL expiry cleans up"]
+  C -->|"if missed"| T["TTL cleans up"]
 ```
 
 **3 points to say:**
 
-1. Take invalidation out of the request path: an **outbox** or **CDC** (Debezium reading the binlog) deletes keys **with retries**; **TTL** is always the safety net.
-2. Stale data after a delete: suspect a **lagging read replica** first, then local caches, then deleting the wrong key.
-3. The **slow reader** race sets an old value back after the writer deleted it: block it with a **version** or a **lease**.
+1. Delete keys through an outbox or CDC, with retries.
+2. Still seeing old data: suspect a lagging read replica.
+3. A slow reader overwriting with old data: stop it with versions.
 
-## 1. What if deleting from the cache fails?
+## 1. What if deleting the cache fails?
 
-The DB write succeeds and `DEL` fails (Redis timeout, pod dies): the stale value lives until the TTL.
+Like changing a price in the stock room but forgetting the price board at the till: customers see the old price until the board expires (TTL).
 
-| Level | How | Verdict |
-|---|---|---|
-| 1 | Retry in place | Not enough; the process may die |
-| 2 | An invalidation event in an **outbox** in the same transaction, a worker deletes with retries | Durable |
-| 3 | **CDC**: Debezium reads binlog/WAL → Kafka → consumer deletes the key | Catches every write path, manual scripts included |
+| Approach | Verdict |
+|---|---|
+| Retry on the spot | not enough, the process may die |
+| **Outbox**: write an event in the same transaction, a worker deletes with retry | durable |
+| **CDC**: Debezium reads the binlog, a consumer deletes the key | catches every write path |
 
-## 2. Deleted after commit, yet stale data persists?
+Redis does **not take part** in the DB transaction, so `@Transactional` cannot cover the `DEL`.
 
-Suspects in order:
+## 2. Deleted, yet old data still shows?
 
-1. **The reader used a lagging read replica** and reloaded the old value (very common).
-2. **Local caches** (Caffeine) in each pod weren't invalidated.
-3. **The wrong key was deleted** (format mismatch, missing tenant prefix).
-4. **Another flow** is updating the cache with old data.
-5. **A CDN/HTTP cache** in front.
+Suspect in this order: a lagging read replica reloading the old value; per-pod local caches not cleared; the wrong key deleted; a CDN in front.
 
 ## 3. How does the "slow reader" race happen?
 
-The reader reads the DB (v1) → the writer commits v2 and deletes the key → the reader sets v1. The cache holds v1 until the TTL.
-
-- **Version**: store a `version`/`updated_at` and set via Lua **only if the version is newer**.
-- **Lease** (Facebook's Memcache style): on a miss the cache issues a lease token; a delete invalidates it, so a set with an old lease is rejected.
-- **Delayed double delete**: delete again after longer than a DB read takes. Simple, but only lowers the odds.
+A reader reads the DB (version 1) → a writer writes version 2 and deletes the key → the reader sets version 1 into the cache. Stop it by storing a **version** and setting only when it is newer (a Lua script).
 
 ## Follow-up questions
 
 - **What do you ask before designing?** How stale is acceptable: a product price for 5 seconds is not an account balance.
-- **Read-after-write for the writer themselves?** Read straight from the primary for that user; periodically sample cache vs DB to know the real mismatch rate.
-- **Trap:** "Deleting the cache and writing the DB inside one `@Transactional` is atomic." Redis isn't part of the DB transaction.
-
-::::deep[The complete update procedure, step by step]
-**Write path** (cache-aside):
-
-1. Write the DB in a transaction and, **in the same transaction**, an outbox row `ProductChanged(id, version)`; or let CDC read the binlog/WAL.
-2. **After commit**, delete the key once right away (fast, shrinks the stale window). In Spring: `@TransactionalEventListener(phase = AFTER_COMMIT)`.
-3. The outbox/CDC worker deletes the key again **with retries**: the safety net when step 2 fails or the pod dies.
-4. To fully block "slow readers": instead of `DEL`, write a **tombstone** carrying the new `version`, with a short TTL.
-
-**Read path**: on a miss, read the **primary** (not a lagging replica), then set **conditionally on version** with Lua:
-
-```lua
--- KEYS[1]=key  ARGV[1]=version  ARGV[2]=value  ARGV[3]=ttl seconds
-local cur = redis.call('HGET', KEYS[1], 'v')
-if cur and tonumber(cur) >= tonumber(ARGV[1]) then return 0 end  -- a newer copy or tombstone exists
-redis.call('HSET', KEYS[1], 'v', ARGV[1], 'd', ARGV[2])
-redis.call('EXPIRE', KEYS[1], ARGV[3])
-return 1
-```
-
-A reader that finds a tombstone (`v` without `d`) treats it as a miss. A slow reader carrying an old version meets the newer tombstone and is refused, so the window for overwriting with stale data is gone. The price is much more complexity; do it only for data where a few seconds of staleness really hurts (prices, permissions), otherwise TTL + delete-after-commit + CDC is enough.
-::::
+- **The writer wants to see their change at once?** Read straight from the primary DB for that user.
+- **Trap:** "Deleting the cache inside the same `@Transactional` is atomic." Redis is not part of the DB transaction.

@@ -20,36 +20,32 @@ quiz:
 
 ## Short answer
 
-A **pipeline** only **cuts network round trips** and is not atomic. **`MULTI/EXEC`** runs a block of commands **without interleaving** but **has no rollback**. A **Lua script** runs **atomically on the server** and **can branch** on what it reads.
+A **pipeline** only sends many commands in one trip; it is **not atomic**. **`MULTI/EXEC`** runs a block without interleaving but **never rolls back**. **Lua** runs atomically and **can branch** on what it read.
 
 ```mermaid
 flowchart TD
-  Q{"What do you need?"} -->|"only fewer round trips"| P["Pipeline"]
-  Q -->|"a block, no interleaving"| M["MULTI/EXEC"]
-  Q -->|"read, then decide write"| L["Lua script"]
-  M -->|"needs a condition"| W["WATCH, retry on change"]
+  Q{"What do you need?"} -->|"fewer round trips"| P["Pipeline"]
+  Q -->|"block without interleaving"| M["MULTI/EXEC"]
+  Q -->|"read, then decide to write"| L["Lua script"]
 ```
 
 **3 points to say:**
 
-1. A **pipeline** sends many commands at once and is **not atomic**; **MULTI/EXEC** can't read results midway, and a failed command is **not rolled back**.
-2. **`WATCH`** is an optimistic lock: under heavy contention it **retries constantly**, so Lua is usually better.
-3. **Lua** handles "read, then decide to write"; keep scripts **short** because they block the whole instance; on Cluster all keys must share **one slot**.
+1. A pipeline is not a transaction.
+2. `MULTI/EXEC` cannot read results midway.
+3. Lua handles "read, then decide"; keep it very short.
 
 ## 1. How do the three differ?
 
-| Aspect | Pipeline | MULTI/EXEC | Lua (`EVAL`/`FCALL`) |
+Like posting many letters in one envelope (pipeline), queueing to do everything in one go (MULTI), or handing the job to a clerk who decides on the spot (Lua).
+
+| | Pipeline | MULTI/EXEC | Lua |
 |---|---|---|---|
-| Fewer RTTs | Yes | Yes (with pipelining) | Yes, one command |
-| Atomic | No | Yes | Yes |
-| Conditional logic | No | Only via `WATCH` | Yes |
-| One command fails | Others still run | Others still run, no rollback | Stops at the error; earlier writes stay |
+| Atomic | no | yes | yes |
+| Branch on results | no | only via `WATCH` | yes |
+| One command fails | others still run | no rollback | stops; writes so far stay |
 
-## 2. What is `WATCH` for?
-
-`WATCH key` + `MULTI/EXEC` is **optimistic locking**: if the key changes before `EXEC`, the transaction returns null and the client retries. **Under high contention it retries constantly**, so Lua is usually better.
-
-## 3. A Lua example: decrement stock without going negative?
+## 2. How do you decrement stock without going negative?
 
 ```lua
 local s = tonumber(redis.call('GET', KEYS[1]) or '0')
@@ -57,16 +53,14 @@ if s < tonumber(ARGV[1]) then return -1 end     -- not enough stock
 return redis.call('DECRBY', KEYS[1], ARGV[1])   -- atomic decrement
 ```
 
-## 4. What should you watch with Lua?
+## 3. What should you watch with Lua?
 
-- **Long scripts block the whole instance**: keep them short, no loops over large sets.
-- **Redis Cluster**: all keys of a script must be **in the same slot** (hash tag `{order:42}`).
-- **Pass keys via `KEYS`**, don't build them into strings.
-- **Redis 7 Functions** (`FUNCTION LOAD`, `FCALL`): manage scripts as libraries that survive restarts.
+- A long script blocks all of Redis: keep it short, no loops over big sets.
+- Redis Cluster: every key in the script must be in the same slot (hash tag `{order:42}`).
+- Pass keys through `KEYS`, never by string building.
 
 ## Follow-up questions
 
-- **How much does pipelining help?** 1,000 commands go from 1,000 RTTs to a few; use it for bulk loads, not when you need atomicity.
-- **Do Redis transactions roll back?** No: a syntax error cancels the whole block, a runtime error fails only that command.
-- **What if a script runs too long?** `lua-time-limit`/`busy-reply-threshold` only make Redis answer BUSY; they don't kill a script that has already written.
-- **Trap:** "A pipeline is a transaction." Other clients' commands can still interleave with the pipelined ones.
+- **What is `WATCH` for?** Optimistic locking: if the key changes before `EXEC` it aborts and you retry; under heavy contention Lua is better.
+- **How much does a pipeline help?** 1,000 commands go from 1,000 network trips to a few.
+- **Trap:** "A pipeline is a transaction." Other clients' commands can still slip in between.

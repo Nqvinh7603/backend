@@ -20,51 +20,43 @@ quiz:
 
 ## Trả lời ngắn
 
-**Read-through**: cache tự nạp từ DB khi miss. **Write-through**: ghi cache và DB **đồng bộ**. **Write-back**: **chỉ ghi cache**, DB cập nhật theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**.
+**Write-through**: ghi cache và DB **cùng lúc**. **Write-back**: **chỉ ghi cache**, DB cập nhật theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**. **Read-through**: cache tự nạp từ DB khi miss.
 
 ```mermaid
 flowchart TD
-  Q{"Ghi quá nhiều,<br/>chịu mất một ít?"} -->|"có"| WB["Write-back"]
+  Q{"Ghi rất nhiều,<br/>chịu mất một ít?"} -->|"có"| WB["Write-back"]
   Q -->|"không"| R{"Đọc lại ngay sau ghi?"}
   R -->|"luôn luôn"| WT["Write-through"]
   R -->|"hiếm khi"| WA["Write-around"]
-  R -->|"thỉnh thoảng, mặc định"| CA["Cache-aside, xoá key"]
+  R -->|"mặc định"| CA["Cache-aside, xoá key"]
 ```
 
 **3 ý phải nói:**
 
-1. **Write-through** ghi cả hai đồng bộ, cache luôn mới nhưng **latency ghi cao**; **write-around** bỏ qua cache, đọc ngay sau ghi sẽ miss.
-2. **Write-back** gộp ghi thành lô (bộ đếm like/view, analytics) nhưng **có thể mất dữ liệu** khi cache chết trước lúc flush.
-3. Với Redis, mặc định là **cache-aside**; chọn chiến lược theo **tỉ lệ đọc/ghi** và **mức chịu mất dữ liệu**.
+1. Write-back nhanh nhất nhưng có thể mất dữ liệu.
+2. Write-through vẫn có thể lệch DB.
+3. Với Redis, mặc định là cache-aside.
 
-## 1. So sánh các chiến lược?
+## 1. Các chiến lược khác nhau thế nào?
 
-| Chiến lược | Latency ghi | Nhất quán | Rủi ro |
-|---|---|---|---|
-| Write-through | Cao (2 lần ghi) | Cache luôn mới | Cache chứa cả dữ liệu không ai đọc |
-| Write-back | Rất thấp | DB trễ hơn cache | Mất dữ liệu nếu cache chết trước khi flush |
-| Write-around | Bằng ghi DB | Đọc ngay sau ghi sẽ miss | Hợp dữ liệu ghi nhiều, ít đọc lại |
-| Cache-aside (xoá key) | Bằng ghi DB | Cửa sổ cũ nhỏ | Race giữa reader và writer |
+Giống ghi chép ở quán: ghi sổ cái ngay mỗi đơn (write-through), ghi giấy nháp rồi cuối ngày mới chép (write-back), hay chỉ ghi sổ cái (write-around).
 
-## 2. Redis có làm read-through được không?
+| Chiến lược | Tốc độ ghi | Rủi ro |
+|---|---|---|
+| Write-through | chậm (2 lần ghi) | cache chứa cả dữ liệu không ai đọc |
+| Write-back | rất nhanh | mất dữ liệu nếu cache chết trước khi đẩy xuống DB |
+| Write-around | bằng ghi DB | đọc ngay sau ghi sẽ miss |
 
-Read-through/write-through cần **lớp cache "biết đọc DB"**: Caffeine `LoadingCache`, Hazelcast/Coherence với `MapStore`. **Redis không tự biết đọc DB**, nên với Redis ứng dụng gần như luôn làm **cache-aside**.
+## 2. Khi nào write-back đáng giá?
 
-## 3. Khi nào write-back đáng giá?
+Khi lượng ghi quá lớn để DB chịu từng lần: đếm like/view, số liệu analytics. Gộp nhiều thay đổi thành một lần ghi DB mỗi vài giây; muốn không mất thì đẩy qua hàng đợi bền như Kafka.
 
-Khi lượng ghi **quá lớn để DB chịu từng lần**: bộ đếm like/view, số liệu analytics, vị trí GPS. Gộp nhiều thay đổi thành **một lần ghi DB mỗi vài giây**.
+## 3. Redis có tự làm read-through không?
 
-Đổi lại:
-
-- Chấp nhận **mất một phần dữ liệu khi crash**, hoặc dùng hàng đợi bền (Kafka) thay vì RAM.
-- Xử lý **thứ tự và idempotency** khi flush.
-
-## 4. Write-through có làm cache và DB luôn khớp?
-
-**Không.** Ghi DB thành công mà ghi cache lỗi (hoặc ngược lại) thì vẫn lệch: hai lần ghi không nằm trong một transaction. Vì vậy nhiều đội chọn **cache-aside + xoá key + TTL** làm mặc định.
+Không, Redis không biết đọc DB. Read-through cần thư viện như Caffeine `LoadingCache`; với Redis, ứng dụng làm cache-aside.
 
 ## Câu hỏi nối tiếp
 
-- **Mỗi chiến lược hợp ví dụ nào?** Write-back cho counter, write-around cho log/audit, write-through cho config đọc rất nhiều.
-- **Write-back làm sao không mất dữ liệu?** Flush định kỳ + AOF, hoặc đẩy sự kiện vào Kafka để consumer ghi DB.
+- **Ví dụ cho từng chiến lược?** Write-back cho bộ đếm, write-around cho log, write-through cho cấu hình đọc rất nhiều.
+- **Write-back làm sao không mất dữ liệu?** Đẩy sự kiện vào Kafka để consumer ghi DB.
 - **Bẫy:** "Write-through đảm bảo cache và DB luôn khớp." Hai lần ghi không chung transaction nên vẫn có thể lệch.

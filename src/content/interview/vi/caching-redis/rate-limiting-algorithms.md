@@ -20,65 +20,49 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn thuật toán khác nhau ở cách xử lý **burst**: **fixed window** đơn giản nhưng cho **gấp đôi giới hạn ở ranh giới**, **sliding window** làm mượt ranh giới, **token bucket** cho burst tới dung lượng bucket, **leaky bucket** xả ra với **tốc độ cố định**.
+Khác nhau ở cách xử lý **dồn dập**: **fixed window** **lọt gấp đôi ở biên**, **sliding window** làm mượt biên, **token bucket** cho dồn ngắn, **leaky bucket** xả đều.
 
 ```mermaid
 flowchart TD
-  Q{"Muốn gì với burst?"} -->|"cho burst ngắn"| TB["Token bucket"]
-  Q -->|"lưu lượng ra đều"| LB["Leaky bucket"]
+  Q{"Muốn gì với burst?"} -->|"cho dồn ngắn"| TB["Token bucket"]
+  Q -->|"đầu ra đều"| LB["Leaky bucket"]
   Q -->|"chính xác mà rẻ"| SW["Sliding window counter"]
-  Q -->|"đơn giản nhất"| FW["Fixed window,<br/>gấp đôi ở biên"]
+  Q -->|"đơn giản nhất"| FW["Fixed window"]
 ```
 
 **3 ý phải nói:**
 
-1. **Fixed window** sai ở biên: 100 req lúc 00:59 và 100 lúc 01:00 là **200 request trong 2 giây** vẫn hợp lệ.
-2. **Sliding window counter** chỉ cần **hai counter**, xấp xỉ tốt; **sliding log** chính xác nhưng tốn bộ nhớ theo số request.
-3. **Token bucket** cho burst, không cần timer (Guava, Bucket4j); **leaky bucket** khi phía sau cần **lưu lượng đều**.
+1. Fixed window lọt gấp đôi ở biên.
+2. Sliding window chỉ cần hai bộ đếm.
+3. Token bucket cho dồn, leaky bucket ép đều.
 
 ## 1. Fixed window sai ở đâu?
 
-Giới hạn 100 req/phút: gửi 100 request lúc 00:59 và 100 request lúc 01:00, tức **200 request trong 2 giây** mà vẫn hợp lệ. Mọi client còn bị reset cùng lúc đầu phút, dễ tạo "đợt sóng".
+Giống vé tháng tính theo lịch: dùng hết cuối tháng này, sang đầu tháng sau lại dùng hết tiếp.
+
+Giới hạn 100 request/phút: gửi 100 lúc 00:59 và 100 lúc 01:00 là **200 request trong 2 giây** vẫn hợp lệ.
 
 ## 2. So sánh các thuật toán?
 
-| Thuật toán | Bộ nhớ mỗi key | Burst | Độ chính xác |
-|---|---|---|---|
-| Fixed window | 1 counter | Gấp 2 ở biên | Thấp |
-| Sliding log (ZSET timestamp) | Theo số request | Không | Chính xác |
-| Sliding window counter | 2 counter | Ít | Xấp xỉ tốt |
-| Token bucket | tokens + lastRefill | Có, tới capacity | Tốt |
-| Leaky bucket | Hàng đợi / mức nước | Không | Tốt |
+| Thuật toán | Bộ nhớ mỗi key | Burst |
+|---|---|---|
+| Fixed window | 1 bộ đếm | gấp 2 ở biên |
+| Sliding log | theo số request | không |
+| Sliding window counter | 2 bộ đếm | ít |
+| Token bucket | số token + lần nạp cuối | có, tới dung lượng |
+| Leaky bucket | hàng đợi | không |
 
-## 3. Sliding window counter và token bucket tính thế nào?
+## 3. Token bucket tính thế nào?
 
 ```text
-Sliding window counter: count = current + previous × (1 − elapsed / window)
-Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
-                        cho qua nếu tokens ≥ 1, rồi trừ 1
+tokens = min(cap, tokens + (now − last) × rate)
+cho qua nếu tokens ≥ 1, rồi trừ 1
 ```
 
-- Sliding counter chỉ tốn hai counter; Cloudflare báo sai số rất nhỏ với cách này.
-- Token bucket **không cần timer**, chỉ tính lại lúc có request. Đây là mô hình của Guava `RateLimiter`, Bucket4j, AWS API Gateway.
-
-## 4. Token bucket hay leaky bucket?
-
-- **Leaky bucket**: khi phía sau cần **lưu lượng đều**, ví dụ gọi API đối tác có giới hạn cứng.
-- **Token bucket**: API công khai muốn **cho người dùng burst ngắn**.
+Không cần timer, chỉ tính lại khi có request. Guava `RateLimiter`, Bucket4j dùng mô hình này.
 
 ## Câu hỏi nối tiếp
 
-- **Bị chặn thì trả gì?** HTTP 429 kèm `Retry-After` và header `RateLimit-*`.
-- **Limit theo khoá nào?** User id, API key, IP; nhiều tầng (global, theo tenant, theo endpoint).
-- **Rate limit để làm gì?** Chặn brute-force và bot, chống **noisy neighbor** (một khách ăn hết tài nguyên của người khác), giữ chi phí API trả tiền (SMS, LLM), và chia gói dịch vụ (Free 60 req/phút, Pro 1.000).
-- **Bẫy:** "Token bucket và leaky bucket giống nhau." Token bucket cho burst, leaky bucket ép tốc độ ra không đổi.
-
-::::deep[Chọn thuật toán theo bài toán cụ thể]
-| Bài toán | Thuật toán | Vì sao |
-|---|---|---|
-| Ô gợi ý tìm kiếm, gõ nhanh 5–10 req/giây | Token bucket | Cho burst ngắn, chặn khi kéo dài |
-| Đẩy lệnh sang cổng thanh toán giới hạn 50 TPS | Leaky bucket (hàng đợi) | Tốc độ ra đều, phía sau không bị dội |
-| OTP: tối đa 3 tin trong 5 phút mỗi số | Fixed window hoặc sliding log | Số nhỏ, cần dễ giải thích cho người dùng |
-| Đăng nhập sai tối đa 5 lần trong bất kỳ 15 phút nào | Sliding log (ZSET) | Cần chính xác, số sự kiện mỗi key ít |
-| Quota 10.000 req/giờ cho hàng triệu API key | Sliding window counter | Hai counter mỗi key, bộ nhớ nhỏ |
-::::
+- **Bị chặn thì trả gì?** HTTP 429 kèm `Retry-After`.
+- **Limit theo khoá nào?** User id, API key, IP; có thể nhiều tầng (toàn hệ thống, theo khách, theo endpoint).
+- **Bẫy:** "Token bucket và leaky bucket giống nhau." Token bucket cho dồn, leaky bucket ép tốc độ ra không đổi.

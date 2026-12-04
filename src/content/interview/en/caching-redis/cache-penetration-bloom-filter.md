@@ -20,63 +20,47 @@ quiz:
 
 ## Short answer
 
-**Penetration** is when requests ask for **keys that don't exist** (negative ids, random ids from a bot probing): the cache has nothing to return, so **every request goes to the DB**. Fix it by **caching the "not found" result** with a short TTL, or by putting a **Bloom filter** in front.
+**Penetration**: requests ask for **keys that do not exist**, the cache never hits, so **every request reaches the DB**. Fix it by **caching the empty result** or a **Bloom filter**.
 
 ```mermaid
 flowchart TD
-  R["Request by id"] --> V["Validate the input"]
+  R["Request by id"] --> V["Validate input"]
   V --> B{"Bloom filter?"}
   B -->|"definitely not"| N["Return not found"]
-  B -->|"maybe present"| C["Cache, DB on miss"]
-  C -->|"not in DB"| S["Cache null, short TTL"]
+  B -->|"maybe"| C["Cache, then DB on miss"]
+  C -->|"not in DB"| S["Cache empty, short TTL"]
 ```
 
 **3 points to say:**
 
-1. **Cache null** (a sentinel) with a short 30–60 second TTL; remember to **delete the sentinel on insert** of that record.
-2. **Bloom filter**: "no" is certain, "yes" only means maybe; 1% false positives ≈ **9.6 bits per element**.
-3. **Validate the input first**: a malformed id is rejected right away, never touching cache or DB.
+1. Validate the input first.
+2. Cache empty results for 30–60 seconds.
+3. A Bloom filter is only certain when it says "no".
 
-## 1. How do you cache null results?
+## 1. How do you cache an empty result?
 
-Store a **sentinel** (`"__NULL__"`) with a short TTL (30–60 seconds).
+Like an information desk with a sign "nobody called X works here": no running to the back office every time someone asks.
 
-- **Risk 1**: an attacker with endless random ids **fills the cache with junk keys**, evicting real ones.
-- **Risk 2**: a record created afterwards is still reported missing until the TTL; **delete the sentinel on insert**.
+Store a marker value (`"__NULL__"`) with a 30–60 second TTL. Risks: endless made-up ids fill the cache with junk keys; a record created afterwards still reads as "missing" until the TTL ends, so **delete the marker on insert**.
 
 ## 2. How does a Bloom filter work?
 
-An array of m bits and k hash functions.
-
-- **Add**: set k bits.
-- **Check**: any bit 0 means **definitely absent**; all k bits 1 means **"maybe present"**.
-- **No false negatives**, only false positives.
-
-1% false positives needs about **9.6 bits per element**: 100 million usernames take only about **120 MB**.
+An array of bits and a few hash functions: if any bit is 0 the item is **definitely absent**; if all are 1 it is only **maybe present**.
 
 ```java
 BloomFilter<String> f = BloomFilter.create(Funnels.stringFunnel(UTF_8), 100_000_000, 0.01);
-if (!f.mightContain(username)) return AVAILABLE;              // definitely not taken
+if (!f.mightContain(username)) return AVAILABLE;               // definitely free
 return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 ```
 
-## 3. What about a distributed Bloom filter?
+A 1% error rate costs only about 9.6 bits per item: 100 million usernames take about 120 MB.
 
-- **RedisBloom**: `BF.ADD`, `BF.EXISTS`.
-- **Standard Bloom filters can't delete**: use Counting Bloom, a Cuckoo filter, or periodic rebuilds.
-- **Load it from the DB** at startup and update it on insert.
+## 3. What do you use with many instances?
 
-## 4. How do you build a public username-check API?
-
-1. **Rate limit** per IP/device.
-2. **Bloom filter** answers "not taken" fast.
-3. **Query the DB via a unique index** only for "maybe".
-4. **Cache the result** briefly.
-
-The check **doesn't guarantee uniqueness**: the DB's unique constraint is the real gate at signup.
+RedisBloom (`BF.ADD`, `BF.EXISTS`). A standard Bloom filter cannot delete items: use a Cuckoo filter or rebuild it periodically.
 
 ## Follow-up questions
 
-- **Where's the earliest block?** Input validation: negative or malformed ids get a 400 without touching the cache.
-- **How do you size a Bloom filter?** `m = -n·ln(p)/(ln2)²`, don't guess.
-- **Trap:** "If a Bloom filter says 'yes', it's definitely there." It's only certain when it says "no".
+- **Where do you block earliest?** Input validation: negative or malformed ids return 400.
+- **Is a "username free" check enough?** No, the unique constraint in the DB is the real guard at sign-up.
+- **Trap:** "A Bloom filter saying 'yes' means it is there." It is only certain when it says "no".

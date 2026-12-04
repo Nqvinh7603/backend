@@ -20,59 +20,51 @@ quiz:
 
 ## Short answer
 
-Redis runs commands **on one thread**, so **anything that holds the thread** (O(N) commands, big keys, fork, swap) raises p99 for **every client**. A **hot key** piles load onto **one node**, so adding nodes doesn't help.
+Redis runs commands **on one thread**, so a slow command or a **huge key** slows **every client**. A **very hot key** puts all its load on **one node**, so adding nodes does not help.
 
 ```mermaid
 flowchart TD
   T["p99 up, client timeouts"] --> S["SLOWLOG, LATENCY DOCTOR"]
-  S -->|"O(N) command, big key"| K["SCAN, UNLINK, split buckets"]
-  T -->|"one node overloaded"| H["Hot key: L1, replicate key"]
-  S --> I["INFO: memory, fork, CPU"]
-  I --> N["Network, swap, THP"]
+  S -->|"slow command, big key"| K["SCAN, UNLINK, split it"]
+  T -->|"one node overloaded"| H["Hot key: local cache, replicate"]
 ```
 
 **3 points to say:**
 
-1. **Replace `KEYS` with `SCAN`**, block dangerous commands with ACL or `rename-command`; find the culprit with `SLOWLOG GET`.
-2. **Big keys**: split into buckets, delete with **`UNLINK`**, read in parts with `HSCAN`.
-3. A **hot key** lives on one slot, one node, one core: an **L1 local cache** for a few seconds, **replicate the key**, read from replicas.
+1. Replace `KEYS` with `SCAN`.
+2. Split big keys and delete them with `UNLINK`.
+3. Cache hot keys locally for a few seconds.
 
-## 1. What are slow commands and where do you find them?
+## 1. What is a slow command and where do you find it?
 
-- **`KEYS *`** walks the whole keyspace: tens of millions of keys block for seconds. Use `SCAN 0 MATCH user:* COUNT 1000` instead (cursor-based, may return duplicates, so dedup on the client).
-- **Block dangerous commands** with `rename-command` or ACLs: `KEYS`, `FLUSHALL`.
-- **Find the culprit**: `SLOWLOG GET`, `LATENCY DOCTOR`, `INFO commandstats`.
+Like a counter with one clerk: one customer with a long errand makes the whole queue wait.
 
-## 2. What do big keys cause, and how do you fix them?
+- `KEYS *` walks the whole keyspace; tens of millions of keys block for seconds. Use `SCAN 0 MATCH user:* COUNT 1000`.
+- Block dangerous commands (`KEYS`, `FLUSHALL`) with ACLs.
+- Find the culprit: `SLOWLOG GET`, `LATENCY DOCTOR`.
 
-Examples: a hash with 5 million fields, a list of hundreds of MB, a string over 10 MB.
+## 2. How do you handle a big key?
+
+Examples: a hash with 5 million fields, a string over 10 MB.
 
 | Causes | Fix |
 |---|---|
-| Slow full reads, bandwidth spikes | Split into buckets: `user:{id}:events:{yyyymmdd}` |
-| Deletes block the thread | `UNLINK`, enable `lazyfree-lazy-eviction`, `lazyfree-lazy-expire` |
-| Stuck slot migration, replication lag | Read in parts with `HSCAN` |
+| slow reads, heavy bandwidth | split by day: `user:{id}:events:{yyyymmdd}` |
+| deleting blocks the thread | `UNLINK` (deletes in the background) |
+| reading everything at once | read in parts with `HSCAN` |
 
-Find them with `redis-cli --bigkeys` / `--memkeys` or by analysing an RDB file.
+Find them with `redis-cli --bigkeys`.
 
 ## 3. How do you handle a hot key?
 
-A key taking 200K QPS lives on **one slot, one node, one core**.
+A key read 200 thousand times per second lives on **one node**.
 
-- **An L1 local cache** for a few seconds in the app: the most effective.
-- **Replicate** it as `key#0..key#N` across slots and read a random one.
-- **Read from replicas**.
-
-Find hot keys with `redis-cli --hotkeys` (needs an LFU policy) or client-side stats.
-
-## 4. Infrastructure causes?
-
-- **Swap**: set `maxmemory` below RAM, disable swap.
-- **Transparent Huge Pages** make fork slow.
-- **AOF fsync** on slow disks; **noisy neighbours** on VMs.
+- A local cache in the app for a few seconds: the most effective.
+- Replicate it as `key#0..key#N` and read a random copy.
+- Read from replicas.
 
 ## Follow-up questions
 
-- **Redis used as a rate limiter is raising API p99?** Short timeouts + fail-open, or count locally and sync periodically.
-- **How do you prevent big keys up front?** A size convention (e.g. ≤ 10 KB, ≤ 5,000 elements) checked in review.
-- **Trap:** "Redis Cluster solves hot keys." Cluster spreads keys, not a single key.
+- **How do you prevent big keys?** Size rules (≤ 10 KB, ≤ 5,000 elements) checked in review.
+- **Infrastructure causes?** Swap, Transparent Huge Pages, a slow disk when writing the AOF.
+- **Trap:** "Redis Cluster solves hot keys." The cluster spreads many keys across nodes; it does not split one key.

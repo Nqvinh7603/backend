@@ -20,51 +20,49 @@ quiz:
 
 ## Short answer
 
-**Redis** is an **in-memory** key-value store with **built-in data structures**: caching, sessions, counters, rate limiting, locks, leaderboards, light queues. Pick the right type and each operation is **one O(1) or O(log N) command on the server**.
+**Redis** is an **in-RAM** key-value store with **many built-in data types**. Pick the right type and each job becomes **one command on the server**: fast and never interleaved.
 
 ```mermaid
 flowchart TD
-  Q{"What is the problem?"} -->|"cache, counter, lock"| S["String"]
+  Q{"What is the job?"} -->|"cache, counter, lock"| S["String"]
   Q -->|"edit single fields"| H["Hash"]
   Q -->|"unique members"| ST["Set"]
-  Q -->|"ranking, delay queue"| Z["Sorted set"]
+  Q -->|"ranking, delayed queue"| Z["Sorted set"]
   Q -->|"log with consumer groups"| X["Stream"]
 ```
 
 **3 points to say:**
 
-1. Pick the type so the operation is **one atomic server-side command**, instead of reading the whole object into the app and writing it back.
-2. **Hash** for editing single fields, **JSON string** for reading and writing as a whole; small hashes are stored as a very compact **`listpack`**.
-3. **Sorted set** = **skiplist + hashtable**: `ZADD`/`ZRANK` in O(log N), a fit for leaderboards and delay queues.
+1. One command on the server, no app round trip.
+2. A hash when you edit single fields.
+3. A sorted set for ranking, O(log N).
 
-## 1. Which type for what?
+## 1. Which type for which job?
 
-| Type | Example use | Typical commands |
+Like a toolbox: screwdriver for screws, hammer for nails. Pick the wrong type and you must pull the whole value into the app to work on it.
+
+| Type | Typical use | Key commands |
 |---|---|---|
-| String | JSON cache, counters, locks | `SET k v EX 60 NX`, `INCR` |
-| Hash | Multi-field objects, carts (`cart:{user}` → sku: qty) | `HSET`, `HINCRBY`, `HGETALL` |
-| List | Recent feeds, simple queues | `LPUSH`, `LTRIM`, `BLMOVE` |
-| Set | Tags, who liked, unique members | `SADD`, `SISMEMBER`, `SINTER` |
-| Sorted set | Leaderboards, delayed queues, sliding windows | `ZADD`, `ZREVRANGE`, `ZRANK` |
-| Stream | Event logs with consumer groups | `XADD`, `XREADGROUP`, `XACK` |
-| HyperLogLog / Bitmap | Approximate unique counts, daily check-ins | `PFADD`, `SETBIT` |
+| String | JSON cache, counter, lock | `SET k v EX 60 NX`, `INCR` |
+| Hash | Multi-field object, shopping cart | `HSET`, `HINCRBY` |
+| List | Recent feed, simple queue | `LPUSH`, `LTRIM` |
+| Set | Tags, who liked a post | `SADD`, `SISMEMBER` |
+| Sorted set | Leaderboard, delayed queue | `ZADD`, `ZREVRANK` |
+| Stream | Event log with consumer groups | `XADD`, `XREADGROUP` |
 
-## 2. Hash or a JSON string for a user?
+## 2. Hash or JSON string for a user?
 
-- **Hash**: when you read/update **individual fields** (`HINCRBY` reward points) without overwriting the object.
-- **JSON string**: when you always read/write **the whole thing** and the object is nested.
+- **Hash**: you edit **single fields** (`HINCRBY` reward points) without overwriting the whole object.
+- **JSON string**: you always read and write it **whole**, nested objects.
 
-Small hashes (by default ≤ 128 fields, values ≤ 64 bytes) use the very compact **`listpack`** encoding; past that they become hashtables using much more RAM. **Splitting hashes** can save a lot of memory.
+Small hashes (≤ 128 fields) are stored in compact `listpack` form, which saves a lot of RAM.
 
-## 3. Why are sorted sets fast?
+## 3. Why is a sorted set fast?
 
-- **Skiplist + hashtable**: `ZADD`/`ZRANK` O(log N), top-K O(log N + K).
-- A skiplist was chosen over a balanced tree because it's **simple to implement and range scans come naturally**, with similar performance.
-- A leaderboard of **50 million players** still works on one ZSET (a few GB of RAM), or split by season/region.
+Inside it is a **skiplist + hashtable**: `ZADD` and `ZREVRANK` are both O(log N), and fetching the top 10 is O(log N) too. A leaderboard of tens of millions of players still runs fine on one sorted set.
 
 ## Follow-up questions
 
-- **A concrete example?** A cart as a hash with a 30-day TTL.
-- **When not to use Redis?** Ad-hoc queries, joins, durable ACID transactions, or data far larger than RAM.
-- **How do you check encoding and size?** `OBJECT ENCODING key`, `MEMORY USAGE key`.
-- **Trap:** "Redis is just a string cache." Its biggest value is atomic server-side data structures.
+- **When not to use Redis?** You need ad-hoc queries, joins, durable transactions, or data much larger than RAM.
+- **How much RAM does a key use?** `MEMORY USAGE key`, `OBJECT ENCODING key`.
+- **Trap:** "Redis is just a string cache." Its biggest value is data structures updated atomically on the server.

@@ -20,51 +20,43 @@ quiz:
 
 ## Short answer
 
-**Read-through**: the cache loads from the DB itself on a miss. **Write-through**: write cache and DB **synchronously**. **Write-back**: **write only the cache**, the DB is updated in batches later. **Write-around**: write straight to the DB, **skipping the cache**.
+**Write-through**: write cache and DB **together**. **Write-back**: **write only the cache**, the DB later in batches. **Write-around**: write the DB, **skipping the cache**. **Read-through**: the cache loads the DB itself on a miss.
 
 ```mermaid
 flowchart TD
-  Q{"Very heavy writes,<br/>can lose a little?"} -->|"yes"| WB["Write-back"]
-  Q -->|"no"| R{"Read right after write?"}
+  Q{"Huge write volume,<br/>can lose a little?"} -->|"yes"| WB["Write-back"]
+  Q -->|"no"| R{"Read right after writing?"}
   R -->|"always"| WT["Write-through"]
   R -->|"rarely"| WA["Write-around"]
-  R -->|"sometimes, the default"| CA["Cache-aside, delete key"]
+  R -->|"default"| CA["Cache-aside, delete key"]
 ```
 
 **3 points to say:**
 
-1. **Write-through** writes both synchronously: the cache is always fresh but **write latency is high**; **write-around** skips the cache, so a read right after the write misses.
-2. **Write-back** batches writes (like/view counters, analytics) but **can lose data** if the cache dies before it flushes.
-3. With Redis the default is **cache-aside**; choose by **read/write ratio** and **how much data loss you can tolerate**.
+1. Write-back is fastest but can lose data.
+2. Write-through can still drift from the DB.
+3. With Redis, the default is cache-aside.
 
-## 1. How do the strategies compare?
+## 1. How do the strategies differ?
 
-| Strategy | Write latency | Consistency | Risk |
-|---|---|---|---|
-| Write-through | High (2 writes) | Cache always fresh | Cache also holds data nobody reads |
-| Write-back | Very low | DB lags the cache | Data loss if the cache dies before flushing |
-| Write-around | Same as a DB write | A read right after the write misses | Suits write-heavy, rarely re-read data |
-| Cache-aside (delete key) | Same as a DB write | Small stale window | Reader/writer race |
+Like bookkeeping at a café: write every order in the ledger at once (write-through), jot on scrap paper and copy at day's end (write-back), or only write the ledger (write-around).
 
-## 2. Can Redis do read-through?
+| Strategy | Write speed | Risk |
+|---|---|---|
+| Write-through | slow (2 writes) | the cache holds data nobody reads |
+| Write-back | very fast | data lost if the cache dies before flushing to the DB |
+| Write-around | same as a DB write | a read right after the write misses |
 
-Read-through/write-through need **a cache layer that knows how to read the DB**: Caffeine `LoadingCache`, Hazelcast/Coherence with a `MapStore`. **Redis doesn't know how to read your DB**, so with Redis the app almost always does **cache-aside**.
+## 2. When is write-back worth it?
 
-## 3. When is write-back worth it?
+When writes are too many for the DB to take one by one: like/view counters, analytics numbers. Merge many changes into one DB write every few seconds; to avoid losing them, push through a durable queue such as Kafka.
 
-When writes are **too many for the DB to take one by one**: like/view counters, analytics metrics, GPS positions. Merge many changes into **one DB write every few seconds**.
+## 3. Can Redis do read-through itself?
 
-The cost:
-
-- Accept **losing some data on a crash**, or use a durable queue (Kafka) instead of RAM.
-- Handle **ordering and idempotency** when flushing.
-
-## 4. Does write-through keep cache and DB always in sync?
-
-**No.** If the DB write succeeds and the cache write fails (or vice versa), they diverge: the two writes aren't in one transaction. That's why many teams default to **cache-aside + delete key + TTL**.
+No, Redis does not know how to read your DB. Read-through needs a library such as Caffeine `LoadingCache`; with Redis the application does cache-aside.
 
 ## Follow-up questions
 
-- **Which example suits each?** Write-back for counters, write-around for logs/audit, write-through for very read-heavy config.
-- **How do you make write-back not lose data?** Periodic flushes + AOF, or push events to Kafka and let a consumer write the DB.
-- **Trap:** "Write-through guarantees cache and DB always match." The two writes share no transaction, so they can still diverge.
+- **An example for each strategy?** Write-back for counters, write-around for logs, write-through for very read-heavy config.
+- **How does write-back avoid losing data?** Push events into Kafka and let a consumer write the DB.
+- **Trap:** "Write-through keeps cache and DB always in sync." The two writes are not one transaction, so they can still drift.

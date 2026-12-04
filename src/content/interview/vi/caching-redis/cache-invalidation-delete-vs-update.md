@@ -20,43 +20,36 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định **xoá key thay vì update**, theo thứ tự **ghi DB, commit, rồi mới xoá cache**. Xoá **idempotent** nên không sợ ghi đè sai thứ tự; xoá cache trước khi ghi DB thì reader dễ nạp lại giá trị cũ.
+Mặc định **xoá key thay vì cập nhật**, theo thứ tự **ghi DB, commit, rồi mới xoá cache**. Xoá làm lại bao nhiêu lần cũng như nhau, nên không sợ sai thứ tự.
 
 ```mermaid
 flowchart TD
   A["Ghi DB"] --> B["Commit"]
   B -->|"AFTER_COMMIT"| C["DEL key"]
-  C -->|"vài trăm ms sau"| D["DEL lần nữa"]
-  D --> E["Lần đọc sau nạp bản mới"]
+  C --> E["Lần đọc sau nạp bản mới"]
 ```
 
 **3 ý phải nói:**
 
-1. **Xoá, không update**: hai writer cùng update cache có thể **đến sai thứ tự**, cache giữ giá trị cũ tới hết TTL.
-2. **Ghi DB → commit → xoá**; trong Spring dùng `@TransactionalEventListener(AFTER_COMMIT)`, không xoá trong method `@Transactional`.
-3. **Delayed double delete** dọn race hiếm của reader chậm; **TTL** luôn là lưới an toàn cuối.
+1. Xoá key, không cập nhật cache.
+2. Ghi DB, commit rồi mới xoá.
+3. TTL là lưới an toàn cuối cùng.
 
-## 1. Vì sao không update cache?
+## 1. Vì sao không cập nhật cache?
+
+Giống hai người cùng sửa bảng giá: người sửa sau mà dán bảng trước thì bảng cũ lại đè lên.
 
 | Bước | DB | Cache |
 |---|---|---|
 | A ghi DB = 1 | 1 | |
-| B ghi DB = 2 | 2 | |
-| B set cache = 2 | 2 | 2 |
-| A set cache = 1 (đến muộn) | 2 | **1 (sai tới hết TTL)** |
+| B ghi DB = 2, set cache = 2 | 2 | 2 |
+| A set cache = 1 (đến muộn) | 2 | **1, sai tới hết TTL** |
 
-Update cache còn đòi **tính lại cả object** (có khi là kết quả join nhiều bảng) ở mọi chỗ ghi. **Xoá thì idempotent**, thứ tự không quan trọng.
+Xoá thì thứ tự nào cũng ra kết quả đúng: lần đọc sau nạp bản mới.
 
 ## 2. Vì sao ghi DB trước rồi mới xoá?
 
-Nếu xoá trước:
-
-1. Writer xoá key.
-2. Reader miss, đọc DB **vẫn là giá trị cũ** (writer chưa commit).
-3. Reader set cache giá trị cũ.
-4. Writer commit. Cache sai tới hết TTL.
-
-Cửa sổ này **rộng bằng cả transaction**, rất dễ xảy ra. Ghi DB rồi xoá vẫn còn một race hiếm, nhưng cửa sổ hẹp hơn nhiều.
+Xoá trước thì trong lúc writer chưa commit, reader miss, đọc DB **vẫn là giá trị cũ** rồi nạp lại vào cache. Cửa sổ lỗi này rộng bằng cả transaction.
 
 ## 3. Xoá "sau commit" trong Spring thế nào?
 
@@ -65,14 +58,10 @@ Cửa sổ này **rộng bằng cả transaction**, rất dễ xảy ra. Ghi DB 
 void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ```
 
-**Không xoá bên trong method `@Transactional`**: lúc đó chưa commit.
-
-## 4. "Delayed double delete" là gì?
-
-Xoá ngay sau commit, rồi **xoá lần nữa sau vài trăm ms** để dọn giá trị cũ mà reader chậm vừa nạp.
+Có thể xoá thêm lần nữa sau vài trăm ms (delayed double delete) để dọn bản cũ do reader chậm nạp.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá cache thất bại thì sao?** Retry qua hàng đợi, hoặc dùng CDC đọc binlog để xoá.
-- **Khi nào update cache là hợp lý?** Khi mỗi key chỉ có **một writer** và có version để so sánh.
-- **Bẫy:** "Xoá cache bên trong `@Transactional` là sau khi ghi." Transaction chưa commit, reader vẫn đọc được giá trị cũ.
+- **Xoá cache thất bại thì sao?** Thử lại qua hàng đợi, hoặc dùng CDC đọc binlog để xoá.
+- **Khi nào cập nhật cache là hợp lý?** Khi mỗi key chỉ có một writer và có version để so sánh.
+- **Bẫy:** "Xoá cache bên trong `@Transactional` là sau khi ghi." Lúc đó chưa commit, reader vẫn đọc được giá trị cũ.

@@ -20,48 +20,45 @@ quiz:
 
 ## Trả lời ngắn
 
-Key hết hạn **không bị xoá ngay**: Redis **xoá lười** khi có người truy cập và **xoá chủ động** bằng cách lấy mẫu định kỳ. Chạm `maxmemory` thì áp dụng `maxmemory-policy`: mặc định **`noeviction`** từ chối ghi; cache nên dùng **`allkeys-lru`** hoặc **`allkeys-lfu`**.
+Key hết hạn **không bị xoá ngay**: xoá khi bị đọc hoặc khi quét định kỳ. Đầy `maxmemory` thì mặc định **`noeviction`** báo lỗi khi ghi; cache nên đặt **`allkeys-lru`** hoặc **`allkeys-lfu`**.
 
 ```mermaid
 flowchart TD
   W["Lệnh ghi"] --> M{"Chạm maxmemory?"}
   M -->|"chưa"| OK["Ghi bình thường"]
   M -->|"noeviction"| E["Lỗi OOM"]
-  M -->|"allkeys-lru hoặc lfu"| V["Đuổi key ít dùng"]
-  M -->|"volatile-*"| T["Chỉ đuổi key có TTL"]
+  M -->|"allkeys-lru, lfu"| V["Đuổi key ít dùng"]
 ```
 
 **3 ý phải nói:**
 
-1. Hết hạn = **lazy** (kiểm khi đọc) + **active** (khoảng 10 lần/giây lấy mẫu 20 key); RAM **không giải phóng đúng giây** hết hạn.
-2. **Replica không tự xoá** key hết hạn, nó chờ `DEL` từ master.
-3. LRU của Redis là **xấp xỉ** (lấy mẫu 5 key); **LFU** chống được một đợt scan đẩy dữ liệu nóng ra.
+1. Cache phải tự đổi `maxmemory-policy`.
+2. Hết hạn không giải phóng RAM ngay giây đó.
+3. LFU giữ được key nóng.
 
 ## 1. Key hết hạn bị xoá lúc nào?
 
-- **Lazy**: mỗi lần đọc key, Redis kiểm hạn và xoá nếu quá hạn.
-- **Active**: khoảng 10 lần mỗi giây, lấy mẫu 20 key có TTL, xoá key hết hạn; hơn 25% mẫu đã hết hạn thì lặp tiếp.
-- Vì vậy bộ nhớ **có thể chứa key "chết"** một thời gian.
+Giống đồ ăn quá hạn trong tủ: chỉ bị vứt khi có người mở ra thấy, hoặc khi dọn tủ định kỳ.
 
-**Replica không tự xoá** key hết hạn; nó chờ lệnh `DEL` từ master. Từ Redis 3.2, replica trả "không tồn tại" cho key đã hết hạn khi đọc, nhưng bộ nhớ chỉ được giải phóng khi master gửi `DEL`.
+- **Khi đọc**: Redis kiểm hạn và xoá nếu quá hạn.
+- **Quét định kỳ**: khoảng 10 lần mỗi giây, lấy mẫu 20 key có TTL và xoá key hết hạn.
 
-## 2. Các eviction policy là gì?
+Replica không tự xoá; nó chờ lệnh `DEL` từ master.
 
-| Policy | Ý nghĩa |
+## 2. Các chính sách đuổi key là gì?
+
+| Chính sách | Ý nghĩa |
 |---|---|
-| `noeviction` | Lỗi OOM khi ghi; hợp khi Redis là kho chính |
-| `allkeys-lru` / `allkeys-lfu` | Đuổi key ít dùng gần đây / ít dùng nhất |
-| `volatile-lru` / `volatile-lfu` / `volatile-ttl` | Chỉ đuổi key có TTL |
-| `allkeys-random` | Ngẫu nhiên |
+| `noeviction` | báo lỗi khi ghi; hợp khi Redis là kho chính |
+| `allkeys-lru` / `allkeys-lfu` | đuổi key lâu không dùng / ít dùng nhất |
+| `volatile-*` | chỉ đuổi key có TTL |
 
-## 3. LRU, LFU của Redis chính xác cỡ nào?
+## 3. LRU của Redis chính xác cỡ nào?
 
-- **LRU xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key, đuổi key cũ nhất.
-- **LFU** (Redis 4+): bộ đếm logarit có suy giảm theo thời gian, **chống được một đợt scan** đẩy dữ liệu nóng ra.
-- **W-TinyLFU** (Caffeine): cửa sổ LRU nhỏ + bộ lọc tần suất quyết định key mới có được vào không; thường cho hit rate cao nhất cho local cache.
+Xấp xỉ: lấy mẫu 5 key rồi đuổi key cũ nhất. LFU (Redis 4+) đếm tần suất có giảm dần theo thời gian, nên một đợt đọc quét một lần không đẩy được key nóng ra.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt `maxmemory` bao nhiêu?** Khoảng 70–80% RAM máy, chừa chỗ cho fork khi BGSAVE và phân mảnh.
-- **Theo dõi gì?** `evicted_keys` và `expired_keys`; evicted tăng đều nghĩa là cache quá nhỏ. Thêm jitter vào TTL để key không hết hạn hàng loạt.
-- **Bẫy:** "Key hết hạn đúng giây là RAM được giải phóng ngay." Còn tuỳ lazy/active expiration.
+- **Đặt `maxmemory` bao nhiêu?** Khoảng 70–80% RAM máy, chừa chỗ cho snapshot.
+- **Theo dõi gì?** `evicted_keys` tăng đều nghĩa là cache quá nhỏ.
+- **Bẫy:** "Key hết hạn là RAM được giải phóng ngay." Còn tuỳ lúc đọc tới hay lúc quét định kỳ.

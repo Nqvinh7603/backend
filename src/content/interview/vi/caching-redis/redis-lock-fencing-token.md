@@ -20,54 +20,48 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không tuyệt đối.** Failover có thể làm **mất key lock**, GC pause dài hơn TTL làm hai process cùng tưởng mình giữ lock. **Redlock** giảm rủi ro failover nhưng không chống được pause; muốn đúng đắn thì dùng **fencing token**: tài nguyên **từ chối token cũ hơn**.
+**Không tuyệt đối**: failover hay GC pause dài hơn TTL làm hai process cùng tưởng giữ lock. Muốn đúng thì dùng **fencing token**: nơi lưu **từ chối token cũ**.
 
 ```mermaid
 flowchart TD
-  Q{"Trùng việc có sai nghiệp vụ?"} -->|"không, chỉ tốn"| R["Redis lock là đủ"]
-  Q -->|"có"| D{"Tài nguyên nằm trong DB?"}
+  Q{"Làm trùng có sai nghiệp vụ?"} -->|"không, chỉ tốn"| R["Redis lock là đủ"]
+  Q -->|"có"| D{"Dữ liệu nằm trong DB?"}
   D -->|"có"| DB["FOR UPDATE, cột version"]
-  D -->|"không"| F["Fencing token,<br/>ZooKeeper hoặc etcd"]
+  D -->|"không"| F["Fencing token"]
 ```
 
 **3 ý phải nói:**
 
-1. Lock Redis có thể mất: **master chết trước khi replicate**, hoặc process **pause lâu hơn TTL** rồi tỉnh dậy vẫn ghi.
-2. **Fencing token**: mỗi lần cấp lock kèm **số tăng dần**, storage chỉ nhận ghi khi `fence < :token`.
-3. Tài nguyên trong DB thì dùng **lock của DB**; phân loại lock **"hiệu quả"** hay **"đúng đắn"** trước khi chọn.
+1. Lock Redis có thể mất.
+2. Token tăng dần, token cũ bị từ chối.
+3. Dữ liệu trong DB thì dùng lock DB.
 
 ## 1. Fencing token hoạt động thế nào?
 
-Mỗi lần cấp lock kèm **một số tăng dần** (ví dụ `INCR lock:res:fence`). Mọi thao tác ghi gửi kèm token, và storage kiểm tra:
+Giống vé số thứ tự ở ngân hàng: quầy chỉ phục vụ số mới hơn số vừa gọi, người cầm số cũ quay lại cũng bị từ chối.
 
 ```sql
 UPDATE inventory SET qty = :qty, fence = :token
-WHERE sku = :sku AND fence < :token;
--- 0 dòng bị cập nhật: token cũ, bị từ chối
+WHERE sku = :sku AND fence < :token;   -- 0 dòng: token cũ, bị từ chối
 ```
 
 | Bước | Ai | Token | Kết quả |
 |---|---|---|---|
 | 1 | A lấy lock rồi bị pause | 33 | |
-| 2 | Lock hết hạn, B lấy lock và ghi | 34 | Thành công |
-| 3 | A tỉnh dậy, ghi | 33 | **Bị từ chối** |
-
-Redis lock không tự sinh token tăng đơn điệu an toàn qua failover, nên nhiều đội dùng **ZooKeeper/etcd** (zxid, revision) cho việc này.
+| 2 | lock hết hạn, B lấy và ghi | 34 | thành công |
+| 3 | A tỉnh dậy, ghi | 33 | **bị từ chối** |
 
 ## 2. Việc chạy lâu hơn TTL thì sao?
 
-- **Watchdog** gia hạn TTL khi process còn sống (Redisson): giảm hết hạn oan, không chống pause.
-- **Chia bước nhỏ có checkpoint**, kiểm còn giữ lock trước mỗi bước.
-- **Việc rất dài**: trạng thái trong DB (`status = PROCESSING, owner, heartbeat_at`) thay cho lock.
+- Tự gia hạn khi process còn sống (watchdog của Redisson): giảm hết hạn oan, không chống được pause.
+- Việc rất dài: lưu trạng thái trong DB (`status`, `owner`, `heartbeat_at`) thay cho lock.
 
 ## 3. Khi nào dùng lock của DB?
 
-Khi tài nguyên cần bảo vệ **nằm trong chính DB đó**: `SELECT ... FOR UPDATE`, optimistic lock bằng cột `version`, hoặc advisory lock (`pg_advisory_xact_lock`). Lock và dữ liệu **cùng một transaction**, không có khoảng hở như lock ngoài.
-
-Redis lock hợp để **tránh làm trùng việc tốn kém** (cron chạy một instance), nơi thỉnh thoảng trùng cũng không sai nghiệp vụ.
+Khi dữ liệu cần bảo vệ nằm trong chính DB: `SELECT ... FOR UPDATE` hoặc cột `version`. Lock và dữ liệu chung một transaction, không có kẽ hở. Redis lock hợp để tránh làm trùng việc tốn kém, như cron chỉ chạy ở một instance.
 
 ## Câu hỏi nối tiếp
 
-- **Redlock cần bao nhiêu node?** Thường 5 master độc lập, phải thắng 3.
-- **Tranh luận về Redlock là gì?** Kleppmann với antirez: Redlock dựa vào giả định đồng hồ và độ trễ có giới hạn.
-- **Bẫy:** "Redlock là lock phân tán an toàn tuyệt đối." Không có fencing thì process bị pause vẫn ghi đè được.
+- **Redlock là gì?** Lấy lock trên đa số trong 5 Redis độc lập; giảm rủi ro failover, không chống được pause.
+- **Lấy token tăng dần ở đâu cho chắc?** ZooKeeper hoặc etcd (có số revision tăng dần).
+- **Bẫy:** "Redlock là lock an toàn tuyệt đối." Không có fencing thì process bị pause vẫn ghi đè được.

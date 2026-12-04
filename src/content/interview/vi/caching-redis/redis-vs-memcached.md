@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Memcached** là **cache key–value thuần**: chuỗi byte, **đa luồng**, không persistence, không replication. **Redis** là **kho dữ liệu trong bộ nhớ** có **nhiều kiểu dữ liệu**, thao tác nguyên tử, persistence, replication và Cluster; dự án mới gần như luôn chọn **Redis hoặc Valkey**.
+**Memcached** là cache **chuỗi thuần**, **đa luồng**, không lưu đĩa, không replica. **Redis** có **nhiều kiểu dữ liệu**, lệnh atomic, persistence và replica; dự án mới gần như luôn chọn **Redis hoặc Valkey**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Memcached**: key–value chuỗi, **đa luồng** dùng hết nhiều lõi mỗi node, mất cache là chấp nhận được.
-2. **Redis/Valkey**: leaderboard, `INCR`, rate limiter, lock, **thao tác nguyên tử** phía server, **replica và failover**.
-3. Giấy phép: Redis 7.4 đổi sang RSALv2/SSPLv1; **Valkey** là fork BSD; **Redis 8** thêm lựa chọn **AGPLv3**.
+1. Memcached: chỉ cache chuỗi, mất là chấp nhận.
+2. Redis: leaderboard, lock, replica, failover.
+3. Valkey là fork mở của Redis.
 
 ## 1. So sánh nhanh?
 
-| Tiêu chí | Memcached | Redis / Valkey |
+Memcached như tủ khoá gửi đồ: gửi và lấy nhanh, thế thôi. Redis như nhà kho có kệ, ngăn, sổ sách và kho dự phòng.
+
+| | Memcached | Redis / Valkey |
 |---|---|---|
-| Kiểu dữ liệu | Chuỗi byte | String, hash, list, set, sorted set, stream, bitmap, HyperLogLog… |
-| Luồng xử lý | Đa luồng | Lệnh chạy đơn luồng, I/O đa luồng (6+) |
-| Lưu xuống đĩa | Không | RDB, AOF |
-| Replication, failover | Không có sẵn | Replica, Sentinel, Cluster |
-| Giới hạn giá trị | Mặc định 1 MB mỗi item | Tới 512 MB mỗi string |
-| Tính năng thêm | CAS (`gets`/`cas`) | Lua/Functions, pub/sub, TTL, transaction, lock |
+| Kiểu dữ liệu | chuỗi byte | string, hash, set, sorted set, stream… |
+| Luồng | đa luồng | lệnh chạy một luồng |
+| Lưu đĩa | không | RDB, AOF |
+| Replica, failover | không có sẵn | replica, Sentinel, Cluster |
 
-## 2. Khi nào chọn Memcached?
+## 2. Khi nào chọn cái nào?
 
-- Chỉ cần **cache kết quả render hoặc object đã serialize**, không cần cấu trúc.
-- Muốn **một node dùng hết nhiều lõi** mà không phải chạy nhiều shard.
-- Mất cache là chấp nhận được hoàn toàn (khởi động lại = cache trống).
+- **Memcached**: chỉ cần cache object đã serialize, muốn một node dùng hết nhiều lõi, khởi động lại mất cache cũng được.
+- **Redis/Valkey**: cần sorted set, `INCR`, rate limiter, lock, session, hoặc cần cache không biến mất khi một node chết.
 
-## 3. Khi nào chọn Redis/Valkey?
+## 3. Chuyện giấy phép hiện nay?
 
-- Cần **cấu trúc dữ liệu**: leaderboard (sorted set), bộ đếm (`INCR`), rate limiter, hàng đợi nhẹ, session.
-- Cần **thao tác nguyên tử** phía server thay vì đọc–sửa–ghi ở app.
-- Cần **replica và failover** để cache không biến mất khi một node chết.
-- Dùng làm nhiều việc cùng lúc: cache, lock phân tán, pub/sub.
-
-## 4. Chuyện bản quyền hiện nay?
-
-- Redis 7.4 (2024) đổi sang giấy phép **RSALv2/SSPLv1**, không còn BSD.
-- Cộng đồng tách nhánh **Valkey** (Linux Foundation, BSD-3) từ Redis 7.2.4; Valkey 9.0 ra tháng 10/2025; AWS và Google Cloud đều có dịch vụ Valkey managed.
-- **Redis 8** (2025) thêm lựa chọn **AGPLv3**, gộp JSON, tìm kiếm, time series vào bản mã nguồn mở.
+- Redis 7.4 (2024) bỏ giấy phép BSD; cộng đồng tách ra **Valkey** (BSD, Linux Foundation), AWS và Google Cloud đều có dịch vụ Valkey.
+- **Redis 8** (2025) thêm lựa chọn AGPLv3.
 
 ## Câu hỏi nối tiếp
 
-- **Redis đơn luồng có chậm hơn Memcached?** Mỗi node Redis thường đạt hàng trăm nghìn ops/giây; cần hơn thì shard bằng Cluster. Memcached tận dụng nhiều lõi trên một node tốt hơn.
-- **Đổi từ Redis sang Valkey có phải sửa code?** Thường không: Valkey giữ tương thích giao thức và lệnh của Redis 7.2; Lettuce, Jedis, Spring Data Redis dùng được.
-- **Bẫy:** "Redis có persistence nên dùng làm database chính thay PostgreSQL." AOF `everysec` vẫn có thể mất khoảng 1 giây dữ liệu, replication bất đồng bộ, và không có truy vấn quan hệ.
-
-::::deep[Memcached cấp phát bộ nhớ thế nào và vì sao điều đó quan trọng]
-Memcached chia RAM thành **slab class**, mỗi class chứa các chunk cùng cỡ (ví dụ 96 B, 120 B, 152 B…); item vào chunk nhỏ nhất vừa nó. Không phân mảnh, cấp phát nhanh, nhưng **lãng phí** phần dư của chunk và có thể **"đóng cứng" slab**: khi phân bố kích thước item thay đổi, class này đầy và đuổi key trong khi class khác còn trống. Các bản mới có slab rebalancer tự chuyển trang giữa các class.
-
-Redis dùng **jemalloc** cấp phát theo từng giá trị và có `activedefrag` để chống phân mảnh. Đổi lại, mỗi key Redis tốn thêm vài chục byte metadata, nên lưu hàng trăm triệu key nhỏ thì gom vào hash nhỏ để tiết kiệm bộ nhớ.
-::::
+- **Redis một luồng có chậm hơn Memcached?** Mỗi node Redis vẫn đạt hàng trăm nghìn lệnh/giây; cần hơn thì shard bằng Cluster.
+- **Đổi Redis sang Valkey có phải sửa code?** Thường không: cùng giao thức, Lettuce, Jedis, Spring Data Redis dùng được.
+- **Bẫy:** "Redis có persistence nên thay được PostgreSQL." AOF vẫn có thể mất khoảng 1 giây, và không có truy vấn quan hệ.

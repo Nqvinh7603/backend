@@ -20,63 +20,50 @@ quiz:
 
 ## Short answer
 
-Keep the limit state in **Redis**, update it with **one atomic Lua script** (token bucket or sliding window counter), **shard by limit key**, use a **very short timeout**, and decide **fail-open or fail-closed** when Redis fails.
+Keep the limit state in **Redis**, update it with **one atomic Lua script**, use a **very short timeout**, and decide upfront whether to **block or allow** when Redis fails.
 
 ```mermaid
 flowchart TD
-  G["Gateway gets request"] --> L["Atomic Lua on Redis"]
+  G["Gateway gets a request"] --> L["Atomic Lua on Redis"]
   L -->|"tokens left"| OK["Allow"]
   L -->|"no tokens"| NO["Reject"]
   G -->|"Redis over 5–10 ms"| F{"Sensitive endpoint?"}
-  F -->|"yes: fail-closed"| NO
-  F -->|"no: fail-open"| LC["Local limiter"]
+  F -->|"yes: block"| NO
+  F -->|"no: allow"| LC["Local limiter"]
 ```
 
 **3 points to say:**
 
-1. **No `GET` then `SET`**: two gateways reading the same value both let the request through; use **one atomic Lua script**.
-2. 200K req/s: **Redis Cluster** sharded on `rl:{apiKey}`, pipelining, and big tenants fetch a **batch of tokens** instead of asking per request.
-3. **5–10 ms timeout**; login/OTP **fail closed**, normal APIs fail open; multiple regions get **their own quota each**.
+1. Never `GET` then `SET`; use one Lua script.
+2. A 5–10 ms timeout.
+3. Login and OTP block when Redis fails.
 
-## 1. What does a Lua token bucket look like?
+## 1. Why must it be Lua?
+
+Like two cashiers who both see "1 ticket left" and both sell it: `GET` then `SET` lets two gateways both allow the request. Lua runs as one unit on Redis, so nothing slips in between.
 
 ```lua
-local cap, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
-local b = redis.call('HMGET', KEYS[1], 't', 'ts')
-local t = tonumber(b[1]) or cap
-local ts = tonumber(b[2]) or now
-t = math.min(cap, t + (now - ts) * rate / 1000)
+local t = tonumber(redis.call('HGET', KEYS[1], 't')) or tonumber(ARGV[1])
 local ok = t >= 1
 if ok then t = t - 1 end
-redis.call('HSET', KEYS[1], 't', t, 'ts', now)
-redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
+redis.call('HSET', KEYS[1], 't', t)
 return ok and 1 or 0
 ```
 
-Take `now` from `redis.call('TIME')`, or accept small clock skew between gateways.
+The full version also refills tokens by elapsed time (token bucket).
 
-## 2. What about 200K requests per second?
+## 2. What about 200 thousand requests per second?
 
-One Redis node handles about 100K+ small Lua calls per second, so you need **a multi-shard cluster**; keys like `rl:{apiKey}` spread well.
+- Redis Cluster, keys split by `rl:{apiKey}`.
+- Keep connections open and batch commands (pipeline).
+- Very large customers: each gateway grabs a batch of 100 tokens instead of asking per request.
 
-- **Pipelining**, persistent connections.
-- Huge tenants: hand each gateway **a "batch of tokens"** (ask for 100 at a time) instead of asking per request.
+## 3. What about several regions?
 
-## 3. What if slow Redis raises p99?
-
-| Measure | Detail |
-|---|---|
-| Short timeout | 5–10 ms |
-| Fail-open | Ordinary APIs: protect the user experience |
-| Fail-closed | Sensitive endpoints: login, OTP |
-| Circuit breaker + local limiter | Bucket4j/Guava with a limit ≈ total / number of gateways |
-
-## 4. What about multiple regions?
-
-Calling Redis across regions adds **50–150 ms**: unacceptable. Each region keeps its own limit (**quota split by traffic share**), synced asynchronously, accepting a slight overshoot for a few seconds.
+A cross-region Redis call adds 50–150 ms, which is unacceptable. Each region keeps its own quota by traffic share and accepts a slight overshoot for a few seconds.
 
 ## Follow-up questions
 
-- **Is the limit protecting the system or billing?** Billing needs more accuracy and durable counting.
-- **Accuracy or availability?** The rate limiter mustn't become a single point of failure; return 429 with `Retry-After` and log blocked tenants to tune quotas.
-- **Trap:** "`INCR` then `EXPIRE` as two commands is enough." A crash between them leaves a counter that never expires.
+- **Is the limit for protection or for billing?** Billing needs more accuracy and durable counting.
+- **What do you return when blocked?** 429 with `Retry-After`, and log blocked customers to tune quotas.
+- **Trap:** "`INCR` then `EXPIRE` as two commands is enough." A crash in between leaves a counter that never expires.

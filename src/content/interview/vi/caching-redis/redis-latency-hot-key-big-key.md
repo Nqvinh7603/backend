@@ -20,59 +20,51 @@ quiz:
 
 ## Trả lời ngắn
 
-Redis chạy lệnh **trên một luồng**, nên **bất cứ thứ gì chiếm luồng lâu** (lệnh O(N), big key, fork, swap) làm p99 của **mọi client** tăng. **Hot key** dồn tải vào **một node**, nên thêm node không giúp.
+Redis chạy lệnh **trên một luồng**, nên lệnh chậm hay **key quá to** làm **mọi client** chậm theo. **Key quá nóng** dồn tải vào **một node**, nên thêm node không giúp.
 
 ```mermaid
 flowchart TD
   T["p99 tăng, client timeout"] --> S["SLOWLOG, LATENCY DOCTOR"]
-  S -->|"lệnh O(N), big key"| K["SCAN, UNLINK, chia bucket"]
-  T -->|"một node quá tải"| H["Hot key: L1, nhân bản"]
-  S --> I["INFO: memory, fork, CPU"]
-  I --> N["Mạng, swap, THP"]
+  S -->|"lệnh chậm, big key"| K["SCAN, UNLINK, chia nhỏ"]
+  T -->|"một node quá tải"| H["Hot key: cache local, nhân bản"]
 ```
 
 **3 ý phải nói:**
 
-1. **Thay `KEYS` bằng `SCAN`**, chặn lệnh nguy hiểm bằng ACL hoặc `rename-command`; tìm thủ phạm bằng `SLOWLOG GET`.
-2. **Big key**: chia theo bucket, xoá bằng **`UNLINK`**, đọc từng phần bằng `HSCAN`.
-3. **Hot key** nằm trên một slot, một node, một core: **L1 local cache** vài giây, **nhân bản key**, đọc replica.
+1. Thay `KEYS` bằng `SCAN`.
+2. Big key thì chia nhỏ, xoá bằng `UNLINK`.
+3. Hot key thì cache local vài giây.
 
-## 1. Lệnh chậm là gì và tìm ở đâu?
+## 1. Lệnh chậm là gì, tìm ở đâu?
 
-- **`KEYS *`** duyệt cả keyspace: vài chục triệu key là chặn hàng giây. Thay bằng `SCAN 0 MATCH user:* COUNT 1000` (lặp theo cursor, có thể trả trùng nên client phải dedup).
-- **Chặn lệnh nguy hiểm** bằng `rename-command` hoặc ACL: `KEYS`, `FLUSHALL`.
-- **Tìm thủ phạm**: `SLOWLOG GET`, `LATENCY DOCTOR`, `INFO commandstats`.
+Giống một quầy có một nhân viên: một khách làm thủ tục lâu là cả hàng phải chờ.
 
-## 2. Big key gây gì và xử lý ra sao?
+- `KEYS *` duyệt cả kho key, vài chục triệu key là chặn hàng giây. Dùng `SCAN 0 MATCH user:* COUNT 1000`.
+- Chặn lệnh nguy hiểm (`KEYS`, `FLUSHALL`) bằng ACL.
+- Tìm thủ phạm: `SLOWLOG GET`, `LATENCY DOCTOR`.
 
-Ví dụ: hash 5 triệu field, list vài trăm MB, string trên 10 MB.
+## 2. Big key xử lý thế nào?
+
+Ví dụ: hash 5 triệu field, string trên 10 MB.
 
 | Gây ra | Xử lý |
 |---|---|
-| Lệnh đọc toàn bộ chậm, băng thông vọt | Chia theo bucket: `user:{id}:events:{yyyymmdd}` |
-| Xoá chặn luồng | `UNLINK`, bật `lazyfree-lazy-eviction`, `lazyfree-lazy-expire` |
-| Migrate slot treo, replication lag | Đọc từng phần bằng `HSCAN` |
+| đọc cả key chậm, tốn băng thông | chia theo ngày: `user:{id}:events:{yyyymmdd}` |
+| xoá chặn luồng | `UNLINK` (xoá ở nền) |
+| đọc toàn bộ một lần | đọc từng phần bằng `HSCAN` |
 
-Phát hiện bằng `redis-cli --bigkeys` / `--memkeys` hoặc phân tích file RDB.
+Tìm bằng `redis-cli --bigkeys`.
 
 ## 3. Hot key xử lý thế nào?
 
-Một key nhận 200K QPS nằm trên **một slot, một node, một core**.
+Một key nhận 200 nghìn lượt đọc/giây nằm trên **một node**.
 
-- **L1 local cache** vài giây ở app: hiệu quả nhất.
-- **Nhân bản** thành `key#0..key#N` rải trên nhiều slot, đọc ngẫu nhiên.
-- **Đọc từ replica**.
-
-Phát hiện bằng `redis-cli --hotkeys` (cần policy LFU) hoặc thống kê phía client.
-
-## 4. Nguyên nhân hạ tầng?
-
-- **Swap**: đặt `maxmemory` dưới RAM, tắt swap.
-- **Transparent Huge Pages** làm fork chậm.
-- **AOF fsync** trên đĩa chậm; **noisy neighbor** trên VM.
+- Cache local vài giây ở app: hiệu quả nhất.
+- Nhân bản thành `key#0..key#N`, đọc ngẫu nhiên.
+- Đọc từ replica.
 
 ## Câu hỏi nối tiếp
 
-- **Redis dùng cho rate limiter làm tăng p99 API?** Timeout ngắn + fail-open, hoặc đếm cục bộ rồi đồng bộ định kỳ.
-- **Phòng big key từ đầu thế nào?** Quy ước kích thước (ví dụ ≤ 10 KB, ≤ 5.000 phần tử) và kiểm trong review.
-- **Bẫy:** "Redis Cluster tự giải quyết hot key." Cluster chia key, không chia một key.
+- **Phòng big key từ đầu?** Quy ước kích thước (≤ 10 KB, ≤ 5.000 phần tử), kiểm trong review.
+- **Nguyên nhân hạ tầng?** Swap, Transparent Huge Pages, đĩa chậm khi ghi AOF.
+- **Bẫy:** "Redis Cluster tự giải quyết hot key." Cluster chia nhiều key ra nhiều node, không chia một key.
