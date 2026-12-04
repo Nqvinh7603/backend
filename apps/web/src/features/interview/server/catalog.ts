@@ -220,6 +220,7 @@ export type QuestionPageData = {
   minutes: number;
   related: Link[];
   posts: Link[];
+  postSlugs: string[];
   nextTopic?: { id: string; title: string };
 };
 
@@ -256,6 +257,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
       const title = postTitles.get(slug);
       return title ? [{ title, href: localePath(locale, `/posts/${slug}/`) }] : [];
     }),
+    postSlugs: question.posts,
     nextTopic: next && { id: next.id, title: next.title },
   };
 }
@@ -295,7 +297,7 @@ function withQuiz(answer: RenderedAnswer, quiz: Quiz | null): RenderedAnswer {
   return quiz ? { ...answer, quiz } : answer;
 }
 
-export type QuestionLockedData = Omit<QuestionPageData, "answer" | "minutes" | "related" | "posts">;
+export type QuestionLockedData = Omit<QuestionPageData, "answer" | "minutes" | "related" | "posts" | "postSlugs">;
 
 // Trang khoá của câu pro cho người chưa có Pro: tên câu, chủ đề, cấp và danh sách câu của chủ đề (chỉ tên).
 // Không đọc tới phần đáp án nào: không có chữ nào của Markdown câu hỏi trong dữ liệu trả về.

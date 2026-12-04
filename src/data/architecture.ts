@@ -4,14 +4,16 @@ type Text = { vi: string; en: string };
 export type ArchNode = { id: string; label: Text; sub?: string; col: number; row: number };
 // from === to là bước xử lý tại chỗ (không có mũi tên). kind: fail = lỗi hoặc bị từ chối, async = bất đồng bộ.
 export type ArchStep = { from: string; to: string; text: Text; kind?: "fail" | "async" };
-export type ArchCategory = "performance" | "edge" | "security" | "reliability" | "payment";
-export type ArchFlow = { id: string; category: ArchCategory; level: "mid" | "senior"; title: Text; post: string; nodes: ArchNode[]; steps: ArchStep[]; takeaway: Text };
+export type ArchCategory = "performance" | "edge" | "security" | "reliability" | "messaging" | "payment";
+// also: các bài khác cũng nên trỏ tới luồng này (câu hỏi phỏng vấn có bài đó trong `posts` sẽ hiện link mô phỏng).
+export type ArchFlow = { id: string; category: ArchCategory; level: "mid" | "senior"; title: Text; post: string; also?: string[]; nodes: ArchNode[]; steps: ArchStep[]; takeaway: Text };
 
 export const archCategories: Record<ArchCategory, Text> = {
   performance: { vi: "Hiệu năng", en: "Performance" },
   edge: { vi: "Biên và chịu lỗi", en: "Edge and resilience" },
   security: { vi: "Bảo mật", en: "Security" },
   reliability: { vi: "Tin cậy", en: "Reliability" },
+  messaging: { vi: "Hàng đợi tin nhắn", en: "Messaging" },
   payment: { vi: "Thanh toán", en: "Payments" },
 };
 
@@ -283,5 +285,108 @@ export const archFlows: ArchFlow[] = [
       { from: "hub", to: "shop", text: t("Lần sau shop trả 200 và xử lý idempotent theo event id", "Next time the shop answers 200 and handles it idempotently by event id") },
     ],
     takeaway: t("Hub không giữ tiền: tiền vào thẳng tài khoản shop, hub chỉ đọc và báo. Phần khó là khớp đúng đơn và giao webhook ít nhất một lần.", "The hub never holds money: it lands in the shop's account and the hub only reads and reports. The hard parts are matching the right order and delivering webhooks at least once."),
+  },
+  {
+    id: "rabbitmq-routing",
+    category: "messaging",
+    level: "mid",
+    title: t("RabbitMQ: exchange chia message vào các queue", "RabbitMQ: the exchange routes messages into queues"),
+    post: "message-broker-va-cach-chon",
+    also: ["giao-tiep-realtime-va-message-broker"],
+    nodes: [
+      { id: "order", label: same("order-service"), sub: "producer", col: 0, row: 1 },
+      { id: "ex", label: same("orders"), sub: "exchange (topic)", col: 1, row: 1 },
+      { id: "qmail", label: same("q.email"), sub: "queue", col: 2, row: 0 },
+      { id: "qinv", label: same("q.inventory"), sub: "queue", col: 2, row: 2 },
+      { id: "mail", label: same("email-service"), sub: "consumer", col: 3, row: 0 },
+      { id: "inv", label: same("inventory-service"), sub: "consumer", col: 3, row: 2 },
+    ],
+    steps: [
+      { from: "order", to: "ex", text: t("Publish OrderPlaced với routing key order.created. Producer không biết có queue nào", "Publish OrderPlaced with routing key order.created. The producer knows no queues") },
+      { from: "ex", to: "qmail", text: t("Binding order.* khớp: chép một bản vào q.email", "Binding order.* matches: copy one message into q.email") },
+      { from: "ex", to: "qinv", text: t("Binding order.created khớp: chép một bản vào q.inventory", "Binding order.created matches: copy one message into q.inventory") },
+      { from: "qmail", to: "mail", text: t("Broker đẩy (push) message cho consumer, tối đa prefetch = 10 cái chưa ack", "The broker pushes to the consumer, at most prefetch = 10 unacked") },
+      { from: "mail", to: "qmail", text: t("Gửi mail xong thì ack: broker xoá message khỏi queue", "Mail sent, so ack: the broker deletes the message from the queue") },
+      { from: "qinv", to: "inv", text: t("inventory-service nhận bản của nó, độc lập với email", "inventory-service gets its own copy, independent of email") },
+      { from: "inv", to: "qinv", text: t("Consumer chết trước khi ack: message quay lại queue, giao cho consumer khác", "The consumer dies before acking: the message goes back and is redelivered"), kind: "fail" },
+    ],
+    takeaway: t("Producer chỉ biết exchange và routing key; binding quyết định message vào queue nào. Ack xong là message bị xoá, nên không đọc lại được như Kafka.", "The producer only knows the exchange and routing key; bindings decide which queues get it. After the ack the message is gone, so it cannot be replayed like Kafka."),
+  },
+  {
+    id: "kafka-consumer-group",
+    category: "messaging",
+    level: "mid",
+    title: t("Kafka: partition, consumer group và offset", "Kafka: partitions, consumer groups and offsets"),
+    post: "kafka-consumer-group-rebalance-va-liveness",
+    also: ["kafka-so-partition-lag-va-tac-vu-dai", "cau-hinh-kafka-theo-muc-tieu", "kafka-vi-sao-nhanh-va-ben", "message-broker-va-cach-chon", "kafka-dual-write-exactly-once-va-thu-tu"],
+    nodes: [
+      { id: "prod", label: same("order-service"), sub: "producer", col: 0, row: 1 },
+      { id: "p0", label: same("orders P0"), sub: "Kafka partition", col: 1, row: 0 },
+      { id: "p1", label: same("orders P1"), sub: "Kafka partition", col: 1, row: 1 },
+      { id: "p2", label: same("orders P2"), sub: "Kafka partition", col: 1, row: 2 },
+      { id: "c1", label: same("inventory #1"), sub: "group inventory", col: 2, row: 0 },
+      { id: "c2", label: same("inventory #2"), sub: "group inventory", col: 2, row: 2 },
+    ],
+    steps: [
+      { from: "prod", to: "p1", text: t("Gửi key = order-42: hash(key) % 3 = 1, nối vào cuối P1 ở offset 57", "Send key = order-42: hash(key) % 3 = 1, appended to P1 at offset 57") },
+      { from: "p0", to: "c1", text: t("Group chia partition: consumer #1 giữ P0 và P1, #2 giữ P2", "The group splits partitions: consumer #1 owns P0 and P1, #2 owns P2") },
+      { from: "p1", to: "c1", text: t("#1 poll P1 từ offset đã commit 57, xử lý order-42", "#1 polls P1 from committed offset 57 and handles order-42") },
+      { from: "c1", to: "p1", text: t("Commit offset 58. Message vẫn nằm trong log tới hết retention", "Commit offset 58. The message stays in the log until retention ends") },
+      { from: "p2", to: "c2", text: t("#2 đọc P2 song song. Trong một group, mỗi partition chỉ một consumer", "#2 reads P2 in parallel. In a group, each partition has one consumer") },
+      { from: "c1", to: "c1", text: t("#1 treo quá max.poll.interval.ms: bị coi là chết", "#1 stalls past max.poll.interval.ms: it is considered dead"), kind: "fail" },
+      { from: "p1", to: "c2", text: t("Rebalance: #2 nhận thêm P0, P1, đọc tiếp từ offset 58; phần chưa commit bị xử lý lại", "Rebalance: #2 takes P0 and P1 from offset 58; uncommitted work runs again"), kind: "async" },
+    ],
+    takeaway: t("Thứ tự chỉ giữ trong một partition, nên cùng key luôn vào cùng partition. Consumer có ích tối đa bằng số partition. Offset là chỗ đọc của group, nên group khác vẫn đọc lại được từ đầu.", "Order holds only within a partition, so one key always lands in one partition. Useful consumers max out at the partition count. The offset is the group's read position, so another group can still read from the start."),
+  },
+  {
+    id: "kafka-replication",
+    category: "messaging",
+    level: "senior",
+    title: t("Kafka: acks=all, ISR và high watermark", "Kafka: acks=all, ISR and the high watermark"),
+    post: "kafka-vi-sao-nhanh-va-ben",
+    also: ["cau-hinh-kafka-theo-muc-tieu", "kafka-producer-ben-trong"],
+    nodes: [
+      { id: "prod", label: same("payment-service"), sub: "producer", col: 0, row: 1 },
+      { id: "b1", label: same("Broker 1"), sub: "Kafka, leader P0", col: 1, row: 1 },
+      { id: "b2", label: same("Broker 2"), sub: "Kafka, follower", col: 2, row: 0 },
+      { id: "b3", label: same("Broker 3"), sub: "Kafka, follower", col: 2, row: 2 },
+      { id: "cons", label: same("ledger-service"), sub: "consumer", col: 3, row: 1 },
+    ],
+    steps: [
+      { from: "prod", to: "b1", text: t("Gửi với acks=all: leader ghi vào log ở offset 100", "Send with acks=all: the leader appends at offset 100") },
+      { from: "b2", to: "b1", text: t("Follower tự fetch offset 100 về (follower kéo, leader không đẩy)", "The follower fetches offset 100 (followers pull, the leader does not push)") },
+      { from: "b3", to: "b1", text: t("Follower thứ hai fetch xong; cả hai đều trong ISR", "The second follower catches up; both are in the ISR") },
+      { from: "b1", to: "b1", text: t("Mọi replica trong ISR đã có: high watermark lên 101, bản ghi coi như đã commit", "Every ISR replica has it: the high watermark moves to 101, the record is committed") },
+      { from: "b1", to: "prod", text: t("Lúc này mới trả ack cho producer", "Only now does the producer get its ack") },
+      { from: "b1", to: "cons", text: t("Consumer chỉ đọc tới high watermark, không thấy dữ liệu chưa commit", "Consumers read only up to the high watermark, never uncommitted data") },
+      { from: "b1", to: "b1", text: t("Broker 1 chết", "Broker 1 dies"), kind: "fail" },
+      { from: "prod", to: "b2", text: t("Broker 2 (trong ISR) thành leader, vẫn có offset 100. Producer retry sang đây; idempotence chặn ghi trùng", "Broker 2 (in the ISR) becomes leader and still has offset 100. The producer retries here; idempotence blocks duplicates"), kind: "async" },
+    ],
+    takeaway: t("replication.factor=3, min.insync.replicas=2, acks=all: mất một broker không mất bản ghi đã ack. acks=1 nhanh hơn nhưng leader chết trước khi follower kịp chép là mất.", "replication.factor=3, min.insync.replicas=2, acks=all: losing one broker loses no acked record. acks=1 is faster, but a leader dying before followers copy it loses data."),
+  },
+  {
+    id: "rabbitmq-dlx-retry",
+    category: "messaging",
+    level: "senior",
+    title: t("RabbitMQ: retry có độ trễ và dead-letter queue", "RabbitMQ: delayed retry and a dead-letter queue"),
+    post: "message-broker-va-cach-chon",
+    also: ["idempotency-kafka-va-ipn-thanh-toan"],
+    nodes: [
+      { id: "q", label: same("q.payment"), sub: "queue", col: 0, row: 1 },
+      { id: "svc", label: same("payment-service"), sub: "consumer", col: 1, row: 1 },
+      { id: "dlx", label: same("dlx.payment"), sub: "dead-letter exchange", col: 2, row: 0 },
+      { id: "retry", label: same("q.payment.retry"), sub: "queue, TTL 30 s", col: 3, row: 0 },
+      { id: "dlq", label: same("q.payment.dlq"), sub: "parking queue", col: 2, row: 2 },
+    ],
+    steps: [
+      { from: "q", to: "svc", text: t("Giao message thanh toán đơn 42", "Deliver the payment message for order 42") },
+      { from: "svc", to: "q", text: t("Gọi ngân hàng bị timeout: nack với requeue=false", "The bank call times out: nack with requeue=false"), kind: "fail" },
+      { from: "q", to: "dlx", text: t("Queue khai báo x-dead-letter-exchange nên message sang DLX", "The queue declares x-dead-letter-exchange, so the message moves to the DLX"), kind: "async" },
+      { from: "dlx", to: "retry", text: t("Vào queue retry, nằm chờ hết TTL 30 giây", "It lands in the retry queue and waits out the 30-second TTL") },
+      { from: "retry", to: "q", text: t("Hết TTL: dead-letter ngược về q.payment, header x-death đếm 1 lần", "TTL expires: dead-lettered back to q.payment, the x-death header counts 1"), kind: "async" },
+      { from: "svc", to: "svc", text: t("Đọc x-death: đã thử 3 lần thì thôi retry", "Read x-death: after 3 tries, stop retrying") },
+      { from: "svc", to: "dlq", text: t("Đẩy sang q.payment.dlq, báo động để người xem tay", "Send it to q.payment.dlq and alert a human") },
+    ],
+    takeaway: t("Đừng nack requeue=true: message lỗi sẽ quay vòng mãi. Retry qua queue có TTL, quá N lần thì vào DLQ, và consumer phải idempotent vì message có thể tới hai lần.", "Do not nack with requeue=true: a bad message loops forever. Retry through a TTL queue, park it in a DLQ after N tries, and keep the consumer idempotent because messages can arrive twice."),
   },
 ];

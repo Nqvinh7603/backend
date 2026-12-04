@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/architectu
 
 const PREVIEW_STEPS = 3;
 
-// Mô phỏng: 12 luồng xếp từ dễ tới khó, mỗi dòng có ba bước đầu đánh số (trùng số trên sơ đồ khi mở luồng).
+// Mô phỏng: 16 luồng xếp từ dễ tới khó, mỗi dòng có ba bước đầu đánh số (trùng số trên sơ đồ khi mở luồng).
 export default async function ArchitecturePage({ params }: PageProps<"/[lang]/architecture">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();

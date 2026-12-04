@@ -16,9 +16,15 @@ export type PlacedNode = ArchNode & { x: number; y: number };
 export type Edge = { key: string; x1: number; y1: number; x2: number; y2: number };
 
 // Thứ tự học từ dễ tới khó (chủ dự án 24/11/2026): một máy chủ, một cache, rồi tới nhiều service và tiền đi qua bên thứ ba.
-const DIFFICULTY = ["load-balancer", "cache-aside", "read-replica", "api-gateway", "rate-limit", "jwt", "idempotency", "circuit-breaker", "outbox", "topup-saga", "payment-webhook", "ipn-reconcile"];
+const DIFFICULTY = ["load-balancer", "cache-aside", "read-replica", "api-gateway", "rate-limit", "jwt", "rabbitmq-routing", "kafka-consumer-group", "idempotency", "circuit-breaker", "kafka-replication", "rabbitmq-dlx-retry", "outbox", "topup-saga", "payment-webhook", "ipn-reconcile"];
 const rank = (id: string) => (DIFFICULTY.indexOf(id) + 1 || DIFFICULTY.length + 1);
 export const orderedFlows: ArchFlow[] = [...archFlows].sort((a, b) => rank(a.id) - rank(b.id));
+
+// Luồng mô phỏng gắn với các bài này (bài chính hoặc bài trong `also`), tối đa `limit` luồng, theo thứ tự học.
+export function flowsForPosts(slugs: string[], limit = 2): ArchFlow[] {
+  const wanted = new Set(slugs);
+  return orderedFlows.filter((flow) => [flow.post, ...(flow.also ?? [])].some((slug) => wanted.has(slug))).slice(0, limit);
+}
 
 // Số bước nằm trên mỗi mũi tên (để số trong danh sách bước khớp số trên sơ đồ), và trên mỗi ô với bước xử lý tại chỗ.
 export function stepNumbers(flow: ArchFlow) {
