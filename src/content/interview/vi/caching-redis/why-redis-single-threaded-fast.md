@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Redis nhanh vì **dữ liệu nằm trong RAM**, **cấu trúc dữ liệu tối ưu**, và **một event loop** (epoll) phục vụ hàng nghìn kết nối **không tốn lock hay context switch**. Từ Redis 6, socket I/O có thể đa luồng, nhưng **lệnh vẫn chạy tuần tự trên một luồng chính**.
+Redis nhanh vì **dữ liệu trong RAM** và **một luồng** chạy lệnh, **không cần lock**. Mỗi lệnh **atomic**, nhưng `GET` rồi tính ở app rồi `SET` là **hai lệnh**, client khác vẫn chen vào được.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,41 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Chạy lệnh tốn **micro giây**, round-trip mạng 0,1–1 ms: **nút thắt là mạng**, một instance dễ đạt **100K+ ops/giây**.
-2. **Mỗi lệnh atomic**, nhưng chuỗi `GET` → tính ở app → `SET` thì **không**: dùng `DECR`, Lua hoặc `WATCH`/`MULTI`.
-3. **Một lệnh chậm chặn tất cả** (`KEYS *`, `DEL` big key): dùng `UNLINK`, lazy free.
+1. Nút thắt là mạng, không phải CPU.
+2. Chuỗi nhiều lệnh không atomic.
+3. Một lệnh chậm chặn tất cả.
 
 ## 1. Thời gian một request nằm ở đâu?
 
+Giống quán phở một đầu bếp: nấu mỗi tô vài giây, khách chờ chủ yếu vì đường đi. Thêm đầu bếp chỉ thêm chuyện tranh bếp.
+
 | Phần | Thời gian |
 |---|---|
-| Chạy lệnh `GET` trên CPU | Cỡ micro giây |
+| Chạy lệnh `GET` | cỡ micro giây |
 | Round-trip mạng | 0,1–1 ms |
 
-Vì vậy một instance đơn luồng dễ đạt **100K+ ops/giây**, và hơn nữa nếu dùng pipeline.
+Một instance dễ đạt **100K+ lệnh/giây**. Từ Redis 6, đọc ghi socket có thể đa luồng, nhưng **lệnh vẫn chạy trên một luồng**.
 
-## 2. Đơn luồng có lợi gì?
+## 2. App đã hết race condition chưa?
 
-**Mỗi lệnh là atomic**, không cần lock bên trong. `INCR`, `SET NX`, một `MULTI/EXEC` hay một Lua script chạy trọn vẹn **không bị xen ngang**.
-
-## 3. Vậy app hết race condition chưa?
-
-**Chưa.** Chuỗi `GET` → tính ở app → `SET` gồm **nhiều lệnh**, client khác chen vào giữa được:
+**Chưa.** Hai client cùng trừ kho:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // mất một lần trừ
 ```
 
-Sửa bằng lệnh atomic (`DECR`, `HINCRBY`), Lua script, hoặc `WATCH`/`MULTI` (optimistic lock).
+Sửa bằng lệnh atomic (`DECR`), Lua script, hoặc `WATCH`/`MULTI`.
 
-## 4. Mặt trái của đơn luồng là gì?
+## 3. Mặt trái của một luồng là gì?
 
-**Một lệnh chậm chặn tất cả**: `KEYS *`, `HGETALL` trên hash triệu field, `DEL` big key, Lua chạy lâu đều làm p99 mọi client tăng vọt. Các phần giảm tải khỏi luồng chính:
+**Một lệnh chậm chặn mọi client**: `KEYS *`, `DEL` key rất lớn, Lua chạy lâu.
 
-- **`UNLINK`, lazy free** (Redis 4+): giải phóng bộ nhớ ở background thread.
-- **`io-threads`** (Redis 6+) cho network I/O; Redis 8 viết lại cơ chế này, lệnh vẫn chạy trên một luồng.
-- **Persistence** (BGSAVE, AOF rewrite) chạy ở process con.
+- Dùng `SCAN` thay `KEYS`, `UNLINK` thay `DEL` (xoá ở luồng nền).
+- Lưu đĩa (BGSAVE) chạy ở process con.
 
 ## Câu hỏi nối tiếp
 
-- **Tận dụng nhiều core thế nào?** Chạy nhiều instance hoặc Redis Cluster; hoặc cân nhắc KeyDB/Dragonfly.
-- **CPU 100% trên một core nghĩa là gì?** Cần shard, không phải mua máy nhiều core hơn.
-- **Bẫy:** "Redis đơn luồng nên app không bao giờ có race condition." Race xảy ra **giữa** các lệnh, không phải bên trong một lệnh.
+- **Tận dụng nhiều core thế nào?** Chạy nhiều instance hoặc Redis Cluster.
+- **Một core CPU 100% nghĩa là gì?** Cần shard, không phải mua máy nhiều core hơn.
+- **Bẫy:** "Redis một luồng nên app không có race condition." Race xảy ra **giữa** các lệnh, không phải trong một lệnh.

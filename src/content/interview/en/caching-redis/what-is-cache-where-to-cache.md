@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **cache** is a **temporary copy** of data that is read often or costly to compute, placed **closer to the user or faster** than the source. Gains: **lower latency, less DB load**; costs: data can be **stale** and you must handle **invalidation**.
+A **cache** is a **temporary copy** of frequently read data, kept somewhere **faster** than the source. You gain **speed and less DB load**; the price is data that may be **stale** and the work of **invalidation**.
 
 ```mermaid
 flowchart TD
@@ -33,47 +33,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Cache = a **temporary copy**, faster or closer than the source: Caffeine ~100 ns, Redis ~0.2–0.5 ms, an indexed query ~1–5 ms.
-2. Gains: **latency, DB load, computation**; costs: **stale data**, one more thing to run, the **invalidation** problem.
-3. Caches live at **many layers**: browser, CDN, proxy, in-app, Redis, DB; each layer caches a different kind of data.
+1. The cache is a copy; the DB stays the source.
+2. The price: stale data and invalidation.
+3. Caches live at many layers.
 
-## 1. An easy way to picture it?
+## 1. What is an easy picture?
 
 A bookshop till has a small shelf with the 10 bestsellers:
 
-- **Cache hit**: a customer asks for a bestseller, you grab it from under the counter.
-- **Cache miss**: a rare title, you go to the warehouse (the DB); bring it out and put a copy on the shelf for next time.
-- The shelf is small, so rarely asked-for books are put away (**eviction**); when a new edition comes out, the shelf copy must be replaced (**invalidation**).
+- **Cache hit**: a customer asks for a bestseller and gets it from under the counter.
+- **Cache miss**: a rare book means a trip to the storeroom (DB), then it goes on the shelf for next time.
+- The shelf is small, so rarely asked books get put away (**eviction**); a new edition means replacing the copy on the shelf (**invalidation**).
 
-## 2. How big is the speed gap?
+## 2. How much faster?
 
 | Read from | Typical time |
 |---|---|
-| In-process memory (Caffeine) | ~100 ns |
-| Redis in the same datacenter | ~0.2–0.5 ms (one network round trip) |
-| An indexed PostgreSQL query | ~1–5 ms |
-| A heavy query joining many tables | 50 ms and up |
-| A call to another region | 100 ms and up |
+| In-app memory (Caffeine) | ~100 ns |
+| Redis in the same datacenter | ~0.2–0.5 ms |
+| Indexed query | ~1–5 ms |
+| Heavy JOIN query | 50 ms or more |
 
-## 3. Which layers can you cache at?
+## 3. Which layers can cache?
 
 | Layer | Example | What it caches |
 |---|---|---|
-| Browser | `Cache-Control`, `ETag` | Static files, GET responses |
-| CDN | Cloudflare, CloudFront | Images, JS/CSS, public pages |
-| Gateway / reverse proxy | Nginx `proxy_cache` | Read-heavy, rarely changing responses |
-| In the application | Caffeine | Config, small catalogues, very hot data |
-| Distributed cache | Redis, Memcached | Objects, sessions, counters, query results |
-| Inside the DB | Buffer pool, page cache | Data pages (the DB handles it) |
+| Browser | `Cache-Control`, `ETag` | static files, GET responses |
+| CDN | Cloudflare | images, JS/CSS, public pages |
+| In the app | Caffeine | config, small very hot lists |
+| Distributed cache | Redis | objects, sessions, counters |
+| In the DB | buffer pool | data pages (the DB handles it) |
 
 ## Follow-up questions
 
-- **How do you measure whether a cache works?** Hit rate per key type, p99 latency before/after, how much DB load dropped.
-- **What if the cache dies?** Design so the DB can cope (at least briefly) or has load limits; otherwise the cache has become a hard dependency.
-- **Trap:** "Slow? Add a cache." First check queries, indexes, N+1; a cache hides the problem rather than fixing it.
-
-::::deep[Three questions before adding a cache]
-1. **How stale may the data be?** The answer sets the TTL and whether you must delete on write.
-2. **What is the key, and how many keys are hot?** If you can't answer, the hit rate is hard to predict; measure the access distribution first.
-3. **When the cache is completely empty** (restart, flush), can the DB survive? If not, you need warm-up, request coalescing or load limits to avoid a cache stampede.
-::::
+- **How do you measure it?** Hit rate per key type, p99 before and after, how much DB load dropped.
+- **What if the cache dies?** The DB must survive at least briefly, or you need load limits.
+- **Trap:** "Slow? Add a cache." Check queries, indexes and N+1 first; a cache hides the problem, it does not fix it.

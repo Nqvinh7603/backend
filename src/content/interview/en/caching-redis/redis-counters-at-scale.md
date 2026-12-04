@@ -20,49 +20,45 @@ quiz:
 
 ## Short answer
 
-**Don't count with `UPDATE ... SET count = count + 1`**: every request fights over the **row lock of the same row**. **Aggregate at several layers**: batch for a few seconds, `INCRBY` into Redis, then flush to the DB periodically; separate **"who liked"** (exact) from **"total likes"** (approximate).
+**Do not count with `UPDATE ... SET count = count + 1`**: every request fights over the lock of **the same row**. **Batch it**: merge for a few seconds, `INCRBY` into Redis, write to the DB periodically.
 
 ```mermaid
 flowchart TD
-  L["Like event"] --> K["Kafka, keyed by postId"]
-  K --> G["Consumer batches 1–5 s"]
+  L["Like events"] --> K["Kafka, keyed by postId"]
+  K --> G["Consumer merges 1–5 s"]
   G -->|"INCRBY n"| R["Redis counter"]
   R -->|"periodic job"| D["DB, durable source"]
 ```
 
 **3 points to say:**
 
-1. A row lock on one row **caps throughput at a few hundred to a few thousand per second**; batching per `postId` cuts Redis commands **hundreds of times**.
-2. Extremely hot keys (a viral post) are **split into N sub-counters**: write to a random shard, sum them on read.
-3. **"Who liked"** must be exact (unique `(user_id, post_id)`); the **total** may lag a few seconds; count distinct viewers with **HyperLogLog**.
+1. One locked row jams at a few thousand updates per second.
+2. Split a very hot key into several sub-counters.
+3. "Who liked" is exact; "how many" may lag.
 
-## 1. What does the counting architecture look like?
+## 1. How do you count under heavy load?
 
-1. Like events go into **Kafka** (durable, partitioned by `postId`).
-2. A consumer **aggregates per `postId`** over 1–5 second windows, then `INCRBY post:{id}:likes n`: hundreds of times fewer Redis commands.
-3. Very hot keys (a viral post) **split into N sub-counters** `likes:{id}:0..N-1`; write to a random shard, sum on read (or cache the total for a few seconds).
-4. **A periodic job writes totals to the DB** as the durable source; Redis is the serving layer.
+Like counting votes: each table counts its own pile and reports a total; nobody runs to the board for every single ballot.
 
-## 2. Where does "who liked" live?
+1. Likes go to Kafka, keyed by `postId`.
+2. A consumer merges by `postId` for a few seconds, then `INCRBY post:{id}:likes n`.
+3. For a viral post use `likes:{id}:0..N-1`; write to a random one and add them up on read.
+4. A periodic job writes the total to the DB.
+
+## 2. Where does each question live?
 
 | Question | Stored in | Accuracy |
 |---|---|---|
-| Has this user liked it | DB with unique `(user_id, post_id)`, or a Redis Set if small | Exact, no duplicates |
-| Total likes | Redis counter + DB | Approximate, seconds late |
-| Distinct viewers | HyperLogLog, 12 KB per key | ~0.81% error |
+| Has this user liked it | DB, unique `(user_id, post_id)` | exact |
+| Total likes | Redis + DB | a few seconds behind |
+| Distinct viewers | HyperLogLog, 12 KB | ~0.81% error |
 
 ## 3. Unread notifications for 10 million users?
 
-**Don't write 10 million "unread" rows.**
-
-- Store the broadcast notification **once**, with increasing ids.
-- Each user stores only `last_read_broadcast_id`.
-- Unread count = broadcasts with an id above that mark (counted on a small list, cacheable).
-
-That's the **fan-out-on-read** model (compute when reading, don't copy when writing).
+Do not write 10 million rows. Store the shared notification once; each user only keeps `last_read_id`. The unread count is the number of notifications with a higher id.
 
 ## Follow-up questions
 
-- **Does the displayed number need to be exact?** Usually not; 5 seconds of lag is fine.
-- **What if Redis loses data?** Rebuild from the DB + replay Kafka from the flushed offset; flushes must be idempotent (by offset/batch id) so retries don't double-count.
-- **Trap:** "Redis `INCR` is enough at any scale." A hot key still lands on one node and one core.
+- **What if Redis loses data?** Rebuild from the DB and replay Kafka from the last written point; that write must be safe to repeat without double counting.
+- **Must the displayed number be exact?** Usually not; 5 seconds of lag is fine.
+- **Trap:** "Redis `INCR` is enough at any scale." One hot key still lands on one node.

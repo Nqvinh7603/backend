@@ -20,64 +20,50 @@ quiz:
 
 ## Trả lời ngắn
 
-**Avalanche**: rất nhiều key hết hạn cùng lúc, hoặc cả cụm cache sập, toàn bộ tải dồn xuống DB. **Breakdown** (stampede): **một key cực nóng** hết hạn, hàng nghìn request cùng miss và cùng đi nạp lại.
+**Avalanche**: nhiều key hết hạn cùng lúc, tải dồn xuống DB. **Breakdown**: **một key cực nóng** hết hạn, nghìn request cùng nạp lại.
 
 ```mermaid
 flowchart TD
   M["Miss dồn xuống DB"] --> Q{"Nguyên nhân?"}
   Q -->|"nhiều key cùng hết hạn"| A["TTL có jitter"]
-  Q -->|"một hot key hết hạn"| B["Chỉ một request nạp"]
-  Q -->|"cả cụm cache sập"| C["Circuit breaker, trả bản cũ"]
+  Q -->|"một key nóng hết hạn"| B["Chỉ một request nạp"]
+  Q -->|"cả cụm cache sập"| C["Circuit breaker"]
 ```
 
 **3 ý phải nói:**
 
-1. **TTL = base + random** (ví dụ 600 s ± 10%) để key không **hết hạn đồng loạt** sau deploy hay warm-up.
-2. Hot key: **chỉ một request nạp lại** (single-flight hoặc lock `SET NX PX`), số còn lại chờ hoặc trả bản cũ.
-3. Cache sập: **circuit breaker**, bulkhead, trả bản cũ, ưu tiên luồng quan trọng; khác **penetration** (hỏi key không tồn tại).
+1. TTL cộng thêm số ngẫu nhiên để key không hết hạn cùng lúc.
+2. Key nóng: chỉ một request nạp lại.
+3. Cache sập: giới hạn tải xuống DB.
 
-## 1. Ba khái niệm khác nhau thế nào?
+## 1. Ba hiện tượng khác nhau thế nào?
 
-| Hiện tượng | Nguyên nhân | Cách chữa chính |
+Giống cả lớp nộp bài cùng một phút (avalanche), hay cả lớp cùng hỏi đúng một câu (breakdown).
+
+| Hiện tượng | Nguyên nhân | Cách chữa |
 |---|---|---|
-| Avalanche | Nhiều key hết hạn cùng lúc, hoặc Redis sập | TTL + jitter, cache nhiều tầng, circuit breaker |
-| Breakdown | Một hot key hết hạn | Single-flight, logical expiry, làm mới sớm |
-| Penetration | Truy vấn key **không tồn tại**, cache không bao giờ hit | Cache giá trị rỗng, Bloom filter |
-
-Nói rõ ba khái niệm trước khi nói giải pháp: người phỏng vấn hay kiểm tra chỗ này.
+| Avalanche | nhiều key hết hạn cùng lúc | TTL + jitter |
+| Breakdown | một key nóng hết hạn | single-flight, làm mới sớm |
+| Penetration | hỏi key không tồn tại | cache giá trị rỗng, Bloom filter |
 
 ## 2. Chống breakdown thế nào?
 
-| Cách | Ý tưởng | Đánh đổi |
-|---|---|---|
-| Mutex / single-flight | Chỉ một request nạp DB; số còn lại chờ hoặc trả bản cũ | Người chờ bị chậm thêm |
-| Logical expiry | Lưu kèm hạn logic; quá hạn thì trả bản cũ và nạp ở nền | Chấp nhận dữ liệu hơi cũ |
-| Refresh-ahead / XFetch | Làm mới ngẫu nhiên trước khi hết hạn | Tốn thêm vài lần đọc DB |
-| Không TTL cho key nóng | Chủ động xoá khi dữ liệu đổi | Phải chắc invalidation đúng |
+Chỉ một request được nạp DB, số còn lại chờ hoặc trả bản cũ.
 
 ```text
 SET lock:product:42 <token> NX PX 3000   # chỉ một instance được nạp lại
-# Trong một JVM: Caffeine LoadingCache đã gộp các lần nạp cùng key
 ```
 
-## 3. Chống avalanche thế nào?
+Trong một JVM, Caffeine `LoadingCache` đã tự gộp các lần nạp cùng key.
 
-- **TTL = base + random**, ví dụ 600 s ± 10%, để key không hết hạn đồng loạt sau warm-up hoặc deploy.
-- **Cache nhiều tầng**: local cache trong JVM vẫn đỡ khi Redis chậm.
-- **Khi cả cụm Redis chết lúc cao điểm**: xem mục 4.
+## 3. Redis sập giữa giờ cao điểm thì làm gì?
 
-## 4. Redis sập giữa giờ cao điểm thì làm gì?
-
-1. **Circuit breaker, timeout ngắn** (vài chục ms) để thread không treo chờ Redis.
-2. **Giới hạn số request xuống DB** (bulkhead); không để mọi request "fallback DB".
-3. **Trả dữ liệu mặc định hoặc bản cũ** cho endpoint không quan trọng.
-4. **Ưu tiên luồng quan trọng** như thanh toán.
-
-Mục tiêu là **suy giảm có kiểm soát**: chủ động bỏ bớt tải tốt hơn để DB sập theo.
+- Timeout ngắn và circuit breaker để thread không treo.
+- Giới hạn số request xuống DB; không cho tất cả "fallback DB".
+- Trả bản cũ hoặc mặc định cho chức năng phụ, ưu tiên luồng quan trọng như thanh toán.
 
 ## Câu hỏi nối tiếp
 
 - **Warm-up cache sau deploy thế nào?** Nạp trước các key nóng nhất, tăng tải dần.
-- **Lock nạp lại hết hạn trước khi nạp xong thì sao?** Request khác sẽ nạp trùng; đặt `PX` dài hơn thời gian nạp và xoá lock bằng đúng token của mình.
-- **Vì sao không cho mọi request fallback xuống DB?** DB không chịu được toàn bộ tải của cache, sẽ sập theo.
-- **Bẫy:** "Thêm replica Redis là chống được avalanche." Avalanche do TTL đồng loạt thì replica không giúp gì.
+- **Lock hết hạn trước khi nạp xong?** Request khác nạp trùng; đặt `PX` dài hơn thời gian nạp.
+- **Bẫy:** "Thêm replica Redis là chống được avalanche." Key hết hạn đồng loạt thì replica không giúp gì.

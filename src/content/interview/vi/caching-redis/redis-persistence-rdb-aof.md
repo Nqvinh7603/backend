@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RDB** là **snapshot** định kỳ: file gọn, khởi động nhanh, nhưng **mất mọi thay đổi** từ snapshot cuối. **AOF** **ghi lại từng lệnh ghi**: với `appendfsync everysec` mất tối đa khoảng **1 giây**. Production thường **bật cả hai**.
+**RDB** chụp dữ liệu định kỳ: nạp nhanh nhưng **mất thay đổi** từ lần chụp cuối. **AOF** **ghi lại từng lệnh ghi**: `everysec` mất tối đa **1 giây**.
 
 ```mermaid
 flowchart TD
@@ -31,41 +31,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **RDB**: nhỏ, nạp nhanh, mất tới snapshot cuối; **AOF**: log lệnh, `everysec` mất ~1 giây, file lớn hơn, cần rewrite.
-2. **`fork()` chặn ngắn** (hàng chục tới hàng trăm ms với 20–30 GB); **copy-on-write** có thể làm RAM **gần gấp đôi**: chừa RAM, tắt THP.
-3. Redis làm **kho chính** chỉ cho dữ liệu chịu mất vài giây (session, giỏ hàng, leaderboard), không cho số dư hay đơn hàng.
+1. Production thường bật cả RDB và AOF.
+2. Chụp snapshot có thể làm RAM gần gấp đôi.
+3. Không dùng Redis làm kho chính cho tiền.
 
 ## 1. Hai cách khác nhau thế nào?
 
-| Tiêu chí | RDB | AOF |
+Giống chụp ảnh căn phòng mỗi giờ (RDB) và ghi nhật ký từng món dời đi (AOF).
+
+| | RDB | AOF |
 |---|---|---|
-| Nội dung | Snapshot tại một thời điểm | Log lệnh ghi |
-| Mất khi crash | Từ snapshot cuối (phút) | `always`: gần 0; `everysec`: ~1 s; `no`: do OS |
-| Kích thước / restore | Nhỏ, nạp nhanh | Lớn, replay chậm hơn |
-| Chi phí | Fork định kỳ | fsync + rewrite định kỳ |
+| Nội dung | ảnh chụp tại một thời điểm | log lệnh ghi |
+| Mất khi crash | từ lần chụp cuối (phút) | `everysec`: khoảng 1 giây |
+| Khôi phục | nhanh | chậm hơn (chạy lại lệnh) |
 
-## 2. `BGSAVE` có chặn Redis không?
+## 2. Chụp snapshot có làm Redis chậm không?
 
-**Có, một chút.** `fork()` chạy trên luồng chính và phải sao chép page table: 20–30 GB dữ liệu có thể chặn **hàng chục tới hàng trăm ms** (xem `latest_fork_usec`).
+Có, một chút. Lệnh `fork()` có thể chặn hàng chục tới hàng trăm ms khi dữ liệu 20–30 GB. Sau đó trang nhớ nào bị sửa trong lúc chụp sẽ bị nhân bản, RAM có thể **gần gấp đôi**: phải chừa RAM.
 
-Sau đó process con ghi file nhờ **copy-on-write**: ghi nhiều trong lúc snapshot thì mỗi page bị sửa được nhân bản, bộ nhớ có thể **tăng gần gấp đôi**. Vì vậy tắt Transparent Huge Pages và **chừa RAM**.
+## 3. Redis có làm kho chính được không?
 
-## 3. AOF ở Redis 7 khác gì?
-
-Từ Redis 7.0 (và Valkey), AOF là **multi-part**: một file base + các file incremental + manifest; rewrite không còn giữ buffer trong bộ nhớ. Bật `aof-use-rdb-preamble` để file base ở dạng RDB, restore nhanh.
-
-## 4. Redis có làm kho chính được không?
-
-**Được**, nếu dữ liệu vừa RAM, truy cập theo key, chấp nhận mất khoảng 1 giây khi crash và mất các lệnh ghi chưa kịp replicate khi failover (replication bất đồng bộ).
+Được, nếu dữ liệu vừa RAM và chấp nhận mất khoảng 1 giây khi crash.
 
 | Hợp | Không hợp |
 |---|---|
-| Session, giỏ hàng, leaderboard, feature flag | Số dư tài khoản, đơn hàng |
-| | Truy vấn ad-hoc, báo cáo, ràng buộc giữa bảng |
+| session, giỏ hàng, bảng xếp hạng | số dư tài khoản, đơn hàng |
 
 ## Câu hỏi nối tiếp
 
-- **`appendfsync always` có chậm không?** Có, mỗi lệnh ghi một fsync, throughput giảm mạnh.
-- **`WAIT` có làm Redis thành CP không?** `WAIT numreplicas timeout` giảm khả năng mất khi failover, nhưng không biến Redis thành CP.
-- **Backup thế nào?** Copy file RDB ra object storage định kỳ, và thử restore thật.
-- **Bẫy:** "Bật AOF `everysec` là không bao giờ mất dữ liệu." Vẫn mất tối đa khoảng 1 giây, cộng phần chưa replicate khi failover.
+- **`appendfsync always` có chậm không?** Có, mỗi lệnh ghi một lần đồng bộ đĩa, throughput giảm mạnh.
+- **Backup thế nào?** Copy file RDB ra object storage định kỳ, và thử khôi phục thật.
+- **Bẫy:** "Bật AOF `everysec` là không bao giờ mất dữ liệu." Vẫn mất tối đa khoảng 1 giây, cộng phần chưa sang replica khi failover.

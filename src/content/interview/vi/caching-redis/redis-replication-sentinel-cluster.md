@@ -20,57 +20,40 @@ quiz:
 
 ## Trả lời ngắn
 
-Replication của Redis là **bất đồng bộ**, nên failover có thể **mất các lệnh ghi gần nhất**. **Sentinel** tự failover cho dữ liệu **vừa một node**; **Redis Cluster** chia keyspace thành **16384 slot** trên nhiều master để **scale ghi**.
+Replication **bất đồng bộ** nên failover có thể **mất lệnh ghi cuối**. **Sentinel** tự chuyển master khi dữ liệu **vừa một node**; **Cluster** chia key ra nhiều master để **scale ghi**.
 
 ```mermaid
 flowchart TD
   Q{"Dữ liệu vừa một node?"} -->|"có"| SE["Master + replica,<br/>ít nhất 3 Sentinel"]
-  Q -->|"không, cần scale ghi"| C["Redis Cluster"]
+  Q -->|"không"| C["Redis Cluster"]
   C -->|"CRC16 mod 16384"| SL["Slot trên nhiều master"]
-  SL -->|"thao tác nhiều key"| H["Cùng slot nhờ hash tag"]
 ```
 
 **3 ý phải nói:**
 
-1. Master trả OK **trước khi** replica nhận: failover có thể **mất ghi cuối**.
-2. **Sentinel** cần **≥ 3 sentinel**, đủ quorum thì ODOWN, leader chọn replica tốt nhất để promote; client hỏi sentinel để biết master.
-3. **Cluster**: slot = `CRC16(key) mod 16384`, multi-key chỉ **cùng slot** (hash tag `{}`); `MOVED` cập nhật bảng slot, `ASK` chỉ tạm.
+1. Có replica vẫn có thể mất ghi cuối.
+2. Sentinel cần ít nhất 3 máy.
+3. Cluster: nhiều key cùng lệnh phải cùng slot.
 
-## 1. Sentinel failover thế nào?
+## 1. Vì sao failover có thể mất dữ liệu?
 
-Cần **ít nhất 3 sentinel** trên 3 máy/zone khác nhau.
+Giống thư ký ghi biên bản rồi mới gửi bản sao: thư ký nghỉ đột ngột trước khi gửi thì bản sao thiếu dòng cuối. Master trả OK **trước khi** replica nhận lệnh.
 
-1. Một sentinel thấy master không phản hồi quá `down-after-milliseconds`: **SDOWN** (chủ quan).
-2. Đủ `quorum` sentinel đồng ý: **ODOWN** (khách quan).
-3. Sentinel được bầu làm leader (cần đa số) **chọn replica tốt nhất** (priority, offset lớn nhất), promote, cấu hình lại các node khác.
-4. Client **hỏi sentinel** để biết master hiện tại.
+## 2. Sentinel chuyển master thế nào?
 
-## 2. Cluster chia key ra sao?
+1. Một sentinel thấy master im lặng quá lâu.
+2. Đủ số sentinel đồng ý (quorum) thì coi master đã chết.
+3. Một sentinel được bầu làm trưởng, chọn replica tốt nhất để lên master.
+4. Client hỏi sentinel để biết master hiện tại.
 
-- **Slot = `CRC16(key) mod 16384`**. Mỗi master giữ một dải slot, có replica riêng.
-- **Vì sao 16384?** Bitmap slot trong gói heartbeat chỉ 2 KB; 65536 slot cần 8 KB mỗi gói, quá nặng, trong khi cluster thực tế không vượt khoảng 1.000 node.
-- **Hash tag**: chỉ phần trong `{}` được hash. `{order:42}:items` và `{order:42}:total` cùng slot, nên dùng chung được `MULTI`, Lua, `MGET`. Lạm dụng tag gây lệch tải.
+## 3. Cluster chia key ra sao?
 
-## 3. `MOVED` khác `ASK` thế nào?
-
-| Phản hồi | Nghĩa | Client làm gì |
-|---|---|---|
-| `MOVED` | Slot đã thuộc node khác vĩnh viễn | Cập nhật bảng slot |
-| `ASK` | Slot đang migrate | Chuyển hướng tạm một request (gửi `ASKING` trước), không cập nhật bảng |
-
-Atomic slot migration (Redis 8.4 `CLUSTER MIGRATION`, Valkey 9.0 `CLUSTER MIGRATESLOTS`) chép cả slot rồi trao quyền một lần, nên client gần như chỉ gặp `MOVED` ở cuối; `ASK` và `TRYAGAIN` còn ở cách chuyển từng key cũ.
-
-## 4. Sentinel hay Cluster?
-
-| Tiêu chí | Sentinel | Cluster |
-|---|---|---|
-| Dữ liệu | Vừa một node | Lớn hơn một node |
-| Scale ghi | Không | Có |
-| Multi-key | Tự do | Chỉ cùng slot |
-| Database số | Có (`SELECT`) | Chỉ db 0 (Valkey 9.0 cho nhiều db) |
+- Slot = `CRC16(key) mod 16384`; mỗi master giữ một dải slot.
+- Lệnh nhiều key (`MGET`, Lua) chỉ chạy khi các key cùng slot; dùng hash tag: `{order:42}:items` và `{order:42}:total`.
+- `MOVED`: slot đã chuyển hẳn sang node khác; `ASK`: đang chuyển, chỉ đổi hướng tạm.
 
 ## Câu hỏi nối tiếp
 
-- **Chống split-brain thế nào?** Master cũ bị cô lập vẫn nhận ghi; giảm bằng `min-replicas-to-write 1` và `min-replicas-max-lag 10`.
-- **Đọc replica được không?** Được, nhưng có thể cũ: đừng dùng cho đọc-sau-ghi. Managed service (ElastiCache, MemoryDB) đổi chi phí vận hành lấy tiền; MemoryDB có transaction log bền.
-- **Bẫy:** "Có replica là không mất dữ liệu khi failover." Replication async vẫn mất cửa sổ ghi cuối.
+- **Chống split-brain thế nào?** `min-replicas-to-write 1` để master bị cô lập ngừng nhận ghi.
+- **Đọc từ replica được không?** Được, nhưng có thể cũ; đừng dùng khi cần đọc ngay sau ghi.
+- **Bẫy:** "Có replica là không mất dữ liệu khi failover." Replication bất đồng bộ vẫn mất phần ghi cuối.

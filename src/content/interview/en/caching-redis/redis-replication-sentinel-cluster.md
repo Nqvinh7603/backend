@@ -20,57 +20,40 @@ quiz:
 
 ## Short answer
 
-Redis replication is **asynchronous**, so a failover can **lose the most recent writes**. **Sentinel** handles automatic failover for data that **fits one node**; **Redis Cluster** splits the keyspace into **16384 slots** across many masters to **scale writes**.
+Redis replication is **asynchronous**, so a failover can **lose the last writes**. **Sentinel** switches master automatically when data **fits on one node**; **Cluster** spreads keys over many masters to **scale writes**.
 
 ```mermaid
 flowchart TD
-  Q{"Data fits one node?"} -->|"yes"| SE["Master + replicas,<br/>at least 3 Sentinels"]
-  Q -->|"no, must scale writes"| C["Redis Cluster"]
-  C -->|"CRC16 mod 16384"| SL["Slots across many masters"]
-  SL -->|"multi-key operations"| H["Same slot via hash tag"]
+  Q{"Data fits on one node?"} -->|"yes"| SE["Master + replicas,<br/>at least 3 Sentinels"]
+  Q -->|"no"| C["Redis Cluster"]
+  C -->|"CRC16 mod 16384"| SL["Slots over many masters"]
 ```
 
 **3 points to say:**
 
-1. The master replies OK **before** the replica receives the write: a failover can **lose the last writes**.
-2. **Sentinel** needs **≥ 3 sentinels**; with a quorum it marks ODOWN, and the elected leader promotes the best replica; clients ask sentinels for the current master.
-3. **Cluster**: slot = `CRC16(key) mod 16384`, multi-key only **within one slot** (hash tag `{}`); `MOVED` updates the slot map, `ASK` is only temporary.
+1. Replicas can still lose the last writes.
+2. Sentinel needs at least 3 machines.
+3. Cluster: keys used together must share a slot.
 
-## 1. How does Sentinel fail over?
+## 1. Why can a failover lose data?
 
-You need **at least 3 sentinels** on 3 different machines/zones.
+Like a secretary who writes the minutes before sending the copy: if they leave suddenly before sending, the copy misses the last line. The master replies OK **before** the replica receives the command.
 
-1. A sentinel sees no reply from the master for `down-after-milliseconds`: **SDOWN** (subjective).
-2. Enough sentinels (`quorum`) agree: **ODOWN** (objective).
-3. An elected leader sentinel (needs a majority) **picks the best replica** (priority, highest offset), promotes it and reconfigures the others.
-4. Clients **ask the sentinels** for the current master.
+## 2. How does Sentinel switch the master?
 
-## 2. How does Cluster split keys?
+1. One sentinel sees the master silent for too long.
+2. Once enough sentinels agree (quorum), the master is considered dead.
+3. An elected leader sentinel promotes the best replica.
+4. Clients ask the sentinels which node is the master now.
 
-- **Slot = `CRC16(key) mod 16384`**. Each master holds a slot range and has its own replicas.
-- **Why 16384?** The slot bitmap in heartbeat packets is just 2 KB; 65536 slots would need 8 KB per packet, too heavy, while real clusters stay under about 1,000 nodes.
-- **Hash tags**: only the part inside `{}` is hashed. `{order:42}:items` and `{order:42}:total` share a slot, so `MULTI`, Lua and `MGET` work across them. Overusing tags skews load.
+## 3. How does Cluster split keys?
 
-## 3. How is `MOVED` different from `ASK`?
-
-| Reply | Meaning | Client action |
-|---|---|---|
-| `MOVED` | The slot now belongs to another node permanently | Update the slot table |
-| `ASK` | The slot is migrating | Redirect one request temporarily (send `ASKING` first), don't update the table |
-
-Atomic slot migration (Redis 8.4 `CLUSTER MIGRATION`, Valkey 9.0 `CLUSTER MIGRATESLOTS`) copies the whole slot and hands over ownership once, so clients mostly see a single `MOVED` at the end; `ASK` and `TRYAGAIN` remain with the old key-by-key migration.
-
-## 4. Sentinel or Cluster?
-
-| Aspect | Sentinel | Cluster |
-|---|---|---|
-| Data | Fits on one node | Larger than one node |
-| Write scaling | No | Yes |
-| Multi-key | Anything | Same slot only |
-| Numbered databases | Yes (`SELECT`) | db 0 only (Valkey 9.0 allows several) |
+- Slot = `CRC16(key) mod 16384`; each master owns a range of slots.
+- Multi-key commands (`MGET`, Lua) only work when keys share a slot; use hash tags: `{order:42}:items` and `{order:42}:total`.
+- `MOVED`: the slot now lives on another node for good; `ASK`: it is moving, redirect just this request.
 
 ## Follow-up questions
 
-- **How do you limit split-brain?** An isolated old master still accepts writes; reduce it with `min-replicas-to-write 1` and `min-replicas-max-lag 10`.
-- **Can you read from replicas?** Yes, but data may be stale: not for read-after-write. Managed services (ElastiCache, MemoryDB) trade operational effort for money; MemoryDB has a durable transaction log.
-- **Trap:** "With replicas, failover loses nothing." Async replication still loses the last write window.
+- **How do you limit split-brain?** `min-replicas-to-write 1` so an isolated master stops taking writes.
+- **Can you read from replicas?** Yes, but they may be stale; avoid it when you must read right after a write.
+- **Trap:** "With replicas, failover never loses data." Async replication still loses the last writes.

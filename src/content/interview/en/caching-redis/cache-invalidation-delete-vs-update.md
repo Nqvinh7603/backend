@@ -20,43 +20,36 @@ quiz:
 
 ## Short answer
 
-By default **delete the key instead of updating it**, in this order: **write the DB, commit, then delete the cache**. Deleting is **idempotent**, so ordering can't go wrong; deleting the cache before the DB write lets a reader load the old value back.
+By default **delete the key instead of updating it**, in the order **write the DB, commit, then delete the cache entry**. Deleting gives the same result however many times it runs, so ordering cannot hurt you.
 
 ```mermaid
 flowchart TD
   A["Write the DB"] --> B["Commit"]
   B -->|"AFTER_COMMIT"| C["DEL key"]
-  C -->|"a few hundred ms later"| D["DEL again"]
-  D --> E["Next read loads fresh value"]
+  C --> E["Next read loads the new value"]
 ```
 
 **3 points to say:**
 
-1. **Delete, don't update**: two writers updating the cache can **arrive out of order**, leaving an old value until the TTL ends.
-2. **Write DB → commit → delete**; in Spring use `@TransactionalEventListener(AFTER_COMMIT)`, never delete inside the `@Transactional` method.
-3. **Delayed double delete** cleans up the rare slow-reader race; **TTL** is always the last safety net.
+1. Delete the key; do not update the cache.
+2. Write the DB, commit, then delete.
+3. The TTL is the final safety net.
 
 ## 1. Why not update the cache?
+
+Like two people fixing a price board: if the later fix gets pinned up first, the older board covers it again.
 
 | Step | DB | Cache |
 |---|---|---|
 | A writes DB = 1 | 1 | |
-| B writes DB = 2 | 2 | |
-| B sets cache = 2 | 2 | 2 |
-| A sets cache = 1 (late) | 2 | **1 (wrong until TTL)** |
+| B writes DB = 2, sets cache = 2 | 2 | 2 |
+| A sets cache = 1 (arrives late) | 2 | **1, wrong until the TTL** |
 
-Updating also means **recomputing the whole object** (sometimes a multi-table join) at every write site. **Deletes are idempotent**; order doesn't matter.
+With a delete, any order gives the right result: the next read loads the new value.
 
 ## 2. Why write the DB first, then delete?
 
-If you delete first:
-
-1. The writer deletes the key.
-2. A reader misses and reads the DB, **still the old value** (not committed yet).
-3. The reader sets the old value in the cache.
-4. The writer commits. The cache is wrong until the TTL.
-
-That window is **as long as the whole transaction**, so it happens easily. Write-then-delete still has a rare race, but a far narrower window.
+Delete first, and while the writer has not committed, a reader misses, reads the DB **still holding the old value** and loads it back into the cache. That error window is as long as the whole transaction.
 
 ## 3. How do you delete "after commit" in Spring?
 
@@ -65,14 +58,10 @@ That window is **as long as the whole transaction**, so it happens easily. Write
 void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ```
 
-**Don't delete inside the `@Transactional` method**: it hasn't committed yet.
-
-## 4. What is "delayed double delete"?
-
-Delete right after commit, then **delete again a few hundred ms later** to clear an old value a slow reader just loaded.
+You can delete once more a few hundred ms later (delayed double delete) to clean up an old value loaded by a slow reader.
 
 ## Follow-up questions
 
-- **What if the delete fails?** Retry via a queue, or use CDC on the binlog to delete.
-- **When is updating the cache reasonable?** When each key has **a single writer** and a version to compare.
-- **Trap:** "Deleting inside `@Transactional` is after the write." The transaction hasn't committed; readers still see the old value.
+- **What if the delete fails?** Retry through a queue, or use CDC reading the binlog to delete.
+- **When is updating the cache reasonable?** When each key has a single writer and a version to compare.
+- **Trap:** "Deleting the cache inside `@Transactional` happens after the write." It has not committed yet, so readers can still see the old value.

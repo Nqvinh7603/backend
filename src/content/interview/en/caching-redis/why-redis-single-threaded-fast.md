@@ -20,56 +20,53 @@ quiz:
 
 ## Short answer
 
-Redis is fast because **the data lives in RAM**, its **data structures are optimized**, and **one event loop** (epoll) serves thousands of connections **with no locks or context switches**. Since Redis 6 socket I/O can be multi-threaded, but **commands still run one by one on a single main thread**.
+Redis is fast because **data lives in RAM** and **one thread** runs commands, so **no locks** are needed. Each command is **atomic**, but `GET`, compute in the app, then `SET` is **two commands**, so other clients can still slip in.
 
 ```mermaid
 flowchart TD
   C["Thousands of connections"] --> IO["I/O threads, Redis 6+"]
-  IO --> E["One thread runs commands"]
+  IO --> E["One command thread"]
   E --> RAM["Data in RAM"]
   E -->|"heavy work"| BG["Background: lazy free, BGSAVE"]
 ```
 
 **3 points to say:**
 
-1. A command takes **microseconds**, a network round trip 0.1–1 ms: **the network is the bottleneck**, and one instance easily reaches **100K+ ops/second**.
-2. **Each command is atomic**, but a `GET` → compute in the app → `SET` sequence is **not**: use `DECR`, Lua or `WATCH`/`MULTI`.
-3. **One slow command blocks everyone** (`KEYS *`, `DEL` on a big key): use `UNLINK` and lazy free.
+1. The bottleneck is the network, not the CPU.
+2. Several commands in a row are not atomic.
+3. One slow command blocks everyone.
 
 ## 1. Where does a request's time go?
 
+Like a noodle shop with one cook: each bowl takes seconds, and customers mostly wait on the walk there. More cooks would only fight over the stove.
+
 | Part | Time |
 |---|---|
-| Executing `GET` on the CPU | Around a microsecond |
-| Network round-trip | 0.1–1 ms |
+| Running `GET` | microseconds |
+| Network round trip | 0.1–1 ms |
 
-So a single-threaded instance easily reaches **100K+ ops/second**, more with pipelining.
+One instance easily does **100K+ commands per second**. Since Redis 6, socket reads and writes can be multi-threaded, but **commands still run on one thread**.
 
-## 2. What does single-threading buy?
+## 2. Is the app free of race conditions now?
 
-**Every command is atomic**, with no internal locking. `INCR`, `SET NX`, a `MULTI/EXEC` or a Lua script run to completion **without interleaving**.
-
-## 3. So the app has no race conditions?
-
-**No.** A `GET` → compute in the app → `SET` sequence is **several commands**, and another client can slip in between:
+**No.** Two clients decrement stock:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // one decrement lost
 ```
 
-Fix it with atomic commands (`DECR`, `HINCRBY`), a Lua script, or `WATCH`/`MULTI` (optimistic locking).
+Fix it with an atomic command (`DECR`), a Lua script, or `WATCH`/`MULTI`.
 
-## 4. What's the downside of a single thread?
+## 3. What is the downside of one thread?
 
-**One slow command blocks everyone**: `KEYS *`, `HGETALL` on a million-field hash, `DEL` of a big key, a long Lua script all spike p99 for every client. What's offloaded from the main thread:
+**One slow command blocks every client**: `KEYS *`, `DEL` on a huge key, a long Lua script.
 
-- **`UNLINK`, lazy free** (Redis 4+): memory freed on a background thread.
-- **`io-threads`** (Redis 6+) for network I/O; Redis 8 reworked this, commands still run on one thread.
-- **Persistence** (BGSAVE, AOF rewrite) runs in a child process.
+- Use `SCAN` instead of `KEYS`, `UNLINK` instead of `DEL` (freed in the background).
+- Saving to disk (BGSAVE) runs in a child process.
 
 ## Follow-up questions
 
-- **How do you use more cores?** Run several instances or Redis Cluster; or consider KeyDB/Dragonfly.
-- **What does 100% CPU on one core mean?** Time to shard, not to buy a machine with more cores.
-- **Trap:** "Redis is single-threaded, so the app can never race." Races happen **between** commands, not inside one.
+- **How do you use many cores?** Run several instances or Redis Cluster.
+- **What does one core at 100% mean?** You need to shard, not buy a machine with more cores.
+- **Trap:** "Redis is single-threaded, so the app has no race conditions." Races happen **between** commands, not inside one.

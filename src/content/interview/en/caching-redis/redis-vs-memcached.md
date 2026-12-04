@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Memcached** is a **pure key–value cache**: byte strings, **multi-threaded**, no persistence, no replication. **Redis** is an **in-memory data store** with **many data types**, atomic operations, persistence, replication and Cluster; new projects almost always pick **Redis or Valkey**.
+**Memcached** is a **plain string** key-value cache, **multi-threaded**, with no disk persistence and no replicas. **Redis** has **many data types**, atomic commands, persistence and replicas; new projects almost always pick **Redis or Valkey**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Memcached**: string key–value, **multi-threaded** so one node uses many cores, and losing the cache is acceptable.
-2. **Redis/Valkey**: leaderboards, `INCR`, rate limiters, locks, **atomic server-side operations**, **replicas and failover**.
-3. Licensing: Redis 7.4 moved to RSALv2/SSPLv1; **Valkey** is the BSD fork; **Redis 8** added an **AGPLv3** option.
+1. Memcached: string cache only, losing it is fine.
+2. Redis: leaderboards, locks, replicas, failover.
+3. Valkey is the open-source fork of Redis.
 
-## 1. A quick comparison?
+## 1. Quick comparison?
 
-| Criterion | Memcached | Redis / Valkey |
+Memcached is like a coat-check locker: drop off and pick up fast, nothing more. Redis is a warehouse with shelves, drawers, a ledger and a backup site.
+
+| | Memcached | Redis / Valkey |
 |---|---|---|
-| Data types | Byte strings | String, hash, list, set, sorted set, stream, bitmap, HyperLogLog… |
-| Threading | Multi-threaded | Commands run single-threaded, multi-threaded I/O (6+) |
-| On-disk persistence | No | RDB, AOF |
-| Replication, failover | Not built in | Replicas, Sentinel, Cluster |
-| Value size limit | 1 MB per item by default | Up to 512 MB per string |
-| Extras | CAS (`gets`/`cas`) | Lua/Functions, pub/sub, TTL, transactions, locks |
+| Data types | byte strings | string, hash, set, sorted set, stream… |
+| Threads | multi-threaded | commands run on one thread |
+| Disk | no | RDB, AOF |
+| Replicas, failover | not built in | replicas, Sentinel, Cluster |
 
-## 2. When do you pick Memcached?
+## 2. When to pick which?
 
-- You only need to **cache rendered output or serialized objects**, with no structure.
-- You want **one node to use many cores** without running several shards.
-- Losing the cache is fully acceptable (restart = empty cache).
+- **Memcached**: you only cache serialized objects, want one node to use many cores, and losing the cache on restart is fine.
+- **Redis/Valkey**: you need sorted sets, `INCR`, rate limiters, locks, sessions, or a cache that survives a node dying.
 
-## 3. When do you pick Redis/Valkey?
+## 3. What about licensing today?
 
-- You need **data structures**: leaderboards (sorted sets), counters (`INCR`), rate limiters, light queues, sessions.
-- You need **server-side atomic operations** instead of read–modify–write in the app.
-- You need **replicas and failover** so the cache doesn't vanish when a node dies.
-- One system for several jobs: cache, distributed locks, pub/sub.
-
-## 4. What is the licensing situation today?
-
-- Redis 7.4 (2024) moved to **RSALv2/SSPLv1**, no longer BSD.
-- The community forked **Valkey** (Linux Foundation, BSD-3) from Redis 7.2.4; Valkey 9.0 shipped in October 2025; AWS and Google Cloud both offer managed Valkey.
-- **Redis 8** (2025) added an **AGPLv3** option and folded JSON, search and time series into the open-source distribution.
+- Redis 7.4 (2024) dropped the BSD license; the community forked **Valkey** (BSD, Linux Foundation), and AWS and Google Cloud both offer Valkey services.
+- **Redis 8** (2025) added an AGPLv3 option.
 
 ## Follow-up questions
 
-- **Is single-threaded Redis slower than Memcached?** One Redis node usually reaches hundreds of thousands of ops/second; beyond that, shard with Cluster. Memcached uses many cores on one node better.
-- **Does moving from Redis to Valkey need code changes?** Usually not: Valkey keeps protocol and command compatibility with Redis 7.2; Lettuce, Jedis and Spring Data Redis work.
-- **Trap:** "Redis has persistence, so use it as the main database instead of PostgreSQL." AOF `everysec` can still lose about a second of data, replication is asynchronous, and there are no relational queries.
-
-::::deep[How Memcached allocates memory, and why it matters]
-Memcached splits RAM into **slab classes**, each holding chunks of one size (say 96 B, 120 B, 152 B…); an item goes into the smallest chunk that fits. No fragmentation, fast allocation, but the leftover space in each chunk is **wasted**, and slabs can **"calcify"**: when the item size distribution shifts, one class fills up and evicts keys while another sits empty. Newer versions have a slab rebalancer that moves pages between classes.
-
-Redis allocates per value with **jemalloc** and has `activedefrag` against fragmentation. In exchange, every Redis key carries a few dozen bytes of metadata, so when storing hundreds of millions of small keys, group them into small hashes to save memory.
-::::
+- **Is single-threaded Redis slower than Memcached?** Each Redis node still does hundreds of thousands of commands per second; shard with Cluster for more.
+- **Does moving from Redis to Valkey need code changes?** Usually not: same protocol, and Lettuce, Jedis and Spring Data Redis work.
+- **Trap:** "Redis has persistence, so it can replace PostgreSQL." AOF can still lose about 1 second, and there are no relational queries.

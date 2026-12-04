@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt trạng thái limit trong **Redis**, cập nhật bằng **một Lua script atomic** (token bucket hoặc sliding window counter), **shard theo khoá limit**, **timeout rất ngắn** và chọn **fail-open hay fail-closed** khi Redis lỗi.
+Giữ trạng thái limit trong **Redis**, cập nhật bằng **một Lua script atomic**, **timeout rất ngắn**, và chọn trước **chặn hay cho qua** khi Redis lỗi.
 
 ```mermaid
 flowchart TD
@@ -28,55 +28,42 @@ flowchart TD
   L -->|"còn token"| OK["Cho qua"]
   L -->|"hết token"| NO["Từ chối"]
   G -->|"Redis quá 5–10 ms"| F{"Endpoint nhạy cảm?"}
-  F -->|"có: fail-closed"| NO
-  F -->|"không: fail-open"| LC["Limiter cục bộ"]
+  F -->|"có: chặn"| NO
+  F -->|"không: cho qua"| LC["Limiter cục bộ"]
 ```
 
 **3 ý phải nói:**
 
-1. **Không `GET` rồi `SET`**: hai gateway đọc cùng giá trị sẽ cùng cho qua; dùng **một Lua atomic**.
-2. 200K req/giây: **Redis Cluster** shard theo `rl:{apiKey}`, pipeline, tenant lớn xin **lô token** thay vì hỏi từng request.
-3. **Timeout 5–10 ms**; login/OTP **fail-closed**, API thường fail-open; nhiều region thì **quota riêng mỗi region**.
+1. Không `GET` rồi `SET`; dùng một Lua.
+2. Timeout 5–10 ms.
+3. Login, OTP thì chặn khi Redis lỗi.
 
-## 1. Token bucket bằng Lua viết thế nào?
+## 1. Vì sao phải dùng Lua?
+
+Giống hai thu ngân cùng nhìn thấy "còn 1 vé" rồi cùng bán: `GET` rồi `SET` để hai gateway cùng cho qua. Lua chạy trọn trên Redis, không lệnh nào chen giữa.
 
 ```lua
-local cap, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
-local b = redis.call('HMGET', KEYS[1], 't', 'ts')
-local t = tonumber(b[1]) or cap
-local ts = tonumber(b[2]) or now
-t = math.min(cap, t + (now - ts) * rate / 1000)
+local t = tonumber(redis.call('HGET', KEYS[1], 't')) or tonumber(ARGV[1])
 local ok = t >= 1
 if ok then t = t - 1 end
-redis.call('HSET', KEYS[1], 't', t, 'ts', now)
-redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
+redis.call('HSET', KEYS[1], 't', t)
 return ok and 1 or 0
 ```
 
-`now` nên lấy từ `redis.call('TIME')`, hoặc chấp nhận lệch đồng hồ nhỏ giữa các gateway.
+Bản đầy đủ thêm bước nạp lại token theo thời gian trôi qua (token bucket).
 
-## 2. 200K request/giây thì sao?
+## 2. 200 nghìn request/giây thì sao?
 
-Một node Redis xử lý khoảng 100K+ lệnh Lua nhỏ mỗi giây, nên cần **cluster nhiều shard**; key `rl:{apiKey}` phân tán tốt.
+- Redis Cluster, chia key theo `rl:{apiKey}`.
+- Giữ sẵn kết nối, gom lệnh (pipeline).
+- Khách cực lớn: mỗi gateway xin sẵn một lô 100 token thay vì hỏi từng request.
 
-- **Pipeline**, giữ sẵn kết nối.
-- Tenant cực lớn: cấp **"lô token"** cho mỗi gateway (mỗi lần xin 100 token) thay vì hỏi từng request.
+## 3. Nhiều region thì sao?
 
-## 3. Redis chậm làm tăng p99 thì sao?
-
-| Biện pháp | Chi tiết |
-|---|---|
-| Timeout ngắn | 5–10 ms |
-| Fail-open | API thường: bảo vệ trải nghiệm |
-| Fail-closed | Endpoint nhạy cảm: login, OTP |
-| Circuit breaker + limiter cục bộ | Bucket4j/Guava với giới hạn ≈ tổng / số gateway |
-
-## 4. Nhiều region thì sao?
-
-Gọi Redis xuyên region thêm **50–150 ms**: không chấp nhận được. Mỗi region giữ limit riêng (**chia quota theo tỉ lệ traffic**), đồng bộ bất đồng bộ, chấp nhận vượt nhẹ trong vài giây.
+Gọi Redis xuyên region thêm 50–150 ms, không chấp nhận được. Mỗi region giữ quota riêng theo tỉ lệ traffic, chấp nhận vượt nhẹ vài giây.
 
 ## Câu hỏi nối tiếp
 
 - **Limit để bảo vệ hệ thống hay để tính tiền?** Tính tiền cần chính xác hơn và nên đếm bền.
-- **Ưu tiên độ chính xác hay độ sẵn sàng?** Rate limiter không được thành điểm chết đơn lẻ; trả 429 kèm `Retry-After`, log tenant bị chặn để chỉnh quota.
-- **Bẫy:** "`INCR` rồi `EXPIRE` ở hai lệnh là đủ." Crash giữa hai lệnh để lại counter không bao giờ hết hạn.
+- **Bị chặn trả gì?** 429 kèm `Retry-After`, log khách bị chặn để chỉnh quota.
+- **Bẫy:** "`INCR` rồi `EXPIRE` ở hai lệnh là đủ." Crash giữa hai lệnh để lại bộ đếm không bao giờ hết hạn.
