@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Usually `@Transactional` was moved onto **a method called internally via `this`**: an internal call **bypasses the proxy**, so the whole chain runs **without a transaction** and a mid-way failure leaves half-written data.
+Usually `@Transactional` moved onto **a method called internally via `this`**: an internal call **bypasses the proxy**, so it runs **with no transaction** and a failure midway leaves half-written data.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. `@Transactional` works through a **proxy**; calling via **`this`** (self-invocation) loses it. Details in [The @Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
-2. Catch it with a **spec test written before the refactor**: force a mid-way failure, assert **rollback**.
-3. **ArchUnit**: `@Transactional` only on **public service-layer methods**; scrutinize every "harmless" change in an AI refactor.
+1. Self-invocation loses `@Transactional`.
+2. Write a test forcing a midway failure before refactoring.
+3. ArchUnit keeps the rule for humans and AI alike.
 
 ## 1. What does the refactored code look like?
 
-```java
-public void refund(long orderId) {          // before the refactor: @Transactional was here
-    Order order = orders.findById(orderId).orElseThrow();
-    validate(order);
-    applyRefund(order);                      // called via this: no proxy
-}
+Like registered mail only counts if it goes through the post office (the proxy): handing it over yourself has no guarantee.
 
-@Transactional                               // has no effect when called like this
-void applyRefund(Order order) { ... }
+```java
+public void importOrders(List<Order> orders) {
+    validate(orders);
+    this.saveAll(orders);   // via this: skips the proxy, no transaction
+}
+@Transactional public void saveAll(List<Order> orders) { ... }
 ```
+
+Details in [@Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## 2. How do you prove it with a test?
 
-- **Integration test**: make the `save` step throw after the payment gateway was called, and assert earlier changes **rolled back**.
-- Or assert `TransactionSynchronizationManager.isActualTransactionActive()` inside the method.
-- The test must **exist before the refactor**, so it catches the behaviour change.
+- Make the repository throw on the 3rd record.
+- Check the database has no records from that import (rollback).
+- Write this test **before** letting AI refactor.
 
 ## 3. The ArchUnit rule
 
-```java
-@ArchTest
-static final ArchRule transactional_only_on_public_service_methods =
-        methods().that().areAnnotatedWith(Transactional.class)
-                .should().bePublic()
-                .andShould().beDeclaredInClassesThat().resideInAPackage("..service..");
-```
-
-It doesn't prove away every self-invocation, but it **blocks the most common form**, and lets the agent **fix it by reading the error**.
-
-## 4. Other "harmless-looking" changes to scrutinise?
-
-- **Reordered validation**.
-- **Swallowed exceptions**.
-- **Changed default values**.
-- **Two queries merged** into one.
+`@Transactional` only on `public` service-layer methods, and transactional methods never called via `this`.
 
 ## Follow-up questions
 
-- **Is calling the payment gateway inside the transaction OK?** No: it holds a DB connection while waiting on the network and can't roll back money; split it out with an outbox or an idempotency key.
-- **Trap:** "A refactor doesn't change behaviour, so no new test is needed." That assumption is exactly how the transaction vanished unnoticed.
+- **Other "harmless-looking" changes to watch?** Reordered calls, swallowed exceptions, `@Async` changes, new return types.
+- **Does Spring warn you?** No, the code runs normally, just without a transaction.
+- **Trap:** "Green tests after a refactor mean behaviour is unchanged." Tests that don't force a midway failure won't notice the lost rollback.

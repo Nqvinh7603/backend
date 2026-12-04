@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tìm kiếm lai** chạy song song **full-text** và **vector** rồi ghép kết quả, vì mỗi bên trượt đúng chỗ bên kia giỏi. Điểm hai bên **không cùng thang** nên ghép theo **hạng** bằng **RRF**.
+**Tìm kiếm lai** chạy song song **full-text** và **vector** rồi ghép kết quả. Điểm hai bên **khác thang** nên ghép theo **hạng** bằng **RRF**.
 
 ```mermaid
 flowchart TD
@@ -33,49 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Full-text** bắt đúng **mã, số, tên riêng**; **vector** bắt **đồng nghĩa** và cách diễn đạt khác.
-2. BM25 và cosine **khác thang**, cộng điểm là sai: dùng **RRF** `score = Σ 1 / (k + hạng)`, thường **`k = 60`**.
-3. Mỗi nhánh **lấy rộng**, **lọc quyền ở cả hai nhánh**, và chứng minh bằng **recall@k, MRR**.
+1. Full-text bắt mã, số, tên riêng.
+2. Vector bắt đồng nghĩa, cách nói khác.
+3. RRF: điểm = tổng 1 / (60 + hạng).
 
 ## 1. Mỗi nhánh trượt ở đâu?
 
+Giống tìm sách trong thư viện: hỏi đúng mã sách thì tra danh mục là ra ngay; hỏi "sách về cách nấu phở" thì thủ thư hiểu ý mới tìm được.
+
 | Câu hỏi | Full-text | Vector |
 |---|---|---|
-| "lỗi E1042" | Khớp đúng | E1024 gần nghĩa, dễ nhầm |
-| "áo chống nước" | Không có từ "chống" trong "áo mưa không thấm" | Tìm ra |
-
-- Embedding nén cả đoạn thành một vector: **hai mã chỉ khác hai ký tự** nằm gần như cùng chỗ.
-- Inverted index chỉ biết từ nào có trong tài liệu, **không biết đồng nghĩa**.
+| "lỗi ERR-4021" | trúng | hay trượt |
+| "không đăng nhập được" vs tài liệu ghi "lỗi xác thực" | trượt | trúng |
 
 ## 2. Vì sao không cộng điểm?
 
-- `ts_rank_cd` hay BM25 **không có giới hạn trên**, đổi theo độ dài tài liệu; khoảng cách cosine nằm trong **[0, 2]**.
-- Cộng có trọng số hai thứ đó thì **một bên lấn át**.
-- RRF chỉ dùng hạng: đứng đầu cả hai nhánh được **2/61**, đứng đầu một nhánh được **1/61**. Không cần chuẩn hoá, ít tham số.
+BM25 có thể ra 0–25, cosine chỉ 0–1; cộng lại thì một bên lấn át. RRF chỉ dùng **hạng**, không cần chuẩn hoá:
+
+```sql
+-- mỗi nhánh lấy top 50, rồi gộp
+SELECT id, SUM(1.0 / (60 + rank)) AS score FROM (fts UNION ALL vec) GROUP BY id ORDER BY score DESC LIMIT 10;
+```
 
 ## 3. Làm cho đúng?
 
-- Mỗi nhánh **lấy rộng (30–100)** rồi mới ghép; lấy 5 mỗi nhánh thì RRF không có gì để ghép.
-- **Lọc quyền ở cả hai nhánh**.
-- Elasticsearch có retriever **`rrf`** với `rank_constant` mặc định 60; PostgreSQL viết hai CTE và `SUM(1.0 / (60 + r))`.
-- Đo **recall@k** và **MRR** trên câu hỏi thật trước và sau.
+- Mỗi nhánh lấy rộng (top 50) rồi mới cắt.
+- Lọc quyền ở **cả hai** nhánh.
+- Chứng minh bằng số: recall@k, MRR trên câu hỏi thật.
 
 ## Câu hỏi nối tiếp
 
-- **`k = 60` từ đâu ra?** Bài báo gốc (Cormack và cộng sự, 2009), cũng là mặc định của Elasticsearch.
-- **Muốn nghiêng về một nhánh?** RRF có trọng số, chỉnh trên tập đo.
-- **Bẫy:** "`0,5 × bm25 + 0,5 × cosine` là đủ." Không chuẩn hoá thì đó là chọn một nhánh một cách ngẫu nhiên.
-
-::::deep[RRF trong một câu SQL PostgreSQL]
-```sql
-WITH ft AS (SELECT id, row_number() OVER (ORDER BY ts_rank_cd(tsv, q) DESC) r
-            FROM chunk, websearch_to_tsquery('simple', :q) q
-            WHERE tsv @@ q AND tenant_id = :t LIMIT 50),
-     vec AS (SELECT id, row_number() OVER (ORDER BY embedding <=> :v) r
-             FROM chunk WHERE tenant_id = :t ORDER BY embedding <=> :v LIMIT 50)
-SELECT id, SUM(1.0 / (60 + r)) AS score
-FROM (SELECT * FROM ft UNION ALL SELECT * FROM vec) x
-GROUP BY id ORDER BY score DESC LIMIT 10;
-```
-Tài liệu chỉ xuất hiện ở một nhánh vẫn có điểm; xuất hiện ở cả hai thì cộng dồn.
-::::
+- **`k = 60` từ đâu ra?** Giá trị thường dùng từ bài báo gốc, giảm ảnh hưởng của vài hạng đầu.
+- **Có cần reranker không?** Có thể thêm sau RRF cho top nhỏ nếu số đo cho thấy lợi.
+- **Bẫy:** "Có vector rồi thì bỏ full-text." Mất khả năng tìm đúng mã, số, tên riêng.

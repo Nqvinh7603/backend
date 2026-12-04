@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Hybrid search** runs **full-text** and **vector** search in parallel and merges the results, because each misses exactly where the other is strong. The scores **aren't on the same scale**, so you merge by **rank** with **RRF**.
+**Hybrid search** runs **full-text** and **vector** search side by side, then merges the results. The two scores are **on different scales**, so merge by **rank** with **RRF**.
 
 ```mermaid
 flowchart TD
@@ -33,49 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Full-text** nails **codes, numbers, proper names**; **vector** catches **synonyms** and different phrasings.
-2. BM25 and cosine are **on different scales**, so adding scores is wrong: use **RRF** `score = Σ 1 / (k + rank)`, usually **`k = 60`**.
-3. Fetch **wide** from each branch, **filter permissions in both branches**, and prove it with **recall@k, MRR**.
+1. Full-text catches codes, numbers, proper names.
+2. Vectors catch synonyms and rephrasing.
+3. RRF: score = sum of 1 / (60 + rank).
 
 ## 1. Where does each branch miss?
 
+Like finding a library book: ask for the exact call number and the catalogue finds it at once; ask for "a book on cooking pho" and only a librarian who gets your meaning can help.
+
 | Query | Full-text | Vector |
 |---|---|---|
-| "error E1042" | Exact match | E1024 is close in meaning, easy to confuse |
-| "waterproof jacket" | "rain coat that doesn't let water through" lacks the word | Finds it |
-
-- An embedding compresses a whole chunk into one vector: **two codes differing by two characters** sit almost in the same spot.
-- An inverted index knows only which words a document contains, **not synonyms**.
+| "error ERR-4021" | hits | often misses |
+| "can't log in" vs a doc saying "authentication failure" | misses | hits |
 
 ## 2. Why not add the scores?
 
-- `ts_rank_cd` or BM25 **have no upper bound** and vary with document length; cosine distance lies in **[0, 2]**.
-- A weighted sum of the two lets **one side dominate**.
-- RRF uses only ranks: first in both branches scores **2/61**, first in one branch **1/61**. No normalisation, few parameters.
+BM25 can be 0–25, cosine only 0–1; adding them lets one side dominate. RRF uses only **ranks**, so no normalization is needed:
 
-## 3. Doing it properly?
+```sql
+-- each branch takes its top 50, then merge
+SELECT id, SUM(1.0 / (60 + rank)) AS score FROM (fts UNION ALL vec) GROUP BY id ORDER BY score DESC LIMIT 10;
+```
 
-- Fetch **wide in each branch (30–100)** before merging; with 5 each, RRF has nothing to merge.
-- **Filter permissions in both branches**.
-- Elasticsearch has an **`rrf`** retriever with `rank_constant` defaulting to 60; in PostgreSQL write two CTEs and `SUM(1.0 / (60 + r))`.
-- Measure **recall@k** and **MRR** on real queries before and after.
+## 3. How do you do it right?
+
+- Each branch fetches wide (top 50) before cutting.
+- Filter permissions in **both** branches.
+- Prove it with numbers: recall@k, MRR on real questions.
 
 ## Follow-up questions
 
-- **Where does `k = 60` come from?** The original paper (Cormack et al., 2009); it's also Elasticsearch's default.
-- **Want to favour one branch?** Weighted RRF, tuned on the evaluation set.
-- **Trap:** "`0.5 × bm25 + 0.5 × cosine` is enough." Without normalisation that's picking one branch at random.
-
-::::deep[RRF in one PostgreSQL query]
-```sql
-WITH ft AS (SELECT id, row_number() OVER (ORDER BY ts_rank_cd(tsv, q) DESC) r
-            FROM chunk, websearch_to_tsquery('simple', :q) q
-            WHERE tsv @@ q AND tenant_id = :t LIMIT 50),
-     vec AS (SELECT id, row_number() OVER (ORDER BY embedding <=> :v) r
-             FROM chunk WHERE tenant_id = :t ORDER BY embedding <=> :v LIMIT 50)
-SELECT id, SUM(1.0 / (60 + r)) AS score
-FROM (SELECT * FROM ft UNION ALL SELECT * FROM vec) x
-GROUP BY id ORDER BY score DESC LIMIT 10;
-```
-A document found by one branch still scores; one found by both gets the sum.
-::::
+- **Where does `k = 60` come from?** The common value from the original paper, softening the weight of the very top ranks.
+- **Need a reranker?** You can add one after RRF on a small top set if the numbers show a gain.
+- **Trap:** "With vectors you can drop full-text." You lose exact matches on codes, numbers and names.

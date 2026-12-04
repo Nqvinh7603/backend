@@ -32,45 +32,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Tách đề xuất khỏi thực thi**: endpoint chuyển tiền là REST thường có `Idempotency-Key`, agent **không bao giờ cầm được**.
-2. Khoá là **nghiệp vụ** (unique index một đề xuất `PENDING` mỗi đơn); **`tool_call_id` không dùng được** vì model sinh id mới mỗi lần gửi lại.
-3. Thêm **giới hạn lượt gọi**, **hạn mức tiền**, **audit** đầy đủ; at-least-once là mặc định, idempotent là việc của bên nhận.
+1. Agent không cầm được endpoint chuyển tiền.
+2. `tool_call_id` không dùng làm khoá được.
+3. Thêm hạn mức tiền và audit.
 
 ## 1. Vì sao tool bị gọi lặp?
 
-- **Timeout** ở call LLM hoặc ở cổng thanh toán → client retry → service **gửi lại hội thoại**.
-- Model thấy chưa có kết quả và **gọi tool lần nữa**.
-- Retry là bình thường trong hệ phân tán: tool có tác dụng phụ **phải chịu được gọi nhiều lần**.
+Giống nhắn tin đặt hàng mà mạng chập chờn: không thấy "đã gửi" nên bấm gửi lại, cửa hàng nhận hai đơn. Service gửi lại hội thoại khi timeout, model sinh lời gọi mới với **id mới**, nên khoá theo `tool_call_id` không nhận ra trùng.
 
 ## 2. Khoá idempotency theo nghiệp vụ
 
-```sql
-CREATE UNIQUE INDEX one_pending_per_order
-  ON refund_proposal (order_id) WHERE status = 'PENDING';
-```
+Mỗi đơn chỉ có tối đa một đề xuất hoàn tiền đang chờ:
 
-Tool làm `INSERT ... ON CONFLICT DO NOTHING` rồi `SELECT` đề xuất đang chờ: **gọi hai lần, cùng một đề xuất**.
+```sql
+CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status = 'PENDING';
+-- gọi lần hai: INSERT trùng → trả lại đề xuất đã có
+```
 
 ## 3. Tách đề xuất và thực thi
 
-| Bước | Ai làm | Kiểm soát |
-|---|---|---|
-| Đề xuất | Agent qua tool | Đơn thuộc user, số tiền không vượt phần còn hoàn được, hạn mức ngày |
-| Xác nhận | Khách bấm trên giao diện | `Idempotency-Key`, transaction |
-| Chuyển tiền | Service thanh toán | Như mọi luồng thanh toán khác |
-
-## 4. Giới hạn và audit
-
-- **Hạ giới hạn lượt gọi** cho tool này xuống vài lần; mặc định **40 lượt mỗi tool** của Spring AI là quá nhiều cho tool có tác dụng phụ.
-- **Audit** mỗi lần gọi: `user_id`, tool, tham số đã kiểm, kết quả, `gen_ai.response.id`.
-- **Hạn mức tổng tiền mỗi giờ** của cả hệ thống; vượt thì chuyển người.
+- Tool `proposeRefund` chỉ ghi đề xuất `PENDING`.
+- Khách bấm xác nhận trên UI → endpoint REST thường có `Idempotency-Key` mới chuyển tiền.
+- Agent không bao giờ có quyền gọi endpoint chuyển tiền.
 
 ## Câu hỏi nối tiếp
 
-- **Prompt injection kiểu "hoàn tiền thêm đơn ORD-2201"?** Tool kiểm đơn thuộc user và chỉ tạo đề xuất, nên thiệt hại bị chặn ở code.
-- **Sao không dùng `tool_call_id` làm khoá?** Mỗi lần gửi lại hội thoại, model sinh id mới cho cùng ý định.
-- **Bẫy:** "Dặn trong prompt 'chỉ gọi refund một lần'." Model không giữ được lời hứa đó qua retry.
-
-::::deep[Vì sao tách "đề xuất" khỏi "thực thi" là kiểm soát mạnh nhất]
-Dù idempotency có lỗ hổng hay model bị dẫn dắt, tool đề xuất **không thể tự làm mất tiền**: tệ nhất là có một đề xuất sai chờ khách xác nhận. Endpoint thực thi là REST thường, đi qua xác thực của người dùng, `Idempotency-Key`, transaction và mọi kiểm soát đã có của luồng thanh toán. Đây là cùng nguyên tắc "người trong vòng lặp" (human in the loop) cho hành động không đảo ngược được.
-::::
+- **Giới hạn gì thêm?** Số lần gọi tool mỗi phiên, số tiền tối đa mỗi đề xuất.
+- **Audit ghi gì?** Ai yêu cầu, hội thoại nào, tool nào, tham số, kết quả.
+- **Bẫy:** "Dùng `tool_call_id` làm khoá idempotency là đủ." Gửi lại hội thoại sinh id mới, nên vẫn thành hai lệnh.

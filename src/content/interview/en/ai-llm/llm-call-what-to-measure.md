@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Each call needs: **requested model and the model actually returned**, **input, output and cache-read tokens**, **duration**, **`finish_reason`**, plus two business labels: **feature** and **prompt version**.
+Each LLM call should record: **the model**, **input, output and cached tokens**, **duration**, **`finish_reason`**, plus two business labels: **feature** and **prompt version**.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. A log line `POST /reply 200 4.2s` can't tell which request burned **40,000 tokens**; one user request is **many calls**, each turn resending the whole context.
-2. Use the **OpenTelemetry GenAI conventions** (`gen_ai.usage.input_tokens`…), still at **Development** stability, so names may change; Spring AI emits them via Micrometer.
-3. Metrics get only **low-cardinality labels**, no `user_id`; content only when needed, **PII filtered**.
+1. One user request means several calls.
+2. Use the OpenTelemetry GenAI conventions.
+3. Low-cardinality metric labels, no `user_id`.
 
-## 1. Why aren't ordinary logs enough?
+## 1. Why aren't normal logs enough?
 
-- Cost and quality vary **per request**, not per endpoint.
-- One user request can become **many calls**: retrieval, several chat turns, tool calls; each turn **resends the whole context**.
-- A line like `POST /reply 200 4.2s` can't tell you which request burned **40,000 tokens**.
+Like a bill that only says "total 4 million" with no items: you can't tell what was expensive. `POST /reply 200 4.2s` doesn't say which request cost 40,000 tokens, because one request may call the model many rounds, each resending the whole context.
 
-## 2. The OpenTelemetry GenAI attributes?
+## 2. Which standard to follow?
 
-| Level | Examples |
-|---|---|
-| Required | `gen_ai.operation.name` (`chat`, `embeddings`, `execute_tool`…), `gen_ai.provider.name` |
-| Recommended | `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
-| Opt-in | `gen_ai.input.messages`, `gen_ai.output.messages` (sensitive data) |
-
-Span name `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`.
+The OpenTelemetry GenAI conventions: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`… Spring AI emits them through Micrometer. The standard is still evolving, so names may change.
 
 ## 3. How do you split metrics, traces and content?
 
-- **Metrics**: **low-cardinality** labels (model, feature, `prompt_version`, token type). **Never** `user_id` or `conversation_id` as labels.
-- **Traces**: per-request detail, tokens per span.
-- **Content**: only when needed, **PII scrubbed**, sampled, short retention.
-
-Spring AI emits Micrometer observations out of the box: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
+| Where | What |
+|---|---|
+| Metrics | tokens and duration by model, feature, prompt version |
+| Traces | each call within a request |
+| Prompt content | only when needed, PII filtered, stored separately |
 
 ## Follow-up questions
 
-- **Which names changed?** `gen_ai.system` → `gen_ai.provider.name`, `prompt_tokens` → `input_tokens`; dashboards must follow the names your library actually emits.
-- **Store money or tokens?** Store tokens and compute cost on the dashboard from a price table; price changes need no code change.
-- **Trap:** "The returned model is always the requested model." With aliases it can differ; group quality by **the returned model**.
-
-::::deep[Why user_id isn't a metric label]
-Each distinct label value creates its own **time series**. `user_id` across a million users, multiplied by model × feature × token type, means tens of millions of series: Prometheus eats RAM, queries slow down, the backend bill explodes. Per-user detail belongs in **traces** and logs (with a traceId), where each request is one record rather than a series that lives forever.
-::::
+- **Why no `user_id` on metrics?** Too many values bloat the metrics system; keep `user_id` in traces.
+- **Can the returned model differ from the requested one?** Yes, with aliases; record both.
+- **Trap:** "Log every prompt to the shared log for easy debugging." It leaks personal data and bloats the logs.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**RAG** finds **the document chunks closest to the question** and puts them in the prompt, so the LLM **answers from your documents** and **can cite sources**. **pgvector is enough** when the source data already lives in PostgreSQL and you're at **a few million vectors**.
+**RAG** finds **the document chunks closest to the question** and puts them in the prompt, so the model **answers from your documents**. **pgvector is enough** when data already lives in PostgreSQL, at **a few million vectors**.
 
 ```mermaid
 flowchart TD
@@ -32,55 +32,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. Two paths: **ingest** (chunks of **200–800 tokens**, **10–20%** overlap, stored with permissions) and **query** (embed the question, fetch k allowed chunks).
-2. pgvector's big win is **one transaction, one backup, joins with permission tables**; a **separate vector DB** at **hundreds of millions of vectors** or when search load slows the main workload.
-3. Operators: **`<=>` cosine**, `<->` L2, `<#>` negative inner product; quick estimate: 3 million 1,536-dim vectors ≈ **18 GB**.
+1. Chunks of 200–800 tokens, stored with permissions.
+2. pgvector: one transaction, joins with permission tables.
+3. A separate vector DB at hundreds of millions of vectors.
 
 ## 1. What are RAG's two paths?
 
-- **Ingest** (offline): split documents into **200–800-token** chunks overlapping **10–20%**; embed each chunk; store the vector with text, source and permission metadata.
-- **Query** (per request): embed the question → fetch the k nearest chunks **within the user's permissions** → add them to the prompt → call the LLM → answer with sources.
+Like an open-book exam: before the exam you bookmark passages (ingest); during it you turn to the relevant passages before writing your answer (query).
 
-## 2. Where do the vectors live?
+- **Ingest**: split documents into 200–800-token chunks overlapping 10–20%, embed them, store with permissions.
+- **Query**: embed the question, take the k nearest chunks within the user's permissions, put them in the prompt.
 
-| Option | Fits when |
-|---|---|
-| pgvector without an index | Under ~50,000 chunks per tenant, 100% recall needed |
-| pgvector + HNSW | 100,000 to a few million chunks, data already in PostgreSQL |
-| Dedicated vector DB | Hundreds of millions of vectors, specialised features, a team able to run another system |
+## 2. Where do you store vectors?
 
-- Quick estimate: **3 million 1,536-dimension vectors ≈ 18 GB** raw (4 bytes per dimension).
-- pgvector's biggest win: **document and chunk permissions change in the same transaction**; syncing to another system via Kafka always lags.
+| | pgvector | Separate vector DB |
+|---|---|---|
+| Fits | source data in PostgreSQL, a few million vectors | hundreds of millions of vectors |
+| Permission filtering | joins in the same DB | permissions must be synced over |
+| Operations | one backup, one transaction | one more system |
 
-## 3. Which operators to remember?
+## 3. Operators and sizes to remember?
 
 ```sql
-embedding <=> :q   -- cosine distance (= 1 − similarity)
-embedding <->  :q  -- L2 distance
-embedding <#>  :q  -- negative inner product
+SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> is cosine distance
 ```
 
-Spring AI's `similarityThreshold(0.8)` corresponds to **a maximum cosine distance of 0.2**.
+Rule of thumb: 3 million 1,536-dimension vectors ≈ 18 GB.
 
 ## Follow-up questions
 
-- **Changing the embedding model?** Re-embed everything; store the model name next to each vector and never mix two models' vectors.
-- **Questions containing error codes?** Vectors handle exact codes poorly; you need hybrid search.
-- **Adding `WHERE tenant_id = ?` gives small tenants fewer than k results: why?** HNSW picks `hnsw.ef_search` (40 by default) candidates across the whole table before filtering; turn on `hnsw.iterative_scan` (pgvector 0.8.0+) or split the index by tenant.
-- **Trap:** "RAG needs a dedicated vector database." An intermediate step before splitting systems: a PostgreSQL read replica serving search only.
-
-::::deep[Why chunks overlap]
-Fixed-length splitting easily cuts an idea in half: half the answer at the end of chunk 7, half at the start of chunk 8, and neither chunk is similar enough to the question. A 10–20% overlap keeps the seam on both sides. Better still, split by structure (headings, paragraphs) before capping the length, and store the parent section heading with each chunk to keep context.
-::::
-
-::::deep[Filtering on pgvector drops results: three fixes]
-From the pgvector README: with `ef_search = 40` and a condition matching 10% of rows you get ~4 results on average, while `EXPLAIN` still shows an `Index Scan`, so it looks "right".
-
-| Fix | When |
-|---|---|
-| `SET hnsw.iterative_scan = relaxed_order` | Turn it on by default; it keeps scanning up to `hnsw.max_scan_tuples` (20,000 by default). For exact order use `strict_order` or wrap it in a subquery with `ORDER BY` |
-| Partial index or partition per tenant | A few large tenants, selective filters |
-| Skip the vector index, filter with a B-tree, then scan exactly | Small tenants: tens of thousands of vectors scan in tens of ms |
-
-Raising `hnsw.ef_search` also helps but slows every query. Also check the operator matches the ops class (a `vector_cosine_ops` index only serves `<=>`), and track "share of queries returning < k results" per tenant. IVFFlat filters after the scan as well (`ivfflat.iterative_scan` only supports `relaxed_order`).
-::::
+- **Other operators?** `<->` is L2 distance, `<#>` negative inner product.
+- **When is a separate vector DB worth it?** When search load slows the main transactions, or data is very large.
+- **Trap:** "RAG needs a dedicated vector database." pgvector is enough for many systems.

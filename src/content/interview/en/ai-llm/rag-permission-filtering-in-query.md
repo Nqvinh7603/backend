@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**The prompt doesn't enforce permissions**: the model uses every word in its context. Permissions must live **in the vector query itself**, with tenant and groups taken **from the authenticated principal**.
+**Prompts don't enforce permissions**: the model uses every word in its context. Permissions belong **in the vector query**, with tenant and groups taken **from the authenticated user**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. The bug is in **the retrieval step, before the model is called**, like a `SELECT` missing `WHERE tenant_id = ?`; tenant **never** comes from a param, body or the question.
-2. Build filters with **`FilterExpressionBuilder`**, not string concatenation; when a document's permissions change, update its chunks' `acl_groups` **in the same transaction**.
-3. Prove it with **Testcontainers** + **a fake `ChatModel` that captures the prompt**: a tenant A user **never** gets tenant B's chunks.
+1. Filter at retrieval, before calling the model.
+2. Never take the tenant from params or the question.
+3. Update chunks in the same transaction as permission changes.
 
-## 1. How do permissions travel with the data?
+## 1. How do permissions follow the data?
 
-Each chunk stores `tenant_id` and `acl_groups`; the query has both conditions:
+Like a library that only brings out the books you may borrow: the librarian filters at the shelf, rather than handing you the whole stock and saying "don't read what isn't yours".
 
-```sql
-SELECT id, text, source FROM chunk
-WHERE tenant_id = :tenant
-  AND acl_groups && CAST(:groups AS text[])
-ORDER BY embedding <=> CAST(:q AS vector)
-LIMIT 5;
+```java
+var filter = new FilterExpressionBuilder();
+vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
+    .filterExpression(filter.and(filter.eq("tenant_id", principal.tenantId()),
+                                 filter.in("acl_group", principal.groups())).build()).build());
 ```
 
-`:tenant` and `:groups` come from **the JWT or session**, never from query params, the body, or the question text.
+## 2. Where else does it break?
 
-## 2. Other common breakages?
+- The tenant taken from a param, the body, or the user's question.
+- Concatenated filter strings instead of the builder.
+- Changing a document's permissions but forgetting its chunks' `acl_group`.
 
-- **Tenant from a request param**: anyone can send `?dept=hr`.
-- **String-built filters**: in Spring AI, `FILTER_EXPRESSION` is a string; concatenating user input into it is **injection**, just like SQL. Use **`FilterExpressionBuilder`**.
-- **Document permissions change but chunk permissions don't**: update every chunk's `acl_groups` **in the same transaction** as the documents table; a big advantage of keeping vectors next to the source data in PostgreSQL.
+## 3. How do you prove it with tests?
 
-## 3. How do you prove it with a test?
-
-- **Testcontainers** with the `pgvector/pgvector` image, loading chunks for two tenants with nearly identical content.
-- Log in as a tenant-A user and ask about exactly B's content.
-- Replace the model with **a fake `ChatModel` that captures the prompt**; assert **no B chunk** got in.
+Testcontainers runs PostgreSQL + pgvector, a fake `ChatModel` captures the prompt; assert a tenant-A user **never** gets tenant B's chunks.
 
 ## Follow-up questions
 
-- **After adding the tenant filter, small tenants often get "no information"?** Post-filtering after the HNSW index; use iterative scan or partial indexes.
-- **The underlying principle?** Anything in the prompt can be said by the model, especially under prompt injection.
-- **Trap:** "Filter the results after the LLM answers." By then the data was already in the prompt.
-
-::::deep[Why keeping vectors next to the source data helps with permissions]
-When a document's permissions change (someone leaves a department, a document is withdrawn), every chunk's permissions must change **at the same moment**. In PostgreSQL, `UPDATE document` and `UPDATE chunk SET acl_groups = …` sit in **one transaction**: there's no instant where chunks keep the old permissions. A separate vector database synced via Kafka/CDC always lags seconds to minutes, and in that window someone who just lost access can still find the chunks.
-::::
+- **Filter after taking the top-k?** You easily lose results and still risk leaks; filter inside the query.
+- **Is caching answers dangerous?** Yes, if the cache key doesn't include tenant and permissions.
+- **Trap:** "Telling the prompt 'answer only within permissions' is enough." The model uses every word in context; filter in the query.

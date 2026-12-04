@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Latency ≈ time to first token + output tokens × time per token.** Output tokens are **generated sequentially**, so **cutting output tokens** is the clearest lever.
+**Latency ≈ time to first token + output tokens × time per token.** Output tokens **are generated one after another**, so **cutting output tokens** is the clearest lever.
 
 ```mermaid
 flowchart TD
@@ -33,51 +33,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Cut output tokens** (ask for brevity, cap tokens, lean schema): 1,000 tokens at 50 tokens/s is **20 s**.
-2. **Stream** so the first words arrive early (total unchanged), **cache the prompt** and **trim input tokens**; a **smaller model** only if measured quality holds.
-3. p99 usually comes from **a few very long outputs** and **tool rounds adding up**; tasks **over 30 s** go **async**.
+1. Streaming only brings the first words sooner.
+2. p99 is often a few very long outputs.
+3. Tasks over 30 seconds go async.
 
 ## 1. What levers are there?
 
-| Lever | Effect | Cost |
-|---|---|---|
-| Fewer output tokens | Near-linear: 1,000 tokens at 50 tokens/s is 20 s | May omit points |
-| Streaming | First words early, same total | Hard to retry midway |
-| Prompt caching | Lower time to first token for long prefixes | Prefix must stay stable |
-| Fewer input tokens | Fewer RAG chunks, summarised history | Lost context |
-| Smaller model | Faster per token | Quality must be measured |
-| Parallelism | Split documents, call in parallel | Uses rate limit |
+Like a dictation: the reader speaks word by word, so a longer text takes longer; to be quick, the text must be short. 1,000 tokens at 50 tokens/second is 20 seconds.
 
-## 2. How do you measure correctly?
+| Lever | Reduces |
+|---|---|
+| Ask for short answers, cap tokens | generation time |
+| Prompt caching, fewer input tokens | time to first token |
+| Streaming | perceived wait, not the total |
+| Smaller model | faster per token, measure quality |
 
-- Separate **time to first token** from **generation time**.
-- p99 is usually driven by **a few requests with very long output**.
-- **Tool rounds add up**: each round is another model call; reduce rounds or **call tools in parallel**.
+## 2. How do you measure properly?
+
+- Separate time to first token from generation time.
+- Look at p99 by output token count and number of tool rounds.
 
 ## 3. Still too slow?
 
-- Tasks **over 30 s**: don't force them down; turn them into **async jobs** (202 + poll or webhook).
+Move it to an async job: return a job ID at once, and the client polls or gets notified when done.
 
 ## Follow-up questions
 
-- **Switching to a smaller model, how do you check quality?** Run the golden set on both models and compare before switching.
-- **Perceived latency vs total time?** If the first words show at 500 ms, users will wait 10 s; streaming improves perception, not the total.
-- **A new reranker sends `/search` p95 through the roof: now what?** Switch rerank off with a flag and fall back to RRF order; root fix: rerank only 30–50 candidates, ~300 ms timeout with fallback, a circuit breaker on the rerank API.
-- **Trap:** "A shorter prompt is much faster." Input tokens affect time to first token; total time is mostly output tokens.
-
-::::deep[Why output tokens are the bottleneck]
-The model processes all input tokens **in parallel** in one pass (prefill), but generates output tokens **one at a time** (decode), each depending on the previous. 2,000 input tokens may prefill in a few hundred ms, while 1,000 output tokens at 50 tokens/s take 20 seconds. That's why asking for compact output (a strict JSON schema, "answer in at most 3 sentences", `max_tokens`) usually cuts latency more than any other optimisation.
-::::
-
-::::deep[When a reranker slows hybrid search]
-A cross-encoder reads each (query, document) pair in its own model pass, so cost **scales with the number of candidates**; 200 candidates is slow and easily hits quota (429), client retries make it worse, and without a fallback a rerank error fails the whole request.
-
-| Change | Why |
-|---|---|
-| Rerank window of 30–50 | The top of the RRF list already holds nearly all the right documents |
-| 300 ms timeout, fall back to RRF | Reranking is an improvement, not a requirement |
-| Circuit breaker, no retry storms | Avoid amplifying load when the provider is overloaded |
-| Measure MRR before and after | Prove the rerank is worth the extra latency |
-
-Autocomplete needs under ~50 ms and has no room for reranking; RAG can afford a few hundred ms more. Self-hosting an open bge-reranker model avoids quota limits at the cost of running GPU/CPU yourself.
-::::
+- **How do tool rounds affect it?** Each round adds another time-to-first-token and generation time.
+- **Can you parallelize?** Independent calls yes, dependent steps no.
+- **Trap:** "Turning on streaming lowers p99." The total stays the same; only the first words arrive sooner.

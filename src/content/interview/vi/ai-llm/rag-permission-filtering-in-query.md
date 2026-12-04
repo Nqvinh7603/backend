@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Prompt không thi hành quyền**: model dùng mọi chữ có trong ngữ cảnh. Quyền phải nằm **trong câu truy vấn vector**, với tenant và nhóm lấy **từ principal đã xác thực**.
+**Prompt không thi hành quyền**: model dùng mọi chữ trong ngữ cảnh. Quyền nằm **trong truy vấn vector**, tenant lấy **từ người dùng đã xác thực**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Lỗi nằm ở **bước tìm kiếm, trước khi gọi model**, giống `SELECT` thiếu `WHERE tenant_id = ?`; tenant **không bao giờ** lấy từ param, body hay câu hỏi.
-2. Filter dựng bằng **`FilterExpressionBuilder`**, không ghép chuỗi; đổi quyền tài liệu thì cập nhật `acl_groups` của chunk **trong cùng transaction**.
-3. Chứng minh bằng **Testcontainers** + **`ChatModel` giả bắt prompt**: user tenant A **không bao giờ** nhận chunk của B.
+1. Lọc ở bước tìm kiếm, trước khi gọi model.
+2. Tenant không lấy từ param hay câu hỏi.
+3. Đổi quyền thì cập nhật chunk cùng transaction.
 
 ## 1. Quyền đi theo dữ liệu thế nào?
 
-Mỗi chunk lưu kèm `tenant_id` và `acl_groups`; truy vấn có cả hai điều kiện:
+Giống thư viện chỉ đưa ra những cuốn bạn được mượn: thủ thư lọc ngay ở kệ, không phải đưa hết cả kho rồi dặn bạn "đừng đọc cuốn không phải của mình".
 
-```sql
-SELECT id, text, source FROM chunk
-WHERE tenant_id = :tenant
-  AND acl_groups && CAST(:groups AS text[])
-ORDER BY embedding <=> CAST(:q AS vector)
-LIMIT 5;
+```java
+var filter = new FilterExpressionBuilder();
+vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
+    .filterExpression(filter.and(filter.eq("tenant_id", principal.tenantId()),
+                                 filter.in("acl_group", principal.groups())).build()).build());
 ```
-
-`:tenant` và `:groups` lấy từ **JWT hoặc session**, không bao giờ từ query param, body hay nội dung câu hỏi.
 
 ## 2. Những chỗ hay hỏng khác?
 
-- **Tenant từ request param**: `?dept=hr` thì ai cũng gửi được.
-- **Ghép chuỗi filter**: với Spring AI, `FILTER_EXPRESSION` là chuỗi; ghép input người dùng vào là **injection** như ghép SQL. Dùng **`FilterExpressionBuilder`**.
-- **Đổi quyền tài liệu không đổi quyền chunk**: cập nhật `acl_groups` của mọi chunk **trong cùng transaction** với bảng tài liệu; lợi thế lớn khi giữ vector cạnh dữ liệu gốc trong PostgreSQL.
+- Tenant lấy từ param, body hoặc từ câu hỏi người dùng.
+- Ghép chuỗi filter thay vì dùng builder.
+- Đổi quyền tài liệu mà quên cập nhật `acl_group` của các chunk.
 
 ## 3. Chứng minh bằng test thế nào?
 
-- **Testcontainers** với image `pgvector/pgvector`, nạp chunk của hai tenant với nội dung gần như giống nhau.
-- Đăng nhập user tenant A, hỏi đúng nội dung của B.
-- Thay model bằng **`ChatModel` giả để bắt prompt**; assert **không chunk nào của B** lọt vào.
+Testcontainers chạy PostgreSQL + pgvector, `ChatModel` giả bắt lại prompt; kiểm user tenant A **không bao giờ** nhận chunk của tenant B.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm điều kiện tenant xong, tenant nhỏ hay nhận "không có thông tin"?** Lọc sau index HNSW; dùng iterative scan hoặc partial index.
-- **Nguyên tắc nền?** Thứ đã vào prompt đều có thể bị model nói ra, kể cả khi bị dẫn dắt bằng prompt injection.
-- **Bẫy:** "Lọc kết quả sau khi LLM trả lời." Lúc đó dữ liệu đã nằm trong prompt.
-
-::::deep[Vì sao giữ vector cạnh dữ liệu gốc giúp về quyền]
-Khi quyền tài liệu đổi (một người rời phòng ban, tài liệu bị thu hồi), quyền của mọi chunk phải đổi **cùng lúc**. Trong PostgreSQL, `UPDATE document` và `UPDATE chunk SET acl_groups = …` nằm trong **một transaction**: không có khoảnh khắc nào chunk còn quyền cũ. Với vector database riêng đồng bộ qua Kafka/CDC luôn có độ trễ vài giây tới vài phút, và trong khoảng đó người vừa mất quyền vẫn tìm thấy chunk.
-::::
+- **Lọc sau khi lấy top-k được không?** Dễ thiếu kết quả và vẫn có rủi ro lộ; lọc ngay trong truy vấn.
+- **Cache câu trả lời có nguy hiểm không?** Có, nếu khoá cache không gồm tenant và quyền.
+- **Bẫy:** "Dặn trong prompt 'chỉ trả lời theo quyền' là đủ." Model dùng mọi chữ trong ngữ cảnh; quyền phải lọc ở truy vấn.

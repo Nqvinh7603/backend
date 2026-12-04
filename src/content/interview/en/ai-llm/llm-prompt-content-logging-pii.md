@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Don't turn on full logging.** Prompts and answers **contain customer data**, which is why libraries **don't record content by default**; instead, take a **1–5% PII-filtered sample** into a **separate, access-controlled store**.
+**Don't log everything.** Prompts and answers **contain customer data**, so libraries **disable content logging by default**. Instead sample **1–5%, PII-filtered**, into **a separate store with access control**.
 
 ```mermaid
 flowchart TD
@@ -32,39 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. Spring AI (`log-prompt`, `log-completion` = `false`) and OTel GenAI (`NO_CONTENT`) **record no content by default**.
-2. **Shared logs** are wrong in three ways: **everyone can read them**, **retention ignores data policy**, **no PII filtering**.
-3. The sample store: **filter PII before writing**, keep template variables + `prompt_version`, link to traces via **`gen_ai.response.id`**.
+1. Everyone can read the shared logs.
+2. Filter PII before writing.
+3. Link samples to traces via the response id.
 
-## 1. What are the library defaults?
+## 1. What do libraries do by default?
 
-| Library | Setting | Default |
-|---|---|---|
-| Spring AI chat | `spring.ai.chat.observations.log-prompt`, `log-completion` | `false` |
-| Spring AI tools | `spring.ai.tools.observations.include-content` | `false` |
-| Spring AI vector store | `spring.ai.vectorstore.observations.log-query-response` | `false` |
-| OTel GenAI instrumentation | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT` |
+Like a clinic: medical records aren't pinned to the public noticeboard; only authorized staff see them in a separate records room.
 
-In the semantic conventions, `gen_ai.input.messages` and `gen_ai.output.messages` are **opt-in**, noted as possibly containing sensitive data.
+- Spring AI: `log-prompt`, `log-completion` default to `false`.
+- OpenTelemetry GenAI: content isn't recorded by default.
 
 ## 2. Why not push it into the shared logs?
 
-- **The whole team and every dashboard** can read logs.
-- Log retention is usually **30–90 days**, not aligned with customer-data policy.
-- **No PII scrubbing**: phone numbers, emails, card numbers sit there verbatim.
+| Problem | Consequence |
+|---|---|
+| Everyone can read them | customer data exposed to people who don't need it |
+| Log retention policy | personal data kept too long |
+| No PII filtering | phone numbers and ID numbers sit in logs |
 
 ## 3. What does a separate sample store look like?
 
-- An `llm_sample` table with **access control**, **PII scrubbed before writing**, **1–5%** sampling, short retention.
-- Store **the template variables** and `prompt_version`; templates live in Git.
-- 2% of 100,000 calls/day = **2,000 samples**, plenty for weekly quality reviews.
+- Sample 1–5% of requests, filter PII before writing.
+- Store template variables and `prompt_version`, not full text unless needed.
+- Attach `gen_ai.response.id` to link with the trace when debugging.
 
 ## Follow-up questions
 
-- **An audit requires storing every answer?** Still a separate store, encrypted and access-controlled.
-- **Debugging one specific case?** Enable it temporarily for one tenant or a consenting request, with an expiry.
-- **Trap:** "Logging only in staging is safe." Staging often holds copies of real data.
-
-::::deep[Why store variables instead of the assembled prompt]
-An assembled prompt = template + variables; the template is identical across calls and already in Git under its `prompt_version`. Storing the variables (scrubbed question, RAG document ids, parameters) with `prompt_version` cuts storage many times over and lets you **reconstruct the prompt** for an investigation, or **replay** samples against a new prompt to compare, without keeping full-text copies of customer data.
-::::
+- **Debugging one specific incident?** Temporarily enable logging per user or request, time-limited and audited.
+- **What else are the samples for?** Building a golden set for quality checks.
+- **Trap:** "Log everything to the shared logs for easy debugging." It leaks customer data and breaks retention policy.

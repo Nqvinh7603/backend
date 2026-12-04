@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tách token theo **feature, model, phiên bản prompt**, rồi xem **phân phối token vào mỗi request**, không chỉ tổng. Thủ phạm hay gặp là **ngữ cảnh phình** và **agent lặp tool**.
+Tách token theo **tính năng, model, phiên bản prompt**, rồi xem **phân phối token vào mỗi request**, không chỉ tổng. Thủ phạm hay gặp: **ngữ cảnh phình** và **agent lặp tool**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Nguyên nhân thường là **lịch sử nhét nguyên**, **RAG lấy quá nhiều đoạn**, **agent lặp tool** (token tăng gần như bình phương theo số lượt).
-2. Đo **token vào và ra riêng** bằng advisor **bọc ngoài** vòng tool, gắn nhãn `feature` và `prompt_version`.
-3. Phòng lần sau: **cảnh báo theo ngân sách ngày**, prompt **quay lui bằng cấu hình**, giới hạn lượt tool và độ dài lịch sử.
+1. Tổng che mất chỗ phình.
+2. Đo token vào, ra riêng.
+3. Cảnh báo theo ngân sách ngày.
 
 ## 1. Điều tra theo thứ tự nào?
 
-1. **Token vào/ra theo feature × model**, quy ra tiền: thấy ngay feature nào tăng.
-2. **p50/p95 token vào mỗi request** của feature đó: tăng vì nhiều request hơn hay vì mỗi request to hơn?
-3. **Số lượt chat mỗi request**: agent lặp tool làm token tăng **gần như bình phương** theo số lượt.
-4. **So theo `prompt_version`**: thời điểm tăng có trùng một lần đổi prompt không?
-5. **Tỉ lệ cache đọc / token vào**: prompt caching có còn trúng sau khi đổi phần đầu prompt?
+Giống hoá đơn điện tăng gấp 8: xem tổng thì không biết, phải xem từng thiết bị và giờ nào tăng.
 
-## 2. Đo thế nào?
+- Tách theo `feature` và `prompt_version`: tăng từ lúc deploy nào?
+- Xem phân phối token vào mỗi request (p50, p99), không chỉ trung bình.
+- Mở vài request p99 xem chứa gì.
 
-Spring AI đã có `gen_ai.client.token.usage`; thêm một `CallAdvisor` bọc **ngoài** chuỗi advisor để gắn `feature` và `prompt_version`:
+## 2. Thủ phạm hay gặp?
 
-```java
-meters.counter("llm.tokens", tags.and("type", "input")).increment(u.getPromptTokens());
-meters.counter("llm.tokens", tags.and("type", "output")).increment(u.getCompletionTokens());
-```
-
-- Đo **vào và ra riêng** vì giá khác nhau; `getTotalTokens()` không dùng tính tiền được.
-- Advisor đặt **ngoài vòng gọi tool** để usage là tổng cộng dồn.
+| Nguyên nhân | Dấu hiệu |
+|---|---|
+| Nhét nguyên lịch sử hội thoại | token vào tăng dần theo độ dài phiên |
+| RAG lấy quá nhiều đoạn | token vào nhảy vọt sau khi đổi top-k |
+| Agent lặp tool | số vòng tool mỗi request tăng, token tăng gần bình phương |
 
 ## 3. Phòng lần sau thế nào?
 
-- Cảnh báo **"feature X vượt 150% trung bình 7 ngày"** bắt lỗi nhanh hơn hoá đơn cuối tháng.
-- Prompt **bật tắt bằng cấu hình** để quay về bản cũ trong vài phút.
-- **Giới hạn số lượt tool** và **độ dài lịch sử** gửi đi.
+- Cảnh báo khi chi phí ngày vượt ngân sách.
+- Đổi prompt qua cấu hình để quay lui nhanh.
+- Giới hạn số lượt tool và độ dài lịch sử gửi đi.
 
 ## Câu hỏi nối tiếp
 
-- **Chi phí theo người dùng đặt ở đâu?** Không vào nhãn metric (cardinality); vào bảng cộng dồn theo ngày hoặc lấy từ trace.
-- **Tính tiền ở đâu?** Lưu token, nhân bảng giá ở dashboard; giá hard-code trong code sẽ sai lặng lẽ.
-- **Bẫy:** "Tổng token tăng nghĩa là traffic tăng." Thường là mỗi request to hơn, như phiên 30 lượt gửi 40.000 token vì cả lịch sử đi theo mỗi lượt.
-
-::::deep[Vì sao lặp tool làm token tăng gần bình phương]
-Mỗi vòng tool là một lần gọi model, và mỗi lần gọi gửi lại toàn bộ hội thoại cộng kết quả các tool trước. Nếu mỗi vòng thêm k token, n vòng tốn khoảng k × n(n+1)/2 token vào. Agent bị kẹt lặp 20 vòng thay vì 3 có thể tốn gấp ~35 lần. Giới hạn số vòng, phát hiện lặp cùng tool với cùng tham số, và cắt bớt kết quả tool dài trước khi đưa lại vào context.
-::::
+- **Đo ở đâu cho đủ?** Bọc ngoài cả vòng gọi tool để tính hết mọi lượt.
+- **Đổi sang model rẻ hơn có giải quyết không?** Chỉ giảm giá đơn vị; ngữ cảnh vẫn phình.
+- **Bẫy:** "Xem tổng token theo endpoint là ra thủ phạm." Tổng che mất request phình; phải xem phân phối.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thường là `@Transactional` bị chuyển sang **method gọi nội bộ qua `this`**: gọi nội bộ **bỏ qua proxy**, nên cả chuỗi chạy **không có transaction** và lỗi giữa chừng để lại dữ liệu ghi dở.
+Thường là `@Transactional` nằm ở **method gọi qua `this`**: **bỏ qua proxy**, nên chạy **không có transaction** và lỗi giữa chừng để lại dữ liệu ghi dở.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `@Transactional` chạy qua **proxy**; gọi qua **`this`** (self-invocation) thì mất. Chi tiết ở [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
-2. Chặn bằng **test đặc tả có trước refactor**: ép lỗi giữa chừng, kiểm **rollback**.
-3. **ArchUnit**: `@Transactional` chỉ trên **method public tầng service**; soi kỹ mọi thay đổi "vô hại" trong refactor của AI.
+1. Self-invocation làm mất `@Transactional`.
+2. Viết test ép lỗi giữa chừng trước khi refactor.
+3. ArchUnit giữ luật cho cả người lẫn AI.
 
 ## 1. Code sau refactor trông thế nào?
 
-```java
-public void refund(long orderId) {          // trước refactor: @Transactional ở đây
-    Order order = orders.findById(orderId).orElseThrow();
-    validate(order);
-    applyRefund(order);                      // gọi qua this: không qua proxy
-}
+Giống gửi thư bảo đảm phải qua bưu điện (proxy): tự tay đưa cho người nhận thì không có bảo đảm nào.
 
-@Transactional                               // không có tác dụng khi gọi như trên
-void applyRefund(Order order) { ... }
+```java
+public void importOrders(List<Order> orders) {
+    validate(orders);
+    this.saveAll(orders);   // gọi qua this: không qua proxy, không có transaction
+}
+@Transactional public void saveAll(List<Order> orders) { ... }
 ```
+
+Chi tiết ở [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## 2. Chứng minh bằng test thế nào?
 
-- **Test tích hợp**: cho bước `save` ném lỗi sau khi đã gọi cổng thanh toán, assert thay đổi trước đó **rollback**.
-- Hoặc assert `TransactionSynchronizationManager.isActualTransactionActive()` trong method.
-- Test phải **có trước refactor**, để nó bắt được thay đổi hành vi.
+- Cho repository ném lỗi ở bản ghi thứ 3.
+- Kiểm database không còn bản ghi nào của lần import đó (rollback).
+- Viết test này **trước** khi để AI refactor.
 
 ## 3. Quy tắc ArchUnit
 
-```java
-@ArchTest
-static final ArchRule transactional_only_on_public_service_methods =
-        methods().that().areAnnotatedWith(Transactional.class)
-                .should().bePublic()
-                .andShould().beDeclaredInClassesThat().resideInAPackage("..service..");
-```
-
-Không chứng minh hết self-invocation, nhưng **chặn dạng hay gặp nhất**, và để agent **tự đọc lỗi mà sửa**.
-
-## 4. Thay đổi "trông vô hại" khác cần soi?
-
-- **Đổi thứ tự validate**.
-- **Nuốt exception**.
-- **Đổi giá trị mặc định**.
-- **Gộp hai truy vấn** thành một.
+`@Transactional` chỉ đặt trên method `public` ở tầng service, và không gọi method transactional qua `this`.
 
 ## Câu hỏi nối tiếp
 
-- **Gọi cổng thanh toán trong transaction có ổn không?** Không: giữ connection DB khi chờ mạng và không rollback được tiền; tách ra, dùng outbox hoặc idempotency key.
-- **Bẫy:** "Refactor không đổi hành vi nên không cần test mới." Chính vì tưởng vậy mà transaction biến mất không ai thấy.
+- **Thay đổi "trông vô hại" khác cần soi?** Đổi thứ tự gọi, nuốt exception, đổi `@Async`, đổi kiểu trả về.
+- **Spring có báo lỗi không?** Không, code vẫn chạy bình thường, chỉ thiếu transaction.
+- **Bẫy:** "Test xanh sau refactor nghĩa là hành vi giữ nguyên." Test không ép lỗi giữa chừng sẽ không thấy mất rollback.

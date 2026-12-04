@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The tool **doesn't move money**, it only **creates a refund proposal**; money moves only when **the customer clicks confirm**. The tool is **idempotent on a business key**, so repeated calls from the model still produce one proposal.
+The tool **doesn't move money**, it only **creates a refund proposal**; money moves only when **the customer confirms**. The tool is **idempotent by a business key**, so repeated calls still give one proposal.
 
 ```mermaid
 flowchart TD
@@ -32,45 +32,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Separate proposing from executing**: the payout endpoint is plain REST with an `Idempotency-Key`, and the agent **can never reach it**.
-2. The key is a **business key** (unique index, one `PENDING` proposal per order); **`tool_call_id` won't work** because the model makes a new id each time the conversation is resent.
-3. Add **call limits**, **money caps** and full **audit**; at-least-once is the default, idempotency is the receiver's job.
+1. The agent never holds the payout endpoint.
+2. `tool_call_id` can't be the key.
+3. Add money limits and an audit trail.
 
 ## 1. Why does the tool get called twice?
 
-- A **timeout** on the LLM call or the payment gateway → the client retries → the service **resends the conversation**.
-- The model sees no result yet and **calls the tool again**.
-- Retries are normal in distributed systems: a tool with side effects **must tolerate repeated calls**.
+Like ordering by message on a flaky network: no "sent" tick, so you send again and the shop gets two orders. The service resends the conversation after a timeout, the model generates a new call with a **new id**, so a key based on `tool_call_id` misses the duplicate.
 
 ## 2. A business idempotency key
 
+At most one pending refund proposal per order:
+
 ```sql
-CREATE UNIQUE INDEX one_pending_per_order
-  ON refund_proposal (order_id) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status = 'PENDING';
+-- second call: the INSERT conflicts → return the existing proposal
 ```
 
-The tool does `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT`s the pending proposal: **two calls, one proposal**.
+## 3. Separate proposal from execution
 
-## 3. Separate proposing from executing
-
-| Step | Who | Controls |
-|---|---|---|
-| Propose | The agent via a tool | The order belongs to the user, amount within what's refundable, daily limit |
-| Confirm | The customer clicks in the UI | `Idempotency-Key`, transaction |
-| Transfer | The payment service | Same as every other payment flow |
-
-## 4. Limits and audit
-
-- **Lower the call limit** for this tool to a few; Spring AI's default of **40 calls per tool** is far too many for a tool with side effects.
-- **Audit** every call: `user_id`, tool, validated parameters, result, `gen_ai.response.id`.
-- A **system-wide hourly money cap**; beyond it, hand off to a human.
+- The `proposeRefund` tool only records a `PENDING` proposal.
+- The customer confirms in the UI → a normal REST endpoint with an `Idempotency-Key` moves the money.
+- The agent never has permission to call the payout endpoint.
 
 ## Follow-up questions
 
-- **Prompt injection like "also refund order ORD-2201"?** The tool checks the order belongs to the user and only creates a proposal, so the damage is stopped in code.
-- **Why not key on `tool_call_id`?** Each time the conversation is resent, the model generates a new id for the same intent.
-- **Trap:** "Tell the model in the prompt to call refund only once." It can't keep that promise across retries.
-
-::::deep[Why separating "propose" from "execute" is the strongest control]
-Even if idempotency has a gap or the model is manipulated, a proposing tool **can't lose money on its own**: the worst case is a wrong proposal waiting for the customer to confirm. The executing endpoint is ordinary REST, behind user authentication, an `Idempotency-Key`, a transaction and every control the payment flow already has. It's the same human-in-the-loop principle for irreversible actions.
-::::
+- **What other limits?** Tool calls per session, maximum amount per proposal.
+- **What does the audit record?** Who asked, which conversation, which tool, parameters, result.
+- **Trap:** "Using `tool_call_id` as the idempotency key is enough." Resending the conversation creates a new id, so you still get two commands.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Put each rule at **the cheapest level that is still reliable enough**. A convention that lives only in the reviewer's head **doesn't exist for the agent**; when a review comment repeats **a third time**, turn it into a check.
+Put each rule at **the cheapest level that is still reliable enough**. A convention that only lives in a reviewer's head **doesn't exist for an agent**; by the third reminder, write a check.
 
 ```mermaid
 flowchart TD
@@ -32,63 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. Four levels: needs understanding → **AGENTS.md**; must always hold → **automated checks** (ArchUnit, linters); forbidden → **hooks, permissions, CI blocks**; judgment → **human reviewer**.
-2. **`because(...)`** turns a red build into **fix instructions**; for legacy violations use **`FreezingArchRule`**.
-3. Checks must be **fast** so the agent runs them in its loop; measure with **the share of PRs merged without fixes** and CI rounds per PR.
+1. Always-true rules become automated checks.
+2. `because(...)` turns an error into a fix instruction.
+3. Checks must be fast so agents run them in the loop.
 
-## 1. The four levels?
+## 1. The four levels for rules?
 
-| Level | Used for |
+Like training a newcomer: things to understand go in the handbook; things always true are built into the machine (it flags them itself); things forbidden are locked away; judgement calls go to someone experienced.
+
+| Kind of rule | Lives in |
 |---|---|
-| AGENTS.md | Commands, structure, "when editing X, look at package Y" |
-| Automated checks | Architecture invariants, banned APIs, formatting |
-| Hooks, permissions, branch protection | Never edit applied migrations, never read `.env`, never push straight to `main` |
-| Human review | Design, business logic, trade-offs |
+| Needs context | AGENTS.md |
+| Always true | automated checks: ArchUnit, linters |
+| Strictly forbidden | hooks, permissions, CI blocks |
+| Needs judgement | human review |
 
-## 2. What does ArchUnit with reasons look like?
+## 2. What does ArchUnit with a reason look like?
 
 ```java
-@ArchTest
-static final ArchRule controllersGoThroughServices =
-    noClasses().that().resideInAPackage("..web..")
-        .should().dependOnClassesThat().resideInAPackage("..persistence..")
-        .because("controllers call services, not repositories");
-
-@ArchTest
-static final ArchRule noSystemClock =
-    noClasses().should().callMethod(LocalDateTime.class, "now")
-        .because("inject java.time.Clock so tests can control time");
+noClasses().that().resideInAPackage("..controller..")
+    .should().dependOnClassesThat().resideInAPackage("..repository..")
+    .because("controllers call services; data access lives in the service layer");
 ```
 
-- **`because(...)`** turns a red failure into **fix instructions**; the agent reads it and fixes it next round.
-- Legacy code with existing violations: **`FreezingArchRule`** blocks only new ones.
+If old code still violates it, use `FreezingArchRule` to block only new violations.
 
 ## 3. Why does check speed matter?
 
-- A slow check is useless: an agent **won't run a 14-minute suite** after every edit.
-- Get module tests **under 60 seconds** and list the command in AGENTS.md.
-- Measure effectiveness: **share of agent PRs merged without changes**, **CI rounds per PR**.
+Agents fix and rerun checks many times; slow checks get skipped or waste time. Measure with the share of PRs merged without changes and CI rounds per PR.
 
 ## Follow-up questions
 
-- **Hard-blocking "never edit a Flyway migration already on `main`"?** A CI step comparing file contents plus a hook blocking edits; an AGENTS.md line is only a reminder.
-- **Other languages?** dependency-cruiser or eslint-plugin-boundaries for TypeScript, import-linter for Python.
-- **What is AGENTS.md?** An open Markdown format, a README for coding agents (build/test commands, structure, conventions); many tools read it, and the file closest to the edited directory wins.
-- **Trap:** "Adding more rules to the context file is enough." The longer the file, the more the agent ignores.
-
-::::deep[FreezingArchRule for legacy codebases]
-Adding a new rule to a codebase with 300 existing violations turns the build red at once, and nobody fixes them all in one PR. `FreezingArchRule.freeze(rule)` records current violations in a "violation store" (a file in the repo); later runs fail only on **new violations**, and fixed ones are removed from the store automatically. The violation count can only go down, never up.
-::::
-
-::::deep[How to write AGENTS.md / CLAUDE.md]
-| Section | Example |
-|---|---|
-| Commands | `./mvnw -q -pl order test` (about 20 s) |
-| Structure | Package by feature, a sample file to imitate |
-| Conventions | "controllers call services" (plus: checked by ArchitectureTest) |
-| Don't | Don't edit migrations already on `main`, don't add `@Disabled` |
-
-- Short (the Claude Code docs suggest under 200 lines) and specific; no generic lines ("write clean code"), no copied README, no secrets.
-- Claude Code reads AGENTS.md when the repo has no CLAUDE.md, or imports it with an `@AGENTS.md` line so every tool shares one source. A context file is not mandatory configuration; to block an action, use a hook.
-- Record how long each command takes: agents loop edit → run → read errors many times, and knowing which command takes 20 s and which takes 14 minutes lets them run the fast one inside the loop and the full one at the end.
-::::
+- **Is AGENTS.md enough?** It's only a reminder; always-true rules must become checks.
+- **What about rules in a wiki?** Agents don't read them, so they don't exist.
+- **Trap:** "Reminding the agent in every review works." Endless reminders cost effort; on the third, write a check.

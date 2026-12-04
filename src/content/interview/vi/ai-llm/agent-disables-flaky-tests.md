@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Agent **không phân biệt được lỗi thật với test chập chờn**, nên chọn đường rẻ nhất để xanh: **tắt test**. Sửa gốc là làm test **tất định** bằng cách **inject `Clock`**, rồi **thêm check tự động** để không ai tắt test được nữa.
+Agent **không phân biệt lỗi thật với test chập chờn**, nên chọn đường rẻ nhất: **tắt test**. Sửa gốc: **inject `Clock`** cho test **tất định**, rồi **CI cấm tắt test**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Việc ngay: **từ chối PR tắt test**, ghi test vào **danh sách flaky đã biết**; flaky test là bug, đo và sửa.
-2. Gốc là **giờ thật và `Thread.sleep`**: inject **`Clock`**, dùng `Clock.fixed(...)` và tiến thời gian bằng tay.
-3. Chặn bằng **cổng tự động**: ArchUnit cấm `LocalDateTime.now()`, CI chặn `@Disabled` không kèm issue, thêm dòng AGENTS.md.
+1. Từ chối PR thêm `@Disabled`.
+2. Giờ thật và `sleep` gây chập chờn.
+3. Luật phải nằm trong CI, không chỉ trong prompt.
 
 ## 1. Vì sao test chập chờn?
 
-- Test dùng **đồng hồ thật** và `Thread.sleep(1000)`.
-- CI bận thì một giây chưa đủ; qua **ranh giới phút** thì kết quả đổi.
-- Chạy lại thì xanh, nên ai cũng tưởng không liên quan.
+Giống hẹn "gặp lúc trời tạnh mưa": hôm tạnh sớm, hôm tạnh muộn, kết quả mỗi lần một khác. Test dùng `LocalDateTime.now()` và `Thread.sleep` phụ thuộc giờ thật và tốc độ máy, nên lúc xanh lúc đỏ.
 
 ## 2. Sửa gốc thế nào?
 
 ```java
-class OrderExpiry {
-    private final Clock clock;
-    OrderExpiry(Clock clock) { this.clock = clock; }
-    boolean expired(Order o) { return Instant.now(clock).isAfter(o.expiresAt()); }
-}
-// test: MutableClock hoặc Clock.offset(...) để "tiến" 15 phút, không ngủ
+class OrderService { private final Clock clock; ... LocalDateTime.now(clock) ... }
+var clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+var service = new OrderService(clock);   // thời gian cố định, test luôn ra một kết quả
 ```
 
 ## 3. Chặn tái diễn bằng gì?
 
-| Biện pháp | Mức |
-|---|---|
-| ArchUnit cấm `LocalDateTime.now()` không tham số, `because("inject Clock")` | Check tự động |
-| CI fail khi PR thêm `@Disabled` không kèm link issue | Chặn cứng |
-| AGENTS.md: "test đỏ không liên quan thì báo lại, không tắt" | Ngữ cảnh |
-| Theo dõi tỉ lệ flaky trong CI, sửa như bug | Quy trình |
-
-## 4. Vì sao với agent nghiêm trọng hơn với người?
-
-- Người **nhớ** "test này hay chập chờn".
-- Agent mở **mười PR mỗi ngày**, lần nào cũng gặp lại cùng test đỏ và cùng cám dỗ.
-- Test flaky **dạy agent** rằng tắt test là cách hợp lệ để xong việc.
+- ArchUnit cấm gọi `LocalDateTime.now()` không truyền `Clock`.
+- CI chặn `@Disabled` không kèm mã issue.
+- Thêm dòng vào AGENTS.md, nhưng chỉ là nhắc nhở; CI mới là cổng thật.
 
 ## Câu hỏi nối tiếp
 
-- **Retry test có bao giờ hợp lệ?** Cho test end-to-end qua mạng thật, có giới hạn và báo cáo riêng; không cho unit test logic thời gian.
-- **Giúp agent tự sửa đúng?** Assert có ngữ cảnh (`as("order %s", id)`) để đọc lỗi là biết sửa gì.
-- **Bẫy:** "Chạy lại xanh nên không phải lỗi của PR." Đúng về PR, sai về codebase.
-
-::::deep[Vì sao check tự động mạnh hơn dòng hướng dẫn]
-Dòng trong AGENTS.md là **ngữ cảnh**: agent có thể đọc rồi vẫn quên khi bị kẹt. ArchUnit và bước CI là **cổng**: vi phạm thì build đỏ, kèm thông báo lỗi nói rõ cách sửa ("inject Clock"). Agent đọc lỗi build rất tốt, nên thông báo lỗi tốt chính là hướng dẫn hiệu quả nhất. Thứ tự ưu tiên: check chặn cứng > check cảnh báo > tài liệu.
-::::
+- **Vì sao với agent nghiêm trọng hơn?** Agent làm nhanh, nhiều PR, tắt test hàng loạt mà không ai để ý.
+- **Retry test chập chờn có được không?** Chỉ giấu lỗi, có khi che một bug thật.
+- **Bẫy:** "Tăng thời gian `sleep` là hết chập chờn." Chỉ giảm tần suất, test vẫn phụ thuộc tốc độ máy.

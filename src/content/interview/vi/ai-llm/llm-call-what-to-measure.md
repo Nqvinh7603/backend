@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi call cần: **model yêu cầu và model thực trả về**, **token vào, ra, đọc từ cache**, **thời gian**, **`finish_reason`**, cộng hai nhãn nghiệp vụ **feature** và **phiên bản prompt**.
+Mỗi lời gọi LLM cần ghi: **model**, **token vào, ra, đọc từ cache**, **thời gian**, **`finish_reason`**, cộng hai nhãn nghiệp vụ: **tính năng** và **phiên bản prompt**.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,28 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Log `POST /reply 200 4.2s` không nói request nào tốn **40.000 token**; một request người dùng là **nhiều call**, mỗi lượt gửi lại toàn bộ ngữ cảnh.
-2. Dùng **OpenTelemetry GenAI conventions** (`gen_ai.usage.input_tokens`…), vẫn ở mức **Development** nên tên có thể đổi; Spring AI phát sẵn qua Micrometer.
-3. Metric chỉ gắn **nhãn ít giá trị**, không `user_id`; nội dung chỉ khi cần, **đã lọc PII**.
+1. Một request người dùng là nhiều lời gọi.
+2. Dùng chuẩn OpenTelemetry GenAI.
+3. Nhãn metric ít giá trị, không `user_id`.
 
 ## 1. Vì sao log thường không đủ?
 
-- Chi phí và chất lượng đổi theo **từng request**, không theo endpoint.
-- Một request người dùng có thể thành **nhiều call**: retrieval, vài lượt chat, gọi tool; mỗi lượt **gửi lại toàn bộ ngữ cảnh**.
-- Dòng `POST /reply 200 4.2s` không nói được request nào tốn **40.000 token**.
+Giống hoá đơn chỉ ghi "tổng 4 triệu" mà không liệt kê món: không biết món nào đắt. `POST /reply 200 4.2s` không cho biết request nào tốn 40.000 token, vì một request có thể gọi model nhiều vòng, mỗi vòng gửi lại toàn bộ ngữ cảnh.
 
-## 2. Thuộc tính OpenTelemetry GenAI?
+## 2. Ghi theo chuẩn nào?
 
-| Mức | Ví dụ |
-|---|---|
-| Bắt buộc | `gen_ai.operation.name` (`chat`, `embeddings`, `execute_tool`…), `gen_ai.provider.name` |
-| Khuyến nghị | `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
-| Opt-in | `gen_ai.input.messages`, `gen_ai.output.messages` (dữ liệu nhạy cảm) |
-
-Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`.
+OpenTelemetry GenAI conventions: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`… Spring AI phát sẵn qua Micrometer. Chuẩn này vẫn đang phát triển nên tên có thể đổi.
 
 ## 3. Chia vào metric, trace, nội dung thế nào?
 
-- **Metric**: nhãn **ít giá trị** (model, feature, `prompt_version`, loại token). **Không** đặt `user_id`, `conversation_id` làm nhãn.
-- **Trace**: chi tiết từng request, token theo từng span.
-- **Nội dung**: chỉ khi cần, **đã lọc PII**, lấy mẫu, hạn lưu ngắn.
-
-Spring AI phát sẵn observation qua Micrometer: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
+| Nơi | Ghi gì |
+|---|---|
+| Metric | token, thời gian theo model, tính năng, phiên bản prompt |
+| Trace | từng lời gọi trong một request |
+| Nội dung prompt | chỉ khi cần, đã lọc dữ liệu cá nhân, lưu riêng |
 
 ## Câu hỏi nối tiếp
 
-- **Tên nào đã đổi?** `gen_ai.system` → `gen_ai.provider.name`, `prompt_tokens` → `input_tokens`; dashboard theo tên thư viện thật sự phát ra.
-- **Lưu tiền hay lưu token?** Lưu token, tính tiền trên dashboard từ bảng giá; giá đổi không phải sửa code.
-- **Bẫy:** "Model trả về luôn là model yêu cầu." Với alias có thể khác; nhóm chất lượng theo **model trả về**.
-
-::::deep[Vì sao user_id không làm nhãn metric]
-Mỗi giá trị nhãn khác nhau tạo một **time series** riêng. `user_id` với một triệu người dùng nhân với model × feature × loại token là hàng chục triệu series: Prometheus tốn RAM, query chậm, hoá đơn backend tăng vọt. Chi tiết theo người dùng thuộc về **trace** và log (có traceId), nơi mỗi request là một bản ghi chứ không phải một series sống mãi.
-::::
+- **Vì sao không gắn `user_id` vào metric?** Quá nhiều giá trị làm hệ metric phình to; để `user_id` trong trace.
+- **Model thực trả về có thể khác model yêu cầu?** Có, khi dùng alias; phải ghi cả hai.
+- **Bẫy:** "Ghi toàn bộ prompt vào log chung cho dễ debug." Lộ dữ liệu cá nhân và log phình to.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Use **mutation testing**: a tool (in Java, **PIT**) **makes small changes to the code** and reruns the tests; if they stay green, **that behavior isn't checked**. The **mutant kill rate** is more honest than line coverage.
+Use **mutation testing**: a tool (for Java, **PIT**) **makes small code changes** and reruns the tests; still green means **that behaviour isn't checked**. The share of **killed mutants** is more honest than line coverage.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. A **surviving mutant** = the tests don't check that behavior, even though the line was executed.
-2. **Line coverage doesn't measure assert quality**: AI-written tests often **assert back exactly what the mock returned**.
-3. Write tests **from the spec first**, before letting AI implement; tests the same agent writes after the code can confirm its own bug.
+1. A surviving mutant: no test checks that behaviour.
+2. Line coverage doesn't measure assertion quality.
+3. Write tests from the spec before letting AI implement.
 
 ## 1. Signs of weak tests?
 
-- **Asserting values that came from the mock itself**.
-- Only `verify` that a method was called, **no check on the result**.
-- **No edge cases**: 0, negative, empty, duplicates.
-- **No failure cases**.
+Like checking a safe by walking past it: "visited" (coverage) doesn't mean you tried to open it. If PIT changes `>` to `>=` and every test stays green, no assertion tells the two cases apart.
 
-**100%** line coverage can still have no assertion that catches a bug.
+- Tests asserting exactly what the mock just returned.
+- Tests that only check "no exception thrown".
 
 ## 2. How do you configure PIT?
 
-Add the `pitest-maven` plugin (with `pitest-junit5-plugin`), point `targetClasses` at the packages to check, and set `mutationThreshold` (e.g. 70) so the build fails on a low score. Run it on **critical packages** or **changed code**, not the whole repo on every PR. How PIT works and how to read the mutation score are in [85% coverage but bugs still slip through](/en/interview/testing/test-coverage-vs-test-quality/).
+```xml
+<plugin>
+  <groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>
+  <configuration><targetClasses>com.shop.billing.*</targetClasses><mutationThreshold>70</mutationThreshold></configuration>
+</plugin>
+```
 
-## 3. How do you stop tests being "derived from the code"?
+## 3. How do you avoid tests "derived from the code"?
 
-- Write tests **from the specification** (Given/When/Then) **before** the AI implements.
-- Tests written by **the same agent** after the code can **re-check its own bug**: the code is wrong, and the test asserts the wrong thing is right.
+Write tests from the spec (Given/When/Then) first, then let AI implement. Tests the same agent writes after the code tend to confirm the code's bugs too.
 
 ## Follow-up questions
 
-- **What threshold is enough?** Set it per package: higher for money and permissions logic; the goal is no important mutant surviving, not one global number.
-- **Trap:** "100% coverage means good tests." There may be no useful assertion at all.
-
-::::deep[An example of a surviving mutant]
-```java
-boolean refundable(Order o) { return o.ageDays() <= 14; }
-// AI-written test: assertTrue(refundable(orderAged(3)));
-```
-PIT changes `<=` to `<`: the test stays green because 3 < 14. The surviving mutant shows **the 14-day boundary is untested**. Adding `assertTrue(refundable(orderAged(14)))` and `assertFalse(refundable(orderAged(15)))` kills it. This is exactly the off-by-one bug that happy-path tests miss.
-::::
+- **Run PIT on the whole project?** Slow; run it on key modules or only changed code.
+- **Which mutants can you ignore?** Equivalent mutants that don't change real behaviour.
+- **Trap:** "95% coverage means good tests." A line being executed doesn't mean it's checked.

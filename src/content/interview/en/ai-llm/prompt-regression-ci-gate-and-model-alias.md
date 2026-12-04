@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Check **`gen_ai.response.model`** in the traces first: a switch to a newer dated version means the config calls the model **through an alias** and the provider moved it. The immediate fix is **pinning the dated version again**.
+Check **`gen_ai.response.model`** in the trace first: a new dated version means you call **through an alias** and the provider moved it. The immediate fix is **pinning a dated version again**.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. Aliases like `-latest` **move to new versions on the provider's schedule**: that's **a deploy you didn't make**; always pin, and alert when the returned model isn't the expected one.
-2. The merge gate **compares to the baseline per slice** ("no slice drops more than 3 points, total doesn't drop"), not an absolute 95% threshold.
-3. Reduce noise: run cases near the threshold **2–3 times and take the majority**, evaluate at **the same `temperature`** as production.
+1. An alias change is a deploy you didn't make.
+2. The CI gate compares against the baseline per slice.
+3. Borderline cases run several times by majority.
 
-## 1. Why suspect an alias?
+## 1. Why suspect the alias?
 
-- **Nothing changed in the repo**, yet **only one slice dropped sharply**: a sign of a different model, not noise.
-- Aliases like `-latest` or undated names **move to new versions on the provider's schedule**: that's **a deploy you didn't do**.
+Like ordering "today's special": the name stays the same but the dish changes daily. Nobody changed the prompt or code yet the score dropped, and the trace shows a newly dated model, so `-latest` now points elsewhere.
 
-## 2. How do you design the CI gate?
+```yaml
+spring.ai.openai.chat.options.model: gpt-5.2-2026-10-15   # pin a dated version, not -latest
+```
 
-| When | What runs |
-|---|---|
-| Every PR | Unit tests for the code around the LLM, mocked model |
-| PRs changing prompts, models, RAG config | Hard checks on the whole golden set, judge on affected slices |
-| Nightly on the main branch | The whole golden set, every slice, with the judge |
+## 2. How is the CI gate designed?
 
-Blocking rule: **"no slice drops more than 3 points and the total doesn't drop"** versus the baseline, instead of an absolute 95% threshold. Absolute thresholds let noise **wrongly block** unrelated PRs, and teams learn to **rerun until green**.
+- Compare against production's baseline, not an absolute threshold like 95%.
+- Per slice: "no slice drops more than 3 points, the total doesn't drop".
+- A deliberate model change is evaluated like any other change.
 
 ## 3. How do you reduce noise?
 
-- Run each case **2–3 times and take the majority** when close to the threshold.
-- Evaluate at **the same `temperature`** as production.
-- Cost: 200 cases × 2 calls × 3 runs ≈ **1,200 calls** per run, cheap enough for nightly.
+- Borderline cases run 2–3 times, taking the majority.
+- Evaluate at the same `temperature` as production.
 
 ## Follow-up questions
 
-- **How does this tie into observability?** Alert when `gen_ai.response.model` differs from the pinned value.
-- **High-risk features?** Run the judge on the whole set for every PR that changes a prompt.
-- **Trap:** "No one changed the code, so quality can't change." A moved model alias is a silent deploy.
-
-::::deep[Topping up the golden set when a slice is thin]
-A small slice (say, Vietnamese questions without diacritics, only 8 cases) swings wildly: one case flipping moves it 12 points, so the gate either blocks wrongly or misses regressions. Add real cases from logs for that slice (PII scrubbed, answers reviewed) up to a few dozen, or merge tiny slices when setting thresholds while still reporting them separately for review.
-::::
+- **What alert catches this?** When the returned model differs from the expected one.
+- **Fix the prompt for the new model right away?** Pin first for stability, then evaluate the new version.
+- **Trap:** "Lower the gate threshold and you're done." That hides it; the root cause is a model change you didn't know about.
