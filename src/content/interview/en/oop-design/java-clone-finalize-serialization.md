@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-All three **create or destroy objects by going around the constructor**, with fragile contracts. Replace them with **copy constructors/factories**, **try-with-resources/`Cleaner`** and **JSON/Protobuf**.
+All three **create or destroy objects around the constructor** and break easily. Replace them with **copy constructors**, **try-with-resources** and **JSON/Protobuf**.
 
 | Mechanism | Main problem |
 |---|---|
@@ -30,46 +30,35 @@ All three **create or destroy objects by going around the constructor**, with fr
 
 **3 points to say:**
 
-1. `clone()` is shallow → use a **copy constructor/factory** or an **immutable object**.
-2. `finalize()` is **deprecated for removal** (Java 18, JEP 421) → **try-with-resources**, `Cleaner`.
-3. Java serialization is dangerous → **JSON, Protobuf**; all three **bypass the constructor**, so they skip invariants.
+1. `clone()` copies shallowly: use a copy constructor.
+2. `finalize()` is going away: use try-with-resources.
+3. Java serialization is dangerous: use JSON.
 
 ## 1. What's wrong with `clone()`?
 
-`clone()` makes a **shallow copy** by default: the copy's `items` is the same List, so changing the copy breaks the original. How shallow and deep copies differ is in [The Prototype pattern, shallow and deep copies](/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
-
-- **Skips the constructor**: invariants aren't checked.
-- **Returns `Object`** and throws a checked `CloneNotSupportedException`.
-- **Replace with**: a copy constructor/factory (`Order.copyOf(original)`), explicit and deep where needed.
-- **Best**: immutable objects (records, `List.copyOf`), so no copy is needed.
+Like photocopying a folder but clipping in the same original sheet: edit that sheet in the copy and the original changes too. `clone()` copies shallowly by default; the inner list is still shared.
+- Use a copy constructor or factory instead: `Order.copyOf(original)`.
+- Best of all, use immutable objects (records, `List.copyOf`) and skip copying.
 
 ## 2. What's wrong with `finalize()`?
 
-- The GC runs finalizers on **a separate thread**, with **no timing guarantee**.
-- Objects with finalizers **live at least one extra GC cycle**; creating them quickly can cause OOM.
-- **Replace with**: `AutoCloseable` + try-with-resources for files/sockets/connections; `java.lang.ref.Cleaner` as a last-resort safety net.
+- It runs on the GC's own thread, **at an unknown time**, maybe never.
+- Objects with finalizers live longer; creating many can exhaust memory. Deprecated for removal (Java 18).
+
+```java
+try (var in = Files.newInputStream(path)) {   // closed on leaving the block, even on error
+    process(in);
+}
+```
 
 ## 3. What's wrong with Java serialization?
 
-- **`serialVersionUID`** decides version compatibility; if undeclared the compiler computes it, and adding one method causes `InvalidClassException`.
-- **Security**: deserializing untrusted data can lead to remote code execution (gadget chains, e.g. the Apache Commons Collections vulnerabilities). If you must use it, set an **`ObjectInputFilter`** (Java 9+).
-- **Replace with**: for data crossing networks/caches/queues use **JSON** (Jackson), **Protobuf/Avro**: explicit schemas, language-neutral, controlled evolution.
-
-## 4. So what replaces what?
-
-| Old mechanism | Replacement |
-|---|---|
-| `clone()` | copy constructors/factories, immutable objects |
-| `finalize()` | try-with-resources, `Cleaner` |
-| Java serialization | JSON, Protobuf, Avro |
+- **Security**: deserializing untrusted data can lead to remote code execution. If you must use it, set an `ObjectInputFilter`.
+- **Versioning**: add a method without a `serialVersionUID` and old data fails to load.
+- Use **JSON** (Jackson) or **Protobuf** instead: schemas, many languages.
 
 ## Follow-up questions
 
-- **Is a Redis cache with `JdkSerializationRedisSerializer` a problem?** Change the class and old cache entries fail to read; switch to a JSON serializer.
-- **Deserialization and invariants?** Deserialization creates objects without the constructor, so invariants are skipped; validate in `readObject` or use a serialization proxy.
-- **Trap:** "`finalize()` is like a C++ destructor." There's no guarantee of when, or whether, it runs.
-
-::::deep[Serializable details]
-- `Serializable` is just a marker interface with no methods.
-- `transient` excludes a field from the stream.
-::::
+- **Is a Redis cache with `JdkSerializationRedisSerializer` a problem?** Change the class and old cache entries fail to load; switch to JSON.
+- **Shallow vs deep copy?** See [Prototype pattern, shallow and deep copy](/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
+- **Trap:** "`finalize()` is like a C++ destructor." It is not guaranteed when it runs, or that it runs at all.

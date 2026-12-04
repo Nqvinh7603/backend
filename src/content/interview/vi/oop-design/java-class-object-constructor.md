@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Class** là **bản thiết kế** (field + method); **object** là **một thể hiện cụ thể** trên heap, có state riêng. **Constructor** chạy **khi tạo object bằng `new`**: cùng tên class, không có kiểu trả về, không được kế thừa.
+**Class** là **bản thiết kế**; **object** là **một thể hiện cụ thể** trên heap, có state riêng. **Constructor** chạy khi `new`: cùng tên class, không kiểu trả về, không được kế thừa.
 
 ```mermaid
 flowchart TD
@@ -32,53 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Class = bản thiết kế**; **object = thể hiện** trên heap, mỗi object có state riêng.
-2. Constructor: **cùng tên class, không kiểu trả về, không được kế thừa**; gọi nhau bằng `this(...)`, gọi cha bằng `super(...)`.
-3. Không khai báo constructor thì compiler thêm **default constructor**; khai báo constructor có tham số là **mất nó**.
+1. Một class tạo được nhiều object.
+2. Constructor không có kiểu trả về.
+3. Có constructor có tham số là mất default constructor.
 
-## 1. Constructor khác method thường ở đâu?
+## 1. Ba thứ khác nhau thế nào?
+
+Giống bản vẽ nhà (class), những ngôi nhà xây theo bản vẽ (object), và đội thợ dựng nhà lúc xây (constructor). Mỗi nhà sơn màu riêng: mỗi object có state riêng.
 
 | Tiêu chí | Constructor | Method |
 |---|---|---|
 | Tên | trùng tên class | tuỳ ý |
-| Kiểu trả về | không có (kể cả `void`) | bắt buộc |
-| Kế thừa / override | Không | Có |
-| Gọi qua | `new`, `this(...)`, `super(...)` | tham chiếu object/class |
+| Kiểu trả về | không có, kể cả `void` | bắt buộc |
+| Kế thừa | không | có |
 
 ## 2. Default constructor biến mất khi nào?
 
-Default constructor chỉ có khi class **không có constructor nào**. Thêm `User(String name)` là **mất `User()` ngay**; framework cần no-arg constructor (JPA, Jackson) sẽ lỗi.
+Compiler chỉ thêm `User()` khi class **không có constructor nào**. Thêm `User(String name)` là `new User()` lỗi compile; JPA, Jackson cần constructor không tham số sẽ hỏng.
 
 ## 3. `this(...)` và `super(...)` dùng thế nào?
 
 ```java
 class User {
-    private final String name;
-    private final int age;
-    User(String name) { this(name, 0); }      // uỷ quyền cho constructor khác
-    User(String name, int age) {              // ngầm gọi super()
-        this.name = name; this.age = age;
-    }
+    private final String name; private final int age;
+    User(String name) { this(name, 0); }                  // gọi constructor khác
+    User(String name, int age) { this.name = name; this.age = age; }   // ngầm gọi super()
 }
 ```
 
-- Mỗi constructor gọi **đúng một** `this(...)` **hoặc** `super(...)`; không ghi thì compiler chèn `super()`.
-- **Tới Java 24**: lời gọi này phải là dòng đầu.
-- **Từ Java 25** ([JEP 513](https://openjdk.org/jeps/513)): được đặt **trước** nó các lệnh không dùng `this` (ví dụ kiểm tra tham số).
-- Vẫn **không gọi được cả hai** trong một constructor.
-
-## 4. Có cách tạo object nào ngoài `new`?
-
-- Reflection (`Constructor.newInstance`).
-- `clone()`, deserialization.
-- Static factory (`List.of`).
-- Spring container tạo bean.
-
-Mọi class kế thừa `Object` với `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
+Mỗi constructor gọi **một** trong hai; không ghi thì compiler chèn `super()`. Từ Java 25 được đặt lệnh kiểm tra tham số trước lời gọi này.
 
 ## Câu hỏi nối tiếp
 
-- **Constructor `private` được không?** Được: singleton, static factory, utility class.
-- **Vì sao dùng `this(...)`?** Gom logic khởi tạo về một constructor chính, tránh lặp.
-- **Object có luôn đi qua constructor?** Không: deserialization và `clone()` tạo object **không qua constructor**, nên invariant kiểm tra trong constructor có thể bị bỏ qua.
+- **Constructor `private` được không?** Được: singleton, static factory, class tiện ích.
+- **Object luôn đi qua constructor?** Không: `clone()` và deserialization bỏ qua constructor.
 - **Bẫy:** "Constructor là method trả về `void`." Nó không phải method và không có kiểu trả về.

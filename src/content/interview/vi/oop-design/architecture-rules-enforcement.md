@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Biến quy tắc kiến trúc thành test chạy trong CI** (ArchUnit, Spring Modulith `verify()`) thay vì trông vào trí nhớ và code review. **Conway's law**: hệ thống phản chiếu cách tổ chức giao tiếp, nên **ranh giới module khớp ranh giới đội**.
+**Biến quy tắc kiến trúc thành test chạy trong CI** (ArchUnit). **Conway's law**: hệ thống giống cách các đội làm việc, nên **module khớp với đội**.
 
 ```mermaid
 flowchart TD
@@ -32,46 +32,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Quy tắc phải **tự động trong CI**; mạnh nhất là **build/compiler** (module domain không có JPA), rồi visibility, ArchUnit, lint, **ADR**.
-2. Codebase cũ đã vi phạm đầy: **freeze vi phạm cũ**, chặn vi phạm mới.
-3. **Conway's law**: ranh giới module **khớp ranh giới đội**, kèm ownership rõ.
+1. Quy tắc phải tự động trong CI.
+2. Code cũ vi phạm nhiều: freeze cái cũ, chặn cái mới.
+3. Module khớp với đội sở hữu nó.
 
-## 1. Test kiến trúc trông thế nào?
+## 1. Vì sao phải tự động?
+
+Giống biển "cấm đỗ xe": có biển mà không có camera thì vẫn có người đỗ. Code review dễ sót, test trong CI thì không.
 
 ```java
-@AnalyzeClasses(packages = "com.shop")
-class ArchitectureTest {
-    @ArchTest static final ArchRule domainIsPure = noClasses()
-        .that().resideInAPackage("..domain..")
-        .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "jakarta.persistence..");
-
-    @ArchTest static final ArchRule noCycles =
-        slices().matching("com.shop.(*)..").should().beFreeOfCycles();
-}
+@ArchTest static final ArchRule domainIsPure = noClasses()
+    .that().resideInAPackage("..domain..")
+    .should().dependOnClassesThat()
+    .resideInAnyPackage("org.springframework..", "jakarta.persistence..");
+// domain import JPA → build đỏ
 ```
 
 ## 2. Có những lớp bảo vệ nào, từ mạnh tới yếu?
 
-1. **Compiler/build**: module Gradle `domain` không khai báo Spring/JPA; vi phạm là không compile được.
-2. **Visibility**: package-private + Java module `exports` giấu implementation.
-3. **Test kiến trúc** (ArchUnit, Spring Modulith) trong CI.
-4. **Lint/Sonar**, template project, checklist code review.
-5. **Tài liệu**: ADR (Architecture Decision Record: bối cảnh, quyết định, hệ quả) để người mới hiểu **vì sao**, không chỉ **cái gì**.
+1. **Build**: module `domain` không khai báo JPA, viết sai là không compile được.
+2. **Visibility**: dùng package-private để giấu phần bên trong.
+3. **Test kiến trúc** trong CI.
+4. **ADR** (ghi lại quyết định kiến trúc và lý do) cho người mới hiểu vì sao.
 
-## 3. Codebase cũ đã vi phạm đầy thì sao?
+## 3. Code cũ đã vi phạm 200 chỗ thì sao?
 
-- **`FreezingArchRule`**: đóng băng vi phạm hiện có, **chỉ chặn vi phạm mới**, rồi giảm dần.
-- Đưa quy tắc vào mà không chặn team: **cảnh báo trước, chặn sau**.
-
-## 4. Conway's law ảnh hưởng thế nào?
-
-- **Ba đội cùng sửa một module**: ranh giới mờ, merge conflict, phối hợp chậm.
-- **Hai đội phải họp mỗi lần đổi API**: ranh giới đang sai chỗ.
-- **Inverse Conway maneuver**: tổ chức đội theo kiến trúc mong muốn (đội theo bounded context) để hệ thống tự hình thành đúng hướng.
-- **Đừng tách microservice nhiều hơn số đội** có thể sở hữu.
+- Dùng **`FreezingArchRule`**: ghi nhận 200 chỗ cũ, **chỉ chặn vi phạm mới**, rồi giảm dần.
+- Đừng đợi sửa hết mới bật: sẽ không bao giờ bật được.
 
 ## Câu hỏi nối tiếp
 
-- **Fitness function là gì?** Kiểm tra tự động cả đặc tính phi chức năng như latency, kích thước bundle (theo Building Evolutionary Architectures).
-- **ADR viết gì?** Bối cảnh, các lựa chọn, quyết định, hệ quả; ngắn, lưu cùng repo.
+- **Conway's law áp vào thực tế thế nào?** Hai đội phải họp mỗi lần đổi API là ranh giới đang sai; tổ chức đội theo module mong muốn.
+- **Fitness function là gì?** Test tự động cho cả tiêu chí như độ trễ, kích thước bundle.
 - **Bẫy:** "Có tài liệu kiến trúc là đủ." Tài liệu không chặn được ai merge một import sai.

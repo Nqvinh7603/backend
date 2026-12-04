@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymorphism**. Java lets you **`extends` only one class** (avoiding the diamond problem for state) but **a class can implement many interfaces**.
+The four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymorphism**. Java lets a class **`extends` only one class** but **implement many interfaces**.
 
 | Pillar | What it does | Java keyword |
 |---|---|---|
@@ -31,56 +31,40 @@ Four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymorphis
 
 **3 points to say:**
 
-1. **Encapsulation** = exposing behavior, **not a getter/setter for every field**.
-2. Java: **one parent class, many interfaces**; no multiple class inheritance, to avoid the **diamond problem** for state.
-3. **Polymorphism through interfaces** is what Spring uses most.
+1. Encapsulation exposes behaviour, not getters and setters.
+2. One parent class, many interfaces.
+3. Polymorphism through interfaces is what Spring uses most.
 
-## 1. What does each pillar look like in a backend?
+## 1. What does real encapsulation mean?
 
-| Pillar | Backend example |
-|---|---|
-| Encapsulation | `Account` keeps `balance` `private`, changed only through `withdraw(amount)` with a balance check |
-| Abstraction | a `PaymentGateway` interface; the service doesn't know VNPay from Stripe |
-| Inheritance | `AbstractAuditableEntity` holding `createdAt`, `updatedAt` |
-| Polymorphism | a `List<Notifier>` of Email, SMS; call `notify()` on each |
-
-## 2. What does real encapsulation mean?
+Like an ATM: you press "withdraw" and the machine checks your balance; you can't open the safe and help yourself.
 
 ```java
 class Account {
-    private BigDecimal balance = BigDecimal.ZERO;   // encapsulated
+    private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
         if (balance.compareTo(amount) < 0) throw new InsufficientFundsException();
-        balance = balance.subtract(amount);         // the invariant always holds
+        balance = balance.subtract(amount);   // the rule always holds
     }
 }
 ```
 
-It's **not** "private fields + getters/setters for everything". Public setters for everything break invariants just like `public` fields; good encapsulation **exposes business behavior**.
+A public `setBalance()` for everyone is no better than a `public` field.
+
+## 2. What does each pillar look like in a backend?
+
+- **Abstraction**: a `PaymentGateway` interface; the service doesn't know VNPay from Stripe.
+- **Inheritance**: `AbstractAuditableEntity` holding shared `createdAt`, `updatedAt`.
+- **Polymorphism**: a `List<Notifier>` of Email and SMS; calling `notify()` runs each one's own version.
 
 ## 3. Does Java have multiple inheritance?
 
-- **Classes**: no, a single `extends`.
-- **Interfaces**: many; since Java 8 `default` methods let you inherit several **behaviors**, but **no state**.
-- **Clashing default methods**: the class must override and pick `A.super.m()`.
-
-## 4. How many kinds of polymorphism are there?
-
-| Criterion | Compile time | Runtime |
-|---|---|---|
-| Mechanism | **overloading**: same name, different parameters | **overriding** through inheritance/interfaces |
-| Who decides | the compiler, by declared type | the JVM, by the actual object |
-| Example | `fee(weight)` and `fee(weight, distance)` | `Notifier n = new SmsNotifier(); n.notify()` runs the SMS version |
-
-When an interviewer says "polymorphism", they usually want the runtime kind.
-
-## 5. What is `super` for?
-
-- **`super(...)`**: calls the parent constructor. Before Java 25 it had to come first; since Java 25 statements that don't use `this` may precede it.
-- **`super.method()`**: calls the parent's version, even if the subclass overrides it.
+- **Classes**: no, one `extends` only, to avoid two parents with clashing state (the diamond problem).
+- **Interfaces**: implement many; `default` methods give inherited behaviour but no state.
+- Clashing default methods: the class must override and pick with `A.super.m()`.
 
 ## Follow-up questions
 
-- **How does encapsulation differ from abstraction?** Encapsulation is the hiding mechanism; abstraction is the design choice of what to expose.
-- **How do you make the answer stand out?** Real project examples instead of `Animal`/`Dog`; mention "favor composition over inheritance".
-- **Trap:** "Getters/setters for every field is encapsulation." That's just public fields taking the long way round.
+- **How many kinds of polymorphism?** Overloading (the compiler picks) and overriding (the JVM picks at runtime); interviews usually mean the latter.
+- **How do you answer to impress?** Real project examples instead of `Animal`/`Dog`.
+- **Trap:** "Getters and setters for every field is encapsulation." That's just a public field by a detour.

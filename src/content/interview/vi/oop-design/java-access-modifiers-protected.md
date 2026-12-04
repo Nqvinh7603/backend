@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Từ hẹp đến rộng: **`private`**, **package-private** (cùng package), **`protected`** (cùng package + lớp con ở package khác), **`public`**. Bẫy hay hỏi: lớp con khác package chỉ truy cập member `protected` **qua tham chiếu kiểu của chính nó**, không qua biến kiểu lớp cha.
+Từ hẹp đến rộng: **`private`**, **default** (cùng package), **`protected`** (thêm lớp con ở package khác), **`public`**. Bẫy: lớp con khác package chỉ dùng `protected` **qua tham chiếu kiểu của chính nó**.
 
 ```mermaid
 flowchart TD
@@ -31,11 +31,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Hẹp đến rộng: **`private`** < **default** (cùng package) < **`protected`** < **`public`**.
-2. **`protected` = cùng package + lớp con ở package khác**, nhưng chỉ **qua tham chiếu kiểu của chính lớp con** (hoặc lớp con của nó).
-3. Thực tế: field **`private`**; dùng **package-private** làm ranh giới module.
+1. `private` < default < `protected` < `public`.
+2. `protected` cũng mở cho cùng package.
+3. Field luôn để `private`.
 
 ## 1. Bốn modifier cho truy cập từ đâu?
+
+Giống các phòng trong nhà: phòng ngủ (`private`), phòng khách cho người trong nhà (default), phòng thờ cho cả họ hàng (`protected`), sân trước cho mọi người (`public`).
 
 | Modifier | Cùng class | Cùng package | Lớp con khác package | Nơi khác |
 |---|---|---|---|---|
@@ -47,35 +49,25 @@ flowchart TD
 ## 2. "Có điều kiện" nghĩa là gì?
 
 ```java
-package a;
-public class Animal { protected int age; }
-
-package b;
-public class Dog extends a.Animal {
+public class Dog extends a.Animal {          // khác package với Animal
     void test(Dog other, a.Animal any) {
-        age = 1;          // OK: của chính this
-        other.age = 2;    // OK: tham chiếu kiểu Dog
-        any.age = 3;      // lỗi compile: Animal có thể là Cat
+        age = 1;        // OK: của chính this
+        other.age = 2;  // OK: tham chiếu kiểu Dog
+        any.age = 3;    // lỗi compile: Animal có thể là Cat
     }
 }
 ```
 
-`protected` cho lớp con truy cập **phần "của mình" kế thừa**, không cho đọc state của một lớp anh em (Cat) chỉ vì cùng cha.
+Lớp con chỉ được đụng phần "của mình", không đọc state của lớp anh em chỉ vì cùng cha.
 
-## 3. Thực tế dùng modifier nào?
+## 3. Thực tế dùng thế nào?
 
 - **Field**: gần như luôn `private`.
-- **Package-private**: rất hợp để giấu implementation trong package-by-feature; chỉ API của module là `public`.
-- **`protected`**: dùng tiết kiệm, vì nó là một phần **API công khai với mọi lớp con**.
-
-## 4. Còn quy tắc nào nên nhớ?
-
-- **Override không được thu hẹp** quyền truy cập (`public` không thành `protected`).
-- **Top-level class** chỉ có `public` hoặc package-private.
+- **Default (package-private)**: giấu phần bên trong module, chỉ API là `public`.
+- **`protected`**: dùng tiết kiệm, vì mọi lớp con đều phụ thuộc vào nó.
 
 ## Câu hỏi nối tiếp
 
-- **Thực thi ranh giới module thế nào?** Package-private + Java module (`exports`), thay vì mọi thứ `public`.
-- **Vì sao không nên lạm dụng `protected`?** Mọi lớp con, kể cả ngoài package, phụ thuộc vào nó; đổi là phá lớp con.
-- **Constructor `private` dùng khi nào?** Singleton, class tiện ích chỉ có method static, hoặc buộc tạo object qua static factory (`User.of(...)`).
+- **Override có được thu hẹp quyền không?** Không: `public` không thể thành `protected`.
+- **Constructor `private` dùng khi nào?** Singleton, class tiện ích, hoặc buộc tạo qua static factory.
 - **Bẫy:** "`protected` chỉ cho lớp con." Cùng package cũng truy cập được; nó rộng hơn default.

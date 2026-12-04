@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**OCP**: a module is **open for extension, closed for modification**; add behavior by **adding a new class** instead of editing code that already works. The way to get there is to **depend on an abstraction** and plug in new implementations, usually through **Strategy**.
+**OCP**: a module is **open for extension, closed for modification**: add behaviour with **a new class**, not by editing code that works. You get there by **depending on an interface**, usually via **Strategy**.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. OCP: add behavior with **new code**, don't edit code that already works.
-2. Achieved with **DIP + Strategy**, not inheritance.
-3. "Close" only at **variation points you have actually seen**; two cases is a `switch`, refactor at the **third case**.
+1. Add behaviour with new code.
+2. Achieved with interfaces and Strategy, not inheritance.
+3. Refactor at the third case.
 
 ## 1. How do you spot an OCP violation?
 
-- A `switch`/`if-else` on the same "type" (`paymentType`, `customerTier`) **repeated in many places**.
-- Each new type means **editing many files** and retesting old flows.
-- A new `enum` constant breaks logic in **a place nobody remembered**.
+Like plugging a new appliance into a socket: it just works, no rewiring inside the wall.
+- A `switch` on the same "type" (`paymentType`) **repeated in many places**.
+- Adding a type means **editing many files** and retesting old flows.
 
 ## 2. What does the fix look like?
 
 ```java
-// Before: adding MoMo means editing this class
-BigDecimal fee(Order o) {
-    switch (o.method()) { case CARD: ...; case VNPAY: ...; }
-}
-// After: adding MoMo = adding a bean
+// Before: adding MoMo edits this class
+switch (o.method()) { case CARD: ...; case VNPAY: ...; }
+// After: adding MoMo = adding one bean
 interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 @Component class MomoFee implements FeePolicy { ... }
 ```
 
-## 3. How does OCP relate to DIP?
+The fee code knows only `FeePolicy` (Dependency Inversion), so a new class plugs in without changing it.
 
-- **OCP is the goal, DIP the mechanism**: high-level code depends on `FeePolicy`, so new implementations don't change it.
-- Without DIP (the service doing `new CardFee()`), **you can't close it**.
-- **Inheritance isn't a good route**: overriding a concrete class ties the subclass to the parent's details (fragile base class), easily breaks LSP, and offers a single axis. Prefer interfaces + composition.
+## 3. When is editing directly fine?
 
-## 4. When is editing directly fine?
-
-- **Only 2 cases** and no clear axis of variation: a simple `switch` reads better. Refactor at the third case.
-- **Internal code** in a module you own: editing is cheaper than building a plugin system.
-- **Sealed + exhaustive switch**: adding a case makes the compiler point at every place to update; the opposite of OCP, but safe.
+- **Only 2 cases so far**: a `switch` reads better; extract a Strategy at the third case.
+- **Internal code** of a module you own: editing is cheaper than building a plug-in system.
+- **Sealed + switch**: adding a case makes the compiler point at every place to update, which is safe.
 
 ## Follow-up questions
 
-- **Can you close against every change?** No; close against the kinds of change **most likely** to happen.
-- **Where does OCP matter most?** At library/public API boundaries, where you can't edit client code.
-- **Trap:** "OCP means never modifying old code." Bug fixes and refactoring are still modifications; OCP is about adding new behavior.
+- **Can you be closed to every change?** No; close only against changes likely to happen.
+- **Why not extend through inheritance?** The child ties itself to the parent's details and breaks easily.
+- **Trap:** "OCP means never touching old code." Bug fixes and refactors are still edits; OCP is about adding new behaviour.

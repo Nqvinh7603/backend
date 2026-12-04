@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lần đầu `new Child()`: **static của cha rồi static của con** (một lần). Sau đó với mỗi object: **instance cha → constructor cha → instance con → constructor con**.
+Lần đầu dùng class: **static của cha rồi static của con** (một lần). Mỗi object mới: **field cha → constructor cha → field con → constructor con**.
 
 ```mermaid
 flowchart TD
@@ -33,56 +33,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Static chạy **một lần** khi class được khởi tạo, **cha trước con**.
-2. Constructor cha chạy **trước khi field của con được gán**: method override gọi từ đó thấy `null`, `0`, kể cả field `final`.
-3. **Không gọi method override được từ constructor**, và không để lộ `this` ra ngoài (this escape).
+1. Static chạy một lần, cha trước con.
+2. Constructor cha chạy khi field con chưa gán.
+3. Không gọi method override được trong constructor.
 
 ## 1. Thứ tự đầy đủ là gì?
 
-1. Static field + static block của `Parent`, rồi của `Child` (theo thứ tự viết trong file).
-2. Cấp phát object, mọi field nhận giá trị mặc định (`null`, `0`, `false`).
-3. Constructor `Child` gọi `super(...)` → field initializer + instance block của `Parent` → thân constructor `Parent`.
-4. Field initializer + instance block của `Child` → thân constructor `Child`.
+Giống xây nhà: móng (cha) xong mới tới tầng trên (con); lúc thợ làm móng, tầng trên chưa có gì.
+1. Static của `Parent`, rồi của `Child`, chạy một lần.
+2. Cấp phát object, mọi field nhận giá trị mặc định (`null`, `0`).
+3. Field và constructor của `Parent`.
+4. Field và constructor của `Child`.
 
-## 2. Gọi method override được trong constructor hỏng thế nào?
+## 2. Gọi method override trong constructor hỏng thế nào?
 
 ```java
-class Parent {
-    Parent() { init(); }                       // nguy hiểm
-    void init() {}
-}
+class Parent { Parent() { init(); } void init() {} }
 class Child extends Parent {
     private final List<String> items = new ArrayList<>();
-    @Override void init() { items.add("x"); }  // NPE: items chưa được gán
+    @Override void init() { items.size(); }   // NPE: items chưa được gán
 }
 ```
 
-## 3. "This escape" là gì?
+Lời gọi vẫn chạy bản của con, nhưng field của con còn `null`, kể cả field `final`.
 
-Cùng gốc vấn đề: để lộ `this` ra ngoài trước khi constructor xong.
-- `eventBus.subscribe(this)`, khởi động thread dùng `this` trong constructor.
-- Thread khác có thể gọi listener **trước khi field được gán**.
-- Đảm bảo hiển thị của field `final` (JMM) chỉ có khi constructor kết thúc **mà `this` không bị lộ**.
-
-## 4. Sửa thế nào?
+## 3. Sửa thế nào?
 
 - **Constructor chỉ gán field**.
-- Logic đa hình hoặc đăng ký: đặt trong **static factory** (`create()` tạo xong rồi mới `subscribe`), method `init()` gọi tường minh, hoặc Spring `@PostConstruct` / `SmartInitializingSingleton`.
-- Bắt buộc gọi từ constructor thì method phải **`private` hoặc `final`**.
+- Logic cần đa hình: gọi sau khi tạo xong, qua static factory (`create()`), hoặc `@PostConstruct` trong Spring.
+- Không để lộ `this` trong constructor (đăng ký listener, khởi động thread): thread khác có thể dùng object chưa xong.
 
 ## Câu hỏi nối tiếp
 
-- **Nguyên tắc này có tên không?** Effective Java: "Constructors must not invoke overridable methods".
-- **Compiler có cảnh báo không?** Từ JDK 21, `javac -Xlint:this-escape` cảnh báo (chỉ xét class mà lớp con ở package khác kế thừa được).
-- **Static block chạy khi nào?** Khi class được **initialize** (lần đầu dùng), không phải khi load.
+- **Compiler có cảnh báo không?** Từ JDK 21, `javac -Xlint:this-escape` cảnh báo trường hợp này.
+- **Static block chạy khi nào?** Lần đầu class được dùng, không phải lúc load.
 - **Bẫy:** "Field `final` luôn có giá trị khi đọc." Đọc lúc constructor cha đang chạy vẫn thấy giá trị mặc định.
-
-::::deep[Java 25: gán field trước super(...)]
-Từ Java 25 ([JEP 513](https://openjdk.org/jeps/513), flexible constructor bodies), lớp con có thể gán field của nó **trước** `super(...)`:
-
-```java
-Child(String name) { this.name = name; super(); }
-```
-
-Điều kiện: field đó không có initializer. Khi đó phần prologue (code trước `super`) chạy từ con lên cha, rồi thân constructor chạy từ cha xuống con, nên method override được gọi từ constructor cha đã thấy giá trị đúng.
-::::

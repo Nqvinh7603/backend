@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Complexity shows up as three symptoms: **change amplification**, **cognitive load**, **unknown unknowns** (Ousterhout). **DRY is about duplicated knowledge**, not code that merely **looks alike**.
+Code is complex when **one change touches many places**, you **must keep too much in your head**, or you **don't know where to change it**. **DRY is about duplicated knowledge**, not code that merely **looks alike**.
 
 ```mermaid
 flowchart TD
@@ -31,45 +31,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. Three symptoms: **change amplification** (one idea, many edits), **cognitive load**, **unknown unknowns** (not knowing where to change).
-2. **Cyclomatic** counts paths (tests needed); **cognitive** measures how hard it is to read; metrics are signals, weigh them with **change frequency**.
-3. Merging code that changes for different reasons creates **wrong coupling**; **duplication is cheaper than the wrong abstraction**.
+1. Measure with cyclomatic and cognitive complexity.
+2. Merge only code that changes for the same reason.
+3. Duplication is cheaper than the wrong abstraction.
 
-## 1. How do cyclomatic and cognitive complexity differ?
+## 1. How do you measure complexity?
 
-| Criterion | Cyclomatic | Cognitive (SonarSource) |
+| Metric | Measures | Used for |
 |---|---|---|
-| Measures | independent paths (+1 per `if`, `case`, `&&`) | how hard it is for a reader |
-| Nesting | not penalized | penalty grows with depth |
-| A flat 10-case `switch` | 10 | low (+1) |
-| Used for | estimating the minimum number of tests | review thresholds (Sonar defaults to 15/function) |
+| Cyclomatic | branches (+1 per `if`, `case`, `&&`) | estimating how many tests you need |
+| Cognitive | how hard it is to read, penalises nesting | review threshold (Sonar defaults to 15 per method) |
 
-Use them as **signals in CI** and to **prioritize refactoring hotspots** (high complexity **and** frequent changes in git log), not as hard KPIs to game.
+Refactor first where code is **both complex and often changed** (check the commit history); don't turn the metric into a KPI.
 
 ## 2. Where does DRY go wrong?
 
+Like two kids in the same school uniform: they look alike but are two people who will grow apart.
+
 ```java
 void validateCustomerEmail(String e) { ... }   // identical today
-void validateSupplierEmail(String e) { ... }
+void validateSupplierEmail(String e) { ... }   // but decided by two different departments
 ```
 
-- If customer and supplier email rules **are decided by different departments**, they'll diverge.
-- Merging them early yields a `boolean isSupplier` parameter and `if`s inside.
-- "Duplication is far cheaper than the wrong abstraction" (Sandi Metz).
+Merging early breeds a `boolean isSupplier` parameter and `if`s inside: the wrong coupling.
 
-## 3. When do you abstract?
+## 3. When should you merge?
 
-- **Rule of three**: wait for the third repetition **and** be sure they change for the same reason.
-- **In tests**: repetition that keeps each test self-explanatory (DAMP) is often better than DRY.
-
-## 4. How do you reduce complexity?
-
-- **Deep modules**: small interfaces hiding lots of logic.
-- **Information hiding**: a DB change doesn't leak out.
-- **Handle errors in one place**, or **define errors out of existence** (`remove` on a missing key doesn't throw).
+- **Rule of three**: wait for the third copy **and** be sure they change for the same reason.
+- **In tests**: repeating so each test reads on its own is usually better than DRY.
 
 ## Follow-up questions
 
-- **What is a shallow module?** A class/method whose interface is nearly as complex as its implementation (pass-through methods).
-- **A real example?** A time you merged wrongly and had to split again, and how you noticed (boolean flags, `if`s by type).
-- **Trap:** "DRY means never two identical lines of code." DRY says every piece of knowledge has a single source.
+- **Signs of a wrong merge?** Boolean flags passed in, more and more `if`s on the type.
+- **How do you reduce complexity?** Modules with small interfaces hiding a lot of logic; handle errors in one place.
+- **Trap:** "DRY means no two lines of code are ever alike." DRY says each piece of knowledge has a single source.

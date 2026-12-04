@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-On the first `new Child()`: **parent statics, then child statics** (once). Then for every object: **parent instance → parent constructor → child instance → child constructor**.
+On first use of the class: **parent statics, then child statics** (once). For each new object: **parent fields → parent constructor → child fields → child constructor**.
 
 ```mermaid
 flowchart TD
@@ -33,56 +33,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Statics run **once** when the class is initialized, **parent before child**.
-2. The parent constructor runs **before the child's fields are assigned**: an overridden method called from it sees `null`, `0`, even for `final` fields.
-3. **Never call overridable methods from a constructor**, and don't let `this` escape.
+1. Statics run once, parent before child.
+2. The parent constructor runs before child fields are set.
+3. Never call overridable methods from a constructor.
 
 ## 1. What is the full order?
 
-1. Static fields + static blocks of `Parent`, then of `Child` (in source order).
-2. The object is allocated and every field gets its default (`null`, `0`, `false`).
-3. The `Child` constructor calls `super(...)` → `Parent` field initializers + instance blocks → `Parent` constructor body.
-4. `Child` field initializers + instance blocks → `Child` constructor body.
+Like building a house: the foundation (parent) comes before the upper floor (child); while the foundation is poured, the upper floor is empty.
+1. Statics of `Parent`, then `Child`, once.
+2. Allocate the object; every field gets its default (`null`, `0`).
+3. `Parent` fields and constructor.
+4. `Child` fields and constructor.
 
-## 2. How does calling an overridable method in a constructor break?
+## 2. How does calling an override from a constructor break?
 
 ```java
-class Parent {
-    Parent() { init(); }                       // dangerous
-    void init() {}
-}
+class Parent { Parent() { init(); } void init() {} }
 class Child extends Parent {
     private final List<String> items = new ArrayList<>();
-    @Override void init() { items.add("x"); }  // NPE: items isn't assigned yet
+    @Override void init() { items.size(); }   // NPE: items not set yet
 }
 ```
 
-## 3. What is "this escape"?
+The call still runs the child's version, but the child's fields are still `null`, even `final` ones.
 
-The same root problem: leaking `this` before the constructor finishes.
-- `eventBus.subscribe(this)`, or starting a thread that uses `this`, in a constructor.
-- Another thread may call the listener **before the fields are assigned**.
-- The JMM visibility guarantee for `final` fields only holds when the constructor finishes **without `this` escaping**.
-
-## 4. How do you fix it?
+## 3. How do you fix it?
 
 - **Constructors only assign fields**.
-- Polymorphic logic or registration goes in **a static factory** (`create()` builds first, then `subscribe`s), an explicit `init()`, or Spring's `@PostConstruct` / `SmartInitializingSingleton`.
-- If you must call a method from the constructor, make it **`private` or `final`**.
+- Polymorphic logic runs after creation: through a static factory (`create()`), or `@PostConstruct` in Spring.
+- Don't leak `this` from a constructor (registering listeners, starting threads): another thread may use a half-built object.
 
 ## Follow-up questions
 
-- **Does the rule have a name?** Effective Java: "Constructors must not invoke overridable methods".
-- **Does the compiler warn?** Since JDK 21, `javac -Xlint:this-escape` warns (only for classes subclassable from other packages).
-- **When does a static block run?** When the class is **initialized** (first use), not when it's loaded.
+- **Does the compiler warn?** Since JDK 21, `javac -Xlint:this-escape` warns about this case.
+- **When do static blocks run?** On first use of the class, not on loading.
 - **Trap:** "A `final` field always has its value when read." Read while the parent constructor runs, it still shows the default.
-
-::::deep[Java 25: assigning fields before super(...)]
-Since Java 25 ([JEP 513](https://openjdk.org/jeps/513), flexible constructor bodies), a subclass can assign its fields **before** `super(...)`:
-
-```java
-Child(String name) { this.name = name; super(); }
-```
-
-The field must not have an initializer. The prologue (code before `super`) then runs from child up to parent, and constructor bodies run from parent down to child, so an overridable method called from the parent constructor sees the right value.
-::::

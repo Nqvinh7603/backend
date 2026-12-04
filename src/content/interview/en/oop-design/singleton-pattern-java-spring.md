@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Three thread-safe ways: **enum singleton** (simplest, safest), **lazy holder class**, **double-checked locking** with a **`volatile`** field. **A Spring singleton** is **one bean per container**, not one instance per JVM.
+Three thread-safe ways: **enum** (safest), **holder class**, **double-checked locking** with **`volatile`**. **Spring's singleton** is **one bean per container**, not one instance per JVM.
 
 ```mermaid
 flowchart TD
@@ -35,70 +35,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. Three ways: **enum** (simplest, safest), **lazy holder class** (the JVM initializes classes thread-safely), **double-checked locking + `volatile`**.
-2. Singletons break via **reflection, serialization, multiple classloaders**; **enum resists the first two**.
-3. **Spring singleton = one bean per container**, managed and injectable; Spring **does not make it thread-safe** for you.
+1. An enum resists reflection and serialization.
+2. Double-checked locking needs `volatile`.
+3. Spring does not make your bean thread-safe.
 
-## 1. What is a singleton, and why must the constructor be `private`?
+## 1. What is a singleton?
 
-A singleton guarantees a class has **exactly one instance** and one shared access point.
-- **`private` constructor**: nobody outside can `new` it; only the class creates its own instance.
-- **Use it when**: the object is expensive or must be shared as a single copy: config read once, an id generator, a registry, a connection pool.
+Like a head of state: one per country, reached through one known address. The constructor is `private` so nobody can `new` another. Use it for expensive or must-share things: configuration, an id generator, a connection pool.
 
-## 2. Eager or lazy?
+`if (instance == null) instance = new X()` is **not thread-safe**: two threads both see `null` and create two copies.
 
-| Criterion | Eager (`static final`, created up front) | Lazy (created on first call) |
-|---|---|---|
-| Created | when the class is initialized | on the first `getInstance()` |
-| Thread-safe | for free, thanks to the JVM | up to you (holder, DCL) |
-| Constructor failure | becomes `ExceptionInInitializerError` | can be caught and handled |
-| Fits when | light object, surely used | heavy object, may go unused |
-
-A lazy `if (instance == null) instance = new ...` is **not thread-safe**: two threads both see `null` and create two instances.
-
-## 3. Three thread-safe implementations?
+## 2. Three thread-safe ways?
 
 ```java
-// 1. Enum: reflection- and serialization-proof for free
-public enum IdGenerator { INSTANCE; public long next() { ... } }
-
-// 2. Holder: lazy, no locking
-public final class Config {
-    private Config() {}
-    private static class Holder { static final Config I = new Config(); }
-    public static Config get() { return Holder.I; }
-}
-
-// 3. Double-checked locking: volatile is mandatory
-private static volatile Registry instance;
-static Registry get() {
-    if (instance == null) synchronized (Registry.class) {
-        if (instance == null) instance = new Registry();
-    }
-    return instance;
-}
+public enum IdGenerator { INSTANCE; public long next() { ... } }   // 1. enum
+private static class Holder { static final Config I = new Config(); }   // 2. holder: the JVM locks
+private static volatile Registry instance;   // 3. DCL: without volatile another thread
+// may see a half-constructed object
 ```
 
-Without `volatile`, another thread may see a non-`null` reference **pointing to a half-constructed object** (because of reordering).
+## 3. How is a singleton broken?
 
-## 4. How are singletons broken, and how do you defend?
-
-| Attack | Defense |
+| Attack | Defence |
 |---|---|
-| Reflection `setAccessible(true)` calling the constructor | the constructor throws if an instance exists; the JVM forbids it for enums |
-| Serialize then deserialize | `readResolve()` returns the instance; enums handle it automatically |
-| `clone()` | don't implement `Cloneable` |
-| Multiple classloaders | hard to prevent; one copy per classloader |
+| Reflection calling the `private` constructor | throw if an instance exists; the JVM forbids it for enums |
+| Serialize then deserialize | `readResolve()` returns the existing one; enums handle it |
+| Several classloaders | hard to stop; one copy per classloader |
 
-Enum downsides: not lazy, can't extend another class, and still global state that's hard to swap in tests.
+## 4. How does Spring's singleton differ?
 
-## 5. How is a Spring singleton different?
-
-A Spring singleton is **one instance per bean definition per `ApplicationContext`**, not one per JVM: two bean definitions of the same class give two instances. It is injected through the constructor, so tests can swap in a mock. It is shared across threads, so it must be stateless; details are in [What bean scopes does Spring have, and is a singleton thread-safe](/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+One bean per definition in each `ApplicationContext`: declare two beans of the same class and you get two. Beans are injected through constructors, so tests swap in mocks easily. They are shared across threads, so keep them stateless; see [Bean scopes and whether singletons are thread-safe](/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Follow-up questions
 
-- **Should you write your own singletons in a Spring app?** Rarely; let the container manage them.
-- **Why is the singleton called an anti-pattern?** Global state, hidden coupling, hard testing, an SRP violation (it manages its own lifecycle).
-- **Why is the holder class thread-safe?** The JVM synchronizes class initialization (JLS 12.4.2); `volatile` provides the happens-before needed by double-checked locking.
-- **Trap:** "Spring singletons are thread-safe." Spring only guarantees one instance; thread safety is your job.
+- **Should you write singletons in a Spring app?** Rarely; let the container manage it.
+- **Why are singletons criticised?** They are globals: hidden coupling, hard to test.
+- **Trap:** "Spring singletons are thread-safe." Spring guarantees one copy; thread-safety is your job.

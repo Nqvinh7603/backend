@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**: thêm phản ứng mới không phải sửa publisher. Bẫy khi tự viết nằm ở **lỗi, độ chậm và vòng đời của listener**.
+**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**. Bẫy nằm ở **lỗi, độ chậm và vòng đời listener**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Observer **tách publisher khỏi các phản ứng**: thêm listener không sửa publisher.
-2. **Cô lập lỗi từng listener**, duyệt trên bản copy (danh sách có thể bị sửa giữa chừng), **không gọi callback khi giữ lock**.
-3. Listener sống ngắn phải **huỷ đăng ký**, không là memory leak; async mà giữ thứ tự thì **một thread hoặc một hàng mỗi key**.
+1. Một listener lỗi không được chặn listener khác.
+2. Không gọi listener khi đang giữ lock.
+3. Listener sống ngắn phải huỷ đăng ký.
 
 ## 1. Publisher an toàn trông thế nào?
 
+Giống loa phát thanh của phường: phát một lần, nhà nào bật đài thì nghe; một nhà hỏng đài không làm cả phường mất tin.
+
 ```java
-class PriceFeed {
-    private final List<PriceListener> listeners = new CopyOnWriteArrayList<>();
-    void subscribe(PriceListener l)   { listeners.add(l); }
-    void unsubscribe(PriceListener l) { listeners.remove(l); }
-    void publish(Price p) {
-        for (var l : listeners) {
-            try { l.onPrice(p); }
-            catch (RuntimeException e) { log.warn("listener failed", e); }   // cô lập lỗi
-        }
+private final List<PriceListener> listeners = new CopyOnWriteArrayList<>();
+void publish(Price p) {
+    for (var l : listeners) {
+        try { l.onPrice(p); }
+        catch (RuntimeException e) { log.warn("listener failed", e); }   // cô lập lỗi
     }
 }
 ```
 
 ## 2. Checklist cho publisher?
 
-- **Thread-safety**: `CopyOnWriteArrayList` hợp khi đọc nhiều ghi ít; tránh `ConcurrentModificationException` khi listener tự huỷ đăng ký trong callback.
-- **Cô lập lỗi**: bắt exception của từng listener.
-- **Không gọi callback khi đang giữ lock**: dễ deadlock nếu listener gọi ngược vào publisher.
-- **Không đăng ký trong constructor** (`subscribe(this)`): lộ object chưa xong; dùng factory hoặc `@PostConstruct`.
-- **Event bất biến** để listener không sửa lẫn nhau.
+- **Duyệt trên bản copy** (`CopyOnWriteArrayList`): listener tự huỷ đăng ký giữa chừng không gây lỗi.
+- **Không giữ lock khi gọi listener**: listener gọi ngược vào publisher dễ deadlock.
+- **Event bất biến**, để listener không sửa lẫn nhau.
+- **Không đăng ký `this` trong constructor**: lộ object chưa tạo xong.
 
-## 3. Memory leak đến từ đâu?
+## 3. Memory leak và thứ tự?
 
-Publisher **sống lâu** (singleton) giữ **tham chiếu mạnh** tới listener **sống ngắn** (theo session, màn hình): listener và mọi thứ nó trỏ tới không được GC.
-
-- **Điều tra**: heap dump (Eclipse MAT), xem "path to GC roots" từ object bị rò; thường đi qua list listener.
-- **Sửa**: `subscribe` trả về `Subscription` để `close()` (try-with-resources hoặc gắn vào vòng đời). `WeakReference` có thể dùng nhưng không đáng tin làm cách chính.
-
-## 4. Notify bất đồng bộ mà giữ thứ tự thế nào?
-
-| Cách | Thứ tự | Tốc độ |
-|---|---|---|
-| Executor **một thread** (FIFO) | giữ nguyên | publisher trả về ngay |
-| Pool nhiều thread | bị đảo | nhanh hơn |
-| Một hàng mỗi key (như partition Kafka) | giữ theo từng key | song song giữa các key |
-
-Hàng đợi phải **có giới hạn**; khi tắt gọi `shutdown()` + `awaitTermination()`.
+- **Leak**: publisher sống lâu giữ listener sống ngắn (theo màn hình, phiên) nên không được dọn. Cho `subscribe` trả về đối tượng `close()` được.
+- **Chạy async mà giữ thứ tự**: dùng executor một thread, hoặc một hàng đợi riêng cho mỗi key; pool nhiều thread sẽ đảo thứ tự.
 
 ## Câu hỏi nối tiếp
 
 - **Trong Spring nên dùng gì?** `ApplicationEventPublisher` + `@EventListener` thay vì tự viết.
-- **Nhược điểm của observer?** Luồng điều khiển ẩn, khó trả lời "ai đang phản ứng với event này"; cần log/trace rõ.
-- **Khác pub/sub qua broker thế nào?** Observer chạy trong process; broker bền, có retry, phục vụ nhiều service.
-- **Bẫy:** "Observer tự nhiên là bất đồng bộ." Mặc định listener chạy đồng bộ trên thread của publisher.
+- **Khác broker như Kafka?** Observer chạy trong một process; broker lưu bền, có retry, phục vụ nhiều service.
+- **Bẫy:** "Observer tự nhiên là bất đồng bộ." Mặc định listener chạy ngay trên thread của publisher.

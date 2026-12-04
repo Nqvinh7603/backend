@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **`static` member belongs to the class** (one copy per classloader); an **instance member belongs to each object**. A static method **has no `this`**; `main` is static because the JVM calls it **before any object exists**.
+A **`static` member belongs to the class** (exactly one copy); an **instance member belongs to each object**. Static methods have **no `this`**.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Static belongs to the class**, **instance to each object**; a static method **has no `this`**, so it can't call instance members directly.
-2. `main` is static because the JVM calls it **before any object exists**.
-3. **Static mutable state** = a global variable: **race conditions, data leaking between users, hard to test**; use static only for immutable constants and pure functions.
+1. One static copy, one instance copy per object.
+2. Mutable statics are dangerous globals.
+3. Use static only for constants and pure functions.
 
-## 1. How do they differ in code?
+## 1. How do they differ?
+
+Like the class noticeboard (static, the whole class sees one) and each student's notebook (instance, one each).
 
 ```java
 class Counter {
-    static int total;            // shared by all objects
-    int mine;                    // per object
-    static void reset() {
-        total = 0;
-        mine = 0;                // compile error: no this
-        new Counter().mine = 0;  // must go through an object
-    }
+    static int total;   // shared by all objects
+    int mine;           // per object
+    static void reset() { total = 0; mine = 0; }   // compile error on mine: no this
 }
 ```
 
-## 2. Where does static mutable state break in Spring?
+## 2. Where does mutable static state break in Spring?
 
 | Problem | Symptom |
 |---|---|
-| Concurrency | Tomcat serves requests on many threads; concurrent writes to `static Map cache = new HashMap<>()` lose data or loop forever (Java 7 HashMap) |
-| Data leaks | storing the "current user" in a static: user A sees user B's data |
-| Testing | state survives between tests; reordering them makes them fail; it can't be mocked |
-| Lifecycle | Spring can't manage it (no `@PreDestroy`, no profiles); multiple classloaders (hot reload) create multiple copies |
+| Many threads | concurrent requests writing the same `static Map`: lost data |
+| Data leaks | "current user" in a static: user A sees user B's data |
+| Tests | state survives between tests; changing the order fails them |
+| Many servers | one copy per pod, data doesn't match |
 
-## 3. What do you use instead?
+## 3. What to use instead?
 
-- **A singleton bean with thread-safe state**: `ConcurrentHashMap`, Caffeine.
-- **Per-request state**: `@RequestScope`, or pass it as method parameters.
-- **External storage**: Redis, the DB.
-- **Static only for**: immutable `static final` constants and stateless pure functions (utilities).
-
-## 4. Can static methods be overridden?
-
-No, only **hidden**: the call follows **the declared type**, not the runtime type.
+- **A bean with thread-safe state**: `ConcurrentHashMap`, Caffeine.
+- **Per-request state**: pass it as parameters, or `@RequestScope`.
+- **Data shared across servers**: Redis, a database.
 
 ## Follow-up questions
 
-- **What about a static `ThreadLocal`?** Also hidden state; with thread pools you must `remove()` it or it leaks into the next request.
-- **Is one static copy per service instance a problem?** Yes: when scaling out, each pod has its own copy and state diverges.
-- **Where do static fields live, and for how long?** In today's HotSpot they sit with the `Class` object on the heap (class metadata is in Metaspace). They live until the **classloader** is collected, not "forever": redeploying on an app server while something still holds the old classloader is a leak.
-- **When does a static block run?** Once, when the class is initialized (first use), in declaration order. Don't open DB connections or make network calls there: a failure becomes `ExceptionInInitializerError` and the class stays broken for the life of that JVM.
-- **Trap:** "A `static final List` is immutable." `final` only fixes the reference; the list can still be modified; use `List.of`.
+- **Can static methods be overridden?** No, only hidden: the call follows the declared type.
+- **What about a static `ThreadLocal`?** With a thread pool you must `remove()`, or it leaks into the next request.
+- **Trap:** "A `static final List` is immutable." `final` only locks the reference; the list can still change; use `List.of`.

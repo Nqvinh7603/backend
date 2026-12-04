@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tuỳ độ phức tạp nghiệp vụ, và phải nêu tiêu chí.** **Tách** domain object khỏi entity JPA cho domain sạch nhưng trả giá **mapping**; với **đa số service CRUD**, **dùng chung entity JPA có kỷ luật** thực dụng hơn.
+**Tuỳ độ phức tạp nghiệp vụ.** Tách khỏi entity JPA cho domain sạch nhưng **tốn mapping**; với **service CRUD**, **dùng chung entity có kỷ luật** thực dụng hơn.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tách: không no-arg constructor bắt buộc, không setter, không proxy lazy, **test không cần JPA**; nhưng phải viết **mapping**.
-2. Tách là mất **dirty checking, lazy loading** tự nhiên và phải tự xử lý cập nhật collection.
-3. Dùng chung thì **đóng gói kỹ**; **Spring Data JDBC** là phương án ở giữa.
+1. Tách thì domain sạch nhưng phải tự map.
+2. Tách là mất dirty checking và lazy loading.
+3. Dùng chung thì đóng gói kỹ.
 
-## 1. Dùng chung entity JPA tốn gì?
+## 1. Đánh đổi của hai cách?
 
-- JPA buộc **no-arg constructor** (có thể `protected`), field **không `final`**, `equals/hashCode` cẩn thận với proxy và id sinh sau.
-- Logic nghiệp vụ dễ bị **kéo theo chi tiết lưu trữ**: `@OneToMany` quyết định cách aggregate được load.
-- **Lazy loading** biến một lời gọi getter thành query ẩn.
+Giống mặc đồng phục công ty đi chơi: tiện, nhưng mang theo cả quy định của công ty.
 
-## 2. Tách riêng tốn gì?
+| | Dùng chung entity | Tách riêng |
+|---|---|---|
+| Domain | dính JPA: constructor rỗng, field không `final`, lazy load ẩn | thuần Java, test không cần JPA |
+| Chi phí | thấp | mapper hai chiều cho mỗi aggregate |
+| Mất gì | độ sạch | dirty checking (tự ghi khi entity đổi), lazy loading |
 
-- **Mapper hai chiều** cho mỗi aggregate; dễ bug khi quên map field mới.
-- **Cập nhật**: load entity, map domain đã đổi vào entity (không tạo entity mới, nếu không JPA coi là insert/merge), tự xử lý thêm/xoá phần tử collection.
-- **Mất optimistic locking** tự nhiên nếu không mang `version` qua domain.
+## 2. Chọn theo tiêu chí nào?
 
-## 3. Quyết định theo tiêu chí nào?
+- **CRUD, quy tắc đơn giản**: dùng chung entity JPA.
+- **Domain phức tạp, nhiều quy tắc, đội lớn**: tách, có thể tách dần aggregate phức tạp nhất trước.
+- **Không dùng JPA** (jOOQ, JDBC): domain thuần là tự nhiên.
 
-| Tình huống | Gợi ý |
-|---|---|
-| CRUD, rule đơn giản | dùng chung entity JPA |
-| Domain phức tạp, nhiều invariant, đội lớn | tách, hoặc tách dần cho aggregate phức tạp nhất |
-| Persistence không phải JPA (jOOQ, JDBC) | domain thuần tự nhiên, record/repository tự viết |
+## 3. Dùng chung mà vẫn gọn thế nào?
 
-## 4. Có giải pháp ở giữa không?
+- Không setter công khai; method nghiệp vụ như `order.addItem(...)` giữ quy tắc.
+- Constructor rỗng để `protected` cho JPA; value object dùng `@Embeddable`.
+- Không trả entity ra API, dùng DTO.
 
-Giữ entity JPA nhưng **đóng gói tốt**:
-- không setter công khai;
-- method nghiệp vụ (`order.addItem(...)`) giữ invariant;
-- constructor `protected` cho JPA;
-- value object qua `@Embeddable`;
-- không lộ entity ra ngoài tầng application.
-
-**Spring Data JDBC** cũng là lựa chọn giữa: hướng aggregate, không lazy loading, mapping đơn giản hơn JPA.
+**Spring Data JDBC** là phương án ở giữa: hướng aggregate, không lazy loading.
 
 ## Câu hỏi nối tiếp
 
-- **Đã gặp bug nào từ dùng chung?** `LazyInitializationException`, hoặc dirty checking ghi ngoài ý muốn khi sửa entity để hiển thị.
-- **Clean architecture có bắt buộc tách không?** Dependency rule chỉ đòi domain không phụ thuộc framework; annotation là đánh đổi chấp nhận được với nhiều đội.
+- **Bug hay gặp khi dùng chung?** `LazyInitializationException`, hoặc sửa entity để hiển thị rồi bị tự ghi xuống DB.
+- **Tách thì cập nhật thế nào?** Load entity, map thay đổi vào nó, không tạo entity mới.
 - **Bẫy:** "Clean architecture bắt buộc tách entity JPA." Đó là một lựa chọn, không phải luật.

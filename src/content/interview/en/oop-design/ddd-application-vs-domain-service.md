@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **application service orchestrates a use case** (load, call the domain, save, transaction); it is thin and holds no rules. A **domain service holds business rules** that belong to no single entity, and knows nothing about transactions or HTTP.
+An **application service coordinates one use case** (load, call the domain, save, transaction); it is thin and holds no rules. A **domain service holds business rules** that belong to no single entity.
 
 ```mermaid
 flowchart TD
@@ -32,58 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Application service: **orchestrates, thin**, knows transactions, authorization, publishing events.
-2. Domain service: rules **spanning several aggregates** (a transfer fee between two accounts); put logic in **entities/value objects first**.
-3. The **repository interface lives in the domain**, next to the aggregate it stores; the implementation lives in **infrastructure**.
+1. The application service coordinates, holds no rules.
+2. Rules spanning several aggregates go to a domain service.
+3. Repository interfaces live in the domain.
 
 ## 1. What do the two services look like?
 
-```java
-// domain: pure rules, no framework annotations
-public class TransferPolicy {
-    public Money feeFor(Account from, Account to, Money amount) {
-        return from.bank().equals(to.bank()) ? Money.zero(amount.currency()) : amount.percent(0.1);
-    }
-}
+Like a restaurant: the **manager** (application service) takes the order, calls the kitchen, takes payment; the **chef** (domain service) knows the recipe.
 
-// application: orchestration
-@Service
-class TransferMoneyService {
-    @Transactional
-    public void transfer(TransferCmd cmd) {
-        var from = accounts.findById(cmd.from()).orElseThrow();
-        var to   = accounts.findById(cmd.to()).orElseThrow();
-        var fee  = policy.feeFor(from, to, cmd.amount());
-        from.withdraw(cmd.amount().plus(fee));
-        to.deposit(cmd.amount());
-        events.publish(new MoneyTransferred(cmd.from(), cmd.to(), cmd.amount()));
-    }
+```java
+public Money feeFor(Account from, Account to, Money amount) {      // domain: pure rule
+    return from.bank().equals(to.bank()) ? Money.zero(amount.currency()) : amount.percent(0.1);
+}
+@Transactional public void transfer(TransferCmd c) {                 // application: coordination
+    var from = accounts.get(c.from()); var to = accounts.get(c.to());
+    from.withdraw(c.amount().plus(policy.feeFor(from, to, c.amount()))); to.deposit(c.amount());
 }
 ```
 
-## 2. How do they differ?
+## 2. Signs of misplaced logic?
 
-| Criterion | Application service | Domain service |
-|---|---|---|
-| Contains | the use case flow | business rules |
-| Knows transactions, security | Yes | No |
-| Depends on | repositories, ports, domain | the domain only |
-| Testing | integration/fakes | plain unit tests |
+- **An application service full of business `if`s**: entities left with only getters and setters (anemic model).
+- **A domain service calling repositories or HTTP**: infrastructure leaking into the domain.
+- Put logic in **entities and value objects first**; use a domain service when there is no natural home.
 
-## 3. What are signs of misplaced logic?
+## 3. Why do repository interfaces live in the domain?
 
-- **An application service full of business `if`s**: an anemic domain model (entities with only getters/setters).
-- **A domain service calling repositories/HTTP**: infrastructure leaking into the domain.
-- Put logic in **entities/value objects first**; use a domain service when there's no natural home.
-
-## 4. Why does the repository interface live in the domain?
-
-- The domain says "I need to store and find `Order`s" **in its own language**; infrastructure (JPA, JDBC) implements it.
-- **Dependencies point toward the domain** (DIP): changing persistence doesn't touch the domain, and tests use in-memory fakes.
-- **One repository per aggregate root**; none for child entities.
+- The domain says "I need to save and find an `Order`" in its own language; infrastructure (JPA) implements it.
+- Changing storage does not touch the domain; tests use an in-memory fake.
+- **One repository per aggregate root**, none for child entities.
 
 ## Follow-up questions
 
-- **Can repositories return screen DTOs?** They should return complete aggregates; complex read queries take a separate path (light CQRS).
-- **Is an anemic domain model ever OK?** For simple CRUD, a transaction script is enough.
-- **Trap:** "Putting all logic in `@Service` is proper DDD." That's a transaction script; DDD puts behavior in the domain model.
+- **Can a repository return screen DTOs?** It should return aggregates; complex read queries take a separate path.
+- **Does simple CRUD need this split?** No, writing it straight in the service is enough.
+- **Trap:** "Putting all logic in a `@Service` is proper DDD." DDD puts behaviour in the domain model.

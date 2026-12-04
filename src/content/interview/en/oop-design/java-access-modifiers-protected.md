@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-From narrowest to widest: **`private`**, **package-private** (same package), **`protected`** (same package + subclasses in other packages), **`public`**. The classic trap: a subclass in another package can reach a `protected` member **only through a reference of its own type**, not through a variable of the parent type.
+From narrow to wide: **`private`**, **default** (same package), **`protected`** (adds subclasses in other packages), **`public`**. The trap: a subclass in another package uses `protected` members **only through a reference of its own type**.
 
 ```mermaid
 flowchart TD
@@ -31,13 +31,15 @@ flowchart TD
 
 **3 points to say:**
 
-1. Narrow to wide: **`private`** < **default** (same package) < **`protected`** < **`public`**.
-2. **`protected` = same package + subclasses in other packages**, but only **through a reference of the subclass's own type** (or its subclasses).
-3. In practice: **`private`** fields; use **package-private** as a module boundary.
+1. `private` < default < `protected` < `public`.
+2. `protected` is also open to the same package.
+3. Fields are always `private`.
 
-## 1. Where does each modifier allow access?
+## 1. Where can each modifier be accessed from?
 
-| Modifier | Same class | Same package | Subclass in another package | Elsewhere |
+Like rooms in a house: the bedroom (`private`), the living room for the household (default), the family altar room for all relatives (`protected`), the front yard for everyone (`public`).
+
+| Modifier | Same class | Same package | Subclass, other package | Elsewhere |
 |---|---|---|---|---|
 | `private` | ✓ | | | |
 | (default) | ✓ | ✓ | | |
@@ -47,35 +49,25 @@ flowchart TD
 ## 2. What does "conditionally" mean?
 
 ```java
-package a;
-public class Animal { protected int age; }
-
-package b;
-public class Dog extends a.Animal {
+public class Dog extends a.Animal {          // different package from Animal
     void test(Dog other, a.Animal any) {
-        age = 1;          // OK: this object's own
-        other.age = 2;    // OK: a Dog-typed reference
-        any.age = 3;      // compile error: the Animal might be a Cat
+        age = 1;        // OK: this's own
+        other.age = 2;  // OK: a Dog reference
+        any.age = 3;    // compile error: an Animal might be a Cat
     }
 }
 ```
 
-`protected` lets a subclass access **the part it inherited itself**, not read the state of a sibling class (Cat) just because they share a parent.
+A subclass may touch only "its own" part, not read a sibling's state just because they share a parent.
 
-## 3. Which modifiers do you use in practice?
+## 3. How are they used in practice?
 
 - **Fields**: almost always `private`.
-- **Package-private**: great for hiding implementations in package-by-feature layouts; only the module's API is `public`.
-- **`protected`**: use sparingly, because it's part of **the public API for every subclass**.
-
-## 4. What other rules are worth remembering?
-
-- **Overrides can't narrow access** (`public` can't become `protected`).
-- **Top-level classes** can only be `public` or package-private.
+- **Default (package-private)**: hide a module's internals; only its API is `public`.
+- **`protected`**: use sparingly, since every subclass depends on it.
 
 ## Follow-up questions
 
-- **How do you enforce module boundaries?** Package-private + Java modules (`exports`), rather than making everything `public`.
-- **Why not overuse `protected`?** Every subclass, even outside the package, depends on it; changing it breaks them.
-- **When is a `private` constructor used?** Singletons, utility classes with only static methods, or forcing creation through a static factory (`User.of(...)`).
-- **Trap:** "`protected` is only for subclasses." The same package has access too; it's wider than default.
+- **Can an override narrow access?** No: `public` can't become `protected`.
+- **When is a `private` constructor used?** Singletons, utility classes, or forcing creation through a static factory.
+- **Trap:** "`protected` is only for subclasses." The same package can access it too; it is wider than default.

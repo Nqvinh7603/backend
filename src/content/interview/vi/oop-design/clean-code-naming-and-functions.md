@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Clean code** là code **người khác đọc hiểu và sửa an toàn, nhanh**. Code được đọc nhiều hơn viết, nên thói quen cốt lõi là **tên rõ ý định**, **hàm làm một việc**, **guard clause** và **comment nói vì sao**.
+**Clean code** là code **người khác đọc hiểu và sửa an toàn, nhanh**. Cốt lõi: **tên rõ ý định**, **hàm làm một việc**, **thoát sớm**, **comment nói vì sao**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Clean code = **đọc hiểu và sửa an toàn, nhanh**; chi phí bảo trì là chi phí chính.
-2. **Tên theo nghiệp vụ**, có đơn vị (`timeoutMs`), boolean như câu hỏi; **guard clause** giữ happy path phẳng.
-3. Một hàm là **command hoặc query**, không cả hai; **comment giải thích vì sao**, không lặp lại code làm gì.
+1. Tên theo nghiệp vụ, có đơn vị.
+2. Một hàm là command hoặc query.
+3. Comment giải thích vì sao, không lặp code.
 
 ## 1. Đặt tên thế nào?
 
-- **Theo nghiệp vụ**: `overdueInvoices` thay vì `list2`; đơn vị trong tên: `timeoutMs`, `amountVnd`.
-- **Boolean đọc như câu hỏi**: `isActive`, `hasPermission`, `canRefund`; tránh phủ định (`isNotDisabled`) và tên mơ hồ (`flag`, `status`).
-- **Method là động từ** (`calculateTax`), **class là danh từ cụ thể** (tránh `Manager`, `Helper`).
+Tên tốt giống nhãn hộp đồ khi chuyển nhà: đọc nhãn là biết bên trong, không cần mở.
+- `overdueInvoices` thay vì `list2`; ghi đơn vị: `timeoutMs`, `amountVnd`.
+- Boolean đọc như câu hỏi: `isActive`, `canRefund`; tránh `flag`, `isNotDisabled`.
+- Method là động từ (`calculateTax`), class là danh từ cụ thể (tránh `Manager`, `Helper`).
 
 ## 2. Guard clause là gì?
 
-Kiểm tra trường hợp đặc biệt **ở đầu hàm** rồi thoát sớm, để luồng chính không bị lồng.
+Kiểm tra trường hợp đặc biệt **ở đầu hàm** rồi thoát sớm, luồng chính không bị lồng.
 
 ```java
 Money refund(Order o) {
-    if (o == null) throw new IllegalArgumentException("order is null");
     if (!o.isPaid()) return Money.ZERO;
     if (o.isRefunded()) throw new AlreadyRefundedException(o.id());
-    return o.total().minus(o.fee());     // happy path không bị lồng
+    return o.total().minus(o.fee());   // luồng chính phẳng
 }
 ```
 
-## 3. Command Query Separation là gì?
+## 3. Command và query là gì?
 
-Method **hoặc thay đổi state** (command, trả `void`), **hoặc trả lời câu hỏi** (query, không side effect), **không làm cả hai**.
-
-Ngoại lệ chấp nhận được khi tách ra gây race: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, hoặc `save()` trả entity vừa lưu.
-
-## 4. Khi nào viết comment?
-
-| Nên | Không nên |
-|---|---|
-| Lý do không hiển nhiên ("ngân hàng X yêu cầu làm tròn xuống") | Diễn lại code |
-| Cảnh báo hệ quả, link ticket/RFC | Code bị comment-out (git đã lưu) |
-| Javadoc cho API công khai, `TODO` có ticket | Comment lỗi thời (tệ hơn không có) |
-
-Trước khi comment, thử **đổi tên hoặc tách hàm** để code tự nói.
+Một hàm **hoặc đổi dữ liệu** (command), **hoặc trả lời câu hỏi** (query), không cả hai.
+- `boolean saveAndCheckValid(u)` trộn cả hai: tách thành `validate(u)` và `save(u)`.
+- Ngoại lệ hợp lý: `Queue.poll()`, `incrementAndGet()`, vì tách ra sẽ bị tranh chấp giữa các thread.
 
 ## Câu hỏi nối tiếp
 
-- **Giá trị kinh doanh là gì?** Onboarding nhanh, ít bug khi sửa, ước lượng chính xác hơn.
-- **Phần cơ học thì sao?** Tự động hoá: formatter (Spotless), linter (Checkstyle, SonarQube), để review tập trung vào thiết kế.
-- **Có đánh đổi với deadline không?** Có; để lại nợ có chủ đích và ghi rõ.
-- **Bẫy:** "Hàm càng ngắn càng tốt." Chia quá vụn khiến phải nhảy qua nhiều hàm nông; mục tiêu là hàm **sâu** với interface đơn giản.
+- **Khi nào viết comment?** Khi lý do không hiển nhiên ("ngân hàng yêu cầu làm tròn xuống"); trước đó thử đổi tên hay tách hàm.
+- **Phần cơ học thì sao?** Để formatter và linter (Spotless, Checkstyle) lo, review tập trung vào thiết kế.
+- **Bẫy:** "Hàm càng ngắn càng tốt." Chia quá vụn bắt người đọc nhảy qua nhiều hàm nông.

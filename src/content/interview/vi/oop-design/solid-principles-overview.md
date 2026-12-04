@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SOLID** là năm nguyên tắc giúp **code dễ thay đổi**: **S**ingle Responsibility, **O**pen/Closed, **L**iskov Substitution, **I**nterface Segregation, **D**ependency Inversion. Mục tiêu chung: **giảm coupling, tăng cohesion**.
+**SOLID** là năm nguyên tắc giúp **code dễ thay đổi**: Single Responsibility, Open/Closed, Liskov, Interface Segregation, Dependency Inversion.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,38 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Năm nguyên tắc: **một lý do để thay đổi**, mở rộng không sửa code cũ, **lớp con thay được lớp cha**, interface nhỏ theo client, **phụ thuộc abstraction**.
-2. Mục tiêu: **coupling thấp, cohesion cao**; với Spring, DIP, SRP, OCP đến khá tự nhiên qua **DI**.
-3. Là **heuristic, không phải luật**; chỉ áp khi có **áp lực thay đổi** thật.
+1. Mỗi chữ cái gắn một ví dụ thật.
+2. Spring DI cho DIP, SRP, OCP khá tự nhiên.
+3. Là heuristic, chỉ áp khi có áp lực thay đổi.
 
-## 1. Mỗi nguyên tắc vi phạm trông thế nào hằng ngày?
+## 1. Mỗi nguyên tắc vi phạm trông thế nào?
 
-| Nguyên tắc | Dấu hiệu vi phạm | Cách sửa thường gặp |
+Giống tủ đồ nghề chia ngăn: mỗi ngăn một loại, thêm dụng cụ mới không phải dọn lại cả tủ.
+
+| Nguyên tắc | Dấu hiệu vi phạm | Cách sửa |
 |---|---|---|
 | SRP | `OrderService` 2.000 dòng vừa tính giá, gửi mail, xuất PDF | tách `PricingService`, `OrderNotifier` |
-| OCP | thêm phương thức thanh toán là sửa `switch` ở 5 chỗ | Strategy + đăng ký bean |
-| LSP | lớp con ném `UnsupportedOperationException` | tách interface, đổi hierarchy |
-| ISP | implement interface 15 method, 10 cái để trống | chia interface theo vai trò |
-| DIP | service `new MySqlOrderDao()` trực tiếp | phụ thuộc `OrderRepository`, tiêm qua constructor |
+| OCP | thêm cách thanh toán là sửa `switch` ở 5 chỗ | Strategy |
+| LSP | lớp con ném `UnsupportedOperationException` | tách interface |
+| ISP | implement 15 method, 10 cái để trống | chia interface theo vai trò |
+| DIP | service tự `new MySqlOrderDao()` | phụ thuộc interface, tiêm qua constructor |
 
-## 2. Spring hỗ trợ SOLID thế nào?
+## 2. Spring hỗ trợ thế nào?
 
-Phần lớn đến tự nhiên:
 - **DIP**: constructor injection.
-- **SRP**: một bean một trách nhiệm.
-- **OCP**: tiêm `List<PaymentHandler>` để mở rộng.
+- **SRP**: mỗi bean một trách nhiệm.
+- **OCP**: tiêm `List<PaymentHandler>`, thêm handler là thêm bean.
 
-## 3. Lợi ích đo được là gì?
+## 3. Áp SOLID có lúc nào sai?
 
-- **Diff** của một tính năng nhỏ hơn.
-- **Ít merge conflict** vì mỗi người sửa file khác nhau.
-- **Unit test** không cần dựng cả context.
-
-## 4. Áp SOLID có lúc nào sai?
-
-SOLID là **heuristic, không phải luật**. Áp máy móc dẫn tới over-engineering:
+Có, khi áp máy móc:
 - interface cho mọi class chỉ có một implementation;
-- chia class quá vụn tới mức đọc một luồng phải mở 12 file.
+- chia class vụn tới mức đọc một luồng phải mở 12 file.
 
-Áp khi có **áp lực thay đổi thực tế** (rule of three), không áp trước.
+Chỉ áp khi thay đổi thật sự lặp lại (rule of three).
 
 ## Câu hỏi nối tiếp
 
-- **Interviewer hay đào sâu gì?** "Trách nhiệm trong SRP là gì?", "DIP khác DI ra sao?", "OCP có luôn tốt?".
-- **Trả lời sao cho thuyết phục?** Mỗi chữ cái một ví dụ thật từ dự án, kể cả lần áp sai.
-- **Bẫy:** "SRP nghĩa là class chỉ làm một việc / có một method." Nó nói về một nguồn lý do thay đổi.
+- **Lợi ích đo được?** Diff tính năng nhỏ hơn, ít merge conflict, unit test không cần dựng cả Spring.
+- **Interviewer hay đào gì?** "Trách nhiệm trong SRP là gì?", "DIP khác DI ra sao?".
+- **Bẫy:** "SRP là class chỉ có một method." Nó nói về một nguồn lý do thay đổi.

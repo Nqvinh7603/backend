@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Member **`static` thuộc về class** (một bản mỗi classloader), member **instance thuộc về từng object**. Method static **không có `this`**; `main` là static vì JVM gọi nó **trước khi có object nào**.
+Member **`static` thuộc về class** (một bản duy nhất), member **instance thuộc về từng object**. Method static **không có `this`**.
 
 ```mermaid
 flowchart TD
@@ -31,21 +31,19 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Static thuộc class**, **instance thuộc từng object**; method static **không có `this`** nên không gọi thẳng member instance.
-2. `main` là static vì JVM gọi nó **trước khi có object nào**.
-3. **Static mutable state** = biến toàn cục: **race condition, rò dữ liệu giữa user, khó test**; static chỉ cho hằng bất biến và hàm thuần.
+1. Static một bản, instance mỗi object một bản.
+2. Static mutable là biến toàn cục nguy hiểm.
+3. Static chỉ cho hằng số và hàm thuần.
 
-## 1. Khác nhau trong code thế nào?
+## 1. Khác nhau thế nào?
+
+Giống bảng tin của lớp (static, cả lớp thấy chung) và vở của từng học sinh (instance, mỗi người một cuốn).
 
 ```java
 class Counter {
-    static int total;            // chung cho mọi object
-    int mine;                    // riêng từng object
-    static void reset() {
-        total = 0;
-        mine = 0;                // lỗi compile: không có this
-        new Counter().mine = 0;  // phải qua một object
-    }
+    static int total;   // chung cho mọi object
+    int mine;           // riêng từng object
+    static void reset() { total = 0; mine = 0; }   // lỗi compile ở mine: không có this
 }
 ```
 
@@ -53,26 +51,19 @@ class Counter {
 
 | Vấn đề | Biểu hiện |
 |---|---|
-| Concurrency | Tomcat xử lý request trên nhiều thread; `static Map cache = new HashMap<>()` ghi đồng thời gây mất dữ liệu, vòng lặp vô hạn (HashMap Java 7) |
+| Nhiều thread | nhiều request ghi cùng `static Map` cùng lúc: mất dữ liệu |
 | Rò dữ liệu | lưu "user hiện tại" vào biến static: user A thấy dữ liệu user B |
-| Test | state sống qua các test; đổi thứ tự chạy là fail; không mock được |
-| Vòng đời | Spring không quản lý (không `@PreDestroy`, không theo profile); nhiều classloader (hot reload) tạo nhiều bản |
+| Test | state sống qua các test, đổi thứ tự chạy là fail |
+| Nhiều server | mỗi pod một bản, dữ liệu không khớp nhau |
 
 ## 3. Dùng gì thay?
 
-- **Bean singleton có state thread-safe**: `ConcurrentHashMap`, Caffeine.
-- **State theo request**: `@RequestScope`, hoặc truyền qua tham số method.
-- **Lưu ngoài**: Redis, DB.
-- **Static chỉ cho**: hằng số `static final` bất biến và hàm thuần không state (utility).
-
-## 4. Method static có override được không?
-
-Không, chỉ bị **hide** (che): gọi theo **kiểu khai báo**, không theo kiểu runtime.
+- **Bean có state thread-safe**: `ConcurrentHashMap`, Caffeine.
+- **State theo request**: truyền qua tham số, hoặc `@RequestScope`.
+- **Dữ liệu dùng chung giữa server**: Redis, DB.
 
 ## Câu hỏi nối tiếp
 
-- **`ThreadLocal` static thì sao?** Cũng là state ẩn; với thread pool phải `remove()`, nếu không rò sang request sau.
-- **Mỗi instance service một bản static có sao không?** Có: scale ngang thì mỗi pod một bản, state không nhất quán.
-- **Static field nằm ở đâu, sống bao lâu?** Trong HotSpot hiện nay nằm cùng object `Class` trên heap (metadata của class ở Metaspace). Nó sống tới khi **classloader** bị thu hồi, không phải "mãi mãi": redeploy trên app server mà còn tham chiếu giữ classloader cũ là leak.
-- **Static block chạy khi nào?** Một lần, lúc class được khởi tạo (lần đầu dùng), theo thứ tự khai báo. Đừng mở kết nối DB hay gọi mạng trong đó: lỗi thành `ExceptionInInitializerError` và class hỏng vĩnh viễn trong JVM đó.
-- **Bẫy:** "`static final List` là bất biến." `final` chỉ cố định tham chiếu, list vẫn thêm/xoá được; dùng `List.of`.
+- **Method static có override được không?** Không, chỉ bị che: gọi theo kiểu khai báo.
+- **`ThreadLocal` static thì sao?** Với thread pool phải `remove()`, nếu không rò sang request sau.
+- **Bẫy:** "`static final List` là bất biến." `final` chỉ khoá tham chiếu, list vẫn thêm xoá được; dùng `List.of`.

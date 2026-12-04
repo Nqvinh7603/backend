@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Layered architecture** splits the app by technical responsibility: **controller → service → repository**, and **each layer calls only the one right below**. At the controller boundary, data in and out is a **DTO**, not a JPA entity.
+**Layered architecture** splits an app into layers: **controller → service → repository**, each calling only the layer right below. At the controller, data in and out is a **DTO**, not a JPA entity.
 
 ```mermaid
 flowchart TD
@@ -33,34 +33,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Controller → service → repository**; layers are **closed**, no skipping (a controller never calls a repository directly).
-2. At the controller boundary use **separate DTOs for request and response**, never return JPA entities.
-3. **Turn off open-in-view**; prefer **package-by-feature** over package-by-layer.
+1. Controllers don't call repositories directly.
+2. APIs return DTOs, not entities.
+3. Prefer packages by feature.
 
-## 1. What does a DTO look like?
+## 1. Why not return the entity directly?
+
+Like showing a guest around the house and opening the safe too: they only needed the living room.
+- Sensitive fields leak (`passwordHash`).
+- Lazy relations fire hidden queries while converting to JSON, or throw `LazyInitializationException`.
+- Changing a DB table breaks the API.
 
 ```java
-public record OrderResponse(String id, String status, BigDecimal total, List<ItemDto> items) {
-    static OrderResponse from(Order o) { ... }   // explicit mapping, or MapStruct
+public record UserResponse(String id, String name) {
+    static UserResponse from(User u) { return new UserResponse(u.id(), u.name()); }
 }
 ```
 
-Set **`spring.jpa.open-in-view=false`** so lazy errors show up early instead of becoming N+1s in production.
+Set **`spring.jpa.open-in-view=false`** so lazy-loading mistakes show early instead of silently running extra queries.
 
-## 2. Package-by-layer or package-by-feature?
+## 2. Package by layer or by feature?
 
-| Criterion | Package-by-layer | Package-by-feature |
+| Criterion | By layer | By feature |
 |---|---|---|
-| Structure | `controller/`, `service/`, `repository/` | `order/`, `payment/`, each with all three layers |
-| One feature lives | spread across packages | in one place |
-| Visibility | everything must be `public` | package-private classes possible |
-| Extracting modules later | hard | a natural stepping stone |
+| Structure | `controller/`, `service/`, `repository/` | `order/`, `payment/`, each with all three |
+| One feature lives in | scattered everywhere | one place |
+| Hiding internals | everything must be `public` | package-private works |
+| Splitting modules later | hard | easy |
 
-You can combine them: **split by feature at the top, by layer inside**.
+You can combine them: by feature outside, by layer inside.
 
 ## Follow-up questions
 
-- **The downside of pure layering?** The business layer depends on persistence (JPA leaks into the domain); that's what motivates hexagonal/clean.
-- **What is the sinkhole anti-pattern?** Layers that only pass calls through without doing anything; acceptable in small doses.
-- **How does API versioning relate?** DTOs let the API be versioned independently of the DB schema.
-- **Trap:** "DTOs are pointless duplication." They're a public contract with their own lifecycle, separate from the storage model.
+- **Weakness of pure layering?** Business logic depends on the storage layer; that's why hexagonal exists.
+- **Are pass-through layers a problem?** A few are fine; many mean you should merge.
+- **Trap:** "DTOs are pointless duplication." A DTO is the API contract with its own lifecycle, separate from the DB table.

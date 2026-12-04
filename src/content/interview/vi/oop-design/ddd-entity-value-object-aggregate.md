@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Entity** có **danh tính** (bằng nhau khi cùng id), **value object** bằng nhau khi **mọi giá trị bằng nhau** và nên bất biến. **Aggregate** là cụm entity/value object **được một aggregate root bảo vệ**: mọi thay đổi đi qua root.
+**Entity** bằng nhau khi **cùng id**; **value object** bằng nhau khi **mọi giá trị bằng nhau**. **Aggregate** là cụm object có **một cửa vào** là root.
 
 ```mermaid
 flowchart TD
@@ -32,51 +32,40 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Entity** bằng nhau khi **cùng id**; **value object** bằng nhau khi mọi giá trị bằng nhau và nên **bất biến** (`Money`, `Address`).
-2. **Aggregate** là cụm có **root**, là ranh giới nhất quán; **mọi thay đổi đi qua root**.
-3. **Một transaction sửa một aggregate**; aggregate nhỏ, tham chiếu nhau **bằng id**, nhất quán cuối cùng giữa chúng.
+1. Entity so bằng id, value object so bằng giá trị.
+2. Mọi thay đổi đi qua aggregate root.
+3. Một transaction chỉ sửa một aggregate.
 
 ## 1. Ba khái niệm khác nhau thế nào?
 
-| Khái niệm | Bằng nhau khi | Đổi được | Ví dụ |
-|---|---|---|---|
-| Entity | cùng id | Có | `Order`, `Customer` |
-| Value object | cùng mọi giá trị | Không (bất biến) | `Money`, `Address` |
-| Aggregate | (là một cụm) | qua root | `Order` + các `OrderLine` |
+Giống người và tiền: hai người trùng tên vẫn là hai người (entity, có CMND); hai tờ 100 nghìn thì như nhau (value object).
 
-## 2. Code trông thế nào?
+| Khái niệm | Bằng nhau khi | Ví dụ |
+|---|---|---|
+| Entity | cùng id | `Order`, `Customer` |
+| Value object | cùng mọi giá trị, bất biến | `Money`, `Address` |
+| Aggregate | là một cụm, sửa qua root | `Order` + các `OrderLine` |
+
+## 2. Root giữ quy tắc thế nào?
 
 ```java
-public record Money(BigDecimal amount, Currency currency) {
-    public Money { if (amount.signum() < 0) throw new IllegalArgumentException("negative"); }
-    public Money plus(Money o) { requireSame(o); return new Money(amount.add(o.amount), currency); }
-}
-
-public class Order {                                // aggregate root
-    private final OrderId id;
-    private final List<OrderLine> lines = new ArrayList<>();
-    private OrderStatus status;
-    public void addLine(ProductId p, int qty, Money price) {
-        if (status != OrderStatus.DRAFT) throw new OrderNotEditableException(id);
-        if (lines.size() >= 100) throw new TooManyLinesException(id);
-        lines.add(new OrderLine(p, qty, price));    // invariant giữ trong root
-    }
+public void addLine(ProductId p, int qty, Money price) {     // trong Order (root)
+    if (status != OrderStatus.DRAFT) throw new OrderNotEditableException(id);
+    if (lines.size() >= 100) throw new TooManyLinesException(id);
+    lines.add(new OrderLine(p, qty, price));
 }
 ```
 
-`Money` tránh **primitive obsession** (lạm dụng kiểu nguyên thuỷ): validate tại một chỗ, không thể cộng VND với USD.
+Không ai sửa `lines` từ bên ngoài, nên quy tắc luôn đúng.
 
-## 3. Vẽ ranh giới aggregate theo quy tắc nào?
+## 3. Vẽ ranh giới aggregate thế nào?
 
-Theo Vaughn Vernon:
-1. **Bao quanh invariant thật sự** cần nhất quán ngay (tổng tiền đơn = tổng dòng), không phải mọi quan hệ trong ERD.
-2. **Aggregate nhỏ**: `Customer` không chứa mọi `Order`; aggregate to gây tranh chấp lock và load chậm.
-3. **Tham chiếu aggregate khác bằng id** (`CustomerId`), không bằng object.
-4. **Nhất quán cuối cùng giữa các aggregate**: đặt hàng xong phát domain event để trừ tồn kho ở `Inventory` trong transaction riêng.
+- **Bao quanh quy tắc phải đúng ngay** (tổng tiền = tổng các dòng), không theo khoá ngoại.
+- **Aggregate nhỏ**: `Customer` không chứa mọi `Order`, nếu không sẽ tranh lock và load chậm.
+- **Tham chiếu aggregate khác bằng id**; đặt hàng xong phát event để `Inventory` trừ tồn trong transaction riêng.
 
 ## Câu hỏi nối tiếp
 
-- **Ánh xạ JPA thế nào?** Value object qua `@Embeddable`/record; aggregate root có repository, entity con thì không.
+- **Ánh xạ JPA thế nào?** Value object dùng `@Embeddable`; chỉ aggregate root có repository.
 - **Hai người cùng sửa một aggregate?** Optimistic locking với `@Version` trên root.
-- **Kể kinh nghiệm thế nào?** Một lần aggregate quá to gây deadlock/lock contention và cách đã tách.
-- **Bẫy:** "Aggregate = bảng cha với các bảng con theo ERD." Ranh giới đến từ invariant nghiệp vụ, không từ khoá ngoại.
+- **Bẫy:** "Aggregate = bảng cha và các bảng con theo ERD." Ranh giới đến từ quy tắc nghiệp vụ, không từ khoá ngoại.

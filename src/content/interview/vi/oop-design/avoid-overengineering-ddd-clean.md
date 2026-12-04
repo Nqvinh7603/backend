@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không áp dụng đầy đủ** DDD hay clean architecture khi nghiệp vụ là **CRUD đơn giản**, sản phẩm còn tìm product-market fit, team nhỏ chưa quen hoặc code sống ngắn, vì chúng **có chi phí** (nhiều lớp, mapping, interface). Giữ đơn giản mà vẫn mở: **module hoá theo nghiệp vụ từ đầu**.
+**Đừng áp đủ DDD hay clean architecture** cho CRUD đơn giản hay sản phẩm còn thử nghiệm: chúng tốn nhiều lớp. **Chỉ module hoá theo nghiệp vụ từ đầu**.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,37 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **DDD chiến lược** (bounded context, ngôn ngữ chung) gần như luôn đáng; **chiến thuật** chỉ ở **core domain**.
-2. **Làm ngay thứ rẻ mà khó sửa sau** (ranh giới module, chiều phụ thuộc); **trì hoãn thứ dễ thêm sau**.
-3. **Modular monolith trước**, microservice sau; linh hoạt ở mọi chiều là đắt.
+1. DDD chiến thuật chỉ dùng ở core domain.
+2. Làm ngay thứ rẻ mà khó sửa sau.
+3. Modular monolith trước, microservice sau.
 
-## 1. DDD chiến lược khác chiến thuật thế nào?
+## 1. Over-engineering trông thế nào?
 
-| Tiêu chí | Chiến lược | Chiến thuật |
+Giống xây móng nhà 20 tầng cho một ki-ốt bán nước: tốn mà không dùng tới.
+- `OrderService` + `OrderServiceImpl` + `OrderPort` + 3 mapper **cho một form CRUD**.
+- Thêm interface "lỡ sau này đổi DB" mà không bao giờ đổi.
+- Microservice cho team 4 người.
+
+## 2. DDD nào đáng làm?
+
+| Phần | Gồm | Khi nào |
 |---|---|---|
-| Gồm | bounded context, ubiquitous language (ngôn ngữ chung), context map | aggregate, domain event, repository, value object |
-| Chi phí | thấp: nói chuyện với domain expert, vẽ ranh giới | cao: nhiều lớp, mapping |
-| Áp dụng | gần như luôn có ích | chỉ ở **core domain** có quy tắc phức tạp |
+| Chiến lược | ranh giới nghiệp vụ, ngôn ngữ chung với nghiệp vụ | gần như luôn đáng, chi phí thấp |
+| Chiến thuật | aggregate, domain event, value object | chỉ ở **core domain** quy tắc phức tạp |
 
-Supporting/generic subdomain (quản lý user, gửi mail): dùng CRUD hoặc mua sẵn.
-
-## 2. Dấu hiệu over-engineering?
-
-- `OrderService` + `OrderServiceImpl` + `OrderUseCase` + `OrderPort` + 3 mapper **cho một form CRUD**.
-- Abstraction cho thứ chưa bao giờ đổi ("lỡ sau này đổi DB").
-- Microservices cho team 4 người.
+Phần phụ như quản lý user, gửi mail: CRUD hoặc dùng sẵn.
 
 ## 3. Đơn giản mà không tự đóng cửa thế nào?
 
-| Làm ngay (rẻ, khó sửa sau) | Trì hoãn (đắt, dễ thêm sau) |
+| Làm ngay (rẻ, khó sửa sau) | Để sau (đắt, dễ thêm sau) |
 |---|---|
-| Package-by-feature, module rõ ràng | Tách microservice |
-| Không chia sẻ bảng giữa module | Event sourcing, CQRS đầy đủ |
-| ID không lộ thứ tự (UUID/ULID) nếu cần | Cache phân tán, sharding |
-| Port cho hệ ngoài (payment, mail) | Interface cho service nội bộ |
-| API versioning, DTO tách entity | Message broker cho mọi thứ |
-
-## 4. Quyết định nào cần cân nhắc kỹ?
-
-- **Cửa một chiều** (khó đảo ngược): schema dữ liệu, hợp đồng API công khai, ranh giới dữ liệu. Nghĩ kỹ.
-- **Cửa hai chiều**: làm nhanh rồi sửa.
-- **Modular monolith** là mặc định tốt: tách service sau khi ranh giới đã được kiểm chứng.
+| Chia package theo nghiệp vụ | Tách microservice |
+| Không dùng chung bảng giữa module | Event sourcing, CQRS |
+| Port cho hệ ngoài (thanh toán, mail) | Interface cho mọi service nội bộ |
+| DTO tách khỏi entity | Cache phân tán, sharding |
 
 ## Câu hỏi nối tiếp
 
-- **YAGNI có nghĩa là bỏ qua chất lượng?** Không: test và ranh giới module vẫn cần.
-- **Trả lời sao cho có độ chín?** "Tôi không dùng X ở đây vì Y", kèm ví dụ đã đơn giản hoá một hệ thống thiết kế quá tay và số liệu cải thiện (lead time, số file chạm mỗi PR).
-- **Bẫy:** "Kiến trúc tốt là linh hoạt cho mọi thay đổi." Linh hoạt ở mọi chiều là đắt; chọn chiều thay đổi có khả năng xảy ra.
+- **YAGNI là bỏ qua chất lượng?** Không: test và ranh giới module vẫn cần.
+- **Quyết định nào phải nghĩ kỹ?** Thứ khó đảo ngược: schema dữ liệu, API công khai.
+- **Bẫy:** "Kiến trúc tốt là linh hoạt cho mọi thay đổi." Linh hoạt mọi chiều rất đắt; chỉ chuẩn bị cho thay đổi có khả năng xảy ra.

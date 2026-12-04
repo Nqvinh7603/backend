@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**It depends on domain complexity, and you must name the criteria.** **Splitting** the domain object from the JPA entity keeps the domain clean but costs **mapping**; for **most CRUD services**, **sharing the JPA entity with discipline** is more pragmatic.
+**It depends on business complexity.** Separating domain objects from JPA entities keeps the domain clean but **costs mapping**; for **most CRUD services**, **a shared, disciplined JPA entity** is more practical.
 
 ```mermaid
 flowchart TD
@@ -33,43 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Split: no mandatory no-arg constructor, no setters, no lazy proxies, **tests without JPA**; but you write the **mapping**.
-2. Splitting loses natural **dirty checking and lazy loading**, and you handle collection updates yourself.
-3. If shared, **encapsulate carefully**; **Spring Data JDBC** is the middle ground.
+1. Splitting keeps the domain clean but needs mapping.
+2. Splitting loses dirty checking and lazy loading.
+3. When shared, encapsulate carefully.
 
-## 1. What does sharing the JPA entity cost?
+## 1. What is the trade-off?
 
-- JPA requires a **no-arg constructor** (can be `protected`), **non-`final`** fields, and careful `equals/hashCode` with proxies and late-generated ids.
-- Business logic gets **pulled along by persistence details**: `@OneToMany` decides how the aggregate loads.
-- **Lazy loading** turns a getter call into a hidden query.
+Like wearing your company uniform on a day out: convenient, but you carry the company's rules with you.
 
-## 2. What does separating cost?
+| | Shared entity | Split |
+|---|---|---|
+| Domain | tied to JPA: no-arg constructor, non-`final` fields, hidden lazy loads | plain Java, tests without JPA |
+| Cost | low | a two-way mapper per aggregate |
+| What you lose | cleanliness | dirty checking (auto-save on change), lazy loading |
 
-- **Two-way mappers** for every aggregate; easy to forget mapping a new field.
-- **Updates**: load the entity, map the changed domain object onto it (don't create a new entity, or JPA treats it as insert/merge), and handle added/removed collection items yourself.
-- **Losing natural optimistic locking** unless you carry `version` through the domain.
+## 2. What criteria decide?
 
-## 3. Which criteria decide?
+- **CRUD, simple rules**: a shared JPA entity.
+- **Complex domain, many rules, a large team**: split, perhaps starting with the most complex aggregate.
+- **No JPA** (jOOQ, JDBC): a plain domain is natural.
 
-| Situation | Suggestion |
-|---|---|
-| CRUD, simple rules | share the JPA entity |
-| Complex domain, many invariants, large team | separate, or separate gradually for the most complex aggregates |
-| Non-JPA persistence (jOOQ, JDBC) | a plain domain comes naturally, with hand-written records/repositories |
+## 3. How do you keep a shared entity clean?
 
-## 4. Is there a middle ground?
+- No public setters; business methods like `order.addItem(...)` keep the rules.
+- The no-arg constructor is `protected` for JPA; value objects use `@Embeddable`.
+- Never return entities from the API; use DTOs.
 
-Keep the JPA entity but **encapsulate it well**:
-- no public setters;
-- business methods (`order.addItem(...)`) that guard invariants;
-- a `protected` constructor for JPA;
-- value objects via `@Embeddable`;
-- never expose entities outside the application layer.
-
-**Spring Data JDBC** is another middle option: aggregate-oriented, no lazy loading, simpler mapping than JPA.
+**Spring Data JDBC** is a middle path: aggregate-oriented, no lazy loading.
 
 ## Follow-up questions
 
-- **Which bugs have you seen from sharing?** `LazyInitializationException`, or dirty checking writing unintended changes after modifying an entity for display.
-- **Does clean architecture require separation?** The dependency rule only demands the domain not depend on frameworks; annotations are an acceptable trade-off for many teams.
+- **Common bugs when sharing?** `LazyInitializationException`, or editing an entity for display and having it saved to the DB.
+- **How do updates work when split?** Load the entity, map the changes into it; don't create a new entity.
 - **Trap:** "Clean architecture requires separating JPA entities." It's a choice, not a law.

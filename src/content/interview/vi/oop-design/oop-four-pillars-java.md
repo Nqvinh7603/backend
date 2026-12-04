@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa hình**. Java **chỉ cho `extends` một class** (tránh diamond problem về state) nhưng **một class implement được nhiều interface**.
+Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa hình**. Java **chỉ cho `extends` một class** nhưng **implement được nhiều interface**.
 
 | Tính chất | Làm gì | Từ khoá Java |
 |---|---|---|
@@ -31,56 +31,40 @@ Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa
 
 **3 ý phải nói:**
 
-1. **Đóng gói** = lộ hành vi, **không phải getter/setter cho mọi field**.
-2. Java: **một class cha, nhiều interface**; không đa kế thừa class để tránh **diamond problem** về state.
-3. **Đa hình qua interface** là thứ dùng nhiều nhất trong Spring.
+1. Đóng gói là lộ hành vi, không phải getter/setter.
+2. Một class cha, nhiều interface.
+3. Đa hình qua interface dùng nhiều nhất trong Spring.
 
-## 1. Mỗi tính chất trong backend trông thế nào?
+## 1. Đóng gói đúng nghĩa là gì?
 
-| Tính chất | Ví dụ backend |
-|---|---|
-| Đóng gói | `Account` có `balance` `private`, chỉ đổi qua `withdraw(amount)` có kiểm tra số dư |
-| Trừu tượng | interface `PaymentGateway`; service không biết VNPay hay Stripe |
-| Kế thừa | `AbstractAuditableEntity` chứa `createdAt`, `updatedAt` |
-| Đa hình | `List<Notifier>` gồm Email, SMS; gọi `notify()` cho từng cái |
-
-## 2. Đóng gói đúng nghĩa là gì?
+Giống máy ATM: bạn bấm "rút tiền", máy tự kiểm tra số dư; bạn không được mở két ra tự lấy.
 
 ```java
 class Account {
-    private BigDecimal balance = BigDecimal.ZERO;   // đóng gói
+    private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
         if (balance.compareTo(amount) < 0) throw new InsufficientFundsException();
-        balance = balance.subtract(amount);         // invariant luôn đúng
+        balance = balance.subtract(amount);   // quy tắc luôn được giữ
     }
 }
 ```
 
-**Không phải** "field private + getter/setter cho mọi field". Setter công khai cho mọi thứ phá invariant y như field `public`; đóng gói tốt là **lộ hành vi nghiệp vụ**.
+`setBalance()` public cho mọi người thì chẳng khác field `public`.
+
+## 2. Mỗi tính chất trong backend trông thế nào?
+
+- **Trừu tượng**: interface `PaymentGateway`, service không biết VNPay hay Stripe.
+- **Kế thừa**: `AbstractAuditableEntity` chứa `createdAt`, `updatedAt` dùng chung.
+- **Đa hình**: `List<Notifier>` gồm Email, SMS; gọi `notify()` thì mỗi cái tự chạy bản của mình.
 
 ## 3. Java có đa kế thừa không?
 
-- **Class**: không, chỉ `extends` một.
-- **Interface**: implement nhiều; từ Java 8 có `default` method nên kế thừa được nhiều **hành vi**, nhưng **không có state**.
-- **Trùng default method**: class phải override và chọn `A.super.m()`.
-
-## 4. Đa hình có mấy loại?
-
-| Tiêu chí | Lúc biên dịch | Lúc chạy |
-|---|---|---|
-| Cơ chế | **overloading** (nạp chồng): cùng tên, khác tham số | **overriding** (ghi đè) qua kế thừa/interface |
-| Ai quyết định | compiler, theo kiểu khai báo | JVM, theo object thực tế |
-| Ví dụ | `fee(weight)` và `fee(weight, distance)` | `Notifier n = new SmsNotifier(); n.notify()` gọi bản SMS |
-
-Khi nói "đa hình" trong phỏng vấn, người ta thường muốn nghe loại lúc chạy.
-
-## 5. `super` dùng để làm gì?
-
-- **`super(...)`**: gọi constructor cha. Trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`.
-- **`super.method()`**: gọi bản của cha, kể cả khi lớp con đã override.
+- **Class**: không, chỉ `extends` một, để tránh hai lớp cha cùng có state trùng tên (diamond problem).
+- **Interface**: implement nhiều; `default` method cho kế thừa hành vi nhưng không có state.
+- Trùng default method: class phải override và chọn `A.super.m()`.
 
 ## Câu hỏi nối tiếp
 
-- **Đóng gói khác trừu tượng thế nào?** Đóng gói là cơ chế giấu; trừu tượng là thiết kế chọn cái gì để lộ.
-- **Trả lời sao cho ghi điểm?** Ví dụ thật từ dự án thay vì `Animal`/`Dog`; nhắc "favor composition over inheritance".
+- **Đa hình có mấy loại?** Overloading (compiler chọn) và overriding (JVM chọn lúc chạy); phỏng vấn thường hỏi loại sau.
+- **Trả lời sao cho ghi điểm?** Ví dụ thật từ dự án thay vì `Animal`/`Dog`.
 - **Bẫy:** "Getter/setter cho mọi field là đóng gói." Đó chỉ là field public đi đường vòng.

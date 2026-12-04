@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Turn architecture rules into tests that run in CI** (ArchUnit, Spring Modulith `verify()`) instead of relying on memory and code review. **Conway's law**: a system mirrors how the organization communicates, so **module boundaries should match team boundaries**.
+**Turn architecture rules into tests that run in CI** (ArchUnit, Spring Modulith) instead of relying on memory. **Conway's law**: a system mirrors how its teams talk, so **module boundaries should match team boundaries**.
 
 ```mermaid
 flowchart TD
@@ -32,46 +32,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Rules must be **automated in CI**; strongest is the **build/compiler** (domain module has no JPA), then visibility, ArchUnit, lint, **ADRs**.
-2. A legacy codebase full of violations: **freeze the existing ones**, block new ones.
-3. **Conway's law**: module boundaries **match team boundaries**, with clear ownership.
+1. Rules must be automated in CI.
+2. Legacy code full of violations: freeze old ones, block new ones.
+3. Modules match the team that owns them.
 
-## 1. What does an architecture test look like?
+## 1. Why automate it?
+
+Like a "no parking" sign: without a camera people still park there. Code review misses things; a CI test does not.
 
 ```java
-@AnalyzeClasses(packages = "com.shop")
-class ArchitectureTest {
-    @ArchTest static final ArchRule domainIsPure = noClasses()
-        .that().resideInAPackage("..domain..")
-        .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "jakarta.persistence..");
-
-    @ArchTest static final ArchRule noCycles =
-        slices().matching("com.shop.(*)..").should().beFreeOfCycles();
-}
+@ArchTest static final ArchRule domainIsPure = noClasses()
+    .that().resideInAPackage("..domain..")
+    .should().dependOnClassesThat()
+    .resideInAnyPackage("org.springframework..", "jakarta.persistence..");
+// domain imports JPA → red build
 ```
 
 ## 2. What layers of protection exist, strongest first?
 
-1. **Compiler/build**: a Gradle `domain` module that declares no Spring/JPA; a violation doesn't compile.
-2. **Visibility**: package-private + Java module `exports` hide implementations.
-3. **Architecture tests** (ArchUnit, Spring Modulith) in CI.
-4. **Lint/Sonar**, project templates, code review checklists.
-5. **Documentation**: ADRs (Architecture Decision Records: context, decision, consequences) so newcomers understand **why**, not just **what**.
+1. **Build**: the `domain` module does not declare JPA, so a wrong import does not compile.
+2. **Visibility**: package-private hides the internals.
+3. **Architecture tests** in CI.
+4. **ADRs** (records of architecture decisions and why) so newcomers understand the reason.
 
-## 3. What if an old codebase already violates everything?
+## 3. What if old code already has 200 violations?
 
-- **`FreezingArchRule`**: freeze existing violations, **block only new ones**, then reduce them over time.
-- Introduce rules without blocking the team: **warn first, block later**.
-
-## 4. How does Conway's law play out?
-
-- **Three teams editing one module**: blurry boundaries, merge conflicts, slow coordination.
-- **Two teams meeting for every API change**: the boundary is in the wrong place.
-- **Inverse Conway maneuver**: organize teams around the desired architecture (teams per bounded context) so the system grows in that direction.
-- **Don't split into more microservices than your teams can own**.
+- Use **`FreezingArchRule`**: record the 200 existing ones, **block only new violations**, then reduce them.
+- Don't wait to fix them all before enabling the rule: it will never get enabled.
 
 ## Follow-up questions
 
-- **What is a fitness function?** An automated check of non-functional properties too, such as latency or bundle size (from Building Evolutionary Architectures).
-- **What goes into an ADR?** Context, options, decision, consequences; short, kept in the repo.
-- **Trap:** "Architecture documentation is enough." A document can't stop anyone from merging a wrong import.
+- **How does Conway's law apply in practice?** If two teams must meet for every API change, the boundary is wrong; organise teams around the modules you want.
+- **What is a fitness function?** An automated test for qualities such as latency or bundle size.
+- **Trap:** "Architecture docs are enough." A document never stopped anyone merging a bad import.

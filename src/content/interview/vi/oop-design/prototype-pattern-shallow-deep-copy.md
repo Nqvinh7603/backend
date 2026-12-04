@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Prototype** tạo object mới bằng cách **sao chép một object mẫu** thay vì dựng lại từ đầu, đáng dùng khi dựng **tốn kém** mà các bản chỉ khác vài field. Phải nói rõ **shallow copy** hay **deep copy**.
+**Prototype** tạo object mới bằng cách **sao chép một object mẫu**, khi dựng từ đầu **tốn kém**. Phải rõ là **shallow copy** (dùng chung object con) hay **deep copy** (chép cả object con).
 
 ```mermaid
 flowchart TD
@@ -33,58 +33,46 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Prototype: tạo object mới bằng **sao chép bản mẫu**, khi dựng từ đầu **tốn kém** (đọc cấu hình, parse template).
-2. **Shallow copy dùng chung object con**, sửa bản này lộ sang bản kia; **deep copy** sao chép cả object con.
-3. Dùng **copy constructor / copy factory**, tránh `clone()`; ưu tiên **object bất biến**.
+1. Sao chép bản mẫu thay vì dựng lại.
+2. Shallow copy dùng chung object con.
+3. Dùng copy constructor, tránh `clone()`.
 
-## 1. Bài toán Prototype giải quyết?
+## 1. Prototype giải quyết gì?
+
+Giống in thiệp cưới: thiết kế mẫu một lần, rồi in ra nhiều bản chỉ đổi tên khách.
 
 ```java
-ReportTemplate base = ReportTemplate.load("monthly");   // đọc file, parse: chậm
-ReportTemplate forHanoi = base.copy().withTitle("Hà Nội");   // sao chép từ bộ nhớ: nhanh
-ReportTemplate forHcm   = base.copy().withTitle("TP.HCM");
+ReportTemplate base = ReportTemplate.load("monthly");        // đọc file, parse: chậm
+ReportTemplate forHanoi = base.copy().withTitle("Hà Nội");   // chép trong bộ nhớ: nhanh
 ```
-
-- Phần nặng chạy **một lần** cho bản mẫu.
-- Mỗi bản sao chỉ đổi phần khác biệt.
 
 ## 2. Shallow copy khác deep copy thế nào?
 
-| Tiêu chí | Shallow copy | Deep copy |
+| | Shallow copy | Deep copy |
 |---|---|---|
-| Field nguyên thuỷ, `String` | sao chép | sao chép |
-| Object con (`List`, `Address`) | **dùng chung** tham chiếu | tạo bản mới |
-| Sửa bản sao ảnh hưởng bản gốc | có, qua object con | không |
-| Chi phí | rẻ | đắt hơn, tuỳ độ sâu |
+| Object con (`List`, `Address`) | dùng chung tham chiếu | tạo bản mới |
+| Sửa bản sao ảnh hưởng bản gốc | có | không |
+| Chi phí | rẻ | đắt hơn |
 
 ```java
 Order copy = original.shallowCopy();
-copy.items().add(item);      // original.items() cũng có item: bug khó thấy
+copy.items().add(item);   // original.items() cũng có item: bug khó thấy
 ```
 
-## 3. Viết Prototype trong Java thế nào?
+## 3. Viết thế nào cho đúng?
 
 ```java
-public Order(Order other) {                         // copy constructor
-    this.id = other.id;
-    this.items = new ArrayList<>(other.items);      // copy phần mutable
-    this.shipping = other.shipping;                 // Address bất biến: dùng chung được
+public Order(Order other) {                       // copy constructor
+    this.items = new ArrayList<>(other.items);    // chép phần đổi được
+    this.shipping = other.shipping;               // Address bất biến: dùng chung được
 }
 ```
 
-- **Copy constructor/factory**: tường minh, chạy qua constructor nên invariant vẫn được kiểm.
-- **`Cloneable` + `clone()`**: mặc định là shallow copy, bỏ qua constructor, ném checked exception; Effective Java khuyên tránh.
-- **Object bất biến** (record, `List.copyOf`) dùng chung thoải mái, không cần copy.
-
-## 4. Khi nào không cần Prototype?
-
-- Object **rẻ** để tạo: cứ `new`, GC thế hệ trẻ xử lý rất nhanh.
-- Object **bất biến**: dùng chung luôn bản gốc.
-- Chỉ cần "một bản mới mỗi lần lấy" trong Spring: **prototype scope** là đủ.
+- `clone()` mặc định copy nông và bỏ qua constructor: nên tránh.
+- Object bất biến (record, `List.copyOf`) dùng chung thoải mái, khỏi cần copy.
 
 ## Câu hỏi nối tiếp
 
-- **`@Scope("prototype")` của Spring có phải Prototype pattern?** Không hẳn: Spring tạo bean mới bằng cách chạy lại định nghĩa bean, không sao chép một object mẫu. Chỉ giống ở chỗ mỗi lần lấy là một object mới.
-- **Deep copy nhanh bằng serialize rồi deserialize?** Chạy được nhưng chậm, đòi `Serializable` và có rủi ro bảo mật; chỉ dùng cho tool/test.
-- **Ví dụ trong JDK?** `new ArrayList<>(other)`, `ArrayList.clone()` (shallow), `Arrays.copyOf`.
-- **Bẫy:** "`clone()` tạo bản sao độc lập." Mặc định nó là shallow copy: các collection bên trong vẫn dùng chung.
+- **`@Scope("prototype")` của Spring có phải Prototype pattern?** Không hẳn: Spring tạo bean mới từ định nghĩa, không chép object mẫu.
+- **Khi nào không cần?** Object rẻ thì cứ `new`; object bất biến thì dùng chung.
+- **Bẫy:** "`clone()` tạo bản sao độc lập." Mặc định nó copy nông: collection bên trong vẫn dùng chung.

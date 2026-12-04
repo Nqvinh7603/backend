@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **static factory method** (`Money.of(...)`, `List.of(...)`) replaces a constructor when you want a **meaningful name**, to **return an existing object** or a **hidden subtype**. Use a **Builder** when there are **many parameters, especially optional ones**.
+A **static factory** (`Money.of(...)`, `List.of(...)`) replaces a constructor when you need **a meaningful name** or **to return an existing object**. A **Builder** is for **many optional parameters**.
 
 ```mermaid
 flowchart TD
@@ -33,51 +33,41 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Static factory**: **meaningful name**, return a **cached** object, return a **hidden subtype**.
-2. **Builder**: **immutable** objects, validation in `build()`; avoids **telescoping constructors** and JavaBeans setters (half-built objects).
-3. **Don't pool lightweight objects** yourself; pool only expensive resources.
+1. Static factories have names and can cache.
+2. Builders give immutable, validated objects.
+3. Don't pool lightweight objects yourself.
 
-## 1. Why are static factories better than constructors?
+## 1. Where does a static factory beat a constructor?
 
-- **Names**: `Duration.ofSeconds` vs `ofMillis`; two constructors taking a `long` couldn't be told apart.
-- **No new object required**: `Boolean.valueOf`, `Integer.valueOf` cache -128..127.
-- **Subtypes**: `EnumSet.of` returns a `RegularEnumSet` or `JumboEnumSet` depending on size.
-- **Validation/normalization** before creating.
-
-Downsides: classes with only `private` constructors can't be subclassed (usually a good thing); they're harder to spot in Javadoc, so use the conventions `of`, `from`, `valueOf`, `create`, `newInstance`.
+- **It has a name**: `Duration.ofSeconds` and `ofMillis`; two constructors taking `long` can't be told apart.
+- **It needn't create a new object**: `Integer.valueOf` returns cached objects in -128..127.
+- **It can return a hidden subtype**: `EnumSet.of` picks an implementation by size.
+- **It can validate before creating**.
 
 ## 2. What does a Builder look like?
+
+Like ordering pizza in an app: tick each option (cheese, sausage, thin crust); only when you press "order" does the app check and create it.
 
 ```java
 HttpRequest req = HttpRequest.newBuilder(uri)
         .timeout(Duration.ofSeconds(3))
         .header("Idempotency-Key", key)
         .POST(body)
-        .build();               // validate invariants here; the object is immutable
+        .build();   // validated here, immutable object
 ```
 
-## 3. How does it compare with the alternatives?
-
-| Approach | Readability | Immutable | Safety |
+| Approach | Readable | Immutable | Safe |
 |---|---|---|---|
-| Telescoping constructor | poor (`new X(a, null, 0, true)`) | Yes | easy to swap same-typed arguments |
-| JavaBeans setters | good | No | half-built objects between setters |
-| Builder | good | Yes | validation centralized in `build()` |
+| Overloaded constructors | poor: `new X(a, null, 0, true)` | yes | easy to swap arguments |
+| Empty constructor + setters | good | no | half-built object between setters |
+| Builder | good | yes | validation in one place |
 
-- **Lombok `@Builder`**: convenient, but drops default values without `@Builder.Default` and doesn't validate.
-- **≤ 3 required parameters**: a `record` + compact constructor is enough.
+## 3. Should you pool objects to avoid creating them?
 
-## 4. Should you write an object pool to avoid allocation?
-
-Usually **not**.
-- **Reusing immutable objects** is fine: compile a `Pattern` once as `static final`, avoid autoboxing in hot loops.
-- **Lightweight objects**: modern young-generation GCs allocate and reclaim them very cheaply; pools add complexity, leaks and contention.
-- **Pools only pay off** for truly expensive resources: DB connections (HikariCP), threads.
+Usually **not**: modern GCs allocate lightweight objects very cheaply; pools add complexity and leak easily. Pool only truly expensive resources (DB connections, threads). Reusing immutable objects is good: compile a `Pattern` once as `static final`.
 
 ## Follow-up questions
 
-- **Does using a Builder make the object immutable?** Not automatically: the builder is just an assembly step and is itself mutable. The object is immutable when its class has `final` fields, no setters, and defensive copies of collections. Builders pair with immutable classes because such classes have no setters to fill in step by step.
-- **Is a Builder thread-safe?** The builder itself needn't be (it's used locally within one method); the object it builds should be immutable.
-- **Enforcing the order of required parameters?** A step builder checks it at compile time when there are many required parameters.
-- **References?** Effective Java Items 1, 2, 6.
-- **Trap:** "A static factory method is the Factory Method pattern." Factory Method relies on inheritance/overriding; a static factory is just a static method creating objects.
+- **Lombok `@Builder` pitfalls?** It ignores field defaults without `@Builder.Default`, and doesn't validate.
+- **What about few parameters?** A `record` with a compact constructor is enough.
+- **Trap:** "A static factory method is the Factory Method pattern." Factory Method relies on inheritance; a static factory is just a static method that creates objects.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Template Method**: lớp cha giữ **khung thuật toán cố định** trong method **`final`**, lớp con **override một số bước** (kế thừa, chọn lúc compile). **Strategy**: **thay cả thuật toán** bằng object khác qua interface (composition, đổi lúc runtime).
+**Template Method**: lớp cha giữ **khung thuật toán cố định** trong method **`final`**, lớp con **điền từng bước**. **Strategy**: **thay cả thuật toán** bằng object khác lúc chạy.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,44 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Template Method: khung **`final`** để lớp con không đổi được thứ tự; lớp con **chỉ điền bước**.
-2. **Hook** là bước tuỳ chọn có mặc định (thường rỗng); bước **abstract** là bắt buộc.
-3. Strategy **thay cả thuật toán lúc runtime**; Spring template (`JdbcTemplate`…) = **khung cố định + callback như strategy**.
+1. Khung `final` giữ thứ tự cố định.
+2. Hook là bước tuỳ chọn có mặc định.
+3. Strategy thay cả thuật toán lúc chạy.
 
 ## 1. Template Method trông thế nào?
 
+Giống công thức nấu phở: các bước ninh xương, trụng bánh, chan nước là cố định; mỗi quán chỉ đổi gia vị ở từng bước.
+
 ```java
 public abstract class ImportJob {
-    public final void run(Path file) {            // template: final
-        var rows = parse(file);                   // bước abstract
-        validate(rows);
-        beforeSave(rows);                         // hook
+    public final void run(Path file) {   // khung: final
+        var rows = parse(file);          // bước abstract: bắt buộc
+        beforeSave(rows);                // hook: tuỳ chọn
         save(rows);
     }
     protected abstract List<Row> parse(Path file);
-    protected void validate(List<Row> rows) { /* mặc định chung */ }
-    protected void beforeSave(List<Row> rows) {}  // hook rỗng
+    protected void beforeSave(List<Row> rows) {}   // hook rỗng
     protected abstract void save(List<Row> rows);
 }
 ```
 
-## 2. Vì sao template method phải `final`?
+`run()` là `final` để lớp con không bỏ được bước hay đổi thứ tự.
 
-- Lớp con override được `run()` thì có thể **bỏ qua `validate`** hoặc **đổi thứ tự**: phá đúng bất biến mà pattern muốn giữ.
-- Các bước nên **`protected`** để không bị gọi lẻ từ bên ngoài.
-
-## 3. Template Method khác Strategy ở đâu?
+## 2. Khác Strategy ở đâu?
 
 | Tiêu chí | Template Method | Strategy |
 |---|---|---|
 | Cơ chế | kế thừa | composition |
-| Đổi khi | compile | runtime, theo cấu hình |
+| Đổi khi | compile | runtime |
 | Phạm vi đổi | từng bước | cả thuật toán |
-| Test | phải dựng lớp con | mock/fake từng strategy |
+| Test | phải dựng lớp con | mock từng strategy |
 
-## 4. Spring kết hợp hai cái thế nào?
+## 3. Spring kết hợp hai cái thế nào?
 
-`JdbcTemplate`, `RestTemplate` là Template Method dạng **callback**: khung (mở connection, xử lý lỗi, đóng) cố định, bạn **truyền `RowMapper` vào như một strategy**. Cách kết hợp tốt cả hai.
+`JdbcTemplate` là khung cố định (mở connection, xử lý lỗi, đóng), còn bạn **truyền `RowMapper` vào như một strategy**.
 
 ## Câu hỏi nối tiếp
 
 - **Khi nào bỏ Template Method?** Các bước biến thiên độc lập (nguồn × định dạng) làm số lớp nhân lên; chuyển sang composition.
-- **Ví dụ trong JDK?** `AbstractList` (bước `get` + `iterator()` dựng sẵn), `HttpServlet.service` gọi `doGet`/`doPost`.
-- **Gọi hook từ constructor được không?** Không; constructor cha không được gọi method abstract/hook.
-- **Bẫy:** "`@Transactional` trên một bước của template sẽ có hiệu lực." Gọi nội bộ qua `this` không đi qua proxy nên annotation bị bỏ qua.
+- **Ví dụ trong JDK?** `HttpServlet.service` gọi `doGet`, `doPost`.
+- **Bẫy:** "`@Transactional` trên một bước của template sẽ có hiệu lực." Gọi nội bộ qua `this` không qua proxy nên bị bỏ qua.

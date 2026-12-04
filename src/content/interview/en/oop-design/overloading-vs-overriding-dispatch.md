@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Overloading** (same name, different parameters) is chosen by the compiler **at compile time by declared type**; **overriding** (a subclass redefines the method, same signature) is chosen by the JVM **at runtime by the object's actual type**.
+**Overloading** (same name, different parameters) is picked by the compiler **at compile time from declared types**. **Overriding** (a subclass rewriting a method) is picked by the JVM **at runtime from the object's real type**.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Overload: compile time**, by the arguments' declared types (static binding).
-2. **Override: runtime**, by the object's type (dynamic dispatch); **`static`, `private`, `final` methods can't be overridden**.
-3. When several overloads match, the order is **widening → boxing → varargs**.
+1. Overloads are chosen at compile time.
+2. Overrides are chosen at runtime from the real object.
+3. `static`, `private`, `final` methods can't be overridden.
 
-## 1. What happens with `Animal a = new Dog();`?
+## 1. How do they differ?
 
-- **Compile time**: `a` can only call methods declared in `Animal`; **the reference type decides whether a call is allowed**.
-- **Runtime**: if `Dog` overrides it, `Dog`'s version runs; **the object type decides which version runs**.
-- **Downcasting** `(Dog) a` is safe after a check; Java 16+ uses `if (a instanceof Dog d)`. The wrong type throws `ClassCastException`.
+Like calling "Doctor!" in a hospital: the word "doctor" (declared type) decides who may answer; the actual person who comes (real object) decides which speciality treats you.
 
-## 2. What are the overriding rules?
+```java
+void f(Object o) {}   void f(String s) {}
+Object x = "hi";
+f(x);                 // calls f(Object): overload by declared type
+Animal a = new Dog();
+a.speak();            // runs Dog.speak(): override by real object
+```
 
-- **Same name and parameters**; the return type is the same or a subtype (covariant).
-- **Don't narrow access**; don't throw broader checked exceptions.
-- **`static`** methods are only hidden, **`private`** ones aren't visible so it's a new method, **`final`** forbids it.
-- Always write **`@Override`** so the compiler catches signature typos.
+## 2. What are the override rules?
 
-## 3. Which overload wins when several match?
+- **Same name, same parameters**; the return type is the same or a subtype.
+- **No narrower access**, no broader checked exceptions.
+- `static` is only hidden, `private` becomes a new method, `final` is forbidden.
+- Always write **`@Override`** so the compiler catches typos.
 
-Three phases, stopping at the first that finds a match:
-1. **A match without boxing/varargs** (widening `int` to `long` wins).
-2. **Allowing boxing/unboxing**.
-3. **Varargs**.
+## 3. Several overloads match: which wins?
 
-Within a phase the **most specific** wins; if none is, it's an ambiguity error.
+Priority: **widening** (`int` to `long`) → **boxing** (`int` to `Integer`) → **varargs**.
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}
 f(1);   // picks f(long): widening beats boxing
 ```
 
-## 4. Is dynamic dispatch expensive?
-
-- The JVM uses **vtables** (itables for interfaces).
-- **JIT inline caches**: call sites seeing 1–2 types (monomorphic/bimorphic) get inlined, nearly free; megamorphic sites (3+ types) cost an extra table lookup.
-- **`super.method()`** compiles to `invokespecial`, always calling the parent's version.
-
 ## Follow-up questions
 
 - **Does `equals(Dog other)` override `equals(Object)`?** No, it's an overload; `HashSet` won't use it.
-- **Overloads and `null`?** It can be ambiguous between `f(String)` and `f(Integer)`.
-- **How does bytecode invoke methods?** `invokevirtual`, `invokeinterface`, `invokespecial`, `invokestatic`.
-- **Trap:** "Static methods can be overridden." They're hidden; calls follow the declared type.
+- **Are override calls slow?** Hardly: the JIT inlines them when a call site sees only 1–2 types.
+- **Trap:** "Static methods can be overridden." They are only hidden; the call follows the declared type.

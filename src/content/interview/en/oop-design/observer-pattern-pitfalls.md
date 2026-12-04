@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Observer** lets a publisher **notify many listeners about a change without knowing who they are**: adding a new reaction doesn't touch the publisher. The traps when you write it yourself are **listener errors, slowness and lifecycle**.
+**Observer** lets a publisher **announce a change to many listeners without knowing who they are**. The traps are **errors, slowness and listener lifecycle**.
 
 ```mermaid
 flowchart TD
@@ -32,54 +32,38 @@ flowchart TD
 
 **3 points to say:**
 
-1. Observer **decouples the publisher from the reactions**: adding a listener doesn't change the publisher.
-2. **Isolate each listener's errors**, iterate over a copy (the list may change mid-loop), **never call callbacks while holding a lock**.
-3. Short-lived listeners must **unsubscribe** or they leak; async with ordering needs **one thread, or one queue per key**.
+1. One failing listener must not block the others.
+2. Never call listeners while holding a lock.
+3. Short-lived listeners must unsubscribe.
 
 ## 1. What does a safe publisher look like?
 
+Like a neighbourhood loudspeaker: it broadcasts once and every house with a radio on hears it; one broken radio doesn't cut the news for everyone.
+
 ```java
-class PriceFeed {
-    private final List<PriceListener> listeners = new CopyOnWriteArrayList<>();
-    void subscribe(PriceListener l)   { listeners.add(l); }
-    void unsubscribe(PriceListener l) { listeners.remove(l); }
-    void publish(Price p) {
-        for (var l : listeners) {
-            try { l.onPrice(p); }
-            catch (RuntimeException e) { log.warn("listener failed", e); }   // isolate failures
-        }
+private final List<PriceListener> listeners = new CopyOnWriteArrayList<>();
+void publish(Price p) {
+    for (var l : listeners) {
+        try { l.onPrice(p); }
+        catch (RuntimeException e) { log.warn("listener failed", e); }   // isolate failures
     }
 }
 ```
 
-## 2. What's on the publisher checklist?
+## 2. A publisher checklist?
 
-- **Thread safety**: `CopyOnWriteArrayList` suits read-heavy, write-rare lists and avoids `ConcurrentModificationException` when a listener unsubscribes inside its callback.
-- **Failure isolation**: catch each listener's exceptions.
-- **Never call callbacks while holding a lock**: deadlock-prone if a listener calls back into the publisher.
-- **Don't subscribe in a constructor** (`subscribe(this)`): it leaks a half-built object; use a factory or `@PostConstruct`.
-- **Immutable events** so listeners can't modify each other's data.
+- **Iterate a copy** (`CopyOnWriteArrayList`): a listener unsubscribing mid-loop causes no error.
+- **Hold no lock while calling listeners**: a listener calling back into the publisher can deadlock.
+- **Immutable events**, so listeners can't change each other's view.
+- **Don't subscribe `this` in a constructor**: it leaks a half-built object.
 
-## 3. Where do memory leaks come from?
+## 3. Memory leaks and ordering?
 
-A **long-lived** publisher (a singleton) holds **strong references** to **short-lived** listeners (per session, per screen): the listener and everything it points to can't be collected.
-
-- **Investigate**: a heap dump (Eclipse MAT), "path to GC roots" from the leaked object; it usually goes through the listener list.
-- **Fix**: have `subscribe` return a `Subscription` to `close()` (try-with-resources or tied to a lifecycle). `WeakReference` can work but isn't reliable as the main mechanism.
-
-## 4. How do you notify asynchronously while keeping order?
-
-| Approach | Ordering | Speed |
-|---|---|---|
-| A **single-thread** executor (FIFO) | preserved | the publisher returns immediately |
-| A multi-thread pool | reordered | faster |
-| One queue per key (like a Kafka partition) | preserved per key | parallel across keys |
-
-The queue must be **bounded**; on shutdown call `shutdown()` + `awaitTermination()`.
+- **Leak**: a long-lived publisher holds short-lived listeners (per screen, per session) so they're never collected. Have `subscribe` return something you can `close()`.
+- **Async but ordered**: use a single-thread executor, or one queue per key; a multi-thread pool reorders events.
 
 ## Follow-up questions
 
-- **What should you use in Spring?** `ApplicationEventPublisher` + `@EventListener` instead of writing your own.
-- **The downside of observers?** Hidden control flow; hard to answer "who reacts to this event"; you need clear logging/tracing.
-- **How does it differ from pub/sub via a broker?** Observer is in-process; a broker is durable, retries, and serves many services.
-- **Trap:** "Observers are naturally asynchronous." By default listeners run synchronously on the publisher's thread.
+- **What to use in Spring?** `ApplicationEventPublisher` + `@EventListener` instead of writing your own.
+- **How is it different from a broker like Kafka?** Observer runs inside one process; a broker is durable, retries, and serves many services.
+- **Trap:** "Observer is naturally asynchronous." By default listeners run right on the publisher's thread.

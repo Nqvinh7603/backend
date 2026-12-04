@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Don't apply the full** DDD or clean architecture when the domain is **simple CRUD**, the product is still searching for product-market fit, the team is small and new to it, or the code is short-lived, because they **have a cost** (more layers, mapping, interfaces). Stay simple but open: **modularize by business area from day one**.
+**Don't apply full DDD or clean architecture** to simple CRUD, an unproven product or a small team: they cost many layers and mappings. **Just modularize by business area from day one**.
 
 ```mermaid
 flowchart TD
@@ -32,44 +32,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Strategic DDD** (bounded contexts, shared language) is almost always worth it; **tactical** only in the **core domain**.
-2. **Do now what is cheap now but hard to change later** (module boundaries, dependency direction); **defer what is easy to add later**.
-3. **Modular monolith first**, microservices later; flexibility in every direction is expensive.
+1. Use tactical DDD only in the core domain.
+2. Do now what is cheap but hard to change later.
+3. Modular monolith first, microservices later.
 
-## 1. How does strategic DDD differ from tactical DDD?
+## 1. What does over-engineering look like?
 
-| Criterion | Strategic | Tactical |
+Like pouring foundations for a 20-storey tower under a drinks kiosk: expensive and never used.
+- `OrderService` + `OrderServiceImpl` + `OrderPort` + 3 mappers **for one CRUD form**.
+- An interface "in case we change the DB" that never changes.
+- Microservices for a team of 4.
+
+## 2. Which DDD is worth it?
+
+| Part | Includes | When |
 |---|---|---|
-| Includes | bounded contexts, ubiquitous language, context maps | aggregates, domain events, repositories, value objects |
-| Cost | low: talk to domain experts, draw boundaries | high: more layers, mapping |
-| Where | almost always useful | only in the **core domain** with complex rules |
+| Strategic | business boundaries, a shared language with the business | almost always, cheap |
+| Tactical | aggregates, domain events, value objects | only in a **core domain** with complex rules |
 
-Supporting/generic subdomains (user management, email): use CRUD or buy off the shelf.
-
-## 2. What are the signs of over-engineering?
-
-- `OrderService` + `OrderServiceImpl` + `OrderUseCase` + `OrderPort` + 3 mappers **for a CRUD form**.
-- Abstractions for things that never change ("in case we switch databases").
-- Microservices for a team of four.
+Supporting parts like user management or email: plain CRUD or off the shelf.
 
 ## 3. How do you stay simple without closing doors?
 
-| Do now (cheap, hard to fix later) | Defer (expensive, easy to add later) |
+| Do now (cheap, hard to change later) | Later (expensive, easy to add later) |
 |---|---|
-| Package-by-feature, clear modules | Splitting into microservices |
-| No shared tables between modules | Event sourcing, full CQRS |
-| Non-sequential IDs (UUID/ULID) if needed | Distributed caching, sharding |
-| Ports for external systems (payment, mail) | Interfaces for internal services |
-| API versioning, DTOs separate from entities | A message broker for everything |
-
-## 4. Which decisions need careful thought?
-
-- **One-way doors** (hard to reverse): data schemas, public API contracts, data boundaries. Think hard.
-- **Two-way doors**: move fast and fix later.
-- **A modular monolith** is a good default: split services once the boundaries are proven.
+| Packages by business area | Splitting microservices |
+| No tables shared between modules | Event sourcing, CQRS |
+| Ports for outside systems (payments, mail) | Interfaces for every internal service |
+| DTOs separate from entities | Distributed cache, sharding |
 
 ## Follow-up questions
 
-- **Does YAGNI mean skipping quality?** No: tests and module boundaries are still needed.
-- **How do you sound experienced?** "I didn't use X here because of Y", plus an example of simplifying an over-designed system with improved numbers (lead time, files touched per PR).
-- **Trap:** "Good architecture is flexible for every change." Flexibility in every direction is expensive; pick the directions of change that are likely.
+- **Does YAGNI mean skipping quality?** No: tests and module boundaries still matter.
+- **Which decisions need careful thought?** Hard-to-reverse ones: data schema, public APIs.
+- **Trap:** "Good architecture is flexible for any change." Flexibility in every direction is expensive; prepare only for likely changes.

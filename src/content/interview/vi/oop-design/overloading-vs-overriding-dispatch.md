@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Overloading** (cùng tên, khác tham số) được compiler chọn **lúc compile theo kiểu khai báo**; **overriding** (lớp con định nghĩa lại, cùng signature) được JVM chọn **lúc runtime theo kiểu thực tế của object**.
+**Overloading** (cùng tên, khác tham số) do compiler chọn **lúc compile theo kiểu khai báo**. **Overriding** (lớp con viết lại) do JVM chọn **lúc chạy theo kiểu thật của object**.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,40 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Overload: compile time**, theo kiểu khai báo của đối số (static binding).
-2. **Override: runtime**, theo kiểu object (dynamic dispatch); method **`static`, `private`, `final` không override được**.
-3. Nhiều overload cùng khớp thì chọn theo thứ tự **widening → boxing → varargs**.
+1. Overload chọn lúc compile.
+2. Override chọn lúc chạy theo object thật.
+3. `static`, `private`, `final` không override được.
 
-## 1. Với `Animal a = new Dog();` thì sao?
+## 1. Khác nhau thế nào?
 
-- **Compile**: `a` chỉ gọi được method khai báo trong `Animal`; **kiểu tham chiếu quyết định có gọi được không**.
-- **Runtime**: `Dog` override thì chạy bản của `Dog`; **kiểu object quyết định chạy bản nào**.
-- **Downcast** `(Dog) a` an toàn khi đã kiểm tra; Java 16+ dùng `if (a instanceof Dog d)`. Sai kiểu thì `ClassCastException`.
+Giống gọi "Bác sĩ ơi!" trong bệnh viện: chữ "bác sĩ" (kiểu khai báo) quyết định ai được gọi; người thật ra khám (object thật) quyết định khám theo chuyên khoa nào.
+
+```java
+void f(Object o) {}   void f(String s) {}
+Object x = "hi";
+f(x);                 // gọi f(Object): overload theo kiểu khai báo
+Animal a = new Dog();
+a.speak();            // chạy Dog.speak(): override theo object thật
+```
 
 ## 2. Luật override là gì?
 
-- **Cùng tên và tham số**; kiểu trả về giống hoặc là subtype (covariant).
-- **Không thu hẹp access**; không ném checked exception rộng hơn.
-- **`static`** chỉ bị hide, **`private`** không nhìn thấy nên là method mới, **`final`** bị cấm.
-- Luôn ghi **`@Override`** để compiler bắt lỗi gõ sai signature.
+- **Cùng tên, cùng tham số**; kiểu trả về giống hoặc là lớp con.
+- **Không thu hẹp access**, không ném checked exception rộng hơn.
+- `static` chỉ bị che, `private` thì thành method mới, `final` bị cấm.
+- Luôn ghi **`@Override`** để compiler bắt lỗi gõ sai.
 
 ## 3. Nhiều overload cùng khớp thì chọn bản nào?
 
-Ba pha, dừng ở pha đầu tiên tìm được:
-1. **Khớp không cần boxing/varargs** (widening `int` lên `long` được ưu tiên).
-2. **Cho phép boxing/unboxing**.
-3. **Varargs**.
-
-Trong cùng pha chọn bản **cụ thể nhất**; không phân định được thì lỗi ambiguous.
+Thứ tự ưu tiên: **nới kiểu** (`int` lên `long`) → **boxing** (`int` lên `Integer`) → **varargs**.
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}
-f(1);   // chọn f(long): widening thắng boxing
+f(1);   // chọn f(long): nới kiểu thắng boxing
 ```
-
-## 4. Dynamic dispatch có tốn không?
-
-- JVM dùng **vtable** (itable cho interface).
-- **JIT inline cache**: call site chỉ thấy 1–2 kiểu (monomorphic/bimorphic) được inline, gần như miễn phí; megamorphic (3+ kiểu) mới tốn thêm một lần tra bảng.
-- **`super.method()`** compile thành `invokespecial`, gọi cố định bản của cha.
 
 ## Câu hỏi nối tiếp
 
 - **`equals(Dog other)` có override `equals(Object)` không?** Không, đó là overload; `HashSet` sẽ không dùng nó.
-- **Overload với `null`?** Có thể ambiguous giữa `f(String)` và `f(Integer)`.
-- **Bytecode gọi method thế nào?** `invokevirtual`, `invokeinterface`, `invokespecial`, `invokestatic`.
-- **Bẫy:** "Method static override được." Nó bị hide; gọi theo kiểu khai báo.
+- **Gọi override có chậm không?** Hầu như không: JIT inline được khi call site chỉ thấy 1–2 kiểu.
+- **Bẫy:** "Method static override được." Nó chỉ bị che; gọi theo kiểu khai báo.
