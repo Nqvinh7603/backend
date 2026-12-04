@@ -23,11 +23,16 @@ quiz:
 A record **with a key** goes to partition **`murmur2(key) % N`**: same key, same partition, so **order is kept**. Without a key records are batched together and **order isn't kept**. Adding partitions **moves keys**.
 
 ```mermaid
-flowchart TD
-  R["Record"] --> K{"Has a key?"}
-  K -->|"yes"| H["murmur2 key mod N"]
-  H --> P["Same key, same partition"]
-  K -->|"no"| S["Sticky partitioner, fill a batch"]
+flowchart LR
+  A["order-7: created"] -->|"murmur2 mod 3 = 1"| P1
+  B["order-7: paid"] -->|"same key"| P1
+  C["order-9: created"] -->|"mod 3 = 0"| P0
+  N["Record without key"] -->|"sticky, fills a batch"| P2
+  subgraph T["Topic orders, 3 partitions"]
+    P0["P0"]
+    P1["P1: created, paid in order"]
+    P2["P2"]
+  end
 ```
 
 **3 points to say:**

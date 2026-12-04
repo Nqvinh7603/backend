@@ -85,7 +85,6 @@ sealed interface GatewayStatus {
 ```
 
 ### Remember
-- Webhook is the main path; polling and sweep jobs are the net.
 - Compare signatures with `MessageDigest.isEqual` (constant time).
 - Log "what code we replied with, and how fast" too.
 - Test: sandbox, a fault-injecting fake server, fixed signature vectors.
@@ -105,7 +104,7 @@ A webhook controller takes `@RequestBody WebhookEvent` and computes the HMAC ove
 
 ## 2. Key idea
 
-The adapter is the only interpreter between you and the provider. Look first at what costs most when wrong: a security mistake loses real money, a performance mistake can be patched with caches and machines.
+The adapter is the only interpreter between you and the provider.
 
 | Style | Use when | Don't use when |
 | --- | --- | --- |
@@ -144,7 +143,7 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Outside the adapter, business code sees only `PaymentGateway` with `createCheckout`, `queryStatus`, `parseCallback` and our own enums; no `vnp_ResponseCode` leaks out. Other languages: Node.js needs `express.raw()` to keep the raw body.
+Outside the adapter, business code sees only `PaymentGateway` with `createCheckout`, `queryStatus`, `parseCallback` and our own enums; no `vnp_ResponseCode` leaks out.
 
 ::::deep[Choosing a provider]
 Compare across seven groups: security and compliance, fees, reliability (SLA, a status query API, callback retries), settlement (T+1 or T+n, reconciliation by file or API), integration (docs, sandbox), operations (support, incident channels), exit cost.
@@ -191,7 +190,6 @@ Fix: return `00` only after a durable write (the callback record plus the status
 
 ## Summary
 
-- Security first, complexity last.
 - Long tasks: create synchronously, results via webhook, plus polling and a scanning job.
 - Verify signatures on the raw body, check timestamps, dedupe, store then 2xx.
 - The state machine only moves forward; duplicate and out-of-order webhooks are normal.

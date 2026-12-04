@@ -45,7 +45,6 @@ Client, proxy, thư viện HTTP và service mesh **tự retry** khi timeout. Ret
 - DELETE lần hai trả 404 vẫn idempotent
 - JSON Merge Patch idempotent, "tăng thêm 10" thì không
 - POST làm idempotent được bằng Idempotency-Key
-- Retry tự động chỉ với method idempotent
 
 ### URL qua API gateway
 URL là danh từ số nhiều, có version, kebab-case. **Tên service** ở đầu path giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ.
@@ -85,9 +84,6 @@ Chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tê
 
 ### Ghi nhớ
 - Ghi rõ `page` bắt đầu từ 0 hay 1.
-- Lấy `limit + 1` dòng để biết `has_next`, khỏi `COUNT(*)`.
-- Base64 không phải mã hoá: client sửa được cursor.
-- Chạy OpenAPI diff trong CI để chặn breaking change.
 ### Điểm phỏng vấn
 - Method idempotent nhưng không safe? → PUT, DELETE.
 - Cursor đúng cần gì? → Khoá sort duy nhất, index khớp, cursor mờ.
@@ -113,8 +109,6 @@ API công khai khó đổi nhất vì bạn không kiểm soát client: thiết 
 | DELETE | không | có | xoá |
 | POST | không | không | tạo mới, hành động; idempotent được bằng Idempotency-Key |
 | PATCH | không | không đảm bảo | `{"age": 34}` idempotent, "tăng balance 10" thì không |
-
-Proxy và service mesh tự retry khi timeout: retry POST chuyển tiền không có key là giao dịch thứ hai.
 
 ### 2.1 Phân trang kiểu nào?
 
@@ -152,7 +146,7 @@ String sql = """
 // trang 1 hay trang 10.000 đều ~0,02 ms; dòng bị xoá giữa hai lần gọi không làm sót dòng khác
 ```
 
-Base64 không phải mã hoá: client decode và sửa được cursor. Luôn áp lại lọc và phân quyền ở mỗi request; đừng nhét `tenant_id` vào cursor rồi tin nó. Ngôn ngữ khác: cùng câu SQL.
+Base64 không phải mã hoá: client decode và sửa được cursor. Luôn áp lại lọc và phân quyền ở mỗi request; đừng nhét `tenant_id` vào cursor rồi tin nó.
 
 ::::deep[Deferred join khi buộc phải dùng OFFSET]
 ```sql

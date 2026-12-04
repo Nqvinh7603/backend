@@ -23,12 +23,16 @@ quiz:
 **Lag** is the backlog of unprocessed messages: **log end offset minus committed offset**, best expressed in **seconds**. When lag grows, **diagnose before scaling**; more consumers only help when load is evenly spread.
 
 ```mermaid
-flowchart TD
-  L["Lag grows"] --> P{"Lag on one partition?"}
-  P -->|"yes"| H["Hot key: change key or salt"]
-  P -->|"no"| D{"Downstream slow?"}
-  D -->|"yes"| F["Fix the DB or API behind"]
-  D -->|"no"| S["Add consumers, up to partition count"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0: log end 1,000"]
+    P1["P1: log end 9,000"]
+  end
+  P0 -->|"commit 990, lag 10"| C1["Consumer 1"]
+  P1 -->|"commit 2,000, lag 7,000"| C2["Consumer 2: hot key"]
+  C3["Consumer 3: extra, idle"]
+  C1 --> DB["Downstream DB"]
+  C2 --> DB
 ```
 
 **3 points to say:**

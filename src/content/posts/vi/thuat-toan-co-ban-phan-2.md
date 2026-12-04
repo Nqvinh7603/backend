@@ -96,8 +96,6 @@ orders.sort(Comparator
 ### Ghi nhớ
 - Merge sort stable nhờ so sánh `<=`, lấy bên trái trước.
 - Quick sort nhanh nhất thực tế: in-place, thân thiện cache.
-- Cấp phát buffer merge một lần, dùng lại mọi tầng.
-- File lớn hơn RAM: external merge sort, gộp k đường.
 ### Điểm phỏng vấn
 - Tránh worst case quick sort? → Pivot ngẫu nhiên, 3 đường, introsort.
 - Vì sao primitive và object sort khác nhau? → Object cần stable, primitive thì không.
@@ -124,8 +122,6 @@ Một job sort 1 triệu đơn theo id bằng quick sort tự viết, pivot là 
 | Counting / Radix | O(n + k) | O(n + k) | O(n + k) | có |
 | TimSort | O(n log n), tốt nhất O(n) | O(n log n) | O(n) | có |
 
-Vì sao Ω(n log n): có `n!` hoán vị, mỗi phép so sánh cho 1 bit, nên cần ít nhất `log₂(n!) ≈ n log₂ n` phép so sánh.
-
 ### 2.1 Chống worst case của quick sort
 
 | Vấn đề | Cách xử lý |
@@ -140,8 +136,6 @@ Vì sao Ω(n log n): có `n!` hoán vị, mỗi phép so sánh cho 1 bit, nên c
 | --- | --- | --- |
 | `Arrays.sort(int[])` | Dual-Pivot Quicksort, worst case O(n log n) từ Java 14 | primitive bằng nhau không phân biệt được, không cần stable |
 | `Arrays.sort(Object[])`, `List.sort` | TimSort: tìm run có sẵn, gộp | object cần stable |
-
-Sort ở nơi dữ liệu nằm: `ORDER BY ... LIMIT 20` có index chỉ đọc 20 dòng.
 
 ## 3. Trong Java
 
@@ -164,8 +158,6 @@ Comparator<Integer> bad = (x, y) -> x - y;
 bad.compare(Integer.MIN_VALUE, 1);              // 2147483647: báo MIN_VALUE > 1
 Comparator<Integer> good = Integer::compare;
 ```
-
-Ngôn ngữ khác: Python `sorted` dùng TimSort; Go `sort.Slice` không stable.
 
 ::::deep[Merge sort cho dữ liệu lớn hơn RAM]
 Database dùng **external merge sort** khi `ORDER BY` không vừa `work_mem` (PostgreSQL) hay `sort_buffer_size` (MySQL): sort từng khối vừa bộ nhớ, ghi đĩa, rồi gộp k đường bằng một heap. `EXPLAIN ANALYZE` hiện "external merge" là dấu hiệu.

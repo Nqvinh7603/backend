@@ -23,11 +23,16 @@ quiz:
 **Queue**: mỗi message **chỉ một consumer** xử lý, để **chia việc**. **Pub/sub**: **mỗi subscriber nhận một bản**, để **phát sự kiện**. Kafka là queue trong một group, pub/sub giữa các group.
 
 ```mermaid
-flowchart TD
-  E["OrderPlaced"] --> G1["Group email"]
-  E --> G2["Group kho"]
-  E --> G3["Group analytics"]
-  G1 --> C1["Các consumer chia partition"]
+flowchart LR
+  subgraph Q["Queue: một message, một consumer"]
+    J["Queue jobs"] -->|"push m1"| W1["Worker 1"]
+    J -->|"push m2"| W2["Worker 2"]
+  end
+  subgraph S["Pub/sub: mỗi group một bản"]
+    T["Topic OrderPlaced: P0, P1"] -->|"pull P0"| E1["Group email: consumer 1"]
+    T -->|"pull P1"| E2["Group email: consumer 2"]
+    T -->|"pull P0, P1"| K["Group kho"]
+  end
 ```
 
 **3 ý phải nói:**

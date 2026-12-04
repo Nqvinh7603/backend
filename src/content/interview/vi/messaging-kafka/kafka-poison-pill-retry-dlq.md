@@ -23,12 +23,15 @@ quiz:
 **Poison pill** là record luôn lỗi; retry mãi thì **partition kẹt**. Phân loại lỗi: **tạm thời** thì retry có giới hạn, **vĩnh viễn** thì đẩy sang **dead letter topic** (DLT) rồi đi tiếp.
 
 ```mermaid
-flowchart TD
-  R["Record lỗi"] --> T{"Lỗi tạm thời?"}
-  T -->|"có"| B["Retry backoff, có giới hạn"]
-  B -->|"vẫn lỗi"| D["DLT kèm header lỗi"]
-  T -->|"vĩnh viễn"| D
-  D --> N["Đi tiếp record sau"]
+flowchart LR
+  subgraph T["Topic orders"]
+    P0["P0: 40, 41 lỗi, 42"]
+  end
+  P0 --> C["Group billing"]
+  C -->|"lỗi tạm: retry backoff"| R["orders-retry"]
+  R -->|"hết lượt"| D
+  C -->|"lỗi vĩnh viễn"| D["orders-dlt kèm header lỗi"]
+  C -.->|"commit 42, đi tiếp"| P0
 ```
 
 **3 ý phải nói:**

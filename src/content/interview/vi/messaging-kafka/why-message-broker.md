@@ -23,10 +23,14 @@ quiz:
 **Message broker** đứng giữa, **nhận, lưu rồi giao** message: **tách rời service**, **dàn tải đột biến**, phát cho nhiều bên. Cái giá: thêm hệ thống phải vận hành, dữ liệu **trễ**.
 
 ```mermaid
-flowchart TD
-  U["Flash sale 10.000 đơn/giây"] --> B["Broker xếp hàng"]
-  B --> C["Consumer xử lý đều 2.000/giây"]
-  B --> N["Service thông báo cũng nghe"]
+flowchart LR
+  P["Order API: 10.000 đơn/giây"] -->|"publish, không chờ"| Q
+  subgraph B["Broker"]
+    Q["orders: đệm 50.000 message"]
+  end
+  Q -->|"kéo đều 2.000/giây"| C1["Payment service"]
+  Q -->|"bản riêng"| C2["Notification service"]
+  C1 -.->|"ack sau khi xử lý"| Q
 ```
 
 **3 ý phải nói:**

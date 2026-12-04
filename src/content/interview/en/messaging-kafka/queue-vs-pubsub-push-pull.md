@@ -23,11 +23,16 @@ quiz:
 **Queue**: each message is processed by **only one consumer**, to **share work**. **Pub/sub**: **every subscriber gets a copy**, to **broadcast events**. Kafka is a queue within a group and pub/sub across groups.
 
 ```mermaid
-flowchart TD
-  E["OrderPlaced"] --> G1["Group email"]
-  E --> G2["Group warehouse"]
-  E --> G3["Group analytics"]
-  G1 --> C1["Consumers split partitions"]
+flowchart LR
+  subgraph Q["Queue: one message, one consumer"]
+    J["Queue jobs"] -->|"push m1"| W1["Worker 1"]
+    J -->|"push m2"| W2["Worker 2"]
+  end
+  subgraph S["Pub/sub: one copy per group"]
+    T["Topic OrderPlaced: P0, P1"] -->|"pull P0"| E1["Group email: consumer 1"]
+    T -->|"pull P1"| E2["Group email: consumer 2"]
+    T -->|"pull P0, P1"| K["Group warehouse"]
+  end
 ```
 
 **3 points to say:**
