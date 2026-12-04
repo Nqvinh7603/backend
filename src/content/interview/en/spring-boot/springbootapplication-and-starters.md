@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@SpringBootApplication`** combines `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** and **`@ComponentScan`**. A **starter** just brings in compatible libraries; **auto-configuration** decides which beans to create based on the classpath.
+**`@SpringBootApplication`** combines `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** and **`@ComponentScan`**. A **starter** only brings libraries in; **auto-configuration** decides which beans to create based on the classpath.
 
 ```mermaid
 flowchart TD
@@ -31,34 +31,26 @@ flowchart TD
   E -->|"creates beans"| B["DataSource, Tomcat..."]
 ```
 
+
 **3 points to say:**
 
-1. **`@SpringBootApplication`** = configuration + **auto-config** + **component scan**.
-2. The **starter** brings libraries, **auto-config** creates beans; switch Tomcat to Jetty by **swapping the starter**.
-3. A misplaced `main` class is the most common **"bean not found"** cause, since scanning goes only from its package downward.
+1. Three annotations in one.
+2. Starters bring libraries, auto-config makes beans.
+3. Switch Tomcat to Jetty by switching starters.
 
-## 1. How does a starter differ from auto-configuration?
+## 1. Starter vs auto-configuration?
 
-| Criterion | Starter | Auto-configuration |
+Like buying a hotpot ingredient kit (starter) and a chef looking at the ingredients to decide what to cook (auto-config).
+
+| | Starter | Auto-configuration |
 |---|---|---|
-| What it is | A pom bundling dependencies | A conditional `@AutoConfiguration` class |
-| Job | Put libraries on the classpath | Create beans when conditions match |
-| Example | `spring-boot-starter-web` pulls Spring MVC, Jackson, Tomcat | Creates the `DispatcherServlet`, the Tomcat server factory |
+| What | A pom bundling dependencies | A conditional class |
+| Job | Puts libraries on the classpath | Creates beans if conditions match |
+| Example | `spring-boot-starter-web` | Creates `DispatcherServlet`, Tomcat |
 
-Library versions are managed by the `spring-boot-dependencies` BOM, so you usually don't write versions.
+## 2. How do you switch Tomcat to Jetty?
 
-## 2. Common customizations?
-
-```properties
-server.port=8081                          # 0 = random port, handy for tests
-spring.main.web-application-type=none     # no web server (batch, consumer)
-```
-
-Turn off one auto-configuration: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`, or the `spring.autoconfigure.exclude` property.
-
-## 3. How do you swap Tomcat for Jetty?
-
-Exclude `spring-boot-starter-tomcat` from the web starter and add `spring-boot-starter-jetty`:
+Exclude `spring-boot-starter-tomcat`, add `spring-boot-starter-jetty`:
 
 ```xml
 <artifactId>spring-boot-starter-web</artifactId>
@@ -68,15 +60,16 @@ Exclude `spring-boot-starter-tomcat` from the web starter and add `spring-boot-s
 </exclusion></exclusions>
 ```
 
-Auto-configuration sees Jetty on the classpath and no Tomcat, so it creates a Jetty server.
+Auto-config sees Jetty on the classpath and creates a Jetty server.
+
+## 3. Common tweaks?
+
+- `server.port=8081` (0 means a random port).
+- `spring.main.web-application-type=none` for apps without a web server.
+- Disable an auto-config: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`.
 
 ## Follow-up questions
 
-- **Which auto-configurations are on, and why?** Run with `--debug` to see the condition evaluation report.
-- **No web dependency at all?** Boot picks `NONE` itself; `web-application-type` is only for forcing it.
-- **Mixing the web and webflux starters?** Boot picks MVC; only mix them if you understand that.
-- **Trap:** "Starters contain configuration." A starter is little more than a pom; the logic lives in the autoconfigure module.
-
-::::deep[Changes in Spring Boot 4]
-Spring Boot 4 splits auto-configuration into smaller per-technology modules, so some classes changed package (for example `DataSourceAutoConfiguration` now lives in the `spring-boot-jdbc` module, package `org.springframework.boot.jdbc.autoconfigure`). Using `exclude = X.class` instead of a fully qualified string lets the IDE flag renamed classes. Boot 4 also dropped Undertow support; Tomcat and Jetty remain.
-::::
+- **See which auto-configs are on?** Run with `--debug`.
+- **Why no versions needed?** Spring Boot's BOM manages them.
+- **Trap:** "Starters contain configuration." A starter is little more than a pom.

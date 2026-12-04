@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring tìm bean **theo kiểu**; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Chỉ rõ bằng **`@Primary`**, **`@Qualifier`**, tên tham số, hoặc inject cả **`List<T>`/`Map<String, T>`**.
+Spring tìm bean **theo kiểu**; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Chỉ rõ bằng **`@Primary`**, **`@Qualifier`**, hoặc inject cả **`List<T>`**.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,48 @@ flowchart TD
   N -->|"không"| E["NoUniqueBeanDefinitionException"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Nhiều bean cùng kiểu mà không chỉ rõ: **`NoUniqueBeanDefinitionException`** lúc khởi động.
-2. **`@Primary`** cho bean mặc định, **`@Qualifier`** khi caller chọn; **`@Qualifier` thắng `@Primary`**; tên tham số chỉ là dự phòng cuối.
-3. Cần tất cả implementation: inject **`List`/`Map`** (Strategy pattern), sắp thứ tự bằng `@Order`.
+1. Nhiều bean cùng kiểu thì phải chỉ rõ.
+2. `@Qualifier` thắng `@Primary`.
+3. Cần tất cả thì inject `List` hoặc `Map`.
 
-## 1. Spring chọn bean theo thứ tự nào?
+## 1. Khi nào `@Primary`, khi nào `@Qualifier`?
 
-1. `@Qualifier` khớp.
-2. Bean `@Primary`.
-3. Bean có `@Priority` cao nhất.
-4. Tên bean trùng tên tham số/field.
-
-Vẫn không chọn được thì ném lỗi.
-
-## 2. Khi nào `@Primary`, khi nào `@Qualifier`?
+Giống quán có món mặc định: khách không chọn thì phục vụ món mặc định (`@Primary`), khách gọi đích danh thì phục vụ đúng món đó (`@Qualifier`).
 
 | Cách | Dùng khi |
 |---|---|
-| `@Primary` | Có một implementation mặc định rõ ràng (ví dụ `DataSource` chính) |
-| `@Qualifier` | Caller chủ động chọn cái nó cần |
-| `List`/`Map` | Cần tất cả, chọn lúc runtime (Strategy) |
+| `@Primary` | Có một implementation mặc định rõ ràng |
+| `@Qualifier` | Caller chủ động chọn |
+| `List`/`Map` | Cần tất cả, chọn lúc chạy |
 
-Hai cái cùng có thì **`@Qualifier` thắng** tại điểm inject. Có thể tự tạo annotation mang meta-annotation `@Qualifier` để khỏi rải chuỗi string.
+## 2. Spring chọn theo thứ tự nào?
 
-## 3. Strategy pattern với List trông thế nào?
+1. `@Qualifier` khớp.
+2. Bean `@Primary`.
+3. Tên bean trùng tên tham số (dự phòng cuối).
+
+Vẫn không chọn được thì báo lỗi.
+
+## 3. Strategy pattern với List?
 
 ```java
-@Service
-class PaymentService {
+@Service class PaymentService {
     private final Map<String, PaymentGateway> byCode;
-    PaymentService(List<PaymentGateway> gateways) {             // VnpayGateway, MomoGateway...
-        this.byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
+    PaymentService(List<PaymentGateway> gateways) {
+        byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
     }
-    Result pay(Order o) { return byCode.get(o.method()).pay(o); }  // không cần switch
 }
 ```
 
-Thêm cổng mới chỉ cần thêm một bean, đúng nguyên tắc **Open/Closed** (mở để mở rộng, đóng để sửa). Cần thứ tự (chain of responsibility) thì đặt `@Order` trên bean; `List` được sắp theo đó.
+Thêm cổng thanh toán mới chỉ cần thêm một bean, không sửa `switch`.
 
 ## Câu hỏi nối tiếp
 
-- **Dependency tuỳ chọn hoặc lấy trễ?** `ObjectProvider<T>`: không lỗi khi bean không tồn tại.
-- **Test thay bean thế nào?** `@MockitoBean` (thay cho `@MockBean` đã bị gỡ ở Boot 4) thay theo kiểu; nhiều ứng viên cũng cần qualifier.
-- **`Map<String, T>` lấy key từ đâu?** Tên bean.
-- **Bẫy:** "Đặt tên field khác là đủ." Đó chỉ là dự phòng cuối, dễ vỡ khi ai đó đổi tên; nên dùng qualifier tường minh.
+- **Dependency tuỳ chọn?** `ObjectProvider<T>`, không lỗi khi bean không tồn tại.
+- **Thay bean trong test?** `@MockitoBean` (thay `@MockBean` đã bị gỡ ở Boot 4).
+- **Bẫy:** "Đặt tên field khác là đủ." Đó chỉ là dự phòng cuối, dễ vỡ khi đổi tên.

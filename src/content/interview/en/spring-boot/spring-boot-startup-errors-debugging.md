@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Read the **deepest "Caused by"** and the **`APPLICATION FAILED TO START`** block: that is the root cause. For a bug that only happens on staging, **systematically compare** what differs: config, data, versions, infrastructure, load.
+Read the **deepest "Caused by"** and the **`APPLICATION FAILED TO START`** block: that's the root cause. For errors only on staging, **compare systematically** config, data, versions.
 
 ```mermaid
 flowchart TD
@@ -31,39 +31,35 @@ flowchart TD
   D --> R["Reproduce, then fix"]
 ```
 
+
 **3 points to say:**
 
-1. Read the **last "Caused by"** and the **`APPLICATION FAILED TO START`** block; common causes: port in use, missing bean, version clash.
-2. Bean not found: package scan, annotation, conditions; **`NoSuchMethodError`**: a **version conflict**, check the dependency tree.
-3. Staging-only bugs: **gather evidence → compare differences → reproduce**, no guessing.
+1. Read the last "Caused by".
+2. `NoSuchMethodError` means a version conflict.
+3. Staging: gather evidence, diff, reproduce.
 
-## 1. Which startup errors are common, and how do you fix them?
+## 1. Common startup errors?
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| `Port 8080 was already in use` | An old instance is still running | `lsof -i :8080` and stop it, or change `server.port` |
-| `required a bean of type X that could not be found` | Class outside the `main` class's package, missing `@Service`, excluded by `@Profile`/conditions | Fix the package, read the condition report (`--debug`) |
-| `NoSuchMethodError`/`ClassNotFoundException` | Two versions of a library, the old one wins | `mvn dependency:tree -Dverbose`, `gradle dependencyInsight`; let Boot's BOM manage versions |
-| SQL error creating table `order`/`user` | Clashes with a SQL keyword | `@Table(name = "orders")` |
+Like a car that won't start: the first warning light only says "something's wrong"; you have to trace down to know whether it's fuel or a spark plug.
 
-## 2. The code compiles, yet `NoSuchMethodError`?
+| Symptom | Cause |
+|---|---|
+| `Port 8080 was already in use` | An old instance is still running |
+| `required a bean of type X that could not be found` | Class outside the scan, missing annotation |
+| `NoSuchMethodError` | Two versions of the same library |
 
-The runtime classpath **differs** from the compile classpath. Check:
+## 2. It compiles, yet `NoSuchMethodError`?
 
-- The real jars in the fat jar: `jar tf app.jar | grep lib-name`.
-- **Shaded** dependencies (repackaged inside another library).
-- Whether the base image adds jars to the classpath.
+The runtime classpath **differs** from compile time: two versions of a library, and the old one wins. Check `mvn dependency:tree -Dverbose`, and let **Spring Boot's BOM** manage versions.
 
-## 3. A bug only on staging: what steps do you follow?
+## 3. An error only on staging?
 
-1. **Gather evidence**: logs with a `traceId`, metrics, timing, frequency. Don't guess.
-2. **Diff the environments**: profiles and env vars (`/actuator/env`), versions (`/actuator/info`), real data (nulls, unicode, volume), timezone/locale, network (proxy, TLS, DNS), instance count.
-3. **Reproduce as closely as possible**: the same Docker image with staging config; Testcontainers with an anonymized copy of the data.
-4. **Add observability temporarily**: change log levels via `/actuator/loggers` instead of redeploying.
+1. **Gather evidence**: logs with `traceId`, timing, frequency.
+2. **Diff**: profile, environment variables (`/actuator/env`), versions, real data, timezone.
+3. **Reproduce**: the same Docker image with staging config.
 
 ## Follow-up questions
 
-- **Does Boot suggest fixes?** Yes. The failure analyzer prints an "Action:" section right below the error; read it first.
-- **A bug that only appears with several instances?** Usually local state (in-memory cache) or a job running twice.
-- **Prevention?** Follow 12-factor: the same image everywhere, only config differs.
-- **Trap:** "The first exception line is enough." The first line is usually a wrapper (`BeanCreationException`); the real cause is the deepest "Caused by".
+- **Does Boot suggest a fix?** Yes, the "Action:" section right under the error.
+- **Only fails with several instances?** Usually in-memory caches or duplicate jobs.
+- **Trap:** "Reading the first exception line is enough." The first line is usually just the wrapper.

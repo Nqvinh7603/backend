@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Service`, `@Repository`, `@Controller`** là `@Component` có vai trò, scan tự tạo bean. **`@Bean`** đặt trên method, cho class không sửa được hoặc cần khởi tạo riêng; **`@Configuration`** được **CGLIB proxy** nên gọi chéo method `@Bean` vẫn đúng singleton.
+**`@Service`, `@Repository`, `@Controller`** là `@Component` có vai trò, scan tự tạo bean. **`@Bean`** đặt trên method, cho class không sửa được. **`@Configuration`** được **proxy CGLIB** nên gọi chéo method `@Bean` vẫn ra một object.
 
 ```mermaid
 flowchart TD
@@ -29,60 +29,42 @@ flowchart TD
   B -->|"gọi chéo method @Bean"| P["CGLIB proxy<br/>giữ singleton"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **`@Service`/`@Repository`/`@Controller`** là `@Component` có vai trò; `@Repository` dịch exception sang **`DataAccessException`**.
-2. **`@Bean`** cho class bên ngoài hoặc khởi tạo tuỳ biến.
-3. **`@Configuration`** được proxy để **giữ singleton khi gọi chéo method**; `@Component` chứa `@Bean` là lite mode, không có proxy.
+1. Stereotype đặt trên class, `@Bean` trên method.
+2. `@Repository` dịch lỗi DB sang `DataAccessException`.
+3. `@Configuration` giữ singleton khi gọi chéo.
 
-## 1. Khi nào dùng annotation trên class, khi nào `@Bean`?
+## 1. Khi nào dùng cái nào?
 
-| Cách | Đặt ở đâu | Dùng khi |
-|---|---|---|
-| `@Component`/`@Service`/`@Repository` | Trên class | Class của bạn, khởi tạo đơn giản |
-| `@Bean` | Trên method | Class bên ngoài (`ObjectMapper`, `RestClient`), cần tham số cấu hình, chọn implementation theo điều kiện |
+Giống đăng ký nhân viên: nhân viên của mình thì ghi danh luôn (stereotype), người thuê ngoài thì phải làm hợp đồng riêng (`@Bean`).
 
-## 2. `@Repository` có gì hơn?
+| Cách | Dùng khi |
+|---|---|
+| `@Component`/`@Service`/`@Repository` | Class của bạn, khởi tạo đơn giản |
+| `@Bean` | Class bên ngoài (`ObjectMapper`, `RestClient`), cần cấu hình |
 
-Nó bật việc **dịch exception** của tầng persistence sang `DataAccessException` của Spring (qua `PersistenceExceptionTranslationPostProcessor`). Repository của Spring Data JPA đã có sẵn việc này.
-
-## 3. Vì sao `@Configuration` khác `@Component`?
+## 2. Vì sao `@Configuration` khác `@Component`?
 
 ```java
 @Configuration
 class AppConfig {
     @Bean DataSource dataSource() { return new HikariDataSource(); }
-    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); }  // trả bean singleton có sẵn
+    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); } // trả bean có sẵn
 }
 ```
 
-Class bị CGLIB tạo subclass, nên lời gọi `dataSource()` bị chặn và trả bean đã có. Đổi sang `@Component` (chế độ **lite**) thì `dataSource()` là lời gọi Java thường: **tạo thêm pool thứ hai**, ngoài sự quản lý của container.
+CGLIB chặn lời gọi `dataSource()` và trả bean đã có. Đổi sang `@Component` thì đây là lời gọi Java thường: **tạo thêm pool thứ hai**.
 
-## 4. Lite mode viết thế nào cho đúng?
+## 3. Viết an toàn trong mọi trường hợp?
 
-Inject qua **tham số method**:
-
-```java
-@Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }   // đúng singleton
-```
-
-Auto-config của Spring Boot dùng `@Configuration(proxyBeanMethods = false)` theo cách này: khởi động nhanh hơn, hợp với native image.
-
-## 5. Có những cách nào để đăng ký bean?
-
-| Cách | Dùng khi |
-|---|---|
-| Stereotype + component scan | Class của bạn, cách phổ biến nhất |
-| `@Bean` trong `@Configuration` | Class thư viện, cần logic khởi tạo |
-| `@Import(X.class)` | Kéo cấu hình hoặc class nằm ngoài package được quét |
-| `BeanRegistrar` (Spring Framework 7) | Đăng ký bằng code theo vòng lặp hay điều kiện, chạy được với AOT/native image |
-| XML `<bean>` | Dự án cũ; không dùng cho code mới |
-
-Spring Boot còn thêm bean qua **auto-configuration**, chỉ khi bạn chưa tự khai báo (`@ConditionalOnMissingBean`).
+Inject qua **tham số method**: `@Bean JdbcTemplate jdbc(DataSource ds)`. Auto-config của Boot dùng `proxyBeanMethods = false` theo cách này, khởi động nhanh hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Class `@Configuration` để `final` được không?** Không, CGLIB cần tạo subclass (trừ khi `proxyBeanMethods = false`).
-- **`proxyBeanMethods = false` dùng khi nào?** Khi các method `@Bean` không gọi chéo nhau; inject qua tham số.
-- **Có cần `@Repository` trên interface Spring Data?** Không, Spring Data tự đăng ký và đã có dịch exception.
-- **Bẫy:** "`@Service` có thêm tính năng transaction." Không. `@Service` chỉ là nhãn ngữ nghĩa; transaction đến từ `@Transactional`.
+- **Class `@Configuration` để `final` được không?** Không, CGLIB cần tạo subclass.
+- **Interface Spring Data có cần `@Repository`?** Không, đã có sẵn.
+- **Bẫy:** "`@Service` có thêm tính năng transaction." Không; transaction đến từ `@Transactional`.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Scope mặc định là **singleton**: một instance mỗi container. Singleton **không tự thread-safe**: nhiều request chạy song song trên cùng instance, nên bean phải **stateless**.
+Scope mặc định là **singleton**: một object cho cả container. Singleton **không tự thread-safe**: nhiều request chạy cùng lúc trên cùng object, nên bean phải **không giữ trạng thái** (stateless).
 
 ```mermaid
 flowchart TD
@@ -30,59 +30,44 @@ flowchart TD
   S -->|"stateless, biến cục bộ"| Y["An toàn"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Mặc định **singleton**: Spring chỉ đảm bảo một instance, **không đảm bảo thread-safe**.
-2. Giữ bean **stateless**; dữ liệu của request đi qua **tham số, biến cục bộ**; thứ dùng chung thì **bất biến** hoặc `AtomicLong`/`ConcurrentHashMap`.
-3. **Prototype trong singleton** chỉ được inject một lần: dùng **`ObjectProvider`**; Spring không gọi destroy cho prototype.
+1. Singleton là một object, không tự thread-safe.
+2. Dữ liệu request đi qua tham số.
+3. Prototype trong singleton: dùng `ObjectProvider`.
 
-## 1. Spring có những scope nào?
+## 1. Lỗi trông thế nào?
 
-| Scope | Số instance | Dùng khi |
-|---|---|---|
-| `singleton` (mặc định) | Một cho mỗi container | Service, repository, controller |
-| `prototype` | Mỗi lần lấy tạo mới | Object có state ngắn hạn |
-| `request` | Một cho mỗi HTTP request | Dữ liệu gắn với request |
-| `session` | Một cho mỗi HTTP session | Giỏ hàng, tuỳ chọn người dùng |
-| `application` | Một cho mỗi `ServletContext` | Hiếm dùng |
-
-## 2. Singleton không thread-safe thì lỗi trông thế nào?
-
-Lỗi kinh điển: lưu dữ liệu của request vào **field**.
+Giống một cuốn sổ chung cho cả văn phòng: ai cũng ghi đè vào cùng một trang thì thông tin lẫn lộn.
 
 ```java
-@Service
-class ReportService {
+@Service class ReportService {
     private Long currentUserId;          // BUG: mọi thread dùng chung
     void generate(Long userId) {
-        this.currentUserId = userId;     // thread khác có thể ghi đè ngay đây
-        // ... user A nhận báo cáo của user B
+        this.currentUserId = userId;     // thread khác ghi đè ngay đây
     }
 }
 ```
 
-Cách sửa:
+**Sửa**: truyền qua **tham số** hoặc biến cục bộ; thứ dùng chung thì dùng `AtomicLong`, `ConcurrentHashMap`.
 
-- **Truyền qua tham số** hoặc biến cục bộ (mỗi thread một bản).
-- **Bộ đếm, cache dùng chung**: `AtomicLong`, `ConcurrentHashMap`.
-- **Dependency `final`** inject lúc khởi động thì an toàn, vì chỉ đọc.
+## 2. Spring có những scope nào?
+
+| Scope | Số object |
+|---|---|
+| `singleton` (mặc định) | Một cho cả container |
+| `prototype` | Mỗi lần lấy tạo mới |
+| `request` / `session` | Một cho mỗi request / session |
 
 ## 3. Inject prototype vào singleton có gì sai?
 
-Inject chỉ xảy ra **một lần**, lúc tạo singleton. Singleton vì vậy giữ mãi một instance prototype, mất ý nghĩa "mỗi lần một cái mới".
-
-| Cách lấy instance mới | Ghi chú |
-|---|---|
-| `ObjectProvider<T>.getObject()` | Gọn, nên dùng |
-| Method `@Lookup` | Spring override method bằng CGLIB |
-| Scoped proxy (`proxyMode = TARGET_CLASS`) | Mỗi lời gọi method đi qua proxy, lấy instance theo scope |
-
-Bean `request`/`session` inject vào singleton cũng cần scoped proxy; `@RequestScope` và `@SessionScope` đã tự bật sẵn.
+Inject chỉ xảy ra **một lần**, nên singleton giữ mãi một object prototype. Muốn mỗi lần một cái mới thì dùng **`ObjectProvider<T>.getObject()`**.
 
 ## Câu hỏi nối tiếp
 
-- **`ThreadLocal` trong bean singleton có ổn không?** Được, nhưng phải `remove()` vì thread pool tái dùng thread; với virtual thread, số thread rất lớn nên càng cẩn thận về bộ nhớ.
-- **Ví dụ bug thật?** `SimpleDateFormat` làm field của singleton; thay bằng `DateTimeFormatter` (bất biến).
-- **Prototype có cần tự dọn không?** Có. Spring không quản lý phá huỷ prototype, tài nguyên phải tự đóng.
-- **Thực tế bạn dùng scope nào?** Gần như mọi bean là singleton. `prototype` cho object có state ngắn hạn như builder, parser. `request` chỉ khi thật cần dữ liệu theo request (tenant, user hiện tại); thường truyền tường minh qua tham số vẫn dễ test hơn.
-- **Bẫy:** "Singleton của Spring là Singleton pattern." Pattern GoF là một instance mỗi ClassLoader; Spring là một instance mỗi container, theo tên bean.
+- **`ThreadLocal` trong singleton được không?** Được, nhưng phải `remove()` vì thread được tái sử dụng.
+- **Ví dụ bug thật?** `SimpleDateFormat` làm field; thay bằng `DateTimeFormatter`.
+- **Bẫy:** "Singleton của Spring là Singleton pattern." Spring là một object mỗi container, không phải mỗi ClassLoader.

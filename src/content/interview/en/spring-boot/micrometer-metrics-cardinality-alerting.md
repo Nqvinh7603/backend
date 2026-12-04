@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Counter** only goes up, **Gauge** is a current value that goes up and down, **Timer** records count and duration and gives percentiles. Tags must have **low cardinality**, and alerts fire on **user-visible symptoms** against the SLO.
+A **Counter** only goes up, a **Gauge** goes up and down, a **Timer** measures duration. Tags must have **few values**; alert on **symptoms users can see**.
 
 ```mermaid
 flowchart TD
@@ -31,61 +31,36 @@ flowchart TD
   T --> L["Alert: latency vs SLO"]
 ```
 
+
 **3 points to say:**
 
-1. **Counter** (requests, errors), **Gauge** (queue length), **Timer** (latency, with percentiles).
-2. **Low-cardinality** tags: a `userId` tag creates millions of time series; per-user data goes to logs/traces.
-3. Alert on **symptoms and SLOs**, not CPU; for background jobs, alert on the **absence of a success signal**.
+1. Counter counts, Gauge samples, Timer times.
+2. Never tag with `userId`.
+3. Alert on symptoms, not CPU.
 
-## 1. How do the three meter types differ?
+## 1. How do the three metric types differ?
+
+Like a car dashboard: the odometer (Counter, only goes up), the fuel gauge (Gauge, up and down), the lap stopwatch (Timer).
 
 | Type | Value | Example |
 |---|---|---|
 | Counter | Only increases | Requests, errors |
-| Gauge | Goes up and down, read on demand | Queue length, connections in use |
-| Timer | Count + total time + histogram | Payment gateway call latency |
-
-Common misuse: a Gauge to count requests, or a Counter for a value that can drop.
+| Gauge | Up and down | Queue length |
+| Timer | Count + duration | Payment gateway latency |
 
 ## 2. Why is a `userId` tag dangerous?
 
-Every combination of tag values is **its own time series**. `provider` × `outcome` × `uri` at a few hundred series is fine; add `userId` and it explodes, and Prometheus bloats and slows down.
+Each combination of tag values is **its own series** (time series). `provider` × `outcome` gives a few dozen series, fine; adding `userId` gives **millions**, and Prometheus runs out of memory. Per-user data belongs in **logs and traces**.
 
-```java
-Timer.builder("payment.request")
-     .tag("provider", "vnpay")     // a few values: OK
-     .tag("outcome", "success")    // success/declined/error: OK
-     .publishPercentileHistogram()
-     .register(registry)
-     .record(() -> gateway.charge(req));
-```
+## 3. What alerts for a payment API?
 
-Per-user detail belongs in **logs and traces** (with a `traceId`), not in metrics.
-
-## 3. What alerts would you set for a payment API?
-
-| Signal | Example threshold |
-|---|---|
-| 5xx/timeout error rate | > 2% over 5 minutes |
-| p99 latency | > 3s over 10 minutes |
-| Payment success rate | Down 30% vs the same hour last week |
-| Orders stuck in `PENDING` | > 50 orders older than 15 minutes |
-| SLO burn rate | Burning error budget ~14x too fast |
-
-## 4. How do you catch a job that dies silently?
-
-It produces no errors, so alert on **absence**:
-
-- The job writes a `last_success_timestamp` gauge; alert when `time() - last_success > 2 × period`.
-- Or a **dead man's switch**: the job pings a heartbeat URL; no ping, alert.
+- **Error rate** > 2% over 5 minutes.
+- **p99 latency** > 3 seconds over 10 minutes.
+- **Payment success rate** drops sharply versus the same hour last week.
+- **Silent job death**: alert when there has been no successful run for too long.
 
 ## Follow-up questions
 
-- **Can client-side percentiles be aggregated across pods?** No. Use histograms and `histogram_quantile` in Prometheus.
-- **A library adds high-cardinality tags?** Block them with a `MeterFilter`.
-- **What makes a good alert?** Actionable (you know what to do after reading it) with a runbook; cause-based alerts like CPU 80% are usually noise.
-- **Trap:** "Average latency is enough." The average hides the slow requests; users hurt at p99.
-
-::::deep[The `uri` tag and real URLs]
-The `uri` tag must be a template (`/orders/{id}`), not the real URL (`/orders/123`). Spring MVC and WebFlux already tag the template in `http.server.requests`. The usual mistake is building your own metric with `request.getRequestURI()`, or an HTTP client calling a URL with the id already concatenated: every id becomes a new series.
-::::
+- **Can per-pod percentiles be combined?** No; publish histograms and compute in Prometheus.
+- **A library adds a high-cardinality tag?** Block it with a `MeterFilter`.
+- **Trap:** "Average latency is enough." Averages hide the slow requests; users suffer at p99.

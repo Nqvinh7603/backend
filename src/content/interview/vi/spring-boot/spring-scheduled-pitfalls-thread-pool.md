@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Scheduler mặc định của Spring Boot chỉ có **1 thread**: một job chậm chặn mọi job khác. Exception bị **log rồi bỏ qua**, lần bị lỡ **không chạy bù**, và cron không đặt `zone` thì dính **DST**.
+Scheduler mặc định chỉ có **1 thread**: một job chậm chặn mọi job khác. Exception bị **log rồi bỏ qua**, lần bị lỡ **không chạy bù**, thiếu `zone` thì dính đổi giờ.
 
 ```mermaid
 flowchart TD
@@ -29,49 +29,42 @@ flowchart TD
   S -->|"pool.size = 5<br/>hoặc virtual thread"| F["Các job chạy song song"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Mặc định **1 thread**: tăng **`spring.task.scheduling.pool.size`**, hoặc bật virtual thread (Java 21+).
-2. Exception bị nuốt: thêm log, metric, **`ErrorHandler`**; Spring **không chạy bù**, nên job phải **dựa trên trạng thái**.
-3. Đặt **`zone`**, cẩn thận **DST** (job bị bỏ qua hoặc chạy hai lần), giữ job **idempotent**.
+1. Mặc định 1 thread, tăng pool size.
+2. Lỡ lần chạy thì không chạy bù.
+3. Đặt `zone`, giữ job idempotent.
 
 ## 1. Job chậm làm trễ job khác, sửa sao?
 
+Giống một nhân viên làm mọi việc: đang làm báo cáo 5 phút thì việc 1 phút phải chờ.
+
 - Tăng pool: `spring.task.scheduling.pool.size=5`.
-- Hoặc để job nặng đẩy việc sang executor riêng (`@Async`, `TaskExecutor`); thread scheduler chỉ khởi động.
-- Với `spring.threads.virtual.enabled=true` (Java 21+), Boot dùng scheduler tạo **virtual thread** cho mỗi lần chạy.
+- Hoặc job nặng đẩy việc sang executor riêng (`@Async`).
+- Bật `spring.threads.virtual.enabled=true`: mỗi lần chạy dùng một virtual thread.
 
-## 2. Exception thì xử lý thế nào?
+## 2. Lỡ một lần chạy thì sao?
 
-Đừng để job chết âm thầm:
-
-- try/catch có log và tăng **metric lỗi**;
-- hoặc cấu hình `ErrorHandler` cho scheduler;
-- theo dõi `duration` và `last_success` của từng job.
-
-## 3. Lỡ một lần chạy thì sao?
-
-`@Scheduled` chỉ nằm trong bộ nhớ, lỡ là mất. Job quan trọng (đối soát cuối ngày) nên **dựa trên trạng thái** thay vì thời điểm:
+`@Scheduled` chỉ nằm trong bộ nhớ, lỡ là mất. Job quan trọng nên **dựa trên trạng thái** lưu trong DB:
 
 ```java
 @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
 void reconcile() {
-    LocalDate last = repo.lastProcessedDate();         // lưu trong DB
+    LocalDate last = repo.lastProcessedDate();
     for (LocalDate d = last.plusDays(1); d.isBefore(today()); d = d.plusDays(1)) process(d);
 }   // lỡ một đêm thì đêm sau tự bù
 ```
 
-## 4. Timezone và DST gây gì?
+## 3. Exception và đổi giờ gây gì?
 
-Ở vùng có DST, `0 30 2 * * *` **không chạy** ngày đổi giờ tiến (2:30 không tồn tại) hoặc **chạy hai lần** khi lùi giờ. Việt Nam không có DST, nhưng hệ thống phục vụ khách nước ngoài thì có.
-
-- Đặt `zone` tường minh.
-- Tránh lịch trong khung 1–3 giờ sáng ở vùng có DST.
-- Làm job **idempotent** (chạy lại không sai).
+- **Exception** bị nuốt: thêm log, metric lỗi, theo dõi lần chạy thành công cuối.
+- **Đổi giờ mùa hè** (khách nước ngoài): job 2:30 sáng có thể không chạy hoặc chạy hai lần; đặt `zone`, giữ job **idempotent**.
 
 ## Câu hỏi nối tiếp
 
-- **Hai job khác nhau có chạy song song không?** Chỉ khi pool lớn hơn 1.
-- **Job dài bị kill giữa chừng?** Cần checkpoint để chạy tiếp được.
-- **Khi nào bỏ `@Scheduled`?** Cần lịch động do người dùng tạo, chạy bù, lịch sử chạy, retry, nhiều node có cân bằng: Quartz (JDBC job store, cluster), JobRunr, db-scheduler, hoặc Kubernetes CronJob cho batch độc lập.
+- **Chạy nhiều instance thì sao?** Mỗi instance chạy một lần; cần ShedLock hoặc Quartz cluster.
+- **Khi nào bỏ `@Scheduled`?** Cần lịch động, chạy bù, lịch sử chạy: dùng Quartz, JobRunr.
 - **Bẫy:** "Mỗi `@Scheduled` có thread riêng." Mặc định tất cả chung một thread.

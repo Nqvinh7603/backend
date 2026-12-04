@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Spring Boot's default scheduler has **1 thread**: one slow job delays every other job. Exceptions are **logged and ignored**, missed runs are **never caught up**, and cron without a `zone` gets hit by **DST**.
+The default scheduler has only **1 thread**: one slow job blocks all others. Exceptions are **logged and dropped**, missed runs are **not caught up**, and no `zone` means daylight-saving surprises.
 
 ```mermaid
 flowchart TD
@@ -29,49 +29,40 @@ flowchart TD
   S -->|"pool.size = 5<br/>or virtual threads"| F["Jobs run in parallel"]
 ```
 
+
 **3 points to say:**
 
-1. **1 thread** by default: raise **`spring.task.scheduling.pool.size`** or enable virtual threads (Java 21+).
-2. Exceptions are swallowed: add logs, metrics, an **`ErrorHandler`**; Spring **doesn't catch up**, so jobs must be **state-driven**.
-3. Set **`zone`**, watch out for **DST** (a run skipped or run twice), keep jobs **idempotent**.
+1. 1 thread by default; raise the pool size.
+2. Missed runs are not caught up.
+3. Set `zone`, keep jobs idempotent.
 
-## 1. A slow job delays the others: how do you fix it?
+## 1. A slow job delays others, how to fix?
 
-- Grow the pool: `spring.task.scheduling.pool.size=5`.
-- Or have heavy jobs hand work to their own executor (`@Async`, `TaskExecutor`); the scheduler thread only kicks it off.
-- With `spring.threads.virtual.enabled=true` (Java 21+), Boot uses a scheduler that creates a **virtual thread** per run.
+Like one employee doing every task: while on a 5-minute report, the 1-minute task waits.
 
-## 2. How do you handle exceptions?
+- Raise the pool: `spring.task.scheduling.pool.size=5`.
+- Or hand heavy work to a separate executor (`@Async`).
+- Enable `spring.threads.virtual.enabled=true`: each run uses a virtual thread.
 
-Don't let a job die silently:
+## 2. What if a run is missed?
 
-- try/catch with logging and an **error metric**;
-- or configure an `ErrorHandler` on the scheduler;
-- track each job's `duration` and `last_success`.
-
-## 3. What if a run is missed?
-
-`@Scheduled` lives only in memory; a missed run is gone. Important jobs (end-of-day reconciliation) should be **state-based** rather than time-based:
+`@Scheduled` lives only in memory; a miss is gone. Important jobs should be **state-based**, with state stored in the DB:
 
 ```java
 @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
 void reconcile() {
-    LocalDate last = repo.lastProcessedDate();         // stored in the DB
+    LocalDate last = repo.lastProcessedDate();
     for (LocalDate d = last.plusDays(1); d.isBefore(today()); d = d.plusDays(1)) process(d);
-}   // miss one night and the next night catches up
+}   // miss a night and the next night catches up
 ```
 
-## 4. What do timezones and DST cause?
+## 3. What do exceptions and clock changes cause?
 
-Where DST applies, `0 30 2 * * *` **doesn't run** on spring-forward day (2:30 doesn't exist) or **runs twice** on fall-back day. Vietnam has no DST, but systems serving customers abroad do.
-
-- Set `zone` explicitly.
-- Avoid schedules between 1 and 3 a.m. in DST regions.
-- Make jobs **idempotent** (safe to rerun).
+- **Exceptions** get swallowed: add logs, an error metric, track the last successful run.
+- **Daylight saving** (foreign customers): a 2:30 a.m. job may skip or run twice; set `zone`, keep the job **idempotent**.
 
 ## Follow-up questions
 
-- **Do two different jobs run in parallel?** Only when the pool is larger than 1.
-- **A long job killed halfway?** It needs checkpoints so it can resume.
-- **When do you drop `@Scheduled`?** When you need user-defined schedules, catch-up, run history, retries, or load-balanced multi-node runs: Quartz (JDBC job store, clustering), JobRunr, db-scheduler, or a Kubernetes CronJob for standalone batches.
-- **Trap:** "Each `@Scheduled` method gets its own thread." By default they all share one.
+- **Several instances?** Each instance runs it once; you need ShedLock or a Quartz cluster.
+- **When to drop `@Scheduled`?** Dynamic schedules, catch-up, run history: use Quartz, JobRunr.
+- **Trap:** "Each `@Scheduled` gets its own thread." By default they all share one.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký class trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service dùng vẫn ghi đè được.
+Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service vẫn ghi đè được.
 
 ```mermaid
 flowchart TD
@@ -31,43 +31,38 @@ flowchart TD
   C -->|"service tự khai báo"| O["Dùng bean của service"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **Hai module**: autoconfigure chứa `@AutoConfiguration` và `@ConfigurationProperties`; starter chỉ là pom kéo autoconfigure cùng thư viện.
-2. Đăng ký trong **`AutoConfiguration.imports`**, không dựa vào component scan.
-3. Mọi bean **`@ConditionalOnMissingBean`**, có công tắc `@ConditionalOnProperty` (`enabled`); test bằng **`ApplicationContextRunner`**.
+1. Hai module: autoconfigure và starter.
+2. Đăng ký qua file imports, không qua scan.
+3. Bean nào cũng `@ConditionalOnMissingBean`.
 
 ## 1. Cấu trúc module ra sao?
 
+Giống bộ đồ nghề cho mượn: hộp (starter) chỉ ghi "bên trong có gì", còn cách lắp ráp nằm ở tờ hướng dẫn (autoconfigure).
+
 - **`acme-audit-spring-boot-autoconfigure`**: code cấu hình, properties, điều kiện.
 - **`acme-audit-spring-boot-starter`**: pom rỗng, chỉ khai báo dependency.
-- **Đăng ký**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, mỗi dòng một tên class.
+- **Đăng ký**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 
-Không dựa vào component scan: package của thư viện không nằm dưới package của app nên sẽ không bao giờ được quét.
+Không dựa vào component scan: package của thư viện không nằm dưới package của app.
 
 ## 2. Một auto-configuration trông thế nào?
 
 ```java
 @AutoConfiguration
-@ConditionalOnClass(RestClient.class)
 @ConditionalOnProperty(prefix = "acme.audit", name = "enabled", matchIfMissing = true)
 @EnableConfigurationProperties(AuditProperties.class)
 public class AuditAutoConfiguration {
     @Bean @ConditionalOnMissingBean
-    AuditClient auditClient(AuditProperties p, RestClient.Builder b) {
-        return new AuditClient(b.baseUrl(p.url()).build(), p.timeout());
-    }
+    AuditClient auditClient(AuditProperties p) { return new AuditClient(p.url()); }
 }
 ```
 
-## 3. Starter tốt khác starter gây khó chịu ở đâu?
-
-- **Ghi đè được**: bean nào cũng `@ConditionalOnMissingBean`, không ép `@Primary`.
-- **Dependency tối thiểu**: thư viện tuỳ chọn để `optional`, kèm `@ConditionalOnClass`.
-- **Không quét rộng**: không `@ComponentScan` hay `@EnableJpaRepositories` lan sang app.
-- **Có metadata**: `spring-boot-configuration-processor` cho IDE gợi ý property.
-
-## 4. Test thế nào?
+## 3. Test thế nào?
 
 Dùng **`ApplicationContextRunner`**: kiểm từng nhánh điều kiện mà không khởi động app thật.
 
@@ -75,16 +70,11 @@ Dùng **`ApplicationContextRunner`**: kiểm từng nhánh điều kiện mà kh
 new ApplicationContextRunner()
     .withConfiguration(AutoConfigurations.of(AuditAutoConfiguration.class))
     .withPropertyValues("acme.audit.enabled=false")
-    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));  // pass
+    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));
 ```
 
 ## Câu hỏi nối tiếp
 
-- **Đặt tên thế nào?** Bên thứ ba dùng `xyz-spring-boot-starter`; `spring-boot-starter-*` dành cho chính Spring.
-- **Thêm metric/health mà không bắt app cài Actuator?** Bọc phần đó bằng `@ConditionalOnClass` trỏ tới class của Actuator.
-- **Quản lý version?** BOM nội bộ, đi theo dòng Spring Boot (starter 4.x cho Boot 4.x).
-- **Bẫy:** "Cứ có `@Configuration` trong jar là service tự nhận." Không có file imports và không nằm trong scan path thì Boot không bao giờ nạp.
-
-::::deep[Chi phí của thư viện dùng chung]
-Thư viện dùng chung kéo theo coupling: mọi service bị khoá vào version của nó và phải nâng cấp cùng nhau. Giữ API nhỏ, ít dependency bắc cầu, và tôn trọng quyết định của app (ghi đè được, tắt được). Đó là điểm phân biệt người từng bảo trì starter thật với người chỉ biết cú pháp.
-::::
+- **Đặt tên thế nào?** Bên ngoài dùng `xyz-spring-boot-starter`; `spring-boot-starter-*` dành cho Spring.
+- **Thư viện tuỳ chọn?** Để `optional`, kèm `@ConditionalOnClass`.
+- **Bẫy:** "Có `@Configuration` trong jar là service tự nhận." Không có file imports thì Boot không nạp.

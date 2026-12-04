@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`ResponseEntity<T>`** is the whole HTTP response: **status, headers, body**. Returning an object directly always gives **`200 OK`**; when status or headers **depend on the outcome** use `ResponseEntity`, and for a fixed status **`@ResponseStatus`** is shorter.
+**`ResponseEntity<T>`** is the whole HTTP response: **status, headers, body**. Returning an object directly always gives **`200`**; when status or headers **depend on the result** use `ResponseEntity`, and for a fixed status **`@ResponseStatus`** is shorter.
 
 ```mermaid
 flowchart TD
@@ -30,54 +30,41 @@ flowchart TD
   Q -->|"errors, 404"| E["Throw exception<br/>advice handles it"]
 ```
 
+
 **3 points to say:**
 
-1. **`ResponseEntity`** controls status, headers, body; returning the object directly is **always 200**.
-2. Fixed status: **`@ResponseStatus`**; outcome-dependent (201 + `Location`, 204, `ETag`): **`ResponseEntity`**.
-3. 404s and errors in general: **throw an exception** and let the advice return one consistent format.
+1. Returning an object is always 200.
+2. 201 + `Location` needs `ResponseEntity`.
+3. For 404, throw an exception for the advice.
 
-## 1. How do the three ways of returning a response differ?
+## 1. How do the three approaches differ?
 
-| Way | Status | Headers | Fits |
-|---|---|---|---|
-| Return the object | Always 200 | Can't set | Simple GETs |
-| `@ResponseStatus(CREATED)` | Fixed | No | A POST that always returns 201 |
-| `ResponseEntity` | Depends on the outcome | Can set | 201 + `Location`, 404, cache headers |
+Like shipping a parcel: standard post (object, always 200), a pre-printed label (`@ResponseStatus`), or filling in the full waybill yourself (`ResponseEntity`).
 
-## 2. How do you write the common cases?
+| Approach | Status | Headers |
+|---|---|---|
+| Return object | Always 200 | Can't set |
+| `@ResponseStatus(CREATED)` | Fixed | No |
+| `ResponseEntity` | Per result | Can set |
+
+## 2. Common cases?
 
 ```java
 @PostMapping
 ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest req) {
     UserResponse u = service.create(req);
-    return ResponseEntity.created(URI.create("/api/users/" + u.id())).body(u);  // 201 + Location
+    return ResponseEntity.created(URI.create("/api/users/" + u.id())).body(u); // 201 + Location
 }
 @DeleteMapping("/{id}")
-ResponseEntity<Void> delete(@PathVariable long id) {
-    service.delete(id);
-    return ResponseEntity.noContent().build();                                  // 204
-}
+ResponseEntity<Void> delete(@PathVariable long id) { service.delete(id); return ResponseEntity.noContent().build(); }
 ```
 
-## 3. Should you use `ResponseEntity` to return a 404?
+## 3. Should `ResponseEntity` return 404?
 
-You can, but don't let every controller handle it on its own:
-
-```java
-return service.find(id).map(ResponseEntity::ok)
-              .orElse(ResponseEntity.notFound().build());   // 404, empty body
-```
-
-This returns a 404 **with no body**, out of line with the shared error format. It's usually better for the service to throw `NotFoundException` and for `@RestControllerAdvice` to return a 404 with a `ProblemDetail`.
-
-## 4. Any traps in declaring the return type?
-
-- **`ResponseEntity<?>`** or `ResponseEntity<Object>`: the OpenAPI docs can't tell what the body looks like; declare the concrete type.
-- **Returning `null`** from a method that returns an object: Spring sends `200` with an empty body, which clients struggle to tell apart from an error.
+It can, but the 404 has **no body**, out of line with the shared error format. Better: the service throws `NotFoundException` and `@RestControllerAdvice` returns 404 with a `ProblemDetail`.
 
 ## Follow-up questions
 
-- **How do you add cache headers?** `ResponseEntity.ok().eTag(v).cacheControl(CacheControl.maxAge(Duration.ofMinutes(5))).body(dto)`.
-- **What about `@ResponseStatus` on an exception?** Spring returns that status when the exception escapes; handy, but it ties a business class to HTTP, so mapping in the advice is better.
-- **What does WebFlux use?** Still `ResponseEntity`, wrapped in a `Mono`.
-- **Trap:** "Always return `ResponseEntity` to be proper REST." For a GET returning 200 it's just extra code; use it when you really need the status or headers.
+- **Add cache headers?** `ResponseEntity.ok().eTag(v).cacheControl(...).body(dto)`.
+- **What's wrong with `ResponseEntity<?>`?** OpenAPI docs can't tell what the body looks like.
+- **Trap:** "Always return `ResponseEntity` to be proper." For a GET returning 200 it's just extra code.

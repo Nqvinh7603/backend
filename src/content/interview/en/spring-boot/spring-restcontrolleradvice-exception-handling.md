@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@RestControllerAdvice`** turns exceptions into HTTP responses in **one place**: controllers hold only the happy path, and every endpoint returns errors in **the same format**. When several handlers match, Spring picks the **closest exception type**.
+**`@RestControllerAdvice`** puts turning exceptions into HTTP responses in **one place**: controllers hold only the happy path, and every endpoint returns errors in **the same format**. When several handlers match, the **closest exception type** wins.
 
 ```mermaid
 flowchart TD
@@ -30,64 +30,38 @@ flowchart TD
   A -->|"generic Exception"| E["500, log ERROR"]
 ```
 
+
 **3 points to say:**
 
-1. One advice, **one error format** for every endpoint; scattered try-catch leads to drifting formats, missed logs, even **200 with an error message**.
-2. When several handlers match: **the local handler wins**, then the **closest exception type** in the hierarchy.
-3. Services throw **unchecked custom exceptions** with an error code; the generic `Exception` handler **logs ERROR and returns 500 without details**.
+1. One advice, one error format.
+2. Closest exception type wins.
+3. The generic handler returns 500 without details.
 
 ## 1. What does an advice look like?
+
+Like a shared customer-care desk: complaints from every department get answered with one template.
 
 ```java
 @RestControllerAdvice
 class GlobalExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
-    ProblemDetail notFound(OrderNotFoundException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());   // 404
-    }
+    ProblemDetail notFound(OrderNotFoundException e) { return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage()); }
     @ExceptionHandler(Exception.class)
-    ProblemDetail unexpected(Exception e) {
-        log.error("Unhandled", e);
-        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);                // 500, no details leaked
-    }
+    ProblemDetail unexpected(Exception e) { log.error("Unhandled", e); return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR); }
 }
 ```
 
-For validation errors (`MethodArgumentNotValidException`), add an `errors` property listing `field` and `message`.
+## 2. Several handlers match, who wins?
 
-## 2. Several handlers match: which wins?
+- A handler **in the controller itself** beats the advice.
+- Within one place, the **closest** type wins: `OrderNotFoundException` > `RuntimeException` > `Exception`. Declaration order doesn't matter.
 
-- An `@ExceptionHandler` **inside the controller itself** beats the advice.
-- Then the advices by **`@Order`**; with several advices and no order, the order isn't guaranteed.
-- Within each, the **closest type** wins: `OrderNotFoundException` > `RuntimeException` > `Exception`.
+## 3. How should custom exceptions look?
 
-## 3. How does `@Valid` differ from `@Validated`?
-
-| Criterion | `@Valid` (Jakarta) | `@Validated` (Spring) |
-|---|---|---|
-| Used for | Parameters, nested objects | Validation groups; on a class to validate method parameters |
-| `@RequestBody` failure | `MethodArgumentNotValidException` | |
-| Method parameter failure | `HandlerMethodValidationException` (Spring 6.1+) or `ConstraintViolationException` | |
-
-## 4. How should you write custom exceptions?
-
-Each business error is an **unchecked** exception that carries an **error code**. The service just throws; the advice decides the status and body.
-
-```java
-public class OrderNotFoundException extends BusinessException {
-    public OrderNotFoundException(long id) {
-        super(ErrorCode.ORDER_NOT_FOUND, "Order not found: " + id);   // ErrorCode already holds status 404
-    }
-}
-orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
-```
-
-One handler for `BusinessException` covers every business error: adding a new error needs no new handler.
+Each business error is an **unchecked** exception carrying an **error code**. Services just throw; one handler for the parent `BusinessException` is enough, so new errors need no new handler.
 
 ## Follow-up questions
 
-- **Built-in handling for standard Spring MVC exceptions?** Extend `ResponseEntityExceptionHandler`.
-- **RFC 9457 for framework errors?** Turn on `spring.mvc.problemdetails.enabled=true`.
-- **Which log level?** Expected business errors: WARN without a stack trace; only unexpected errors get ERROR.
-- **Why are custom exceptions unchecked?** Checked exceptions force every layer to declare `throws`, and by default `@Transactional` doesn't roll back on them.
-- **Trap:** "`@Valid` validates nested objects automatically." A nested field must itself be marked `@Valid` to cascade.
+- **Why unchecked?** Checked forces `throws` on every layer, and `@Transactional` doesn't roll back on them by default.
+- **Validation errors?** Catch `MethodArgumentNotValidException` and return the list of bad fields.
+- **Trap:** "`@Valid` validates nested objects automatically." Nested fields need `@Valid` too.

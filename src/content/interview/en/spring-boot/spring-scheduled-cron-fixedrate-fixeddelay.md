@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Turn on **`@EnableScheduling`** and put **`@Scheduled`** on a method. **`fixedRate`** counts from when the previous run **started**, **`fixedDelay`** from when it **finished**, **`cron`** follows the calendar.
+Turn on **`@EnableScheduling`** and put **`@Scheduled`** on a method. **`fixedRate`** counts from when the last run **started**, **`fixedDelay`** from when it **ended**, and **`cron`** follows the calendar clock.
 
 ```mermaid
 flowchart TD
@@ -29,53 +29,40 @@ flowchart TD
   S -->|"cron 0 0 2 * * *"| C["Exactly 2 a.m."]
 ```
 
+
 **3 points to say:**
 
-1. **`fixedRate`**: from the start; **`fixedDelay`**: from the end, so runs never overlap; **`cron`**: real calendar time.
-2. Spring cron has **6 fields**, with **seconds** first, versus 5 fields in Unix cron.
-3. Always set **`zone`**, and use **day names** (`MON-FRI`) rather than numbers.
+1. `fixedDelay` counts from the last finish.
+2. Spring cron has 6 fields, adding seconds.
+3. Always set `zone`.
 
-## 1. How do you write the three kinds?
+## 1. How are the three written?
+
+Like a watering schedule: exactly 7 a.m. (cron), every 2 hours from the last start (fixedRate), or finish watering then rest 2 hours (fixedDelay).
 
 ```java
-@Scheduled(fixedRate = 60_000)                          // every minute, counted from the previous start
+@Scheduled(fixedRate = 60_000)                         // from the last start
 void pollRates() { }
-
-@Scheduled(fixedDelay = 5_000, initialDelay = 10_000)   // rest 5s after finishing
+@Scheduled(fixedDelay = 10_000)                        // 8-second job → starts 18 seconds apart
 void drainOutbox() { }
-
 @Scheduled(cron = "0 0/15 9-17 * * MON-FRI", zone = "Asia/Ho_Chi_Minh")
-void syncInventory() { }                                // 9:00, 9:15, ..., 17:45
+void syncInventory() { }
 ```
 
 ## 2. How do you read a cron expression?
 
-Six fields: `second minute hour day-of-month month day-of-week`.
+Six fields: `second minute hour day month weekday`. `0 0/15 9-17 * * MON-FRI` is every 15 minutes from 9:00 to 17:45, Monday to Friday.
 
-`0 0/15 9-17 * * MON-FRI`: second 0, every 15 minutes from minute 0, hours 9 to 17, Monday to Friday. The last run is **17:45**, because hour 17 still matches.
+## 3. Which one to pick?
 
-Special characters: `L` (last day of the month), `#` (`MON#1` is the first Monday), macros `@daily`, `@hourly`.
-
-## 3. Which one do you pick?
-
-| Kind | Fits |
+| Type | Fits |
 |---|---|
-| `fixedDelay` | Queue processing where runs must not overlap |
+| `fixedDelay` | Queue draining, no overlapping runs |
 | `fixedRate` | Regular sampling |
-| `cron` | Business tied to wall-clock time (2 a.m., month end) |
-
-Move expressions into properties: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
-
-## 4. The day-of-week trap?
-
-- **Spring**: 0–7, where 0 and 7 are Sunday, so `1` is Monday.
-- **Quartz**: 1–7, where `1` is Sunday.
-
-Use names (`MON`, `SUN`) to avoid mix-ups.
+| `cron` | Wall-clock times (2 a.m., month end) |
 
 ## Follow-up questions
 
-- **`fixedRate` with a job longer than the period?** By default runs don't overlap; the next one starts as soon as the previous finishes.
-- **Why set `zone`?** Servers and containers usually run in UTC; without it a 2 a.m. job runs at 9 a.m. Vietnam time.
-- **A more readable interval?** `fixedDelayString = "PT5S"` (`Duration` format).
-- **Trap:** "Copying a cron line from a Linux crontab just works." It lacks the seconds field, so Spring rejects or misreads it.
+- **Why set `zone`?** Servers usually run UTC; without it a 2 a.m. job runs at 9 a.m. Vietnam time.
+- **Weekdays as numbers?** Use names (`MON`, `SUN`) to avoid Spring vs Quartz confusion.
+- **Trap:** "A Linux crontab line works as is." It lacks the seconds field, so Spring misreads it.

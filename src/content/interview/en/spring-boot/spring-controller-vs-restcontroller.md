@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@RestController` = `@Controller` + `@ResponseBody`**: the return value is written straight into the body (JSON); with `@Controller`, the returned string is a **view name**. **Post/Redirect/Get** means redirecting to a GET after a POST, so F5 doesn't resubmit the form.
+**`@RestController` = `@Controller` + `@ResponseBody`**: the return value is written straight to the body (JSON). With `@Controller`, a returned string is a **view name** rendered as HTML. **Post/Redirect/Get**: after a POST, redirect to a GET.
 
 ```mermaid
 flowchart TD
@@ -29,51 +29,43 @@ flowchart TD
   P["POST form"] -->|"redirect: 302"| G["GET result page<br/>F5 only re-GETs"]
 ```
 
+
 **3 points to say:**
 
-1. **`@RestController`** returns data; **`@Controller`** returns a view name (Thymeleaf, JSP).
-2. **`redirect:`**: 2 requests, URL changes; **`forward:`**: 1 internal request, URL stays.
-3. **PRG** stops form resubmission on F5; a REST API returns **`201 Created` + `Location`**, not a redirect.
+1. `@RestController` returns data, `@Controller` a view name.
+2. Redirect: 2 requests; forward: 1.
+3. PRG stops form resubmission on F5.
 
 ## 1. Where do the two annotations differ?
 
-- **`@Controller`**: `return "orders/list"` → the `ViewResolver` finds the template and renders HTML.
-- **`@RestController`**: `return orderDto` → an `HttpMessageConverter` turns the object into JSON.
-- To control status and headers, return a **`ResponseEntity`**.
+Like a restaurant: `@Controller` plates the dish nicely (HTML), `@RestController` packs it for takeaway (JSON).
 
-## 2. How does redirect differ from forward?
+- **`@Controller`**: `return "orders/list"` → finds a template and renders HTML.
+- **`@RestController`**: `return orderDto` → turns the object into JSON.
 
-| Criterion | `redirect:/orders/42` | `forward:/orders/42` |
+## 2. Redirect vs forward?
+
+| | `redirect:/orders/42` | `forward:/orders/42` |
 |---|---|---|
-| Requests | 2 (the browser calls again) | 1 |
-| Browser URL | Changes | Stays |
-| Request data | Lost; use flash attributes | Kept |
-| Other domains | Allowed | No |
+| Requests | 2 | 1 |
+| Browser URL | Changes | Unchanged |
+| Request data | Lost (use flash attributes) | Kept |
 
-## 3. How do you write PRG?
+## 3. How is PRG written?
 
 ```java
 @PostMapping("/orders")
-String create(@Valid OrderForm form, BindingResult br, RedirectAttributes ra) {
-    if (br.hasErrors()) return "orders/new";        // re-render the form, no redirect
+String create(@Valid OrderForm form, RedirectAttributes ra) {
     Long id = orderService.create(form);
     ra.addFlashAttribute("msg", "Order placed");
-    return "redirect:/orders/" + id;                // F5 only resends a GET
+    return "redirect:/orders/" + id;    // F5 only resends the GET
 }
 ```
 
-Without PRG, pressing F5 on the result page resends the POST and can **create a duplicate order**. PRG lowers the risk in the UI; real duplicate protection still needs an idempotency key or a unique constraint.
-
-## 4. One app with both web pages and an API: how do you organize it?
-
-- Split by prefix: `/api/**` uses `@RestController`, the rest `@Controller`; they share the service layer.
-- Two `@ControllerAdvice`s (scoped by `basePackages`/`annotations`): one returns error pages, one returns JSON.
-- Two `SecurityFilterChain`s: session + CSRF for the web, stateless JWT for the API.
+Without PRG, F5 on the result page resends the POST and can **create a duplicate order**.
 
 ## Follow-up questions
 
-- **How long does a flash attribute live?** Stored briefly in the session, removed after the next request.
-- **What does a REST API return after creating something?** `201 Created` with a `Location` header.
-- **Is PRG enough to stop duplicates?** No: a double click or a network retry still sends two POSTs; you need server-side idempotency.
-- **One method in a `@Controller` needs to return JSON?** Put `@ResponseBody` on that method only; the other methods still return view names.
-- **Trap:** "redirect and forward only differ in the URL." They also differ in request count, data lifetime and browser history.
+- **What does a REST API return after create?** `201 Created` with `Location`, no redirect.
+- **Is PRG enough to stop duplicates?** No; a double click still sends two POSTs, so the server needs idempotency.
+- **Trap:** "Redirect and forward only differ in URL." They also differ in request count and data lifetime.

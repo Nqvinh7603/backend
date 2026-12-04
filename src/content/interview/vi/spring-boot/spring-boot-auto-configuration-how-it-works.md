@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@EnableAutoConfiguration` nạp các class trong file **`AutoConfiguration.imports`** của mọi jar; mỗi class là `@AutoConfiguration` có **điều kiện**. Auto-config chạy **sau bean của bạn**, nên bạn khai báo bean cùng kiểu thì mặc định lùi lại.
+`@EnableAutoConfiguration` nạp các class trong file **`AutoConfiguration.imports`** của mọi jar; mỗi class chỉ tạo bean **khi điều kiện khớp**. Nó chạy **sau bean của bạn**, nên bạn tự khai báo bean thì nó **lùi lại**.
 
 ```mermaid
 flowchart TD
@@ -31,56 +31,42 @@ flowchart TD
   M -->|"bạn đã khai báo"| U["Dùng bean của bạn"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Danh sách auto-config nằm trong **`AutoConfiguration.imports`**; mỗi cái là `@Configuration` **có điều kiện**.
-2. Bean của bạn thắng nhờ **`@ConditionalOnMissingBean`**: "mặc định hợp lý, nhưng luôn ghi đè được".
-3. Debug bằng **`--debug`** (condition evaluation report) hoặc **`/actuator/conditions`**.
+1. Danh sách nằm trong `AutoConfiguration.imports`.
+2. Bean của bạn thắng nhờ `@ConditionalOnMissingBean`.
+3. Debug bằng `--debug`.
 
 ## 1. Một auto-config trông thế nào?
+
+Giống phòng khách sạn có sẵn đồ dùng: bạn mang theo bàn chải riêng thì khách sạn không đặt thêm.
 
 ```java
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnSingleCandidate(DataSource.class)
-@EnableConfigurationProperties(JdbcProperties.class)
 public class JdbcTemplateAutoConfiguration {
     @Bean @ConditionalOnMissingBean
-    JdbcTemplate jdbcTemplate(DataSource ds, JdbcProperties props) { /* ... */ }
+    JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
 }
 ```
-
-File đăng ký: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 
 ## 2. Các điều kiện hay gặp?
 
 - **`@ConditionalOnClass`**: có class trên classpath.
 - **`@ConditionalOnMissingBean`**: chưa có bean cùng kiểu.
-- **`@ConditionalOnSingleCandidate`**: có đúng một ứng viên (hoặc một `@Primary`).
-- **`@ConditionalOnProperty`**: property bật.
-- **`@ConditionalOnWebApplication`**: là web app.
+- **`@ConditionalOnSingleCandidate`**: có đúng một ứng viên.
+- **`@ConditionalOnProperty`**: property được bật.
 
-Thứ tự giữa các auto-config khai báo bằng `before`/`after`.
+## 3. Thêm DataSource thứ hai, vì sao JPA ngừng chạy?
 
-## 3. Thêm DataSource thứ hai, vì sao JPA "ngừng chạy"?
-
-1. Bạn tự khai báo `DataSource`, nên `DataSourceAutoConfiguration` lùi lại.
-2. `HibernateJpaAutoConfiguration` cần `@ConditionalOnSingleCandidate(DataSource.class)`.
-3. Hai ứng viên, không cái nào `@Primary`: điều kiện không khớp, JPA không được cấu hình.
-
-**Sửa**: đánh `@Primary` cho datasource chính; datasource thứ hai tự cấu hình `LocalContainerEntityManagerFactoryBean` và `TransactionManager` riêng, package entity riêng.
-
-## 4. Debug thế nào?
-
-Chạy với `--debug`, hoặc gọi `/actuator/conditions`: thấy từng điều kiện khớp hay không và lý do.
+JPA cần **đúng một** `DataSource`. Có hai mà không cái nào `@Primary` thì điều kiện không khớp, JPA không được cấu hình. **Sửa**: đánh `@Primary` cho datasource chính, cái thứ hai tự cấu hình riêng.
 
 ## Câu hỏi nối tiếp
 
-- **`spring.factories` còn dùng không?** Boot 2.7 chuyển sang `AutoConfiguration.imports`; từ Boot 3 (và Boot 4) chỉ còn cách mới.
-- **Hai `TransactionManager` thì sao?** Chỉ rõ `@Transactional("secondaryTx")`, nếu không sẽ dùng nhầm cái mặc định.
-- **Vì sao auto-config dùng `proxyBeanMethods = false`?** Nhẹ hơn, khởi động nhanh hơn; dependency truyền qua tham số method thay vì gọi chéo method.
-- **Bẫy:** "Auto-configuration là phép màu khó kiểm soát." Nó chỉ là `@Configuration` có điều kiện; report điều kiện nói rõ vì sao mỗi bean được tạo.
-
-::::deep[Spring Boot 4 chia nhỏ module autoconfigure]
-Spring Boot 4 tách khối `spring-boot-autoconfigure` lớn thành nhiều module nhỏ theo công nghệ (ví dụ phần JDBC nằm trong `spring-boot-jdbc`), nên một số auto-config đổi package. Cơ chế không đổi: vẫn là file `AutoConfiguration.imports` và các điều kiện. Ai `exclude` auto-config theo tên class đầy đủ cần kiểm tra lại tên khi nâng cấp.
-::::
+- **`spring.factories` còn dùng không?** Không, từ Boot 3 chỉ còn `AutoConfiguration.imports`.
+- **Xem vì sao bean được tạo?** `--debug` hoặc `/actuator/conditions`.
+- **Bẫy:** "Auto-config là phép màu khó kiểm soát." Nó chỉ là `@Configuration` có điều kiện.

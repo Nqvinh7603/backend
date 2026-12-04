@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@RequestMapping`** is the base annotation; **`@GetMapping`, `@PostMapping`…** are shortcuts with the HTTP method built in. Request data reaches parameters from three sources: **`@PathVariable`** (path), **`@RequestParam`** (query string, form), **`@RequestBody`** (JSON body).
+**`@RequestMapping`** is the base annotation; **`@GetMapping`, `@PostMapping`…** are shortcuts with the HTTP method built in. Data comes from three places: **`@PathVariable`** (path), **`@RequestParam`** (query), **`@RequestBody`** (JSON body).
 
 ```mermaid
 flowchart TD
@@ -29,36 +29,37 @@ flowchart TD
   R -->|"body"| B["@RequestBody OrderRequest"]
 ```
 
+
 **3 points to say:**
 
-1. **`@RequestMapping`** is the base (URL, method, headers, content type); put the prefix on the class, **shortcuts** on methods.
-2. **Path** for ids, **query** for filtering/paging, **body** for create/update data.
-3. **`@RequestParam` is required by default** (missing means `400`): use `required = false`, `defaultValue` or `Optional`.
+1. Path for ids, query for filters, body for data.
+2. Prefix on the class, shortcuts on methods.
+3. `@RequestParam` is required by default.
 
 ## 1. How do you write a tidy controller?
 
+Like a postal address: the house number (path), a note like "deliver in office hours" (query), and the goods in the box (body).
+
 ```java
 @RestController
-@RequestMapping("/api/users")                 // shared prefix at class level
+@RequestMapping("/api/users")            // shared prefix
 class UserController {
-    @GetMapping("/{id}")                       // = @RequestMapping(value="/{id}", method=GET)
-    UserResponse get(@PathVariable long id) { ... }
-    @PostMapping
-    UserResponse create(@Valid @RequestBody CreateUserRequest req) { ... }
+    @GetMapping("/{id}") UserResponse get(@PathVariable long id) { ... }
+    @PostMapping UserResponse create(@Valid @RequestBody CreateUserRequest req) { ... }
 }
 ```
 
-`@RequestMapping` at class level gives the prefix; at method level use the shortcuts for clarity.
-
 ## 2. Where does each annotation read from?
 
-| Annotation | Source | Example request | Typical use |
-|---|---|---|---|
-| `@PathVariable` | Path | `GET /users/10` | Resource id |
-| `@RequestParam` | Query string, form | `GET /users?keyword=an&page=1` | Filtering, search, paging |
-| `@RequestBody` | Body | `POST /users` + JSON | Create, update |
+| Annotation | Example request | Typical use |
+|---|---|---|
+| `@PathVariable` | `GET /users/10` | Id |
+| `@RequestParam` | `GET /users?keyword=an&page=1` | Filtering, paging |
+| `@RequestBody` | `POST /users` + JSON | Create, update |
 
 ## 3. How do you declare optional parameters?
+
+`@RequestParam` is **required by default**: missing means **`400`**.
 
 ```java
 @GetMapping
@@ -66,15 +67,8 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
                           @RequestParam(defaultValue = "0") int page) { ... }
 ```
 
-`@RequestParam` is **required** by default: missing means `400`. Use `required = false`, `defaultValue` or `Optional<String>`.
-
-## 4. What about type conversion errors?
-
-`GET /users/abc` with `long id` throws `MethodArgumentTypeMismatchException` and Spring returns `400`. Malformed JSON in the body throws `HttpMessageNotReadableException`, also `400`. Handle them in `@RestControllerAdvice` so they come back in the shared error format.
-
 ## Follow-up questions
 
-- **Why do you sometimes need `@PathVariable("id")`?** When code is compiled without the `-parameters` flag, Spring can't read parameter names; Spring Boot's Maven/Gradle plugins turn the flag on.
-- **Bind many query params into one object?** Drop the annotation and take a class/record as the parameter (data binding), e.g. `UserFilter filter`.
-- **Can a GET have a body?** HTTP doesn't forbid it, but many proxies and clients drop it; for complex filters use `POST /users/search`.
-- **Trap:** "Sensitive data in the query string is fine because there's HTTPS." The URL still lands in access logs, browser history and the `Referer` header.
+- **Wrong type (`/users/abc` with `long id`)?** Spring returns `400`.
+- **Many query params into one object?** Use a record as the parameter, no annotation needed.
+- **Trap:** "Sensitive data in the query is fine over HTTPS." URLs still land in logs and browser history.

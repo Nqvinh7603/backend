@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Actuator** thêm endpoint vận hành (`health`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`…); mặc định qua HTTP chỉ mở **`health`**. Trên production: **expose tối thiểu**, **port quản trị riêng**, **có xác thực**.
+**Actuator** thêm các endpoint vận hành (`health`, `metrics`, `prometheus`, `loggers`, `env`, `heapdump`…); mặc định qua HTTP chỉ mở **`health`**. Production: **mở tối thiểu**, **port riêng**, **có xác thực**.
 
 ```mermaid
 flowchart TD
@@ -29,28 +29,31 @@ flowchart TD
   N -->|"phải xác thực"| S["loggers, env, heapdump"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Actuator là endpoint vận hành; mặc định qua HTTP **chỉ có `health`**.
-2. **`heapdump`, `env`, `loggers`** là nhạy cảm: lộ secret hoặc cho đổi hành vi app.
-3. Expose tối thiểu, port riêng không ra internet, có xác thực; **`show-details: when-authorized`** để không lộ tên DB, host.
+1. Mặc định chỉ mở `health`.
+2. `heapdump`, `env`, `loggers` rất nhạy cảm.
+3. Port riêng, có xác thực.
 
 ## 1. Endpoint nào hay dùng?
 
+Giống bảng điện trong nhà: thợ cần mở để kiểm tra, nhưng không thể để ngoài đường cho ai cũng bật tắt.
+
 - **`health`**: tình trạng app, dùng cho probe.
-- **`info`**: version, git commit (qua `git.properties`), xác nhận bản đang chạy.
-- **`metrics`, `prometheus`**: số đo qua Micrometer.
-- **`loggers`**: đổi log level lúc runtime.
-- **`env`, `configprops`, `beans`, `conditions`**: xem cấu hình và bean.
-- **`threaddump`, `heapdump`**: chẩn đoán JVM.
+- **`info`**: version đang chạy.
+- **`prometheus`**: số đo cho Prometheus.
+- **`loggers`**: đổi log level lúc đang chạy.
 
 ## 2. Vì sao phải cẩn thận?
 
-- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng trong bộ nhớ.
+- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng.
 - **`env`** lộ cấu hình.
-- **`loggers`** cho người khác bật DEBUG: tràn đĩa, log ra dữ liệu nhạy cảm.
+- **`loggers`** cho người khác bật DEBUG, tràn đĩa và ghi ra dữ liệu nhạy cảm.
 
-Đã có nhiều vụ lộ dữ liệu chỉ vì Actuator mở công khai.
+Mở `include=*` không xác thực trên production là lỗi rò rỉ kinh điển.
 
 ## 3. Cấu hình an toàn thế nào?
 
@@ -58,23 +61,11 @@ flowchart TD
 management:
   server.port: 8081                    # port riêng, chỉ mở trong cluster
   endpoints.web.exposure.include: health,info,prometheus
-  endpoint.health:
-    show-details: when-authorized      # người ngoài chỉ thấy UP/DOWN
-    probes.enabled: true
+  endpoint.health.show-details: when-authorized
 ```
-
-```java
-http.securityMatcher(EndpointRequest.toAnyEndpoint())
-    .authorizeHttpRequests(a -> a
-        .requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
-        .anyRequest().hasRole("OPS"));
-```
-
-Trên Kubernetes, Prometheus scrape qua port quản trị bên trong cluster; ingress chỉ route port ứng dụng.
 
 ## Câu hỏi nối tiếp
 
-- **Dùng `loggers` khi điều tra sự cố?** Bật DEBUG tạm cho một package, xong thì tắt lại.
-- **Health có nên kiểm tra mọi thứ?** Không. Probe gọi liên tục, tránh kiểm tra tốn kém; dùng group riêng.
-- **Bật tắt từng endpoint?** Từ Boot 3.4 dùng `management.endpoint.<id>.access` (`none`, `read-only`, `unrestricted`) thay cho `enabled`.
-- **Bẫy:** "Đặt sau VPN là đủ." Vẫn cần giới hạn exposure và xác thực, vì nhiều người và hệ thống nội bộ cũng vào được.
+- **Dùng `loggers` khi điều tra?** Bật DEBUG tạm cho một package, xong thì tắt.
+- **Health có nên kiểm tra mọi thứ?** Không; probe gọi liên tục, tránh kiểm tra tốn kém.
+- **Bẫy:** "Đặt sau VPN là đủ." Vẫn cần giới hạn endpoint và xác thực.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Spring resolves beans **by type**; with several candidates and nothing to pick one, startup fails with **`NoUniqueBeanDefinitionException`**. Pick with **`@Primary`**, **`@Qualifier`**, the parameter name, or inject them all as **`List<T>`/`Map<String, T>`**.
+Spring finds beans **by type**; several candidates without a hint fail startup with **`NoUniqueBeanDefinitionException`**. Disambiguate with **`@Primary`**, **`@Qualifier`**, or inject all of them as **`List<T>`**.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,46 @@ flowchart TD
   N -->|"no"| E["NoUniqueBeanDefinitionException"]
 ```
 
+
 **3 points to say:**
 
-1. Several beans of one type and nothing to choose: **`NoUniqueBeanDefinitionException`** at startup.
-2. **`@Primary`** for the default bean, **`@Qualifier`** when the caller chooses; **`@Qualifier` beats `@Primary`**; the parameter name is the last fallback.
-3. Need every implementation: inject a **`List`/`Map`** (Strategy pattern), ordered with `@Order`.
+1. Several beans of a type need a hint.
+2. `@Qualifier` beats `@Primary`.
+3. Need all of them: inject a `List` or `Map`.
 
-## 1. In what order does Spring pick a bean?
+## 1. When `@Primary`, when `@Qualifier`?
 
-1. A matching `@Qualifier`.
-2. The `@Primary` bean.
-3. The bean with the highest `@Priority`.
-4. A bean name equal to the parameter/field name.
-
-If it still can't choose, it throws.
-
-## 2. When `@Primary`, when `@Qualifier`?
+Like a restaurant with a house special: a guest who doesn't choose gets the special (`@Primary`), a guest who orders by name gets exactly that dish (`@Qualifier`).
 
 | Approach | Use when |
 |---|---|
-| `@Primary` | There is a clear default implementation (e.g. the main `DataSource`) |
-| `@Qualifier` | The caller actively chooses what it needs |
-| `List`/`Map` | You need all of them, chosen at runtime (Strategy) |
+| `@Primary` | There's a clear default implementation |
+| `@Qualifier` | The caller chooses explicitly |
+| `List`/`Map` | Need all, pick at runtime |
 
-When both are present, **`@Qualifier` wins** at the injection point. You can define your own annotation meta-annotated with `@Qualifier` to avoid scattered strings.
+## 2. In what order does Spring choose?
 
-## 3. What does the Strategy pattern with a List look like?
+1. A matching `@Qualifier`.
+2. The `@Primary` bean.
+3. A bean name matching the parameter name (last resort).
+
+Still ambiguous means an error.
+
+## 3. Strategy pattern with a List?
 
 ```java
-@Service
-class PaymentService {
+@Service class PaymentService {
     private final Map<String, PaymentGateway> byCode;
-    PaymentService(List<PaymentGateway> gateways) {             // VnpayGateway, MomoGateway...
-        this.byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
+    PaymentService(List<PaymentGateway> gateways) {
+        byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
     }
-    Result pay(Order o) { return byCode.get(o.method()).pay(o); }  // no switch needed
 }
 ```
 
-A new gateway is just a new bean, following the **Open/Closed** principle. If you need ordering (chain of responsibility), put `@Order` on the beans; the `List` is sorted by it.
+A new payment gateway is just one more bean, no `switch` to edit.
 
 ## Follow-up questions
 
-- **Optional or lazy dependencies?** `ObjectProvider<T>`: no failure when the bean is missing.
-- **Replacing a bean in tests?** `@MockitoBean` (which replaced `@MockBean`, removed in Boot 4) replaces by type; with several candidates you need a qualifier too.
-- **Where do `Map<String, T>` keys come from?** The bean names.
-- **Trap:** "A different field name is enough." That's only the last fallback and breaks when someone renames it; use an explicit qualifier.
+- **Optional dependency?** `ObjectProvider<T>`, no error when the bean is missing.
+- **Replace a bean in tests?** `@MockitoBean` (replacing `@MockBean`, removed in Boot 4).
+- **Trap:** "Renaming the field is enough." That's only the last resort and breaks on rename.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@EventListener`** chạy **ngay khi publish, trong cùng transaction**; **`@TransactionalEventListener`** (mặc định `AFTER_COMMIT`) **chỉ chạy khi đã commit**. Phản ứng ở service khác hoặc **phải bền** thì dùng **Kafka qua outbox**.
+**`@EventListener`** chạy **ngay khi publish, trong cùng transaction**; **`@TransactionalEventListener`** (mặc định `AFTER_COMMIT`) **chỉ chạy khi đã commit**. Gửi sang service khác hoặc **không được mất** thì dùng **Kafka qua outbox**.
 
 ```mermaid
 flowchart TD
@@ -29,13 +29,26 @@ flowchart TD
   A -->|"crash: mất event"| K["Cần bền: outbox + Kafka"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **`@EventListener`** đồng bộ, trong transaction: lỗi listener có thể **rollback nghiệp vụ**, và có thể phản ứng với dữ liệu sau đó bị rollback.
-2. **`@TransactionalEventListener`** chạy **sau commit**, nhưng app crash thì **vẫn mất event**.
-3. Cùng service và mất được: Spring event; khác service hoặc phải bền: **outbox + Kafka**.
+1. `@EventListener` chạy ngay, trước commit.
+2. `AFTER_COMMIT` chạy sau commit, crash vẫn mất.
+3. Khác service hoặc phải bền: outbox + Kafka.
 
-## 1. Code trông thế nào?
+## 1. Khác nhau ở đâu?
+
+Giống báo tin vui: `@EventListener` là gọi điện báo ngay khi vừa nộp hồ sơ (lỡ bị trả hồ sơ thì báo sai), `@TransactionalEventListener` là chờ có kết quả mới báo.
+
+| | `@EventListener` | `@TransactionalEventListener` |
+|---|---|---|
+| Chạy khi | Ngay lúc publish | Sau commit |
+| Transaction rollback | Đã chạy rồi | Không chạy |
+| Lỗi listener | Có thể rollback nghiệp vụ | Không ảnh hưởng commit |
+
+## 2. Code trông thế nào?
 
 ```java
 @Transactional
@@ -44,39 +57,19 @@ public Booking book(BookCmd cmd) {
     events.publishEvent(new BookingCreated(b.id()));
     return b;
 }
-
-@TransactionalEventListener(phase = AFTER_COMMIT)
-@Async   // không chặn request
+@TransactionalEventListener @Async
 void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 ```
 
-## 2. Hai loại listener khác nhau ở đâu?
+## 3. Khi nào dùng Kafka?
 
-| Tiêu chí | `@EventListener` | `@TransactionalEventListener` |
-|---|---|---|
-| Chạy khi | ngay lúc publish | sau pha của transaction (`AFTER_COMMIT`, `AFTER_ROLLBACK`, `BEFORE_COMMIT`...) |
-| Lỗi listener | ném lên publisher, có thể rollback | không ảnh hưởng commit đã xong |
-| Không có transaction | vẫn chạy | mặc định bị bỏ qua (trừ `fallbackExecution = true`) |
+- **Spring event**: trong cùng app, mất cũng không sao (xoá cache, email không quan trọng).
+- **Kafka**: giữa các service, phải bền và retry được.
 
-## 3. `AFTER_COMMIT` có bẫy gì?
-
-- **Transaction cũ đã kết thúc**: muốn ghi DB phải mở transaction mới (`@Transactional(propagation = REQUIRES_NEW)` hoặc `@Async`).
-- **App crash ngay sau commit**: event biến mất, **không có retry**.
-
-## 4. Spring event hay Kafka?
-
-| Tiêu chí | Spring event | Kafka |
-|---|---|---|
-| Phạm vi | trong cùng ứng dụng | giữa các service |
-| Bền | không | có, retry, replay |
-| Consumer | listener trong process | nhiều consumer độc lập |
-| Hợp với | xoá cache, ghi metric, email không quan trọng | nghiệp vụ phải xảy ra |
-
-**Đừng gửi Kafka trực tiếp trong transaction DB** (dual write: event cho booking đã rollback, hoặc mất event khi crash sau commit). Dùng **transactional outbox**: ghi event vào bảng `outbox` cùng transaction, relay/Debezium đẩy sang Kafka.
+Đừng gửi Kafka **ngay trong transaction DB**; ghi event vào bảng **outbox** cùng transaction, rồi một tiến trình đẩy sang Kafka.
 
 ## Câu hỏi nối tiếp
 
-- **Có cách gần outbox trong process không?** Spring Modulith có event publication registry: lưu event cho tới khi listener hoàn tất.
-- **Thứ tự nhiều listener?** Dùng `@Order`.
-- **Đảm bảo giao nhận?** Spring event là at-most-once; outbox + Kafka là at-least-once, nên listener phải idempotent.
-- **Bẫy:** "`@TransactionalEventListener` đảm bảo event không bị mất." Nó chỉ không chạy cho transaction rollback; crash vẫn mất.
+- **Có cách bền trong cùng app không?** Spring Modulith lưu event tới khi listener xong.
+- **Listener `AFTER_COMMIT` muốn ghi DB?** Phải mở transaction mới (`REQUIRES_NEW`).
+- **Bẫy:** "`@TransactionalEventListener` đảm bảo không mất event." App crash sau commit vẫn mất.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`@EnableAutoConfiguration` loads the classes listed in **`AutoConfiguration.imports`** of every jar; each one is an `@AutoConfiguration` with **conditions**. Auto-config runs **after your beans**, so if you declare a bean of the same type the default backs off.
+`@EnableAutoConfiguration` loads the classes listed in every jar's **`AutoConfiguration.imports`**; each one creates beans **only when its conditions match**. It runs **after your beans**, so if you declare a bean yourself it **backs off**.
 
 ```mermaid
 flowchart TD
@@ -31,56 +31,40 @@ flowchart TD
   M -->|"you declared one"| U["Use your bean"]
 ```
 
+
 **3 points to say:**
 
-1. The list of auto-configs lives in **`AutoConfiguration.imports`**; each is a **conditional** `@Configuration`.
-2. Your bean wins thanks to **`@ConditionalOnMissingBean`**: "sensible defaults, always overridable".
-3. Debug with **`--debug`** (condition evaluation report) or **`/actuator/conditions`**.
+1. The list lives in `AutoConfiguration.imports`.
+2. Your bean wins via `@ConditionalOnMissingBean`.
+3. Debug with `--debug`.
 
-## 1. What does an auto-configuration look like?
+## 1. What does an auto-config look like?
+
+Like a hotel room with toiletries provided: bring your own toothbrush and the hotel doesn't add another.
 
 ```java
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnSingleCandidate(DataSource.class)
-@EnableConfigurationProperties(JdbcProperties.class)
 public class JdbcTemplateAutoConfiguration {
     @Bean @ConditionalOnMissingBean
-    JdbcTemplate jdbcTemplate(DataSource ds, JdbcProperties props) { /* ... */ }
+    JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
 }
 ```
 
-Registration file: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
-
-## 2. Which conditions come up most?
+## 2. Common conditions?
 
 - **`@ConditionalOnClass`**: a class is on the classpath.
 - **`@ConditionalOnMissingBean`**: no bean of that type yet.
-- **`@ConditionalOnSingleCandidate`**: exactly one candidate (or one `@Primary`).
-- **`@ConditionalOnProperty`**: a property is switched on.
-- **`@ConditionalOnWebApplication`**: it is a web app.
+- **`@ConditionalOnSingleCandidate`**: exactly one candidate.
+- **`@ConditionalOnProperty`**: a property is enabled.
 
-Ordering between auto-configurations is declared with `before`/`after`.
+## 3. Adding a second DataSource, why does JPA stop working?
 
-## 3. Why does JPA "stop working" when you add a second DataSource?
-
-1. You declared a `DataSource` yourself, so `DataSourceAutoConfiguration` backs off.
-2. `HibernateJpaAutoConfiguration` requires `@ConditionalOnSingleCandidate(DataSource.class)`.
-3. Two candidates, neither `@Primary`: the condition fails and JPA isn't configured.
-
-**Fix**: mark the main datasource `@Primary`; configure the second one's `LocalContainerEntityManagerFactoryBean` and `TransactionManager` yourself, with its own entity package.
-
-## 4. How do you debug it?
-
-Run with `--debug`, or call `/actuator/conditions`: you see each condition, whether it matched and why.
+JPA needs **exactly one** `DataSource`. Two without a `@Primary` means the condition fails and JPA isn't configured. **Fix**: mark the main datasource `@Primary` and configure the second one yourself.
 
 ## Follow-up questions
 
-- **Is `spring.factories` still used?** Boot 2.7 moved to `AutoConfiguration.imports`; from Boot 3 (and Boot 4) only the new way remains.
-- **Two `TransactionManager`s?** Be explicit with `@Transactional("secondaryTx")`, or you'll get the default one by mistake.
-- **Why do auto-configurations use `proxyBeanMethods = false`?** Lighter and faster startup; dependencies come in as method parameters instead of cross-method calls.
-- **Trap:** "Auto-configuration is uncontrollable magic." It is just conditional `@Configuration`; the conditions report says exactly why each bean exists.
-
-::::deep[Spring Boot 4 splits the autoconfigure module]
-Spring Boot 4 breaks the big `spring-boot-autoconfigure` jar into smaller per-technology modules (for example the JDBC part lives in `spring-boot-jdbc`), so some auto-configuration classes changed package. The mechanism is the same: the `AutoConfiguration.imports` file and conditions. If you `exclude` auto-configurations by fully qualified class name, re-check those names when upgrading.
-::::
+- **Is `spring.factories` still used?** No, since Boot 3 only `AutoConfiguration.imports`.
+- **See why a bean was created?** `--debug` or `/actuator/conditions`.
+- **Trap:** "Auto-config is uncontrollable magic." It's just `@Configuration` with conditions.

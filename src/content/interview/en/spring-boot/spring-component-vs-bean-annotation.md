@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`@Service`, `@Repository`, `@Controller`** are `@Component` with a role, and scanning creates the bean. **`@Bean`** goes on a method, for classes you can't edit or that need custom setup; **`@Configuration`** gets a **CGLIB proxy**, so cross-calls between `@Bean` methods still return the singleton.
+**`@Service`, `@Repository`, `@Controller`** are `@Component` with a role; scanning creates the bean. **`@Bean`** goes on a method, for classes you can't edit. **`@Configuration`** is **CGLIB-proxied** so cross-calling `@Bean` methods still yields one object.
 
 ```mermaid
 flowchart TD
@@ -29,60 +29,40 @@ flowchart TD
   B -->|"cross-call @Bean method"| P["CGLIB proxy<br/>keeps singleton"]
 ```
 
+
 **3 points to say:**
 
-1. **`@Service`/`@Repository`/`@Controller`** are role-flavored `@Component`s; `@Repository` translates exceptions to **`DataAccessException`**.
-2. **`@Bean`** is for external classes or custom initialization.
-3. **`@Configuration`** is proxied to **keep singletons on cross-method calls**; `@Bean` methods in a `@Component` are lite mode, without a proxy.
+1. Stereotypes go on classes, `@Bean` on methods.
+2. `@Repository` translates DB errors to `DataAccessException`.
+3. `@Configuration` keeps singletons on cross-calls.
 
-## 1. When do you annotate the class, and when use `@Bean`?
+## 1. When to use which?
 
-| Approach | Where | When |
-|---|---|---|
-| `@Component`/`@Service`/`@Repository` | On the class | Your own class, simple construction |
-| `@Bean` | On a method | Outside classes (`ObjectMapper`, `RestClient`), config parameters, picking an implementation by condition |
+Like registering staff: your own employees are enrolled directly (stereotype), contractors need a separate contract (`@Bean`).
 
-## 2. What extra does `@Repository` give?
+| Approach | Use when |
+|---|---|
+| `@Component`/`@Service`/`@Repository` | Your own class, simple construction |
+| `@Bean` | External class (`ObjectMapper`, `RestClient`), needs configuring |
 
-It enables **exception translation** from the persistence layer to Spring's `DataAccessException` (via `PersistenceExceptionTranslationPostProcessor`). Spring Data JPA repositories already have this.
-
-## 3. Why is `@Configuration` different from `@Component`?
+## 2. Why is `@Configuration` different from `@Component`?
 
 ```java
 @Configuration
 class AppConfig {
     @Bean DataSource dataSource() { return new HikariDataSource(); }
-    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); }  // returns the existing singleton
+    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); } // returns the existing bean
 }
 ```
 
-CGLIB subclasses the class, so the `dataSource()` call is intercepted and returns the existing bean. Switch to `@Component` (**lite** mode) and `dataSource()` is a plain Java call: it **creates a second pool**, outside the container's control.
+CGLIB intercepts `dataSource()` and returns the existing bean. Switch to `@Component` and it's a plain Java call: **a second pool is created**.
 
-## 4. How do you write lite mode correctly?
+## 3. Safe in every case?
 
-Inject through **method parameters**:
-
-```java
-@Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }   // correct singleton
-```
-
-Spring Boot's auto-configurations use `@Configuration(proxyBeanMethods = false)` this way: faster startup, friendlier to native images.
-
-## 5. What are the ways to register a bean?
-
-| Way | Use when |
-|---|---|
-| Stereotype + component scan | Your own classes, the most common way |
-| `@Bean` in a `@Configuration` | Library classes, custom construction logic |
-| `@Import(X.class)` | Pull in configuration or classes outside the scanned packages |
-| `BeanRegistrar` (Spring Framework 7) | Register in code, in loops or by condition; works with AOT/native image |
-| XML `<bean>` | Legacy projects; not for new code |
-
-Spring Boot also adds beans through **auto-configuration**, only when you haven't declared your own (`@ConditionalOnMissingBean`).
+Inject via **method parameters**: `@Bean JdbcTemplate jdbc(DataSource ds)`. Boot's auto-configs use `proxyBeanMethods = false` this way, for faster startup.
 
 ## Follow-up questions
 
-- **Can a `@Configuration` class be `final`?** No, CGLIB must subclass it (unless `proxyBeanMethods = false`).
-- **When is `proxyBeanMethods = false` right?** When `@Bean` methods don't call each other; inject through parameters.
-- **Do Spring Data interfaces need `@Repository`?** No, Spring Data registers them and already translates exceptions.
-- **Trap:** "`@Service` adds transaction support." No. `@Service` is just a semantic label; transactions come from `@Transactional`.
+- **Can a `@Configuration` class be `final`?** No, CGLIB needs a subclass.
+- **Do Spring Data interfaces need `@Repository`?** No, it's built in.
+- **Trap:** "`@Service` adds transaction support." No; transactions come from `@Transactional`.
