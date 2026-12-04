@@ -30,64 +30,41 @@ flowchart TD
   P -->|"có"| F["push --force-with-lease"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. Merge giữ **lịch sử thật**; rebase cho **lịch sử thẳng** nhưng **đổi hash**; squash gom một PR thành một commit.
-2. **Rebase nhánh riêng**, **merge/squash khi vào nhánh chung**; rebase chỉ nguy hiểm khi viết lại lịch sử **đã chia sẻ**.
-3. Force push chỉ bằng **`--force-with-lease`**; conflict lặp lại khi rebase thì bật **`rerere`**.
+1. Merge giữ lịch sử, rebase làm thẳng.
+2. Rebase nhánh riêng, merge vào nhánh chung.
+3. Force push bằng `--force-with-lease`.
 
-## 1. Fast-forward và merge commit khác gì?
+## 1. Lịch sử trông thế nào?
 
-- `main` không có commit mới từ lúc tách nhánh: Git chỉ **dịch con trỏ** `main` tới đỉnh feature (fast-forward).
-- Cả hai đã đi tiếp: Git tạo **merge commit có hai parent**.
-- `--no-ff` ép tạo merge commit để giữ dấu vết feature.
+Giống hai người viết tiếp cùng một câu chuyện: merge là ghép hai đoạn và ghi rõ chỗ nối; rebase là viết lại đoạn của mình như thể bắt đầu sau đoạn của người kia.
 
-## 2. Ba cách đưa code vào so với nhau?
+```text
+Trước:       A ─ B ─ C          (main)
+                  \
+                   D ─ E        (feature)
+Sau merge:   A ─ B ─ C ───── M  (M có hai cha: C và E)
+Sau rebase:  A ─ B ─ C ─ D' ─ E'
+```
+
+## 2. Ba cách đưa code vào?
 
 | | Merge | Rebase | Squash merge |
 |---|---|---|---|
-| Lịch sử | Đúng thực tế, có nhánh | Thẳng | Một commit/PR |
-| Hash cũ | Giữ | Đổi | Mất commit lẻ |
-| Rủi ro | Lịch sử rối | Viết lại commit đã chia sẻ | Mất chi tiết, `git bisect` thô hơn |
+| Lịch sử | đúng thực tế, có nhánh | thẳng | một commit mỗi PR |
+| Hash cũ | giữ | đổi | mất commit lẻ |
 
-## 3. Xử lý conflict thế nào?
+Rebase chỉ nguy hiểm khi viết lại commit **người khác đã dựa vào**.
 
-- Conflict khi hai bên sửa **cùng vùng dòng** (hoặc một bên xoá file bên kia sửa).
-- Git đánh dấu `<<<<<<<`, `=======`, `>>>>>>>`; sửa tay, chạy test, `git add`, rồi `git commit` (merge) hoặc `git rebase --continue`.
-- Rebase có thể gặp conflict lặp lại ở từng commit; **`git rerere`** nhớ cách giải đã dùng.
+## 3. Force push an toàn thế nào?
 
-## 4. Force push an toàn thế nào?
-
-```bash
-git push --force-with-lease --force-if-includes
-```
-
-- `--force` ghi đè bất kể remote có gì.
-- `--force-with-lease` chỉ ghi đè nếu remote **vẫn ở đúng commit mình thấy** lần fetch cuối.
-- `--force-if-includes` (Git 2.30+) bù cho trường hợp IDE **tự fetch nền** làm lease mất tác dụng.
+Rebase nhánh đã push thì phải force push. Dùng `git push --force-with-lease`: nó từ chối nếu remote có commit bạn chưa thấy, nên không xoá việc của người khác. `--force` trơn thì ghi đè bất kể.
 
 ## Câu hỏi nối tiếp
 
-- **"Golden rule" của rebase?** Không rebase commit đã nằm trên nhánh chung người khác đang dựa vào.
-- **Tránh merge commit vô nghĩa khi pull?** `git pull --rebase` cho nhánh local.
-- **Bẫy:** "Rebase nguy hiểm nói chung." Nguy hiểm chỉ khi viết lại lịch sử đã chia sẻ.
-
-::::deep[Khi nào squash, khi nào giữ commit]
-Squash merge hợp với **PR nhỏ, một mục đích**: lịch sử `main` thành một dòng mỗi thay đổi, dễ revert. PR lớn mà squash thì mất các bước trung gian, `git bisect` chỉ chỉ ra "PR này" chứ không chỉ ra commit nào; khi đó nên giữ commit có nghĩa (dọn bằng interactive rebase trước khi merge) hoặc chia PR nhỏ hơn.
-::::
-
-::::deep[Lịch sử trông thế nào sau merge và sau rebase]
-```text
-Trước:         A ─ B ─ C          (main)
-                    \
-                     D ─ E        (feature)
-
-Sau merge:     A ─ B ─ C ───── M  (main; M có hai parent: C và E)
-                    \         /
-                     D ─ E ──┘
-
-Sau rebase:    A ─ B ─ C ─ D' ─ E'   (feature phát lại trên C; D', E' là commit mới)
-```
-
-Rebase xong, đưa vào `main` chỉ còn là fast-forward. D và E cũ vẫn nằm trong reflog một thời gian nếu cần cứu.
-::::
+- **Conflict lặp lại ở từng commit khi rebase?** Bật `git rerere` để Git nhớ cách giải.
+- **Squash hợp khi nào?** PR nhỏ, một mục đích; PR lớn thì mất các bước trung gian.
+- **Bẫy:** "Rebase nguy hiểm nói chung." Chỉ nguy hiểm khi viết lại lịch sử đã chia sẻ.

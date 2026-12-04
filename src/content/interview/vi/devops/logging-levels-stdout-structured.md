@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý, **INFO** là sự kiện nghiệp vụ quan trọng, **DEBUG** để chẩn đoán và tắt ở production. Trong container ghi log ra **stdout** dạng **JSON có trường cố định**.
+**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý, **INFO** là sự kiện nghiệp vụ, **DEBUG** để chẩn đoán, tắt ở production. Trong container, ghi log ra **stdout** dạng **JSON**.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,38 @@ flowchart TD
   Q -->|"client gửi sai, 4xx"| N["Không phải ERROR"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **ERROR chỉ khi cần người xử lý**; lỗi của client (4xx) không phải ERROR; log exception **một lần** ở nơi xử lý.
-2. Container ghi **stdout/stderr**: filesystem container là tạm, runtime đã thu stdout cho **agent**.
-3. **Structured logging**: mỗi dòng là JSON có trường cố định kèm **traceId**; dùng **placeholder**, exception ở tham số cuối.
+1. Lỗi do client không phải ERROR.
+2. Container ghi ra stdout.
+3. Log JSON có trường cố định.
 
-## 1. Mỗi level dùng khi nào?
+## 1. Mỗi mức dùng khi nào?
 
-- **ERROR**: request thất bại do **lỗi hệ thống**, cần alert. Lỗi do client (400, 404) **không phải ERROR**.
-- **WARN**: retry thành công, fallback được dùng, cấu hình sắp hết hạn.
-- **INFO**: khởi động, đơn hàng được tạo, job chạy xong: **đủ để dựng lại câu chuyện**.
-- **DEBUG/TRACE**: chi tiết, **bật tạm theo logger** qua `/actuator/loggers`.
+Giống báo động trong toà nhà: ERROR là chuông cháy, gọi người ngay; WARN là đèn vàng; INFO là sổ ghi chép ra vào; DEBUG là camera chỉ bật khi cần điều tra.
+
+- **ERROR**: request thất bại do **lỗi hệ thống**, cần cảnh báo. Lỗi do client (400, 404) **không phải ERROR**, nếu không cảnh báo thành nhiễu.
+- **WARN**: thử lại thành công, dùng phương án dự phòng.
+- **INFO**: khởi động, đơn hàng được tạo, job chạy xong.
+- **DEBUG**: bật tạm cho một logger qua `/actuator/loggers`.
 
 ## 2. Vì sao ghi ra stdout?
 
-- Ghi file trong container: xoá container **mất log**, `kubectl logs` không đọc được, file phình **đầy đĩa node**.
-- Theo **12-factor**: ứng dụng chỉ ghi stream; Fluent Bit/Vector (DaemonSet) đọc `/var/log/containers` và gửi đi; kubelet lo rotate.
+Ghi file trong container thì xoá container là **mất log**, file phình **đầy đĩa**. Ghi stdout thì agent trên node (Fluent Bit, Vector) thu và gửi đi.
 
-## 3. Structured logging trông thế nào?
+## 3. Log JSON trông thế nào?
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
- "traceId":"4bf92f35","orderId":"A123","msg":"order created","durationMs":42}
+ "traceId":"4bf92f35","orderId":"A123","msg":"order created"}
 ```
 
-- Truy vấn `orderId:A123`, đếm lỗi theo service.
-- **Không vỡ khi message có xuống dòng**: stack trace nằm trong một trường.
-- Spring Boot **3.4+** hỗ trợ sẵn: `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`); bản cũ hơn dùng `logstash-logback-encoder`.
-
-## 4. Viết câu log thế nào cho đúng?
-
-```java
-log.info("order {} created", id);              // placeholder, không nối chuỗi
-log.error("payment failed for {}", id, ex);    // exception là tham số cuối → có stack trace
-```
+Tìm được theo `orderId`, đếm lỗi theo service; stack trace nằm gọn trong một trường. Spring Boot 3.4+ bật bằng `logging.structured.format.console=ecs`.
 
 ## Câu hỏi nối tiếp
 
-- **Log có tốn kém không?** Có (lưu trữ, index): log có chủ đích, không log mỗi vòng lặp, không log dữ liệu nhạy cảm.
-- **Stack trace nhiều dòng?** JSON giữ trong một trường, agent không cắt thành nhiều event.
-- **Bẫy:** "Log mọi exception ở ERROR ở mọi tầng." Log một lần ở nơi xử lý, tránh trùng lặp.
-
-::::deep[Vì sao lỗi client không phải ERROR]
-ERROR thường gắn với alert và on-call. Nếu mọi 404 hay 400 do người dùng nhập sai đều là ERROR, số ERROR tăng theo traffic và hành vi người dùng, alert thành nhiễu, và lỗi hệ thống thật bị chìm. Lỗi client nên là INFO hoặc WARN (khi tăng bất thường), và được theo dõi bằng metric tỉ lệ 4xx.
-::::
+- **Viết câu log thế nào?** `log.error("payment failed for {}", id, ex)`: dùng `{}`, exception ở tham số cuối.
+- **Có nên log mọi thứ?** Không; log tốn tiền lưu trữ, và không log dữ liệu nhạy cảm.
+- **Bẫy:** "Log exception ở ERROR ở mọi tầng." Log một lần ở nơi xử lý, tránh trùng lặp.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **forward proxy** sits **on the client side** and goes out to the Internet for the client; the server only sees the proxy. A **reverse proxy** sits **on the server side** and receives requests for the backend (TLS, load balancing, cache); the client only sees the proxy, so the proxy must send **`X-Forwarded-*`** to the backend.
+A **forward proxy** sits **on the client side**, going out for the client; servers see only the proxy. A **reverse proxy** sits **on the server side**, receiving requests for the backend, so it must send **`X-Forwarded-*`** to it.
 
 ```mermaid
 flowchart TD
@@ -31,62 +31,45 @@ flowchart TD
   R --> B2["Backend 2"]
 ```
 
+
+
 **3 points to say:**
 
-1. A **forward proxy acts for the client** (hides client IP, controls egress); a **reverse proxy acts for the server** (hides backends, TLS, load balancing).
-2. Without **`X-Forwarded-*`**: the backend logs the wrong IP, redirects to `http://`, builds links with the wrong host.
-3. Read `X-Forwarded-For` **from the right**, skipping trusted proxies; the first entry **can be spoofed**. Need per-API logic → **API gateway**.
+1. Forward acts for clients, reverse for servers.
+2. Missing headers: wrong IP, wrong HTTPS.
+3. Read `X-Forwarded-For` from the right.
 
-## 1. What breaks without X-Forwarded-*?
+## 1. How do the two differ?
 
-- Logs and rate limits key on **the proxy's IP**, not the client's.
-- Redirects come out as **`http://`** even though the client uses HTTPS: redirect loops, broken `Secure` cookies.
-- Absolute links get **the wrong host**.
+Like assistants: your assistant (forward) sends letters for you, so recipients don't know who you are; a company receptionist (reverse) receives mail for every department, so senders don't know which office gets it.
+
+| | Forward proxy | Reverse proxy |
+|---|---|---|
+| Sits on | client side | server side |
+| Hides | the client IP | the backend |
+| Used for | web filtering, controlling outbound traffic | TLS, load balancing, caching |
+| Examples | Squid, a corporate proxy | Nginx, HAProxy, Envoy |
+
+## 2. What if `X-Forwarded-*` is missing?
+
+- Logs and rate limits use **the proxy's IP**, not the client's.
+- The app redirects to **`http://`** even though the client used HTTPS.
 
 ```nginx
-proxy_set_header Host              $host;
 proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-Spring Boot **4.2+**: `server.request.header.forwarded.strategy=web-server` (using Tomcat's `RemoteIpValve`) or `framework`; before 4.2 it's `server.forward-headers-strategy=native`.
-
-## 2. Getting the real client IP through several proxies?
+## 3. The real client IP through several proxies?
 
 ```text
-X-Forwarded-For: client, proxy1, proxy2   // each layer appends the IP it saw
+X-Forwarded-For: client, proxy1, proxy2   // each hop appends the IP it saw
 ```
 
-- The first entry **can be sent by the client itself** → **don't trust it**.
-- Read **right to left**, skipping IPs in your trusted proxy ranges; the first untrusted IP is the client.
-- Nginx: `set_real_ip_from` + `real_ip_recursive on`; Tomcat: `internalProxies`/`trustedProxies`.
-
-## 3. Reverse proxy or API gateway?
-
-| | Reverse proxy (Nginx) | API gateway (Spring Cloud Gateway, Kong, Envoy) |
-|---|---|---|
-| Enough when | One entry point, TLS, path routing, per-IP rate limits | You need per-API logic |
-| Adds | | JWT validation, per-client quotas, request transforms, dynamic config, per-route observability |
+The first entry **can be sent by the client** itself, so don't trust it. Read **from the right**, skipping IPs of proxies you trust; the first untrusted IP is the client.
 
 ## Follow-up questions
 
-- **A more standard header?** `Forwarded` (RFC 7239), though `X-Forwarded-*` is still more common.
-- **How does an L4 load balancer keep the client IP?** L4 doesn't read HTTP; use the **PROXY protocol**.
-- **Trap:** "The first entry in `X-Forwarded-For` is the client IP." That value can be forged.
-
-::::deep[Trust forwarded headers only from your own proxies]
-Enabling forwarded-header handling on a backend **exposed directly to the Internet** invites spoofing: an attacker sends `X-Forwarded-For: 1.2.3.4` to dodge rate limits, or `X-Forwarded-Proto: https` to pass HTTPS checks. Backends should accept traffic only from the proxy (network policies, security groups), with an explicit list of trusted proxies.
-::::
-
-::::deep[The two kinds of proxy side by side]
-| Criterion | Forward proxy | Reverse proxy |
-|---|---|---|
-| Sits on the side of | The client | The server |
-| Configured by | Users, corporate IT | The service's operations team |
-| Does the client know | Yes, it must be configured | No, it thinks it's talking to the server |
-| Hides | The client's IP | The backend's IPs and layout |
-| Used for | Web filtering, egress control, anonymity, VPN | TLS termination, load balancing, caching, compression, WAF |
-| Examples | Squid, corporate proxies, in-cluster egress proxies | Nginx, HAProxy, Envoy, Cloudflare |
-
-Backends often need a **forward proxy for outbound traffic** too: every call to third-party APIs goes through an egress proxy, giving a fixed IP partners can whitelist and blocking calls to unknown domains.
-::::
+- **Reverse proxy or API gateway?** For JWT auth, per-client quotas, per-API request changes, use a gateway.
+- **A backend exposed directly that reads this header?** Attackers fake `X-Forwarded-For` to dodge rate limits.
+- **Trap:** "The first `X-Forwarded-For` entry is the client IP." That value can be forged.

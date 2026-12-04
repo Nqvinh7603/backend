@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**CrashLoopBackOff** only says the container keeps dying and the kubelet **waits longer and longer** before restarting it; the cause is in the **exit code and the previous run's logs**. Start with `kubectl describe pod` and `kubectl logs --previous`.
+**CrashLoopBackOff** only says the container keeps dying and Kubernetes **waits longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. Start with `kubectl describe pod` and `kubectl logs --previous`.
 
 ```mermaid
 flowchart TD
@@ -31,16 +31,19 @@ flowchart TD
   A --> L["kubectl logs --previous"]
 ```
 
+
 **3 points to say:**
 
-1. CrashLoopBackOff is a **symptom**; read the **exit code**, **events** and **`--previous`** logs.
-2. **137 = SIGKILL**: OOMKilled or past the grace period; a failed liveness probe sends **SIGTERM first**, and a clean shutdown gives **143**.
-3. **OOMKilled** is the kernel/cgroup killing from outside, unlike the JVM's `OutOfMemoryError`; heap at **~75% of the limit**, measure off-heap with **NMT**.
+1. CrashLoopBackOff is a symptom.
+2. 137 is SIGKILL, 143 is SIGTERM.
+3. OOMKilled differs from `OutOfMemoryError`.
 
-## 1. Which commands do you start with?
+## 1. Which commands first?
+
+Like a car that keeps stalling: don't just restart it, read the warning light (exit code) and last trip's black box (`--previous` logs).
 
 ```bash
-kubectl describe pod order-7d9f   # Last State: Terminated, Reason: OOMKilled, Exit Code: 137
+kubectl describe pod order-7d9f   # Last State: OOMKilled, Exit Code: 137
 kubectl logs order-7d9f --previous
 kubectl get events --sort-by=.lastTimestamp
 ```
@@ -49,24 +52,18 @@ kubectl get events --sort-by=.lastTimestamp
 
 | Sign | Common cause |
 |---|---|
-| Exit 1, stack trace in logs | Bad config, missing env var/Secret, can't reach the DB |
-| Exit 137, `OOMKilled` | RSS over the limit (heap + off-heap) |
-| Exit 143 (or 137 if it doesn't stop within the grace period), `Liveness probe failed` event | Probe too strict, slow startup, long GC pauses |
-| Exit 143, no probe event | Got SIGTERM (deploy, scale down, eviction), normal shutdown |
-| Empty logs | Wrong `ENTRYPOINT`, wrong image architecture (arm64/amd64), missing permissions |
+| Exit 1, error in logs | missing config or Secret, can't reach the DB |
+| Exit 137, `OOMKilled` | process memory over the limit |
+| Exit 143, event `Liveness probe failed` | probe too strict, slow startup |
+| Empty logs | wrong `ENTRYPOINT`, wrong image architecture |
 
-## 3. OOMKilled with nothing in the logs?
+## 3. OOMKilled with no error in the logs?
 
-- **The kernel kills it from outside**, so the JVM can't log anything; this differs from `java.lang.OutOfMemoryError` (heap full, logged).
-- Compare max heap with the limit (**~75% of the limit**) and measure **off-heap** with Native Memory Tracking (NMT). How to size it is in [Why is a JVM's RSS larger than -Xmx](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
-- Memory **growing steadily over time** suggests a leak: heap dumps (`-XX:+HeapDumpOnOutOfMemoryError` to a volume), or `ExitOnOutOfMemoryError` to die cleanly instead of limping on.
-
-## 4. Debugging a container without a shell?
-
-Distroless images have no shell: `kubectl debug -it pod --image=busybox --target=app` attaches an **ephemeral container** sharing the process namespace.
+- **The kernel kills it from outside** when total memory (heap + off-heap) exceeds the limit, so the JVM never throws `OutOfMemoryError`.
+- Set the heap to about **75% of the limit** and measure off-heap memory with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 
 ## Follow-up questions
 
 - **Slow startup keeps getting killed by liveness?** Use a **startup probe**.
-- **What to alert on?** Restart counts, and `container_memory_working_set_bytes` against the limit.
-- **Trap:** "Just raise the memory limit." If it's a leak, that only delays the next death.
+- **No shell in the image?** `kubectl debug -it pod --image=busybox --target=app`.
+- **Trap:** "Raise the memory limit and you're done." If memory leaks, that only delays the next crash.

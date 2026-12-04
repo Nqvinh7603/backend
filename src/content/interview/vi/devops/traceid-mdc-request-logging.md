@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt **traceId vào MDC** (lưu theo thread) ở đầu request và in nó trong mọi dòng log. **Spring Boot 3** (Micrometer Tracing) và **Spring Boot 4** (`spring-boot-starter-opentelemetry`) làm sẵn theo **W3C `traceparent`**; sang thread khác phải **copy context**.
+Đặt **traceId vào MDC** (vùng lưu riêng của từng thread) đầu request, in trong mọi dòng log. **Spring Boot 3 và 4** làm sẵn; sang **thread khác** thì phải **chép context** theo.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,42 @@ flowchart TD
   T --> H["Trả traceId trong header"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. traceId vào **MDC**, in trong pattern/JSON log; Spring Boot 3/4 **làm sẵn** và lan truyền qua `RestClient`, `WebClient`, Kafka.
-2. MDC là **`ThreadLocal`**: dùng **`ContextPropagatingTaskDecorator`**, tự viết thì **`MDC.clear()` trong `finally`**.
-3. Log **metadata**, allowlist trường, che dữ liệu nhạy cảm; **trả traceId cho client** để support tra lỗi.
+1. TraceId vào MDC.
+2. MDC là `ThreadLocal`, phải chép.
+3. Trả traceId cho client.
 
-## 1. Mang MDC qua ranh giới thread thế nào?
+## 1. Vì sao `@Async` mất traceId?
 
-MDC là ThreadLocal, nên task chạy trên thread của executor không thấy traceId. Phải chụp context lúc submit rồi đặt lại trên thread worker, chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](/interview/concurrency/threadlocal-leak-context-propagation/).
+Giống thẻ tên đeo trên áo một nhân viên: việc giao sang người khác thì người đó không tự có thẻ, phải đưa thẻ kèm theo.
 
-- Với Micrometer, gắn **`ContextPropagatingTaskDecorator`** vào executor: copy cả MDC lẫn tracing context (bean mẫu ở phần gập).
-- Tự viết `TaskDecorator` thì nhớ **`MDC.clear()` trong `finally`**: quên dọn thì request sau mang traceId của request trước.
-- Reactor và virtual thread cũng cần context propagation tương ứng.
+MDC là `ThreadLocal`, nên task chạy trên thread của executor không thấy traceId. Gắn **`ContextPropagatingTaskDecorator`** vào executor để chép cả MDC lẫn tracing context:
 
-## 2. Log request/response an toàn thế nào?
-
-- Log **metadata**: method, path, status, duration, traceId, userId; **không log toàn bộ body** mặc định.
-- **Che dữ liệu nhạy cảm**: `Authorization`, cookie, mật khẩu, số thẻ, CCCD; dùng **allowlist** trường được log thay vì blocklist.
-- Giới hạn kích thước body, sampling; body từ stream chỉ đọc được một lần → `ContentCachingRequestWrapper`.
-- Log cũng là nơi lưu **dữ liệu cá nhân** (GDPR/PCI): cần retention và phân quyền.
-
-## 3. traceId giúp gì khi khách báo lỗi?
-
-- Trả traceId trong **response header** (`traceparent` hoặc `X-Trace-Id`) để support tra cứu.
-- traceId là **cầu nối** giữa log và trace (Jaeger/Tempo): từ một dòng log nhảy sang toàn bộ trace.
-
-## Câu hỏi nối tiếp
-
-- **Kafka consumer thì sao?** Trace context đi trong record header; observation trên listener khôi phục nó.
-- **Vì sao allowlist tốt hơn blocklist?** Trường nhạy cảm mới thêm sẽ không tự lọt vào log.
-- **Bẫy:** "MDC tự lan sang mọi thread." Nó là `ThreadLocal`, phải copy tường minh.
-
-::::deep[Bean executor đầy đủ]
 ```java
 @Bean
 ThreadPoolTaskExecutor asyncExecutor() {
     var ex = new ThreadPoolTaskExecutor();
-    ex.setTaskDecorator(new ContextPropagatingTaskDecorator()); // MDC + tracing context
+    ex.setTaskDecorator(new ContextPropagatingTaskDecorator());
     return ex;
 }
 ```
-Với `@Async`, đặt executor này làm mặc định hoặc chỉ định theo tên. Kiểm bằng test: gọi một hàm `@Async`, khẳng định log bên trong có cùng traceId với request gốc.
-::::
+
+Tự viết thì nhớ **`MDC.clear()` trong `finally`**, nếu không request sau mang traceId của request trước. Chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](/interview/concurrency/threadlocal-leak-context-propagation/).
+
+## 2. Log request an toàn thế nào?
+
+- Log **thông tin chung**: method, path, status, thời gian, traceId; **không log cả body** mặc định.
+- **Che dữ liệu nhạy cảm**: `Authorization`, cookie, mật khẩu, số thẻ; dùng **danh sách trường được phép log**.
+
+## 3. traceId giúp gì khi khách báo lỗi?
+
+Trả traceId trong **header response** để bộ phận hỗ trợ tra cứu, rồi từ một dòng log nhảy sang cả trace.
+
+## Câu hỏi nối tiếp
+
+- **Kafka consumer thì sao?** Trace context đi trong header của message; listener khôi phục lại.
+- **Vì sao danh sách cho phép tốt hơn danh sách cấm?** Trường nhạy cảm mới thêm sẽ không tự lọt vào log.
+- **Bẫy:** "MDC tự lan sang mọi thread." Nó là `ThreadLocal`, phải chép tường minh.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Every container has **its own network namespace**; containers on **the same network** call each other directly, and on a **user-defined network** they can call **by name** thanks to Docker's internal DNS. Common drivers: **bridge** (one host), **host**, **none**, **overlay** (many hosts).
+Containers on **the same network** talk directly, and on a **user-created network** they can call each other **by name** through Docker's internal DNS. Common drivers: **bridge** (one machine), **host**, **none**, **overlay** (many machines).
 
 ```mermaid
 flowchart TD
@@ -31,19 +31,22 @@ flowchart TD
   A -->|"localhost"| A2["The app container itself"]
 ```
 
+
+
 **3 points to say:**
 
-1. The **default bridge** only allows calls by IP; a **user-defined bridge** has **name-based DNS** and isolates by network.
-2. **`localhost` inside a container is the container itself**, not the host; containers on one network use the **original port**, no `-p` needed.
-3. **host** uses the machine's network directly, **none** has no network, **overlay** spans hosts; Kubernetes uses **CNI**, not Docker networks.
+1. The default bridge can't resolve names.
+2. `localhost` in a container is itself.
+3. Same network needs no `-p`.
 
-## 1. Why does calling `db:5432` work sometimes and not others?
+## 1. Why does `db:5432` sometimes fail?
 
-| | Default bridge (`bridge`) | User-defined bridge |
+Like an office phone system: only departments with a directory (user-created network) can call by name; the shared line without a directory needs numbers (IPs).
+
+| | Default bridge | User-created bridge |
 |---|---|---|
-| Reach each other by name | **No**, only by IP | **Yes**, embedded DNS at `127.0.0.11` |
-| Isolation | Every container without a network lands on it | Only containers attached to it |
-| Attach/detach while running | Recreate the container | `docker network connect/disconnect` |
+| Call by name | no, IP only | yes |
+| Isolation | every container shares it | only attached containers |
 
 ```bash
 docker network create shop
@@ -52,36 +55,21 @@ docker run -d --name order --network shop \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/postgres shop/order:1.4.0
 ```
 
-Docker Compose creates a dedicated network per project, which is why calling by service name just works in compose.
+Docker Compose creates its own network, so service names work inside compose.
 
 ## 2. How do the drivers differ?
 
-- **bridge**: a private network on one host, NAT to the outside; needs `-p` for outside callers.
-- **host**: the container shares the host's network, no port isolation, no `-p` needed; the best network performance. Full behaviour only on Linux.
-- **none**: loopback only, for data-processing jobs that must not reach the network.
-- **overlay**: connects containers across hosts (Docker Swarm). On Kubernetes the network comes from a CNI plugin, not Docker networks.
-- **macvlan / ipvlan**: the container gets a real IP on the LAN, for legacy systems that need to see each machine.
+- **bridge**: a private network on one machine; `-p` lets outsiders reach in.
+- **host**: shares the machine's network, no `-p` needed.
+- **none**: no network.
+- **overlay**: connects containers across machines. Kubernetes uses its own network plugins (CNI).
 
 ## 3. Where does `localhost` go inside a container?
 
-**To that container itself**, not the host. To reach a service on the host:
-
-- Docker Desktop: `host.docker.internal`.
-- Linux: add `--add-host=host.docker.internal:host-gateway`.
+To **that container itself**, not the host. To reach a service on the host, use `host.docker.internal`.
 
 ## Follow-up questions
 
-- **Can two containers on different networks talk?** No, unless you attach one of them to both networks; that is how you separate a frontend tier from the database.
-- **The container name does not resolve even on the same network?** Check the real name with `docker ps`; DNS only resolves names you set and aliases, not the random names Docker generates.
-- **Trap:** "Containers need `-p` to talk to each other." `-p` is only for callers outside the host; containers on the same network use the original port.
-
-::::deep[Debugging networking between two containers]
-```bash
-docker network inspect shop            # who is attached, with which IP
-docker exec -it order getent hosts db  # which IP the name db resolves to
-docker run --rm -it --network shop nicolaka/netshoot \
-  sh -c "nc -zv db 5432; dig db"       # test the port and DNS from the same network
-```
-
-A common failure: the app in the `db` container listens only on `127.0.0.1` instead of `0.0.0.0`, so other containers can't connect even though DNS is right. Check with `ss -ltn` inside the container.
-::::
+- **Can containers on two different networks talk?** No, unless one is attached to both.
+- **DNS resolves but the connection fails?** The app inside may listen only on `127.0.0.1` instead of `0.0.0.0`.
+- **Trap:** "Containers need `-p` to talk to each other." `-p` is only for callers outside the machine.

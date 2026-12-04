@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **virtual machine** runs its **own kernel** on a hypervisor; a **container** is just a **process on the host**, **sharing the kernel**, isolated with **namespaces** and limited with **cgroups**. Much lighter and faster to start, but **weaker isolation**.
+A **virtual machine** runs **its own kernel** on a hypervisor. A **container** is just **a process on the host**, **sharing the kernel**, isolated by **namespaces** and limited by **cgroups**: light and fast to start, but **weaker isolation**.
 
 ```mermaid
 flowchart TD
@@ -30,60 +30,37 @@ flowchart TD
   K --> C1["Container = process<br/>namespace + cgroup"]
 ```
 
+
+
 **3 points to say:**
 
-1. **VM**: own kernel, strong isolation, heavy (GB, tens of seconds to boot); **container**: MB, starts in milliseconds to seconds.
-2. A kernel vulnerability affects **every container** on the host; in practice containers run **on VMs**, and stronger isolation uses a sandbox.
-3. A JVM over the cgroup **memory limit** gets **OOM killed, exit 137** (128 + SIGKILL).
+1. Containers share the host kernel.
+2. A kernel bug affects every container.
+3. Exceeding the memory limit kills it, code 137.
 
-## 1. What mechanisms make a container?
+## 1. What is a container built from?
 
-- **Namespaces**: give the process its own view of PIDs, network, mounts, UTS, users; inside the container the app sees itself as **PID 1**.
-- **Cgroups**: limit CPU, memory, I/O; exceed the memory limit and the kernel's **OOM killer** kills the process (**exit code 137**).
-- **Images**: stacked read-only layers (union filesystem); the container adds **one temporary writable layer** on top, lost when the container is removed.
+Like apartments versus houses: a VM is a house with its own foundation (kernel); a container is an apartment sharing one foundation, with its own door, but if the foundation fails the whole building suffers.
+
+- **Namespaces**: give a process its own view of processes, network, disks; the app sees itself as PID 1.
+- **Cgroups**: limit CPU and RAM; over the RAM limit the kernel kills the process (**exit code 137**).
+- **Image**: read-only layers stacked up; a container adds one temporary writable layer, lost when the container is deleted.
 
 ## 2. Comparison
 
 | | Virtual machine | Container |
 |---|---|---|
-| Kernel | Its own | Shared with host |
-| Startup | Tens of seconds – minutes | Milliseconds – seconds |
+| Kernel | its own | shared |
+| Startup | tens of seconds – minutes | milliseconds – seconds |
 | Size | GB | MB |
-| Isolation | Strong (hypervisor boundary) | Weaker (a kernel bug affects every container) |
-| Density | Low | High |
+| Isolation | strong | weaker |
 
-## 3. How is production usually set up?
+## 3. How is it used in production?
 
-- **Combined**: the cloud provides VMs as nodes, Kubernetes runs many containers per VM.
-- For strong isolation of untrusted code (multi-tenant): sandboxes such as **gVisor, Kata Containers, Firecracker microVMs**.
-
-## 4. What matters when running a JVM in a container?
-
-- The JVM must be **cgroup-aware**: since Java 10, `UseContainerSupport` is on by default and heap sizing uses **the container's limit**, not host RAM.
-- **PID 1 must receive signals**: when launched through a shell, SIGTERM may never reach the JVM.
+Combined: the cloud provides VMs as nodes, and Kubernetes runs many containers on each. For untrusted code, use a sandbox like **gVisor** or **Firecracker**.
 
 ## Follow-up questions
 
-- **How do Linux containers run on a Mac?** Docker Desktop runs a small Linux VM underneath.
-- **Why exit code 137?** 128 + 9 (SIGKILL), from the OOM killer or a forced kill.
-- **Why use Docker?** It packages the app with its runtime and libraries into **one versioned image**: it runs the same on a dev machine, in CI and in production (no more "works on my machine"), starts fast, and is easy to replicate when scaling.
-- **Trap:** "A container is a lightweight VM." It's actually an ordinary, isolated process.
-
-::::deep[Why launching through a shell loses SIGTERM]
-`ENTRYPOINT java -jar app.jar` (shell form) runs `/bin/sh -c "java …"`: the shell is PID 1, the JVM is a child, and many shells don't forward SIGTERM. Kubernetes sends SIGTERM, the JVM never gets it, and after the grace period it's SIGKILLed: no graceful shutdown. Use the exec form `ENTRYPOINT ["java","-jar","app.jar"]`, `exec java …` in a script, or a tiny init like `tini`.
-::::
-
-::::deep[The minimal flow: Dockerfile → image → container]
-```dockerfile
-FROM eclipse-temurin:25-jre
-COPY target/app.jar /app/app.jar
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
-```
-
-```bash
-docker build -t shop/order:1.4.0 .          # build the image
-docker run -d -p 8080:8080 shop/order:1.4.0  # run a container from it
-```
-
-The official `openjdk` image has been **deprecated** since 2022; use a maintained distribution such as **Eclipse Temurin**, Amazon Corretto or a distroless image. This shows the idea; a production Dockerfile also needs a multi-stage build, a non-root user and a separate layer for dependencies.
-::::
+- **Why exit code 137?** 128 + 9 (SIGKILL), usually from exceeding the memory limit.
+- **What to remember about the JVM in containers?** Java 10+ sizes the heap from the container limit, not the host RAM.
+- **Trap:** "A container is a lightweight VM." It's really an ordinary process that's been isolated.

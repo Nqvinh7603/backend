@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**12-Factor** is a set of principles for apps that run well in the cloud; the key ones are **config in the environment**, **separate build/release/run**, **stateless processes**, **fast startup, graceful shutdown**, **logs as streams**. Docker and Kubernetes assume apps follow them.
+**12-Factor** is a set of principles for apps that run well in the cloud; the key ones: **config from the environment**, **separate build and run**, **stateless processes**, **fast startup, graceful shutdown**, **logs to stdout**. Kubernetes assumes apps follow them.
 
 ```mermaid
 flowchart TD
@@ -30,40 +30,34 @@ flowchart TD
   P --> L["Logs to stdout"]
 ```
 
+
+
 **3 points to say:**
 
-1. **Config outside the image** (env vars, relaxed binding); profiles only for **behavior differences**; a ConfigMap change needs a **rollout** (hash in an annotation).
-2. **Stateless**: sessions in Redis or JWT, files in S3, so any pod can serve any request.
-3. **Backing services** attach by URL and can die: **short timeouts, bounded retries, circuit breakers**.
+1. Config lives outside the image.
+2. No state kept in the pod.
+3. DBs and Redis can fail any time.
 
-## 1. Where does config live?
+## 1. Where does config go?
 
-- Config is what **differs between deploys** (DB URL, credentials, feature flags): it must live **outside the image**.
-- Spring Boot reads environment variables through **relaxed binding** (`SPRING_DATASOURCE_URL`).
-- A profile holding **per-environment values** (`application-prod.yml` with passwords) is a violation; a profile for **behaviour differences** (mocks enabled in `local`) is fine.
+Like a coffee machine using one recipe in every branch, only the milk and prices differ: the recipe (image) is fixed, the differences are on a label outside (environment variables).
 
-## 2. You changed a ConfigMap but the app still runs the old config?
+- Things that **differ between deploys** (DB URL, passwords) must be **outside the image**.
+- Spring Boot reads env vars like `SPRING_DATASOURCE_URL`.
+- An `application-prod.yml` holding passwords breaks the rule.
 
-- **That's expected**: env vars are read only at process start.
-- Mounted files update after **about a minute** (not with `subPath`), but Spring doesn't reread them.
-- Standard fix: put **a hash of the config in a pod-template annotation** so config changes trigger a rollout.
+## 2. What does a stateless process mean?
 
-## 3. What does a stateless process mean?
+- Nothing that must outlive a request stays in the pod's memory or disk.
+- Sessions in **Redis or JWTs**, uploads to **S3**.
+- So any pod can handle any request; keep sessions in the pod and scaling to 3 pods logs users out at random.
 
-- Nothing that must outlive a request sits in memory or on local disk.
-- Sessions in **Redis or a JWT**, uploads to **S3**, local caches only as an optimisation.
-- So any pod can serve any request, and you can scale and restart freely.
+## 3. What do backing services need?
 
-## 4. What do backing services need?
-
-DB, Redis and Kafka are attached by URL and **can slow down or die at any time**: short timeouts, bounded retries, circuit breakers, a fallback if Redis is only a cache.
+DBs, Redis, Kafka attach by URL and **can slow down or die at any time**: short timeouts, limited retries, circuit breakers.
 
 ## Follow-up questions
 
-- **`@Scheduled` in a service with 6 replicas?** The job runs 6 times; use ShedLock, a Kubernetes CronJob or a dedicated worker, and make the job idempotent.
-- **What does "disposability" connect to?** Graceful shutdown and probes on Kubernetes.
-- **Trap:** "12-factor is a Heroku thing, unrelated to Kubernetes." Kubernetes assumes exactly these principles.
-
-::::deep[12-factor in 2026: what Kubernetes covers, what's dated]
-Kubernetes largely handles II, VII, VIII and half of V (images, Services, Deployments/HPA, rollout undo); config and secrets (III), statelessness (VI), graceful shutdown (IX) and logging to stdout (XI) remain the app's job. What's dated, if asked: config now includes mounted secret files and secret managers with rotation; "logs as streams" has grown into telemetry (logs, metrics, traces); health checks, service-to-service security and API contracts are missing. Heroku open-sourced 12-factor in November 2024 and the community rewrote some factor pages in 2025, but there are still 12 factors.
-::::
+- **`@Scheduled` in a service with 6 replicas?** The job runs 6 times; use ShedLock or a Kubernetes CronJob.
+- **Changed a ConfigMap but the app uses old config?** Env vars are read only at startup; roll the pods out again.
+- **Trap:** "12-Factor is a Heroku thing, irrelevant to Kubernetes." Kubernetes assumes exactly these principles.

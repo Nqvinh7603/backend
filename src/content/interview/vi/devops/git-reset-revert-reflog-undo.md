@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`git revert`** tạo **commit mới đảo ngược**, an toàn cho nhánh đã chia sẻ. **`git reset`** dịch con trỏ branch về commit cũ, tức **viết lại lịch sử**, chỉ dùng cho commit **chưa push**. Lỡ mất commit thì **`git reflog`** gần như luôn cứu được.
+**`git revert`** tạo **commit mới đảo ngược**, an toàn cho nhánh chung. **`git reset`** dịch branch về commit cũ, **viết lại lịch sử**, chỉ cho commit **chưa push**. Mất commit thì **`git reflog`** thường cứu được.
 
 ```mermaid
 flowchart TD
@@ -31,33 +31,32 @@ flowchart TD
   R -->|"lỡ tay"| L["git reflog rồi reset về"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Revert** cho lịch sử chung; **reset, amend** chỉ cho commit chưa push.
-2. **`--soft`** giữ cả index và file, **`--mixed`** (mặc định) reset index, **`--hard`** ghi đè working tree.
-3. **Reflog** cứu được commit tới khi hết hạn và gc, nhưng **không cứu thay đổi chưa commit**.
+1. Revert cho nhánh chung.
+2. Reset chỉ cho commit chưa push.
+3. Reflog không cứu file chưa commit.
 
 ## 1. Ba chế độ reset khác nhau thế nào?
 
-| Lệnh | Branch | Index | Working tree |
-|---|---|---|---|
-| `--soft` | Dịch | Giữ | Giữ |
-| `--mixed` (mặc định) | Dịch | Reset | Giữ |
-| `--hard` | Dịch | Reset | Ghi đè (mất sửa đổi chưa commit) |
+Giống sửa nhật ký: revert là viết thêm dòng "hôm qua ghi sai, sửa lại thế này"; reset là xé trang, chỉ ổn khi chưa ai đọc.
 
-`reset --soft HEAD~3` hay dùng để **gộp 3 commit** thành một.
+| Lệnh | Branch | Vùng staging | File đang sửa |
+|---|---|---|---|
+| `--soft` | dịch | giữ | giữ |
+| `--mixed` (mặc định) | dịch | xoá | giữ |
+| `--hard` | dịch | xoá | **ghi đè, mất sửa đổi** |
+
+`reset --soft HEAD~3` hay dùng để gộp 3 commit thành một.
 
 ## 2. Revert hay reset?
 
-- Trên `main` **đã push**: luôn **revert**; lịch sử vẫn tiến về trước, người khác pull không xung đột.
-- Revert **một merge commit** cần `-m 1` để chỉ parent chính.
+- Commit đã push lên `main`, đồng đội đã pull: luôn **revert**.
+- `commit --amend` sửa commit cuối (message, file quên); tạo hash mới nên **không amend commit đã push**.
 
-## 3. Amend dùng khi nào?
-
-- **`commit --amend`**: sửa message hoặc thêm file quên vào commit cuối; tạo hash mới, nên **không amend commit đã push** lên nhánh chung.
-- Muốn chép một commit sang nhánh khác thì dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](/interview/devops/git-cherry-pick-usage/).
-
-## 4. Cứu commit đã mất thế nào?
+## 3. Cứu commit đã mất thế nào?
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
@@ -65,16 +64,10 @@ git reset --hard HEAD@{2}  # quay về đó, hoặc
 git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 ```
 
-- Reflog **chỉ có ở local**, mặc định giữ **90 ngày** (mục không còn truy cập từ nhánh hiện tại: **30 ngày**).
-- Sửa đổi **chưa từng commit** mà bị `reset --hard` thì **không cứu được**.
+Reflog **chỉ có ở máy bạn**, giữ khoảng 30–90 ngày. Sửa đổi **chưa từng commit** mà bị `reset --hard` thì không cứu được.
 
 ## Câu hỏi nối tiếp
 
-- **Tìm commit gây bug trong 500 commit?** `git bisect start`, đánh dấu good/bad, ~9 bước (log₂ 500); `git bisect run ./test.sh` tự động hoá.
-- **Có lệnh nào ít nhầm hơn `checkout`?** `git restore` và `git switch` (Git 2.23+) tách bớt việc của `checkout`.
-- **Bẫy:** "`reset --hard` xoá commit vĩnh viễn ngay." Commit vẫn còn trong reflog tới khi hết hạn và gc.
-
-::::deep[Phân loại thao tác theo mức an toàn với lịch sử chung]
-- **An toàn với lịch sử chung**: `revert`, `merge`, commit mới. Chỉ thêm, không xoá.
-- **Viết lại lịch sử**: `reset`, `commit --amend`, `rebase`, `filter-repo`. Tạo hash mới; chỉ dùng trên commit chưa ai khác dựa vào, hoặc khi cả team đã thống nhất (ví dụ xoá secret lỡ commit, kèm xoay secret ngay).
-::::
+- **Tìm commit gây lỗi trong 500 commit?** `git bisect`, khoảng 9 bước nhờ chia đôi.
+- **Chép commit sang nhánh khác?** Dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](/interview/devops/git-cherry-pick-usage/).
+- **Bẫy:** "`reset --hard` xoá commit vĩnh viễn ngay." Commit vẫn nằm trong reflog một thời gian.

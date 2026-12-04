@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Files written in a container live in the **temporary writable layer** and are **lost when the container is removed**; data you must keep goes in a **volume**, outside the container's lifecycle. Three kinds: **named volume**, **bind mount**, **tmpfs**.
+Files written inside a container live in a **temporary writable layer** and are **lost when the container is deleted**. Data to keep goes in a **volume**, which lives outside the container. Three kinds: **named volume**, **bind mount**, **tmpfs**.
 
 ```mermaid
 flowchart TD
@@ -30,53 +30,39 @@ flowchart TD
   Q -->|"no need to keep"| L["Writable layer, gone on rm"]
 ```
 
+
 **3 points to say:**
 
-1. **Named volume** (managed by Docker) for DB data, **bind mount** for code/config in dev, **tmpfs** for sensitive temp files.
-2. An **empty** named volume gets the image's content copied in; a **bind mount hides** whatever was at that path.
-3. `docker compose down` keeps volumes, only **`down -v`** deletes them; use `--mount` so a wrong mount **fails loudly**.
+1. Named volumes for DB data.
+2. Bind mounts for code and config in dev.
+3. `down` keeps volumes, `down -v` deletes them.
 
 ## 1. How do the three differ?
 
+Like a hotel room versus a luggage locker: things left in the room (container) are cleared at checkout; things in the locker (volume) are still there when you return.
+
 | | Named volume | Bind mount | tmpfs |
 |---|---|---|---|
-| Where it lives | Docker-managed area (`/var/lib/docker/volumes`) | A path you choose on the host | RAM |
-| Survives `docker rm` | Yes | Yes (it is a host directory) | No |
-| Good for | DB data, uploads | Code, config in development | Secrets, temp files |
-| File ownership | Handled by Docker | Host UIDs, often mismatched | |
+| Lives in | Docker-managed area | a host folder you choose | RAM |
+| Survives `docker rm` | yes | yes | no |
+| Fits | DB data, uploads | code, config in dev | temp files, secrets |
 
 ```bash
-docker volume create pgdata
-docker run -d -v pgdata:/var/lib/postgresql postgres:18          # named volume
-docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind
-docker run -d --tmpfs /tmp app                                    # tmpfs
+docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```
 
-`--mount` is longer than `-v` but explicit, and **fails** if the source directory doesn't exist; `-v` with a bind path **silently creates an empty directory**, an easy mistake.
+## 2. Mounting over a folder that has files in the image?
 
-## 2. What happens when you mount onto a directory that already has files in the image?
+- **Empty named volume**: Docker copies the image's existing content into it the first time.
+- **Bind mount**: **hides** the image's content; an empty host folder means the app sees nothing.
 
-- **An empty named volume**: Docker **copies the image's existing content** into the volume the first time.
-- **A bind mount**: **hides** the image's content behind the host directory; an empty host directory means the app sees an empty directory.
-- That is why a bind mount over `/app` can make the app "lose" its jar.
+## 3. Cleaning up volumes?
 
-## 3. Managing and cleaning up volumes?
-
-```bash
-docker volume ls
-docker volume inspect pgdata      # Mountpoint on the host
-docker volume rm pgdata           # deletes the data for good
-docker volume prune               # only unused anonymous volumes; add -a for named ones
-```
+`docker volume ls` to list, `docker volume rm pgdata` to delete the data for good. With compose, `docker compose down` keeps volumes; only `down -v` deletes them.
 
 ## Follow-up questions
 
-- **How do you back up a PostgreSQL volume?** Use `pg_dump` or `pg_basebackup`; copying raw files while the DB runs easily gives a broken copy.
-- **Can several containers share a volume?** Yes, but two processes writing the same file must handle locking themselves; two PostgreSQL servers on one data directory corrupt it.
-- **Trap:** "`docker compose down` loses the DB data." Only `down -v` removes volumes; but mount the wrong path and the data sits in an anonymous volume and can still be lost.
-
-::::deep[The postgres:18 image changed its data path]
-Since `postgres:18`, the default data directory is `/var/lib/postgresql/18/docker` and the volume declared in the image is `/var/lib/postgresql`. An old compose file mounting `/var/lib/postgresql/data` makes the real data land in an **anonymous volume**; after `down` and `up` the DB looks empty. Mount `/var/lib/postgresql`, or set `PGDATA` explicitly.
-
-Bind mounts on Docker Desktop (macOS, Windows) go through a file-sharing layer between the machine and the VM and are much slower than named volumes; keep large build directories (`node_modules`, `target`) in named volumes.
-::::
+- **Backing up a PostgreSQL volume?** Use `pg_dump`; copying raw files while the DB runs can give a broken copy.
+- **Two containers sharing one volume?** Possible, but two PostgreSQL servers on one data folder will corrupt it.
+- **Trap:** "`docker compose down` loses DB data." Only `down -v` deletes volumes; but a wrong mount path can still lose data.

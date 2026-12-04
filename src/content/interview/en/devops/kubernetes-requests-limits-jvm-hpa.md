@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Requests** are what the scheduler uses to place a pod and are the **guaranteed amount**; **limits** are a **hard ceiling**. Exceeding the CPU limit means **throttling**, exceeding the memory limit means **OOMKilled**.
+**Requests** are what Kubernetes uses to place a pod on a node and are **guaranteed**; **limits** are a **hard ceiling**. Over the CPU limit the pod is **throttled**; over the memory limit it's **killed** (OOMKilled).
 
 ```mermaid
 flowchart TD
@@ -30,19 +30,17 @@ flowchart TD
   R --> H["HPA computes % of request"]
 ```
 
+
+
 **3 points to say:**
 
-1. For the JVM: **memory request = limit**, heap at **~70–75% of the limit** via `MaxRAMPercentage`, leaving room for off-heap memory.
-2. Set CPU requests to real usage and usually **no tight CPU limit**: the CFS quota's 100 ms period **throttles** GC and JIT, and p99 jumps.
-3. HPA flaps on deploy because JVM startup burns CPU: use a **stabilization window** and load-based metrics (**RPS per pod, consumer lag**).
+1. Memory request = limit, heap ~75%.
+2. No tight CPU limit.
+3. HPA needs damping.
 
-## 1. What happens when they're wrong?
+## 1. How do you size JVM memory?
 
-- **Requests too low**: nodes get overpacked and contended; under memory pressure, pods above their request are **evicted first**. Request = limit for both CPU and memory gives QoS **`Guaranteed`**, the least likely to be evicted.
-- **Memory limit too close to the heap**: the JVM also uses off-heap memory, and RSS over the limit gets killed by the kernel **even with heap to spare**. How to size it is in [Why is a JVM's RSS larger than -Xmx](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
-- **Low CPU limit**: CFS quota is counted per **100 ms period**; parallel GC and multi-threaded JIT exhaust the quota early and **p99 spikes**. The JVM also derives its CPU count from the limit and picks fewer GC threads.
-
-## 2. Sample config
+Like renting storage: the request is space reserved for sure, the limit is the wall you can't cross; you can't fill it all with goods (heap) because aisles and shelves (off-heap memory) need room.
 
 ```yaml
 resources:
@@ -53,19 +51,18 @@ env:
     value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ```
 
-## 3. The HPA oscillates on every deploy?
+The JVM also has metaspace, thread stacks and off-heap buffers, all counted against the limit. `-Xmx2g` with a 2 GiB limit is almost certain to be OOMKilled.
 
-- JVM startup **burns CPU** (JIT, class loading): new pods look overloaded → HPA adds pods → those new pods burn CPU too.
-- Utilization is **a percentage of the request**; a low request makes the percentage swing wildly.
-- Fix:
-  - Set requests at **steady-state** usage.
-  - `behavior`: a **stabilization window**, a cap on pods added per minute.
-  - Cut startup CPU: AppCDS, CRaC.
-  - Scale on metrics closer to load: **requests/second per pod, consumer lag**.
+## 2. Why no tight CPU limit?
+
+The CPU limit is enforced per 100 ms window. When GC or JIT bursts, the pod gets throttled and p99 latency jumps, even though average CPU is low.
+
+## 3. HPA swings on every deploy?
+
+JVM startup **burns CPU**, new pods look overloaded, HPA adds pods, which burn CPU too. Fix: set requests at steady-state usage, add a **stabilization window**, or scale on **requests per second per pod** or queue lag.
 
 ## Follow-up questions
 
-- **Where do you see throttling?** The `container_cpu_cfs_throttled_periods_total` metric.
-- **What should the numbers be based on?** Measurements (p95 RSS, CPU under load) plus 20–30% headroom; VPA in recommend mode helps suggest them.
-- **Why add `ExitOnOutOfMemoryError`?** When the heap truly fills, the JVM exits at once and Kubernetes restarts a clean pod instead of running on in a broken state.
-- **Trap:** "Setting `-Xmx` equal to the memory limit is safe." Off-heap memory will get the pod OOMKilled.
+- **OOMKilled with no error in logs?** The kernel kills it from outside when total memory exceeds the limit.
+- **What does HPA's percentage measure?** A percent of the request; a request set too low makes it swing.
+- **Trap:** "Set `-Xmx` equal to the memory limit." Leave room for off-heap memory.

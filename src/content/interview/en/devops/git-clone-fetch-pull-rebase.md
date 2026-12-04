@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`clone`** creates a local repo from a remote, **once**. **`fetch`** only downloads and updates **`origin/main`**, **not touching** your branch or edited files. **`pull`** = **fetch + merge**; **`pull --rebase`** = **fetch + rebase**, giving a straight history.
+**`clone`** creates a local repo from a remote, **once**. **`fetch`** only downloads and updates **`origin/main`**, **without touching** your branch or edited files. **`pull`** = fetch + merge; **`pull --rebase`** = fetch + rebase.
 
 ```mermaid
 flowchart TD
@@ -30,60 +30,44 @@ flowchart TD
   O -->|"rebase: pull --rebase"| B["Local commits replayed<br/>on top, straight history"]
 ```
 
+
+
 **3 points to say:**
 
-1. **`fetch` is always safe**: it only updates remote-tracking branches; inspect with `git log HEAD..origin/main` before integrating.
-2. **`pull` = fetch + merge**, **`pull --rebase` = fetch + rebase** (no extra merge commit).
-3. Set **`pull.rebase true`** for personal branches; rebase rewrites **unpushed local commits**, never rebase commits others build on.
+1. `fetch` is always safe.
+2. `pull` is fetch, then integrate.
+3. Rebase only unpushed commits.
 
-## 1. What do the four commands do to your repo?
+## 1. What do the four commands do?
 
-| Command | Creates a repo | Updates `origin/*` | Changes your branch | Changes working files |
-|---|---|---|---|---|
-| `git clone <url>` | Yes | Yes | Creates the default branch | Yes (first time) |
-| `git fetch` | No | Yes | No | No |
-| `git pull` | No | Yes | Merges into it | Yes |
-| `git pull --rebase` | No | Yes | Rebases on top | Yes |
+Like newspapers: `clone` is your first subscription; `fetch` puts today's paper on the table unread; `pull` takes it and reads it right away, merging it into what you know.
 
-## 2. When do you fetch first and integrate afterwards?
+| Command | Updates `origin/*` | Changes your branch |
+|---|---|---|
+| `git fetch` | yes | no |
+| `git pull` | yes | merges in |
+| `git pull --rebase` | yes | puts your commits on top |
+
+## 2. Look before integrating?
 
 ```bash
 git fetch origin
 git log --oneline HEAD..origin/main   # what the remote has that you don't
-git diff HEAD...origin/main           # their changes since the branch point
 git rebase origin/main                # or git merge origin/main
 ```
 
-Use it on important branches, when you fear conflicts, or when you want to look before deciding.
-
-## 3. How do pull and pull --rebase shape history?
+## 3. How does history differ?
 
 ```text
 Remote: A ─ B ─ C        Local: A ─ B ─ D
-
-pull:           A ─ B ─ C ─ M     (M: merge commit "Merge branch 'main' of …")
-                     \     /
-                      D ──┘
+pull:           A ─ B ─ C ─ M     (M: merge commit)
 pull --rebase:  A ─ B ─ C ─ D'    (D replayed on C, new hash)
 ```
 
-Conflicts during a rebase: fix the files, `git add`, `git rebase --continue`; to give up, `git rebase --abort`.
-
-## 4. What defaults should you configure?
-
-```bash
-git config --global pull.rebase true      # pull always rebases
-git config --global rebase.autoStash true # stash uncommitted changes and restore them
-```
-
-Recent Git **refuses to pull** with "Need to specify how to reconcile divergent branches" when both sides have diverged and you haven't chosen `pull.rebase` or `pull.ff`.
+Set `git config --global pull.rebase true` for personal branches.
 
 ## Follow-up questions
 
-- **How does `origin/main` differ from `main`?** `origin/main` is a snapshot of the remote branch as of the last fetch; `main` is your local branch.
-- **Cloning a big repo quickly in CI?** `--depth 1` (shallow) or `--filter=blob:none` (partial clone, blobs fetched on demand).
-- **Trap:** "`pull --rebase` is safe on any branch." It rewrites **unpushed local commits**; don't rebase commits others already build on.
-
-::::deep[Push rejected because the remote moved ahead]
-`! [rejected] main -> main (fetch first)` means the remote has commits you don't. The right move: `git pull --rebase` (or fetch then rebase), rerun the tests, then `git push`. Don't reflexively `git push --force`: it deletes other people's commits on the remote. If the branch is yours alone and you really rebased, use `--force-with-lease` so you don't overwrite what you haven't seen.
-::::
+- **`origin/main` versus `main`?** `origin/main` is a snapshot of the remote branch at the last fetch; `main` is your branch.
+- **Faster clones of big repos in CI?** `--depth 1` fetches only the latest commit.
+- **Trap:** "`pull --rebase` is safe on any branch." It rewrites unpushed commits; don't rebase commits others depend on.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CrashLoopBackOff** chỉ nói container cứ chết và kubelet **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
+**CrashLoopBackOff** chỉ nói container cứ chết và Kubernetes **chờ lâu dần** trước khi khởi động lại; nguyên nhân nằm ở **exit code và log lần chạy trước**. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
 
 ```mermaid
 flowchart TD
@@ -31,16 +31,19 @@ flowchart TD
   A --> L["kubectl logs --previous"]
 ```
 
+
 **3 ý phải nói:**
 
-1. CrashLoopBackOff là **triệu chứng**; đọc **exit code**, **events** và log **`--previous`**.
-2. **137 = SIGKILL**: OOMKilled hoặc quá grace period; liveness fail gửi **SIGTERM trước**, tắt gọn thì là **143**.
-3. **OOMKilled** là kernel/cgroup giết từ ngoài, khác `OutOfMemoryError` của JVM; heap **~75% limit**, đo ngoài heap bằng **NMT**.
+1. CrashLoopBackOff là triệu chứng.
+2. 137 là SIGKILL, 143 là SIGTERM.
+3. OOMKilled khác `OutOfMemoryError`.
 
-## 1. Bắt đầu điều tra bằng lệnh gì?
+## 1. Bắt đầu bằng lệnh gì?
+
+Giống xe chết máy liên tục: đừng chỉ nổ máy lại, mà xem đèn báo (exit code) và hộp đen lần chạy trước (log `--previous`).
 
 ```bash
-kubectl describe pod order-7d9f   # Last State: Terminated, Reason: OOMKilled, Exit Code: 137
+kubectl describe pod order-7d9f   # Last State: OOMKilled, Exit Code: 137
 kubectl logs order-7d9f --previous
 kubectl get events --sort-by=.lastTimestamp
 ```
@@ -49,24 +52,18 @@ kubectl get events --sort-by=.lastTimestamp
 
 | Dấu hiệu | Nguyên nhân hay gặp |
 |---|---|
-| Exit 1, log có stack trace | Lỗi cấu hình, thiếu biến môi trường/Secret, không kết nối được DB |
-| Exit 137, `OOMKilled` | RSS vượt limit (heap + ngoài heap) |
-| Exit 143 (hoặc 137 nếu không tắt kịp trong grace period), event `Liveness probe failed` | Probe quá gắt, khởi động chậm, GC pause dài |
-| Exit 143, không có event probe | Nhận SIGTERM (deploy, scale down, evict), tắt bình thường |
-| Log trống | Sai `ENTRYPOINT`, sai kiến trúc image (arm64/amd64), thiếu quyền |
+| Exit 1, log có lỗi | thiếu cấu hình, Secret, không kết nối được DB |
+| Exit 137, `OOMKilled` | bộ nhớ tiến trình vượt limit |
+| Exit 143, event `Liveness probe failed` | probe quá gắt, khởi động chậm |
+| Log trống | sai `ENTRYPOINT`, sai kiến trúc image |
 
 ## 3. OOMKilled mà log không có lỗi?
 
-- **Kernel giết từ ngoài** nên JVM không kịp ghi gì; khác `java.lang.OutOfMemoryError` (heap đầy, có log).
-- So heap tối đa với limit (**~75% limit**) và đo phần **ngoài heap** bằng Native Memory Tracking (NMT). Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
-- Memory **tăng dần theo thời gian** thì nghi leak: heap dump (`-XX:+HeapDumpOnOutOfMemoryError` ra volume), hoặc `ExitOnOutOfMemoryError` để chết sạch thay vì chạy dở dang.
-
-## 4. Debug container không có shell?
-
-Image distroless không có shell: `kubectl debug -it pod --image=busybox --target=app` gắn **ephemeral container** chung namespace process.
+- **Kernel giết từ ngoài** khi tổng bộ nhớ (heap + ngoài heap) vượt limit, nên JVM không kịp ném `OutOfMemoryError`.
+- Đặt heap khoảng **75% limit**, đo phần ngoài heap bằng Native Memory Tracking. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 
 ## Câu hỏi nối tiếp
 
 - **Khởi động chậm bị liveness giết liên tục?** Dùng **startup probe**.
-- **Alert gì?** Số lần restart, và `container_memory_working_set_bytes` so với limit.
-- **Bẫy:** "Tăng memory limit là xong." Nếu là leak thì chỉ kéo dài thời gian trước lần chết tiếp theo.
+- **Image không có shell thì debug sao?** `kubectl debug -it pod --image=busybox --target=app`.
+- **Bẫy:** "Tăng memory limit là xong." Nếu rò rỉ bộ nhớ thì chỉ kéo dài thời gian tới lần chết sau.

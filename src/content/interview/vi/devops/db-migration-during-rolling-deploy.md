@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **expand/contract** qua nhiều release để schema luôn **tương thích với cả code cũ và mới**, vì lúc rolling cả hai cùng chạy trên một DB. Migration chạy **một lần, trước khi code mới nhận traffic**; sai thì **roll forward** bằng migration mới.
+Dùng **expand/contract** qua nhiều release để schema **hợp với cả code cũ và mới**, vì lúc rolling cả hai cùng chạy. Migration chạy **một lần, trước khi code mới nhận traffic**; sai thì sửa bằng **migration mới**.
 
 ```mermaid
 flowchart TD
@@ -30,46 +30,35 @@ flowchart TD
   S --> C["Contract: xoá cột cũ"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Expand → backfill → chuyển đọc → ngừng ghi cũ → contract**, mỗi bước là **một release** rollback được.
-2. Migration chạy ở **Job/bước pipeline riêng**, đúng một lần, trước traffic; online thì `CREATE INDEX CONCURRENTLY`, `lock_timeout`.
-3. Rollback deploy **không rollback DB**: deploy lại image cũ, còn migration sai thì sửa bằng **migration mới**.
+1. Thêm mới, chép, chuyển, xoá cũ.
+2. Mỗi bước là một release.
+3. Rollback deploy không rollback DB.
 
 ## 1. Đổi tên cột `name` → `full_name` thế nào?
 
-1. **Expand**: thêm cột `full_name` (nullable); code **ghi cả hai**, vẫn đọc `name`.
-2. **Backfill theo lô** (ví dụ 5.000 dòng/lần) để không khoá bảng lâu, không phình replication lag.
+Giống chuyển nhà mà vẫn nhận thư: đăng ký địa chỉ mới, nhận ở cả hai nơi một thời gian, rồi mới trả nhà cũ.
+
+1. **Expand**: thêm cột `full_name`; code **ghi cả hai**, vẫn đọc `name`.
+2. **Chép dữ liệu theo lô** (vài nghìn dòng mỗi lần) để không khoá bảng lâu.
 3. Code **đọc `full_name`**, vẫn ghi cả hai.
 4. **Ngừng ghi** `name`.
-5. **Contract**: xoá `name` ở release sau, khi chắc không còn bản nào dùng.
-
-Mỗi bước là **một release riêng** có thể rollback.
+5. **Contract**: xoá `name` ở release sau.
 
 ## 2. Chạy migration ở đâu?
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Flyway lúc app khởi động | Đơn giản | N replica tranh nhau (Flyway khoá bảng history nhưng vẫn chậm khởi động); migration dài làm fail startup probe |
-| Init container | Chạy trước app | Vẫn chạy theo từng pod |
-| Job/bước pipeline riêng | Đúng một lần, quan sát được | Cần điều phối thứ tự |
+Chạy ở **một Job hoặc bước pipeline riêng**, đúng một lần. Chạy lúc app khởi động thì nhiều pod tranh nhau, và migration dài làm pod không khởi động kịp.
 
-## 3. Migration online an toàn cần gì?
+## 3. Migration online cần gì?
 
-- PostgreSQL: **`CREATE INDEX CONCURRENTLY`**; thêm cột có default không rewrite bảng (từ PG 11); đặt **`lock_timeout`** để không chặn cả hệ thống khi chờ khoá.
-- MySQL 8: `ALGORITHM=INSTANT/INPLACE`, hoặc **gh-ost/pt-osc** cho bảng lớn.
-
-## 4. Rollback thế nào?
-
-- Flyway Community **không có undo**; undo dữ liệu đã ghi gần như luôn rủi ro hơn **forward fix**.
-- Lỗi logic: **tắt feature flag trước**, rollback code sau.
+- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá.
+- MySQL: `ALGORITHM=INSTANT`, hoặc gh-ost cho bảng lớn.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi kiểu cột hoặc tách bảng?** Cùng mẫu: cấu trúc mới song song, ghi kép, backfill, chuyển đọc, dọn cũ.
-- **Sửa migration đã chạy được không?** Không (checksum Flyway sẽ báo lỗi); luôn thêm file mới.
+- **Sửa file migration đã chạy được không?** Không, Flyway kiểm checksum sẽ báo lỗi; luôn thêm file mới.
+- **Lỗi logic sau deploy?** Tắt feature flag trước, rollback code sau.
 - **Bẫy:** "Rollback deploy là rollback cả DB." Dữ liệu đã ghi theo schema mới không tự quay lại.
-
-::::deep[Đo thời gian khoá trước khi lên production]
-Cho CI chạy migration trên **bản sao dữ liệu cỡ production** (snapshot đã ẩn danh) và đo thời gian chạy, loại khoá lấy được. Một `ALTER TABLE` chỉ mất 50 ms trên bảng test 1.000 dòng có thể khoá 10 phút trên bảng 200 triệu dòng. Công cụ lint như squawk bắt sẵn các mẫu nguy hiểm (thêm `NOT NULL` không default, index không concurrently).
-::::

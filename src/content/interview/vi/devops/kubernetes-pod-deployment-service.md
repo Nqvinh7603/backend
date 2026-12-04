@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Pod** là đơn vị nhỏ nhất được lên lịch: một hoặc vài container **chung IP và volume**. **Deployment** giữ **đủ N pod đúng phiên bản** qua ReplicaSet và lo rolling update. **Service** là **tên và IP ổn định** cân bằng tải tới các pod khớp label, vì IP pod đổi liên tục.
+**Pod** là đơn vị nhỏ nhất: một hoặc vài container **chung IP**. **Deployment** giữ **đủ N pod đúng phiên bản**. **Service** là **tên và IP ổn định** chia tải tới các pod, vì IP pod đổi liên tục.
 
 ```mermaid
 flowchart TD
@@ -32,31 +32,22 @@ flowchart TD
   R --> P2
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Pod**: một hoặc vài container dùng chung **network namespace** (`localhost`) và volume; pod chết là IP đổi.
-2. **Deployment** quản lý ReplicaSet: tự thay pod chết, **rolling update** và rollback.
-3. **Service** chỉ gửi tới pod **ready** khớp selector; ra ngoài cluster dùng **Ingress hoặc Gateway API**.
+1. Pod chết là IP đổi.
+2. Deployment giữ đủ số pod.
+3. Service cho tên ổn định.
 
-## 1. Vì sao không chạy container trực tiếp?
+## 1. Ba thứ liên quan nhau thế nào?
 
-- Pod gom các container **phải sống cùng nhau** (app + sidecar proxy/log agent), chung IP và vòng đời.
-- Pod là "gia súc": chết là bị thay bằng pod mới với **IP mới**.
-- Không tạo pod lẻ trên production; luôn qua controller:
-  - **Deployment**: app stateless.
-  - **StatefulSet**: cần danh tính ổn định.
-  - **Job/CronJob**: tác vụ chạy xong thì dừng.
+Giống quán cà phê: nhân viên (pod) có thể nghỉ, người mới thay; quản lý (Deployment) luôn giữ đủ 3 người đứng quầy; số hotline (Service) không đổi dù ai đang trực.
 
-## 2. Expose service bằng cách nào?
+- Pod chết thì được thay bằng pod mới với **IP mới**.
+- Không tạo pod lẻ trên production; luôn qua Deployment (app không trạng thái), StatefulSet (cần danh tính ổn định) hoặc Job.
 
-| Cách | Dùng khi |
-|---|---|
-| `ClusterIP` (mặc định) | Gọi nội bộ: `http://order-service.shop.svc.cluster.local` |
-| `NodePort` | Mở cổng 30000–32767 trên mọi node, chủ yếu thử nghiệm |
-| `LoadBalancer` | Cloud cấp một LB L4 riêng mỗi service, tốn tiền nếu nhiều service |
-| Ingress / Gateway API | Một cửa vào L7 chung, route theo host/path, kết thúc TLS |
-
-## 3. Service chọn pod thế nào?
+## 2. Service chọn pod thế nào?
 
 ```yaml
 kind: Service
@@ -65,49 +56,20 @@ spec:
   ports: [{ port: 80, targetPort: 8080 }]
 ```
 
-- Chỉ gửi traffic tới pod đang **ready**: readiness probe fail thì endpoint bị gỡ.
-- Không vào được: `kubectl get endpoints` xem có pod nào **khớp selector và ready** không.
+- Service chọn pod theo **label** và chỉ gửi tới pod **ready**.
+- Không vào được: `kubectl get endpoints` xem có pod nào khớp label và ready không.
+
+## 3. Mở ra ngoài bằng cách nào?
+
+| Cách | Dùng khi |
+|---|---|
+| `ClusterIP` (mặc định) | gọi nội bộ trong cluster |
+| `NodePort` | mở cổng trên mọi node, chủ yếu để thử |
+| `LoadBalancer` | cloud cấp một bộ cân bằng tải riêng, tốn tiền |
+| Ingress / Gateway API | một cửa vào chung, chia theo tên miền và đường dẫn |
 
 ## Câu hỏi nối tiếp
 
-- **Deployment và StatefulSet khác gì?** StatefulSet có tên pod cố định (`db-0`), volume riêng từng pod, khởi động có thứ tự.
-- **Gateway API là gì?** Thế hệ kế tiếp của Ingress, tách vai trò đội hạ tầng và đội ứng dụng.
-- **Kubernetes khác Docker thế nào?** Docker build image và chạy container trên **một máy**; Kubernetes **điều phối** container trên cả cluster: tự thay pod chết, scale, rolling update, discovery. Từ 1.24 Kubernetes không dùng Docker Engine làm runtime nữa mà dùng containerd/CRI-O; image build bằng Docker vẫn chạy vì cùng chuẩn OCI.
-- **Ingress chỉ là YAML thì ai chạy nó?** Một **Ingress controller** (Traefik, HAProxy, Envoy Gateway, controller của cloud như AWS Load Balancer Controller) đọc rule và làm reverse proxy L7. Dự án cộng đồng **ingress-nginx đã ngừng phát triển từ tháng 3/2026**; cluster mới nên chọn controller khác hoặc đi thẳng Gateway API.
-- **`kubectl apply` thành công là deploy xong?** Chưa: apply chỉ ghi spec mong muốn; phải chờ `kubectl rollout status` và xem readiness.
-- **Bẫy:** "Service là một process proxy." kube-proxy (iptables/IPVS) hoặc eBPF lập trình rule ở mỗi node; không có hop trung gian.
-
-::::deep[DNS của Service và vì sao pod gọi nhau bằng tên ngắn]
-Mỗi Service có bản ghi DNS `<service>.<namespace>.svc.cluster.local`. Trong cùng namespace, pod gọi `order-service` là đủ nhờ danh sách `search` trong `/etc/resolv.conf` của pod; khác namespace thì dùng `order-service.shop`. Service "headless" (`clusterIP: None`) trả thẳng IP từng pod, dùng cho StatefulSet khi client cần chọn đúng pod (ví dụ `db-0`).
-::::
-
-::::deep[Khi nào chưa cần Kubernetes, và một request đi qua Ingress thế nào]
-**Chưa cần Kubernetes** khi chỉ có vài service, traffic ổn định, một hai máy, đội chưa có người lo vận hành: Docker Compose, một PaaS hoặc dịch vụ container managed (Cloud Run, ECS) rẻ hơn nhiều. **Đáng dùng** khi có hàng chục service, cần autoscale, tự hồi phục khi node chết, nhiều đội deploy song song, cần RBAC và NetworkPolicy. Production gần như luôn chọn bản managed (EKS, GKE, AKS) để khỏi tự vận hành control plane và etcd.
-
-Đường đi của `https://api.shop.vn/orders`:
-
-```text
-DNS → LB của cloud (L4) → pod Ingress controller → khớp host + path
-    → Service order (ClusterIP) → một pod order đang ready
-```
-
-Một LB cho mọi service HTTP thay vì mỗi service một LB `type: LoadBalancer`; TLS, redirect HTTPS, rewrite path đặt ở một chỗ.
-::::
-
-::::deep[Đủ bộ để chạy production, và thiếu thành phần nào thì hỏng gì]
-| Thành phần | Trả lời câu hỏi |
-|---|---|
-| Namespace | Service thuộc đội/môi trường nào, quota bao nhiêu |
-| ConfigMap / Secret | Cấu hình và mật khẩu lấy từ đâu (không nằm trong image) |
-| requests/limits | Pod cần bao nhiêu CPU, RAM để scheduler xếp chỗ |
-| HPA | Bao giờ tăng giảm số pod |
-| PodDisruptionBudget | Lúc drain node được tắt tối đa mấy pod |
-| ServiceAccount, NetworkPolicy | Pod được gọi API nào, ai được gọi tới pod |
-
-- **Không readiness probe**: pod nhận traffic khi app chưa khởi động xong, mỗi lần deploy lỗi 502.
-- **Không requests**: scheduler xếp pod lung tung, HPA theo CPU không tính được.
-- **Không PDB**: drain node có thể tắt cùng lúc mọi pod của service.
-- **Secret ghi thẳng trong YAML trên Git**: base64 không phải mã hoá; dùng External Secrets, Sealed Secrets hoặc secret manager của cloud.
-
-Image dùng tag bất biến (`order:1.4.0`), không dùng `latest`. Có HPA thì bỏ `replicas` khỏi Deployment trong Git, nếu không mỗi lần apply sẽ đặt lại số pod. Đổi ConfigMap dạng biến môi trường phải rollout lại; nhiều môi trường thì Helm hoặc Kustomize, deploy bằng GitOps (Argo CD, Flux).
-::::
+- **Gọi service khác namespace?** Dùng `order-service.shop`, hoặc đầy đủ `order-service.shop.svc.cluster.local`.
+- **Khi nào chưa cần Kubernetes?** Vài service, một hai máy: Docker Compose hoặc dịch vụ container có sẵn rẻ hơn nhiều.
+- **Bẫy:** "Gọi thẳng IP pod cho nhanh." IP đổi mỗi lần pod bị thay; luôn gọi qua Service.

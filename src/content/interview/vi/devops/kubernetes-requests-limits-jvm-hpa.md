@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Requests** là mức scheduler dùng để xếp pod và là **mức được đảm bảo**; **limits** là **trần cứng**. Vượt CPU limit thì bị **throttle**, vượt memory limit thì bị **OOMKilled**.
+**Requests** là mức Kubernetes dùng để xếp pod lên node và là **mức được đảm bảo**; **limits** là **trần cứng**. Vượt CPU limit thì bị **bóp chậm** (throttle), vượt memory limit thì bị **giết** (OOMKilled).
 
 ```mermaid
 flowchart TD
@@ -30,19 +30,17 @@ flowchart TD
   R --> H["HPA tính % theo request"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. JVM: **memory request = limit**, heap **~70–75% limit** qua `MaxRAMPercentage`, chừa chỗ cho phần ngoài heap.
-2. CPU request theo mức dùng thật, thường **không đặt CPU limit chặt**: CFS quota chu kỳ 100 ms làm GC, JIT bị **throttle**, p99 tăng.
-3. HPA dao động khi deploy vì JVM khởi động tốn CPU: dùng **stabilization window** và metric sát tải (**RPS mỗi pod, consumer lag**).
+1. Memory request = limit, heap ~75%.
+2. Không đặt CPU limit chặt.
+3. HPA cần chống dao động.
 
-## 1. Đặt sai thì hậu quả gì?
+## 1. Đặt bộ nhớ cho JVM thế nào?
 
-- **Request quá thấp**: node bị nhồi quá nhiều pod, tranh chấp; thiếu memory thì pod vượt request bị **evict trước**. Request = limit cho cả CPU và memory là QoS **`Guaranteed`**, ít bị evict nhất.
-- **Memory limit quá sát heap**: JVM còn bộ nhớ ngoài heap, RSS vượt limit là bị kernel giết **dù heap còn trống**. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
-- **CPU limit thấp**: CFS quota tính theo **chu kỳ 100 ms**; GC song song và JIT nhiều thread cạn quota sớm, **p99 tăng vọt**. JVM cũng tính số CPU từ limit nên chọn ít thread GC hơn.
-
-## 2. Cấu hình mẫu
+Giống thuê kho: request là diện tích được giữ chỗ chắc chắn, limit là vạch tường không được vượt; hàng (heap) không được chất kín vì còn lối đi và kệ (bộ nhớ ngoài heap).
 
 ```yaml
 resources:
@@ -53,19 +51,18 @@ env:
     value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ```
 
+JVM còn metaspace, thread stack, buffer ngoài heap, và tất cả đều tính vào limit. `-Xmx2g` với limit 2 GiB gần như chắc chắn bị OOMKilled.
+
+## 2. Vì sao không đặt CPU limit chặt?
+
+CPU limit bị áp theo từng khoảng 100 ms. GC hay JIT dùng nhiều CPU một lúc là bị bóp, độ trễ p99 tăng vọt dù CPU trung bình thấp.
+
 ## 3. HPA dao động mỗi lần deploy?
 
-- JVM khởi động **tốn CPU** (JIT, nạp class): pod mới trông như quá tải → HPA thêm pod → pod mới lại tốn CPU.
-- Utilization tính theo **% request**; request thấp làm % nhảy mạnh.
-- Sửa:
-  - Request theo mức **ổn định**.
-  - `behavior`: **stabilization window**, giới hạn số pod thêm mỗi phút.
-  - Giảm CPU lúc khởi động: AppCDS, CRaC.
-  - Scale theo metric sát tải hơn: **request/giây mỗi pod, consumer lag**.
+JVM khởi động **tốn CPU**, pod mới trông như quá tải, HPA thêm pod, pod mới lại tốn CPU. Sửa: đặt request theo mức ổn định, thêm **stabilization window**, hoặc co giãn theo **request/giây mỗi pod** hay độ trễ hàng đợi.
 
 ## Câu hỏi nối tiếp
 
-- **Xem throttle ở đâu?** Metric `container_cpu_cfs_throttled_periods_total`.
-- **Đặt số dựa vào đâu?** Đo (p95 RSS, CPU dưới tải) cộng dư 20–30%; VPA chế độ recommend giúp gợi ý.
-- **Vì sao thêm `ExitOnOutOfMemoryError`?** Heap đầy thật thì JVM thoát ngay, Kubernetes khởi động lại pod sạch thay vì chạy tiếp ở trạng thái hỏng.
-- **Bẫy:** "Đặt `-Xmx` bằng memory limit là an toàn." Phần ngoài heap sẽ làm pod bị OOMKilled.
+- **Pod bị OOMKilled mà log không lỗi?** Kernel giết từ ngoài khi tổng bộ nhớ vượt limit.
+- **HPA tính % theo gì?** Theo % của request; request quá thấp làm % nhảy mạnh.
+- **Bẫy:** "Đặt `-Xmx` bằng memory limit." Phải chừa chỗ cho phần ngoài heap.

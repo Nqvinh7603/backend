@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Head sampling** quyết định ngay ở service đầu theo trace id: rẻ nhưng **không biết trace nào lỗi**. **Tail sampling** quyết định ở Collector **sau khi thấy cả trace**: giữ được lỗi và request chậm, nhưng tốn bộ nhớ, có trạng thái.
+**Head sampling** quyết định ở service đầu: rẻ nhưng **chưa biết trace nào sẽ lỗi**. **Tail sampling** quyết định ở Collector **sau khi thấy cả trace**: giữ được mọi lỗi, nhưng tốn bộ nhớ.
 
 ```mermaid
 flowchart TD
@@ -31,49 +31,40 @@ flowchart TD
   C -->|"còn lại"| P["Giữ vài %"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. Head rẻ nhưng **mù lỗi**; tail **luôn giữ trace lỗi** nhưng mọi span phải về **cùng một Collector**.
-2. Mặc định: **Spring Boot giữ 10%**, **Java agent giữ 100%**; service sau phải theo **quyết định của parent**, không thì trace đứt khúc.
-3. Bất đồng bộ: **Kafka** mang `traceparent` trong header, **outbox lưu `traceparent` trong bản ghi**, xử lý theo lô dùng **span link**.
+1. Head rẻ nhưng không biết lỗi.
+2. Tail giữ chắc trace lỗi.
+3. Bất đồng bộ mang `traceparent`.
 
-## 1. Head và tail sampling khác nhau thế nào?
+## 1. Head và tail khác nhau thế nào?
+
+Giống chọn bài báo để lưu: head là quyết định lưu hay không khi mới đọc tiêu đề; tail là đọc hết bài rồi mới quyết, nên chắc chắn giữ được bài quan trọng.
 
 | | Head | Tail |
 |---|---|---|
-| Quyết định ở | Service đầu tiên | Collector, sau khi đủ span |
-| Ví dụ | `parentbased_traceidratio` 10% | processor `tail_sampling` |
-| Giữ được lỗi chắc chắn | Không | Có |
-| Chi phí | Rẻ | Bộ nhớ, trạng thái, định tuyến theo trace id |
+| Quyết định ở | service đầu tiên | Collector, khi đủ span |
+| Giữ chắc trace lỗi | không | có |
+| Chi phí | rẻ | bộ nhớ, mọi span phải về cùng một Collector |
 
-- Head: cờ sampled đi theo `traceparent` nên **mọi service thống nhất**.
-- Mặc định: **Spring Boot** giữ **10%** (`management.tracing.sampling.probability`), **Java agent** giữ **100%** (`parentbased_always_on`).
-- Tail: mọi span phải tới **cùng một instance Collector** (load-balancing exporter theo trace id) và chờ đủ lâu (`decision_wait` ~10 giây).
+- Head: quyết định đi theo `traceparent`, nên **mọi service làm theo service đầu**. Mỗi service tự quyết riêng thì trace bị đứt khúc.
+- Mặc định: Spring Boot giữ **10%**, Java agent giữ **100%**.
 
-## 2. Chọn chính sách nào trong thực tế?
+## 2. Chọn chính sách nào?
 
-- **Tải nhỏ**: giữ 100% với TTL ngắn.
-- **Tải lớn**: tail giữ **lỗi, chậm, luồng quan trọng** và vài phần trăm còn lại; thêm head phía trước nếu Collector không chịu nổi.
-- Chính sách nào cũng phải **luôn giữ trace có lỗi**.
+- **Tải nhỏ**: giữ 100%, xoá sau vài ngày.
+- **Tải lớn**: tail giữ **mọi lỗi, request chậm, luồng quan trọng** và vài phần trăm còn lại.
 
-## 3. Propagation qua luồng bất đồng bộ?
+## 3. Truyền context qua luồng bất đồng bộ?
 
-- **Kafka**: producer đặt `traceparent` vào header (agent làm sẵn), consumer tạo span con.
-- **Outbox**: request gốc chỉ ghi DB; relay chạy ở thread khác **không có context**, nên đọc `traceparent` **từ bản ghi outbox**.
-- **Consumer xử lý theo lô**: dùng **span link**, vì một span không thể có nhiều cha.
-
-## 4. Chi phí nằm ở đâu và kiểm soát thế nào?
-
-- Service: CPU, heap của instrumentation, khởi động agent, hàng đợi export.
-- Mạng và lưu trữ: **số span × số request**.
-- Kiểm soát: tắt instrumentation sinh span vụn, span name theo template (`GET /orders/{id}`), attribute cardinality thấp, TTL ở backend, theo dõi số span bị drop.
+- **Kafka**: producer đặt `traceparent` vào header message, consumer tạo span con.
+- **Outbox**: lưu `traceparent` trong bản ghi outbox, vì thread gửi đi sau không có context.
+- **Xử lý theo lô**: dùng **span link**, vì một span không có nhiều cha.
 
 ## Câu hỏi nối tiếp
 
-- **Tail sampling tốn bao nhiêu bộ nhớ?** Tỉ lệ với span/giây × `decision_wait`; ước lượng và đặt `memory_limiter`.
-- **Span không được sample thì còn lọc log được không?** Được: log luôn có trace id.
-- **Bẫy:** "Sampling 1% độc lập ở mỗi service." Không theo quyết định của parent thì trace bị đứt khúc.
-
-::::deep[Collector chết thì sao]
-Export chạy **bất đồng bộ theo lô** (BatchSpanProcessor), nên Collector chết không làm chậm request của người dùng: hàng đợi export đầy thì span bị **bỏ**. Đổi lại là mất dữ liệu trace trong lúc đó. Theo dõi metric span bị drop ở SDK và Collector, chạy nhiều instance Collector, và đặt `memory_limiter` để Collector từ chối dữ liệu thay vì OOM.
-::::
+- **Collector chết có làm chậm request?** Không; span gửi theo lô bất đồng bộ, hàng đợi đầy thì span bị bỏ.
+- **Span không được lấy mẫu thì còn lọc log được?** Được, log vẫn có trace id.
+- **Bẫy:** "Mỗi service lấy mẫu 1% độc lập." Trace sẽ bị đứt khúc.

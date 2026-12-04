@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Group the commands by lifecycle: **image** (`build`, `pull`, `push`), **container** (`run`, `ps`, `stop`, `rm`), **debugging** (`logs`, `inspect`, `exec`, `stats`), **cleanup** (`system df`, `prune`). The interviewer wants to hear that you can **diagnose a failing container**.
+Group commands by job: **images** (`build`, `pull`, `push`), **containers** (`run`, `ps`, `stop`, `rm`), **debugging** (`logs`, `inspect`, `exec`, `stats`), **cleanup** (`system df`, `prune`). Most important is **diagnosing a failing container**.
 
 ```mermaid
 flowchart TD
@@ -30,68 +30,43 @@ flowchart TD
   D --> E["docker stats<br/>CPU, RAM vs limit"]
 ```
 
+
 **3 points to say:**
 
-1. Run a container: `docker run -d -p 8080:8080 -e ... --name order <image>`; images go through `build`, `tag`, `push`, `pull`.
-2. Debug in order **`ps -a` → `logs` → `inspect` → `exec` → `stats`**, and read the **exit code** (137 is SIGKILL).
-3. Cleanup: check `system df` first, `prune` selectively; **`--volumes` also deletes DB data**.
+1. `run -d -p -e --name` to start.
+2. Debug: `ps -a`, `logs`, `inspect`.
+3. Exit code 137 means SIGKILL.
 
-## 1. Working with images?
+## 1. Running and managing containers?
 
-```bash
-docker build -t shop/order:1.4.0 .          # build from the Dockerfile in this directory
-docker images                               # list local images
-docker pull postgres:18                     # download from a registry
-docker tag shop/order:1.4.0 ghcr.io/acme/order:1.4.0
-docker push ghcr.io/acme/order:1.4.0        # needs docker login first
-```
-
-## 2. Running and managing containers?
+Like a washing machine: pick a program and start it (`run`), see which machines are running (`ps`), stop one (`stop`), clear it out (`rm`).
 
 ```bash
+docker build -t shop/order:1.4.0 .
 docker run -d --name order -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev shop/order:1.4.0
-docker ps            # running;  docker ps -a: stopped containers too
+docker ps -a         # includes stopped containers
 docker stop order    # sends SIGTERM, SIGKILL after 10 seconds
-docker rm order      # remove the container (add -f if it is running)
-docker run --rm -it eclipse-temurin:25-jre bash   # try something, removed on exit
+docker rm order
 ```
 
-## 3. What do you look at when a container fails?
+## 2. What do you check when a container fails?
 
 | Command | Answers |
 |---|---|
-| `docker ps -a` | Is it alive, what was the exit code |
-| `docker logs -f --tail 200 order` | What the app printed before dying |
-| `docker inspect order` | Environment variables, mounts, network, `State.OOMKilled` |
-| `docker exec -it order sh` | Look at files, try network calls from inside (if the image has a shell) |
-| `docker stats` | CPU and RAM in use against the limit |
+| `docker ps -a` | is it alive, what exit code |
+| `docker logs --tail 200 order` | what the app printed before dying |
+| `docker inspect order` | env vars, mounts, `OOMKilled` |
+| `docker exec -it order sh` | look at files, test the network inside |
+| `docker stats` | CPU and RAM versus limits |
 
-Exit code **137** = killed by SIGKILL (usually over the memory limit), **143** = received SIGTERM and exited.
+Exit code **137** = SIGKILL, usually from exceeding RAM; **143** = got SIGTERM and exited; **1** is usually the app exiting on an error.
 
-## 4. How do you clean up safely?
+## 3. Cleaning up safely?
 
-```bash
-docker system df            # what is using the disk
-docker image prune          # remove "dangling" (untagged) images
-docker system prune         # + stopped containers, unused networks, build cache
-docker volume prune         # only unused anonymous volumes; -a also removes named ones
-```
+Check `docker system df` first, then `docker system prune` removes stopped containers, untagged images and build cache.
 
 ## Follow-up questions
 
-- **`docker stop` vs `docker kill`?** `stop` sends SIGTERM and waits; `kill` sends SIGKILL at once, so the app cannot clean up.
-- **How do you debug a distroless image with no shell?** `docker debug` (Docker Desktop), or a tools container sharing its network/PID: `docker run -it --network container:order --pid container:order nicolaka/netshoot`.
-- **Trap:** "`docker system prune -a --volumes` to clean everything." It also deletes the volumes holding your local database data.
-
-::::deep[docker compose: the companion commands]
-```bash
-docker compose up -d                 # create and start every service in compose.yaml
-docker compose ps                    # status of each service
-docker compose logs -f order         # logs of one service
-docker compose exec db psql -U app   # run a command in a running container
-docker compose up -d --build order   # rebuild and replace only the order service
-docker compose down                  # stop and remove containers, networks; keep volumes
-```
-
-The command is `docker compose` (the Compose v2 plugin), no longer the hyphenated `docker-compose`: the Python v1 version has been unsupported since 2023.
-::::
+- **`stop` versus `kill`?** `stop` sends SIGTERM and waits; `kill` sends SIGKILL at once, so the app can't clean up.
+- **Which command for Compose?** `docker compose` (v2); the old `docker-compose` v1 is no longer supported.
+- **Trap:** "`docker system prune -a --volumes` to clean everything." It deletes volumes holding database data too.

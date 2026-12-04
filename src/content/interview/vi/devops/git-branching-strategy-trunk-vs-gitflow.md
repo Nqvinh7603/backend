@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trunk-based**: merge **nhánh ngắn** (vài giờ tới 1–2 ngày) vào `main`, `main` **luôn deploy được**, việc dở ẩn sau **feature flag**. **Git Flow** (`develop`, `release/*`, `hotfix/*`) chỉ hợp khi phải **duy trì nhiều phiên bản song song**.
+**Trunk-based**: merge **nhánh ngắn** (vài giờ tới 1–2 ngày) vào `main`, `main` **luôn deploy được**, việc dở ẩn sau **feature flag**. **Git Flow** chỉ hợp khi **duy trì nhiều phiên bản song song**.
 
 ```mermaid
 flowchart TD
@@ -31,44 +31,38 @@ flowchart TD
   M --> F["Việc dở sau feature flag"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. **Trunk-based**: nhánh sống giờ tới ngày, conflict **nhỏ và thường xuyên**, phát hành liên tục từ `main`.
-2. Đòi hỏi **CI nhanh**, **branch protection**, cách ly flaky test; vẫn có **PR review**, không push thẳng.
-3. **Git Flow** khi duy trì nhiều phiên bản phát hành; **Conventional Commits** giúp tự sinh changelog và version.
+1. Nhánh sống giờ tới ngày.
+2. Vẫn có PR review, CI bắt buộc.
+3. Git Flow cho nhiều phiên bản.
 
 ## 1. Hai cách so với nhau thế nào?
 
-| | Trunk-based / GitHub Flow | Git Flow |
+Giống viết chung một cuốn sách: góp từng đoạn nhỏ mỗi ngày thì ít đụng nhau; mỗi người viết riêng một chương suốt một tháng rồi mới ghép thì sửa nhau mệt.
+
+| | Trunk-based | Git Flow |
 |---|---|---|
-| Tuổi nhánh | Giờ – ngày | Tuần |
-| Merge conflict | Nhỏ, thường xuyên | Lớn, dồn cục |
-| Phát hành | Liên tục từ `main` | Theo đợt qua `release/*` |
-| Yêu cầu | CI nhanh, test tốt, feature flag | Quy trình, nhiều nhánh dài hạn |
+| Tuổi nhánh | giờ – ngày | tuần |
+| Conflict | nhỏ, thường xuyên | lớn, dồn cục |
+| Phát hành | liên tục từ `main` | theo đợt qua `release/*` |
 
-Chiến lược phụ thuộc **mô hình phát hành**, không phải sở thích.
+Chọn theo **cách phát hành**, không theo sở thích.
 
-## 2. Trunk-based đòi hỏi gì ở pipeline?
+## 2. Trunk-based đòi hỏi gì?
 
-- Mỗi merge vào `main` **deploy được**: CI **dưới 10 phút** và đáng tin.
+- CI **dưới 10 phút** và đáng tin, vì mỗi lần merge đều phải deploy được.
 - **Branch protection**: bắt buộc review và check xanh.
-- Test bất ổn (**flaky**) phải bị cách ly ngay.
-- Đổi lại: feedback nhanh, ít "merge hell", **lead time ngắn**, đúng những chỉ số DORA tốt.
+- Test chập chờn (flaky) phải bị tách riêng ngay.
 
 ## 3. Commit message có quan trọng không?
 
-**Conventional Commits** (`feat:`, `fix:`, `feat!:` cho breaking change):
-
-- Đọc lịch sử dễ hơn.
-- Công cụ **sinh changelog** và **tăng semantic version** tự động.
-- Lọc commit theo loại khi điều tra.
+**Conventional Commits** (`feat:`, `fix:`, `feat!:` cho thay đổi phá vỡ) giúp đọc lịch sử dễ và cho công cụ tự sinh changelog, tự tăng version.
 
 ## Câu hỏi nối tiếp
 
-- **Tính năng làm 3 tuần?** Chia nhỏ, merge liên tục sau feature flag hoặc branch by abstraction, không giữ nhánh dài.
-- **Hotfix trong trunk-based?** Sửa trên `main` rồi deploy; có nhánh release thì cherry-pick từ `main` xuống.
+- **Tính năng làm 3 tuần?** Chia nhỏ, merge liên tục sau feature flag, không giữ nhánh dài.
+- **Hotfix trong trunk-based?** Sửa trên `main` rồi deploy; có nhánh release thì cherry-pick xuống.
 - **Bẫy:** "Trunk-based là push thẳng lên `main` không review." Vẫn có PR ngắn và CI bắt buộc.
-
-::::deep[Branch by abstraction cho thay đổi lớn]
-Khi phải thay một thành phần lớn (ví dụ đổi thư viện ORM) mà không giữ nhánh dài: thêm một interface trước code cũ, chuyển mọi chỗ gọi sang interface, viết implementation mới sau interface đó, bật dần bằng flag, rồi xoá implementation cũ. Mỗi bước là một PR nhỏ merge vào `main` mà hệ thống vẫn chạy được.
-::::

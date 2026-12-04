@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**ERROR** is a failure that needs a human, **WARN** is an anomaly already handled, **INFO** is an important business event, **DEBUG** is for diagnosis and off in production. In a container, log to **stdout** as **JSON with fixed fields**.
+**ERROR** is a failure someone must handle, **WARN** an anomaly already handled, **INFO** an important business event, **DEBUG** for diagnosis, off in production. In containers, write logs to **stdout** as **JSON**.
 
 ```mermaid
 flowchart TD
@@ -31,48 +31,38 @@ flowchart TD
   Q -->|"client sent bad data, 4xx"| N["Not an ERROR"]
 ```
 
+
+
 **3 points to say:**
 
-1. **ERROR only when a human must act**; client errors (4xx) are not ERRORs; log an exception **once**, where it is handled.
-2. Containers log to **stdout/stderr**: the container filesystem is temporary and the runtime already collects stdout for the **agent**.
-3. **Structured logging**: each line is JSON with fixed fields plus **traceId**; use **placeholders**, exception as the last argument.
+1. Client mistakes aren't ERROR.
+2. Containers log to stdout.
+3. JSON logs with fixed fields.
 
 ## 1. When is each level used?
 
-- **ERROR**: a request failed due to **a system fault**, worth alerting. Client errors (400, 404) are **not ERROR**.
-- **WARN**: a retry succeeded, a fallback was used, config about to expire.
-- **INFO**: startup, an order created, a job finished: **enough to reconstruct the story**.
-- **DEBUG/TRACE**: detail, **enabled temporarily per logger** via `/actuator/loggers`.
+Like a building's alarms: ERROR is the fire bell, call someone now; WARN is a yellow light; INFO is the visitor log; DEBUG is a camera turned on only to investigate.
 
-## 2. Why log to stdout?
+- **ERROR**: a request failed from a **system fault** and needs an alert. Client errors (400, 404) are **not ERROR**, or alerts turn into noise.
+- **WARN**: a retry succeeded, a fallback was used.
+- **INFO**: startup, an order created, a job finished.
+- **DEBUG**: turned on briefly for one logger via `/actuator/loggers`.
 
-- Writing files inside a container: deleting the container **loses the logs**, `kubectl logs` can't read them, files grow and **fill the node's disk**.
-- Per **12-factor**: the app only writes a stream; Fluent Bit/Vector (DaemonSet) reads `/var/log/containers` and ships it; the kubelet handles rotation.
+## 2. Why stdout?
 
-## 3. What does structured logging look like?
+Writing files inside a container means **losing logs** when it's deleted and files **filling the disk**. With stdout, an agent on the node (Fluent Bit, Vector) collects and ships them.
+
+## 3. What does a JSON log look like?
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
- "traceId":"4bf92f35","orderId":"A123","msg":"order created","durationMs":42}
+ "traceId":"4bf92f35","orderId":"A123","msg":"order created"}
 ```
 
-- Query `orderId:A123`, count errors per service.
-- **Newlines don't break it**: the stack trace lives in one field.
-- Spring Boot **3.4+** supports it natively: `logging.structured.format.console=ecs` (or `logstash`, `gelf`); older versions use `logstash-logback-encoder`.
-
-## 4. How do you write a log statement properly?
-
-```java
-log.info("order {} created", id);              // placeholder, no string concatenation
-log.error("payment failed for {}", id, ex);    // exception as the last argument → stack trace
-```
+You can search by `orderId` and count errors per service; a stack trace stays in one field. Spring Boot 3.4+ enables it with `logging.structured.format.console=ecs`.
 
 ## Follow-up questions
 
-- **Is logging expensive?** Yes (storage, indexing): log deliberately, not per loop iteration, and never sensitive data.
-- **Multi-line stack traces?** JSON keeps them in one field, so the agent doesn't split them into many events.
-- **Trap:** "Log every exception at ERROR in every layer." Log once where it's handled, to avoid duplicates.
-
-::::deep[Why client errors aren't ERROR]
-ERROR is usually tied to alerts and on-call. If every 404 or 400 from a user typo is ERROR, the count rises with traffic and user behaviour, alerts become noise, and real system faults get buried. Client errors belong at INFO, or WARN when they spike unusually, and are tracked with a 4xx-rate metric.
-::::
+- **How do you write a log line?** `log.error("payment failed for {}", id, ex)`: use `{}`, exception as the last argument.
+- **Log everything?** No; logs cost storage, and never log sensitive data.
+- **Trap:** "Log exceptions at ERROR in every layer." Log once where it's handled, to avoid duplicates.
