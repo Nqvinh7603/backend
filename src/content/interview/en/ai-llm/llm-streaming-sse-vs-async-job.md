@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Stream over SSE** when the user **reads the text as it arrives** and the whole call finishes in **under about 30 s**; use an **async job** when the task is long, needs **the complete result** (JSON) or is **batch work**. Short output: a plain **synchronous** call.
+**Stream over SSE** when users **read the text as it arrives** and the whole call finishes **under ~30 seconds**; use **an async job** for long tasks or when you need **a complete result**. Short output: call **synchronously**.
 
 ```mermaid
 flowchart TD
@@ -32,38 +32,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Streaming doesn't cut total time**, it only gets **the first words out early**; retrying mid-way is hard once half a sentence is sent.
-2. Streaming traps: **errors arrive after HTTP 200**, you need a **timeout between chunks**, and Nginx needs `proxy_buffering off`.
-3. **Collect chunks on the server**, save history when the stream ends **or is cut**, and mark its status.
+1. Streaming doesn't cut total time.
+2. A failure midway is still HTTP 200.
+3. Store truncated answers too.
 
 ## 1. How do the three compare?
 
-| | Synchronous | SSE stream | Async job |
-|---|---|---|---|
-| Fits | Classification, short extraction | Chat, long text for a reader | Long documents, batch, > 30 s |
-| Time to first word | The total time | Early | N/A |
-| Retry on error | Easy | Hard: half a sentence already sent | Easy, with an idempotency key |
-| Proxy issues | Read timeout | Read timeout, buffering | None |
+Like getting news: a phone call telling you bit by bit (stream), a letter you wait on (job), or one short text message (sync).
 
-**Streaming doesn't cut total time**, only time to the first word.
+| Approach | Fits |
+|---|---|
+| Synchronous | short output, a few seconds |
+| SSE stream | text read as it arrives, under ~30 seconds |
+| Async job | long tasks, complete JSON, batch work |
 
-## 2. What are the streaming pitfalls?
+## 2. What are the streaming traps?
 
-- **Errors can arrive after HTTP 200**, as an error event in the stream.
-- You need **an inter-chunk timeout** (Reactor `timeout(Duration)`) and an interruption message for the user.
-- Nginx defaults to `proxy_read_timeout 60s` and **buffers responses**: SSE needs `proxy_buffering off`.
+- The 200 header is sent before any error, so a cut-off answer is still HTTP 200.
+- You need a timeout for silences between chunks and a check of the stop reason.
+- Nginx must disable buffering (`proxy_buffering off`), or the client gets one lump at the end.
 
-## 3. How do you save history while streaming?
+## 3. How do you store history when streaming?
 
-- **Accumulate chunks on the server**.
-- Write when the stream **ends or is cut**, marking the status (complete / interrupted).
+Collect chunks on the server and save when the stream ends **or is cut off**, with a `COMPLETE` or `TRUNCATED` status.
 
 ## Follow-up questions
 
-- **The user reloads the page mid-stream?** That's a new call, paid again; an async job isn't.
-- **Does streaming help perception?** Yes: the first words arrive early, so users tolerate a longer wait.
-- **Trap:** "Streaming makes answers faster." Total time is unchanged; only the first words arrive sooner.
-
-::::deep[Why async jobs survive page reloads]
-With SSE the connection is tied to the browser tab: closing the tab or losing network loses the rest, and reopening usually triggers a new LLM call. An async job keeps state on the server under an id: any client asking again gets the same result, and the same idempotency key doesn't create a new job. You can combine them: the job runs in the background and streams progress over SSE from your own backend; if the connection drops, the client reconnects by job id.
-::::
+- **Can you retry midway?** Hard, since half the answer is already sent; usually let the user regenerate.
+- **SSE vs WebSocket?** SSE is one-way server → client, simple, enough for streaming answers.
+- **Trap:** "If the stream fails, the client gets a 500." The 200 header already went out; report errors inside the data stream.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không đọc từ dòng 1 tới dòng 1.400.** Để **máy chạy hết cổng kiểm** trước, rồi **phân loại theo rủi ro**: vùng tiền, quyền, PII, migration, concurrency đọc từng dòng, phần còn lại duyệt lướt.
+**Không đọc từ dòng 1 tới 1.400.** Để **máy chạy hết cổng kiểm**, rồi **phân loại theo rủi ro**: tiền, quyền, migration thì đọc từng dòng.
 
 ```mermaid
 flowchart TD
@@ -33,37 +33,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Máy kiểm trước: **compile, test, ArchUnit, linter, quét phụ thuộc và secret, lint migration**.
-2. PR trộn **đổi tên với đổi logic** thì **chia**; đòi **test đặc tả hành vi cũ** merge trước refactor.
-3. Test cùng agent viết hay kiểm lại điều nó tin: dùng **mutation test (PIT)**; AI duyệt lượt đầu, **người ký** vùng rủi ro cao.
+1. PR trộn đổi tên với đổi logic thì chia.
+2. Đòi test hành vi cũ trước refactor.
+3. Người ký vùng rủi ro cao.
 
-## 1. Vì sao PR do AI viết khó duyệt?
+## 1. Quy trình duyệt?
 
-- Code **trông đúng**: cú pháp chuẩn, tên đẹp, mô tả tự tin.
-- Test do **cùng agent** viết hay kiểm lại đúng điều nó tin: xanh không có nghĩa là bắt được lỗi.
-- Lỗi thường ở chỗ **diff không cho thấy**: bất biến nghiệp vụ, thiếu kiểm quyền, migration không tương thích với bản đang chạy, transaction mất khi tách hàm.
+Giống kiểm hàng nhập kho: máy quét mã vạch kiểm số lượng trước, người chỉ mở kiểm kỹ những thùng hàng giá trị cao.
 
-## 2. Quy trình duyệt?
+- Máy chạy: compile, test, ArchUnit, linter, quét secret và thư viện, lint migration.
+- PR trộn đổi tên với đổi logic: yêu cầu tách thành hai PR.
+- Người đọc kỹ vùng rủi ro, lướt phần còn lại.
 
-1. **Mô tả PR theo mẫu**: nguồn, có đổi hành vi không, vùng rủi ro, migration và rollback, đã kiểm thế nào.
-2. **Chia PR**: (a) đổi tên bằng IDE, (b) test đặc tả, merge trước, (c) thay đổi logic.
-3. **Mutation test (PIT)** cho gói quan trọng: mutant sống sót là test chưa kiểm.
-4. **AI duyệt lượt đầu** để tóm tắt và tìm lỗi phổ biến; **người ký** cho vùng rủi ro cao.
+## 2. Phân loại rủi ro thế nào?
 
-## 3. Phân loại rủi ro thế nào?
+| Mức | Vùng | Cách duyệt |
+|---|---|---|
+| Cao | tiền, quyền, dữ liệu cá nhân, migration, concurrency | đọc từng dòng |
+| Vừa | logic nghiệp vụ thường | đọc kỹ, chạy thử |
+| Thấp | đổi tên, format, tài liệu | duyệt lướt |
 
-| Vùng | Cách duyệt |
-|---|---|
-| Tiền, quyền, PII, migration, concurrency | Đọc từng dòng |
-| Logic nghiệp vụ thường | Đọc theo test đặc tả |
-| Đổi tên, format, import | Duyệt lướt, máy đã kiểm |
+## 3. Test do agent viết có tin được không?
+
+Test cùng agent viết sau code hay kiểm lại đúng điều nó tin, kể cả lỗi. Dùng mutation test (PIT) để xem test có thật sự bắt được thay đổi hành vi.
 
 ## Câu hỏi nối tiếp
 
-- **Nhờ một AI khác duyệt có đủ không?** Hữu ích cho lượt đầu, nhưng hay trượt cùng loại lỗi và không chịu trách nhiệm.
-- **Giảm lỗi lặp lại thế nào?** Biến quy ước thành test (ArchUnit) để agent đọc lỗi và tự sửa.
-- **Bẫy:** "212 test xanh nghĩa là không đổi hành vi." Test có thể chỉ khẳng định lại code mới.
-
-::::deep[Vì sao test đặc tả phải merge trước refactor]
-Test đặc tả (characterization test) ghi lại hành vi **hiện tại** của code cũ, kể cả các góc lạ. Merge nó trước, trên code cũ, chứng minh test đúng với hành vi đang chạy. Sau đó PR refactor chỉ được xanh nếu giữ nguyên hành vi đó. Nếu test và refactor nằm chung một PR do cùng agent viết, không có gì đảm bảo test mô tả hành vi cũ chứ không phải hành vi mới.
-::::
+- **AI duyệt PR được không?** Được ở lượt đầu, nhưng người ký vùng rủi ro cao.
+- **Vì sao PR do AI viết khó duyệt?** To, trộn nhiều loại thay đổi, viết tự tin nên lỗi trông như đúng.
+- **Bẫy:** "Test xanh hết nên merge được." Test cùng agent viết có thể khẳng định chính lỗi của nó.

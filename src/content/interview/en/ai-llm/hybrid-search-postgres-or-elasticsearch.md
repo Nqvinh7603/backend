@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Look at **which search features you need** and **where permissions live**. Internal RAG with complex permissions → **PostgreSQL** (`tsvector` + pgvector); you need **facets, search-as-you-type, typo correction** → **Elasticsearch**.
+Look at **which search features you need** and **where permissions live**. Internal RAG with complex permissions → **PostgreSQL**; need **facets, search-as-you-type, typo tolerance** → **Elasticsearch**.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **PostgreSQL**: full-text + pgvector + one RRF SQL query, **permission filtering in the same transaction**, data is correct immediately.
-2. **Elasticsearch** ships fuzzy, facets, search-as-you-type and the `rrf` retriever; the price is **one more system to run** and **a few seconds of lag via CDC**.
-3. A second system costs **syncing, backfills, data drift**; choose by **measurements on real questions**, not gut feeling.
+1. PostgreSQL: filter permissions in the same transaction.
+2. Elasticsearch lags a few seconds behind via CDC.
+3. Decide with numbers on real questions.
 
 ## 1. What can PostgreSQL do?
 
-- **Full-text**: the `simple` config + `unaccent` for Vietnamese without diacritics; `unaccent()` **isn't IMMUTABLE**, so wrap it in an IMMUTABLE function before using it in a generated column.
-- **`websearch_to_tsquery`** understands `"phrases"`, `-exclusions`, `or`, and doesn't throw on odd input.
-- **Vectors**: pgvector HNSW; two branches in two CTEs, merged with `SUM(1.0 / (60 + r))`, tenant filter in both.
-- **Short typos**: `pg_trgm`, but it can't replace Elasticsearch's fuzzy queries and analyzers.
+Like cooking at home: a home kitchen is enough for family meals; a restaurant with a long menu needs a professional kitchen.
 
-## 2. What does Elasticsearch give out of the box?
+- Full-text with `tsvector`, vectors with pgvector.
+- RRF merging in one SQL query.
+- Permission tables in the same database, correct the moment they change.
 
-- **Fuzzy queries**, **aggregations** for facets, **search-as-you-type**, analyzers.
-- An **`rrf`** retriever combining `standard` (BM25) with `knn`.
+## 2. What does Elasticsearch give you out of the box?
 
-## 3. Which factors decide?
-
-| Factor | Leans PostgreSQL | Leans Elasticsearch |
+| Feature | PostgreSQL | Elasticsearch |
 |---|---|---|
-| Features | RAG, no facets | Facets, suggestions, typo tolerance |
-| Permissions | Complex, change often | Simple, easy to sync |
-| Freshness | Must be correct immediately | A few seconds' lag is fine |
-| Operations | Small team | Someone to run the cluster |
+| Typo tolerance (fuzzy) | limited | built in |
+| Facets, counts per group | hand-written | built in |
+| Search-as-you-type | hand-written | built in |
+| Operations | no extra system | one more cluster |
 
-Either way, answer with **measurements on real queries** (recall@k, MRR, p95), not gut feel.
+## 3. What does a second system cost?
+
+Data sync (CDC), backfills on schema changes, handling drift, and permissions that update a few seconds late.
 
 ## Follow-up questions
 
-- **A shop with 2 million products needing facets and suggestions?** Elasticsearch.
-- **Hidden costs of a second system?** Syncing, backfills when mappings change, drift when CDC lags.
-- **Trap:** "Search means Elasticsearch." For internal RAG, PostgreSQL is often enough.
-
-::::deep[Wrapping unaccent as an IMMUTABLE function]
-```sql
-CREATE EXTENSION IF NOT EXISTS unaccent;
-CREATE FUNCTION f_unaccent(text) RETURNS text
-  LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
-  AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
-ALTER TABLE chunk ADD COLUMN tsv tsvector
-  GENERATED ALWAYS AS (to_tsvector('simple', f_unaccent(content))) STORED;
-CREATE INDEX ON chunk USING gin (tsv);
-```
-Naming the dictionary explicitly makes the result independent of `search_path`, so declaring it IMMUTABLE is safe. Queries must go through `f_unaccent` too, so "ao mua" matches "áo mưa".
-::::
+- **At what scale isn't PostgreSQL enough?** There's no universal number; measure latency and recall on real data.
+- **Filtering permissions in Elasticsearch?** Sync permissions into documents or re-filter after fetching.
+- **Trap:** "Search means Elasticsearch." Many internal RAG systems run fine on PostgreSQL.

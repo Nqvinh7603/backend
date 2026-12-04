@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Xem **`gen_ai.response.model`** trong trace trước: đổi sang bản có ngày mới nghĩa là cấu hình gọi **qua alias** và provider đã chuyển alias. Việc ngay là **ghim lại phiên bản có ngày**.
+Xem **`gen_ai.response.model`** trong trace: bản có ngày mới nghĩa là gọi **qua alias** và provider đã chuyển nó. Việc ngay: **ghim phiên bản có ngày**.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Alias như `-latest` **trỏ sang bản mới theo lịch provider**: đó là **một lần deploy bạn không làm**; luôn ghim model, cảnh báo khi model trả về khác mong đợi.
-2. Cổng merge **so với baseline theo slice** ("không slice nào giảm quá 3 điểm, tổng không giảm"), không ngưỡng tuyệt đối 95%.
-3. Giảm nhiễu: case sát ngưỡng chạy **2–3 lần lấy đa số**, đánh giá ở **cùng `temperature`** với production.
+1. Alias đổi là một lần deploy bạn không làm.
+2. Cổng CI so với baseline theo từng slice.
+3. Case sát ngưỡng chạy nhiều lần lấy đa số.
 
 ## 1. Vì sao nghi alias?
 
-- **Không có thay đổi trong repo**, nhưng **chỉ một slice giảm mạnh**: dấu hiệu model khác, không phải nhiễu.
-- Alias như `-latest` hay tên không ngày **trỏ sang bản mới theo lịch của provider**: đó là **một lần deploy bạn không làm**.
+Giống đặt món "món đặc biệt hôm nay": tên không đổi mà món mỗi ngày một khác. Không ai đổi prompt hay code mà điểm giảm, trace lại hiện model có ngày phát hành mới, nghĩa là `-latest` đã trỏ sang bản khác.
+
+```yaml
+spring.ai.openai.chat.options.model: gpt-5.2-2026-10-15   # ghim bản có ngày, không dùng -latest
+```
 
 ## 2. Cổng CI thiết kế thế nào?
 
-| Khi nào | Chạy gì |
-|---|---|
-| Mọi PR | Unit test code quanh LLM, mock model |
-| PR đổi prompt, model, cấu hình RAG | Kiểm cứng trên toàn tập vàng, judge trên slice bị ảnh hưởng |
-| Hằng đêm trên nhánh chính | Toàn tập vàng, mọi slice, có judge |
-
-Quy tắc chặn: **"không slice nào giảm quá 3 điểm và tổng không giảm"** so với baseline, thay vì ngưỡng tuyệt đối 95%. Ngưỡng tuyệt đối làm nhiễu **chặn oan** PR không liên quan, và team học cách **chạy lại tới khi xanh**.
+- So với baseline của bản đang chạy, không dùng ngưỡng tuyệt đối như 95%.
+- Theo từng slice: "không slice nào giảm quá 3 điểm, tổng không giảm".
+- Đổi model có chủ đích thì chạy đánh giá như một thay đổi thường.
 
 ## 3. Giảm nhiễu thế nào?
 
-- Chạy mỗi case **2–3 lần lấy đa số** khi tỉ lệ sát ngưỡng.
-- Đánh giá ở **cùng `temperature`** với production.
-- Chi phí: 200 case × 2 call × 3 lần ≈ **1.200 call** mỗi lần chạy, đủ rẻ để chạy đêm.
+- Case sát ngưỡng chạy 2–3 lần, lấy đa số.
+- Đánh giá ở cùng `temperature` với production.
 
 ## Câu hỏi nối tiếp
 
-- **Gắn với observability thế nào?** Alert khi `gen_ai.response.model` khác giá trị ghim.
-- **Feature rủi ro cao?** Chạy judge trên toàn tập cho mọi PR đổi prompt.
-- **Bẫy:** "Không ai sửa code thì chất lượng không đổi." Alias model đổi là một lần deploy ngầm.
-
-::::deep[Bổ sung tập vàng khi một slice mỏng]
-Slice nhỏ (ví dụ câu hỏi tiếng Việt không dấu, chỉ 8 case) dao động mạnh: một case đổi là lệch 12 điểm, cổng hoặc chặn oan hoặc bỏ sót. Thêm case thật từ log cho slice đó (lọc PII, đáp án do người duyệt) tới vài chục case, hoặc gộp slice quá nhỏ khi đặt ngưỡng nhưng vẫn báo riêng để người xem.
-::::
+- **Cảnh báo gì cho chuyện này?** Khi model trả về khác model mong đợi.
+- **Sửa prompt cho hợp model mới ngay có được không?** Ghim trước cho ổn định, rồi mới đánh giá bản mới.
+- **Bẫy:** "Hạ ngưỡng cổng là xong." Chỉ che vấn đề; gốc là model đổi mà bạn không biết.

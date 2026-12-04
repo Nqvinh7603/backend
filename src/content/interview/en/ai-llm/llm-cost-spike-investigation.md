@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Break tokens down by **feature, model and prompt version**, then look at **the distribution of input tokens per request**, not just the total. The usual culprits are **bloated context** and **agents looping on tools**.
+Split tokens by **feature, model, prompt version**, then look at **the distribution of input tokens per request**, not just totals. Usual culprits: **bloated context** and **agents looping on tools**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Usual causes: **history stuffed in whole**, **RAG fetching too many chunks**, **agents looping on tools** (tokens grow roughly quadratically with turns).
-2. Measure **input and output tokens separately** with an advisor **wrapping outside** the tool loop, labelled `feature` and `prompt_version`.
-3. Prevent the next one: **daily budget alerts**, prompts **rolled back via config**, limits on tool rounds and history length.
+1. Totals hide where it bloats.
+2. Measure input and output tokens separately.
+3. Alert against a daily budget.
 
 ## 1. In what order do you investigate?
 
-1. **Input/output tokens by feature × model**, converted to money: the growing feature shows up immediately.
-2. **p50/p95 input tokens per request** for that feature: more requests, or bigger requests?
-3. **Chat turns per request**: an agent looping on tools makes tokens grow **almost quadratically** with turns.
-4. **Compare by `prompt_version`**: does the jump coincide with a prompt change?
-5. **Cache-read share of input tokens**: is prompt caching still hitting after the prompt prefix changed?
+Like an electricity bill up 8×: the total tells you nothing, you look at which device and which hours rose.
 
-## 2. How do you measure it?
+- Split by `feature` and `prompt_version`: which deploy did it start with?
+- Look at the input tokens per request distribution (p50, p99), not just the average.
+- Open a few p99 requests to see what's inside.
 
-Spring AI already has `gen_ai.client.token.usage`; add a `CallAdvisor` wrapping **outside** the advisor chain to attach `feature` and `prompt_version`:
+## 2. Common culprits?
 
-```java
-meters.counter("llm.tokens", tags.and("type", "input")).increment(u.getPromptTokens());
-meters.counter("llm.tokens", tags.and("type", "output")).increment(u.getCompletionTokens());
-```
+| Cause | Sign |
+|---|---|
+| Whole conversation history stuffed in | input tokens grow with session length |
+| RAG fetching too many chunks | input tokens jump after a top-k change |
+| Agent looping on tools | tool rounds per request rise, tokens grow almost quadratically |
 
-- Measure **input and output separately** because prices differ; `getTotalTokens()` can't be used for cost.
-- Place the advisor **outside the tool loop** so usage is the accumulated total.
+## 3. How do you prevent it next time?
 
-## 3. How do you prevent a repeat?
-
-- An alert like **"feature X above 150% of its 7-day average"** catches it faster than the month-end bill.
-- Prompts **switchable via config** so you can revert within minutes.
-- **Cap tool rounds** and **history length** sent.
+- Alert when daily cost exceeds the budget.
+- Ship prompt changes via configuration for quick rollback.
+- Cap tool rounds and the history length you send.
 
 ## Follow-up questions
 
-- **Where does per-user cost go?** Not into metric labels (cardinality); into a daily aggregate table or derive it from traces.
-- **Where do you compute money?** Store tokens, multiply by the price table on the dashboard; prices hard-coded in code go wrong silently.
-- **Trap:** "Total tokens rose, so traffic rose." Usually each request got bigger, like a 30-turn session sending 40,000 tokens because the whole history rides along every turn.
-
-::::deep[Why tool loops grow tokens almost quadratically]
-Each tool round is another model call, and each call resends the whole conversation plus earlier tool results. If each round adds k tokens, n rounds cost about k × n(n+1)/2 input tokens. An agent stuck looping 20 rounds instead of 3 can cost ~35× more. Cap the rounds, detect repeated calls to the same tool with the same arguments, and truncate long tool results before feeding them back.
-::::
+- **Where do you measure to catch everything?** Wrap the whole tool loop so every round is counted.
+- **Does switching to a cheaper model fix it?** It only lowers the unit price; the context still bloats.
+- **Trap:** "Total tokens per endpoint will reveal the culprit." Totals hide bloated requests; look at the distribution.

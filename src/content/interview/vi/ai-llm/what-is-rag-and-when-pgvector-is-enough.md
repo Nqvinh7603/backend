@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RAG** tìm **các đoạn tài liệu gần câu hỏi nhất** rồi đưa vào prompt, để LLM **trả lời từ tài liệu của bạn** và **trích được nguồn**. **pgvector đủ** khi dữ liệu gốc đã ở PostgreSQL và cỡ **vài triệu vector**.
+**RAG** tìm **đoạn tài liệu gần câu hỏi nhất** đưa vào prompt, để model **trả lời từ tài liệu của bạn**. **pgvector đủ** khi dữ liệu ở PostgreSQL, **vài triệu vector**.
 
 ```mermaid
 flowchart TD
@@ -32,55 +32,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Hai đường: **nạp** (chunk **200–800 token**, chồng **10–20%**, lưu kèm quyền) và **hỏi** (embed câu hỏi, lấy k chunk trong quyền).
-2. pgvector lợi nhất ở **một transaction, một backup, join bảng quyền**; **vector DB riêng** khi **hàng trăm triệu vector** hoặc tải tìm kiếm làm chậm giao dịch chính.
-3. Toán tử: **`<=>` cosine**, `<->` L2, `<#>` tích vô hướng âm; ước nhanh 3 triệu vector 1.536 chiều ≈ **18 GB**.
+1. Chunk 200–800 token, lưu kèm quyền.
+2. pgvector: một transaction, join bảng quyền.
+3. Vector DB riêng khi lên hàng trăm triệu vector.
 
 ## 1. RAG gồm hai đường nào?
 
-- **Nạp** (offline): chia tài liệu thành chunk **200–800 token**, chồng nhau **10–20%**; embed từng chunk; lưu vector kèm text, nguồn, siêu dữ liệu quyền.
-- **Hỏi** (mỗi request): embed câu hỏi → lấy k chunk gần nhất **trong phạm vi quyền** → ghép vào prompt → gọi LLM → trả lời kèm nguồn.
+Giống làm bài thi được mở sách: trước kỳ thi đánh dấu sẵn các đoạn (nạp), lúc làm bài lật đúng đoạn liên quan rồi mới viết câu trả lời (hỏi).
+
+- **Nạp**: cắt tài liệu thành chunk 200–800 token, chồng nhau 10–20%, tạo embedding, lưu kèm quyền.
+- **Hỏi**: embed câu hỏi, lấy k chunk gần nhất trong phạm vi quyền, đưa vào prompt.
 
 ## 2. Lưu vector ở đâu?
 
-| Lựa chọn | Hợp khi |
-|---|---|
-| pgvector không index | Mỗi tenant dưới ~50.000 chunk, cần recall 100% |
-| pgvector + HNSW | 100.000 tới vài triệu chunk, dữ liệu đã ở PostgreSQL |
-| Vector DB riêng | Hàng trăm triệu vector, cần tính năng chuyên dụng, team vận hành được thêm một hệ |
+| | pgvector | Vector DB riêng |
+|---|---|---|
+| Hợp khi | dữ liệu gốc ở PostgreSQL, vài triệu vector | hàng trăm triệu vector |
+| Lọc quyền | join trong cùng DB | phải đồng bộ quyền sang |
+| Vận hành | một backup, một transaction | thêm một hệ |
 
-- Ước nhanh: **3 triệu vector 1.536 chiều ≈ 18 GB** thô (4 byte mỗi chiều).
-- Lợi lớn nhất của pgvector: **đổi quyền tài liệu và chunk trong cùng transaction**; đồng bộ sang hệ khác qua Kafka luôn có khoảng lệch.
-
-## 3. Toán tử cần nhớ?
+## 3. Toán tử và dung lượng cần nhớ?
 
 ```sql
-embedding <=> :q   -- khoảng cách cosine (= 1 − độ giống)
-embedding <->  :q  -- khoảng cách L2
-embedding <#>  :q  -- tích vô hướng âm
+SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> là khoảng cách cosine
 ```
 
-`similarityThreshold(0.8)` của Spring AI tương ứng **khoảng cách cosine tối đa 0,2**.
+Ước nhanh: 3 triệu vector 1.536 chiều ≈ 18 GB.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi model embedding thì sao?** Phải embed lại toàn bộ; lưu tên model cạnh vector, không trộn vector hai model.
-- **Câu hỏi có mã lỗi?** Vector tìm kém với mã chính xác; cần tìm kiếm lai (hybrid).
-- **Thêm `WHERE tenant_id = ?` thì tenant nhỏ nhận ít hơn k kết quả, vì sao?** HNSW lấy `hnsw.ef_search` (mặc định 40) ứng viên trên toàn bảng rồi mới lọc; bật `hnsw.iterative_scan` (pgvector 0.8.0+) hoặc tách index theo tenant.
-- **Bẫy:** "RAG thì phải có vector database riêng." Bước giữa trước khi tách hệ: read replica PostgreSQL chỉ phục vụ tìm kiếm.
-
-::::deep[Vì sao chunk chồng nhau]
-Cắt tài liệu theo độ dài cố định dễ chặt đôi một ý: nửa câu trả lời ở cuối chunk 7, nửa ở đầu chunk 8, và không chunk nào đủ giống câu hỏi. Chồng 10–20% giữ phần nối giữa hai chunk ở cả hai bên. Tốt hơn nữa là cắt theo cấu trúc (tiêu đề, đoạn văn) rồi mới giới hạn độ dài, và lưu tiêu đề mục cha cùng chunk để giữ ngữ cảnh.
-::::
-
-::::deep[Lọc trên pgvector làm thiếu kết quả: ba cách sửa]
-README pgvector: `ef_search = 40` và điều kiện khớp 10% số dòng thì trung bình chỉ còn ~4 kết quả, trong khi `EXPLAIN` vẫn báo `Index Scan` nên trông như "đúng".
-
-| Cách | Khi nào |
-|---|---|
-| `SET hnsw.iterative_scan = relaxed_order` | Mặc định nên bật; quét thêm tới `hnsw.max_scan_tuples` (mặc định 20.000). Cần đúng thứ tự thì `strict_order` hoặc bọc subquery `ORDER BY` lại |
-| Partial index hoặc partition theo tenant | Vài tenant lớn, lọc chặt |
-| Bỏ index vector, lọc B-tree rồi quét chính xác | Tenant nhỏ: vài chục nghìn vector quét trong vài chục ms |
-
-Tăng `hnsw.ef_search` cũng giúp nhưng làm mọi truy vấn chậm hơn. Kiểm thêm toán tử khớp ops class (index `vector_cosine_ops` chỉ phục vụ `<=>`), và đo "tỉ lệ truy vấn trả < k kết quả" theo tenant. IVFFlat cũng lọc sau quét (`ivfflat.iterative_scan` chỉ có `relaxed_order`).
-::::
+- **Toán tử khác?** `<->` khoảng cách L2, `<#>` tích vô hướng âm.
+- **Khi nào vector DB riêng đáng?** Tải tìm kiếm làm chậm giao dịch chính, hoặc dữ liệu quá lớn.
+- **Bẫy:** "Làm RAG là phải có vector DB riêng." pgvector đủ cho rất nhiều hệ thống.

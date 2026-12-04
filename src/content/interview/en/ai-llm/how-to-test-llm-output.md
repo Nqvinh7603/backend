@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Split it in two: **the code around the LLM** gets ordinary **unit tests with a mocked model**; **prompt + model behavior** is measured as a **pass rate on a golden set** of 100–300 cases, and the merge gate **compares to the version in production**, not to 100%.
+Split it in two: **code around the LLM** gets **unit tests with a mocked model** as usual; **prompt behaviour** is measured as a **pass rate on a golden set** of 100–300 cases, compared with **the version in production**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Code around the LLM** (JSON parsing, errors, timeouts): unit tests with a mocked model; **behavior**: pass rate on the golden set.
-2. The **golden set** comes from real logs, incidents and edge cases; answers are **human-reviewed**.
-3. Check cheap to expensive: **hard checks → reference match → judge → human spot checks**; read results per **slice**.
+1. Don't demand 100%; demand no worse than before.
+2. The golden set comes from real logs, reviewed by humans.
+3. Check from cheap to expensive.
 
-## 1. Why do traditional tests fall short?
+## 1. Why do classic tests fall short?
 
-| Property | Consequence |
-|---|---|
-| Free-form text | Same meaning, many wordings |
-| Non-deterministic | Same input, right sometimes, wrong other times |
-| Wide-reaching changes | Editing one prompt sentence affects every question group |
-
-With a mocked model, **312 tests stay green** while **18%** of refund answers violate policy.
+Like grading essays: there's no single right answer to `assertEquals` against. Output is free-form and varies each run, so you grade against criteria over many cases.
 
 ## 2. How do you build the golden set?
 
-- **Real questions from logs** (PII removed), cases from **incidents**, human-written **edge** cases.
-- Each case: question, context or policy, expected answer or criteria, **slice** (question group).
-- Answers **reviewed by people**; never generated from current output, or the golden set **locks in today's bugs**.
-- Keep ~**20% as a hidden set** to avoid "teaching to the test".
+- Take real questions from logs, past incidents, edge cases.
+- Each case has pass criteria reviewed by a human.
+- Split into slices: language, length, question type, to see where it drops.
 
-## 3. The check layers, cheapest first?
+## 3. The layers of checks, cheap to expensive?
 
-1. **Hard checks**: valid JSON schema, citations present, no banned phrases.
-2. **Reference comparison**: "14 days", "SKU-889".
-3. **LLM-as-judge** with a yes/no rubric; Spring AI has `FactCheckingEvaluator`, `RelevancyEvaluator` implementing the `Evaluator` interface.
-4. **Human spot-checks** to calibrate the judge.
-
-Look at results **per slice**: the overall number often hides a small slice dropping sharply.
+| Layer | Example | Cost |
+|---|---|---|
+| Hard checks | valid JSON, required fields present | very cheap |
+| Reference comparison | contains key points, no banned words | cheap |
+| LLM judge | scores against a rubric | medium |
+| Human spot checks | review a sample of results | expensive |
 
 ## Follow-up questions
 
-- **When do you run it?** On PRs that change prompts, models, RAG config, and nightly.
-- **Does a 2-point difference mean anything?** Not necessarily (see the fold on noise).
-- **Trap:** "Embedding similarity to the reference answer is enough to pass." An answer wrong by one number is still very "similar".
-
-::::deep[Statistical noise in pass rates]
-With 200 cases and a true rate of 92%, the standard deviation ≈ √(0.92 × 0.08 / 200) ≈ 1.9 points, so each run may land anywhere from **89–95%**. A 2-point gap between versions says little. To decide: run several times, compare **case by case** between versions (which cases flipped from pass to fail), and set the gate threshold on a confidence interval rather than one absolute number.
-::::
+- **How is the merge gate set?** The pass rate may not fall below production by more than an allowed margin.
+- **What can mocked-model unit tests check?** Output parsing, error handling, timeouts; not prompt quality.
+- **Trap:** "Mock the model and assert, and you've tested the prompt." Mocks only test the code around the LLM, not the prompt's behaviour.

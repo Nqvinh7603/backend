@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stream qua SSE** khi người dùng **đọc dần văn bản** và cả lời gọi xong **dưới khoảng 30 s**; **job bất đồng bộ** khi tác vụ dài, cần **kết quả trọn vẹn** (JSON) hoặc **chạy hàng loạt**. Output ngắn thì gọi **đồng bộ**.
+**Stream qua SSE** khi người dùng **đọc dần văn bản**, xong **dưới ~30 giây**; **job bất đồng bộ** khi tác vụ dài hoặc cần **kết quả trọn vẹn**.
 
 ```mermaid
 flowchart TD
@@ -32,38 +32,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Stream không giảm tổng thời gian**, chỉ đưa **chữ đầu tới sớm**; retry giữa chừng khó vì đã gửi nửa câu.
-2. Bẫy stream: **lỗi tới sau HTTP 200**, cần **timeout giữa hai chunk**, Nginx phải `proxy_buffering off`.
-3. **Gom chunk ở server**, lưu lịch sử khi stream kết thúc **hoặc bị cắt**, đánh dấu trạng thái.
+1. Stream không giảm tổng thời gian.
+2. Lỗi giữa chừng vẫn là HTTP 200.
+3. Lưu cả câu trả lời bị cắt.
 
 ## 1. Ba cách so với nhau thế nào?
 
-| | Đồng bộ | Stream SSE | Job bất đồng bộ |
-|---|---|---|---|
-| Hợp với | Phân loại, trích xuất ngắn | Chat, văn bản dài cho người đọc | Tài liệu dài, batch, > 30 s |
-| Thời gian tới chữ đầu | Bằng tổng thời gian | Sớm | Không áp dụng |
-| Retry khi lỗi | Dễ | Khó: đã gửi nửa câu | Dễ, kèm idempotency key |
-| Vướng proxy | Timeout đọc | Timeout đọc, buffer | Không |
+Giống nhận tin: gọi điện kể dần (stream), gửi thư và chờ hồi âm (job), hay nhắn một tin ngắn (đồng bộ).
 
-**Stream không giảm tổng thời gian**, chỉ giảm thời gian tới chữ đầu.
+| Cách | Hợp khi |
+|---|---|
+| Đồng bộ | output ngắn, vài giây |
+| Stream SSE | văn bản đọc dần, dưới ~30 giây |
+| Job bất đồng bộ | tác vụ dài, cần JSON trọn vẹn, chạy hàng loạt |
 
 ## 2. Stream có những bẫy gì?
 
-- **Lỗi có thể tới sau HTTP 200**, dưới dạng sự kiện lỗi trong stream.
-- Cần **timeout giữa hai chunk** (Reactor `timeout(Duration)`) và thông báo gián đoạn cho người dùng.
-- Nginx mặc định `proxy_read_timeout 60s` và **buffer phản hồi**: SSE cần `proxy_buffering off`.
+- Header 200 đã gửi trước khi lỗi xảy ra, nên câu bị cắt vẫn là HTTP 200.
+- Cần timeout cho khoảng lặng giữa hai chunk và kiểm lý do dừng.
+- Nginx phải tắt buffering (`proxy_buffering off`), nếu không client nhận một cục ở cuối.
 
 ## 3. Lưu lịch sử khi stream thế nào?
 
-- **Gom chunk ở server**.
-- Ghi khi stream **kết thúc hoặc bị cắt**, đánh dấu trạng thái (hoàn chỉnh / bị gián đoạn).
+Gom chunk ở server, lưu khi stream kết thúc **hoặc bị cắt**, kèm trạng thái `COMPLETE` hay `TRUNCATED`.
 
 ## Câu hỏi nối tiếp
 
-- **Người dùng tải lại trang giữa lúc stream?** Là một lời gọi mới, trả tiền lần nữa; job async thì không.
-- **Stream có giúp cảm nhận không?** Có: chữ đầu tới sớm, người dùng chờ được lâu hơn.
-- **Bẫy:** "Stream làm câu trả lời nhanh hơn." Tổng thời gian không đổi; chỉ chữ đầu tới sớm.
-
-::::deep[Vì sao job async chịu được tải lại trang]
-Với SSE, kết nối gắn với tab trình duyệt: đóng tab hay mất mạng là mất phần còn lại, và mở lại thường kích hoạt một lời gọi LLM mới. Job async lưu trạng thái ở server với id: client nào hỏi lại cũng nhận cùng kết quả, cùng idempotency key thì không tạo job mới. Có thể kết hợp: job chạy nền và stream tiến độ qua SSE từ backend của mình, kết nối đứt thì client nối lại theo id job.
-::::
+- **Retry giữa chừng được không?** Khó, vì đã gửi nửa câu; thường để người dùng bấm tạo lại.
+- **SSE khác WebSocket gì?** SSE một chiều server → client, đơn giản, đủ cho stream câu trả lời.
+- **Bẫy:** "Stream lỗi thì client nhận mã 500." Header 200 đã đi rồi; phải báo lỗi trong luồng dữ liệu.

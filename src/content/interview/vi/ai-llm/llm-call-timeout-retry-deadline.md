@@ -33,42 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. SDK, Spring AI (mặc định **10 lần**) và `@Retryable` **đều retry sẵn**: chồng lên là số lần gọi **nhân lên**; tắt bớt, **chỉ giữ một lớp**.
-2. Một call mất **1–60 s** và **mỗi lần thử là trả tiền token lại**; **4xx thì không retry**; 429 do hết hạn mức tháng thì **giới hạn số lần thử**.
-3. **Streaming**: timeout cho **token đầu** và **khoảng lặng giữa chunk**; câu bị cắt vẫn là **HTTP 200**, phải kiểm lý do dừng.
+1. Nhiều lớp retry chồng nhau là nhân số lần gọi.
+2. Lỗi 4xx thì không retry.
+3. Mỗi lần thử là trả tiền token lại.
 
 ## 1. Vì sao cấu hình mặc định nguy hiểm?
 
-- Thời gian trả lời tăng theo số token sinh ra: **1–60 s**, không phải 50 ms.
-- **Retry nằm ở nhiều lớp**:
-  - SDK chính thức của Anthropic mặc định **thử lại 2 lần**.
-  - Spring AI 2.1 có `spring.ai.retry.*` (mặc định **10 lần**, chờ từ 2 s, nhân 5, tối đa 3 phút) và `spring.ai.openai.max-retries` của client.
-  - Chồng thêm `@Retryable` là số lần gọi **nhân lên**.
-- Mỗi lần thử là **trả tiền token lại**.
+Giống ba người cùng được dặn "gọi không được thì gọi lại": mỗi người gọi lại 3 lần, tổng thành 9 cuộc gọi, ai cũng tốn tiền.
+
+- SDK của nhà cung cấp tự retry.
+- Spring AI mặc định retry tới 10 lần.
+- Thêm `@Retryable` 3 lần nữa: tới 30 lần gọi, mỗi lần 1–60 giây và tốn token.
 
 ## 2. Cấu hình gọn thế nào?
 
-```properties
-spring.ai.openai.timeout=10s
-spring.ai.openai.max-retries=0          # tắt retry ở client
-spring.ai.retry.max-attempts=2          # chỉ giữ một lớp
-spring.ai.retry.backoff.initial-interval=500ms
-spring.ai.retry.backoff.max-interval=2s
-spring.ai.retry.on-client-errors=false  # 4xx không retry
+```yaml
+spring.ai.retry.max-attempts: 2          # chỉ giữ một lớp retry
+spring.ai.retry.on-client-errors: false  # 4xx không retry
+# timeout mỗi call 6 s × 2 lần < deadline 15 s
 ```
 
-## 3. Còn cần gì nữa?
+## 3. Streaming cần gì thêm?
 
-- **Streaming**: đặt timeout cho **token đầu tiên** (ví dụ 5 s) và cho **khoảng lặng giữa hai chunk**, thay vì một read timeout cho cả câu trả lời dài.
-- **Kiểm lý do dừng**: câu trả lời bị cắt vì giới hạn token vẫn là **HTTP 200** nhưng không phải thành công.
-- **429 do hết hạn mức chi tiêu tháng** không có `retry-after` và sẽ lỗi mãi: giới hạn số lần thử sau 429.
+- Timeout cho **token đầu tiên** và cho **khoảng lặng** giữa các chunk.
+- Câu bị cắt giữa chừng vẫn là HTTP 200: phải kiểm `finish_reason`.
 
 ## Câu hỏi nối tiếp
 
-- **Gọi lâu hơn 30 s?** Chuyển thành job bất đồng bộ (202 + poll hoặc webhook).
-- **Điều gì ghi điểm?** Đếm được số lần gọi tối đa khi các lớp retry chồng nhau.
-- **Bẫy:** "Retry nhiều cho chắc." Đúng với API rẻ, sai với API tính tiền theo token và chậm hàng chục giây.
-
-::::deep[Đếm số lần gọi khi retry chồng nhau]
-Mặc định: SDK client thử 1 + 2 = 3 lần, Spring AI retry 10 lần bọc ngoài, `@Retryable` 3 lần bọc ngoài nữa: tối đa 3 × 10 × 3 = **90 lời gọi** cho một request người dùng, mỗi lời gọi có thể 30 giây và tính tiền token. Với backoff tới 3 phút, request có thể treo hàng chục phút. Giữ một lớp, đặt `max-attempts` để `max-attempts × timeout + tổng backoff < deadline`.
-::::
+- **429 do hết hạn mức thì sao?** Retry vài lần có giãn cách; hết hạn mức tháng thì retry vô ích.
+- **Hết deadline thì làm gì?** Trả lỗi rõ ràng hoặc câu trả lời dự phòng, không chờ thêm.
+- **Bẫy:** "Tăng deadline lên là hết lỗi." Chỉ làm người dùng chờ lâu hơn và tốn thêm token.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cache prompt là **cache theo prefix**: phần đầu prompt phải **giống hệt từng byte** giữa các request. Sửa bằng cách đưa **phần cố định lên đầu, phần đổi xuống cuối**, rồi **kiểm token đọc từ cache**.
+Cache prompt là **cache theo phần đầu**: phần đầu phải **giống hệt từng byte** giữa các request. Đưa **phần cố định lên đầu, phần thay đổi xuống cuối**.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,29 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Thủ phạm hay gặp: **giờ hoặc id request ở đầu system prompt**, **thứ tự tool đổi**, **JSON không sắp key**, prompt **dưới ngưỡng tối thiểu**.
-2. Thứ tự render là **tool → system → messages**; cache **gắn với model**, định tuyến nhiều model là chia nhỏ cache.
-3. Kiểm bằng **test hai request liên tiếp** và **metric tỉ lệ đọc cache**; với Anthropic, prefix đổi liên tục **còn đắt hơn không cache**.
+1. Giờ hoặc id ở đầu prompt phá cache.
+2. Thứ tự tool, key JSON phải ổn định.
+3. Cache gắn với từng model.
 
-## 1. Cơ chế của các provider (tháng 11/2026)?
+## 1. Vì sao tỉ lệ cache gần 0?
 
-| | Anthropic | OpenAI |
-|---|---|---|
-| Bật | Đánh dấu `cache_control` hoặc tự động | Tự động, prefix từ ~1.024 token |
-| Thời gian sống | 5 phút (đọc làm mới), tuỳ chọn 1 giờ | Do provider quản lý |
-| Giá | Ghi 1,25× (5 phút) hoặc 2× (1 giờ) giá vào; đọc ~0,1× hoặc thấp hơn | Token cache rẻ hơn |
-| Kiểm | `usage.cache_read_input_tokens` | `usage.input_tokens_details.cached_tokens` |
-
-Cache **gắn với model**: định tuyến qua nhiều model là **chia nhỏ cache**.
+Giống tra từ điển theo trang đã đánh dấu: chỉ cần chữ đầu khác là mở sai trang, phải tra lại từ đầu. System prompt mở đầu bằng `Now: 2026-12-01T10:15:03Z` làm mỗi request có phần đầu khác, nên không lần nào trúng cache.
 
 ## 2. Sắp xếp prompt thế nào?
 
-```java
-String system = POLICY_DOC + "\nNgày: " + LocalDate.now();   // cố định trước, ngày (không giờ) sau
-```
-
-- Thứ tự render request **tool → system → messages** quyết định đâu là prefix.
-- Sắp **tool cố định** và **key JSON** theo thứ tự ổn định.
+- Thứ tự gửi: tool → system → messages.
+- Đầu: hướng dẫn cố định, mô tả tool theo thứ tự cố định.
+- Cuối: giờ hiện tại, dữ liệu người dùng, câu hỏi.
+- JSON sắp key cố định; prompt phải đủ dài trên ngưỡng tối thiểu để được cache.
 
 ## 3. Kiểm tra thế nào?
 
-- **Test**: gửi hai request liên tiếp, assert token đọc từ cache **> 0**.
-- **Metric** tỉ lệ token đọc cache theo tính năng; cảnh báo khi tụt.
-- Với Anthropic, prefix đổi mỗi request **còn tệ hơn không cache**: trả giá ghi cache mỗi lần.
+- Test gửi hai request liên tiếp, kiểm request thứ hai có token đọc từ cache.
+- Metric tỉ lệ token đọc từ cache theo tính năng.
+- Với Anthropic, ghi cache có phí: phần đầu đổi liên tục còn đắt hơn không cache.
 
 ## Câu hỏi nối tiếp
 
-- **Traffic thưa, cách nhau 20 phút?** Cache 5 phút hết hạn giữa hai request; cân nhắc TTL 1 giờ nếu số lần đọc đủ bù giá ghi.
-- **Định tuyến nhiều model?** Mỗi model một cache; chia traffic làm hit rate tụt.
-- **Bẫy:** "Bật caching là tự rẻ." Prefix không ổn định thì không trúng, và với Anthropic còn trả thêm giá ghi.
-
-::::deep[Tính điểm hoà vốn của TTL 1 giờ]
-Với TTL 5 phút: ghi 1,25×, đọc ~0,1×. Với 1 giờ: ghi 2×, đọc ~0,1×. Phần trả thêm khi ghi là 0,75× giá vào của prefix; mỗi lần đọc thay vì ghi lại tiết kiệm khoảng 1,15× (so với ghi 5 phút). Nếu trong một giờ có ít nhất một lần đọc mà TTL 5 phút đã hết hạn, TTL 1 giờ thường đã hoà vốn. Đo khoảng cách giữa các request thật trước khi chọn.
-::::
+- **Định tuyến nhiều model ảnh hưởng gì?** Cache tách theo model, chia nhỏ ra là ít trúng hơn.
+- **TTL dài hơn có giúp không?** Không, nếu phần đầu vẫn khác mỗi lần.
+- **Bẫy:** "Bật prompt caching là tự tiết kiệm." Phần đầu không ổn định thì không lần nào trúng.

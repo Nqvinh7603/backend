@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-It's a **cascading failure**: slow LLM calls plus retries **hold threads for a long time**, and they **share a thread pool** with critical APIs, so when the pool drains **everything dies together**. Stop the bleeding with a **feature flag**; fix the root with **bulkhead, circuit breaker, fallback**.
+This is **a cascading failure**: slow LLM calls plus retries **hold threads for long**, in **the same thread pool** as critical APIs, so when the pool runs dry **everything dies together**. Stop the bleeding with **a feature flag**.
 
 ```mermaid
 flowchart TD
@@ -33,35 +33,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. First 15 minutes: **turn the feature off with a flag**, **cut retries, lower timeouts** to give threads back to other APIs.
-2. Root fix: **a dedicated bulkhead**, **an overall deadline**, **one retry layer** honoring `retry-after`, a **circuit breaker that counts slow calls too**.
-3. **Ordered fallback**: other provider/region → smaller model → default answer; **re-enable gradually** by tokens per minute.
+1. A separate pool for LLM calls.
+2. The circuit breaker counts slow calls too.
+3. An ordered fallback.
 
-## 1. What are the signs?
+## 1. What do you do in the first 15 minutes?
 
-- LLM call p99 spikes (**4 s to 38 s**), the **429** rate rises.
-- The web thread pool is **100% busy**; APIs that **don't use the LLM fail too**.
-- 429s are often counted in **tokens/minute**, not just requests/minute: long prompts hit the limit early.
+Like one supermarket checkout with a broken card reader whose queue spills over and blocks the aisle: first, close that checkout.
 
-## 2. What do you do in the first 15 minutes?
+- Turn the LLM feature off with a feature flag.
+- Cut retries and lower timeouts to give threads back to other APIs.
+- Watch the pool and the payment API's latency.
 
-1. **Switch the feature off** or down to a small share of users via feature flag.
-2. **Cut retries, lower timeouts**: as threads are freed, other APIs recover.
-3. **Record the numbers** (tokens/minute, 429 rate) to request a higher rate limit.
+## 2. What does the root fix include?
 
-## 3. What's the root fix?
+- **Bulkhead**: a separate pool or `Semaphore` for LLM calls, so draining it doesn't drag other APIs down.
+- **A total deadline** and **one retry layer** honouring `retry-after`.
+- **A circuit breaker** that counts slow calls, not only failures.
 
-- **Bulkhead**: at most N concurrent LLM calls; when full, **return the fallback immediately**.
-- **Circuit breaker** (Resilience4j) opening on failure rate **and slow-call rate**.
-- **Ordered fallbacks**: another region or provider → a smaller model → a default answer; **log which branch was used**.
-- **Re-enable gradually** (canary) based on measured tokens/minute.
+## 3. In what order do you fall back?
+
+| Step | Fallback |
+|---|---|
+| 1 | another provider or region |
+| 2 | a smaller model |
+| 3 | a default answer saying it's temporarily unavailable |
+
+When the provider recovers, ramp back up gradually by tokens per minute.
 
 ## Follow-up questions
 
-- **Risks of falling back to another model?** Prompts and quality checks were written for the primary model; the backup needs its own checks.
-- **What stands out?** Separating saving traffic now (feature flag) from fixing the root (resource isolation).
-- **Trap:** "The provider failed, so it's the provider's fault." The whole system going down is because you didn't isolate resources.
-
-::::deep[Why token-per-minute 429s catch people out]
-LLM provider rate limits usually have several axes: requests/minute, **input tokens/minute**, output tokens/minute. A burst of requests with long prompts (say RAG with 20,000 tokens) hits the input-token ceiling while request counts are still low. A dashboard tracking only requests/minute won't show it. Track tokens/minute against the quota, and make your own bulkhead/rate limiter count **tokens**, not just requests.
-::::
+- **How do you recognize it?** Unrelated APIs time out, the thread pool is full, many threads wait on HTTP to the provider.
+- **Why not retry harder?** Retrying an overloaded provider makes it worse and holds threads longer.
+- **Trap:** "The payment API doesn't call the LLM, so it's unaffected." A shared pool drains for everyone.

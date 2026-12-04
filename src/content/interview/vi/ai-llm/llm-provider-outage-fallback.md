@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đây là **lỗi dây chuyền**: LLM chậm cộng retry **giữ thread lâu**, lại **dùng chung thread pool** với API quan trọng, nên pool cạn là **mọi thứ cùng chết**. Cứu ngay bằng **feature flag**; sửa gốc bằng **bulkhead, circuit breaker, fallback**.
+Đây là **lỗi dây chuyền**: LLM chậm cộng retry **giữ thread lâu**, lại **chung thread pool** với API quan trọng, nên pool cạn là **mọi thứ cùng chết**. Cứu ngay bằng **feature flag**.
 
 ```mermaid
 flowchart TD
@@ -33,35 +33,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. 15 phút đầu: **tắt tính năng bằng feature flag**, **giảm retry, hạ timeout** để trả thread cho API khác.
-2. Sửa gốc: **bulkhead riêng**, **deadline tổng**, **một lớp retry** theo `retry-after`, **circuit breaker tính cả gọi chậm**.
-3. **Fallback có thứ tự**: provider/region khác → model nhỏ hơn → câu mặc định; **bật lại dần** theo token/phút.
+1. Pool riêng cho lời gọi LLM.
+2. Circuit breaker tính cả gọi chậm.
+3. Fallback có thứ tự.
 
-## 1. Dấu hiệu nhận ra?
+## 1. 15 phút đầu làm gì?
 
-- p99 lời gọi LLM tăng vọt (**4 s lên 38 s**), tỉ lệ **429** tăng.
-- Thread pool web **bận 100%**; API **không dùng LLM cũng lỗi**.
-- 429 thường tính theo **token/phút**, không chỉ request/phút: prompt dài chạm giới hạn sớm.
+Giống một quầy trong siêu thị kẹt máy quẹt thẻ khiến cả hàng dồn sang làm tắc lối đi: việc đầu tiên là đóng quầy đó.
 
-## 2. 15 phút đầu làm gì?
+- Tắt tính năng LLM bằng feature flag.
+- Giảm retry, hạ timeout để trả thread cho API khác.
+- Theo dõi pool, latency của API thanh toán.
 
-1. **Tắt tính năng** hoặc về tỉ lệ nhỏ người dùng bằng feature flag.
-2. **Giảm retry, hạ timeout**: thread được trả lại là API khác hồi phục.
-3. **Ghi số liệu** (token/phút, tỉ lệ 429) để xin tăng rate limit.
+## 2. Sửa gốc gồm gì?
 
-## 3. Sửa gốc gồm gì?
+- **Bulkhead**: pool hoặc `Semaphore` riêng cho LLM, cạn cũng không kéo API khác.
+- **Deadline tổng** và **một lớp retry**, tôn trọng `retry-after`.
+- **Circuit breaker** tính cả gọi chậm, không chỉ gọi lỗi.
 
-- **Bulkhead**: tối đa N lời gọi LLM cùng lúc, hết chỗ thì **trả fallback ngay**.
-- **Circuit breaker** (Resilience4j) mở theo tỉ lệ lỗi **và tỉ lệ gọi chậm**.
-- **Fallback có thứ tự**: region hoặc provider khác → model nhỏ hơn → câu trả lời mặc định; **log nhánh đã dùng**.
-- **Bật lại dần** (canary) theo token/phút đo được.
+## 3. Fallback theo thứ tự nào?
+
+| Bước | Fallback |
+|---|---|
+| 1 | provider hoặc region khác |
+| 2 | model nhỏ hơn |
+| 3 | câu trả lời mặc định, báo tạm thời không khả dụng |
+
+Khi provider ổn lại, bật lại dần theo token mỗi phút.
 
 ## Câu hỏi nối tiếp
 
-- **Fallback sang model khác có rủi ro gì?** Prompt và kiểm chất lượng viết cho model chính; model phụ cần bộ kiểm riêng.
-- **Điều gì ghi điểm?** Phân biệt cứu traffic ngay (feature flag) với sửa gốc (cách ly tài nguyên).
-- **Bẫy:** "Provider lỗi thì lỗi của provider." Việc cả hệ thống sập là do mình không cách ly tài nguyên.
-
-::::deep[Vì sao 429 theo token/phút bất ngờ]
-Rate limit của LLM provider thường có nhiều trục: request/phút, **token vào/phút**, token ra/phút. Một đợt request với prompt dài (ví dụ RAG kèm 20.000 token) chạm trần token vào/phút khi số request còn thấp. Dashboard chỉ theo request/phút sẽ không thấy. Theo dõi token/phút so với hạn mức, và dùng bulkhead/rate limiter phía mình theo **token** chứ không chỉ theo số request.
-::::
+- **Dấu hiệu nhận ra?** API không liên quan cũng timeout, thread pool đầy, nhiều thread chờ HTTP tới provider.
+- **Vì sao không retry mạnh hơn?** Retry khi provider quá tải làm nó càng tệ và giữ thread lâu hơn.
+- **Bẫy:** "API thanh toán không gọi LLM nên không ảnh hưởng." Chung pool thì cạn cùng nhau.

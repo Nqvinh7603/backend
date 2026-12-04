@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The model **executes nothing**: it only returns a **tool-call proposal** (name + arguments). **Your application code** decides whether to run it, runs it, sends the result back, and loops until the model finishes answering.
+The model **runs nothing**: it only returns **a proposal to call a tool** (name + arguments). **Your application code** decides whether to run it, runs it, sends the result back, and loops until the model finishes.
 
 ```mermaid
 sequenceDiagram
@@ -35,54 +35,34 @@ sequenceDiagram
 
 **3 points to say:**
 
-1. The model only returns **`tool_calls`**; the **application** is the one calling APIs. An **agent** is that loop with many self-chosen steps.
-2. **Tool descriptions** decide which tool the model picks and how it fills the arguments.
-3. **Permissions, argument checks, idempotency, audit** all live in the tool code, not in the prompt.
+1. The application is what calls the API.
+2. Tool descriptions decide what the model picks.
+3. Permissions and argument checks live in tool code.
 
-## 1. What does the application send to the model?
+## 1. How does the loop run?
 
-A list of tools, each with:
+Like a boss writing a note "call the supplier for a price": the boss doesn't call, the assistant (the application) calls and reports back.
 
-- **A name**: e.g. `proposeRefund`.
-- **A description**: what the tool does and does **not** do. The model relies on it to choose a tool.
-- **A JSON schema** for the arguments.
+- The app sends the question + a list of tools (name, description, argument schema).
+- The model returns `tool_calls`: `getWeather(city=Hanoi)`.
+- The app runs the tool and sends the result back; the model answers or proposes another tool.
 
-## 2. How does the loop work?
-
-1. The request contains the conversation and the tool definitions.
-2. The model returns `tool_calls`, e.g. `proposeRefund("ORD-1042", 1500000)`.
-3. The application **checks permissions and arguments**, runs the tool, and sends the result back as a message.
-4. The model reads the result, then calls another tool or answers.
-
-Every turn resends **the whole conversation**, so the number of turns drives tokens and latency.
-
-## 3. How do you write it in Spring AI 2.x?
+## 2. What does it look like in Spring AI?
 
 ```java
-class OrderTools {
-    @Tool(description = "Propose a refund, does NOT move money")
-    Proposal proposeRefund(@ToolParam(description = "Order id") String orderId, long amount) { ... }
+class WeatherTools {
+    @Tool(description = "Current weather for a city")
+    String getWeather(String city) { return weatherApi.current(city); }
 }
-
-chatClient.prompt(question).tools(new OrderTools()).call().content();
+chatClient.prompt("What's Hanoi like today?").tools(new WeatherTools()).call().content();
 ```
 
-- `ToolCallingAdvisor` registers itself in `ChatClient` and runs the whole loop; `ToolCallingManager` executes the tools.
-- `ToolContext` carries data that is **not sent to the model**, such as `userId`, `tenantId`.
-- `@Tool(returnDirect = true)`: returns the result straight to the caller, skipping the model.
+## 3. Why does this matter for design?
 
-## 4. Why does this matter for design?
-
-The model only proposes, so **every control lives in the tool code**:
-
-- **Authorize by the user** asking, not by what the model says.
-- **Validate arguments** as if they came from the Internet.
-- **Idempotency** for tools with side effects (refunds, emails).
-- **Audit** every call.
+Because the model can propose anything, including under prompt injection. Permission checks, argument validation, idempotency and audit must live in the tool code.
 
 ## Follow-up questions
 
-- **When don't you need an agent?** When the flow is fixed: the LLM only extracts `{orderId, newAddress}` and the rest is plain code.
-- **How do you stop an endless tool-call loop?** Spring AI limits each user turn: `spring.ai.tools.limits.max-calls-per-tool-default` (default 40) and `max-total-tool-calls` (default 150).
-- **What does MCP change?** It standardizes how tools are exposed to many clients, but doesn't change the rules on permissions and idempotency.
-- **Trap:** "The model calls my API." No; the model only writes a proposal, and the application is the one that calls.
+- **What is an agent?** This same loop, with the model deciding many steps in a row.
+- **How do you write tool descriptions?** Say clearly when to use it, what arguments mean, and the limits.
+- **Trap:** "The model calls the weather API itself." The model only proposes; the application calls.

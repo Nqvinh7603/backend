@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Model **không chạy gì cả**: nó chỉ trả về **đề xuất gọi tool** (tên + tham số). **Code của ứng dụng** quyết định có chạy, chạy, gửi kết quả lại, và lặp tới khi model trả lời xong.
+Model **không chạy gì cả**: nó chỉ trả về **đề xuất gọi tool** (tên + tham số). **Ứng dụng** quyết định có chạy, chạy, rồi gửi kết quả lại.
 
 ```mermaid
 sequenceDiagram
@@ -35,54 +35,34 @@ sequenceDiagram
 
 **3 ý phải nói:**
 
-1. Model chỉ trả **`tool_calls`**; **ứng dụng** mới là bên gọi API. **Agent** là vòng lặp đó với nhiều bước tự quyết.
-2. **Mô tả tool** quyết định model chọn tool nào và điền tham số ra sao.
-3. **Quyền, kiểm tham số, idempotency, audit** đều nằm trong code tool, không nằm trong prompt.
+1. Ứng dụng mới là bên gọi API.
+2. Mô tả tool quyết định model chọn gì.
+3. Quyền, kiểm tham số nằm trong code tool.
 
-## 1. Ứng dụng gửi gì cho model?
+## 1. Vòng lặp chạy thế nào?
 
-Danh sách tool, mỗi tool gồm:
+Giống sếp viết ghi chú "gọi điện cho nhà cung cấp hỏi giá": sếp không tự gọi, thư ký (ứng dụng) gọi rồi báo lại kết quả.
 
-- **Tên**: ví dụ `proposeRefund`.
-- **Mô tả**: tool làm gì và **không** làm gì. Model dựa vào đây để chọn tool.
-- **JSON schema** của tham số.
+- Ứng dụng gửi câu hỏi + danh sách tool (tên, mô tả, schema tham số).
+- Model trả `tool_calls`: `getWeather(city=Hanoi)`.
+- Ứng dụng chạy tool, gửi kết quả lại; model trả lời hoặc đề xuất tool tiếp.
 
-## 2. Vòng lặp chạy thế nào?
-
-1. Request gồm hội thoại và định nghĩa tool.
-2. Model trả `tool_calls`, ví dụ `proposeRefund("ORD-1042", 1500000)`.
-3. Ứng dụng **kiểm quyền và tham số**, chạy tool, gửi kết quả về như một message.
-4. Model đọc kết quả, gọi tool tiếp hoặc trả lời.
-
-Mỗi lượt gửi lại **toàn bộ hội thoại**, nên số lượt quyết định token và độ trễ.
-
-## 3. Trong Spring AI 2.x viết ra sao?
+## 2. Trong Spring AI viết ra sao?
 
 ```java
-class OrderTools {
-    @Tool(description = "Đề xuất hoàn tiền, KHÔNG tự chuyển tiền")
-    Proposal proposeRefund(@ToolParam(description = "Mã đơn") String orderId, long amount) { ... }
+class WeatherTools {
+    @Tool(description = "Thời tiết hiện tại của một thành phố")
+    String getWeather(String city) { return weatherApi.current(city); }
 }
-
-chatClient.prompt(question).tools(new OrderTools()).call().content();
+chatClient.prompt("Hà Nội hôm nay thế nào?").tools(new WeatherTools()).call().content();
 ```
 
-- `ToolCallingAdvisor` tự đăng ký trong `ChatClient` và lo cả vòng lặp; `ToolCallingManager` chạy tool.
-- `ToolContext` mang dữ liệu **không gửi cho model**, như `userId`, `tenantId`.
-- `@Tool(returnDirect = true)`: trả thẳng kết quả cho người gọi, không qua model.
+## 3. Vì sao điều này quan trọng khi thiết kế?
 
-## 4. Vì sao điều này quan trọng khi thiết kế?
-
-Model chỉ đề xuất, nên **mọi kiểm soát nằm trong code tool**:
-
-- **Xác thực theo người dùng** đang hỏi, không theo những gì model nói.
-- **Kiểm tham số** như input đến từ Internet.
-- **Idempotency** cho tool có tác dụng phụ (hoàn tiền, gửi mail).
-- **Audit** mọi lần gọi.
+Vì model có thể đề xuất bất cứ gì, kể cả do bị prompt injection. Kiểm quyền, kiểm tham số, idempotency và audit phải ở trong code tool.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào không cần agent?** Khi quy trình cố định: LLM chỉ trích `{orderId, newAddress}`, phần còn lại là code thường.
-- **Chặn vòng lặp gọi tool vô hạn thế nào?** Spring AI giới hạn mỗi lượt người dùng: `spring.ai.tools.limits.max-calls-per-tool-default` (mặc định 40) và `max-total-tool-calls` (mặc định 150).
-- **MCP thay đổi gì?** Chuẩn hoá cách phơi tool cho nhiều client, nhưng không đổi quy tắc quyền và idempotency.
-- **Bẫy:** "Model gọi API của mình." Không; model chỉ viết ra lời đề nghị, ứng dụng mới là bên gọi.
+- **Agent là gì?** Chính vòng lặp này, model tự quyết nhiều bước liên tiếp.
+- **Mô tả tool viết thế nào?** Rõ khi nào dùng, tham số nghĩa là gì, giới hạn ra sao.
+- **Bẫy:** "Model tự gọi API thời tiết." Model chỉ đề xuất; ứng dụng mới gọi.

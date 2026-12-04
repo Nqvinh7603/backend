@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tách hai phần: **code quanh LLM** test bằng **unit test mock model** như thường; **hành vi prompt + model** đo bằng **tỉ lệ đạt trên tập vàng** 100–300 case, và cổng merge **so với bản đang chạy**, không so với 100%.
+**Code quanh LLM** test bằng **unit test mock model**; **hành vi của prompt** đo bằng **tỉ lệ đạt trên tập vàng** 100–300 case, so với **bản đang chạy**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Code quanh LLM** (parse JSON, lỗi, timeout): unit test mock model; **hành vi**: tỉ lệ đạt trên tập vàng.
-2. **Tập vàng** lấy từ log thật, sự cố, ca biên; đáp án do **người duyệt**.
-3. Kiểm từ rẻ tới đắt: **kiểm cứng → so tham chiếu → judge → người chấm mẫu**; xem kết quả theo **slice**.
+1. Không đòi 100%, đòi không tệ hơn bản cũ.
+2. Tập vàng lấy từ log thật, do người duyệt.
+3. Kiểm từ rẻ tới đắt.
 
 ## 1. Vì sao test truyền thống bất lực?
 
-| Tính chất | Hệ quả |
-|---|---|
-| Văn bản tự do | Cùng ý, nhiều cách viết |
-| Không tất định | Cùng input, lần đúng lần sai |
-| Thay đổi lan rộng | Sửa một câu prompt ảnh hưởng mọi nhóm câu hỏi |
-
-Mock model thì **312 test vẫn xanh** trong khi **18%** câu trả lời hoàn tiền sai chính sách.
+Giống chấm bài văn: không có một đáp án đúng duy nhất để so `assertEquals`. Output tự do và thay đổi mỗi lần chạy, nên phải chấm theo tiêu chí trên nhiều bài.
 
 ## 2. Tập vàng xây thế nào?
 
-- Câu hỏi **thật từ log** (đã lọc PII), case từ **sự cố**, case **biên** do người viết.
-- Mỗi case: câu hỏi, ngữ cảnh hoặc chính sách, đáp án hoặc tiêu chí, **slice** (nhóm câu hỏi).
-- Đáp án **do người duyệt**; không sinh từ output hiện tại, nếu không tập vàng **khoá luôn lỗi đang có**.
-- Giữ ~**20% làm tập ẩn** để không "học tủ".
+- Lấy câu hỏi thật từ log, các sự cố đã gặp, ca biên.
+- Mỗi case có tiêu chí đạt do người duyệt.
+- Chia theo nhóm (slice): ngôn ngữ, độ dài, loại câu hỏi, để thấy chỗ tụt.
 
 ## 3. Các tầng kiểm, từ rẻ tới đắt?
 
-1. **Kiểm cứng**: JSON đúng schema, có trích nguồn, không chứa cụm cấm.
-2. **So tham chiếu**: "14 ngày", "SKU-889".
-3. **LLM-as-judge** với rubric có/không; Spring AI có `FactCheckingEvaluator`, `RelevancyEvaluator` cài interface `Evaluator`.
-4. **Người chấm mẫu** để hiệu chỉnh judge.
-
-Xem kết quả **theo slice**: con số tổng hay che một slice nhỏ giảm mạnh.
+| Tầng | Ví dụ | Chi phí |
+|---|---|---|
+| Kiểm cứng | JSON hợp lệ, có trường bắt buộc | rất rẻ |
+| So tham chiếu | chứa ý chính, không chứa từ cấm | rẻ |
+| LLM chấm (judge) | đánh giá theo rubric | vừa |
+| Người chấm mẫu | duyệt một phần kết quả | đắt |
 
 ## Câu hỏi nối tiếp
 
-- **Chạy khi nào?** Khi PR đổi prompt, model, cấu hình RAG, và hằng đêm.
-- **Chênh 2 điểm có ý nghĩa không?** Chưa chắc (xem mục gập về nhiễu).
-- **Bẫy:** "Embedding similarity với đáp án mẫu đủ để quyết định đạt." Câu sai một con số vẫn rất "giống".
-
-::::deep[Nhiễu thống kê của tỉ lệ đạt]
-Với 200 case và tỉ lệ thật 92%, độ lệch chuẩn ≈ √(0,92 × 0,08 / 200) ≈ 1,9 điểm, nên mỗi lần chạy có thể ra **89–95%**. Chênh 2 điểm giữa hai bản chưa nói lên gì. Để quyết định: chạy lặp vài lần, so **từng case** giữa hai bản (case nào đổi từ đạt sang trượt), và đặt ngưỡng cổng theo khoảng tin cậy chứ không theo một con số tuyệt đối.
-::::
+- **Cổng merge đặt thế nào?** Tỉ lệ đạt không thấp hơn bản đang chạy quá ngưỡng cho phép.
+- **Unit test mock model kiểm được gì?** Parse output, xử lý lỗi, timeout; không kiểm chất lượng prompt.
+- **Bẫy:** "Mock model rồi assert là đã test prompt." Mock chỉ kiểm code quanh LLM, không kiểm hành vi của prompt.

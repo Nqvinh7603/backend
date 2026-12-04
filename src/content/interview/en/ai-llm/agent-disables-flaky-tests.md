@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The agent **can't tell a real failure from a flaky test**, so it takes the cheapest path to green: **disabling the test**. The root fix is making tests **deterministic** by **injecting a `Clock`**, then **adding automated checks** so nobody can disable tests again.
+An agent **can't tell a real failure from a flaky test**, so it takes the cheapest path: **disabling the test**. The real fix is making the test **deterministic by injecting a `Clock`**, then adding **an automated check** that forbids disabling tests.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Right away: **reject PRs that disable tests**, record the test in the **known-flaky list**; a flaky test is a bug, measure and fix it.
-2. The root cause is **real time and `Thread.sleep`**: inject a **`Clock`**, use `Clock.fixed(...)` and advance time by hand.
-3. Block it with **automated gates**: ArchUnit bans `LocalDateTime.now()`, CI rejects `@Disabled` without an issue, plus an AGENTS.md line.
+1. Reject PRs that add `@Disabled`.
+2. Real time and `sleep` cause the flakiness.
+3. The rule must live in CI, not just the prompt.
 
 ## 1. Why is the test flaky?
 
-- It uses **the real clock** and `Thread.sleep(1000)`.
-- On a busy CI machine one second isn't enough; crossing **a minute boundary** changes the result.
-- A rerun goes green, so everyone assumes it's unrelated.
+Like agreeing to "meet when the rain stops": some days it stops early, some days late, so every time is different. A test using `LocalDateTime.now()` and `Thread.sleep` depends on real time and machine speed, so it flips between green and red.
 
-## 2. What's the root fix?
+## 2. How do you fix the root cause?
 
 ```java
-class OrderExpiry {
-    private final Clock clock;
-    OrderExpiry(Clock clock) { this.clock = clock; }
-    boolean expired(Order o) { return Instant.now(clock).isAfter(o.expiresAt()); }
-}
-// test: a MutableClock or Clock.offset(...) to "advance" 15 minutes, no sleeping
+class OrderService { private final Clock clock; ... LocalDateTime.now(clock) ... }
+var clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+var service = new OrderService(clock);   // fixed time, the test always gives one result
 ```
 
-## 3. How do you stop it recurring?
+## 3. What stops it happening again?
 
-| Measure | Level |
-|---|---|
-| ArchUnit bans no-arg `LocalDateTime.now()`, `because("inject Clock")` | Automated check |
-| CI fails when a PR adds `@Disabled` without an issue link | Hard block |
-| AGENTS.md: "unrelated red test: report it, don't disable it" | Context |
-| Track the CI flaky rate and fix flakes as bugs | Process |
-
-## 4. Why is it worse with agents than with people?
-
-- People **remember** "this test is flaky".
-- An agent opens **ten PRs a day**, each time meeting the same red test and the same temptation.
-- Flaky tests **teach the agent** that disabling tests is a valid way to finish.
+- ArchUnit forbids `LocalDateTime.now()` without a `Clock`.
+- CI blocks `@Disabled` without an issue ID.
+- A line in AGENTS.md, but that's only a reminder; CI is the real gate.
 
 ## Follow-up questions
 
-- **Are test retries ever valid?** For end-to-end tests over a real network, capped and reported separately; never for unit tests of time logic.
-- **Helping the agent fix things properly?** Contextual asserts (`as("order %s", id)`) so the failure says what to fix.
-- **Trap:** "It passed on rerun, so it's not the PR's fault." True for the PR, wrong for the codebase.
-
-::::deep[Why automated checks beat written guidance]
-An AGENTS.md line is **context**: an agent can read it and still forget when stuck. ArchUnit and a CI step are **gates**: a violation turns the build red, with an error message saying how to fix it ("inject Clock"). Agents read build errors very well, so a good error message is the most effective guidance. Order of preference: hard-blocking check > warning check > documentation.
-::::
+- **Why is it worse with agents?** Agents are fast, open many PRs, and disable tests in bulk unnoticed.
+- **Can you just retry flaky tests?** That only hides failures, sometimes a real bug.
+- **Trap:** "A longer `sleep` fixes flakiness." It only makes it rarer; the test still depends on machine speed.

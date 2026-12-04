@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **mutation testing**: công cụ (Java là **PIT**) **sửa nhỏ code** rồi chạy lại test; test vẫn xanh nghĩa là **hành vi đó chưa được kiểm**. **Tỉ lệ mutant bị giết** trung thực hơn độ phủ dòng.
+Dùng **mutation testing** (Java: **PIT**): **sửa nhỏ code** rồi chạy lại test; vẫn xanh nghĩa là **hành vi đó chưa được kiểm**.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Mutant sống** = test không kiểm hành vi đó, dù dòng code vẫn được chạy qua.
-2. **Độ phủ dòng không đo chất lượng assert**: test AI viết hay **assert lại đúng thứ mock trả về**.
-3. Viết test **theo đặc tả trước** khi để AI cài đặt; test cùng agent viết sau code có thể khẳng định chính lỗi của nó.
+1. Mutant sống: test không kiểm hành vi đó.
+2. Độ phủ dòng không đo chất lượng assert.
+3. Viết test theo đặc tả trước khi để AI cài đặt.
 
 ## 1. Dấu hiệu test yếu?
 
-- **Assert giá trị lấy từ chính mock**.
-- Chỉ `verify` method được gọi, **không kiểm kết quả**.
-- **Không có ca biên**: 0, âm, rỗng, trùng.
-- **Không có ca lỗi**.
+Giống kiểm tra két sắt bằng cách đi ngang qua nó: "đã ghé" (coverage) không có nghĩa là đã thử mở. PIT đổi `>` thành `>=` mà mọi test vẫn xanh nghĩa là không assert nào phân biệt được hai trường hợp.
 
-Độ phủ dòng **100%** vẫn có thể không có assert nào bắt lỗi.
+- Test assert lại đúng thứ mock vừa trả về.
+- Test chỉ kiểm "không ném exception".
 
 ## 2. Cấu hình PIT thế nào?
 
-Thêm plugin `pitest-maven` (kèm `pitest-junit5-plugin`), trỏ `targetClasses` vào gói cần kiểm và đặt `mutationThreshold` (ví dụ 70) để build đỏ khi điểm thấp. Chạy cho **gói quan trọng** hoặc **phần code đổi**, không cho toàn repo mỗi PR. Cách PIT hoạt động và cách đọc mutation score ở câu [Coverage 85% mà bug vẫn lọt](/interview/testing/test-coverage-vs-test-quality/).
+```xml
+<plugin>
+  <groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>
+  <configuration><targetClasses>com.shop.billing.*</targetClasses><mutationThreshold>70</mutationThreshold></configuration>
+</plugin>
+```
 
 ## 3. Ngăn test "suy ra từ code" thế nào?
 
-- Viết test **theo đặc tả** (Given/When/Then) **trước** khi để AI cài đặt.
-- Test do **cùng agent** viết sau khi code có thể **kiểm lại chính lỗi của nó**: code sai, test khẳng định cái sai đó là đúng.
+Viết test từ đặc tả (Given/When/Then) trước, rồi mới để AI cài đặt. Test cùng agent viết sau code dễ khẳng định luôn cả lỗi của code.
 
 ## Câu hỏi nối tiếp
 
-- **Ngưỡng bao nhiêu là đủ?** Đặt theo gói: logic tiền, quyền cao hơn; mục tiêu là không để mutant quan trọng sống, không phải một con số chung.
-- **Bẫy:** "Độ phủ 100% nghĩa là test tốt." Có thể không assert gì hữu ích.
-
-::::deep[Một ví dụ mutant sống sót]
-```java
-boolean refundable(Order o) { return o.ageDays() <= 14; }
-// test AI viết: assertTrue(refundable(orderAged(3)));
-```
-PIT đổi `<=` thành `<`: test vẫn xanh vì 3 < 14. Mutant sống chỉ ra **ca biên 14 ngày chưa được kiểm**. Thêm `assertTrue(refundable(orderAged(14)))` và `assertFalse(refundable(orderAged(15)))` là giết được. Đây đúng là loại lỗi lệch một đơn vị mà test "happy path" bỏ sót.
-::::
+- **Chạy PIT trên cả dự án được không?** Chậm; chạy trên module quan trọng hoặc chỉ code thay đổi.
+- **Mutant nào bỏ qua được?** Mutant tương đương, không đổi hành vi thật.
+- **Bẫy:** "95% coverage là test tốt." Dòng được chạy qua không có nghĩa là được kiểm.
