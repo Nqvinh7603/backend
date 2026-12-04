@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ra sớm hơn **được, nhưng phải đổi một thứ khác**: phạm vi, chất lượng tạm thời hoặc nguồn lực. Đưa **phương án có hệ quả rõ**, giữ **thứ không được cắt**, và nói kiến trúc bằng **ngôn ngữ business**: rủi ro, chi phí thay đổi, tốc độ ra tính năng sau này.
+Ra sớm hơn **được, nhưng phải đổi một thứ khác**: phạm vi, chất lượng tạm thời hoặc nguồn lực. Đưa **phương án có hệ quả rõ** để PM chọn.
 
 ```mermaid
 flowchart TD
@@ -33,34 +33,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Ra sớm = **đổi phạm vi, chất lượng tạm thời hoặc nguồn lực**; đưa lựa chọn và rủi ro để **PM quyết**, không âm thầm cắt test.
-2. Có danh sách **không được cắt**: bảo mật, tiền và dữ liệu của khách.
-3. **Nợ kỹ thuật có chủ đích**, có mốc trả ("trước khi vượt 1.000 đơn/ngày"); nói kiến trúc bằng **rủi ro và chi phí thay đổi**.
+1. Ra sớm phải đổi thứ khác.
+2. Có thứ không được cắt.
+3. PM chọn khi thấy rõ hệ quả.
 
-## 1. Phản hồi yêu cầu ra sớm theo các bước nào?
+## 1. Mở đầu thế nào?
 
-1. **Cắt phạm vi**: xếp tính năng theo giá trị, cắt từ dưới lên; tìm bản "đủ dùng" (một cổng thanh toán thay vì ba).
-2. **Giảm chất lượng có kiểm soát**: chấp nhận một instance, cấu hình thủ công, nhưng **có backup và giám sát cơ bản**.
-3. **Ghi nợ kỹ thuật** vào backlog với tác động và thời hạn ("trước khi vượt 1.000 đơn/ngày phải làm X").
-4. **Đưa lựa chọn và rủi ro cho PM quyết định**: không tự âm thầm cắt test.
+Giống sửa nhà trước Tết: muốn xong sớm thì bớt hạng mục, làm tạm vài chỗ, hoặc thuê thêm thợ.
 
-## 2. Câu trả lời mẫu nghe thế nào?
+Đừng nói "không được", cũng đừng âm thầm cắt test. Hỏi trước: **vì sao cần sớm** (hội chợ, khách lớn, đối thủ)? Lý do đó quyết định cắt gì.
 
-> "Ra sớm một tháng được nếu mình bỏ hai cổng thanh toán phụ và làm admin bằng script. Mình vẫn giữ test cho luồng thanh toán và backup DB, vì sai ở đó là mất tiền khách. Phần nợ này mình ghi lại, cần trả trước khi vượt 1.000 đơn/ngày. Anh/chị chọn giúp phương án nào?"
+## 2. Đưa phương án ra sao?
 
-## 3. Vì sao business coi kiến trúc là chi phí thừa?
+- **A. Cắt phạm vi**: bỏ báo cáo và màn hình admin, làm tay tạm thời; kịp ngày.
+- **B. Giảm chất lượng có kiểm soát**: chạy một server, chưa tự scale; ghi thành nợ kỹ thuật có hạn trả.
+- **C. Thêm người**: chỉ giúp nếu việc chia được và có người quen codebase.
 
-Lợi ích của kiến trúc là **thứ không xảy ra** (sự cố, viết lại) và **đến muộn**; còn chi phí thì thấy ngay. Thuyết phục bằng:
-- **Số liệu**: lead time, tần suất incident, thời gian onboarding, chi phí hạ tầng.
-- **Nối với mục tiêu của họ**: "tách module thanh toán giúp thêm cổng mới trong 3 ngày thay vì 3 tuần".
-- **Làm dần trong luồng tính năng**, không xin "3 tháng refactor".
+**Không cắt**: bảo mật, tính đúng của tiền, khả năng sao lưu dữ liệu.
 
-## 4. Kiến trúc sư trong team hiện đại làm gì?
+## 3. Nói về kiến trúc thế nào?
 
-Không phải người vẽ sơ đồ rồi giao xuống, mà là người làm rõ driver, đưa phương án và trade-off, ghi quyết định (ADR), viết code ở phần rủi ro nhất, dựng guardrail tự động, và giúp team tự quyết định tốt.
+Không nói "clean architecture", nói **hệ quả**: "bỏ phần này thì tính năng thanh toán thứ hai sẽ mất 3 tuần thay vì 3 ngày". Ghi quyết định lại, kèm ngày xem lại.
 
 ## Câu hỏi nối tiếp
 
-- **Khung câu trả lời thế nào?** Tam giác phạm vi, thời gian, chất lượng/nguồn lực; kèm ví dụ đã đàm phán (cắt gì, nợ gì, trả nợ khi nào).
-- **Nợ kỹ thuật nào chấp nhận được?** Nợ có chủ đích, thận trọng; không chấp nhận nợ do cẩu thả.
-- **Bẫy:** "Thêm người là ra sớm hơn." Luật Brooks: thêm người vào dự án trễ làm nó trễ hơn.
+- **PM chọn phương án bạn thấy rủi ro?** Nói rõ rủi ro bằng văn bản, rồi làm hết sức theo quyết định đó.
+- **Nợ kỹ thuật không bao giờ được trả?** Gắn nó vào roadmap với ngày cụ thể, không để trong backlog vô hạn.
+- **Bẫy:** đồng ý giữ nguyên phạm vi rồi bắt cả team làm thêm giờ hoặc âm thầm bỏ test.

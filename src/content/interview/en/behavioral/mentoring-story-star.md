@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Tell it with **STAR** and a **measurable result**: what the person could do on their own that they couldn't before, and how long it took. Mentoring works when they need **fewer review rounds**, handle new work alone and start **helping others**.
+Tell it with **STAR** and **measurable results**: what the person could do on their own that they couldn't before, and after how long. Mentoring works when they need **fewer review rounds** and start **helping others**.
 
 ```mermaid
 flowchart TD
@@ -32,36 +32,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. **STAR with measurable results**: time to independence, **number of review rounds**, repeated mistakes.
-2. **Increase task difficulty gradually**, give feedback at the **design step** instead of waiting for the PR.
-3. Also prepare **a story that didn't work**: noticing your approach didn't fit, **changing it**, not hiding the problem.
+1. Measure results, not effort.
+2. Tasks get harder step by step.
+3. Ask rather than do it for them.
 
-## 1. A success story (sample)
+## 1. A sample story?
 
-- **Situation**: a junior took 2–3 weeks per small feature, and PRs went through 4–5 review rounds.
-- **Task**: get them to deliver a complete feature on their own within a quarter.
-- **Action**: paired twice a week, me driving at first, then switching roles. Assigned work in increasing steps: bug → endpoint → feature with a migration. Before each task they wrote **a short design note** so I could give feedback early instead of after the code was done.
-- **Result**: after three months they shipped the export feature from design to deploy in a week, PRs needed 1–2 rounds, and they started reviewing newcomers' PRs.
+Like teaching someone to ride a bike: first you hold the seat, then you just run alongside, finally you let go; success is when they can give someone else a ride.
+- **S**: a new junior whose PRs took 4–5 review rounds.
+- **T**: I was asked to mentor them for 3 months.
+- **A**: paired twice a week, gave gradually harder tasks; before each task they wrote a half-page design note so I could comment early.
+- **R**: after 3 months, 1–2 review rounds, a small feature delivered end to end on their own, and they began guiding the next newcomer.
 
-## 2. A story where it didn't work (sample)
+## 2. How do you mentor effectively?
 
-> "I gave him a lot of documentation to read on his own; after a month there was no progress. When I asked properly, he learned better by doing things together. I switched to pairing and small tasks with fast feedback. When he was still slow in some areas, I was open with the manager and we set goals with a deadline."
+- **Ask instead of answering**: "Where do you think the bug is?"
+- **Comment early** on the design, avoiding big rework in the PR.
+- **Clear goals** agreed together, reviewed monthly.
 
-The key point: **you noticed your approach didn't fit, changed it, and didn't hide the problem**.
+## 3. How do you measure it?
 
-## 3. How do you measure mentoring?
-
-- **Time** until they can do a new kind of task alone.
-- **Review rounds**, repeated mistakes.
-- They **propose solutions themselves** and ask better questions.
-- **Direct feedback** from the mentee in 1:1s.
+- Review rounds, time to finish similar tasks.
+- Which new kinds of work they handle alone.
+- Whether they start helping others.
 
 ## Follow-up questions
 
-- **Mentoring several people at once?** Office hours, shared docs, earlier mentees helping later ones.
-- **"I" or "we"?** "I" for the actions; the interviewer is scoring what you did.
-- **Trap:** "Mentoring is answering questions." A good mentor asks questions so the other person finds the answer, and gradually steps back.
-
-::::deep[How to step back gradually]
-A common progression: I do, you watch → I do, you help → you do, I help → you do, I watch. Each step reduces how much you intervene. When they ask, answer with a guiding question ("which service's logs have you checked?") before giving the answer. Signs it's time to step back: they split the work, estimate it, and spot the risks before you do.
-::::
+- **The mentee isn't improving?** Ask why (tasks too hard, no time), change approach; if still stuck, talk with the manager.
+- **Mentoring several people at once?** Write shared docs and have them ask each other first.
+- **Trap:** proving it with the number of 1:1s or documents sent; that's effort, not results.

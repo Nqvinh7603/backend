@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kể theo **STAR** với **kết quả đo được**: người đó tự làm được việc gì mà trước kia không, trong bao lâu. Mentoring hiệu quả khi họ cần **ít vòng review hơn**, tự xử lý việc mới và bắt đầu **giúp người khác**.
+Kể theo **STAR** với **kết quả đo được**: người đó tự làm được gì mà trước kia không, sau bao lâu. Hiệu quả là khi họ cần **ít vòng review hơn** và **giúp được người khác**.
 
 ```mermaid
 flowchart TD
@@ -32,36 +32,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **STAR với kết quả đo được**: thời gian tới khi tự làm, **số vòng review**, lỗi lặp lại.
-2. **Giao việc tăng dần**, góp ý ở **bước thiết kế** thay vì đợi tới PR.
-3. Chuẩn bị cả **câu chuyện không hiệu quả**: nhận ra cách mình không hợp, **đổi cách**, không giấu vấn đề.
+1. Đo kết quả, không đo công sức.
+2. Việc tăng dần từng bậc.
+3. Hỏi thay vì làm hộ.
 
-## 1. Câu chuyện thành công (mẫu)
+## 1. Câu chuyện mẫu?
 
-- **Situation**: một bạn junior mất 2–3 tuần cho mỗi tính năng nhỏ, PR qua 4–5 vòng review.
-- **Task**: giúp bạn ấy tự làm một tính năng trọn vẹn trong một quý.
-- **Action**: pair hai buổi mỗi tuần, ban đầu mình lái, sau đổi vai. Giao việc tăng dần: bug → endpoint → tính năng có migration. Trước mỗi việc bạn ấy viết **một đoạn thiết kế ngắn** để mình góp ý sớm, thay vì góp ý khi đã code xong.
-- **Result**: sau ba tháng, bạn ấy làm tính năng export từ thiết kế tới deploy trong một tuần, PR còn 1–2 vòng review, và bắt đầu review PR của người mới.
+Giống dạy đi xe đạp: giữ yên, rồi chạy theo, rồi buông tay; thành công là khi họ chở được người khác.
+- **S**: một bạn junior mới vào, mỗi PR mất 4–5 vòng review.
+- **T**: mình được giao kèm bạn ấy 3 tháng.
+- **A**: pair 2 buổi mỗi tuần, giao việc khó dần từng bậc; trước mỗi việc bạn ấy viết thiết kế ngắn nửa trang để mình góp ý sớm.
+- **R**: sau 3 tháng còn 1–2 vòng review, tự làm một tính năng nhỏ trọn vẹn, và bắt đầu hướng dẫn người mới vào sau.
 
-## 2. Câu chuyện không hiệu quả (mẫu)
+## 2. Mentor thế nào cho hiệu quả?
 
-> "Mình đưa nhiều tài liệu để bạn ấy tự đọc, một tháng không tiến bộ. Hỏi kỹ thì bạn ấy học tốt hơn khi làm cùng. Mình đổi sang pairing và việc nhỏ có phản hồi nhanh. Khi vẫn chậm ở vài mảng, mình nói minh bạch với manager và cùng đặt mục tiêu có thời hạn."
+- **Hỏi thay vì đưa đáp án**: "Bạn nghĩ lỗi nằm ở đâu?"
+- **Góp ý sớm** ở bản thiết kế, đỡ sửa lớn ở PR.
+- **Mục tiêu rõ** cùng thống nhất, xem lại hằng tháng.
 
-Điểm chính: **nhận ra cách của mình không hợp, đổi cách, không giấu vấn đề**.
+## 3. Đo hiệu quả bằng gì?
 
-## 3. Đo hiệu quả mentoring bằng gì?
-
-- **Thời gian** tới khi tự làm được loại việc mới.
-- **Số vòng review**, số lỗi lặp lại.
-- Họ **tự đề xuất giải pháp**, đặt câu hỏi tốt hơn.
-- **Phản hồi trực tiếp** của người được mentor trong 1:1.
+- Số vòng review, thời gian hoàn thành việc tương tự.
+- Họ tự xử lý được loại việc mới nào.
+- Họ có bắt đầu giúp người khác không.
 
 ## Câu hỏi nối tiếp
 
-- **Mentor nhiều người cùng lúc thế nào?** Office hours, tài liệu dùng chung, cho người được mentor trước kèm người sau.
-- **Nói "mình" hay "chúng tôi"?** "Mình" cho phần hành động; người phỏng vấn chấm việc bạn làm.
-- **Bẫy:** "Mentoring là trả lời câu hỏi." Mentor tốt đặt câu hỏi để người kia tự tìm ra, và dần rút lui.
-
-::::deep[Cách rút lui dần khi mentor]
-Một lộ trình hay dùng: mình làm, bạn xem → mình làm, bạn giúp → bạn làm, mình giúp → bạn làm, mình xem. Mỗi bước giảm dần mức can thiệp. Khi họ hỏi, trả lời bằng câu hỏi gợi mở ("bạn đã thử xem log của service nào?") trước khi đưa đáp án. Dấu hiệu nên rút lui: họ tự chia việc, tự ước lượng và tự phát hiện rủi ro trước mình.
-::::
+- **Người được mentor không tiến bộ?** Hỏi nguyên nhân (việc quá khó, thiếu thời gian), đổi cách; vẫn không được thì trao đổi với manager.
+- **Mentor nhiều người cùng lúc?** Viết tài liệu dùng chung.
+- **Bẫy:** chứng minh bằng số buổi 1:1 hay tài liệu đã gửi; đó là công sức, không phải kết quả.

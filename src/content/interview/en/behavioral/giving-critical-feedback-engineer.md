@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Give feedback **privately, early and specifically** using **SBI**: situation, observed behavior, impact; then ask for their view and agree on next steps. Talk about **behavior and consequences**, not the person.
+Give feedback **privately, early and specifically** using **SBI**: situation, observed behaviour, impact; then ask for their view. Talk about **behaviour**, not the person.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,29 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Private, early, specific**; praise in public, criticize in private.
-2. **SBI**: situation, behavior, impact, then **ask for their view**; talk about behavior, not the person.
-3. For a serious bug: comment with **the issue, why it matters, the fix, an offer to help**, and message them first; AI-written code still has to be **explainable by its author**.
+1. Private and early.
+2. SBI: situation, behaviour, impact.
+3. Ask their view, then agree.
 
-## 1. What is SBI?
+## 1. Why private and early?
 
-- **Situation**: "In Tuesday's demo…"
-- **Behavior**: "…you merged the PR while CI was red…"
-- **Impact**: "…staging was broken for two hours and QA couldn't test."
+Like a doctor sharing test results: privately, as soon as they're in, with the exact figures, not "you live unhealthily". Feedback in front of the team makes people defensive; wait too long and both of you forget the details.
 
-Then ask: "What do you think happened?" and agree together on how to avoid it next time.
+## 2. How do you use SBI?
 
-## 2. A comment on a newcomer's serious bug?
+Sample line: "At Tuesday's demo (**situation**), the payment PR was merged while CI was still red (**behaviour**), so staging was down for 2 hours and QA had to wait (**impact**). How do you see it?"
 
-| Weak | Strong |
-|---|---|
-| "Wrong, SQL injection." | "This concatenates request input into SQL, so a user can inject `' OR 1=1 --` and read other people's data. A `PreparedStatement` or JPA parameters fixes it. Happy to pair for 15 minutes." |
+- State **observable** behaviour, don't guess intent ("you're careless").
+- State the real impact, with numbers if possible.
 
-- Label it **blocking**.
-- **Message them privately** first so they aren't caught off guard.
+## 3. What happens after?
 
-## 3. An AI-written PR the author can't explain?
-
-- **Don't merge**; turn it into a learning session: ask them to walk through each part, run the tests together, try edge cases.
-- Team rule: use AI freely, but **the author must be able to explain every line**, because the author owns it.
-
-## 4. Sample story (short STAR)
-
-> "A mid-level engineer kept sending PRs without tests. I set up a 1:1 with three concrete examples and two related incidents. He said he didn't know how to test the Kafka calls. We paired one session on Testcontainers; two sprints later all his PRs had integration tests."
+- **Listen**: there may be a reason (deadline pressure, flaky CI).
+- **Agree on concrete actions**: block merging on red CI, pair on reviews for a week.
+- **Follow up** in 1–2 weeks; acknowledge progress. Only escalate to the manager if it keeps recurring.
 
 ## Follow-up questions
 
-- **What if they react badly?** Listen, acknowledge the emotion, return to the facts; you don't have to settle it in that meeting.
-- **Feedback for someone more senior?** Still SBI, but ask more than assert, and pick a private moment.
-- **Trap:** "Sandwich the feedback between two compliments." The main message gets lost; direct and kind works better.
-
-::::deep[Why talk about behaviour, not character]
-"You're careless" judges the person: the listener can only get defensive. "You merged with CI red and staging was down for two hours" is a fact: the listener can agree, explain the context and fix it with you. Behaviour can change; character can't, so feedback tied to behaviour is what leads to a concrete next step.
-::::
+- **The person is more senior than you?** Still SBI, focused on project impact; ask more than you assert.
+- **They react angrily?** Pause and agree to continue when both are calm.
+- **Trap:** raising it at stand-up "so the team learns", or a vague "be more careful".

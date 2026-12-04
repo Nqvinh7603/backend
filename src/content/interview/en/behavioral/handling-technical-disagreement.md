@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-First ask for **the other person's reasoning**, then separate **taste** from **principle**: taste is the author's call; when it touches a principle (correctness, security, operating cost), move to **criteria and data**, and if still stuck, ask whoever owns the decision. Once decided, **disagree and commit**.
+Ask for **the other person's reasoning** first. **Taste** is the author's call; **principle** goes to criteria and data. Once decided, **disagree and commit**.
 
 ```mermaid
 flowchart TD
@@ -34,50 +34,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Ask their reasoning first**; separate **taste** from **principle** (correctness, security, operating cost).
-2. Move to **criteria, data, written trade-offs**; after **2–3 rounds of comments**, get on a call; record big decisions as an **ADR**.
-3. **Disagree and commit**: object clearly before the decision, give it your all after, reopen only with new data.
+1. Ask why before arguing.
+2. Move to criteria and data.
+3. Once decided, commit fully.
 
-## 1. Sample situation (STAR)
+## 1. How do you start?
 
-- **Situation**: a colleague called the payment service synchronously; I wanted an event over Kafka.
-- **Task**: pick the right approach without delaying the release or creating tension.
-- **Action**: I asked why he chose synchronous: the user needed the result immediately. I wrote a one-pager comparing latency, behaviour when payment is slow, and operational complexity. After a 15-minute call we agreed: payment stays synchronous with **a timeout and circuit breaker**, notifications go through events.
-- **Result**: shipped on time; three months later payments slowed down and the circuit breaker kept checkout up.
+Like two people giving different directions: ask "which way are you going and why" first; maybe they know about roadworks you don't.
 
-## 2. Principles for disagreeing
+Ask: "What worries you that led to this approach?" Then classify:
+- **Taste** (naming, how to split functions): the author decides.
+- **Principle** (correctness, security, operating cost): keep discussing.
 
-- After **2–3 rounds of comments**, switch to a call or meet in person.
-- Talk about **measurable consequences**, not "my way is nicer".
-- With juniors, if it's just taste, let them do it their way: they learn more and own it more.
-- Record important decisions as an **ADR** (Architecture Decision Record) so they aren't relitigated.
+## 2. How do you discuss a principle?
+
+- Agree on **criteria** first: latency, cost, build time, ease of changing later.
+- Bring **data**: a quick measurement, a small prototype, a past incident.
+- More than two rounds of comments: **talk directly** for 15 minutes.
+- Still stuck: ask the decision owner (tech lead, architect), and record the decision and reasons.
 
 ## 3. What is disagree and commit?
 
-- **Before the decision**: object clearly, with reasons.
-- **After the decision**: give it your best; don't slow-walk or "wait for it to fail".
-- **New data appears**: reopen it, with evidence.
-
-## 4. Sample phrasing
-
-> "I think this has risk X under high load. I might be wrong; have you considered that case? If we're not sure, shall we spend half a day measuring and then decide?"
+**Object clearly before the decision**; once it's made, **commit fully**, no quietly doing it your way, no re-arguing in every PR. Reopen only with **new data**, e.g. measurements showing the risk has materialised.
 
 ## Follow-up questions
 
-- **What if you were wrong?** Tell a story where someone's argument changed your mind; interviewers want to see you aren't rigid.
-- **What stands out?** Separating people from the problem, and knowing when to escalate.
-- **Two seniors disagree on Kafka vs RabbitMQ: how do you unblock it?** Move from "which tech is better" to "what do we need": agree weighted criteria, score both, spike and measure if needed, record an ADR with conditions to revisit.
-- **Trap:** "Disagree and commit means staying quiet." It requires objecting openly before the decision.
-
-::::deep[When and how to escalate]
-Escalate when both sides have made their case, the decision reaches beyond one PR (architecture, cost, security), and the deadlock is slowing work down. Write one page together: context, the two options, trade-offs, each side's recommendation, and take it to the tech lead or architect. Escalating together, rather than "telling on" someone, keeps the relationship intact.
-::::
-
-::::deep[Breaking a technology deadlock with a scorecard]
-1. **Agree the criteria and weights** before anyone names a technology.
-2. **Score** each option against them.
-3. Where disagreement remains, **spike and measure**.
-4. Record an **ADR** with **objective signals** for revisiting; once decided, disagree and commit.
-
-Example, an order-processing system: ordering by `order_id` (weight 3), replay to rebuild a read model (3), complex routing (1), 5K msg/s throughput (2), team already runs it (2). Kafka wins on per-key ordering and replay; RabbitMQ wins on routing. Multiply by weight, total it, and write in the ADR: "revisit if we need routing across more than 10 event types or nobody on the team can operate Kafka". Ask about real operating cost too: which clusters the team already runs in production, whether a managed service exists; every extra system is extra on-call.
-::::
+- **What if you were wrong?** Say plainly "I was wrong, your way is better"; it builds trust.
+- **The other person is much more senior?** Still state your view with data; ask more than you assert.
+- **Trap:** silently agreeing to keep the peace, or "agreeing" and then quietly keeping your own approach.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Pick a domain that is **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locks, idempotency and an outbox, and the ledger **checks itself**. Start with a **modular monolith** on one DB and split services only when there is a reason.
+Pick a domain that's **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locking, idempotency and an outbox. Start with a **modular monolith** on one DB and split services only for a reason.
 
 ```mermaid
 flowchart TD
@@ -33,45 +33,27 @@ flowchart TD
 
 **3 points to say:**
 
-1. An e-wallet is **small but can't be wrong**: it forces transactions, locks, idempotency, an outbox; **ledger entries add up to the balance**.
-2. **Monolith first**, split only with a reason; tell **the cost of splitting**: network calls that fail, no shared transaction, sagas.
-3. Every technology has **a reason it was chosen**; prove it with a **race test** (total money unchanged) and a **load test** with p95.
+1. A small topic that can't be wrong.
+2. Monolith first, split for a reason.
+3. Evidence that it works.
 
-## 1. What's the phased roadmap?
+## 1. Why an e-wallet?
 
-| Phase | Content | What you learn |
-|---|---|---|
-| 1 | `wallet-service` monolith, Postgres, transfers in one transaction | Locks, isolation, idempotency |
-| 2 | Redis cache, outbox, Kafka for events | Consistency between DB and messages |
-| 3 | Split out `payment-service`, `notification-service` | Sagas, duplicate/late messages, tracing |
+Like learning to drive on a practice course with slopes, lines and tight turns: small, but every hard situation is there. An e-wallet is small yet forces you to handle concurrent transfers, double charges, and a double-entry ledger that checks itself (all entries sum to 0).
 
-## 2. Why not microservices from day one?
+## 2. How do you present the architecture?
 
-- Without understanding the domain, **wrong boundaries are very expensive** to fix.
-- Splitting early swaps function calls for **network calls that can fail**, loses the shared transaction, adds deploys and monitoring.
-- Phase 3 makes that cost visible, and **that's exactly what's worth telling** in an interview.
+- **Requirements with numbers**: e.g. 100 parallel transfers with no balance drift, API p95 under 200 ms.
+- **Modular monolith**: clearly separated `wallet`, `transfer`, `ledger` modules in one app, one PostgreSQL.
+- **Hard calls**: lock wallet rows in id order to avoid deadlocks; an idempotency key per transfer; an outbox for notifications.
+- **Proof**: a 100-parallel-transfer test with Testcontainers, checking the total balance doesn't change.
 
-## 3. Choose technology with reasons
+## 3. Why not microservices from day one?
 
-- **Spring MVC + virtual threads** for business services: JPA/JDBC is blocking, and transactions are the focus.
-- **WebFlux** only at the gateway and SSE endpoints, where many connections wait on I/O.
-
-## 4. How do you verify it?
-
-- Integration tests with **Testcontainers**: fire **100 parallel transfers** and assert **the total money is unchanged**.
-- Load tests with p95; a metrics dashboard.
-
-## 5. If you used AI, how do you say so?
-
-- Be clear about what **you wrote**: domain logic, transaction boundaries, SQL, the tests proving race safety.
-- What **an agent generated**: build, Docker Compose, UI; and how you reviewed and verified it.
+Splitting services **loses the shared transaction**: a transfer across two services needs a saga, network-failure handling and reconciliation. For one person with no real load, that price isn't worth it. Clear module boundaries make splitting easy later.
 
 ## Follow-up questions
 
-- **What would you change if you redid it?** Have a real answer that shows self-assessment.
-- **Current limits?** Name them (single region, no automated reconciliation yet) and how you'd extend.
-- **Trap:** "More technologies make a more impressive pet project." Fewer technologies you can justify score better.
-
-::::deep[Prepare 2–3 hard decisions to be drilled on]
-Interviewers dig into decisions, not technology lists. Prepare each with the same frame: context, options considered, numbers (e.g. "optimistic lock retries hit 3% at 200 TPS, so we switched to `FOR UPDATE`"), the cost you accepted, and the signal that would make you revisit it. Good examples: pessimistic vs optimistic locking, outbox vs sending to Kafka inside the transaction, when to split notifications into their own service.
-::::
+- **If you had to split, what goes first?** The part with very different load or release cadence, e.g. notifications.
+- **What did you learn?** Name a real mistake, e.g. using `double` for money at first.
+- **Trap:** answering "microservices are outdated" or "I don't know Kubernetes yet"; neither shows a trade-off.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The interviewer grades **how you reason**, not how dramatic the bug was. Pick a **hard-to-reproduce** bug and tell it with **STAR**: impact with numbers → how you **narrowed it down** with data and experiments → **root cause** → the fix and **how you stopped it coming back**.
+The interviewer scores **how you reason**, not how exotic the bug was. Pick a **hard-to-reproduce** bug and tell it with **STAR**: impact with numbers, **narrowing down** with evidence, the **root cause**, the fix, and **preventing recurrence**.
 
 ```mermaid
 flowchart TD
@@ -33,40 +33,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Pick a **hard-to-reproduce** bug (race, leak, multi-instance, time zones) where **you made the decisions**.
-2. Tell it with **STAR**, with **numbers** for impact at the start and results at the end.
-3. End with **preventing recurrence**: a reproducing test, a constraint, an alert.
+1. STAR, with numbers.
+2. Narrow down by experiment.
+3. End with preventing recurrence.
 
-## 1. Which bug should you pick?
+## 1. What is STAR?
 
-- **Good**: a race condition, a memory or connection leak, a bug that only shows with several instances, a time zone bug, a cache serving stale data.
-- **Bad**: a typo, a NullPointerException the stack trace pointed at, a bug someone else found.
-- The bug must have **points where you made decisions**: which hypothesis, which tool, which fix.
+Like presenting a medical case: symptoms, which tests, how it was diagnosed, the treatment and how relapse is prevented.
+- **S**ituation, **T**ask (your responsibility), **A**ction (what you did), **R**esult (with numbers).
 
-## 2. What steps belong in "the approach"?
+## 2. A sample story?
 
-1. **Stabilise first**: roll back, switch off a feature flag, add resources temporarily.
-2. **Collect facts**: logs by traceId, metrics around the failure, recent changes (deploys, config, data).
-3. **Reproduce**: locally or on staging, with a test, with simulated load.
-4. **Narrow down with experiments**: rule out half the possibilities each time (`git bisect`, disabling components one by one).
-5. **Fix the root cause** with a **reproducing test**; add an alert or a guard so the next occurrence is caught early.
+- **S**: about 0.5% of orders were charged twice, only at peak hours.
+- **T**: I owned the payment flow and had to stop the losses and find the cause.
+- **A**: turned off automatic retries to stabilise first. Logs showed two requests with the same `orderId` 30 ms apart. Reproduced with a concurrent test: it happened when the payment gateway exceeded the timeout and the client resent. Root cause: no idempotency key.
+- **R**: added an idempotency key + unique constraint; duplicates dropped to 0; added a concurrency test and an alert on duplicate transactions.
 
-## 3. Sample answer
+## 3. Where do you score?
 
-> "Our payment service occasionally charged twice, about 3 orders a day out of 200 thousand. Logs showed two requests with the same `orderId` 40 ms apart, from two pods. I suspected client retries on timeout. I rebuilt it on staging by setting the gateway timeout to 1 second and slowing the DB down: it reproduced within 10 minutes. The code checked 'already paid?' and then wrote, and both pods saw 'not yet'. I added a unique constraint on `idempotency_key` and turned the duplicate error into returning the earlier result, with a test firing requests in parallel. Double charges went to 0, and I added an alert counting duplicate-key hits so we notice clients retrying abnormally."
+- Each step is based on **evidence**, not guessing.
+- **Stabilise first**, fix second.
+- Fix the **root**, not just the symptom, and add something that **stops it recurring**.
 
 ## Follow-up questions
 
-- **What if you could not reproduce it?** Add targeted logs or metrics around the hypothesis, deploy, wait for the next occurrence; say that you did so.
-- **What would you do differently?** A real lesson: idempotency should have been in the design, the DB metrics should have been read earlier.
-- **Trap:** "I fixed it in 5 minutes." The listener concludes the bug was easy or you guessed; they need to see the elimination process.
-
-::::deep[Tools worth naming in the story (accurate for Java/Spring)]
-- **Logs and traces**: search by traceId in Kibana/Loki, look at slow spans in Tempo/Jaeger.
-- **JVM**: `jcmd <pid> Thread.print` when it hangs, `jcmd <pid> GC.heap_dump` when you suspect a leak, Java Flight Recorder (`jcmd <pid> JFR.start duration=60s`) when CPU is high.
-- **Database**: `EXPLAIN ANALYZE`, `pg_stat_activity` (transactions stuck `idle in transaction`), `SHOW ENGINE INNODB STATUS` (latest deadlock).
-- **Git**: `git bisect start; git bisect bad; git bisect good v1.4.0` to find the commit that broke it; `git bisect run ./test.sh` to automate.
-- **Reproducing races**: a test with many threads released together by a `CountDownLatch`, repeated hundreds of times; Testcontainers for a real DB instead of H2.
-
-Naming concrete tools shows you actually did the work, but only name what you can handle when asked to go deeper.
-::::
+- **What would you do differently?** Be honest: e.g. we should have had a duplicate-transaction metric from the start.
+- **A bug someone else caused?** Tell it without blame, focused on the system.
+- **Trap:** narrating every line of code you tried, with no numbers, root cause or lesson.

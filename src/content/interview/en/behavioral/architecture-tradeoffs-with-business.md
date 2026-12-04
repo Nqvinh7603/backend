@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Shipping earlier **is possible, but something else has to give**: scope, temporary quality, or resources. Offer **options with clear consequences**, protect **what must not be cut**, and talk about architecture in **business terms**: risk, cost of change, future feature speed.
+Shipping earlier **is possible, but something else has to give**: scope, temporary quality or resources. Offer **options with clear consequences** for the PM to choose.
 
 ```mermaid
 flowchart TD
@@ -33,34 +33,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Earlier = **trade scope, temporary quality or resources**; give the options and risks so **the PM decides**, never silently cut tests.
-2. Keep a **must-not-cut** list: security, customers' money and data.
-3. **Deliberate tech debt** with a payback trigger ("before we pass 1,000 orders/day"); explain architecture as **risk and cost of change**.
+1. Earlier means trading something else.
+2. Some things are never cut.
+3. The PM chooses, seeing the consequences.
 
-## 1. What steps do you take on a request to ship earlier?
+## 1. How do you open?
 
-1. **Cut scope**: rank features by value and cut from the bottom; find a "good enough" version (one payment gateway instead of three).
-2. **Lower quality in a controlled way**: accept a single instance and manual configuration, but **keep backups and basic monitoring**.
-3. **Record the technical debt** in the backlog with impact and a deadline ("must do X before passing 1,000 orders/day").
-4. **Give the PM the options and risks to decide**: never quietly cut tests.
+Like renovating a house before the holidays: to finish early you drop some items, patch a few spots, or hire more builders; you can't keep every item and finish early with nobody paying.
 
-## 2. What does a sample answer sound like?
+Don't say "no", and don't quietly cut tests. Ask first: **why earlier** (a trade fair, a big customer, a competitor)? That reason decides what to cut.
 
-> "We can ship a month earlier if we drop the two secondary payment gateways and do admin through scripts. We'll still keep tests for the payment flow and DB backups, because mistakes there lose customers' money. We'll log this debt and it has to be paid before we pass 1,000 orders a day. Which option would you like?"
+## 2. How do you present options?
 
-## 3. Why does the business see architecture as overhead?
+- **A. Cut scope**: drop reports and the admin screen, do them by hand for now; meets the date.
+- **B. Controlled lower quality**: run on one server, no autoscaling yet; log it as tech debt with a payback date.
+- **C. Add people**: only helps if the work splits and someone knows the codebase.
 
-Architecture's benefits are **things that don't happen** (incidents, rewrites) and **arrive late**, while its costs are visible now. Persuade with:
-- **Numbers**: feature lead time, incident frequency, onboarding time, infrastructure cost.
-- **Their goals**: "splitting out the payment module lets us add a new gateway in 3 days instead of 3 weeks".
-- **Incremental work within feature delivery**, not a request for "3 months of refactoring".
+**Never cut**: security, correctness of money, the ability to back up data.
 
-## 4. What does an architect do in a modern team?
+## 3. How do you talk about architecture?
 
-Not someone who draws diagrams and hands them down, but someone who clarifies drivers, presents options and trade-offs, records decisions (ADRs), writes code in the riskiest parts, builds automated guardrails, and helps the team make good decisions on its own.
+Don't say "clean architecture", say **the consequence**: "skip this and a second payment method takes 3 weeks instead of 3 days". Record the decision with a review date.
 
 ## Follow-up questions
 
-- **How do you frame the answer?** The scope, time, quality/resources triangle, with a real negotiation example (what was cut, what debt, when it was repaid).
-- **Which technical debt is acceptable?** Deliberate, prudent debt; never debt from carelessness.
-- **Trap:** "Adding people makes us ship sooner." Brooks's law: adding people to a late project makes it later.
+- **The PM picks the option you think is risky?** State the risk in writing, then fully commit to the decision.
+- **Tech debt that never gets repaid?** Put it on the roadmap with a date, not in an endless backlog.
+- **Trap:** agreeing to keep full scope, then making the team work overtime or quietly dropping tests.

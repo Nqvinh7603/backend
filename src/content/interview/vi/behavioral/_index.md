@@ -2,6 +2,7 @@
 title: "Behavioral"
 description: "Câu hỏi tình huống cho Senior: code review, bất đồng, mentoring, ước lượng, sự cố và postmortem."
 order: 180
+concise: true
 subtopics:
   - id: new-work
     title: "Bắt đầu việc mới"

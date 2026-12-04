@@ -34,38 +34,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Ngày 1 chạy được app**, **tuần 1 có PR lên production**; setup mất quá một ngày là bug của team.
-2. **Buddy cố định** (khác manager), 1:1 dày tuần đầu, kế hoạch **30-60-90 ngày** với mục tiêu rõ.
-3. Đo bằng **thời gian tới PR đầu** và mức tự chủ, không bằng số tài liệu đã đọc.
+1. Setup xong trong ngày đầu.
+2. PR đầu lên production tuần đầu.
+3. Đo thời gian tới PR đầu.
 
-## 1. Kế hoạch theo mốc thời gian?
+## 1. Tuần đầu gồm gì?
 
-| Mốc | Mục tiêu |
-|---|---|
-| Ngày 1 | Máy, quyền truy cập, chạy app local bằng một lệnh (Docker Compose / Testcontainers) |
-| Tuần 1 | Một ticket nhỏ chọn sẵn đi qua đủ review, CI, deploy; 1 giờ giới thiệu kiến trúc |
-| 30 ngày | Tự làm ticket cỡ vừa trong một module; on-call shadow |
-| 60 ngày | Tính năng xuyên vài service; bắt đầu review PR |
-| 90 ngày | Tự chủ một vùng, on-call chính thức |
+Giống đón học sinh chuyển trường: có bạn ngồi cạnh chỉ đường (buddy), có sẵn sách vở, và được làm bài nhỏ ngay để thấy mình theo kịp.
+- **Buddy cố định**, nói chuyện 15 phút mỗi ngày.
+- **Setup bằng một lệnh** (script, Docker Compose). Mất quá một ngày là **lỗi của team**: người mới sửa luôn script, ghi lại chỗ vướng.
+- **Ticket nhỏ chọn sẵn**, đi hết review, CI, deploy để học cả quy trình.
 
-Setup mất quá một ngày là **bug của team**, cần sửa.
+## 2. 30-60-90 ngày là gì?
 
-## 2. Hỗ trợ người mới thế nào?
+- **30 ngày**: làm được việc nhỏ trong một module, biết hỏi ai.
+- **60 ngày**: tự làm tính năng vừa, tham gia review.
+- **90 ngày**: tham gia trực sự cố, góp ý thiết kế.
 
-- **Buddy** khác manager; 1:1 ngắn mỗi ngày tuần đầu, sau đó giãn ra.
-- Người mới **sửa tài liệu onboarding** khi thấy sai: vừa học vừa làm tài liệu tốt hơn cho người sau.
-- **Pairing** cho phần khó: deploy, debug production.
+Xem lại với người mới cuối mỗi mốc, điều chỉnh nếu quá nhanh hoặc chậm.
 
-## 3. Câu chuyện mẫu (STAR rút gọn)
+## 3. Đo thành công thế nào?
 
-> "Khi team nhận hai bạn mới, setup mất ba ngày. Mình viết lại script khởi tạo bằng Docker Compose và chọn sẵn năm ticket 'good first issue'. Hai bạn có PR lên production ngày thứ ba, và onboarding sau đó chỉ còn nửa ngày setup."
+- **Số ngày tới PR đầu** lên production.
+- Mức **tự chủ**: còn hỏi buddy những gì sau 1 tháng.
+- Hỏi người mới: chỗ nào trong tài liệu sai hay thiếu, rồi sửa ngay.
 
 ## Câu hỏi nối tiếp
 
-- **Làm sao biết người mới đang gặp khó?** Ít hỏi, PR đầu kéo dài, im lặng trong stand-up; chủ động hỏi thay vì chờ.
-- **Junior và senior onboarding khác gì?** Junior cần cấu trúc; senior cần bối cảnh và quyền quyết định.
-- **Bẫy:** "Cho người mới đọc tài liệu hai tuần đầu." Học qua việc thật nhanh hơn và giữ động lực tốt hơn.
-
-::::deep[Chọn ticket đầu tiên cho người mới]
-Ticket đầu tốt: nhỏ (vài giờ tới một ngày), ít phụ thuộc, có test sẵn để bám, và **đi qua toàn bộ đường ống** từ code tới production. Mục đích không phải giá trị của tính năng mà là để người mới chạm vào review, CI, deploy, monitoring một lần, gỡ hết vướng mắc về quyền và công cụ ngay tuần đầu.
-::::
+- **Người mới ngại hỏi?** Buddy chủ động hỏi "đang kẹt chỗ nào?" mỗi ngày; nói rõ hỏi là được mong đợi.
+- **Team không có thời gian onboard?** Onboard tốt là đầu tư: người mới hiệu quả sớm hơn vài tuần.
+- **Bẫy:** đo bằng số trang tài liệu đã đọc; đọc nhiều không có nghĩa là làm được việc.

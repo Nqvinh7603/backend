@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Blameless** (không đổ lỗi) nghĩa là postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi ai làm sai. Action item tốt thì **cụ thể, có owner, có hạn, kiểm chứng được**, và ưu tiên **làm lỗi không thể xảy ra** hơn "cẩn thận hơn".
+**Blameless** (không đổ lỗi): postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi ai sai. Action item tốt **có owner, có hạn** và làm lỗi **không thể lặp lại**.
 
 ```mermaid
 flowchart TD
@@ -33,56 +33,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Bị trách thì người ta **giấu thông tin**, và **người khác sẽ mắc đúng lỗi đó**: tìm lỗ hổng hệ thống, không tìm người.
-2. Postmortem gồm **ảnh hưởng, timeline, nguyên nhân và yếu tố góp phần, action items**.
-3. Action item **cụ thể, có owner, có hạn, kiểm chứng được**; ưu tiên **loại bỏ lỗi, phát hiện sớm** hơn "đào tạo thêm".
+1. Hỏi hệ thống, không hỏi ai.
+2. Việc cần làm có owner, hạn.
+3. Sửa hệ thống, không nhắc nhở.
 
-## 1. Vì sao phải blameless?
+## 1. Vì sao không đổ lỗi?
 
-- Bị trách thì người ta **giấu thông tin**, timeline thiếu đúng chỗ quan trọng nhất.
-- Lỗi do hệ thống cho phép: lần sau **một người khác** sẽ mắc đúng lỗi đó.
-- Hỏi "vì sao hệ thống cho một lệnh xoá chạy trên production mà không cần xác nhận?", không hỏi "vì sao A chạy lệnh đó?".
+Giống điều tra tai nạn máy bay: người ta tìm vì sao quy trình để phi công nhầm, không chỉ phạt phi công. Đổ lỗi thì lần sau mọi người giấu sai sót, và người khác vẫn mắc đúng lỗi đó.
 
-## 2. Một postmortem gồm những gì?
+## 2. Postmortem gồm gì?
 
-- **Tóm tắt và ảnh hưởng**: bao nhiêu user, bao lâu, mất bao nhiêu tiền hoặc SLO.
-- **Timeline theo phút**: phát hiện, phản ứng, khắc phục.
-- **Nguyên nhân gốc và yếu tố góp phần**: thường nhiều hơn một.
-- **Điều gì đi tốt, điều gì nhờ may mắn**.
-- **Action items**.
+1. **Ảnh hưởng**: bao nhiêu user, bao lâu, mất bao nhiêu tiền.
+2. **Timeline theo phút**: phát hiện lúc nào, ai làm gì.
+3. **Nguyên nhân và yếu tố góp phần**: hỏi "vì sao" nhiều lần, dừng ở chỗ sửa được bằng hệ thống.
+4. **Action item** và lịch kiểm tra đã xong chưa.
 
 ## 3. Action item tốt trông thế nào?
 
+Sự cố: một dev chạy nhầm lệnh xoá dữ liệu trên production.
+
 | Kém | Tốt |
 |---|---|
-| "Cẩn thận hơn khi deploy" | "Canary 5%, tự rollback khi 5xx > 1%, owner: B, hạn 15/12" |
-| "Cải thiện monitoring" | "Alert khi Hikari pending > 0 trong 2 phút, kèm link runbook" |
-| "Review kỹ migration" | "CI chặn migration khoá bảng lớn (squawk/pg-lint)" |
+| "Nhắc dev cẩn thận hơn" | "Chặn lệnh xoá trực tiếp trên production, thêm bước xác nhận; owner A, hạn 15/12" |
+| "Đào tạo thêm SQL" | "Tài khoản truy cập production mặc định chỉ đọc; owner B, hạn 20/12" |
 
-## 4. Ưu tiên action item theo thứ tự nào?
-
-1. **Loại bỏ** khả năng gây lỗi.
-2. **Phát hiện sớm** hơn.
-3. **Giảm phạm vi** ảnh hưởng.
-4. **Khôi phục nhanh** hơn.
-5. Tài liệu, đào tạo (yếu nhất).
-
-Theo dõi tỉ lệ action item hoàn thành: postmortem mà action item không ai làm là lãng phí.
-
-## 5. Câu trả lời mẫu
-
-> "Mình từng viết postmortem cho lần chính mình làm hỏng production. Action item chính không phải 'mình sẽ cẩn thận', mà là thêm bước CI chặn đúng loại lỗi đó, có owner và hạn rõ ràng."
+Ít mà làm xong tốt hơn nhiều mà bỏ dở.
 
 ## Câu hỏi nối tiếp
 
-- **Blameless có nghĩa là không ai chịu trách nhiệm?** Không. Trách nhiệm là sửa hệ thống; hành vi cố ý vẫn có hậu quả.
-- **On-call bị đánh thức quá nhiều thì làm gì?** Kiểm kê alert và giữ lại alert dẫn tới hành động thật (xem mục gập).
-- **Bẫy:** "Chỉ có một root cause." Sự cố thật thường là chuỗi nhiều yếu tố cùng lúc.
-
-::::deep[Giảm alert cho on-call bị đánh thức quá nhiều]
-- Kiểm kê alert trong 2–4 tuần: alert nào dẫn tới hành động thật?
-- Xoá hoặc hạ cấp alert không cần làm gì ngay.
-- Alert theo **triệu chứng người dùng thấy** (SLO, error budget burn rate) thay vì nguyên nhân (CPU 80%).
-- Mỗi alert phải có runbook.
-- Sửa tận gốc các nguồn alert lặp lại, đặt mục tiêu ví dụ dưới 2 page ngoài giờ mỗi tuần.
-::::
+- **Ai viết postmortem?** Người xử lý chính viết nháp, cả nhóm review.
+- **Làm sao chắc action item được làm?** Tạo ticket thật, theo dõi trong họp tuần đến khi đóng.
+- **Bẫy:** ghi tên người gây lỗi làm "nguyên nhân gốc". Đó là triệu chứng; nguyên nhân là hệ thống cho phép lỗi đó.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Blameless** means the postmortem asks "**how did the system allow this to happen**", not who got it wrong. A good action item is **specific, owned, dated and verifiable**, and favors **making the error impossible** over "be more careful".
+**Blameless** means the postmortem asks "**how did the system allow this to happen**", not who was wrong. A good action item has **an owner and a date** and makes the mistake **impossible to repeat**.
 
 ```mermaid
 flowchart TD
@@ -33,56 +33,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Blame makes people **hide information**, and **someone else will make the same mistake**: look for system gaps, not a person.
-2. A postmortem has **impact, timeline, root cause and contributing factors, action items**.
-3. Action items are **specific, owned, dated, verifiable**; prefer **eliminating the error and detecting it earlier** over "more training".
+1. Ask about the system, not the person.
+2. Action items have an owner and a date.
+3. Fix the system, don't say "be careful".
 
-## 1. Why blameless?
+## 1. Why no blame?
 
-- If people get blamed, they **hide information**, and the timeline goes missing exactly where it matters.
-- The system allowed the error: next time **someone else** will make the same mistake.
-- Ask "why could a delete command run on production without confirmation?", not "why did A run that command?".
+Like an air-crash investigation: investigators look for why the process let the pilot err, not just at punishing the pilot. Blame makes people hide mistakes next time, and someone else repeats the same one.
 
-## 2. What goes into a postmortem?
+## 2. What goes in a postmortem?
 
-- **Summary and impact**: how many users, how long, how much money or SLO.
-- **Minute-by-minute timeline**: detection, response, mitigation.
-- **Root cause and contributing factors**: usually more than one.
-- **What went well, and what was luck**.
-- **Action items**.
+1. **Impact**: how many users, how long, how much money.
+2. **Minute-by-minute timeline**: when it was detected, who did what.
+3. **Cause and contributing factors**: ask "why" repeatedly, stop where a system fix is possible.
+4. **Action items** and a check that they're done.
 
 ## 3. What does a good action item look like?
 
-| Weak | Strong |
+Incident: a developer accidentally ran a delete command on production.
+
+| Weak | Good |
 |---|---|
-| "Be more careful when deploying" | "5% canary, auto-rollback when 5xx > 1%, owner: B, due 15/12" |
-| "Improve monitoring" | "Alert when Hikari pending > 0 for 2 minutes, with a runbook link" |
-| "Review migrations carefully" | "CI blocks migrations that lock large tables (squawk/pg-lint)" |
+| "Remind the dev to be more careful" | "Block direct deletes on production, add a confirmation step; owner A, due 15/12" |
+| "More SQL training" | "Production access is read-only by default; owner B, due 20/12" |
 
-## 4. In what order do you prioritise action items?
-
-1. **Eliminate** the possibility of the failure.
-2. **Detect** it sooner.
-3. **Reduce the blast radius**.
-4. **Recover faster**.
-5. Documentation, training (the weakest).
-
-Track the completion rate: a postmortem whose action items nobody does is wasted.
-
-## 5. Sample answer
-
-> "I once wrote the postmortem for an outage I caused myself. The main action item wasn't 'I'll be careful'; it was a CI step that blocks exactly that class of mistake, with a clear owner and due date."
+A few finished items beat many abandoned ones.
 
 ## Follow-up questions
 
-- **Does blameless mean nobody is accountable?** No. Accountability means fixing the system; deliberate misconduct still has consequences.
-- **What if on-call gets woken up too often?** Audit the alerts and keep only those that lead to real action (see the fold).
-- **Trap:** "There is a single root cause." Real incidents are usually a chain of factors.
-
-::::deep[Cutting alerts when on-call is woken up too often]
-- Audit alerts over 2–4 weeks: which ones led to real action?
-- Delete or downgrade alerts that need no immediate action.
-- Alert on **symptoms users see** (SLO, error budget burn rate) instead of causes (CPU 80%).
-- Every alert must have a runbook.
-- Fix recurring alert sources at the root, and set a target such as fewer than 2 off-hours pages per week.
-::::
+- **Who writes the postmortem?** The incident lead drafts, the group reviews; share widely so other teams learn.
+- **How do you make sure action items get done?** Real tickets, tracked in the weekly meeting until closed.
+- **Trap:** naming the person as the "root cause". That's a symptom; the cause is the system that allowed it.
