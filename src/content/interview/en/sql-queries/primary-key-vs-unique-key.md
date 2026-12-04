@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **primary key** identifies each row: **exactly one** per table, **never NULL**. A **unique key** also blocks duplicates, but a table can have **many**, and the columns **may be NULL**. A key is a **rule about data**; an index is a **structure for fast lookup**.
+A **primary key** identifies rows: **exactly one** per table, **never NULL**. A **unique key** also blocks duplicates, but you can have **many** and the column **may be NULL**. A key is a **data rule**; an index is a **lookup structure**.
 
 ```mermaid
 flowchart TD
@@ -29,35 +29,31 @@ flowchart TD
   FK["Child foreign key"] -->|"points to"| PK
 ```
 
+
+
 **3 points to say:**
 
-1. **PK**: one, not NULL, identifies the row, target of FKs; **unique**: many, NULL allowed, blocks duplicate business keys.
-2. Unique allows **multiple NULLs** (PostgreSQL 15+ has `NULLS NOT DISTINCT`); a key is a **constraint**, an index is a **structure**.
-3. Use a **surrogate PK + unique on the natural key**; in PostgreSQL an FK **gets no index automatically**.
+1. PK: one, not NULL; unique: many.
+2. Unique allows many NULL rows.
+3. PostgreSQL FKs get no automatic index.
 
 ## 1. How do they differ?
 
-| Aspect | Primary key | Unique key |
+Like ID papers: your national ID (PK) everyone has, exactly one; an email or phone number (unique) never repeats, but some people don't have one.
+
+| | Primary key | Unique key |
 |---|---|---|
-| How many | 1 per table | Many |
-| NULL | No | Yes (usually many NULLs) |
-| Role | Target of foreign keys, row identity | Business key: email, order code |
-| InnoDB | Clustered index, rows stored by PK | Secondary index |
+| Count | 1 per table | many |
+| NULL | no | yes |
+| Used for | identifying rows, foreign key target | email, order code |
 
-## 2. Does unique allow multiple NULLs?
+## 2. Does unique allow several NULLs?
 
-In standard SQL **`NULL` is not equal to `NULL`**, so PostgreSQL and MySQL allow many rows with `email IS NULL` despite `UNIQUE(email)`.
+Yes. In standard SQL, NULL doesn't equal NULL, so many rows with `email IS NULL` are valid. PostgreSQL 15+ has `UNIQUE NULLS NOT DISTINCT` if you want only one NULL.
 
-- PostgreSQL 15+: `UNIQUE NULLS NOT DISTINCT` if you want only one NULL.
-- SQL Server is the opposite: unique allows **one** NULL.
+## 3. How should you choose the PK?
 
-## 3. Are keys and indexes the same thing?
-
-**No.** A foreign key is a constraint, but PostgreSQL **doesn't create an index** for it (InnoDB does). Conversely, a plain index constrains nothing.
-
-## 4. How should you pick a PK?
-
-A **surrogate key** (`bigint` identity or UUIDv7) as the PK, and `UNIQUE` on the **natural key** (email, tax ID). The PK stays stable when the business changes, and uniqueness is still enforced.
+Use a **surrogate key** (auto-increment `bigint` or UUIDv7) as the PK, and put `UNIQUE` on the **natural key** (email, tax ID):
 
 ```sql
 CREATE TABLE users (
@@ -66,9 +62,10 @@ CREATE TABLE users (
 );
 ```
 
+When the business changes (say, emails can change), the PK stays stable.
+
 ## Follow-up questions
 
-- **When do you use a composite primary key?** Many-to-many join tables like `(user_id, course_id)`.
-- **Why should an InnoDB PK be short and increasing?** It decides how rows are stored and sits in every secondary index.
-- **What is a foreign key?** A column pointing to another table's PK (or unique key), e.g. `orders.user_id REFERENCES users(id)`: the DB blocks orders for non-existent users and blocks deleting a user who still has orders (unless you declare `ON DELETE`).
-- **Trap:** "Foreign keys always come with an index." PostgreSQL doesn't create one; an unindexed FK column makes joins and parent deletes slow.
+- **When is a composite primary key used?** Many-to-many link tables like `(user_id, course_id)`.
+- **What is a foreign key?** A column pointing to another table's PK, like `orders.user_id REFERENCES users(id)`: the DB blocks orders for users that don't exist.
+- **Trap:** "Foreign keys always come with an index." PostgreSQL doesn't create one; without it, joins and parent deletes are slow.

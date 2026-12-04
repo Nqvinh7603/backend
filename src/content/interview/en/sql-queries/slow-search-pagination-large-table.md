@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Three common sources of slowness: **`LIKE '%word%'`** cannot use a B-tree, a **large `OFFSET`** reads and discards hundreds of thousands of rows, and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then fix each source.
+Three common causes: **`LIKE '%word%'`** can't use a B-tree, a **large `OFFSET`** reads and discards many rows, and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then fix each one.
 
 ```mermaid
 flowchart TD
@@ -29,42 +29,32 @@ flowchart TD
   S --> C["COUNT(*) every page<br/>→ drop, estimate, cache"]
 ```
 
+
 **3 points to say:**
 
-1. **Measure with `EXPLAIN ANALYZE`** before fixing anything.
-2. **`LIKE '%x%'`** needs **trigram/full-text** (a search engine for complex search); deep pages use **keyset instead of OFFSET**.
-3. Totals: use a **`Slice`**, an estimate or a cache instead of `COUNT(*)` on every page.
+1. Measure before fixing.
+2. `%x%` needs trigrams; deep pages use keyset.
+3. Drop `COUNT(*)` on every page.
 
-## 1. What do you replace a slow search with?
+## 1. What replaces a slow search?
 
-| Approach | Fits when |
+Like a dictionary: looking up by first letter is fast, finding letters in the middle of words means flipping every page, unless you have a separate index of word fragments.
+
+| Approach | Fits |
 |---|---|
-| `LIKE 'abc%'` + B-tree | Prefix search (order codes, phone numbers) |
-| PostgreSQL `pg_trgm` + GIN | Substring search, a few million rows |
-| Full-text (`tsvector`, MySQL `FULLTEXT`) | Word search with ranking |
-| Elasticsearch/OpenSearch | Typos, accent folding, facets, large scale; data lags a few seconds (synced via CDC/outbox) |
+| `LIKE 'abc%'` + B-tree | prefix search (order codes, phone numbers) |
+| `pg_trgm` + GIN | substring search, a few million rows |
+| Full-text, Elasticsearch | word search, typos, accents, large scale |
 
-Vietnamese text: add an **accent-free** column (`unaccent`) so typing "dien thoai" still finds "điện thoại".
+Changing `'%phone%'` to `'phone%'` is fast but **changes the meaning**: names with `phone` in the middle are missed.
 
-## 2. Why is a large OFFSET slow, and how does keyset fix it?
+## 2. Large OFFSET and the count query?
 
-`OFFSET 200000 LIMIT 20` has to read and throw away **200,020 rows**. Keyset filters `WHERE (created_at, id) < (:last...)` from the last row of the previous page, so every page is equally fast; the trade-off is that you can't jump to an arbitrary page. Details in [why a large OFFSET is slow and what replaces it](/en/interview/sql-queries/offset-vs-keyset-pagination/).
-
-## 3. What about the total count?
-
-- Use a **`Slice`** (only knows whether there is a next page).
-- Show "more than 10,000 results" instead of an exact number.
-- Cache the count for a few minutes, or take an **estimate** from the planner's statistics.
-
-## 4. Other small things?
-
-- **Projection**: select only the columns you need.
-- **No N+1** when mapping to DTOs.
-- **Minimum length** for the search term, for example 3 characters.
+- `OFFSET 200000` reads and discards 200,000 rows; **keyset** filters by the previous page's last row. Details in [why large OFFSET is slow and what to use](/en/interview/sql-queries/offset-vs-keyset-pagination/).
+- Replace `COUNT(*)` with a **`Slice`** (only knows whether there's a next page), show "more than 10,000 results", or cache the count.
 
 ## Follow-up questions
 
-- **Do users really page to page 5,000?** Usually it's bots or crawlers; cap the maximum page.
-- **What does a trigram index cost?** Slower writes and more disk; weigh it against write load.
-- **How do you present the result convincingly?** Give before/after numbers (for example p95 from 2.4s to 40ms) and confirm with the plan.
-- **Trap:** "An index on `name` makes `LIKE '%x%'` fast." A B-tree can't help when the wildcard comes first.
+- **Do users really go to page 5,000?** Usually it's a bot; cap the maximum page.
+- **What do trigram indexes cost?** Slower writes and more storage.
+- **Trap:** "An index on `name` makes `LIKE '%x%'` fast." A B-tree can't help when `%` comes first.

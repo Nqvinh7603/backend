@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cách phổ biến: **đánh số trong từng nhóm** bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` rồi lọc `rn <= 3` ở truy vấn ngoài. Khi **mỗi khách rất nhiều đơn**, `LATERAL` với index `(customer_id, created_at DESC)` nhanh hơn nhiều.
+**Đánh số trong từng nhóm** bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)`, rồi lọc `rn <= 3` ở **truy vấn bọc ngoài**. Mỗi khách rất nhiều đơn thì dùng `LATERAL` với index.
 
 ```mermaid
 flowchart TD
@@ -30,13 +30,16 @@ flowchart TD
   L --> R["Đọc 3 entry<br/>mỗi khách rồi dừng"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **`ROW_NUMBER() OVER (PARTITION BY ...)`** rồi lọc `rn <= N` ở **truy vấn ngoài**.
-2. **`LATERAL` + index composite** khi ít nhóm, nhiều dòng mỗi nhóm: chỉ đọc N entry mỗi nhóm.
-3. Thêm **cột phân định** vào `ORDER BY`; chọn **`ROW_NUMBER` hay `RANK`** theo yêu cầu đồng hạng.
+1. `ROW_NUMBER`, lọc ở truy vấn ngoài.
+2. Nhiều dòng mỗi nhóm: `LATERAL` + index.
+3. Thêm `id` vào `ORDER BY`.
 
 ## 1. Viết bằng window function thế nào?
+
+Giống chọn 3 bạn điểm cao nhất mỗi lớp: xếp hạng trong từng lớp trước, rồi mới lấy hạng 1–3.
 
 ```sql
 SELECT *
@@ -46,7 +49,7 @@ FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id
 WHERE rn <= 3;
 ```
 
-Phải bọc subquery: window function tính **sau** `WHERE`, nên không lọc `rn` cùng cấp được.
+Phải bọc: window function tính **sau** `WHERE`, nên không lọc `rn` cùng cấp được.
 
 ## 2. Viết bằng `LATERAL` thế nào?
 
@@ -54,28 +57,14 @@ Phải bọc subquery: window function tính **sau** `WHERE`, nên không lọc 
 SELECT c.id, o.*
 FROM customer c
 CROSS JOIN LATERAL (
-  SELECT * FROM orders o
-  WHERE o.customer_id = c.id
-  ORDER BY created_at DESC LIMIT 3) o;   -- mỗi khách một lần seek index
+  SELECT * FROM orders o WHERE o.customer_id = c.id
+  ORDER BY created_at DESC LIMIT 3) o;   -- mỗi khách một lần tìm index
 ```
 
-PostgreSQL và MySQL 8.0.14+ đều có `LATERAL`.
-
-## 3. Chọn cách nào?
-
-| Tiêu chí | Window function | `LATERAL` + index |
-|---|---|---|
-| Đọc | Toàn bộ `orders` (hoặc phần đã lọc), sort rồi bỏ phần lớn | 3 dòng mỗi khách rồi dừng |
-| Hợp khi | Cần hầu hết khách, mỗi khách ít đơn | Trang hiện 50 khách, hoặc mỗi khách hàng nghìn đơn |
-| Cần index | Không bắt buộc | `(customer_id, created_at DESC)` |
-
-## 4. Chi tiết nào dễ sai?
-
-- **Thêm `id DESC`** làm cột phân định: hai đơn cùng `created_at` sẽ cho kết quả không ổn định.
-- **Chọn hàm xếp hạng**: `ROW_NUMBER` cho đúng 3 dòng; `RANK`/`DENSE_RANK` có thể cho nhiều hơn khi đồng hạng.
+Cần index `(customer_id, created_at DESC)`. Cách này chỉ đọc 3 dòng mỗi khách, còn window function đọc và sắp xếp cả bảng.
 
 ## Câu hỏi nối tiếp
 
 - **N = 1 thì sao?** PostgreSQL có `DISTINCT ON (customer_id)`.
-- **MySQL 5.7 không có window function?** Biến người dùng hoặc correlated subquery đếm số đơn mới hơn; tốt nhất là nâng cấp.
-- **Bẫy:** "`GROUP BY customer_id ORDER BY created_at DESC LIMIT 3`." `LIMIT` áp cho cả kết quả, không theo nhóm.
+- **`ROW_NUMBER` hay `RANK`?** `ROW_NUMBER` cho đúng 3 dòng; `RANK` có thể cho nhiều hơn khi đồng hạng.
+- **Bẫy:** "`GROUP BY customer_id ... LIMIT 3`." `LIMIT` áp cho cả kết quả, không theo nhóm.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Indexes follow **queries**, not tables: take the **real queries that run most and are slowest**, design a **composite index** ordered **`=` columns → range/sort column → read-only columns**, then confirm with `EXPLAIN ANALYZE`.
+Indexes follow **queries**, not tables: take the **real queries that run most**, build a **multi-column index** ordered **equality columns → range or sort columns → columns only read**, then verify with `EXPLAIN ANALYZE`.
 
 ```mermaid
 flowchart TD
@@ -30,63 +30,43 @@ flowchart TD
   E --> G["Merge duplicates,<br/>drop unused"]
 ```
 
+
+
 **3 points to say:**
 
-1. Index **for real queries**, measured with `pg_stat_statements`/slow log, verified with **`EXPLAIN ANALYZE`**, never guessed.
-2. Column order: **equality → range/sort → extra read columns** (for covering).
-3. Every index **costs writes and RAM**: merge indexes sharing a prefix, drop unused ones; remember to **index foreign keys on the child table**.
+1. Index real queries, with measurements.
+2. Order: equality, range/sort, read-only columns.
+3. Index foreign keys on child tables.
 
-## 1. Where does the list of queries come from?
+## 1. Where do you get the query list?
 
-- **PostgreSQL**: `pg_stat_statements`, sorted by `total_exec_time` (total time, not just the slowest single run).
-- **MySQL**: the slow query log, or `performance_schema.events_statements_summary_by_digest`.
-- Prioritise **frequency × cost per run**, plus queries on the path of important APIs.
+Like adding a traffic lane: add it where traffic is heaviest all day, not by gut feeling.
 
-## 2. How do you order the columns of a composite index?
+- PostgreSQL: `pg_stat_statements`, sorted by **total time**.
+- MySQL: the slow query log.
+
+## 2. How do you order the columns?
 
 ```sql
--- Query: a customer's orders by status, newest first
 SELECT id, total FROM orders
 WHERE customer_id = ? AND status = 'PAID'
 ORDER BY created_at DESC LIMIT 20;
-
-CREATE INDEX idx_orders_cust_status_created
-  ON orders (customer_id, status, created_at DESC) INCLUDE (total);  -- INCLUDE: PostgreSQL 11+
--- Plan: Index Only Scan, stops after 20 rows, no Sort
+CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (total);
+-- reads in the right order, stops after 20 rows, no sort
 ```
 
-**Equality** columns first, then the `ORDER BY` or **range** column, so the plan skips the Sort and `LIMIT` stops early. For why this order works, see [composite indexes and the leftmost prefix](/en/interview/sql-queries/composite-index-leftmost-prefix/).
+For why this order works, see [composite index and leftmost prefix](/en/interview/sql-queries/composite-index-leftmost-prefix/).
 
-## 3. Which columns should not (or need not) be indexed?
+## 3. Which columns don't need their own index?
 
-| Case | Why |
+| Case | Do |
 |---|---|
-| A low-cardinality column (`is_deleted`, `gender`) on its own | The planner still picks a Seq Scan; use a **partial index** `WHERE is_deleted = false` |
-| A small table of a few thousand rows | Scanning it is cheaper |
-| A column wrapped in a function in `WHERE` | The index usually can't be used; rewrite the condition or use an **expression index** |
-| Index `(a)` when `(a, b)` exists | Duplicate prefix, extra write cost |
-
-## 4. How many indexes are enough?
-
-- There is no fixed number; write-heavy tables (logs, events) should keep **few indexes**, read-heavy ones can take more.
-- **Foreign keys** should be indexed on the child table: without it, `DELETE` on the parent and joins scan the whole child table (PostgreSQL does not create it for you).
-- Periodically look for unused indexes: `pg_stat_user_indexes.idx_scan = 0` (watch a full business cycle, replicas included).
+| Low-variety column (`is_deleted`) | partial index `WHERE is_deleted = false` |
+| Column wrapped in a function in `WHERE` | rewrite the condition or use an expression index |
+| `(a, b)` already exists | drop `(a)` |
 
 ## Follow-up questions
 
-- **Adding an index to a large live table?** `CREATE INDEX CONCURRENTLY` (PostgreSQL) or online DDL (MySQL); see the separate question.
-- **A query with `OR` across two columns?** Two separate indexes so the planner can use BitmapOr, or rewrite as `UNION ALL`.
-- **Trap:** "Every column in `WHERE` gets its own index." Several single-column indexes rarely match one composite index shaped for the query.
-
-::::deep[The write cost of indexes and how to measure before adding one]
-Every `INSERT` must add an entry to **every** index on the table; so does an `UPDATE` that changes an indexed column. In PostgreSQL, an `UPDATE` only gets the **HOT** optimisation (no index touch) when no indexed column changes and the page has room; indexing a frequently updated column loses HOT, and both table and indexes bloat faster.
-
-A safe way to try:
-
-1. Build a copy with realistic data volume (or staging with anonymised production data).
-2. Run `EXPLAIN (ANALYZE, BUFFERS)` before and after creating the index and compare buffers read.
-3. Measure write throughput with simulated load (pgbench with a custom script).
-4. On PostgreSQL you can try a "hypothetical index" with the **HypoPG** extension before creating a real one.
-
-MySQL InnoDB: every secondary index stores the **primary key** in its leaves, so a long primary key (a UUID string) makes every index bigger; use a short key or a binary, time-ordered UUID (UUIDv7).
-::::
+- **How many indexes are enough?** No fixed number; keep few on write-heavy tables and drop ones with `idx_scan = 0`.
+- **A query with `OR` across two columns?** Two separate indexes, or rewrite as `UNION ALL`.
+- **Trap:** "Every column in `WHERE` gets its own index." Many single-column indexes rarely match one multi-column index built for the query.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The simplest approach is an **adjacency list**: each row has a `parent_id` pointing to its parent, and a **recursive CTE** (`WITH RECURSIVE`) walks down the whole subtree. For a tree that is **read often and rarely changed**, consider a materialized path, closure table or nested set.
+The simplest way: each row has a **`parent_id`** pointing to its parent, and **`WITH RECURSIVE`** walks down the whole subtree. For trees **read often and rarely changed**, consider storing paths or a closure table.
 
 ```mermaid
 flowchart TD
@@ -29,18 +29,21 @@ flowchart TD
   R -->|"no new rows"| D["Return whole subtree"]
 ```
 
+
 **3 points to say:**
 
-1. **`parent_id` + `WITH RECURSIVE`** is the default: the anchor runs once, the recursive part loops over **new rows** until none are left.
-2. **Index `parent_id`**, guard against cycles, cap the depth.
-3. Read-heavy, rarely changed: **materialized path (`ltree`)** or **closure table**; a small tree can be cached in the app.
+1. `parent_id` + `WITH RECURSIVE` is the default.
+2. Index `parent_id`, guard against cycles.
+3. Cache small trees in the application.
 
-## 1. How do you write the recursive CTE?
+## 1. How do you write a recursive CTE?
+
+Like tracing a family: start from the grandfather, find his children, then their children, until nobody new turns up.
 
 ```sql
 WITH RECURSIVE sub AS (
   SELECT id, parent_id, name, 1 AS depth, ARRAY[id] AS path
-  FROM category WHERE id = 10                          -- anchor (starting point)
+  FROM category WHERE id = 10                          -- anchor: starting point
   UNION ALL
   SELECT c.id, c.parent_id, c.name, s.depth + 1, s.path || c.id
   FROM category c JOIN sub s ON c.parent_id = s.id     -- recursive step
@@ -52,25 +55,20 @@ SELECT * FROM sub ORDER BY path;
 ## 2. How does it run?
 
 - The **anchor** runs once.
-- The **recursive part** repeats on the rows **produced in the previous round**, until no new rows appear.
-- It needs an **index on `parent_id`**, otherwise every round is a table scan.
-- PostgreSQL 14+ has `CYCLE ... SET is_cycle` and `SEARCH DEPTH FIRST BY`.
+- The **recursive part** loops, each round joining only **the rows produced in the previous round**; when no new rows appear, it stops.
+- Cyclic data would loop forever, so guard against cycles and cap the depth.
+- It needs an **index on `parent_id`**, or every round scans the table.
 
-## 3. What other tree models are there?
+## 3. Other tree models?
 
-| Model | Read subtree | Move a branch | Note |
-|---|---|---|---|
-| Adjacency list | Recursive CTE | Update 1 row | Default choice |
-| Materialized path | `path LIKE '1/5/%'` or `ltree` | Update the whole branch | Very fast reads |
-| Closure table | Join one table | Delete/insert many rows | Flexible ancestor/descendant queries |
-| Nested set | Range `lft..rgt` | Renumber half the tree | Hardly worth it any more |
-
-## 4. And for small trees?
-
-A category tree of a few thousand nodes: **load it all into application memory** and cache it. Simpler than any model above.
+| Model | Reading a subtree | Moving a branch |
+|---|---|---|
+| `parent_id` | recursive CTE | update 1 row |
+| Stored path (`ltree`, `'1/5/%'`) | very fast | update the whole branch |
+| Closure table | one join | delete/insert many rows |
 
 ## Follow-up questions
 
-- **How do you get a breadcrumb (ancestors)?** Recurse the other way: `c.id = s.parent_id`.
-- **What else are recursive CTEs for?** Generating date series, walking relationship graphs.
-- **Trap:** Recursing from Java with one query per level produces N+1 queries, when one recursive CTE is enough.
+- **Getting a breadcrumb (ancestors)?** Recurse the other way: `c.id = s.parent_id`.
+- **A category tree of a few thousand nodes?** Load it all into application memory and cache it.
+- **Trap:** Querying one level at a time from Java: that's N+1 queries when one recursive CTE would do.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sort hoặc hash toàn bộ kết quả; **`UNION ALL`** giữ mọi dòng, chỉ nối lại, nên **nhanh hơn**.
+Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sắp xếp hoặc băm toàn bộ kết quả; **`UNION ALL`** chỉ nối lại nên **nhanh hơn**.
 
 ```mermaid
 flowchart TD
@@ -30,54 +30,38 @@ flowchart TD
   U -->|"UNION"| D["Sort/hash loại trùng<br/>chậm hơn"]
 ```
 
+
 **3 ý phải nói:**
 
-1. `UNION`/`UNION ALL` **nối dòng**; `JOIN` nối **cột**.
-2. Cần **cùng số cột**, ghép **theo vị trí**, tên cột lấy theo câu đầu.
-3. **`UNION`** loại trùng theo cả dòng, tốn sort/hash; mặc định **`UNION ALL`**, chỉ `UNION` khi cần danh sách không trùng.
+1. UNION nối dòng, JOIN nối cột.
+2. Cùng số cột, ghép theo vị trí.
+3. Mặc định dùng `UNION ALL`.
 
-## 1. Điều kiện để ghép được là gì?
+## 1. Điều kiện để ghép được?
 
-- **Cùng số cột** ở mọi nhánh.
-- **Kiểu tương thích theo vị trí**: cột 1 ghép với cột 1, không ghép theo tên.
-- **Tên cột** của kết quả lấy từ câu `SELECT` đầu tiên.
+Giống chồng hai xấp phiếu lên nhau: các cột phải cùng thứ tự, nếu không tên nằm vào ô email.
+
+- **Cùng số cột** ở mọi nhánh, ghép **theo vị trí**, không theo tên.
+- Tên cột kết quả lấy từ câu `SELECT` đầu tiên.
 
 ```sql
 SELECT id, email, full_name FROM customers_2023
 UNION ALL
-SELECT id, full_name, email FROM customers_2024;   -- vẫn chạy, nhưng email và tên bị tráo cột
+SELECT id, full_name, email FROM customers_2024;   -- vẫn chạy, nhưng email và tên bị tráo
 ```
 
-## 2. Kết quả khác nhau thế nào?
-
-`binh@x.com` có ở cả hai bảng:
-
-| Câu | Số dòng `binh@x.com` |
-|---|---|
-| `SELECT email FROM a UNION SELECT email FROM b` | 1 |
-| `SELECT email FROM a UNION ALL SELECT email FROM b` | 2 |
-
-`UNION` so **cả dòng**, không theo một cột; và nó loại trùng **cả trong cùng một bảng**, không chỉ giữa hai bảng.
-
-## 3. Ví dụ thực tế chọn cái nào?
+## 2. Chọn cái nào?
 
 | Bài toán | Dùng | Vì sao |
 |---|---|---|
-| Báo cáo doanh thu từ `online_orders` và `store_orders` | `UNION ALL` | Hai nguồn khác nhau; `UNION` có thể **xoá mất** hai đơn trùng mọi cột |
-| Danh sách user từng mua, đánh giá hoặc thêm wishlist | `UNION` | Cần mỗi `user_id` một lần |
-| Gộp log từ nhiều bảng | `UNION ALL` | Mỗi dòng log là một sự kiện |
+| Doanh thu từ `online_orders` và `store_orders` | `UNION ALL` | `UNION` có thể xoá mất hai đơn trùng mọi cột |
+| Danh sách user từng mua hoặc đánh giá | `UNION` | cần mỗi `user_id` một lần |
+| Gộp log nhiều bảng | `UNION ALL` | mỗi dòng là một sự kiện |
 
-```sql
-SELECT id, total, created_at, 'ONLINE' AS source FROM online_orders
-UNION ALL
-SELECT id, total, created_at, 'STORE'  AS source FROM store_orders;
-```
-
-Cột hằng `source` vừa cho biết nguồn, vừa giữ hai đơn cùng `id` ở hai bảng không bị coi là trùng.
+`UNION` so **cả dòng**, và loại trùng cả trong cùng một bảng.
 
 ## Câu hỏi nối tiếp
 
-- **`ORDER BY` và `LIMIT` áp cho phần nào?** Cho **toàn bộ** kết quả; muốn áp riêng một nhánh thì bọc nhánh đó trong ngoặc.
-- **Loại trùng theo một cột thôi?** `UNION` không làm được; dùng `GROUP BY`, `DISTINCT ON` (PostgreSQL) hoặc `ROW_NUMBER()`.
-- **Còn phép tập hợp nào khác?** `INTERSECT` (có ở cả hai) và `EXCEPT` (có ở bên này, không có ở bên kia); MySQL hỗ trợ từ 8.0.31.
-- **Bẫy:** "`UNION` an toàn hơn vì không lặp dữ liệu." Nó có thể âm thầm xoá những dòng hợp lệ trùng nhau, và chậm hơn.
+- **`ORDER BY` và `LIMIT` áp cho phần nào?** Cho toàn bộ kết quả; muốn áp riêng một nhánh thì bọc nhánh đó trong ngoặc.
+- **Còn phép tập hợp nào?** `INTERSECT` (có ở cả hai) và `EXCEPT` (có bên này, không có bên kia).
+- **Bẫy:** "`UNION` an toàn hơn vì không lặp dữ liệu." Nó có thể âm thầm xoá dòng hợp lệ, và chậm hơn.

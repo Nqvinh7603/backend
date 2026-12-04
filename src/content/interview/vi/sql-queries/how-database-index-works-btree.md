@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Index** là cấu trúc phụ **sắp sẵn** giá trị của một hoặc vài cột, kèm con trỏ tới dòng, để tìm bằng **vài lần đọc page** thay vì quét cả bảng. Database dùng **B+tree** vì cây **thấp và rộng**: bảng một tỉ dòng chỉ cần **3–4 tầng**.
+**Index** là bản **sắp sẵn** của vài cột kèm con trỏ dòng, tìm bằng **vài lần đọc** thay vì quét bảng. **B+tree** thấp và rộng: một tỉ dòng chỉ **3–4 tầng**.
 
 ```mermaid
 flowchart TD
@@ -30,48 +30,44 @@ flowchart TD
   L1 -->|"con trỏ"| D["Dòng trong bảng"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. Index = **dữ liệu sắp sẵn + con trỏ dòng**: tìm bằng vài lần đọc page thay vì quét bảng.
-2. **B+tree** fan-out ~500, chỉ **3–4 tầng** cho 1 tỉ dòng; **lá nối nhau** nên quét khoảng và sắp xếp rẻ.
-3. Index **làm chậm ghi**; đừng thêm cho cột ít chọn lọc hay bảng nhỏ.
+1. Dữ liệu sắp sẵn + con trỏ dòng.
+2. Lá nối nhau: tìm khoảng rẻ.
+3. Index làm ghi chậm hơn.
 
-## 1. Vì sao không dùng cây nhị phân?
+## 1. Vì sao B+tree mà không phải cây nhị phân?
+
+Giống mục lục sách: tra chương, rồi mục, rồi trang, chỉ vài bước dù sách dày.
 
 | Cây | Nhánh mỗi node | Độ cao cho 1 tỉ dòng |
 |---|---|---|
 | Nhị phân | 2 | ~30 tầng |
 | B+tree | ~500 | 3–4 tầng |
 
-Mỗi tầng có thể là **một lần đọc đĩa ngẫu nhiên**. Với B+tree, tầng gốc và nhánh thường đã nằm sẵn trong RAM.
+Mỗi tầng có thể là một lần đọc đĩa, nên càng thấp càng nhanh.
 
-## 2. B+tree khác B-tree ở đâu?
-
-- **Dữ liệu chỉ ở lá**: node trong chỉ chứa khoá dẫn đường, nên mỗi page chứa nhiều khoá hơn, cây thấp hơn.
-- **Lá nối thành danh sách**: `BETWEEN`, `>`, `ORDER BY ... LIMIT` chỉ cần tìm điểm đầu rồi đi tuần tự.
-- **Luôn cân bằng**: mọi lá cùng độ sâu.
-
-## 3. B+tree phục vụ được điều kiện nào?
+## 2. B+tree phục vụ điều kiện nào?
 
 | Được | Không tốt |
 |---|---|
 | `=`, `<`, `>`, `BETWEEN`, `IN` | `LIKE '%abc'` |
-| `LIKE 'abc%'` | Hàm bọc cột, ví dụ `lower(email)` |
-| `ORDER BY`, `MIN/MAX` | Phủ định `<>` |
+| `LIKE 'abc%'` | hàm bọc cột, như `lower(email)` |
+| `ORDER BY`, `MIN/MAX` | `<>` |
 
-## 4. Khi nào **không** nên thêm index?
+Lá nối thành danh sách, nên tìm khoảng chỉ cần tìm điểm đầu rồi đi tuần tự.
 
-- **Bảng ghi nhiều**: mỗi `INSERT/UPDATE/DELETE` cập nhật mọi index; 10 index thì ghi chậm hẳn.
-- **Cột ít chọn lọc**: `gender`, `is_active` 95% true; planner sẽ quét bảng.
-- **Bảng nhỏ** vài nghìn dòng: quét tuần tự đủ nhanh.
-- **Index trùng**: `(a)` thừa khi đã có `(a, b)`.
+## 3. Khi nào không nên thêm index?
 
-Index còn tốn dung lượng và chiếm chỗ trong buffer pool.
+- Bảng **ghi nhiều**: mỗi lần ghi phải cập nhật mọi index.
+- Cột **ít giá trị** như `is_active` (95% true).
+- Bảng **nhỏ** vài nghìn dòng.
+- Index **trùng**: có `(a, b)` thì `(a)` thừa.
 
 ## Câu hỏi nối tiếp
 
 - **Page lớn bao nhiêu?** 8 KB ở PostgreSQL, 16 KB ở InnoDB.
-- **Index có làm chậm ghi không?** Có, mỗi index thêm một lần ghi và WAL.
 - **Tìm index không ai dùng?** `pg_stat_user_indexes` với `idx_scan = 0`.
-- **Vậy nên index cột nào?** Cột hay nằm trong `WHERE`, `JOIN ... ON`, `ORDER BY`, có độ chọn lọc cao (email, mã đơn); điều kiện hay đi cùng nhau như `user_id` + `status` thì làm composite index.
-- **Bẫy:** "B+tree mất cân bằng nên phải rebuild định kỳ." B+tree luôn cân bằng; rebuild chỉ để xử lý bloat.
+- **Bẫy:** "B+tree mất cân bằng nên phải rebuild định kỳ." B+tree luôn cân bằng; rebuild chỉ để xử lý phình.

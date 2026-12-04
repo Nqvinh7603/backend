@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`EXPLAIN` cho xem kế hoạch planner **dự định** chạy, với chi phí và số dòng **ước lượng**, không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng **thực tế** của từng node.
+`EXPLAIN` cho xem **kế hoạch** database định chạy, với số liệu **ước lượng**, không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng **thực tế**.
 
 ```mermaid
 flowchart TD
@@ -30,45 +30,40 @@ flowchart TD
   A --> C["So rows ước lượng<br/>với thực tế"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **`EXPLAIN`** = ước lượng; **`EXPLAIN ANALYZE`** = chạy thật, nên `UPDATE/DELETE` phải **bọc transaction rồi `ROLLBACK`**.
-2. Nhân **`actual time` với `loops`**; `rows` ước lượng lệch xa thực tế thường do **thống kê sai**.
-3. Thêm **`BUFFERS`** để biết dữ liệu đến từ cache (hit) hay đọc đĩa.
+1. `EXPLAIN ANALYZE` chạy thật: bọc transaction rồi `ROLLBACK`.
+2. Nhân `actual time` với `loops`.
+3. Ước lượng lệch xa thực tế: thống kê sai.
 
-## 1. Plan từ đâu ra?
+## 1. Plan là gì?
 
-Câu SQL đi qua: parser → rewriter → **planner** (dùng thống kê chọn cách scan, thuật toán và thứ tự join theo chi phí) → executor. Plan là một cây; đọc **từ node lá trong cùng lên**.
+Giống bản đồ chỉ đường: `EXPLAIN` là lộ trình dự kiến, `EXPLAIN ANALYZE` là chạy thật và bấm giờ từng đoạn. Plan là một cây; đọc **từ node trong cùng ra ngoài**.
 
 ## 2. Đọc một node thế nào?
 
 ```text
-Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 loops=1)
-  -> Index Scan using customer_pkey on customer c  (cost=0.43..8.45 rows=1 width=24)
-                                                   (actual time=0.5..0.6 rows=1 loops=37)
+Index Scan using customer_pkey on customer  (cost=0.43..8.45 rows=1)
+                                            (actual time=0.5..0.6 rows=1 loops=37)
 ```
 
-- **`cost=0.43..8.45`**: đơn vị tương đối, không phải ms; số đầu là tới dòng đầu, số sau là tổng.
-- **`rows`, `width`**: số dòng và byte mỗi dòng ước lượng.
-- **`actual time=0.5..0.6`**: ms tới dòng đầu và dòng cuối, **cho mỗi lần lặp**.
-- **`loops=37`**: chạy 37 lần, nên tổng ≈ 0,6 × 37 ≈ 22 ms.
+- **`cost`**: đơn vị tương đối để so plan, không phải mili giây.
+- **`rows`**: số dòng ước lượng so với thực tế.
+- **`loops=37`**: chạy 37 lần, tổng ≈ 0,6 × 37 ≈ 22 ms.
 
-## 3. Thêm `BUFFERS` để làm gì?
+## 3. Đo `UPDATE`/`DELETE` an toàn thế nào?
 
-`EXPLAIN (ANALYZE, BUFFERS)` cho thấy page đọc từ cache (`shared hit`) hay từ đĩa (`read`), thường quan trọng hơn thời gian. Từ **PostgreSQL 18**, `EXPLAIN ANALYZE` tự in phần này.
+```sql
+BEGIN;
+EXPLAIN ANALYZE DELETE FROM orders WHERE created_at < '2020-01-01';
+ROLLBACK;   -- không có dòng này là xoá thật
+```
 
-## 4. MySQL thì đọc gì?
-
-| Cột | Ý nghĩa |
-|---|---|
-| `type` | Tốt → xấu: `system/const` → `eq_ref` → `ref` → `range` → `index` → `ALL` |
-| `key`, `rows` | Index dùng và số dòng ước lượng |
-| `Extra` | `Using index`, `Using filesort`, `Using temporary` |
-
-MySQL 8.0.18+ có `EXPLAIN ANALYZE` và `EXPLAIN FORMAT=TREE`.
+Thêm `BUFFERS` để biết dữ liệu đọc từ cache hay từ đĩa (PostgreSQL 18 in sẵn).
 
 ## Câu hỏi nối tiếp
 
 - **Lỗi đọc plan phổ biến nhất?** Quên nhân với `loops`.
-- **Plan dài thì đọc sao?** Dùng explain.depesz.com hoặc pev2.
-- **Bẫy:** "`cost` là mili giây." Đó là đơn vị trừu tượng, chỉ để so các plan với nhau.
+- **MySQL đọc gì?** Cột `type` (tốt nhất `const`, tệ nhất `ALL`), `key`, `rows`, `Extra`.
+- **Bẫy:** "`cost` là mili giây." Đó là đơn vị trừu tượng, chỉ để so các plan.

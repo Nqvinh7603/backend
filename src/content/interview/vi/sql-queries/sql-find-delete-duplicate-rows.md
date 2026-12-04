@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tìm** bằng `GROUP BY` các cột định nghĩa "trùng" với `HAVING COUNT(*) > 1`. **Xoá** bằng `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, bỏ các dòng `rn > 1`. Sau đó **thêm `UNIQUE`** để database chặn trùng vĩnh viễn.
+**Tìm** bằng `GROUP BY ... HAVING COUNT(*) > 1`. **Xoá** bằng `ROW_NUMBER()` đánh số trong từng nhóm, bỏ các dòng `rn > 1`. Rồi **thêm `UNIQUE`** để database chặn trùng về sau.
 
 ```mermaid
 flowchart TD
@@ -30,48 +30,45 @@ flowchart TD
   U --> A["App ghi bằng<br/>ON CONFLICT"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **Tìm** bằng `GROUP BY ... HAVING COUNT(*) > 1`; **xoá** bằng `ROW_NUMBER()` rồi bỏ `rn > 1`.
-2. Trên production: **gộp bảng con trước** khi xoá, rồi **thêm `UNIQUE`** bằng `CONCURRENTLY`.
-3. Ứng dụng dùng **`ON CONFLICT`**, không check-then-insert.
+1. Tìm bằng `HAVING`, xoá bằng `ROW_NUMBER`.
+2. Gộp bảng con trước khi xoá.
+3. Thêm `UNIQUE`, ghi bằng `ON CONFLICT`.
 
 ## 1. Viết ba bước thế nào?
+
+Giống dọn danh bạ điện thoại: tìm các tên bị lưu nhiều lần, giữ bản cũ nhất, rồi bật chế độ cảnh báo khi lưu trùng.
 
 ```sql
 -- 1. Tìm
 SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
-
 -- 2. Xoá, giữ id nhỏ nhất (PostgreSQL)
 DELETE FROM users u
 USING (SELECT id, ROW_NUMBER() OVER (PARTITION BY lower(email) ORDER BY id) AS rn
        FROM users) d
 WHERE u.id = d.id AND d.rn > 1;
-
 -- 3. Chặn về sau
 CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (lower(email));
 ```
 
-MySQL không cho `DELETE` đọc chính bảng đó trong subquery trực tiếp; dùng `DELETE u FROM users u JOIN (...) d ON ...`.
-
 ## 2. Làm trên production cần cẩn thận gì?
 
-- **Định nghĩa "trùng" với nghiệp vụ**: hoa thường, khoảng trắng; giữ dòng cũ nhất hay dòng đầy đủ nhất.
-- **Gộp bảng con trước**: đơn hàng của user trùng phải chuyển FK về dòng được giữ, rồi mới xoá.
-- **Xoá theo lô** vài nghìn dòng mỗi transaction; lưu lại danh sách id bị xoá.
-- **Tạo unique sau khi dọn sạch**, dùng `CONCURRENTLY`. Trùng mới lọt vào giữa hai bước thì dọn lại hoặc chặn tạm ở ứng dụng.
+- **Thống nhất nghĩa "trùng"**: có phân biệt hoa thường, khoảng trắng không.
+- **Gộp bảng con trước**: đơn của user bị xoá phải chuyển về dòng được giữ.
+- **Xoá theo lô** vài nghìn dòng mỗi lần, lưu lại danh sách id đã xoá.
 
-## 3. Ứng dụng nên ghi thế nào để không trùng nữa?
+## 3. Ứng dụng ghi thế nào để không trùng nữa?
 
-Dùng **upsert** thay vì kiểm tra rồi chèn (check-then-insert):
+Dùng **upsert** thay vì kiểm tra rồi mới chèn:
 
 ```sql
-INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- PostgreSQL
--- MySQL: INSERT ... ON DUPLICATE KEY UPDATE ...
+INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- MySQL: ON DUPLICATE KEY UPDATE
 ```
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao bị trùng từ đầu?** Race condition khi check-then-insert, hoặc retry không idempotent.
-- **Self-join `a.id > b.id` có xoá được không?** Được, nhưng chậm với nhóm lớn.
+- **Vì sao bị trùng từ đầu?** Hai request cùng kiểm tra "chưa có" rồi cùng chèn, hoặc retry không an toàn.
+- **Thêm `UNIQUE` khi còn trùng thì sao?** Lệnh lỗi, không tự dọn; phải dọn trước.
 - **Bẫy:** "Dọn xong là xong." Không có `UNIQUE` thì trùng sẽ quay lại.

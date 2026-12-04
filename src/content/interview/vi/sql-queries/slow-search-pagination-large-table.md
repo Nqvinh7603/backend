@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** không dùng được B-tree, **`OFFSET` lớn** đọc rồi bỏ hàng trăm nghìn dòng, **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi sửa từng nguồn.
+Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** không dùng được B-tree, **`OFFSET` lớn** đọc rồi bỏ rất nhiều dòng, **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi sửa từng nguồn.
 
 ```mermaid
 flowchart TD
@@ -29,42 +29,32 @@ flowchart TD
   S --> C["COUNT(*) mỗi trang<br/>→ bỏ, ước lượng, cache"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **Đo bằng `EXPLAIN ANALYZE`** trước khi sửa.
-2. **`LIKE '%x%'`** cần **trigram/full-text** (tìm phức tạp thì search engine); trang sâu dùng **keyset thay OFFSET**.
-3. Tổng số: dùng **`Slice`**, ước lượng hoặc cache thay vì `COUNT(*)` mỗi trang.
+1. Đo trước khi sửa.
+2. `%x%` cần trigram; trang sâu dùng keyset.
+3. Bỏ `COUNT(*)` mỗi trang.
 
 ## 1. Tìm kiếm chậm thì đổi sang gì?
 
+Giống tìm chữ trong từ điển: tra theo chữ đầu thì nhanh, tìm chữ nằm giữa từ thì phải lật cả cuốn, trừ khi có một bảng tra riêng cho từng mảnh chữ.
+
 | Cách | Hợp khi |
 |---|---|
-| `LIKE 'abc%'` + B-tree | Tìm theo tiền tố (mã đơn, số điện thoại) |
-| PostgreSQL `pg_trgm` + GIN | Chứa chuỗi con, vài triệu dòng |
-| Full-text (`tsvector`, MySQL `FULLTEXT`) | Tìm theo từ, có xếp hạng |
-| Elasticsearch/OpenSearch | Gõ sai, bỏ dấu, facet, quy mô lớn; dữ liệu trễ vài giây (đồng bộ qua CDC/outbox) |
+| `LIKE 'abc%'` + B-tree | tìm theo đầu chuỗi (mã đơn, số điện thoại) |
+| `pg_trgm` + GIN | chứa chuỗi con, vài triệu dòng |
+| Full-text, Elasticsearch | tìm theo từ, gõ sai, bỏ dấu, quy mô lớn |
 
-Tiếng Việt: thêm cột **không dấu** (`unaccent`) để gõ "dien thoai" vẫn ra "điện thoại".
+Đổi `'%phone%'` thành `'phone%'` thì nhanh nhưng **đổi nghĩa**: bỏ sót tên có `phone` ở giữa.
 
-## 2. Vì sao OFFSET lớn chậm, keyset sửa thế nào?
+## 2. OFFSET lớn và câu đếm?
 
-`OFFSET 200000 LIMIT 20` phải đọc rồi bỏ **200.020 dòng**. Keyset lọc `WHERE (created_at, id) < (:last...)` theo dòng cuối trang trước nên trang nào cũng nhanh như nhau, đổi lại không nhảy được tới trang bất kỳ. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](/interview/sql-queries/offset-vs-keyset-pagination/).
-
-## 3. Còn câu đếm tổng?
-
-- Dùng **`Slice`** (chỉ biết còn trang sau hay không).
-- Hiện "hơn 10.000 kết quả" thay vì số chính xác.
-- Cache số đếm vài phút, hoặc lấy **ước lượng** từ thống kê của planner.
-
-## 4. Những chỗ nhỏ khác?
-
-- **Projection**: chỉ select cột cần.
-- **Không N+1** khi map sang DTO.
-- **Độ dài tối thiểu** của chuỗi tìm kiếm, ví dụ 3 ký tự.
+- `OFFSET 200000` đọc rồi bỏ 200.000 dòng; **keyset** lọc theo dòng cuối trang trước. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](/interview/sql-queries/offset-vs-keyset-pagination/).
+- Thay `COUNT(*)` bằng **`Slice`** (chỉ biết còn trang sau), hiện "hơn 10.000 kết quả", hoặc cache số đếm.
 
 ## Câu hỏi nối tiếp
 
-- **Người dùng có thật sự lật tới trang 5.000?** Thường là bot hoặc crawler; giới hạn số trang tối đa.
-- **Index trigram có giá gì?** Ghi chậm hơn và tốn dung lượng; cân nhắc với tải ghi.
-- **Trình bày kết quả thế nào cho thuyết phục?** Nêu số trước/sau (ví dụ p95 từ 2,4s xuống 40ms) và xác nhận bằng plan.
-- **Bẫy:** "Thêm index cho cột `name` là `LIKE '%x%'` nhanh." B-tree không giúp được khi wildcard đứng đầu.
+- **Người dùng có thật sự lật tới trang 5.000?** Thường là bot; giới hạn số trang tối đa.
+- **Index trigram tốn gì?** Ghi chậm hơn và tốn dung lượng.
+- **Bẫy:** "Thêm index cho `name` là `LIKE '%x%'` nhanh." B-tree không giúp được khi `%` đứng đầu.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a "window" of related rows but **keeps every row**, so you can show order details next to the customer's total, rankings and running totals.
+`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a set of related rows but **keeps every row**, so you can show details next to totals, ranks and running sums.
 
 ```mermaid
 flowchart TD
@@ -28,51 +28,41 @@ flowchart TD
   R -->|"OVER PARTITION BY customer"| W["Every row kept<br/>+ total, rank, running sum"]
 ```
 
+
 **3 points to say:**
 
-1. **`GROUP BY` collapses rows**; a **window function keeps them**.
-2. Window = **`PARTITION BY` + `ORDER BY` + frame**; `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
-3. Running totals look odd because the default frame is `RANGE`: spell out **`ROWS`** and add a **tiebreaker column**.
+1. `GROUP BY` collapses rows, windows keep them.
+2. `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
+3. Running totals: write `ROWS` explicitly.
 
-## 1. One query using several window functions?
+## 1. A query with window functions?
+
+Like a class score sheet: each student still has one row, plus columns for "class average" and "rank in class".
 
 ```sql
 SELECT id, customer_id, amount,
        SUM(amount)  OVER (PARTITION BY customer_id)                      AS customer_total,
        ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY amount DESC) AS rn,
-       SUM(amount)  OVER (ORDER BY created_at, id
-                          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
-       LAG(amount)  OVER (PARTITION BY customer_id ORDER BY created_at)    AS prev_amount
+       LAG(amount)  OVER (PARTITION BY customer_id ORDER BY created_at)  AS prev_amount
 FROM orders;
 ```
 
-A window has:
-
-- **`PARTITION BY`**: splits into groups.
-- **`ORDER BY`**: order within the group.
-- **Frame**: which rows are included.
+`PARTITION BY` splits groups, `ORDER BY` orders rows within a group, `LAG` reads the previous row.
 
 ## 2. How do the three ranking functions differ?
 
-| Function | `[100, 100, 90]` |
+| Function | Scores `[90, 90, 80]` |
 |---|---|
 | `ROW_NUMBER` | 1, 2, 3 |
 | `RANK` | 1, 1, 3 |
 | `DENSE_RANK` | 1, 1, 2 |
 
-## 3. Why does a running total come out strange?
+## 3. Why does a running total look odd?
 
-With `ORDER BY` but **no explicit frame**, the default is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. `RANGE` treats rows with **the same `ORDER BY` value** as peers and adds them all.
-
-Two transactions on the same day **both get the whole day's total** instead of increasing. Fix: write **`ROWS BETWEEN ...`** explicitly and add a tiebreaker (`ORDER BY day, id`).
-
-## 4. Which other functions are common?
-
-- **`LAG` / `LEAD`**: compare with the previous/next row.
-- **`FIRST_VALUE`**, **`NTILE`**, **`PERCENT_RANK`**.
+With `ORDER BY` but no frame, the default is `RANGE`: rows with **the same sort value** are added in one go. Two transactions on the same day both get the whole day's total. Fix: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` and `ORDER BY day, id`.
 
 ## Follow-up questions
 
-- **Filter on a window function's result?** Wrap it in a subquery/CTE, since windows run after `WHERE`/`GROUP BY`.
+- **Filtering on a window result?** Wrap it in a subquery, since windows run after `WHERE`.
 - **Growth versus last month?** `LAG` over monthly totals.
 - **Trap:** "Window functions can always replace `GROUP BY`." If you need one row per group, `GROUP BY` is cheaper.

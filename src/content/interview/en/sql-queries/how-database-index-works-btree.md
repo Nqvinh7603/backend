@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-An **index** is an extra structure that keeps one or more columns' values **pre-sorted**, with pointers to the rows, so a lookup takes **a few page reads** instead of a full table scan. Databases use a **B+tree** because it is **short and wide**: a billion-row table needs only **3–4 levels**.
+An **index** is a **pre-sorted** copy of some columns plus row pointers, found in **a few reads** instead of a full scan. A **B+tree** is short and wide: a billion rows need **3–4 levels**.
 
 ```mermaid
 flowchart TD
@@ -30,48 +30,44 @@ flowchart TD
   L1 -->|"pointer"| D["Row in the table"]
 ```
 
+
+
 **3 points to say:**
 
-1. Index = **pre-sorted data + row pointers**: a few page reads instead of a table scan.
-2. **B+tree** fan-out ~500, only **3–4 levels** for a billion rows; **linked leaves** make range scans and sorting cheap.
-3. Indexes **slow down writes**; skip them for low-selectivity columns or small tables.
+1. Sorted values + row pointers.
+2. Linked leaves: cheap ranges.
+3. Indexes slow down writes.
 
-## 1. Why not a binary tree?
+## 1. Why a B+tree and not a binary tree?
+
+Like a book's table of contents: chapter, then section, then page, only a few steps however thick the book.
 
 | Tree | Branches per node | Height for 1 billion rows |
 |---|---|---|
 | Binary | 2 | ~30 levels |
 | B+tree | ~500 | 3–4 levels |
 
-Each level can be **a random disk read**. In a B+tree the root and branch levels are usually already in RAM.
+Each level can be one disk read, so shorter means faster.
 
-## 2. How is a B+tree different from a B-tree?
-
-- **Data only in leaves**: inner nodes hold only routing keys, so each page fits more keys and the tree is shorter.
-- **Leaves form a linked list**: `BETWEEN`, `>`, `ORDER BY ... LIMIT` find the start, then walk sequentially.
-- **Always balanced**: every leaf is at the same depth.
-
-## 3. Which conditions can a B+tree serve?
+## 2. Which conditions can a B+tree serve?
 
 | Good | Poor |
 |---|---|
 | `=`, `<`, `>`, `BETWEEN`, `IN` | `LIKE '%abc'` |
-| `LIKE 'abc%'` | A function on the column, e.g. `lower(email)` |
-| `ORDER BY`, `MIN/MAX` | Negation `<>` |
+| `LIKE 'abc%'` | a function around the column, like `lower(email)` |
+| `ORDER BY`, `MIN/MAX` | `<>` |
 
-## 4. When should you **not** add an index?
+Leaves are linked in a list, so a range just finds the start and walks forward.
 
-- **Write-heavy tables**: every `INSERT/UPDATE/DELETE` updates every index; 10 indexes make writes noticeably slower.
-- **Low-selectivity columns**: `gender`, `is_active` 95% true; the planner will scan anyway.
-- **Small tables** of a few thousand rows: a sequential scan is fast enough.
-- **Duplicate indexes**: `(a)` is redundant when `(a, b)` exists.
+## 3. When should you not add an index?
 
-Indexes also cost disk space and room in the buffer pool.
+- **Write-heavy** tables: every write updates every index.
+- **Low-variety** columns like `is_active` (95% true).
+- **Small** tables of a few thousand rows.
+- **Duplicate** indexes: with `(a, b)`, `(a)` is redundant.
 
 ## Follow-up questions
 
 - **How big is a page?** 8 KB in PostgreSQL, 16 KB in InnoDB.
-- **Do indexes slow writes?** Yes, each one adds a write and WAL.
-- **How do you find unused indexes?** `pg_stat_user_indexes` with `idx_scan = 0`.
-- **So which columns should you index?** Columns that appear often in `WHERE`, `JOIN ... ON`, `ORDER BY` and are highly selective (email, order code); conditions that travel together, like `user_id` + `status`, get a composite index.
-- **Trap:** "B+trees get unbalanced, so rebuild them regularly." B+trees are always balanced; rebuilding only fixes bloat.
+- **Finding unused indexes?** `pg_stat_user_indexes` with `idx_scan = 0`.
+- **Trap:** "B+trees get unbalanced, so rebuild them regularly." A B+tree is always balanced; rebuilds only fix bloat.

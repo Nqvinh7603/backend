@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**; `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. JOIN ghép **theo chiều ngang** (thêm cột); nối thêm dòng là việc của `UNION`.
+`INNER JOIN` chỉ giữ cặp dòng **khớp ở cả hai bảng**; `LEFT JOIN` giữ **mọi dòng bảng trái**, phần phải không khớp thành NULL. JOIN thêm **cột**; nối thêm **dòng** là việc của `UNION`.
 
 ```mermaid
 flowchart TD
@@ -30,25 +30,27 @@ flowchart TD
   Q -->|"quan hệ cùng bảng"| S["Self join"]
 ```
 
+
 **3 ý phải nói:**
 
-1. **`INNER`** chỉ giữ dòng khớp cả hai bảng; **`LEFT`** giữ mọi dòng trái, phần phải không khớp thành NULL.
-2. Anti-join: **`LEFT JOIN ... WHERE right.id IS NULL`** hoặc **`NOT EXISTS`**.
-3. **Self join** cho quan hệ trong cùng bảng (nhân viên và quản lý); JOIN thêm **cột**, `UNION` thêm **dòng**.
+1. INNER chỉ giữ dòng khớp.
+2. LEFT giữ mọi dòng trái.
+3. Self join cho quan hệ trong một bảng.
 
 ## 1. Các loại JOIN cho ra gì?
 
+Giống ghép danh sách học sinh với danh sách điểm: INNER chỉ giữ bạn có điểm; LEFT giữ cả lớp, bạn chưa có điểm để trống.
+
 | Loại | Kết quả |
 |---|---|
-| `INNER` | Chỉ dòng khớp hai bên |
-| `LEFT` | Toàn bộ trái + phải khớp hoặc NULL |
-| `RIGHT` | Ngược lại của LEFT (hiếm dùng, viết lại thành LEFT) |
-| `FULL OUTER` | Toàn bộ hai bên (MySQL không có, phải `UNION` hai LEFT) |
-| `CROSS` | Tích Descartes m × n |
+| `INNER` | chỉ dòng khớp hai bên |
+| `LEFT` | toàn bộ trái + phải khớp hoặc NULL |
+| `FULL OUTER` | toàn bộ hai bên |
+| `CROSS` | mọi cặp, m × n dòng |
 
 ## 2. Khi nào cần `LEFT JOIN`?
 
-Khi phải **giữ cả bản ghi "không có gì"**: mọi khách kèm số đơn, kể cả người chưa mua. Hoặc tìm **thứ chưa từng xảy ra** (anti-join):
+Khi phải **giữ cả dòng "không có gì"**, hoặc tìm **thứ chưa từng xảy ra**:
 
 ```sql
 SELECT p.id, p.name
@@ -64,29 +66,10 @@ Khi quan hệ nằm **trong cùng một bảng**, ví dụ nhân viên và quả
 ```sql
 SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
--- Giám đốc không có quản lý: manager = NULL
 ```
 
 ## Câu hỏi nối tiếp
 
-- **Lọc bảng phải trong `WHERE` sau `LEFT JOIN` thì sao?** Nó thành INNER JOIN; đưa điều kiện vào `ON`.
-- **Join 1–N ảnh hưởng gì tới tổng?** Nhân dòng, làm `SUM`/`COUNT` của bảng cha sai.
-
-::::deep[Một bộ dữ liệu nhỏ, chạy qua từng loại JOIN]
-`customer`: (1, An), (2, Bình), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).
-
-| Câu | Số dòng | Dòng trả về |
-|---|---|---|
-| `customer c JOIN orders o ON o.customer_id = c.id` | 2 | An–10, An–11 |
-| `customer c LEFT JOIN orders o ON ...` | 4 | An–10, An–11, Bình–NULL, Chi–NULL |
-| `customer c RIGHT JOIN orders o ON ...` | 3 | An–10, An–11, NULL–12 |
-| `customer c FULL JOIN orders o ON ...` | 5 | An–10, An–11, Bình–NULL, Chi–NULL, NULL–12 |
-| `customer c CROSS JOIN orders o` | 9 | 3 × 3 cặp |
-
-Nhận xét đáng nói khi phỏng vấn:
-
-- An xuất hiện **hai lần** vì có hai đơn: join 1–N nhân dòng bảng cha.
-- Đơn 12 trỏ tới khách 4 **không tồn tại**: chỉ RIGHT/FULL mới thấy; đây là dấu hiệu thiếu foreign key.
-- MySQL không có `FULL JOIN`: viết `LEFT JOIN ... UNION ALL` phần `RIGHT JOIN ... WHERE c.id IS NULL`.
-- `JOIN ... USING (col)` và `NATURAL JOIN` tự ghép theo tên cột; `NATURAL JOIN` nguy hiểm vì thêm một cột trùng tên (như `created_at`) là âm thầm đổi điều kiện join.
-::::
+- **Lọc bảng phải trong `WHERE` sau `LEFT JOIN`?** Nó thành INNER JOIN; đưa điều kiện vào `ON`.
+- **Join 1–N ảnh hưởng gì?** Dòng cha bị lặp, `SUM` và `COUNT` của bảng cha có thể sai.
+- **Bẫy:** "Dùng `UNION` để giữ dòng không khớp." `UNION` nối thêm dòng, không ghép cột.

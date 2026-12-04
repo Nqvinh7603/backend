@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mọi quyết định của planner (index hay quét bảng, nested loop hay hash join, thứ tự join) đều dựa trên **số dòng ước lượng**. Ước lượng sai thì plan sai: **sửa thống kê**, đừng ép planner bằng `enable_seqscan = off`.
+Planner chọn index hay quét bảng, kiểu join dựa trên **số dòng ước lượng**. Ước lượng sai thì plan sai: **sửa thống kê**, đừng ép planner bằng `enable_seqscan = off`.
 
 ```mermaid
 flowchart TD
@@ -30,41 +30,34 @@ flowchart TD
   B -->|"sửa"| F["ANALYZE,<br/>CREATE STATISTICS"]
 ```
 
+
+
 **3 ý phải nói:**
 
-1. Plan tốt hay xấu tuỳ **số dòng ước lượng**; lệch do **thống kê cũ, cột tương quan, phân bố lệch, biểu thức**.
-2. Tìm **node thấp nhất lệch hơn 10 lần** giữa `rows` ước lượng và thực tế trong `EXPLAIN ANALYZE`.
-3. **Sửa thống kê** (`ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`), không tắt seqscan toàn cục; chỉnh `random_page_cost` theo phần cứng.
+1. Plan tốt hay xấu tuỳ ước lượng.
+2. Tìm node thấp nhất lệch hơn 10 lần.
+3. Sửa thống kê, không tắt seqscan.
 
 ## 1. Planner ước lượng từ đâu?
 
-Từ `pg_statistic`, do `ANALYZE` hoặc autovacuum thu thập:
+Giống đoán số khách cho tiệc dựa trên sổ ghi chép năm ngoái: sổ cũ hoặc sai thì đặt món sai.
 
-- **Tỉ lệ NULL** và **số giá trị khác nhau**.
-- **Most common values**: các giá trị hay gặp nhất và tần suất.
-- **Histogram**: phân bố các giá trị còn lại.
+Thống kê do `ANALYZE` (hoặc autovacuum) thu thập: tỉ lệ NULL, số giá trị khác nhau, các giá trị hay gặp nhất, phân bố giá trị.
 
 ## 2. Vì sao ước lượng lệch?
 
 | Nguyên nhân | Cách sửa |
 |---|---|
-| Thống kê cũ sau bulk load hoặc xoá lớn | Chạy `ANALYZE` |
-| Cột tương quan: `city = 'Hà Nội' AND district = 'Ba Đình'` bị nhân như độc lập | `CREATE STATISTICS s (dependencies, ndistinct) ON city, district FROM address` |
-| Phân bố lệch, mẫu mặc định (`default_statistics_target = 100`) không đủ | `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000` |
-| Hàm, `LIKE` phức tạp, tham số chưa biết | Planner dùng hằng số mặc định; viết lại hoặc tách bước |
+| Thống kê cũ sau khi nạp hoặc xoá nhiều | chạy `ANALYZE` |
+| Hai cột liên quan nhau (thành phố, quận) | `CREATE STATISTICS ... ON city, district` |
+| Phân bố lệch, mẫu không đủ | `ALTER COLUMN ... SET STATISTICS 1000` |
 
-## 3. Tìm chỗ lệch trong plan thế nào?
+## 3. Tìm chỗ lệch thế nào?
 
-Trong `EXPLAIN ANALYZE`, tìm **node thấp nhất** có `rows` ước lượng lệch **hơn 10 lần** so với thực tế. Lỗi ở đó lan lên mọi node phía trên.
-
-## 4. `enable_seqscan = off` và `random_page_cost` thì sao?
-
-- **`enable_seqscan = off` toàn cục** là búa tạ: sửa một câu, hỏng những câu cần quét bảng. Chỉ dùng trong session để chẩn đoán ("nếu dùng index thì có nhanh hơn không?").
-- **Hạ `random_page_cost`** từ 4 xuống 1.1–1.5 là **hợp lý** trên SSD/NVMe hoặc khi dữ liệu nằm gọn trong RAM: đó là mô tả đúng phần cứng, không phải mẹo.
+Trong `EXPLAIN ANALYZE`, tìm **node thấp nhất** có `rows` ước lượng lệch **hơn 10 lần** so với thực tế; lỗi ở đó lan lên mọi node phía trên.
 
 ## Câu hỏi nối tiếp
 
-- **MySQL có gì tương đương?** `ANALYZE TABLE`, histogram (`ANALYZE TABLE ... UPDATE HISTOGRAM ON col`), `innodb_stats_persistent_sample_pages`.
-- **Plan đổi đột ngột lúc nửa đêm?** Autoanalyze chạy sau batch job, hoặc dữ liệu vượt một ngưỡng.
-- **Có ép plan bằng hint được không?** `pg_hint_plan` có, nhưng là giải pháp cuối cùng.
+- **`enable_seqscan = off` dùng khi nào?** Chỉ trong một session để chẩn đoán; bật toàn cục làm hỏng các truy vấn khác.
+- **Hạ `random_page_cost` có phải mẹo?** Không; trên SSD đặt 1.1–1.5 là mô tả đúng phần cứng.
 - **Bẫy:** "Planner chọn sai nên phải ép." Thường planner đúng với thông tin nó có; thông tin mới sai.

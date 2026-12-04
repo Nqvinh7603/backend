@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-`INNER JOIN` keeps only row pairs that **match in both tables**; `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. JOIN combines **horizontally** (adds columns); appending rows is `UNION`'s job.
+`INNER JOIN` keeps only pairs **matching in both tables**; `LEFT JOIN` keeps **every left row**, with NULL where the right side has no match. JOIN adds **columns**; appending **rows** is `UNION`'s job.
 
 ```mermaid
 flowchart TD
@@ -30,25 +30,27 @@ flowchart TD
   Q -->|"relation in one table"| S["Self join"]
 ```
 
+
 **3 points to say:**
 
-1. **`INNER`** keeps only rows matching in both tables; **`LEFT`** keeps every left row, unmatched right side becomes NULL.
-2. Anti-join: **`LEFT JOIN ... WHERE right.id IS NULL`** or **`NOT EXISTS`**.
-3. **Self join** for relations within one table (employee and manager); JOIN adds **columns**, `UNION` adds **rows**.
+1. INNER keeps only matches.
+2. LEFT keeps every left row.
+3. Self join for relations within one table.
 
 ## 1. What does each JOIN return?
 
+Like matching a class list with a score list: INNER keeps only students with scores; LEFT keeps the whole class, leaving blanks for those without.
+
 | Type | Result |
 |---|---|
-| `INNER` | Only rows matching on both sides |
-| `LEFT` | All left rows + matching right rows or NULL |
-| `RIGHT` | The mirror of LEFT (rarely used; rewrite as LEFT) |
-| `FULL OUTER` | All rows from both sides (MySQL lacks it; `UNION` two LEFT joins) |
-| `CROSS` | Cartesian product m × n |
+| `INNER` | only rows matching on both sides |
+| `LEFT` | all left rows + matching right or NULL |
+| `FULL OUTER` | everything from both sides |
+| `CROSS` | every pair, m × n rows |
 
-## 2. When do you need a `LEFT JOIN`?
+## 2. When do you need `LEFT JOIN`?
 
-When you must **keep records that have nothing**: every customer with their order count, including those who never bought. Or find **things that never happened** (an anti-join):
+When you must **keep rows with "nothing"**, or find **things that never happened**:
 
 ```sql
 SELECT p.id, p.name
@@ -59,34 +61,15 @@ WHERE oi.product_id IS NULL;   -- products never sold
 
 ## 3. What is a self join for?
 
-When the relationship lives **inside one table**, e.g. employees and managers:
+When the relation lives **inside one table**, such as employees and managers:
 
 ```sql
 SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
--- The CEO has no manager: manager = NULL
 ```
 
 ## Follow-up questions
 
-- **What if you filter the right table in `WHERE` after a `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
-- **How do 1–N joins affect totals?** They multiply rows, making parent `SUM`/`COUNT` wrong.
-
-::::deep[One small dataset, run through every JOIN type]
-`customer`: (1, An), (2, Binh), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).
-
-| Query | Rows | Rows returned |
-|---|---|---|
-| `customer c JOIN orders o ON o.customer_id = c.id` | 2 | An–10, An–11 |
-| `customer c LEFT JOIN orders o ON ...` | 4 | An–10, An–11, Binh–NULL, Chi–NULL |
-| `customer c RIGHT JOIN orders o ON ...` | 3 | An–10, An–11, NULL–12 |
-| `customer c FULL JOIN orders o ON ...` | 5 | An–10, An–11, Binh–NULL, Chi–NULL, NULL–12 |
-| `customer c CROSS JOIN orders o` | 9 | 3 × 3 pairs |
-
-Points worth making in an interview:
-
-- An appears **twice** because of two orders: a 1–N join multiplies the parent's rows.
-- Order 12 points to customer 4, who **doesn't exist**: only RIGHT/FULL show it; it is a sign of a missing foreign key.
-- MySQL has no `FULL JOIN`: write `LEFT JOIN ... UNION ALL` the `RIGHT JOIN ... WHERE c.id IS NULL` part.
-- `JOIN ... USING (col)` and `NATURAL JOIN` match on column names; `NATURAL JOIN` is dangerous because adding a same-named column (like `created_at`) silently changes the join condition.
-::::
+- **Filtering the right table in `WHERE` after `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
+- **What does a 1–N join do?** Parent rows repeat, so the parent's `SUM` and `COUNT` can be wrong.
+- **Trap:** "Use `UNION` to keep unmatched rows." `UNION` appends rows; it doesn't combine columns.

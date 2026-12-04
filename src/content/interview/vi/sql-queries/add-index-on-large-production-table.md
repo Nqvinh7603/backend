@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Quyết định bằng **bằng chứng** (truy vấn tốn tổng thời gian nhất, plan trước/sau trên dữ liệu cỡ thật), rồi tạo index **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL.
+Chọn index bằng **số liệu** (truy vấn tốn tổng thời gian nhất), rồi tạo index **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL.
 
 ```mermaid
 flowchart TD
@@ -30,52 +30,42 @@ flowchart TD
   C -->|"hỏng, INVALID"| E["DROP INDEX<br/>CONCURRENTLY"]
 ```
 
+
 **3 ý phải nói:**
 
-1. Chọn index theo **tổng thời gian truy vấn**, kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật, tính cả **giá khi ghi**.
-2. PostgreSQL: **`CONCURRENTLY` + `lock_timeout`**; hỏng thì `DROP INDEX CONCURRENTLY`; index unique thì **dọn trùng trước**.
-3. MySQL: **online DDL vẫn cần MDL**, gh-ost tránh lag replica; chạy ngoài giờ cao điểm, có sẵn **kế hoạch rollback**.
+1. Chọn theo tổng thời gian, kiểm bằng `EXPLAIN ANALYZE`.
+2. PostgreSQL: `CONCURRENTLY` kèm `lock_timeout`.
+3. Theo dõi khi chạy, có sẵn kế hoạch rollback.
 
-## 1. Lấy gì để quyết định có thêm index?
+## 1. Lấy gì để quyết định?
 
-1. Lấy truy vấn từ `pg_stat_statements` hoặc slow query log, xếp theo **tổng thời gian** (số lần gọi × thời gian trung bình), không chỉ theo câu chậm nhất.
-2. Thử index trên staging có dữ liệu cỡ thật, hoặc dùng `hypopg` (index giả định), rồi so `EXPLAIN ANALYZE`.
-3. Xem index mới có trùng hoặc gộp được với index sẵn có không, và bảng ghi nhiều cỡ nào.
+Giống sửa đường: sửa đoạn nhiều xe kẹt nhất trong ngày, không phải đoạn có một vụ kẹt lâu nhất.
+
+- Lấy truy vấn từ `pg_stat_statements`, xếp theo **số lần gọi × thời gian**.
+- Thử index trên staging có dữ liệu cỡ thật, so `EXPLAIN ANALYZE` trước và sau.
+- Nhớ: thêm index là ghi chậm hơn một chút.
 
 ## 2. Tạo trên PostgreSQL thế nào?
 
 ```sql
 SET lock_timeout = '5s';
-CREATE UNIQUE INDEX CONCURRENTLY uq_payment_ref ON payment (provider_ref);
--- Hỏng giữa chừng: index ở trạng thái INVALID, phải dọn
--- DROP INDEX CONCURRENTLY uq_payment_ref;
+CREATE INDEX CONCURRENTLY idx_payment_ref ON payment (provider_ref);
+-- hỏng giữa chừng: index INVALID → DROP INDEX CONCURRENTLY rồi làm lại
 ```
 
-- **Quét bảng hai lần** và chờ mọi transaction cũ xong: một transaction treo cả ngày sẽ chặn nó.
-- **Không chạy trong transaction block**: tách khỏi migration Flyway thường hoặc đánh dấu non-transactional.
-- **Unique**: dọn dữ liệu trùng trước; trùng mới lọt vào lúc build thì index thành INVALID.
+- Không chạy trong transaction (tách khỏi migration Flyway thường).
+- Một transaction treo lâu sẽ chặn nó.
+- Index unique: dọn dữ liệu trùng trước.
 
 ## 3. Còn MySQL?
 
-| Cách | Ghi đồng thời | Lưu ý |
+| Cách | Ghi trong lúc tạo | Lưu ý |
 |---|---|---|
-| `ALGORITHM=INPLACE, LOCK=NONE` | Có | Vẫn cần metadata lock (MDL) ngắn ở đầu và cuối |
-| gh-ost / pt-osc | Có | Chép bảng song song, đổi tên ở cuối; tránh lag replica |
-
-Một truy vấn dài đang giữ MDL sẽ làm mọi truy vấn sau **xếp hàng** sau lệnh DDL.
-
-## 4. Theo dõi gì khi chạy?
-
-- I/O, CPU, **replication lag**, tiến độ qua `pg_stat_progress_create_index`.
-- Sau khi xong: plan có dùng index không, latency ghi có tăng không.
-- Có người trực và kế hoạch rollback.
+| `ALGORITHM=INPLACE, LOCK=NONE` | Có | Vẫn cần khoá metadata ngắn |
+| gh-ost / pt-osc | Có | Chép sang bảng mới, tránh replica bị trễ |
 
 ## Câu hỏi nối tiếp
 
-- **Xoá index thừa an toàn thế nào?** `DROP INDEX CONCURRENTLY`; MySQL 8 có invisible index để thử ẩn trước khi xoá.
-- **Vì sao nhắc `lock_timeout`?** DDL chờ khoá sẽ chặn mọi truy vấn xếp sau nó; timeout ngắn giúp bỏ cuộc sớm rồi thử lại.
-- **Bẫy:** "`CONCURRENTLY` là không có rủi ro." Nó chậm hơn, tốn I/O, có thể để lại index INVALID và vẫn bị transaction dài chặn.
-
-::::deep[MDL, replica và migration tool]
-Trên replica MySQL, DDL được áp tuần tự nên một lệnh build index lâu gây lag tương ứng; gh-ost đọc binlog để chép thay đổi sang bảng bóng, nên replica chỉ thấy các lệnh DML nhỏ. Với Flyway, migration chứa `CREATE INDEX CONCURRENTLY` cần chạy ngoài transaction (cấu hình non-transactional cho file đó). Trong PostgreSQL, tiến độ từng pha (quét bảng, sort, chờ transaction cũ) xem được trong `pg_stat_progress_create_index`.
-::::
+- **Vì sao cần `lock_timeout`?** Lệnh DDL chờ khoá sẽ chặn mọi truy vấn xếp sau; timeout ngắn giúp bỏ cuộc sớm rồi thử lại.
+- **Xoá index thừa an toàn thế nào?** `DROP INDEX CONCURRENTLY`; MySQL 8 có invisible index để thử ẩn trước.
+- **Bẫy:** "`CONCURRENTLY` là không rủi ro." Nó chậm hơn, tốn I/O, có thể để lại index INVALID.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CTE** (`WITH ...`) là subquery **được đặt tên**: logic giống hệt, đọc dễ hơn, dùng lại được và có thể **đệ quy**. Khác ở cách chạy: CTE bị **materialize** thì planner không đẩy được điều kiện lọc vào trong, không dùng được index bảng gốc, có thể chậm hàng trăm lần.
+**CTE** (`WITH ...`) là subquery **có tên**: dễ đọc, dùng lại, có thể **đệ quy**. Bẫy: CTE bị **materialize** (tính trước thành bảng tạm) thì mất index, có thể rất chậm.
 
 ```mermaid
 flowchart TD
@@ -30,60 +30,42 @@ flowchart TD
   M --> S["Lọc trên kết quả tạm<br/>có thể rất chậm"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. CTE là **subquery có tên**, logic như nhau; hơn ở chỗ dễ đọc, dùng lại và **đệ quy**.
-2. **Materialize chặn đẩy điều kiện** và index; PostgreSQL 12+ **inline CTE dùng một lần**, ép bằng `[NOT] MATERIALIZED`.
-3. Thấy **`CTE Scan` lọc mạnh** trong plan là dấu hiệu; báo cáo nhiều bước dùng **bảng tạm + `ANALYZE`**.
+1. Logic như subquery.
+2. Materialize chặn lọc và index.
+3. PostgreSQL 12+ gộp CTE dùng một lần.
 
 ## 1. Materialize gây chậm thế nào?
+
+Giống in cả danh bạ ra giấy rồi mới tìm một người, thay vì tra thẳng mục lục.
 
 ```sql
 WITH recent AS (SELECT * FROM orders WHERE created_at >= now() - interval '30 days')
 SELECT * FROM recent WHERE customer_id = 42;
--- Materialize: tính đủ 30 ngày đơn hàng rồi mới lọc customer_id = 42
--- Inline: dùng index (customer_id, ...) đi thẳng tới 1 khách
+-- materialize: tính đủ 30 ngày rồi mới lọc khách 42
+-- gộp (inline): dùng index customer_id đi thẳng tới khách 42
 ```
 
 ## 2. Mỗi database xử lý CTE ra sao?
 
 | Database | Hành vi |
 |---|---|
-| PostgreSQL ≤ 11 | CTE luôn là "rào tối ưu" (optimization fence), luôn materialize |
-| PostgreSQL 12+ | Inline nếu không đệ quy, không side effect, chỉ tham chiếu **một lần**; từ hai lần trở lên thì materialize |
-| MySQL 8 | Optimizer tự chọn merge hoặc materialize (có thể tự tạo index trên bảng tạm) |
+| PostgreSQL ≤ 11 | luôn materialize |
+| PostgreSQL 12+ | gộp nếu không đệ quy và chỉ dùng **một lần**; dùng hai lần thì materialize |
+| MySQL 8 | optimizer tự chọn |
 
 PostgreSQL cho ép bằng `AS MATERIALIZED` / `AS NOT MATERIALIZED`.
 
-## 3. Vì sao "refactor xong chậm 500 lần"?
+## 3. Refactor xong chậm hẳn thì tìm gì?
 
-Thường do một CTE **đổi từ inline sang materialize** (vì thêm tham chiếu thứ hai), hoặc ước lượng số dòng bị sai. Mở `EXPLAIN ANALYZE`, tìm node **`CTE Scan`** trả nhiều dòng rồi bị lọc mạnh.
-
-## 4. Báo cáo nhiều bước nên dùng gì?
-
-Khi câu có 6–7 CTE và planner đoán sai ở bước giữa, tách ra **bảng tạm**:
-
-```sql
-CREATE TEMP TABLE step1 AS SELECT ...;
-CREATE INDEX ON step1 (customer_id);
-ANALYZE step1;   -- planner có thống kê thật cho bước sau
-```
-
-- **Lợi**: thống kê đúng từng bước, dễ đo và debug.
-- **Giá**: nhiều round-trip, phải cùng session (cẩn thận PgBouncer transaction mode).
-
-## 5. Ngoài hiệu năng, CTE hơn subquery ở đâu?
-
-| Tiêu chí | Subquery | CTE |
-|---|---|---|
-| Dễ đọc | Lồng nhiều tầng thì phải đọc từ trong ra | Đọc từ trên xuống theo từng bước có tên |
-| Dùng lại | Phải chép lại | Tham chiếu nhiều lần trong một câu |
-| Đệ quy | Không | `WITH RECURSIVE` cho cây, đồ thị |
-| Phạm vi | Ngay chỗ viết | Chỉ trong câu lệnh đó, không phải view hay bảng tạm |
+Thường một CTE đổi từ gộp sang materialize (vì thêm lần dùng thứ hai). Mở `EXPLAIN ANALYZE`, tìm node `CTE Scan` trả nhiều dòng rồi bị lọc mạnh.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào muốn materialize?** Khi một biểu thức tốn kém được dùng nhiều lần và chỉ nên tính một lần.
-- **Writable CTE có bị bỏ qua không?** Không, CTE có `INSERT/UPDATE/DELETE ... RETURNING` luôn được thực thi.
-- **CTE đệ quy dùng làm gì?** Duyệt cây, đồ thị.
+- **Khi nào muốn materialize?** Khi một phép tính tốn kém được dùng nhiều lần, chỉ nên tính một lần.
+- **Báo cáo nhiều bước nên dùng gì?** Bảng tạm, tạo index, chạy `ANALYZE` cho từng bước.
 - **Bẫy:** "CTE luôn được cache nên nhanh hơn subquery." Materialize có thể chính là nguyên nhân chậm.
