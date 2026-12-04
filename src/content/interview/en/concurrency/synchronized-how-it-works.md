@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Every Java object has a **monitor**; `synchronized` **acquires the monitor** on entering the block and **releases it on exit**, even on an exception. It gives **mutual exclusion** and **visibility**.
+Every Java object has a **monitor** (lock). `synchronized` **takes the lock** on entry and **releases it** on exit, even on an exception. It gives **one thread at a time** and **visibility of changes**.
 
 ```mermaid
 flowchart TD
@@ -33,53 +33,37 @@ flowchart TD
 
 **3 points to say:**
 
-1. `synchronized` = **mutual exclusion** (one thread at a time) + **visibility** (changes made before releasing the lock are seen by the next thread that takes it).
-2. **An instance method locks `this`**, **a static method locks the `Class`**, **a block locks the object you pass**; prefer locking a `private final Object`.
-3. Call **`wait`** only while holding the monitor and always inside a **`while`** loop that rechecks the condition.
+1. Instance methods lock `this`, static ones lock the `Class`.
+2. Lock on a `private final Object`.
+3. Always `wait` inside a `while` loop.
 
-## 1. What does each form lock?
+## 1. What does each form lock on?
 
-```java
-class Counter {
-    private final Object lock = new Object();
-    private int n;
-    synchronized void a() { n++; }                 // locks this
-    static synchronized void b() { }               // locks Counter.class
-    void c() { synchronized (lock) { n++; } }      // locks lock
-}
-```
+Like changing rooms: whoever holds a room's key is the only one in that room, while other rooms stay in use.
 
-Static and instance methods use **two different locks**, so they don't exclude each other.
+| Form | Locks on |
+|---|---|
+| `synchronized void a()` | `this` |
+| `static synchronized void b()` | the `Class` object |
+| `synchronized (lock) { }` | `lock` |
+
+So `a()` and `b()` don't block each other: they use two different locks.
 
 ## 2. Which object should you lock on?
 
-- **A `private final Object`**: outside code can't accidentally lock the same object.
-- **Don't lock** on `String` literals, `Integer`s (shared via pools/caches) or non-`final` fields (which can be replaced).
-- **Reentrant**: a thread holding the monitor can enter another `synchronized` method of the same object.
+A `private final Object lock = new Object()` field. Locking on `this` lets outside code lock the same object and cause surprise contention.
 
-## 3. How do you use `wait`/`notify`?
-
-They live on `Object` because **they're tied to the object's monitor**.
-- Call them **while holding the monitor**, or you get `IllegalMonitorStateException`.
-- Always check the condition in a **`while` loop**: spurious wakeups happen, and another thread may have taken the condition.
+## 3. How are `wait`/`notify` used?
 
 ```java
 synchronized (lock) {
-    while (queue.isEmpty()) lock.wait();
+    while (queue.isEmpty()) lock.wait();   // releases the lock while waiting, rechecks on wake
     return queue.poll();
 }
 ```
 
-New code usually uses a `BlockingQueue` or `Condition` instead.
-
-## 4. Is `synchronized` slow?
-
-- **Uncontended**: very cheap.
-- **Heavily contended**: threads get parked and context-switched; that's the real cost.
-- **Virtual threads**: on Java 21 they get pinned to the carrier while blocked in `synchronized`; JDK 24 ([JEP 491](https://openjdk.org/jeps/491)) removed this limitation.
-
 ## Follow-up questions
 
-- **Is the lock released on an exception?** Yes, the monitor is always released when leaving the block.
-- **Do static and instance methods block each other?** No, they use different locks.
-- **Trap:** "`synchronized` only solves two threads writing at once." It also guarantees visibility; unlocked reads may see stale values.
+- **Is `synchronized` slow?** Uncontended it's very cheap; only heavy contention is a concern.
+- **Can a thread re-enter a lock it holds?** Yes, `synchronized` is reentrant.
+- **Trap:** "A static and an instance `synchronized` method block each other." They lock two different objects.

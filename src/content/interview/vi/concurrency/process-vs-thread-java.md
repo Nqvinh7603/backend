@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Process** là chương trình đang chạy với **bộ nhớ riêng** do OS cô lập; **thread** là luồng thực thi **bên trong process**, **chung heap** nhưng **riêng stack**. **Concurrency** là nhiều việc cùng tiến triển, **parallelism** là nhiều việc chạy **thật sự cùng lúc** trên nhiều core.
+**Process** là chương trình đang chạy với **bộ nhớ riêng**; **thread** là luồng chạy **bên trong process**, **chung heap** nhưng **riêng stack**.
 
 ```mermaid
 flowchart TD
@@ -34,42 +34,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Process**: bộ nhớ riêng, cô lập, giao tiếp qua IPC; **thread**: **chung heap, riêng stack**, giao tiếp rẻ nhưng phải đồng bộ.
-2. **Platform thread** ánh xạ **1:1** với OS thread (~1 MB stack); context switch giữa thread rẻ hơn giữa process nhưng **không miễn phí**.
-3. **Concurrency** là cấu trúc (xen kẽ được trên một core); **parallelism** là thực thi cùng lúc, cần nhiều core.
+1. Process cô lập, giao tiếp qua IPC.
+2. Thread rẻ hơn nhưng phải đồng bộ.
+3. Concurrency khác parallelism.
 
 ## 1. Process và thread khác nhau ở đâu?
 
-| Tiêu chí | Process | Thread |
+Giống công ty và nhân viên: mỗi công ty (process) có văn phòng riêng; nhân viên (thread) cùng công ty dùng chung kho tài liệu (heap) nhưng mỗi người có bàn riêng (stack).
+
+| | Process | Thread |
 |---|---|---|
-| Bộ nhớ | riêng (virtual address space) | chung heap, riêng stack |
-| Tạo/huỷ | đắt (fork, page table) | rẻ hơn, nhưng vẫn là OS thread |
-| Lỗi | crash không ảnh hưởng process khác | một thread làm hỏng heap là hỏng cả JVM |
-| Giao tiếp | IPC, socket, pipe | biến dùng chung |
+| Bộ nhớ | riêng, OS cô lập | chung heap, riêng stack |
+| Giao tiếp | IPC, socket | đọc ghi biến chung |
+| Chi phí tạo | cao | thấp hơn |
 
-## 2. Thread Java nằm ở đâu trong bức tranh này?
+## 2. Thread Java nằm ở đâu?
 
-- **Một JVM là một process**.
-- **Mỗi platform thread** (`java.lang.Thread`) ánh xạ **1:1** với một OS thread, stack mặc định ~1 MB (`-Xss`).
-- **Virtual thread** ánh xạ **M:N**, chạy trên vài carrier thread.
-- Đọc file, mở socket, `Thread.sleep` cuối cùng đều đi qua **system call** vào kernel.
+Một JVM là một process. Mỗi platform thread ứng với một OS thread (~1 MB stack); virtual thread thì do JVM quản lý, chạy trên vài thread thật.
 
-## 3. Context switch tốn gì?
+## 3. Concurrency khác parallelism thế nào?
 
-Kernel đổi thread đang chạy thì **lưu/khôi phục thanh ghi** và **làm nguội cache CPU**.
-- Giữa hai thread **cùng process** rẻ hơn giữa hai process: không đổi page table, không flush TLB.
-- Hàng nghìn thread cùng chạy thì chi phí switch (vài micro giây mỗi lần) và cache miss bắt đầu đáng kể.
-
-## 4. Concurrency khác parallelism thế nào?
-
-| Tiêu chí | Concurrency | Parallelism |
-|---|---|---|
-| Ý nghĩa | nhiều việc cùng tiến triển | nhiều việc chạy cùng lúc |
-| Cần nhiều core | Không | Có |
-| Ví dụ | một core chạy xen kẽ hai request | `parallelStream` trên 8 core |
+- **Concurrency**: nhiều việc cùng tiến triển, có thể xen kẽ trên một core (một người nấu nhiều món, đảo qua lại).
+- **Parallelism**: nhiều việc chạy thật sự cùng lúc trên nhiều core (nhiều đầu bếp).
 
 ## Câu hỏi nối tiếp
 
-- **`OutOfMemoryError: unable to create native thread` khi heap còn trống?** Stack thread nằm ngoài heap, bị giới hạn bởi bộ nhớ native, `ulimit -u` hoặc giới hạn pid của container.
-- **Chi phí này dẫn tới gì?** Thread pool, rồi virtual thread.
-- **Bẫy:** "Thêm thread là nhanh hơn." Với việc nặng CPU, số thread vượt số core chỉ thêm context switch.
+- **Context switch tốn gì?** Lưu và nạp lại thanh ghi, cache bị nguội; giữa thread rẻ hơn giữa process nhưng không miễn phí.
+- **Một thread crash có làm chết JVM không?** Exception chỉ kết thúc thread đó; lỗi native thì có thể làm chết cả process.
+- **Bẫy:** "Hai thread có vùng nhớ riêng nên không cần đồng bộ." Chúng chung heap, nên dữ liệu chung phải đồng bộ.

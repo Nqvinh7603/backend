@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`Future`** only lets you get the result by **blocking on `get()`**; **`CompletableFuture`** (CF) lets you **chain steps, combine results, handle errors and timeouts** without blocking a thread. **`thenApply` is map**, **`thenCompose` is flatMap**, and the **`...Async`** variants push the callback to an executor.
+**`Future`** only gives you the result by **blocking on `get()`**. **`CompletableFuture`** lets you **chain steps, combine results and handle errors** without blocking a thread.
 
 ```mermaid
 flowchart TD
@@ -32,48 +32,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. **`Future`** only has a **blocking `get()`**; **CF** chains, combines (`allOf`), and handles errors and timeouts **without blocking**.
-2. **`thenApply` = map** (fn returns a value), **`thenCompose` = flatMap** (fn returns a CF, avoids `CF<CF<U>>`); `...Async` runs the callback on an executor.
-3. Without an executor it runs on **`ForkJoinPool.commonPool()`**: I/O work needs a **dedicated executor**; `join()` throws `CompletionException`, so unwrap it.
+1. `thenApply` is map, `thenCompose` is flatMap.
+2. With no executor it runs on the common pool.
+3. `join()` wraps errors in `CompletionException`.
 
-## 1. How do you chain steps?
+## 1. How do they differ?
+
+Like ordering a cake: `Future` means standing at the counter until it's ready; `CompletableFuture` means leaving your number, and the cake gets boxed, delivered and you get a call.
 
 ```java
-CompletableFuture<Order> order = supplyAsync(() -> repo.find(id), ioPool);
-CompletableFuture<Invoice> inv = order
-    .thenApply(Order::total)                       // map: T -> U
-    .thenCompose(total -> billing.charge(total))   // returns CF<Invoice>, not CF<CF<..>>
-    .orTimeout(2, TimeUnit.SECONDS)
-    .exceptionally(ex -> Invoice.failed(ex));
+CompletableFuture.supplyAsync(() -> loadUser(id), pool)
+    .thenApply(User::email)               // transform the result
+    .exceptionally(e -> "unknown")        // default on error
+    .thenAccept(this::send);
 ```
 
-## 2. How do `thenApply`, `thenCompose`, `thenApplyAsync` differ?
+## 2. `thenApply` vs `thenCompose`?
 
-| Method | The function returns | The callback runs on |
+| Method | Function returns | Result |
 |---|---|---|
-| `thenApply` | a value `U` | the thread that completed the previous step, or the caller if the CF is already done |
-| `thenCompose` | a `CompletableFuture<U>` | same as `thenApply` |
-| `thenApplyAsync` | a value `U` | the given executor, the common pool by default |
+| `thenApply` | a value `U` | `CF<U>` |
+| `thenApply` with a CF-returning function | `CF<U>` | `CF<CF<U>>`, nested |
+| `thenCompose` | `CF<U>` | `CF<U>`, flat |
 
-## 3. Where does it run without an executor?
+## 3. Where does it run with no executor?
 
-- `supplyAsync` defaults to **`ForkJoinPool.commonPool()`**, shared JVM-wide with about (cores − 1) threads, meant for **computation**.
-- **Blocking I/O** there clogs every other CF and `parallelStream`.
-- For I/O **always pass a dedicated bounded executor**.
-
-ForkJoinPool uses **work-stealing**: each worker has its own deque, and idle workers take tasks from the tail of others' deques; it suits recursively split computation.
-
-## 4. How are errors wrapped?
-
-| How you get it | Throws | Kind |
-|---|---|---|
-| `join()` | `CompletionException` | unchecked |
-| `get()` | `ExecutionException` | checked |
-
-Both wrap the original error in `getCause()`. A later `exceptionally`/`handle` usually receives a `CompletionException`, so **unwrap before checking the error type**.
+On `ForkJoinPool.commonPool()`, shared by the whole application. I/O work (APIs, databases) must get its own executor, or it clogs the shared pool.
 
 ## Follow-up questions
 
-- **Combining many CFs?** `allOf` returns `CF<Void>`, so `join()` each CF for its result; `anyOf` takes the first to finish.
-- **Does `cancel(true)` stop a running task?** No, it doesn't interrupt the task.
-- **Trap:** "`thenApplyAsync` is always better." It adds a thread hop; use it only when the callback is heavy or must not run on the current thread.
+- **Combining many futures?** `allOf` waits for all, `anyOf` takes the first to finish.
+- **What do the `...Async` versions change?** The callback runs on an executor instead of the thread that finished the previous step.
+- **Trap:** "`getUser(id).thenApply(u -> getOrders(u))` gives `CF<List<Order>>`." It gives `CF<CF<List<Order>>>`; use `thenCompose`.

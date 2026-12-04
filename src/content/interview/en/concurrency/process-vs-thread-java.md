@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **process** is a running program with **its own memory**, isolated by the OS; a **thread** is a path of execution **inside a process**, **sharing the heap** but with **its own stack**. **Concurrency** is many tasks making progress together, **parallelism** is many tasks **truly running at the same time** on several cores.
+A **process** is a running program with **its own memory**; a **thread** is a line of execution **inside a process**, **sharing the heap** but with **its own stack**.
 
 ```mermaid
 flowchart TD
@@ -34,42 +34,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Process**: own memory, isolated, talks via IPC; **thread**: **shared heap, own stack**, cheap communication but needs synchronization.
-2. A **platform thread** maps **1:1** to an OS thread (~1 MB stack); a context switch between threads is cheaper than between processes but **not free**.
-3. **Concurrency** is structure (can interleave on one core); **parallelism** is simultaneous execution and needs several cores.
+1. Processes are isolated, talk via IPC.
+2. Threads are cheaper but need synchronization.
+3. Concurrency is not parallelism.
 
 ## 1. How do processes and threads differ?
 
-| Criterion | Process | Thread |
+Like companies and employees: each company (process) has its own office; employees (threads) of one company share the document store (heap) but each has their own desk (stack).
+
+| | Process | Thread |
 |---|---|---|
-| Memory | own (virtual address space) | shared heap, own stack |
-| Create/destroy | expensive (fork, page tables) | cheaper, but still an OS thread |
-| Failure | a crash doesn't affect other processes | one thread corrupting the heap breaks the whole JVM |
-| Communication | IPC, sockets, pipes | shared variables |
+| Memory | own, isolated by the OS | shared heap, own stack |
+| Communication | IPC, sockets | shared variables |
+| Creation cost | high | lower |
 
 ## 2. Where do Java threads fit?
 
-- **A JVM is one process**.
-- **Each platform thread** (`java.lang.Thread`) maps **1:1** to an OS thread, with a ~1 MB default stack (`-Xss`).
-- **Virtual threads** map **M:N**, running on a few carrier threads.
-- Reading files, opening sockets and `Thread.sleep` all end in **system calls** into the kernel.
+One JVM is one process. Each platform thread maps to an OS thread (~1 MB stack); virtual threads are managed by the JVM and run on a few real threads.
 
-## 3. What does a context switch cost?
+## 3. Concurrency vs parallelism?
 
-When the kernel switches the running thread it **saves/restores registers** and **cools the CPU caches**.
-- Between two threads **of the same process** it's cheaper than between processes: no page-table switch, no TLB flush.
-- With thousands of threads running, switch costs (a few microseconds each) and cache misses start to matter.
-
-## 4. How do concurrency and parallelism differ?
-
-| Criterion | Concurrency | Parallelism |
-|---|---|---|
-| Meaning | many tasks making progress | many tasks running at once |
-| Needs several cores | No | Yes |
-| Example | one core interleaving two requests | `parallelStream` on 8 cores |
+- **Concurrency**: many tasks making progress, possibly interleaved on one core (one cook juggling several dishes).
+- **Parallelism**: many tasks truly running at once on several cores (several cooks).
 
 ## Follow-up questions
 
-- **`OutOfMemoryError: unable to create native thread` with free heap?** Thread stacks live outside the heap and are limited by native memory, `ulimit -u` or the container's pid limit.
-- **Where do these costs lead?** To thread pools, and then to virtual threads.
-- **Trap:** "More threads means faster." For CPU-heavy work, more threads than cores only add context switches.
+- **What does a context switch cost?** Saving and reloading registers, a cold cache; cheaper between threads than processes but not free.
+- **Does one crashing thread kill the JVM?** An exception only ends that thread; a native crash can kill the whole process.
+- **Trap:** "Two threads have separate memory, so no synchronization is needed." They share the heap, so shared data must be synchronized.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Async` chạy qua proxy**: gọi `this.method()` trong cùng class **không qua proxy nên chạy đồng bộ**. Khi chạy được rồi, lỗi của method `void` **người gọi không biết**, và **transaction, `SecurityContext`** của người gọi không đi theo sang thread mới.
+**`@Async` chạy qua proxy**: gọi `this.method()` trong cùng class **không qua proxy nên chạy đồng bộ**. Lỗi của method `void` **người gọi không biết**, và **transaction không đi theo**.
 
 ```mermaid
 flowchart TD
@@ -32,37 +32,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Cần **proxy**: không self-invocation, không `private`/`final`, phải có **`@EnableAsync`** và object là **Spring bean** (không tự `new`).
-2. `void` thì cấu hình **`AsyncUncaughtExceptionHandler`**, hoặc trả **`CompletableFuture`** để người gọi xử lý lỗi.
-3. **Transaction không đi theo**: gọi trong transaction thì task có thể chạy **trước khi commit**; dùng `@TransactionalEventListener(AFTER_COMMIT)` hoặc outbox.
+1. Gọi qua bean khác, không gọi `this`.
+2. `void` cần `AsyncUncaughtExceptionHandler`.
+3. Task có thể chạy trước khi commit.
 
 ## 1. Vì sao `@Async` vẫn chạy đồng bộ?
 
-`@Async` chạy qua **proxy** như `@Transactional`: gọi `this.method()` trong cùng class, hoặc method `private`/`final`, thì proxy không chặn được và method chạy đồng bộ. Sửa bằng cách tách method sang bean khác. Cơ chế proxy giải thích ở câu [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
+Giống gửi thư qua bưu điện (proxy) thì mới có người chuyển giúp; tự đưa tay cho người ngồi cạnh thì không qua bưu điện.
 
-Riêng `@Async` còn hai lý do hay gặp:
-- **Thiếu `@EnableAsync`** trên một `@Configuration`.
-- **Tự `new` object** thay vì để Spring inject.
+```java
+public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đồng bộ
+@Async public void sendEmail() { ... }
+// sửa: tách sendEmail sang EmailService và inject vào
+```
+
+Ngoài ra method phải `public`, bean do Spring tạo, và có `@EnableAsync`.
 
 ## 2. Exception đi đâu?
 
-Trả `CompletableFuture<T>` thì lỗi nằm trong future, người gọi xử lý được. Trả `void` thì lỗi đi tới `AsyncUncaughtExceptionHandler`, nên cấu hình nó qua `AsyncConfigurer` để ít nhất có log. Chi tiết ở câu [Exception trong executor và @Async đi đâu](/interview/concurrency/exception-in-executor-and-async-thread/).
+- Method `void`: lỗi vào `AsyncUncaughtExceptionHandler`, mặc định chỉ log.
+- Muốn người gọi xử lý lỗi thì trả `CompletableFuture<T>`.
 
 ## 3. Transaction có đi theo không?
 
-Không. Transaction Spring gắn với thread qua **ThreadLocal**.
-- Method `@Async` chạy **ngoài transaction** của người gọi.
-- Gọi `@Async` bên trong transaction: task có thể **chạy trước khi commit** và đọc dữ liệu chưa có.
-- **Sửa**: `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
-
-## 4. Chạy trên executor nào?
-
-- Spring Boot (3 và 4) tự tạo `ThreadPoolTaskExecutor`, cấu hình qua `spring.task.execution.*`.
-- Bật `spring.threads.virtual.enabled=true` thì dùng virtual thread.
-- Nên khai báo **executor riêng có tên, giới hạn**, và `TaskDecorator` để truyền MDC.
+Không. Task chạy trên thread khác, có thể chạy **trước khi transaction commit** nên không thấy dữ liệu mới. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
 
 ## Câu hỏi nối tiếp
 
-- **`@Transactional` và `@Async` trên cùng method?** Một transaction mới mở trên thread async, độc lập với người gọi.
-- **Dùng `@Async` cho việc bắt buộc hoàn thành được không?** Không (chuyển tiền, email quan trọng): crash là mất; dùng queue bền vững.
-- **Bẫy:** "Đặt `@Async` lên method `private` vẫn chạy async." Proxy không chặn được method private.
+- **Chạy trên executor nào?** Spring Boot cấu hình sẵn `ThreadPoolTaskExecutor`; nên đặt pool riêng có giới hạn cho từng loại việc.
+- **`SecurityContext` có sang thread mới không?** Không tự sang; dùng `DelegatingSecurityContextAsyncTaskExecutor`.
+- **Bẫy:** "Method `void` không chạy async được." Nó vẫn async, chỉ là người gọi không thấy lỗi.

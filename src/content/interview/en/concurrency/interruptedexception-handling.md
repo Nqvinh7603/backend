@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Interrupt is **cooperative cancellation**: one thread sets a flag, the other **decides for itself to stop**. When you catch `InterruptedException` the **flag has already been cleared**, so you must **rethrow** it or **restore the flag** and stop.
+An interrupt is **a polite request to stop**: one thread sets a flag, the other **decides to stop itself**. Catching `InterruptedException` means **the flag is already cleared**, so you must **rethrow** or **set the flag again**.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Interrupt is a **request to stop**, not a kill: the thread checks and stops on its own.
-2. Catching `InterruptedException` means **the flag is cleared**: rethrow, or call **`Thread.currentThread().interrupt()`** and stop; **never swallow** it in an empty catch.
-3. A compute loop that calls no blocking method must **check `isInterrupted()` itself**.
+1. An interrupt does not kill a thread.
+2. Never leave the catch empty.
+3. Compute loops check the flag themselves.
 
 ## 1. What does correct handling look like?
 
+Like a manager knocking to say "time to go": you pack up and leave yourself, nobody drags you out. But if you hear it and forget, nobody reminds you.
+
 ```java
-public void run() {
-    while (!Thread.currentThread().isInterrupted()) {
-        try {
-            Job job = queue.take();              // blocks, responds to interrupts
-            process(job);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();  // restore the flag
-            return;                              // stop cleanly
-        }
-    }
+try { Thread.sleep(1000); }
+catch (InterruptedException e) {
+    Thread.currentThread().interrupt();   // set the flag again
+    return;                               // then stop
 }
 ```
 
-## 2. What responds to interrupts and what doesn't?
+## 2. Who responds to an interrupt?
 
-- **Blocking methods** (`sleep`, `wait`, `join`, `BlockingQueue.take`, `Future.get`): throw `InterruptedException` and **clear the flag**.
-- **Computation loops** that call no blocking methods: must **check** `isInterrupted()` themselves.
-- **Classic socket I/O**: doesn't respond to interrupts; use client timeouts or close the socket. With virtual threads, many I/O operations do respond.
+- `sleep`, `wait`, `join`, `BlockingQueue.take`: throw `InterruptedException` at once.
+- Pure compute loops: don't stop by themselves; check `Thread.currentThread().isInterrupted()`.
+- Old socket I/O: usually ignores it; close the socket or set a timeout.
 
-## 3. What if the method can't throw checked exceptions?
+## 3. Why does it matter?
 
-For example `Runnable.run`: **restore the flag** so upper layers (executor, framework) know the thread was asked to stop. Wrapping in a `RuntimeException` is fine, but **still call `interrupt()` before throwing**.
-
-## 4. Why does this matter?
-
-`shutdownNow()`, `Future.cancel(true)` and **Spring's graceful shutdown** all rely on interrupts. A task that swallows interrupts makes **the application unable to stop**, waiting for a timeout and then getting killed.
+A pool's `shutdownNow()` and cancelling a `Future` both rely on interrupts. Swallow the flag and tasks don't stop, so the app shuts down slowly or hangs.
 
 ## Follow-up questions
 
-- **Should you use `Thread.stop()`?** No; it's been dropped, and stopping a thread midway corrupts state.
-- **How do you cancel a task in an executor?** `Future.cancel(true)` or `shutdownNow()` sends an interrupt; the task must respond as above.
-- **Trap:** "`catch (InterruptedException e) { log.warn(...) }` is enough." Logging and carrying on loses the cancellation request.
+- **`Thread.interrupted()` vs `isInterrupted()`?** `interrupted()` reads and **clears** the flag; `isInterrupted()` only reads.
+- **The method can't throw checked exceptions?** Set the flag again and return, or wrap in a runtime exception.
+- **Trap:** "An empty catch is fine." The flag is already cleared, so the stop request is lost.

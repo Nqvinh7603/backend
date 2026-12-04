@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`CountDownLatch`** cho thread chờ tới khi **bộ đếm về 0** (dùng một lần), **`CyclicBarrier`** cho **N thread chờ nhau** rồi cùng đi tiếp (dùng lại được), **`Semaphore`** **giới hạn số thread vào cùng lúc** bằng permit. Ở backend, `Semaphore` hay dùng nhất để giới hạn lời gọi đồng thời tới một dependency.
+**`CountDownLatch`**: chờ **bộ đếm về 0**, dùng một lần. **`CyclicBarrier`**: **N thread chờ nhau** rồi cùng đi. **`Semaphore`**: **giới hạn số thread vào cùng lúc** bằng permit.
 
 ```mermaid
 flowchart TD
@@ -33,42 +33,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. **Latch**: chờ N sự kiện, **dùng một lần**, ví dụ chờ 3 cache warm-up xong mới nhận traffic.
-2. **Barrier**: **N thread chờ nhau**, dùng lại mỗi vòng; **Semaphore**: permit giới hạn số người vào, đúng cách giới hạn tài nguyên khan hiếm kể cả với virtual thread.
-3. Luôn dùng bản **có timeout** (`tryAcquire(100, MILLISECONDS)`) và **`release()` trong `finally`**: release thừa sẽ tăng số permit.
+1. Backend hay dùng `Semaphore` nhất.
+2. Luôn dùng bản có timeout.
+3. `release()` đặt trong `finally`.
 
 ## 1. Ba công cụ khác nhau thế nào?
 
-| Công cụ | Ai chờ | Dùng lại | Ví dụ |
-|---|---|---|---|
-| `CountDownLatch` | thread chờ N sự kiện | Không | chờ 3 cache warm-up xong mới nhận traffic |
-| `CyclicBarrier` | N thread chờ nhau | Có | mô phỏng tải: N thread cùng xuất phát mỗi vòng |
-| `Semaphore` | thread xin permit | Có | tối đa 20 request đồng thời gọi API đối tác |
+- **Latch** như cửa hàng chờ đủ 3 nhân viên tới mới mở cửa, mở rồi thì thôi.
+- **Barrier** như nhóm leo núi: ai tới chỗ nghỉ trước thì chờ cả nhóm, rồi đi chặng tiếp.
+- **Semaphore** như bãi xe 20 chỗ: hết chỗ thì xe sau phải chờ.
 
 ## 2. `Semaphore` dùng thế nào?
 
+Giới hạn số lời gọi đồng thời tới API đối tác, kể cả khi chạy trên virtual thread.
+
 ```java
-Semaphore partner = new Semaphore(20);
-if (!partner.tryAcquire(100, TimeUnit.MILLISECONDS)) throw new TooBusyException();
-try { return client.call(); } finally { partner.release(); }
+Semaphore permits = new Semaphore(20);
+if (!permits.tryAcquire(100, MILLISECONDS)) throw new BusyException();
+try { return partnerApi.call(); }
+finally { permits.release(); }
 ```
 
-- **Có timeout**: không treo vĩnh viễn khi dependency chậm.
-- **`release()` trong `finally`**: Semaphore không gắn với thread, release thừa sẽ **tăng số permit**.
+## 3. Với virtual thread thì sao?
 
-## 3. Code hiện đại còn cần latch không?
-
-Ít hơn:
-- **Thread chính chờ nhiều task**: `invokeAll`, `CompletableFuture.allOf(...)` hoặc structured concurrency.
-- **Chạy T1, T2, T3 lần lượt**: `join()` nối tiếp hoặc một single-thread executor là đủ.
-- **Số bên tham gia thay đổi, nhiều phase**: `Phaser`, bản tổng quát hơn.
-
-## 4. Với virtual thread thì sao?
-
-Virtual thread rẻ nên không giới hạn bằng kích thước pool nữa. **`Semaphore` là cách đúng** để giới hạn truy cập tài nguyên khan hiếm (DB, API đối tác).
+Virtual thread rẻ nên không còn pool giới hạn hộ bạn. Tài nguyên khan hiếm (kết nối DB, API đối tác) phải tự giới hạn bằng `Semaphore`.
 
 ## Câu hỏi nối tiếp
 
-- **`CyclicBarrier` có gì mà latch không có?** Một barrier action chạy khi đủ người, và tự reset cho vòng sau.
-- **Vì sao luôn dùng bản có timeout?** `await(timeout)`, `tryAcquire(timeout)` tránh treo vĩnh viễn khi một bên lỗi.
-- **Bẫy:** "`Semaphore(1)` giống hệt lock." Nó không reentrant và không có owner, thread khác release được.
+- **Code hiện đại còn cần latch không?** Ít hơn; chờ nhiều việc thường dùng `CompletableFuture.allOf`.
+- **`release()` thừa thì sao?** Số permit tăng lên, giới hạn bị phá.
+- **Bẫy:** "Latch hay barrier cũng giới hạn được số request đồng thời." Chúng chỉ chờ; giới hạn là việc của `Semaphore`.

@@ -2,6 +2,7 @@
 title: "Concurrency"
 description: "Thread, race condition, synchronized, volatile, deadlock, thread pool, virtual thread và CompletableFuture."
 order: 40
+concise: true
 subtopics:
   - id: thread-basics
     title: "Thread cơ bản"

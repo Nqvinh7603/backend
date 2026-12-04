@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Run the three calls on a **dedicated bounded executor**, set a **timeout in the HTTP client** for each branch, let **optional branches degrade** to a default value, and wrap the whole request in a **total time budget**. A branch that often hangs also gets a **bulkhead + circuit breaker**.
+Run the calls on a **dedicated bounded executor**, set **timeouts on the HTTP client itself**, let **optional branches fall back to a default** on failure, and keep a **total time budget**.
 
 ```mermaid
 flowchart TD
@@ -35,42 +35,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. **Timeout in the HTTP client** (connect/read): `orTimeout` only completes the future exceptionally; **the thread stays busy** until the call ends.
-2. Separate **required branches** from **degradable ones** (`completeOnTimeout`, `exceptionally` return a default), all inside the **total budget**.
-3. A dependency that hangs needs a **bulkhead** (its own pool or `Semaphore`) and a **circuit breaker** to fail fast instead of dragging the service down.
+1. `orTimeout` does not stop the underlying call.
+2. A broken optional branch returns a default.
+3. Branches that hang need a bulkhead and a circuit breaker.
 
 ## 1. What does the code look like?
 
-```java
-var user  = supplyAsync(() -> userClient.get(id), pool);    // mandatory
-var price = supplyAsync(() -> priceClient.get(id), pool);   // mandatory
-var recs  = supplyAsync(() -> recClient.get(id), pool)      // degradable
-    .completeOnTimeout(List.of(), 300, MILLISECONDS)
-    .exceptionally(ex -> List.of());
+Like ordering from three restaurants at once: the main course must arrive, a late dessert is skipped, and the whole meal waits at most 2 seconds.
 
-return allOf(user, price, recs)
-    .orTimeout(1, SECONDS)                                  // total budget
-    .thenApply(v -> new Page(user.join(), price.join(), recs.join()));
+```java
+var user = supplyAsync(() -> userApi.get(id), ioPool);
+var recs = supplyAsync(() -> recApi.get(id), ioPool)
+    .completeOnTimeout(List.of(), 300, MILLISECONDS);   // optional: empty if late
+return user.thenCombine(recs, Page::new).orTimeout(2, SECONDS).join();
 ```
 
 ## 2. Why isn't a CompletableFuture timeout enough?
 
-`orTimeout` only **completes the future exceptionally**; **the thread stays occupied** until the HTTP call ends. You must set **connect/read timeouts on the client** (RestClient, WebClient, Feign), not just on the CF.
+`orTimeout` only marks the future as failed; the HTTP call keeps running and **holds the thread** until it ends. To free the thread, set connect/read timeouts on the HTTP client.
 
-## 3. How do you protect against the hanging branch?
+## 3. How do you protect against a branch that hangs?
 
-- **Bulkhead and circuit breaker**: a separate pool or `Semaphore` per dependency; fail fast once errors or slowness pass a threshold. The mechanics are in [How circuit breakers and bulkheads stop cascading failures](/en/interview/microservices/circuit-breaker-bulkhead-cascading-failure/).
-- **Retry** only idempotent calls, and stay inside the total budget. Splitting the budget across services is in [Setting timeouts for a chain of services](/en/interview/web-api/timeout-budget-sync-service-calls/).
-- **Propagate context** (trace id, user) to the pool's threads.
-- **Measure latency per branch** to see which one drives p99 up.
-
-## 4. Is there a simpler way on Java 21+?
-
-- **Virtual threads** with blocking code, keeping the same timeout/bulkhead design.
-- **Structured concurrency**: if a mandatory branch fails, the other branches are cancelled.
+- **Bulkhead**: a separate pool or `Semaphore` for that dependency, so a hang can't eat all shared threads.
+- **Circuit breaker**: after repeated failures, open the circuit and fail fast instead of waiting.
+- Log and time each branch.
 
 ## Follow-up questions
 
-- **What timeout value?** The dependency's p99 plus a margin; the total must be below the timeout of whoever calls you.
-- **Degrade vs fail?** Degrading returns partial data, failing returns an error; agree with product on which branches may degrade.
-- **Trap:** "`orTimeout` frees the thread." No, it only stops waiting; the resources are still held.
+- **Is there a neater way in Java 21+?** Virtual threads let you write plain blocking code; structured concurrency is still a preview.
+- **Why not the common pool?** Blocking I/O would take over the pool the whole application shares.
+- **Trap:** "`orTimeout(2s)` gives the thread back after 2 seconds." Only the future ends; the thread stays stuck in the call.
