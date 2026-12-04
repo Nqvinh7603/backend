@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Valid`** + Bean Validation trên DTO chặn dữ liệu **sai hình dạng** sớm, trả `400` kèm field lỗi. Quy tắc phụ thuộc dữ liệu kiểm ở **service**, còn tính duy nhất do **constraint `UNIQUE` của DB** chốt.
+**`@Valid`** cùng `@NotBlank`, `@Email` chặn dữ liệu **sai hình dạng** ở cửa, trả `400`. Chống trùng phải do **`UNIQUE` của database** chốt.
 
 ```mermaid
 flowchart TD
@@ -31,41 +31,37 @@ flowchart TD
   DB -->|"trùng"| E2["409 Conflict"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. `@NotBlank`, `@Size`, `@Email` + **`@Valid`** chỉ là **kiểm tra cú pháp**, trả `400` có danh sách field lỗi.
-2. Quy tắc nghiệp vụ (email chưa tồn tại, id tham chiếu có thật) kiểm ở **service**.
-3. `existsByEmail` vẫn có race: **`UNIQUE` của DB** mới bảo đảm, map thành `409`; create/update dùng **hai DTO riêng**.
+1. `@Valid` chỉ kiểm hình dạng.
+2. Quy tắc nghiệp vụ ở service.
+3. Chống trùng là `UNIQUE` ở DB.
 
 ## 1. Validate DTO viết thế nào?
+
+Giống bảo vệ soát vé ở cửa: chỉ xem vé có đúng mẫu không, còn ghế có trống không là việc bên trong.
 
 ```java
 public record CreateUserRequest(
     @NotBlank @Email String email,
     @NotBlank @Size(min = 8, max = 72) String password) {}
-
 @PostMapping("/users")
-ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... }  // sai → 400
+ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... } // sai → 400
 ```
 
-Gom lỗi bằng `@RestControllerAdvice` xử lý `MethodArgumentNotValidException`, trả Problem Details với mảng `errors[{field, message}]`.
+## 2. Đã `existsByEmail` sao vẫn cần UNIQUE?
 
-## 2. Create và update: groups hay hai DTO?
+Hai request cùng email đến đồng thời có thể **cùng qua `existsByEmail`** rồi cùng insert. Chỉ **`UNIQUE` index** mới chặn chắc; bắt `DataIntegrityViolationException` rồi trả **`409`**.
 
-**Validation groups** (`@NotNull(groups = Create.class)`) gom vào một class nhưng khó đọc, dễ sai. **Hai DTO riêng** (`CreateUserRequest`, `UpdateUserRequest`) rõ hơn, ràng buộc riêng, tiến hoá độc lập: nên chọn mặc định.
+## 3. Create và update dùng chung DTO không?
 
-## 3. Đã `existsByEmail` sao vẫn cần UNIQUE?
-
-Hai request đồng thời có thể cùng qua `existsByEmail` rồi cùng insert, nên `UNIQUE` index mới là chốt chặn thật; bắt `DataIntegrityViolationException` và trả `409`. Chi tiết ở câu [Constraint DB và validate ở Java](/interview/data-modeling/database-constraints-vs-app-validation/) và [Check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/).
-
-## 4. Còn bẫy nào?
-
-- **Id tham chiếu không tồn tại**: `findAllById(ids)` âm thầm bỏ id sai. Nhận `Set`, so kích thước kết quả với đầu vào, thiếu thì trả `404`/`422` nêu rõ id nào.
-- **Mật khẩu và BCrypt**: BCrypt chỉ dùng **72 byte** đầu. `@Size(max=72)` đếm ký tự, không phải byte UTF-8; cần constraint đếm byte hoặc dùng Argon2. Luôn có giới hạn trên để tránh DoS bằng chuỗi cực dài.
+Nên **tách hai DTO** (`CreateUserRequest`, `UpdateUserRequest`): ràng buộc rõ ràng, sửa cái này không ảnh hưởng cái kia. Validation groups gom chung được nhưng khó đọc.
 
 ## Câu hỏi nối tiếp
 
-- **Validate path/query param?** Đặt `@Validated` trên controller để `@Min` trên `@RequestParam` có hiệu lực.
-- **Ba lớp kiểm tra là gì?** Hình dạng (DTO), nghiệp vụ (service/domain), toàn vẹn (constraint DB); DB là nguồn sự thật.
-- **Lỗi validate tham số method ném gì?** `HandlerMethodValidationException` (Spring 6.1+).
-- **Bẫy:** "Validate ở frontend là đủ." Mọi client đều gọi thẳng API được; server phải tự validate.
+- **Validate tham số đường dẫn, query?** Đặt `@Validated` trên controller để `@Min` trên `@RequestParam` có tác dụng.
+- **Trả lỗi đẹp thế nào?** `@RestControllerAdvice` bắt lỗi validate, trả danh sách `{field, message}`.
+- **Bẫy:** "Frontend đã validate là đủ." Ai cũng gọi thẳng API được; server phải tự kiểm.

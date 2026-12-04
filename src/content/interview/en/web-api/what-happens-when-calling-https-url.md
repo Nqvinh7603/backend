@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The client (a **program**) parses the URL, **resolves DNS** to an IP, opens a **TCP connection** to port 443, does the **TLS handshake**, then sends the **HTTP request** and reads the response. Each step can be slow or fail on its own, so each needs **its own timeout**.
+The client **looks up DNS** for the IP, opens a **TCP connection** on port 443, does the **TLS handshake**, then sends the **HTTP request**. Each step can be slow on its own, so each needs **its own timeout**.
 
 ```mermaid
 flowchart TD
@@ -31,42 +31,39 @@ flowchart TD
   P["connection pool"] -->|"later requests skip DNS, TCP, TLS"| H
 ```
 
+
 **3 points to say:**
 
-1. **URL → DNS → TCP → TLS → HTTP**: TCP 1 RTT + TLS 1.3 1 RTT + HTTP 1 RTT.
-2. A **connection pool / keep-alive** keeps the connection, so later requests skip DNS, TCP and TLS.
-3. A short **connect timeout** for the TCP step, a **read timeout** from p99 while waiting for data, plus an **overall deadline**.
+1. URL → DNS → TCP → TLS → HTTP.
+2. A pool skips DNS, TCP and TLS.
+3. Keep the connect timeout short.
 
-## 1. What are the steps, in order?
+## 1. What are the steps in order?
 
-1. **Parse the URL**: scheme `https`, host `api.example.com`, default port 443, path `/orders`.
-2. **DNS**: check the JVM/OS cache, then the resolver. The JVM caches per `networkaddress.cache.ttl`; caching too long is why services miss IP changes.
-3. **TCP 3-way handshake**: SYN → SYN-ACK → ACK, **1 RTT**. The connect timeout bounds this step.
-4. **TLS handshake**: agree on a cipher, the server sends its certificate, the client verifies the chain and hostname (SNI), keys are exchanged. TLS 1.3 takes **1 RTT**.
-5. **HTTP**: send the request line, headers, body; the server processes; the client reads the response.
-6. **Connection reuse**: keep-alive / a connection pool keeps the connection, so later requests skip steps 2–4.
+Like sending a parcel: look up the address (DNS), call to check someone's home (TCP), check their ID (TLS), then hand it over (HTTP).
 
-## 2. How do you set timeouts in Java?
+1. **Parse the URL**: `https`, host `api.example.com`, port 443, path `/orders`.
+2. **DNS**: check the JVM/OS cache, then ask a DNS server.
+3. **TCP**: a three-step handshake, one round trip.
+4. **TLS**: check the certificate, agree on keys; TLS 1.3 takes one round trip.
+5. **HTTP**: send the request, read the response.
+
+## 2. Setting timeouts in Java?
 
 ```java
 HttpClient client = HttpClient.newBuilder()
-    .connectTimeout(Duration.ofSeconds(2))       // the TCP step
+    .connectTimeout(Duration.ofSeconds(2))      // the TCP step
     .build();
 HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/orders"))
-    .timeout(Duration.ofSeconds(5))              // bound the wait for the response
-    .build();
+    .timeout(Duration.ofSeconds(5)).build();    // waiting for the response
 ```
 
-- **Connect timeout** short (a few hundred ms to 2s): a live host answers SYN-ACK very quickly.
-- **Read timeout** from the API's real latency (p99). A read (socket) timeout is the maximum time **between two chunks of data**, not the total request time.
+## 3. Why does a connection pool matter?
 
-## 3. How does a URL differ from a URI?
-
-A **URL** is a kind of **URI** (a resource identifier) that also says how to access it. URI is broader: `urn:isbn:...` is a URI but not a URL.
+Later requests reuse an open connection, so they **skip DNS, TCP and TLS** and only need one round trip for HTTP. Each call saves two round trips and the handshake CPU.
 
 ## Follow-up questions
 
-- **When do connect timeouts happen?** The host doesn't exist, a firewall drops SYNs, the backlog is full. "Connection refused" returns immediately (nothing listens on the port).
-- **Is a read timeout enough?** No: a server trickling one byte at a time can hold the request forever; add an overall deadline.
-- **Why do connection pools matter?** They save 2 RTTs (TCP + TLS) and handshake CPU on every service-to-service call.
-- **Trap:** "A server is a machine." A server is a program listening on a port; one machine runs many servers, and a service is both server and client when it calls others.
+- **When does a connect timeout happen?** The host doesn't exist, a firewall drops packets, or the queue is full.
+- **Is a read timeout enough?** No; a server dribbling one byte at a time holds the request forever, so add a total deadline.
+- **Trap:** "A server is a machine." A server is a program listening on a port; one machine runs many servers.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HTTPS là HTTP chạy trên TLS**: cùng request/response, nhưng dữ liệu được **mã hoá**, **toàn vẹn** và server được **xác thực bằng certificate**. TLS 1.3 handshake chỉ tốn **1 RTT**, sau đó dùng **khoá phiên đối xứng**.
+**HTTPS là HTTP chạy trên TLS**: dữ liệu được **mã hoá**, **không bị sửa lén**, server được **xác minh bằng certificate**. TLS 1.3 bắt tay tốn **1 lượt đi-về**.
 
 ```mermaid
 sequenceDiagram
@@ -33,38 +33,36 @@ sequenceDiagram
   S->>C: HTTP response mã hoá
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. HTTP gửi **plaintext**, ai trên đường truyền cũng đọc và sửa được; TLS thêm **mã hoá, toàn vẹn, xác thực server**.
-2. TLS 1.3: **1 RTT**, ECDHE cho **forward secrecy**; chi phí chính là **handshake**, không phải mã hoá.
-3. TLS dừng ở load balancer thì app cấu hình **forwarded headers** và **chỉ tin proxy** của mình.
+1. HTTP gửi chữ trần.
+2. Chi phí chính là bắt tay.
+3. TLS dừng ở LB: cấu hình forwarded headers.
 
-## 1. TLS 1.3 handshake gồm gì?
+## 1. TLS 1.3 bắt tay thế nào?
 
-1. **ClientHello**: phiên bản, cipher suite, key share (ECDHE), **SNI** chứa hostname.
-2. **ServerHello + Certificate + Finished**: server chọn cipher, gửi key share, certificate và chữ ký chứng minh nắm private key.
-3. **Client verify**: chain tới CA tin cậy, hostname, hạn dùng; hai bên tính ra cùng khoá phiên từ ECDHE.
-4. **Dữ liệu** mã hoá bằng khoá đối xứng (AES-GCM, ChaCha20): nhanh, nên chi phí chính là handshake.
+Giống hai người lạ lần đầu gặp: xem giấy tờ (certificate), thống nhất mật mã chung, rồi từ đó nói chuyện bằng mật mã.
 
-**Forward secrecy**: lộ private key sau này cũng không giải mã được traffic cũ.
+1. **ClientHello**: client gửi phiên bản, cách mã hoá, phần khoá, tên host (SNI).
+2. **ServerHello + Certificate**: server gửi certificate và phần khoá của mình.
+3. **Client kiểm certificate** (CA tin cậy, đúng tên, còn hạn); hai bên tính ra cùng khoá phiên.
+4. Dữ liệu sau đó mã hoá bằng **khoá đối xứng**, rất nhanh.
 
 ## 2. TLS cho ta những gì?
 
-- **Confidentiality** (bí mật): người ngoài không đọc được.
-- **Integrity** (toàn vẹn): sửa trên đường là bị phát hiện.
-- **Authentication** (xác thực): đúng là server đó. **Mutual TLS** thêm xác thực client.
+- **Bí mật**: người ngoài không đọc được.
+- **Toàn vẹn**: sửa trên đường là bị phát hiện.
+- **Xác thực**: đúng là server đó.
 
-## 3. TLS dừng ở load balancer thì app phải lưu ý gì?
+## 3. TLS dừng ở load balancer thì sao?
 
-LB/ingress giữ certificate, giải mã, rồi chuyển HTTP vào app:
-
-- App thấy scheme `http` và IP của LB, nên phải tin **`X-Forwarded-Proto`, `X-Forwarded-For`**. Spring Boot: `server.forward-headers-strategy=framework` (từ Boot 4.2 là `server.request.header.forwarded.strategy`). Thiếu thì redirect sai sang `http://`, cookie `Secure` hỏng.
-- **Chỉ tin header từ proxy tin cậy**, tránh client giả IP.
-- Đoạn LB → app là plaintext; dữ liệu nhạy cảm hoặc zero-trust thì re-encrypt hoặc **mTLS** (service mesh).
+App thấy request là `http` từ IP của LB, nên phải đọc **`X-Forwarded-Proto`, `X-Forwarded-For`** (Spring Boot: cấu hình forward headers) và **chỉ tin proxy của mình**. Thiếu thì redirect sai sang `http://`.
 
 ## Câu hỏi nối tiếp
 
-- **Certificate hết hạn thì sao?** Client từ chối handshake; cần cảnh báo và tự gia hạn (cert-manager, ACME).
-- **0-RTT của TLS 1.3 có rủi ro?** Dữ liệu 0-RTT có thể bị replay; chỉ dùng cho request idempotent.
-- **Session resumption để làm gì?** Bỏ bớt bước handshake cho kết nối lặp lại, giảm độ trễ.
-- **Bẫy:** "HTTPS giấu được URL." Hostname vẫn lộ qua SNI/DNS; chỉ path, query, header và body được mã hoá.
+- **Certificate hết hạn thì sao?** Client từ chối kết nối; cần tự gia hạn (cert-manager, ACME).
+- **Forward secrecy là gì?** Lộ private key sau này cũng không giải mã được dữ liệu cũ.
+- **Bẫy:** "HTTPS giấu được URL." Tên host vẫn lộ qua SNI và DNS; chỉ path, header, body được mã hoá.

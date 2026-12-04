@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Polling** asks periodically, **long polling** holds the request until data arrives, **SSE** pushes **one way** server → client, **WebSocket** is a **two-way** channel. Pushing to huge audiences is hard because of **fan-out and holding hundreds of thousands of connections**, not the protocol.
+**Polling** asks periodically, **long polling** waits until there's news, **SSE** pushes **one way**, **WebSocket** goes **both ways**. At large scale the hard part is **holding connections and fanning out**.
 
 ```mermaid
 flowchart TD
@@ -32,49 +32,37 @@ flowchart TD
   W --> F
 ```
 
+
 **3 points to say:**
 
-1. Polling is simple but wasteful; **long polling** is near-realtime and a fallback when proxies block long connections.
-2. **SSE**: plain HTTP, auto-reconnect with `Last-Event-ID`; **WebSocket** when the client also sends constantly (chat, games).
-3. At scale: **separate connection gateways**, **fan-out via a broker**, conflation; deploy with **gradual drain** and **jittered** reconnects.
+1. Polling wastes requests.
+2. SSE is one way, WebSocket two ways.
+3. Separate gateways, fan out through a broker.
 
 ## 1. How do the four compare?
 
-| Aspect | Polling | Long polling | SSE | WebSocket |
+Like checking the post office: polling is running over every hour, long polling is waiting there until a letter comes, SSE is a newspaper subscription to your door, WebSocket is a two-way phone call.
+
+| | Polling | Long polling | SSE | WebSocket |
 |---|---|---|---|---|
 | Direction | Client asks | Client asks | Server → client | Both ways |
-| Latency | Poll interval | Near realtime | Realtime | Realtime |
-| Infrastructure | Plain HTTP | Plain HTTP | HTTP, easy through proxies | Needs proxies that support Upgrade |
-| Reconnect | Not needed | DIY | Built in (`Last-Event-ID`) | DIY |
+| Delay | Per interval | Near instant | Instant | Instant |
+| Auto reconnect | Not needed | DIY | Built in | DIY |
 
 ## 2. SSE or WebSocket?
 
-- **SSE**: when only the server pushes (stock prices, notifications, job progress). Plain HTTP, load-balancer friendly, resumable.
-- **WebSocket**: when the client also **sends continuously**.
+- **SSE**: the server only pushes down (scores, notifications, a chatbot typing word by word). Plain HTTP, reconnects with `Last-Event-ID`.
+- **WebSocket**: the client also sends constantly (chat, games).
 
-WebSocket starts with an HTTP `Upgrade` request and then keeps one two-way TCP connection. The handshake and the comparison with HTTP are in [How HTTP and WebSocket differ](/en/interview/web-api/http-vs-websocket/).
+## 3. Pushing to hundreds of thousands of viewers?
 
-## 3. Pushing an order book to hundreds of thousands of viewers?
-
-- **Connection gateways** (Netty, Spring WebFlux) separate from business services; each node holds about **50K–100K connections** depending on RAM and message rate.
-- **Updates flow through a broker** (Kafka or Redis Pub/Sub); each gateway subscribes per symbol and fans out to its clients.
-- **Coalesce and throttle**: a snapshot/diff every 100–250 ms instead of every change; for slow clients **drop stale versions** (conflation) instead of queuing forever.
-- **Operations**: raise file-descriptor limits, ping to clear dead connections, sticky or L4 load balancing; on deploys **drain gradually**, with jittered reconnects to avoid a reconnect storm.
+- **Gateways hold connections**, separate from business services.
+- **Updates go through a broker** (Kafka, Redis Pub/Sub); each gateway fans out to its own clients.
+- **Batch updates** every 100–250 ms; drop stale ones for slow clients.
+- **Deploy gradually**; clients reconnect with a random delay.
 
 ## Follow-up questions
 
-- **What matters for a million WebSocket connections?** Memory per connection, fan-out between nodes, reconnect storms.
+- **SSE limits on HTTP/1.1?** Browsers open only about 6 connections per domain; HTTP/2 removes the worry.
 - **Why separate gateways?** "Holding connections" and "business logic" scale independently.
-- **What limits SSE over HTTP/1.1?** Browsers open only about **6 connections per domain**, so several tabs run out; over HTTP/2 the streams share one connection.
-- **Trap:** "WebSocket is always better than SSE." For one-way streams SSE is simpler and friendlier to infrastructure.
-
-::::deep[Which real problem each approach fits]
-| Approach | Good fit | Why |
-|---|---|---|
-| Polling every 10–30 s | Food-delivery order status, export progress | Few viewers, delay acceptable, no new infrastructure |
-| Long polling | Fallback when a corporate proxy blocks long connections | Plain HTTP; time out every 20–30 s and ask again |
-| SSE | An LLM chatbot streaming its answer, live scores, notifications | One-way, with `id:` to resume at the right place |
-| WebSocket | Chat, multiplayer games, cursors in a shared document | The client sends upstream constantly with low latency |
-
-Short polling with 100K users every 5 seconds is already **20K requests per second**, most of them answering "nothing new".
-::::
+- **Trap:** "WebSocket always beats SSE." For one-way streams SSE is simpler.

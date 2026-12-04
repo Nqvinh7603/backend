@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Both are **connections that died without anyone noticing** in the pool: after failover they still point at the **old primary**; after a quiet night, **NAT/firewall/LB already dropped the idle connection** without sending RST.
+Both are **dead connections sitting in the pool**: after failover they still point at **the old database**; after a quiet night, **NAT or a firewall dropped them** without telling the app.
 
 ```mermaid
 flowchart TD
@@ -32,42 +32,38 @@ flowchart TD
   E --> X
 ```
 
+
 **3 points to say:**
 
-1. Failover: the **JVM caches DNS** (set `networkaddress.cache.ttl` to ~5–30s), the pool keeps old connections, the old primary may turn **read-only**.
-2. After idling: packets are dropped and TCP retransmits until it gives up, **~15 minutes** with Linux's default `tcp_retries2=15`.
-3. Fix: a **socket timeout**, **`maxLifetime`** below the idle timeouts on the path, **`keepalive-time`**, **evict the whole pool** on failover.
+1. Failover: the JVM remembers the old IP.
+2. After a quiet night: TCP resends for ~15 minutes.
+3. Socket timeout, short `maxLifetime`.
 
-## 1. Why does the app keep failing after failover?
+## 1. Why does the app still fail after failover?
 
-- The DNS endpoint (RDS, Aurora) switches to the new primary's IP, but **the JVM caches DNS** (`networkaddress.cache.ttl`; set it to ~5–30s).
-- **The pool keeps old connections**; each only discovers the failure on a socket timeout.
-- **The old primary may become read-only**: write errors like `read-only transaction` drag on.
+Like moving house while your contacts still have the old number: calls go nowhere.
 
-**Fix**: a driver socket timeout, a moderate `maxLifetime`, **evicting the whole pool** on failover-type errors (HikariCP `softEvictConnections()`), or a cluster-aware driver (AWS JDBC Wrapper) / proxy (RDS Proxy, ProxySQL).
+- **The JVM caches DNS**: the host name points to the new IP but the JVM remembers the old one (set `networkaddress.cache.ttl` to about 5–30 seconds).
+- **The pool keeps old connections**, which only fail when they hit a timeout.
+- **The old database may become read-only**: write errors drag on.
 
-## 2. Why the 15-minute hang after a quiet night?
+## 2. Why does it hang 15 minutes after a quiet night?
 
-- **Idle timeouts along the path**: AWS NAT Gateway 350s, NLB 350s, corporate firewalls often 30–60 minutes. No RST, so the client never knows.
-- **No socket timeout**: the thread waits through the whole retransmission process.
+NAT, load balancers and firewalls **drop connections idle too long** (AWS NAT about 350 seconds) without sending a reset. The app writes to that connection, the packet is dropped, and TCP **resends again and again** for about **15 minutes** before giving up.
 
-**Investigate**: `tcpdump` shows retransmits with no ACKs; compare the idle period with NAT/LB idle timeouts; `ss -ti` shows `retrans`.
-
-## 3. What does the HikariCP + MySQL config look like?
+## 3. How do you configure HikariCP?
 
 ```yaml
 spring.datasource.hikari:
-  max-lifetime: 300000        # 5 minutes, below any idle timeout on the path
-  keepalive-time: 60000       # ping idle connections every 60s
+  max-lifetime: 300000      # 5 minutes, shorter than any idle timeout on the path
+  keepalive-time: 60000     # ping idle connections every 60 seconds
   connection-timeout: 3000
-spring.datasource.url: jdbc:mysql://db:3306/app?connectTimeout=3000&socketTimeout=30000
 ```
 
-If you can't control the pool, set **OS-level TCP keepalive** below the idle timeout.
+Add `socketTimeout` to the JDBC URL so nothing waits forever.
 
 ## Follow-up questions
 
-- **How do you approach it?** Narrow it down by timing (after failover, after idle), then prove it with a packet capture instead of guessing.
-- **Knowing how long the app takes to recover?** Write a failover runbook and rehearse it (chaos testing) to measure the application's real recovery time, not just the DB's.
-- **What `socketTimeout` value?** Longer than the slowest legitimate query, or use a DB-side statement timeout per query.
-- **Trap:** "A 30-second DB failover means a 30-second app recovery." Without proper timeouts and eviction, the app can fail far longer.
+- **How do you clear the pool on failover?** HikariCP `softEvictConnections()`, or a proxy like RDS Proxy.
+- **How do you prove the cause?** `tcpdump` shows resent packets with no reply.
+- **Trap:** "A 30-second DB failover means the app recovers in 30 seconds." Without the right timeouts, the app fails far longer.

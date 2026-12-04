@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mục tiêu là **hiếm khi phải tăng version**: tiến hoá **tương thích ngược** (thêm field tuỳ chọn, thêm endpoint, client bỏ qua field lạ). Buộc phải breaking thì tăng **major version trong path** (`/v2/orders`), chạy **song song** và chỉ tắt bản cũ khi gần như không còn ai dùng.
+Cố **hiếm khi tăng version**: chỉ thay đổi **tương thích ngược**. Buộc phải phá thì làm **`/v2`**, chạy **song song v1** tới khi gần như không ai dùng.
 
 ```mermaid
 flowchart TD
@@ -31,46 +31,42 @@ flowchart TD
   M -->|"gần như hết người dùng"| O["tắt v1"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. Thêm field, thêm endpoint là **non-breaking**; xoá/đổi tên field, siết validation, đổi status code là **breaking**.
-2. Version **trong path** phổ biến nhất vì dễ route, cache, debug; **v1 và v2 chạy song song**, chung service layer.
-3. Báo **`Deprecation`/`Sunset`**, đo **traffic theo version và client**, **contract test** trong CI chặn breaking vô tình.
+1. Thêm thì không phá; xoá, đổi tên là phá.
+2. Version trong path.
+3. Báo `Deprecation`, đo traffic.
 
 ## 1. Thay đổi nào là breaking?
 
-| Non-breaking | Breaking |
-|---|---|
-| Thêm field response | Xoá/đổi tên field |
-| Thêm field request tuỳ chọn | Field tuỳ chọn thành bắt buộc |
-| Thêm endpoint, thêm mã lỗi mới | Đổi kiểu dữ liệu, đổi nghĩa |
-| Nới validation | Siết validation, đổi status code |
+Giống đổi giờ mở cửa hàng: thêm giờ mở thì không ai phàn nàn, rút giờ thì khách quen bị hụt.
 
-**Thêm giá trị enum** là vùng xám: client switch cứng sẽ vỡ. Quy ước từ đầu rằng client phải xử lý giá trị lạ.
+| Không phá | Phá |
+|---|---|
+| Thêm field response | Xoá hoặc đổi tên field |
+| Thêm field request tuỳ chọn | Field tuỳ chọn thành bắt buộc |
+| Thêm endpoint | Đổi kiểu dữ liệu, đổi status code |
+
+**Thêm giá trị enum** là vùng xám: client dùng `switch` cứng sẽ vỡ.
 
 ## 2. Đặt version ở đâu?
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Path `/v1/...` | Rõ, dễ route ở gateway, thân thiện CDN | URL đổi theo version |
-| Header `Accept: application/vnd.example.v2+json` | URL sạch | Khó test bằng trình duyệt, cache cần `Vary` |
-| Theo ngày (kiểu Stripe) | Mỗi tài khoản ghim version, server chuyển đổi qua chuỗi transformer | Tốn công vận hành |
+- **Path `/v1/...`**: rõ ràng, dễ route ở gateway, phổ biến nhất.
+- **Header `Accept`**: URL sạch nhưng khó thử bằng trình duyệt.
+- Spring Framework 7 hỗ trợ sẵn: `@GetMapping(version = "1.1")`.
 
 ## 3. Quy trình một breaking change?
 
-1. Thiết kế v2, chạy **cạnh v1**: chung service layer, chỉ khác DTO/mapping ở biên.
-2. Thông báo; v1 trả `Deprecation: true` và `Sunset: <date>`.
-3. **Metric theo version và client id**; liên hệ trực tiếp client lớn.
-4. **Contract test** (OpenAPI diff, Pact) trong CI chặn breaking change vô tình.
-5. Tắt v1 sau thời hạn (thường **6–12 tháng** với API public).
+1. Làm v2 chạy **cạnh v1**, chung tầng service, chỉ khác DTO.
+2. v1 trả header `Deprecation` và `Sunset: <ngày>`.
+3. **Đo traffic theo version và client**, báo trực tiếp client lớn.
+4. **Contract test** trong CI chặn phá vô tình; tắt v1 sau 6–12 tháng.
 
 ## Câu hỏi nối tiếp
 
-- **Mobile app cũ không cập nhật được?** Lý do phải giữ version cũ lâu và dùng BFF để thích ứng phía server.
-- **Tolerant reader là gì?** Client chỉ đọc field cần và bỏ qua field lạ (Jackson `FAIL_ON_UNKNOWN_PROPERTIES=false`, mặc định trong Spring Boot).
-- **API nội bộ giữa các service?** Ưu tiên expand/contract (thêm mới, chuyển consumer, rồi xoá cũ) thay vì version.
-- **Bẫy:** "Tăng version cho mọi thay đổi." Mỗi version là chi phí bảo trì; chỉ dành cho breaking change thật.
-
-::::deep[Versioning có sẵn trong Spring Framework 7]
-Spring Framework 7 (Spring Boot 4) hỗ trợ versioning ngay trong annotation mapping (`@GetMapping(version = "1.1")`, hoặc `"1.2+"` cho 1.2 trở lên), lấy version từ path, header, query param hoặc tham số media type, cấu hình qua `WebMvcConfigurer.configureApiVersioning(ApiVersionConfigurer)` hoặc property `spring.mvc.apiversion.*` của Boot. `StandardApiVersionDeprecationHandler` có thể thêm header `Deprecation`, `Sunset`, `Link` cho version cũ. Cách tổ chức vẫn như trên: version chỉ khác ở biên, service dùng chung.
-::::
+- **Tolerant reader là gì?** Client bỏ qua field lạ (mặc định của Jackson trong Spring Boot).
+- **API nội bộ giữa các service?** Thêm mới, chuyển consumer, rồi xoá cũ, thay vì version.
+- **Bẫy:** "Tăng version cho mọi thay đổi." Mỗi version là thêm chi phí bảo trì.

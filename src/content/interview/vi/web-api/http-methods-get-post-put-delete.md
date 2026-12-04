@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**GET** đọc, **POST** tạo mới hoặc kích hoạt xử lý, **PUT** thay toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn method **theo ngữ nghĩa**, vì cache, proxy, retry và browser đều dựa vào nó.
+**GET** đọc, **POST** tạo hoặc chạy việc, **PUT** thay toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn **theo ý nghĩa**, vì cache và retry dựa vào nó.
 
 ```mermaid
 flowchart TD
@@ -31,23 +31,28 @@ flowchart TD
   Q -->|"xoá"| D["DELETE"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **GET, PUT, DELETE idempotent**; POST thì không.
-2. Tìm kiếm dùng **GET + query param** để cache, bookmark được; chỉ sang POST khi bộ lọc quá phức tạp hoặc URL quá dài.
-3. Có **side effect** (như tạo job export) thì **không bao giờ dùng GET**.
+1. GET, PUT, DELETE idempotent.
+2. Tìm kiếm dùng GET.
+3. Có tác dụng phụ thì không dùng GET.
 
 ## 1. Mỗi method có tính chất gì?
 
-| Method | Ngữ nghĩa | Safe | Idempotent | Body |
-|---|---|---|---|---|
-| GET | Đọc | Có | Có | Không nên |
-| POST | Tạo / hành động | Không | Không | Có |
-| PUT | Thay thế toàn bộ | Không | Có | Có |
-| PATCH | Sửa một phần | Không | Không bắt buộc | Có |
-| DELETE | Xoá | Không | Có | Hiếm |
+Giống động từ trong câu: "xem", "thêm", "thay", "sửa", "xoá"; dùng sai động từ thì người nghe hiểu sai.
 
-**Safe** = không đổi trạng thái server; **idempotent** = gọi nhiều lần cùng kết quả như một lần.
+| Method | Ý nghĩa | Safe | Idempotent |
+|---|---|---|---|
+| GET | Đọc | Có | Có |
+| POST | Tạo / hành động | Không | Không |
+| PUT | Thay toàn bộ | Không | Có |
+| PATCH | Sửa một phần | Không | Không bắt buộc |
+| DELETE | Xoá | Không | Có |
+
+**Safe**: không đổi dữ liệu. **Idempotent**: gọi nhiều lần kết quả như một lần.
 
 ## 2. Tìm kiếm dùng GET hay POST?
 
@@ -55,19 +60,14 @@ flowchart TD
 GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
 ```
 
-GET cache được ở CDN/browser, chia sẻ link, retry an toàn, log rõ ràng. Chỉ chuyển sang `POST /hotels/search` khi bộ lọc quá phức tạp hoặc vượt giới hạn độ dài URL (thường **~8 KB** ở proxy), chấp nhận mất cache.
+GET cache được, chia sẻ link được, retry an toàn. Chỉ dùng `POST /hotels/search` khi bộ lọc quá phức tạp hoặc URL quá dài.
 
-## 3. GET có body được không?
+## 3. Vì sao không dùng GET để tạo job?
 
-RFC 9110 nói body của GET **không có ngữ nghĩa**; nhiều proxy, CDN, client library bỏ hoặc từ chối nó. Đừng thiết kế API dựa vào body của GET.
-
-## 4. Vì sao không dùng GET để tạo job?
-
-GET bị coi là safe: **crawler, prefetch của browser, link preview, retry tự động của proxy** đều có thể gọi lại. `GET /reports/export` sẽ tạo job trùng mỗi lần ai đó mở link. Dùng `POST /exports` trả `202 Accepted`.
+Hạ tầng coi GET là an toàn nên **crawler, prefetch của trình duyệt, retry của proxy** có thể gọi lại bất cứ lúc nào. `GET /reports/export` sẽ tạo job thừa. Dùng `POST /exports`.
 
 ## Câu hỏi nối tiếp
 
-- **HEAD và OPTIONS để làm gì?** HEAD lấy header (kiểm tồn tại, kích thước); OPTIONS dùng cho CORS preflight.
-- **Để dữ liệu nhạy cảm trong query GET?** Không nên: query hiện trong access log, history, header `Referer`.
-- **Có "GET có body" chuẩn không?** Có: method `QUERY` (RFC 10008, 6/2026), safe và idempotent nhưng mang body. Mới chuẩn hoá nên kiểm tra proxy, CDN, framework có hỗ trợ trước khi dùng.
-- **Bẫy:** "POST an toàn hơn GET vì giấu tham số." Cả hai đều cần HTTPS; khác biệt là ngữ nghĩa, không phải bảo mật.
+- **GET có body được không?** Không nên; nhiều proxy bỏ hoặc từ chối body của GET.
+- **HEAD và OPTIONS để làm gì?** HEAD lấy header; OPTIONS dùng cho CORS preflight.
+- **Bẫy:** "POST an toàn hơn GET vì giấu tham số." Cả hai đều cần HTTPS; khác nhau ở ý nghĩa.

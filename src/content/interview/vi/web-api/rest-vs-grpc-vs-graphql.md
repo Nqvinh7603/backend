@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**REST + JSON** là mặc định cho API public và browser; **gRPC** hợp **giao tiếp nội bộ giữa service**; **GraphQL** hợp khi **nhiều loại client** cần hình dạng dữ liệu khác nhau từ nhiều nguồn.
+**REST** là mặc định cho API công khai; **gRPC** hợp **gọi nội bộ**; **GraphQL** hợp khi **nhiều loại client** cần dữ liệu khác nhau.
 
 ```mermaid
 flowchart TD
@@ -30,59 +30,43 @@ flowchart TD
   R -->|"mobile cần 5 API"| B["BFF gom lại"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **REST**: đơn giản, dễ debug, tận dụng **HTTP caching**.
-2. **gRPC**: Protobuf trên HTTP/2, payload nhỏ, **kiểu chặt**, streaming; tiến hoá chỉ **thêm tag mới**, `reserved` khi xoá.
-3. **GraphQL**: client tự chọn field, một round trip; phải chống **N+1** (DataLoader) và giới hạn chi phí query.
+1. REST đơn giản, có HTTP cache.
+2. gRPC nhỏ, nhanh, kiểu chặt.
+3. GraphQL phải chống N+1.
 
 ## 1. Ba lựa chọn so với nhau thế nào?
 
-| Tiêu chí | REST | gRPC | GraphQL |
+Giống ba kiểu gọi món: thực đơn cố định (REST), gọi thẳng vào bếp bằng mã món (gRPC), tự chọn từng món lên một khay (GraphQL).
+
+| | REST | gRPC | GraphQL |
 |---|---|---|---|
-| Hợp với | Public API, browser | Service-to-service | Nhiều client, UI phức tạp |
+| Hợp với | API công khai | Service gọi service | Nhiều client, UI phức tạp |
 | Hợp đồng | OpenAPI (tuỳ chọn) | `.proto` bắt buộc | Schema bắt buộc |
-| Caching | HTTP cache tự nhiên | Không | Khó (thường POST) |
-| Streaming | SSE/WebSocket riêng | Có sẵn hai chiều | Subscriptions |
-| Rủi ro | Over/under-fetching | Cần LB L7, khó gọi từ browser | N+1 resolver, query đắt |
+| Cache | HTTP cache sẵn | Không | Khó |
+| Rủi ro | Thừa/thiếu dữ liệu | Cần LB L7 | N+1, query đắt |
 
-## 2. JSON khác Protobuf ra sao?
-
-- **JSON**: text tự mô tả, đọc được, schema tuỳ chọn.
-- **Protobuf**: nhị phân, dựa trên **tag số** trong file `.proto`; thường **nhỏ hơn 3–10 lần**, parse nhanh hơn, nhưng không đọc trực tiếp được và cần schema.
-
-## 3. Tiến hoá Protobuf không vỡ client cũ thế nào?
+## 2. Thêm field vào Protobuf mà không vỡ client cũ?
 
 ```protobuf
 message Order {
   int64 id = 1;
-  string status = 2;
-  reserved 3;            // field đã xoá: không tái sử dụng số
-  string currency = 4;   // field mới: tag mới, client cũ bỏ qua
+  reserved 3;            // field đã xoá: không dùng lại số
+  string currency = 4;   // field mới: số mới, client cũ bỏ qua
 }
 ```
 
-Chỉ thêm field với tag mới, **không đổi số tag hay kiểu**, xoá thì `reserved` cả số lẫn tên. Kiểm bằng `buf breaking` trong CI.
+## 3. Màn hình mobile phải gọi 5 API thì sao?
 
-## 4. Màn hình mobile phải gọi 5 API thì sao?
-
-- **BFF** (Backend for Frontend): gom 5 lời gọi nội bộ song song thành một endpoint cho màn hình. Đơn giản, giữ được HTTP cache.
-- **GraphQL**: khi nhiều màn hình, nhiều client cùng gặp vấn đề. Linh hoạt hơn nhưng cần **DataLoader** chống N+1 và giới hạn độ sâu/chi phí query.
+- **BFF** (Backend for Frontend): gom 5 lời gọi thành một endpoint cho màn hình đó. Đơn giản, giữ HTTP cache.
+- **GraphQL**: khi nhiều màn hình, nhiều client cùng gặp; cần DataLoader và giới hạn độ sâu query.
 
 ## Câu hỏi nối tiếp
 
-- **Kiến trúc hay gặp?** REST/GraphQL ở biên, gRPC bên trong, gateway chuyển đổi (gRPC-JSON transcoding).
-- **gRPC cần lưu ý gì?** Đặt **deadline** cho mọi lời gọi; không đặt thì mặc định chờ vô hạn.
-- **Chọn dựa trên gì?** Đội ngũ và hệ sinh thái (tooling, observability, kỹ năng debug), không chỉ benchmark.
-- **Bẫy:** "gRPC luôn nhanh hơn REST nên thay hết." Với payload nhỏ và độ trễ do DB chi phối, khác biệt không đáng kể so với chi phí vận hành tăng thêm.
-
-::::deep[Vì sao gRPC thường nhanh hơn, và con số "nhanh gấp 5–10 lần" nên hiểu thế nào]
-Bốn nguồn chênh lệch:
-
-- **Payload nhị phân**: Protobuf gửi tag số thay cho tên field, không phải parse text; `{"order_id":12345,"amount":100.5}` khoảng 33 byte JSON còn chừng 10 byte Protobuf.
-- **HTTP/2 multiplexing**: nhiều lời gọi song song trên một kết nối. HTTP/1.1 có keep-alive nên vẫn dùng lại kết nối, nhưng mỗi kết nối chỉ chạy **một request tại một thời điểm**, nên client phải mở pool nhiều kết nối.
-- **Nén header (HPACK)**: header lặp lại không gửi lại nguyên văn.
-- **Stub sinh sẵn**: không có lớp map JSON động.
-
-Con số 5–10 lần đến từ benchmark serialize thuần. Trong một request thật mà DB chiếm 20 ms, phần tiết kiệm vài trăm micro giây hầu như không thấy. gRPC đáng giá nhất khi gọi **rất nhiều lần, payload lớn**, hoặc cần streaming.
-::::
+- **Kiến trúc hay gặp?** REST/GraphQL ở ngoài, gRPC bên trong.
+- **Chọn dựa trên gì?** Đội ngũ, công cụ, kỹ năng debug, không chỉ benchmark.
+- **Bẫy:** "gRPC luôn nhanh hơn REST nên thay hết." Khi DB chiếm phần lớn độ trễ, khác biệt không đáng kể.

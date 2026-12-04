@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A URL is a **plural noun** naming a resource (`/orders/123/items`), the **action is the HTTP method**, nested at most 1–2 levels. **Stateless** means each request carries everything needed to handle it, with **no session in an instance's memory**.
+URLs are **plural nouns** (`/orders/123/items`); **the action is the HTTP method**. **Stateless** means every request carries enough information, with **no session in one instance's memory**.
 
 ```mermaid
 flowchart TD
@@ -31,40 +31,31 @@ flowchart TD
   B --> S
 ```
 
+
 **3 points to say:**
 
-1. Plural nouns, 1–2 levels of nesting; URLs reflect the business model and **never expose internal service names**.
-2. A bulk-add endpoint must pick **all-or-nothing** (`422` for the batch) or **partial success** (a result per item).
-3. Using a database is still **stateless** because state lives in **shared storage**; the violation is a session in one instance's **heap**.
+1. Plural nouns, nest 1–2 levels.
+2. Don't expose service names.
+3. A session in the heap breaks statelessness.
 
-## 1. URL conventions?
+## 1. How do you design URLs?
 
-- `GET /users/42/orders?status=PAID` instead of `/getOrdersByUser?id=42`.
-- **Actions that don't fit CRUD**: model them as sub-resources or sub-verbs: `POST /orders/123/cancellation` or `POST /orders/123:cancel`.
-- Kebab-case, lowercase, no `.json` suffix, stable ids (UUID/ULID avoid revealing volumes).
+Like a home address: it says "where" (`/users/42/orders`), and "what to do" is the verb that comes with it (GET, POST).
 
-## 2. Why keep service names out of URLs?
+- `GET /users/42/orders?status=PAID`, not `/getOrdersByUser?id=42`.
+- Actions outside CRUD: `POST /orders/123/cancellation`.
+- Lowercase, hyphens, no `.json` suffix.
 
-`/order-service/api/orders` ties clients to **how you split microservices**. Split or merge services and the URLs must change. The gateway routes by resource (`/orders/**` → order-service), leaving the inside free to restructure.
+## 2. Why not put the service name in the URL?
 
-## 3. How do you design an endpoint that adds many items?
+`/order-service/api/orders` ties clients to **how you split microservices**. Split or merge services and the URL must change. The gateway routes by resource (`/orders/**` → order-service) so the inside can change freely.
 
-`POST /carts/7/items:batch`, or `POST /carts/7/items` accepting an array. The key decision:
+## 3. How does statelessness help scaling?
 
-| Style | Behavior | Response |
-|---|---|---|
-| All-or-nothing | One transaction, any failure aborts all | `422` for the whole batch |
-| Partial success | Each item independent | `207`/`200` with per-item results |
-
-Cap the batch size (e.g. 100) and support an idempotency key.
-
-## 4. How does statelessness help scaling?
-
-Without sticky sessions, the LB can send a request to **any instance**: horizontal scaling and rolling deploys are easy. JWTs or sessions in Redis both keep the app stateless. What breaks it is **a session/cart held in one instance's heap**.
+With no session stuck to an instance, the load balancer can send requests to **any instance**: adding machines and deploying are easy. JWT or sessions stored in Redis both keep the app stateless. The violation is **a session kept in one instance's `HashMap`**.
 
 ## Follow-up questions
 
-- **Does REST require HATEOAS?** That's the top level of the Richardson Maturity Model; most real APIs stop at level 2 (resources + methods + status codes).
-- **Keeping teams consistent?** An API style guide and OpenAPI linting (Spectral) beat arguing endpoint by endpoint.
-- **Deep nesting `/a/1/b/2/c/3`?** Awkward; if `c` has a global id, access `/c/3` directly.
-- **Trap:** "Stateless means the app stores nothing." It only forbids session state in one particular instance's memory.
+- **Adding many items at once?** Choose clearly between all-or-nothing and per-item success.
+- **Is HATEOAS required for REST?** No; most APIs stop at resources + methods + status codes.
+- **Trap:** "Stateless means the app stores nothing." With a database it's still stateless; only in-memory state on one instance is forbidden.

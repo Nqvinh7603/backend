@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Creating returns **`201 Created`** with **`Location`**, a successful delete returns **`204 No Content`**. **`401`** means not authenticated, **`403`** means we know who you are but you lack permission.
+Creating returns **`201 Created`** with a **`Location`** header, a successful delete returns **`204 No Content`**. **`401`** means "who are you?", **`403`** means "I know you, but you **may not**".
 
 ```mermaid
 flowchart TD
@@ -31,50 +31,44 @@ flowchart TD
   R -->|"server error"| S["5xx: retry + backoff"]
 ```
 
+
 **3 points to say:**
 
-1. **`201`** with a `Location` header pointing at the new resource; **`204`** for success with no body.
-2. **`401`** missing/bad token; **`403`** authenticated but **not allowed**.
-3. **`4xx`**: the client fixes the request before resending; **`5xx`** may be **retried with backoff**; `429` comes with **`Retry-After`**.
+1. `201` with `Location`, `204` with no body.
+2. `401` not logged in, `403` no permission.
+3. `4xx` the client fixes; `5xx` may be retried.
 
-## 1. Which codes come up most?
+## 1. Which codes are common?
+
+Like traffic lights for the client: green (2xx) carry on, amber (4xx) fix yourself and go, red (5xx) wait and try again.
 
 | Code | When |
 |---|---|
-| 200 OK | Successful read/update with a body |
-| 201 Created | Resource created, with `Location: /bookings/123` |
-| 202 Accepted | Work accepted, processed asynchronously |
-| 204 No Content | Success, no body (DELETE, PUT) |
-| 400 / 422 | Malformed / business-rule violation, validation |
-| 401 / 403 | Not authenticated / not authorized |
-| 404 / 409 | Not found / state conflict (duplicate email, version) |
-| 429 | Rate limit exceeded, with `Retry-After` |
-| 500 / 502 / 503 / 504 | App error / bad upstream / overloaded / upstream timeout |
+| 200 / 201 / 204 | Success / created / no body |
+| 400 / 422 | Bad syntax / broken rule |
+| 401 / 403 | Not authenticated / not allowed |
+| 404 / 409 | Not found / conflict (duplicate, wrong version) |
+| 429 | Rate limited, with `Retry-After` |
+| 500 / 503 | App error / overloaded |
 
-## 2. How do you return 201 in Spring?
+## 2. Returning 201 in Spring?
 
 ```java
 @PostMapping("/bookings")
 ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
     BookingResponse b = service.create(req);
-    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b);   // 201 + Location
+    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b); // 201 + Location
 }
 ```
 
-## 3. What does a second DELETE return?
+## 3. Which codes can be retried?
 
-DELETE is idempotent **in state**: after the second call the resource is still gone. The response may differ: **`404`** is valid, or **`204`** so retrying clients need no special handling. Pick one convention and document it.
-
-## 4. Which codes are retryable?
-
-- **Retry**: `502`, `503`, `504`, `429` (honoring `Retry-After`), network errors; with idempotent methods or an idempotency key.
-- **Don't retry**: `400/401/403/404/422`.
-- **`500`**: retry only if the operation is idempotent.
+- **Yes**: `502`, `503`, `504`, `429` (honour `Retry-After`), network errors.
+- **No**: `400`, `401`, `403`, `404`, `422`.
+- **`500`**: only if the operation is idempotent.
 
 ## Follow-up questions
 
-- **Why not put a `statusCode` in the body?** It duplicates the HTTP status and drifts; clients, gateways and monitoring read only the real status.
-- **Another user's resource: `403` or `404`?** `404`, so existence isn't revealed.
-- **`400` vs `422`?** `400` can't be parsed; `422` parses but breaks rules. Clients show better errors.
-- **What status does a controller return for a plain object?** Always `200`. For `201`/`204`, return a `ResponseEntity`, or put `@ResponseStatus(HttpStatus.CREATED)` on the method.
-- **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching, alerts and status-based metrics.
+- **Someone else's order: `403` or `404`?** `404`, so you don't reveal it exists.
+- **What does a second DELETE return?** `404` or `204`, as long as it's documented.
+- **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching and status-based alerts.

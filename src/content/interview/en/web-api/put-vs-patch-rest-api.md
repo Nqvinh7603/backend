@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**PUT** sends the **whole new representation** and replaces the resource: fields left out are treated as removed or reset to defaults. **PATCH** sends **only what changes**, so it must tell **"not sent"** apart from **"sent `null` to clear"**.
+**PUT** sends **all the new data**: a field you leave out is treated as removed. **PATCH** sends **only what changes**, so it must tell **"not sent"** apart from **"sent as `null`"**.
 
 ```mermaid
 flowchart TD
@@ -31,47 +31,37 @@ flowchart TD
   M -->|"not sent"| K["keep as is"]
 ```
 
+
 **3 points to say:**
 
-1. **PUT** replaces everything and is **idempotent**: a full DTO with strict `@NotNull` validation.
-2. **PATCH** changes part of it; separate absent from `null` with **JSON Merge Patch** or **`JsonNullable`**.
-3. For concurrent edits use **`If-Match`/a version** to prevent lost updates.
+1. PUT replaces everything and is idempotent.
+2. PATCH: absent differs from `null`.
+3. Concurrent edits use `If-Match`.
 
 ## 1. What does "PUT replaces" mean?
+
+Like handing in a whole new form (PUT) versus a note saying "only change my phone number" (PATCH).
 
 ```json
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
 
-The server replaces **the whole resource**. Forget `phone` and it gets cleared. It fits when the client holds the full object (a complete edit form), or for sub-collections like `PUT /roles/1/permissions` replacing the whole list.
+Forget to send `phone` and `phone` is removed.
 
-## 2. Which PATCH formats exist?
+## 2. What PATCH formats exist?
 
-| Format | Example | Traits |
+| Format | Example | Notes |
 |---|---|---|
-| JSON Merge Patch (RFC 7386) | `{"phone": null}` = clear phone; absent = keep | Simple, can't address array elements |
-| JSON Patch (RFC 6902) | `[{"op":"replace","path":"/phone","value":"0902"}]` | More powerful, more complex |
+| JSON Merge Patch | `{"phone": null}` = remove; absent = keep | Simple |
+| JSON Patch | `[{"op":"replace","path":"/phone","value":"0902"}]` | More powerful, more complex |
 
-Content types: `application/merge-patch+json` and `application/json-patch+json`.
+## 3. Why is a PATCH DTO tricky?
 
-## 3. Why are PATCH DTOs tricky?
-
-With Jackson, `String phone` **can't tell absent from `null`**. Options:
-
-- **`JsonNullable<String>`** (the openapi-jackson-nullable library).
-- Accept a **`JsonNode`/`Map`** and apply fields one by one.
-- Split into explicit **action endpoints** (`POST /users/42/deactivate`).
-
-Validation differs too: PATCH fields can't be `@NotNull`, but **if present they must be valid**.
-
-## 4. Concurrent edits?
-
-Both should use **`ETag`/`If-Match`** or `@Version` to avoid lost updates when two people edit at once.
+With Jackson, `String phone` **can't tell absent from `null`**. Options: use `JsonNullable<String>`, take a `JsonNode` and apply field by field, or use action endpoints (`POST /users/42/deactivate`).
 
 ## Follow-up questions
 
-- **Is PATCH idempotent?** It depends: a merge patch that "sets values" is; an "increment" operation isn't.
-- **Creating with PUT?** `PUT /files/{uuid}` with a client-chosen id is a natural idempotent create.
-- **Should you always use PATCH?** Many APIs do, since clients rarely hold the full object; state the trade-off rather than a dogma.
-- **Trap:** "One DTO for PUT and PATCH, ignoring `null` fields." Then clients can never clear a field.
+- **Is PATCH idempotent?** It depends: "set a value" is, "increment" isn't.
+- **Can PUT create?** Yes, `PUT /files/{uuid}` with a client-chosen id.
+- **Trap:** "One DTO for PUT and PATCH, skip `null` fields." Then clients can never clear a field.

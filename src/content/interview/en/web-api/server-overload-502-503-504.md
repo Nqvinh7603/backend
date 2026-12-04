@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Requests **queue through several layers**: kernel backlog → Tomcat connections → thread pool → DB pool (HikariCP). Whichever layer fills up shows a different symptom: **connect timeout**, **504**, **503** or **502**.
+Requests **queue through several layers**: the OS queue → Tomcat → threads → the DB pool. Whichever fills up gives a different error: **connect timeout**, **504**, **503**, **502**.
 
 ```mermaid
 flowchart TD
@@ -31,39 +31,40 @@ flowchart TD
   T -->|"crash, reset"| E4["502"]
 ```
 
+
 **3 points to say:**
 
-1. Full backlog → **connect timeout**; app slower than the LB timeout → **504**; no healthy targets or load shedding → **503**; connection closed/reset → **502**.
-2. The usual bottleneck is a **10-connection DB pool** shared by **200 Tomcat threads**.
-3. **Fail fast** with `503` + `Retry-After`, **separate health checks**, and measure saturation (`threads.busy`, `connections.pending`, p99).
+1. App slower than the LB timeout → 504.
+2. The usual bottleneck is the DB pool.
+3. Fail fast, return `503` early.
 
-## 1. What are the queues in Tomcat (Spring Boot 3 and 4)?
+## 1. Where do requests queue?
 
-| Layer | Setting | Default | When full |
-|---|---|---|---|
-| Worker threads | `server.tomcat.threads.max` | 200 | Connections wait for a thread |
-| Held connections | `server.tomcat.max-connections` | 8192 | No more accepts |
-| OS backlog | `server.tomcat.accept-count` | 100 | SYNs dropped → connect timeout |
-| DB pool | `hikari.maximum-pool-size` | 10 | Threads wait `connection-timeout` 30s |
+Like a busy restaurant: the line outside (backlog), tables (connections), waiters (threads) and the kitchen (DB pool). A slow kitchen backs everything up.
 
-The usual bottleneck is the **10-connection DB pool**: 200 threads fight over it, latency soars, and it spreads up the layers.
+| Layer | Setting | Default |
+|---|---|---|
+| Worker threads | `server.tomcat.threads.max` | 200 |
+| OS queue | `server.tomcat.accept-count` | 100 |
+| DB pool | `hikari.maximum-pool-size` | 10 |
+
+200 threads fighting over 10 DB connections is the most common bottleneck.
 
 ## 2. Where does each error come from?
 
-- **Connect timeout**: the client hits the app directly, the backlog is full, SYNs are dropped.
-- **504 Gateway Timeout**: the LB sent the request but the app didn't answer within the LB timeout (e.g. 60s).
-- **503 Service Unavailable**: the LB has no healthy targets (health checks fail because the health endpoint queues too), or the app is load shedding on purpose.
-- **502 Bad Gateway**: the app crashed/OOMed, the connection was reset, or the app's keep-alive closed before the LB's.
+- **Connect timeout**: the OS queue is full, SYN packets are dropped.
+- **504**: the LB forwarded it, but the app answered too slowly.
+- **503**: the LB has no healthy instances, or the app sheds load.
+- **502**: the app crashed or the connection closed mid-way.
 
 ## 3. How do you handle it?
 
-- **Fail fast** instead of queueing long: bound the queues, short Hikari `connection-timeout` (1–3s), return `503` + `Retry-After` early.
-- **Lightweight health checks** separated from the main thread pool (a separate management port), so an overloaded instance doesn't trigger cascading restarts.
-- **Measure**: `tomcat.threads.busy`, `hikaricp.connections.pending`, p99 latency; scale on saturation, not just CPU.
+- **Fail fast**: short DB connection wait (1–3 seconds), return `503` + `Retry-After` early.
+- **A light health check**, separate, so an overloaded instance isn't restarted in a chain.
+- **Measure** `tomcat.threads.busy`, `hikaricp.connections.pending`, p99 latency.
 
 ## Follow-up questions
 
-- **What does Little's law say?** Concurrency = throughput × latency; 10× latency needs 10× concurrency for the same throughput.
-- **Raise `threads.max` or the pool size?** Usually worse: it pushes more load onto a DB that's already choking.
-- **Do virtual threads fix it?** They remove the thread limit, but the bottleneck moves to the DB pool; you still need concurrency limits.
-- **Trap:** "A 504 means the LB is broken." It usually means the backend is too slow; check app latency before blaming infrastructure.
+- **Raise threads or pool size?** Usually worse: more load on an already choked DB.
+- **Do virtual threads solve it?** No; the bottleneck moves to the DB pool.
+- **Trap:** "504 means the load balancer failed." Usually the app is too slow.

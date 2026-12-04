@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Cache-Control`** báo browser, CDN, proxy được lưu response **bao lâu và ở đâu**. **ETag** là phiên bản của response: client gửi `If-None-Match`, chưa đổi thì server trả **`304 Not Modified`** không body.
+**`Cache-Control`** báo trình duyệt, CDN được lưu response **bao lâu, ở đâu**. **ETag** là số phiên bản: chưa đổi thì server trả **`304`** không body.
 
 ```mermaid
 flowchart TD
@@ -31,53 +31,43 @@ flowchart TD
   Q -->|"đã đổi"| O["200 + ETag mới"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. **`no-store`** cấm lưu hoàn toàn; **`no-cache`** vẫn lưu nhưng phải **revalidate** trước mỗi lần dùng.
-2. **ETag + `If-None-Match`** → **`304`** không body khi response chưa đổi.
-3. HTTP cache nằm **ngoài server** (browser, CDN), khác Redis/Caffeine; dữ liệu cá nhân chỉ **`private`**, không bao giờ `public`.
+1. `no-store` cấm lưu.
+2. `no-cache` lưu nhưng phải hỏi lại.
+3. Dữ liệu cá nhân dùng `private`.
 
 ## 1. Các directive chính?
 
+Giống hạn dùng trên hộp sữa: còn hạn thì uống luôn, hết hạn thì hỏi cửa hàng xem còn dùng được không.
+
 | Directive | Ý nghĩa |
 |---|---|
-| `max-age=60` | Tươi trong 60s, dùng không cần hỏi server |
-| `s-maxage=300` | TTL riêng cho shared cache (CDN) |
-| `public` / `private` | CDN được lưu / chỉ browser của người dùng |
-| `no-cache` | Lưu được, phải revalidate mỗi lần |
-| `no-store` | Không lưu ở đâu cả (dữ liệu nhạy cảm) |
-| `stale-while-revalidate=30` | Trả bản cũ trong lúc làm mới ngầm |
+| `max-age=60` | Dùng thẳng trong 60 giây |
+| `public` / `private` | CDN được lưu / chỉ trình duyệt |
+| `no-cache` | Lưu được, nhưng phải hỏi lại mỗi lần |
+| `no-store` | Không lưu ở đâu cả |
 
-## 2. ETag dùng trong Spring thế nào?
+## 2. Dùng ETag trong Spring thế nào?
 
 ```java
-@GetMapping("/products/{id}")
-ResponseEntity<ProductDto> get(@PathVariable long id) {
-    ProductDto p = service.get(id);
-    return ResponseEntity.ok()
-        .eTag("\"" + p.version() + "\"")            // khớp If-None-Match → 304
-        .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)))
-        .body(p);
-}
+return ResponseEntity.ok()
+    .eTag("\"" + p.version() + "\"")      // khớp If-None-Match → 304
+    .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)))
+    .body(p);
 ```
 
-- **`ShallowEtagHeaderFilter`**: tự tính ETag từ hash body; tiết kiệm băng thông nhưng server vẫn tốn CPU sinh response.
-- **ETag từ `version`**: tiết kiệm cả hai. Còn dùng với **`If-Match`** cho optimistic locking khi PUT.
+Lấy ETag từ cột `version` thì server không phải dựng lại response.
 
 ## 3. Cache response của user đã đăng nhập được không?
 
-Được, nhưng dùng **`private`** (chỉ browser) hoặc `Vary: Authorization`. Đặt `public` cho dữ liệu cá nhân là lỗi rò rỉ kinh điển: **CDN trả profile người A cho người B**.
-
-## 4. API GET nóng và chậm: tối ưu theo thứ tự nào?
-
-1. **Sửa gốc**: query, index, N+1, payload lớn (projection, phân trang, nén gzip/br).
-2. **HTTP cache/CDN** cho dữ liệu công khai.
-3. **Cache ứng dụng** (Caffeine local + Redis), có chiến lược invalidation, chống stampede.
-4. **Read replica**, precompute/denormalize.
+Được, nhưng dùng **`private`**. Đặt `public` cho dữ liệu cá nhân là lỗi rò rỉ kinh điển: **CDN trả hồ sơ người A cho người B**.
 
 ## Câu hỏi nối tiếp
 
-- **Invalidate CDN thế nào?** TTL ngắn + purge API, hoặc URL có version cho tài nguyên tĩnh (`app.3f2a.js` với `max-age` 1 năm, `immutable`).
-- **Khi nào cache đáng giá?** Tỉ lệ đọc/ghi cao và dữ liệu chịu được độ cũ; đo cache hit ratio.
-- **`Last-Modified` khác ETag?** Theo thời gian, độ phân giải 1 giây; ETag chính xác hơn.
-- **Bẫy:** "`no-cache` nghĩa là không cache." Đó là `no-store`; `no-cache` vẫn lưu và revalidate.
+- **Xoá cache CDN thế nào?** TTL ngắn kèm purge, hoặc tên file có version (`app.3f2a.js`).
+- **`Last-Modified` khác ETag?** Theo thời gian, chính xác tới giây; ETag chính xác hơn.
+- **Bẫy:** "`no-cache` nghĩa là không cache." Đó là `no-store`; `no-cache` vẫn lưu và hỏi lại.

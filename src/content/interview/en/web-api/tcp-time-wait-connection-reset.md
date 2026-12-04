@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**TIME_WAIT** is the state the **side that closes first** holds for about **2×MSL** (fixed at 60 seconds on Linux) so late packets don't leak into a new connection; opening and closing constantly to the same destination **exhausts ephemeral ports**. **"Connection reset by peer"** means the other side sent an **RST**, most often because a request went out on a keep-alive connection already closed for being idle.
+**TIME_WAIT** is the side that **closed first** holding the connection for **60 seconds** so late packets don't mix into a new one. **Connection reset** means the other side sent an **RST** to cut it off.
 
 ```mermaid
 flowchart TD
@@ -31,39 +31,36 @@ flowchart TD
   R --> I["fix: client idle shortest"]
 ```
 
+
 **3 points to say:**
 
-1. TIME_WAIT is **correct TCP behavior**; port exhaustion (`Cannot assign requested address`) is fixed by **reusing connections**, not kernel tuning.
-2. Reset by peer comes from an **idle keep-alive being closed**, a server restart/crash, or a proxy/firewall cutting the connection.
-3. Order idle timeouts **client < server < LB**; never use `tcp_tw_recycle` (removed from Linux).
+1. Running out of ports: reuse connections.
+2. Resets often come from closed idle connections.
+3. Idle timeouts: client < server < LB.
 
 ## 1. How does TIME_WAIT exhaust ports?
 
-- Each outbound connection takes **one source port**; the default ephemeral range is about **28k ports** (`32768–60999`).
-- 500 new connections per second to one destination, each held 60s → **30k** → ports exhausted.
-- Check: `ss -tan state time-wait | wc -l`.
+Like a car park that must leave a space empty for a minute after each car leaves: constant comings and goings fill it even when it isn't busy.
 
-## 2. How do you fix TIME_WAIT problems?
+- Each outgoing connection uses **one source port**; by default there are about **28 thousand**.
+- 500 connections/second to one destination, each held 60 seconds → **30 thousand** → no ports left, error `Cannot assign requested address`.
 
-- **The right fix**: **reuse connections** (connection pools, HTTP keep-alive), not kernel tuning.
-- **Supporting tweaks**: `net.ipv4.tcp_tw_reuse=1` on the client side, a wider `ip_local_port_range`.
-- **Never** use `tcp_tw_recycle`: it was removed from Linux because it broke clients behind NAT.
+**The right fix**: **reuse connections** (connection pools, keep-alive), not kernel tweaks.
 
-## 3. What causes "Connection reset by peer"?
+## 2. Where does "connection reset by peer" come from?
 
-| Cause | Symptom | Fix |
-|---|---|---|
-| Keep-alive closed by the server as idle | Sporadic errors on the first request after a quiet spell | Client pool idle timeout shorter than server/LB |
-| Server restart, OOM, deploy | Errors clustered around deploys | Graceful shutdown, retry idempotent requests |
-| LB/firewall drops the connection | Exactly after N idle minutes | Keepalives, `maxLifetime` below the timeout |
-| Full accept queue | Comes with high load | More capacity, `somaxconn`, shed load |
-| Server closes early on oversized bodies | Large uploads | Explicit size limits, return `413` |
+| Cause | Sign |
+|---|---|
+| Keep-alive connection closed while idle | Error on the first request after a quiet spell |
+| Server restart, OOM, deploy | Errors cluster at deploy time |
+| Load balancer or firewall cut it | Exactly after N idle minutes |
 
-**Debug**: line up timestamps with deploys/GC, `tcpdump` to see who sent the RST, compare idle timeouts along the path (app server, LB, NAT).
+## 3. How do you investigate?
+
+Match error times with deploys; use `tcpdump` to see who sends the RST; compare idle timeouts along the path (app, LB, NAT).
 
 ## Follow-up questions
 
-- **How does it differ from `Connection refused`?** Refused means nothing listens on the port, an RST right after SYN; a timeout means packets are silently dropped.
-- **The golden rule for idle timeouts?** Client < server < LB, so the client always closes first, in a controlled way.
-- **Lots of TIME_WAIT on a server?** Usually harmless; the problem is on clients opening short-lived connections.
-- **Trap:** "Lots of TIME_WAIT is a bug to switch off." It's correct TCP behavior; what needs fixing is the lack of connection reuse.
+- **How is `Connection refused` different?** Nobody listens on that port, so it's rejected immediately.
+- **Can you use `tcp_tw_recycle`?** No; it was removed from Linux because it broke clients behind NAT.
+- **Trap:** "Lots of TIME_WAIT is a bug to switch off." It's correct TCP; fix the lack of connection reuse.

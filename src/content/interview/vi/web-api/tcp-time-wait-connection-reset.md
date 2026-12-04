@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**TIME_WAIT** là trạng thái bên **chủ động đóng** giữ khoảng **2×MSL** (Linux cố định 60 giây) để gói trễ không lẫn vào connection mới; mở rồi đóng liên tục tới cùng đích thì **cạn ephemeral port**. **"Connection reset by peer"** là bên kia gửi **RST**, hay gặp nhất khi gửi lên connection keep-alive đã bị đóng vì idle.
+**TIME_WAIT** là bên **chủ động đóng** giữ kết nối **60 giây** để gói trễ không lẫn vào kết nối mới. **Connection reset** là bên kia gửi **RST** cắt ngang.
 
 ```mermaid
 flowchart TD
@@ -31,39 +31,38 @@ flowchart TD
   R --> I["sửa: idle client ngắn nhất"]
 ```
 
+
+
+
 **3 ý phải nói:**
 
-1. TIME_WAIT là **cơ chế đúng** của TCP; cạn port (`Cannot assign requested address`) chữa bằng **tái sử dụng connection**, không phải chỉnh kernel.
-2. Reset by peer do **keep-alive idle bị đóng**, server restart/crash, hoặc proxy/firewall cắt connection.
-3. Idle timeout xếp **client < server < LB**; đừng dùng `tcp_tw_recycle` (đã bị gỡ khỏi Linux).
+1. Cạn port thì dùng lại kết nối.
+2. Reset hay do kết nối rảnh bị đóng.
+3. Idle timeout: client < server < LB.
 
 ## 1. TIME_WAIT gây cạn port thế nào?
 
-- Mỗi connection ra ngoài chiếm **một cổng nguồn**; dải ephemeral mặc định khoảng **28k cổng** (`32768–60999`).
-- Mở 500 connection/giây tới cùng một đích, mỗi cái giữ 60s → **30k** → cạn cổng.
-- Kiểm tra: `ss -tan state time-wait | wc -l`.
+Giống bãi xe phải để trống chỗ 1 phút sau khi xe rời đi: xe ra vào liên tục thì hết chỗ dù bãi không đông.
 
-## 2. Chữa TIME_WAIT thế nào?
+- Mỗi kết nối ra ngoài chiếm **một cổng nguồn**; mặc định có khoảng **28 nghìn cổng**.
+- Mở 500 kết nối/giây tới cùng đích, mỗi cái giữ 60 giây → **30 nghìn** → hết cổng, lỗi `Cannot assign requested address`.
 
-- **Đúng**: **tái sử dụng connection** (connection pool, HTTP keep-alive), không phải chỉnh kernel.
-- **Phụ trợ**: `net.ipv4.tcp_tw_reuse=1` cho phía client, mở rộng `ip_local_port_range`.
-- **Đừng** dùng `tcp_tw_recycle`: đã bị gỡ khỏi Linux vì phá client sau NAT.
+**Sửa đúng**: **dùng lại kết nối** (connection pool, keep-alive), không chỉnh kernel.
 
-## 3. "Connection reset by peer" do đâu?
+## 2. "Connection reset by peer" do đâu?
 
-| Nguyên nhân | Dấu hiệu | Cách chữa |
-|---|---|---|
-| Keep-alive bị server đóng do idle | Lỗi rải rác ở request đầu sau thời gian rảnh | Idle timeout của client pool ngắn hơn server/LB |
-| Server restart, OOM, deploy | Lỗi dồn theo thời điểm deploy | Graceful shutdown, retry request idempotent |
-| LB/firewall cắt connection | Đúng sau N phút idle | Keepalive, `maxLifetime` ngắn hơn timeout |
-| Accept queue đầy | Đi kèm tải cao | Tăng capacity, `somaxconn`, giảm tải |
-| Server đóng sớm khi body quá lớn | Upload lớn | Giới hạn kích thước rõ, trả `413` |
+| Nguyên nhân | Dấu hiệu |
+|---|---|
+| Kết nối keep-alive bị đóng vì rảnh | Lỗi ở request đầu sau lúc rảnh |
+| Server restart, OOM, deploy | Lỗi dồn đúng lúc deploy |
+| Load balancer, firewall cắt | Đúng sau N phút rảnh |
 
-**Debug**: so timestamp với deploy/GC, `tcpdump` xem ai gửi RST, đối chiếu idle timeout dọc đường (app server, LB, NAT).
+## 3. Điều tra thế nào?
+
+So thời điểm lỗi với lịch deploy; `tcpdump` xem ai gửi RST; đối chiếu idle timeout dọc đường (app, LB, NAT).
 
 ## Câu hỏi nối tiếp
 
-- **Khác `Connection refused` ra sao?** Refused là không ai nghe cổng, RST ngay khi SYN; timeout là gói bị drop im lặng.
-- **Quy tắc vàng về idle timeout?** Client < server < LB, để phía client luôn đóng trước một cách có kiểm soát.
-- **Server có nhiều TIME_WAIT thì sao?** Thường vô hại; vấn đề nằm ở phía client mở connection ngắn hạn.
-- **Bẫy:** "TIME_WAIT nhiều là bug cần tắt." Nó là cơ chế đúng của TCP; thứ cần sửa là việc không tái sử dụng connection.
+- **Khác `Connection refused` ra sao?** Refused là không ai nghe ở cổng đó, bị từ chối ngay.
+- **Dùng `tcp_tw_recycle` được không?** Không; đã bị gỡ khỏi Linux vì làm hỏng client sau NAT.
+- **Bẫy:** "TIME_WAIT nhiều là bug cần tắt." Nó là cơ chế đúng; cần sửa việc không dùng lại kết nối.

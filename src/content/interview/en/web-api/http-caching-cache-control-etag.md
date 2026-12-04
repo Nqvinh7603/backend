@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**`Cache-Control`** tells browsers, CDNs and proxies **how long and where** a response may be stored. An **ETag** is the response's version: the client sends `If-None-Match`, and if nothing changed the server returns **`304 Not Modified`** with no body.
+**`Cache-Control`** tells browsers and CDNs **how long and where** a response may be stored. **ETag** is a version number: if nothing changed, the server returns **`304`** with no body.
 
 ```mermaid
 flowchart TD
@@ -31,53 +31,41 @@ flowchart TD
   Q -->|"changed"| O["200 + new ETag"]
 ```
 
+
 **3 points to say:**
 
-1. **`no-store`** forbids storing at all; **`no-cache`** stores but must **revalidate** before every use.
-2. **ETag + `If-None-Match`** → **`304`** with no body when the response is unchanged.
-3. HTTP caching lives **outside the server** (browser, CDN), unlike Redis/Caffeine; personal data is **`private`** only, never `public`.
+1. `no-store` forbids storing.
+2. `no-cache` stores but must revalidate.
+3. Personal data uses `private`.
 
 ## 1. The main directives?
 
+Like the expiry date on a milk carton: before it, drink it; after it, ask the shop whether it's still fine.
+
 | Directive | Meaning |
 |---|---|
-| `max-age=60` | Fresh for 60s, used without asking the server |
-| `s-maxage=300` | A separate TTL for shared caches (CDNs) |
-| `public` / `private` | CDNs may store it / only the user's browser |
-| `no-cache` | May be stored, must revalidate every time |
-| `no-store` | Not stored anywhere (sensitive data) |
-| `stale-while-revalidate=30` | Serve the stale copy while refreshing in the background |
+| `max-age=60` | Use directly for 60 seconds |
+| `public` / `private` | CDN may store / browser only |
+| `no-cache` | May store, must ask again each time |
+| `no-store` | Store nowhere |
 
-## 2. How do you use ETags in Spring?
+## 2. Using ETag in Spring?
 
 ```java
-@GetMapping("/products/{id}")
-ResponseEntity<ProductDto> get(@PathVariable long id) {
-    ProductDto p = service.get(id);
-    return ResponseEntity.ok()
-        .eTag("\"" + p.version() + "\"")            // matches If-None-Match → 304
-        .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)))
-        .body(p);
-}
+return ResponseEntity.ok()
+    .eTag("\"" + p.version() + "\"")      // matches If-None-Match → 304
+    .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)))
+    .body(p);
 ```
 
-- **`ShallowEtagHeaderFilter`**: computes the ETag from a body hash; saves bandwidth but the server still spends CPU building the response.
-- **ETag from `version`**: saves both. It also pairs with **`If-Match`** for optimistic locking on PUT.
+Taking the ETag from a `version` column means the server needn't rebuild the response.
 
 ## 3. Can you cache responses for logged-in users?
 
-Yes, with **`private`** (browser only) or `Vary: Authorization`. Marking personal data `public` is the classic leak: **the CDN serves user A's profile to user B**.
-
-## 4. A hot, slow GET API: in what order do you optimize?
-
-1. **Fix the root**: queries, indexes, N+1, big payloads (projections, pagination, gzip/br compression).
-2. **HTTP cache/CDN** for public data.
-3. **App cache** (local Caffeine + Redis), with an invalidation strategy and stampede protection.
-4. **Read replicas**, precompute/denormalize.
+Yes, but with **`private`**. Marking personal data `public` is the classic leak: **the CDN serves user A's profile to user B**.
 
 ## Follow-up questions
 
-- **Invalidating a CDN?** Short TTLs + a purge API, or versioned URLs for static assets (`app.3f2a.js` with a 1-year `max-age`, `immutable`).
-- **When is caching worth it?** High read/write ratio and data that tolerates staleness; measure the hit ratio.
-- **`Last-Modified` vs ETag?** Time-based with 1-second resolution; ETags are more precise.
-- **Trap:** "`no-cache` means don't cache." That's `no-store`; `no-cache` still stores and revalidates.
+- **How do you clear a CDN?** Short TTL plus purge, or versioned file names (`app.3f2a.js`).
+- **`Last-Modified` vs ETag?** Time-based with one-second precision; ETag is more exact.
+- **Trap:** "`no-cache` means don't cache." That's `no-store`; `no-cache` stores and revalidates.
