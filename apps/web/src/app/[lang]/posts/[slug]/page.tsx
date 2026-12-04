@@ -1,3 +1,4 @@
+import { SimulationLinks } from "@/features/simulations/simulation-links";
 import { ArrowRight, CalendarDays, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -123,6 +124,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           <div className={series ? "-mt-px xl:hidden" : "mt-6 xl:hidden"}>
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
+          <SimulationLinks locale={lang} posts={[slug]} className="mt-6" />
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
           {series && <SeriesPager locale={lang} series={series} className="mt-12" />}

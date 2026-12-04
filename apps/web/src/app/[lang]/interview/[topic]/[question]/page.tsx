@@ -1,3 +1,4 @@
+import { SimulationLinks } from "@/features/simulations/simulation-links";
 import { ContentPreviewBanner } from "@/features/content/preview-banner";
 import { BookOpen } from "lucide-react";
 import type { Metadata } from "next";
@@ -100,6 +101,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
             <p className="text-ui text-muted-foreground">{text.noAnswer}</p>
           )}
         </div>
+        <SimulationLinks locale={lang} posts={data.postSlugs} className="mt-10" />
         {(data.related.length > 0 || data.posts.length > 0) && (
           <div className="mt-12 grid gap-6 sm:grid-cols-2">
             {data.related.length > 0 && (

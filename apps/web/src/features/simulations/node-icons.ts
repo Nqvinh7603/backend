@@ -10,6 +10,7 @@ const logoRules: [RegExp, string][] = [
   [/redis/i, "redis"],
   [/postgres|primary|replica/i, "postgresql"],
   [/kafka/i, "kafka"],
+  [/exchange|queue|rabbitmq/i, "rabbitmq"],
   [/nginx/i, "nginx"],
   [/spring cloud gateway|^gateway$/i, "spring"],
   [/-service$|^app #/i, "springboot"],
