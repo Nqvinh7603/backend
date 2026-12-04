@@ -53,10 +53,10 @@ class SepayWebhookController {
 		}
 		long id = body.path("id").asLong(0);
 		long amount = body.path("transferAmount").asLong(0);
-		if (id <= 0) {
-			throw new ProException(400, "invalid_input", "id is required");
-		}
-		if (!"in".equals(body.path("transferType").asString("")) || amount <= 0) {
+		// SePay's "Gửi thử" button posts a sample without a real transaction id: acknowledge it, change nothing.
+		if (id <= 0 || !"in".equals(body.path("transferType").asString("")) || amount <= 0) {
+			log.info("SePay webhook ignored (id {}, type '{}', amount {}), fields {}", id,
+					body.path("transferType").asString(""), amount, body.propertyNames());
 			return ResponseEntity.ok(new Ack(true, "IGNORED"));
 		}
 		// SePay may cut our code out into `code` (when a payment-code prefix is set) and leave the rest in `content`.
