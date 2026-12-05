@@ -1,4 +1,8 @@
-Each stdin line is a transfer `TIER amount` (VND), e.g. `PREMIUM 200000`. Fees by tier:
+A money transfer gateway charges fees by 3 customer tiers, and new tiers are coming.
+
+**Task**
+
+Compute each transfer's fee with polymorphism: each constant of `enum Tier` carries a `FeePolicy`; no `switch`/`if` on the tier.
 
 | Tier | Fee |
 |---|---|
@@ -6,6 +10,12 @@ Each stdin line is a transfer `TIER amount` (VND), e.g. `PREMIUM 200000`. Fees b
 | `PREMIUM` | 0.5% of the amount, rounded to 2 decimals `HALF_UP` |
 | `VIP` | 0 |
 
-For each transfer print `TIER amount fee total` (every number with exactly 2 decimals). The last line is `FEE total`, the sum of all fees collected.
+**Input / Output**
 
-Pick the fee with polymorphism: each constant of `enum Tier` carries a `FeePolicy`; no `switch`/`if` on the tier. An unknown tier or an amount ≤ 0 prints `REJECTED <original line>` and is skipped.
+- Input: each line is a transfer `TIER amount` (VND), e.g. `PREMIUM 200000`.
+- Output: each transfer prints `TIER amount fee total`; the last line `FEE total` is the sum of all fees collected. Every number has exactly 2 decimals.
+- Unknown tier or amount ≤ 0: print `REJECTED <original line>` and skip it.
+
+**Constraints**
+
+- Only the 3 tiers in the table exist; amounts are decimals.

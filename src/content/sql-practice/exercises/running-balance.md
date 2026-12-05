@@ -11,17 +11,27 @@ title:
   en: Running balance of a wallet
 prompt:
   vi: |
-    Với ví `wallet_id = 21`, liệt kê các giao dịch **thành công** theo thời gian, kèm số tiền có dấu (`deposit`, `transfer_in` là dương; `withdraw`, `transfer_out`, `fee` là âm) và số dư luỹ kế sau mỗi giao dịch.
+    Màn sao kê của ví `wallet_id = 21` hiện số dư sau từng giao dịch.
 
-    Sắp theo `created_at`, rồi `id`. **Thứ tự dòng được chấm.**
+    **Yêu cầu**
 
-    Cột: `id`, `created_at`, `signed_amount`, `running_balance`.
+    Liệt kê các giao dịch **thành công** của ví 21, kèm số tiền có dấu (`deposit`, `transfer_in` dương; `withdraw`, `transfer_out`, `fee` âm) và số dư luỹ kế sau mỗi giao dịch.
+
+    **Đầu ra**
+
+    - Cột: `id`, `created_at`, `signed_amount`, `running_balance`.
+    - Thứ tự: `created_at`, rồi `id`; thứ tự dòng được chấm.
   en: |
-    For wallet `wallet_id = 21`, list the **successful** transactions in time order with a signed amount (`deposit`, `transfer_in` positive; `withdraw`, `transfer_out`, `fee` negative) and the running balance after each one.
+    The statement screen of wallet `wallet_id = 21` shows the balance after each transaction.
 
-    Order by `created_at`, then `id`. **Row order is graded.**
+    **Task**
 
-    Columns: `id`, `created_at`, `signed_amount`, `running_balance`.
+    List the **successful** transactions of wallet 21 with a signed amount (`deposit`, `transfer_in` positive; `withdraw`, `transfer_out`, `fee` negative) and the running balance after each one.
+
+    **Output**
+
+    - Columns: `id`, `created_at`, `signed_amount`, `running_balance`.
+    - Order: `created_at`, then `id`; row order is graded.
 hints:
   - vi: "Số tiền có dấu: `CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END`."
     en: "Signed amount: `CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END`."

@@ -1,5 +1,16 @@
-The monthly report prints each account's best day: the day with the largest net cash flow (money in minus money out). Each stdin line is `ACCOUNT v1 v2 …`: the net flow per day, integers that may be negative, |v| ≤ 10^12. An account may have no days (just the id). At most 1000 lines, at most 31 values per line.
+The monthly report prints the best day of up to 1000 accounts: the day with the largest net cash flow (in minus out).
 
-For each line, in input order, print `ACCOUNT best=X` with X the largest value, or `ACCOUNT best=none` when there are no days.
+**Task**
+
+Find each account's largest value.
 
 An AI wrote the code below. The examples pass, but some hidden tests fail. Find the bug and fix it, keeping the input and output format.
+
+**Input / Output**
+
+- Input: each line is `ACCOUNT v1 v2 …`, the net flow per day (integers, possibly negative); a line may hold just the account id.
+- Output: for each line, in input order, `ACCOUNT best=X` with X the largest value, or `ACCOUNT best=none` when there are no days.
+
+**Constraints**
+
+- At most 1000 lines, at most 31 values per line; |v| ≤ 10^12.

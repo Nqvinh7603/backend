@@ -11,17 +11,25 @@ title:
   en: Users who never referred anyone (the NOT IN NULL trap)
 prompt:
   vi: |
-    `users.referred_by` là id của người đã giới thiệu. Tìm những người dùng **chưa giới thiệu ai**.
+    `users.referred_by` là id của người đã giới thiệu; phần lớn người dùng có cột này là NULL.
 
-    Thử `WHERE id NOT IN (SELECT referred_by FROM users)` trước và xem vì sao nó trả về 0 dòng.
+    **Yêu cầu**
 
-    Cột: `user_id`, `email`.
+    Tìm những người dùng **chưa giới thiệu ai**. Thử `WHERE id NOT IN (SELECT referred_by FROM users)` trước và xem vì sao nó trả về 0 dòng.
+
+    **Đầu ra**
+
+    - Cột: `user_id`, `email`.
   en: |
-    `users.referred_by` is the id of the referrer. Find the users who **never referred anyone**.
+    `users.referred_by` is the id of the referrer; for most users it is NULL.
 
-    Try `WHERE id NOT IN (SELECT referred_by FROM users)` first and see why it returns zero rows.
+    **Task**
 
-    Columns: `user_id`, `email`.
+    Find the users who **never referred anyone**. Try `WHERE id NOT IN (SELECT referred_by FROM users)` first and see why it returns zero rows.
+
+    **Output**
+
+    - Columns: `user_id`, `email`.
 hints:
   - vi: "`x NOT IN (1, 2, NULL)` nghĩa là `x <> 1 AND x <> 2 AND x <> NULL`; vế cuối là UNKNOWN nên cả biểu thức không bao giờ TRUE."
     en: "`x NOT IN (1, 2, NULL)` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole thing is never TRUE."

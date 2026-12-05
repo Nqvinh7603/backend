@@ -231,8 +231,8 @@
     "en": "Wallets per user"
    },
    "prompt": {
-    "vi": "Liệt kê **mọi** người dùng kèm số ví họ có, kể cả người chưa có ví nào (số ví là 0).\n\nCột: `user_id`, `email`, `wallet_count`.",
-    "en": "List **every** user with the number of wallets they own, including users with no wallet (count 0).\n\nColumns: `user_id`, `email`, `wallet_count`."
+    "vi": "Trang quản trị cần số ví của từng người dùng, kể cả người chưa mở ví nào.\n\n**Yêu cầu**\n\nLiệt kê **mọi** người dùng kèm số ví họ có; người chưa có ví thì số ví là 0.\n\n**Đầu ra**\n\n- Cột: `user_id`, `email`, `wallet_count`.",
+    "en": "The admin page needs each user's wallet count, including users who never opened one.\n\n**Task**\n\nList **every** user with the number of wallets they own; users with no wallet get 0.\n\n**Output**\n\n- Columns: `user_id`, `email`, `wallet_count`."
    },
    "hints": [
     {
@@ -490,8 +490,8 @@
     "en": "Successful deposits per user"
    },
    "prompt": {
-    "vi": "Với **mọi** người dùng, tính tổng số tiền nạp (`type = 'deposit'`) **thành công** (`status = 'success'`) trên tất cả ví của họ. Người chưa nạp lần nào phải hiện với tổng là 0.\n\nCột: `user_id`, `total_deposit`.",
-    "en": "For **every** user, sum the **successful** (`status = 'success'`) deposits (`type = 'deposit'`) across all of their wallets. Users who never deposited must appear with 0.\n\nColumns: `user_id`, `total_deposit`."
+    "vi": "Báo cáo nạp tiền phải liệt kê đủ mọi người dùng, kể cả người chưa nạp đồng nào.\n\n**Yêu cầu**\n\nVới **mọi** người dùng, tính tổng số tiền nạp (`type = 'deposit'`) **thành công** (`status = 'success'`) trên tất cả ví của họ. Người chưa nạp có tổng là 0.\n\n**Đầu ra**\n\n- Cột: `user_id`, `total_deposit`.",
+    "en": "The deposit report must list every user, including those who never deposited anything.\n\n**Task**\n\nFor **every** user, sum the **successful** (`status = 'success'`) deposits (`type = 'deposit'`) across all their wallets. Users who never deposited get 0.\n\n**Output**\n\n- Columns: `user_id`, `total_deposit`."
    },
    "hints": [
     {
@@ -706,8 +706,8 @@
     "en": "Categories with at least 3 active products"
    },
    "prompt": {
-    "vi": "Tìm các danh mục có **ít nhất 3** sản phẩm đang bán (`active = true`).\n\nCột: `category_name`, `product_count`.",
-    "en": "Find the categories that have **at least 3** active products (`active = true`).\n\nColumns: `category_name`, `product_count`."
+    "vi": "Trang chủ chỉ hiện danh mục có đủ hàng để bày, tức từ 3 sản phẩm đang bán trở lên.\n\n**Yêu cầu**\n\nTìm các danh mục có **ít nhất 3** sản phẩm đang bán (`active = true`).\n\n**Đầu ra**\n\n- Cột: `category_name`, `product_count`.",
+    "en": "The home page only shows categories with enough to display: 3 or more active products.\n\n**Task**\n\nFind the categories that have **at least 3** active products (`active = true`).\n\n**Output**\n\n- Columns: `category_name`, `product_count`."
    },
    "hints": [
     {
@@ -773,8 +773,8 @@
     "en": "Users who never referred anyone (the NOT IN NULL trap)"
    },
    "prompt": {
-    "vi": "`users.referred_by` là id của người đã giới thiệu. Tìm những người dùng **chưa giới thiệu ai**.\n\nThử `WHERE id NOT IN (SELECT referred_by FROM users)` trước và xem vì sao nó trả về 0 dòng.\n\nCột: `user_id`, `email`.",
-    "en": "`users.referred_by` is the id of the referrer. Find the users who **never referred anyone**.\n\nTry `WHERE id NOT IN (SELECT referred_by FROM users)` first and see why it returns zero rows.\n\nColumns: `user_id`, `email`."
+    "vi": "`users.referred_by` là id của người đã giới thiệu; phần lớn người dùng có cột này là NULL.\n\n**Yêu cầu**\n\nTìm những người dùng **chưa giới thiệu ai**. Thử `WHERE id NOT IN (SELECT referred_by FROM users)` trước và xem vì sao nó trả về 0 dòng.\n\n**Đầu ra**\n\n- Cột: `user_id`, `email`.",
+    "en": "`users.referred_by` is the id of the referrer; for most users it is NULL.\n\n**Task**\n\nFind the users who **never referred anyone**. Try `WHERE id NOT IN (SELECT referred_by FROM users)` first and see why it returns zero rows.\n\n**Output**\n\n- Columns: `user_id`, `email`."
    },
    "hints": [
     {
@@ -923,8 +923,8 @@
     "en": "Products bought by customers in Singapore (EXISTS instead of JOIN)"
    },
    "prompt": {
-    "vi": "Liệt kê các sản phẩm xuất hiện trong **ít nhất một** đơn đã thanh toán (`orders.status = 'paid'`) của người dùng ở Singapore (`users.country = 'SG'`). Mỗi sản phẩm **một dòng**.\n\nCột: `product_id`, `name`.",
-    "en": "List the products that appear in **at least one** paid order (`orders.status = 'paid'`) placed by a user in Singapore (`users.country = 'SG'`). **One row** per product.\n\nColumns: `product_id`, `name`."
+    "vi": "Đội nhập hàng cần biết sản phẩm nào đã bán được cho khách ở Singapore.\n\n**Yêu cầu**\n\nLiệt kê các sản phẩm xuất hiện trong **ít nhất một** đơn đã thanh toán (`orders.status = 'paid'`) của người dùng ở Singapore (`users.country = 'SG'`). Mỗi sản phẩm **một dòng**.\n\n**Đầu ra**\n\n- Cột: `product_id`, `name`.",
+    "en": "Purchasing needs to know which products have sold to customers in Singapore.\n\n**Task**\n\nList the products that appear in **at least one** paid order (`orders.status = 'paid'`) placed by a user in Singapore (`users.country = 'SG'`). **One row** per product.\n\n**Output**\n\n- Columns: `product_id`, `name`."
    },
    "hints": [
     {
@@ -995,8 +995,8 @@
     "en": "Two most expensive products per category"
    },
    "prompt": {
-    "vi": "Với mỗi danh mục, lấy **2** sản phẩm đang bán (`active`) đắt nhất. Giá bằng nhau thì sản phẩm có `id` nhỏ hơn đứng trước. Bỏ qua sản phẩm không có danh mục.\n\nCột: `category_name`, `product_name`, `price`, `rank` (1 hoặc 2).",
-    "en": "For each category, return the **2** most expensive active products. On equal prices, the smaller `id` comes first. Skip products with no category.\n\nColumns: `category_name`, `product_name`, `price`, `rank` (1 or 2)."
+    "vi": "Trang danh mục đặt 2 sản phẩm đắt nhất lên đầu.\n\n**Yêu cầu**\n\nVới mỗi danh mục, lấy **2** sản phẩm đang bán (`active`) đắt nhất. Giá bằng nhau thì `id` nhỏ hơn đứng trước. Bỏ qua sản phẩm không có danh mục.\n\n**Đầu ra**\n\n- Cột: `category_name`, `product_name`, `price`, `rank` (1 hoặc 2).",
+    "en": "Each category page puts its 2 most expensive products on top.\n\n**Task**\n\nFor each category, return the **2** most expensive active products. On equal prices, the smaller `id` comes first. Skip products with no category.\n\n**Output**\n\n- Columns: `category_name`, `product_name`, `price`, `rank` (1 or 2)."
    },
    "hints": [
     {
@@ -1132,8 +1132,8 @@
     "en": "Running balance of a wallet"
    },
    "prompt": {
-    "vi": "Với ví `wallet_id = 21`, liệt kê các giao dịch **thành công** theo thời gian, kèm số tiền có dấu (`deposit`, `transfer_in` là dương; `withdraw`, `transfer_out`, `fee` là âm) và số dư luỹ kế sau mỗi giao dịch.\n\nSắp theo `created_at`, rồi `id`. **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `signed_amount`, `running_balance`.",
-    "en": "For wallet `wallet_id = 21`, list the **successful** transactions in time order with a signed amount (`deposit`, `transfer_in` positive; `withdraw`, `transfer_out`, `fee` negative) and the running balance after each one.\n\nOrder by `created_at`, then `id`. **Row order is graded.**\n\nColumns: `id`, `created_at`, `signed_amount`, `running_balance`."
+    "vi": "Màn sao kê của ví `wallet_id = 21` hiện số dư sau từng giao dịch.\n\n**Yêu cầu**\n\nLiệt kê các giao dịch **thành công** của ví 21, kèm số tiền có dấu (`deposit`, `transfer_in` dương; `withdraw`, `transfer_out`, `fee` âm) và số dư luỹ kế sau mỗi giao dịch.\n\n**Đầu ra**\n\n- Cột: `id`, `created_at`, `signed_amount`, `running_balance`.\n- Thứ tự: `created_at`, rồi `id`; thứ tự dòng được chấm.",
+    "en": "The statement screen of wallet `wallet_id = 21` shows the balance after each transaction.\n\n**Task**\n\nList the **successful** transactions of wallet 21 with a signed amount (`deposit`, `transfer_in` positive; `withdraw`, `transfer_out`, `fee` negative) and the running balance after each one.\n\n**Output**\n\n- Columns: `id`, `created_at`, `signed_amount`, `running_balance`.\n- Order: `created_at`, then `id`; row order is graded."
    },
    "hints": [
     {
@@ -1245,8 +1245,8 @@
     "en": "Page 2 with keyset pagination"
    },
    "prompt": {
-    "vi": "Danh sách đơn sắp theo `created_at DESC, id DESC`, mỗi trang 10 đơn. Dòng cuối của trang 1 là `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\nViết truy vấn trang 2 **không dùng OFFSET**: bắt đầu ngay sau dòng đó. Nhiều đơn có cùng `created_at`, nên đừng làm rơi đơn nào. **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `status`.",
-    "en": "Orders are listed by `created_at DESC, id DESC`, 10 per page. The last row of page 1 is `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\nWrite the page 2 query **without OFFSET**: start right after that row. Several orders share a `created_at`, so do not drop any. **Row order is graded.**\n\nColumns: `id`, `created_at`, `status`."
+    "vi": "Danh sách đơn sắp theo `created_at DESC, id DESC`, 10 đơn mỗi trang. Dòng cuối của trang 1 là `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\n**Yêu cầu**\n\nViết truy vấn trang 2 **không dùng OFFSET**: bắt đầu ngay sau dòng đó. Nhiều đơn có cùng `created_at`, đừng làm rơi đơn nào.\n\n**Đầu ra**\n\n- Cột: `id`, `created_at`, `status`.\n- Thứ tự: `created_at DESC, id DESC`, 10 dòng; thứ tự dòng được chấm.",
+    "en": "Orders are listed by `created_at DESC, id DESC`, 10 per page. The last row of page 1 is `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\n**Task**\n\nWrite the page 2 query **without OFFSET**: start right after that row. Several orders share a `created_at`; do not drop any.\n\n**Output**\n\n- Columns: `id`, `created_at`, `status`.\n- Order: `created_at DESC, id DESC`, 10 rows; row order is graded."
    },
    "hints": [
     {
@@ -1349,8 +1349,8 @@
     "en": "Fix the AI's SQL: inflated order count"
    },
    "prompt": {
-    "vi": "Một trợ lý AI viết truy vấn này để báo cáo, với mỗi người dùng có đơn **đã thanh toán**: số đơn và tổng tiền. Tổng tiền đúng, nhưng số đơn sai. Sửa lại.\n\nCột: `user_id`, `paid_orders`, `revenue`.",
-    "en": "An AI assistant wrote this query to report, for each user with **paid** orders, the number of orders and the total spent. The total is right, the order count is wrong. Fix it.\n\nColumns: `user_id`, `paid_orders`, `revenue`."
+    "vi": "Báo cáo khách hàng cần, với mỗi người dùng có đơn **đã thanh toán**, số đơn và tổng tiền.\n\n**Yêu cầu**\n\nTruy vấn của AI bên dưới sai; sửa lại. Tổng tiền đúng, nhưng số đơn sai.\n\n**Đầu ra**\n\n- Cột: `user_id`, `paid_orders`, `revenue`.",
+    "en": "The customer report needs, for each user with **paid** orders, the number of orders and the total spent.\n\n**Task**\n\nThe AI's query below is wrong; fix it. The total is right, the order count is wrong.\n\n**Output**\n\n- Columns: `user_id`, `paid_orders`, `revenue`."
    },
    "hints": [
     {
@@ -1572,8 +1572,8 @@
     "en": "Fix the AI's SQL: orders without the SALE10 coupon"
    },
    "prompt": {
-    "vi": "Cần đếm số đơn **không** dùng mã `SALE10`, theo từng trạng thái. Đơn không dùng mã nào (`coupon_code` là NULL) cũng tính. Truy vấn của AI ra số quá nhỏ.\n\nCột: `status`, `orders`.",
-    "en": "Count the orders that did **not** use the `SALE10` coupon, per status. Orders with no coupon at all (`coupon_code` is NULL) count too. The AI's query returns numbers that are too small.\n\nColumns: `status`, `orders`."
+    "vi": "Đội marketing muốn biết bao nhiêu đơn **không** dùng mã `SALE10`, theo từng trạng thái.\n\n**Yêu cầu**\n\nĐơn không dùng mã nào (`coupon_code` là NULL) cũng tính. Truy vấn của AI bên dưới sai; sửa lại. Nó ra số quá nhỏ.\n\n**Đầu ra**\n\n- Cột: `status`, `orders`.",
+    "en": "Marketing wants to know how many orders did **not** use the `SALE10` coupon, per status.\n\n**Task**\n\nOrders with no coupon at all (`coupon_code` is NULL) count too. The AI's query below is wrong; fix it. It returns numbers that are too small.\n\n**Output**\n\n- Columns: `status`, `orders`."
    },
    "hints": [
     {
@@ -1636,8 +1636,8 @@
     "en": "Wallets with no successful transaction in November"
    },
    "prompt": {
-    "vi": "Tìm các ví **không có** giao dịch thành công nào trong tháng 11/2026 (theo UTC, từ `2026-11-01` tới trước `2026-12-01`). Ví chưa từng có giao dịch cũng tính.\n\nCột: `wallet_id`, `user_id`, `currency`.",
-    "en": "Find the wallets with **no** successful transaction in November 2026 (UTC, from `2026-11-01` up to but not including `2026-12-01`). Wallets that never had a transaction count too.\n\nColumns: `wallet_id`, `user_id`, `currency`."
+    "vi": "Đội vận hành muốn nhắc các ví không dùng trong tháng 11/2026.\n\n**Yêu cầu**\n\nTìm các ví **không có** giao dịch thành công nào trong tháng 11/2026 (UTC, từ `2026-11-01` tới trước `2026-12-01`). Ví chưa từng có giao dịch cũng tính.\n\n**Đầu ra**\n\n- Cột: `wallet_id`, `user_id`, `currency`.",
+    "en": "Operations wants to nudge the wallets that were unused in November 2026.\n\n**Task**\n\nFind the wallets with **no** successful transaction in November 2026 (UTC, from `2026-11-01` up to but not including `2026-12-01`). Wallets that never had a transaction count too.\n\n**Output**\n\n- Columns: `wallet_id`, `user_id`, `currency`."
    },
    "hints": [
     {
@@ -1748,8 +1748,8 @@
     "en": "Double-posted transactions"
    },
    "prompt": {
-    "vi": "Một lỗi retry đã ghi một số giao dịch nhiều lần: cùng `wallet_id`, `type`, `amount`, `created_at` nhưng khác `id`. Giữ bản có `id` nhỏ nhất, trả về **các id cần xoá**.\n\nCột: `id`, `kept_id` (id của bản được giữ).",
-    "en": "A retry bug posted some transactions more than once: same `wallet_id`, `type`, `amount`, `created_at`, different `id`. Keep the copy with the smallest `id` and return **the ids to delete**.\n\nColumns: `id`, `kept_id` (the id of the copy that stays)."
+    "vi": "Một lỗi retry đã ghi một số giao dịch 2 lần trở lên: cùng `wallet_id`, `type`, `amount`, `created_at` nhưng khác `id`.\n\n**Yêu cầu**\n\nGiữ bản có `id` nhỏ nhất của mỗi nhóm trùng, trả về **các id cần xoá**.\n\n**Đầu ra**\n\n- Cột: `id`, `kept_id` (id của bản được giữ).",
+    "en": "A retry bug posted some transactions 2 or more times: same `wallet_id`, `type`, `amount`, `created_at`, different `id`.\n\n**Task**\n\nKeep the copy with the smallest `id` in each duplicate group and return **the ids to delete**.\n\n**Output**\n\n- Columns: `id`, `kept_id` (the id of the copy that stays)."
    },
    "hints": [
     {
@@ -1823,8 +1823,8 @@
     "en": "Emails duplicated ignoring case"
    },
    "prompt": {
-    "vi": "Cột `email` không có ràng buộc duy nhất, và vài người đăng ký hai lần với email chỉ khác hoa thường. Tìm các email (viết thường) có từ hai tài khoản trở lên.\n\nCột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).",
-    "en": "`email` has no unique constraint, and a few people signed up twice with emails that differ only in case. Find the (lower-cased) emails with two or more accounts.\n\nColumns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`)."
+    "vi": "Cột `email` không có ràng buộc duy nhất, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.\n\n**Yêu cầu**\n\nTìm các email (viết thường) có từ 2 tài khoản trở lên.\n\n**Đầu ra**\n\n- Cột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).",
+    "en": "`email` has no unique constraint, so a few people signed up twice with emails that differ only in case.\n\n**Task**\n\nFind the (lower-cased) emails with 2 or more accounts.\n\n**Output**\n\n- Columns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`)."
    },
    "hints": [
     {
@@ -1886,8 +1886,8 @@
     "en": "Find the gaps in order ids"
    },
    "prompt": {
-    "vi": "Một số đơn đã bị xoá cứng nên dãy `orders.id` có khoảng hở. Liệt kê từng khoảng hở dưới dạng id đầu và id cuối bị thiếu (một id thiếu lẻ thì đầu = cuối). Sắp theo `gap_start`. **Thứ tự dòng được chấm.**\n\nCột: `gap_start`, `gap_end`.",
-    "en": "Some orders were hard-deleted, so `orders.id` has gaps. List each gap as the first and last missing id (a single missing id has start = end). Order by `gap_start`. **Row order is graded.**\n\nColumns: `gap_start`, `gap_end`."
+    "vi": "Một số đơn đã bị xoá cứng nên dãy `orders.id` có khoảng hở.\n\n**Yêu cầu**\n\nLiệt kê từng khoảng hở: id đầu và id cuối bị thiếu (một id thiếu lẻ thì đầu = cuối).\n\n**Đầu ra**\n\n- Cột: `gap_start`, `gap_end`.\n- Thứ tự: `gap_start` tăng dần; thứ tự dòng được chấm.",
+    "en": "Some orders were hard-deleted, so `orders.id` has gaps.\n\n**Task**\n\nList each gap: the first and last missing id (a single missing id has start = end).\n\n**Output**\n\n- Columns: `gap_start`, `gap_end`.\n- Order: `gap_start` ascending; row order is graded."
    },
    "hints": [
     {
@@ -1958,8 +1958,8 @@
     "en": "Monthly revenue and change from the previous month"
    },
    "prompt": {
-    "vi": "Tính doanh thu (`quantity * unit_price`) của các đơn **đã thanh toán** theo tháng (UTC) và chênh lệch so với tháng trước (tháng đầu là NULL). Sắp theo tháng. **Thứ tự dòng được chấm.**\n\nCột: `month` (chuỗi `YYYY-MM`), `revenue`, `change`.",
-    "en": "Compute the revenue (`quantity * unit_price`) of **paid** orders per month (UTC) and the change from the previous month (NULL for the first month). Order by month. **Row order is graded.**\n\nColumns: `month` (text `YYYY-MM`), `revenue`, `change`."
+    "vi": "Ban giám đốc xem doanh thu theo tháng và mức tăng giảm so với tháng trước.\n\n**Yêu cầu**\n\nTính doanh thu (`quantity * unit_price`) của các đơn **đã thanh toán** theo tháng (UTC) và chênh lệch so với tháng trước (tháng đầu là NULL).\n\n**Đầu ra**\n\n- Cột: `month` (chuỗi `YYYY-MM`), `revenue`, `change`.\n- Thứ tự: `month` tăng dần; thứ tự dòng được chấm.",
+    "en": "Management reviews revenue per month and the change from the previous month.\n\n**Task**\n\nCompute the revenue (`quantity * unit_price`) of **paid** orders per month (UTC) and the change from the previous month (NULL for the first month).\n\n**Output**\n\n- Columns: `month` (text `YYYY-MM`), `revenue`, `change`.\n- Order: `month` ascending; row order is graded."
    },
    "hints": [
     {
@@ -2031,8 +2031,8 @@
     "en": "Consecutive active-day streaks per wallet"
    },
    "prompt": {
-    "vi": "Một ví \"hoạt động\" trong một ngày (UTC) nếu có ít nhất một giao dịch **thành công** hôm đó. Tìm mọi chuỗi **từ 2 ngày liên tiếp trở lên** của từng ví.\n\nCột: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.",
-    "en": "A wallet is \"active\" on a day (UTC) if it has at least one **successful** transaction that day. Find every streak of **2 or more consecutive** active days per wallet.\n\nColumns: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`."
+    "vi": "Đội tăng trưởng muốn biết ví nào dùng đều đặn: ví \"hoạt động\" trong một ngày (UTC) nếu có ít nhất một giao dịch **thành công** hôm đó.\n\n**Yêu cầu**\n\nTìm mọi chuỗi **từ 2 ngày liên tiếp trở lên** mà ví hoạt động, cho từng ví.\n\n**Đầu ra**\n\n- Cột: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.",
+    "en": "The growth team wants to know which wallets are used steadily: a wallet is \"active\" on a day (UTC) if it has at least one **successful** transaction that day.\n\n**Task**\n\nFind every streak of **2 or more consecutive** active days, per wallet.\n\n**Output**\n\n- Columns: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`."
    },
    "hints": [
     {
@@ -2115,8 +2115,8 @@
     "en": "Reconcile wallet balances"
    },
    "prompt": {
-    "vi": "`wallets.balance` phải bằng tổng các giao dịch **thành công** (vào: `deposit`, `transfer_in`; ra: `withdraw`, `transfer_out`, `fee`). Tìm các ví bị lệch. Ví không có giao dịch thì số dư tính ra là 0.\n\nCột: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).",
-    "en": "`wallets.balance` must equal the sum of **successful** transactions (in: `deposit`, `transfer_in`; out: `withdraw`, `transfer_out`, `fee`). Find the wallets that drifted. A wallet with no transactions has a computed balance of 0.\n\nColumns: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`)."
+    "vi": "Đối soát đêm kiểm tra `wallets.balance` có bằng tổng các giao dịch **thành công** hay không.\n\n**Yêu cầu**\n\nTìm các ví bị lệch. Tiền vào: `deposit`, `transfer_in`; tiền ra: `withdraw`, `transfer_out`, `fee`. Ví không có giao dịch thì số dư tính ra là 0.\n\n**Đầu ra**\n\n- Cột: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).",
+    "en": "The nightly reconciliation checks that `wallets.balance` equals the sum of **successful** transactions.\n\n**Task**\n\nFind the wallets that drifted. In: `deposit`, `transfer_in`; out: `withdraw`, `transfer_out`, `fee`. A wallet with no transactions has a computed balance of 0.\n\n**Output**\n\n- Columns: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`)."
    },
    "hints": [
     {
@@ -2191,8 +2191,8 @@
     "en": "Fix the AI's SQL: category revenue split into many rows"
    },
    "prompt": {
-    "vi": "Cần **một dòng mỗi danh mục** với doanh thu từ đơn đã thanh toán. Sản phẩm không có danh mục gom vào một dòng tên `Uncategorized`. Truy vấn của AI ra nhiều dòng cho cùng một danh mục và làm mất phần không có danh mục.\n\nCột: `category`, `revenue`.",
-    "en": "The report needs **one row per category** with the revenue from paid orders. Products with no category go into one row named `Uncategorized`. The AI's query returns several rows per category and loses the uncategorised part.\n\nColumns: `category`, `revenue`."
+    "vi": "Báo cáo doanh thu cần **một dòng mỗi danh mục**, từ các đơn đã thanh toán.\n\n**Yêu cầu**\n\nSản phẩm không có danh mục gom vào một dòng tên `Uncategorized`. Truy vấn của AI bên dưới sai; sửa lại. Nó ra nhiều dòng cho cùng một danh mục và làm mất phần không có danh mục.\n\n**Đầu ra**\n\n- Cột: `category`, `revenue`.",
+    "en": "The revenue report needs **one row per category**, from paid orders.\n\n**Task**\n\nProducts with no category go into one row named `Uncategorized`. The AI's query below is wrong; fix it. It returns several rows per category and loses the uncategorised part.\n\n**Output**\n\n- Columns: `category`, `revenue`."
    },
    "hints": [
     {
@@ -2274,8 +2274,8 @@
     "en": "Fix the AI's SQL: page 3 shows the wrong rows"
    },
    "prompt": {
-    "vi": "Màn danh sách đơn sắp theo mới nhất trước, 10 đơn mỗi trang, trang đánh số từ 1. AI viết truy vấn cho **trang 3** nhưng nó trả về sai dòng, và thứ tự các đơn cùng giờ thay đổi giữa các lần chạy. Sửa để trang 3 đúng và ổn định (đơn cùng giờ: `id` lớn hơn trước). **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `status`.",
-    "en": "The order list shows newest first, 10 per page, pages numbered from 1. The AI wrote the query for **page 3** but it returns the wrong rows, and orders that share a timestamp come back in a different order between runs. Make page 3 correct and stable (same timestamp: larger `id` first). **Row order is graded.**\n\nColumns: `id`, `created_at`, `status`."
+    "vi": "Màn danh sách đơn sắp mới nhất trước, 10 đơn mỗi trang, trang đánh số từ 1.\n\n**Yêu cầu**\n\nLấy **trang 3**, đúng và ổn định giữa các lần chạy. Truy vấn của AI bên dưới sai; sửa lại. Nó trả về sai dòng, và thứ tự các đơn cùng giờ thay đổi giữa các lần chạy.\n\n**Đầu ra**\n\n- Cột: `id`, `created_at`, `status`.\n- Thứ tự: `created_at DESC, id DESC` (đơn cùng giờ: `id` lớn hơn trước); thứ tự dòng được chấm.",
+    "en": "The order list shows newest first, 10 orders per page, pages numbered from 1.\n\n**Task**\n\nReturn **page 3**, correct and stable between runs. The AI's query below is wrong; fix it. It returns the wrong rows, and orders sharing a timestamp come back in a different order between runs.\n\n**Output**\n\n- Columns: `id`, `created_at`, `status`.\n- Order: `created_at DESC, id DESC` (same timestamp: larger `id` first); row order is graded."
    },
    "hints": [
     {
@@ -2377,8 +2377,8 @@
     "en": "Fix the AI's SQL: users without a country counted as 0"
    },
    "prompt": {
-    "vi": "Cần một dòng với tổng số người dùng, số người **chưa khai** quốc gia (`country` là NULL) và tỉ lệ phần trăm, làm tròn 1 chữ số thập phân. Truy vấn của AI luôn ra 0 người chưa khai.\n\nCột: `total_users`, `missing_country`, `missing_pct`.",
-    "en": "Return one row with the total number of users, the number with **no** country (`country` is NULL) and the percentage, rounded to 1 decimal. The AI's query always reports 0 missing.\n\nColumns: `total_users`, `missing_country`, `missing_pct`."
+    "vi": "Đội dữ liệu cần biết bao nhiêu phần trăm người dùng chưa khai quốc gia.\n\n**Yêu cầu**\n\nTrả về một dòng: tổng số người dùng, số người **chưa khai** quốc gia (`country` là NULL) và tỉ lệ phần trăm, làm tròn 1 chữ số thập phân. Truy vấn của AI bên dưới sai; sửa lại. Nó luôn ra 0 người chưa khai.\n\n**Đầu ra**\n\n- Cột: `total_users`, `missing_country`, `missing_pct`.",
+    "en": "The data team needs the percentage of users with no country.\n\n**Task**\n\nReturn one row: the total number of users, the number with **no** country (`country` is NULL) and the percentage, rounded to 1 decimal. The AI's query below is wrong; fix it. It always reports 0 missing.\n\n**Output**\n\n- Columns: `total_users`, `missing_country`, `missing_pct`."
    },
    "hints": [
     {

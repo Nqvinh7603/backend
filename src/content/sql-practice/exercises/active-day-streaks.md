@@ -11,13 +11,25 @@ title:
   en: Consecutive active-day streaks per wallet
 prompt:
   vi: |
-    Một ví "hoạt động" trong một ngày (UTC) nếu có ít nhất một giao dịch **thành công** hôm đó. Tìm mọi chuỗi **từ 2 ngày liên tiếp trở lên** của từng ví.
+    Đội tăng trưởng muốn biết ví nào dùng đều đặn: ví "hoạt động" trong một ngày (UTC) nếu có ít nhất một giao dịch **thành công** hôm đó.
 
-    Cột: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.
+    **Yêu cầu**
+
+    Tìm mọi chuỗi **từ 2 ngày liên tiếp trở lên** mà ví hoạt động, cho từng ví.
+
+    **Đầu ra**
+
+    - Cột: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.
   en: |
-    A wallet is "active" on a day (UTC) if it has at least one **successful** transaction that day. Find every streak of **2 or more consecutive** active days per wallet.
+    The growth team wants to know which wallets are used steadily: a wallet is "active" on a day (UTC) if it has at least one **successful** transaction that day.
 
-    Columns: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.
+    **Task**
+
+    Find every streak of **2 or more consecutive** active days, per wallet.
+
+    **Output**
+
+    - Columns: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.
 hints:
   - vi: "Lấy các cặp (ví, ngày) khác nhau trước: `SELECT DISTINCT wallet_id, (created_at AT TIME ZONE 'UTC')::date AS day …`."
     en: "First take distinct (wallet, day) pairs: `SELECT DISTINCT wallet_id, (created_at AT TIME ZONE 'UTC')::date AS day …`."

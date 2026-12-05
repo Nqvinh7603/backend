@@ -11,17 +11,27 @@ title:
   en: Page 2 with keyset pagination
 prompt:
   vi: |
-    Danh sách đơn sắp theo `created_at DESC, id DESC`, mỗi trang 10 đơn. Dòng cuối của trang 1 là `created_at = '2026-10-24 08:00+00'`, `id = 65`.
+    Danh sách đơn sắp theo `created_at DESC, id DESC`, 10 đơn mỗi trang. Dòng cuối của trang 1 là `created_at = '2026-10-24 08:00+00'`, `id = 65`.
 
-    Viết truy vấn trang 2 **không dùng OFFSET**: bắt đầu ngay sau dòng đó. Nhiều đơn có cùng `created_at`, nên đừng làm rơi đơn nào. **Thứ tự dòng được chấm.**
+    **Yêu cầu**
 
-    Cột: `id`, `created_at`, `status`.
+    Viết truy vấn trang 2 **không dùng OFFSET**: bắt đầu ngay sau dòng đó. Nhiều đơn có cùng `created_at`, đừng làm rơi đơn nào.
+
+    **Đầu ra**
+
+    - Cột: `id`, `created_at`, `status`.
+    - Thứ tự: `created_at DESC, id DESC`, 10 dòng; thứ tự dòng được chấm.
   en: |
     Orders are listed by `created_at DESC, id DESC`, 10 per page. The last row of page 1 is `created_at = '2026-10-24 08:00+00'`, `id = 65`.
 
-    Write the page 2 query **without OFFSET**: start right after that row. Several orders share a `created_at`, so do not drop any. **Row order is graded.**
+    **Task**
 
-    Columns: `id`, `created_at`, `status`.
+    Write the page 2 query **without OFFSET**: start right after that row. Several orders share a `created_at`; do not drop any.
+
+    **Output**
+
+    - Columns: `id`, `created_at`, `status`.
+    - Order: `created_at DESC, id DESC`, 10 rows; row order is graded.
 hints:
   - vi: "`WHERE created_at < '…'` làm rơi các đơn cùng giờ với dòng cuối nhưng `id` nhỏ hơn."
     en: "`WHERE created_at < '…'` drops orders at the same time as the last row with a smaller `id`."

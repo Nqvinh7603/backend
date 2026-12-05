@@ -11,13 +11,25 @@ title:
   en: Two most expensive products per category
 prompt:
   vi: |
-    Với mỗi danh mục, lấy **2** sản phẩm đang bán (`active`) đắt nhất. Giá bằng nhau thì sản phẩm có `id` nhỏ hơn đứng trước. Bỏ qua sản phẩm không có danh mục.
+    Trang danh mục đặt 2 sản phẩm đắt nhất lên đầu.
 
-    Cột: `category_name`, `product_name`, `price`, `rank` (1 hoặc 2).
+    **Yêu cầu**
+
+    Với mỗi danh mục, lấy **2** sản phẩm đang bán (`active`) đắt nhất. Giá bằng nhau thì `id` nhỏ hơn đứng trước. Bỏ qua sản phẩm không có danh mục.
+
+    **Đầu ra**
+
+    - Cột: `category_name`, `product_name`, `price`, `rank` (1 hoặc 2).
   en: |
+    Each category page puts its 2 most expensive products on top.
+
+    **Task**
+
     For each category, return the **2** most expensive active products. On equal prices, the smaller `id` comes first. Skip products with no category.
 
-    Columns: `category_name`, `product_name`, `price`, `rank` (1 or 2).
+    **Output**
+
+    - Columns: `category_name`, `product_name`, `price`, `rank` (1 or 2).
 hints:
   - vi: "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần hàm cửa sổ."
     en: "`LIMIT 2` cuts the whole result, not each group. You need a window function."

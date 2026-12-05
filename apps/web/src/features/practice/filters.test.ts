@@ -7,7 +7,7 @@ const items = [item("a", {}), item("b", { kind: "write", difficulty: "hard", top
 
 describe("bộ lọc Luyện code", () => {
   it("Given query string có giá trị lạ, When đọc, Then giá trị lạ về Tất cả", () => {
-    expect(readFilters(new URLSearchParams("topic=kafka&difficulty=senior&kind=fix-ai&status=done"), ["java-core"])).toEqual({ topic: "", difficulty: "", kind: "fix-ai", status: "done" });
+    expect(readFilters(new URLSearchParams("topic=kafka&difficulty=senior&kind=fix-ai&status=done"), ["java-core"])).toEqual({ q: "", topic: "", difficulty: "", kind: "fix-ai", status: "done" });
   });
 
   it("Given chủ đề, độ khó, loại bài, When lọc, Then chỉ còn bài khớp mọi điều kiện", () => {
@@ -19,5 +19,11 @@ describe("bộ lọc Luyện code", () => {
     const status = { a: "done", b: "attempted", c: "todo" } as const;
     expect(applyFilters(items, { topic: "", difficulty: "", kind: "", status: "done" }, (slug) => status[slug as keyof typeof status]).map((x) => x.slug)).toEqual(["a"]);
     expect(applyFilters(items, { topic: "", difficulty: "", kind: "", status: "done" }, () => undefined)).toHaveLength(3);
+  });
+
+  it("Given a search query, When filtering, Then only titles that match (accent-insensitive) stay", () => {
+    const named = [item("x", { title: "Đối soát hoá đơn" }), item("y", { title: "Deadlock" })];
+    expect(applyFilters(named, { q: "doi soat", topic: "", difficulty: "", kind: "", status: "" }, () => undefined).map((x) => x.slug)).toEqual(["x"]);
+    expect(readFilters(new URLSearchParams("q=lru"), []).q).toBe("lru");
   });
 });

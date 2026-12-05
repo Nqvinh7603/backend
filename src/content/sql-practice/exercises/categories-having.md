@@ -11,13 +11,25 @@ title:
   en: Categories with at least 3 active products
 prompt:
   vi: |
+    Trang chủ chỉ hiện danh mục có đủ hàng để bày, tức từ 3 sản phẩm đang bán trở lên.
+
+    **Yêu cầu**
+
     Tìm các danh mục có **ít nhất 3** sản phẩm đang bán (`active = true`).
 
-    Cột: `category_name`, `product_count`.
+    **Đầu ra**
+
+    - Cột: `category_name`, `product_count`.
   en: |
+    The home page only shows categories with enough to display: 3 or more active products.
+
+    **Task**
+
     Find the categories that have **at least 3** active products (`active = true`).
 
-    Columns: `category_name`, `product_count`.
+    **Output**
+
+    - Columns: `category_name`, `product_count`.
 hints:
   - vi: "Lọc từng dòng (`active`) ở `WHERE`, lọc theo nhóm (số đếm) ở `HAVING`."
     en: "Filter rows (`active`) in `WHERE`, filter groups (the count) in `HAVING`."

@@ -49,16 +49,19 @@ one line). Inline Markdown in hints and statements: `` `code` ``, `**bold**`, `*
 
 ## Statement (statement.vi.md / statement.en.md)
 
-Short Markdown: paragraphs, `-` lists, `|` tables, inline code. No headings, no code fences (the code is in the
-editor). Write, in this order:
+Short Markdown: paragraphs, `-` lists, `|` tables, inline code, `**bold**`. No `#` headings, no code fences (the code
+is in the editor), no examples (the page shows `examples/*.in`/`.out`). Every statement has the same fixed shape; a
+paragraph that is only `**X**` is a section heading (the web renders it as one), so keep a blank line before and
+after it. Aim for ≤ ~110 words, but never drop a fact needed to solve it (formats, rounding, ordering, tie rules).
 
-1. What the program does, in domain terms (wallets, invoices, transfers…).
-2. Input format: each stdin line, with limits.
-3. Output format, exactly.
-4. For fix-ai, the fixed closing paragraph: "Code bên dưới do AI viết. Ví dụ chạy đúng, nhưng có test ẩn sai. Tìm lỗi và
-   sửa, giữ nguyên định dạng vào ra." / "An AI wrote the code below. The examples pass, but some hidden tests fail. Find
-   the bug and fix it, keeping the input and output format." If part of the code is a harness the member must not
-   change, say which class to fix.
+| vi | en | Content |
+| --- | --- | --- |
+| (no heading) | (no heading) | One sentence of context in domain terms, with a concrete number ("Kế toán đối soát 2.000 hoá đơn mỗi ngày…"). |
+| `**Yêu cầu**` | `**Task**` | 1–3 lines: what to print or which function to write. Fix-ai: what must hold, then the fixed sentence "Code bên dưới do AI viết. Ví dụ chạy đúng, nhưng có test ẩn sai. Tìm lỗi và sửa, giữ nguyên định dạng vào ra." / "An AI wrote the code below. The examples pass, but some hidden tests fail. Find the bug and fix it, keeping the input and output format." If part of the code is a harness, add which class to fix. |
+| `**Đầu vào / Đầu ra**` | `**Input / Output**` | `-` bullets: `Đầu vào:` / `Input:` (stdin lines), `Đầu ra:` / `Output:` (stdout lines, exact format). Extra one-line bullets for commands or precise definitions (how a percentile is computed…). |
+| `**Giới hạn**` | `**Constraints**` | `-` bullets with the numeric limits: counts, value ranges. Never a limit the tests break. |
+
+`aiClaim.vi`/`aiClaim.en`: at most ~2 lines (≤ 150 characters).
 
 Style: `docs/content-style.md` (short sentences, no filler). vi and en say the same thing; neither is a loose
 translation.
