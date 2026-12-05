@@ -782,7 +782,7 @@
      "en": "`x NOT IN (1, 2, NULL)` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole thing is never TRUE."
     },
     {
-     "vi": "Dùng `NOT EXISTS`, hoặc lọc `WHERE referred_by IS NOT NULL` trong truy vấn con.",
+     "vi": "Dùng `NOT EXISTS`, hoặc lọc `WHERE referred_by IS NOT NULL` trong subquery.",
      "en": "Use `NOT EXISTS`, or add `WHERE referred_by IS NOT NULL` inside the subquery."
     }
    ],
@@ -928,7 +928,7 @@
    },
    "hints": [
     {
-     "vi": "`JOIN` sang `order_items` nhân bản sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\".",
+     "vi": "`JOIN` sang `order_items` nhân số dòng sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\".",
      "en": "Joining `order_items` repeats a product once per order line. You only need to know whether one exists."
     },
     {
@@ -1000,20 +1000,20 @@
    },
    "hints": [
     {
-     "vi": "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần hàm cửa sổ.",
+     "vi": "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần window function.",
      "en": "`LIMIT 2` cuts the whole result, not each group. You need a window function."
     },
     {
-     "vi": "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` trong một CTE hoặc truy vấn con.",
+     "vi": "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` trong một CTE hoặc subquery.",
      "en": "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` in a CTE or subquery."
     },
     {
-     "vi": "Không lọc được hàm cửa sổ ở `WHERE` cùng tầng: lọc `rank <= 2` ở truy vấn ngoài.",
+     "vi": "Không lọc được window function ở `WHERE` cùng tầng: lọc `rank <= 2` ở query ngoài.",
      "en": "You cannot filter a window function in the same level's `WHERE`: filter `rank <= 2` in the outer query."
     }
    ],
    "explain": {
-    "vi": "`ROW_NUMBER` đánh số trong từng phân vùng; thêm `id` vào `ORDER BY` để giá bằng nhau vẫn ra thứ tự cố định (Galaxy S25 và iPhone 16 cùng 899). `RANK()` sẽ cho hai dòng cùng hạng 1.",
+    "vi": "`ROW_NUMBER` đánh số trong từng partition; thêm `id` vào `ORDER BY` để giá bằng nhau vẫn ra thứ tự cố định (Galaxy S25 và iPhone 16 cùng 899). `RANK()` sẽ cho hai dòng cùng hạng 1.",
     "en": "`ROW_NUMBER` numbers rows inside each partition; adding `id` to `ORDER BY` makes ties deterministic (Galaxy S25 and iPhone 16 both cost 899). `RANK()` would give both rank 1."
    },
    "solution": "WITH ranked AS (\n  SELECT p.category_id, p.name, p.price,\n         ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.price DESC, p.id) AS rank\n  FROM products p\n  WHERE p.active AND p.category_id IS NOT NULL\n)\nSELECT c.name AS category_name, r.name AS product_name, r.price, r.rank\nFROM ranked r\nJOIN categories c ON c.id = r.category_id\nWHERE r.rank <= 2;\n",
@@ -1145,12 +1145,12 @@
      "en": "`SUM(…) OVER (ORDER BY created_at, id)` adds up from the first row to the current one."
     },
     {
-     "vi": "Có `id` trong `ORDER BY` của cửa sổ thì hai giao dịch cùng giờ không bị cộng gộp (khung mặc định là RANGE).",
+     "vi": "Có `id` trong `ORDER BY` của window thì hai giao dịch cùng giờ không bị cộng gộp (frame mặc định là RANGE).",
      "en": "With `id` in the window's `ORDER BY`, two transactions at the same time are not summed together (the default frame is RANGE)."
     }
    ],
    "explain": {
-    "vi": "Hàm cửa sổ giữ nguyên từng dòng (khác `GROUP BY`). Khung mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần khoá sắp xếp duy nhất.",
+    "vi": "Window function giữ nguyên từng dòng (khác `GROUP BY`). Frame mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần sort key duy nhất.",
     "en": "Window functions keep every row (unlike `GROUP BY`). With `ORDER BY` the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: peers with the same sort value are summed together, so you need a unique sort key."
    },
    "solution": "SELECT id, created_at,\n       CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END AS signed_amount,\n       SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END)\n         OVER (ORDER BY created_at, id) AS running_balance\nFROM transactions\nWHERE wallet_id = 21 AND status = 'success'\nORDER BY created_at, id;\n",
@@ -1259,7 +1259,7 @@
     }
    ],
    "explain": {
-    "vi": "So sánh hàng `(a, b) < (x, y)` nghĩa là `a < x OR (a = x AND b < y)`, khớp đúng thứ tự sắp xếp và dùng được chỉ mục `(created_at, id)`. OFFSET phải đọc rồi bỏ mọi dòng trước, càng về sau càng chậm, và lệch khi có dòng mới chèn vào.",
+    "vi": "So sánh hàng `(a, b) < (x, y)` nghĩa là `a < x OR (a = x AND b < y)`, khớp đúng thứ tự sắp xếp và dùng được index `(created_at, id)`. OFFSET phải đọc rồi bỏ mọi dòng trước, càng về sau càng chậm, và lệch khi có dòng mới chèn vào.",
     "en": "The row comparison `(a, b) < (x, y)` means `a < x OR (a = x AND b < y)`, matching the sort order and an index on `(created_at, id)`. OFFSET reads and throws away every earlier row, gets slower page by page, and shifts when new rows arrive."
    },
    "solution": "SELECT id, created_at, status\nFROM orders\nWHERE (created_at, id) < (timestamptz '2026-10-24 08:00+00', 65)\nORDER BY created_at DESC, id DESC\nLIMIT 10;\n",
@@ -1766,7 +1766,7 @@
     }
    ],
    "explain": {
-    "vi": "Dựng truy vấn này thành `DELETE FROM transactions WHERE id IN (…)`. Để không tái diễn: thêm khoá idempotency (một cột `request_id` có ràng buộc UNIQUE) thay vì dò trùng theo nội dung, vì hai giao dịch thật cũng có thể giống hệt nhau.",
+    "vi": "Dựng truy vấn này thành `DELETE FROM transactions WHERE id IN (…)`. Để không tái diễn: thêm idempotency key (một cột `request_id` có constraint UNIQUE) thay vì dò trùng theo nội dung, vì hai giao dịch thật cũng có thể giống hệt nhau.",
     "en": "Wrap it as `DELETE FROM transactions WHERE id IN (…)`. To stop it happening again, add an idempotency key (a `request_id` column with a UNIQUE constraint) rather than matching by content, since two real transactions can look identical."
    },
    "solution": "SELECT id, kept_id\nFROM (\n  SELECT id,\n         ROW_NUMBER() OVER w AS rn,\n         MIN(id) OVER w AS kept_id\n  FROM transactions\n  WINDOW w AS (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)\n) d\nWHERE rn > 1;\n",
@@ -1823,7 +1823,7 @@
     "en": "Emails duplicated ignoring case"
    },
    "prompt": {
-    "vi": "Cột `email` không có ràng buộc duy nhất, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.\n\n**Yêu cầu**\n\nTìm các email (viết thường) có từ 2 tài khoản trở lên.\n\n**Đầu ra**\n\n- Cột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).",
+    "vi": "Cột `email` không có unique constraint, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.\n\n**Yêu cầu**\n\nTìm các email (viết thường) có từ 2 tài khoản trở lên.\n\n**Đầu ra**\n\n- Cột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).",
     "en": "`email` has no unique constraint, so a few people signed up twice with emails that differ only in case.\n\n**Task**\n\nFind the (lower-cased) emails with 2 or more accounts.\n\n**Output**\n\n- Columns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`)."
    },
    "hints": [
@@ -1837,7 +1837,7 @@
     }
    ],
    "explain": {
-    "vi": "Chặn từ gốc bằng chỉ mục duy nhất trên biểu thức: `CREATE UNIQUE INDEX ON users (lower(email))`, hoặc kiểu `citext`. Gộp tài khoản cũ cần chuyển ví, đơn sang id được giữ trước khi xoá.",
+    "vi": "Chặn từ gốc bằng unique index trên biểu thức: `CREATE UNIQUE INDEX ON users (lower(email))`, hoặc kiểu `citext`. Gộp tài khoản cũ cần chuyển ví, đơn sang id được giữ trước khi xoá.",
     "en": "Prevent it with a unique expression index: `CREATE UNIQUE INDEX ON users (lower(email))`, or the `citext` type. Merging old accounts means moving wallets and orders to the surviving id before deleting."
    },
    "solution": "SELECT lower(email) AS email, COUNT(*) AS accounts, string_agg(id::text, ',' ORDER BY id) AS user_ids\nFROM users\nGROUP BY lower(email)\nHAVING COUNT(*) > 1;\n",
@@ -2205,7 +2205,7 @@
     }
    ],
    "explain": {
-    "vi": "Độ mịn của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng tra cứu tuỳ chọn làm rơi dòng có khoá ngoại NULL.",
+    "vi": "Granularity của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng lookup tuỳ chọn làm rơi dòng có foreign key NULL.",
     "en": "The grain of the result is set by `GROUP BY`, not by the `SELECT` list. An extra `GROUP BY` column silently splits groups without any error. On top of that, an inner join to an optional lookup table drops rows with a NULL foreign key."
    },
    "solution": "SELECT COALESCE(c.name, 'Uncategorized') AS category, SUM(i.quantity * i.unit_price) AS revenue\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nLEFT JOIN categories c ON c.id = p.category_id\nWHERE o.status = 'paid'\nGROUP BY COALESCE(c.name, 'Uncategorized');\n",

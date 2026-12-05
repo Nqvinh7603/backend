@@ -19,7 +19,7 @@ const strings = {
     pause: "Dừng",
     restart: "Chạy lại",
     steps: "Các bước",
-    log: "Nhật ký request",
+    log: "Log request",
     logEmpty: "Đang chờ bước đầu tiên…",
     local: "xử lý tại chỗ",
     takeaway: "Điểm phỏng vấn",

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Stream gồm **source**, các **intermediate operation** (`filter`, `map`) chỉ được ghi nhận, và **một terminal operation** (`toList`, `count`) mới thật sự chạy cả pipeline. Đó là **lazy evaluation**.
+**Intermediate operation** (`filter`, `map`) chỉ được ghi nhận; **terminal operation** (`toList`, `count`) mới chạy cả pipeline. Đó là **lazy evaluation**.
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Không có terminal operation thì không có gì chạy.
-2. `map`: 1 phần tử ra 1; `flatMap`: 1 phần tử ra nhiều rồi flatten thành một stream.
+2. `map`: 1 ra 1; `flatMap`: 1 ra nhiều rồi flatten.
 3. Stream chỉ duyệt được một lần.
 
 ## 1. Một pipeline trông thế nào?

@@ -7,7 +7,7 @@ const strings = {
     login: "Đăng nhập",
     flow: {
       ctaTitle: "Đăng ký miễn phí để xem hết mô phỏng",
-      ctaBody: (rest: number) => `Còn ${rest} bước nữa. Tạo tài khoản để chạy từng bước trên sơ đồ, tự phát cả luồng và xem nhật ký request.`,
+      ctaBody: (rest: number) => `Còn ${rest} bước nữa. Tạo tài khoản để chạy từng bước trên sơ đồ, tự phát cả luồng và xem log request.`,
       teaches: "Luồng này dạy gì",
       diagram: "Sơ đồ",
       firstSteps: (shown: number, total: number) => `${shown} bước đầu (trên ${total})`,

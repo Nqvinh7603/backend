@@ -37,7 +37,7 @@ hints:
     en: "Signed amount: `CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END`."
   - vi: "`SUM(…) OVER (ORDER BY created_at, id)` cộng dồn từ đầu tới dòng hiện tại."
     en: "`SUM(…) OVER (ORDER BY created_at, id)` adds up from the first row to the current one."
-  - vi: "Có `id` trong `ORDER BY` của cửa sổ thì hai giao dịch cùng giờ không bị cộng gộp (khung mặc định là RANGE)."
+  - vi: "Có `id` trong `ORDER BY` của window thì hai giao dịch cùng giờ không bị cộng gộp (frame mặc định là RANGE)."
     en: "With `id` in the window's `ORDER BY`, two transactions at the same time are not summed together (the default frame is RANGE)."
 solution: |
   SELECT id, created_at,
@@ -49,7 +49,7 @@ solution: |
   ORDER BY created_at, id;
 explain:
   vi: |
-    Hàm cửa sổ giữ nguyên từng dòng (khác `GROUP BY`). Khung mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần khoá sắp xếp duy nhất.
+    Window function giữ nguyên từng dòng (khác `GROUP BY`). Frame mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần sort key duy nhất.
   en: |
     Window functions keep every row (unlike `GROUP BY`). With `ORDER BY` the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: peers with the same sort value are summed together, so you need a unique sort key.
 ---

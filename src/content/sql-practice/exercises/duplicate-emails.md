@@ -11,7 +11,7 @@ title:
   en: Emails duplicated ignoring case
 prompt:
   vi: |
-    Cột `email` không có ràng buộc duy nhất, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.
+    Cột `email` không có unique constraint, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.
 
     **Yêu cầu**
 
@@ -42,7 +42,7 @@ solution: |
   HAVING COUNT(*) > 1;
 explain:
   vi: |
-    Chặn từ gốc bằng chỉ mục duy nhất trên biểu thức: `CREATE UNIQUE INDEX ON users (lower(email))`, hoặc kiểu `citext`. Gộp tài khoản cũ cần chuyển ví, đơn sang id được giữ trước khi xoá.
+    Chặn từ gốc bằng unique index trên biểu thức: `CREATE UNIQUE INDEX ON users (lower(email))`, hoặc kiểu `citext`. Gộp tài khoản cũ cần chuyển ví, đơn sang id được giữ trước khi xoá.
   en: |
     Prevent it with a unique expression index: `CREATE UNIQUE INDEX ON users (lower(email))`, or the `citext` type. Merging old accounts means moving wallets and orders to the surviving id before deleting.
 ---

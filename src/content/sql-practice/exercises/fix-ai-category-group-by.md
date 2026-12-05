@@ -54,7 +54,7 @@ solution: |
   GROUP BY COALESCE(c.name, 'Uncategorized');
 explain:
   vi: |
-    Độ mịn của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng tra cứu tuỳ chọn làm rơi dòng có khoá ngoại NULL.
+    Granularity của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng lookup tuỳ chọn làm rơi dòng có foreign key NULL.
   en: |
     The grain of the result is set by `GROUP BY`, not by the `SELECT` list. An extra `GROUP BY` column silently splits groups without any error. On top of that, an inner join to an optional lookup table drops rows with a NULL foreign key.
 ---
