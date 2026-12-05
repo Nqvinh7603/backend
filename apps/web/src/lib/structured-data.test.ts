@@ -17,7 +17,7 @@ const post = {
   updated: "2026-02-03T00:00:00.000Z",
   tags: ["redis", "cache"],
   image: "/covers/og/en/redis-cache.png",
-  author: "Nguyen Quang Vinh",
+  author: "Test Author",
   siteName: "SteelReed",
 };
 
@@ -78,7 +78,7 @@ describe("JSON-LD khác", () => {
   });
 
   it("Given hồ sơ tác giả, When dựng Person, Then @id trùng với author của bài và ảnh là URL tuyệt đối", () => {
-    const person = ld(personJsonLd("en", { name: "Nguyen Quang Vinh", image: "/about/avatar.webp", sameAs: ["https://github.com/x"] }));
+    const person = ld(personJsonLd("en", { name: "Test Author", image: "/about/avatar.webp", sameAs: ["https://github.com/x"] }));
     const article = ld(articleJsonLd(post));
     expect(person["@type"]).toBe("Person");
     expect(person["@id"]).toBe(article.author["@id"]);
