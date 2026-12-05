@@ -17,6 +17,7 @@ top to bottom direction
 
 System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
   Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
+    Component(ApiApplication.ApiApplication.Rbac, "Rbac", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Turnstile, "Turnstile", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Comment, "Comment", $techn="Module", $descr="", $tags="", $link="")
@@ -34,13 +35,16 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Audit, "Audit", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Acquisition, "Acquisition", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Board, "Board", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Idetoken, "Idetoken", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Mail, "Mail", $techn="Module", $descr="", $tags="", $link="")
-    Component(ApiApplication.ApiApplication.Rbac, "Rbac", $techn="Module", $descr="", $tags="", $link="")
   }
 
 }
 
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
@@ -60,6 +64,7 @@ Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Shared,
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Acquisition, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Board, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Idetoken, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Rbac, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
@@ -98,9 +103,6 @@ Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Use
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes
