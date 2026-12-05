@@ -30,6 +30,17 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Ảnh bìa và ảnh chia sẻ (og:image) là file tĩnh dựng lúc build. Mặc định Next gửi max-age=0 nên Cloudflare hỏi lại máy
+  // chủ mỗi lần; Threads/Facebook lấy ảnh đúng lúc đang deploy thì nhận lỗi và nhớ luôn ảnh hỏng "?" (05/12/2026).
+  // Cho CDN giữ lâu và trả bản cũ khi máy chủ lỗi.
+  async headers() {
+    return [
+      {
+        source: "/covers/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400, stale-if-error=604800" }],
+      },
+    ];
+  },
   // Ôn thẻ cũ thành chế độ Ôn lại của Phỏng vấn (chạy trước proxy.ts, nên viết cả hai dạng có và không có dấu / cuối).
   async redirects() {
     return [
