@@ -57,10 +57,6 @@ include::module-contribution.adoc[]
 plantuml::module-invite.puml[,,format=svg]
 include::module-invite.adoc[]
 
-== Newsletter
-plantuml::module-newsletter.puml[,,format=svg]
-include::module-newsletter.adoc[]
-
 == Progress
 plantuml::module-progress.puml[,,format=svg]
 include::module-progress.adoc[]
@@ -81,10 +77,6 @@ include::module-pro.adoc[]
 plantuml::module-profile.puml[,,format=svg]
 include::module-profile.adoc[]
 
-== Activation
-plantuml::module-activation.puml[,,format=svg]
-include::module-activation.adoc[]
-
 == Auth
 plantuml::module-auth.puml[,,format=svg]
 include::module-auth.adoc[]
@@ -93,7 +85,15 @@ include::module-auth.adoc[]
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
 
+== Newsletter
+plantuml::module-newsletter.puml[,,format=svg]
+include::module-newsletter.adoc[]
+
 == Referral
 plantuml::module-referral.puml[,,format=svg]
 include::module-referral.adoc[]
+
+== Activation
+plantuml::module-activation.puml[,,format=svg]
+include::module-activation.adoc[]
 

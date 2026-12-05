@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRef, isHumanNavigation, referralCode, resolveSource } from "./source";
+import { cleanRef, isHumanNavigation, referralCode, resolveSource, returnSource } from "./source";
 
 const SELF = ["steelreed.com", "www.steelreed.com"];
 
@@ -61,5 +61,20 @@ describe("referral links", () => {
     expect(referralCode("r-abcd23456")).toBeNull();
     expect(referralCode(null)).toBeNull();
     expect(resolveSource("r-abc", null, SELF)).toBe("r-abc");
+  });
+});
+
+describe("member email links", () => {
+  it("Given ?ref=email-<kind>, Then it is a return source counted even for signed-in members", () => {
+    expect(returnSource("email-reengage")).toBe("email-reengage");
+    expect(returnSource(" Email-Reengage ")).toBe("email-reengage");
+    expect(resolveSource("email-reengage", null, SELF)).toBe("email-reengage");
+  });
+
+  it("Given any other ref, Then it is not a return source", () => {
+    expect(returnSource("threads")).toBeNull();
+    expect(returnSource("email-")).toBeNull();
+    expect(returnSource("r-abcd2345")).toBeNull();
+    expect(returnSource(null)).toBeNull();
   });
 });

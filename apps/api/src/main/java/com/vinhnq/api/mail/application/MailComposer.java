@@ -4,6 +4,7 @@ import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.NewPostMail;
+import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.net.URI;
 import java.time.Duration;
@@ -75,6 +76,24 @@ public class MailComposer {
 	}
 
 	/**
+	 * The one-time mail to a member inactive for a few days: an interview question as the hook, the next onboarding
+	 * step and the daily Pro trial. Marketing mail, so it carries the one-click unsubscribe (footer + header).
+	 */
+	public MailMessage reengage(MailLocale locale, String to, ReengageMail mail, String unsubscribePageUrl,
+			String oneClickUrl) {
+		Map<String, Object> model = common(locale, m("reengage.subject", locale), m("reengage.preheader", locale),
+				m("reengage.reason", locale));
+		model.put("questionUrl", mail.questionUrl());
+		model.put("stepLine", mail.pendingStep() == null ? null : m("reengage.step." + mail.pendingStep(), locale));
+		model.put("trialLine", m("reengage.trial", locale, mail.trialUsesPerDay()));
+		model.put("unsubscribeUrl", unsubscribePageUrl);
+		model.put("unsubscribeLabel", m("reengage.unsubscribe", locale));
+		MailRenderer.Rendered rendered = renderer.render("reengage", locale, model);
+		return new MailMessage(MailKinds.REENGAGE, to, (String) model.get("subject"), rendered.html(), rendered.text(),
+				oneClickUrl);
+	}
+
+	/**
 	 * A one-button notice (Pro tier mails): copy under {@code <prefix>.*} ({@code subject, preheader, heading, body,
 	 * cta, note, reason}), each formatted with {@code args}. {@code path} is a site path ({@code /me/}); the English
 	 * prefix is added for EN. {@code extraLines} (already localized or user text, escaped by the template) follow
@@ -130,6 +149,7 @@ public class MailComposer {
 		model.put("logoUrl", baseUrl + LOGO_PATH);
 		model.put("footerReason", reason);
 		model.put("unsubscribeUrl", null);
+		model.put("unsubscribeLabel", null);
 		model.put("settingsUrl", null);
 		return model;
 	}

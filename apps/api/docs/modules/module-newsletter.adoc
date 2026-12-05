@@ -8,5 +8,6 @@
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.s.config.AppProperties` (in Shared)
+* `c.v.a.p.application.ProTrialProperties` (in Pro)
 * `c.v.a.u.application.CurrentUser` (in User)
 |===

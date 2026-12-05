@@ -11,9 +11,9 @@ const strings = {
       failed: "Chưa lưu được. Thử lại sau.",
     },
     unsubscribe: {
-      title: "Hủy nhận email bài mới",
+      title: "Hủy nhận email bài mới và nhắc học",
       working: "Đang hủy đăng ký…",
-      done: "Bạn sẽ không nhận email bài mới nữa.",
+      done: "Bạn sẽ không nhận email bài mới hay email nhắc học nữa.",
       doneBody: "Email về tài khoản (xác nhận, đặt lại mật khẩu) vẫn gửi như thường.",
       undo: "Bấm nhầm? Đăng ký lại",
       resubscribed: "Đã đăng ký lại. Bạn sẽ nhận email khi có bài mới.",
@@ -33,9 +33,9 @@ const strings = {
       failed: "Could not save. Try again later.",
     },
     unsubscribe: {
-      title: "Stop new-post emails",
+      title: "Stop new-post and reminder emails",
       working: "Unsubscribing…",
-      done: "You will no longer get new-post emails.",
+      done: "You will no longer get new-post or reminder emails.",
       doneBody: "Account emails (confirmation, password reset) still arrive as usual.",
       undo: "Clicked by mistake? Subscribe again",
       resubscribed: "Subscribed again. You will get an email when a new post is out.",

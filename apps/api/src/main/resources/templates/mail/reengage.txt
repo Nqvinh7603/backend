@@ -1,0 +1,15 @@
+[(#{reengage.kicker})]
+
+[(#{reengage.question})]
+
+[(#{reengage.lead})]
+[(${questionUrl})]
+[# th:if="${stepLine != null}"]
+[(${stepLine})]
+[/]
+[(${trialLine})]
+
+--
+[(${footerReason})]
+[(${unsubscribeLabel})]: [(${unsubscribeUrl})]
+[(#{site.name})] - [(${baseUrl})]/

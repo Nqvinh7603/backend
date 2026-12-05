@@ -62,6 +62,11 @@ public class UserRepository {
 		return jpa.updatePreferences(id, notifyNewPosts, locale) == 1;
 	}
 
+	/** Unsubscribe link: off = newsletter off and opted out of marketing mail; on = both back on. */
+	public boolean setMarketingMail(long id, boolean subscribed) {
+		return jpa.setMarketingMail(id, subscribed) == 1;
+	}
+
 	public List<Subscriber> findSubscribers() {
 		return jpa.findSubscribers()
 			.stream()

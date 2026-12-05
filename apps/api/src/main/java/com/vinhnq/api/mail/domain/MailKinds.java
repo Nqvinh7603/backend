@@ -29,6 +29,8 @@ public final class MailKinds {
 
 	public static final String REFERRAL_REWARDED = "referral_rewarded";
 
+	public static final String REENGAGE = "reengage";
+
 	private MailKinds() {
 	}
 
