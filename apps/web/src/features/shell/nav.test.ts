@@ -54,6 +54,21 @@ describe("main group", () => {
   });
 });
 
+describe("mine group", () => {
+  it("My boards sits after Saved, members only, with /en link", () => {
+    const mine = groups.find((group) => group.key === "mine")!;
+    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "leaderboard"]);
+    expect(mine.items.find((item) => item.key === "boards")).toMatchObject({ label: "Bảng của tôi", href: "/me/boards/", requiresAuth: true });
+    const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "mine")!;
+    expect(en.items.find((item) => item.key === "boards")).toMatchObject({ label: "My boards", href: "/en/me/boards/" });
+  });
+
+  it("Given a board page, Then My boards lights up, not Progress", () => {
+    expect(activeKey(groups, "/me/boards/")).toBe("boards");
+    expect(activeKey(groups, "/me/boards/42/")).toBe("boards");
+  });
+});
+
 describe("activeKey", () => {
   it("Given a nested admin route, Then the most specific admin item lights up", () => {
     expect(activeKey(groups, "/admin/")).toBe("admin");

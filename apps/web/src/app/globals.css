@@ -117,6 +117,8 @@
   --text-label: 12px;            /* nhãn nhóm, đầu cột bảng, Mục lục: chữ thường, kèm text-muted-foreground */
   --text-label--line-height: 16px;
   --text-label--font-weight: 600;
+  --text-board: 13px;            /* tên thẻ trên bảng kanban (Bảng của tôi); không đặt "card" vì trùng màu text-card */
+  --text-board--line-height: 18px;
   --text-caption: 12px;          /* chú thích dưới số (câu hỏi, bài viết): chữ thường, muted */
   --text-caption--line-height: 16px;
   --text-caption--font-weight: 500;
@@ -290,6 +292,11 @@ body:has([data-focus-reader]) .shell-content > footer { padding-bottom: 1.25rem;
 body:has([data-workspace]) .shell-content { height: 100dvh; min-height: 0; }
 body:has([data-workspace]) .shell-content > main { display: flex; min-height: 0; flex-direction: column; }
 body:has([data-workspace]) .shell-content > footer, body:has([data-workspace]) .shell-bottom-bar { display: none; }
+/* Bảng kanban riêng (features/boards/board-view.tsx): khung cao đúng một màn hình, danh sách cuộn ngang bên trong; không footer.
+   Thanh tab đáy vẫn giữ ở điện thoại (bảng chừa 4rem phía dưới). */
+body:has([data-board]) .shell-content { height: 100dvh; min-height: 0; }
+body:has([data-board]) .shell-content > main { display: flex; min-height: 0; flex-direction: column; }
+body:has([data-board]) .shell-content > footer { display: none; }
 
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {
