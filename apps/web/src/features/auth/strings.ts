@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     login: { title: "Đăng nhập", lead: "Học tiếp từ chỗ bạn dừng lần trước.", switchText: "Chưa có tài khoản?", switchLink: "Tạo tài khoản", submit: "Đăng nhập", submitting: "Đang đăng nhập…" },
-    signup: { title: "Tạo tài khoản", lead: "Miễn phí. Tiến độ học được lưu cho bạn trên mọi thiết bị.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…" },
+    signup: { title: "Tạo tài khoản", lead: "Miễn phí. Tiến độ học được lưu cho bạn trên mọi thiết bị.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…", freeTitle: "Tạo tài khoản miễn phí", lockedLead: "Phần này dành cho thành viên. Tạo tài khoản miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập." },
     forgot: { title: "Quên mật khẩu", lead: "Nhập email đã đăng ký, liên kết đặt lại mật khẩu sẽ được gửi tới đó.", submit: "Gửi liên kết", submitting: "Đang gửi…", back: "Quay lại đăng nhập" },
     reset: { title: "Đặt mật khẩu mới", lead: "Mật khẩu mới có hiệu lực ngay khi bạn lưu.", submit: "Lưu mật khẩu", submitting: "Đang lưu…" },
     fields: {
@@ -86,7 +86,7 @@ const strings = {
   },
   en: {
     login: { title: "Sign in", lead: "Continue where you left off.", switchText: "No account yet?", switchLink: "Create one", submit: "Sign in", submitting: "Signing in…" },
-    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…" },
+    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…", freeTitle: "Create a free account", lockedLead: "This part is for members. Create a free account to unlock the roadmap, interview practice, simulations and exercises." },
     forgot: { title: "Forgot password", lead: "Enter the email you signed up with and we'll send a reset link there.", submit: "Send link", submitting: "Sending…", back: "Back to sign in" },
     reset: { title: "Set a new password", lead: "Your new password works as soon as you save it.", submit: "Save password", submitting: "Saving…" },
     fields: {

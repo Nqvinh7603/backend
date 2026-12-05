@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { getQuestionDeck } from "@/features/interview/server/catalog";
 import { PlansCompare } from "@/features/pro/plans-compare";
+import { getPublicPlans } from "@/features/pro/server/plans";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 
@@ -21,12 +22,12 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/pro">): Pr
 export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const deck = await getQuestionDeck(lang);
+  const [deck, plans] = await Promise.all([getQuestionDeck(lang), getPublicPlans(lang)]);
   const free = deck.filter((card) => card.access === "free").length;
   return (
     <PageBody className="max-w-[64rem]">
       <PageHeader title={TEXT[lang].title} lead={TEXT[lang].lead} />
-      <PlansCompare locale={lang} free={free} pro={deck.length - free} />
+      <PlansCompare locale={lang} free={free} pro={deck.length - free} initialPlans={plans} />
     </PageBody>
   );
 }

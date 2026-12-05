@@ -39,13 +39,7 @@ const strings = {
       practiceHint: "Học xong một bộ, hôm sau ôn lại bằng thẻ rồi thử trả lời thành tiếng như đang phỏng vấn.",
       subTopics: "Chủ đề trong nhóm",
       empty: "Không có câu nào khớp bộ lọc.",
-      start: {
-        title: "Bắt đầu thế nào?",
-        read: { title: "Đọc theo chủ đề", body: "Đi từng bộ câu, dễ trước khó sau. Mỗi câu một thẻ chốt và phần giải thích.", action: "Chọn chủ đề" },
-        skim: { title: "Lướt nhanh", body: "Mỗi màn một câu, thẻ chốt hiện sẵn. Khoảng 30 giây một câu.", action: "Lướt thử" },
-        quiz: { title: "Làm trắc nghiệm", body: "Chọn đáp án, biết đúng sai ngay. Câu sai tự quay lại để ôn.", action: "Làm thử" },
-        member: "Cần đăng nhập",
-      },
+      start: { lead: "Mới bắt đầu?", link: "Vào Chủ đề và làm từ Junior lên." },
       guest: (free: number) => `${free} câu đọc miễn phí, không cần đăng nhập (câu có ổ khoá dành cho Pro). Có tài khoản thì lướt nhanh, làm trắc nghiệm và lưu được tiến độ.`,
       guestAction: "Tạo tài khoản miễn phí",
       resume: {
@@ -249,13 +243,7 @@ const strings = {
       practiceHint: "After a set, review it with flashcards the next day, then answer out loud as in a real interview.",
       subTopics: "Topics in this group",
       empty: "No question matches the filter.",
-      start: {
-        title: "Where to start?",
-        read: { title: "Read by topic", body: "Go set by set, easy first. Every question has a key card and a deep dive.", action: "Pick a topic" },
-        skim: { title: "Skim", body: "One question per screen with the key card open. About 30 seconds each.", action: "Try skimming" },
-        quiz: { title: "Take a quiz", body: "Pick an answer and see right away if it is right. Missed ones come back for review.", action: "Try a quiz" },
-        member: "Sign-in needed",
-      },
+      start: { lead: "New here?", link: "Open Topics and work up from Junior." },
       guest: (free: number) => `${free} questions are free to read, no account needed (locked ones are for Pro). With an account you can skim, take quizzes and keep your progress.`,
       guestAction: "Create a free account",
       resume: {

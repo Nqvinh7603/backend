@@ -252,8 +252,9 @@ function AdminGroup({ locale, group, items, current, label }: { locale: Locale; 
     rows.push(<SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={false} count={count} countLabel={count ? text.pending(count) : undefined} onNavigate={reload} />);
   });
   const overview = items[0];
+  // Nhóm này chỉ biết có hay không sau /api/me. Nó luôn đứng cuối sidebar nên không đẩy mục nào; hiện dần thay vì bật ra.
   return (
-    <>
+    <div className="animate-in duration-300 fade-in motion-reduce:animate-none">
       <div className="shell-expanded-only">
         <CollapsibleGroup group={group} label={group.label ?? label} hasCurrent={isInAdmin}>
           {rows}
@@ -262,7 +263,7 @@ function AdminGroup({ locale, group, items, current, label }: { locale: Locale; 
       <div className="shell-collapsed-only mt-5 pt-1">
         <SidebarLink item={{ ...overview, key: "admin-collapsed", label, icon: ShieldCheck }} isActive={isInAdmin} isLocked={false} dotLabel={total ? text.pending(total) : undefined} onNavigate={reload} />
       </div>
-    </>
+    </div>
   );
 }
 

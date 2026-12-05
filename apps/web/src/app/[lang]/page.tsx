@@ -4,6 +4,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { authStrings } from "@/features/auth/strings";
 import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { todayStrings } from "@/features/home/strings";
+import { HomeStart } from "@/features/home/home-start";
 import { TodayBoard } from "@/features/home/today";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
@@ -26,7 +27,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
   return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead(await interviewTotal(lang)), siteName: strings.siteTitle });
 }
 
-// Hôm nay: thông điệp chính của site (tên trang + câu dẫn) rồi một bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), không có gì khác.
+// Hôm nay: thông điệp chính của site (tên trang + câu dẫn), rồi với khách nút tạo tài khoản + ba điểm giá trị,
+// với thành viên bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay); cuối là ba bài mới.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -43,7 +45,9 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
       </Suspense>
       <PageHeader title={text.title} lead={lead} />
-      <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
+      <HomeStart locale={lang} questionTotal={questionTotal}>
+        <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
+      </HomeStart>
       <section className="mt-12" aria-labelledby="latest-posts">
         <div className="flex items-baseline justify-between gap-4">
           <h2 id="latest-posts" className="text-subhead text-foreground">

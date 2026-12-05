@@ -52,4 +52,11 @@ describe("activeKey", () => {
     expect(activeKey(groups, "/me/saved/")).toBe("saved");
     expect(activeKey(groups, "/")).toBe("today");
   });
+
+  it("Given /me sub-pages without their own item, Then Progress lights only on /me itself", () => {
+    expect(activeKey(groups, "/me/")).toBe("progress");
+    expect(activeKey(groups, "/me")).toBe("progress");
+    expect(activeKey(groups, "/me/pro/")).toBeUndefined();
+    expect(activeKey(groups, "/me/ide/")).toBeUndefined();
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Code2, LogIn, LogOut } from "lucide-react";
+import { Code2, LogOut } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -9,20 +9,26 @@ import { signOut, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { ViewAsMenuItems } from "./view-as";
 
-export type UserMenuLabels = { signIn: string; signOut: string; loginHref: string };
+export type UserMenuLabels = { signIn: string; signUp: string; signUpShort: string; signOut: string; loginHref: string; signupHref: string };
 
-// Chưa đăng nhập: nút Đăng nhập (sang Google qua Spring Boot). Đã đăng nhập: avatar và menu.
+// Chưa đăng nhập: nút chính "Đăng ký miễn phí" (điện thoại: "Đăng ký", luôn có chữ) và link chữ "Đăng nhập" (từ sm).
+// Đang hỏi /api/me: ô xám cỡ avatar nhấp nháy. Đã đăng nhập: avatar và menu.
 export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
-  if (isLoading) return <div className="size-9 rounded-full bg-muted" aria-hidden="true" />;
+  if (isLoading) return <div className="ml-1 size-9 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" aria-hidden="true" />;
   if (!user) {
     return (
-      <Button asChild size="sm" className="ml-1 px-2.5 sm:px-3.5">
-        <a href={labels.loginHref} aria-label={labels.signIn}>
-          <LogIn className="sm:hidden" />
-          <span className="max-sm:hidden">{labels.signIn}</span>
+      <div className="ml-1 flex items-center gap-1">
+        <a href={labels.loginHref} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
+          {labels.signIn}
         </a>
-      </Button>
+        <Button asChild size="sm" className="px-3 sm:px-3.5">
+          <a href={labels.signupHref}>
+            <span className="sm:hidden">{labels.signUpShort}</span>
+            <span className="max-sm:hidden">{labels.signUp}</span>
+          </a>
+        </Button>
+      </div>
     );
   }
   const initials = user.name?.split(/\s+/).map((part) => part[0]).slice(-2).join("") ?? "?";

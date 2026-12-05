@@ -32,14 +32,14 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
         <p className="text-meta text-muted-foreground">{text.brand.copyright}</p>
       </aside>
 
-      <div className="flex justify-center px-4 py-10 sm:py-14 lg:items-center lg:py-12">
+      <div className="flex justify-center px-4 py-6 sm:py-14 lg:items-center lg:py-12">
         <div className="w-full max-w-[26rem]">
-          <Link href={localePath(locale, "/")} aria-label={text.brand.name} className="mb-6 inline-flex lg:hidden">
+          <Link href={localePath(locale, "/")} aria-label={text.brand.name} className="mb-4 inline-flex sm:mb-6 lg:hidden">
             <BrandBadge />
           </Link>
           {title && <h1 className="text-title-sm sm:text-title text-foreground">{title}</h1>}
           {lead && <p className="mt-2 text-lead text-pretty text-muted-foreground">{lead}</p>}
-          <div className={title ? "mt-8" : undefined}>{children}</div>
+          <div className={title ? "mt-6 sm:mt-8" : undefined}>{children}</div>
           {footer && <div className="mt-8 text-ui text-muted-foreground">{footer}</div>}
           {note && <p className="mt-6 text-meta leading-5 text-muted-foreground">{note}</p>}
         </div>

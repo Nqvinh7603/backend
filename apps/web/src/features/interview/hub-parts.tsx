@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, GalleryHorizontal, Layers, ListChecks, Lock } from "lucide-react";
+import { ArrowRight, BookOpen, GalleryHorizontal, Layers, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,50 +11,19 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { isLearned } from "./deck";
 import { interviewStrings } from "./strings";
 
-// Trang chủ Phỏng vấn (01/12/2026, chủ dự án: "dễ tiếp cận user"): thay hero căn giữa bằng ba lối vào nói rõ mỗi lối làm gì,
-// một dòng cho khách (bao nhiêu câu đọc miễn phí) và dải "Học tiếp" cho người đã học.
-
-type Path = { key: "read" | "skim" | "quiz"; href: string; icon: typeof BookOpen; isMember: boolean };
+// Trang chủ Phỏng vấn: HubStatus (khách: phần miễn phí + tạo tài khoản; thành viên: học tiếp) rồi một dòng chỉ lối cho người mới.
+// Ba thẻ "Bắt đầu thế nào?" cũ trùng với các tab ở đầu trang nên bỏ (05/12/2026).
 
 export function StartPaths({ locale }: { locale: Locale }) {
   const text = interviewStrings(locale).hub.start;
-  const { user, isLoading } = useCurrentUser();
-  const isGuest = !isLoading && !user;
-  const paths: Path[] = [
-    { key: "read", href: "#topics", icon: BookOpen, isMember: false },
-    { key: "skim", href: localePath(locale, "/interview/skim/"), icon: GalleryHorizontal, isMember: true },
-    { key: "quiz", href: localePath(locale, "/interview/quiz/"), icon: ListChecks, isMember: false },
-  ];
   return (
-    <section aria-labelledby="start-title" className="mt-8">
-      <h2 id="start-title" className="text-label text-muted-foreground">
-        {text.title}
-      </h2>
-      <ul className="mt-3 grid gap-4 sm:grid-cols-3">
-        {paths.map(({ key, href, icon: Icon, isMember }) => (
-          <li key={key} className="min-w-0">
-            <Link href={href} prefetch={false} className="group flex h-full flex-col border border-border bg-card p-5 transition-colors hover:border-primary/50">
-              <span className="flex size-10 items-center justify-center bg-primary-light text-primary" aria-hidden="true">
-                <Icon className="size-5" />
-              </span>
-              <span className="mt-4 text-item text-foreground group-hover:text-primary">{text[key].title}</span>
-              <span className="mt-1.5 text-desc text-muted-foreground">{text[key].body}</span>
-              <span className="mt-auto flex items-center justify-between gap-3 pt-4 text-ui font-semibold text-primary">
-                {text[key].action}
-                {isMember && isGuest ? (
-                  <span className="inline-flex items-center gap-1 text-meta font-medium text-muted-foreground">
-                    <Lock className="size-3" aria-hidden="true" />
-                    {text.member}
-                  </span>
-                ) : (
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                )}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <p className="mt-6 text-ui text-muted-foreground">
+      {text.lead}{" "}
+      <Link href="#topics" className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
+        {text.link}
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
+    </p>
   );
 }
 

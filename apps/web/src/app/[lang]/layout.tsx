@@ -58,7 +58,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },
     menu: strings.web.menu,
-    user: { signIn: strings.web.signIn, signOut: strings.web.signOut, loginHref: localePath(lang, "/login/") },
+    user: { signIn: strings.web.signIn, signUp: strings.web.signUp, signUpShort: strings.web.signUpShort, signOut: strings.web.signOut, loginHref: localePath(lang, "/login/"), signupHref: localePath(lang, "/signup/") },
   };
 
   return (
