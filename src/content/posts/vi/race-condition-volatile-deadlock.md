@@ -24,7 +24,7 @@ flowchart LR
 - `count++` là ba bước đọc-cộng-ghi; 4 thread × 1 triệu lần chỉ ra ~1,25 triệu.
 - Sửa race: biến "kiểm tra rồi làm" thành một bước không ai chen vào được.
 - `volatile` bảo đảm nhìn thấy, **không** bảo đảm nguyên tử.
-- Lock trong JVM không bảo vệ gì giữa nhiều instance; bất biến dùng chung phải giữ ở database.
+- Lock trong JVM không bảo vệ gì giữa nhiều instance; invariant dùng chung phải giữ ở database.
 
 **Đọc tiếp nếu:** service của bạn có biến dùng chung giữa các request, hoặc bạn sắp duyệt code AI viết có `synchronized`, `volatile` hay `Atomic`.
 :::
@@ -39,7 +39,7 @@ flowchart LR
 - Kết quả phụ thuộc thứ tự xen kẽ, mỗi lần chạy một số
 
 ### Ba cách sửa
-Chọn theo số biến cần bảo vệ và mức tranh chấp. Tốt nhất là **không chia sẻ trạng thái**.
+Chọn theo số biến cần bảo vệ và mức contention. Tốt nhất là **không chia sẻ trạng thái**.
 
 | Công cụ | Hợp khi |
 | --- | --- |
@@ -90,7 +90,7 @@ flowchart TD
 ### Lỗi thường gặp
 - Tách `get()` và `decrementAndGet()`: từng bước atomic, cả cụm thì không.
 - Trộn `synchronized` và `ReentrantLock` cho cùng một trạng thái.
-- Dùng lock trong JVM để giữ bất biến giữa nhiều instance.
+- Dùng lock trong JVM để giữ invariant giữa nhiều instance.
 ::::
 
 ::::lab
@@ -114,10 +114,10 @@ ID_ORDER after:  10000000.00 VND  (800,000 ok, 0 rejected, 205 ms)
 ```
 
 ### Thử phá
-Thêm mode `SENDER_FIRST`: khoá người gửi, `Thread.yield()`, rồi khoá người nhận. Chương trình đứng hẳn sau 15 giao dịch; `jstack <pid>` in `Found one Java-level deadlock:`, `"pool-1-thread-7"` chờ `Account` mà `"pool-1-thread-8"` giữ, và ngược lại.
+Thêm mode `SENDER_FIRST`: lock người gửi, `Thread.yield()`, rồi lock người nhận. Chương trình đứng hẳn sau 15 giao dịch; `jstack <pid>` in `Found one Java-level deadlock:`, `"pool-1-thread-7"` chờ `Account` mà `"pool-1-thread-8"` giữ, và ngược lại.
 
 ### Agent hỏi lại bạn
-- `Money` bất biến mà tổng vẫn lệch: bước nào trong `debit` không atomic?
+- `Money` immutable mà tổng vẫn lệch: bước nào trong `debit` không atomic?
 - Đánh dấu `balance` là `volatile` có sửa được race này không?
 - Khoá theo id có còn đủ khi chạy hai instance service?
 ::::
@@ -144,11 +144,11 @@ Chọn công cụ yếu nhất mà đủ: không chia sẻ → atomic → lock �
 
 | Công cụ | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Không chia sẻ (biến riêng từng thread, object bất biến) | luôn thử trước | |
-| `AtomicInteger` (CAS: compare-and-swap) | một biến: bộ đếm, cờ | cần đổi hai biến cùng lúc |
+| Không chia sẻ (biến riêng từng thread, object immutable) | luôn thử trước | |
+| `AtomicInteger` (CAS: compare-and-swap) | một biến: counter, cờ | cần đổi hai biến cùng lúc |
 | `LongAdder` | rất nhiều thread cùng cộng (metrics) | cần "còn hàng thì trừ" |
 | Lock (`synchronized`, `ReentrantLock`) | nhiều biến, check-then-act | đang gọi I/O hoặc HTTP |
-| `volatile` | cờ chỉ một thread ghi | bộ đếm: chỉ bảo đảm nhìn thấy, không nguyên tử |
+| `volatile` | cờ chỉ một thread ghi | counter: chỉ bảo đảm nhìn thấy, không nguyên tử |
 | Database (`UPDATE ... WHERE stock > 0`) | chạy nhiều instance | |
 
 ### 2.3 Tránh deadlock thế nào?
@@ -195,7 +195,7 @@ Quan hệ này bắc cầu: ghi `config` rồi ghi `volatile ready = true`, thre
 ::::
 
 ::::deep[Nhiều instance: lock trong JVM không còn tác dụng]
-`synchronized` chỉ khoá trong một process; hai pod là hai lock riêng. Bất biến dùng chung phải giữ ở database:
+`synchronized` chỉ lock trong một process; hai pod là hai lock riêng. Invariant dùng chung phải giữ ở database:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 dòng: hết hàng
@@ -212,9 +212,9 @@ Deadlock ở database (hai transaction khoá row ngược thứ tự) thì DB t�
 
 - [ ] Mỗi trạng thái dùng chung chỉ một lock hoặc một atomic bảo vệ.
 - [ ] Không có `get()` rồi `decrementAndGet()` tách rời: từng bước atomic, cả cụm thì không.
-- [ ] `volatile` chỉ nằm trên cờ, không nằm trên bộ đếm.
+- [ ] `volatile` chỉ nằm trên cờ, không nằm trên counter.
 - [ ] Hai lock trở lên thì thứ tự cố định; không gọi I/O khi đang giữ lock.
-- [ ] Chạy nhiều instance thì bất biến nằm ở database, và có test song song làm bằng chứng.
+- [ ] Chạy nhiều instance thì invariant nằm ở database, và có test song song làm bằng chứng.
 
 ## 5. Bài tập
 
@@ -257,7 +257,7 @@ Chạy nhiều instance thì trừ kho bằng câu `UPDATE ... WHERE stock > 0` 
 Sau deploy, checkout timeout. CPU 3%, thread `BLOCKED` từ 4 lên 180 trong 10 phút. Hai thread dump cách 5 giây giống hệt nhau, cùng có `Found one Java-level deadlock:`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
 
 ::::deep[Lời giải Bài 2]
-- **Deadlock**: hai dump giống hệt (không tiến triển) và JVM đã tự báo. Tranh chấp lock nặng thì các dump khác nhau, request vẫn chậm chạp đi qua.
+- **Deadlock**: hai dump giống hệt (không tiến triển) và JVM đã tự báo. Lock contention nặng thì các dump khác nhau, request vẫn chậm chạp đi qua.
 - 15 phút: lưu thread dump làm bằng chứng, rollback bản deploy hoặc restart để cứu traffic.
 - Sửa gốc: đọc dump xem thread nào giữ lock nào, ở dòng code nào. Tìm chỗ lấy hai lock ngược thứ tự trong diff vừa deploy, đổi sang thứ tự cố định.
 ::::

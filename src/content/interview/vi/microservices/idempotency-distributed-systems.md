@@ -15,7 +15,7 @@ quiz:
     - "Cả hai có thể cùng thấy chưa có rồi cùng insert; cần unique constraint"
     - "DB tự gộp hai insert giống hệt nhau nên chỉ có một dòng"
   answer: 2
-  why: "Check-then-insert có race condition: cả hai cùng đọc thấy trống. Unique constraint trong DB mới chặn chắc; distributed lock chỉ giảm tranh chấp, retry tới sau khi lock nhả vẫn chạy lại."
+  why: "Check-then-insert có race condition: cả hai cùng đọc thấy trống. Unique constraint trong DB mới chặn chắc; distributed lock chỉ giảm contention, retry tới sau khi lock nhả vẫn chạy lại."
 ---
 
 ## Trả lời ngắn

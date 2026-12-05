@@ -1,5 +1,5 @@
 ---
-title: "Thiết kế quan hệ 1–1, 1–N, N–N và khoá ngoại thế nào? Có nên bỏ foreign key?"
+title: "Thiết kế quan hệ 1–1, 1–N, N–N và foreign key thế nào? Có nên bỏ foreign key?"
 level: mid
 access: pro
 order: 130
@@ -10,17 +10,17 @@ related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-que
 quiz:
   question: "Quan hệ N–N giữa `students` và `courses` nên lưu thế nào?"
   options:
-    - "Bảng trung gian `enrollments(student_id, course_id)` với khoá chính ghép"
+    - "Bảng trung gian `enrollments(student_id, course_id)` với primary key ghép"
     - "Cột `course_ids` dạng chuỗi `1,4,7` trong bảng `students`"
-    - "Cột `student_id` trong `courses`, kèm ràng buộc `UNIQUE`"
+    - "Cột `student_id` trong `courses`, kèm constraint `UNIQUE`"
     - "Mảng id trong cột JSON ở cả hai bảng để đọc hai chiều"
   answer: 0
-  why: "N–N cần bảng trung gian để có FK, index và tránh trùng. Danh sách id trong một cột không có ràng buộc, khó JOIN; cột kèm `UNIQUE` là cách làm quan hệ 1–1."
+  why: "N–N cần bảng trung gian để có FK, index và tránh trùng. Danh sách id trong một cột không có constraint, khó JOIN; cột kèm `UNIQUE` là cách làm quan hệ 1–1."
 ---
 
 ## Trả lời ngắn
 
-**1–N**: cột tham chiếu ở bảng con; **1–1**: ở bảng sinh sau kèm `UNIQUE`; **N–N**: **bảng trung gian**. Khoá ngoại (FK) là **ràng buộc** trên cột đó; mặc định **giữ FK** khi cùng database.
+**1–N**: cột tham chiếu ở bảng con; **1–1**: ở bảng sinh sau kèm `UNIQUE`; **N–N**: **bảng trung gian**. Foreign key (FK) là **constraint** trên cột đó; mặc định **giữ FK** khi cùng database.
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,7 @@ Giống sổ lớp: mỗi học sinh ghi tên lớp của mình (1–N); còn c�
 |---|---|---|
 | 1–N | bảng con | `order_item.order_id` |
 | 1–1 | bảng sinh sau, `UNIQUE` | `payment_txn.order_id UNIQUE` |
-| N–N | bảng trung gian, khoá chính ghép | `enrollments(student_id, course_id)` |
+| N–N | bảng trung gian, primary key ghép | `enrollments(student_id, course_id)` |
 
 Danh sách id trong một cột (`course_ids = '1,4,7'`) không có FK, khó JOIN và khó hỏi chiều ngược.
 
@@ -58,7 +58,7 @@ Kiểm FK chỉ là **một lần tra index** trên bảng cha. Nhưng:
 ## 3. Khi nào bỏ FK?
 
 - Cha con ở **shard hoặc service khác**.
-- **Tranh chấp khoá đã đo được**.
+- **Lock contention đã đo được**.
 
 Bỏ thì vẫn giữ index trên cột tham chiếu và có **job tìm dòng mồ côi**.
 

@@ -62,7 +62,7 @@ flowchart TD
 ```
 
 ### Cái giá khi vận hành
-Broker đổi bốn lợi ích lấy độ phức tạp, độ trễ và chi phí. **Event** là sự việc đã xảy ra, bất biến, phát lại được; **command** là mệnh lệnh cho một bên.
+Broker đổi bốn lợi ích lấy độ phức tạp, độ trễ và chi phí. **Event** là sự việc đã xảy ra, immutable, phát lại được; **command** là mệnh lệnh cho một bên.
 
 | Cái giá | Cách sống chung |
 | --- | --- |
@@ -89,7 +89,7 @@ flowchart TD
 - Redis Pub/Sub: consumer offline là mất message.
 ### Điểm phỏng vấn
 - Broker giải bài toán gì? → Bất đồng bộ, decoupling, fan-out, dàn đều tải.
-- Event khác response? → Event bất biến, cho nhiều bên, phát lại được.
+- Event khác response? → Event immutable, cho nhiều bên, phát lại được.
 - `save()` rồi `send()` sai gì? → Dual write, dùng transactional outbox.
 ### Lỗi thường gặp
 - Chọn broker "nhanh nhất" trước khi xét đảm bảo giao nhận.

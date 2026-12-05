@@ -51,7 +51,7 @@ Giống tìm nhà trên app: "ở Đà Lạt, dưới 1,5 triệu" là lọc có
 
 ## 2. Vì sao cần `nested`?
 
-Mảng object mặc định **bị làm phẳng**: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Hỏi "phòng double dưới 500" sẽ khớp chéo, **sai**. `nested` lưu mỗi phần tử thành document ẩn riêng nên đúng, đổi lại truy vấn chậm hơn và sửa một phần tử phải ghi lại cả document cha.
+Mảng object mặc định **bị flatten**: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Hỏi "phòng double dưới 500" sẽ khớp chéo, **sai**. `nested` lưu mỗi phần tử thành document ẩn riêng nên đúng, đổi lại truy vấn chậm hơn và sửa một phần tử phải ghi lại cả document cha.
 
 ## 3. Vì sao ghi xong chưa tìm thấy?
 

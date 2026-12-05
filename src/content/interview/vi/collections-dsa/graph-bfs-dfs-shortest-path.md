@@ -60,6 +60,6 @@ Thay hàng đợi thường bằng `PriorityQueue` theo khoảng cách, luôn l�
 
 ## Câu hỏi nối tiếp
 
-- **Backend dùng ở đâu?** Gợi ý "bạn của bạn", định tuyến, phụ thuộc giữa service.
+- **Backend dùng ở đâu?** Gợi ý "bạn của bạn", routing, phụ thuộc giữa service.
 - **Đồ thị có chu trình thì BFS có lặp mãi không?** Không, tập đã thăm chặn việc đi lại.
 - **Bẫy:** "DFS tới đích nhanh hơn nên ngắn hơn." Đường DFS tìm thấy đầu tiên không chắc ngắn nhất.

@@ -20,7 +20,7 @@ flowchart TB
   K --> G2["Gateway WebSocket 2"] --> C2["Client"]
 ```
 
-- Kafka (**event streaming**): throughput cao, đọc lại được, scale theo partition. RabbitMQ: định tuyến linh hoạt, TTL, delay, ack xong là xoá.
+- Kafka (**event streaming**): throughput cao, đọc lại được, scale theo partition. RabbitMQ: routing linh hoạt, TTL, delay, ack xong là xoá.
 - Exactly-once của Kafka chỉ đúng **trong Kafka**; ghi ra DB hay API ngoài vẫn cần consumer idempotent.
 - Server đẩy xuống: polling < long polling < **SSE** (một chiều) < **WebSocket** (hai chiều, khó scale).
 - Phát tới hàng triệu thiết bị: **MQTT** với topic và QoS.
@@ -31,12 +31,12 @@ flowchart TB
 
 ::::sheet
 ### Kafka hay RabbitMQ
-**Kafka** là nền tảng event streaming: throughput cao, giữ message để đọc lại. **RabbitMQ** là message broker: định tuyến linh hoạt, TTL, delay, xoá message khi đã xử lý.
+**Kafka** là nền tảng event streaming: throughput cao, giữ message để đọc lại. **RabbitMQ** là message broker: routing linh hoạt, TTL, delay, xoá message khi đã xử lý.
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
 | Lưu giữ | Theo thời gian, đọc lại được | Xoá khi xử lý xong |
-| Định tuyến | Topic và key | Exchange, routing key |
+| Routing | Topic và key | Exchange, routing key |
 | Exactly-once | Có, trong phạm vi Kafka | Không |
 
 ### Server đẩy xuống client
@@ -54,7 +54,7 @@ flowchart TD
 
 - Lo bộ nhớ và file descriptor mỗi node
 - Idle timeout của load balancer
-- Định tuyến message tới đúng node giữ user
+- Routing message tới đúng node giữ user
 - Bão kết nối lại khi một node chết
 
 ### Phát tới hàng triệu thiết bị
@@ -77,7 +77,7 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Kafka giữ để đọc lại; RabbitMQ định tuyến rồi xoá.
+- Kafka giữ để đọc lại; RabbitMQ route rồi xoá.
 - Kafka có exactly-once trong phạm vi Kafka.
 - Một chiều thì SSE, hai chiều thì WebSocket.
 - Scale WebSocket là bài toán phân phối message giữa node.
@@ -101,8 +101,8 @@ Hai câu hỏi khác nhau: backend nói với nhau qua broker nào, và server �
 
 | Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Kafka | event streaming, throughput cao, cần đọc lại, nhiều consumer độc lập | cần định tuyến phức tạp, delay, priority |
-| RabbitMQ | hàng đợi việc, định tuyến theo routing key, TTL, dead letter | cần giữ và đọc lại sự kiện lâu dài |
+| Kafka | event streaming, throughput cao, cần đọc lại, nhiều consumer độc lập | cần routing phức tạp, delay, priority |
+| RabbitMQ | hàng đợi việc, routing theo routing key, TTL, dead letter | cần giữ và đọc lại sự kiện lâu dài |
 | Polling | cập nhật thưa, trễ N giây chấp nhận được | cần realtime |
 | SSE | một chiều: thông báo, giá, tiến độ job | client gửi liên tục |
 | WebSocket | hai chiều: chat, game, soạn chung | chỉ cần nhận; không muốn giữ trạng thái kết nối |
@@ -120,7 +120,7 @@ Hai câu hỏi khác nhau: backend nói với nhau qua broker nào, và server �
 
 ## 3. Trong Java
 
-Bộ đếm vận tốc: số giao dịch của một thẻ trong 1 giờ, bằng sorted set (cửa sổ trượt chính xác).
+Velocity counter: số giao dịch của một thẻ trong 1 giờ, bằng sorted set (cửa sổ trượt chính xác).
 
 ```java
 // Chạy trong pipeline hoặc Lua script để giữ một round trip
@@ -146,13 +146,13 @@ Ngôn ngữ khác: cùng lệnh Redis trong Go (`go-redis`) và Node.js (`ioredi
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** gateway SSE hay WebSocket, consumer Kafka, script Lua cho bộ đếm, load test số kết nối.
+**Giao cho AI:** gateway SSE hay WebSocket, consumer Kafka, script Lua cho counter, load test số kết nối.
 
 **Tự kiểm trong code AI viết:**
 
 - [ ] Consumer ghi ra DB hay gọi API ngoài là idempotent, dù Kafka bật exactly-once.
 - [ ] Chỉ cần đẩy một chiều thì dùng SSE, không WebSocket.
-- [ ] Client kết nối lại có backoff kèm jitter; server rate limit bước bắt tay.
+- [ ] Client kết nối lại có backoff kèm jitter; server rate limit bước handshake.
 - [ ] Idle timeout của load balancer dài hơn chu kỳ heartbeat.
 - [ ] Đường đồng bộ có deadline và hành vi khi quá hạn được ghi rõ.
 
@@ -182,7 +182,7 @@ Phương án: fail-open có điều kiện. Luật dự phòng tối giản ch�
 
 ## Tóm tắt
 
-- Kafka cho event streaming đọc lại được; RabbitMQ cho hàng đợi định tuyến linh hoạt.
+- Kafka cho event streaming đọc lại được; RabbitMQ cho hàng đợi routing linh hoạt.
 - Exactly-once của Kafka chỉ trong Kafka; consumer vẫn phải idempotent.
 - Đẩy một chiều dùng SSE; hai chiều mới dùng WebSocket.
 - WebSocket cần heartbeat, kết nối lại có jitter, gateway tách khỏi service nghiệp vụ.

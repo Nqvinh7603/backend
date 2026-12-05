@@ -72,8 +72,8 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 - "Đã từng có": `EXISTS`, không sinh dòng trùng
 - Kiểm tra bằng `EXPLAIN`
 
-### Chuẩn hoá và phi chuẩn hoá
-**Chuẩn hoá** để mỗi sự thật lưu một nơi, tránh dị thường khi cập nhật. Phi chuẩn hoá có chủ đích để đọc nhanh.
+### Normalization và denormalization
+**Normalize** để mỗi sự thật lưu một nơi, tránh dị thường khi cập nhật. Denormalize có chủ đích để đọc nhanh.
 
 | Dạng | Vi phạm ví dụ |
 | --- | --- |
@@ -85,7 +85,7 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 - `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau.
 - Lọc được ở `WHERE` thì lọc ở `WHERE`: ít dòng để nhóm.
 - Top N giữ đồng hạng: `DENSE_RANK` hoặc `RANK`.
-- Phi chuẩn hoá phải biết ai giữ dữ liệu đồng bộ.
+- Denormalize phải biết ai giữ dữ liệu đồng bộ.
 ### Điểm phỏng vấn
 - WHERE khác HAVING? → Lọc dòng trước nhóm, so với lọc nhóm sau tổng hợp.
 - ROW_NUMBER, RANK, DENSE_RANK? → 1-2-3-4, 1-2-2-4, 1-2-2-3 khi đồng điểm.

@@ -50,7 +50,7 @@ spring:
 ```
 
 ### Build một lần, promote mọi nơi
-Build tạo image, **release** = image + config với id bất biến, run chạy process từ release. Thứ chạy ở prod đúng là thứ đã test.
+Build tạo image, **release** = image + config với id immutable, run chạy process từ release. Thứ chạy ở prod đúng là thứ đã test.
 
 ```mermaid
 flowchart TD

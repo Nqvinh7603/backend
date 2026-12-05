@@ -34,7 +34,7 @@ flowchart TD
 
 1. `orphanRemoval` chỉ dùng khi con thuộc riêng một cha.
 2. Có `orphanRemoval` thì `clear()` + `addAll()`, đừng gán list mới.
-3. Cascade là việc của Hibernate, không phải ràng buộc database.
+3. Cascade là việc của Hibernate, không phải constraint của database.
 
 ## 1. Mỗi thao tác cho kết quả gì?
 
@@ -65,4 +65,4 @@ order.getItems().addAll(newItems);
 
 - **Cascade PERSIST dùng khi nào?** Khi lưu cha kéo theo các con mới.
 - **Soft delete thì sao?** `@SQLDelete` biến DELETE thành UPDATE `deleted_at`, bài toán cascade đổi hẳn.
-- **Bẫy:** "Cascade là ràng buộc ở database." Nó chỉ chạy trong Hibernate; SQL thuần không kích hoạt nó.
+- **Bẫy:** "Cascade là constraint ở database." Nó chỉ chạy trong Hibernate; SQL thuần không kích hoạt nó.

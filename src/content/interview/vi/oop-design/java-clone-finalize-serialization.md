@@ -38,7 +38,7 @@ Cả ba **tạo hoặc huỷ object đi vòng qua constructor**, dễ hỏng. Th
 
 Giống photo một tập hồ sơ mà kẹp chung một tờ gốc: sửa tờ đó ở bản sao thì bản gốc cũng đổi. `clone()` mặc định copy nông, list bên trong vẫn là một.
 - Thay bằng copy constructor hoặc factory: `Order.copyOf(original)`.
-- Tốt nhất dùng object bất biến (record, `List.copyOf`), khỏi phải copy.
+- Tốt nhất dùng immutable object (record, `List.copyOf`), khỏi phải copy.
 
 ## 2. `finalize()` hỏng ở đâu?
 

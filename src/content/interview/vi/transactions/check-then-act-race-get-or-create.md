@@ -71,6 +71,6 @@ SELECT id FROM customer WHERE email = ?;
 
 ## Câu hỏi nối tiếp
 
-- **Bộ đếm (còn ghế, còn hàng) thì sao?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`, 0 dòng là hết.
+- **Counter (còn ghế, còn hàng) thì sao?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`, 0 dòng là hết.
 - **Client gửi lại request?** Thêm idempotency key (mã chống làm hai lần).
 - **Bẫy:** "Bọc trong transaction là hết race." Transaction không biến đọc-rồi-ghi thành một bước.

@@ -69,7 +69,7 @@ sequenceDiagram
 ```
 
 ### Ba cách chống lost update
-Hai người cùng đọc `seats_left = 1` rồi cùng ghi 0: khoá học nhận quá chỗ. Chọn cách chặn theo **mức tranh chấp**.
+Hai người cùng đọc `seats_left = 1` rồi cùng ghi 0: khoá học nhận quá chỗ. Chọn cách chặn theo **mức contention**.
 
 - `@Version`: xung đột hiếm, xung đột thì exception, retry.
 - `FOR UPDATE`: xung đột nhiều, đặt lock timeout.
@@ -142,7 +142,7 @@ Transaction lo **"tất cả hoặc không gì"**, không lo **"một người m
 | Checked exception | lỗi nghiệp vụ mà dữ liệu vẫn ghi | mặc định chỉ rollback với `RuntimeException`/`Error` |
 | `UnexpectedRollbackException` | method ngoài "bắt lỗi rồi" mà vẫn hỏng | method con `REQUIRED` đánh dấu rollback-only |
 
-### 2.1 Giữ bất biến bằng gì, truy vấn bằng gì?
+### 2.1 Giữ invariant bằng gì, truy vấn bằng gì?
 
 | Công cụ | Dùng khi | Không dùng khi |
 | --- | --- | --- |

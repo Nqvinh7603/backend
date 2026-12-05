@@ -83,7 +83,7 @@ flowchart TD
 | Cách | Hợp khi | Giá |
 | --- | --- | --- |
 | `UPDATE ... WHERE stock >= :qty` | Quy tắc gói trong `WHERE` | Không đọc trước được |
-| Optimistic `@Version` | Quy tắc phức tạp, ít tranh chấp | Hàng hot retry liên tục |
+| Optimistic `@Version` | Quy tắc phức tạp, ít contention | Hàng hot retry liên tục |
 | `SELECT ... FOR UPDATE` | Dễ suy luận | Giữ khoá lâu, dễ deadlock |
 
 ### Ghi nhớ
@@ -109,7 +109,7 @@ Flash sale còn **1 chiếc** laptop, 2 người cùng bấm "Đặt hàng": c�
 
 Giỏ hàng là tờ nháp khách tự sửa. Đơn hàng là hoá đơn đã in: giá cố định, chỉ in khi kho còn hàng.
 
-| Bảng | Ràng buộc quan trọng | Vì sao |
+| Bảng | Constraint quan trọng | Vì sao |
 | --- | --- | --- |
 | `cart` | `user_id` unique | mỗi user một giỏ |
 | `cart_item` | unique `(cart_id, product_id)` | một sản phẩm một dòng |
@@ -123,7 +123,7 @@ Giỏ hàng là tờ nháp khách tự sửa. Đơn hàng là hoá đơn đã in
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | `UPDATE ... WHERE stock >= :qty` | quy tắc gói được trong `WHERE` | cần đọc dữ liệu khác rồi mới quyết |
-| Optimistic (`@Version`) | quy tắc phức tạp, ít tranh chấp | hàng hot: retry liên tục |
+| Optimistic (`@Version`) | quy tắc phức tạp, ít contention | hàng hot: retry liên tục |
 | Pessimistic (`SELECT ... FOR UPDATE`) | cần suy luận đơn giản | giữ khoá lâu; nhiều sản phẩm thì khoá theo `product_id` tăng dần |
 | Giỏ trong session | khách vãng lai | cần giỏ bền, qua nhiều thiết bị |
 

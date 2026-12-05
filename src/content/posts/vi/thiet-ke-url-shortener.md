@@ -159,7 +159,7 @@ Bảng URL là key-value thuần hàng chục tỷ dòng, ~22 TB kể cả repli
 ### 2.2 Những chỗ hay bị hỏi
 
 - **Snowflake không trùng**; loại nó vì 64 bit cần 11 ký tự và đoán được.
-- **Một URL chỉ một mã**: tra index rồi ghi thì hai request đồng thời tạo hai mã. Ghi có điều kiện vào `url_by_hash ... IF NOT EXISTS`; chuẩn hoá URL trước khi băm.
+- **Một URL chỉ một mã**: tra index rồi ghi thì hai request đồng thời tạo hai mã. Ghi có điều kiện vào `url_by_hash ... IF NOT EXISTS`; normalize URL trước khi hash.
 - **Bot quét mã không tồn tại**: cache kết quả rỗng hoặc Bloom filter của mọi mã đã cấp.
 
 ## 3. Trong Java

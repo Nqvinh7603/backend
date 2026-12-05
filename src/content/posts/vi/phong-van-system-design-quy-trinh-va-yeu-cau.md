@@ -144,7 +144,7 @@ Tách **giả định** khỏi **sự thật** và nói to ra.
 
 ### 2.1 Functional requirement: chọn tối đa ba
 
-45 phút chỉ giải được ba FR. Hai câu hỏi lọc: chức năng nào **giải trực tiếp vấn đề của khách** (Airbnb: tìm homestay theo vị trí), chức năng nào **ra tiền** (đặt phòng). Viết đủ **actor, activity, work object**: "Bệnh nhân đặt lịch hẹn với bác sĩ": câu đủ ba phần lộ ra thực thể cho data model và endpoint cho API.
+45 phút chỉ giải được ba FR. Hai câu hỏi lọc: chức năng nào **giải trực tiếp vấn đề của khách** (Airbnb: tìm homestay theo vị trí), chức năng nào **ra tiền** (đặt phòng). Viết đủ **actor, activity, work object**: "Bệnh nhân đặt lịch hẹn với bác sĩ": câu đủ ba phần lộ ra entity cho data model và endpoint cho API.
 
 ### 2.2 Non-functional requirement: tính từ thành con số
 

@@ -89,7 +89,7 @@ Chọn mức theo năng lực của người đó **với chính việc đó**, 
 - Góp ý tiêu cực thế nào? → Riêng tư, sớm, theo SBI, hỏi góc nhìn họ.
 - Biết mentoring hiệu quả? → Họ tự làm việc mới, review ít vòng hơn.
 ### Lỗi thường gặp
-- Tự làm hộ vì "nhanh hơn": bạn thành nút cổ chai mãi mãi.
+- Tự làm hộ vì "nhanh hơn": bạn thành bottleneck mãi mãi.
 - Onboarding bằng một tuần đọc wiki, không lộ chỗ setup hỏng.
 - Thắng tranh luận bằng "vì anh là senior", dạy junior im lặng.
 ::::

@@ -148,7 +148,7 @@ redis.opsForValue().set(key, json, ttl);
 `redis` là `StringRedisTemplate`. Ngôn ngữ khác: Go `go-redis` có `Scan` iterator; Node.js `ioredis` có `scanStream`; Python `scan_iter`.
 
 ::::deep[Hết hạn key, Redis 8 và Valkey]
-- **Hết hạn**: key có TTL nằm trong dict `expires`. Xoá **lười** khi có lệnh chạm tới, và **chủ động** bởi vòng `serverCron` (mặc định `hz 10`) lấy mẫu key có TTL. Hàng triệu key cùng TTL hết hạn một lúc là vòng chủ động làm việc nặng, latency nhảy; `SLOWLOG` không thấy vì đó không phải lệnh client.
+- **Hết hạn**: key có TTL nằm trong dict `expires`. Xoá **lazy** khi có lệnh chạm tới, và **chủ động** bởi vòng `serverCron` (mặc định `hz 10`) lấy mẫu key có TTL. Hàng triệu key cùng TTL hết hạn một lúc là vòng chủ động làm việc nặng, latency nhảy; `SLOWLOG` không thấy vì đó không phải lệnh client.
 - **Chẩn đoán**: `SLOWLOG GET`, `LATENCY DOCTOR` (sau `CONFIG SET latency-monitor-threshold 10`), `INFO persistence` → `latest_fork_usec`. Chặn lệnh nguy hiểm bằng ACL `-@dangerous`.
 - **Instance quá to** không chậm vì một ngưỡng RAM, mà vì `fork()` và đồng bộ replica mất lâu. Chia nhiều shard vừa phải.
 - **Redis 8** gộp JSON, time series, kiểu xác suất, query engine vào bản chính và thêm giấy phép AGPLv3. **Valkey** (fork BSD từ 7.2.4, Linux Foundation) có trên ElastiCache, Memorystore. Cả hai tương thích lệnh lõi tới 7.2; tính năng mới của từng bên thì không.

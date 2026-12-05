@@ -1,6 +1,6 @@
 ---
-title: "Index bên trong: B-tree, B+tree, clustered, heap và chọn khoá chính"
-description: "Vì sao database dùng B+tree, InnoDB clustered index khác heap của PostgreSQL ra sao, unique index đối xử với NULL thế nào, composite index với điều kiện range, chọn bigint hay UUIDv4 hay UUIDv7 làm khoá chính, và bảo trì index khi bị phình."
+title: "Index bên trong: B-tree, B+tree, clustered, heap và chọn primary key"
+description: "Vì sao database dùng B+tree, InnoDB clustered index khác heap của PostgreSQL ra sao, unique index đối xử với NULL thế nào, composite index với điều kiện range, chọn bigint hay UUIDv4 hay UUIDv7 làm primary key, và bảo trì index khi bị phình."
 date: 2026-11-18
 area: database
 level: senior
@@ -24,12 +24,12 @@ flowchart LR
 - UUIDv4 làm PK gây page split: index to gần gấp đôi, WAL gấp đôi. Dùng `bigint` hoặc UUIDv7.
 - B+tree không bao giờ mất cân bằng; thứ xấu đi là bloat. Đo rồi mới rebuild.
 
-**Đọc tiếp nếu:** bạn sắp chọn kiểu khoá chính, hoặc sắp tạo index trên bảng production đang chạy.
+**Đọc tiếp nếu:** bạn sắp chọn kiểu primary key, hoặc sắp tạo index trên bảng production đang chạy.
 :::
 
 ::::sheet
 ### Key, index và B+tree
-**Key** là ràng buộc (luật dữ liệu), **index** là cấu trúc để tìm nhanh. Database dùng **B+tree**: dữ liệu chỉ ở lá, lá nối nhau, fan-out hàng nghìn nên 20 triệu dòng chỉ cao 3 tầng.
+**Key** là constraint (luật dữ liệu), **index** là cấu trúc để tìm nhanh. Database dùng **B+tree**: dữ liệu chỉ ở lá, lá nối nhau, fan-out hàng nghìn nên 20 triệu dòng chỉ cao 3 tầng.
 
 ```mermaid
 flowchart TD
@@ -59,7 +59,7 @@ Theo chuẩn SQL, **NULL không bằng NULL**, nên cột UNIQUE thường cho p
 - SQL Server: chỉ một NULL
 - Cách khác: partial index
 
-### Chọn khoá chính
+### Chọn primary key
 Khoá tăng dần chèn vào cuối cây, page luôn đầy. Khoá ngẫu nhiên chèn vào giữa, gây **page split**. **UUIDv7** gần tăng dần nên gọn gần như `bigint`.
 
 | PostgreSQL | Kích thước PK | WAL 200K insert |
@@ -93,7 +93,7 @@ Thiếu cột đầu thì thường không dùng được index `(a, b)`, trừ 
 
 ## 1. Vấn đề
 
-Bảng đơn hàng 1 triệu dòng dùng UUIDv4 làm khoá chính: index PK **38 MB** thay vì 21 MB với `bigint`, mỗi 200.000 insert ghi **60 MB WAL** thay vì 27 MB. Không lỗi nào, chỉ chậm và tốn hơn.
+Bảng đơn hàng 1 triệu dòng dùng UUIDv4 làm primary key: index PK **38 MB** thay vì 21 MB với `bigint`, mỗi 200.000 insert ghi **60 MB WAL** thay vì 27 MB. Không lỗi nào, chỉ chậm và tốn hơn.
 
 ## 2. Ý chính
 
@@ -110,7 +110,7 @@ Một node B+tree là một **page** (InnoDB 16 KB, PostgreSQL 8 KB). Node trong
 
 **HOT update**: không đụng cột có index **và** page còn chỗ thì không sửa index. Bảng update nhiều thì hạ `fillfactor` xuống 80–90. InnoDB không cho chọn cột clustering tuỳ ý: muốn đổi thì đổi PK.
 
-### 2.1 Chọn khoá chính thế nào?
+### 2.1 Chọn primary key thế nào?
 
 Khoá tăng dần chèn vào lá phải nhất nên page luôn đầy; khoá ngẫu nhiên chèn giữa cây nên page bị **tách đôi** (page split), mỗi nửa còn ~50%.
 
@@ -164,7 +164,7 @@ UNIQUE cho phép nhiều NULL; muốn chặn thì `NULLS NOT DISTINCT` (PostgreS
 
 ## 5. Bài tập
 
-### Bài 1: Chọn khoá chính cho bảng đơn hàng
+### Bài 1: Chọn primary key cho bảng đơn hàng
 
 PostgreSQL, 5 triệu đơn mỗi tháng; app mobile tạo đơn khi offline rồi đồng bộ (ID sinh ở client); ID xuất hiện trên URL công khai. AI đề xuất UUIDv4 "cho chuẩn". Chọn, nêu lý do.
 

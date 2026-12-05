@@ -15,7 +15,7 @@ quiz:
     - "`PriorityQueue`, vì phần tử mới luôn nằm ở đầu"
     - "`ArrayDeque` với `push`/`pop`, dựa trên mảng vòng"
   answer: 3
-  why: "`ArrayDeque` nhanh nhờ mảng vòng và không khoá. `Stack` kế thừa `Vector` nên mọi method đều `synchronized`, còn `LinkedList` tốn một node cho mỗi phần tử."
+  why: "`ArrayDeque` nhanh nhờ mảng vòng và không lock. `Stack` kế thừa `Vector` nên mọi method đều `synchronized`, còn `LinkedList` tốn một node cho mỗi phần tử."
 ---
 
 ## Trả lời ngắn

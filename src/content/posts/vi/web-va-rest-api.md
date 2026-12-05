@@ -32,7 +32,7 @@ flowchart LR
 
 ::::sheet
 ### Một request đi qua đâu
-Gõ URL thì trình duyệt hỏi **DNS** lấy IP, mở **TCP** (kết nối tin cậy), bắt tay **TLS** (mã hoá), rồi mới gửi HTTP request.
+Gõ URL thì trình duyệt hỏi **DNS** lấy IP, mở **TCP** (kết nối tin cậy), **TLS handshake** (mã hoá), rồi mới gửi HTTP request.
 
 ```mermaid
 flowchart TD

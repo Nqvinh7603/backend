@@ -15,7 +15,7 @@ quiz:
     - "Vector database riêng, vì pgvector chỉ hợp vài nghìn vector"
     - "pgvector: một transaction, một backup, join thẳng bảng quyền"
   answer: 3
-  why: "pgvector đủ khi dữ liệu gốc ở PostgreSQL và cỡ vài triệu vector, lại lọc quyền bằng join trong cùng DB. Vector DB riêng chỉ đáng khi lên hàng trăm triệu vector hoặc tải tìm kiếm làm chậm giao dịch chính."
+  why: "pgvector đủ khi dữ liệu gốc ở PostgreSQL và cỡ vài triệu vector, lại lọc quyền bằng join trong cùng DB. Vector DB riêng chỉ đáng khi lên hàng trăm triệu vector hoặc tải tìm kiếm làm chậm transaction chính."
 ---
 
 ## Trả lời ngắn
@@ -62,5 +62,5 @@ SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> là khoảng c�
 ## Câu hỏi nối tiếp
 
 - **Toán tử khác?** `<->` khoảng cách L2, `<#>` tích vô hướng âm.
-- **Khi nào vector DB riêng đáng?** Tải tìm kiếm làm chậm giao dịch chính, hoặc dữ liệu quá lớn.
+- **Khi nào vector DB riêng đáng?** Tải tìm kiếm làm chậm transaction chính, hoặc dữ liệu quá lớn.
 - **Bẫy:** "Làm RAG là phải có vector DB riêng." pgvector đủ cho rất nhiều hệ thống.

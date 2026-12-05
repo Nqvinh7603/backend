@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: setup-mapping
     title: "Chọn công cụ và mapping cơ bản"
-    description: "JPA, JDBC hay MyBatis, khoá chính, quản lý schema và lưu enum."
+    description: "JPA, JDBC hay MyBatis, primary key, quản lý schema và lưu enum."
   - id: persistence-context
     title: "Persistence context"
     description: "First-level cache, trạng thái entity, dirty checking, flush và equals của entity."

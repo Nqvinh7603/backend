@@ -46,7 +46,7 @@ flowchart TD
 Giống chuyển khoản ở ngân hàng: tiền rời tài khoản A thì phải tới tài khoản B, không có chuyện "mất giữa đường".
 
 - **Atomicity**: trừ A xong mà lỗi trước khi cộng B thì huỷ cả hai.
-- **Consistency**: luôn giữ ràng buộc (khoá ngoại, unique, `CHECK`).
+- **Consistency**: luôn giữ constraint (foreign key, unique, `CHECK`).
 - **Isolation**: transaction khác không thấy trạng thái dở dang.
 - **Durability**: báo commit thành công là dữ liệu đã an toàn.
 
@@ -63,6 +63,6 @@ Database dùng **write-ahead log (WAL)**: trước khi sửa file dữ liệu, n
 
 ## Câu hỏi nối tiếp
 
-- **Tắt `fsync` lúc commit để nhanh hơn được không?** Được, nhưng máy sập có thể mất khoảng 1 giây giao dịch.
+- **Tắt `fsync` lúc commit để nhanh hơn được không?** Được, nhưng máy sập có thể mất khoảng 1 giây transaction.
 - **Ai giữ "số dư không âm"?** Ứng dụng, hoặc `CHECK (balance >= 0)` ở database.
 - **Bẫy:** "C của ACID giống C của CAP." C của CAP nói về các node thấy cùng dữ liệu, khác hẳn.

@@ -1,6 +1,6 @@
 ---
 title: "Kafka hay RabbitMQ: chọn theo 8 tình huống thật"
-description: "So sánh Kafka và RabbitMQ cho backend Java: log đọc lại được hay hàng đợi xoá sau ack, bảng so sánh lưu trữ, định tuyến, thứ tự, delay, quy mô, và 8 tình huống thật kèm lựa chọn và lý do."
+description: "So sánh Kafka và RabbitMQ cho backend Java: log đọc lại được hay hàng đợi xoá sau ack, bảng so sánh lưu trữ, routing, thứ tự, delay, quy mô, và 8 tình huống thật kèm lựa chọn và lý do."
 date: 2026-12-05
 area: messaging
 level: mid
@@ -20,7 +20,7 @@ flowchart TD
 ```
 
 - **Kafka** là **log**: giữ message theo retention, consumer tự nhớ offset, **đọc lại được**.
-- **RabbitMQ** là **hàng đợi**: định tuyến qua exchange, đẩy cho consumer, **xoá sau ack**.
+- **RabbitMQ** là **hàng đợi**: routing qua exchange, đẩy cho consumer, **xoá sau ack**.
 - Chọn theo **ngữ nghĩa** trước (đọc lại hay làm một lần), quy mô sau.
 - Thứ tự: Kafka theo partition; RabbitMQ theo queue khi chỉ một consumer.
 - Nhiều hệ thống dùng **cả hai**: Kafka cho event nghiệp vụ, RabbitMQ cho task queue.
@@ -57,11 +57,11 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 | Lưu trữ | log, giữ theo retention (mặc định 7 ngày) | queue, xoá sau ack |
 | Giao | consumer kéo (pull), tự giữ offset | broker đẩy (push), theo dõi ack |
 | Đọc lại | có, tua offset | không (trừ RabbitMQ Streams) |
-| Định tuyến | topic, key → partition | exchange: direct, topic, fanout, headers |
+| Routing | topic, key → partition | exchange: direct, topic, fanout, headers |
 | Thứ tự | trong một partition | trong một queue, một consumer |
 | Delay, priority | không có | TTL + DLX, priority queue |
 | Retry từng message | tự dựng (retry topic) | nack + DLX |
-| Thông lượng | hàng trăm nghìn msg/s một cụm nhỏ | hàng chục nghìn msg/s |
+| Throughput | hàng trăm nghìn msg/s một cụm nhỏ | hàng chục nghìn msg/s |
 
 ### 2.1 Tám tình huống thật
 
@@ -69,11 +69,11 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 | --- | --- | --- |
 | `OrderPaid` cho 5 service, thêm service mới không sửa producer | **Kafka** | mỗi service một consumer group, đọc độc lập |
 | Service mới phải dựng lại dữ liệu từ event 7 ngày qua | **Kafka** | replay từ offset cũ; queue mới chỉ nhận message từ lúc bind |
-| CDC từ database sang search, analytics (Debezium) | **Kafka** | hệ sinh thái Kafka Connect, giữ thứ tự theo khoá chính |
+| CDC từ database sang search, analytics (Debezium) | **Kafka** | hệ sinh thái Kafka Connect, giữ thứ tự theo primary key |
 | 200.000 email/ngày, mỗi email retry riêng | **RabbitMQ** | work queue, ack từng việc, DLX cho email lỗi |
 | Nhắc thanh toán sau 30 phút | **RabbitMQ** | TTL + DLX; Kafka không có delay |
 | Việc ưu tiên cao (khách VIP) phải đi trước | **RabbitMQ** | priority queue |
-| Định tuyến theo `tenant.region.type` | **RabbitMQ** | topic exchange khớp mẫu |
+| Routing theo `tenant.region.type` | **RabbitMQ** | topic exchange khớp mẫu |
 | 2.000 job/ngày, đã có PostgreSQL | **Không cái nào** | bảng + `FOR UPDATE SKIP LOCKED`, cùng transaction với dữ liệu |
 
 ## 3. Trong Java

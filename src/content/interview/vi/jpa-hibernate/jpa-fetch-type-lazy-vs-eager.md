@@ -34,7 +34,7 @@ flowchart TD
 
 1. Quan hệ to-one mặc định là EAGER.
 2. EAGER với JPQL thường thành N+1.
-3. LAZY truy cập sau khi đóng phiên thì lỗi.
+3. LAZY truy cập sau khi đóng session thì lỗi.
 
 ## 1. EAGER dở ở đâu?
 
@@ -56,7 +56,7 @@ List<Order> findByStatus(Status status);   // 1 query, có customer
 ## 3. LAZY có bẫy gì?
 
 - Truy cập quan hệ sau khi transaction đóng: `LazyInitializationException`.
-- `@OneToOne` phía không giữ khoá ngoại (`mappedBy`) vẫn bị load ngay; dùng `@MapsId` hoặc map một chiều.
+- `@OneToOne` phía không giữ foreign key (`mappedBy`) vẫn bị load ngay; dùng `@MapsId` hoặc map một chiều.
 - Lombok `@Data`, Jackson hay log in cả object có thể vô tình chạm quan hệ LAZY.
 
 ## Câu hỏi nối tiếp

@@ -104,7 +104,7 @@ Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gra
 - Vì sao "write once, run anywhere"? → Bytecode chung, mỗi nền tảng có JVM riêng.
 - Dự án mới chọn bản nào? → LTS mới nhất thư viện đã hỗ trợ: 25 hoặc 21.
 ### Lỗi thường gặp
-- Nói Java "thuần OOP": 8 kiểu nguyên thuỷ không phải object.
+- Nói Java "thuần OOP": 8 primitive type không phải object.
 - Nói Java "an toàn nhờ sandbox": Security Manager bị vô hiệu hoá từ Java 24.
 - Benchmark service Java mà không warm-up, đo nhầm lúc JIT chưa chạy.
 ::::
@@ -160,7 +160,7 @@ Go ghim bằng dòng `go 1.x` trong `go.mod`; Node.js bằng `.nvmrc`.
 - **JVM** gồm class loader, GC, interpreter và JIT; **JRE** thêm thư viện chuẩn; **JDK** thêm `javac`, `jar`, `jshell`, `jcmd`, `jfr`. Có nhiều bản phân phối OpenJDK (Temurin, Corretto, Zulu, Oracle); chọn một và ghim.
 - JIT biên dịch theo hai tầng (C1 nhanh, rồi C2 tối ưu sâu) cho code chạy nhiều. Vì vậy benchmark phải có warm-up, và pod mới chậm vài phút đầu.
 - Từ Java 10, cứ 6 tháng một bản (tháng 3 và 9). LTS kế tiếp sau 25 dự kiến là Java 29 (9/2027).
-- "Java thuần OOP" sai: có kiểu nguyên thuỷ không phải object. "Java an toàn nhờ sandbox" cũng sai: Security Manager đã bị tắt vĩnh viễn (JDK 24).
+- "Java thuần OOP" sai: có primitive type không phải object. "Java an toàn nhờ sandbox" cũng sai: Security Manager đã bị tắt vĩnh viễn (JDK 24).
 - JDK 24–25 có AOT cache (JEP 483, 515) giảm thời gian khởi động và warm-up.
 ::::
 

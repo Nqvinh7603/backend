@@ -1,5 +1,5 @@
 ---
-title: "Vì sao String bất biến? String pool là gì, new String(\"abc\") tạo mấy object?"
+title: "Vì sao String immutable? String pool là gì, new String(\"abc\") tạo mấy object?"
 level: junior
 access: pro
 order: 320
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`String` **không sửa được** (bất biến): mọi thao tác "sửa" đều tạo chuỗi mới. Nhờ vậy chuỗi giống nhau **dùng chung được** trong **string pool**.
+`String` **không sửa được** (immutable): mọi thao tác "sửa" đều tạo chuỗi mới. Nhờ vậy chuỗi giống nhau **dùng chung được** trong **string pool**.
 
 ```mermaid
 flowchart TD
@@ -32,7 +32,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Bất biến nên nhiều thread đọc chung không cần khoá.
+1. Immutable nên nhiều thread đọc chung không cần khoá.
 2. `new String("abc")` tạo tối đa **2 object**.
 3. `s = s + "d"` tạo chuỗi mới, không sửa chuỗi cũ.
 
@@ -53,7 +53,7 @@ s1 == s3;  // false
 - Lần đầu chạy: literal `"abc"` vào pool, cộng một object mới trên heap, tổng là **2**.
 - Các lần sau: literal đã có sẵn, chỉ tạo **1** object mới.
 
-## 3. Vì sao String được làm bất biến?
+## 3. Vì sao String được làm immutable?
 
 - **Dùng chung trong pool**: nếu sửa được, đổi một chỗ là đổi mọi nơi.
 - **An toàn với nhiều thread**: không ai sửa nên không cần khoá.

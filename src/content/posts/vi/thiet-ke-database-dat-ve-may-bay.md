@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế database đặt vé máy bay: quan hệ, ghế trống và overbooking"
-description: "Case study mô hình dữ liệu hãng bay phần 1: viết quan hệ bằng câu, ER, tiến hoá từ v1 lên v2, dữ liệu tham chiếu, bảng ghế trống theo từng ghế hay bộ đếm, công thức overbooking đúng và index cho các truy vấn chính."
+description: "Case study mô hình dữ liệu hãng bay phần 1: viết quan hệ bằng câu, ER, tiến hoá từ v1 lên v2, dữ liệu tham chiếu, bảng ghế trống theo từng ghế hay counter, công thức overbooking đúng và index cho các truy vấn chính."
 date: 2026-11-18
 area: database
 level: senior
@@ -26,9 +26,9 @@ erDiagram
 
 - Mỗi quan hệ một câu có **bản số**, đọc **cả hai chiều**; mỗi quan hệ một cột.
 - Giờ bay lưu **thời điểm tuyệt đối** (`timestamptz`), múi giờ IANA ở bảng sân bay.
-- **Mỗi ghế một dòng** (chọn được ghế) hay **bộ đếm theo hạng** (overbook được, một dòng nóng); hãng thật kết hợp.
+- **Mỗi ghế một dòng** (chọn được ghế) hay **counter theo hạng** (overbook được, một dòng nóng); hãng thật kết hợp.
 - **Overbooking**: nhận `q` ghế khi `booked + q ≤ sell_limit`, ngay trong `WHERE` của `UPDATE`.
-- Index đi từ truy vấn; PostgreSQL **không tự index khoá ngoại**.
+- Index đi từ truy vấn; PostgreSQL **không tự index foreign key**.
 
 **Đọc tiếp nếu:** bạn sắp vẽ ERD cho một hệ thống đặt chỗ, hoặc duyệt schema AI đề xuất.
 :::
@@ -40,10 +40,10 @@ Mỗi quan hệ thành câu có **bản số** (một hay nhiều) và đọc **
 - "Một chuyến có nhiều booking": nghe đúng
 - "Một booking thuộc một chuyến?": sai với vé khứ hồi
 - Câu có chữ "tuỳ": cần bảng trung gian
-- Chuyến bay có hai khoá ngoại tới sân bay: đi và đến
+- Chuyến bay có hai foreign key tới sân bay: đi và đến
 
 ### Dữ liệu tham chiếu
-Sân bay, máy bay, ghế, chuyến: ít đổi, dễ cache. Khoá tự nhiên cho sân bay (mã IATA), **khoá thay thế** cho chuyến bay, CHECK cho bất biến rẻ.
+Sân bay, máy bay, ghế, chuyến: ít đổi, dễ cache. Natural key cho sân bay (mã IATA), **surrogate key** cho chuyến bay, CHECK cho invariant rẻ.
 
 | Quyết định | Lý do |
 | --- | --- |
@@ -52,13 +52,13 @@ Sân bay, máy bay, ghế, chuyến: ít đổi, dễ cache. Khoá tự nhiên c
 | Giờ bay `timestamptz` | Tuyến qua nhiều múi giờ |
 | `CHECK (arrival_time > departure_time)` | Chặn bug nhập liệu, gần như miễn phí |
 
-### Ghế trống: ghế hay bộ đếm
-Quyết định trung tâm. **Mỗi ghế một dòng** cho chọn ghế, không bán trùng; **bộ đếm theo hạng** cho overbooking nhưng có một dòng nóng.
+### Ghế trống: ghế hay counter
+Quyết định trung tâm. **Mỗi ghế một dòng** cho chọn ghế, không bán trùng; **counter theo hạng** cho overbooking nhưng có một dòng nóng.
 
 | | Mỗi ghế một dòng | Bộ đếm theo hạng |
 | --- | --- | --- |
 | Chọn ghế | Có sẵn | Phải xếp ở bước khác |
-| Tranh chấp | Rải nhiều dòng | Dồn vào một dòng nóng |
+| Contention | Rải nhiều dòng | Dồn vào một dòng nóng |
 | Overbooking | Không làm được | Tự nhiên |
 
 ### Overbooking đúng
@@ -87,15 +87,15 @@ flowchart TD
 ### Ghi nhớ
 - Đọc mỗi quan hệ cả hai chiều trước khi vẽ.
 - Lưu thời điểm tuyệt đối, múi giờ IANA ở bảng sân bay.
-- Hãng thật kết hợp: bán theo bộ đếm, sơ đồ ghế cho chọn ghế.
+- Hãng thật kết hợp: bán theo counter, sơ đồ ghế cho chọn ghế.
 - `sell_limit` là cột sinh, `CHECK (booked <= sell_limit)` là lưới cuối.
 ### Điểm phỏng vấn
 - Hành khách sao không là một cột? → Một cột không chứa danh sách, vi phạm 1NF.
-- Ghế theo dòng hay bộ đếm? → Cần chọn ghế thì dòng, cần overbook thì đếm.
+- Ghế theo dòng hay counter? → Cần chọn ghế thì dòng, cần overbook thì đếm.
 - Review `booked < total × rate`? → So trước khi cộng lượt, đoàn khách bán vượt.
 ### Lỗi thường gặp
 - Giờ bay `timestamp without time zone` theo giờ địa phương.
-- Quên PostgreSQL không tự index khoá ngoại: xoá dòng cha quét bảng con.
+- Quên PostgreSQL không tự index foreign key: xoá dòng cha quét bảng con.
 - Chốt booking 1–N với chuyến, vỡ khi có vé khứ hồi.
 ::::
 
@@ -116,13 +116,13 @@ Viết quan hệ thành câu trước khi vẽ. "Một chuyến có nhiều book
 | Booking tham chiếu bảng giá hiện tại | **chụp lại** giá vào booking lúc mua |
 | Giờ bay theo giờ địa phương | `timestamptz`; Hà Nội → Tokyo lưu sai ra 7 giờ bay thay vì 5 |
 
-### 2.1 Ghế trống: mỗi ghế một dòng hay bộ đếm?
+### 2.1 Ghế trống: mỗi ghế một dòng hay counter?
 
-| Tiêu chí | Mỗi ghế một dòng | Bộ đếm mỗi chuyến, mỗi hạng |
+| Tiêu chí | Mỗi ghế một dòng | Counter mỗi chuyến, mỗi hạng |
 | --- | --- | --- |
 | Chọn ghế cụ thể | có sẵn | phải xếp ghế ở bước khác |
-| Tranh chấp cao điểm | rải ra ~180 dòng | dồn vào **một dòng nóng** |
-| Overbooking | không: khoá chính cấm bán 12A hai lần | tự nhiên: `sell_limit > capacity` |
+| Contention cao điểm | rải ra ~180 dòng | dồn vào **một dòng nóng** |
+| Overbooking | không: primary key cấm bán 12A hai lần | tự nhiên: `sell_limit > capacity` |
 | Dùng khi | chọn ghế lúc đặt, không overbook | bán theo hạng, có overbook |
 
 Hãng thật **kết hợp**: bán theo bộ đếm, sơ đồ ghế cho chọn ghế trả phí và check-in.
@@ -163,7 +163,7 @@ Ngôn ngữ khác: câu `UPDATE` giống hệt.
 | Job trả ghế hết hạn | partial `(held_until) WHERE status = 'HELD'` |
 | Booking của user, mới nhất trước | `booking (user_id, created_at DESC)` |
 
-Partial index nhỏ và nhanh, nhưng mỗi lần đổi trạng thái dòng ra vào index nên mất HOT update; với đặt vé cái giá nhỏ. Mỗi khoá ngoại có truy vấn hoặc xoá đi theo thì tự tạo index.
+Partial index nhỏ và nhanh, nhưng mỗi lần đổi trạng thái dòng ra vào index nên mất HOT update; với đặt vé cái giá nhỏ. Mỗi foreign key có truy vấn hoặc xoá đi theo thì tự tạo index.
 ::::
 
 ## 4. Làm việc với AI
@@ -202,9 +202,9 @@ Cột `connecting_flight_id` hỏng ngay với hành trình ba chặng. Thêm b�
 
 - Viết quan hệ thành câu, đọc cả hai chiều trước khi vẽ.
 - Giờ bay lưu thời điểm tuyệt đối, múi giờ ở bảng sân bay.
-- Mỗi ghế một dòng hay bộ đếm: hãng thật kết hợp cả hai.
+- Mỗi ghế một dòng hay counter: hãng thật kết hợp cả hai.
 - Overbooking: `booked + q ≤ floor(capacity × (1 + rate))` trong `WHERE` của `UPDATE`.
-- PostgreSQL không tự index khoá ngoại.
+- PostgreSQL không tự index foreign key.
 
 Đọc thêm: [Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 

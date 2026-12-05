@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client **tra DNS** ra IP, mở **kết nối TCP** cổng 443, **bắt tay TLS**, rồi gửi **HTTP request**. Mỗi bước có thể chậm riêng nên cần **timeout riêng**.
+Client **tra DNS** ra IP, mở **kết nối TCP** cổng 443, **TLS handshake**, rồi gửi **HTTP request**. Mỗi bước có thể chậm riêng nên cần **timeout riêng**.
 
 ```mermaid
 flowchart TD
@@ -46,7 +46,7 @@ Giống gửi bưu phẩm: tra địa chỉ (DNS), gọi xác nhận có ngườ
 
 1. **Phân tích URL**: `https`, host `api.example.com`, cổng 443, path `/orders`.
 2. **DNS**: tra cache của JVM/OS, rồi hỏi DNS server.
-3. **TCP**: bắt tay 3 bước, tốn 1 lượt đi-về.
+3. **TCP**: 3-way handshake, tốn 1 lượt đi-về.
 4. **TLS**: kiểm certificate, thống nhất khoá; TLS 1.3 tốn 1 lượt đi-về.
 5. **HTTP**: gửi request, đọc response.
 
@@ -62,7 +62,7 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/ord
 
 ## 3. Vì sao connection pool quan trọng?
 
-Request sau dùng lại kết nối đã mở nên **bỏ qua DNS, TCP và TLS**, chỉ còn một lượt đi-về cho HTTP. Mỗi lời gọi tiết kiệm 2 lượt đi-về và CPU bắt tay.
+Request sau dùng lại kết nối đã mở nên **bỏ qua DNS, TCP và TLS**, chỉ còn một lượt đi-về cho HTTP. Mỗi lời gọi tiết kiệm 2 lượt đi-về và CPU cho handshake.
 
 ## Câu hỏi nối tiếp
 

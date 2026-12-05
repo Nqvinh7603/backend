@@ -1,12 +1,12 @@
 ---
 title: "Spring Boot"
-description: "IoC/DI, vòng đời bean, auto-configuration, AOP và proxy, Spring MVC, xử lý lỗi, Actuator và lập lịch."
+description: "IoC/DI, bean lifecycle, auto-configuration, AOP và proxy, Spring MVC, xử lý lỗi, Actuator và lập lịch."
 order: 60
 concise: true
 subtopics:
   - id: ioc-beans
     title: "IoC và bean"
-    description: "DI, stereotype, component scan, inject, scope và vòng đời bean."
+    description: "DI, stereotype, component scan, inject, scope và bean lifecycle."
   - id: boot-config
     title: "Auto-configuration và cấu hình"
     description: "Starter, auto-configuration, thứ tự property và lỗi khởi động."

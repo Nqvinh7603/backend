@@ -56,7 +56,7 @@ GROUP BY m.id;   -- thành viên chưa mượn: sai = 1, dung = 0
 
 ## 3. `COUNT(*)` cả bảng lớn sao chậm?
 
-PostgreSQL và InnoDB phải xét từng dòng có nhìn thấy được không (MVCC), không có bộ đếm sẵn. Cần số xấp xỉ thì đọc `pg_class.reltuples`.
+PostgreSQL và InnoDB phải xét từng dòng có nhìn thấy được không (MVCC), không có counter sẵn. Cần số xấp xỉ thì đọc `pg_class.reltuples`.
 
 ## Câu hỏi nối tiếp
 

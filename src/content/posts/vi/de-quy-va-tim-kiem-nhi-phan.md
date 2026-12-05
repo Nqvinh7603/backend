@@ -26,7 +26,7 @@ flowchart TD
 - Đệ quy cần **base case** và mỗi lời gọi phải tiến gần base case; thiếu một là chạy mãi.
 - Độ sâu `d` tốn O(d) stack; Java không có tail-call optimization, vài chục nghìn tầng là tràn.
 - Bài con lặp lại thì **memoization**: Fibonacci từ O(2ⁿ) xuống O(n).
-- Binary search đúng khi giữ được **bất biến** của đoạn `[lo, hi)` qua mỗi vòng, kể cả mảng rỗng.
+- Binary search đúng khi giữ được **invariant** của đoạn `[lo, hi)` qua mỗi vòng, kể cả mảng rỗng.
 - Ba bug kinh điển: `(low + high) / 2` tràn số, lệch một (off-by-one), vòng lặp không co lại.
 
 **Đọc tiếp nếu:** bạn sắp duyệt một hàm đệ quy hay binary search do AI viết, hoặc service vừa ném `StackOverflowError` trên dữ liệu thật.
@@ -106,7 +106,7 @@ Hàm binary search tra giá chạy đúng ba năm, tới ngày bảng giá vư�
 
 ## 2. Ý chính
 
-Cả hai thuật toán đều chia nhỏ bài toán. Bug nằm ở **biên**: đoạn đang xét có co lại không, và tài nguyên ẩn (phạm vi `int`, stack) có đủ không. Viết bất biến trước khi viết vòng lặp: với nửa mở `[lo, hi)`, mọi phần tử trước `lo` nhỏ hơn `key`, mọi phần tử từ `hi` trở đi ≥ `key`, và mỗi vòng `hi - lo` giảm.
+Cả hai thuật toán đều chia nhỏ bài toán. Bug nằm ở **biên**: đoạn đang xét có co lại không, và tài nguyên ẩn (phạm vi `int`, stack) có đủ không. Viết invariant trước khi viết vòng lặp: với nửa mở `[lo, hi)`, mọi phần tử trước `lo` nhỏ hơn `key`, mọi phần tử từ `hi` trở đi ≥ `key`, và mỗi vòng `hi - lo` giảm.
 
 | Bug | Triệu chứng | Gốc rễ |
 | --- | --- | --- |
@@ -193,7 +193,7 @@ Bảng giá ship có 2.000 bậc cân nặng (0 g, 500 g, 1.000 g…), cần "gi
 ::::deep[Lời giải Bài 2]
 - **A** không trả lời được "bậc lớn nhất ≤ x": `HashMap` chỉ tra đúng khoá, phải làm tròn cân nặng về bậc trước, mà đó chính là bài toán.
 - **B** và **C** đều O(log n) và đúng. Chọn **C** khi bảng thay đổi trong lúc chạy (thêm, xoá bậc O(log n), code rõ nghĩa); chọn **B** khi bảng gần như cố định và cần ít bộ nhớ, ít cache miss nhất: mảng liền kề nhanh hơn cây đỏ đen ở cùng Big-O.
-- Bảng đổi vài lần một tháng: dựng lại mảng bất biến mỗi lần đổi và thay tham chiếu (`volatile`), đọc không cần khoá.
+- Bảng đổi vài lần một tháng: dựng lại mảng immutable mỗi lần đổi và thay tham chiếu (`volatile`), đọc không cần lock.
 ::::
 
 ## Tóm tắt
@@ -201,7 +201,7 @@ Bảng giá ship có 2.000 bậc cân nặng (0 g, 500 g, 1.000 g…), cần "gi
 - Đệ quy: base case, tiến về base case, và biết độ sâu tối đa.
 - Java không tối ưu tail call; sâu theo input thì dùng vòng lặp + `ArrayDeque`.
 - Bài con lặp lại: memoization bằng mảng.
-- Binary search: viết bất biến `[lo, hi)` trước; `mid` không tràn; mỗi nhánh co đoạn.
+- Binary search: viết invariant `[lo, hi)` trước; `mid` không tràn; mỗi nhánh co đoạn.
 - Ưu tiên thư viện chuẩn; tự viết thì có property test so với linear search.
 
 Đọc thêm: [Merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2).

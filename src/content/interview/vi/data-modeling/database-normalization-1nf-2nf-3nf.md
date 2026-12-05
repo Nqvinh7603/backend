@@ -1,5 +1,5 @@
 ---
-title: "Chuẩn hoá dữ liệu là gì? Phát biểu 1NF, 2NF, 3NF ngắn gọn?"
+title: "Normalization là gì? Phát biểu 1NF, 2NF, 3NF ngắn gọn?"
 level: junior
 access: free
 order: 110
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chuẩn hoá** là chia bảng sao cho **mỗi sự thật chỉ lưu một lần**, để thêm, sửa, xoá không làm dữ liệu mâu thuẫn.
+**Normalization** là chia bảng sao cho **mỗi sự thật chỉ lưu một lần**, để thêm, sửa, xoá không làm dữ liệu mâu thuẫn.
 
 ```mermaid
 flowchart TD
@@ -55,6 +55,6 @@ Dữ liệu lặp giữa các dòng là dấu hiệu vi phạm 2NF/3NF, **không
 
 ## Câu hỏi nối tiếp
 
-- **Chuẩn hoá có làm chậm không?** Đọc cần nhiều JOIN hơn, nhưng ghi gọn và nhất quán. OLTP thường dừng ở 3NF.
+- **Normalization có làm chậm không?** Đọc cần nhiều JOIN hơn, nhưng ghi gọn và nhất quán. OLTP thường dừng ở 3NF.
 - **Rating học viên cho khoá học đặt ở đâu?** Ở bảng nối `user_course`, vì nó phụ thuộc cả cặp (user, course).
 - **Bẫy:** "PostgreSQL có kiểu mảng nên lưu list trong một cột là ổn." Được về kỹ thuật, nhưng mất FK; chỉ hợp với tag đơn giản.

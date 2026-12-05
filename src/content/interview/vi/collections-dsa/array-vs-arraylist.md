@@ -15,7 +15,7 @@ quiz:
     - "`int[]` chậm hơn vì mảng không truy cập ngẫu nhiên O(1) được"
     - "Nên dùng `ArrayList<int>`, vừa tự giãn vừa gọn như mảng"
   answer: 1
-  why: "`ArrayList` chỉ chứa object nên mỗi `int` thành một `Integer` riêng trên heap, cộng thêm một tham chiếu. Generic Java không nhận kiểu nguyên thuỷ, nên `ArrayList<int>` không biên dịch."
+  why: "`ArrayList` chỉ chứa object nên mỗi `int` thành một `Integer` riêng trên heap, cộng thêm một tham chiếu. Generic Java không nhận primitive type, nên `ArrayList<int>` không biên dịch."
 ---
 
 ## Trả lời ngắn
@@ -44,7 +44,7 @@ Mảng giống hộp trứng đúng 10 ô: đầy là phải mua hộp mới. `A
 | Tiêu chí | Mảng | `ArrayList` |
 |---|---|---|
 | Kích thước | cố định khi tạo | tự giãn ~1,5 lần |
-| Kiểu nguyên thuỷ | có (`int[]`) | không, phải là `Integer` |
+| Primitive type | có (`int[]`) | không, phải là `Integer` |
 | Độ dài | `arr.length` | `list.size()` |
 | Method | dùng class `Arrays` | `add`, `remove`, `contains` |
 
@@ -52,7 +52,7 @@ Mảng giống hộp trứng đúng 10 ô: đầy là phải mua hộp mới. `A
 
 - `int[]` 1 triệu số: khoảng **4 MB**, các số nằm liền nhau.
 - `ArrayList<Integer>` 1 triệu số: mỗi số là một object `Integer` riêng trên heap, thường **gấp 4–5 lần** bộ nhớ.
-- `ArrayList<int>` không biên dịch được: generics không nhận kiểu nguyên thuỷ.
+- `ArrayList<int>` không biên dịch được: generics không nhận primitive type.
 
 ## 3. Kích thước cố định nghĩa là sao?
 

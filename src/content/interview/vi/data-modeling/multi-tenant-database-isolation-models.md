@@ -10,8 +10,8 @@ related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view
 quiz:
   question: "SaaS dùng chung bảng, mỗi dòng có `tenant_id`. Rủi ro lớn nhất cần chặn là gì?"
   options:
-    - "Không có, vì khoá ngoại `tenant_id` tự lọc theo tenant đang đăng nhập"
-    - "Chỉ là noisy neighbor; đặt `tenant_id` cuối khoá chính là giải quyết xong"
+    - "Không có, vì foreign key `tenant_id` tự lọc theo tenant đang đăng nhập"
+    - "Chỉ là noisy neighbor; đặt `tenant_id` cuối primary key là giải quyết xong"
     - "Một truy vấn quên lọc `tenant_id` làm lộ dữ liệu; chặn bằng RLS hoặc filter tự động"
     - "Schema không đổi được nữa, nên phải chuyển sang database mỗi tenant ngay"
   answer: 2
@@ -50,7 +50,7 @@ Giống ở chung cư: chung bảng là phòng trọ chung nhà, schema riêng l
 ## 2. Chung bảng làm sao cho đúng?
 
 Mọi tenant chỉ cách nhau một điều kiện `WHERE`; quên một lần là **lộ dữ liệu**.
-- `tenant_id` **đứng đầu** khoá chính và index: `PRIMARY KEY (tenant_id, id)`.
+- `tenant_id` **đứng đầu** primary key và index: `PRIMARY KEY (tenant_id, id)`.
 - Không dựa vào việc nhớ lọc: dùng **Row-Level Security** (RLS) của PostgreSQL hoặc Hibernate `@TenantId`.
 
 ```sql
@@ -61,10 +61,10 @@ CREATE POLICY tenant_isolation ON invoice
 
 ## 3. Khi nào tách riêng?
 
-Khách enterprise cần dữ liệu nằm ở một nước nhất định, khoá mã hoá riêng, hoặc tải lớn làm chậm người khác. Có **bảng định tuyến tenant → vị trí** ngay từ đầu thì sau này chuyển dễ.
+Khách enterprise cần dữ liệu nằm ở một nước nhất định, khoá mã hoá riêng, hoặc tải lớn làm chậm người khác. Có **bảng routing tenant → vị trí** ngay từ đầu thì sau này chuyển dễ.
 
 ## Câu hỏi nối tiếp
 
-- **Chuyển một tenant lớn ra DB riêng thế nào?** Copy theo `tenant_id` + CDC, cutover, đổi bảng định tuyến.
+- **Chuyển một tenant lớn ra DB riêng thế nào?** Copy theo `tenant_id` + CDC, cutover, đổi bảng routing.
 - **Báo cáo xuyên tenant chạy ở đâu?** Kho phân tích riêng, không quét DB vận hành.
 - **Bẫy:** Đặt tenant id bằng `SET` cấp session khi dùng PgBouncer chế độ transaction. Phải dùng `SET LOCAL` trong mỗi transaction.

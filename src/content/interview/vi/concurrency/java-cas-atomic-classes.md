@@ -33,7 +33,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `volatile` không làm `count++` an toàn.
-2. Tranh chấp cao thì dùng `LongAdder`.
+2. Contention cao thì dùng `LongAdder`.
 3. ABA: giá trị đổi rồi đổi về.
 
 ## 1. `incrementAndGet` chạy thế nào?
@@ -59,6 +59,6 @@ Giá trị đổi A → B → A trong lúc bạn tính; CAS thấy vẫn là A n
 
 ## Câu hỏi nối tiếp
 
-- **Lock-free có luôn nhanh hơn?** Không, tranh chấp cao thì CAS thử lại rất nhiều lần.
-- **`LongAdder` khác gì?** Chia bộ đếm thành nhiều ô cho từng thread, cộng lại khi đọc.
+- **Lock-free có luôn nhanh hơn?** Không, contention cao thì CAS thử lại rất nhiều lần.
+- **`LongAdder` khác gì?** Chia counter thành nhiều ô cho từng thread, cộng lại khi đọc.
 - **Bẫy:** "Đánh dấu `volatile` là `count++` an toàn." `volatile` chỉ cho thấy giá trị mới, hai thread vẫn có thể mất lần tăng.

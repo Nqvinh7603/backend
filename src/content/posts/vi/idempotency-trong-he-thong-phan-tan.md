@@ -26,7 +26,7 @@ sequenceDiagram
 ```
 
 - Không phân biệt được "request mất" với "response mất" nên phải retry: mọi kênh là **at-least-once**.
-- Exactly-once làm được ở mức **xử lý** (at-least-once + bên nhận khử trùng), không phải ở mức giao nhận.
+- Exactly-once làm được ở mức **xử lý** (at-least-once + bên nhận dedupe), không phải ở mức giao nhận.
 - Ba cách: conditional update theo state machine, unique constraint hay upsert, bảng dedupe cùng transaction với nghiệp vụ.
 - **Idempotency-Key**: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` trong cùng transaction; có lời gọi ra ngoài thì hai pha.
 - Lưu `request_id` mà không có UNIQUE thì không chống trùng gì; lock chặn chạy song song, không chặn chạy lặp.
@@ -150,19 +150,19 @@ Bên gửi bắt buộc phải retry, nên chỉ bên **nhận** khử trùng m�
 | Conditional update (`WHERE status = 'PENDING'`) | chuyển trạng thái | tạo mới, cộng dồn |
 | Unique constraint, upsert trên khoá nghiệp vụ | tạo bản ghi có khoá do client cấp hoặc khoá tự nhiên | không có khoá ổn định |
 | Bảng dedupe cùng transaction | tổng quát, cần lưu response để replay | khác transaction với nghiệp vụ |
-| Distributed lock | giảm tranh chấp | thay cho idempotency |
+| Distributed lock | giảm contention | thay cho idempotency |
 
 `balance = balance + 100000` chạy lại là cộng thêm; `status = 'PAID' WHERE status = 'PENDING_PAYMENT'` chạy lại trả **0 dòng**. Số dòng bị ảnh hưởng cho biết có phải lần đầu.
 
 ### 2.1 Idempotency-Key chạy thế nào?
 
-Bảng `idempotency_record(client_id, idem_key, request_hash, status, http_status, response_body, expires_at)`, khoá chính `(client_id, idem_key)`.
+Bảng `idempotency_record(client_id, idem_key, request_hash, status, http_status, response_body, expires_at)`, primary key `(client_id, idem_key)`.
 
 - **Claim được** (insert 1 dòng): chạy nghiệp vụ, lưu response, `COMPLETED`, commit.
 - **Key đã có, cùng hash body**: trả lại đúng response cũ.
 - **Key đã có, khác hash**: `422`, client dùng sai key.
 
-PostgreSQL bắt INSERT thứ hai **chờ** khi khoá unique đang bị transaction chưa commit giữ, nên 20 request cùng key cùng lúc chỉ tạo một giao dịch, không cần lock riêng. Có lời gọi ra ngoài (cổng thanh toán) thì không giữ transaction mở được: dùng hai pha `IN_PROGRESS` → `COMPLETED`, request trùng nhận `409`, và truyền cùng key xuống hệ thống ngoài.
+PostgreSQL bắt INSERT thứ hai **chờ** khi unique key đang bị transaction chưa commit lock, nên 20 request cùng key cùng lúc chỉ tạo một giao dịch, không cần lock riêng. Có lời gọi ra ngoài (cổng thanh toán) thì không giữ transaction mở được: dùng hai pha `IN_PROGRESS` → `COMPLETED`, request trùng nhận `409`, và truyền cùng key xuống hệ thống ngoài.
 
 ## 3. Trong Java
 
@@ -198,7 +198,7 @@ Lock kiểu `SET key 1 NX PX ttl` rồi `DEL`:
 | Hết TTL khi lần đầu còn chạy (GC pause, DB chậm) | hai lần chạy song song |
 | `DEL` không so token, value hằng số `"1"` | xoá nhầm lock của client khác |
 
-Bản ghi bền (unique constraint, bảng dedupe) mới là idempotency; lock chỉ giảm tranh chấp. Vẫn cần lock thì dùng token ngẫu nhiên và so rồi xoá bằng Lua; tài nguyên chung thì thêm fencing token hoặc lock trong DB.
+Bản ghi bền (unique constraint, bảng dedupe) mới là idempotency; lock chỉ giảm contention. Vẫn cần lock thì dùng token ngẫu nhiên và so rồi xoá bằng Lua; tài nguyên chung thì thêm fencing token hoặc lock trong DB.
 
 Cùng đoạn code đặt phòng còn gửi email và event Kafka **bên trong** transaction: commit lỗi thì email "thành công" đã đi. Sửa bằng **transactional outbox**, và consumer phía sau phải idempotent.
 ::::
@@ -222,7 +222,7 @@ Cùng đoạn code đặt phòng còn gửi email và event Kafka **bên trong**
 Ngân hàng gọi `POST /topups` mỗi khi có tiền vào, có thể gọi lại nhiều lần, đôi khi hai lần gần như cùng lúc. Thiết kế bảng và handler sao cho ví chỉ được cộng một lần.
 
 ::::deep[Lời giải Bài 1]
-Bảng `topup(bank_txn_id text PRIMARY KEY, wallet_id, amount, received_at)`: mã giao dịch phía ngân hàng là khoá tự nhiên.
+Bảng `topup(bank_txn_id text PRIMARY KEY, wallet_id, amount, received_at)`: mã giao dịch phía ngân hàng là natural key.
 
 Trong một transaction: `INSERT INTO topup ... ON CONFLICT (bank_txn_id) DO NOTHING RETURNING bank_txn_id`. Có dòng thì `UPDATE wallet SET balance = balance + :amount WHERE id = :wallet`; không có dòng thì đã xử lý, trả 200. Hai request cùng lúc: request sau chờ ở unique index rồi nhận "0 dòng". Kiểm chữ ký webhook trước mọi thứ.
 ::::
@@ -235,7 +235,7 @@ AI viết: `if (redis.setIfAbsent("pay:" + key, "1", Duration.ofSeconds(30))) { 
 1. **Hết TTL khi `charge()` còn chạy** (cổng chậm 40 s): retry lấy được lock, trừ tiền hai lần. Chứng minh: `charge()` giả ngủ 35 s, gửi retry ở giây 31.
 2. **Retry sau 30 s** khi lần đầu đã xong: key Redis đã hết hạn, chạy lại toàn bộ. Không có bản ghi bền nào nói "đã trừ".
 
-Sửa: bảng `idempotency_record` trong DB với khoá chính `(client_id, idem_key)`, hai pha `IN_PROGRESS` → `COMPLETED` vì có lời gọi ra cổng; truyền cùng key xuống cổng thanh toán. Redis giữ lại làm bộ lọc sớm nếu muốn.
+Sửa: bảng `idempotency_record` trong DB với primary key `(client_id, idem_key)`, hai pha `IN_PROGRESS` → `COMPLETED` vì có lời gọi ra cổng; truyền cùng key xuống cổng thanh toán. Redis giữ lại làm bộ lọc sớm nếu muốn.
 ::::
 
 ## Tóm tắt

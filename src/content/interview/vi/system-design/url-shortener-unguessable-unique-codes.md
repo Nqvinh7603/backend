@@ -8,7 +8,7 @@ tags: [url-shortener, id-generation, concurrency]
 posts: [thiet-ke-url-shortener]
 related: [design-url-shortener]
 quiz:
-  question: "Mã rút gọn sinh từ bộ đếm tuần tự nên đoán được. Cách nào giữ mã không trùng mà vẫn khó đoán?"
+  question: "Mã rút gọn sinh từ counter tuần tự nên đoán được. Cách nào giữ mã không trùng mà vẫn khó đoán?"
   options:
     - "Đưa số đếm qua hoán vị có khoá bí mật (Feistel) rồi mới Base62"
     - "Sinh mã ngẫu nhiên, khỏi kiểm trùng vì xác suất trùng bằng 0"
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Giữ **bộ đếm tuần tự** để không trùng, rồi đưa số qua **hoán vị có khoá bí mật** (**Feistel**) trước khi Base62: mã khác nhau mà trông ngẫu nhiên.
+Giữ **counter tuần tự** để không trùng, rồi đưa số qua **hoán vị có khoá bí mật** (**Feistel**) trước khi Base62: mã khác nhau mà trông ngẫu nhiên.
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Bộ đếm cho duy nhất, hoán vị cho khó đoán.
+1. Counter cho duy nhất, hoán vị cho khó đoán.
 2. Một URL một mã: insert có điều kiện.
 3. Instance giữ sẵn khoảng số.
 
@@ -53,7 +53,7 @@ ON CONFLICT (url_hash) DO NOTHING;
 SELECT code FROM url_by_hash WHERE url_hash = ?;  -- bên thua đọc lại mã đã có
 ```
 
-Chuẩn hoá URL trước khi hash (lowercase host, sắp query). Không "đọc rồi ghi": hai request cùng thấy "chưa có".
+Normalize URL trước khi hash (lowercase host, sắp query). Không "đọc rồi ghi": hai request cùng thấy "chưa có".
 
 ## 3. Bộ cấp số chết 30 phút?
 

@@ -48,7 +48,7 @@ Giống hoá đơn điện tăng gấp 8: xem tổng thì không biết, phải 
 
 | Nguyên nhân | Dấu hiệu |
 |---|---|
-| Nhét nguyên lịch sử hội thoại | token vào tăng dần theo độ dài phiên |
+| Nhét nguyên lịch sử hội thoại | token vào tăng dần theo độ dài session |
 | RAG lấy quá nhiều đoạn | token vào nhảy vọt sau khi đổi top-k |
 | Agent lặp tool | số vòng tool mỗi request tăng, token tăng gần bình phương |
 

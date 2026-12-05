@@ -10,7 +10,7 @@ related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-
 quiz:
   question: "`getUser(id)` trả `CompletableFuture<User>`, `getOrders(u)` cũng trả `CompletableFuture<List<Order>>`. Viết `getUser(id).thenApply(u -> getOrders(u))` thì ra kiểu gì?"
   options:
-    - "`CompletableFuture<List<Order>>`, Java tự làm phẳng"
+    - "`CompletableFuture<List<Order>>`, Java tự flatten"
     - "Lỗi biên dịch vì `thenApply` không nhận hàm trả future"
     - "`List<Order>`, vì `thenApply` chờ future bên trong xong"
     - "`CompletableFuture<CompletableFuture<List<Order>>>`"

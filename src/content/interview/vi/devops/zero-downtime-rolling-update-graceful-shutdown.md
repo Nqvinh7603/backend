@@ -45,7 +45,7 @@ sequenceDiagram
 Giống quán đóng cửa: treo biển "đã đóng" trước vài phút để khách mới không vào, rồi mới phục vụ nốt khách đang ngồi.
 
 - Khi xoá pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Service **cùng lúc**.
-- Bộ cân bằng tải cập nhật **chậm vài giây**: request vẫn tới pod đã đóng cổng, ra **502**.
+- Load balancer cập nhật **chậm vài giây**: request vẫn tới pod đã đóng cổng, ra **502**.
 
 ```yaml
 spec:

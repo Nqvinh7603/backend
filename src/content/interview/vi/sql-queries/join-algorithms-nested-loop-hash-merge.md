@@ -10,7 +10,7 @@ related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, expla
 quiz:
   question: "Join hai bảng hàng triệu dòng bằng `=`, không có index phù hợp. Planner thường chọn thuật toán nào?"
   options:
-    - "Hash join: dựng bảng băm từ bên nhỏ hơn rồi quét bên kia"
+    - "Hash join: dựng hash table từ bên nhỏ hơn rồi quét bên kia"
     - "Nested loop: mỗi dòng ngoài quét toàn bộ bảng trong"
     - "Merge join, vì merge join không cần đầu vào đã sắp"
     - "Không join được, phải tạo index trên cột join trước"
@@ -47,14 +47,14 @@ Giống ghép đôi hai lớp học: gọi từng bạn lớp A rồi tìm trong
 | Điều kiện | bất kỳ | chỉ `=` | `=` |
 | Bộ nhớ | ít | cỡ bảng nhỏ | ít |
 
-## 2. Vì sao cột khoá ngoại cần index?
+## 2. Vì sao cột foreign key cần index?
 
 - Nested loop `orders → order_item` cần index `order_item.order_id`, không có thì mỗi vòng quét cả bảng.
-- Xoá dòng cha phải tìm dòng con để kiểm khoá ngoại.
+- Xoá dòng cha phải tìm dòng con để kiểm foreign key.
 
 ## 3. `Batches: 4` ở node Hash nghĩa là gì?
 
-Bảng băm **không vừa `work_mem`** nên bị chia 4 phần ghi ra đĩa, chậm hơn nhiều. Sửa: tăng `work_mem` riêng cho truy vấn đó, chọn ít cột hơn, hoặc sửa ước lượng sai.
+Hash table **không vừa `work_mem`** nên bị chia 4 phần ghi ra đĩa, chậm hơn nhiều. Sửa: tăng `work_mem` riêng cho truy vấn đó, chọn ít cột hơn, hoặc sửa ước lượng sai.
 
 ## Câu hỏi nối tiếp
 

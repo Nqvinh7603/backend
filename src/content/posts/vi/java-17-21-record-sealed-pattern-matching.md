@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - LTS là 8, 11, 17, 21, 25 (9/2025); Spring Boot 4 cần **Java 17+**, virtual thread cần 21.
-- **Record** làm DTO và value object; bất biến nông, **không** làm JPA entity.
+- **Record** làm DTO và value object; shallow immutable, **không** làm JPA entity.
 - **Sealed** + switch pattern không `default`: thêm kiểu con là **lỗi biên dịch**, không phải bug production.
 - Từ JDK 24, `synchronized` không còn ghim virtual thread.
 - JSON đa hình vẫn cần `@JsonTypeInfo`; `List` ở top-level mất field `type`.
@@ -43,8 +43,8 @@ flowchart TD
   J21 -- "cần 21" --> VT["virtual thread"]
 ```
 
-### Record: dữ liệu bất biến một dòng
-Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Kiểm tra và chuẩn hoá đặt trong **compact constructor**, chạy trước khi gán field.
+### Record: dữ liệu immutable một dòng
+Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Kiểm tra và normalize đặt trong **compact constructor**, chạy trước khi gán field.
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -67,7 +67,7 @@ flowchart TD
 ```
 
 ### Record dùng ở đâu
-Bất biến chỉ là **nông**: component `List` cần `List.copyOf`. Hibernate cần constructor rỗng và class không `final`, nên record **không làm entity**.
+Immutable chỉ là **nông**: component `List` cần `List.copyOf`. Hibernate cần constructor rỗng và class không `final`, nên record **không làm entity**.
 
 ```mermaid
 flowchart TD
@@ -158,7 +158,7 @@ Kotlin có `sealed class` và `when`, TypeScript có discriminated union kèm ki
 | Switch không `default` | sealed type service tự sở hữu | kiểu từ thư viện ngoài có thể thêm kiểu con |
 | Virtual thread (21+) | việc chờ I/O | việc thuần CPU |
 
-Record không làm JPA entity được: không có constructor không tham số, field `final`, Hibernate cần proxy và dirty checking. Record **bất biến nông**: field `List` vẫn sửa được bên trong, nên copy bằng `List.copyOf` trong constructor.
+Record không làm JPA entity được: không có constructor không tham số, field `final`, Hibernate cần proxy và dirty checking. Record **shallow immutable**: field `List` vẫn sửa được bên trong, nên copy bằng `List.copyOf` trong constructor.
 
 Nâng cấp theo thứ tự: JDK → framework → tính năng mới, mỗi bước một lần deploy quay lại được.
 
@@ -193,7 +193,7 @@ Case cụ thể (`when`) đặt trước case chung; `null` vẫn ném `NullPoin
 - **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` thay `list.get(list.size() - 1)`.
 - **Text block** (15) cho SQL, JSON trong test; **helpful NPE** (14) ghi tên biến null.
 - **Constructor linh hoạt** (25): kiểm tra tham số trước `super(...)`, chưa dùng `this`.
-- **Scoped value** (25): thay `ThreadLocal` cho context bất biến theo request, hợp với virtual thread.
+- **Scoped value** (25): thay `ThreadLocal` cho context immutable theo request, hợp với virtual thread.
 - **Compact source file** (25): `void main()` không cần class bao ngoài, cho script và học.
 ::::
 
@@ -244,7 +244,7 @@ Sau khi chuyển kết quả sang sealed, endpoint `GET /payments` trả `[{"txI
 ## Tóm tắt
 
 - LTS: 17, 21, 25; Spring Boot 4 cần Java 17+.
-- Record cho DTO và value object, không cho JPA entity; bất biến nông.
+- Record cho DTO và value object, không cho JPA entity; shallow immutable.
 - Sealed + switch không `default`: thêm kiểu con là lỗi biên dịch.
 - JSON đa hình cần `@JsonTypeInfo`; `List` ở top-level mất `type`.
 - Nâng JDK trước, framework sau, tính năng mới sau cùng.

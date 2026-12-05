@@ -48,7 +48,7 @@ NimbusJwtDecoder.withJwkSetUri(jwksUri).jwsAlgorithm(SignatureAlgorithm.RS256).b
 ## 2. Checklist production gồm gì?
 
 - Chữ ký: thuật toán ghim sẵn, khoá theo `kid` từ JWKS.
-- `exp`, `nbf` với độ lệch đồng hồ ≤ 60 giây.
+- `exp`, `nbf` với clock skew ≤ 60 giây.
 - `iss` đúng issuer, `aud` đúng API này.
 - HS256 thì secret ≥ 256 bit.
 

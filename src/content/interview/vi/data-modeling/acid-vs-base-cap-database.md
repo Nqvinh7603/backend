@@ -15,7 +15,7 @@ quiz:
     - "Concurrency: hệ thống cho nhiều transaction chạy song song an toàn"
     - "Capacity: hệ thống scale ngang được khi thêm node mới"
   answer: 1
-  why: "C của CAP là linearizability giữa các bản sao, khác C của ACID (giữ ràng buộc và bất biến nghiệp vụ). Nhầm hai chữ C là lỗi hay gặp khi bàn CAP."
+  why: "C của CAP là linearizability giữa các bản sao, khác C của ACID (giữ constraint và invariant nghiệp vụ). Nhầm hai chữ C là lỗi hay gặp khi bàn CAP."
 ---
 
 ## Trả lời ngắn
@@ -53,7 +53,7 @@ Ngừng ghi thì các bản sao sẽ giống nhau, nhưng **không hứa khi nà
 
 ## 3. CAP và PACELC nói gì?
 
-- **CAP**: khi mạng bị chia, chọn **A** (vẫn trả lời, có thể cũ) hoặc **C** (từ chối để không sai). C ở đây là "mọi lần đọc thấy lần ghi mới nhất", khác C của ACID (giữ ràng buộc dữ liệu).
+- **CAP**: khi mạng bị chia, chọn **A** (vẫn trả lời, có thể cũ) hoặc **C** (từ chối để không sai). C ở đây là "mọi lần đọc thấy lần ghi mới nhất", khác C của ACID (giữ constraint dữ liệu).
 - **PACELC**: lúc bình thường vẫn phải chọn **nhanh** hay **nhất quán**. Cassandra ưu tiên nhanh; Spanner, CockroachDB ưu tiên nhất quán, trả giá bằng độ trễ.
 
 ## Câu hỏi nối tiếp

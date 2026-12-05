@@ -1,5 +1,5 @@
 ---
-title: "Java có những kiểu nguyên thuỷ nào? Giá trị mặc định của biến và phần tử mảng là gì?"
+title: "Java có những primitive type nào? Giá trị mặc định của biến và phần tử mảng là gì?"
 level: junior
 access: pro
 order: 210
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java có **8 kiểu nguyên thuỷ** (primitive, lưu thẳng giá trị). **Field và mảng** có giá trị mặc định, **biến cục bộ thì không**.
+Java có **8 primitive type** (lưu thẳng giá trị). **Field và mảng** có giá trị mặc định, **biến cục bộ thì không**.
 
 ```mermaid
 flowchart TD
@@ -36,7 +36,7 @@ flowchart TD
 2. Field mặc định `0`, `false`, `null`.
 3. ID dùng **`long`**: `int` tràn ở khoảng 2,1 tỉ.
 
-## 1. Tám kiểu nguyên thuỷ là gì?
+## 1. Tám primitive type là gì?
 
 | Kiểu | Kích thước | Ghi chú |
 |---|---|---|

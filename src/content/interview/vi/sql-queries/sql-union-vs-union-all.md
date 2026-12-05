@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sắp xếp hoặc băm toàn bộ kết quả; **`UNION ALL`** chỉ nối lại nên **nhanh hơn**.
+Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sắp xếp hoặc hash toàn bộ kết quả; **`UNION ALL`** chỉ nối lại nên **nhanh hơn**.
 
 ```mermaid
 flowchart TD

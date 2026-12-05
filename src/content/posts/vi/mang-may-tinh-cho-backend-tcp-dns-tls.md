@@ -135,7 +135,7 @@ Hai hệ quả:
 | --- | --- | --- |
 | Chỉnh kernel (`tcp_tw_reuse`) | đã dùng keep-alive mà vẫn thiếu port | thay cho keep-alive, pool |
 | LB **L4** (NLB, kube-proxy) | TCP thuần, cân bằng theo **connection** | gRPC, HTTP/2: connection sống lâu bám một backend |
-| LB **L7** (ALB, Nginx, Envoy) | cân bằng theo **request**, định tuyến theo URL | cần TLS passthrough |
+| LB **L7** (ALB, Nginx, Envoy) | cân bằng theo **request**, routing theo URL | cần TLS passthrough |
 
 **TIME_WAIT**: bên đóng trước giữ socket 60 giây. Mỗi request một connection tới cùng đích là cạn port: `Cannot assign requested address`.
 

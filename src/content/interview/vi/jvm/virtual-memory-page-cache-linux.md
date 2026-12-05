@@ -63,6 +63,6 @@ Mọi lần đọc ghi file đều đi qua page cache.
 
 ## Câu hỏi nối tiếp
 
-- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Cấp phát lười: trang chỉ thật sự có khi được chạm tới lần đầu.
+- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Cấp phát lazy: trang chỉ thật sự có khi được chạm tới lần đầu.
 - **JVM với swap có sao không?** GC chạm cả heap; trang bị swap ra đĩa làm pause từ mili giây thành giây.
 - **Bẫy:** "RAM trống là RAM tốt." RAM không dùng làm cache là RAM lãng phí.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-SQL chia nhóm: **DDL** (cấu trúc bảng), **DML** (dữ liệu), **DCL** (phân quyền), **TCL** (giao dịch). `DELETE` xoá **từng dòng**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
+SQL chia nhóm: **DDL** (cấu trúc bảng), **DML** (dữ liệu), **DCL** (phân quyền), **TCL** (transaction). `DELETE` xoá **từng dòng**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
 
 ```mermaid
 flowchart TD

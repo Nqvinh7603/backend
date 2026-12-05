@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: biến, kiểu dữ liệu và ép kiểu"
-description: "Vì sao số trong máy tính sai mà không báo lỗi: tràn số, làm tròn, ép kiểu mất dữ liệu, null khi unboxing; cách chọn kiểu cho tiền, id, bộ đếm và mã; 8 kiểu nguyên thuỷ, primitive và reference, wrapper; cách duyệt code AI viết có đụng tới số."
+description: "Vì sao số trong máy tính sai mà không báo lỗi: tràn số, làm tròn, ép kiểu mất dữ liệu, null khi unboxing; cách chọn kiểu cho tiền, id, counter và mã; 8 primitive type, primitive và reference, wrapper; cách duyệt code AI viết có đụng tới số."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -23,17 +23,17 @@ flowchart LR
 ```
 
 - Mỗi kiểu số là hộp có số bit cố định; giá trị không vừa thì bị quấn, làm tròn hoặc cắt, không báo lỗi.
-- `int` chỉ tới ±2,1 tỷ: bộ đếm, tổng tiền, id lớn dùng `long`; cần báo lỗi khi tràn thì `Math.addExact`.
+- `int` chỉ tới ±2,1 tỷ: counter, tổng tiền, id lớn dùng `long`; cần báo lỗi khi tràn thì `Math.addExact`.
 - `double` là số nhị phân gần đúng: `0.1 + 0.2` ra `0.30000000000000004`; tiền dùng `BigDecimal` hoặc `long`.
 - Biến primitive chứa luôn giá trị; biến reference chứa địa chỉ object, và có thể là `null`.
 - Unboxing một `Integer` `null` ném `NullPointerException`; mã có số 0 ở đầu lưu bằng `String`.
 
-**Đọc tiếp nếu:** bạn sắp lưu tiền, id hay bộ đếm, hoặc duyệt code AI viết có `double`, `(int)` hay `Integer`.
+**Đọc tiếp nếu:** bạn sắp lưu tiền, id hay counter, hoặc duyệt code AI viết có `double`, `(int)` hay `Integer`.
 :::
 
 ::::sheet
-### Tám kiểu nguyên thuỷ
-**Biến** là tên gắn với một vùng nhớ; **kiểu** quyết định vùng nhớ lớn bao nhiêu. Java có 8 kiểu nguyên thuỷ; `String` là class, không phải primitive.
+### Tám primitive type
+**Biến** là tên gắn với một vùng nhớ; **kiểu** quyết định vùng nhớ lớn bao nhiêu. Java có 8 primitive type; `String` là class, không phải primitive.
 
 | Kiểu | Kích thước | Ghi nhớ |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 
 ## 1. Vấn đề
 
-Bộ đếm lượt xem kiểu `int` chạy tốt hai năm, rồi một sáng dashboard hiện `-2147483648`. Cùng tuần, cộng mười lần 0,1 bằng `double` ra `0.9999999999999999`, và id `long` 5.000.000.123 ép về `int` thành 705.032.827, id của người khác. Không dòng nào ném exception.
+Counter lượt xem kiểu `int` chạy tốt hai năm, rồi một sáng dashboard hiện `-2147483648`. Cùng tuần, cộng mười lần 0,1 bằng `double` ra `0.9999999999999999`, và id `long` 5.000.000.123 ép về `int` thành 705.032.827, id của người khác. Không dòng nào ném exception.
 
 ## 2. Ý chính
 
@@ -120,11 +120,11 @@ Số nằm trong **hộp có số bit cố định**. Giá trị không vừa th
 
 | Kiểu | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| `int` | chỉ số mảng, số lượng trong một đơn | bộ đếm sống lâu, tổng tiền, id bảng lớn |
-| `long` | id, timestamp mili giây, bộ đếm, tiền theo đơn vị nhỏ nhất | cần phần lẻ không cố định (lãi suất) |
+| `int` | chỉ số mảng, số lượng trong một đơn | counter sống lâu, tổng tiền, id bảng lớn |
+| `long` | id, timestamp mili giây, counter, tiền theo đơn vị nhỏ nhất | cần phần lẻ không cố định (lãi suất) |
 | `double` | đo lường, thống kê, toạ độ | tiền, số lượng phải khớp tuyệt đối |
 | `BigDecimal` | tiền có phần lẻ, lãi suất, tỉ giá | vòng lặp nóng mà `long` đủ dùng |
-| `Integer`, `Long` | collection, generics, cột nullable | biến cục bộ, bộ đếm trong vòng lặp |
+| `Integer`, `Long` | collection, generics, cột nullable | biến cục bộ, counter trong vòng lặp |
 | `String` | mã bưu chính, mã chi nhánh, số điện thoại | giá trị đem cộng trừ |
 
 Kiểm kiểu ở cả hai đầu ranh giới: cột `BIGINT` mà field Java là `int` thì tràn lúc đọc lên. Số trong JavaScript là `double`, nên id lớn hơn 2⁵³ − 1 gửi qua JSON bị làm tròn ở frontend.
@@ -151,7 +151,7 @@ int code = 010;                            // 8: số 0 ở đầu là hệ bát
 
 Ngôn ngữ khác: Go quấn vòng như Java, dùng `math/big` cho số lớn; C# có khối `checked { }`; Node.js có `BigInt`.
 
-::::deep[8 kiểu nguyên thuỷ, primitive và reference]
+::::deep[8 primitive type, primitive và reference]
 | Kiểu | Bit | Phạm vi | Mặc định (field) |
 | --- | --- | --- | --- |
 | `byte` | 8 | −128 … 127 | `0` |
@@ -220,7 +220,7 @@ Dashboard lúc 09:12: `total_views` của bài hot nhảy từ `2147483100` sang
 ## Tóm tắt
 
 - Ba cách số sai âm thầm: tràn số, sai số dấu phẩy động, ép kiểu thu hẹp.
-- Bộ đếm, id, tổng: `long`; tiền: `BigDecimal` hoặc `long` đơn vị nhỏ nhất; mã: `String`.
+- Counter, id, tổng: `long`; tiền: `BigDecimal` hoặc `long` đơn vị nhỏ nhất; mã: `String`.
 - `Math.addExact`, `Math.toIntExact` biến tràn âm thầm thành exception.
 - Primitive chứa giá trị; reference có thể `null`, và unboxing `null` ném NPE.
 - Kiểm kiểu ở ranh giới: Java ↔ cột database ↔ JSON cho JavaScript.

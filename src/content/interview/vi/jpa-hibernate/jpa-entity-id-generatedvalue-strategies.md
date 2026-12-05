@@ -12,7 +12,7 @@ quiz:
   options:
     - "Bằng `AUTO_INCREMENT`, giống hệt `IDENTITY`"
     - "Bằng UUID sinh ở phía Java"
-    - "Bằng bảng `*_seq` giả lập sequence, chậm và dễ tranh chấp"
+    - "Bằng bảng `*_seq` giả lập sequence, chậm và dễ contention"
     - "Bằng sequence gốc của MySQL"
   answer: 2
   why: "MySQL không có sequence nên khi để `AUTO`, Hibernate 6 giả lập bằng bảng `*_seq`. Muốn dùng `AUTO_INCREMENT` thì phải ghi rõ `IDENTITY`."
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Entity`** map class sang một bảng, **`@Id`** là khoá chính, **`@GeneratedValue`** chọn cách sinh id. MySQL dùng **`IDENTITY`**, PostgreSQL dùng **`SEQUENCE`**; **đừng để `AUTO` trên MySQL**.
+**`@Entity`** map class sang một bảng, **`@Id`** là primary key, **`@GeneratedValue`** chọn cách sinh id. MySQL dùng **`IDENTITY`**, PostgreSQL dùng **`SEQUENCE`**; **đừng để `AUTO` trên MySQL**.
 
 ```mermaid
 flowchart TD

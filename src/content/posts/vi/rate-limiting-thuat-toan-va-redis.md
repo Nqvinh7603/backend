@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 - Fixed window đơn giản nhất nhưng cho lọt gấp đôi giới hạn ở ranh giới hai cửa sổ.
-- Sliding window counter ước lượng bằng trung bình có trọng số hai cửa sổ: chính xác hơn, vẫn chỉ 2 bộ đếm.
+- Sliding window counter ước lượng bằng trung bình có trọng số hai cửa sổ: chính xác hơn, vẫn chỉ 2 counter.
 - Token bucket chỉ lưu hai số, cho burst có kiểm soát: lựa chọn mặc định; leaky bucket khi cần đầu ra tuyệt đối đều.
 - Phân tán: một Lua script trên Redis để đọc-tính-ghi atomic; lấy token theo lô để bớt round-trip.
 - Bẫy số 1: không quyết định trước khi Redis chết thì làm gì (fail-open hay fail-closed).
@@ -132,7 +132,7 @@ Bỏ Lua, làm cùng thuật toán bằng lệnh rời từ Java: `ZCARD` rồi 
 
 ## 1. Vấn đề
 
-Giới hạn 10 request/phút cho mỗi API key bằng bộ đếm theo phút. Một client gửi 10 request lúc 00:59 và 10 request lúc 01:00: lọt **20 request trong 2 giây**. Bản sửa đọc số token từ Redis, tính trong Java rồi ghi lại: hai instance cùng đọc "còn 1" và cả hai cho qua.
+Giới hạn 10 request/phút cho mỗi API key bằng counter theo phút. Một client gửi 10 request lúc 00:59 và 10 request lúc 01:00: lọt **20 request trong 2 giây**. Bản sửa đọc số token từ Redis, tính trong Java rồi ghi lại: hai instance cùng đọc "còn 1" và cả hai cho qua.
 
 ## 2. Ý chính
 
@@ -223,7 +223,7 @@ AI viết sliding window log bằng ZSET, giới hạn 600 request/phút, ghi "c
 
 ## Tóm tắt
 
-- Fixed window lọt ×2 ở ranh giới; sliding counter ước lượng bằng hai bộ đếm.
+- Fixed window lọt ×2 ở ranh giới; sliding counter ước lượng bằng hai counter.
 - Token bucket mặc định: 2 số mỗi key, cho burst tới `capacity`.
 - Leaky bucket khi phía sau cần đầu ra tuyệt đối đều.
 - Phân tán: Lua script trên Redis, `now` từ Redis `TIME`.

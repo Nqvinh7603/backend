@@ -71,7 +71,7 @@ Nhét permission vào token thì không gọi DB, nhưng quyền **cũ tới khi
 | Kết hợp | Token 5–15 phút, quyền nhạy cảm tra lại | Phức tạp hơn |
 
 ### SSO và OAuth2, OIDC
-Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách chuẩn: **IdP trung tâm** giữ phiên toàn cục, app nói chuyện bằng **OpenID Connect**.
+Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách chuẩn: **IdP trung tâm** giữ session toàn cục, app nói chuyện bằng **OpenID Connect**.
 
 | | Access token | ID token |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách
 ### Lỗi thường gặp
 - Kiểm permission mà quên kiểm sở hữu: IDOR, đọc được booking người khác.
 - Dùng access token làm bằng chứng đăng nhập: bị chiếm tài khoản.
-- Đặt token trên cookie domain cha: subdomain bị chiếm là mất phiên.
+- Đặt token trên cookie domain cha: subdomain bị chiếm là mất session.
 ::::
 
 ## 1. Vấn đề
@@ -157,8 +157,8 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 
 - **Role + permission**: code viết `hasAuthority('flights:create')` và không đổi nữa; cho SUPPORT quyền huỷ vé chỉ là một `INSERT INTO permission_binding`.
 - **Multi-tenant**: `role_binding` có `tenant_id`, token mang tenant đang làm việc, mọi truy vấn lọc theo tenant (Hibernate `@TenantId`). Row-Level Security của PostgreSQL là lớp phòng thủ thêm.
-- **SSO bằng cookie `Domain=domain.com`**: mọi subdomain (blog, landing page do agency làm, CNAME trỏ dịch vụ đã huỷ) đọc và ghi đè được token; subdomain bị chiếm là đủ để cướp phiên. Thêm app ở domain khác là làm lại.
-- **IdP** (Keycloak, Auth0, Entra ID) giữ mật khẩu, MFA và phiên toàn cục; mỗi app có cookie host-only `__Host-` riêng. Đăng xuất: back-channel logout (IdP gọi server-to-server tới từng app) là đáng tin nhất.
+- **SSO bằng cookie `Domain=domain.com`**: mọi subdomain (blog, landing page do agency làm, CNAME trỏ dịch vụ đã huỷ) đọc và ghi đè được token; subdomain bị chiếm là đủ để cướp session. Thêm app ở domain khác là làm lại.
+- **IdP** (Keycloak, Auth0, Entra ID) giữ mật khẩu, MFA và session toàn cục; mỗi app có cookie host-only `__Host-` riêng. Đăng xuất: back-channel logout (IdP gọi server-to-server tới từng app) là đáng tin nhất.
 - **ABAC** (OPA, Cedar) cho quy tắc theo thuộc tính ("chi nhánh HN chỉ sửa chuyến từ HAN"); **ReBAC** (OpenFGA, SpiceDB) cho chia sẻ và phân cấp ("thư mục cha cho xem file con").
 - **ID token** luôn là JWT; kiểm `iss`, `aud` (client id của mình), `exp`, `nonce`. PKCE: client gửi `SHA256(code_verifier)`, đổi code thì gửi verifier, nên chặn được code cũng vô dụng. OAuth 2.1 vẫn là draft, gom best practice của RFC 9700.
 ::::
@@ -202,7 +202,7 @@ Nhân viên vận hành nghỉ việc lúc 9:00, admin gỡ role trong DB lúc 9
 
 ::::deep[Lời giải Bài 2]
 - **Nguyên nhân:** token phát trước 9:05 vẫn mang `flights:create`, còn hạn tới hôm sau; API không tra lại quyền.
-- **15 phút:** thêm `sub` vào danh sách chặn mà resource server kiểm (không có thì xoay khoá ký, chấp nhận mọi người đăng nhập lại); vô hiệu refresh token và phiên ở IdP; rà audit log từ 9:00.
+- **15 phút:** thêm `sub` vào danh sách chặn mà resource server kiểm (không có thì xoay khoá ký, chấp nhận mọi người đăng nhập lại); vô hiệu refresh token và session ở IdP; rà audit log từ 9:00.
 - **Sửa gốc:** access token 5–15 phút; lúc đổi refresh token kiểm lại quyền hiện tại; nghiệp vụ nhạy cảm tra quyền từ nguồn sự thật; quy trình nghỉ việc gọi API thu hồi của IdP.
 ::::
 

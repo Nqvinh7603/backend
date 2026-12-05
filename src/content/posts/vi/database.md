@@ -1,6 +1,6 @@
 ---
-title: "Database: chọn kiểu dữ liệu, khoá chính, NULL và đổi schema trước khi bảng lớn"
-description: "Vì sao id INT, tiền FLOAT, chuỗi utf8 hay khoá chính UUID v4 chọn trong 5 phút lại tốn cả đêm để sửa khi bảng đã tỉ dòng. Kiểu dữ liệu, khoá chính, NULL, các nhóm lệnh SQL và cách đổi schema an toàn trên MySQL 8.4 và PostgreSQL, kèm cách duyệt migration AI viết."
+title: "Database: chọn kiểu dữ liệu, primary key, NULL và đổi schema trước khi bảng lớn"
+description: "Vì sao id INT, tiền FLOAT, chuỗi utf8 hay primary key UUID v4 chọn trong 5 phút lại tốn cả đêm để sửa khi bảng đã tỉ dòng. Kiểu dữ liệu, primary key, NULL, các nhóm lệnh SQL và cách đổi schema an toàn trên MySQL 8.4 và PostgreSQL, kèm cách duyệt migration AI viết."
 date: 2026-11-17
 area: database
 level: junior
@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - Kiểu cột là lời hứa khó đổi: tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
-- InnoDB: khoá chính là clustered index, nên ngắn và tăng dần; cần UUID thì dùng v7, tránh v4.
+- InnoDB: primary key là clustered index, nên ngắn và tăng dần; cần UUID thì dùng v7, tránh v4.
 - NULL là "không biết": `= NULL` không bao giờ đúng, `<>` và `NOT IN` âm thầm bỏ dòng NULL.
 - `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; transaction dài giữ metadata lock vẫn treo bảng.
 - Đổi tên hay tách cột khi rolling deploy: expand/contract qua Flyway hoặc Liquibase, không dùng `ddl-auto=update`.
@@ -48,8 +48,8 @@ Chọn sai kiểu lúc đầu thì về sau sửa rất đắt. Ba quy tắc: ti
 | Chuỗi | `VARCHAR` + `utf8mb4` | `utf8` của MySQL không lưu emoji |
 | Thời điểm | Lưu theo UTC | `TIMESTAMP` chỉ tới năm 2038 |
 
-### Khoá chính trong InnoDB
-Khoá chính chỉ ra đúng một dòng. Trong InnoDB nó là **clustered index**: cả dòng nằm trong cây B+tree sắp theo PK, nên PK phải **ngắn và tăng dần**.
+### Primary key trong InnoDB
+Primary key chỉ ra đúng một dòng. Trong InnoDB nó là **clustered index**: cả dòng nằm trong cây B+tree sắp theo PK, nên PK phải **ngắn và tăng dần**.
 
 ```sql
 CREATE TABLE person (
@@ -157,7 +157,7 @@ Ngôn ngữ khác: JPA `@GeneratedValue(strategy = IDENTITY)` tắt batch insert
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Id của bảng có thể lớn là `BIGINT`, kể cả mọi cột khoá ngoại trỏ vào nó.
+- [ ] Id của bảng có thể lớn là `BIGINT`, kể cả mọi cột foreign key trỏ vào nó.
 - [ ] Tiền là `DECIMAL`/`numeric`; charset `utf8mb4`.
 - [ ] Mỗi cột cho phép NULL có lý do; query trên nó không dùng `<>`/`NOT IN` bỏ quên NULL.
 - [ ] `ALTER` trên bảng lớn ghi rõ `ALGORITHM` và đặt `lock_wait_timeout` ngắn.
@@ -186,7 +186,7 @@ SELECT id, email FROM account WHERE email_verified <> 1;
 
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** INSTANT vẫn cần metadata lock độc quyền. Transaction từ 13:24 giữ MDL shared trên `orders`, `ALTER` chờ, mọi câu mới xếp hàng sau `ALTER`.
-- **15 phút:** `KILL` câu `ALTER` để hàng đợi chạy lại; tìm phiên của transaction 13:24 qua `trx_mysql_thread_id` rồi `KILL` nếu bị bỏ quên. Chạy lại với `SET SESSION lock_wait_timeout = 5;`.
+- **15 phút:** `KILL` câu `ALTER` để hàng đợi chạy lại; tìm session của transaction 13:24 qua `trx_mysql_thread_id` rồi `KILL` nếu bị bỏ quên. Chạy lại với `SET SESSION lock_wait_timeout = 5;`.
 - **Sửa gốc:** tìm nơi mở transaction dài (job báo cáo, `@Transactional` gọi HTTP ở giữa). Pipeline migration kiểm `innodb_trx` trước khi chạy và đặt `lock_wait_timeout` ngắn mặc định.
 ::::
 

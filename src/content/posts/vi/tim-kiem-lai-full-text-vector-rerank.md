@@ -42,7 +42,7 @@ flowchart LR
 | PostgreSQL | `tsvector`, `@@`, `ts_rank_cd` | pgvector `<=>` |
 
 ### Reciprocal Rank Fusion
-Mỗi tài liệu: `score = Σ 1 / (k + hạng)` trên các nhánh nó xuất hiện. `k = 60` là mặc định thường dùng (Elasticsearch `rank_constant` mặc định 60). Không cần chuẩn hoá điểm.
+Mỗi tài liệu: `score = Σ 1 / (k + hạng)` trên các nhánh nó xuất hiện. `k = 60` là mặc định thường dùng (Elasticsearch `rank_constant` mặc định 60). Không cần normalize điểm.
 
 ### Rerank
 Cross-encoder đọc cặp (câu hỏi, tài liệu) cùng lúc, chính xác hơn so vector riêng lẻ. Chạy trên 30–50 ứng viên, có timeout và fallback về thứ tự RRF.

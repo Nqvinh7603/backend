@@ -56,7 +56,7 @@ WHERE e.salary > (SELECT AVG(salary) FROM employee
                   WHERE dept_id = e.dept_id);   -- e.dept_id lấy từ câu ngoài
 ```
 
-"Về logic" vì planner thường viết lại thành join; nó chỉ thật sự chạy lặp khi không làm phẳng được.
+"Về logic" vì planner thường viết lại thành join; nó chỉ thật sự chạy lặp khi không flatten được.
 
 ## 3. Có cách nào thay thế không?
 

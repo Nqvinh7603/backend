@@ -34,7 +34,7 @@ flowchart TD
 
 1. `remove()` trong `finally`.
 2. Chụp context lúc submit, đặt lại trên worker.
-3. Java 25: `ScopedValue` cho context bất biến.
+3. Java 25: `ScopedValue` cho context immutable.
 
 ## 1. Vì sao `ThreadLocal` rò trong pool?
 

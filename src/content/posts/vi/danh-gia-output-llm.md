@@ -1,5 +1,5 @@
 ---
-title: "Đánh giá output LLM: test tập vàng, LLM-as-judge và hồi quy prompt"
+title: "Đánh giá output LLM: test tập vàng, LLM-as-judge và prompt regression"
 description: "Unit test không assert được trên văn bản tự do: dựng tập vàng, xếp tầng kiểm cứng, so tham chiếu và LLM-as-judge, hiệu chỉnh judge với nhãn người, chặn prompt mới làm câu trả lời tệ đi trong CI."
 date: 2026-11-27
 area: spring
@@ -148,7 +148,7 @@ assertThat(verdict.isPass()).isTrue();
 Sửa: `new EvaluationRequest(c.policyText(), List.of(), answer)`, judge là model khác họ. Chứng minh: thêm case đối chứng có câu trả lời sai cố định ("30 ngày"), assert judge trả `isPass() == false`. Harness đánh giá cũng cần một test đỏ trước.
 ::::
 
-### Bài 2: Đọc kết quả hồi quy
+### Bài 2: Đọc kết quả regression
 
 Không ai đổi prompt hay code, nhưng bản chạy đêm: tổng từ 94% xuống 90%; slice "không dấu" từ 91% xuống 64%, các slice khác giữ nguyên. Trace cho thấy `gen_ai.response.model` đổi từ `...-2026-05-01` sang `...-2026-09-12` từ hai hôm trước. Chẩn đoán, việc trong 15 phút, sửa gốc.
 

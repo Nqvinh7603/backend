@@ -34,7 +34,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Xoá token ở client không phải đăng xuất.
-2. Một phiên: denylist theo `jti`.
+2. Một session: denylist theo `jti`.
 3. Mọi thiết bị: tăng `token_version`.
 
 ## 1. "Đăng xuất mọi thiết bị" làm thế nào?

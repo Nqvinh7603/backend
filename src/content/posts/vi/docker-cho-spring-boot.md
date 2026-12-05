@@ -96,7 +96,7 @@ flowchart TD
 - Container chung kernel host: namespace cô lập, cgroup giới hạn.
 - Thứ ít đổi đặt trước, code đặt sau cùng.
 - Production: JRE, non-root, `ENTRYPOINT` dạng exec.
-- Deploy theo tag bất biến hoặc digest, không dùng `latest`.
+- Deploy theo tag immutable hoặc digest, không dùng `latest`.
 ### Điểm phỏng vấn
 - Container khác máy ảo? → Chung kernel host, cô lập bằng namespace và cgroup.
 - Vì sao image build chậm? → `COPY` code trước dependency, cache vỡ mỗi lần.

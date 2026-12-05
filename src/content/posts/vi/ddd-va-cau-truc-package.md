@@ -24,7 +24,7 @@ flowchart LR
 
 - Chia package theo **tính năng (bounded context) ở cấp cao nhất, tầng bên trong**: thay đổi nằm gọn một chỗ, class nội bộ để package-private.
 - **Bounded context**: vùng mà mỗi từ có đúng một nghĩa, có model riêng; các context nói chuyện qua API công khai hoặc sự kiện.
-- **Entity** có ID và vòng đời; **value object** chỉ có giá trị, bất biến (Java `record`).
+- **Entity** có ID và vòng đời; **value object** chỉ có giá trị, immutable (Java `record`).
 - **Aggregate** là ranh giới nhất quán: đi qua root, một transaction sửa một aggregate, thiết kế nhỏ, tham chiếu aggregate khác bằng ID.
 - Application service điều phối, không chứa luật; interface repository ở domain.
 
@@ -50,7 +50,7 @@ Chia theo tầng dễ bắt đầu nhưng không giấu được gì. Chia theo 
 - Liên kết nhau bằng `bookingId` và sự kiện
 
 ### Entity và value object
-**Entity** có ID và vòng đời, `equals` theo ID. **Value object** chỉ có giá trị, bất biến; Java `record` hợp nhất.
+**Entity** có ID và vòng đời, `equals` theo ID. **Value object** chỉ có giá trị, immutable; Java `record` hợp nhất.
 
 ```java
 public record Money(BigDecimal amount,
@@ -63,9 +63,9 @@ public record Money(BigDecimal amount,
 ```
 
 ### Thiết kế aggregate
-**Aggregate** là cụm object giữ một bất biến nghiệp vụ, mọi truy cập đi qua **root**. `Flight` chứa 180 ghế thì hai khách giữ hai ghế khác vẫn tranh một khoá.
+**Aggregate** là cụm object giữ một invariant nghiệp vụ, mọi truy cập đi qua **root**. `Flight` chứa 180 ghế thì hai khách giữ hai ghế khác vẫn tranh một lock.
 
-- Thiết kế nhỏ, chỉ đủ giữ bất biến
+- Thiết kế nhỏ, chỉ đủ giữ invariant
 - Tham chiếu aggregate khác bằng ID
 - Một transaction sửa một aggregate
 - Không `setStatus()`: dùng method tên nghiệp vụ như `confirm()`
@@ -97,7 +97,7 @@ flowchart TD
 - Kiểm tra ranh giới bằng ArchUnit trong CI.
 ### Điểm phỏng vấn
 - Entity khác value object? → Entity có ID, value object so bằng giá trị.
-- Aggregate to có vấn đề gì? → Tranh chấp khoá, nạp hàng nghìn dòng.
+- Aggregate to có vấn đề gì? → Lock contention, nạp hàng nghìn dòng.
 - Hai context gọi nhau thế nào? → API công khai hoặc sự kiện, qua anti-corruption layer.
 ### Lỗi thường gặp
 - Một model `Booking` dùng chung mọi bộ phận thành God class.
@@ -116,8 +116,8 @@ Codebase đặt vé chia theo tầng: `controller`, `service`, `repository`, `en
 | Khối | Là gì | Ví dụ |
 | --- | --- | --- |
 | Entity | có ID và vòng đời; `equals` theo ID | `Flight`, `Booking` |
-| Value object | chỉ có giá trị, bất biến | `Money`, `SeatNo` |
-| Aggregate | cụm giữ một bất biến, sửa qua root | `Booking` chứa các `Ticket` |
+| Value object | chỉ có giá trị, immutable | `Money`, `SeatNo` |
+| Aggregate | cụm giữ một invariant, sửa qua root | `Booking` chứa các `Ticket` |
 | Domain service | luật không thuộc entity nào, không I/O | `FarePolicy` |
 | Application service | nạp, gọi domain, lưu, transaction | `BookingService` |
 
@@ -164,12 +164,12 @@ Class nội bộ của một context để package-private, package khác không
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** khung package theo context, value object từ kiểu nguyên thuỷ, rule ArchUnit cho ranh giới, test bất biến của aggregate.
+**Giao cho AI:** khung package theo context, value object từ primitive type, rule ArchUnit cho ranh giới, test invariant của aggregate.
 
 **Tự kiểm trong code AI viết:**
 
 - [ ] Package cấp cao là context, không phải `controller`/`service`.
-- [ ] Bất biến nằm trong aggregate, không rải trong application service.
+- [ ] Invariant nằm trong aggregate, không rải trong application service.
 - [ ] Aggregate tham chiếu aggregate khác bằng ID, không bằng object.
 - [ ] Một transaction sửa một aggregate; cần nhiều thì dùng domain event.
 - [ ] Domain không import Spring, JPA hay class của context khác (ArchUnit kiểm).
@@ -182,8 +182,8 @@ AI thiết kế `Flight` là aggregate root chứa `List<Seat>` (180 ghế) và 
 
 ::::deep[Lời giải Bài 1]
 - Mỗi lượt đặt nạp cả 180 ghế, sửa một ghế, lưu cả aggregate với một version: 300 người tranh **một** khoá (hoặc một version), hầu hết thất bại với optimistic lock hay xếp hàng với pessimistic lock.
-- Aggregate nên **nhỏ**, ôm đúng bất biến phải nhất quán tức thì. "Một ghế một người" là bất biến của từng ghế, không của cả chuyến.
-- Thiết kế khác: `Booking` là aggregate, ghế là một dòng `seat_availability` giữ bằng UPDATE có điều kiện; `Flight` chỉ chứa lịch bay, sức chứa. Bất biến "không bán quá sức chứa" giữ bằng bộ đếm có điều kiện, không bằng nạp cả danh sách ghế.
+- Aggregate nên **nhỏ**, ôm đúng invariant phải nhất quán tức thì. "Một ghế một người" là invariant của từng ghế, không của cả chuyến.
+- Thiết kế khác: `Booking` là aggregate, ghế là một dòng `seat_availability` giữ bằng UPDATE có điều kiện; `Flight` chỉ chứa lịch bay, sức chứa. Invariant "không bán quá sức chứa" giữ bằng bộ đếm có điều kiện, không bằng nạp cả danh sách ghế.
 ::::
 
 ### Bài 2: Chọn model cho ba bộ phận
@@ -200,7 +200,7 @@ Chọn A khi hệ thống nhỏ, một team, nghiệp vụ chưa tách: ba model
 
 - Package cấp cao theo context, tầng bên trong; class nội bộ package-private.
 - Bounded context: một từ một nghĩa, mỗi context một model.
-- Entity có ID; value object bất biến, kiểm tra khi tạo.
+- Entity có ID; value object immutable, kiểm tra khi tạo.
 - Aggregate nhỏ, sửa qua root, một transaction một aggregate, tham chiếu bằng ID.
 - Luật ở domain; application service chỉ điều phối.
 

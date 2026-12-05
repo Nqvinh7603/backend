@@ -33,7 +33,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Xác thực luôn đi trước phân quyền.
+1. Authentication luôn đi trước authorization.
 2. 401: đăng nhập lại có thể qua; 403: vô ích.
 3. Tài nguyên của người khác có thể trả 404.
 

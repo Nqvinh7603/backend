@@ -66,4 +66,4 @@ class Counter {
 
 - **Method static có override được không?** Không, chỉ bị che: gọi theo kiểu khai báo.
 - **`ThreadLocal` static thì sao?** Với thread pool phải `remove()`, nếu không rò sang request sau.
-- **Bẫy:** "`static final List` là bất biến." `final` chỉ khoá tham chiếu, list vẫn thêm xoá được; dùng `List.of`.
+- **Bẫy:** "`static final List` là immutable." `final` chỉ khoá tham chiếu, list vẫn thêm xoá được; dùng `List.of`.

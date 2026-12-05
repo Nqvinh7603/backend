@@ -39,7 +39,7 @@ flowchart LR
 - Topic: `order.*` khớp `order.paid`, không khớp `order.paid.vn`; `order.#` khớp cả hai.
 - Bền: quorum queue + message persistent + publisher confirm.
 ### Điểm phỏng vấn
-- Exchange khác queue? → Exchange chỉ định tuyến, không lưu; queue mới lưu message.
+- Exchange khác queue? → Exchange chỉ routing, không lưu; queue mới lưu message.
 - Thêm consumer mới nhận mọi event? → Tạo queue riêng, bind vào exchange; không dùng chung queue.
 - Khi nào RabbitMQ hơn Kafka? → Task queue, routing linh hoạt, delay, priority, request/reply.
 ### Lỗi thường gặp
@@ -77,7 +77,7 @@ Cần đủ ba thứ: **quorum queue** (sao chép qua 3 node bằng Raft; Rabbit
 | | Dùng RabbitMQ khi | Dùng Kafka khi |
 | --- | --- | --- |
 | Mô hình | việc cần làm một lần, xong là xoá | sự kiện cần giữ, nhiều nhóm đọc lại |
-| Định tuyến | theo loại, vùng, tenant, mẫu key | theo topic, key → partition |
+| Routing | theo loại, vùng, tenant, mẫu key | theo topic, key → partition |
 | Tính năng | delay, priority, TTL, request/reply | replay theo offset, retention ngày tuần |
 | Quy mô | vài chục nghìn msg/s | hàng trăm nghìn msg/s trở lên |
 

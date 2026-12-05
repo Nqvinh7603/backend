@@ -1,6 +1,6 @@
 ---
 title: "Object bất biến, equals/hashCode và final: vì sao HashMap làm mất object"
-description: "Vì sao HashMap trả null cho key vừa put và HashSet giữ hai bản giống hệt: hash table tìm theo hash rồi mới so equals. Value object bất biến và record, hợp đồng equals/hashCode, final khoá gì, hằng static final bị inline, và cách duyệt equals/hashCode do AI viết."
+description: "Vì sao HashMap trả null cho key vừa put và HashSet giữ hai bản giống hệt: hash table tìm theo hash rồi mới so equals. Value object immutable và record, hợp đồng equals/hashCode, final khoá gì, hằng static final bị inline, và cách duyệt equals/hashCode do AI viết."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -24,23 +24,23 @@ flowchart LR
 - Hash table tìm theo `hashCode` trước, so `equals` sau; hai method lệch nhau là mất object.
 - Hai object `equals` nhau phải cùng `hashCode`; quên `hashCode` thì `HashSet.contains` trả `false`.
 - Key bị sửa sau khi `put` nằm sai bucket mãi: `get` trả `null`, entry thành rác không ai xoá.
-- Value object (`Money`, `Email`) nên bất biến; `record` sinh sẵn `equals`/`hashCode` nhưng chỉ bất biến **nông**.
+- Value object (`Money`, `Email`) nên immutable; `record` sinh sẵn `equals`/`hashCode` nhưng chỉ immutable **nông**.
 - `final` khoá tham chiếu, không khoá object; hằng `static final` nguyên thuỷ hoặc `String` bị chép vào class dùng nó.
 
 **Đọc tiếp nếu:** bạn dùng object tự viết làm key `HashMap` hay phần tử `HashSet`, hoặc sắp duyệt `equals`/`hashCode` do AI hay Lombok sinh.
 :::
 
 ::::sheet
-### Object bất biến là gì
-**Bất biến** (immutable) là tạo xong chỉ đọc, không sửa; "sửa" trả về object mới. Như hoá đơn đã in: dùng chung giữa các thread không cần khoá.
+### Object immutable là gì
+**Immutable** là tạo xong chỉ đọc, không sửa; "sửa" trả về object mới. Như hoá đơn đã in: dùng chung giữa các thread không cần khoá.
 
 - Mọi field `private final`, không setter
 - Class `final` để lớp con không thêm trạng thái
 - **Copy phòng thủ** field sửa được (`List`, `Date`, mảng)
 - "Sửa" bằng method `withX(...)` trả object mới
 
-### Record: bất biến trong một dòng
-Java 16+ `record` sinh constructor, accessor, `equals`, `hashCode`, `toString`. Nhưng chỉ bất biến **nông**: vẫn phải `List.copyOf`.
+### Record: immutable trong một dòng
+Java 16+ `record` sinh constructor, accessor, `equals`, `hashCode`, `toString`. Nhưng chỉ immutable **nông**: vẫn phải `List.copyOf`.
 
 ```java
 record Customer(String name, List<String> tags) {
@@ -73,7 +73,7 @@ flowchart TD
 | `static final` | Hằng của class |
 
 ### Bẫy hằng static final
-Hằng `static final` kiểu nguyên thuỷ hoặc `String` là **compile-time constant**: javac chép thẳng giá trị vào class dùng nó.
+Hằng `static final` kiểu primitive hoặc `String` là **compile-time constant**: javac chép thẳng giá trị vào class dùng nó.
 
 - Sửa `MAX = 20`, chỉ build lại `Config`: nơi dùng vẫn thấy 10
 - Thư viện dùng chung: giá trị có thể đổi thì đừng làm hằng public
@@ -87,7 +87,7 @@ Hằng `static final` kiểu nguyên thuỷ hoặc `String` là **compile-time c
 - `toString` không in mật khẩu, token, số thẻ.
 ### Điểm phỏng vấn
 - Vì sao override `equals` phải có `hashCode`? → HashMap tìm bucket theo hash trước `equals`.
-- Record có bất biến hoàn toàn? → Không, chỉ nông; collection vẫn phải copy.
+- Record có immutable hoàn toàn? → Không, chỉ nông; collection vẫn phải copy.
 - `final List` thêm phần tử được không? → Được; `final` chỉ cấm gán lại.
 ### Lỗi thường gặp
 - Quên `hashCode`: `HashSet.contains` trả `false` dù object đã có.
@@ -104,7 +104,7 @@ Hằng `static final` kiểu nguyên thuỷ hoặc `String` là **compile-time c
 2. Viết `equals` so `amount` và `currency`; chưa viết `hashCode`.
 3. Viết `MoneyDemo.main`: thêm `100.00 VND` vào `HashSet`, in `contains` của một `Money` y hệt, thêm `100.0 VND`, in `size`.
 4. Chạy: `contains` là `false`, `size` là 2. Thêm `hashCode`, chạy lại: `true`, vẫn 2.
-5. Chuẩn hoá scale về 2 trong constructor, chạy lại: `size` là 1.
+5. Normalize scale về 2 trong constructor, chạy lại: `size` là 1.
 6. Viết `MoneyTest` cho các trường hợp trên, chạy `mvn test`.
 
 ### Kết quả phải thấy
@@ -126,7 +126,7 @@ Bỏ `final` ở `amount`, thêm `setAmount`, rồi sửa một `Money` đang l�
 
 ## 1. Vấn đề
 
-Cache phiên đăng nhập là `Map<UserKey, Session>`, `UserKey` gồm `userId` và `email` có setter. Người dùng đổi email thì `get` trả `null`, hệ thống tạo phiên mới. Sau một tuần map giữ 380.000 phiên mồ côi, heap đầy, không có exception nào.
+Cache session đăng nhập là `Map<UserKey, Session>`, `UserKey` gồm `userId` và `email` có setter. Người dùng đổi email thì `get` trả `null`, hệ thống tạo session mới. Sau một tuần map giữ 380.000 session mồ côi, heap đầy, không có exception nào.
 
 ## 2. Ý chính
 
@@ -140,16 +140,16 @@ Hash table không so từng phần tử. Nó tính **hash** để chọn ngăn (
 
 ### 2.1 So theo giá trị hay theo định danh?
 
-- **Value object** (`Money`, `Email`, `DateRange`): cùng giá trị là một. Làm bất biến, `equals`/`hashCode` theo mọi field.
+- **Value object** (`Money`, `Email`, `DateRange`): cùng giá trị là một. Làm immutable, `equals`/`hashCode` theo mọi field.
 - **Entity** (`Account`, `Order`): có id, trạng thái đổi theo thời gian. Không so theo field hay đổi.
 
 | Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Value object bất biến (`record`) | tiền, email, key của map hay cache | object có vòng đời, đổi trạng thái |
+| Value object immutable (`record`) | tiền, email, key của map hay cache | object có vòng đời, đổi trạng thái |
 | `equals` theo id hoặc business key | entity phải nằm trong `Set` | id chỉ có sau khi lưu mà chưa xử lý `null` |
 | `equals` mặc định (identity) | service, connection | object đi qua API, cache, test |
 
-Bất biến còn cho thêm: dùng chung giữa các thread không cần khoá.
+Immutable còn cho thêm: dùng chung giữa các thread không cần khoá.
 
 ## 3. Trong Java
 
@@ -179,7 +179,7 @@ Ngôn ngữ khác: Kotlin `data class`, C# `record`, Python `@dataclass(frozen=T
 
 - Kiểm: `javap -c -constants` trên class gọi; thấy hằng `3`, không có `getstatic`.
 - Giá trị có thể đổi giữa hai bản thư viện thì đừng để là hằng public: dùng `static int maxRetry()` hoặc config.
-- Chỉ áp cho kiểu nguyên thuỷ và `String` khởi tạo bằng hằng. `static final List` không bị chép.
+- Chỉ áp cho kiểu primitive và `String` khởi tạo bằng hằng. `static final List` không bị chép.
 ::::
 
 ## 4. Làm việc với AI
@@ -190,7 +190,7 @@ Ngôn ngữ khác: Kotlin `data class`, C# `record`, Python `@dataclass(frozen=T
 
 - [ ] Mọi field trong `equals` cũng có trong `hashCode`, và ngược lại.
 - [ ] Field tham gia `equals` là `final`, không có setter.
-- [ ] `BigDecimal` được chuẩn hoá scale; không trộn `compareTo` trong `equals` với `hashCode` theo `BigDecimal`.
+- [ ] `BigDecimal` được normalize scale; không trộn `compareTo` trong `equals` với `hashCode` theo `BigDecimal`.
 - [ ] Entity JPA không mang Lombok `@Data` hay `@EqualsAndHashCode` trên mọi field.
 - [ ] Collection trong record được `List.copyOf`; `toString` không in mật khẩu, token.
 
@@ -222,7 +222,7 @@ set.add(new Money(new BigDecimal("100.0"), "VND"));
 assertTrue(set.contains(new Money(new BigDecimal("100.00"), "VND")));   // thường false
 ```
 
-Sửa: chuẩn hoá scale trong constructor (như mục 3) rồi dùng `equals`/`hashCode` thường, hoặc chuyển sang `record`. Cách khác: `hashCode` dùng `amount.stripTrailingZeros()`, nhưng chuẩn hoá một lần ở constructor dễ đọc hơn.
+Sửa: normalize scale trong constructor (như mục 3) rồi dùng `equals`/`hashCode` thường, hoặc chuyển sang `record`. Cách khác: `hashCode` dùng `amount.stripTrailingZeros()`, nhưng normalize một lần ở constructor dễ đọc hơn.
 ::::
 
 ### Bài 2: Chọn cách viết `equals` cho entity
@@ -232,15 +232,15 @@ Sửa: chuẩn hoá scale trong constructor (như mục 3) rồi dùng `equals`/
 ::::deep[Lời giải Bài 2]
 Chọn **B**. Với A, đổi `status` là đổi hash: order trong `Set` bị "mất" như mục 1, và `@Data` còn đụng vào quan hệ lazy. B giữ hash cố định suốt vòng đời, kể cả trước khi lưu. Cái giá: mọi order cùng một bucket, `contains` là O(n); chấp nhận được vì set của một khách nhỏ.
 
-Cách thứ ba, tốt hơn khi có: **business key bất biến** sinh trước khi lưu (mã đơn, UUID tạo ở constructor). Khi đó `equals`/`hashCode` theo key đó.
+Cách thứ ba, tốt hơn khi có: **business key immutable** sinh trước khi lưu (mã đơn, UUID tạo ở constructor). Khi đó `equals`/`hashCode` theo key đó.
 ::::
 
 ## Tóm tắt
 
 - `HashMap` trả `null` cho key vừa `put` khi hash đổi hoặc lệch với `equals`.
 - Bằng nhau theo `equals` thì phải cùng `hashCode`.
-- Value object bất biến; entity so theo id hoặc business key.
-- `record` chỉ bất biến nông: `List.copyOf` trong compact constructor.
+- Value object immutable; entity so theo id hoặc business key.
+- `record` chỉ immutable nông: `List.copyOf` trong compact constructor.
 - `final` chỉ cấm gán lại; hằng `static final` bị chép sang class dùng nó.
 
 Đọc thêm: [Wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).

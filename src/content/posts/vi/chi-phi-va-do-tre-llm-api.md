@@ -34,7 +34,7 @@ flowchart LR
 ::::sheet
 ### Công thức
 - Chi phí = token vào × giá vào + token ra × giá ra
-- Độ trễ ≈ thời gian tới token đầu + số token ra × thời gian mỗi token
+- Latency ≈ thời gian tới token đầu + số token ra × thời gian mỗi token
 - Tính theo tác vụ hoàn thành, cộng cả retry và vòng gọi tool
 
 ### Năm đòn bẩy
@@ -55,7 +55,7 @@ Chatbot hỗ trợ gửi kèm 30 trang chính sách (khoảng 20.000 token) tron
 
 ## 2. Ý chính
 
-Provider tính tiền và tốn thời gian theo **token**, nên chi phí đi theo độ dài prompt và câu trả lời, không theo số request. Token ra thường đắt gấp 4–8 lần token vào và sinh tuần tự, nên quyết định phần lớn độ trễ.
+Provider tính tiền và tốn thời gian theo **token**, nên chi phí đi theo độ dài prompt và câu trả lời, không theo số request. Token ra thường đắt gấp 4–8 lần token vào và sinh tuần tự, nên quyết định phần lớn latency.
 
 ### 2.1 Dùng đòn bẩy nào trước?
 
@@ -65,7 +65,7 @@ Rẻ nhất trước: cache, batch, bớt token, sau cùng mới đổi model. R
 | --- | --- | --- |
 | **Cache prompt** | phần đầu prompt dài và lặp lại | prompt ngắn hơn ngưỡng tối thiểu (thường ~1.024 token) |
 | **Batch API** | job đêm, phân loại hàng loạt | người dùng đang chờ |
-| Model nhỏ hơn, định tuyến theo độ khó | phân loại, trích xuất | chưa có bộ kiểm chất lượng để so |
+| Model nhỏ hơn, routing theo độ khó | phân loại, trích xuất | chưa có bộ kiểm chất lượng để so |
 | Giới hạn token ra | câu trả lời cho người đọc, JSON có schema | cần văn bản dài trọn vẹn |
 | Bớt token vào (ít đoạn RAG, tóm tắt lịch sử) | context phình theo thời gian | đoạn bị bỏ chứa thông tin cần |
 
@@ -143,7 +143,7 @@ Số request không đổi, hoá đơn tuần này gấp 3 tuần trước. Dash
 ## Tóm tắt
 
 - Chi phí một tác vụ = token vào × giá vào + token ra × giá ra, cộng cả retry và vòng tool.
-- Token ra quyết định phần lớn độ trễ.
+- Token ra quyết định phần lớn latency.
 - Cache prompt cần prefix giống từng byte: cố định trước, đổi sau.
 - Việc không gấp đi Batch API; đổi model nhỏ chỉ khi có bộ kiểm chất lượng.
 - Hạn mức token theo người dùng, metric token theo model.

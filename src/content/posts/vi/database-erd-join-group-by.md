@@ -1,6 +1,6 @@
 ---
-title: "Database: ERD, khoá ngoại, JOIN và GROUP BY"
-description: "Vì sao báo cáo SQL ra tổng gấp ba hoặc mất dòng: ERD và khoá ngoại cho quan hệ 1-1, 1-n, n-n, ON DELETE, JOIN, GROUP BY, HAVING, thứ tự logic của SELECT, và cách duyệt câu SQL do AI viết."
+title: "Database: ERD, foreign key, JOIN và GROUP BY"
+description: "Vì sao báo cáo SQL ra tổng gấp ba hoặc mất dòng: ERD và foreign key cho quan hệ 1-1, 1-n, n-n, ON DELETE, JOIN, GROUP BY, HAVING, thứ tự logic của SELECT, và cách duyệt câu SQL do AI viết."
 date: 2026-11-17
 area: database
 level: junior
@@ -22,7 +22,7 @@ flowchart LR
   J --> S["SUM(total) gấp 3"]
 ```
 
-- Mỗi quan hệ thành một khoá ngoại: 1-1 thêm `UNIQUE`, 1-n đặt FK ở phía nhiều, n-n dùng bảng trung gian.
+- Mỗi quan hệ thành một foreign key: 1-1 thêm `UNIQUE`, 1-n đặt FK ở phía nhiều, n-n dùng bảng trung gian.
 - JOIN nhân dòng theo quan hệ; trước khi `SUM`, `COUNT`, hỏi mỗi dòng giờ là cái gì.
 - Join hai bảng con 1-n cùng lúc làm tổng bị nhân (**fan-out**): gom từng bảng trước rồi join.
 - Sau LEFT JOIN, điều kiện trên bảng phải đặt ở `ON`, đếm bằng `COUNT(cột bảng phải)`.
@@ -33,7 +33,7 @@ flowchart LR
 
 ::::sheet
 ### Ba loại quan hệ
-**ERD** là bản vẽ thực thể, thuộc tính và quan hệ, làm trước `CREATE TABLE`. Mỗi quan hệ thành một **khoá ngoại** (FK) hoặc một bảng trung gian.
+**ERD** là bản vẽ thực thể, thuộc tính và quan hệ, làm trước `CREATE TABLE`. Mỗi quan hệ thành một **foreign key** (FK) hoặc một bảng trung gian.
 
 | Quan hệ | Ví dụ | Cài đặt |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ flowchart TD
 ### Điểm phỏng vấn
 - WHERE khác HAVING? → WHERE lọc dòng trước, HAVING lọc nhóm sau.
 - Vì sao WHERE không dùng alias? → WHERE chạy trước SELECT nên alias chưa có.
-- Cài đặt quan hệ n-n? → Bảng trung gian, PK ghép hai khoá ngoại.
+- Cài đặt quan hệ n-n? → Bảng trung gian, PK ghép hai foreign key.
 ### Lỗi thường gặp
 - Điều kiện bảng phải đặt ở `WHERE`: LEFT JOIN thành INNER JOIN.
 - Join hai bảng con 1-n cùng lúc: fan-out, `SUM` bị nhân.
@@ -142,12 +142,12 @@ LEFT JOIN (SELECT customer_id, COUNT(*) AS addresses
 
 Điều kiện `status = 'PAID'` nằm trong subquery nên khách chưa mua vẫn còn, với `spent = 0`. JDBC, jOOQ hay JPA đều gửi nguyên câu xuống database, nên lỗi giữ nguyên; fetch join hai collection trong Hibernate cũng nhân dòng y hệt.
 
-::::deep[ERD, khoá ngoại và GROUP BY]
-- **1-1**: FK có `UNIQUE` (hồ sơ của một user). **1-n**: FK ở phía nhiều (`orders.customer_id`). **n-n**: bảng trung gian có hai FK và khoá chính ghép (`enrollment(student_id, course_id)`).
+::::deep[ERD, foreign key và GROUP BY]
+- **1-1**: FK có `UNIQUE` (hồ sơ của một user). **1-n**: FK ở phía nhiều (`orders.customer_id`). **n-n**: bảng trung gian có hai FK và composite primary key (`enrollment(student_id, course_id)`).
 - Ký hiệu crow's foot: vạch là "một", chân chim là "nhiều", vòng tròn là "có thể không có".
 - Mặc định `RESTRICT`: không xoá được cha khi còn con. `SET NULL` khi con vẫn có nghĩa không có cha (khoá học chưa có giáo viên).
 - PostgreSQL không tự tạo index cho cột FK; MySQL InnoDB có.
-- Mỗi cột trong `SELECT` phải nằm trong `GROUP BY`, trong hàm tổng hợp, hoặc phụ thuộc khoá chính đã group (`ONLY_FULL_GROUP_BY` bật mặc định từ MySQL 5.7).
+- Mỗi cột trong `SELECT` phải nằm trong `GROUP BY`, trong hàm tổng hợp, hoặc phụ thuộc primary key đã group (`ONLY_FULL_GROUP_BY` bật mặc định từ MySQL 5.7).
 - Alias của `SELECT` không dùng được trong `WHERE` vì `WHERE` chạy trước; MySQL cho dùng trong `HAVING`, PostgreSQL thì không.
 ::::
 
@@ -196,7 +196,7 @@ Quản trị viên chạy `DELETE FROM teacher WHERE id = 17` cho giáo viên ng
 
 ## Tóm tắt
 
-- Mỗi quan hệ thành một khoá ngoại; n-n dùng bảng trung gian.
+- Mỗi quan hệ thành một foreign key; n-n dùng bảng trung gian.
 - JOIN đổi độ hạt; nói được mỗi dòng là gì trước khi tổng hợp.
 - Hai bảng con 1-n: gom từng bảng trước rồi join.
 - LEFT JOIN: điều kiện bảng phải ở `ON`, đếm `COUNT(cột bảng phải)`.

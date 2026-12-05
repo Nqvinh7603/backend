@@ -33,7 +33,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Phần dùng chung phải bất biến.
+1. Phần dùng chung phải immutable.
 2. `==` chỉ tình cờ đúng, so giá trị dùng `equals`.
 3. Chỉ đáng khi có hàng triệu object trùng.
 

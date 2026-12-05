@@ -8,7 +8,7 @@ tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-distributed-lock-basics]
 quiz:
-  question: "Cần trừ tồn kho mà không để âm: đọc số lượng, đủ thì mới trừ. Cách nào atomic và không phải retry khi tranh chấp?"
+  question: "Cần trừ tồn kho mà không để âm: đọc số lượng, đủ thì mới trừ. Cách nào atomic và không phải retry khi contention?"
   options:
     - "Pipeline `GET` rồi `DECRBY` trong một lượt"
     - "Lua script đọc, so sánh rồi trừ ngay trên server"
@@ -61,6 +61,6 @@ return redis.call('DECRBY', KEYS[1], ARGV[1])   -- trừ atomic
 
 ## Câu hỏi nối tiếp
 
-- **`WATCH` dùng làm gì?** Khoá lạc quan: key đổi trước `EXEC` thì huỷ, phải thử lại; tranh chấp cao thì Lua tốt hơn.
+- **`WATCH` dùng làm gì?** Optimistic lock: key đổi trước `EXEC` thì huỷ, phải thử lại; contention cao thì Lua tốt hơn.
 - **Pipeline giúp bao nhiêu?** 1.000 lệnh từ 1.000 lượt mạng xuống vài lượt.
 - **Bẫy:** "Pipeline là transaction." Lệnh của client khác vẫn chen vào giữa được.

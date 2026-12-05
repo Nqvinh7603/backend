@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**. Bẫy nằm ở **lỗi, độ chậm và vòng đời listener**.
+**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**. Bẫy nằm ở **lỗi, độ chậm và lifecycle listener**.
 
 ```mermaid
 flowchart TD
@@ -54,12 +54,12 @@ void publish(Price p) {
 
 - **Duyệt trên bản copy** (`CopyOnWriteArrayList`): listener tự huỷ đăng ký giữa chừng không gây lỗi.
 - **Không giữ lock khi gọi listener**: listener gọi ngược vào publisher dễ deadlock.
-- **Event bất biến**, để listener không sửa lẫn nhau.
+- **Event immutable**, để listener không sửa lẫn nhau.
 - **Không đăng ký `this` trong constructor**: lộ object chưa tạo xong.
 
 ## 3. Memory leak và thứ tự?
 
-- **Leak**: publisher sống lâu giữ listener sống ngắn (theo màn hình, phiên) nên không được dọn. Cho `subscribe` trả về đối tượng `close()` được.
+- **Leak**: publisher sống lâu giữ listener sống ngắn (theo màn hình, session) nên không được dọn. Cho `subscribe` trả về đối tượng `close()` được.
 - **Chạy async mà giữ thứ tự**: dùng executor một thread, hoặc một hàng đợi riêng cho mỗi key; pool nhiều thread sẽ đảo thứ tự.
 
 ## Câu hỏi nối tiếp

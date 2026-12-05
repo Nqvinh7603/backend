@@ -83,7 +83,7 @@ flowchart TD
 ```
 
 ### Tìm kiếm bằng blind index
-Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột **HMAC** của giá trị đã chuẩn hoá, khoá riêng; chỉ so bằng, rò rỉ giá trị trùng.
+Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột **HMAC** của giá trị đã normalize, khoá riêng; chỉ so bằng, rò rỉ giá trị trùng.
 
 ```sql
 CREATE TABLE customer (
@@ -148,7 +148,7 @@ Hệ thống chỉ cần kiểm mật khẩu **đúng hay sai**, nên băm một
 - **Blind index** (cột HMAC của giá trị) cho tìm bằng đẳng thức trên cột đã mã hoá.
 
 ::::deep[Blind index: tìm trên dữ liệu đã mã hoá]
-Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột `email_bidx` = HMAC-SHA256 (khoá riêng, khác khoá mã hoá) của giá trị đã chuẩn hoá (`trim`, chữ thường), cắt 16 byte, đánh index. Tìm bằng `WHERE email_bidx = :bidx` rồi giải mã để hiển thị.
+Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột `email_bidx` = HMAC-SHA256 (khoá riêng, khác khoá mã hoá) của giá trị đã normalize (`trim`, chữ thường), cắt 16 byte, đánh index. Tìm bằng `WHERE email_bidx = :bidx` rồi giải mã để hiển thị.
 
 | Mặt | Thực tế |
 | --- | --- |

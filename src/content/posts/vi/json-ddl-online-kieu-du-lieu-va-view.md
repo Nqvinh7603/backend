@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - Cột dự phòng `c1..c6` là anti-pattern: thêm cột thật giờ chỉ tốn vài ms trên MySQL 8+ và PostgreSQL 11+.
-- Lọc, JOIN, sắp xếp, ràng buộc → cột thật; thuộc tính thưa, chỉ hiển thị → JSON, index được khi cần.
+- Lọc, JOIN, sắp xếp, constraint → cột thật; thuộc tính thưa, chỉ hiển thị → JSON, index được khi cần.
 - ALTER "online" vẫn cần **metadata lock**; một transaction dài làm cả bảng đứng. Đặt `lock_timeout` ngắn rồi thử lại.
 - Tiền: `DECIMAL` hoặc số nguyên, không `FLOAT`; MySQL `TIMESTAMP` đổi theo `time_zone` và dừng ở 2038.
 - JOIN vào view có `GROUP BY` thì view bị tính toàn bộ trước.
@@ -42,7 +42,7 @@ Cột JSON và cột dự phòng là lời giải cho giới hạn của **MySQL
 | PostgreSQL 11+ thêm cột default hằng | 1–3 ms |
 
 ### Cột thật hay JSON
-Thuộc tính để **lọc, JOIN, sắp xếp, ràng buộc** thành cột thật; thuộc tính **thưa, chỉ hiển thị** để trong JSON. Trường JSON vẫn index được khi cần.
+Thuộc tính để **lọc, JOIN, sắp xếp, constraint** thành cột thật; thuộc tính **thưa, chỉ hiển thị** để trong JSON. Trường JSON vẫn index được khi cần.
 
 ```sql
 -- MySQL 8: generated column + index thường
@@ -84,7 +84,7 @@ flowchart TD
 
 ### Ghi nhớ
 - Cột dự phòng `c1..c6` là anti-pattern.
-- Lọc, JOIN, ràng buộc: cột thật; thưa: JSON.
+- Lọc, JOIN, constraint: cột thật; thưa: JSON.
 - Migration đặt `lock_timeout` ngắn và thử lại.
 - Tiền không bao giờ dùng `FLOAT`/`DOUBLE`.
 ### Điểm phỏng vấn
@@ -179,7 +179,7 @@ CREATE INDEX app_user_referral_idx ON app_user (referral_code);
 2. Cột sinh không ghi `STORED` nên là virtual; `CREATE INDEX` sau đó báo `indexes on virtual generated columns are not supported`. Sửa: bỏ cột sinh, dùng expression index `((data->>'referral_code'))`.
 3. `CREATE INDEX` thiếu `CONCURRENTLY` nên chặn ghi suốt lúc tạo; cả file thiếu `SET lock_timeout`.
 
-Chứng minh: chạy từng câu trên bản sao 1 triệu dòng với `\timing`, và ở phiên khác xem `pg_locks` để thấy khoá đang giữ.
+Chứng minh: chạy từng câu trên bản sao 1 triệu dòng với `\timing`, và ở session khác xem `pg_locks` để thấy khoá đang giữ.
 ::::
 
 ### Bài 2: Đọc sự cố API 503 sau migration
@@ -188,13 +188,13 @@ Lúc 14:00 Flyway chạy `ALTER TABLE orders ADD COLUMN note text`. Từ 14:00 t
 
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** `ALTER` cần khoá độc quyền ngắn nhưng phải chờ job báo cáo (giữ khoá chia sẻ). Mọi truy vấn mới xếp hàng sau `ALTER`: cả bảng đứng dù câu lệnh chỉ cần vài ms.
-- **15 phút:** huỷ phiên `ALTER` (`pg_cancel_backend`); truy vấn chạy lại ngay. Chạy lại migration khi job xong.
-- **Sửa gốc:** `SET lock_timeout = '3s'` ở đầu mọi migration để `ALTER` bỏ cuộc thay vì treo cả bảng, kèm retry; chạy báo cáo dài trên replica; đặt `statement_timeout` cho phiên báo cáo.
+- **15 phút:** huỷ session `ALTER` (`pg_cancel_backend`); truy vấn chạy lại ngay. Chạy lại migration khi job xong.
+- **Sửa gốc:** `SET lock_timeout = '3s'` ở đầu mọi migration để `ALTER` bỏ cuộc thay vì treo cả bảng, kèm retry; chạy báo cáo dài trên replica; đặt `statement_timeout` cho session báo cáo.
 ::::
 
 ## Tóm tắt
 
-- Cột thật cho thứ lọc, JOIN, ràng buộc; JSON cho thuộc tính thưa, chỉ hiển thị.
+- Cột thật cho thứ lọc, JOIN, constraint; JSON cho thuộc tính thưa, chỉ hiển thị.
 - Thêm cột giờ gần như tức thì; khoá ngắn ở đầu và cuối vẫn có thể treo cả bảng.
 - Mọi migration đặt `lock_timeout`; index dùng `CONCURRENTLY`.
 - Tiền dùng `DECIMAL` hoặc số nguyên.

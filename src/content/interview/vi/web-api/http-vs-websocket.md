@@ -70,6 +70,6 @@ Sau đó chỉ còn các **frame** (text, binary, ping, close).
 
 ## Câu hỏi nối tiếp
 
-- **Xác thực WebSocket thế nào?** Ở bước handshake, bằng cookie phiên hoặc token ngắn hạn.
+- **Xác thực WebSocket thế nào?** Ở bước handshake, bằng cookie session hoặc token ngắn hạn.
 - **Kiểm `Origin` để làm gì?** Chặn trang lạ mở WebSocket bằng cookie của người dùng.
 - **Bẫy:** "WebSocket nhanh hơn nên thay hết REST." Mất cache, status code và công cụ quen thuộc.

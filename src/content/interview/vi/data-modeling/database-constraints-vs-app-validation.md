@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Có.** Validation Java bảo vệ **một đường vào**; ràng buộc (constraint) trong DB bảo vệ **mọi đường vào**, kể cả hai request ghi **đồng thời**.
+**Có.** Validation Java bảo vệ **một đường vào**; constraint trong DB bảo vệ **mọi đường vào**, kể cả hai request ghi **đồng thời**.
 
 ```mermaid
 sequenceDiagram

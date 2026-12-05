@@ -69,5 +69,5 @@ Một bean cho mỗi định nghĩa trong mỗi `ApplicationContext`: khai báo 
 ## Câu hỏi nối tiếp
 
 - **Có nên tự viết singleton trong app Spring?** Hiếm khi; để container quản lý.
-- **Vì sao singleton bị chê?** Là biến toàn cục: ràng buộc ẩn, khó test.
+- **Vì sao singleton bị chê?** Là biến toàn cục: dependency ẩn, khó test.
 - **Bẫy:** "Spring singleton là thread-safe." Spring chỉ bảo đảm một bản; thread-safety là việc của bạn.

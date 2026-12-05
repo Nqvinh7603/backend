@@ -65,7 +65,7 @@ spec:
 |---|---|
 | `ClusterIP` (mặc định) | gọi nội bộ trong cluster |
 | `NodePort` | mở cổng trên mọi node, chủ yếu để thử |
-| `LoadBalancer` | cloud cấp một bộ cân bằng tải riêng, tốn tiền |
+| `LoadBalancer` | cloud cấp một load balancer riêng, tốn tiền |
 | Ingress / Gateway API | một cửa vào chung, chia theo tên miền và đường dẫn |
 
 ## Câu hỏi nối tiếp

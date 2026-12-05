@@ -15,7 +15,7 @@ quiz:
     - "Có, auto-config luôn thắng vì chạy trước bean của bạn"
     - "Không, nhưng chỉ khi bạn tắt `@EnableAutoConfiguration`"
   answer: 1
-  why: "Auto-config được đánh giá sau bean của ứng dụng và có điều kiện `@ConditionalOnMissingBean`. Nó không chạy trước bean của bạn; vì vậy mặc định luôn ghi đè được."
+  why: "Auto-config được đánh giá sau bean của ứng dụng và có điều kiện `@ConditionalOnMissingBean`. Nó không chạy trước bean của bạn; vì vậy mặc định luôn override được."
 ---
 
 ## Trả lời ngắn

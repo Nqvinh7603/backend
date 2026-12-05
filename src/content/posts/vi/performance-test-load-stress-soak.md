@@ -34,7 +34,7 @@ Loại test chọn theo **câu hỏi** cần trả lời, không theo công cụ
 
 | Loại | Câu hỏi | Bắt được |
 | --- | --- | --- |
-| Load | Tải dự kiến đạt SLO? | Hồi quy hiệu năng |
+| Load | Tải dự kiến đạt SLO? | Performance regression |
 | Stress, spike | Quá tải hay tăng vọt thì sao? | Gãy không êm, autoscale chậm |
 | Soak | Chạy 4–24 giờ có xuống cấp? | Rò bộ nhớ, connection |
 | Capacity | Tối đa bao nhiêu còn đạt SLO? | Điểm gãy |

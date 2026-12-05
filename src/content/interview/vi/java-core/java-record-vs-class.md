@@ -13,7 +13,7 @@ quiz:
     - "Record không tự sinh `equals`/`hashCode`, nên Hibernate so sai entity"
     - "Record không chứa được field kiểu `String` hay `List`"
     - "Record chỉ có từ Java 21, nên Hibernate 6 chưa hỗ trợ"
-    - "Record `final`, bất biến, thiếu no-arg constructor mà Hibernate cần"
+    - "Record `final`, immutable, thiếu no-arg constructor mà Hibernate cần"
   answer: 3
   why: "Record là class `final`, field `final`, không có no-arg constructor, trái với cách Hibernate tạo proxy và cập nhật trạng thái. Record vẫn rất hợp cho DTO và projection."
 ---
@@ -35,7 +35,7 @@ flowchart TD
 
 1. Tự sinh constructor, getter, `equals`, `hashCode`, `toString`.
 2. Rất hợp làm DTO, không nên làm JPA entity.
-3. Chỉ bất biến nông: list bên trong vẫn sửa được.
+3. Chỉ shallow immutable: list bên trong vẫn sửa được.
 
 ## 1. Record sinh sẵn những gì?
 

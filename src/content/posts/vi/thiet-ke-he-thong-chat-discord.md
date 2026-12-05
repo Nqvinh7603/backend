@@ -74,7 +74,7 @@ CREATE TABLE messages (
 
 - Fan-out theo node, mỗi node tự giao cho kết nối của mình
 - Typing, presence chỉ gửi người đang mở kênh
-- Presence lười: chỉ người đang hiện trong danh sách
+- Presence lazy: chỉ người đang hiện trong danh sách
 - Gộp các lần đọc giống nhau trước database
 
 ### Mất kết nối và gửi lại
@@ -93,7 +93,7 @@ Giao **ít nhất một lần**, client khử trùng theo `message_id`. Gửi l�
 ### Điểm phỏng vấn
 - Vì sao WebSocket thay vì polling? → Đẩy tin ngay, không tốn request hỏi suông.
 - Thứ tự tin trong kênh? → Sắp theo Snowflake `message_id`, không theo thứ tự nhận.
-- Kênh 100K người online? → Fan-out theo gateway node, presence lười.
+- Kênh 100K người online? → Fan-out theo gateway node, presence lazy.
 ### Lỗi thường gặp
 - Partition chỉ theo `channel_id`: vài năm thành partition hàng GB.
 - Không có `nonce`: mạng chập chờn làm hiện hai tin.
@@ -112,7 +112,7 @@ Tách **đường gửi** (REST, stateless) khỏi **đường nhận** (WebSock
 | --- | --- |
 | Gateway | giữ WebSocket, heartbeat, đẩy sự kiện; không logic nghiệp vụ |
 | Message service | kiểm quyền, cấp `message_id`, ghi DB ở `QUORUM`, phát Kafka theo `guild_id` |
-| Guild service | chia theo `guild_id`; biết phiên online của guild nằm ở node nào |
+| Guild service | chia theo `guild_id`; biết session online của guild nằm ở node nào |
 | Session registry | Redis `session:{user_id} → gateway_node`, TTL làm mới theo heartbeat |
 
 ### 2.1 Lưu tin nhắn ở đâu?
@@ -128,7 +128,7 @@ Thêm `bucket` (cửa sổ 10 ngày tính từ `message_id`) vào partition key 
 ### 2.2 Server một triệu người, mất kết nối
 
 - **Fan-out theo node**: 100K người trên ~200 node là 200 thông điệp kèm danh sách session.
-- **Presence lười**: chỉ gửi presence của người đang hiện trong danh sách bên phải; typing chỉ cho người đang mở kênh.
+- **Presence lazy**: chỉ gửi presence của người đang hiện trong danh sách bên phải; typing chỉ cho người đang mở kênh.
 - **Gộp đọc**: nhiều client cùng tải lịch sử một kênh thì một data service trước DB gộp thành một truy vấn (request coalescing).
 - **Mất kết nối**: mất vài phút thì resume bằng `session_id` + số thứ tự cuối; lâu hơn thì `GET ?after=<id cuối>`. Gateway chết: 50K client kết nối lại có jitter.
 
@@ -182,7 +182,7 @@ Ngôn ngữ khác: gateway thường viết bằng Go, Elixir hoặc Rust vì c�
 AI đề xuất: bảng PostgreSQL `messages(id serial, channel_id, created_at, body)`, index `(channel_id, created_at)`; khi có tin, message service gửi riêng cho từng thành viên online qua Redis pub/sub kênh `user:{id}`. Chỉ ra ba vấn đề ở quy mô 35K tin/giây, 1M thành viên.
 
 ::::deep[Lời giải Bài 1]
-- **`serial` + `created_at`**: id một chỗ cấp là nút cổ chai khi shard; hai tin cùng mili giây không có thứ tự ổn định. Dùng Snowflake.
+- **`serial` + `created_at`**: id một chỗ cấp là bottleneck khi shard; hai tin cùng mili giây không có thứ tự ổn định. Dùng Snowflake.
 - **PostgreSQL cho 330 TB/năm**: phải tự shard, bảng chỉ thêm khổng lồ khó VACUUM. Dùng ScyllaDB partition `(channel_id, bucket)`.
 - **Fan-out theo user**: tin @everyone thành 100K publish. Gom theo gateway node, chỉ người online và có quyền xem.
 ::::
@@ -192,7 +192,7 @@ AI đề xuất: bảng PostgreSQL `messages(id serial, channel_id, created_at, 
 Điện thoại mất mạng 3 giờ rồi kết nối lại, người dùng ở 40 kênh. Client làm gì để không sót, không trùng tin, và không dội server?
 
 ::::deep[Lời giải Bài 2]
-Quá cửa sổ resume, nên mở phiên mới. Chỉ tải bù kênh đang mở bằng `GET /channels/{id}/messages?after=<last_message_id>`; các kênh khác chỉ cần số chưa đọc (so `read_states` với `last_message_id` của kênh), tải khi người dùng mở. Snowflake làm cursor nên không sót; khử trùng theo `message_id` nên không trùng. Kết nối lại với backoff có jitter.
+Quá cửa sổ resume, nên mở session mới. Chỉ tải bù kênh đang mở bằng `GET /channels/{id}/messages?after=<last_message_id>`; các kênh khác chỉ cần số chưa đọc (so `read_states` với `last_message_id` của kênh), tải khi người dùng mở. Snowflake làm cursor nên không sót; khử trùng theo `message_id` nên không trùng. Kết nối lại với backoff có jitter.
 ::::
 
 ## Tóm tắt
@@ -200,7 +200,7 @@ Quá cửa sổ resume, nên mở phiên mới. Chỉ tải bù kênh đang mở
 - Gửi qua REST có `nonce`, nhận qua WebSocket gateway.
 - Tin nhắn ở ScyllaDB, partition `(channel_id, bucket)`.
 - Snowflake là thứ tự và cursor.
-- Fan-out theo gateway node; presence lười; gộp đọc.
+- Fan-out theo gateway node; presence lazy; gộp đọc.
 - Ghi `QUORUM` xong mới báo thành công; client khử trùng theo `message_id`.
 
 Đọc thêm: [Thiết kế URL shortener](/posts/thiet-ke-url-shortener).

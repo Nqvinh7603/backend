@@ -46,7 +46,7 @@ void resize(Rectangle r) {
 }
 ```
 
-Nếu cả hai **bất biến** (không setter) thì `new Square(4)` vẫn đúng mọi nơi. Lỗi nằm ở hành vi thay đổi.
+Nếu cả hai **immutable** (không setter) thì `new Square(4)` vẫn đúng mọi nơi. Lỗi nằm ở hành vi thay đổi.
 
 ## 2. Ba điều kiện của LSP là gì?
 

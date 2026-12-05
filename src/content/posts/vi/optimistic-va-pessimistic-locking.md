@@ -22,12 +22,12 @@ flowchart TD
 ```
 
 - Pessimistic: khoá trước, người sau **chờ**. Optimistic: kiểm `version` lúc ghi, người sau **thất bại**, thử lại.
-- Bộ đếm ghế: `UPDATE ... WHERE available_seats > 0` là mặc định, đúng và nhanh nhất (203 ms, 0 retry).
+- Counter ghế: `UPDATE ... WHERE available_seats > 0` là mặc định, đúng và nhanh nhất (203 ms, 0 retry).
 - Bẫy số 1: optimistic trên dòng nóng sinh retry storm, 176/400 khách bị từ chối **khi vẫn còn ghế**.
 - Distributed lock có TTL, có lúc hết hạn giữa chừng: luôn kèm `version` làm fencing token (không có: 311 vé cho 100 ghế).
 - Chống deadlock bằng khoá theo thứ tự cố định (id nhỏ trước), không phải "trừ trước, cộng sau".
 
-**Đọc tiếp nếu:** bạn phải chọn cách khoá cho một bộ đếm tồn kho hay số ghế.
+**Đọc tiếp nếu:** bạn phải chọn cách khoá cho một counter tồn kho hay số ghế.
 :::
 
 ::::sheet
@@ -37,7 +37,7 @@ Khác nhau ở chỗ ai trả giá khi xung đột: **pessimistic** khoá trư�
 | | Pessimistic | Optimistic |
 | --- | --- | --- |
 | Cách làm | `SELECT ... FOR UPDATE` | Kiểm cột `version` lúc ghi |
-| Hợp với | Dòng nóng, thử lại tốn kém | Ít tranh chấp, đọc nhiều |
+| Hợp với | Dòng nóng, thử lại tốn kém | Ít contention, đọc nhiều |
 | Rủi ro | Deadlock, cạn pool | Retry storm, từ chối oan |
 
 ### Optimistic chạy bằng version
@@ -51,7 +51,7 @@ WHERE id = 1 AND version = 7;
 -- 0 dòng: có người sửa trước, thử lại
 ```
 
-### Bộ đếm ghế dùng gì
+### Counter ghế dùng gì
 Đo 100 ghế, 400 request đồng thời: **conditional update** (`WHERE available_seats > 0`) đúng và nhanh nhất, vì kiểm tra và ghi nằm trong một câu.
 
 | Chiến lược | Kết quả | Thời gian |
@@ -84,7 +84,7 @@ Deadlock cần đủ bốn điều kiện Coffman; phá **chờ vòng tròn** l�
 
 ### Ghi nhớ
 - Pessimistic: người sau chờ. Optimistic: người sau thất bại, thử lại.
-- Bộ đếm một dòng: conditional `UPDATE` là mặc định.
+- Counter một dòng: conditional `UPDATE` là mặc định.
 - Distributed lock luôn kèm `version` ở nơi ghi cuối.
 - `synchronized` chỉ khoá trong một JVM, không khoá database.
 ### Điểm phỏng vấn
@@ -151,9 +151,9 @@ Chuyến bay 100 ghế, 400 request đặt cùng lúc. Bản "đọc số ghế 
 
 | Cơ chế | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Conditional `UPDATE` | bộ đếm một dòng: tồn kho, số ghế | quyết định cần đọc nhiều thứ trước |
-| Pessimistic | đọc nhiều thứ rồi mới quyết, tranh chấp cao | giữ lock trong lúc gọi API ngoài |
-| Optimistic `version` | ít tranh chấp; giữ phiên bản qua nhiều request HTTP (như ETag) | dòng nóng: retry storm |
+| Conditional `UPDATE` | counter một dòng: tồn kho, số ghế | quyết định cần đọc nhiều thứ trước |
+| Pessimistic | đọc nhiều thứ rồi mới quyết, contention cao | giữ lock trong lúc gọi API ngoài |
+| Optimistic `version` | ít contention; giữ phiên bản qua nhiều request HTTP (như ETag) | dòng nóng: retry storm |
 | Distributed lock + version | việc độc quyền vượt ra ngoài DB | chỉ để bảo vệ một dòng DB |
 
 Optimistic vẫn có lock: `UPDATE ... WHERE version = ?` giữ khoá ghi tới commit, và vẫn deadlock được.
@@ -184,18 +184,18 @@ Retry cho optimistic bọc **ngoài** transaction. Đừng dùng timestamp làm 
 ::::deep[Deadlock và best practice]
 - **Bốn điều kiện Coffman**: loại trừ lẫn nhau, giữ và chờ, không cưỡng đoạt, chờ vòng tròn. Phá một là đủ.
 - **Khoá theo thứ tự cố định** phá chờ vòng tròn: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. "Trừ trước, cộng sau" không chống được: A→B và B→A cùng trừ trước vẫn khoá chéo, InnoDB rollback một bên (lỗi 1213).
-- **Khoá qua khoá chính**: chỉ một record lock. `UPDATE` lọc bằng index phụ không unique khoá cả khoảng trống (gap lock); tách `SELECT` lấy id rồi `UPDATE ... WHERE id IN (...)`, nhớ lặp lại điều kiện nghiệp vụ trong `WHERE`.
+- **Lock qua primary key**: chỉ một record lock. `UPDATE` lọc bằng index phụ không unique khoá cả khoảng trống (gap lock); tách `SELECT` lấy id rồi `UPDATE ... WHERE id IN (...)`, nhớ lặp lại điều kiện nghiệp vụ trong `WHERE`.
 - **Distributed lock** (Redis) có thể hết hạn giữa chừng (GC pause, TTL ngắn): hai request cùng "giữ" lock. `version` ở nơi ghi cuối là **fencing token** chặn người mất lock.
 - Vẫn giữ vòng retry cho lỗi 1213, vì đoạn code khác có thể khoá theo thứ tự khác.
 ::::
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** viết harness 400 request đồng thời, test bất biến `booking + ghế còn = 100`.
+**Giao cho AI:** viết harness 400 request đồng thời, test invariant `booking + ghế còn = 100`.
 
 **Tự kiểm:**
 
-- [ ] Không có "đọc rồi ghi giá trị đã tính" cho bộ đếm; dùng conditional update.
+- [ ] Không có "đọc rồi ghi giá trị đã tính" cho counter; dùng conditional update.
 - [ ] Không có `synchronized` để bảo vệ dữ liệu trong database.
 - [ ] Retry optimistic nằm ngoài `@Transactional`, có giới hạn và jitter.
 - [ ] Distributed lock luôn đi kèm `version` hoặc điều kiện ở câu ghi.
@@ -209,8 +209,8 @@ AI viết: lấy Redis lock `SET lock:flight:1 token NX PX 5000`, đọc ghế, 
 ::::deep[Lời giải Bài 1]
 - Lúc API chậm 8 s, lock TTL 5 s hết hạn giữa chừng; request khác lấy được lock, cả hai cùng đọc và ghi: bán quá (đo được 311 vé cho 100 ghế).
 - Xoá lock bằng `DEL` trơn có thể xoá lock của người khác; phải so token (Lua compare-and-delete).
-- Sửa: câu ghi tự bảo vệ: `UPDATE ... SET available_seats = available_seats - 1 WHERE id = ? AND available_seats > 0` (hoặc `AND version = ?`). Lock chỉ để xếp hàng bớt tranh chấp, không phải lớp bảo vệ cuối.
-- Test: TTL 5 ms, việc bên trong 10 ms, 400 request: bất biến vẫn đúng.
+- Sửa: câu ghi tự bảo vệ: `UPDATE ... SET available_seats = available_seats - 1 WHERE id = ? AND available_seats > 0` (hoặc `AND version = ?`). Lock chỉ để xếp hàng bớt contention, không phải lớp bảo vệ cuối.
+- Test: TTL 5 ms, việc bên trong 10 ms, 400 request: invariant vẫn đúng.
 ::::
 
 ### Bài 2: Chọn giữa optimistic và pessimistic
@@ -218,15 +218,15 @@ AI viết: lấy Redis lock `SET lock:flight:1 token NX PX 5000`, đọc ghế, 
 (a) Sửa hồ sơ khách hàng, người dùng mở form 5 phút rồi bấm lưu. (b) Chuyển tiền giữa hai tài khoản. (c) Flash sale 1.000 suất, 50.000 request trong 10 giây. Chọn cơ chế cho mỗi trường hợp.
 
 ::::deep[Lời giải Bài 2]
-- **(a) Optimistic**: tranh chấp thấp, và lock không sống qua 5 phút giữa hai request HTTP. Gửi `version` như ETag, 409 nếu đã bị người khác sửa.
+- **(a) Optimistic**: contention thấp, và lock không sống qua 5 phút giữa hai request HTTP. Gửi `version` như ETag, 409 nếu đã bị người khác sửa.
 - **(b) Pessimistic** hai dòng theo thứ tự id (`ORDER BY id FOR UPDATE`), hoặc conditional update `WHERE balance >= :amount` cho bên trừ; retry khi lỗi 1213.
-- **(c) Conditional update** cho bộ đếm; ở mức 50.000 request/10 s một dòng nóng là nghẽn, nên đổi mô hình: giữ suất trước trên Redis (`DECR`), hàng đợi, rồi ghi DB.
+- **(c) Conditional update** cho counter; ở mức 50.000 request/10 s một dòng nóng là nghẽn, nên đổi mô hình: giữ suất trước trên Redis (`DECR`), hàng đợi, rồi ghi DB.
 ::::
 
 ## Tóm tắt
 
 - Pessimistic: người sau chờ; optimistic: người sau thất bại rồi thử lại.
-- Bộ đếm một dòng: conditional `UPDATE`, đúng và nhanh nhất.
+- Counter một dòng: conditional `UPDATE`, đúng và nhanh nhất.
 - Optimistic trên dòng nóng từ chối oan khách khi còn hàng.
 - Distributed lock luôn kèm `version` làm fencing token.
 - Khoá nhiều dòng theo thứ tự id; `synchronized` chỉ khoá một JVM.

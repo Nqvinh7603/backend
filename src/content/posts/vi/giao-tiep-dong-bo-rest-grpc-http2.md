@@ -1,6 +1,6 @@
 ---
 title: "Giao tiếp trong system design, phần 1: đường đi của một message, Protobuf, REST hay gRPC"
-description: "Năm điều cần cân nhắc khi các thành phần nói chuyện với nhau, đường đi của một message qua serialization, protocol, mô hình xử lý và network I/O, Reactor pattern (không phải Actor model), HTTP/2, JSON hay Protobuf và luật tương thích, REST hay gRPC giữa backend, và cái bẫy cân bằng tải gRPC trên Kubernetes."
+description: "Năm điều cần cân nhắc khi các thành phần nói chuyện với nhau, đường đi của một message qua serialization, protocol, mô hình xử lý và network I/O, Reactor pattern (không phải Actor model), HTTP/2, JSON hay Protobuf và luật tương thích, REST hay gRPC giữa backend, và cái bẫy load balancing gRPC trên Kubernetes."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -78,7 +78,7 @@ REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp
 | --- | --- | --- |
 | Tương thích | Mọi trình duyệt, công cụ | Trình duyệt cần gRPC-Web |
 | Debug | curl được | Cần `grpcurl`, reflection |
-| Cân bằng tải | L4 hay L7 đều được | Cần L7 hoặc phía client |
+| Load balancing | L4 hay L7 đều được | Cần L7 hoặc phía client |
 
 ### Ghi nhớ
 - HTTP/2: multiplexing, nén header HPACK, binary framing.

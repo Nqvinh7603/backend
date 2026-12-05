@@ -9,13 +9,13 @@ subtopics:
     description: "Từ source tới JVM, stack và heap, chọn bản Java."
   - id: types-operators
     title: "Kiểu dữ liệu và toán tử"
-    description: "Kiểu nguyên thuỷ, ép kiểu, autoboxing, tràn số, tiền tệ và mảng."
+    description: "Primitive type, ép kiểu, autoboxing, tràn số, tiền tệ và mảng."
   - id: strings-equality
     title: "String và so sánh"
     description: "== với equals, String pool, StringBuilder, hợp đồng equals/hashCode."
   - id: classes-enums-records
     title: "Class, enum và record"
-    description: "final, nested class, record, class bất biến và sealed."
+    description: "final, nested class, record, class immutable và sealed."
   - id: exceptions
     title: "Exception"
     description: "Checked/unchecked, try-with-resources và chi phí của exception."

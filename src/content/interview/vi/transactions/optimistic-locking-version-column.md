@@ -15,7 +15,7 @@ quiz:
     - "B ghi thành công và version thành 9"
     - "Database báo deadlock giữa A và B"
   answer: 1
-  why: "A đã tăng version lên 8, nên điều kiện `version = 7` của B không khớp dòng nào; 0 dòng nghĩa là xung đột. Optimistic locking không giữ khoá giữa lúc đọc và lúc ghi, nên không có chuyện ghi đè hay deadlock."
+  why: "A đã tăng version lên 8, nên điều kiện `version = 7` của B không khớp dòng nào; 0 dòng nghĩa là xung đột. Optimistic locking không giữ lock giữa lúc đọc và lúc ghi, nên không có chuyện ghi đè hay deadlock."
 ---
 
 ## Trả lời ngắn
@@ -65,5 +65,5 @@ Trả `version` (hoặc **ETag**) cho client; client gửi lại khi lưu (heade
 ## Câu hỏi nối tiếp
 
 - **Bắt được `OptimisticLockException` thì làm gì?** Retry nếu tính lại được, hoặc trả 409.
-- **Tranh chấp cao thì sao?** Retry dồn dập; chuyển sang UPDATE nguyên tử hoặc pessimistic lock.
+- **Contention cao thì sao?** Retry dồn dập; chuyển sang UPDATE nguyên tử hoặc pessimistic lock.
 - **Bẫy:** "Có `@Version` là an toàn với mọi đường ghi." Chỉ đường ghi đi qua entity mới kiểm version.

@@ -13,14 +13,14 @@ quiz:
     - "Đánh `@ConditionalOnMissingBean` lên bean để bean của service thắng"
     - "Đánh `@Primary` lên bean trong starter để Spring luôn chọn nó"
     - "Đặt starter vào package con của service để component scan nhặt"
-    - "Không cần gì: Spring tự ghi đè bean cùng tên theo thứ tự nạp"
+    - "Không cần gì: Spring tự override bean cùng tên theo thứ tự nạp"
   answer: 0
   why: "Auto-config chạy sau bean của ứng dụng; `@ConditionalOnMissingBean` làm bean mặc định lùi lại khi service đã có. `@Primary` thì ngược lại, ép service dùng bean của starter."
 ---
 
 ## Trả lời ngắn
 
-Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service vẫn ghi đè được.
+Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service vẫn override được.
 
 ```mermaid
 flowchart TD

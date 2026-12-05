@@ -1,5 +1,5 @@
 ---
-title: "Làm sao viết một class bất biến? Record có bất biến hoàn toàn không?"
+title: "Làm sao viết một class immutable? Record có immutable hoàn toàn không?"
 level: mid
 access: pro
 order: 450
@@ -10,17 +10,17 @@ related: [java-final-finally-finalize, equals-hashcode-contract, java-string-imm
 quiz:
   question: "`record Order(List<String> items) {}`. Caller truyền một `ArrayList` vào rồi `add` thêm phần tử vào list đó. `order.items()` có đổi không?"
   options:
-    - "Không: field của record là `final` nên bất biến hoàn toàn"
+    - "Không: field của record là `final` nên immutable hoàn toàn"
     - "Không: compiler tự copy mọi collection khi tạo record"
     - "Lỗi biên dịch: record không nhận `List` mutable"
-    - "Có: record chỉ bất biến nông, cần `List.copyOf` khi tạo"
+    - "Có: record chỉ immutable nông, cần `List.copyOf` khi tạo"
   answer: 3
-  why: "Record chỉ làm field `final`; field vẫn trỏ tới đúng list caller đang giữ. Copy phòng thủ bằng `List.copyOf` trong compact constructor để bất biến thật."
+  why: "Record chỉ làm field `final`; field vẫn trỏ tới đúng list caller đang giữ. Copy phòng thủ bằng `List.copyOf` trong compact constructor để immutable thật."
 ---
 
 ## Trả lời ngắn
 
-Class bất biến là class **tạo xong không đổi được**: field `private final`, không setter, class `final`, và **copy** những field có thể sửa như `List`.
+Class immutable là class **tạo xong không đổi được**: field `private final`, không setter, class `final`, và **copy** những field có thể sửa như `List`.
 
 ```mermaid
 flowchart TD
@@ -68,5 +68,5 @@ Record khác class thường ra sao: xem câu [Record khác class thế nào](/i
 ## Câu hỏi nối tiếp
 
 - **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC dọn rất rẻ; dữ liệu lớn đổi liên tục thì dùng builder.
-- **`LocalDate` có cần copy không?** Không, các class `java.time` vốn đã bất biến.
-- **Bẫy:** "Mọi field `final` là bất biến." Field `final` trỏ tới list sửa được thì vẫn đổi được.
+- **`LocalDate` có cần copy không?** Không, các class `java.time` vốn đã immutable.
+- **Bẫy:** "Mọi field `final` là immutable." Field `final` trỏ tới list sửa được thì vẫn đổi được.

@@ -13,7 +13,7 @@ quiz:
     - "Có, vì code là đủ để gọi `/token`"
     - "Có, nếu biết `code_challenge` đã gửi lúc `/authorize`"
     - "Không, vì thiếu `code_verifier` gốc để khớp challenge"
-    - "Không, vì code đã bị `state` khoá theo phiên"
+    - "Không, vì code đã bị `state` khoá theo session"
   answer: 2
   why: "IdP chỉ đổi code khi `SHA256(code_verifier)` khớp `code_challenge`; verifier nằm ở client, không đi qua redirect. Biết challenge cũng không suy ngược ra verifier, còn `state` là để chống CSRF trên callback."
 ---
@@ -51,7 +51,7 @@ Giống gửi đồ ở quầy: bạn giữ nửa tấm vé (verifier), quầy g
 
 | Tham số | Chống |
 |---|---|
-| `state` | CSRF trên callback: kẻ gian cài code của họ vào phiên của bạn |
+| `state` | CSRF trên callback: kẻ gian cài code của họ vào session của bạn |
 | `nonce` | dùng lại ID token cũ |
 
 ## 3. Grant nào còn dùng?

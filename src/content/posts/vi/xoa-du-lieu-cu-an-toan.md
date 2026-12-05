@@ -70,13 +70,13 @@ DELETE FROM products p USING archived a
 WHERE p.id = a.id;
 ```
 
-### Index, khoá ngoại và giới hạn
+### Index, foreign key và giới hạn
 Batch chỉ nhanh khi có **index** cho điều kiện lọc; xoá theo điều kiện nên dừng ở đâu, chạy lại cũng đúng.
 
 | Điểm | Cách làm |
 | --- | --- |
 | Index | `(status, updated_at)` hoặc partial index |
-| Khoá ngoại | Xoá bảng con trước; cẩn thận `CASCADE` |
+| Foreign key | Xoá bảng con trước; cẩn thận `CASCADE` |
 | Thời gian | Giờ thấp điểm, dừng sau X phút |
 
 ### Partition hay xoá theo batch
@@ -129,7 +129,7 @@ Trên PostgreSQL, bỏ dữ liệu một tháng (~65.000 dòng): `DELETE` 316 ms
 ### 2.2 Những gì phải có
 
 - **Index** cho điều kiện lọc: `(status, updated_at)` hoặc partial index `WHERE status = 'INACTIVE'`; thiếu là mỗi batch full scan.
-- **Khoá ngoại**: xoá bảng con trước; cẩn thận `ON DELETE CASCADE` kéo hàng chục nghìn dòng con vào một transaction.
+- **Foreign key**: xoá bảng con trước; cẩn thận `ON DELETE CASCADE` kéo hàng chục nghìn dòng con vào một transaction.
 - **Giới hạn thời gian**: dừng sau X phút, lần sau làm tiếp; xoá theo điều kiện nên tiếp ở đâu cũng đúng.
 
 ## 3. Trong Java

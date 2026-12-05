@@ -54,7 +54,7 @@ Math.multiplyExact(a, b);         // ném ArithmeticException khi tràn
 Math.toIntExact(3_000_000_000L);  // ném lỗi thay vì ra số sai
 ```
 
-- Chọn `long` cho tiền (đơn vị nhỏ nhất), bộ đếm, ID.
+- Chọn `long` cho tiền (đơn vị nhỏ nhất), counter, ID.
 - Thời gian dùng `Duration` thay vì tự nhân `days * 24 * 60 * 60 * 1000`.
 
 ## 3. Production hay tràn ở đâu?

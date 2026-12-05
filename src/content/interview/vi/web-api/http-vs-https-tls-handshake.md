@@ -15,12 +15,12 @@ quiz:
     - "Handshake 1 RTT lúc mở kết nối; mã hoá đối xứng sau đó rất rẻ"
     - "Handshake 3 RTT cho mỗi request, kể cả khi dùng keep-alive"
   answer: 2
-  why: "Sau handshake, dữ liệu dùng khoá phiên đối xứng, CPU hiện đại mã hoá gần như miễn phí. Chi phí nằm ở handshake, nên giữ kết nối (keep-alive, pool) để chỉ trả một lần."
+  why: "Sau handshake, dữ liệu dùng session key đối xứng, CPU hiện đại mã hoá gần như miễn phí. Chi phí nằm ở handshake, nên giữ kết nối (keep-alive, pool) để chỉ trả một lần."
 ---
 
 ## Trả lời ngắn
 
-**HTTPS là HTTP chạy trên TLS**: dữ liệu được **mã hoá**, **không bị sửa lén**, server được **xác minh bằng certificate**. TLS 1.3 bắt tay tốn **1 lượt đi-về**.
+**HTTPS là HTTP chạy trên TLS**: dữ liệu được **mã hoá**, **không bị sửa lén**, server được **xác minh bằng certificate**. TLS 1.3 handshake tốn **1 lượt đi-về**.
 
 ```mermaid
 sequenceDiagram
@@ -39,16 +39,16 @@ sequenceDiagram
 **3 ý phải nói:**
 
 1. HTTP gửi chữ trần.
-2. Chi phí chính là bắt tay.
+2. Chi phí chính là handshake.
 3. TLS dừng ở LB: cấu hình forwarded headers.
 
-## 1. TLS 1.3 bắt tay thế nào?
+## 1. TLS 1.3 handshake thế nào?
 
 Giống hai người lạ lần đầu gặp: xem giấy tờ (certificate), thống nhất mật mã chung, rồi từ đó nói chuyện bằng mật mã.
 
 1. **ClientHello**: client gửi phiên bản, cách mã hoá, phần khoá, tên host (SNI).
 2. **ServerHello + Certificate**: server gửi certificate và phần khoá của mình.
-3. **Client kiểm certificate** (CA tin cậy, đúng tên, còn hạn); hai bên tính ra cùng khoá phiên.
+3. **Client kiểm certificate** (CA tin cậy, đúng tên, còn hạn); hai bên tính ra cùng session key.
 4. Dữ liệu sau đó mã hoá bằng **khoá đối xứng**, rất nhanh.
 
 ## 2. TLS cho ta những gì?

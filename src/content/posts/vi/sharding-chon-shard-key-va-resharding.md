@@ -24,7 +24,7 @@ flowchart LR
 ```
 
 - Chưa có nút thắt thì đừng shard: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi mới nghĩ tới shard.
-- Shard key tốt: là thực thể gốc của truy vấn, nhỏ, nhiều giá trị khác nhau.
+- Shard key tốt: là entity gốc của truy vấn, nhỏ, nhiều giá trị khác nhau.
 - Range dễ hiểu nhưng tạo điểm nóng; hash chia đều nhưng mất truy vấn theo khoảng. Thường chọn hash.
 - `hash % N` làm gần như mọi key đổi chỗ khi N đổi; dùng logical shard hoặc consistent hashing.
 - Truy vấn không có shard key thành scatter-gather; transaction và join xuyên shard gần như không có.
@@ -65,19 +65,19 @@ flowchart TD
 ### Chọn shard key
 Liệt kê truy vấn phổ biến nhất trước, rồi chọn key mà truy vấn đó **luôn có**. Ví dụ đơn hàng theo `HASH(user_id)`, tin nhắn Discord theo `HASH(channel_id)`.
 
-- **Thực thể gốc**: dữ liệu liên quan cùng một shard
+- **Entity gốc**: dữ liệu liên quan cùng một shard
 - **Nhỏ**: `bigint` tốt hơn chuỗi dài
 - **Nhiều giá trị**: `country_code` ~200 giá trị là tệ
 - Không đổi theo thời gian
 
 ### Truy vấn xuyên shard
-Truy vấn không có shard key thành **scatter-gather**: hỏi mọi shard, độ trễ bằng shard chậm nhất. Join và transaction xuyên shard gần như không có.
+Truy vấn không có shard key thành **scatter-gather**: hỏi mọi shard, latency bằng shard chậm nhất. Join và transaction xuyên shard gần như không có.
 
 | Nhu cầu | Cách làm |
 | --- | --- |
 | Đơn theo `shop_id` | Bảng `order_by_shop` qua outbox/CDC |
 | Email unique toàn cục | Bảng tra `email → user_id` |
-| Join bảng nhỏ | Nhân bản lên mọi shard |
+| Join bảng nhỏ | Replicate lên mọi shard |
 
 ### Resharding không downtime
 Làm một lần cho vài năm, ví dụ 1.024 logical shard trên 16 DB. Về sau chỉ chuyển **nguyên khối** logical shard sang máy mới.
@@ -150,7 +150,7 @@ Shard như chia thư viện ra nhiều toà nhà; xếp sách (shard key) sai th
 
 ### 2.1 Chọn shard key thế nào?
 
-Chọn key mà truy vấn phổ biến nhất luôn có. Key tốt là **thực thể gốc** (đơn theo `user_id`), **nhỏ**, **nhiều giá trị** (`country_code` ~200 giá trị là tệ) và **không đổi**. Hash chia đều **key**, không chia đều **tải**: người 100 triệu follower vẫn dồn vào một shard; tách key con (`celeb:42#0..#15`).
+Chọn key mà truy vấn phổ biến nhất luôn có. Key tốt là **entity gốc** (đơn theo `user_id`), **nhỏ**, **nhiều giá trị** (`country_code` ~200 giá trị là tệ) và **không đổi**. Hash chia đều **key**, không chia đều **tải**: người 100 triệu follower vẫn dồn vào một shard; tách key con (`celeb:42#0..#15`).
 
 | Hệ thống / bảng | Key | Ghi chú |
 | --- | --- | --- |
@@ -181,11 +181,11 @@ long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }   // tra chi ti�
 ID tăng theo thời gian nên index `(channel_id, message_id)` vừa định vị vừa phân trang. Đồng hồ chạy lùi (NTP chỉnh) có thể sinh trùng: chờ hoặc từ chối khi phát hiện.
 
 ::::deep[Truy vấn xuyên shard và resharding không downtime]
-- **Thiếu shard key**: đơn theo `shop_id` thì thêm bảng `order_by_shop` shard theo `shop_id`, cập nhật qua outbox/CDC; bảng nhỏ ít đổi (danh mục) thì nhân bản mọi shard; top 20 toàn hệ thì gộp top 20 mỗi shard hoặc dùng kho phân tích. Scatter-gather chỉ cho tác vụ admin hiếm.
+- **Thiếu shard key**: đơn theo `shop_id` thì thêm bảng `order_by_shop` shard theo `shop_id`, cập nhật qua outbox/CDC; bảng nhỏ ít đổi (danh mục) thì replicate mọi shard; top 20 toàn hệ thì gộp top 20 mỗi shard hoặc dùng kho phân tích. Scatter-gather chỉ cho tác vụ admin hiếm.
 - **Unique toàn cục**: bảng tra `email → user_id` shard theo `email`, ghi trước, có unique.
 - **Resharding**: 1.024 logical shard trên 16 DB (64 mỗi DB). DB quá tải thì chuyển nửa số logical shard sang DB mới: copy nền bằng snapshot + CDC → so số dòng, checksum → chặn ghi vài giây, lag về 0, đổi bản đồ → giữ dữ liệu cũ để quay lại rồi xoá.
 - **Double-write** từ app dễ hiểu nhưng hai lần ghi không atomic, dễ sót đường ghi; **CDC** (Debezium, VReplication) không sót. Có công cụ (Vitess `Reshard`, Citus `rebalance_table_shards`) thì dùng.
-- **Consistent hashing** (Cassandra, DynamoDB): vòng băm, thêm server chỉ dời ~1/N key, dùng nhiều virtual node mỗi server.
+- **Consistent hashing** (Cassandra, DynamoDB): hash ring, thêm server chỉ dời ~1/N key, dùng nhiều virtual node mỗi server.
 - Mỗi shard vật lý vẫn có primary + replica, cùng bài toán replication lag.
 ::::
 
@@ -229,7 +229,7 @@ Startup 50.000 user, bảng lớn nhất 3 triệu dòng, 40 TPS ghi. AI đề x
 
 - Shard vì tải ghi hoặc dung lượng; đọc nhiều thì replica và cache trước.
 - Hash là mặc định; range tạo điểm nóng; hash vẫn có key nóng.
-- Shard key: thực thể gốc, nhỏ, nhiều giá trị, không đổi.
+- Shard key: entity gốc, nhỏ, nhiều giá trị, không đổi.
 - `hash % N` làm resharding đau; dùng logical shard.
 - Truy vấn thiếu key thì bảng phụ qua CDC; unique toàn cục cần bảng tra.
 

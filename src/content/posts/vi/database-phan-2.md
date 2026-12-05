@@ -1,6 +1,6 @@
 ---
 title: "Database: chuẩn hoá dữ liệu 1NF–5NF và phi chuẩn hoá"
-description: "Vì sao số điện thoại khách lệch giữa các đơn: ba loại anomaly, phụ thuộc hàm, các dạng chuẩn 1NF–5NF, khi nào cố ý phi chuẩn hoá, và cách duyệt schema do AI sinh."
+description: "Vì sao số điện thoại khách lệch giữa các đơn: ba loại anomaly, phụ thuộc hàm, các normal form 1NF–5NF, khi nào cố ý denormalize, và cách duyệt schema do AI sinh."
 date: 2026-11-17
 area: database
 level: mid
@@ -20,18 +20,18 @@ flowchart LR
   D["chuẩn hoá<br/>1 dòng customer"] --> E["đổi 1 dòng<br/>không thể lệch"]
 ```
 
-- Chuẩn hoá là tách bảng để **mỗi sự thật lưu một chỗ**; lưu nhiều chỗ thì sửa, thêm, xoá đều dễ lệch.
+- Normalization là tách bảng để **mỗi sự thật lưu một chỗ**; lưu nhiều chỗ thì sửa, thêm, xoá đều dễ lệch.
 - Liệt kê phụ thuộc hàm `A → B` trước; mỗi vế trái là khoá của một bảng riêng.
 - 1NF đến BCNF cùng một ý: cột phụ thuộc "the key, the whole key, and nothing but the key".
 - 4NF, 5NF tuỳ quy tắc nghiệp vụ; giá lúc mua là ảnh chụp lịch sử, không phải bản trùng.
-- OLTP dừng ở 3NF/BCNF; phi chuẩn hoá khi có số đo, **một nguồn sự thật** và ghi lý do.
+- OLTP dừng ở 3NF/BCNF; denormalize khi có số đo, **một nguồn sự thật** và ghi lý do.
 
 **Đọc tiếp nếu:** bạn thiết kế schema, duyệt migration AI sinh, hoặc thấy số liệu lệch giữa hai bảng.
 :::
 
 ::::sheet
-### Vì sao cần chuẩn hoá
-Chuẩn hoá là tách bảng để **mỗi sự thật chỉ lưu một chỗ**. Bảng "gộp tất cả" gây ba loại **anomaly** (dữ liệu sai khi sửa, thêm, xoá).
+### Vì sao cần normalization
+Normalization là tách bảng để **mỗi sự thật chỉ lưu một chỗ**. Bảng "gộp tất cả" gây ba loại **anomaly** (dữ liệu sai khi sửa, thêm, xoá).
 
 | Anomaly | Ví dụ bảng đơn hàng gộp |
 | --- | --- |
@@ -66,8 +66,8 @@ Cột không khoá mô tả **"the key, the whole key, and nothing but the key"*
 | `(emp, skill, language)` | Kỹ năng và ngôn ngữ độc lập: 4NF |
 | `(agent, company, product)` | Chỉ khi có quy tắc vòng: 5NF |
 
-### Phi chuẩn hoá có chủ ý
-Chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiết kế chuẩn hoá trước**, chỉ phi chuẩn hoá khi có số đo.
+### Denormalize có chủ ý
+Normalization tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiết kế normalized trước**, chỉ denormalize khi có số đo.
 
 - Có số đo: query nào chậm, bao nhiêu, ở tải nào
 - Mỗi bản sao có **một nguồn sự thật** và cơ chế đồng bộ
@@ -80,7 +80,7 @@ Chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiế
 - `comment_count` cập nhật bằng `c = c + 1` nguyên tử.
 ### Điểm phỏng vấn
 - 2NF khác 3NF? → 2NF: phụ thuộc một phần khoá; 3NF: phụ thuộc bắc cầu.
-- Khi nào phi chuẩn hoá? → Có số đo, một nguồn sự thật, ghi lý do.
+- Khi nào denormalize? → Có số đo, một nguồn sự thật, ghi lý do.
 - Giá lúc mua có phải dữ liệu trùng? → Không, là ảnh chụp lịch sử cần lưu.
 ### Lỗi thường gặp
 - Coi dữ liệu lặp giữa các dòng là lỗi 1NF (thật ra 2NF/3NF).
@@ -101,16 +101,16 @@ Một sự thật chép vào nhiều dòng thì mỗi lần ghi phải sửa đ�
 | 1NF | ô chứa danh sách, cột `phone1`, `phone2` | bảng con |
 | 2NF | cột phụ thuộc một phần khoá ghép | tách theo phần khoá đó |
 | 3NF | `PK → X → Y`, X không phải khoá | tách theo X |
-| BCNF | vế trái không phải superkey | tách, có thể mất một ràng buộc |
+| BCNF | vế trái không phải superkey | tách, có thể mất một constraint |
 
 ### 2.1 Khi nào dừng, khi nào phá luật?
 
 | Quyết định | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Chuẩn hoá tới 3NF/BCNF | mặc định cho OLTP | |
+| Normalize tới 3NF/BCNF | mặc định cho OLTP | |
 | Tách 4NF, 5NF | quy tắc nghiệp vụ đã xác nhận | chưa chắc: tách sẽ sinh dòng giả |
 | Lưu ảnh chụp (giá lúc mua) | giá trị phải đứng yên theo thời gian | cần giá trị mới nhất |
-| Phi chuẩn hoá (cột đếm) | đã đo query chậm, có một nguồn sự thật | chưa đo |
+| Denormalize (cột đếm) | đã đo query chậm, có một nguồn sự thật | chưa đo |
 
 ## 3. Trong SQL
 
@@ -133,13 +133,13 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 );
 ```
 
-Đổi số điện thoại giờ là sửa một dòng `customer`. Với MongoDB, "nhúng hay tham chiếu" chính là câu hỏi chuẩn hoá.
+Đổi số điện thoại giờ là sửa một dòng `customer`. Với MongoDB, "nhúng hay tham chiếu" chính là câu hỏi normalization.
 
-::::deep[BCNF, 4NF và phi chuẩn hoá có kỷ luật]
-- **BCNF**: mỗi vế trái của phụ thuộc hàm là superkey. Ví dụ hay gặp: `(student, subject) → teacher` và `teacher → subject`; tách ra thì mất ràng buộc "mỗi sinh viên một giáo viên mỗi môn", phải giữ bằng UNIQUE hoặc trong code.
+::::deep[BCNF, 4NF và denormalize có kỷ luật]
+- **BCNF**: mỗi vế trái của phụ thuộc hàm là superkey. Ví dụ hay gặp: `(student, subject) → teacher` và `teacher → subject`; tách ra thì mất constraint "mỗi sinh viên một giáo viên mỗi môn", phải giữ bằng UNIQUE hoặc trong code.
 - **4NF**: `(student, course, hobby)` với khoá học và sở thích độc lập nhau: mỗi khoá × mỗi sở thích một dòng. Tách thành hai bảng.
 - **5NF**: chỉ tách ba cột thành ba bảng hai cột khi nghiệp vụ xác nhận quy tắc vòng; không thì join lại sinh dòng giả.
-- **Phi chuẩn hoá có kỷ luật**: một nguồn sự thật, cập nhật nguyên tử (`c = c + 1`) trong cùng transaction, truy vấn đối soát trả 0 dòng, lý do ghi trong ADR.
+- **Denormalize có kỷ luật**: một nguồn sự thật, cập nhật nguyên tử (`c = c + 1`) trong cùng transaction, truy vấn đối soát trả 0 dòng, lý do ghi trong ADR.
 ::::
 
 ## 4. Làm việc với AI
@@ -157,7 +157,7 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 
 ### Bài 1: Duyệt schema AI viết
 
-AI ghi "đã chuẩn hoá tới 3NF". Tìm chỗ sai, chỉ ra chỗ nguy hiểm nhất, sửa.
+AI ghi "đã normalize tới 3NF". Tìm chỗ sai, chỉ ra chỗ nguy hiểm nhất, sửa.
 
 ```sql
 CREATE TABLE customer (id BIGINT PRIMARY KEY, name VARCHAR(100),
@@ -172,7 +172,7 @@ CREATE TABLE order_item (order_id BIGINT, product_id BIGINT, qty INT,
 - **Nguy hiểm nhất: `order_item` thiếu giá lúc mua.** Tổng đơn phải tính lại theo giá hiện tại, nên tăng giá hôm nay làm doanh thu tháng trước đổi theo. Thêm `unit_price NOT NULL`. Test: tạo đơn giá 100, đổi giá sản phẩm thành 120, doanh thu đơn cũ vẫn phải là 100.
 - `orders.customer_email`: `order_id → customer_id → customer_email` là bắc cầu, vi phạm 3NF. Bỏ cột, hoặc đổi tên `invoice_email` nếu đó là thuộc tính riêng của đơn.
 - `customer.zip → city`: bắc cầu; nhiều hệ thống chấp nhận vì mã bưu chính không ánh xạ sạch một-một với thành phố. Ghi rõ quyết định.
-- Thiếu `NOT NULL` và khoá ngoại.
+- Thiếu `NOT NULL` và foreign key.
 ::::
 
 ### Bài 2: Đọc sự cố số đếm lệch
@@ -191,7 +191,7 @@ Một tuần sau khi thêm `post.comment_count`, truy vấn đối soát trả 2
 - Viết phụ thuộc hàm trước, mỗi vế trái thành khoá của một bảng.
 - "The key, the whole key, and nothing but the key."
 - Giá lúc mua là ảnh chụp lịch sử, không phải bản trùng.
-- Phi chuẩn hoá khi có số đo, một nguồn sự thật và truy vấn đối soát.
+- Denormalize khi có số đo, một nguồn sự thật và truy vấn đối soát.
 
 Đọc thêm: [Bài tập thư viện](/posts/database-bai-tap-thu-vien).
 

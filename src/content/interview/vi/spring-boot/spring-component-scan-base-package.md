@@ -62,6 +62,6 @@ Theo thứ tự nên dùng:
 
 ## Câu hỏi nối tiếp
 
-- **Thêm `@ComponentScan` cạnh `@SpringBootApplication` có sao?** Nó thay bộ lọc mặc định của Boot; dùng `scanBasePackages`.
+- **Thêm `@ComponentScan` cạnh `@SpringBootApplication` có sao?** Nó thay filter mặc định của Boot; dùng `scanBasePackages`.
 - **Quét rộng có hại?** Khởi động chậm, tạo bean ngoài ý muốn.
 - **Bẫy:** "Có `@Service` là chắc thành bean." Chỉ khi class nằm trong phạm vi quét.

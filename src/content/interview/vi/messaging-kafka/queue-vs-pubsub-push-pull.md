@@ -53,7 +53,7 @@ Giống loa phát thanh trong toà nhà: mỗi phòng (group) đều nghe đủ 
 | | Push (RabbitMQ) | Pull (Kafka) |
 |---|---|---|
 | Ai chủ động | broker đẩy | consumer kéo |
-| Độ trễ | thấp | phụ thuộc chu kỳ kéo |
+| Độ trễ | thấp | phụ thuộc chu kỳ poll |
 | Consumer chậm | cần giới hạn prefetch | tự kéo chậm lại |
 
 Pull có **backpressure tự nhiên**: chậm thì kéo ít đi. Long polling giảm request rỗng.

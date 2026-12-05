@@ -58,7 +58,7 @@ Kế thừa class cụ thể làm lớp con phụ thuộc **chi tiết cài đ�
 - `InstrumentedSet extends HashSet`: `addAll` gọi `add`, đếm đôi
 - `Stack extends Vector` lộ `add(index, e)`, phá LIFO
 - `Square extends Rectangle` có setter: `area()` ra 16, không 20
-- Sửa: hình bất biến, hoặc cùng implement `sealed interface Shape`
+- Sửa: hình immutable, hoặc cùng implement `sealed interface Shape`
 
 ### Đóng gói thật sự
 Đóng gói là giữ **invariant** (ràng buộc luôn đúng) bằng hành vi, không phải getter/setter cho mọi field. Bảo object làm, đừng hỏi dữ liệu rồi tự làm.
@@ -104,7 +104,7 @@ Dog x = (Dog) new Cat(); // ClassCastException
 ### Điểm phỏng vấn
 - Overload khác override? → Overload lúc biên dịch, override lúc chạy theo kiểu thật.
 - Method static override được không? → Không, chỉ bị che theo kiểu khai báo.
-- `Square extends Rectangle` sai ở đâu? → Setter phá Liskov; bất biến thì an toàn.
+- `Square extends Rectangle` sai ở đâu? → Setter phá Liskov; immutable thì an toàn.
 ### Lỗi thường gặp
 - `list.remove(1)` trên `List<Integer>` xoá vị trí 1, không xoá giá trị 1.
 - Coi getter/setter cho mọi field là đóng gói: chẳng khác public field.
@@ -118,7 +118,7 @@ Dog x = (Dog) new Cat(); // ClassCastException
 
 1. Tạo interface `FeePolicy` (`Money feeFor(Money amount)`) và ba record: `FlatFee` 1.100 VND, `PercentFee` 0,5% HALF_UP, `NoFee`.
 2. Tạo enum `Tier` (`STANDARD`, `PREMIUM`, `VIP`), mỗi hằng mang một `FeePolicy`; không `switch` trên hạng.
-3. Viết `Account` giữ `List<LedgerEntry>` riêng, bất biến `balance == tổng entries`; `entries()` trả `List.copyOf`.
+3. Viết `Account` giữ `List<LedgerEntry>` riêng, invariant `balance == tổng entries`; `entries()` trả `List.copyOf`.
 4. Viết `transfer(fromId, toId, amount)`: người gửi trả tiền cộng phí, phí vào tài khoản `FEE`.
 5. Viết `FeeDemo` chuyển 200.000 VND từ mỗi hạng, rồi gọi `entries().add(...)` từ ngoài, in số dư cạnh tổng sổ cái.
 6. Viết test từng policy và ca đủ gốc nhưng thiếu phí; chạy `mvn test`.
@@ -205,7 +205,7 @@ Ngôn ngữ khác: C# phải ghi `virtual`/`override` vì method mặc định k
 - Overload chọn lúc biên dịch theo kiểu **khai báo** của đối số: `print(Object)` và `print(String)`, gọi với biến kiểu `Object` trỏ tới chuỗi thì chạy bản `Object`.
 - `List<Integer>.remove(1)` gọi overload `remove(int index)`, xoá theo vị trí; muốn xoá giá trị thì `remove(Integer.valueOf(1))`.
 - Field không có đa hình: lớp con khai báo field cùng tên chỉ **che** field cha; `Animal a = new Dog(); a.name` đọc field của `Animal`.
-- **Liskov**: lớp con phải thay được lớp cha ở mọi chỗ. `Square extends Rectangle` vỡ khi `Rectangle` có `setWidth`: đặt rộng 5, cao 4 cho hình vuông thì diện tích không còn 20. Record bất biến (không setter) thì quan hệ đó lại an toàn.
+- **Liskov**: lớp con phải thay được lớp cha ở mọi chỗ. `Square extends Rectangle` vỡ khi `Rectangle` có `setWidth`: đặt rộng 5, cao 4 cho hình vuông thì diện tích không còn 20. Record immutable (không setter) thì quan hệ đó lại an toàn.
 - Downcast sai ném `ClassCastException` lúc chạy; dùng pattern `if (a instanceof Dog d)` thay cho cast trần.
 ::::
 
@@ -244,7 +244,7 @@ Vi phạm **Liskov**: code dùng `Rectangle` mong `setWidth(5); setHeight(4)` ch
 
 Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20, r.area()); }` gọi với `new Square()`: đỏ.
 
-Sửa: bỏ setter, dùng record bất biến `record Rect(int w, int h)` và `record Square(int side)` cùng implement `sealed interface Shape { int area(); }`. Đổi kích thước là tạo object mới.
+Sửa: bỏ setter, dùng record immutable `record Rect(int w, int h)` và `record Square(int side)` cùng implement `sealed interface Shape { int area(); }`. Đổi kích thước là tạo object mới.
 ::::
 
 ### Bài 2: Chọn interface hay sealed

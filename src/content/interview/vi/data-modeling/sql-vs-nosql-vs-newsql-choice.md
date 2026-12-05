@@ -44,17 +44,17 @@ Giống chọn xe: xe tải chở được mọi thứ (RDBMS); xe chuyên dụn
 |---|---|---|
 | tin nhắn chat | luôn đọc theo `channel_id`, ghi rất nhiều | Cassandra |
 | đơn hàng, thanh toán | transaction, báo cáo linh hoạt | PostgreSQL |
-| session, OTP, bộ đếm | theo khoá, có hạn dùng | Redis |
+| session, OTP, counter | theo khoá, có hạn dùng | Redis |
 
 ## 2. NewSQL tốn gì?
 
 - Mỗi commit cần **đa số bản sao đồng ý**: thêm vài ms trong một vùng, vài chục ms nếu khác vùng.
-- Transaction tranh chấp vẫn phải thử lại.
+- Transaction contention cao vẫn phải thử lại.
 - Vận hành nhiều node.
 
 ## 3. "3.000 lệnh ghi mỗi giây, nhất quán mạnh" thì chọn gì?
 
-**Hỏi mức tranh chấp trước.**
+**Hỏi mức contention trước.**
 - **Rải trên hàng triệu user**: một máy RDBMS tốt vẫn có thể gánh; vượt thì shard theo user.
 - **Dồn vào vài dòng nóng**: thêm máy không giúp; phải tách dòng nóng hoặc xếp hàng.
 

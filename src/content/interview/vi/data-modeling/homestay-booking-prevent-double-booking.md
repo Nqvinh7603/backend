@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai mô hình: **mỗi phòng mỗi đêm một dòng**, giữ chỗ bằng **`UPDATE` có điều kiện**; hoặc **khoảng ngày** kèm ràng buộc chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
+Hai mô hình: **mỗi phòng mỗi đêm một dòng**, giữ chỗ bằng **`UPDATE` có điều kiện**; hoặc **khoảng ngày** kèm constraint chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
 
 ```mermaid
 flowchart TD
@@ -57,7 +57,7 @@ ALTER TABLE booking ADD CONSTRAINT no_overlap
   WHERE (status <> 'CANCELLED');
 ```
 
-DB tự chặn hai khoảng giao nhau, kể cả khi đặt đồng thời (cần extension `btree_gist`). MySQL không có: khoá dòng phòng bằng `SELECT ... FOR UPDATE` rồi kiểm giao nhau.
+DB tự chặn hai khoảng giao nhau, kể cả khi đặt đồng thời (cần extension `btree_gist`). MySQL không có: lock dòng phòng bằng `SELECT ... FOR UPDATE` rồi kiểm giao nhau.
 
 ## 3. Chọn mô hình nào?
 

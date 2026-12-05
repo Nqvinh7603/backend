@@ -15,7 +15,7 @@ quiz:
     - "Nhân hai điểm với nhau để thưởng tài liệu xuất hiện ở cả hai"
     - "RRF theo hạng: `Σ 1/(k + hạng)`, thường `k = 60`"
   answer: 3
-  why: "Hai điểm khác thang nên cộng hay nhân đều để một bên lấn át; RRF chỉ dùng hạng nên không cần chuẩn hoá. Bỏ nhánh full-text thì trượt mã, số, tên riêng."
+  why: "Hai điểm khác thang nên cộng hay nhân đều để một bên lấn át; RRF chỉ dùng hạng nên không cần normalize. Bỏ nhánh full-text thì trượt mã, số, tên riêng."
 ---
 
 ## Trả lời ngắn
@@ -48,7 +48,7 @@ Giống tìm sách trong thư viện: hỏi đúng mã sách thì tra danh mục
 
 ## 2. Vì sao không cộng điểm?
 
-BM25 có thể ra 0–25, cosine chỉ 0–1; cộng lại thì một bên lấn át. RRF chỉ dùng **hạng**, không cần chuẩn hoá:
+BM25 có thể ra 0–25, cosine chỉ 0–1; cộng lại thì một bên lấn át. RRF chỉ dùng **hạng**, không cần normalize:
 
 ```sql
 -- mỗi nhánh lấy top 50, rồi gộp

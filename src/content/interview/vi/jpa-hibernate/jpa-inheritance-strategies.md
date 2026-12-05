@@ -11,16 +11,16 @@ quiz:
   question: "`BaseEntity` (id, createdAt) đánh `@MappedSuperclass`, `Order` và `Product` kế thừa nó. Schema DB trông thế nào?"
   options:
     - "Một bảng `base_entity` chung, có cột discriminator"
-    - "Bảng `base_entity` và hai bảng con nối bằng khoá chính"
+    - "Bảng `base_entity` và hai bảng con join bằng primary key"
     - "Hai bảng con và một view `base_entity` gộp chúng lại"
     - "Chỉ `orders` và `products`, mỗi bảng tự có cột id, created_at"
   answer: 3
-  why: "`@MappedSuperclass` chỉ là kế thừa ở mức Java: field được chép vào bảng của từng lớp con, không có bảng cha. Bảng chung có discriminator là `SINGLE_TABLE`, nối khoá chính là `JOINED`."
+  why: "`@MappedSuperclass` chỉ là kế thừa ở mức Java: field được chép vào bảng của từng lớp con, không có bảng cha. Bảng chung có discriminator là `SINGLE_TABLE`, join theo primary key là `JOINED`."
 ---
 
 ## Trả lời ngắn
 
-Ba cách lưu kế thừa: **`SINGLE_TABLE`** (chung bảng), **`JOINED`** (mỗi lớp một bảng, nối khoá chính), **`TABLE_PER_CLASS`**. **`@MappedSuperclass`** chỉ chia sẻ field.
+Ba cách lưu kế thừa: **`SINGLE_TABLE`** (chung bảng), **`JOINED`** (mỗi lớp một bảng, join theo primary key), **`TABLE_PER_CLASS`**. **`@MappedSuperclass`** chỉ chia sẻ field.
 
 ```mermaid
 flowchart TD

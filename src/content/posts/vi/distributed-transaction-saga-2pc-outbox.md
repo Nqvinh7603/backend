@@ -59,7 +59,7 @@ sequenceDiagram
 ```
 
 ### Thang nhất quán
-Càng xuống thang càng ít khoá toàn cục, đồng thời càng cao, nhưng ứng dụng tự làm nhiều hơn và chấp nhận **eventual consistency** lâu hơn.
+Càng xuống thang càng ít global lock, đồng thời càng cao, nhưng ứng dụng tự làm nhiều hơn và chấp nhận **eventual consistency** lâu hơn.
 
 | Mô hình | Cách làm | Hợp khi |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ Relay có thể gửi trùng khi chết sau `send`, trước `markSent`, nên co
 - **TCC, bẫy 1: empty rollback**: Cancel đến khi Try chưa chạy (Try bị timeout trên đường). Cancel phải nhận ra và không làm gì.
 - **TCC, bẫy 2: hanging**: Try đến **sau** Cancel; phải từ chối Try đó, không thì tài nguyên bị giữ mãi.
 - **TCC, bẫy 3: idempotency**: Confirm và Cancel có thể bị gọi lại nhiều lần.
-- Distributed transaction không làm hệ thống nhanh hơn: mục tiêu là đúng, chỉ tăng TPS khi dữ liệu đã chia **và** ít tranh chấp.
+- Distributed transaction không làm hệ thống nhanh hơn: mục tiêu là đúng, chỉ tăng TPS khi dữ liệu đã chia **và** ít contention.
 ::::
 
 ## 4. Làm việc với AI

@@ -126,7 +126,7 @@ Năm thay đổi trước khi lên production, quan trọng nhất là tồn kho
 
 | Cách giữ quy tắc | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Constraint trong DB (`CHECK`, `UNIQUE`, FK) | bất biến không được phá: không overbooking, không đặt trùng | quy tắc nghiệp vụ hay đổi (coupon, khuyến mãi) |
+| Constraint trong DB (`CHECK`, `UNIQUE`, FK) | invariant không được phá: không overbooking, không đặt trùng | quy tắc nghiệp vụ hay đổi (coupon, khuyến mãi) |
 | Kiểm tra trong code | thông báo lỗi thân thiện, quy tắc phức tạp | làm lưới an toàn duy nhất |
 
 ## 3. Áp dụng
@@ -174,9 +174,9 @@ Trước 8.0.16, MySQL chấp nhận cú pháp `CHECK` rồi bỏ qua. Mỗi sce
 
 - [ ] Có danh sách "ngoài phạm vi" và giả định đã ghi lại.
 - [ ] Mỗi NFR có con số, tải và cách đo.
-- [ ] Có scenario cho tranh chấp đồng thời và gửi lại request.
+- [ ] Có scenario cho race condition và gửi lại request.
 - [ ] Tồn kho theo đêm, không một cột tổng; tiền là `DECIMAL`.
-- [ ] Bất biến quan trọng có constraint trong DB, không chỉ trong code.
+- [ ] Invariant quan trọng có constraint trong DB, không chỉ trong code.
 
 ## 5. Bài tập
 
@@ -208,7 +208,7 @@ AI viết NFR: "Hệ thống phải nhanh, ổn định, bảo mật và dễ m�
 - Câu hỏi mở → phạm vi → BDD → NFR có số → thiết kế.
 - Câu hỏi hay bị bỏ qua nhất: hai người cùng đặt phòng cuối.
 - Tồn kho theo loại phòng × đêm; booking lưu ảnh chụp giá.
-- Tiền là `DECIMAL`; bất biến có `CHECK` và `UNIQUE` trong DB.
+- Tiền là `DECIMAL`; invariant có `CHECK` và `UNIQUE` trong DB.
 - Ghi lại giả định và danh sách ngoài phạm vi.
 
 Đọc tiếp: [Phần 2: API và chống overbooking](/posts/pet-project-api-va-trien-khai).

@@ -8,7 +8,7 @@ tags: [session, jwt, authentication]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, refresh-token-rotation-reuse-detection]
 quiz:
-  question: "Web app cùng domain chạy 10 instance sau load balancer và cần thu hồi phiên tức thì. Có người nói session khó scale nên phải dùng JWT. Đúng không?"
+  question: "Web app cùng domain chạy 10 instance sau load balancer và cần revoke session tức thì. Có người nói session khó scale nên phải dùng JWT. Đúng không?"
   options:
     - "Sai: lưu session ở store chung như Redis là scale được"
     - "Đúng: session buộc phải dùng sticky session"

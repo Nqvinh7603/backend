@@ -55,7 +55,7 @@ Muốn gọi I/O song song thì dùng executor riêng có giới hạn, hoặc v
 
 ## 3. Khi nào stream chậm thật?
 
-- Dùng `Stream<Integer>` thay `IntStream`: tốn công đóng gói số; dùng `mapToInt`, `sum()`.
+- Dùng `Stream<Integer>` thay `IntStream`: tốn công boxing; dùng `mapToInt`, `sum()`.
 - Chỉ đáng đổi sang `for` ở đoạn code mà công cụ đo (profiler) chỉ ra là chậm.
 
 ## Câu hỏi nối tiếp

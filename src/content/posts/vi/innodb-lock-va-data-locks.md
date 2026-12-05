@@ -26,7 +26,7 @@ sequenceDiagram
 
 - Đọc, kiểm tra rồi ghi là race **check-then-act**; bọc trong transaction RR vẫn sai vì `SELECT` thường không khoá.
 - Rẻ nhất: gộp điều kiện vào câu ghi (`... WHERE amount >= 30`); cần đọc trước thì `FOR UPDATE`, không `FOR SHARE`.
-- `UPDATE` theo khoá chính so sánh bằng chỉ lấy một **record lock** (`X,REC_NOT_GAP`) ở cả RR lẫn RC.
+- `UPDATE` theo primary key so sánh bằng chỉ lấy một **record lock** (`X,REC_NOT_GAP`) ở cả RR lẫn RC.
 - Ở RR, InnoDB khoá **khoảng** index đã quét (gap, next-key) để chống phantom; cột không index thì khoá cả bảng.
 - Đừng đoán: đọc `performance_schema.data_locks` trên đúng phiên bản bạn dùng.
 
@@ -87,7 +87,7 @@ WHERE id = 'A' AND version = 7;
 | Kịch bản | Contention |
 | --- | --- |
 | 1.000 req/s rải trên 1 triệu tài khoản | Thấp, hiếm khi chờ |
-| 1.000 req/s vào bộ đếm ghế một chuyến | Cao, xếp hàng chờ khoá |
+| 1.000 req/s vào bộ đếm ghế một chuyến | Cao, xếp hàng chờ lock |
 
 ### Ghi nhớ
 - `SELECT` thường đọc qua MVCC, không bị khoá X chặn.
@@ -95,7 +95,7 @@ WHERE id = 'A' AND version = 7;
 - RC khoá ít hơn hẳn RR.
 - Theo dõi `Innodb_row_lock_waits`, `Innodb_row_lock_time_avg`.
 ### Điểm phỏng vấn
-- Chuyển tiền dùng lock gì? → Exclusive record lock, `FOR UPDATE` theo khoá chính.
+- Chuyển tiền dùng lock gì? → Exclusive record lock, `FOR UPDATE` theo primary key.
 - Vì sao `FOR SHARE` deadlock? → Hai bên cùng giữ S, cùng xin X.
 - Gap lock để làm gì? → Chống phantom ở REPEATABLE READ.
 ### Lỗi thường gặp
@@ -137,7 +137,7 @@ Tài khoản A có 50. Hai request chuyển 30 và 40 chạy cùng lúc, cả ha
 | --- | --- | --- |
 | Điều kiện trong `UPDATE` | quy tắc gói được trong `WHERE` | cần đọc dữ liệu khác để quyết |
 | `FOR UPDATE` | đọc để quyết định ghi | chỉ đọc hiển thị |
-| Optimistic (`version`) | ít tranh chấp | dòng nóng: retry liên tục |
+| Optimistic (`version`) | ít contention | dòng nóng: retry liên tục |
 
 ## 3. Trong SQL
 
@@ -165,7 +165,7 @@ PostgreSQL không có gap lock: chống phantom bằng SERIALIZABLE (SSI) hoặc
 ::::deep[Dòng nóng, intention lock và sơ đồ cũ]
 - Giữ khoá dòng nóng 5 ms thì dòng đó phục vụ tối đa **~200 transaction/giây**; thêm máy chủ không giúp. Theo dõi `Innodb_row_lock_waits`, `Innodb_row_lock_time_avg` và `sys.innodb_lock_waits`.
 - **Intention lock** (IS, IX) tự đặt trên bảng, như biển "phòng có người" ở cửa toà nhà: `LOCK TABLES ... WRITE` nhìn biển, không gõ từng phòng. Mọi dòng `data_locks` đều có kèm một `TABLE ... IX`.
-- Nhiều tài liệu vẽ `BETWEEN 2 AND 5` ở RR khoá thêm next-key trên **bản ghi kế tiếp** (9). Đó là hành vi của bản MySQL cũ; trên 8.4 không khoá 9. Chạy thử trên đúng phiên bản thay vì tin sơ đồ.
+- Nhiều tài liệu vẽ `BETWEEN 2 AND 5` ở RR lock thêm next-key trên **bản ghi kế tiếp** (9). Đó là hành vi của bản MySQL cũ; trên 8.4 không khoá 9. Chạy thử trên đúng phiên bản thay vì tin sơ đồ.
 - RR khoá khoảng đã quét: index càng kém chọn lọc, khoảng càng rộng. RC nhả ngay các dòng không khớp `WHERE`.
 ::::
 
@@ -217,7 +217,7 @@ Sau khi deploy job "khoá tài khoản nghi ngờ" chạy `UPDATE account SET st
 
 - Check-then-act trong transaction RR vẫn sai; gộp điều kiện vào `UPDATE`.
 - Đọc để ghi: `FOR UPDATE`, không `FOR SHARE`.
-- Khoá chính so sánh bằng: một record lock.
+- Primary key so sánh bằng: một record lock.
 - RR khoá khoảng đã quét; cột không index khoá cả bảng.
 - Dự đoán rồi kiểm chứng bằng `data_locks` trên đúng phiên bản.
 

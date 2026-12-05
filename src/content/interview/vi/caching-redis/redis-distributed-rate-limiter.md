@@ -66,4 +66,4 @@ Gọi Redis xuyên region thêm 50–150 ms, không chấp nhận được. Mỗ
 
 - **Limit để bảo vệ hệ thống hay để tính tiền?** Tính tiền cần chính xác hơn và nên đếm bền.
 - **Bị chặn trả gì?** 429 kèm `Retry-After`, log khách bị chặn để chỉnh quota.
-- **Bẫy:** "`INCR` rồi `EXPIRE` ở hai lệnh là đủ." Crash giữa hai lệnh để lại bộ đếm không bao giờ hết hạn.
+- **Bẫy:** "`INCR` rồi `EXPIRE` ở hai lệnh là đủ." Crash giữa hai lệnh để lại counter không bao giờ hết hạn.

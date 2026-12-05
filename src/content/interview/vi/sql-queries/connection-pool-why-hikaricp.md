@@ -65,4 +65,4 @@ Firewall, NAT, MySQL `wait_timeout` có thể **lặng lẽ cắt** connection r
 
 - **Pool bao nhiêu là đủ?** Nhỏ hơn bạn nghĩ; theo số việc DB xử lý song song được.
 - **Bắt code quên trả connection?** Bật `leakDetectionThreshold` ở môi trường test.
-- **Bẫy:** "Pool to hơn thì nhanh hơn." Vượt sức song song của DB chỉ tăng tranh chấp.
+- **Bẫy:** "Pool to hơn thì nhanh hơn." Vượt sức song song của DB chỉ tăng contention.

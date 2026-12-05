@@ -15,7 +15,7 @@ quiz:
     - "`original` cũng thấy `x`, vì shallow copy dùng chung list"
     - "Ném `ConcurrentModificationException` ngay khi `add`"
   answer: 2
-  why: "Shallow copy dùng chung object con, nên sửa list qua bản này lộ sang bản kia. Copy constructor chỉ an toàn khi nó tự sao chép cả object con (deep copy) hoặc dùng object bất biến."
+  why: "Shallow copy dùng chung object con, nên sửa list qua bản này lộ sang bản kia. Copy constructor chỉ an toàn khi nó tự sao chép cả object con (deep copy) hoặc dùng object immutable."
 ---
 
 ## Trả lời ngắn
@@ -69,10 +69,10 @@ public Order(Order other) {                       // copy constructor
 ```
 
 - `clone()` mặc định copy nông và bỏ qua constructor: nên tránh.
-- Object bất biến (record, `List.copyOf`) dùng chung thoải mái, khỏi cần copy.
+- Object immutable (record, `List.copyOf`) dùng chung thoải mái, khỏi cần copy.
 
 ## Câu hỏi nối tiếp
 
 - **`@Scope("prototype")` của Spring có phải Prototype pattern?** Không hẳn: Spring tạo bean mới từ định nghĩa, không chép object mẫu.
-- **Khi nào không cần?** Object rẻ thì cứ `new`; object bất biến thì dùng chung.
+- **Khi nào không cần?** Object rẻ thì cứ `new`; object immutable thì dùng chung.
 - **Bẫy:** "`clone()` tạo bản sao độc lập." Mặc định nó copy nông: collection bên trong vẫn dùng chung.

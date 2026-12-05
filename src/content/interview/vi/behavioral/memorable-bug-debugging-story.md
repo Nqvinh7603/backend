@@ -46,7 +46,7 @@ Giống kể một ca bệnh: triệu chứng, xét nghiệm gì, chẩn đoán 
 
 - **S**: khoảng 0,5% đơn bị trừ tiền hai lần, chỉ vào giờ cao điểm.
 - **T**: mình phụ trách luồng thanh toán, cần dừng mất tiền và tìm gốc.
-- **A**: tắt retry tự động để ổn định trước. Log cho thấy hai request cùng `orderId` cách nhau 30 ms. Tái hiện bằng test gửi đồng thời: lỗi xuất hiện khi cổng thanh toán chậm quá timeout và client gửi lại. Gốc: thiếu khoá idempotency.
+- **A**: tắt retry tự động để ổn định trước. Log cho thấy hai request cùng `orderId` cách nhau 30 ms. Tái hiện bằng test gửi đồng thời: lỗi xuất hiện khi cổng thanh toán chậm quá timeout và client gửi lại. Gốc: thiếu idempotency key.
 - **R**: thêm idempotency key + unique constraint; lỗi về 0; thêm test đồng thời và alert khi có giao dịch trùng.
 
 ## 3. Ghi điểm ở đâu?

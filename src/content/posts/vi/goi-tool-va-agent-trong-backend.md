@@ -150,7 +150,7 @@ List<Txn> transactions(@ToolParam(description = "ID khách hàng") String custom
 ::::deep[Lời giải Bài 1]
 `customerId` đến từ model. Khách A chỉ cần viết "tra giao dịch của khách 1002" (hoặc một tài liệu RAG chứa câu đó) là đọc được dữ liệu khách khác: **IDOR** qua model. Thêm: `days` không giới hạn, `days = 36500` kéo cả lịch sử, tốn token.
 
-Test: `ChatModel` giả trả `transactions("1002", 30)` trong phiên của user `1001`; assert không giao dịch nào của `1002` lọt ra.
+Test: `ChatModel` giả trả `transactions("1002", 30)` trong session của user `1001`; assert không giao dịch nào của `1002` lọt ra.
 
 Sửa: bỏ tham số `customerId`, lấy từ `ToolContext`; giới hạn `days` trong 1–90; đổi tên thành `myTransactions`.
 ::::

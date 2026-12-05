@@ -15,7 +15,7 @@ quiz:
     - "Chỉ còn nếu dùng bind mount, named volume thì bị xoá"
     - "Mất, vì dữ liệu named volume nằm trong layer ghi của container"
   answer: 1
-  why: "Named volume nằm ngoài vòng đời container, `docker compose down` không xoá nó; chỉ `down -v` mới xoá. Layer ghi của container mới là thứ mất khi xoá container."
+  why: "Named volume nằm ngoài lifecycle của container, `docker compose down` không xoá nó; chỉ `down -v` mới xoá. Layer ghi của container mới là thứ mất khi xoá container."
 ---
 
 ## Trả lời ngắn

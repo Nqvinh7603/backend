@@ -44,7 +44,7 @@ Giống cây sung bóp nghẹt: rễ mới mọc dần quanh cây cũ, tới khi
 2. **Chia module trong monolith**: cấm truy cập bảng chéo (ArchUnit, Spring Modulith).
 3. **Gateway phía trước** để chuyển được từng route.
 4. **Tách phần ngoại vi trước** (thông báo, báo cáo), phần lõi sau.
-5. **Chuyển traffic dần** (1% → 10% → 100%), theo dõi lỗi và độ trễ.
+5. **Chuyển traffic dần** (1% → 10% → 100%), theo dõi lỗi và latency.
 
 ## 2. Dữ liệu chuyển theo thứ tự nào?
 

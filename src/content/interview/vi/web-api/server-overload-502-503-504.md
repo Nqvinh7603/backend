@@ -37,7 +37,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. App chậm quá timeout LB → 504.
-2. Nút cổ chai hay gặp là pool DB.
+2. Bottleneck hay gặp là pool DB.
 3. Fail fast, trả `503` sớm.
 
 ## 1. Request xếp hàng ở đâu?
@@ -50,7 +50,7 @@ Giống quán ăn đông khách: hàng ngoài cửa (backlog), bàn trong quán 
 | Hàng chờ OS | `server.tomcat.accept-count` | 100 |
 | Pool DB | `hikari.maximum-pool-size` | 10 |
 
-200 thread tranh 10 connection DB là nút cổ chai hay gặp nhất.
+200 thread tranh 10 connection DB là bottleneck hay gặp nhất.
 
 ## 2. Mỗi mã lỗi từ đâu ra?
 
@@ -68,5 +68,5 @@ Giống quán ăn đông khách: hàng ngoài cửa (backlog), bàn trong quán 
 ## Câu hỏi nối tiếp
 
 - **Tăng thread hay pool size được không?** Thường tệ hơn: đẩy thêm tải vào DB đang nghẽn.
-- **Virtual thread có giải quyết?** Không; nút cổ chai dời xuống pool DB.
+- **Virtual thread có giải quyết?** Không; bottleneck dời xuống pool DB.
 - **Bẫy:** "504 nghĩa là load balancer lỗi." Thường là app quá chậm.

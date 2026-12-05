@@ -69,7 +69,7 @@ feat(api)!: drop v1 endpoints
 ```
 
 ### Hoàn tác trong ngày
-Lịch sử **bất biến**: amend tạo commit **mới** với hash mới. Chưa push thì sửa thoải mái; đã push thì thêm một commit sửa.
+Lịch sử **immutable**: amend tạo commit **mới** với hash mới. Chưa push thì sửa thoải mái; đã push thì thêm một commit sửa.
 
 - `git restore file`: bỏ thay đổi chưa stage, mất hẳn
 - `git restore --staged file`: bỏ stage, giữ thay đổi

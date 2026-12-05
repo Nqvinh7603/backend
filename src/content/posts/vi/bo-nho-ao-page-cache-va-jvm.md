@@ -43,7 +43,7 @@ flowchart TD
   PB --> F3["Frame vật lý số 3"]
 ```
 
-### Cấp lười và page fault
+### Lazy allocation và page fault
 `malloc` 1 GB chỉ giữ chỗ; chạm lần đầu mới gây **page fault** và có RAM thật. VSZ lớn không đáng lo, **RSS** mới đáng lo.
 
 | Loại | Khi nào | Giá |
@@ -189,7 +189,7 @@ Pod ở mục 1: `kubectl describe pod` ghi `Last State: Terminated, Reason: OOM
 
 ## Tóm tắt
 
-- Bộ nhớ ảo cấp lười: lo RSS, không lo VSZ.
+- Bộ nhớ ảo cấp phát lazy: lo RSS, không lo VSZ.
 - Thu hồi theo thứ tự: page cache, swap, OOM killer.
 - `OutOfMemoryError` có heap dump; `OOMKilled` (exit 137) thì không.
 - Memory limit = heap + ngoài heap, đo bằng NMT, cộng 20–30%.

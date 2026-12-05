@@ -34,7 +34,7 @@ flowchart TD
 
 1. Tiền không dùng số thực.
 2. `INT(n)`: n chỉ để hiển thị.
-3. Khoá chính dùng `BIGINT` từ đầu.
+3. Primary key dùng `BIGINT` từ đầu.
 
 ## 1. Vì sao không dùng số thực cho tiền?
 
@@ -50,7 +50,7 @@ Sai số nhỏ, nhưng cộng qua hàng triệu giao dịch thì **đối soát 
 
 ## 2. Số trong `INT(11)` nghĩa là gì?
 
-**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8 đã bỏ nó. Khoá chính bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu khoá trên bảng trăm triệu dòng rất đắt.
+**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8 đã bỏ nó. Primary key bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu key trên bảng trăm triệu dòng rất đắt.
 
 ## 3. `varchar` hay `text`?
 

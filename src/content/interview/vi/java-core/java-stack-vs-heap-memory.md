@@ -66,4 +66,4 @@ void handle() {
 
 - **Virtual thread để stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu cái.
 - **Đệ quy lúc nào vẫn ổn?** Khi độ sâu nhỏ, như cây cân bằng.
-- **Bẫy:** "Kiểu nguyên thuỷ luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.
+- **Bẫy:** "Primitive type luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.

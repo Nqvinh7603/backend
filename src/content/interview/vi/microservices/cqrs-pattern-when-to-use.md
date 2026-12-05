@@ -39,7 +39,7 @@ flowchart TD
 
 Giống nhà hàng: bếp (ghi) cần quy trình chặt, thực đơn (đọc) cần dễ xem.
 
-- **Ghi** cần chuẩn hoá, ràng buộc, transaction.
+- **Ghi** cần normalization, constraint, transaction.
 - **Đọc** cần nhanh, lọc nhiều chiều, thường muốn dữ liệu gộp sẵn.
 
 ## 2. Có những mức nào?

@@ -1,6 +1,6 @@
 ---
 title: "Security"
-description: "Xác thực và phân quyền, session và JWT, OAuth2/OIDC, Spring Security, lưu mật khẩu, mã hoá và OWASP Top 10."
+description: "Authentication và authorization, session và JWT, OAuth2/OIDC, Spring Security, lưu mật khẩu, mã hoá và OWASP Top 10."
 order: 90
 concise: true
 subtopics:

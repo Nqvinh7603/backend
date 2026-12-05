@@ -104,14 +104,14 @@ h.addNotRetryableExceptions(
 - Gửi file 50 MB qua Kafka? → Claim check: lên S3, Kafka chở tham chiếu.
 - Mỗi record cần 6–10 phút? → Chia pipeline nhiều stage, hoặc Kafka chỉ chở lệnh.
 ### Lỗi thường gặp
-- Thêm consumer khi nút cổ chai là DB: DB còn chậm hơn.
+- Thêm consumer khi bottleneck là DB: DB còn chậm hơn.
 - Tăng `session.timeout.ms` cho tác vụ dài; giới hạn thật là `max.poll.interval.ms`.
 - Group mới trên topic mới quên điểm bắt đầu, `latest` bỏ qua dữ liệu đã chép.
 ::::
 
 ## 1. Vấn đề
 
-Đội thanh toán thấy lag tăng, liền tăng topic từ 8 lên 32 partition và scale consumer lên 32 pod. Lag **không giảm**: nút cổ chai là DB, 32 pod chỉ dồn thêm kết nối vào DB đang quá tải. Tệ hơn, `murmur2(key) % 32` đổi partition của mọi key, sự kiện cùng tài khoản mất thứ tự trong lúc chuyển.
+Đội thanh toán thấy lag tăng, liền tăng topic từ 8 lên 32 partition và scale consumer lên 32 pod. Lag **không giảm**: bottleneck là DB, 32 pod chỉ dồn thêm kết nối vào DB đang quá tải. Tệ hơn, `murmur2(key) % 32` đổi partition của mọi key, sự kiện cùng tài khoản mất thứ tự trong lúc chuyển.
 
 ## 2. Ý chính
 

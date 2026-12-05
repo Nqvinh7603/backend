@@ -54,7 +54,7 @@ Giống phòng đọc thư viện: nhiều người cùng đọc một cuốn đ
 
 InnoDB khoá trên **bản ghi của index**:
 
-- `WHERE id = ?` theo khoá chính: khoá đúng một dòng, rẻ nhất.
+- `WHERE id = ?` theo primary key: khoá đúng một dòng, rẻ nhất.
 - Theo cột không index: quét và khoá gần như cả bảng.
 
 ## 3. Intention lock để làm gì?

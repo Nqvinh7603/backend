@@ -1,5 +1,5 @@
 ---
-title: "Cập nhật bộ đếm và thống kê click thế nào cho đúng và nhanh?"
+title: "Cập nhật counter và thống kê click thế nào cho đúng và nhanh?"
 level: mid
 access: pro
 order: 410
@@ -15,7 +15,7 @@ quiz:
     - "`views = 101`: mất một lượt (lost update); nên dùng `SET views = views + 1`"
     - "`views = 102`, vì transaction mặc định đã khoá dòng khi đọc"
   answer: 2
-  why: "Đọc-sửa-ghi trong Java để hai request ghi đè nhau. Transaction mặc định không khoá dòng khi `SELECT`, nên phải cập nhật nguyên tử trong DB hoặc dùng `@Version`."
+  why: "Đọc-sửa-ghi trong Java để hai request ghi đè nhau. Transaction mặc định không khoá dòng khi `SELECT`, nên phải cập nhật atomic trong DB hoặc dùng `@Version`."
 ---
 
 ## Trả lời ngắn
@@ -49,7 +49,7 @@ p.setViews(p.getViews() + 1);               // cùng ghi 101
 int incrementViews(long id);                // ĐÚNG: DB tự cộng, không mất lượt
 ```
 
-## 2. Bộ đếm quá nóng thì sao?
+## 2. Counter quá nóng thì sao?
 
 Bài viral làm **một dòng thành điểm tranh khoá**.
 - **Chia slot**: N dòng `(post_id, slot)`, cộng vào một slot ngẫu nhiên, đọc thì `SUM`.
@@ -68,6 +68,6 @@ Dashboard một ngày chỉ cộng 1.440 dòng; đổi lại số liệu trễ t
 
 ## Câu hỏi nối tiếp
 
-- **Atomic update hay `@Version`?** Atomic cho bộ đếm đơn thuần; `@Version` khi sửa nhiều trường theo logic.
+- **Atomic update hay `@Version`?** Atomic cho counter đơn thuần; `@Version` khi sửa nhiều trường theo logic.
 - **Cần chính xác tuyệt đối (tính tiền)?** Chạy batch đếm chính xác, không dùng HyperLogLog.
 - **Bẫy:** "`synchronized` trong Java giải quyết lost update." Không, khi có nhiều instance ứng dụng.

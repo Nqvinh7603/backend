@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 - `ThreadPoolExecutor`: đủ `core` → vào hàng đợi → hàng đợi **đầy** mới tạo thêm tới `max` → rồi mới reject.
-- `newFixedThreadPool` dùng hàng đợi không giới hạn: quá tải không bao giờ reject, chỉ OOM trong im lặng.
+- `newFixedThreadPool` dùng hàng đợi không giới hạn: overload không bao giờ reject, chỉ OOM trong im lặng.
 - Số thread bị chặn bởi tài nguyên hẹp nhất phía sau (connection DB), không chỉ bởi số core.
 - **Virtual thread** tăng throughput cho việc chờ I/O, không giảm latency; đừng pool, giới hạn bằng `Semaphore`.
 - Từ JDK 24, `synchronized` không còn ghim virtual thread; `ThreadLocal` vẫn phải `remove()` trong `finally`.
@@ -32,7 +32,7 @@ flowchart LR
 
 ::::sheet
 ### Vì sao cần thread pool
-Tạo một OS thread cho mỗi việc vừa **tốn** (stack ~1 MB), vừa **không giới hạn**. **Thread pool** giữ sẵn vài thread và một hàng đợi task; `ExecutorService` là interface để nộp task và quản lý vòng đời.
+Tạo một OS thread cho mỗi việc vừa **tốn** (stack ~1 MB), vừa **không giới hạn**. **Thread pool** giữ sẵn vài thread và một hàng đợi task; `ExecutorService` là interface để nộp task và quản lý lifecycle.
 
 - `execute(runnable)`: fire-and-forget, không chờ kết quả
 - `submit(callable)`: lấy kết quả qua `Future`

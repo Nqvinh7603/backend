@@ -21,7 +21,7 @@ flowchart TD
 
 - **Constructor** bắt người gọi ghép tham số theo vị trí, luôn tạo object mới, đúng một class cụ thể.
 - **Static factory** (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn.
-- **Builder** hợp khi nhiều tham số tuỳ chọn và có ràng buộc giữa field: kiểm một chỗ trong `build()`.
+- **Builder** hợp khi nhiều tham số tuỳ chọn và có constraint giữa field: kiểm một chỗ trong `build()`.
 - "Chỉ một instance" luôn có **phạm vi**: mỗi ClassLoader, mỗi container, hay cả cụm; nhiều pod là nhiều JVM.
 - Leak thật là **reference lỗi thời**; dọn tài nguyên bằng try-with-resources, không `finalize`.
 
@@ -42,12 +42,12 @@ public static Money vnd(long a) { ... }
 ```
 
 ### Builder cho nhiều tham số tuỳ chọn
-Từ khoảng bốn tham số, nhiều cái tuỳ chọn: tham số bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, **kiểm tra trong `build()`**, ra object bất biến.
+Từ khoảng bốn tham số, nhiều cái tuỳ chọn: tham số bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, **kiểm tra trong `build()`**, ra object immutable.
 
 | Cách | Vấn đề |
 | --- | --- |
 | Telescoping constructor | `2, 1` không ai đọc ra là gì |
-| JavaBeans + setter | Object dở dang, không bất biến |
+| JavaBeans + setter | Object dở dang, không immutable |
 | Builder | Rõ tên, kiểm tra tập trung |
 
 ### Viết singleton
@@ -82,7 +82,7 @@ Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là 
 ### Ghi nhớ
 - Utility class: constructor `private` ném `AssertionError`.
 - Record vài field thì không cần builder.
-- Lombok `@Builder` không tự kiểm tra ràng buộc.
+- Lombok `@Builder` không tự kiểm tra constraint.
 - Object pool chỉ cho thứ đắt: connection, thread.
 ### Điểm phỏng vấn
 - Static factory hơn constructor ở đâu? → Có tên, trả object cache, trả lớp con.
@@ -108,7 +108,7 @@ Mỗi lần tạo object có vài quyết định ẩn. Constructor giao gần h
 | Static factory | cần tên, cache, trả lớp con ẩn, trả `Optional` | class được thiết kế để kế thừa |
 | Builder | từ khoảng bốn tham số, nhiều cái tuỳ chọn | record 2–4 field nghĩa rõ |
 | Bean Spring (singleton) | có Spring, cần inject và mock | "duy nhất" phải đúng trên nhiều pod |
-| Enum một hằng, holder idiom | ngoài container: bảng tra bất biến | có dependency cần thay trong test |
+| Enum một hằng, holder idiom | ngoài container: bảng tra immutable | có dependency cần thay trong test |
 | DB sequence | duy nhất trên cả cụm: mã đơn, số hoá đơn | chỉ cần duy nhất trong một process |
 
 ### 2.1 Singleton vỡ ở đâu?
@@ -148,21 +148,21 @@ Ngôn ngữ khác: Go dùng hàm `NewX` và `sync.Once`; Kotlin, Python có tham
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** sinh builder và test cho mọi ràng buộc, tìm mọi `getInstance()`, field `static` có trạng thái và `finalize()` trong repo.
+**Giao cho AI:** sinh builder và test cho mọi constraint, tìm mọi `getInstance()`, field `static` có trạng thái và `finalize()` trong repo.
 
 **Tự kiểm trong code AI viết:**
 
 - [ ] `build()` copy mọi collection (`List.copyOf`); dùng lại builder không làm đổi object đã tạo.
-- [ ] Ràng buộc giữa field nằm trong `build()` hoặc compact constructor.
+- [ ] Constraint giữa field nằm trong `build()` hoặc compact constructor.
 - [ ] Không có singleton tự viết khi đã có Spring.
-- [ ] Thứ phải duy nhất trên cả cụm đến từ database, không từ bộ đếm trong RAM.
+- [ ] Thứ phải duy nhất trên cả cụm đến từ database, không từ counter trong RAM.
 - [ ] Không có `finalize()` hay `clone()` mới; tài nguyên đóng bằng try-with-resources.
 
 ## 5. Bài tập
 
-### Bài 1: Builder "bất biến"
+### Bài 1: Builder "immutable"
 
-AI mô tả: "`FlightSearch` bất biến, builder dùng lại được cho nhiều lần tìm".
+AI mô tả: "`FlightSearch` immutable, builder dùng lại được cho nhiều lần tìm".
 
 ```java
 private FlightSearch(Builder b) {
@@ -187,7 +187,7 @@ b.airline("VJ");
 assertEquals(List.of("VN"), first.airlines());   // đỏ: [VN, VJ]
 ```
 
-Sửa: `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai: `build()` bỏ sót ràng buộc giữa field: `from == to`, ngày về trước ngày đi, quá 2 trẻ em mỗi người lớn. Kiểm tất cả và báo mọi lỗi một lần.
+Sửa: `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai: `build()` bỏ sót constraint giữa field: `from == to`, ngày về trước ngày đi, quá 2 trẻ em mỗi người lớn. Kiểm tất cả và báo mọi lỗi một lần.
 ::::
 
 ### Bài 2: Chỗ sinh mã đơn hàng
@@ -203,7 +203,7 @@ A chấp nhận được khi chỉ có một process (job batch, CLI), hoặc m�
 ## Tóm tắt
 
 - Static factory có tên, trả object cache hoặc lớp con ẩn.
-- Builder khi nhiều tham số tuỳ chọn; ràng buộc kiểm trong `build()`, collection luôn copy.
+- Builder khi nhiều tham số tuỳ chọn; constraint kiểm trong `build()`, collection luôn copy.
 - Singleton trong Spring là bean; ngoài Spring dùng holder idiom hoặc enum.
 - "Duy nhất trên cụm" thuộc về database.
 - Không `finalize`, không `clone`: try-with-resources và copy constructor.

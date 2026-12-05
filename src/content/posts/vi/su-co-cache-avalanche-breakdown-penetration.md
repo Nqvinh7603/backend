@@ -95,7 +95,7 @@ Một key luôn nằm trên một node, nên **hot key** làm node đó quá t�
 ::::lab
 **Nhiệm vụ:** Bảo vệ `GET /accounts/{id}/balance` của MiniWallet (Phase 2) khỏi breakdown, avalanche và penetration.
 
-**Tự viết:** single-flight, jitter, cache `NOT_FOUND` trong `BalanceQueryService` · **Được nhờ agent:** bộ đếm query, khung test đồng thời.
+**Tự viết:** single-flight, jitter, cache `NOT_FOUND` trong `BalanceQueryService` · **Được nhờ agent:** counter query, khung test đồng thời.
 
 1. Đếm số query DB; thêm `pg_sleep(0.1)` vào query số dư để giả lập query nặng.
 2. Xoá key `balance:v1:1`, bắn 200 `GET /accounts/1/balance` đồng thời, in số query và thời gian.

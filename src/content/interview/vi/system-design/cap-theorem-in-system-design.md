@@ -61,7 +61,7 @@ N=3, W=2, R=2 → mất 1 node vẫn đọc ghi được
 ## 3. C trong CAP khác C trong ACID thế nào?
 
 - **CAP-C**: mọi bản sao trông như một.
-- **ACID-C**: dữ liệu thoả ràng buộc nghiệp vụ, ví dụ `CHECK (balance >= 0)`.
+- **ACID-C**: dữ liệu thoả constraint nghiệp vụ, ví dụ `CHECK (balance >= 0)`.
 
 ## Câu hỏi nối tiếp
 

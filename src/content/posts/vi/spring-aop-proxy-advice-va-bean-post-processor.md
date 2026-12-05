@@ -10,7 +10,7 @@ series: backend-fundamentals
 tags: [spring-aop, proxy, bean-post-processor, aspectj, pointcut]
 ---
 
-`@Transactional`, `@Async`, `@Cacheable` hay aspect log tự viết đều chạy qua proxy: bài này nói ai tạo proxy, lúc nào, advice nào chạy trước, và vì sao aspect "không chạy". Nên đọc trước phần proxy và vòng đời bean trong [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+`@Transactional`, `@Async`, `@Cacheable` hay aspect log tự viết đều chạy qua proxy: bài này nói ai tạo proxy, lúc nào, advice nào chạy trước, và vì sao aspect "không chạy". Nên đọc trước phần proxy và bean lifecycle trong [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 :::summary
 ```mermaid

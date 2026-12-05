@@ -15,7 +15,7 @@ quiz:
     - "Mỗi transaction sửa một aggregate, cái còn lại cập nhật qua event"
     - "`Order` giữ tham chiếu object tới `Inventory` và sửa thẳng nó"
   answer: 2
-  why: "Một transaction sửa một aggregate; giữa các aggregate tham chiếu bằng id và nhất quán cuối cùng. Sửa cả hai trong một transaction làm aggregate phình và tranh lock."
+  why: "Một transaction sửa một aggregate; giữa các aggregate tham chiếu bằng id và eventual consistency. Sửa cả hai trong một transaction làm aggregate phình và gây lock contention."
 ---
 
 ## Trả lời ngắn
@@ -43,7 +43,7 @@ Giống người và tiền: hai người trùng tên vẫn là hai người (en
 | Khái niệm | Bằng nhau khi | Ví dụ |
 |---|---|---|
 | Entity | cùng id | `Order`, `Customer` |
-| Value object | cùng mọi giá trị, bất biến | `Money`, `Address` |
+| Value object | cùng mọi giá trị, immutable | `Money`, `Address` |
 | Aggregate | là một cụm, sửa qua root | `Order` + các `OrderLine` |
 
 ## 2. Root giữ quy tắc thế nào?
@@ -60,7 +60,7 @@ Không ai sửa `lines` từ bên ngoài, nên quy tắc luôn đúng.
 
 ## 3. Vẽ ranh giới aggregate thế nào?
 
-- **Bao quanh quy tắc phải đúng ngay** (tổng tiền = tổng các dòng), không theo khoá ngoại.
+- **Bao quanh quy tắc phải đúng ngay** (tổng tiền = tổng các dòng), không theo foreign key.
 - **Aggregate nhỏ**: `Customer` không chứa mọi `Order`, nếu không sẽ tranh lock và load chậm.
 - **Tham chiếu aggregate khác bằng id**; đặt hàng xong phát event để `Inventory` trừ tồn trong transaction riêng.
 
@@ -68,4 +68,4 @@ Không ai sửa `lines` từ bên ngoài, nên quy tắc luôn đúng.
 
 - **Ánh xạ JPA thế nào?** Value object dùng `@Embeddable`; chỉ aggregate root có repository.
 - **Hai người cùng sửa một aggregate?** Optimistic locking với `@Version` trên root.
-- **Bẫy:** "Aggregate = bảng cha và các bảng con theo ERD." Ranh giới đến từ quy tắc nghiệp vụ, không từ khoá ngoại.
+- **Bẫy:** "Aggregate = bảng cha và các bảng con theo ERD." Ranh giới đến từ quy tắc nghiệp vụ, không từ foreign key.

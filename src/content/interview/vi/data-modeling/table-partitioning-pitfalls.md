@@ -32,7 +32,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Thiếu khoá partition là quét hết.
-2. Khoá chính phải chứa khoá partition.
+2. Primary key phải chứa partition key.
 3. Lợi lớn nhất: xoá theo khối.
 
 ## 1. Partition có làm truy vấn nhanh hơn?
@@ -44,7 +44,7 @@ Giống cất hoá đơn vào hộp theo tháng: tìm "hoá đơn tháng 3" rấ
 
 ## 2. Partition `orders` theo `created_at` thì cái gì hỏng?
 
-- **Khoá chính**: PostgreSQL bắt khoá partition nằm trong mọi unique, nên PK thành `(id, created_at)`; `id` không còn được đảm bảo duy nhất toàn bảng, FK trỏ tới `orders` cần cả hai cột.
+- **Primary key**: PostgreSQL bắt partition key nằm trong mọi unique, nên PK thành `(id, created_at)`; `id` không còn được đảm bảo duy nhất toàn bảng, FK trỏ tới `orders` cần cả hai cột.
 - **Pruning thất bại** khi bọc cột: `WHERE created_at::date = ?`.
 - **Quên tạo partition tương lai**: insert lỗi. Tạo trước bằng `pg_partman` hoặc job.
 - **Quá nhiều partition**: truy vấn chậm.
