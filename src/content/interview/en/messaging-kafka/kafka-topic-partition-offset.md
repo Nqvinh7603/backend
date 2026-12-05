@@ -23,7 +23,7 @@ quiz:
 A **topic** is a named stream of events, split into **partitions**; each partition is an **append-only log**, and the **offset** is a record's position in it. Kafka **doesn't delete on read**: it deletes only by **retention** or **compaction**.
 
 ```mermaid
-flowchart LR
+flowchart TB
   PR["Producer"] -->|"key order-7"| P1
   subgraph T["Topic orders"]
     P0["P0: offsets 0 1 2 ... 41"]

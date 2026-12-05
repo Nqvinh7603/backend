@@ -13,7 +13,7 @@ tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-r
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   A["Lag grows"] --> B{"Produce rate up?"}
   B -- "yes, temporarily" --> C["Ride it out, check retention"]
   B -- "no" --> D{"Per-record processing slower?"}

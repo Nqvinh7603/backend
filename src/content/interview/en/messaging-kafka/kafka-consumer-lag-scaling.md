@@ -23,7 +23,7 @@ quiz:
 **Lag** is the backlog of unprocessed messages: **log end offset minus committed offset**, best expressed in **seconds**. When lag grows, **diagnose before scaling**; more consumers only help when load is evenly spread.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph T["Topic orders"]
     P0["P0: log end 1,000"]
     P1["P1: log end 9,000"]

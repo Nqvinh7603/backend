@@ -13,7 +13,7 @@ tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   A["send(record)"] --> B["Serializer"]
   B --> C["Partitioner"]
   C --> D["RecordAccumulator<br/>batch theo partition"]

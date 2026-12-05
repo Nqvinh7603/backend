@@ -13,7 +13,7 @@ tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, 
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   H["Handler"] -->|"1. BEGIN: UPDATE balance + INSERT outbox, COMMIT"| DB[("PostgreSQL")]
   DB -->|"2. WAL stream"| CDC["Debezium"]
   CDC -->|"3. publish event"| T[("topic bill-events")]

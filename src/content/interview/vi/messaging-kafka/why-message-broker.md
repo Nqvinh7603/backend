@@ -23,7 +23,7 @@ quiz:
 **Message broker** đứng giữa, **nhận, lưu rồi giao** message: **tách rời service**, **dàn tải đột biến**, phát cho nhiều bên. Cái giá: thêm hệ thống phải vận hành, dữ liệu **trễ**.
 
 ```mermaid
-flowchart LR
+flowchart TB
   P["Order API: 10.000 đơn/giây"] -->|"publish, không chờ"| Q
   subgraph B["Broker"]
     Q["orders: đệm 50.000 message"]

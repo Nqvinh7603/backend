@@ -23,7 +23,7 @@ quiz:
 **ISR** là các replica **theo kịp leader**; **high watermark** là offset mà **mọi replica ISR đã có**, consumer chỉ đọc tới đó. Kafka **bền nhờ nhiều bản sao**, không nhờ ghi đĩa ngay từng message.
 
 ```mermaid
-flowchart LR
+flowchart TB
   P["Producer acks=all"] -->|"ghi offset 42"| L
   subgraph B["Partition orders-0, RF=3"]
     L["Broker 1 leader: tới 42"]

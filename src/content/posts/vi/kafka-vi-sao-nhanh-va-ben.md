@@ -13,7 +13,7 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   P["Producer: batch, nén, key"] --> L["Leader: append vào page cache"]
   L --> F["Follower kéo về: ISR"]
   F --> HW["High watermark tăng, ACK"]

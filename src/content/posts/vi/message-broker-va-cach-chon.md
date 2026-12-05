@@ -13,7 +13,7 @@ tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rab
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   A["Order service"] -->|"publish OrderCreated"| X[("Broker")]
   X --> B["Inventory"]
   X --> C["Notification"]

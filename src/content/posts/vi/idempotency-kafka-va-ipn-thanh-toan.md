@@ -13,7 +13,7 @@ tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, r
 
 :::summary
 ```mermaid
-flowchart LR
+flowchart TB
   M["Message / IPN tới lại"] --> D{"Khoá đã có?"}
   D -->|"chưa"| W["Ghi dấu + nghiệp vụ<br/>cùng transaction"]
   D -->|"rồi"| S["Bỏ qua, trả 'đã xác nhận'"]

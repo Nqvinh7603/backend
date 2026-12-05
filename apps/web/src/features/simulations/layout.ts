@@ -7,6 +7,12 @@ export const ROW_H = 122;
 export const NODE = 52;
 const TOP = 40;
 const GAP = 8; // khoảng hở giữa mũi tên và mép ô
+// Chữ trong sơ đồ (tên ô, dòng phụ, số bước) 13px theo toạ độ SVG; SVG không co dưới MIN_SCALE nên chữ thật luôn ≥ 12px.
+// Màn hẹp hơn thì sơ đồ cuộn ngang trong khung (simulator.tsx).
+export const SIM_TEXT = 13;
+export const MIN_SCALE = 12 / SIM_TEXT;
+export const LABEL_Y = NODE + 18; // đường chân chữ của tên ô
+export const SUB_Y = LABEL_Y + 17; // đường chân chữ của dòng phụ
 
 export type Tone = "ok" | "fail" | "async";
 export const TONE_COLOR: Record<Tone, string> = { ok: "#22c55e", fail: "#f59e0b", async: "#3b82f6" };
@@ -67,7 +73,7 @@ export function placeFlow(flow: ArchFlow) {
 // Điểm mũi tên rời (hoặc chạm) một ô theo hướng (ux, uy). Phía dưới ô có tên và dòng phụ nên chừa thêm chỗ.
 function exit(node: PlacedNode, ux: number, uy: number): [number, number] {
   const halfX = NODE / 2 + GAP;
-  const halfY = uy > 0 ? NODE / 2 + (node.sub ? 40 : 26) + GAP : NODE / 2 + GAP;
+  const halfY = uy > 0 ? NODE / 2 + (node.sub ? SUB_Y - NODE + 8 : LABEL_Y - NODE + 8) + GAP : NODE / 2 + GAP;
   const t = Math.min(halfX / Math.abs(ux || 1e-9), halfY / Math.abs(uy || 1e-9));
   return [node.x + ux * t, node.y + uy * t];
 }
