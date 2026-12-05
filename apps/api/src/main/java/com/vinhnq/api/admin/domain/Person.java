@@ -1,0 +1,25 @@
+package com.vinhnq.api.admin.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+
+/**
+ * One registered user with everything the people table shows: role, live Pro, newsletter opt-in and first source.
+ *
+ * @param lastActiveDay last day with learning activity (profile stats), null when never computed
+ * @param signupSource first source (?ref= or referring site), null for accounts older than source tracking
+ * @param pro live Pro, or null
+ */
+public record Person(long id, String email, String name, String avatarUrl, String role, long roleId, String roleName,
+		int roleRank, String status, Instant createdAt, Instant lastLoginAt, LocalDate lastActiveDay,
+		boolean newsletter, String signupSource, Pro pro) {
+
+	/**
+	 * @param source where the Pro running today came from: PAYMENT, INVITE, MANUAL (granted by an admin) or REQUEST
+	 * (an approved "request Pro")
+	 * @param expiresAt end of the last stacked period, null = no end
+	 */
+	public record Pro(String source, Instant expiresAt) {
+	}
+
+}
