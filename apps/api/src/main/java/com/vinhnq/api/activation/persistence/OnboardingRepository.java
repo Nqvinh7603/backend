@@ -69,6 +69,33 @@ public class OnboardingRepository {
 			.update();
 	}
 
+	/** The welcome step of a member: level (null = none) and when it was answered or skipped (null = not yet). */
+	public record WelcomeRow(String level, Instant welcomeAt) {
+	}
+
+	public Optional<WelcomeRow> welcome(long userId) {
+		return jdbc.sql("select level, welcome_at from onboarding where user_id = :u")
+			.param("u", userId)
+			.query((rs, n) -> new WelcomeRow(rs.getString("level"), instant(rs.getTimestamp("welcome_at"))))
+			.optional();
+	}
+
+	/** Answers (level set) or skips (level null keeps any earlier answer) the welcome step. */
+	public void saveWelcome(long userId, String level, Instant at) {
+		jdbc.sql("""
+				update onboarding set level = coalesce(cast(:level as varchar), level), welcome_at = coalesce(welcome_at, :at)
+				where user_id = :u
+				""").param("level", level).param("at", Timestamp.from(at)).param("u", userId).update();
+	}
+
+	/** Claims the one welcome mail of a member. @return true when this call claimed it (first time) */
+	public boolean claimWelcomeMail(long userId, Instant at) {
+		return jdbc.sql("insert into welcome_mail (user_id, sent_at) values (:u, :at) on conflict (user_id) do nothing")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.update() == 1;
+	}
+
 	/** Step (a): at least one card (a learned / reviewed interview answer) in the synced progress store. */
 	public boolean hasLearnedCard(long userId) {
 		return jdbc.sql("""

@@ -1,0 +1,20 @@
+[(#{welcome.heading})]
+
+[(#{welcome.lead})]
+
+1. [(#{welcome.question})] - [(#{welcome.question.note})]
+[(${questionUrl})]
+
+2. [(#{welcome.simulation})] - [(#{welcome.simulation.note})]
+[(${simulationUrl})]
+
+3. [(#{welcome.sql})] - [(#{welcome.sql.note})]
+[(${sqlUrl})]
+
+[(${trialLine})]
+
+[(#{welcome.signoff})]
+
+--
+[(${footerReason})]
+[(#{site.name})] - [(${baseUrl})]/

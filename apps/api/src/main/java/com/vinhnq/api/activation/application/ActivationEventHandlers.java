@@ -7,6 +7,7 @@ import com.vinhnq.api.pro.domain.ProOrderCreated;
 import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProTrialUsed;
 import com.vinhnq.api.user.domain.AccountCreated;
+import com.vinhnq.api.user.domain.AccountVerified;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +25,30 @@ class ActivationEventHandlers {
 
 	private final FunnelService funnel;
 
+	private final WelcomeMailService welcome;
+
 	@TransactionalEventListener
 	public void on(AccountCreated event) {
 		record(event.userId(), FunnelEvent.SIGNUP, "");
+		if (event.verified()) {
+			// First Google sign-in with an email Google vouches for: welcome now.
+			sendWelcome(event.userId());
+		}
+	}
+
+	/** A password account opened its verification link (or linked Google): welcome, once (the service dedupes). */
+	@TransactionalEventListener
+	public void on(AccountVerified event) {
+		sendWelcome(event.userId());
+	}
+
+	private void sendWelcome(long userId) {
+		try {
+			welcome.send(userId);
+		}
+		catch (RuntimeException ex) {
+			log.warn("welcome mail not queued for user {}", userId, ex);
+		}
 	}
 
 	@TransactionalEventListener

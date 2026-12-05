@@ -31,6 +31,9 @@ public final class MailKinds {
 
 	public static final String REENGAGE = "reengage";
 
+	/** Transactional, once per member after sign-up: not marketing (no consent check, no monthly cap). */
+	public static final String WELCOME = "welcome";
+
 	private MailKinds() {
 	}
 

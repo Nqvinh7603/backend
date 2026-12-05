@@ -2,7 +2,7 @@ package com.vinhnq.api.pro.domain;
 
 /**
  * A Pro rule refused the request; {@code code} is the stable ProblemDetail {@code error} and {@code status} the
- * HTTP status (403 pro_required, 409 pro_request_open / already_pro / order_open / not_open, 429 rate_limited,
+ * HTTP status (403 pro_required, 409 pro_request_open / already_pro / already_lifetime / order_open / not_open, 429 rate_limited,
  * 503 payments_disabled).
  */
 public class ProException extends RuntimeException {

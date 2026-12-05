@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!--/* Welcome (transactional, sent once after sign-up): one line, three starter links, one line about the daily trial. */-->
+<html th:replace="~{layout.html :: layout(~{::content})}" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="content">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td class="pad" style="padding:40px 48px 40px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+        <h1 class="fg h1" style="margin:0 0 14px 0;font-size:22px;line-height:30px;font-weight:700;color:#131a2b;" th:text="#{welcome.heading}">Heading</h1>
+        <p class="fg" style="margin:0 0 22px 0;font-size:16px;line-height:26px;color:#131a2b;" th:text="#{welcome.lead}">Lead</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td class="rule" style="border-top:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;">
+              <a class="accent" th:href="${questionUrl}" href="#" target="_blank" style="color:#1e40af;font-weight:600;text-decoration:none;" th:text="#{welcome.question}">Question</a>
+              <div class="muted" style="font-size:14px;line-height:22px;color:#576074;" th:text="#{welcome.question.note}">Note</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="rule" style="border-top:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;">
+              <a class="accent" th:href="${simulationUrl}" href="#" target="_blank" style="color:#1e40af;font-weight:600;text-decoration:none;" th:text="#{welcome.simulation}">Simulation</a>
+              <div class="muted" style="font-size:14px;line-height:22px;color:#576074;" th:text="#{welcome.simulation.note}">Note</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="rule" style="border-top:1px solid #e3e6ec;border-bottom:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;">
+              <a class="accent" th:href="${sqlUrl}" href="#" target="_blank" style="color:#1e40af;font-weight:600;text-decoration:none;" th:text="#{welcome.sql}">SQL</a>
+              <div class="muted" style="font-size:14px;line-height:22px;color:#576074;" th:text="#{welcome.sql.note}">Note</div>
+            </td>
+          </tr>
+        </table>
+        <p class="muted" style="margin:22px 0 0 0;font-size:15px;line-height:24px;color:#576074;" th:text="${trialLine}">Trial</p>
+        <p class="fg" style="margin:22px 0 0 0;font-size:15px;line-height:24px;color:#131a2b;" th:text="#{welcome.signoff}">Sign-off</p>
+      </td>
+    </tr>
+  </table>
+</th:block>
+</body>
+</html>

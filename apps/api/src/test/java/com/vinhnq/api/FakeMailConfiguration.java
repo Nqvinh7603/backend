@@ -47,8 +47,17 @@ public class FakeMailConfiguration {
 			return attempts.get();
 		}
 
+		/**
+		 * Mails to {@code recipient}, without the welcome mail every new test account gets (see {@link #welcomesTo}), so
+		 * tests about other mails keep counting only their own.
+		 */
 		public List<SentMail> sentTo(String recipient) {
-			return sent.stream().filter(m -> m.to().equalsIgnoreCase(recipient)).toList();
+			return sent.stream().filter(m -> m.to().equalsIgnoreCase(recipient) && !m.isWelcome()).toList();
+		}
+
+		/** Welcome mails (sent once after sign-up) to {@code recipient}. */
+		public List<SentMail> welcomesTo(String recipient) {
+			return sent.stream().filter(m -> m.to().equalsIgnoreCase(recipient) && m.isWelcome()).toList();
 		}
 
 		@Override
@@ -66,6 +75,13 @@ public class FakeMailConfiguration {
 
 	public record SentMail(String to, String from, String fromName, String subject, String text, String html,
 			String listUnsubscribe, String listUnsubscribePost) {
+
+		static final java.util.Set<String> WELCOME_SUBJECTS = java.util.Set.of("Chào mừng bạn đến với SteelReed",
+				"Welcome to SteelReed");
+
+		public boolean isWelcome() {
+			return WELCOME_SUBJECTS.contains(subject);
+		}
 
 		static SentMail of(MimeMessage message) {
 			try {

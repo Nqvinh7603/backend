@@ -2,9 +2,12 @@ package com.vinhnq.api.activation.web;
 
 import com.vinhnq.api.activation.application.FunnelService;
 import com.vinhnq.api.activation.application.OnboardingService;
+import com.vinhnq.api.activation.application.WelcomeService;
 import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.activation.domain.FunnelReport;
 import com.vinhnq.api.activation.domain.Onboarding;
+import com.vinhnq.api.activation.domain.StudyLevel;
+import com.vinhnq.api.activation.domain.Welcome;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
@@ -37,24 +40,67 @@ class ActivationController {
 
 	private final FunnelService funnel;
 
+	private final WelcomeService welcome;
+
 	private final CurrentUser currentUser;
 
 	record Steps(boolean answer, boolean code, boolean simulation) {
 	}
 
-	/** {@code visible}: show the checklist (first 7 days, not dismissed); {@code completed}: celebrate, then dismiss. */
-	record OnboardingBody(boolean visible, Steps steps, int done, int total, boolean completed, Instant endsAt) {
+	/**
+	 * {@code visible}: show the checklist (first 7 days, not dismissed); {@code completed}: celebrate, then dismiss.
+	 * {@code level}: what the member said they study for on the welcome step (null = not answered), for home picks.
+	 */
+	record OnboardingBody(boolean visible, Steps steps, int done, int total, boolean completed, Instant endsAt,
+			String level) {
 
 		static OnboardingBody of(Onboarding o) {
+			return of(o, null);
+		}
+
+		static OnboardingBody of(Onboarding o, StudyLevel level) {
 			return new OnboardingBody(o.visible(), new Steps(o.answer(), o.code(), o.simulation()), o.done(), 3,
-					o.completed(), o.endsAt());
+					o.completed(), o.endsAt(), level == null ? null : level.key());
 		}
 
 	}
 
 	@GetMapping("/api/onboarding")
 	ResponseEntity<OnboardingBody> onboarding(@AuthenticationPrincipal SessionUser principal) {
-		return noStore(OnboardingBody.of(onboarding.state(currentUser.of(principal).id())));
+		long userId = currentUser.of(principal).id();
+		return noStore(OnboardingBody.of(onboarding.state(userId), welcome.state(userId).level()));
+	}
+
+	/** {@code pending}: a new member who has neither answered nor skipped the welcome step yet. */
+	record WelcomeBody(String level, boolean pending, Instant answeredAt) {
+
+		static WelcomeBody of(Welcome w) {
+			return new WelcomeBody(w.level() == null ? null : w.level().key(), w.pending(), w.welcomeAt());
+		}
+
+	}
+
+	@GetMapping("/api/welcome")
+	ResponseEntity<WelcomeBody> welcome(@AuthenticationPrincipal SessionUser principal) {
+		return noStore(WelcomeBody.of(welcome.state(currentUser.of(principal).id())));
+	}
+
+	@Operation(summary = "The welcome step was shown (funnel event welcome_shown; skipped while impersonating)")
+	@PostMapping("/api/welcome/shown")
+	ResponseEntity<WelcomeBody> welcomeShown(@AuthenticationPrincipal SessionUser principal) {
+		return noStore(WelcomeBody.of(welcome.shown(currentUser.of(principal).id())));
+	}
+
+	/** {@code level}: junior | middle | senior, or null to skip ("Bỏ qua"). */
+	record WelcomeAnswer(String level) {
+	}
+
+	@Operation(summary = "Answer (level) or skip (no level) the welcome step; funnel event welcome_level")
+	@PostMapping("/api/welcome")
+	ResponseEntity<WelcomeBody> answerWelcome(@AuthenticationPrincipal SessionUser principal,
+			@RequestBody(required = false) WelcomeAnswer body) {
+		StudyLevel level = StudyLevel.parse(body == null ? null : body.level());
+		return noStore(WelcomeBody.of(welcome.answer(currentUser.of(principal).id(), level)));
 	}
 
 	record SimulationBody(String flow) {

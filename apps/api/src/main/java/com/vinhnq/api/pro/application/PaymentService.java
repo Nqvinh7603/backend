@@ -186,6 +186,10 @@ public class PaymentService implements PaymentConfirmation {
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
+		if (entitlements.hasLifetime(user.id())) {
+			// Pro trọn đời không hết hạn: mua thêm gói nào cũng không thêm được gì.
+			throw new ProException(409, "already_lifetime", "Bạn đã có Pro trọn đời");
+		}
 		Instant now = Instant.now();
 		payments.expireDue(now);
 		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
@@ -354,11 +358,22 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		Instant now = Instant.now();
 		payments.confirm(order.id(), by, providerRef, now);
-		Instant end = entitlements.grantPayment(order.userId(), order.months(), order.id(), by, "order " + order.code());
+		boolean lifetime = payments.plan(order.planCode()).map(Plan::lifetime).orElse(false);
+		Instant end;
+		if (lifetime) {
+			entitlements.grantLifetime(order.userId(), order.id(), by, "order " + order.code());
+			end = null;
+		}
+		else {
+			end = entitlements.grantPayment(order.userId(), order.months(), order.id(), by, "order " + order.code());
+		}
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("user", order.userId());
 		detail.put("amountVnd", order.amountVnd());
 		detail.put("plan", order.planCode());
+		if (lifetime) {
+			detail.put("lifetime", true);
+		}
 		if (order.voucherCode() != null) {
 			detail.put("voucher", order.voucherCode());
 		}

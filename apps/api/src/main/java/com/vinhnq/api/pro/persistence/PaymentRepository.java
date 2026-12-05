@@ -28,13 +28,13 @@ public class PaymentRepository {
 	// --- plans and promo ------------------------------------------------------------------------------------
 
 	public List<Plan> plans() {
-		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active from pro_plan order by sort_order, code")
+		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active, lifetime from pro_plan order by sort_order, code")
 			.query(PaymentRepository::plan)
 			.list();
 	}
 
 	public Optional<Plan> plan(String code) {
-		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active from pro_plan where code = :code")
+		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active, lifetime from pro_plan where code = :code")
 			.param("code", code)
 			.query(PaymentRepository::plan)
 			.optional();
@@ -217,7 +217,7 @@ public class PaymentRepository {
 
 	static Plan plan(ResultSet rs, int n) throws SQLException {
 		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
-				rs.getInt("months"), rs.getBoolean("active"));
+				rs.getInt("months"), rs.getBoolean("active"), rs.getBoolean("lifetime"));
 	}
 
 	static PaymentOrder order(ResultSet rs, int n) throws SQLException {

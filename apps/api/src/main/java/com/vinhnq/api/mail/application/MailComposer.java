@@ -5,6 +5,7 @@ import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.NewPostMail;
 import com.vinhnq.api.mail.domain.ReengageMail;
+import com.vinhnq.api.mail.domain.WelcomeMail;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.net.URI;
 import java.time.Duration;
@@ -91,6 +92,21 @@ public class MailComposer {
 		MailRenderer.Rendered rendered = renderer.render("reengage", locale, model);
 		return new MailMessage(MailKinds.REENGAGE, to, (String) model.get("subject"), rendered.html(), rendered.text(),
 				oneClickUrl);
+	}
+
+	/**
+	 * The transactional welcome mail sent once after sign-up: one line, three starter links, one neutral line about the
+	 * daily trial. No promotion, no unsubscribe (it is not marketing mail).
+	 */
+	public MailMessage welcome(MailLocale locale, String to, WelcomeMail mail) {
+		Map<String, Object> model = common(locale, m("welcome.subject", locale), m("welcome.preheader", locale),
+				m("welcome.reason", locale));
+		model.put("questionUrl", mail.questionUrl());
+		model.put("simulationUrl", mail.simulationUrl());
+		model.put("sqlUrl", mail.sqlUrl());
+		model.put("trialLine", m("welcome.trial", locale, mail.trialUsesPerDay()));
+		MailRenderer.Rendered rendered = renderer.render("welcome", locale, model);
+		return new MailMessage(MailKinds.WELCOME, to, (String) model.get("subject"), rendered.html(), rendered.text());
 	}
 
 	/**
