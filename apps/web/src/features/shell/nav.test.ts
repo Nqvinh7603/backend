@@ -59,7 +59,7 @@ describe("main group", () => {
 describe("mine group", () => {
   it("My boards sits after Saved, members only, with /en link", () => {
     const mine = groups.find((group) => group.key === "mine")!;
-    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "leaderboard"]);
+    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "invite", "leaderboard"]);
     expect(mine.items.find((item) => item.key === "boards")).toMatchObject({ label: "Bảng của tôi", href: "/me/boards/", requiresAuth: true });
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "mine")!;
     expect(en.items.find((item) => item.key === "boards")).toMatchObject({ label: "My boards", href: "/en/me/boards/" });

@@ -24,7 +24,7 @@ export type ProOrder = {
 export type ProStatus = {
   tier: Tier;
   bypass: boolean;
-  entitlement?: { source: "MANUAL" | "INVITE" | "PAYMENT"; startsAt?: string; expiresAt?: string | null } | null;
+  entitlement?: { source: "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL"; startsAt?: string; expiresAt?: string | null } | null;
   request?: ProRequest | null;
   plans: ProPlan[];
   paymentsEnabled: boolean;

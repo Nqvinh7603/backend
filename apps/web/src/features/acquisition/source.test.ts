@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRef, isHumanNavigation, resolveSource } from "./source";
+import { cleanRef, isHumanNavigation, referralCode, resolveSource } from "./source";
 
 const SELF = ["steelreed.com", "www.steelreed.com"];
 
@@ -44,5 +44,22 @@ describe("isHumanNavigation", () => {
     expect(isHumanNavigation(nav({ "user-agent": "facebookexternalhit/1.1" }))).toBe(false);
     expect(isHumanNavigation(nav({ "user-agent": "Googlebot/2.1" }))).toBe(false);
     expect(isHumanNavigation(new Headers({ "user-agent": "Mozilla/5.0", accept: "text/html,*/*" }))).toBe(true);
+  });
+});
+
+describe("referral links", () => {
+  it("Given ?ref=r-<code>, Then the code is kept and the source is referral", () => {
+    expect(referralCode("r-abcd2345")).toBe("abcd2345");
+    expect(referralCode(" R-ABCD2345 ")).toBe("abcd2345");
+    expect(resolveSource("r-abcd2345", "https://www.threads.com/@x", SELF)).toBe("referral");
+  });
+
+  it("Given anything else, Then no code and the ref stays a normal source", () => {
+    expect(referralCode("threads")).toBeNull();
+    expect(referralCode("r-abc")).toBeNull();
+    expect(referralCode("r-abcd1234")).toBeNull();
+    expect(referralCode("r-abcd23456")).toBeNull();
+    expect(referralCode(null)).toBeNull();
+    expect(resolveSource("r-abc", null, SELF)).toBe("r-abc");
   });
 });

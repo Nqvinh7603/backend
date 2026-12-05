@@ -4,6 +4,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { getQuestionDeck } from "@/features/interview/server/catalog";
 import { PlansCompare } from "@/features/pro/plans-compare";
 import { getPublicPlans } from "@/features/pro/server/plans";
+import { ProReferralLine } from "@/features/referral/referral-banner";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 
@@ -28,6 +29,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
     <PageBody className="max-w-[64rem]">
       <PageHeader title={TEXT[lang].title} lead={TEXT[lang].lead} />
       <PlansCompare locale={lang} free={free} pro={deck.length - free} initialPlans={plans} />
+      <ProReferralLine locale={lang} />
     </PageBody>
   );
 }

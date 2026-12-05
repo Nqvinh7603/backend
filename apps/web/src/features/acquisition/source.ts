@@ -6,6 +6,18 @@ export const SOURCE_COOKIE = "sr_src";
 // Lần đầu một trình duyệt vào site: giữ 30 ngày, để đăng ký trong vòng đó vẫn tính về nguồn đầu tiên.
 export const SOURCE_MAX_AGE = 30 * 24 * 60 * 60;
 
+// Link mời của thành viên (05/12/2026): ?ref=r-<mã 8 ký tự base32>. Nguồn ghi là "referral" (không lộ mã trong thống kê),
+// còn mã thì giữ riêng trong cookie sr_rf (HttpOnly, 30 ngày) để API ghi người giới thiệu khi tài khoản mới được tạo.
+export const REFERRAL_COOKIE = "sr_rf";
+export const REFERRAL_MAX_AGE = 30 * 24 * 60 * 60;
+export const REFERRAL_SOURCE = "referral";
+const REFERRAL_CODE = /^r-([a-z2-7]{8})$/;
+
+/** Mã mời trong ?ref (r-abcd2345, không phân biệt hoa thường), hoặc null nếu ref không phải link mời. */
+export function referralCode(ref: string | null | undefined): string | null {
+  return REFERRAL_CODE.exec(ref?.trim().toLowerCase() ?? "")?.[1] ?? null;
+}
+
 const KNOWN: [RegExp, string][] = [
   [/(^|\.)google\./, "google"],
   [/(^|\.)bing\.com$/, "bing"],
@@ -34,6 +46,7 @@ export function cleanRef(ref: string | null | undefined): string | null {
 
 /** @param selfHosts hosts of this site (steelreed.com, www.…, backend.vinhnq.com…): a referer from them is internal. */
 export function resolveSource(ref: string | null | undefined, referer: string | null | undefined, selfHosts: string[]): string | null {
+  if (referralCode(ref)) return REFERRAL_SOURCE;
   const fromRef = cleanRef(ref);
   if (fromRef) return fromRef;
   if (!referer) return "direct";
