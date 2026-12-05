@@ -2,7 +2,7 @@
 title: "Idempotency phần 2: consumer Kafka, idempotent producer và IPN cổng thanh toán"
 description: "Idempotency ở tầng messaging và thanh toán: consumer Kafka khử trùng bằng bảng processed_message, idempotent producer (PID, sequence, max.in.flight ≤ 5) và giới hạn của nó, handler IPN kiểu VNPay theo state machine, đối soát, và bảng tổng hợp lưu gì, giữ bao lâu ở từng tầng."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro
 kind: concept

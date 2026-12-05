@@ -2,7 +2,7 @@
 title: "Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability"
 description: "Không cấu hình nào tối đa được cả bốn mục tiêu: xếp hạng throughput, latency, durability, availability trước (hệ thống tài chính khác hệ thống ingestion), rồi chọn giá trị cho producer, consumer, topic và broker theo mặc định của Kafka 4.x; kèm Spring Boot, bẫy auto-commit, CooperativeSticky và KIP-848 và cách duyệt cấu hình AI viết."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

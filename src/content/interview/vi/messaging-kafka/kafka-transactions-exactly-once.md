@@ -5,7 +5,7 @@ access: pro_only
 order: 540
 subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]
-posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]
+posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu, spring-kafka-spring-amqp-thuc-chien]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]
 quiz:
   question: "Consumer đọc Kafka, ghi DB rồi gửi sang topic khác trong một Kafka transaction. Transaction abort sau khi đã ghi DB. Điều gì đúng?"

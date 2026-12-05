@@ -2,7 +2,7 @@
 title: "Kafka trong thực tế (1): số partition, message lớn, lag và tác vụ chạy lâu"
 description: "Bài toán vận hành Kafka hay gặp và pattern xử lý: tính số partition theo throughput ghi và đọc, thu nhỏ topic, message lớn với claim check, consumer lag, tác vụ chạy lâu, poison pill với retry topic và DLT, hot partition."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro
 kind: concept

@@ -5,7 +5,7 @@ access: pro
 order: 130
 subtopic: messaging-basics
 tags: [delivery-semantics, reliability]
-posts: [message-broker-va-cach-chon]
+posts: [message-broker-va-cach-chon, rabbitmq-ack-prefetch-dlx-retry]
 related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-transactions-exactly-once]
 quiz:
   question: "Consumer commit offset trước rồi mới xử lý, và process crash giữa lúc xử lý. Đây là ngữ nghĩa nào và hậu quả là gì?"

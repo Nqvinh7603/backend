@@ -2,7 +2,7 @@
 title: "Distributed transactions: 2PC, TCC, saga, pivot transactions and the transactional outbox"
 description: "Why cross-service transactions never give true strong consistency, the consistency ladder from 2PC, AT, TCC and 2-phase messages down to saga, orchestration vs choreography, pivot transactions, countermeasures for a saga's missing isolation, and two myths: distributed transactions raise TPS, and the outbox solves distributed transactions."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

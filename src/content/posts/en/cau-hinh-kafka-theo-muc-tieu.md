@@ -2,7 +2,7 @@
 title: "Tuning Kafka for your goal: throughput, latency, durability, availability"
 description: "No configuration maxes out all four goals: rank throughput, latency, durability and availability first (a financial system differs from an ingestion pipeline), then pick producer, consumer, topic and broker values against Kafka 4.x defaults; plus Spring Boot, the auto-commit trap, CooperativeSticky and KIP-848 and how to review AI-written config."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

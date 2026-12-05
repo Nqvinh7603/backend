@@ -5,7 +5,7 @@ access: pro
 order: 530
 subtopic: reliable-processing
 tags: [kafka, retry, dlq, poison-pill]
-posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness]
+posts: [kafka-so-partition-lag-va-tac-vu-dai, kafka-consumer-group-rebalance-va-liveness, rabbitmq-ack-prefetch-dlx-retry, spring-kafka-spring-amqp-thuc-chien]
 related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-lag-scaling]
 quiz:
   question: "A malformed JSON record always fails deserialization, and the handler retries it forever. What is the effect and the right fix?"

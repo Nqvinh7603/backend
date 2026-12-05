@@ -5,7 +5,7 @@ access: free
 order: 120
 subtopic: messaging-basics
 tags: [queue, pub-sub, messaging-patterns]
-posts: [message-broker-va-cach-chon]
+posts: [message-broker-va-cach-chon, rabbitmq-exchange-queue-routing]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]
 quiz:
   question: "Event `OrderPlaced` phải tới service email, kho và analytics, mỗi service xử lý đủ mọi event. Trong Kafka cấu hình thế nào?"

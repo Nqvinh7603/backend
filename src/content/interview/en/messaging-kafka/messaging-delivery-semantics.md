@@ -5,7 +5,7 @@ access: pro
 order: 130
 subtopic: messaging-basics
 tags: [delivery-semantics, reliability]
-posts: [message-broker-va-cach-chon]
+posts: [message-broker-va-cach-chon, rabbitmq-ack-prefetch-dlx-retry]
 related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-transactions-exactly-once]
 quiz:
   question: "A consumer commits the offset first and processes afterward, and the process crashes mid-processing. Which semantic is this and what is the result?"

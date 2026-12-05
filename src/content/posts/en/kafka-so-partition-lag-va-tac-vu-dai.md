@@ -2,7 +2,7 @@
 title: "Kafka in practice (1): partition count, large messages, lag and long-running tasks"
 description: "Common Kafka operating problems and the patterns that solve them: sizing partitions from write and read throughput, shrinking a topic, large messages with a claim check, consumer lag, long-running tasks, poison pills with retry topics and a DLT, and hot partitions."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro
 kind: concept

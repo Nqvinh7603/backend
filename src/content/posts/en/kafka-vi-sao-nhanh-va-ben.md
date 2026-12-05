@@ -2,7 +2,7 @@
 title: "Why Kafka is fast and durable: the log, zero-copy, batching and replication"
 description: "Kafka isn't 'fast' in the low-latency sense; it's built for throughput: an append-only log with sequential I/O, zero-copy, writes to the page cache without fsync, cheap consumers thanks to offsets, client-side batching and compression, partitions and consumer groups. Then durability: replication, ISR, the high watermark, acks, min.insync.replicas, unclean leader election and ELR on Kafka 4.x (KRaft only); plus how to review producer config an AI wrote."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

@@ -8,6 +8,7 @@ export const AREAS = [
   "spring",
   "concurrency",
   "devops-tooling",
+  "messaging",
   "system-design",
   "security",
 ] as const;
@@ -23,6 +24,7 @@ export const areaNames: Record<Area, { vi: string; en: string }> = {
   spring: { vi: "Spring", en: "Spring" },
   concurrency: { vi: "Concurrency", en: "Concurrency" },
   "devops-tooling": { vi: "Git, DevOps & Tooling", en: "Git, DevOps & Tooling" },
+  messaging: { vi: "Message Broker", en: "Messaging" },
   "system-design": { vi: "System Design", en: "System Design" },
   security: { vi: "Security", en: "Security" },
 };

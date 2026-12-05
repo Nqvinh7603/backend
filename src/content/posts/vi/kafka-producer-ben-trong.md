@@ -2,7 +2,7 @@
 title: "Kafka producer bên trong: send(), batching, partitioner và transaction"
 description: "Đường đi của record từ send() tới broker (RecordAccumulator, sender thread, buffer.memory, max.block.ms), số đo linger.ms và nén trên Kafka 4.3, uniform sticky partitioner, retry đúng cách, và transaction bên trong: coordinator, control marker, LSO, fencing."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

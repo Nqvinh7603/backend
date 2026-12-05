@@ -292,7 +292,7 @@ export const archFlows: ArchFlow[] = [
     level: "mid",
     title: t("RabbitMQ: exchange chia message vào các queue", "RabbitMQ: the exchange routes messages into queues"),
     post: "message-broker-va-cach-chon",
-    also: ["giao-tiep-realtime-va-message-broker"],
+    also: ["giao-tiep-realtime-va-message-broker", "rabbitmq-exchange-queue-routing", "kafka-vs-rabbitmq-khi-nao-chon"],
     nodes: [
       { id: "order", label: same("order-service"), sub: "producer", col: 0, row: 1 },
       { id: "ex", label: same("orders"), sub: "exchange (topic)", col: 1, row: 1 },
@@ -318,7 +318,7 @@ export const archFlows: ArchFlow[] = [
     level: "mid",
     title: t("Kafka: partition, consumer group và offset", "Kafka: partitions, consumer groups and offsets"),
     post: "kafka-consumer-group-rebalance-va-liveness",
-    also: ["kafka-so-partition-lag-va-tac-vu-dai", "cau-hinh-kafka-theo-muc-tieu", "kafka-vi-sao-nhanh-va-ben", "message-broker-va-cach-chon", "kafka-dual-write-exactly-once-va-thu-tu"],
+    also: ["kafka-so-partition-lag-va-tac-vu-dai", "cau-hinh-kafka-theo-muc-tieu", "kafka-vi-sao-nhanh-va-ben", "message-broker-va-cach-chon", "kafka-dual-write-exactly-once-va-thu-tu", "kafka-vs-rabbitmq-khi-nao-chon", "spring-kafka-spring-amqp-thuc-chien"],
     nodes: [
       { id: "prod", label: same("order-service"), sub: "producer", col: 0, row: 1 },
       { id: "p0", label: same("orders P0"), sub: "Kafka partition", col: 1, row: 0 },
@@ -370,7 +370,7 @@ export const archFlows: ArchFlow[] = [
     level: "senior",
     title: t("RabbitMQ: retry có độ trễ và dead-letter queue", "RabbitMQ: delayed retry and a dead-letter queue"),
     post: "message-broker-va-cach-chon",
-    also: ["idempotency-kafka-va-ipn-thanh-toan"],
+    also: ["idempotency-kafka-va-ipn-thanh-toan", "rabbitmq-ack-prefetch-dlx-retry", "spring-kafka-spring-amqp-thuc-chien"],
     nodes: [
       { id: "q", label: same("q.payment"), sub: "queue", col: 0, row: 1 },
       { id: "svc", label: same("payment-service"), sub: "consumer", col: 1, row: 1 },

@@ -2,7 +2,7 @@
 title: "Distributed transaction: 2PC, TCC, saga, pivot transaction và transactional outbox"
 description: "Vì sao transaction xuyên service không có strong consistency thật, thang mức nhất quán từ 2PC, AT, TCC, 2-phase message tới saga, orchestration vs choreography, pivot transaction, cách bù cho việc saga thiếu isolation, và hai hiểu lầm: distributed transaction tăng TPS, outbox giải quyết distributed transaction."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

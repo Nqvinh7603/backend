@@ -2,7 +2,7 @@
 title: "Message brokers: four problems with request-response and how to choose a broker"
 description: "Why you need a message broker: four problems synchronous calls can't solve, what it costs you, how an event differs from a response, and how to choose between a database-as-queue, Redis, RabbitMQ, NATS, Pulsar and Kafka."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: mid
 access: pro
 kind: concept

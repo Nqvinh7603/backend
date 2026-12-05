@@ -113,7 +113,7 @@ export function PracticeView({ locale, items, topics, filters = emptyFilters, on
 }
 
 // Thứ tự nhóm chủ đề: nền tảng trước (giống lộ trình), chủ đề lạ xếp cuối.
-const TOPIC_ORDER = ["java-core", "oop-design", "dsa", "database", "api-web", "spring", "concurrency", "security", "devops-tooling", "system-design"];
+const TOPIC_ORDER = ["java-core", "oop-design", "dsa", "database", "api-web", "spring", "concurrency", "security", "devops-tooling", "messaging", "system-design"];
 
 // Trong một chủ đề: dễ → khó, cùng độ khó thì theo thứ tự bài.
 const easyFirst = (items: PracticeSummary[]) => [...items].sort((a, b) => DIFFICULTIES.indexOf(a.difficulty) - DIFFICULTIES.indexOf(b.difficulty) || a.order - b.order);

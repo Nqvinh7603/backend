@@ -2,7 +2,7 @@
 title: "Inside Kafka consumer groups: rebalancing, assignors, static membership and liveness"
 description: "Coordinator and group leader, JoinGroup/SyncGroup, four assignment strategies measured on Kafka 4.3, static membership for rolling deploys, heartbeats versus max.poll.interval.ms, the endless reprocessing loop, and poison pills."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

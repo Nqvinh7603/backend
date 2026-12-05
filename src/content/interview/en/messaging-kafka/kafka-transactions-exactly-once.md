@@ -5,7 +5,7 @@ access: pro_only
 order: 540
 subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]
-posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]
+posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu, spring-kafka-spring-amqp-thuc-chien]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]
 quiz:
   question: "A consumer reads Kafka, writes the DB, then sends to another topic inside one Kafka transaction. The transaction aborts after the DB write. What is true?"

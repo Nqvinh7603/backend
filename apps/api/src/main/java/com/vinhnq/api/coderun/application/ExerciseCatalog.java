@@ -48,7 +48,7 @@ public class ExerciseCatalog {
 
 	/** The roadmap areas of src/lib/taxonomy.ts (the web checks the same list in a test). */
 	static final Set<String> TOPICS = Set.of("java-core", "oop-design", "dsa", "database", "api-web", "spring",
-			"concurrency", "devops-tooling", "system-design", "security");
+			"concurrency", "devops-tooling", "messaging", "system-design", "security");
 
 	static final int MIN_HINTS = 2;
 
