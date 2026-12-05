@@ -4,6 +4,7 @@ description: "Why services die from a growing queue or hang on shutdown; choosin
 date: 2026-11-17
 area: concurrency
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlocal]

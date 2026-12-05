@@ -4,6 +4,7 @@ description: "ResponseEntity với 201 + Location và 204, envelope hay body thu
 date: 2026-11-18
 area: api-web
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [dto, response-entity, bean-validation, custom-constraint, mapstruct, springdoc]

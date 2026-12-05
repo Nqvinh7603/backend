@@ -4,6 +4,7 @@ description: "Encoding, hashing, encryption, MAC và chữ ký số mỗi cái t
 date: 2026-11-18
 area: security
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [hashing, encryption, hmac, digital-signature, tls]

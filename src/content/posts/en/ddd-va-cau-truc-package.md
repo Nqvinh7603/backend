@@ -4,6 +4,7 @@ description: "Splitting a codebase by business capability: package-by-layer vers
 date: 2026-11-18
 area: oop-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [domain-driven-design, bounded-context, aggregate, value-object, package-by-feature, archunit]

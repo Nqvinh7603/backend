@@ -1,7 +1,7 @@
 ---
 title: "Record là gì, khác class thường thế nào và có dùng làm JPA entity được không?"
 level: junior
-access: free
+access: pro
 order: 440
 subtopic: classes-enums-records
 tags: [record, java-17, jpa]

@@ -1,7 +1,7 @@
 ---
 title: "API gateway khác load balancer thế nào, và hai thứ đứng cùng nhau ra sao?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]

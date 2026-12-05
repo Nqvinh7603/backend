@@ -4,6 +4,7 @@ description: "Basic auth, API key, session cookie với đủ cờ bảo mật, 
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [authentication, session-cookie, jwt, refresh-token, spring-security]

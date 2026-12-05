@@ -4,6 +4,7 @@ description: "Senior-level REST API design, part 1: the design-first mindset, ge
 date: 2026-11-18
 area: api-web
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting]

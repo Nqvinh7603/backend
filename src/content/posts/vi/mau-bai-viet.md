@@ -1,5 +1,6 @@
 ---
 title: "Mẫu bài viết"
+access: pro
 description: "Bài nháp mẫu theo khung v2 \"Gọn, dễ hiểu\", chỉ hiện khi chạy dev. Quy tắc từng phần ở src/content/posts/README.md."
 date: 2026-11-08
 tags: [mau, java, system-design]

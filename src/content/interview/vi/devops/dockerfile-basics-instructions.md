@@ -1,7 +1,7 @@
 ---
 title: "Dockerfile là gì? Viết một Dockerfile cơ bản gồm những lệnh nào?"
 level: junior
-access: free
+access: pro
 order: 240
 subtopic: docker
 tags: [docker, dockerfile, image]

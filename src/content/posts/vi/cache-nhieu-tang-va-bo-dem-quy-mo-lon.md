@@ -4,6 +4,7 @@ description: "Cache nằm ở đâu từ client tới database, ba công dụng 
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: system-design
 tags: [caching, cdn, redis, counter, hyperloglog, bloom-filter]

@@ -4,6 +4,7 @@ description: "Agent code tốt tới đâu là do vòng phản hồi: lệnh bui
 date: 2026-11-27
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [ai-agent, agents-md, archunit, fast-feedback, developer-experience, clean-code]

@@ -4,6 +4,7 @@ description: "Where derived queries fall short, JPQL and native queries with @Qu
 date: 2026-11-17
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-in-view]

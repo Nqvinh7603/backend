@@ -1,7 +1,7 @@
 ---
 title: "Vì sao String bất biến? String pool là gì, new String(\"abc\") tạo mấy object?"
 level: junior
-access: free
+access: pro
 order: 320
 subtopic: strings-equality
 tags: [string, immutability, memory]

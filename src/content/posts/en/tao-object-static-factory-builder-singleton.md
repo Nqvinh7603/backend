@@ -4,6 +4,7 @@ description: "A constructor makes the caller decide parameter order, whether a n
 date: 2026-11-19
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [static-factory, builder-pattern, singleton, object-creation, effective-java]

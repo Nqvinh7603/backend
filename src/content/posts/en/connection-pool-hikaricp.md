@@ -4,6 +4,7 @@ description: "Why connection pools exist, how HikariCP waits for a connection, t
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [connection-pool, hikaricp, pgbouncer, littles-law, virtual-threads]

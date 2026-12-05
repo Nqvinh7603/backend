@@ -4,6 +4,7 @@ description: "Trọn luồng thanh toán redirect từ bước 1 đến 9.2.3: c
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]

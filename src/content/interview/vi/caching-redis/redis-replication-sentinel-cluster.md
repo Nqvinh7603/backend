@@ -1,7 +1,7 @@
 ---
 title: "Replication, Sentinel và Redis Cluster hoạt động thế nào, khi nào chọn cái nào?"
 level: senior
-access: pro
+access: pro_only
 order: 510
 subtopic: redis-ops
 tags: [redis, replication, sentinel, cluster]

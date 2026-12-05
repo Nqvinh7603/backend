@@ -4,6 +4,7 @@ description: "Đọc lại một cài đặt distributed lock bằng Redis từ 
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: backend-advanced
 tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]

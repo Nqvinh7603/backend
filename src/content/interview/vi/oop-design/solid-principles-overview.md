@@ -1,7 +1,7 @@
 ---
 title: "SOLID là gì và vì sao cần nó trong công việc hằng ngày?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: solid
 tags: [solid, design-principles]

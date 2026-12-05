@@ -4,6 +4,7 @@ description: "Five classic attacks seen from a Java backend: how they work and w
 date: 2026-11-18
 area: security
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]

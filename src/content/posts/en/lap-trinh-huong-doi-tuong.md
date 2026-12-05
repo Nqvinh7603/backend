@@ -4,6 +4,7 @@ description: "Why bad data gets in when anyone can change a field: objects, cons
 date: 2026-11-17
 area: oop-design
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [class-object, constructor, static, package, access-modifier]

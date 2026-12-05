@@ -1,7 +1,7 @@
 ---
 title: "Kể về lần bạn vào một dự án đang chạy: bạn làm quen codebase thế nào?"
 level: junior
-access: pro
+access: free
 order: 120
 subtopic: new-work
 tags: [onboarding, codebase, behavioral]

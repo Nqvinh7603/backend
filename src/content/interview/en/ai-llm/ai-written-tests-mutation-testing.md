@@ -1,7 +1,7 @@
 ---
 title: "AI-written tests are all green: how do you know they're worth anything?"
 level: mid
-access: free
+access: pro
 order: 710
 subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]

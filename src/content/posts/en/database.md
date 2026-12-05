@@ -4,6 +4,7 @@ description: "Why an INT id, FLOAT money, utf8 strings or a UUID v4 primary key,
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]

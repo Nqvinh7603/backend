@@ -4,6 +4,7 @@ description: "Trả lời từ tài liệu nội bộ mà không lộ dòng ngư
 date: 2026-11-27
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [rag, pgvector, embedding, hnsw, vector-search, postgresql, spring-ai]

@@ -1,7 +1,7 @@
 ---
 title: "A service occasionally slows the whole database for minutes, then recovers. How do you investigate and set timeouts?"
 level: senior
-access: pro
+access: pro_only
 order: 440
 subtopic: spring-transactional
 tags: [incident, timeout, long-transaction, batch]

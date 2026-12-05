@@ -1,7 +1,7 @@
 ---
 title: "Liskov Substitution là gì? Vì sao Square extends Rectangle sai, và còn ví dụ vi phạm nào khác?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: solid
 tags: [solid, lsp, inheritance]

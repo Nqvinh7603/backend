@@ -1,7 +1,7 @@
 ---
 title: "Các thuật toán rate limiting: fixed window, sliding window, token bucket, leaky bucket khác nhau thế nào?"
 level: mid
-access: free
+access: pro
 order: 420
 subtopic: redis-patterns
 tags: [rate-limiting, algorithms]

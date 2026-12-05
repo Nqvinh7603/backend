@@ -1,7 +1,7 @@
 ---
 title: "Docker Compose dùng để làm gì, viết file compose cho Spring Boot + PostgreSQL + Redis thế nào?"
 level: junior
-access: free
+access: pro
 order: 280
 subtopic: docker
 tags: [docker, docker-compose, local-dev]

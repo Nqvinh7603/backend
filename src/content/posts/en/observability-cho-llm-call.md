@@ -4,6 +4,7 @@ description: "Which request burned 40,000 tokens, which prompt version made answ
 date: 2026-11-27
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [observability, opentelemetry, llm, token-usage, micrometer, spring-ai, cost]

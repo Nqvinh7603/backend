@@ -1,7 +1,7 @@
 ---
 title: "Eager, cooperative rebalance và KIP-848 khác nhau thế nào, và làm sao rolling deploy 50 pod mà lag không tăng vọt?"
 level: senior
-access: pro
+access: pro_only
 order: 450
 subtopic: consumer
 tags: [kafka, rebalance, kip-848]

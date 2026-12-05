@@ -1,7 +1,7 @@
 ---
 title: "while, do-while và for khác nhau thế nào? break, continue, return và System.exit khác nhau ra sao?"
 level: junior
-access: free
+access: pro
 order: 240
 subtopic: types-operators
 tags: [control-flow, loops]

@@ -1,7 +1,7 @@
 ---
 title: "Walk through the path of a request in Spring MVC via the DispatcherServlet?"
 level: mid
-access: free
+access: pro
 order: 350
 subtopic: web-mvc
 tags: [spring-mvc, dispatcherservlet, request-flow]

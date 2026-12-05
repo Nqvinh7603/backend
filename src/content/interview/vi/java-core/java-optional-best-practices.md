@@ -1,7 +1,7 @@
 ---
 title: "Dùng Optional thế nào cho đúng? orElse khác orElseGet ra sao?"
 level: mid
-access: free
+access: pro
 order: 740
 subtopic: lambda-streams
 tags: [optional, api-design]

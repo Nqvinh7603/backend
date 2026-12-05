@@ -4,6 +4,7 @@ description: "Why readability sets the cost of change when your code's readers i
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [clean-code, readability, naming, guard-clause, cognitive-complexity, single-responsibility]

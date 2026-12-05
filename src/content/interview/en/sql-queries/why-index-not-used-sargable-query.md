@@ -1,7 +1,7 @@
 ---
 title: "Why does a query still do a Seq Scan despite an index, and is a Seq Scan always bad?"
 level: junior
-access: free
+access: pro
 order: 420
 subtopic: indexes
 tags: [index, query-optimization, explain]

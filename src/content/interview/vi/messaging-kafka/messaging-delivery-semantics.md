@@ -1,7 +1,7 @@
 ---
 title: "At-most-once, at-least-once và exactly-once nghĩa là gì?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: messaging-basics
 tags: [delivery-semantics, reliability]

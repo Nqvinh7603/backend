@@ -1,7 +1,7 @@
 ---
 title: "Chống replay cho webhook/API đối tác và xoay secret ký mà không downtime thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 620
 subtopic: service-to-service
 tags: [webhook, replay-attack, key-rotation, hmac]

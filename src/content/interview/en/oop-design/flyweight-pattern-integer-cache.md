@@ -1,7 +1,7 @@
 ---
 title: "What is the Flyweight pattern? Why does the Integer cache make `==` sometimes true, sometimes false?"
 level: mid
-access: free
+access: pro
 order: 450
 subtopic: structural-patterns
 tags: [design-pattern, structural, flyweight, memory]

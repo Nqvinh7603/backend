@@ -4,6 +4,7 @@ description: "Vì sao cần ORM, JDBC, JPA, Hibernate và Spring Data JPA là g�
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [jpa, hibernate, jdbc, spring-data-jpa, hikaricp, flyway]

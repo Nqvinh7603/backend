@@ -4,6 +4,7 @@ description: "Review để làm gì khi số PR tăng nhanh hơn sức đọc c�
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, pull-request, review-comments, static-analysis, archunit]

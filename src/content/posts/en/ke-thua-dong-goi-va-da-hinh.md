@@ -4,6 +4,7 @@ description: "Why adding one customer tier meant editing nine files: put behavio
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overloading, downcasting]

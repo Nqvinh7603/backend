@@ -1,7 +1,7 @@
 ---
 title: "Khi nào chọn sealed interface cộng record thay vì enum? Refactor chuỗi if/else theo \"loại\" thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 470
 subtopic: classes-enums-records
 tags: [sealed, enum, refactoring]

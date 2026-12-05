@@ -1,7 +1,7 @@
 ---
 title: "URL shortener: how do you make codes unguessable, keep one code per long URL, and survive the ID allocator dying?"
 level: senior
-access: pro
+access: pro_only
 order: 540
 subtopic: classic-designs
 tags: [url-shortener, id-generation, concurrency]

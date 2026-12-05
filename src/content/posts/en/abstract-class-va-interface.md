@@ -4,6 +4,7 @@ description: "Why callers should depend on a contract rather than a concrete imp
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [abstract-class, interface, default-method, sealed-interface, initialization-order]

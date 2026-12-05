@@ -4,6 +4,7 @@ description: "The API list, preventing overbooking with a conditional update, id
 date: 2026-11-17
 area: system-design
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [overbooking, idempotency-key, conditional-update, testcontainers, archunit, n-plus-1]

@@ -4,6 +4,7 @@ description: "Cú pháp cron của Unix, Spring và Quartz khác nhau ra sao, fi
 date: 2026-11-17
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [cron-expression, scheduled, shedlock, quartz, idempotency]

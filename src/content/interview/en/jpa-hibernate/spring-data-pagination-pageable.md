@@ -1,7 +1,7 @@
 ---
 title: "How does pagination work in Spring Data? How is Page different from Slice?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: spring-data-queries
 tags: [pagination, spring-data, pageable]

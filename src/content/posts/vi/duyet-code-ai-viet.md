@@ -4,6 +4,7 @@ description: "PR do AI viết dài, tự tin và trông hợp lý. Cách để m
 date: 2026-11-27
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, ai-generated-code, archunit, mutation-testing, static-analysis, pull-request]

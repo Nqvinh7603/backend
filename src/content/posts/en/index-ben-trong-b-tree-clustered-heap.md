@@ -4,6 +4,7 @@ description: "Why databases use B+trees, how an InnoDB clustered index differs f
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat, unique-index]

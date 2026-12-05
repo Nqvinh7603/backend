@@ -1,7 +1,7 @@
 ---
 title: "COUNT(*), COUNT(col) và COUNT(DISTINCT col) khác nhau thế nào, nhất là sau LEFT JOIN?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: joins-subqueries
 tags: [aggregation, null, join]

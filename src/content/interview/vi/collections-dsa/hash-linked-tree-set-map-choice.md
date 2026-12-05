@@ -1,7 +1,7 @@
 ---
 title: "HashSet/HashMap, LinkedHashSet/LinkedHashMap và TreeSet/TreeMap khác nhau thế nào, chọn cái nào?"
 level: junior
-access: free
+access: pro
 order: 150
 subtopic: choose-collection
 tags: [collections, set, map]

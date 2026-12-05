@@ -1,7 +1,7 @@
 ---
 title: "Why is 0.1 + 0.2 != 0.3, and why not use double for money? How do you use BigDecimal correctly?"
 level: mid
-access: free
+access: pro
 order: 290
 subtopic: types-operators
 tags: [bigdecimal, money, floating-point]

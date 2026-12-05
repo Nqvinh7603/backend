@@ -1,7 +1,7 @@
 ---
 title: "What is clean code, and how should you name things, write functions and use comments?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: clean-code
 tags: [clean-code, naming, readability]

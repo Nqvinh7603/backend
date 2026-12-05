@@ -1,7 +1,7 @@
 ---
 title: "How do MyBatis first- and second-level caches differ? When does a cache return wrong data?"
 level: senior
-access: pro
+access: pro_only
 order: 700
 subtopic: mybatis
 tags: [mybatis, cache, first-level-cache, second-level-cache]

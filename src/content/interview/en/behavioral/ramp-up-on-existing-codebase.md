@@ -1,7 +1,7 @@
 ---
 title: "Tell me about joining a project already in production: how did you get to know the codebase?"
 level: junior
-access: pro
+access: free
 order: 120
 subtopic: new-work
 tags: [onboarding, codebase, behavioral]

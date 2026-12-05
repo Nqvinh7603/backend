@@ -4,6 +4,7 @@ description: "Chạy lại bốn isolation level trên MySQL 8.4 và PostgreSQL 
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [mvcc, undo-log, history-list-length, wal, isolation-level, vacuum]

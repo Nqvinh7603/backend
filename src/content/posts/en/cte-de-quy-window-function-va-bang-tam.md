@@ -4,6 +4,7 @@ description: "When a subquery re-runs for every row, when a CTE is inlined or ma
 date: 2026-11-19
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [cte, recursive-cte, window-function, subquery, temporary-table]

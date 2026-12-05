@@ -1,7 +1,7 @@
 ---
 title: "Type erasure là gì và gây ra những hạn chế nào?"
 level: mid
-access: free
+access: pro
 order: 630
 subtopic: generics
 tags: [generics, type-erasure]

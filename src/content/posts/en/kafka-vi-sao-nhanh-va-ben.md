@@ -4,6 +4,7 @@ description: "Kafka isn't 'fast' in the low-latency sense; it's built for throug
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-group]

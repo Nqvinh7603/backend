@@ -4,6 +4,7 @@ description: "The plan for MiniWallet, the project behind the site's hands-on la
 date: 2026-11-20
 area: system-design
 level: mid
+access: free
 kind: practice
 series: backend-advanced
 tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]

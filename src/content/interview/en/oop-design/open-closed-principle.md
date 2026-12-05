@@ -1,7 +1,7 @@
 ---
 title: "What is the Open/Closed Principle? Is it always good, and how does it relate to Dependency Inversion?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: solid
 tags: [solid, ocp, strategy]

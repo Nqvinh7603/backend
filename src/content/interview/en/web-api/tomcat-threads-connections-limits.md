@@ -1,7 +1,7 @@
 ---
 title: "Tomcat has 200 threads by default: what happens to request 201 and connection 9,000?"
 level: senior
-access: pro
+access: pro_only
 order: 460
 subtopic: failure-handling
 tags: [tomcat, thread-pool, connections, virtual-threads]

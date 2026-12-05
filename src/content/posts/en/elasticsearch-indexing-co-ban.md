@@ -4,6 +4,7 @@ description: "How Elasticsearch stores a document (analyzers, inverted index, _s
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]

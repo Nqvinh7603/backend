@@ -1,7 +1,7 @@
 ---
 title: "FetchType LAZY và EAGER khác nhau thế nào? Nên đặt mặc định ra sao?"
 level: mid
-access: free
+access: pro
 order: 510
 subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]

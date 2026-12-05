@@ -1,7 +1,7 @@
 ---
 title: "How do merge sort and quicksort work, and how do they differ?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: sorting-comparing
 tags: [sorting, algorithms]

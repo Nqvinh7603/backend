@@ -4,6 +4,7 @@ description: "Câu trả lời học thuộc hỏng ở câu hỏi tiếp theo: 
 date: 2026-11-17
 area: java-core
 level: junior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-injection, https]

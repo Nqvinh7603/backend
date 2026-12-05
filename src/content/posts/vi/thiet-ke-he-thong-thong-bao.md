@@ -4,6 +4,7 @@ description: "Case study system design cho hệ thống gửi 16 triệu thông 
 date: 2026-11-19
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]

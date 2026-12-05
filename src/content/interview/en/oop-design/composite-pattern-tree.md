@@ -1,7 +1,7 @@
 ---
 title: "What is the Composite pattern, how is it used for tree structures, and what are its traps?"
 level: mid
-access: free
+access: pro
 order: 440
 subtopic: structural-patterns
 tags: [design-pattern, structural, composite, tree]

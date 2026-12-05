@@ -1,7 +1,7 @@
 ---
 title: "Comparable và Comparator khác nhau thế nào, khi nào dùng cái nào?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: sorting-comparing
 tags: [collections, sorting, comparator]

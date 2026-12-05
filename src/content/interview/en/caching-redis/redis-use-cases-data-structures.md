@@ -1,7 +1,7 @@
 ---
 title: "What are Redis's main data types, and what problem does each one solve?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: redis-core
 tags: [redis, data-structures]

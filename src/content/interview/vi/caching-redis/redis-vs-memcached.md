@@ -1,7 +1,7 @@
 ---
 title: "Redis và Memcached khác nhau thế nào, và khi nào chọn cái nào cho dự án?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: redis-core
 tags: [redis, memcached, valkey, cache]

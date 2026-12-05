@@ -1,7 +1,7 @@
 ---
 title: "How do you design a schema for multi-language content?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: schema-patterns
 tags: [data-modeling, i18n]

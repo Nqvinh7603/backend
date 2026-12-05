@@ -1,7 +1,7 @@
 ---
 title: "How is a container different from a virtual machine?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: docker
 tags: [docker, container]

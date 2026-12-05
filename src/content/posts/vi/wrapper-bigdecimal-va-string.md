@@ -4,6 +4,7 @@ description: "Vì sao tiền lệch 1 đồng mà không báo lỗi, vì sao so 
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]

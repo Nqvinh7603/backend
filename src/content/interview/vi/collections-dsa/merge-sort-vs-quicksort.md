@@ -1,7 +1,7 @@
 ---
 title: "Merge sort và quicksort hoạt động thế nào, khác nhau ở đâu?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: sorting-comparing
 tags: [sorting, algorithms]

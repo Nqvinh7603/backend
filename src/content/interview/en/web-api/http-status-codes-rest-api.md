@@ -1,7 +1,7 @@
 ---
 title: "Which status codes should a REST API return for create, delete, auth failures and server errors?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: rest-design
 tags: [http, status-code, rest]

@@ -4,6 +4,7 @@ description: "Giữ cho một bên thứ ba chậm hoặc chết không kéo s�
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [timeout, retry-backoff, circuit-breaker, bulkhead, resilience4j]

@@ -4,6 +4,7 @@ description: "Why a SQL report comes out three times too high or drops rows: ERD
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [erd, foreign-key, join, group-by, sql-execution-order]

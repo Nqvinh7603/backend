@@ -4,6 +4,7 @@ description: "What a container is (namespaces, cgroups), layers and the build ca
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [docker, container, dockerfile, spring-boot, docker-compose, jvm]

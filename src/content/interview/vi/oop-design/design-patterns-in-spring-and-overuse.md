@@ -1,7 +1,7 @@
 ---
 title: "Spring và JDK dùng những design pattern nào? Khi nào dùng pattern thành over-engineering?"
 level: senior
-access: pro
+access: pro_only
 order: 570
 subtopic: behavioral-patterns
 tags: [design-patterns, spring, over-engineering, trade-off]

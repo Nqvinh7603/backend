@@ -4,6 +4,7 @@ description: "Phân trang với Pageable và @PageableDefault, Page so với Sli
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]

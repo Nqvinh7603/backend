@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between checked and unchecked exceptions? Which class should a custom exception extend?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: exceptions
 tags: [exceptions, error-handling]

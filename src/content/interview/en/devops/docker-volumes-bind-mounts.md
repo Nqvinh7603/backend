@@ -1,7 +1,7 @@
 ---
 title: "What is a Docker volume? How do named volumes, bind mounts and tmpfs differ?"
 level: junior
-access: free
+access: pro
 order: 270
 subtopic: docker
 tags: [docker, volume, storage]

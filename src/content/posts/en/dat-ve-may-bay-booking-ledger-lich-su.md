@@ -4,6 +4,7 @@ description: "Airline case study, part 3: splitting a booking into directions an
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audit-history]

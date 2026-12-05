@@ -4,6 +4,7 @@ description: "Refactor một lớp quản lý mạng gọi thẳng subscriber sa
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [observer-pattern, spring-events, transactional-event-listener, memory-leak, outbox-pattern]

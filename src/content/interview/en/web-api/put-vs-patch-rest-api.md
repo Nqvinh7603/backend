@@ -1,7 +1,7 @@
 ---
 title: "How do PUT and PATCH differ, and how does that affect DTO design?"
 level: junior
-access: free
+access: pro
 order: 240
 subtopic: rest-design
 tags: [rest, http, dto]

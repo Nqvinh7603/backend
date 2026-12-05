@@ -1,7 +1,7 @@
 ---
 title: "How should you store passwords, and why not SHA-256 or encryption?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: foundations
 tags: [password, hashing, bcrypt, argon2]

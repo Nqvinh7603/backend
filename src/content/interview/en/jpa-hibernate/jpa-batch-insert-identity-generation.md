@@ -1,7 +1,7 @@
 ---
 title: "How do you insert or process millions of rows fast with JPA? Why does IDENTITY disable batch inserts?"
 level: senior
-access: pro
+access: pro_only
 order: 550
 subtopic: queries-performance
 tags: [batch, performance, id-generation]

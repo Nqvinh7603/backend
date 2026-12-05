@@ -4,6 +4,7 @@ description: "The model only proposes, your code executes: design tools as publi
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [tool-calling, function-calling, ai-agent, idempotency, least-privilege, spring-ai]

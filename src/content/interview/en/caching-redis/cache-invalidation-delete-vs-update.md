@@ -1,7 +1,7 @@
 ---
 title: "When data changes, should you update or delete the cache key, and write the DB or delete the cache first?"
 level: mid
-access: free
+access: pro
 order: 310
 subtopic: cache-failures
 tags: [invalidation, consistency]

@@ -4,6 +4,7 @@ description: "The dual write between a database and Kafka (why emitting first or
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, debezium]

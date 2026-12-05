@@ -1,5 +1,6 @@
 ---
 title: "Sample post"
+access: pro
 description: "A sample draft in the v2 \"short and plain\" template that only shows in dev. Rules for each part are in src/content/posts/README.md."
 date: 2026-11-08
 tags: [mau, java]

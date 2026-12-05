@@ -4,6 +4,7 @@ description: "An agent codes only as well as its feedback loop: build and test c
 date: 2026-11-27
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [ai-agent, agents-md, archunit, fast-feedback, developer-experience, clean-code]

@@ -1,7 +1,7 @@
 ---
 title: "Write SQL for the second (or Nth) highest salary, handling ties and returning NULL if none?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: window-cte-classics
 tags: [sql-interview, window-function]

@@ -4,6 +4,7 @@ description: "A money transfer that drives a balance negative, MySQL's lock type
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [innodb-locks, data-locks, gap-lock, intention-lock, lock-contention]

@@ -4,6 +4,7 @@ description: "Why a \"just tidying\" refactor still shifts money: hidden behavio
 date: 2026-11-18
 area: oop-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [clean-code, refactoring, characterization-test, checked-exception, anti-corruption-layer]

@@ -1,7 +1,7 @@
 ---
 title: "What is the dual write problem, and how do you publish an event after a DB write without divergence (transactional outbox, CDC)?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: reliable-processing
 tags: [outbox, dual-write, cdc]

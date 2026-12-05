@@ -1,7 +1,7 @@
 ---
 title: "Why does Kafka achieve such high throughput even though it writes everything to disk?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: kafka-core
 tags: [kafka, performance, zero-copy]

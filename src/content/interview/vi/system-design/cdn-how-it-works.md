@@ -1,7 +1,7 @@
 ---
 title: "CDN là gì, hoạt động thế nào và giúp hệ thống những gì?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: building-blocks
 tags: [cdn, edge, caching]

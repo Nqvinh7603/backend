@@ -4,6 +4,7 @@ description: "What @WebMvcTest, @DataJpaTest and other slices load, @SpringBootT
 date: 2026-11-18
 area: spring
 level: senior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot-test, webmvctest, datajpatest, testcontainers, integration-test, mockmvc]

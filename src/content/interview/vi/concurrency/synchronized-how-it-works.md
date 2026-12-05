@@ -1,7 +1,7 @@
 ---
 title: "synchronized hoạt động thế nào và khoá vào đối tượng nào?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: shared-state
 tags: [synchronized, lock, monitor]

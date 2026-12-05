@@ -4,6 +4,7 @@ description: "When you really need to shard, range vs hash vs consistent hashing
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: system-design
 tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]

@@ -1,7 +1,7 @@
 ---
 title: "Request đi qua chuỗi 4 service gọi đồng bộ, bạn thiết kế timeout thế nào để một dependency chậm không kéo sập cả hệ thống?"
 level: senior
-access: pro
+access: pro_only
 order: 430
 subtopic: failure-handling
 tags: [timeout, resilience, microservices]

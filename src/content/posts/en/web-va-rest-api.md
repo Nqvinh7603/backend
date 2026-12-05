@@ -4,6 +4,7 @@ description: "Follow one request through DNS, TCP and TLS to HTTP to see why ret
 date: 2026-11-17
 area: api-web
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [http-methods, idempotency, status-codes, tls, http2, cors]

@@ -1,7 +1,7 @@
 ---
 title: "Vì sao java.time thay cho Date và Calendar? Dùng LocalDate, LocalDateTime, Instant thế nào?"
 level: junior
-access: free
+access: pro
 order: 810
 subtopic: date-time
 tags: [datetime, java-time, immutability]

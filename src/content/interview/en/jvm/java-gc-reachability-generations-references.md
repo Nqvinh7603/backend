@@ -1,7 +1,7 @@
 ---
 title: "How does the GC decide what is garbage? Why is the heap split into young/old, and how do reference types differ?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: jvm-internals
 tags: [gc, heap, reference]

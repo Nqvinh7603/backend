@@ -4,6 +4,7 @@ description: "Vòng đời sự cố (phát hiện, phân loại, giảm thiệt
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]

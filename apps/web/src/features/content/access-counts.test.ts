@@ -1,0 +1,89 @@
+import fs from "node:fs";
+import path from "node:path";
+import matter from "gray-matter";
+import { describe, expect, it } from "vitest";
+
+// Tỉ lệ nội dung mở (05/12/2026, để Pro đáng mua): giữ ở frontmatter trong Git, test này chặn lệch khi thêm / sửa nội dung.
+//   câu hỏi (vi): ~50 free (2–3 câu Junior đầu mỗi chủ đề), ~15–20% pro_only, còn lại pro; vi và en cùng mức
+//   bài viết (vi): ~30 free, ~15% pro_only, còn lại pro; mọi bài ghi access tường minh
+//   câu được link từ email / marketing luôn free
+const ROOT = path.join(__dirname, "../../../../../src/content");
+const read = (file: string) => matter(fs.readFileSync(file, "utf8")).data as { access?: string; draft?: boolean };
+
+function questions(lang: "vi" | "en") {
+  const dir = path.join(ROOT, "interview", lang);
+  return fs
+    .readdirSync(dir)
+    .filter((topic) => fs.statSync(path.join(dir, topic)).isDirectory())
+    .flatMap((topic) =>
+      fs
+        .readdirSync(path.join(dir, topic))
+        .filter((file) => /^[^_].*\.md$/.test(file))
+        .map((file) => ({ topic, slug: file.replace(/\.md$/, ""), access: read(path.join(dir, topic, file)).access ?? "pro" })),
+    );
+}
+
+function posts(lang: "vi" | "en") {
+  const dir = path.join(ROOT, "posts", lang);
+  return fs
+    .readdirSync(dir)
+    .filter((file) => /^[^_].*\.mdx?$/.test(file))
+    .map((file) => ({ slug: file.replace(/\.mdx?$/, ""), data: read(path.join(dir, file)) }))
+    .filter(({ data }) => !data.draft)
+    .map(({ slug, data }) => ({ slug, access: data.access }));
+}
+
+const count = <T extends { access?: string }>(items: T[], access: string) => items.filter((item) => item.access === access).length;
+
+// Link ra ngoài trỏ vào câu hỏi: email nhắc quay lại (ReengageService.QUESTION), checklist người mới (onboarding.ts),
+// câu được quảng bá trên Threads (Integer cache, HashMap).
+const MARKETING_QUESTIONS = ["transactions/transactional-self-invocation-rollback-rules", "caching-redis/cache-aside-pattern", "java-core/java-wrapper-autoboxing-integer-cache", "collections-dsa/hashmap-internals"];
+
+describe("question access split", () => {
+  const vi = questions("vi");
+  const en = questions("en");
+
+  it("keeps about 50 vi questions free and 15–20% pro_only", () => {
+    expect(count(vi, "free")).toBeGreaterThanOrEqual(45);
+    expect(count(vi, "free")).toBeLessThanOrEqual(55);
+    expect(count(vi, "pro_only") / vi.length).toBeGreaterThanOrEqual(0.15);
+    expect(count(vi, "pro_only") / vi.length).toBeLessThanOrEqual(0.2);
+    expect(vi.every((item) => ["free", "pro", "pro_only"].includes(item.access))).toBe(true);
+  });
+
+  it("leaves at least 2 free questions in every topic", () => {
+    const topics = [...new Set(vi.map((item) => item.topic))];
+    for (const topic of topics) expect(count(vi.filter((item) => item.topic === topic), "free"), topic).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps questions linked from email and marketing free", () => {
+    for (const key of MARKETING_QUESTIONS) expect(vi.find((item) => `${item.topic}/${item.slug}` === key)?.access, key).toBe("free");
+  });
+
+  it("gives every en question the same access as its vi twin", () => {
+    const byKey = new Map(vi.map((item) => [`${item.topic}/${item.slug}`, item.access]));
+    for (const item of en) expect(item.access, `${item.topic}/${item.slug}`).toBe(byKey.get(`${item.topic}/${item.slug}`) ?? item.access);
+  });
+});
+
+describe("post access split", () => {
+  const vi = posts("vi");
+  const en = posts("en");
+
+  it("sets access explicitly on every post", () => {
+    expect(vi.filter((post) => !post.access).map((post) => post.slug)).toEqual([]);
+    expect(en.filter((post) => !post.access).map((post) => post.slug)).toEqual([]);
+  });
+
+  it("keeps about 30 vi posts free and about 15% pro_only", () => {
+    expect(count(vi, "free")).toBeGreaterThanOrEqual(25);
+    expect(count(vi, "free")).toBeLessThanOrEqual(35);
+    expect(count(vi, "pro_only") / vi.length).toBeGreaterThanOrEqual(0.1);
+    expect(count(vi, "pro_only") / vi.length).toBeLessThanOrEqual(0.2);
+  });
+
+  it("gives every en post the same access as its vi twin", () => {
+    const byKey = new Map(vi.map((post) => [post.slug, post.access]));
+    for (const post of en) expect(post.access, post.slug).toBe(byKey.get(post.slug) ?? post.access);
+  });
+});

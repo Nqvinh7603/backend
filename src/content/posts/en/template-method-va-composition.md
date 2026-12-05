@@ -4,6 +4,7 @@ description: "Three versions of a homestay booking flow: one transactional metho
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [template-method, composition-over-inheritance, hook-method, spring-transactional, refactoring]

@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế URL tài nguyên REST thế nào cho tốt, và stateless trong REST nghĩa là gì?"
 level: mid
-access: free
+access: pro
 order: 260
 subtopic: rest-design
 tags: [rest, api-design, stateless]

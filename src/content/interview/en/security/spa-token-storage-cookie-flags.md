@@ -1,7 +1,7 @@
 ---
 title: "Where should a SPA store tokens, and which flags should a session cookie have?"
 level: mid
-access: free
+access: pro
 order: 340
 subtopic: sessions-tokens
 tags: [cookie, spa, token-storage]

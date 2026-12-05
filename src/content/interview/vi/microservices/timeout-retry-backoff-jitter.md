@@ -1,7 +1,7 @@
 ---
 title: "Vì sao mọi lời gọi ra ngoài cần timeout, và retry với backoff, jitter thế nào cho đúng?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: resilience
 tags: [resilience, timeout, retry]

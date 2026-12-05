@@ -4,6 +4,7 @@ description: "Dynamic SQL with where, if and foreach; N+1 from nested selects an
 date: 2026-12-05
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [mybatis, dynamic-sql, n-plus-1, batch-insert, pagination, cache]

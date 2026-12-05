@@ -4,6 +4,7 @@ description: "Một lỗi phải cho người gọi biết họ làm được g�
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, stack-trace]

@@ -1,7 +1,7 @@
 ---
 title: "Java có những kiểu nguyên thuỷ nào? Giá trị mặc định của biến và phần tử mảng là gì?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: types-operators
 tags: [primitives, types]

@@ -4,6 +4,7 @@ description: "When streams make code easier to read and when they make it harder
 date: 2026-11-18
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-stream]

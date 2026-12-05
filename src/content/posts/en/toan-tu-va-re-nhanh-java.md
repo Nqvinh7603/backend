@@ -4,6 +4,7 @@ description: "Why machine arithmetic overflows, drops the fraction in division a
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [operators, short-circuit, switch-expression, pattern-matching, conditionals]

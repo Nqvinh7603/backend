@@ -1,7 +1,7 @@
 ---
 title: "How does MyBatis run inside Spring's @Transactional? What does SqlSessionTemplate do?"
 level: mid
-access: pro
+access: pro_only
 order: 680
 subtopic: mybatis
 tags: [mybatis, transaction, spring, sqlsessiontemplate]

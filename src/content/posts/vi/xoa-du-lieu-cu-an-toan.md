@@ -4,6 +4,7 @@ description: "Vì sao một câu DELETE hàng triệu dòng làm hại database,
 date: 2026-11-17
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [batch-delete, soft-delete, data-archiving, partitioning, dead-mans-switch]

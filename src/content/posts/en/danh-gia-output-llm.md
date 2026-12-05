@@ -4,6 +4,7 @@ description: "Unit tests can't assert on free text: build a golden set, layer ha
 date: 2026-11-27
 area: spring
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm-evaluation, llm-as-judge, golden-set, regression-test, prompt, spring-ai]

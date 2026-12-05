@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between scaling up and scaling out? When do you choose each?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: scale-reliability
 tags: [scalability]

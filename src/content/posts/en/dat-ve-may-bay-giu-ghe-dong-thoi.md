@@ -4,6 +4,7 @@ description: "Airline case study, part 2: why check-then-act oversells, conditio
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]

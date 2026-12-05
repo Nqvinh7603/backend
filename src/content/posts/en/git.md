@@ -4,6 +4,7 @@ description: "Why a focused commit decides whether you can revert, bisect and re
 date: 2026-11-17
 area: devops-tooling
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [staging-area, object-model, conventional-commits, commit-hygiene, git-amend]

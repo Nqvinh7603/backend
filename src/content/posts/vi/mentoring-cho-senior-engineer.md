@@ -4,6 +4,7 @@ description: "Mentoring ở mức senior là nhân năng lực của team, và k
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [mentoring, feedback, onboarding, delegation, behavioral-interview]

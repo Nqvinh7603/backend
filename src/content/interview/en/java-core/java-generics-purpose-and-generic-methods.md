@@ -1,7 +1,7 @@
 ---
 title: "What problem do generics solve? How does a generic class differ from a generic method?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: generics
 tags: [generics, type-safety]

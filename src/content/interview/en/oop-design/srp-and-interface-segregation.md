@@ -1,7 +1,7 @@
 ---
 title: "What is a responsibility in SRP, how do you spot a violation, and how does ISP differ?"
 level: mid
-access: free
+access: pro
 order: 220
 subtopic: solid
 tags: [solid, srp, isp]

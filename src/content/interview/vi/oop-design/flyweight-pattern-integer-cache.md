@@ -1,7 +1,7 @@
 ---
 title: "Flyweight pattern là gì? Vì sao Integer cache làm `==` lúc đúng lúc sai?"
 level: mid
-access: free
+access: pro
 order: 450
 subtopic: structural-patterns
 tags: [design-pattern, structural, flyweight, memory]

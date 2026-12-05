@@ -1,7 +1,7 @@
 ---
 title: "How do you store a category tree in a database and fetch an entire subtree?"
 level: mid
-access: free
+access: pro
 order: 360
 subtopic: window-cte-classics
 tags: [cte, recursive, hierarchy]

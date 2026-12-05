@@ -1,7 +1,7 @@
 ---
 title: "Xử lý InterruptedException thế nào cho đúng?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: thread-basics
 tags: [interrupt, thread, cancellation]

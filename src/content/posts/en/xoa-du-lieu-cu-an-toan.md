@@ -4,6 +4,7 @@ description: "Why one DELETE of millions of rows hurts the database, deleting in
 date: 2026-11-17
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [batch-delete, soft-delete, data-archiving, partitioning, dead-mans-switch]

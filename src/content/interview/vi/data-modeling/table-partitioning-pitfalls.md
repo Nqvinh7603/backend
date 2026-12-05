@@ -1,7 +1,7 @@
 ---
 title: "Khi nào nên partition bảng, và partition bảng orders theo created_at thì những gì có thể hỏng?"
 level: senior
-access: pro
+access: pro_only
 order: 620
 subtopic: partition-sharding
 tags: [partitioning, scaling, postgresql]

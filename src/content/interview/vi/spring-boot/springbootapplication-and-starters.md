@@ -1,7 +1,7 @@
 ---
 title: "@SpringBootApplication gồm những gì? Starter khác auto-configuration thế nào?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: boot-config
 tags: [spring-boot, starter, auto-configuration]

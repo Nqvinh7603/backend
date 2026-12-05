@@ -4,6 +4,7 @@ description: "Coordinator và group leader, JoinGroup/SyncGroup, đo bốn cách
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [consumer-group, rebalance, cooperative-sticky, static-membership, kip-848, consumer-liveness]

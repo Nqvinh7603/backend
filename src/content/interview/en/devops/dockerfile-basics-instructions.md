@@ -1,7 +1,7 @@
 ---
 title: "What is a Dockerfile, and which instructions does a basic one contain?"
 level: junior
-access: free
+access: pro
 order: 240
 subtopic: docker
 tags: [docker, dockerfile, image]

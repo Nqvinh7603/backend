@@ -4,6 +4,7 @@ description: "Vì sao code Java 8 chạy trên JDK mới vẫn sinh bug 'quên t
 date: 2026-11-18
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [java-21, record, sealed-class, pattern-matching, java-migration]

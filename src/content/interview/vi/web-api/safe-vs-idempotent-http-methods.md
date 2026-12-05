@@ -1,7 +1,7 @@
 ---
 title: "Safe và idempotent khác nhau thế nào? Cho ví dụ method idempotent nhưng không safe?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: rest-design
 tags: [http, idempotency, rest]

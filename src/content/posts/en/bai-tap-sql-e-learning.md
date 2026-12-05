@@ -4,6 +4,7 @@ description: "Why a course dashboard reports 37 chapters for a 4-chapter course 
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, check-constraint]

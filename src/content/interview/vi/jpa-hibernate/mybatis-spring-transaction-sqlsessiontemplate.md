@@ -1,7 +1,7 @@
 ---
 title: "MyBatis chạy trong @Transactional của Spring thế nào? SqlSessionTemplate làm gì?"
 level: mid
-access: pro
+access: pro_only
 order: 680
 subtopic: mybatis
 tags: [mybatis, transaction, spring, sqlsessiontemplate]

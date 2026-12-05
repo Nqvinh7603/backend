@@ -4,6 +4,7 @@ description: "The twelve factors from 12factor.net seen from 2026: which ones Ku
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stateless-service]

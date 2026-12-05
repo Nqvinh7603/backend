@@ -1,7 +1,7 @@
 ---
 title: "How do you deploy Spring Boot on Kubernetes without dropping a request? What do you check when every deploy shows 502s?"
 level: senior
-access: pro
+access: pro_only
 order: 640
 subtopic: delivery
 tags: [kubernetes, rolling-update, graceful-shutdown]

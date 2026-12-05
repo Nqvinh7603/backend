@@ -1,7 +1,7 @@
 ---
 title: "What is Template Method, how does it differ from Strategy, and what is a hook method?"
 level: junior
-access: free
+access: pro
 order: 520
 subtopic: behavioral-patterns
 tags: [template-method, behavioral-pattern, inheritance]

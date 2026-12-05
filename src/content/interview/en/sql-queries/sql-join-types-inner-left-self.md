@@ -1,7 +1,7 @@
 ---
 title: "What JOIN types are there, and how does INNER JOIN differ from LEFT JOIN?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: joins-subqueries
 tags: [join, sql-basics]

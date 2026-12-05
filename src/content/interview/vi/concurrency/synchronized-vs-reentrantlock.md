@@ -1,7 +1,7 @@
 ---
 title: "synchronized và ReentrantLock khác nhau thế nào? Khi nào dùng ReadWriteLock hay StampedLock?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: shared-state
 tags: [lock, reentrantlock, synchronized]

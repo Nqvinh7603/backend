@@ -1,7 +1,7 @@
 ---
 title: "Is it worth separating the domain model from JPA entities?"
 level: senior
-access: pro
+access: pro_only
 order: 730
 subtopic: architecture
 tags: [architecture, jpa, domain-model]

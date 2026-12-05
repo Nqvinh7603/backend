@@ -1,7 +1,7 @@
 ---
 title: "How do you implement equals/hashCode for a JPA entity?"
 level: senior
-access: pro
+access: pro_only
 order: 240
 subtopic: persistence-context
 tags: [equals-hashcode, entity, identity]

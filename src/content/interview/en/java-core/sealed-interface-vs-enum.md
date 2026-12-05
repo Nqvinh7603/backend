@@ -1,7 +1,7 @@
 ---
 title: "When do you choose a sealed interface with records over an enum? How do you refactor an ever-growing if/else on \"type\"?"
 level: senior
-access: pro
+access: pro_only
 order: 470
 subtopic: classes-enums-records
 tags: [sealed, enum, refactoring]

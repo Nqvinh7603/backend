@@ -4,6 +4,7 @@ description: "Basic auth, API keys, session cookies with the right security flag
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [authentication, session-cookie, jwt, refresh-token, spring-security]

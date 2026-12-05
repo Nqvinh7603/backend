@@ -1,7 +1,7 @@
 ---
 title: "How does HTTP caching work: Cache-Control, no-cache, no-store and ETag?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: http-network
 tags: [http, caching, performance]

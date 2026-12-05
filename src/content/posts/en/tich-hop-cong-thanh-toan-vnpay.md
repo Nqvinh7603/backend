@@ -4,6 +4,7 @@ description: "The full redirect payment flow from step 1 to 9.2.3: the parties a
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]

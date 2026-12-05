@@ -4,6 +4,7 @@ description: "Năm kiểu tấn công kinh điển nhìn từ phía backend Java
 date: 2026-11-18
 area: security
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]

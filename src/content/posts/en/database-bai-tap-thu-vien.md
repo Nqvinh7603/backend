@@ -4,6 +4,7 @@ description: "The library exercise in real working order: fix the brief, turn bu
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-join]

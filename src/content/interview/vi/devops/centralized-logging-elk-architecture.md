@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế hệ thống log tập trung cho hàng trăm microservice thế nào, và xử lý khi Elasticsearch đầy?"
 level: senior
-access: pro
+access: pro_only
 order: 540
 subtopic: observability
 tags: [logging, elk, observability, architecture]

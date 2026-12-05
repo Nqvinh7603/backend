@@ -4,6 +4,7 @@ description: "Why a leaderboard built on a TreeSet loses players and a remove-wh
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listiterator]

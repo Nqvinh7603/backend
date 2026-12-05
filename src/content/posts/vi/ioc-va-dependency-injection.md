@@ -4,6 +4,7 @@ description: "Vì sao class tự new dependency thì không test riêng được
 date: 2026-11-17
 area: spring
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [dependency-injection, constructor-injection, bean-lifecycle, bean-scope, spring-proxy, circular-dependency]

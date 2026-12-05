@@ -4,6 +4,7 @@ description: "API là hợp đồng với những client bạn không kiểm so�
 date: 2026-11-17
 area: api-web
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [rest-api, pagination, api-versioning, problem-details, http-caching, layered-architecture]

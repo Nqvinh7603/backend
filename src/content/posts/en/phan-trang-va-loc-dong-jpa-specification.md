@@ -4,6 +4,7 @@ description: "Paginating with Pageable and @PageableDefault, Page versus Slice, 
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]

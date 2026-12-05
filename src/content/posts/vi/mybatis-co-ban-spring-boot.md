@@ -4,6 +4,7 @@ description: "MyBatis là gì và khác JPA ở đâu, mapper interface chạy S
 date: 2026-12-05
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [mybatis, spring-boot, sql-mapper, sql-injection, resultmap]

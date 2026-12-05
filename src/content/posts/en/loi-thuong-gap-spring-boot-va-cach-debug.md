@@ -4,6 +4,7 @@ description: "A symptom-first troubleshooting guide: port in use, ClassNotFound 
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot, troubleshooting, debugging, lazy-initialization, spring-security]

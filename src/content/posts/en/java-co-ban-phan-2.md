@@ -4,6 +4,7 @@ description: "Why a method can change the caller's array but reassigning a param
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [loops, call-stack, variable-scope, pass-by-value, recursion]

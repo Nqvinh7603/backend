@@ -1,7 +1,7 @@
 ---
 title: "Deadlock là gì, phát hiện và phòng tránh thế nào? Livelock, starvation khác gì?"
 level: mid
-access: free
+access: pro
 order: 250
 subtopic: shared-state
 tags: [deadlock, lock, thread-dump]

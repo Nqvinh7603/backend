@@ -4,6 +4,7 @@ description: "Vì sao độ dễ đọc quyết định chi phí thay đổi khi
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [clean-code, readability, naming, guard-clause, cognitive-complexity, single-responsibility]

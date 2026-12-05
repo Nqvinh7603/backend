@@ -4,6 +4,7 @@ description: "Why a customer's phone number drifts between orders: the three ano
 date: 2026-11-17
 area: database
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization]

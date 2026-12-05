@@ -4,6 +4,7 @@ description: "Vì sao cần message broker: bốn bài toán gọi đồng bộ 
 date: 2026-11-18
 area: system-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rabbitmq]

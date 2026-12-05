@@ -1,7 +1,7 @@
 ---
 title: "How do you safely refactor legacy code with no tests, and when should you not refactor?"
 level: senior
-access: pro
+access: pro_only
 order: 640
 subtopic: clean-code
 tags: [refactoring, legacy-code, testing]

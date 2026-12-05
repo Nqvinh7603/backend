@@ -4,6 +4,7 @@ description: "Vì sao dữ liệu sai lọt vào khi ai cũng sửa được fie
 date: 2026-11-17
 area: oop-design
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [class-object, constructor, static, package, access-modifier]

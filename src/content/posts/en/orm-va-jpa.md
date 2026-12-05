@@ -4,6 +4,7 @@ description: "Why ORM exists, what JDBC, JPA, Hibernate and Spring Data JPA are,
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [jpa, hibernate, jdbc, spring-data-jpa, hikaricp, flyway]

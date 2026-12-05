@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế Kafka consumer idempotent thế nào, và bảng processed message nên giữ bao lâu?"
 level: mid
-access: free
+access: pro
 order: 510
 subtopic: reliable-processing
 tags: [idempotency, kafka, consumer]

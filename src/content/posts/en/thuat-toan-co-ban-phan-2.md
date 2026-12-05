@@ -4,6 +4,7 @@ description: "Two O(n log n) divide-and-conquer sorts, how to defuse quicksort's
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]

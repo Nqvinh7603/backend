@@ -1,7 +1,7 @@
 ---
 title: "CQRS là gì, khi nào đáng dùng và khi nào là thừa?"
 level: mid
-access: free
+access: pro
 order: 260
 subtopic: communication
 tags: [cqrs, read-model, eventual-consistency]

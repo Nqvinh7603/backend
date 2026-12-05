@@ -1,7 +1,7 @@
 ---
 title: "Command pattern là gì? Trong Java backend bạn gặp nó ở đâu?"
 level: mid
-access: free
+access: pro
 order: 550
 subtopic: behavioral-patterns
 tags: [command, behavioral-pattern, executor, queue]

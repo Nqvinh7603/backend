@@ -1,7 +1,7 @@
 ---
 title: "Reflection là gì, framework dùng nó làm gì và nhược điểm của nó là gì?"
 level: mid
-access: pro
+access: pro_only
 order: 910
 subtopic: reflection-annotations
 tags: [reflection, framework]

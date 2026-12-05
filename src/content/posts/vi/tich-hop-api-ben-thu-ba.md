@@ -4,6 +4,7 @@ description: "Khuôn chung khi tích hợp cổng thanh toán, SMS, eKYC hay v�
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection, signature-verification]

@@ -4,6 +4,7 @@ description: "REST API ở mức senior, phần 2: export file 500 MB bằng asy
 date: 2026-11-18
 area: api-web
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotency-key, async-job, webhook, response-envelope, api-documentation]

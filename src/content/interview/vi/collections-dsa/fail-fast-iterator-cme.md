@@ -1,7 +1,7 @@
 ---
 title: "ConcurrentModificationException xảy ra khi nào, và iterator fail-fast khác fail-safe thế nào?"
 level: mid
-access: free
+access: pro
 order: 410
 subtopic: concurrent-collections
 tags: [collections, iterator, concurrency]

@@ -1,7 +1,7 @@
 ---
 title: "EXPLAIN và EXPLAIN ANALYZE khác nhau thế nào, và đọc một execution plan ra sao?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: query-tuning
 tags: [explain, query-execution]

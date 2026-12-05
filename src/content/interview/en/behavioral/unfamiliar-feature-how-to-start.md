@@ -1,7 +1,7 @@
 ---
 title: "You are given a feature you do not know how to build yet. How do you handle it?"
 level: junior
-access: pro
+access: free
 order: 110
 subtopic: new-work
 tags: [behavioral, learning, spike]

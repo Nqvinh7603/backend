@@ -4,6 +4,7 @@ description: "Một lời gọi LLM là một bên thứ ba chậm, hay lỗi v�
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm, timeout, retry-backoff, streaming, sse, spring-ai, fallback]

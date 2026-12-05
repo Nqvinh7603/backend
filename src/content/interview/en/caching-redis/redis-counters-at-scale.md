@@ -1,7 +1,7 @@
 ---
 title: "How would you design a like/view counter for millions of QPS?"
 level: senior
-access: pro
+access: pro_only
 order: 460
 subtopic: redis-patterns
 tags: [counter, system-design, write-back]

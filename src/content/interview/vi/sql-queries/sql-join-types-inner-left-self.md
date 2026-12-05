@@ -1,7 +1,7 @@
 ---
 title: "Có những loại JOIN nào, và INNER JOIN khác LEFT JOIN thế nào?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: joins-subqueries
 tags: [join, sql-basics]

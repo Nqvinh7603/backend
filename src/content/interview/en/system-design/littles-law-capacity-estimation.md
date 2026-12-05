@@ -1,7 +1,7 @@
 ---
 title: "What is Little's Law and how do you use it to estimate capacity?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: estimation
 tags: [estimation, capacity, performance]

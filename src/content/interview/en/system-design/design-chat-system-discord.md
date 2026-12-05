@@ -1,7 +1,7 @@
 ---
 title: "Design a Discord-like chat: storing messages, keeping order, and fan-out to a channel with 100K online users?"
 level: senior
-access: pro
+access: pro_only
 order: 550
 subtopic: classic-designs
 tags: [classic-design, chat, cassandra, fan-out]

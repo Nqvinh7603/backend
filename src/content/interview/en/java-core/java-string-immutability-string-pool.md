@@ -1,7 +1,7 @@
 ---
 title: "Why is String immutable? What is the string pool, and how many objects does new String(\"abc\") create?"
 level: junior
-access: free
+access: pro
 order: 320
 subtopic: strings-equality
 tags: [string, immutability, memory]

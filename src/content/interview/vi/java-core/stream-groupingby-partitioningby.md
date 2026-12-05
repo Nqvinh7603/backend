@@ -1,7 +1,7 @@
 ---
 title: "Collectors.groupingBy và partitioningBy dùng thế nào? Downstream collector là gì?"
 level: mid
-access: free
+access: pro
 order: 750
 subtopic: lambda-streams
 tags: [stream, collectors, groupingby]

@@ -1,7 +1,7 @@
 ---
 title: "Redis có những kiểu dữ liệu chính nào và mỗi kiểu dùng cho bài toán gì?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: redis-core
 tags: [redis, data-structures]

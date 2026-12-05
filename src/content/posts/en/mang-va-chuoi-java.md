@@ -4,6 +4,7 @@ description: "Why comparing or copying an address instead of the content causes 
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]

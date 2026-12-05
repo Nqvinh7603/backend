@@ -4,6 +4,7 @@ description: "Airline data-model case study, part 1: writing relationships as se
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]

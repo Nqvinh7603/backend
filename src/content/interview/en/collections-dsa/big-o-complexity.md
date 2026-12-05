@@ -1,7 +1,7 @@
 ---
 title: "What is Big-O, why do we drop constants, and when does Big-O mislead you?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: algorithms
 tags: [big-o, complexity]

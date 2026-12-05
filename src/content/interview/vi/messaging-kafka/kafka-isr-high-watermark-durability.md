@@ -1,7 +1,7 @@
 ---
 title: "ISR, high watermark và unclean leader election là gì, và Kafka không fsync trước khi ACK thì sao gọi là bền?"
 level: senior
-access: pro
+access: pro_only
 order: 330
 subtopic: producer
 tags: [kafka, isr, durability, replication]

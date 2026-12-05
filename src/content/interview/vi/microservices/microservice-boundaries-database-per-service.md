@@ -1,7 +1,7 @@
 ---
 title: "Bạn xác định ranh giới microservice thế nào, vì sao mỗi service nên có database riêng, và cách đó sinh ra vấn đề gì?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: boundaries
 tags: [microservices, ddd, bounded-context, database]

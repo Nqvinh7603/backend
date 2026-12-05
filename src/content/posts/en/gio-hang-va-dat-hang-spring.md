@@ -4,6 +4,7 @@ description: "Designing Cart, CartItem, Order and OrderLine; merging lines when 
 date: 2026-11-18
 area: spring
 level: senior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot, jpa, transaction, idempotency, e-commerce]

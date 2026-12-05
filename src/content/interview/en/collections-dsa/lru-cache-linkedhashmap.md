@@ -1,7 +1,7 @@
 ---
 title: "How would you build an LRU cache with Java Collections?"
 level: mid
-access: pro
+access: pro_only
 order: 610
 subtopic: design-problems
 tags: [cache, lru, linkedhashmap]

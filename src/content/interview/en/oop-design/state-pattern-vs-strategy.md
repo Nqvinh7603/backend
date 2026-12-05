@@ -1,7 +1,7 @@
 ---
 title: "What is the State pattern, how does it differ from Strategy, and when is an enum + switch enough?"
 level: mid
-access: free
+access: pro
 order: 530
 subtopic: behavioral-patterns
 tags: [state, strategy, behavioral-pattern, state-machine]

@@ -1,7 +1,7 @@
 ---
 title: "How do FetchType LAZY and EAGER differ, and what should the default be?"
 level: mid
-access: free
+access: pro
 order: 510
 subtopic: queries-performance
 tags: [fetching, lazy-loading, proxy]

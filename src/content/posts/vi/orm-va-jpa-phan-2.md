@@ -4,6 +4,7 @@ description: "Giới hạn của derived query, JPQL và native query với @Que
 date: 2026-11-17
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-in-view]

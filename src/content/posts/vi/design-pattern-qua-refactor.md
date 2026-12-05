@@ -4,6 +4,7 @@ description: "Học Strategy bằng cách refactor một bộ đồng bộ dữ 
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [strategy-pattern, open-closed-principle, functional-interface, refactoring]

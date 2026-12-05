@@ -1,7 +1,7 @@
 ---
 title: "try-with-resources giải quyết vấn đề gì? Suppressed exception là gì?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: exceptions
 tags: [exceptions, resources]

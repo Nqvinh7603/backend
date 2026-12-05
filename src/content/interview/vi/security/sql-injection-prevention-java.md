@@ -1,7 +1,7 @@
 ---
 title: "SQL injection là gì, phòng thế nào, và dùng PreparedStatement rồi còn lỗ hổng ở đâu?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: web-attacks
 tags: [owasp, sql-injection, jdbc]

@@ -1,7 +1,7 @@
 ---
 title: "Có hai bean cùng implement một interface thì inject thế nào?"
 level: mid
-access: free
+access: pro
 order: 150
 subtopic: ioc-beans
 tags: [di, qualifier, bean]

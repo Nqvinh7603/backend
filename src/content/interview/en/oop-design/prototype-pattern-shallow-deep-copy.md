@@ -1,7 +1,7 @@
 ---
 title: "What is the Prototype pattern? How do shallow and deep copies differ?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: creational-patterns
 tags: [design-pattern, creational, copy]

@@ -1,7 +1,7 @@
 ---
 title: "Service gọi service xác thực nhau thế nào? mTLS là gì, khác API key và JWT ra sao?"
 level: mid
-access: free
+access: pro
 order: 610
 subtopic: service-to-service
 tags: [mtls, service-to-service, zero-trust, spiffe]

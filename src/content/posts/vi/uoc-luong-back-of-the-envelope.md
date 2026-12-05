@@ -4,6 +4,7 @@ description: "Ước lượng trong system design để làm gì, các con số 
 date: 2026-11-18
 area: system-design
 level: mid
+access: pro
 kind: practice
 series: system-design
 tags: [system-design, estimation, capacity-planning, littles-law, interview]

@@ -1,7 +1,7 @@
 ---
 title: "Generics giải quyết vấn đề gì? Generic class và generic method khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: generics
 tags: [generics, type-safety]

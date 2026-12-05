@@ -1,7 +1,7 @@
 ---
 title: "String, StringBuilder và StringBuffer khác nhau thế nào? Vì sao nối chuỗi bằng + trong vòng lặp chậm?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: strings-equality
 tags: [string, performance]

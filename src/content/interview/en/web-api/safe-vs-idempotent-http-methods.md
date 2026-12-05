@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between safe and idempotent? Name a method that is idempotent but not safe?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: rest-design
 tags: [http, idempotency, rest]

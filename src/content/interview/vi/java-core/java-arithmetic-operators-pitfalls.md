@@ -1,7 +1,7 @@
 ---
 title: "Những bẫy hay gặp với toán tử Java: chia nguyên, %, a++ với ++a, && với &, toán tử bit?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: types-operators
 tags: [operators, basics]

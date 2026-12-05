@@ -4,6 +4,7 @@ description: "Where caches sit between the client and the database, three jobs (
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: system-design
 tags: [caching, cdn, redis, counter, hyperloglog, bloom-filter]

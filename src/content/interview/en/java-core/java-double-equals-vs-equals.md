@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between == and equals? How do you correctly compare strings, arrays and enums?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: strings-equality
 tags: [equality, string, arrays]

@@ -1,7 +1,7 @@
 ---
 title: "How do services authenticate each other? What is mTLS, and how does it compare with API keys and JWT?"
 level: mid
-access: free
+access: pro
 order: 610
 subtopic: service-to-service
 tags: [mtls, service-to-service, zero-trust, spiffe]

@@ -4,6 +4,7 @@ description: "Ánh xạ quan hệ 1-1, 1-n, n-n trong JPA: đặt khoá ngoại 
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]

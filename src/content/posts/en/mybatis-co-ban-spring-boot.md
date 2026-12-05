@@ -4,6 +4,7 @@ description: "What MyBatis is and how it differs from JPA, how a mapper interfac
 date: 2026-12-05
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [mybatis, spring-boot, sql-mapper, sql-injection, resultmap]

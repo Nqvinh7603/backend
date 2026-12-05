@@ -4,6 +4,7 @@ description: "Reflection API và cái giá của nó, giới hạn của setAcce
 date: 2026-11-19
 area: java-core
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]

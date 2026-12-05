@@ -4,6 +4,7 @@ description: "Quartz's Job, JobDetail, Trigger and JobStore model, @DisallowConc
 date: 2026-11-19
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [quartz, job-scheduling, distributed-systems, batch, spring-boot]

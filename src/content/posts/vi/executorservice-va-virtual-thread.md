@@ -4,6 +4,7 @@ description: "Vì sao service chết vì hàng đợi phình hay treo khi tắt;
 date: 2026-11-17
 area: concurrency
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlocal]

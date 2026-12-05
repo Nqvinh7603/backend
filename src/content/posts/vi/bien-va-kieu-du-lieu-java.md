@@ -4,6 +4,7 @@ description: "Vì sao số trong máy tính sai mà không báo lỗi: tràn s�
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overflow]

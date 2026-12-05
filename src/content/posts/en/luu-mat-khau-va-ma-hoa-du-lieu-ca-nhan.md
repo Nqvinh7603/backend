@@ -4,6 +4,7 @@ description: "Two data-protection case studies: storing passwords (salt, pepper,
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]

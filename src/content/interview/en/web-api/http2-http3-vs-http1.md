@@ -1,7 +1,7 @@
 ---
 title: "What does HTTP/2 improve over HTTP/1.1, and what more does HTTP/3 solve?"
 level: mid
-access: free
+access: pro
 order: 150
 subtopic: http-network
 tags: [http2, http3, performance, protocol]

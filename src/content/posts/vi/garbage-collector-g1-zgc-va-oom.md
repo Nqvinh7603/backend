@@ -4,6 +4,7 @@ description: "Vì sao app Java đứng hình vài trăm ms hoặc chết vì Out
 date: 2026-11-19
 area: java-core
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]

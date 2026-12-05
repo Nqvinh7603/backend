@@ -1,7 +1,7 @@
 ---
 title: "How does synchronized work, and which object does it lock?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: shared-state
 tags: [synchronized, lock, monitor]

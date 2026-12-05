@@ -1,7 +1,7 @@
 ---
 title: "What do Java 21 virtual threads help with, what don't they, and do you still need CompletableFuture?"
 level: senior
-access: pro
+access: pro_only
 order: 440
 subtopic: async-virtual-threads
 tags: [virtual-thread, java-21, loom]

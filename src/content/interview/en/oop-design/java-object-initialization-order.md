@@ -1,7 +1,7 @@
 ---
 title: "What is Java's object initialization order, and why not call overridable methods from a constructor?"
 level: mid
-access: free
+access: pro
 order: 170
 subtopic: oop-basics
 tags: [oop, constructor, initialization]

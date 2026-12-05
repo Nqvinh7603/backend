@@ -1,7 +1,7 @@
 ---
 title: "How do mocks, stubs and spies differ when using Mockito?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: unit-tests
 tags: [mockito, mock, test-double]

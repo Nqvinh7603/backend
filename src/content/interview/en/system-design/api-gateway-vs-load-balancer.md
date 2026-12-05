@@ -1,7 +1,7 @@
 ---
 title: "How does an API gateway differ from a load balancer, and how do they work together?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: building-blocks
 tags: [api-gateway, load-balancer, architecture]

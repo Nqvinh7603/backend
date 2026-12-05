@@ -1,7 +1,7 @@
 ---
 title: "When do you use a static factory method or a Builder instead of a constructor?"
 level: mid
-access: free
+access: pro
 order: 340
 subtopic: creational-patterns
 tags: [creational-pattern, builder, static-factory]

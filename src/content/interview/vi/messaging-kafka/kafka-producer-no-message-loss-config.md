@@ -1,7 +1,7 @@
 ---
 title: "acks=0/1/all, retries và idempotent producer: cấu hình thế nào để Kafka không mất và không trùng message?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: producer
 tags: [kafka, producer, acks, idempotence]

@@ -1,7 +1,7 @@
 ---
 title: "Checked và unchecked exception khác nhau thế nào? Tự tạo exception thì kế thừa lớp nào?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: exceptions
 tags: [exceptions, error-handling]

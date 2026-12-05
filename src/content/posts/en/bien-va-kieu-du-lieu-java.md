@@ -4,6 +4,7 @@ description: "Why numbers go wrong without any error: overflow, rounding, lossy 
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overflow]

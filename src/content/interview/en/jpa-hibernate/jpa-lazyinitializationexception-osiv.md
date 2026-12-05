@@ -1,7 +1,7 @@
 ---
 title: "When does LazyInitializationException occur? What is open-session-in-view and why turn it off?"
 level: mid
-access: free
+access: pro
 order: 530
 subtopic: queries-performance
 tags: [lazy-loading, osiv, spring-boot]

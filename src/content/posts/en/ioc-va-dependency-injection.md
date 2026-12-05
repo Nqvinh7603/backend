@@ -4,6 +4,7 @@ description: "Why a class that news up its dependencies can't be tested on its o
 date: 2026-11-17
 area: spring
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [dependency-injection, constructor-injection, bean-lifecycle, bean-scope, spring-proxy, circular-dependency]

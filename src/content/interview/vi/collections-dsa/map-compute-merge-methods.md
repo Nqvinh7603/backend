@@ -1,7 +1,7 @@
 ---
 title: "getOrDefault, putIfAbsent, computeIfAbsent và merge khác nhau thế nào?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: hashmap-inside
 tags: [collections, map, java8]

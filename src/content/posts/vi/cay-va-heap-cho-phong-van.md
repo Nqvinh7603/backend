@@ -4,6 +4,7 @@ description: "Khuôn giải các bài phỏng vấn về cây và heap: hỏi ha
 date: 2026-11-18
 area: dsa
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]

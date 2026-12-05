@@ -1,7 +1,7 @@
 ---
 title: "How do the Proxy and Decorator patterns differ? Which one does Spring AOP use?"
 level: mid
-access: free
+access: pro
 order: 430
 subtopic: structural-patterns
 tags: [design-pattern, structural, proxy, aop]

@@ -4,6 +4,7 @@ description: "A hash or a JSON string for an object, a shopping cart as a hash, 
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [redis-data-structures, redis-hash, sorted-set, delay-queue, redis-streams, leaderboard]

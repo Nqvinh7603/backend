@@ -4,6 +4,7 @@ description: "Request nào đốt 40.000 token, bản prompt nào làm câu tr�
 date: 2026-11-27
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [observability, opentelemetry, llm, token-usage, micrometer, spring-ai, cost]

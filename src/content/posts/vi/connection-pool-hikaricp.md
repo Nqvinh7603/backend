@@ -4,6 +4,7 @@ description: "Vì sao cần connection pool, HikariCP chờ connection thế nà
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [connection-pool, hikaricp, pgbouncer, littles-law, virtual-threads]

@@ -4,6 +4,7 @@ description: "Patterns for tree and heap interview problems: ask both children t
 date: 2026-11-18
 area: dsa
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]

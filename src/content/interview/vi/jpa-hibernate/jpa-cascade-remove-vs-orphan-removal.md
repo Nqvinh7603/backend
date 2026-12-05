@@ -1,7 +1,7 @@
 ---
 title: "CascadeType.REMOVE và orphanRemoval khác nhau ra sao?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: relationships
 tags: [cascade, relationships]

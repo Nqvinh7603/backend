@@ -1,7 +1,7 @@
 ---
 title: "How do you design good REST resource URLs, and what does stateless mean in REST?"
 level: mid
-access: free
+access: pro
 order: 260
 subtopic: rest-design
 tags: [rest, api-design, stateless]

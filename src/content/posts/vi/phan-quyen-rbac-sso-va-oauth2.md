@@ -4,6 +4,7 @@ description: "Vì sao kiểm role chưa đủ và đổi id trên URL là đọc
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [rbac, permission-based-access, sso, oauth2, openid-connect]

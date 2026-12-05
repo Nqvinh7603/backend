@@ -1,7 +1,7 @@
 ---
 title: "Viết SQL lấy mức lương cao thứ 2 (hay thứ N), tính cả đồng hạng, không có thì trả NULL?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: window-cte-classics
 tags: [sql-interview, window-function]

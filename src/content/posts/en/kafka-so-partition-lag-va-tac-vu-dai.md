@@ -4,6 +4,7 @@ description: "Common Kafka operating problems and the patterns that solve them: 
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-running-task]

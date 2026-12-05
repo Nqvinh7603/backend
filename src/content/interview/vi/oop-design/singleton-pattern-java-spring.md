@@ -1,7 +1,7 @@
 ---
 title: "Viết singleton thread-safe thế nào, phá nó ra sao, và singleton của Spring khác gì?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]

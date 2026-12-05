@@ -1,7 +1,7 @@
 ---
 title: "What is type erasure and what limitations does it bring?"
 level: mid
-access: free
+access: pro
 order: 630
 subtopic: generics
 tags: [generics, type-erasure]

@@ -1,7 +1,7 @@
 ---
 title: "How do the rate limiting algorithms fixed window, sliding window, token bucket and leaky bucket differ?"
 level: mid
-access: free
+access: pro
 order: 420
 subtopic: redis-patterns
 tags: [rate-limiting, algorithms]

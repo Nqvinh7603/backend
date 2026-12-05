@@ -4,6 +4,7 @@ description: "Hai case study bảo mật dữ liệu: lưu mật khẩu (salt, p
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]

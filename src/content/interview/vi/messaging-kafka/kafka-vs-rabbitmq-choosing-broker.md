@@ -1,7 +1,7 @@
 ---
 title: "Kafka và RabbitMQ khác nhau về bản chất thế nào, và bạn chọn message broker theo tiêu chí nào?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]

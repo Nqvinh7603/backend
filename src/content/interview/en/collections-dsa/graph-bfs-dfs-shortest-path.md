@@ -1,7 +1,7 @@
 ---
 title: "How do you store a graph, and why does BFS find the shortest path while DFS doesn't?"
 level: mid
-access: free
+access: pro
 order: 560
 subtopic: algorithms
 tags: [graph, bfs, dijkstra]

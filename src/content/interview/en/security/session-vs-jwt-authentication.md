@@ -1,7 +1,7 @@
 ---
 title: "When do you choose session cookies vs JWT, and are sessions really hard to scale?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: sessions-tokens
 tags: [session, jwt, authentication]

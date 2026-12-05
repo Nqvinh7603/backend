@@ -1,7 +1,7 @@
 ---
 title: "WHERE và HAVING khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 140
 subtopic: sql-basics
 tags: [group-by, aggregation, sql-basics]

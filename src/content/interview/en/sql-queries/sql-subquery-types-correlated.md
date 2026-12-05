@@ -1,7 +1,7 @@
 ---
 title: "What is a subquery, and what kinds are there? How does a correlated subquery differ from a regular one?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]

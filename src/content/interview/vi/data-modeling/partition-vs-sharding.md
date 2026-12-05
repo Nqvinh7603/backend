@@ -1,7 +1,7 @@
 ---
 title: "Partition khác sharding thế nào, khi nào thêm replica không đủ và phải shard?"
 level: mid
-access: free
+access: pro
 order: 610
 subtopic: partition-sharding
 tags: [sharding, partitioning, scaling]

@@ -4,6 +4,7 @@ description: "Vì sao một listener nhỏ giữ cả object 50 MB không cho GC
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effectively-final]

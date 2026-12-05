@@ -1,7 +1,7 @@
 ---
 title: "Làm sao giữ quy tắc kiến trúc khi team lớn lên? Conway's law ảnh hưởng thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 740
 subtopic: architecture
 tags: [architecture, archunit, conways-law]

@@ -1,7 +1,7 @@
 ---
 title: "Write MyBatis SQL with annotations or XML? How do dynamic SQL tags <if>, <foreach>, <choose>, <sql> work, and how does #{} differ from ${}?"
 level: junior
-access: free
+access: pro
 order: 620
 subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]

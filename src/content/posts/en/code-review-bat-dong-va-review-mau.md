@@ -4,6 +4,7 @@ description: "When the reviewer, the author and a review bot disagree: classify 
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]

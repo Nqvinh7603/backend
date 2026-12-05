@@ -1,7 +1,7 @@
 ---
 title: "Why measure latency with p99 instead of the average?"
 level: junior
-access: free
+access: pro
 order: 420
 subtopic: scale-reliability
 tags: [performance, latency, observability]

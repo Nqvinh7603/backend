@@ -1,7 +1,7 @@
 ---
 title: "When should you not apply DDD or clean architecture, and how do you stay simple without closing off the future?"
 level: senior
-access: pro
+access: pro_only
 order: 840
 subtopic: ddd
 tags: [architecture, ddd, trade-off]

@@ -1,7 +1,7 @@
 ---
 title: "Why avoid clone(), finalize() and Java serialization, and what should you use instead?"
 level: mid
-access: free
+access: pro
 order: 350
 subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]

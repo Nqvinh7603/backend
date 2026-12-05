@@ -1,7 +1,7 @@
 ---
 title: "@EventListener và @TransactionalEventListener khác nhau thế nào? Khi nào dùng Kafka thay Spring event?"
 level: mid
-access: pro
+access: pro_only
 order: 430
 subtopic: aop-proxy
 tags: [spring, events, transaction, kafka]

@@ -1,7 +1,7 @@
 ---
 title: "How do EXPLAIN and EXPLAIN ANALYZE differ, and how do you read an execution plan?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: query-tuning
 tags: [explain, query-execution]

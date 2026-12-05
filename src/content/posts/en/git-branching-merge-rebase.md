@@ -4,6 +4,7 @@ description: "Why long-lived branches breed conflicts and why rewriting shared h
 date: 2026-11-17
 area: devops-tooling
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, pull-request]

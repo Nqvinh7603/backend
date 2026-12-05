@@ -4,6 +4,7 @@ description: "Why spare columns c1..c6 are obsolete, adding columns and indexes 
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [json-column, online-ddl, data-types, database-view, materialized-view]

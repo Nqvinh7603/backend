@@ -1,7 +1,7 @@
 ---
 title: "JPA có những chiến lược kế thừa nào? @MappedSuperclass khác gì?"
 level: mid
-access: free
+access: pro
 order: 340
 subtopic: relationships
 tags: [inheritance, mapping]

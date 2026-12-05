@@ -1,7 +1,7 @@
 ---
 title: "The PM wants the MVP a month early and the business sees architecture as waste: how do you respond?"
 level: senior
-access: pro
+access: pro_only
 order: 530
 subtopic: estimation
 tags: [architecture, trade-off, communication]

@@ -4,6 +4,7 @@ description: "Keeping a slow or dead third party from taking your system down: t
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [timeout, retry-backoff, circuit-breaker, bulkhead, resilience4j]

@@ -4,6 +4,7 @@ description: "Persistence context và cache cấp 1, bốn trạng thái của e
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [persistence-context, entity-lifecycle, dirty-checking, lazy-loading, n-plus-1]

@@ -4,6 +4,7 @@ description: "A microblogging case study for 500 million users: requirements, es
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: system-design
 tags: [news-feed, fan-out, case-study, scylladb, redis, kafka]

@@ -1,7 +1,7 @@
 ---
 title: "Why does every outbound call need a timeout, and how do you retry correctly with backoff and jitter?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: resilience
 tags: [resilience, timeout, retry]

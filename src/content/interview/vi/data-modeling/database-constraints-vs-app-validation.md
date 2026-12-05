@@ -1,7 +1,7 @@
 ---
 title: "Đã validate ở tầng Java rồi, có cần NOT NULL, CHECK, FK, UNIQUE trong database nữa không?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: schema-basics
 tags: [constraints, data-integrity]

@@ -4,6 +4,7 @@ description: "Không cấu hình nào tối đa được cả bốn mục tiêu:
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, durability]

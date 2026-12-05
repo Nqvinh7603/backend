@@ -1,7 +1,7 @@
 ---
 title: "Khi nào không nên áp dụng DDD hay clean architecture? Giữ kiến trúc đơn giản mà không tự đóng cửa tương lai thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 840
 subtopic: ddd
 tags: [architecture, ddd, trade-off]

@@ -1,7 +1,7 @@
 ---
 title: "Đặt điều kiện ở ON hay WHERE có khác nhau không? Vì sao lọc bảng phải trong WHERE làm hỏng LEFT JOIN?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: joins-subqueries
 tags: [join, outer-join]

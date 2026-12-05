@@ -1,7 +1,7 @@
 ---
 title: "How do HashSet/HashMap, LinkedHashSet/LinkedHashMap and TreeSet/TreeMap differ, and which do you pick?"
 level: junior
-access: free
+access: pro
 order: 150
 subtopic: choose-collection
 tags: [collections, set, map]

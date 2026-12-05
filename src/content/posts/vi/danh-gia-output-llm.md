@@ -4,6 +4,7 @@ description: "Unit test không assert được trên văn bản tự do: dựng 
 date: 2026-11-27
 area: spring
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm-evaluation, llm-as-judge, golden-set, regression-test, prompt, spring-ai]

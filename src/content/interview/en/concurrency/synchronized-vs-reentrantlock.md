@@ -1,7 +1,7 @@
 ---
 title: "How do synchronized and ReentrantLock differ? When would you use ReadWriteLock or StampedLock?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: shared-state
 tags: [lock, reentrantlock, synchronized]

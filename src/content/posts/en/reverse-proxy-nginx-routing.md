@@ -4,6 +4,7 @@ description: "Build an Nginx reverse proxy that routes /, /api and /blog to thre
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [nginx, reverse-proxy, proxy-pass, x-forwarded-for, path-routing]

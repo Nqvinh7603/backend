@@ -1,7 +1,7 @@
 ---
 title: "Thứ tự khởi tạo object trong Java ra sao? Vì sao không nên gọi method override được trong constructor?"
 level: mid
-access: free
+access: pro
 order: 170
 subtopic: oop-basics
 tags: [oop, constructor, initialization]

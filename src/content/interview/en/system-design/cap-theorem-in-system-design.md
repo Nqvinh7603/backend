@@ -1,7 +1,7 @@
 ---
 title: "What does CAP say, how does CAP's C differ from ACID's C, and what does quorum R + W > N give you?"
 level: mid
-access: free
+access: pro
 order: 430
 subtopic: scale-reliability
 tags: [cap, consistency, distributed-systems]

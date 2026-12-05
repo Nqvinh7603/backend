@@ -1,7 +1,7 @@
 ---
 title: "Big-O là gì, vì sao bỏ hằng số, và khi nào Big-O gây hiểu lầm?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: algorithms
 tags: [big-o, complexity]

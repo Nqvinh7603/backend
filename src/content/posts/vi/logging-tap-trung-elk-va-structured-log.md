@@ -4,6 +4,7 @@ description: "Log cái gì ở level nào, bật log JSON có sẵn trong Spring
 date: 2026-11-19
 area: devops-tooling
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [logging, elk, structured-logging, mdc, observability]

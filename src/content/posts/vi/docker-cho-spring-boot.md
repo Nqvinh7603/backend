@@ -4,6 +4,7 @@ description: "Container là gì (namespace, cgroup), layer và cache khi build, 
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [docker, container, dockerfile, spring-boot, docker-compose, jvm]

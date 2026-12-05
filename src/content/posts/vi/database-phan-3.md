@@ -4,6 +4,7 @@ description: "Vì sao một câu SQL đúng vẫn chậm: B+tree, clustered và 
 date: 2026-11-17
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination, soft-delete]

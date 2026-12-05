@@ -1,7 +1,7 @@
 ---
 title: "What is a covering index, and how do Index Scan, Index Only Scan and Bitmap Heap Scan differ?"
 level: mid
-access: free
+access: pro
 order: 440
 subtopic: indexes
 tags: [index, covering-index, explain]

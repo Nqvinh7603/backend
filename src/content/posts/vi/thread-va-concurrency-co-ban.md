@@ -4,6 +4,7 @@ description: "Thread là gì và khác process thế nào, concurrency và paral
 date: 2026-11-17
 area: concurrency
 level: junior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]

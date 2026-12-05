@@ -4,6 +4,7 @@ description: "The pros and cons of microservices, the core components and the ex
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [microservices, bounded-context, service-discovery, api-gateway, strangler-fig]

@@ -4,6 +4,7 @@ description: "LLM bills and p99 latency grow with tokens, not with request count
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm, token, prompt-caching, batch-api, latency, cost]
