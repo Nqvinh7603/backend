@@ -2,7 +2,7 @@
 title: "Kafka in practice (2): dual writes, exactly-once and message ordering"
 description: "The dual write between a database and Kafka (why emitting first or wrapping in a DB transaction both fail, the transactional outbox with Debezium), exactly-once for Kafka-to-Kafka flows and for flows that write to a database, and keeping message order from producer to consumer."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

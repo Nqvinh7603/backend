@@ -5,7 +5,7 @@ access: pro
 order: 220
 subtopic: integration-tests
 tags: [testcontainers, integration-test, database]
-posts: [test-spring-boot-slice-va-testcontainers]
+posts: [test-spring-boot-slice-va-testcontainers, spring-kafka-spring-amqp-thuc-chien]
 related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-what-to-unit-test]
 quiz:
   question: "Repository dùng `INSERT ... ON CONFLICT` và cột `jsonb` của PostgreSQL. Integration test nên chạy trên gì?"

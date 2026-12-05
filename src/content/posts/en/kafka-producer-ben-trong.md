@@ -2,7 +2,7 @@
 title: "Inside the Kafka producer: send(), batching, the partitioner and transactions"
 description: "How a record travels from send() to the broker (RecordAccumulator, sender thread, buffer.memory, max.block.ms), measured effects of linger.ms and compression on Kafka 4.3, the uniform sticky partitioner, retrying the right way, and transactions from the inside: coordinator, control markers, LSO, fencing."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

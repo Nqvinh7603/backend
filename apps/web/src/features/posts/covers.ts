@@ -23,6 +23,16 @@ export function coverTheme(stageId: string | undefined): CoverTheme {
   return (stageId && STAGE_THEMES[stageId]) || DEFAULT_THEME;
 }
 
+// Khu vực có bìa riêng, thắng màu chặng: bài Message Broker nằm ở chặng System Design trên lộ trình,
+// nhưng là một khu vực riêng trong thư viện, nên bìa ghi tên khu vực và dùng màu riêng (cyan đậm, chữ trắng ≈ 7:1).
+export const AREA_THEMES: Record<string, CoverTheme> = {
+  messaging: { bg: "#155e75", motif: "pipeline" },
+};
+
+export function postCoverTheme(stageId: string | undefined, area: string | undefined): CoverTheme {
+  return (area && AREA_THEMES[area]) || coverTheme(stageId);
+}
+
 // Biểu tượng: "si:<slug>" là logo Simple Icons (CC0), "lucide:<tên>" là hình nét Lucide (ISC) cho khái niệm không có logo.
 // Từ khoá dò trong slug, rồi trong tag; thứ tự là độ ưu tiên (cụ thể trước, chung chung sau).
 const KEYWORD_ICONS: [RegExp, string][] = [

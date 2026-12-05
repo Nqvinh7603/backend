@@ -2,7 +2,7 @@
 title: "Giao tiếp trong system design, phần 2: Kafka hay RabbitMQ, đẩy realtime và case study phát hiện gian lận"
 description: "Chọn Kafka hay RabbitMQ cho giao tiếp bất đồng bộ (bổ sung chỗ hay bị bỏ sót), bốn cách server đẩy dữ liệu xuống client (polling, long polling, SSE, WebSocket), MQTT cho hàng triệu thiết bị và order book, QUIC nói cho đúng, và một case study đầy đủ: thiết kế hệ thống phát hiện gian lận thanh toán trong 45 phút."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro
 kind: practice

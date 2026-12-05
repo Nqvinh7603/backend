@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceLines, coverText, pickCoverIcon, sharedHeads, shortenCandidates } from "./covers";
+import { balanceLines, coverText, coverTheme, pickCoverIcon, postCoverTheme, sharedHeads, shortenCandidates } from "./covers";
 
 const measure = (value: string) => value.length * 10;
 
@@ -58,5 +58,16 @@ describe("shortenCandidates", () => {
     expect(list[0]).toBe("index, EXPLAIN, N+1 và soft delete");
     expect(list).toContain("index, EXPLAIN");
     expect(list.at(-1)!.endsWith("…")).toBe(true);
+  });
+});
+
+describe("postCoverTheme", () => {
+  it("given a post in the messaging area, when picking the theme, then the area theme wins over the stage", () => {
+    expect(postCoverTheme("system-design", "messaging")).toEqual({ bg: "#155e75", motif: "pipeline" });
+  });
+
+  it("given an area without its own theme, when picking the theme, then the stage theme is used", () => {
+    expect(postCoverTheme("system-design", "system-design")).toEqual(coverTheme("system-design"));
+    expect(postCoverTheme(undefined, undefined)).toEqual(coverTheme(undefined));
   });
 });

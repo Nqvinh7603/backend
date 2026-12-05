@@ -2,7 +2,7 @@
 title: "Kafka consumer group bên trong: rebalance, assignor, static membership và liveness"
 description: "Coordinator và group leader, JoinGroup/SyncGroup, đo bốn cách gán partition trên Kafka 4.3, static membership khi rolling deploy, heartbeat với max.poll.interval.ms, vòng lặp xử lý lại vô tận và poison pill."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

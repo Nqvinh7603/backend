@@ -5,7 +5,7 @@ access: pro
 order: 140
 subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]
-posts: [message-broker-va-cach-chon, giao-tiep-realtime-va-message-broker]
+posts: [message-broker-va-cach-chon, giao-tiep-realtime-va-message-broker, kafka-vs-rabbitmq-khi-nao-chon, rabbitmq-exchange-queue-routing]
 related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-offset]
 quiz:
   question: "A new service must reread every event from the last 7 days to rebuild its data. Which broker fits and why?"

@@ -2,7 +2,7 @@
 title: "Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication"
 description: "Kafka không 'nhanh' theo nghĩa latency thấp mà tối ưu cho throughput: log append-only và I/O tuần tự, zero-copy, ghi vào page cache không fsync, consumer rẻ nhờ offset, batching và nén ở client, partition và consumer group. Phần bền: replication, ISR, high watermark, acks, min.insync.replicas, unclean leader election và ELR trên Kafka 4.x (chỉ còn KRaft); kèm cách duyệt cấu hình producer do AI viết."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro_only
 kind: concept

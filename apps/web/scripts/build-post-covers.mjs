@@ -21,7 +21,8 @@ import opentype from "opentype.js";
 import sharp from "sharp";
 import * as simpleIcons from "simple-icons";
 import { stages } from "../../../src/data/roadmap.ts";
-import { balanceLines, coverText, coverTheme, pickCoverIcon, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
+import { AREA_THEMES, balanceLines, coverText, coverTheme, pickCoverIcon, postCoverTheme, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
+import { areaNames } from "../../../src/lib/taxonomy.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = join(ROOT, "../../src/content/posts");
@@ -251,6 +252,8 @@ function renderCover({ text, label, icon, theme, brand }) {
 const stageByPost = new Map();
 for (const stage of stages) for (const node of stage.nodes) for (const slug of node.posts) if (!stageByPost.has(slug)) stageByPost.set(slug, stage);
 const stageLabel = (stage, locale) => (stage ? stage.title[locale].replace(/^\d+\.\s*/, "") : locale === "vi" ? "Bài viết" : "Article");
+// Khu vực có bìa riêng (AREA_THEMES) thì dòng nhỏ là tên khu vực thay cho tên chặng.
+const coverLabel = (stage, area, locale) => (area && AREA_THEMES[area] && areaNames[area] ? areaNames[area][locale] : stageLabel(stage, locale));
 
 function readPosts(locale) {
   const dir = join(CONTENT, locale);
@@ -291,9 +294,9 @@ for (const locale of LOCALES) {
     } else {
       const svg = renderCover({
         text: coverText(String(post.data.title), shared),
-        label: stageLabel(stage, locale),
+        label: coverLabel(stage, post.data.area, locale),
         icon: await loadIcon(pickCoverIcon(post.slug, post.data.tags ?? [], stage?.id, post.data.coverIcon)),
-        theme: coverTheme(stage?.id),
+        theme: postCoverTheme(stage?.id, post.data.area),
         brand: BRAND[locale],
       });
       await write(svg, svgPath, pngPath);

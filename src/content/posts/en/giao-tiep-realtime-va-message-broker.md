@@ -2,7 +2,7 @@
 title: "Communication in system design, part 2: Kafka or RabbitMQ, real-time push and a fraud detection case study"
 description: "Choosing Kafka or RabbitMQ for asynchronous communication (filling in what usually gets left out), four ways for a server to push data to clients (polling, long polling, SSE, WebSocket), MQTT for millions of devices and order books, QUIC stated correctly, and a full case study: designing a payment fraud detection system in 45 minutes."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: senior
 access: pro
 kind: practice

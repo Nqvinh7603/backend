@@ -35,7 +35,7 @@ under its time limit (aim for < 1 s including JVM start), inputs in KB, not MB.
 | `kind` | no (default `write`) | `write`, `fix-ai` | `write`: write code from a skeleton. `fix-ai`: the starter is code an AI wrote; find and fix the bug. |
 | `difficulty` | yes | `easy`, `medium`, `hard` | Shown as Dễ / Vừa / Khó (Easy / Medium / Hard). Never use seniority words (junior, senior…) anywhere in an exercise. |
 | `minutes` | yes | 1–120 | Honest estimate for someone who knows the topic. |
-| `topic` | yes | `java-core`, `oop-design`, `dsa`, `database`, `api-web`, `spring`, `concurrency`, `devops-tooling`, `system-design`, `security` | Roadmap area (`src/lib/taxonomy.ts`); the catalog filters on it. |
+| `topic` | yes | `java-core`, `oop-design`, `dsa`, `database`, `api-web`, `spring`, `concurrency`, `devops-tooling`, `messaging`, `system-design`, `security` | Roadmap area (`src/lib/taxonomy.ts`); the catalog filters on it. |
 | `access` | yes | `free`, `pro`, `pro_only` | `free`: any signed-in member can run and submit. `pro`: running needs Pro or a Pro trial use (3 distinct exercises a day). `pro_only`: the hardest ones, running needs Pro and never takes a trial use; guests and members without Pro see only the title, difficulty, tags and a one-line summary. Target mix: ~25% free (easy), ~20% pro_only (hardest), the rest pro. |
 | `lab` | no | post slug | The MiniWallet lab this exercise belongs to; the editor then also shows on `/project/<lab>/`. Omit for standalone exercises. |
 | `order` | no (default 1000) | integer | Position in the catalog (ascending, then slug). Fix-ai: 10, 20, 30…; lab exercises: 110+. |

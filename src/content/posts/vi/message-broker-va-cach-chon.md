@@ -2,7 +2,7 @@
 title: "Message broker: 4 bài toán của request-response và cách chọn broker"
 description: "Vì sao cần message broker: bốn bài toán gọi đồng bộ không giải được, cái giá phải trả, event khác response thế nào, và cách chọn giữa database-as-queue, Redis, RabbitMQ, NATS, Pulsar và Kafka."
 date: 2026-11-18
-area: system-design
+area: messaging
 level: mid
 access: pro
 kind: concept
