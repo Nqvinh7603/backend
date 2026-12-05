@@ -70,6 +70,8 @@ class ActivationTest extends IntegrationTestSupport {
 		AppUser old = existingUser();
 		jdbc.update("update app_user set created_at = now() - interval '8 days' where id = ?", old.id());
 		mvc.perform(get("/api/onboarding").with(signedInAs(old))).andExpect(jsonPath("$.visible").value(false));
+		postAs(old, "/api/onboarding/simulation", "{}").andExpect(status().isOk()).andExpect(jsonPath("$.steps.simulation").value(false));
+		assertThat(events(old, "onboarding_step")).isZero();
 		mvc.perform(get("/api/onboarding")).andExpect(status().isUnauthorized());
 	}
 

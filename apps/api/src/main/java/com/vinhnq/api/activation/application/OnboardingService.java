@@ -45,11 +45,18 @@ public class OnboardingService {
 		return of(row(userId), true, endsAt);
 	}
 
-	/** The simulator reached the last step of a flow (any member, any time; stored once). */
+	/**
+	 * The simulator reached the last step of a flow. Stored once, and only while the checklist is shown (first week, not
+	 * dismissed), so long-time members never enter the onboarding funnel.
+	 */
 	@Transactional
 	public Onboarding simulationDone(long userId) {
-		onboarding.ensure(userId);
-		mark(userId, OnboardingStep.SIMULATION, clock.instant());
+		Instant now = clock.instant();
+		OnboardingRepository.Row row = row(userId);
+		if (now.isBefore(row.createdAt().plus(Onboarding.WINDOW)) && row.dismissedAt() == null) {
+			onboarding.ensure(userId);
+			mark(userId, OnboardingStep.SIMULATION, now);
+		}
 		return state(userId);
 	}
 
