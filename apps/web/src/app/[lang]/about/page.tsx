@@ -1,12 +1,7 @@
-import { ArrowRight, BriefcaseBusiness, Download, Globe, Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { pageMetadata } from "@/lib/seo";
-import { personJsonLd } from "@/lib/structured-data";
-import { JsonLd } from "@/components/json-ld";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { siteAuthor } from "@/features/seo/author";
-import { siGithub } from "simple-icons";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -23,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/about">): 
   return pageMetadata({ locale: lang, path: "/about/", title: text.title, description: text.metaDescription, siteName: getStrings(lang).siteTitle });
 }
 
-// Giới thiệu: SteelReed là gì, cho ai, học thế nào, khác ở đâu, miễn phí; người xây dựng ở cuối, kín đáo (chủ dự án 26/11/2026).
+// Giới thiệu: SteelReed là gì, cho ai, học thế nào, khác ở đâu, miễn phí; liên hệ ở cuối; không công khai tác giả (chủ dự án 05/12/2026).
 export default async function AboutPage({ params }: PageProps<"/[lang]/about">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -32,7 +27,6 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
 
   return (
     <PageBody className="max-w-[52rem]">
-      <JsonLd data={personJsonLd(lang, siteAuthor(lang))} />
       <PageHeader title={text.title} lead={text.lead(posts.length, questions)} />
 
       <section className="mt-12" aria-labelledby="about-for">
@@ -92,46 +86,18 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <p className="mt-3 max-w-[70ch] text-lead text-foreground">{text.free}</p>
       </section>
 
-      <section className="mt-14 border-t border-border pt-8" aria-labelledby="about-built-by">
-        <h2 id="about-built-by" className="text-heading text-foreground">
-          {text.builtByTitle}
+      <section className="mt-14 border-t border-border pt-8" aria-labelledby="about-contact">
+        <h2 id="about-contact" className="text-heading text-foreground">
+          {text.contactTitle}
         </h2>
-        <p className="mt-1 text-desc text-muted-foreground">{text.builtBy}</p>
-        <div className="mt-5 flex items-start gap-4">
-          <Image src={profile.avatar} alt="" width={56} height={56} className="size-14 shrink-0 rounded-full border border-border object-cover" />
-          <div className="min-w-0">
-            <p className="text-item text-foreground">{profile.name[lang]}</p>
-            <p className="text-ui text-muted-foreground">
-              {profile.title[lang]}, {profile.location[lang]}
-            </p>
-            <p className="mt-3 max-w-[70ch] text-desc text-foreground">{profile.bio[lang]}</p>
-          </div>
-        </div>
-
-        <h3 className="mt-8 text-subhead text-foreground">{text.experience}</h3>
-        <ol className="mt-3 border-y border-border divide-y divide-border">
-          {profile.experience.map((job) => (
-            <li key={job.company} className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[9rem_minmax(0,1fr)]">
-              <p className="text-meta text-muted-foreground tabular-nums">{job.period.endsWith("–") ? `${job.period} ${text.present}` : job.period}</p>
-              <p className="flex flex-wrap gap-x-3 text-ui">
-                <span className="font-semibold text-foreground">{job.company}</span>
-                <span className="text-muted-foreground">{job.role[lang]}</span>
-              </p>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-5 flex flex-wrap gap-2">
+        <p className="mt-1 text-desc text-muted-foreground">{text.contactBody}</p>
+        <div className="mt-4">
           <Button asChild variant="outline">
-            <a href={profile.links.cv[lang]} target="_blank" rel="noreferrer">
-              <Download />
-              {text.cv}
+            <a href={`mailto:${profile.links.email}`}>
+              <Mail />
+              {profile.links.email}
             </a>
           </Button>
-          <IconLink href={profile.links.portfolio[lang]} label={text.portfolio} icon={<Globe />} />
-          <IconLink href={profile.links.github} label="GitHub" icon={<svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg>} />
-          <IconLink href={profile.links.linkedin} label="LinkedIn" icon={<BriefcaseBusiness />} />
-          <IconLink href={`mailto:${profile.links.email}`} label={profile.links.email} icon={<Mail />} />
         </div>
       </section>
 
@@ -142,16 +108,5 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <p className="mt-1 max-w-[70ch] text-desc text-muted-foreground">{profile.references[lang]}</p>
       </section>
     </PageBody>
-  );
-}
-
-function IconLink({ href, label, icon }: { href: string; label: string; icon: React.ReactNode }) {
-  return (
-    <Button asChild variant="outline" className="px-3.5">
-      <a href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noreferrer">
-        {icon}
-        <span className="truncate">{label}</span>
-      </a>
-    </Button>
   );
 }

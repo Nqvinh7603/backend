@@ -29,7 +29,6 @@ import { formatDate } from "@shared/lib/i18n";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/structured-data";
 import { JsonLd } from "@/components/json-ld";
-import { profile } from "@/features/about/profile";
 
 // Slug không có trong danh sách dựng sẵn: chờ bản render xong rồi mới trả, để notFound() thành HTTP 404 thật
 // (không gửi khung dự phòng 200 trước).
@@ -81,7 +80,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
     <article className="px-4 py-8 sm:px-8 lg:py-10">
       <JsonLd
         data={[
-          articleJsonLd({ locale: lang, slug, title: post.title, description: post.description, date: post.date, updated: post.updated, tags: post.tags, image: postOgImage(lang, slug), author: profile.name[lang], siteName: strings.siteTitle }),
+          articleJsonLd({ locale: lang, slug, title: post.title, description: post.description, date: post.date, updated: post.updated, tags: post.tags, image: postOgImage(lang, slug), author: strings.siteTitle, siteName: strings.siteTitle }),
           breadcrumbJsonLd(lang, [
             { name: strings.siteTitle, path: "/" },
             { name: strings.web.menu.posts, path: "/posts/" },
