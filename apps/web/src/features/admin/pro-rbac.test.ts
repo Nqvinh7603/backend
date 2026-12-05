@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { canManagePro, type Actor } from "./rbac";
-import { ADMIN_PERMISSIONS, visibleSections } from "./sections";
+import { ADMIN_PERMISSIONS, visibleTabs } from "./sections";
 
 const approver: Actor = { id: 2, role: "ADMIN", roleRank: 80, permissions: ["members.approve"] };
 
 describe("Pro admin sections", () => {
-  it("Given members.approve only, Then the four Pro sections and Alerts are visible", () => {
-    expect(visibleSections(approver)).toEqual(["proOrders", "proRequests", "proMembers", "proPlans", "alerts"]);
+  it("Given members.approve only, Then the three Payments tabs and Alerts are visible", () => {
+    expect(visibleTabs(approver, "payments")).toEqual(["proOrders", "proRequests", "proPlans"]);
+    expect(visibleTabs(approver, "system")).toEqual(["alerts"]);
   });
-  it("Given no members.approve, Then no Pro section and no Alerts", () => {
-    expect(visibleSections({ id: 3, permissions: ["comments.moderate"] })).toEqual(["comments"]);
+  it("Given no members.approve, Then no Payments tab and no Alerts", () => {
+    expect(visibleTabs({ id: 3, permissions: ["comments.moderate"] }, "payments")).toEqual([]);
+    expect(visibleTabs({ id: 3, permissions: ["comments.moderate"] }, "system")).toEqual([]);
   });
   it("members.approve opens the admin area in the sidebar", () => {
     expect(ADMIN_PERMISSIONS).toContain("members.approve");

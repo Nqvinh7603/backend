@@ -7,17 +7,28 @@ import { api, type Contribution, type Page } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { adminStrings } from "./strings";
+import { FETCH_ALL_SIZE } from "./table-state";
 import { errorMessage, useResource } from "./use-resource";
 import { useStatusParam } from "./use-status-param";
 
 type Status = "PENDING" | "ACCEPTED" | "REJECTED";
 const STATUSES: Status[] = ["PENDING", "ACCEPTED", "REJECTED"];
 
+// Mở là thấy hết: API trả trang cỡ cố định, đi tiếp các trang sau tới đủ tổng (trần FETCH_ALL_SIZE dòng).
+async function fetchAllContributions(path: string): Promise<Page<Contribution>> {
+  const items: Contribution[] = [];
+  for (let index = 0; ; index++) {
+    const page = await api<Page<Contribution>>(`${path}&page=${index}`);
+    items.push(...page.items);
+    if (!page.items.length || items.length >= page.total || items.length >= FETCH_ALL_SIZE) return { ...page, items, page: 0 };
+  }
+}
+
 // Duyệt góp ý và câu hỏi người dùng gửi (quyền contributions.review). Câu hỏi được nhận sẽ hiện ở cuối bài.
 export function ContributionsPanel({ locale }: { locale: Locale }) {
   const text = adminStrings(locale);
   const [status, setStatus] = useStatusParam(STATUSES, "PENDING");
-  const { data, error: loadError, reload } = useResource<Page<Contribution>>(`/admin/contributions?status=${status}`);
+  const { data, error: loadError, reload } = useResource<Page<Contribution>>(`/admin/contributions?status=${status}`, fetchAllContributions);
   const items = data?.items ?? [];
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [reviewError, setError] = useState<string | null>(null);

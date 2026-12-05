@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, type CursorPage } from "@/features/api/client";
+import { FETCH_ALL_SIZE } from "./table-state";
 import { errorMessage } from "./use-resource";
 
-// Danh sách phân trang con trỏ của API ({items, nextCursor}): trang đầu tải khi `first` đổi (setState chỉ trong callback
-// của promise), "Tải thêm" nối tiếp, reload() tải lại từ đầu sau một thao tác. `path(cursor)` dựng URL cho từng trang.
+// Danh sách phân trang con trỏ của API ({items, nextCursor}). Mở là thấy hết (05/12/2026): khi `first` đổi thì tải trang đầu
+// rồi đi tiếp các trang sau tới hết hoặc tới FETCH_ALL_SIZE dòng; còn nữa thì "Tải thêm" nối tiếp. setState chỉ trong callback
+// của promise; reload() tải lại từ đầu sau một thao tác. `path(cursor)` dựng URL cho từng trang.
 export function useCursorList<T>(path: (cursor: string | null) => string | null) {
   const first = path(null);
   const [version, setVersion] = useState(0);
@@ -17,11 +19,21 @@ export function useCursorList<T>(path: (cursor: string | null) => string | null)
   useEffect(() => {
     if (!first) return;
     let isCancelled = false;
-    api<CursorPage<T>>(first).then(
-      (page) => {
+    // `path` đổi theo mỗi lần render; URL các trang sau dựng từ `first` cùng tham số cursor.
+    const next = (after: string) => `${first}${first.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(after)}`;
+    (async () => {
+      let page = await api<CursorPage<T>>(first);
+      const rows = [...page.items];
+      while (page.nextCursor && page.items.length && rows.length < FETCH_ALL_SIZE && !isCancelled) {
+        page = await api<CursorPage<T>>(next(page.nextCursor));
+        rows.push(...page.items);
+      }
+      return { rows, cursor: page.nextCursor ?? null };
+    })().then(
+      (result) => {
         if (isCancelled) return;
-        setItems(page.items);
-        setCursor(page.nextCursor ?? null);
+        setItems(result.rows);
+        setCursor(result.cursor);
         setError(null);
       },
       (cause: unknown) => !isCancelled && setError(errorMessage(cause)),

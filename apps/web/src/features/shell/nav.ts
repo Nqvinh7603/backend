@@ -1,36 +1,25 @@
 import {
-  ChartNoAxesColumn,
-  BadgeCheck,
   Bookmark,
   BookMarked,
   Code2,
   FileText,
-  Inbox,
-  KeyRound,
   Languages,
   LayoutDashboard,
   LibraryBig,
-  Lightbulb,
-  MailPlus,
   Map,
-  MessageSquareText,
   MessagesSquare,
   Network,
-  Newspaper,
   ReceiptText,
-  ScrollText,
   Settings,
   SquareKanban,
   Sun,
-  Tag,
   TrendingUp,
-  TriangleAlert,
   Trophy,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { areaStrings } from "@/features/admin/area-strings";
-import { ADMIN_PERMISSIONS, ADMIN_SECTIONS, type AdminPageKey, type BadgeKey } from "@/features/admin/sections";
+import { ADMIN_AREAS, areaBadges, areaPath, areaPermissions, type AdminArea, type BadgeKey } from "@/features/admin/sections";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
 export type MenuLabels = Strings["web"]["menu"];
@@ -51,50 +40,33 @@ export type NavItem = {
   requiresAuth?: boolean;
   // Chỉ hiện khi người dùng có ít nhất một quyền trong danh sách (khu quản trị).
   anyPermission?: string[];
-  // Nhóm Quản trị: nhãn nhỏ của cụm mục (Người dùng, Pro & thanh toán…) và loại số việc đang chờ hiện bên phải.
-  section?: string;
-  badge?: BadgeKey;
+  // Nhóm Quản trị: các loại việc đang chờ của trang, cộng lại thành ô số bên phải.
+  badges?: BadgeKey[];
 };
 export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: NavItem[] };
 
 // Icon từng mục quản trị: cùng bộ lucide, nét 17px như các mục khác.
-const ADMIN_ICONS: Record<AdminPageKey, LucideIcon> = {
+const ADMIN_ICONS: Record<AdminArea, LucideIcon> = {
   overview: LayoutDashboard,
-  users: Users,
-  roles: KeyRound,
-  invites: MailPlus,
-  sources: ChartNoAxesColumn,
-  proOrders: ReceiptText,
-  proRequests: Inbox,
-  proMembers: BadgeCheck,
-  proPlans: Tag,
+  people: Users,
+  payments: ReceiptText,
   content: FileText,
-  comments: MessageSquareText,
-  contributions: Lightbulb,
-  newsletter: Newspaper,
-  alerts: TriangleAlert,
-  audit: ScrollText,
-  settings: Settings,
+  system: Settings,
 };
 
-// Nhóm Quản trị = các mục của khu quản trị (features/admin/sections.ts, cùng thứ tự), mỗi mục ẩn khi thiếu quyền.
-// Tổng quan khớp mọi đường dưới /admin; mục cụ thể hơn thắng nhờ activeKey (tiền tố dài nhất).
+// Nhóm Quản trị = năm trang của khu quản trị (features/admin/sections.ts), mỗi trang ẩn khi không mở được tab nào.
+// Tab là trang con nên tiền tố URL của trang làm mục sáng; Tổng quan khớp mọi đường còn lại dưới /admin (cả /admin/sources).
 function adminItems(locale: Locale): NavItem[] {
   const text = areaStrings(locale);
-  const overview: NavItem = { key: "admin", label: text.pages.overview.label, href: localePath(locale, "/admin/"), icon: ADMIN_ICONS.overview, match: ["/admin"], anyPermission: ADMIN_PERMISSIONS };
-  return [
-    overview,
-    ...ADMIN_SECTIONS.map((section) => ({
-      key: `admin-${section.key}`,
-      label: text.pages[section.key].label,
-      href: localePath(locale, section.path),
-      icon: ADMIN_ICONS[section.key],
-      match: [section.path.replace(/\/$/, "")],
-      anyPermission: [...section.permissions],
-      section: text.groups[section.group] || undefined,
-      badge: "badge" in section ? section.badge : undefined,
-    })),
-  ];
+  return ADMIN_AREAS.map((area) => ({
+    key: area === "overview" ? "admin" : `admin-${area}`,
+    label: text.areas[area].label,
+    href: localePath(locale, areaPath(area)),
+    icon: ADMIN_ICONS[area],
+    match: [area === "overview" ? "/admin" : areaPath(area).replace(/\/$/, "")],
+    anyPermission: areaPermissions(area),
+    badges: areaBadges(area),
+  }));
 }
 
 export function canSee(item: NavItem, permissions: readonly string[] | undefined) {
@@ -103,7 +75,7 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
 
 // Menu tám mục theo việc người dùng đến làm (Kho tài nguyên thêm 05/12/2026; chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
 // chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
-// Của tôi (tiến độ, đã lưu, bảng kanban riêng) và Quản trị (các mục của khu quản trị, chỉ những mục người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
+// Của tôi (tiến độ, đã lưu, bảng kanban riêng) và Quản trị (năm trang có tab, chỉ những trang người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
 // Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
   const href = (path: string) => localePath(locale, path);

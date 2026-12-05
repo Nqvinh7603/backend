@@ -1,7 +1,7 @@
 "use client";
 
 import { Star, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { LoadError } from "./list-states";
 import { ContentDialog } from "./content-dialog";
 import { EmptyRow, FilterChips, FilterMenu, GroupCombobox, SegmentedTabs, SkeletonRows, SortSelect, TablePagination, ToolbarSearch, type ActiveFilter, type FilterSection } from "./data-table";
-import { ALL_ROWS, DEFAULT_PAGE_SIZE, FETCH_ALL_SIZE, pageCount, readPageSize, readTablePage } from "./table-state";
+import { ALL_ROWS, defaultPageSize, fetchAllRows, FETCH_ALL_SIZE, pageCount, readPageSize, readTablePage } from "./table-state";
 import { contentStrings, type ContentStrings } from "./content-strings";
 import { rowAccess, rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
 import { errorMessage } from "./use-resource";
@@ -25,22 +25,18 @@ const SEARCH_ID = "admin-content-search";
 
 type Filters = { query: string; type: string; group: string; status: string; lang: string; access: string; sort: string };
 const EMPTY_FILTERS: Filters = { query: "", type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: "newest" };
-const FILTER_DEFAULTS = { type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: EMPTY_FILTERS.sort, page: "1", size: String(DEFAULT_PAGE_SIZE) };
+const FILTER_DEFAULTS = { type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: EMPTY_FILTERS.sort, page: "1" };
 
 export const rowKey = (row: Pick<ContentRow, "type" | "slug">) => `${row.type}:${row.slug}`;
 
 // "Tất cả": xin lô FETCH_ALL_SIZE, còn `next` thì đi tiếp bằng con trỏ keyset tới hết (danh mục có giới hạn).
-async function fetchAll(base: URLSearchParams) {
+function fetchAll(base: URLSearchParams, isAuto: boolean) {
   base.set("size", String(FETCH_ALL_SIZE));
-  let page = await api<ContentPage>(`/admin/content?${base}`);
-  const items = [...page.items];
-  while (page.next) {
+  return fetchAllRows((cursor) => {
     const request = new URLSearchParams(base);
-    request.set("cursor", page.next);
-    page = await api<ContentPage>(`/admin/content?${request}`);
-    items.push(...page.items);
-  }
-  return { items, total: page.total, next: null } satisfies ContentPage;
+    if (cursor) request.set("cursor", cursor);
+    return api<ContentPage>(`/admin/content?${request}`);
+  }, isAuto);
 }
 
 // Tab Nội dung: mọi bài và câu hỏi (danh mục Markdown ở API), lọc ở server, trang đánh số (offset) hoặc "Tất cả".
@@ -53,7 +49,10 @@ export function ContentPanel({ locale }: { locale: Locale }) {
     const read = (key: keyof Filters) => params.get(key === "query" ? "q" : key) || EMPTY_FILTERS[key];
     return { query: read("query"), type: read("type"), group: read("group"), status: read("status"), lang: read("lang"), access: read("access"), sort: read("sort") };
   }, [params]);
-  const size = readPageSize(params);
+  // Chưa chọn số dòng: hiện hết khi danh mục ≤ 1000 dòng (≈685 hôm nay), lớn hơn thì 200 dòng một trang.
+  const [knownTotal, setKnownTotal] = useState<number>();
+  const isAutoSize = !params.get("size");
+  const size = readPageSize(params, defaultPageSize(knownTotal));
   const pageParam = readTablePage(params, size);
   const search = useSearchField(filters.query, (q, mode) => setParams({ q, page: null }, mode));
   const latest = useRef(0);
@@ -81,9 +80,10 @@ export function ContentPanel({ locale }: { locale: Locale }) {
     }
     const id = ++latest.current;
     const key = JSON.stringify([filters, size, pageParam, version]);
-    (size === ALL_ROWS ? fetchAll(request) : api<ContentPage>(`/admin/content?${request}`)).then(
+    (size === ALL_ROWS ? fetchAll(request, isAutoSize) : api<ContentPage>(`/admin/content?${request}`)).then(
       (result) => {
         if (id !== latest.current) return;
+        if (isAutoSize) setKnownTotal(result.total);
         setPage(result);
         setError(null);
         setLoadedKey(key);
@@ -96,7 +96,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         setLoadedKey(key);
       },
     );
-  }, [filters, size, pageParam, version, setParams]);
+  }, [filters, size, isAutoSize, pageParam, version, setParams]);
 
   useEffect(() => {
     api<ContentGroup[]>("/admin/content/groups").then(setGroups, () => setGroups([]));
@@ -160,6 +160,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   ];
   const isFiltered = chips.length > 0 || filters.type !== ALL;
 
+  // React Compiler giữ hàm này ổn định qua các lần render, nên dòng (memo) chỉ vẽ lại khi chính nó đổi: tick một ô không vẽ lại cả ~700 dòng.
   function toggle(row: ContentRow, isChecked: boolean) {
     setSelected((previous) => {
       const next = new Map(previous);
@@ -280,7 +281,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
             {!page && !error && <SkeletonRows columns={7} />}
             {page && rows.length === 0 && (page.total === 0 && !isFiltered ? <EmptyRow locale={locale} columns={7} message={text.notSynced} /> : <EmptyRow locale={locale} columns={7} message={text.empty} onClear={clearFilters} />)}
             {rows.map((row) => (
-              <ContentTableRow key={rowKey(row)} row={row} locale={locale} text={text} isSelected={selected.has(rowKey(row))} onToggle={(isChecked) => toggle(row, isChecked)} onEdit={() => setEditing(row)} />
+              <ContentTableRow key={rowKey(row)} row={row} locale={locale} text={text} isSelected={selected.has(rowKey(row))} onToggle={toggle} onEdit={setEditing} />
             ))}
           </TableBody>
         </Table>
@@ -306,11 +307,21 @@ export function ContentPanel({ locale }: { locale: Locale }) {
 
 const DOT: Record<Resolved["status"], string> = { published: "bg-success", hidden: "bg-muted-foreground", members: "bg-primary" };
 
+// Một bộ định dạng cho mỗi ngôn ngữ: dựng Intl.DateTimeFormat cho từng ô của ~700 dòng là phần đắt nhất khi vẽ bảng.
+const WHEN_FORMATS = new Map<Locale, Intl.DateTimeFormat>();
+
 export function formatWhen(locale: Locale, iso: string) {
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  let format = WHEN_FORMATS.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
+    WHEN_FORMATS.set(locale, format);
+  }
+  return format.format(new Date(iso));
 }
 
-function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { row: ContentRow; locale: Locale; text: ContentStrings; isSelected: boolean; onToggle: (isChecked: boolean) => void; onEdit: () => void }) {
+type RowProps = { row: ContentRow; locale: Locale; text: ContentStrings; isSelected: boolean; onToggle: (row: ContentRow, isChecked: boolean) => void; onEdit: (row: ContentRow) => void };
+
+const ContentTableRow = memo(function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: RowProps) {
   const map = rowStatusMap(row);
   const langs: ContentLang[] = [...(row.titleVi ? ["vi" as const] : []), ...(row.titleEn ? ["en" as const] : [])];
   const resolved = Object.fromEntries(langs.map((lang) => [lang, resolveStatus(map, row.type, row.slug, lang, row.frontmatter)])) as Partial<Record<ContentLang, Resolved>>;
@@ -324,7 +335,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
   return (
     <TableRow data-state={isSelected ? "selected" : undefined}>
       <TableCell className="pl-5 align-top">
-        <Checkbox checked={isSelected} onCheckedChange={(value) => onToggle(value === true)} aria-label={text.selectRow(title)} className="mt-0.5" />
+        <Checkbox checked={isSelected} onCheckedChange={(value) => onToggle(row, value === true)} aria-label={text.selectRow(title)} className="mt-0.5" />
       </TableCell>
       <TableCell className="max-w-[26rem] align-top">
         <span className="flex items-start gap-1.5">
@@ -367,10 +378,10 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
         )}
       </TableCell>
       <TableCell className="pr-5 text-right align-top">
-        <Button size="sm" variant="ghost" onClick={onEdit}>
+        <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
           {text.edit}
         </Button>
       </TableCell>
     </TableRow>
   );
-}
+});

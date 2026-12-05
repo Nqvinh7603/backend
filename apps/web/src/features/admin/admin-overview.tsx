@@ -11,13 +11,13 @@ import { areaStrings } from "./area-strings";
 import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { has, type Actor } from "./rbac";
-import { ADMIN_SECTIONS, pageHref, type AdminSectionKey, type AdminSummary, type BadgeKey } from "./sections";
+import { ADMIN_TABS, pageHref, type AdminSummary, type AdminTabKey, type BadgeKey } from "./sections";
 import { useResource } from "./use-resource";
 
 // Tổng quan: việc đang chờ (thẻ dẫn thẳng tới mục với bộ lọc mở sẵn), vài con số chính, thao tác quản trị gần đây.
 // Mỗi khối chỉ hiện khi người xem có quyền của nó; số liệu từ GET /api/admin/summary (null = không có quyền).
 
-const ACTIONS = ADMIN_SECTIONS.flatMap((section) => ("badge" in section ? [{ key: section.key as AdminSectionKey, badge: section.badge as BadgeKey, filter: section.filter as Record<string, string> }] : []));
+const ACTIONS = ADMIN_TABS.flatMap((tab) => ("badge" in tab ? [{ key: tab.key as AdminTabKey, badge: tab.badge as BadgeKey, filter: tab.filter as Record<string, string> }] : []));
 // Việc gấp trước: tiền của người đọc, rồi người đang chờ mở Pro, rồi kiểm duyệt.
 const ACTION_ORDER: BadgeKey[] = ["paymentsClaimed", "proRequestsPending", "commentsReported", "alertsOpen", "contributionsPending"];
 

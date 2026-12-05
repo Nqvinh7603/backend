@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageCount, pageRange, readPageSize, readTablePage, visibleRange } from "./table-state";
+import { defaultPageSize, fetchAllRows, pageCount, pageRange, readPageSize, readTablePage, visibleRange } from "./table-state";
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -36,10 +36,59 @@ describe("readPageSize", () => {
     expect(readPageSize(params("size=all"))).toBe("all");
   });
 
-  it("falls back on a missing or unknown size", () => {
-    expect(readPageSize(params(""))).toBe(50);
-    expect(readPageSize(params("size=37"))).toBe(50);
-    expect(readPageSize(params("size=abc"), 25)).toBe(25);
+  it("falls back on a missing or unknown size: all rows by default", () => {
+    expect(readPageSize(params(""))).toBe("all");
+    expect(readPageSize(params("size=37"))).toBe("all");
+    expect(readPageSize(params("size=abc"), 200)).toBe(200);
+  });
+});
+
+describe("defaultPageSize", () => {
+  it("Given an unknown total or one batch at most, Then all rows", () => {
+    expect(defaultPageSize()).toBe("all");
+    expect(defaultPageSize(685)).toBe("all");
+    expect(defaultPageSize(1000)).toBe("all");
+  });
+  it("Given more than one batch, Then 200 per page", () => {
+    expect(defaultPageSize(1001)).toBe(200);
+  });
+});
+
+describe("fetchAllRows", () => {
+  const rows = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
+  // Lô giả: 1000 dòng một lô, `next` là chỉ số dòng kế tiếp.
+  const source = (total: number) => {
+    const calls: (string | null)[] = [];
+    const load = async (cursor: string | null) => {
+      calls.push(cursor);
+      const start = Number(cursor ?? 0);
+      const count = Math.min(1000, total - start);
+      return { items: rows(start, count), total, next: start + count < total ? String(start + count) : null };
+    };
+    return { calls, load };
+  };
+
+  it("Given 685 rows, Then one request and every row", async () => {
+    const { calls, load } = source(685);
+    const result = await fetchAllRows(load, true);
+    expect(result.items).toHaveLength(685);
+    expect(result.capped).toBe(false);
+    expect(calls).toEqual([null]);
+  });
+
+  it("Given 2500 rows chosen as All, Then follows next to the end", async () => {
+    const { calls, load } = source(2500);
+    const result = await fetchAllRows(load);
+    expect(result.items).toEqual(rows(0, 2500));
+    expect(calls).toEqual([null, "1000", "2000"]);
+  });
+
+  it("Given 2500 rows and no size chosen, Then stops after one batch with the first 200 rows", async () => {
+    const { calls, load } = source(2500);
+    const result = await fetchAllRows(load, true);
+    expect(result).toMatchObject({ total: 2500, capped: true });
+    expect(result.items).toEqual(rows(0, 200));
+    expect(calls).toEqual([null]);
   });
 });
 

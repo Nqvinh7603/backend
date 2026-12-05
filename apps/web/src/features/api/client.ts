@@ -4,7 +4,11 @@
 // Vai trò hệ thống; vai trò tuỳ chỉnh có khoá riêng (A-Z, 0-9, _), nên ở mọi chỗ khoá vai trò là string.
 export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
-export type AdminUser = { id: number; email: string; name?: string; avatarUrl?: string; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string };
+// GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
+export type PersonPro = { source: "PAYMENT" | "INVITE" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; signupSource?: string | null; pro?: PersonPro | null };
+export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number };
+export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
 // GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
 export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
 // GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).
