@@ -1,5 +1,6 @@
 package com.vinhnq.api.newsletter.persistence;
 
+import com.vinhnq.api.mail.domain.MarketingCap;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +25,7 @@ public class ReengageRepository {
 
 	/**
 	 * Verified, active plain members (no staff role) without Pro now, signed up before {@code cutoff}, never mailed,
-	 * not opted out of marketing mail, and with no activity after {@code cutoff}: no login, no request on a live
+	 * with consent to marketing email (not opted out), under this month's marketing cap ({@code monthStart}), and with no activity after {@code cutoff}: no login, no request on a live
 	 * session, no progress sync, no code run, no Pro answer or trial use, no funnel event. Oldest accounts first.
 	 */
 	static final String ELIGIBLE = """
@@ -41,7 +42,9 @@ public class ReengageRepository {
 			left join onboarding o on o.user_id = u.id
 			where u.status = 'ACTIVE'
 			  and u.email is not null
+			  and u.marketing_consent_at is not null
 			  and u.marketing_opt_out_at is null
+			  and (select count(*) from marketing_send ms where ms.user_id = u.id and ms.queued_at >= :monthStart) < :monthCap
 			  and u.created_at <= :cutoff
 			  and u.last_login_at <= :cutoff
 			  and (u.google_sub is not null
@@ -74,6 +77,8 @@ public class ReengageRepository {
 
 	public List<Candidate> eligible(Instant now, Instant cutoff, int limit) {
 		return jdbc.sql(ELIGIBLE)
+			.param("monthStart", Timestamp.from(MarketingCap.monthStart(now)))
+			.param("monthCap", MarketingCap.PER_MONTH)
 			.param("now", Timestamp.from(now))
 			.param("cutoff", Timestamp.from(cutoff))
 			.param("cutoffMillis", cutoff.toEpochMilli())
@@ -90,6 +95,11 @@ public class ReengageRepository {
 			.param("since", Timestamp.from(since))
 			.query(Long.class)
 			.single();
+	}
+
+	/** Undoes {@link #claim} when the mail could not be queued after all (monthly cap reached meanwhile). */
+	public void unclaim(long userId) {
+		jdbc.sql("delete from reengage_mail where user_id = :u").param("u", userId).update();
 	}
 
 	/** Records the send; false if this member already has a row (never mail twice). */

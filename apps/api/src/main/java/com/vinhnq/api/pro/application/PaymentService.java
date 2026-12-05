@@ -7,6 +7,7 @@ import com.vinhnq.api.pro.domain.MemoCode;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.Price;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
 import com.vinhnq.api.pro.domain.ProOrderCreated;
@@ -14,8 +15,10 @@ import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProRules;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.domain.VietQrPayload;
+import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
+import com.vinhnq.api.pro.persistence.VoucherRepository;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
@@ -50,6 +53,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final PaymentRepository payments;
 
+	private final VoucherRepository vouchers;
+
 	private final EntitlementRepository locks;
 
 	private final EntitlementService entitlements;
@@ -66,10 +71,11 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final String basePayload;
 
-	PaymentService(PaymentRepository payments, EntitlementRepository locks, EntitlementService entitlements,
-			UserService users, AuditService audit, ProProperties properties,
+	PaymentService(PaymentRepository payments, VoucherRepository vouchers, EntitlementRepository locks,
+			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
 			ApplicationEventPublisher events) {
 		this.payments = payments;
+		this.vouchers = vouchers;
 		this.locks = locks;
 		this.entitlements = entitlements;
 		this.users = users;
@@ -157,6 +163,19 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional
 	public Created createOrder(AppUser user, String planCode) {
+		return createOrder(user, planCode, null);
+	}
+
+	/**
+	 * A new order priced live: the regular price, the promo or the voucher, whichever is lowest (they never stack).
+	 * An open order for the same plan is kept when no voucher is given, or when it already has the same voucher and
+	 * price; otherwise it is replaced.
+	 *
+	 * @param rawVoucher optional voucher code (any case)
+	 * @throws ProException voucher_invalid (404), voucher_expired / voucher_used_up / voucher_plan (422)
+	 */
+	@Transactional
+	public Created createOrder(AppUser user, String planCode, String rawVoucher) {
 		// Quản trị viên đã xem được mọi nội dung Pro nhưng vẫn được tạo đơn để thử trang thanh toán (rồi huỷ).
 		// Ưu đãi chỉ trừ suất khi đơn được xác nhận, nên đơn thử không làm mất suất.
 		if (!paymentsEnabled()) {
@@ -165,35 +184,93 @@ public class PaymentService implements PaymentConfirmation {
 		Plan plan = payments.plan(planCode == null ? "" : planCode)
 			.filter(Plan::active)
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
+		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
 		Instant now = Instant.now();
 		payments.expireDue(now);
+		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
+				: Optional.of(usableVoucher(voucherCode, plan.code(), user.id(), now, true));
+		payments.lockPromo();
+		Promo promo = payments.promo();
+		Price price = price(plan, promo, voucher.orElse(null));
+		boolean isPromo = price.applied() == Price.Applied.PROMO;
+		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? voucherCode : null;
 		Optional<PaymentOrder> open = payments.openFor(user.id());
 		if (open.isPresent()) {
 			PaymentOrder existing = open.get();
 			if (existing.status() == OrderStatus.PAID_CLAIMED) {
 				throw new ProException(409, "order_open", "Your last order is waiting for confirmation");
 			}
-			if (existing.planCode().equals(plan.code())) {
+			boolean samePlan = existing.planCode().equals(plan.code());
+			if (samePlan && (voucherCode == null || (java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
+					&& existing.amountVnd() == price.finalVnd()))) {
 				return new Created(existing, false);
 			}
 			payments.cancel(existing.id(), user.id(), "replaced", now);
 		}
-		payments.lockPromo();
-		Promo promo = payments.promo();
-		boolean isPromo = promo.appliesTo(plan.code(), today());
-		int amount = isPromo ? promo.priceVnd() : plan.priceVnd();
+		int amount = price.finalVnd();
 		Instant expiresAt = now.plus(properties.orderTtl());
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
-					plan.months(), isPromo, expiresAt);
+					plan.months(), isPromo, expiresAt, appliedVoucher);
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
 			}
 		}
 		throw new IllegalStateException("Could not allocate an order code");
+	}
+
+	/** One plan's price for a member who entered a voucher: per plan, the voucher price or why it does not apply. */
+	public record Quote(Plan plan, Price price, String error) {
+	}
+
+	/**
+	 * Prices every active plan with {@code rawVoucher} (the checkout "Mã giảm giá" box), without creating anything.
+	 *
+	 * @throws ProException voucher_invalid / voucher_expired / voucher_used_up, or voucher_plan when it covers no
+	 * active plan
+	 */
+	@Transactional(readOnly = true)
+	public List<Quote> quote(AppUser user, String rawVoucher) {
+		String code = Voucher.normalize(rawVoucher);
+		if (code == null || !Voucher.CODE.matcher(code).matches()) {
+			throw Voucher.exception(Voucher.INVALID);
+		}
+		Voucher voucher = usableVoucher(code, null, user.id(), Instant.now(), false);
+		Promo promo = payments.promo();
+		List<Quote> quotes = payments.plans().stream().filter(Plan::active).map(plan -> voucher.coversPlan(plan.code())
+				? new Quote(plan, price(plan, promo, voucher), null)
+				: new Quote(plan, price(plan, promo, null), Voucher.WRONG_PLAN)).toList();
+		if (quotes.stream().allMatch(q -> q.error() != null)) {
+			throw Voucher.exception(Voucher.WRONG_PLAN);
+		}
+		return quotes;
+	}
+
+	private Price price(Plan plan, Promo promo, Voucher voucher) {
+		Integer promoPrice = promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
+		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()));
+	}
+
+	/** @param planCode the plan to check, or null to skip the plan check */
+	private Voucher usableVoucher(String code, String planCode, long userId, Instant now, boolean lock) {
+		if (!Voucher.CODE.matcher(code).matches()) {
+			throw Voucher.exception(Voucher.INVALID);
+		}
+		if (lock) {
+			vouchers.lock(code);
+		}
+		Voucher voucher = vouchers.findByCode(code).orElseThrow(() -> Voucher.exception(Voucher.INVALID));
+		String problem = voucher.problem(now, vouchers.userRedemptions(code, userId));
+		if (problem == null && planCode != null && !voucher.coversPlan(planCode)) {
+			problem = Voucher.WRONG_PLAN;
+		}
+		if (problem != null) {
+			throw Voucher.exception(problem);
+		}
+		return voucher;
 	}
 
 	@Transactional
@@ -266,6 +343,9 @@ public class PaymentService implements PaymentConfirmation {
 		detail.put("user", order.userId());
 		detail.put("amountVnd", order.amountVnd());
 		detail.put("plan", order.planCode());
+		if (order.voucherCode() != null) {
+			detail.put("voucher", order.voucherCode());
+		}
 		if (providerRef != null) {
 			detail.put("providerRef", providerRef);
 		}

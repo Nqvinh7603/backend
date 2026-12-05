@@ -16,7 +16,7 @@ app:
   leaderboard:
     cron: "-" # tests rebuild the leaderboard explicitly
   reengage:
-    enabled: true # main default is off; tests exercise the sender
+    enabled: true # tests exercise the sender whatever the default
     cron: "-" # tests run the re-engagement mail explicitly
   cdn:
     poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly

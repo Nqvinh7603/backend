@@ -5,7 +5,13 @@ import com.vinhnq.api.user.domain.AppUser;
 /** Outcome of a completed Google login, decided by our rules (status, signup mode, invites). */
 public sealed interface SignInResult {
 
-	record SignedIn(AppUser user) implements SignInResult {
+	/** @param created this sign-in created the account (first Google sign-in, not a link to an existing one) */
+	record SignedIn(AppUser user, boolean created) implements SignInResult {
+
+		public SignedIn(AppUser user) {
+			this(user, false);
+		}
+
 	}
 
 	/** @param inviteToken the invite the login came from, or null */

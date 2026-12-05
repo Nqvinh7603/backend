@@ -35,4 +35,8 @@ interface NewsletterCampaignJpaRepository extends Repository<NewsletterCampaignE
 			""")
 	int finish(long id, int sent, int failed);
 
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update newsletter_campaign set recipients = :recipients where id = :id")
+	int setRecipients(long id, int recipients);
+
 }

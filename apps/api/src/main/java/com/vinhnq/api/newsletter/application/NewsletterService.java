@@ -35,6 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NewsletterService {
 
+	/** marketing_send kind of a new-post mail. */
+	static final String KIND = "newsletter";
+
 	private final CampaignRepository campaigns;
 
 	private final UserService users;
@@ -87,13 +90,20 @@ public class NewsletterService {
 		PostCopy vi = post.copyFor("vi");
 		long campaignId = campaigns.insert(post.slug(), vi.title(), baseUrl + vi.path(), actor.id(), subscribers.size())
 			.orElseThrow(() -> NewsletterException.alreadySent(post.slug()));
+		int queued = 0;
 		for (Subscriber subscriber : subscribers) {
-			mail.enqueueBulk(campaignId, render(subscriber, post));
+			// Over the monthly marketing cap: this subscriber skips this post.
+			if (mail.enqueueMarketing(subscriber.userId(), KIND, campaignId, render(subscriber, post))) {
+				queued++;
+			}
 		}
-		audit.record(actor.id(), "newsletter.send", "post:" + post.slug(),
-				Map.of("campaignId", campaignId, "recipients", subscribers.size()));
+		if (queued != subscribers.size()) {
+			campaigns.setRecipients(campaignId, queued);
+		}
+		audit.record(actor.id(), "newsletter.send", "post:" + post.slug(), Map.of("campaignId", campaignId,
+				"recipients", queued, "overCap", subscribers.size() - queued));
 		return new Campaign(campaignId, post.slug(), vi.title(), baseUrl + vi.path(), actor.id(), actor.email(),
-				Instant.now(), subscribers.size(), subscribers.size(), 0, 0, null);
+				Instant.now(), queued, queued, 0, 0, null);
 	}
 
 	@Transactional(readOnly = true)

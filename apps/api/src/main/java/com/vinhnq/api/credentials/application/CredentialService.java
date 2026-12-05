@@ -24,6 +24,7 @@ import com.vinhnq.api.shared.domain.SecretToken;
 import com.vinhnq.api.shared.security.SessionTerminator;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.ConsentSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -84,17 +85,17 @@ public class CredentialService {
 	 */
 	@Transactional
 	public void register(String email, String name, String passwordHash, MailLocale locale,
-			boolean notifyNewPosts) {
+			boolean marketingConsent) {
 		Optional<AppUser> existing = users.findByEmail(email);
 		if (existing.isPresent()) {
-			reRegisterUnverified(existing.get(), name, passwordHash, locale, notifyNewPosts);
+			reRegisterUnverified(existing.get(), name, passwordHash, locale, marketingConsent);
 			return;
 		}
 		if (settings.signupMode() == SignupMode.INVITE_ONLY && invites.findPendingForEmail(email).isEmpty()
 				&& !users.isOwnerEmail(email)) {
 			throw new ForbiddenException("Hiện chỉ người được mời mới đăng ký được");
 		}
-		AppUser user = users.createPasswordUser(email, name, locale.tag(), notifyNewPosts);
+		AppUser user = users.createPasswordUser(email, name, locale.tag(), marketingConsent);
 		credentials.save(user.id(), passwordHash, false);
 		sendVerification(user, locale);
 	}
@@ -206,7 +207,7 @@ public class CredentialService {
 	}
 
 	private void reRegisterUnverified(AppUser user, String name, String passwordHash, MailLocale locale,
-			boolean notifyNewPosts) {
+			boolean marketingConsent) {
 		Optional<Credential> credential = credentials.find(user.id());
 		boolean unverifiedPasswordOnly = user.isActive() && !user.hasGoogle() && credential.isPresent()
 				&& !credential.get().isVerified();
@@ -215,7 +216,10 @@ public class CredentialService {
 		}
 		credentials.save(user.id(), passwordHash, false);
 		users.rename(user, name);
-		users.updatePreferences(user, notifyNewPosts, locale.tag());
+		if (marketingConsent) {
+			users.setMarketingConsent(user, true, ConsentSource.SIGNUP);
+		}
+		users.updatePreferences(user, marketingConsent, locale.tag());
 		sendVerification(user, locale);
 	}
 

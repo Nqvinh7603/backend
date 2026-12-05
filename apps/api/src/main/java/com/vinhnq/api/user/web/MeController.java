@@ -7,6 +7,7 @@ import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.application.ProTierLookup;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.ConsentSource;
 import com.vinhnq.api.user.domain.UserStatus;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -18,9 +19,12 @@ import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -53,19 +57,50 @@ class MeController {
 	record PreferencesBody(@NotNull Boolean notifyNewPosts, @Pattern(regexp = "vi|en") String locale) {
 	}
 
+	/** {@code source}: prompt (the home card) or settings (/me); defaults to settings. */
+	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|settings") String source) {
+	}
+
+	record MarketingResponse(Instant marketingConsentAt, String marketingConsentSource, Instant marketingOptOutAt,
+			boolean notifyNewPosts, boolean marketingPrompt) {
+
+		static MarketingResponse of(AppUser user) {
+			return new MarketingResponse(user.marketingConsentAt(), user.marketingConsentSource(),
+					user.marketingOptOutAt(), user.notifyNewPosts(), user.shouldPromptMarketing(Instant.now()));
+		}
+
+	}
+
+	/** Gives or withdraws consent to marketing email (vouchers, Pro offers, new posts). */
+	@PutMapping("/api/me/marketing")
+	MarketingResponse updateMarketing(@AuthenticationPrincipal SessionUser principal,
+			@Valid @RequestBody MarketingBody body) {
+		ConsentSource source = "prompt".equals(body.source()) ? ConsentSource.PROMPT : ConsentSource.SETTINGS;
+		return MarketingResponse.of(users.setMarketingConsent(currentUser.of(principal), body.consent(), source));
+	}
+
+	/** The X on the home consent card: not shown again for 30 days. */
+	@PostMapping("/api/me/marketing/dismiss")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void dismissMarketingPrompt(@AuthenticationPrincipal SessionUser principal) {
+		users.dismissMarketingPrompt(currentUser.of(principal));
+	}
+
 	record RoleBody(String key, String name, int rank) {
 	}
 
 	record MeResponse(long id, String email, String name, String avatarUrl, RoleBody role, List<String> permissions,
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
-			String tier, boolean bypass, Instant proExpiresAt, String proSource) {
+			String tier, boolean bypass, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
+			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt) {
 
 		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier) {
 			RoleSummary r = user.role();
 			return new MeResponse(user.id(), user.email(), user.name(), user.avatarUrl(),
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),
 					user.hasGoogle(), user.notifyNewPosts(), user.locale(), tier.tier(), tier.bypass(),
-					tier.expiresAt(), tier.source());
+					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
+					user.marketingOptOutAt(), user.shouldPromptMarketing(Instant.now()));
 		}
 
 	}

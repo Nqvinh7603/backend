@@ -86,6 +86,28 @@ class NewsletterTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenSubscriberAtTheMonthlyMarketingCap_whenAdminSends_thenTheySkipThisPostAndTheCampaignCountsTheRest()
+			throws Exception {
+		AppUser capped = subscriber("vi");
+		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'reengage'), (?, 'newsletter')", capped.id(),
+				capped.id());
+		AppUser once = subscriber("vi");
+		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'reengage')", once.id());
+		String slug = uniqueSlug();
+
+		send(existingUser(SystemRole.ADMIN), slug).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.recipients").value(1));
+
+		assertThat(outboxRows(slug)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select recipients from newsletter_campaign where post_slug = ?", Integer.class,
+				slug)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Long.class, once.id()))
+			.isEqualTo(2);
+		send(existingUser(SystemRole.ADMIN), uniqueSlug()).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.recipients").value(0));
+	}
+
+	@Test
 	void givenPostAlreadyAnnounced_whenSendingAgain_then409AlreadySentAndNoSecondMail() throws Exception {
 		AppUser reader = subscriber("vi");
 		AppUser admin = existingUser(SystemRole.ADMIN);

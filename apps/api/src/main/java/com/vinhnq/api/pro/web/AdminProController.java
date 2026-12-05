@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.web;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.application.ProAdminService;
 import com.vinhnq.api.pro.application.ProRequestService;
+import com.vinhnq.api.pro.application.VoucherService;
 import com.vinhnq.api.pro.domain.AdminMember;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.AdminRequest;
@@ -16,6 +17,7 @@ import com.vinhnq.api.pro.domain.ProRequest;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.domain.QuestionView;
 import com.vinhnq.api.pro.domain.RequestStatus;
+import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.web.Views.UserBody;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.shared.domain.InvalidInputException;
@@ -63,6 +65,8 @@ class AdminProController {
 	private final PaymentService payments;
 
 	private final AdminProMapper mapper;
+
+	private final VoucherService vouchers;
 
 	record Page<T>(List<T> items, String nextCursor) {
 
@@ -183,7 +187,7 @@ class AdminProController {
 
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
-			Instant confirmedAt, String cancelReason) {
+			Instant confirmedAt, String cancelReason, String voucherCode) {
 	}
 
 	@GetMapping("/orders")
@@ -237,6 +241,43 @@ class AdminProController {
 	PromoBody updatePromo(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody PromoBody body) {
 		return mapper.promo(payments.updatePromo(actor(principal), body.planCode(), body.priceVnd(), body.cap(),
 				body.endsAt(), body.active()));
+	}
+
+	// --- vouchers -------------------------------------------------------------------------------------------
+
+	/** {@code planCodes} null = every plan; {@code redemptions} = confirmed orders priced with the code. */
+	record VoucherBody(long id, String code, Integer percentOff, Integer amountOffVnd, List<String> planCodes,
+			Instant startsAt, Instant endsAt, Integer maxRedemptions, int perUserLimit, boolean active,
+			Instant createdAt, UserBody createdBy, int redemptions) {
+	}
+
+	record NewVoucherBody(@NotBlank @Size(max = 16) String code, Integer percentOff, Integer amountOffVnd,
+			@Size(max = 10) List<@Size(max = 16) String> planCodes, Instant startsAt, Instant endsAt,
+			Integer maxRedemptions, Integer perUserLimit) {
+	}
+
+	@GetMapping("/vouchers")
+	List<VoucherBody> vouchers(@AuthenticationPrincipal SessionUser principal) {
+		return vouchers.list(actor(principal)).stream().map(this::voucher).toList();
+	}
+
+	@PostMapping("/vouchers")
+	@ResponseStatus(HttpStatus.CREATED)
+	VoucherBody createVoucher(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody NewVoucherBody body) {
+		return voucher(vouchers.create(actor(principal),
+				new VoucherService.NewVoucher(body.code(), body.percentOff(), body.amountOffVnd(), body.planCodes(),
+						body.startsAt(), body.endsAt(), body.maxRedemptions(), body.perUserLimit())));
+	}
+
+	@PostMapping("/vouchers/{id}/deactivate")
+	VoucherBody deactivateVoucher(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
+		return voucher(vouchers.deactivate(actor(principal), id));
+	}
+
+	private VoucherBody voucher(Voucher v) {
+		return new VoucherBody(v.id(), v.code(), v.percentOff(), v.amountOffVnd(), v.planCodes(), v.startsAt(),
+				v.endsAt(), v.maxRedemptions(), v.perUserLimit(), v.active(), v.createdAt(),
+				v.createdBy() == null ? null : mapper.user(v.createdBy()), v.redemptions());
 	}
 
 	private Actor actor(SessionUser principal) {

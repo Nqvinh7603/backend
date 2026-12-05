@@ -54,32 +54,50 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			""")
 	int upsert(String sub, String email, String name, String avatarUrl);
 
-	/** Password sign-up: no Google identity yet, never logged in. */
+	/** Password sign-up: no Google identity yet, never logged in; the ticked box is consent from sign-up. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id, locale, notify_new_posts)
-			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'), :locale, :notify)
+			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id, locale, notify_new_posts,
+			                      marketing_consent_at, marketing_consent_source)
+			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'), :locale, :consent,
+			        case when :consent then now() end, case when :consent then 'signup' end)
 			""")
-	int insertPasswordUser(String email, String name, String locale, boolean notify);
+	int insertPasswordUser(String email, String name, String locale, boolean consent);
 
+	/**
+	 * /me preferences. Switching the newsletter on is an explicit opt-in, so it also records consent (source
+	 * settings) when there is none; switching it off only stops new-post mail.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			update app_user set notify_new_posts = :notify, locale = coalesce(:locale, locale),
-			    marketing_opt_out_at = case when :notify then null
-			                                when notify_new_posts then now()
-			                                else marketing_opt_out_at end
+			    marketing_consent_at = case when :notify then coalesce(marketing_consent_at, now()) else marketing_consent_at end,
+			    marketing_consent_source = case when :notify then coalesce(marketing_consent_source, 'settings')
+			                                    else marketing_consent_source end,
+			    marketing_opt_out_at = case when :notify then null else marketing_opt_out_at end
 			where id = :id
 			""")
 	int updatePreferences(long id, boolean notify, String locale);
 
-	/** One-click unsubscribe link (or its undo): the newsletter and every other marketing mail. */
+	/**
+	 * Consent to marketing email. Giving it keeps an earlier consent's time and source, clears the opt-out and turns
+	 * the newsletter on when {@code notify}; withdrawing it records the opt-out and turns every marketing mail off,
+	 * the newsletter included.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			update app_user set notify_new_posts = :subscribed,
-			    marketing_opt_out_at = case when :subscribed then null else coalesce(marketing_opt_out_at, now()) end
+			update app_user set
+			    marketing_consent_at = case when :consent then coalesce(marketing_consent_at, now()) end,
+			    marketing_consent_source = case when :consent then coalesce(marketing_consent_source, cast(:source as varchar)) end,
+			    marketing_opt_out_at = case when :consent then null else now() end,
+			    notify_new_posts = case when :consent then (notify_new_posts or :notify) else false end
 			where id = :id
 			""")
-	int setMarketingMail(long id, boolean subscribed);
+	int setMarketingConsent(long id, boolean consent, String source, boolean notify);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update app_user set marketing_prompt_dismissed_at = now() where id = :id")
+	int dismissMarketingPrompt(long id);
 
 	/**
 	 * Newsletter recipients: opted in, active, and with a proven email (Google, or a verified password); rows

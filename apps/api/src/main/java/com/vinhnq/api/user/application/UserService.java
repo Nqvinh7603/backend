@@ -8,6 +8,7 @@ import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.user.domain.AccountCreated;
 import com.vinhnq.api.user.domain.AccountVerified;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.ConsentSource;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import com.vinhnq.api.user.domain.OwnerEmails;
 import com.vinhnq.api.user.domain.Subscriber;
@@ -72,11 +73,16 @@ public class UserService {
 		return owners.isOwner(verifiedEmail) ? raiseRole(user, roles.require(SystemRole.OWNER)) : user;
 	}
 
-	/** Password sign-up before verification: a MEMBER without Google identity. */
+	/**
+	 * Password sign-up before verification: a MEMBER without Google identity.
+	 *
+	 * @param marketingConsent the unticked "vouchers, Pro offers and new posts by email" box was ticked: consent
+	 * (source signup) and the newsletter
+	 */
 	@Transactional
-	public AppUser createPasswordUser(String email, String name, String locale, boolean notifyNewPosts) {
+	public AppUser createPasswordUser(String email, String name, String locale, boolean marketingConsent) {
 		AppUser user = users.insertPasswordUser(email.strip().toLowerCase(Locale.ROOT), name, normalizeLocale(locale),
-				notifyNewPosts);
+				marketingConsent);
 		events.publishEvent(new AccountCreated(user.id(), false));
 		return user;
 	}
@@ -93,12 +99,39 @@ public class UserService {
 	}
 
 	/**
-	 * One-click unsubscribe link of a marketing mail (or its undo): the newsletter and every other marketing mail
-	 * (re-engagement) go off, or back on. False if the user no longer exists.
+	 * Gives ({@code source} required) or withdraws consent to marketing email. Giving it from sign-up or settings also
+	 * turns the newsletter on (the box and the toggle name new posts); from the home prompt it does not. Withdrawing
+	 * turns every marketing mail off, the newsletter included.
+	 */
+	@Transactional
+	public AppUser setMarketingConsent(AppUser user, boolean consent, ConsentSource source) {
+		setMarketingConsent(user.id(), consent, source);
+		return users.findById(user.id()).orElseThrow();
+	}
+
+	/** {@link #setMarketingConsent(AppUser, boolean, ConsentSource)} by id; false if the user no longer exists. */
+	@Transactional
+	public boolean setMarketingConsent(long userId, boolean consent, ConsentSource source) {
+		if (consent && source == null) {
+			throw new IllegalArgumentException("A consent needs its source");
+		}
+		return users.setMarketingConsent(userId, consent, consent ? source.key() : null,
+				consent && source != ConsentSource.PROMPT);
+	}
+
+	/** The X on the home consent card: hidden for {@link AppUser#PROMPT_SNOOZE}. */
+	@Transactional
+	public void dismissMarketingPrompt(AppUser user) {
+		users.dismissMarketingPrompt(user.id());
+	}
+
+	/**
+	 * One-click unsubscribe link of a marketing mail (or its undo): consent withdrawn and every marketing mail off,
+	 * or consent (source settings) and the newsletter back on. False if the user no longer exists.
 	 */
 	@Transactional
 	public boolean setNotifyNewPosts(long userId, boolean notify) {
-		return users.setMarketingMail(userId, notify);
+		return setMarketingConsent(userId, notify, notify ? ConsentSource.SETTINGS : null);
 	}
 
 	@Transactional(readOnly = true)

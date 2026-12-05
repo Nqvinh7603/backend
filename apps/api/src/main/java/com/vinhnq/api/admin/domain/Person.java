@@ -9,10 +9,13 @@ import java.time.LocalDate;
  * @param lastActiveDay last day with learning activity (profile stats), null when never computed
  * @param signupSource first source (?ref= or referring site), null for accounts older than source tracking
  * @param pro live Pro, or null
+ * @param marketingConsentAt consent to marketing email (null = not asked yet, or withdrawn: see
+ * {@code marketingOptOutAt}); {@code marketingConsentSource} signup|prompt|settings
  */
 public record Person(long id, String email, String name, String avatarUrl, String role, long roleId, String roleName,
 		int roleRank, String status, Instant createdAt, Instant lastLoginAt, LocalDate lastActiveDay,
-		boolean newsletter, String signupSource, Pro pro) {
+		boolean newsletter, String signupSource, Pro pro, Instant marketingConsentAt, String marketingConsentSource,
+		Instant marketingOptOutAt) {
 
 	/**
 	 * @param source where the Pro running today came from: PAYMENT, INVITE, REFERRAL, MANUAL (granted by an admin) or REQUEST

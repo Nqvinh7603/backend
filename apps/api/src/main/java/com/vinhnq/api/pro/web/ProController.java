@@ -26,6 +26,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -175,14 +176,33 @@ class ProController {
 		requests.cancel(currentUser.of(principal));
 	}
 
-	record NewOrder(String plan, @Pattern(regexp = "vi|en") String locale) {
+	record NewOrder(String plan, @Pattern(regexp = "vi|en") String locale, @Size(max = 32) String voucher) {
+	}
+
+	/** {@code applied}: voucher, promo or none; {@code error}: voucher_plan when the voucher does not cover the plan. */
+	record QuotePlan(String plan, int regularVnd, Integer promoVnd, Integer voucherVnd, int finalVnd, String applied,
+			String error) {
+	}
+
+	record QuoteResponse(String code, List<QuotePlan> plans) {
+	}
+
+	/** The checkout "Mã giảm giá" box: what each plan costs with this voucher. Creates nothing. */
+	@GetMapping("/vouchers/{code}")
+	ResponseEntity<QuoteResponse> voucher(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
+		List<QuotePlan> plans = payments.quote(currentUser.of(principal), code).stream()
+			.map(q -> new QuotePlan(q.plan().code(), q.price().regularVnd(), q.price().promoVnd(),
+					q.price().voucherVnd(), q.price().finalVnd(), q.price().applied().name().toLowerCase(Locale.ROOT),
+					q.error()))
+			.toList();
+		return noStore(new QuoteResponse(code.strip().toUpperCase(Locale.ROOT), plans));
 	}
 
 	@PostMapping("/orders")
 	ResponseEntity<OrderBody> order(@AuthenticationPrincipal SessionUser principal,
 			@Valid @org.springframework.web.bind.annotation.RequestBody NewOrder body,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-		PaymentService.Created created = payments.createOrder(currentUser.of(principal), body.plan());
+		PaymentService.Created created = payments.createOrder(currentUser.of(principal), body.plan(), body.voucher());
 		OrderBody view = view(created.order(), Views.locale(body.locale(), acceptLanguage));
 		return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
 			.header(HttpHeaders.CACHE_CONTROL, "no-store")

@@ -3,7 +3,9 @@ package com.vinhnq.api.mail.application;
 import com.vinhnq.api.mail.domain.BulkQuota;
 import com.vinhnq.api.mail.domain.DeliveryStats;
 import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.mail.persistence.MailOutboxRepository;
+import com.vinhnq.api.mail.persistence.MarketingSendRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -26,6 +28,8 @@ public class MailService {
 
 	private final MailProperties properties;
 
+	private final MarketingSendRepository marketing;
+
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void enqueue(MailMessage message) {
 		outbox.add(message);
@@ -35,6 +39,28 @@ public class MailService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void enqueueBulk(long campaignId, MailMessage message) {
 		outbox.addBulk(campaignId, message);
+	}
+
+	/**
+	 * The one way to queue marketing mail (newsletter, re-engagement, offers) to a member: enforces
+	 * {@link MarketingCap} centrally. Consent is the caller's check (its recipient query).
+	 *
+	 * @param campaignId the newsletter campaign (bulk, under the daily cap), or null for a single mail
+	 * @return false when the member already had {@link MarketingCap#PER_MONTH} marketing mails this month (nothing
+	 * queued)
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean enqueueMarketing(long userId, String kind, Long campaignId, MailMessage message) {
+		if (!marketing.claim(userId, kind, MarketingCap.monthStart(Instant.now()), MarketingCap.PER_MONTH)) {
+			return false;
+		}
+		if (campaignId == null) {
+			outbox.add(message);
+		}
+		else {
+			outbox.addBulk(campaignId, message);
+		}
+		return true;
 	}
 
 	/** Delivery counts per campaign; campaigns without outbox rows are absent. */

@@ -8,6 +8,7 @@ import com.vinhnq.api.FakeMailConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.ConsentSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -151,7 +152,7 @@ class ReengageTest extends IntegrationTestSupport {
 		AppUser unverified = users.createPasswordUser(uniqueEmail(), "P", "vi", false);
 		backdate(unverified);
 		jdbc.update("insert into password_credential (user_id, password_hash) values (?, '{noop}x')", unverified.id());
-		AppUser verified = users.createPasswordUser(uniqueEmail(), "V", "vi", false);
+		AppUser verified = users.createPasswordUser(uniqueEmail(), "V", "vi", true);
 		backdate(verified);
 		jdbc.update("insert into password_credential (user_id, password_hash, verified_at) values (?, '{noop}x', now())",
 				verified.id());
@@ -162,23 +163,57 @@ class ReengageTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenUnsubscribedMembers_whenRun_thenSkippedButNeverSubscribedMembersStillGetIt() {
+	void givenUnsubscribedMembers_whenRun_thenSkippedButConsentedMembersStillGetIt() {
 		AppUser viaLink = inactiveMember("vi");
 		users.setNotifyNewPosts(viaLink.id(), false);
 		AppUser viaSettings = inactiveMember("vi");
-		users.updatePreferences(viaSettings, true, null);
-		users.updatePreferences(viaSettings, false, null);
+		users.setMarketingConsent(viaSettings, false, null);
 		AppUser resubscribed = inactiveMember("vi");
 		users.setNotifyNewPosts(resubscribed.id(), false);
 		users.setNotifyNewPosts(resubscribed.id(), true);
-		AppUser neverSubscribed = inactiveMember("vi");
-		users.updatePreferences(neverSubscribed, false, "en"); // a language change is not an opt-out
+		AppUser languageOnly = inactiveMember("vi");
+		users.updatePreferences(languageOnly, false, "en"); // a language change is not an opt-out
+		AppUser newsletterOff = inactiveMember("vi");
+		users.updatePreferences(newsletterOff, true, null);
+		users.updatePreferences(newsletterOff, false, null); // only new-post mail stops; consent stays
 
 		reengage.run(now);
 
 		assertThat(optedOut(viaLink)).isTrue();
 		assertThat(optedOut(viaSettings)).isTrue();
-		assertThat(mailed()).containsExactlyInAnyOrder(resubscribed.id(), neverSubscribed.id());
+		assertThat(mailed()).containsExactlyInAnyOrder(resubscribed.id(), languageOnly.id(), newsletterOff.id());
+	}
+
+	@Test
+	void givenMemberWithoutConsent_whenRun_thenNoMail() {
+		AppUser neverAsked = inactiveMember("vi");
+		jdbc.update("update app_user set marketing_consent_at = null, marketing_consent_source = null where id = ?",
+				neverAsked.id());
+		AppUser dismissed = inactiveMember("vi");
+		jdbc.update("update app_user set marketing_consent_at = null, marketing_consent_source = null where id = ?",
+				dismissed.id());
+		users.dismissMarketingPrompt(users.requireById(dismissed.id()));
+		AppUser consented = inactiveMember("vi");
+
+		reengage.run(now);
+
+		assertThat(mailed()).containsExactly(consented.id());
+	}
+
+	@Test
+	void givenMemberAtTheMonthlyMarketingCap_whenRun_thenSkippedUntilNextMonth() {
+		AppUser capped = inactiveMember("vi");
+		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'newsletter'), (?, 'newsletter')",
+				capped.id(), capped.id());
+		AppUser lastMonth = inactiveMember("vi");
+		jdbc.update("insert into marketing_send (user_id, kind, queued_at) values (?, 'newsletter', now() - interval "
+				+ "'40 days'), (?, 'newsletter', now() - interval '40 days')", lastMonth.id(), lastMonth.id());
+
+		reengage.run(now);
+
+		assertThat(mailed()).containsExactly(lastMonth.id());
+		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ? and kind = 'reengage'",
+				Long.class, lastMonth.id())).isEqualTo(1);
 	}
 
 	@Test
@@ -246,9 +281,10 @@ class ReengageTest extends IntegrationTestSupport {
 		}
 	}
 
-	/** A verified (Google) member who signed up 10 days ago and has done nothing since. */
+	/** A verified (Google) member who signed up 10 days ago, consented to marketing mail, and has done nothing since. */
 	private AppUser inactiveMember(String locale) {
 		AppUser user = existingUser();
+		users.setMarketingConsent(user, true, ConsentSource.PROMPT);
 		jdbc.update("update app_user set locale = ? where id = ?", locale, user.id());
 		backdate(user);
 		return users.requireById(user.id());

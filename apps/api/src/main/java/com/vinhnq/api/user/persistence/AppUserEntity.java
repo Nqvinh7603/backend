@@ -66,4 +66,16 @@ class AppUserEntity {
 
 	private String locale;
 
+	@Column(name = "marketing_consent_at")
+	private Instant marketingConsentAt;
+
+	@Column(name = "marketing_consent_source")
+	private String marketingConsentSource;
+
+	@Column(name = "marketing_opt_out_at")
+	private Instant marketingOptOutAt;
+
+	@Column(name = "marketing_prompt_dismissed_at")
+	private Instant marketingPromptDismissedAt;
+
 }
