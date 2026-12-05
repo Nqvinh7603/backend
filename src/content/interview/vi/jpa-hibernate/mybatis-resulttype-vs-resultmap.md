@@ -2,10 +2,10 @@
 title: "resultType và resultMap trong MyBatis khác nhau thế nào? Map object lồng nhau và collection ra sao?"
 level: junior
 access: free
-order: 620
+order: 630
 subtopic: mybatis
 tags: [mybatis, result-mapping]
-posts: [orm-va-jpa]
+posts: [mybatis-co-ban-spring-boot]
 related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, jpa-vs-hibernate-vs-jdbc-mybatis]
 quiz:
   question: "Một câu JOIN trả mỗi đơn kèm nhiều item; bạn muốn dựng `Order` có `List<Item>`. Dùng gì?"

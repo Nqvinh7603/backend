@@ -88,6 +88,8 @@ const keywordLogos: [RegExp, LogoKey][] = [
   [/prometheus|grafana|metric|actuator|monitor/, "prometheus"],
   [/jwt|oauth|refresh-token/, "jwt"],
   [/owasp|security|ma-hoa|mat-khau|tan-cong/, "owasp"],
+  // Simple Icons không có MyBatis: bài MyBatis dùng họ ảnh của database.
+  [/mybatis/, "postgresql"],
   [/spring-boot|spring/, "springboot"],
   [/jpa|hibernate|orm/, "hibernate"],
   [/innodb|mysql/, "mysql"],

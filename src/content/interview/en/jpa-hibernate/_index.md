@@ -21,5 +21,5 @@ subtopics:
     description: "LAZY vs EAGER, N+1, open-session-in-view, JOIN FETCH and batch inserts."
   - id: mybatis
     title: "MyBatis"
-    description: "Dynamic SQL, resultMap and N+1 in MyBatis."
+    description: "Mappers, dynamic SQL, resultMap, N+1, batch inserts, paging, transactions and caching."
 ---

@@ -1,0 +1,66 @@
+---
+title: "Cache cấp 1 và cấp 2 trong MyBatis khác nhau thế nào? Khi nào cache làm sai dữ liệu?"
+level: senior
+access: pro
+order: 700
+subtopic: mybatis
+tags: [mybatis, cache, first-level-cache, second-level-cache]
+posts: [mybatis-nang-cao-dynamic-sql-cache-batch]
+related: [jpa-persistence-context-first-level-cache, mybatis-spring-transaction-sqlsessiontemplate]
+quiz:
+  question: "App chạy 3 instance, `ProductMapper.xml` có `<cache/>`. Instance 1 cập nhật giá. Instance 2 đọc giá thế nào?"
+  options:
+    - "Giá mới, vì `update` xoá cache trên mọi instance"
+    - "Lỗi, vì cache cấp 2 không chạy được khi có nhiều instance"
+    - "Giá mới, vì cache cấp 2 chỉ sống trong một transaction"
+    - "Có thể giá cũ, vì mỗi instance giữ cache riêng trong bộ nhớ"
+  answer: 3
+  why: "Cache cấp 2 mặc định nằm trong heap của từng instance. `update` chỉ xoá cache ở instance chạy nó; instance khác trả giá cũ tới khi cache hết hạn."
+---
+
+## Trả lời ngắn
+
+**Cache cấp 1** sống trong một `SqlSession` (với Spring: một transaction), luôn bật. **Cache cấp 2** dùng chung theo namespace, phải bật bằng `<cache/>`, dễ trả dữ liệu cũ.
+
+| | Cấp 1 | Cấp 2 |
+| --- | --- | --- |
+| Phạm vi | một `SqlSession` | một namespace, cả app |
+| Mặc định | bật | tắt |
+| Bị xoá khi | insert/update/delete, commit | insert/update/delete cùng namespace |
+
+**3 ý phải nói:**
+
+1. Cấp 1 chỉ có tác dụng trong transaction.
+2. Cấp 2 nằm trong heap từng instance.
+3. Nhiều instance thì tắt cấp 2.
+
+## 1. Cấp 1 làm sai dữ liệu khi nào?
+
+Giống xem giá trong sổ tay đã chép, không đọc lại bảng giá gốc.
+
+```java
+@Transactional
+void check() {
+  mapper.findById(7);   // SQL chạy: stock = 5
+  jdbc.update("UPDATE product SET stock = 0 WHERE id = 7");
+  mapper.findById(7);   // không chạy SQL: vẫn stock = 5
+}
+```
+
+Sửa: `flushCache="true"` trên câu `select`, hoặc `localCacheScope: STATEMENT`.
+
+## 2. Cấp 2 làm sai dữ liệu khi nào?
+
+- **Nhiều instance**: mỗi instance một cache; update ở instance này không xoá cache ở instance kia.
+- **Khác namespace**: `OrderMapper` cập nhật bảng `product` không xoá cache của `ProductMapper`.
+- **Ghi ngoài app**: DBA sửa tay, job khác ghi thẳng DB.
+
+## 3. Khi nào bật cấp 2?
+
+Bảng tra cứu gần như không đổi (tỉnh thành, mã ngân hàng) và app chạy một instance. Còn lại dùng Redis + `@Cacheable`, có TTL và xoá key khi ghi.
+
+## Câu hỏi nối tiếp
+
+- **Cấp 2 nhận dữ liệu lúc nào?** Khi session commit hoặc đóng, không phải ngay sau `select`.
+- **So với Hibernate?** Cấp 1 giống persistence context, nhưng MyBatis không có dirty checking.
+- **Bẫy:** "Cấp 2 chia sẻ giữa các instance." Mặc định chỉ nằm trong heap của một JVM.

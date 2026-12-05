@@ -2,10 +2,10 @@
 title: "Write MyBatis SQL with annotations or XML? How do dynamic SQL tags <if>, <foreach>, <choose>, <sql> work, and how does #{} differ from ${}?"
 level: junior
 access: free
-order: 610
+order: 620
 subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]
-posts: [orm-va-jpa]
+posts: [mybatis-co-ban-spring-boot, mybatis-nang-cao-dynamic-sql-cache-batch]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
 quiz:
   question: "A MyBatis mapper has `ORDER BY ${sortColumn}`, with `sortColumn` taken straight from the query string. What is the problem?"

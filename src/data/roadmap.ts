@@ -70,6 +70,7 @@ export const stages: RoadmapStage[] = [
       node("index-performance", "Index, EXPLAIN, phân trang", "Indexes, EXPLAIN, pagination", ["database-phan-3", "index-ben-trong-b-tree-clustered-heap", "sql-chay-the-nao-va-execution-plan", "explain-analyze-postgres-thuc-hanh"]),
       node("transaction-locking", "Transaction, isolation, locking", "Transactions, isolation, locking", ["transaction-isolation-locking", "transaction-ben-trong-mvcc-undo-log", "transaction-gay-hai-va-cach-tim", "connection-pool-hikaricp", "innodb-lock-va-data-locks", "optimistic-va-pessimistic-locking", "dat-ve-may-bay-giu-ghe-dong-thoi"]),
       node("orm", "ORM, JPA, Hibernate", "ORM, JPA, Hibernate", ["orm-va-jpa", "jpa-quan-he-va-persistence-context", "jpa-anh-xa-e-learning-va-json", "jpa-persistence-context-va-n-plus-1", "orm-va-jpa-phan-2"]),
+      node("mybatis", "MyBatis", "MyBatis", ["mybatis-co-ban-spring-boot", "mybatis-nang-cao-dynamic-sql-cache-batch"]),
       node("redis-nosql", "Redis, NoSQL", "Redis, NoSQL", ["redis-ben-trong-vi-sao-nhanh", "redis-persistence-replication-cluster", "redis-cau-truc-du-lieu-thuc-te"]),
     ],
   },
