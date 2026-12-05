@@ -27,6 +27,8 @@ public final class MailKinds {
 
 	public static final String PRO_PAYMENT_CONFIRMED = "pro_payment_confirmed";
 
+	public static final String REFERRAL_REWARDED = "referral_rewarded";
+
 	private MailKinds() {
 	}
 

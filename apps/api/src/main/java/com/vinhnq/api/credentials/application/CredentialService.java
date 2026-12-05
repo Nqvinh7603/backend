@@ -110,6 +110,7 @@ public class CredentialService {
 			return new VerifyOutcome.Disabled();
 		}
 		credentials.markVerified(user.get().id());
+		users.emailVerified(user.get().id());
 		AppUser verified = user.get();
 		Optional<Invite> invite = invites.findPendingForEmail(verified.email());
 		if (invite.isPresent()) {
