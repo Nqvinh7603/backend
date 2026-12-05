@@ -92,6 +92,20 @@ async function countLanding(source: string) {
   }
 }
 
+async function countGuestUpsell(request: NextRequest) {
+  try {
+    await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/funnel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
+      body: JSON.stringify({ event: "upsell_shown", detail: "question_guest", guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(1_500),
+    });
+  } catch {
+    // Đếm là phụ: API chậm hay lỗi thì mất một lượt đếm.
+  }
+}
+
 async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
   const isEnglish = pathname === "/en" || pathname.startsWith("/en/");
@@ -194,6 +208,8 @@ async function route(request: NextRequest): Promise<Response> {
       const { access } = await contentWatcher.resolve("question", proRoute.slug, locale);
       rewriteTo = `/${locale}/interview/${proRoute.topic}/${proRoute.slug}/${access === "free" ? "preview" : "locked"}/`;
       if (access === "free" && !isPreview) headers = GUEST_PREVIEW_HEADERS;
+      // Khách gặp câu pro: trang khoá là bảng mời đăng ký dùng thử, một bước của phễu (đếm theo mã băm IP + trình duyệt).
+      if (access !== "free" && isHumanNavigation(request.headers) && !isPrefetch(request.headers)) void countGuestUpsell(request);
     }
   }
   if (pro && session) {
@@ -214,27 +230,30 @@ async function route(request: NextRequest): Promise<Response> {
 const PRO_REQUIRED = { "Content-Type": "application/json", ...MEMBER_HEADERS };
 
 // Trả Response (chặn / chuyển hướng), đường dẫn route để viết lại ngầm (bản khoá), hoặc null (trả route thường).
-//   chưa Pro + câu pro             → /<lang>/interview/<chủ đề>/<slug>/locked/ (cùng URL trên thanh địa chỉ)
-//   chưa Pro + đáp án JSON câu pro → 403 pro_required; chưa Pro + Phỏng vấn thử → /<lang>/interview/mock/locked/
-//   Pro (không bypass) + câu pro   → prefetch: 204 rỗng; mở thật: ghi lượt xem ở API trước (hạn mức ngày), rồi mới trả
+//   câu pro, prefetch               → 204 rỗng (không tốn lượt, không lưu nhầm bản khoá)
+//   Pro (không bypass) + câu pro    → ghi lượt xem ở API trước (hạn mức ngày), rồi mới trả
+//   chưa Pro + câu pro              → hỏi API: còn lượt dùng thử hôm nay thì trả bản đầy đủ (API trừ lượt),
+//                                     hết lượt → /<lang>/interview/<chủ đề>/<slug>/locked/ (bảng mời Pro, cùng URL)
+//   chưa Pro + đáp án JSON câu pro  → như trên, hết lượt thì 403 pro_required; ?mock=1 dùng lượt của buổi Phỏng vấn thử
+//   Phỏng vấn thử                   → trả trang cho mọi thành viên; nút "Bắt đầu" xin lượt thử ở API (POST /api/pro/trial/mock)
 // Câu free: ai đăng nhập cũng nhận bản đầy đủ, không đếm.
 async function gatePro(request: NextRequest, pro: ProRoute, session: EffectiveSession, sessionId: string, locale: "vi" | "en"): Promise<Response | string | null> {
   const isPro = session.tier === "PRO" || session.bypass === true;
   if (pro.kind === "locked" || pro.kind === "preview") {
     return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/interview/${pro.topic}/${pro.slug}/${request.nextUrl.search}`, request.url), 308);
   }
-  if (pro.kind === "mock") return isPro ? null : `/${locale}/interview/mock/locked/`;
+  if (pro.kind === "mock") return null;
   // Cờ truy cập đã tính (frontmatter + ghi đè ở trang quản trị, làm mới vài giây một lần); câu lạ coi như pro.
   const { access } = await contentWatcher.resolve("question", pro.slug, locale);
   if (access === "free") return null;
   const locked = pro.kind === "question" ? `/${locale}/interview/${pro.topic}/${pro.slug}/locked/` : null;
   const denied = () => (locked ?? NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED }));
-  if (!isPro) return denied();
   if (session.bypass) return null;
-  // Quản trị xem với vai trò Pro: thấy đúng trang Pro nhưng không ghi lượt xem, không ăn hạn mức của ai.
-  if (session.viewAs) return null;
+  // Quản trị xem với vai trò khác: thấy đúng trang của vai trò đó (Pro: đầy đủ, thành viên: bản khoá), không ghi lượt của ai.
+  if (session.viewAs) return isPro ? null : denied();
   if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
-  const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent") });
+  const purpose = pro.kind === "answer" && request.nextUrl.searchParams.get("mock") === "1" ? "mock" : undefined;
+  const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent"), purpose });
   if (decision.kind === "allowed") return null;
   if (decision.kind === "pro_required") return denied();
   if (decision.kind === "limit") return pro.kind === "question" ? limitPage(locale, decision.resetAt) : NextResponse.json({ error: "daily_limit", resetAt: decision.resetAt }, { status: 429, headers: PRO_REQUIRED });

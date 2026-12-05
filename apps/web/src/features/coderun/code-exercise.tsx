@@ -5,13 +5,16 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { refreshOnboarding } from "@/features/activation/use-onboarding";
 import { ApiError } from "@/features/api/client";
 import { ProLockPanel } from "@/features/pro/lock-panel";
+import { TrialLine } from "@/features/pro/trial-note";
+import { upsellStrings } from "@/features/pro/upsell-strings";
 import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchExercise, fetchRun, fetchSolution, isFinished, startRun, type CodeExercise as Exercise, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
+import { fetchExercise, fetchRun, fetchSolution, isFinished, startRun, type CodeExercise as Exercise, type CodeTrial, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
 import type { JavaEditorHandle } from "./java-editor";
 import { pollDelay } from "./poll";
 import { InlineText, StatementView } from "./statement-view";
@@ -105,8 +108,10 @@ export function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObje
   useEffect(() => {
     finished.current = onFinished;
   });
-  // Bài pro chỉ chạy được khi có Pro (API trả 403 pro_required); đọc đề, viết code và lưu nháp thì ai cũng được.
-  const canRun = exercise.canRun;
+  // Bài pro chạy được khi có Pro hoặc còn lượt dùng thử hôm nay (API trả 403 pro_required khi hết); đọc đề, viết code
+  // và lưu nháp thì ai cũng được. Lần chạy đầu bằng lượt thử mở bài cho cả ngày: ghi lại để dòng "còn N lượt" đúng ngay.
+  const [canRun, setCanRun] = useState(exercise.canRun);
+  const [trial, setTrial] = useState<CodeTrial | null>(exercise.trial ?? null);
 
   // Code ban đầu: bản đã lưu (sau khi đọc kho tiến độ), không thì code mẫu.
   if (source === null && isHydrated) setSource(saved ?? exercise.starter);
@@ -133,6 +138,7 @@ export function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObje
       try {
         let current = await startRun(exercise.slug, mode, source);
         setRun(current);
+        setTrial((value) => (value && !value.unlocked ? { ...value, unlocked: true, used: value.used + 1, remaining: Math.max(0, value.remaining - 1) } : value));
         for (let attempt = 0; !isFinished(current) && alive.current; attempt++) {
           await new Promise((resolve) => window.setTimeout(resolve, pollDelay(attempt)));
           current = await fetchRun(current.id);
@@ -141,12 +147,20 @@ export function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObje
         if (current.status === "FAILED") setNotice({ tone: "error", text: text.failed });
         if (alive.current) finished.current?.({ mode, run: current, error: current.status === "FAILED" ? text.failed : null });
         if (current.mode === "SUBMIT" && current.result?.accepted) markSolved(exercise.slug);
+        // Chạy ví dụ là bước (b) của danh sách "Bắt đầu": hỏi lại API (nơi đánh dấu từ bảng tiến độ thật).
+        if (current.mode === "RUN" && current.status === "DONE") refreshOnboarding();
         // Lần nộp đã chấm thì tiến độ (số lần chưa đạt, lời giải mở chưa) đổi: hỏi lại API, nơi quyết định.
         if (current.mode === "SUBMIT" && current.result) {
           const fresh = await fetchExercise(exercise.slug, locale).catch(() => null);
           if (fresh && alive.current) setProgress(fresh.progress);
         }
       } catch (error) {
+        // Hết lượt dùng thử Pro hôm nay (hoặc Pro vừa hết hạn): thay nút chạy bằng bảng mời Pro.
+        if (error instanceof ApiError && error.code === "pro_required") {
+          setCanRun(false);
+          setTrial((value) => (value ? { ...value, remaining: 0 } : value));
+          return;
+        }
         const seconds = error instanceof ApiError ? (error.retryAfter ?? 10) : 0;
         const message = error instanceof ApiError && error.status === 429 ? text.rateLimited(seconds) : error instanceof ApiError && error.status === 503 ? text.offline : error instanceof Error ? error.message : text.failed;
         setNotice({ tone: error instanceof ApiError && error.status === 429 ? "info" : "error", text: message });
@@ -164,7 +178,13 @@ export function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObje
   };
 
   const diagnostics = useMemo<Diagnostic[]>(() => (run?.result && !run.result.compiled ? run.result.diagnostics : []), [run]);
-  return { source, setSource, run, busy, notice, execute, reset, diagnostics, canRun, solved, progress };
+  return { source, setSource, run, busy, notice, execute, reset, diagnostics, canRun, trial, solved, progress };
+}
+
+// "Còn N lượt dùng thử Pro hôm nay" dưới nút chạy của bài pro (thành viên chưa Pro).
+export function CodeTrialNote({ locale, trial, className }: { locale: Locale; trial: CodeTrial; className?: string }) {
+  const text = upsellStrings(locale);
+  return <TrialLine locale={locale} text={`${trial.unlocked ? text.unlockedToday : text.trialNote.code} ${text.remaining(trial.remaining)}.`} className={className} />;
 }
 
 export function SolvedMark({ label }: { label: string }) {
@@ -257,6 +277,11 @@ function EditorWindow({ locale, exercise, bench, editor, className }: { locale: 
       {!canRun && (
         <div className="border-t border-border p-3">
           <ProLockPanel locale={locale} variant="runner" />
+        </div>
+      )}
+      {canRun && bench.trial && (
+        <div className="border-t border-border p-3">
+          <CodeTrialNote locale={locale} trial={bench.trial} />
         </div>
       )}
       <div aria-live="polite">

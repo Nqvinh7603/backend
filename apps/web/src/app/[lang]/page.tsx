@@ -5,6 +5,7 @@ import { authStrings } from "@/features/auth/strings";
 import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { todayStrings } from "@/features/home/strings";
 import { HomeStart } from "@/features/home/home-start";
+import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
 import { TodayBoard } from "@/features/home/today";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
@@ -46,6 +47,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </Suspense>
       <PageHeader title={text.title} lead={lead} />
       <HomeStart locale={lang} questionTotal={questionTotal}>
+        <OnboardingChecklist locale={lang} />
         <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       </HomeStart>
       <section className="mt-12" aria-labelledby="latest-posts">

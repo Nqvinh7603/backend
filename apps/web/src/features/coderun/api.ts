@@ -30,9 +30,13 @@ export type CodeExercise = {
   aiClaim: string | null;
   hints: string[];
   progress: ExerciseProgress;
-  // Được xếp hàng chạy không: bài free với mọi thành viên, bài pro khi có Pro.
+  // Được xếp hàng chạy không: bài free với mọi thành viên, bài pro khi có Pro hoặc còn lượt dùng thử Pro hôm nay.
   canRun: boolean;
+  // Bài pro + thành viên chưa Pro: lượt dùng thử hôm nay; unlocked = bài này đã mở hôm nay (chạy tiếp không tốn lượt).
+  // null / thiếu: bài free, đã Pro, hoặc API bản cũ.
+  trial?: CodeTrial | null;
 };
+export type CodeTrial = { used: number; limit: number; remaining: number; unlocked: boolean };
 export type ExerciseSummary = { slug: string; title: string; kind: ExerciseKind; difficulty: Difficulty; minutes: number; topic: string; access: "free" | "pro"; lab: string | null; solved: boolean; progress: ExerciseProgress };
 export type RunMode = "RUN" | "SUBMIT";
 export type RunStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";

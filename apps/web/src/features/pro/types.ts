@@ -21,6 +21,9 @@ export type ProOrder = {
   accountName?: string;
   memo?: string;
 };
+// Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
+export type TrialCount = { used: number; limit: number; remaining: number };
+export type TrialStatus = { answers: TrialCount; code: TrialCount; mock: TrialCount; resetAt?: string | null };
 export type ProStatus = {
   tier: Tier;
   bypass: boolean;
@@ -31,6 +34,8 @@ export type ProStatus = {
   // Tiền về được ngân hàng báo tự động (SePay): Pro mở trong khoảng một phút, không chờ chủ site duyệt.
   autoConfirm?: boolean;
   order?: ProOrder | null;
+  // null với Pro / quản trị; thiếu hẳn khi API là bản cũ (chưa có dùng thử).
+  trial?: TrialStatus | null;
 };
 
 // 79000 → "79.000đ" (cả hai ngôn ngữ: giá bằng đồng, viết kiểu Việt Nam).

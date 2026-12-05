@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isFinished, type CodeExercise, type GradedRun, type GradedTest, type Run, type RunMode } from "@/features/coderun/api";
-import { Hints, LoadError, SolutionPanel, SolvedMark, useExercise, useWorkbench, type Bench } from "@/features/coderun/code-exercise";
+import { CodeTrialNote, Hints, LoadError, SolutionPanel, SolvedMark, useExercise, useWorkbench, type Bench } from "@/features/coderun/code-exercise";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { codeStrings, verdictLabel } from "@/features/coderun/strings";
 import { CaseChips, MonoBlock, RunButtons, RunHistory, VerdictLine } from "@/features/coderun/workspace/parts";
@@ -183,6 +183,7 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
       tests={
         <div className="space-y-4 p-4">
           {!bench.canRun && <ProLockPanel locale={locale} variant="runner" />}
+          {bench.canRun && bench.trial && <CodeTrialNote locale={locale} trial={bench.trial} />}
           <CaseChips count={exercise.examples.length} active={testCase} onSelect={setTestCase} label={(index) => ws.caseChip(index + 1)} />
           {exercise.examples[testCase] && (
             <div className="grid gap-3 xl:grid-cols-2">
