@@ -35,7 +35,6 @@ const strings = {
     free: "Mọi bài viết đọc được không cần tài khoản. Tạo tài khoản (miễn phí) để mở phần luyện và lưu tiến độ trên mọi máy. Không quảng cáo, không bán dữ liệu.",
     contactTitle: "Liên hệ",
     contactBody: "Góp ý nội dung, báo lỗi hay hợp tác, gửi email cho SteelReed.",
-    references: "Nguồn tham khảo",
     open: "Mở",
   },
   en: {
@@ -68,7 +67,6 @@ const strings = {
     free: "Every article can be read without an account. Create a free account to unlock practice and keep your progress on every device. No ads, no selling your data.",
     contactTitle: "Contact",
     contactBody: "Content feedback, bug reports or partnerships: email SteelReed.",
-    references: "References",
     open: "Open",
   },
 };

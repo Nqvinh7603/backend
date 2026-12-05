@@ -101,12 +101,6 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         </div>
       </section>
 
-      <section className="mt-14 border-t border-border pt-6" aria-labelledby="references">
-        <h2 id="references" className="text-label text-muted-foreground">
-          {text.references}
-        </h2>
-        <p className="mt-1 max-w-[70ch] text-desc text-muted-foreground">{profile.references[lang]}</p>
-      </section>
     </PageBody>
   );
 }
