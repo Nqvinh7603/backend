@@ -1,5 +1,6 @@
 "use client";
 
+import { OfferOptIn } from "@/features/account/offer-opt-in";
 import { ArrowRight, Check, Gift, LockKeyhole, QrCode } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -162,6 +163,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
               </button>
             </p>
           )}
+          <OfferOptIn locale={locale} source="paywall" className="mt-3 border-t border-border pt-3" />
         </div>
       )}
     </section>

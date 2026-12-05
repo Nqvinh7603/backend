@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consentCookie, consentStatus, shouldShowPrompt, supportsConsent } from "./marketing";
+import { consentCookie, consentStatus, offerOptInVisible, shouldShowPrompt, supportsConsent } from "./marketing";
 
 describe("marketing consent", () => {
   it("Given the box ticked, When the Google button is clicked, Then a 10-minute cookie is set", () => {
@@ -28,5 +28,17 @@ describe("marketing consent", () => {
     expect(consentStatus({ newsletter: false })).toBe("unasked");
     expect(supportsConsent({ notifyNewPosts: true } as never)).toBe(false);
     expect(supportsConsent({ marketingConsentAt: null })).toBe(true);
+  });
+});
+
+describe("offerOptInVisible", () => {
+  it("Given a member who has not answered, Then the discount-code line shows", () => {
+    expect(offerOptInVisible({ marketingConsentAt: null, marketingOptOutAt: null })).toBe(true);
+  });
+  it("Given a member who consented or declined, or an old API, Then it stays hidden", () => {
+    expect(offerOptInVisible({ marketingConsentAt: "2026-12-05T00:00:00Z", marketingOptOutAt: null })).toBe(false);
+    expect(offerOptInVisible({ marketingConsentAt: null, marketingOptOutAt: "2026-12-05T00:00:00Z" })).toBe(false);
+    expect(offerOptInVisible({})).toBe(false);
+    expect(offerOptInVisible(null)).toBe(false);
   });
 });

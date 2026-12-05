@@ -12,7 +12,13 @@ const strings = {
       settingHint: "Voucher và ưu đãi Pro, tối đa 2 email mỗi tháng.",
       since: (date: string, source: string) => `Đồng ý từ ${date} (${source}).`,
       optedOut: "Bạn đã tắt email ưu đãi.",
-      sources: { signup: "khi đăng ký", prompt: "qua lời mời trên trang", settings: "trong cài đặt" },
+      sources: { signup: "khi đăng ký", prompt: "qua lời mời trên trang", checkout: "ở trang thanh toán", paywall: "dưới khung khoá Pro", settings: "trong cài đặt" },
+      offer: {
+        text: "Chưa cần Pro lúc này? Nhận email khi có mã giảm giá Pro.",
+        hint: "Tối đa 2 email/tháng, huỷ bằng một cú bấm trong thư.",
+        accept: "Nhận mã giảm giá",
+        accepted: "Đã bật. Mã giảm giá mới sẽ gửi tới email của bạn.",
+      },
       prompt: {
         title: "Nhận voucher và ưu đãi Pro qua email?",
         body: "Tối đa 2 email/tháng, huỷ bất cứ lúc nào.",
@@ -53,7 +59,13 @@ const strings = {
       settingHint: "Vouchers and Pro offers, at most 2 emails a month.",
       since: (date: string, source: string) => `Agreed on ${date} (${source}).`,
       optedOut: "You turned offer emails off.",
-      sources: { signup: "at sign-up", prompt: "from the on-site prompt", settings: "in settings" },
+      sources: { signup: "at sign-up", prompt: "from the on-site prompt", checkout: "on the checkout page", paywall: "under a Pro lock", settings: "in settings" },
+      offer: {
+        text: "Not ready for Pro yet? Get an email when there is a Pro discount code.",
+        hint: "At most 2 emails a month, unsubscribe with one click.",
+        accept: "Get discount codes",
+        accepted: "Done. New discount codes will go to your inbox.",
+      },
       prompt: {
         title: "Get vouchers and Pro offers by email?",
         body: "At most 2 emails a month, unsubscribe anytime.",

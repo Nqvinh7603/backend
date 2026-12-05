@@ -11,6 +11,10 @@ public enum ConsentSource {
 	/** The one-time card on the home page. */
 	PROMPT,
 
+	/** The "get discount codes" line on the checkout page (/me/pro). */
+	CHECKOUT,
+	/** The same line under a Pro lock (post paywall, Pro question). */
+	PAYWALL,
 	/** The toggle on /me (also: switching the newsletter on, or undoing an unsubscribe). */
 	SETTINGS;
 
