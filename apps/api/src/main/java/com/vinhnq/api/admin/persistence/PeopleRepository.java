@@ -1,0 +1,140 @@
+package com.vinhnq.api.admin.persistence;
+
+import com.vinhnq.api.admin.domain.PeopleCounts;
+import com.vinhnq.api.admin.domain.PeopleQuery;
+import com.vinhnq.api.admin.domain.Person;
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * The admin people table: app_user joined with role, live entitlements, signup_source and profile_stats in one
+ * statement per page (no N+1), plus one statement for the tab counts. Reads the tables directly, like
+ * {@link SummaryRepository}, so the admin module depends on no other module.
+ */
+@Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class PeopleRepository {
+
+	/**
+	 * Live entitlements of one user (not revoked, not over). Stacked payment periods count: Pro ends at the last
+	 * end, or never when one period has no end. {@code current_id} is the period running today, which names the
+	 * source. Rides entitlement_user_ix.
+	 */
+	private static final String LIVE_PRO = """
+			left join lateral (
+			  select bool_or(e.starts_at <= now()) as active,
+			         case when bool_or(e.expires_at is null) then null else max(e.expires_at) end as expires_at,
+			         (array_agg(e.id order by e.starts_at desc) filter (where e.starts_at <= now()))[1] as current_id
+			  from entitlement e
+			  where e.user_id = u.id and e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
+			) p on true
+			""";
+
+	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n" + LIVE_PRO;
+
+	private final JdbcClient jdbc;
+
+	public List<Person> page(PeopleQuery query, int limit) {
+		Map<String, Object> params = new HashMap<>();
+		StringBuilder where = new StringBuilder(search(query.search(), params));
+		where.append(switch (query.filter()) {
+			case ALL -> "";
+			case PRO -> " and p.active";
+			case NEWSLETTER -> " and u.notify_new_posts";
+			case ADMINS -> " and r.key <> 'MEMBER'";
+		});
+		if (query.afterId() != null) {
+			where.append(" and u.id < :afterId");
+			params.put("afterId", query.afterId());
+		}
+		params.put("limit", limit);
+		params.put("offset", query.afterId() != null ? 0 : query.offset());
+		// A Pro period granted while approving a request is MANUAL with the request decided in the same transaction.
+		String sql = """
+				select u.id, u.email, u.name, u.avatar_url, u.status, u.created_at, u.last_login_at, u.notify_new_posts,
+				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
+				       ss.source as signup_source, ps.last_active_day,
+				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
+				       case when ce.source = 'MANUAL' and exists (
+				              select 1 from pro_request pr
+				              where pr.user_id = u.id and pr.status = 'APPROVED'
+				                and pr.decided_at between ce.created_at - interval '1 minute' and ce.created_at + interval '1 minute')
+				            then 'REQUEST' else ce.source end as pro_source
+				""" + FROM + """
+				left join entitlement ce on ce.id = p.current_id
+				left join signup_source ss on ss.user_id = u.id
+				left join profile_stats ps on ps.user_id = u.id
+				where true""" + where + """
+
+				order by u.id desc
+				limit :limit offset :offset
+				""";
+		return jdbc.sql(sql).params(params).query(PeopleRepository::person).list();
+	}
+
+	public PeopleCounts counts(PeopleQuery.PeopleSearch search) {
+		Map<String, Object> params = new HashMap<>();
+		String sql = """
+				select count(*) as all_count,
+				       count(*) filter (where p.active) as pro_count,
+				       count(*) filter (where u.notify_new_posts) as newsletter_count,
+				       count(*) filter (where r.key <> 'MEMBER') as admins_count
+				""" + FROM + "where true" + search(search, params);
+		return jdbc.sql(sql)
+			.params(params)
+			.query((rs, n) -> new PeopleCounts(rs.getLong("all_count"), rs.getLong("pro_count"),
+					rs.getLong("newsletter_count"), rs.getLong("admins_count")))
+			.single();
+	}
+
+	/** Role and status filters, and the users list's pattern rules: case-insensitive substring, wildcards escaped. */
+	private static String search(PeopleQuery.PeopleSearch search, Map<String, Object> params) {
+		StringBuilder where = new StringBuilder();
+		if (search.role() != null) {
+			where.append(" and r.key = :role");
+			params.put("role", search.role());
+		}
+		if (search.status() != null) {
+			where.append(" and u.status = :status");
+			params.put("status", search.status());
+		}
+		String query = search.query();
+		if (query == null || query.isBlank()) {
+			return where.toString();
+		}
+		String escaped = query.strip()
+			.toLowerCase(Locale.ROOT)
+			.replace("\\", "\\\\")
+			.replace("%", "\\%")
+			.replace("_", "\\_");
+		params.put("pattern", "%" + escaped + "%");
+		return where.append(" and (lower(u.email) like :pattern or lower(u.name) like :pattern)").toString();
+	}
+
+	private static Person person(ResultSet rs, int n) throws SQLException {
+		Date lastActive = rs.getDate("last_active_day");
+		Person.Pro pro = rs.getBoolean("pro_active")
+				? new Person.Pro(rs.getString("pro_source"), instant(rs.getTimestamp("pro_expires_at"))) : null;
+		return new Person(rs.getLong("id"), rs.getString("email"), rs.getString("name"), rs.getString("avatar_url"),
+				rs.getString("role_key"), rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("role_rank"),
+				rs.getString("status"), instant(rs.getTimestamp("created_at")),
+				instant(rs.getTimestamp("last_login_at")), lastActive == null ? null : lastActive.toLocalDate(),
+				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro);
+	}
+
+	private static Instant instant(Timestamp value) {
+		return value == null ? null : value.toInstant();
+	}
+
+}
