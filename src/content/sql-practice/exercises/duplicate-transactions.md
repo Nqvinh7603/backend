@@ -11,13 +11,25 @@ title:
   en: Double-posted transactions
 prompt:
   vi: |
-    Một lỗi retry đã ghi một số giao dịch nhiều lần: cùng `wallet_id`, `type`, `amount`, `created_at` nhưng khác `id`. Giữ bản có `id` nhỏ nhất, trả về **các id cần xoá**.
+    Một lỗi retry đã ghi một số giao dịch 2 lần trở lên: cùng `wallet_id`, `type`, `amount`, `created_at` nhưng khác `id`.
 
-    Cột: `id`, `kept_id` (id của bản được giữ).
+    **Yêu cầu**
+
+    Giữ bản có `id` nhỏ nhất của mỗi nhóm trùng, trả về **các id cần xoá**.
+
+    **Đầu ra**
+
+    - Cột: `id`, `kept_id` (id của bản được giữ).
   en: |
-    A retry bug posted some transactions more than once: same `wallet_id`, `type`, `amount`, `created_at`, different `id`. Keep the copy with the smallest `id` and return **the ids to delete**.
+    A retry bug posted some transactions 2 or more times: same `wallet_id`, `type`, `amount`, `created_at`, different `id`.
 
-    Columns: `id`, `kept_id` (the id of the copy that stays).
+    **Task**
+
+    Keep the copy with the smallest `id` in each duplicate group and return **the ids to delete**.
+
+    **Output**
+
+    - Columns: `id`, `kept_id` (the id of the copy that stays).
 hints:
   - vi: "Đánh số các bản trùng: `ROW_NUMBER() OVER (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)`."
     en: "Number the copies: `ROW_NUMBER() OVER (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)`."

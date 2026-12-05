@@ -11,13 +11,25 @@ title:
   en: Wallets per user
 prompt:
   vi: |
-    Liệt kê **mọi** người dùng kèm số ví họ có, kể cả người chưa có ví nào (số ví là 0).
+    Trang quản trị cần số ví của từng người dùng, kể cả người chưa mở ví nào.
 
-    Cột: `user_id`, `email`, `wallet_count`.
+    **Yêu cầu**
+
+    Liệt kê **mọi** người dùng kèm số ví họ có; người chưa có ví thì số ví là 0.
+
+    **Đầu ra**
+
+    - Cột: `user_id`, `email`, `wallet_count`.
   en: |
-    List **every** user with the number of wallets they own, including users with no wallet (count 0).
+    The admin page needs each user's wallet count, including users who never opened one.
 
-    Columns: `user_id`, `email`, `wallet_count`.
+    **Task**
+
+    List **every** user with the number of wallets they own; users with no wallet get 0.
+
+    **Output**
+
+    - Columns: `user_id`, `email`, `wallet_count`.
 hints:
   - vi: "`JOIN` thường bỏ mất người không có ví. Loại JOIN nào giữ lại mọi dòng bên trái?"
     en: "A plain `JOIN` drops users with no wallet. Which join keeps every row on the left?"

@@ -11,13 +11,25 @@ title:
   en: "Fix the AI's SQL: users without a country counted as 0"
 prompt:
   vi: |
-    Cần một dòng với tổng số người dùng, số người **chưa khai** quốc gia (`country` là NULL) và tỉ lệ phần trăm, làm tròn 1 chữ số thập phân. Truy vấn của AI luôn ra 0 người chưa khai.
+    Đội dữ liệu cần biết bao nhiêu phần trăm người dùng chưa khai quốc gia.
 
-    Cột: `total_users`, `missing_country`, `missing_pct`.
+    **Yêu cầu**
+
+    Trả về một dòng: tổng số người dùng, số người **chưa khai** quốc gia (`country` là NULL) và tỉ lệ phần trăm, làm tròn 1 chữ số thập phân. Truy vấn của AI bên dưới sai; sửa lại. Nó luôn ra 0 người chưa khai.
+
+    **Đầu ra**
+
+    - Cột: `total_users`, `missing_country`, `missing_pct`.
   en: |
-    Return one row with the total number of users, the number with **no** country (`country` is NULL) and the percentage, rounded to 1 decimal. The AI's query always reports 0 missing.
+    The data team needs the percentage of users with no country.
 
-    Columns: `total_users`, `missing_country`, `missing_pct`.
+    **Task**
+
+    Return one row: the total number of users, the number with **no** country (`country` is NULL) and the percentage, rounded to 1 decimal. The AI's query below is wrong; fix it. It always reports 0 missing.
+
+    **Output**
+
+    - Columns: `total_users`, `missing_country`, `missing_pct`.
 hints:
   - vi: "`COUNT(country)` chỉ đếm giá trị khác NULL, nên lọc `country IS NULL` rồi đếm `country` luôn ra 0."
     en: "`COUNT(country)` counts only non-NULL values, so filtering `country IS NULL` and then counting `country` is always 0."

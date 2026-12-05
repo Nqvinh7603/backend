@@ -11,13 +11,25 @@ title:
   en: Reconcile wallet balances
 prompt:
   vi: |
-    `wallets.balance` phải bằng tổng các giao dịch **thành công** (vào: `deposit`, `transfer_in`; ra: `withdraw`, `transfer_out`, `fee`). Tìm các ví bị lệch. Ví không có giao dịch thì số dư tính ra là 0.
+    Đối soát đêm kiểm tra `wallets.balance` có bằng tổng các giao dịch **thành công** hay không.
 
-    Cột: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).
+    **Yêu cầu**
+
+    Tìm các ví bị lệch. Tiền vào: `deposit`, `transfer_in`; tiền ra: `withdraw`, `transfer_out`, `fee`. Ví không có giao dịch thì số dư tính ra là 0.
+
+    **Đầu ra**
+
+    - Cột: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).
   en: |
-    `wallets.balance` must equal the sum of **successful** transactions (in: `deposit`, `transfer_in`; out: `withdraw`, `transfer_out`, `fee`). Find the wallets that drifted. A wallet with no transactions has a computed balance of 0.
+    The nightly reconciliation checks that `wallets.balance` equals the sum of **successful** transactions.
 
-    Columns: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).
+    **Task**
+
+    Find the wallets that drifted. In: `deposit`, `transfer_in`; out: `withdraw`, `transfer_out`, `fee`. A wallet with no transactions has a computed balance of 0.
+
+    **Output**
+
+    - Columns: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).
 hints:
   - vi: "Gộp `transactions` theo ví trong một CTE trước, rồi `LEFT JOIN` vào `wallets`."
     en: "Aggregate `transactions` per wallet in a CTE first, then `LEFT JOIN` it to `wallets`."

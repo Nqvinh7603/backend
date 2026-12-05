@@ -11,13 +11,25 @@ title:
   en: Wallets with no successful transaction in November
 prompt:
   vi: |
-    Tìm các ví **không có** giao dịch thành công nào trong tháng 11/2026 (theo UTC, từ `2026-11-01` tới trước `2026-12-01`). Ví chưa từng có giao dịch cũng tính.
+    Đội vận hành muốn nhắc các ví không dùng trong tháng 11/2026.
 
-    Cột: `wallet_id`, `user_id`, `currency`.
+    **Yêu cầu**
+
+    Tìm các ví **không có** giao dịch thành công nào trong tháng 11/2026 (UTC, từ `2026-11-01` tới trước `2026-12-01`). Ví chưa từng có giao dịch cũng tính.
+
+    **Đầu ra**
+
+    - Cột: `wallet_id`, `user_id`, `currency`.
   en: |
+    Operations wants to nudge the wallets that were unused in November 2026.
+
+    **Task**
+
     Find the wallets with **no** successful transaction in November 2026 (UTC, from `2026-11-01` up to but not including `2026-12-01`). Wallets that never had a transaction count too.
 
-    Columns: `wallet_id`, `user_id`, `currency`.
+    **Output**
+
+    - Columns: `wallet_id`, `user_id`, `currency`.
 hints:
   - vi: "Đây là anti-join: giữ dòng bên trái khi bên phải **không** có dòng khớp."
     en: "This is an anti-join: keep a left row when the right side has **no** match."

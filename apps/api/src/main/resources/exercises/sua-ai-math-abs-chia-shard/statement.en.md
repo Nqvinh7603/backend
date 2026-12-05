@@ -1,7 +1,17 @@
-User data is split across N shards. For a username `u`, let `h = u.hashCode()` (Java's standard `String` hash). The shard of `u` is `Math.floorMod(h, N)`: the non-negative remainder of h divided by N, always in `[0, N)` (for example `Math.floorMod(-7, 10) = 3`).
+User data is split across N shards (N up to 1000) by the hash of the username.
 
-The first stdin line is N (1 ≤ N ≤ 1000). Each following line is a username (letters, digits, `_`, `.`, `-`, spaces; length 1–40), at most 1000 lines.
+**Task**
 
-For each username print `username -> shard`. Finally print one line `counts c0 c1 … c(N−1)`: the number of users per shard.
+For a username `u`, let `h = u.hashCode()` (Java's standard `String` hash). The shard of `u` is `Math.floorMod(h, N)`: the non-negative remainder of h divided by N, always in `[0, N)` (e.g. `Math.floorMod(-7, 10) = 3`).
 
 An AI wrote the code below. The examples pass, but some hidden tests fail. Find the bug and fix it, keeping the input and output format.
+
+**Input / Output**
+
+- Input: the first line is N; each next line is a username.
+- Output: `username -> shard` per username, then one line `counts c0 c1 … c(N−1)`: users per shard.
+
+**Constraints**
+
+- 1 ≤ N ≤ 1000; at most 1000 usernames.
+- Usernames are 1–40 characters: letters, digits, `_`, `.`, `-`, spaces.

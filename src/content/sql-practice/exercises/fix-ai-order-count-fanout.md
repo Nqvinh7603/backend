@@ -11,13 +11,25 @@ title:
   en: "Fix the AI's SQL: inflated order count"
 prompt:
   vi: |
-    Một trợ lý AI viết truy vấn này để báo cáo, với mỗi người dùng có đơn **đã thanh toán**: số đơn và tổng tiền. Tổng tiền đúng, nhưng số đơn sai. Sửa lại.
+    Báo cáo khách hàng cần, với mỗi người dùng có đơn **đã thanh toán**, số đơn và tổng tiền.
 
-    Cột: `user_id`, `paid_orders`, `revenue`.
+    **Yêu cầu**
+
+    Truy vấn của AI bên dưới sai; sửa lại. Tổng tiền đúng, nhưng số đơn sai.
+
+    **Đầu ra**
+
+    - Cột: `user_id`, `paid_orders`, `revenue`.
   en: |
-    An AI assistant wrote this query to report, for each user with **paid** orders, the number of orders and the total spent. The total is right, the order count is wrong. Fix it.
+    The customer report needs, for each user with **paid** orders, the number of orders and the total spent.
 
-    Columns: `user_id`, `paid_orders`, `revenue`.
+    **Task**
+
+    The AI's query below is wrong; fix it. The total is right, the order count is wrong.
+
+    **Output**
+
+    - Columns: `user_id`, `paid_orders`, `revenue`.
 hints:
   - vi: "Sau `JOIN order_items`, mỗi đơn lặp lại một lần cho mỗi dòng hàng (fan-out)."
     en: "After `JOIN order_items`, each order repeats once per line item (fan-out)."

@@ -11,13 +11,25 @@ title:
   en: Emails duplicated ignoring case
 prompt:
   vi: |
-    Cột `email` không có ràng buộc duy nhất, và vài người đăng ký hai lần với email chỉ khác hoa thường. Tìm các email (viết thường) có từ hai tài khoản trở lên.
+    Cột `email` không có ràng buộc duy nhất, nên vài người đã đăng ký hai lần với email chỉ khác hoa thường.
 
-    Cột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).
+    **Yêu cầu**
+
+    Tìm các email (viết thường) có từ 2 tài khoản trở lên.
+
+    **Đầu ra**
+
+    - Cột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).
   en: |
-    `email` has no unique constraint, and a few people signed up twice with emails that differ only in case. Find the (lower-cased) emails with two or more accounts.
+    `email` has no unique constraint, so a few people signed up twice with emails that differ only in case.
 
-    Columns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`).
+    **Task**
+
+    Find the (lower-cased) emails with 2 or more accounts.
+
+    **Output**
+
+    - Columns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`).
 hints:
   - vi: "Gom nhóm theo `lower(email)`."
     en: "Group by `lower(email)`."

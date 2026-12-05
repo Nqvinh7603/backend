@@ -11,13 +11,25 @@ title:
   en: Successful deposits per user
 prompt:
   vi: |
-    Với **mọi** người dùng, tính tổng số tiền nạp (`type = 'deposit'`) **thành công** (`status = 'success'`) trên tất cả ví của họ. Người chưa nạp lần nào phải hiện với tổng là 0.
+    Báo cáo nạp tiền phải liệt kê đủ mọi người dùng, kể cả người chưa nạp đồng nào.
 
-    Cột: `user_id`, `total_deposit`.
+    **Yêu cầu**
+
+    Với **mọi** người dùng, tính tổng số tiền nạp (`type = 'deposit'`) **thành công** (`status = 'success'`) trên tất cả ví của họ. Người chưa nạp có tổng là 0.
+
+    **Đầu ra**
+
+    - Cột: `user_id`, `total_deposit`.
   en: |
-    For **every** user, sum the **successful** (`status = 'success'`) deposits (`type = 'deposit'`) across all of their wallets. Users who never deposited must appear with 0.
+    The deposit report must list every user, including those who never deposited anything.
 
-    Columns: `user_id`, `total_deposit`.
+    **Task**
+
+    For **every** user, sum the **successful** (`status = 'success'`) deposits (`type = 'deposit'`) across all their wallets. Users who never deposited get 0.
+
+    **Output**
+
+    - Columns: `user_id`, `total_deposit`.
 hints:
   - vi: "Bạn cần hai `LEFT JOIN`: users → wallets → transactions."
     en: "You need two `LEFT JOIN`s: users → wallets → transactions."

@@ -11,13 +11,27 @@ title:
   en: Find the gaps in order ids
 prompt:
   vi: |
-    Một số đơn đã bị xoá cứng nên dãy `orders.id` có khoảng hở. Liệt kê từng khoảng hở dưới dạng id đầu và id cuối bị thiếu (một id thiếu lẻ thì đầu = cuối). Sắp theo `gap_start`. **Thứ tự dòng được chấm.**
+    Một số đơn đã bị xoá cứng nên dãy `orders.id` có khoảng hở.
 
-    Cột: `gap_start`, `gap_end`.
+    **Yêu cầu**
+
+    Liệt kê từng khoảng hở: id đầu và id cuối bị thiếu (một id thiếu lẻ thì đầu = cuối).
+
+    **Đầu ra**
+
+    - Cột: `gap_start`, `gap_end`.
+    - Thứ tự: `gap_start` tăng dần; thứ tự dòng được chấm.
   en: |
-    Some orders were hard-deleted, so `orders.id` has gaps. List each gap as the first and last missing id (a single missing id has start = end). Order by `gap_start`. **Row order is graded.**
+    Some orders were hard-deleted, so `orders.id` has gaps.
 
-    Columns: `gap_start`, `gap_end`.
+    **Task**
+
+    List each gap: the first and last missing id (a single missing id has start = end).
+
+    **Output**
+
+    - Columns: `gap_start`, `gap_end`.
+    - Order: `gap_start` ascending; row order is graded.
 hints:
   - vi: "`LEAD(id) OVER (ORDER BY id)` cho id kế tiếp đang có."
     en: "`LEAD(id) OVER (ORDER BY id)` gives the next existing id."

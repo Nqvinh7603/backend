@@ -11,13 +11,25 @@ title:
   en: Products bought by customers in Singapore (EXISTS instead of JOIN)
 prompt:
   vi: |
+    Đội nhập hàng cần biết sản phẩm nào đã bán được cho khách ở Singapore.
+
+    **Yêu cầu**
+
     Liệt kê các sản phẩm xuất hiện trong **ít nhất một** đơn đã thanh toán (`orders.status = 'paid'`) của người dùng ở Singapore (`users.country = 'SG'`). Mỗi sản phẩm **một dòng**.
 
-    Cột: `product_id`, `name`.
+    **Đầu ra**
+
+    - Cột: `product_id`, `name`.
   en: |
+    Purchasing needs to know which products have sold to customers in Singapore.
+
+    **Task**
+
     List the products that appear in **at least one** paid order (`orders.status = 'paid'`) placed by a user in Singapore (`users.country = 'SG'`). **One row** per product.
 
-    Columns: `product_id`, `name`.
+    **Output**
+
+    - Columns: `product_id`, `name`.
 hints:
   - vi: "`JOIN` sang `order_items` nhân bản sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\"."
     en: "Joining `order_items` repeats a product once per order line. You only need to know whether one exists."

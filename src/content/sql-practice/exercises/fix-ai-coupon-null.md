@@ -11,13 +11,25 @@ title:
   en: "Fix the AI's SQL: orders without the SALE10 coupon"
 prompt:
   vi: |
-    Cần đếm số đơn **không** dùng mã `SALE10`, theo từng trạng thái. Đơn không dùng mã nào (`coupon_code` là NULL) cũng tính. Truy vấn của AI ra số quá nhỏ.
+    Đội marketing muốn biết bao nhiêu đơn **không** dùng mã `SALE10`, theo từng trạng thái.
 
-    Cột: `status`, `orders`.
+    **Yêu cầu**
+
+    Đơn không dùng mã nào (`coupon_code` là NULL) cũng tính. Truy vấn của AI bên dưới sai; sửa lại. Nó ra số quá nhỏ.
+
+    **Đầu ra**
+
+    - Cột: `status`, `orders`.
   en: |
-    Count the orders that did **not** use the `SALE10` coupon, per status. Orders with no coupon at all (`coupon_code` is NULL) count too. The AI's query returns numbers that are too small.
+    Marketing wants to know how many orders did **not** use the `SALE10` coupon, per status.
 
-    Columns: `status`, `orders`.
+    **Task**
+
+    Orders with no coupon at all (`coupon_code` is NULL) count too. The AI's query below is wrong; fix it. It returns numbers that are too small.
+
+    **Output**
+
+    - Columns: `status`, `orders`.
 hints:
   - vi: "`NULL <> 'SALE10'` không phải TRUE mà là UNKNOWN, nên `WHERE` bỏ dòng đó."
     en: "`NULL <> 'SALE10'` is not TRUE but UNKNOWN, so `WHERE` drops the row."

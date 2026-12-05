@@ -11,13 +11,25 @@ title:
   en: "Fix the AI's SQL: category revenue split into many rows"
 prompt:
   vi: |
-    Cần **một dòng mỗi danh mục** với doanh thu từ đơn đã thanh toán. Sản phẩm không có danh mục gom vào một dòng tên `Uncategorized`. Truy vấn của AI ra nhiều dòng cho cùng một danh mục và làm mất phần không có danh mục.
+    Báo cáo doanh thu cần **một dòng mỗi danh mục**, từ các đơn đã thanh toán.
 
-    Cột: `category`, `revenue`.
+    **Yêu cầu**
+
+    Sản phẩm không có danh mục gom vào một dòng tên `Uncategorized`. Truy vấn của AI bên dưới sai; sửa lại. Nó ra nhiều dòng cho cùng một danh mục và làm mất phần không có danh mục.
+
+    **Đầu ra**
+
+    - Cột: `category`, `revenue`.
   en: |
-    The report needs **one row per category** with the revenue from paid orders. Products with no category go into one row named `Uncategorized`. The AI's query returns several rows per category and loses the uncategorised part.
+    The revenue report needs **one row per category**, from paid orders.
 
-    Columns: `category`, `revenue`.
+    **Task**
+
+    Products with no category go into one row named `Uncategorized`. The AI's query below is wrong; fix it. It returns several rows per category and loses the uncategorised part.
+
+    **Output**
+
+    - Columns: `category`, `revenue`.
 hints:
   - vi: "`GROUP BY` có thêm `p.name` nên mỗi sản phẩm là một nhóm."
     en: "`GROUP BY` includes `p.name`, so every product becomes its own group."

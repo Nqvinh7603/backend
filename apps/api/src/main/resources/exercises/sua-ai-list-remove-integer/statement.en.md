@@ -1,6 +1,17 @@
-A meeting room is booked by the hour, hours 0 to 23 of the day, all free at first. Each stdin line is a command (at most 1000):
+A meeting room is booked by the hour, 24 slots from 0 to 23, all free at first.
 
-- `book H` (0 ≤ H ≤ 23): if hour H is free, book it and print `booked H`; if it is already booked, print `taken H`;
-- `free`: print `free` followed by the free hours in increasing order, separated by single spaces.
+**Task**
+
+Book hours and list the free ones.
 
 An AI wrote the code below. The examples pass, but some hidden tests fail. Find the bug and fix it, keeping the input and output format.
+
+**Input / Output**
+
+- Input: one command per line.
+- `book H`: if hour H is free, book it and print `booked H`; if already booked, print `taken H`.
+- `free`: print `free` followed by the free hours, ascending, separated by single spaces.
+
+**Constraints**
+
+- At most 1000 commands; 0 ≤ H ≤ 23.

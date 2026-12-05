@@ -11,13 +11,27 @@ title:
   en: "Fix the AI's SQL: page 3 shows the wrong rows"
 prompt:
   vi: |
-    Màn danh sách đơn sắp theo mới nhất trước, 10 đơn mỗi trang, trang đánh số từ 1. AI viết truy vấn cho **trang 3** nhưng nó trả về sai dòng, và thứ tự các đơn cùng giờ thay đổi giữa các lần chạy. Sửa để trang 3 đúng và ổn định (đơn cùng giờ: `id` lớn hơn trước). **Thứ tự dòng được chấm.**
+    Màn danh sách đơn sắp mới nhất trước, 10 đơn mỗi trang, trang đánh số từ 1.
 
-    Cột: `id`, `created_at`, `status`.
+    **Yêu cầu**
+
+    Lấy **trang 3**, đúng và ổn định giữa các lần chạy. Truy vấn của AI bên dưới sai; sửa lại. Nó trả về sai dòng, và thứ tự các đơn cùng giờ thay đổi giữa các lần chạy.
+
+    **Đầu ra**
+
+    - Cột: `id`, `created_at`, `status`.
+    - Thứ tự: `created_at DESC, id DESC` (đơn cùng giờ: `id` lớn hơn trước); thứ tự dòng được chấm.
   en: |
-    The order list shows newest first, 10 per page, pages numbered from 1. The AI wrote the query for **page 3** but it returns the wrong rows, and orders that share a timestamp come back in a different order between runs. Make page 3 correct and stable (same timestamp: larger `id` first). **Row order is graded.**
+    The order list shows newest first, 10 orders per page, pages numbered from 1.
 
-    Columns: `id`, `created_at`, `status`.
+    **Task**
+
+    Return **page 3**, correct and stable between runs. The AI's query below is wrong; fix it. It returns the wrong rows, and orders sharing a timestamp come back in a different order between runs.
+
+    **Output**
+
+    - Columns: `id`, `created_at`, `status`.
+    - Order: `created_at DESC, id DESC` (same timestamp: larger `id` first); row order is graded.
 hints:
   - vi: "Trang n bắt đầu sau `(n - 1) * 10` dòng, không phải `n * 10`."
     en: "Page n starts after `(n - 1) * 10` rows, not `n * 10`."
