@@ -17,6 +17,8 @@ export type InterviewScore = { score: number; at: number };
 export type SavedMark = { at: number; off?: true };
 // Code đang viết của một bài tập chạy được (khoá = slug bài tập), `at` là lần sửa sau cùng. Bài đã nộp đúng nằm ở `solved`.
 export type CodeDraft = { source: string; at: number };
+// Mô phỏng đã chạy tới bước nào (khoá = id luồng): `step` là bước xa nhất đã xem (đếm từ 1), `at` là lúc đi tới bước đó.
+export type SimProgress = { step: number; at: number };
 
 export type Store = {
   version: 1;
@@ -34,6 +36,7 @@ export type Store = {
   code?: Record<string, CodeDraft>;
   interview?: Record<string, InterviewScore>;
   saved?: Record<string, SavedMark>;
+  sims?: Record<string, SimProgress>;
 };
 
 export function emptyStore(): Store {
@@ -50,6 +53,6 @@ export function emptyDay(): DayLog {
 }
 
 export function isEmptyStore(store: Store) {
-  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved, store.code].map((map) => Object.keys(map ?? {}).length);
+  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved, store.code, store.sims].map((map) => Object.keys(map ?? {}).length);
   return sizes.every((size) => size === 0) && !store.plan;
 }

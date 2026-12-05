@@ -2,6 +2,7 @@
 
 import { reportSimulationDone } from "@/features/activation/use-onboarding";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { saveSimStep } from "@/features/progress/store";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -60,6 +61,10 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
   useEffect(() => {
     if (isSignedIn && last > 0 && current === last) reportSimulationDone(flow.id);
   }, [isSignedIn, current, last, flow.id]);
+  // Bước xa nhất đã xem vào kho tiến độ (trang Mô phỏng hiện xong / đang chạy dở và "Tiếp tục"); bước 1 chưa tính.
+  useEffect(() => {
+    if (current > 0) saveSimStep(flow.id, current + 1);
+  }, [current, flow.id]);
 
   const go = (index: number) => {
     setCurrent(Math.max(0, Math.min(last, index)));

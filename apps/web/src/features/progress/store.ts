@@ -193,6 +193,14 @@ export function saveCode(slug: string, source: string, now = Date.now()) {
   });
 }
 
+// Mô phỏng: nhớ bước xa nhất đã xem của một luồng (chỉ ghi khi tiến xa hơn, để tua lại không ghi gì).
+export function saveSimStep(flow: string, step: number, now = Date.now()) {
+  if ((getProgress().sims?.[flow]?.step ?? 0) >= step) return;
+  updateProgress((draft) => {
+    (draft.sims ??= {})[flow] = { step, at: now };
+  });
+}
+
 // Bài nộp qua hết test: ghi lần đầu, không ghi đè.
 export function markSolved(slug: string, now = Date.now()) {
   if (getProgress().solved?.[slug]) return;

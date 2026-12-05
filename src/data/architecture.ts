@@ -4,12 +4,14 @@ type Text = { vi: string; en: string };
 export type ArchNode = { id: string; label: Text; sub?: string; col: number; row: number };
 // from === to là bước xử lý tại chỗ (không có mũi tên). kind: fail = lỗi hoặc bị từ chối, async = bất đồng bộ.
 export type ArchStep = { from: string; to: string; text: Text; kind?: "fail" | "async" };
-export type ArchCategory = "performance" | "edge" | "security" | "reliability" | "messaging" | "payment";
+export type ArchCategory = "performance" | "data" | "edge" | "security" | "reliability" | "messaging" | "payment";
+// teaches: một dòng "luồng này dạy gì" (thẻ ở trang Mô phỏng); takeaway: điểm phỏng vấn (cuối bộ mô phỏng).
 // also: các bài khác cũng nên trỏ tới luồng này (câu hỏi phỏng vấn có bài đó trong `posts` sẽ hiện link mô phỏng).
-export type ArchFlow = { id: string; category: ArchCategory; level: "mid" | "senior"; title: Text; post: string; also?: string[]; nodes: ArchNode[]; steps: ArchStep[]; takeaway: Text };
+export type ArchFlow = { id: string; category: ArchCategory; level: "mid" | "senior"; title: Text; post: string; also?: string[]; nodes: ArchNode[]; steps: ArchStep[]; teaches: Text; takeaway: Text };
 
 export const archCategories: Record<ArchCategory, Text> = {
   performance: { vi: "Hiệu năng", en: "Performance" },
+  data: { vi: "Cơ sở dữ liệu", en: "Databases" },
   edge: { vi: "Biên và chịu lỗi", en: "Edge and resilience" },
   security: { vi: "Bảo mật", en: "Security" },
   reliability: { vi: "Tin cậy", en: "Reliability" },
@@ -42,6 +44,7 @@ export const archFlows: ArchFlow[] = [
       { from: "app", to: "db", text: t("Có lệnh chuyển tiền: UPDATE số dư rồi commit", "A transfer arrives: UPDATE the balance, then commit") },
       { from: "app", to: "redis", text: t("DEL balance:42 sau khi commit (xoá, không ghi đè)", "DEL balance:42 after the commit (delete, do not overwrite)") },
     ],
+    teaches: t("Đọc qua cache, và vì sao xoá cache sau khi ghi DB.", "Reading through a cache, and why you delete it after the DB write."),
     takeaway: t("Ghi DB trước, xoá cache sau commit. TTL là lưới an toàn khi lệnh xoá bị mất.", "Write the DB first, delete the cache after the commit. The TTL is the safety net when a delete gets lost."),
   },
   {
@@ -62,6 +65,7 @@ export const archFlows: ArchFlow[] = [
       { from: "replica", to: "app", text: t("Đọc ngay sau khi ghi: chưa thấy giao dịch vừa tạo (replication lag)", "Reading right after the write: the new transaction is missing (replication lag)"), kind: "fail" },
       { from: "app", to: "primary", text: t("Cách chữa: vài giây sau khi ghi, người đó đọc từ primary", "The fix: for a few seconds after a write, that user reads from the primary") },
     ],
+    teaches: t("Đọc từ replica, và lỗi không thấy dữ liệu mình vừa ghi.", "Reading from a replica, and the bug where you miss your own write."),
     takeaway: t("Replica cho đọc nhiều hơn nhưng luôn trễ. Chỗ cần thấy ngay dữ liệu mình vừa ghi thì đọc primary.", "Replicas add read capacity but always lag. Where users must see their own write, read the primary."),
   },
   {
@@ -85,6 +89,7 @@ export const archFlows: ArchFlow[] = [
       { from: "redis", to: "gw", text: t("Hết token", "No tokens left"), kind: "fail" },
       { from: "gw", to: "client", text: t("429 Too Many Requests kèm Retry-After", "429 Too Many Requests with Retry-After"), kind: "fail" },
     ],
+    teaches: t("Token bucket chặn request thừa bằng một bước nguyên tử.", "A token bucket blocks extra requests in one atomic step."),
     takeaway: t("Kiểm và trừ token phải nguyên tử trong một lệnh. GET rồi SET tách rời để hai request cùng lọt.", "Checking and taking a token must be one atomic step. A separate GET then SET lets two requests slip through."),
   },
   {
@@ -107,6 +112,7 @@ export const archFlows: ArchFlow[] = [
       { from: "cb", to: "bank", text: t("Sau 30 giây sang HALF_OPEN: cho vài request thử", "After 30 seconds, HALF_OPEN: let a few trial calls through") },
       { from: "bank", to: "cb", text: t("Thử thành công: quay về CLOSED", "Trials succeed: back to CLOSED") },
     ],
+    teaches: t("Ba trạng thái CLOSED, OPEN, HALF_OPEN và lúc nào chuyển.", "The CLOSED, OPEN and HALF_OPEN states and when each one switches."),
     takeaway: t("Breaker cắt việc chờ vô ích để thread không kẹt. Luôn đi kèm timeout, và chỉ retry lệnh idempotent.", "A breaker stops pointless waiting so threads do not pile up. Always pair it with a timeout, and retry only idempotent calls."),
   },
   {
@@ -129,6 +135,7 @@ export const archFlows: ArchFlow[] = [
       { from: "client", to: "gw", text: t("POST /api/payments/topups", "POST /api/payments/topups") },
       { from: "gw", to: "payment", text: t("Route sang payment-service", "Route to payment-service") },
     ],
+    teaches: t("Gateway lo gì ở biên và đưa request tới service nào.", "What the gateway handles at the edge and how it routes requests."),
     takeaway: t("Gateway lo việc chung ở biên: xác thực, giới hạn, định tuyến. Không đặt logic nghiệp vụ ở đây.", "The gateway handles shared edge concerns: auth, limits, routing. Business logic does not belong there."),
   },
   {
@@ -151,6 +158,7 @@ export const archFlows: ArchFlow[] = [
       { from: "nginx", to: "c", text: t("app #3 không phản hồi: tính một lần lỗi, tạm loại khỏi nhóm", "app #3 does not answer: count a failure, take it out for a while"), kind: "fail" },
       { from: "nginx", to: "a", text: t("Thử lại trên instance khác, chỉ với request idempotent", "Retry on another instance, only for idempotent requests") },
     ],
+    teaches: t("Chia request cho nhiều instance, và khi một instance chết.", "Spreading requests over instances, and what happens when one dies."),
     takeaway: t("Chia tải chỉ hiệu quả khi app không giữ trạng thái. Session để ở Redis hoặc trong JWT.", "Load balancing only works when the app is stateless. Keep sessions in Redis or in a JWT."),
   },
   {
@@ -172,6 +180,7 @@ export const archFlows: ArchFlow[] = [
       { from: "api", to: "api", text: t("JwtDecoder kiểm chữ ký, exp, iss, aud; đổi scope thành quyền", "JwtDecoder checks the signature, exp, iss, aud; maps scopes to authorities") },
       { from: "api", to: "client", text: t("200, hoặc 401 khi chữ ký sai hay token hết hạn", "200, or 401 for a bad signature or an expired token") },
     ],
+    teaches: t("Resource server tự kiểm JWT bằng khoá công khai.", "A resource server checks a JWT on its own with the public key."),
     takeaway: t("Resource server tự kiểm JWT bằng khoá công khai, không hỏi auth-service mỗi request. Vì khó thu hồi, access token phải ngắn hạn.", "The resource server checks the JWT with the public key and never asks auth-service per request. Revoking is hard, so access tokens stay short-lived."),
   },
   {
@@ -193,6 +202,7 @@ export const archFlows: ArchFlow[] = [
       { from: "app", to: "db", text: t("INSERT k1 vi phạm unique: đọc kết quả đã lưu", "INSERT k1 violates the unique constraint: read the stored result") },
       { from: "app", to: "client", text: t("Trả đúng kết quả lần đầu, không trừ thêm", "Return the first result, no second debit") },
     ],
+    teaches: t("Bấm hai lần vẫn chỉ chuyển tiền một lần.", "Two clicks still move the money only once."),
     takeaway: t("Ràng buộc unique trong DB chặn trùng, không phải câu if trong code. Key và ghi sổ nằm chung một transaction.", "A unique constraint in the DB stops duplicates, not an if in the code. The key and the ledger write share one transaction."),
   },
   {
@@ -215,6 +225,7 @@ export const archFlows: ArchFlow[] = [
       { from: "relay", to: "db", text: t("Đánh dấu đã gửi. Chết trước bước này thì gửi lại: at-least-once", "Mark as sent. Dying before this step means a resend: at-least-once") },
       { from: "kafka", to: "noti", text: t("Consumer nhận, bỏ qua eventId đã xử lý", "The consumer receives it and skips eventIds it has seen"), kind: "async" },
     ],
+    teaches: t("Ghi DB và gửi sự kiện mà không mất cái nào.", "Writing to the DB and sending the event without losing either."),
     takeaway: t("Không gọi Kafka trong transaction DB. Ghi sự kiện vào cùng DB rồi để relay gửi; đổi lại có thể gửi trùng, nên consumer phải idempotent.", "Do not call Kafka inside the DB transaction. Write the event to the same DB and let a relay send it; the cost is duplicates, so consumers must be idempotent."),
   },
   {
@@ -239,6 +250,7 @@ export const archFlows: ArchFlow[] = [
       { from: "kafka", to: "pay", text: t("payment-service nhận lỗi, chạy bước bù", "payment-service gets the failure and runs the compensation") },
       { from: "pay", to: "bank", text: t("Hoàn tiền về ngân hàng, topup thành REFUNDED", "Refund through the bank, the topup becomes REFUNDED") },
     ],
+    teaches: t("Giao dịch qua nhiều service, lỗi giữa chừng thì bù.", "A transaction across services, compensated when a step fails."),
     takeaway: t("Saga không rollback được. Mỗi bước có một bước bù, và bước nào cũng phải chạy lại được.", "A saga cannot roll back. Every step has a compensation, and every step must be safe to rerun."),
   },
   {
@@ -261,6 +273,7 @@ export const archFlows: ArchFlow[] = [
       { from: "job", to: "gate", text: t("Cuối ngày gọi API truy vấn hoặc tải file giao dịch", "At end of day, call the query API or download the transaction file") },
       { from: "job", to: "pay", text: t("So từng giao dịch; lệch thì sửa và ghi lại lý do", "Compare each transaction; fix mismatches and record why") },
     ],
+    teaches: t("Tin IPN, không tin return URL, và đối soát bắt phần sót.", "Trust the IPN, not the return URL, and reconcile what goes missing."),
     takeaway: t("Return URL không phải bằng chứng đã trả tiền, IPN mới là. Đối soát bắt những IPN không bao giờ tới.", "The return URL is not proof of payment; the IPN is. Reconciliation catches the IPNs that never arrive."),
   },
   {
@@ -284,6 +297,7 @@ export const archFlows: ArchFlow[] = [
       { from: "shop", to: "hub", text: t("Shop trả 500: thử lại theo backoff 1 phút, 5 phút, 30 phút", "The shop answers 500: retry with backoff at 1, 5 and 30 minutes"), kind: "fail" },
       { from: "hub", to: "shop", text: t("Lần sau shop trả 200 và xử lý idempotent theo event id", "Next time the shop answers 200 and handles it idempotently by event id") },
     ],
+    teaches: t("Khớp tiền vào đúng đơn và báo cho shop qua webhook.", "Matching a payment to its order and telling the shop by webhook."),
     takeaway: t("Hub không giữ tiền: tiền vào thẳng tài khoản shop, hub chỉ đọc và báo. Phần khó là khớp đúng đơn và giao webhook ít nhất một lần.", "The hub never holds money: it lands in the shop's account and the hub only reads and reports. The hard parts are matching the right order and delivering webhooks at least once."),
   },
   {
@@ -310,6 +324,7 @@ export const archFlows: ArchFlow[] = [
       { from: "qinv", to: "inv", text: t("inventory-service nhận bản của nó, độc lập với email", "inventory-service gets its own copy, independent of email") },
       { from: "inv", to: "qinv", text: t("Consumer chết trước khi ack: message quay lại queue, giao cho consumer khác", "The consumer dies before acking: the message goes back and is redelivered"), kind: "fail" },
     ],
+    teaches: t("Exchange, binding và queue chia một message cho nhiều nơi.", "How exchange, bindings and queues fan one message out."),
     takeaway: t("Producer chỉ biết exchange và routing key; binding quyết định message vào queue nào. Ack xong là message bị xoá, nên không đọc lại được như Kafka.", "The producer only knows the exchange and routing key; bindings decide which queues get it. After the ack the message is gone, so it cannot be replayed like Kafka."),
   },
   {
@@ -336,6 +351,7 @@ export const archFlows: ArchFlow[] = [
       { from: "c1", to: "c1", text: t("#1 treo quá max.poll.interval.ms: bị coi là chết", "#1 stalls past max.poll.interval.ms: it is considered dead"), kind: "fail" },
       { from: "p1", to: "c2", text: t("Rebalance: #2 nhận thêm P0, P1, đọc tiếp từ offset 58; phần chưa commit bị xử lý lại", "Rebalance: #2 takes P0 and P1 from offset 58; uncommitted work runs again"), kind: "async" },
     ],
+    teaches: t("Partition, consumer group, offset và rebalance.", "Partitions, consumer groups, offsets and rebalancing."),
     takeaway: t("Thứ tự chỉ giữ trong một partition, nên cùng key luôn vào cùng partition. Consumer có ích tối đa bằng số partition. Offset là chỗ đọc của group, nên group khác vẫn đọc lại được từ đầu.", "Order holds only within a partition, so one key always lands in one partition. Useful consumers max out at the partition count. The offset is the group's read position, so another group can still read from the start."),
   },
   {
@@ -362,6 +378,7 @@ export const archFlows: ArchFlow[] = [
       { from: "b1", to: "b1", text: t("Broker 1 chết", "Broker 1 dies"), kind: "fail" },
       { from: "prod", to: "b2", text: t("Broker 2 (trong ISR) thành leader, vẫn có offset 100. Producer retry sang đây; idempotence chặn ghi trùng", "Broker 2 (in the ISR) becomes leader and still has offset 100. The producer retries here; idempotence blocks duplicates"), kind: "async" },
     ],
+    teaches: t("Vì sao acks=all không mất bản ghi khi broker chết.", "Why acks=all keeps records when a broker dies."),
     takeaway: t("replication.factor=3, min.insync.replicas=2, acks=all: mất một broker không mất bản ghi đã ack. acks=1 nhanh hơn nhưng leader chết trước khi follower kịp chép là mất.", "replication.factor=3, min.insync.replicas=2, acks=all: losing one broker loses no acked record. acks=1 is faster, but a leader dying before followers copy it loses data."),
   },
   {
@@ -387,6 +404,165 @@ export const archFlows: ArchFlow[] = [
       { from: "svc", to: "svc", text: t("Đọc x-death: đã thử 3 lần thì thôi retry", "Read x-death: after 3 tries, stop retrying") },
       { from: "svc", to: "dlq", text: t("Đẩy sang q.payment.dlq, báo động để người xem tay", "Send it to q.payment.dlq and alert a human") },
     ],
+    teaches: t("Retry có độ trễ rồi dừng ở DLQ, không quay vòng mãi.", "Delayed retries that stop in a DLQ instead of looping forever."),
     takeaway: t("Đừng nack requeue=true: message lỗi sẽ quay vòng mãi. Retry qua queue có TTL, quá N lần thì vào DLQ, và consumer phải idempotent vì message có thể tới hai lần.", "Do not nack with requeue=true: a bad message loops forever. Retry through a TTL queue, park it in a DLQ after N tries, and keep the consumer idempotent because messages can arrive twice."),
+  },
+  {
+    id: "db-index-lookup",
+    category: "data",
+    level: "mid",
+    title: t("Index B-tree: seek hay quét cả bảng", "A B-tree index: seek or full scan"),
+    post: "index-ben-trong-b-tree-clustered-heap",
+    also: ["explain-analyze-postgres-thuc-hanh", "sql-chay-the-nao-va-execution-plan"],
+    nodes: [
+      { id: "app", label: same("wallet-service"), col: 0, row: 1 },
+      { id: "pg", label: same("PostgreSQL"), sub: "planner", col: 1, row: 1 },
+      { id: "idx", label: same("idx_tx_account"), sub: "B-tree", col: 2, row: 0 },
+      { id: "heap", label: same("transactions"), sub: "heap, 10M rows", col: 3, row: 1 },
+    ],
+    steps: [
+      { from: "app", to: "pg", text: t("SELECT amount FROM transactions WHERE account_id = 42", "SELECT amount FROM transactions WHERE account_id = 42") },
+      { from: "pg", to: "heap", text: t("Chưa có index: Seq Scan đọc cả 10 triệu dòng để lấy 30 dòng", "No index yet: a Seq Scan reads all 10 million rows to find 30"), kind: "fail" },
+      { from: "pg", to: "idx", text: t("Có index trên account_id: đi từ gốc xuống lá, chỉ 3–4 trang", "With an index on account_id: walk from the root to a leaf, only 3–4 pages") },
+      { from: "idx", to: "heap", text: t("Lá chỉ có account_id và vị trí dòng: nhảy sang heap lấy amount cho 30 dòng", "The leaf holds only account_id and the row location: jump to the heap for amount, 30 times") },
+      { from: "pg", to: "pg", text: t("Lọc theo cột khớp 90% bảng (status = 'OK'): planner bỏ index, chọn Seq Scan", "Filtering on a column that matches 90% of rows (status = 'OK'): the planner skips the index for a Seq Scan"), kind: "fail" },
+      { from: "pg", to: "idx", text: t("Covering index (account_id) INCLUDE (amount): Index Only Scan, không chạm heap", "A covering index (account_id) INCLUDE (amount): an Index Only Scan that never touches the heap") },
+      { from: "pg", to: "app", text: t("30 dòng sau vài ms thay vì vài giây", "30 rows in a few ms instead of seconds") },
+    ],
+    teaches: t("Index seek khác quét cả bảng ở đâu, và khi nào planner bỏ qua index.", "How an index seek differs from a full scan, and when the planner ignores the index."),
+    takeaway: t("Index có lợi khi lọc ra ít dòng. Mỗi dòng tìm qua index còn tốn một lần nhảy sang heap; đưa cột cần đọc vào index (INCLUDE) là bỏ được bước đó. Xem EXPLAIN để biết planner chọn gì.", "An index pays off when it filters down to few rows. Each match still costs a jump to the heap; putting the needed columns in the index (INCLUDE) removes that jump. Check EXPLAIN to see what the planner picked."),
+  },
+  {
+    id: "db-connection-pool",
+    category: "data",
+    level: "mid",
+    title: t("Cạn connection pool vì một câu chậm", "Pool exhaustion from one slow query"),
+    post: "connection-pool-hikaricp",
+    also: ["transaction-gay-hai-va-cach-tim"],
+    nodes: [
+      { id: "client", label: same("Client"), col: 0, row: 1 },
+      { id: "app", label: same("wallet-service"), sub: "Tomcat threads", col: 1, row: 1 },
+      { id: "pool", label: same("HikariCP"), sub: "pool = 10", col: 2, row: 1 },
+      { id: "db", label: same("PostgreSQL"), col: 3, row: 1 },
+    ],
+    steps: [
+      { from: "client", to: "app", text: t("Giờ cao điểm: 200 request cùng lúc", "Peak hour: 200 requests at once") },
+      { from: "app", to: "pool", text: t("Mỗi request mượn một connection; pool chỉ có 10", "Each request borrows a connection; the pool has only 10") },
+      { from: "pool", to: "db", text: t("Câu báo cáo thiếu index chạy 8 giây, giữ connection suốt lúc đó", "A report query without an index runs 8 seconds and holds its connection the whole time") },
+      { from: "app", to: "pool", text: t("10 connection đều bận: request thứ 11 trở đi xếp hàng chờ", "All 10 connections are busy: request 11 onward waits in line"), kind: "fail" },
+      { from: "pool", to: "app", text: t("Chờ hết connectionTimeout (mặc định 30 giây): SQLTransientConnectionException", "The wait hits connectionTimeout (30 seconds by default): SQLTransientConnectionException"), kind: "fail" },
+      { from: "app", to: "client", text: t("Thread Tomcat kẹt theo, mọi API đều chậm rồi 500, kể cả API không dùng câu chậm", "Tomcat threads get stuck too, so every API slows down and then returns 500, even ones that never run the slow query"), kind: "fail" },
+      { from: "app", to: "app", text: t("Cách chữa: sửa câu chậm (index, statement_timeout), connectionTimeout 1–3 giây, không gọi API ngoài khi đang giữ transaction", "The fix: fix the slow query (index, statement_timeout), set connectionTimeout to 1–3 seconds, never call external APIs while holding a transaction") },
+    ],
+    teaches: t("Một câu chậm làm cạn pool và kéo sập cả các API khác.", "How one slow query drains the pool and takes other APIs down with it."),
+    takeaway: t("Pool cạn hiếm khi vì pool nhỏ, mà vì connection bị giữ lâu: câu chậm, transaction ôm cả lời gọi HTTP. Tăng pool chỉ dồn tải sang DB. Sửa chỗ giữ lâu và cho fail nhanh.", "Pools rarely run dry because they are small. They run dry because connections are held too long: slow queries, transactions wrapped around HTTP calls. A bigger pool only moves the load to the DB. Fix the long holds and fail fast."),
+  },
+  {
+    id: "distributed-lock",
+    category: "reliability",
+    level: "senior",
+    title: t("Distributed lock bằng Redis và fencing token", "A Redis distributed lock with a fencing token"),
+    post: "redis-distributed-lock-review",
+    also: ["optimistic-va-pessimistic-locking"],
+    nodes: [
+      { id: "a", label: same("worker A"), col: 0, row: 0 },
+      { id: "b", label: same("worker B"), col: 0, row: 2 },
+      { id: "redis", label: same("Redis"), sub: "SET NX PX", col: 1, row: 1 },
+      { id: "db", label: same("PostgreSQL"), sub: "last_token", col: 3, row: 1 },
+    ],
+    steps: [
+      { from: "a", to: "redis", text: t("SET lock:order:42 A NX PX 10000: được lock 10 giây, kèm fencing token 33 (INCR)", "SET lock:order:42 A NX PX 10000: A gets a 10-second lease, plus fencing token 33 (INCR)") },
+      { from: "b", to: "redis", text: t("B cũng SET NX: nhận nil vì lock đã có người giữ, chờ rồi thử lại", "B also tries SET NX: it gets nil because the lock is taken, so it waits and retries"), kind: "fail" },
+      { from: "a", to: "a", text: t("A bị dừng GC 15 giây; hết 10 giây Redis tự xoá lock", "A pauses 15 seconds for GC; after 10 seconds Redis expires the lock"), kind: "fail" },
+      { from: "b", to: "redis", text: t("B lấy được lock, fencing token 34", "B gets the lock with fencing token 34") },
+      { from: "b", to: "db", text: t("B ghi kèm token 34; DB lưu last_token = 34", "B writes with token 34; the DB stores last_token = 34") },
+      { from: "a", to: "db", text: t("A tỉnh dậy, vẫn tưởng mình giữ lock, ghi kèm token 33 < 34: bị từ chối", "A wakes up, still thinks it holds the lock, writes with token 33 < 34: rejected"), kind: "fail" },
+      { from: "b", to: "redis", text: t("B nhả lock bằng Lua: chỉ DEL khi value vẫn là của B", "B releases the lock with Lua: DEL only if the value is still B's") },
+    ],
+    teaches: t("Vì sao lock có hạn vẫn hỏng khi tiến trình bị dừng, và fencing token chữa thế nào.", "Why a lease-based lock breaks when a process pauses, and how a fencing token fixes it."),
+    takeaway: t("Lock Redis có hạn, nên người giữ có thể mất lock mà không biết. Fencing token tăng dần để nơi ghi dữ liệu từ chối người giữ cũ. Nhả lock thì so value rồi mới xoá, trong một lệnh.", "A Redis lock has a lease, so the holder can lose it without knowing. A rising fencing token lets the storage reject the old holder. Release by comparing the value and deleting in one step."),
+  },
+  {
+    id: "websocket-fanout",
+    category: "messaging",
+    level: "mid",
+    title: t("Đẩy thông báo qua nhiều instance WebSocket", "Pushing notifications across WebSocket instances"),
+    post: "giao-tiep-realtime-va-message-broker",
+    also: ["thiet-ke-he-thong-chat-discord"],
+    nodes: [
+      { id: "ua", label: t("Trình duyệt A", "Browser A"), col: 0, row: 0 },
+      { id: "ub", label: t("Trình duyệt B", "Browser B"), col: 0, row: 2 },
+      { id: "ws1", label: same("app #1"), sub: "WebSocket", col: 1, row: 0 },
+      { id: "ws2", label: same("app #2"), sub: "WebSocket", col: 1, row: 2 },
+      { id: "redis", label: same("Redis"), sub: "pub/sub", col: 2, row: 1 },
+      { id: "pay", label: same("payment-service"), col: 3, row: 1 },
+    ],
+    steps: [
+      { from: "ua", to: "ws1", text: t("User 7 mở WebSocket trên laptop; load balancer đưa vào app #1", "User 7 opens a WebSocket on a laptop; the load balancer picks app #1") },
+      { from: "ub", to: "ws2", text: t("Cũng user 7, trên điện thoại, vào app #2", "The same user 7, on a phone, lands on app #2") },
+      { from: "ws1", to: "redis", text: t("Mọi instance SUBSCRIBE kênh notify lúc khởi động", "Every instance SUBSCRIBEs to the notify channel at startup") },
+      { from: "pay", to: "redis", text: t("Thanh toán xong: PUBLISH notify {user: 7, \"Đã nạp 500k\"}", "Payment done: PUBLISH notify {user: 7, \"Top-up of 500k\"}") },
+      { from: "redis", to: "ws1", text: t("Redis phát cho mọi subscriber", "Redis delivers it to every subscriber"), kind: "async" },
+      { from: "redis", to: "ws2", text: t("app #2 vừa rớt kết nối Redis: tin này mất, pub/sub không lưu lại", "app #2 just lost its Redis connection: this message is gone, pub/sub keeps nothing"), kind: "fail" },
+      { from: "ws1", to: "ua", text: t("app #1 có kết nối của user 7: đẩy xuống laptop", "app #1 holds a socket for user 7: push it to the laptop") },
+      { from: "ub", to: "ws2", text: t("Cách chữa: điện thoại kết nối lại thì gọi API lấy thông báo chưa đọc từ DB", "The fix: when the phone reconnects, it fetches unread notifications from the DB") },
+    ],
+    teaches: t("Đẩy thông báo tới đúng người khi kết nối nằm rải trên nhiều instance.", "Reaching the right user when sockets are spread across instances."),
+    takeaway: t("Kết nối WebSocket dính vào một instance, nên instance nhận sự kiện chưa chắc giữ kết nối của người nhận. Redis pub/sub phát cho mọi instance, ai giữ kết nối thì đẩy. Pub/sub không lưu tin, nên tin quan trọng phải nằm ở DB để client kéo lại.", "A WebSocket sticks to one instance, so the instance that gets the event may not hold the user's socket. Redis pub/sub reaches every instance and the one holding the socket pushes it. Pub/sub stores nothing, so important messages live in the DB for clients to fetch again."),
+  },
+  {
+    id: "cdc-debezium",
+    category: "messaging",
+    level: "senior",
+    title: t("CDC: từ WAL qua Debezium ra Kafka", "CDC: from the WAL through Debezium to Kafka"),
+    post: "kafka-dual-write-exactly-once-va-thu-tu",
+    also: ["distributed-transaction-saga-2pc-outbox"],
+    nodes: [
+      { id: "app", label: same("wallet-service"), col: 0, row: 1 },
+      { id: "db", label: same("PostgreSQL"), sub: "WAL", col: 1, row: 1 },
+      { id: "dbz", label: same("Debezium"), sub: "Kafka Connect", col: 2, row: 0 },
+      { id: "kafka", label: same("Kafka"), sub: "wallet.events", col: 3, row: 1 },
+      { id: "cons", label: same("notification-service"), sub: "consumer", col: 2, row: 2 },
+    ],
+    steps: [
+      { from: "app", to: "db", text: t("UPDATE accounts và INSERT outbox trong một transaction, rồi commit", "UPDATE accounts and INSERT into outbox in one transaction, then commit") },
+      { from: "db", to: "dbz", text: t("Debezium đọc WAL qua replication slot, đúng thứ tự commit", "Debezium reads the WAL through a replication slot, in commit order"), kind: "async" },
+      { from: "dbz", to: "kafka", text: t("Đẩy dòng outbox thành event, key = account id", "Publish the outbox row as an event, key = account id") },
+      { from: "dbz", to: "dbz", text: t("Lưu vị trí LSN đã đọc; khởi động lại thì đọc tiếp từ đó", "Save the LSN it has read; on restart it continues from there") },
+      { from: "kafka", to: "cons", text: t("Consumer nhận event và gửi thông báo", "The consumer gets the event and sends the notification") },
+      { from: "dbz", to: "dbz", text: t("Debezium dừng nhiều giờ: slot giữ WAL lại, đĩa PostgreSQL đầy dần", "Debezium is down for hours: the slot holds back the WAL and the PostgreSQL disk fills up"), kind: "fail" },
+      { from: "kafka", to: "cons", text: t("Debezium chết sau khi gửi, trước khi lưu LSN: event gửi lại, consumer phải idempotent", "Debezium dies after sending but before saving the LSN: the event is sent again, so the consumer must be idempotent"), kind: "async" },
+    ],
+    teaches: t("Thay đổi đã commit đi từ WAL ra Kafka thế nào, và khác outbox tự poll ở đâu.", "How committed changes travel from the WAL to Kafka, and how that differs from polling an outbox."),
+    takeaway: t("CDC đọc WAL nên không sót thay đổi đã commit và không cần job poll bảng. Đọc thẳng bảng nghiệp vụ thì lộ cấu trúc bảng ra ngoài; đọc bảng outbox thì event là hợp đồng do mình đặt. Canh dung lượng WAL mà replication slot giữ lại.", "CDC reads the WAL, so it misses no committed change and needs no polling job. Capturing business tables leaks their schema; capturing an outbox table keeps the event a contract you own. Watch how much WAL the replication slot holds back."),
+  },
+  {
+    id: "cqrs-read-model",
+    category: "data",
+    level: "senior",
+    title: t("CQRS: lệnh ghi, event và read model", "CQRS: commands, events and a read model"),
+    post: "microservices-ranh-gioi-service",
+    also: ["phan-tich-trade-off-nhu-senior"],
+    nodes: [
+      { id: "client", label: same("Client"), col: 0, row: 1 },
+      { id: "cmd", label: same("order-service"), sub: "command side", col: 1, row: 0 },
+      { id: "wdb", label: same("PostgreSQL"), sub: "write model", col: 2, row: 0 },
+      { id: "kafka", label: same("Kafka"), sub: "OrderPlaced", col: 2, row: 1 },
+      { id: "proj", label: same("projector"), sub: "consumer", col: 3, row: 1 },
+      { id: "query", label: same("order-query"), sub: "query side", col: 1, row: 2 },
+      { id: "rdb", label: same("order_view"), sub: "read model", col: 3, row: 2 },
+    ],
+    steps: [
+      { from: "client", to: "cmd", text: t("POST /orders: lệnh đặt hàng", "POST /orders: the place-order command") },
+      { from: "cmd", to: "wdb", text: t("Kiểm luật, ghi đơn vào bảng chuẩn hoá (kèm outbox) trong một transaction", "Check the rules, write the order to normalized tables (plus outbox) in one transaction") },
+      { from: "cmd", to: "kafka", text: t("Phát event OrderPlaced", "Publish an OrderPlaced event"), kind: "async" },
+      { from: "kafka", to: "proj", text: t("Projector nhận event", "The projector receives the event"), kind: "async" },
+      { from: "proj", to: "rdb", text: t("Cập nhật bảng đọc phẳng: đã join sẵn tên khách, tổng tiền", "Update the flat read table: customer name and total already joined in") },
+      { from: "client", to: "query", text: t("GET /orders ngay sau khi đặt", "GET /orders right after placing the order") },
+      { from: "rdb", to: "query", text: t("Read model chưa có đơn mới: trễ vài trăm ms (read lag)", "The read model does not have the new order yet: a few hundred ms behind (read lag)"), kind: "fail" },
+      { from: "query", to: "client", text: t("Cách chữa: UI dùng luôn đơn trong phản hồi POST, hoặc đọc lại theo version", "The fix: the UI uses the order from the POST response, or reads again by version") },
+    ],
+    teaches: t("Lệnh ghi đi một đường, màn đọc đi đường khác, và khoảng trễ ở giữa.", "Writes take one path, reads take another, and the lag in between."),
+    takeaway: t("CQRS tách model ghi (chuẩn hoá, giữ luật) khỏi model đọc (phẳng, nhanh). Giá phải trả là read lag: phía đọc chỉ nhất quán sau một lúc, nên UI phải chịu được, và projector phải idempotent vì event có thể tới hai lần.", "CQRS separates the write model (normalized, enforces rules) from the read model (flat, fast). The price is read lag: the read side is only eventually consistent, so the UI must cope, and the projector must be idempotent because events can arrive twice."),
   },
 ];
