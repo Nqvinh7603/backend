@@ -34,10 +34,10 @@ export function ViewAsMenuItems({ locale }: { locale: Locale }) {
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t.menu}</DropdownMenuLabel>
+      <DropdownMenuLabel className="px-2.5 text-xs font-normal text-muted-foreground">{t.menu}</DropdownMenuLabel>
       {VIEW_AS_ROLES.map((role) => (
-        <DropdownMenuItem key={role} onSelect={() => setViewAs(role)} aria-checked={viewAs === role} role="menuitemradio">
-          <Eye className={cn(viewAs !== role && "opacity-40")} />
+        <DropdownMenuItem key={role} onSelect={() => setViewAs(role)} aria-checked={viewAs === role} role="menuitemradio" className="min-h-10 gap-2.5 px-2.5 py-2">
+          <Eye className={cn("text-muted-foreground", viewAs !== role && "opacity-40")} />
           {t.roles[role]}
         </DropdownMenuItem>
       ))}

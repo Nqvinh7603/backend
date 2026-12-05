@@ -1,20 +1,59 @@
 "use client";
 
-import { Code2, LogOut } from "lucide-react";
+import { Bookmark, Code2, Crown, Gift, LogOut, SquareKanban, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { signOut, useCurrentUser } from "@/features/auth/current-user";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { signOut, useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { useProStatus } from "@/features/pro/use-pro-status";
+import { getProgress, getServerProgress, streak, subscribeProgress } from "@/features/progress/store";
 import { localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { accountStatus, accountStatusText, type AccountStatus } from "./account-status";
 import { ViewAsMenuItems } from "./view-as";
 
 export type UserMenuLabels = { signIn: string; signUp: string; signUpShort: string; signOut: string; loginHref: string; signupHref: string };
 
+const STRINGS = {
+  vi: {
+    account: "Tài khoản",
+    progress: "Tiến độ",
+    saved: "Đã lưu",
+    boards: "Bảng của tôi",
+    pro: "Gói Pro của tôi",
+    upgrade: "Nâng cấp",
+    invite: "Mời bạn bè",
+    inviteBonus: "+7 ngày Pro",
+    ide: "Plugin IntelliJ / VS Code",
+    streak: (days: number) => `${days} ngày liên tiếp`,
+  },
+  en: {
+    account: "Account",
+    progress: "Progress",
+    saved: "Saved",
+    boards: "My boards",
+    pro: "My Pro plan",
+    upgrade: "Upgrade",
+    invite: "Invite friends",
+    inviteBonus: "+7 days Pro",
+    ide: "IntelliJ / VS Code plugin",
+    streak: (days: number) => `${days}-day streak`,
+  },
+} satisfies Record<Locale, unknown>;
+
+// Mục cao ít nhất 40px (chạm được trên điện thoại), chữ dài thì xuống dòng chứ không tràn.
+const ITEM = "min-h-10 gap-2.5 px-2.5 py-2";
+
 // Chưa đăng nhập: nút chính "Đăng ký miễn phí" (điện thoại: "Đăng ký", luôn có chữ) và link chữ "Đăng nhập" (từ sm).
-// Đang hỏi /api/me: ô xám cỡ avatar nhấp nháy. Đã đăng nhập: avatar và menu.
+// Đang hỏi /api/me: ô xám cỡ avatar nhấp nháy. Đã đăng nhập: avatar và menu tài khoản.
 export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
+  // Lượt thử Pro chỉ cần cho thành viên, và chỉ hỏi /api/pro/status lần đầu mở menu: mở lại dùng kết quả đã có.
+  const [hasOpened, setHasOpened] = useState(false);
+  const isMember = Boolean(user && !user.bypass && user.tier !== "PRO");
+  const { status: proStatus } = useProStatus(locale, isMember && hasOpened);
   if (isLoading) return <div className="ml-1 size-9 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" aria-hidden="true" />;
   if (!user) {
     return (
@@ -31,33 +70,118 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
       </div>
     );
   }
-  const initials = user.name?.split(/\s+/).map((part) => part[0]).slice(-2).join("") ?? "?";
+  const t = STRINGS[locale];
+  const status = accountStatus(user, proStatus?.trial);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="ml-1 cursor-pointer rounded-full">
-        <Avatar className="size-9">
-          {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback>{initials}</AvatarFallback>
-        </Avatar>
+    <DropdownMenu onOpenChange={(open) => open && setHasOpened(true)}>
+      <DropdownMenuTrigger
+        aria-label={t.account}
+        className="ml-1 cursor-pointer rounded-full outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=open]:ring-2 data-[state=open]:ring-primary/40"
+      >
+        <UserAvatar user={user} className="size-9" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="flex flex-col">
-          <span className="truncate font-medium" title={user.name ?? undefined}>{user.name}</span>
-          <span className="truncate text-xs font-normal text-muted-foreground" title={user.email}>{user.email}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuItem asChild>
-          <Link href={localePath(locale, "/me/ide/")} prefetch={false}>
-            <Code2 />
-            {locale === "vi" ? "Plugin IntelliJ / VS Code" : "IntelliJ / VS Code plugin"}
-          </Link>
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-72 max-w-[calc(100vw-1rem)]">
+        <AccountHeader user={user} status={status} locale={locale} />
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <MenuLink href={localePath(locale, "/me/")} icon={TrendingUp} trailing={<StreakMeta locale={locale} />}>
+            {t.progress}
+          </MenuLink>
+          <MenuLink href={localePath(locale, "/me/saved/")} icon={Bookmark}>
+            {t.saved}
+          </MenuLink>
+          <MenuLink href={localePath(locale, "/me/boards/")} icon={SquareKanban}>
+            {t.boards}
+          </MenuLink>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <MenuLink href={localePath(locale, "/me/pro/")} icon={Crown} trailing={<ProTrailing status={status} label={t.upgrade} />}>
+            {t.pro}
+          </MenuLink>
+          <MenuLink href={localePath(locale, "/me/invite/")} icon={Gift} trailing={<span className="text-xs text-muted-foreground">{t.inviteBonus}</span>}>
+            {t.invite}
+          </MenuLink>
+          <MenuLink href={localePath(locale, "/me/ide/")} icon={Code2}>
+            {t.ide}
+          </MenuLink>
+        </DropdownMenuGroup>
         <ViewAsMenuItems locale={locale} />
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => void signOut()}>
+        <DropdownMenuItem variant="destructive" className={ITEM} onSelect={() => void signOut()}>
           <LogOut />
           {labels.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function UserAvatar({ user, className }: { user: CurrentUser; className?: string }) {
+  const initials = user.name?.split(/\s+/).map((part) => part[0]).slice(-2).join("") ?? "?";
+  return (
+    <Avatar className={className}>
+      {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
+      <AvatarFallback>{initials}</AvatarFallback>
+    </Avatar>
+  );
+}
+
+// Đầu menu: avatar, tên, email (cắt phần trước @, giữ tên miền), rồi nhãn hạng và một câu trạng thái.
+function AccountHeader({ user, status, locale }: { user: CurrentUser; status: AccountStatus; locale: Locale }) {
+  const { label, detail } = accountStatusText(status, locale);
+  const at = user.email.lastIndexOf("@");
+  return (
+    <DropdownMenuLabel className="flex items-start gap-3 px-2.5 py-2.5 font-normal">
+      <UserAvatar user={user} className="size-10" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {user.name && (
+          <span className="truncate text-sm font-semibold text-foreground" title={user.name}>
+            {user.name}
+          </span>
+        )}
+        <span className="flex min-w-0 text-xs text-muted-foreground" title={user.email}>
+          <span className="min-w-0 truncate">{at > 0 ? user.email.slice(0, at) : user.email}</span>
+          {at > 0 && <span className="max-w-full shrink-0 truncate">{user.email.slice(at)}</span>}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+          <span
+            className={cn(
+              "rounded px-1.5 py-px text-[0.6875rem] font-semibold leading-4",
+              status.kind === "pro" ? "bg-primary text-primary-foreground" : status.kind === "staff" ? "bg-foreground text-background" : "bg-muted text-foreground",
+            )}
+          >
+            {label}
+          </span>
+          {detail && <span>{detail}</span>}
+        </span>
+      </div>
+    </DropdownMenuLabel>
+  );
+}
+
+function MenuLink({ href, icon: Icon, trailing, children }: { href: string; icon: LucideIcon; trailing?: ReactNode; children: ReactNode }) {
+  return (
+    <DropdownMenuItem asChild className={ITEM}>
+      <Link href={href} prefetch={false}>
+        <Icon className="text-muted-foreground" />
+        <span className="min-w-0 flex-1">{children}</span>
+        {trailing}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
+// Pro: nhãn PRO đặc. Thành viên: chữ "Nâng cấp" màu nhấn, nhẹ, là lối vào mua gói. Quản trị: không gì.
+function ProTrailing({ status, label }: { status: AccountStatus; label: string }) {
+  if (status.kind === "pro") return <span className="rounded bg-primary px-1.5 py-px text-[0.6875rem] font-semibold leading-4 text-primary-foreground!">PRO</span>;
+  if (status.kind === "member") return <span className="rounded bg-primary-light px-1.5 py-px text-xs font-semibold text-primary!">{label}</span>;
+  return null;
+}
+
+// Chuỗi ngày học đọc thẳng từ kho tiến độ trên máy (không gọi mạng, không bật đồng bộ). 0 ngày thì không hiện.
+function StreakMeta({ locale }: { locale: Locale }) {
+  const days = useSyncExternalStore(subscribeProgress, () => streak(getProgress()), () => streak(getServerProgress()));
+  if (days < 1) return null;
+  return <span className="text-xs text-muted-foreground tabular-nums">{STRINGS[locale].streak(days)}</span>;
 }
