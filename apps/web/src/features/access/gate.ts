@@ -1,7 +1,9 @@
-// Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài, trang tác giả và phần xem trước của Phỏng vấn (dưới đây); lộ trình, Đọc theo chương,
-// Phỏng vấn, Mô phỏng, Bài tập (cả /practice: Luyện code, Luyện SQL) và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
+// Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài, trang tác giả, Lộ trình (05/12/2026: chỉ tên bài, tiến
+// độ nằm ở trình duyệt), phần xem trước của Phỏng vấn và của Mô phỏng / Bài tập (dưới đây). Đọc theo chương (tóm tắt cả
+// bài chỉ cho thành viên), phần đầy đủ của Phỏng vấn, Mô phỏng, Bài tập và phần của tôi cần đăng nhập.
+// /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
-export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin"] as const;
+export const GATED_PREFIXES = ["/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin"] as const;
 // Màn xác thực: không tính vào hạn mức khách (proxy.ts), không lập chỉ mục.
 export const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"] as const;
 // Công khai nhưng không đáng lập chỉ mục: màn thao tác (huỷ đăng ký, ôn thẻ; trang có meta noindex) và dữ liệu JSON
@@ -14,7 +16,8 @@ export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboar
 // Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
 export function isIndexable(path: string) {
   const matches = (prefix: string) => path === prefix || path === `${prefix}/` || path.startsWith(`${prefix}/`);
-  return !isGated(path) && !AUTH_PREFIXES.some(matches) && !NOINDEX_PREFIXES.some(matches);
+  // Route nội bộ /preview/… không bao giờ là URL công khai: bản xem trước lập chỉ mục dưới URL chuẩn của nó.
+  return !isGated(path) && !AUTH_PREFIXES.some(matches) && !NOINDEX_PREFIXES.some(matches) && !matches(PREVIEW_ROUTE_PREFIX);
 }
 
 // Cookie phiên do Spring Boot đặt (httpOnly). Proxy hỏi lại API (GET /api/auth/session) trước khi trả trang cần đăng nhập.
@@ -33,12 +36,54 @@ export function isGuestInterviewPath(path: string) {
   return !INTERVIEW_MEMBER_PREFIXES.some((prefix) => prefix === `/interview/${parts[1]}`);
 }
 
-// Tiền tố robots.txt chặn: phần cần đăng nhập, trừ những trang Phỏng vấn khách đọc được.
-export const ROBOTS_GATED_PREFIXES = [...GATED_PREFIXES.filter((prefix) => prefix !== "/interview"), ...INTERVIEW_MEMBER_PREFIXES];
+// Mô phỏng và Bài tập mở bản xem trước cho khách (05/12/2026, để máy tìm kiếm đọc được): mục lục (/architecture,
+// /project, /practice/sql: cùng một trang cho mọi người, trạng thái của thành viên tải phía trình duyệt) và trang một
+// luồng / một bài. Trang một mục: proxy.ts viết lại ngầm sang /<lang>/preview/<loại>/<slug>/ cho người chưa đăng nhập
+// (tên, đề, sơ đồ tĩnh, vài bước đầu; không chạy code, không lời giải, không gợi ý), thành viên nhận trang đầy đủ như cũ.
+// Khách và máy tìm kiếm nhận cùng một bản (không cloaking). Dữ liệu chấm / lời giải SQL vẫn cần đăng nhập.
+export type GuestPreview = { kind: "list" } | { kind: "architecture" | "project" | "practice" | "sql"; slug: string };
+export const PREVIEW_MEMBER_PREFIXES = ["/practice/sql/data", "/practice/sql/solution"] as const;
+// Route của bản xem trước: chỉ proxy viết lại vào đây; gõ thẳng thì proxy đưa về URL chuẩn.
+export const PREVIEW_ROUTE_PREFIX = "/preview";
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
+
+export function classifyGuestPreview(path: string): GuestPreview | null {
+  const parts = path.split("/").filter(Boolean);
+  if (parts.length === 1 && (parts[0] === "architecture" || parts[0] === "project")) return { kind: "list" };
+  if (parts[0] === "practice" && parts[1] === "sql") {
+    if (parts.length === 2) return { kind: "list" };
+    if (parts.length === 3 && parts[2] !== "data" && parts[2] !== "solution" && SLUG.test(parts[2])) return { kind: "sql", slug: parts[2] };
+    return null;
+  }
+  if (parts.length !== 2 || !SLUG.test(parts[1])) return null;
+  if (parts[0] === "architecture" || parts[0] === "project" || parts[0] === "practice") return { kind: parts[0], slug: parts[1] };
+  return null;
+}
+
+// URL chuẩn của một bản xem trước (path không có /en, có dấu / cuối).
+export function guestPreviewPath(preview: Exclude<GuestPreview, { kind: "list" }>) {
+  return preview.kind === "sql" ? `/practice/sql/${preview.slug}/` : `/${preview.kind}/${preview.slug}/`;
+}
+
+export function isPreviewRoute(path: string) {
+  return path === PREVIEW_ROUTE_PREFIX || path.startsWith(`${PREVIEW_ROUTE_PREFIX}/`);
+}
+
+// /preview/<loại>/<slug> (route nội bộ, gõ thẳng) → bản xem trước tương ứng để đưa về URL chuẩn; null nếu không khớp.
+export function previewRouteTarget(path: string): Exclude<GuestPreview, { kind: "list" }> | null {
+  const [root, kind, slug, ...rest] = path.split("/").filter(Boolean);
+  if (`/${root}` !== PREVIEW_ROUTE_PREFIX || rest.length || !slug || !SLUG.test(slug)) return null;
+  return kind === "architecture" || kind === "project" || kind === "practice" || kind === "sql" ? { kind, slug } : null;
+}
+
+// Tiền tố robots.txt chặn: phần cần đăng nhập, trừ những trang Phỏng vấn, Mô phỏng, Bài tập khách đọc được.
+const GUEST_OPEN_PREFIXES = new Set<string>(["/interview", "/architecture", "/project", "/practice"]);
+export const ROBOTS_GATED_PREFIXES = [...GATED_PREFIXES.filter((prefix) => !GUEST_OPEN_PREFIXES.has(prefix)), ...INTERVIEW_MEMBER_PREFIXES, ...PREVIEW_MEMBER_PREFIXES, PREVIEW_ROUTE_PREFIX];
 
 // path đã bỏ tiền tố /en.
 export function isGated(path: string) {
-  if (isGuestInterviewPath(path)) return false;
+  if (isGuestInterviewPath(path) || classifyGuestPreview(path)) return false;
   return GATED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 

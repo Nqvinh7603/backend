@@ -14,6 +14,8 @@
 //   node scripts/check-gate.mjs --base http://127.0.0.1:4791 --mock http://127.0.0.1:4790
 // Với Spring Boot thật: bỏ --mock, truyền --session <giá trị cookie SESSION của một tài khoản> để lấy chữ mẫu,
 // và --pro-session <cookie của một tài khoản Pro> để chạy phần 11 (bí kíp Pro).
+// Phần 12: bản xem trước của Mô phỏng / Bài tập (200 cho khách và Googlebot, cùng một bản, canonical / hreflang / JSON-LD,
+// không lộ chữ của trang đầy đủ, lời giải, gợi ý hay code mẫu bài Pro ở mọi biến thể URL, RSC và chunk JS).
 // Phần 11 (cần --mock hoặc --pro-session): câu access "pro" không lộ một chữ đáp án nào cho MEMBER ở mọi kênh (HTML, RSC,
 // biến thể URL, JSON đáp án, Ôn lại, Phỏng vấn thử, Đã lưu, chỉ mục tìm kiếm, sitemap), Pro đọc được và lượt xem được ghi
 // trước khi trả trang, prefetch không được đáp án cũng không bị tính, hết hạn mức thì 429; câu "free" thì MEMBER đọc đủ.
@@ -78,11 +80,14 @@ function request(rawPath, { method = "GET", headers = {}, follow = 5 } = {}) {
 
 // Danh sách tiền tố lấy thẳng từ gate.ts: thêm / bớt route cần đăng nhập thì script tự theo.
 // /interview mở một phần cho khách (mục lục, chủ đề, bản xem trước của câu: phần 11g kiểm riêng), nên ở đây chỉ còn
-// các mục con cần đăng nhập (INTERVIEW_MEMBER_PREFIXES: Ôn lại, Phỏng vấn thử, đáp án JSON).
+// các mục con cần đăng nhập (INTERVIEW_MEMBER_PREFIXES: Ôn lại, Phỏng vấn thử, đáp án JSON). Tương tự, /architecture,
+// /project, /practice mở bản xem trước cho khách (phần 12 kiểm riêng); ở đây còn dữ liệu chấm / lời giải SQL
+// (PREVIEW_MEMBER_PREFIXES).
+const GUEST_OPEN_PREFIXES = new Set(["/interview", "/architecture", "/project", "/practice"]);
 function gatedPrefixes() {
   const source = fs.readFileSync(path.join(webDir, "src/features/access/gate.ts"), "utf8");
   const read = (name) => [...(source.match(new RegExp(`${name}\\s*=\\s*\\[([^\\]]*)\\]`))?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  return [...read("GATED_PREFIXES").filter((prefix) => prefix !== "/interview"), ...read("INTERVIEW_MEMBER_PREFIXES")];
+  return [...read("GATED_PREFIXES").filter((prefix) => !GUEST_OPEN_PREFIXES.has(prefix)), ...read("INTERVIEW_MEMBER_PREFIXES"), ...read("PREVIEW_MEMBER_PREFIXES")];
 }
 
 // Các trang cụ thể dưới mỗi tiền tố: chính tiền tố, các trang con đặt tên cố định (Ôn lại, Phỏng vấn thử, /me/saved…),
@@ -233,6 +238,11 @@ async function main() {
     const res = await request(page);
     expect(res.status === 200, `public ${page} should be 200 for guests, got ${res.status}`);
     publicBodies.push(res.body);
+  }
+  // --only-previews: chỉ chạy phần 12 (bản xem trước), nhanh khi đang sửa phần đó.
+  if (args["only-previews"]) {
+    await checkGuestPreviews(publicBodies.join("\n"), buildId);
+    return report();
   }
   const postFile = fs.readdirSync(path.join(webDir, "../../src/content/posts/vi")).find((file) => /^[^_].*\.mdx?$/.test(file));
   const postSlug = postFile?.replace(/\.mdx?$/, "");
@@ -391,6 +401,9 @@ async function main() {
   if (mock) await checkViewAs();
   if (mock) await checkSources();
   else warnings.push("no --mock / --pro-session: Pro content checks skipped");
+
+  // 12. Bản xem trước của Mô phỏng / Bài tập cho khách và máy tìm kiếm.
+  await checkGuestPreviews(publicText, buildId);
 
   // 10. Test ẩn của bài tập code: không một dòng đặc trưng nào nằm trong bản build, file tĩnh hay JSON công khai.
   const hidden = hiddenTestMarkers();
@@ -606,8 +619,8 @@ async function checkViewAs() {
   const mockPage = await request("/interview/mock/", { headers: as(adminSession, "member"), follow: 0 });
   expect(mockPage.status === 200 && !/data-protected-answer/.test(mockPage.body), `view-as: admin viewing as member should get the mock interview setup without answers, got ${mockPage.status}`);
 
-  const guestGated = await request("/roadmap/", { headers: as(adminSession, "guest"), follow: 0 });
-  expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /roadmap/, got ${guestGated.status} ${guestGated.headers.location}`);
+  const guestGated = await request("/book/", { headers: as(adminSession, "guest"), follow: 0 });
+  expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /book/, got ${guestGated.status} ${guestGated.headers.location}`);
   const guestPro = await request(page, { headers: as(adminSession, "guest"), follow: 0 });
   expect(isLocked(guestPro), `view-as: admin viewing as guest should get the locked page at ${page}, got ${guestPro.status}`);
   if (free) {
@@ -820,6 +833,150 @@ async function checkProContent(publicText) {
     const res = await request(url, { headers: member });
     expect(!/A000000727|000201010211|0010A0000007/.test(res.body), `pro: a VietQR payload appears in ${url}`);
   }
+}
+
+// 12. Bản xem trước (features/access/gate.ts, features/previews): mỗi loại vài trang mẫu (luồng mô phỏng, bài Java free +
+// Pro, bài SQL free + Pro, bài MiniWallet), cả /en.
+//   - Khách, Googlebot, cookie giả: 200 ngay (không 307 sang đăng nhập), cùng một nội dung (không cloaking), canonical đúng
+//     URL, hreflang vi/en, og, JSON-LD, không noindex, Cache-Control private no-store (cùng URL thành viên nhận bản đầy đủ).
+//   - Thành viên: trang đầy đủ như cũ, noindex.
+//   - Không lộ: chữ chỉ có ở trang đầy đủ (bước sau của mô phỏng, nhật ký, điểm phỏng vấn, các bước lab…), lời giải Java
+//     (solution/Main.java), gợi ý, lời giải / giải thích / gợi ý SQL, code mẫu của bài Pro: không nằm trong HTML, RSC
+//     (?_rsc=, header RSC, .rsc / .segments…), mọi biến thể URL, hay chunk JS mà bản xem trước tải.
+//   - /preview/… gõ thẳng: 308 về URL chuẩn; robots.txt không chặn, sitemap có URL; dữ liệu chấm SQL vẫn cần đăng nhập.
+const GOOGLEBOT = { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" };
+const linesOf = (text, min = 16) => [...new Set(String(text ?? "").split("\n").map((line) => line.trim()))].filter((line) => line.length >= min);
+
+function previewSamples() {
+  const appDir = path.join(webDir, ".next/server/app/vi/preview");
+  const exercisesDir = path.join(webDir, "../api/src/main/resources/exercises");
+  const readProps = (slug) => {
+    const text = fs.readFileSync(path.join(exercisesDir, slug, "exercise.properties"), "utf8");
+    return Object.fromEntries(text.split("\n").filter((line) => line.includes("=") && !line.startsWith("#")).map((line) => [line.slice(0, line.indexOf("=")).trim(), line.slice(line.indexOf("=") + 1).trim()]));
+  };
+  const java = fs.existsSync(exercisesDir) ? fs.readdirSync(exercisesDir).filter((slug) => fs.existsSync(path.join(exercisesDir, slug, "exercise.properties"))).map((slug) => ({ slug, props: readProps(slug) })) : [];
+  const javaSecrets = (item) => {
+    const dir = path.join(exercisesDir, item.slug);
+    const starter = fs.readFileSync(path.join(dir, "Main.java"), "utf8");
+    const open = `${starter}\n${["vi", "en"].map((lang) => fs.readFileSync(path.join(dir, `statement.${lang}.md`), "utf8")).join("\n")}`;
+    const solution = linesOf(fs.readFileSync(path.join(dir, "solution/Main.java"), "utf8")).filter((line) => !open.includes(line));
+    const hints = Object.entries(item.props).filter(([key]) => key.startsWith("hint.")).map(([, value]) => value.replace(/[`*]/g, "").slice(0, 50));
+    const starterLines = item.props.access === "pro" ? linesOf(starter, 24).filter((line) => !open.replace(starter, "").includes(line)) : [];
+    return [...solution, ...hints, ...starterLines];
+  };
+  const sqlCatalog = JSON.parse(fs.readFileSync(path.join(webDir, "src/features/sql-practice/server/catalog.generated.json"), "utf8")).exercises;
+  const sqlSecrets = (entry) => {
+    const prompts = `${entry.prompt.vi}\n${entry.prompt.en}`;
+    const open = `${entry.starter.vi}\n${entry.starter.en}\n${prompts}`;
+    const starterLines = entry.access === "pro" ? linesOf(`${entry.starter.vi}\n${entry.starter.en}`, 24).filter((line) => !prompts.includes(line)) : [];
+    return [...linesOf(entry.solution, 14).filter((line) => !open.includes(line)), entry.explain.vi.slice(0, 50), entry.explain.en.slice(0, 50), ...entry.hints.flatMap((hint) => [hint.vi.slice(0, 50), hint.en.slice(0, 50)]), ...starterLines];
+  };
+  const javaFree = java.find((item) => item.props.access === "free" && item.slug.startsWith("sua-ai-")) ?? java.find((item) => item.props.access === "free");
+  const javaPro = java.find((item) => item.props.access === "pro");
+  const sqlFree = sqlCatalog.find((entry) => entry.access === "free");
+  const sqlPro = sqlCatalog.find((entry) => entry.access === "pro");
+  return [
+    ...prerendered(path.join(appDir, "architecture")).slice(0, 2).map((slug) => ({ page: `/architecture/${slug}/`, kind: "flow", secrets: [] })),
+    ...prerendered(path.join(appDir, "project")).slice(0, 1).map((slug) => ({ page: `/project/${slug}/`, kind: "lab", secrets: [] })),
+    ...(javaFree ? [{ page: `/practice/${javaFree.slug}/`, kind: "java", secrets: javaSecrets(javaFree) }] : []),
+    ...(javaPro ? [{ page: `/practice/${javaPro.slug}/`, kind: "java-pro", secrets: javaSecrets(javaPro) }] : []),
+    ...(sqlFree ? [{ page: `/practice/sql/${sqlFree.slug}/`, kind: "sql", secrets: sqlSecrets(sqlFree) }] : []),
+    ...(sqlPro ? [{ page: `/practice/sql/${sqlPro.slug}/`, kind: "sql-pro", secrets: sqlSecrets(sqlPro) }] : []),
+  ];
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+async function checkGuestPreviews(publicText, buildId) {
+  // Bản xem trước tính vào hạn mức khách (120 lượt / 10 phút / IP): mỗi request ở phần này giả một IP riêng.
+  let ipCount = 0;
+  const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.18.${Math.floor(ipCount / 250) % 250}.${ipCount++ % 250}:${Date.now()}`, ...(options.headers ?? {}) } });
+  const samples = previewSamples();
+  expect(samples.length >= 6, `previews: too few sample pages (${samples.length}); is .next built with the preview routes?`);
+  const member = sessionCookie(memberSession);
+  let attempts = 0;
+  for (const sample of samples) {
+    for (const page of [sample.page, `/en${sample.page}`]) {
+      const guest = await request(page, { follow: 0 });
+      const cacheControl = String(guest.headers["cache-control"] ?? "");
+      expect(guest.status === 200, `preview: guest ${page} should be 200 (not a redirect to login), got ${guest.status} ${guest.headers.location ?? ""}`);
+      expect(/preview-cta/.test(guest.body), `preview: guest ${page} should show the sign-up CTA`);
+      expect(guest.body.includes(`/signup/?next=${encodeURIComponent(page)}`), `preview: the CTA on ${page} should keep ?next=${page}`);
+      expect(new RegExp(`<link rel="canonical" href="https?://[^"]+${escapeRegExp(page)}"`).test(guest.body), `preview: ${page} should have its own canonical URL`);
+      expect(/hrefLang="vi"/i.test(guest.body) && /hrefLang="en"/i.test(guest.body), `preview: ${page} should list hreflang vi and en`);
+      expect(/application\/ld\+json/.test(guest.body) && /LearningResource/.test(guest.body), `preview: ${page} should carry LearningResource JSON-LD`);
+      expect(/property="og:title"/.test(guest.body), `preview: ${page} should carry og tags`);
+      expect(!/noindex/.test(String(guest.headers["x-robots-tag"] ?? "")) && !/<meta name="robots" content="[^"]*noindex/.test(guest.body), `preview: ${page} must be indexable`);
+      expect(/no-store/.test(cacheControl) && /private/.test(cacheControl), `preview: ${page} must be private, no-store (got ${cacheControl})`);
+      // Không cloaking: Googlebot và cookie giả nhận đúng bản của khách.
+      const guestText = textChunks(guest.body).join("\n");
+      for (const [who, headers] of [["Googlebot", GOOGLEBOT], ["fake cookie", sessionCookie("x")]]) {
+        const res = await request(page, { headers, follow: 0 });
+        expect(res.status === 200 && textChunks(res.body).join("\n") === guestText, `preview: ${who} should get exactly the guest preview of ${page} (got ${res.status})`);
+      }
+      // Thành viên: trang đầy đủ như cũ, không lập chỉ mục.
+      const full = await request(page, { headers: member, follow: 0 });
+      expect(full.status === 200 && !/preview-cta/.test(full.body), `preview: a member should get the full page at ${page}, got ${full.status}`);
+      expect(/noindex/.test(String(full.headers["x-robots-tag"] ?? "")), `preview: the member page ${page} must be noindex`);
+      // Chữ chỉ có ở trang đầy đủ + bí mật đọc thẳng từ nguồn (lời giải, gợi ý, code mẫu bài Pro).
+      const memberOnly = [...new Set(textChunks(full.body).filter((text) => !guestText.includes(text) && !publicText.includes(text)))].slice(0, 12);
+      const markers = [...memberOnly, ...sample.secrets].filter((marker) => marker.length >= 12);
+      if (sample.kind === "flow") expect(memberOnly.length >= 2, `preview: too few member-only markers on ${page} (${memberOnly.length}); the check would be meaningless`);
+      if (sample.kind.startsWith("java") || sample.kind.startsWith("sql")) expect(sample.secrets.length >= 2, `preview: too few secret markers for ${page} (${sample.secrets.length})`);
+      const guestHit = leaked(guest.body, markers);
+      expect(!guestHit, `preview LEAK on ${page}: "${guestHit}"`);
+      // Chunk JS mà bản xem trước tải: xét nội dung (bước của mô phỏng, lời giải, gợi ý, code mẫu Pro), không xét chữ giao
+      // diện dùng chung (nhãn của màn làm bài nằm chung một file chữ với phần công khai).
+      const contentMarkers = sample.kind === "flow" ? markers : sample.secrets;
+      for (const chunk of new Set([...guest.body.matchAll(/\/_next\/static\/[^"'\s)]+\.js/g)].map((match) => match[0]))) {
+        const res = await request(chunk);
+        const hit = leaked(res.body, contentMarkers);
+        expect(!hit, `preview LEAK in JS chunk ${chunk} loaded by ${page}: "${hit}"`);
+      }
+      if (page !== sample.page) continue;
+      for (const url of variants(page, buildId)) {
+        for (const who of ["guest", "fake cookie"]) {
+          for (const tricks of [...trickHeaders, GOOGLEBOT]) {
+            attempts++;
+            const res = await request(url, { headers: { ...identities[who], ...tricks } });
+            const hit = leaked(res.body, markers);
+            expect(!hit, `preview LEAK ${who} ${url} ${JSON.stringify(tricks)} → ${res.status}: "${hit}"`);
+          }
+        }
+      }
+    }
+    // Route nội bộ gõ thẳng: về URL chuẩn (đuôi file: 404, hoặc Next đã bỏ đuôi trước proxy thì cũng về URL chuẩn).
+    const internal = sample.page.startsWith("/practice/sql/") ? sample.page.replace("/practice/sql/", "/preview/sql/") : `/preview${sample.page}`;
+    const direct = await request(internal, { follow: 0 });
+    expect(direct.status === 308 && String(direct.headers.location).endsWith(sample.page), `preview: ${internal} should 308 to ${sample.page}, got ${direct.status} ${direct.headers.location ?? ""}`);
+    for (const suffix of [".rsc", ".html", ".segments/_full.segment.rsc"]) {
+      const res = await request(`${internal.replace(/\/$/, "")}${suffix}`, { follow: 0 });
+      expect(res.status === 404 || (res.status === 308 && String(res.headers.location).endsWith(sample.page)), `preview: ${internal}${suffix} should be 404 or go to ${sample.page}, got ${res.status}`);
+      expect(!leaked(res.body, sample.secrets), `preview LEAK at ${internal}${suffix}`);
+    }
+  }
+  // Mục lục mở cho khách, cùng một trang với thành viên.
+  for (const page of ["/architecture/", "/project/", "/practice/sql/", "/roadmap/", "/en/architecture/"]) {
+    const res = await request(page, { follow: 0 });
+    expect(res.status === 200, `preview: the list ${page} should be 200 for guests, got ${res.status}`);
+  }
+  // Dữ liệu chấm / lời giải SQL vẫn cần đăng nhập.
+  const sql = samples.find((item) => item.kind === "sql");
+  if (sql) {
+    const slug = sql.page.split("/").filter(Boolean).pop();
+    for (const url of [`/practice/sql/data/${slug}/`, `/practice/sql/solution/${slug}/`]) {
+      const res = await request(url, { follow: 0 });
+      expect(res.status === 307 && /\/login\//.test(String(res.headers.location)), `preview: guest ${url} should go to login, got ${res.status}`);
+    }
+  }
+  const robots = await request("/robots.txt");
+  for (const prefix of ["/architecture/", "/project/", "/practice/", "/roadmap/"]) expect(!robots.body.includes(`Disallow: ${prefix}\n`), `robots.txt should not disallow ${prefix}`);
+  for (const prefix of ["/preview/", "/practice/sql/data/", "/practice/sql/solution/", "/book/", "/me/", "/admin/"]) expect(robots.body.includes(`Disallow: ${prefix}`), `robots.txt should disallow ${prefix}`);
+  const index = await request("/sitemap.xml");
+  const files = [...index.body.matchAll(/<loc>https?:\/\/[^/<]+(\/sitemaps\/learning-[^<]+)<\/loc>/g)].map((match) => match[1]);
+  const learning = (await Promise.all(files.map((file) => request(file)))).map((res) => res.body).join("\n");
+  for (const sample of samples) expect(learning.includes(`${sample.page}</loc>`), `sitemap should list ${sample.page}`);
+  console.log(`previews: ${samples.length} sample pages, url variants tried: ${attempts}`);
 }
 
 main().catch((error) => {

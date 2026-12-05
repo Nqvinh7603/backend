@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { hasFileSuffix, isGatedRequest, isIndexable, normalizeGatePath, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
+import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
 
 describe("members-only gate: URL variants", () => {
   it.each([
-    "/roadmap/",
-    "/roadmap",
-    "/en/roadmap/",
-    "/vi/roadmap/",
-    "/ROADMAP/",
-    "/Roadmap",
-    "/%72oadmap/",
-    "/%2572oadmap/",
-    "//roadmap/",
-    "/posts/../roadmap/",
-    "/roadmap.rsc",
-    "/vi/roadmap.html",
-    "/vi/roadmap.segments/_tree.segment.rsc",
+    "/book/",
+    "/book",
+    "/en/book/",
+    "/vi/book/",
+    "/BOOK/",
+    "/Book",
+    "/%62ook/",
+    "/%2562ook/",
+    "//book/",
+    "/posts/../book/",
+    "/book.rsc",
+    "/vi/book.html",
+    "/vi/book.segments/_tree.segment.rsc",
+    "/practice/sql/data/top-users/",
+    "/en/practice/sql/solution/top-users/",
+    "/practice/",
     "/vi/book/database.prefetch.rsc",
     "/book/index.rsc",
     "/en/review/answers/some-post/",
@@ -25,7 +28,7 @@ describe("members-only gate: URL variants", () => {
     expect(isGatedRequest(path)).toBe(true);
   });
 
-  it.each(["/", "/en/", "/posts/", "/posts/redis-cache/", "/en/posts/kafka/", "/about/", "/login/", "/signup/", "/reset-password/", "/invite/abc/", "/roadmapping/", "/bookmarks/", "/vi/posts/x.rsc"])(
+  it.each(["/", "/en/", "/posts/", "/posts/redis-cache/", "/en/posts/kafka/", "/about/", "/login/", "/signup/", "/reset-password/", "/invite/abc/", "/roadmap/", "/en/roadmap/", "/roadmapping/", "/bookmarks/", "/vi/posts/x.rsc"])(
     "given public page %s, when checked, then guests may open it",
     (path) => {
       expect(isGatedRequest(path)).toBe(false);
@@ -62,7 +65,45 @@ describe("interview: guest preview", () => {
     expect(isIndexable("/interview/collections-dsa/hashmap-internals/")).toBe(true);
     expect(isIndexable("/interview/review/")).toBe(false);
     expect(ROBOTS_GATED_PREFIXES).not.toContain("/interview");
-    expect(ROBOTS_GATED_PREFIXES).toEqual(expect.arrayContaining(["/interview/review", "/interview/mock", "/interview/answers", "/roadmap"]));
+    expect(ROBOTS_GATED_PREFIXES).toEqual(expect.arrayContaining(["/interview/review", "/interview/mock", "/interview/answers", "/book", "/review", "/me", "/admin", "/practice/sql/data", "/practice/sql/solution", "/preview"]));
+  });
+});
+
+// Mô phỏng và Bài tập mở bản xem trước cho khách (05/12/2026): mục lục và trang một mục không cần đăng nhập (proxy chọn
+// bản theo phiên), lập chỉ mục được; dữ liệu chấm / lời giải SQL và route nội bộ /preview/ thì không.
+describe("guest previews of simulations and exercises", () => {
+  it.each([
+    ["/architecture", { kind: "list" }],
+    ["/project", { kind: "list" }],
+    ["/practice/sql", { kind: "list" }],
+    ["/architecture/kafka-consumer-group", { kind: "architecture", slug: "kafka-consumer-group" }],
+    ["/project/exception-trong-java", { kind: "project", slug: "exception-trong-java" }],
+    ["/practice/sua-ai-bigdecimal-equals", { kind: "practice", slug: "sua-ai-bigdecimal-equals" }],
+    ["/practice/sql/top-users", { kind: "sql", slug: "top-users" }],
+  ])("Given %s, When classified, Then it is a guest preview %o", (path, expected) => {
+    expect(classifyGuestPreview(path)).toEqual(expected);
+    expect(isGatedRequest(`${path}/`)).toBe(false);
+    expect(isGatedRequest(`/en${path}/`)).toBe(false);
+    expect(isIndexable(`${path}/`)).toBe(true);
+  });
+
+  it.each(["/practice", "/practice/sql/data/top-users", "/practice/sql/solution/top-users", "/practice/sql/data", "/architecture/a/b", "/project/x/y", "/practice/Bad_Slug", "/book/database"])(
+    "Given %s, When a guest opens it, Then it still needs a session and is not indexable",
+    (path) => {
+      expect(classifyGuestPreview(path)).toBeNull();
+      expect(isGatedRequest(`${path}/`)).toBe(true);
+      expect(isIndexable(`${path}/`)).toBe(false);
+    },
+  );
+
+  it("Given the internal preview route, When typed directly, Then it maps back to the canonical URL and is never indexable", () => {
+    expect(previewRouteTarget("/preview/architecture/cache-aside")).toEqual({ kind: "architecture", slug: "cache-aside" });
+    expect(previewRouteTarget("/preview/sql/top-users")).toEqual({ kind: "sql", slug: "top-users" });
+    expect(previewRouteTarget("/preview/admin/x")).toBeNull();
+    expect(previewRouteTarget("/preview/architecture/x/y")).toBeNull();
+    expect(guestPreviewPath({ kind: "sql", slug: "top-users" })).toBe("/practice/sql/top-users/");
+    expect(guestPreviewPath({ kind: "practice", slug: "a" })).toBe("/practice/a/");
+    expect(isIndexable("/preview/architecture/cache-aside/")).toBe(false);
   });
 });
 

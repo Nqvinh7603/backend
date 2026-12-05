@@ -122,8 +122,8 @@ jobs:
       - name: Smoke test web image
         run: |
           IMAGE=ghcr.io/nqvinh7603/sob-web:$TAG
-          if docker run --rm --entrypoint sh "$IMAGE" -c 'find /app/exercises -type f | grep -vE "^/app/exercises/[a-z0-9-]+/(exercise\.properties|statement\.[a-z]{2}\.md)$"'; then
-            echo "::error::/app/exercises chứa file ngoài exercise.properties / statement.*.md"; exit 1
+          if docker run --rm --entrypoint sh "$IMAGE" -c 'find /app/exercises -type f | grep -vE "^/app/exercises/[a-z0-9-]+/(exercise\.properties|statement\.[a-z]{2}\.md|Main\.java)$"'; then
+            echo "::error::/app/exercises chứa file ngoài exercise.properties / statement.*.md / Main.java (code khởi đầu)"; exit 1
           fi
           node scripts/mock-session-api.mjs 4790 &
           docker run -d --name web-smoke --network host -e API_ORIGIN=http://127.0.0.1:4790 "$IMAGE"

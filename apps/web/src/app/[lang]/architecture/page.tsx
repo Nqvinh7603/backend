@@ -5,7 +5,7 @@ import { archCategories } from "@shared/data/architecture";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { orderedFlows } from "@/features/simulations/layout";
-import { LegacyHashRedirect } from "@/features/simulations/simulator";
+import { LegacyHashRedirect } from "@/features/simulations/legacy-hash-redirect";
 import { simulationStrings } from "@/features/simulations/strings";
 import { isLocale, localePath } from "@/lib/i18n";
 
@@ -53,7 +53,7 @@ export default async function ArchitecturePage({ params }: PageProps<"/[lang]/ar
           </li>
         ))}
       </ol>
-      <LegacyHashRedirect locale={lang} />
+      <LegacyHashRedirect locale={lang} ids={orderedFlows.map((flow) => flow.id)} />
     </PageBody>
   );
 }

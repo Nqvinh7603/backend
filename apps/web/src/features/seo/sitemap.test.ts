@@ -6,7 +6,7 @@ const source = (name: string, byLocale: Record<"vi" | "en", { path: string; last
 
 describe("sitemap: lọc và hreflang", () => {
   it("Given nguồn có trang công khai, trang cần đăng nhập, màn xác thực và noindex, When dựng, Then chỉ còn trang công khai", async () => {
-    const paths = ["/posts/a/", "/interview/review/", "/roadmap/", "/login/", "/me/", "/admin/", "/vocab/practice/", "/unsubscribe/", "/vocab/"];
+    const paths = ["/posts/a/", "/interview/review/", "/book/", "/login/", "/me/", "/admin/", "/vocab/practice/", "/unsubscribe/", "/vocab/"];
     const chunks = await buildSourceChunks(source("mixed", { vi: paths.map((path) => ({ path })), en: [] }));
     expect(chunks.flatMap((chunk) => chunk.urls.map((url) => url.loc))).toEqual([`${SITE_URL}/posts/a/`, `${SITE_URL}/vocab/`]);
   });
@@ -30,7 +30,19 @@ describe("sitemap: lọc và hreflang", () => {
   });
 
   it("Given nguồn toàn trang cần đăng nhập, When dựng, Then không sinh file con nào", async () => {
-    expect(await buildSourceChunks(source("learning", { vi: [{ path: "/roadmap/" }], en: [{ path: "/book/" }] }))).toEqual([]);
+    expect(await buildSourceChunks(source("learning", { vi: [{ path: "/book/" }, { path: "/practice/sql/data/x/" }], en: [{ path: "/book/" }, { path: "/preview/architecture/x/" }] }))).toEqual([]);
+  });
+
+  it("Given bản xem trước của mô phỏng, bài tập và lộ trình, When dựng, Then có trong sitemap với hreflang vi, en, x-default", async () => {
+    const paths = ["/roadmap/", "/architecture/", "/architecture/cache-aside/", "/project/", "/project/exception-trong-java/", "/practice/sua-ai-bigdecimal-equals/", "/practice/sql/", "/practice/sql/top-users/"];
+    const chunks = await buildSourceChunks(source("learning", { vi: paths.map((path) => ({ path })), en: paths.map((path) => ({ path })) }));
+    const vi = chunks.find((chunk) => chunk.locale === "vi")!;
+    expect(vi.urls.map((url) => url.loc)).toEqual(paths.map((path) => `${SITE_URL}${path}`));
+    expect(vi.urls[2].alternates).toEqual([
+      { hreflang: "vi", href: `${SITE_URL}/architecture/cache-aside/` },
+      { hreflang: "en", href: `${SITE_URL}/en/architecture/cache-aside/` },
+      { hreflang: "x-default", href: `${SITE_URL}/architecture/cache-aside/` },
+    ]);
   });
 
   it("Given hai nguồn cùng trả một path, When dựng tất cả, Then path chỉ nằm ở nguồn đứng trước", async () => {

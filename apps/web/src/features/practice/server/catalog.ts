@@ -7,7 +7,8 @@ import { parseProperties } from "../properties";
 import { ACCESS, DIFFICULTIES, KINDS, type PracticeExercise, type PracticeSummary } from "../types";
 
 // Danh mục Luyện code đọc từ thư mục bài tập của API (một nguồn: Spring Boot chấm bài từ cùng các file này).
-// Chỉ đọc exercise.properties và statement.<lang>.md; Main.java, solution/ và hidden/ không bao giờ được mở ở đây.
+// Chỉ đọc exercise.properties, statement.<lang>.md và (getPracticeStarter) Main.java ở gốc bài, tức code mẫu;
+// solution/, examples/ và hidden/ không bao giờ được mở ở đây.
 // Trang /project/ (động theo người xem), /practice/<slug>/ và editor của /project/<lab>/ đọc cả lúc chạy, nên image
 // mang theo bản chép chỉ có hai loại file đó (scripts/copy-practice-catalog.mjs) và EXERCISES_DIR=/app/exercises.
 // Thiếu thư mục hay không có bài nào thì ném lỗi: build hỏng ngay, thay vì trang hiện "Java 0" trên production.
@@ -65,6 +66,18 @@ export async function getPracticeExercises(locale: Locale): Promise<PracticeExer
 
 export async function getPracticeSummaries(locale: Locale): Promise<PracticeSummary[]> {
   return (await getPracticeExercises(locale)).map(({ slug, title, kind, difficulty, minutes, topic, access, lab, order }) => ({ slug, title, kind, difficulty, minutes, topic, access, lab, order }));
+}
+
+// Code mẫu (Main.java ở gốc bài) cho bản xem trước của khách; thiếu file thì null. Không bao giờ đọc solution/.
+export async function getPracticeStarter(slug: string): Promise<string | null> {
+  "use cache";
+  cacheLife("max");
+  if (!/^[a-z0-9-]{1,120}$/.test(slug)) return null;
+  try {
+    return await fs.readFile(path.join(/*turbopackIgnore: true*/ exercisesDir(), slug, "Main.java"), "utf8");
+  } catch {
+    return null;
+  }
 }
 
 // Chỉ cho test: đọc thẳng, không qua cache của Next.

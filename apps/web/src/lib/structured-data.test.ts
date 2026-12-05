@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SITE_URL } from "./seo";
-import { articleJsonLd, breadcrumbJsonLd, definedTermSetJsonLd, personJsonLd, serializeJsonLd, websiteJsonLd } from "./structured-data";
+import { articleJsonLd, breadcrumbJsonLd, definedTermSetJsonLd, learningResourceJsonLd, personJsonLd, serializeJsonLd, websiteJsonLd } from "./structured-data";
 
 // Đi qua JSON như máy tìm kiếm đọc (và để đọc trường lồng nhau không cần khai kiểu).
 const ld = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -102,3 +102,18 @@ describe("serializeJsonLd", () => {
     expect(JSON.parse(text)).toEqual(value);
   });
 });
+
+describe("learningResourceJsonLd", () => {
+  it("Given an exercise preview in English, When built, Then it is a LearningResource with an absolute /en URL, language, level and duration", () => {
+    const data = ld(learningResourceJsonLd({ locale: "en", path: "/practice/sql/top-users/", name: "Top users", description: "Find the top users.", resourceType: "Exercise", level: "Easy", keywords: ["SQL", "users"], minutes: 10, siteName: "SteelReed" }));
+    expect(data["@type"]).toBe("LearningResource");
+    expect(data.url).toBe(`${SITE_URL}/en/practice/sql/top-users/`);
+    expect(data.inLanguage).toBe("en");
+    expect(data.learningResourceType).toBe("Exercise");
+    expect(data.educationalLevel).toBe("Easy");
+    expect(data.timeRequired).toBe("PT10M");
+    expect(data.keywords).toBe("SQL, users");
+    expect(absolute(data.publisher.url)).toBe(true);
+  });
+});
+

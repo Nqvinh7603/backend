@@ -3,6 +3,7 @@ import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/feat
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
 import { getPosts } from "@/features/posts/server/content";
+import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { orderedFlows } from "@/features/simulations/layout";
 import { VOCAB_PATHS } from "@/features/vocab/paths";
 import type { Locale } from "@/lib/i18n";
@@ -46,7 +47,8 @@ const vocab: SitemapSource = {
   },
 };
 
-// Lộ trình, sách, mô phỏng, bài tập: hiện đều cần đăng nhập nên bị lọc; giữ nguồn để mở khoá là có sitemap.
+// Lộ trình, mô phỏng, bài tập (bản xem trước cho khách, features/access/gate.ts) vào sitemap; Đọc theo chương cần đăng
+// nhập nên bị lọc, giữ nguồn để mở khoá là có sitemap.
 const learning: SitemapSource = {
   name: "learning",
   entries: async (locale) => {
@@ -60,6 +62,7 @@ const learning: SitemapSource = {
       { path: "/project/" },
       ...labs.map((lab) => ({ path: `/project/${lab.slug}/` })),
       ...practice.map((exercise) => ({ path: `/practice/${exercise.slug}/` })),
+      ...getSqlExercises(locale).map((exercise) => ({ path: `/practice/sql/${exercise.slug}/` })),
     ];
   },
 };
