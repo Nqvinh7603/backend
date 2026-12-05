@@ -44,7 +44,7 @@ export function readExercises(dir = SOURCE_DIR) {
     if (!Number.isInteger(data.order)) fail(slug, "order must be an integer");
     if (!DIFFICULTIES.includes(data.difficulty)) fail(slug, `difficulty must be one of ${DIFFICULTIES.join(", ")}`);
     if (!Number.isInteger(data.minutes) || data.minutes < 1) fail(slug, "minutes must be a positive integer");
-    if (data.access !== "free" && data.access !== "pro") fail(slug, "access must be free or pro");
+    if (!["free", "pro", "pro_only"].includes(data.access)) fail(slug, "access must be free, pro or pro_only");
     if (data.kind !== "write" && data.kind !== "fix") fail(slug, "kind must be write or fix");
     if (typeof data.orderMatters !== "boolean") fail(slug, "orderMatters must be true or false");
     if (!Array.isArray(data.hints) || data.hints.length < 2 || data.hints.length > 3) fail(slug, "needs 2–3 hints");

@@ -12,6 +12,7 @@
 //   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
 //   POST /api/pro/trial/mock      buổi Phỏng vấn thử: 200 Pro, 403 pro_required (thành viên coi như hết lượt thử)
+//   POST /api/internal/pro/trials lượt thử chạy code Pro (SQL / bài dự án): 200 Pro hoặc "valid-trial-…", 403 pro_required
 //   POST /api/internal/funnel     bảng mời Pro khách thấy (204)
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
@@ -109,6 +110,16 @@ const server = http.createServer(async (request, response) => {
     }
     views.push({ session, ...body });
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ allowed: true, count: views.length, limit: 60 }));
+    return;
+  }
+  // Lượt thử chạy code Pro cho chấm SQL pro / bài dự án pro: Pro luôn được; thành viên "valid-trial-…" còn lượt (bài pro);
+  // thành viên khác coi như đã hết lượt; bài pro_only chỉ Pro.
+  if (url.pathname === "/api/internal/pro/trials" && request.method === "POST") {
+    const body = JSON.parse((await readBody(request)) || "{}");
+    if (request.headers["x-content-token"] !== contentToken || !isValid(session)) return void response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');
+    if (tierOf(session) === "PRO") return void response.writeHead(200, { "Content-Type": "application/json" }).end('{"allowed":true,"pro":true}');
+    if (body.access === "pro_only" || !session.startsWith("valid-trial")) return void response.writeHead(403, { "Content-Type": "application/json" }).end('{"error":"pro_required"}');
+    response.writeHead(200, { "Content-Type": "application/json" }).end('{"allowed":true,"pro":false,"remaining":2}');
     return;
   }
   // Phễu: bảng mời Pro mà khách thấy (proxy gọi kèm X-Content-Token).

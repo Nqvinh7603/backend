@@ -2,7 +2,7 @@
 order: 6
 difficulty: medium
 minutes: 12
-access: free
+access: pro
 kind: write
 orderMatters: false
 tables: [categories, products]

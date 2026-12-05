@@ -65,11 +65,18 @@ public record Exercise(String slug, Map<String, String> titles, Map<String, Stri
 
 		/** Any signed-in member can run and submit. */
 		FREE,
-		/** Running and submitting need Pro (reading the exercise does not). */
-		PRO;
+		/** Running and submitting need Pro or a Pro trial use (reading the exercise does not). */
+		PRO,
+		/** The hardest exercises: running and submitting need Pro, never a trial use. */
+		PRO_ONLY;
 
 		public String key() {
 			return name().toLowerCase(java.util.Locale.ROOT);
+		}
+
+		/** Whether running needs Pro (or, for {@link #PRO} only, a trial use). */
+		public boolean needsPro() {
+			return this != FREE;
 		}
 
 		public static Access of(String key) {
@@ -78,7 +85,7 @@ public record Exercise(String slug, Map<String, String> titles, Map<String, Stri
 					return access;
 				}
 			}
-			throw new IllegalArgumentException("access must be free or pro, got " + key);
+			throw new IllegalArgumentException("access must be free, pro or pro_only, got " + key);
 		}
 
 	}

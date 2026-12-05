@@ -2,7 +2,7 @@
 // README.md trong thư mục đó). Lời giải và test ẩn không bao giờ được đọc ở đây.
 export const KINDS = ["write", "fix-ai"] as const;
 export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
-export const ACCESS = ["free", "pro"] as const;
+export const ACCESS = ["free", "pro", "pro_only"] as const;
 
 export type ExerciseKind = (typeof KINDS)[number];
 export type Difficulty = (typeof DIFFICULTIES)[number];

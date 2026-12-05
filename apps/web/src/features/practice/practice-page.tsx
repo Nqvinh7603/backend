@@ -35,10 +35,10 @@ export function PracticePage({ locale, exercise, number, total, prev, next, topi
         </span>
         <span>{topic}</span>
         <span className="tabular-nums">{text.minutes(exercise.minutes)}</span>
-        {exercise.access === "pro" && (
+        {exercise.access !== "free" && (
           <span className="inline-flex items-center gap-1 font-medium text-primary">
             <LockKeyhole className="size-3.5" aria-hidden="true" />
-            {text.pro}
+            {exercise.access === "pro_only" ? text.proOnly : text.pro}
           </span>
         )}
       </p>

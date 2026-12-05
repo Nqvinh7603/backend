@@ -15,6 +15,8 @@ vi.mock("@/features/content/server/visibility", () => ({
 const { getCodePreview, getFlowPreview, getLabPreview, getSqlPreview, PREVIEW_STEPS } = await import("./data");
 const { orderedFlows } = await import("@/features/simulations/layout");
 const { getAllLabs, getRenderedLab } = await import("@/features/labs/server/labs");
+const { labAccess } = await import("@/features/labs/access");
+const { SUMMARY_MAX } = await import("../summary");
 
 const LOCALES = ["vi", "en"] as const;
 const EXERCISES = path.resolve(__dirname, "../../../../../api/src/main/resources/exercises");
@@ -40,7 +42,7 @@ describe("guest previews: no member or Pro content", () => {
     }
   });
 
-  it.each(LOCALES)("Given every Java exercise (%s), When building its preview, Then no solution, hint or hidden test; Pro has no starter", async (locale) => {
+  it.each(LOCALES)("Given every Java exercise (%s), When building its preview, Then no solution, hint or hidden test; Pro has no starter; pro_only has no statement", async (locale) => {
     const slugs = fs.readdirSync(EXERCISES).filter((slug) => fs.existsSync(path.join(EXERCISES, slug, "exercise.properties")));
     expect(slugs.length).toBeGreaterThan(10);
     let free = 0;
@@ -50,22 +52,31 @@ describe("guest previews: no member or Pro content", () => {
       const preview = (await getCodePreview(locale, slug))!;
       const json = JSON.stringify(preview);
       const starter = read(path.join(dir, "Main.java"));
-      const publicText = `${starter}\n${preview.statement}`;
+      const statement = read(path.join(dir, `statement.${locale}.md`));
+      const publicText = preview.access === "free" ? `${starter}\n${statement}` : `${statement}`;
       const solution = read(path.join(dir, "solution/Main.java"));
       expect(solution.length, `${slug} has a solution`).toBeGreaterThan(0);
       for (const line of markers(solution, publicText)) expect(json, `${slug}: solution line "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
       for (const [key, value] of Object.entries(props)) if (key.startsWith("hint.")) expect(json, `${slug}: ${key}`).not.toContain(JSON.stringify(value.trim()).slice(1, -1));
       for (const file of walk(path.join(dir, "hidden"))) for (const line of markers(read(file), publicText, 14)) expect(json, `${slug}: hidden test "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
-      if (preview.access === "pro") expect(preview.starter, `${slug} is Pro`).toBeNull();
-      else {
+      expect(preview.access).toBe(props.access);
+      expect(preview.summary.length, `${slug}: one-line summary`).toBeLessThanOrEqual(SUMMARY_MAX);
+      if (preview.access === "free") {
         free++;
         expect(preview.starter).toBe(starter);
-      }
+      } else expect(preview.starter, `${slug} is Pro`).toBeNull();
+      if (preview.access === "pro_only") {
+        // Chỉ tên, độ khó, thẻ, một dòng tóm tắt: không đề, không lời AI, không code mẫu.
+        expect(preview.statement).toBeNull();
+        expect(preview.aiClaim).toBeNull();
+        for (const line of markers(statement, preview.summary)) expect(json, `${slug}: pro_only statement "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
+        for (const line of markers(starter, preview.summary, 20)) expect(json, `${slug}: pro_only starter "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
+      } else expect(preview.statement).toBe(statement);
     }
     expect(free).toBeGreaterThan(0);
   });
 
-  it.each(LOCALES)("Given every SQL exercise (%s), When building its preview, Then no solution, explanation, hint or expected result; Pro has no starter", (locale) => {
+  it.each(LOCALES)("Given every SQL exercise (%s), When building its preview, Then no solution, explanation, hint or expected result; Pro has no starter; pro_only has no prompt or tables", (locale) => {
     for (const entry of catalog.exercises) {
       const preview = getSqlPreview(locale, entry.slug)!;
       const json = JSON.stringify(preview);
@@ -73,8 +84,15 @@ describe("guest previews: no member or Pro content", () => {
       for (const line of markers(entry.solution, `${entry.starter[locale]}\n${entry.prompt[locale]}`, 12)) expect(json, `${entry.slug}: solution "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
       expect(json).not.toContain(JSON.stringify(entry.explain[locale]).slice(1, -1));
       for (const hint of entry.hints) expect(json, `${entry.slug}: hint`).not.toContain(JSON.stringify(hint[locale]).slice(1, -1));
-      if (entry.access === "pro") expect(preview.starter).toBeNull();
-      else expect(preview.starter).toBe(entry.starter[locale]);
+      expect(preview.summary.length).toBeLessThanOrEqual(SUMMARY_MAX);
+      if (entry.access === "free") expect(preview.starter).toBe(entry.starter[locale]);
+      else expect(preview.starter).toBeNull();
+      if (entry.access === "pro_only") {
+        expect(preview.prompt).toBeNull();
+        expect(preview.tables).toEqual([]);
+        for (const line of markers(entry.prompt[locale], preview.summary)) expect(json, `${entry.slug}: pro_only prompt "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
+        for (const line of markers(entry.starter[locale], preview.summary, 20)) expect(json, `${entry.slug}: pro_only starter "${line}"`).not.toContain(JSON.stringify(line).slice(1, -1));
+      }
     }
   });
 
@@ -86,6 +104,11 @@ describe("guest previews: no member or Pro content", () => {
       const full = (await getRenderedLab(locale, lab.slug))!;
       const json = JSON.stringify(preview);
       expect(preview.stepCount).toBe(full.steps.length);
+      expect(preview.access).toBe(labAccess(lab.slug));
+      if (preview.access === "pro_only") {
+        expect(preview.task).toBeNull();
+        expect(json).not.toContain(JSON.stringify(full.task).slice(1, -1));
+      }
       for (const html of [...full.steps, ...full.questions, full.expected ?? "", full.breakIt ?? ""].filter((item) => item && item !== full.task)) {
         expect(json, `${lab.slug}: member section`).not.toContain(JSON.stringify(html).slice(1, -1));
       }

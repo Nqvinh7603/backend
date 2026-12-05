@@ -16,6 +16,7 @@ const strings = {
     difficulty: { easy: "Dễ", medium: "Vừa", hard: "Khó" } satisfies Record<Difficulty, string>,
     minutes: (n: number) => `${n} phút`,
     pro: "Pro",
+    proOnly: "Chỉ Pro",
     lab: "Bài của dự án",
     status: { todo: "Chưa làm", attempted: "Đang làm", done: "Đã xong" },
     filters: {
@@ -84,6 +85,7 @@ const strings = {
     difficulty: { easy: "Easy", medium: "Medium", hard: "Hard" } satisfies Record<Difficulty, string>,
     minutes: (n: number) => `${n} min`,
     pro: "Pro",
+    proOnly: "Pro only",
     lab: "Project exercise",
     status: { todo: "Not started", attempted: "In progress", done: "Done" },
     filters: {

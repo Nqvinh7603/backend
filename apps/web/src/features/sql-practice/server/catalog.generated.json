@@ -762,7 +762,7 @@
    "order": 4,
    "difficulty": "medium",
    "minutes": 8,
-   "access": "free",
+   "access": "pro",
    "kind": "write",
    "orderMatters": false,
    "tables": [
@@ -983,7 +983,7 @@
    "order": 6,
    "difficulty": "medium",
    "minutes": 12,
-   "access": "free",
+   "access": "pro",
    "kind": "write",
    "orderMatters": false,
    "tables": [
@@ -1121,7 +1121,7 @@
    "order": 7,
    "difficulty": "medium",
    "minutes": 12,
-   "access": "free",
+   "access": "pro",
    "kind": "write",
    "orderMatters": true,
    "tables": [
@@ -1234,7 +1234,7 @@
    "order": 8,
    "difficulty": "medium",
    "minutes": 10,
-   "access": "free",
+   "access": "pro",
    "kind": "write",
    "orderMatters": true,
    "tables": [
@@ -1337,7 +1337,7 @@
    "order": 9,
    "difficulty": "medium",
    "minutes": 10,
-   "access": "free",
+   "access": "pro",
    "kind": "fix",
    "orderMatters": false,
    "tables": [
@@ -1737,7 +1737,7 @@
    "order": 12,
    "difficulty": "hard",
    "minutes": 14,
-   "access": "pro",
+   "access": "pro_only",
    "kind": "write",
    "orderMatters": false,
    "tables": [
@@ -1875,7 +1875,7 @@
    "order": 14,
    "difficulty": "hard",
    "minutes": 14,
-   "access": "pro",
+   "access": "pro_only",
    "kind": "write",
    "orderMatters": true,
    "tables": [
@@ -2020,7 +2020,7 @@
    "order": 16,
    "difficulty": "hard",
    "minutes": 18,
-   "access": "pro",
+   "access": "pro_only",
    "kind": "write",
    "orderMatters": false,
    "tables": [
@@ -2103,7 +2103,7 @@
    "order": 17,
    "difficulty": "hard",
    "minutes": 14,
-   "access": "pro",
+   "access": "pro_only",
    "kind": "write",
    "orderMatters": false,
    "tables": [

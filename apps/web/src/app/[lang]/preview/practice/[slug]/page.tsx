@@ -9,7 +9,8 @@ import { DifficultyMeter } from "@/features/practice/difficulty-meter";
 import { getPracticeExercises } from "@/features/practice/server/catalog";
 import { practiceStrings } from "@/features/practice/strings";
 import { CodeBlock, PreviewCta } from "@/features/previews/preview-parts";
-import { firstParagraph, previewMetadata } from "@/features/previews/seo";
+import { GuestCtaOrProLock } from "@/features/previews/member-lock";
+import { previewMetadata } from "@/features/previews/seo";
 import { getCodePreview } from "@/features/previews/server/data";
 import { previewStrings } from "@/features/previews/strings";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/preview/pr
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const preview = await getCodePreview(lang, slug);
-  return preview ? previewMetadata(lang, `/practice/${slug}/`, `${preview.title}: ${practiceStrings(lang).sectionTitle}`, previewStrings(lang).code.description(preview.title, firstParagraph(preview.statement))) : {};
+  return preview ? previewMetadata(lang, `/practice/${slug}/`, `${preview.title}: ${practiceStrings(lang).sectionTitle}`, previewStrings(lang).code.description(preview.title, preview.summary)) : {};
 }
 
 export default async function CodePreviewPage({ params }: PageProps<"/[lang]/preview/practice/[slug]">) {
@@ -47,7 +48,7 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <JsonLd
         data={[
-          learningResourceJsonLd({ locale: lang, path, name: preview.title, description: firstParagraph(preview.statement), resourceType: "Exercise", level: practice.difficulty[preview.difficulty], keywords: ["Java", topic, practice.kind[preview.kind]], minutes: preview.minutes, siteName: strings.siteTitle }),
+          learningResourceJsonLd({ locale: lang, path, name: preview.title, description: preview.summary, resourceType: "Exercise", level: practice.difficulty[preview.difficulty], keywords: ["Java", topic, practice.kind[preview.kind]], minutes: preview.minutes, siteName: strings.siteTitle }),
           breadcrumbJsonLd(lang, [
             { name: labStrings(lang).title, path: "/project/" },
             { name: preview.title, path },
@@ -68,10 +69,10 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
           </span>
           <span>{topic}</span>
           <span className="tabular-nums">{practice.minutes(preview.minutes)}</span>
-          {preview.access === "pro" && (
+          {preview.access !== "free" && (
             <span className="inline-flex items-center gap-1 font-medium text-primary">
               <LockKeyhole className="size-3.5" aria-hidden="true" />
-              {practice.pro}
+              {preview.access === "pro_only" ? practice.proOnly : practice.pro}
             </span>
           )}
         </p>
@@ -84,11 +85,15 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
             <blockquote className="mt-1 text-desc text-foreground">“{preview.aiClaim}”</blockquote>
           </figure>
         )}
-        <StatementView markdown={preview.statement} className="mt-5 text-desc sm:text-lead" />
+        {preview.statement ? <StatementView markdown={preview.statement} className="mt-5 text-desc sm:text-lead" /> : <p className="mt-5 max-w-prose text-desc text-foreground sm:text-lead">{preview.summary}</p>}
 
-        {preview.starter ? <CodeBlock label={preview.kind === "fix-ai" ? text.starterFix : text.starter} code={preview.starter} language="java" /> : <p className="mt-8 border border-dashed border-border px-4 py-3 text-ui text-muted-foreground">{text.starterPro}</p>}
+        {preview.starter ? <CodeBlock label={preview.kind === "fix-ai" ? text.starterFix : text.starter} code={preview.starter} language="java" /> : <p className="mt-8 border border-dashed border-border px-4 py-3 text-ui text-muted-foreground">{preview.access === "pro_only" ? text.proOnly : text.starterPro}</p>}
 
-        <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={preview.access === "pro" ? text.ctaBodyPro : text.ctaBody} className="mt-8" />
+        <div className="mt-8">
+          <GuestCtaOrProLock locale={lang} variant="runner" proOnly={preview.access === "pro_only"}>
+            <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={preview.access === "free" ? text.ctaBody : preview.access === "pro_only" ? text.ctaBodyProOnly : text.ctaBodyPro} />
+          </GuestCtaOrProLock>
+        </div>
       </article>
     </div>
   );

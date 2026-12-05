@@ -276,7 +276,7 @@ function EditorWindow({ locale, exercise, bench, editor, className }: { locale: 
       </div>
       {!canRun && (
         <div className="border-t border-border p-3">
-          <ProLockPanel locale={locale} variant="runner" />
+          <ProLockPanel locale={locale} variant="runner" proOnly={exercise.access === "pro_only"} />
         </div>
       )}
       {canRun && bench.trial && (

@@ -6,7 +6,7 @@ import type { ResultSet } from "./compare";
 //   SqlSolution      JSON /practice/sql/solution/<slug>/: lời giải + giải thích. Trình duyệt chỉ hỏi sau khi làm đúng
 //                    hoặc sai 3 lần (luật như bài Java); bài pro: chỉ Pro.
 export type Difficulty = "easy" | "medium" | "hard";
-export type Access = "free" | "pro";
+export type Access = "free" | "pro" | "pro_only";
 export type Kind = "write" | "fix";
 
 export type SqlColumn = { name: string; type: string; nullable: boolean };

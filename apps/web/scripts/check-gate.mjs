@@ -844,6 +844,9 @@ async function checkProContent(publicText) {
 //     (solution/Main.java), gợi ý, lời giải / giải thích / gợi ý SQL, code mẫu của bài Pro: không nằm trong HTML, RSC
 //     (?_rsc=, header RSC, .rsc / .segments…), mọi biến thể URL, hay chunk JS mà bản xem trước tải.
 //   - /preview/… gõ thẳng: 308 về URL chuẩn; robots.txt không chặn, sitemap có URL; dữ liệu chấm SQL vẫn cần đăng nhập.
+//   - Bài pro_only (Java, SQL, dự án: khó nhất, chỉ Pro, không lượt thử): khách chỉ thấy tên, độ khó, thẻ, một dòng tóm tắt
+//     (không đề, không code mẫu, không bảng, không nhiệm vụ); thành viên chưa Pro nhận đúng bản đó (không trừ lượt), mọi
+//     biến thể URL; Pro nhận trang đầy đủ. Dữ liệu chấm / lời giải SQL pro_only: 403 cho thành viên chưa Pro.
 const GOOGLEBOT = { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" };
 const linesOf = (text, min = 16) => [...new Set(String(text ?? "").split("\n").map((line) => line.trim()))].filter((line) => line.length >= min);
 
@@ -855,33 +858,50 @@ function previewSamples() {
     return Object.fromEntries(text.split("\n").filter((line) => line.includes("=") && !line.startsWith("#")).map((line) => [line.slice(0, line.indexOf("=")).trim(), line.slice(line.indexOf("=") + 1).trim()]));
   };
   const java = fs.existsSync(exercisesDir) ? fs.readdirSync(exercisesDir).filter((slug) => fs.existsSync(path.join(exercisesDir, slug, "exercise.properties"))).map((slug) => ({ slug, props: readProps(slug) })) : [];
+  // Bài pro_only: phần đề sau đoạn đầu (đoạn đầu là dòng tóm tắt được phép hiện) cũng là bí mật.
+  const afterSummary = (markdown) => linesOf(markdown.trim().split(/\n\s*\n/).slice(1).join("\n"), 16).filter((line) => !markdown.trim().split(/\n\s*\n/)[0].includes(line));
   const javaSecrets = (item) => {
     const dir = path.join(exercisesDir, item.slug);
     const starter = fs.readFileSync(path.join(dir, "Main.java"), "utf8");
-    const open = `${starter}\n${["vi", "en"].map((lang) => fs.readFileSync(path.join(dir, `statement.${lang}.md`), "utf8")).join("\n")}`;
+    const statements = ["vi", "en"].map((lang) => fs.readFileSync(path.join(dir, `statement.${lang}.md`), "utf8"));
+    const open = `${starter}\n${statements.join("\n")}`;
     const solution = linesOf(fs.readFileSync(path.join(dir, "solution/Main.java"), "utf8")).filter((line) => !open.includes(line));
     const hints = Object.entries(item.props).filter(([key]) => key.startsWith("hint.")).map(([, value]) => value.replace(/[`*]/g, "").slice(0, 50));
-    const starterLines = item.props.access === "pro" ? linesOf(starter, 24).filter((line) => !open.replace(starter, "").includes(line)) : [];
-    return [...solution, ...hints, ...starterLines];
+    const starterLines = item.props.access !== "free" ? linesOf(starter, 24).filter((line) => !open.replace(starter, "").includes(line)) : [];
+    const statementLines = item.props.access === "pro_only" ? [...statements.flatMap(afterSummary), ...["aiClaim.vi", "aiClaim.en"].flatMap((key) => (item.props[key] ? [item.props[key].replace(/[`*]/g, "").slice(0, 50)] : []))] : [];
+    return [...solution, ...hints, ...starterLines, ...statementLines];
   };
   const sqlCatalog = JSON.parse(fs.readFileSync(path.join(webDir, "src/features/sql-practice/server/catalog.generated.json"), "utf8")).exercises;
   const sqlSecrets = (entry) => {
     const prompts = `${entry.prompt.vi}\n${entry.prompt.en}`;
     const open = `${entry.starter.vi}\n${entry.starter.en}\n${prompts}`;
-    const starterLines = entry.access === "pro" ? linesOf(`${entry.starter.vi}\n${entry.starter.en}`, 24).filter((line) => !prompts.includes(line)) : [];
-    return [...linesOf(entry.solution, 14).filter((line) => !open.includes(line)), entry.explain.vi.slice(0, 50), entry.explain.en.slice(0, 50), ...entry.hints.flatMap((hint) => [hint.vi.slice(0, 50), hint.en.slice(0, 50)]), ...starterLines];
+    const starterLines = entry.access !== "free" ? linesOf(`${entry.starter.vi}\n${entry.starter.en}`, 24).filter((line) => !prompts.includes(line)) : [];
+    const promptLines = entry.access === "pro_only" ? [entry.prompt.vi, entry.prompt.en].flatMap(afterSummary) : [];
+    return [...linesOf(entry.solution, 14).filter((line) => !open.includes(line)), entry.explain.vi.slice(0, 50), entry.explain.en.slice(0, 50), ...entry.hints.flatMap((hint) => [hint.vi.slice(0, 50), hint.en.slice(0, 50)]), ...starterLines, ...promptLines];
   };
   const javaFree = java.find((item) => item.props.access === "free" && item.slug.startsWith("sua-ai-")) ?? java.find((item) => item.props.access === "free");
   const javaPro = java.find((item) => item.props.access === "pro");
+  const javaProOnly = java.find((item) => item.props.access === "pro_only" && item.slug.startsWith("sua-ai-")) ?? java.find((item) => item.props.access === "pro_only");
   const sqlFree = sqlCatalog.find((entry) => entry.access === "free");
   const sqlPro = sqlCatalog.find((entry) => entry.access === "pro");
+  const sqlProOnly = sqlCatalog.find((entry) => entry.access === "pro_only");
+  // Bài dự án: một bài free, một bài pro_only (danh sách ở features/labs/access.ts).
+  const labSource = fs.readFileSync(path.join(webDir, "src/features/labs/access.ts"), "utf8");
+  const labSet = (name) => new Set([...(labSource.match(new RegExp(`const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\)`))?.[1] ?? "").matchAll(/"([a-z0-9-]+)"/g)].map((match) => match[1]));
+  const [freeLabs, proOnlyLabs] = [labSet("FREE"), labSet("PRO_ONLY")];
+  const labs = prerendered(path.join(appDir, "project"));
+  const labFree = labs.find((slug) => freeLabs.has(slug));
+  const labProOnly = labs.find((slug) => proOnlyLabs.has(slug));
   return [
-    ...prerendered(path.join(appDir, "architecture")).slice(0, 2).map((slug) => ({ page: `/architecture/${slug}/`, kind: "flow", secrets: [] })),
-    ...prerendered(path.join(appDir, "project")).slice(0, 1).map((slug) => ({ page: `/project/${slug}/`, kind: "lab", secrets: [] })),
-    ...(javaFree ? [{ page: `/practice/${javaFree.slug}/`, kind: "java", secrets: javaSecrets(javaFree) }] : []),
-    ...(javaPro ? [{ page: `/practice/${javaPro.slug}/`, kind: "java-pro", secrets: javaSecrets(javaPro) }] : []),
-    ...(sqlFree ? [{ page: `/practice/sql/${sqlFree.slug}/`, kind: "sql", secrets: sqlSecrets(sqlFree) }] : []),
-    ...(sqlPro ? [{ page: `/practice/sql/${sqlPro.slug}/`, kind: "sql-pro", secrets: sqlSecrets(sqlPro) }] : []),
+    ...prerendered(path.join(appDir, "architecture")).slice(0, 2).map((slug) => ({ page: `/architecture/${slug}/`, kind: "flow", access: "free", secrets: [] })),
+    ...(labFree ? [{ page: `/project/${labFree}/`, kind: "lab", access: "free", secrets: [] }] : []),
+    ...(labProOnly ? [{ page: `/project/${labProOnly}/`, kind: "lab-pro-only", access: "pro_only", secrets: [] }] : []),
+    ...(javaFree ? [{ page: `/practice/${javaFree.slug}/`, kind: "java", access: "free", secrets: javaSecrets(javaFree) }] : []),
+    ...(javaPro ? [{ page: `/practice/${javaPro.slug}/`, kind: "java-pro", access: "pro", secrets: javaSecrets(javaPro) }] : []),
+    ...(javaProOnly ? [{ page: `/practice/${javaProOnly.slug}/`, kind: "java-pro-only", access: "pro_only", secrets: javaSecrets(javaProOnly) }] : []),
+    ...(sqlFree ? [{ page: `/practice/sql/${sqlFree.slug}/`, kind: "sql", access: "free", secrets: sqlSecrets(sqlFree) }] : []),
+    ...(sqlPro ? [{ page: `/practice/sql/${sqlPro.slug}/`, kind: "sql-pro", access: "pro", secrets: sqlSecrets(sqlPro) }] : []),
+    ...(sqlProOnly ? [{ page: `/practice/sql/${sqlProOnly.slug}/`, kind: "sql-pro-only", access: "pro_only", secrets: sqlSecrets(sqlProOnly) }] : []),
   ];
 }
 
@@ -892,8 +912,10 @@ async function checkGuestPreviews(publicText, buildId) {
   let ipCount = 0;
   const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.18.${Math.floor(ipCount / 250) % 250}.${ipCount++ % 250}:${Date.now()}`, ...(options.headers ?? {}) } });
   const samples = previewSamples();
-  expect(samples.length >= 6, `previews: too few sample pages (${samples.length}); is .next built with the preview routes?`);
+  expect(samples.length >= 9, `previews: too few sample pages (${samples.length}); is .next built with the preview routes?`);
+  expect(samples.filter((sample) => sample.access === "pro_only").length >= 3, "previews: need a pro_only Java, SQL and lab sample");
   const member = sessionCookie(memberSession);
+  const pro = sessionCookie("valid-pro-check-gate");
   let attempts = 0;
   for (const sample of samples) {
     for (const page of [sample.page, `/en${sample.page}`]) {
@@ -914,20 +936,27 @@ async function checkGuestPreviews(publicText, buildId) {
         const res = await request(page, { headers, follow: 0 });
         expect(res.status === 200 && textChunks(res.body).join("\n") === guestText, `preview: ${who} should get exactly the guest preview of ${page} (got ${res.status})`);
       }
-      // Thành viên: trang đầy đủ như cũ, không lập chỉ mục.
-      const full = await request(page, { headers: member, follow: 0 });
-      expect(full.status === 200 && !/preview-cta/.test(full.body), `preview: a member should get the full page at ${page}, got ${full.status}`);
+      // Thành viên: trang đầy đủ như cũ, không lập chỉ mục. Bài pro_only: trang đầy đủ chỉ cho Pro; thành viên chưa Pro nhận
+      // đúng bản xem trước (không lập chỉ mục, không trừ lượt thử).
+      const isProOnly = sample.access === "pro_only";
+      const full = await request(page, { headers: isProOnly ? pro : member, follow: 0 });
+      expect(full.status === 200 && !/preview-cta/.test(full.body), `preview: a ${isProOnly ? "Pro member" : "member"} should get the full page at ${page}, got ${full.status}`);
       expect(/noindex/.test(String(full.headers["x-robots-tag"] ?? "")), `preview: the member page ${page} must be noindex`);
+      if (isProOnly) {
+        const locked = await request(page, { headers: member, follow: 0 });
+        expect(locked.status === 200 && /preview-cta/.test(locked.body) && !leaked(locked.body, sample.secrets), `preview: a member without Pro should get the locked preview of pro_only ${page}, got ${locked.status}`);
+        expect(/noindex/.test(String(locked.headers["x-robots-tag"] ?? "")) && /no-store/.test(String(locked.headers["cache-control"] ?? "")), `preview: the locked member page ${page} must be noindex, no-store`);
+      }
       // Chữ chỉ có ở trang đầy đủ + bí mật đọc thẳng từ nguồn (lời giải, gợi ý, code mẫu bài Pro).
-      const memberOnly = [...new Set(textChunks(full.body).filter((text) => !guestText.includes(text) && !publicText.includes(text)))].slice(0, 12);
+      const memberOnly = [...new Set(textChunks(full.body).filter((text) => !guestText.includes(text) && !guest.body.includes(text) && !publicText.includes(text)))].slice(0, 12);
       const markers = [...memberOnly, ...sample.secrets].filter((marker) => marker.length >= 12);
-      if (sample.kind === "flow") expect(memberOnly.length >= 2, `preview: too few member-only markers on ${page} (${memberOnly.length}); the check would be meaningless`);
-      if (sample.kind.startsWith("java") || sample.kind.startsWith("sql")) expect(sample.secrets.length >= 2, `preview: too few secret markers for ${page} (${sample.secrets.length})`);
+      if (sample.kind === "flow" || sample.kind === "lab-pro-only") expect(memberOnly.length >= 2, `preview: too few member-only markers on ${page} (${memberOnly.length}); the check would be meaningless`);
+      if (sample.kind.startsWith("java") || sample.kind.startsWith("sql")) expect(sample.secrets.length >= (sample.access === "pro_only" ? 4 : 2), `preview: too few secret markers for ${page} (${sample.secrets.length})`);
       const guestHit = leaked(guest.body, markers);
       expect(!guestHit, `preview LEAK on ${page}: "${guestHit}"`);
       // Chunk JS mà bản xem trước tải: xét nội dung (bước của mô phỏng, lời giải, gợi ý, code mẫu Pro), không xét chữ giao
       // diện dùng chung (nhãn của màn làm bài nằm chung một file chữ với phần công khai).
-      const contentMarkers = sample.kind === "flow" ? markers : sample.secrets;
+      const contentMarkers = sample.kind === "flow" || sample.kind === "lab-pro-only" ? markers : sample.secrets;
       for (const chunk of new Set([...guest.body.matchAll(/\/_next\/static\/[^"'\s)]+\.js/g)].map((match) => match[0]))) {
         const res = await request(chunk);
         const hit = leaked(res.body, contentMarkers);
@@ -935,10 +964,10 @@ async function checkGuestPreviews(publicText, buildId) {
       }
       if (page !== sample.page) continue;
       for (const url of variants(page, buildId)) {
-        for (const who of ["guest", "fake cookie"]) {
+        for (const who of ["guest", "fake cookie", ...(isProOnly ? ["member without Pro"] : [])]) {
           for (const tricks of [...trickHeaders, GOOGLEBOT]) {
             attempts++;
-            const res = await request(url, { headers: { ...identities[who], ...tricks } });
+            const res = await request(url, { headers: { ...(who === "member without Pro" ? member : identities[who]), ...tricks } });
             const hit = leaked(res.body, markers);
             expect(!hit, `preview LEAK ${who} ${url} ${JSON.stringify(tricks)} → ${res.status}: "${hit}"`);
           }
@@ -961,6 +990,14 @@ async function checkGuestPreviews(publicText, buildId) {
     expect(res.status === 200, `preview: the list ${page} should be 200 for guests, got ${res.status}`);
   }
   // Dữ liệu chấm / lời giải SQL vẫn cần đăng nhập.
+  // Dữ liệu chấm / lời giải SQL: bài pro_only 403 cho thành viên chưa Pro (không lượt thử), Pro nhận được; bài pro hết lượt: 403.
+  for (const [kind, who, cookie, status] of [["sql-pro-only", "member", member, 403], ["sql-pro-only", "Pro", pro, 200], ["sql-pro", "member without trial", member, 403], ["sql-pro", "member with a trial", sessionCookie("valid-trial-check-gate"), 200]]) {
+    const sample = samples.find((item) => item.kind === kind);
+    if (!sample) continue;
+    const slug = sample.page.split("/").filter(Boolean).pop();
+    const res = await request(`/practice/sql/data/${slug}/`, { headers: cookie, follow: 0 });
+    expect(res.status === status, `preview: ${who} on /practice/sql/data/${slug}/ (${kind}) should get ${status}, got ${res.status}`);
+  }
   const sql = samples.find((item) => item.kind === "sql");
   if (sql) {
     const slug = sql.page.split("/").filter(Boolean).pop();

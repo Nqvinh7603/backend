@@ -2,7 +2,7 @@
 order: 8
 difficulty: medium
 minutes: 10
-access: free
+access: pro
 kind: write
 orderMatters: true
 tables: [orders]

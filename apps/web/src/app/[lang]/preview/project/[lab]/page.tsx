@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
+import { GuestCtaOrProLock } from "@/features/previews/member-lock";
 import { PreviewCta } from "@/features/previews/preview-parts";
 import { previewMetadata } from "@/features/previews/seo";
 import { getLabPreview } from "@/features/previews/server/data";
@@ -60,6 +61,7 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
         </p>
         <h1 className="mt-1 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
 
+        {!preview.task && preview.access === "pro_only" && <p className="mt-5 max-w-prose text-desc text-foreground sm:text-lead">{preview.summary}</p>}
         {preview.task && (
           <section className="mt-6 bg-muted px-5 py-4" aria-label={text.task}>
             <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
@@ -67,7 +69,15 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
           </section>
         )}
 
-        <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={text.ctaBody(preview.stepCount)} className="mt-8" />
+        <div className="mt-8">
+          {preview.access === "free" ? (
+            <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={text.ctaBody(preview.stepCount)} />
+          ) : (
+            <GuestCtaOrProLock locale={lang} variant="lab" proOnly={preview.access === "pro_only"}>
+              <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={preview.access === "pro_only" ? text.ctaBodyProOnly(preview.stepCount) : text.ctaBodyPro(preview.stepCount)} />
+            </GuestCtaOrProLock>
+          )}
+        </div>
 
         {preview.postPath && (
           <Link href={localePath(lang, preview.postPath)} className="mt-6 inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
