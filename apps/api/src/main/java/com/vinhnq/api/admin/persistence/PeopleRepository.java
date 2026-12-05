@@ -31,7 +31,7 @@ public class PeopleRepository {
 	 * end, or never when one period has no end. {@code current_id} is the period running today, which names the
 	 * source. Rides entitlement_user_ix.
 	 */
-	private static final String LIVE_PRO = """
+	static final String LIVE_PRO = """
 			left join lateral (
 			  select bool_or(e.starts_at <= now()) as active,
 			         case when bool_or(e.expires_at is null) then null else max(e.expires_at) end as expires_at,
@@ -39,6 +39,15 @@ public class PeopleRepository {
 			  from entitlement e
 			  where e.user_id = u.id and e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
 			) p on true
+			""";
+
+	/** Where the Pro running today came from; needs {@code ce} = the current entitlement (p.current_id). */
+	static final String PRO_SOURCE = """
+			case when ce.source = 'MANUAL' and exists (
+			       select 1 from pro_request pr
+			       where pr.user_id = u.id and pr.status = 'APPROVED'
+			         and pr.decided_at between ce.created_at - interval '1 minute' and ce.created_at + interval '1 minute')
+			     then 'REQUEST' else ce.source end as pro_source
 			""";
 
 	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n" + LIVE_PRO;
@@ -66,12 +75,7 @@ public class PeopleRepository {
 				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
 				       ss.source as signup_source, ps.last_active_day,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
-				       case when ce.source = 'MANUAL' and exists (
-				              select 1 from pro_request pr
-				              where pr.user_id = u.id and pr.status = 'APPROVED'
-				                and pr.decided_at between ce.created_at - interval '1 minute' and ce.created_at + interval '1 minute')
-				            then 'REQUEST' else ce.source end as pro_source
-				""" + FROM + """
+				       """ + PRO_SOURCE + FROM + """
 				left join entitlement ce on ce.id = p.current_id
 				left join signup_source ss on ss.user_id = u.id
 				left join profile_stats ps on ps.user_id = u.id

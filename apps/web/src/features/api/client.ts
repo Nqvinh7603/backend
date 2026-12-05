@@ -9,6 +9,23 @@ export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" |
 export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; signupSource?: string | null; pro?: PersonPro | null };
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
+// GET /api/admin/people/{id}/detail (chỉ OWNER, mỗi lần xem ghi audit): tóm tắt hoạt động, chỉ đọc. Bảng cá nhân chỉ có số đếm.
+export type PersonDetail = {
+  account: { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleName?: string | null; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastSeenAt?: string | null; newsletter: boolean; auth: { google: boolean; password: boolean; passwordVerified: boolean }; pro?: PersonPro | null; signup?: { source: string; recordedAt?: string | null } | null };
+  onboarding?: { answerAt?: string | null; codeAt?: string | null; simulationAt?: string | null; completedAt?: string | null; dismissedAt?: string | null } | null;
+  interview: { learnedCards: number; dueCards: number; recentViews: { question: string; title?: string | null; day: string; hits: number }[] };
+  code: { exercises: number; solved: number; recent: { exercise: string; runs: number; submits: number; solvedAt?: string | null; lastAt: string }[] };
+  trial: { kind: string; today: number; week: number }[];
+  saved: { count: number; recent: { type: string; slug: string; title?: string | null; savedAt?: string | null }[] };
+  boards: { boards: number; cards: number };
+  funnel: { day: string; event: string; detail: string; at: string }[];
+  payments: {
+    orders: { code: string; plan: string; amountVnd: number; status: string; createdAt: string; confirmedAt?: string | null; cancelledAt?: string | null }[];
+    requests: { id: number; status: string; createdAt: string; decidedAt?: string | null }[];
+    referral: { invitedBy?: { id: number; name?: string | null; email: string } | null; referralStatus?: string | null; invites: number; rewarded: number };
+  };
+  activity: { day: string; count: number }[];
+};
 // GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
 export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
 // GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).

@@ -1,10 +1,6 @@
 == ApiApplication
 plantuml::components.puml[,,format=svg]
 
-== Admin
-plantuml::module-admin.puml[,,format=svg]
-include::module-admin.adoc[]
-
 == Audit
 plantuml::module-audit.puml[,,format=svg]
 include::module-audit.adoc[]
@@ -16,6 +12,10 @@ include::module-shared.adoc[]
 == Acquisition
 plantuml::module-acquisition.puml[,,format=svg]
 include::module-acquisition.adoc[]
+
+== Admin
+plantuml::module-admin.puml[,,format=svg]
+include::module-admin.adoc[]
 
 == Board
 plantuml::module-board.puml[,,format=svg]

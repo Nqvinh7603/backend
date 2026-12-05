@@ -114,6 +114,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 - Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm.
 - Nhật ký xem đáp án Pro: 90 ngày.
 - Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
+- Người vận hành site xem được bản tóm tắt hoạt động của một tài khoản (đăng nhập, tiến độ, thanh toán; với bảng cá nhân chỉ là số lượng, không xem nội dung) để hỗ trợ và chống lạm dụng; mỗi lần xem đều được ghi nhật ký.
 
 ## Quyền của bạn
 
@@ -228,6 +229,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 - Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years.
 - Pro answer view log: 90 days.
 - Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
+- The site operator can view a summary of an account's activity (sign-ins, progress, payments; for personal boards only the counts, never the content) for support and abuse prevention; every view is logged.
 
 ## Your rights
 

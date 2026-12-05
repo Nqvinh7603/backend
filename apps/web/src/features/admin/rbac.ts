@@ -88,6 +88,11 @@ export function canModerateAuthor(actor: Actor, author: { id: number; rank: numb
   return has(actor, "comments.moderate") && author.id !== actor.id && author.rank < rankOf(actor);
 }
 
+// Chi tiết người dùng (GET /api/admin/people/{id}/detail): chỉ OWNER (ROLE_OWNER, chỉ OWNER_EMAILS giữ được), admin cũng không.
+export function canViewPersonDetail(actor: Actor | null | undefined) {
+  return actor?.role === "OWNER";
+}
+
 // Pro (ProPolicy ở API): cần members.approve, không phải chính mình, người kia xếp hạng dưới mình.
 export function canManagePro(actor: Actor, user: { id: number; rank: number }) {
   return has(actor, "members.approve") && user.id !== actor.id && user.rank < rankOf(actor);
