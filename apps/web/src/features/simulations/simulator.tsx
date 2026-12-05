@@ -4,7 +4,6 @@ import { reportSimulationDone } from "@/features/activation/use-onboarding";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ArchFlow } from "@shared/data/architecture";
 import { Button } from "@/components/ui/button";
@@ -34,16 +33,6 @@ export function Simulator({ locale, flowId, postTitle }: { locale: Locale; flowI
   const isReduced = useSyncExternalStore(subscribeMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches, () => false);
   const flow = orderedFlows.find((item) => item.id === flowId) ?? orderedFlows[0];
   return <Stage key={flow.id} flow={flow} locale={locale} text={text} isReduced={isReduced} postTitle={postTitle} />;
-}
-
-// Trang cũ dùng #id của luồng (/architecture/#cache-aside): chuyển sang URL riêng của luồng.
-export function LegacyHashRedirect({ locale }: { locale: Locale }) {
-  const router = useRouter();
-  useEffect(() => {
-    const id = location.hash.slice(1);
-    if (orderedFlows.some((flow) => flow.id === id)) router.replace(localePath(locale, `/architecture/${id}/`));
-  }, [locale, router]);
-  return null;
 }
 
 function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; locale: Locale; text: SimulationStrings; isReduced: boolean; postTitle?: string }) {

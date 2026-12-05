@@ -22,3 +22,25 @@ describe("community pages and search engines", () => {
     expect(disallow).not.toContain("/u/");
   });
 });
+
+// Bản xem trước của Mô phỏng / Bài tập và Lộ trình mở cho máy tìm kiếm; phần riêng tư vẫn bị chặn.
+describe("robots.txt and guest previews", () => {
+  const disallow = () => {
+    const rules = robots().rules;
+    return ((Array.isArray(rules) ? rules[0] : rules)?.disallow ?? []) as string[];
+  };
+
+  it("Given robots.txt, Then previews of simulations, exercises and the roadmap are not disallowed", () => {
+    for (const prefix of ["/architecture/", "/project/", "/practice/", "/practice/sql/", "/roadmap/", "/interview/"]) {
+      expect(disallow()).not.toContain(prefix);
+      expect(disallow()).not.toContain(`/en${prefix}`);
+    }
+  });
+
+  it("Given robots.txt, Then private, auth, grading data and internal preview routes stay disallowed in both languages", () => {
+    for (const prefix of ["/me/", "/admin/", "/book/", "/review/", "/login/", "/signup/", "/interview/mock/", "/interview/review/", "/interview/answers/", "/practice/sql/data/", "/practice/sql/solution/", "/preview/"]) {
+      expect(disallow()).toContain(prefix);
+      expect(disallow()).toContain(`/en${prefix}`);
+    }
+  });
+});

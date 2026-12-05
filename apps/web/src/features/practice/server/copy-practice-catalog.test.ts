@@ -23,7 +23,7 @@ afterEach(() => {
 
 // Bản chép cho image chạy (Dockerfile, Dockerfile.ci qua platform.yml): chỉ metadata + đề, không lời giải hay test ẩn.
 describe("copy-practice-catalog", () => {
-  it("Given một bài có Main.java, solution/, examples/, hidden/, When chép, Then chỉ còn exercise.properties và statement.*.md", () => {
+  it("Given một bài có Main.java, solution/, examples/, hidden/, When chép, Then chỉ còn exercise.properties, statement.*.md và code mẫu Main.java (không solution/)", () => {
     const source = temp();
     const bai = path.join(source, "bai-mau");
     for (const dir of ["solution", "examples", "hidden"]) fs.mkdirSync(path.join(bai, dir), { recursive: true });
@@ -34,7 +34,7 @@ describe("copy-practice-catalog", () => {
 
     const target = path.join(temp(), "exercises");
     expect(copyPracticeCatalog(source, target)).toEqual(["bai-mau"]);
-    expect(listFiles(target)).toEqual(["bai-mau/exercise.properties", "bai-mau/statement.en.md", "bai-mau/statement.vi.md"]);
+    expect(listFiles(target)).toEqual(["bai-mau/Main.java", "bai-mau/exercise.properties", "bai-mau/statement.en.md", "bai-mau/statement.vi.md"]);
   });
 
   it("Given thư mục nguồn không có hoặc rỗng, When chép, Then ném lỗi (build image hỏng thay vì image không có bài)", () => {
@@ -45,7 +45,7 @@ describe("copy-practice-catalog", () => {
   it("Given bộ bài thật của API, When chép rồi đọc danh mục từ bản chép (như image chạy), Then đủ bài, không file lời giải nào", async () => {
     const target = path.join(temp(), "exercises");
     copyPracticeCatalog(SOURCE, target);
-    expect(listFiles(target).every((file) => /^[a-z0-9-]+\/(exercise\.properties|statement\.[a-z]{2}\.md)$/.test(file))).toBe(true);
+    expect(listFiles(target).every((file) => /^[a-z0-9-]+\/(exercise\.properties|statement\.[a-z]{2}\.md|Main\.java)$/.test(file))).toBe(true);
 
     process.env.EXERCISES_DIR = target;
     const { loadPracticeExercisesForTest: load } = await import("./catalog");

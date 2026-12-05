@@ -122,6 +122,39 @@ export function definedTermSetJsonLd(locale: Locale, set: { name: string; descri
   };
 }
 
+// Bản xem trước của một mô phỏng / bài tập: LearningResource (schema.org), gọn. path không có /en.
+export type LearningResourceInput = {
+  locale: Locale;
+  path: string;
+  name: string;
+  description: string;
+  resourceType: string;
+  level?: string;
+  keywords?: string[];
+  minutes?: number;
+  siteName: string;
+};
+
+export function learningResourceJsonLd(input: LearningResourceInput): Thing {
+  const url = absoluteUrl(localePath(input.locale, input.path));
+  return {
+    "@context": CONTEXT,
+    "@type": "LearningResource",
+    "@id": `${url}#resource`,
+    url,
+    name: input.name,
+    description: clampDescription(input.description),
+    inLanguage: LANGUAGE_TAGS[input.locale],
+    learningResourceType: input.resourceType,
+    ...(input.level && { educationalLevel: input.level }),
+    ...(input.keywords?.length && { keywords: input.keywords.join(", ") }),
+    ...(input.minutes && { timeRequired: `PT${input.minutes}M` }),
+    isAccessibleForFree: true,
+    publisher: organization(input.siteName),
+    isPartOf: { "@type": "WebSite", "@id": ids.website(input.locale), name: input.siteName, url: absoluteUrl(localePath(input.locale, "/")) },
+  };
+}
+
 // Chuỗi an toàn để nhúng vào <script type="application/ld+json">: không để "</script>" hay "<!--" đóng thẻ sớm.
 export function serializeJsonLd(data: Thing | Thing[]) {
   return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");

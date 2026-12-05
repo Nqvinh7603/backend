@@ -1,6 +1,7 @@
 // Chép phần công khai của bộ bài Luyện code (apps/api/src/main/resources/exercises) cho image chạy của web:
-// mỗi bài chỉ exercise.properties và statement.<lang>.md. Main.java, solution/, examples/, hidden/ và mọi file khác
-// không bao giờ được chép (lời giải và test ẩn chỉ nằm ở API). Trang /project/, /practice/<slug>/ và editor trong
+// mỗi bài chỉ exercise.properties, statement.<lang>.md và Main.java (code mẫu ở gốc bài: thành viên nào cũng đọc được,
+// bản xem trước cho khách hiện code mẫu của bài free). solution/, examples/, hidden/ và mọi file khác không bao giờ được
+// chép (lời giải và test ẩn chỉ nằm ở API). Trang /project/, /practice/<slug>/ và editor trong
 // /project/<lab>/ đọc thư mục này lúc chạy qua EXERCISES_DIR (features/practice/server/catalog.ts).
 //   node scripts/copy-practice-catalog.mjs <thư mục bài của API> <thư mục đích>
 // Dùng ở apps/web/Dockerfile (bước build) và .github/workflows/platform.yml (ghép image CI). Test: copy-practice-catalog.test.ts.
@@ -9,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SLUG = /^[a-z0-9-]{1,120}$/;
-const PUBLIC_FILE = /^(exercise\.properties|statement\.[a-z]{2}\.md)$/;
+const PUBLIC_FILE = /^(exercise\.properties|statement\.[a-z]{2}\.md|Main\.java)$/;
 
 export function copyPracticeCatalog(source, target) {
   if (!fs.existsSync(source)) throw new Error(`copy-practice-catalog: ${source} không tồn tại`);

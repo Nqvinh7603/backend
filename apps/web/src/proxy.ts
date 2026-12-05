@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_PREFIXES, hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext, SESSION_COOKIE } from "@/features/access/gate";
+import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, safeNext, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
@@ -40,8 +40,8 @@ const contentWatcher = createContentWatcher({
 
 // Trang cần đăng nhập: không cho máy tìm kiếm lập chỉ mục, không cho CDN hay trình duyệt dùng chung bản lưu.
 const MEMBER_HEADERS = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store" };
-// Trang câu hỏi phỏng vấn: cùng URL trả bản đầy đủ (thành viên) hoặc bản xem trước (khách), nên không cache dùng chung bao giờ.
-// Bản xem trước câu free thì cho lập chỉ mục.
+// Trang câu hỏi phỏng vấn, luồng mô phỏng, bài tập: cùng URL trả bản đầy đủ (thành viên) hoặc bản xem trước (khách), nên
+// không cache dùng chung bao giờ. Bản xem trước (câu free, mô phỏng, bài tập) thì cho lập chỉ mục.
 const GUEST_PREVIEW_HEADERS = { "Cache-Control": "private, no-store" };
 
 // URL giữ như site cũ: tiếng Việt ở gốc (/posts/x), tiếng Anh dưới /en (/en/posts/x).
@@ -133,6 +133,17 @@ async function route(request: NextRequest): Promise<Response> {
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.
   if (isGated && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+  // Bản xem trước của Mô phỏng / Bài tập (features/access/gate.ts): route nội bộ /preview/… gõ thẳng thì về URL chuẩn
+  // (proxy tự chọn bản theo phiên). Trang một mục với đuôi file (.rsc, .html…) bị chặn như trang cần đăng nhập, để
+  // không ai lấy được bản đầy đủ mà bỏ qua phần chọn bản ở dưới.
+  if (isPreviewRoute(normalized)) {
+    const previewTarget = previewRouteTarget(normalized);
+    if (!previewTarget || hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    return NextResponse.redirect(new URL(`${isEnglish ? "/en" : ""}${guestPreviewPath(previewTarget)}${request.nextUrl.search}`, request.url), 308);
+  }
+  const guestPreview = isGated ? null : classifyGuestPreview(normalized);
+  const previewItem = guestPreview && guestPreview.kind !== "list" ? guestPreview : null;
+  if (previewItem && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
   if (pathname.startsWith("/_next/") || hasFileSuffix(pathname)) return NextResponse.next();
 
   // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
@@ -171,7 +182,7 @@ async function route(request: NextRequest): Promise<Response> {
   }
   // Trang một câu hỏi mở cho khách: có cookie phiên thì vẫn hỏi API, để thành viên nhận bản đầy đủ (cookie hỏng: bản khách).
   const isQuestionPage = !isGated && proRoute?.kind === "question";
-  if (isQuestionPage && sessionId) {
+  if ((isQuestionPage || previewItem) && sessionId) {
     session = applyViewAs(await checkSession.info(sessionId), viewAsCookie);
     if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
   }
@@ -210,6 +221,15 @@ async function route(request: NextRequest): Promise<Response> {
       if (access === "free" && !isPreview) headers = GUEST_PREVIEW_HEADERS;
       // Khách gặp câu pro: trang khoá là bảng mời đăng ký dùng thử, một bước của phễu (đếm theo mã băm IP + trình duyệt).
       if (access !== "free" && isHumanNavigation(request.headers) && !isPrefetch(request.headers)) void countGuestUpsell(request);
+    }
+  }
+  // Một luồng mô phỏng / một bài tập: thành viên nhận trang đầy đủ (không lập chỉ mục), khách (và máy tìm kiếm, cùng một bản)
+  // nhận bản xem trước ở cùng URL. Cùng URL hai bản nên không bao giờ cache dùng chung.
+  if (previewItem) {
+    if (session?.state === "valid") headers = MEMBER_HEADERS;
+    else {
+      rewriteTo = `/${locale}${PREVIEW_ROUTE_PREFIX}/${previewItem.kind}/${previewItem.slug}/`;
+      headers = GUEST_PREVIEW_HEADERS;
     }
   }
   if (pro && session) {
