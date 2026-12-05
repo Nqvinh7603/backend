@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code";
 
 	private final JdbcClient jdbc;
 
@@ -93,10 +93,11 @@ public class PaymentRepository {
 
 	/** @return false when the code is taken (caller retries with another code) */
 	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
-			int months, boolean promo, Instant expiresAt) {
+			int months, boolean promo, Instant expiresAt, String voucherCode) {
 		return jdbc.sql("""
-				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, promo, expires_at)
-				values (:code, :userId, :plan, :amount, :regular, :months, :promo, :expiresAt)
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, promo, expires_at,
+				                           voucher_code)
+				values (:code, :userId, :plan, :amount, :regular, :months, :promo, :expiresAt, :voucher)
 				on conflict (code) do nothing returning id
 				""")
 			.param("code", code)
@@ -107,6 +108,7 @@ public class PaymentRepository {
 			.param("months", months)
 			.param("promo", promo)
 			.param("expiresAt", Rows.ts(expiresAt))
+			.param("voucher", voucherCode)
 			.query(Long.class)
 			.optional();
 	}
@@ -224,7 +226,7 @@ public class PaymentRepository {
 				OrderStatus.valueOf(rs.getString("status")), Rows.instant(rs, "created_at"),
 				Rows.instant(rs, "expires_at"), Rows.instant(rs, "claimed_at"), Rows.instant(rs, "confirmed_at"),
 				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
-				rs.getString("provider_ref"));
+				rs.getString("provider_ref"), rs.getString("voucher_code"));
 	}
 
 }

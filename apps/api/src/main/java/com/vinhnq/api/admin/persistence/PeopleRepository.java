@@ -60,7 +60,7 @@ public class PeopleRepository {
 		where.append(switch (query.filter()) {
 			case ALL -> "";
 			case PRO -> " and p.active";
-			case NEWSLETTER -> " and u.notify_new_posts";
+			case CONSENTED -> " and u.marketing_consent_at is not null";
 			case ADMINS -> " and r.key <> 'MEMBER'";
 		});
 		if (query.afterId() != null) {
@@ -72,6 +72,7 @@ public class PeopleRepository {
 		// A Pro period granted while approving a request is MANUAL with the request decided in the same transaction.
 		String sql = """
 				select u.id, u.email, u.name, u.avatar_url, u.status, u.created_at, u.last_login_at, u.notify_new_posts,
+				       u.marketing_consent_at, u.marketing_consent_source, u.marketing_opt_out_at,
 				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
 				       ss.source as signup_source, ps.last_active_day,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
@@ -92,13 +93,13 @@ public class PeopleRepository {
 		String sql = """
 				select count(*) as all_count,
 				       count(*) filter (where p.active) as pro_count,
-				       count(*) filter (where u.notify_new_posts) as newsletter_count,
+				       count(*) filter (where u.marketing_consent_at is not null) as consented_count,
 				       count(*) filter (where r.key <> 'MEMBER') as admins_count
 				""" + FROM + "where true" + search(search, params);
 		return jdbc.sql(sql)
 			.params(params)
 			.query((rs, n) -> new PeopleCounts(rs.getLong("all_count"), rs.getLong("pro_count"),
-					rs.getLong("newsletter_count"), rs.getLong("admins_count")))
+					rs.getLong("consented_count"), rs.getLong("admins_count")))
 			.single();
 	}
 
@@ -134,7 +135,9 @@ public class PeopleRepository {
 				rs.getString("role_key"), rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("role_rank"),
 				rs.getString("status"), instant(rs.getTimestamp("created_at")),
 				instant(rs.getTimestamp("last_login_at")), lastActive == null ? null : lastActive.toLocalDate(),
-				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro);
+				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro,
+				instant(rs.getTimestamp("marketing_consent_at")), rs.getString("marketing_consent_source"),
+				instant(rs.getTimestamp("marketing_opt_out_at")));
 	}
 
 	private static Instant instant(Timestamp value) {

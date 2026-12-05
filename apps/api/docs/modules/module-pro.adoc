@@ -12,6 +12,7 @@
 * `c.v.a.p.application.ProRequestService`
 * `c.v.a.p.application.TrialService`
 * `c.v.a.p.application.ViewService`
+* `c.v.a.p.application.VoucherService`
 
 _Configuration properties_
 
@@ -28,7 +29,7 @@ _Others_
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.u.application.CurrentUser` (in User)
 |Events listened to
-|* `c.v.a.p.domain.ProOrderClaimed` (async) 
+|* `c.v.a.p.domain.ProOrderPaid` (async) 
 * `c.v.a.i.domain.InviteAccepted` 
-* `c.v.a.p.domain.ProOrderPaid` (async) 
+* `c.v.a.p.domain.ProOrderClaimed` (async) 
 |===

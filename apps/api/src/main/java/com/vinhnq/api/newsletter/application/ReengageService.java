@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * One email, ever, to a verified member without Pro who signed up and then went quiet for
+ * One email, ever, to a verified member without Pro who consented to marketing mail, signed up and then went quiet for
  * {@link ReengageProperties#inactiveDays()} days: one interview question as the hook (linked with
  * {@code ?ref=email-reengage}, so visits show up in the acquisition sources), the first onboarding step not done yet,
  * and the daily Pro trial. Queued only inside the Vietnam send window, at most {@code hourlyCap} in any rolling hour
@@ -34,6 +34,9 @@ public class ReengageService {
 	public static final String QUESTION = "transactions/transactional-self-invocation-rollback-rules";
 
 	public static final String REF = "email-reengage";
+
+	/** marketing_send kind; counts toward the monthly marketing cap. */
+	static final String KIND = "reengage";
 
 	private final ReengageRepository repository;
 
@@ -89,9 +92,12 @@ public class ReengageService {
 				continue;
 			}
 			MailLocale locale = MailLocale.ofTag(c.locale());
-			mail.enqueue(composer.reengage(locale, c.email(),
+			if (!mail.enqueueMarketing(c.userId(), KIND, null, composer.reengage(locale, c.email(),
 					new ReengageMail(questionUrl(locale), c.pendingStep(), trial.answersPerDay()),
-					newsletter.unsubscribePageUrl(c.userId(), locale), newsletter.oneClickUrl(c.userId())));
+					newsletter.unsubscribePageUrl(c.userId(), locale), newsletter.oneClickUrl(c.userId())))) {
+				repository.unclaim(c.userId());
+				continue;
+			}
 			events.publishEvent(new ReengageSent(c.userId(), c.pendingStep() == null ? "" : c.pendingStep()));
 			sent++;
 		}

@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.ConsentSource;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +43,8 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		AppUser expired = tagged("expired");
 		setRole(editor.id(), SystemRole.EDITOR);
 		pro(paid.id(), "PAYMENT", "now() - interval '1 day'", "now() + interval '20 days'", false);
-		jdbc.update("update app_user set notify_new_posts = true where id = ?", paid.id());
+		users.setMarketingConsent(paid, true, ConsentSource.SIGNUP);
+		users.setMarketingConsent(revoked, false, null);
 		jdbc.update("insert into signup_source (user_id, source) values (?, 'threads')", paid.id());
 		pro(editor.id(), "MANUAL", "now()", null, false);
 		jdbc.update("insert into pro_request (user_id, status, decided_at) values (?, 'APPROVED', now())", editor.id());
@@ -54,9 +56,15 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		assertThat(ids(body)).containsExactly(expired.id(), revoked.id(), editor.id(), plain.id(), paid.id());
 		assertThat((Integer) JsonPath.read(body, "$.total")).isEqualTo(5);
 		assertThat((Map<String, Integer>) JsonPath.read(body, "$.counts"))
-			.containsExactlyInAnyOrderEntriesOf(Map.of("all", 5, "pro", 2, "newsletter", 1, "admins", 1));
+			.containsExactlyInAnyOrderEntriesOf(
+					Map.of("all", 5, "pro", 2, "consented", 1, "newsletter", 1, "admins", 1));
 		Map<String, Object> paidRow = row(body, paid.id());
 		assertThat(paidRow).containsEntry("newsletter", true).containsEntry("signupSource", "threads").containsEntry("role", "MEMBER");
+		assertThat(paidRow).containsEntry("marketingConsentSource", "signup").containsEntry("marketingOptOutAt", null);
+		assertThat(paidRow.get("marketingConsentAt")).isNotNull();
+		assertThat(row(body, plain.id())).containsEntry("marketingConsentAt", null).containsEntry("marketingOptOutAt", null);
+		assertThat(row(body, revoked.id())).containsEntry("marketingConsentAt", null);
+		assertThat(row(body, revoked.id()).get("marketingOptOutAt")).isNotNull();
 		assertThat((Map<String, Object>) paidRow.get("pro")).containsEntry("source", "PAYMENT").containsKey("expiresAt");
 		assertThat(((Map<String, Object>) paidRow.get("pro")).get("expiresAt")).isNotNull();
 		Map<String, Object> editorRow = row(body, editor.id());
@@ -90,11 +98,13 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		AppUser reader = tagged("reader");
 		AppUser admin = tagged("admin");
 		pro(pro.id(), "MANUAL", "now()", null, false);
-		jdbc.update("update app_user set notify_new_posts = true where id = ?", reader.id());
+		users.setMarketingConsent(reader, true, ConsentSource.PROMPT);
 		setRole(admin.id(), SystemRole.ADMIN);
 
 		assertThat(ids(list("query=" + tag + "&filter=pro"))).containsExactly(pro.id());
-		assertThat(ids(list("query=" + tag + "&filter=NEWSLETTER"))).containsExactly(reader.id());
+		assertThat(ids(list("query=" + tag + "&filter=consented"))).containsExactly(reader.id());
+		assertThat(ids(list("query=" + tag + "&filter=NEWSLETTER"))).containsExactly(reader.id()); // old links
+		assertThat((Integer) JsonPath.read(list("query=" + tag + "&filter=newsletter"), "$.total")).isEqualTo(1);
 		assertThat(ids(list("query=" + tag + "&filter=admins"))).containsExactly(admin.id());
 		assertThat(ids(list("query=" + tag + "&filter=nope"))).containsExactly(admin.id(), reader.id(), pro.id());
 		assertThat((Integer) JsonPath.read(list("query=" + tag + "&filter=admins"), "$.total")).isEqualTo(1);
@@ -102,7 +112,7 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		String disabled = list("query=" + tag + "&status=DISABLED");
 		assertThat(ids(disabled)).containsExactly(reader.id());
 		assertThat((Map<String, Integer>) JsonPath.read(disabled, "$.counts"))
-			.containsExactlyInAnyOrderEntriesOf(Map.of("all", 1, "pro", 0, "newsletter", 1, "admins", 0));
+			.containsExactlyInAnyOrderEntriesOf(Map.of("all", 1, "pro", 0, "consented", 1, "newsletter", 1, "admins", 0));
 		assertThat(ids(list("query=" + tag + "&role=admin"))).containsExactly(admin.id());
 	}
 

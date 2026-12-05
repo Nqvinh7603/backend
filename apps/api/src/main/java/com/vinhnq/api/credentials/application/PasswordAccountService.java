@@ -25,11 +25,14 @@ public class PasswordAccountService {
 
 	private final PasswordHasher hasher;
 
-	/** @param notifyNewPosts the "email me about new posts" box on the sign-up form (unchecked by default) */
-	public void register(String rawEmail, String password, String name, MailLocale locale, boolean notifyNewPosts) {
+	/**
+	 * @param marketingConsent the "vouchers, Pro offers and new posts by email" box on the sign-up form (unticked
+	 * by default; the older "new posts" box counts the same)
+	 */
+	public void register(String rawEmail, String password, String name, MailLocale locale, boolean marketingConsent) {
 		String email = normalize(rawEmail);
 		PasswordPolicy.check(password, email);
-		credentials.register(email, name.strip(), hasher.hash(password), locale, notifyNewPosts);
+		credentials.register(email, name.strip(), hasher.hash(password), locale, marketingConsent);
 	}
 
 	/**

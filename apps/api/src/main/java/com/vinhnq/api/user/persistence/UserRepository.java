@@ -52,8 +52,8 @@ public class UserRepository {
 	}
 
 	/** Email must already be lower-case; locale is {@code vi|en}. */
-	public AppUser insertPasswordUser(String email, String name, String locale, boolean notifyNewPosts) {
-		jpa.insertPasswordUser(email, name, locale, notifyNewPosts);
+	public AppUser insertPasswordUser(String email, String name, String locale, boolean marketingConsent) {
+		jpa.insertPasswordUser(email, name, locale, marketingConsent);
 		return findByEmail(email).orElseThrow();
 	}
 
@@ -62,9 +62,13 @@ public class UserRepository {
 		return jpa.updatePreferences(id, notifyNewPosts, locale) == 1;
 	}
 
-	/** Unsubscribe link: off = newsletter off and opted out of marketing mail; on = both back on. */
-	public boolean setMarketingMail(long id, boolean subscribed) {
-		return jpa.setMarketingMail(id, subscribed) == 1;
+	/** @param source consent source key; ignored when withdrawing */
+	public boolean setMarketingConsent(long id, boolean consent, String source, boolean notify) {
+		return jpa.setMarketingConsent(id, consent, consent ? source : null, notify) == 1;
+	}
+
+	public boolean dismissMarketingPrompt(long id) {
+		return jpa.dismissMarketingPrompt(id) == 1;
 	}
 
 	public List<Subscriber> findSubscribers() {

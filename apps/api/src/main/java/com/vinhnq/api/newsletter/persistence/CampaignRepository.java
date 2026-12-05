@@ -24,6 +24,11 @@ public class CampaignRepository {
 		return jpa.findByPostSlug(slug).map(c -> c.id);
 	}
 
+	/** Recipients actually queued (subscribers over the monthly marketing cap are skipped). */
+	public void setRecipients(long id, int recipients) {
+		jpa.setRecipients(id, recipients);
+	}
+
 	public List<Long> unfinishedIds() {
 		return jpa.findUnfinished().stream().map(c -> c.id).toList();
 	}

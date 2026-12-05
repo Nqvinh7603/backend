@@ -76,7 +76,7 @@ class PasswordAuthController {
 			HttpServletRequest request) {
 		turnstile.require(body.turnstileToken(), TurnstileAction.SIGNUP, ClientIp.of(request));
 		accounts.register(body.email(), body.password(), body.name(), MailLocale.resolve(body.locale(), acceptLanguage),
-				Boolean.TRUE.equals(body.notifyNewPosts()));
+				Boolean.TRUE.equals(body.marketingConsent()) || Boolean.TRUE.equals(body.notifyNewPosts()));
 	}
 
 	/** Target of the email link: verifies, signs in, and sends the browser to the site. */
@@ -152,7 +152,7 @@ class PasswordAuthController {
 
 	record RegisterRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull @Size(max = 200) String password,
 			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale, Boolean notifyNewPosts,
-			@Size(max = 4096) String turnstileToken) {
+			@Size(max = 4096) String turnstileToken, Boolean marketingConsent) {
 	}
 
 	record EmailRequest(@NotBlank @Email @Size(max = 320) String email, @Pattern(regexp = "vi|en") String locale,

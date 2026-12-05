@@ -5,6 +5,7 @@
 |Spring components
 |_Services_
 
+* `c.v.a.s.application.BannerService`
 * `c.v.a.s.application.SettingsService`
 |Bean references
 |* `c.v.a.a.application.AuditService` (in Audit)

@@ -30,6 +30,7 @@ class ProHousekeeping {
 	public void purgeViews() {
 		views.purgeOld();
 		trials.purgeOld();
+		payments.purgeVoucherChecks();
 	}
 
 	@Scheduled(cron = "${app.pro.expiring-cron:0 0 9 * * *}", zone = "Asia/Ho_Chi_Minh")

@@ -37,7 +37,7 @@ class AdminPeopleController {
 
 	/**
 	 * Newest account first. Follow {@code next} (keyset) for the following page, or pass {@code offset} to jump to a
-	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, newsletter, admins.
+	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, consented (alias newsletter), admins.
 	 * {@code role} (role key) and {@code status} narrow every tab. {@code total} is the row count of the current
 	 * filter; {@code counts} has every tab for the same search.
 	 */

@@ -24,7 +24,7 @@ spring:
     password: ${DB_PASSWORD}
   cache:
     type: caffeine
-    cache-names: pro-plans
+    cache-names: pro-plans,site-banner
     # Small and short: only public, read-mostly data is cached (never sessions, roles or entitlements). Every write
     # that changes the cached data evicts it; the TTL only bounds staleness from writes made outside the app.
     caffeine:
@@ -178,7 +178,7 @@ app:
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET
   reengage: # one email, ever, to a verified member without Pro who went quiet after signing up
-    enabled: ${REENGAGE_ENABLED:false} # off until consent-based marketing ships
+    enabled: ${REENGAGE_ENABLED:true} # only members who consented to marketing mail (V22)
     inactive-days: ${REENGAGE_INACTIVE_DAYS:3} # since sign-up and since the last activity
     hourly-cap: ${REENGAGE_HOURLY_CAP:50} # rolling hour; also never past what is left of mail.bulk-daily-cap
     window-start: "08:00" # Vietnam time

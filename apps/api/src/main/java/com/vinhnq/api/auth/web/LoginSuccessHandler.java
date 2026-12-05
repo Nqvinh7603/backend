@@ -6,7 +6,9 @@ import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.application.UserService;
+import com.vinhnq.api.user.domain.ConsentSource;
 import com.vinhnq.api.user.domain.GoogleProfile;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -27,6 +29,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class LoginSuccessHandler implements AuthenticationSuccessHandler {
 
+	/** Marketing consent ticked on the sign-up page before going to Google. */
+	static final String CONSENT_COOKIE = "sr_mc";
+
 	private final SignInService signIn;
 
 	private final SessionSignIn sessions;
@@ -41,10 +46,16 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 		SignInResult result = signIn.signIn(profileOf((OAuth2User) authentication.getPrincipal()),
 				takeInviteToken(request));
 		String newsletterLocale = takeNewsletterOptIn(request);
+		boolean consentCookie = takeConsentCookie(request, response);
 		switch (result) {
 			case SignInResult.SignedIn signedIn -> {
-				if (newsletterLocale != null) {
-					users.updatePreferences(signedIn.user(), true, newsletterLocale);
+				// The sign-up box is consent from sign-up, and only for the account this sign-in created: ticking it
+				// and then signing in to an existing account changes nothing.
+				if (signedIn.created() && (consentCookie || newsletterLocale != null)) {
+					users.setMarketingConsent(signedIn.user(), true, ConsentSource.SIGNUP);
+					if (newsletterLocale != null) {
+						users.updatePreferences(signedIn.user(), true, newsletterLocale);
+					}
 				}
 				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
 				response.sendRedirect(app.baseUrl() + "/");
@@ -69,6 +80,27 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 		Object token = session.getAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE);
 		session.removeAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE);
 		return token instanceof String value ? value : null;
+	}
+
+	/**
+	 * The web sets {@value #CONSENT_COOKIE}=1 (10 minutes) when the Google button is clicked with the marketing box
+	 * ticked. Always cleared here, whatever the outcome.
+	 */
+	private static boolean takeConsentCookie(HttpServletRequest request, HttpServletResponse response) {
+		Cookie[] cookies = request.getCookies();
+		if (cookies == null) {
+			return false;
+		}
+		for (Cookie cookie : cookies) {
+			if (CONSENT_COOKIE.equals(cookie.getName())) {
+				Cookie clear = new Cookie(CONSENT_COOKIE, "");
+				clear.setPath("/");
+				clear.setMaxAge(0);
+				response.addCookie(clear);
+				return "1".equals(cookie.getValue());
+			}
+		}
+		return false;
 	}
 
 	/** The locale of a pending newsletter opt-in, or null if the box was not ticked. */

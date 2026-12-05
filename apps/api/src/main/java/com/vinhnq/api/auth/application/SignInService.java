@@ -71,7 +71,7 @@ public class SignInService {
 		if (existing.isEmpty() && !owner && invite.isEmpty() && settings.signupMode() == SignupMode.INVITE_ONLY) {
 			return new Rejected(Reason.INVITE_REQUIRED, null);
 		}
-		return new SignedIn(complete(google, invite));
+		return new SignedIn(complete(google, invite), existing.isEmpty());
 	}
 
 	private static boolean canLink(GoogleProfile google, AppUser account) {
