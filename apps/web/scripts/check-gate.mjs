@@ -261,6 +261,9 @@ async function main() {
     expect(/<link rel="canonical" href="https:\/\/[^"]+\/posts\//.test(res.body), `post page should have a canonical URL`);
     publicBodies.push(res.body);
   }
+  // Chữ của bảng mời Pro (features/pro/upsell-strings.ts) là chữ bán hàng công khai: từ 05/12/2026 bảng mời nằm cả ở phần
+  // đầu bài Pro mà khách đọc, nên module chữ đó có trong chunk JS của trang công khai. Không phải nội dung cần khoá.
+  publicBodies.push(fs.readFileSync(path.join(webDir, "src/features/pro/upsell-strings.ts"), "utf8"));
   const publicText = publicBodies.join("\n");
 
   const markersByPage = new Map();
@@ -1036,7 +1039,10 @@ main().catch((error) => {
 // Bài dài, nhiều mục (để chỗ cắt rơi giữa bài), không ẩn / chỉ thành viên trong frontmatter.
 function longPosts() {
   const dir = path.join(webDir, "../../src/content/posts/vi");
+  // Bài công khai mẫu ở phần 1 (chữ của nó đã nằm trong publicText): bỏ ra.
+  const sample = fs.readdirSync(dir).find((file) => /^[^_].*\.mdx?$/.test(file));
   return postFiles()
+    .filter((file) => file !== sample)
     .map((file) => ({ slug: file.replace(/\.mdx?$/, ""), body: fs.readFileSync(path.join(dir, file), "utf8") }))
     .filter(({ body }) => !/^status:\s*(hidden|members)/m.test(body) && !/^draft:\s*true/m.test(body) && (body.match(/^## /gm) ?? []).length >= 4 && body.split(/\s+/).length > 1500)
     .map(({ slug }) => slug);
@@ -1103,7 +1109,8 @@ async function checkProPosts(publicText) {
       }
       for (const suffix of [".rsc", "/index.rsc", "/index.txt", ".txt", ".html"]) {
         const res = await request(`/posts/${slug}${suffix}`, { headers, follow: 0 });
-        expect(res.status === 404, `posts: ${who} /posts/${slug}${suffix} should be 404 for a Pro post, got ${res.status}`);
+        // Next đổi /x.rsc thành request RSC của /x trước proxy (rồi proxy thêm dấu /): 404 hoặc chuyển hướng, không bao giờ 200.
+        expect(res.status === 404 || (res.status >= 300 && res.status < 400), `posts: ${who} /posts/${slug}${suffix} should be 404 or a redirect for a Pro post, got ${res.status}`);
       }
     }
   }
@@ -1114,7 +1121,8 @@ async function checkProPosts(publicText) {
 
   // 13c. Thành viên còn lượt: RSC / prefetch không trừ lượt và chỉ nhận phần đầu bài; tự mở trang thì trừ 1 lượt và đọc đủ;
   // mở lại không trừ thêm; bài pro_only không bao giờ mở bằng lượt thử; hết 3 lượt thì về phần đầu bài.
-  for (const tricks of [{ RSC: "1" }, { "Sec-Purpose": "prefetch" }, { "Sec-Fetch-Dest": "empty" }]) {
+  // Trình duyệt gửi RSC / prefetch bằng fetch (Sec-Fetch-Dest: empty); header RSC và ?_rsc bị Next bỏ trước khi tới proxy.
+  for (const tricks of [{ RSC: "1", "Sec-Fetch-Dest": "empty" }, { "Sec-Purpose": "prefetch" }, { "Sec-Fetch-Dest": "empty" }, { "Sec-Fetch-Dest": "empty", "Next-Router-Prefetch": "1", RSC: "1" }]) {
     const res = await request(`/posts/${peekSlug}/${tricks.RSC ? "?_rsc=x" : ""}`, { headers: { ...trial, ...tricks }, follow: 0 });
     expect(!leaked(res.body, markersOf.get(peekSlug)), `posts LEAK: a prefetch / RSC request ${JSON.stringify(tricks)} must not open the post with a trial`);
   }
@@ -1124,7 +1132,7 @@ async function checkProPosts(publicText) {
   expect(opened.status === 200 && Boolean(leaked(opened.body, markersOf.get(proSlug))) && !/data-paywall=/.test(opened.body), `posts: a member with trial reads left should get the full post`);
   expect(/no-store/.test(String(opened.headers["cache-control"])) && /noindex/.test(String(opened.headers["x-robots-tag"])), `posts: the full post for a member must be private, no-store, noindex`);
   await request(`/posts/${proSlug}/`, { headers: trial, follow: 0 });
-  const rsc = await request(`/posts/${proSlug}/?_rsc=x`, { headers: { ...trial, RSC: "1" }, follow: 0 });
+  const rsc = await request(`/posts/${proSlug}/`, { headers: { ...trial, "Sec-Fetch-Dest": "empty" }, follow: 0 });
   expect(Boolean(leaked(rsc.body, markersOf.get(proSlug))), `posts: after opening, the RSC of the same post (peek) should be the full post`);
   expect((await spent()).length === 1, `posts: opening the same post again must not spend another trial read (spent ${(await spent()).length})`);
   const only = await request(`/posts/${onlySlug}/`, { headers: trial, follow: 0 });

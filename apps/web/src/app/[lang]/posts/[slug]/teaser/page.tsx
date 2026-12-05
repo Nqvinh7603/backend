@@ -7,7 +7,7 @@ import { PostView } from "../post-view";
 
 // Bản phần đầu bài của bài Pro (features/posts/paywall.ts). proxy.ts viết lại ngầm URL bài /posts/<slug>/ sang đây cho khách
 // và thành viên chưa được đọc đủ, nên thanh địa chỉ (và URL chuẩn cho máy tìm kiếm) vẫn là URL bài; gõ thẳng /teaser/ thì
-// proxy đưa về URL bài. Bài free không có bản này (404).
+// proxy đưa về URL bài.
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {

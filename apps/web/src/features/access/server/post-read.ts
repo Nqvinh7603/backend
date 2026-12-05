@@ -57,7 +57,9 @@ export function createPostReader({ origin, token, fetch: doFetch = fetch, now = 
 }
 
 // Người đọc tự mở trang (tải cả trang) chứ không phải chuyển trang phía client / prefetch của Next (RSC): chỉ lúc này mới
-// trừ lượt đọc thử. Request không có Sec-Fetch-Dest (curl, script kiểm) mà không mang dấu RSC cũng tính là mở trang.
+// trừ lượt đọc thử. Trình duyệt gửi RSC và prefetch bằng fetch (Sec-Fetch-Dest: empty), mở trang thì "document"; header RSC
+// và tham số _rsc thường đã bị Next bỏ trước khi tới proxy, kiểm thêm phòng khi Next đổi. Request không có Sec-Fetch-Dest
+// (curl, script kiểm) coi như mở trang: chỉ tốn lượt của chính phiên đó.
 export function isDocumentRequest(headers: Headers, search: URLSearchParams) {
   if (headers.get("rsc") === "1" || search.has("_rsc")) return false;
   const dest = headers.get("sec-fetch-dest");

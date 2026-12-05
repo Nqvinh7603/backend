@@ -40,8 +40,10 @@ import { JsonLd } from "@/components/json-ld";
 export async function PostView({ lang, slug, mode }: { lang: Locale; slug: string; mode: "full" | "teaser" }) {
   const post = await getPost(lang, slug);
   if (!post) notFound();
-  const access = await getPostAccess(lang, slug);
-  if (mode === "teaser" && access === "free") notFound();
+  // Bản teaser chỉ tới được qua proxy.ts (đã thấy bài cần Pro, /teaser/ gõ thẳng bị đưa về URL bài). Bản đồ trạng thái của
+  // trang dựng sẵn có thể chậm hơn proxy vài giây ngay sau khi quản trị đổi access: vẫn cắt như bài pro, không bao giờ trả cả bài.
+  const resolved = await getPostAccess(lang, slug);
+  const access = mode === "teaser" && resolved === "free" ? "pro" : resolved;
   const isPaywalled = access !== "free";
   const strings = getStrings(lang);
   // Dòng "> Cụm bài …" viết tay thành SeriesBar (đầu bài) + SeriesPager (cuối bài), không render lại trong thân bài.
