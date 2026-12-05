@@ -2,10 +2,10 @@
 title: "Viết SQL MyBatis bằng annotation hay XML? Dynamic SQL với <if>, <foreach>, <choose>, <sql> và #{} khác ${} thế nào?"
 level: junior
 access: free
-order: 610
+order: 620
 subtopic: mybatis
 tags: [mybatis, dynamic-sql, sql-injection]
-posts: [orm-va-jpa]
+posts: [mybatis-co-ban-spring-boot, mybatis-nang-cao-dynamic-sql-cache-batch]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
 quiz:
   question: "Mapper MyBatis có `ORDER BY ${sortColumn}`, với `sortColumn` lấy thẳng từ query string. Vấn đề là gì?"

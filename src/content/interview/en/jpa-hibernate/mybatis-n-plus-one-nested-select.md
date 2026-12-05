@@ -2,10 +2,10 @@
 title: "When does N+1 happen in MyBatis? How do you handle nested select, nested results and pagination?"
 level: mid
 access: pro
-order: 630
+order: 640
 subtopic: mybatis
 tags: [mybatis, n-plus-one, performance, pagination]
-posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
+posts: [mybatis-nang-cao-dynamic-sql-cache-batch, jpa-persistence-context-va-n-plus-1]
 related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
 quiz:
   question: "A paginated user list shows each user's roles. What is the best way to load this in MyBatis?"

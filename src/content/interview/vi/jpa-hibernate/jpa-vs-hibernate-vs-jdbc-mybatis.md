@@ -5,7 +5,7 @@ access: free
 order: 110
 subtopic: setup-mapping
 tags: [orm, jdbc, hibernate]
-posts: [orm-va-jpa]
+posts: [mybatis-co-ban-spring-boot, orm-va-jpa]
 related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-query-jpql-modifying]
 quiz:
   question: "Câu nào mô tả đúng quan hệ giữa JPA, Hibernate và Spring Data JPA?"
