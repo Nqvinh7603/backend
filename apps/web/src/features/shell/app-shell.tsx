@@ -232,24 +232,18 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
   );
 }
 
-// Nhóm Quản trị: Tổng quan rồi từng cụm mục dưới một nhãn nhỏ (Người dùng, Pro & thanh toán, Nội dung, Hệ thống; Bản tin
-// đứng riêng), mỗi mục kèm ô số việc đang chờ. Sidebar thu gọn chỉ còn một icon Quản trị dẫn về Tổng quan (chấm nhấn khi
-// có việc chờ), để dải icon không dài thêm mười lăm ô. Menu trượt trên điện thoại hiện đủ các mục như sidebar mở.
+// Nhóm Quản trị: năm trang (Tổng quan, Người dùng, Thanh toán, Nội dung, Hệ thống), mỗi mục kèm ô số việc đang chờ của
+// cả trang (tổng các tab). Các tab nằm trong đầu trang, không thành menu thứ hai. Sidebar thu gọn chỉ còn một icon Quản trị
+// dẫn về Tổng quan (chấm nhấn khi có việc chờ). Menu trượt trên điện thoại hiện đủ năm mục như sidebar mở.
 function AdminGroup({ locale, group, items, current, label }: { locale: Locale; group: NavGroup; items: NavItem[]; current?: string; label: string }) {
   const { summary, reload } = useAdminSummary();
   const text = areaStrings(locale);
-  const countOf = (item: NavItem) => (item.badge ? (summary?.[item.badge] ?? 0) : 0);
+  const countOf = (item: NavItem) => (item.badges ?? []).reduce((sum, badge) => sum + (summary?.[badge] ?? 0), 0);
   const total = items.reduce((sum, item) => sum + countOf(item), 0);
   const isInAdmin = items.some((item) => item.key === current);
-  const rows: ReactNode[] = [];
-  let section: string | undefined;
-  items.forEach((item, index) => {
-    if (index > 0 && item.section !== section) {
-      rows.push(item.section ? <p key={`section-${item.section}`} className="px-3 pt-2 pb-0.5 text-meta text-muted-foreground">{item.section}</p> : <div key={`gap-${item.key}`} className="h-1" aria-hidden="true" />);
-    }
-    section = item.section;
+  const rows = items.map((item) => {
     const count = countOf(item);
-    rows.push(<SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={false} count={count} countLabel={count ? text.pending(count) : undefined} onNavigate={reload} />);
+    return <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={false} count={count} countLabel={count ? text.pending(count) : undefined} onNavigate={reload} />;
   });
   const overview = items[0];
   // Nhóm này chỉ biết có hay không sau /api/me. Nó luôn đứng cuối sidebar nên không đẩy mục nào; hiện dần thay vì bật ra.

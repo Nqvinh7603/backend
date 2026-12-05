@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink, History, Search, UserMinus, X } from "lucide-react";
+import { Check, ExternalLink, Search, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type OrderStatus, type PaymentOrder, type ProMember, type ProPlan, type ProPromo, type ProRequest, type ProRequestStatus, type ProUser } from "@/features/api/client";
+import { api, type OrderStatus, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProRequestStatus, type ProUser } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { DateField, FormDialog, RevokeDialog, TextField, ViewHistoryDialog } from "./pro-dialogs";
+import { DateField, FormDialog, TextField } from "./pro-dialogs";
 import { dateParam, formatDate, formatVnd, withQuery } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
 import { canManagePro, type Actor } from "./rbac";
@@ -215,87 +215,10 @@ function RejectDialog({ locale, request, onClose, onDone }: { locale: Locale; re
   );
 }
 
-export function MembersSection({ locale, actor }: { locale: Locale; actor: Actor }) {
+// Cấp Pro theo email; mở từ một dòng của bảng Người dùng thì email điền sẵn.
+export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { locale: Locale; initialEmail?: string; onClose: () => void; onDone: (email: string) => void }) {
   const text = proStrings(locale);
-  const [query, setQuery] = useState("");
-  const list = useCursorList<ProMember>((cursor) => withQuery("/admin/pro/members", { q: query, cursor }));
-  const [dialog, setDialog] = useState<{ kind: "grant" } | { kind: "views" | "revoke"; user: ProUser } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox text={text} onSearch={setQuery} />
-        <Button onClick={() => setDialog({ kind: "grant" })}>{text.grant}</Button>
-      </div>
-      {notice && <p className="bg-success-bg px-4 py-3 text-ui text-success">{notice}</p>}
-      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyMembers} loading={text.loading} />
-      {list.items && list.items.length > 0 && (
-        <div className="overflow-x-auto border border-border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">{text.email}</TableHead>
-                <TableHead>{text.started}</TableHead>
-                <TableHead>{text.expires}</TableHead>
-                <TableHead>{text.grantedBy}</TableHead>
-                <TableHead className="pr-5" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.items.map((member) => {
-                const allowed = canManagePro(actor, member.user);
-                return (
-                  <TableRow key={member.id}>
-                    <TableCell className="max-w-72 pl-5">
-                      <UserCell user={member.user} />
-                      {member.note && <p className="truncate text-meta text-muted-foreground" title={member.note}>“{member.note}”</p>}
-                    </TableCell>
-                    <TableCell className="text-meta tabular-nums">
-                      {formatDate(locale, member.startsAt)}
-                      <span className="block text-muted-foreground">{text.source[member.source]}</span>
-                    </TableCell>
-                    <TableCell className="text-meta tabular-nums">{member.expiresAt ? formatDate(locale, member.expiresAt) : text.never}</TableCell>
-                    <TableCell className="text-meta text-muted-foreground">{member.grantedByEmail ?? "—"}</TableCell>
-                    <TableCell className="pr-5">
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: "views", user: member.user })}>
-                          <History />
-                          {text.views}
-                        </Button>
-                        <Button size="sm" variant="ghost" className="text-destructive" disabled={!allowed} title={allowed ? undefined : text.noRight} onClick={() => setDialog({ kind: "revoke", user: member.user })}>
-                          <UserMinus />
-                          {text.revoke}
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      <MoreButton cursor={list.cursor} isLoading={list.isLoading} onMore={list.more} label={text.more} />
-      {dialog?.kind === "grant" && (
-        <GrantDialog
-          locale={locale}
-          onClose={() => setDialog(null)}
-          onDone={(email) => {
-            setNotice(text.granted(email));
-            list.reload();
-          }}
-        />
-      )}
-      {dialog?.kind === "views" && <ViewHistoryDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "revoke" && <RevokeDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} onDone={list.reload} />}
-    </>
-  );
-}
-
-function GrantDialog({ locale, onClose, onDone }: { locale: Locale; onClose: () => void; onDone: (email: string) => void }) {
-  const text = proStrings(locale);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
   return (

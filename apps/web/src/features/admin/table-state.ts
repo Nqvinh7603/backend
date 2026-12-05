@@ -4,14 +4,36 @@ import { readPage } from "@/lib/url-state";
 export const PAGE_SIZES = [25, 50, 100, 200] as const;
 export const ALL_ROWS = "all";
 export type PageSize = number | typeof ALL_ROWS;
-export const DEFAULT_PAGE_SIZE = 50;
 // "Tất cả" xin từng lô cỡ này (trần của API quản trị), lô sau đi tiếp tới khi đủ.
 export const FETCH_ALL_SIZE = 1000;
+// Bảng lớn hơn một lô: mặc định 200 dòng một trang, ô Số dòng vẫn chọn được "Tất cả".
+export const LARGE_TABLE_SIZE = 200;
+
+// Mở bảng là thấy hết (05/12/2026, chủ dự án): không có ?size= thì "Tất cả" khi tổng ≤ FETCH_ALL_SIZE (hoặc chưa biết tổng),
+// nhiều hơn thì LARGE_TABLE_SIZE.
+export function defaultPageSize(total?: number): PageSize {
+  return total !== undefined && total > FETCH_ALL_SIZE ? LARGE_TABLE_SIZE : ALL_ROWS;
+}
+
+type Batch<T> = { items: T[]; next?: string | null; total: number };
+
+// "Tất cả": lô đầu FETCH_ALL_SIZE, còn `next` thì đi tiếp tới hết. `isAuto` (người xem chưa chọn cỡ): tổng vượt một lô thì
+// dừng ngay, trả LARGE_TABLE_SIZE dòng đầu và `capped` để bảng chuyển sang trang 200 dòng thay vì tải cả nghìn dòng.
+export async function fetchAllRows<T>(load: (cursor: string | null) => Promise<Batch<T>>, isAuto = false) {
+  let batch = await load(null);
+  if (isAuto && batch.total > FETCH_ALL_SIZE) return { items: batch.items.slice(0, LARGE_TABLE_SIZE), total: batch.total, next: null, capped: true };
+  const items = [...batch.items];
+  while (batch.next && batch.items.length) {
+    batch = await load(batch.next);
+    items.push(...batch.items);
+  }
+  return { items, total: batch.total, next: null, capped: false };
+}
 
 type Params = { get(name: string): string | null };
 
-// ?size= là một cỡ trong PAGE_SIZES hoặc "all"; lạ (gõ tay, link cũ) thì về mặc định.
-export function readPageSize(params: Params, fallback: PageSize = DEFAULT_PAGE_SIZE, key = "size"): PageSize {
+// ?size= là một cỡ trong PAGE_SIZES hoặc "all"; không có hoặc lạ (gõ tay, link cũ) thì về mặc định (defaultPageSize).
+export function readPageSize(params: Params, fallback: PageSize = ALL_ROWS, key = "size"): PageSize {
   const value = params.get(key);
   if (value === ALL_ROWS) return ALL_ROWS;
   const size = Number(value);

@@ -154,7 +154,7 @@ async function route(request: NextRequest): Promise<Response> {
     if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
   }
 
-  // Link cũ của khu quản trị (/admin/?tab=users, trước khi chia mục): sang URL của mục, sau cổng đăng nhập.
+  // Link cũ của khu quản trị (/admin/?tab=users, /admin/users/, /admin/pro/orders/… trước 05/12/2026): sang URL của tab mới, sau cổng đăng nhập.
   const adminTarget = legacyAdminRedirect(normalized, request.nextUrl.searchParams, locale);
   if (adminTarget) return NextResponse.redirect(new URL(adminTarget, request.url), { status: 308, headers: MEMBER_HEADERS });
 
