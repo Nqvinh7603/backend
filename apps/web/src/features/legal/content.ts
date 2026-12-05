@@ -15,12 +15,12 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 26/11/2026", en: "Updated: 26 November 2026" };
+const UPDATED = { vi: "Cập nhật: 05/12/2026", en: "Updated: 5 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
 
-${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## Khi bạn chỉ đọc
 
@@ -124,7 +124,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 ## Luật áp dụng
 
-Site xử lý dữ liệu cá nhân theo pháp luật Việt Nam về bảo vệ dữ liệu cá nhân, trong đó có Nghị định 13/2023/NĐ-CP. Đây là site cá nhân nhỏ, trang này mô tả đúng những gì site đang làm, không phải tư vấn pháp lý.
+Site xử lý dữ liệu cá nhân theo pháp luật Việt Nam về bảo vệ dữ liệu cá nhân, trong đó có Nghị định 13/2023/NĐ-CP. Đây là site nhỏ, trang này mô tả đúng những gì site đang làm, không phải tư vấn pháp lý.
 
 ## Thay đổi
 
@@ -134,7 +134,7 @@ Khi cách xử lý dữ liệu thay đổi, trang này và ngày cập nhật �
 const privacyEn = `
 ## Who runs this site
 
-${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the SteelReed team in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## When you only read
 
@@ -238,7 +238,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 ## Applicable law
 
-The site handles personal data under Vietnamese personal data protection law, including Decree 13/2023/ND-CP. This is a small personal site; this page describes what the site actually does and is not legal advice.
+The site handles personal data under Vietnamese personal data protection law, including Decree 13/2023/ND-CP. This is a small site; this page describes what the site actually does and is not legal advice.
 
 ## Changes
 
@@ -248,7 +248,7 @@ When the way data is handled changes, this page and the date above change with i
 const termsVi = `
 ## Site này là gì
 
-${SITE_NAME.vi} là site cá nhân giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
+${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do đội ngũ SteelReed vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
 
 ## Tài khoản
 
@@ -323,7 +323,7 @@ Bạn ngừng dùng site bất cứ lúc nào, và có thể xin xoá tài kho�
 const termsEn = `
 ## What this site is
 
-${SITE_NAME.en} is a personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
+${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by the SteelReed team. By using the site, you agree to the terms below.
 
 ## Accounts
 
