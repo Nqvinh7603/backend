@@ -33,7 +33,7 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội
 
 - **Đăng nhập Google:** site nhận từ Google mã định danh tài khoản, email, tên và địa chỉ ảnh đại diện. Site không đọc Gmail, Drive hay danh bạ của bạn.
 - **Email và mật khẩu:** site lưu email, họ tên và mật khẩu đã băm bằng bcrypt. Không ai, kể cả người vận hành, đọc được mật khẩu gốc.
-- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ và lựa chọn nhận email bài mới.
+- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ, lựa chọn nhận email bài mới, và việc bạn đồng ý hay từ chối nhận email ưu đãi (thời điểm và nơi bạn chọn: lúc đăng ký, lời hỏi trên trang hay trang cài đặt).
 
 Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi những email nói ở dưới. Site không bán, không cho thuê, không chia sẻ dữ liệu của bạn để quảng cáo.
 
@@ -67,6 +67,8 @@ Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng co
 | \`SESSION\` | Giữ bạn đăng nhập. HttpOnly, nên mã JavaScript không đọc được. Phiên hết hạn sau 30 ngày không dùng. |
 | \`XSRF-TOKEN\` | Chống giả mạo yêu cầu (CSRF) khi bạn gửi form. |
 | \`sob_next\` | Nhớ trang bạn định mở trước khi đi đăng nhập Google, tự hết hạn sau 10 phút. |
+| \`sr_mc\` | Chỉ khi bạn tích ô nhận email ưu đãi rồi đăng ký bằng Google: mang lựa chọn đó qua bước Google, tự hết hạn sau 10 phút và bị xoá ngay khi tài khoản được tạo. |
+| localStorage \`sr-banner-dismissed\` | Banner thông báo trên đầu trang bạn đã đóng, để không hiện lại. |
 | localStorage \`vinhnq-progress\` | Tiến độ học. |
 | localStorage \`book-reading\` | Chương sách đang đọc dở và vị trí cuộn. |
 | localStorage \`theme\`, \`sidebar\` | Giao diện sáng hay tối, menu bên đang thu gọn hay mở. |
@@ -77,7 +79,10 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 
 - **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia. Những thư này luôn được gửi khi bạn yêu cầu.
 - **Thư về Pro:** yêu cầu Pro được duyệt hay bị từ chối, Pro bị thu hồi, Pro sắp hết hạn (7 ngày trước) và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
-- **Thư báo bài mới:** chỉ khi bạn tự bật (ô này luôn để trống sẵn). Mỗi thư có link hủy nhận, và hỗ trợ hủy một chạm theo chuẩn RFC 8058 ngay trong ứng dụng email. Bạn cũng tắt được ở trang [Tiến độ](/me/).
+- **Email ưu đãi (voucher, ưu đãi Pro, bài mới) chỉ gửi khi bạn đồng ý trước.** Bạn đồng ý bằng cách tự tích ô "Nhận voucher, ưu đãi Pro và bài mới qua email" lúc đăng ký (ô luôn để trống sẵn), bấm "Nhận ưu đãi" ở lời hỏi trên trang Hôm nay, hoặc bật ở trang [Tiến độ](/me/). Không trả lời, hay đóng lời hỏi, không bao giờ được tính là đồng ý. Site lưu thời điểm và nơi bạn đồng ý.
+- **Tối đa 2 email ưu đãi mỗi tháng** cho mỗi người (tính theo tháng dương lịch), kể cả thư nhắc học. Thư về tài khoản và về Pro ở trên không tính vào số này.
+- **Rút lại đồng ý bất cứ lúc nào:** bấm link hủy nhận ở cuối mỗi thư (hỗ trợ hủy một chạm theo chuẩn RFC 8058 ngay trong ứng dụng email), tắt "Email ưu đãi" ở trang [Tiến độ](/me/), hoặc bấm "Không, cảm ơn" ở lời hỏi. Sau đó site không gửi email ưu đãi nào nữa và không hỏi lại.
+- **Thư báo bài mới:** chỉ khi bạn tự bật; bật nó cũng là đồng ý nhận email ưu đãi. Bạn tắt riêng được ở trang [Tiến độ](/me/).
 - Thư đi qua máy chủ gửi thư của Gmail (Google). Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
 
 ## Đóng góp
@@ -119,7 +124,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 ## Quyền của bạn
 
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
-- **Sửa:** bật hay tắt email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
+- **Sửa:** bật hay tắt email ưu đãi và email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
 - **Xoá tài khoản:** site chưa có nút tự xoá. Gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}): tài khoản sẽ bị xoá cùng tiến độ, đóng góp, bình luận và phiên đăng nhập. Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
 - Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xin xoá tài khoản.
 
@@ -148,7 +153,7 @@ ${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the 
 
 - **Sign in with Google:** the site receives your Google account ID, email, name and profile picture URL. It cannot read your Gmail, Drive or contacts.
 - **Email and password:** the site stores your email, name and a bcrypt hash of your password. Nobody, the operator included, can read the original password.
-- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language and whether you want new-post emails.
+- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language, whether you want new-post emails, and whether you agreed to or declined offer emails (when, and where you chose: at sign-up, from the on-site prompt or in settings).
 
 This data is used only to sign you in, save your progress and send the emails below. It is never sold, rented or shared for advertising.
 
@@ -182,6 +187,8 @@ The site only uses cookies needed for signing in and security, no advertising co
 | \`SESSION\` | Keeps you signed in. HttpOnly, so JavaScript cannot read it. The session ends after 30 days without use. |
 | \`XSRF-TOKEN\` | Protects forms against cross-site request forgery (CSRF). |
 | \`sob_next\` | Remembers the page you were opening before signing in with Google; expires after 10 minutes. |
+| \`sr_mc\` | Only when you tick the offer-email box and sign up with Google: carries that choice through the Google step, expires after 10 minutes and is deleted as soon as the account is created. |
+| localStorage \`sr-banner-dismissed\` | The top-of-page notice you closed, so it does not come back. |
 | localStorage \`vinhnq-progress\` | Learning progress. |
 | localStorage \`book-reading\` | The book chapter you are reading and your scroll position. |
 | localStorage \`theme\`, \`sidebar\` | Light or dark theme, and whether the side menu is collapsed. |
@@ -192,7 +199,10 @@ Cloudflare, which every request passes through, may set its own technical cookie
 
 - **Account emails:** email confirmation, password reset and invitations. These are sent whenever you ask for them.
 - **Pro emails:** your Pro request approved or rejected, Pro revoked, Pro expiring (7 days before) and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
-- **New-post emails:** only if you opt in (the box is always unticked). Every email has an unsubscribe link and supports RFC 8058 one-click unsubscribe from your mail app. You can also turn it off on the [Progress](/en/me/) page.
+- **Offer emails (vouchers, Pro offers, new posts) are sent only with your prior consent.** You agree by ticking "Get vouchers, Pro offers and new posts by email" at sign-up (the box is always unticked), pressing "Get offers" on the prompt on the Today page, or turning it on on the [Progress](/en/me/) page. Not answering, or closing the prompt, never counts as consent. The site records when and where you agreed.
+- **At most 2 offer emails a month** per person (calendar month), study reminders included. Account and Pro emails above do not count toward this.
+- **Withdraw any time:** use the unsubscribe link at the end of every email (RFC 8058 one-click unsubscribe works from your mail app), turn "Offer emails" off on the [Progress](/en/me/) page, or press "No, thanks" on the prompt. After that the site sends no offer emails and does not ask again.
+- **New-post emails:** only if you turn them on; turning them on also counts as agreeing to offer emails. You can turn them off on their own on the [Progress](/en/me/) page.
 - Mail goes out through Gmail's mail servers (Google). A copy of each email stays in the send queue for 30 days, then is deleted.
 
 ## Contributions
@@ -234,7 +244,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 ## Your rights
 
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
-- **Correct it:** turn new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
+- **Correct it:** turn offer emails and new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
 - **Delete your account:** there is no self-service delete button yet. Email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address: the account is deleted together with its progress, contributions, comments and sessions. Progress kept in your browser you can clear yourself by clearing the site's data.
 - You can withdraw consent at any time by unsubscribing or asking for your account to be deleted.
 

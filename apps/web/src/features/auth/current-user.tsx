@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { parseViewAs, VIEW_AS_COOKIE, type ViewAs } from "@/features/access/view-as";
+import type { MarketingFields } from "@/features/account/marketing";
 
 export type CurrentUser = {
   id: number;
@@ -24,7 +25,7 @@ export type CurrentUser = {
   tier?: "MEMBER" | "PRO";
   bypass?: boolean;
   proExpiresAt?: string | null;
-};
+} & MarketingFields;
 
 export function isProUser(user: CurrentUser | null) {
   return Boolean(user && (user.tier === "PRO" || user.bypass));

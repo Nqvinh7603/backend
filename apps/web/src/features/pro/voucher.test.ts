@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import type { ProPlan } from "./types";
+import { isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+
+const plan3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 10, endsAt: null } };
+const plan12: ProPlan = { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null };
+const quote: VoucherQuote = {
+  code: "TET20",
+  plans: [
+    { plan: "PRO_3M", regularVnd: 79000, promoVnd: 49000, voucherVnd: 63000, finalVnd: 49000, applied: "promo", error: null },
+    { plan: "PRO_12M", regularVnd: 199000, promoVnd: null, voucherVnd: 159000, finalVnd: 159000, applied: "voucher", error: null },
+  ],
+};
+
+describe("voucher code input", () => {
+  it("Given a code typed with spaces and lower case, Then it is normalized", () => {
+    expect(normalizeVoucher(" tet 20 ")).toBe("TET20");
+  });
+
+  it("Given a code that is too short, too long or has symbols, Then it is rejected before asking the API", () => {
+    expect(normalizeVoucher("AB1")).toBeNull();
+    expect(normalizeVoucher("A".repeat(17))).toBeNull();
+    expect(normalizeVoucher("TET-20")).toBeNull();
+    expect(normalizeVoucher(null)).toBeNull();
+  });
+
+  it("Given API error codes, Then only the four voucher errors are recognized", () => {
+    expect(isVoucherError("voucher_expired")).toBe(true);
+    expect(isVoucherError("invalid_input")).toBe(false);
+  });
+
+  it("Given a 429 after too many checks, Then the rate-limit message is used; unknown errors read as invalid", () => {
+    expect(voucherCheckError("rate_limited")).toBe("rate_limited");
+    expect(voucherCheckError("voucher_used_up")).toBe("voucher_used_up");
+    expect(voucherCheckError("not_found")).toBe("voucher_invalid");
+    expect(voucherCheckError(undefined)).toBe("voucher_invalid");
+  });
+});
+
+describe("plan price with a voucher", () => {
+  it("Given no quote, Then the promo price applies as before", () => {
+    expect(planPrice(plan3)).toMatchObject({ price: 49000, regular: 79000, applied: "promo" });
+    expect(planPrice(plan12)).toMatchObject({ price: 199000, applied: "none" });
+  });
+
+  it("Given a promo cheaper than the voucher, Then the promo price shows (no stacking)", () => {
+    expect(planPrice(plan3, quote)).toMatchObject({ price: 49000, applied: "promo" });
+  });
+
+  it("Given a voucher on a plan without promo, Then the voucher price shows", () => {
+    expect(planPrice(plan12, quote)).toMatchObject({ price: 159000, regular: 199000, applied: "voucher" });
+  });
+
+  it("Given a plan the voucher does not cover, Then the error is carried for that plan", () => {
+    const only3: VoucherQuote = { code: "X3MO", plans: [{ plan: "PRO_12M", regularVnd: 199000, promoVnd: null, voucherVnd: null, finalVnd: 199000, applied: "none", error: "voucher_plan" }] };
+    expect(planPrice(plan12, only3)).toMatchObject({ price: 199000, applied: "none", error: "voucher_plan" });
+  });
+
+  it("Given prices, Then the percentage off is rounded", () => {
+    expect(percentOff(63000, 79000)).toBe(20);
+    expect(percentOff(79000, 79000)).toBe(0);
+  });
+});
+
+describe("order note", () => {
+  it("Given an order paid with a voucher, Then it names the code and the discount", () => {
+    expect(orderNote({ amountVnd: 159000, regularPriceVnd: 199000, voucherCode: "TET20", discount: "voucher" }, "TET20")).toEqual({ kind: "voucher", code: "TET20", percent: 20 });
+  });
+
+  it("Given a promo won over the typed code, Then it says the promo price was better", () => {
+    expect(orderNote({ amountVnd: 49000, regularPriceVnd: 79000, promo: true, voucherCode: null, discount: "promo" }, "TET20")).toEqual({ kind: "promoBetter", code: "TET20" });
+  });
+
+  it("Given an old API order without discount fields, Then promo or nothing", () => {
+    expect(orderNote({ amountVnd: 49000, regularPriceVnd: 79000, promo: true })).toEqual({ kind: "promo" });
+    expect(orderNote({ amountVnd: 79000, regularPriceVnd: 79000, promo: false })).toBeNull();
+  });
+});

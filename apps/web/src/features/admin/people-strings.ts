@@ -4,13 +4,15 @@ import type { Locale } from "@/lib/i18n";
 // Chữ của bảng Người dùng (people-panel.tsx). Cột và nút dùng chung với bảng cũ (vai trò, khoá tài khoản) nằm ở strings.ts.
 const strings = {
   vi: {
-    columns: { user: "Người dùng", role: "Vai trò", plan: "Gói", newsletter: "Bản tin", source: "Nguồn", joined: "Tham gia", active: "Hoạt động gần nhất" },
+    columns: { user: "Người dùng", role: "Vai trò", plan: "Gói", newsletter: "Email ưu đãi", source: "Nguồn", joined: "Tham gia", active: "Hoạt động gần nhất" },
     free: "Thường",
     pro: "Pro",
     proUntil: (date: string) => `đến ${date}`,
     proForever: "không hết hạn",
     proSource: { PAYMENT: "thanh toán", INVITE: "lời mời", REFERRAL: "giới thiệu", MANUAL: "cấp tay", REQUEST: "yêu cầu" } satisfies Record<PersonPro["source"], string>,
     subscribed: "Đang nhận",
+    consent: { consented: "Đồng ý", optedOut: "Đã huỷ", unasked: "Chưa hỏi" },
+    consentSource: { signup: "đăng ký", prompt: "lời mời trên trang", settings: "cài đặt" },
     disabled: "Đã khoá",
     never: "Chưa đăng nhập",
     actions: (name: string) => `Thao tác với ${name}`,
@@ -22,13 +24,15 @@ const strings = {
     empty: "Không có người dùng nào khớp bộ lọc.",
   },
   en: {
-    columns: { user: "Person", role: "Role", plan: "Plan", newsletter: "Newsletter", source: "Source", joined: "Joined", active: "Last active" },
+    columns: { user: "Person", role: "Role", plan: "Plan", newsletter: "Offer emails", source: "Source", joined: "Joined", active: "Last active" },
     free: "Free",
     pro: "Pro",
     proUntil: (date: string) => `until ${date}`,
     proForever: "no end date",
     proSource: { PAYMENT: "payment", INVITE: "invite", REFERRAL: "referral", MANUAL: "granted", REQUEST: "request" } satisfies Record<PersonPro["source"], string>,
     subscribed: "Subscribed",
+    consent: { consented: "Agreed", optedOut: "Opted out", unasked: "Not asked" },
+    consentSource: { signup: "sign-up", prompt: "on-site prompt", settings: "settings" },
     disabled: "Disabled",
     never: "Never signed in",
     actions: (name: string) => `Actions for ${name}`,

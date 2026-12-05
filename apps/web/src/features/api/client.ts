@@ -6,8 +6,9 @@ export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
 export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
-export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; signupSource?: string | null; pro?: PersonPro | null };
-export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "prompt" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null };
+// consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
+export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
 // GET /api/admin/people/{id}/detail (chỉ OWNER, mỗi lần xem ghi audit): tóm tắt hoạt động, chỉ đọc. Bảng cá nhân chỉ có số đếm.
 export type PersonDetail = {
@@ -106,3 +107,7 @@ export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Lời mời có thể kèm Pro (proDays null = không hết hạn).
 export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
+// Mã giảm giá (admin): /api/admin/pro/vouchers. percentOff hoặc amountOffVnd; planCodes null = mọi gói; redemptions đếm đơn đã xác nhận.
+export type AdminVoucher = { id: number; code: string; percentOff: number | null; amountOffVnd: number | null; planCodes: string[] | null; startsAt: string | null; endsAt: string | null; maxRedemptions: number | null; perUserLimit: number; active: boolean; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null; redemptions: number };
+// Banner trên đầu trang (admin): /api/admin/banners. Mỗi lúc chỉ một banner active (server tự tắt cái khác).
+export type AdminBanner = { id: number; textVi: string; textEn: string; link: string | null; startsAt: string | null; endsAt: string | null; active: boolean; updatedAt?: string | null };

@@ -5,8 +5,8 @@ import { ADMIN_PERMISSIONS, visibleTabs } from "./sections";
 const approver: Actor = { id: 2, role: "ADMIN", roleRank: 80, permissions: ["members.approve"] };
 
 describe("Pro admin sections", () => {
-  it("Given members.approve only, Then the three Payments tabs and Alerts are visible", () => {
-    expect(visibleTabs(approver, "payments")).toEqual(["proOrders", "proRequests", "proPlans"]);
+  it("Given members.approve only, Then the four Payments tabs and Alerts are visible", () => {
+    expect(visibleTabs(approver, "payments")).toEqual(["proOrders", "proRequests", "proPlans", "proVouchers"]);
     expect(visibleTabs(approver, "system")).toEqual(["alerts"]);
   });
   it("Given no members.approve, Then no Payments tab and no Alerts", () => {

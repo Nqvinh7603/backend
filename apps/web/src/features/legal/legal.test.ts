@@ -28,7 +28,14 @@ describe("legal pages", () => {
 
   it("Given the privacy page, Then it names the real storage keys and cookies", () => {
     const body = legalDoc("en", "privacy").body;
-    for (const key of ["vinhnq-progress", "SESSION", "XSRF-TOKEN", "sob_next", "book-reading", "RFC 8058", "Cloudflare"]) expect(body).toContain(key);
+    for (const key of ["vinhnq-progress", "SESSION", "XSRF-TOKEN", "sob_next", "sr_mc", "sr-banner-dismissed", "book-reading", "RFC 8058", "Cloudflare"]) expect(body).toContain(key);
+  });
+
+  it("Given the privacy page, Then it explains prior consent for offer emails, the 2-a-month cap and how to withdraw, without a personal name", () => {
+    const vi = legalDoc("vi", "privacy").body;
+    const en = legalDoc("en", "privacy").body;
+    for (const text of ["đồng ý trước", "Tối đa 2 email ưu đãi mỗi tháng", "Rút lại đồng ý", "Không, cảm ơn", "đội ngũ SteelReed"]) expect(vi).toContain(text);
+    for (const text of ["prior consent", "At most 2 offer emails a month", "Withdraw any time", "No, thanks"]) expect(en).toContain(text);
   });
 
   it("Given an English page, Then its internal links stay under /en", () => {

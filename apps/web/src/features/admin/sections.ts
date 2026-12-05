@@ -28,6 +28,7 @@ export const ADMIN_TABS = [
   { key: "proOrders", area: "payments", path: "/admin/payments/", permissions: ["members.approve"], badge: "paymentsClaimed", filter: { status: "PAID_CLAIMED" } },
   { key: "proRequests", area: "payments", path: "/admin/payments/requests/", permissions: ["members.approve"], badge: "proRequestsPending", filter: { status: "PENDING" } },
   { key: "proPlans", area: "payments", path: "/admin/payments/plans/", permissions: ["members.approve"] },
+  { key: "proVouchers", area: "payments", path: "/admin/payments/vouchers/", permissions: ["members.approve"] },
   { key: "content", area: "content", path: "/admin/content/", permissions: ["content.manage"] },
   { key: "comments", area: "content", path: "/admin/content/comments/", permissions: ["comments.moderate"], badge: "commentsReported", filter: { filter: "REPORTED" } },
   { key: "contributions", area: "content", path: "/admin/content/contributions/", permissions: ["contributions.review"], badge: "contributionsPending", filter: { status: "PENDING" } },
@@ -35,6 +36,7 @@ export const ADMIN_TABS = [
   { key: "alerts", area: "system", path: "/admin/system/", permissions: ["members.approve"], badge: "alertsOpen", filter: { status: "OPEN" } },
   { key: "audit", area: "system", path: "/admin/system/audit/", permissions: ["audit.read"] },
   { key: "settings", area: "system", path: "/admin/system/settings/", permissions: ["settings.manage"] },
+  { key: "banner", area: "system", path: "/admin/system/banner/", permissions: ["settings.manage"] },
 ] as const satisfies readonly TabDef[];
 
 export type AdminTabKey = (typeof ADMIN_TABS)[number]["key"];

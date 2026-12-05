@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -12,14 +13,21 @@ import { PriceTag } from "./price-tag";
 import { QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
-import { effectivePrice, formatVnd, type ProOrder } from "./types";
+import { formatVnd, type ProOrder } from "./types";
 import { useProStatus } from "./use-pro-status";
+import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 
 function requestedPlan() {
   if (typeof window === "undefined") return null;
   const plan = new URLSearchParams(window.location.search).get("plan");
   return plan && /^[A-Z0-9_]{2,16}$/.test(plan) ? plan : null;
+}
+
+// ?voucher=TET20 (link trong email, banner): điền sẵn ô mã giảm giá.
+function requestedVoucher() {
+  if (typeof window === "undefined") return "";
+  return (new URLSearchParams(window.location.search).get("voucher") ?? "").replace(/\s+/g, "").toUpperCase().slice(0, 16);
 }
 
 const formatDate = (locale: Locale, iso: string, withTime = false) =>
@@ -54,6 +62,28 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     reportFunnel("checkout_opened", requestedPlan() ? "upsell" : "");
   }, []);
   const [state, setState] = useState<{ isBusy: boolean; error?: string }>({ isBusy: false });
+  // Mã giảm giá: ô nhập, báo giá của API khi mã hợp lệ, lỗi của mã. Mã chỉ gửi kèm đơn khi API đã nhận nó.
+  const [voucherInput, setVoucherInput] = useState(requestedVoucher);
+  const [voucher, setVoucher] = useState<{ quote?: VoucherQuote; error?: string; isChecking?: boolean }>({});
+  const v = t.voucher;
+
+  async function checkVoucher(raw: string) {
+    const code = normalizeVoucher(raw);
+    if (!code) return setVoucher({ error: v.format });
+    setVoucher({ isChecking: true });
+    try {
+      setVoucher({ quote: await api<VoucherQuote>(`/pro/vouchers/${code}?locale=${locale}`) });
+    } catch (cause) {
+      setVoucher({ error: v.errors[voucherCheckError(cause instanceof ApiError ? cause.code : undefined)] });
+    }
+  }
+  // Đến bằng ?voucher=: kiểm luôn một lần, để giá hiện đã tính mã.
+  const autoChecked = useRef(false);
+  useEffect(() => {
+    if (autoChecked.current || !status || !requestedVoucher()) return;
+    autoChecked.current = true;
+    void checkVoucher(requestedVoucher());
+  });
 
   if (error) return <p className="text-ui text-destructive">{error}</p>;
   if (!status) return <div className="h-64 animate-pulse border border-border bg-card" />;
@@ -68,6 +98,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
       setState({ isBusy: false });
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
+      if (isVoucherError(code)) return setState({ isBusy: false, error: t.voucher.errors[code] });
       setState({ isBusy: false, error: code && code in t.errors ? t.errors[code as keyof typeof t.errors] : t.errors.generic });
     }
   }
@@ -104,6 +135,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               <div className="mt-3">
                 {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} />}
                 <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} />
+                <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
                 <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize />
               </div>
             </div>
@@ -151,7 +183,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
           </h2>
           <div role="radiogroup" aria-labelledby="pro-plans" className="mt-4 grid gap-3 sm:grid-cols-2">
             {status.plans.map((item) => {
-              const price = effectivePrice(item);
+              const price = planPrice(item, voucher.quote);
               const isActive = item.code === plan;
               return (
                 <button
@@ -163,14 +195,48 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   className={cn("cursor-pointer border p-4 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover")}
                 >
                   <span className="block text-item text-foreground">{item.name}</span>
-                  <PriceTag locale={locale} plan={item} className="mt-1 block text-ui" />
+                  <PriceTag locale={locale} plan={item} quote={voucher.quote} className="mt-1 block text-ui" />
                   <span className="mt-1 block text-meta text-muted-foreground">{t.perMonth(formatVnd(Math.round(price.price / item.months / 1000) * 1000))}</span>
                 </button>
               );
             })}
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button disabled={state.isBusy || !plan} onClick={() => run(async () => setOrder(await api<ProOrder>("/pro/orders", { method: "POST", body: { plan, locale } })))}>
+          <form
+            className="mt-5 flex flex-col gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void checkVoucher(voucherInput);
+            }}
+          >
+            <label htmlFor="pro-voucher" className="text-ui font-medium text-foreground">
+              {v.label}
+            </label>
+            <div className="flex max-w-md gap-2">
+              <Input id="pro-voucher" value={voucherInput} placeholder={v.placeholder} autoComplete="off" spellCheck={false} maxLength={16} aria-invalid={Boolean(voucher.error)} aria-describedby="pro-voucher-status" onChange={(event) => setVoucherInput(event.target.value.toUpperCase())} className="h-11 bg-background font-mono tracking-wide uppercase md:h-10" />
+              {voucher.quote ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 md:h-10"
+                  onClick={() => {
+                    setVoucher({});
+                    setVoucherInput("");
+                  }}
+                >
+                  {v.remove}
+                </Button>
+              ) : (
+                <Button type="submit" variant="outline" className="h-11 md:h-10" disabled={voucher.isChecking || !voucherInput.trim()}>
+                  {voucher.isChecking ? v.checking : v.apply}
+                </Button>
+              )}
+            </div>
+            <p id="pro-voucher-status" role={voucher.error ? "alert" : "status"} className={cn("text-meta", voucher.error ? "text-destructive" : "text-success")}>
+              {voucher.error ?? (voucher.quote ? v.valid(voucher.quote.code) : "")}
+            </p>
+          </form>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button disabled={state.isBusy || !plan} onClick={() => run(async () => setOrder(await api<ProOrder>("/pro/orders", { method: "POST", body: { plan, locale, ...(voucher.quote ? { voucher: voucher.quote.code } : {}) } })))}>
               {state.isBusy ? t.creating : t.createOrder}
             </Button>
             <Link href={localePath(locale, "/terms/")} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
@@ -187,4 +253,10 @@ export function ProCheckout({ locale }: { locale: Locale }) {
       {!status.bypass && !status.entitlement && <ProRequestForm locale={locale} request={status.request} onChanged={(request) => setStatus({ ...status, request })} />}
     </div>
   );
+}
+
+function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; text: ReturnType<typeof proStrings>["checkout"]["voucher"] }) {
+  if (!note) return null;
+  const message = note.kind === "voucher" ? text.applied(note.code, note.percent) : note.kind === "promoBetter" ? text.promoBetter(note.code) : text.promo;
+  return <p className="mt-1 text-meta font-medium text-primary">{message}</p>;
 }
