@@ -2,4 +2,6 @@
 |===
 |Base package
 |`com.vinhnq.api.admin`
+|Bean references
+|* `c.v.a.a.application.AuditService` (in Audit)
 |===

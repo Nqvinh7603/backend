@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, History, Lock, LockOpen, MoreHorizontal, Plus, UserMinus, UserPlus } from "lucide-react";
+import { Check, History, Lock, LockOpen, MoreHorizontal, PanelRight, Plus, UserMinus, UserPlus } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -17,9 +17,11 @@ import { EmptyRow, FilterChips, FilterMenu, SkeletonRows, TablePagination, Toolb
 import { LoadError } from "./list-states";
 import { formatDay, lastActiveDay, peopleRequest, type PeopleTab } from "./people-format";
 import { peopleStrings, type PeopleStrings } from "./people-strings";
+import { isRowOpenClick, readUserParam } from "./person-detail-format";
+import { PersonDetailSheet } from "./person-detail-sheet";
 import { RevokeDialog, ViewHistoryDialog } from "./pro-dialogs";
 import { GrantDialog } from "./pro-panel";
-import { assignableRoles, byRankDesc, canChangeUserRole, canChangeUserStatus, canManagePro, has, type Actor } from "./rbac";
+import { assignableRoles, byRankDesc, canChangeUserRole, canChangeUserStatus, canManagePro, canViewPersonDetail, has, type Actor } from "./rbac";
 import { adminStrings, roleLabel, type AdminStrings } from "./strings";
 import { ALL_ROWS, defaultPageSize, fetchAllRows, pageCount, readPageSize, readTablePage } from "./table-state";
 import { errorMessage } from "./use-resource";
@@ -124,6 +126,10 @@ export function PeoplePanel({ locale, actor, roles, tab, onCounts }: { locale: L
 
   const canPro = has(actor, "members.approve");
   const options = assignableRoles(actor, roles);
+  // Chi tiết người dùng: chỉ OWNER; ?user=<id> để gửi link được, đóng thì bỏ tham số.
+  const canDetail = canViewPersonDetail(actor);
+  const detailId = canDetail ? readUserParam(params) : null;
+  const openDetail = canDetail ? (id: number) => setParams({ user: id }, "push") : undefined;
 
   return (
     <div className="flex flex-col gap-3">
@@ -159,7 +165,7 @@ export function PeoplePanel({ locale, actor, roles, tab, onCounts }: { locale: L
             {!page && !error && <SkeletonRows columns={COLUMNS} />}
             {page?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={people.empty} onClear={chips.length ? clearFilters : undefined} />}
             {page?.items.map((person) => (
-              <PersonRow key={person.id} person={person} locale={locale} actor={actor} roleOptions={options} text={text} people={people} canPro={canPro} isBusy={busyId === person.id} onUpdate={update} onDialog={setDialog} />
+              <PersonRow key={person.id} person={person} locale={locale} actor={actor} roleOptions={options} text={text} people={people} canPro={canPro} isBusy={busyId === person.id} onUpdate={update} onDialog={setDialog} onOpen={openDetail} />
             ))}
           </TableBody>
         </Table>
@@ -179,6 +185,7 @@ export function PeoplePanel({ locale, actor, roles, tab, onCounts }: { locale: L
         />
       )}
       {dialog?.kind === "views" && <ViewHistoryDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} />}
+      {canDetail && <PersonDetailSheet locale={locale} userId={detailId} onClose={() => setParams({ user: null }, "replace")} />}
       {dialog?.kind === "revoke" && <RevokeDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} onDone={reload} />}
     </div>
   );
@@ -195,10 +202,12 @@ type RowProps = {
   isBusy: boolean;
   onUpdate: (person: Person, change: { roleId?: number; status?: UserStatus }) => void;
   onDialog: (dialog: Dialog) => void;
+  // Có khi người xem là OWNER: bấm dòng (trừ ô chọn vai trò, nút ⋯) hay "Xem chi tiết" mở ngăn chi tiết.
+  onOpen?: (id: number) => void;
 };
 
 // Một dòng; memo để gõ tìm hay bấm một dòng không vẽ lại cả nghìn dòng (props còn lại ổn định qua các lần render).
-const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, text, people, canPro, isBusy, onUpdate, onDialog }: RowProps) {
+const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, text, people, canPro, isBusy, onUpdate, onDialog, onOpen }: RowProps) {
   const displayName = person.name || person.email;
   const isSelf = person.id === actor.id;
   const canSetRole = canChangeUserRole(actor, person) && roleOptions.length > 0;
@@ -210,7 +219,7 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
   const isDisabled = person.status === "DISABLED";
 
   return (
-    <TableRow className={cn(isDisabled && "text-muted-foreground")}>
+    <TableRow className={cn(isDisabled && "text-muted-foreground", onOpen && "cursor-pointer")} onClick={onOpen ? (event) => isRowOpenClick(event.currentTarget, event.target as Element) && onOpen(person.id) : undefined}>
       <TableCell className="max-w-64 pl-5">
         <div className="flex items-center gap-3">
           <Avatar className={cn("size-9", isDisabled && "opacity-60")}>
@@ -277,7 +286,7 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
       <TableCell className="text-meta text-muted-foreground tabular-nums">{formatDay(locale, person.createdAt)}</TableCell>
       <TableCell className="text-meta text-muted-foreground tabular-nums">{active ? formatDay(locale, active) : people.never}</TableCell>
       <TableCell className="pr-5 text-right">
-        {(canSetStatus || canManage) && (
+        {(canSetStatus || canManage || onOpen) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" disabled={isBusy} aria-label={people.actions(displayName)} title={people.actions(displayName)}>
@@ -285,6 +294,12 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
+              {onOpen && (
+                <DropdownMenuItem onSelect={() => onOpen(person.id)}>
+                  <PanelRight aria-hidden />
+                  {people.detail}
+                </DropdownMenuItem>
+              )}
               {canManage && !person.pro && (
                 <DropdownMenuItem onSelect={() => onDialog({ kind: "grant", email: person.email })}>
                   <UserPlus aria-hidden />

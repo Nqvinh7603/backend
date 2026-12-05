@@ -1,0 +1,381 @@
+"use client";
+
+import { Check, Circle } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api, type PersonDetail } from "@/features/api/client";
+import type { Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { LoadError } from "./list-states";
+import { formatDay } from "./people-format";
+import { peopleStrings } from "./people-strings";
+import { activityLevels, authMethods, onboardingSteps, type AuthMethod, type OnboardingStep } from "./person-detail-format";
+import { formatDate, formatVnd } from "./pro-format";
+import { adminStrings, roleLabel } from "./strings";
+import { errorMessage } from "./use-resource";
+
+const TEXT = {
+  vi: {
+    title: "Chi tiết người dùng",
+    readOnly: "Chỉ xem. Mỗi lần mở được ghi vào nhật ký.",
+    role: "Vai trò",
+    plan: "Gói",
+    source: "Nguồn",
+    joined: "Tham gia",
+    lastLogin: "Đăng nhập cuối",
+    lastSeen: "Phiên gần nhất",
+    auth: "Đăng nhập bằng",
+    authMethod: { google: "Google", password: "Mật khẩu (đã xác minh)", passwordUnverified: "Mật khẩu (chưa xác minh)" } satisfies Record<AuthMethod, string>,
+    activity: "14 ngày gần đây",
+    activeDays: (n: number) => `${n}/14 ngày có hoạt động`,
+    onboarding: "Bắt đầu",
+    steps: { answer: "Đọc một đáp án", code: "Chạy một bài code", simulation: "Thử một mô phỏng" } satisfies Record<OnboardingStep, string>,
+    noOnboarding: "Không có checklist.",
+    learned: "Thẻ đã học",
+    due: "Thẻ đến hạn",
+    exercises: "Bài code",
+    solved: (n: number) => `${n} đã giải`,
+    savedCount: "Đã lưu",
+    interview: "Câu Pro đã xem",
+    hits: (n: number) => `${n} lần`,
+    code: "Bài code gần đây",
+    runs: (runs: number, submits: number) => `${runs} chạy · ${submits} nộp`,
+    solvedBadge: "Đã giải",
+    trial: "Dùng thử Pro",
+    today: "Hôm nay",
+    week: "7 ngày",
+    trialKinds: { ANSWER: "Đáp án", CODE: "Code", MOCK: "Phỏng vấn thử", MOCK_ANSWER: "Đáp án trong phỏng vấn thử" } as Record<string, string>,
+    saved: "Đã lưu gần đây",
+    boards: "Bảng cá nhân",
+    boardCounts: (boards: number, cards: number) => `${boards} bảng · ${cards} thẻ`,
+    boardsNote: "Chỉ số lượng, không xem nội dung.",
+    funnel: "Sự kiện phễu",
+    payments: "Thanh toán",
+    orders: "Đơn",
+    requests: "Yêu cầu Pro",
+    referral: "Giới thiệu",
+    invitedBy: "Được mời bởi",
+    invites: (total: number, rewarded: number) => `Đã mời ${total} người, ${rewarded} được thưởng`,
+    none: "Chưa có.",
+    noSource: "Không rõ",
+    never: "Chưa có",
+  },
+  en: {
+    title: "Person details",
+    readOnly: "Read-only. Every view is logged.",
+    role: "Role",
+    plan: "Plan",
+    source: "Source",
+    joined: "Joined",
+    lastLogin: "Last sign-in",
+    lastSeen: "Last session",
+    auth: "Signs in with",
+    authMethod: { google: "Google", password: "Password (verified)", passwordUnverified: "Password (unverified)" } satisfies Record<AuthMethod, string>,
+    activity: "Last 14 days",
+    activeDays: (n: number) => `Active on ${n} of 14 days`,
+    onboarding: "Getting started",
+    steps: { answer: "Read an answer", code: "Run an exercise", simulation: "Try a simulation" } satisfies Record<OnboardingStep, string>,
+    noOnboarding: "No checklist.",
+    learned: "Cards learned",
+    due: "Cards due",
+    exercises: "Exercises",
+    solved: (n: number) => `${n} solved`,
+    savedCount: "Saved",
+    interview: "Pro answers viewed",
+    hits: (n: number) => `${n} ${n === 1 ? "hit" : "hits"}`,
+    code: "Recent exercises",
+    runs: (runs: number, submits: number) => `${runs} runs · ${submits} submits`,
+    solvedBadge: "Solved",
+    trial: "Pro trial",
+    today: "Today",
+    week: "7 days",
+    trialKinds: { ANSWER: "Answers", CODE: "Code", MOCK: "Mock interview", MOCK_ANSWER: "Answers in mock" } as Record<string, string>,
+    saved: "Recently saved",
+    boards: "Personal boards",
+    boardCounts: (boards: number, cards: number) => `${boards} ${boards === 1 ? "board" : "boards"} · ${cards} ${cards === 1 ? "card" : "cards"}`,
+    boardsNote: "Counts only, content stays private.",
+    funnel: "Funnel events",
+    payments: "Payments",
+    orders: "Orders",
+    requests: "Pro requests",
+    referral: "Referrals",
+    invitedBy: "Invited by",
+    invites: (total: number, rewarded: number) => `Invited ${total}, ${rewarded} rewarded`,
+    none: "None yet.",
+    noSource: "Unknown",
+    never: "Never",
+  },
+};
+
+type Text = (typeof TEXT)["vi"];
+
+// Ngăn Chi tiết người dùng (05/12/2026, chủ dự án: "bấm vào dòng để xem chi tiết"): chỉ OWNER, chỉ đọc, không đăng nhập thay.
+// Trượt từ phải, rộng 30rem; dưới sm phủ cả màn. Một lần gọi API; bảng cá nhân chỉ hiện số đếm.
+export function PersonDetailSheet({ locale, userId, onClose }: { locale: Locale; userId: number | null; onClose: () => void }) {
+  const text = TEXT[locale];
+  const [state, setState] = useState<{ id: number; detail?: PersonDetail; error?: string } | null>(null);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (userId === null) return;
+    let isCurrent = true;
+    api<PersonDetail>(`/admin/people/${userId}/detail?lang=${locale}`).then(
+      (detail) => isCurrent && setState({ id: userId, detail }),
+      (cause: unknown) => isCurrent && setState({ id: userId, error: errorMessage(cause) }),
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [userId, locale, version]);
+
+  const current = state && state.id === userId ? state : null;
+  const detail = current?.detail;
+
+  return (
+    <Sheet open={userId !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]">
+        <div className="flex items-center gap-3 border-b border-border px-6 pt-5 pb-4 pr-14">
+          {detail ? (
+            <Avatar className="size-10">
+              {detail.account.avatarUrl && <AvatarImage src={detail.account.avatarUrl} alt="" referrerPolicy="no-referrer" />}
+              <AvatarFallback>{(detail.account.name || detail.account.email).slice(0, 1).toUpperCase()}</AvatarFallback>
+            </Avatar>
+          ) : (
+            <Skeleton className="size-10 shrink-0" />
+          )}
+          <div className="min-w-0">
+            <SheetTitle className="truncate text-lg font-semibold">{detail ? detail.account.name || detail.account.email : text.title}</SheetTitle>
+            <SheetDescription className="truncate text-meta">{detail ? detail.account.email : text.readOnly}</SheetDescription>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          {current?.error && <LoadError locale={locale} message={current.error} onRetry={() => setVersion((value) => value + 1)} />}
+          {!current && <DetailSkeleton />}
+          {detail && <DetailBody locale={locale} text={text} detail={detail} />}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      {Array.from({ length: 6 }, (_, index) => (
+        <Skeleton key={index} className="h-5 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; detail: PersonDetail }) {
+  const admin = adminStrings(locale);
+  const people = peopleStrings(locale);
+  const { account } = detail;
+  const days = activityLevels(detail.activity);
+  const activeDays = days.filter((day) => day.count > 0).length;
+  const plan = account.pro ? `${people.pro} · ${account.pro.expiresAt ? people.proUntil(formatDay(locale, account.pro.expiresAt)!) : people.proForever} · ${people.proSource[account.pro.source]}` : people.free;
+  const methods = authMethods(account.auth);
+
+  return (
+    <div className="flex flex-col gap-7">
+      <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5 text-ui">
+        <Row label={text.role}>
+          {roleLabel(admin, account.role, account.roleName ?? undefined)}
+          {account.status === "DISABLED" && <span className="ml-2 border border-border px-1.5 text-meta text-muted-foreground">{people.disabled}</span>}
+        </Row>
+        <Row label={text.plan}>{plan}</Row>
+        <Row label={text.source}>
+          {account.signup ? (
+            <>
+              <span className="font-mono text-meta">{account.signup.source}</span>
+              {account.signup.recordedAt && <span className="text-meta text-muted-foreground"> · {formatDay(locale, account.signup.recordedAt)}</span>}
+            </>
+          ) : (
+            <span className="text-muted-foreground">{text.noSource}</span>
+          )}
+        </Row>
+        <Row label={text.joined}>{formatDate(locale, account.createdAt)}</Row>
+        <Row label={text.lastLogin}>{account.lastLoginAt ? formatDate(locale, account.lastLoginAt, true) : text.never}</Row>
+        <Row label={text.lastSeen}>{account.lastSeenAt ? formatDate(locale, account.lastSeenAt, true) : text.never}</Row>
+        <Row label={text.auth}>{methods.length ? methods.map((method) => text.authMethod[method]).join(", ") : "—"}</Row>
+      </dl>
+
+      <Section title={text.activity} aside={text.activeDays(activeDays)}>
+        <ol className="grid grid-cols-14 gap-1" aria-label={text.activity}>
+          {days.map((day) => (
+            <li key={day.day} title={`${formatDay(locale, day.day)}: ${day.count}`} className={cn("h-7", ["bg-muted", "bg-primary/25", "bg-primary/55", "bg-primary"][day.level])}>
+              <span className="sr-only">
+                {formatDay(locale, day.day)}: {day.count}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Section>
+
+      <div className="grid grid-cols-2 border border-border">
+        <Stat label={text.learned} value={detail.interview.learnedCards} />
+        <Stat label={text.due} value={detail.interview.dueCards} className="border-l border-border" />
+        <Stat label={text.exercises} value={detail.code.exercises} note={text.solved(detail.code.solved)} className="border-t border-border" />
+        <Stat label={text.savedCount} value={detail.saved.count} className="border-t border-l border-border" />
+      </div>
+
+      <Section title={text.onboarding}>
+        {detail.onboarding ? (
+          <ul className="flex flex-col gap-1.5 text-ui">
+            {onboardingSteps(detail.onboarding).map(({ step, at }) => (
+              <li key={step} className="flex items-center gap-2">
+                {at ? <Check className="size-4 text-success" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
+                <span className={cn(!at && "text-muted-foreground")}>{text.steps[step]}</span>
+                {at && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{formatDay(locale, at)}</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>{text.noOnboarding}</Empty>
+        )}
+      </Section>
+
+      <Section title={text.interview}>
+        <List empty={text.none} items={detail.interview.recentViews.map((view) => ({ key: `${view.day}-${view.question}`, primary: view.title || view.question, secondary: `${formatDay(locale, view.day)} · ${text.hits(view.hits)}` }))} />
+      </Section>
+
+      <Section title={text.code}>
+        <List
+          empty={text.none}
+          items={detail.code.recent.map((item) => ({ key: item.exercise, primary: item.exercise, mono: true, secondary: `${text.runs(item.runs, item.submits)} · ${formatDay(locale, item.lastAt)}`, badge: item.solvedAt ? text.solvedBadge : undefined }))}
+        />
+      </Section>
+
+      <Section title={text.trial}>
+        {detail.trial.length ? (
+          <table className="w-full text-ui">
+            <thead>
+              <tr className="text-left text-meta text-muted-foreground">
+                <th className="pb-1.5 font-normal" />
+                <th className="w-20 pb-1.5 text-right font-normal">{text.today}</th>
+                <th className="w-20 pb-1.5 text-right font-normal">{text.week}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.trial.map((use) => (
+                <tr key={use.kind} className="border-t border-border">
+                  <td className="py-1.5">{text.trialKinds[use.kind] ?? use.kind}</td>
+                  <td className="py-1.5 text-right tabular-nums">{use.today}</td>
+                  <td className="py-1.5 text-right tabular-nums">{use.week}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <Empty>{text.none}</Empty>
+        )}
+      </Section>
+
+      <Section title={text.saved}>
+        <List empty={text.none} items={detail.saved.recent.map((item) => ({ key: `${item.type}:${item.slug}`, primary: item.title || item.slug, secondary: item.savedAt ? formatDay(locale, item.savedAt) ?? undefined : undefined }))} />
+      </Section>
+
+      <Section title={text.boards}>
+        <p className="text-ui">{text.boardCounts(detail.boards.boards, detail.boards.cards)}</p>
+        <p className="text-meta text-muted-foreground">{text.boardsNote}</p>
+      </Section>
+
+      <Section title={text.funnel}>
+        <List empty={text.none} items={detail.funnel.map((event) => ({ key: `${event.day}-${event.event}-${event.detail}`, primary: event.detail ? `${event.event} · ${event.detail}` : event.event, mono: true, secondary: formatDate(locale, event.at, true) }))} />
+      </Section>
+
+      <Section title={text.payments}>
+        <div className="flex flex-col gap-4">
+          <div>
+            <h4 className="mb-1.5 text-meta text-muted-foreground">{text.orders}</h4>
+            <List
+              empty={text.none}
+              items={detail.payments.orders.map((order) => ({
+                key: order.code,
+                primary: `${order.code} · ${order.plan} · ${formatVnd(order.amountVnd)}`,
+                mono: true,
+                secondary: [formatDay(locale, order.createdAt), order.confirmedAt && `✓ ${formatDay(locale, order.confirmedAt)}`, order.cancelledAt && `✕ ${formatDay(locale, order.cancelledAt)}`].filter(Boolean).join(" · "),
+                badge: order.status,
+              }))}
+            />
+          </div>
+          <div>
+            <h4 className="mb-1.5 text-meta text-muted-foreground">{text.requests}</h4>
+            <List empty={text.none} items={detail.payments.requests.map((request) => ({ key: String(request.id), primary: `#${request.id}`, secondary: [formatDay(locale, request.createdAt), request.decidedAt && formatDay(locale, request.decidedAt)].filter(Boolean).join(" → "), badge: request.status }))} />
+          </div>
+          <div>
+            <h4 className="mb-1.5 text-meta text-muted-foreground">{text.referral}</h4>
+            {detail.payments.referral.invitedBy && (
+              <p className="text-ui">
+                {text.invitedBy}: {detail.payments.referral.invitedBy.name || detail.payments.referral.invitedBy.email}
+                {detail.payments.referral.referralStatus && <span className="text-meta text-muted-foreground"> · {detail.payments.referral.referralStatus}</span>}
+              </p>
+            )}
+            <p className="text-ui text-muted-foreground">{text.invites(detail.payments.referral.invites, detail.payments.referral.rewarded)}</p>
+          </div>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-foreground">{children}</dd>
+    </>
+  );
+}
+
+function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-ui font-semibold text-foreground">{title}</h3>
+        {aside && <span className="text-meta text-muted-foreground">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value, note, className }: { label: string; value: number; note?: string; className?: string }) {
+  return (
+    <div className={cn("px-4 py-3", className)}>
+      <p className="text-meta text-muted-foreground">{label}</p>
+      <p className="text-lg font-semibold tabular-nums text-foreground">
+        {value}
+        {note && <span className="ml-2 text-meta font-normal text-muted-foreground">{note}</span>}
+      </p>
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="text-ui text-muted-foreground">{children}</p>;
+}
+
+type ListItem = { key: string; primary: string; secondary?: string; badge?: string; mono?: boolean };
+
+function List({ items, empty }: { items: ListItem[]; empty: string }) {
+  if (!items.length) return <Empty>{empty}</Empty>;
+  return (
+    <ul className="flex flex-col">
+      {items.map((item) => (
+        <li key={item.key} className="flex items-start gap-3 border-t border-border py-2 first:border-t-0 first:pt-0">
+          <div className="min-w-0 flex-1">
+            <p className={cn("truncate text-ui text-foreground", item.mono && "font-mono text-meta")} title={item.primary}>
+              {item.primary}
+            </p>
+            {item.secondary && <p className="text-meta text-muted-foreground tabular-nums">{item.secondary}</p>}
+          </div>
+          {item.badge && <span className="shrink-0 border border-border px-1.5 text-meta text-muted-foreground">{item.badge}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}

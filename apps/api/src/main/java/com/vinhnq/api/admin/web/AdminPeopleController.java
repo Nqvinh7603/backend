@@ -1,12 +1,15 @@
 package com.vinhnq.api.admin.web;
 
 import com.vinhnq.api.admin.application.AdminPeopleService;
+import com.vinhnq.api.admin.application.PersonDetailService;
 import com.vinhnq.api.admin.domain.PeopleCounts;
 import com.vinhnq.api.admin.domain.PeopleFilter;
 import com.vinhnq.api.admin.domain.PeopleQuery;
 import com.vinhnq.api.admin.domain.PeopleQuery.PeopleSearch;
 import com.vinhnq.api.admin.domain.PeoplePage;
 import com.vinhnq.api.admin.domain.Person;
+import com.vinhnq.api.admin.domain.PersonDetail;
+import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,7 +19,9 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 class AdminPeopleController {
 
 	private final AdminPeopleService people;
+
+	private final PersonDetailService details;
 
 	/**
 	 * Newest account first. Follow {@code next} (keyset) for the following page, or pass {@code offset} to jump to a
@@ -44,6 +51,19 @@ class AdminPeopleController {
 				status(status)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
 		return new PeopleResponse(page.items(), page.nextAfterId() == null ? null : page.nextAfterId().toString(),
 				page.total(), page.counts());
+	}
+
+	/**
+	 * Read-only activity summary of one account (support, abuse prevention), OWNER only: ROLE_OWNER, which only
+	 * OWNER_EMAILS can hold. Admins and editors get 403 even with users.read. Every view is audited
+	 * ({@code people.detail.view}, target {@code user:<id>}). {@code lang} (vi, en) picks catalog titles. 404 when the
+	 * user does not exist.
+	 */
+	@GetMapping("/api/admin/people/{id}/detail")
+	@PreAuthorize("hasRole('OWNER')")
+	PersonDetail detail(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,
+			@RequestParam(defaultValue = "vi") String lang) {
+		return details.view(principal.id(), id, "en".equalsIgnoreCase(lang) ? "en" : "vi");
 	}
 
 	private static String roleKey(String role) {
