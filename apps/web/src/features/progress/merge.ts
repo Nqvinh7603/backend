@@ -1,4 +1,4 @@
-import { isStore, type CardSchedule, type CodeDraft, type DayLog, type InterviewScore, type SavedMark, type Status, type Store } from "./schema";
+import { isStore, type CardSchedule, type CodeDraft, type DayLog, type InterviewScore, type SavedMark, type SimProgress, type Status, type Store } from "./schema";
 
 // Gộp tiến độ của hai nơi (máy này và tài khoản trên server) thành một. Luật gộp:
 //   learned    hợp hai bên; bài có ở cả hai thì giữ thời điểm học sớm hơn.
@@ -14,6 +14,7 @@ import { isStore, type CardSchedule, type CodeDraft, type DayLog, type Interview
 //   code       bản code sửa sau cùng (`at` lớn hơn).
 //   interview  điểm của lần chấm sau cùng (`at` lớn hơn).
 //   saved      mỗi mục giữ lần bấm sau cùng (`at` lớn hơn), kể cả lần bỏ lưu (`off`, tombstone); bằng `at` thì bỏ lưu thắng.
+//   sims       bước xa hơn, lần xem muộn hơn.
 //   plan       bên có `planAt` muộn hơn; không bên nào có thì giữ bên thứ nhất (máy đang dùng).
 //   trường lạ  giữ nguyên, bên thứ nhất thắng.
 // Hàm thuần, không đổi tham số; gộp(x, x) = x và gộp lại kết quả với một bên không đổi gì (idempotent).
@@ -31,6 +32,7 @@ export function mergeStores(local: Store, remote: unknown): Store {
   assign(merged, "interview", mergeMaps(local.interview, remote.interview, (a: InterviewScore, b: InterviewScore) => (b.at > a.at ? b : a)));
   assign(merged, "saved", mergeMaps(local.saved, remote.saved, pickSaved));
   assign(merged, "code", mergeMaps(local.code, remote.code, (a: CodeDraft, b: CodeDraft) => (b.at > a.at ? b : a)));
+  assign(merged, "sims", mergeMaps(local.sims, remote.sims, (a: SimProgress, b: SimProgress) => ({ step: Math.max(a.step, b.step), at: Math.max(a.at, b.at) })));
   const remoteWinsPlan = remote.plan && (!local.plan || (remote.planAt ?? 0) > (local.planAt ?? 0));
   assign(merged, "plan", remoteWinsPlan ? remote.plan : local.plan);
   assign(merged, "planAt", remoteWinsPlan ? remote.planAt : local.planAt);

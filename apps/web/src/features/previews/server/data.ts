@@ -5,7 +5,7 @@ import { labAccess, type LabAccess } from "@/features/labs/access";
 import { getAllLabs, getLabPhases, getRenderedLab } from "@/features/labs/server/labs";
 import { getPracticeExercises, getPracticeStarter } from "@/features/practice/server/catalog";
 import { getPosts } from "@/features/posts/server/content";
-import { orderedFlows, placeFlow, toneOf, type Tone } from "@/features/simulations/layout";
+import { flowDiagram, orderedFlows, toneOf, type Tone } from "@/features/simulations/layout";
 import { getSqlExercise, getSqlExercises, getSqlSamples, getSqlSchema } from "@/features/sql-practice/server/catalog";
 import type { SqlSample, SqlTable } from "@/features/sql-practice/types";
 import type { Locale } from "@/lib/i18n";
@@ -41,9 +41,8 @@ export async function getFlowPreview(locale: Locale, id: string): Promise<FlowPr
   const index = orderedFlows.findIndex((item) => item.id === id);
   if (index === -1) return null;
   const flow = orderedFlows[index];
-  const layout = placeFlow(flow);
-  const label = (nodeId: string) => layout.byId.get(nodeId)?.label[locale] ?? nodeId;
-  const asyncEdges = new Set(flow.steps.filter((step) => step.kind === "async").map((step) => `${step.from}>${step.to}`));
+  const diagram = flowDiagram(flow, locale);
+  const label = (nodeId: string) => diagram.nodes.find((node) => node.id === nodeId)?.label ?? nodeId;
   const [posts, links] = await Promise.all([getPosts(locale), getPostInterviewLinks(locale, flow.post, 4)]);
   const bySlug = new Map(posts.map((post) => [post.slug, post]));
   return {
@@ -54,12 +53,7 @@ export async function getFlowPreview(locale: Locale, id: string): Promise<FlowPr
     summary: flow.takeaway[locale],
     totalSteps: flow.steps.length,
     steps: flow.steps.slice(0, PREVIEW_STEPS).map((step, number) => ({ number: number + 1, text: step.text[locale], from: label(step.from), to: label(step.to), tone: toneOf(step) })),
-    diagram: {
-      width: layout.width,
-      height: layout.height,
-      nodes: layout.nodes.map((node) => ({ id: node.id, label: node.label[locale], labelEn: node.label.en, sub: node.sub, x: node.x, y: node.y })),
-      edges: [...layout.edges.values()].map((edge) => ({ ...edge, isAsync: asyncEdges.has(edge.key) })),
-    },
+    diagram,
     posts: [flow.post, ...(flow.also ?? [])].flatMap((slug) => {
       const post = bySlug.get(slug);
       return post ? [{ title: post.title, path: `/posts/${slug}/` }] : [];

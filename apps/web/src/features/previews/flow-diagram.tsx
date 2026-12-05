@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { isDarkBrand } from "@/features/posts/tech-logos";
 import { LABEL_Y, MIN_SCALE, NODE, SIM_TEXT, SUB_Y } from "@/features/simulations/layout";
 import { nodeIcon } from "@/features/simulations/node-icons";
@@ -5,10 +6,11 @@ import type { FlowPreview } from "./server/data";
 
 // Sơ đồ tĩnh của một luồng cho bản xem trước: các khối và mũi tên, không số bước, không gói tin chạy (dựng ở server,
 // không tải bộ mô phỏng phía trình duyệt, nên không có dữ liệu các bước sau trong JS).
-export function FlowDiagram({ diagram, label }: { diagram: FlowPreview["diagram"]; label: string }) {
+// `fit`: co theo khung, không cuộn ngang (sơ đồ ở đầu trang Mô phỏng, chỉ hiện từ md); `children`: lớp vẽ đè lên sơ đồ.
+export function FlowDiagram({ diagram, label, fit, children }: { diagram: FlowPreview["diagram"]; label: string; fit?: boolean; children?: ReactNode }) {
   return (
-    <div className="overflow-x-auto bg-background">
-      <svg viewBox={`0 0 ${diagram.width} ${diagram.height}`} className="mx-auto block w-full" style={{ minWidth: Math.ceil(diagram.width * MIN_SCALE), maxWidth: Math.round(diagram.width * 1.25) }} role="img" aria-label={label}>
+    <div className={fit ? undefined : "overflow-x-auto bg-background"}>
+      <svg viewBox={`0 0 ${diagram.width} ${diagram.height}`} className="mx-auto block w-full" style={fit ? undefined : { minWidth: Math.ceil(diagram.width * MIN_SCALE), maxWidth: Math.round(diagram.width * 1.25) }} role="img" aria-label={label}>
         <defs>
           <marker id="preview-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M0 0 L10 5 L0 10 z" className="fill-border-strong dark:fill-muted-foreground/50" />
@@ -40,6 +42,7 @@ export function FlowDiagram({ diagram, label }: { diagram: FlowPreview["diagram"
             </g>
           );
         })}
+        {children}
       </svg>
     </div>
   );

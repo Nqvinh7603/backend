@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { archCategories } from "@shared/data/architecture";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { LevelMeter } from "@/features/posts/components/level-meter";
-import { orderedFlows } from "@/features/simulations/layout";
+import { PageBody } from "@/components/page-header";
+import { FlowCard } from "@/features/simulations/flow-card";
+import { SimulationsHero } from "@/features/simulations/hero";
+import { SimulationBrowser } from "@/features/simulations/index-client";
+import { flowGroups, orderedFlows } from "@/features/simulations/layout";
 import { LegacyHashRedirect } from "@/features/simulations/legacy-hash-redirect";
 import { simulationStrings } from "@/features/simulations/strings";
-import { isLocale, localePath } from "@/lib/i18n";
+import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/architecture">): Promise<Metadata> {
   const { lang } = await params;
@@ -16,43 +17,23 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/architectu
   return { title: text.title, description: text.body };
 }
 
-const PREVIEW_STEPS = 3;
-
-// Mô phỏng: 16 luồng xếp từ dễ tới khó, mỗi dòng có ba bước đầu đánh số (trùng số trên sơ đồ khi mở luồng).
+// Mô phỏng (đổi 05/12/2026, chủ dự án: danh sách chữ "nhàm"): đầu trang có sơ đồ thật đang chạy và ba con số, thanh lọc
+// một hàng (chủ đề, cấp độ), rồi các nhóm theo chủ đề, mỗi luồng một thẻ có ảnh thu nhỏ của chính sơ đồ luồng đó.
+// Khách cũng xem trang này: thẻ và đầu trang không có chữ của bước nào (chỉ khối, mũi tên, tên, một dòng "dạy gì").
 export default async function ArchitecturePage({ params }: PageProps<"/[lang]/architecture">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const text = simulationStrings(lang);
+  const groups = flowGroups();
+  const cards = Object.fromEntries(orderedFlows.map((flow) => [flow.id, <FlowCard key={flow.id} flow={flow} locale={lang} />]));
 
   return (
-    <PageBody className="max-w-[52rem]">
-      <PageHeader title={text.title} lead={text.body} />
-      <ol className="mt-8 border-t border-border">
-        {orderedFlows.map((flow, index) => (
-          <li key={flow.id} className="border-b border-border">
-            <Link href={localePath(lang, `/architecture/${flow.id}/`)} className="group grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[2.5rem_minmax(0,1fr)] sm:px-2">
-              <span className="text-ui leading-7 font-semibold text-muted-foreground tabular-nums group-hover:text-primary">{String(index + 1).padStart(2, "0")}</span>
-              <span className="min-w-0">
-                <span className="block text-item text-foreground group-hover:text-primary">{flow.title[lang]}</span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-muted-foreground">
-                  <LevelMeter level={flow.level} label={text.level[flow.level]} />
-                  <span>{archCategories[flow.category][lang]}</span>
-                  <span className="tabular-nums">{text.stepCount(flow.steps.length)}</span>
-                </span>
-                <ol className="mt-3 grid gap-1.5">
-                  {flow.steps.slice(0, PREVIEW_STEPS).map((step, number) => (
-                    <li key={number} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 text-desc text-foreground">
-                      <span className="flex size-5 items-center justify-center border border-border-strong text-meta font-semibold text-muted-foreground tabular-nums">{number + 1}</span>
-                      <span className="min-w-0">{step.text[lang]}</span>
-                    </li>
-                  ))}
-                  {flow.steps.length > PREVIEW_STEPS && <li className="pl-8 text-meta text-muted-foreground">{text.moreSteps(flow.steps.length - PREVIEW_STEPS)}</li>}
-                </ol>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
+    <PageBody>
+      <SimulationsHero locale={lang} flows={orderedFlows} />
+      <SimulationBrowser
+        locale={lang}
+        groups={groups.map((group) => ({ category: group.category, label: archCategories[group.category][lang], flows: group.flows.map((flow) => ({ id: flow.id, level: flow.level })) }))}
+        cards={cards}
+      />
       <LegacyHashRedirect locale={lang} ids={orderedFlows.map((flow) => flow.id)} />
     </PageBody>
   );

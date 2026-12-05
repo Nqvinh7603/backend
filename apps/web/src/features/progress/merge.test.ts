@@ -6,6 +6,14 @@ import { emptyStore, type Store } from "./schema";
 const store = (patch: Partial<Store>): Store => ({ ...emptyStore(), ...patch });
 
 describe("mergeStores", () => {
+  it("Given simulation progress on two devices, When merged, Then each flow keeps the furthest step and latest time", () => {
+    const local = store({ sims: { a: { step: 3, at: 200 }, b: { step: 2, at: 50 } } });
+    const remote = store({ sims: { a: { step: 5, at: 100 }, c: { step: 4, at: 300 } } });
+    const merged = mergeStores(local, remote);
+    expect(merged.sims).toEqual({ a: { step: 5, at: 200 }, b: { step: 2, at: 50 }, c: { step: 4, at: 300 } });
+    expect(mergeStores(merged, remote)).toEqual(merged);
+  });
+
   it("Given learned posts on both sides, When merged, Then the result is the union keeping the earlier time", () => {
     const local = store({ learned: { a: 200, b: 100 } });
     const remote = store({ learned: { a: 100, c: 300 } });
