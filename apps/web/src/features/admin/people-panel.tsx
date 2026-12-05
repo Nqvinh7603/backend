@@ -1,7 +1,7 @@
 "use client";
 
 import { consentStatus } from "@/features/account/marketing";
-import { Check, History, Lock, LockOpen, MoreHorizontal, PanelRight, Plus, UserMinus, UserPlus } from "lucide-react";
+import { Check, History, Lock, LockOpen, LogIn, MoreHorizontal, PanelRight, Plus, UserMinus, UserPlus } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,7 +19,9 @@ import { LoadError } from "./list-states";
 import { formatDay, lastActiveDay, peopleRequest, type PeopleTab } from "./people-format";
 import { peopleStrings, type PeopleStrings } from "./people-strings";
 import { isRowOpenClick, readUserParam } from "./person-detail-format";
+import { ImpersonateDialog, impersonateLabel } from "./impersonate-dialog";
 import { PersonDetailSheet } from "./person-detail-sheet";
+import { canImpersonate } from "@/features/access/impersonation";
 import { RevokeDialog, ViewHistoryDialog } from "./pro-dialogs";
 import { GrantDialog } from "./pro-panel";
 import { assignableRoles, byRankDesc, canChangeUserRole, canChangeUserStatus, canManagePro, canViewPersonDetail, has, type Actor } from "./rbac";
@@ -43,7 +45,7 @@ function loadPeople(request: URLSearchParams, isAll: boolean, isAuto: boolean) {
   }, isAuto).then((result) => ({ ...result, counts: counts! }));
 }
 
-type Dialog = { kind: "grant"; email: string } | { kind: "views" | "revoke"; user: ProUser };
+type Dialog = { kind: "grant"; email: string } | { kind: "views" | "revoke"; user: ProUser } | { kind: "impersonate"; person: { id: number; name?: string | null; email: string } };
 
 // Bảng Người dùng (05/12/2026, chủ dự án: "Pro và người nhận bản tin phải nằm chung với người dùng"): mỗi tài khoản một dòng
 // kèm vai trò, gói Pro, bản tin, nguồn đăng ký; tab Tất cả / Pro / Nhận email / Quản trị viên là bộ lọc của cùng bảng.
@@ -186,7 +188,8 @@ export function PeoplePanel({ locale, actor, roles, tab, onCounts }: { locale: L
         />
       )}
       {dialog?.kind === "views" && <ViewHistoryDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} />}
-      {canDetail && <PersonDetailSheet locale={locale} userId={detailId} onClose={() => setParams({ user: null }, "replace")} />}
+      {canDetail && <PersonDetailSheet locale={locale} userId={detailId} actorId={actor.id} onClose={() => setParams({ user: null }, "replace")} onImpersonate={(person) => setDialog({ kind: "impersonate", person })} />}
+      {dialog?.kind === "impersonate" && <ImpersonateDialog locale={locale} person={dialog.person} onClose={() => setDialog(null)} />}
       {dialog?.kind === "revoke" && <RevokeDialog locale={locale} user={dialog.user} onClose={() => setDialog(null)} onDone={reload} />}
     </div>
   );
@@ -287,11 +290,17 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
                 <MoreHorizontal aria-hidden />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-64">
               {onOpen && (
                 <DropdownMenuItem onSelect={() => onOpen(person.id)}>
                   <PanelRight aria-hidden />
                   {people.detail}
+                </DropdownMenuItem>
+              )}
+              {onOpen && canImpersonate(actor.id, person) && (
+                <DropdownMenuItem onSelect={() => onDialog({ kind: "impersonate", person })}>
+                  <LogIn aria-hidden />
+                  {impersonateLabel(locale)}
                 </DropdownMenuItem>
               )}
               {canManage && !person.pro && (

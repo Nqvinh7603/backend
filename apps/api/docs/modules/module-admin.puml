@@ -24,7 +24,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
-Rel(ApiApplication.ApiApplication.Admin, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Admin, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Admin, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)

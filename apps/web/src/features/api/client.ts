@@ -1,5 +1,7 @@
 "use client";
 
+import { IMPERSONATION_BLOCKED, IMPERSONATION_BLOCKED_EVENT, impersonationBlockedMessage } from "@/features/access/impersonation";
+
 // Gọi Spring Boot qua /api (cùng origin, cookie phiên httpOnly). Lệnh ghi gửi kèm CSRF token đọc từ cookie XSRF-TOKEN.
 // Vai trò hệ thống; vai trò tuỳ chỉnh có khoá riêng (A-Z, 0-9, _), nên ở mọi chỗ khoá vai trò là string.
 export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
@@ -12,7 +14,7 @@ export type PeopleCounts = { all: number; pro: number; newsletter: number; admin
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
 // GET /api/admin/people/{id}/detail (chỉ OWNER, mỗi lần xem ghi audit): tóm tắt hoạt động, chỉ đọc. Bảng cá nhân chỉ có số đếm.
 export type PersonDetail = {
-  account: { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleName?: string | null; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastSeenAt?: string | null; newsletter: boolean; auth: { google: boolean; password: boolean; passwordVerified: boolean }; pro?: PersonPro | null; signup?: { source: string; recordedAt?: string | null } | null };
+  account: { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleName?: string | null; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastSeenAt?: string | null; newsletter: boolean; auth: { google: boolean; password: boolean; passwordVerified: boolean }; pro?: PersonPro | null; signup?: { source: string; recordedAt?: string | null } | null; lastImpersonatedAt?: string | null };
   onboarding?: { answerAt?: string | null; codeAt?: string | null; simulationAt?: string | null; completedAt?: string | null; dismissedAt?: string | null } | null;
   interview: { learnedCards: number; dueCards: number; recentViews: { question: string; title?: string | null; day: string; hits: number }[] };
   code: { exercises: number; solved: number; recent: { exercise: string; runs: number; submits: number; solvedAt?: string | null; lastAt: string }[] };
@@ -83,6 +85,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const response = await fetch(`/api${path}`, { method, headers, credentials: "same-origin", body: init.body === undefined ? undefined : JSON.stringify(init.body) });
   if (!response.ok) {
     const problem = (await response.json().catch(() => null)) as { detail?: string; title?: string; error?: string } | null;
+    // Đang đăng nhập hộ mà thao tác bị API chặn: dải báo (features/shell/impersonation.tsx) hiện thông báo ngắn.
+    if (problem?.error === IMPERSONATION_BLOCKED) {
+      window.dispatchEvent(new Event(IMPERSONATION_BLOCKED_EVENT));
+      throw new ApiError(403, impersonationBlockedMessage(document.documentElement.lang), IMPERSONATION_BLOCKED);
+    }
     const retryAfter = Number(response.headers.get("Retry-After"));
     throw new ApiError(response.status, problem?.detail ?? problem?.title ?? problem?.error ?? response.statusText, problem?.error, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined);
   }

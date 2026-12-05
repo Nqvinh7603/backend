@@ -19,9 +19,13 @@ public final class SessionAuthentication extends AbstractAuthenticationToken {
 
 	private final SessionUser user;
 
-	private SessionAuthentication(SessionUser user, List<GrantedAuthority> authorities) {
+	/** Set only on the per-request authentication of an impersonated session; never stored in the session. */
+	private final Impersonation impersonation;
+
+	private SessionAuthentication(SessionUser user, List<GrantedAuthority> authorities, Impersonation impersonation) {
 		super(authorities);
 		this.user = user;
+		this.impersonation = impersonation;
 		setAuthenticated(true);
 	}
 
@@ -35,10 +39,25 @@ public final class SessionAuthentication extends AbstractAuthenticationToken {
 	 * @param permissions permission keys without the {@code PERM_} prefix
 	 */
 	public static SessionAuthentication of(long userId, String role, Set<String> permissions) {
+		return new SessionAuthentication(new SessionUser(userId), authorities(role, permissions), null);
+	}
+
+	/** The member as principal, with the owner's impersonation attached (per request only). */
+	static SessionAuthentication impersonating(Impersonation impersonation, String role, Set<String> permissions) {
+		return new SessionAuthentication(new SessionUser(impersonation.targetId()), authorities(role, permissions),
+				impersonation);
+	}
+
+	private static List<GrantedAuthority> authorities(String role, Set<String> permissions) {
 		List<GrantedAuthority> authorities = new ArrayList<>();
 		authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
 		permissions.stream().sorted().forEach(p -> authorities.add(new SimpleGrantedAuthority("PERM_" + p)));
-		return new SessionAuthentication(new SessionUser(userId), authorities);
+		return authorities;
+	}
+
+	/** Null unless the owner is acting as this principal. */
+	public Impersonation impersonation() {
+		return impersonation;
 	}
 
 	public static String principalName(long userId) {

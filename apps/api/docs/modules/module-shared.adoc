@@ -13,6 +13,7 @@
 _Others_
 
 * `c.v.a.s.error.ProblemWriter`
+* `c.v.a.s.security.SessionImpersonation`
 * `c.v.a.s.security.SessionSignIn`
 * `c.v.a.s.security.SessionTerminator`
 * `c.v.a.s.web.RequestIdFilter`

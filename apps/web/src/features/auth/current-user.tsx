@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { ImpersonationInfo } from "@/features/access/impersonation";
 import { parseViewAs, VIEW_AS_COOKIE, type ViewAs } from "@/features/access/view-as";
 import type { MarketingFields } from "@/features/account/marketing";
 
@@ -25,6 +26,8 @@ export type CurrentUser = {
   tier?: "MEMBER" | "PRO";
   bypass?: boolean;
   proExpiresAt?: string | null;
+  // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
+  impersonation?: ImpersonationInfo | null;
 } & MarketingFields;
 
 export function isProUser(user: CurrentUser | null) {

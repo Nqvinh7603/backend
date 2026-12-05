@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { IMPERSONATION_BLOCKED, impersonationBlockedMessage } from "@/features/access/impersonation";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -85,7 +86,9 @@ export function IdeTokens({ locale }: { locale: Locale }) {
       await action();
       setState({ isBusy: false });
     } catch (cause) {
-      setState({ isBusy: false, error: cause instanceof ApiError && cause.status === 409 ? t.errors.conflict : t.errors.generic });
+      // Chủ site đang đăng nhập hộ: API chặn tạo / thu hồi token (403 impersonation_blocked), hiện đúng lý do thay vì lỗi chung.
+      const blocked = cause instanceof ApiError && cause.code === IMPERSONATION_BLOCKED;
+      setState({ isBusy: false, error: blocked ? impersonationBlockedMessage(locale) : cause instanceof ApiError && cause.status === 409 ? t.errors.conflict : t.errors.generic });
     }
   }
 

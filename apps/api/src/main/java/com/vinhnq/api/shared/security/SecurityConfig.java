@@ -66,7 +66,8 @@ class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
-			AccountLookup accounts, BearerTokenLookup bearerTokens, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
+			AccountLookup accounts, SessionImpersonation impersonations, ImpersonationAudit impersonationAudit,
+			BearerTokenLookup bearerTokens, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
 			ObservabilityProperties observability, InternalProperties internal) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
@@ -91,7 +92,7 @@ class SecurityConfig {
 				.ignoringRequestMatchers(BearerTokenFilter::isBearerRequest))
 			.addFilterBefore(new BearerTokenFilter(bearerTokens, problems), CsrfFilter.class)
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
-			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
+			.addFilterBefore(new AccountStatusFilter(accounts, impersonations, impersonationAudit, problems), AuthorizationFilter.class)
 			.headers(h -> securityHeaders(h, app))
 			.oauth2Login(o -> o.loginPage(AuthPaths.LOGIN)
 				.authorizationEndpoint(e -> e.baseUri(AuthPaths.AUTHORIZATION_BASE))

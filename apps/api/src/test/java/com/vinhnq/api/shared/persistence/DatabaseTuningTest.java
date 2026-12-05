@@ -31,6 +31,7 @@ class DatabaseTuningTest extends IntegrationTestSupport {
 			admin user list, recent login first          | select id from app_user order by last_login_at desc nulls last, id desc limit 20                                                | app_user_last_login_ix
 			user by email (login, linking)               | select id from app_user where lower(email) = 'a@example.com'                                                                     | app_user_email_lower_uq
 			audit log keyset page                        | select id from audit_log where id < 1000 order by id desc limit 51                                                                | audit_log_pkey
+			last impersonation of a user                 | select max(at) from audit_log where target = 'user:1' and action = 'impersonation.start'                                         | audit_log_target_action_at_ix
 			review queue by status                       | select id from contribution where status = 'PENDING' order by created_at desc limit 20                                           | contribution_status_created_ix
 			review queue unfiltered                      | select id from contribution order by created_at desc, id limit 20                                                                | contribution_created_ix
 			public questions for a post                  | select id from contribution where status = 'ACCEPTED' and type = 'QUESTION' and post_slug = 'x' and locale = 'vi' order by reviewed_at desc | contribution_public_questions_ix

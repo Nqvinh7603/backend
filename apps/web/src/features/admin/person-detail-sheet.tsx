@@ -1,8 +1,10 @@
 "use client";
 
-import { Check, Circle } from "lucide-react";
+import { Check, Circle, LogIn } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { canImpersonate } from "@/features/access/impersonation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type PersonDetail } from "@/features/api/client";
@@ -12,6 +14,7 @@ import { LoadError } from "./list-states";
 import { formatDay } from "./people-format";
 import { peopleStrings } from "./people-strings";
 import { activityLevels, authMethods, onboardingSteps, type AuthMethod, type OnboardingStep } from "./person-detail-format";
+import { impersonateLabel } from "./impersonate-dialog";
 import { formatDate, formatVnd } from "./pro-format";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage } from "./use-resource";
@@ -26,6 +29,7 @@ const TEXT = {
     joined: "Tham gia",
     lastLogin: "Đăng nhập cuối",
     lastSeen: "Phiên gần nhất",
+    lastImpersonated: "Lần đăng nhập hộ gần nhất",
     auth: "Đăng nhập bằng",
     authMethod: { google: "Google", password: "Mật khẩu (đã xác minh)", passwordUnverified: "Mật khẩu (chưa xác minh)" } satisfies Record<AuthMethod, string>,
     activity: "14 ngày gần đây",
@@ -71,6 +75,7 @@ const TEXT = {
     joined: "Joined",
     lastLogin: "Last sign-in",
     lastSeen: "Last session",
+    lastImpersonated: "Last signed in as",
     auth: "Signs in with",
     authMethod: { google: "Google", password: "Password (verified)", passwordUnverified: "Password (unverified)" } satisfies Record<AuthMethod, string>,
     activity: "Last 14 days",
@@ -111,9 +116,10 @@ const TEXT = {
 
 type Text = (typeof TEXT)["vi"];
 
-// Ngăn Chi tiết người dùng (05/12/2026, chủ dự án: "bấm vào dòng để xem chi tiết"): chỉ OWNER, chỉ đọc, không đăng nhập thay.
+// Ngăn Chi tiết người dùng (05/12/2026, chủ dự án: "bấm vào dòng để xem chi tiết"): chỉ OWNER, chỉ đọc; nút đăng nhập hộ mở hộp xác nhận (impersonate-dialog.tsx).
 // Trượt từ phải, rộng 30rem; dưới sm phủ cả màn. Một lần gọi API; bảng cá nhân chỉ hiện số đếm.
-export function PersonDetailSheet({ locale, userId, onClose }: { locale: Locale; userId: number | null; onClose: () => void }) {
+// Nút "Đăng nhập với tư cách người này" ở đầu ngăn: chỉ với thành viên thường còn hoạt động, không phải chính mình.
+export function PersonDetailSheet({ locale, userId, actorId, onClose, onImpersonate }: { locale: Locale; userId: number | null; actorId: number; onClose: () => void; onImpersonate: (person: { id: number; name?: string | null; email: string }) => void }) {
   const text = TEXT[locale];
   const [state, setState] = useState<{ id: number; detail?: PersonDetail; error?: string } | null>(null);
   const [version, setVersion] = useState(0);
@@ -150,6 +156,14 @@ export function PersonDetailSheet({ locale, userId, onClose }: { locale: Locale;
             <SheetDescription className="truncate text-meta">{detail ? detail.account.email : text.readOnly}</SheetDescription>
           </div>
         </div>
+        {detail && canImpersonate(actorId, detail.account) && (
+          <div className="border-b border-border px-6 py-3">
+            <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => onImpersonate(detail.account)}>
+              <LogIn aria-hidden />
+              {impersonateLabel(locale)}
+            </Button>
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto px-6 py-6">
           {current?.error && <LoadError locale={locale} message={current.error} onRetry={() => setVersion((value) => value + 1)} />}
           {!current && <DetailSkeleton />}
@@ -200,6 +214,7 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
         <Row label={text.joined}>{formatDate(locale, account.createdAt)}</Row>
         <Row label={text.lastLogin}>{account.lastLoginAt ? formatDate(locale, account.lastLoginAt, true) : text.never}</Row>
         <Row label={text.lastSeen}>{account.lastSeenAt ? formatDate(locale, account.lastSeenAt, true) : text.never}</Row>
+        <Row label={text.lastImpersonated}>{account.lastImpersonatedAt ? formatDate(locale, account.lastImpersonatedAt, true) : text.never}</Row>
         <Row label={text.auth}>{methods.length ? methods.map((method) => text.authMethod[method]).join(", ") : "—"}</Row>
       </dl>
 

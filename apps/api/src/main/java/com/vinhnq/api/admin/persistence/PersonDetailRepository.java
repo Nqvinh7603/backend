@@ -70,6 +70,7 @@ public class PersonDetailRepository {
 				       pc.user_id is not null as has_password, pc.verified_at is not null as password_verified,
 				       ss.source as signup_source, ss.created_at as signup_at,
 				       (select max(s.last_access_time) from spring_session s where s.principal_name = :principal) as last_seen_ms,
+				       (select max(a.at) from audit_log a where a.target = :target and a.action = 'impersonation.start') as last_impersonated_at,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
 				""" + PeopleRepository.PRO_SOURCE + """
 				from app_user u join role r on r.id = u.role_id
@@ -82,6 +83,7 @@ public class PersonDetailRepository {
 		return jdbc.sql(sql)
 			.param("id", userId)
 			.param("principal", Long.toString(userId))
+			.param("target", "user:" + userId)
 			.query((rs, n) -> {
 				long lastSeen = rs.getLong("last_seen_ms");
 				Instant seen = rs.wasNull() ? null : Instant.ofEpochMilli(lastSeen);
@@ -94,7 +96,8 @@ public class PersonDetailRepository {
 						rs.getBoolean("notify_new_posts"),
 						new Auth(rs.getBoolean("google"), rs.getBoolean("has_password"),
 								rs.getBoolean("password_verified")),
-						pro, source == null ? null : new Signup(source, instant(rs, "signup_at")));
+						pro, source == null ? null : new Signup(source, instant(rs, "signup_at")),
+						instant(rs, "last_impersonated_at"));
 			})
 			.optional();
 	}

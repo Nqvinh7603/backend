@@ -6,6 +6,7 @@ import com.vinhnq.api.pro.domain.TrialOutcome;
 import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.TrialRepository;
+import com.vinhnq.api.shared.security.Impersonation;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -67,6 +68,10 @@ public class TrialService {
 		boolean mockStarted = counts.getOrDefault(TrialKind.MOCK, 0) > 0;
 		if (used >= limit || (kind == TrialKind.MOCK_ANSWER && !mockStarted)) {
 			return new TrialOutcome(false, false, used, limit, resetAt);
+		}
+		if (Impersonation.active()) {
+			// The owner signed in as this member: same answer, but today's trial is not spent.
+			return new TrialOutcome(true, false, used, limit, resetAt);
 		}
 		if (trials.insert(userId, day, kind, item, now) && kind != TrialKind.MOCK_ANSWER) {
 			events.publishEvent(new ProTrialUsed(userId, kind, item));

@@ -29,6 +29,7 @@ public class SessionSignIn {
 	/** @param role role name without the {@code ROLE_} prefix */
 	public void signIn(long userId, String role, HttpServletRequest request, HttpServletResponse response) {
 		if (request.getSession(false) != null) {
+			SessionImpersonation.clearAttributes(request.getSession(false));
 			request.changeSessionId();
 		}
 		SecurityContext context = contexts.createEmptyContext();
