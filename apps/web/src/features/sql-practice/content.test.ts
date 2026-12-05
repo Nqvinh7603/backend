@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { buildSqlPractice, CATALOG_FILE, createSandbox, readExercises, readSeed, SEED_FILE } from "../../../scripts/build-sql-practice.mjs";
+import { buildSqlPractice, CATALOG_FILE, createSandbox, readExercises, readSeed, SAMPLES_FILE, SEED_FILE } from "../../../scripts/build-sql-practice.mjs";
 import { compareResults, type ResultSet } from "./compare";
-import type { SqlOutcome } from "./run-sql";
+import { withSetup, type SqlOutcome } from "./run-sql";
 
 // Bộ bài SQL (src/content/sql-practice) chạy thật trên PGlite: lời giải của mọi bài khớp kết quả đúng đã commit, câu SQL
 // lỗi của bài "Sửa SQL của AI" không qua, các bẫy kinh điển nêu trong đề cũng không qua, và file sinh ra không cũ.
@@ -56,9 +56,10 @@ describe("SQL practice content", () => {
   });
 
   it("the generated catalog and seed are up to date (run node scripts/build-sql-practice.mjs)", async () => {
-    const { catalog, seed } = await buildSqlPractice();
+    const { catalog, seed, samples } = await buildSqlPractice();
     expect(JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8"))).toEqual(catalog);
     expect(JSON.parse(fs.readFileSync(SEED_FILE, "utf8"))).toEqual(seed);
+    expect(JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8"))).toEqual(samples);
   }, 120_000);
 });
 
@@ -79,5 +80,15 @@ describe("PGlite sandbox", () => {
   it("grades the last statement that returns rows and returns values as PostgreSQL text", async () => {
     const outcome = await sandbox.run("CREATE TEMP TABLE t AS SELECT 1; SELECT 1.50::numeric AS n, date '2026-01-02' AS d, true AS b, NULL::int AS x");
     expect(outcome.ok && outcome.result.rows).toEqual([["1.50", "2026-01-02", "t", null]]);
+  });
+
+  it("runs a custom case's setup SQL before the query, and the error offset points back into the query", async () => {
+    const custom = withSetup("INSERT INTO categories (id, name) VALUES (99, 'Test');", "SELECT count(*) AS n FROM categories");
+    const outcome = await sandbox.run(custom.sql);
+    expect(outcome.ok && outcome.result.rows[0][0]).toBe("9");
+    const broken = withSetup("-- nothing", "SELECT * FROM nope");
+    const failed = await sandbox.run(broken.sql);
+    expect(!failed.ok && failed.error.position! - broken.offset).toBe(15);
+    expect(withSetup("  ", "SELECT 1")).toEqual({ sql: "SELECT 1", offset: 0 });
   });
 });

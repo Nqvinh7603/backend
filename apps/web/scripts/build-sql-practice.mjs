@@ -2,6 +2,7 @@
 // chạy lời giải của từng bài trên PGlite (PostgreSQL thật, bản WASM) và ghi:
 //   src/features/sql-practice/server/catalog.generated.json  đề, gợi ý, lời giải, kết quả đúng (chỉ server đọc)
 //   src/features/sql-practice/seed.generated.json             schema + dữ liệu mẫu cho Web Worker trong trình duyệt
+//   src/features/sql-practice/server/samples.generated.json   vài dòng đầu của mỗi bảng (đề bài hiện dạng lưới)
 // Sửa nội dung bài thì chạy lại: node scripts/build-sql-practice.mjs. Test sql-practice/content.test.ts báo khi file cũ.
 //   --check  chỉ kiểm, không ghi (thoát 1 khi file đã cũ)
 import fs from "node:fs";
@@ -17,6 +18,9 @@ export const SOURCE_DIR = path.join(here, "../../../src/content/sql-practice");
 const FEATURE_DIR = path.join(here, "../src/features/sql-practice");
 export const CATALOG_FILE = path.join(FEATURE_DIR, "server/catalog.generated.json");
 export const SEED_FILE = path.join(FEATURE_DIR, "seed.generated.json");
+export const SAMPLES_FILE = path.join(FEATURE_DIR, "server/samples.generated.json");
+// Số dòng mẫu mỗi bảng hiện trong đề (theo khoá chính tăng dần).
+const SAMPLE_ROWS = 5;
 
 const LANGS = ["vi", "en"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -94,6 +98,17 @@ export async function createSandbox(seed) {
   };
 }
 
+// Vài dòng đầu của mỗi bảng, dạng chữ như psql in ra (cùng runSql với lúc chấm), để đề bài hiện lưới dữ liệu mẫu.
+async function sampleRows(sandbox, schema) {
+  const samples = {};
+  for (const table of schema) {
+    const outcome = await sandbox.run(`SELECT * FROM ${table.name} ORDER BY 1 LIMIT ${SAMPLE_ROWS}`);
+    if (!outcome.ok) throw new Error(`sql-practice: cannot sample ${table.name}: ${outcome.error.message}`);
+    samples[table.name] = { columns: outcome.result.columns, rows: outcome.result.rows };
+  }
+  return samples;
+}
+
 async function describeSchema(sandbox, exercises) {
   const db = await sandbox.fresh();
   try {
@@ -132,17 +147,18 @@ export async function buildSqlPractice(dir = SOURCE_DIR) {
     const { buggy, ...rest } = exercise;
     items.push({ ...rest, starter: buggy ? { vi: buggy, en: buggy } : STARTER, expected: outcome.result });
   }
-  return { catalog: { schema, exercises: items }, seed: { sql: seed } };
+  return { catalog: { schema, exercises: items }, seed: { sql: seed }, samples: await sampleRows(sandbox, schema) };
 }
 
 const json = (value) => `${JSON.stringify(value, null, 1)}\n`;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const isCheck = process.argv.includes("--check");
-  const { catalog, seed } = await buildSqlPractice();
+  const { catalog, seed, samples } = await buildSqlPractice();
   const outputs = [
     [CATALOG_FILE, json(catalog)],
     [SEED_FILE, json(seed)],
+    [SAMPLES_FILE, json(samples)],
   ];
   let stale = 0;
   for (const [file, content] of outputs) {

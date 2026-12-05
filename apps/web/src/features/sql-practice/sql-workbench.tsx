@@ -1,47 +1,73 @@
 "use client";
 
-import { Check, ChevronRight, CircleAlert, Clock, Eye, Lightbulb, LoaderCircle, Play, RotateCcw, Send, X } from "lucide-react";
+import { Check, ChevronRight, Clock, Eye, Lightbulb, Plus, RotateCcw, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import type { Diagnostic } from "@/features/coderun/api";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
+import { CaseChips, DataGrid, RunButtons, RunHistory, VerdictLine } from "@/features/coderun/workspace/parts";
+import { markResultRows } from "@/features/coderun/workspace/result-diff";
+import { workspaceStrings } from "@/features/coderun/workspace/strings";
+import { useRunHistory } from "@/features/coderun/workspace/use-run-history";
+import { ExerciseWorkspace, type ConsoleTab, type WorkspaceNav } from "@/features/coderun/workspace/workspace";
 import { ProLockPanel } from "@/features/pro/lock-panel";
 import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { addAttempt, ATTEMPTS_FOR_SOLUTION, getAttempts, progressKey } from "./attempts";
-import { compareResults, type Cell, type ResultSet, type Verdict } from "./compare";
-import { lineColumn, type SqlError, type SqlOutcome } from "./run-sql";
+import { compareResults, type ResultSet, type Verdict } from "./compare";
+import { lineColumn, withSetup, type SqlError, type SqlOutcome } from "./run-sql";
 import { prepareDatabase, runQuery, TIMEOUT_MS } from "./runner";
+import { SampleGrid } from "./sql-task";
 import { sqlStrings } from "./strings";
-import type { SqlCheck, SqlExerciseView, SqlSolution } from "./types";
+import type { SqlCheck, SqlExerciseView, SqlSample, SqlSolution, SqlTable } from "./types";
 import "@/features/coderun/coderun.css";
 
 // Cùng editor CodeMirror với bài Java, chế độ SQL của PostgreSQL; tải lười cùng lang-sql sau khi khung đã hiện.
 const CodeEditor = dynamic(() => import("./sql-editor").then((module) => module.SqlEditor), {
   ssr: false,
-  loading: () => <div className="min-h-[18rem] bg-card" aria-hidden="true" />,
+  loading: () => <div className="h-full bg-card" aria-hidden="true" />,
 });
 
 type CheckState = { kind: "loading" } | { kind: "ready"; check: SqlCheck } | { kind: "locked" } | { kind: "error" };
-type RunState =
-  | { kind: "idle" }
-  | { kind: "busy"; mode: "run" | "submit"; loadingDb: boolean }
-  | { kind: "done"; mode: "run" | "submit"; outcome: SqlOutcome; ms: number; sql: string; verdict: Verdict | null }
-  | { kind: "timeout" }
-  | { kind: "fatal"; message: string };
+type Done = {
+  kind: "done";
+  mode: "run" | "submit";
+  outcome: SqlOutcome;
+  ms: number;
+  sql: string;
+  offset: number;
+  caseName: string;
+  custom: boolean;
+  verdict: Verdict | null;
+};
+type RunState = { kind: "idle" } | { kind: "busy"; mode: "run" | "submit"; loadingDb: boolean } | Done | { kind: "timeout" } | { kind: "fatal"; message: string };
 
 const MAX_SHOWN_ROWS = 200;
-const MAX_DIFF_ROWS = 20;
 
-// Trang luyện một bài SQL: đề (server dựng sẵn, truyền vào `task`), gợi ý, bảng dữ liệu, editor, Chạy / Nộp bài, kết quả.
-// Chấm ngay trong trình duyệt: chạy SQL của người học trên PGlite rồi so với kết quả đúng tải từ /practice/sql/data/<slug>/.
-export function SqlWorkbench({ locale, exercise, task, schema }: { locale: Locale; exercise: SqlExerciseView; task: ReactNode; schema: ReactNode }) {
+// Màn làm một bài SQL: đề + bảng dữ liệu (server dựng sẵn) bên trái; editor, Test case (dữ liệu mẫu + case tự thêm) và
+// Kết quả bên phải. Chấm ngay trong trình duyệt: chạy SQL trên PGlite rồi so với kết quả đúng tải từ /practice/sql/data/<slug>/.
+export function SqlWorkbench({
+  locale,
+  exercise,
+  nav,
+  task,
+  schema,
+  inputTables,
+}: {
+  locale: Locale;
+  exercise: SqlExerciseView;
+  nav: WorkspaceNav;
+  task: ReactNode;
+  schema: ReactNode;
+  inputTables: { table: SqlTable; sample: SqlSample }[];
+}) {
   const text = sqlStrings(locale);
+  const ws = workspaceStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
   const { user, isLoading: isUserLoading } = useCurrentUser();
@@ -49,13 +75,17 @@ export function SqlWorkbench({ locale, exercise, task, schema }: { locale: Local
   const solved = Boolean(isHydrated && store.solved?.[key]);
   const saved = store.code?.[key]?.source;
   const editor = useRef<JavaEditorHandle>(null);
+  const history = useRunHistory(key);
   const [source, setSource] = useState<string | null>(null);
   const [run, setRun] = useState<RunState>({ kind: "idle" });
   const [fetchedCheck, setCheck] = useState<CheckState>({ kind: "loading" });
   const [checkVersion, setCheckVersion] = useState(0);
-  // Số lần nộp sai: đọc từ localStorage sau hydrate; đếm thêm trong phiên phòng khi không ghi được vào trình duyệt.
   const [sessionAttempts, setSessionAttempts] = useState(0);
   const [hintsShown, setHintsShown] = useState(0);
+  const [consoleTab, setConsoleTab] = useState<ConsoleTab>("tests");
+  const [cases, setCases] = useState<string[]>([]);
+  const [activeCase, setActiveCase] = useState(0);
+  const [version, setVersion] = useState(0);
   const canGrade = exercise.access === "free" || isProUser(user);
   const check = useMemo<CheckState>(() => (!isUserLoading && !canGrade ? { kind: "locked" } : fetchedCheck), [isUserLoading, canGrade, fetchedCheck]);
   const attempts = Math.max(isHydrated ? getAttempts(exercise.slug) : 0, sessionAttempts);
@@ -71,7 +101,10 @@ export function SqlWorkbench({ locale, exercise, task, schema }: { locale: Local
   useEffect(() => {
     if (isUserLoading || !canGrade) return;
     let alive = true;
-    fetch(localePath(locale, `/practice/sql/data/${exercise.slug}/`), { credentials: "same-origin", cache: "no-store" })
+    fetch(localePath(locale, `/practice/sql/data/${exercise.slug}/`), {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
       .then(async (response) => {
         if (!alive) return;
         if (response.status === 403) return setCheck({ kind: "locked" });
@@ -91,27 +124,61 @@ export function SqlWorkbench({ locale, exercise, task, schema }: { locale: Local
     return () => window.clearTimeout(timer);
   }, [key, source]);
 
-  const execute = useCallback(
-    async (mode: "run" | "submit") => {
-      if (source === null || run.kind === "busy") return;
-      if (mode === "submit" && check.kind !== "ready") return;
-      saveCode(key, source);
-      setRun({ kind: "busy", mode, loadingDb: false });
-      const slow = window.setTimeout(() => setRun((current) => (current.kind === "busy" ? { ...current, loadingDb: true } : current)), 400);
-      const reply = await runQuery(source);
-      window.clearTimeout(slow);
-      if (reply.kind === "timeout") return setRun({ kind: "timeout" });
-      if (reply.kind === "fatal") return setRun({ kind: "fatal", message: reply.message });
-      let verdict: Verdict | null = null;
-      if (mode === "submit" && check.kind === "ready" && reply.outcome.ok) verdict = compareResults(check.check.expected, reply.outcome.result, check.check.orderMatters);
-      if (mode === "submit") {
-        if (verdict?.ok) markSolved(key);
-        else setSessionAttempts((value) => Math.max(value + 1, addAttempt(exercise.slug)));
-      }
-      setRun({ kind: "done", mode, outcome: reply.outcome, ms: reply.ms, sql: source, verdict });
-    },
-    [check, exercise.slug, key, run.kind, source],
-  );
+  const busy = run.kind === "busy";
+  const canSubmit = check.kind === "ready";
+
+  const execute = async (mode: "run" | "submit") => {
+    if (source === null || run.kind === "busy") return;
+    if (mode === "submit" && check.kind !== "ready") return;
+    saveCode(key, source);
+    setConsoleTab("result");
+    setVersion((value) => value + 1);
+    setRun({ kind: "busy", mode, loadingDb: false });
+    // Nộp bài luôn chấm trên dữ liệu mẫu; Chạy dùng case đang chọn (0 = dữ liệu mẫu).
+    const custom = mode === "run" && activeCase > 0;
+    const { sql, offset } = custom ? withSetup(cases[activeCase - 1] ?? "", source) : { sql: source, offset: 0 };
+    const caseName = custom ? text.customCase(activeCase + 1) : text.baseCase;
+    const slow = window.setTimeout(() => setRun((current) => (current.kind === "busy" ? { ...current, loadingDb: true } : current)), 400);
+    const reply = await runQuery(sql);
+    window.clearTimeout(slow);
+    const kind = mode;
+    if (reply.kind === "timeout") {
+      history.add({
+        mode: kind,
+        status: "error",
+        note: text.timeout(TIMEOUT_MS / 1000),
+      });
+      return setRun({ kind: "timeout" });
+    }
+    if (reply.kind === "fatal") {
+      history.add({ mode: kind, status: "error", note: text.dbFailed });
+      return setRun({ kind: "fatal", message: reply.message });
+    }
+    let verdict: Verdict | null = null;
+    if (mode === "submit" && check.kind === "ready" && reply.outcome.ok) verdict = compareResults(check.check.expected, reply.outcome.result, check.check.orderMatters);
+    if (mode === "submit") {
+      if (verdict?.ok) markSolved(key);
+      else setSessionAttempts((value) => Math.max(value + 1, addAttempt(exercise.slug)));
+    }
+    const outcome = reply.outcome;
+    history.add({
+      mode: kind,
+      status: !outcome.ok ? "error" : mode === "submit" ? (verdict?.ok ? "accepted" : "failed") : "passed",
+      ms: reply.ms,
+      note: !outcome.ok ? errorText(locale, outcome.error) : mode === "run" ? `${caseName} · ${text.resultMeta(outcome.rowCount, reply.ms)}` : undefined,
+    });
+    setRun({
+      kind: "done",
+      mode,
+      outcome,
+      ms: reply.ms,
+      sql,
+      offset,
+      caseName,
+      custom,
+      verdict,
+    });
+  };
 
   const reset = () => {
     if (window.confirm(text.resetConfirm)) editor.current?.setValue(exercise.starter);
@@ -119,139 +186,232 @@ export function SqlWorkbench({ locale, exercise, task, schema }: { locale: Local
 
   const diagnostics = useMemo<Diagnostic[]>(() => {
     if (run.kind !== "done" || run.outcome.ok || !run.outcome.error.position) return [];
-    return [{ line: lineColumn(run.sql, run.outcome.error.position).line, severity: "error", message: run.outcome.error.message }];
+    const position = run.outcome.error.position - run.offset;
+    if (position < 1) return [];
+    return [
+      {
+        line: lineColumn(run.sql.slice(run.offset), position).line,
+        severity: "error",
+        message: run.outcome.error.message,
+      },
+    ];
   }, [run]);
 
-  const busy = run.kind === "busy";
   const hints = check.kind === "ready" ? check.check.hints : [];
   const isSolutionOpen = solved || attempts >= ATTEMPTS_FOR_SOLUTION;
+  const mark = run.kind === "done" ? (!run.outcome.ok || (run.verdict && !run.verdict.ok) ? "fail" : run.verdict?.ok ? "pass" : null) : run.kind === "timeout" || run.kind === "fatal" ? "fail" : null;
 
-  return (
-    // Điện thoại: đề → editor → kết quả → bảng dữ liệu. Từ lg: cột trái đề + bảng dữ liệu, cột phải editor (cao hai hàng).
-    <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        {task}
-        {solved && (
-          <p className="mt-4 inline-flex items-center gap-1.5 text-ui font-semibold text-success">
-            <Check className="size-4" strokeWidth={3} aria-hidden="true" />
-            {text.solved}
-          </p>
-        )}
-        {check.kind === "ready" && hints.length > 0 && (
-          <section className="mt-6 border-t border-border pt-4" aria-labelledby="sql-hints">
-            <h2 id="sql-hints" className="text-label text-muted-foreground">
+  const helpPane = (
+    <>
+      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" />}
+      {check.kind === "loading" && !isUserLoading && canGrade && <Skeleton className="h-10 w-full" />}
+      {check.kind === "error" && <CheckError locale={locale} onRetry={() => (setCheck({ kind: "loading" }), setCheckVersion((value) => value + 1))} />}
+      {check.kind === "ready" && hints.length > 0 && (
+        <section aria-labelledby="sql-hints">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="sql-hints" className="text-subhead text-foreground">
               {text.hints}
             </h2>
-            {hintsShown > 0 && (
-              <ol className="mt-2 divide-y divide-border border-y border-border">
-                {hints.slice(0, hintsShown).map((hint, index) => (
-                  <li key={index} className="flex gap-2.5 py-2.5 text-desc text-foreground">
-                    <Lightbulb className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span>
-                      <span className="sr-only">{`${text.hint} ${index + 1}: `}</span>
-                      <InlineMarkdown value={hint} />
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {hintsShown < hints.length && (
-              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setHintsShown((value) => value + 1)}>
-                <Lightbulb />
-                {text.showHint(hintsShown + 1, hints.length)}
-              </Button>
-            )}
-          </section>
-        )}
-      </div>
-
-      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <div className="border border-border bg-card">
-          <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted pr-1.5 pl-3.5">
-            <span className="flex gap-1.5" aria-hidden="true">
-              <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-              <span className="size-2.5 rounded-full bg-[#febc2e]" />
-              <span className="size-2.5 rounded-full bg-[#28c840]" />
-            </span>
-            <span className="font-mono text-meta text-muted-foreground">query.sql</span>
-            <span className="flex-1" />
-            <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={busy || source === null}>
-              <RotateCcw />
-              {text.reset}
-            </Button>
+            <span className="text-meta text-muted-foreground tabular-nums">{`${hintsShown}/${hints.length}`}</span>
           </div>
-          {source === null ? (
-            <div className="min-h-[18rem]" aria-hidden="true" />
-          ) : (
-            <CodeEditor
-              ref={editor}
-              initialValue={source}
-              onChange={setSource}
-              onRun={() => void execute("run")}
-              diagnostics={diagnostics}
-              label={text.editorLabel(exercise.title)}
-            />
+          {hintsShown > 0 && (
+            <ol className="mt-3 divide-y divide-border border-y border-border">
+              {hints.slice(0, hintsShown).map((hint, index) => (
+                <li key={index} className="flex gap-2.5 py-2.5 text-desc text-foreground">
+                  <Lightbulb className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span>
+                    <span className="sr-only">{`${text.hint} ${index + 1}: `}</span>
+                    <InlineMarkdown value={hint} />
+                  </span>
+                </li>
+              ))}
+            </ol>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5">
-            <span className="hidden text-meta text-muted-foreground sm:inline">{text.shortcut}</span>
-            <div className="ml-auto flex gap-2">
-              <Button type="button" variant="outline" onClick={() => void execute("run")} disabled={busy || source === null}>
-                {busy && run.mode === "run" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Play />}
-                {text.run}
-              </Button>
-              <Button type="button" onClick={() => void execute("submit")} disabled={busy || source === null || check.kind !== "ready"}>
-                {busy && run.mode === "submit" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Send />}
-                {text.submit}
-              </Button>
-            </div>
-          </div>
-          <div aria-live="polite">
-            {busy && (
-              <div className="border-t border-border">
-                <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
-                  <span />
-                </div>
-                <p className="flex items-center gap-2 px-3 py-2.5 text-ui text-muted-foreground">
-                  <Clock className="size-4" aria-hidden="true" />
-                  {run.loadingDb ? text.loadingDb : text.running}
-                </p>
-              </div>
-            )}
-            {run.kind === "timeout" && <Notice tone="error">{text.timeout(TIMEOUT_MS / 1000)}</Notice>}
-            {run.kind === "fatal" && <Notice tone="error">{text.dbFailed}</Notice>}
-          </div>
-        </div>
+          {hintsShown < hints.length && (
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setHintsShown((value) => value + 1)}>
+              <Lightbulb />
+              {text.showHint(hintsShown + 1, hints.length)}
+            </Button>
+          )}
+        </section>
+      )}
+      {check.kind === "ready" && <SolutionBlock locale={locale} slug={exercise.slug} isOpen={isSolutionOpen} attempts={attempts} onUse={(value) => editor.current?.setValue(value)} />}
+    </>
+  );
 
-        {check.kind === "locked" && (
-          <div className="mt-5">
-            <ProLockPanel locale={locale} variant="sql" />
-          </div>
-        )}
-        {check.kind === "error" && (
-          <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
-            <p className="text-desc text-destructive">{text.checkUnavailable}</p>
-            <Button variant="outline" size="sm" onClick={() => (setCheck({ kind: "loading" }), setCheckVersion((value) => value + 1))}>
-              <RotateCcw />
-              {text.retry}
+  const testsPane = (
+    <div className="space-y-4 p-4">
+      <CaseChips
+        count={cases.length + 1}
+        active={activeCase}
+        onSelect={setActiveCase}
+        label={(index) => (index === 0 ? text.baseCase : text.customCase(index + 1))}
+        extra={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setCases((list) => [...list, text.caseSetupTemplate]);
+              setActiveCase(cases.length + 1);
+            }}
+          >
+            <Plus />
+            {ws.addCase}
+          </Button>
+        }
+      />
+      {activeCase === 0 ? (
+        <>
+          <p className="text-desc text-muted-foreground">{text.baseCaseNote}</p>
+          {inputTables.map(({ table, sample }) => (
+            <div key={table.name}>
+              <p className="font-mono text-ui font-semibold text-foreground">{table.name}</p>
+              <div className="mt-1">
+                <SampleGrid locale={locale} table={table} sample={sample} />
+              </div>
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="sql-case-setup" className="text-label text-muted-foreground">
+              {text.caseSetupLabel}
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setCases((list) => list.filter((_, index) => index !== activeCase - 1));
+                setActiveCase(0);
+              }}
+            >
+              <X />
+              {ws.removeCase(activeCase + 1)}
             </Button>
           </div>
-        )}
-        {check.kind === "loading" && !isUserLoading && canGrade && <Skeleton className="mt-5 h-10 w-full" />}
-
-        {run.kind === "done" && <RunOutput locale={locale} run={run} expected={check.kind === "ready" ? check.check.expected : null} />}
-
-        {check.kind === "ready" && (
-          <SolutionBlock locale={locale} slug={exercise.slug} isOpen={isSolutionOpen} attempts={attempts} onUse={(value) => editor.current?.setValue(value)} />
-        )}
-      </div>
-
-      <div className="min-w-0 lg:col-start-1 lg:-mt-8">{schema}</div>
+          <textarea
+            id="sql-case-setup"
+            value={cases[activeCase - 1] ?? ""}
+            onChange={(event) => setCases((list) => list.map((value, index) => (index === activeCase - 1 ? event.target.value : value)))}
+            spellCheck={false}
+            rows={7}
+            className="w-full resize-y border border-border bg-card px-3 py-2 font-mono text-desc text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
+          <p className="text-desc text-muted-foreground">{text.customCaseNote}</p>
+        </>
+      )}
     </div>
+  );
+
+  const resultPane = (
+    <div className="space-y-4 p-4">
+      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" />}
+      {run.kind === "idle" && <p className="text-ui text-muted-foreground">{ws.noRunYet}</p>}
+      {run.kind === "busy" && (
+        <div>
+          <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
+            <span />
+          </div>
+          <p className="mt-2 flex items-center gap-2 text-ui text-muted-foreground">
+            <Clock className="size-4" aria-hidden="true" />
+            {run.loadingDb ? text.loadingDb : text.running}
+          </p>
+        </div>
+      )}
+      {run.kind === "timeout" && <Notice>{text.timeout(TIMEOUT_MS / 1000)}</Notice>}
+      {run.kind === "fatal" && <Notice>{text.dbFailed}</Notice>}
+      {run.kind === "done" && <RunOutput key={version} locale={locale} run={run} expected={check.kind === "ready" ? check.check.expected : null} orderMatters={exercise.orderMatters} />}
+    </div>
+  );
+
+  return (
+    <ExerciseWorkspace
+      locale={locale}
+      nav={nav}
+      panes={{
+        statement: (
+          <>
+            {task}
+            {solved && <SolvedNote label={text.solved} />}
+            {schema}
+          </>
+        ),
+        help: helpPane,
+        submissions: <RunHistory locale={locale} runs={history.runs} summary={attempts > 0 ? <p className="text-desc text-muted-foreground tabular-nums">{text.attempts(attempts)}</p> : undefined} />,
+      }}
+      submissionsCount={history.runs.length}
+      editorBar={
+        <>
+          <span className="font-mono text-meta text-muted-foreground">query.sql</span>
+          {solved && <SolvedNote label={text.solved} compact />}
+          <span className="flex-1" />
+          <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={busy || source === null}>
+            <RotateCcw />
+            {text.reset}
+          </Button>
+        </>
+      }
+      editor={
+        source === null ? (
+          <div className="h-full bg-card" aria-hidden="true" />
+        ) : (
+          <CodeEditor ref={editor} fill initialValue={source} onChange={setSource} onRun={() => void execute("run")} diagnostics={diagnostics} label={text.editorLabel(exercise.title)} />
+        )
+      }
+      consoleTab={consoleTab}
+      onConsoleTab={setConsoleTab}
+      resultMark={mark}
+      tests={testsPane}
+      result={resultPane}
+      footerStatus={busy ? <span>{run.loadingDb ? text.loadingDb : text.running}</span> : activeCase > 0 ? <span>{text.customCase(activeCase + 1)}</span> : undefined}
+      actions={
+        <RunButtons
+          locale={locale}
+          busy={busy ? (run.mode === "run" ? "RUN" : "SUBMIT") : null}
+          disabled={busy || source === null}
+          onRun={() => void execute("run")}
+          onSubmit={() => void execute("submit")}
+          submitDisabled={!canSubmit}
+        />
+      }
+      onRun={() => void execute("run")}
+      onSubmit={() => void execute("submit")}
+      resultVersion={version}
+    />
   );
 }
 
-function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
-  return <p role={tone === "error" ? "alert" : "status"} className={cn("border-t border-border px-3 py-2.5 text-ui", tone === "error" ? "bg-destructive/5 text-destructive" : "bg-warning-bg text-warning")}>{children}</p>;
+function SolvedNote({ label, compact }: { label: string; compact?: boolean }) {
+  return (
+    <p className={cn("inline-flex items-center gap-1 font-semibold text-success", compact ? "text-meta" : "mt-4 text-ui")}>
+      <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
+      {label}
+    </p>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="bg-destructive/5 px-3 py-2.5 text-ui text-destructive">
+      {children}
+    </p>
+  );
+}
+
+function CheckError({ locale, onRetry }: { locale: Locale; onRetry: () => void }) {
+  const text = sqlStrings(locale);
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+      <p className="text-desc text-destructive">{text.checkUnavailable}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        <RotateCcw />
+        {text.retry}
+      </Button>
+    </div>
+  );
 }
 
 function errorText(locale: Locale, error: SqlError) {
@@ -261,113 +421,71 @@ function errorText(locale: Locale, error: SqlError) {
   return error.message;
 }
 
-function RunOutput({ locale, run, expected }: { locale: Locale; run: Extract<RunState, { kind: "done" }>; expected: ResultSet | null }) {
+function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; run: Done; expected: ResultSet | null; orderMatters: boolean }) {
   const text = sqlStrings(locale);
   const { outcome, verdict } = run;
-  return (
-    <section className="mt-5 border border-border bg-card" aria-labelledby="sql-output">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5">
-        <h2 id="sql-output" className="text-label text-muted-foreground">
-          {outcome.ok ? text.result : text.error}
-        </h2>
-        {outcome.ok && <p className="text-meta text-muted-foreground tabular-nums">{text.resultMeta(outcome.rowCount, run.ms)}</p>}
+  if (!outcome.ok) {
+    const inSetup = outcome.error.position !== undefined && outcome.error.position <= run.offset;
+    const where = outcome.error.position && !inSetup ? lineColumn(run.sql.slice(run.offset), outcome.error.position - run.offset) : null;
+    return (
+      <div className="space-y-1.5">
+        <VerdictLine tone="fail" title={inSetup ? text.setupError : text.error} />
+        <p className="bg-destructive/5 px-3 py-2 font-mono text-ui break-words text-destructive">{errorText(locale, outcome.error)}</p>
+        {where && <p className="text-meta text-muted-foreground">{text.position(where.line, where.column)}</p>}
+        {outcome.error.detail && <p className="text-desc text-foreground">{`${text.detail}: ${outcome.error.detail}`}</p>}
+        {outcome.error.hint && <p className="text-desc text-foreground">{`${text.hint}: ${outcome.error.hint}`}</p>}
       </div>
-      {run.mode === "submit" && outcome.ok && verdict && <VerdictPanel locale={locale} verdict={verdict} expected={expected} />}
-      {!outcome.ok && (
-        <div className="space-y-1.5 bg-destructive/5 px-3 py-3">
-          <p className="flex items-start gap-2 text-ui text-destructive">
-            <X className="mt-0.5 size-4 shrink-0" strokeWidth={3} aria-hidden="true" />
-            <span className="font-mono break-words">{errorText(locale, outcome.error)}</span>
-          </p>
-          {outcome.error.position && (
-            <p className="pl-6 text-meta text-muted-foreground">
-              {(({ line, column }) => text.position(line, column))(lineColumn(run.sql, outcome.error.position))}
-            </p>
-          )}
-          {outcome.error.detail && <p className="pl-6 text-desc text-foreground">{`${text.detail}: ${outcome.error.detail}`}</p>}
-          {outcome.error.hint && <p className="pl-6 text-desc text-foreground">{`${text.hint}: ${outcome.error.hint}`}</p>}
+    );
+  }
+  const shown = {
+    ...outcome.result,
+    rows: outcome.result.rows.slice(0, MAX_SHOWN_ROWS),
+  };
+  const meta = text.resultMeta(outcome.rowCount, run.ms);
+  const orderNote = orderMatters ? text.orderMatters : text.orderFree;
+  if (run.mode === "run" || !verdict || !expected)
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-ui font-semibold text-foreground">{text.caseResult(run.caseName)}</p>
+          <p className="text-meta text-muted-foreground tabular-nums">{meta}</p>
         </div>
-      )}
-      {outcome.ok && (
-        <>
-          {verdict && !verdict.ok && <p className="px-3 pt-3 pb-1.5 text-label text-muted-foreground">{text.yourResult}</p>}
-          <ResultTable locale={locale} result={{ ...outcome.result, rows: outcome.result.rows.slice(0, MAX_SHOWN_ROWS) }} />
-          {outcome.rowCount > MAX_SHOWN_ROWS && <p className="border-t border-border px-3 py-2 text-meta text-muted-foreground">{text.truncated(MAX_SHOWN_ROWS)}</p>}
-        </>
-      )}
-    </section>
-  );
-}
-
-function VerdictPanel({ locale, verdict, expected }: { locale: Locale; verdict: Verdict; expected: ResultSet | null }) {
-  const text = sqlStrings(locale);
+        <DataGrid grid={shown} nullLabel={text.nullValue} emptyLabel={text.noRows} maxHeight="max-h-[28rem]" />
+        {outcome.rowCount > MAX_SHOWN_ROWS && <p className="text-meta text-muted-foreground">{text.truncated(MAX_SHOWN_ROWS)}</p>}
+        {!run.custom && <p className="text-meta text-muted-foreground">{text.runTip}</p>}
+      </div>
+    );
   if (verdict.ok)
     return (
-      <p role="status" className="flex items-center gap-2 border-b border-border bg-success-bg px-3 py-3 text-ui font-semibold text-success">
-        <Check className="size-4" strokeWidth={3} aria-hidden="true" />
-        {text.passed}
-      </p>
+      <div className="space-y-3">
+        <VerdictLine tone="pass" title={text.passed} detail={meta} />
+        <DataGrid grid={shown} nullLabel={text.nullValue} emptyLabel={text.noRows} maxHeight="max-h-[28rem]" />
+      </div>
     );
-  const columns = expected?.columns ?? [];
+  const marks = markResultRows(expected, outcome.result, orderMatters);
+  const detail =
+    verdict.reason === "columns"
+      ? text.columnsDetail(verdict.expected.join(", "), verdict.actual.join(", "))
+      : verdict.reason === "rows"
+        ? text.rowsWrong(verdict.missing.length, verdict.extra.length)
+        : text.orderWrong(verdict.firstMismatch + 1);
   return (
-    <div role="status" className="border-b border-border">
-      <p className="flex items-center gap-2 px-3 pt-3 text-ui font-semibold text-destructive">
-        <CircleAlert className="size-4" aria-hidden="true" />
-        {verdict.reason === "columns" ? text.columnsWrong : text.failed}
-      </p>
-      <p className="px-3 pt-1 pb-3 text-desc text-foreground">
-        {verdict.reason === "columns" && text.columnsDetail(verdict.expected.join(", "), verdict.actual.join(", "))}
-        {verdict.reason === "rows" && text.rowsWrong(verdict.missing.length, verdict.extra.length)}
-        {verdict.reason === "order" && text.orderWrong(verdict.firstMismatch + 1)}
-      </p>
-      {verdict.reason === "rows" && (
-        <div className={cn("grid gap-px border-t border-border bg-border", verdict.missing.length > 0 && verdict.extra.length > 0 && "xl:grid-cols-2")}>
-          {verdict.missing.length > 0 && <DiffRows locale={locale} title={text.missingRows} columns={columns} rows={verdict.missing} tone="missing" />}
-          {verdict.extra.length > 0 && <DiffRows locale={locale} title={text.extraRows} columns={columns} rows={verdict.extra} tone="extra" />}
+    <div className="space-y-4">
+      <div>
+        <VerdictLine tone="fail" title={verdict.reason === "columns" ? text.columnsWrong : text.failed} detail={meta} />
+        <p className="mt-1 text-desc text-foreground">{detail}</p>
+        <p className="mt-1 text-meta text-muted-foreground">{orderNote}</p>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="min-w-0">
+          <p className="mb-1 text-label text-muted-foreground">{text.yourResult}</p>
+          <DataGrid grid={shown} marks={marks.actual} nullLabel={text.nullValue} emptyLabel={text.noRows} />
         </div>
-      )}
-    </div>
-  );
-}
-
-function DiffRows({ locale, title, columns, rows, tone }: { locale: Locale; title: string; columns: string[]; rows: Cell[][]; tone: "missing" | "extra" }) {
-  const text = sqlStrings(locale);
-  return (
-    <div className="min-w-0 bg-card">
-      <p className={cn("px-3 pt-2.5 pb-1.5 text-label", tone === "missing" ? "text-warning" : "text-destructive")}>{title}</p>
-      <ResultTable locale={locale} result={{ columns, types: [], rows: rows.slice(0, MAX_DIFF_ROWS) }} compact />
-      {rows.length > MAX_DIFF_ROWS && <p className="px-3 py-1.5 text-meta text-muted-foreground">{text.moreRows(rows.length - MAX_DIFF_ROWS)}</p>}
-    </div>
-  );
-}
-
-function ResultTable({ locale, result, compact }: { locale: Locale; result: ResultSet; compact?: boolean }) {
-  const text = sqlStrings(locale);
-  if (!result.rows.length && !compact) return <p className="px-3 py-3 text-ui text-muted-foreground">{text.noRows}</p>;
-  return (
-    <div className={cn("overflow-auto", compact ? "max-h-64" : "max-h-[26rem]")}>
-      <table className="w-full border-collapse font-mono text-desc">
-        <thead className="sticky top-0 bg-muted">
-          <tr>
-            {result.columns.map((column, index) => (
-              <th key={index} scope="col" className="border-b border-border px-3 py-1.5 text-left font-semibold whitespace-nowrap text-foreground">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {result.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="border-b border-border last:border-b-0">
-              {row.map((cell, index) => (
-                <td key={index} className={cn("px-3 py-1 align-top whitespace-nowrap", cell === null ? "text-muted-foreground italic" : "text-foreground")}>
-                  {cell === null ? text.nullValue : cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        <div className="min-w-0">
+          <p className="mb-1 text-label text-muted-foreground">{text.expectedResult}</p>
+          <DataGrid grid={expected} marks={marks.expected} tone="warning" nullLabel={text.nullValue} emptyLabel={text.noRows} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -379,8 +497,20 @@ function SolutionBlock({ locale, slug, isOpen, attempts, onUse }: { locale: Loca
   const [state, setState] = useState<SolutionState>({ kind: "closed" });
   const load = () => {
     setState({ kind: "loading" });
-    fetch(localePath(locale, `/practice/sql/solution/${slug}/`), { credentials: "same-origin", cache: "no-store" })
-      .then(async (response) => setState(response.ok ? { kind: "ready", solution: (await response.json()) as SqlSolution } : { kind: "error" }))
+    fetch(localePath(locale, `/practice/sql/solution/${slug}/`), {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(async (response) =>
+        setState(
+          response.ok
+            ? {
+                kind: "ready",
+                solution: (await response.json()) as SqlSolution,
+              }
+            : { kind: "error" },
+        ),
+      )
       .catch(() => setState({ kind: "error" }));
   };
   return (

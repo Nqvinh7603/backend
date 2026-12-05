@@ -2,7 +2,7 @@
 
 import { Check, CircleAlert, Clock, Eye, KeyRound, Lightbulb, LoaderCircle, LockKeyhole, Play, RotateCcw, Send, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/features/api/client";
@@ -28,7 +28,7 @@ type Notice = { tone: "info" | "error"; text: string } | null;
 type Loaded = Exercise | null | "missing" | "error";
 
 // Tải phần công khai của bài từ API (kèm tiến độ của thành viên). 404 = bài không có bản chạy được.
-function useExercise(slug: string, locale: Locale) {
+export function useExercise(slug: string, locale: Locale) {
   const [exercise, setExercise] = useState<Loaded>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -85,59 +85,11 @@ function LabWorkbench({ locale, exercise }: { locale: Locale; exercise: Exercise
   );
 }
 
-// Trang Luyện code (/practice/<slug>/): từ xl hai cột neo trái. Cột trái là phần đọc (đề dựng sẵn trên server, lời AI,
-// ví dụ xếp dọc, gợi ý); cột phải là editor, kết quả và lời giải (code cần bề ngang). Dưới xl một cột theo đúng thứ tự đó.
-export function PracticeWorkbench({ locale, slug, intro }: { locale: Locale; slug: string; intro: ReactNode }) {
-  const text = codeStrings(locale);
-  const { exercise, retry } = useExercise(slug, locale);
-  if (!exercise || typeof exercise !== "object")
-    return (
-      <PracticeColumns left={intro}>
-        {exercise === null ? <LoadingFrame label={text.loading} /> : <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />}
-      </PracticeColumns>
-    );
-  return <PracticeLoaded locale={locale} exercise={exercise} intro={intro} />;
-}
-
-function PracticeColumns({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return (
-    <div className="mt-6 grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
-      <div className="min-w-0">{left}</div>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
-function PracticeLoaded({ locale, exercise, intro }: { locale: Locale; exercise: Exercise; intro: ReactNode }) {
-  const text = codeStrings(locale);
-  const editor = useRef<JavaEditorHandle>(null);
-  const bench = useWorkbench(locale, exercise, editor);
-  const left = (
-    <>
-      {intro}
-      <Examples locale={locale} exercise={exercise} stacked className="mt-6" />
-      <Hints locale={locale} slug={exercise.slug} hints={exercise.hints} className="mt-8" />
-    </>
-  );
-  return (
-    <PracticeColumns left={left}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-desc text-muted-foreground">
-          {text.lead(exercise.examples.length, exercise.hiddenTests)} {text.limits(exercise.timeLimitMs, exercise.memoryMb)}.
-        </p>
-        {bench.solved && <SolvedMark label={text.solved} />}
-      </div>
-      <EditorWindow locale={locale} exercise={exercise} bench={bench} editor={editor} className="mt-3" />
-      <RunResults locale={locale} bench={bench} editor={editor} />
-      <SolutionPanel locale={locale} slug={exercise.slug} progress={bench.progress} className="mt-8" />
-    </PracticeColumns>
-  );
-}
-
-type Bench = ReturnType<typeof useWorkbench>;
+export type Bench = ReturnType<typeof useWorkbench>;
 
 // Trạng thái của một lần làm bài: code (nháp lưu ở kho tiến độ), lần chạy đang theo dõi, thông báo, tiến độ từ API.
-function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<JavaEditorHandle | null>) {
+// onFinished: gọi khi một lần chạy kết thúc (kể cả lỗi), để màn làm bài ghi lịch sử "Bài nộp".
+export function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<JavaEditorHandle | null>, onFinished?: (outcome: { mode: RunMode; run: Run | null; error: string | null }) => void) {
   const text = codeStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
@@ -149,6 +101,10 @@ function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<Java
   const [busy, setBusy] = useState<RunMode | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const alive = useRef(true);
+  const finished = useRef(onFinished);
+  useEffect(() => {
+    finished.current = onFinished;
+  });
   // Bài pro chỉ chạy được khi có Pro (API trả 403 pro_required); đọc đề, viết code và lưu nháp thì ai cũng được.
   const canRun = exercise.canRun;
 
@@ -183,6 +139,7 @@ function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<Java
           if (alive.current) setRun(current);
         }
         if (current.status === "FAILED") setNotice({ tone: "error", text: text.failed });
+        if (alive.current) finished.current?.({ mode, run: current, error: current.status === "FAILED" ? text.failed : null });
         if (current.mode === "SUBMIT" && current.result?.accepted) markSolved(exercise.slug);
         // Lần nộp đã chấm thì tiến độ (số lần chưa đạt, lời giải mở chưa) đổi: hỏi lại API, nơi quyết định.
         if (current.mode === "SUBMIT" && current.result) {
@@ -191,9 +148,9 @@ function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<Java
         }
       } catch (error) {
         const seconds = error instanceof ApiError ? (error.retryAfter ?? 10) : 0;
-        if (error instanceof ApiError && error.status === 429) setNotice({ tone: "info", text: text.rateLimited(seconds) });
-        else if (error instanceof ApiError && error.status === 503) setNotice({ tone: "error", text: text.offline });
-        else setNotice({ tone: "error", text: error instanceof Error ? error.message : text.failed });
+        const message = error instanceof ApiError && error.status === 429 ? text.rateLimited(seconds) : error instanceof ApiError && error.status === 503 ? text.offline : error instanceof Error ? error.message : text.failed;
+        setNotice({ tone: error instanceof ApiError && error.status === 429 ? "info" : "error", text: message });
+        if (alive.current) finished.current?.({ mode, run: null, error: message });
       } finally {
         if (alive.current) setBusy(null);
       }
@@ -210,7 +167,7 @@ function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<Java
   return { source, setSource, run, busy, notice, execute, reset, diagnostics, canRun, solved, progress };
 }
 
-function SolvedMark({ label }: { label: string }) {
+export function SolvedMark({ label }: { label: string }) {
   return (
     <span className="inline-flex items-center gap-1 text-meta font-semibold text-success">
       <Check className="size-3.5" strokeWidth={3} />
@@ -231,7 +188,7 @@ function LoadingFrame({ label }: { label: string }) {
   );
 }
 
-function LoadError({ text, retry, onRetry }: { text: string; retry: string; onRetry: () => void }) {
+export function LoadError({ text, retry, onRetry }: { text: string; retry: string; onRetry: () => void }) {
   return (
     <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
       <p className="text-desc text-destructive">{text}</p>
@@ -331,7 +288,7 @@ function RunResults({ locale, bench, editor }: { locale: Locale; bench: Bench; e
 }
 
 // Gợi ý mở từng cái một, theo thứ tự; số gợi ý đã mở nhớ theo trình duyệt (tiện, không bắt buộc).
-function Hints({ locale, slug, hints, className }: { locale: Locale; slug: string; hints: string[]; className?: string }) {
+export function Hints({ locale, slug, hints, className }: { locale: Locale; slug: string; hints: string[]; className?: string }) {
   const text = codeStrings(locale);
   const key = `sr-hints:${slug}`;
   // Khối này chỉ dựng ở trình duyệt (bài tải từ API sau khi trang hiện), nên đọc localStorage ngay lúc khởi tạo.
@@ -384,7 +341,7 @@ function Hints({ locale, slug, hints, className }: { locale: Locale; slug: strin
 
 // Lời giải: API chỉ trả khi đã giải xong hoặc đã nộp chưa đạt đủ số lần (403 solution_locked nếu chưa); ở đây chỉ hiện
 // bộ đếm và nút xem. Lời giải không bao giờ có trong phần đề tải về.
-function SolutionPanel({ locale, slug, progress, className }: { locale: Locale; slug: string; progress: ExerciseProgress; className?: string }) {
+export function SolutionPanel({ locale, slug, progress, className }: { locale: Locale; slug: string; progress: ExerciseProgress; className?: string }) {
   const text = codeStrings(locale);
   const [solution, setSolution] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");

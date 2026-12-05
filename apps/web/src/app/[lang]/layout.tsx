@@ -15,6 +15,7 @@ import { ThemeProvider } from "@/features/shell/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getStrings, isLocale, localePath, locales, type Locale } from "@/lib/i18n";
 import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
+import { SIDEBAR_HEAD_SCRIPT } from "@/features/coderun/workspace/workspace-state";
 import "../globals.css";
 
 const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"], display: "swap" });
@@ -46,8 +47,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 
 export const viewport: Viewport = { themeColor: "#1e40af" };
 
-// Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy.
-const sidebarScript = `try{if(localStorage.getItem("sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`;
+// Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy (màn làm bài mặc định thu gọn, nhớ riêng: workspace-state.ts).
+const sidebarScript = SIDEBAR_HEAD_SCRIPT;
 
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;

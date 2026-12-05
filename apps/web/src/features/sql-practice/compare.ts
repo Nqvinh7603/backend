@@ -40,7 +40,7 @@ export function normalizeRows(result: ResultSet): Cell[][] {
 }
 
 // Đưa cột của kết quả người học về đúng thứ tự cột của kết quả đúng (theo tên). Trả null khi bộ cột khác nhau.
-function alignColumns(expected: string[], actual: ResultSet): ResultSet | null {
+export function alignColumns(expected: string[], actual: ResultSet): ResultSet | null {
   if (expected.length !== actual.columns.length) return null;
   const names = actual.columns.map((name) => name.toLowerCase());
   const used = new Set<number>();
