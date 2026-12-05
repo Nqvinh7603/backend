@@ -30,7 +30,7 @@ export type PlanPrice = { price: number; regular: number; applied: Applied; isPr
 
 // Giá hiển thị của một gói: có báo giá mã thì lấy đúng số của API (thấp hơn giữa giá ưu đãi và giá theo mã),
 // không thì giá đang áp như trước (ưu đãi ra mắt nếu còn).
-export function planPrice(plan: ProPlan, quote?: VoucherQuote | null, now = Date.now()): PlanPrice {
+export function planPrice(plan: ProPlan, quote?: VoucherQuote | null, now?: number): PlanPrice {
   const base = effectivePrice(plan, now);
   const line = quote?.plans.find((item) => item.plan === plan.code);
   if (!line) return { ...base, applied: base.isPromo ? "promo" : "none", error: null };

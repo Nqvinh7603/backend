@@ -21,7 +21,7 @@ export function upsellState({ isSignedIn, status, kind }: { isSignedIn: boolean;
 }
 
 // Gói để mở sẵn ở trang thanh toán: gói đang có ưu đãi (còn suất), không thì gói rẻ nhất theo tháng.
-export function preferredPlan(plans: ProPlan[], now = Date.now()): ProPlan | undefined {
+export function preferredPlan(plans: ProPlan[], now?: number): ProPlan | undefined {
   const promo = plans.find((plan) => effectivePrice(plan, now).isPromo);
   if (promo) return promo;
   // Gói trọn đời không có "giá mỗi tháng": chỉ chọn sẵn khi không còn gói có thời hạn nào.
