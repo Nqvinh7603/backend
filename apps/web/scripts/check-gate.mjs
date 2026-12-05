@@ -619,8 +619,8 @@ async function checkViewAs() {
   const mockPage = await request("/interview/mock/", { headers: as(adminSession, "member"), follow: 0 });
   expect(mockPage.status === 200 && !/data-protected-answer/.test(mockPage.body), `view-as: admin viewing as member should get the mock interview setup without answers, got ${mockPage.status}`);
 
-  const guestGated = await request("/roadmap/", { headers: as(adminSession, "guest"), follow: 0 });
-  expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /roadmap/, got ${guestGated.status} ${guestGated.headers.location}`);
+  const guestGated = await request("/book/", { headers: as(adminSession, "guest"), follow: 0 });
+  expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /book/, got ${guestGated.status} ${guestGated.headers.location}`);
   const guestPro = await request(page, { headers: as(adminSession, "guest"), follow: 0 });
   expect(isLocked(guestPro), `view-as: admin viewing as guest should get the locked page at ${page}, got ${guestPro.status}`);
   if (free) {
