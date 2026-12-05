@@ -1,7 +1,9 @@
 package com.vinhnq.api.pro.web;
 
+import com.vinhnq.api.pro.application.PostReadService;
 import com.vinhnq.api.pro.application.ViewService;
 import com.vinhnq.api.pro.domain.ProException;
+import com.vinhnq.api.pro.domain.TrialOutcome;
 import com.vinhnq.api.pro.domain.ViewOutcome;
 import com.vinhnq.api.pro.domain.ViewRequest;
 import com.vinhnq.api.rbac.domain.Permission;
@@ -40,6 +42,8 @@ class InternalViewController {
 
 	private final ViewService views;
 
+	private final PostReadService posts;
+
 	/** The servlet session id, else the raw SESSION cookie (same identity: Spring Session encodes the id in it). */
 	private static String sessionKey(HttpServletRequest request) {
 		HttpSession session = request.getSession(false);
@@ -56,7 +60,10 @@ class InternalViewController {
 		return null;
 	}
 
-	/** {@code purpose}: "mock" when the answer is revealed inside a timed mock interview. */
+	/**
+	 * {@code purpose}: "mock" when the answer is revealed inside a timed mock interview; {@code access}: "pro_only" when
+	 * no trial may unlock it.
+	 */
 	record ViewBody(String question, String level, String access, String ip, String country, String userAgent,
 			String purpose) {
 	}
@@ -65,20 +72,56 @@ class InternalViewController {
 	record Allowed(boolean allowed, boolean bypass, int count, int limit, boolean trial, Integer remaining) {
 	}
 
-	@PostMapping("/api/internal/pro/views")
-	ResponseEntity<?> record(Authentication authentication, HttpServletRequest request, @RequestBody ViewBody body) {
+	/**
+	 * {@code post}: the slug; {@code access}: "pro_only" when no trial may unlock it; {@code peek}: spend nothing, only
+	 * say whether the post is already open (client-side navigation or prefetch).
+	 */
+	record PostReadBody(String post, String access, Boolean peek) {
+	}
+
+	/** {@code pro}: Pro or staff (no trial); otherwise {@code remaining} post trial uses left today. */
+	record PostAllowed(boolean allowed, boolean pro, Integer remaining, Integer limit) {
+	}
+
+	/**
+	 * Called by the web proxy right before it serves the full text of a Pro post (instead of the teaser). 200 allowed,
+	 * 403 pro_required (pro_only post, or today's post trial used up), 401 when the cookie is no session.
+	 */
+	@PostMapping("/api/internal/pro/post-reads")
+	ResponseEntity<PostAllowed> readPost(Authentication authentication, @RequestBody PostReadBody body) {
+		SessionUser user = user(authentication);
+		TrialOutcome outcome = posts.read(user.id(), permissions(authentication), body.post(),
+				"pro_only".equals(body.access()), Boolean.TRUE.equals(body.peek()));
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CACHE_CONTROL, "no-store")
+			.body(outcome.pro() ? new PostAllowed(true, true, null, null)
+					: new PostAllowed(true, false, outcome.remaining(), outcome.limit()));
+	}
+
+	private static SessionUser user(Authentication authentication) {
 		if (authentication == null || !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new ProException(401, "unauthenticated", "Sign in required");
 		}
-		Set<Permission> permissions = authentication.getAuthorities()
+		return user;
+	}
+
+	private static Set<Permission> permissions(Authentication authentication) {
+		return authentication.getAuthorities()
 			.stream()
 			.map(GrantedAuthority::getAuthority)
 			.filter(a -> a.startsWith(Permission.AUTHORITY_PREFIX))
 			.map(a -> Permission.fromKey(a.substring(Permission.AUTHORITY_PREFIX.length())))
 			.flatMap(Optional::stream)
 			.collect(Collectors.toSet());
+	}
+
+	@PostMapping("/api/internal/pro/views")
+	ResponseEntity<?> record(Authentication authentication, HttpServletRequest request, @RequestBody ViewBody body) {
+		SessionUser user = user(authentication);
+		Set<Permission> permissions = permissions(authentication);
 		ViewOutcome outcome = views.record(user.id(), permissions, sessionKey(request),
-				new ViewRequest(body.question(), body.ip(), body.country(), body.userAgent(), "mock".equals(body.purpose())));
+				new ViewRequest(body.question(), body.ip(), body.country(), body.userAgent(), "mock".equals(body.purpose()),
+						"pro_only".equals(body.access())));
 		if (outcome.allowed()) {
 			return ResponseEntity.ok()
 				.header(HttpHeaders.CACHE_CONTROL, "no-store")

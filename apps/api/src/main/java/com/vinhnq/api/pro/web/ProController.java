@@ -92,11 +92,11 @@ class ProController {
 
 	}
 
-	record TrialBody(CountBody answers, CountBody code, CountBody mock, Instant resetAt) {
+	record TrialBody(CountBody answers, CountBody code, CountBody mock, CountBody posts, Instant resetAt) {
 
 		static TrialBody of(TrialUsage usage) {
 			return usage == null ? null : new TrialBody(CountBody.of(usage.answers()), CountBody.of(usage.code()),
-					CountBody.of(usage.mocks()), usage.resetAt());
+					CountBody.of(usage.mocks()), CountBody.of(usage.posts()), usage.resetAt());
 		}
 
 	}
