@@ -9,6 +9,7 @@ import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
+import com.vinhnq.api.pro.domain.ProOrderCreated;
 import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProRules;
 import com.vinhnq.api.pro.domain.Promo;
@@ -188,6 +189,7 @@ public class PaymentService implements PaymentConfirmation {
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
 					plan.months(), isPromo, expiresAt);
 			if (id.isPresent()) {
+				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
 			}
 		}

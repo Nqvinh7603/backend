@@ -1,0 +1,60 @@
+package com.vinhnq.api.activation.application;
+
+import com.vinhnq.api.activation.domain.FunnelEvent;
+import com.vinhnq.api.pro.domain.ProOrderClaimed;
+import com.vinhnq.api.pro.domain.ProOrderCreated;
+import com.vinhnq.api.pro.domain.ProOrderPaid;
+import com.vinhnq.api.pro.domain.ProTrialUsed;
+import com.vinhnq.api.user.domain.AccountCreated;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * Funnel events raised by other modules, recorded right after their commit (own transaction). Counting is best effort:
+ * a failure is logged, never thrown, so the publication completes and the member's action stays done.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+class ActivationEventHandlers {
+
+	private final FunnelService funnel;
+
+	@TransactionalEventListener
+	public void on(AccountCreated event) {
+		record(event.userId(), FunnelEvent.SIGNUP, "");
+	}
+
+	@TransactionalEventListener
+	public void on(ProTrialUsed event) {
+		record(event.userId(), FunnelEvent.PRO_TRIAL_USED, event.kind().key());
+	}
+
+	@TransactionalEventListener
+	public void on(ProOrderCreated event) {
+		record(event.userId(), FunnelEvent.ORDER_CREATED, event.promo() ? "promo" : "");
+	}
+
+	@TransactionalEventListener
+	public void on(ProOrderClaimed event) {
+		record(event.userId(), FunnelEvent.ORDER_CLAIMED, "");
+	}
+
+	@TransactionalEventListener
+	public void on(ProOrderPaid event) {
+		record(event.userId(), FunnelEvent.ORDER_CONFIRMED, "");
+	}
+
+	private void record(long userId, FunnelEvent event, String detail) {
+		try {
+			funnel.record(userId, event, detail);
+		}
+		catch (RuntimeException ex) {
+			log.warn("funnel event {} not recorded for user {}", event.key(), userId, ex);
+		}
+	}
+
+}

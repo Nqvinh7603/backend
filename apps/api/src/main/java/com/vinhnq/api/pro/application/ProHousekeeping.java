@@ -17,6 +17,8 @@ class ProHousekeeping {
 
 	private final ProNotices notices;
 
+	private final TrialService trials;
+
 	@Scheduled(cron = "${app.pro.expire-cron:0 */10 * * * *}")
 	@SchedulerLock(name = "pro-orders-expire", lockAtMostFor = "PT5M")
 	public void expireOrders() {
@@ -27,6 +29,7 @@ class ProHousekeeping {
 	@SchedulerLock(name = "pro-views-retention", lockAtMostFor = "PT10M")
 	public void purgeViews() {
 		views.purgeOld();
+		trials.purgeOld();
 	}
 
 	@Scheduled(cron = "${app.pro.expiring-cron:0 0 9 * * *}", zone = "Asia/Ho_Chi_Minh")

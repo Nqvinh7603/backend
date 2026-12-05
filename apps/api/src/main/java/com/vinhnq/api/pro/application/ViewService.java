@@ -3,6 +3,8 @@ package com.vinhnq.api.pro.application;
 import com.vinhnq.api.pro.domain.AlertKind;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProStatus;
+import com.vinhnq.api.pro.domain.TrialKind;
+import com.vinhnq.api.pro.domain.TrialOutcome;
 import com.vinhnq.api.pro.domain.ViewOutcome;
 import com.vinhnq.api.pro.domain.ViewRequest;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
@@ -36,10 +38,13 @@ public class ViewService {
 
 	private final ProHasher hasher;
 
+	private final TrialService trials;
+
 	private final Clock clock = Clock.systemUTC();
 
 	/**
-	 * @throws ProException 403 pro_required when the user is not Pro
+	 * A member without Pro opens the answer with a Pro trial use instead (not logged as a Pro view).
+	 * @throws ProException 403 pro_required when the user is not Pro and today's trial is used up
 	 * @return blocked (with the next local midnight) when a new question would exceed today's limit; a LIMIT_HIT
 	 *     alert is recorded then
 	 */
@@ -50,7 +55,12 @@ public class ViewService {
 			return new ViewOutcome(true, true, 0, properties.dailyLimit(), null);
 		}
 		if (!status.isPro()) {
-			throw ProException.proRequired();
+			TrialOutcome trial = trials.use(userId, view.mock() ? TrialKind.MOCK_ANSWER : TrialKind.ANSWER,
+					view.question());
+			if (!trial.allowed()) {
+				throw ProException.trialUsedUp();
+			}
+			return ViewOutcome.trial(trial);
 		}
 		Instant now = clock.instant();
 		LocalDate day = LocalDate.ofInstant(now, properties.dayZone());

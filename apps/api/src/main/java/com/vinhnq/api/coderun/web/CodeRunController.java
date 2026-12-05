@@ -7,6 +7,8 @@ import com.vinhnq.api.coderun.domain.ExerciseProgress;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.pro.application.ProAccess;
+import com.vinhnq.api.pro.domain.TrialKind;
+import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,7 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Runnable Java exercises: any member reads the public part of an exercise and their progress; queuing and polling
- * runs of a pro exercise needs Pro, of a free one only a session.
+ * runs of a pro exercise needs Pro or a Pro trial use (a few distinct pro exercises per day), of a free one only a
+ * session.
  */
 @RestController
 @Tag(name = "Code runner", description = "Java exercises run in throwaway sandbox containers")
@@ -74,21 +77,29 @@ class CodeRunController {
 	}
 
 	/**
+	 * Today's Pro trial for a pro exercise and a member without Pro: {@code unlocked} = this exercise already runs today
+	 * (more runs cost nothing); else the first run spends one of {@code remaining}.
+	 */
+	record Trial(int used, int limit, int remaining, boolean unlocked) {
+	}
+
+	/**
 	 * Public part only: hidden tests are counted, never sent; the solution has its own endpoint. {@code canRun}: the
-	 * member may queue runs (free exercise, or Pro).
+	 * member may queue runs (free exercise, Pro, or a Pro trial use left / spent on it today). {@code trial}: null
+	 * unless a pro exercise is opened by a member without Pro.
 	 */
 	record ExerciseView(String slug, String title, String statement, String starter, List<Example> examples,
 			int hiddenTests, int timeLimitMs, int memoryMb, boolean solved, String kind, String difficulty, int minutes,
 			String topic, String access, String lab, String aiClaim, List<String> hints, Progress progress,
-			boolean canRun) {
+			boolean canRun, Trial trial) {
 
-		static ExerciseView of(Exercise e, String locale, ExerciseProgress p, boolean canRun) {
+		static ExerciseView of(Exercise e, String locale, ExerciseProgress p, boolean canRun, Trial trial) {
 			Exercise.Meta m = e.meta();
 			return new ExerciseView(e.slug(), e.title(locale), e.statement(locale), e.starter(),
 					e.examples().stream().map(t -> new Example(t.input(), t.expected())).toList(), e.hidden().size(),
 					e.timeLimitMs(), e.memoryMb(), p.solved(), m.kind().key(), m.difficulty().key(), m.minutes(),
 					m.topic(), m.access().key(), m.lab(), m.aiClaim(locale),
-					m.hints().stream().map(h -> h.text(locale)).toList(), Progress.of(p), canRun);
+					m.hints().stream().map(h -> h.text(locale)).toList(), Progress.of(p), canRun, trial);
 		}
 
 	}
@@ -143,10 +154,20 @@ class CodeRunController {
 			@RequestParam(defaultValue = "vi") String locale) {
 		Exercise exercise = runs.exercise(slug);
 		long userId = currentUser.of(principal).id();
-		boolean canRun = exercise.meta().access() == Exercise.Access.FREE || pro.isPro(userId);
+		Trial trial = null;
+		boolean canRun = true;
+		if (exercise.meta().access() == Exercise.Access.PRO) {
+			TrialUsage usage = pro.trial(userId);
+			if (usage != null) {
+				boolean unlocked = pro.unlockedToday(userId, TrialKind.CODE, slug);
+				TrialUsage.Count code = usage.code();
+				trial = new Trial(code.used(), code.limit(), code.remaining(), unlocked);
+				canRun = unlocked || code.remaining() > 0;
+			}
+		}
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
-			.body(ExerciseView.of(exercise, locale, runs.progress(userId, slug), canRun));
+			.body(ExerciseView.of(exercise, locale, runs.progress(userId, slug), canRun, trial));
 	}
 
 	@Operation(summary = "Reference solution: 403 solution_locked until solved or 3 failed (compiled) submissions")
@@ -159,8 +180,12 @@ class CodeRunController {
 	@Operation(summary = "Queue a run (RUN = examples, SUBMIT = all tests); 429 + Retry-After over the limits")
 	@PostMapping("/runs")
 	ResponseEntity<RunResponse> submit(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody RunRequest body) {
-		// Pro exercises run for Pro members only (403 pro_required); free ones for any member. Reading is open.
-		requireAccess(principal, runs.exercise(body.exercise()));
+		// Pro exercises run for Pro members, or on a Pro trial use (403 pro_required once used up); free ones for any
+		// member. Reading is open.
+		Exercise exercise = runs.exercise(body.exercise());
+		if (exercise.meta().access() == Exercise.Access.PRO) {
+			pro.requireProOrTrial(principal, TrialKind.CODE, exercise.slug());
+		}
 		long userId = currentUser.of(principal).id();
 		CodeJob job = runs.submit(userId, body.exercise(), body.mode(), body.source());
 		return ResponseEntity.accepted()
@@ -172,15 +197,12 @@ class CodeRunController {
 	ResponseEntity<RunResponse> run(@AuthenticationPrincipal SessionUser principal, @PathVariable UUID id) {
 		long userId = currentUser.of(principal).id();
 		CodeRunService.RunView view = runs.get(userId, id);
-		requireAccess(principal, runs.exercise(view.job().exercise()));
+		Exercise exercise = runs.exercise(view.job().exercise());
+		if (exercise.meta().access() == Exercise.Access.PRO) {
+			pro.requireProOrUnlocked(principal, TrialKind.CODE, exercise.slug());
+		}
 		RunResponse response = RunResponse.of(view);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
-	}
-
-	private void requireAccess(SessionUser principal, Exercise exercise) {
-		if (exercise.meta().access() == Exercise.Access.PRO) {
-			pro.requirePro(principal);
-		}
 	}
 
 }

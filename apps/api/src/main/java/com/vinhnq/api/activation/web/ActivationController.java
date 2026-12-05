@@ -1,0 +1,119 @@
+package com.vinhnq.api.activation.web;
+
+import com.vinhnq.api.activation.application.FunnelService;
+import com.vinhnq.api.activation.application.OnboardingService;
+import com.vinhnq.api.activation.domain.FunnelEvent;
+import com.vinhnq.api.activation.domain.FunnelReport;
+import com.vinhnq.api.activation.domain.Onboarding;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.security.SessionUser;
+import com.vinhnq.api.user.application.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Activation: the new member's onboarding checklist, funnel events the browser reports (upsell shown, checkout
+ * opened), guest upsells reported by the web proxy, and the admin funnel report.
+ */
+@RestController
+@Tag(name = "Activation", description = "Onboarding checklist and conversion funnel")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+class ActivationController {
+
+	private final OnboardingService onboarding;
+
+	private final FunnelService funnel;
+
+	private final CurrentUser currentUser;
+
+	record Steps(boolean answer, boolean code, boolean simulation) {
+	}
+
+	/** {@code visible}: show the checklist (first 7 days, not dismissed); {@code completed}: celebrate, then dismiss. */
+	record OnboardingBody(boolean visible, Steps steps, int done, int total, boolean completed, Instant endsAt) {
+
+		static OnboardingBody of(Onboarding o) {
+			return new OnboardingBody(o.visible(), new Steps(o.answer(), o.code(), o.simulation()), o.done(), 3,
+					o.completed(), o.endsAt());
+		}
+
+	}
+
+	@GetMapping("/api/onboarding")
+	ResponseEntity<OnboardingBody> onboarding(@AuthenticationPrincipal SessionUser principal) {
+		return noStore(OnboardingBody.of(onboarding.state(currentUser.of(principal).id())));
+	}
+
+	record SimulationBody(String flow) {
+	}
+
+	@Operation(summary = "The simulator reached the last step of a flow (onboarding step c)")
+	@PostMapping("/api/onboarding/simulation")
+	ResponseEntity<OnboardingBody> simulation(@AuthenticationPrincipal SessionUser principal,
+			@RequestBody(required = false) SimulationBody body) {
+		return noStore(OnboardingBody.of(onboarding.simulationDone(currentUser.of(principal).id())));
+	}
+
+	@PostMapping("/api/onboarding/dismiss")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void dismiss(@AuthenticationPrincipal SessionUser principal) {
+		onboarding.dismiss(currentUser.of(principal).id());
+	}
+
+	/** {@code detail}: the surface (question, mock, runner, review, sql, checklist…) or the checkout's plan. */
+	record EventBody(String event, String detail) {
+	}
+
+	@Operation(summary = "Funnel event from the browser: upsell_shown or checkout_opened (once per member, detail and day)")
+	@PostMapping("/api/funnel/events")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {
+		FunnelEvent event = browserEvent(body.event());
+		funnel.record(currentUser.of(principal).id(), event, body.detail());
+	}
+
+	/** {@code guest}: what the proxy knows of the browser (IP and user agent); hashed with a secret, never stored. */
+	record GuestEventBody(String event, String detail, String guest) {
+	}
+
+	@Operation(summary = "Web proxy only: a guest was shown an upsell (locked Pro question)")
+	@PostMapping("/api/internal/funnel")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void guestEvent(@RequestBody GuestEventBody body) {
+		FunnelEvent event = browserEvent(body.event());
+		if (body.guest() == null || body.guest().isBlank() || body.guest().length() > 600) {
+			throw new InvalidInputException("guest is required");
+		}
+		funnel.recordGuest(body.guest(), event, body.detail());
+	}
+
+	@GetMapping("/api/admin/funnel")
+	@PreAuthorize("hasAuthority('PERM_users.read')")
+	ResponseEntity<FunnelReport> report() {
+		return noStore(funnel.report());
+	}
+
+	private static FunnelEvent browserEvent(String key) {
+		return FunnelEvent.fromKey(key)
+			.filter(FunnelEvent::fromBrowser)
+			.orElseThrow(() -> new InvalidInputException("event must be upsell_shown or checkout_opened"));
+	}
+
+	private static <T> ResponseEntity<T> noStore(T body) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+	}
+
+}

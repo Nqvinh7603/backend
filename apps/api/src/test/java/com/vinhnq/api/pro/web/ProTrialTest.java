@@ -1,0 +1,130 @@
+package com.vinhnq.api.pro.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.vinhnq.api.pro.application.TrialService;
+import com.vinhnq.api.pro.domain.TrialKind;
+import com.vinhnq.api.pro.domain.TrialOutcome;
+import com.vinhnq.api.rbac.domain.SystemRole;
+import com.vinhnq.api.user.domain.AppUser;
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** Pro trial of members without Pro: 3 answers, 3 Pro exercises and 1 mock per Vietnam day, each item counted once. */
+class ProTrialTest extends ProSupport {
+
+	@Autowired
+	TrialService trials;
+
+	private ResultActions view(AppUser user, String question, String purpose) throws Exception {
+		return mvc.perform(post("/api/internal/pro/views").header("X-Content-Token", TOKEN)
+			.with(signedInAs(user))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"question\":\"" + question + "\",\"ip\":\"203.0.113.9\",\"country\":\"VN\",\"userAgent\":\"UA\""
+					+ (purpose == null ? "" : ",\"purpose\":\"" + purpose + "\"") + "}"));
+	}
+
+	private int trialRows(AppUser user) {
+		return jdbc.queryForObject("select count(*) from pro_trial_use where user_id = ?", Integer.class, user.id());
+	}
+
+	@Test
+	void givenMember_whenOpeningProAnswers_thenThreeDistinctPerDay_andReopeningIsFree() throws Exception {
+		AppUser member = existingUser();
+		view(member, "jvm/t1", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.trial").value(true))
+			.andExpect(jsonPath("$.remaining").value(2));
+		view(member, "jvm/t1", null).andExpect(status().isOk()).andExpect(jsonPath("$.remaining").value(2));
+		view(member, "jvm/t2", null).andExpect(jsonPath("$.remaining").value(1));
+		view(member, "jvm/t3", null).andExpect(jsonPath("$.remaining").value(0));
+		view(member, "jvm/t4", null).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("pro_required"));
+		// Already unlocked today: still opens after the trial is used up.
+		view(member, "jvm/t2", null).andExpect(status().isOk());
+		assertThat(trialRows(member)).isEqualTo(3);
+		// Trial views are not Pro views (no sharing alerts, no Pro history).
+		assertThat(jdbc.queryForObject("select count(*) from question_view where user_id = ?", Integer.class, member.id()))
+			.isZero();
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.trial.answers.used").value(3))
+			.andExpect(jsonPath("$.trial.answers.limit").value(3))
+			.andExpect(jsonPath("$.trial.answers.remaining").value(0))
+			.andExpect(jsonPath("$.trial.code.remaining").value(3))
+			.andExpect(jsonPath("$.trial.mock.remaining").value(1))
+			.andExpect(jsonPath("$.trial.resetAt").exists());
+	}
+
+	@Test
+	void givenUsedUpTrial_whenVietnamMidnightPasses_thenANewDayStarts() {
+		AppUser member = existingUser();
+		// 23:59 in Ho Chi Minh City (UTC+7) on 10/12/2026, then 00:00 on 11/12.
+		Instant lateEvening = Instant.parse("2026-12-10T16:59:00Z");
+		Instant midnight = Instant.parse("2026-12-10T17:00:00Z");
+		for (int i = 1; i <= 3; i++) {
+			assertThat(trials.use(member.id(), TrialKind.ANSWER, "jvm/d" + i, lateEvening).allowed()).isTrue();
+		}
+		TrialOutcome blocked = trials.use(member.id(), TrialKind.ANSWER, "jvm/d4", lateEvening);
+		assertThat(blocked.allowed()).isFalse();
+		assertThat(blocked.resetAt()).isEqualTo(midnight);
+		TrialOutcome nextDay = trials.use(member.id(), TrialKind.ANSWER, "jvm/d4", midnight);
+		assertThat(nextDay.allowed()).isTrue();
+		assertThat(nextDay.used()).isEqualTo(1);
+		assertThat(jdbc.queryForList("select distinct day::text from pro_trial_use where user_id = ? order by 1",
+				String.class, member.id())).containsExactly("2026-12-10", "2026-12-11");
+	}
+
+	@Test
+	void givenProOrStaff_thenTrialNeverApplies() throws Exception {
+		AppUser pro = proUser();
+		for (int i = 1; i <= 4; i++) {
+			view(pro, "jvm/p" + i, null).andExpect(status().isOk()).andExpect(jsonPath("$.trial").value(false));
+		}
+		assertThat(trialRows(pro)).isZero();
+		getAs(pro, "/api/pro/status").andExpect(jsonPath("$.trial").doesNotExist());
+		postJson(pro, "/api/pro/trial/mock", "{}").andExpect(status().isOk()).andExpect(jsonPath("$.pro").value(true));
+		assertThat(trialRows(pro)).isZero();
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		view(admin, "jvm/p1", null).andExpect(jsonPath("$.bypass").value(true));
+		assertThat(trialRows(admin)).isZero();
+	}
+
+	@Test
+	void givenMember_whenStartingMocks_thenOnePerDay_andProAnswersInsideItNeedTheMock() throws Exception {
+		AppUser member = existingUser();
+		view(member, "jvm/m1", "mock").andExpect(status().isForbidden());
+		postJson(member, "/api/pro/trial/mock", "{}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.pro").value(false))
+			.andExpect(jsonPath("$.used").value(1))
+			.andExpect(jsonPath("$.remaining").value(0));
+		// Starting again the same day is the same mock.
+		postJson(member, "/api/pro/trial/mock", "{}").andExpect(status().isOk());
+		view(member, "jvm/m1", "mock").andExpect(status().isOk()).andExpect(jsonPath("$.trial").value(true));
+		// Mock answers do not spend the answer trial.
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.trial.answers.used").value(0))
+			.andExpect(jsonPath("$.trial.mock.used").value(1));
+	}
+
+	@Test
+	void givenMockTrialUsedUp_thenProRequired() throws Exception {
+		AppUser member = existingUser();
+		jdbc.update("""
+				insert into pro_trial_use (user_id, day, kind, item)
+				values (?, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 'MOCK', 'other')
+				""", member.id());
+		postJson(member, "/api/pro/trial/mock", "{}").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+	}
+
+	@Test
+	void givenGuest_thenNoTrial() throws Exception {
+		mvc.perform(post("/api/pro/trial/mock").with(xsrf())).andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/internal/pro/views").header("X-Content-Token", TOKEN)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"question\":\"jvm/g1\"}")).andExpect(status().isUnauthorized());
+	}
+
+}

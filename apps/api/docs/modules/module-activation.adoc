@@ -1,0 +1,14 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.activation`
+|Bean references
+|* `c.v.a.s.config.InternalProperties` (in Shared)
+* `c.v.a.u.application.CurrentUser` (in User)
+|Events listened to
+|* `c.v.a.p.domain.ProTrialUsed` 
+* `c.v.a.u.domain.AccountCreated` 
+* `c.v.a.p.domain.ProOrderCreated` 
+* `c.v.a.p.domain.ProOrderClaimed` 
+* `c.v.a.p.domain.ProOrderPaid` 
+|===

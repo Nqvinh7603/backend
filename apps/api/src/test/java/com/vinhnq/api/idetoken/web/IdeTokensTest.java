@@ -84,6 +84,11 @@ class IdeTokensTest extends IntegrationTestSupport {
 	@Test
 	void givenToken_whenQueuingRuns_thenNoCsrfNeeded_andProRulesStayTheSameAsOnTheWeb() throws Exception {
 		AppUser user = existingUser();
+		// Pro trial of the day already used up (the trial itself is covered in CodeRunTest).
+		jdbc.update("""
+				insert into pro_trial_use (user_id, day, kind, item)
+				select ?, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 'CODE', 'other-' || n from generate_series(1, 3) n
+				""", user.id());
 		String token = create(user, "vscode").get("token").asText();
 		mvc.perform(post("/api/code/runs").header("Authorization", bearer(token)).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"exercise\":\"" + FREE + "\",\"mode\":\"RUN\",\"source\":\"class Main {}\"}"))
