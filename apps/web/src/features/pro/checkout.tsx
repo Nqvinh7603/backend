@@ -18,6 +18,7 @@ import { useProStatus } from "./use-pro-status";
 import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
+import { OfferOptIn } from "@/features/account/offer-opt-in";
 
 function requestedPlan() {
   if (typeof window === "undefined") return null;
@@ -253,6 +254,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               {t.terms}
             </Link>
           </div>
+          <OfferOptIn locale={locale} source="checkout" className="mt-5 border-t border-border pt-4" />
           <div className="-mx-5 mt-5 -mb-5 sm:-mx-6 sm:-mb-6">
             <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} />
           </div>
