@@ -2,7 +2,7 @@
 order: 9
 difficulty: medium
 minutes: 10
-access: free
+access: pro
 kind: fix
 orderMatters: false
 tables: [orders, order_items]

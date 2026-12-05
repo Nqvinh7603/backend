@@ -182,7 +182,7 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
       resultMark={mark}
       tests={
         <div className="space-y-4 p-4">
-          {!bench.canRun && <ProLockPanel locale={locale} variant="runner" />}
+          {!bench.canRun && <ProLockPanel locale={locale} variant="runner" proOnly={exercise.access === "pro_only"} />}
           {bench.canRun && bench.trial && <CodeTrialNote locale={locale} trial={bench.trial} />}
           <CaseChips count={exercise.examples.length} active={testCase} onSelect={setTestCase} label={(index) => ws.caseChip(index + 1)} />
           {exercise.examples[testCase] && (
@@ -198,7 +198,7 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
           </p>
         </div>
       }
-      result={<ResultPane locale={locale} bench={bench} pending={pending} onLine={(line) => editor.current?.focusLine(line)} />}
+      result={<ResultPane locale={locale} bench={bench} pending={pending} proOnly={exercise.access === "pro_only"} onLine={(line) => editor.current?.focusLine(line)} />}
       footerStatus={
         pending ? (
           <span className="inline-flex items-center gap-1.5">
@@ -215,13 +215,13 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
   );
 }
 
-function ResultPane({ locale, bench, pending, onLine }: { locale: Locale; bench: Bench; pending: Run | null; onLine: (line: number) => void }) {
+function ResultPane({ locale, bench, pending, proOnly, onLine }: { locale: Locale; bench: Bench; pending: Run | null; proOnly: boolean; onLine: (line: number) => void }) {
   const text = codeStrings(locale);
   const ws = workspaceStrings(locale);
   const result = bench.run?.result;
   return (
     <div className="space-y-4 p-4">
-      {!bench.canRun && <ProLockPanel locale={locale} variant="runner" />}
+      {!bench.canRun && <ProLockPanel locale={locale} variant="runner" proOnly={proOnly} />}
       {pending && (
         <div>
           <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">

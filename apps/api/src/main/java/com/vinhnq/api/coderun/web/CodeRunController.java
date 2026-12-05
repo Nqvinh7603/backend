@@ -156,7 +156,11 @@ class CodeRunController {
 		long userId = currentUser.of(principal).id();
 		Trial trial = null;
 		boolean canRun = true;
-		if (exercise.meta().access() == Exercise.Access.PRO) {
+		if (exercise.meta().access() == Exercise.Access.PRO_ONLY) {
+			// No trial for the hardest exercises: Pro runs them, everyone else gets the Pro panel.
+			canRun = pro.isPro(userId);
+		}
+		else if (exercise.meta().access() == Exercise.Access.PRO) {
 			TrialUsage usage = pro.trial(userId);
 			if (usage != null) {
 				boolean unlocked = pro.unlockedToday(userId, TrialKind.CODE, slug);
@@ -180,10 +184,13 @@ class CodeRunController {
 	@Operation(summary = "Queue a run (RUN = examples, SUBMIT = all tests); 429 + Retry-After over the limits")
 	@PostMapping("/runs")
 	ResponseEntity<RunResponse> submit(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody RunRequest body) {
-		// Pro exercises run for Pro members, or on a Pro trial use (403 pro_required once used up); free ones for any
-		// member. Reading is open.
+		// Pro exercises run for Pro members, or on a Pro trial use (403 pro_required once used up); pro_only ones for
+		// Pro members only (never a trial use); free ones for any member. Reading is open.
 		Exercise exercise = runs.exercise(body.exercise());
-		if (exercise.meta().access() == Exercise.Access.PRO) {
+		if (exercise.meta().access() == Exercise.Access.PRO_ONLY) {
+			pro.requirePro(principal);
+		}
+		else if (exercise.meta().access() == Exercise.Access.PRO) {
 			pro.requireProOrTrial(principal, TrialKind.CODE, exercise.slug());
 		}
 		long userId = currentUser.of(principal).id();
@@ -198,7 +205,10 @@ class CodeRunController {
 		long userId = currentUser.of(principal).id();
 		CodeRunService.RunView view = runs.get(userId, id);
 		Exercise exercise = runs.exercise(view.job().exercise());
-		if (exercise.meta().access() == Exercise.Access.PRO) {
+		if (exercise.meta().access() == Exercise.Access.PRO_ONLY) {
+			pro.requirePro(principal);
+		}
+		else if (exercise.meta().access() == Exercise.Access.PRO) {
 			pro.requireProOrUnlocked(principal, TrialKind.CODE, exercise.slug());
 		}
 		RunResponse response = RunResponse.of(view);

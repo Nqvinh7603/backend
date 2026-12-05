@@ -179,6 +179,29 @@ class CodeRunTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.error").value("pro_required"));
 	}
 
+	/** The hardest exercises: Pro only, never a trial use. */
+	static final String PRO_ONLY = "sua-ai-deadlock-chuyen-tien";
+
+	@Test
+	void pro_only_exercises_never_take_a_trial_and_run_for_pro_members() throws Exception {
+		AppUser member = existingUser();
+		mvc.perform(get("/api/code/exercises/" + PRO_ONLY).with(signedInAs(member)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.access").value("pro_only"))
+			.andExpect(jsonPath("$.canRun").value(false))
+			.andExpect(jsonPath("$.trial").doesNotExist());
+		submit(member, PRO_ONLY, "RUN", "class Main {}").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		mvc.perform(get("/api/code/runs/" + UUID.randomUUID()).with(signedInAs(member))).andExpect(status().isNotFound());
+		assertThat(jdbc.queryForObject("select count(*) from pro_trial_use where user_id = ?", Integer.class,
+				member.id())).isZero();
+		AppUser pro = proUser();
+		mvc.perform(get("/api/code/exercises/" + PRO_ONLY).with(signedInAs(pro))).andExpect(jsonPath("$.canRun").value(true));
+		UUID id = queued(pro, PRO_ONLY, "RUN");
+		jdbc.update("update entitlement set revoked_at = now() where user_id = ?", pro.id());
+		mvc.perform(get("/api/code/runs/" + id).with(signedInAs(pro))).andExpect(status().isForbidden());
+	}
+
 	@Test
 	void free_exercises_run_for_any_member() throws Exception {
 		AppUser member = existingUser();

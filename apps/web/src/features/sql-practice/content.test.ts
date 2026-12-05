@@ -25,11 +25,11 @@ async function verdict(slug: string, sql: string) {
 }
 
 describe("SQL practice content", () => {
-  it("has about 20 exercises, roughly half free, with 4+ fix-the-AI items", () => {
+  it("has about 20 exercises, about a quarter free, with 4+ fix-the-AI items", () => {
     expect(exercises.length).toBeGreaterThanOrEqual(18);
     const free = exercises.filter((item) => item.access === "free").length;
-    expect(free / exercises.length).toBeGreaterThanOrEqual(0.4);
-    expect(free / exercises.length).toBeLessThanOrEqual(0.6);
+    expect(free / exercises.length).toBeGreaterThanOrEqual(0.2);
+    expect(free / exercises.length).toBeLessThanOrEqual(0.3);
     expect(exercises.filter((item) => item.kind === "fix").length).toBeGreaterThanOrEqual(4);
   });
 

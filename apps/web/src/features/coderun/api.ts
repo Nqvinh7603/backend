@@ -25,7 +25,7 @@ export type CodeExercise = {
   difficulty: Difficulty;
   minutes: number;
   topic: string;
-  access: "free" | "pro";
+  access: "free" | "pro" | "pro_only";
   lab: string | null;
   aiClaim: string | null;
   hints: string[];
@@ -37,7 +37,7 @@ export type CodeExercise = {
   trial?: CodeTrial | null;
 };
 export type CodeTrial = { used: number; limit: number; remaining: number; unlocked: boolean };
-export type ExerciseSummary = { slug: string; title: string; kind: ExerciseKind; difficulty: Difficulty; minutes: number; topic: string; access: "free" | "pro"; lab: string | null; solved: boolean; progress: ExerciseProgress };
+export type ExerciseSummary = { slug: string; title: string; kind: ExerciseKind; difficulty: Difficulty; minutes: number; topic: string; access: "free" | "pro" | "pro_only"; lab: string | null; solved: boolean; progress: ExerciseProgress };
 export type RunMode = "RUN" | "SUBMIT";
 export type RunStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 export type Verdict = "PASSED" | "WRONG_ANSWER" | "TIME_LIMIT" | "MEMORY_LIMIT" | "OUTPUT_LIMIT" | "RUNTIME_ERROR" | "NOT_RUN";

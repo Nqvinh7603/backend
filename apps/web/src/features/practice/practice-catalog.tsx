@@ -123,10 +123,10 @@ const Row = memo(function Row({ locale, item, status }: { locale: Locale; item: 
               {text.kind[item.kind]}
             </span>
             {item.lab && <span>{text.lab}</span>}
-            {item.access === "pro" && (
+            {item.access !== "free" && (
               <span className="inline-flex items-center gap-1">
                 <LockKeyhole className="size-3" aria-hidden="true" />
-                {text.pro}
+                {item.access === "pro_only" ? text.proOnly : text.pro}
               </span>
             )}
             <span className="inline-flex gap-x-4 sm:hidden">

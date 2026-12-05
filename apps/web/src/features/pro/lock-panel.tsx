@@ -21,17 +21,18 @@ import { useProStatus } from "./use-pro-status";
 export const CHECKOUT_PATH = "/me/pro/";
 export const INVITE_PATH = "/me/invite/";
 
-type Variant = "question" | "mock" | "review" | "runner" | "sql";
+type Variant = "question" | "mock" | "review" | "runner" | "sql" | "lab";
 
-// Lượt dùng thử ứng với từng chỗ khoá (SQL không có lượt thử: chấm bài SQL pro vẫn cần Pro).
-const TRIAL_OF: Record<Variant, TrialKind | null> = { question: "answers", mock: "mock", review: "answers", runner: "code", sql: null };
+// Lượt dùng thử ứng với từng chỗ khoá (chấm SQL pro và bài dự án pro dùng chung lượt chạy code Pro với bài Java).
+const TRIAL_OF: Record<Variant, TrialKind | null> = { question: "answers", mock: "mock", review: "answers", runner: "code", sql: "code", lab: "code" };
 
 // Bảng mời Pro đúng lúc cần, ở chỗ lẽ ra là nội dung (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code, chấm SQL):
 //   khách          "Đăng ký miễn phí để dùng thử Pro 3 lượt/ngày" + đăng ký / đăng nhập
 //   hết lượt thử   "Bạn đã dùng hết 3 lượt thử … hôm nay" (lượt mới lúc 0 giờ giờ Việt Nam)
 // rồi giá trị cụ thể của Pro, giá các gói từ API (kèm ưu đãi và số suất còn lại), nút chính "Mở Pro bằng QR" sang trang
 // thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin mở Pro miễn phí" ở chân.
-export function ProLockPanel({ locale, variant }: { locale: Locale; variant: Variant }) {
+// proOnly: bài pro_only (khó nhất), không có lượt dùng thử: không nhắc tới lượt thử, chỉ mời Pro (khách: mời tạo tài khoản).
+export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Locale; variant: Variant; proOnly?: boolean }) {
   const text = proStrings(locale);
   const up = upsellStrings(locale);
   const { user, isLoading } = useCurrentUser();
@@ -40,12 +41,12 @@ export function ProLockPanel({ locale, variant }: { locale: Locale; variant: Var
   const guestPlans = useGuestPlans(locale, !isSignedIn && !isLoading);
   const questionTotal = useQuestionTotal();
   const [isRequestOpen, setRequestOpen] = useState(false);
-  const trialKind = TRIAL_OF[variant];
+  const trialKind = proOnly ? null : TRIAL_OF[variant];
   const state = upsellState({ isSignedIn, status, kind: trialKind ?? "answers" });
 
   useEffect(() => {
-    if (isSignedIn) reportFunnel("upsell_shown", variant);
-  }, [isSignedIn, variant]);
+    if (isSignedIn) reportFunnel("upsell_shown", proOnly ? `${variant}_pro_only` : variant);
+  }, [isSignedIn, variant, proOnly]);
 
   const fallback = {
     question: { title: text.locked.title, body: text.locked.body },
@@ -53,9 +54,12 @@ export function ProLockPanel({ locale, variant }: { locale: Locale; variant: Var
     review: { title: text.locked.reviewTitle, body: text.locked.reviewBody },
     runner: { title: text.locked.runnerTitle, body: text.locked.runnerBody },
     sql: { title: text.locked.sqlTitle, body: text.locked.sqlBody },
+    lab: { title: text.locked.labTitle, body: text.locked.labBody },
   }[variant];
-  const copy =
-    state.kind === "guest"
+  const proOnlyCopy = { title: text.locked.proOnlyTitle, body: text.locked.proOnlyBody };
+  const copy = proOnly
+    ? proOnlyCopy
+    : state.kind === "guest"
       ? { title: up.guestTitle(state.perDay), body: up.guestBody }
       : state.kind === "exhausted" && state.limit > 0 && trialKind
         ? { title: up.exhaustedTitle(state.limit, up.what[trialKind]), body: up.exhaustedBody }

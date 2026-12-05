@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
+import { LockKeyhole } from "lucide-react";
+import { labAccess } from "@/features/labs/access";
 import { LabCount } from "@/features/labs/lab-progress";
 import { PhaseKitLink } from "@/features/labs/phase-kit";
 import { getLabPhases, PROJECT_INTRO_SLUG } from "@/features/labs/server/labs";
@@ -15,6 +17,7 @@ import { getPracticeSummaries } from "@/features/practice/server/catalog";
 import { practiceStrings } from "@/features/practice/strings";
 import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { SqlExerciseList } from "@/features/sql-practice/sql-exercise-list";
+import { oneLine } from "@/features/previews/summary";
 import { isLocale, localePath } from "@/lib/i18n";
 import { areaNames, type Area } from "@shared/lib/taxonomy";
 
@@ -92,8 +95,17 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                         <Link href={localePath(lang, `/project/${lab.slug}/`)} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3.5 transition-colors hover:bg-item-hover sm:px-2">
                           <span className="text-desc text-muted-foreground tabular-nums">{String(lab.number).padStart(2, "0")}</span>
                           <span className="min-w-0">
-                            <span className="block text-ui leading-6 font-semibold text-foreground group-hover:text-primary">{lab.title}</span>
-                            <span className="mt-0.5 line-clamp-2 block text-desc text-muted-foreground">{lab.task}</span>
+                            <span className="block text-ui leading-6 font-semibold text-foreground group-hover:text-primary">
+                              {lab.title}
+                              {labAccess(lab.slug) !== "free" && (
+                                <span className="ml-2 inline-flex items-center gap-1 align-middle text-meta font-medium text-primary">
+                                  <LockKeyhole className="size-3" aria-hidden="true" />
+                                  {labAccess(lab.slug) === "pro_only" ? practiceStrings(lang).proOnly : practiceStrings(lang).pro}
+                                </span>
+                              )}
+                            </span>
+                            {/* Bài pro_only: chỉ một dòng tóm tắt của nhiệm vụ (trang này mở cho khách). */}
+                            <span className="mt-0.5 line-clamp-2 block text-desc text-muted-foreground">{labAccess(lab.slug) === "pro_only" ? oneLine(lab.task) : lab.task}</span>
                           </span>
                           <LabCount locale={lang} slug={lab.slug} total={lab.steps.length} className="text-meta leading-6 whitespace-nowrap text-muted-foreground tabular-nums" />
                         </Link>

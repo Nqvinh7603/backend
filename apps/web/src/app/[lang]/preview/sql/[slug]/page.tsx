@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
 import { StatementView } from "@/features/coderun/statement-view";
 import { CodeBlock, PreviewCta } from "@/features/previews/preview-parts";
-import { firstParagraph, previewMetadata } from "@/features/previews/seo";
+import { GuestCtaOrProLock } from "@/features/previews/member-lock";
+import { previewMetadata } from "@/features/previews/seo";
 import { getSqlPreview, getSqlPreviewSlugs } from "@/features/previews/server/data";
 import { practiceStrings } from "@/features/practice/strings";
 import { previewStrings } from "@/features/previews/strings";
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/preview/sq
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const preview = getSqlPreview(lang, slug);
-  return preview ? previewMetadata(lang, `/practice/sql/${slug}/`, `${preview.title}: ${sqlStrings(lang).title}`, previewStrings(lang).sql.description(preview.title, firstParagraph(preview.prompt))) : {};
+  return preview ? previewMetadata(lang, `/practice/sql/${slug}/`, `${preview.title}: ${sqlStrings(lang).title}`, previewStrings(lang).sql.description(preview.title, preview.summary)) : {};
 }
 
 export default async function SqlPreviewPage({ params }: PageProps<"/[lang]/preview/sql/[slug]">) {
@@ -47,7 +48,7 @@ export default async function SqlPreviewPage({ params }: PageProps<"/[lang]/prev
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <JsonLd
         data={[
-          learningResourceJsonLd({ locale: lang, path, name: preview.title, description: firstParagraph(preview.prompt), resourceType: "Exercise", level: practiceStrings(lang).difficulty[preview.difficulty], keywords: ["SQL", "PostgreSQL", ...related], minutes: preview.minutes, siteName: strings.siteTitle }),
+          learningResourceJsonLd({ locale: lang, path, name: preview.title, description: preview.summary, resourceType: "Exercise", level: practiceStrings(lang).difficulty[preview.difficulty], keywords: ["SQL", "PostgreSQL", ...related], minutes: preview.minutes, siteName: strings.siteTitle }),
           breadcrumbJsonLd(lang, [
             { name: sql.title, path: "/practice/sql/" },
             { name: preview.title, path },
@@ -61,13 +62,17 @@ export default async function SqlPreviewPage({ params }: PageProps<"/[lang]/prev
         </Link>
         <h1 className="mt-3 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <SqlMeta locale={lang} exercise={preview} className="mt-2" />
-        <StatementView markdown={preview.prompt} className="mt-5 text-desc sm:text-lead" />
+        {preview.prompt ? <StatementView markdown={preview.prompt} className="mt-5 text-desc sm:text-lead" /> : <p className="mt-5 max-w-prose text-desc text-foreground sm:text-lead">{preview.summary}</p>}
 
-        {preview.starter ? <CodeBlock label={text.starter} code={preview.starter} language="sql" /> : <p className="mt-8 border border-dashed border-border px-4 py-3 text-ui text-muted-foreground">{text.starterPro}</p>}
+        {preview.starter ? <CodeBlock label={text.starter} code={preview.starter} language="sql" /> : <p className="mt-8 border border-dashed border-border px-4 py-3 text-ui text-muted-foreground">{preview.access === "pro_only" ? text.proOnly : text.starterPro}</p>}
 
-        <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={text.ctaBody} className="mt-8" />
+        <div className="mt-8">
+          <GuestCtaOrProLock locale={lang} variant="sql" proOnly={preview.access === "pro_only"}>
+            <PreviewCta locale={lang} path={path} title={text.ctaTitle} body={preview.access === "pro_only" ? text.ctaBodyProOnly : text.ctaBody} />
+          </GuestCtaOrProLock>
+        </div>
 
-        <SqlSchema locale={lang} tables={getSqlSchema().filter((table) => related.includes(table.name))} related={related} samples={samples} />
+        {related.length > 0 && <SqlSchema locale={lang} tables={getSqlSchema().filter((table) => related.includes(table.name))} related={related} samples={samples} />}
       </article>
     </div>
   );

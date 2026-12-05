@@ -86,7 +86,8 @@ export function SqlWorkbench({
   const [cases, setCases] = useState<string[]>([]);
   const [activeCase, setActiveCase] = useState(0);
   const [version, setVersion] = useState(0);
-  const canGrade = exercise.access === "free" || isProUser(user);
+  // Bài pro: thử lấy dữ liệu chấm (proxy trừ một lượt thử chạy code Pro, hết lượt thì 403); bài pro_only: chỉ Pro.
+  const canGrade = exercise.access !== "pro_only" || isProUser(user);
   const check = useMemo<CheckState>(() => (!isUserLoading && !canGrade ? { kind: "locked" } : fetchedCheck), [isUserLoading, canGrade, fetchedCheck]);
   const attempts = Math.max(isHydrated ? getAttempts(exercise.slug) : 0, sessionAttempts);
 
@@ -203,7 +204,7 @@ export function SqlWorkbench({
 
   const helpPane = (
     <>
-      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" />}
+      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" proOnly={exercise.access === "pro_only"} />}
       {check.kind === "loading" && !isUserLoading && canGrade && <Skeleton className="h-10 w-full" />}
       {check.kind === "error" && <CheckError locale={locale} onRetry={() => (setCheck({ kind: "loading" }), setCheckVersion((value) => value + 1))} />}
       {check.kind === "ready" && hints.length > 0 && (
@@ -308,7 +309,7 @@ export function SqlWorkbench({
 
   const resultPane = (
     <div className="space-y-4 p-4">
-      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" />}
+      {check.kind === "locked" && <ProLockPanel locale={locale} variant="sql" proOnly={exercise.access === "pro_only"} />}
       {run.kind === "idle" && <p className="text-ui text-muted-foreground">{ws.noRunYet}</p>}
       {run.kind === "busy" && (
         <div>

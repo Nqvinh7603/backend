@@ -127,4 +127,51 @@ class ProTrialTest extends ProSupport {
 			.content("{\"question\":\"jvm/g1\"}")).andExpect(status().isUnauthorized());
 	}
 
+
+	private ResultActions trial(AppUser user, String item, String access) throws Exception {
+		return mvc.perform(post("/api/internal/pro/trials").header("X-Content-Token", TOKEN)
+			.with(signedInAs(user))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"item\":\"" + item + "\"" + (access == null ? "" : ",\"access\":\"" + access + "\"") + "}"));
+	}
+
+	@Test
+	void givenMember_whenGradingProSqlOrOpeningProLabs_thenTheyShareTheThreeCodeTrials_andRepeatsAreFree() throws Exception {
+		AppUser member = existingUser();
+		trial(member, "sql/duplicate-emails", "pro").andExpect(status().isOk())
+			.andExpect(jsonPath("$.pro").value(false))
+			.andExpect(jsonPath("$.remaining").value(2));
+		trial(member, "sql/duplicate-emails", "pro").andExpect(status().isOk()).andExpect(jsonPath("$.remaining").value(2));
+		trial(member, "lab/orm-va-jpa-phan-2", null).andExpect(jsonPath("$.remaining").value(1));
+		trial(member, "lab/connection-pool-hikaricp", "pro").andExpect(jsonPath("$.remaining").value(0));
+		trial(member, "sql/monthly-revenue-cte", "pro").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		trial(member, "lab/orm-va-jpa-phan-2", "pro").andExpect(status().isOk());
+		assertThat(jdbc.queryForObject("select count(*) from pro_trial_use where user_id = ? and kind = 'CODE'",
+				Integer.class, member.id())).isEqualTo(3);
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.trial.code.remaining").value(0));
+	}
+
+	@Test
+	void givenProOnlyItem_thenMembersWithoutProAreRefusedWithoutSpendingATrial_andProPasses() throws Exception {
+		AppUser member = existingUser();
+		trial(member, "sql/order-id-gaps", "pro_only").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		assertThat(trialRows(member)).isZero();
+		trial(proUser(), "sql/order-id-gaps", "pro_only").andExpect(status().isOk()).andExpect(jsonPath("$.pro").value(true));
+		trial(proUser(), "lab/thiet-ke-url-shortener", "pro").andExpect(status().isOk())
+			.andExpect(jsonPath("$.remaining").doesNotExist());
+	}
+
+	@Test
+	void givenBadItemOrNoSession_thenRefused() throws Exception {
+		trial(existingUser(), "question/jvm-x", "pro").andExpect(status().isBadRequest());
+		mvc.perform(post("/api/internal/pro/trials").header("X-Content-Token", TOKEN)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"item\":\"sql/x\"}")).andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/internal/pro/trials").with(signedInAs(existingUser()))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"item\":\"sql/x\"}")).andExpect(status().isForbidden());
+	}
+
 }

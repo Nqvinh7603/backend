@@ -2,7 +2,7 @@
 order: 16
 difficulty: hard
 minutes: 18
-access: pro
+access: pro_only
 kind: write
 orderMatters: false
 tables: [transactions]

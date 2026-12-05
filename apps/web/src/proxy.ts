@@ -6,6 +6,10 @@ import { clientIp, createSlidingWindow } from "@/features/access/server/rate-lim
 import { createSessionChecker } from "@/features/access/server/session-check";
 import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
 import { createViewRecorder } from "@/features/access/server/view-record";
+import { createTrialRecorder } from "@/features/access/server/trial-use";
+import { exercisePageGate, sqlDataGate } from "@/features/access/exercise-gate";
+import { labAccess } from "@/features/labs/access";
+import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
@@ -21,6 +25,7 @@ import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 const guestViews = createSlidingWindow({ limit: Number(process.env.GUEST_PAGE_LIMIT ?? 120), windowMs: 10 * 60_000 });
 const recordView = createViewRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
+const spendTrial = createTrialRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const canPreview = createPreviewAccess({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 // Trạng thái bài / câu hỏi (features/content): mỗi tiến trình tự theo dõi version ở API và tự làm mới cache của mình.
 const selfOrigin = process.env.SELF_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
@@ -239,8 +244,14 @@ async function route(request: NextRequest): Promise<Response> {
   // Một luồng mô phỏng / một bài tập: thành viên nhận trang đầy đủ (không lập chỉ mục), khách (và máy tìm kiếm, cùng một bản)
   // nhận bản xem trước ở cùng URL. Cùng URL hai bản nên không bao giờ cache dùng chung.
   if (previewItem) {
-    if (session?.state === "valid") headers = MEMBER_HEADERS;
-    else {
+    if (session?.state === "valid") {
+      headers = MEMBER_HEADERS;
+      // Bài tập theo hạng (features/access/exercise-gate.ts): bài pro_only (và bài dự án pro khi hết lượt thử) → thành viên
+      // chưa Pro nhận bản xem trước ở cùng URL, kèm bảng mời Pro (không bao giờ có đề / các bước của bài).
+      const locked = await gateExercise(request, previewItem, session, sessionId!, locale);
+      if (locked instanceof Response) return locked;
+      if (locked) rewriteTo = `/${locale}${PREVIEW_ROUTE_PREFIX}/${previewItem.kind}/${previewItem.slug}/`;
+    } else {
       rewriteTo = `/${locale}${PREVIEW_ROUTE_PREFIX}/${previewItem.kind}/${previewItem.slug}/`;
       headers = GUEST_PREVIEW_HEADERS;
     }
@@ -251,8 +262,20 @@ async function route(request: NextRequest): Promise<Response> {
     rewriteTo = decision;
   }
   // Luyện SQL: kết quả đúng và lời giải của bài pro chỉ cho Pro (trình duyệt tự chấm nên dữ liệu chấm là phần cần khoá).
+  // Bài pro: Pro, hoặc một lượt thử chạy code Pro (API trừ, chung 3 lượt/ngày với bài Java); bài pro_only: chỉ Pro.
   const sqlData = session?.state === "valid" ? classifySqlDataRoute(normalized) : null;
-  if (sqlData && session && sqlExerciseAccess(sqlData.slug) === "pro" && session.tier !== "PRO" && session.bypass !== true) return NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED });
+  if (sqlData && session) {
+    const access = sqlExerciseAccess(sqlData.slug);
+    const gate = sqlDataGate({ access, isPro: session.tier === "PRO" || session.bypass === true });
+    if (gate === "locked" || (gate === "trial" && session.viewAs)) return NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED });
+    if (gate === "trial") {
+      if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
+      const decision = await spendTrial(sessionId!, { item: `sql/${sqlData.slug}`, access: "pro" });
+      if (decision.kind === "pro_required") return NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED });
+      if (decision.kind === "invalid") return NextResponse.json({ error: "unauthenticated" }, { status: 401, headers: PRO_REQUIRED });
+      if (decision.kind !== "allowed") return NextResponse.json({ error: "unavailable" }, { status: 503, headers: { ...PRO_REQUIRED, "Retry-After": "5" } });
+    }
+  }
   const url = request.nextUrl.clone();
   url.pathname = rewriteTo ?? `/vi${pathname}`;
   const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();
@@ -292,6 +315,26 @@ async function gatePro(request: NextRequest, pro: ProRoute, session: EffectiveSe
   if (decision.kind === "limit") return pro.kind === "question" ? limitPage(locale, decision.resetAt) : NextResponse.json({ error: "daily_limit", resetAt: decision.resetAt }, { status: 429, headers: PRO_REQUIRED });
   if (decision.kind === "invalid") return NextResponse.redirect(new URL(locale === "en" ? "/en/login/" : "/login/", request.url), { status: 307, headers: MEMBER_HEADERS });
   return errorPage(503, locale, { "Retry-After": "5" });
+}
+
+// Trang một bài tập của thành viên (Java, SQL, dự án): true = trả bản xem trước có bảng mời Pro thay cho trang đầy đủ.
+//   pro_only + chưa Pro                    → bản xem trước (không trừ lượt nào)
+//   bài dự án pro + chưa Pro               → hỏi API trừ một lượt thử chạy code Pro; hết lượt / API lỗi → bản xem trước
+//   prefetch của bài dự án cần lượt thử    → 204 rỗng (không tốn lượt)
+//   quản trị "xem với vai trò"             → như vai trò đó thấy, không trừ lượt của ai
+async function gateExercise(request: NextRequest, item: { kind: string; slug: string }, session: EffectiveSession, sessionId: string, locale: "vi" | "en"): Promise<Response | boolean> {
+  if (item.kind !== "practice" && item.kind !== "sql" && item.kind !== "project") return false;
+  const access = item.kind === "practice" ? practiceExerciseAccess(item.slug) : item.kind === "sql" ? sqlExerciseAccess(item.slug) : labAccess(item.slug);
+  const gate = exercisePageGate({ kind: item.kind, access, isPro: session.tier === "PRO" || session.bypass === true });
+  if (gate === "open") return false;
+  if (gate === "locked" || session.viewAs) return true;
+  if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
+  const decision = await spendTrial(sessionId, { item: `lab/${item.slug}`, access: "pro" });
+  if (decision.kind === "allowed") return false;
+  if (decision.kind === "pro_required") return true;
+  if (decision.kind === "invalid") return NextResponse.redirect(new URL(locale === "en" ? "/en/login/" : "/login/", request.url), { status: 307, headers: MEMBER_HEADERS });
+  // API lỗi hay bản cũ chưa có route: không trả bài (fail closed) nhưng vẫn là một trang dùng được (bản khoá).
+  return true;
 }
 
 // Khách: mỗi IP 120 lượt xem trang / 10 phút. Request do trình duyệt tự gọi bằng fetch (prefetch, chuyển trang phía client:

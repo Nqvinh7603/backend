@@ -45,10 +45,10 @@ export function SqlMeta({ locale, exercise, className }: { locale: Locale; exerc
           {text.fix}
         </span>
       )}
-      {exercise.access === "pro" && (
+      {exercise.access !== "free" && (
         <span className="inline-flex items-center gap-1 font-medium text-primary">
           <LockKeyhole className="size-3.5" aria-hidden="true" />
-          {text.pro}
+          {exercise.access === "pro_only" ? text.proOnly : text.pro}
         </span>
       )}
     </p>
