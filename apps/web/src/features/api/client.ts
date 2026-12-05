@@ -5,7 +5,7 @@
 export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
-export type PersonPro = { source: "PAYMENT" | "INVITE" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
+export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
 export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; signupSource?: string | null; pro?: PersonPro | null };
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
@@ -77,7 +77,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export type ProUser = { id: number; email: string; name?: string; avatarUrl?: string; rank: number };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; user: ProUser; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decidedByEmail?: string | null; decisionNote?: string | null };
-export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT";
+export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL";
 export type ProMember = { id: number; user: ProUser; source: EntitlementSource; startsAt: string; expiresAt?: string | null; grantedByEmail?: string | null; note?: string | null; createdAt: string };
 export type QuestionView = { question: string; level?: string; day: string; firstAt: string; lastAt?: string | null; hits: number; country?: string | null; ipHash?: string | null; sessionHash?: string | null };
 export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST";

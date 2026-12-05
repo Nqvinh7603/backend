@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ProCheckout } from "@/features/pro/checkout";
 import { proStrings } from "@/features/pro/strings";
+import { ProReferralLine } from "@/features/referral/referral-banner";
 import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/me/pro">): Promise<Metadata> {
@@ -19,6 +20,7 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
     <PageBody className="max-w-[48rem]">
       <PageHeader title={text.title} lead={text.lead} />
       <ProCheckout locale={lang} />
+      <ProReferralLine locale={lang} />
     </PageBody>
   );
 }
