@@ -13,7 +13,9 @@ import java.util.regex.Pattern;
 public enum FunnelEvent {
 
 	SIGNUP, ONBOARDING_STEP, PRO_TRIAL_USED, UPSELL_SHOWN, CHECKOUT_OPENED, ORDER_CREATED, ORDER_CLAIMED,
-	ORDER_CONFIRMED;
+	ORDER_CONFIRMED,
+	/** Not a funnel step: the one-time re-engagement mail was queued (detail = onboarding step still open). */
+	REENGAGE_SENT;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 

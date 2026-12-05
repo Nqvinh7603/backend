@@ -13,6 +13,18 @@ export const REFERRAL_MAX_AGE = 30 * 24 * 60 * 60;
 export const REFERRAL_SOURCE = "referral";
 const REFERRAL_CODE = /^r-([a-z2-7]{8})$/;
 
+// Link trong email gửi cho thành viên (05/12/2026): ?ref=email-<loại>, ví dụ email-reengage. Người nhận thường đã đăng
+// nhập và đã có sr_src, nên luật "lần đầu" không đếm họ. Lượt vào từ email vẫn được đếm vào nguồn đó, mỗi trình duyệt
+// một lần mỗi ngày (cookie sr_ret), và không ghi đè nguồn đầu tiên trong sr_src.
+export const RETURN_COOKIE = "sr_ret";
+export const RETURN_MAX_AGE = 24 * 60 * 60;
+
+/** Nguồn của link email gửi thành viên (email-reengage…), hoặc null nếu ref không phải loại đó. */
+export function returnSource(ref: string | null | undefined): string | null {
+  const value = cleanRef(ref);
+  return value && /^email-[a-z0-9-]+$/.test(value) ? value : null;
+}
+
 /** Mã mời trong ?ref (r-abcd2345, không phân biệt hoa thường), hoặc null nếu ref không phải link mời. */
 export function referralCode(ref: string | null | undefined): string | null {
   return REFERRAL_CODE.exec(ref?.trim().toLowerCase() ?? "")?.[1] ?? null;

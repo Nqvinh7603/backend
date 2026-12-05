@@ -78,7 +78,7 @@
           <td class="pad" style="padding:24px 48px 0 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#576074;">
             <p class="muted" style="margin:0 0 8px 0;color:#576074;" th:text="${footerReason}">Why you got this.</p>
             <p class="muted" style="margin:0 0 8px 0;color:#576074;" th:if="${unsubscribeUrl != null}">
-              <a class="muted link" th:href="${unsubscribeUrl}" href="#" style="color:#576074;text-decoration:underline;" th:text="#{footer.unsubscribe}">Unsubscribe</a>
+              <a class="muted link" th:href="${unsubscribeUrl}" href="#" style="color:#576074;text-decoration:underline;" th:text="${unsubscribeLabel} ?: #{footer.unsubscribe}">Unsubscribe</a>
               <th:block th:if="${settingsUrl != null}">&nbsp;&nbsp;&nbsp;<a class="muted link" th:href="${settingsUrl}" href="#" style="color:#576074;text-decoration:underline;" th:text="#{footer.settings}">Email settings</a></th:block>
             </p>
             <p class="muted" style="margin:0;color:#8a93a6;">

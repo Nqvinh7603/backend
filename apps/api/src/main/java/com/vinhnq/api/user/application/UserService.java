@@ -92,10 +92,13 @@ public class UserService {
 		return users.findById(user.id()).orElseThrow();
 	}
 
-	/** One-click unsubscribe; false if the user no longer exists. */
+	/**
+	 * One-click unsubscribe link of a marketing mail (or its undo): the newsletter and every other marketing mail
+	 * (re-engagement) go off, or back on. False if the user no longer exists.
+	 */
 	@Transactional
 	public boolean setNotifyNewPosts(long userId, boolean notify) {
-		return users.findById(userId).map(u -> users.updatePreferences(u.id(), notify, null)).orElse(false);
+		return users.setMarketingMail(userId, notify);
 	}
 
 	@Transactional(readOnly = true)

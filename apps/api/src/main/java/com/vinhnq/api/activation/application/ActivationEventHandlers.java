@@ -1,6 +1,7 @@
 package com.vinhnq.api.activation.application;
 
 import com.vinhnq.api.activation.domain.FunnelEvent;
+import com.vinhnq.api.newsletter.domain.ReengageSent;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
 import com.vinhnq.api.pro.domain.ProOrderCreated;
 import com.vinhnq.api.pro.domain.ProOrderPaid;
@@ -46,6 +47,11 @@ class ActivationEventHandlers {
 	@TransactionalEventListener
 	public void on(ProOrderPaid event) {
 		record(event.userId(), FunnelEvent.ORDER_CONFIRMED, "");
+	}
+
+	@TransactionalEventListener
+	public void on(ReengageSent event) {
+		record(event.userId(), FunnelEvent.REENGAGE_SENT, event.pendingStep());
 	}
 
 	private void record(long userId, FunnelEvent event, String detail) {

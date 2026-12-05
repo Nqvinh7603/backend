@@ -44,6 +44,9 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | SMTP login and From address (Gmail: app password) |
 | `MAIL_POLL_INTERVAL` | `5s` | outbox poll interval |
 | `MAIL_BULK_DAILY_CAP` | `400` | newsletter mails per rolling 24h (Gmail allows ~500/day in all); over the cap they wait, never fail |
+| `REENGAGE_ENABLED` | `true` | one-time email to verified non-Pro members inactive since sign-up (08:00–21:00 Vietnam time) |
+| `REENGAGE_INACTIVE_DAYS` | `3` | days since sign-up and since the last activity |
+| `REENGAGE_HOURLY_CAP` | `50` | re-engagement mails per rolling hour; also kept inside what is left of `MAIL_BULK_DAILY_CAP` |
 | `NEWSLETTER_SECRET` | empty | HMAC key of unsubscribe links; empty = derived from `GOOGLE_CLIENT_SECRET` (rotating it invalidates links already sent) |
 | `METRICS_TOKEN` | empty | bearer for scraping Prometheus through the proxy |
 | `API_DOCS_ENABLED`, `API_DOCS_PUBLIC` | `true`, `false` | serve OpenAPI; skip the ADMIN/OWNER check (local only) |

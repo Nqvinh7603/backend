@@ -63,9 +63,23 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	int insertPasswordUser(String email, String name, String locale, boolean notify);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query(nativeQuery = true,
-			value = "update app_user set notify_new_posts = :notify, locale = coalesce(:locale, locale) where id = :id")
+	@Query(nativeQuery = true, value = """
+			update app_user set notify_new_posts = :notify, locale = coalesce(:locale, locale),
+			    marketing_opt_out_at = case when :notify then null
+			                                when notify_new_posts then now()
+			                                else marketing_opt_out_at end
+			where id = :id
+			""")
 	int updatePreferences(long id, boolean notify, String locale);
+
+	/** One-click unsubscribe link (or its undo): the newsletter and every other marketing mail. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			update app_user set notify_new_posts = :subscribed,
+			    marketing_opt_out_at = case when :subscribed then null else coalesce(marketing_opt_out_at, now()) end
+			where id = :id
+			""")
+	int setMarketingMail(long id, boolean subscribed);
 
 	/**
 	 * Newsletter recipients: opted in, active, and with a proven email (Google, or a verified password); rows

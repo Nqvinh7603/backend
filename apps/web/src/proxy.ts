@@ -7,7 +7,7 @@ import { createSessionChecker } from "@/features/access/server/session-check";
 import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
 import { createViewRecorder } from "@/features/access/server/view-record";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
-import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
+import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
 import { sourceItems } from "@/features/content/server/source";
 import { createContentWatcher } from "@/features/content/server/watch";
@@ -58,9 +58,19 @@ function withSource(request: NextRequest, response: Response): Response {
   try {
     const { pathname } = request.nextUrl;
     if (request.method !== "GET" || response.status >= 400 || pathname.startsWith("/_next/") || pathname.startsWith("/internal/") || hasFileSuffix(pathname)) return response;
-    if (request.cookies.has(SESSION_COOKIE) || !isHumanNavigation(request.headers)) return response;
+    if (!isHumanNavigation(request.headers)) return response;
     const ref = request.nextUrl.searchParams.get("ref");
     const secure = request.headers.get("x-forwarded-proto") === "https" || request.nextUrl.protocol === "https:";
+    // Link trong email gửi thành viên (?ref=email-…): đếm cả khi đã đăng nhập, mỗi trình duyệt một lần mỗi ngày.
+    const returning = returnSource(ref);
+    if (returning) {
+      if (request.cookies.get(RETURN_COOKIE)?.value !== returning) {
+        response.headers.append("Set-Cookie", `${RETURN_COOKIE}=${returning}; Path=/; Max-Age=${RETURN_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
+        void countLanding(returning);
+      }
+      return response;
+    }
+    if (request.cookies.has(SESSION_COOKIE)) return response;
     // Link mời: giữ mã của lời mời đầu tiên (không ghi đè), kể cả khi trình duyệt đã có nguồn từ trước.
     const code = referralCode(ref);
     if (code && !request.cookies.has(REFERRAL_COOKIE)) {

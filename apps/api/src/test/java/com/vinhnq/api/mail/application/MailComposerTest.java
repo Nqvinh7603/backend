@@ -6,6 +6,7 @@ import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.NewPostMail;
+import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -138,6 +139,47 @@ class MailComposerTest {
 			.contains("Stop new-post emails")
 			.contains("href=\"" + BASE + "/en/me/\"")
 			.doesNotContain("/email/covers/");
+	}
+
+	@Test
+	void givenReengagement_whenRenderingBothLocales_thenQuestionHookRefLinkStepTrialAndMarketingUnsubscribe() {
+		String q = "/interview/transactions/transactional-self-invocation-rollback-rules/?ref=email-reengage";
+		MailMessage vi = composer.reengage(MailLocale.VI, "a@example.com", new ReengageMail(BASE + q, "answer", 3),
+				BASE + "/unsubscribe/?token=t", BASE + "/api/newsletter/unsubscribe?token=t");
+		MailMessage en = composer.reengage(MailLocale.EN, "a@example.com", new ReengageMail(BASE + "/en" + q, null, 3),
+				BASE + "/en/unsubscribe/?token=t", BASE + "/api/newsletter/unsubscribe?token=t");
+		snapshot("reengage.vi", vi);
+		snapshot("reengage.en", en);
+
+		assertThat(vi.kind()).isEqualTo(MailKinds.REENGAGE);
+		assertThat(vi.subject()).isEqualTo("Gọi this.save() trong cùng class thì @Transactional có chạy không?");
+		assertThat(vi.html()).contains("<html lang=\"vi\"")
+			.contains("Method A gọi this.save() ngay trong cùng class")
+			.contains("href=\"" + BASE + q + "\"")
+			.contains(">Xem đáp án</a>")
+			.contains("Bước bạn chưa làm: trả lời 1 câu phỏng vấn")
+			.contains("Mỗi ngày bạn có 3 lượt dùng thử Pro miễn phí")
+			.contains("href=\"" + BASE + "/unsubscribe/?token=t\"")
+			.contains("Hủy nhận email bài mới và email nhắc học")
+			.contains("chỉ gửi một lần")
+			.doesNotContain(" th:")
+			.doesNotContain("Vinh");
+		assertThat(vi.text()).contains(BASE + q)
+			.contains("Bước bạn chưa làm")
+			.contains("Hủy nhận email bài mới và email nhắc học: " + BASE + "/unsubscribe/?token=t")
+			.doesNotContain("<");
+		assertThat(vi.listUnsubscribe()).isEqualTo(BASE + "/api/newsletter/unsubscribe?token=t");
+
+		assertThat(en.subject()).isEqualTo("Calling this.save() in the same class: does @Transactional still apply?");
+		assertThat(en.html()).contains("<html lang=\"en\"")
+			.contains("Does the write run inside a transaction?")
+			.contains("href=\"" + BASE + "/en" + q + "\"")
+			.contains(">See the answer</a>")
+			.contains("Every day you get 3 free Pro trial uses")
+			.contains("Stop new-post and reminder emails")
+			.doesNotContain("A step you have not done yet")
+			.doesNotContain("Vinh");
+		assertThat(en.text()).doesNotContain("A step you have not done yet").contains(BASE + "/en" + q);
 	}
 
 	private static void snapshot(String name, MailMessage message) {
