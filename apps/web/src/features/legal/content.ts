@@ -120,6 +120,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 - Nhật ký xem đáp án Pro: 90 ngày.
 - Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
 - Người vận hành site xem được bản tóm tắt hoạt động của một tài khoản (đăng nhập, tiến độ, thanh toán; với bảng cá nhân chỉ là số lượng, không xem nội dung) để hỗ trợ và chống lạm dụng; mỗi lần xem đều được ghi nhật ký.
+- Để hỗ trợ và xử lý sự cố, người vận hành site có thể đăng nhập vào tài khoản của bạn (tối đa 30 phút mỗi lần, không đổi được email, mật khẩu hay thanh toán); mỗi phiên như vậy đều được ghi nhật ký.
 
 ## Quyền của bạn
 
@@ -240,6 +241,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 - Pro answer view log: 90 days.
 - Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
 - The site operator can view a summary of an account's activity (sign-ins, progress, payments; for personal boards only the counts, never the content) for support and abuse prevention; every view is logged.
+- For support and troubleshooting, the site operator may sign in as your account (at most 30 minutes at a time, without access to your email, password or payments); every such session is logged.
 
 ## Your rights
 

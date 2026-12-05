@@ -12,6 +12,7 @@ import { OnboardingCelebration, OnboardingChip } from "@/features/activation/onb
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
+import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
@@ -119,6 +120,8 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, banner, children }:
 
       <div className="shell-content flex min-h-dvh flex-col transition-[padding] duration-200">
         {/* Dải "xem với vai trò" (chỉ quản trị, khi bật): nằm trên cùng trang, không dính, để không đè thanh dính của từng trang. */}
+        {/* Dải "đang đăng nhập hộ" (chỉ khi chủ site dùng tài khoản thành viên): đỏ đậm, không tắt được. */}
+        <ImpersonationBar locale={locale} />
         <ViewAsBar locale={locale} />
         {banner}
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">

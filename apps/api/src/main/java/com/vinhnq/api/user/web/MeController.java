@@ -2,6 +2,7 @@ package com.vinhnq.api.user.web;
 
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RoleSummary;
+import com.vinhnq.api.shared.security.Impersonation;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.application.ProTierLookup;
@@ -43,7 +44,8 @@ class MeController {
 		AppUser user = currentUser.of(principal);
 		Set<Permission> held = users.actorOf(user).permissions();
 		List<String> permissions = held.stream().map(Permission::key).sorted().toList();
-		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held));
+		ImpersonationBody impersonation = Impersonation.current().map(ImpersonationBody::of).orElse(null);
+		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held), impersonation);
 	}
 
 	/** Account settings: the newsletter opt-in and the language of mail sent unprompted. */
@@ -89,18 +91,31 @@ class MeController {
 	record RoleBody(String key, String name, int rank) {
 	}
 
+	/** Present while the owner ({@code by}) is signed in as this member; the web shows a banner from it. */
+	record ImpersonationBody(long by, long targetId, Instant startedAt, Instant expiresAt) {
+
+		static ImpersonationBody of(Impersonation i) {
+			return new ImpersonationBody(i.ownerId(), i.targetId(), i.startedAt(), i.expiresAt());
+		}
+
+	}
+
 	record MeResponse(long id, String email, String name, String avatarUrl, RoleBody role, List<String> permissions,
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
 			String tier, boolean bypass, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
-			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt) {
+			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt,
+			ImpersonationBody impersonation) {
 
-		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier) {
+		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier,
+				ImpersonationBody impersonation) {
 			RoleSummary r = user.role();
 			return new MeResponse(user.id(), user.email(), user.name(), user.avatarUrl(),
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),
 					user.hasGoogle(), user.notifyNewPosts(), user.locale(), tier.tier(), tier.bypass(),
 					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
-					user.marketingOptOutAt(), user.shouldPromptMarketing(Instant.now()));
+					// The owner signed in as this member never answers the consent prompt for them.
+					user.marketingOptOutAt(), impersonation == null && user.shouldPromptMarketing(Instant.now()),
+					impersonation);
 		}
 
 	}

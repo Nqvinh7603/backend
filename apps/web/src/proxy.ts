@@ -6,6 +6,7 @@ import { clientIp, createSlidingWindow } from "@/features/access/server/rate-lim
 import { createSessionChecker } from "@/features/access/server/session-check";
 import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
 import { createViewRecorder } from "@/features/access/server/view-record";
+import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
@@ -59,6 +60,8 @@ function withSource(request: NextRequest, response: Response): Response {
     const { pathname } = request.nextUrl;
     if (request.method !== "GET" || response.status >= 400 || pathname.startsWith("/_next/") || pathname.startsWith("/internal/") || hasFileSuffix(pathname)) return response;
     if (!isHumanNavigation(request.headers)) return response;
+    // Chủ site đang đăng nhập hộ một thành viên (cookie sr_imp do API đặt): không đếm lượt vào nào cho trình duyệt này.
+    if (request.cookies.has(IMPERSONATION_COOKIE)) return response;
     const ref = request.nextUrl.searchParams.get("ref");
     const secure = request.headers.get("x-forwarded-proto") === "https" || request.nextUrl.protocol === "https:";
     // Link trong email gửi thành viên (?ref=email-…): đếm cả khi đã đăng nhập, mỗi trình duyệt một lần mỗi ngày.

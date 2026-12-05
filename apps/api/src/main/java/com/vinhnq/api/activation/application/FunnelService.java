@@ -4,6 +4,7 @@ import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.activation.domain.FunnelReport;
 import com.vinhnq.api.activation.persistence.FunnelRepository;
 import com.vinhnq.api.shared.config.InternalProperties;
+import com.vinhnq.api.shared.security.Impersonation;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
@@ -48,6 +49,10 @@ public class FunnelService {
 	/** {@code now} is a parameter so tests can cross Vietnam midnight. */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public boolean record(long userId, FunnelEvent event, String detail, Instant now) {
+		if (Impersonation.active()) {
+			// The owner signed in as this member: their clicks are not the member's funnel.
+			return false;
+		}
 		return funnel.record(day(now), event.key(), FunnelEvent.detail(detail), "u:" + userId, userId);
 	}
 

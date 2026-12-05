@@ -10,6 +10,7 @@ import com.vinhnq.api.pro.domain.ViewRequest;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.ViewRepository;
 import com.vinhnq.api.rbac.domain.Permission;
+import com.vinhnq.api.shared.security.Impersonation;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -68,10 +69,17 @@ public class ViewService {
 		locks.lockUser(userId);
 		boolean known = views.countedToday(userId, day, view.question());
 		int count = views.distinctToday(userId, day);
+		// The owner signed in as this member: same decision, but no question_view row and no sharing alerts.
+		boolean dryRun = Impersonation.active();
 		if (!known && count >= limit) {
 			Instant resetAt = day.plusDays(1).atStartOfDay(properties.dayZone()).toInstant();
-			views.addAlert(userId, AlertKind.LIMIT_HIT, day, "limit " + limit);
+			if (!dryRun) {
+				views.addAlert(userId, AlertKind.LIMIT_HIT, day, "limit " + limit);
+			}
 			return ViewOutcome.blocked(count, limit, resetAt);
+		}
+		if (dryRun) {
+			return new ViewOutcome(true, false, count, limit, null);
 		}
 		String sessionHash = hasher.hash("session", sessionId == null ? "none" : sessionId);
 		views.upsert(userId, day, view.question(), sessionHash, hasher.hash("ip", view.ip()), view.country(),

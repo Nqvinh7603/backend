@@ -3,5 +3,7 @@
 |Base package
 |`com.vinhnq.api.admin`
 |Bean references
-|* `c.v.a.a.application.AuditService` (in Audit)
+|* `c.v.a.s.security.AccountLookup` (in Shared)
+* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.s.security.SessionImpersonation` (in Shared)
 |===
