@@ -44,3 +44,11 @@ export function lineColumn(source: string, position: number) {
   const before = source.slice(0, Math.max(0, position - 1)).split("\n");
   return { line: before.length, column: (before.at(-1)?.length ?? 0) + 1 };
 }
+
+// Ghép SQL chuẩn bị của case tự thêm trước truy vấn (cùng một lần chạy, trên bản sao mới của dữ liệu mẫu). offset = số ký tự
+// đứng trước truy vấn, để đổi vị trí lỗi PostgreSQL về đúng dòng trong editor.
+export function withSetup(setup: string, query: string) {
+  if (!setup.trim()) return { sql: query, offset: 0 };
+  const prefix = `${setup}\n;\n`;
+  return { sql: prefix + query, offset: prefix.length };
+}

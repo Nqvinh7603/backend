@@ -1,33 +1,25 @@
-import { LockKeyhole, Wrench } from "lucide-react";
-import { parseStatement, type Inline } from "@/features/coderun/statement";
+import { ArrowDownUp, ChevronRight, LockKeyhole, Wrench } from "lucide-react";
+import { StatementView } from "@/features/coderun/statement-view";
+import { DataGrid } from "@/features/coderun/workspace/parts";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { sqlStrings } from "./strings";
-import type { SqlExerciseView, SqlTable } from "./types";
+import type { SqlExerciseView, SqlSample, SqlTable } from "./types";
 
-// Phần đề của trang bài SQL (dựng ở server): số bài, tên, độ khó / phút / loại, đề, có chấm thứ tự dòng hay không.
-export function SqlTask({ locale, exercise, number, total }: { locale: Locale; exercise: SqlExerciseView; number: number; total: number }) {
+// Phần đề của bài SQL (dựng ở server, nằm trong tab Đề bài của màn làm bài): tên, độ khó / phút / loại, đề (có tiêu đề
+// mục Yêu cầu / Đầu ra), rồi luật thứ tự dòng.
+export function SqlTask({ locale, exercise }: { locale: Locale; exercise: SqlExerciseView }) {
   const text = sqlStrings(locale);
   return (
     <header>
-      <p className="text-meta text-muted-foreground tabular-nums">{text.exerciseOf(number, total)}</p>
-      <h1 className="mt-1 text-title-sm text-balance text-foreground sm:text-title">{exercise.title}</h1>
-      <SqlMeta locale={locale} exercise={exercise} className="mt-3" />
+      <h1 className="text-subhead text-balance text-foreground sm:text-heading">{exercise.title}</h1>
+      <SqlMeta locale={locale} exercise={exercise} className="mt-2" />
       <h2 className="sr-only">{text.task}</h2>
-      <div className="mt-5 space-y-3 text-lead text-foreground/90">
-        {parseStatement(exercise.prompt).map((block, index) =>
-          block.kind === "ul" ? (
-            <ul key={index} className="list-disc space-y-1 pl-5">
-              {block.items.map((item, itemIndex) => (
-                <li key={itemIndex}>{inlines(item)}</li>
-              ))}
-            </ul>
-          ) : block.kind === "p" ? (
-            <p key={index}>{inlines(block.inlines)}</p>
-          ) : null,
-        )}
-      </div>
-      <p className="mt-3 text-meta text-muted-foreground">{exercise.orderMatters ? text.orderMatters : text.orderFree}</p>
+      <StatementView markdown={exercise.prompt} className="mt-5 text-desc sm:text-lead" />
+      <p className="mt-4 inline-flex items-center gap-1.5 bg-muted px-2.5 py-1 text-meta text-foreground">
+        <ArrowDownUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        {exercise.orderMatters ? text.orderMatters : text.orderFree}
+      </p>
     </header>
   );
 }
@@ -63,35 +55,29 @@ export function SqlMeta({ locale, exercise, className }: { locale: Locale; exerc
   );
 }
 
-// Bảng dữ liệu mẫu: bảng dùng trong bài mở sẵn, bảng khác gập lại.
-export function SqlSchema({ locale, tables, related }: { locale: Locale; tables: SqlTable[]; related: string[] }) {
+// Bảng dữ liệu: bảng dùng trong bài mở sẵn (cột + kiểu dạng bảng gọn, rồi vài dòng mẫu dạng lưới), bảng khác gập lại.
+export function SqlSchema({ locale, tables, related, samples }: { locale: Locale; tables: SqlTable[]; related: string[]; samples: Record<string, SqlSample> }) {
   const text = sqlStrings(locale);
   const ordered = [...tables].sort((a, b) => Number(related.includes(b.name)) - Number(related.includes(a.name)));
   return (
-    <section className="mt-6 border-t border-border pt-4" aria-labelledby="sql-schema">
-      <h2 id="sql-schema" className="text-label text-muted-foreground">
+    <section className="mt-8" aria-labelledby="sql-schema">
+      <h2 id="sql-schema" className="text-ui font-semibold text-foreground">
         {text.schema}
       </h2>
       <p className="mt-1 text-desc text-muted-foreground">{text.schemaLead}</p>
       <div className="mt-3 divide-y divide-border border-y border-border">
         {ordered.map((table) => (
           <details key={table.name} open={related.includes(table.name)} className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-2 py-2 hover:bg-item-hover">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 py-2 hover:bg-item-hover">
+              <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
               <span className="font-mono text-ui font-semibold text-foreground">{table.name}</span>
               {related.includes(table.name) && <span className="text-meta text-primary">{text.related}</span>}
               <span className="ml-auto text-meta text-muted-foreground tabular-nums">{text.rows(table.rows)}</span>
             </summary>
-            <ul className="pb-2.5">
-              {table.columns.map((column) => (
-                <li key={column.name} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-0.5 pl-3 font-mono text-meta">
-                  <span className="truncate text-foreground">{column.name}</span>
-                  <span className="text-muted-foreground">
-                    {column.type}
-                    {column.nullable && <span className="ml-1.5 font-sans">{text.nullable}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-3 pb-4">
+              <TableColumns locale={locale} table={table} />
+              {samples[table.name] && <SampleGrid locale={locale} table={table} sample={samples[table.name]} />}
+            </div>
           </details>
         ))}
       </div>
@@ -99,18 +85,43 @@ export function SqlSchema({ locale, tables, related }: { locale: Locale; tables:
   );
 }
 
-function inlines(list: Inline[]) {
-  return list.map((item, index) =>
-    item.kind === "code" ? (
-      <code key={index} className="bg-muted px-1 py-px font-mono text-[0.84em]">
-        {item.value}
-      </code>
-    ) : item.kind === "strong" ? (
-      <strong key={index}>{item.value}</strong>
-    ) : item.kind === "em" ? (
-      <em key={index}>{item.value}</em>
-    ) : (
-      <span key={index}>{item.value}</span>
-    ),
+function TableColumns({ locale, table }: { locale: Locale; table: SqlTable }) {
+  const text = sqlStrings(locale);
+  return (
+    <table className="w-full max-w-md border border-border text-desc">
+      <caption className="sr-only">{text.columnsOf(table.name)}</caption>
+      <thead className="bg-muted">
+        <tr>
+          <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
+            {text.column}
+          </th>
+          <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
+            {text.type}
+          </th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {table.columns.map((column) => (
+          <tr key={column.name}>
+            <td className="px-3 py-1 font-mono text-foreground">{column.name}</td>
+            <td className="px-3 py-1 font-mono text-muted-foreground">
+              {column.type}
+              {column.nullable && <span className="ml-1.5 font-sans text-meta">{text.nullable}</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Vài dòng đầu của bảng (theo khoá chính), cùng lưới với tab Kết quả.
+export function SampleGrid({ locale, table, sample }: { locale: Locale; table: Pick<SqlTable, "name" | "rows">; sample: SqlSample }) {
+  const text = sqlStrings(locale);
+  return (
+    <div>
+      <p className="mb-1 text-meta text-muted-foreground tabular-nums">{text.sampleRows(sample.rows.length, table.rows)}</p>
+      <DataGrid grid={sample} nullLabel={text.nullValue} maxHeight="max-h-56" caption={text.sampleOf(table.name)} />
+    </div>
   );
 }

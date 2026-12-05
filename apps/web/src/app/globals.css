@@ -285,6 +285,11 @@ html[data-sidebar="collapsed"] .shell-sidebar .shell-expanded-only { display: no
    ở điện thoại để không chồng hai thanh; menu vẫn mở được bằng nút ☰ trên header. */
 body:has([data-focus-reader]) .shell-bottom-bar { display: none; }
 body:has([data-focus-reader]) .shell-content > footer { padding-bottom: 1.25rem; }
+/* Màn làm bài (features/coderun/workspace): khung cao đúng một màn hình dưới header, hai khung tự cuộn bên trong;
+   không footer, không thanh tab đáy (màn này có thanh chuyển Đề bài / Code / Kết quả riêng). */
+body:has([data-workspace]) .shell-content { height: 100dvh; min-height: 0; }
+body:has([data-workspace]) .shell-content > main { display: flex; min-height: 0; flex-direction: column; }
+body:has([data-workspace]) .shell-content > footer, body:has([data-workspace]) .shell-bottom-bar { display: none; }
 
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {

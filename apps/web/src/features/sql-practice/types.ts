@@ -11,6 +11,8 @@ export type Kind = "write" | "fix";
 
 export type SqlColumn = { name: string; type: string; nullable: boolean };
 export type SqlTable = { name: string; rows: number; columns: SqlColumn[] };
+// Vài dòng đầu của một bảng, dạng chữ như psql in ra (NULL là null).
+export type SqlSample = { columns: string[]; rows: (string | null)[][] };
 
 export type SqlExerciseSummary = { slug: string; order: number; title: string; difficulty: Difficulty; minutes: number; access: Access; kind: Kind };
 export type SqlExerciseView = SqlExerciseSummary & { prompt: string; tables: string[]; orderMatters: boolean; starter: string; hintCount: number };

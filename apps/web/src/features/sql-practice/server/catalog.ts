@@ -1,7 +1,8 @@
 import type { Locale } from "@/lib/i18n";
 import type { ResultSet } from "../compare";
-import type { Access, Difficulty, Kind, SqlCheck, SqlExerciseSummary, SqlExerciseView, SqlSolution, SqlTable } from "../types";
+import type { Access, Difficulty, Kind, SqlCheck, SqlExerciseSummary, SqlExerciseView, SqlSample, SqlSolution, SqlTable } from "../types";
 import catalog from "./catalog.generated.json";
+import samples from "./samples.generated.json";
 
 // Bộ bài SQL dựng sẵn (scripts/build-sql-practice.mjs từ src/content/sql-practice). Import JSON nên nằm trong bundle
 // của server: route chạy lúc request không cần đọc file nội dung trên máy chủ. Lời giải chỉ ra khỏi đây qua route
@@ -52,6 +53,11 @@ export function getSqlSolution(locale: Locale, slug: string): SqlSolution | null
 
 export function getSqlSchema(): SqlTable[] {
   return catalog.schema as SqlTable[];
+}
+
+// Vài dòng đầu của mỗi bảng (scripts/build-sql-practice.mjs), để đề bài hiện lưới dữ liệu mẫu.
+export function getSqlSamples(): Record<string, SqlSample> {
+  return samples as Record<string, SqlSample>;
 }
 
 // Cho proxy: bài lạ coi như pro (giống câu phỏng vấn), để không lỡ trả dữ liệu khi slug gõ sai biến thể.

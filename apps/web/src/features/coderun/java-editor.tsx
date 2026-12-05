@@ -16,7 +16,8 @@ import type { Diagnostic } from "./api";
 // Luyện SQL dùng lại đúng editor này với `language` (lang-sql) và chú thích riêng; mặc định vẫn là Java.
 export type JavaEditorHandle = { setValue: (value: string) => void; focusLine: (line: number) => void };
 
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number };
+// fill: editor cao bằng khung chứa (màn làm bài); không có thì cao 18–32rem như khối editor trong trang lab.
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
@@ -33,7 +34,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4 }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -106,5 +107,5 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
     },
   }));
 
-  return <div ref={host} className="coderun-editor min-h-[18rem] [&_.cm-editor]:max-h-[32rem] [&_.cm-editor]:min-h-[18rem]" />;
+  return <div ref={host} className={fill ? "coderun-editor h-full [&_.cm-editor]:h-full" : "coderun-editor min-h-[18rem] [&_.cm-editor]:max-h-[32rem] [&_.cm-editor]:min-h-[18rem]"} />;
 });
