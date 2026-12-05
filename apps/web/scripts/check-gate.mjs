@@ -602,8 +602,9 @@ async function checkViewAs() {
   expect(isLocked(asMember), `view-as: admin viewing as member should get the locked page at ${page}, got ${asMember.status}`);
   const memberJson = await request(json, { headers: as(adminSession, "member"), follow: 0 });
   expect(memberJson.status === 403, `view-as: admin viewing as member should get 403 on ${json}, got ${memberJson.status}`);
+  // Phỏng vấn thử mở cho mọi thành viên (lượt dùng thử xin ở API khi bấm Bắt đầu); trang không chứa đáp án nào.
   const mockPage = await request("/interview/mock/", { headers: as(adminSession, "member"), follow: 0 });
-  expect(mockPage.status === 200 && /pro-lock-mock/.test(mockPage.body), `view-as: admin viewing as member should see the Pro panel on /interview/mock/, got ${mockPage.status}`);
+  expect(mockPage.status === 200 && !/data-protected-answer/.test(mockPage.body), `view-as: admin viewing as member should get the mock interview setup without answers, got ${mockPage.status}`);
 
   const guestGated = await request("/roadmap/", { headers: as(adminSession, "guest"), follow: 0 });
   expect(guestGated.status === 307 && /\/login\//.test(String(guestGated.headers.location)), `view-as: admin viewing as guest should be sent to login from /roadmap/, got ${guestGated.status} ${guestGated.headers.location}`);
@@ -741,9 +742,9 @@ async function checkProContent(publicText) {
     }
   }
 
-  // 11c. Phỏng vấn thử: MEMBER thấy bảng mời Pro; Pro dùng được.
+  // 11c. Phỏng vấn thử: MEMBER nhận trang thiết lập (không đáp án; buổi dùng thử xin ở API khi bấm Bắt đầu); Pro dùng được.
   const mockMember = await request("/interview/mock/", { headers: member, follow: 0 });
-  expect(mockMember.status === 200 && /pro-lock-mock/.test(mockMember.body), `pro: MEMBER should see the Pro panel on /interview/mock/, got ${mockMember.status}`);
+  expect(mockMember.status === 200 && !/data-protected-answer/.test(mockMember.body), `pro: MEMBER should get the mock interview setup without answers on /interview/mock/, got ${mockMember.status}`);
   const mockPro = await request("/interview/mock/", { headers: pro, follow: 0 });
   expect(mockPro.status === 200 && !/pro-lock-mock/.test(mockPro.body), `pro: Pro should get the mock interview, got ${mockPro.status}`);
 

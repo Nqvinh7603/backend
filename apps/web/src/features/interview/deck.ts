@@ -70,12 +70,13 @@ export function loadQuizzes(locale: Locale, topic: string) {
 export type ProAnswerResult = Answer | "locked" | "limit" | null;
 const proAnswerCache = new Map<string, Promise<ProAnswerResult>>();
 
-export function loadProAnswer(locale: Locale, card: QuestionCard): Promise<ProAnswerResult> {
+// inMock: đáp án lật trong buổi Phỏng vấn thử (thành viên chưa Pro dùng lượt thử của buổi đó, không tốn lượt mở câu).
+export function loadProAnswer(locale: Locale, card: QuestionCard, inMock = false): Promise<ProAnswerResult> {
   const slug = card.href.split("/").filter(Boolean).pop() ?? "";
-  const key = `${locale}/${card.topic}/${slug}`;
+  const key = `${locale}/${card.topic}/${slug}${inMock ? "?mock" : ""}`;
   let pending = proAnswerCache.get(key);
   if (!pending) {
-    pending = fetch(`${locale === "en" ? "/en" : ""}/interview/answers/${card.topic}/${slug}/`, { credentials: "same-origin" })
+    pending = fetch(`${locale === "en" ? "/en" : ""}/interview/answers/${card.topic}/${slug}/${inMock ? "?mock=1" : ""}`, { credentials: "same-origin" })
       .then(async (response): Promise<ProAnswerResult> => {
         if (response.ok) return (await response.json()) as Answer;
         if (response.status === 403) return "locked";

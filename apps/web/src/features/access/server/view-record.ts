@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
-// Ghi một lượt mở đáp án của câu pro (bí kíp) của người Pro, trước khi proxy trả trang: API đếm số câu khác nhau
-// trong ngày (Postgres, duy nhất theo người + câu + ngày) và từ chối khi quá hạn mức. Ghi ở proxy chứ không ở trình duyệt,
+// Ghi một lượt mở đáp án của câu pro (bí kíp) trước khi proxy trả trang: với người Pro, API đếm số câu khác nhau
+// trong ngày (Postgres, duy nhất theo người + câu + ngày) và từ chối khi quá hạn mức; với thành viên chưa Pro, API trừ một
+// lượt dùng thử Pro của ngày (câu đã mở hôm nay không tính lại) hoặc trả pro_required khi hết lượt. Ghi ở proxy chứ không ở trình duyệt,
 // nên chặn request này cũng không đọc được đáp án: không có "được phép" thì không có trang.
 //   allowed       ghi xong (hoặc câu đã mở hôm nay): trả trang đầy đủ
 //   limit         đủ hạn mức hôm nay: trang báo hết lượt tới mai (resetAt)
@@ -9,7 +10,8 @@ import { createHash } from "node:crypto";
 //   invalid       phiên không còn
 //   unavailable   API lỗi / quá giờ: không trả nội dung (fail closed)
 export type ViewDecision = { kind: "allowed" } | { kind: "limit"; resetAt?: string } | { kind: "pro_required" } | { kind: "invalid" } | { kind: "unavailable" };
-export type ViewInput = { question: string; ip: string; country?: string | null; userAgent?: string | null };
+// purpose "mock": đáp án lật trong buổi Phỏng vấn thử (thành viên chưa Pro dùng lượt của buổi thử, không tốn lượt mở câu).
+export type ViewInput = { question: string; ip: string; country?: string | null; userAgent?: string | null; purpose?: "mock" };
 
 type Options = { origin: string; token: string; fetch?: typeof fetch; now?: () => number; ttlMs?: number; maxEntries?: number; timeoutMs?: number };
 
@@ -41,7 +43,7 @@ export function createViewRecorder({ origin, token, fetch: doFetch = fetch, now 
   }
 
   return async function record(sessionId: string, input: ViewInput): Promise<ViewDecision> {
-    const key = createHash("sha256").update(`${sessionId}\n${input.question}`).digest("base64url");
+    const key = createHash("sha256").update(`${sessionId}\n${input.question}\n${input.purpose ?? ""}`).digest("base64url");
     const until = allowed.get(key);
     if (until && until > now()) return { kind: "allowed" };
     if (until) allowed.delete(key);

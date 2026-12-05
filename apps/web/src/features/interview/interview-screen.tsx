@@ -9,6 +9,9 @@ import { scoreInterview } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { proStrings } from "@/features/pro/strings";
+import { ProLockPanel } from "@/features/pro/lock-panel";
+import { TrialNote } from "@/features/pro/trial-note";
+import { api } from "@/features/api/client";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
 import { matchesArea, type QuestionCard, type QuestionLevel, type TopicOption } from "./deck";
 import { SyncLine } from "./review-screen";
@@ -39,19 +42,34 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
   const isHydrated = useHydrated();
   const [setup, setSetup] = useState<Setup>({ level: "all", area: "all", length: "5", hasTimer: true });
   const [session, setSession] = useState<Session | null>(null);
+  // Thành viên chưa Pro: mỗi ngày 1 buổi dùng thử (API giữ lượt; mở lại trong ngày không tốn thêm). Hết lượt: bảng mời Pro.
+  const { user } = useCurrentUser();
+  const isPro = isProUser(user);
+  const [mockAccess, setMockAccess] = useState<"idle" | "checking" | "trial" | "locked">("idle");
 
   const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && matchesArea(areas, setup.area, item.topic)), [questions, setup.level, setup.area, areas]);
 
-  const start = useCallback(() => {
+  const begin = useCallback(() => {
     setSession({ questions: pickQuestions(candidates, store.interview, Number(setup.length)), index: 0, scores: {}, isRevealed: false, isDone: false });
     window.scrollTo({ top: 0 });
   }, [candidates, store.interview, setup.length]);
+
+  const start = useCallback(() => {
+    if (isPro || mockAccess === "trial") return begin();
+    setMockAccess("checking");
+    api<{ pro: boolean }>("/pro/trial/mock", { method: "POST" })
+      .then(() => {
+        setMockAccess("trial");
+        begin();
+      })
+      .catch(() => setMockAccess("locked"));
+  }, [begin, isPro, mockAccess]);
 
   if (session) {
     return session.isDone ? (
       <Summary text={text} session={session} onRestart={start} onBack={() => setSession(null)} />
     ) : (
-      <QuestionView locale={locale} text={text} session={session} setSession={setSession} topicTitles={topicTitles} hasTimer={setup.hasTimer} />
+      <QuestionView locale={locale} text={text} session={session} setSession={setSession} topicTitles={topicTitles} hasTimer={setup.hasTimer} isTrial={mockAccess === "trial"} />
     );
   }
 
@@ -81,14 +99,20 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
         </div>
         <p className="mt-2 text-ui text-muted-foreground">{text.timerHint}</p>
         <div className="mt-7 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center">
-          <Button size="lg" className="h-12 px-6 text-lead font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
+          <Button size="lg" className="h-12 px-6 text-lead font-semibold" disabled={!isHydrated || candidates.length === 0 || mockAccess === "checking" || mockAccess === "locked"} onClick={start}>
             <Mic className="size-5" />
             {text.start}
           </Button>
           <p className="text-ui text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
         </div>
+        {user && !isPro && mockAccess !== "locked" && <TrialNote locale={locale} kind="mock" className="mt-5" />}
         <SyncLine text={text} className="mt-5 border-t border-border pt-4" />
       </section>
+      {mockAccess === "locked" && (
+        <div className="mt-6 max-w-3xl">
+          <ProLockPanel locale={locale} variant="mock" />
+        </div>
+      )}
     </div>
   );
 }
@@ -163,12 +187,13 @@ function formatClock(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; topicTitles: Record<string, string>; hasTimer: boolean }) {
+function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer, isTrial }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; topicTitles: Record<string, string>; hasTimer: boolean; isTrial: boolean }) {
   const current = session.questions[session.index];
   const total = session.questions.length;
   const { user } = useCurrentUser();
-  // Câu pro chỉ tải khi lật thẻ (mỗi câu pro mới trong ngày tính vào hạn mức), và chỉ khi tài khoản có Pro.
-  const answer = useAnswer(locale, current, isProUser(user) && session.isRevealed);
+  // Câu pro chỉ tải khi lật thẻ (mỗi câu pro mới trong ngày tính vào hạn mức), và chỉ khi tài khoản có Pro hoặc đang trong
+  // buổi dùng thử hôm nay (API cho vài đáp án pro trong buổi đó).
+  const answer = useAnswer(locale, current, (isProUser(user) || isTrial) && session.isRevealed, isTrial);
   usePrefetchAnswer(locale, session.questions[session.index + 1]);
   const score = session.scores[current.id];
   const isLast = session.index === total - 1;

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
-import { getInterviewTopics } from "@/features/interview/server/catalog";
+import { getInterviewTopics, interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPosts } from "@/features/posts/server/content";
 import { stageOfPost } from "@/features/roadmap/stages";
@@ -54,7 +54,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
-  const searchItems = await buildSearchItems(lang);
+  const [searchItems, questionTotal] = await Promise.all([buildSearchItems(lang), interviewTotal(lang)]);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },
@@ -69,7 +69,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       </head>
       <body className="font-sans">
         <ThemeProvider>
-          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")}>
+          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")} questionTotal={questionTotal}>
             {children}
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />

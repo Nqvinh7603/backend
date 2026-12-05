@@ -1,0 +1,132 @@
+"use client";
+
+import { Skeleton } from "@/components/ui/skeleton";
+import { vietnamDate } from "@/features/pro/protected-answer";
+import { intlLocale } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
+import { funnelLines, type FunnelReport, type FunnelStep } from "./funnel";
+import { LoadError } from "./list-states";
+import { useResource } from "./use-resource";
+
+const TEXT = {
+  vi: {
+    title: "Phễu chuyển đổi",
+    hint: "Số người mỗi bước (thành viên hoặc khách), không tính chủ site và quản trị. % so với bước ngay trên.",
+    step: "Bước",
+    trend: "30 ngày qua",
+    days7: "7 ngày",
+    days30: "30 ngày",
+    steps: {
+      signup: "Đăng ký",
+      onboarding_step: "Làm bước “Bắt đầu”",
+      pro_trial_used: "Dùng thử Pro",
+      upsell_shown: "Thấy bảng mời Pro",
+      checkout_opened: "Mở trang thanh toán",
+      order_created: "Tạo đơn",
+      order_claimed: "Báo đã chuyển khoản",
+      order_confirmed: "Đơn được xác nhận",
+    } satisfies Record<FunnelStep, string>,
+    details: { answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời" } as Record<string, string>,
+    seriesLabel: (step: string, total: number) => `${step}: ${total} trong 30 ngày qua`,
+  },
+  en: {
+    title: "Conversion funnel",
+    hint: "People per step (members or guests), owners and admins excluded. % is against the step right above.",
+    step: "Step",
+    trend: "Last 30 days",
+    days7: "7 days",
+    days30: "30 days",
+    steps: {
+      signup: "Signed up",
+      onboarding_step: "Did a “Get started” step",
+      pro_trial_used: "Used a Pro trial",
+      upsell_shown: "Saw the Pro upsell",
+      checkout_opened: "Opened checkout",
+      order_created: "Created an order",
+      order_claimed: "Reported a transfer",
+      order_confirmed: "Order confirmed",
+    } satisfies Record<FunnelStep, string>,
+    details: { answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell" } as Record<string, string>,
+    seriesLabel: (step: string, total: number) => `${step}: ${total} over the last 30 days`,
+  },
+};
+
+// Thẻ "Phễu chuyển đổi" ở Tổng quan: mỗi bước một hàng (tên, đường nhỏ 30 ngày, số 7 ngày và 30 ngày kèm % sang bước kế).
+export function FunnelBlock({ locale }: { locale: Locale }) {
+  const text = TEXT[locale];
+  const funnel = useResource<FunnelReport>("/admin/funnel");
+  const number = new Intl.NumberFormat(intlLocale(locale));
+  if (funnel.error && !funnel.data) return <LoadError locale={locale} message={funnel.error} onRetry={funnel.reload} />;
+  const lines = funnel.data ? funnelLines(funnel.data, vietnamDate()) : null;
+
+  return (
+    <section aria-labelledby="funnel-title">
+      <div className="mb-3">
+        <h2 id="funnel-title" className="text-subhead text-foreground">
+          {text.title}
+        </h2>
+        <p className="mt-1 text-meta text-muted-foreground">{text.hint}</p>
+      </div>
+      <div className="border border-border bg-card">
+        <div className="hidden grid-cols-[minmax(0,1fr)_6rem_7rem_7rem] gap-4 border-b border-border px-5 py-2.5 text-caption text-muted-foreground sm:grid">
+          <span>{text.step}</span>
+          <span>{text.trend}</span>
+          <span className="text-right">{text.days7}</span>
+          <span className="text-right">{text.days30}</span>
+        </div>
+        {!lines ? (
+          <div aria-busy="true" className="divide-y divide-border">
+            {[0, 1, 2, 3].map((index) => (
+              <div key={index} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <ol className="divide-y divide-border">
+            {lines.map((line) => {
+              const label = text.steps[line.event];
+              return (
+                <li key={line.event} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem]">
+                  <span className="min-w-0">
+                    <span className="block truncate text-ui text-foreground">{label}</span>
+                    {line.details.length > 0 && <span className="mt-0.5 block truncate text-meta text-muted-foreground">{line.details.map((item) => `${text.details[item.detail] ?? item.detail} ${number.format(item.last30)}`).join(" · ")}</span>}
+                  </span>
+                  <Sparkline values={line.series} label={text.seriesLabel(label, line.series.reduce((sum, value) => sum + value, 0))} className="max-sm:hidden" />
+                  <Count value={number.format(line.last7)} rate={line.rate7} caption={text.days7} />
+                  <Count value={number.format(line.last30)} rate={line.rate30} caption={text.days30} className="max-sm:col-start-2" />
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Count({ value, rate, caption, className }: { value: string; rate: number | null; caption: string; className?: string }) {
+  return (
+    <span className={`flex items-baseline justify-end gap-2 tabular-nums ${className ?? ""}`}>
+      <span className="text-meta text-muted-foreground sm:hidden">{caption}</span>
+      <span className="text-ui font-semibold text-foreground">{value}</span>
+      <span className="w-10 text-right text-meta text-muted-foreground">{rate === null ? "–" : `${rate}%`}</span>
+    </span>
+  );
+}
+
+// Đường nhỏ 30 điểm, không trục: chỉ để thấy xu hướng; số chính xác ở hai cột bên phải.
+function Sparkline({ values, label, className }: { values: number[]; label: string; className?: string }) {
+  const width = 96;
+  const height = 24;
+  const max = Math.max(1, ...values);
+  const step = width / Math.max(1, values.length - 1);
+  const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 2 - (value / max) * (height - 4)).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={label} className={`text-primary ${className ?? ""}`}>
+      <line x1="0" y1={height - 2} x2={width} y2={height - 2} className="stroke-border" strokeWidth="1" />
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}

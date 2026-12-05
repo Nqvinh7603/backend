@@ -15,7 +15,7 @@ import { loadAnswers, loadProAnswer, type Answer, type ProAnswerResult, type Que
 // "limit" = hết lượt câu pro hôm nay. Câu free lấy từ JSON chủ đề (chỉ có câu free); câu pro tải từng câu (sau cổng Pro).
 export type CardAnswer = ProAnswerResult | undefined;
 
-export function useAnswer(locale: Locale, card: QuestionCard | undefined, canReadPro: boolean): CardAnswer {
+export function useAnswer(locale: Locale, card: QuestionCard | undefined, canReadPro: boolean, inMock = false): CardAnswer {
   const [answers, setAnswers] = useState<{ slug: string; map: Record<string, Answer> } | null>(null);
   const [pro, setPro] = useState<{ id: string; result: ProAnswerResult } | null>(null);
   const slug = card?.topic;
@@ -33,13 +33,13 @@ export function useAnswer(locale: Locale, card: QuestionCard | undefined, canRea
   useEffect(() => {
     if (!card || !isPro || !canReadPro) return;
     let isCancelled = false;
-    loadProAnswer(locale, card).then((result) => {
+    loadProAnswer(locale, card, inMock).then((result) => {
       if (!isCancelled) setPro({ id: card.id, result });
     });
     return () => {
       isCancelled = true;
     };
-  }, [locale, card, isPro, canReadPro]);
+  }, [locale, card, isPro, canReadPro, inMock]);
   if (!card) return undefined;
   if (isPro) {
     if (!canReadPro) return "locked";

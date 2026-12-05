@@ -14,6 +14,13 @@ import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
 import { effectivePrice, formatVnd, type ProOrder } from "./types";
 import { useProStatus } from "./use-pro-status";
+import { reportFunnel } from "@/features/activation/funnel";
+
+function requestedPlan() {
+  if (typeof window === "undefined") return null;
+  const plan = new URLSearchParams(window.location.search).get("plan");
+  return plan && /^[A-Z0-9_]{2,16}$/.test(plan) ? plan : null;
+}
 
 const formatDate = (locale: Locale, iso: string, withTime = false) =>
   new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
@@ -39,14 +46,20 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   useEffect(() => {
     if (hadOpenOrder.current && status?.entitlement) setPaid(true);
   }, [status?.entitlement]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // Đến từ bảng mời Pro: ?plan=<mã> mở sẵn gói đó (thường là gói đang ưu đãi). Lần vẽ đầu là khung chờ (chưa có status),
+  // nên đọc URL ngay trong hàm khởi tạo không lệch với bản dựng trên server.
+  const [selected, setSelected] = useState<string | null>(requestedPlan);
+  // Mở trang thanh toán là một bước của phễu (API đếm mỗi người một lần mỗi ngày).
+  useEffect(() => {
+    reportFunnel("checkout_opened", requestedPlan() ? "upsell" : "");
+  }, []);
   const [state, setState] = useState<{ isBusy: boolean; error?: string }>({ isBusy: false });
 
   if (error) return <p className="text-ui text-destructive">{error}</p>;
   if (!status) return <div className="h-64 animate-pulse border border-border bg-card" />;
   const order = status.order;
   const setOrder = (next: ProOrder | null) => setStatus({ ...status, order: next });
-  const plan = selected ?? status.plans[0]?.code;
+  const plan = (selected && status.plans.some((item) => item.code === selected) ? selected : null) ?? status.plans[0]?.code;
 
   async function run(action: () => Promise<void>) {
     setState({ isBusy: true });

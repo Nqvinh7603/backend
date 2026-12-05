@@ -8,11 +8,13 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { OnboardingCelebration, OnboardingChip } from "@/features/activation/onboarding-chip";
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
+import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
@@ -25,7 +27,7 @@ import { UserMenu, type UserMenuLabels } from "./user-menu";
 
 export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLabels; user: UserMenuLabels };
 
-type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; children: ReactNode };
+type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; questionTotal?: number; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -48,7 +50,9 @@ export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
       <AdminSummaryProvider>
-        <Shell {...props} />
+        <QuestionTotalProvider total={props.questionTotal}>
+          <Shell {...props} />
+        </QuestionTotalProvider>
       </AdminSummaryProvider>
     </CurrentUserProvider>
   );
@@ -92,6 +96,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
       <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
         <SidebarHeader locale={locale} labels={labels} />
         <nav ref={sidebarNav} className="flex-1 overflow-y-auto px-3 py-3">
+          <OnboardingChip locale={locale} />
           <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
         </nav>
       </aside>
@@ -104,6 +109,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
             <span className="truncate">{labels.siteTitle}</span>
           </div>
           <nav className="overflow-y-auto px-3 py-3" onClick={(event) => (event.target as HTMLElement).closest("a") && setDrawerOpen(false)}>
+            <OnboardingChip locale={locale} />
             <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
           </nav>
         </SheetContent>
@@ -149,6 +155,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         </footer>
       </div>
 
+      <OnboardingCelebration locale={locale} />
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
     </div>
   );

@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
+
+describe("funnel", () => {
+  it("Given counts, Then the step-to-step rate is rounded and empty steps have no rate", () => {
+    expect(rate(3, 12)).toBe(25);
+    expect(rate(1, 0)).toBeNull();
+    expect(rate(0, undefined)).toBeNull();
+  });
+
+  it("Given today, Then 30 Vietnam days ending today, oldest first, across a month end", () => {
+    const days = lastDays("2026-12-05");
+    expect(days).toHaveLength(30);
+    expect(days[0]).toBe("2026-11-06");
+    expect(days.at(-1)).toBe("2026-12-05");
+  });
+
+  it("Given a report, Then every step in funnel order with rates, daily series and details", () => {
+    const report: FunnelReport = {
+      steps: [
+        { event: "signup", detail: null, last7: 12, last30: 40 },
+        { event: "onboarding_step", detail: null, last7: 6, last30: 10 },
+        { event: "order_created", detail: null, last7: 1, last30: 2 },
+      ],
+      details: [
+        { event: "onboarding_step", detail: "answer", last7: 6, last30: 9 },
+        { event: "onboarding_step", detail: "code", last7: 1, last30: 3 },
+      ],
+      daily: [
+        { day: "2026-12-05", event: "signup", subjects: 4 },
+        { day: "2026-12-04", event: "signup", subjects: 2 },
+      ],
+    };
+    const lines = funnelLines(report, "2026-12-05");
+    expect(lines.map((line) => line.event)).toEqual(["signup", "onboarding_step", "pro_trial_used", "upsell_shown", "checkout_opened", "order_created", "order_claimed", "order_confirmed"]);
+    expect(lines[0]).toMatchObject({ last7: 12, last30: 40, rate7: null });
+    expect(lines[0].series.slice(-2)).toEqual([2, 4]);
+    expect(lines[1]).toMatchObject({ rate7: 50, rate30: 25 });
+    expect(lines[1].details).toEqual([{ detail: "answer", last30: 9 }, { detail: "code", last30: 3 }]);
+    expect(lines[2]).toMatchObject({ last7: 0, rate7: 0 });
+    expect(lines[5]).toMatchObject({ last7: 1, rate7: null });
+  });
+});

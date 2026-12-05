@@ -11,6 +11,8 @@
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
 //   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
+//   POST /api/pro/trial/mock      buổi Phỏng vấn thử: 200 Pro, 403 pro_required (thành viên coi như hết lượt thử)
+//   POST /api/internal/funnel     bảng mời Pro khách thấy (204)
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 
@@ -107,6 +109,19 @@ const server = http.createServer(async (request, response) => {
     }
     views.push({ session, ...body });
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ allowed: true, count: views.length, limit: 60 }));
+    return;
+  }
+  // Phễu: bảng mời Pro mà khách thấy (proxy gọi kèm X-Content-Token).
+  if (url.pathname === "/api/internal/funnel" && request.method === "POST") {
+    await readBody(request);
+    response.writeHead(204).end();
+    return;
+  }
+  // Buổi Phỏng vấn thử: Pro luôn được; thành viên ở API giả coi như đã dùng hết lượt thử hôm nay.
+  if (url.pathname === "/api/pro/trial/mock" && request.method === "POST") {
+    if (!isValid(session)) return void response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');
+    if (tierOf(session) !== "PRO") return void response.writeHead(403, { "Content-Type": "application/json" }).end('{"error":"pro_required"}');
+    response.writeHead(200, { "Content-Type": "application/json" }).end('{"pro":true,"used":0,"limit":0,"remaining":0}');
     return;
   }
   // Đếm lượt vào theo nguồn (proxy gọi kèm X-Content-Token); GET /__mock/landings để kiểm.

@@ -1,5 +1,7 @@
 "use client";
 
+import { reportSimulationDone } from "@/features/activation/use-onboarding";
+import { useCurrentUser } from "@/features/auth/current-user";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -62,6 +64,13 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
   const edge = isLocal ? undefined : layout.edges.get(edgeKey(step));
   // Giảm chuyển động hoặc bước xử lý tại chỗ: không có gói chạy, coi như đã tới ngay.
   const hasArrived = isReduced || isLocal || arrivedRun === run;
+
+  // Tới bước cuối là bước (c) của danh sách "Bắt đầu" (chỉ thành viên; API lưu một lần).
+  const { user } = useCurrentUser();
+  const isSignedIn = Boolean(user);
+  useEffect(() => {
+    if (isSignedIn && last > 0 && current === last) reportSimulationDone(flow.id);
+  }, [isSignedIn, current, last, flow.id]);
 
   const go = (index: number) => {
     setCurrent(Math.max(0, Math.min(last, index)));
