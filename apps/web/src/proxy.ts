@@ -113,12 +113,12 @@ async function countLanding(source: string) {
   }
 }
 
-async function countGuestUpsell(request: NextRequest, detail = "question_guest") {
+async function countGuestUpsell(request: NextRequest, detail = "question_guest", event = "upsell_shown") {
   try {
     await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/funnel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
-      body: JSON.stringify({ event: "upsell_shown", detail, guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
+      body: JSON.stringify({ event, detail, guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
       cache: "no-store",
       signal: AbortSignal.timeout(1_500),
     });
@@ -296,6 +296,8 @@ async function route(request: NextRequest): Promise<Response> {
       if (decision.kind !== "allowed") return NextResponse.json({ error: "unavailable" }, { status: 503, headers: { ...PRO_REQUIRED, "Retry-After": "5" } });
     }
   }
+  // Thử thách hôm nay mở cho khách (trang đích để chia sẻ): đếm lượt khách xem, một lần mỗi khách mỗi ngày (API khử trùng).
+  if (!sessionId && (pathname === "/thu-thach/" || pathname === "/en/challenge/") && isHumanNavigation(request.headers) && !isPrefetch(request.headers)) void countGuestUpsell(request, "guest", "challenge_viewed");
   const url = request.nextUrl.clone();
   url.pathname = rewriteTo ?? `/vi${pathname}`;
   const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();

@@ -97,3 +97,7 @@ include::module-referral.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Challenge
+plantuml::module-challenge.puml[,,format=svg]
+include::module-challenge.adoc[]
+

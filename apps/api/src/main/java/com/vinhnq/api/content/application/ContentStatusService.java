@@ -7,6 +7,7 @@ import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentPage;
 import com.vinhnq.api.content.domain.ContentQuery;
 import com.vinhnq.api.content.domain.ContentRow;
+import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.content.domain.GroupFacet;
 import com.vinhnq.api.content.domain.Lang;
 import com.vinhnq.api.content.domain.PurgeUrls;
@@ -29,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -175,6 +177,17 @@ public class ContentStatusService {
 		}
 		content.scheduleChecked(now);
 		return due.size();
+	}
+
+	/** Questions every member reads in full right now (pool of the daily challenge; never a Pro question). */
+	@Transactional(readOnly = true)
+	public List<FreeQuestion> freeQuestions(Instant now) {
+		return content.freeQuestions(now);
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<FreeQuestion> question(String slug) {
+		return content.question(slug);
 	}
 
 	/** The web app pushes its Markdown catalog when the stored hash differs; same hash is a no-op. */

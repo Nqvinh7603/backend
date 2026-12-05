@@ -2,6 +2,20 @@
 |===
 |Base package
 |`com.vinhnq.api.content`
+|Spring components
+|_Services_
+
+* `c.v.a.c.application.CdnPurgeDispatcher`
+* `c.v.a.c.application.ContentStatusService`
+
+_Configuration properties_
+
+* `c.v.a.c.application.CdnProperties`
+
+_Others_
+
+* `c.v.a.c.application.CdnPurgePoller`
+* `c.v.a.c.application.CdnPurger` (via `c.v.a.c.application.CloudflarePurger`)
 |Bean references
 |* `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.s.config.AppProperties` (in Shared)

@@ -7,6 +7,7 @@ import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { todayStrings } from "@/features/home/strings";
 import { HomeStart } from "@/features/home/home-start";
 import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
+import { DailyChallengeCard } from "@/features/challenge/daily-challenge-card";
 import { TodayBoard } from "@/features/home/today";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
@@ -50,6 +51,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <HomeStart locale={lang} questionTotal={questionTotal}>
         <ConsentPrompt locale={lang} />
         <OnboardingChecklist locale={lang} />
+        <DailyChallengeCard locale={lang} />
         <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       </HomeStart>
       <section className="mt-12" aria-labelledby="latest-posts">

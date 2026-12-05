@@ -7,14 +7,17 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/features/api/client";
+import { challengeStrings } from "@/features/challenge/strings";
+import { WeeklyRanking } from "@/features/challenge/weekly-ranking";
 import { localePath, type Locale } from "@/lib/i18n";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { profileStrings } from "./strings";
 import type { LeaderboardPage, LeaderboardRow } from "./types";
 
-const PERIODS = ["week", "all"] as const;
-const METRICS = ["streak", "questions"] as const;
+// "challenge" (05/12/2026): bảng điểm Thử thách hôm nay theo tuần; với nó, "last" = tuần trước (top 3) thay cho "Mọi lúc".
+const PERIODS = ["week", "all", "last"] as const;
+const METRICS = ["streak", "questions", "challenge"] as const;
 type Period = (typeof PERIODS)[number];
 type Metric = (typeof METRICS)[number];
 
@@ -50,21 +53,27 @@ function BoardSkeleton() {
   );
 }
 
-// Bốn bảng (tuần / mọi lúc × chuỗi ngày / câu hỏi), 20 dòng mỗi lần, "Xem thêm" theo con trỏ vị trí.
+// Bốn bảng học tập (tuần / mọi lúc × chuỗi ngày / câu hỏi), 20 dòng mỗi lần, "Xem thêm" theo con trỏ vị trí;
+// thêm bảng Thử thách (tuần này / tuần trước, features/challenge/weekly-ranking.tsx).
 export function Leaderboard({ locale }: { locale: Locale }) {
   const text = profileStrings(locale).board;
+  const challengeText = challengeStrings(locale);
   // Bảng đang xem trong URL (?period=all&metric=questions): chia sẻ được, Back về bảng trước.
   const [params, setParams] = useUrlParams();
-  const period = readEnum<Period>(params, "period", PERIODS, "week");
   const metric = readEnum<Metric>(params, "metric", METRICS, "streak");
+  const isChallenge = metric === "challenge";
+  const rawPeriod = readEnum<Period>(params, "period", PERIODS, "week");
+  // Mỗi bảng chỉ có hai kỳ: học tập tuần / mọi lúc, thử thách tuần này / tuần trước; kỳ lạ thì về tuần này.
+  const period: Period = isChallenge ? (rawPeriod === "last" ? "last" : "week") : rawPeriod === "last" ? "week" : rawPeriod;
   const setPeriod = (value: Period) => setParams({ period: value }, "push", { period: "week" });
-  const setMetric = (value: Metric) => setParams({ metric: value }, "push", { metric: "streak" });
+  const setMetric = (value: Metric) => setParams({ metric: value, period: (value === "challenge") === isChallenge ? period : "week" }, "push", { metric: "streak", period: "week" });
   const [attempt, setAttempt] = useState(0);
   const key = `${period}:${metric}:${attempt}`;
   const [result, setResult] = useState<{ key: string; rows: LeaderboardRow[]; cursor: number | null; computedAt?: string | null; failed?: boolean } | null>(null);
   const [isMoreLoading, setMoreLoading] = useState(false);
 
   useEffect(() => {
+    if (metric === "challenge") return;
     let isCancelled = false;
     api<LeaderboardPage>(`/leaderboard?period=${period}&metric=${metric}`).then(
       (page) => !isCancelled && setResult({ key: `${period}:${metric}:${attempt}`, rows: page.items, cursor: page.nextCursor ?? null, computedAt: page.computedAt }),
@@ -100,14 +109,17 @@ export function Leaderboard({ locale }: { locale: Locale }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-card p-2">
         <div role="tablist" aria-label={text.title} className="flex">
           {segment<Period>("week", period, setPeriod, text.week)}
-          {segment<Period>("all", period, setPeriod, text.all)}
+          {isChallenge ? segment<Period>("last", period, setPeriod, challengeText.ranking.previous) : segment<Period>("all", period, setPeriod, text.all)}
         </div>
         <div role="tablist" className="flex">
           {segment<Metric>("streak", metric, setMetric, text.streak)}
           {segment<Metric>("questions", metric, setMetric, text.questions)}
+          {segment<Metric>("challenge", metric, setMetric, challengeText.ranking.tab)}
         </div>
       </div>
-      {!current ? (
+      {isChallenge ? (
+        <WeeklyRanking locale={locale} period={period === "last" ? "last" : "week"} />
+      ) : !current ? (
         <BoardSkeleton />
       ) : current.failed ? (
         <div role="alert" className="flex flex-col items-center gap-4 border border-border bg-card p-8 text-center">
@@ -162,7 +174,7 @@ export function Leaderboard({ locale }: { locale: Locale }) {
         </table>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {current?.cursor ? (
+        {!isChallenge && current?.cursor ? (
           <Button variant="outline" disabled={isMoreLoading} aria-busy={isMoreLoading} onClick={more}>
             {isMoreLoading && <LoaderCircle className="animate-spin" />}
             {text.more}
@@ -170,7 +182,7 @@ export function Leaderboard({ locale }: { locale: Locale }) {
         ) : (
           <span />
         )}
-        {current?.computedAt && <p className="text-meta text-muted-foreground">{text.computed(new Date(current.computedAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }))}</p>}
+        {!isChallenge && current?.computedAt && <p className="text-meta text-muted-foreground">{text.computed(new Date(current.computedAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }))}</p>}
       </div>
       <p className="border-t border-border pt-4 text-desc text-muted-foreground">
         {text.join}{" "}

@@ -8,7 +8,7 @@ import { defaultAccess, frontmatterStatus, type ContentLang, type ContentType, t
 // Nguồn nội dung cho lớp trạng thái: mọi bài và câu hỏi (cả hai ngôn ngữ) kèm trạng thái ghi trong frontmatter.
 // Hôm nay là Markdown trong Git; muốn chuyển nội dung vào database thì viết một ContentSource khác (đọc bảng)
 // rồi đổi `contentSource` bên dưới: proxy, route làm mới và danh mục quản trị chỉ biết tới interface này.
-export type SourceItem = { type: ContentType; slug: string; lang: ContentLang; title: string; group: string; groupLabel: string; date?: string; frontmatter: StatusFields };
+export type SourceItem = { type: ContentType; slug: string; lang: ContentLang; title: string; group: string; groupLabel: string; date?: string; frontmatter: StatusFields; level?: string };
 
 export interface ContentSource {
   items(): Promise<SourceItem[]>;
@@ -47,7 +47,7 @@ async function readQuestions(lang: ContentLang): Promise<SourceItem[]> {
           .map(async (file): Promise<SourceItem> => {
             const slug = file.replace(/\.md$/, "");
             const { data } = matter(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, file), "utf8"));
-            return { type: "question", slug, lang, title: String(data.title ?? slug), group: topic, groupLabel: String(index.title ?? topic), frontmatter: frontmatterStatus(data) };
+            return { type: "question", slug, lang, title: String(data.title ?? slug), group: topic, groupLabel: String(index.title ?? topic), frontmatter: frontmatterStatus(data), level: typeof data.level === "string" ? data.level : undefined };
           }),
       );
     }),
@@ -76,16 +76,16 @@ export function sourceItems(): Promise<SourceItem[]> {
   return cached.items;
 }
 
-export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string; access?: string };
+export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string; access?: string; level?: string };
 
 // Danh mục gửi cho API (bảng quản trị lọc và phân trang bằng SQL): một dòng mỗi mục, gộp hai ngôn ngữ.
-// Trạng thái frontmatter lấy theo bản tiếng Việt, không có thì bản tiếng Anh.
+// Trạng thái frontmatter lấy theo bản tiếng Việt, không có thì bản tiếng Anh. level (câu hỏi): thử thách hằng ngày cuối tuần chọn câu junior.
 export function toCatalog(items: SourceItem[]): { hash: string; entries: CatalogEntry[] } {
   const byKey = new Map<string, CatalogEntry>();
   const ordered = [...items].sort((a, b) => (a.lang === b.lang ? 0 : a.lang === "vi" ? -1 : 1));
   for (const item of ordered) {
     const key = `${item.type}:${item.slug}`;
-    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, access: item.frontmatter.access ?? defaultAccess(item.type) };
+    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, access: item.frontmatter.access ?? defaultAccess(item.type), ...(item.level ? { level: item.level } : {}) };
     if (item.lang === "vi") entry.titleVi = item.title;
     else entry.titleEn = item.title;
     byKey.set(key, entry);

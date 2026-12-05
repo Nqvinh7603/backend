@@ -48,7 +48,7 @@ function writeSaved(key: string, saved: Saved) {
 }
 
 // Chữ thường với `code` trong dấu backtick; không dựng HTML từ nội dung.
-function QuizText({ text }: { text: string }) {
+export function QuizText({ text }: { text: string }) {
   return (
     <>
       {text.split(/(`[^`]+`)/).map((part, index) =>

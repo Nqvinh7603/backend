@@ -1,4 +1,5 @@
 import "server-only";
+import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
@@ -76,5 +77,11 @@ const pages: SitemapSource = {
   },
 };
 
+// Thử thách hôm nay: trang đích để chia sẻ, mỗi ngôn ngữ một slug (/thu-thach/, /en/challenge/), nên không có hreflang.
+const challenge: SitemapSource = {
+  name: "challenge",
+  entries: async (locale) => [{ path: CHALLENGE_SLUGS[locale] }],
+};
+
 // Thứ tự = thứ tự trong /sitemap.xml; nguồn đứng trước giữ path trùng (Từ vựng ở menu thuộc file vocab, không thuộc pages).
-export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages];
+export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages, challenge];
