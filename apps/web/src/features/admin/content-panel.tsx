@@ -1,12 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { SearchInput } from "@/components/ui/search-input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/features/api/client";
 import { resolveStatus, type ContentLang, type Resolved } from "@/features/content/status";
@@ -14,76 +12,105 @@ import type { Locale } from "@/lib/i18n";
 import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
-import { LoadError, TableSkeleton } from "./list-states";
+import { LoadError } from "./list-states";
 import { ContentDialog } from "./content-dialog";
+import { EmptyRow, FilterChips, FilterMenu, GroupCombobox, SegmentedTabs, SkeletonRows, SortSelect, TablePagination, ToolbarSearch, type ActiveFilter, type FilterSection } from "./data-table";
+import { ALL_ROWS, DEFAULT_PAGE_SIZE, FETCH_ALL_SIZE, pageCount, readPageSize, readTablePage } from "./table-state";
 import { contentStrings, type ContentStrings } from "./content-strings";
 import { rowAccess, rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
 import { errorMessage } from "./use-resource";
 
-const PAGE_SIZE = 50;
 const ALL = "all";
+const SEARCH_ID = "admin-content-search";
 
 type Filters = { query: string; type: string; group: string; status: string; lang: string; access: string; sort: string };
 const EMPTY_FILTERS: Filters = { query: "", type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: "newest" };
+const FILTER_DEFAULTS = { type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: EMPTY_FILTERS.sort, page: "1", size: String(DEFAULT_PAGE_SIZE) };
 
 export const rowKey = (row: Pick<ContentRow, "type" | "slug">) => `${row.type}:${row.slug}`;
 
-// Tab Nội dung: mọi bài và câu hỏi (danh mục Markdown ở API), lọc và phân trang keyset ở server (50 mục / trang,
-// "Trang sau" đi theo con trỏ, "Trang trước" quay lại con trỏ đã đi qua). Đổi hàng loạt cho các mục đã chọn.
+// "Tất cả": xin lô FETCH_ALL_SIZE, còn `next` thì đi tiếp bằng con trỏ keyset tới hết (danh mục có giới hạn).
+async function fetchAll(base: URLSearchParams) {
+  base.set("size", String(FETCH_ALL_SIZE));
+  let page = await api<ContentPage>(`/admin/content?${base}`);
+  const items = [...page.items];
+  while (page.next) {
+    const request = new URLSearchParams(base);
+    request.set("cursor", page.next);
+    page = await api<ContentPage>(`/admin/content?${request}`);
+    items.push(...page.items);
+  }
+  return { items, total: page.total, next: null } satisfies ContentPage;
+}
+
+// Tab Nội dung: mọi bài và câu hỏi (danh mục Markdown ở API), lọc ở server, trang đánh số (offset) hoặc "Tất cả".
+// Mọi bộ lọc, ô tìm, trang và số dòng nằm trong URL (?q=&type=&group=&status=&lang=&access=&sort=&page=&size=):
+// tải lại, chia sẻ link, Back đều giữ. Đổi hàng loạt cho các mục đã chọn.
 export function ContentPanel({ locale }: { locale: Locale }) {
   const text = contentStrings(locale);
-  // Con trỏ của từng trang đã mở: [undefined (trang 1), con trỏ trang 2, …].
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  // Bộ lọc trong URL (?tab=content&q=&type=&group=&status=&lang=&access=&sort=): tải lại, chia sẻ link, Back đều giữ.
   const [params, setParams] = useUrlParams();
   const filters = useMemo<Filters>(() => {
     const read = (key: keyof Filters) => params.get(key === "query" ? "q" : key) || EMPTY_FILTERS[key];
     return { query: read("query"), type: read("type"), group: read("group"), status: read("status"), lang: read("lang"), access: read("access"), sort: read("sort") };
   }, [params]);
-  const search = useSearchField(filters.query, (q, mode) => setParams({ q }, mode));
-  // Bộ lọc đổi (kể cả bằng Back / Forward) thì về trang 1: con trỏ cũ thuộc về danh sách khác.
-  const filterKey = JSON.stringify(filters);
-  const [seenKey, setSeenKey] = useState(filterKey);
-  if (filterKey !== seenKey) {
-    setSeenKey(filterKey);
-    setCursors([undefined]);
-  }
+  const size = readPageSize(params);
+  const pageParam = readTablePage(params, size);
+  const search = useSearchField(filters.query, (q, mode) => setParams({ q, page: null }, mode));
   const latest = useRef(0);
   const [page, setPage] = useState<ContentPage | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [groups, setGroups] = useState<ContentGroup[]>([]);
   const [selected, setSelected] = useState<Map<string, ContentRow>>(new Map());
   const [editing, setEditing] = useState<ContentRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const cursor = cursors[cursors.length - 1];
 
-  // Ô tìm đã debounce ở useSearchField, ô chọn gọi ngay. Số thứ tự: câu trả lời về trễ của bộ lọc cũ không đè bộ lọc mới.
+  // Ô tìm đã debounce ở useSearchField, bộ lọc gọi ngay. Số thứ tự: câu trả lời về trễ của bộ lọc cũ không đè bộ lọc mới.
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const requestKey = JSON.stringify([filters, size, pageParam, version]);
+  const isLoading = loadedKey !== requestKey;
   useEffect(() => {
-    const request = new URLSearchParams({ size: String(PAGE_SIZE), sort: filters.sort });
+    const request = new URLSearchParams({ sort: filters.sort });
     if (filters.query.trim()) request.set("query", filters.query.trim());
     for (const key of ["type", "group", "status", "lang", "access"] as const) if (filters[key] !== ALL) request.set(key, filters[key]);
-    if (cursor) request.set("cursor", cursor);
+    if (size !== ALL_ROWS) {
+      request.set("size", String(size));
+      request.set("offset", String((pageParam - 1) * size));
+    }
     const id = ++latest.current;
-    api<ContentPage>(`/admin/content?${request}`).then(
+    const key = JSON.stringify([filters, size, pageParam, version]);
+    (size === ALL_ROWS ? fetchAll(request) : api<ContentPage>(`/admin/content?${request}`)).then(
       (result) => {
         if (id !== latest.current) return;
         setPage(result);
         setError(null);
+        setLoadedKey(key);
+        // Trang trong link vượt quá số trang (lọc hẹp lại, link cũ): về trang cuối.
+        if (size !== ALL_ROWS && result.total > 0 && pageParam > pageCount(result.total, size)) setParams({ page: pageCount(result.total, size) }, "replace", FILTER_DEFAULTS);
       },
-      (cause: unknown) => id === latest.current && setError(errorMessage(cause)),
+      (cause: unknown) => {
+        if (id !== latest.current) return;
+        setError(errorMessage(cause));
+        setLoadedKey(key);
+      },
     );
-  }, [filters, cursor, version]);
+  }, [filters, size, pageParam, version, setParams]);
 
   useEffect(() => {
     api<ContentGroup[]>("/admin/content/groups").then(setGroups, () => setGroups([]));
   }, []);
 
+  // Đổi bộ lọc thì về trang 1; đổi loại thì bỏ chặng / chủ đề (thuộc loại cũ) và quyền truy cập (bài viết không có).
   function update(change: Partial<Omit<Filters, "query">>) {
     const next = { ...change, ...(change.type ? { group: ALL, ...(change.type === "post" ? { access: ALL } : {}) } : {}) };
-    setParams(next, "push", { type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: EMPTY_FILTERS.sort });
+    setParams({ ...next, page: null }, "push", FILTER_DEFAULTS);
+  }
+
+  function clearFilters() {
+    search.inputProps.onClear();
+    setParams({ q: null, type: null, group: null, status: null, lang: null, access: null, page: null }, "push", FILTER_DEFAULTS);
   }
 
   async function apply(change: ContentStatusChange | "reset", rows: ContentRow[]) {
@@ -105,13 +132,33 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   }
 
   const rows = useMemo(() => page?.items ?? [], [page]);
-  const pageNumber = cursors.length;
-  const from = rows.length ? (pageNumber - 1) * PAGE_SIZE + 1 : 0;
   const allOnPage = rows.length > 0 && rows.every((row) => selected.has(rowKey(row)));
-  const visibleGroups = groups.filter((group) => filters.type === ALL || group.type === filters.type);
+  const someOnPage = !allOnPage && rows.some((row) => selected.has(rowKey(row)));
   const selection = [...selected.values()];
   const onlyPosts = selection.every((row) => row.type === "post");
   const onlyQuestions = selection.every((row) => row.type === "question");
+
+  const typeCounts = { post: 0, question: 0 };
+  for (const group of groups) typeCounts[group.type] += group.count;
+  const groupOptions = (type: ContentGroup["type"]) => groups.filter((group) => group.type === type && (filters.type === ALL || filters.type === type)).map((group) => ({ value: group.key, label: group.label, count: group.count }));
+  const groupLabel = groups.find((group) => group.key === filters.group)?.label ?? filters.group;
+  const langOptions = [{ value: ALL, label: text.allLangs }, { value: "vi", label: text.langs.vi }, { value: "en", label: text.langs.en }];
+
+  const sections: FilterSection[] = [
+    { key: "status", label: text.columns.status, value: filters.status, onChange: (status) => update({ status }), options: [{ value: ALL, label: text.allStatus }, ...Object.entries(text.statusFilters).map(([value, label]) => ({ value, label }))] },
+    ...(filters.type !== "post" ? [{ key: "access", label: text.columns.access, value: filters.access, onChange: (access: string) => update({ access }), options: [{ value: ALL, label: text.allAccess }, { value: "free", label: text.access.free }, { value: "pro", label: text.access.pro }] }] : []),
+    { key: "lang", label: text.langLabel, value: filters.lang, onChange: (lang) => update({ lang }), options: langOptions },
+  ];
+  const secondaryActive = (["status", "access", "lang"] as const).filter((key) => filters[key] !== ALL).length;
+
+  const chips: ActiveFilter[] = [
+    ...(filters.query.trim() ? [{ key: "q", label: `“${filters.query.trim()}”`, onRemove: () => search.inputProps.onClear() }] : []),
+    ...(filters.group !== ALL ? [{ key: "group", label: `${text.columns.group}: ${groupLabel}`, onRemove: () => update({ group: ALL }) }] : []),
+    ...(filters.status !== ALL ? [{ key: "status", label: `${text.columns.status}: ${text.statusFilters[filters.status as keyof typeof text.statusFilters] ?? filters.status}`, onRemove: () => update({ status: ALL }) }] : []),
+    ...(filters.access !== ALL ? [{ key: "access", label: `${text.columns.access}: ${text.access[filters.access as keyof typeof text.access] ?? filters.access}`, onRemove: () => update({ access: ALL }) }] : []),
+    ...(filters.lang !== ALL ? [{ key: "lang", label: langOptions.find((option) => option.value === filters.lang)?.label ?? filters.lang, onRemove: () => update({ lang: ALL }) }] : []),
+  ];
+  const isFiltered = chips.length > 0 || filters.type !== ALL;
 
   function toggle(row: ContentRow, isChecked: boolean) {
     setSelected((previous) => {
@@ -134,25 +181,40 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchInput {...search.inputProps} placeholder={text.search} aria-label={text.search} clearLabel={text.clearSearch} className="w-full sm:max-w-xs" />
-        <FilterSelect label={text.columns.type} value={filters.type} onChange={(type) => update({ type })} options={[[ALL, text.allTypes], ["post", text.types.post], ["question", text.types.question]]} className="w-36" />
-        <FilterSelect label={text.columns.group} value={filters.group} onChange={(group) => update({ group })} options={[[ALL, text.allGroups], ...visibleGroups.map((group) => [group.key, `${group.label} (${group.count})`] as [string, string])]} className="w-52" />
-        <FilterSelect label={text.columns.status} value={filters.status} onChange={(status) => update({ status })} options={[[ALL, text.allStatus], ...Object.entries(text.statusFilters)]} className="w-40" />
-        {filters.type !== "post" && <FilterSelect label={text.columns.access} value={filters.access} onChange={(access) => update({ access })} options={[[ALL, text.allAccess], ["free", text.access.free], ["pro", text.access.pro]]} className="w-40" />}
-        <FilterSelect label="Language" value={filters.lang} onChange={(lang) => update({ lang })} options={[[ALL, text.allLangs], ["vi", text.langs.vi], ["en", text.langs.en]]} className="w-48" />
-        <FilterSelect label="Sort" value={filters.sort} onChange={(sort) => update({ sort })} options={Object.entries(text.sorts)} className="w-32" />
-        {page && (
-          <span className="text-meta text-muted-foreground tabular-nums sm:ml-auto" aria-live="polite">
-            {text.count(page.total)}
-          </span>
-        )}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <ToolbarSearch locale={locale} id={SEARCH_ID} {...search.inputProps} placeholder={text.search} aria-label={text.search} clearLabel={text.clearSearch} />
+        <FilterMenu locale={locale} sections={sections} active={secondaryActive} />
+        <SortSelect locale={locale} value={filters.sort} options={Object.entries(text.sorts).map(([value, label]) => ({ value, label }))} onChange={(sort) => update({ sort })} />
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedTabs
+          label={text.columns.type}
+          value={filters.type}
+          onChange={(type) => update({ type })}
+          options={[
+            { value: ALL, label: text.allTypes, count: groups.length ? typeCounts.post + typeCounts.question : undefined },
+            { value: "post", label: text.types.post, count: groups.length ? typeCounts.post : undefined },
+            { value: "question", label: text.types.question, count: groups.length ? typeCounts.question : undefined },
+          ]}
+        />
+        <GroupCombobox
+          locale={locale}
+          label={text.columns.group}
+          value={filters.group}
+          allLabel={text.allGroups}
+          onChange={(group) => update({ group })}
+          groups={[
+            { heading: text.groupSections.post, options: groupOptions("post") },
+            { heading: text.groupSections.question, options: groupOptions("question") },
+          ]}
+        />
+      </div>
+      <FilterChips locale={locale} filters={chips} onClearAll={clearFilters} />
 
       {selection.length > 0 && (
-        <div role="toolbar" aria-label={text.selected(selection.length)} className="flex flex-wrap items-center gap-2 border border-border bg-card px-4 py-2.5">
-          <span className="mr-2 text-ui font-semibold text-foreground tabular-nums">{text.selected(selection.length)}</span>
+        <div role="toolbar" aria-label={text.selected(selection.length)} className="sticky top-2 z-20 flex flex-wrap items-center gap-2 border border-primary/30 bg-primary-light px-4 py-2 shadow-popover">
+          <span className="mr-2 text-ui font-semibold text-primary tabular-nums">{text.selected(selection.length)}</span>
           <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ status: "published" }, selection)}>
             {text.bulk.published}
           </Button>
@@ -186,6 +248,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
             {text.bulk.reset}
           </Button>
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSelected(new Map())}>
+            <X aria-hidden />
             {text.clearSelection}
           </Button>
         </div>
@@ -198,13 +261,12 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         </p>
       )}
 
-      {!page && !error && <TableSkeleton rows={8} />}
-      <div className={cn("border border-border bg-card", !page && "hidden")}>
-        <Table className="min-w-[53rem]">
-          <TableHeader>
-            <TableRow>
+      <div className="border border-border bg-card">
+        <Table className="min-w-[53rem]" containerProps={{ className: "max-h-[calc(100dvh-15rem)] min-h-64 overflow-auto" }}>
+          <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
+            <TableRow className="hover:bg-transparent">
               <TableHead className="w-10 pl-5">
-                <Checkbox checked={allOnPage} onCheckedChange={(value) => togglePage(value === true)} aria-label={text.selectPage} />
+                <Checkbox checked={allOnPage ? true : someOnPage ? "indeterminate" : false} onCheckedChange={(value) => togglePage(value === true)} aria-label={text.selectPage} disabled={!rows.length} />
               </TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.title}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.group}</TableHead>
@@ -214,14 +276,9 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               <TableHead className="pr-5" />
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {page && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-ui text-muted-foreground">
-                  {page.total === 0 && filters === EMPTY_FILTERS ? text.notSynced : text.empty}
-                </TableCell>
-              </TableRow>
-            )}
+          <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && page && "opacity-60")}>
+            {!page && !error && <SkeletonRows columns={7} />}
+            {page && rows.length === 0 && (page.total === 0 && !isFiltered ? <EmptyRow locale={locale} columns={7} message={text.notSynced} /> : <EmptyRow locale={locale} columns={7} message={text.empty} onClear={clearFilters} />)}
             {rows.map((row) => (
               <ContentTableRow key={rowKey(row)} row={row} locale={locale} text={text} isSelected={selected.has(rowKey(row))} onToggle={(isChecked) => toggle(row, isChecked)} onEdit={() => setEditing(row)} />
             ))}
@@ -229,19 +286,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         </Table>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-meta text-muted-foreground tabular-nums">{page ? text.range(from, from + rows.length - (rows.length ? 1 : 0), page.total) : ""}</span>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={cursors.length <= 1} onClick={() => setCursors((previous) => previous.slice(0, -1))}>
-            <ChevronLeft aria-hidden />
-            {text.previous}
-          </Button>
-          <Button size="sm" variant="outline" disabled={!page?.next} onClick={() => page?.next && setCursors((previous) => [...previous, page.next!])}>
-            {text.next}
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
-      </div>
+      {page && <TablePagination locale={locale} page={pageParam} size={size} shown={rows.length} total={page.total} onPage={(next) => setParams({ page: next }, "push", FILTER_DEFAULTS)} onSize={(next) => setParams({ size: next, page: null }, "push", FILTER_DEFAULTS)} />}
 
       {editing && (
         <ContentDialog
@@ -256,23 +301,6 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         />
       )}
     </div>
-  );
-}
-
-function FilterSelect({ label, value, onChange, options, className }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][]; className?: string }) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} className={cn("h-10 bg-card", className)}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map(([optionValue, optionLabel]) => (
-          <SelectItem key={optionValue} value={optionValue}>
-            {optionLabel}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 
@@ -326,9 +354,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
             <span className={cn("text-ui font-semibold", access.effective === "pro" ? "text-primary" : "text-foreground")}>{text.access[access.effective]}</span>
             {access.isOverridden && <span className="block text-meta text-muted-foreground">{text.accessOverridden}</span>}
           </>
-        ) : (
-          <span className="text-meta text-muted-foreground">—</span>
-        )}
+        ) : null}
       </TableCell>
       <TableCell className="align-top text-meta text-muted-foreground tabular-nums">
         {updated?.updatedAt ? (
@@ -337,7 +363,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
             {updated.updatedBy && <span className="block truncate" title={updated.updatedBy}>{updated.updatedBy}</span>}
           </>
         ) : (
-          "—"
+          <span className="text-muted-foreground/70">{text.fromMarkdown}</span>
         )}
       </TableCell>
       <TableCell className="pr-5 text-right align-top">

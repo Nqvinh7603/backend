@@ -6,17 +6,19 @@ import java.util.Set;
 /**
  * Admin table filters. {@code status}: published, hidden, members, scheduled, featured or overridden (has any
  * override row). All filters are on the shared (both-language) status; language rows are shown per item.
- * {@code access} (free | pro) keeps questions with that effective (shared) access.
+ * {@code access} (free | pro) keeps questions with that effective (shared) access. Paging is keyset ({@code cursor})
+ * or, for numbered pages in the admin table, {@code offset} (the catalog is bounded, so offset stays cheap); not both.
  */
 public record ContentQuery(String text, ContentType type, String group, String status, String lang, ContentSort sort,
-		ContentCursor cursor, int size, Access access) {
+		ContentCursor cursor, int size, Access access, int offset) {
 
 	public ContentQuery(String text, ContentType type, String group, String status, String lang, ContentSort sort,
 			ContentCursor cursor, int size) {
-		this(text, type, group, status, lang, sort, cursor, size, null);
+		this(text, type, group, status, lang, sort, cursor, size, null, 0);
 	}
 
-	public static final int MAX_SIZE = 100;
+	/** "Show all" in the admin table asks for this many; bigger catalogs page on with {@code next}. */
+	public static final int MAX_SIZE = 1000;
 
 	private static final Set<String> STATUSES = Set.of("published", "hidden", "members", "scheduled", "featured",
 			"overridden");
@@ -38,6 +40,12 @@ public record ContentQuery(String text, ContentType type, String group, String s
 		}
 		if (size < 1 || size > MAX_SIZE) {
 			throw new InvalidInputException("size must be between 1 and " + MAX_SIZE);
+		}
+		if (offset < 0) {
+			throw new InvalidInputException("offset must not be negative");
+		}
+		if (offset > 0 && cursor != null) {
+			throw new InvalidInputException("Use either cursor or offset, not both");
 		}
 	}
 

@@ -48,7 +48,7 @@ class AdminUserController {
 	PageResult<AdminUserResponse> list(@RequestParam(required = false) String query,
 			@RequestParam(required = false) String role, @RequestParam(required = false) UserStatus status,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
-			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+			@RequestParam(defaultValue = "20") @Min(1) @Max(1000) int size) {
 		String roleKey = role == null || role.isBlank() ? null : role.strip().toUpperCase(Locale.ROOT);
 		return admin.search(new UserSearch(query, roleKey, status, page, size)).map(mapper::response);
 	}

@@ -55,16 +55,20 @@ class AdminContentController {
 
 	private final CurrentUser currentUser;
 
-	/** Follow {@code next} for the following page (keyset); {@code total} counts every match. */
+	/**
+	 * Follow {@code next} for the following page (keyset), or pass {@code offset} to jump to a numbered page;
+	 * {@code total} counts every match.
+	 */
 	@GetMapping
 	PageResponse page(@AuthenticationPrincipal SessionUser principal, @RequestParam(required = false) String query,
 			@RequestParam(required = false) String type, @RequestParam(required = false) String group,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String lang,
 			@RequestParam(required = false) String sort, @RequestParam(required = false) String cursor,
-			@RequestParam(defaultValue = "50") int size, @RequestParam(required = false) String access) {
+			@RequestParam(defaultValue = "50") int size, @RequestParam(required = false) String access,
+			@RequestParam(defaultValue = "0") int offset) {
 		ContentQuery q = new ContentQuery(query, type == null || type.isBlank() ? null : ContentType.fromKey(type), group,
 				status, lang, ContentSort.fromKey(sort), ContentCursor.decode(cursor), size,
-				access == null || access.isBlank() ? null : Access.fromKey(access));
+				access == null || access.isBlank() ? null : Access.fromKey(access), offset);
 		ContentPage page = content.page(currentUser.actor(principal), q);
 		return new PageResponse(page.items().stream().map(RowResponse::from).toList(),
 				page.next() == null ? null : page.next().encode(), page.total());
