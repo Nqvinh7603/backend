@@ -21,7 +21,11 @@ public enum FunnelEvent {
 	/** Not a funnel step: a member did today's challenge (detail = quiz | code), recorded by the API. */
 	CHALLENGE_DONE,
 	/** Not a funnel step: the weekly challenge ranking was opened. */
-	RANKING_VIEWED;
+	RANKING_VIEWED,
+	/** The welcome step (/welcome/) was shown to a new member. */
+	WELCOME_SHOWN,
+	/** The new member picked a level on the welcome step (detail = junior | middle | senior). */
+	WELCOME_LEVEL;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 

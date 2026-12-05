@@ -78,6 +78,19 @@ public class EntitlementRepository {
 			.update();
 	}
 
+	/** Revokes the live entitlements that have an end date (a lifetime grant replaces them). */
+	public int revokeTimeLimited(long userId, Instant now, Long by, String reason) {
+		return jdbc.sql("""
+				update entitlement set revoked_at = :now, revoked_by = cast(:by as bigint), revoke_reason = cast(:reason as varchar)
+				where user_id = :userId and revoked_at is null and expires_at is not null and expires_at > :now
+				""")
+			.param("now", Rows.ts(now))
+			.param("by", by)
+			.param("reason", reason)
+			.param("userId", userId)
+			.update();
+	}
+
 	/** Entitlements live now (one row per entitlement), newest first, optional email search. */
 	public List<AdminMember> activePage(String q, Long before, Instant now, int limit) {
 		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", g.email as granted_email"

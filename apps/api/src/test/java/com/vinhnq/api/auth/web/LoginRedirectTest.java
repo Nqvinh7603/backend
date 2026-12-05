@@ -103,7 +103,7 @@ class LoginRedirectTest extends IntegrationTestSupport {
 
 		String redirect = handle(googleLogin(sub, email, true), session);
 
-		assertThat(redirect).isEqualTo("http://localhost:3000/");
+		assertThat(redirect).isEqualTo("http://localhost:3000/?welcome=1");
 		assertThat(users.requireBySub(sub).role().key()).isEqualTo("EDITOR");
 		assertThat(session.getAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE)).isNull();
 	}

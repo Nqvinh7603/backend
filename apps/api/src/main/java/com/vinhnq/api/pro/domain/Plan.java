@@ -2,8 +2,12 @@ package com.vinhnq.api.pro.domain;
 
 import com.vinhnq.api.shared.domain.InvalidInputException;
 
-/** A paid plan (price in whole VND). */
-public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, boolean active) {
+/**
+ * A paid plan (price in whole VND). {@code lifetime}: Pro with no end date; {@code months} is then a placeholder kept
+ * for older readers and never used.
+ */
+public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, boolean active,
+		boolean lifetime) {
 
 	public static final int MIN_PRICE = 1000;
 

@@ -76,12 +76,17 @@ class ProController {
 
 	}
 
-	record PlanBody(String code, String name, int priceVnd, int months, PromoBody promo) {
+	/** {@code lifetime}: Pro with no end date ({@code months} is then meaningless). */
+	record PlanBody(String code, String name, int priceVnd, int months, PromoBody promo, boolean lifetime) {
 	}
 
-	/** {@code trial}: today's Pro trial of a member without Pro (null for Pro and staff). */
+	/**
+	 * {@code trial}: today's Pro trial of a member without Pro (null for Pro and staff). {@code lifetime}: the member's
+	 * own Pro has no end date, so checkout is closed for them ("Bạn đã có Pro trọn đời").
+	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
-			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial) {
+			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
+			boolean lifetime) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -137,7 +142,8 @@ class ProController {
 				: new EntitlementBody(status.source().name(), status.expiresAt());
 		TrialBody trial = status.isPro() ? null : TrialBody.of(trials.usage(user.id()));
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
-				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial));
+				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial,
+				status.source() != null && status.expiresAt() == null));
 	}
 
 	/**
@@ -154,7 +160,7 @@ class ProController {
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
-		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), promo);
+		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), promo, p.lifetime());
 	}
 
 	record NewRequest(@Size(max = 500) String goal, @Size(max = 300) String profileUrl,

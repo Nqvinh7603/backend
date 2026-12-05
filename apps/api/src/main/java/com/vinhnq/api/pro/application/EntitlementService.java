@@ -117,6 +117,28 @@ public class EntitlementService {
 	}
 
 	/**
+	 * Lifetime Pro for a paid order: one PAYMENT entitlement from now with no end. It replaces every live time-limited
+	 * entitlement (revoked with a reason), so the member holds exactly one grant afterwards. Idempotent per order.
+	 */
+	@Transactional
+	public void grantLifetime(long userId, long orderId, Long confirmedBy, String note) {
+		entitlements.lockUser(userId);
+		if (entitlements.findByOrder(orderId).isPresent()) {
+			return;
+		}
+		Instant now = clock.instant();
+		entitlements.revokeTimeLimited(userId, now, confirmedBy, "replaced by lifetime Pro (" + note + ")");
+		entitlements.insert(userId, EntitlementSource.PAYMENT, now, null, confirmedBy, note, orderId);
+	}
+
+	/** The member's own grants give Pro with no end right now (staff bypass alone does not count). */
+	@Transactional(readOnly = true)
+	public boolean hasLifetime(long userId) {
+		ProStatus own = fromEntitlements(userId);
+		return own.isPro() && own.expiresAt() == null;
+	}
+
+	/**
 	 * {@code days} of Pro stacked like a payment: from now, or from where the current Pro period ends. Nothing is added
 	 * when the user already has Pro with no end. Joins the caller's transaction (which must make it idempotent).
 	 * @return the end of the user's Pro period after this grant (null = no end)

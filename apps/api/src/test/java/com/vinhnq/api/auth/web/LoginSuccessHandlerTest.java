@@ -22,14 +22,19 @@ class LoginSuccessHandlerTest extends IntegrationTestSupport {
 	LoginSuccessHandler handler;
 
 	@Test
-	void givenGoogleLoginSucceeded_whenHandled_thenUpsertsUserAndRedirectsToSiteRoot() throws Exception {
+	void givenGoogleLoginSucceeded_whenHandled_thenUpsertsUserAndNewAccountLandsOnWelcome_thenLaterOnSiteRoot()
+			throws Exception {
 		String sub = UUID.randomUUID().toString();
 		var response = new MockHttpServletResponse();
 
 		handler.onAuthenticationSuccess(new MockHttpServletRequest(), response,
 				googleLogin(sub, "vinh@example.com", "Vinh", "https://example.com/v.png"));
 
-		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/");
+		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/?welcome=1");
+		var again = new MockHttpServletResponse();
+		handler.onAuthenticationSuccess(new MockHttpServletRequest(), again,
+				googleLogin(sub, "vinh@example.com", "Vinh", "https://example.com/v.png"));
+		assertThat(again.getRedirectedUrl()).isEqualTo("http://localhost:3000/");
 		AppUser user = users.requireBySub(sub);
 		assertThat(user.email()).isEqualTo("vinh@example.com");
 		assertThat(user.name()).isEqualTo("Vinh");

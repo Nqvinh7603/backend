@@ -265,6 +265,26 @@ class ImpersonationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenImpersonating_whenWelcomeShownAndAnswered_thenNoWelcomeFunnelEvents_butLevelSaved() throws Exception {
+		Cookie acting = actingCookie();
+		mvc.perform(post("/api/welcome/shown").cookie(acting).with(xsrf())).andExpect(status().isOk());
+		mvc.perform(post("/api/welcome").cookie(acting).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"level\":\"senior\"}")).andExpect(status().isOk());
+
+		assertThat(jdbc.queryForObject("select count(*) from funnel_event where user_id = ? and event like 'welcome%'",
+				Integer.class, member.id())).isZero();
+		assertThat(jdbc.queryForObject("select level from onboarding where user_id = ?", String.class, member.id()))
+			.isEqualTo("senior");
+
+		// Control: the member's own session counts both.
+		mvc.perform(post("/api/welcome/shown").with(signedInAs(member)).with(xsrf())).andExpect(status().isOk());
+		mvc.perform(post("/api/welcome").with(signedInAs(member)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"level\":\"senior\"}")).andExpect(status().isOk());
+		assertThat(jdbc.queryForList("select event || ':' || detail from funnel_event where user_id = ? and event like 'welcome%' order by event",
+				String.class, member.id())).containsExactly("welcome_level:senior", "welcome_shown:");
+	}
+
+	@Test
 	void givenImpersonating_whenNoLoginRecorded_thenLastLoginUnchanged() throws Exception {
 		Instant before = jdbc.queryForObject("select last_login_at from app_user where id = ?", Instant.class,
 				member.id());

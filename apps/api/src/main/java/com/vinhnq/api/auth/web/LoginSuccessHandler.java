@@ -32,6 +32,9 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 	/** Marketing consent ticked on the sign-up page before going to Google. */
 	static final String CONSENT_COOKIE = "sr_mc";
 
+	/** Where a first Google sign-in (a new account) lands. */
+	static final String WELCOME_PATH = "/?welcome=1";
+
 	private final SignInService signIn;
 
 	private final SessionSignIn sessions;
@@ -58,7 +61,9 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 					}
 				}
 				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
-				response.sendRedirect(app.baseUrl() + "/");
+				// A first Google sign-in lands on /?welcome=1: the web sends the new member back to the page they signed
+				// up from (sob_next cookie) or, without one, to the welcome step. An older web ignores the parameter.
+				response.sendRedirect(app.baseUrl() + (signedIn.created() ? WELCOME_PATH : "/"));
 			}
 			case Rejected rejected -> {
 				signOut(request);
