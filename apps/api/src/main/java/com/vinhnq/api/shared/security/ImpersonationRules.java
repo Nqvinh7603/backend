@@ -8,8 +8,9 @@ import java.util.Set;
  * before authorization. Blocked requests get 403 {@code impersonation_blocked}.
  * <ul>
  * <li>Whole areas, any method (default-deny, new endpoints there are covered automatically): {@code /api/admin/**},
- * {@code /api/me/account/**} (email, password, Google link, account deletion), {@code /api/pro/orders/**} (only
- * {@code GET /api/pro/orders/current} is read) and {@code /api/auth/**} (only the session and Turnstile reads), so
+ * {@code /api/me/account/**} (email, password, Google link, account deletion), {@code /api/me/marketing/**}
+ * (marketing consent and its prompt), {@code /api/pro/orders/**} (only {@code GET /api/pro/orders/current} is
+ * read), {@code /api/pro/vouchers/**} (a voucher check would spend the member's rate limit) and {@code /api/auth/**} (only the session and Turnstile reads), so
  * no other sign-in can happen inside an impersonated session.</li>
  * <li>Writes only (reads stay allowed): IDE tokens, newsletter and mail preferences, the public profile, Pro
  * requests, referrals, comments and contributions (public content under the member's name).</li>
@@ -19,7 +20,8 @@ import java.util.Set;
 public final class ImpersonationRules {
 
 	/** Any method. */
-	static final List<String> BLOCKED_AREAS = List.of("/api/admin", "/api/me/account", "/api/pro/orders", "/api/auth");
+	static final List<String> BLOCKED_AREAS = List.of("/api/admin", "/api/me/account", "/api/me/marketing",
+			"/api/pro/orders", "/api/pro/vouchers", "/api/auth");
 
 	/** Reads inside a blocked area that stay allowed. */
 	static final Set<String> ALLOWED_READS = Set.of("/api/pro/orders/current", AuthPaths.SESSION, AuthPaths.TURNSTILE);

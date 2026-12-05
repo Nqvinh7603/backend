@@ -177,7 +177,9 @@ class ImpersonationTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.impersonation.by").value(owner.id()))
 			.andExpect(jsonPath("$.impersonation.targetId").value(member.id()))
 			.andExpect(jsonPath("$.impersonation.startedAt").isNotEmpty())
-			.andExpect(jsonPath("$.impersonation.expiresAt").isNotEmpty());
+			.andExpect(jsonPath("$.impersonation.expiresAt").isNotEmpty())
+			// The owner never answers the member's marketing-consent prompt.
+			.andExpect(jsonPath("$.marketingPrompt").value(false));
 		// The old id is gone (fixation): it is no session any more.
 		mvc.perform(get("/api/me").cookie(ownerCookie)).andExpect(status().isUnauthorized());
 	}
@@ -190,7 +192,8 @@ class ImpersonationTest extends IntegrationTestSupport {
 			"PATCH, /api/comments/1", "POST, /api/contributions", "PUT, /api/me/profile",
 			"POST, /api/newsletter/unsubscribe", "GET, /api/admin/people", "GET, /api/admin/audit",
 			"POST, /api/admin/invites", "PATCH, /api/admin/users/1", "POST, /api/auth/login",
-			"POST, /api/auth/register" })
+			"POST, /api/auth/register", "PUT, /api/me/marketing", "POST, /api/me/marketing/dismiss",
+			"GET, /api/pro/vouchers/SPRING50", "POST, /api/admin/pro/vouchers", "PUT, /api/admin/banners/1" })
 	void givenImpersonating_whenBlockedRoute_then403ImpersonationBlockedAndAudited(String method, String path)
 			throws Exception {
 		Cookie acting = actingCookie();
@@ -365,7 +368,8 @@ class ImpersonationTest extends IntegrationTestSupport {
 						: methods) {
 					String route = m.name() + " " + path;
 					boolean sensitive = path.startsWith("/api/admin/") || path.startsWith("/api/me/account")
-							|| path.startsWith("/api/pro/orders") || path.startsWith("/api/auth/");
+							|| path.startsWith("/api/me/marketing") || path.startsWith("/api/pro/orders")
+							|| path.startsWith("/api/pro/vouchers") || path.startsWith("/api/auth/");
 					boolean sensitiveWrite = !"GET".equals(m.name()) && (path.startsWith("/api/me/ide-tokens")
 							|| path.equals("/api/me/preferences") || path.equals("/api/me/profile")
 							|| path.startsWith("/api/me/referral") || path.startsWith("/api/newsletter")
@@ -388,6 +392,7 @@ class ImpersonationTest extends IntegrationTestSupport {
 		assertThat(ImpersonationRules.isBlocked("POST", ImpersonationRules.STOP_PATH)).isFalse();
 		assertThat(ImpersonationRules.isBlocked("GET", "/api/comments")).isFalse();
 		assertThat(ImpersonationRules.isBlocked("GET", "/api/administrator")).isFalse();
+		assertThat(ImpersonationRules.isBlocked("GET", "/api/banner")).isFalse();
 	}
 
 	// --- helpers
