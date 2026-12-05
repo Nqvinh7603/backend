@@ -7,6 +7,7 @@ import type { AuditEntry } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { useAdminSummary } from "./admin-summary";
+import { ChallengeBlock } from "./challenge-block";
 import { FunnelBlock } from "./funnel-block";
 import { areaStrings } from "./area-strings";
 import { LoadError } from "./list-states";
@@ -32,6 +33,7 @@ export function AdminOverview({ locale, actor }: { locale: Locale; actor: Actor 
           <TodoBlock locale={locale} summary={summary} isLoading={isLoading && !summary} />
           {(has(actor, "users.read") || has(actor, "members.approve")) && <NumbersBlock locale={locale} summary={summary} isLoading={isLoading && !summary} />}
           {has(actor, "users.read") && <FunnelBlock locale={locale} />}
+          {has(actor, "users.read") && <ChallengeBlock locale={locale} />}
           {has(actor, "users.read") && <ReferralsBlock locale={locale} />}
         </>
       )}

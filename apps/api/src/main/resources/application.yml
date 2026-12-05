@@ -24,7 +24,7 @@ spring:
     password: ${DB_PASSWORD}
   cache:
     type: caffeine
-    cache-names: pro-plans,site-banner
+    cache-names: pro-plans,site-banner,challenge-ranking
     # Small and short: only public, read-mostly data is cached (never sessions, roles or entitlements). Every write
     # that changes the cached data evicts it; the TTL only bounds staleness from writes made outside the app.
     caffeine:

@@ -7,15 +7,21 @@ import java.util.regex.Pattern;
 
 /**
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
- * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN} and {@link #CHECKOUT_OPENED} may come
- * from the browser; the rest are recorded by the API itself.
+ * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED} and the two
+ * daily-challenge views may come from the browser; the rest are recorded by the API itself.
  */
 public enum FunnelEvent {
 
 	SIGNUP, ONBOARDING_STEP, PRO_TRIAL_USED, UPSELL_SHOWN, CHECKOUT_OPENED, ORDER_CREATED, ORDER_CLAIMED,
 	ORDER_CONFIRMED,
 	/** Not a funnel step: the one-time re-engagement mail was queued (detail = onboarding step still open). */
-	REENGAGE_SENT;
+	REENGAGE_SENT,
+	/** Not a funnel step: today's challenge was shown (detail = home | page | guest). */
+	CHALLENGE_VIEWED,
+	/** Not a funnel step: a member did today's challenge (detail = quiz | code), recorded by the API. */
+	CHALLENGE_DONE,
+	/** Not a funnel step: the weekly challenge ranking was opened. */
+	RANKING_VIEWED;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 
@@ -24,7 +30,7 @@ public enum FunnelEvent {
 	}
 
 	public boolean fromBrowser() {
-		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED;
+		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

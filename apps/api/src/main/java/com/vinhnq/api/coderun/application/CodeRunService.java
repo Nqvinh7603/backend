@@ -4,6 +4,7 @@ import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.CodeRunException;
 import com.vinhnq.api.coderun.domain.Exercise;
 import com.vinhnq.api.coderun.domain.ExerciseProgress;
+import com.vinhnq.api.coderun.domain.ExerciseRunGraded;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.Grader;
 import com.vinhnq.api.coderun.domain.NewJob;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,8 @@ public class CodeRunService {
 	private final CodeJobRepository jobs;
 
 	private final CodeRunProperties limits;
+
+	private final ApplicationEventPublisher events;
 
 	public Exercise exercise(String slug) {
 		return catalog.find(slug).orElseThrow(() -> new NotFoundException("No runnable exercise " + slug));
@@ -137,6 +141,9 @@ public class CodeRunService {
 				if (submit && graded.accepted()) {
 					jobs.markSolved(userId, job.exercise(), id);
 				}
+				// Once per run (first grading only): the daily challenge counts runs of today's exercise.
+				events.publishEvent(new ExerciseRunGraded(userId, job.exercise(), job.mode(), graded.compiled(),
+						graded.accepted()));
 			}
 		}
 		return new RunView(job, 0, graded);

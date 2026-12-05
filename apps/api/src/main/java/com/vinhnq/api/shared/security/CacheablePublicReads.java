@@ -10,7 +10,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
- * The public reads a CDN may cache (comment threads and counts, public profiles, leaderboard) must not carry a
+ * The public reads a CDN may cache (comment threads and counts, public profiles, leaderboard, daily challenge) must not carry a
  * Set-Cookie when the request has no session. CsrfFilter loads a token on every request, so the cookie repository
  * is wrapped: on those reads the token is generated but never written. Nothing else changes: every unsafe method is
  * still checked by CsrfFilter, and browsers get the XSRF-TOKEN cookie from any other API call ({@code /api/me} runs
@@ -22,7 +22,8 @@ final class CacheablePublicReads {
 
 	private static final List<Pattern> PATHS = List.of(Pattern.compile("^/api/comments/?$"),
 			Pattern.compile("^/api/comments/count/?$"), Pattern.compile("^/api/comments/\\d+/replies/?$"),
-			Pattern.compile("^/api/leaderboard/?$"), Pattern.compile("^/api/profiles/[^/]+/?$"));
+			Pattern.compile("^/api/leaderboard/?$"), Pattern.compile("^/api/profiles/[^/]+/?$"),
+			Pattern.compile("^/api/challenge/(today|ranking)/?$"));
 
 	private CacheablePublicReads() {
 	}
