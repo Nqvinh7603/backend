@@ -232,6 +232,17 @@ jobs:
           sparse-checkout: |
             infra
             apps/runner
+      # infra/watchdog.sh (infra/README-watchdog.md): cài / cập nhật vào ~/sob và cron của user (idempotent). Khoá ~/sob/deploying
+      # để watchdog không restart api/web giữa lúc deploy; bước cuối luôn xoá khoá.
+      - name: Watchdog (install, pause during deploy)
+        run: |
+          date +%s > ~/sob/deploying
+          cp infra/watchdog.sh ~/sob/watchdog.sh.new && chmod 755 ~/sob/watchdog.sh.new && mv -f ~/sob/watchdog.sh.new ~/sob/watchdog.sh
+          if command -v crontab >/dev/null; then
+            { crontab -l 2>/dev/null | grep -v '# sob-watchdog$' || true; echo "* * * * * $HOME/sob/watchdog.sh >> $HOME/sob/watchdog.log 2>&1 # sob-watchdog"; } | crontab -
+          else
+            echo "::warning::crontab not found: watchdog not scheduled"
+          fi
       - name: Pull and start
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -320,3 +331,6 @@ jobs:
           curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
             -H "Authorization: Bearer $CF_PURGE_TOKEN" -H "Content-Type: application/json" \
             --data '{"purge_everything":true}' | grep -q '"success":true' && echo "cache purged"
+      - name: Resume watchdog
+        if: always()
+        run: rm -f ~/sob/deploying
