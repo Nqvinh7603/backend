@@ -82,6 +82,13 @@ const strings = {
       qrAlt: (amount: string, memo: string) => `Mã VietQR chuyển ${amount}, nội dung ${memo}`,
       errors: { already_lifetime: "Bạn đã có Pro trọn đời", order_open: "Bạn đã báo chuyển khoản cho một đơn khác; chờ xác nhận trước khi tạo đơn mới.", payments_disabled: "Thanh toán đang tạm đóng.", invalid_input: "Gói này không còn bán, tải lại trang để chọn gói khác.", unauthorized: "Phiên đăng nhập đã hết, đăng nhập lại rồi thử tiếp.", forbidden: "Phiên làm việc đã cũ, tải lại trang rồi thử tiếp.", generic: "Chưa tạo được đơn, thử lại sau ít phút." },
       terms: "Xem điều khoản thanh toán và hoàn tiền",
+      trustTitle: "Thanh toán thế nào",
+      trust: (auto: boolean, email: string) => [
+        auto ? "Pro tự mở khi tiền về, thường dưới 1 phút. Không chờ ai duyệt." : "Pro mở ngay khi xác nhận đã nhận tiền, bạn nhận email báo.",
+        "Chuyển qua VietQR (Napas 247): ngân hàng đối chiếu theo nội dung chuyển khoản, không nhập thông tin thẻ trên web.",
+        "Trả một lần cho cả kỳ, không tự gia hạn, không trừ tiền định kỳ.",
+        `Chuyển rồi mà Pro chưa mở? Gửi email tới ${email} kèm mã đơn, xử lý trong ngày.`,
+      ],
       voucher: {
         label: "Mã giảm giá",
         placeholder: "Nhập mã, vd. TET20",
@@ -189,6 +196,13 @@ const strings = {
       qrAlt: (amount: string, memo: string) => `VietQR code to transfer ${amount} with message ${memo}`,
       errors: { already_lifetime: "You already have Lifetime Pro", order_open: "You reported a payment for another order; wait for it to be confirmed first.", payments_disabled: "Payments are paused.", invalid_input: "This plan is no longer offered; reload to pick another.", unauthorized: "Your session expired; sign in again and retry.", forbidden: "This page is out of date; reload and retry.", generic: "Could not create the order; try again in a few minutes." },
       terms: "Payment and refund terms",
+      trustTitle: "How payment works",
+      trust: (auto: boolean, email: string) => [
+        auto ? "Pro opens by itself once the money arrives, usually within a minute. Nobody needs to approve it." : "Pro opens as soon as the payment is confirmed; you get an email.",
+        "You pay by VietQR (Napas 247): the bank matches the transfer by its message, and you never enter card details on this site.",
+        "One payment per period: no auto-renewal, no recurring charge.",
+        `Paid but Pro is not open yet? Email ${email} with your order code; it is handled the same day.`,
+      ],
       voucher: {
         label: "Discount code",
         placeholder: "Enter a code, e.g. TET20",
