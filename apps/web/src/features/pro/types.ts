@@ -20,6 +20,9 @@ export type ProOrder = {
   qrPayload?: string | null;
   accountName?: string;
   memo?: string;
+  // Mã giảm giá đã áp và loại giảm giá thắng (API mới); amountVnd luôn là số tiền cuối cùng phải chuyển.
+  voucherCode?: string | null;
+  discount?: "promo" | "voucher" | null;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };

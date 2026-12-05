@@ -27,7 +27,8 @@ import { UserMenu, type UserMenuLabels } from "./user-menu";
 
 export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLabels; user: UserMenuLabels };
 
-type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; questionTotal?: number; children: ReactNode };
+// banner: dải thông báo do quản trị đặt (server đọc bản cache), đứng trên cùng vùng nội dung, không dính.
+type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; questionTotal?: number; banner?: ReactNode; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -58,7 +59,7 @@ export function AppShell(props: Props) {
   );
 }
 
-function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) {
+function Shell({ locale, labels, searchItems, searchMoreUrl, banner, children }: Props) {
   // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Phỏng vấn.
   useProgressSync();
   const pathname = stripLocale(usePathname());
@@ -76,6 +77,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
   if (STANDALONE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return (
       <div className="min-h-dvh">
+        {banner}
         <header className="flex h-14 items-center gap-2 border-b border-border px-4 sm:px-6">
           <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 px-2 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
             <ArrowLeft className="size-4" />
@@ -118,6 +120,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
       <div className="shell-content flex min-h-dvh flex-col transition-[padding] duration-200">
         {/* Dải "xem với vai trò" (chỉ quản trị, khi bật): nằm trên cùng trang, không dính, để không đè thanh dính của từng trang. */}
         <ViewAsBar locale={locale} />
+        {banner}
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />

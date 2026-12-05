@@ -5,6 +5,25 @@ const strings = {
   vi: {
     optIn: "Nhận email khi có bài mới",
     optInHint: "Tối đa vài thư mỗi tháng. Hủy bất cứ lúc nào bằng một cú bấm trong thư.",
+    marketing: {
+      optIn: "Nhận voucher, ưu đãi Pro và bài mới qua email",
+      optInHint: "Tối đa 2 email ưu đãi mỗi tháng. Huỷ bất cứ lúc nào bằng một cú bấm trong thư.",
+      setting: "Email ưu đãi",
+      settingHint: "Voucher và ưu đãi Pro, tối đa 2 email mỗi tháng.",
+      since: (date: string, source: string) => `Đồng ý từ ${date} (${source}).`,
+      optedOut: "Bạn đã tắt email ưu đãi.",
+      sources: { signup: "khi đăng ký", prompt: "qua lời mời trên trang", settings: "trong cài đặt" },
+      prompt: {
+        title: "Nhận voucher và ưu đãi Pro qua email?",
+        body: "Tối đa 2 email/tháng, huỷ bất cứ lúc nào.",
+        accept: "Nhận ưu đãi",
+        decline: "Không, cảm ơn",
+        close: "Để sau",
+        accepted: "Đã bật email ưu đãi. Tắt lúc nào cũng được ở trang Tiến độ.",
+        declined: "Đã ghi nhận, bạn sẽ không nhận email ưu đãi.",
+        failed: "Chưa lưu được. Thử lại sau.",
+      },
+    },
     settings: {
       title: "Email",
       saved: "Đã lưu.",
@@ -27,6 +46,25 @@ const strings = {
   en: {
     optIn: "Email me about new posts",
     optInHint: "A few emails a month at most. Unsubscribe any time with one click in the email.",
+    marketing: {
+      optIn: "Get vouchers, Pro offers and new posts by email",
+      optInHint: "At most 2 offer emails a month. Unsubscribe any time with one click in the email.",
+      setting: "Offer emails",
+      settingHint: "Vouchers and Pro offers, at most 2 emails a month.",
+      since: (date: string, source: string) => `Agreed on ${date} (${source}).`,
+      optedOut: "You turned offer emails off.",
+      sources: { signup: "at sign-up", prompt: "from the on-site prompt", settings: "in settings" },
+      prompt: {
+        title: "Get vouchers and Pro offers by email?",
+        body: "At most 2 emails a month, unsubscribe anytime.",
+        accept: "Get offers",
+        decline: "No, thanks",
+        close: "Later",
+        accepted: "Offer emails are on. Turn them off any time on the Progress page.",
+        declined: "Got it, you will not get offer emails.",
+        failed: "Could not save. Try again later.",
+      },
+    },
     settings: {
       title: "Email",
       saved: "Saved.",

@@ -3,6 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { consentCookie } from "@/features/account/marketing";
 import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
 import { api, type InvitePreview } from "@/features/api/client";
 import { GoogleMark } from "@/features/auth/google-mark";
@@ -52,10 +53,14 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
         </p>
       )}
       <div className="mt-6">
-        <NewsletterOptIn locale={locale} id="invite-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
+        <NewsletterOptIn locale={locale} id="invite-notify" kind="marketing" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
       </div>
       {/* /api/auth/login là route của Spring Boot chuyển sang Google: phải tải hẳn trang. */}
-      <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`} className="mt-6 flex h-12 items-center justify-center gap-3 border border-border-strong bg-card text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
+      <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`}
+        onClick={() => {
+          document.cookie = consentCookie(notifyNewPosts, location.protocol === "https:");
+        }}
+        className="mt-6 flex h-12 items-center justify-center gap-3 border border-border-strong bg-card text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
         <GoogleMark className="size-5" />
         {text.invite.accept}
       </a>

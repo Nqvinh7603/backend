@@ -20,7 +20,7 @@ import { ContributionsPanel } from "./contributions-panel";
 import { InvitesPanel } from "./invites-panel";
 import type { NewsletterPost } from "./newsletter";
 import { NewsletterPanel } from "./newsletter-panel";
-import { isPeopleTab, PEOPLE_FILTER, PEOPLE_TABS, type PeopleTab } from "./people-format";
+import { isPeopleTab, PEOPLE_TABS, tabCount, type PeopleTab } from "./people-format";
 import { PeoplePanel } from "./people-panel";
 import { OrdersSection, PlansSection, RequestsSection } from "./pro-panel";
 import { has } from "./rbac";
@@ -28,6 +28,8 @@ import { RolesPanel } from "./roles-panel";
 import { SourcesPanel } from "./sources-panel";
 import { areaOf, canOpen, pageHref, visibleTabs, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
+import { BannerSection } from "./banner-panel";
+import { VouchersSection } from "./vouchers-panel";
 import { useResource } from "./use-resource";
 
 // Một trang của khu quản trị: tên trang, hàng tab (khi có hơn một tab mở được), một câu mô tả tab, rồi nội dung của tab.
@@ -62,7 +64,7 @@ export function AdminPage({ locale, page, newsletterPosts = [] }: { locale: Loca
       </div>
     );
   }
-  const counts = peopleCounts ? Object.fromEntries(PEOPLE_TABS.map((key) => [key, peopleCounts[PEOPLE_FILTER[key]]])) : undefined;
+  const counts = peopleCounts ? Object.fromEntries(PEOPLE_TABS.map((key) => [key, tabCount(peopleCounts, key)])) : undefined;
   return (
     <>
       <PageHeader title={text.areas[area].title} className="mb-5" />
@@ -93,6 +95,8 @@ function PageBody({ locale, page, user, newsletterPosts, onPeopleCounts }: { loc
       return <RequestsSection locale={locale} actor={user} />;
     case "proPlans":
       return <PlansSection locale={locale} />;
+    case "proVouchers":
+      return <VouchersSection locale={locale} />;
     case "content":
       return <ContentPanel locale={locale} />;
     case "comments":
@@ -107,6 +111,8 @@ function PageBody({ locale, page, user, newsletterPosts, onPeopleCounts }: { loc
       return <AuditPanel locale={locale} />;
     case "settings":
       return <SettingsPanel locale={locale} />;
+    case "banner":
+      return <BannerSection locale={locale} />;
   }
 }
 

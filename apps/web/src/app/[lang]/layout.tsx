@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
@@ -69,7 +71,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       </head>
       <body className="font-sans">
         <ThemeProvider>
-          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")} questionTotal={questionTotal}>
+          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")} questionTotal={questionTotal}
+            banner={
+              <Suspense fallback={null}>
+                <SiteBannerSlot locale={lang} />
+              </Suspense>
+            }
+          >
             {children}
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />

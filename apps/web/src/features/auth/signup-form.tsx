@@ -26,7 +26,8 @@ export function SignupForm({ locale }: { locale: Locale }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isSending, setSending] = useState(false);
-  const [notifyNewPosts, setNotifyNewPosts] = useState(false);
+  // Ô đồng ý nhận email ưu đãi + bài mới: mặc định trống. Gửi cả notifyNewPosts để API cũ vẫn bật bản tin như trước.
+  const [consent, setConsent] = useState(false);
   const turnstile = useTurnstile();
 
   async function submit(event: FormEvent) {
@@ -42,7 +43,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
     setSending(true);
     setProblem(null);
     try {
-      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, notifyNewPosts, turnstileToken: turnstile.token ?? undefined } });
+      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, marketingConsent: consent, notifyNewPosts: consent, turnstileToken: turnstile.token ?? undefined } });
       setSentTo(trimmedEmail);
     } catch (cause) {
       turnstile.reset();
@@ -70,7 +71,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
     <>
       {/* Nút Google đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
       <Suspense>
-        <GoogleButton label={text.google} query={optInQuery(notifyNewPosts, locale)} />
+        <GoogleButton label={text.google} query={optInQuery(consent, locale)} consent={consent} />
       </Suspense>
       <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
@@ -92,9 +93,10 @@ export function SignupForm({ locale }: { locale: Locale }) {
         <TextField label={text.fields.name} name="name" autoComplete="name" autoFocus placeholder={text.fields.namePlaceholder} value={name} onChange={(event) => setName(event.target.value)} error={errors.name} maxLength={100} />
         <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
         <PasswordField label={text.fields.password} name="password" autoComplete="new-password" placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={errors.password} showLabel={text.fields.show} hideLabel={text.fields.hide} />
-        <NewsletterOptIn locale={locale} id="signup-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
         {/* Chỉ hiện ô kiểm tra khi Cloudflare cần người dùng bấm: nút gửi nằm ngay dưới các ô nhập, không bị đẩy xuống. */}
         <TurnstileWidget control={turnstile} action="signup" locale={locale} appearance="interaction-only" />
+        {/* Ô đồng ý ngay cạnh nút gửi, để quyết định nằm sát hành động tạo tài khoản. */}
+        <NewsletterOptIn locale={locale} id="signup-consent" kind="marketing" checked={consent} onChange={setConsent} />
         <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>

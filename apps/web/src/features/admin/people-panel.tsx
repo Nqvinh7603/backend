@@ -1,5 +1,6 @@
 "use client";
 
+import { consentStatus } from "@/features/account/marketing";
 import { Check, History, Lock, LockOpen, MoreHorizontal, PanelRight, Plus, UserMinus, UserPlus } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -45,7 +46,7 @@ function loadPeople(request: URLSearchParams, isAll: boolean, isAuto: boolean) {
 type Dialog = { kind: "grant"; email: string } | { kind: "views" | "revoke"; user: ProUser };
 
 // Bảng Người dùng (05/12/2026, chủ dự án: "Pro và người nhận bản tin phải nằm chung với người dùng"): mỗi tài khoản một dòng
-// kèm vai trò, gói Pro, bản tin, nguồn đăng ký; tab Tất cả / Pro / Bản tin / Quản trị viên là bộ lọc của cùng bảng.
+// kèm vai trò, gói Pro, bản tin, nguồn đăng ký; tab Tất cả / Pro / Nhận email / Quản trị viên là bộ lọc của cùng bảng.
 // Ô tìm, vai trò, trạng thái, trang và số dòng nằm trong URL (?q=&role=&status=&page=&size=). Đổi vai trò cần roles.assign,
 // khoá tài khoản users.manage, cấp / thu hồi Pro members.approve, và chỉ với người xếp dưới mình.
 export function PeoplePanel({ locale, actor, roles, tab, onCounts }: { locale: Locale; actor: Actor; roles: AdminRole[]; tab: PeopleTab; onCounts: (counts: PeopleCounts) => void }) {
@@ -273,14 +274,7 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
         )}
       </TableCell>
       <TableCell>
-        {person.newsletter ? (
-          <span className="inline-flex items-center gap-1.5 text-ui text-foreground">
-            <Check className="size-4 text-success" aria-hidden />
-            {people.subscribed}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
+        <ConsentCell locale={locale} person={person} />
       </TableCell>
       <TableCell className="text-ui">{person.signupSource ? <span className="font-mono text-meta text-foreground">{person.signupSource}</span> : <span className="text-muted-foreground">—</span>}</TableCell>
       <TableCell className="text-meta text-muted-foreground tabular-nums">{formatDay(locale, person.createdAt)}</TableCell>
@@ -331,3 +325,32 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, roleOptions, 
     </TableRow>
   );
 });
+
+// Cột "Email ưu đãi": Đồng ý (ngày + nguồn), Đã huỷ (ngày), Chưa hỏi. API cũ: dựa vào ô bản tin.
+function ConsentCell({ locale, person }: { locale: Locale; person: Person }) {
+  const people = peopleStrings(locale);
+  const status = consentStatus(person);
+  if (status === "consented")
+    return (
+      <>
+        <span className="inline-flex items-center gap-1.5 text-ui text-foreground">
+          <Check className="size-4 text-success" aria-hidden />
+          {people.consent.consented}
+        </span>
+        {person.marketingConsentAt && (
+          <span className="block text-meta text-muted-foreground tabular-nums">
+            {formatDay(locale, person.marketingConsentAt)}
+            {person.marketingConsentSource && ` · ${people.consentSource[person.marketingConsentSource]}`}
+          </span>
+        )}
+      </>
+    );
+  if (status === "optedOut")
+    return (
+      <>
+        <span className="text-ui text-foreground">{people.consent.optedOut}</span>
+        {person.marketingOptOutAt && <span className="block text-meta text-muted-foreground tabular-nums">{formatDay(locale, person.marketingOptOutAt)}</span>}
+      </>
+    );
+  return <span className="text-ui text-muted-foreground">{people.consent.unasked}</span>;
+}

@@ -1,3 +1,4 @@
+import { ConsentPrompt } from "@/features/account/consent-prompt";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -47,6 +48,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </Suspense>
       <PageHeader title={text.title} lead={lead} />
       <HomeStart locale={lang} questionTotal={questionTotal}>
+        <ConsentPrompt locale={lang} />
         <OnboardingChecklist locale={lang} />
         <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       </HomeStart>
