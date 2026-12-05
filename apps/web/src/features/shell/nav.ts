@@ -40,6 +40,8 @@ export type NavItem = {
   icon: LucideIcon;
   // Tiền tố đường dẫn (đã bỏ /en) làm mục này sáng lên.
   match: string[];
+  // Chỉ sáng khi đúng trang đó (Tiến độ ở /me/), không cho trang con chưa có mục riêng (/me/pro, /me/ide).
+  exact?: boolean;
   // Thanh dưới trên điện thoại: tối đa 4 mục + "Thêm".
   inBottomBar?: boolean;
   // Nhãn ngắn cho thanh dưới khi nhãn đầy đủ quá dài.
@@ -120,7 +122,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       key: "mine",
       label: menu.groups.mine,
       items: [
-        { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], requiresAuth: true },
+        { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], exact: true, requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "leaderboard", label: menu.leaderboard, href: href("/leaderboard/"), icon: Trophy, match: ["/leaderboard", "/u"] },
       ],
@@ -137,8 +139,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
 export function activeKey(groups: NavGroup[], pathname: string): string | undefined {
   const candidates = groups
     .flatMap((group) => group.items)
-    .flatMap((item) => item.match.map((prefix) => ({ key: item.key, prefix })))
-    .filter(({ prefix }) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix)));
+    .flatMap((item) => item.match.map((prefix) => ({ key: item.key, prefix, exact: item.exact || prefix === "/" })))
+    .filter(({ prefix, exact }) => (exact ? pathname === prefix || pathname === `${prefix}/` : pathname.startsWith(prefix)));
   return candidates.sort((a, b) => b.prefix.length - a.prefix.length)[0]?.key;
 }
 

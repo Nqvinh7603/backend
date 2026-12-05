@@ -19,6 +19,16 @@ const strings = {
     labDone: "Đã xong mọi bài tập hiện có.",
     labAction: "Làm tiếp",
     signIn: "Đăng nhập để lưu tiến độ trên mọi máy.",
+    guest: {
+      signUp: "Tạo tài khoản miễn phí",
+      tryIt: "Đọc thử",
+      label: "Có gì trong SteelReed",
+      points: (questions: number) => [
+        { title: `${questions} câu hỏi phỏng vấn, Junior lên Senior`, body: "Mỗi câu có thẻ chốt trả lời gọn trong 30 giây, rồi phần giải thích sâu." },
+        { title: "Ôn lại đúng lúc sắp quên", body: "Lịch nhắc kiểu lặp lại ngắt quãng (spaced repetition) báo câu nào cần ôn hôm nay." },
+        { title: "Mô phỏng hệ thống chạy từng bước", body: "Xem request đi qua cache, queue, database ra sao, từng bước một." },
+      ],
+    },
   },
   en: {
     title: "Understand Java backend at the root. Answer interviews with confidence.",
@@ -36,6 +46,16 @@ const strings = {
     labDone: "All current exercises are done.",
     labAction: "Continue",
     signIn: "Sign in to keep your progress on every device.",
+    guest: {
+      signUp: "Create a free account",
+      tryIt: "Try it first",
+      label: "What's inside SteelReed",
+      points: (questions: number) => [
+        { title: `${questions} interview questions, Junior to Senior`, body: "Every question has a 30-second answer card, then a deeper explanation." },
+        { title: "Review right before you forget", body: "Spaced repetition tells you which questions are due today." },
+        { title: "Step-by-step system simulations", body: "Watch a request move through cache, queue and database, one step at a time." },
+      ],
+    },
   },
 };
 

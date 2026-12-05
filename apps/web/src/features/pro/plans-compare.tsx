@@ -29,7 +29,6 @@ function strings(locale: Locale, free: number, pro: number) {
         },
         current: "Gói hiện tại",
         using: "Đang dùng",
-        popular: "Đáng tiền nhất",
         loadingPrice: "Đang tải giá…",
         tableTitle: "So sánh chi tiết",
         feature: "Quyền lợi",
@@ -75,7 +74,6 @@ function strings(locale: Locale, free: number, pro: number) {
         },
         current: "Your plan",
         using: "Current plan",
-        popular: "Best value",
         loadingPrice: "Loading price…",
         tableTitle: "Compare in detail",
         feature: "Feature",
@@ -118,18 +116,45 @@ function strings(locale: Locale, free: number, pro: number) {
 const TIERS: Tier[] = ["guest", "member", "pro"];
 const CHECKOUT = "/me/pro/";
 
-function usePlans(locale: Locale) {
-  const [plans, setPlans] = useState<ProPlan[] | null>(null);
+// Giá đã có sẵn trong HTML (initial, server lấy từ API, làm mới 5 phút một lần); trình duyệt chỉ hỏi lại để số suất ưu đãi
+// còn lại là số mới nhất. Server không lấy được giá (initial null) thì trình duyệt tải như cũ; lỗi thì giữ giá đang có.
+function usePlans(locale: Locale, initial: ProPlan[] | null) {
+  const [plans, setPlans] = useState<ProPlan[] | null>(initial);
   useEffect(() => {
     let isCancelled = false;
     api<{ plans: ProPlan[] }>(`/pro/plans?locale=${locale}`)
       .then((value) => !isCancelled && setPlans(value.plans))
-      .catch(() => !isCancelled && setPlans([]));
+      .catch(() => !isCancelled && setPlans((previous) => previous ?? []));
     return () => {
       isCancelled = true;
     };
   }, [locale]);
   return plans;
+}
+
+// Nút cuối thẻ. Khách: "Tạo tài khoản" (Thành viên) là nút chính, Pro là nút phụ, Khách thì "Đọc thử".
+// Đã đăng nhập: không còn nút tạo tài khoản hay đọc thử; gói đang dùng là nút xám "Đang dùng"; thành viên thấy Pro là nút chính.
+function TierAction({ tier, isGuest, isCurrent, href, cta, using }: { tier: Tier; isGuest: boolean; isCurrent: boolean; href: string; cta: string; using: string }) {
+  if (isCurrent && tier !== "guest") {
+    return (
+      <div className="mt-auto pt-6">
+        <Button variant="outline" className="w-full" disabled>
+          {using}
+        </Button>
+      </div>
+    );
+  }
+  if (!isGuest && tier !== "pro") return null;
+  const isPrimary = isGuest ? tier === "member" : tier === "pro";
+  return (
+    <div className="mt-auto pt-6">
+      <Button asChild variant={isPrimary ? "default" : "outline"} className="w-full">
+        <Link href={href} prefetch={false}>
+          {cta}
+        </Link>
+      </Button>
+    </div>
+  );
 }
 
 function CellValue({ value, yes, no }: { value: Cell; yes: string; no: string }) {
@@ -138,11 +163,16 @@ function CellValue({ value, yes, no }: { value: Cell; yes: string; no: string })
   return <span className="text-ui text-foreground">{value}</span>;
 }
 
-export function PlansCompare({ locale, free, pro }: { locale: Locale; free: number; pro: number }) {
+// Thứ tự thẻ trên điện thoại (một cột): Thành viên (tạo tài khoản) và Pro trước, Khách cuối, để Pro không nằm dưới thanh tab.
+const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max-md:order-2", guest: "max-md:order-3" };
+
+export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
   const t = strings(locale, free, pro);
   const { user, isLoading } = useCurrentUser();
-  const plans = usePlans(locale);
+  const plans = usePlans(locale, initialPlans);
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";
+  // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
+  const isGuest = !user;
   const sorted = plans ? [...plans].sort((a, b) => a.months - b.months) : [];
   const cheapest = plans?.length ? cheapestPlan(plans) : null;
   const href: Record<Tier, string> = {
@@ -159,14 +189,10 @@ export function PlansCompare({ locale, free, pro }: { locale: Locale; free: numb
           const isPro = tier === "pro";
           const isCurrent = tier === current;
           return (
-            <li key={tier} className={cn("relative flex flex-col border bg-card p-6", isPro ? "border-primary ring-1 ring-primary" : "border-border")}>
+            <li key={tier} className={cn("relative flex flex-col border bg-card p-6", MOBILE_ORDER[tier], isPro ? "border-primary ring-1 ring-primary" : "border-border")}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-item text-foreground">{info.name}</h2>
-                {isCurrent ? (
-                  <span className="bg-muted px-2 py-0.5 text-meta font-semibold text-foreground">{t.current}</span>
-                ) : (
-                  isPro && <span className="bg-primary px-2 py-0.5 text-meta font-semibold text-primary-foreground">{t.popular}</span>
-                )}
+                {isCurrent && <span className="bg-muted px-2 py-0.5 text-meta font-semibold text-foreground">{t.current}</span>}
               </div>
               <div className="mt-4 min-h-16">
                 {isPro ? (
@@ -185,19 +211,7 @@ export function PlansCompare({ locale, free, pro }: { locale: Locale; free: numb
                 <p className="mt-1 text-meta text-muted-foreground">{info.note}</p>
               </div>
               <p className="mt-4 text-desc text-muted-foreground">{info.body}</p>
-              <div className="mt-auto pt-6">
-                {isCurrent && tier !== "guest" ? (
-                  <Button variant="outline" className="w-full" disabled>
-                    {t.using}
-                  </Button>
-                ) : (
-                  <Button asChild variant={isPro ? "default" : "outline"} className="w-full">
-                    <Link href={href[tier]} prefetch={false}>
-                      {info.cta}
-                    </Link>
-                  </Button>
-                )}
-              </div>
+              <TierAction tier={tier} isGuest={isGuest} isCurrent={isCurrent} href={href[tier]} cta={info.cta} using={t.using} />
             </li>
           );
         })}
@@ -207,7 +221,32 @@ export function PlansCompare({ locale, free, pro }: { locale: Locale; free: numb
         <h2 id="compare-title" className="text-subhead text-foreground">
           {t.tableTitle}
         </h2>
-        <div className="mt-4 overflow-x-auto border border-border bg-card">
+        {/* Dưới 640px: mỗi quyền lợi một khối, ba gói xếp thành ba dòng nhỏ, không có cột nào bị đẩy ra ngoài màn hình. */}
+        <div className="mt-4 border border-border bg-card sm:hidden">
+          {t.groups.map((group) => (
+            <section key={group.title} aria-label={group.title}>
+              <h3 className="border-b border-border bg-muted/50 px-4 py-2 text-meta font-semibold tracking-wide text-muted-foreground uppercase">{group.title}</h3>
+              <ul>
+                {group.rows.map((row) => (
+                  <li key={row.label} className="border-b border-border px-4 py-3">
+                    <p className="text-ui text-foreground">{row.label}</p>
+                    <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+                      {row.cells.map((cell, index) => (
+                        <div key={TIERS[index]} className={cn("px-1 py-1.5", index === 2 && "bg-primary/5")}>
+                          <dt className={cn("text-meta font-semibold", index === 2 ? "text-primary" : "text-muted-foreground")}>{t.tiers[TIERS[index]].name}</dt>
+                          <dd className="mt-1 [&>span]:text-meta">
+                            <CellValue value={cell} yes={t.yes} no={t.no} />
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <div className="mt-4 overflow-x-auto border border-border bg-card max-sm:hidden">
           <table className="w-full min-w-[36rem] border-collapse text-left">
             <thead>
               <tr className="border-b border-border">
