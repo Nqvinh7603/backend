@@ -17,6 +17,10 @@ include::module-shared.adoc[]
 plantuml::module-acquisition.puml[,,format=svg]
 include::module-acquisition.adoc[]
 
+== Board
+plantuml::module-board.puml[,,format=svg]
+include::module-board.adoc[]
+
 == Idetoken
 plantuml::module-idetoken.puml[,,format=svg]
 include::module-idetoken.adoc[]

@@ -1,0 +1,7 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.board`
+|Bean references
+|* `c.v.a.s.error.ProblemWriter` (in Shared)
+|===
