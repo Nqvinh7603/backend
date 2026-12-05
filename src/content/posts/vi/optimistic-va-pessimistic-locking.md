@@ -4,6 +4,7 @@ description: "Pessimistic, optimistic (version), conditional update và Redis lo
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [optimistic-locking, pessimistic-locking, conditional-update, fencing-token, deadlock]

@@ -4,6 +4,7 @@ description: "Idempotency in messaging and payments: deduplicating Kafka consume
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, reconciliation]

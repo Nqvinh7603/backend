@@ -1,7 +1,7 @@
 ---
 title: "How do UNION and UNION ALL differ? When do you use which?"
 level: junior
-access: free
+access: pro
 order: 150
 subtopic: sql-basics
 tags: [union, set-operations, sql]

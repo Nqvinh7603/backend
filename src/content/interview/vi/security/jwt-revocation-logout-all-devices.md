@@ -1,7 +1,7 @@
 ---
 title: "Làm sao thu hồi JWT trước khi hết hạn và thiết kế “đăng xuất mọi thiết bị”?"
 level: senior
-access: pro
+access: pro_only
 order: 360
 subtopic: sessions-tokens
 tags: [jwt, revocation, logout]

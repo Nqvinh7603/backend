@@ -4,6 +4,7 @@ description: "Vì sao trạng thái lưu bằng String sinh lỗi lúc chạy c�
 date: 2026-11-17
 area: oop-design
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-switch]

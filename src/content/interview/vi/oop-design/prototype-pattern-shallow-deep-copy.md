@@ -1,7 +1,7 @@
 ---
 title: "Prototype pattern là gì? Shallow copy và deep copy khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: creational-patterns
 tags: [design-pattern, creational, copy]

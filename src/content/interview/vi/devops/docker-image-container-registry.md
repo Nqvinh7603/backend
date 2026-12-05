@@ -1,7 +1,7 @@
 ---
 title: "Docker image khác container thế nào, và registry, tag, push/pull hoạt động ra sao?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: docker
 tags: [docker, image, container, registry]

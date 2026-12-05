@@ -1,7 +1,7 @@
 ---
 title: "Lấy 3 đơn mới nhất của mỗi khách hàng (top-N mỗi nhóm) thế nào?"
 level: mid
-access: free
+access: pro
 order: 340
 subtopic: window-cte-classics
 tags: [sql-interview, window-function, lateral]

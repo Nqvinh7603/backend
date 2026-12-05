@@ -1,7 +1,7 @@
 ---
 title: "What are the steps of a bean's lifecycle? How do BeanPostProcessor and BeanFactoryPostProcessor differ?"
 level: mid
-access: free
+access: pro
 order: 170
 subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]

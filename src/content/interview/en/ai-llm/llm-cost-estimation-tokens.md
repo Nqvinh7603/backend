@@ -1,7 +1,7 @@
 ---
 title: "How do you estimate the cost of a feature that uses an LLM?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: basics
 tags: [llm, token, cost, estimation]

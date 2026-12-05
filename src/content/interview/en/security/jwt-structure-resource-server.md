@@ -1,7 +1,7 @@
 ---
 title: "What is the structure of a JWT, and how does Spring Security's OAuth2 Resource Server process one?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: sessions-tokens
 tags: [jwt, spring-security, resource-server, oauth2]

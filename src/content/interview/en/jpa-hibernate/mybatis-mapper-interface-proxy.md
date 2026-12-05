@@ -1,7 +1,7 @@
 ---
 title: "A MyBatis mapper interface has no implementing class, so who runs the SQL? How do namespace and id fit together?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: mybatis
 tags: [mybatis, mapper, proxy, spring-boot]

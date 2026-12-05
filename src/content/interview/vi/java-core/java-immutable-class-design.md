@@ -1,7 +1,7 @@
 ---
 title: "Làm sao viết một class bất biến? Record có bất biến hoàn toàn không?"
 level: mid
-access: free
+access: pro
 order: 450
 subtopic: classes-enums-records
 tags: [immutability, record, design]

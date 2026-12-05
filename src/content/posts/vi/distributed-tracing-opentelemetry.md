@@ -4,6 +4,7 @@ description: "Một request đi qua gateway, booking, payment và Kafka thì deb
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector]

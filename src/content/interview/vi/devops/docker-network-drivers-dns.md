@@ -1,7 +1,7 @@
 ---
 title: "Docker network là gì? Container gọi nhau bằng tên thế nào, và có những loại network nào?"
 level: junior
-access: free
+access: pro
 order: 250
 subtopic: docker
 tags: [docker, network, dns]

@@ -4,6 +4,7 @@ description: "Memorised answers break at the next question: what would you do. H
 date: 2026-11-17
 area: java-core
 level: junior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-injection, https]

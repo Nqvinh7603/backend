@@ -4,6 +4,7 @@ description: "How Kubernetes runs on desired state and reconcile loops, what the
 date: 2026-11-19
 area: devops-tooling
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [kubernetes, pod, service, hpa, configmap, debugging]

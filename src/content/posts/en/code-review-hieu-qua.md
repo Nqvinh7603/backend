@@ -4,6 +4,7 @@ description: "What review is for when PRs arrive faster than people can read the
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, pull-request, review-comments, static-analysis, archunit]

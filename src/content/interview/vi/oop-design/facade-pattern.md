@@ -1,7 +1,7 @@
 ---
 title: "Facade pattern là gì? Khác Adapter ở đâu, và lạm dụng thì thành gì?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: structural-patterns
 tags: [design-pattern, structural, facade]

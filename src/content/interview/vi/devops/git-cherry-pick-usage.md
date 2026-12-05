@@ -1,7 +1,7 @@
 ---
 title: "Git cherry-pick là gì, dùng thế nào, và khi nào không nên dùng?"
 level: junior
-access: free
+access: pro
 order: 150
 subtopic: git
 tags: [git, cherry-pick, hotfix]

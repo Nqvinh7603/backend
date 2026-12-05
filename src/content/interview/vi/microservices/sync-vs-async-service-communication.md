@@ -1,7 +1,7 @@
 ---
 title: "Khi nào service gọi nhau đồng bộ, khi nào bất đồng bộ qua message?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: communication
 tags: [microservices, messaging, cqrs]

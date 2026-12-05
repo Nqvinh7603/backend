@@ -1,7 +1,7 @@
 ---
 title: "Read-through, write-through, write-back và write-around khác nhau thế nào?"
 level: mid
-access: free
+access: pro
 order: 150
 subtopic: cache-basics
 tags: [write-through, write-back, cache-patterns]

@@ -4,6 +4,7 @@ description: "Why a SQL query runs without errors and still gives wrong numbers:
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [left-join, group-by-having, window-functions, normalization, sargable]

@@ -1,7 +1,7 @@
 ---
 title: "Prompt injection là gì, vì sao không chặn được như SQL injection?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: basics
 tags: [prompt-injection, llm-security, owasp]

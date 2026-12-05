@@ -1,7 +1,7 @@
 ---
 title: "Bạn xử lý bất đồng về thiết kế với đồng nghiệp thế nào? Disagree and commit nghĩa là gì?"
 level: senior
-access: pro
+access: pro_only
 order: 630
 subtopic: people
 tags: [disagreement, communication, trade-off]

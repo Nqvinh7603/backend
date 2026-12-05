@@ -1,7 +1,7 @@
 ---
 title: "HTTP và WebSocket khác nhau thế nào, và khi nào nên dùng WebSocket?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: protocols
 tags: [websocket, http, realtime]

@@ -4,6 +4,7 @@ description: "Phần vận hành của tích hợp cổng thanh toán kiểu VNP
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [payment-reconciliation, late-ipn, payment-testing, failure-modes, vnpay]

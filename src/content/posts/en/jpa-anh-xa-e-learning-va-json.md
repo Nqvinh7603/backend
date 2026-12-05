@@ -4,6 +4,7 @@ description: "Building an E-Learning schema (user, full_name, course, chapter, l
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]

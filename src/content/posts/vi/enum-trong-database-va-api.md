@@ -4,6 +4,7 @@ description: "EnumSet và EnumMap bên trong là gì, enum singleton, lưu enum 
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [enumset, enummap, enum-singleton, jpa-enumerated, api-evolution]

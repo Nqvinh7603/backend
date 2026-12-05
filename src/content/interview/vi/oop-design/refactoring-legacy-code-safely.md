@@ -1,7 +1,7 @@
 ---
 title: "Bạn refactor code legacy không có test thế nào cho an toàn, và khi nào không refactor?"
 level: senior
-access: pro
+access: pro_only
 order: 640
 subtopic: clean-code
 tags: [refactoring, legacy-code, testing]

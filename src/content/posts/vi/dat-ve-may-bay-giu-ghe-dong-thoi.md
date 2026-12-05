@@ -4,6 +4,7 @@ description: "Case study hãng bay phần 2: vì sao check-then-act gây bán tr
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]

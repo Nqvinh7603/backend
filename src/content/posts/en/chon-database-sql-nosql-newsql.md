@@ -4,6 +4,7 @@ description: "The limits of one relational database in numbers, why an RDBMS is 
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [database-selection, nosql, newsql, columnar, time-series, contention]

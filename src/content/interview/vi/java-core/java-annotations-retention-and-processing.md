@@ -1,7 +1,7 @@
 ---
 title: "@Retention có những giá trị nào? Annotation processor (như Lombok) khác reflection ở đâu?"
 level: mid
-access: pro
+access: pro_only
 order: 920
 subtopic: reflection-annotations
 tags: [annotation, annotation-processor, lombok]

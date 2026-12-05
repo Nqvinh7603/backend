@@ -4,6 +4,7 @@ description: "Why a correct SQL query can still be slow: B+trees, clustered and 
 date: 2026-11-17
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination, soft-delete]

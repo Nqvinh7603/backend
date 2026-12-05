@@ -4,6 +4,7 @@ description: "Spring Boot 4: opaque refresh tokens stored as hashes, rotation wi
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [refresh-token, token-rotation, spring-security, authorization-manager, preauthorize, rbac]

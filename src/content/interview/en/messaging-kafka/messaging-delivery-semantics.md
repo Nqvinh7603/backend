@@ -1,7 +1,7 @@
 ---
 title: "What do at-most-once, at-least-once and exactly-once mean?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: messaging-basics
 tags: [delivery-semantics, reliability]

@@ -4,6 +4,7 @@ description: "Vì sao thêm một loại khách hàng lại phải sửa chín f
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overloading, downcasting]

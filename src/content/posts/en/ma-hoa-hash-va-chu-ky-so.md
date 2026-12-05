@@ -4,6 +4,7 @@ description: "Which question encoding, hashing, encryption, MACs and digital sig
 date: 2026-11-18
 area: security
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [hashing, encryption, hmac, digital-signature, tls]

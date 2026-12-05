@@ -4,6 +4,7 @@ description: "Dynamic SQL với where, if, foreach; N+1 do nested select và cá
 date: 2026-12-05
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [mybatis, dynamic-sql, n-plus-1, batch-insert, pagination, cache]

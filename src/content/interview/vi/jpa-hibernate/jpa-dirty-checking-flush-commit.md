@@ -1,7 +1,7 @@
 ---
 title: "Dirty checking là gì? Flush khác commit thế nào?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: persistence-context
 tags: [dirty-checking, flush, transaction]

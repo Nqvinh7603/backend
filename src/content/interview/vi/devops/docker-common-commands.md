@@ -1,7 +1,7 @@
 ---
 title: "Những lệnh Docker nào bạn dùng hằng ngày, và dùng để làm gì?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: docker
 tags: [docker, cli]

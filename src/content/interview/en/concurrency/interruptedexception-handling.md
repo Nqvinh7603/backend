@@ -1,7 +1,7 @@
 ---
 title: "How should you handle InterruptedException correctly?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: thread-basics
 tags: [interrupt, thread, cancellation]

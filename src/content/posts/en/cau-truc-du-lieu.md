@@ -4,6 +4,7 @@ description: "Why the same loop runs in 3 ms or 5 seconds: what each array, link
 date: 2026-11-17
 area: dsa
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [array, linked-list, stack, queue, cache-locality]

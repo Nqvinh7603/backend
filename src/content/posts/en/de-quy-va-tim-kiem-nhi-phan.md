@@ -4,6 +4,7 @@ description: "Recursion and the JVM call stack, memoization, linear and binary s
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, integer-overflow]

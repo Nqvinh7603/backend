@@ -1,7 +1,7 @@
 ---
 title: "What is SOLID and why does it matter in day-to-day work?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: solid
 tags: [solid, design-principles]

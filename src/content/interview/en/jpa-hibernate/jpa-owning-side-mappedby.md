@@ -1,7 +1,7 @@
 ---
 title: "What is the owning side of a JPA relationship, and what is mappedBy for?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: relationships
 tags: [relationships, mappedby, foreign-key]

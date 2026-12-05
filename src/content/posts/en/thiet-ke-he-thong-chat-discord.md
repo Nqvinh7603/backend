@@ -4,6 +4,7 @@ description: "A worked solution to the exercise 'design a messaging system like 
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: system-design
 tags: [chat-system, websocket, case-study, scylladb, fan-out, presence]

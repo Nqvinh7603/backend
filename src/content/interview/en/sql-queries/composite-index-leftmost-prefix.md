@@ -1,7 +1,7 @@
 ---
 title: "Which queries can a composite index (a, b, c) serve, and how should you order its columns?"
 level: mid
-access: free
+access: pro
 order: 430
 subtopic: indexes
 tags: [index, composite-index]

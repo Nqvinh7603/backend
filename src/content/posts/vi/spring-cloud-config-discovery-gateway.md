@@ -4,6 +4,7 @@ description: "Vì sao không viết cứng host:port và cấu hình cho từng 
 date: 2026-11-19
 area: spring
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]

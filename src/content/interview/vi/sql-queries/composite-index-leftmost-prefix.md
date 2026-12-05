@@ -1,7 +1,7 @@
 ---
 title: "Composite index (a, b, c) phục vụ được những truy vấn nào, và nên xếp thứ tự cột thế nào?"
 level: mid
-access: free
+access: pro
 order: 430
 subtopic: indexes
 tags: [index, composite-index]

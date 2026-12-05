@@ -1,7 +1,7 @@
 ---
 title: "Tách domain model khỏi entity JPA có đáng không?"
 level: senior
-access: pro
+access: pro_only
 order: 730
 subtopic: architecture
 tags: [architecture, jpa, domain-model]

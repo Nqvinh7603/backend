@@ -1,7 +1,7 @@
 ---
 title: "What is a bounded context, and how do two contexts communicate without tight coupling?"
 level: senior
-access: pro
+access: pro_only
 order: 830
 subtopic: ddd
 tags: [ddd, bounded-context, integration]

@@ -1,7 +1,7 @@
 ---
 title: "How does gRPC work, which call types does it have, and when should you use it?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: protocols
 tags: [grpc, protobuf, http2, streaming]

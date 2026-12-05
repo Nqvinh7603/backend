@@ -4,6 +4,7 @@ description: "Một câu SQL đi qua parser, planner, executor ra sao; thứ t�
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [execution-plan, explain-analyze, query-planner, index-only-scan, bitmap-scan, pg-stat-statements]

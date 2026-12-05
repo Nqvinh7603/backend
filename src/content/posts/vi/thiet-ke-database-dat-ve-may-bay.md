@@ -4,6 +4,7 @@ description: "Case study mô hình dữ liệu hãng bay phần 1: viết quan h
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]

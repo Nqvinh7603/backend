@@ -4,6 +4,7 @@ description: "A close read of a sample Redis distributed lock: a constant lock v
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: practice
 series: backend-advanced
 tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]

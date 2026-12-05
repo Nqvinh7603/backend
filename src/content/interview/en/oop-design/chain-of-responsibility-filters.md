@@ -1,7 +1,7 @@
 ---
 title: "What is Chain of Responsibility? How do Servlet Filters and the Spring Security filter chain use it?"
 level: mid
-access: free
+access: pro
 order: 540
 subtopic: behavioral-patterns
 tags: [chain-of-responsibility, behavioral-pattern, servlet-filter, spring-security]

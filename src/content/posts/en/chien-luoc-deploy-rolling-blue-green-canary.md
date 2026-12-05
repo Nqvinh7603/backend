@@ -4,6 +4,7 @@ description: "Recreate, rolling, blue-green, canary, shadow and feature flags co
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [deployment, kubernetes, canary, blue-green, expand-contract, readiness-probe]

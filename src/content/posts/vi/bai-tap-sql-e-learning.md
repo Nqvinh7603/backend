@@ -4,6 +4,7 @@ description: "Vì sao dashboard khoá học báo 37 chương cho khoá 4 chươn
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, check-constraint]

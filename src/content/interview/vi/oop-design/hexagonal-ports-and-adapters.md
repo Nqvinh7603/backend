@@ -1,7 +1,7 @@
 ---
 title: "Hexagonal architecture (ports and adapters) là gì? Onion/clean khác layered ở điểm cốt lõi nào?"
 level: mid
-access: free
+access: pro
 order: 720
 subtopic: architecture
 tags: [architecture, hexagonal, clean-architecture]

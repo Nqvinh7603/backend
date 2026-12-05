@@ -1,7 +1,7 @@
 ---
 title: "Topic, partition và offset trong Kafka là gì, và Kafka giữ message bao lâu?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: kafka-core
 tags: [kafka, partition, offset, retention]

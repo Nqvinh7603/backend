@@ -4,6 +4,7 @@ description: "Một chương trình Java nằm ở đâu trong bộ nhớ khi ch
 date: 2026-11-19
 area: java-core
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [jvm, classloader, metaspace, bytecode, class-loading]

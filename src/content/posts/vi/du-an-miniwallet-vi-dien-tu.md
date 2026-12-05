@@ -4,6 +4,7 @@ description: "Kế hoạch dự án MiniWallet mà các bài thực hành trên 
 date: 2026-11-20
 area: system-design
 level: mid
+access: free
 kind: practice
 series: backend-advanced
 tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]

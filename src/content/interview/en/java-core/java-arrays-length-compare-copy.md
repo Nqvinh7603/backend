@@ -1,7 +1,7 @@
 ---
 title: "Java arrays: how do length, length() and size() differ? What is a shallow copy, and how are 2D arrays stored?"
 level: junior
-access: free
+access: pro
 order: 270
 subtopic: types-operators
 tags: [arrays, memory]

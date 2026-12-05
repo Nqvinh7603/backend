@@ -1,7 +1,7 @@
 ---
 title: "How do you manage secrets in CI/CD and Kubernetes? What do you do if a secret was pushed to Git?"
 level: senior
-access: pro
+access: pro_only
 order: 660
 subtopic: delivery
 tags: [security, secrets, ci-cd, kubernetes]

@@ -1,7 +1,7 @@
 ---
 title: "How does an application service differ from a domain service, and where should repository interfaces live?"
 level: mid
-access: free
+access: pro_only
 order: 820
 subtopic: ddd
 tags: [ddd, service, repository]

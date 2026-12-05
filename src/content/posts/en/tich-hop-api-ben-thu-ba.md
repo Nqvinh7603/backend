@@ -4,6 +4,7 @@ description: "A common playbook for integrating payment gateways, SMS, eKYC or s
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection, signature-verification]

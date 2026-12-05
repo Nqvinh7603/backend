@@ -1,7 +1,7 @@
 ---
 title: "What is a record, how does it differ from a normal class, and can it be a JPA entity?"
 level: junior
-access: free
+access: pro
 order: 440
 subtopic: classes-enums-records
 tags: [record, java-17, jpa]

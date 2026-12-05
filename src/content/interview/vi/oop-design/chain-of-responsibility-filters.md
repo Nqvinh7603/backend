@@ -1,7 +1,7 @@
 ---
 title: "Chain of Responsibility là gì? Servlet Filter và Spring Security filter chain dùng nó thế nào?"
 level: mid
-access: free
+access: pro
 order: 540
 subtopic: behavioral-patterns
 tags: [chain-of-responsibility, behavioral-pattern, servlet-filter, spring-security]

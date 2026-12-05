@@ -1,7 +1,7 @@
 ---
 title: "Vì sao nên tránh clone(), finalize() và Java serialization? Dùng gì thay?"
 level: mid
-access: free
+access: pro
 order: 350
 subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]

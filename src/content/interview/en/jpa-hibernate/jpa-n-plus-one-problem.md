@@ -1,7 +1,7 @@
 ---
 title: "What is the N+1 query problem, and how do you detect and fix it?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]

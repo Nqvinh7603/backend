@@ -4,6 +4,7 @@ description: "Keyword search misses synonyms, vector search misses exact codes: 
 date: 2026-11-27
 area: database
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [hybrid-search, full-text-search, vector-search, rrf, rerank, pgvector, postgresql]

@@ -1,7 +1,7 @@
 ---
 title: "Dual write là gì, và làm sao publish event sau khi ghi DB mà không bị lệch (transactional outbox, CDC)?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: reliable-processing
 tags: [outbox, dual-write, cdc]

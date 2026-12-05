@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế bộ đếm like/view cho hàng triệu QPS thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 460
 subtopic: redis-patterns
 tags: [counter, system-design, write-back]

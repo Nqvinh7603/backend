@@ -1,7 +1,7 @@
 ---
 title: "How do you choose log levels, why log to stdout in containers, and what does structured logging buy you?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: observability
 tags: [logging, structured-logging, container]

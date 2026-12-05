@@ -1,7 +1,7 @@
 ---
 title: "ArrayList và LinkedList khác nhau thế nào? Khi nào dùng cái nào?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: choose-collection
 tags: [collections, list]

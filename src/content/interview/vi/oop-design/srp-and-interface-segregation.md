@@ -1,7 +1,7 @@
 ---
 title: "Trách nhiệm trong SRP là gì, làm sao biết class vi phạm? ISP khác SRP thế nào?"
 level: mid
-access: free
+access: pro
 order: 220
 subtopic: solid
 tags: [solid, srp, isp]

@@ -4,6 +4,7 @@ description: "Why cross-service transactions never give true strong consistency,
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: system-design
 tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbox]

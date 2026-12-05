@@ -4,6 +4,7 @@ description: "Hands-on EXPLAIN ANALYZE on PostgreSQL 18 and 2 million bookings: 
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: practice
 series: backend-advanced
 tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, explain-analyze]

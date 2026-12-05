@@ -4,6 +4,7 @@ description: "What a thread is and how it differs from a process, concurrency vs
 date: 2026-11-17
 area: concurrency
 level: junior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]

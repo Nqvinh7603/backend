@@ -1,7 +1,7 @@
 ---
 title: "Layered architecture là gì? Package theo tầng hay theo tính năng?"
 level: junior
-access: free
+access: pro
 order: 710
 subtopic: architecture
 tags: [architecture, layered, dto]

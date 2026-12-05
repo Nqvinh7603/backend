@@ -1,7 +1,7 @@
 ---
 title: "CI, continuous delivery, continuous deployment khác nhau thế nào? Pipeline cho Spring Boot gồm những bước nào?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: delivery
 tags: [ci-cd, pipeline]

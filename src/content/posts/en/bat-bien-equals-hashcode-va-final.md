@@ -4,6 +4,7 @@ description: "Why a HashMap returns null for a key you just put and a HashSet ke
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]

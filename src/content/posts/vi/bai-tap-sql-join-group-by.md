@@ -4,6 +4,7 @@ description: "Vì sao câu SQL chạy không lỗi mà số vẫn sai: LEFT JOIN
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [left-join, group-by-having, window-functions, normalization, sargable]

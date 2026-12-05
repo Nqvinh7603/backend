@@ -1,7 +1,7 @@
 ---
 title: "What problem does try-with-resources solve? What is a suppressed exception?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: exceptions
 tags: [exceptions, resources]

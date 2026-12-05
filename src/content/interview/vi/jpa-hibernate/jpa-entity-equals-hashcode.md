@@ -1,7 +1,7 @@
 ---
 title: "Bạn cài đặt equals/hashCode cho entity JPA thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 240
 subtopic: persistence-context
 tags: [equals-hashcode, entity, identity]

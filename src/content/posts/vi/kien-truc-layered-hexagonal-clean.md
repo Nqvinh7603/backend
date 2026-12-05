@@ -4,6 +4,7 @@ description: "Năm cách tổ chức code backend và một ý chung đứng sau
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [layered-architecture, hexagonal-architecture, clean-architecture, dependency-inversion, ports-and-adapters, archunit]

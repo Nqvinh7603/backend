@@ -1,7 +1,7 @@
 ---
 title: "What are the NULL pitfalls in SQL, and why can NOT IN return nothing?"
 level: mid
-access: free
+access: pro
 order: 260
 subtopic: joins-subqueries
 tags: [null, sql-basics]

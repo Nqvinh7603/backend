@@ -4,6 +4,7 @@ description: "Why status kept as a String fails at run time while an enum moves 
 date: 2026-11-17
 area: oop-design
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-switch]

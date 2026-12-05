@@ -4,6 +4,7 @@ description: "Bộ nhớ ảo, bảng trang, TLB và page fault; overcommit, swa
 date: 2026-11-18
 area: java-core
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-cache]

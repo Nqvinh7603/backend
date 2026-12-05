@@ -4,6 +4,7 @@ description: "Máy tính lưu thời gian thế nào (epoch giây và mili giây
 date: 2026-11-18
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [timezone, java-time, iso-8601, dst, epoch]

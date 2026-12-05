@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between static nested, inner, local and anonymous classes?"
 level: junior
-access: free
+access: pro
 order: 430
 subtopic: classes-enums-records
 tags: [nested-class, oop]

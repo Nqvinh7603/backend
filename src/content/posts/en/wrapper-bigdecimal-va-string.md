@@ -4,6 +4,7 @@ description: "Why money drifts by one đồng without an error and why comparing
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]

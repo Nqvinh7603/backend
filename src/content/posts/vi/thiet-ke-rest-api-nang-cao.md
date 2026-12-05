@@ -4,6 +4,7 @@ description: "Thiết kế REST API ở mức senior, phần 1: tư duy design-f
 date: 2026-11-18
 area: api-web
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting]

@@ -4,6 +4,7 @@ description: "Why code that runs in 1 second on staging takes 3 hours in product
 date: 2026-11-17
 area: dsa
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [big-o, time-complexity, insertion-sort, bubble-sort, selection-sort, stable-sort]

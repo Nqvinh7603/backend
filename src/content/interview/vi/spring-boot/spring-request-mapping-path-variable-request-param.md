@@ -1,7 +1,7 @@
 ---
 title: "@RequestMapping khác @GetMapping thế nào? @PathVariable, @RequestParam và @RequestBody dùng khi nào?"
 level: junior
-access: free
+access: pro
 order: 320
 subtopic: web-mvc
 tags: [spring-mvc, request-mapping, binding]

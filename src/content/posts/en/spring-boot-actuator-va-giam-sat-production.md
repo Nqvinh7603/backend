@@ -4,6 +4,7 @@ description: "Actuator run on Spring Boot 4.0.5: which endpoints are open by def
 date: 2026-11-19
 area: spring
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot, actuator, micrometer, health-check, prometheus]

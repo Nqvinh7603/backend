@@ -1,7 +1,7 @@
 ---
 title: "GC xác định object nào là rác thế nào? Vì sao heap chia young/old và các loại reference khác nhau ra sao?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: jvm-internals
 tags: [gc, heap, reference]

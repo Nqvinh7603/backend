@@ -1,7 +1,7 @@
 ---
 title: "Vì sao có index mà truy vấn vẫn Seq Scan? Seq Scan có phải luôn xấu?"
 level: junior
-access: free
+access: pro
 order: 420
 subtopic: indexes
 tags: [index, query-optimization, explain]

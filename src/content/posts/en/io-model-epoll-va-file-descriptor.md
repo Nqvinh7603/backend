@@ -4,6 +4,7 @@ description: "How I/O works from the system call down to DMA and interrupts, the
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [io-model, epoll, file-descriptor, java-nio, page-cache, c10k]

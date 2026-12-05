@@ -1,7 +1,7 @@
 ---
 title: "Code review nhằm mục đích gì, và bạn chuẩn bị một PR thế nào trước khi gửi review?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: code-review
 tags: [code-review, pull-request]

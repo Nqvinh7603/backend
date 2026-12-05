@@ -1,7 +1,7 @@
 ---
 title: "How is a class loaded? What is the parent delegation model and why is it needed?"
 level: mid
-access: pro
+access: free
 order: 120
 subtopic: jvm-internals
 tags: [classloader, class-loading]

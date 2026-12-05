@@ -1,7 +1,7 @@
 ---
 title: "How would you lead the upgrade of a service from Java 8 to Java 21?"
 level: senior
-access: pro
+access: pro_only
 order: 1010
 subtopic: performance-upgrades
 tags: [java-21, migration, jpms]

@@ -1,7 +1,7 @@
 ---
 title: "What is event-driven architecture, and what do you gain and lose versus calling APIs directly?"
 level: mid
-access: free
+access: pro
 order: 250
 subtopic: communication
 tags: [event-driven, kafka, eventual-consistency]

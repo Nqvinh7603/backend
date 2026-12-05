@@ -1,7 +1,7 @@
 ---
 title: "TTL trong Redis hoạt động thế nào và khi Redis đầy bộ nhớ thì chuyện gì xảy ra?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: redis-core
 tags: [ttl, eviction, lru, lfu]

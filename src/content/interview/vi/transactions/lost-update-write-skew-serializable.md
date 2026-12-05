@@ -1,7 +1,7 @@
 ---
 title: "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?"
 level: senior
-access: pro
+access: pro_only
 order: 140
 subtopic: acid-isolation
 tags: [lost-update, write-skew, serializable, retry]

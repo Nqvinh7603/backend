@@ -4,6 +4,7 @@ description: "Chọn Kafka hay RabbitMQ cho giao tiếp bất đồng bộ (bổ
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: system-design
 tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]

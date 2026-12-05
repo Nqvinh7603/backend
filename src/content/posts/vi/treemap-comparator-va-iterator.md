@@ -4,6 +4,7 @@ description: "Vì sao bảng xếp hạng dùng TreeSet mất người chơi và
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listiterator]

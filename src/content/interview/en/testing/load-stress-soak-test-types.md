@@ -1,7 +1,7 @@
 ---
 title: "How do load, stress and soak tests differ, and how do you set goals for a load test?"
 level: mid
-access: free
+access: pro
 order: 310
 subtopic: performance-tests
 tags: [performance-test, load-test]

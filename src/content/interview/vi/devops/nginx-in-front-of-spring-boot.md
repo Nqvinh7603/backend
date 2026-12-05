@@ -1,7 +1,7 @@
 ---
 title: "Vì sao thường đặt Nginx trước Spring Boot thay vì mở thẳng ứng dụng ra Internet?"
 level: junior
-access: free
+access: pro
 order: 320
 subtopic: proxy
 tags: [nginx, reverse-proxy, tls, spring-boot]

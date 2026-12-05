@@ -4,6 +4,7 @@ description: "Calling three services in parallel the right way: choosing the exe
 date: 2026-11-18
 area: concurrency
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurrency]

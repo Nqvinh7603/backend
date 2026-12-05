@@ -4,6 +4,7 @@ description: "Why a tiny listener keeps a 50 MB object from ever being collected
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effectively-final]

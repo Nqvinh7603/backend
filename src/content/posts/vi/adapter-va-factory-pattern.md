@@ -4,6 +4,7 @@ description: "Review một Adapter cho cổng thanh toán nhận VND (ép kiểu
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-dependency-injection]

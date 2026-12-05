@@ -1,7 +1,7 @@
 ---
 title: "What is an inverted index in Elasticsearch, and how do text and keyword differ?"
 level: junior
-access: free
+access: pro
 order: 810
 subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]

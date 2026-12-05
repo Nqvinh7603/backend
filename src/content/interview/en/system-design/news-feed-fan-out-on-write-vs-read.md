@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between fan-out on write and fan-out on read when designing a news feed?"
 level: mid
-access: free
+access: pro
 order: 530
 subtopic: classic-designs
 tags: [classic-design, news-feed, fan-out]

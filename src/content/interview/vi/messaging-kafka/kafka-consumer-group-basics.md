@@ -1,7 +1,7 @@
 ---
 title: "Consumer group trong Kafka hoạt động thế nào và khi nào xảy ra rebalance?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: kafka-core
 tags: [kafka, consumer-group, rebalance]

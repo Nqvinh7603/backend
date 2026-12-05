@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế schema lưu nội dung đa ngôn ngữ thế nào?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: schema-patterns
 tags: [data-modeling, i18n]

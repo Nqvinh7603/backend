@@ -1,7 +1,7 @@
 ---
 title: "final, finally và finalize khác nhau thế nào? finally có luôn chạy không?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: classes-enums-records
 tags: [final, exceptions]

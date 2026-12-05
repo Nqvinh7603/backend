@@ -1,7 +1,7 @@
 ---
 title: "How do you write a thread-safe singleton, how can it be broken, and how does Spring's singleton differ?"
 level: mid
-access: free
+access: pro
 order: 320
 subtopic: creational-patterns
 tags: [singleton, creational-pattern, spring, concurrency]

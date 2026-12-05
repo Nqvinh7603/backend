@@ -4,6 +4,7 @@ description: "Load, stress, spike, soak and capacity tests told apart; goals der
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, latency-percentile]

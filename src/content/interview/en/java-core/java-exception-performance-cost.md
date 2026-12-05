@@ -1,7 +1,7 @@
 ---
 title: "Are exceptions expensive in Java? How do you optimize them?"
 level: senior
-access: pro
+access: pro_only
 order: 530
 subtopic: exceptions
 tags: [exceptions, performance]

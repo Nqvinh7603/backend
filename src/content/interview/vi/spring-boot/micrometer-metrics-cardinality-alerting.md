@@ -1,7 +1,7 @@
 ---
 title: "Counter, Gauge, Timer trong Micrometer khác nhau thế nào? Đặt metric và cảnh báo cho một API thanh toán ra sao?"
 level: mid
-access: pro
+access: pro_only
 order: 540
 subtopic: jobs-ops
 tags: [micrometer, metrics, alerting, observability]

@@ -1,7 +1,7 @@
 ---
 title: "NULL trong SQL có những bẫy gì? Vì sao NOT IN có thể trả về rỗng?"
 level: mid
-access: free
+access: pro
 order: 260
 subtopic: joins-subqueries
 tags: [null, sql-basics]

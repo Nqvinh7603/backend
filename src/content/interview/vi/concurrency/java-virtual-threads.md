@@ -1,7 +1,7 @@
 ---
 title: "Virtual thread ở Java 21 giúp gì, không giúp gì, và có còn cần CompletableFuture không?"
 level: senior
-access: pro
+access: pro_only
 order: 440
 subtopic: async-virtual-threads
 tags: [virtual-thread, java-21, loom]

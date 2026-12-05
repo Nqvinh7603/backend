@@ -4,6 +4,7 @@ description: "Hash hay chuỗi JSON cho một object, giỏ hàng bằng hash, h
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [redis-data-structures, redis-hash, sorted-set, delay-queue, redis-streams, leaderboard]

@@ -4,6 +4,7 @@ description: "Năm điều cần cân nhắc khi các thành phần nói chuyệ
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [system-design, grpc, protobuf, rest, http2, serialization]

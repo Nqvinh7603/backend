@@ -4,6 +4,7 @@ description: "How Java runs, JDK/JRE/JVM, the LTS releases from 8 to 25 and how 
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [jvm, jdk, bytecode, jit, java-versions]

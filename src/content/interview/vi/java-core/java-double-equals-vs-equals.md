@@ -1,7 +1,7 @@
 ---
 title: "== và equals khác nhau thế nào? So sánh chuỗi, mảng và enum ra sao cho đúng?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: strings-equality
 tags: [equality, string, arrays]

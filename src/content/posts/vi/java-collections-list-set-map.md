@@ -4,6 +4,7 @@ description: "Vì sao một lệnh removeAll treo request vài chục giây: ch�
 date: 2026-11-17
 area: dsa
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]

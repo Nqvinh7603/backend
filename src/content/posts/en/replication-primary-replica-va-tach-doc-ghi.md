@@ -4,6 +4,7 @@ description: "Primary–replica on MySQL and PostgreSQL: async, semi-sync and sy
 date: 2026-11-19
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [replication, read-replica, replication-lag, failover, read-your-writes]

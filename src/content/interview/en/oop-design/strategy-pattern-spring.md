@@ -1,7 +1,7 @@
 ---
 title: "What is the Strategy pattern, and how do you pick a strategy per request in Spring?"
 level: junior
-access: free
+access: pro
 order: 510
 subtopic: behavioral-patterns
 tags: [strategy, behavioral-pattern, spring]

@@ -1,7 +1,7 @@
 ---
 title: "Load test, stress test và soak test khác nhau thế nào, và đặt mục tiêu cho một đợt load test ra sao?"
 level: mid
-access: free
+access: pro
 order: 310
 subtopic: performance-tests
 tags: [performance-test, load-test]

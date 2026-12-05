@@ -1,7 +1,7 @@
 ---
 title: "CORS là gì, và vì sao Postman gọi API được mà trình duyệt lại báo lỗi CORS?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: http-network
 tags: [cors, browser, security, http]

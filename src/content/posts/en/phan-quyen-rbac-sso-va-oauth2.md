@@ -4,6 +4,7 @@ description: "Why checking roles isn't enough and changing an id in the URL leak
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [rbac, permission-based-access, sso, oauth2, openid-connect]

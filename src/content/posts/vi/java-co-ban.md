@@ -4,6 +4,7 @@ description: "Java chạy như thế nào, JDK/JRE/JVM, các bản LTS từ 8 t�
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [jvm, jdk, bytecode, jit, java-versions]

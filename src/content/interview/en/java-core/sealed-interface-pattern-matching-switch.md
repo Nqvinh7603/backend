@@ -1,7 +1,7 @@
 ---
 title: "What problem do sealed interfaces and pattern matching for switch (Java 21) solve?"
 level: mid
-access: free
+access: pro
 order: 460
 subtopic: classes-enums-records
 tags: [sealed, pattern-matching, java-21]

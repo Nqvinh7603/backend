@@ -1,7 +1,7 @@
 ---
 title: "What is idempotency and why do distributed systems need it?"
 level: junior
-access: free
+access: pro
 order: 320
 subtopic: resilience
 tags: [idempotency, delivery-semantics, distributed-systems]

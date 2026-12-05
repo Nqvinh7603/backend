@@ -1,7 +1,7 @@
 ---
 title: "Cookie, session và token khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: sessions-tokens
 tags: [cookie, session, token, authentication]

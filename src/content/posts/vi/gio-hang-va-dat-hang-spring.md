@@ -4,6 +4,7 @@ description: "Thiết kế Cart, CartItem, Order, OrderLine; gộp dòng khi th�
 date: 2026-11-18
 area: spring
 level: senior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot, jpa, transaction, idempotency, e-commerce]

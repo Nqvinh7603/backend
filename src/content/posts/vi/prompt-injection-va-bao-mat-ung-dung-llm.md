@@ -4,6 +4,7 @@ description: "LLM không tách được lệnh và dữ liệu, nên văn bản 
 date: 2026-11-27
 area: security
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [prompt-injection, llm-security, owasp, excessive-agency, least-privilege, spring-ai]

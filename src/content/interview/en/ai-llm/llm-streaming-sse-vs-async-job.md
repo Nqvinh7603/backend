@@ -1,7 +1,7 @@
 ---
 title: "When do you stream an LLM answer over SSE, and when do you make it an async job?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: llm-calls
 tags: [llm, streaming, sse, async-job]

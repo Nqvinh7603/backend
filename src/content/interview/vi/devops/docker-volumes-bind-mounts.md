@@ -1,7 +1,7 @@
 ---
 title: "Docker volume là gì? Named volume, bind mount và tmpfs khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 270
 subtopic: docker
 tags: [docker, volume, storage]

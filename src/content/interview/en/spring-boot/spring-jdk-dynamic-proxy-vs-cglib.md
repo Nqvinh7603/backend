@@ -1,7 +1,7 @@
 ---
 title: "How do JDK dynamic proxies and CGLIB proxies differ? Which does Spring Boot use by default?"
 level: mid
-access: free
+access: pro_only
 order: 420
 subtopic: aop-proxy
 tags: [aop, proxy, cglib]

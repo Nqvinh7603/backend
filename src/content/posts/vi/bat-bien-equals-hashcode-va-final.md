@@ -4,6 +4,7 @@ description: "Vì sao HashMap trả null cho key vừa put và HashSet giữ hai
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]

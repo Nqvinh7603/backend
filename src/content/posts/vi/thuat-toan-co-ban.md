@@ -4,6 +4,7 @@ description: "Vì sao code chạy 1 giây trên staging lại mất 3 tiếng tr
 date: 2026-11-17
 area: dsa
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [big-o, time-complexity, insertion-sort, bubble-sort, selection-sort, stable-sort]

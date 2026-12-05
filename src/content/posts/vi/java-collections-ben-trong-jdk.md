@@ -4,6 +4,7 @@ description: "ArrayList tăng kích thước thế nào, vì sao LinkedList và 
 date: 2026-11-17
 area: dsa
 level: senior
+access: pro_only
 kind: concept
 series: backend-fundamentals
 tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequenced-collections]

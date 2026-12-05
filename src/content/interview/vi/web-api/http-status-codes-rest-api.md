@@ -1,7 +1,7 @@
 ---
 title: "REST API nên trả status code nào cho tạo mới, xoá, lỗi xác thực và lỗi server?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: rest-design
 tags: [http, status-code, rest]

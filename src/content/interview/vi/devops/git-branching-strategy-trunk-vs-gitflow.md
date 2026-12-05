@@ -1,7 +1,7 @@
 ---
 title: "Git Flow hay trunk-based development? Chọn chiến lược branching cho team thế nào?"
 level: mid
-access: free
+access: pro
 order: 170
 subtopic: git
 tags: [git, branching, trunk-based]

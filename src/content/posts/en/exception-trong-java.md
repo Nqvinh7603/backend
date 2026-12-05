@@ -4,6 +4,7 @@ description: "A failure must tell the caller what it can do: fix the input, retr
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, stack-trace]

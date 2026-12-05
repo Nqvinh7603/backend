@@ -1,7 +1,7 @@
 ---
 title: "Kể về một lần bạn mentor một người. Làm sao bạn biết mentoring có hiệu quả?"
 level: senior
-access: pro
+access: pro_only
 order: 640
 subtopic: people
 tags: [mentoring, star, growth]

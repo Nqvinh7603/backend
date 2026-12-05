@@ -1,7 +1,7 @@
 ---
 title: "Container khác máy ảo thế nào?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: docker
 tags: [docker, container]

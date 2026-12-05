@@ -4,6 +4,7 @@ description: "Lợi và hại của microservices, các thành phần bắt bu�
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [microservices, bounded-context, service-discovery, api-gateway, strangler-fig]

@@ -4,6 +4,7 @@ description: "Kernel và system call, user mode và kernel mode, process, thread
 date: 2026-11-18
 area: concurrency
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]

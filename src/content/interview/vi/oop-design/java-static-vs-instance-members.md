@@ -1,7 +1,7 @@
 ---
 title: "Static và instance member khác nhau thế nào? Vì sao static mutable state nguy hiểm trong Spring?"
 level: junior
-access: free
+access: pro
 order: 140
 subtopic: oop-basics
 tags: [oop, static, spring]

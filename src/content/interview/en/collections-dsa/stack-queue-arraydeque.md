@@ -1,7 +1,7 @@
 ---
 title: "How do a stack and a queue differ, and why use ArrayDeque in Java?"
 level: junior
-access: free
+access: pro
 order: 140
 subtopic: choose-collection
 tags: [collections, stack, queue]

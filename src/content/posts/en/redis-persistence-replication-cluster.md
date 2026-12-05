@@ -4,6 +4,7 @@ description: "How Redis keeps data across restarts with RDB, AOF or both; what a
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [redis-persistence, aof, rdb, redis-replication, redis-sentinel, redis-cluster]

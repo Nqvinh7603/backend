@@ -4,6 +4,7 @@ description: "The incident lifecycle (detect, triage, mitigate, resolve, learn),
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]

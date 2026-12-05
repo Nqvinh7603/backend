@@ -1,7 +1,7 @@
 ---
 title: "Lưu đồ thị thế nào, và vì sao BFS tìm được đường ngắn nhất còn DFS thì không?"
 level: mid
-access: free
+access: pro
 order: 560
 subtopic: algorithms
 tags: [graph, bfs, dijkstra]

@@ -4,6 +4,7 @@ description: "Vì sao so sánh hay copy nhầm địa chỉ thay cho nội dung 
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]

@@ -45,9 +45,12 @@ Ghi đè có hiệu lực trong vài giây, không cần build lại (cùng cơ 
 - Đáp án thiết kế hệ thống theo bài toán ("thiết kế X"), câu behavioral / kể chuyện.
 - Câu có tiêu đề chuẩn nhưng phần lớn đáp án là playbook hay đánh đổi từ kinh nghiệm: `pro`.
 
-Không chắc thì chọn `pro`. Tỉ lệ mong muốn: khoảng 30–45% câu `free`.
+`pro_only`: phần khó và hiếm nhất (Senior, nội tại JVM / GC, concurrency hiếm gặp, distributed systems, nội tại Kafka / DB, proxy của Spring, thiết kế hệ thống lớn). Chỉ tài khoản Pro đọc được: lượt dùng thử 3 câu/ngày không mở được, thành viên và khách chỉ thấy tên câu.
+
+Không chắc thì chọn `pro`. Tỉ lệ mong muốn (05/12/2026): khoảng 10% câu `free` (~50 câu tiếng Việt, 2–3 câu Junior nền tảng đầu mỗi chủ đề, cộng câu được link từ email / marketing), khoảng 15–20% `pro_only` (câu khó nhất cuối mỗi chủ đề), còn lại `pro`. Test `src/features/content/access-counts.test.ts` (apps/web) giữ các con số này.
 
 Lần phân loại đầu (26/11/2026): 201 `free` / 246 `pro` trên 447 câu (45%), hai lượt đọc (lượt hai chỉ siết `free` → `pro`).
+Lần siết thứ hai (05/12/2026): 50 `free` / 377 `pro` / 89 `pro_only` trên 516 câu, để Pro đáng mua.
 
 ## Cách viết đáp án
 

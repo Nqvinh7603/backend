@@ -1,7 +1,7 @@
 ---
 title: "How do you package a shared internal library as a Spring Boot starter for many services?"
 level: senior
-access: pro
+access: pro_only
 order: 250
 subtopic: boot-config
 tags: [auto-configuration, starter, library]

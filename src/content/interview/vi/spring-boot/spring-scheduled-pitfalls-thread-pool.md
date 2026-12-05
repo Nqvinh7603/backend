@@ -1,7 +1,7 @@
 ---
 title: "Những bẫy thường gặp với @Scheduled: job chậm làm trễ job khác, exception, chạy bù và timezone?"
 level: mid
-access: pro
+access: pro_only
 order: 530
 subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]

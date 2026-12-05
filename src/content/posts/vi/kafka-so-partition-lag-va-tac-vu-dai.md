@@ -4,6 +4,7 @@ description: "Bài toán vận hành Kafka hay gặp và pattern xử lý: tính
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-running-task]

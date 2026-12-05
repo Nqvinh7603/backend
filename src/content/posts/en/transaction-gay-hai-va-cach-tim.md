@@ -4,6 +4,7 @@ description: "The four kinds of transaction that slow down or freeze a productio
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-update, lock-wait]

@@ -1,7 +1,7 @@
 ---
 title: "How do you reshard when adding shards, and how do consistent hashing and virtual nodes help?"
 level: senior
-access: pro
+access: pro_only
 order: 640
 subtopic: partition-sharding
 tags: [sharding, consistent-hashing, resharding]

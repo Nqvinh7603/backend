@@ -4,6 +4,7 @@ description: "Generics chuyển lỗi kiểu từ lúc chạy về lúc compile,
 date: 2026-11-17
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [generics, wildcard, pecs, type-erasure, invariance, type-token]

@@ -4,6 +4,7 @@ description: "Vì sao code đúng vẫn sai khi có nhiều request đồng th�
 date: 2026-11-17
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [acid, isolation-level, mvcc, optimistic-locking, deadlock, skip-locked]

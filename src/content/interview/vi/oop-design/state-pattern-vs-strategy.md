@@ -1,7 +1,7 @@
 ---
 title: "State pattern là gì, khác Strategy thế nào? Khi nào enum + switch là đủ?"
 level: mid
-access: free
+access: pro
 order: 530
 subtopic: behavioral-patterns
 tags: [state, strategy, behavioral-pattern, state-machine]

@@ -4,6 +4,7 @@ description: "AI sinh được hàng chục test xanh trong vài giây; câu h�
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [unit-test, junit, mockito, test-pyramid, mutation-testing]

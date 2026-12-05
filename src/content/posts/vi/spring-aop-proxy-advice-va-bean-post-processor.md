@@ -4,6 +4,7 @@ description: "Spring AOP chạy bằng proxy do một BeanPostProcessor tạo ra
 date: 2026-11-19
 area: spring
 level: mid
+access: pro_only
 kind: concept
 series: backend-fundamentals
 tags: [spring-aop, proxy, bean-post-processor, aspectj, pointcut]

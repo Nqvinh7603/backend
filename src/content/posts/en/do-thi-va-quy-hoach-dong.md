@@ -4,6 +4,7 @@ description: "Patterns for graph and dynamic programming interview problems: adj
 date: 2026-11-18
 area: dsa
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]

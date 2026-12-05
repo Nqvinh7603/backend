@@ -4,6 +4,7 @@ description: "Five things to weigh when components talk, a message's path throug
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [system-design, grpc, protobuf, rest, http2, serialization]

@@ -1,7 +1,7 @@
 ---
 title: "How do window functions differ from GROUP BY, and ROW_NUMBER from RANK and DENSE_RANK?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: window-cte-classics
 tags: [window-function, aggregation]

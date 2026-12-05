@@ -1,7 +1,7 @@
 ---
 title: "What are LIMIT and OFFSET for? Why is a large OFFSET slow, and what do you use instead?"
 level: mid
-access: free
+access: pro
 order: 540
 subtopic: query-tuning
 tags: [pagination, performance, index]

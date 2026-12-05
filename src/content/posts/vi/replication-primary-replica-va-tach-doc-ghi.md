@@ -4,6 +4,7 @@ description: "Primary–replica trên MySQL và PostgreSQL: bất đồng bộ, 
 date: 2026-11-19
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [replication, read-replica, replication-lag, failover, read-your-writes]

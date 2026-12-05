@@ -4,6 +4,7 @@ description: "Vì sao ước lượng phần mềm hay trượt, và vì sao AI 
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [estimation, planning, pert, story-points, scope-negotiation]

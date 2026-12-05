@@ -4,6 +4,7 @@ description: "The reflection API and its cost, setAccessible's limits since JDK 
 date: 2026-11-19
 area: java-core
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]

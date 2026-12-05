@@ -4,6 +4,7 @@ description: "Vì sao báo cáo SQL ra tổng gấp ba hoặc mất dòng: ERD v
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [erd, foreign-key, join, group-by, sql-execution-order]

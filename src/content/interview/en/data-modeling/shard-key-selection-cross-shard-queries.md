@@ -1,7 +1,7 @@
 ---
 title: "How do you choose a shard key, and handle queries that don't follow it?"
 level: senior
-access: pro
+access: pro_only
 order: 630
 subtopic: partition-sharding
 tags: [sharding, shard-key, data-modeling]

@@ -1,7 +1,7 @@
 ---
 title: "How do while, do-while and for differ? What is the difference between break, continue, return and System.exit?"
 level: junior
-access: free
+access: pro
 order: 240
 subtopic: types-operators
 tags: [control-flow, loops]

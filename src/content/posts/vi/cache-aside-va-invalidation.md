@@ -4,6 +4,7 @@ description: "Cache nằm ở đâu, đo bằng gì, các chiến lược đọc
 date: 2026-11-18
 area: system-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]

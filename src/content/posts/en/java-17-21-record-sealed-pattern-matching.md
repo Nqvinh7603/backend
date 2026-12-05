@@ -4,6 +4,7 @@ description: "Why Java 8-style code running on a new JDK still ships 'forgot the
 date: 2026-11-18
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [java-21, record, sealed-class, pattern-matching, java-migration]

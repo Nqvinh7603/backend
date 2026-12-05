@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between final, finally and finalize? Does finally always run?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: classes-enums-records
 tags: [final, exceptions]

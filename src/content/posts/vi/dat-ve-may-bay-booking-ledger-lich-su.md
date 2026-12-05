@@ -4,6 +4,7 @@ description: "Case study hãng bay phần 3: tách booking thành chiều bay v�
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audit-history]

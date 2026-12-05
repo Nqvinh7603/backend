@@ -1,7 +1,7 @@
 ---
 title: "How do XSS and CSRF differ, and how does CSP help against XSS?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: web-attacks
 tags: [owasp, xss, csrf, csp]

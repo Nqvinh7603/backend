@@ -1,7 +1,7 @@
 ---
 title: "UNION và UNION ALL khác nhau thế nào? Khi nào dùng cái nào?"
 level: junior
-access: free
+access: pro
 order: 150
 subtopic: sql-basics
 tags: [union, set-operations, sql]

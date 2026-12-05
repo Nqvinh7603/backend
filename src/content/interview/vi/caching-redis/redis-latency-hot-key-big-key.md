@@ -1,7 +1,7 @@
 ---
 title: "Hot key, big key và lệnh chậm làm tăng p99 của Redis: bạn phát hiện và xử lý thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 520
 subtopic: redis-ops
 tags: [redis, latency, hot-key, big-key]

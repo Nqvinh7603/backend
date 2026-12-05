@@ -4,6 +4,7 @@ description: "How auto-configuration is found and switched on, @Conditional and 
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [spring-boot, auto-configuration, configuration-properties, profiles, application-lifecycle]

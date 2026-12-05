@@ -1,7 +1,7 @@
 ---
 title: "How do Counter, Gauge and Timer differ in Micrometer? How would you set metrics and alerts for a payment API?"
 level: mid
-access: pro
+access: pro_only
 order: 540
 subtopic: jobs-ops
 tags: [micrometer, metrics, alerting, observability]

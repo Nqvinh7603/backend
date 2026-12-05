@@ -4,6 +4,7 @@ description: "Thực hành với EXPLAIN ANALYZE trên PostgreSQL 18 và 2 tri�
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: practice
 series: backend-advanced
 tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, explain-analyze]

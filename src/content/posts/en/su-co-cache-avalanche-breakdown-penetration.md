@@ -4,6 +4,7 @@ description: "Six failures that turn the cache from a shield into a weak spot: t
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key, eviction-policy]

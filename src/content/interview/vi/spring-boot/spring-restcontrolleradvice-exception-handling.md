@@ -1,7 +1,7 @@
 ---
 title: "Vì sao nên xử lý lỗi bằng @RestControllerAdvice thay vì try-catch trong từng controller?"
 level: junior
-access: free
+access: pro
 order: 340
 subtopic: web-mvc
 tags: [error-handling, controller-advice, validation]

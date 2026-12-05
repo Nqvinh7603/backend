@@ -1,7 +1,7 @@
 ---
 title: "If Java already validates input, do you still need NOT NULL, CHECK, FK and UNIQUE in the database?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: schema-basics
 tags: [constraints, data-integrity]

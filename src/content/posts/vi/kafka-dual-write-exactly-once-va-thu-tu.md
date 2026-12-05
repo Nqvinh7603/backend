@@ -4,6 +4,7 @@ description: "Dual write giữa database và Kafka (vì sao emit trước hay b�
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, debezium]

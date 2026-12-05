@@ -1,7 +1,7 @@
 ---
 title: "Cache cấp 1 và cấp 2 trong MyBatis khác nhau thế nào? Khi nào cache làm sai dữ liệu?"
 level: senior
-access: pro
+access: pro_only
 order: 700
 subtopic: mybatis
 tags: [mybatis, cache, first-level-cache, second-level-cache]

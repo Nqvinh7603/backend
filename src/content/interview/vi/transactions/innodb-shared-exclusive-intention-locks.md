@@ -1,7 +1,7 @@
 ---
 title: "InnoDB có những loại khoá nào: shared, exclusive, intention lock? SELECT thường có khoá không?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: database-locks
 tags: [innodb, locking, mysql]

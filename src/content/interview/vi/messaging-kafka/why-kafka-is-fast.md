@@ -1,7 +1,7 @@
 ---
 title: "Vì sao Kafka đạt throughput cao dù ghi mọi thứ xuống đĩa?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: kafka-core
 tags: [kafka, performance, zero-copy]

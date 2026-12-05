@@ -1,7 +1,7 @@
 ---
 title: "What is SQL injection, how do you prevent it, and where can it still happen with PreparedStatement?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: web-attacks
 tags: [owasp, sql-injection, jdbc]

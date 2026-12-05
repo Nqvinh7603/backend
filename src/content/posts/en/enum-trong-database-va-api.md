@@ -4,6 +4,7 @@ description: "What EnumSet and EnumMap are under the hood, the enum singleton, p
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [enumset, enummap, enum-singleton, jpa-enumerated, api-evolution]

@@ -4,6 +4,7 @@ description: "SOLID xếp theo vấn đề mỗi nguyên lý ngăn: một thay �
 date: 2026-11-19
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]

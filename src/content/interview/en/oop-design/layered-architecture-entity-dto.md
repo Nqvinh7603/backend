@@ -1,7 +1,7 @@
 ---
 title: "What is layered architecture? Package by layer or by feature?"
 level: junior
-access: free
+access: pro
 order: 710
 subtopic: architecture
 tags: [architecture, layered, dto]

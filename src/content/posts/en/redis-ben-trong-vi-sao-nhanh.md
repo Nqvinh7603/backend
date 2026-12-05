@@ -4,6 +4,7 @@ description: "Why Redis runs commands on one thread and still handles hundreds o
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [redis, event-loop, io-multiplexing, redis-encoding, key-expiration, memcached, valkey]

@@ -4,6 +4,7 @@ description: "Timestamps vs datetimes, PostgreSQL timestamptz vs timestamp, MySQ
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [timestamptz, mysql-datetime, jackson, iso-8601, fractional-seconds]

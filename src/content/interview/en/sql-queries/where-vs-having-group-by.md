@@ -1,7 +1,7 @@
 ---
 title: "How does WHERE differ from HAVING?"
 level: junior
-access: free
+access: pro
 order: 140
 subtopic: sql-basics
 tags: [group-by, aggregation, sql-basics]

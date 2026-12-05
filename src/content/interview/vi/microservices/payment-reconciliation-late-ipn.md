@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế đối soát thanh toán thế nào, và xử lý IPN tới muộn sau khi đơn đã hết hạn ra sao?"
 level: senior
-access: pro
+access: pro_only
 order: 540
 subtopic: integrations
 tags: [payment, reconciliation, ledger, ipn]

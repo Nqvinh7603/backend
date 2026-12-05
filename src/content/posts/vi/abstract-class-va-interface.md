@@ -4,6 +4,7 @@ description: "Vì sao phía gọi nên phụ thuộc vào hợp đồng thay vì
 date: 2026-11-17
 area: oop-design
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [abstract-class, interface, default-method, sealed-interface, initialization-order]

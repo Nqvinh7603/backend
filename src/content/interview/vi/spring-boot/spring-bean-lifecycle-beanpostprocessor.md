@@ -1,7 +1,7 @@
 ---
 title: "Vòng đời một bean gồm những bước nào? BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?"
 level: mid
-access: free
+access: pro
 order: 170
 subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]

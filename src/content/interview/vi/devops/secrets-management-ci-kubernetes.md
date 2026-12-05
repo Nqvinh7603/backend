@@ -1,7 +1,7 @@
 ---
 title: "Quản lý secret trong CI/CD và Kubernetes thế nào? Lỡ push secret lên Git thì làm gì?"
 level: senior
-access: pro
+access: pro_only
 order: 660
 subtopic: delivery
 tags: [security, secrets, ci-cd, kubernetes]

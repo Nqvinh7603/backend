@@ -4,6 +4,7 @@ description: "Model chỉ đề xuất, code của bạn mới thực thi: thi�
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [tool-calling, function-calling, ai-agent, idempotency, least-privilege, spring-ai]

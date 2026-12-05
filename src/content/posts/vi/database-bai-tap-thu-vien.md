@@ -4,6 +4,7 @@ description: "Bài tập thư viện theo thứ tự làm thật: sửa đề, b
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-join]

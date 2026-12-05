@@ -4,6 +4,7 @@ description: "Thiết kế custom exception với mã lỗi, vì sao không try-
 date: 2026-11-17
 area: java-core
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, error-response]

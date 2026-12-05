@@ -1,7 +1,7 @@
 ---
 title: "Ép kiểu ngầm định và tường minh khác nhau thế nào? Vì sao s = s + 1 lỗi còn s += 1 thì không?"
 level: junior
-access: free
+access: pro
 order: 220
 subtopic: types-operators
 tags: [types, casting]

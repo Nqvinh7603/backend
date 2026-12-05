@@ -1,7 +1,7 @@
 ---
 title: "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?"
 level: mid
-access: free
+access: pro
 order: 540
 subtopic: query-tuning
 tags: [pagination, performance, index]

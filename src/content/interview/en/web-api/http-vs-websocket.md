@@ -1,7 +1,7 @@
 ---
 title: "How do HTTP and WebSocket differ, and when should you use WebSocket?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: protocols
 tags: [websocket, http, realtime]

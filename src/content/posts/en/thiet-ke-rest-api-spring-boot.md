@@ -4,6 +4,7 @@ description: "An API is a contract with clients you don't control. The six REST 
 date: 2026-11-17
 area: api-web
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [rest-api, pagination, api-versioning, problem-details, http-caching, layered-architecture]

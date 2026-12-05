@@ -4,6 +4,7 @@ description: "What system design is and how it differs from architecture, what i
 date: 2026-11-18
 area: system-design
 level: mid
+access: pro
 kind: concept
 series: system-design
 tags: [system-design, interview, requirements, non-functional-requirements, trade-off]

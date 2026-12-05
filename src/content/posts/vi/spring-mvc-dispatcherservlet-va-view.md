@@ -4,6 +4,7 @@ description: "Mọi request vào Spring MVC đi qua cùng một điểm: filter,
 date: 2026-11-18
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]

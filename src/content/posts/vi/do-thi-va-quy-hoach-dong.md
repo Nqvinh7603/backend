@@ -4,6 +4,7 @@ description: "Khuôn giải các bài phỏng vấn đồ thị và quy hoạch 
 date: 2026-11-18
 area: dsa
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]

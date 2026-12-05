@@ -4,6 +4,7 @@ description: "Senior-level REST API design, part 2: exporting a 500 MB file with
 date: 2026-11-18
 area: api-web
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotency-key, async-job, webhook, response-envelope, api-documentation]

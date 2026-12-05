@@ -4,6 +4,7 @@ description: "Answering from internal documents without leaking rows the user ma
 date: 2026-11-27
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [rag, pgvector, embedding, hnsw, vector-search, postgresql, spring-ai]

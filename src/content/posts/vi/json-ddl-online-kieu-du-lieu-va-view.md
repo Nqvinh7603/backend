@@ -4,6 +4,7 @@ description: "Vì sao cột dự phòng c1..c6 đã lỗi thời, thêm cột v�
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [json-column, online-ddl, data-types, database-view, materialized-view]

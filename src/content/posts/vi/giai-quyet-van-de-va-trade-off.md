@@ -4,6 +4,7 @@ description: "Vấn đề là khoảng cách giữa thực tế cảm nhận và
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causal-diagram]

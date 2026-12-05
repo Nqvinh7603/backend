@@ -1,7 +1,7 @@
 ---
 title: "Composite pattern là gì, dùng cho cấu trúc cây thế nào và có bẫy gì?"
 level: mid
-access: free
+access: pro
 order: 440
 subtopic: structural-patterns
 tags: [design-pattern, structural, composite, tree]

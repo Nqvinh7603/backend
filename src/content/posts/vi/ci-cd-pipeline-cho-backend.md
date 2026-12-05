@@ -4,6 +4,7 @@ description: "CI, continuous delivery và continuous deployment khác nhau thế
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: practice
 series: backend-advanced
 tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]

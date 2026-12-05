@@ -4,6 +4,7 @@ description: "Vì sao hàm sửa được mảng của người gọi nhưng gá
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [loops, call-stack, variable-scope, pass-by-value, recursion]

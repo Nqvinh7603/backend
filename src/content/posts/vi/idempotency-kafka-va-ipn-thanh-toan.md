@@ -4,6 +4,7 @@ description: "Idempotency ở tầng messaging và thanh toán: consumer Kafka k
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, reconciliation]

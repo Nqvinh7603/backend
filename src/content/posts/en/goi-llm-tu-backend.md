@@ -4,6 +4,7 @@ description: "An LLM call is a slow, flaky third party that bills per token. How
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm, timeout, retry-backoff, streaming, sse, spring-ai, fallback]

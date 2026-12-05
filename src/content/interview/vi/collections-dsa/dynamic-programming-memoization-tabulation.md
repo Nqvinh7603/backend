@@ -1,7 +1,7 @@
 ---
 title: "Làm sao nhận ra bài quy hoạch động, và memoization khác tabulation thế nào?"
 level: mid
-access: pro
+access: pro_only
 order: 580
 subtopic: algorithms
 tags: [dynamic-programming, recursion]

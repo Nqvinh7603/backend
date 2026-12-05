@@ -1,7 +1,7 @@
 ---
 title: "What is prompt injection, and why can't you block it like SQL injection?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: basics
 tags: [prompt-injection, llm-security, owasp]

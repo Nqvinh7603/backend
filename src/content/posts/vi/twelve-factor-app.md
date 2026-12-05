@@ -4,6 +4,7 @@ description: "12 yếu tố của 12factor.net nhìn từ năm 2026: yếu tố 
 date: 2026-11-18
 area: devops-tooling
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stateless-service]

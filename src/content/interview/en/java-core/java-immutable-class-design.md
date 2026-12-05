@@ -1,7 +1,7 @@
 ---
 title: "How do you write an immutable class? Is a record fully immutable?"
 level: mid
-access: free
+access: pro
 order: 450
 subtopic: classes-enums-records
 tags: [immutability, record, design]

@@ -1,7 +1,7 @@
 ---
 title: "Bạn dẫn dắt việc nâng một service từ Java 8 lên Java 21 thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 1010
 subtopic: performance-upgrades
 tags: [java-21, migration, jpms]

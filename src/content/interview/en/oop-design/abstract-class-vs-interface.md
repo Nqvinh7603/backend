@@ -1,7 +1,7 @@
 ---
 title: "Abstract class vs interface: what is the difference and when do you use each?"
 level: junior
-access: free
+access: pro
 order: 160
 subtopic: oop-basics
 tags: [oop, interface, abstract-class]

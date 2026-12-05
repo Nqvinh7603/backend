@@ -1,7 +1,7 @@
 ---
 title: "Effectively final là gì, vì sao lambda chỉ dùng được biến cục bộ effectively final? this trong lambda trỏ tới đâu?"
 level: mid
-access: free
+access: pro
 order: 730
 subtopic: lambda-streams
 tags: [lambda, closures]

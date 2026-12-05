@@ -1,7 +1,7 @@
 ---
 title: "What is dirty checking? How is flush different from commit?"
 level: mid
-access: free
+access: pro
 order: 230
 subtopic: persistence-context
 tags: [dirty-checking, flush, transaction]

@@ -1,7 +1,7 @@
 ---
 title: "Subquery là gì, có những loại nào? Correlated subquery khác subquery thường thế nào?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: joins-subqueries
 tags: [subquery, correlated-subquery, sql]

@@ -4,6 +4,7 @@ description: "The operations side of integrating a VNPay-style gateway: a case s
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [payment-reconciliation, late-ipn, payment-testing, failure-modes, vnpay]

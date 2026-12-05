@@ -1,7 +1,7 @@
 ---
 title: "Clean code là gì? Đặt tên, viết hàm và comment thế nào cho tốt?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: clean-code
 tags: [clean-code, naming, readability]

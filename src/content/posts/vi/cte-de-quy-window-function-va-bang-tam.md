@@ -4,6 +4,7 @@ description: "Khi nào subquery chạy lặp từng dòng, CTE được nhúng h
 date: 2026-11-19
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [cte, recursive-cte, window-function, subquery, temporary-table]

@@ -4,6 +4,7 @@ description: "What to log at which level, turning on the JSON logging built into
 date: 2026-11-19
 area: devops-tooling
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [logging, elk, structured-logging, mdc, observability]

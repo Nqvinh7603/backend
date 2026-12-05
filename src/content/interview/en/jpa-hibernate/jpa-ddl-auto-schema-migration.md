@@ -1,7 +1,7 @@
 ---
 title: "Why avoid ddl-auto=update in production, and how should you manage the schema?"
 level: junior
-access: pro
+access: free
 order: 130
 subtopic: setup-mapping
 tags: [schema, migration, flyway]

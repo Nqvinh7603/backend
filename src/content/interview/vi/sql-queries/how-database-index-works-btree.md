@@ -1,7 +1,7 @@
 ---
 title: "Index là gì, vì sao làm truy vấn nhanh hơn, và vì sao database dùng B+tree?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: indexes
 tags: [index, b-tree]

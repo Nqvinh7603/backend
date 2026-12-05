@@ -1,7 +1,7 @@
 ---
 title: "Một class được nạp như thế nào? Parent delegation model là gì và vì sao cần nó?"
 level: mid
-access: pro
+access: free
 order: 120
 subtopic: jvm-internals
 tags: [classloader, class-loading]

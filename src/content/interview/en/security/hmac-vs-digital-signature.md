@@ -1,7 +1,7 @@
 ---
 title: "How does HMAC differ from a plain hash and a digital signature, and why sign requests despite HTTPS?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: foundations
 tags: [hmac, digital-signature, tls]

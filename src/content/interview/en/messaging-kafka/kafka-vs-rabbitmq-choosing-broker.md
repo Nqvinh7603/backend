@@ -1,7 +1,7 @@
 ---
 title: "How do Kafka and RabbitMQ differ fundamentally, and what criteria do you use to choose a message broker?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: messaging-basics
 tags: [kafka, rabbitmq, broker-selection]

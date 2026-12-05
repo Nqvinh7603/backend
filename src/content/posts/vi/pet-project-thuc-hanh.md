@@ -4,6 +4,7 @@ description: "Dùng ví dụ mẫu đặt phòng khách sạn để biến đề
 date: 2026-11-17
 area: system-design
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-design]

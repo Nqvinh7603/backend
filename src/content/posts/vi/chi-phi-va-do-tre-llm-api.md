@@ -4,6 +4,7 @@ description: "Hoá đơn và p99 của LLM API tăng theo token, không theo s�
 date: 2026-11-27
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [llm, token, prompt-caching, batch-api, latency, cost]

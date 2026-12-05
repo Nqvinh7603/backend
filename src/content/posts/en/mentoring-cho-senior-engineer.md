@@ -4,6 +4,7 @@ description: "Senior-level mentoring multiplies the team, and when juniors learn
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [mentoring, feedback, onboarding, delegation, behavioral-interview]

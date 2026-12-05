@@ -1,7 +1,7 @@
 ---
 title: "How do Kafka transactions and exactly-once work under the hood, and why must a consumer writing to a DB still be idempotent?"
 level: senior
-access: pro
+access: pro_only
 order: 540
 subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]

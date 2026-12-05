@@ -1,7 +1,7 @@
 ---
 title: "How do ArrayList and LinkedList differ, and when do you use each?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: choose-collection
 tags: [collections, list]

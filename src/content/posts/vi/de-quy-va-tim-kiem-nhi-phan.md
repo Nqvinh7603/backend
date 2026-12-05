@@ -4,6 +4,7 @@ description: "Đệ quy và call stack trong JVM, memoization, tìm kiếm tuy�
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, integer-overflow]

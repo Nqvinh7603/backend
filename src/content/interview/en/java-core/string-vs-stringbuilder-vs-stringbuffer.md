@@ -1,7 +1,7 @@
 ---
 title: "What is the difference between String, StringBuilder and StringBuffer? Why is + concatenation in a loop slow?"
 level: mid
-access: free
+access: pro
 order: 330
 subtopic: strings-equality
 tags: [string, performance]

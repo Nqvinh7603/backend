@@ -1,7 +1,7 @@
 ---
 title: "Phân trang trong Spring Data hoạt động thế nào? Page khác Slice ra sao?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: spring-data-queries
 tags: [pagination, spring-data, pageable]

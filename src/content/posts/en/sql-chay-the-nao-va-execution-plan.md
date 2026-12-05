@@ -4,6 +4,7 @@ description: "How a query moves through the parser, planner and executor; the lo
 date: 2026-11-18
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [execution-plan, explain-analyze, query-planner, index-only-scan, bitmap-scan, pg-stat-statements]

@@ -1,7 +1,7 @@
 ---
 title: "How do you keep architecture rules intact as the team grows, and how does Conway's law come into play?"
 level: senior
-access: pro
+access: pro_only
 order: 740
 subtopic: architecture
 tags: [architecture, archunit, conways-law]

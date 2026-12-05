@@ -1,7 +1,7 @@
 ---
 title: "How do you handle a design disagreement with a colleague? What does disagree and commit mean?"
 level: senior
-access: pro
+access: pro_only
 order: 630
 subtopic: people
 tags: [disagreement, communication, trade-off]

@@ -4,6 +4,7 @@ description: "Chia codebase theo nghiệp vụ: package-by-layer và package-by-
 date: 2026-11-18
 area: oop-design
 level: senior
+access: pro
 kind: practice
 series: backend-advanced
 tags: [domain-driven-design, bounded-context, aggregate, value-object, package-by-feature, archunit]

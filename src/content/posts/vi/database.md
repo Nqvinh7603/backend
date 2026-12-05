@@ -4,6 +4,7 @@ description: "Vì sao id INT, tiền FLOAT, chuỗi utf8 hay khoá chính UUID v
 date: 2026-11-17
 area: database
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]

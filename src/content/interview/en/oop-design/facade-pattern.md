@@ -1,7 +1,7 @@
 ---
 title: "What is the Facade pattern? How does it differ from Adapter, and what happens when it's overused?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: structural-patterns
 tags: [design-pattern, structural, facade]

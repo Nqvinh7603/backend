@@ -1,7 +1,7 @@
 ---
 title: "N+1 query là gì? Phát hiện và xử lý thế nào?"
 level: mid
-access: free
+access: pro
 order: 520
 subtopic: queries-performance
 tags: [n-plus-one, performance, fetching]

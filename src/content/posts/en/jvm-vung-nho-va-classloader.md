@@ -4,6 +4,7 @@ description: "Where a running Java program lives in memory: heap, stack, metaspa
 date: 2026-11-19
 area: java-core
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [jvm, classloader, metaspace, bytecode, class-loading]

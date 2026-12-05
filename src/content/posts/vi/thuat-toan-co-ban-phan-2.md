@@ -4,6 +4,7 @@ description: "Hai thuật toán chia để trị O(n log n), cách chống worst
 date: 2026-11-17
 area: dsa
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]

@@ -4,6 +4,7 @@ description: "Hands-on Spring Boot 4 / Spring Security 7: a filter chain for a s
 date: 2026-11-18
 area: security
 level: senior
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-security, jwt, oauth2-resource-server, filter-chain, bcrypt, cors]

@@ -1,7 +1,7 @@
 ---
 title: "Derived query, @Query/JPQL và @Modifying trong Spring Data JPA dùng khi nào?"
 level: mid
-access: free
+access: pro
 order: 430
 subtopic: spring-data-queries
 tags: [spring-data-jpa, jpql, query]

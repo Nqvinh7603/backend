@@ -1,7 +1,7 @@
 ---
 title: "How do static and instance members differ, and why is static mutable state dangerous in Spring?"
 level: junior
-access: free
+access: pro
 order: 140
 subtopic: oop-basics
 tags: [oop, static, spring]

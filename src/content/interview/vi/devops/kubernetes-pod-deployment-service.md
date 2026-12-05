@@ -1,7 +1,7 @@
 ---
 title: "Pod, Deployment và Service trong Kubernetes là gì? Đưa service ra ngoài cluster bằng cách nào?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: kubernetes
 tags: [kubernetes, pod, service]

@@ -1,7 +1,7 @@
 ---
 title: "When should services call each other synchronously, and when asynchronously via messages?"
 level: mid
-access: free
+access: pro
 order: 210
 subtopic: communication
 tags: [microservices, messaging, cqrs]

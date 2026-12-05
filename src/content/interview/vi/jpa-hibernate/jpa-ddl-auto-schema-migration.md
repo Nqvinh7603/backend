@@ -1,7 +1,7 @@
 ---
 title: "Vì sao không nên dùng ddl-auto=update ở production? Quản lý schema thế nào?"
 level: junior
-access: pro
+access: free
 order: 130
 subtopic: setup-mapping
 tags: [schema, migration, flyway]

@@ -4,6 +4,7 @@ description: "How Unix, Spring and Quartz cron syntax differ, fixedRate vs fixed
 date: 2026-11-17
 area: spring
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [cron-expression, scheduled, shedlock, quartz, idempotency]

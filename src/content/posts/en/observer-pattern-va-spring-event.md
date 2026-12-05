@@ -4,6 +4,7 @@ description: "Refactor a network manager that calls its subscriber directly into
 date: 2026-11-18
 area: oop-design
 level: mid
+access: pro
 kind: concept
 series: backend-advanced
 tags: [observer-pattern, spring-events, transactional-event-listener, memory-leak, outbox-pattern]

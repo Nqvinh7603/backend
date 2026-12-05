@@ -1,7 +1,7 @@
 ---
 title: "Vì sao ứng dụng cần connection pool, và maxLifetime/keepaliveTime của HikariCP để làm gì?"
 level: mid
-access: pro
+access: pro_only
 order: 610
 subtopic: connection-pool
 tags: [connection-pool, hikaricp]

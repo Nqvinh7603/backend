@@ -1,7 +1,7 @@
 ---
 title: "What is a deadlock, and how do you detect and prevent it? How do livelock and starvation differ?"
 level: mid
-access: free
+access: pro
 order: 250
 subtopic: shared-state
 tags: [deadlock, lock, thread-dump]

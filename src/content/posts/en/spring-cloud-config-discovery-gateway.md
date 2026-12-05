@@ -4,6 +4,7 @@ description: "Why you can't hard-code host:port and per-instance settings; the f
 date: 2026-11-19
 area: spring
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]

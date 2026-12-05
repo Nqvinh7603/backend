@@ -1,7 +1,7 @@
 ---
 title: "Kafka transaction và exactly-once chạy thế nào bên dưới, và vì sao consumer ghi DB vẫn phải idempotent?"
 level: senior
-access: pro
+access: pro_only
 order: 540
 subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]

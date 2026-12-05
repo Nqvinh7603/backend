@@ -4,6 +4,7 @@ description: "Ba thuật toán join và khi nào database chọn từng cái, ha
 date: 2026-11-18
 area: database
 level: senior
+access: pro_only
 kind: concept
 series: backend-advanced
 tags: [nested-loop-join, hash-join, merge-join, table-partitioning, partition-pruning, sharding]

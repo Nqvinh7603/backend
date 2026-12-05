@@ -1,7 +1,7 @@
 ---
 title: "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?"
 level: mid
-access: free
+access: pro
 order: 240
 subtopic: web-attacks
 tags: [owasp, ssrf, spring-boot]

@@ -1,7 +1,7 @@
 ---
 title: "Đổi analyzer/mapping của index Elasticsearch đang chạy production và chọn số shard thế nào?"
 level: senior
-access: pro
+access: pro_only
 order: 840
 subtopic: elasticsearch
 tags: [elasticsearch, reindex, alias, sharding]

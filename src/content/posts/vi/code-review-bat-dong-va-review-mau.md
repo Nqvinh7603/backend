@@ -4,6 +4,7 @@ description: "Khi reviewer, tác giả và bot review không đồng ý: phân l
 date: 2026-11-18
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]

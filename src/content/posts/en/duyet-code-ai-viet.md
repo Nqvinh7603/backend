@@ -4,6 +4,7 @@ description: "AI-written PRs are long, confident and plausible. How to let machi
 date: 2026-11-27
 area: devops-tooling
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [code-review, ai-generated-code, archunit, mutation-testing, static-analysis, pull-request]

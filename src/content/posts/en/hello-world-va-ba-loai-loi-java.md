@@ -4,6 +4,7 @@ description: "Why an error found later costs more: compile errors, runtime error
 date: 2026-11-17
 area: java-core
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [hello-world, javac, integer-division, compile-error, integer-overflow]

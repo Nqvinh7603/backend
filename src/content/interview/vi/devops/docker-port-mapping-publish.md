@@ -1,7 +1,7 @@
 ---
 title: "Port mapping trong Docker là gì? -p, EXPOSE và -P khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 260
 subtopic: docker
 tags: [docker, network, port]

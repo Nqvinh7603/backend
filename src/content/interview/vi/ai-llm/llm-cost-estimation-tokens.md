@@ -1,7 +1,7 @@
 ---
 title: "Ước lượng chi phí của một tính năng dùng LLM thế nào?"
 level: mid
-access: free
+access: pro
 order: 140
 subtopic: basics
 tags: [llm, token, cost, estimation]

@@ -4,6 +4,7 @@ description: "Vì sao số đếm lệch, cờ dừng không có tác dụng và
 date: 2026-11-17
 area: concurrency
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]

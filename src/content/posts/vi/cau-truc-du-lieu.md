@@ -4,6 +4,7 @@ description: "Vì sao cùng một vòng lặp mà chạy 3 ms hay 5 giây: chi p
 date: 2026-11-17
 area: dsa
 level: junior
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [array, linked-list, stack, queue, cache-locality]

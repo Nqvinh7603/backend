@@ -1,7 +1,7 @@
 ---
 title: "HTTP caching hoạt động thế nào: Cache-Control, no-cache, no-store và ETag?"
 level: mid
-access: free
+access: pro
 order: 130
 subtopic: http-network
 tags: [http, caching, performance]

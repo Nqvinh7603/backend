@@ -4,6 +4,7 @@ description: "Fixed window, sliding log, sliding window counter, leaky bucket an
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: system-design
 tags: [rate-limiting, token-bucket, redis, lua, api-gateway]

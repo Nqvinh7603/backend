@@ -1,7 +1,7 @@
 ---
 title: "Java truyền tham trị hay truyền tham chiếu?"
 level: junior
-access: free
+access: pro
 order: 250
 subtopic: types-operators
 tags: [methods, memory]

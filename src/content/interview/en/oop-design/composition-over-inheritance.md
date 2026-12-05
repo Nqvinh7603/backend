@@ -1,7 +1,7 @@
 ---
 title: "What does \"favor composition over inheritance\" mean? Give an example of inheritance causing harm?"
 level: mid
-access: free
+access: pro
 order: 180
 subtopic: oop-basics
 tags: [oop, composition, inheritance]

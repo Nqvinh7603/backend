@@ -1,7 +1,7 @@
 ---
 title: "What is hybrid search, and why fuse results with Reciprocal Rank Fusion?"
 level: mid
-access: free
+access: pro
 order: 510
 subtopic: rag-search
 tags: [hybrid-search, rrf, full-text-search, vector-search]

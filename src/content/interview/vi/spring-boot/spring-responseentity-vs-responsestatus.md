@@ -1,7 +1,7 @@
 ---
 title: "ResponseEntity là gì? Khi nào trả ResponseEntity, khi nào trả object thẳng hoặc dùng @ResponseStatus?"
 level: junior
-access: free
+access: pro
 order: 330
 subtopic: web-mvc
 tags: [spring-mvc, response-entity, http-status]

@@ -4,6 +4,7 @@ description: "Mapping one-to-one, one-to-many and many-to-many in JPA: where the
 date: 2026-11-17
 area: database
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]

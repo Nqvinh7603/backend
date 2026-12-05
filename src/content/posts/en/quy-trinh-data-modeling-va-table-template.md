@@ -4,6 +4,7 @@ description: "Design a schema from its queries, not from boxes on a diagram: fou
 date: 2026-11-18
 area: database
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [data-modeling, access-patterns, foreign-key, denormalization, audit-columns]

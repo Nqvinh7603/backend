@@ -4,6 +4,7 @@ description: "Actuator chạy thử trên Spring Boot 4.0.5: endpoint nào mở 
 date: 2026-11-19
 area: spring
 level: mid
+access: pro
 kind: practice
 series: backend-fundamentals
 tags: [spring-boot, actuator, micrometer, health-check, prometheus]

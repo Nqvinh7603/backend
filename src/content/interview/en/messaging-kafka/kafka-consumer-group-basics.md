@@ -1,7 +1,7 @@
 ---
 title: "How do Kafka consumer groups work, and when does a rebalance happen?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: kafka-core
 tags: [kafka, consumer-group, rebalance]

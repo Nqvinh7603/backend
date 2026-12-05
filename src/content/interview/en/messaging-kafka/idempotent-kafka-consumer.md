@@ -1,7 +1,7 @@
 ---
 title: "How do you design an idempotent Kafka consumer, and how long should you keep the processed-message table?"
 level: mid
-access: free
+access: pro
 order: 510
 subtopic: reliable-processing
 tags: [idempotency, kafka, consumer]

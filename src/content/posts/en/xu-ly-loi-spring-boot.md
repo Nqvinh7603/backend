@@ -4,6 +4,7 @@ description: "Designing custom exceptions with error codes, why try-catch in eve
 date: 2026-11-17
 area: java-core
 level: mid
+access: free
 kind: concept
 series: backend-fundamentals
 tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, error-response]

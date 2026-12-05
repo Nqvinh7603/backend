@@ -1,7 +1,7 @@
 ---
 title: "Which Docker commands do you use every day, and what for?"
 level: junior
-access: free
+access: pro
 order: 230
 subtopic: docker
 tags: [docker, cli]

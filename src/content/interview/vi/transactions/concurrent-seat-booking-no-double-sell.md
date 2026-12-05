@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế giữ chỗ/đặt vé sao cho không bao giờ bán một ghế cho hai người khi đồng thời?"
 level: senior
-access: pro
+access: pro_only
 order: 350
 subtopic: concurrency-control
 tags: [booking, concurrency, system-design]

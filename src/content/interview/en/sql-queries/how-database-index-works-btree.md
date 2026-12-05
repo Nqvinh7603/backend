@@ -1,7 +1,7 @@
 ---
 title: "What is an index, why does it speed up queries, and why do databases use B+trees?"
 level: junior
-access: free
+access: pro
 order: 410
 subtopic: indexes
 tags: [index, b-tree]

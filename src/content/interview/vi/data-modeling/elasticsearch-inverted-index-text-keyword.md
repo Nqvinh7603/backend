@@ -1,7 +1,7 @@
 ---
 title: "Inverted index trong Elasticsearch là gì, text khác keyword thế nào?"
 level: junior
-access: free
+access: pro
 order: 810
 subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]

@@ -4,6 +4,7 @@ description: "Context-dependent dimensions, dimensional vs alternative trade-off
 date: 2026-11-18
 area: system-design
 level: senior
+access: pro
 kind: concept
 series: backend-advanced
 tags: [trade-off, triz, cqrs, sidecar-pattern, boring-technology]

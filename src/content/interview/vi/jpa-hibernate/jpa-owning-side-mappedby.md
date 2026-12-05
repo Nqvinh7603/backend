@@ -1,7 +1,7 @@
 ---
 title: "Owning side trong quan hệ JPA là gì? mappedBy dùng để làm gì?"
 level: junior
-access: free
+access: pro
 order: 310
 subtopic: relationships
 tags: [relationships, mappedby, foreign-key]

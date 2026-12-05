@@ -1,7 +1,7 @@
 ---
 title: "Mapper interface trong MyBatis không có class implement, vậy ai chạy SQL? namespace và id ghép với nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 610
 subtopic: mybatis
 tags: [mybatis, mapper, proxy, spring-boot]

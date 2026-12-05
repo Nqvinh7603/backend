@@ -4,6 +4,7 @@ description: "Khi nào stream làm code dễ đọc hơn và khi nào làm khó 
 date: 2026-11-18
 area: java-core
 level: mid
+access: pro
 kind: concept
 series: backend-fundamentals
 tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-stream]

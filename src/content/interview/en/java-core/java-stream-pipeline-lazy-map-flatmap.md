@@ -1,7 +1,7 @@
 ---
 title: "How does a Stream work: intermediate vs terminal operations, laziness, and map vs flatMap?"
 level: junior
-access: free
+access: pro
 order: 720
 subtopic: lambda-streams
 tags: [stream, lambda]

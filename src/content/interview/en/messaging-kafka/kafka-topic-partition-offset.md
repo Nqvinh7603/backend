@@ -1,7 +1,7 @@
 ---
 title: "What are topics, partitions and offsets in Kafka, and how long does Kafka keep messages?"
 level: junior
-access: free
+access: pro
 order: 210
 subtopic: kafka-core
 tags: [kafka, partition, offset, retention]
