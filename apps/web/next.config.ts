@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
       { source: "/practice/", destination: "/project/#practice", permanent: false },
       { source: "/en/practice", destination: "/en/project/#practice", permanent: false },
       { source: "/en/practice/", destination: "/en/project/#practice", permanent: false },
+      // Link cũ / gõ nhầm tới Luyện SQL: danh sách SQL nằm ở tab SQL của Bài tập.
+      { source: "/sql-practice", destination: "/project/?track=sql#practice", permanent: false },
+      { source: "/sql-practice/", destination: "/project/?track=sql#practice", permanent: false },
+      { source: "/en/sql-practice", destination: "/en/project/?track=sql#practice", permanent: false },
+      { source: "/en/sql-practice/", destination: "/en/project/?track=sql#practice", permanent: false },
       // Bài đã gộp: ba bài generics thành một (generics-trong-java).
       ...["generics-type-erasure", "generics-wildcard-va-pecs"].flatMap((slug) => [
         { source: `/posts/${slug}`, destination: "/posts/generics-trong-java/", permanent: true },

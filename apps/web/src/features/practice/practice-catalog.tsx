@@ -1,64 +1,72 @@
 "use client";
 
-import { Bot, Check, Circle, CircleDot, LockKeyhole, RotateCcw } from "lucide-react";
+import { Bot, LockKeyhole, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchInput } from "@/components/ui/search-input";
 import { localePath, type Locale } from "@/lib/i18n";
-import { patchSearch } from "@/lib/url-state";
+import { useSearchField } from "@/lib/use-search-field";
+import { patchSearch, type HistoryMode } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { DifficultyMeter } from "./difficulty-meter";
 import { applyFilters, emptyFilters, hasActiveFilters, readFilters, STATUSES, type ExerciseStatus, type PracticeFilters } from "./filters";
+import { ChipGroup, GroupHeader, LevelCards, StatusIcon, Toolbar } from "./list-ui";
 import { usePracticeStatus } from "./practice-status";
+import { groupItems, levelProgress } from "./progress-groups";
 import { practiceStrings } from "./strings";
-import { DIFFICULTIES, KINDS, type PracticeSummary } from "./types";
+import { KINDS, type PracticeSummary } from "./types";
 
 type Topic = { value: string; label: string };
 type Props = { locale: Locale; items: PracticeSummary[]; topics: Topic[] };
-
-const ALL = "__all";
 
 // Bộ lọc đọc và ghi query string; mỗi lần đổi là một bước Back (pushState). Khung tĩnh (chưa chạy JS) là PracticeView.
 export function PracticeCatalog(props: Props) {
   const params = useSearchParams();
   const topics = useMemo(() => props.topics.map((topic) => topic.value), [props.topics]);
   const filters = readFilters(params, topics);
-  const update = useCallback(
-    (patch: Partial<PracticeFilters>) => {
-      const next = patchSearch(window.location.search, patch);
-      if (next !== window.location.search) window.history.pushState(null, "", `${window.location.pathname}${next}${window.location.hash}`);
-    },
-    [],
-  );
+  const update = useCallback((patch: Partial<PracticeFilters>, mode: HistoryMode = "push") => {
+    const next = patchSearch(window.location.search, patch);
+    if (next === window.location.search) return;
+    const url = `${window.location.pathname}${next}${window.location.hash}`;
+    if (mode === "replace") window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
+  }, []);
   return <PracticeView {...props} filters={filters} onChange={update} />;
 }
 
-export function PracticeView({ locale, items, topics, filters = emptyFilters, onChange }: Props & { filters?: PracticeFilters; onChange?: (patch: Partial<PracticeFilters>) => void }) {
+// Danh sách bài Java: ba thẻ tiến độ theo độ khó (bấm để lọc), một thanh công cụ (ô tìm + chip trạng thái, loại bài,
+// chủ đề), rồi các nhóm theo chủ đề, mỗi nhóm có x/y đã xong. Trạng thái chưa tải thì thẻ / nhóm tính 0 đã xong.
+export function PracticeView({ locale, items, topics, filters = emptyFilters, onChange }: Props & { filters?: PracticeFilters; onChange?: (patch: Partial<PracticeFilters>, mode?: HistoryMode) => void }) {
   const text = practiceStrings(locale);
-  const { statusOf, failed, ready, retry } = usePracticeStatus();
-  const { topic, difficulty, kind, status } = filters;
-  const shown = useMemo(() => applyFilters(items, { topic, difficulty, kind, status }, statusOf), [items, topic, difficulty, kind, status, statusOf]);
-  const done = ready ? items.filter((item) => statusOf(item.slug) === "done").length : null;
+  const { statusOf, failed, retry } = usePracticeStatus();
+  const shown = useMemo(() => applyFilters(items, filters, statusOf), [items, filters, statusOf]);
+  const isDone = useCallback((item: PracticeSummary) => statusOf(item.slug) === "done", [statusOf]);
+  const levels = useMemo(() => levelProgress(items, (item) => item.difficulty, isDone), [items, isDone]);
   const topicName = useMemo(() => new Map(topics.map((item) => [item.value, item.label])), [topics]);
-  const pick = (key: keyof PracticeFilters) => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
+  const groups = useMemo(() => groupItems(shown, (item) => item.topic, isDone, TOPIC_ORDER), [shown, isDone]);
+  const search = useSearchField(filters.q, (q, mode) => onChange?.({ q }, mode));
+  const set = <K extends keyof PracticeFilters>(key: K) => (value: PracticeFilters[K]) => onChange?.({ [key]: value });
 
   return (
     <div>
-      <div role="group" aria-label={text.filters.label} className="grid grid-cols-2 gap-2 border border-border bg-card p-3 md:grid-cols-4">
-        <FilterSelect label={text.filters.topic} value={topic} allLabel={text.filters.allTopics} onValueChange={pick("topic")} disabled={!onChange} items={topics} />
-        <FilterSelect label={text.filters.difficulty} value={difficulty} allLabel={text.filters.allDifficulties} onValueChange={pick("difficulty")} disabled={!onChange} items={DIFFICULTIES.map((value) => ({ value, label: text.difficulty[value] }))} />
-        <FilterSelect label={text.filters.kind} value={kind} allLabel={text.filters.allKinds} onValueChange={pick("kind")} disabled={!onChange} items={KINDS.map((value) => ({ value, label: text.kind[value] }))} />
-        <FilterSelect label={text.filters.status} value={status} allLabel={text.filters.allStatuses} onValueChange={pick("status")} disabled={!onChange} items={STATUSES.map((value) => ({ value, label: text.status[value] }))} />
+      <LevelCards label={text.list.levels} levels={levels} names={text.difficulty} count={text.list.count} filterLabel={text.list.levelFilter} active={filters.difficulty} onPick={onChange && set("difficulty")} />
+
+      <div role="search" aria-label={text.filters.label} className="mt-4">
+        <Toolbar search={<SearchInput {...search.inputProps} placeholder={text.list.search} aria-label={text.list.search} clearLabel={text.list.searchClear} inputClassName="h-9 bg-card" disabled={!onChange} />}>
+          <ChipGroup label={text.filters.status} value={filters.status} onChange={set("status")} disabled={!onChange} chips={[{ value: "", label: text.filters.all }, ...STATUSES.map((value) => ({ value, label: text.status[value] }))]} />
+          <ChipGroup label={text.filters.kind} value={filters.kind} onChange={set("kind")} disabled={!onChange} chips={[{ value: "", label: text.filters.allKinds }, ...KINDS.map((value) => ({ value, label: text.kind[value] }))]} />
+        </Toolbar>
+        <div className="mt-2 -mx-1 overflow-x-auto px-1 scrollbar-clean">
+          <ChipGroup label={text.filters.topic} value={filters.topic} onChange={set("topic")} disabled={!onChange} chips={[{ value: "", label: text.filters.allTopics }, ...topics]} />
+        </div>
       </div>
 
       <div className="mt-3 flex h-6 items-center justify-between gap-4">
         <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
           {text.shown(shown.length, items.length)}
         </p>
-        <span className="flex-1" />
-        {done !== null && <p className="text-meta text-muted-foreground tabular-nums">{text.progress(done, items.length)}</p>}
         {hasActiveFilters(filters) && (
           <button type="button" onClick={() => onChange?.(emptyFilters)} className="inline-flex min-h-6 cursor-pointer items-center text-meta font-semibold text-primary underline-offset-4 hover:underline">
             {text.clear}
@@ -75,12 +83,17 @@ export function PracticeView({ locale, items, topics, filters = emptyFilters, on
         </div>
       )}
 
-      {shown.length ? (
-        <ol className="mt-2 border-t border-border">
-          {shown.map((item) => (
-            <Row key={item.slug} locale={locale} item={item} status={statusOf(item.slug)} topic={topicName.get(item.topic) ?? item.topic} />
-          ))}
-        </ol>
+      {groups.length ? (
+        groups.map((group) => (
+          <section key={group.key} className="mt-6" aria-labelledby={`topic-${group.key}`}>
+            <GroupHeader id={`topic-${group.key}`} title={topicName.get(group.key) ?? group.key} tally={group} text={text.list.group(group.done, group.total)} />
+            <ol>
+              {group.items.map((item) => (
+                <Row key={item.slug} locale={locale} item={item} status={statusOf(item.slug)} />
+              ))}
+            </ol>
+          </section>
+        ))
       ) : (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-y border-border py-4">
           <p className="text-ui text-muted-foreground">{text.empty}</p>
@@ -93,7 +106,10 @@ export function PracticeView({ locale, items, topics, filters = emptyFilters, on
   );
 }
 
-const Row = memo(function Row({ locale, item, status, topic }: { locale: Locale; item: PracticeSummary; status: ExerciseStatus | undefined; topic: string }) {
+// Thứ tự nhóm chủ đề: nền tảng trước (giống lộ trình), chủ đề lạ xếp cuối.
+const TOPIC_ORDER = ["java-core", "oop-design", "dsa", "database", "api-web", "spring", "concurrency", "security", "devops-tooling", "system-design"];
+
+const Row = memo(function Row({ locale, item, status }: { locale: Locale; item: PracticeSummary; status: ExerciseStatus | undefined }) {
   const text = practiceStrings(locale);
   return (
     <li className="border-b border-border">
@@ -106,7 +122,6 @@ const Row = memo(function Row({ locale, item, status, topic }: { locale: Locale;
               {item.kind === "fix-ai" && <Bot className="size-3.5" aria-hidden="true" />}
               {text.kind[item.kind]}
             </span>
-            <span>{topic}</span>
             {item.lab && <span>{text.lab}</span>}
             {item.access === "pro" && (
               <span className="inline-flex items-center gap-1">
@@ -128,31 +143,3 @@ const Row = memo(function Row({ locale, item, status, topic }: { locale: Locale;
     </li>
   );
 });
-
-function StatusIcon({ status, label }: { status: ExerciseStatus | undefined; label: string | undefined }) {
-  const icon = status === "done" ? <Check className="size-4 text-success" strokeWidth={3} /> : status === "attempted" ? <CircleDot className="size-4 text-primary" /> : <Circle className="size-4 text-border-strong" />;
-  return (
-    <span className="flex h-6 items-center" title={label}>
-      <span aria-hidden="true">{icon}</span>
-      {label && <span className="sr-only">{label}</span>}
-    </span>
-  );
-}
-
-function FilterSelect({ label, value, allLabel, items, onValueChange, disabled }: { label: string; value: string; allLabel: string; items: { value: string; label: string }[]; onValueChange: (value: string) => void; disabled?: boolean }) {
-  return (
-    <Select value={value || ALL} onValueChange={onValueChange} disabled={disabled}>
-      <SelectTrigger className="w-full" aria-label={label}>
-        <SelectValue>{items.find((item) => item.value === value)?.label ?? allLabel}</SelectValue>
-      </SelectTrigger>
-      <SelectContent className="max-h-80">
-        <SelectItem value={ALL}>{allLabel}</SelectItem>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
