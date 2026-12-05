@@ -44,13 +44,14 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   return (
     <PageBody className="max-w-[52rem]">
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
+      {/* Thành viên mới (7 ngày đầu): thẻ "Bắt đầu" trên cùng, trên cả tiêu đề; người khác thẻ không vẽ gì. */}
+      <OnboardingChecklist locale={lang} />
       <Suspense>
         <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
       </Suspense>
       <PageHeader title={text.title} lead={lead} />
       <HomeStart locale={lang} questionTotal={questionTotal}>
         <ConsentPrompt locale={lang} />
-        <OnboardingChecklist locale={lang} />
         <DailyChallengeCard locale={lang} />
         <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       </HomeStart>

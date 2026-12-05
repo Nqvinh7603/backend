@@ -9,7 +9,7 @@ import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PriceTag } from "./price-tag";
-import { cheapestPlan, type ProPlan } from "./types";
+import { cheapestPlan, planOrder, type ProPlan } from "./types";
 
 // Trang /pro (01/12/2026, chủ dự án: "feature so sánh kiểu pricing"): ba cột Khách · Thành viên · Pro, rồi bảng quyền lợi.
 // Công khai và lập chỉ mục. Giá lấy từ GET /api/pro/plans (công khai, có ưu đãi đang chạy); "Gói hiện tại" theo
@@ -61,6 +61,9 @@ function strings(locale: Locale, free: number, pro: number) {
             ],
           },
         ] satisfies { title: string; rows: Row[] }[],
+        // Câu hỏi về gói trọn đời: nói thật, không hứa gì hơn việc site còn chạy.
+        lifetimeQ: "Pro trọn đời kéo dài bao lâu?",
+        lifetimeA: "Trả một lần, dùng suốt thời gian SteelReed còn hoạt động. Không gia hạn, không thu thêm.",
         request: "Đang tìm việc, chưa tiện trả phí?",
         requestAction: "Xin mở Pro miễn phí",
         yes: "Có",
@@ -106,6 +109,8 @@ function strings(locale: Locale, free: number, pro: number) {
             ],
           },
         ] satisfies { title: string; rows: Row[] }[],
+        lifetimeQ: "How long does Lifetime Pro last?",
+        lifetimeA: "Pay once and use it for as long as SteelReed runs. No renewals, no extra charges.",
         request: "Job hunting and can't pay right now?",
         requestAction: "Ask for free Pro",
         yes: "Yes",
@@ -173,7 +178,8 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
-  const sorted = plans ? [...plans].sort((a, b) => a.months - b.months) : [];
+  const sorted = plans ? [...plans].sort(planOrder) : [];
+  const hasLifetime = sorted.some((plan) => plan.lifetime);
   const cheapest = plans?.length ? cheapestPlan(plans) : null;
   const href: Record<Tier, string> = {
     guest: localePath(locale, "/interview/"),
@@ -283,6 +289,12 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
             ))}
           </table>
         </div>
+        {hasLifetime && (
+          <dl className="mt-4 border-l-2 border-primary pl-3">
+            <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
+            <dd className="mt-0.5 text-ui text-muted-foreground">{t.lifetimeA}</dd>
+          </dl>
+        )}
         <p className="mt-4 text-ui text-muted-foreground">
           {t.request}{" "}
           <Link href={`${localePath(locale, CHECKOUT)}#pro-request`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">

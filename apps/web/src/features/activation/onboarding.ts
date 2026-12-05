@@ -6,7 +6,8 @@
 // API (GET /api/onboarding) là nơi quyết định và lưu: (a), (b) đọc từ bảng tiến độ thật, (c) do trình mô phỏng báo.
 // Ở máy này, (a) còn được đánh dấu ngay khi kho tiến độ có thẻ (đồng bộ lên API trễ vài giây).
 export type StepKey = "answer" | "code" | "simulation";
-export type OnboardingState = { visible: boolean; steps: Record<StepKey, boolean>; done: number; total: number; completed: boolean; endsAt?: string | null };
+// level: câu trả lời ở bước chào mừng (junior | middle | senior), để link của từng bước theo đúng level; API cũ không có.
+export type OnboardingState = { visible: boolean; steps: Record<StepKey, boolean>; done: number; total: number; completed: boolean; endsAt?: string | null; level?: string | null };
 
 export const STEP_ORDER: StepKey[] = ["answer", "code", "simulation"];
 
@@ -17,7 +18,7 @@ export const STARTERS: Record<StepKey, string> = {
   simulation: "/architecture/cache-aside/",
 };
 
-export type ChecklistView = { isShown: boolean; steps: { key: StepKey; isDone: boolean }[]; done: number; total: number; next: StepKey | null; isComplete: boolean };
+export type ChecklistView = { isShown: boolean; steps: { key: StepKey; isDone: boolean }[]; done: number; total: number; next: StepKey | null; isComplete: boolean; level: string | null };
 
 export function checklistView(state: OnboardingState | null | undefined, local: { hasLearnedCard: boolean }): ChecklistView {
   const server = state?.steps ?? { answer: false, code: false, simulation: false };
@@ -30,6 +31,7 @@ export function checklistView(state: OnboardingState | null | undefined, local: 
     total: STEP_ORDER.length,
     next: steps.find((step) => !step.isDone)?.key ?? null,
     isComplete: Boolean(state?.completed) || done === STEP_ORDER.length,
+    level: state?.level ?? null,
   };
 }
 

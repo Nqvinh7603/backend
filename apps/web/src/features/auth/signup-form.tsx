@@ -5,11 +5,13 @@ import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
+import { NEXT_COOKIE, safeNext } from "@/features/access/gate";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GoogleButton } from "./google-button";
+import { NEXT_MAX_AGE_SIGNUP } from "./post-auth";
 import { authStrings } from "./strings";
 import { turnstileProblem, TurnstileWidget, useTurnstile } from "./turnstile";
 
@@ -44,6 +46,9 @@ export function SignupForm({ locale }: { locale: Locale }) {
     setProblem(null);
     try {
       await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, marketingConsent: consent, notifyNewPosts: consent, turnstileToken: turnstile.token ?? undefined } });
+      // Đăng ký từ một trang cụ thể (?next=): nhớ trang đó 1 ngày, để bấm link xác nhận trong email xong là quay về đúng chỗ.
+      const next = safeNext(new URLSearchParams(window.location.search).get("next"));
+      if (next) document.cookie = `${NEXT_COOKIE}=${encodeURIComponent(next)}; Path=/; Max-Age=${NEXT_MAX_AGE_SIGNUP}; SameSite=Lax`;
       setSentTo(trimmedEmail);
     } catch (cause) {
       turnstile.reset();

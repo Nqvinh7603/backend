@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrialStatus } from "@/features/pro/types";
-import { accountStatus, accountStatusText } from "./account-status";
+import { accountStatus, accountStatusLine, accountStatusText } from "./account-status";
 
 const NOW = Date.parse("2026-12-05T03:00:00Z");
 const trial = (remaining: number, limit = 3): TrialStatus => ({ answers: { used: limit - remaining, limit, remaining }, code: { used: 0, limit: 1, remaining: 1 }, mock: { used: 0, limit: 1, remaining: 1 } });
@@ -19,8 +19,12 @@ describe("account menu status line", () => {
     expect(text(accountStatus({ tier: "PRO", proExpiresAt: "2026-12-05T02:00:00Z" }, null, NOW)).detail).toMatch(/hết hạn hôm nay$/);
   });
 
-  it("Given Pro without an end date, Then 'không thời hạn'", () => {
-    expect(text(accountStatus({ tier: "PRO", proExpiresAt: null }, null, NOW))).toEqual({ label: "Pro", detail: "không thời hạn" });
+  it("Given lifetime Pro (no end date), Then the menu reads 'Pro · trọn đời'", () => {
+    const status = accountStatus({ tier: "PRO", proExpiresAt: null }, null, NOW);
+    expect(text(status)).toEqual({ label: "Pro", detail: "trọn đời" });
+    expect(accountStatusLine(status, "vi")).toBe("Pro · trọn đời");
+    expect(accountStatusLine(status, "en")).toBe("Pro · lifetime");
+    expect(accountStatusLine(accountStatus({ tier: "PRO" }, null, NOW), "vi")).toBe("Pro · trọn đời");
   });
 
   it("Given a member with trial data, Then remaining/limit of today's Pro trials", () => {

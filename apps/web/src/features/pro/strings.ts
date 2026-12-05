@@ -29,6 +29,7 @@ const strings = {
     },
     promo: (left: number) => `Ưu đãi ra mắt — còn ${left} suất`,
     perMonths: (months: number) => `${months} tháng`,
+    lifetime: "trọn đời",
     request: {
       title: "Xin mở Pro",
       lead: "Không bắt buộc điền gì, nhưng vài dòng về mục tiêu giúp chủ site duyệt nhanh hơn.",
@@ -53,6 +54,9 @@ const strings = {
       choose: "Chọn gói",
       months: (months: number) => `${months} tháng`,
       perMonth: (price: string) => `≈ ${price}/tháng`,
+      oneTime: "Trả một lần, dùng suốt thời gian SteelReed còn hoạt động",
+      lifetimeOwned: "Bạn đã có Pro trọn đời",
+      lifetimeOwnedBody: "Pro của bạn không có ngày hết hạn, không cần mua thêm gói nào.",
       createOrder: "Tạo mã thanh toán",
       creating: "Đang tạo…",
       payTitle: "Quét mã để chuyển khoản",
@@ -76,7 +80,7 @@ const strings = {
       unlimited: "Tài khoản của bạn đã có Pro không giới hạn thời gian.",
       bypass: "Bạn là quản trị viên: đã xem được toàn bộ nội dung.",
       qrAlt: (amount: string, memo: string) => `Mã VietQR chuyển ${amount}, nội dung ${memo}`,
-      errors: { order_open: "Bạn đã báo chuyển khoản cho một đơn khác; chờ xác nhận trước khi tạo đơn mới.", payments_disabled: "Thanh toán đang tạm đóng.", invalid_input: "Gói này không còn bán, tải lại trang để chọn gói khác.", unauthorized: "Phiên đăng nhập đã hết, đăng nhập lại rồi thử tiếp.", forbidden: "Phiên làm việc đã cũ, tải lại trang rồi thử tiếp.", generic: "Chưa tạo được đơn, thử lại sau ít phút." },
+      errors: { already_lifetime: "Bạn đã có Pro trọn đời", order_open: "Bạn đã báo chuyển khoản cho một đơn khác; chờ xác nhận trước khi tạo đơn mới.", payments_disabled: "Thanh toán đang tạm đóng.", invalid_input: "Gói này không còn bán, tải lại trang để chọn gói khác.", unauthorized: "Phiên đăng nhập đã hết, đăng nhập lại rồi thử tiếp.", forbidden: "Phiên làm việc đã cũ, tải lại trang rồi thử tiếp.", generic: "Chưa tạo được đơn, thử lại sau ít phút." },
       terms: "Xem điều khoản thanh toán và hoàn tiền",
       voucher: {
         label: "Mã giảm giá",
@@ -132,6 +136,7 @@ const strings = {
     },
     promo: (left: number) => `Launch offer — ${left} spots left`,
     perMonths: (months: number) => `${months} months`,
+    lifetime: "lifetime",
     request: {
       title: "Request Pro",
       lead: "Nothing is required, but a few lines about your goal help the owner decide faster.",
@@ -156,6 +161,9 @@ const strings = {
       choose: "Choose a plan",
       months: (months: number) => `${months} months`,
       perMonth: (price: string) => `≈ ${price}/month`,
+      oneTime: "Pay once, use it for as long as SteelReed runs",
+      lifetimeOwned: "You already have Lifetime Pro",
+      lifetimeOwnedBody: "Your Pro has no end date; there is no plan left to buy.",
       createOrder: "Create payment code",
       creating: "Creating…",
       payTitle: "Scan to transfer",
@@ -179,7 +187,7 @@ const strings = {
       unlimited: "Your account already has Pro with no end date.",
       bypass: "You are an administrator: all content is already open to you.",
       qrAlt: (amount: string, memo: string) => `VietQR code to transfer ${amount} with message ${memo}`,
-      errors: { order_open: "You reported a payment for another order; wait for it to be confirmed first.", payments_disabled: "Payments are paused.", invalid_input: "This plan is no longer offered; reload to pick another.", unauthorized: "Your session expired; sign in again and retry.", forbidden: "This page is out of date; reload and retry.", generic: "Could not create the order; try again in a few minutes." },
+      errors: { already_lifetime: "You already have Lifetime Pro", order_open: "You reported a payment for another order; wait for it to be confirmed first.", payments_disabled: "Payments are paused.", invalid_input: "This plan is no longer offered; reload to pick another.", unauthorized: "Your session expired; sign in again and retry.", forbidden: "This page is out of date; reload and retry.", generic: "Could not create the order; try again in a few minutes." },
       terms: "Payment and refund terms",
       voucher: {
         label: "Discount code",
