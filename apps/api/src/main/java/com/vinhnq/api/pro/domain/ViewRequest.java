@@ -6,9 +6,14 @@ import java.util.regex.Pattern;
 
 /**
  * The full answer of a Pro question (access = pro) about to be served (reported by the web proxy). {@code question} is
- * {@code <topic>/<slug>}; {@code country} the two-letter code from Cloudflare (null when unknown).
+ * {@code <topic>/<slug>}; {@code country} the two-letter code from Cloudflare (null when unknown). {@code mock}: the
+ * answer is revealed inside a timed mock interview (a member without Pro then spends that day's mock trial).
  */
-public record ViewRequest(String question, String ip, String country, String userAgent) {
+public record ViewRequest(String question, String ip, String country, String userAgent, boolean mock) {
+
+	public ViewRequest(String question, String ip, String country, String userAgent) {
+		this(question, ip, country, userAgent, false);
+	}
 
 	private static final Pattern KEY = Pattern.compile("[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*");
 

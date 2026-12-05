@@ -122,16 +122,51 @@ class CodeRunTest extends IntegrationTestSupport {
 			.andExpect(status().isUnauthorized());
 	}
 
+	void useUpCodeTrial(AppUser user) {
+		jdbc.update("""
+				insert into pro_trial_use (user_id, day, kind, item)
+				select ?, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 'CODE', 'other-' || n from generate_series(1, 3) n
+				""", user.id());
+	}
+
 	@Test
-	void members_without_pro_read_the_exercise_but_cannot_run_it() throws Exception {
+	void members_without_pro_run_a_pro_exercise_on_the_trial_and_rerunning_it_is_free() throws Exception {
 		AppUser member = existingUser();
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member)))
+			.andExpect(jsonPath("$.access").value("pro"))
+			.andExpect(jsonPath("$.canRun").value(true))
+			.andExpect(jsonPath("$.trial.remaining").value(3))
+			.andExpect(jsonPath("$.trial.unlocked").value(false));
+		UUID id = queued(member, "RUN");
+		finish(id, List.of("x"), true, "");
+		assertThat(poll(member, id).get("status").asString()).isEqualTo("DONE");
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member)))
+			.andExpect(jsonPath("$.trial.used").value(1))
+			.andExpect(jsonPath("$.trial.unlocked").value(true));
+		queued(member, "SUBMIT");
+		assertThat(jdbc.queryForObject("select count(*) from pro_trial_use where user_id = ? and kind = 'CODE'",
+				Integer.class, member.id())).isEqualTo(1);
+	}
+
+	@Test
+	void members_without_pro_read_the_exercise_but_cannot_run_it_once_the_trial_is_used_up() throws Exception {
+		AppUser member = existingUser();
+		useUpCodeTrial(member);
 		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member))).andExpect(status().isOk());
 		submit(member, "RUN", exercise().starter()).andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error").value("pro_required"));
 		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member)))
 			.andExpect(jsonPath("$.access").value("pro"))
-			.andExpect(jsonPath("$.canRun").value(false));
+			.andExpect(jsonPath("$.canRun").value(false))
+			.andExpect(jsonPath("$.trial.remaining").value(0));
 		mvc.perform(get("/api/code/runs/" + UUID.randomUUID()).with(signedInAs(member))).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void pro_members_have_no_trial_on_exercises() throws Exception {
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(proUser())))
+			.andExpect(jsonPath("$.canRun").value(true))
+			.andExpect(jsonPath("$.trial").doesNotExist());
 	}
 
 	@Test

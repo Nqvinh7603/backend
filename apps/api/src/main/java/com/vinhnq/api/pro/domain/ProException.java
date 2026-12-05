@@ -29,4 +29,9 @@ public class ProException extends RuntimeException {
 		return new ProException(403, "pro_required", "This needs SteelReed Pro");
 	}
 
+	/** Same code as {@link #proRequired()} (clients already handle it); the message tells the trial is used up. */
+	public static ProException trialUsedUp() {
+		return new ProException(403, "pro_required", "Today's Pro trial is used up");
+	}
+
 }

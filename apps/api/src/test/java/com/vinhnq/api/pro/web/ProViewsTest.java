@@ -50,6 +50,11 @@ class ProViewsTest extends ProSupport {
 			.content("{\"question\":\"jvm/gc\"}")).andExpect(status().isForbidden());
 		mvc.perform(post("/api/internal/pro/views").header("X-Content-Token", TOKEN).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"question\":\"jvm/gc\"}")).andExpect(status().isUnauthorized());
+		// A member without Pro whose trial of the day is used up (ProTrialTest covers the trial itself).
+		jdbc.update("""
+				insert into pro_trial_use (user_id, day, kind, item)
+				select ?, (now() at time zone 'Asia/Ho_Chi_Minh')::date, 'ANSWER', 'jvm/used-' || n from generate_series(1, 3) n
+				""", member.id());
 		view(member, "jvm/gc", "VN", "s1").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error").value("pro_required"));
 		view(proUser(), "../etc", "VN", "s1").andExpect(status().isBadRequest());

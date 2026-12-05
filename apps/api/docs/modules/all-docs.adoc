@@ -81,6 +81,10 @@ include::module-pro.adoc[]
 plantuml::module-profile.puml[,,format=svg]
 include::module-profile.adoc[]
 
+== Activation
+plantuml::module-activation.puml[,,format=svg]
+include::module-activation.adoc[]
+
 == Auth
 plantuml::module-auth.puml[,,format=svg]
 include::module-auth.adoc[]

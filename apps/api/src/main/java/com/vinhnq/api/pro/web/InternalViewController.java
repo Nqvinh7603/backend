@@ -56,10 +56,13 @@ class InternalViewController {
 		return null;
 	}
 
-	record ViewBody(String question, String level, String access, String ip, String country, String userAgent) {
+	/** {@code purpose}: "mock" when the answer is revealed inside a timed mock interview. */
+	record ViewBody(String question, String level, String access, String ip, String country, String userAgent,
+			String purpose) {
 	}
 
-	record Allowed(boolean allowed, boolean bypass, int count, int limit) {
+	/** {@code trial}: opened with a Pro trial use; {@code remaining} trial uses left today (null for Pro). */
+	record Allowed(boolean allowed, boolean bypass, int count, int limit, boolean trial, Integer remaining) {
 	}
 
 	@PostMapping("/api/internal/pro/views")
@@ -75,11 +78,12 @@ class InternalViewController {
 			.flatMap(Optional::stream)
 			.collect(Collectors.toSet());
 		ViewOutcome outcome = views.record(user.id(), permissions, sessionKey(request),
-				new ViewRequest(body.question(), body.ip(), body.country(), body.userAgent()));
+				new ViewRequest(body.question(), body.ip(), body.country(), body.userAgent(), "mock".equals(body.purpose())));
 		if (outcome.allowed()) {
 			return ResponseEntity.ok()
 				.header(HttpHeaders.CACHE_CONTROL, "no-store")
-				.body(new Allowed(true, outcome.bypass(), outcome.count(), outcome.limit()));
+				.body(new Allowed(true, outcome.bypass(), outcome.count(), outcome.limit(), outcome.trial(),
+						outcome.trial() ? Math.max(0, outcome.limit() - outcome.count()) : null));
 		}
 		ProblemDetail problem = Problems.of(HttpStatus.TOO_MANY_REQUESTS, "daily_limit",
 				"Daily limit of " + outcome.limit() + " Pro answers reached");

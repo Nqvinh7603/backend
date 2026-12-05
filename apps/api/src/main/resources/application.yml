@@ -195,3 +195,8 @@ app:
     webhook-enabled: ${PAYMENT_WEBHOOK_ENABLED:false}
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
     sepay-api-key: ${SEPAY_API_KEY:} # SePay bank-feed webhook (POST /api/payments/sepay); empty = off
+    trial: # Pro trial of signed-in members without Pro, per Vietnam day, each item counted once a day
+      answers-per-day: ${PRO_TRIAL_ANSWERS:3} # distinct Pro answers
+      code-per-day: ${PRO_TRIAL_CODE:3} # distinct Pro exercises run / submitted
+      mocks-per-day: ${PRO_TRIAL_MOCKS:1} # timed mock interviews
+      mock-answers: 10 # Pro answers revealed inside that day's mock

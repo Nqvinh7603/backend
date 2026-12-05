@@ -2,6 +2,11 @@ package com.vinhnq.api.pro.web;
 
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.application.ProAccess;
+import com.vinhnq.api.pro.application.TrialService;
+import com.vinhnq.api.pro.domain.TrialKind;
+import com.vinhnq.api.pro.domain.TrialOutcome;
+import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.pro.application.PaymentService.PlanOffer;
 import com.vinhnq.api.pro.application.ProRequestService;
 import com.vinhnq.api.pro.domain.PaymentOrder;
@@ -55,6 +60,10 @@ class ProController {
 
 	private final PaymentService payments;
 
+	private final ProAccess access;
+
+	private final TrialService trials;
+
 	record EntitlementBody(String source, Instant expiresAt) {
 	}
 
@@ -69,8 +78,30 @@ class ProController {
 	record PlanBody(String code, String name, int priceVnd, int months, PromoBody promo) {
 	}
 
+	/** {@code trial}: today's Pro trial of a member without Pro (null for Pro and staff). */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
-			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order) {
+			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial) {
+	}
+
+	record CountBody(int used, int limit, int remaining) {
+
+		static CountBody of(TrialUsage.Count count) {
+			return new CountBody(count.used(), count.limit(), count.remaining());
+		}
+
+	}
+
+	record TrialBody(CountBody answers, CountBody code, CountBody mock, Instant resetAt) {
+
+		static TrialBody of(TrialUsage usage) {
+			return usage == null ? null : new TrialBody(CountBody.of(usage.answers()), CountBody.of(usage.code()),
+					CountBody.of(usage.mocks()), usage.resetAt());
+		}
+
+	}
+
+	/** {@code pro}: no trial needed; otherwise the mock trial was granted (or already used today, then free again). */
+	record MockTrialBody(boolean pro, int used, int limit, int remaining, Instant resetAt) {
 	}
 
 	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled) {
@@ -103,8 +134,20 @@ class ProController {
 		OrderBody order = payments.current(user.id()).map(o -> OrderBody.of(o, byCode.get(o.planCode()), lang, payments)).orElse(null);
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
+		TrialBody trial = status.isPro() ? null : TrialBody.of(trials.usage(user.id()));
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
-				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order));
+				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial));
+	}
+
+	/**
+	 * Starts a timed mock interview: Pro passes; a member without Pro spends today's mock trial (starting again the same
+	 * day is free) and may then reveal a few Pro answers inside it. 403 pro_required once today's trial is used.
+	 */
+	@PostMapping("/trial/mock")
+	ResponseEntity<MockTrialBody> startMock(@AuthenticationPrincipal SessionUser principal) {
+		TrialOutcome outcome = access.requireProOrTrial(principal, TrialKind.MOCK, "mock");
+		return noStore(new MockTrialBody(outcome.pro(), outcome.used(), outcome.limit(), outcome.remaining(),
+				outcome.resetAt()));
 	}
 
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
