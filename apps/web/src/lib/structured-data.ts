@@ -74,7 +74,13 @@ export type ArticleInput = {
   image: string;
   author: string;
   siteName: string;
+  // Bài Pro: phần sau chỗ cắt nằm trong khối class PAYWALL_CLASS (đầy đủ cho người được đọc, bảng mời Pro cho người khác).
+  paywalled?: boolean;
 };
+
+// Nội dung trả phí theo hướng dẫn của Google (isAccessibleForFree + hasPart.cssSelector): máy tìm kiếm nhận đúng bản khách
+// nhận (phần đầu bài + bảng mời), không cloaking; khai báo này cho Google biết phần còn lại bị khoá có chủ đích.
+export const PAYWALL_CLASS = "pro-gated";
 
 // Bài viết: TechArticle (bài kỹ thuật, có cấp độ độc giả ngầm hiểu qua nội dung).
 export function articleJsonLd(post: ArticleInput): Thing {
@@ -95,6 +101,7 @@ export function articleJsonLd(post: ArticleInput): Thing {
     author: { "@type": "Person", "@id": ids.author(), name: post.author, url: absoluteUrl(localePath(post.locale, "/about/")) },
     publisher: organization(post.siteName),
     isPartOf: { "@type": "WebSite", "@id": ids.website(post.locale), name: post.siteName, url: absoluteUrl(localePath(post.locale, "/")) },
+    ...(post.paywalled && { isAccessibleForFree: false, hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: `.${PAYWALL_CLASS}` } }),
   };
 }
 

@@ -49,7 +49,7 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
     const shared: ContentStatusChange = { status: status as Visibility | "inherit", publishAt: publishAt ? new Date(publishAt).toISOString() : INHERIT };
     if (row.type === "post") shared.featured = featured === INHERIT ? INHERIT : featured === "on";
     // Quyền truy cập đi cùng lệnh đổi trạng thái chung (lang "*"), y như status / featured; chỉ gửi khi đổi.
-    if (row.type === "question" && access !== (access0.override ?? INHERIT)) shared.access = access as Access | "inherit";
+    if (access !== (access0.override ?? INHERIT)) shared.access = access as Access | "inherit";
     try {
       await api("/admin/content/status", { method: "PUT", body: { items, ...shared } });
       for (const [lang, value, before] of [["vi", vi, row.languages.vi?.status ?? INHERIT], ["en", en, row.languages.en?.status ?? INHERIT]] as const) {
@@ -84,11 +84,9 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
               <Choice value={featured} onChange={setFeatured} options={Object.entries(text.featuredOptions)} label={text.featuredLabel} />
             </Field>
           )}
-          {row.type === "question" && (
-            <Field label={text.accessLabel} hint={text.accessHint}>
+          <Field label={text.accessLabel} hint={text.accessHint}>
               <Choice value={access} onChange={setAccess} options={[[INHERIT, text.accessDefault(text.access[access0.fm])], ...ACCESSES.map((value) => [value, text.access[value]])]} label={text.accessLabel} />
             </Field>
-          )}
           <Field label={text.publishAt} hint={text.publishAtHint} htmlFor="content-publish-at">
             <div className="flex gap-2">
               <Input id="content-publish-at" type="datetime-local" value={publishAt} onChange={(event) => setPublishAt(event.target.value)} className="flex-1" />

@@ -8,8 +8,9 @@ import { postCoverSrc } from "../cover-src";
 import { coverTheme } from "../covers";
 import { LevelMeter } from "./level-meter";
 import { PostCover } from "./post-cover";
+import { ProBadge } from "@/features/pro/pro-badge";
 
-type CardPost = Pick<PostMeta, "slug" | "title" | "description" | "tags" | "level" | "minutes" | "status">;
+type CardPost = Pick<PostMeta, "slug" | "title" | "description" | "tags" | "level" | "minutes" | "status" | "access">;
 
 // Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, mô tả 2 dòng, tối đa 3 tag, phút đọc và cấp độ.
 // Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền và phóng nhẹ bìa.
@@ -20,7 +21,11 @@ export function PostCard({ post, locale, priority, className }: { post: CardPost
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className={cn("group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong", className)}>
       <PostCover src={postCoverSrc(locale, post.slug)} priority={priority} className="border-b border-border" />
       <span className="flex flex-1 flex-col p-4 sm:p-5">
-        {stage && <StageBadge stageId={stage.id} label={stage.title[locale].replace(/^\d+\.\s*/, "")} />}
+        <span className="flex items-center justify-between gap-3">
+          {stage ? <StageBadge stageId={stage.id} label={stage.title[locale].replace(/^\d+\.\s*/, "")} /> : <span />}
+          {/* Bài cần Pro (khách / thành viên chỉ đọc được phần đầu bài): nhãn nhỏ góc phải, người đã Pro không thấy. */}
+          {post.access && post.access !== "free" && <ProBadge />}
+        </span>
         <span className="mt-3 line-clamp-2 text-item text-foreground underline-offset-4 group-hover:text-primary" title={post.title}>{post.title}</span>
         <span className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
         {post.tags.length > 0 && (
@@ -56,14 +61,17 @@ export function StageBadge({ stageId, label, className }: { stageId: string; lab
 }
 
 // Dòng gọn có ảnh bìa nhỏ (Bài liên quan ở cột phải, cuối bài).
-export function PostMini({ post, locale }: { post: Pick<PostMeta, "slug" | "title" | "minutes">; locale: Locale }) {
+export function PostMini({ post, locale }: { post: Pick<PostMeta, "slug" | "title" | "minutes" | "access">; locale: Locale }) {
   const strings = getStrings(locale);
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 py-3">
       <PostCover src={postCoverSrc(locale, post.slug)} className="border border-border" />
       <span className="min-w-0">
         <span className="line-clamp-2 text-ui font-bold text-foreground group-hover:text-primary" title={post.title}>{post.title}</span>
-        <span className="mt-1 block text-meta text-muted-foreground tabular-nums">{strings.web.minutes(post.minutes)}</span>
+        <span className="mt-1 flex items-center gap-2 text-meta text-muted-foreground tabular-nums">
+          {strings.web.minutes(post.minutes)}
+          {post.access && post.access !== "free" && <ProBadge />}
+        </span>
       </span>
     </Link>
   );

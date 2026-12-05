@@ -83,7 +83,16 @@ describe("question access", () => {
     expect(resolveStatus(map, "question", "q", "vi", { access: "free" }, NOW_).access).toBe("free");
   });
 
-  it("posts are always free (the field does not apply)", () => {
-    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "p", "vi", { access: "pro" }, NOW_).access).toBe("free");
+  it("posts default to free, and take pro / pro_only from frontmatter or an override", () => {
+    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "p", "vi", {}, NOW_).access).toBe("free");
+    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "p", "vi", { access: "pro" }, NOW_).access).toBe("pro");
+    const map = toStatusMap({ version: "v", items: [{ type: "post", slug: "p", lang: "*", access: "pro_only" }] });
+    expect(resolveStatus(map, "post", "p", "vi", { access: "pro" }, NOW_).access).toBe("pro_only");
+  });
+
+  it("accepts pro_only in frontmatter and keeps questions pro by default", () => {
+    expect(frontmatterStatus({ access: "pro_only" }).access).toBe("pro_only");
+    expect(frontmatterStatus({ access: "gold" }).access).toBeUndefined();
+    expect(resolveStatus(EMPTY_STATUS_MAP, "question", "q", "vi", {}, NOW_).access).toBe("pro");
   });
 });

@@ -5,9 +5,15 @@
 export type ContentType = "post" | "question";
 export type Visibility = "published" | "hidden" | "members";
 export type ContentLang = "vi" | "en";
-// Truy cập của câu phỏng vấn: free = kiến thức phổ biến (thành viên nào cũng đọc đủ), pro = bí kíp (chỉ Pro).
-// Câu không ghi access trong frontmatter và không có ghi đè: pro (đóng cửa khi nghi ngờ). Bài viết không dùng trường này.
-export type Access = "free" | "pro";
+// Truy cập của câu phỏng vấn và bài viết (05/12/2026):
+//   free      ai cũng đọc đủ (câu hỏi: mọi thành viên; bài viết: cả khách)
+//   pro       Pro đọc đủ; thành viên chưa Pro mở được bằng lượt dùng thử Pro mỗi ngày; còn lại thấy bản xem trước / phần đầu bài
+//   pro_only  chỉ Pro: lượt dùng thử không bao giờ mở được (câu khó nhất, bài chuyên sâu nhất)
+// Không ghi access ở đâu cả: câu hỏi là pro (đóng cửa khi nghi ngờ), bài viết là free (bài cũ chưa gắn cờ vẫn mở như trước).
+export type Access = "free" | "pro" | "pro_only";
+export const ACCESS_LEVELS: Access[] = ["free", "pro", "pro_only"];
+// Cần Pro (hay một lượt thử, với "pro"): mọi mức trừ free.
+export const isLocked = (access: Access) => access !== "free";
 export type StatusFields = { status?: Visibility | null; featured?: boolean | null; publishAt?: string | null; access?: Access | null };
 export type OverrideRow = StatusFields & { type: ContentType; slug: string; lang: "*" | ContentLang };
 // Bản đồ trạng thái từ API: chỉ những mục đã bị đổi (nhỏ). `ok: false` nghĩa là chưa lấy được (API sập, lúc build).
@@ -19,7 +25,11 @@ export const CONTENT_STATUS_TAG = "content-status";
 export const EMPTY_STATUS_MAP: StatusMap = { version: "none", ok: false, items: {} };
 
 export function isAccess(value: unknown): value is Access {
-  return value === "free" || value === "pro";
+  return value === "free" || value === "pro" || value === "pro_only";
+}
+
+export function defaultAccess(type: ContentType): Access {
+  return type === "question" ? "pro" : "free";
 }
 
 export function isVisibility(value: unknown): value is Visibility {
@@ -63,7 +73,7 @@ export function resolveStatus(map: StatusMap, type: ContentType, slug: string, l
   const featured = type === "post" && Boolean(pick("featured", own, shared, frontmatter));
   const publishAt = status === "hidden" ? undefined : pick("publishAt", own, shared, frontmatter);
   const scheduled = Boolean(publishAt && Date.parse(publishAt) > now);
-  const access: Access = type === "question" ? (pick("access", own, shared, frontmatter) ?? "pro") : "free";
+  const access: Access = pick("access", own, shared, frontmatter) ?? defaultAccess(type);
   return { status: scheduled ? "hidden" : status, featured, publishAt: publishAt ?? undefined, scheduled, access };
 }
 

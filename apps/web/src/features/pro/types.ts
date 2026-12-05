@@ -26,7 +26,8 @@ export type ProOrder = {
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
-export type TrialStatus = { answers: TrialCount; code: TrialCount; mock: TrialCount; resetAt?: string | null };
+// posts: lượt đọc đủ bài Pro (API trước 05/12/2026 chưa có).
+export type TrialStatus = { answers: TrialCount; code: TrialCount; mock: TrialCount; posts?: TrialCount; resetAt?: string | null };
 export type ProStatus = {
   tier: Tier;
   bypass: boolean;

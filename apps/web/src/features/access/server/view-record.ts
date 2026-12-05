@@ -11,7 +11,8 @@ import { createHash } from "node:crypto";
 //   unavailable   API lỗi / quá giờ: không trả nội dung (fail closed)
 export type ViewDecision = { kind: "allowed" } | { kind: "limit"; resetAt?: string } | { kind: "pro_required" } | { kind: "invalid" } | { kind: "unavailable" };
 // purpose "mock": đáp án lật trong buổi Phỏng vấn thử (thành viên chưa Pro dùng lượt của buổi thử, không tốn lượt mở câu).
-export type ViewInput = { question: string; ip: string; country?: string | null; userAgent?: string | null; purpose?: "mock" };
+// access: "pro_only" thì API không bao giờ dùng lượt thử (proxy đã chặn trước, đây là lớp thứ hai).
+export type ViewInput = { question: string; access?: string; ip: string; country?: string | null; userAgent?: string | null; purpose?: "mock" };
 
 type Options = { origin: string; token: string; fetch?: typeof fetch; now?: () => number; ttlMs?: number; maxEntries?: number; timeoutMs?: number };
 

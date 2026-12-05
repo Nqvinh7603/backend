@@ -14,6 +14,9 @@
 //   POST /api/pro/trial/mock      buổi Phỏng vấn thử: 200 Pro, 403 pro_required (thành viên coi như hết lượt thử)
 //   POST /api/internal/pro/trials lượt thử chạy code Pro (SQL / bài dự án): 200 Pro hoặc "valid-trial-…", 403 pro_required
 //   POST /api/internal/funnel     bảng mời Pro khách thấy (204)
+//   POST /api/internal/pro/post-reads  đọc đủ bài Pro: Pro / admin 200; "valid-trial-…" có 3 lượt đọc thử / ngày (mỗi bài
+//                                 một lần, peek không trừ lượt), bài pro_only luôn 403; thành viên khác 403 pro_required
+//   GET  /__mock/post-reads       các lượt đọc thử đã trừ (check-gate kiểm prefetch / RSC không trừ lượt)
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 
@@ -44,12 +47,18 @@ function sessionOf(request) {
 const isValid = (session) => Boolean(session) && (session === "e2e" || session.startsWith("valid-"));
 const tierOf = (session) => (session.startsWith("valid-admin") || session.startsWith("valid-pro") || session.startsWith("valid-limit") ? "PRO" : "MEMBER");
 const views = [];
+const postReads = [];
+const trialLeft = (session) => 3 - postReads.filter((read) => read.session === session).length;
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://mock");
   if (url.pathname === "/__mock/content") {
     content = { ...content, revision: content.revision + 1, items: JSON.parse((await readBody(request)) || "[]") };
     response.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/__mock/post-reads") {
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(postReads));
     return;
   }
   if (url.pathname === "/__mock/views") {
@@ -122,6 +131,18 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "application/json" }).end('{"allowed":true,"pro":false,"remaining":2}');
     return;
   }
+  if (url.pathname === "/api/internal/pro/post-reads" && request.method === "POST") {
+    const body = JSON.parse((await readBody(request)) || "{}");
+    const json = { "Content-Type": "application/json" };
+    if (request.headers["x-content-token"] !== contentToken || !isValid(session)) return void response.writeHead(401, json).end('{"error":"unauthenticated"}');
+    if (tierOf(session) === "PRO") return void response.writeHead(200, json).end('{"allowed":true,"pro":true}');
+    const isTrial = session.startsWith("valid-trial");
+    const unlocked = postReads.some((read) => read.session === session && read.post === body.post);
+    if (!isTrial || body.access === "pro_only" || (!unlocked && (body.peek || trialLeft(session) <= 0))) return void response.writeHead(403, json).end('{"error":"pro_required"}');
+    if (!unlocked) postReads.push({ session, post: body.post });
+    response.writeHead(200, json).end(JSON.stringify({ allowed: true, pro: false, remaining: trialLeft(session), limit: 3 }));
+    return;
+  }
   // Phễu: bảng mời Pro mà khách thấy (proxy gọi kèm X-Content-Token).
   if (url.pathname === "/api/internal/funnel" && request.method === "POST") {
     await readBody(request);
@@ -163,6 +184,8 @@ const server = http.createServer(async (request, response) => {
         paymentsEnabled: true,
         order: null,
         plans: MOCK_PLANS,
+        // Chỉ phiên "valid-trial-…" có lượt thử (bài Pro); phiên thành viên khác giữ như API cũ (không có trường trial).
+        ...(session.startsWith("valid-trial") ? { trial: { answers: { used: 3, limit: 3, remaining: 0 }, code: { used: 3, limit: 3, remaining: 0 }, mock: { used: 1, limit: 1, remaining: 0 }, posts: { used: 3 - trialLeft(session), limit: 3, remaining: trialLeft(session) }, resetAt: new Date(Date.now() + 3_600_000).toISOString() } } : {}),
       }),
     );
     return;

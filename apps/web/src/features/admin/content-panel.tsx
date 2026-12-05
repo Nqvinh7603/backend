@@ -102,9 +102,9 @@ export function ContentPanel({ locale }: { locale: Locale }) {
     api<ContentGroup[]>("/admin/content/groups").then(setGroups, () => setGroups([]));
   }, []);
 
-  // Đổi bộ lọc thì về trang 1; đổi loại thì bỏ chặng / chủ đề (thuộc loại cũ) và quyền truy cập (bài viết không có).
+  // Đổi bộ lọc thì về trang 1; đổi loại thì bỏ chặng / chủ đề (thuộc loại cũ).
   function update(change: Partial<Omit<Filters, "query">>) {
-    const next = { ...change, ...(change.type ? { group: ALL, ...(change.type === "post" ? { access: ALL } : {}) } : {}) };
+    const next = { ...change, ...(change.type ? { group: ALL } : {}) };
     setParams({ ...next, page: null }, "push", FILTER_DEFAULTS);
   }
 
@@ -136,7 +136,6 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   const someOnPage = !allOnPage && rows.some((row) => selected.has(rowKey(row)));
   const selection = [...selected.values()];
   const onlyPosts = selection.every((row) => row.type === "post");
-  const onlyQuestions = selection.every((row) => row.type === "question");
 
   const typeCounts = { post: 0, question: 0 };
   for (const group of groups) typeCounts[group.type] += group.count;
@@ -146,7 +145,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
 
   const sections: FilterSection[] = [
     { key: "status", label: text.columns.status, value: filters.status, onChange: (status) => update({ status }), options: [{ value: ALL, label: text.allStatus }, ...Object.entries(text.statusFilters).map(([value, label]) => ({ value, label }))] },
-    ...(filters.type !== "post" ? [{ key: "access", label: text.columns.access, value: filters.access, onChange: (access: string) => update({ access }), options: [{ value: ALL, label: text.allAccess }, { value: "free", label: text.access.free }, { value: "pro", label: text.access.pro }] }] : []),
+    { key: "access", label: text.columns.access, value: filters.access, onChange: (access: string) => update({ access }), options: [{ value: ALL, label: text.allAccess }, { value: "free", label: text.access.free }, { value: "pro", label: text.access.pro }, { value: "pro_only", label: text.access.pro_only }] },
     { key: "lang", label: text.langLabel, value: filters.lang, onChange: (lang) => update({ lang }), options: langOptions },
   ];
   const secondaryActive = (["status", "access", "lang"] as const).filter((key) => filters[key] !== ALL).length;
@@ -235,16 +234,17 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               </Button>
             </>
           )}
-          {onlyQuestions && (
-            <>
+          <>
               <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "free" }, selection)}>
                 {text.bulk.free}
               </Button>
               <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "pro" }, selection)}>
                 {text.bulk.pro}
               </Button>
+              <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "pro_only" }, selection)}>
+                {text.bulk.pro_only}
+              </Button>
             </>
-          )}
           <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => apply("reset", selection)}>
             {text.bulk.reset}
           </Button>
@@ -328,7 +328,7 @@ const ContentTableRow = memo(function ContentTableRow({ row, locale, text, isSel
   const main = resolved[langs[0]]!;
   const other = langs[1] && resolved[langs[1]]!.status !== main.status ? { lang: langs[1], status: resolved[langs[1]]!.status } : null;
   const title = row.titleVi ?? row.titleEn ?? row.slug;
-  const access = row.type === "question" ? rowAccess(row) : null;
+  const access = rowAccess(row);
   const isFromMarkdown = !row.shared && Object.keys(row.languages).length === 0;
   const updated = [row.shared, ...Object.values(row.languages)].filter(Boolean).sort((a, b) => (b!.updatedAt ?? "").localeCompare(a!.updatedAt ?? ""))[0];
 
@@ -362,7 +362,7 @@ const ContentTableRow = memo(function ContentTableRow({ row, locale, text, isSel
       <TableCell className="align-top">
         {access ? (
           <>
-            <span className={cn("text-ui font-semibold", access.effective === "pro" ? "text-primary" : "text-foreground")}>{text.access[access.effective]}</span>
+            <span className={cn("text-ui font-semibold", access.effective !== "free" ? "text-primary" : "text-foreground")}>{text.access[access.effective]}</span>
             {access.isOverridden && <span className="block text-meta text-muted-foreground">{text.accessOverridden}</span>}
           </>
         ) : null}

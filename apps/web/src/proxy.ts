@@ -13,7 +13,9 @@ import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
-import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
+import { contentTarget, createPreviewAccess, postTeaserTarget } from "@/features/content/server/preview-access";
+import { createPostReader, isDocumentRequest } from "@/features/access/server/post-read";
+import type { Access } from "@/features/content/status";
 import { sourceItems } from "@/features/content/server/source";
 import { createContentWatcher } from "@/features/content/server/watch";
 import { legacyAdminRedirect } from "@/features/admin/sections";
@@ -26,6 +28,7 @@ const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "h
 const guestViews = createSlidingWindow({ limit: Number(process.env.GUEST_PAGE_LIMIT ?? 120), windowMs: 10 * 60_000 });
 const recordView = createViewRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const spendTrial = createTrialRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
+const readPost = createPostReader({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const canPreview = createPreviewAccess({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 // Trạng thái bài / câu hỏi (features/content): mỗi tiến trình tự theo dõi version ở API và tự làm mới cache của mình.
 const selfOrigin = process.env.SELF_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
@@ -110,12 +113,12 @@ async function countLanding(source: string) {
   }
 }
 
-async function countGuestUpsell(request: NextRequest) {
+async function countGuestUpsell(request: NextRequest, detail = "question_guest") {
   try {
     await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/funnel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
-      body: JSON.stringify({ event: "upsell_shown", detail: "question_guest", guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
+      body: JSON.stringify({ event: "upsell_shown", detail, guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
       cache: "no-store",
       signal: AbortSignal.timeout(1_500),
     });
@@ -162,6 +165,16 @@ async function route(request: NextRequest): Promise<Response> {
   const guestPreview = isGated ? null : classifyGuestPreview(normalized);
   const previewItem = guestPreview && guestPreview.kind !== "list" ? guestPreview : null;
   if (previewItem && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+  // Bài Pro (access pro / pro_only, features/posts/paywall.ts): cùng URL hai bản (đầy đủ hay phần đầu bài) theo phiên, nên
+  // mọi đuôi file (.rsc, /index.rsc, .txt, .html) đều chặn như trang một mục ở trên; route nội bộ /teaser gõ thẳng thì về URL bài.
+  const teaserSlug = postTeaserTarget(normalized);
+  if (teaserSlug) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    return NextResponse.redirect(new URL(`${isEnglish ? "/en" : ""}/posts/${teaserSlug}/${request.nextUrl.search}`, request.url), 308);
+  }
+  const postAccess: Access = target?.type === "post" && content ? content.access : "free";
+  const isProPost = postAccess !== "free";
+  if (isProPost && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
   if (pathname.startsWith("/_next/") || hasFileSuffix(pathname)) return NextResponse.next();
 
   // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
@@ -200,7 +213,7 @@ async function route(request: NextRequest): Promise<Response> {
   }
   // Trang một câu hỏi mở cho khách: có cookie phiên thì vẫn hỏi API, để thành viên nhận bản đầy đủ (cookie hỏng: bản khách).
   const isQuestionPage = !isGated && proRoute?.kind === "question";
-  if ((isQuestionPage || previewItem) && sessionId) {
+  if ((isQuestionPage || previewItem || isProPost) && sessionId && !session) {
     session = applyViewAs(await checkSession.info(sessionId), viewAsCookie);
     if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
   }
@@ -256,6 +269,13 @@ async function route(request: NextRequest): Promise<Response> {
       headers = GUEST_PREVIEW_HEADERS;
     }
   }
+  if (isProPost && target) {
+    const teaser = `/${locale}/posts/${target.slug}/teaser/`;
+    const decision = await gatePost(request, target.slug, postAccess as Exclude<Access, "free">, session, sessionId);
+    rewriteTo = decision === "full" ? null : teaser;
+    // Khách và máy tìm kiếm nhận cùng bản phần đầu bài (lập chỉ mục được, không cloaking); người đăng nhập: không lập chỉ mục.
+    headers = isGated || isPreview || session?.state === "valid" ? MEMBER_HEADERS : GUEST_PREVIEW_HEADERS;
+  }
   if (pro && session) {
     const decision = await gatePro(request, pro, session, sessionId!, locale);
     if (decision instanceof Response) return decision;
@@ -307,9 +327,11 @@ async function gatePro(request: NextRequest, pro: ProRoute, session: EffectiveSe
   if (session.bypass) return null;
   // Quản trị xem với vai trò khác: thấy đúng trang của vai trò đó (Pro: đầy đủ, thành viên: bản khoá), không ghi lượt của ai.
   if (session.viewAs) return isPro ? null : denied();
+  // Câu pro_only: lượt dùng thử không mở được, nên người chưa Pro nhận trang khoá ngay, không hỏi API, không trừ lượt.
+  if (!isPro && access === "pro_only") return denied();
   if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
   const purpose = pro.kind === "answer" && request.nextUrl.searchParams.get("mock") === "1" ? "mock" : undefined;
-  const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent"), purpose });
+  const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, access, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent"), purpose });
   if (decision.kind === "allowed") return null;
   if (decision.kind === "pro_required") return denied();
   if (decision.kind === "limit") return pro.kind === "question" ? limitPage(locale, decision.resetAt) : NextResponse.json({ error: "daily_limit", resetAt: decision.resetAt }, { status: 429, headers: PRO_REQUIRED });
@@ -335,6 +357,27 @@ async function gateExercise(request: NextRequest, item: { kind: string; slug: st
   if (decision.kind === "invalid") return NextResponse.redirect(new URL(locale === "en" ? "/en/login/" : "/login/", request.url), { status: 307, headers: MEMBER_HEADERS });
   // API lỗi hay bản cũ chưa có route: không trả bài (fail closed) nhưng vẫn là một trang dùng được (bản khoá).
   return true;
+}
+
+// Bài Pro: "full" (bản đầy đủ) hay "teaser" (phần đầu bài + bảng mời Pro).
+//   khách / phiên hỏng                 → teaser (đếm một lượt mời ở phễu: post_paywall, khi người thật tự mở trang)
+//   Pro / quản trị (bypass)             → full, không đếm gì
+//   quản trị "xem với vai trò"          → bản của vai trò đó, không trừ lượt của ai
+//   chưa Pro + bài pro_only             → teaser, không hỏi API (lượt thử không mở được)
+//   chưa Pro + bài pro, tự mở trang     → hỏi API: còn lượt hôm nay (hay bài đã mở hôm nay) thì full, hết lượt → teaser
+//   chưa Pro + bài pro, RSC / prefetch  → chỉ hỏi bài đã mở hôm nay chưa (peek), không trừ lượt
+async function gatePost(request: NextRequest, slug: string, access: Exclude<Access, "free">, session: EffectiveSession | null, sessionId: string | undefined): Promise<"full" | "teaser"> {
+  const isDocument = isDocumentRequest(request.headers, request.nextUrl.searchParams) && !isPrefetch(request.headers);
+  if (session?.state !== "valid" || !sessionId) {
+    if (isDocument && isHumanNavigation(request.headers)) void countGuestUpsell(request, "post_paywall");
+    return "teaser";
+  }
+  const isPro = session.tier === "PRO" || session.bypass === true;
+  if (session.bypass) return "full";
+  if (session.viewAs || isPro) return isPro ? "full" : "teaser";
+  if (!isPro && access === "pro_only") return "teaser";
+  const decision = await readPost(sessionId, { post: slug, access, peek: !isDocument });
+  return decision.kind === "allowed" ? "full" : "teaser";
 }
 
 // Khách: mỗi IP 120 lượt xem trang / 10 phút. Request do trình duyệt tự gọi bằng fetch (prefetch, chuyển trang phía client:
