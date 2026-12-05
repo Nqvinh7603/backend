@@ -17,6 +17,7 @@ import { formatVnd, planOrder, type ProOrder } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
+import { profile } from "@/features/about/profile";
 
 function requestedPlan() {
   if (typeof window === "undefined") return null;
@@ -156,6 +157,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               </li>
             ))}
           </ol>
+          <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} />
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
             {status.autoConfirm ? (
               <>
@@ -251,6 +253,9 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               {t.terms}
             </Link>
           </div>
+          <div className="-mx-5 mt-5 -mb-5 sm:-mx-6 sm:-mb-6">
+            <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} />
+          </div>
         </section>
       )}
       {state.error && (
@@ -267,4 +272,20 @@ function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; tex
   if (!note) return null;
   const message = note.kind === "voucher" ? text.applied(note.code, note.percent) : note.kind === "promoBetter" ? text.promoBetter(note.code) : text.promo;
   return <p className="mt-1 text-meta font-medium text-primary">{message}</p>;
+}
+
+function TrustList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="border-t border-border px-5 py-4 sm:px-6">
+      <h3 className="text-ui font-semibold text-foreground">{title}</h3>
+      <ul className="mt-2 grid gap-1.5 text-ui text-muted-foreground">
+        {items.map((item) => (
+          <li key={item} className="flex gap-2">
+            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-success" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
