@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { LockKeyhole } from "lucide-react";
+import { ArrowDown, LockKeyhole } from "lucide-react";
 import { labAccess } from "@/features/labs/access";
 import { LabCount } from "@/features/labs/lab-progress";
 import { PhaseKitLink } from "@/features/labs/phase-kit";
@@ -26,11 +26,11 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/project">)
   return isLocale(lang) ? { title: labStrings(lang).title, description: practiceStrings(lang).pageLead } : {};
 }
 
-// Bài tập, hai phần: Luyện code (tab Java: bài chạy được, lọc theo chủ đề / độ khó / loại / trạng thái; tab SQL) rồi Dự án MiniWallet
-// (các bài "Tự tay làm" theo chặng, mỗi dòng một bài, số bước đã tick bên phải). Neo trái như các trang làm việc khác.
-// Vùng nội dung từ 72rem (1440 sidebar thu gọn, từ 1600 cả khi mở): thêm cột phải dính (tiến độ, "Tiếp tục", cách chấm
-// bài). Hẹp hơn: tiến độ + "Tiếp tục" nằm trên danh sách, cách chấm bài ở cuối trang. Dùng container query nên theo
-// bề ngang thật của vùng nội dung, đúng cả khi sidebar mở lẫn thu gọn.
+// Bài tập: một tên trang + một câu, rồi thẳng vào danh sách Luyện code (thanh công cụ Java | SQL, tìm, Bộ lọc; dòng tiến
+// độ; nhóm theo chủ đề), sau đó Dự án MiniWallet (các bài "Tự tay làm" theo chặng; link neo #miniwallet ở đầu trang).
+// Neo trái như các trang làm việc khác. Vùng nội dung từ 64rem (1440 cả khi sidebar mở): cột phải dính (tiến độ,
+// "Tiếp tục", cách chấm bài). Hẹp hơn: tiến độ + "Tiếp tục" nằm SAU danh sách (bài đầu tiên phải thấy ngay khi mở
+// trang), cách chấm bài ở cuối trang. Container query nên theo bề ngang thật của vùng nội dung.
 export default async function LabsPage({ params }: PageProps<"/[lang]/project">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -45,31 +45,36 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
   return (
     <PageBody className="@container mx-0 max-w-[104rem]">
       <PracticeStatusProvider locale={lang}>
-        <div className="grid grid-cols-[minmax(0,1fr)] @min-[72rem]:grid-cols-[minmax(0,1fr)_19rem] @min-[72rem]:gap-x-12 @min-[96rem]:grid-cols-[minmax(0,1fr)_22rem] @min-[96rem]:gap-x-16">
-          <PageHeader title={text.title} lead={practice.pageLead} className="@min-[72rem]:col-start-1" />
-          <aside aria-label={practice.rail.label} className="mt-8 max-w-[60rem] @min-[72rem]:col-start-2 @min-[72rem]:row-span-2 @min-[72rem]:row-start-1 @min-[72rem]:mt-0 @min-[72rem]:max-w-none">
-            <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[72rem]:sticky @min-[72rem]:top-20 @min-[72rem]:max-h-[calc(100dvh-6rem)] @min-[72rem]:grid-cols-1 @min-[72rem]:content-start @min-[72rem]:gap-4 @min-[72rem]:overflow-y-auto @min-[72rem]:pb-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_18rem] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,68rem)_22rem] @min-[96rem]:gap-x-16">
+          <div className="flex max-w-[60rem] flex-wrap items-end justify-between gap-x-6 gap-y-2 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none">
+            <PageHeader title={text.title} lead={practice.pageLead} />
+            <a href="#miniwallet" className="inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {practice.projectTitle}
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </a>
+          </div>
+          {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
+          <section id="practice" className="mt-6 max-w-[60rem] min-w-0 scroll-mt-20 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none" aria-labelledby="practice-title">
+            <h2 id="practice-title" className="sr-only">
+              {practice.sectionTitle}
+            </h2>
+            {/* Java: bài chạy trên máy chủ (features/practice); SQL: PostgreSQL trong trình duyệt (features/sql-practice). */}
+            <Suspense fallback={<TracksView locale={lang} counts={{ java: exercises.length, sql: sqlExercises.length }} java={<PracticeView locale={lang} items={exercises} topics={topics} />} sql={null} />}>
+              <PracticeTracks
+                locale={lang}
+                counts={{ java: exercises.length, sql: sqlExercises.length }}
+                java={<PracticeCatalog locale={lang} items={exercises} topics={topics} />}
+                sql={<SqlExerciseList locale={lang} exercises={sqlExercises} />}
+              />
+            </Suspense>
+          </section>
+          <aside aria-label={practice.rail.label} className="mt-12 max-w-[60rem] @min-[64rem]:col-start-2 @min-[64rem]:row-span-3 @min-[64rem]:row-start-1 @min-[64rem]:mt-0 @min-[64rem]:max-w-none">
+            <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[64rem]:sticky @min-[64rem]:top-20 @min-[64rem]:max-h-[calc(100dvh-6rem)] @min-[64rem]:grid-cols-1 @min-[64rem]:content-start @min-[64rem]:gap-4 @min-[64rem]:overflow-y-auto @min-[64rem]:pb-6">
               <ProjectRail locale={lang} java={exercises.map(({ slug, title }) => ({ slug, title }))} sql={sqlExercises.map(({ slug, title }) => ({ slug, title }))} phases={railPhases} />
-              <GradingNote locale={lang} className="hidden @min-[72rem]:block" />
+              <GradingNote locale={lang} className="hidden @min-[64rem]:block" />
             </div>
           </aside>
-          <div className="max-w-[60rem] min-w-0 @min-[72rem]:col-start-1 @min-[72rem]:max-w-none">
-            <section className="mt-10" aria-labelledby="practice">
-              <h2 id="practice" className="scroll-mt-20 text-heading text-foreground">
-                {practice.sectionTitle}
-              </h2>
-              <p className="mt-1 max-w-prose text-desc text-muted-foreground">{practice.sectionLead}</p>
-              {/* Java: bài chạy trên máy chủ (features/practice); SQL: PostgreSQL trong trình duyệt (features/sql-practice). */}
-              <Suspense fallback={<TracksView locale={lang} counts={{ java: exercises.length, sql: sqlExercises.length }} java={<PracticeView locale={lang} items={exercises} topics={topics} />} sql={null} />}>
-                <PracticeTracks
-                  locale={lang}
-                  counts={{ java: exercises.length, sql: sqlExercises.length }}
-                  java={<PracticeCatalog locale={lang} items={exercises} topics={topics} />}
-                  sql={<SqlExerciseList locale={lang} exercises={sqlExercises} />}
-                />
-              </Suspense>
-            </section>
-
+          <div className="max-w-[60rem] min-w-0 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none">
             <section className="mt-14" aria-labelledby="miniwallet">
               <h2 id="miniwallet" className="scroll-mt-20 text-heading text-foreground">
                 {practice.projectTitle}
@@ -117,7 +122,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                 )}
               </section>
             ))}
-            <GradingNote locale={lang} className="mt-14 max-w-prose @min-[72rem]:hidden" />
+            <GradingNote locale={lang} className="mt-14 max-w-prose @min-[64rem]:hidden" />
           </div>
         </div>
       </PracticeStatusProvider>

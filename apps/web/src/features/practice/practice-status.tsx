@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useCurrentUser } from "@/features/auth/current-user";
+import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { fetchExercises, type ExerciseSummary } from "@/features/coderun/api";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import type { ExerciseStatus } from "./filters";
 
-type PracticeStatus = { statusOf: (slug: string) => ExerciseStatus | undefined; failed: boolean; ready: boolean; retry: () => void };
+// phase: "guest" (không đăng nhập: không có trạng thái), "loading" (đang hỏi phiên hay danh sách), "ready", "error".
+type PracticeStatus = { statusOf: (slug: string) => ExerciseStatus | undefined; failed: boolean; ready: boolean; phase: "guest" | "loading" | "ready" | "error"; isPro: boolean; retry: () => void };
 
 const Context = createContext<PracticeStatus | null>(null);
 
@@ -15,7 +16,7 @@ const Context = createContext<PracticeStatus | null>(null);
 // gộp với dấu "đã giải" trong kho tiến độ của trình duyệt. Một provider cho cả trang /project/: danh sách bài và cột
 // tiến độ dùng chung một lần gọi.
 export function PracticeStatusProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const { user } = useCurrentUser();
+  const { user, isLoading } = useCurrentUser();
   const [remote, setRemote] = useState<Map<string, ExerciseSummary> | null | "error">(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -40,7 +41,9 @@ export function PracticeStatusProvider({ locale, children }: { locale: Locale; c
     },
     [isHydrated, remote, store.solved],
   );
-  const value = useMemo<PracticeStatus>(() => ({ statusOf, failed: remote === "error", ready: remote !== null && remote !== "error", retry: () => (setRemote(null), setAttempt((n) => n + 1)) }), [statusOf, remote]);
+  const phase = isLoading ? "loading" : !user ? "guest" : remote === "error" ? "error" : remote ? "ready" : "loading";
+  const isPro = isProUser(user);
+  const value = useMemo<PracticeStatus>(() => ({ statusOf, failed: remote === "error", ready: remote !== null && remote !== "error", phase, isPro, retry: () => (setRemote(null), setAttempt((n) => n + 1)) }), [statusOf, remote, phase, isPro]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

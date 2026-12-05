@@ -61,34 +61,55 @@ async function shoot(page: Page, name: string, width: number, collapsed = false,
   await page.screenshot({ path: path.join(SHOTS, `${name}-${width}${collapsed ? "-collapsed" : ""}.png`), fullPage: true });
 }
 
-test("Given the catalog, When filtering by kind and status, Then rows and counts follow and the URL keeps the filter", async ({ page, baseURL }) => {
+test("Given the catalog, When filtering by kind and status from the Filters popover, Then rows and counts follow, chips remove one filter and the URL keeps the filter", async ({ page, baseURL }) => {
   await mock(page, baseURL!);
   await page.goto("/project/");
   const practice = page.getByRole("region", { name: "Luyện code" });
-  await expect(page.getByRole("heading", { name: "Luyện code" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Dự án MiniWallet" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Bài tập" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dự án MiniWallet" })).toBeAttached();
+  await expect(page.getByRole("link", { name: "Dự án MiniWallet" })).toHaveAttribute("href", "#miniwallet");
   await expect(practice.getByText(`Đã xong 1/${slugs.length}`)).toBeVisible();
-  await practice.getByRole("combobox", { name: "Loại bài" }).click();
-  await page.getByRole("option", { name: "Sửa code AI" }).click();
+  // Bài đầu tiên thấy ngay khi mở trang (1440×900, sidebar mở).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const firstRow = practice.getByRole("listitem").first();
+  expect((await firstRow.boundingBox())!.y + 40).toBeLessThanOrEqual(900);
+
+  const pick = async (...options: string[]) => {
+    await practice.getByRole("button", { name: /^Bộ lọc/ }).click();
+    const dialog = page.getByRole("dialog");
+    for (const option of options) await dialog.getByText(option, { exact: true }).click();
+    await dialog.getByRole("button", { name: "Áp dụng" }).click();
+  };
+  await pick("Sửa code AI");
   await expect(page).toHaveURL(/kind=fix-ai/);
-  await expect(practice.getByText(`Hiển thị ${slugs.filter((slug) => props(slug).kind === "fix-ai").length}/${slugs.length} bài`)).toBeVisible();
-  await practice.getByRole("combobox", { name: "Trạng thái" }).click();
-  await page.getByRole("option", { name: "Đang làm" }).click();
+  const fixAi = slugs.filter((slug) => props(slug).kind === "fix-ai").length;
+  await expect(practice.getByRole("listitem")).toHaveCount(fixAi);
+  await expect(practice.getByText(`Hiển thị ${fixAi}/${slugs.length} bài`).first()).toBeAttached();
+  await expect(practice.getByRole("button", { name: /^Bộ lọc/ })).toContainText("1");
+  await pick("Đang làm");
   await expect(practice.getByRole("listitem")).toHaveCount(1);
   await expect(practice.getByRole("listitem").first()).toContainText("BigDecimal");
+  await practice.getByRole("button", { name: "Bỏ lọc Đang làm" }).click();
+  await expect(practice.getByRole("listitem")).toHaveCount(fixAi);
   await practice.getByRole("button", { name: "Xoá bộ lọc" }).click();
-  await expect(practice.getByText(`Hiển thị ${slugs.length}/${slugs.length} bài`)).toBeVisible();
+  await expect(practice.getByRole("listitem")).toHaveCount(slugs.length);
+  await practice.getByRole("group", { name: "Tiến độ theo độ khó" }).getByRole("button", { name: /^Khó/ }).click();
+  await expect(page).toHaveURL(/difficulty=hard/);
+  await expect(practice.getByRole("listitem")).toHaveCount(slugs.filter((slug) => props(slug).difficulty === "hard").length);
+  await practice.getByRole("searchbox").fill("khong-co-bai-nao");
+  await expect(practice.getByText("Không có bài nào khớp bộ lọc.")).toBeVisible();
+  await practice.getByRole("button", { name: "Xoá bộ lọc" }).click();
   await page.getByRole("link", { name: /^SQL/ }).click();
   await expect(page).toHaveURL(/track=sql/);
   await expect(practice.locator('a[href*="/practice/sql/"]').first()).toBeVisible();
   await page.getByRole("link", { name: /^Java/ }).click();
-  await expect(practice.getByText(`Hiển thị ${slugs.length}/${slugs.length} bài`)).toBeVisible();
+  await expect(practice.getByRole("listitem")).toHaveCount(slugs.length);
   await shoot(page, "project", 1440);
   await shoot(page, "project", 1920, true);
   await shoot(page, "project", 390);
 });
 
-test("Given a member with one exercise in progress, When the content area is wide or narrow, Then the progress rail sits right of the list or above it and Continue points to that exercise", async ({ page, baseURL }) => {
+test("Given a member with one exercise in progress, When the content area is wide or narrow, Then the progress rail sits right of the list or below it and Continue points to that exercise", async ({ page, baseURL }) => {
   await mock(page, baseURL!);
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/project/");
@@ -106,7 +127,7 @@ test("Given a member with one exercise in progress, When the content area is wid
   await page.reload();
   await expect(rail.getByText(`1/${slugs.length}`)).toBeVisible();
   const [narrowRail, narrowList] = [await rail.boundingBox(), await list.boundingBox()];
-  expect(narrowRail!.y + narrowRail!.height).toBeLessThanOrEqual(narrowList!.y);
+  expect(narrowRail!.y).toBeGreaterThanOrEqual(narrowList!.y + narrowList!.height);
   await expect(rail.getByRole("region", { name: "Cách chấm bài" })).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
