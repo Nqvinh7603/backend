@@ -197,8 +197,8 @@ class AdminContentController {
 	}
 
 	/**
-	 * {@code fmAccess}, {@code access} (shared override) and {@code effectiveAccess} are null for posts; a question
-	 * with no value anywhere is effectively pro.
+	 * {@code fmAccess} (frontmatter), {@code access} (shared override) and {@code effectiveAccess}: a question with no
+	 * value anywhere is effectively pro, a post free.
 	 */
 	record RowResponse(String type, String slug, String titleVi, String titleEn, String group, String groupLabel,
 			Instant date, Frontmatter frontmatter, OverrideResponse shared, Map<String, OverrideResponse> languages,
@@ -206,7 +206,6 @@ class AdminContentController {
 
 		static RowResponse from(ContentRow row) {
 			var item = row.item();
-			boolean question = item.key().type() == ContentType.QUESTION;
 			Access override = row.shared() == null ? null : row.shared().access();
 			return new RowResponse(item.key().type().key(), item.key().slug(), item.titleVi(), item.titleEn(), item.group(),
 					item.groupLabel(), item.date(),
@@ -217,7 +216,7 @@ class AdminContentController {
 						.stream()
 						.collect(Collectors.toMap(Map.Entry::getKey, e -> OverrideResponse.from(e.getValue()))),
 					item.fmAccess() == null ? null : item.fmAccess().key(), override == null ? null : override.key(),
-					question ? ContentRules.effectiveAccess(override, item.fmAccess()).key() : null);
+					ContentRules.effectiveAccess(item.key().type(), override, item.fmAccess()).key());
 		}
 
 	}

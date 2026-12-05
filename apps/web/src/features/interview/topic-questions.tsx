@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Layers, Lock, Mic } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Layers, Mic } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
+import { ProBadge } from "@/features/pro/pro-badge";
 import { Segmented } from "./card-parts";
 import { isLearned, type QuestionLevel } from "./deck";
 import { SetIcon } from "./set-icon";
@@ -324,7 +325,7 @@ function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labe
         <span className="pt-0.5 text-ui text-muted-foreground tabular-nums">{number}.</span>
         <span className="min-w-0">
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">
-            {item.access === "pro" && <Lock className="mr-1.5 inline size-3.5 -translate-y-px text-muted-foreground" aria-label="Pro" />}
+            {item.access === "pro" && <ProBadge className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
             {item.title}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">

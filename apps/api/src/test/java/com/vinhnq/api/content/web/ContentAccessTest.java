@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Per-question access (free | pro): frontmatter in the catalog, admin override, snapshot for the web proxy. */
+/** Access (free | pro | pro_only) of questions and posts: frontmatter in the catalog, admin override, snapshot for the web proxy. */
 class ContentAccessTest extends IntegrationTestSupport {
 
 	private static final String TOKEN = "test-content-token";
@@ -63,11 +63,11 @@ class ContentAccessTest extends IntegrationTestSupport {
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.slug == '" + free + "')].effectiveAccess")).containsExactly("free");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.slug == '" + free + "')].fmAccess")).containsExactly("free");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.slug == '" + plain + "')].effectiveAccess")).containsExactly("pro");
-		assertThat(JsonPath.<List<Object>>read(body, "$.items[?(@.slug == '" + post + "')].effectiveAccess")).containsExactly((Object) null);
+		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.slug == '" + post + "')].effectiveAccess")).containsExactly("free");
 
 		mvc.perform(get("/api/admin/content?access=pro&query=" + run).with(signedInAs(owner)))
 			.andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].slug").value(plain));
-		mvc.perform(get("/api/admin/content?access=free&query=" + run).with(signedInAs(owner)))
+		mvc.perform(get("/api/admin/content?type=question&access=free&query=" + run).with(signedInAs(owner)))
 			.andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].slug").value(free));
 		mvc.perform(get("/api/admin/content?access=gold").with(signedInAs(owner))).andExpect(status().isBadRequest());
 	}
@@ -90,8 +90,14 @@ class ContentAccessTest extends IntegrationTestSupport {
 			.andExpect(status().isOk());
 		assertThat(JsonPath.<List<Object>>read(snapshot(), "$.items[?(@.slug == '" + plain + "')]")).isEmpty();
 
-		change(owner, "{\"items\":[{\"type\":\"post\",\"slug\":\"" + post + "\"}],\"lang\":\"*\",\"access\":\"pro\"}")
-			.andExpect(status().isBadRequest());
+		// Posts have an access level too (05/12/2026), and pro_only is the third value.
+		change(owner, "{\"items\":[{\"type\":\"post\",\"slug\":\"" + post + "\"}],\"lang\":\"*\",\"access\":\"pro_only\"}")
+			.andExpect(status().isOk());
+		assertThat(JsonPath.<List<String>>read(snapshot(), "$.items[?(@.slug == '" + post + "')].access")).containsExactly("pro_only");
+		String run = free.substring(free.lastIndexOf('-'));
+		mvc.perform(get("/api/admin/content?access=pro_only&query=" + run).with(signedInAs(owner)))
+			.andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].slug").value(post))
+			.andExpect(jsonPath("$.items[0].effectiveAccess").value("pro_only"));
 		change(owner, "{\"items\":[{\"type\":\"question\",\"slug\":\"" + free + "\"}],\"lang\":\"*\",\"access\":\"gold\"}")
 			.andExpect(status().isBadRequest());
 

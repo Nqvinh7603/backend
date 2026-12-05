@@ -45,7 +45,8 @@ public class ViewService {
 
 	/**
 	 * A member without Pro opens the answer with a Pro trial use instead (not logged as a Pro view).
-	 * @throws ProException 403 pro_required when the user is not Pro and today's trial is used up
+	 * @throws ProException 403 pro_required when the user is not Pro and today's trial is used up, or the question is
+	 *     pro_only (never opened with a trial)
 	 * @return blocked (with the next local midnight) when a new question would exceed today's limit; a LIMIT_HIT
 	 *     alert is recorded then
 	 */
@@ -56,6 +57,9 @@ public class ViewService {
 			return new ViewOutcome(true, true, 0, properties.dailyLimit(), null);
 		}
 		if (!status.isPro()) {
+			if (view.proOnly()) {
+				throw ProException.proRequired();
+			}
 			TrialOutcome trial = trials.use(userId, view.mock() ? TrialKind.MOCK_ANSWER : TrialKind.ANSWER,
 					view.question());
 			if (!trial.allowed()) {

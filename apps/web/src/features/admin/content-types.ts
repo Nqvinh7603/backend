@@ -1,9 +1,10 @@
 import { statusKey, type ContentType, type StatusFields, type StatusMap, type Visibility } from "@/features/content/status";
 
-export type Access = "free" | "pro";
-export const ACCESSES: Access[] = ["free", "pro"];
-// Câu không ghi `access:` trong frontmatter và API chưa trả giá trị hiệu lực: coi là Pro (đóng khi không chắc).
+export type Access = "free" | "pro" | "pro_only";
+export const ACCESSES: Access[] = ["free", "pro", "pro_only"];
+// Không ghi `access:` trong frontmatter và API chưa trả giá trị hiệu lực: câu hỏi là Pro (đóng khi không chắc), bài viết là free.
 export const DEFAULT_ACCESS: Access = "pro";
+export const defaultAccessOf = (type: ContentType): Access => (type === "post" ? "free" : DEFAULT_ACCESS);
 
 // Hình dạng JSON của /api/admin/content (Spring Boot, AdminContentController).
 export type ContentOverride = { lang: "*" | "vi" | "en"; status?: Visibility | null; access?: Access | null; featured?: boolean | null; publishAt?: string | null; updatedAt?: string; updatedBy?: string | null };
@@ -41,9 +42,9 @@ export function rowStatusMap(row: ContentRow): StatusMap {
   return { version: "row", ok: true, items };
 }
 
-// Quyền truy cập của một câu hỏi: frontmatter, chỉnh đè (null = theo frontmatter) và giá trị hiệu lực.
+// Quyền truy cập của một câu hỏi hay bài viết: frontmatter, chỉnh đè (null = theo frontmatter) và giá trị hiệu lực.
 export function rowAccess(row: ContentRow): { fm: Access; override: Access | null; effective: Access; isOverridden: boolean } {
-  const fm = row.fmAccess ?? row.frontmatter.access ?? DEFAULT_ACCESS;
+  const fm = row.fmAccess ?? row.frontmatter.access ?? defaultAccessOf(row.type);
   const override = row.access ?? row.shared?.access ?? null;
   const effective = row.effectiveAccess ?? override ?? fm;
   return { fm, override, effective, isOverridden: override !== null };

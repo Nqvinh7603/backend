@@ -6,10 +6,10 @@ import { effectivePrice, type ProPlan, type ProStatus, type TrialCount } from ".
 //   guest      khách: "Đăng ký miễn phí để dùng thử Pro 3 lượt/ngày"
 //   trial      thành viên còn lượt hôm nay: chỉ ghi "Còn N lượt dùng thử Pro hôm nay", nội dung vẫn mở
 //   exhausted  thành viên đã hết lượt hôm nay (hoặc API cũ chưa có lượt thử): bảng mời Pro thay cho nội dung khoá
-export type TrialKind = "answers" | "code" | "mock";
+export type TrialKind = "answers" | "code" | "mock" | "posts";
 export type UpsellState = { kind: "pro" } | { kind: "guest"; perDay: number } | { kind: "trial"; remaining: number; limit: number } | { kind: "exhausted"; limit: number; resetAt?: string | null };
 
-export const DEFAULT_TRIAL_PER_DAY: Record<TrialKind, number> = { answers: 3, code: 3, mock: 1 };
+export const DEFAULT_TRIAL_PER_DAY: Record<TrialKind, number> = { answers: 3, code: 3, mock: 1, posts: 3 };
 
 export function upsellState({ isSignedIn, status, kind }: { isSignedIn: boolean; status: ProStatus | null | undefined; kind: TrialKind }): UpsellState {
   if (!isSignedIn) return { kind: "guest", perDay: DEFAULT_TRIAL_PER_DAY[kind] };
@@ -29,4 +29,10 @@ export function preferredPlan(plans: ProPlan[], now = Date.now()): ProPlan | und
 
 export function checkoutHref(plan: ProPlan | undefined) {
   return plan ? `/me/pro/?plan=${encodeURIComponent(plan.code)}` : "/me/pro/";
+}
+
+// Nhãn "Pro" trên thẻ / dòng của mục cần Pro (access pro hay pro_only): ẩn với người đã Pro hoặc quản trị (đọc được hết).
+export function showsProBadge(access: string | undefined | null, user: { tier?: string; bypass?: boolean } | null | undefined) {
+  if (!access || access === "free") return false;
+  return !(user && (user.tier === "PRO" || user.bypass));
 }

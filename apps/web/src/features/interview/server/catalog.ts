@@ -18,9 +18,10 @@ import { compareQuestions, isLevel, parseQuiz, splitSections, type QuestionLevel
 const INTERVIEW_DIR = process.env.INTERVIEW_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../../src/content/interview");
 
 export type LevelCounts = Record<QuestionLevel, number>;
-import type { Access } from "@/features/content/status";
 // access: free (mọi thành viên đọc đủ) | pro (bí kíp, chỉ Pro); đã tính cả ghi đè ở trang quản trị.
 // subtopic: id bộ câu (chủ đề con) trong _index.md của chủ đề; "" nếu câu chưa xếp bộ.
+// Truy cập trong danh sách / trang câu hỏi: "pro" gồm cả pro_only (cả hai cần Pro; chỉ proxy.ts phân biệt lượt thử).
+export type Access = "free" | "pro";
 export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string };
 export type Subtopic = { id: string; title: string; description: string };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };

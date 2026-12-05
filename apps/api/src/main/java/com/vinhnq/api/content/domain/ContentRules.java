@@ -16,10 +16,6 @@ public final class ContentRules {
 		if (!status.present() && !featured.present() && !publishAt.present() && !access.present()) {
 			throw new InvalidInputException("Nothing to change");
 		}
-		// Free / Pro is about interview answers; posts are members-only or public through their status.
-		if (access.present() && items.stream().anyMatch(k -> k.type() != ContentType.QUESTION)) {
-			throw new InvalidInputException("Only questions have an access level (free or pro)");
-		}
 		// Only posts are listed as "featured" (home, library); questions have no such place.
 		if (Boolean.TRUE.equals(featured.value()) && items.stream().anyMatch(k -> k.type() != ContentType.POST)) {
 			throw new InvalidInputException("Only posts can be featured");
@@ -30,9 +26,13 @@ public final class ContentRules {
 		}
 	}
 
-	/** Effective access of a question: override, else frontmatter, else pro. */
-	public static Access effectiveAccess(Access override, Access frontmatter) {
-		return override != null ? override : frontmatter != null ? frontmatter : Access.DEFAULT;
+	/** Effective access: override, else frontmatter, else pro for a question and free for a post. */
+	public static Access effectiveAccess(ContentType type, Access override, Access frontmatter) {
+		return override != null ? override : frontmatter != null ? frontmatter : defaultAccess(type);
+	}
+
+	public static Access defaultAccess(ContentType type) {
+		return type == ContentType.POST ? Access.FREE : Access.DEFAULT;
 	}
 
 	/** Effective status at {@code now}: a future publish time hides the item until then. */

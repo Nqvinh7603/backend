@@ -102,7 +102,7 @@ public class TrialService {
 		LocalDate day = day(now);
 		Map<TrialKind, Integer> counts = trials.counts(userId, day);
 		return new TrialUsage(count(counts, TrialKind.ANSWER), count(counts, TrialKind.CODE),
-				count(counts, TrialKind.MOCK), resetAt(day));
+				count(counts, TrialKind.MOCK), count(counts, TrialKind.POST), resetAt(day));
 	}
 
 	@Transactional
@@ -120,6 +120,7 @@ public class TrialService {
 			case CODE -> limits.codePerDay();
 			case MOCK -> limits.mocksPerDay();
 			case MOCK_ANSWER -> limits.mockAnswers();
+			case POST -> limits.postsPerDay();
 		};
 	}
 

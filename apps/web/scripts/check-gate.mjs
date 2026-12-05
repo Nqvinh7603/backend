@@ -14,6 +14,10 @@
 //   node scripts/check-gate.mjs --base http://127.0.0.1:4791 --mock http://127.0.0.1:4790
 // Với Spring Boot thật: bỏ --mock, truyền --session <giá trị cookie SESSION của một tài khoản> để lấy chữ mẫu,
 // và --pro-session <cookie của một tài khoản Pro> để chạy phần 11 (bí kíp Pro).
+// Phần 13 (cần --mock): bài Pro (access pro / pro_only, đặt qua API giả): khách, thành viên hết lượt, thành viên còn lượt đọc
+// thử và Pro. Không một chữ nào của phần sau chỗ cắt lộ cho người chưa được đọc ở mọi biến thể URL (HTML, RSC, .rsc,
+// /index.rsc, .txt, /teaser), danh sách, chỉ mục tìm kiếm, sitemap; RSC / prefetch không trừ lượt; bài pro_only không mở
+// bằng lượt thử; JSON-LD isAccessibleForFree; /posts/<bài ẩn>/index.rsc và /index.txt là 404.
 // Phần 12: bản xem trước của Mô phỏng / Bài tập (200 cho khách và Googlebot, cùng một bản, canonical / hreflang / JSON-LD,
 // không lộ chữ của trang đầy đủ, lời giải, gợi ý hay code mẫu bài Pro ở mọi biến thể URL, RSC và chunk JS).
 // Phần 11 (cần --mock hoặc --pro-session): câu access "pro" không lộ một chữ đáp án nào cho MEMBER ở mọi kênh (HTML, RSC,
@@ -240,6 +244,11 @@ async function main() {
     publicBodies.push(res.body);
   }
   // --only-previews: chỉ chạy phần 12 (bản xem trước), nhanh khi đang sửa phần đó.
+  if (args["only-posts"]) {
+    if (!mock) throw new Error("--only-posts needs --mock");
+    await checkProPosts(publicBodies.join("\n"));
+    return report();
+  }
   if (args["only-previews"]) {
     await checkGuestPreviews(publicBodies.join("\n"), buildId);
     return report();
@@ -252,6 +261,9 @@ async function main() {
     expect(/<link rel="canonical" href="https:\/\/[^"]+\/posts\//.test(res.body), `post page should have a canonical URL`);
     publicBodies.push(res.body);
   }
+  // Chữ của bảng mời Pro (features/pro/upsell-strings.ts) là chữ bán hàng công khai: từ 05/12/2026 bảng mời nằm cả ở phần
+  // đầu bài Pro mà khách đọc, nên module chữ đó có trong chunk JS của trang công khai. Không phải nội dung cần khoá.
+  publicBodies.push(fs.readFileSync(path.join(webDir, "src/features/pro/upsell-strings.ts"), "utf8"));
   const publicText = publicBodies.join("\n");
 
   const markersByPage = new Map();
@@ -401,6 +413,9 @@ async function main() {
   if (mock) await checkViewAs();
   if (mock) await checkSources();
   else warnings.push("no --mock / --pro-session: Pro content checks skipped");
+
+  // 13. Bài Pro: phần đầu bài cho người chưa được đọc, đầy đủ cho Pro / lượt đọc thử.
+  if (mock) await checkProPosts(publicBodies.join("\n"));
 
   // 12. Bản xem trước của Mô phỏng / Bài tập cho khách và máy tìm kiếm.
   await checkGuestPreviews(publicText, buildId);
@@ -1020,3 +1035,132 @@ main().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+
+// Bài dài, nhiều mục (để chỗ cắt rơi giữa bài), không ẩn / chỉ thành viên trong frontmatter.
+function longPosts() {
+  const dir = path.join(webDir, "../../src/content/posts/vi");
+  // Bài công khai mẫu ở phần 1 (chữ của nó đã nằm trong publicText): bỏ ra.
+  const sample = fs.readdirSync(dir).find((file) => /^[^_].*\.mdx?$/.test(file));
+  return postFiles()
+    .filter((file) => file !== sample)
+    .map((file) => ({ slug: file.replace(/\.mdx?$/, ""), body: fs.readFileSync(path.join(dir, file), "utf8") }))
+    .filter(({ body }) => !/^status:\s*(hidden|members)/m.test(body) && !/^draft:\s*true/m.test(body) && (body.match(/^## /gm) ?? []).length >= 4 && body.split(/\s+/).length > 1500)
+    .map(({ slug }) => slug);
+}
+
+async function checkProPosts(publicText) {
+  let ipSeq = 0;
+  const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.18.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...(options.headers ?? {}) } });
+  const stamp = Date.now();
+  const pro = sessionCookie(`valid-pro-${stamp}`);
+  const member = sessionCookie(`valid-member-${stamp}`);
+  const trialId = `valid-trial-${stamp}`;
+  const trial = sessionCookie(trialId);
+  const [proSlug, onlySlug, peekSlug, hiddenSlug, ...rest] = longPosts();
+  const extra = rest.slice(0, 3);
+  expect(Boolean(proSlug && onlySlug && peekSlug && hiddenSlug && extra.length === 3), `posts: need 7 long posts with sections (got ${longPosts().length})`);
+  if (!hiddenSlug || extra.length < 3) return;
+  const rows = [
+    { type: "post", slug: proSlug, lang: "*", access: "pro" },
+    { type: "post", slug: onlySlug, lang: "*", access: "pro_only" },
+    { type: "post", slug: peekSlug, lang: "*", access: "pro" },
+    ...extra.map((slug) => ({ type: "post", slug, lang: "*", access: "pro" })),
+  ];
+  await setContent(rows);
+  const waited = await waitFor(async () => /data-paywall="pro"/.test((await request(`/posts/${proSlug}/`)).body) && /data-paywall="pro_only"/.test((await request(`/posts/${onlySlug}/`)).body));
+  expect(waited >= 0, `posts: the pro / pro_only overrides should show the teaser within 20 s`);
+
+  // 13a. Pro đọc đủ: lấy chữ mẫu của phần bị khoá (giữa pro-gated và mốc data-gated-end, bỏ tiêu đề: tiêu đề nằm ở mục lục khoá).
+  const gatedMarkers = (html) => {
+    const start = html.indexOf('class="prose pro-gated"');
+    const end = html.indexOf("data-gated-end", start);
+    if (start < 0 || end < 0) return [];
+    const head = html.slice(0, start);
+    const body = html.slice(start, end).replace(/<h[23][\s\S]*?<\/h[23]>/g, " ");
+    return [...new Set(textChunks(`<main>${body}</main>`))].filter((text) => text.length >= 32 && !publicText.includes(text) && !head.includes(text)).slice(0, 12);
+  };
+  const markersOf = new Map();
+  for (const slug of [proSlug, onlySlug, peekSlug]) {
+    const full = await request(`/posts/${slug}/`, { headers: pro, follow: 0 });
+    expect(full.status === 200 && /pro-gated/.test(full.body) && !/data-paywall=/.test(full.body), `posts: Pro should read /posts/${slug}/ in full, got ${full.status}`);
+    expect(/no-store/.test(String(full.headers["cache-control"])), `posts: a Pro post must be no-store (same URL, two versions)`);
+    const markers = gatedMarkers(full.body);
+    expect(markers.length >= 3, `posts: too few gated markers on /posts/${slug}/ (${markers.length})`);
+    markersOf.set(slug, markers);
+  }
+  console.log(`posts: pro ${proSlug}, pro_only ${onlySlug}, ${[...markersOf.values()].flat().length} gated markers (e.g. ${JSON.stringify(markersOf.get(proSlug)?.slice(0, 1))})`);
+
+  // 13b. Khách và thành viên hết lượt: phần đầu bài + bảng mời, không lộ chữ nào ở mọi biến thể / header.
+  const readsBefore = (await (await fetch(new URL("/__mock/post-reads", mock))).json()).length;
+  for (const [who, headers] of [["guest", {}], ["fake cookie", sessionCookie("x")], ["member without trial", member]]) {
+    for (const slug of [proSlug, onlySlug]) {
+      const page = `/posts/${slug}/`;
+      const markers = markersOf.get(slug);
+      const teaser = await request(page, { headers, follow: 0 });
+      expect(teaser.status === 200 && /data-paywall=/.test(teaser.body) && /pro-lock-post/.test(teaser.body), `posts: ${who} should get the teaser + Pro panel at ${page}, got ${teaser.status}`);
+      expect(/"isAccessibleForFree":false/.test(teaser.body) && /"cssSelector":"\.pro-gated"/.test(teaser.body), `posts: ${page} should carry paywall JSON-LD (isAccessibleForFree false, hasPart .pro-gated)`);
+      if (who === "guest") expect(!/noindex/.test(String(teaser.headers["x-robots-tag"])), `posts: the guest teaser of ${page} should stay indexable`);
+      for (const url of [...variants(page, null), `/posts/${slug}/teaser/`, `/en/posts/${slug}/teaser/`, `/posts/${slug}/teaser.rsc`, `/posts/${slug}/teaser/index.rsc`]) {
+        for (const tricks of [{}, { RSC: "1" }, { RSC: "1", "Next-Router-Prefetch": "1" }, { RSC: "1", "Next-Router-Segment-Prefetch": "/_full" }, { "Sec-Purpose": "prefetch" }, { "Sec-Fetch-Dest": "empty", Accept: "text/x-component" }]) {
+          const res = await request(url, { headers: { ...headers, ...tricks } });
+          const hit = leaked(res.body, markers);
+          expect(!hit, `posts LEAK to ${who} ${url} ${JSON.stringify(tricks)} → ${res.status}: "${hit}"`);
+        }
+      }
+      for (const suffix of [".rsc", "/index.rsc", "/index.txt", ".txt", ".html"]) {
+        const res = await request(`/posts/${slug}${suffix}`, { headers, follow: 0 });
+        // Next đổi /x.rsc thành request RSC của /x trước proxy (rồi proxy thêm dấu /): 404 hoặc chuyển hướng, không bao giờ 200.
+        expect(res.status === 404 || (res.status >= 300 && res.status < 400), `posts: ${who} /posts/${slug}${suffix} should be 404 or a redirect for a Pro post, got ${res.status}`);
+      }
+    }
+  }
+  const direct = await request(`/posts/${proSlug}/teaser/`, { follow: 0 });
+  expect(direct.status === 308 && String(direct.headers.location).endsWith(`/posts/${proSlug}/`), `posts: /teaser/ typed directly should 308 to the post URL, got ${direct.status} ${direct.headers.location}`);
+  const readsAfter = (await (await fetch(new URL("/__mock/post-reads", mock))).json()).length;
+  expect(readsAfter === readsBefore, `posts: guests and members without trial must not spend trial reads`);
+
+  // 13c. Thành viên còn lượt: RSC / prefetch không trừ lượt và chỉ nhận phần đầu bài; tự mở trang thì trừ 1 lượt và đọc đủ;
+  // mở lại không trừ thêm; bài pro_only không bao giờ mở bằng lượt thử; hết 3 lượt thì về phần đầu bài.
+  // Trình duyệt gửi RSC / prefetch bằng fetch (Sec-Fetch-Dest: empty); header RSC và ?_rsc bị Next bỏ trước khi tới proxy.
+  for (const tricks of [{ RSC: "1", "Sec-Fetch-Dest": "empty" }, { "Sec-Purpose": "prefetch" }, { "Sec-Fetch-Dest": "empty" }, { "Sec-Fetch-Dest": "empty", "Next-Router-Prefetch": "1", RSC: "1" }]) {
+    const res = await request(`/posts/${peekSlug}/${tricks.RSC ? "?_rsc=x" : ""}`, { headers: { ...trial, ...tricks }, follow: 0 });
+    expect(!leaked(res.body, markersOf.get(peekSlug)), `posts LEAK: a prefetch / RSC request ${JSON.stringify(tricks)} must not open the post with a trial`);
+  }
+  const spent = () => fetch(new URL("/__mock/post-reads", mock)).then((res) => res.json()).then((reads) => reads.filter((read) => read.session === trialId));
+  expect((await spent()).length === 0, `posts: RSC / prefetch must not spend a trial read`);
+  const opened = await request(`/posts/${proSlug}/`, { headers: { ...trial, "Sec-Fetch-Dest": "document" }, follow: 0 });
+  expect(opened.status === 200 && Boolean(leaked(opened.body, markersOf.get(proSlug))) && !/data-paywall=/.test(opened.body), `posts: a member with trial reads left should get the full post`);
+  expect(/no-store/.test(String(opened.headers["cache-control"])) && /noindex/.test(String(opened.headers["x-robots-tag"])), `posts: the full post for a member must be private, no-store, noindex`);
+  await request(`/posts/${proSlug}/`, { headers: trial, follow: 0 });
+  const rsc = await request(`/posts/${proSlug}/`, { headers: { ...trial, "Sec-Fetch-Dest": "empty" }, follow: 0 });
+  expect(Boolean(leaked(rsc.body, markersOf.get(proSlug))), `posts: after opening, the RSC of the same post (peek) should be the full post`);
+  expect((await spent()).length === 1, `posts: opening the same post again must not spend another trial read (spent ${(await spent()).length})`);
+  const only = await request(`/posts/${onlySlug}/`, { headers: trial, follow: 0 });
+  expect(/data-paywall="pro_only"/.test(only.body) && !leaked(only.body, markersOf.get(onlySlug)), `posts: a pro_only post must never open with a trial read`);
+  expect((await spent()).length === 1, `posts: a pro_only post must not spend a trial read`);
+  for (const slug of extra.slice(0, 2)) await request(`/posts/${slug}/`, { headers: trial, follow: 0 });
+  const exhausted = await request(`/posts/${peekSlug}/`, { headers: trial, follow: 0 });
+  expect(/data-paywall="pro"/.test(exhausted.body) && !leaked(exhausted.body, markersOf.get(peekSlug)), `posts: after 3 trial reads the 4th post should be the teaser`);
+
+  // 13d. Danh sách, chỉ mục tìm kiếm, sitemap, liên quan: không có chữ của phần bị khoá; thẻ bài có nhãn Pro.
+  const allMarkers = [...markersOf.values()].flat();
+  for (const url of ["/", "/en/", "/posts/", "/en/posts/", "/sitemap.xml", "/search/questions/", "/roadmap/", "/vocab/"]) {
+    const res = await request(url);
+    const hit = leaked(res.body, allMarkers);
+    expect(!hit, `posts LEAK in ${url}: "${hit}"`);
+  }
+  const library = await request("/posts/");
+  expect(/>Pro<\/span>/.test(library.body), `posts: the library should show a Pro badge on Pro posts`);
+
+  // 13e. Bài ẩn: /posts/<slug>/index.rsc và /index.txt (biến thể Next) cũng 404 như URL bài.
+  await setContent([...rows, { type: "post", slug: hiddenSlug, lang: "*", status: "hidden" }]);
+  const hidden = await waitFor(async () => (await request(`/posts/${hiddenSlug}/`, { follow: 0 })).status === 404);
+  expect(hidden >= 0, `posts: hiding ${hiddenSlug} should 404 within 20 s`);
+  for (const suffix of ["/index.rsc", "/index.txt", ".rsc", ".txt", "/index.html", "/teaser/"]) {
+    for (const locale of ["", "/en"]) {
+      const res = await request(`${locale}/posts/${hiddenSlug}${suffix}`, { follow: 0 });
+      expect(res.status === 404, `posts: hidden ${locale}/posts/${hiddenSlug}${suffix} should be 404, got ${res.status}`);
+    }
+  }
+  await setContent([]);
+}

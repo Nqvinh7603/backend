@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, ListFilter, Lock, Search } from "lucide-react";
+import { ArrowLeft, Check, ListFilter, Search } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { slugify } from "@/lib/slug";
 import { cn } from "@/lib/utils";
+import { ProBadge } from "@/features/pro/pro-badge";
 import type { Locale } from "@/lib/i18n";
 import { isLearned, type QuestionLevel } from "./deck";
 import { interviewStrings } from "./strings";
@@ -137,7 +138,7 @@ function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent:
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />
         <span className={cn(clamp, "min-w-0")}>
-          {item.access === "pro" && <Lock className="mr-1.5 inline size-3 -translate-y-px text-muted-foreground" aria-label="Pro" />}
+          {item.access === "pro" && <ProBadge className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
           {item.title}
         </span>
       </Link>

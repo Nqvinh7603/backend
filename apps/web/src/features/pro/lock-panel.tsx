@@ -2,7 +2,7 @@
 
 import { ArrowRight, Check, Gift, LockKeyhole, QrCode } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { reportFunnel } from "@/features/activation/funnel";
 import { api } from "@/features/api/client";
@@ -21,18 +21,24 @@ import { useProStatus } from "./use-pro-status";
 export const CHECKOUT_PATH = "/me/pro/";
 export const INVITE_PATH = "/me/invite/";
 
-type Variant = "question" | "mock" | "review" | "runner" | "sql" | "lab";
+type Variant = "question" | "mock" | "review" | "runner" | "sql" | "lab" | "post";
 
-// Lượt dùng thử ứng với từng chỗ khoá (chấm SQL pro và bài dự án pro dùng chung lượt chạy code Pro với bài Java).
-const TRIAL_OF: Record<Variant, TrialKind | null> = { question: "answers", mock: "mock", review: "answers", runner: "code", sql: "code", lab: "code" };
+// Lượt dùng thử ứng với từng chỗ khoá (chấm SQL pro và bài dự án pro dùng chung lượt chạy code Pro với bài Java; bài viết Pro có lượt đọc riêng).
+const TRIAL_OF: Record<Variant, TrialKind | null> = { question: "answers", mock: "mock", review: "answers", runner: "code", sql: "code", lab: "code", post: "posts" };
+// Tên chỗ mời trong phễu (upsell_shown): bài viết là post_paywall (cả bài pro_only).
+const SURFACE: Record<Variant, string> = { question: "question", mock: "mock", review: "review", runner: "runner", sql: "sql", lab: "lab", post: "post_paywall" };
+
+// Bài Pro (variant "post"): mức truy cập, phút đọc còn lại, mục lục khoá của phần sau chỗ cắt, và link đọc bằng lượt thử.
+export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline?: ReactNode; trialHref: string };
 
 // Bảng mời Pro đúng lúc cần, ở chỗ lẽ ra là nội dung (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code, chấm SQL):
 //   khách          "Đăng ký miễn phí để dùng thử Pro 3 lượt/ngày" + đăng ký / đăng nhập
 //   hết lượt thử   "Bạn đã dùng hết 3 lượt thử … hôm nay" (lượt mới lúc 0 giờ giờ Việt Nam)
 // rồi giá trị cụ thể của Pro, giá các gói từ API (kèm ưu đãi và số suất còn lại), nút chính "Mở Pro bằng QR" sang trang
 // thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin mở Pro miễn phí" ở chân.
-// proOnly: bài pro_only (khó nhất), không có lượt dùng thử: không nhắc tới lượt thử, chỉ mời Pro (khách: mời tạo tài khoản).
-export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Locale; variant: Variant; proOnly?: boolean }) {
+// proOnly: mục pro_only (khó nhất), không có lượt dùng thử: không nhắc tới lượt thử, chỉ mời Pro (khách: mời tạo tài khoản).
+// post: bài viết Pro (variant "post"); access "pro_only" của bài cũng là proOnly.
+export function ProLockPanel({ locale, variant, proOnly = false, post }: { locale: Locale; variant: Variant; proOnly?: boolean; post?: PostPaywall }) {
   const text = proStrings(locale);
   const up = upsellStrings(locale);
   const { user, isLoading } = useCurrentUser();
@@ -41,12 +47,13 @@ export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Loc
   const guestPlans = useGuestPlans(locale, !isSignedIn && !isLoading);
   const questionTotal = useQuestionTotal();
   const [isRequestOpen, setRequestOpen] = useState(false);
-  const trialKind = proOnly ? null : TRIAL_OF[variant];
+  const isProOnly = proOnly || post?.access === "pro_only";
+  const trialKind = isProOnly ? null : TRIAL_OF[variant];
   const state = upsellState({ isSignedIn, status, kind: trialKind ?? "answers" });
 
   useEffect(() => {
-    if (isSignedIn) reportFunnel("upsell_shown", proOnly ? `${variant}_pro_only` : variant);
-  }, [isSignedIn, variant, proOnly]);
+    if (isSignedIn) reportFunnel("upsell_shown", variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`);
+  }, [isSignedIn, variant, isProOnly]);
 
   const fallback = {
     question: { title: text.locked.title, body: text.locked.body },
@@ -55,15 +62,21 @@ export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Loc
     runner: { title: text.locked.runnerTitle, body: text.locked.runnerBody },
     sql: { title: text.locked.sqlTitle, body: text.locked.sqlBody },
     lab: { title: text.locked.labTitle, body: text.locked.labBody },
+    post: isProOnly ? { title: up.post.proOnlyTitle, body: up.post.proOnlyBody } : { title: up.post.title, body: up.post.body(post?.minutes ?? 1) },
   }[variant];
-  const proOnlyCopy = { title: text.locked.proOnlyTitle, body: text.locked.proOnlyBody };
-  const copy = proOnly
+  const proOnlyCopy = variant === "post" ? fallback : { title: text.locked.proOnlyTitle, body: text.locked.proOnlyBody };
+  const copy = isProOnly
     ? proOnlyCopy
-    : state.kind === "guest"
+    : state.kind === "guest" && variant === "post"
+      ? { title: up.post.guestTitle(state.perDay), body: up.post.guestBody }
+      : state.kind === "guest"
       ? { title: up.guestTitle(state.perDay), body: up.guestBody }
       : state.kind === "exhausted" && state.limit > 0 && trialKind
         ? { title: up.exhaustedTitle(state.limit, up.what[trialKind]), body: up.exhaustedBody }
         : fallback;
+  // Thành viên còn lượt đọc thử hôm nay (bài pro, không phải pro_only): nút chính là đọc toàn bài bằng 1 lượt.
+  const trialLeft = variant === "post" && !isProOnly && state.kind === "trial" ? state : null;
+  const perks = variant === "post" ? up.post.value(questionTotal) : up.value(questionTotal);
   const plans = (isSignedIn ? status?.plans : guestPlans) ?? [];
   const plan = plans.length ? preferredPlan(plans) : undefined;
   const isCompact = variant === "review";
@@ -80,9 +93,10 @@ export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Loc
           {copy.title}
         </h2>
         <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{copy.body}</p>
+        {post?.outline}
         {!isCompact && (
           <ul className="mt-4 grid gap-1.5">
-            {up.value(questionTotal).map((perk) => (
+            {perks.map((perk) => (
               <li key={perk} className="flex items-start gap-2 text-ui text-foreground">
                 <Check className="mt-1 size-3.5 shrink-0 text-success" strokeWidth={2.5} aria-hidden="true" />
                 {perk}
@@ -92,6 +106,18 @@ export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Loc
         )}
         {!isCompact && plans.length > 0 && <PlanList locale={locale} label={up.plansLabel} plans={plans} highlighted={plan?.code} />}
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {trialLeft && post && (
+            <>
+              {/* Link thường (tải lại cả trang): proxy chỉ trừ lượt khi người đọc tự mở trang, không khi prefetch. */}
+              <Button asChild>
+                <a href={post.trialHref}>
+                  {up.post.readWithTrial}
+                  <ArrowRight />
+                </a>
+              </Button>
+              <span className="text-meta font-medium text-muted-foreground tabular-nums">{up.post.trialLeft(trialLeft.remaining, trialLeft.limit)}</span>
+            </>
+          )}
           {state.kind === "guest" ? (
             <>
               <Button asChild>
@@ -106,7 +132,7 @@ export function ProLockPanel({ locale, variant, proOnly = false }: { locale: Loc
             </>
           ) : (
             <>
-              <Button asChild>
+              <Button asChild variant={trialLeft ? "outline" : "default"}>
                 <Link href={localePath(locale, checkoutHref(plan))} prefetch={false}>
                   <QrCode />
                   {status?.autoConfirm === false ? up.payQrManual : up.payQr}

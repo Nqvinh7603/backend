@@ -284,7 +284,7 @@ public class ContentRepository {
 			where.add("i.title_en is not null");
 		}
 		if (query.access() != null) {
-			where.add("i.content_type = 'question' and coalesce(s.access, i.fm_access, 'pro') = :access");
+			where.add("coalesce(s.access, i.fm_access, case when i.content_type = 'post' then 'free' else 'pro' end) = :access");
 			params.addValue("access", query.access().key());
 		}
 		if (query.status() != null) {

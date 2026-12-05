@@ -29,10 +29,20 @@ export function createPreviewAccess({ origin, fetch: doFetch = fetch, ttlMs = 5_
   };
 }
 
+const POST_VARIANTS = new Set(["index", "teaser"]);
+
 // Trang chi tiết nào ứng với URL (đã chuẩn hoá bằng normalizeGatePath): /posts/<slug>, /interview/<chủ đề>/<slug>.
+// Bài còn hai biến thể cùng một mục: /posts/<slug>/index (file .rsc / .txt của Next: /posts/x/index.rsc chuẩn hoá thành
+// …/index, trước 05/12/2026 lọt qua nên đọc được bài ẩn) và /posts/<slug>/teaser (route phần đầu bài của bài Pro).
 export function contentTarget(normalizedPath: string): { type: "post" | "question"; slug: string } | null {
   const parts = normalizedPath.split("/").filter(Boolean);
-  if (parts[0] === "posts" && parts.length === 2) return { type: "post", slug: parts[1] };
+  if (parts[0] === "posts" && (parts.length === 2 || (parts.length === 3 && POST_VARIANTS.has(parts[2])))) return { type: "post", slug: parts[1] };
   if (parts[0] === "interview" && parts.length === 3 && parts[1] !== "answers") return { type: "question", slug: parts[2] };
   return null;
+}
+
+// /posts/<slug>/teaser gõ thẳng (route nội bộ của bản phần đầu bài): proxy đưa về URL bài.
+export function postTeaserTarget(normalizedPath: string): string | null {
+  const parts = normalizedPath.split("/").filter(Boolean);
+  return parts[0] === "posts" && parts.length === 3 && parts[2] === "teaser" ? parts[1] : null;
 }

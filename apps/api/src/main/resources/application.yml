@@ -207,3 +207,4 @@ app:
       code-per-day: ${PRO_TRIAL_CODE:3} # distinct Pro exercises run / submitted
       mocks-per-day: ${PRO_TRIAL_MOCKS:1} # timed mock interviews
       mock-answers: 10 # Pro answers revealed inside that day's mock
+      posts-per-day: ${PRO_TRIAL_POSTS:3} # distinct Pro posts read in full (never pro_only posts)

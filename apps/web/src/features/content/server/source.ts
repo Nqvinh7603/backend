@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { stageOfPost } from "@/features/roadmap/stages";
-import { frontmatterStatus, type ContentLang, type ContentType, type StatusFields } from "../status";
+import { defaultAccess, frontmatterStatus, type ContentLang, type ContentType, type StatusFields } from "../status";
 
 // Nguồn nội dung cho lớp trạng thái: mọi bài và câu hỏi (cả hai ngôn ngữ) kèm trạng thái ghi trong frontmatter.
 // Hôm nay là Markdown trong Git; muốn chuyển nội dung vào database thì viết một ContentSource khác (đọc bảng)
@@ -85,7 +85,7 @@ export function toCatalog(items: SourceItem[]): { hash: string; entries: Catalog
   const ordered = [...items].sort((a, b) => (a.lang === b.lang ? 0 : a.lang === "vi" ? -1 : 1));
   for (const item of ordered) {
     const key = `${item.type}:${item.slug}`;
-    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, ...(item.type === "question" ? { access: item.frontmatter.access ?? "pro" } : {}) };
+    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, access: item.frontmatter.access ?? defaultAccess(item.type) };
     if (item.lang === "vi") entry.titleVi = item.title;
     else entry.titleEn = item.title;
     byKey.set(key, entry);

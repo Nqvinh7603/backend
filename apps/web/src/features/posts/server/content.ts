@@ -4,7 +4,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
 import { visibilitySets } from "@/features/content/server/visibility";
-import type { Visibility } from "@/features/content/status";
+import type { Access, Visibility } from "@/features/content/status";
 import type { Locale } from "@shared/lib/i18n";
 import { splitSeriesLine, type SeriesNav } from "../series";
 import { stripVocabMarkdown } from "./vocab";
@@ -30,6 +30,8 @@ export type PostMeta = {
   // Trạng thái hiển thị đã tính (frontmatter + quản trị, features/content): "members" là bài cần đăng nhập.
   status?: Visibility;
   featured?: boolean;
+  // Truy cập đã tính (frontmatter `access:` + ghi đè của quản trị): free | pro (đọc thử 3 bài/ngày) | pro_only.
+  access?: Access;
 };
 // seriesNav: dòng "> Cụm bài …" đầu bài đã parse (features/posts/series.ts); body vẫn giữ nguyên dòng đó, trang bài tự bỏ khi render.
 export type Post = PostMeta & { body: string; seriesNav?: SeriesNav };
@@ -100,7 +102,16 @@ export async function getPosts(locale: Locale): Promise<PostMeta[]> {
   "use cache";
   cacheLife("max");
   const [posts, vis] = await Promise.all([readLocale(locale), visibilitySets("post", locale)]);
-  return posts.filter((post) => !vis.hidden.has(post.slug)).map((post) => ({ ...toMeta(post), status: vis.members.has(post.slug) ? "members" : "published", featured: vis.featured.has(post.slug) }));
+  return posts.filter((post) => !vis.hidden.has(post.slug)).map((post) => ({ ...toMeta(post), status: vis.members.has(post.slug) ? "members" : "published", featured: vis.featured.has(post.slug), access: accessOf(vis, post.slug) }));
+}
+
+function accessOf(vis: { pro: Set<string>; proOnly: Set<string> }, slug: string): Access {
+  return vis.proOnly.has(slug) ? "pro_only" : vis.pro.has(slug) ? "pro" : "free";
+}
+
+// Truy cập đã tính của một bài (trang bài, trang phần đầu bài): proxy.ts quyết định ai nhận bản nào, trang chỉ dựng đúng bản.
+export async function getPostAccess(locale: Locale, slug: string): Promise<Access> {
+  return accessOf(await visibilitySets("post", locale), slug);
 }
 
 // Một bài bất kể trạng thái: trang bài dựng sẵn cả bài ẩn, proxy.ts mới là nơi chặn (404, hay xem trước cho quản trị).
