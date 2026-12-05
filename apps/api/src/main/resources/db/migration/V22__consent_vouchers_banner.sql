@@ -51,6 +51,16 @@ create table pro_voucher (
     constraint pro_voucher_period check (ends_at is null or starts_at is null or ends_at > starts_at)
 );
 
+-- Voucher checks at checkout (GET /api/pro/vouchers/{code}), counted per member to stop code guessing; rows older
+-- than a day are purged by the Pro retention job.
+create table pro_voucher_check (
+    id         bigint generated always as identity primary key,
+    user_id    bigint      not null references app_user (id) on delete cascade,
+    checked_at timestamptz not null default now()
+);
+
+create index pro_voucher_check_user_ix on pro_voucher_check (user_id, checked_at);
+
 -- The voucher an order was priced with (null = none); amount_vnd already holds the discounted price, which is
 -- what the bank feed matches on.
 alter table payment_order add column voucher_code varchar(16);

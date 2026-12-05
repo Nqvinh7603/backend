@@ -180,6 +180,23 @@ class VoucherTest extends ProSupport {
 	}
 
 	@Test
+	void givenManyVoucherChecks_whenOverTenInTenMinutes_then429_evenWhenTheGuessesWereWrong() throws Exception {
+		String code = voucher("\"percentOff\":10");
+		AppUser guesser = existingUser();
+		for (int i = 0; i < 9; i++) {
+			getAs(guesser, "/api/pro/vouchers/GUESS" + i).andExpect(status().isNotFound());
+		}
+		getAs(guesser, "/api/pro/vouchers/" + code).andExpect(status().isOk());
+		getAs(guesser, "/api/pro/vouchers/" + code).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.error").value("rate_limited"));
+		getAs(existingUser(), "/api/pro/vouchers/" + code).andExpect(status().isOk());
+
+		jdbc.update("update pro_voucher_check set checked_at = now() - interval '11 minutes' where user_id = ?",
+				guesser.id());
+		getAs(guesser, "/api/pro/vouchers/" + code).andExpect(status().isOk());
+	}
+
+	@Test
 	void givenAdminVoucherEndpoints_thenPermissionChecked_validated_andCodesUnique() throws Exception {
 		AppUser member = existingUser();
 		getAs(member, "/api/admin/pro/vouchers").andExpect(status().isForbidden());

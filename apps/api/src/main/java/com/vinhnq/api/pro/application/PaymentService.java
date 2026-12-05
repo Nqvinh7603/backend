@@ -222,6 +222,17 @@ public class PaymentService implements PaymentConfirmation {
 		throw new IllegalStateException("Could not allocate an order code");
 	}
 
+	/** Checkout voucher checks allowed per member in {@link #VOUCHER_CHECK_WINDOW}. */
+	public static final int VOUCHER_CHECKS = 10;
+
+	public static final java.time.Duration VOUCHER_CHECK_WINDOW = java.time.Duration.ofMinutes(10);
+
+	/** Voucher-check rows older than a day go (they only feed the 10-minute limit). */
+	@Transactional
+	public int purgeVoucherChecks() {
+		return vouchers.purgeChecks(Instant.now().minus(java.time.Duration.ofDays(1)));
+	}
+
 	/** One plan's price for a member who entered a voucher: per plan, the voucher price or why it does not apply. */
 	public record Quote(Plan plan, Price price, String error) {
 	}
@@ -229,11 +240,16 @@ public class PaymentService implements PaymentConfirmation {
 	/**
 	 * Prices every active plan with {@code rawVoucher} (the checkout "Mã giảm giá" box), without creating anything.
 	 *
-	 * @throws ProException voucher_invalid / voucher_expired / voucher_used_up, or voucher_plan when it covers no
+	 * @throws ProException 429 rate_limited past {@link #VOUCHER_CHECKS} checks in {@link #VOUCHER_CHECK_WINDOW}
+	 * (stops code guessing); voucher_invalid / voucher_expired / voucher_used_up, or voucher_plan when it covers no
 	 * active plan
 	 */
-	@Transactional(readOnly = true)
+	@Transactional(noRollbackFor = ProException.class)
 	public List<Quote> quote(AppUser user, String rawVoucher) {
+		Instant now = Instant.now();
+		if (vouchers.recordCheck(user.id(), now.minus(VOUCHER_CHECK_WINDOW)) > VOUCHER_CHECKS) {
+			throw new ProException(429, "rate_limited", "Too many voucher checks; try again in a few minutes");
+		}
 		String code = Voucher.normalize(rawVoucher);
 		if (code == null || !Voucher.CODE.matcher(code).matches()) {
 			throw Voucher.exception(Voucher.INVALID);

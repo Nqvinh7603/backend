@@ -56,6 +56,27 @@ public class VoucherRepository {
 			.single();
 	}
 
+	/**
+	 * Records one checkout voucher check and returns how many this member made since {@code since}, this one
+	 * included. A per-user advisory lock keeps the count exact under concurrent requests.
+	 */
+	public long recordCheck(long userId, Instant since) {
+		jdbc.sql("select 1 from (select pg_advisory_xact_lock(hashtext('voucher-check'), hashtext(cast(:u as text)))) l")
+			.param("u", userId)
+			.query(Integer.class)
+			.single();
+		jdbc.sql("insert into pro_voucher_check (user_id) values (:u)").param("u", userId).update();
+		return jdbc.sql("select count(*) from pro_voucher_check where user_id = :u and checked_at > :since")
+			.param("u", userId)
+			.param("since", Rows.ts(since))
+			.query(Long.class)
+			.single();
+	}
+
+	public int purgeChecks(Instant before) {
+		return jdbc.sql("delete from pro_voucher_check where checked_at < :before").param("before", Rows.ts(before)).update();
+	}
+
 	/** Newest first, at most {@code limit}. */
 	public List<Voucher> recent(int limit) {
 		return jdbc.sql(SELECT + " order by v.id desc limit :limit")
