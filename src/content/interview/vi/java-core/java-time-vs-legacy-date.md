@@ -15,7 +15,7 @@ quiz:
     - "Lỗi biên dịch khi dùng nó từ nhiều thread"
     - "Chỉ chậm hơn, vì mọi method của nó đã `synchronized`"
   answer: 1
-  why: "`final` chỉ khoá tham chiếu; `SimpleDateFormat` giữ state bên trong nên nhiều thread cùng dùng sẽ ra kết quả sai. `DateTimeFormatter` bất biến nên để `static final` an toàn."
+  why: "`final` chỉ khoá tham chiếu; `SimpleDateFormat` giữ state bên trong nên nhiều thread cùng dùng sẽ ra kết quả sai. `DateTimeFormatter` immutable nên để `static final` an toàn."
 ---
 
 ## Trả lời ngắn

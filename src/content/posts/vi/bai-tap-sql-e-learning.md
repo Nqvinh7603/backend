@@ -26,7 +26,7 @@ flowchart LR
 - Rating thuộc lượt đăng ký `user_course`, có thể NULL; xếp theo trung bình cần ngưỡng số lượt đánh giá.
 - Tỉ lệ %: tử và mẫu cùng bộ lọc, `NULLIF` chống chia 0, `100.0` tránh chia nguyên; vượt 100% là có lỗi.
 - `course_id` dư thừa trong `user_course_lesson` có thể lệch với `lesson → chapter → course`.
-- MySQL 8.4 bỏ qua `REFERENCES` viết inline trong cột; khai báo khoá ngoại ở mức bảng.
+- MySQL 8.4 bỏ qua `REFERENCES` viết inline trong cột; khai báo foreign key ở mức bảng.
 
 **Đọc tiếp nếu:** bạn sắp duyệt báo cáo hay migration AI viết cho một schema nhiều cấp cha–con.
 :::
@@ -88,14 +88,14 @@ Schema đủ để học JOIN, nhưng là PR thật thì có nhiều chỗ cần
 - Đếm cha sau khi join xuống con: `COUNT(DISTINCT)` hoặc CTE.
 - Với `SUM`, `DISTINCT` không cứu được: tổng hợp trước khi join.
 - `updated_date` là lúc sửa dòng, không phải lúc hoàn thành.
-- MySQL kiểm tra lại khoá ngoại bằng `SHOW CREATE TABLE`.
+- MySQL kiểm tra lại foreign key bằng `SHOW CREATE TABLE`.
 ### Điểm phỏng vấn
 - Vì sao rating ở `user_course`? → Thuộc tính của quan hệ N–M học viên và khoá.
 - Tính % hoàn thành thế nào? → Hai CTE đếm riêng, LEFT JOIN, `NULLIF`, `100.0`.
 - `course_id` dư thừa ở bảng tiến độ? → Có thể lệch, cần kiểm tra hoặc FK ghép.
 ### Lỗi thường gặp
-- `course_id` trong `user_course_lesson` lệch với `lesson → chapter → course`, không ràng buộc nào báo.
-- Viết `REFERENCES` inline trong MySQL: bị bỏ qua, không có khoá ngoại.
+- `course_id` trong `user_course_lesson` lệch với `lesson → chapter → course`, không constraint nào báo.
+- Viết `REFERENCES` inline trong MySQL: bị bỏ qua, không có foreign key.
 - Lọc bảng phải của LEFT JOIN ở `WHERE`, mất dòng.
 ::::
 
@@ -112,7 +112,7 @@ Mỗi lần join xuống bảng con, **mỗi dòng cha lặp lại** theo số d
 | `COUNT(DISTINCT ch.id)` | đếm cha sau một lần join xuống con | cần `SUM`/`AVG` trên cột cha |
 | CTE tổng hợp từng cấp | tỉ lệ, tổng, join nhiều cấp | một bảng, không join |
 | `HAVING COUNT(uc.rating) >= 10` | xếp theo điểm trung bình | sản phẩm đã chọn trung bình có trọng số |
-| Khoá ngoại ghép | cột dư thừa phải khớp đường gốc | bỏ được hẳn cột dư thừa |
+| Composite foreign key | cột dư thừa phải khớp đường gốc | bỏ được hẳn cột dư thừa |
 
 ## 3. Trong SQL
 
@@ -151,7 +151,7 @@ Ngôn ngữ khác: JPA, Prisma, Django ORM đếm qua collection cũng fan-out; 
 - [ ] Sau join xuống bảng con, `COUNT` trên bảng cha có `DISTINCT`, hoặc đã tổng hợp sẵn trong CTE.
 - [ ] Tỉ lệ: tử và mẫu cùng điều kiện `status`, có `NULLIF(…, 0)` và `100.0`; dữ liệu mẫu không ra dòng nào trên 100%.
 - [ ] Join `user_course_lesson` đủ ba cột khoá: `user_id`, `course_id`, `lesson_id`.
-- [ ] DDL cho MySQL 8.4 khai báo khoá ngoại ở mức bảng; kiểm bằng `SHOW CREATE TABLE`.
+- [ ] DDL cho MySQL 8.4 khai báo foreign key ở mức bảng; kiểm bằng `SHOW CREATE TABLE`.
 
 ## 5. Bài tập
 
@@ -211,7 +211,7 @@ JOIN chapter ch ON ch.id = l.chapter_id
 WHERE ch.course_id <> ucl.course_id;
 ```
 
-- **Sửa gốc:** dọn dòng lệch, khai báo `FOREIGN KEY (...)` ở mức bảng. Muốn database tự chặn lệch thì thêm `course_id` vào `lesson` với `UNIQUE (id, course_id)` và dùng khoá ngoại ghép `(lesson_id, course_id) → lesson(id, course_id)`. Thêm bước CI so `information_schema.REFERENTIAL_CONSTRAINTS` với danh sách khoá ngoại mong đợi.
+- **Sửa gốc:** dọn dòng lệch, khai báo `FOREIGN KEY (...)` ở mức bảng. Muốn database tự chặn lệch thì thêm `course_id` vào `lesson` với `UNIQUE (id, course_id)` và dùng composite foreign key `(lesson_id, course_id) → lesson(id, course_id)`. Thêm bước CI so `information_schema.REFERENTIAL_CONSTRAINTS` với danh sách foreign key mong đợi.
 ::::
 
 ## Tóm tắt
@@ -219,7 +219,7 @@ WHERE ch.course_id <> ucl.course_id;
 - Mỗi JOIN xuống bảng con nhân dòng cha; tổng hợp ở cấp con trước rồi mới join lên.
 - Tỉ lệ: tử và mẫu cùng bộ lọc, `NULLIF`, `100.0`; vượt 100% là có lỗi.
 - Rating có thể NULL; xếp theo trung bình cần ngưỡng số lượt.
-- Cột dư thừa cần ràng buộc (khoá ngoại ghép) hoặc join kiểm tra.
+- Cột dư thừa cần constraint (composite foreign key) hoặc join kiểm tra.
 - MySQL 8.4 bỏ qua `REFERENCES` inline; kiểm bằng `SHOW CREATE TABLE`.
 
 Đọc thêm: [Bài tập SQL: JOIN và GROUP BY](/posts/bai-tap-sql-join-group-by).

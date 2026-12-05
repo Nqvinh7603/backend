@@ -22,7 +22,7 @@ flowchart LR
 
 - Mọi callback mang theo thứ nó dùng; inner class, anonymous class và lambda dùng `this` giữ tham chiếu mạnh tới outer.
 - Đưa callback đó vào chỗ sống lâu (event bus tĩnh, executor, cache) là outer không bao giờ được GC thu hồi.
-- Mặc định static nested, builder luôn static; dữ liệu bất biến dùng record; một hàm dùng lambda.
+- Mặc định static nested, builder luôn static; dữ liệu immutable dùng record; một hàm dùng lambda.
 - Lambda chỉ đọc biến cục bộ effectively final vì nhận bản sao giá trị; `this` trong lambda là class bao quanh.
 - Duyệt code AI: callback nào giữ `this`, sống lâu hơn ai, và ai huỷ đăng ký nó.
 
@@ -41,7 +41,7 @@ Khác nhau ở hai điểm: có **gắn với một outer instance** không, và
 | Anonymous | có, nếu non-static | implement một lần |
 
 ### Chọn loại nào
-Đi theo câu hỏi: chỉ là một hàm? cần state của outer? là dữ liệu bất biến? Record, enum, interface lồng đều **ngầm static**.
+Đi theo câu hỏi: chỉ là một hàm? cần state của outer? là dữ liệu immutable? Record, enum, interface lồng đều **ngầm static**.
 
 ```mermaid
 flowchart TD
@@ -83,7 +83,7 @@ Lambda không chỉ là cú pháp ngắn. Khác nhau ở `this`, kiểu đích v
 
 ### Ghi nhớ
 - Builder luôn là static nested.
-- Túi dữ liệu bất biến: dùng record.
+- Túi dữ liệu immutable: dùng record.
 - Tập trường hợp mang dữ liệu: sealed interface + record.
 - Logic dài vài dòng: tách method có tên.
 ### Điểm phỏng vấn
@@ -123,7 +123,7 @@ Hỏi: nó có **cần** object bao ngoài không, và có **sống lâu hơn** 
 | Static nested | kiểu phụ có state, không cần outer | cần đọc state của một outer cụ thể |
 | Inner | object phụ chỉ có nghĩa gắn với outer | được đưa vào chỗ sống lâu hơn outer |
 | Lambda, method reference | một hàm của functional interface | cần state riêng, nhiều method |
-| Record lồng | dữ liệu bất biến, so theo giá trị | object có state thay đổi |
+| Record lồng | dữ liệu immutable, so theo giá trị | object có state thay đổi |
 
 ### 2.2 Vì sao effectively final?
 
@@ -203,7 +203,7 @@ Sau mỗi lần deploy, old gen tăng ~40 MB/giờ, GC full không giảm. Heap 
 
 - Callback giữ thứ nó dùng; inner, anonymous, lambda dùng `this` giữ outer.
 - Callback ở chỗ sống lâu cần đường huỷ đăng ký.
-- Mặc định static nested; builder luôn static; dữ liệu bất biến dùng record.
+- Mặc định static nested; builder luôn static; dữ liệu immutable dùng record.
 - Java capture bản sao giá trị, nên biến cục bộ phải effectively final.
 - Không dùng double brace initialization.
 

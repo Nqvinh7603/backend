@@ -1,6 +1,6 @@
 ---
 title: "Đặt vé máy bay: booking chiều đi/về, ledger double-entry và lịch sử thay đổi"
-description: "Case study hãng bay phần 3: tách booking thành chiều bay và dòng tiền, lưu tiền đúng cách, vé và hành khách, sổ cái ghi kép với ràng buộc cân bằng trong PostgreSQL, khoá lạc quan bằng version và bảng booking_history, cùng các cách ghi lịch sử khác."
+description: "Case study hãng bay phần 3: tách booking thành chiều bay và dòng tiền, lưu tiền đúng cách, vé và hành khách, sổ cái ghi kép với constraint cân bằng trong PostgreSQL, optimistic lock bằng version và bảng booking_history, cùng các cách ghi lịch sử khác."
 date: 2026-11-18
 area: database
 level: senior
@@ -23,9 +23,9 @@ erDiagram
 
 - Booking = header + chiều bay (`booking_direction`) + dòng tiền (`booking_line`), như hoá đơn có line item.
 - Tiền lưu `bigint` theo đơn vị nhỏ nhất + mã tiền tệ; quy tắc làm tròn VAT nằm ở **một** chỗ.
-- Sổ cái: mỗi giao dịch ≥ 2 bút toán, tổng bằng 0, chỉ thêm; constraint trigger trì hoãn ép lúc COMMIT.
-- Khoá lạc quan: `UPDATE ... WHERE version = ?` + ghi history cùng transaction; bulk UPDATE đi vòng `@Version`.
-- Khoá lạc quan hợp với booking, không hợp với bộ đếm ghế (bão retry).
+- Sổ cái: mỗi giao dịch ≥ 2 bút toán, tổng bằng 0, chỉ thêm; constraint trigger deferred ép lúc COMMIT.
+- Optimistic lock: `UPDATE ... WHERE version = ?` + ghi history cùng transaction; bulk UPDATE đi vòng `@Version`.
+- Optimistic lock hợp với booking, không hợp với bộ đếm ghế (bão retry).
 
 **Đọc tiếp nếu:** bạn sắp thiết kế bảng đơn hàng có nhiều phần, sổ cái tiền, hoặc lịch sử thay đổi cho một entity nhiều bên cùng sửa.
 :::
@@ -48,7 +48,7 @@ Tiền lưu `bigint` theo **đơn vị nhỏ nhất** kèm mã tiền tệ: 1.50
 
 - VAT làm tròn theo dòng khác VAT của tổng: lệch 1 đồng
 - Chốt **một** quy tắc làm tròn, viết ở một chỗ
-- `total_amount` trên header: phi chuẩn hoá có chủ đích
+- `total_amount` trên header: denormalize có chủ đích
 - Canh tổng bằng CHECK và truy vấn đối soát
 
 ### Sổ cái ghi kép
@@ -72,10 +72,10 @@ CREATE CONSTRAINT TRIGGER entry_balanced
 -- MySQL: kiểm tra trong code + đối soát
 ```
 
-### Khoá lạc quan và lịch sử
+### Optimistic lock và lịch sử
 Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lần ghi kèm **`WHERE version = ?`**, rồi ghi `booking_history` trong cùng transaction.
 
-| | Khoá lạc quan |
+| | Optimistic lock |
 | --- | --- |
 | Booking | Hợp: hiếm khi hai người cùng sửa |
 | Bộ đếm ghế chuyến cháy vé | Hại: bão retry |
@@ -88,12 +88,12 @@ Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lầ
 - Một lượt đặt vé: TX1 checkout, TX2 khi IPN báo đã trả.
 ### Điểm phỏng vấn
 - Vì sao không lưu tiền bằng double? → Nhị phân, 0,1 + 0,2 ≠ 0,3, sai số cộng dồn.
-- Khoá lạc quan hoạt động thế nào? → `WHERE version = ?`; 0 dòng là có người ghi trước.
+- Optimistic lock hoạt động thế nào? → `WHERE version = ?`; 0 dòng là có người ghi trước.
 - Vì sao không chỉ hai cột nợ/có? → Giao dịch thật có hơn hai chân.
 ### Lỗi thường gặp
 - Job bulk UPDATE sang `EXPIRED` không tăng version, không ghi history.
 - Để số CCCD, hộ chiếu dạng plaintext, không mã hoá, trong bảng `passenger`.
-- Khoá lạc quan cho bộ đếm ghế: retry tăng theo bình phương.
+- Optimistic lock cho bộ đếm ghế: retry tăng theo bình phương.
 ::::
 
 ## 1. Vấn đề
@@ -102,7 +102,7 @@ Bản v1 nhét mọi thứ vào một bảng `booking` có `amount`. Hoàn riên
 
 ## 2. Ý chính
 
-Tách booking thành ba tầng: **header** (ai đặt, trạng thái, tổng đã chốt lúc checkout, `version`), **booking_direction** (mỗi chiều một dòng), **booking_line** (vé, phí, VAT). Tổng trên header là phi chuẩn hoá có chủ đích: con số đã gửi sang cổng, canh bằng truy vấn đối soát.
+Tách booking thành ba tầng: **header** (ai đặt, trạng thái, tổng đã chốt lúc checkout, `version`), **booking_direction** (mỗi chiều một dòng), **booking_line** (vé, phí, VAT). Tổng trên header là denormalize có chủ đích: con số đã gửi sang cổng, canh bằng truy vấn đối soát.
 
 Tiền đi qua **sổ cái ghi kép**: mỗi giao dịch có ít nhất hai **bút toán** (nợ dương, có âm), tổng bằng 0, không sửa hay xoá; sai thì ghi giao dịch đảo.
 
@@ -116,7 +116,7 @@ Tiền đi qua **sổ cái ghi kép**: mỗi giao dịch có ít nhất hai **b�
 
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Khoá lạc quan (`version`) | booking: vài bên thỉnh thoảng cùng sửa | bộ đếm ghế: hàng trăm request cùng đọc một version |
+| Optimistic lock (`version`) | booking: vài bên thỉnh thoảng cùng sửa | bộ đếm ghế: hàng trăm request cùng đọc một version |
 | UPDATE có điều kiện (`booked + q <= limit`) | bộ đếm, tồn kho | cần biết ai đổi gì |
 | Bảng history ghi cùng transaction | cần lịch sử cho tổng đài, đối soát | chỉ cần "ai sửa lần cuối" |
 
@@ -186,7 +186,7 @@ int expireOverdue(@Param("now") Instant now);
 AI đề xuất bảng `ledger(txn_id, debit_account, credit_account, amount)`, một dòng mỗi giao dịch, "đơn giản hơn bảng entry". Chọn giữa đề xuất đó và bảng `entry`, nêu lý do.
 
 ::::deep[Lời giải Bài 2]
-Chọn **bảng `entry`**. Tiền cổng chuyển về sau khi trừ phí có **ba** chân (ngân hàng, phí, cổng); một dòng hai cột không biểu diễn được, phải tách thành hai giao dịch giả và mất liên kết. Với `entry`, số chân tuỳ ý và ràng buộc "tổng bằng 0" ép ở DB.
+Chọn **bảng `entry`**. Tiền cổng chuyển về sau khi trừ phí có **ba** chân (ngân hàng, phí, cổng); một dòng hai cột không biểu diễn được, phải tách thành hai giao dịch giả và mất liên kết. Với `entry`, số chân tuỳ ý và constraint "tổng bằng 0" ép ở DB.
 
 Bảng hai cột chỉ đủ khi mọi giao dịch đúng hai chân và không có phí, chia tiền hay hoàn một phần; hệ thanh toán thật hầu như không bao giờ như vậy.
 ::::
@@ -196,8 +196,8 @@ Bảng hai cột chỉ đủ khi mọi giao dịch đúng hai chân và không c
 - Booking ba tầng: header, chiều bay, dòng tiền; tổng trên header được đối soát.
 - Tiền là `bigint` đơn vị nhỏ nhất; làm tròn VAT ở một chỗ.
 - Sổ cái: ≥ 2 bút toán, tổng bằng 0, chỉ thêm; DB ép lúc COMMIT.
-- Khoá lạc quan + history cùng transaction; bulk UPDATE phải tự tăng version.
-- Bộ đếm ghế dùng UPDATE có điều kiện, không dùng khoá lạc quan.
+- Optimistic lock + history cùng transaction; bulk UPDATE phải tự tăng version.
+- Bộ đếm ghế dùng UPDATE có điều kiện, không dùng optimistic lock.
 
 Đọc thêm: [Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 

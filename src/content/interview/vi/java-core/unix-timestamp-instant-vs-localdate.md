@@ -46,7 +46,7 @@ Instant b = Instant.parse("2023-09-25T09:20:52Z");
 a.equals(b);  // true (cùng thời điểm)
 ```
 
-`OffsetDateTime.equals` so cả độ lệch giờ nên ra `false`; so thời điểm thì dùng `isEqual`.
+`OffsetDateTime.equals` so cả offset nên ra `false`; so thời điểm thì dùng `isEqual`.
 
 ## 2. Mỗi kiểu dùng khi nào?
 
@@ -55,7 +55,7 @@ a.equals(b);  // true (cùng thời điểm)
 | `Instant` | thời điểm tuyệt đối | `created_at`, audit |
 | `LocalDate` | ngày lịch, không giờ | ngày sinh |
 | `ZonedDateTime` | ngày giờ + vùng, biết đổi giờ mùa hè | lịch họp ở Paris |
-| `OffsetDateTime` | ngày giờ + độ lệch cố định | thời gian trong API |
+| `OffsetDateTime` | ngày giờ + offset cố định | thời gian trong API |
 
 ## 3. Chọn sai kiểu thì hỏng thế nào?
 
@@ -64,6 +64,6 @@ a.equals(b);  // true (cùng thời điểm)
 
 ## Câu hỏi nối tiếp
 
-- **API nên trả thời gian dạng gì?** Chuẩn ISO-8601 có độ lệch, như `2023-09-25T09:20:52Z`.
+- **API nên trả thời gian dạng gì?** Chuẩn ISO-8601 có offset, như `2023-09-25T09:20:52Z`.
 - **Timestamp có tính giây nhuận không?** Không, mỗi ngày đúng 86.400 giây.
 - **Bẫy:** "Timestamp ở Việt Nam lớn hơn ở London 7 tiếng." Cùng khoảnh khắc thì timestamp ở mọi nơi như nhau.

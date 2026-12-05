@@ -1,5 +1,5 @@
 ---
-title: "Reverse proxy với Nginx: định tuyến theo path và các header X-Forwarded"
+title: "Reverse proxy với Nginx: routing theo path và các header X-Forwarded"
 description: "Dựng reverse proxy Nginx route /, /api, /blog tới ba service bằng Docker Compose và chạy thử: location chọn khối thế nào, quy tắc dấu / của proxy_pass, header X-Forwarded và khi nào được tin, cấu hình production như timeout, keepalive, buffering, retry."
 date: 2026-11-18
 area: devops-tooling

@@ -15,7 +15,7 @@ quiz:
     - "Gộp 5 đơn thành 1 để giảm tải cho service"
     - "Từ chối 8.000 đơn vượt ngưỡng ngay tại broker"
   answer: 1
-  why: "Broker dàn tải: lưu tạm phần vượt để consumer xử lý theo sức mình, đổi lại kết quả đến trễ (nhất quán cuối cùng). Nó không làm service nhanh hơn, cũng không tự từ chối đơn."
+  why: "Broker dàn tải: lưu tạm phần vượt để consumer xử lý theo sức mình, đổi lại kết quả đến trễ (eventual consistency). Nó không làm service nhanh hơn, cũng không tự từ chối đơn."
 ---
 
 ## Trả lời ngắn
@@ -50,7 +50,7 @@ Giống quầy nhận đơn ở tiệm giặt: khách gửi đồ rồi về, ti
 ## 2. Phải trả giá gì?
 
 - Thêm một hệ thống phân tán phải vận hành, giám sát.
-- Kết quả đến **trễ** (nhất quán cuối cùng).
+- Kết quả đến **trễ** (eventual consistency).
 - Message có thể **trùng** hoặc **lệch thứ tự**; ghi DB và gửi message có thể lệch nhau (cần outbox).
 
 ## 3. Khi nào không cần broker?
@@ -61,5 +61,5 @@ Giống quầy nhận đơn ở tiệm giặt: khách gửi đồ rồi về, ti
 ## Câu hỏi nối tiếp
 
 - **Trả lời sao cho thuyết phục?** Kèm ví dụ nghiệp vụ, và nêu cái giá trước lợi ích.
-- **Broker nào?** Cần đọc lại và lượng lớn thì Kafka; cần định tuyến, task queue thì RabbitMQ.
+- **Broker nào?** Cần đọc lại và lượng lớn thì Kafka; cần routing, task queue thì RabbitMQ.
 - **Bẫy:** "Thêm broker là hệ thống tự chịu lỗi." Nó chỉ chuyển lỗi sang dạng khác: trùng, trễ, lệch.

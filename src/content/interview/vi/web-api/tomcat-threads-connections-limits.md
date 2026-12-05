@@ -64,6 +64,6 @@ Chỉ khi thread chủ yếu **chờ I/O** và **phía sau chịu được**. Po
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread thì sao?** Hết giới hạn 200 thread, nút cổ chai dời sang pool DB; cần semaphore.
+- **Virtual thread thì sao?** Hết giới hạn 200 thread, bottleneck dời sang pool DB; cần semaphore.
 - **Vì sao health check fail khi thread đầy?** Health check cũng cần thread; tách port quản trị riêng.
 - **Bẫy:** "200 thread nghĩa là tối đa 200 người dùng." Một thread phục vụ nhiều request nối tiếp.

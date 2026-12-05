@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 - **Template Method**: lớp cha giữ **thứ tự bước** trong một method cố định, lớp con thay **nội dung** vài bước.
-- Ba quy tắc: template `final`, bước bất biến `private`, tách bước `abstract` (bắt buộc) khỏi **hook** (tuỳ chọn).
+- Ba quy tắc: template `final`, bước cố định `private`, tách bước `abstract` (bắt buộc) khỏi **hook** (tuỳ chọn).
 - Bẫy hay gặp: override một bước mà quên `super` là mất kiểm tra của lớp cha, không ai biết.
 - Trong Spring: `@Transactional` trên một bước bị bỏ qua; `@SneakyThrows` làm transaction **commit** khi lỗi.
 - **Composition**: biến thể là danh sách rule, listener; chọn khi biến thể **kết hợp** với nhau.
@@ -193,7 +193,7 @@ Kiểm tra số khách so với sức chứa (trong `checkAvailability` của l�
 
 - Sửa ngay: gọi `super`.
 - Sửa gốc: đưa kiểm tra sức chứa vào bước `private` mà template luôn gọi; lớp con chỉ cài hook `checkExtraRules`.
-- Thêm parameterized test chạy cho **mọi** lớp con để kiểm quy tắc bất biến.
+- Thêm parameterized test chạy cho **mọi** lớp con để kiểm invariant.
 ::::
 
 ### Bài 2: Thêm rule mã số thuế

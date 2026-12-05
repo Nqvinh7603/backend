@@ -31,11 +31,11 @@ prompt:
 
     - Columns: `category_name`, `product_name`, `price`, `rank` (1 or 2).
 hints:
-  - vi: "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần hàm cửa sổ."
+  - vi: "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần window function."
     en: "`LIMIT 2` cuts the whole result, not each group. You need a window function."
-  - vi: "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` trong một CTE hoặc truy vấn con."
+  - vi: "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` trong một CTE hoặc subquery."
     en: "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` in a CTE or subquery."
-  - vi: "Không lọc được hàm cửa sổ ở `WHERE` cùng tầng: lọc `rank <= 2` ở truy vấn ngoài."
+  - vi: "Không lọc được window function ở `WHERE` cùng tầng: lọc `rank <= 2` ở query ngoài."
     en: "You cannot filter a window function in the same level's `WHERE`: filter `rank <= 2` in the outer query."
 solution: |
   WITH ranked AS (
@@ -50,7 +50,7 @@ solution: |
   WHERE r.rank <= 2;
 explain:
   vi: |
-    `ROW_NUMBER` đánh số trong từng phân vùng; thêm `id` vào `ORDER BY` để giá bằng nhau vẫn ra thứ tự cố định (Galaxy S25 và iPhone 16 cùng 899). `RANK()` sẽ cho hai dòng cùng hạng 1.
+    `ROW_NUMBER` đánh số trong từng partition; thêm `id` vào `ORDER BY` để giá bằng nhau vẫn ra thứ tự cố định (Galaxy S25 và iPhone 16 cùng 899). `RANK()` sẽ cho hai dòng cùng hạng 1.
   en: |
     `ROW_NUMBER` numbers rows inside each partition; adding `id` to `ORDER BY` makes ties deterministic (Galaxy S25 and iPhone 16 both cost 899). `RANK()` would give both rank 1.
 ---

@@ -113,7 +113,7 @@ Gộp "kiểm tra" và "trừ" vào **một câu UPDATE có điều kiện** tr�
 | --- | --- | --- |
 | **Update có điều kiện** | mặc định: một câu SQL, không đọc trước | điều kiện quá phức tạp để viết trong SQL |
 | `SELECT ... FOR UPDATE` | kiểm tra nhiều bước trong Java | khoá nhiều dòng không cùng thứ tự: deadlock |
-| Khoá lạc quan (`version`) | tranh chấp thấp | phòng hot, ngày lễ: retry liên tục |
+| Khoá lạc quan (`version`) | contention thấp | phòng hot, ngày lễ: retry liên tục |
 | Giữ chỗ trên Redis có TTL | tải rất cao (flash sale) | pet project: thêm hệ thống, hai nguồn sự thật |
 
 ### 2.1 API và cấu trúc code

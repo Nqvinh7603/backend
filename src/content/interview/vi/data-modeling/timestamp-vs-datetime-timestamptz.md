@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thời điểm hệ thống** lưu thành **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu múi giờ**: đổi về UTC khi ghi, theo múi giờ phiên kết nối khi đọc.
+**Thời điểm hệ thống** lưu thành **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu múi giờ**: đổi về UTC khi ghi, theo múi giờ của session khi đọc.
 
 ```mermaid
 flowchart TD
@@ -44,7 +44,7 @@ Giống mọi chi nhánh cùng chỉnh đồng hồ theo giờ trụ sở: so s�
 
 ## 2. Lọc theo ngày thế nào cho đúng?
 
-`WHERE date(created_at) = '2026-12-01'` vừa **phụ thuộc múi giờ của phiên kết nối**, vừa **bọc cột nên mất index**. Viết khoảng nửa mở với offset rõ ràng:
+`WHERE date(created_at) = '2026-12-01'` vừa **phụ thuộc múi giờ của session kết nối**, vừa **bọc cột nên mất index**. Viết khoảng nửa mở với offset rõ ràng:
 
 ```sql
 WHERE created_at >= '2026-12-01T00:00+07:00'
@@ -62,5 +62,5 @@ Lấy ngày theo UTC thì lệch 7 giờ so với ngày Việt Nam.
 ## Câu hỏi nối tiếp
 
 - **Lịch hẹn tương lai thì sao?** Lưu giờ địa phương + zone id, không chỉ instant.
-- **Debug lệch 7 tiếng xem gì?** Múi giờ phiên DB (`SHOW TimeZone`) và `-Duser.timezone` của JVM.
+- **Debug lệch 7 tiếng xem gì?** Múi giờ session DB (`SHOW TimeZone`) và `-Duser.timezone` của JVM.
 - **Bẫy:** "`timestamptz` lưu kèm múi giờ." Nó không nhớ offset gốc; cần thì lưu zone id ở cột riêng.

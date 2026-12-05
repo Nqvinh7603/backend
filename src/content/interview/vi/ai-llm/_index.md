@@ -21,7 +21,7 @@ subtopics:
     description: "Hybrid search, PostgreSQL hay Elasticsearch, lọc quyền trong truy vấn."
   - id: testing-llm
     title: "Kiểm thử tính năng LLM"
-    description: "Test output tự do, LLM-as-judge và chặn hồi quy prompt trong CI."
+    description: "Test output tự do, LLM-as-judge và chặn regression prompt trong CI."
   - id: ai-written-code
     title: "Làm việc với code AI viết"
     description: "Duyệt PR của agent, test AI viết, refactor sai và quy ước cho agent."

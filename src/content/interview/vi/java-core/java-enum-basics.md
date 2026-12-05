@@ -12,10 +12,10 @@ quiz:
   options:
     - "Trả `Status.ACTIVE` vì `valueOf` không phân biệt hoa thường"
     - "Trả `null` vì không tìm thấy hằng"
-    - "Ném `IllegalArgumentException`: phải chuẩn hoá chuỗi trước"
+    - "Ném `IllegalArgumentException`: phải normalize chuỗi trước"
     - "Trả hằng đầu tiên của enum làm mặc định"
   answer: 2
-  why: "`valueOf` khớp chính xác tên, phân biệt hoa thường, sai thì ném. Chuẩn hoá bằng `toUpperCase(Locale.ROOT)` hoặc map theo `code`, input sai trả 400."
+  why: "`valueOf` khớp chính xác tên, phân biệt hoa thường, sai thì ném. Normalize bằng `toUpperCase(Locale.ROOT)` hoặc map theo `code`, input sai trả 400."
 ---
 
 ## Trả lời ngắn

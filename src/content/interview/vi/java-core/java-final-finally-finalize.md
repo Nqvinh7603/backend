@@ -24,7 +24,7 @@ Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** 
 
 | | Là gì | Phải nhớ |
 |---|---|---|
-| `final` | từ khoá | chỉ khoá tham chiếu, không làm object bất biến |
+| `final` | từ khoá | chỉ khoá tham chiếu, không làm object immutable |
 | `finally` | khối đi sau `try` | luôn chạy, trừ `System.exit`, JVM bị kill, thread treo |
 | `finalize()` | method GC gọi | đã deprecated; dùng try-with-resources, `Cleaner` |
 
@@ -66,4 +66,4 @@ int f() {
 
 - **`static final` khác `final` thế nào?** Là hằng số của cả class, dùng chung một giá trị.
 - **Muốn list không sửa được thì làm sao?** Dùng `List.copyOf(...)`.
-- **Bẫy:** "`final List` là list bất biến." Chỉ biến bị khoá, nội dung vẫn đổi được.
+- **Bẫy:** "`final List` là list immutable." Chỉ biến bị khoá, nội dung vẫn đổi được.

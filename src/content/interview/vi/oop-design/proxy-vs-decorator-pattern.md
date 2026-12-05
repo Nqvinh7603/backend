@@ -39,7 +39,7 @@ flowchart TD
 ## 1. Proxy dùng khi nào?
 
 Giống thư ký giám đốc: bạn tưởng nói chuyện với giám đốc, nhưng thư ký quyết định có cho gặp không.
-- **Tải lười**: Hibernate trả proxy cho quan hệ `LAZY`, gọi getter mới chạy `SELECT`.
+- **Lazy loading**: Hibernate trả proxy cho quan hệ `LAZY`, gọi getter mới chạy `SELECT`.
 - **Kiểm quyền**: `@PreAuthorize` chặn trước khi vào method.
 - **Bao quanh lời gọi**: `@Transactional` mở transaction, gọi method thật, rồi commit hoặc rollback.
 

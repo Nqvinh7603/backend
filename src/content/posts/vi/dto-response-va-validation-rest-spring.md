@@ -1,6 +1,6 @@
 ---
 title: "DTO, response và validation cho REST API Spring Boot"
-description: "ResponseEntity với 201 + Location và 204, envelope hay body thuần, DTO record thay cho entity, map entity sang DTO, PUT và PATCH, quan hệ gửi theo id, custom constraint, chuẩn hoá trước khi kiểm trùng, Swagger và phân trang trên Spring Boot 4."
+description: "ResponseEntity với 201 + Location và 204, envelope hay body thuần, DTO record thay cho entity, map entity sang DTO, PUT và PATCH, quan hệ gửi theo id, custom constraint, normalize trước khi kiểm trùng, Swagger và phân trang trên Spring Boot 4."
 date: 2026-11-18
 area: api-web
 level: mid
@@ -146,7 +146,7 @@ public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest
 }
 ```
 
-Lỗi validation qua `@RestControllerAdvice` thành một ProblemDetail (RFC 9457) liệt kê **mọi** field sai một lần. Email trùng: chuẩn hoá (trim, lowercase) rồi dựa vào `UNIQUE`, bắt `DataIntegrityViolationException` thành 409; câu `existsByEmail` trước khi insert vẫn lọt race. Sau reverse proxy, bật xử lý forwarded headers để `Location` không chứa host nội bộ.
+Lỗi validation qua `@RestControllerAdvice` thành một ProblemDetail (RFC 9457) liệt kê **mọi** field sai một lần. Email trùng: normalize (trim, lowercase) rồi dựa vào `UNIQUE`, bắt `DataIntegrityViolationException` thành 409; câu `existsByEmail` trước khi insert vẫn lọt race. Sau reverse proxy, bật xử lý forwarded headers để `Location` không chứa host nội bộ.
 
 ::::deep[Quan hệ theo id và custom constraint]
 - Cập nhật role gửi `permissionIds` và **thay toàn bộ**. `findAllById` bỏ qua id không tồn tại, nên so số lượng: thiếu thì ném `ResourceNotFoundException` kèm id thiếu (404), không gán thiếu.
@@ -186,7 +186,7 @@ public User create(@Valid @RequestBody User user) {     // User là @Entity, có
 - Nhận entity: mass assignment (client gửi `"roles":[{"id":1}]` hay `"id":5` để ghi đè).
 - Trả entity: lộ `password` hash, lazy loading, đệ quy JSON.
 - Validation trên entity: entity lưu hash nên `@Size` kiểm sai thứ; validate chạy cả ở luồng import.
-- `existsByEmail` rồi `save`: hai request cùng lúc đều qua kiểm tra. Cần `UNIQUE` và bắt lỗi thành 409; chuẩn hoá email trước.
+- `existsByEmail` rồi `save`: hai request cùng lúc đều qua kiểm tra. Cần `UNIQUE` và bắt lỗi thành 409; normalize email trước.
 - Trả 200 thay vì 201 + `Location`; mật khẩu chưa hash.
 - Sửa như mục 3, kèm `@WebMvcTest` khẳng định 201, `Location`, không có `password`, và trùng ra 409.
 ::::

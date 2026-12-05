@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **hàm băm mật khẩu chậm** có **salt**: **Argon2id** mặc định, **bcrypt** vẫn ổn. **SHA-256** quá nhanh; **mã hoá** cũng sai vì không bao giờ cần đọc lại mật khẩu.
+Dùng **password hash chậm** có **salt**: **Argon2id** mặc định, **bcrypt** vẫn ổn. **SHA-256** quá nhanh; **mã hoá** cũng sai vì không bao giờ cần đọc lại mật khẩu.
 
 ```mermaid
 flowchart TD
@@ -58,6 +58,6 @@ encoder.matches(raw, stored);              // tiền tố {id} cho biết thuậ
 
 ## Câu hỏi nối tiếp
 
-- **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, băm lại bằng Argon2id và lưu đè.
+- **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, hash lại bằng Argon2id và lưu đè.
 - **bcrypt có giới hạn gì?** Chỉ dùng 72 byte đầu của mật khẩu.
 - **Bẫy:** "SHA-256 có salt là đủ." Salt không làm việc đoán chậm đi; cần hàm chậm.

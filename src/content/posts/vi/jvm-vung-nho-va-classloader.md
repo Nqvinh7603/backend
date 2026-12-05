@@ -53,8 +53,8 @@ class Booking {
 }
 ```
 
-### Vòng đời một class
-Class được nạp **lười**. `<clinit>` (gán `static`, khối `static {}`) chỉ chạy ở lần dùng thật đầu tiên, đúng một lần, dưới lock của JVM.
+### Lifecycle của một class
+Class được nạp **lazy**. `<clinit>` (gán `static`, khối `static {}`) chỉ chạy ở lần dùng thật đầu tiên, đúng một lần, dưới lock của JVM.
 
 ```mermaid
 flowchart TD
@@ -120,7 +120,7 @@ App chạy trên Tomcat, mỗi lần hot redeploy metaspace tăng khoảng **80 
 
 Từ JDK 8 PermGen bị bỏ. `static Map` phình to làm đầy **heap**; metaspace chỉ đầy khi quá nhiều class (proxy sinh động, loader rò khi redeploy).
 
-Class được nạp lười, khởi tạo ở lần dùng thật đầu tiên (`new`, gọi method `static`). JVM giữ lock khi chạy `<clinit>`, nên khởi tạo class thread-safe sẵn. `<clinit>` ném exception thì class hỏng vĩnh viễn trong loader đó.
+Class được nạp lazy, khởi tạo ở lần dùng thật đầu tiên (`new`, gọi method `static`). JVM giữ lock khi chạy `<clinit>`, nên khởi tạo class thread-safe sẵn. `<clinit>` ném exception thì class hỏng vĩnh viễn trong loader đó.
 
 ### 2.1 Loader và các lỗi hay gặp
 

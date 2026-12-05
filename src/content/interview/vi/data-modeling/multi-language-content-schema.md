@@ -8,19 +8,19 @@ tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [json-column-vs-relational-columns, data-modeling-process-new-feature]
 quiz:
-  question: "Cần ràng buộc bản dịch và tìm sản phẩm theo tên ở từng ngôn ngữ, có index riêng. Thiết kế nào hợp hơn?"
+  question: "Cần constraint bản dịch và tìm sản phẩm theo tên ở từng ngôn ngữ, có index riêng. Thiết kế nào hợp hơn?"
   options:
-    - "Bảng dịch riêng, khoá chính `(product_id, locale)`, index theo ngôn ngữ"
-    - "Cột JSON `{vi, en}`, vì nó ràng buộc và tìm theo locale dễ nhất"
+    - "Bảng dịch riêng, primary key `(product_id, locale)`, index theo ngôn ngữ"
+    - "Cột JSON `{vi, en}`, vì dễ đặt constraint và tìm theo locale nhất"
     - "Mỗi ngôn ngữ một bảng `products_vi`, `products_en` chép mọi cột"
     - "Dịch mọi cột, kể cả giá và tồn kho, để dữ liệu nhất quán"
   answer: 0
-  why: "Bảng dịch cho đủ ràng buộc và index theo từng ngôn ngữ. JSON gọn nhưng khó ràng buộc và tìm theo locale; chỉ dịch trường hiển thị, không dịch giá hay số lượng."
+  why: "Bảng dịch cho đủ constraint và index theo từng ngôn ngữ. JSON gọn nhưng khó constraint và tìm theo locale; chỉ dịch trường hiển thị, không dịch giá hay số lượng."
 ---
 
 ## Trả lời ngắn
 
-Hai cách: **cột JSON** chứa bản dịch, gọn, không JOIN; hoặc **bảng dịch riêng**, đủ ràng buộc và index theo ngôn ngữ. Cách nào cũng cần **dự phòng** khi thiếu bản dịch.
+Hai cách: **cột JSON** chứa bản dịch, gọn, không JOIN; hoặc **bảng dịch riêng**, đủ constraint và index theo ngôn ngữ. Cách nào cũng cần **dự phòng** khi thiếu bản dịch.
 
 ```mermaid
 flowchart TD
@@ -57,7 +57,7 @@ JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 | Tiêu chí | Cột JSON | Bảng dịch |
 |---|---|---|
 | JOIN | không | có |
-| Ràng buộc từng bản dịch | khó | `NOT NULL`, FK |
+| Constraint từng bản dịch | khó | `NOT NULL`, FK |
 | Index, tìm theo ngôn ngữ | khó | dễ |
 
 Chỉ hiển thị thì JSON đủ; cần tìm theo tên ở từng ngôn ngữ thì bảng dịch.

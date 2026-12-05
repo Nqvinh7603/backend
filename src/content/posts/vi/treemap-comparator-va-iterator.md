@@ -121,7 +121,7 @@ Cây tìm kiếm chỉ biết đi trái, đi phải hoặc dừng. `compare` tr�
 ### 2.2 Ba quy tắc
 
 - Comparator luôn kết thúc bằng một khoá duy nhất (id), để `compare == 0` chỉ khi `equals`.
-- Phần tử nằm trong cây hay làm key thì không sửa field so sánh; dùng record bất biến.
+- Phần tử nằm trong cây hay làm key thì không sửa field so sánh; dùng record immutable.
 - Xoá khi duyệt: `removeIf` hoặc `iterator.remove()`, không `list.remove` trong for-each. Xoá phần tử **áp chót** trong for-each không ném CME mà bỏ sót phần tử cuối: đừng dựa vào việc không thấy exception.
 
 ## 3. Trong Java
@@ -194,7 +194,7 @@ Job dọn dẹp thỉnh thoảng hỏng với `ConcurrentModificationException a
 ::::deep[Lời giải Bài 2]
 Một thread duyệt, thread khác sửa cấu trúc; fail-fast chỉ bắt **một số** lần. Lần không ném còn tệ hơn: `ArrayList` không thread-safe, có thể mất hoặc bỏ sót phần tử.
 
-Sửa: phiên theo id dùng `ConcurrentHashMap` và `removeIf` trên `values()` (iterator weakly consistent, không ném CME). Nhiều instance thì phiên phải ở Redis hoặc database, kèm TTL.
+Sửa: session theo id dùng `ConcurrentHashMap` và `removeIf` trên `values()` (iterator weakly consistent, không ném CME). Nhiều instance thì session phải ở Redis hoặc database, kèm TTL.
 ::::
 
 ## Tóm tắt

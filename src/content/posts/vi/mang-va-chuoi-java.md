@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: mảng và chuỗi"
-description: "Vì sao so sánh hay copy nhầm địa chỉ thay cho nội dung sinh bug chỉ hiện trên production: mảng là khối ô liền nhau, chuỗi bất biến, ==/equals, copy nông, StringBuilder, split và locale; cách duyệt code AI viết có mảng và chuỗi."
+description: "Vì sao so sánh hay copy nhầm địa chỉ thay cho nội dung sinh bug chỉ hiện trên production: mảng là khối ô liền nhau, chuỗi immutable, ==/equals, copy nông, StringBuilder, split và locale; cách duyệt code AI viết có mảng và chuỗi."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -23,7 +23,7 @@ flowchart LR
 - Biến mảng và biến chuỗi chỉ giữ địa chỉ: `==` so địa chỉ, `equals` (hay `Arrays.equals`) so nội dung.
 - Mảng là khối ô liền nhau, cố định kích thước: truy cập theo chỉ số O(1), cần co giãn thì dùng `ArrayList`.
 - `clone()`, `Arrays.copyOf` chỉ copy nông: mảng 2D copy xong vẫn dùng chung các hàng.
-- `String` bất biến: nối trong vòng lặp dùng `StringBuilder`, không dùng `+=`.
+- `String` immutable: nối trong vòng lặp dùng `StringBuilder`, không dùng `+=`.
 - Ba bẫy của `String`: `split` nhận regex và bỏ chuỗi rỗng ở cuối, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
 
 **Đọc tiếp nếu:** bạn duyệt code AI viết có `split`, `==` hay `+=` trong vòng lặp.
@@ -62,8 +62,8 @@ Mảng không có `equals`, `toString` theo nội dung; dùng lớp `Arrays`. M�
 | Copy | `copyOf`, `clone()`: nông, 2D copy từng hàng |
 | Sắp xếp | Primitive: dual-pivot quicksort; object: TimSort |
 
-### String bất biến
-`String` là class **bất biến**: mọi method "sửa" trả chuỗi mới. Suy ra hai quy tắc: so sánh bằng `equals`, nối nhiều lần bằng **`StringBuilder`**.
+### String immutable
+`String` là class **immutable**: mọi method "sửa" trả chuỗi mới. Suy ra hai quy tắc: so sánh bằng `equals`, nối nhiều lần bằng **`StringBuilder`**.
 
 - `==` đôi khi đúng nhờ string pool; đừng dựa vào.
 - Viết `"ACTIVE".equals(status)` để tránh `NullPointerException`.
@@ -106,7 +106,7 @@ Mảng và chuỗi là **object**; biến chỉ giữ **địa chỉ**. So sánh
 | --- | --- | --- |
 | So **địa chỉ** hay **nội dung** | `==` so địa chỉ, `equals` so nội dung | Python `is` / `==`; JavaScript so mảng theo địa chỉ |
 | Copy **nông** hay **sâu** | `clone()` chỉ copy lớp ngoài | JavaScript `[...a]`, Python `list(a)` cũng nông |
-| Chuỗi **bất biến** | mọi `String` | Python, JavaScript, Go, C#: nối lặp là O(n²) |
+| Chuỗi **immutable** | mọi `String` | Python, JavaScript, Go, C#: nối lặp là O(n²) |
 
 **Mảng** nằm liền nhau nên địa chỉ phần tử `i` tính thẳng ra: O(1), duyệt tuần tự tận dụng CPU cache. Cái giá là kích thước cố định. Mảng 2D trong Java là **mảng của các mảng**: mỗi hàng là object riêng, nên `clone()` chỉ copy lớp ngoài.
 

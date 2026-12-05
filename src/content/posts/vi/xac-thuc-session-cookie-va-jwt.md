@@ -31,8 +31,8 @@ flowchart LR
 :::
 
 ::::sheet
-### Xác thực và phân quyền
-Xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì. Hai việc, **hai mã lỗi**.
+### Authentication và authorization
+Authentication chứng minh "tôi là X"; authorization quyết định X được làm gì. Hai việc, **hai mã lỗi**.
 
 | Mã | Nghĩa |
 | --- | --- |
@@ -40,7 +40,7 @@ Xác thực chứng minh "tôi là X"; phân quyền quyết định X được 
 | 403 | Biết bạn là ai nhưng không có quyền |
 
 ### Session cookie
-Server giữ dữ liệu phiên, trình duyệt chỉ giữ **id ngẫu nhiên** trong cookie. Xoá phiên ở server là đăng xuất ngay; đổi id khi đăng nhập để chống session fixation.
+Server giữ dữ liệu session, trình duyệt chỉ giữ **id ngẫu nhiên** trong cookie. Xoá session ở server là đăng xuất ngay; đổi id khi đăng nhập để chống session fixation.
 
 - `HttpOnly`: JavaScript không đọc được
 - `Secure`: chỉ gửi qua HTTPS
@@ -200,7 +200,7 @@ Chỗ nào JavaScript đọc được thì XSS cũng đọc được. SPA nên �
 
 - [ ] Thuật toán cố định ở server, không đọc `alg` từ token.
 - [ ] Có kiểm `aud`, không chỉ chữ ký và `exp`.
-- [ ] Không có token trong `localStorage`; cookie phiên đủ `HttpOnly`, `Secure`, `SameSite`.
+- [ ] Không có token trong `localStorage`; session cookie đủ `HttpOnly`, `Secure`, `SameSite`.
 - [ ] Refresh token lưu hash, xoay vòng, có test reuse detection và ân hạn.
 
 ## 5. Bài tập

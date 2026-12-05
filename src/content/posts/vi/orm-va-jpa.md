@@ -36,7 +36,7 @@ flowchart LR
 | Java | Relational |
 | --- | --- |
 | Identity `==`, `equals` | primary key |
-| `course.getTeacher()` | khoá ngoại + JOIN |
+| `course.getTeacher()` | foreign key + JOIN |
 | Kế thừa | không có |
 
 ### Các tầng bên dưới
@@ -81,7 +81,7 @@ Connection bị giữ **suốt transaction**, không chỉ lúc chạy SQL. Sche
 - Transaction ngắn quan trọng hơn pool lớn
 - Pool chia cho toàn hệ thống: 10 pod × 20 = 200
 - Flyway/Liquibase + `ddl-auto=validate`
-- Migration đã chạy là bất biến, muốn đổi tạo file mới
+- Migration đã chạy là immutable, muốn đổi tạo file mới
 
 ### Ghi nhớ
 - Enum lưu bằng `EnumType.STRING`, không `ORDINAL`.
@@ -104,7 +104,7 @@ Service khoá học viết JDBC tay: 30 câu SQL, câu nào cũng 15 dòng map `
 
 ## 2. Ý chính
 
-Object và bảng là hai mô hình không khớp (con trỏ với khoá ngoại, collection với query ngược, kế thừa với không gì cả). **ORM** dịch qua lại tự động. Nhưng nó giữ connection, sinh SQL và đoán schema thay bạn, nên lỗi chuyển từ "quên map cột" sang "không thấy chi phí".
+Object và bảng là hai mô hình không khớp (con trỏ với foreign key, collection với query ngược, kế thừa với không gì cả). **ORM** dịch qua lại tự động. Nhưng nó giữ connection, sinh SQL và đoán schema thay bạn, nên lỗi chuyển từ "quên map cột" sang "không thấy chi phí".
 
 | Tầng | Lo việc gì |
 | --- | --- |
@@ -168,7 +168,7 @@ Ngôn ngữ khác: C# EF Core; Python SQLAlchemy, Django ORM; Go GORM hoặc sql
 - **UUID v4** phân mảnh B-tree InnoDB; dùng v7 (Hibernate 7: `@UuidGenerator(style = VERSION_7)`).
 - **`save()` với entity cũ** gọi `merge`, copy toàn bộ state: bind form thẳng vào entity là cột thiếu thành `null`.
 - **`deleteByStatus(...)`** SELECT rồi xoá từng entity: 10.000 dòng = 10.001 câu. Một câu `DELETE ... WHERE` thì dùng `@Modifying @Query`.
-- **`getReferenceById`** trả proxy chỉ chứa id, không SELECT; hợp để gán khoá ngoại, id sai thì lỗi lộ muộn.
+- **`getReferenceById`** trả proxy chỉ chứa id, không SELECT; hợp để gán foreign key, id sai thì lỗi lộ muộn.
 - Hibernate 6+ tự nhận dialect; Hibernate 7 đã xoá `MySQL8Dialect`, nên đừng khai báo `hibernate.dialect` cũ.
 - Interface kế thừa `JpaRepository` không cần `@Repository`.
 ::::

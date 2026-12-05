@@ -11,7 +11,7 @@ subtopics:
     title: "Khoá trong database"
     description: "Shared/exclusive, gap lock, deadlock và SKIP LOCKED."
   - id: concurrency-control
-    title: "Chống tranh chấp dữ liệu"
+    title: "Chống race condition dữ liệu"
     description: "Check-then-act, optimistic/pessimistic lock, version và chống bán trùng ghế."
   - id: spring-transactional
     title: "@Transactional và transaction dài"

@@ -148,7 +148,7 @@ Từ hai node trở lên, mạng **sẽ** có lúc bị cắt. CAP hỏi: lúc �
 | PostgreSQL/MySQL replica bất đồng bộ | failover có thể mất vài giao dịch cuối | L: đọc replica có thể cũ |
 | Cassandra, DynamoDB | A: vẫn nhận ghi, hoà giải sau | L, chỉnh bằng quorum |
 
-C của CAP khác C của ACID (không phá ràng buộc trong một database). CAP chọn **theo từng loại dữ liệu**.
+C của CAP khác C của ACID (không phá constraint trong một database). CAP chọn **theo từng loại dữ liệu**.
 
 ### 2.2 Ba mục tiêu, đòn bẩy nào?
 
@@ -207,7 +207,7 @@ Khi partition, nên ưu tiên consistency hay availability cho: (a) giỏ hàng,
 
 ::::deep[Lời giải Bài 1]
 - **(a) Giỏ hàng: A.** Cho thêm hàng ngay cả khi bản sao chưa đồng bộ, hợp nhất sau. Mất một lượt thêm vào giỏ tệ hơn một món bị trùng (ví dụ kinh điển của Amazon Dynamo).
-- **(b) Số dư ví: C.** Từ chối giao dịch còn hơn tiêu tiền hai lần. Ghi qua một primary với ràng buộc số dư không âm, đọc để quyết định thì đọc primary.
+- **(b) Số dư ví: C.** Từ chối giao dịch còn hơn tiêu tiền hai lần. Ghi qua một primary với constraint số dư không âm, đọc để quyết định thì đọc primary.
 - **(c) Lượt thích: A.** Lệch vài đơn vị trong vài giây không ai để ý; counter phân tán rồi gộp.
 - Một store AP cho cả ba là sai với (b).
 ::::

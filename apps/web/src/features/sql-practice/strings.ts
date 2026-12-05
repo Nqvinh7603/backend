@@ -6,7 +6,7 @@ const strings = {
   vi: {
     title: "Luyện SQL",
     lead: "Viết SQL thật trên PostgreSQL chạy ngay trong trình duyệt, với dữ liệu mẫu của ví MiniWallet và cửa hàng. Mỗi bài chấm bằng cách so kết quả của bạn với kết quả đúng.",
-    sectionLead: "PostgreSQL chạy ngay trong trình duyệt: JOIN, GROUP BY, hàm cửa sổ, phân trang keyset và những câu SQL do AI viết sai.",
+    sectionLead: "PostgreSQL chạy ngay trong trình duyệt: JOIN, GROUP BY, window function, phân trang keyset và những câu SQL do AI viết sai.",
     open: "Mở Luyện SQL",
     count: (total: number, free: number) => `${total} bài, ${free} bài miễn phí`,
     difficulty: { easy: "Dễ", medium: "Vừa", hard: "Khó" } satisfies Record<Difficulty, string>,

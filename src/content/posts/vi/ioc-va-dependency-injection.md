@@ -1,6 +1,6 @@
 ---
 title: "IoC và Dependency Injection: Spring container hoạt động thế nào"
-description: "Vì sao class tự new dependency thì không test riêng được; IoC, DI và ApplicationContext; tạo và inject bean, vòng đời, scope, proxy và self-invocation, circular dependency; cách duyệt code Spring do AI viết."
+description: "Vì sao class tự new dependency thì không test riêng được; IoC, DI và ApplicationContext; tạo và inject bean, lifecycle, scope, proxy và self-invocation, circular dependency; cách duyệt code Spring do AI viết."
 date: 2026-11-17
 area: spring
 level: mid
@@ -135,7 +135,7 @@ Cái giá của container: lỗi lắp ráp chuyển từ lúc compile sang lúc
 | Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Constructor injection | mặc định cho dependency bắt buộc | constructor dài: đó là tín hiệu tách class |
-| `ObjectProvider<T>` | dependency tuỳ chọn, lấy lười, lấy mới mỗi lần | dependency bắt buộc |
+| `ObjectProvider<T>` | dependency tuỳ chọn, lấy lazy, lấy mới mỗi lần | dependency bắt buộc |
 | Field `@Autowired` | code test, demo | code production: không `new` được để test |
 | `@Bean` trong `@Configuration` | class thư viện, cần nhiều bước tạo | class đã gắn `@Service`: sinh hai bean |
 | `@Lazy` cho vòng phụ thuộc | chữa cháy tạm khi nâng cấp | thay cho thiết kế lại |
@@ -144,7 +144,7 @@ Cái giá của container: lỗi lắp ráp chuyển từ lúc compile sang lúc
 
 - **Singleton** (mặc định) là một instance mỗi container, dùng chung mọi thread: field giữ state theo request là race condition.
 - **Prototype** inject vào singleton chỉ được tạo **một lần** lúc inject; cần mới mỗi lần thì `ObjectProvider.getObject()`.
-- Proxy được tạo ở **cuối** vòng đời bean (sau `@PostConstruct`), và chỉ chặn lời gọi từ ngoài vào. `this.save()` trong cùng class bỏ qua proxy, nên `@Transactional` mất tác dụng.
+- Proxy được tạo ở **cuối** lifecycle của bean (sau `@PostConstruct`), và chỉ chặn lời gọi từ ngoài vào. `this.save()` trong cùng class bỏ qua proxy, nên `@Transactional` mất tác dụng.
 
 ## 3. Trong Java
 
@@ -175,10 +175,10 @@ assertTrue(checkout.checkout(order).isSuccess());   // < 1 ms thay vì 40 s
 
 Ngôn ngữ khác: Go lắp tay trong `main` hoặc sinh code lắp ráp bằng Wire; C# có container sẵn trong ASP.NET Core (`builder.Services.AddScoped<...>()`).
 
-::::deep[Component scan, vòng đời bean và vòng phụ thuộc]
+::::deep[Component scan, bean lifecycle và circular dependency]
 - `@SpringBootApplication` gồm `@ComponentScan`, chỉ quét package của class main và package con: đặt class main ở package gốc, không thì gặp "No qualifying bean".
 - `ApplicationContext` tạo sẵn mọi singleton lúc startup, nên thiếu bean hay vòng phụ thuộc lộ ra ngay (**fail fast**).
-- Vòng đời: đọc định nghĩa → gọi constructor → inject → `@PostConstruct` → **bọc proxy** → sẵn sàng → `@PreDestroy` khi context đóng. Gọi method `@Transactional` trong `@PostConstruct` là chạy trên object thật, chưa có proxy.
+- Lifecycle: đọc định nghĩa → gọi constructor → inject → `@PostConstruct` → **bọc proxy** → sẵn sàng → `@PreDestroy` khi context đóng. Gọi method `@Transactional` trong `@PostConstruct` là chạy trên object thật, chưa có proxy.
 - A cần B, B cần A qua constructor: `BeanCurrentlyInCreationException` lúc startup. Từ Spring Boot 2.6 vòng phụ thuộc bị cấm mặc định. Gần như luôn là chia trách nhiệm sai: tách phần dùng chung ra bean thứ ba, hoặc đảo một chiều bằng event.
 - Chỉ thứ stateless và dùng chung mới là bean; DTO và entity là dữ liệu tạo theo request.
 ::::

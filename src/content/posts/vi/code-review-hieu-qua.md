@@ -90,7 +90,7 @@ Comment về **code**, không về người; giải thích vì sao và đưa ph�
 ### Điểm phỏng vấn
 - PR bao nhiêu dòng là vừa? → Càng nhỏ càng tốt, ~100 dòng theo Google.
 - 30 comment về format? → Đưa formatter lên CI, góp ý khẩu vị là NIT.
-- Review thành nút cổ chai? → PR nhỏ, đo thời gian phản hồi, CODEOWNERS.
+- Review thành bottleneck? → PR nhỏ, đo thời gian phản hồi, CODEOWNERS.
 ### Lỗi thường gặp
 - Comment không nhãn: mọi góp ý khẩu vị thành điều kiện merge.
 - Chỉ đọc diff, bỏ sót chỗ gọi và `switch` lẽ ra phải đổi.
@@ -109,7 +109,7 @@ Sức đọc của người duyệt cố định, lượng code thì không. Rev
 | --- | --- | --- |
 | Hình thức | PR 1.500 dòng, approve 2 phút | chia PR, đặt mục tiêu thời gian phản hồi |
 | Chiến trường | 30 comment về đặt tên | đưa luật lên CI, khẩu vị là `NIT` |
-| Nút cổ chai | chờ 2 ngày, một senior duyệt tất cả | `CODEOWNERS`, đo thời gian tới review đầu |
+| Bottleneck | chờ 2 ngày, một senior duyệt tất cả | `CODEOWNERS`, đo thời gian tới review đầu |
 
 ### 2.1 Lớp nào kiểm gì?
 

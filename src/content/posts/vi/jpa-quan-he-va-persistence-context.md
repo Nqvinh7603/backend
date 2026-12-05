@@ -1,6 +1,6 @@
 ---
 title: "ORM và JPA: quan hệ entity 1-1, 1-n, n-n và mappedBy"
-description: "Ánh xạ quan hệ 1-1, 1-n, n-n trong JPA: đặt khoá ngoại ở đâu, owning side và mappedBy, @MapsId, cascade và orphanRemoval, Set thay vì List cho @ManyToMany, và khi nào cần entity trung gian riêng."
+description: "Ánh xạ quan hệ 1-1, 1-n, n-n trong JPA: đặt foreign key ở đâu, owning side và mappedBy, @MapsId, cascade và orphanRemoval, Set thay vì List cho @ManyToMany, và khi nào cần entity trung gian riêng."
 date: 2026-11-17
 area: database
 level: mid
@@ -25,12 +25,12 @@ flowchart LR
 - Mọi quan hệ để LAZY; cascade `ALL` và `orphanRemoval` chỉ cho composition thật, không bao giờ cho `@ManyToMany`.
 - n-n dùng `Set`; bảng trung gian cần thêm cột thì tách thành entity riêng.
 
-**Đọc tiếp nếu:** bạn sắp map bảng có khoá ngoại, hoặc sắp duyệt entity AI viết có `mappedBy`, `cascade` hay `@ManyToMany`.
+**Đọc tiếp nếu:** bạn sắp map bảng có foreign key, hoặc sắp duyệt entity AI viết có `mappedBy`, `cascade` hay `@ManyToMany`.
 :::
 
 ::::sheet
 ### FK nằm ở đâu
-Quan hệ trong Java phải khớp với **khoá ngoại** (FK, cột trỏ tới PK bảng khác) trong DB. Loại quan hệ quyết định FK nằm ở đâu.
+Quan hệ trong Java phải khớp với **foreign key** (FK, cột trỏ tới PK bảng khác) trong DB. Loại quan hệ quyết định FK nằm ở đâu.
 
 | Quan hệ | FK đặt ở | Ghi chú |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Trước khi viết annotation, trả lời ba câu:
 | `@ManyToOne` một chiều | mặc định cho mọi 1-n | |
 | Thêm `@OneToMany(mappedBy)` | cần đi từ cha sang con, collection nhỏ | con có hàng chục nghìn dòng: query có phân trang |
 | `cascade = ALL` + `orphanRemoval` | composition: `Order`-`OrderLine` | dữ liệu sống độc lập: `Teacher`-`Course` |
-| `@OneToOne` + `@MapsId` | bảng phụ dùng chung PK với bảng chính | hai bảng có vòng đời riêng |
+| `@OneToOne` + `@MapsId` | bảng phụ dùng chung PK với bảng chính | hai bảng có lifecycle riêng |
 | `@ManyToMany` + `Set` | bảng trung gian chỉ có hai cột FK | cần thêm cột: ngày đăng ký, điểm |
 
 `@ManyToMany` kiểu `List` là "bag": gỡ 1 tag sinh 1 `DELETE` rồi chèn lại mọi dòng còn lại. Phía inverse của `@OneToOne` không lazy được nếu không có bytecode enhancement.

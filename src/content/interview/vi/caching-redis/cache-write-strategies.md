@@ -57,6 +57,6 @@ Không, Redis không biết đọc DB. Read-through cần thư viện như Caffe
 
 ## Câu hỏi nối tiếp
 
-- **Ví dụ cho từng chiến lược?** Write-back cho bộ đếm, write-around cho log, write-through cho cấu hình đọc rất nhiều.
+- **Ví dụ cho từng chiến lược?** Write-back cho counter, write-around cho log, write-through cho cấu hình đọc rất nhiều.
 - **Write-back làm sao không mất dữ liệu?** Đẩy sự kiện vào Kafka để consumer ghi DB.
 - **Bẫy:** "Write-through đảm bảo cache và DB luôn khớp." Hai lần ghi không chung transaction nên vẫn có thể lệch.

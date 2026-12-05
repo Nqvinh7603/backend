@@ -23,7 +23,7 @@ flowchart TB
 
 - Consumer khử trùng bằng bảng `processed_message`: INSERT `ON CONFLICT DO NOTHING` **cùng transaction** với nghiệp vụ, commit offset sau.
 - Producer retry ở tầng ứng dụng mà sinh `message_id` mới thì dedupe theo id thua; dùng khoá nghiệp vụ ổn định.
-- **Idempotent producer** (PID + sequence) chỉ chống trùng do retry nội bộ của client, trong một phiên; cần `acks=all`.
+- **Idempotent producer** (PID + sequence) chỉ chống trùng do retry nội bộ của client, trong một session; cần `acks=all`.
 - **IPN** là nguồn sự thật, return URL chỉ để hiển thị, job đối soát vá đơn bị lỡ.
 - Handler IPN: chữ ký → số tiền → chỉ chuyển từ `PENDING_PAYMENT`; lần gửi lại trả "đã xác nhận".
 
@@ -55,7 +55,7 @@ Producer retry ở tầng ứng dụng mà sinh **`message_id` mới** thì dedu
 - Email, gọi API: chấp nhận trùng hoặc qua bảng việc
 
 ### Idempotent producer
-**`enable.idempotence`** cho broker nhận ra batch gửi lại khi ack bị mất, nhờ **PID và sequence number**. Chỉ chống trùng do retry nội bộ của client, trong một phiên.
+**`enable.idempotence`** cho broker nhận ra batch gửi lại khi ack bị mất, nhờ **PID và sequence number**. Chỉ chống trùng do retry nội bộ của client, trong một session.
 
 | Điều kiện | Giá trị |
 | --- | --- |
@@ -144,7 +144,7 @@ public void onFundTransfer(FundTransferEvent event) {
 // Crash trước commit offset: message tới lại, INSERT đụng khoá chính, bỏ qua.
 ```
 
-Khoá chính `(consumer_group, message_id)`. Giữ bảng lâu hơn retention của topic cộng thời gian replay tối đa, xoá theo lô. Ngôn ngữ khác: cùng mẫu trong Go (`sarama`, `franz-go`) hay Node.js (`kafkajs`): ghi dấu và nghiệp vụ trong một transaction DB.
+Primary key `(consumer_group, message_id)`. Giữ bảng lâu hơn retention của topic cộng thời gian replay tối đa, xoá theo lô. Ngôn ngữ khác: cùng mẫu trong Go (`sarama`, `franz-go`) hay Node.js (`kafkajs`): ghi dấu và nghiệp vụ trong một transaction DB.
 
 ::::deep[Handler IPN idempotent]
 Cổng kiểu redirect (VNPay và tương tự) báo kết quả qua hai đường. **IPN** gọi thẳng backend, có chữ ký, là nguồn sự thật. **Return URL** đi qua trình duyệt, sửa được, tab có thể bị đóng: frontend chỉ dùng nó để hỏi backend trạng thái thật.

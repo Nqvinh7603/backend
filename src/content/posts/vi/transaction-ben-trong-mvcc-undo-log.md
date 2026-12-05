@@ -95,7 +95,7 @@ PostgreSQL không có undo log: mỗi `UPDATE` ghi bản mới ngay trong bảng
 
 ## 1. Vấn đề
 
-Một job báo cáo mở transaction, đọc một dòng rồi chờ API ngoài 40 phút. Trong lúc đó bảng `hot` nhận 20.000 `UPDATE`. Câu đọc theo khoá chính từ **0,43 ms lên 26,8 ms**, và history list length từ 46 lên 20.001, dù không ai đổi query nào.
+Một job báo cáo mở transaction, đọc một dòng rồi chờ API ngoài 40 phút. Trong lúc đó bảng `hot` nhận 20.000 `UPDATE`. Câu đọc theo primary key từ **0,43 ms lên 26,8 ms**, và history list length từ 46 lên 20.001, dù không ai đổi query nào.
 
 ## 2. Ý chính
 

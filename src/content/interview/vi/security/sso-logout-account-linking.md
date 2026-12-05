@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-SSO đúng là **IdP trung tâm** (Keycloak, Okta) với **OIDC + PKCE**, mỗi app **phiên riêng**. **Đăng xuất** xoá cả phiên app lẫn phiên IdP; **không gộp tài khoản theo email**.
+SSO đúng là **IdP trung tâm** (Keycloak, Okta) với **OIDC + PKCE**, mỗi app **session riêng**. **Đăng xuất** xoá cả session app lẫn session IdP; **không gộp tài khoản theo email**.
 
 ```mermaid
 flowchart TD
@@ -44,8 +44,8 @@ Giống dùng một chìa khoá mở mọi phòng trong toà nhà: một phòng 
 
 | Lớp | Phải làm gì |
 |---|---|
-| Phiên app | xoá session của app |
-| Phiên IdP | gọi endpoint logout của IdP, không thì đăng nhập lại ngay |
+| Session app | xoá session của app |
+| Session IdP | gọi endpoint logout của IdP, không thì đăng nhập lại ngay |
 | Token | thu hồi refresh token |
 
 Back-channel logout (IdP gọi server-to-server) đáng tin hơn front-channel bằng iframe, vì trình duyệt hay chặn cookie bên thứ ba.
@@ -56,6 +56,6 @@ Không gộp tự động. Gộp theo email mở đường chiếm tài khoản 
 
 ## Câu hỏi nối tiếp
 
-- **Mỗi app một cookie thế nào?** Cookie host-only cho từng app, đăng nhập lại qua IdP rất nhanh nhờ phiên IdP.
+- **Mỗi app một cookie thế nào?** Cookie host-only cho từng app, đăng nhập lại qua IdP rất nhanh nhờ session IdP.
 - **`email_verified` có đủ để gộp không?** Không; mỗi IdP kiểm email khác nhau.
 - **Bẫy:** "Cùng email thì chắc chắn cùng người." Định danh thật là `(iss, sub)` của từng IdP.

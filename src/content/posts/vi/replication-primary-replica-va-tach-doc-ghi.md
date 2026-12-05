@@ -1,6 +1,6 @@
 ---
 title: "Replication primary–replica và tách đọc/ghi: replication lag, read-your-writes và failover"
-description: "Primary–replica trên MySQL và PostgreSQL: bất đồng bộ, bán đồng bộ, đồng bộ; bug do replication lag, bốn cách giữ read-your-writes, định tuyến đọc/ghi trong Spring Boot và failover không split-brain."
+description: "Primary–replica trên MySQL và PostgreSQL: bất đồng bộ, bán đồng bộ, đồng bộ; bug do replication lag, bốn cách giữ read-your-writes, routing đọc/ghi trong Spring Boot và failover không split-brain."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -68,7 +68,7 @@ Primary chờ replica càng nhiều thì càng ít mất dữ liệu khi failove
 | Ghim primary 5 giây | Sai khi lag vượt p99 |
 | Mang LSN/GTID theo request | Chính xác, phải theo dõi replica |
 
-### Định tuyến trong Spring Boot
+### Routing trong Spring Boot
 `@Transactional(readOnly = true)` đi replica, còn lại đi primary. Phải bọc **`LazyConnectionDataSourceProxy`**, vì connection bị lấy trước khi cờ read-only có tác dụng.
 
 ```java
@@ -153,13 +153,13 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 // update(): ... PrimaryPin.pinFor(Duration.ofSeconds(5)); return ProfileView.from(saved);
 ```
 
-`JpaTransactionManager` lấy connection ngay đầu transaction, trước khi cờ `readOnly` được đặt; proxy lười trì hoãn tới câu SQL đầu tiên.
+`JpaTransactionManager` lấy connection ngay đầu transaction, trước khi cờ `readOnly` được đặt; lazy proxy trì hoãn tới câu SQL đầu tiên.
 
 ::::deep[Đo lag, failover và replica không phải backup]
 - **Đo lag MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, nhưng nó báo 0 khi luồng I/O kẹt. Chắc hơn: bảng heartbeat (pt-heartbeat) primary ghi `NOW(6)` mỗi giây. **PostgreSQL**: `pg_stat_replication` trên primary (byte và thời gian trễ), `pg_last_wal_replay_lsn()` trên standby.
 - **Failover**: phát hiện (nhiều thành phần cùng xác nhận) → chọn ứng viên có GTID/LSN mới nhất (bất đồng bộ có thể mất giao dịch) → **fencing** tước quyền ghi primary cũ trước, thiếu là **split-brain** → đổi đường đi client (DNS, VIP, proxy; nhớ cache DNS của JVM) → primary cũ dựng lại làm replica (`pg_rewind`). Công cụ: Patroni, Orchestrator, RDS Multi-AZ, Aurora.
 - **Replica không phải backup**: `DELETE` thiếu `WHERE` tới replica trong vài mili giây. Backup là bản chụp cộng log để khôi phục về một giây cụ thể.
-- **Định tuyến ở proxy** (ProxySQL, Pgpool-II, reader endpoint của cloud) không cần sửa code, nhưng không biết "user này vừa ghi"; thường proxy định tuyến thô, app quyết định khi nào bắt buộc primary.
+- **Routing ở proxy** (ProxySQL, Pgpool-II, reader endpoint của cloud) không cần sửa code, nhưng không biết "user này vừa ghi"; thường proxy route thô, app quyết định khi nào bắt buộc primary.
 - **Multi-primary** phải giải xung đột ghi (last-write-wins lặng lẽ mất dữ liệu; certification bắt retry); đa số hệ thống chọn một primary + replica.
 ::::
 

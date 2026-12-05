@@ -1,6 +1,6 @@
 ---
 title: "Duyệt code AI viết: checklist theo rủi ro và kiểm tra tự động"
-description: "PR do AI viết dài, tự tin và trông hợp lý. Cách để máy bắt phần máy bắt được (compile, test, ArchUnit, mutation test, quét phụ thuộc) và để người tập trung vào bất biến, quyền, migration và hành vi khi lỗi; kèm checklist theo mức rủi ro."
+description: "PR do AI viết dài, tự tin và trông hợp lý. Cách để máy bắt phần máy bắt được (compile, test, ArchUnit, mutation test, quét phụ thuộc) và để người tập trung vào invariant, quyền, migration và hành vi khi lỗi; kèm checklist theo mức rủi ro."
 date: 2026-11-27
 area: devops-tooling
 level: senior
@@ -35,7 +35,7 @@ flowchart LR
 ### Vì sao khó
 - Code AI trông hợp lý, mô tả PR tự tin
 - Test do chính AI viết hay kiểm lại cách cài đặt
-- Lỗi nằm ở chỗ không có trong diff: bất biến, quyền, migration
+- Lỗi nằm ở chỗ không có trong diff: invariant, quyền, migration
 
 ### Máy làm
 - Compile, test, linter, ArchUnit
@@ -43,7 +43,7 @@ flowchart LR
 - Quét phụ thuộc, secret, lint migration
 
 ### Người làm
-- Bất biến nghiệp vụ và ranh giới quyền
+- Invariant nghiệp vụ và ranh giới quyền
 - Migration, rollback, chạy nhiều instance
 - Hành vi khi lỗi và việc không đảo ngược
 
@@ -58,7 +58,7 @@ Agent mở PR 1.400 dòng "refactor service hoàn tiền, không đổi hành vi
 
 ## 2. Ý chính
 
-Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, test xanh, lỗi nằm ở bất biến, quyền và hành vi khi lỗi. Máy chịu phần lặp lại, người chịu phần không đảo ngược được.
+Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, test xanh, lỗi nằm ở invariant, quyền và hành vi khi lỗi. Máy chịu phần lặp lại, người chịu phần không đảo ngược được.
 
 | Lỗi AI hay mắc | Ví dụ | Ai bắt |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ class ArchitectureTest {
 | Phân tích tĩnh | nuốt lỗi, null | Error Prone, SpotBugs, Sonar |
 | Mutation test trên diff | test không bắt được lỗi | PIT, giới hạn theo gói đổi |
 | Quét phụ thuộc, secret | thư viện có lỗ hổng, key trong code | Dependabot, gitleaks |
-| Lint migration | khoá bảng lâu, thay đổi không tương thích | squawk (PostgreSQL) |
+| Lint migration | lock bảng lâu, thay đổi không tương thích | squawk (PostgreSQL) |
 
 **Mutation test** sửa nhỏ code (đổi `>` thành `>=`, bỏ một lời gọi) rồi chạy lại test. Test vẫn xanh nghĩa là test không kiểm điều đó. Với test do AI viết, tỉ lệ mutant sống sót trung thực hơn độ phủ dòng.
 ::::

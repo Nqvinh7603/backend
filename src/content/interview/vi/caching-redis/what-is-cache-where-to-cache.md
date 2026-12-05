@@ -61,7 +61,7 @@ Quầy thu ngân hiệu sách có kệ nhỏ 10 cuốn bán chạy:
 | Trình duyệt | `Cache-Control`, `ETag` | file tĩnh, response GET |
 | CDN | Cloudflare | ảnh, JS/CSS, trang công khai |
 | Trong app | Caffeine | cấu hình, danh mục nhỏ rất nóng |
-| Cache phân tán | Redis | object, session, bộ đếm |
+| Cache phân tán | Redis | object, session, counter |
 | Trong DB | buffer pool | trang dữ liệu (DB tự lo) |
 
 ## Câu hỏi nối tiếp

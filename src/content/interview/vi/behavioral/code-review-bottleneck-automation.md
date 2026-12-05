@@ -1,5 +1,5 @@
 ---
-title: "Làm sao để code review không thành nút cổ chai và không sa vào tranh cãi format?"
+title: "Làm sao để code review không thành bottleneck và không sa vào tranh cãi format?"
 level: senior
 access: pro
 order: 330

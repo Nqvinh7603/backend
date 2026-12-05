@@ -60,7 +60,7 @@ Mọi thứ đi qua **API server** và được lưu trong etcd; các thành ph�
 - **Job, CronJob**: migration, batch chạy xong là thôi
 
 ### Service và đường vào
-**Service** cho một tên và IP ổn định, chỉ chia tải tới pod **ready**. Một Ingress hoặc Gateway API làm cửa vào chung, định tuyến theo host và path.
+**Service** cho một tên và IP ổn định, chỉ chia tải tới pod **ready**. Một Ingress hoặc Gateway API làm cửa vào chung, routing theo host và path.
 
 ```mermaid
 flowchart TD
@@ -123,7 +123,7 @@ Docker chạy container trên một máy. **Kubernetes** vận hành container t
 
 ### 2.2 Request đi vào pod thế nào?
 
-**Service** cho một tên DNS và IP ảo ổn định tới các pod khớp `selector` **và đang ready**. `ClusterIP` (mặc định) chỉ gọi được trong cluster; `LoadBalancer` xin cloud một load balancer. **Ingress** hoặc **Gateway API** định tuyến HTTP theo host, path cho nhiều service qua một cửa. "Service không có endpoint" gần như luôn do `selector` lệch `labels`, hoặc mọi pod fail readiness.
+**Service** cho một tên DNS và IP ảo ổn định tới các pod khớp `selector` **và đang ready**. `ClusterIP` (mặc định) chỉ gọi được trong cluster; `LoadBalancer` xin cloud một load balancer. **Ingress** hoặc **Gateway API** route HTTP theo host, path cho nhiều service qua một cửa. "Service không có endpoint" gần như luôn do `selector` lệch `labels`, hoặc mọi pod fail readiness.
 
 ### 2.3 requests, limits và autoscale
 

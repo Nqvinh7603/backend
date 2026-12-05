@@ -58,7 +58,7 @@ Hai request cùng email đến đồng thời có thể **cùng qua `existsByEma
 
 ## 3. Create và update dùng chung DTO không?
 
-Nên **tách hai DTO** (`CreateUserRequest`, `UpdateUserRequest`): ràng buộc rõ ràng, sửa cái này không ảnh hưởng cái kia. Validation groups gom chung được nhưng khó đọc.
+Nên **tách hai DTO** (`CreateUserRequest`, `UpdateUserRequest`): constraint rõ ràng, sửa cái này không ảnh hưởng cái kia. Validation groups gom chung được nhưng khó đọc.
 
 ## Câu hỏi nối tiếp
 

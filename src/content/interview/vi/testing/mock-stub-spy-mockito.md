@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stub** trả dữ liệu dựng sẵn, ta kiểm **kết quả**. **Mock** cho ta kiểm **nó có được gọi không**. **Spy** bọc object thật, chỉ ghi đè vài method.
+**Stub** trả dữ liệu dựng sẵn, ta kiểm **kết quả**. **Mock** cho ta kiểm **nó có được gọi không**. **Spy** bọc object thật, chỉ override vài method.
 
 ```mermaid
 flowchart TD

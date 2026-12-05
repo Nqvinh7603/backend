@@ -2,7 +2,7 @@ Mỗi lô thanh toán có tới 50.000 số tiền, và cùng một số tiền 
 
 **Yêu cầu**
 
-Hoàn thiện value object `Money` (bất biến, `equals` và `hashCode` khớp nhau) để `LinkedHashSet<Money>` trong `main` đếm đúng.
+Hoàn thiện value object `Money` (immutable, `equals` và `hashCode` khớp nhau) để `LinkedHashSet<Money>` trong `main` đếm đúng.
 
 **Đầu vào / Đầu ra**
 

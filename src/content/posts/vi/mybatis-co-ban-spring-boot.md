@@ -45,7 +45,7 @@ Dự án ngân hàng có bảng 80 cột, báo cáo JOIN 6 bảng, và DBA duy�
 | --- | --- | --- |
 | **Mapper interface** | khai báo method Java | `User findById(long id)` |
 | **Mapper XML** | chứa SQL; `namespace` là tên đầy đủ của interface | `<select id="findById">` |
-| **SqlSession** | phiên làm việc với DB, chạy từng câu | Spring quản lý qua `SqlSessionTemplate` |
+| **SqlSession** | session làm việc với DB, chạy từng câu | Spring quản lý qua `SqlSessionTemplate` |
 | **resultMap** | luật đổ cột vào field | `user_name` → `userName` |
 
 Tên method phải trùng `id` trong XML. Sai một chữ thì gọi sẽ lỗi `Invalid bound statement (not found)`.

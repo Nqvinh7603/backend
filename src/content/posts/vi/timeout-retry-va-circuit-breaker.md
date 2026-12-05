@@ -108,7 +108,7 @@ Như cầu dao điện: mỗi phòng có cầu dao riêng (bulkhead), một phò
 
 | Timeout | Đo cái gì | Giá trị gợi ý |
 | --- | --- | --- |
-| **Connect** | kết nối TCP và bắt tay TLS | 1–2 giây |
+| **Connect** | kết nối TCP và handshake TLS | 1–2 giây |
 | **Read** | chờ phản hồi | p99 thực tế của bên kia + biên độ, không phải "30 giây cho chắc" |
 | **Deadline** | mọi lần gọi, gồm retry | trong cam kết API của mình, ví dụ 3 giây |
 

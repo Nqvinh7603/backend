@@ -1,6 +1,6 @@
 ---
 title: "Chọn database trong system design: SQL, NoSQL, NewSQL, columnar và time-series"
-description: "Giới hạn của một database quan hệ tính bằng số, vì sao RDBMS khó scale ngang, năm họ NoSQL và NewSQL chấm điểm theo cùng một thước, columnar cho OLAP, time-series cho metric, và cách chọn theo mức tranh chấp (contention)."
+description: "Giới hạn của một database quan hệ tính bằng số, vì sao RDBMS khó scale ngang, năm họ NoSQL và NewSQL chấm điểm theo cùng một thước, columnar cho OLAP, time-series cho metric, và cách chọn theo mức contention (contention)."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -28,20 +28,20 @@ flowchart TD
 - Bảng to: query, index, archive, cache, replica rồi mới partition, shard, đổi database.
 - RDBMS khó scale ngang: consistency mạnh, join trong một máy, không tự shard.
 - NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale; columnar cho báo cáo, time-series cho metric.
-- Tranh chấp cao là giới hạn của bài toán: đổi database không cứu được một dòng nóng.
+- Contention cao là giới hạn của bài toán: đổi database không cứu được một dòng nóng.
 
 **Đọc tiếp nếu:** bạn sắp trả lời "dùng database gì" trong vòng system design, hoặc định thêm một database mới vào hệ thống.
 :::
 
 ::::sheet
 ### Giới hạn của một node quan hệ
-Biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL. **Tranh chấp** (nhiều transaction cùng khoá một dòng) kéo giới hạn này xuống mạnh.
+Biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL. **Contention** (nhiều transaction cùng lock một dòng) kéo giới hạn này xuống mạnh.
 
 | Tải (máy tầm trung) | Mức tối đa (ước lượng) |
 | --- | --- |
 | Đọc đơn giản theo khoá | ~20.000 QPS |
-| Ghi, ít tranh chấp | ~1.000 TPS |
-| Ghi, nhiều tranh chấp | ~200 TPS |
+| Ghi, ít contention | ~1.000 TPS |
+| Ghi, nhiều contention | ~200 TPS |
 
 ### Vì sao RDBMS khó scale ngang
 RDBMS thiết kế cho một máy với **consistency mạnh**; chia ra nhiều máy là mất join và transaction. NoSQL phân tán từ đầu, nhiều hệ ghi bằng **LSM-tree**.
@@ -73,13 +73,13 @@ OLAP quét hàng triệu dòng nhưng ít cột, nên **lưu theo cột** chỉ 
 - TimescaleDB: hypertable chia chunk theo thời gian
 - Xoá dữ liệu cũ = drop chunk, tức thì
 
-### Chọn theo mức tranh chấp
-Tranh chấp cao là giới hạn của bài toán, không của database. **Shard không cứu một dòng nóng**.
+### Chọn theo mức contention
+Contention cao là giới hạn của bài toán, không của database. **Shard không cứu một dòng nóng**.
 
 | Tình huống | Gợi ý |
 | --- | --- |
-| Ít tranh chấp | NewSQL hoặc shard RDBMS |
-| Nhiều tranh chấp, vừa phải | Một node, optimistic lock |
+| Ít contention | NewSQL hoặc shard RDBMS |
+| Nhiều contention, vừa phải | Một node, optimistic lock |
 | Flash sale | Redis Lua, queue, chia bucket |
 
 ### Ghi nhớ
@@ -93,7 +93,7 @@ Tranh chấp cao là giới hạn của bài toán, không của database. **Sha
 - Dòng tồn kho nóng, shard có giúp? → Không, chia tồn kho thành nhiều dòng.
 ### Lỗi thường gặp
 - Lấy số pgbench làm giới hạn thật thay vì đo tải thật.
-- Chọn theo "nhiều QPS" mà quên mức tranh chấp.
+- Chọn theo "nhiều QPS" mà quên mức contention.
 - Insert từng dòng vào ClickHouse: lỗi *too many parts*.
 ::::
 
@@ -114,13 +114,13 @@ Biết một node chịu bao nhiêu trước khi nói tới NoSQL; phần lớn 
 | Columnar | ClickHouse | quét nhiều dòng ít cột, nén tốt | update từng dòng rất tệ |
 | NewSQL | TiDB, CockroachDB | ACID xuyên shard, tự shard | độ trễ thêm 1–2 vòng đồng thuận |
 
-### 2.1 Chọn theo tranh chấp thế nào?
+### 2.1 Chọn theo contention thế nào?
 
 | Tình huống | Dùng | Không dùng |
 | --- | --- | --- |
-| Đồng thời cao, tranh chấp **ít** (mỗi user sửa dữ liệu của mình) | shard RDBMS hoặc NewSQL | một node khi peak vượt giới hạn |
-| Đồng thời vừa, tranh chấp **nhiều** (giữ ghế, trừ kho) | một node, conditional update, transaction ngắn | shard: dòng nóng vẫn nằm một shard |
-| Đồng thời **rất cao**, tranh chấp nhiều (flash sale) | Redis Lua chặn trước, chia tồn kho thành N dòng con, ghi DB bất đồng bộ | đổi database |
+| Đồng thời cao, contention **ít** (mỗi user sửa dữ liệu của mình) | shard RDBMS hoặc NewSQL | một node khi peak vượt giới hạn |
+| Đồng thời vừa, contention **nhiều** (giữ ghế, trừ kho) | một node, conditional update, transaction ngắn | shard: dòng nóng vẫn nằm một shard |
+| Đồng thời **rất cao**, contention nhiều (flash sale) | Redis Lua chặn trước, chia tồn kho thành N dòng con, ghi DB bất đồng bộ | đổi database |
 
 ## 3. Trong SQL
 
@@ -162,7 +162,7 @@ AI đề xuất chuyển hệ thống đặt vé sang MongoDB "để scale". T�
 
 ::::deep[Lời giải Bài 1]
 - 300 TPS nằm trong giới hạn một node PostgreSQL/MySQL; không có lý do scale ngang.
-- Đặt vé cần transaction nhiều bản ghi và tranh chấp theo ghế: giữ RDBMS, conditional update hoặc optimistic lock, transaction ngắn.
+- Đặt vé cần transaction nhiều bản ghi và contention theo ghế: giữ RDBMS, conditional update hoặc optimistic lock, transaction ngắn.
 - Báo cáo doanh thu: read replica, hoặc đẩy sang ClickHouse qua CDC nếu quét lớn.
 - Đề xuất đổi database khi có số đo cho thấy một node không đủ sau khi đã thử index, cache, replica.
 ::::
@@ -188,7 +188,7 @@ Mỗi database mới là một hệ phải vận hành, backup, giám sát. Đ�
 - Bảng to: query, index, archive, cache, replica trước khi shard.
 - Cần transaction nhiều bản ghi: RDBMS hoặc NewSQL; không cần: NoSQL theo truy vấn chính.
 - Columnar cho OLAP, insert theo lô; time-series cho metric, xoá theo chunk.
-- Shard không cứu dòng nóng: giảm tranh chấp từ thiết kế.
+- Shard không cứu dòng nóng: giảm contention từ thiết kế.
 
 Đọc thêm: [Sharding: chọn shard key và resharding](/posts/sharding-chon-shard-key-va-resharding).
 

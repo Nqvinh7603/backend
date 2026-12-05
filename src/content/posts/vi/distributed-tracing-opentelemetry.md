@@ -23,7 +23,7 @@ flowchart LR
 - `traceparent` đúng: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`, hex chữ thường; bản sai định dạng bị bỏ qua.
 - Context nằm trong `ThreadLocal`: mất khi nhảy thread, qua broker hay outbox nếu không ai mang theo.
 - Spring Boot 4 có `spring-boot-starter-opentelemetry`, mặc định giữ 10% trace; Java agent phủ nhiều thư viện hơn. Chỉ chọn một.
-- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling giữ lỗi nhưng Collector có trạng thái, định tuyến theo trace id.
+- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling giữ lỗi nhưng Collector có trạng thái, routing theo trace id.
 
 **Đọc tiếp nếu:** bạn có từ ba service trở lên gọi nhau, hoặc sắp duyệt cấu hình tracing, sampling do AI viết.
 :::
@@ -73,7 +73,7 @@ Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling*
 | --- | --- | --- |
 | Quyết định ở | Service đầu tiên | Collector |
 | Ưu | Rẻ, trace đầy đủ | Giữ được lỗi, request chậm |
-| Nhược | Không biết trace nào lỗi | Có trạng thái, định tuyến theo trace id |
+| Nhược | Không biết trace nào lỗi | Có trạng thái, routing theo trace id |
 
 ### Ghi nhớ
 - Trace id nối metric, trace và log qua MDC.
@@ -186,7 +186,7 @@ Trên giao diện, trace của `POST /bookings` dừng ở span `send booking-cr
 - Trace là hành trình, span là một đoạn có cha; `traceparent` mang context qua HTTP và message.
 - Context mất ở thread khác, broker, outbox nếu không ai mang theo.
 - Mỗi service một cách instrument; span name là route template.
-- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling cần định tuyến theo trace id.
+- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling cần routing theo trace id.
 - Spring Boot 4 mặc định giữ 10%; tail sampling cần SDK gửi 100%.
 
 Đọc thêm: [Observability cho LLM call](/posts/observability-cho-llm-call).

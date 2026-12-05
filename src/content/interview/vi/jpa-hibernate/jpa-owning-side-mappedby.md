@@ -15,12 +15,12 @@ quiz:
     - "Hibernate chạy thêm một UPDATE để điền `order_id`"
     - "`null`, vì khi ghi Hibernate chỉ đọc phía owning `item.order`"
   answer: 3
-  why: "Hibernate bỏ qua inverse side khi ghi; chỉ `item.order` quyết định khoá ngoại. Dùng helper method set cả hai phía."
+  why: "Hibernate bỏ qua inverse side khi ghi; chỉ `item.order` quyết định foreign key. Dùng helper method set cả hai phía."
 ---
 
 ## Trả lời ngắn
 
-Phía giữ khoá ngoại là **owning side** (thường là `@ManyToOne`); **chỉ phía này được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại.
+Phía giữ foreign key là **owning side** (thường là `@ManyToOne`); **chỉ phía này được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Khoá ngoại ở bảng phía "n", phía đó là owning side.
-2. `mappedBy` đặt ở phía không có khoá ngoại.
+1. Foreign key ở bảng phía "n", phía đó là owning side.
+2. `mappedBy` đặt ở phía không có foreign key.
 3. Viết helper method set cả hai phía.
 
 ## 1. Map hai chiều thế nào?
@@ -53,11 +53,11 @@ order.getItems().add(item);   // chỉ sửa phía mappedBy
 // thiếu item.setOrder(order) → order_id = null
 ```
 
-Hibernate bỏ qua phía `mappedBy` khi ghi, nên khoá ngoại thành `null`.
+Hibernate bỏ qua phía `mappedBy` khi ghi, nên foreign key thành `null`.
 
-## 3. Ba loại quan hệ đặt khoá ngoại ở đâu?
+## 3. Ba loại quan hệ đặt foreign key ở đâu?
 
-| Annotation | Ví dụ | Khoá ngoại |
+| Annotation | Ví dụ | Foreign key |
 |---|---|---|
 | `@OneToOne` | User ↔ Profile | bảng phụ thuộc, có `UNIQUE` |
 | `@ManyToOne` / `@OneToMany` | Order → OrderItem | bảng phía "n" |
@@ -67,4 +67,4 @@ Hibernate bỏ qua phía `mappedBy` khi ghi, nên khoá ngoại thành `null`.
 
 - **`@OneToMany` một chiều có gì dở?** Sinh bảng nối thừa hoặc thêm câu UPDATE; hai chiều với `@ManyToOne` làm owning là gọn nhất.
 - **`mappedBy` trỏ tới gì?** Tên field ở entity bên kia, không phải tên cột.
-- **Bẫy:** "`mappedBy` nằm ở phía có khoá ngoại." Ngược lại: nó nằm ở phía không có.
+- **Bẫy:** "`mappedBy` nằm ở phía có foreign key." Ngược lại: nó nằm ở phía không có.

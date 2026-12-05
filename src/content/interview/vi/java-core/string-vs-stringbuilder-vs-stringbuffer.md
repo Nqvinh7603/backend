@@ -15,7 +15,7 @@ quiz:
     - "Vì string pool bị đầy nên mỗi lượt phải chờ GC dọn"
     - "Vì `+=` gọi reflection để nối chuỗi"
   answer: 1
-  why: "String bất biến nên mỗi `+=` copy toàn bộ chuỗi cũ sang object mới. `StringBuilder` append O(1) khấu hao; `StringBuffer` mới là bản `synchronized`, không phải `+=`."
+  why: "String immutable nên mỗi `+=` copy toàn bộ chuỗi cũ sang object mới. `StringBuilder` append O(1) khấu hao; `StringBuffer` mới là bản `synchronized`, không phải `+=`."
 ---
 
 ## Trả lời ngắn

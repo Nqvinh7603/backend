@@ -49,7 +49,7 @@ solution: |
   WHERE rn > 1;
 explain:
   vi: |
-    Dựng truy vấn này thành `DELETE FROM transactions WHERE id IN (…)`. Để không tái diễn: thêm khoá idempotency (một cột `request_id` có ràng buộc UNIQUE) thay vì dò trùng theo nội dung, vì hai giao dịch thật cũng có thể giống hệt nhau.
+    Dựng truy vấn này thành `DELETE FROM transactions WHERE id IN (…)`. Để không tái diễn: thêm idempotency key (một cột `request_id` có constraint UNIQUE) thay vì dò trùng theo nội dung, vì hai giao dịch thật cũng có thể giống hệt nhau.
   en: |
     Wrap it as `DELETE FROM transactions WHERE id IN (…)`. To stop it happening again, add an idempotency key (a `request_id` column with a UNIQUE constraint) rather than matching by content, since two real transactions can look identical.
 ---

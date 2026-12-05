@@ -1,5 +1,5 @@
 ---
-title: "Chọn khoá chính: auto-increment, UUIDv4 hay UUIDv7/ULID? Vì sao UUIDv4 làm chậm InnoDB?"
+title: "Chọn primary key: auto-increment, UUIDv4 hay UUIDv7/ULID? Vì sao UUIDv4 làm chậm InnoDB?"
 level: mid
 access: pro
 order: 150
@@ -8,10 +8,10 @@ tags: [primary-key, uuid, innodb]
 posts: [database-phan-3, database, index-ben-trong-b-tree-clustered-heap]
 related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database-index-works-btree]
 quiz:
-  question: "Bảng InnoDB lớn dùng UUIDv4 làm khoá chính; insert chậm dần khi index vượt RAM. Vì sao?"
+  question: "Bảng InnoDB lớn dùng UUIDv4 làm primary key; insert chậm dần khi index vượt RAM. Vì sao?"
   options:
-    - "So sánh UUID 16 byte chậm hơn số nên CPU thành nút cổ chai"
-    - "InnoDB khoá cả bảng khi khoá chính không tăng dần"
+    - "So sánh UUID 16 byte chậm hơn số nên CPU thành bottleneck"
+    - "InnoDB lock cả bảng khi primary key không tăng dần"
     - "Khoá ngẫu nhiên rơi vào vị trí bất kỳ của B+tree: page split, ghi đĩa ngẫu nhiên"
     - "UUIDv4 hay bị trùng nên DB phải kiểm unique nhiều lần"
   answer: 2
@@ -40,7 +40,7 @@ flowchart TD
 
 Giống xếp sách lên kệ theo thứ tự: sách mới luôn đặt cuối kệ thì nhanh; sách mới chèn vào giữa thì phải dịch cả dãy, kệ đầy thì tách kệ.
 
-InnoDB lưu cả bảng theo thứ tự khoá chính (clustered index). Khoá ngẫu nhiên phải nạp và tách trang khắp cây; khi index vượt RAM, insert có thể **chậm vài lần** và index **to gần gấp đôi**. PostgreSQL bị nhẹ hơn nhưng index khoá chính vẫn chịu.
+InnoDB lưu cả bảng theo thứ tự primary key (clustered index). Khoá ngẫu nhiên phải nạp và tách trang khắp cây; khi index vượt RAM, insert có thể **chậm vài lần** và index **to gần gấp đôi**. PostgreSQL bị nhẹ hơn nhưng index primary key vẫn chịu.
 
 ## 2. So sánh ba loại id?
 
@@ -55,7 +55,7 @@ InnoDB lưu cả bảng theo thứ tự khoá chính (clustered index). Khoá ng
 
 - **Lưu nhị phân**: `uuid` ở PostgreSQL, `BINARY(16)` ở MySQL; `VARCHAR(36)` tốn hơn gấp đôi.
 - **Sinh v7**: PostgreSQL 18 có `uuidv7()`; Hibernate 7 có `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
-- Muốn id công khai khó đoán: khoá chính `bigint` nội bộ + cột `public_id` UUID có unique index.
+- Muốn id công khai khó đoán: primary key `bigint` nội bộ + cột `public_id` UUID có unique index.
 
 ## Câu hỏi nối tiếp
 

@@ -11,7 +11,7 @@ quiz:
   question: "Một service mới cần đọc lại toàn bộ event 7 ngày qua để dựng lại dữ liệu của nó. Broker nào hợp và vì sao?"
   options:
     - "Kafka, vì giữ message theo retention và cho đọc lại từ offset cũ"
-    - "RabbitMQ, vì exchange định tuyến được tới queue mới tạo"
+    - "RabbitMQ, vì exchange route được tới queue mới tạo"
     - "RabbitMQ, vì broker đẩy message cho consumer nhanh hơn"
     - "Kafka, vì nó xoá message ngay sau khi consumer ack"
   answer: 0
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Kafka** là **log phân tán**: giữ message theo retention, consumer tự nhớ offset nên **đọc lại được**. **RabbitMQ** là **hàng đợi thông minh**: broker định tuyến qua exchange, **đẩy** cho consumer và **xoá sau ack**.
+**Kafka** là **log phân tán**: giữ message theo retention, consumer tự nhớ offset nên **đọc lại được**. **RabbitMQ** là **hàng đợi thông minh**: broker routing qua exchange, **đẩy** cho consumer và **xoá sau ack**.
 
 ```mermaid
 flowchart TB
@@ -53,11 +53,11 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 | Lưu trữ | log, giữ theo retention | queue, xoá sau ack |
 | Giao | consumer kéo (pull) | broker đẩy (push) |
 | Đọc lại | có, theo offset | không |
-| Định tuyến | theo topic, key | exchange: direct, topic, fanout |
+| Routing | theo topic, key | exchange: direct, topic, fanout |
 
 ## 2. Chọn theo thứ tự nào?
 
-1. **Ngữ nghĩa**: cần đọc lại, nhiều nhóm đọc độc lập? Hay cần định tuyến, ưu tiên, task queue?
+1. **Ngữ nghĩa**: cần đọc lại, nhiều nhóm đọc độc lập? Hay cần routing, ưu tiên, task queue?
 2. Độ bền, thứ tự, quy mô.
 3. Cuối cùng mới là đội có vận hành được không.
 

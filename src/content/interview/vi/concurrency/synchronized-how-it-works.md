@@ -64,6 +64,6 @@ synchronized (lock) {
 
 ## Câu hỏi nối tiếp
 
-- **`synchronized` có chậm không?** Không tranh chấp thì rất nhẹ; tranh chấp cao mới đáng lo.
+- **`synchronized` có chậm không?** Không có contention thì rất nhẹ; contention cao mới đáng lo.
 - **Một thread vào lại khoá đang giữ được không?** Được, `synchronized` là reentrant.
 - **Bẫy:** "Method static và method thường cùng `synchronized` nên chặn nhau." Chúng khoá hai object khác nhau.

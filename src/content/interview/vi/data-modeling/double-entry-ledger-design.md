@@ -15,7 +15,7 @@ quiz:
     - "Sửa cột `balance` của tài khoản, giữ nguyên bút toán"
     - "Ghi một giao dịch đảo bù lại, rồi ghi giao dịch đúng"
   answer: 3
-  why: "Bút toán chỉ thêm, không sửa, để giữ lịch sử kiểm toán; sai thì ghi giao dịch đảo. Sửa hay xoá tại chỗ làm mất dấu vết và có thể phá bất biến tổng bằng 0."
+  why: "Bút toán chỉ thêm, không sửa, để giữ lịch sử kiểm toán; sai thì ghi giao dịch đảo. Sửa hay xoá tại chỗ làm mất dấu vết và có thể phá invariant tổng bằng 0."
 ---
 
 ## Trả lời ngắn

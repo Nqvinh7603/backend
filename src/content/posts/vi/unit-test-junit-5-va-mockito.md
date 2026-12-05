@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - Test có giá trị khi nó **đỏ lúc hành vi sai**; test xanh với mọi cài đặt là test vô dụng.
-- Unit test cho **quyết định** (nhánh, tính toán, chuẩn hoá, thứ tự); **dây nối** để slice/integration test.
+- Unit test cho **quyết định** (nhánh, tính toán, normalize, thứ tự); **dây nối** để slice/integration test.
 - **Stub** để cấp dữ liệu, **verify** để kiểm tác dụng phụ; không mock value object hay thư viện bên thứ ba.
 - **Coverage** đo dòng được chạy qua, không đo được kiểm; **mutation testing** (PIT) mới đo sức bộ test.
 - AI viết test nhanh nhưng hay viết **test gương**, thiếu giá trị biên; hỏi "xoá dòng này thì test nào đỏ".
@@ -45,7 +45,7 @@ Kim tự tháp test là nguyên tắc chi phí, không phải tỉ lệ bắt bu
 
 | Loại code | Test bằng |
 | --- | --- |
-| Nhánh, tính toán, chuẩn hoá | Unit test |
+| Nhánh, tính toán, normalize | Unit test |
 | Thứ tự bắt buộc (kiểm trùng → hash) | Unit test với `InOrder` |
 | Mapping HTTP, query JPQL | Slice test |
 | Repository chỉ gọi rồi trả | Không unit test |
@@ -147,7 +147,7 @@ Một test chỉ bắt được bug nếu có ít nhất một cài đặt sai l
 
 | Kỹ thuật | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Unit test (không Spring) | nhánh nghiệp vụ, tính giá, chuẩn hoá, thứ tự bắt buộc | method chỉ gọi repository rồi trả |
+| Unit test (không Spring) | nhánh nghiệp vụ, tính giá, normalize, thứ tự bắt buộc | method chỉ gọi repository rồi trả |
 | Slice / integration test | mapping JSON, query, transaction, UNIQUE | logic thuần đã unit test |
 | Mock (Mockito) | dependency bạn sở hữu: repository, `Notifier` | value object, DTO, record, class đang test |
 | `verify` / `never()` | tác dụng phụ là kết quả: lưu, gửi mail | query: assert kết quả thay vì verify |
@@ -187,10 +187,10 @@ Spring Boot 4 kéo JUnit 6 và Mockito 5; API Jupiter giữ nguyên. `@MockBean`
 | --- | --- | --- |
 | Stub | cấp input gián tiếp | `when(repo.exists(..)).thenReturn(true)` |
 | Mock | kiểm output gián tiếp | `verify(repo).save(..)`, `never()` |
-| Spy | object thật, ghi đè vài method | `spy(real)`, `doReturn(..).when(spy).m()` |
+| Spy | object thật, override vài method | `spy(real)`, `doReturn(..).when(spy).m()` |
 | Fake | cài đặt đơn giản tự viết, có trạng thái | `InMemoryUserRepository` |
 
-`ArgumentCaptor` để kiểm object được lưu (mật khẩu đã hash, email đã chuẩn hoá). Không `lenient()` để tắt strict stubs: stub thừa là dấu hiệu test không còn khớp code.
+`ArgumentCaptor` để kiểm object được lưu (mật khẩu đã hash, email đã normalize). Không `lenient()` để tắt strict stubs: stub thừa là dấu hiệu test không còn khớp code.
 ::::
 
 ## 4. Làm việc với AI

@@ -207,7 +207,7 @@ Nâng PostgreSQL 17 lên 18 xong, job báo cáo 2 giờ sáng chậm từ ~50 ms
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** câu không lọc `total_amount`, cột đầu của index. Bản 17 không dùng được index nên Seq Scan tuần tự. Bản 18 chọn skip scan: gần 2.000 lần tra cây, ~15.000 page đọc ngẫu nhiên.
 - **Lần hai nhanh:** mọi page đã ở `shared_buffers` (`read` về 0). Job ban đêm luôn gặp cache lạnh, nên đo bằng phần `read`, không đo lần chạy thứ hai.
-- **15 phút:** xác nhận trên replica; cần cứu ngay thì `SET enable_bitmapscan = off` trong phiên của job, không đặt toàn server.
+- **15 phút:** xác nhận trên replica; cần cứu ngay thì `SET enable_bitmapscan = off` trong session của job, không đặt toàn server.
 - **Sửa gốc:** index đúng cho câu này, `(book_date)` hoặc `(book_date, total_amount)`, hoặc chuyển báo cáo sang bảng tổng hợp. Sau nâng cấp, `ANALYZE` lại bảng có extended statistics.
 ::::
 

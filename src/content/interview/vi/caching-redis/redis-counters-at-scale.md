@@ -1,5 +1,5 @@
 ---
-title: "Thiết kế bộ đếm like/view cho hàng triệu QPS thế nào?"
+title: "Thiết kế counter like/view cho hàng triệu QPS thế nào?"
 level: senior
 access: pro_only
 order: 460
@@ -33,7 +33,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Một dòng bị khoá thì vài nghìn lượt/giây là kẹt.
-2. Key quá nóng thì chia nhiều bộ đếm con.
+2. Key quá nóng thì chia nhiều counter con.
 3. "Ai đã like" chính xác, "tổng số" cho trễ.
 
 ## 1. Đếm thế nào cho chịu tải?

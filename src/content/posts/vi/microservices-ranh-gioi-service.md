@@ -161,7 +161,7 @@ Ranh giới đến từ **nghiệp vụ**, không từ bảng hay tầng kỹ th
 
 ## 3. Áp dụng
 
-Kubernetes có sẵn discovery và load balancing, nên thường không cần Eureka. Phần còn lại là định tuyến chạy song song:
+Kubernetes có sẵn discovery và load balancing, nên thường không cần Eureka. Phần còn lại là routing chạy song song:
 
 ```yaml
 # Spring Cloud Gateway: strangler fig cho module User
@@ -175,7 +175,7 @@ spring.cloud.gateway.routes:
 ```
 
 ::::deep[Các bước chạy song song v1/v2]
-1. Gateway định tuyến v1 vào monolith, v2 vào User service.
+1. Gateway route v1 vào monolith, v2 vào User service.
 2. **Đồng bộ dữ liệu**: User service đọc bản sao từ CDC bảng `users`; monolith vẫn là nơi ghi.
 3. **Shadow read**: gateway gửi bản sao request đọc sang v2, không trả kết quả cho client, chỉ log chênh lệch tới khi ~0.
 4. **Chuyển đọc**: 1% → 10% → 100% sang v2 theo feature flag.

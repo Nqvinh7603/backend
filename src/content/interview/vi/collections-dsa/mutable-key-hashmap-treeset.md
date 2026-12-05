@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Vị trí phần tử **chốt lúc chèn** theo `hashCode` (`HashMap`) hoặc `compareTo` (`TreeSet`). Sửa field dùng để băm thì phần tử **lạc chỗ**, và **không có lỗi nào báo**.
+Vị trí phần tử **chốt lúc chèn** theo `hashCode` (`HashMap`) hoặc `compareTo` (`TreeSet`). Sửa field dùng để hash thì phần tử **lạc chỗ**, và **không có lỗi nào báo**.
 
 ```mermaid
 flowchart TD
@@ -34,7 +34,7 @@ flowchart TD
 
 1. `get` ra `null`, `remove` không xoá được.
 2. Entry vẫn nằm đó: rò rỉ bộ nhớ.
-3. Key phải bất biến: `String`, `record`.
+3. Key phải immutable: `String`, `record`.
 
 ## 1. Hỏng trông thế nào?
 
@@ -55,12 +55,12 @@ Cây đã xếp theo giá trị cũ; sửa field dùng trong `compareTo` thì c�
 
 ## 3. Phòng tránh thế nào?
 
-- Dùng key bất biến: `String`, `Integer`, `record` với field không đổi.
+- Dùng key immutable: `String`, `Integer`, `record` với field không đổi.
 - Cần đổi thì **remove → sửa → put** lại.
 - Đừng dùng entity JPA có id do database sinh làm key.
 
 ## Câu hỏi nối tiếp
 
 - **Production có triệu chứng gì?** Bộ nhớ tăng dần, cache trả miss dù dữ liệu đã có.
-- **`record` có an toàn không?** An toàn nếu các field bên trong cũng bất biến.
+- **`record` có an toàn không?** An toàn nếu các field bên trong cũng immutable.
 - **Bẫy:** "Sửa key sẽ ném exception." Không có lỗi nào, nên rất khó phát hiện.

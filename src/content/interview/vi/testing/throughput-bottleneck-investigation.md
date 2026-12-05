@@ -11,7 +11,7 @@ quiz:
   question: "Throughput đứng ở 800 req/s, latency 50 ms, CPU 40%; mỗi request giữ một connection DB suốt thời gian xử lý, pool có 40 connection. Kết luận nào hợp lý?"
   options:
     - "CPU còn dư nên tăng thread cho server là throughput tăng"
-    - "800 × 0,05 = 40 request đồng thời = pool DB: pool là nút thắt"
+    - "800 × 0,05 = 40 request đồng thời = pool DB: pool là bottleneck"
     - "Bộ tạo tải quá mạnh nên các số đo này không đáng tin"
     - "Latency 50 ms là quá cao, cần cấp thêm CPU cho service"
   answer: 1
@@ -62,4 +62,4 @@ Giống quầy thu ngân: số khách đang đứng = khách đến mỗi phút 
 
 - **Virtual thread có giải quyết không?** Gỡ giới hạn thread, nhưng nút thắt chuyển sang pool DB.
 - **Nhận ra CPU bị bóp thế nào?** Metric `container_cpu_cfs_throttled_periods_total` tăng.
-- **Bẫy:** "CPU còn dư thì thêm instance là nhanh hơn." Nút thắt là DB hay lock chung thì hàng đợi chỉ dài thêm.
+- **Bẫy:** "CPU còn dư thì thêm instance là nhanh hơn." Bottleneck là DB hay lock chung thì hàng đợi chỉ dài thêm.

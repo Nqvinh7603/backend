@@ -10,12 +10,12 @@ related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, jav
 quiz:
   question: "Constructor `Pizza(size, cheese, ham, olive, sauce, crust)` có 4 tham số tuỳ chọn. Cách tạo object nào page khuyên?"
   options:
-    - "Builder, validate trong `build()` rồi trả object bất biến"
+    - "Builder, validate trong `build()` rồi trả object immutable"
     - "Nhiều constructor nạp chồng, mỗi cái thêm một tham số"
     - "Constructor rỗng rồi gọi setter cho từng field"
     - "Pool sẵn các `Pizza` để tái sử dụng cho nhanh"
   answer: 0
-  why: "Builder hợp với nhiều tham số tuỳ chọn và cho object bất biến đã validate. Telescoping constructor khó đọc, còn setter kiểu JavaBeans để lộ object dở dang."
+  why: "Builder hợp với nhiều tham số tuỳ chọn và cho object immutable đã validate. Telescoping constructor khó đọc, còn setter kiểu JavaBeans để lộ object dở dang."
 ---
 
 ## Trả lời ngắn
@@ -34,7 +34,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Static factory có tên và cache được.
-2. Builder cho object bất biến đã validate.
+2. Builder cho object immutable đã validate.
 3. Không tự pool object nhẹ.
 
 ## 1. Static factory hơn constructor ở đâu?
@@ -56,7 +56,7 @@ HttpRequest req = HttpRequest.newBuilder(uri)
         .build();   // validate tại đây, object bất biến
 ```
 
-| Cách | Dễ đọc | Bất biến | An toàn |
+| Cách | Dễ đọc | Immutable | An toàn |
 |---|---|---|---|
 | Nhiều constructor nạp chồng | kém: `new X(a, null, 0, true)` | có | dễ đảo nhầm tham số |
 | Constructor rỗng + setter | tốt | không | object dở dang giữa các setter |
@@ -64,7 +64,7 @@ HttpRequest req = HttpRequest.newBuilder(uri)
 
 ## 3. Có nên tự pool object để đỡ tạo mới?
 
-Thường **không**: GC hiện đại cấp phát object nhẹ rất rẻ; pool làm code phức tạp, dễ rò. Chỉ pool tài nguyên đắt thật (connection DB, thread). Dùng lại object bất biến thì nên: `Pattern` compile một lần làm `static final`.
+Thường **không**: GC hiện đại cấp phát object nhẹ rất rẻ; pool làm code phức tạp, dễ rò. Chỉ pool tài nguyên đắt thật (connection DB, thread). Dùng lại object immutable thì nên: `Pattern` compile một lần làm `static final`.
 
 ## Câu hỏi nối tiếp
 

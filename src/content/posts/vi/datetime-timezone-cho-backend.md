@@ -176,7 +176,7 @@ DateTimeFormatter.ofPattern("YYYY-MM-dd").format(LocalDate.of(2024, 12, 30)); //
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** test qua ngày chuyển giờ của `Europe/Paris` và `America/Los_Angeles`, bảng ánh xạ field sang kiểu `java.time`, chuẩn hoá epoch đầu vào.
+**Giao cho AI:** test qua ngày chuyển giờ của `Europe/Paris` và `America/Los_Angeles`, bảng ánh xạ field sang kiểu `java.time`, normalize epoch đầu vào.
 
 **Tự kiểm trong code AI viết:**
 

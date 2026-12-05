@@ -197,7 +197,7 @@ IC: @an  Comms: @binh  Kênh: #inc-payment  Tin tiếp: 14:45
 - **SEV1**: checkout là luồng ra tiền; hạ sau nếu thấy ít người bị.
 - Khớp mẫu "query chậm sau deploy dẫn tới cạn pool": pool đầy có người chờ, CPU DB cao còn pod thấp, bắt đầu 4 phút sau deploy.
 - **Việc đầu tiên**: rollback bản 14:02; song song một người lấy query chạy lâu (`pg_stat_activity` theo `now() - query_start`) và vài trace chậm làm bằng chứng.
-- **Từ chối**: tăng `maximumPoolSize` lên 100 (DB đã 95% CPU, thêm connection là thêm query đồng thời); scale thêm pod (pod không phải chỗ nghẽn, pod mới mở thêm connection vào DB).
+- **Từ chối**: tăng `maximumPoolSize` lên 100 (DB đã 95% CPU, thêm connection là thêm query đồng thời); scale thêm pod (pod không phải bottleneck, pod mới mở thêm connection vào DB).
 ::::
 
 ### Bài 2: Viết lại action item

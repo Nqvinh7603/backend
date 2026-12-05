@@ -160,15 +160,15 @@ public record UserResponse(Long id, String username, String fullName) {}   // kh
 
 Record làm `@Embeddable` được từ Hibernate 6.2. Ngôn ngữ khác: TypeORM và Prisma (Node.js) cũng khuyên không trả entity thẳng ra API.
 
-::::deep[Hai lựa chọn khoá và một ràng buộc FK không bắt được]
+::::deep[Hai lựa chọn khoá và một constraint FK không bắt được]
 | | `@EmbeddedId` + `@MapsId` (`UserCourse`) | Id tự tăng + `UNIQUE` (`UserCourseLesson`) |
 | --- | --- | --- |
-| Được | đúng schema, tra theo khoá chính | entity đơn giản, bảng khác trỏ tới bằng một cột |
+| Được | đúng schema, tra theo primary key | entity đơn giản, bảng khác trỏ tới bằng một cột |
 | Mất | class id cần `equals`/`hashCode`; `save()` đi đường `merge`, thêm một SELECT | thêm một cột và một index |
 
 Dù chọn cách nào, **unique constraint trên cặp FK là bắt buộc**.
 
-FK ghép `(user_id, course_id)` từ `user_course_lesson` sang `user_course` chặn ghi tiến độ khi chưa đăng ký, nhưng **không** đảm bảo bài học thuộc đúng khoá: `lesson_id` chỉ trỏ tới `lesson`. Kiểm trong service bằng một query `exists` trước khi ghi, hoặc phi chuẩn hoá thêm `course_id` vào `lesson` để DB tự chặn.
+FK ghép `(user_id, course_id)` từ `user_course_lesson` sang `user_course` chặn ghi tiến độ khi chưa đăng ký, nhưng **không** đảm bảo bài học thuộc đúng khoá: `lesson_id` chỉ trỏ tới `lesson`. Kiểm trong service bằng một query `exists` trước khi ghi, hoặc denormalize thêm `course_id` vào `lesson` để DB tự chặn.
 ::::
 
 ## 4. Làm việc với AI

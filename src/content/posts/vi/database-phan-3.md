@@ -82,7 +82,7 @@ OFFSET đọc rồi vứt N dòng nên trang sâu chậm dần; **keyset** lấy
 
 ### Ghi nhớ
 - PK InnoDB nên ngắn và tăng dần.
-- PostgreSQL không tự index cột khoá ngoại.
+- PostgreSQL không tự index cột foreign key.
 - Sửa N+1: JOIN FETCH, entity graph, batch fetching, DTO.
 - Soft delete: mọi query phải lọc `deleted_at IS NULL`.
 ### Điểm phỏng vấn
@@ -132,7 +132,7 @@ Màn "đơn hàng của tôi" chạy 3 ms lúc ra mắt, 1,8 giây sau một nă
 
 ## 2. Ý chính
 
-Index sắp sẵn dữ liệu theo cột, tìm trong O(log n) thay vì đọc mọi dòng. Trong InnoDB, khoá chính là **clustered index** (lá chứa cả dòng); secondary index chứa giá trị cột cộng PK, nên PK phải **ngắn và tăng dần** (UUID v4 vi phạm cả hai). Index `(customer_id, status, created_at)` sắp như danh bạ: chỉ dùng được theo **prefix trái**.
+Index sắp sẵn dữ liệu theo cột, tìm trong O(log n) thay vì đọc mọi dòng. Trong InnoDB, primary key là **clustered index** (lá chứa cả dòng); secondary index chứa giá trị cột cộng PK, nên PK phải **ngắn và tăng dần** (UUID v4 vi phạm cả hai). Index `(customer_id, status, created_at)` sắp như danh bạ: chỉ dùng được theo **prefix trái**.
 
 | Truy vấn | Dùng index `(customer_id, status, created_at)`? |
 | --- | --- |
@@ -169,7 +169,7 @@ ALTER TABLE account
 -- PostgreSQL: CREATE UNIQUE INDEX ON account (email) WHERE deleted_at IS NULL;
 ```
 
-`EXPLAIN` chỉ ước lượng; `EXPLAIN ANALYZE` chạy thật. Nhìn `type` (`ALL` là quét cả bảng), `key`/`key_len` (dùng mấy cột của index), `Extra` (`Using filesort`, `Using index`). PostgreSQL không tự tạo index cho cột khoá ngoại.
+`EXPLAIN` chỉ ước lượng; `EXPLAIN ANALYZE` chạy thật. Nhìn `type` (`ALL` là quét cả bảng), `key`/`key_len` (dùng mấy cột của index), `Extra` (`Using filesort`, `Using index`). PostgreSQL không tự tạo index cho cột foreign key.
 
 ::::deep[N+1 trong JPA và cái giá của index]
 - **N+1**: lấy 50 đơn rồi truy cập `order.getItems()` lazy là 1 + 50 câu. Sửa: `JOIN FETCH` (một collection mỗi query), `@EntityGraph`, `hibernate.default_batch_fetch_size` (gom thành `IN (...)`), hoặc DTO projection chỉ lấy cột cần. Bật log SQL hoặc đếm query trong test để bắt.

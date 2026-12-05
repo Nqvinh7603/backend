@@ -71,7 +71,7 @@ Khác nhau ở **phân phối khoá** và tốc độ, không ở độ an toàn
 - `Cipher.getInstance("AES")` ra ECB, lộ mẫu
 
 ### TLS và secret
-TLS dùng chứng chỉ để biết đầu kia là ai, **ECDHE** thoả thuận khoá phiên, rồi AES-GCM mã hoá. Nó chỉ bảo vệ **từng chặng**.
+TLS dùng chứng chỉ để biết đầu kia là ai, **ECDHE** thoả thuận session key, rồi AES-GCM mã hoá. Nó chỉ bảo vệ **từng chặng**.
 
 ```mermaid
 flowchart TD
@@ -114,7 +114,7 @@ Hỏi "mình muốn đảm bảo điều gì?". Mỗi câu trả lời ứng v�
 
 - **Base64 không phải mã hoá.** `Authorization: Basic` chứa nguyên `username:password`; payload JWT đọc được trên jwt.io.
 - **Hash**: kẻ sửa được dữ liệu cũng tính lại được hash, nên hash thuần chỉ chống lỗi ngẫu nhiên. MD5, SHA-1 tạo va chạm được: chỉ dùng cho checksum, ETag.
-- **Đối xứng và bất đối xứng** khác nhau ở **phân phối khoá**, không ở độ an toàn: AES-256 không yếu hơn RSA-3072. TLS dùng lai: ECDHE thoả thuận khoá phiên, AES-GCM mã hoá dữ liệu.
+- **Đối xứng và bất đối xứng** khác nhau ở **phân phối khoá**, không ở độ an toàn: AES-256 không yếu hơn RSA-3072. TLS dùng lai: ECDHE thoả thuận session key, AES-GCM mã hoá dữ liệu.
 - **TLS** bảo vệ **từng chặng**, không phủ dữ liệu đi qua trình duyệt người dùng. Nên request thanh toán vẫn cần HMAC dù có HTTPS.
 
 ### 2.1 HMAC hay chữ ký số?

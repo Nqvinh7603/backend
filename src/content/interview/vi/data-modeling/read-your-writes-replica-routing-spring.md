@@ -36,7 +36,7 @@ flowchart TD
 2. Vừa ghi thì đọc primary.
 3. Thanh toán, tồn kho đọc primary.
 
-## 1. Định tuyến viết thế nào?
+## 1. Routing ghi thế nào?
 
 Giống quầy giao dịch: việc gửi tiền đi quầy chính, việc tra cứu đi quầy phụ; nhân viên phải biết bạn làm việc gì trước khi chỉ quầy.
 
@@ -55,9 +55,9 @@ class RoutingDs extends AbstractRoutingDataSource {
 ## 2. Hay sai ở đâu?
 
 - **Thiếu `LazyConnectionDataSourceProxy`**: transaction lấy connection **trước** khi cờ `readOnly` được đặt, nên mọi truy vấn đi primary.
-- Quên `@Transactional`: định tuyến không chạy.
+- Quên `@Transactional`: routing không chạy.
 - Đọc để quyết định ghi (kiểm số dư rồi trừ) mà đánh `readOnly`: đọc dữ liệu cũ.
-- User DB của replica có quyền ghi: định tuyến sai mà không ai biết. Dùng user chỉ đọc.
+- User DB của replica có quyền ghi: routing sai mà không ai biết. Dùng user chỉ đọc.
 
 ## 3. Các mức read-your-writes?
 

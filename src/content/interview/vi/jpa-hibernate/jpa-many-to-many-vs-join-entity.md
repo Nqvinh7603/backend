@@ -15,12 +15,12 @@ quiz:
     - "`@ManyToMany` với `@JoinTable` khai báo thêm hai cột"
     - "Lưu ngày và điểm dạng JSON trong `Course`"
   answer: 1
-  why: "`@ManyToMany` chỉ hợp khi bảng trung gian thuần hai khoá ngoại, không có chỗ cho thuộc tính của liên kết. Có ngày, điểm thì tách thành entity trung gian."
+  why: "`@ManyToMany` chỉ hợp khi bảng trung gian thuần hai foreign key, không có chỗ cho thuộc tính của liên kết. Có ngày, điểm thì tách thành entity trung gian."
 ---
 
 ## Trả lời ngắn
 
-**`@ManyToMany`** chỉ hợp khi bảng trung gian **chỉ có hai khoá ngoại**. Liên kết có **thông tin riêng** (ngày, điểm) thì tách **entity trung gian** `Enrollment`.
+**`@ManyToMany`** chỉ hợp khi bảng trung gian **chỉ có hai foreign key**. Liên kết có **thông tin riêng** (ngày, điểm) thì tách **entity trung gian** `Enrollment`.
 
 ```mermaid
 flowchart TD

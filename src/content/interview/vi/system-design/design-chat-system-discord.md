@@ -57,7 +57,7 @@ CREATE TABLE messages (
 ## 2. Kênh 100K người online fan-out sao?
 
 - 100K người rải trên ~200 gateway node: gửi **~200 bản**, mỗi node tự đẩy cho kết nối nó giữ.
-- **Presence lười**: trạng thái online chỉ gửi cho người đang xem danh sách.
+- **Presence lazy**: trạng thái online chỉ gửi cho người đang xem danh sách.
 
 ## 3. Gateway node chết (50K kết nối)?
 

@@ -1,5 +1,5 @@
 ---
-title: "Spring Boot từ bên trong: auto-configuration, cấu hình, profile và vòng đời khởi động"
+title: "Spring Boot từ bên trong: auto-configuration, cấu hình, profile và lifecycle khởi động"
 description: "Auto-configuration được tìm và bật thế nào, @Conditional và cơ chế lùi lại, tự viết auto-config có test, thứ tự ưu tiên cấu hình, @ConfigurationProperties, profile, các pha của SpringApplication.run, seed data và graceful shutdown trên Spring Boot 4."
 date: 2026-11-18
 area: spring
@@ -88,7 +88,7 @@ Gom nhóm property vào một record có kiểu và có kiểm tra: sai là ch�
 | Kiểu | Cơ bản | `Duration`, `DataSize`, record |
 | Kiểm tra | Không | Constructor hoặc `@Validated` |
 
-### Vòng đời khởi động
+### Lifecycle khởi động
 `SpringApplication.run` đi qua pha cố định; biết pha nào để đặt code đúng chỗ. Runner ném exception là app không khởi động.
 
 ```mermaid
@@ -128,7 +128,7 @@ Boot đọc danh sách auto-config trong mọi jar, chạy chúng **sau** cấu 
 | `@ConditionalOnMissingBean` | chưa có bean kiểu đó | tự khai báo `ObjectMapper` thì Boot không tạo |
 | `@ConditionalOnProperty` | property có giá trị cụ thể | `spring.jpa.open-in-view` |
 
-### 2.1 Ghi đè mặc định bằng cách nào?
+### 2.1 Override mặc định bằng cách nào?
 
 | Cách (nhẹ → nặng) | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ Boot 4 chia auto-config thành module theo công nghệ: `DataSourceAutoConfigur
 
 - **Relaxed binding**: `app.jwt.access-ttl` và `APP_JWT_ACCESSTTL` là một property.
 - **Profile** bật nhóm bean và file theo môi trường. Không chứa secret: file nằm trong Git và jar.
-- **Vòng đời**: `ApplicationRunner` chạy khi context đã xong, ném exception là app không lên. Việc nền chạy sau `ApplicationReadyEvent`.
+- **Lifecycle**: `ApplicationRunner` chạy khi context đã xong, ném exception là app không lên. Việc nền chạy sau `ApplicationReadyEvent`.
 
 ## 3. Trong Java
 
@@ -220,7 +220,7 @@ Chọn **B**: property là cách nhẹ nhất, Boot vẫn cấu hình phần cò
 ## Tóm tắt
 
 - Auto-config nạp từ `.imports`, chạy sau bean của bạn, lùi lại khi bạn đã có bean.
-- Ghi đè: property → bean cùng kiểu → `exclude`; debug bằng condition report.
+- Override: property → bean cùng kiểu → `exclude`; debug bằng condition report.
 - Dòng lệnh > biến môi trường > file profile > file chung.
 - Cấu hình nhóm vào `@ConfigurationProperties`, fail fast lúc khởi động.
 - Secret đọc từ môi trường, không nằm trong file profile.

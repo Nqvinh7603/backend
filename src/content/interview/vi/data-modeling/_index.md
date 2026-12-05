@@ -1,21 +1,21 @@
 ---
 title: "Thiết kế dữ liệu & mở rộng"
-description: "Chuẩn hoá, khoá và ràng buộc, thiết kế schema cho bài toán thật, replication, partition, sharding, Elasticsearch và chọn NoSQL."
+description: "Normalize, key và constraint, thiết kế schema cho bài toán thật, replication, partition, sharding, Elasticsearch và chọn NoSQL."
 order: 105
 concise: true
 subtopics:
   - id: schema-basics
     title: "Thiết kế schema"
-    description: "Quy trình, chuẩn hoá, khoá ngoại, ràng buộc, kiểu dữ liệu, khoá chính."
+    description: "Quy trình, normalize, foreign key, constraint, kiểu dữ liệu, primary key."
   - id: schema-patterns
     title: "Mẫu schema và đổi schema"
-    description: "Audit, soft delete, đa ngôn ngữ, phi chuẩn hoá, cột JSON, ALTER online và xoá hàng triệu dòng."
+    description: "Audit, soft delete, đa ngôn ngữ, denormalize, cột JSON, ALTER online và xoá hàng triệu dòng."
   - id: time-data
     title: "Lưu ngày giờ"
     description: "timestamptz, Jackson/JDBC lệch giờ và lịch hẹn lặp lại."
   - id: domain-cases
     title: "Bài thiết kế theo nghiệp vụ"
-    description: "Bộ đếm, đặt phòng, đặt vé máy bay, sổ cái ghi kép và multi-tenant."
+    description: "Counter, đặt phòng, đặt vé máy bay, sổ cái ghi kép và multi-tenant."
   - id: replication-ha
     title: "Replica, failover và backup"
     description: "Replication lag, read-your-writes, failover và PITR."

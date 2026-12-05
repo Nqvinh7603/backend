@@ -22,7 +22,7 @@ flowchart LR
   T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
 ```
 
-- `ArrayList`: mảng cấp phát lười, 10 ô ở lần `add` đầu, đầy thì tăng ~1,5 lần; `add` cuối là O(1) **amortized**.
+- `ArrayList`: mảng cấp phát lazy, 10 ô ở lần `add` đầu, đầy thì tăng ~1,5 lần; `add` cuối là O(1) **amortized**.
 - `LinkedList` thường thua cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node ~24 byte, rải rác trong heap.
 - Stack và queue dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
 - `HashMap`: index = `hash & (n - 1)`; bucket ≥ 8 node và table ≥ 64 thì thành cây; vượt 0,75 thì gấp đôi.
@@ -33,7 +33,7 @@ flowchart LR
 
 ::::sheet
 ### ArrayList tăng kích thước
-`ArrayList` là một mảng cấp phát **lười**; đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy sang. Thêm vào cuối là **O(1) amortized** (trung bình trên cả chuỗi), riêng lần resize là O(n).
+`ArrayList` là một mảng cấp phát **lazy**; đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy sang. Thêm vào cuối là **O(1) amortized** (trung bình trên cả chuỗi), riêng lần resize là O(n).
 
 ```java
 var list = new ArrayList<String>(); // chưa cấp phát
@@ -154,11 +154,11 @@ Tăng theo cấp số nhân nên tổng copy cho n lần `add` là O(n). Tăng t
 | `TreeMap` | key có thứ tự, range | chỉ cần tìm chính xác |
 | `ArrayBlockingQueue` | producer/consumer có **backpressure** | queue không giới hạn: dồn việc tới OOM |
 
-`List.of(...)` bất biến; `Arrays.asList(...)` có kích thước cố định và bọc mảng gốc.
+`List.of(...)` immutable; `Arrays.asList(...)` có kích thước cố định và bọc mảng gốc.
 
 ## 3. Trong Java
 
-Key bất biến, queue có giới hạn, stack bằng `ArrayDeque`.
+Key immutable, queue có giới hạn, stack bằng `ArrayDeque`.
 
 ```java
 record SessionKey(String id) {}                       // record: equals, hashCode theo id, bất biến
@@ -195,7 +195,7 @@ Ngôn ngữ khác: Go `map` và slice (`append` cũng tăng theo cấp số nhâ
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Key của `HashMap`, phần tử của `HashSet` bất biến (record, `String`).
+- [ ] Key của `HashMap`, phần tử của `HashSet` immutable (record, `String`).
 - [ ] Không dùng `Stack`, `Vector`, `Hashtable` trong code mới.
 - [ ] Queue giữa producer và consumer có giới hạn.
 - [ ] `HashMap` không bị nhiều thread cùng ghi.
@@ -234,7 +234,7 @@ Sau release, heap tăng đều 200 MB mỗi giờ; histogram: `HashMap$Node` tă
 ::::deep[Lời giải Bài 2]
 **Chẩn đoán:** `lastSeen` tham gia `hashCode`. Sau `touch()`, hash đổi, `get` tìm sai bucket và trả `null`; code đăng nhập lại và `put` thêm entry mới. Entry cũ vẫn bị map giữ nhưng không ai lấy được: memory leak.
 
-**Sửa:** key là `record SessionKey(String id)`, bất biến; `lastSeen` nằm trong value. Dùng cache có giới hạn và TTL (Caffeine) thay cho `HashMap` trần. Thêm test: `put`, đổi trạng thái, `get` vẫn ra.
+**Sửa:** key là `record SessionKey(String id)`, immutable; `lastSeen` nằm trong value. Dùng cache có giới hạn và TTL (Caffeine) thay cho `HashMap` trần. Thêm test: `put`, đổi trạng thái, `get` vẫn ra.
 ::::
 
 ## Tóm tắt
@@ -242,7 +242,7 @@ Sau release, heap tăng đều 200 MB mỗi giờ; histogram: `HashMap$Node` tă
 - `ArrayList` tăng ~1,5 lần nên `add` cuối O(1) amortized.
 - `LinkedList` hiếm khi đúng; stack và queue dùng `ArrayDeque`.
 - `HashMap`: `hash & (n - 1)`, cây khi bucket ≥ 8 và table ≥ 64, gấp đôi khi vượt 0,75.
-- Key phải bất biến; đa luồng dùng `ConcurrentHashMap`.
+- Key phải immutable; đa luồng dùng `ConcurrentHashMap`.
 - Queue production có giới hạn để có backpressure.
 
 Đọc thêm: [Phần 3: TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator).

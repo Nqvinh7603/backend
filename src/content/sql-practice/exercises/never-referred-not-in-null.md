@@ -33,7 +33,7 @@ prompt:
 hints:
   - vi: "`x NOT IN (1, 2, NULL)` nghĩa là `x <> 1 AND x <> 2 AND x <> NULL`; vế cuối là UNKNOWN nên cả biểu thức không bao giờ TRUE."
     en: "`x NOT IN (1, 2, NULL)` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole thing is never TRUE."
-  - vi: "Dùng `NOT EXISTS`, hoặc lọc `WHERE referred_by IS NOT NULL` trong truy vấn con."
+  - vi: "Dùng `NOT EXISTS`, hoặc lọc `WHERE referred_by IS NOT NULL` trong subquery."
     en: "Use `NOT EXISTS`, or add `WHERE referred_by IS NOT NULL` inside the subquery."
 solution: |
   SELECT u.id AS user_id, u.email

@@ -159,7 +159,7 @@ while (i < 10) {
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** sinh test cho trường hợp biên (mảng rỗng, một phần tử, input bất biến), chuyển đệ quy sâu sang vòng lặp.
+**Giao cho AI:** sinh test cho trường hợp biên (mảng rỗng, một phần tử, input immutable), chuyển đệ quy sâu sang vòng lặp.
 
 **Tự kiểm trong code AI viết:**
 

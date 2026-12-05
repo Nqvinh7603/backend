@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế news feed kiểu Threads: push, pull, hybrid và người nổi tiếng"
-description: "Case study mạng xã hội microblogging 500 triệu user: yêu cầu, ước lượng có phép tính (và các con số sai hay gặp), API, data model trên ScyllaDB, so sánh fan-out khi ghi và khi đọc, mô hình lai cho celebrity, theo dõi user hoạt động, bộ đếm reaction, bài trending và cách trình bày trong 45 phút."
+description: "Case study mạng xã hội microblogging 500 triệu user: yêu cầu, ước lượng có phép tính (và các con số sai hay gặp), API, data model trên ScyllaDB, so sánh fan-out khi ghi và khi đọc, mô hình lai cho celebrity, theo dõi user hoạt động, counter reaction, bài trending và cách trình bày trong 45 phút."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -27,8 +27,8 @@ flowchart LR
 - Quy mô: 50M DAU, ~580 bài/giây, đọc feed ~6K/giây, đỉnh ~30K; thứ đắt là **fan-out** 116K ghi/giây.
 - **Push** (fan-out khi ghi): đọc nhanh, ghi đắt, chết với celebrity. **Pull** (fan-out khi đọc): ghi rẻ, đọc chậm.
 - **Hybrid**: push cho người thường, pull cho celebrity, trộn lúc đọc; chỉ push cho user còn hoạt động.
-- Feed chỉ lưu **id**; nội dung, tác giả, bộ đếm được **hydrate** từ cache lúc đọc.
-- Bộ đếm like qua Kafka, gộp theo lô trước khi ghi Redis.
+- Feed chỉ lưu **id**; nội dung, tác giả, counter được **hydrate** từ cache lúc đọc.
+- Counter like qua Kafka, gộp theo lô trước khi ghi Redis.
 
 **Đọc tiếp nếu:** bạn sắp gặp đề "thiết kế news feed" trong phỏng vấn.
 :::
@@ -76,7 +76,7 @@ Fan-out cho người không mở app là phí. Nếu chỉ 20% follower hoạt �
 - 7 ngày im lặng: thành không hoạt động
 - Quay lại: dựng feed bằng pull một lần
 
-### Bộ đếm cho bài viral
+### Counter cho bài viral
 Reaction ghi một dòng theo `(post_id, user_id)` để không đếm trùng. Số đếm đi qua **Kafka**, gộp theo lô rồi mới cộng vào Redis.
 
 - Gom 1 giây rồi `HINCRBY ... likes 37` một lần
@@ -86,7 +86,7 @@ Reaction ghi một dòng theo `(post_id, user_id)` để không đếm trùng. S
 
 ### Ghi nhớ
 - Push đọc rẻ ghi đắt; pull ngược lại; chọn lai.
-- Feed lưu id, hydrate nội dung và bộ đếm lúc đọc.
+- Feed lưu id, hydrate nội dung và counter lúc đọc.
 - Phân trang bằng cursor, không dùng offset.
 - Ngưỡng celebrity là cấu hình, đo rồi chỉnh.
 ### Điểm phỏng vấn
@@ -129,7 +129,7 @@ Ngân sách 100 ms: inbox ~2 ms, bài celebrity ~5 ms, hydrate song song ~10 ms.
 
 - **Chỉ push cho user hoạt động**: 20% follower hoạt động thì fan-out giảm 5 lần (116K → 23K ghi/giây). User quay lại sau 7 ngày: dựng feed bằng pull một lần.
 - **Cursor, không offset**: bài mới chèn lên đầu làm `offset` lệch và lặp bài.
-- **Like không ghi thẳng một dòng**: `UPDATE posts SET likes = likes + 1` cho bài viral là khoá tranh chấp. Gộp theo lô qua Kafka, `HINCRBY` một lần mỗi giây.
+- **Like không ghi thẳng một dòng**: `UPDATE posts SET likes = likes + 1` cho bài viral là lock contention. Gộp theo lô qua Kafka, `HINCRBY` một lần mỗi giây.
 
 ## 3. Trong Java
 
@@ -173,7 +173,7 @@ Con số hay gặp "bình thường 1 QPS, đỉnh 5M QPS" sai cả hai đầu: 
 - [ ] Feed chỉ lưu id; phân trang bằng cursor.
 - [ ] Fan-out idempotent theo `(user_id, post_id)`.
 - [ ] Inbox có giới hạn kích thước hoặc TTL; `followers` của celebrity chia bucket.
-- [ ] Bộ đếm like không ghi thẳng vào một dòng hay một key nóng.
+- [ ] Counter like không ghi thẳng vào một dòng hay một key nóng.
 
 ## 5. Bài tập
 
@@ -187,10 +187,10 @@ Pull thuần là 500 lần đọc outbox rồi trộn cho mỗi lượt mở fee
 
 ### Bài 2: Bài viral
 
-Một bài nhận 50K like/giây. Bộ đếm đang là `UPDATE posts SET likes = likes + 1`. Đo được p99 API like 4 giây, DB có hàng nghìn lock wait. Chẩn đoán và sửa.
+Một bài nhận 50K like/giây. Counter đang là `UPDATE posts SET likes = likes + 1`. Đo được p99 API like 4 giây, DB có hàng nghìn lock wait. Chẩn đoán và sửa.
 
 ::::deep[Lời giải Bài 2]
-Mọi like ghi cùng một dòng: lock tranh chấp. Sửa: ghi `reactions (post_id, user_id)` để không đếm trùng, phát sự kiện vào Kafka; counter service gom 1 giây rồi `HINCRBY post:counters:{id} likes 50000` một lần. Key Redis vẫn nóng thì chia `likes:{id}:{0..15}`, cộng lúc đọc. Định kỳ chép xuống DB; số hiển thị lệch vài giây là chấp nhận được.
+Mọi like ghi cùng một dòng: lock contention. Sửa: ghi `reactions (post_id, user_id)` để không đếm trùng, phát sự kiện vào Kafka; counter service gom 1 giây rồi `HINCRBY post:counters:{id} likes 50000` một lần. Key Redis vẫn nóng thì chia `likes:{id}:{0..15}`, cộng lúc đọc. Định kỳ chép xuống DB; số hiển thị lệch vài giây là chấp nhận được.
 ::::
 
 ## Tóm tắt
@@ -199,7 +199,7 @@ Mọi like ghi cùng một dòng: lock tranh chấp. Sửa: ghi `reactions (post
 - Push đọc nhanh ghi đắt, pull ngược lại; chọn hybrid.
 - Chỉ push cho user hoạt động; quay lại thì pull một lần.
 - Feed chỉ lưu id, hydrate lúc đọc, phân trang bằng cursor.
-- Bộ đếm gộp theo lô, không ghi thẳng một dòng.
+- Counter gộp theo lô, không ghi thẳng một dòng.
 
 Đọc thêm: [Thiết kế hệ thống chat](/posts/thiet-ke-he-thong-chat-discord).
 

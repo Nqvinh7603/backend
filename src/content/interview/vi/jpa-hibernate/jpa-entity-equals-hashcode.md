@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`equals/hashCode` của entity phải **không đổi qua mọi trạng thái**, kể cả với proxy. Dùng **business key** bất biến, hoặc **id** kèm `hashCode` **hằng số**.
+`equals/hashCode` của entity phải **không đổi qua mọi trạng thái**, kể cả với proxy. Dùng **business key** immutable, hoặc **id** kèm `hashCode` **hằng số**.
 
 ```mermaid
 flowchart TD

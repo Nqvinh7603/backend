@@ -10,7 +10,7 @@ related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions
 quiz:
   question: "URL shortener có lượt đọc gấp ~100 lần ghi, đỉnh ~35K redirect/s. Thành phần nào gánh chính đường đọc?"
   options:
-    - "Bộ đếm token range để sinh mã nhanh hơn"
+    - "Counter token range để sinh mã nhanh hơn"
     - "Kafka để xử lý redirect theo kiểu bất đồng bộ"
     - "Redis cache-aside trước kho key-value, cache cả mã không tồn tại"
     - "Ghi analytics đồng bộ vào DB chính mỗi lần redirect"
@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **bộ đếm cấp theo khoảng**, lưu `code → long_url`, đọc qua **Redis cache-aside**.
+Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **counter cấp theo khoảng**, lưu `code → long_url`, đọc qua **Redis cache-aside**.
 
 ```mermaid
 flowchart TD
@@ -63,6 +63,6 @@ CDN → service stateless → **Redis cache-aside** (tìm cache, miss thì đọ
 
 ## Câu hỏi nối tiếp
 
-- **Mã bị đoán?** Xáo bộ đếm bằng hoán vị có khoá trước khi Base62.
+- **Mã bị đoán?** Xáo counter bằng hoán vị có khoá trước khi Base62.
 - **Một link cực nóng?** Thêm cache trong tiến trình vài giây.
 - **Bẫy:** "Cần database quan hệ phức tạp." Đây là bài key-value.

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn trạng thái: **transient** (mới tạo), **managed** (được theo dõi), **detached** (rời phiên), **removed**. **`persist`** biến **chính object** thành managed; **`merge`** trả về **bản managed khác**.
+Bốn trạng thái: **transient** (mới tạo), **managed** (được theo dõi), **detached** (rời session), **removed**. **`persist`** biến **chính object** thành managed; **`merge`** trả về **bản managed khác**.
 
 ```mermaid
 flowchart TD
@@ -34,7 +34,7 @@ flowchart TD
 
 1. Sau `merge(o)` phải dùng giá trị trả về.
 2. `save()` của Spring Data: id null thì persist, có id thì merge.
-3. `getReferenceById` gán khoá ngoại không cần SELECT.
+3. `getReferenceById` gán foreign key không cần SELECT.
 
 ## 1. Chuyển trạng thái trông thế nào?
 
@@ -60,7 +60,7 @@ Id tự gán sẵn (UUID tạo trước) làm `save()` tưởng là bản cũ, c
 ## 3. `findById` khác `getReferenceById` ra sao?
 
 - `findById`: SELECT ngay, trả `Optional`.
-- `getReferenceById`: trả **proxy** chưa load, đủ để gán khoá ngoại.
+- `getReferenceById`: trả **proxy** chưa load, đủ để gán foreign key.
 
 ```java
 order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT customer

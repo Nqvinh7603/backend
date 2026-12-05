@@ -15,7 +15,7 @@ quiz:
     - "Lưu lệnh thành dữ liệu (loại + tham số) trong DB hoặc broker, worker đọc ra chạy"
     - "Gọi trực tiếp trong `@Async` vì Spring tự lưu lại lệnh"
   answer: 2
-  why: "Command trong bộ nhớ (lambda, `Runnable`) mất khi JVM chết. Muốn queue bền, log hay retry thì lệnh phải được lưu thành dữ liệu tuần tự hoá được, như bảng job hay command message."
+  why: "Command trong bộ nhớ (lambda, `Runnable`) mất khi JVM chết. Muốn queue bền, log hay retry thì lệnh phải được lưu thành dữ liệu serialize được, như bảng job hay command message."
 ---
 
 ## Trả lời ngắn

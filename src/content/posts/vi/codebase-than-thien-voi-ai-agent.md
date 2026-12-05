@@ -75,7 +75,7 @@ Agent chỉ biết thứ **được viết ra** hoặc **được máy báo lỗ
 | Chỗ đặt | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | AGENTS.md | lệnh build/test, cấu trúc thư mục, "sửa tính năng X thì xem package Y" | quy tắc mà vi phạm là lỗi nghiêm trọng |
-| Check tự động (ArchUnit, Checkstyle, test) | bất biến kiến trúc, cấm API | quy tắc cần phán đoán ("tên hàm dễ hiểu") |
+| Check tự động (ArchUnit, Checkstyle, test) | invariant kiến trúc, cấm API | quy tắc cần phán đoán ("tên hàm dễ hiểu") |
 | Hook, quyền, branch protection | không sửa migration đã chạy, không đọc `.env`, không push thẳng `main` | gợi ý phong cách |
 | Người review | thiết kế, nghiệp vụ, đánh đổi | thứ máy kiểm được |
 

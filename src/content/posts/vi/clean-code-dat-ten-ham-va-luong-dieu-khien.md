@@ -24,7 +24,7 @@ flowchart TD
 - Code được đọc nhiều hơn viết; người đọc giờ có cả AI agent, vốn đoán phần không thấy từ tên.
 - Code dễ đọc là code **dễ hiểu** và **dễ thay đổi**; code bẩn chỉ rẻ vài tuần đầu.
 - Độ phức tạp sinh từ phụ thuộc và mơ hồ; triệu chứng tệ nhất là unknown unknowns.
-- Tên trả lời một câu hỏi (`hasScope`, không phải `checkScope`); hàm làm một việc; guard clause làm phẳng luồng.
+- Tên trả lời một câu hỏi (`hasScope`, không phải `checkScope`); hàm làm một việc; guard clause flatten luồng.
 - Nhất quán và để compiler, linter tự kiểm quan trọng hơn quy tắc chỉ nằm trong đầu.
 
 **Đọc tiếp nếu:** team bạn dùng AI viết hoặc review code, hoặc PR hay bị hỏi "hàm này làm gì".
@@ -77,7 +77,7 @@ void reserve(String sku, int qty) {
 }
 ```
 
-### Làm phẳng luồng điều khiển
+### Flatten luồng điều khiển
 **Guard clause** chặn trường hợp biên ở đầu hàm, happy path nằm cuối không thụt lề. Ném exception theo domain.
 
 ```java

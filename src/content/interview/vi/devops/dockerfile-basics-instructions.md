@@ -65,7 +65,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | `ENV` / `ARG` | `ENV` có cả lúc chạy; `ARG` chỉ lúc build |
 | `CMD` / `ENTRYPOINT` | chạy **lúc container start** |
 
-`ENTRYPOINT` là chương trình chính; `CMD` là tham số mặc định, ghi đè dễ. Luôn viết **dạng mảng JSON**, nếu không JVM chạy qua shell và không nhận tín hiệu tắt.
+`ENTRYPOINT` là chương trình chính; `CMD` là tham số mặc định, override dễ. Luôn viết **dạng mảng JSON**, nếu không JVM chạy qua shell và không nhận tín hiệu tắt.
 
 ## 3. Build nhanh thế nào?
 

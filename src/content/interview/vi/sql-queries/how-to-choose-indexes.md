@@ -36,7 +36,7 @@ flowchart TD
 
 1. Theo truy vấn thật, có số đo.
 2. Bằng, khoảng/sắp xếp, cột đọc.
-3. Index khoá ngoại ở bảng con.
+3. Index foreign key ở bảng con.
 
 ## 1. Lấy danh sách truy vấn ở đâu?
 

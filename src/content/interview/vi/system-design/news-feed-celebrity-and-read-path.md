@@ -39,7 +39,7 @@ flowchart TD
 
 1. Push cho user thường, pull cho celebrity.
 2. Đường đọc chỉ chạm cache.
-3. Unfollow, xoá bài: lọc lười lúc đọc.
+3. Unfollow, xoá bài: filter lazy lúc đọc.
 
 ## 1. Vì sao không push cho celebrity?
 

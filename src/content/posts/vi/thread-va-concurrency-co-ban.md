@@ -1,5 +1,5 @@
 ---
-title: "Thread trong Java: tạo thread, vòng đời và interrupt"
+title: "Thread trong Java: tạo thread, lifecycle và interrupt"
 description: "Thread là gì và khác process thế nào, concurrency và parallelism, Thread/Runnable/Callable, start và run, 6 trạng thái khi đọc thread dump, dừng thread bằng interrupt; cách duyệt code đa luồng do AI viết."
 date: 2026-11-17
 area: concurrency
@@ -10,7 +10,7 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và vòng đời** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
+> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và lifecycle** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 :::summary
 ```mermaid

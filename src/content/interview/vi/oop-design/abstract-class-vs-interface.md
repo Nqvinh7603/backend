@@ -12,7 +12,7 @@ quiz:
   options:
     - "Lỗi compile cho tới khi `C` override `hi()`, có thể chọn bằng `A.super.hi()`"
     - "Chạy được: Java lấy `hi()` của interface khai báo trước trong `implements`"
-    - "Chạy được: Java lấy `hi()` của interface khai báo sau, ghi đè cái trước"
+    - "Chạy được: Java lấy `hi()` của interface khai báo sau, override cái trước"
     - "Compile được, nhưng gọi `c.hi()` lỗi lúc chạy vì JVM không biết chọn cái nào"
   answer: 0
   why: "Hai default method trùng nhau là xung đột lúc compile: `C` phải override và tự chọn bằng `A.super.hi()`. Java không chọn theo thứ tự khai báo trong `implements`."

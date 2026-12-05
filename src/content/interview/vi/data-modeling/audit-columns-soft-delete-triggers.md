@@ -12,7 +12,7 @@ quiz:
   options:
     - "Lỗi trùng unique; cần unique có điều kiện, chỉ áp cho dòng chưa xoá"
     - "Thành công, vì DB tự bỏ qua dòng có `deleted_at` khi kiểm unique"
-    - "Thành công, vì ORM tự lọc dòng đã xoá ở cả truy vấn lẫn ràng buộc"
+    - "Thành công, vì ORM tự lọc dòng đã xoá ở cả truy vấn lẫn constraint"
     - "Dòng cũ tự được xoá thật khi có insert trùng email"
   answer: 0
   why: "Dòng soft delete vẫn nằm trong bảng nên vẫn chiếm giá trị unique. DB không biết `deleted_at` nghĩa là gì; phải dùng unique có điều kiện (partial index) chỉ cho dòng chưa xoá."

@@ -31,7 +31,7 @@ prompt:
 
     - Columns: `product_id`, `name`.
 hints:
-  - vi: "`JOIN` sang `order_items` nhân bản sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\"."
+  - vi: "`JOIN` sang `order_items` nhân số dòng sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\"."
     en: "Joining `order_items` repeats a product once per order line. You only need to know whether one exists."
   - vi: "`WHERE EXISTS (SELECT 1 FROM order_items i JOIN orders o ON … JOIN users u ON … WHERE i.product_id = p.id AND …)`"
     en: "`WHERE EXISTS (SELECT 1 FROM order_items i JOIN orders o ON … JOIN users u ON … WHERE i.product_id = p.id AND …)`"

@@ -12,7 +12,7 @@ quiz:
   options:
     - "Một thread phải chờ vì mỗi lần `put` đều khoá toàn bộ map"
     - "Một thread phải chờ vì map chia sẵn 16 segment cố định"
-    - "Cả hai phải chờ bộ đếm `size()` cập nhật xong mới được trả về"
+    - "Cả hai phải chờ counter `size()` cập nhật xong mới được trả về"
     - "Chạy song song: chỉ khoá node đầu bucket, hoặc CAS bucket rỗng"
   answer: 3
   why: "Từ Java 8, ghi chỉ khoá node đầu của bucket (hoặc CAS vào bucket rỗng), nên khác bucket thì không chặn nhau. Segment cố định là thiết kế của Java 7, đã bị bỏ."
@@ -59,7 +59,7 @@ map.computeIfAbsent(k, key -> load());   // load() phải ngắn, không gọi m
 
 ## 3. Vì sao không cho `null`?
 
-Để `get` trả `null` chỉ có một nghĩa: không có key. Map đồng thời không thể vừa `containsKey` vừa `get` nguyên tử để phân biệt.
+Để `get` trả `null` chỉ có một nghĩa: không có key. Map đồng thời không thể vừa `containsKey` vừa `get` atomic để phân biệt.
 
 ## Câu hỏi nối tiếp
 

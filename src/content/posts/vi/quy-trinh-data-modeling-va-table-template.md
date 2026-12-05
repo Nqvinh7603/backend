@@ -1,6 +1,6 @@
 ---
-title: "Quy trình data modeling: access pattern, loại bảng, khoá ngoại và table template"
-description: "Thiết kế schema bắt đầu từ truy vấn chứ không từ bảng: bốn loại bảng, khi nào phi chuẩn hoá, giữ hay bỏ khoá ngoại (kèm thí nghiệm khoá dòng cha trên PostgreSQL 16 và MySQL 8.4), đặt cột tham chiếu ở đâu và một table template với cột kỹ thuật."
+title: "Quy trình data modeling: access pattern, loại bảng, foreign key và table template"
+description: "Thiết kế schema bắt đầu từ truy vấn chứ không từ bảng: bốn loại bảng, khi nào denormalize, giữ hay bỏ foreign key (kèm thí nghiệm khoá dòng cha trên PostgreSQL 16 và MySQL 8.4), đặt cột tham chiếu ở đâu và một table template với cột kỹ thuật."
 date: 2026-11-18
 area: database
 level: senior
@@ -22,9 +22,9 @@ flowchart LR
 ```
 
 - Danh sách truy vấn (tần suất, p95) có **trước** bảng: đó là tiêu chí nghiệm thu schema.
-- Bốn loại bảng: entity (có vòng đời), relation (N–M), support (dữ liệu phụ 1–N), config (danh mục ít đổi).
-- Phi chuẩn hoá khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: 125.000 buffer → 23.
-- Mặc định giữ khoá ngoại; InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó.
+- Bốn loại bảng: entity (có lifecycle), relation (N–M), support (dữ liệu phụ 1–N), config (danh mục ít đổi).
+- Denormalize khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: 125.000 buffer → 23.
+- Mặc định giữ foreign key; InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó.
 - Entity có `version`, `created_*`, `updated_*`; sổ cái chỉ thêm bỏ `updated_*` và `version`.
 
 **Đọc tiếp nếu:** bạn sắp vẽ ERD cho một tính năng mới.
@@ -44,24 +44,24 @@ flowchart TD
 ```
 
 ### Bốn loại bảng
-**Entity** có danh tính và vòng đời (cột `status`); mọi bảng còn lại là relation, support hoặc config. Biết loại thì biết bảng cần cột gì.
+**Entity** có danh tính và lifecycle (cột `status`); mọi bảng còn lại là relation, support hoặc config. Biết loại thì biết bảng cần cột gì.
 
 | Loại | Ví dụ | Đặc điểm |
 | --- | --- | --- |
 | Entity | `post`, `booking` | `status`, `version`, cột audit |
-| Relation | `post_tag` | Khoá chính ghép, N–M |
-| Support | `post_revision` | 1–N, khoá ngoại về cha |
+| Relation | `post_tag` | Composite primary key, N–M |
+| Support | `post_revision` | 1–N, foreign key về cha |
 | Config | `country`, `currency` | Khoá tự nhiên, cache được |
 
-### Khi nào phi chuẩn hoá
-Chuẩn hoá làm nền. Thêm **cột dư thừa** khi truy vấn nóng lọc ở bảng A nhưng sắp ở bảng B: chỉ cùng bảng mới có composite index phục vụ trọn.
+### Khi nào denormalize
+Normalize làm nền. Thêm **cột dư thừa** khi truy vấn nóng lọc ở bảng A nhưng sắp ở bảng B: chỉ cùng bảng mới có composite index phục vụ trọn.
 
 | Feed tác giả `SG`, 2 triệu bài | Buffer | Thời gian |
 | --- | --- | --- |
 | JOIN `post`–`author` | 125.000 | 63 ms |
 | `post.author_country` + index | 23 | 0,074 ms |
 
-### Khoá ngoại: giữ hay bỏ
+### Foreign key: giữ hay bỏ
 Mặc định **giữ** khi cùng database và service. Chi phí thật là **khoá dòng cha**: InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó.
 
 - PostgreSQL chỉ khoá `FOR KEY SHARE`: UPDATE thường vẫn chạy.
@@ -88,7 +88,7 @@ updated_by text NOT NULL
 ### Điểm phỏng vấn
 - Bắt đầu thiết kế schema thế nào? → Liệt kê truy vấn, tần suất, mục tiêu độ trễ.
 - Cột tham chiếu 1–1 đặt đâu? → Bảng sinh sau: `payment_txn.order_id` + `UNIQUE`.
-- Có bỏ khoá ngoại không? → Mặc định giữ; bỏ khi khác shard, service.
+- Có bỏ foreign key không? → Mặc định giữ; bỏ khi khác shard, service.
 ### Lỗi thường gặp
 - Mở công cụ vẽ ERD kéo ra mười cái hộp trước khi có truy vấn.
 - Đọc số đếm lên Java, cộng một, ghi lại: mất cập nhật.
@@ -103,20 +103,20 @@ Blog nhiều tác giả, schema chuẩn 3NF. Feed "20 bài mới nhất của t�
 
 Schema là thứ khó sửa nhất. Như xây kho hàng: biết hàng nào lấy nhiều nhất mới đặt kệ đúng chỗ.
 
-Quy trình: (1) **liệt kê truy vấn và lệnh ghi** kèm tần suất, độ trễ mục tiêu; (2) gom trường thành bảng, chọn khoá; (3) review chuẩn hoá.
+Quy trình: (1) **liệt kê truy vấn và lệnh ghi** kèm tần suất, độ trễ mục tiêu; (2) gom trường thành bảng, chọn khoá; (3) review normalization.
 
 | Loại bảng | Ví dụ | Đặc điểm |
 | --- | --- | --- |
-| **Entity**: có danh tính và vòng đời | `author`, `post`, `booking` | `status` là máy trạng thái; đủ cột kỹ thuật |
-| **Relation**: nối N–M | `post_tag (post_id, tag_id)` | khoá chính ghép, chỉ cần `created_at` |
-| **Support**: dữ liệu phụ 1–N | `post_revision` | khoá ngoại về entity cha |
+| **Entity**: có danh tính và lifecycle | `author`, `post`, `booking` | `status` là máy trạng thái; đủ cột kỹ thuật |
+| **Relation**: nối N–M | `post_tag (post_id, tag_id)` | composite primary key, chỉ cần `created_at` |
+| **Support**: dữ liệu phụ 1–N | `post_revision` | foreign key về entity cha |
 | **Config**: danh mục ít đổi | `country`, `currency` | đọc nhiều, cache ở app, khoá tự nhiên |
 
-### 2.1 Chuẩn hoá hay phi chuẩn hoá? Giữ FK hay bỏ?
+### 2.1 Normalize hay denormalize? Giữ FK hay bỏ?
 
 | Quyết định | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| **Chuẩn hoá** (mặc định) | lọc và sắp cùng bảng, dữ liệu nguồn hay đổi | truy vấn nóng lọc ở bảng A, sắp ở bảng B |
+| **Normalize** (mặc định) | lọc và sắp cùng bảng, dữ liệu nguồn hay đổi | truy vấn nóng lọc ở bảng A, sắp ở bảng B |
 | **Cột dư thừa** (`post.author_country`) | truy vấn nóng đã đo; nguồn ít đổi; có đồng bộ và đối soát | "cho nhanh" khi chưa đo |
 | **Giữ FK** (mặc định) | cùng database, cùng service; nhớ index cột FK | khác shard, khác service, dùng gh-ost |
 
@@ -199,7 +199,7 @@ AI thêm trigger `AFTER INSERT ON comment` cập nhật `post.comment_count = co
 
 - Danh sách truy vấn có trước bảng.
 - Bốn loại bảng: entity, relation, support, config.
-- Chuẩn hoá làm nền; phi chuẩn hoá chỗ đo được, có đồng bộ và đối soát.
+- Normalize làm nền; denormalize chỗ đo được, có đồng bộ và đối soát.
 - Giữ FK mặc định; nhớ InnoDB khoá `S` dòng cha.
 - Entity có cột kỹ thuật; bảng chỉ thêm thì không có `updated_*`.
 

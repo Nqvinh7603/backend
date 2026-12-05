@@ -1,5 +1,5 @@
 ---
-title: "Vòng đời một bean gồm những bước nào? BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?"
+title: "Lifecycle của một bean gồm những bước nào? BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?"
 level: mid
 access: pro
 order: 170

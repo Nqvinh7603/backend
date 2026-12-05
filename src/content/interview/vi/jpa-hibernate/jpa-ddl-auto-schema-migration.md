@@ -40,7 +40,7 @@ flowchart TD
 Giống thợ tự sửa nhà theo bản vẽ mới mà không ghi sổ: thêm phòng thì được, đổi tên phòng thì xây phòng mới, đồ đạc vẫn nằm phòng cũ.
 
 - Đổi tên field: tạo cột mới rỗng, cột cũ còn đó, dữ liệu như mất.
-- Không biết trước câu `ALTER`: khoá bảng 100 triệu dòng có thể làm sập app.
+- Không biết trước câu `ALTER`: lock bảng 100 triệu dòng có thể làm sập app.
 - Lỡ bật `create`/`create-drop` ở production là xoá sạch dữ liệu.
 
 ## 2. Flyway hoạt động thế nào?

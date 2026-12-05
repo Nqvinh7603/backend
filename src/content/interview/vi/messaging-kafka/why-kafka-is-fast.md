@@ -51,7 +51,7 @@ Không. Bật **TLS** thì dữ liệu phải được đọc lên để mã ho�
 
 ## 3. Đánh đổi là gì?
 
-- Độ trễ từng message không thấp nhất, vì chờ gom batch.
+- Latency từng message không thấp nhất, vì chờ gom batch.
 - Cần **RAM dư** cho page cache; consumer đọc dữ liệu cũ phải xuống đĩa và đẩy dữ liệu nóng khỏi cache.
 
 ## Câu hỏi nối tiếp

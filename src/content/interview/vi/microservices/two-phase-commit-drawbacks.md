@@ -51,7 +51,7 @@ Pha 2: tất cả YES → commit;  có NO → rollback
 ## 2. Vấn đề của 2PC là gì?
 
 - **Kẹt**: bên đã YES không được tự quyết vì không biết bên kia nhận commit hay rollback; giữ khoá tới khi coordinator quay lại.
-- **Khoá dài**: tranh chấp cao làm throughput tụt mạnh.
+- **Giữ lock lâu**: contention cao làm throughput tụt mạnh.
 - **Availability là tích**: mọi bên phải sống cùng lúc.
 - REST, Kafka, phần lớn NoSQL **không hỗ trợ XA** (chuẩn 2PC).
 

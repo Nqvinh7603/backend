@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không ghi đôi** từ ứng dụng (lưu DB rồi gọi ES trong cùng hàm): dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** theo khoá chính, kèm **đối soát**. ES chỉ là **bản sao để tìm**.
+**Không ghi đôi** từ ứng dụng (lưu DB rồi gọi ES trong cùng hàm): dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** theo primary key, kèm **đối soát**. ES chỉ là **bản sao để tìm**.
 
 ```mermaid
 flowchart TD

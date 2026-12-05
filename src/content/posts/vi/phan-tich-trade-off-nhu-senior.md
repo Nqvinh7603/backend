@@ -133,7 +133,7 @@ Hai senior cãi nhau ba buổi họp: Redis cache hay read replica cho trang đ�
 
 Như mua xe: cả nhà chốt cần gì nhất rồi mới so mẫu xe. Việc đầu tiên là **thống nhất top 3 chiều và thứ tự**: startup thường ưu tiên tốc độ và chi phí; ngân hàng ưu tiên độ tin cậy, bảo mật.
 
-Đừng nói "em chọn Kafka"; nói "em ưu tiên throughput và replay hơn độ trễ thấp và sự đơn giản, nên chọn Kafka": nói lựa chọn theo thuộc tính nó ưu tiên.
+Đừng nói "em chọn Kafka"; nói "em ưu tiên throughput và replay hơn latency thấp và sự đơn giản, nên chọn Kafka": nói lựa chọn theo thuộc tính nó ưu tiên.
 
 ### 2.1 Chấm điểm bằng ideality
 

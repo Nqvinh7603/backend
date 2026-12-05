@@ -1,5 +1,5 @@
 ---
-title: "Khi nào bạn chủ động phi chuẩn hoá, và làm sao giữ dữ liệu dư thừa luôn đúng?"
+title: "Khi nào bạn chủ động denormalize, và làm sao giữ dữ liệu dư thừa luôn đúng?"
 level: senior
 access: pro
 order: 230
@@ -10,12 +10,12 @@ related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum
 quiz:
   question: "Trang danh sách đơn có vẻ chậm, team muốn thêm cột `customer_name` vào `orders` để bỏ JOIN. Bước đầu tiên đúng?"
   options:
-    - "Thêm cột ngay, vì phi chuẩn hoá luôn nhanh hơn JOIN"
+    - "Thêm cột ngay, vì denormalize luôn nhanh hơn JOIN"
     - "Thêm cột rồi để app tự cập nhật khi tiện, không cần đối soát"
-    - "Bỏ khoá ngoại giữa hai bảng để JOIN chạy nhanh hơn"
+    - "Bỏ foreign key giữa hai bảng để JOIN chạy nhanh hơn"
     - "Đo bằng `EXPLAIN ANALYZE` và p95, thử index, query, cache trước"
   answer: 3
-  why: "Phi chuẩn hoá chỉ đáng khi đã đo được JOIN là thủ phạm và cách rẻ hơn không đủ. Thêm dữ liệu dư thừa mà không có cơ chế đồng bộ và đối soát thì sớm muộn sẽ sai."
+  why: "Denormalize chỉ đáng khi đã đo được JOIN là thủ phạm và cách rẻ hơn không đủ. Thêm dữ liệu dư thừa mà không có cơ chế đồng bộ và đối soát thì sớm muộn sẽ sai."
 ---
 
 ## Trả lời ngắn
@@ -36,13 +36,13 @@ flowchart TD
 2. Một cơ chế đồng bộ duy nhất.
 3. Có job đối soát.
 
-## 1. Đo gì trước khi phi chuẩn hoá?
+## 1. Đo gì trước khi denormalize?
 
 Giống ghi sẵn số dư lên bìa sổ tiết kiệm: xem nhanh, nhưng mỗi lần gửi rút phải nhớ sửa bìa, quên là sai.
 
 - `EXPLAIN ANALYZE` và độ trễ p95 của trang chậm.
 - Thử index, viết lại query, cache, materialized view trước.
-- Chú ý: `order_item.unit_price` (giá lúc mua) là **sự thật lịch sử**, không phải phi chuẩn hoá.
+- Chú ý: `order_item.unit_price` (giá lúc mua) là **sự thật lịch sử**, không phải denormalize.
 
 ## 2. Ví dụ thật?
 
@@ -66,6 +66,6 @@ Kèm **job đối soát** so giá trị dư thừa với nguồn và sửa chỗ
 
 ## Câu hỏi nối tiếp
 
-- **Báo cáo thì sao?** Kho phân tích dùng mô hình phi chuẩn hoá (bảng fact + dimension), nạp qua ETL/CDC; OLTP vẫn chuẩn hoá.
-- **Cột dư thừa có thể mâu thuẫn không?** Có; dùng khoá ngoại ghép, ví dụ `(lesson_id, course_id)`, để chặn.
-- **Bẫy:** "Chuẩn hoá luôn chậm." Nhiều JOIN trên index tốt vẫn chỉ vài ms; nút thắt thường là thiếu index.
+- **Báo cáo thì sao?** Kho phân tích dùng mô hình denormalized (bảng fact + dimension), nạp qua ETL/CDC; OLTP vẫn normalized.
+- **Cột dư thừa có thể mâu thuẫn không?** Có; dùng composite foreign key, ví dụ `(lesson_id, course_id)`, để chặn.
+- **Bẫy:** "Normalize luôn chậm." Nhiều JOIN trên index tốt vẫn chỉ vài ms; bottleneck thường là thiếu index.

@@ -66,7 +66,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 
 - **Dạng mảng**: dạng shell chạy qua `/bin/sh` làm PID 1, SIGTERM không tới JVM, hết grace period thì bị SIGKILL.
 - **Không root**: container bị chiếm quyền thì root là thảm hoạ.
-- **Tag bất biến** theo commit hoặc digest, không dùng `latest`.
+- **Tag immutable** theo commit hoặc digest, không dùng `latest`.
 
 ## Câu hỏi nối tiếp
 

@@ -15,12 +15,12 @@ quiz:
     - "`CyclicBarrier(20)`, đợi đủ 20 thread rồi mới cho tất cả cùng gọi đi"
     - "Không cần gì: virtual thread tự giới hạn số lời gọi đồng thời"
   answer: 0
-  why: "`Semaphore` giữ permit nên giới hạn đúng số người vào cùng lúc, kể cả với virtual thread. Latch chỉ chờ bộ đếm về 0 một lần, còn barrier bắt các thread chờ nhau chứ không giới hạn số lượng."
+  why: "`Semaphore` giữ permit nên giới hạn đúng số người vào cùng lúc, kể cả với virtual thread. Latch chỉ chờ counter về 0 một lần, còn barrier bắt các thread chờ nhau chứ không giới hạn số lượng."
 ---
 
 ## Trả lời ngắn
 
-**`CountDownLatch`**: chờ **bộ đếm về 0**, dùng một lần. **`CyclicBarrier`**: **N thread chờ nhau** rồi cùng đi. **`Semaphore`**: **giới hạn số thread vào cùng lúc** bằng permit.
+**`CountDownLatch`**: chờ **counter về 0**, dùng một lần. **`CyclicBarrier`**: **N thread chờ nhau** rồi cùng đi. **`Semaphore`**: **giới hạn số thread vào cùng lúc** bằng permit.
 
 ```mermaid
 flowchart TD

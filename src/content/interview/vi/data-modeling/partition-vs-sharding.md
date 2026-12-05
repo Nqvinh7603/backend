@@ -65,6 +65,6 @@ Replica **không giúp ghi**: nó vẫn phát lại mọi lệnh ghi.
 
 ## Câu hỏi nối tiếp
 
-- **Partition PostgreSQL có giới hạn gì?** Khoá chính và unique phải chứa cột partition; truy vấn thiếu cột đó quét mọi partition.
+- **Partition PostgreSQL có giới hạn gì?** Primary key và unique phải chứa cột partition; truy vấn thiếu cột đó quét mọi partition.
 - **Biện minh việc shard thế nào?** Nêu ngưỡng cụ thể: TB dữ liệu, số lệnh ghi mỗi giây, thời gian restore.
 - **Bẫy:** "Partition giúp scale ghi." Mọi partition vẫn nằm trên một máy.

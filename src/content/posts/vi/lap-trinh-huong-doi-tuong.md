@@ -10,7 +10,7 @@ series: backend-fundamentals
 tags: [class-object, constructor, static, package, access-modifier]
 ---
 
-> Cụm bài **Lập trình hướng đối tượng**: **1. Class, object, access modifier** · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+> Cụm bài **Lập trình hướng đối tượng**: **1. Class, object, access modifier** · [2. Immutable, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 :::summary
 ```mermaid
@@ -217,7 +217,7 @@ A hợp lý khi object chỉ là DTO chở dữ liệu qua biên và không có 
 - `static` thay đổi được là biến toàn cục trá hình.
 - `protected` mở cho cả package.
 
-Đọc tiếp: [Phần 2: Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final).
+Đọc tiếp: [Phần 2: Immutable, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final).
 
 ## Từ vựng tiếng Anh
 

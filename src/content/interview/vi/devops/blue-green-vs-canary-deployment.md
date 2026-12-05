@@ -52,7 +52,7 @@ Giống đổi món ăn ở nhà hàng: thay dần từng bàn (rolling), đổi
 ## 2. Canary cho service thanh toán làm thế nào?
 
 - Tăng **5% → 25% → 50% → 100%**, mỗi bước 10–15 phút (Argo Rollouts, Flagger).
-- So bản mới với bản cũ: tỉ lệ lỗi 5xx, độ trễ, và **chỉ số nghiệp vụ** như tỉ lệ thanh toán thành công.
+- So bản mới với bản cũ: tỉ lệ lỗi 5xx, latency, và **chỉ số nghiệp vụ** như tỉ lệ thanh toán thành công.
 - Vượt ngưỡng thì **tự rollback**.
 
 ## 3. Feature flag khác gì?

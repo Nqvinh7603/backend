@@ -33,7 +33,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Fixed window lọt gấp đôi ở biên.
-2. Sliding window chỉ cần hai bộ đếm.
+2. Sliding window chỉ cần hai counter.
 3. Token bucket cho dồn, leaky bucket ép đều.
 
 ## 1. Fixed window sai ở đâu?
@@ -46,9 +46,9 @@ Giới hạn 100 request/phút: gửi 100 lúc 00:59 và 100 lúc 01:00 là **20
 
 | Thuật toán | Bộ nhớ mỗi key | Burst |
 |---|---|---|
-| Fixed window | 1 bộ đếm | gấp 2 ở biên |
+| Fixed window | 1 counter | gấp 2 ở biên |
 | Sliding log | theo số request | không |
-| Sliding window counter | 2 bộ đếm | ít |
+| Sliding window counter | 2 counter | ít |
 | Token bucket | số token + lần nạp cuối | có, tới dung lượng |
 | Leaky bucket | hàng đợi | không |
 

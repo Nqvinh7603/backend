@@ -146,11 +146,11 @@ Ngôn ngữ khác: C# có `ReferenceEquals` và `Equals`; Node.js so object bằ
 
 ::::deep[Câu hỏi nền hay gặp, trả lời theo chỗ hỏng]
 - **JDK, JRE, JVM**: JVM chạy bytecode (JIT, GC); JDK thêm `javac`, `jcmd`. Từ Java 11 Oracle không phát hành JRE riêng; dùng `jlink` hoặc image Temurin.
-- **Đóng gói**: getter/setter cho mọi field không phải đóng gói; object tự giữ bất biến (`Wallet.withdraw` kiểm số dư). Ưu tiên composition hơn inheritance (fragile base class).
+- **Đóng gói**: getter/setter cho mọi field không phải đóng gói; object tự giữ invariant (`Wallet.withdraw` kiểm số dư). Ưu tiên composition hơn inheritance (fragile base class).
 - **`final`** trên biến tham chiếu: không gán lại, object bên trong vẫn đổi được. Field `final` được Java Memory Model đảm bảo hiển thị sau constructor.
 - **Overload** chọn lúc biên dịch theo kiểu khai báo; **override** chọn lúc chạy theo kiểu thật. Static method không override được.
 - **Spring DI**: constructor injection cho field `final`, test không cần Spring; field injection che dependency.
-- **HTTPS**: TLS 1.3 bắt tay 1 RTT, chứng chỉ chứng minh server; HSTS buộc trình duyệt luôn dùng HTTPS.
+- **HTTPS**: TLS 1.3 handshake 1 RTT, chứng chỉ chứng minh server; HSTS buộc trình duyệt luôn dùng HTTPS.
 ::::
 
 ## 4. Làm việc với AI

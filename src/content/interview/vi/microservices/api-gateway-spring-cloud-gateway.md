@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**API gateway** là **cửa vào duy nhất** cho client: định tuyến, xác thực, rate limit, **không chứa nghiệp vụ**. Bản WebFlux **treo toàn bộ** thì nghi **code chặn trên event loop**.
+**API gateway** là **cửa vào duy nhất** cho client: routing, xác thực, rate limit, **không chứa nghiệp vụ**. Bản WebFlux **treo toàn bộ** thì nghi **code chặn trên event loop**.
 
 ```mermaid
 flowchart TD

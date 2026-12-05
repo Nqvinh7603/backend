@@ -57,6 +57,6 @@ CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status
 
 ## Câu hỏi nối tiếp
 
-- **Giới hạn gì thêm?** Số lần gọi tool mỗi phiên, số tiền tối đa mỗi đề xuất.
+- **Giới hạn gì thêm?** Số lần gọi tool mỗi session, số tiền tối đa mỗi đề xuất.
 - **Audit ghi gì?** Ai yêu cầu, hội thoại nào, tool nào, tham số, kết quả.
 - **Bẫy:** "Dùng `tool_call_id` làm khoá idempotency là đủ." Gửi lại hội thoại sinh id mới, nên vẫn thành hai lệnh.

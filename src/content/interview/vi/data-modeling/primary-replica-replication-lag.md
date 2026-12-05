@@ -49,8 +49,8 @@ Giống bảng tin chi nhánh chép từ trụ sở: trụ sở vừa sửa, chi
 
 | Kiểu | Commit trả về khi | Được | Mất |
 |---|---|---|---|
-| bất đồng bộ (mặc định) | primary ghi xong | nhanh | failover có thể mất vài giao dịch cuối |
-| bán đồng bộ (semi-sync) | ít nhất một replica **nhận** log | không mất giao dịch đã báo thành công | chậm thêm một vòng mạng |
+| bất đồng bộ (mặc định) | primary ghi xong | nhanh | failover có thể mất vài transaction cuối |
+| bán đồng bộ (semi-sync) | ít nhất một replica **nhận** log | không mất transaction đã báo thành công | chậm thêm một vòng mạng |
 
 Bán đồng bộ chỉ chờ replica **nhận**, không chờ **phát lại**, nên vẫn có lag đọc.
 

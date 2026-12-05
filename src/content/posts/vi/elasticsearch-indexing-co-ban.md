@@ -22,7 +22,7 @@ flowchart LR
 - **Inverted index** để tìm văn bản; **doc values** (theo cột) để sort, aggregate; **BKD tree** cho range và geo.
 - `text` qua analyzer để tìm; `keyword` giữ nguyên để lọc, sort. Cần cả hai thì dùng multi-field.
 - Tìm không dấu: `lowercase` + `asciifolding`, kèm field con giữ dấu được boost cao hơn.
-- Lọc nhiều field trên cùng phần tử mảng: `nested`; `object` bị làm phẳng và khớp chéo.
+- Lọc nhiều field trên cùng phần tử mảng: `nested`; `object` bị flatten và khớp chéo.
 - ES là bản sao trễ của DB qua outbox hoặc CDC; không phải nguồn sự thật cho phòng trống hay tiền.
 
 **Đọc tiếp nếu:** bạn cần tìm "nha go da lat" ra "Nhà gỗ Đà Lạt" và lọc theo giá, số khách, bán kính 5 km.
@@ -30,7 +30,7 @@ flowchart LR
 
 ::::sheet
 ### Khi nào cần Elasticsearch
-Bắt đầu với PostgreSQL. Thêm ES khi cần **chấm điểm liên quan**, facet, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB giao dịch.
+Bắt đầu với PostgreSQL. Thêm ES khi cần **chấm điểm liên quan**, facet, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB chính.
 
 - PostgreSQL: `tsvector` + GIN, `pg_trgm`, PostGIS, đủ vài triệu dòng
 - ES: full-text, facet, geo, chịu đọc lớn bằng replica
@@ -70,7 +70,7 @@ Khai báo mapping `strict`, chọn kiểu theo cách dùng. Văn bản cần x�
 ### Đồng bộ từ PostgreSQL
 PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng **outbox hoặc CDC**, ghi idempotent và có version.
 
-- `_id` = khoá chính: ghi lặp ra cùng document
+- `_id` = primary key: ghi lặp ra cùng document
 - `version_type=external`: bản cũ đến muộn bị từ chối
 - Đổi mapping: index mới, reindex, đổi alias nguyên tử
 - Phòng trống kiểm tra cuối ở database
@@ -96,7 +96,7 @@ Trang tìm homestay phải tìm không dấu, lọc theo giá, số khách, bán
 
 ## 2. Ý chính
 
-Bắt đầu với PostgreSQL (`tsvector` + GIN, `pg_trgm`, PostGIS). Thêm **Elasticsearch** (ES) khi cần chấm điểm liên quan, facet lớn, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB giao dịch. Document mới chỉ tìm được sau lần **refresh** kế tiếp (mặc định mỗi giây): ES là near real-time.
+Bắt đầu với PostgreSQL (`tsvector` + GIN, `pg_trgm`, PostGIS). Thêm **Elasticsearch** (ES) khi cần chấm điểm liên quan, facet lớn, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB chính. Document mới chỉ tìm được sau lần **refresh** kế tiếp (mặc định mỗi giây): ES là near real-time.
 
 | Cấu trúc | Phục vụ | Field có mặc định |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ PostgreSQL là nguồn sự thật. Tránh **ghi đôi** (DB commit mà ES lỗi
 Truy vấn "phòng cho 4 khách với giường đôi" trả về homestay chỉ có `{bed: double, guests: 2}` và `{bed: bunk, guests: 4}`. Giải thích và sửa.
 
 ::::deep[Lời giải Bài 1]
-`rooms` đang là `object`, bị làm phẳng thành `rooms.bed = [double, bunk]` và `rooms.guests = [2, 4]`, nên "double" khớp phần tử đầu và "4" khớp phần tử sau.
+`rooms` đang là `object`, bị flatten thành `rooms.bed = [double, bunk]` và `rooms.guests = [2, 4]`, nên "double" khớp phần tử đầu và "4" khớp phần tử sau.
 
 Sửa: đổi `rooms` sang `nested`, dùng truy vấn `nested`. Không đổi kiểu tại chỗ được, nên tạo `homestays_v2`, reindex, chuyển alias. Nếu chỉ cần kiểu lọc này, tính sẵn field `keyword` `room_types: ["double:2", "bunk:4"]` và lọc `term` `"double:4"`.
 ::::

@@ -1,6 +1,6 @@
 ---
 title: "Case study data modeling: đa ngôn ngữ, sắp xếp, lịch phòng, lịch hẹn, tag và báo cáo"
-description: "Sáu bài toán mô hình hoá dữ liệu hay gặp, mỗi bài có ràng buộc, phương án, lựa chọn và lỗi thường gặp, kèm SQL đã chạy trên PostgreSQL 16 và MySQL 8.4: bản dịch, thứ tự kéo thả, lịch trống homestay, sự kiện lặp qua DST, tag và đếm click."
+description: "Sáu bài toán mô hình hoá dữ liệu hay gặp, mỗi bài có constraint, phương án, lựa chọn và lỗi thường gặp, kèm SQL đã chạy trên PostgreSQL 16 và MySQL 8.4: bản dịch, thứ tự kéo thả, lịch trống homestay, sự kiện lặp qua DST, tag và đếm click."
 date: 2026-11-18
 area: database
 level: senior
@@ -103,7 +103,7 @@ Lịch họp 9:00 thứ Hai giờ Berlin sinh bằng cách cộng 7 ngày vào U
 
 ## 2. Ý chính
 
-Chọn mô hình làm rẻ **truy vấn chạy nhiều nhất** mà vẫn để database giữ được **ràng buộc phải giữ**.
+Chọn mô hình làm rẻ **truy vấn chạy nhiều nhất** mà vẫn để database giữ được **constraint phải giữ**.
 
 | Bài toán | Truy vấn chính | Chọn | Bẫy |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Chọn mô hình làm rẻ **truy vấn chạy nhiều nhất** mà vẫn để 
 
 | | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Cột JSON | đọc cùng nhau, ít ràng buộc: bản dịch hiển thị, payload đối tác | tiền, trạng thái quy trình, tag có vòng đời |
+| Cột JSON | đọc cùng nhau, ít constraint: bản dịch hiển thị, payload đối tác | tiền, trạng thái quy trình, tag có vòng đời |
 | Cột thường hoặc bảng riêng | cần FK, UNIQUE, cập nhật từng phần, lọc trong `WHERE` | thuộc tính mở rộng mỗi dòng mỗi khác |
 
 ## 3. Trong SQL
@@ -146,7 +146,7 @@ Lưu `timestamp` không offset cộng ID múi giờ IANA (không lưu `+07:00`).
 - **Khoá chuỗi** (fractional indexing, kiểu LexoRank): sinh chuỗi nằm giữa hai chuỗi, không bao giờ hết khe, chỉ dài dần. Cột phải so theo collation `"C"` (PostgreSQL) hoặc `ascii_bin` (MySQL), không thì DB và app sắp khác nhau.
 - **Sự kiện lặp** cần thêm bảng ngoại lệ (buổi bị dời, huỷ) và job sinh tiếp khi hết cửa sổ. Giờ không tồn tại (02:30 ngày chuyển giờ) phải có quy tắc: dời sang giờ hợp lệ kế tiếp.
 - **Bảng tổng hợp theo phút**: job mỗi phút tính lại 5 phút gần nhất bằng upsert, nên idempotent và bắt được click đến muộn.
-- **Tag**: muốn đọc nhanh thì thêm cột mảng làm bản phi chuẩn hoá, cập nhật từ bảng N–N.
+- **Tag**: muốn đọc nhanh thì thêm cột mảng làm bản denormalized, cập nhật từ bảng N–N.
 ::::
 
 ## 4. Làm việc với AI
@@ -155,7 +155,7 @@ Lưu `timestamp` không offset cộng ID múi giờ IANA (không lưu `+07:00`).
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Ràng buộc quan trọng nằm ở database (khoá chính, UNIQUE, exclusion), không chỉ trong code.
+- [ ] Constraint quan trọng nằm ở database (primary key, UNIQUE, exclusion), không chỉ trong code.
 - [ ] Đặt nhiều dòng một lần có so số dòng cập nhật.
 - [ ] Giờ lặp lưu theo giờ địa phương + IANA; có test với múi giờ có DST.
 - [ ] Trường JSON không xuất hiện trong `WHERE` mà thiếu index.
@@ -207,7 +207,7 @@ Database chặn mọi cặp booking giao nhau, kể cả khi hai request chèn c
 
 ## Tóm tắt
 
-- Chọn mô hình theo truy vấn chạy nhiều nhất và ràng buộc phải giữ.
+- Chọn mô hình theo truy vấn chạy nhiều nhất và constraint phải giữ.
 - Kéo thả: số có khoảng trống hoặc khoá chuỗi; không dùng số thực.
 - Đặt nhiều đêm: UPDATE có điều kiện và kiểm số dòng.
 - Lịch lặp: giờ địa phương + IANA, test qua ngày chuyển giờ.

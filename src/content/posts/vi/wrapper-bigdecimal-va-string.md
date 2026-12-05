@@ -25,14 +25,14 @@ flowchart LR
 - `BigDecimal` tạo từ `String`, chia kèm scale + `RoundingMode`, so bằng **`compareTo`** vì `equals` so cả scale.
 - Làm tròn ở dòng hay ở tổng cho hai kết quả khác nhau; chốt **một quy tắc và một chỗ**.
 - Wrapper cache -128..127 nên `==` chỉ tình cờ đúng; unbox `null` ném `NullPointerException`.
-- `String` bất biến; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
+- `String` immutable; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
 
 **Đọc tiếp nếu:** service của bạn tính tiền, chia hoá đơn hay so id kiểu `Long`.
 :::
 
 ::::sheet
 ### Wrapper và autoboxing
-Primitive không phải object, nên mỗi primitive có một **wrapper** bất biến, `final` để dùng trong generics và nhận `null`. **Autoboxing**: compiler tự đổi `int ↔ Integer`.
+Primitive không phải object, nên mỗi primitive có một **wrapper** immutable, `final` để dùng trong generics và nhận `null`. **Autoboxing**: compiler tự đổi `int ↔ Integer`.
 
 | Primitive | Wrapper |
 | --- | --- |
@@ -71,7 +71,7 @@ list.remove(1);         // xoá vị trí 1, không phải giá trị
 | `mod` với modulus âm | `ArithmeticException` |
 
 ### String và StringBuilder
-**String** bất biến: an toàn cho string pool, thread-safe, cache được hash. Nối trong vòng lặp tạo chuỗi mới mỗi vòng, **O(n²)**.
+**String** immutable: an toàn cho string pool, thread-safe, cache được hash. Nối trong vòng lặp tạo chuỗi mới mỗi vòng, **O(n²)**.
 
 ```mermaid
 flowchart TD
@@ -99,10 +99,10 @@ flowchart TD
 ::::lab
 **Nhiệm vụ:** Chia một đơn mua trả góp của MiniWallet (Phase 6, `bnpl-service`) thành n kỳ đúng đến từng đồng, và giữ hạn mức không bị vượt khi nhiều đơn tới cùng lúc.
 
-**Tự viết:** `Installments.split`, phần giữ hạn mức trong `BnplService.purchase`, test bất biến · **Được nhờ agent:** Flyway `V1`, controller.
+**Tự viết:** `Installments.split`, phần giữ hạn mức trong `BnplService.purchase`, test invariant · **Được nhờ agent:** Flyway `V1`, controller.
 
 1. Viết `Installments.split(long total, int n)`: mỗi kỳ `total / n`, kỳ cuối cộng phần dư. Tiền là số nguyên đồng (`long`), không dùng `double`.
-2. Viết test bất biến: với `total` trong `{7, 999_999, 1_000_001, 12_345_678}` và `n` từ 2 đến 7, tổng các kỳ đúng bằng `total`.
+2. Viết test invariant: với `total` trong `{7, 999_999, 1_000_001, 12_345_678}` và `n` từ 2 đến 7, tổng các kỳ đúng bằng `total`.
 3. Thử cùng phép chia bằng `BigDecimal`: `new BigDecimal("1000000").divide(BigDecimal.valueOf(3))`, rồi `divide(BigDecimal.valueOf(3), 0, RoundingMode.DOWN)`.
 4. Giữ hạn mức bằng một câu `UPDATE credit_line SET used = used + :x WHERE account_id = :id AND credit_limit - used >= :x`; 0 dòng thì `422 CREDIT_LIMIT_EXCEEDED`.
 5. Bắn 10 đơn 300.000 đ cùng lúc vào hạn mức 1.000.000 đ; in số `201`, số `422` và hạn mức còn lại.
@@ -146,7 +146,7 @@ Máy lưu số theo biểu diễn hữu hạn; mỗi lần đổi biểu diễn 
 | `long` theo đơn vị nhỏ nhất | một loại tiền, chỉ cộng trừ, cần nhanh | tỉ giá, lãi suất nhiều chữ số thập phân |
 | `BigDecimal` | tiền có nhân chia, tỉ giá, thuế | tính toán khoa học cần tốc độ |
 | `double` | đo đạc, thống kê, điểm ML | tiền, số lượng phải khớp tuyệt đối |
-| `BigInteger` | số nguyên vượt `long` (~9,2 × 10¹⁸) | id thường, bộ đếm |
+| `BigInteger` | số nguyên vượt `long` (~9,2 × 10¹⁸) | id thường, counter |
 | Wrapper (`Integer`, `Long`) | generics, giá trị có thể vắng | vòng lặp nóng; so sánh bằng `==` |
 
 ### 2.2 Ba quy tắc giữ tiền đúng
@@ -178,7 +178,7 @@ String csv = String.join(",", ids);                  // thay cho += trong vòng 
 ::::deep[Wrapper và String bên trong]
 - **Autoboxing**: `Integer c = a + b` là unbox, cộng, rồi `Integer.valueOf(...)`. `Integer.valueOf` bảo đảm cache -128..127; ngoài khoảng đó là object mới.
 - **Unbox `null`**: `int x = map.get("k")` khi không có key ném `NullPointerException`. Hay gặp ở map, cột JPA nullable, JSON thiếu field.
-- **`String` bất biến** vì string pool (literal giống nhau dùng chung object), bảo mật và hash được cache. `"hi" == "hi"` là `true` (cùng pool), `new String("hi") == "hi"` là `false`.
+- **`String` immutable** vì string pool (literal giống nhau dùng chung object), bảo mật và hash được cache. `"hi" == "hi"` là `true` (cùng pool), `new String("hi") == "hi"` là `false`.
 - **Compact strings** (Java 9): chuỗi Latin-1 lưu 1 byte mỗi ký tự. `+` trong một biểu thức đơn lẻ được compiler tối ưu, chỉ vòng lặp mới cần `StringBuilder`.
 ::::
 

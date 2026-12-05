@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Saga** chia giao dịch xuyên service thành **chuỗi transaction cục bộ**; bước nào lỗi thì chạy **bước bù** (compensation). **Choreography** hợp luồng ngắn; **orchestration** hợp luồng dài, có nhánh, cần audit.
+**Saga** chia transaction xuyên service thành **chuỗi transaction cục bộ**; bước nào lỗi thì chạy **bước bù** (compensation). **Choreography** hợp luồng ngắn; **orchestration** hợp luồng dài, có nhánh, cần audit.
 
 ```mermaid
 flowchart TD

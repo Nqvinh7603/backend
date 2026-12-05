@@ -44,7 +44,7 @@ Hỏi "**ai cần đọc dòng này và khi nào**". ERROR phải đánh thức 
 | --- | --- |
 | ERROR | hệ thống không làm được việc, cần người |
 | WARN | bất thường nhưng đã tự xử lý |
-| INFO | sự kiện nghiệp vụ, vòng đời app |
+| INFO | sự kiện nghiệp vụ, lifecycle app |
 | DEBUG | điều tra, tắt mặc định |
 
 ### Structured log và MDC
@@ -108,7 +108,7 @@ Log như hộp đen máy bay: ghi đủ để dựng lại chuyện đã xảy r
 | --- | --- | --- |
 | ERROR | không làm được việc, cần người xem | mất DB sau retry, lỗi `500` |
 | WARN | bất thường, đã tự xử lý | retry lần 2 thành công |
-| INFO | sự kiện nghiệp vụ, vòng đời | thanh toán thành công |
+| INFO | sự kiện nghiệp vụ, lifecycle | thanh toán thành công |
 | DEBUG | điều tra, tắt mặc định | tham số gọi ra ngoài |
 
 Lỗi validation, `404`, sai mật khẩu là hành vi bình thường của client: INFO hoặc không log. Mỗi exception log **một lần**, ở tầng quyết định xử lý (thường `@RestControllerAdvice`). Tầng dưới bọc ngữ cảnh rồi ném tiếp; log rồi ném lại ở mọi tầng thì một lỗi thành ba stack trace.

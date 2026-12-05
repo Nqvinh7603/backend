@@ -66,4 +66,4 @@ export const options = {
 
 - **Theo dõi gì song song?** CPU, heap, GC, connection pool, DB.
 - **Máy tạo tải có thể là nút thắt?** Có; máy chạy k6 nghẽn CPU thì số liệu sai, kiểm cả nó.
-- **Bẫy:** "Chạy trên laptop với 10 user là đủ." Không đủ tải đồng thời thì không lộ tranh chấp lock hay pool.
+- **Bẫy:** "Chạy trên laptop với 10 user là đủ." Không đủ tải đồng thời thì không lộ lock contention hay pool.

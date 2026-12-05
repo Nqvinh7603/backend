@@ -193,7 +193,7 @@ List<String> dedupe(List<String> emails) {
 
 Test: `dedupe(List.of("A@x.com", "a@x.com"))` phải trả 1 phần tử, đang trả 2. Thêm một test 50.000 phần tử đo thời gian.
 
-Sửa: `Set<String> seen = new HashSet<>();` và `if (seen.add(e.toLowerCase(Locale.ROOT))) out.add(e);`. Hoặc `new LinkedHashSet<>(...)` nếu chuẩn hoá trước.
+Sửa: `Set<String> seen = new HashSet<>();` và `if (seen.add(e.toLowerCase(Locale.ROOT))) out.add(e);`. Hoặc `new LinkedHashSet<>(...)` nếu normalize trước.
 ::::
 
 ### Bài 2: Đọc sự cố `UnsupportedOperationException`

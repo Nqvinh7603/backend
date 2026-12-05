@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Pessimistic** **khoá trước khi đọc** (`FOR UPDATE`); **optimistic** **không khoá**, chỉ **kiểm version lúc ghi**. Chọn theo **mức tranh chấp**.
+**Pessimistic** **khoá trước khi đọc** (`FOR UPDATE`); **optimistic** **không khoá**, chỉ **kiểm version lúc ghi**. Chọn theo **mức contention**.
 
 ```mermaid
 flowchart TD
@@ -47,8 +47,8 @@ Giống đặt bàn nhà hàng: pessimistic là gọi đặt trước (giữ ch�
 | | Optimistic | Pessimistic |
 |---|---|---|
 | Cơ chế | Kiểm version khi ghi | Khoá dòng khi đọc |
-| Ít tranh chấp | Gần như miễn phí | Tốn chờ khoá |
-| Nhiều tranh chấp | Retry liên tục | Xếp hàng có trật tự |
+| Ít contention | Gần như miễn phí | Tốn chờ khoá |
+| Nhiều contention | Retry liên tục | Xếp hàng có trật tự |
 | Qua nhiều request | Được | Không |
 
 ## 2. Ví dụ chọn thế nào?
@@ -69,4 +69,4 @@ Nó chỉ khoá **trong một JVM**. Chạy 3 instance là 3 khoá riêng, còn 
 
 - **Kết hợp được không?** Được: optimistic cho luồng thường, pessimistic cho vài điểm nóng.
 - **UPDATE có điều kiện thuộc loại nào?** Khoá dòng ngắn trong chính câu UPDATE, tốt nhất cho bộ đếm.
-- **Bẫy:** "Optimistic luôn nhanh hơn vì không khoá." Tranh chấp cao thì retry làm nó chậm hơn.
+- **Bẫy:** "Optimistic luôn nhanh hơn vì không khoá." Contention cao thì retry làm nó chậm hơn.

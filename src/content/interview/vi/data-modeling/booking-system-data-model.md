@@ -64,4 +64,4 @@ CREATE TABLE room_inventory (
 
 - **Giữ phòng trong lúc thanh toán?** Trạng thái `HELD` có `expires_at`, job nhả phòng khi hết hạn.
 - **Phải sinh inventory trước à?** Có, job sinh sẵn vài tháng tới; đổi lại hỏi "còn phòng từ A đến B" rất nhanh.
-- **Bẫy:** "Chuẩn hoá tối đa luôn đúng." Snapshot giá là phi chuẩn hoá có chủ đích để giữ sự thật lịch sử.
+- **Bẫy:** "Normalize tối đa luôn đúng." Snapshot giá là denormalize có chủ đích để giữ sự thật lịch sử.

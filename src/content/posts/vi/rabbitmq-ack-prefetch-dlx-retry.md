@@ -64,7 +64,7 @@ Broker giữ message tới khi consumer **ack**. Consumer có ba lựa chọn:
 
 Không ack mà kênh đóng (consumer chết): message quay lại queue với `redelivered=true`. Nên xử lý phải **idempotent**.
 
-**Prefetch** (`basic.qos`) là số message tối đa đã giao mà chưa ack. Thấp (1–10): việc chia đều, việc chậm không dồn vào một worker. Cao (100–300): thông lượng tốt với việc nhanh, đều.
+**Prefetch** (`basic.qos`) là số message tối đa đã giao mà chưa ack. Thấp (1–10): việc chia đều, việc chậm không dồn vào một worker. Cao (100–300): throughput tốt với việc nhanh, đều.
 
 ### 2.1 Retry có backoff làm thế nào?
 
@@ -110,7 +110,7 @@ Ngôn ngữ khác: Go/Node.js gọi `Nack(requeue=false)` rồi để DLX lo, c�
 ::::deep[Delivery limit, consumer timeout và delayed exchange]
 - Quorum queue đếm số lần giao lại; quá **`x-delivery-limit`** thì message bị bỏ hoặc sang DLX. Từ RabbitMQ 4.0 mặc định là 20: lưới an toàn cho poison message, không thay cho phân loại lỗi.
 - **Consumer timeout** (mặc định 30 phút): giữ message chưa ack quá lâu thì broker đóng kênh và giao lại. Việc chạy hàng giờ nên ack sớm và lưu trạng thái riêng.
-- Plugin **delayed message exchange** cho delay theo từng message, nhưng lưu trên một node, không sao chép: không hợp cho hàng triệu message hay dữ liệu quan trọng.
+- Plugin **delayed message exchange** cho delay theo từng message, nhưng lưu trên một node, không replicate: không hợp cho hàng triệu message hay dữ liệu quan trọng.
 - Lỗi chuyển đổi message (JSON sai, `MessageConversionException`) Spring AMQP đã coi là lỗi vĩnh viễn và không requeue; exception nghiệp vụ thường thì có.
 - `spring.rabbitmq.listener.simple.retry.enabled=true` retry **trong bộ nhớ**, chặn thread và giữ chỗ prefetch; chỉ hợp cho retry vài trăm ms.
 ::::

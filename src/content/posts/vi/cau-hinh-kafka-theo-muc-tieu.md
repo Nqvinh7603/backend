@@ -25,7 +25,7 @@ flowchart TD
 - Durability: `acks=all`, idempotence, RF=3, `min.insync.replicas=2`, tắt unclean election; đổi lại partition ngừng ghi khi mất nhiều broker.
 - Throughput: `linger.ms` và `batch.size` lớn, nén `zstd`, nhiều partition. Latency: `linger.ms=0`, `fetch.min.bytes=1`.
 - Auto-commit cộng xử lý bất đồng bộ là commit trước khi xong, crash là mất. Commit sau khi ghi idempotent.
-- Mặc định đổi theo phiên bản (4.0: `linger.ms=5`, chỉ còn KRaft): đặt tường minh, ghi đè theo topic, benchmark rồi tune.
+- Mặc định đổi theo phiên bản (4.0: `linger.ms=5`, chỉ còn KRaft): đặt tường minh, override theo topic, benchmark rồi tune.
 
 **Đọc tiếp nếu:** bạn sắp tạo topic cho luồng tiền và luồng log trên cùng một cluster, hoặc phải duyệt `application.yml` Kafka do AI viết.
 :::
@@ -70,7 +70,7 @@ flowchart TD
 ```
 
 ### Hai luồng, hai cấu hình
-Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **mặc định an toàn ở broker**, ghi đè theo topic.
+Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **mặc định an toàn ở broker**, override theo topic.
 
 | | Giao dịch ví | Clickstream |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ Bốn mục tiêu kéo tham số theo các hướng khác nhau. Tăng một cái
 | Latency | thông báo, luồng tương tác | tải lớn |
 | Availability: min ISR 1, bật unclean | metric, log chấp nhận mất | dữ liệu đã báo "thành công" cho người dùng |
 
-Quy tắc: một luồng một hồ sơ; mặc định broker theo luồng khó tính nhất, ghi đè theo topic; đổi một tham số mỗi lần và đo.
+Quy tắc: một luồng một hồ sơ; mặc định broker theo luồng khó tính nhất, override theo topic; đổi một tham số mỗi lần và đo.
 
 ## 3. Trong Spring Boot
 
@@ -204,7 +204,7 @@ Cluster 3 broker, hai topic RF=3: `payments` (`min.insync.replicas=2`) và `stri
 - Durability và availability kéo ngược nhau ở `min.insync.replicas` và unclean election.
 - Auto-commit trùng khi xử lý đồng bộ, mất khi xử lý bất đồng bộ; commit sau khi ghi idempotent.
 - Spring Kafka cần error handler có DLT.
-- Mặc định đổi theo phiên bản: đặt tường minh, ghi đè theo topic.
+- Mặc định đổi theo phiên bản: đặt tường minh, override theo topic.
 
 Đọc thêm: [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben).
 

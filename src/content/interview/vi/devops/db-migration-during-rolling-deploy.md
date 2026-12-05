@@ -43,7 +43,7 @@ flowchart TD
 Giống chuyển nhà mà vẫn nhận thư: đăng ký địa chỉ mới, nhận ở cả hai nơi một thời gian, rồi mới trả nhà cũ.
 
 1. **Expand**: thêm cột `full_name`; code **ghi cả hai**, vẫn đọc `name`.
-2. **Chép dữ liệu theo lô** (vài nghìn dòng mỗi lần) để không khoá bảng lâu.
+2. **Chép dữ liệu theo lô** (vài nghìn dòng mỗi lần) để không lock bảng lâu.
 3. Code **đọc `full_name`**, vẫn ghi cả hai.
 4. **Ngừng ghi** `name`.
 5. **Contract**: xoá `name` ở release sau.

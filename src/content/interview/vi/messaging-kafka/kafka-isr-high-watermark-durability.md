@@ -46,7 +46,7 @@ flowchart TB
 
 Giống chép tài liệu quan trọng ra ba máy khác nhau: một máy hỏng vẫn còn hai bản, khỏi phải in ra giấy sau mỗi dòng.
 
-Ghi vào **page cache** của OS rồi nhân bản sang các broker khác. Mất một máy thì bản sao trên máy khác vẫn còn.
+Ghi vào **page cache** của OS rồi replicate sang các broker khác. Mất một máy thì bản sao trên máy khác vẫn còn.
 
 ## 2. ISR và `min.insync.replicas` hoạt động ra sao?
 

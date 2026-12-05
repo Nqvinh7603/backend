@@ -119,7 +119,7 @@ measured: ledger 131 B/row = 57 GB/year (+ transfer 22 GB); 1 instance ~800 TPS 
 ```
 
 ### Thử phá
-Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòng (header tuple, line pointer, `numeric`, khoá chính), còn lịch sử một tài khoản từ Bitmap Index Scan 0,35 ms thành Parallel Seq Scan 15,8 ms ở 1 triệu dòng.
+Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòng (header tuple, line pointer, `numeric`, primary key), còn lịch sử một tài khoản từ Bitmap Index Scan 0,35 ms thành Parallel Seq Scan 15,8 ms ở 1 triệu dòng.
 
 ### Agent hỏi lại bạn
 - 40 byte ước lượng thành 131 byte đo: phần nào nằm ở index?

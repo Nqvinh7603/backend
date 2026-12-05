@@ -1,6 +1,6 @@
 ---
 title: "Database: bài tập thư viện, sửa đề và duyệt schema trước khi truy vấn"
-description: "Bài tập thư viện theo thứ tự làm thật: sửa đề, biến quy tắc nghiệp vụ thành ràng buộc, giả lập partial unique index trên MySQL, trả sách idempotent, duyệt schema và SQL do AI viết."
+description: "Bài tập thư viện theo thứ tự làm thật: sửa đề, biến quy tắc nghiệp vụ thành constraint, giả lập partial unique index trên MySQL, trả sách idempotent, duyệt schema và SQL do AI viết."
 date: 2026-11-17
 area: database
 level: mid
@@ -23,7 +23,7 @@ flowchart LR
 - Trước khi truy vấn, kiểm tra schema trả lời được câu hỏi nghiệp vụ: đề thiếu `returned_at`.
 - "Một cuốn một người mượn" là tối đa **một phiếu đang mở**, không phải `UNIQUE(book_id)`.
 - MySQL không có partial index: generated column (NULL khi đã trả) + `UNIQUE`.
-- Ràng buộc trong DB chặn race mà check-then-insert ở Java để lọt; trả sách là một compare-and-set.
+- Constraint trong DB chặn race mà check-then-insert ở Java để lọt; trả sách là một compare-and-set.
 - AI viết truy vấn trong một phút; bạn sửa đề, duyệt schema, bắt bẫy NULL, số 0 và ngày giờ.
 
 **Đọc tiếp nếu:** bạn sắp biến đề nghiệp vụ thành schema, hoặc duyệt schema và SQL do AI sinh.
@@ -47,7 +47,7 @@ Thư viện có thành viên, nhân viên, NXB, sách và **phiếu mượn**. T
 | MySQL | Generated column NULL khi đã trả + `UNIQUE` |
 | PostgreSQL | `UNIQUE ... WHERE returned_at IS NULL` |
 
-### Ràng buộc chặn race condition
+### Constraint chặn race condition
 Hai thủ thư cùng bấm "cho mượn": **check-then-insert** trong Java để lọt, còn unique index trong DB thì không, dù dữ liệu ghi từ đâu.
 
 ```mermaid
@@ -82,13 +82,13 @@ WHERE invoice_no = 1003
 ```
 
 ### Ghi nhớ
-- Ràng buộc trong DB vẫn cần dù đã validate ở Java.
+- Constraint trong DB vẫn cần dù đã validate ở Java.
 - Quá hạn luôn kèm `returned_at IS NULL`.
 - Lọc trước khi gom ở `WHERE`, ngưỡng sau khi gom ở `HAVING`.
 - Khoá tự nhiên hay đổi: dùng `BIGINT` + `UNIQUE (card_no)`.
 ### Điểm phỏng vấn
 - Vì sao `UNIQUE(book_id)` sai? → Chặn mượn lại sau khi đã trả.
-- Validate Java rồi, cần ràng buộc DB? → Có, check-then-insert lọt race condition.
+- Validate Java rồi, cần constraint DB? → Có, check-then-insert lọt race condition.
 - Làm trả sách idempotent? → `UPDATE ... WHERE returned_at IS NULL`, kiểm tra số dòng.
 ### Lỗi thường gặp
 - `DELETE` sách có lịch sử mượn: lỗi FK, nên soft delete.
@@ -102,7 +102,7 @@ WHERE invoice_no = 1003
 
 ## 2. Ý chính
 
-Đề nói theo thời gian ("tại một thời điểm"), còn ràng buộc đơn giản áp lên mọi dòng mãi mãi. Một cuốn có nhiều phiếu theo thời gian (**1-n**), mỗi lúc chỉ một phiếu mở. Dịch từng câu của đề thành một câu hỏi schema phải trả lời và một ràng buộc database giữ; câu nào không dịch được thì hỏi lại.
+Đề nói theo thời gian ("tại một thời điểm"), còn constraint đơn giản áp lên mọi dòng mãi mãi. Một cuốn có nhiều phiếu theo thời gian (**1-n**), mỗi lúc chỉ một phiếu mở. Dịch từng câu của đề thành một câu hỏi schema phải trả lời và một constraint database giữ; câu nào không dịch được thì hỏi lại.
 
 | Chỗ có vấn đề trong đề | Cách sửa |
 | --- | --- |
@@ -147,8 +147,8 @@ Spring báo lỗi 1062 bằng `DuplicateKeyException`; bắt nó để trả "s�
 - **Quá hạn**: luôn kèm `returned_at IS NULL`, không thì sách đã trả từ lâu vẫn bị tính.
 - **"Mỗi thành viên kèm số lần mượn"**: `LEFT JOIN` + `COUNT(l.invoice_no)` để thành viên chưa mượn ra 0.
 - **Ngày giờ**: so cột trơn với khoảng nửa mở (`date_out >= CURRENT_DATE AND date_out < CURRENT_DATE + INTERVAL 1 DAY`), mốc "hôm nay" theo timezone nghiệp vụ.
-- **Xoá**: khoá ngoại mặc định `RESTRICT` cho sách và thành viên có lịch sử; cần giữ lịch sử thì soft delete.
-- **Khoá tự nhiên** (mã sách in trên nhãn) dễ đổi theo nghiệp vụ; dùng khoá thay thế làm khoá chính, mã sách là `UNIQUE`.
+- **Xoá**: foreign key mặc định `RESTRICT` cho sách và thành viên có lịch sử; cần giữ lịch sử thì soft delete.
+- **Natural key** (mã sách in trên nhãn) dễ đổi theo nghiệp vụ; dùng surrogate key làm primary key, mã sách là `UNIQUE`.
 ::::
 
 ## 4. Làm việc với AI
@@ -167,7 +167,7 @@ Spring báo lỗi 1062 bằng `DuplicateKeyException`; bắt nó để trả "s�
 
 ### Bài 1: Duyệt bảng `loan` AI viết
 
-AI ghi "đã chặn hai người mượn cùng một cuốn bằng ràng buộc DB". Tìm lỗi, nêu test chứng minh, sửa.
+AI ghi "đã chặn hai người mượn cùng một cuốn bằng constraint DB". Tìm lỗi, nêu test chứng minh, sửa.
 
 ```sql
 CREATE TABLE loan (
@@ -185,7 +185,7 @@ CREATE TABLE loan (
 - **`book_id ... UNIQUE`** chặn đúng ca hai người cùng mượn, nhưng chặn luôn mọi lần mượn lại. Test: mượn B0001, trả, mượn lại; lần hai báo lỗi 1062. Sửa: `open_book_id` + `UNIQUE` (MySQL) hoặc partial unique index (PostgreSQL).
 - `date_out`, `due_date` cho NULL: phiếu không có hạn trả thì không bao giờ quá hạn. Thêm `NOT NULL` và `CHECK (date_out < due_date)`.
 - `penalty` thiếu `NOT NULL` và `CHECK (penalty >= 0)`.
-- Thiếu khoá ngoại tới `member`, `book`, và cột nhân viên lập phiếu.
+- Thiếu foreign key tới `member`, `book`, và cột nhân viên lập phiếu.
 ::::
 
 ### Bài 2: Đọc sự cố trả sách
@@ -203,7 +203,7 @@ M0002 khiếu nại: phiếu 1003 trả đúng hạn tuần trước, giờ bị
 - Kiểm schema trả lời được mọi câu hỏi nghiệp vụ trước khi viết truy vấn.
 - "Một lúc chỉ một" là partial unique, không phải `UNIQUE` thường.
 - MySQL giả lập partial unique bằng generated column + `UNIQUE`.
-- Ràng buộc trong DB chặn race; kiểm tra ở ứng dụng chỉ để báo lỗi sớm.
+- Constraint trong DB chặn race; kiểm tra ở ứng dụng chỉ để báo lỗi sớm.
 - Trả sách là compare-and-set: chạy lại lần hai không đổi gì.
 
 Đọc thêm: [Index và hiệu năng truy vấn](/posts/database-phan-3).

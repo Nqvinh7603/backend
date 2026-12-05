@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lỗi xảy ra khi code chạm quan hệ LAZY **sau khi phiên với DB đã đóng**, thường lúc Jackson tạo JSON. **OSIV** giữ phiên mở để giấu lỗi, đổi lại **N+1 ngầm**; nên tắt.
+Lỗi xảy ra khi code chạm quan hệ LAZY **sau khi session với DB đã đóng**, thường lúc Jackson tạo JSON. **OSIV** giữ session mở để giấu lỗi, đổi lại **N+1 ngầm**; nên tắt.
 
 ```mermaid
 flowchart TD

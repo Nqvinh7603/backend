@@ -85,7 +85,7 @@ DDoS chỉ **giảm nhẹ** được: L3/L4 giao nhà cung cấp scrubbing, L7 t
 
 ### Ghi nhớ
 - Có XSS thì CSRF token vô dụng: script đọc được token.
-- Rate limit đăng nhập trước khi băm mật khẩu.
+- Rate limit đăng nhập trước khi hash mật khẩu.
 - Giới hạn mọi thứ client điều khiển: body, `size`, độ dài.
 - Spring Security 7 mặc định khá an toàn: đừng tắt.
 ### Điểm phỏng vấn
@@ -120,7 +120,7 @@ Mỗi kiểu tấn công là một chỗ code tin nhầm. Nguy hiểm nhất là
 | Phòng thủ | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | CSRF token | đăng nhập bằng cookie, Basic auth | API thuần bearer token |
-| Rate limit trước khi băm mật khẩu | đăng nhập, tìm kiếm, export | flood L3/L4 |
+| Rate limit trước khi hash mật khẩu | đăng nhập, tìm kiếm, export | flood L3/L4 |
 | Ký request + timestamp + nonce | API giữa hai backend | |
 
 ### 2.2 Bẫy hay gặp
@@ -128,7 +128,7 @@ Mỗi kiểu tấn công là một chỗ code tin nhầm. Nguy hiểm nhất là
 - `HttpOnly` chỉ chặn **đọc** cookie. Script XSS vẫn `fetch` với `credentials: 'include'`.
 - Gặp 403 CSRF, lỗi PKIX, preflight CORS thì sửa phía gọi, **không tắt** cơ chế.
 - `requestMatchers` khớp theo thứ tự: `/api/**` permitAll đặt trước `/api/admin/**` thì luật admin không bao giờ được xét.
-- Endpoint đăng nhập là mục tiêu DoS rẻ nhất: mỗi lần băm mật khẩu tốn ~100 ms CPU.
+- Endpoint đăng nhập là mục tiêu DoS rẻ nhất: mỗi lần hash mật khẩu tốn ~100 ms CPU.
 
 ## 3. Trong Java
 

@@ -1,4 +1,4 @@
-Nhật ký kiểm toán ghi hàng nghìn sự kiện mỗi giờ và được xuất ra file trong khi vẫn có luồng ghi thêm.
+Audit log ghi hàng nghìn sự kiện mỗi giờ và được xuất ra file trong khi vẫn có thread khác ghi thêm.
 
 **Yêu cầu**
 
@@ -16,4 +16,4 @@ Code bên dưới do AI viết. Ví dụ chạy đúng, nhưng có test ẩn sai
 
 **Giới hạn**
 
-- Tối đa 100 lệnh; `export-during` chỉ chạy khi nhật ký đã có ít nhất một sự kiện.
+- Tối đa 100 lệnh; `export-during` chỉ chạy khi audit log đã có ít nhất một sự kiện.

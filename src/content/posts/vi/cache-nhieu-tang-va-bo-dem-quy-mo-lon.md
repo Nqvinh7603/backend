@@ -1,6 +1,6 @@
 ---
-title: "Cache trong system design: các tầng cache, giới hạn của Redis và case study bộ đếm 1 triệu QPS"
-description: "Cache nằm ở đâu từ client tới database, ba công dụng (tăng tốc, đệm, chia sẻ dữ liệu), con số giới hạn của một Redis, thiết kế bộ đếm like/view cho mạng xã hội 1 triệu QPS, bộ đếm thông báo broadcast chưa đọc bằng con trỏ, và năm bài toán nhỏ giải bằng cấu trúc dữ liệu Redis."
+title: "Cache trong system design: các tầng cache, giới hạn của Redis và case study counter 1 triệu QPS"
+description: "Cache nằm ở đâu từ client tới database, ba công dụng (tăng tốc, đệm, chia sẻ dữ liệu), con số giới hạn của một Redis, thiết kế counter like/view cho mạng xã hội 1 triệu QPS, counter thông báo broadcast chưa đọc bằng con trỏ, và năm bài toán nhỏ giải bằng cấu trúc dữ liệu Redis."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -10,7 +10,7 @@ series: system-design
 tags: [caching, cdn, redis, counter, hyperloglog, bloom-filter]
 ---
 
-> Cụm bài **Cache trong system design**: **1. Cache nhiều tầng và bộ đếm** · [2. Rate limiting](/posts/rate-limiting-thuat-toan-va-redis)
+> Cụm bài **Cache trong system design**: **1. Cache nhiều tầng và counter** · [2. Rate limiting](/posts/rate-limiting-thuat-toan-va-redis)
 
 :::summary
 ```mermaid
@@ -23,11 +23,11 @@ flowchart LR
 
 - Cache có ở mọi tầng, từ client tới buffer của database; càng gần client càng rẻ nhưng càng khó xoá.
 - Một Redis: khoảng 50K SET/s, 80K GET/s, nên ≤ 32 GB mỗi instance; vượt thì Cluster.
-- Bộ đếm like: không `UPDATE ... count = count + 1` trên một dòng nóng; dùng `HINCRBY`, gom lô xuống DB.
+- Counter like: không `UPDATE ... count = count + 1` trên một dòng nóng; dùng `HINCRBY`, gom lô xuống DB.
 - Broadcast chưa đọc: không tăng cho 10 triệu user; mỗi user giữ con trỏ "đã đọc tới đâu".
 - Redis chỉ atomic trong **một lệnh**; đọc rồi ghi từ client vẫn race, cần Lua.
 
-**Đọc tiếp nếu:** bạn sắp thiết kế bộ đếm like/view, hoặc gặp câu phỏng vấn "1 triệu QPS".
+**Đọc tiếp nếu:** bạn sắp thiết kế counter like/view, hoặc gặp câu phỏng vấn "1 triệu QPS".
 :::
 
 ::::sheet
@@ -60,7 +60,7 @@ Giới hạn thật thường là **CPU một luồng** và kích thước value
 | RAM nên dùng | ≤ 32 GB mỗi instance |
 | `maxclients` | 10.000 mặc định |
 
-### Bộ đếm like cho mạng xã hội
+### Counter like cho mạng xã hội
 `UPDATE ... count + 1` khi bài viral nhận 10.000 like/s là tranh **một dòng**. Dùng `HINCRBY` trong Redis, gom lô xuống DB.
 
 ```mermaid
@@ -108,10 +108,10 @@ Cache không chỉ để tăng tốc đọc. Nó còn là **buffer** (gom ghi r�
 | --- | --- | --- |
 | Client, CDN | file tĩnh, response công khai | `Cache-Control`, tên file có hash; không xoá từ server được |
 | Local cache trong service | config, danh mục nhỏ | TTL ngắn; mỗi instance một bản |
-| Redis | kết quả truy vấn, bộ đếm, session | cache-aside, TTL; chung mọi instance |
+| Redis | kết quả truy vấn, counter, session | cache-aside, TTL; chung mọi instance |
 | Database | buffer pool, page cache | tự quản lý |
 
-| Thiết kế bộ đếm | Dùng khi | Không dùng khi |
+| Thiết kế counter | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | `UPDATE ... + 1` trực tiếp | vài lượt/giây mỗi dòng | dòng nóng hàng nghìn lượt/giây |
 | Redis `HINCRBY` + job gom lô | like, view, follower ở quy mô lớn | số phải đúng tuyệt đối ngay lập tức (tiền) |
@@ -151,10 +151,10 @@ Gửi một khuyến mãi cho 10 triệu user mà `INCR unread:{user}` từng ng
 | --- | --- |
 | Đọc-tính-ghi bị race từ nhiều client | Lua script |
 | Huỷ đơn sau 15 phút | ZSET, score = thời điểm chạy |
-| Đếm IP duy nhất mỗi ngày | HyperLogLog, 12 KB mỗi bộ đếm |
+| Đếm IP duy nhất mỗi ngày | HyperLogLog, 12 KB mỗi counter |
 | "Username đã có chưa" trên API công khai | Bloom filter: "không có" là chắc chắn |
 
-Gom bộ đếm vào hash nhỏ (≤ 128 field để giữ dạng listpack) tiết kiệm khoảng 5 lần RAM so với mỗi bộ đếm một key.
+Gom counter vào hash nhỏ (≤ 128 field để giữ dạng listpack) tiết kiệm khoảng 5 lần RAM so với mỗi counter một key.
 ::::
 
 ## 4. Làm việc với AI
@@ -163,14 +163,14 @@ Gom bộ đếm vào hash nhỏ (≤ 128 field để giữ dạng listpack) ti�
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Có ràng buộc unique `(post_id, user_id)`; chỉ tăng bộ đếm khi insert tạo dòng mới.
+- [ ] Có constraint unique `(post_id, user_id)`; chỉ tăng counter khi insert tạo dòng mới.
 - [ ] Không có `GET` rồi `SET` từ client cho cùng một key; dùng lệnh atomic hoặc Lua.
 - [ ] Response cá nhân (giỏ hàng, số dư) có `Cache-Control: private` hoặc `no-store`.
 - [ ] Có job đối soát định kỳ đếm lại từ `post_like` để sửa lệch sau sự cố Redis.
 
 ## 5. Bài tập
 
-### Bài 1: Duyệt bộ đếm AI viết
+### Bài 1: Duyệt counter AI viết
 
 AI viết endpoint like, mô tả "Redis đơn luồng nên không bao giờ đếm sai". Sau một tuần, bài có 1.200 người like nhưng hiện 1.530. Tìm lỗi, sửa.
 
@@ -185,7 +185,7 @@ public void like(long postId, long userId) {
 ::::deep[Lời giải Bài 1]
 - **Race**: `GET` và `SET` là hai lệnh; Redis atomic từng lệnh, không atomic cả cụm. Hai request cùng đọc 10 thì cùng ghi 11 (đếm thiếu).
 - **Đếm hai lần**: không kiểm người này đã like chưa. Double-click, retry mạng, hai thiết bị đều tăng; đây là nguồn đếm thừa 330.
-- **Thứ tự**: tăng bộ đếm trước khi lưu DB; `save` lỗi thì bộ đếm vẫn tăng.
+- **Thứ tự**: tăng counter trước khi lưu DB; `save` lỗi thì counter vẫn tăng.
 
 Sửa như mục 3: unique `(post_id, user_id)`, `INSERT ... ON CONFLICT DO NOTHING`, chỉ `HINCRBY` khi insert được một dòng. Thêm job đối soát `SELECT COUNT(*) FROM post_like WHERE post_id = ?` để sửa số đã lệch.
 ::::
@@ -197,7 +197,7 @@ Hệ thống có 10 triệu user. AI đưa hai phương án cho broadcast khuy�
 ::::deep[Lời giải Bài 2]
 Chọn **B**. A tốn ~10 triệu lệnh mỗi broadcast (khoảng 200 giây ở 50K lệnh/s), phần lớn cho user không mở app, và worker chết giữa chừng thì một nửa user thiếu thông báo. B chỉ ghi một dòng mỗi broadcast; đọc là một `ZCOUNT` O(log n).
 
-Lựa chọn đổi khi thông báo là **riêng từng người** (ai đó comment bài của bạn): lúc đó mỗi thông báo chỉ chạm một user, `INCR` trực tiếp là đơn giản nhất. Hệ thật thường kết hợp: con trỏ cho broadcast, bộ đếm cho thông báo riêng.
+Lựa chọn đổi khi thông báo là **riêng từng người** (ai đó comment bài của bạn): lúc đó mỗi thông báo chỉ chạm một user, `INCR` trực tiếp là đơn giản nhất. Hệ thật thường kết hợp: con trỏ cho broadcast, counter cho thông báo riêng.
 ::::
 
 ## Tóm tắt
@@ -205,7 +205,7 @@ Lựa chọn đổi khi thông báo là **riêng từng người** (ai đó comm
 - Càng gần client cache càng rẻ nhưng càng khó xoá; response cá nhân không được cache công khai.
 - Buffer khác cache: dữ liệu chưa có ở nơi khác, mất là mất thật.
 - Một Redis khoảng 50K SET/s, 80K GET/s; số node thường do CPU quyết định.
-- Bộ đếm like: unique ở DB, `HINCRBY` ở Redis, gom lô, đối soát định kỳ.
+- Counter like: unique ở DB, `HINCRBY` ở Redis, gom lô, đối soát định kỳ.
 - Broadcast chưa đọc: con trỏ `last_read_id`, không fan-out 10 triệu lệnh.
 
 Đọc thêm: [Rate limiting: thuật toán và Redis](/posts/rate-limiting-thuat-toan-va-redis).

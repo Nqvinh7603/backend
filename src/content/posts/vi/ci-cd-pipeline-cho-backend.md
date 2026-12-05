@@ -54,7 +54,7 @@ flowchart TD
 ### Build một lần, promote nhiều lần
 Image build từ `main` **một lần**; staging và production chạy đúng **digest** đó. Môi trường chỉ khác config.
 
-- Tag bất biến `sha-<commit>`, release thêm tag SemVer `1.4.0`
+- Tag immutable `sha-<commit>`, release thêm tag SemVer `1.4.0`
 - Không deploy `latest`
 - Quét lỗ hổng trước khi push image
 - Build lại từng môi trường: thứ chạy prod chưa từng được test

@@ -54,7 +54,7 @@ Giống hai người viết hai dòng khác nhau trên cùng một tờ giấy: 
 
 ## 3. Sửa thế nào?
 
-- Dùng `LongAdder` cho bộ đếm nhiều thread ghi.
+- Dùng `LongAdder` cho counter nhiều thread ghi.
 - `@Contended` hoặc padding để tách field ra line riêng.
 - Chỉ làm khi profiler cho thấy đây là nút thắt.
 

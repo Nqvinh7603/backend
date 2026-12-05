@@ -59,7 +59,7 @@ Money refund(Order o) {
 
 Một hàm **hoặc đổi dữ liệu** (command), **hoặc trả lời câu hỏi** (query), không cả hai.
 - `boolean saveAndCheckValid(u)` trộn cả hai: tách thành `validate(u)` và `save(u)`.
-- Ngoại lệ hợp lý: `Queue.poll()`, `incrementAndGet()`, vì tách ra sẽ bị tranh chấp giữa các thread.
+- Ngoại lệ hợp lý: `Queue.poll()`, `incrementAndGet()`, vì tách ra sẽ bị race condition giữa các thread.
 
 ## Câu hỏi nối tiếp
 

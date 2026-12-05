@@ -12,7 +12,7 @@ subtopics:
     description: "Pet project end-to-end và bug bạn nhớ nhất."
   - id: code-review
     title: "Code review"
-    description: "Chuẩn bị PR, review nhìn gì và để review không thành nút cổ chai."
+    description: "Chuẩn bị PR, review nhìn gì và để review không thành bottleneck."
   - id: incidents
     title: "Sự cố production"
     description: "15 phút đầu của sự cố và postmortem."

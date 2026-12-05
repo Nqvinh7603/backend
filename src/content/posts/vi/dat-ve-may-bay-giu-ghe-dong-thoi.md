@@ -1,6 +1,6 @@
 ---
 title: "Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt"
-description: "Case study hãng bay phần 2: vì sao check-then-act gây bán trùng, conditional update cho bộ đếm và thông lượng tối đa của dòng nóng, SKIP LOCKED để tự xếp ghế và cái bẫy báo hết chỗ oan, deadlock khi khách chọn ghế và cách khoá theo thứ tự, hết hạn giữ chỗ, code Spring Boot 3 và khác biệt MySQL 8."
+description: "Case study hãng bay phần 2: vì sao check-then-act gây bán trùng, conditional update cho counter và throughput tối đa của dòng nóng, SKIP LOCKED để tự xếp ghế và cái bẫy báo hết chỗ oan, deadlock khi khách chọn ghế và cách lock theo thứ tự, hết hạn giữ chỗ, code Spring Boot 3 và khác biệt MySQL 8."
 date: 2026-11-18
 area: database
 level: senior
@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - Check-then-act bán trùng kể cả trong `@Transactional`; dùng `UPDATE ... WHERE booked + :q <= sell_limit` rồi đếm dòng.
-- Dòng nóng: thông lượng tối đa ≈ 1 / thời gian giữ khoá. Giữ 2 ms ≈ 500 lượt/giây, giữ 200 ms chỉ còn 5.
+- Dòng nóng: throughput tối đa ≈ 1 / thời gian giữ lock. Giữ 2 ms ≈ 500 lượt/giây, giữ 200 ms chỉ còn 5.
 - Tự xếp ghế: `FOR UPDATE SKIP LOCKED`; trả thiếu thì đếm lại không khoá trước khi báo hết chỗ.
 - Khách tự chọn ghế: khoá mọi ghế trong một câu `ORDER BY seat_code FOR UPDATE`.
 - Ba lớp phòng thủ: ứng dụng, schema, đối soát; Redis chỉ chắn tải.
@@ -37,10 +37,10 @@ flowchart TD
 
 - Gộp kiểm tra vào câu ghi, rồi đếm số dòng
 - Khoá trước khi đọc: `SELECT ... FOR UPDATE`
-- Khoá lạc quan bằng `version` khi ít tranh chấp
+- Optimistic lock bằng `version` khi ít tranh chấp
 
-### Bộ đếm và dòng nóng
-Một **UPDATE có điều kiện** là đủ: 0 dòng là hết chỗ, 1 dòng là đã giữ. Mọi lượt đặt xếp hàng trên một khoá dòng, nên thông lượng tối đa ≈ **1 / thời gian giữ khoá**.
+### Counter và dòng nóng
+Một **UPDATE có điều kiện** là đủ: 0 dòng là hết chỗ, 1 dòng là đã giữ. Mọi lượt đặt xếp hàng trên một row lock, nên throughput tối đa ≈ **1 / thời gian giữ lock**.
 
 ```sql
 UPDATE flight_inventory
@@ -67,12 +67,12 @@ flowchart TD
 ```
 
 ### Hết hạn giữ chỗ
-Ghế `HELD` có `held_until`. Dùng **cả hai**: điều kiện lười khi giữ ghế để không từ chối oan, job dọn mỗi phút để bảng gọn.
+Ghế `HELD` có `held_until`. Dùng **cả hai**: điều kiện lazy khi giữ ghế để không từ chối oan, job dọn mỗi phút để bảng gọn.
 
 | Cách | Ưu | Nhược |
 | --- | --- | --- |
 | Job định kỳ | Câu đọc đơn giản | Trễ tới 1 phút |
-| Hết hạn lười khi đọc | Trống đúng giây hết hạn | Dễ quên điều kiện kép |
+| Hết hạn lazy khi đọc | Trống đúng giây hết hạn | Dễ quên điều kiện kép |
 
 ### Ba lớp phòng thủ
 Không lớp nào đủ một mình, vì luôn có batch job hay script sửa tay đi vòng qua service.
@@ -106,14 +106,14 @@ Chuyến còn 1 ghế hạng phổ thông. Code đọc `booked = 175`, kiểm `1
 
 `@Transactional` không cứu được vì `SELECT` thường không khoá. Gộp kiểm tra vào câu ghi: một `UPDATE` có điều kiện, 0 dòng là hết chỗ, 1 dòng là đã giữ. PostgreSQL ở READ COMMITTED chờ người sửa trước rồi đánh giá lại `WHERE` trên bản mới; InnoDB luôn đọc bản mới nhất khi UPDATE.
 
-Mọi lượt đặt cùng chuyến, cùng hạng xếp hàng trên **một khoá dòng** tới khi commit, nên thông lượng ≈ `1 / thời gian giữ khoá`. Gọi dịch vụ khác, tính giá, gửi email **trước** transaction.
+Mọi lượt đặt cùng chuyến, cùng hạng xếp hàng trên **một row lock** tới khi commit, nên throughput ≈ `1 / thời gian giữ lock`. Gọi dịch vụ khác, tính giá, gửi email **trước** transaction.
 
 | Kỹ thuật | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| UPDATE có điều kiện | mặc định cho bộ đếm và ghế chọn sẵn | logic quá phức tạp cho `WHERE` |
+| UPDATE có điều kiện | mặc định cho counter và ghế chọn sẵn | logic quá phức tạp cho `WHERE` |
 | `FOR UPDATE SKIP LOCKED` | tự xếp ghế, hàng đợi công việc | khách cần "đúng ghế này" |
 | Khoá trong một câu `ORDER BY` | khách chọn nhiều ghế | một dòng duy nhất |
-| Khoá lạc quan `version` | ít tranh chấp | bộ đếm nóng: bão retry |
+| Optimistic lock `version` | ít tranh chấp | counter nóng: bão retry |
 | Redis chắn trước, DB sau | flash sale chục nghìn lượt/giây | Redis làm nguồn sự thật |
 
 ## 3. Trong SQL
@@ -134,7 +134,7 @@ WHERE  flight_id = :flightId AND seat_code = ANY(:seats) AND status = 'AVAILABLE
 -- số dòng khác số ghế yêu cầu: ROLLBACK, trả 409 "ghế vừa có người chọn"
 ```
 
-Lớp schema: khoá chính `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)`. Lớp vận hành: truy vấn đối soát định kỳ. MySQL 8.4 có `SKIP LOCKED` nhưng không có partial index, và phải tách "chọn rồi UPDATE cùng bảng" thành hai câu.
+Lớp schema: primary key `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)`. Lớp vận hành: truy vấn đối soát định kỳ. MySQL 8.4 có `SKIP LOCKED` nhưng không có partial index, và phải tách "chọn rồi UPDATE cùng bảng" thành hai câu.
 
 ::::deep[SKIP LOCKED, hết hạn giữ chỗ và retry deadlock]
 - **Tự xếp ghế**: CTE `SELECT ... WHERE status = 'AVAILABLE' ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED`, rồi UPDATE các ghế đã chọn. Trả về ít hơn `n` thì rollback cả transaction: đoàn 2 người không muốn chỉ 1 người có ghế.
@@ -149,11 +149,11 @@ Lớp schema: khoá chính `(flight_id, seat_code)`, `CHECK (booked <= sell_limi
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Không có đọc rồi `if` rồi ghi trên bộ đếm; kiểm tra nằm trong `WHERE` và có so số dòng.
+- [ ] Không có đọc rồi `if` rồi ghi trên counter; kiểm tra nằm trong `WHERE` và có so số dòng.
 - [ ] Transaction giữ khoá không gọi HTTP, không tính giá, không gửi email.
 - [ ] Danh sách ghế được sắp xếp và loại trùng trước khi khoá.
 - [ ] `SKIP LOCKED` trả thiếu thì đếm lại trước khi báo hết chỗ.
-- [ ] Có ràng buộc schema làm lớp chặn cuối.
+- [ ] Có constraint schema làm lớp chặn cuối.
 
 ## 5. Bài tập
 
@@ -201,7 +201,7 @@ FROM   seat_availability WHERE flight_id = :flightId AND fare_class = :fareClass
 ## Tóm tắt
 
 - Check-then-act bán trùng kể cả trong `@Transactional`; gộp kiểm tra vào câu ghi.
-- Dòng nóng: thông lượng ≈ 1 / thời gian giữ khoá; gọi ngoài trước transaction.
+- Dòng nóng: throughput ≈ 1 / thời gian giữ lock; gọi ngoài trước transaction.
 - `SKIP LOCKED` cho "ghế nào cũng được"; trả thiếu thì đếm lại không khoá.
 - Khách chọn ghế: khoá trong một câu `ORDER BY seat_code`, giữ retry deadlock.
 - Ba lớp: ứng dụng, schema, đối soát; Redis chỉ chắn tải.

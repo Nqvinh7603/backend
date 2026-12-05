@@ -15,12 +15,12 @@ quiz:
     - "Giữ nguyên, vì DB tự index mọi key bên trong JSON"
     - "Tách `brand` thành cột thật (hoặc generated column) có index"
   answer: 3
-  why: "Trường vào `WHERE`, JOIN hay sort nên là cột có index và ràng buộc. Thêm cột ngày nay không còn đắt; `json` còn chậm hơn `jsonb`, và DB không tự index key trong JSON."
+  why: "Trường vào `WHERE`, JOIN hay sort nên là cột có index và constraint. Thêm cột ngày nay không còn đắt; `json` còn chậm hơn `jsonb`, và DB không tự index key trong JSON."
 ---
 
 ## Trả lời ngắn
 
-**JSON** hợp với thuộc tính **thưa**, khác nhau theo từng loại bản ghi, đọc cùng cả bản ghi. Trường nào vào `WHERE`, JOIN, sort hay cần ràng buộc thì **tách thành cột hoặc bảng thật**.
+**JSON** hợp với thuộc tính **thưa**, khác nhau theo từng loại bản ghi, đọc cùng cả bản ghi. Trường nào vào `WHERE`, JOIN, sort hay cần constraint thì **tách thành cột hoặc bảng thật**.
 
 ```mermaid
 flowchart TD
@@ -65,4 +65,4 @@ Lý do cũ "dùng JSON để khỏi `ALTER TABLE`" đã lỗi thời: thêm cộ
 
 - **Validate cấu trúc JSON ở đâu?** Ở ứng dụng (JSON Schema) hoặc `CHECK` trong DB.
 - **Khi nào biết phải nâng trường lên cột?** Khi nó xuất hiện thường xuyên trong log truy vấn chậm.
-- **Bẫy:** "Có `jsonb` nên không cần chuẩn hoá." JSON hợp phần thưa, không thay được mô hình quan hệ.
+- **Bẫy:** "Có `jsonb` nên không cần normalize." JSON hợp phần thưa, không thay được mô hình quan hệ.

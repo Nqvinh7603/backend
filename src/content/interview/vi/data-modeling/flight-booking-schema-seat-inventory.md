@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tồn ghế có hai cách: **bộ đếm theo hạng** (bán quá số ghế được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được). Hãng bay thường **kết hợp** hai cách.
+Tồn ghế có hai cách: **counter theo hạng** (bán quá số ghế được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được). Hãng bay thường **kết hợp** hai cách.
 
 ```mermaid
 flowchart TD
@@ -32,7 +32,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Bán theo bộ đếm, gán ghế sau.
+1. Bán theo counter, gán ghế sau.
 2. Kiểm và trừ trong một `UPDATE`.
 3. Giờ bay lưu instant.
 
@@ -48,13 +48,13 @@ WHERE flight_id = :f AND class = 'Y'
 
 Điều kiện nằm ngay trong `UPDATE` nên kiểm và trừ là một bước; kiểm trước ở Java thì hai người cùng lọt.
 
-## 2. Bộ đếm hay từng ghế?
+## 2. Counter hay từng ghế?
 
-| Tiêu chí | Bộ đếm theo hạng | Từng ghế |
+| Tiêu chí | Counter theo hạng | Từng ghế |
 |---|---|---|
 | Chọn ghế | không | có |
 | Bán quá số ghế | được | không |
-| Chống bán trùng | điều kiện trong `UPDATE` | khoá chính `(flight_id, seat_no)` |
+| Chống bán trùng | điều kiện trong `UPDATE` | primary key `(flight_id, seat_no)` |
 
 ## 3. Giờ bay và index tìm chuyến?
 
@@ -63,6 +63,6 @@ WHERE flight_id = :f AND class = 'Y'
 
 ## Câu hỏi nối tiếp
 
-- **Bộ đếm quá nóng mùa cao điểm?** Chia hạng thành nhiều phần, hoặc giữ chỗ qua hàng đợi.
+- **Counter quá nóng mùa cao điểm?** Chia hạng thành nhiều phần, hoặc giữ chỗ qua hàng đợi.
 - **Hạng thương gia có overbook không?** Thường không: tỉ lệ đặt cho từng chuyến và hạng.
 - **Bẫy:** So `booked < sell_limit` rồi mới cộng: đặt theo đoàn sẽ vượt giới hạn.
