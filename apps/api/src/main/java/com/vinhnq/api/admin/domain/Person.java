@@ -15,7 +15,7 @@ public record Person(long id, String email, String name, String avatarUrl, Strin
 		boolean newsletter, String signupSource, Pro pro) {
 
 	/**
-	 * @param source where the Pro running today came from: PAYMENT, INVITE, MANUAL (granted by an admin) or REQUEST
+	 * @param source where the Pro running today came from: PAYMENT, INVITE, REFERRAL, MANUAL (granted by an admin) or REQUEST
 	 * (an approved "request Pro")
 	 * @param expiresAt end of the last stacked period, null = no end
 	 */

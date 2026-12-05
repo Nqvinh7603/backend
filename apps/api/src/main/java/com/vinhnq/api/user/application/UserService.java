@@ -5,6 +5,8 @@ import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.RoleDefinition;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.user.domain.AccountCreated;
+import com.vinhnq.api.user.domain.AccountVerified;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import com.vinhnq.api.user.domain.OwnerEmails;
@@ -17,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,17 +32,34 @@ public class UserService {
 
 	private final OwnerEmails owners;
 
-	UserService(UserRepository users, RoleService roles, AppProperties app) {
+	private final ApplicationEventPublisher events;
+
+	UserService(UserRepository users, RoleService roles, AppProperties app, ApplicationEventPublisher events) {
 		this.users = users;
 		this.roles = roles;
 		this.owners = new OwnerEmails(app.ownerEmails());
+		this.events = events;
 	}
 
-	/** Creates the user (as MEMBER) on first sign-in, refreshes profile and last_login_at afterwards. */
+	/**
+	 * Creates the user (as MEMBER) on first sign-in, refreshes profile and last_login_at afterwards. A new account
+	 * raises {@link AccountCreated}.
+	 */
 	@Transactional
 	public AppUser upsert(GoogleProfile profile) {
+		boolean isNew = users.findByGoogleSub(profile.sub()).isEmpty();
 		users.upsert(profile);
-		return users.findByGoogleSub(profile.sub()).orElseThrow();
+		AppUser user = users.findByGoogleSub(profile.sub()).orElseThrow();
+		if (isNew) {
+			events.publishEvent(new AccountCreated(user.id(), profile.emailVerified()));
+		}
+		return user;
+	}
+
+	/** The owner of this account just proved its email (verification link): raises {@link AccountVerified}. */
+	@Transactional
+	public void emailVerified(long userId) {
+		events.publishEvent(new AccountVerified(userId));
 	}
 
 	public boolean isOwnerEmail(String verifiedEmail) {
@@ -55,8 +75,10 @@ public class UserService {
 	/** Password sign-up before verification: a MEMBER without Google identity. */
 	@Transactional
 	public AppUser createPasswordUser(String email, String name, String locale, boolean notifyNewPosts) {
-		return users.insertPasswordUser(email.strip().toLowerCase(Locale.ROOT), name, normalizeLocale(locale),
+		AppUser user = users.insertPasswordUser(email.strip().toLowerCase(Locale.ROOT), name, normalizeLocale(locale),
 				notifyNewPosts);
+		events.publishEvent(new AccountCreated(user.id(), false));
+		return user;
 	}
 
 	/**
@@ -86,10 +108,14 @@ public class UserService {
 		return users.countSubscribers();
 	}
 
-	/** Attaches a Google identity to an account that has none (same verified email). */
+	/** Attaches a Google identity to an account that has none (same verified email, so it counts as verified). */
 	@Transactional
 	public boolean linkGoogle(AppUser user, String sub) {
-		return users.linkGoogle(user.id(), sub);
+		boolean linked = users.linkGoogle(user.id(), sub);
+		if (linked) {
+			events.publishEvent(new AccountVerified(user.id()));
+		}
+		return linked;
 	}
 
 	@Transactional

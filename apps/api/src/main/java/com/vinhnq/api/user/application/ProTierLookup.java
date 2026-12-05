@@ -13,7 +13,7 @@ public interface ProTierLookup {
 	 * @param tier MEMBER or PRO
 	 * @param bypass staff who see everything (tier is PRO)
 	 * @param expiresAt end of the current Pro period, null when unlimited or not Pro
-	 * @param source MANUAL, INVITE or PAYMENT; null when not Pro through an entitlement
+	 * @param source MANUAL, INVITE, PAYMENT or REFERRAL; null when not Pro through an entitlement
 	 */
 	record ProTier(String tier, boolean bypass, Instant expiresAt, String source) {
 	}

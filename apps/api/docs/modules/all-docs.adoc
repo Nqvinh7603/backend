@@ -89,3 +89,7 @@ include::module-auth.adoc[]
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
 
+== Referral
+plantuml::module-referral.puml[,,format=svg]
+include::module-referral.adoc[]
+

@@ -116,6 +116,27 @@ public class EntitlementService {
 		return status(userId).expiresAt();
 	}
 
+	/**
+	 * {@code days} of Pro stacked like a payment: from now, or from where the current Pro period ends. Nothing is added
+	 * when the user already has Pro with no end. Joins the caller's transaction (which must make it idempotent).
+	 * @return the end of the user's Pro period after this grant (null = no end)
+	 */
+	@Transactional
+	public Instant grantDays(long userId, EntitlementSource source, int days, String note) {
+		entitlements.lockUser(userId);
+		Instant now = clock.instant();
+		List<Entitlement> live = entitlements.liveFor(userId, now);
+		boolean hasActive = live.stream().anyMatch(e -> e.isActive(now));
+		Instant currentEnd = periodEnd(live, now);
+		if (hasActive && currentEnd == null) {
+			return null;
+		}
+		Instant start = hasActive ? currentEnd : now;
+		Instant end = start.plus(java.time.Duration.ofDays(days));
+		entitlements.insert(userId, source, start, end, null, note, null);
+		return end;
+	}
+
 	/** @return how many live entitlements were revoked */
 	@Transactional
 	public int revokeAll(long userId, Long by, String reason) {
