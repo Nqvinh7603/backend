@@ -15,6 +15,9 @@
 #   Tuỳ chọn: SANDBOX_RUNTIME=runsc (gVisor); slot sandbox thứ hai: COMPOSE_PROFILES=runner-slot-2 và
 #   RUNNER_SLOTS=/sandbox/1,/sandbox/2 (mặc định một slot: VPS 1 vCPU / 2 GB dùng chung với game-mamnon).
 # VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM, CPU và số tiến trình.
+# Blue-green (infra/README.md): api và web mỗi thứ có hai bản api-blue/api-green, web-blue/web-green; Traefik đứng trước,
+# giữ tên mạng "web:3000" và "api:8080" nên tunnel và web không đổi cấu hình. Đổi bản chạy bằng infra/deploy.sh, KHÔNG
+# chạy "compose up -d" không kèm tên service (sẽ bật cả hai màu).
 name: sob
 
 # Sandbox chạy bài nộp Java (apps/sandbox, thiết kế ở apps/runner/README.md): mỗi container chạy MỘT bài rồi thoát, Docker dựng
@@ -45,6 +48,77 @@ x-sandbox: &sandbox
     driver: json-file
     options: { max-size: "1m", max-file: "2" }
 
+x-api: &api
+  image: ghcr.io/nqvinh7603/sob-api:${API_TAG:-${IMAGE_TAG:?missing}}
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  environment:
+    DB_URL: jdbc:postgresql://db:5432/backend
+    DB_USER: backend
+    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
+    APP_BASE_URL: ${APP_BASE_URL:?missing}
+    OWNER_EMAILS: ${OWNER_EMAILS:-}
+    # Gửi mail (xác thực email, quên mật khẩu, lời mời) qua SMTP; thiếu thì mail nằm chờ trong outbox.
+    MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    COOKIE_SECURE: "true"
+    CONTENT_TOKEN: ${CONTENT_TOKEN:-}
+    VIETQR_BASE_PAYLOAD: ${VIETQR_BASE_PAYLOAD:-}
+    VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-NGUYEN QUANG VINH}
+    ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-contact@steelreed.com}
+    PRO_DAILY_LIMIT: ${PRO_DAILY_LIMIT:-60}
+    PRO_HASH_SECRET: ${PRO_HASH_SECRET:-}
+    PAYMENT_WEBHOOK_ENABLED: ${PAYMENT_WEBHOOK_ENABLED:-false}
+    PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+    SEPAY_API_KEY: ${SEPAY_API_KEY:-}
+    # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
+    # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
+    # Cloudflare Turnstile (chống bot) ở đăng nhập / đăng ký / quên mật khẩu / gửi lại thư. Đủ hai khoá mới bật; web lấy
+    # site key từ GET /api/auth/turnstile lúc chạy (không build lại web). Site key công khai, secret chỉ nằm ở ~/sob/.env.
+    TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-0x4AAAAAAGXyt8GUFPwAul_z}
+    TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+    TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
+    CF_ZONE_ID: ${CF_ZONE_ID:-}
+    CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
+  mem_limit: 512m
+  # Deploy chỉ chuyển traffic sang bản mới khi bản này healthy. start_interval (Docker >= 25): đo dày lúc khởi động.
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/actuator/health | grep -q UP"]
+    interval: 15s
+    timeout: 3s
+    retries: 3
+    start_period: 240s
+    start_interval: 2s
+  # Spring tắt êm (server.shutdown: graceful, tối đa 20s) sau khi Traefik đã thôi gửi request mới.
+  stop_grace_period: 30s
+
+x-web: &web
+  image: ghcr.io/nqvinh7603/sob-web:${WEB_TAG:-${IMAGE_TAG:?missing}}
+  restart: unless-stopped
+  environment:
+    # "api" là alias của Traefik (đã nướng vào bản build qua rewrites), luôn trỏ tới màu api đang chạy.
+    API_ORIGIN: http://api:8080
+    # Trạng thái bài / câu hỏi (tab Nội dung): web hỏi /api/internal/content/status bằng khoá này. Thiếu thì theo frontmatter.
+    CONTENT_TOKEN: ${CONTENT_TOKEN:-}
+    # Heap V8 nhỏ hơn hẳn trần container, để Node tự dọn rác trước khi chạm trần (02/12/2026: 256m không đủ, chạm trần thì
+    # GC chạy liên tục, mọi trang treo, health check quá hạn).
+    NODE_OPTIONS: --max-old-space-size=320
+  mem_limit: 448m
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    start_period: 120s
+    start_interval: 2s
+  stop_grace_period: 15s
+
 services:
   db:
     image: postgres:18-alpine
@@ -63,59 +137,12 @@ services:
       retries: 10
     mem_limit: 256m
 
-  api:
-    image: ghcr.io/nqvinh7603/sob-api:${API_TAG:-${IMAGE_TAG:?missing}}
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      DB_URL: jdbc:postgresql://db:5432/backend
-      DB_USER: backend
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
-      APP_BASE_URL: ${APP_BASE_URL:?missing}
-      OWNER_EMAILS: ${OWNER_EMAILS:-}
-      # Gửi mail (xác thực email, quên mật khẩu, lời mời) qua SMTP; thiếu thì mail nằm chờ trong outbox.
-      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
-      MAIL_PORT: ${MAIL_PORT:-587}
-      MAIL_USERNAME: ${MAIL_USERNAME:-}
-      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      COOKIE_SECURE: "true"
-      CONTENT_TOKEN: ${CONTENT_TOKEN:-}
-      VIETQR_BASE_PAYLOAD: ${VIETQR_BASE_PAYLOAD:-}
-      VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-NGUYEN QUANG VINH}
-      ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-contact@steelreed.com}
-      PRO_DAILY_LIMIT: ${PRO_DAILY_LIMIT:-60}
-      PRO_HASH_SECRET: ${PRO_HASH_SECRET:-}
-      PAYMENT_WEBHOOK_ENABLED: ${PAYMENT_WEBHOOK_ENABLED:-false}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
-      SEPAY_API_KEY: ${SEPAY_API_KEY:-}
-      # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
-      # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
-      # Cloudflare Turnstile (chống bot) ở đăng nhập / đăng ký / quên mật khẩu / gửi lại thư. Đủ hai khoá mới bật; web lấy
-      # site key từ GET /api/auth/turnstile lúc chạy (không build lại web). Site key công khai, secret chỉ nằm ở ~/sob/.env.
-      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-0x4AAAAAAGXyt8GUFPwAul_z}
-      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
-      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
-      CF_ZONE_ID: ${CF_ZONE_ID:-}
-      CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
-    mem_limit: 512m
-
-  web:
-    image: ghcr.io/nqvinh7603/sob-web:${WEB_TAG:-${IMAGE_TAG:?missing}}
-    restart: unless-stopped
-    depends_on:
-      - api
-    environment:
-      API_ORIGIN: http://api:8080
-      # Trạng thái bài / câu hỏi (tab Nội dung): web hỏi /api/internal/content/status bằng khoá này. Thiếu thì theo frontmatter.
-      CONTENT_TOKEN: ${CONTENT_TOKEN:-}
-      # Heap V8 nhỏ hơn hẳn trần container, để Node tự dọn rác trước khi chạm trần (02/12/2026: 256m không đủ, chạm trần thì
-      # GC chạy liên tục, mọi trang treo, health check quá hạn).
-      NODE_OPTIONS: --max-old-space-size=320
-    mem_limit: 448m
+  # Hai màu cho mỗi app: chỉ một màu chạy và nhận traffic, màu kia dừng (giữ image để rollback nhanh). infra/deploy.sh bật
+  # màu đang nghỉ với tag mới, đợi healthy, đổi route Traefik, đợi request đang chạy xong rồi dừng màu cũ.
+  api-blue: *api
+  api-green: *api
+  web-blue: *web
+  web-green: *web
 
   # Lấy job từ Postgres (FOR UPDATE SKIP LOCKED) và chuyển cho các sandbox qua thư mục tmpfs; không chạy mã người dùng.
   # Thêm máy runner khác: apps/runner/README.md ("Thêm một máy runner").
@@ -170,6 +197,55 @@ services:
     volumes:
       - { type: volume, source: sandbox-2-io, target: /io, volume: { nocopy: true } }
 
+  # Cửa vào duy nhất của api/web. Không mở port ra máy, không Docker socket: route nằm trong file (volume traefik-routes) do
+  # infra/deploy.sh viết. Alias "web" (:3000) và "api" (:8080) thay hai service cũ, nên ingress của tunnel (http://web:3000,
+  # cấu hình trên dashboard Cloudflare) và API_ORIGIN của web không đổi. API nội bộ (không dashboard) ở :8081 cho deploy.sh.
+  traefik:
+    image: traefik:v3.7.20
+    restart: unless-stopped
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=WARN
+      - --entrypoints.web.address=:3000
+      - --entrypoints.api.address=:8080
+      - --entrypoints.traefik.address=:8081
+      # Chỉ cloudflared và web gọi tới (mạng nội bộ): giữ nguyên X-Forwarded-Proto/For mà cloudflared gửi, như trước.
+      - --entrypoints.web.forwardedheaders.insecure=true
+      - --entrypoints.api.forwardedheaders.insecure=true
+      # Mặc định v3 cắt request đọc lâu hơn 60s; trước đây không có trần này.
+      - --entrypoints.web.transport.respondingtimeouts.readtimeout=0s
+      - --entrypoints.api.transport.respondingtimeouts.readtimeout=0s
+      - --api=true
+      - --api.dashboard=false
+      - --api.insecure=true
+      - --ping=true
+      - --ping.entrypoint=traefik
+      - --providers.file.directory=/routes
+      - --providers.file.watch=true
+    volumes:
+      - traefik-routes:/routes:ro
+    networks:
+      default:
+        aliases: [web, api]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 64m
+    memswap_limit: 96m
+    healthcheck:
+      # Không dùng "traefik healthcheck": nạp lại binary ~150 MB dưới trần 64m mất ~20s (đo 05/12/2026). wget của busybox.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+
   tunnel:
     image: cloudflare/cloudflared:2026.10.1
     restart: unless-stopped
@@ -177,11 +253,13 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?missing}
     depends_on:
-      - web
+      - traefik
     mem_limit: 64m
 
 volumes:
   db-data:
+  # Route Traefik (routes.yml) do infra/deploy.sh viết; Traefik chỉ đọc.
+  traefik-routes:
   # Kênh duy nhất giữa runner và một sandbox: tmpfs 8 MB, root:1500 2770 (uid của bài nộp không vào được).
   sandbox-1-io:
     driver: local

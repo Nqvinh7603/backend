@@ -1,0 +1,19 @@
+# Chỉ cho infra/test-bluegreen.sh: hai service "api"/"web" như trước blue-green, để thử lần cutover đầu tiên.
+x-legacy: &legacy
+  image: busybox:1.37
+  entrypoint:
+    - sh
+    - -c
+    - |
+      mkdir -p /www/api/actuator
+      echo "UP legacy" > /www/api/actuator/health
+      echo "page legacy" > /www/index.html
+      exec httpd -f -p $$PORT -h /www
+
+services:
+  api:
+    <<: *legacy
+    environment: { PORT: "8080" }
+  web:
+    <<: *legacy
+    environment: { PORT: "3000" }

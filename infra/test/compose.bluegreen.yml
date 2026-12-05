@@ -1,0 +1,39 @@
+# Chỉ cho infra/test-bluegreen.sh: thay api/web bằng stub busybox httpd (khởi động chậm 6s như app thật, health giống thật),
+# thêm "client" gọi liên tục qua alias web:3000 / api:8080 như cloudflared và Next.js làm ở production.
+x-stub: &stub
+  image: busybox:1.37
+  depends_on: !reset {}
+  entrypoint:
+    - sh
+    - -c
+    - |
+      mkdir -p /www/api/actuator
+      echo "UP $$STUB_VERSION" > /www/api/actuator/health
+      echo "page $$STUB_VERSION" > /www/index.html
+      [ "$$STUB_VERSION" = broken ] && exec sleep 3600
+      sleep 6
+      exec httpd -f -p $$PORT -h /www
+
+services:
+  api-blue: &api-stub
+    <<: *stub
+    environment: { STUB_VERSION: "${API_TAG}", PORT: "8080" }
+  api-green: *api-stub
+  web-blue: &web-stub
+    <<: *stub
+    environment: { STUB_VERSION: "${WEB_TAG}", PORT: "3000" }
+  web-green: *web-stub
+
+  client:
+    image: curlimages/curl:8.11.1
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while true; do
+          # Thân + mã HTTP trên một dòng; lỗi kết nối cho mã 000.
+          w=$$(curl -s --max-time 5 -w ' %{http_code}' http://web:3000/ | tr -d '\n')
+          a=$$(curl -s --max-time 5 -w ' %{http_code}' http://api:8080/api/actuator/health | tr -d '\n')
+          echo "web=[$$w] api=[$$a]"
+          sleep 0.05
+        done

@@ -4,12 +4,18 @@
 #   docker build -t ghcr.io/nqvinh7603/sob-runner:local apps/runner
 #   docker build -t ghcr.io/nqvinh7603/sob-sandbox:local apps/sandbox
 #   infra/local.env cần thêm RUNNER_DB_USER/RUNNER_DB_PASSWORD (ở máy có thể dùng user backend).
-#   docker compose -p sob-local --env-file infra/local.env -f infra/compose.yml -f infra/compose.local.yml up -d
+#   export SOB_PROJECT=sob-local SOB_STATE=infra/.local-active-color \
+#     SOB_COMPOSE="docker compose -p sob-local --env-file infra/local.env -f infra/compose.yml -f infra/compose.local.yml"
+#   $SOB_COMPOSE up -d db runner sandbox-1 && infra/deploy.sh ensure api && infra/deploy.sh ensure web
+#   (không "up -d" trống: sẽ bật cả hai màu api/web; xem infra/README.md). Site ở http://localhost:4350.
 services:
-  api:
+  api-blue:
     environment:
       COOKIE_SECURE: "false"
-  web:
+  api-green:
+    environment:
+      COOKIE_SECURE: "false"
+  traefik:
     ports:
       - "4350:3000"
   tunnel:
