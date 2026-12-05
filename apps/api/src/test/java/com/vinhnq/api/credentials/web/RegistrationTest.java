@@ -186,7 +186,7 @@ class RegistrationTest extends PasswordAuthSupport {
 
 	@Test
 	void givenOwnerEmail_whenRegisteringAndVerifying_thenOwner() throws Exception {
-		Cookie session = registerAndVerify("pw.owner@example.com");
+		Cookie session = registerAndVerify("pw.owner2@example.com");
 
 		mvc.perform(get("/api/me").cookie(session)).andExpect(jsonPath("$.role.key").value("OWNER"));
 	}

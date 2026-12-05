@@ -6,7 +6,7 @@ GOOGLE_CLIENT_ID: test-client-id
 GOOGLE_CLIENT_SECRET: test-client-secret
 APP_BASE_URL: http://localhost:3000
 COOKIE_SECURE: false
-OWNER_EMAILS: "owner@example.com, Second.Owner@Example.com, third.owner@example.com, pw.owner@example.com"
+OWNER_EMAILS: "owner@example.com, Second.Owner@Example.com, third.owner@example.com, pw.owner@example.com, pw.owner2@example.com"
 MAIL_USERNAME: sender@example.com
 METRICS_TOKEN: test-metrics-token
 CONTENT_TOKEN: test-content-token
