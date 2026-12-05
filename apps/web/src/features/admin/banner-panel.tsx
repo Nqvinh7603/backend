@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminBanner } from "@/features/api/client";
 import { revalidateSiteBanner } from "@/features/banner/actions";
-import { isSafeLink } from "@/features/banner/banner";
+import { isSafeLink, type SiteBanner } from "@/features/banner/banner";
+import { BannerStrip } from "@/features/banner/site-banner";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DateField, Field, FormDialog, TextField } from "./pro-dialogs";
@@ -43,6 +44,9 @@ const strings = {
     save: "Lưu",
     badLink: "Link phải là đường dẫn trong site, bắt đầu bằng /.",
     badWindow: "Ngày kết thúc phải sau ngày bắt đầu.",
+    preview: "Xem trước",
+    previewHint: "Khổ hẹp như trên điện thoại. Mã lấy từ ?voucher= trong link; đếm ngược hiện khi còn ≤ 7 ngày.",
+    previewEmpty: "Nội dung banner hiện ở đây.",
   },
   en: {
     create: "New banner",
@@ -69,6 +73,9 @@ const strings = {
     save: "Save",
     badLink: "The link must be a path on this site, starting with /.",
     badWindow: "The end date must be after the start date.",
+    preview: "Preview",
+    previewHint: "Narrow, as on a phone. The code comes from ?voucher= in the link; the countdown shows within 7 days of the end.",
+    previewEmpty: "The banner text shows here.",
   },
 };
 
@@ -194,6 +201,25 @@ function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; ba
         <Checkbox checked={active} onCheckedChange={(value) => setActive(value === true)} />
         {text.active}
       </label>
+      <BannerPreview
+        label={text.preview}
+        hint={text.previewHint}
+        banner={{ id: banner?.id ?? 0, textVi: textVi.trim() || strings.vi.previewEmpty, textEn: textEn.trim() || strings.en.previewEmpty, link: link.trim() || null, endsAt: endsAt ? dayEnd(endsAt) : null }}
+      />
     </FormDialog>
+  );
+}
+
+// Dải banner như sẽ hiện, cả hai ngôn ngữ, cập nhật theo từng phím gõ. Nút đóng ở đây không làm gì.
+function BannerPreview({ label, hint, banner }: { label: string; hint: string; banner: SiteBanner }) {
+  return (
+    <section aria-label={label} className="flex flex-col gap-1.5">
+      <span className="text-label text-muted-foreground">{label}</span>
+      <div className="border border-border">
+        <BannerStrip banner={banner} locale="vi" onDismiss={() => undefined} />
+        <BannerStrip banner={banner} locale="en" onDismiss={() => undefined} />
+      </div>
+      <p className="text-meta text-muted-foreground">{hint}</p>
+    </section>
   );
 }

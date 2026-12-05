@@ -42,3 +42,39 @@ export function parseBanner(value: unknown): SiteBanner | null {
   const str = (key: string) => (typeof b[key] === "string" ? (b[key] as string) : null);
   return { id: b.id, textVi: b.textVi, textEn: b.textEn, link: str("link"), startsAt: str("startsAt"), endsAt: str("endsAt") };
 }
+
+// Mã ưu đãi của banner: lấy từ ?voucher= trong link (admin đã nhập sẵn), không đoán từ câu chữ. 4–16 ký tự A–Z, 0–9.
+export function voucherCode(link: string | null | undefined): string | null {
+  if (!isSafeLink(link)) return null;
+  let value: string | null;
+  try {
+    value = new URL(link, "https://steelreed.invalid").searchParams.get("voucher");
+  } catch {
+    return null;
+  }
+  return value && /^[A-Z0-9]{4,16}$/.test(value) ? value : null;
+}
+
+// Tách câu quanh mã (đứng riêng một từ, đúng chữ hoa) để dựng mã thành chip ngay trong câu. Không có thì null.
+export function splitOnCode(message: string, code: string | null): [string, string] | null {
+  if (!code) return null;
+  const match = new RegExp(`(^|[^A-Za-z0-9])${code}(?![A-Za-z0-9])`).exec(message);
+  if (!match) return null;
+  const start = match.index + match[1].length;
+  return [message.slice(0, start), message.slice(start + code.length)];
+}
+
+const DAY = 86_400_000;
+// Đếm ngược khi còn ≤ 7 ngày: "còn 6 ngày"; ngày cuối "còn 12:34:56". Còn xa, đã hết, hay không có ngày kết thúc: null.
+export function formatCountdown(endsAt: string | null | undefined, now: number, locale: Locale): string | null {
+  if (!endsAt) return null;
+  const left = Date.parse(endsAt) - now;
+  if (!Number.isFinite(left) || left <= 0 || left > 7 * DAY) return null;
+  if (left >= DAY) {
+    const days = Math.floor(left / DAY);
+    return locale === "en" ? `${days} ${days === 1 ? "day" : "days"} left` : `còn ${days} ngày`;
+  }
+  const seconds = Math.floor(left / 1000);
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  return locale === "en" ? `${clock} left` : `còn ${clock}`;
+}
