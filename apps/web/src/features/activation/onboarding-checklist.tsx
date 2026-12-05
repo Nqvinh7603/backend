@@ -6,14 +6,20 @@ import { Button } from "@/components/ui/button";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { STARTERS } from "./onboarding";
+import { starterPath } from "./welcome";
 import { activationStrings, TRY_PRO_PATH } from "./strings";
 import { useChecklist } from "./use-checklist";
 import { dismissOnboarding } from "./use-onboarding";
 
 export const CHECKLIST_ID = "bat-dau";
 
-// Bảng "Bắt đầu với SteelReed" ở đầu Hôm nay (thành viên mới, 7 ngày đầu): ba hàng kẻ như bảng Hôm nay, mỗi hàng
-// một việc với link tới mục khởi đầu. Xong cả ba: một dòng mừng + "Thử Pro miễn phí"; đóng thì ẩn hẳn (API nhớ).
+// Thẻ "Bắt đầu với SteelReed" ở ĐẦU trang Hôm nay (thành viên mới, 7 ngày đầu; 05/12/2026 đưa lên trên cùng vì ~70% người mới
+// đăng ký xong không làm gì). Khung viền navy để nổi hơn các bảng kẻ tóc bên dưới. Ba hàng, mỗi hàng một việc:
+//   bước hiện tại   nền nhạt + vạch trái navy, mô tả đầy đủ, và NÚT CHÍNH DUY NHẤT của thẻ ("Bắt đầu")
+//   bước chưa tới   chỉ tên việc, chữ nhạt, cả hàng vẫn bấm được
+//   bước đã xong    dấu tích, gạch ngang, "Xem lại"
+// Link theo level chọn ở bước chào mừng (welcome.ts), chưa chọn thì mục mặc định. Xong cả ba: một dòng mừng + "Thử Pro
+// miễn phí" (nút chính duy nhất); đóng thì ẩn hẳn (API nhớ).
 export function OnboardingChecklist({ locale }: { locale: Locale }) {
   const text = activationStrings(locale);
   const view = useChecklist();
@@ -21,10 +27,11 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
   const percent = Math.round((view.done / view.total) * 100);
 
   return (
-    <section id={CHECKLIST_ID} aria-labelledby="onboarding-title" className="mt-8 scroll-mt-20 border border-border bg-card">
+    <section id={CHECKLIST_ID} aria-labelledby="onboarding-title" className="mb-8 scroll-mt-20 border border-primary bg-card">
       <header className="flex items-start gap-4 px-5 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
-          <h2 id="onboarding-title" className="text-subhead text-foreground">
+          <p className="text-meta font-semibold text-primary">{text.kicker}</p>
+          <h2 id="onboarding-title" className="mt-1 text-subhead text-foreground">
             {view.isComplete ? text.completeTitle : text.title}
           </h2>
           <p className="mt-1 text-desc text-muted-foreground">{view.isComplete ? text.completeBody : text.lead}</p>
@@ -34,10 +41,10 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
         </Button>
       </header>
       <div className="mt-4 flex items-center gap-3 px-5 sm:px-6">
-        <span className="h-1 flex-1 bg-border" aria-hidden="true">
+        <span className="h-1.5 flex-1 bg-border" aria-hidden="true">
           <span className="block h-full bg-primary transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${percent}%` }} />
         </span>
-        <span className="text-meta font-semibold text-muted-foreground tabular-nums">{text.progress(view.done, view.total)}</span>
+        <span className="text-meta font-semibold text-foreground tabular-nums">{text.progress(view.done, view.total)}</span>
       </div>
       {view.isComplete ? (
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
@@ -52,28 +59,49 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
         <ol className="mt-5 border-t border-border">
           {view.steps.map((step, index) => {
             const copy = text.steps[step.key];
+            const href = localePath(locale, starterPath(step.key, view.level, STARTERS));
             const isNext = step.key === view.next;
+            if (isNext) {
+              return (
+                <li key={step.key} aria-current="step" className="border-b border-l-2 border-b-border border-l-primary bg-primary/5 last:border-b-0">
+                  <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 px-5 py-4 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center sm:px-6">
+                    <span className="mt-0.5 flex size-7 items-center justify-center bg-primary text-meta font-semibold text-primary-foreground tabular-nums sm:mt-0" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-item text-foreground">{copy.title}</span>
+                      <span className="mt-0.5 block text-desc text-muted-foreground">{copy.body}</span>
+                    </span>
+                    <Button asChild className="col-start-2 mt-3 justify-self-start sm:col-start-3 sm:mt-0">
+                      <Link href={href} prefetch={false}>
+                        {text.start}
+                        <ArrowRight />
+                      </Link>
+                    </Button>
+                  </div>
+                </li>
+              );
+            }
             return (
               <li key={step.key} className="border-b border-border last:border-b-0">
                 <Link
-                  href={localePath(locale, STARTERS[step.key])}
+                  href={href}
                   prefetch={false}
-                  className="group grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 px-5 py-4 transition-colors hover:bg-item-hover sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center sm:px-6"
+                  className="group grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-3 transition-colors hover:bg-item-hover sm:px-6"
                 >
                   <span
-                    className={cn("mt-0.5 flex size-7 items-center justify-center border text-meta font-semibold tabular-nums sm:mt-0", step.isDone ? "border-success bg-success text-white" : isNext ? "border-primary text-primary" : "border-border-strong text-muted-foreground")}
+                    className={cn("flex size-7 items-center justify-center border text-meta font-semibold tabular-nums", step.isDone ? "border-success bg-success text-white" : "border-border-strong text-muted-foreground")}
                     aria-hidden="true"
                   >
                     {step.isDone ? <Check className="size-4" strokeWidth={3} /> : index + 1}
                   </span>
-                  <span className="min-w-0">
-                    <span className={cn("block text-item", step.isDone ? "text-muted-foreground line-through decoration-border-strong" : "text-foreground")}>{copy.title}</span>
-                    {!step.isDone && <span className="mt-0.5 block text-desc text-muted-foreground">{copy.body}</span>}
-                    <span className="sr-only">{step.isDone ? text.done : ""}</span>
+                  <span className={cn("min-w-0 text-ui", step.isDone ? "text-muted-foreground line-through decoration-border-strong" : "text-foreground")}>
+                    {copy.title}
+                    <span className="sr-only">{step.isDone ? ` (${text.done})` : ""}</span>
                   </span>
-                  <span className={cn("col-start-2 mt-2 inline-flex items-center gap-1.5 text-ui font-semibold sm:col-start-3 sm:mt-0", step.isDone ? "text-muted-foreground" : "text-primary")}>
-                    {step.isDone ? text.again : text.start}
-                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                  <span className="inline-flex items-center gap-1 text-meta font-semibold text-muted-foreground group-hover:text-foreground">
+                    {step.isDone ? text.again : text.later}
+                    <ArrowRight className="size-3.5" />
                   </span>
                 </Link>
               </li>

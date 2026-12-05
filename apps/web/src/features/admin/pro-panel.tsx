@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
 import { dateParam, formatDate, formatVnd, withQuery } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
+import { LIFETIME_PLAN } from "@/features/pro/types";
 import { canManagePro, type Actor } from "./rbac";
 import { LoadError, TableSkeleton } from "./list-states";
 import { useCursorList } from "./use-cursor-list";
@@ -297,7 +298,8 @@ export function OrdersSection({ locale }: { locale: Locale }) {
                     </TableCell>
                     <TableCell className="text-meta">
                       {order.plan}
-                      <span className="block text-muted-foreground">{text.months(order.months)}</span>
+                      {/* Đơn admin chưa mang cờ trọn đời: nhận theo mã gói (months của gói này chỉ là giá trị giữ chỗ). */}
+                      <span className="block text-muted-foreground">{order.plan === LIFETIME_PLAN ? text.lifetime : text.months(order.months)}</span>
                     </TableCell>
                     <TableCell className="text-right text-ui font-semibold tabular-nums">
                       {formatVnd(order.amountVnd)}
@@ -433,13 +435,13 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
     >
       <p className="flex items-baseline justify-between gap-3">
         <span className="font-mono text-ui font-semibold">{plan.code}</span>
-        <span className="text-meta text-muted-foreground tabular-nums">{formatVnd(plan.priceVnd)} · {text.months(plan.months)}</span>
+        <span className="text-meta text-muted-foreground tabular-nums">{formatVnd(plan.priceVnd)} · {plan.lifetime ? text.lifetime : text.months(plan.months)}</span>
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField id={`${id}-vi`} label={text.nameVi} value={nameVi} onChange={setNameVi} isRequired maxLength={80} />
         <TextField id={`${id}-en`} label={text.nameEn} value={nameEn} onChange={setNameEn} isRequired maxLength={80} />
         <NumberField id={`${id}-price`} label={text.price} value={price} onChange={setPrice} min={1000} />
-        <NumberField id={`${id}-months`} label={text.monthsLabel} value={months} onChange={setMonths} min={1} max={36} />
+        {plan.lifetime ? <p className="self-end pb-2 text-meta text-muted-foreground">{text.lifetimeNote}</p> : <NumberField id={`${id}-months`} label={text.monthsLabel} value={months} onChange={setMonths} min={1} max={36} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-ui text-foreground">

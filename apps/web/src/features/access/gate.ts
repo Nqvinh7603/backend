@@ -3,7 +3,8 @@
 // bài chỉ cho thành viên), phần đầy đủ của Phỏng vấn, Mô phỏng, Bài tập và phần của tôi cần đăng nhập.
 // /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
-export const GATED_PREFIXES = ["/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin"] as const;
+// /welcome: bước chào mừng một lần sau đăng ký (features/welcome), chỉ cho thành viên.
+export const GATED_PREFIXES = ["/book", "/review", "/interview", "/architecture", "/project", "/practice", "/me", "/admin", "/welcome"] as const;
 // Màn xác thực: không tính vào hạn mức khách (proxy.ts), không lập chỉ mục.
 export const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"] as const;
 // Công khai nhưng không đáng lập chỉ mục: màn thao tác (huỷ đăng ký, ôn thẻ; trang có meta noindex) và dữ liệu JSON

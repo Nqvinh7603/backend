@@ -2,18 +2,20 @@
 
 import { ArrowRight, Check, Gift, LockKeyhole, QrCode } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { reportFunnel } from "@/features/activation/funnel";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { withNextHref } from "@/features/auth/post-auth";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PriceTag } from "./price-tag";
 import { ProRequestForm } from "./request-form";
 import { useQuestionTotal } from "./site-counts";
 import { proStrings } from "./strings";
-import type { ProPlan } from "./types";
+import { planOrder, type ProPlan } from "./types";
 import { checkoutHref, preferredPlan, upsellState, type TrialKind } from "./upsell";
 import { upsellStrings } from "./upsell-strings";
 import { useProStatus } from "./use-pro-status";
@@ -42,6 +44,8 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const text = proStrings(locale);
   const up = upsellStrings(locale);
   const { user, isLoading } = useCurrentUser();
+  // Khách đăng ký / đăng nhập từ bảng này: xong việc quay lại đúng câu, đúng bài đang xem.
+  const pathname = usePathname();
   const isSignedIn = Boolean(user);
   const { status, setStatus } = useProStatus(locale, isSignedIn);
   const guestPlans = useGuestPlans(locale, !isSignedIn && !isLoading);
@@ -121,12 +125,12 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
           {state.kind === "guest" ? (
             <>
               <Button asChild>
-                <Link href={localePath(locale, "/signup/")} prefetch={false}>
+                <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
                   {up.signUp}
                   <ArrowRight />
                 </Link>
               </Button>
-              <Link href={localePath(locale, "/login/")} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              <Link href={withNextHref(localePath(locale, "/login/"), pathname)} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
                 {up.signIn}
               </Link>
             </>
@@ -168,8 +172,8 @@ function PlanList({ locale, label, plans, highlighted }: { locale: Locale; label
   return (
     <div className="mt-5">
       <h3 className="text-label text-muted-foreground">{label}</h3>
-      <ul className={cn("mt-2 grid gap-px border border-border bg-border", plans.length > 1 && "sm:grid-cols-2")}>
-        {plans.map((plan) => (
+      <ul className={cn("mt-2 grid gap-px border border-border bg-border", plans.length === 2 && "sm:grid-cols-2", plans.length > 2 && "sm:grid-cols-3")}>
+        {[...plans].sort(planOrder).map((plan) => (
           <li key={plan.code} className={cn("bg-card px-4 py-3", plan.code === highlighted && "bg-primary-light")}>
             <span className="block text-meta font-semibold text-muted-foreground">{plan.name}</span>
             <PriceTag locale={locale} plan={plan} className="mt-0.5 block text-ui" />

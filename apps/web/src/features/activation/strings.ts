@@ -4,6 +4,8 @@ import type { StepKey } from "./onboarding";
 const strings = {
   vi: {
     title: "Bắt đầu với SteelReed",
+    kicker: "Tuần đầu của bạn",
+    later: "Mở",
     lead: "Ba việc nhỏ, mỗi việc vài phút, để thấy SteelReed giúp bạn ôn thế nào.",
     progress: (done: number, total: number) => `${done}/${total} bước`,
     chip: "Bắt đầu",
@@ -13,9 +15,9 @@ const strings = {
     again: "Xem lại",
     done: "Đã xong",
     steps: {
-      answer: { title: "Trả lời 1 câu phỏng vấn", body: "Mở câu Cache-aside, đọc thẻ chốt 30 giây, rồi bấm “Đánh dấu đã học”." },
-      code: { title: "Chạy thử 1 bài code", body: "Bấm “Chạy ví dụ” ở một bài sửa code AI dễ, code chạy thật trên server." },
-      simulation: { title: "Xem 1 mô phỏng tới bước cuối", body: "Theo một request đi qua cache và database, từng bước một." },
+      answer: { title: "Trả lời 1 câu phỏng vấn", body: "Đọc thẻ chốt 30 giây của một câu miễn phí, rồi bấm “Đánh dấu đã học”." },
+      code: { title: "Chạy thử 1 bài code", body: "Bấm “Chạy ví dụ” ở một bài sửa code AI dễ; code chạy thật trên server." },
+      simulation: { title: "Xem 1 mô phỏng tới bước cuối", body: "Theo một request đi qua từng thành phần của hệ thống, từng bước một." },
     } satisfies Record<StepKey, { title: string; body: string }>,
     completeTitle: "Xong cả ba bước",
     completeBody: "Hôm nay bạn có 3 lượt mở câu chuyên sâu, 3 lượt chạy bài code Pro và 1 buổi phỏng vấn thử Pro, miễn phí.",
@@ -26,6 +28,8 @@ const strings = {
   },
   en: {
     title: "Get started with SteelReed",
+    kicker: "Your first week",
+    later: "Open",
     lead: "Three small things, a few minutes each, to see how SteelReed helps you prepare.",
     progress: (done: number, total: number) => `${done}/${total} steps`,
     chip: "Get started",
@@ -35,9 +39,9 @@ const strings = {
     again: "Open again",
     done: "Done",
     steps: {
-      answer: { title: "Answer 1 interview question", body: "Open the Cache-aside question, read the 30-second card, then press “Mark as learned”." },
+      answer: { title: "Answer 1 interview question", body: "Read the 30-second card of a free question, then press “Mark as learned”." },
       code: { title: "Run 1 code exercise", body: "Press “Run examples” on an easy fix-the-AI exercise; the code really runs on the server." },
-      simulation: { title: "Watch 1 simulation to the end", body: "Follow a request through the cache and the database, one step at a time." },
+      simulation: { title: "Watch 1 simulation to the end", body: "Follow a request through each part of the system, one step at a time." },
     } satisfies Record<StepKey, { title: string; body: string }>,
     completeTitle: "All three steps done",
     completeBody: "Today you get 3 in-depth answers, 3 Pro code exercises and 1 Pro mock interview, free.",

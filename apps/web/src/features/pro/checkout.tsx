@@ -13,7 +13,7 @@ import { PriceTag } from "./price-tag";
 import { QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
-import { formatVnd, type ProOrder } from "./types";
+import { formatVnd, planOrder, type ProOrder } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
@@ -89,7 +89,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   if (!status) return <div className="h-64 animate-pulse border border-border bg-card" />;
   const order = status.order;
   const setOrder = (next: ProOrder | null) => setStatus({ ...status, order: next });
-  const plan = (selected && status.plans.some((item) => item.code === selected) ? selected : null) ?? status.plans[0]?.code;
+  const plans = [...status.plans].sort(planOrder);
+  const plan = (selected && plans.some((item) => item.code === selected) ? selected : null) ?? plans[0]?.code;
 
   async function run(action: () => Promise<void>) {
     setState({ isBusy: true });
@@ -103,7 +104,9 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     }
   }
 
-  const header = status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatDate(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  // Đã có Pro trọn đời (API mới báo lifetime): không còn gói nào để mua, API cũng chặn tạo đơn (already_lifetime).
+  const hasLifetime = status.lifetime === true && !status.bypass;
+  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatDate(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
 
   return (
     <div className="grid gap-6">
@@ -113,7 +116,12 @@ export function ProCheckout({ locale }: { locale: Locale }) {
         </p>
       )}
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
-      {!status.paymentsEnabled && !order ? (
+      {hasLifetime && !order ? (
+        <section role="status" className="border border-primary bg-primary/5 p-5">
+          <h2 className="text-item text-foreground">{t.lifetimeOwned}</h2>
+          <p className="mt-1 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
+        </section>
+      ) : !status.paymentsEnabled && !order ? (
         <section className="border border-border bg-card p-5">
           <h2 className="text-item text-foreground">{t.closed}</h2>
           <p className="mt-1 text-ui text-muted-foreground">{t.closedBody}</p>
@@ -130,7 +138,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                 {t.payTitle}
               </h2>
               <p className="mt-1 text-ui text-muted-foreground">
-                {order.planName ?? order.plan} · {text.perMonths(order.months)}
+                {order.planName ?? order.plan} · {order.lifetime ? text.lifetime : text.perMonths(order.months)}
               </p>
               <div className="mt-3">
                 {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} />}
@@ -181,8 +189,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
           <h2 id="pro-plans" className="text-subhead text-foreground">
             {t.choose}
           </h2>
-          <div role="radiogroup" aria-labelledby="pro-plans" className="mt-4 grid gap-3 sm:grid-cols-2">
-            {status.plans.map((item) => {
+          <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-4 grid gap-3 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
+            {plans.map((item) => {
               const price = planPrice(item, voucher.quote);
               const isActive = item.code === plan;
               return (
@@ -196,7 +204,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                 >
                   <span className="block text-item text-foreground">{item.name}</span>
                   <PriceTag locale={locale} plan={item} quote={voucher.quote} className="mt-1 block text-ui" />
-                  <span className="mt-1 block text-meta text-muted-foreground">{t.perMonth(formatVnd(Math.round(price.price / item.months / 1000) * 1000))}</span>
+                  <span className="mt-1 block text-meta text-muted-foreground">{item.lifetime ? t.oneTime : t.perMonth(formatVnd(Math.round(price.price / item.months / 1000) * 1000))}</span>
                 </button>
               );
             })}

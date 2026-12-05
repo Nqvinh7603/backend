@@ -30,7 +30,8 @@ const STRINGS = {
     member: "Thành viên",
     until: (date: string) => `đến ${date}`,
     daysLeft: (days: number) => (days === 0 ? "hết hạn hôm nay" : `còn ${days} ngày`),
-    forever: "không thời hạn",
+    // Pro không có ngày hết (gói trọn đời, hoặc quản trị cấp không thời hạn).
+    forever: "trọn đời",
     trial: (left: number, limit: number) => (left === 0 ? "Hết lượt thử Pro hôm nay" : `Còn ${left}/${limit} lượt thử Pro hôm nay`),
   },
   en: {
@@ -39,7 +40,7 @@ const STRINGS = {
     member: "Member",
     until: (date: string) => `until ${date}`,
     daysLeft: (days: number) => (days === 0 ? "ends today" : `${days} ${days === 1 ? "day" : "days"} left`),
-    forever: "no end date",
+    forever: "lifetime",
     trial: (left: number, limit: number) => (left === 0 ? "No Pro trials left today" : `${left}/${limit} Pro trials left today`),
   },
 } satisfies Record<Locale, unknown>;
@@ -48,6 +49,12 @@ const STRINGS = {
 function formatDate(iso: string, locale: Locale) {
   const options: Intl.DateTimeFormatOptions = locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" };
   return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { ...options, timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
+}
+
+// Một dòng như menu hiện: "Pro · trọn đời", "Thành viên · Còn 2/3 lượt thử Pro hôm nay".
+export function accountStatusLine(status: AccountStatus, locale: Locale) {
+  const { label, detail } = accountStatusText(status, locale);
+  return detail ? `${label} · ${detail}` : label;
 }
 
 export function accountStatusText(status: AccountStatus, locale: Locale): { label: string; detail: string | null } {

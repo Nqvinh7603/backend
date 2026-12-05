@@ -1,7 +1,8 @@
 // Dạng dữ liệu Pro mà Spring Boot trả (apps/api, gói pro). Chỉ kiểu, không gọi mạng: dùng được ở cả server lẫn client.
 export type Tier = "MEMBER" | "PRO";
 export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null };
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null };
+// lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null; lifetime?: boolean };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -23,6 +24,7 @@ export type ProOrder = {
   // Mã giảm giá đã áp và loại giảm giá thắng (API mới); amountVnd luôn là số tiền cuối cùng phải chuyển.
   voucherCode?: string | null;
   discount?: "promo" | "voucher" | null;
+  lifetime?: boolean;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
@@ -40,6 +42,8 @@ export type ProStatus = {
   order?: ProOrder | null;
   // null với Pro / quản trị; thiếu hẳn khi API là bản cũ (chưa có dùng thử).
   trial?: TrialStatus | null;
+  // Pro của chính thành viên không có ngày hết (gói trọn đời): không mua thêm gói nào nữa. Thiếu với API cũ.
+  lifetime?: boolean;
 };
 
 // 79000 → "79.000đ" (cả hai ngôn ngữ: giá bằng đồng, viết kiểu Việt Nam).
@@ -52,6 +56,16 @@ export function effectivePrice(plan: ProPlan, now = Date.now()) {
   const promo = plan.promo;
   const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > now));
   return { price: isActive ? promo!.priceVnd : plan.priceVnd, regular: plan.priceVnd, isPromo: isActive, remaining: isActive ? promo!.remaining : 0 };
+}
+
+// Mã gói trọn đời (API tạo ở V25). Dùng khi dữ liệu chưa mang cờ lifetime (danh sách đơn của quản trị).
+export const LIFETIME_PLAN = "PRO_LIFE";
+
+export const isLifetime = (plan: Pick<ProPlan, "lifetime">) => plan.lifetime === true;
+
+// Gói có thời hạn trước (ngắn → dài), gói trọn đời cuối cùng: thứ tự hiện trên trang so sánh và trang thanh toán.
+export function planOrder(a: ProPlan, b: ProPlan) {
+  return (isLifetime(a) ? Infinity : a.months) - (isLifetime(b) ? Infinity : b.months);
 }
 
 // Giá thấp nhất mỗi tháng để ghi trên nút "Mở khoá Pro" (vd. "từ 16.583đ/tháng" thì khó đọc: làm tròn xuống nghìn).

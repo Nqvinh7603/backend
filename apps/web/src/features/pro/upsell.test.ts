@@ -46,4 +46,11 @@ describe("preferredPlan", () => {
     expect(preferredPlan([])).toBeUndefined();
     expect(checkoutHref(undefined)).toBe("/me/pro/");
   });
+
+  it("Given a lifetime plan (months is a placeholder 36), Then never preselected over a timed plan", () => {
+    const soldOut = { ...plan3, promo: { priceVnd: 49000, remaining: 0 } };
+    const life: ProPlan = { code: "PRO_LIFE", name: "Pro trọn đời", priceVnd: 299000, months: 36, lifetime: true };
+    expect(preferredPlan([life, soldOut, plan12])?.code).toBe("PRO_12M");
+    expect(preferredPlan([life])?.code).toBe("PRO_LIFE");
+  });
 });

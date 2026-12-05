@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, safeNext, SESSION_COOKIE } from "@/features/access/gate";
+import { postAuthRedirect } from "@/features/auth/post-auth";
+import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
@@ -226,11 +227,12 @@ async function route(request: NextRequest): Promise<Response> {
     // Dựng URL bằng chuỗi: nextUrl.clone() theo cấu hình trailingSlash lại bỏ dấu / cuối, sinh vòng chuyển hướng.
     return NextResponse.redirect(new URL(`${pathname}/${request.nextUrl.search}`, request.url), 308);
   }
-  // Vừa đăng nhập xong (Spring Boot đưa về trang chủ): quay lại trang người dùng định mở.
-  const next = safeNext(request.cookies.get(NEXT_COOKIE)?.value);
+  // Vừa đăng nhập xong (Spring Boot đưa về trang chủ): quay lại trang người dùng định mở; người mới không có trang nào
+  // để quay lại thì sang bước chào mừng /welcome/ (features/auth/post-auth.ts).
   const path = isEnglish ? pathname.slice(3) || "/" : pathname;
-  if (sessionId && next && path === "/") {
-    const response = NextResponse.redirect(new URL(next, request.url), 303);
+  const afterAuth = postAuthRedirect({ path, isEnglish, hasSession: Boolean(sessionId), nextCookie: request.cookies.get(NEXT_COOKIE)?.value, search: request.nextUrl.searchParams });
+  if (afterAuth) {
+    const response = NextResponse.redirect(new URL(afterAuth, request.url), 303);
     response.cookies.delete(NEXT_COOKIE);
     return response;
   }

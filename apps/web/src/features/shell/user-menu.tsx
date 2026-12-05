@@ -2,11 +2,13 @@
 
 import { Bookmark, Code2, Crown, Gift, LogOut, SquareKanban, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { withNextHref } from "@/features/auth/post-auth";
 import { useProStatus } from "@/features/pro/use-pro-status";
 import { getProgress, getServerProgress, streak, subscribeProgress } from "@/features/progress/store";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -50,6 +52,8 @@ const ITEM = "min-h-10 gap-2.5 px-2.5 py-2";
 // Đang hỏi /api/me: ô xám cỡ avatar nhấp nháy. Đã đăng nhập: avatar và menu tài khoản.
 export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
+  // Khách bấm Đăng ký / Đăng nhập ở một trang cụ thể (bài SQL từ Threads…): xong việc quay lại đúng trang đó.
+  const pathname = usePathname();
   // Lượt thử Pro chỉ cần cho thành viên, và chỉ hỏi /api/pro/status lần đầu mở menu: mở lại dùng kết quả đã có.
   const [hasOpened, setHasOpened] = useState(false);
   const isMember = Boolean(user && !user.bypass && user.tier !== "PRO");
@@ -58,11 +62,11 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
   if (!user) {
     return (
       <div className="ml-1 flex items-center gap-1">
-        <a href={labels.loginHref} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
+        <a href={withNextHref(labels.loginHref, pathname)} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
           {labels.signIn}
         </a>
         <Button asChild size="sm" className="px-3 sm:px-3.5">
-          <a href={labels.signupHref}>
+          <a href={withNextHref(labels.signupHref, pathname)}>
             <span className="sm:hidden">{labels.signUpShort}</span>
             <span className="max-sm:hidden">{labels.signUp}</span>
           </a>

@@ -109,7 +109,8 @@ export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BU
 export type ProAlert = { id: number; user: ProUser; kind: ProAlertKind; day: string; detail?: unknown; createdAt: string; acknowledgedAt?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
 export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; months: number; status: OrderStatus; promo?: boolean; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelReason?: string | null };
-export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; active: boolean };
+// lifetime: gói trọn đời (chỉ đọc; API cũ không có). months của gói này là giá trị giữ chỗ, giữ nguyên khi lưu.
+export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; active: boolean; lifetime?: boolean };
 export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt?: string | null; active: boolean; confirmedCount: number; remaining: number };
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Lời mời có thể kèm Pro (proDays null = không hết hạn).
