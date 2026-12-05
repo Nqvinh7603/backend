@@ -77,8 +77,6 @@ RabbitMQ không có "giao lại sau 10 giây" sẵn trong queue thường. Mẫu
 
 Backoff tăng dần dùng nhiều queue chờ: `retry-1s`, `retry-10s`, `retry-60s`. TTL đặt **theo queue**, vì TTL theo message chỉ hết hạn khi message đứng đầu.
 
-Xem mô phỏng: [RabbitMQ: retry có độ trễ và dead-letter queue](/architecture/rabbitmq-dlx-retry/).
-
 | Loại lỗi | Ví dụ | Xử lý |
 | --- | --- | --- |
 | Tạm thời | DB timeout, 503 từ đối tác | retry có backoff, tối đa N lần |

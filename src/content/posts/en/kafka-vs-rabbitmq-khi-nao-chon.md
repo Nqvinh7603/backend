@@ -76,8 +76,6 @@ An easy picture: RabbitMQ is a **mailbox** (take the letter out and it's gone), 
 | Route by `tenant.region.type` | **RabbitMQ** | topic exchanges match patterns |
 | 2,000 jobs a day, PostgreSQL already in place | **Neither** | a table + `FOR UPDATE SKIP LOCKED`, in the same transaction as the data |
 
-Watch the simulations: [Kafka: partitions, consumer groups and offsets](/en/architecture/kafka-consumer-group/) and [RabbitMQ: the exchange routes messages into queues](/en/architecture/rabbitmq-routing/).
-
 ## 3. In Java
 
 The same event, received two ways in Spring:

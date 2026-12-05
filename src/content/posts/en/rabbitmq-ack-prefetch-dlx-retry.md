@@ -77,8 +77,6 @@ Plain RabbitMQ queues have no built-in "redeliver in 10 seconds". The standard p
 
 Growing backoff uses several wait queues: `retry-1s`, `retry-10s`, `retry-60s`. Put the TTL **on the queue**, because a per-message TTL only expires when the message reaches the head.
 
-Watch the simulation: [RabbitMQ: delayed retry and a dead-letter queue](/en/architecture/rabbitmq-dlx-retry/).
-
 | Failure type | Example | Handling |
 | --- | --- | --- |
 | Transient | DB timeout, a 503 from a partner | retry with backoff, at most N times |

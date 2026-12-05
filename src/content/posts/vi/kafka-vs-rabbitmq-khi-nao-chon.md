@@ -76,8 +76,6 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 | Định tuyến theo `tenant.region.type` | **RabbitMQ** | topic exchange khớp mẫu |
 | 2.000 job/ngày, đã có PostgreSQL | **Không cái nào** | bảng + `FOR UPDATE SKIP LOCKED`, cùng transaction với dữ liệu |
 
-Xem mô phỏng: [Kafka: partition, consumer group và offset](/architecture/kafka-consumer-group/) và [RabbitMQ: exchange chia message vào các queue](/architecture/rabbitmq-routing/).
-
 ## 3. Trong Java
 
 Cùng một event, hai cách nhận trong Spring:

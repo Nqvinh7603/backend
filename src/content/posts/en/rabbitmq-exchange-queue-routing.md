@@ -68,8 +68,6 @@ Two patterns come from the same blocks:
 - **Work queue**: many consumers read **one** queue; each message goes to exactly one. Use it to share load.
 - **Pub/sub**: each service has its own queue bound to the exchange. Each service gets everything.
 
-Watch the simulation: [RabbitMQ: the exchange routes messages into queues](/en/architecture/rabbitmq-routing/).
-
 ### 2.1 Are messages durable?
 
 You need all three: a **quorum queue** (replicated across 3 nodes with Raft; RabbitMQ 4.0 removed mirrored classic queues), **persistent** messages, and **publisher confirms** (the broker says it stored the message). Miss one and there's a way to lose data.

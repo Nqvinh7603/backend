@@ -68,8 +68,6 @@ Hai mô hình dựng từ cùng khối này:
 - **Work queue**: nhiều consumer đọc **một** queue, mỗi message đi đúng một consumer. Dùng để chia tải.
 - **Pub/sub**: mỗi service một queue riêng, cùng bind vào exchange. Mỗi service nhận đủ.
 
-Xem mô phỏng: [RabbitMQ: exchange chia message vào các queue](/architecture/rabbitmq-routing/).
-
 ### 2.1 Message có bền không?
 
 Cần đủ ba thứ: **quorum queue** (sao chép qua 3 node bằng Raft; RabbitMQ 4.0 đã bỏ mirrored classic queue), message **persistent**, và **publisher confirm** (broker báo đã ghi). Thiếu một là có đường mất.
