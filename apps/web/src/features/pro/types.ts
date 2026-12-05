@@ -52,9 +52,10 @@ export function formatVnd(amount: number) {
 }
 
 // Giá đang áp cho gói: giá ưu đãi khi còn suất và chưa hết hạn, ngược lại giá thường.
-export function effectivePrice(plan: ProPlan, now = Date.now()) {
+// now chỉ đọc đồng hồ khi ưu đãi có ngày hết: Next (cacheComponents) báo lỗi nếu Client Component gọi Date.now() lúc dựng sẵn trang (/pro bị 500).
+export function effectivePrice(plan: ProPlan, now?: number) {
   const promo = plan.promo;
-  const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > now));
+  const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > (now ?? Date.now())));
   return { price: isActive ? promo!.priceVnd : plan.priceVnd, regular: plan.priceVnd, isPromo: isActive, remaining: isActive ? promo!.remaining : 0 };
 }
 
