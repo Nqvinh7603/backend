@@ -44,7 +44,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "posts", "interview", "simulations", "exercises", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -92,5 +92,13 @@ describe("activeKey", () => {
     expect(activeKey(groups, "/me")).toBe("progress");
     expect(activeKey(groups, "/me/pro/")).toBeUndefined();
     expect(activeKey(groups, "/me/ide/")).toBeUndefined();
+  });
+});
+
+describe("roadmap entry", () => {
+  it("Given the study path page, Then the Roadmap item is active, not Interview", () => {
+    const groups = navGroups("vi", getStrings("vi").web.menu);
+    expect(activeKey(groups, "/interview/roadmap/")).toBe("roadmap");
+    expect(activeKey(groups, "/interview/java-core/")).toBe("interview");
   });
 });

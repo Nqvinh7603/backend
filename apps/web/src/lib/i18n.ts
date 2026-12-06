@@ -60,6 +60,7 @@ const web = {
     menu: {
       groups: { mine: "Của tôi", admin: "Quản trị" },
       today: "Hôm nay",
+      roadmap: "Lộ trình",
       posts: "Bài viết",
       library: "Thư viện",
       book: "Đọc theo chương",
@@ -129,6 +130,7 @@ const web = {
     menu: {
       groups: { mine: "Yours", admin: "Admin" },
       today: "Today",
+      roadmap: "Roadmap",
       posts: "Posts",
       library: "Library",
       book: "Read by chapter",
