@@ -59,6 +59,8 @@
   },
   "devDependencies": {
     "@fontsource/inter": "^5.3.0",
+    "@iconify-json/logos": "^1.2.21",
+    "@iconify-json/lucide": "^1.2.164",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "20.19.43",
