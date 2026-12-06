@@ -62,6 +62,12 @@ class SecurityConfig {
 	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe",
 			"/api/payments/webhook", "/api/payments/sepay" };
 
+	/**
+	 * Anonymous per-post read counter: the beacon changes no account state (a reader counts once per post and day), so
+	 * it needs neither a session nor CSRF; GET serves the public totals.
+	 */
+	private static final String READ_COUNT_PATH = "/api/posts/reads";
+
 	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
 	private static final String INTERNAL_PATHS = "/api/internal/**";
 
@@ -80,6 +86,8 @@ class SecurityConfig {
 			.permitAll()
 			.requestMatchers(TOKEN_PATHS)
 			.permitAll()
+			.requestMatchers(READ_COUNT_PATH)
+			.permitAll()
 			.requestMatchers(INTERNAL_PATHS)
 			.access(new InternalAccess(internal))
 			.requestMatchers(DOCS_PATHS)
@@ -89,6 +97,7 @@ class SecurityConfig {
 			.authenticated())
 			.cors(Customizer.withDefaults())
 			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS).ignoringRequestMatchers(INTERNAL_PATHS)
+				.ignoringRequestMatchers(READ_COUNT_PATH)
 				// IDE plugins: a bearer header is not sent by browsers on their own, so it cannot be forged cross-site.
 				.ignoringRequestMatchers(BearerTokenFilter::isBearerRequest))
 			.addFilterBefore(new BearerTokenFilter(bearerTokens, problems), CsrfFilter.class)

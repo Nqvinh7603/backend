@@ -29,6 +29,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Credentials, "Credentials", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Profile, "Profile", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Readcount, "Readcount", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Auth, "Auth", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Coderun, "Coderun", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Newsletter, "Newsletter", $techn="Module", $descr="", $tags="", $link="")
@@ -46,6 +47,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
@@ -56,6 +58,8 @@ Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Audit, "use
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Progress, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Readcount, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Readcount, ApiApplication.ApiApplication.Content, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
@@ -78,8 +82,8 @@ Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Pro, "
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.User, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Newsletter, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.User, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
@@ -127,7 +131,6 @@ Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Use
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

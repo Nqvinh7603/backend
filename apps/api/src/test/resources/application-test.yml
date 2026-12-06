@@ -17,6 +17,9 @@ app:
     cron: "-" # tests rebuild the leaderboard explicitly
   referral:
     cron: "-" # tests run the referral job explicitly
+  read-count:
+    cron: "-" # tests run the rollup explicitly
+    ip-daily-cap: 3
   reengage:
     enabled: true # tests exercise the sender whatever the default
     cron: "-" # tests run the re-engagement mail explicitly
