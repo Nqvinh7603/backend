@@ -1,4 +1,4 @@
-// Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
+// Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&stage=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
 import type { PostCardData } from "@/features/posts/components/post-card-view";
 
@@ -13,9 +13,9 @@ export type LibraryPost = PostCardData & {
 export const SORTS = ["newest", "shortest"] as const;
 export type Sort = (typeof SORTS)[number];
 
-export type LibraryFilters = { q: string; area: string; level: string; tag: string; sort: Sort; page: number };
+export type LibraryFilters = { q: string; stage: string; area: string; level: string; tag: string; sort: Sort; page: number };
 
-export const emptyFilters: LibraryFilters = { q: "", area: "", level: "", tag: "", sort: "newest", page: 1 };
+export const emptyFilters: LibraryFilters = { q: "", stage: "", area: "", level: "", tag: "", sort: "newest", page: 1 };
 
 // Mỗi trang 24 bài (chủ dự án chốt): đủ ba hàng card ở màn rộng, vẫn ngắn khi là danh sách dòng.
 export const PAGE_SIZE = 24;
@@ -26,6 +26,7 @@ export function readFilters(params: Params): LibraryFilters {
   const sort = params.get("sort");
   return {
     q: params.get("q") ?? "",
+    stage: params.get("stage") ?? "",
     area: params.get("area") ?? "",
     level: params.get("level") ?? "",
     tag: params.get("tag") ?? "",
@@ -38,6 +39,7 @@ export function readFilters(params: Params): LibraryFilters {
 export function writeFilters(filters: LibraryFilters): string {
   const params = new URLSearchParams();
   if (filters.q.trim()) params.set("q", filters.q);
+  if (filters.stage) params.set("stage", filters.stage);
   if (filters.area) params.set("area", filters.area);
   if (filters.level) params.set("level", filters.level);
   if (filters.tag) params.set("tag", filters.tag);
@@ -48,7 +50,7 @@ export function writeFilters(filters: LibraryFilters): string {
 }
 
 export function hasActiveFilters(filters: LibraryFilters) {
-  return Boolean(filters.q.trim() || filters.area || filters.level || filters.tag);
+  return Boolean(filters.q.trim() || filters.stage || filters.area || filters.level || filters.tag);
 }
 
 // Bỏ dấu để gõ "giao dich" vẫn ra "giao dịch".
@@ -63,6 +65,7 @@ export function normalize(text: string) {
 export function applyFilters(posts: LibraryPost[], filters: LibraryFilters): LibraryPost[] {
   const terms = normalize(filters.q).split(/\s+/).filter(Boolean);
   const matches = posts.filter((post) => {
+    if (filters.stage && post.stage?.id !== filters.stage) return false;
     if (filters.area && post.area !== filters.area) return false;
     if (filters.level && post.level !== filters.level) return false;
     if (filters.tag && !post.tags.includes(filters.tag)) return false;
@@ -118,4 +121,24 @@ export function pageWindow(page: number, pageCount: number): (number | "gap")[] 
   if (page <= 4) return [1, 2, 3, 4, 5, "gap", pageCount];
   if (page >= pageCount - 3) return [1, "gap", pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
   return [1, "gap", page - 1, page, page + 1, "gap", pageCount];
+}
+
+// Trang 1 khi không tìm bằng chữ: bài đầu là bài nổi bật (to), hai bài sau đứng cạnh, còn lại vào lưới. Ít hơn 7 bài
+// (lọc hẹp) hay đang tìm / ở trang sau thì cả trang là lưới, để vài kết quả không bị bày lệch.
+export function featuredSplit<T>(items: T[], page: number, query: string) {
+  if (page !== 1 || query.trim() || items.length < 7) return { featured: undefined, secondary: [] as T[], rest: items };
+  return { featured: items[0], secondary: items.slice(1, 3), rest: items.slice(3) };
+}
+
+// Chip chặng: chặng có bài, theo thứ tự lộ trình, kèm số bài.
+export function stageCounts(posts: LibraryPost[], order: string[]) {
+  const counts = new Map<string, { value: string; label: string; color: string; count: number }>();
+  for (const post of posts) {
+    const stage = post.stage;
+    if (!stage?.id) continue;
+    const entry = counts.get(stage.id) ?? { value: stage.id, label: stage.label, color: stage.color, count: 0 };
+    entry.count++;
+    counts.set(stage.id, entry);
+  }
+  return order.flatMap((id) => counts.get(id) ?? []);
 }

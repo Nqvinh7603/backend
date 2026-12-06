@@ -1,5 +1,6 @@
 import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
+import { groupLogoSrc, groupVisual } from "./group-visual";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
 
@@ -83,23 +84,61 @@ function brandFill(hex: string) {
   return lum > 185 ? "#131a2b" : `#${hex}`;
 }
 
-// Icon của nhóm (groups.ts): cùng ô trắng bóng cứng như chủ đề, hình nét lucide màu chặng lộ trình gần nhất.
-const GROUP: Record<string, { icon: LucideIcon; stage: string }> = {
-  java: { icon: Coffee, stage: "advanced-java" },
-  oop: { icon: Boxes, stage: "java-basics" },
-  spring: { icon: Leaf, stage: "spring" },
-  database: { icon: Database, stage: "database" },
-  distributed: { icon: Network, stage: "system-design" },
-  "devops-security": { icon: ShieldCheck, stage: "production" },
-  "ai-soft-skills": { icon: BrainCircuit, stage: "senior-skills" },
+// Icon của nhóm (groups.ts): cùng ô trắng bóng cứng như chủ đề, hình nét lucide màu chặng lộ trình (group-visual.ts).
+const GROUP: Record<string, LucideIcon> = {
+  java: Coffee,
+  oop: Boxes,
+  spring: Leaf,
+  database: Database,
+  distributed: Network,
+  "devops-security": ShieldCheck,
+  "ai-soft-skills": BrainCircuit,
 };
 
 export function GroupIcon({ group, className }: { group: string; className?: string }) {
-  const { icon: Line, stage } = GROUP[group] ?? { icon: Cpu, stage: "" };
-  const color = coverTheme(stage).bg;
+  const Line = GROUP[group] ?? Cpu;
+  const { color } = groupVisual(group);
   return (
     <span className={cn("grid size-11 shrink-0 place-items-center border border-[#d9dde5] bg-white [&_svg]:size-6", className)} style={{ boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
       <Line style={{ color }} strokeWidth={1.75} />
     </span>
   );
+}
+
+// Ô logo của nhóm (trang chủ): ô trắng bóng cứng màu chặng, bên trong logo công nghệ màu thương hiệu (file tĩnh,
+// scripts/build-group-logos.mjs); nhóm không có logo thì hình nét lucide như GroupIcon.
+// flat + logoSize: ô nhỏ không bóng (nhãn chủ đề trên thẻ chốt mẫu).
+export function GroupLogoTile({ group, flat, logoSize = 24, className }: { group: string; flat?: boolean; logoSize?: number; className?: string }) {
+  const { color, logos } = groupVisual(group);
+  if (!logos[0]) return <GroupIcon group={group} className={className} />;
+  return (
+    <span className={cn("grid size-11 shrink-0 place-items-center border border-[#d9dde5] bg-white", className)} style={flat ? undefined : { boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
+      <LogoImage logo={logos[0]} size={logoSize} />
+    </span>
+  );
+}
+
+// Bìa thẻ nhóm (trang Phỏng vấn), cùng ngôn ngữ với bìa bài viết: nền màu chặng đặc, ô trắng logo chính và các logo phụ,
+// góc phải số chủ đề con. Không ảnh nền, không gradient.
+export function GroupCover({ group, label, className }: { group: string; label?: string; className?: string }) {
+  const { color, logos } = groupVisual(group);
+  const Line = GROUP[group] ?? Cpu;
+  return (
+    <div className={cn("relative flex h-28 items-center gap-3 overflow-hidden px-5", className)} style={{ backgroundColor: color }} aria-hidden="true">
+      <span className="grid size-14 shrink-0 place-items-center border border-white/40 bg-white">
+        {logos[0] ? <LogoImage logo={logos[0]} size={32} /> : <Line className="size-7 text-[#131a2b]" strokeWidth={1.75} />}
+      </span>
+      {logos.slice(1).map((logo) => (
+        <span key={logo} className="grid size-10 shrink-0 place-items-center border border-white/40 bg-white">
+          <LogoImage logo={logo} size={22} />
+        </span>
+      ))}
+      {label && <span className="absolute top-3 right-4 text-meta font-semibold text-white/90 tabular-nums">{label}</span>}
+    </div>
+  );
+}
+
+function LogoImage({ logo, size }: { logo: string; size: number }) {
+  // eslint-disable-next-line @next/next/no-img-element -- SVG tĩnh nhỏ, trình duyệt giữ lâu; không cần bộ tối ưu ảnh
+  return <img src={groupLogoSrc(logo)} alt="" width={size} height={size} loading="lazy" decoding="async" className="object-contain" style={{ width: size, height: size }} />;
 }

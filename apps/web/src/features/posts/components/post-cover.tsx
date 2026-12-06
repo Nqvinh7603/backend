@@ -16,7 +16,7 @@ export function PostCover({ src, className, priority }: Props) {
         loading={priority ? "eager" : "lazy"}
         fetchPriority={priority ? "high" : undefined}
         decoding="async"
-        className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none dark:brightness-[0.9]"
+        className="absolute inset-0 size-full object-cover dark:brightness-[0.9]"
       />
     </div>
   );

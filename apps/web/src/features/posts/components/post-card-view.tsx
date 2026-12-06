@@ -20,33 +20,36 @@ export type PostCardData = {
   minutes: number;
   status?: Visibility;
   access?: Access;
-  stage?: { label: string; color: string };
+  stage?: { id?: string; label: string; color: string };
 };
 export type PostCardLabels = { minutes: string; level?: string; locked: string };
 
-// Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, mô tả 2 dòng, tối đa 3 tag, phút đọc và cấp độ.
-// Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền và phóng nhẹ bìa.
-export function PostCardView({ post, labels, locale, priority, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; className?: string }) {
+// Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, phút đọc và cấp độ.
+// Mô tả và tag bỏ (06/12/2026, phương án A "bớt chữ, thêm hình"): bìa đã nói chủ đề, tag tìm bằng ô tìm / Lọc thêm.
+// `size="feature"`: bài nổi bật đầu Thư viện, tiêu đề lớn và có mô tả. Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền.
+export function PostCardView({ post, labels, locale, priority, size, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; size?: "feature"; className?: string }) {
+  const isFeature = size === "feature";
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className={cn("group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong", className)}>
       <PostCover src={postCoverSrc(locale, post.slug)} priority={priority} className="border-b border-border" />
-      <span className="flex flex-1 flex-col p-4 sm:p-5">
+      <span className={cn("flex flex-1 flex-col p-4", isFeature && "sm:p-5")}>
         <span className="flex items-center justify-between gap-3">
           {post.stage ? <StageChip color={post.stage.color} label={post.stage.label} /> : <span />}
           {/* Bài cần Pro (khách / thành viên chỉ đọc được phần đầu bài): nhãn nhỏ góc phải, người đã Pro không thấy. */}
           {post.access && post.access !== "free" && <ProBadge />}
         </span>
-        <span className="mt-3 line-clamp-2 text-item text-foreground underline-offset-4 group-hover:text-primary" title={post.title}>{post.title}</span>
-        <span className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
-        {post.tags.length > 0 && (
-          <span className="mt-3 flex h-4 flex-wrap gap-x-3 overflow-hidden text-tag text-muted-foreground">
-            {post.tags.slice(0, 3).map((tag) => (
-              <span key={tag}>#{tag}</span>
-            ))}
+        {isFeature ? (
+          <>
+            <span className="mt-3 text-title-sm text-pretty text-foreground group-hover:text-primary sm:text-heading">{post.title}</span>
+            <span className="mt-2 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
+          </>
+        ) : (
+          <span className="mt-3 line-clamp-2 text-item text-foreground group-hover:text-primary" title={post.title}>
+            {post.title}
           </span>
         )}
-        <span className="min-h-4 flex-1" aria-hidden="true" />
-        <span className="flex items-center justify-between gap-3 border-t border-border pt-3 text-meta font-medium text-muted-foreground">
+        <span className="min-h-3 flex-1" aria-hidden="true" />
+        <span className="mt-3 flex items-center justify-between gap-3 text-meta font-medium text-muted-foreground">
           <span className="flex items-center gap-1.5 tabular-nums">
             <Clock className="size-3.5" aria-hidden="true" />
             {labels.minutes}

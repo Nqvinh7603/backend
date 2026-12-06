@@ -120,30 +120,35 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
   );
 }
 
+// Thẻ bộ câu: vạch màu chặng 4px trên cùng, ô icon bộ câu (như ô logo ở Hôm nay) cạnh số thứ tự và tên, mô tả 2 dòng,
+// chip cấp độ. Thanh tiến độ chỉ hiện khi đã học ít nhất một câu của bộ (0/n với người chưa học chỉ là nhiễu).
 function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; href: string; order: number; sub: TopicBlock["subtopics"][number]; rows: Row[]; labels: Labels }) {
   const done = rows.filter((row) => row.isDone).length;
   const isComplete = done === rows.length;
   return (
     <li className="min-w-0">
-      <Link href={href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-primary/50">
+      <Link href={href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
+        <div className="h-1 shrink-0" style={{ backgroundColor: topicColor(topic) }} aria-hidden="true" />
         <div className="flex flex-1 flex-col p-5">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <SetIcon topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
             <div className="min-w-0">
               <p className="text-meta text-muted-foreground tabular-nums">{labels.setNumber.replace("{index}", String(order).padStart(2, "0"))}</p>
               <h3 className="text-item text-foreground group-hover:text-primary">{sub.title}</h3>
             </div>
           </div>
-          <p className="mt-3 line-clamp-2 text-desc text-muted-foreground">{sub.description}</p>
+          <p className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{sub.description}</p>
           <LevelChips rows={rows} labels={labels} className="mt-4" />
-          <div className="mt-4 flex items-center gap-3" aria-label={`${labels.learned} ${done}/${rows.length}`}>
-            <div className="h-1 flex-1 bg-border" aria-hidden="true">
-              <div className="h-full bg-primary transition-[width]" style={{ width: `${rows.length ? (done / rows.length) * 100 : 0}%` }} />
+          {done > 0 && (
+            <div className="mt-4 flex items-center gap-3" aria-label={`${labels.learned} ${done}/${rows.length}`}>
+              <div className="h-1 flex-1 bg-border" aria-hidden="true">
+                <div className="h-full bg-primary transition-[width]" style={{ width: `${(done / rows.length) * 100}%` }} />
+              </div>
+              <span className="text-meta text-muted-foreground tabular-nums">
+                {done}/{rows.length}
+              </span>
             </div>
-            <span className="text-meta text-muted-foreground tabular-nums">
-              {done}/{rows.length}
-            </span>
-          </div>
+          )}
           <div className="mt-auto pt-4">
             <div className={cn("flex items-center justify-between border-t border-border pt-3 text-ui font-semibold", isComplete ? "text-success" : "text-primary")}>
               {isComplete ? labels.setDone : `${labels.openSet} · ${rows.length} ${labels.questions}`}

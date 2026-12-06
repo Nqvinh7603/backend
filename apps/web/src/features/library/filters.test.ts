@@ -1,5 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, emptyFilters, libraryResults, pageWindow, paginate, readFilters, writeFilters, type LibraryPost } from "./filters";
+import { applyFilters, emptyFilters, featuredSplit, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
+
+describe("stage chips", () => {
+  const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", stage: stage ? { id: stage, label: stage.toUpperCase(), color: "#000" } : undefined });
+  const posts = [post("a", "dsa"), post("b", "java-basics"), post("c", "dsa"), post("d")];
+
+  it("given ?stage=, when read and written, then it round-trips next to the other filters", () => {
+    expect(readFilters(new URLSearchParams("stage=dsa")).stage).toBe("dsa");
+    expect(writeFilters({ ...emptyFilters, stage: "dsa", page: 2 })).toBe("?stage=dsa&page=2");
+  });
+
+  it("given a stage filter, when applied, then only posts of that stage remain (posts without a stage drop out)", () => {
+    expect(applyFilters(posts, { ...emptyFilters, stage: "dsa" }).map((item) => item.slug).sort()).toEqual(["a", "c"]);
+  });
+
+  it("counts posts per stage in roadmap order and skips stages with no post", () => {
+    expect(stageCounts(posts, ["java-basics", "dsa", "spring"]).map((item) => [item.value, item.count])).toEqual([["java-basics", 1], ["dsa", 2]]);
+  });
+});
+
+describe("featuredSplit", () => {
+  const items = Array.from({ length: 10 }, (_, index) => index);
+
+  it("given page 1 without a text search, then the first item is featured, the next two are secondary, the rest is the grid", () => {
+    expect(featuredSplit(items, 1, "")).toEqual({ featured: 0, secondary: [1, 2], rest: [3, 4, 5, 6, 7, 8, 9] });
+  });
+
+  it("given a later page, a text search or fewer than 7 results, then everything stays in the grid", () => {
+    expect(featuredSplit(items, 2, "").featured).toBeUndefined();
+    expect(featuredSplit(items, 1, "kafka").rest).toHaveLength(10);
+    expect(featuredSplit(items.slice(0, 6), 1, "")).toEqual({ featured: undefined, secondary: [], rest: [0, 1, 2, 3, 4, 5] });
+  });
+});
 
 const params = (query: string) => new URLSearchParams(query);
 

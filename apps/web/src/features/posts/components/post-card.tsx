@@ -22,7 +22,7 @@ export function postCardData(post: CardPost, locale: Locale): PostCardData {
     minutes: post.minutes,
     status: post.status,
     access: post.access,
-    stage: stage ? { label: stage.title[locale].replace(/^\d+\.\s*/, ""), color: coverTheme(stage.id).bg } : undefined,
+    stage: stage ? { id: stage.id, label: stage.title[locale].replace(/^\d+\.\s*/, ""), color: coverTheme(stage.id).bg } : undefined,
   };
 }
 
