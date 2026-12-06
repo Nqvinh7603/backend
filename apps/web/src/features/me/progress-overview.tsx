@@ -29,7 +29,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Button asChild variant="outline">
-            <MemberLink href={href("/interview/roadmap/")}>
+            <MemberLink href={href("/roadmap/")}>
               {text.startRoadmap}
               <ArrowRight />
             </MemberLink>

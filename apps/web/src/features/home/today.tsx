@@ -38,7 +38,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
     <ol className="mt-8 border-t border-border">
       <Row
         title={text.reading}
-        href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/interview/roadmap/")}
+        href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")}
         action={reading ? text.reading : text.readingStart}
       >
         {reading ? (

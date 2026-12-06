@@ -37,7 +37,7 @@ function pickQuestions(candidates: QuestionCard[], scored: Record<string, { scor
   return shuffled.sort((a, b) => (scored?.[a.id]?.score ?? 0) - (scored?.[b.id]?.score ?? 0)).slice(0, count);
 }
 
-// `stages`: một mục lọc cho mỗi chặng của Lộ trình ôn (id "stage:<chặng>"); chỉ chặng ghi trong ?stage=<chặng> (thẻ
+// `stages`: một mục lọc cho mỗi chặng của Lộ trình (id "stage:<chặng>"); chỉ chặng ghi trong ?stage=<chặng> (thẻ
 // "Phỏng vấn thử chặng này") hiện trong ô lọc và được chọn sẵn. Không có ?stage= thì ô lọc như cũ (Mọi chủ đề + bảy nhóm).
 export function InterviewScreen({ locale, questions, topicTitles, areas: groupAreas, stages = [] }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: TopicOption[]; stages?: TopicOption[] }) {
   const text = interviewStrings(locale);
