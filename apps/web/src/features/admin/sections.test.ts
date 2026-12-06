@@ -1,23 +1,26 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "./rbac";
-import { ADMIN_AREAS, ADMIN_PERMISSIONS, ADMIN_TABS, areaBadges, areaPath, areaPermissions, areaTabs, canOpen, LEGACY_ADMIN_PATHS, legacyAdminRedirect, pageHref, pagePath, visibleTabs } from "./sections";
+import { ADMIN_AREAS, ADMIN_PERMISSIONS, ADMIN_TABS, areaBadges, areaPages, areaPath, areaPermissions, areaTabs, canOpen, isSubPage, LEGACY_ADMIN_PATHS, legacyAdminRedirect, pageHref, pagePath, visibleTabs } from "./sections";
 
 const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "newsletter.send", "content.manage", "comments.moderate", "members.approve"];
 const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
-describe("areas and tabs", () => {
-  it("Given the admin area, Then five pages in sidebar order", () => {
-    expect(ADMIN_AREAS).toEqual(["overview", "people", "payments", "content", "system"]);
+describe("areas and tabs (option A: at most two levels)", () => {
+  it("Given the admin area, Then five sidebar pages", () => {
+    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "settings"]);
+    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/settings/"]);
   });
 
-  it("Given each page, Then its tabs in order, the first at the page URL", () => {
-    expect(areaTabs("overview")).toEqual(["overview", "sources"]);
-    expect(areaTabs("people")).toEqual(["people", "peopleActivity", "peoplePro", "peopleNewsletter", "peopleAdmins", "invites", "roles"]);
-    expect(areaTabs("payments")).toEqual(["proOrders", "proRequests", "proPlans", "proVouchers"]);
-    expect(areaTabs("content")).toEqual(["content", "comments", "contributions", "newsletter"]);
-    expect(areaTabs("system")).toEqual(["alerts", "audit", "settings", "banner"]);
-    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/payments/", "/admin/content/", "/admin/system/"]);
+  it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
+    expect(areaTabs("overview")).toEqual(["overview"]);
+    expect(areaPages("overview")).toEqual(["overview", "activity", "sources"]);
+    expect(isSubPage("activity")).toBe(true);
+    expect(isSubPage("people")).toBe(false);
+    expect(areaTabs("people")).toEqual(["people"]);
+    expect(areaTabs("orders")).toEqual(["orders"]);
+    expect(areaTabs("content")).toEqual(["moderation", "contentStatus"]);
+    expect(areaTabs("settings")).toEqual(["plans", "banner", "newsletter", "access", "alerts", "audit", "system"]);
   });
 
   it("Every tab URL sits under its page URL (tabs are sub-routes, not a second menu)", () => {
@@ -27,35 +30,32 @@ describe("areas and tabs", () => {
     }
   });
 
-  it("Pro members are a tab of People, not of Payments", () => {
-    expect(pagePath("peoplePro")).toBe("/admin/people/pro/");
-    expect(areaTabs("payments")).not.toContain("peoplePro");
-  });
-
-  it("Page badges sum the waiting work of their tabs", () => {
-    expect(areaBadges("payments")).toEqual(["paymentsClaimed", "proRequestsPending"]);
+  it("Sidebar badges: Overview counts every waiting job, Orders and Content their own, Settings the alerts", () => {
+    expect(areaBadges("overview")).toEqual(["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"]);
+    expect(areaBadges("orders")).toEqual(["paymentsClaimed", "proRequestsPending"]);
     expect(areaBadges("content")).toEqual(["commentsReported", "contributionsPending"]);
-    expect(areaBadges("system")).toEqual(["alertsOpen"]);
+    expect(areaBadges("settings")).toEqual(["alertsOpen"]);
     expect(areaBadges("people")).toEqual([]);
   });
 
-  it("ADMIN_PERMISSIONS covers exactly the tab permissions", () => {
+  it("ADMIN_PERMISSIONS covers exactly the page permissions", () => {
     expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "members.approve", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
-    expect(areaPermissions("system").sort()).toEqual(["audit.read", "members.approve", "settings.manage"]);
+    expect(areaPermissions("overview")).toEqual(expect.arrayContaining(["users.read", "members.approve"]));
+    expect(areaPermissions("content").sort()).toEqual(["comments.moderate", "content.manage", "contributions.review"]);
   });
 });
 
 describe("visibleTabs", () => {
   it("Given an owner, Then every tab of a page", () => {
-    expect(visibleTabs(owner, "people")).toEqual(areaTabs("people"));
+    expect(visibleTabs(owner, "settings")).toEqual(areaTabs("settings"));
   });
-  it("Given only comments.moderate, Then Content shows Comments only and People nothing", () => {
-    expect(visibleTabs(moderator, "content")).toEqual(["comments"]);
+  it("Given only comments.moderate, Then Content shows Comments & contributions only and People nothing", () => {
+    expect(visibleTabs(moderator, "content")).toEqual(["moderation"]);
     expect(visibleTabs(moderator, "people")).toEqual([]);
     expect(visibleTabs(moderator, "overview")).toEqual(["overview"]);
   });
-  it("Given roles.assign without roles.manage, Then Roles is still visible (read-only)", () => {
-    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] }, "people")).toEqual(["roles"]);
+  it("Given roles.assign without roles.manage, Then Roles & invites is still visible (read-only)", () => {
+    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] }, "settings")).toEqual(["access"]);
   });
   it("Given no user or no permissions, Then nothing", () => {
     expect(visibleTabs(null, "people")).toEqual([]);
@@ -67,49 +67,103 @@ describe("canOpen", () => {
   it("Given a member, Then no overview", () => {
     expect(canOpen({ id: 9, permissions: [] }, "overview")).toBe(false);
   });
-  it("Given a moderator, Then tabs outside their permissions cannot be opened", () => {
-    expect(canOpen(moderator, "comments")).toBe(true);
-    expect(canOpen(moderator, "content")).toBe(false);
-    expect(canOpen(moderator, "proOrders")).toBe(false);
+  it("Given a moderator, Then pages outside their permissions cannot be opened", () => {
+    expect(canOpen(moderator, "moderation")).toBe(true);
+    expect(canOpen(moderator, "contentStatus")).toBe(false);
+    expect(canOpen(moderator, "orders")).toBe(false);
+    expect(canOpen(moderator, "activity")).toBe(false);
     expect(canOpen(moderator, "overview")).toBe(true);
+  });
+  it("Given contributions.review only, Then the merged Content table opens", () => {
+    expect(canOpen({ id: 9, permissions: ["contributions.review"] }, "moderation")).toBe(true);
   });
 });
 
 describe("pageHref", () => {
   it("Given a locale and a pre-applied filter, Then a locale URL with the query", () => {
-    expect(pageHref("vi", "proOrders", { status: "PAID_CLAIMED" })).toBe("/admin/payments/?status=PAID_CLAIMED");
+    expect(pageHref("vi", "orders", { status: "action" })).toBe("/admin/orders/?status=action");
     expect(pageHref("en", "overview")).toBe("/en/admin/");
-    expect(pageHref("en", "comments", { filter: "REPORTED" })).toBe("/en/admin/content/comments/?filter=REPORTED");
+    expect(pageHref("en", "moderation", { type: "comment" })).toBe("/en/admin/content/?type=comment");
+    expect(pageHref("vi", "activity")).toBe("/admin/activity/");
   });
 });
 
 describe("legacyAdminRedirect", () => {
   const search = (query: string) => new URLSearchParams(query);
-  it("Given an old section URL, Then the new tab URL, keeping locale and parameters", () => {
-    expect(legacyAdminRedirect("/admin/users", search("q=an"), "vi")).toBe("/admin/people/?q=an");
-    expect(legacyAdminRedirect("/admin/pro/members", search(""), "en")).toBe("/en/admin/people/pro/");
-    expect(legacyAdminRedirect("/admin/pro/orders", search("status=PAID_CLAIMED"), "vi")).toBe("/admin/payments/?status=PAID_CLAIMED");
-    expect(legacyAdminRedirect("/admin/pro", search(""), "vi")).toBe("/admin/payments/");
-    expect(legacyAdminRedirect("/admin/comments", search("filter=REPORTED"), "vi")).toBe("/admin/content/comments/?filter=REPORTED");
-    expect(legacyAdminRedirect("/admin/alerts", search(""), "vi")).toBe("/admin/system/");
-    expect(legacyAdminRedirect("/admin/settings", search(""), "en")).toBe("/en/admin/system/settings/");
+  // Bảng đầy đủ: mọi URL cũ → URL mới kèm bộ lọc tương đương.
+  const TABLE: [string, string][] = [
+    ["/admin/people/activity", "/admin/activity/"],
+    ["/admin/people/pro", "/admin/people/?plan=pro"],
+    ["/admin/people/newsletter", "/admin/people/?consent=yes"],
+    ["/admin/people/admins", "/admin/people/?role=staff"],
+    ["/admin/people/invites", "/admin/settings/access/"],
+    ["/admin/people/roles", "/admin/settings/access/"],
+    ["/admin/payments", "/admin/orders/?kind=order"],
+    ["/admin/payments/requests", "/admin/orders/?kind=request"],
+    ["/admin/payments/plans", "/admin/settings/"],
+    ["/admin/payments/vouchers", "/admin/settings/"],
+    ["/admin/content/comments", "/admin/content/?type=comment"],
+    ["/admin/content/contributions", "/admin/content/?type=contribution"],
+    ["/admin/content/newsletter", "/admin/settings/newsletter/"],
+    ["/admin/system", "/admin/settings/alerts/"],
+    ["/admin/system/audit", "/admin/settings/audit/"],
+    ["/admin/system/settings", "/admin/settings/system/"],
+    ["/admin/system/banner", "/admin/settings/banner/"],
+    ["/admin/users", "/admin/people/"],
+    ["/admin/roles", "/admin/settings/access/"],
+    ["/admin/invites", "/admin/settings/access/"],
+    ["/admin/pro", "/admin/orders/"],
+    ["/admin/pro/orders", "/admin/orders/?kind=order"],
+    ["/admin/pro/requests", "/admin/orders/?kind=request"],
+    ["/admin/pro/members", "/admin/people/?plan=pro"],
+    ["/admin/pro/plans", "/admin/settings/"],
+    ["/admin/comments", "/admin/content/?type=comment"],
+    ["/admin/contributions", "/admin/content/?type=contribution"],
+    ["/admin/newsletter", "/admin/settings/newsletter/"],
+    ["/admin/alerts", "/admin/settings/alerts/"],
+    ["/admin/audit", "/admin/settings/audit/"],
+  ];
+
+  it.each(TABLE)("Given the old URL %s, Then %s", (from, to) => {
+    expect(legacyAdminRedirect(from, search(""), "vi")).toBe(to);
   });
-  it("Every old URL maps to a tab whose path differs from it", () => {
-    for (const [path, key] of Object.entries(LEGACY_ADMIN_PATHS)) expect(pagePath(key)).not.toBe(`${path}/`);
+
+  it("The table covers every legacy path", () => {
+    expect(Object.keys(LEGACY_ADMIN_PATHS).sort()).toEqual(TABLE.map(([from]) => from).sort());
   });
-  it("Given an old ?tab= link, Then the new tab URL, keeping the other parameters", () => {
+
+  it("Every old URL maps to a page whose path differs from it", () => {
+    for (const [path, target] of Object.entries(LEGACY_ADMIN_PATHS)) expect(pagePath(target.key)).not.toBe(`${path}/`);
+  });
+
+  it("Given /en and extra parameters, Then they are kept next to the equivalent filter", () => {
+    expect(legacyAdminRedirect("/admin/pro/members", search("q=an"), "en")).toBe("/en/admin/people/?plan=pro&q=an");
+    expect(legacyAdminRedirect("/admin/payments", search("status=PAID_CLAIMED"), "vi")).toBe("/admin/orders/?kind=order&status=PAID_CLAIMED");
+    expect(legacyAdminRedirect("/admin/system", search("status=OPEN"), "vi")).toBe("/admin/settings/alerts/?status=OPEN");
+  });
+
+  it("Given the old comments filter, Then the Content table's needs-action filter", () => {
+    expect(legacyAdminRedirect("/admin/content/comments", search("filter=REPORTED"), "vi")).toBe("/admin/content/?type=comment&status=action");
+    expect(legacyAdminRedirect("/admin/comments", search("filter=HIDDEN"), "vi")).toBe("/admin/content/?type=comment&status=action");
+    expect(legacyAdminRedirect("/admin/comments", search("filter=BANS"), "vi")).toBe("/admin/content/?type=comment");
+  });
+
+  it("Given an old ?tab= link, Then the new page URL, keeping the other parameters", () => {
     expect(legacyAdminRedirect("/admin", search("tab=users&q=an"), "vi")).toBe("/admin/people/?q=an");
-    expect(legacyAdminRedirect("/admin", search("tab=pro"), "vi")).toBe("/admin/payments/requests/");
-    expect(legacyAdminRedirect("/admin", search("tab=audit"), "en")).toBe("/en/admin/system/audit/");
+    expect(legacyAdminRedirect("/admin", search("tab=pro"), "vi")).toBe("/admin/orders/?kind=request");
+    expect(legacyAdminRedirect("/admin", search("tab=audit"), "en")).toBe("/en/admin/settings/audit/");
+    expect(legacyAdminRedirect("/admin", search("tab=content"), "vi")).toBe("/admin/content/status/");
   });
+
   it("Given an unknown tab, Then the overview without ?tab", () => {
     expect(legacyAdminRedirect("/admin", search("tab=nope"), "vi")).toBe("/admin/");
   });
+
   it("Given a current URL or another path, Then no redirect", () => {
     expect(legacyAdminRedirect("/admin", search("q=x"), "vi")).toBeNull();
-    expect(legacyAdminRedirect("/admin/people", search("tab=users"), "vi")).toBeNull();
-    expect(legacyAdminRedirect("/admin/content", search(""), "vi")).toBeNull();
-    expect(legacyAdminRedirect("/admin/sources", search(""), "vi")).toBeNull();
+    for (const path of ["/admin/people", "/admin/orders", "/admin/content", "/admin/content/status", "/admin/sources", "/admin/activity", "/admin/settings", "/admin/settings/alerts"]) {
+      expect(legacyAdminRedirect(path, search("tab=users"), "vi")).toBeNull();
+    }
     expect(legacyAdminRedirect("/posts", search("tab=users"), "vi")).toBeNull();
   });
 });

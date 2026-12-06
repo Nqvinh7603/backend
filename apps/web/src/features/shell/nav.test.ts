@@ -9,16 +9,16 @@ const visibleLabels = (permissions: string[]) => admin.items.filter((item) => ca
 describe("admin group of the main sidebar", () => {
   it("Given an owner, Then five pages (tabs live in each page header, not in the sidebar)", () => {
     const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage"];
-    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Thanh toán", "Nội dung", "Hệ thống"]);
-    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/payments/", "/admin/content/", "/admin/system/"]);
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Cài đặt"]);
+    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/settings/"]);
   });
 
   it("Given only comments.moderate, Then Overview and Content only", () => {
     expect(visibleLabels(["comments.moderate"])).toEqual(["Tổng quan", "Nội dung"]);
   });
 
-  it("Given only members.approve, Then Overview, Payments and System (alerts)", () => {
-    expect(visibleLabels(["members.approve"])).toEqual(["Tổng quan", "Thanh toán", "Hệ thống"]);
+  it("Given only members.approve, Then Overview, Orders and Settings (plans, alerts)", () => {
+    expect(visibleLabels(["members.approve"])).toEqual(["Tổng quan", "Đơn hàng", "Cài đặt"]);
   });
 
   it("Given no admin permission or a guest, Then no admin item at all", () => {
@@ -26,18 +26,19 @@ describe("admin group of the main sidebar", () => {
     expect(admin.items.filter((item) => canSee(item, undefined))).toEqual([]);
   });
 
-  it("Pending-count badges add up the waiting work of each page", () => {
+  it("Pending-count badges: Overview is every waiting job, the others their own", () => {
     expect(admin.items.filter((item) => item.badges?.length).map((item) => [item.key, item.badges])).toEqual([
-      ["admin-payments", ["paymentsClaimed", "proRequestsPending"]],
+      ["admin", ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"]],
+      ["admin-orders", ["paymentsClaimed", "proRequestsPending"]],
       ["admin-content", ["commentsReported", "contributionsPending"]],
-      ["admin-system", ["alertsOpen"]],
+      ["admin-settings", ["alertsOpen"]],
     ]);
   });
 
   it("English labels and /en links", () => {
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "admin")!;
     expect(en.items[0]).toMatchObject({ label: "Overview", href: "/en/admin/" });
-    expect(en.items.find((item) => item.key === "admin-payments")).toMatchObject({ label: "Payments", href: "/en/admin/payments/" });
+    expect(en.items.find((item) => item.key === "admin-orders")).toMatchObject({ label: "Orders", href: "/en/admin/orders/" });
   });
 });
 
@@ -75,10 +76,11 @@ describe("activeKey", () => {
   it("Given an admin tab route, Then its page lights up", () => {
     expect(activeKey(groups, "/admin/")).toBe("admin");
     expect(activeKey(groups, "/admin/sources/")).toBe("admin");
-    expect(activeKey(groups, "/admin/people/pro/")).toBe("admin-people");
-    expect(activeKey(groups, "/admin/payments/requests")).toBe("admin-payments");
-    expect(activeKey(groups, "/admin/content/comments/")).toBe("admin-content");
-    expect(activeKey(groups, "/admin/system/audit/")).toBe("admin-system");
+    expect(activeKey(groups, "/admin/activity/")).toBe("admin");
+    expect(activeKey(groups, "/admin/people/")).toBe("admin-people");
+    expect(activeKey(groups, "/admin/orders")).toBe("admin-orders");
+    expect(activeKey(groups, "/admin/content/status/")).toBe("admin-content");
+    expect(activeKey(groups, "/admin/settings/audit/")).toBe("admin-settings");
     expect(activeKey(groups, "/admin/unknown/")).toBe("admin");
   });
 

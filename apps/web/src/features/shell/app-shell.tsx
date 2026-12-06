@@ -248,14 +248,15 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
   );
 }
 
-// Nhóm Quản trị: năm trang (Tổng quan, Người dùng, Thanh toán, Nội dung, Hệ thống), mỗi mục kèm ô số việc đang chờ của
+// Nhóm Quản trị: năm trang (Tổng quan, Người dùng, Đơn hàng, Nội dung, Cài đặt), mỗi mục kèm ô số việc đang chờ của
 // cả trang (tổng các tab). Các tab nằm trong đầu trang, không thành menu thứ hai. Sidebar thu gọn chỉ còn một icon Quản trị
 // dẫn về Tổng quan (chấm nhấn khi có việc chờ). Menu trượt trên điện thoại hiện đủ năm mục như sidebar mở.
 function AdminGroup({ locale, group, items, current, label }: { locale: Locale; group: NavGroup; items: NavItem[]; current?: string; label: string }) {
   const { summary, reload } = useAdminSummary();
   const text = areaStrings(locale);
   const countOf = (item: NavItem) => (item.badges ?? []).reduce((sum, badge) => sum + (summary?.[badge] ?? 0), 0);
-  const total = items.reduce((sum, item) => sum + countOf(item), 0);
+  // Tổng quan đã là tổng mọi việc đang chờ (các mục khác là phần của nó), nên lấy số lớn nhất, không cộng dồn.
+  const total = items.reduce((max, item) => Math.max(max, countOf(item)), 0);
   const isInAdmin = items.some((item) => item.key === current);
   const rows = items.map((item) => {
     const count = countOf(item);

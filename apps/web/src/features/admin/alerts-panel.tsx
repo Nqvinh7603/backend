@@ -8,7 +8,8 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { RevokeDialog, ViewHistoryDialog } from "./pro-dialogs";
 import { detailEntries, formatDate, withQuery } from "./pro-format";
-import { FilterButtons, ListState, UserCell } from "./pro-panel";
+import { FilterSelect } from "./data-table";
+import { ListState, UserCell } from "./pro-panel";
 import { useStatusParam } from "./use-status-param";
 import { proStrings } from "./pro-strings";
 import { canManagePro, type Actor } from "./rbac";
@@ -16,13 +17,14 @@ import { useCursorList } from "./use-cursor-list";
 import { errorMessage } from "./use-resource";
 
 type Filter = "OPEN" | "ALL";
-const FILTERS: Filter[] = ["OPEN", "ALL"];
+const FILTERS: Filter[] = ["ALL", "OPEN"];
 
-// Tab Cảnh báo (quyền members.approve): chạm giới hạn ngày, nhiều quốc gia / phiên trong ngày (dùng chung tài khoản),
-// xem dồn dập. Mỗi dòng: Đã xem, Lịch sử xem, Thu hồi Pro. Cùng nội dung có trong email tổng hợp gửi quản trị.
+// Cài đặt › Cảnh báo hệ thống (quyền members.approve): chạm giới hạn ngày, nhiều quốc gia / phiên trong ngày (dùng chung
+// tài khoản), xem dồn dập. Mặc định Tất cả, cảnh báo chưa xem ghim đầu (API sắp sẵn), nền hổ phách; ?status=OPEN chỉ còn
+// cảnh báo chưa xem. Mỗi dòng: Đã xem, Lịch sử xem, Thu hồi Pro. Cùng nội dung có trong email tổng hợp gửi quản trị.
 export function AlertsPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const text = proStrings(locale);
-  const [filter, setFilter] = useStatusParam(FILTERS, "OPEN");
+  const [filter, setFilter] = useStatusParam(FILTERS, "ALL");
   const list = useCursorList<ProAlert>((cursor) => withQuery("/admin/pro/alerts", { status: filter, cursor }));
   const [dialog, setDialog] = useState<{ kind: "views" | "revoke"; user: ProUser } | null>(null);
 
@@ -38,15 +40,17 @@ export function AlertsPanel({ locale, actor }: { locale: Locale; actor: Actor })
 
   return (
     <div className="flex flex-col gap-4">
-      <FilterButtons items={FILTERS} value={filter} onChange={setFilter} label={(item) => text.alertFilter[item]} />
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterSelect label={text.status} value={filter} onChange={(value) => setFilter(value as Filter)} options={FILTERS.map((item) => ({ value: item, label: text.alertFilter[item] }))} />
+      </div>
       <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyAlerts} loading={text.loading} />
       {list.items && list.items.length > 0 && (
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-border border border-border bg-card">
           {list.items.map((alert) => {
             const lines = detailEntries(alert.detail);
             const allowed = canManagePro(actor, alert.user);
             return (
-              <li key={alert.id} className="grid gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+              <li key={alert.id} className={cn("grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8", !alert.acknowledgedAt && "bg-warning-bg/40")}>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                     <span className={cn("text-ui font-semibold", alert.acknowledgedAt ? "text-muted-foreground" : alert.kind === "LIMIT_HIT" ? "text-warning" : "text-destructive")}>{text.alertKind[alert.kind]}</span>

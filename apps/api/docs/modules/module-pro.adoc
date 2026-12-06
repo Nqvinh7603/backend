@@ -9,6 +9,7 @@
 * `c.v.a.p.application.PaymentConfirmation` (via `c.v.a.p.application.PaymentService`)
 * `c.v.a.p.application.PostReadService`
 * `c.v.a.p.application.ProAdminService`
+* `c.v.a.p.application.ProInboxService`
 * `c.v.a.p.application.ProNotices`
 * `c.v.a.p.application.ProRequestService`
 * `c.v.a.p.application.TrialService`
@@ -31,6 +32,6 @@ _Others_
 * `c.v.a.u.application.CurrentUser` (in User)
 |Events listened to
 |* `c.v.a.i.domain.InviteAccepted` 
-* `c.v.a.p.domain.ProOrderClaimed` (async) 
 * `c.v.a.p.domain.ProOrderPaid` (async) 
+* `c.v.a.p.domain.ProOrderClaimed` (async) 
 |===

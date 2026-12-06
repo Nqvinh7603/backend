@@ -3,48 +3,47 @@
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { PageHeader } from "@/components/page-header";
-import type { AdminRole, PeopleCounts, PermissionInfo } from "@/features/api/client";
+import { useEffect } from "react";
+import type { AdminRole, PermissionInfo } from "@/features/api/client";
 import { useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { ActivityPanel } from "./activity-panel";
 import { AdminOverview } from "./admin-overview";
 import { AdminTabs } from "./admin-tabs";
 import { AlertsPanel } from "./alerts-panel";
 import { areaStrings } from "./area-strings";
 import { AuditPanel } from "./audit-panel";
-import { CommentsPanel } from "./comments-panel";
+import { BannerSection } from "./banner-panel";
+import { ChallengeBlock } from "./challenge-block";
 import { ContentPanel } from "./content-panel";
-import { ContributionsPanel } from "./contributions-panel";
+import { FunnelBlock } from "./funnel-block";
 import { InvitesPanel } from "./invites-panel";
+import { ModerationPanel } from "./moderation-panel";
 import type { NewsletterPost } from "./newsletter";
 import { NewsletterPanel } from "./newsletter-panel";
-import { isPeopleTab, PEOPLE_TABS, tabCount, type PeopleTab } from "./people-format";
+import { OrdersPanel } from "./orders-panel";
 import { PeoplePanel } from "./people-panel";
-import { OrdersSection, PlansSection, RequestsSection } from "./pro-panel";
+import { PlansSection } from "./pro-panel";
 import { has } from "./rbac";
+import { ReferralsBlock } from "./referrals-block";
 import { RolesPanel } from "./roles-panel";
-import { SourcesPanel } from "./sources-panel";
-import { areaOf, canOpen, pageHref, visibleTabs, type AdminPageKey } from "./sections";
+import { areaOf, canOpen, isSubPage, pageHref, visibleTabs, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
-import { BannerSection } from "./banner-panel";
-import { VouchersSection } from "./vouchers-panel";
+import { SourcesPanel } from "./sources-panel";
 import { useResource } from "./use-resource";
+import { VouchersSection } from "./vouchers-panel";
 
-// Một trang của khu quản trị: tên trang, hàng tab (khi có hơn một tab mở được), một câu mô tả tab, rồi nội dung của tab.
-// Tab gốc của trang không mở được (người kiểm duyệt bình luận mở /admin/content/) thì chuyển sang tab đầu mở được;
-// không còn tab nào thì lời nhắn và lối về Tổng quan. Quyền thật do API kiểm.
+// Một trang của khu quản trị: tên trang và một câu mô tả, hàng tab (chỉ Nội dung và Cài đặt, khi mở được hơn một tab), rồi
+// nội dung. Trang con của Tổng quan (Hoạt động, Nguồn & phễu) có lối "‹ Tổng quan" thay cho hàng tab. Tab gốc của trang
+// không mở được (người kiểm duyệt mở /admin/settings/) thì chuyển sang tab đầu mở được; không còn tab nào thì lời nhắn và
+// lối về Tổng quan. Quyền thật do API kiểm.
 export function AdminPage({ locale, page, newsletterPosts = [] }: { locale: Locale; page: AdminPageKey; newsletterPosts?: NewsletterPost[] }) {
   const text = areaStrings(locale);
   const { user } = useCurrentUser();
   const router = useRouter();
   const area = areaOf(page);
   const tabs = visibleTabs(user, area);
-  const fallback = !canOpen(user, page) ? tabs[0] : undefined;
-  // Số dòng mỗi tab của bảng Người dùng, do bảng báo lên sau mỗi lần tải.
-  const [peopleCounts, setPeopleCounts] = useState<PeopleCounts>();
+  const fallback = !canOpen(user, page) && !isSubPage(page) ? tabs[0] : undefined;
 
   useEffect(() => {
     if (fallback) router.replace(pageHref(locale, fallback));
@@ -65,57 +64,73 @@ export function AdminPage({ locale, page, newsletterPosts = [] }: { locale: Loca
       </div>
     );
   }
-  const counts = peopleCounts ? Object.fromEntries(PEOPLE_TABS.map((key) => [key, tabCount(peopleCounts, key)])) : undefined;
+  const isSub = isSubPage(page);
+  const hasTabs = !isSub && tabs.length > 1;
   return (
     <>
-      <PageHeader title={text.areas[area].title} className="mb-5" />
-      {tabs.length > 1 && <AdminTabs locale={locale} tabs={tabs} current={page} label={text.tabsLabel(text.areas[area].title)} counts={counts} />}
-      <p className={cn("max-w-3xl text-ui text-muted-foreground", tabs.length > 1 ? "mt-4 mb-5" : "-mt-2 mb-6")}>{text.pages[page].description}</p>
-      {/* Thanh lọc / công cụ luôn ngay dưới mô tả, cách danh sách 16px, ở mọi tab. */}
-      <div className="flex flex-col gap-4">
-        <PageBody locale={locale} page={page} user={user} newsletterPosts={newsletterPosts} onPeopleCounts={setPeopleCounts} />
+      <header className="max-w-3xl">
+        {isSub && (
+          <Link href={pageHref(locale, "overview")} className="mb-2 inline-flex min-h-6 items-center text-ui font-semibold text-primary hover:underline">
+            {text.back(text.areas.overview.title)}
+          </Link>
+        )}
+        <h1 className="text-title-sm text-balance text-foreground sm:text-title">{isSub || hasTabs ? (isSub ? text.pages[page].label : text.areas[area].title) : text.areas[area].title}</h1>
+        <p className="mt-1 text-ui text-muted-foreground">{text.pages[page].description}</p>
+      </header>
+      {hasTabs && (
+        <div className="mt-5">
+          <AdminTabs locale={locale} tabs={tabs} current={page} label={text.tabsLabel(text.areas[area].title)} />
+        </div>
+      )}
+      <div className="mt-6 flex flex-col gap-4">
+        <PageBody locale={locale} page={page} user={user} newsletterPosts={newsletterPosts} />
       </div>
     </>
   );
 }
 
-function PageBody({ locale, page, user, newsletterPosts, onPeopleCounts }: { locale: Locale; page: AdminPageKey; user: CurrentUser; newsletterPosts: NewsletterPost[]; onPeopleCounts: (counts: PeopleCounts) => void }) {
-  if (isPeopleTab(page)) return <PeopleTabBody locale={locale} tab={page} user={user} onCounts={onPeopleCounts} />;
+function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; page: AdminPageKey; user: CurrentUser; newsletterPosts: NewsletterPost[] }) {
   switch (page) {
     case "overview":
       return <AdminOverview locale={locale} actor={user} />;
-    case "sources":
-      return <SourcesPanel locale={locale} />;
-    case "peopleActivity":
+    case "activity":
       return <ActivityPanel locale={locale} actor={user} />;
-    case "invites":
-      return <InvitesTabBody locale={locale} user={user} />;
-    case "roles":
-      return <RolesTabBody locale={locale} user={user} />;
-    case "proOrders":
-      return <OrdersSection locale={locale} />;
-    case "proRequests":
-      return <RequestsSection locale={locale} actor={user} />;
-    case "proPlans":
-      return <PlansSection locale={locale} />;
-    case "proVouchers":
-      return <VouchersSection locale={locale} />;
-    case "content":
+    case "sources":
+      return (
+        <div className="flex flex-col gap-10">
+          <SourcesPanel locale={locale} />
+          <FunnelBlock locale={locale} />
+          <ChallengeBlock locale={locale} />
+          <ReferralsBlock locale={locale} />
+        </div>
+      );
+    case "people":
+      return <PeopleBody locale={locale} user={user} />;
+    case "orders":
+      return <OrdersPanel locale={locale} actor={user} />;
+    case "moderation":
+      return <ModerationPanel locale={locale} actor={user} />;
+    case "contentStatus":
       return <ContentPanel locale={locale} />;
-    case "comments":
-      return <CommentsPanel locale={locale} actor={user} />;
-    case "contributions":
-      return <ContributionsPanel locale={locale} />;
+    case "plans":
+      return (
+        <div className="flex flex-col gap-8">
+          <PlansSection locale={locale} />
+          <VouchersSection locale={locale} />
+        </div>
+      );
+    case "banner":
+      return <BannerSection locale={locale} />;
     case "newsletter":
       return <NewsletterPanel locale={locale} posts={newsletterPosts} />;
+    case "access":
+      return <AccessBody locale={locale} user={user} />;
     case "alerts":
       return <AlertsPanel locale={locale} actor={user} />;
     case "audit":
       return <AuditPanel locale={locale} />;
-    case "settings":
+    case "system":
       return <SettingsPanel locale={locale} />;
-    case "banner":
-      return <BannerSection locale={locale} />;
   }
 }
 
@@ -127,18 +142,24 @@ function useRoles(user: CurrentUser) {
   return useResource<AdminRole[]>(canRead ? "/admin/roles" : null);
 }
 
-function PeopleTabBody({ locale, tab, user, onCounts }: { locale: Locale; tab: PeopleTab; user: CurrentUser; onCounts: (counts: PeopleCounts) => void }) {
+function PeopleBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
   const roles = useRoles(user).data ?? NO_ROLES;
-  return <PeoplePanel locale={locale} actor={user} roles={roles} tab={tab} onCounts={onCounts} />;
+  return <PeoplePanel locale={locale} actor={user} roles={roles} />;
 }
 
-function InvitesTabBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
-  const roles = useRoles(user).data ?? NO_ROLES;
-  return <InvitesPanel locale={locale} actor={user} roles={roles} />;
-}
-
-function RolesTabBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
+// Phân quyền & lời mời: vai trò (roles.manage / roles.assign) rồi lời mời (invites.manage), mỗi khối hiện theo quyền.
+function AccessBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
   const roles = useRoles(user);
+  const canRoles = has(user, "roles.manage") || has(user, "roles.assign");
+  return (
+    <div className="flex flex-col gap-10">
+      {canRoles && <RolesBlock locale={locale} user={user} roles={roles.data} error={roles.error} onChanged={roles.reload} />}
+      {has(user, "invites.manage") && <InvitesPanel locale={locale} actor={user} roles={roles.data ?? NO_ROLES} />}
+    </div>
+  );
+}
+
+function RolesBlock({ locale, user, roles, error, onChanged }: { locale: Locale; user: CurrentUser; roles?: AdminRole[]; error?: string; onChanged: () => void }) {
   const permissions = useResource<PermissionInfo[]>("/admin/permissions");
-  return <RolesPanel locale={locale} actor={user} roles={roles.data} permissions={permissions.data ?? []} error={roles.error ?? permissions.error} onChanged={roles.reload} />;
+  return <RolesPanel locale={locale} actor={user} roles={roles} permissions={permissions.data ?? []} error={error ?? permissions.error} onChanged={onChanged} />;
 }

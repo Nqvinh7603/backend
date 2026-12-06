@@ -171,6 +171,20 @@ interface CommentJpaRepository extends Repository<CommentEntity, Long> {
 			""")
 	List<Object[]> reportedPage(Long before, Limit limit);
 
+	/**
+	 * Every comment that is not deleted: reported ones first, then newest first. Keyset (reported, id) after
+	 * {@code beforePin, before}.
+	 */
+	@Query("""
+			select c, a from CommentEntity c join CommentAuthorEntity a on a.id = c.authorId
+			where c.status <> com.vinhnq.api.comment.domain.CommentStatus.DELETED
+			  and (:before is null
+			       or (case when c.reportCount > 0 then 1 else 0 end) < :beforePin
+			       or ((case when c.reportCount > 0 then 1 else 0 end) = :beforePin and c.id < :before))
+			order by (case when c.reportCount > 0 then 1 else 0 end) desc, c.id desc
+			""")
+	List<Object[]> allPage(Integer beforePin, Long before, Limit limit);
+
 	@Query("""
 			select c, a from CommentEntity c join CommentAuthorEntity a on a.id = c.authorId
 			where c.status = com.vinhnq.api.comment.domain.CommentStatus.HIDDEN and (:before is null or c.id < :before)

@@ -215,6 +215,18 @@ public class PaymentRepository {
 			.list();
 	}
 
+	/** Admin rows of these orders (any order; the caller sorts). */
+	public List<AdminOrder> adminByIds(List<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+				+ " where x.id in (:ids)")
+			.param("ids", ids)
+			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.list();
+	}
+
 	static Plan plan(ResultSet rs, int n) throws SQLException {
 		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
 				rs.getInt("months"), rs.getBoolean("active"), rs.getBoolean("lifetime"));

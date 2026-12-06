@@ -27,6 +27,40 @@ class AdminSummaryTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenOpenAndAcknowledgedAlerts_whenListingAll_thenOpenPinnedThenNewestFirst() throws Exception {
+		AppUser holder = existingUser();
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		long open = jdbc.queryForObject("insert into pro_alert (user_id, kind, day) values (?, 'BURST', current_date) returning id",
+				Long.class, holder.id());
+		long acked = jdbc.queryForObject("insert into pro_alert (user_id, kind, day, acknowledged_at) values (?, 'LIMIT_HIT', current_date, now()) returning id",
+				Long.class, holder.id());
+
+		java.util.List<Long> ids = new java.util.ArrayList<>();
+		java.util.List<Boolean> openFlags = new java.util.ArrayList<>();
+		String cursor = null;
+		int pages = 0;
+		do {
+			String body = mvc.perform(get("/api/admin/pro/alerts").param("status", "ALL")
+				.param("cursor", cursor == null ? "" : cursor)
+				.with(signedInAs(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			java.util.List<Number> pageIds = JsonPath.read(body, "$.items[*].id");
+			pageIds.forEach(id -> ids.add(id.longValue()));
+			java.util.List<Object> ackedAt = JsonPath.read(body, "$.items[*].acknowledgedAt");
+			ackedAt.forEach(at -> openFlags.add(at == null));
+			cursor = JsonPath.read(body, "$.nextCursor");
+			pages++;
+		}
+		while (cursor != null && pages < 500);
+
+		assertThat(ids).doesNotHaveDuplicates().contains(open, acked);
+		assertThat(ids.indexOf(open)).isLessThan(ids.indexOf(acked));
+		int firstAcked = openFlags.indexOf(false);
+		assertThat(firstAcked == -1 || !openFlags.subList(firstAcked, openFlags.size()).contains(true)).isTrue();
+		mvc.perform(get("/api/admin/pro/alerts").param("status", "ALL").param("cursor", "7:1").with(signedInAs(admin)))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void givenOwner_whenGettingSummary_thenEveryNumberIsPresent() throws Exception {
 		mvc.perform(get("/api/admin/summary").with(signedInAs(existingUser(SystemRole.OWNER))))
 			.andExpect(status().isOk())

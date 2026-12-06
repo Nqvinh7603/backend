@@ -132,10 +132,16 @@ public class CommentRepository {
 		return jpa.restore(id, by).map(CommentStatus::valueOf);
 	}
 
-	/** Rows of the moderation queue with author email and rank: {comment, email, rank}. */
-	public List<QueueRow> moderationPage(ModerationFilter filter, Long before, int limit) {
-		List<Object[]> rows = filter == ModerationFilter.HIDDEN ? jpa.hiddenPage(before, Limit.of(limit))
-				: jpa.reportedPage(before, Limit.of(limit));
+	/**
+	 * Rows of the moderation queue with author email and rank: {comment, email, rank}. {@code beforePin} (1 = reported)
+	 * is only read by {@link ModerationFilter#ALL}, whose order is reported first.
+	 */
+	public List<QueueRow> moderationPage(ModerationFilter filter, Integer beforePin, Long before, int limit) {
+		List<Object[]> rows = switch (filter) {
+			case HIDDEN -> jpa.hiddenPage(before, Limit.of(limit));
+			case REPORTED -> jpa.reportedPage(before, Limit.of(limit));
+			case ALL -> jpa.allPage(before == null ? null : beforePin, before, Limit.of(limit));
+		};
 		return rows.stream().map(row -> {
 			CommentAuthorEntity a = (CommentAuthorEntity) row[1];
 			return new QueueRow(toComment(row), a.email, a.rank);

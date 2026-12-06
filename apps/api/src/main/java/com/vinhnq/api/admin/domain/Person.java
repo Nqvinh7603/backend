@@ -11,11 +11,12 @@ import java.time.LocalDate;
  * @param pro live Pro, or null
  * @param marketingConsentAt consent to marketing email (null = not asked yet, or withdrawn: see
  * {@code marketingOptOutAt}); {@code marketingConsentSource} signup|prompt|settings
+ * @param learned interview questions learned (profile stats), 0 when never computed
  */
 public record Person(long id, String email, String name, String avatarUrl, String role, long roleId, String roleName,
 		int roleRank, String status, Instant createdAt, Instant lastLoginAt, LocalDate lastActiveDay,
 		boolean newsletter, String signupSource, Pro pro, Instant marketingConsentAt, String marketingConsentSource,
-		Instant marketingOptOutAt) {
+		Instant marketingOptOutAt, int learned) {
 
 	/**
 	 * @param source where the Pro running today came from: PAYMENT, INVITE, REFERRAL, MANUAL (granted by an admin) or REQUEST

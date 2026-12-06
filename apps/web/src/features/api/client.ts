@@ -8,7 +8,7 @@ export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
 export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
-export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "prompt" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "prompt" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number };
 // consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
@@ -113,6 +113,9 @@ export type PaymentOrder = { id: number; code: string; user: ProUser; plan: stri
 export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; active: boolean; lifetime?: boolean };
 export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt?: string | null; active: boolean; confirmedCount: number; remaining: number };
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
+// Bảng Đơn hàng (GET /api/admin/pro/inbox): đơn thanh toán và yêu cầu Pro chung một bảng, dòng cần xử lý (pinned) ở đầu.
+export type InboxItem = { kind: "ORDER"; pinned: boolean; order: PaymentOrder; request?: null } | { kind: "REQUEST"; pinned: boolean; request: ProRequest; order?: null };
+export type InboxPage = { items: InboxItem[]; nextCursor?: string | null; total: number; pinned: number };
 // Lời mời có thể kèm Pro (proDays null = không hết hạn).
 export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
 // Mã giảm giá (admin): /api/admin/pro/vouchers. percentOff hoặc amountOffVnd; planCodes null = mọi gói; redemptions đếm đơn đã xác nhận.

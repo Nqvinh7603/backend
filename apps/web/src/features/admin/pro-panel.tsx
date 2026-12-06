@@ -1,65 +1,23 @@
 "use client";
 
-import { Check, ExternalLink, Search, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type OrderStatus, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProRequestStatus, type ProUser } from "@/features/api/client";
+import { api, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProUser } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
-import { dateParam, formatDate, formatVnd, withQuery } from "./pro-format";
+import { dateParam, formatVnd } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
-import { LIFETIME_PLAN } from "@/features/pro/types";
-import { canManagePro, type Actor } from "./rbac";
 import { LoadError, TableSkeleton } from "./list-states";
-import { useCursorList } from "./use-cursor-list";
-import { useStatusParam } from "./use-status-param";
 import { errorMessage, useResource } from "./use-resource";
 
-const REQUEST_FILTERS: (ProRequestStatus | "ALL")[] = ["PENDING", "APPROVED", "REJECTED", "ALL"];
-const ORDER_FILTERS: (OrderStatus | "ALL")[] = ["PAID_CLAIMED", "PENDING", "CONFIRMED", "EXPIRED", "CANCELLED", "ALL"];
-
-// Các mục Pro của khu quản trị (quyền members.approve), mỗi mục một trang: yêu cầu mở Pro, thành viên Pro,
-// đơn thanh toán VietQR, gói và ưu đãi. Bộ lọc trạng thái nằm trong URL (?status=) để Tổng quan mở sẵn đúng bộ lọc.
+// Mảnh Pro của khu quản trị (quyền members.approve): hộp duyệt / từ chối yêu cầu, xác nhận / huỷ đơn (dùng ở bảng Đơn hàng,
+// orders-panel.tsx), cấp Pro theo email, gói và ưu đãi ra mắt (Cài đặt › Gói & mã giảm giá).
 // Luật hạng (chỉ người xếp dưới mình, không phải chính mình) chép từ API để tắt nút vô dụng; server vẫn kiểm lại.
-
-export function FilterButtons<T extends string>({ items, value, onChange, label }: { items: readonly T[]; value: T; onChange: (value: T) => void; label: (item: T) => string }) {
-  return (
-    <div className="flex flex-wrap gap-2" role="tablist">
-      {items.map((item) => (
-        <button key={item} type="button" role="tab" aria-selected={item === value} onClick={() => onChange(item)} className={cn("h-9 cursor-pointer px-3.5 text-ui font-medium transition-colors", item === value ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
-          {label(item)}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// Ô tìm theo email: gửi khi bấm Tìm / Enter, để không gọi API theo từng phím.
-function SearchBox({ text, onSearch }: { text: ProStrings; onSearch: (query: string) => void }) {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      role="search"
-      className="flex w-full max-w-sm gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSearch(value.trim());
-      }}
-    >
-      <Input type="search" aria-label={text.search} placeholder={text.search} value={value} onChange={(event) => setValue(event.target.value)} className="h-10" />
-      <Button type="submit" variant="outline" className="h-10">
-        <Search />
-        {text.searchButton}
-      </Button>
-    </form>
-  );
-}
 
 export function UserCell({ user }: { user: ProUser }) {
   return (
@@ -88,92 +46,12 @@ export function ListState({ locale, error, isEmpty, isLoading, empty, loading, o
   );
 }
 
-function MoreButton({ cursor, isLoading, onMore, label }: { cursor: string | null; isLoading: boolean; onMore: () => void; label: string }) {
-  if (!cursor) return null;
-  return (
-    <Button variant="outline" className="self-start" disabled={isLoading} onClick={onMore}>
-      {label}
-    </Button>
-  );
-}
-
-export function RequestsSection({ locale, actor }: { locale: Locale; actor: Actor }) {
-  const text = proStrings(locale);
-  const [status, setStatus] = useStatusParam(REQUEST_FILTERS, "PENDING");
-  const [query, setQuery] = useState("");
-  const list = useCursorList<ProRequest>((cursor) => withQuery("/admin/pro/requests", { status, q: query, cursor }));
-  const [dialog, setDialog] = useState<{ kind: "approve" | "reject"; request: ProRequest } | null>(null);
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <FilterButtons items={REQUEST_FILTERS} value={status} onChange={setStatus} label={(item) => text.requestStatus[item]} />
-        <SearchBox text={text} onSearch={setQuery} />
-      </div>
-      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyRequests} loading={text.loading} />
-      {list.items && list.items.length > 0 && (
-        <ul className="divide-y divide-border border-y border-border">
-          {list.items.map((request) => {
-            const allowed = canManagePro(actor, request.user);
-            return (
-              <li key={request.id} className="grid gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                    <UserCell user={request.user} />
-                    <span className="text-meta text-muted-foreground tabular-nums">
-                      {text.requested} {formatDate(locale, request.createdAt, true)}
-                    </span>
-                    <StatusText status={request.status} label={text.requestStatus[request.status]} />
-                  </div>
-                  {request.goal && (
-                    <p className="mt-2 text-desc whitespace-pre-line text-foreground">
-                      <span className="text-label text-muted-foreground">{text.goal}: </span>
-                      {request.goal}
-                    </p>
-                  )}
-                  {request.profileUrl && (
-                    <a href={request.profileUrl} target="_blank" rel="noreferrer nofollow" className="mt-1 inline-flex items-center gap-1 text-meta font-medium text-primary hover:underline">
-                      <ExternalLink className="size-3.5" />
-                      {request.profileUrl}
-                    </a>
-                  )}
-                  {request.decidedAt && (
-                    <p className="mt-1 text-meta text-muted-foreground">
-                      {text.decided(request.decidedByEmail, formatDate(locale, request.decidedAt, true))}
-                      {request.decisionNote && ` · “${request.decisionNote}”`}
-                    </p>
-                  )}
-                </div>
-                {request.status === "PENDING" && (
-                  <div className="flex flex-wrap items-start gap-2 lg:justify-end" title={allowed ? undefined : request.user.id === actor.id ? text.self : text.noRight}>
-                    <Button size="sm" disabled={!allowed} onClick={() => setDialog({ kind: "approve", request })}>
-                      <Check />
-                      {text.approve}
-                    </Button>
-                    <Button size="sm" variant="outline" disabled={!allowed} onClick={() => setDialog({ kind: "reject", request })}>
-                      <X />
-                      {text.reject}
-                    </Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <MoreButton cursor={list.cursor} isLoading={list.isLoading} onMore={list.more} label={text.more} />
-      {dialog?.kind === "approve" && <ApproveDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={list.reload} />}
-      {dialog?.kind === "reject" && <RejectDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={list.reload} />}
-    </>
-  );
-}
-
-function StatusText({ status, label }: { status: string; label: string }) {
+export function StatusText({ status, label }: { status: string; label: string }) {
   const tone = status === "PENDING" || status === "PAID_CLAIMED" ? "text-warning" : status === "APPROVED" || status === "CONFIRMED" ? "text-success" : status === "REJECTED" ? "text-destructive" : "text-muted-foreground";
   return <span className={cn("text-meta font-semibold", tone)}>{label}</span>;
 }
 
-function ApproveDialog({ locale, request, onClose, onDone }: { locale: Locale; request: ProRequest; onClose: () => void; onDone: () => void }) {
+export function ApproveDialog({ locale, request, onClose, onDone }: { locale: Locale; request: ProRequest; onClose: () => void; onDone: () => void }) {
   const text = proStrings(locale);
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
@@ -195,7 +73,7 @@ function ApproveDialog({ locale, request, onClose, onDone }: { locale: Locale; r
   );
 }
 
-function RejectDialog({ locale, request, onClose, onDone }: { locale: Locale; request: ProRequest; onClose: () => void; onDone: () => void }) {
+export function RejectDialog({ locale, request, onClose, onDone }: { locale: Locale; request: ProRequest; onClose: () => void; onDone: () => void }) {
   const text = proStrings(locale);
   const [reason, setReason] = useState("");
   return (
@@ -245,99 +123,7 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
   );
 }
 
-export function OrdersSection({ locale }: { locale: Locale }) {
-  const text = proStrings(locale);
-  const [status, setStatus] = useStatusParam(ORDER_FILTERS, "PAID_CLAIMED");
-  const [query, setQuery] = useState("");
-  const list = useCursorList<PaymentOrder>((cursor) => withQuery("/admin/pro/orders", { status, q: query, cursor }));
-  const [cancelling, setCancelling] = useState<PaymentOrder | null>(null);
-
-  async function confirm(order: PaymentOrder) {
-    if (!window.confirm(text.confirmPrompt(order.code, formatVnd(order.amountVnd)))) return;
-    try {
-      const updated = await api<PaymentOrder | undefined>(`/admin/pro/orders/${order.code}/confirm`, { method: "POST" });
-      list.setItems((items) => items?.map((item) => (item.code === order.code ? { ...item, ...(updated ?? {}), status: "CONFIRMED" } : item)) ?? null);
-    } catch (cause) {
-      list.setError(errorMessage(cause));
-    }
-  }
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <FilterButtons items={ORDER_FILTERS} value={status} onChange={setStatus} label={(item) => text.orderStatus[item]} />
-        <SearchBox text={text} onSearch={setQuery} />
-      </div>
-      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyOrders} loading={text.loading} />
-      {list.items && list.items.length > 0 && (
-        <div className="overflow-x-auto border border-border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">{text.code}</TableHead>
-                <TableHead>{text.user}</TableHead>
-                <TableHead>{text.plan}</TableHead>
-                <TableHead className="text-right">{text.amount}</TableHead>
-                <TableHead>{text.status}</TableHead>
-                <TableHead className="pr-5" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.items.map((order) => {
-                const isOpen = order.status === "PENDING" || order.status === "PAID_CLAIMED";
-                return (
-                  <TableRow key={order.code} className={cn(order.status === "PAID_CLAIMED" && "bg-warning-bg hover:bg-warning-bg")}>
-                    <TableCell className="pl-5">
-                      <span className="block font-mono text-ui font-semibold tracking-wide">{order.code}</span>
-                      <span className="block text-meta text-muted-foreground tabular-nums" title={text.created}>
-                        {formatDate(locale, order.createdAt, true)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-w-56">
-                      <UserCell user={order.user} />
-                    </TableCell>
-                    <TableCell className="text-meta">
-                      {order.plan}
-                      {/* Đơn admin chưa mang cờ trọn đời: nhận theo mã gói (months của gói này chỉ là giá trị giữ chỗ). */}
-                      <span className="block text-muted-foreground">{order.plan === LIFETIME_PLAN ? text.lifetime : text.months(order.months)}</span>
-                    </TableCell>
-                    <TableCell className="text-right text-ui font-semibold tabular-nums">
-                      {formatVnd(order.amountVnd)}
-                      {order.promo && <span className="block text-meta font-medium text-primary">{text.promo}</span>}
-                    </TableCell>
-                    <TableCell className="min-w-40 text-meta whitespace-normal">
-                      <StatusText status={order.status} label={text.orderStatus[order.status]} />
-                      {order.claimedAt && order.status === "PAID_CLAIMED" && <span className="block text-muted-foreground">{text.claimedAt(formatDate(locale, order.claimedAt, true))}</span>}
-                      {order.confirmedAt && <span className="block text-muted-foreground">{text.confirmedAt(formatDate(locale, order.confirmedAt, true))}</span>}
-                      {order.cancelReason && <span className="block text-muted-foreground">“{order.cancelReason}”</span>}
-                    </TableCell>
-                    <TableCell className="max-w-44 pr-5">
-                      {isOpen && (
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button size="sm" onClick={() => confirm(order)} title={text.confirm}>
-                            <Check />
-                            {text.confirmShort}
-                          </Button>
-                          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelling(order)}>
-                            {text.cancel}
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      <MoreButton cursor={list.cursor} isLoading={list.isLoading} onMore={list.more} label={text.more} />
-      {cancelling && <CancelOrderDialog locale={locale} order={cancelling} onClose={() => setCancelling(null)} onDone={list.reload} />}
-    </>
-  );
-}
-
-function CancelOrderDialog({ locale, order, onClose, onDone }: { locale: Locale; order: PaymentOrder; onClose: () => void; onDone: () => void }) {
+export function CancelOrderDialog({ locale, order, onClose, onDone }: { locale: Locale; order: PaymentOrder; onClose: () => void; onDone: () => void }) {
   const text = proStrings(locale);
   const [reason, setReason] = useState("");
   return (

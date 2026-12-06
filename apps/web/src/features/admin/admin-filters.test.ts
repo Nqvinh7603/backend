@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { inboxPath, mergePinned, moderationSources, peopleRequest, readModerationView, readOrdersView, readPeopleView, statusesFor } from "./admin-filters";
+
+const params = (query: string) => new URLSearchParams(query);
+
+describe("People table URL state", () => {
+  it("Given no query, Then All everywhere, page 1 of 50, newest first", () => {
+    const view = readPeopleView(params(""));
+    expect(view).toEqual({ query: "", plan: "all", consent: "all", role: "all", size: 50, page: 1 });
+    expect(peopleRequest(view).toString()).toBe("size=50&offset=0");
+  });
+
+  it("Given plan, consent, role, search and page 3, Then every API parameter with the page offset", () => {
+    const view = readPeopleView(params("q=%20an%20&plan=lifetime&consent=no&role=ADMIN&page=3"));
+    expect(view).toMatchObject({ query: " an ", plan: "lifetime", consent: "no", role: "ADMIN", page: 3 });
+    expect(Object.fromEntries(peopleRequest(view))).toEqual({ query: "an", plan: "lifetime", consent: "no", role: "ADMIN", size: "50", offset: "100" });
+  });
+
+  it("Given role=staff (old Staff tab), Then the admins filter instead of a role key", () => {
+    expect(Object.fromEntries(peopleRequest(readPeopleView(params("role=staff"))))).toMatchObject({ filter: "admins" });
+    expect(peopleRequest(readPeopleView(params("role=staff"))).has("role")).toBe(false);
+  });
+
+  it("Given unknown values from a hand-typed link, Then they fall back to All", () => {
+    expect(readPeopleView(params("plan=gold&consent=maybe&page=-2&size=7"))).toMatchObject({ plan: "all", consent: "all", page: 1, size: 50 });
+  });
+});
+
+describe("Orders table URL state", () => {
+  it("Given no query, Then All kinds and statuses", () => {
+    const view = readOrdersView(params(""));
+    expect(view).toEqual({ kind: "all", status: "all", query: "" });
+    expect(inboxPath(view, null)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&size=50");
+  });
+
+  it("Given needs-action requests, a search and a cursor, Then the inbox API query", () => {
+    const view = readOrdersView(params("kind=request&status=action&q=SRAB25Z"));
+    expect(inboxPath(view, "1:123:REQUEST:9")).toBe("/admin/pro/inbox?kind=REQUEST&status=ACTION&size=50&q=SRAB25Z&cursor=1%3A123%3AREQUEST%3A9");
+  });
+
+  it("Given an order status from an old link, Then it is kept", () => {
+    expect(readOrdersView(params("status=PAID_CLAIMED")).status).toBe("PAID_CLAIMED");
+    expect(readOrdersView(params("status=nope&kind=x"))).toMatchObject({ status: "all", kind: "all" });
+  });
+
+  it("Status choices follow the type: no Approved for orders, no Confirmed for requests", () => {
+    expect(statusesFor("order")).not.toContain("APPROVED");
+    expect(statusesFor("order")).toContain("PAID_CLAIMED");
+    expect(statusesFor("request")).not.toContain("CONFIRMED");
+    expect(statusesFor("request")).toContain("APPROVED");
+    expect(statusesFor("all")).toEqual(expect.arrayContaining(["all", "action", "PENDING", "CONFIRMED", "APPROVED"]));
+  });
+});
+
+describe("Content table", () => {
+  it("Given no query, Then All types and statuses", () => {
+    expect(readModerationView(params(""))).toEqual({ type: "all", status: "all" });
+    expect(readModerationView(params("type=comment&status=action"))).toEqual({ type: "comment", status: "action" });
+  });
+
+  it("Only loads the kinds the viewer may moderate and the filter keeps", () => {
+    const both = { comments: true, contributions: true };
+    expect(moderationSources({ type: "all", status: "all" }, both)).toEqual({ comments: true, contributions: true });
+    expect(moderationSources({ type: "comment", status: "all" }, both)).toEqual({ comments: true, contributions: false });
+    expect(moderationSources({ type: "all", status: "all" }, { comments: true, contributions: false })).toEqual({ comments: true, contributions: false });
+  });
+
+  it("Given two lists, Then pinned rows first, then newest first, ties keep input order", () => {
+    const rows = mergePinned(
+      [
+        { id: "c-reported-old", pinned: true, createdAt: "2026-12-01T00:00:00Z" },
+        { id: "c-new", pinned: false, createdAt: "2026-12-06T00:00:00Z" },
+      ],
+      [
+        { id: "k-pending", pinned: true, createdAt: "2026-12-03T00:00:00Z" },
+        { id: "k-done", pinned: false, createdAt: "2026-12-05T00:00:00Z" },
+        { id: "k-tie", pinned: false, createdAt: "2026-12-06T00:00:00Z" },
+      ],
+    );
+    expect(rows.map((row) => row.id)).toEqual(["k-pending", "c-reported-old", "c-new", "k-tie", "k-done"]);
+  });
+});

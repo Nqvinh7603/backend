@@ -83,6 +83,26 @@ export function FilterMenu({ locale, sections, active }: { locale: Locale; secti
   );
 }
 
+// Ô chọn một bộ lọc ngay trên đầu bảng, nhãn nằm trong ô: "Gói: Tất cả". Mặc định luôn là Tất cả.
+export function FilterSelect({ label, value, options, onChange, className }: { label: string; value: string; options: FilterOption[]; onChange: (value: string) => void; className?: string }) {
+  const current = options.find((option) => option.value === value) ?? options[0];
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className={cn("h-9 w-auto max-w-full shrink-0 gap-1.5 bg-card md:h-9", className)}>
+        <span className="text-muted-foreground">{label}:</span>
+        <SelectValue>{current?.label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="start">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function SortSelect({ locale, value, options, onChange }: { locale: Locale; value: string; options: FilterOption[]; onChange: (value: string) => void }) {
   return (
     <Select value={value} onValueChange={onChange}>

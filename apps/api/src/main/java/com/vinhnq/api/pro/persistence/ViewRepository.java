@@ -117,13 +117,16 @@ public class ViewRepository {
 			.update() == 1;
 	}
 
-	public List<ProAlert> alerts(boolean openOnly, Long before, int limit) {
+	/** Open alerts first (pinned), then newest first; the keyset is (open, id) after {@code beforeOpen, before}. */
+	public List<ProAlert> alerts(boolean openOnly, boolean beforeOpen, Long before, int limit) {
 		return jdbc.sql("select x.id, x.kind, x.day, x.detail, x.created_at, x.acknowledged_at, " + Rows.USER_COLUMNS
 				+ " from pro_alert x" + Rows.USER_JOIN
 				+ " where (not :openOnly or x.acknowledged_at is null)"
-				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
-				+ " order by x.id desc limit :limit")
+				+ " and (cast(:before as bigint) is null or ((case when x.acknowledged_at is null then 1 else 0 end), x.id)"
+				+ " < (:beforeOpen, cast(:before as bigint)))"
+				+ " order by (case when x.acknowledged_at is null then 1 else 0 end) desc, x.id desc limit :limit")
 			.param("openOnly", openOnly)
+			.param("beforeOpen", beforeOpen ? 1 : 0)
 			.param("before", before)
 			.param("limit", limit)
 			.query((rs, n) -> new ProAlert(rs.getLong("id"), Rows.user(rs), AlertKind.valueOf(rs.getString("kind")),

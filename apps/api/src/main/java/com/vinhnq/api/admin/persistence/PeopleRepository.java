@@ -74,7 +74,7 @@ public class PeopleRepository {
 				select u.id, u.email, u.name, u.avatar_url, u.status, u.created_at, u.last_login_at, u.notify_new_posts,
 				       u.marketing_consent_at, u.marketing_consent_source, u.marketing_opt_out_at,
 				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
-				       ss.source as signup_source, ps.last_active_day,
+				       ss.source as signup_source, ps.last_active_day, coalesce(ps.questions_learned, 0) as learned,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
 				       """ + PRO_SOURCE + FROM + """
 				left join entitlement ce on ce.id = p.current_id
@@ -114,6 +114,16 @@ public class PeopleRepository {
 			where.append(" and u.status = :status");
 			params.put("status", search.status());
 		}
+		if (search.plan() != null) {
+			where.append(switch (search.plan()) {
+				case "PRO" -> " and coalesce(p.active, false)";
+				case "LIFETIME" -> " and coalesce(p.active, false) and p.expires_at is null";
+				default -> " and not coalesce(p.active, false)";
+			});
+		}
+		if (search.consent() != null) {
+			where.append(search.consent() ? " and u.marketing_consent_at is not null" : " and u.marketing_consent_at is null");
+		}
 		String query = search.query();
 		if (query == null || query.isBlank()) {
 			return where.toString();
@@ -137,7 +147,7 @@ public class PeopleRepository {
 				instant(rs.getTimestamp("last_login_at")), lastActive == null ? null : lastActive.toLocalDate(),
 				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro,
 				instant(rs.getTimestamp("marketing_consent_at")), rs.getString("marketing_consent_source"),
-				instant(rs.getTimestamp("marketing_opt_out_at")));
+				instant(rs.getTimestamp("marketing_opt_out_at")), rs.getInt("learned"));
 	}
 
 	private static Instant instant(Timestamp value) {

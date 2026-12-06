@@ -117,6 +117,44 @@ class AdminPeopleTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenPlanAndConsentFilters_whenListing_thenOnlyMatchingRowsAndTotal() throws Exception {
+		AppUser timed = tagged("timed");
+		AppUser lifetime = tagged("lifetime");
+		AppUser free = tagged("free");
+		AppUser optedOut = tagged("optout");
+		pro(timed.id(), "PAYMENT", "now() - interval '1 day'", "now() + interval '30 days'", false);
+		pro(lifetime.id(), "PAYMENT", "now() - interval '1 day'", null, false);
+		users.setMarketingConsent(timed, true, ConsentSource.SIGNUP);
+		users.setMarketingConsent(optedOut, false, null);
+
+		assertThat(ids(list("query=" + tag + "&plan=pro"))).containsExactly(lifetime.id(), timed.id());
+		assertThat(ids(list("query=" + tag + "&plan=LIFETIME"))).containsExactly(lifetime.id());
+		String freeBody = list("query=" + tag + "&plan=free");
+		assertThat(ids(freeBody)).containsExactly(optedOut.id(), free.id());
+		assertThat((Integer) JsonPath.read(freeBody, "$.total")).isEqualTo(2);
+		assertThat(ids(list("query=" + tag + "&consent=yes"))).containsExactly(timed.id());
+		assertThat(ids(list("query=" + tag + "&consent=no"))).containsExactly(optedOut.id(), free.id(), lifetime.id());
+		assertThat(ids(list("query=" + tag + "&consent=no&plan=pro"))).containsExactly(lifetime.id());
+		mvc.perform(get("/api/admin/people?plan=gold").with(signedInAs(owner))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/people?consent=maybe").with(signedInAs(owner))).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenProfileStats_whenListing_thenLearnedQuestionsPerRow() throws Exception {
+		AppUser learner = tagged("learner");
+		AppUser fresh = tagged("fresh");
+		jdbc.update("""
+				insert into profile_stats (user_id, progress_version, streak, longest_streak, active_days_week,
+				    questions_learned, questions_week, vocab_learned)
+				values (?, 1, 0, 0, 0, 13, 0, 0)""", learner.id());
+
+		String body = list("query=" + tag);
+
+		assertThat(row(body, learner.id())).containsEntry("learned", 13);
+		assertThat(row(body, fresh.id())).containsEntry("learned", 0);
+	}
+
+	@Test
 	void givenSearchByEmailOrName_whenListing_thenCaseInsensitiveAndWildcardsAreLiteral() throws Exception {
 		AppUser byName = tagged("Alpha");
 		AppUser byEmail = existingUser();

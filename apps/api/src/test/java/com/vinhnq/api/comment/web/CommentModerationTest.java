@@ -10,8 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -38,6 +42,43 @@ class CommentModerationTest extends CommentSupport {
 			report(existingUser(), id, "ABUSE").andExpect(status().isOk());
 		}
 		return id;
+	}
+
+	@Test
+	void givenReportedAndPlainComments_whenListingAll_thenReportedPinnedThenNewestFirstAcrossPages() throws Exception {
+		long plain = commentId(author, target, null, "plain words");
+		long reported = commentId(author, target, null, "rude words");
+		report(existingUser(), reported, "SPAM").andExpect(status().isOk());
+		long newer = commentId(author, target, null, "newer words");
+
+		List<Map<String, Object>> rows = new ArrayList<>();
+		String cursor = null;
+		int pages = 0;
+		do {
+			String body = mvc.perform(get("/api/admin/comments").param("filter", "ALL")
+				.param("cursor", cursor == null ? "" : cursor)
+				.with(signedInAs(editor))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			rows.addAll(JsonPath.read(body, "$.items"));
+			cursor = JsonPath.read(body, "$.nextCursor");
+			pages++;
+		}
+		while (cursor != null && pages < 500);
+
+		List<Long> ids = rows.stream().map(row -> ((Number) row.get("id")).longValue()).toList();
+		assertThat(ids).doesNotHaveDuplicates().contains(plain, reported, newer);
+		assertThat(ids.indexOf(reported)).isLessThan(ids.indexOf(newer));
+		assertThat(ids.indexOf(newer)).isLessThan(ids.indexOf(plain));
+		// Every reported row comes before every other row; inside each group the newest (highest id) first.
+		List<Boolean> pinned = rows.stream().map(row -> ((Number) row.get("reportCount")).intValue() > 0).toList();
+		assertThat(pinned.indexOf(false) == -1 || !pinned.subList(pinned.indexOf(false), pinned.size()).contains(true))
+			.isTrue();
+		assertThat(rows.stream().map(row -> (String) row.get("status"))).doesNotContain("DELETED");
+		mvc.perform(get("/api/admin/comments").param("filter", "ALL").param("cursor", "5").with(signedInAs(editor)))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/comments").param("filter", "REPORTED").param("cursor", "1:5")
+			.with(signedInAs(editor))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/comments").param("filter", "ALL").with(signedInAs(existingUser())))
+			.andExpect(status().isForbidden());
 	}
 
 	@Test

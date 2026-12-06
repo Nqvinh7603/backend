@@ -50,13 +50,14 @@ export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: 
 const ADMIN_ICONS: Record<AdminArea, LucideIcon> = {
   overview: LayoutDashboard,
   people: Users,
-  payments: ReceiptText,
+  orders: ReceiptText,
   content: FileText,
-  system: Settings,
+  settings: Settings,
 };
 
-// Nhóm Quản trị = năm trang của khu quản trị (features/admin/sections.ts), mỗi trang ẩn khi không mở được tab nào.
-// Tab là trang con nên tiền tố URL của trang làm mục sáng; Tổng quan khớp mọi đường còn lại dưới /admin (cả /admin/sources).
+// Nhóm Quản trị = năm trang của khu quản trị (features/admin/sections.ts): Tổng quan, Người dùng, Đơn hàng, Nội dung, Cài đặt;
+// mỗi trang ẩn khi không mở được trang con nào. Tab là trang con nên tiền tố URL của trang làm mục sáng; Tổng quan khớp mọi
+// đường còn lại dưới /admin (cả /admin/activity, /admin/sources).
 function adminItems(locale: Locale): NavItem[] {
   const text = areaStrings(locale);
   return ADMIN_AREAS.map((area) => ({

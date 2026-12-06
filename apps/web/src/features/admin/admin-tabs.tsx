@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
 import { areaStrings } from "./area-strings";
-import { badgeOf, pageHref, type AdminPageKey } from "./sections";
+import { badgesOf, pageHref, type AdminPageKey } from "./sections";
 
 // Hàng tab ngang trong đầu trang quản trị: mỗi tab là một link (URL riêng, Back và chia sẻ link giữ tab). Đây là phần của đầu
 // trang, không phải cột menu thứ hai: sidebar chính vẫn là nơi điều hướng duy nhất. Số bên cạnh nhãn: việc đang chờ (ô nhấn,
@@ -18,8 +18,7 @@ export function AdminTabs({ locale, tabs, current, label, counts }: { locale: Lo
       <ul className="flex min-w-max gap-1 border-b border-border">
         {tabs.map((key) => {
           const isActive = key === current;
-          const badge = badgeOf(key);
-          const pending = badge ? (summary?.[badge] ?? 0) : 0;
+          const pending = badgesOf(key).reduce((sum, badge) => sum + (summary?.[badge] ?? 0), 0);
           const count = counts?.[key];
           return (
             <li key={key}>

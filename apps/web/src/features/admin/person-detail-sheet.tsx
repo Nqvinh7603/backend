@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { canImpersonate } from "@/features/access/impersonation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, type PersonDetail } from "@/features/api/client";
+import { api, type Person, type PersonDetail } from "@/features/api/client";
+import { consentStatus } from "@/features/account/marketing";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LoadError } from "./list-states";
-import { formatDay } from "./people-format";
+import { formatDay, lastActiveDay } from "./people-format";
 import { peopleStrings } from "./people-strings";
 import { activityLevels, authMethods, onboardingSteps, type AuthMethod, type OnboardingStep } from "./person-detail-format";
 import { impersonateLabel } from "./impersonate-dialog";
@@ -116,16 +117,18 @@ const TEXT = {
 
 type Text = (typeof TEXT)["vi"];
 
-// Ngăn Chi tiết người dùng (05/12/2026, chủ dự án: "bấm vào dòng để xem chi tiết"): chỉ OWNER, chỉ đọc; nút đăng nhập hộ mở hộp xác nhận (impersonate-dialog.tsx).
-// Trượt từ phải, rộng 30rem; dưới sm phủ cả màn. Một lần gọi API; bảng cá nhân chỉ hiện số đếm.
-// Nút "Đăng nhập với tư cách người này" ở đầu ngăn: chỉ với thành viên thường còn hoạt động, không phải chính mình.
-export function PersonDetailSheet({ locale, userId, actorId, onClose, onImpersonate }: { locale: Locale; userId: number | null; actorId: number; onClose: () => void; onImpersonate: (person: { id: number; name?: string | null; email: string }) => void }) {
+// Ngăn chi tiết người dùng (06/12/2026, phương án A: bấm một dòng của bảng Người dùng thì ngăn ~400px trượt ra bên phải).
+// Ai mở bảng (users.read) cũng thấy phần tóm tắt từ dòng (gói, nguồn, số câu đã học, hoạt động) và các thao tác mình có quyền
+// (`actions`: vai trò, Pro, khoá tài khoản). Phần chi tiết hoạt động, đơn hàng và nút đăng nhập hộ chỉ OWNER (`canDetail`), mỗi
+// lần mở được ghi nhật ký ở API. Không chặn bảng (modal={false}): bấm dòng khác thì đổi người, bấm ra ngoài bảng thì đóng.
+export function PersonDetailSheet({ locale, userId, person, canDetail, actorId, actions, onClose, onImpersonate }: { locale: Locale; userId: number | null; person?: Person; canDetail: boolean; actorId: number; actions?: ReactNode; onClose: () => void; onImpersonate: (person: { id: number; name?: string | null; email: string }) => void }) {
   const text = TEXT[locale];
+  const people = peopleStrings(locale);
   const [state, setState] = useState<{ id: number; detail?: PersonDetail; error?: string } | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (userId === null) return;
+    if (userId === null || !canDetail) return;
     let isCurrent = true;
     api<PersonDetail>(`/admin/people/${userId}/detail?lang=${locale}`).then(
       (detail) => isCurrent && setState({ id: userId, detail }),
@@ -134,43 +137,86 @@ export function PersonDetailSheet({ locale, userId, actorId, onClose, onImperson
     return () => {
       isCurrent = false;
     };
-  }, [userId, locale, version]);
+  }, [userId, locale, version, canDetail]);
 
-  const current = state && state.id === userId ? state : null;
+  const current = canDetail && state && state.id === userId ? state : null;
   const detail = current?.detail;
+  const name = detail ? detail.account.name || detail.account.email : person ? person.name || person.email : null;
+  const email = detail?.account.email ?? person?.email;
+  const avatar = detail?.account.avatarUrl ?? person?.avatarUrl;
 
   return (
-    <Sheet open={userId !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]">
-        <div className="flex items-center gap-3 border-b border-border px-6 pt-5 pb-4 pr-14">
-          {detail ? (
+    <Sheet open={userId !== null} modal={false} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[25rem]"
+        // Bấm một dòng khác của bảng thì đổi người đang xem, không đóng rồi mở lại.
+        onInteractOutside={(event) => {
+          if ((event.target as Element | null)?.closest?.("[data-person-row]")) event.preventDefault();
+        }}
+      >
+        <div className="flex items-center gap-3 border-b border-border px-5 pt-5 pb-4 pr-14">
+          {name ? (
             <Avatar className="size-10">
-              {detail.account.avatarUrl && <AvatarImage src={detail.account.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-              <AvatarFallback>{(detail.account.name || detail.account.email).slice(0, 1).toUpperCase()}</AvatarFallback>
+              {avatar && <AvatarImage src={avatar} alt="" referrerPolicy="no-referrer" />}
+              <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
             </Avatar>
           ) : (
             <Skeleton className="size-10 shrink-0" />
           )}
           <div className="min-w-0">
-            <SheetTitle className="truncate text-lg font-semibold">{detail ? detail.account.name || detail.account.email : text.title}</SheetTitle>
-            <SheetDescription className="truncate text-meta">{detail ? detail.account.email : text.readOnly}</SheetDescription>
+            <SheetTitle className="truncate text-item">{name ?? text.title}</SheetTitle>
+            <SheetDescription className="truncate text-meta">{email ?? (canDetail ? text.readOnly : people.sheet.notOnPage)}</SheetDescription>
           </div>
         </div>
-        {detail && canImpersonate(actorId, detail.account) && (
-          <div className="border-b border-border px-6 py-3">
-            <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => onImpersonate(detail.account)}>
-              <LogIn aria-hidden />
-              {impersonateLabel(locale)}
-            </Button>
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          {current?.error && <LoadError locale={locale} message={current.error} onRetry={() => setVersion((value) => value + 1)} />}
-          {!current && <DetailSkeleton />}
-          {detail && <DetailBody locale={locale} text={text} detail={detail} />}
+        <div className="flex-1 overflow-y-auto px-5 py-5">
+          {person && !detail && <RowSummary locale={locale} person={person} />}
+          {(actions || (detail && canImpersonate(actorId, detail.account))) && (
+            <div className={cn("flex flex-wrap gap-2", (person || detail) && "mb-6", person && !detail && "mt-6")}>
+              {actions}
+              {detail && canImpersonate(actorId, detail.account) && (
+                <Button size="sm" variant="outline" onClick={() => onImpersonate(detail.account)}>
+                  <LogIn aria-hidden />
+                  {impersonateLabel(locale)}
+                </Button>
+              )}
+            </div>
+          )}
+          {canDetail ? (
+            <>
+              {current?.error && <LoadError locale={locale} message={current.error} onRetry={() => setVersion((value) => value + 1)} />}
+              {!current && <DetailSkeleton />}
+              {detail && <DetailBody locale={locale} text={text} detail={detail} />}
+            </>
+          ) : (
+            <p className="mt-2 text-meta text-muted-foreground">{people.sheet.ownerOnly}</p>
+          )}
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// Tóm tắt từ dòng của bảng (không gọi API): ai có users.read cũng xem được.
+function RowSummary({ locale, person }: { locale: Locale; person: Person }) {
+  const people = peopleStrings(locale);
+  const admin = adminStrings(locale);
+  const active = lastActiveDay(person);
+  const plan = person.pro ? `${people.pro} · ${person.pro.expiresAt ? people.proUntil(formatDay(locale, person.pro.expiresAt)!) : people.proForever} · ${people.proSource[person.pro.source]}` : people.free;
+  return (
+    <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5 text-ui">
+      <Row label={people.sheet.plan}>{plan}</Row>
+      <Row label={people.sheet.joined}>
+        {formatDay(locale, person.createdAt)}
+        {person.signupSource && <span className="text-muted-foreground"> · {people.sheet.source} <span className="font-mono text-meta">{person.signupSource}</span></span>}
+      </Row>
+      <Row label={people.sheet.learned}>{people.sheet.learnedValue(person.learned ?? 0)}</Row>
+      <Row label={people.sheet.lastActive}>{active ? formatDay(locale, active) : people.never}</Row>
+      <Row label={people.sheet.role}>
+        {roleLabel(admin, person.role, person.roleName)}
+        {person.status === "DISABLED" && <span className="ml-2 border border-border px-1.5 text-meta text-muted-foreground">{people.disabled}</span>}
+      </Row>
+      <Row label={people.sheet.email}>{consentStatus(person) === "consented" ? people.consentYes : people.consentNo}</Row>
+    </dl>
   );
 }
 
