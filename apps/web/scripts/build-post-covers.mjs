@@ -6,6 +6,7 @@
 //   public/covers/posts/<lang>/<slug>.svg   bìa 1200×630 cho card và đầu bài (chữ đã đổi thành nét: hiển thị giống nhau mọi máy)
 //   public/covers/og/<lang>/<slug>.png      cùng bìa dạng PNG cho og:image (LinkedIn, Facebook không đọc SVG)
 //   public/covers/stages/<lang>/<id>.svg    bìa chặng (trang Lộ trình)
+//   public/covers/backdrops/<id>.svg        nền chặng không chữ (bìa thẻ nhóm trang Phỏng vấn)
 //   public/covers/og/<lang>/_site.png       ảnh chia sẻ chung của site (trang chủ, thư viện, từ vựng…)
 //   src/features/posts/cover-overrides.json slug → ảnh tự làm
 // Ảnh tự làm: đặt public/covers/<slug>.(png|jpg|webp); script dùng nó cho card và cắt 1200×630 cho og:image.
@@ -21,7 +22,7 @@ import opentype from "opentype.js";
 import sharp from "sharp";
 import * as simpleIcons from "simple-icons";
 import { stages } from "../../../src/data/roadmap.ts";
-import { AREA_THEMES, balanceLines, coverText, coverTheme, pickCoverIcon, postCoverTheme, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
+import { AREA_THEMES, STAGE_THEMES, balanceLines, coverText, coverTheme, pickCoverIcon, postCoverTheme, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
 import { areaNames } from "../../../src/lib/taxonomy.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -245,7 +246,19 @@ function renderCover({ text, label, icon, theme, brand }) {
   const tileParts = `<rect x="${tx + 14}" y="${ty + 14}" width="${tile}" height="${tile}" fill="${deep}" fill-opacity="0.55"/><rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" fill="#ffffff"/>${iconMarkup(icon, theme.bg, tx + 60, ty + 60, tile - 120)}`;
 
   const glyphDefs = [...defs.values()].filter(Boolean).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${glyphDefs}<pattern id="d" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffffff" fill-opacity="0.09"/></pattern></defs><rect width="${W}" height="${H}" fill="${theme.bg}"/><rect width="${W}" height="${H}" fill="url(#d)"/><g stroke="#ffffff" stroke-opacity="0.13" stroke-width="3" fill="#ffffff" fill-opacity="0.07">${MOTIFS[theme.motif]()}</g>${tileParts}${parts.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${glyphDefs}${DOTS}</defs>${background(theme)}${tileParts}${parts.join("")}</svg>`;
+}
+
+// Nền bìa: màu chặng + lưới chấm + hoạ tiết nét trắng mờ (nửa phải). Bìa bài viết và nền bìa thẻ nhóm Phỏng vấn dùng chung.
+const DOTS = `<pattern id="d" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffffff" fill-opacity="0.09"/></pattern>`;
+function background(theme) {
+  return `<rect width="${W}" height="${H}" fill="${theme.bg}"/><rect width="${W}" height="${H}" fill="url(#d)"/><g stroke="#ffffff" stroke-opacity="0.13" stroke-width="3" fill="#ffffff" fill-opacity="0.07">${MOTIFS[theme.motif]()}</g>`;
+}
+
+// Nền không chữ, không ô logo (public/covers/backdrops/<chặng>.svg): bìa thẻ nhóm trang Phỏng vấn đặt ô logo HTML lên trên
+// (group-visual.ts groupBackdropSrc). Thẻ thấp và rộng (~3:1) nên cắt dải giữa; nét 3px ở tỉ lệ ~0.35 còn ~1px như bìa ở card.
+function renderBackdrop(theme) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="xMaxYMid slice"><defs>${DOTS}</defs>${background(theme)}</svg>`;
 }
 
 // ---------- Dữ liệu ----------
@@ -316,6 +329,9 @@ for (const locale of LOCALES) {
     mkdirSync(dirname(sitePng), { recursive: true });
     await sharp(Buffer.from(siteSvg)).png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 }).toFile(sitePng);
   }
+}
+if (!only) {
+  for (const id of [...Object.keys(STAGE_THEMES), "default"]) await write(renderBackdrop(coverTheme(id === "default" ? undefined : id)), join(PUBLIC, "covers/backdrops", `${id}.svg`));
 }
 if (!only) writeFileSync(join(ROOT, "src/features/posts/cover-overrides.json"), `${JSON.stringify(overrides, null, 2)}\n`);
 console.log(`${count} covers, SVG ${Math.round(svgBytes / 1024)} KB, PNG ${Math.round(pngBytes / 1024)} KB, ${Object.keys(overrides).length} overrides`);

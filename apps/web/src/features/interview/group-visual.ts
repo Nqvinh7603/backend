@@ -28,6 +28,22 @@ export function groupLogoSrc(logo: string) {
   return `/icons/logos/${logo}.svg`;
 }
 
+// Nền bìa thẻ nhóm: nền chặng không chữ (màu + lưới chấm + hoạ tiết nét như bìa bài viết), vẽ sẵn bởi
+// scripts/build-post-covers.mjs ra public/covers/backdrops/<chặng>.svg; nhóm lạ dùng nền mặc định.
+export function groupBackdropSrc(groupId: string) {
+  return `/covers/backdrops/${VISUALS[groupId]?.stage ?? "default"}.svg`;
+}
+
+// Lưới thẻ không để một thẻ lẻ trơ trọi ở hàng cuối: trả vị trí các thẻ rộng gấp đôi (chiếm 2 cột) để mọi hàng đầy.
+// Dư 1 ở lưới 2 cột: thẻ đầu rộng. Lưới 3 cột: dư 2 thì thẻ cuối rộng; dư 1 thì thẻ đầu và thẻ cuối rộng (7 thẻ = 2+1 / 3 / 1+2).
+// Ít thẻ hơn số cột (đang lọc tìm) thì để nguyên.
+export function wideCards(count: number, columns: 2 | 3): number[] {
+  const rest = count % columns;
+  if (count < columns || rest === 0) return [];
+  if (columns === 2) return [0];
+  return rest === 2 ? [count - 1] : count >= 4 ? [0, count - 1] : [];
+}
+
 export type LevelSplit = { level: "junior" | "mid" | "senior"; count: number; percent: number };
 
 // Thanh cấp độ một dòng: phần trăm từng cấp, cấp 0 câu vẫn giữ chỗ (0%) để nhãn dưới thanh luôn đủ ba.
