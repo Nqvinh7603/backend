@@ -69,6 +69,8 @@ x-api: &api
     MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     COOKIE_SECURE: "true"
     CONTENT_TOKEN: ${CONTENT_TOKEN:-}
+    # Khoá HMAC của tên ẩn danh trên bảng xếp hạng; trống = suy từ CONTENT_TOKEN. Đổi khoá là đổi mọi tên ẩn danh.
+    LEADERBOARD_ALIAS_SECRET: ${LEADERBOARD_ALIAS_SECRET:-}
     VIETQR_BASE_PAYLOAD: ${VIETQR_BASE_PAYLOAD:-}
     VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-NGUYEN QUANG VINH}
     ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-contact@steelreed.com}

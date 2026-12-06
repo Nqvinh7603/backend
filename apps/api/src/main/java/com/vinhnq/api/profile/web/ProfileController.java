@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Public profile and leaderboard reads are open and cacheable; the settings need a session. */
 @RestController
-@Tag(name = "Profiles", description = "Opt-in public learning profiles and the leaderboard")
+@Tag(name = "Profiles", description = "Opt-in public learning profiles and the opt-out, anonymous leaderboard")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProfileController {
 
@@ -44,10 +46,11 @@ class ProfileController {
 
 	private final LeaderboardService leaderboard;
 
-	record SettingsBody(@Size(max = 30) String username, @NotNull Boolean isPublic) {
+	/** {@code leaderboardHidden}: null on a PUT keeps the current switch (older clients do not send it). */
+	record SettingsBody(@Size(max = 30) String username, @NotNull Boolean isPublic, Boolean leaderboardHidden) {
 
 		static SettingsBody from(ProfileSettings s) {
-			return new SettingsBody(s.username(), s.isPublic());
+			return new SettingsBody(s.username(), s.isPublic(), s.leaderboardHidden());
 		}
 
 	}
@@ -61,10 +64,20 @@ class ProfileController {
 		return SettingsBody.from(profiles.settings(principal.id()));
 	}
 
-	/** Choose a username and/or switch the profile public or private (private also leaves the leaderboard). */
+	/**
+	 * Choose a username, switch the profile public or private (private keeps the member on the boards, anonymously)
+	 * and/or hide from every leaderboard.
+	 */
 	@PutMapping("/api/me/profile")
 	SettingsBody update(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody SettingsBody body) {
-		return SettingsBody.from(profiles.update(principal.id(), body.username(), body.isPublic()));
+		return SettingsBody.from(
+				profiles.update(principal.id(), body.username(), body.isPublic(), body.leaderboardHidden()));
+	}
+
+	/** The member's alias and standings, to mark "Bạn" on the public (cacheable, anonymous) board. Never cached. */
+	@GetMapping("/api/me/leaderboard")
+	ResponseEntity<LeaderboardService.Me> myLeaderboard(@AuthenticationPrincipal SessionUser principal) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(leaderboard.me(principal.id()));
 	}
 
 	/** 404 for private, disabled and unknown profiles alike. */

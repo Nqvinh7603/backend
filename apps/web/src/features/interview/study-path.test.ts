@@ -1,9 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LEGACY_ROADMAP_REDIRECTS } from "./roadmap-redirects";
-import { buildStudySteps, STAGE_INTERVIEW_TOPICS, stageOfMockSearch, studyProgress, topPosts, type StudyStage, type StudyTopicInput } from "./study-path";
-import { studyPathStrings } from "./study-path-strings";
+import { buildStudySteps, STAGE_INTERVIEW_TOPICS, stageOfMockSearch, stepWindow, studyProgress, topPosts, type StudyStage, type StudyTopicInput } from "./study-path";
+import { roadmapStrings } from "@/features/roadmap/strings";
 
 const levels = { junior: 1, mid: 0, senior: 0 };
 const sub = (id: string, slugs: string[], posts: string[] = []) => ({ id, title: id.toUpperCase(), description: `about ${id}`, slugs, levels, posts });
@@ -79,7 +78,7 @@ describe("study path stages and links", () => {
       const topicIds = STAGE_INTERVIEW_TOPICS[id] ?? [];
       expect(topicIds.length, id).toBeGreaterThan(0);
       for (const topic of topicIds) for (const lang of ["vi", "en"]) expect(fs.existsSync(path.join(root, lang, topic, "_index.md")), `${lang}/${topic}`).toBe(true);
-      for (const lang of ["vi", "en"] as const) expect(studyPathStrings(lang).intros[id], `${lang} intro ${id}`).toBeTruthy();
+      for (const lang of ["vi", "en"] as const) expect(roadmapStrings(lang).intros[id], `${lang} intro ${id}`).toBeTruthy();
     }
   });
 
@@ -89,13 +88,28 @@ describe("study path stages and links", () => {
     expect(stageOfMockSearch("?stage=constructor")).toBeUndefined();
     expect(stageOfMockSearch("")).toBeUndefined();
   });
+});
 
-  it("Given the old roadmap URLs, When redirected, Then both locales go permanently (308) to the study path tab", () => {
-    expect(LEGACY_ROADMAP_REDIRECTS).toEqual([
-      { source: "/roadmap", destination: "/interview/roadmap/", permanent: true },
-      { source: "/roadmap/", destination: "/interview/roadmap/", permanent: true },
-      { source: "/en/roadmap", destination: "/en/interview/roadmap/", permanent: true },
-      { source: "/en/roadmap/", destination: "/en/interview/roadmap/", permanent: true },
-    ]);
+describe("study path step window", () => {
+  const shown = (visible: boolean[]) => visible.flatMap((isShown, index) => (isShown ? [index] : []));
+
+  it("Given a long stage, When the first step is the one to study, Then only it and the next two are shown", () => {
+    expect(shown(stepWindow(18, 0, false))).toEqual([0, 1, 2]);
+  });
+
+  it("Given a long stage, When step 5 is the one to study, Then the window starts at step 5", () => {
+    expect(shown(stepWindow(18, 4, false))).toEqual([4, 5, 6]);
+  });
+
+  it("Given a long stage, When the learner asks to see all steps, Then every step is shown", () => {
+    expect(stepWindow(18, 4, true).every(Boolean)).toBe(true);
+  });
+
+  it("Given a stage only one step longer than the window, When rendered, Then every step is shown (no toggle)", () => {
+    expect(stepWindow(4, 2, false).every(Boolean)).toBe(true);
+  });
+
+  it("Given the last step is the one to study, When rendered, Then the window does not run past the end", () => {
+    expect(shown(stepWindow(8, 7, false))).toEqual([7]);
   });
 });

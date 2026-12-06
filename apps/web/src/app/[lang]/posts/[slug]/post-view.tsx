@@ -87,7 +87,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
             <PostCover src={postCoverSrc(lang, slug)} className="aspect-[40/21] border border-border" priority />
             {stage && (
-              <MemberLink href={localePath(lang, `/interview/roadmap/#${stage.id}`)} className="mt-6 inline-flex underline-offset-4 hover:underline">
+              <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-6 inline-flex underline-offset-4 hover:underline">
                 <StageBadge stageId={stage.id} label={stage.title[lang]} className="hover:text-foreground" />
               </MemberLink>
             )}

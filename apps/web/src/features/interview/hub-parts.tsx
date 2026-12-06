@@ -14,7 +14,7 @@ import { isLearned } from "./deck";
 import { interviewStrings } from "./strings";
 
 // Trang chủ Phỏng vấn: HubStatus (khách: phần miễn phí + tạo tài khoản; thành viên: học tiếp) rồi một dòng chỉ lối cho người mới
-// (sang tab Lộ trình ôn).
+// (sang trang Lộ trình).
 // Ba thẻ "Bắt đầu thế nào?" cũ trùng với các tab ở đầu trang nên bỏ (05/12/2026).
 
 export function StartPaths({ locale }: { locale: Locale }) {
@@ -22,7 +22,7 @@ export function StartPaths({ locale }: { locale: Locale }) {
   return (
     <p className="mt-6 text-ui text-muted-foreground">
       {text.lead}{" "}
-      <Link href={localePath(locale, "/interview/roadmap/")} className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
+      <Link href={localePath(locale, "/roadmap/")} className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
         {text.link}
         <ArrowRight className="size-4" aria-hidden="true" />
       </Link>

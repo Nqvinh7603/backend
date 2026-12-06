@@ -20,6 +20,7 @@ type TabDef = { key: string; area: AdminArea; path: string; permissions: readonl
 export const ADMIN_TABS = [
   { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["users.read"] },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
+  { key: "peopleActivity", area: "people", path: "/admin/people/activity/", permissions: ["users.read"] },
   { key: "peoplePro", area: "people", path: "/admin/people/pro/", permissions: ["users.read"] },
   { key: "peopleNewsletter", area: "people", path: "/admin/people/newsletter/", permissions: ["users.read"] },
   { key: "peopleAdmins", area: "people", path: "/admin/people/admins/", permissions: ["users.read"] },

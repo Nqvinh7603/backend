@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { LEGACY_ROADMAP_REDIRECTS } from "./src/features/interview/roadmap-redirects";
+import { LEGACY_ROADMAP_REDIRECTS } from "./src/features/roadmap/redirects";
 
 // Gốc repo: bài viết (src/content/posts) và dữ liệu dùng chung (src/data, src/lib/i18n.ts) nằm ở đó,
 // dùng chung với site Astro cũ cho tới lúc chuyển hẳn.
@@ -56,7 +56,7 @@ const nextConfig: NextConfig = {
       { source: "/review/:path*", destination: "/interview/review/", permanent: true },
       { source: "/en/review", destination: "/en/interview/review/", permanent: true },
       { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
-      // Lộ trình (06/12/2026) thành tab Lộ trình ôn của Phỏng vấn: 308 giữ link cũ, #chặng đi theo.
+      // Lộ trình là trang riêng /roadmap/ (06/12/2026): /interview/roadmap/ cũ 308 về đây, #chặng đi theo.
       ...LEGACY_ROADMAP_REDIRECTS,
       // Luyện code không có trang danh sách riêng: danh sách nằm ở đầu Bài tập.
       { source: "/practice", destination: "/project/#practice", permanent: false },

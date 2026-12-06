@@ -9,6 +9,7 @@ import type { AdminRole, PeopleCounts, PermissionInfo } from "@/features/api/cli
 import { useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { ActivityPanel } from "./activity-panel";
 import { AdminOverview } from "./admin-overview";
 import { AdminTabs } from "./admin-tabs";
 import { AlertsPanel } from "./alerts-panel";
@@ -85,6 +86,8 @@ function PageBody({ locale, page, user, newsletterPosts, onPeopleCounts }: { loc
       return <AdminOverview locale={locale} actor={user} />;
     case "sources":
       return <SourcesPanel locale={locale} />;
+    case "peopleActivity":
+      return <ActivityPanel locale={locale} actor={user} />;
     case "invites":
       return <InvitesTabBody locale={locale} user={user} />;
     case "roles":
