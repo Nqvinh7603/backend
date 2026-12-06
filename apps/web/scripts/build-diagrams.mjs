@@ -24,6 +24,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import { DIAGRAM_DIR, diagramKey } from "../src/features/posts/diagram-key.ts";
+import { withIcons } from "../src/features/posts/diagram-icons.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT_DIRS = ["posts", "interview"].map((dir) => join(ROOT, "../../src/content", dir));
@@ -152,12 +153,15 @@ async function render(keys) {
     await Promise.all([400, 500, 600, 700].map((weight) => document.fonts.load(`${weight} 16px Inter`, sample)));
     await document.fonts.ready;
   });
+  // Logo công nghệ (Iconify logos) và icon nét mảnh (lucide) cho ô có icon: xem diagram-icons.ts.
+  const packs = ["logos", "lucide"].map((name) => ({ name, icons: JSON.parse(readFileSync(join(ROOT, `node_modules/@iconify-json/${name}/icons.json`), "utf8")) }));
+  await page.evaluate((list) => window.mermaid.registerIconPacks(list), packs);
   await page.evaluate((config) => window.mermaid.initialize(config), MERMAID_CONFIG);
 
   const results = [];
   const BATCH = 40;
   for (let start = 0; start < keys.length; start += BATCH) {
-    const batch = keys.slice(start, start + BATCH).map((key) => ({ key, source: diagrams.get(key).source }));
+    const batch = keys.slice(start, start + BATCH).map((key) => ({ key, source: withIcons(diagrams.get(key).source), plain: diagrams.get(key).source }));
     results.push(...(await page.evaluate(renderBatch, batch)));
     process.stdout.write(`\r  rendered ${Math.min(start + BATCH, keys.length)}/${keys.length}`);
   }
@@ -170,10 +174,14 @@ async function render(keys) {
 async function renderBatch(batch) {
   const stage = document.getElementById("stage");
   const out = [];
-  for (const { key, source } of batch) {
+  for (const { key, source, plain } of batch) {
     const id = `dg-${key}`;
     try {
-      const { svg } = await window.mermaid.render(id, source);
+      // Bản có icon lỗi cú pháp (ô lạ) thì vẽ bản gốc, không để mất sơ đồ.
+      const { svg } = await window.mermaid.render(id, source).catch(() => {
+        document.getElementById(`d${id}`)?.remove();
+        return window.mermaid.render(id, plain);
+      });
       stage.innerHTML = svg;
       const root = stage.querySelector("svg");
       out.push({ key, svg: root.outerHTML, ...auditOverflow(root) });
