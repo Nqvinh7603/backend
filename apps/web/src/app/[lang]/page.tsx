@@ -46,7 +46,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const sampleHref = questionHref(lang, SAMPLE_QUESTION.topic, SAMPLE_QUESTION.slug);
 
   return (
-    <PageBody className="mx-0">
+    <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
       {/* Thành viên mới (7 ngày đầu): thẻ "Bắt đầu" trên cùng, trên cả tiêu đề; người khác thẻ không vẽ gì. */}
       <OnboardingChecklist locale={lang} />

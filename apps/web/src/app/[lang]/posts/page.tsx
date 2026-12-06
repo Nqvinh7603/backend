@@ -51,7 +51,7 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
   };
 
   return (
-    <PageBody className="mx-0">
+    <PageBody>
       <Suspense fallback={<LibraryView {...props} />}>
         <LibraryBrowser {...props} />
       </Suspense>

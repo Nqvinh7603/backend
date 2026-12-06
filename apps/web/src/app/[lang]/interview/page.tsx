@@ -38,7 +38,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   };
 
   return (
-    <PageBody className="mx-0">
+    <PageBody>
       <InterviewHeader locale={lang} active="topics" lead={text.intro(total, groups.length)} />
       <HubStatus locale={lang} free={free} total={total} />
       <Suspense fallback={<TopicGridView {...gridProps} />}>
