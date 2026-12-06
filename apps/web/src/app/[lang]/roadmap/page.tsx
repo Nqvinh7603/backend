@@ -25,7 +25,7 @@ export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap
   if (!isLocale(lang)) notFound();
   const text = roadmapStrings(lang);
   return (
-    <PageBody className="mx-0">
+    <PageBody>
       <PageHeader title={text.title} lead={text.lead} />
       <RoadmapView locale={lang} stages={await studyPath(lang)} />
     </PageBody>
