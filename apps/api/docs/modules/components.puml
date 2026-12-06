@@ -72,6 +72,7 @@ Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Audi
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.User, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Progress, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")

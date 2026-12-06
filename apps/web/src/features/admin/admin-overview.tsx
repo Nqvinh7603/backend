@@ -143,8 +143,8 @@ function NumbersBlock({ locale, summary, isLoading }: { locale: Locale; summary?
 type ReferralOverview = { rewardedThisMonth: number; referrerDaysThisMonth: number; pending: number; topReferrers: { userId: number; name: string | null; email: string; rewarded: number }[] };
 
 const REFERRAL_TEXT = {
-  vi: { title: "Mời bạn bè (tháng này)", rewarded: "Lời mời được thưởng", days: "Ngày Pro cho người mời", pending: "Đang chờ xác nhận email", top: "Mời nhiều nhất", none: "Chưa có lời mời nào được thưởng tháng này." },
-  en: { title: "Referrals (this month)", rewarded: "Rewarded invites", days: "Pro days to referrers", pending: "Awaiting email confirmation", top: "Top referrers", none: "No rewarded invites this month yet." },
+  vi: { title: "Mời bạn bè (tháng này)", rewarded: "Lời mời được thưởng", days: "Ngày Pro cho người mời", pending: "Đang chờ bạn học đủ", top: "Mời nhiều nhất", none: "Chưa có lời mời nào được thưởng tháng này." },
+  en: { title: "Referrals (this month)", rewarded: "Rewarded invites", days: "Pro days to referrers", pending: "Waiting for the friend to study", top: "Top referrers", none: "No rewarded invites this month yet." },
 };
 
 // Chương trình mời bạn bè (GET /api/admin/referrals, quyền users.read): ba con số của tháng và người mời nhiều nhất.

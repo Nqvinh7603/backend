@@ -8,10 +8,13 @@ export type MyReferral = {
   joined: number;
   pending: number;
   daysEarned: number;
-  monthDaysLeft: number;
+  daysLeft: number;
   monthRewardsLeft: number;
   rewardDays: number;
-  monthDayCap: number;
+  dayCap: number;
+  minQuestions: number;
+  minActiveDays: number;
+  windowDays: number;
 };
 
 export function threadsShareUrl(link: string, message: string): string {
@@ -22,7 +25,7 @@ export function facebookShareUrl(link: string): string {
   return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`;
 }
 
-/** Ngày thưởng còn nhận được tháng này: hết lượt (10 lời mời) thì 0 dù còn ngày. */
-export function monthDaysAvailable(referral: Pick<MyReferral, "monthDaysLeft" | "monthRewardsLeft">): number {
-  return referral.monthRewardsLeft > 0 ? referral.monthDaysLeft : 0;
+/** Ngày thưởng còn nhận được (tối đa 60 ngày cả thảy); hết lượt tháng này (10 lời mời) thì 0 tới tháng sau. */
+export function daysAvailable(referral: Pick<MyReferral, "daysLeft" | "monthRewardsLeft">): number {
+  return referral.monthRewardsLeft > 0 ? referral.daysLeft : 0;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facebookShareUrl, monthDaysAvailable, threadsShareUrl } from "./share";
+import { facebookShareUrl, daysAvailable, threadsShareUrl } from "./share";
 
 const LINK = "https://steelreed.com/?ref=r-abcd2345";
 
@@ -15,9 +15,10 @@ describe("share links", () => {
   });
 });
 
-describe("monthDaysAvailable", () => {
-  it("Given days and rewards left, Then the days; Given no rewards left, Then 0", () => {
-    expect(monthDaysAvailable({ monthDaysLeft: 23, monthRewardsLeft: 9 })).toBe(23);
-    expect(monthDaysAvailable({ monthDaysLeft: 30, monthRewardsLeft: 0 })).toBe(0);
+describe("daysAvailable", () => {
+  it("Given days and rewards left, Then the days; Given no rewards left this month, Then 0", () => {
+    expect(daysAvailable({ daysLeft: 53, monthRewardsLeft: 9 })).toBe(53);
+    expect(daysAvailable({ daysLeft: 4, monthRewardsLeft: 1 })).toBe(4);
+    expect(daysAvailable({ daysLeft: 60, monthRewardsLeft: 0 })).toBe(0);
   });
 });
