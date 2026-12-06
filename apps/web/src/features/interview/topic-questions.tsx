@@ -120,7 +120,7 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
   );
 }
 
-// Thẻ bộ câu (cùng cách vẽ với thẻ nhóm ở trang Phỏng vấn): dải màu chặng có icon bộ câu và số thứ tự, tên, mô tả 2 dòng,
+// Thẻ bộ câu: vạch màu chặng 4px trên cùng, ô icon bộ câu (như ô logo ở Hôm nay) cạnh số thứ tự và tên, mô tả 2 dòng,
 // chip cấp độ. Thanh tiến độ chỉ hiện khi đã học ít nhất một câu của bộ (0/n với người chưa học chỉ là nhiễu).
 function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; href: string; order: number; sub: TopicBlock["subtopics"][number]; rows: Row[]; labels: Labels }) {
   const done = rows.filter((row) => row.isDone).length;
@@ -128,12 +128,15 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
   return (
     <li className="min-w-0">
       <Link href={href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
-        <div className="flex h-14 items-center justify-between gap-3 px-5" style={{ backgroundColor: topicColor(topic) }}>
-          <SetIcon topic={topic} set={sub.id} flat className="size-9 [&_svg]:size-5" />
-          <span className="text-meta font-semibold text-white/90 tabular-nums">{labels.setNumber.replace("{index}", String(order).padStart(2, "0"))}</span>
-        </div>
+        <div className="h-1 shrink-0" style={{ backgroundColor: topicColor(topic) }} aria-hidden="true" />
         <div className="flex flex-1 flex-col p-5">
-          <h3 className="text-item text-foreground group-hover:text-primary">{sub.title}</h3>
+          <div className="flex items-center gap-4">
+            <SetIcon topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
+            <div className="min-w-0">
+              <p className="text-meta text-muted-foreground tabular-nums">{labels.setNumber.replace("{index}", String(order).padStart(2, "0"))}</p>
+              <h3 className="text-item text-foreground group-hover:text-primary">{sub.title}</h3>
+            </div>
+          </div>
           <p className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{sub.description}</p>
           <LevelChips rows={rows} labels={labels} className="mt-4" />
           {done > 0 && (
