@@ -32,6 +32,30 @@ export function FlowCard({ flow, locale }: { flow: ArchFlow; locale: Locale }) {
   );
 }
 
+const logoSymbolId = (key: string) => `thumb-logo-${key}`;
+
+// Logo của các ảnh thu nhỏ vẽ một lần ở đây (<symbol>), mỗi thẻ chỉ <use> lại: một logo dài 2–5 KB đường vẽ, lặp ở hàng
+// chục thẻ thì trang nặng thêm ~250 KB (HTML + RSC). Đặt một lần trên trang có FlowThumb.
+export function ThumbLogoSprite({ flows }: { flows: readonly ArchFlow[] }) {
+  const logos = new Map<string, string>();
+  for (const flow of flows) {
+    for (const node of thumbFlow(flow).nodes) {
+      const glyph = nodeIcon(node);
+      if ("logo" in glyph && glyph.logo.path) logos.set(glyph.logo.key, glyph.logo.path);
+    }
+  }
+  return (
+    <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+      {[...logos].map(([key, path]) => (
+        <symbol key={key} id={logoSymbolId(key)} viewBox="0 0 24 24">
+          <path d={path} />
+        </symbol>
+      ))}
+    </svg>
+  );
+}
+
+// Cần ThumbLogoSprite trên cùng trang.
 export function FlowThumb({ flow }: { flow: ArchFlow }) {
   const { nodes, edges } = thumbFlow(flow);
   const icon = THUMB.node * 0.58;
@@ -52,9 +76,7 @@ export function FlowThumb({ flow }: { flow: ArchFlow }) {
           <g key={node.id} transform={`translate(${node.x - THUMB.node / 2} ${node.y - THUMB.node / 2})`}>
             <rect width={THUMB.node} height={THUMB.node} className="fill-card stroke-border-strong dark:stroke-white/20" strokeWidth={1} />
             {"logo" in glyph ? (
-              <svg x={inset} y={inset} width={icon} height={icon} viewBox="0 0 24 24">
-                <path d={glyph.logo.path} fill={isDarkBrand(glyph.logo.hex) ? "var(--foreground)" : `#${glyph.logo.hex}`} />
-              </svg>
+              <use href={`#${logoSymbolId(glyph.logo.key)}`} x={inset} y={inset} width={icon} height={icon} fill={isDarkBrand(glyph.logo.hex) ? "var(--foreground)" : `#${glyph.logo.hex}`} />
             ) : (
               <glyph.Icon x={inset} y={inset} width={icon} height={icon} strokeWidth={2} className="text-foreground" />
             )}
