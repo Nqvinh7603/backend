@@ -18,6 +18,7 @@ import com.vinhnq.api.coderun.domain.ExerciseRunGraded;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.shared.domain.ConflictException;
+import com.vinhnq.api.shared.security.MemberAlias;
 import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.domain.AppUser;
 import jakarta.servlet.http.Cookie;
@@ -41,6 +42,9 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
  * own catalog items (slug prefix), so tests never share state.
  */
 class DailyChallengeTest extends IntegrationTestSupport {
+
+	@Autowired
+	MemberAlias aliases;
 
 	@Autowired
 	DailyChallengeService challenges;
@@ -271,14 +275,17 @@ class DailyChallengeTest extends IntegrationTestSupport {
 	// --- weekly ranking -------------------------------------------------------------------------------------
 
 	@Test
-	void givenWeekOfAnswers_whenRanked_thenScoreBonusTieBreakAndPrivateMembersHidden() {
+	void givenWeekOfAnswers_whenRanked_thenScoreBonusTieBreak_privateMembersAsAlias_hiddenMembersLeftOut() {
+		// Given
 		question("rank", "free", null);
 		LocalDate monday = LocalDate.parse("2032-03-01");
 		clearDays(monday.minusDays(1), monday.plusDays(7));
 		AppUser early = listedUser();
 		AppUser late = listedUser();
 		AppUser retry = listedUser();
-		AppUser hidden = existingUser(); // private profile: never on the board, still sees its standing
+		AppUser anonymous = existingUser(); // private profile: on the board under its alias only
+		AppUser optedOut = existingUser(); // hid from the boards: never on it, still sees its standing
+		jdbc.update("update app_user set leaderboard_hidden = true where id = ?", optedOut.id());
 		Instant mon = noonOf(monday);
 		Instant wed = noonOf(monday.plusDays(2));
 
@@ -290,23 +297,38 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		// retry: wrong then right on Monday (1 point), nothing else.
 		challenges.answerQuiz(retry.id(), false, mon);
 		challenges.answerQuiz(retry.id(), true, mon.plusSeconds(5));
-		// hidden: the best score of the week.
-		challenges.answerQuiz(hidden.id(), true, mon.minusSeconds(3600));
-		challenges.answerQuiz(hidden.id(), true, wed.minusSeconds(3600));
-		challenges.answerQuiz(hidden.id(), true, noonOf(monday.plusDays(4)));
+		// anonymous: the best listed score of the week (4.5).
+		challenges.answerQuiz(anonymous.id(), true, mon.minusSeconds(3600));
+		challenges.answerQuiz(anonymous.id(), true, wed.minusSeconds(3600));
+		challenges.answerQuiz(anonymous.id(), true, noonOf(monday.plusDays(4)));
+		// optedOut: the same 4.5, reached earlier (would rank first), but hidden.
+		for (int day : new int[] { 0, 2, 4 }) {
+			challenges.answerQuiz(optedOut.id(), true, noonOf(monday.plusDays(day)).minusSeconds(7200));
+		}
 
+		// When
 		List<Challenge.RankingRow> rows = challenges.ranking(monday, 20);
-		assertThat(rows).extracting(Challenge.RankingRow::username)
-			.containsExactly(username(early), username(late), username(retry));
-		assertThat(rows).extracting(Challenge.RankingRow::rank).containsExactly(1, 2, 3);
-		assertThat(rows).extracting(Challenge.RankingRow::score).containsExactly(3.0, 3.0, 1.0);
-		assertThat(rows.toString()).doesNotContain("@example.com");
 
-		Challenge.Standing own = challenges.status(hidden.id(), wed).week();
+		// Then
+		assertThat(rows).extracting(Challenge.RankingRow::username)
+			.containsExactly(null, username(early), username(late), username(retry));
+		assertThat(rows).extracting(Challenge.RankingRow::alias)
+			.containsExactly(aliases.of(anonymous.id()), null, null, null);
+		assertThat(rows).extracting(Challenge.RankingRow::rank).containsExactly(1, 2, 3, 4);
+		assertThat(rows).extracting(Challenge.RankingRow::score).containsExactly(4.5, 3.0, 3.0, 1.0);
+		assertThat(rows.getFirst().name()).isNull();
+		assertThat(rows.getFirst().avatarUrl()).isNull();
+		assertThat(rows.toString()).doesNotContain("@example.com");
+		assertThat(rows.getFirst().toString()).doesNotContain("Test User").doesNotContain(Long.toString(anonymous.id()));
+
+		Challenge.Standing own = challenges.status(optedOut.id(), wed).week();
 		assertThat(own.listed()).isFalse();
 		assertThat(own.score()).isEqualTo(4.5);
 		assertThat(own.rank()).isEqualTo(1);
-		assertThat(challenges.status(late.id(), wed).week().rank()).isEqualTo(2);
+		Challenge.Standing mine = challenges.status(anonymous.id(), wed).week();
+		assertThat(mine.listed()).isTrue();
+		assertThat(mine.alias()).isEqualTo(aliases.of(anonymous.id()));
+		assertThat(challenges.status(late.id(), wed).week().rank()).isEqualTo(3);
 		assertThat(challenges.status(existingUser().id(), wed).week().rank()).isNull();
 	}
 
@@ -323,7 +345,7 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		assertThat(ChallengeRules.weekStart(LocalDate.parse("2032-05-16"))).isEqualTo(monday);
 		assertThat(challenges.ranking(monday.minusWeeks(1), 20)).extracting(Challenge.RankingRow::username)
 			.contains(username(user));
-		assertThat(challenges.ranking(monday, 20)).filteredOn(r -> r.username().equals(username(user)))
+		assertThat(challenges.ranking(monday, 20)).filteredOn(r -> username(user).equals(r.username()))
 			.singleElement()
 			.satisfies(r -> assertThat(r.days()).isEqualTo(1));
 	}

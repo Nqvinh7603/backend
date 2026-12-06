@@ -2,6 +2,7 @@ package com.vinhnq.api.challenge.persistence;
 
 import com.vinhnq.api.challenge.domain.Challenge;
 import com.vinhnq.api.challenge.domain.ChallengeKind;
+import com.vinhnq.api.shared.security.MemberAlias;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -16,15 +17,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * daily_challenge (the item of each Vietnam day) and daily_challenge_done (who did it). The ranking reads app_user for
- * the public name, with the same rule as the learning leaderboard: public profile, active account, a username.
+ * daily_challenge (the item of each Vietnam day) and daily_challenge_done (who did it). The ranking reads app_user with
+ * the same rule as the learning leaderboard: every active member who did not hide, by name with a public profile and
+ * a username, else under the keyed alias.
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ChallengeRepository {
 
-	/** Members who may appear by name on a board (profile module's rule, see ProfileJpaRepository). */
-	private static final String LISTED = "u.profile_public and u.status = 'ACTIVE' and u.username is not null";
+	/** Members who appear on a board (profile module's rule, see ProfileJpaRepository). */
+	private static final String LISTED = "u.status = 'ACTIVE' and not u.leaderboard_hidden";
+
+	/** ... and who appear by name. */
+	private static final String NAMED = "u.profile_public and u.username is not null";
 
 	/** Per member over [from, to]: half points, correct days and when the last correct day was reached. */
 	private static final String SCORES = """
@@ -39,6 +44,8 @@ public class ChallengeRepository {
 			""";
 
 	private final JdbcClient jdbc;
+
+	private final MemberAlias aliases;
 
 	public record Stored(LocalDate day, ChallengeKind kind, String item) {
 	}
@@ -120,17 +127,20 @@ public class ChallengeRepository {
 		return jdbc.sql("""
 				with s as (%s)
 				select row_number() over (order by s.points2 desc, s.last_at, s.user_id) as rank,
-				       u.username, u.name, u.avatar_url, s.points2, s.days
+				       u.id, (%s) as named, u.username, u.name, u.avatar_url, s.points2, s.days
 				from s join app_user u on u.id = s.user_id
 				where %s
 				order by s.points2 desc, s.last_at, s.user_id
 				limit :limit
-				""".formatted(SCORES, LISTED))
+				""".formatted(SCORES, NAMED, LISTED))
 			.param("from", from)
 			.param("to", to)
 			.param("limit", limit)
-			.query((rs, n) -> new Challenge.RankingRow(rs.getInt("rank"), rs.getString("username"), rs.getString("name"),
-					rs.getString("avatar_url"), rs.getLong("points2") / 2.0, rs.getInt("days")))
+			.query((rs, n) -> rs.getBoolean("named")
+					? new Challenge.RankingRow(rs.getInt("rank"), rs.getString("username"), rs.getString("name"),
+							rs.getString("avatar_url"), null, rs.getLong("points2") / 2.0, rs.getInt("days"))
+					: new Challenge.RankingRow(rs.getInt("rank"), null, null, null, aliases.of(rs.getLong("id")),
+							rs.getLong("points2") / 2.0, rs.getInt("days")))
 			.list();
 	}
 
@@ -153,9 +163,9 @@ public class ChallengeRepository {
 			.param("to", to)
 			.param("userId", userId)
 			.query((rs, n) -> new Challenge.Standing(rs.getInt("rank"), rs.getLong("points2") / 2.0, rs.getInt("days"),
-					rs.getBoolean("listed")))
+					rs.getBoolean("listed"), aliases.of(userId)))
 			.optional()
-			.orElseGet(() -> new Challenge.Standing(null, 0, 0, listed(userId)));
+			.orElseGet(() -> new Challenge.Standing(null, 0, 0, listed(userId), aliases.of(userId)));
 	}
 
 	private boolean listed(long userId) {

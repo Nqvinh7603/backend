@@ -6,6 +6,7 @@
 |* `c.v.a.c.application.ContentStatusService` (in Content)
 * `c.v.a.c.application.ExerciseCatalog` (in Coderun)
 * `c.v.a.a.application.FunnelService` (in Activation)
+* `c.v.a.s.security.MemberAlias` (in Shared)
 |Events listened to
 |* `c.v.a.c.domain.ExerciseRunGraded` 
 |===

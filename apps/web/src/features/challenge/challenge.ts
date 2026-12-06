@@ -9,11 +9,13 @@ import { absoluteUrl } from "@/lib/seo";
 export type ChallengeKind = "quiz" | "code";
 // GET /api/challenge/today (công khai). topic: chủ đề của câu trắc nghiệm (tải file trắc nghiệm công khai của chủ đề).
 export type ChallengeToday = { day: string; kind: ChallengeKind; item: string; topic?: string | null; titleVi: string; titleEn: string; easy: boolean; tomorrowKind: ChallengeKind; endsAt: string };
-// rank: 1 + số người công khai đứng trên (null khi chưa có điểm); listed: hồ sơ công khai nên có tên trên bảng.
-export type ChallengeStanding = { rank: number | null; score: number; days: number; listed: boolean };
+// rank: 1 + số người trên bảng đứng trên (null khi chưa có điểm); listed: không bật "ẩn khỏi bảng xếp hạng" nên có mặt
+// trên bảng (tên thật nếu hồ sơ công khai, không thì bí danh); alias: bí danh của chính mình, để đánh dấu dòng "Bạn".
+export type ChallengeStanding = { rank: number | null; score: number; days: number; listed: boolean; alias?: string | null };
 // GET /api/challenge/me: done = đã làm hôm nay (sai cũng tính cho chuỗi), correct = làm đúng.
 export type ChallengeStatus = { day: string; done: boolean; correct: boolean; firstCorrect: boolean; streak: number; week: ChallengeStanding };
-export type RankingRow = { rank: number; username: string; name?: string | null; avatarUrl?: string | null; score: number; days: number };
+// Hồ sơ công khai: username/name/avatarUrl, alias null. Người khác: chỉ alias (6 ký tự, API băm từ id, không lộ id).
+export type RankingRow = { rank: number; username?: string | null; name?: string | null; avatarUrl?: string | null; alias?: string | null; score: number; days: number };
 export type RankingPage = { week: "current" | "previous"; from: string; to: string; items: RankingRow[] };
 
 // URL công khai, mỗi ngôn ngữ một slug: /thu-thach/ và /en/challenge/.

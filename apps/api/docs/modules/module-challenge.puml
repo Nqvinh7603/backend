@@ -29,10 +29,10 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Coderun, "listens to", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Content, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Coderun, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Activation, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Challenge, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Content, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)

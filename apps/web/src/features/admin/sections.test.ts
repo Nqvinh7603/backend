@@ -13,7 +13,7 @@ describe("areas and tabs", () => {
 
   it("Given each page, Then its tabs in order, the first at the page URL", () => {
     expect(areaTabs("overview")).toEqual(["overview", "sources"]);
-    expect(areaTabs("people")).toEqual(["people", "peoplePro", "peopleNewsletter", "peopleAdmins", "invites", "roles"]);
+    expect(areaTabs("people")).toEqual(["people", "peopleActivity", "peoplePro", "peopleNewsletter", "peopleAdmins", "invites", "roles"]);
     expect(areaTabs("payments")).toEqual(["proOrders", "proRequests", "proPlans", "proVouchers"]);
     expect(areaTabs("content")).toEqual(["content", "comments", "contributions", "newsletter"]);
     expect(areaTabs("system")).toEqual(["alerts", "audit", "settings", "banner"]);
