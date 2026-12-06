@@ -1,6 +1,6 @@
 import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
-import { groupLogoSrc, groupVisual } from "./group-visual";
+import { groupBackdropSrc, groupLogoSrc, groupVisual } from "./group-visual";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
 
@@ -118,22 +118,35 @@ export function GroupLogoTile({ group, flat, logoSize = 24, className }: { group
   );
 }
 
-// Bìa thẻ nhóm (trang Phỏng vấn), cùng ngôn ngữ với bìa bài viết: nền màu chặng đặc, ô trắng logo chính và các logo phụ,
-// góc phải số chủ đề con. Không ảnh nền, không gradient.
+// Bìa thẻ nhóm (trang Phỏng vấn), cùng họ với bìa bài viết: nền chặng vẽ sẵn (màu + lưới chấm + hoạ tiết nét trắng mờ,
+// public/covers/backdrops, CSS background nên HTML không nặng thêm và ảnh được cache lâu), góc trên trái ô vuông trắng nhỏ
+// + số chủ đề như dòng chặng trên bìa, bên phải ô trắng logo có bóng cứng lệch (không bóng mờ) như ô logo của bìa.
+// Nền tối: giữ màu, giảm sáng 10% như ảnh bìa bài viết (post-cover.tsx); ô luôn trắng nên logo tối màu vẫn rõ.
+const TILE_SHADOW = "4px 4px 0 rgb(0 0 0 / 0.21)"; // = màu "deep" của bìa (chặng pha đen 62%, mờ 55%) trên nền chặng
+
 export function GroupCover({ group, label, className }: { group: string; label?: string; className?: string }) {
   const { color, logos } = groupVisual(group);
   const Line = GROUP[group] ?? Cpu;
   return (
-    <div className={cn("relative flex h-28 items-center gap-3 overflow-hidden px-5", className)} style={{ backgroundColor: color }} aria-hidden="true">
-      <span className="grid size-14 shrink-0 place-items-center border border-white/40 bg-white">
-        {logos[0] ? <LogoImage logo={logos[0]} size={32} /> : <Line className="size-7 text-[#131a2b]" strokeWidth={1.75} />}
+    <div
+      className={cn("relative flex h-36 items-center justify-end gap-3 overflow-hidden bg-cover bg-right px-6 dark:brightness-[0.9]", className)}
+      style={{ backgroundColor: color, backgroundImage: `url(${groupBackdropSrc(group)})` }}
+      aria-hidden="true"
+    >
+      {label && (
+        <span className="absolute top-4 left-5 inline-flex items-center gap-2 text-meta font-semibold text-white/90 tabular-nums">
+          <span className="size-2 bg-white/90" />
+          {label}
+        </span>
+      )}
+      <span className="grid size-16 shrink-0 place-items-center bg-white" style={{ boxShadow: TILE_SHADOW }}>
+        {logos[0] ? <LogoImage logo={logos[0]} size={36} /> : <Line className="size-8" style={{ color }} strokeWidth={1.75} />}
       </span>
       {logos.slice(1).map((logo) => (
-        <span key={logo} className="grid size-10 shrink-0 place-items-center border border-white/40 bg-white">
-          <LogoImage logo={logo} size={22} />
+        <span key={logo} className="grid size-11 shrink-0 place-items-center bg-white" style={{ boxShadow: TILE_SHADOW }}>
+          <LogoImage logo={logo} size={24} />
         </span>
       ))}
-      {label && <span className="absolute top-3 right-4 text-meta font-semibold text-white/90 tabular-nums">{label}</span>}
     </div>
   );
 }

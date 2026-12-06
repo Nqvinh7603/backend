@@ -11,9 +11,10 @@ import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { slugify } from "@/lib/slug";
 import { useUrlParams } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
 import { useSearchField } from "@/lib/use-search-field";
 import { isLearned, type QuestionLevel } from "./deck";
-import { levelSplit } from "./group-visual";
+import { levelSplit, wideCards } from "./group-visual";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con (và bộ câu), để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán,
 // dù tên chủ đề con không còn in trên thẻ (06/12/2026, phương án A: bìa màu chặng + mô tả 2 dòng + một thanh cấp độ).
@@ -68,6 +69,9 @@ export function TopicGridView({ locale, topics, covers, labels, title, query = "
   const visibleTopics = useMemo(() => (needle ? topics.filter((topic) => slugify(`${topic.title} ${topic.description} ${topic.keywords ?? ""}`).includes(needle)) : topics), [topics, needle]);
   const questionHits = useMemo(() => (wantsQuestions && index ? index.filter((entry) => slugify(entry.title).includes(needle)).slice(0, 8) : []), [wantsQuestions, index, needle]);
   const isSearchingQuestions = wantsQuestions && !index;
+  // Không để thẻ lẻ một mình ở hàng cuối (2 cột từ sm, 3 cột từ lg): vài thẻ chiếm 2 cột (group-visual.ts wideCards).
+  const wideOnTwo = new Set(wideCards(visibleTopics.length, 2));
+  const wideOnThree = new Set(wideCards(visibleTopics.length, 3));
 
   return (
     <>
@@ -118,10 +122,10 @@ export function TopicGridView({ locale, topics, covers, labels, title, query = "
         )}
 
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleTopics.map((topic) => {
+          {visibleTopics.map((topic, position) => {
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
             return (
-              <li key={topic.id} className="min-w-0">
+              <li key={topic.id} className={cn("min-w-0", wideOnTwo.has(position) && "sm:col-span-2", wideOnThree.has(position) ? "lg:col-span-2" : "lg:col-span-1")}>
                 <Link href={topic.href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
                   {covers[topic.id]}
                   <div className="flex flex-1 flex-col p-5">
