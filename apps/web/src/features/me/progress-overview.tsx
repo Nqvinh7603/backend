@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { overview, type OverviewCatalog } from "./overview";
 import { meStrings } from "./strings";
 
-// Tiến độ: chuỗi ngày và hôm nay, lộ trình theo chặng, phỏng vấn, bài tập. Mỗi khối một dòng kẻ, không biểu đồ.
+// Tiến độ: chuỗi ngày và hôm nay, bài đã đọc theo chặng, phỏng vấn, bài tập. Mỗi khối một dòng kẻ, không biểu đồ.
 // Số đọc từ kho tiến độ trên máy (đã gộp với tài khoản); trước khi hydrate hiện khung trống để không nháy số 0.
 export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog: OverviewCatalog }) {
   const text = meStrings(locale).progress;
@@ -29,7 +29,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Button asChild variant="outline">
-            <MemberLink href={href("/roadmap/")}>
+            <MemberLink href={href("/interview/roadmap/")}>
               {text.startRoadmap}
               <ArrowRight />
             </MemberLink>
@@ -70,7 +70,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
         </div>
       </Section>
 
-      <Section title={text.roadmap} href={href("/roadmap/")} action={text.open}>
+      <Section title={text.roadmap} href={href("/posts/")} action={text.open}>
         <p className="text-item text-foreground tabular-nums">{text.roadmapSummary(data.posts.read, data.posts.total)}</p>
         <ul className="mt-3 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
           {data.stages.map((stage) => (

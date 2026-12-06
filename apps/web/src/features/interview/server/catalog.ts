@@ -10,6 +10,7 @@ import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { QuestionCard } from "../deck";
 import { INTERVIEW_GROUPS, topicRank } from "../groups";
+import { topPosts } from "../study-path";
 import { compareQuestions, isLevel, parseQuiz, splitSections, type QuestionLevel, type Quiz } from "./parse";
 
 // Bộ câu hỏi phỏng vấn riêng, không rút từ bài viết: src/content/interview/<vi|en>/<chủ đề>/<slug>.md,
@@ -180,6 +181,25 @@ export async function getInterviewTopics(locale: Locale): Promise<{ id: string; 
   cacheLife("max");
   return (await visibleTopics(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
 }
+
+// Lộ trình ôn (tab đầu của Phỏng vấn): mỗi bộ câu (chủ đề con) của mọi chủ đề, kèm slug câu (để tô "đã học"), số câu theo cấp
+// và tối đa 3 bài nền: các bài câu hỏi trong bộ ghi ở `posts` nhiều nhất (hoà thì bài gặp trước). Bộ không có câu nào thì bỏ.
+export type StudySubtopic = Subtopic & { slugs: string[]; levels: LevelCounts; posts: string[] };
+export type StudyTopic = { id: string; title: string; subtopics: StudySubtopic[] };
+
+export async function getStudyTopics(locale: Locale): Promise<StudyTopic[]> {
+  "use cache";
+  cacheLife("max");
+  return (await visibleTopics(locale)).map((topic) => ({
+    id: topic.id,
+    title: topic.title,
+    subtopics: topic.subtopics.flatMap((sub) => {
+      const questions = topic.questions.filter((question) => question.subtopic === sub.id);
+      return questions.length ? [{ ...sub, slugs: questions.map((question) => question.slug), levels: countLevels(questions), posts: topPosts(questions.map((question) => question.posts), 3) }] : [];
+    }),
+  }));
+}
+
 
 // Bản nhẹ của mọi câu (không đáp án) cho Ôn lại, Phỏng vấn thử, chỉ mục tìm kiếm và trang Đã lưu.
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
