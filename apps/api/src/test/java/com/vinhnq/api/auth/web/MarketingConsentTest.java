@@ -98,6 +98,16 @@ class MarketingConsentTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.marketingPrompt").value(false));
 		mvc.perform(get("/api/me").with(signedInAs(no))).andExpect(jsonPath("$.marketingPrompt").value(false));
 
+		// Given the offer line on the checkout page or under a Pro lock, Then consent is stored with that source, offers only.
+		AppUser offer = existingUser();
+		marketing(offer, "{\"consent\":true,\"source\":\"checkout\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.marketingConsentSource").value("checkout"))
+			.andExpect(jsonPath("$.notifyNewPosts").value(false));
+		AppUser locked = existingUser();
+		marketing(locked, "{\"consent\":true,\"source\":\"paywall\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.marketingConsentSource").value("paywall"));
+		marketing(offer, "{\"consent\":true,\"source\":\"banner\"}").andExpect(status().isBadRequest());
+
 		mvc.perform(post("/api/me/marketing/dismiss").with(signedInAs(later)).with(xsrf()))
 			.andExpect(status().isNoContent());
 		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(false));

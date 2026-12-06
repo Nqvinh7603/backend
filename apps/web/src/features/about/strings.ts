@@ -19,7 +19,7 @@ const strings = {
     howTitle: "Học như thế nào",
     howLead: "Năm bước, mỗi bước dựa trên bước trước.",
     steps: [
-      { title: "Đọc bài", body: "Mỗi bài một chủ đề, đi từ vấn đề tới cơ chế bên dưới, có sơ đồ và code chạy được. Lộ trình tám chặng cho biết nên đọc gì trước.", path: "/roadmap/" },
+      { title: "Đọc bài", body: "Mỗi bài một chủ đề, đi từ vấn đề tới cơ chế bên dưới, có sơ đồ và code chạy được. Lộ trình ôn trong mục Phỏng vấn chỉ bài nào nên đọc trước.", path: "/posts/" },
       { title: "Ôn câu hỏi theo lịch nhắc", body: "Câu hỏi phỏng vấn theo chủ đề, mỗi câu có trả lời ngắn, giải thích sâu và mẹo trả lời. Câu nào nhớ rồi thì lâu mới hỏi lại, câu nào quên thì hỏi sớm.", path: "/interview/" },
       { title: "Luyện tiếng Anh phỏng vấn", body: "Thuật ngữ và câu mẫu rút từ chính các bài, để nói đúng chữ khi phỏng vấn bằng tiếng Anh.", path: "/vocab/" },
       { title: "Chạy mô phỏng", body: "Xem một request đi qua gateway, cache, database, Kafka từng bước, thay vì chỉ đọc mô tả.", path: "/architecture/" },
@@ -51,7 +51,7 @@ const strings = {
     howTitle: "How it works",
     howLead: "Five steps, each building on the one before.",
     steps: [
-      { title: "Read the articles", body: "One topic per article, from the problem down to the mechanism, with diagrams and runnable code. An eight-stage roadmap tells you what to read first.", path: "/roadmap/" },
+      { title: "Read the articles", body: "One topic per article, from the problem down to the mechanism, with diagrams and runnable code. The study path in Interview tells you what to read first.", path: "/posts/" },
       { title: "Review questions on a schedule", body: "Interview questions by topic, each with a short answer, a deep dive and tips. What you know comes back rarely; what you forgot comes back soon.", path: "/interview/" },
       { title: "Practise interview English", body: "Terms and model sentences taken from the articles themselves, so you use the right words in an English interview.", path: "/vocab/" },
       { title: "Run the simulations", body: "Watch a request move through the gateway, cache, database and Kafka step by step instead of reading about it.", path: "/architecture/" },

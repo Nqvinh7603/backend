@@ -116,7 +116,7 @@ public class UserService {
 			throw new IllegalArgumentException("A consent needs its source");
 		}
 		return users.setMarketingConsent(userId, consent, consent ? source.key() : null,
-				consent && source != ConsentSource.PROMPT);
+				consent && (source == ConsentSource.SIGNUP || source == ConsentSource.SETTINGS));
 	}
 
 	/** The X on the home consent card: hidden for {@link AppUser#PROMPT_SNOOZE}. */

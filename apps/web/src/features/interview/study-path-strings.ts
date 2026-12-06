@@ -1,0 +1,86 @@
+import type { Locale } from "@/lib/i18n";
+
+// Chữ của tab Lộ trình ôn (Phỏng vấn). Lời giới thiệu chặng viết cho người chưa biết gì: chặng nói về cái gì, vì sao bị hỏi.
+// Tiếng Việt câu ngắn, thuật ngữ giữ tiếng Anh (thread, transaction, index…).
+const strings = {
+  vi: {
+    lead: "Tám chặng ôn câu hỏi phỏng vấn Java backend, từ Junior tới Senior. Đi theo thứ tự: mỗi bước là một bộ câu, học xong thì sang bước sau.",
+    map: "Tám chặng",
+    stage: (number: number) => `Chặng ${number}`,
+    status: { todo: "", doing: "Đang ôn", done: "Đã xong" },
+    questions: (count: number) => `${count} câu`,
+    steps: (count: number) => `${count} bước`,
+    learnedOf: (learned: number, total: number) => `${learned}/${total} câu`,
+    learnedSummary: (learned: number, total: number) => `Đã học ${learned}/${total} câu`,
+    startAt: "Bắt đầu từ chặng 1",
+    continueAt: (number: number) => `Tiếp tục ở chặng ${number}`,
+    allDone: "Bạn đã học hết lộ trình ôn",
+    start: "Bắt đầu",
+    continue: "Tiếp tục",
+    reviewAll: "Ôn lại câu đã học",
+    practice: "Ôn câu hỏi",
+    background: "Đọc nền",
+    next: "Tiếp theo",
+    learned: "Đã học hết",
+    guest: "Tiến độ đang lưu trên trình duyệt này. Tạo tài khoản miễn phí để giữ trên mọi máy.",
+    guestAction: "Tạo tài khoản",
+    mock: {
+      title: "Phỏng vấn thử chặng này",
+      body: "5 câu ngẫu nhiên trong chặng. Trả lời thành tiếng trong 2 phút, mở đáp án mẫu rồi tự chấm.",
+      action: "Phỏng vấn thử",
+    },
+    mockOption: (number: number, title: string) => `Chặng ${number}: ${title}`,
+    intros: {
+      "java-basics": "Chặng này nói về nền của Java: kiểu dữ liệu, String, class, exception và cách một chương trình Java chạy. Người phỏng vấn hỏi phần này đầu tiên để xem bạn hiểu ngôn ngữ mình dùng hằng ngày.",
+      dsa: "Chặng này nói về cách lưu và tìm dữ liệu: List, Set, Map, Big-O và vài thuật toán quen thuộc. Người phỏng vấn hỏi để xem bạn chọn đúng collection và biết code của mình nhanh hay chậm.",
+      "advanced-java": "Chặng này nói về chạy nhiều việc cùng lúc (thread, lock) và bên trong JVM (bộ nhớ, garbage collection). Bug khó thường nằm ở đây, nên lên Middle là gần như chắc bị hỏi.",
+      database: "Chặng này nói về lưu dữ liệu: viết SQL, thiết kế bảng, index, transaction, JPA và cache Redis. Backend nào cũng đọc ghi database, nên đây là chặng nhiều câu hỏi nhất.",
+      spring: "Chặng này nói về Spring Boot, framework hầu hết công ty Java dùng để làm REST API: bean, cấu hình, security và test. Người phỏng vấn muốn biết framework làm gì thay bạn, không chỉ biết gắn annotation.",
+      production: "Chặng này nói về đưa code lên server và giữ nó chạy ổn: Docker, CI/CD, Kubernetes, log và monitoring. Người phỏng vấn muốn biết bạn tự deploy được và tự tìm ra lỗi khi hệ thống gặp sự cố.",
+      "system-design": "Chặng này nói về thiết kế cả một hệ thống lớn: cache, message queue như Kafka, microservices và cách scale. Đây là vòng quyết định lên Senior: không có đáp án duy nhất, chỉ có trade-off bạn giải thích được.",
+      "senior-skills": "Chặng này là câu hỏi hành vi: kể về dự án, xử lý sự cố, làm việc với team. Người phỏng vấn nghe cách bạn nghĩ và chịu trách nhiệm, nên hãy chuẩn bị câu chuyện thật của chính mình.",
+    } as Record<string, string>,
+  },
+  en: {
+    lead: "Eight stages of Java backend interview questions, from Junior to Senior. Go in order: each step is one question set; finish it, then move on.",
+    map: "Eight stages",
+    stage: (number: number) => `Stage ${number}`,
+    status: { todo: "", doing: "In progress", done: "Done" },
+    questions: (count: number) => `${count} ${count === 1 ? "question" : "questions"}`,
+    steps: (count: number) => `${count} ${count === 1 ? "step" : "steps"}`,
+    learnedOf: (learned: number, total: number) => `${learned}/${total}`,
+    learnedSummary: (learned: number, total: number) => `${learned} of ${total} questions learned`,
+    startAt: "Start with stage 1",
+    continueAt: (number: number) => `Continue in stage ${number}`,
+    allDone: "You have learned the whole study path",
+    start: "Start",
+    continue: "Continue",
+    reviewAll: "Review what you learned",
+    practice: "Study questions",
+    background: "Background",
+    next: "Next",
+    learned: "All learned",
+    guest: "Your progress is saved in this browser. Create a free account to keep it on every device.",
+    guestAction: "Create account",
+    mock: {
+      title: "Mock interview for this stage",
+      body: "5 random questions from this stage. Answer out loud in 2 minutes, open the model answer, then score yourself.",
+      action: "Mock interview",
+    },
+    mockOption: (number: number, title: string) => `Stage ${number}: ${title}`,
+    intros: {
+      "java-basics": "This stage covers the core of Java: data types, String, classes, exceptions and how a Java program runs. Interviewers start here to check that you understand the language you use every day.",
+      dsa: "This stage is about storing and finding data: List, Set, Map, Big-O and a few classic algorithms. Interviewers ask it to see whether you pick the right collection and know if your code is fast or slow.",
+      "advanced-java": "This stage covers doing many things at once (threads, locks) and what happens inside the JVM (memory, garbage collection). Hard bugs live here, so expect it from Mid level up.",
+      database: "This stage is about storing data: writing SQL, designing tables, indexes, transactions, JPA and Redis caching. Every backend reads and writes a database, so this stage has the most questions.",
+      spring: "This stage covers Spring Boot, the framework most Java teams use for REST APIs: beans, configuration, security and testing. Interviewers want to know what the framework does for you, not just which annotation to add.",
+      production: "This stage is about shipping code to a server and keeping it healthy: Docker, CI/CD, Kubernetes, logs and monitoring. Interviewers want to know you can deploy on your own and find the cause when things break.",
+      "system-design": "This stage is about designing a whole system: caching, message queues like Kafka, microservices and scaling. It decides Senior offers: there is no single right answer, only trade-offs you can explain.",
+      "senior-skills": "This stage is behavioral questions: your projects, incidents, working with a team. Interviewers listen for how you think and take ownership, so prepare real stories of your own.",
+    } as Record<string, string>,
+  },
+};
+
+export function studyPathStrings(locale: Locale) {
+  return strings[locale];
+}

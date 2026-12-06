@@ -34,11 +34,11 @@ describe("sitemap: lọc và hreflang", () => {
   });
 
   it("Given bản xem trước của mô phỏng, bài tập và lộ trình, When dựng, Then có trong sitemap với hreflang vi, en, x-default", async () => {
-    const paths = ["/roadmap/", "/architecture/", "/architecture/cache-aside/", "/project/", "/project/exception-trong-java/", "/practice/sua-ai-bigdecimal-equals/", "/practice/sql/", "/practice/sql/top-users/"];
+    const paths = ["/architecture/", "/architecture/cache-aside/", "/project/", "/project/exception-trong-java/", "/practice/sua-ai-bigdecimal-equals/", "/practice/sql/", "/practice/sql/top-users/"];
     const chunks = await buildSourceChunks(source("learning", { vi: paths.map((path) => ({ path })), en: paths.map((path) => ({ path })) }));
     const vi = chunks.find((chunk) => chunk.locale === "vi")!;
     expect(vi.urls.map((url) => url.loc)).toEqual(paths.map((path) => `${SITE_URL}${path}`));
-    expect(vi.urls[2].alternates).toEqual([
+    expect(vi.urls[1].alternates).toEqual([
       { hreflang: "vi", href: `${SITE_URL}/architecture/cache-aside/` },
       { hreflang: "en", href: `${SITE_URL}/en/architecture/cache-aside/` },
       { hreflang: "x-default", href: `${SITE_URL}/architecture/cache-aside/` },

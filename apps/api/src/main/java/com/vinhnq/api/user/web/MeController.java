@@ -59,8 +59,8 @@ class MeController {
 	record PreferencesBody(@NotNull Boolean notifyNewPosts, @Pattern(regexp = "vi|en") String locale) {
 	}
 
-	/** {@code source}: prompt (the home card) or settings (/me); defaults to settings. */
-	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|settings") String source) {
+	/** {@code source}: prompt (the home card), checkout (/me/pro), paywall (a Pro lock) or settings (/me); defaults to settings. */
+	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|checkout|paywall|settings") String source) {
 	}
 
 	record MarketingResponse(Instant marketingConsentAt, String marketingConsentSource, Instant marketingOptOutAt,
@@ -77,7 +77,8 @@ class MeController {
 	@PutMapping("/api/me/marketing")
 	MarketingResponse updateMarketing(@AuthenticationPrincipal SessionUser principal,
 			@Valid @RequestBody MarketingBody body) {
-		ConsentSource source = "prompt".equals(body.source()) ? ConsentSource.PROMPT : ConsentSource.SETTINGS;
+		ConsentSource source = body.source() == null ? ConsentSource.SETTINGS
+				: ConsentSource.valueOf(body.source().toUpperCase(java.util.Locale.ROOT));
 		return MarketingResponse.of(users.setMarketingConsent(currentUser.of(principal), body.consent(), source));
 	}
 

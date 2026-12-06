@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Mic, Pause, Play, RotateCcw, Timer, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { LevelMeter } from "@/features/posts/components/level-meter";
@@ -18,6 +18,7 @@ import { SyncLine } from "./review-screen";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { interviewStrings, type InterviewStrings } from "./strings";
+import { stageOfMockSearch } from "./study-path";
 
 const card = "border border-border bg-card";
 const TALK_MS = 2 * 60 * 1000;
@@ -36,11 +37,18 @@ function pickQuestions(candidates: QuestionCard[], scored: Record<string, { scor
   return shuffled.sort((a, b) => (scored?.[a.id]?.score ?? 0) - (scored?.[b.id]?.score ?? 0)).slice(0, count);
 }
 
-export function InterviewScreen({ locale, questions, topicTitles, areas }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: TopicOption[] }) {
+// `stages`: một mục lọc cho mỗi chặng của Lộ trình ôn (id "stage:<chặng>"); chỉ chặng ghi trong ?stage=<chặng> (thẻ
+// "Phỏng vấn thử chặng này") hiện trong ô lọc và được chọn sẵn. Không có ?stage= thì ô lọc như cũ (Mọi chủ đề + bảy nhóm).
+export function InterviewScreen({ locale, questions, topicTitles, areas: groupAreas, stages = [] }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: TopicOption[]; stages?: TopicOption[] }) {
   const text = interviewStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
-  const [setup, setSetup] = useState<Setup>({ level: "all", area: "all", length: "5", hasTimer: true });
+  const stageId = useSyncExternalStore(noop, readStageParam, () => "");
+  const stageArea = stages.find((option) => option.id === `stage:${stageId}`);
+  const areas = useMemo(() => (stageArea ? [stageArea, ...groupAreas] : groupAreas), [stageArea, groupAreas]);
+  // area "" = chưa chọn: lấy chặng trong URL nếu có, không thì Mọi chủ đề.
+  const [chosen, setSetup] = useState<Setup>({ level: "all", area: "", length: "5", hasTimer: true });
+  const setup = useMemo(() => ({ ...chosen, area: chosen.area || stageArea?.id || "all" }), [chosen, stageArea]);
   const [session, setSession] = useState<Session | null>(null);
   // Thành viên chưa Pro: mỗi ngày 1 buổi dùng thử (API giữ lượt; mở lại trong ngày không tốn thêm). Hết lượt: bảng mời Pro.
   const { user } = useCurrentUser();
@@ -362,4 +370,12 @@ function ScoreList({ title, items, scores, text }: { title: string; items: Quest
       </ul>
     </div>
   );
+}
+
+function noop() {
+  return () => {};
+}
+
+function readStageParam() {
+  return stageOfMockSearch(location.search) ?? "";
 }
