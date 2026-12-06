@@ -1,6 +1,6 @@
 ---
 title: "DevOps & Cloud"
-description: "Git, Docker, Kubernetes, CI/CD, deployment strategies, twelve-factor, reverse proxies and centralized logging."
+description: "Git, Docker, Kubernetes, AWS, CI/CD, deployment strategies, twelve-factor, reverse proxies and centralized logging."
 order: 160
 concise: true
 subtopics:
@@ -22,4 +22,10 @@ subtopics:
   - id: delivery
     title: "CI/CD and deployment"
     description: "Pipelines, 12-factor, canary, zero-downtime deploys, migrations, secrets."
+  - id: aws
+    title: "AWS basics"
+    description: "IAM, VPC, EC2 with Auto Scaling and a load balancer, S3, RDS."
+  - id: aws-ops
+    title: "Running apps on AWS"
+    description: "ECS vs EKS vs Lambda, SQS and SNS, CloudWatch, Terraform, high availability, cost, deploying Spring Boot."
 ---
