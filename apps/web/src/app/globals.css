@@ -329,3 +329,14 @@ body:has([data-board]) .shell-content > footer { display: none; }
     display: block !important;
   }
 }
+
+/* Thanh chuyển trang (features/shell/nav-progress.tsx): chạy chậm dần tới 85% rồi chờ trang mới. Giảm chuyển động: thanh đứng yên. */
+.nav-progress-run {
+  transform: scaleX(0.85);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-progress-run {
+    animation: nav-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+  }
+}
+@keyframes nav-progress { from { transform: scaleX(0.08); } to { transform: scaleX(0.85); } }

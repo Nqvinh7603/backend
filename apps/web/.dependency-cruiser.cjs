@@ -11,7 +11,7 @@ module.exports = {
     { name: "lib-is-generic", comment: "lib không import feature hay route", severity: "error", from: { path: "^src/lib" }, to: { path: "^src/(features|app)/" } },
     { name: "features-not-app", comment: "feature không import route", severity: "error", from: { path: "^src/features" }, to: { path: "^src/app/" } },
     { name: "server-code-stays-on-server", comment: "features/*/server chỉ được dùng từ route hoặc từ server code khác", severity: "error", from: { path: "^src/features/[^/]+/(components|[^/]+\\.tsx$)", pathNot: "^src/features/[^/]+/server" }, to: { path: "^src/features/[^/]+/server/", dependencyTypes: ["local", "aliased", "aliased-tsconfig"], dependencyTypesNot: ["type-only"] } },
-    { name: "no-orphans", severity: "warn", from: { orphan: true, pathNot: ["\\.d\\.ts$", "(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$", "next\\.config\\.ts$", "src/proxy\\.ts$", "src/app/"] }, to: {} },
+    { name: "no-orphans", severity: "warn", from: { orphan: true, pathNot: ["\\.d\\.ts$", "(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$", "next\\.config\\.ts$", "src/proxy\\.ts$", "src/instrumentation-client\\.ts$", "src/app/"] }, to: {} },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
