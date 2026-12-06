@@ -48,14 +48,13 @@ const vocab: SitemapSource = {
   },
 };
 
-// Lộ trình, mô phỏng, bài tập (bản xem trước cho khách, features/access/gate.ts) vào sitemap; Đọc theo chương cần đăng
+// Mô phỏng, bài tập (bản xem trước cho khách, features/access/gate.ts) vào sitemap; Đọc theo chương cần đăng
 // nhập nên bị lọc, giữ nguồn để mở khoá là có sitemap.
 const learning: SitemapSource = {
   name: "learning",
   entries: async (locale) => {
     const [labs, practice] = await Promise.all([getAllLabs(locale), getPracticeSummaries(locale)]);
     return [
-      { path: "/roadmap/" },
       { path: "/book/" },
       ...stages.map((stage) => ({ path: `/book/${stage.id}/` })),
       { path: "/architecture/" },
