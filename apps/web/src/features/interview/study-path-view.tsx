@@ -18,6 +18,8 @@ import { studyPathStrings } from "./study-path-strings";
 type Text = ReturnType<typeof studyPathStrings>;
 type Levels = Record<QuestionLevel, string>;
 const LEVELS: QuestionLevel[] = ["junior", "mid", "senior"];
+// Số bước hiện sẵn của một chặng dài.
+const WINDOW = 3;
 
 // Lộ trình ôn: trả lời "đang ở đâu, ôn gì tiếp". Trên cùng dải Tiếp tục (bước chưa học hết đầu tiên, một nút); dưới là bản đồ
 // tám chặng (ô màu chặng nối bằng đường ray); rồi tám chặng xếp dọc, chỉ chặng đang ôn mở sẵn (khỏi một danh sách dài).
@@ -52,7 +54,7 @@ export function StudyPathView({ locale, stages, levels }: { locale: Locale; stag
       <ContinueStrip locale={locale} text={text} progress={progress} isGuest={isHydrated && !isLoading && !user} />
 
       <nav aria-label={text.map} className="mt-8">
-        <ol ref={mapRef} className="scrollbar-clean relative -mx-4 flex snap-x overflow-x-auto px-4 sm:mx-0 sm:px-0 md:grid md:grid-cols-4 md:overflow-visible xl:grid-cols-8">
+        <ol ref={mapRef} className="scrollbar-clean relative -mx-4 flex snap-x scroll-px-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 md:grid md:grid-cols-4 md:overflow-visible xl:grid-cols-8">
           {stages.map((stage, index) => (
             <MapStop key={stage.id} stage={stage} number={index + 1} tally={byId.get(stage.id)!} isCurrent={stage.id === progress.currentId} isLast={index === stages.length - 1} onOpen={() => open(stage.id)} />
           ))}
@@ -160,6 +162,13 @@ function StageSection({ locale, text, levels, stage, number, tally, isOpen, onTo
   const status = text.status[tally.status];
   const panelId = `${stage.id}-steps`;
   const hasManyTopics = new Set(stage.steps.map((step) => step.topic)).size > 1;
+  // Chặng nhiều bước: chỉ hiện bước đang ôn và hai bước kế (khỏi một danh sách dài); phần còn lại sau nút "Xem cả N bước".
+  // Bước bị gom chỉ ẩn bằng `hidden`, link vẫn có trong HTML.
+  const [showAll, setShowAll] = useState(false);
+  const focus = Math.max(0, stage.steps.findIndex((step) => step.key === nextKey || stepTally(step, isDone).learned < stepTally(step, isDone).total));
+  const isCollapsible = stage.steps.length > WINDOW + 1;
+  const isVisible = (index: number) => showAll || !isCollapsible || (index >= focus && index < focus + WINDOW);
+  const visible = stage.steps.map((_, index) => isVisible(index));
   return (
     <li id={stage.id} className="scroll-mt-20 border-b border-border" style={{ "--stage": stage.color } as CSSProperties}>
       <button type="button" onClick={onToggle} aria-expanded={isOpen} aria-controls={panelId} className="group flex w-full cursor-pointer items-center gap-4 py-4 text-left">
@@ -181,10 +190,18 @@ function StageSection({ locale, text, levels, stage, number, tally, isOpen, onTo
       <div id={panelId} hidden={!isOpen} className="pb-8">
         <p className="max-w-prose text-lead text-muted-foreground">{stage.intro}</p>
         <ol className="mt-5 border border-border bg-card">
-          {stage.steps.map((step, index) => (
-            <StepRow key={step.key} text={text} levels={levels} step={step} number={index + 1} showTopic={hasManyTopics && step.topic !== stage.steps[index - 1]?.topic} isDone={isDone} isNext={step.key === nextKey} />
-          ))}
+          {stage.steps.map((step, index) => {
+            const previous = stage.steps.slice(0, index).findLastIndex((_, i) => visible[i]);
+            const showTopic = hasManyTopics && (previous < 0 || step.topic !== stage.steps[previous].topic);
+            return <StepRow key={step.key} text={text} levels={levels} step={step} number={index + 1} showTopic={showTopic} isDone={isDone} isNext={step.key === nextKey} hidden={!visible[index]} />;
+          })}
         </ol>
+        {isCollapsible && (
+          <button type="button" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll} aria-controls={panelId} className="mt-3 inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-ui font-semibold text-primary hover:underline underline-offset-4">
+            {showAll ? text.showLess : text.showAll(stage.steps.length)}
+            <ChevronDown className={cn("size-4 transition-transform motion-reduce:transition-none", showAll && "rotate-180")} aria-hidden="true" />
+          </button>
+        )}
         <MockCard locale={locale} text={text} stageId={stage.id} />
       </div>
     </li>
@@ -193,11 +210,11 @@ function StageSection({ locale, text, levels, stage, number, tally, isOpen, onTo
 
 // Một bước = một bộ câu: số bước (xong thì dấu tích), tên, một dòng mô tả, số câu theo cấp, vạch đã học; nút chính "Ôn câu hỏi"
 // mở danh sách câu của bộ; "Đọc nền" là 1–3 link nhỏ tới bài viết, không phải lối chính.
-function StepRow({ text, levels, step, number, showTopic, isDone, isNext }: { text: Text; levels: Levels; step: StudyStep; number: number; showTopic: boolean; isDone: (slug: string) => boolean; isNext: boolean }) {
+function StepRow({ text, levels, step, number, showTopic, isDone, isNext, hidden }: { text: Text; levels: Levels; step: StudyStep; number: number; showTopic: boolean; isDone: (slug: string) => boolean; isNext: boolean; hidden?: boolean }) {
   const tally = stepTally(step, isDone);
   const isFinished = tally.learned === tally.total;
   return (
-    <li className="border-b border-border last:border-b-0">
+    <li hidden={hidden} className="border-b border-border last:border-b-0">
       {showTopic && <p className="border-b border-border bg-muted/40 px-4 py-2 text-label text-muted-foreground sm:px-5">{step.topicTitle}</p>}
       <div className={cn("grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-4 sm:px-5 lg:grid-cols-[1.75rem_minmax(0,1fr)_11rem_auto] lg:items-center", isNext && "bg-primary-light")}>
         <span className={cn("flex size-7 items-center justify-center border text-meta font-semibold tabular-nums", isFinished ? "border-primary bg-primary text-primary-foreground" : "border-border-strong text-muted-foreground")}>
@@ -216,17 +233,22 @@ function StepRow({ text, levels, step, number, showTopic, isDone, isNext }: { te
             ))}
           </p>
           {step.posts.length > 0 && (
-            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta">
-              <span className="inline-flex items-center gap-1 text-muted-foreground">
-                <BookOpen className="size-3.5 translate-y-0.5" aria-hidden="true" />
-                {text.background}:
-              </span>
-              {step.posts.map((post) => (
-                <Link key={post.href} href={post.href} className="text-muted-foreground underline decoration-border-strong underline-offset-4 hover:text-primary">
-                  {post.title}
-                </Link>
-              ))}
-            </p>
+            <details className="group/bg mt-1.5 text-meta">
+              <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                {text.background} ({step.posts.length})
+                <ChevronDown className="size-3.5 transition-transform group-open/bg:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+              </summary>
+              <ul className="mt-1 grid gap-0.5 border-l border-border pl-3">
+                {step.posts.map((post) => (
+                  <li key={post.href}>
+                    <Link href={post.href} className="flex min-h-8 items-center text-muted-foreground hover:text-primary hover:underline underline-offset-4">
+                      {post.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
         <div className="col-start-2 flex items-center gap-2 lg:col-start-3">

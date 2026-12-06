@@ -12,7 +12,7 @@ type LinkLike = ComponentType<React.ComponentProps<typeof Link>>;
 // `count`: số nhỏ màu phụ sau nhãn (vd. số câu của chủ đề con ở trang nhóm Phỏng vấn). `scroll={false}` giữ vị trí cuộn khi các tab cùng một màn.
 export function LinkTabs({ tabs, label, className, linkAs: Anchor = Link, scroll }: { tabs: LinkTab[]; label: string; className?: string; linkAs?: LinkLike; scroll?: boolean }) {
   return (
-    <nav aria-label={label} className={cn("scrollbar-clean flex gap-6 overflow-x-auto border-b border-border", className)}>
+    <nav aria-label={label} className={cn("scrollbar-clean flex gap-6 overflow-x-auto border-b border-border max-sm:pr-10 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)]", className)}>
       {tabs.map((tab) => (
         <Anchor
           key={tab.href}

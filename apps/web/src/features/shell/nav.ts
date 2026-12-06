@@ -7,6 +7,7 @@ import {
   Languages,
   LayoutDashboard,
   LibraryBig,
+  Map as MapIcon,
   MessagesSquare,
   Network,
   ReceiptText,
@@ -73,7 +74,7 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
-// Menu bảy mục theo việc người dùng đến làm (Lộ trình thành tab Lộ trình ôn của Phỏng vấn 06/12/2026: một chỗ duy nhất; Kho tài nguyên thêm 05/12/2026; chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
+// Menu tám mục theo việc người dùng đến làm (Lộ trình: một trang /interview/roadmap/ (tab đầu của Phỏng vấn), có lối vào riêng trên menu vì là lối vào chính của người mới, 06/12/2026; Kho tài nguyên thêm 05/12/2026; chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
 // chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
 // Của tôi (tiến độ, đã lưu, bảng kanban riêng, mời bạn bè) và Quản trị (năm trang có tab, chỉ những trang người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
 // Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
@@ -84,6 +85,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       key: "main",
       items: [
         { key: "today", label: menu.today, href: href("/"), icon: Sun, match: ["/"], inBottomBar: true },
+        { key: "roadmap", label: menu.roadmap, href: href("/interview/roadmap/"), icon: MapIcon, match: ["/interview/roadmap"], inBottomBar: true },
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
