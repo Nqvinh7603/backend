@@ -1,4 +1,4 @@
-// Lộ trình ôn (tab đầu của Phỏng vấn, thay trang /roadmap/ cũ từ 06/12/2026): tám chặng của src/data/roadmap.ts, mỗi chặng
+// Lộ trình (trang /roadmap/, features/roadmap/roadmap-view.tsx): tám chặng của src/data/roadmap.ts, mỗi chặng
 // là các bộ câu (chủ đề con trong _index.md) của những chủ đề phỏng vấn thuộc chặng, theo thứ tự học. Tiến độ = câu đã học
 // (có lịch Leitner, deck.ts isLearned), cùng kho với trang chủ đề và Ôn lại: không thêm trạng thái mới.
 // Phần thuần (dựng chặng → bước, tính tiến độ) ở đây để test được; dữ liệu đọc ở server/catalog.ts (getStudyTopics).
@@ -88,7 +88,15 @@ export function studyProgress(stages: readonly StudyStage[], isLearned: (slug: s
   return { stages: tallies, learned: tallies.reduce((sum, item) => sum + item.learned, 0), total: tallies.reduce((sum, item) => sum + item.total, 0), next, currentId: next?.stageId };
 }
 
-// Link Phỏng vấn thử của một chặng: /interview/mock/?stage=<id> (interview-screen.tsx đọc và lọc sẵn chủ đề của chặng).
+// Chặng nhiều bước chỉ hiện sẵn `size` bước từ bước đang ôn (`focus`, bước chưa học hết đầu tiên); phần còn lại sau nút
+// "Xem cả N bước". Chặng chỉ dài hơn khung một bước thì hiện hết (giấu một bước sau một nút không đáng). Trả về bước nào hiện.
+export function stepWindow(count: number, focus: number, showAll: boolean, size = 3): boolean[] {
+  const isCollapsible = count > size + 1;
+  const start = Math.max(0, Math.min(focus, count - 1));
+  return Array.from({ length: count }, (_, index) => showAll || !isCollapsible || (index >= start && index < start + size));
+}
+
+// Link Kiểm tra cuối chặng: /interview/mock/?stage=<id> (interview-screen.tsx đọc và lọc sẵn chủ đề của chặng).
 export function stageOfMockSearch(search: string): string | undefined {
   const id = new URLSearchParams(search).get("stage") ?? "";
   return Object.hasOwn(STAGE_INTERVIEW_TOPICS, id) ? id : undefined;

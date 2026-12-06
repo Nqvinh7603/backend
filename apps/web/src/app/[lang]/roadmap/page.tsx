@@ -1,40 +1,40 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody } from "@/components/page-header";
-import { InterviewHeader } from "@/features/interview/interview-header";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { getStudyTopics, questionHref } from "@/features/interview/server/catalog";
-import { interviewStrings } from "@/features/interview/strings";
 import { buildStudySteps, STAGE_INTERVIEW_TOPICS, type StudyStage } from "@/features/interview/study-path";
-import { studyPathStrings } from "@/features/interview/study-path-strings";
-import { StudyPathView } from "@/features/interview/study-path-view";
 import { coverTheme } from "@/features/posts/covers";
 import { getPosts } from "@/features/posts/server/content";
+import { RoadmapView } from "@/features/roadmap/roadmap-view";
 import { stages } from "@/features/roadmap/stages";
+import { roadmapStrings } from "@/features/roadmap/strings";
 import { getStrings, isLocale, localePath, type Locale } from "@/lib/i18n";
 
-export async function generateMetadata({ params }: PageProps<"/[lang]/interview/roadmap">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/[lang]/roadmap">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: `${interviewStrings(lang).hub.tabs.roadmap}: ${interviewStrings(lang).hub.title}`, description: studyPathStrings(lang).lead } : {};
+  if (!isLocale(lang)) return {};
+  const text = roadmapStrings(lang);
+  return { title: text.title, description: text.lead };
 }
 
-// Phỏng vấn, tab Lộ trình ôn (thay trang /roadmap/ cũ, 06/12/2026): tám chặng, mỗi chặng là các bộ câu của chủ đề phỏng vấn
-// thuộc chặng. Chỉ gửi xuống trình duyệt những gì trang vẽ: tên, lời giới thiệu, màu chặng; mỗi bước tên, mô tả, slug câu
-// (tô "đã học"), số câu theo cấp, link bộ câu và tối đa 3 bài nền.
-export default async function StudyPathPage({ params }: PageProps<"/[lang]/interview/roadmap">) {
+// Lộ trình: trang riêng của menu (06/12/2026, trước đó là tab Lộ trình ôn của Phỏng vấn). Tám chặng, mỗi chặng là các bộ câu
+// của chủ đề phỏng vấn thuộc chặng. Chỉ gửi xuống trình duyệt những gì trang vẽ: tên, lời giới thiệu, màu chặng; mỗi bước
+// tên, mô tả, slug câu (tô "đã học"), số câu theo cấp, link bộ câu và tối đa 3 bài nền. Nội dung neo trái như các trang khác.
+export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const strings = interviewStrings(lang);
+  const text = roadmapStrings(lang);
   return (
-    <PageBody className="mx-0 max-w-[90rem]">
-      <InterviewHeader locale={lang} active="roadmap" lead={studyPathStrings(lang).lead} />
-      <StudyPathView locale={lang} stages={await studyPath(lang)} levels={{ junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior }} />
+    <PageBody className="mx-0">
+      <PageHeader title={text.title} lead={text.lead} />
+      <RoadmapView locale={lang} stages={await studyPath(lang)} />
     </PageBody>
   );
 }
 
 async function studyPath(locale: Locale): Promise<StudyStage[]> {
   const [topics, posts] = await Promise.all([getStudyTopics(locale), getPosts(locale)]);
-  const text = studyPathStrings(locale);
+  const text = roadmapStrings(locale);
   const levels = getStrings(locale).levels;
   const postTitle = new Map(posts.map((post) => [post.slug, post.title]));
   const links = {
