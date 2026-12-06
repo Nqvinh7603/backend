@@ -91,6 +91,23 @@ public class ProfileRepository {
 		return rows;
 	}
 
+	public void hideAndDismiss(long userId) {
+		jpa.hideAndDismiss(userId);
+		jpa.removeFromLeaderboard(userId);
+	}
+
+	public void dismissNotice(long userId) {
+		jpa.dismissNotice(userId);
+	}
+
+	public boolean notStaff(long userId) {
+		return jpa.notStaff(userId);
+	}
+
+	public boolean noticeDismissed(long userId) {
+		return jpa.noticeDismissed(userId);
+	}
+
 	public void removeFromLeaderboard(long userId) {
 		jpa.removeFromLeaderboard(userId);
 	}

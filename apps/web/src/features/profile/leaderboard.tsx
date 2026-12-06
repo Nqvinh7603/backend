@@ -57,7 +57,7 @@ function BoardSkeleton() {
 
 // Bốn bảng học tập (tuần / mọi lúc × chuỗi ngày / câu hỏi), 20 dòng mỗi lần, "Xem thêm" theo con trỏ vị trí;
 // thêm bảng Thử thách (tuần này / tuần trước, features/challenge/weekly-ranking.tsx). Từ 06/12/2026 mọi thành viên có học
-// đều lên bảng (ẩn danh trừ khi hồ sơ công khai, ẩn hẳn khi tự tắt). Bảng công khai nên cache được; thành viên đăng nhập
+// đều lên bảng bằng tên và ảnh (link chỉ khi hồ sơ công khai; trừ OWNER/ADMIN, ẩn hẳn khi tự tắt). Bảng công khai nên cache được; thành viên đăng nhập
 // hỏi riêng /me/leaderboard (bí danh + hạng của mình) để đánh dấu dòng "Bạn" và hiện hạng khi dòng đó chưa tải.
 export function Leaderboard({ locale }: { locale: Locale }) {
   const text = profileStrings(locale).board;
@@ -198,7 +198,7 @@ export function Leaderboard({ locale }: { locale: Locale }) {
             <>
               <span className="text-item text-foreground tabular-nums">{text.youRank(own.rank)}</span>
               <span className="text-ui text-muted-foreground tabular-nums">
-                {viewer.username ? `@${viewer.username}` : text.alias(viewer.alias)} · {text.columns.value[`${period}${metric}`]}: {own.value}
+                {viewer.username ? `@${viewer.username}` : user?.name ?? text.alias(viewer.alias)} · {text.columns.value[`${period}${metric}`]}: {own.value}
               </span>
             </>
           ) : (

@@ -12,6 +12,7 @@ import { OnboardingCelebration, OnboardingChip } from "@/features/activation/onb
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
+import { LeaderboardNotice } from "@/features/profile/leaderboard-notice";
 import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
@@ -79,6 +80,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
   if (STANDALONE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return (
       <div className="min-h-dvh">
+        <LeaderboardNotice locale={locale} />
         {banner}
         <header className="flex h-14 items-center gap-2 border-b border-border px-4 sm:px-6">
           <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 px-2 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">

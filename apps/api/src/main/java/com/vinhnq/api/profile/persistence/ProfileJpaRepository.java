@@ -101,7 +101,9 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 			  from profile_stats s
 			  join app_user u on u.id = s.user_id
 			  join user_progress p on p.user_id = s.user_id
-			  where u.status = 'ACTIVE' and not u.leaderboard_hidden and (:period = 'ALL' or p.updated_at >= :since)
+			  where u.status = 'ACTIVE' and not u.leaderboard_hidden
+			    and not exists (select 1 from role r where r.id = u.role_id and r.key in ('OWNER', 'ADMIN'))
+			    and (:period = 'ALL' or p.updated_at >= :since)
 			) v
 			where v.value > 0
 			order by v.value desc, v.user_id
@@ -122,6 +124,7 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 			from leaderboard_entry e join app_user u on u.id = e.user_id
 			where e.period = :period and e.metric = :metric and e.position > :after
 			  and u.status = 'ACTIVE' and not u.leaderboard_hidden
+			  and not exists (select 1 from role r where r.id = u.role_id and r.key in ('OWNER', 'ADMIN'))
 			order by e.position
 			limit :limit
 			""")
@@ -132,6 +135,30 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 			select period, metric, position, rank, value from leaderboard_entry where user_id = :userId
 			""")
 	List<Object[]> entriesOf(long userId);
+
+	/** Hide from every board and dismiss the notice (the "Ẩn tôi" action). */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			update app_user set leaderboard_hidden = true,
+			  leaderboard_notice_dismissed_at = coalesce(leaderboard_notice_dismissed_at, now())
+			where id = :userId""")
+	int hideAndDismiss(long userId);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			update app_user set leaderboard_notice_dismissed_at = coalesce(leaderboard_notice_dismissed_at, now())
+			where id = :userId""")
+	int dismissNotice(long userId);
+
+	/** Not staff (OWNER, ADMIN): staff never appear on a board. */
+	@Query(nativeQuery = true, value = """
+			select not exists (select 1 from role r where r.id = u.role_id and r.key in ('OWNER', 'ADMIN'))
+			from app_user u where u.id = :userId""")
+	boolean notStaff(long userId);
+
+	@Query(nativeQuery = true,
+			value = "select leaderboard_notice_dismissed_at is not null from app_user where id = :userId")
+	boolean noticeDismissed(long userId);
 
 	@Query(nativeQuery = true, value = "select max(computed_at) from leaderboard_entry")
 	List<Object> lastComputedAt();
