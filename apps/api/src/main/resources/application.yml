@@ -177,6 +177,8 @@ app:
     retention: 30d
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET
+  referral:
+    cron: "0 */15 * * * *" # pays referrals whose friend studied, expires the ones past their 14 days
   reengage: # one email, ever, to a verified member without Pro who went quiet after signing up
     enabled: ${REENGAGE_ENABLED:true} # only members who consented to marketing mail (V22)
     inactive-days: ${REENGAGE_INACTIVE_DAYS:3} # since sign-up and since the last activity

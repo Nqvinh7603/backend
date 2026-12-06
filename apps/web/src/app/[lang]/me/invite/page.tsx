@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me/invite"
   return isLocale(lang) ? { title: referralStrings(lang).title, robots: { index: false, follow: false } } : {};
 }
 
-// Dưới /me nên đã cần đăng nhập (proxy.ts). Link mời riêng: bạn bè đăng ký qua đó thì cả hai được +7 ngày Pro.
+// Dưới /me nên đã cần đăng nhập (proxy.ts). Link mời riêng: bạn bè đăng ký qua đó và học 5 câu trong 2 ngày thì cả hai được +7 ngày Pro.
 export default async function InvitePage({ params }: PageProps<"/[lang]/me/invite">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();

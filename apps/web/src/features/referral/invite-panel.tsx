@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { copyText, useCopy } from "@/lib/use-copy";
-import { facebookShareUrl, monthDaysAvailable, threadsShareUrl, type MyReferral } from "./share";
+import { facebookShareUrl, daysAvailable, threadsShareUrl, type MyReferral } from "./share";
 import { referralStrings } from "./strings";
 
 // Trang /me/invite: link mời riêng (API tạo mã lần đầu mở trang), nút chép, chia sẻ, cách thưởng và số liệu của bạn.
@@ -46,7 +46,7 @@ export function InvitePanel({ locale }: { locale: Locale }) {
     ? [
         { value: referral.joined, label: t.stats.joined },
         { value: referral.daysEarned, label: t.stats.days },
-        { value: monthDaysAvailable(referral), label: t.stats.left },
+        { value: daysAvailable(referral), label: t.stats.left },
       ]
     : null;
 

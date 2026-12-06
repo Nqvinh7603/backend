@@ -9,8 +9,11 @@ import com.vinhnq.api.referral.domain.ReferralStats;
 import com.vinhnq.api.referral.domain.ReferralStatus;
 import com.vinhnq.api.referral.persistence.ReferralRepository;
 import com.vinhnq.api.referral.persistence.ReferralRepository.Pending;
+import com.vinhnq.api.referral.persistence.ReferralRepository.PendingRef;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Member referrals. {@link #capture} stores who referred a new account (from the sr_rf cookie of the sign-up request);
- * {@link #reward} pays both sides once that account is verified. Both run after the sign-up / verification transaction
- * committed, in their own transaction, so a referral problem never undoes an account.
+ * {@link #verified} notes its verification; {@link #settle} (on verification and from the referral job) pays both
+ * sides once that friend also studied ({@link ReferralRules}), or expires the referral. Each runs in its own
+ * transaction after the sign-up / verification committed, so a referral problem never undoes an account.
  */
 @Slf4j
 @Service
@@ -35,8 +39,17 @@ public class ReferralService {
 	/** Blocked: signed up in a browser where the referrer opened their own invite page. */
 	public static final String SAME_DEVICE = "same_device";
 
-	/** Rewarded, but the referrer got fewer (or no) days: monthly cap. */
+	/** Rewarded, but the referrer got no days: {@link ReferralRules#MONTH_REWARD_CAP} rewards this month already. */
 	public static final String MONTHLY_CAP = "monthly_cap";
+
+	/** Rewarded, but the referrer got fewer (or no) days: {@link ReferralRules#LIFETIME_DAY_CAP} days in total. */
+	public static final String LIFETIME_CAP = "lifetime_cap";
+
+	/** Rewarded, but the referrer got no days: account too new or has not learned enough questions itself. */
+	public static final String REFERRER_NOT_ELIGIBLE = "referrer_not_eligible";
+
+	/** Expired: the friend did not verify and study enough within the window. */
+	public static final String NOT_ACTIVATED = "not_activated";
 
 	/** Rewarded, but the referrer got no days: their account is disabled. */
 	public static final String REFERRER_INACTIVE = "referrer_inactive";
@@ -50,6 +63,8 @@ public class ReferralService {
 	private final UserService users;
 
 	private final ReferralMails mails;
+
+	private final ProgressLearning learning;
 
 	/** The member's code, created on first use. */
 	@Transactional
@@ -114,33 +129,80 @@ public class ReferralService {
 		return stored;
 	}
 
+	/** What {@link #settle} did with a referral. */
+	public enum Outcome {
+
+		/** No pending referral for this account (none, already paid, blocked or expired). */
+		NONE,
+		/** Still waiting for the friend to verify or study. */
+		WAITING,
+		/** Paid now. */
+		REWARDED,
+		/** The window passed without activation. */
+		EXPIRED
+
+	}
+
 	/**
-	 * The referred account is verified: +{@link ReferralRules#REWARD_DAYS} days Pro to it, and to the referrer within the
-	 * monthly caps. Idempotent: only a PENDING referral pays, under a row lock, so a replayed event does nothing.
-	 * @return true when this call paid the referral
+	 * The referred account is verified (email link, or Google at sign-up): remember it, then settle in case the friend
+	 * already studied enough.
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public boolean reward(long referredUserId) {
+	public Outcome verified(long referredUserId, Instant now) {
+		referrals.markVerified(referredUserId);
+		return settle(referredUserId, now);
+	}
+
+	/**
+	 * Pays a pending referral once its friend is verified and studied enough ({@link ReferralRules#activated}) within
+	 * {@link ReferralRules#WINDOW_DAYS} days of signing up; expires it after that. The friend gets
+	 * {@link ReferralRules#REWARD_DAYS}; the referrer too when eligible and within the caps. Idempotent: only a PENDING
+	 * referral moves, under a row lock, so a replayed event or a second job run does nothing.
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public Outcome settle(long referredUserId, Instant now) {
 		Optional<Pending> pending = referrals.lockPending(referredUserId);
 		if (pending.isEmpty()) {
-			return false;
+			return Outcome.NONE;
 		}
 		Pending referral = pending.get();
+		Instant deadline = ReferralRules.deadline(referral.createdAt());
+		Instant until = now.isBefore(deadline) ? now : deadline;
 		AppUser referred = users.findById(referredUserId).orElse(null);
-		if (referred == null || !referred.isActive()) {
-			return false;
+		boolean verifiedInTime = referral.verifiedAt() != null && !referral.verifiedAt().isAfter(deadline);
+		if (referred != null && referred.isActive() && verifiedInTime
+				&& ReferralRules.activated(learning.between(referredUserId, referral.createdAt(), until))) {
+			pay(referral, referred, now);
+			return Outcome.REWARDED;
 		}
+		if (now.isAfter(deadline)) {
+			referrals.markExpired(referral.id(), NOT_ACTIVATED);
+			return Outcome.EXPIRED;
+		}
+		return Outcome.WAITING;
+	}
+
+	private void pay(Pending referral, AppUser referred, Instant now) {
 		referrals.lockReferrer(referral.referrerId());
 		AppUser referrer = users.findById(referral.referrerId()).orElse(null);
 		ReferralStats stats = referrals.statsOf(referral.referrerId());
-		int referrerDays = ReferralRules.referrerDays(stats.rewardsThisMonth(), stats.daysThisMonth());
-		String reason = referrerDays < ReferralRules.REWARD_DAYS ? MONTHLY_CAP : null;
+		int referrerDays;
+		String reason;
 		if (referrer == null || !referrer.isActive()) {
 			referrerDays = 0;
 			reason = REFERRER_INACTIVE;
 		}
+		else if (!ReferralRules.referrerEligible(referrer.createdAt(), learning.questions(referrer.id()), now)) {
+			referrerDays = 0;
+			reason = REFERRER_NOT_ELIGIBLE;
+		}
+		else {
+			referrerDays = ReferralRules.referrerDays(stats.rewardsThisMonth(), stats.daysEarned());
+			reason = referrerDays == ReferralRules.REWARD_DAYS ? null
+					: stats.rewardsThisMonth() >= ReferralRules.MONTH_REWARD_CAP ? MONTHLY_CAP : LIFETIME_CAP;
+		}
 		String note = "referral " + referral.id();
-		entitlements.grantDays(referredUserId, EntitlementSource.REFERRAL, ReferralRules.REWARD_DAYS, note);
+		entitlements.grantDays(referred.id(), EntitlementSource.REFERRAL, ReferralRules.REWARD_DAYS, note);
 		if (referrerDays > 0) {
 			entitlements.grantDays(referral.referrerId(), EntitlementSource.REFERRAL, referrerDays, note);
 		}
@@ -148,7 +210,12 @@ public class ReferralService {
 		if (referrerDays > 0) {
 			mails.referrerRewarded(referrer, referred, referrerDays);
 		}
-		return true;
+	}
+
+	/** Pending referrals after {@code afterId}, a page at a time (the referral job). */
+	@Transactional(readOnly = true)
+	public List<PendingRef> pendingAfter(long afterId, int limit) {
+		return referrals.pendingAfter(afterId, limit);
 	}
 
 }

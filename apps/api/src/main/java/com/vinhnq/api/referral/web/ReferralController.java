@@ -31,14 +31,17 @@ class ReferralController {
 
 	/**
 	 * @param link the personal invite link
-	 * @param joined friends who joined and verified (rewarded)
-	 * @param pending friends who signed up but have not verified their email yet
+	 * @param joined friends who studied enough and were rewarded
+	 * @param pending friends who signed up and have not been rewarded yet (verify, then study)
 	 * @param daysEarned Pro days earned from invites, all time
-	 * @param monthDaysLeft Pro days still to earn this calendar month
+	 * @param daysLeft Pro days still to earn from invites, ever (of {@code dayCap})
 	 * @param monthRewardsLeft rewarded invites still allowed this calendar month
+	 * @param minQuestions interview questions the friend must learn ...
+	 * @param minActiveDays ... on this many different days ...
+	 * @param windowDays ... within this many days of signing up
 	 */
-	record MyReferral(String code, String link, long joined, long pending, long daysEarned, int monthDaysLeft,
-			int monthRewardsLeft, int rewardDays, int monthDayCap) {
+	record MyReferral(String code, String link, long joined, long pending, long daysEarned, int daysLeft,
+			int monthRewardsLeft, int rewardDays, int dayCap, int minQuestions, int minActiveDays, int windowDays) {
 	}
 
 	/**
@@ -50,8 +53,9 @@ class ReferralController {
 		String code = referrals.codeFor(principal.id());
 		ReferralStats stats = referrals.statsOf(principal.id());
 		MyReferral body = new MyReferral(code, app.baseUrl() + "/?ref=" + ReferralCode.LINK_PREFIX + code,
-				stats.joined(), stats.pending(), stats.daysEarned(), stats.monthDaysLeft(), stats.monthRewardsLeft(),
-				ReferralRules.REWARD_DAYS, ReferralRules.MONTH_DAY_CAP);
+				stats.joined(), stats.pending(), stats.daysEarned(), stats.daysLeft(), stats.monthRewardsLeft(),
+				ReferralRules.REWARD_DAYS, ReferralRules.LIFETIME_DAY_CAP, ReferralRules.MIN_QUESTIONS,
+				ReferralRules.MIN_ACTIVE_DAYS, ReferralRules.WINDOW_DAYS);
 		ResponseCookie marker = ResponseCookie.from(ReferralCookies.REFERRER, code)
 			.path("/")
 			.maxAge(Duration.ofDays(365))
