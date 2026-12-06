@@ -1,6 +1,6 @@
 ---
 title: "DevOps & Cloud"
-description: "Git, Docker, Kubernetes, CI/CD, chiến lược deploy, twelve-factor, reverse proxy và logging tập trung."
+description: "Git, Docker, Kubernetes, AWS, CI/CD, chiến lược deploy, twelve-factor, reverse proxy và logging tập trung."
 order: 160
 concise: true
 subtopics:
@@ -22,4 +22,10 @@ subtopics:
   - id: delivery
     title: "CI/CD và deploy"
     description: "Pipeline, 12-factor, canary, deploy không downtime, migration và secret."
+  - id: aws
+    title: "AWS cơ bản"
+    description: "IAM, VPC, EC2 với Auto Scaling và Load Balancer, S3, RDS."
+  - id: aws-ops
+    title: "Chạy app trên AWS"
+    description: "ECS, EKS hay Lambda, SQS và SNS, CloudWatch, Terraform, high availability, chi phí, deploy Spring Boot."
 ---
