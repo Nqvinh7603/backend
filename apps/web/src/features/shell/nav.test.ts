@@ -98,9 +98,21 @@ describe("activeKey", () => {
 });
 
 describe("roadmap entry", () => {
-  it("Given the study path page, Then the Roadmap item is active, not Interview", () => {
-    const groups = navGroups("vi", getStrings("vi").web.menu);
-    expect(activeKey(groups, "/interview/roadmap/")).toBe("roadmap");
+  const groups = navGroups("vi", getStrings("vi").web.menu);
+
+  it("Given the Roadmap page, When the sidebar picks the active item, Then Roadmap lights up, not Interview", () => {
+    expect(activeKey(groups, "/roadmap/")).toBe("roadmap");
+    expect(activeKey(groups, "/roadmap")).toBe("roadmap");
+  });
+
+  it("Given an Interview page, When the sidebar picks the active item, Then Interview lights up, not Roadmap", () => {
+    expect(activeKey(groups, "/interview/")).toBe("interview");
     expect(activeKey(groups, "/interview/java-core/")).toBe("interview");
+    expect(activeKey(groups, "/interview/mock/")).toBe("interview");
+  });
+
+  it("Given the Roadmap menu item, Then it links to /roadmap/ in both languages", () => {
+    expect(groups[0].items.find((item) => item.key === "roadmap")?.href).toBe("/roadmap/");
+    expect(navGroups("en", getStrings("en").web.menu)[0].items.find((item) => item.key === "roadmap")?.href).toBe("/en/roadmap/");
   });
 });

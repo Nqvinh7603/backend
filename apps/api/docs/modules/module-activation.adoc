@@ -20,9 +20,9 @@
 |Events listened to
 |* `c.v.a.p.domain.ProOrderCreated` 
 * `c.v.a.n.domain.ReengageSent` 
-* `c.v.a.u.domain.AccountCreated` 
-* `c.v.a.p.domain.ProOrderClaimed` 
 * `c.v.a.u.domain.AccountVerified` 
 * `c.v.a.p.domain.ProTrialUsed` 
+* `c.v.a.p.domain.ProOrderClaimed` 
 * `c.v.a.p.domain.ProOrderPaid` 
+* `c.v.a.u.domain.AccountCreated` 
 |===

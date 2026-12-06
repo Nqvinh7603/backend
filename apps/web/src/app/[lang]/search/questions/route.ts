@@ -10,5 +10,5 @@ export async function GET(_request: Request, ctx: RouteContext<"/[lang]/search/q
   const { lang } = await ctx.params;
   if (!isLocale(lang)) return Response.json([], { status: 404 });
   const group = getStrings(lang).web.searchQuestions;
-  return Response.json((await getQuestionDeck(lang)).map((question) => ({ title: question.title, href: question.href, group })));
+  return Response.json((await getQuestionDeck(lang)).map((question) => ({ title: question.title, href: question.href, group, ...(question.access === "free" ? {} : { pro: true }) })));
 }

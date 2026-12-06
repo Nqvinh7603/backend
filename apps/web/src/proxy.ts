@@ -9,6 +9,7 @@ import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from 
 import { createViewRecorder } from "@/features/access/server/view-record";
 import { createTrialRecorder } from "@/features/access/server/trial-use";
 import { exercisePageGate, sqlDataGate } from "@/features/access/exercise-gate";
+import { DATA_CACHE_CONTROL, isSharedDataPath, withPrivateCookies } from "@/features/access/edge-cache";
 import { labAccess } from "@/features/labs/access";
 import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
@@ -57,7 +58,14 @@ const GUEST_PREVIEW_HEADERS = { "Cache-Control": "private, no-store" };
 // URL giữ như site cũ: tiếng Việt ở gốc (/posts/x), tiếng Anh dưới /en (/en/posts/x).
 // Route thật nằm dưới app/[lang], nên đường dẫn không có /en được viết lại ngầm sang /vi.
 export async function proxy(request: NextRequest) {
-  return withSource(request, await route(request));
+  const response = withSource(request, await route(request));
+  // Đã đặt cookie cho trình duyệt này (nguồn, mã mời…): bản này riêng của nó, CDN không được giữ (features/access/edge-cache.ts).
+  try {
+    withPrivateCookies(response.headers);
+  } catch {
+    // Header bất biến (hiếm): response đó vốn không qua withSource.
+  }
+  return response;
 }
 
 // Nguồn người dùng (features/acquisition/source.ts): lần đầu một trình duyệt mở một trang (người thật, chưa đăng nhập,
@@ -244,7 +252,7 @@ async function route(request: NextRequest): Promise<Response> {
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
   const pro = session?.state === "valid" ? proRoute : null;
   let rewriteTo: string | null = null;
-  let headers: Record<string, string> | null = isGated || isPreview ? MEMBER_HEADERS : null;
+  let headers: Record<string, string> | null = isGated || isPreview ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
   if (isQuestionPage && proRoute?.kind === "question") {
     headers = MEMBER_HEADERS;
     if (session?.state !== "valid") {

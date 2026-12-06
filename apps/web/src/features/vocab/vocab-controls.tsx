@@ -56,7 +56,7 @@ export function SourceLine({ locale, text, posts, titles, className }: { locale:
       {shown.map((slug, index) => (
         <span key={slug}>
           {index > 0 && ", "}
-          <Link href={localePath(locale, `/posts/${slug}/`)} prefetch={false} className="text-foreground underline decoration-border-strong underline-offset-3 hover:text-primary hover:decoration-primary">
+          <Link href={localePath(locale, `/posts/${slug}/`)} className="text-foreground underline decoration-border-strong underline-offset-3 hover:text-primary hover:decoration-primary">
             {titles[slug]}
           </Link>
         </span>

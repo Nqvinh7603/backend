@@ -275,7 +275,7 @@ class DailyChallengeTest extends IntegrationTestSupport {
 	// --- weekly ranking -------------------------------------------------------------------------------------
 
 	@Test
-	void givenWeekOfAnswers_whenRanked_thenScoreBonusTieBreak_privateMembersAsAlias_hiddenMembersLeftOut() {
+	void givenWeekOfAnswers_whenRanked_thenScoreBonusTieBreak_everyoneByName_hiddenAndStaffLeftOut() {
 		// Given
 		question("rank", "free", null);
 		LocalDate monday = LocalDate.parse("2032-03-01");
@@ -283,7 +283,9 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		AppUser early = listedUser();
 		AppUser late = listedUser();
 		AppUser retry = listedUser();
-		AppUser anonymous = existingUser(); // private profile: on the board under its alias only
+		AppUser anonymous = existingUser(); // private profile: on the board by name and avatar, without a link
+		AppUser admin = existingUser(SystemRole.ADMIN); // staff: never on a board
+		AppUser owner = existingUser(SystemRole.OWNER);
 		AppUser optedOut = existingUser(); // hid from the boards: never on it, still sees its standing
 		jdbc.update("update app_user set leaderboard_hidden = true where id = ?", optedOut.id());
 		Instant mon = noonOf(monday);
@@ -304,6 +306,8 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		// optedOut: the same 4.5, reached earlier (would rank first), but hidden.
 		for (int day : new int[] { 0, 2, 4 }) {
 			challenges.answerQuiz(optedOut.id(), true, noonOf(monday.plusDays(day)).minusSeconds(7200));
+			challenges.answerQuiz(admin.id(), true, noonOf(monday.plusDays(day)).minusSeconds(7200));
+			challenges.answerQuiz(owner.id(), true, noonOf(monday.plusDays(day)).minusSeconds(7200));
 		}
 
 		// When
@@ -313,13 +317,13 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		assertThat(rows).extracting(Challenge.RankingRow::username)
 			.containsExactly(null, username(early), username(late), username(retry));
 		assertThat(rows).extracting(Challenge.RankingRow::alias)
-			.containsExactly(aliases.of(anonymous.id()), null, null, null);
+			.contains(aliases.of(anonymous.id()));
 		assertThat(rows).extracting(Challenge.RankingRow::rank).containsExactly(1, 2, 3, 4);
 		assertThat(rows).extracting(Challenge.RankingRow::score).containsExactly(4.5, 3.0, 3.0, 1.0);
-		assertThat(rows.getFirst().name()).isNull();
-		assertThat(rows.getFirst().avatarUrl()).isNull();
+		assertThat(rows.getFirst().name()).isEqualTo("Test User");
+		assertThat(rows.getFirst().avatarUrl()).isEqualTo("https://example.com/a.png");
 		assertThat(rows.toString()).doesNotContain("@example.com");
-		assertThat(rows.getFirst().toString()).doesNotContain("Test User").doesNotContain(Long.toString(anonymous.id()));
+		assertThat(rows.getFirst().toString()).doesNotContain(Long.toString(anonymous.id()));
 
 		Challenge.Standing own = challenges.status(optedOut.id(), wed).week();
 		assertThat(own.listed()).isFalse();
@@ -328,6 +332,7 @@ class DailyChallengeTest extends IntegrationTestSupport {
 		Challenge.Standing mine = challenges.status(anonymous.id(), wed).week();
 		assertThat(mine.listed()).isTrue();
 		assertThat(mine.alias()).isEqualTo(aliases.of(anonymous.id()));
+		assertThat(challenges.status(admin.id(), wed).week().listed()).isFalse();
 		assertThat(challenges.status(late.id(), wed).week().rank()).isEqualTo(3);
 		assertThat(challenges.status(existingUser().id(), wed).week().rank()).isNull();
 	}

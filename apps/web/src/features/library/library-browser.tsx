@@ -2,30 +2,45 @@
 
 import { ChevronLeft, ChevronRight, SearchX, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Locale } from "@/lib/i18n";
 import type { HistoryMode } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
+import { loadJsonList } from "@/lib/load-json";
 import { cn } from "@/lib/utils";
-import { applyFilters, emptyFilters, hasActiveFilters, pageWindow, paginate, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
+import { emptyFilters, hasActiveFilters, libraryResults, pageWindow, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
 import { libraryStrings, type LibraryStrings } from "./strings";
+import { PostCardView } from "@/features/posts/components/post-card-view";
 
 const ALL = "all";
 
 export type LibraryOptions = {
   areas: { value: string; label: string; count: number }[];
   levels: { value: string; label: string; count: number }[];
+  // Tag phổ biến tính trên cả danh sách (server), dùng khi trình duyệt mới có trang đầu.
+  tags: { tag: string; count: number }[];
 };
 
-type Props = { locale: Locale; posts: LibraryPost[]; cards: Record<string, ReactNode>; options: LibraryOptions };
+// posts: 24 bài đầu (thứ tự mặc định) hoặc cả danh sách; total: số bài thật; indexUrl: JSON cả danh sách (/search/library/).
+type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions };
 
 // Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
 // ô tìm ghi sau khi ngừng gõ ~220 ms (lib/use-search-field.ts), lần đầu push, các lần sau trong cùng lượt gõ thì replace.
 export function LibraryBrowser(props: Props) {
   const searchParams = useSearchParams();
+  const [all, setAll] = useState<LibraryPost[] | null>(null);
+  useEffect(() => {
+    let isCancelled = false;
+    void loadJsonList<LibraryPost>(props.indexUrl).then((list) => {
+      if (!isCancelled && list.length > 0) setAll(list);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [props.indexUrl]);
   const filters = readFilters(searchParams);
   const write = (next: LibraryFilters, mode: HistoryMode) => {
     const search = writeFilters(next);
@@ -36,19 +51,18 @@ export function LibraryBrowser(props: Props) {
   const update = (next: Partial<LibraryFilters>) => write({ ...filters, page: 1, ...next }, "push");
   const search = useSearchField(filters.q, (q, mode) => write({ ...readFilters(new URLSearchParams(window.location.search)), q, page: 1 }, mode));
 
-  return <LibraryView {...props} filters={filters} search={search.inputProps} onChange={update} />;
+  return <LibraryView {...props} posts={all ?? props.posts} total={all?.length ?? props.total} filters={filters} search={search.inputProps} onChange={update} />;
 }
 
 type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
 
 // Phần hiển thị, dùng cả làm khung tĩnh (chưa có query string) trong lúc trình duyệt chưa chạy JS.
-export function LibraryView({ locale, posts, cards, options, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
+export function LibraryView({ locale, posts, total, levelLabels, options, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
   // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
   const { q, area, level, tag, sort, page } = current;
   const filters = useMemo(() => ({ q, area, level, tag, sort, page }), [q, area, level, tag, sort, page]);
   const text = libraryStrings(locale);
-  const shown = useMemo(() => applyFilters(posts, filters), [posts, filters]);
-  const pageData = paginate(shown, filters.page);
+  const pageData = useMemo(() => libraryResults(posts, total, filters), [posts, total, filters]);
   const resultsRef = useRef<HTMLDivElement>(null);
   const hrefFor = (page: number) => writeFilters({ ...filters, page }) || "?";
   // Link thật (chia sẻ được, mở tab mới được); bấm thường thì đổi trang tại chỗ và cuộn về đầu kết quả.
@@ -60,10 +74,10 @@ export function LibraryView({ locale, posts, cards, options, filters: current = 
     if (top !== undefined) window.scrollTo({ top: window.scrollY + top - 72, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const tags = useMemo(() => {
-    const list = popularTags(posts);
+    const list = posts.length >= total ? popularTags(posts) : [...options.tags];
     if (filters.tag && !list.some((item) => item.tag === filters.tag)) list.unshift({ tag: filters.tag, count: posts.filter((post) => post.tags.includes(filters.tag)).length });
     return list;
-  }, [posts, filters.tag]);
+  }, [posts, total, options.tags, filters.tag]);
   const isFiltered = hasActiveFilters(filters);
   const clear = () => onChange?.({ ...emptyFilters, sort: filters.sort });
   const pick = (key: "area" | "level" | "tag") => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
@@ -99,16 +113,18 @@ export function LibraryView({ locale, posts, cards, options, filters: current = 
 
       <div ref={resultsRef} className="mt-4 flex min-h-8 scroll-mt-20 items-center gap-3">
         <p className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
-          {pageData.pageCount > 1 ? (
+          {pageData.isPending ? (
+            text.count(total, total)
+          ) : pageData.pageCount > 1 ? (
             <>
-              <span className="sm:hidden">{text.count(shown.length, posts.length)}</span>
+              <span className="sm:hidden">{text.count(pageData.shownCount, total)}</span>
               <span className="max-sm:hidden">
-                {text.range(pageData.from, pageData.to, shown.length)}
-                {shown.length !== posts.length && text.filteredFrom(posts.length)}
+                {text.range(pageData.from, pageData.to, pageData.shownCount)}
+                {pageData.shownCount !== total && text.filteredFrom(total)}
               </span>
             </>
           ) : (
-            text.count(shown.length, posts.length)
+            text.count(pageData.shownCount, total)
           )}
         </p>
         {isFiltered && (
@@ -119,9 +135,22 @@ export function LibraryView({ locale, posts, cards, options, filters: current = 
         )}
       </div>
 
-      {shown.length > 0 ? (
+      {pageData.isPending ? (
+        <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6" aria-busy="true">
+          {Array.from({ length: 6 }, (_, index) => (
+            <li key={index} className="aspect-[4/5] animate-pulse border border-border bg-muted motion-reduce:animate-none" />
+          ))}
+        </ul>
+      ) : pageData.shownCount > 0 ? (
         <>
-          <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6">{pageData.items.map((post) => <li key={post.slug}>{cards[post.slug]}</li>)}</ul>
+          <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6">
+            {pageData.items.map((post, index) => (
+              <li key={post.slug}>
+                {/* Ba card đầu của trang 1 (hàng trên desktop) tải bìa ngay; còn lại tải lười. */}
+                <PostCardView post={post} locale={locale} priority={pageData.page === 1 && index < 3} labels={{ minutes: text.minutes(post.minutes), level: post.level ? levelLabels[post.level] : undefined, locked: text.locked }} />
+              </li>
+            ))}
+          </ul>
           {pageData.pageCount > 1 && <Pager text={text} page={pageData.page} pageCount={pageData.pageCount} hrefFor={hrefFor} onPick={goTo} />}
         </>
       ) : (

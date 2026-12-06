@@ -1,24 +1,26 @@
 import type { Locale } from "@/lib/i18n";
 
-// Chữ của tab Lộ trình ôn (Phỏng vấn). Lời giới thiệu chặng viết cho người chưa biết gì: chặng nói về cái gì, vì sao bị hỏi.
+// Chữ của trang Lộ trình (/roadmap/, trang riêng từ 06/12/2026). Lời giới thiệu chặng viết cho người chưa biết gì: chặng nói về cái gì, vì sao bị hỏi.
 // Tiếng Việt câu ngắn, thuật ngữ giữ tiếng Anh (thread, transaction, index…).
 const strings = {
   vi: {
-    lead: "Tám chặng ôn câu hỏi phỏng vấn Java backend, từ Junior tới Senior. Đi theo thứ tự: mỗi bước là một bộ câu, học xong thì sang bước sau.",
-    map: "Tám chặng",
+    title: "Lộ trình",
+    lead: "8 chặng ôn phỏng vấn Java backend, từ Junior tới Senior. Học theo thứ tự: mỗi bước là một bộ câu, xong thì sang bước sau.",
+    path: "Tám chặng",
     stage: (number: number) => `Chặng ${number}`,
     status: { todo: "", doing: "Đang ôn", done: "Đã xong" },
     questions: (count: number) => `${count} câu`,
     steps: (count: number) => `${count} bước`,
     learnedOf: (learned: number, total: number) => `${learned}/${total} câu`,
-    learnedSummary: (learned: number, total: number) => `Đã học ${learned}/${total} câu`,
-    startAt: "Bắt đầu từ chặng 1",
-    continueAt: (number: number) => `Tiếp tục ở chặng ${number}`,
-    allDone: "Bạn đã học hết lộ trình ôn",
+    learnedSummary: (learned: number, total: number) => `Đã học ${learned}/${total} câu cả lộ trình`,
+    startAt: (stage: string) => `Bắt đầu ở chặng 1 · ${stage}`,
+    continueAt: (number: number, stage: string) => `Tiếp tục ở chặng ${number} · ${stage}`,
+    allDone: "Bạn đã học hết lộ trình",
     start: "Bắt đầu",
     continue: "Tiếp tục",
     reviewAll: "Ôn lại câu đã học",
-    practice: "Ôn câu hỏi",
+    practice: "Ôn",
+    openStage: "Mở chặng",
     background: "Đọc nền",
     showAll: (count: number) => `Xem cả ${count} bước`,
     showLess: "Thu gọn",
@@ -26,10 +28,10 @@ const strings = {
     learned: "Đã học hết",
     guest: "Tiến độ đang lưu trên trình duyệt này. Tạo tài khoản miễn phí để giữ trên mọi máy.",
     guestAction: "Tạo tài khoản",
-    mock: {
-      title: "Phỏng vấn thử chặng này",
-      body: "5 câu ngẫu nhiên trong chặng. Trả lời thành tiếng trong 2 phút, mở đáp án mẫu rồi tự chấm.",
-      action: "Phỏng vấn thử",
+    check: {
+      title: "Kiểm tra cuối chặng",
+      body: "5 câu ngẫu nhiên trong chặng, 2 phút mỗi câu.",
+      action: "Làm bài",
     },
     mockOption: (number: number, title: string) => `Chặng ${number}: ${title}`,
     intros: {
@@ -44,21 +46,23 @@ const strings = {
     } as Record<string, string>,
   },
   en: {
-    lead: "Eight stages of Java backend interview questions, from Junior to Senior. Go in order: each step is one question set; finish it, then move on.",
-    map: "Eight stages",
+    title: "Roadmap",
+    lead: "8 stages of Java backend interview prep, from Junior to Senior. Go in order: each step is one question set; finish it, then move on.",
+    path: "Eight stages",
     stage: (number: number) => `Stage ${number}`,
     status: { todo: "", doing: "In progress", done: "Done" },
     questions: (count: number) => `${count} ${count === 1 ? "question" : "questions"}`,
     steps: (count: number) => `${count} ${count === 1 ? "step" : "steps"}`,
-    learnedOf: (learned: number, total: number) => `${learned}/${total}`,
-    learnedSummary: (learned: number, total: number) => `${learned} of ${total} questions learned`,
-    startAt: "Start with stage 1",
-    continueAt: (number: number) => `Continue in stage ${number}`,
-    allDone: "You have learned the whole study path",
+    learnedOf: (learned: number, total: number) => `${learned}/${total} questions`,
+    learnedSummary: (learned: number, total: number) => `${learned} of ${total} questions learned across the roadmap`,
+    startAt: (stage: string) => `Start with stage 1 · ${stage}`,
+    continueAt: (number: number, stage: string) => `Continue in stage ${number} · ${stage}`,
+    allDone: "You have finished the whole roadmap",
     start: "Start",
     continue: "Continue",
     reviewAll: "Review what you learned",
-    practice: "Study questions",
+    practice: "Study",
+    openStage: "Open stage",
     background: "Background",
     showAll: (count: number) => `Show all ${count} steps`,
     showLess: "Show less",
@@ -66,10 +70,10 @@ const strings = {
     learned: "All learned",
     guest: "Your progress is saved in this browser. Create a free account to keep it on every device.",
     guestAction: "Create account",
-    mock: {
-      title: "Mock interview for this stage",
-      body: "5 random questions from this stage. Answer out loud in 2 minutes, open the model answer, then score yourself.",
-      action: "Mock interview",
+    check: {
+      title: "End-of-stage check",
+      body: "5 random questions from this stage, 2 minutes each.",
+      action: "Take it",
     },
     mockOption: (number: number, title: string) => `Stage ${number}: ${title}`,
     intros: {
@@ -85,6 +89,6 @@ const strings = {
   },
 };
 
-export function studyPathStrings(locale: Locale) {
+export function roadmapStrings(locale: Locale) {
   return strings[locale];
 }

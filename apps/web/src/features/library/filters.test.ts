@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyFilters, pageWindow, paginate, readFilters, writeFilters } from "./filters";
+import { applyFilters, emptyFilters, libraryResults, pageWindow, paginate, readFilters, writeFilters, type LibraryPost } from "./filters";
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -35,5 +35,28 @@ describe("library pagination", () => {
     expect(pageWindow(6, 12)).toEqual([1, "gap", 5, 6, 7, "gap", 12]);
     expect(pageWindow(12, 12)).toEqual([1, "gap", 8, 9, 10, 11, 12]);
     for (let page = 1; page <= 12; page++) expect(pageWindow(page, 12)).toHaveLength(7);
+  });
+});
+
+describe("libraryResults (page ships only the first 24 posts)", () => {
+  const post = (index: number): LibraryPost => ({ slug: `p${index}`, title: `Post ${index}`, description: "", tags: index % 2 ? ["java"] : ["sql"], minutes: index, date: `2026-01-${String(100 - index).padStart(3, "0")}` });
+  const all = Array.from({ length: 60 }, (_, index) => post(index));
+  const first = applyFilters(all, emptyFilters).slice(0, 24);
+
+  it("given only the first page and no filters, when rendered, then it shows that page with the real total and page count", () => {
+    const result = libraryResults(first, 60, emptyFilters);
+    expect(result.items.map((item) => item.slug)).toEqual(first.map((item) => item.slug));
+    expect(result).toMatchObject({ page: 1, pageCount: 3, from: 1, to: 24, shownCount: 60, isPending: false });
+  });
+
+  it("given only the first page and a filter, a sort or another page, then it waits for the full list", () => {
+    expect(libraryResults(first, 60, { ...emptyFilters, tag: "java" }).isPending).toBe(true);
+    expect(libraryResults(first, 60, { ...emptyFilters, page: 2 }).isPending).toBe(true);
+    expect(libraryResults(first, 60, { ...emptyFilters, sort: "shortest" }).isPending).toBe(true);
+  });
+
+  it("given the full list, then it filters and paginates like before, and the default page matches the shipped one", () => {
+    expect(libraryResults(all, 60, { ...emptyFilters, tag: "java" })).toMatchObject({ shownCount: 30, pageCount: 2, isPending: false });
+    expect(libraryResults(all, 60, emptyFilters).items).toEqual(libraryResults(first, 60, emptyFilters).items);
   });
 });

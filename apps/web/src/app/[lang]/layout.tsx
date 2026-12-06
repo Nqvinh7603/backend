@@ -6,16 +6,12 @@ import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
-import { getInterviewTopics, interviewTotal } from "@/features/interview/server/catalog";
-import { getAllLabs } from "@/features/labs/server/labs";
-import { getPosts } from "@/features/posts/server/content";
-import { stageOfPost } from "@/features/roadmap/stages";
-import { orderedFlows } from "@/features/simulations/layout";
+import { interviewTotal } from "@/features/interview/server/catalog";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
-import type { SearchItem } from "@/features/shell/search-command";
+import { NavProgress } from "@/features/shell/nav-progress";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { getStrings, isLocale, localePath, locales, type Locale } from "@/lib/i18n";
+import { getStrings, isLocale, localePath, locales } from "@/lib/i18n";
 import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
 import { SIDEBAR_HEAD_SCRIPT } from "@/features/coderun/workspace/workspace-state";
 import "../globals.css";
@@ -56,7 +52,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
-  const [searchItems, questionTotal] = await Promise.all([buildSearchItems(lang), interviewTotal(lang)]);
+  const questionTotal = await interviewTotal(lang);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },
@@ -71,7 +67,11 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       </head>
       <body className="font-sans">
         <ThemeProvider>
-          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")} questionTotal={questionTotal}
+          {/* Thanh chuyển trang trên cùng (bấm link là thấy phản hồi ngay). */}
+          <Suspense fallback={null}>
+            <NavProgress />
+          </Suspense>
+          <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal}
             banner={
               <Suspense fallback={null}>
                 <SiteBannerSlot locale={lang} />
@@ -88,17 +88,4 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       </body>
     </html>
   );
-}
-
-// Mục tìm đi kèm mọi trang: bài viết (theo chặng), chủ đề và bộ câu phỏng vấn, mô phỏng, bài tập. Câu hỏi lẻ tải riêng.
-async function buildSearchItems(locale: Locale): Promise<SearchItem[]> {
-  const [posts, topics, labs] = await Promise.all([getPosts(locale), getInterviewTopics(locale), getAllLabs(locale)]);
-  const strings = getStrings(locale);
-  const other = locale === "vi" ? "Khác" : "Other";
-  return [
-    ...posts.map((post) => ({ title: post.title, href: localePath(locale, `/posts/${post.slug}/`), group: stageOfPost(post.slug)?.title[locale] ?? other })),
-    ...topics.map((topic) => ({ title: topic.title, href: localePath(locale, `/interview/${topic.id}/`), group: strings.web.menu.interview })),
-    ...orderedFlows.map((flow) => ({ title: flow.title[locale], href: localePath(locale, `/architecture/${flow.id}/`), group: strings.web.menu.simulations })),
-    ...labs.map((lab) => ({ title: lab.title, href: localePath(locale, `/project/${lab.slug}/`), group: strings.web.menu.exercises })),
-  ];
 }
