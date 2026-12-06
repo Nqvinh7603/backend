@@ -18,15 +18,16 @@ import org.springframework.stereotype.Repository;
 
 /**
  * daily_challenge (the item of each Vietnam day) and daily_challenge_done (who did it). The ranking reads app_user with
- * the same rule as the learning leaderboard: every active member who did not hide, by name with a public profile and
- * a username, else under the keyed alias.
+ * the same rule as the learning leaderboard: every active non-staff member who did not hide, by name and avatar (a
+ * link with a public profile and a username; the keyed alias only for an empty name).
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ChallengeRepository {
 
 	/** Members who appear on a board (profile module's rule, see ProfileJpaRepository). */
-	private static final String LISTED = "u.status = 'ACTIVE' and not u.leaderboard_hidden";
+	private static final String LISTED = "u.status = 'ACTIVE' and not u.leaderboard_hidden and "
+			+ "not exists (select 1 from role r where r.id = u.role_id and r.key in ('OWNER', 'ADMIN'))";
 
 	/** ... and who appear by name. */
 	private static final String NAMED = "u.profile_public and u.username is not null";
@@ -136,11 +137,13 @@ public class ChallengeRepository {
 			.param("from", from)
 			.param("to", to)
 			.param("limit", limit)
-			.query((rs, n) -> rs.getBoolean("named")
-					? new Challenge.RankingRow(rs.getInt("rank"), rs.getString("username"), rs.getString("name"),
-							rs.getString("avatar_url"), null, rs.getLong("points2") / 2.0, rs.getInt("days"))
-					: new Challenge.RankingRow(rs.getInt("rank"), null, null, null, aliases.of(rs.getLong("id")),
-							rs.getLong("points2") / 2.0, rs.getInt("days")))
+			.query((rs, n) -> {
+				String name = rs.getString("name");
+				boolean hasName = name != null && !name.isBlank();
+				return new Challenge.RankingRow(rs.getInt("rank"), rs.getBoolean("named") ? rs.getString("username") : null,
+						hasName ? name : null, hasName ? rs.getString("avatar_url") : null,
+						aliases.of(rs.getLong("id")), rs.getLong("points2") / 2.0, rs.getInt("days"));
+			})
 			.list();
 	}
 

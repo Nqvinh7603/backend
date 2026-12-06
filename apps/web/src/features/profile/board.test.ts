@@ -5,23 +5,24 @@ import type { MyLeaderboard } from "./types";
 const alias = (code: string) => `Học viên #${code}`;
 
 describe("boardName", () => {
-  it("Given a public profile, When named, Then its name (or username) shows", () => {
+  it("Given a row with a name, When named, Then the name shows (linked or not)", () => {
     expect(boardName({ username: "vinh", name: "Vinh" }, alias)).toBe("Vinh");
+    expect(boardName({ name: "Vinh", alias: "K7Q2MX" }, alias)).toBe("Vinh");
     expect(boardName({ username: "vinh", name: null }, alias)).toBe("vinh");
   });
 
-  it("Given an anonymous row, When named, Then only the alias shows, never a name", () => {
-    expect(boardName({ alias: "K7Q2MX", name: "Leaked" }, alias)).toBe("Học viên #K7Q2MX");
+  it("Given an empty name, When named, Then only the alias shows", () => {
+    expect(boardName({ alias: "K7Q2MX", name: "" }, alias)).toBe("Học viên #K7Q2MX");
   });
 });
 
 describe("isViewer", () => {
-  it("Given the viewer's own anonymous row, Then it matches by alias", () => {
-    expect(isViewer({ alias: "K7Q2MX" }, { alias: "K7Q2MX" })).toBe(true);
+  it("Given the viewer's own row, Then it matches by alias, named or not", () => {
+    expect(isViewer({ alias: "K7Q2MX", name: "Vinh" }, { alias: "K7Q2MX" })).toBe(true);
     expect(isViewer({ alias: "AAAAAA" }, { alias: "K7Q2MX" })).toBe(false);
   });
 
-  it("Given a named row, Then it matches by username only (an alias never matches a named row)", () => {
+  it("Given a row without alias, Then it matches by username", () => {
     expect(isViewer({ username: "vinh" }, { alias: "K7Q2MX", username: "vinh" })).toBe(true);
     expect(isViewer({ username: "vinh" }, { alias: "K7Q2MX" })).toBe(false);
   });

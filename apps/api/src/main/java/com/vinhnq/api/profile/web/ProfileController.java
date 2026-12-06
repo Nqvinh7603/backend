@@ -27,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -78,6 +79,20 @@ class ProfileController {
 	@GetMapping("/api/me/leaderboard")
 	ResponseEntity<LeaderboardService.Me> myLeaderboard(@AuthenticationPrincipal SessionUser principal) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(leaderboard.me(principal.id()));
+	}
+
+	/** "Đã hiểu": the one-time leaderboard notice is not shown again. */
+	@PostMapping("/api/me/leaderboard/notice/dismiss")
+	ResponseEntity<Void> dismissNotice(@AuthenticationPrincipal SessionUser principal) {
+		leaderboard.dismissNotice(principal.id());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** "Ẩn tôi": hide from every board and dismiss the notice. */
+	@PostMapping("/api/me/leaderboard/notice/hide")
+	ResponseEntity<Void> hideFromNotice(@AuthenticationPrincipal SessionUser principal) {
+		leaderboard.hideAndDismiss(principal.id());
+		return ResponseEntity.noContent().build();
 	}
 
 	/** 404 for private, disabled and unknown profiles alike. */

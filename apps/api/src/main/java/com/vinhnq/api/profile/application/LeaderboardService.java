@@ -22,8 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reads the precomputed boards, and rebuilds them. Opt-out since 06/12/2026: every active member with synced progress
- * is ranked unless they hid from the boards; a member without a public profile shows under a keyed alias. The job
+ * Reads the precomputed boards, and rebuilds them. Opt-out since 06/12/2026: every active non-staff member with synced
+ * progress is ranked unless they hid from the boards, by name and avatar (a link only with a public profile; a keyed alias
+ * only when the name is empty). The job
  * recomputes stats only where they can have changed (see ProfileJpaRepository#staleUserIds), in batches with one
  * progress query each, then ranks the four boards in SQL into leaderboard_entry, all in one transaction.
  */
@@ -57,7 +58,8 @@ public class LeaderboardService {
 	 * The signed-in member's own view, to mark their row: their alias, their username when the profile is public,
 	 * whether they hid, and where they stand on each board of the last snapshot.
 	 */
-	public record Me(String alias, String username, boolean hidden, List<BoardStanding> standings) {
+	public record Me(String alias, String username, boolean hidden, boolean listed, boolean noticeDismissed,
+			List<BoardStanding> standings) {
 	}
 
 	/** Keyset on position: {@code after} is the last position seen (0 for the first page). */
@@ -77,14 +79,28 @@ public class LeaderboardService {
 	public Me me(long userId) {
 		ProfileSettings settings = profiles.settings(userId);
 		List<BoardStanding> standings = settings.leaderboardHidden() ? List.of() : profiles.standingsOf(userId);
+		boolean listed = !settings.leaderboardHidden() && profiles.notStaff(userId);
 		return new Me(aliases.of(userId), settings.isPublic() ? settings.username() : null,
-				settings.leaderboardHidden(), standings);
+				settings.leaderboardHidden(), listed, profiles.noticeDismissed(userId), standings);
+	}
+
+	/** "Ẩn tôi" on the one-time notice: off every board at once, and the notice is done. */
+	@Transactional
+	public void hideAndDismiss(long userId) {
+		profiles.hideAndDismiss(userId);
+	}
+
+	/** "Đã hiểu": never show the notice again. */
+	@Transactional
+	public void dismissNotice(long userId) {
+		profiles.dismissNotice(userId);
 	}
 
 	/** Public form of a stored row: the name of a public profile, else only the alias. Never the id or email. */
 	LeaderboardRow row(BoardEntry e) {
-		return e.named() ? new LeaderboardRow(e.position(), e.rank(), e.username(), e.name(), e.avatarUrl(), null, e.value())
-				: new LeaderboardRow(e.position(), e.rank(), null, null, null, aliases.of(e.userId()), e.value());
+		boolean named = e.name() != null && !e.name().isBlank();
+		return new LeaderboardRow(e.position(), e.rank(), e.named() ? e.username() : null, named ? e.name() : null,
+				named ? e.avatarUrl() : null, aliases.of(e.userId()), e.value());
 	}
 
 	/** @return rows written over all boards */

@@ -49,11 +49,11 @@ describe("legal pages", () => {
 });
 
 describe("community sections", () => {
-  it("Given the privacy page, Then it covers comments, reports, opt-in public profiles and the opt-out, anonymous leaderboard in both languages", () => {
+  it("Given the privacy page, Then it covers comments, reports, opt-in public profiles and the opt-out leaderboard with names in both languages", () => {
     const vi = legalDoc("vi", "privacy").body;
     const en = legalDoc("en", "privacy").body;
-    for (const text of ["## Bình luận", "Báo cáo", "mặc định riêng tư", "/leaderboard/", "/u/<tên>", "bí danh ẩn danh", "Ẩn tôi khỏi bảng xếp hạng"]) expect(vi).toContain(text);
-    for (const text of ["## Comments", "Report", "private by default", "/en/leaderboard/", "/u/<name>", "anonymous alias", "Hide me from the leaderboard"]) expect(en).toContain(text);
+    for (const text of ["## Bình luận", "Báo cáo", "mặc định riêng tư", "/leaderboard/", "/u/<tên>", "Tên và ảnh đại diện", "Ẩn tôi khỏi bảng xếp hạng"]) expect(vi).toContain(text);
+    for (const text of ["## Comments", "Report", "private by default", "/en/leaderboard/", "/u/<name>", "names and profile pictures", "Hide me from the leaderboard"]) expect(en).toContain(text);
     expect(vi).not.toContain("Chỉ hồ sơ công khai mới có mặt");
     expect(en).not.toContain("Only public profiles appear");
   });
