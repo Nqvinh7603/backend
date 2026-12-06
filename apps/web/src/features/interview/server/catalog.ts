@@ -182,7 +182,7 @@ export async function getInterviewTopics(locale: Locale): Promise<{ id: string; 
   return (await visibleTopics(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
 }
 
-// Lộ trình ôn (tab đầu của Phỏng vấn): mỗi bộ câu (chủ đề con) của mọi chủ đề, kèm slug câu (để tô "đã học"), số câu theo cấp
+// Lộ trình (/roadmap/): mỗi bộ câu (chủ đề con) của mọi chủ đề, kèm slug câu (để tô "đã học"), số câu theo cấp
 // và tối đa 3 bài nền: các bài câu hỏi trong bộ ghi ở `posts` nhiều nhất (hoà thì bài gặp trước). Bộ không có câu nào thì bỏ.
 export type StudySubtopic = Subtopic & { slugs: string[]; levels: LevelCounts; posts: string[] };
 export type StudyTopic = { id: string; title: string; subtopics: StudySubtopic[] };

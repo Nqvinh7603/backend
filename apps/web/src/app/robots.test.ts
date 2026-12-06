@@ -31,7 +31,7 @@ describe("robots.txt and guest previews", () => {
   };
 
   it("Given robots.txt, Then previews of simulations, exercises and the roadmap are not disallowed", () => {
-    for (const prefix of ["/architecture/", "/project/", "/practice/", "/practice/sql/", "/interview/roadmap/", "/interview/"]) {
+    for (const prefix of ["/architecture/", "/project/", "/practice/", "/practice/sql/", "/roadmap/", "/interview/"]) {
       expect(disallow()).not.toContain(prefix);
       expect(disallow()).not.toContain(`/en${prefix}`);
     }

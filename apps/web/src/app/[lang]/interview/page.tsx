@@ -28,7 +28,6 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   const free = deck.filter((card) => card.access === "free").length;
   const topics = groups.map(({ topics: members, ...group }) => ({ ...group, parts: members.length > 1 ? members.map((topic) => topic.title) : (members[0]?.subtopics ?? []).map((sub) => sub.title), keywords: members.map((topic) => topic.title).join(" "), href: questionHref(lang, group.id) }));
   const icons = Object.fromEntries(groups.map((group) => [group.id, <GroupIcon key={group.id} group={group.id} />]));
-  const resume = deck.map(({ id, title, href, access }) => ({ id, title, href, access }));
 
   const gridProps = {
     locale: lang,
@@ -41,7 +40,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   return (
     <PageBody className="max-w-[1180px]">
       <InterviewHeader locale={lang} active="topics" lead={text.intro(total, groups.length)} />
-      <HubStatus locale={lang} questions={resume} free={free} total={total} />
+      <HubStatus locale={lang} free={free} total={total} />
       <StartPaths locale={lang} />
       <Suspense fallback={<TopicGridView {...gridProps} />}>
         <TopicGrid {...gridProps} />

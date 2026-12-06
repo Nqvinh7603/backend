@@ -23,14 +23,15 @@ import { cn } from "@/lib/utils";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
 import { activeKey, canSee, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
-import { SearchCommand, type SearchItem } from "./search-command";
+import { SearchCommand } from "./search-command";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type UserMenuLabels } from "./user-menu";
 
 export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLabels; user: UserMenuLabels };
 
 // banner: dải thông báo do quản trị đặt (server đọc bản cache), đứng trên cùng vùng nội dung, không dính.
-type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; questionTotal?: number; banner?: ReactNode; children: ReactNode };
+// searchUrls: JSON tĩnh của bảng tìm, tải khi mở bảng lần đầu.
+type Props = { locale: Locale; labels: ShellLabels; searchUrls: string[]; questionTotal?: number; banner?: ReactNode; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -61,7 +62,7 @@ export function AppShell(props: Props) {
   );
 }
 
-function Shell({ locale, labels, searchItems, searchMoreUrl, banner, children }: Props) {
+function Shell({ locale, labels, searchUrls, banner, children }: Props) {
   // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Phỏng vấn.
   useProgressSync();
   const pathname = stripLocale(usePathname());
@@ -134,7 +135,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, banner, children }:
             <BrandBadge size="sm" />
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
-          <SearchCommand locale={locale} items={searchItems} moreUrl={searchMoreUrl} placeholder={labels.nav.searchHint} label={labels.nav.search} />
+          <SearchCommand locale={locale} urls={searchUrls} placeholder={labels.nav.searchHint} label={labels.nav.search} />
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />

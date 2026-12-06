@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { LEGACY_ROADMAP_REDIRECTS } from "./src/features/interview/roadmap-redirects";
+import { LEGACY_ROADMAP_REDIRECTS } from "./src/features/roadmap/redirects";
 
 // Gốc repo: bài viết (src/content/posts) và dữ liệu dùng chung (src/data, src/lib/i18n.ts) nằm ở đó,
 // dùng chung với site Astro cũ cho tới lúc chuyển hẳn.
@@ -40,6 +40,13 @@ const nextConfig: NextConfig = {
         source: "/covers/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400, stale-if-error=604800" }],
       },
+      // Sơ đồ Mermaid vẽ sẵn: tên file là mã băm của nội dung (features/posts/diagram-key.ts), đổi nội dung là đổi URL.
+      { source: "/diagrams/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // Icon, ảnh chia sẻ chung, logo: đổi rất hiếm (favicon có ?v= khi đổi), cho trình duyệt giữ một ngày, CDN một tuần.
+      ...["/icons/:path*", "/og/:path*", "/brand/:path*", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400" }],
+      })),
     ];
   },
   // Ôn thẻ cũ thành chế độ Ôn lại của Phỏng vấn (chạy trước proxy.ts, nên viết cả hai dạng có và không có dấu / cuối).
@@ -49,7 +56,7 @@ const nextConfig: NextConfig = {
       { source: "/review/:path*", destination: "/interview/review/", permanent: true },
       { source: "/en/review", destination: "/en/interview/review/", permanent: true },
       { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
-      // Lộ trình (06/12/2026) thành tab Lộ trình ôn của Phỏng vấn: 308 giữ link cũ, #chặng đi theo.
+      // Lộ trình là trang riêng /roadmap/ (06/12/2026): /interview/roadmap/ cũ 308 về đây, #chặng đi theo.
       ...LEGACY_ROADMAP_REDIRECTS,
       // Luyện code không có trang danh sách riêng: danh sách nằm ở đầu Bài tập.
       { source: "/practice", destination: "/project/#practice", permanent: false },

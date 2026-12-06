@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { archCategories } from "@shared/data/architecture";
 import { PageBody } from "@/components/page-header";
-import { FlowCard } from "@/features/simulations/flow-card";
+import { FlowCard, ThumbLogoSprite } from "@/features/simulations/flow-card";
 import { SimulationsHero } from "@/features/simulations/hero";
 import { SimulationBrowser } from "@/features/simulations/index-client";
 import { flowGroups, orderedFlows } from "@/features/simulations/layout";
@@ -28,6 +28,7 @@ export default async function ArchitecturePage({ params }: PageProps<"/[lang]/ar
 
   return (
     <PageBody>
+      <ThumbLogoSprite flows={orderedFlows} />
       <SimulationsHero locale={lang} flows={orderedFlows} />
       <SimulationBrowser
         locale={lang}

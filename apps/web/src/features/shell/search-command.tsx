@@ -5,40 +5,25 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import type { Locale } from "@/lib/i18n";
+import { loadJsonList } from "@/lib/load-json";
 import { keyOf, searchItems, type Indexed } from "./search-filter";
 
 import type { SearchItem } from "./search-filter";
 export type { SearchItem };
 
-// Bảng lệnh tìm (phím "/" hoặc ⌘K): bài viết, chủ đề phỏng vấn, mô phỏng, bài tập đi kèm trang; ~1.500 câu hỏi phỏng vấn
-// (mỗi câu một URL) tải một lần từ `moreUrl` khi mở bảng lần đầu, để trang thường không phải mang theo. Lọc ngay trên máy.
-const loaded = new Map<string, Promise<SearchItem[]>>();
-
-function loadMore(url: string) {
-  let pending = loaded.get(url);
-  if (!pending) {
-    pending = fetch(url)
-      .then((response) => (response.ok ? (response.json() as Promise<SearchItem[]>) : []))
-      .catch(() => {
-        // Lỗi mạng: lần mở sau thử lại.
-        loaded.delete(url);
-        return [];
-      });
-    loaded.set(url, pending);
-  }
-  return pending;
-}
-
+// Bảng lệnh tìm (phím "/" hoặc ⌘K): bài viết, chủ đề phỏng vấn, mô phỏng, bài tập (/search/pages/) và ~1.500 câu hỏi
+// phỏng vấn (/search/questions/), mỗi mục một URL. Cả hai là JSON tĩnh tải một lần khi mở bảng lần đầu, để trang thường
+// không phải mang theo (trước đây phần đầu đi kèm mọi trang, ~38 KB). Lọc ngay trên máy.
 const noSubscribe = () => () => {};
 
 const TEXT = {
-  vi: { empty: "Không thấy kết quả. Thử từ khác, hoặc bỏ dấu.", loading: "Đang tải câu hỏi phỏng vấn…", more: (count: number) => `và ${count} kết quả khác, gõ cụ thể hơn để thu hẹp` },
-  en: { empty: "No results. Try another word.", loading: "Loading interview questions…", more: (count: number) => `and ${count} more, type more to narrow down` },
+  vi: { empty: "Không thấy kết quả. Thử từ khác, hoặc bỏ dấu.", loading: "Đang tải mục tìm…", more: (count: number) => `và ${count} kết quả khác, gõ cụ thể hơn để thu hẹp` },
+  en: { empty: "No results. Try another word.", loading: "Loading search…", more: (count: number) => `and ${count} more, type more to narrow down` },
 };
 // Mỗi nhóm hiện tối đa ngần này dòng khi đang gõ: 1.600 mục mà vẽ hết thì mỗi phím một lần render nặng (INP).
 const GROUP_LIMIT = 12;
 
-export function SearchCommand({ locale, items, moreUrl, placeholder, label }: { locale: Locale; items: SearchItem[]; moreUrl?: string; placeholder: string; label: string }) {
+export function SearchCommand({ locale, urls, placeholder, label }: { locale: Locale; urls: string[]; placeholder: string; label: string }) {
   const text = TEXT[locale];
   const [isOpen, setOpen] = useState(false);
   const [more, setMore] = useState<SearchItem[] | null>(null);
@@ -50,15 +35,17 @@ export function SearchCommand({ locale, items, moreUrl, placeholder, label }: { 
   const shortcut = useSyncExternalStore(noSubscribe, () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"), () => "/");
 
   useEffect(() => {
-    if (!isOpen || !moreUrl) return;
+    if (!isOpen || urls.length === 0) return;
     let isCancelled = false;
-    void loadMore(moreUrl).then((list) => {
-      if (!isCancelled) setMore(list);
+    void Promise.all(urls.map((url) => loadJsonList<SearchItem>(url))).then((lists) => {
+      if (!isCancelled) setMore(lists.flat());
     });
     return () => {
       isCancelled = true;
     };
-  }, [isOpen, moreUrl]);
+    // Khoá theo nội dung mảng: layout tạo mảng mới mỗi lần vẽ.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, urls.join(" ")]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -79,7 +66,7 @@ export function SearchCommand({ locale, items, moreUrl, placeholder, label }: { 
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const indexed = useMemo(() => [...items, ...(more ?? [])].map((item) => ({ ...item, key: keyOf(item) })), [items, more]);
+  const indexed = useMemo(() => (more ?? []).map((item) => ({ ...item, key: keyOf(item) })), [more]);
   const groups = useMemo(() => {
     const hits = searchItems(indexed, deferred);
     const isSearching = Boolean(deferred.trim());
@@ -87,7 +74,7 @@ export function SearchCommand({ locale, items, moreUrl, placeholder, label }: { 
     for (const item of hits) map.set(item.group, [...(map.get(item.group) ?? []), item]);
     return [...map].map(([group, list]) => ({ group, items: isSearching ? list.slice(0, GROUP_LIMIT) : list, hidden: isSearching ? Math.max(0, list.length - GROUP_LIMIT) : 0 }));
   }, [indexed, deferred]);
-  const isLoadingMore = Boolean(moreUrl) && isOpen && more === null;
+  const isLoadingMore = urls.length > 0 && isOpen && more === null;
 
   const onOpenChange = (open: boolean) => {
     setOpen(open);

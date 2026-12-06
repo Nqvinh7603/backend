@@ -1,14 +1,10 @@
 // Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
+import type { PostCardData } from "@/features/posts/components/post-card-view";
 
-export type LibraryPost = {
-  slug: string;
-  title: string;
-  description: string;
-  tags: string[];
+// Một bài của Thư viện: đủ để lọc và để vẽ card ở trình duyệt (PostCardData), không gửi card dựng sẵn trong RSC.
+export type LibraryPost = PostCardData & {
   area?: string;
-  level?: "junior" | "mid" | "senior";
-  minutes: number;
   date: string;
   // Bài nổi bật (đặt ở tab Nội dung của quản trị) lên đầu khi xếp "mới nhất".
   featured?: boolean;
@@ -100,6 +96,20 @@ export function paginate<T>(items: T[], page: number, size = PAGE_SIZE) {
   const current = Math.min(Math.max(1, page), pageCount);
   const start = (current - 1) * size;
   return { items: items.slice(start, start + size), page: current, pageCount, from: items.length ? start + 1 : 0, to: Math.min(start + size, items.length) };
+}
+
+// Thư viện gửi kèm trang chỉ 24 bài đầu theo thứ tự mặc định (trước đây cả ~185 bài, trang ~940 KB); toàn bộ danh sách
+// (JSON tĩnh /search/library/) tải ngay sau khi trang chạy. `posts` là cả danh sách khi posts.length === total.
+//   đủ danh sách          → lọc, xếp, cắt trang như thường
+//   mới có trang đầu      → không lọc gì: trang đầu như thật (số trang tính theo total); có lọc / trang khác: chờ (pending)
+export function libraryResults(posts: LibraryPost[], total: number, filters: LibraryFilters) {
+  if (posts.length >= total) {
+    const shown = applyFilters(posts, filters);
+    return { ...paginate(shown, filters.page), shownCount: shown.length, isPending: false };
+  }
+  const isDefault = !hasActiveFilters(filters) && filters.sort === "newest" && filters.page === 1;
+  if (!isDefault) return { items: [] as LibraryPost[], page: filters.page, pageCount: 1, from: 0, to: 0, shownCount: total, isPending: true };
+  return { items: posts.slice(0, PAGE_SIZE), page: 1, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)), from: total ? 1 : 0, to: Math.min(PAGE_SIZE, total), shownCount: total, isPending: false };
 }
 
 // Cửa sổ số trang luôn đủ 7 ô (tính cả "…") khi có hơn 7 trang, để thanh phân trang không đổi bề rộng (evon small-controls).
