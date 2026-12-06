@@ -3,6 +3,7 @@ package com.vinhnq.api.referral.persistence;
 import com.vinhnq.api.referral.domain.ReferralOverview;
 import com.vinhnq.api.referral.domain.ReferralStats;
 import com.vinhnq.api.referral.domain.ReferralStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -22,8 +23,12 @@ public class ReferralRepository {
 
 	private final JdbcClient jdbc;
 
-	/** A referral waiting for its referred account to be verified. */
-	public record Pending(long id, long referrerId, long referredUserId) {
+	/** A referral waiting for its friend to verify and study; {@code verifiedAt} null until verified. */
+	public record Pending(long id, long referrerId, long referredUserId, Instant createdAt, Instant verifiedAt) {
+	}
+
+	/** A page entry of pending referrals. */
+	public record PendingRef(long id, long referredUserId) {
 	}
 
 	public Optional<String> codeOf(long userId) {
@@ -65,15 +70,39 @@ public class ReferralRepository {
 	/** Locks the pending referral of this account until commit (a replayed event waits, then finds nothing). */
 	public Optional<Pending> lockPending(long referredUserId) {
 		return jdbc.sql("""
-				select id, referrer_id, referred_user_id from referral
+				select id, referrer_id, referred_user_id, created_at, verified_at from referral
 				where referred_user_id = :userId and status = 'PENDING' for update
 				""")
 			.param("userId", referredUserId)
-			.query((rs, n) -> new Pending(rs.getLong("id"), rs.getLong("referrer_id"), rs.getLong("referred_user_id")))
+			.query((rs, n) -> new Pending(rs.getLong("id"), rs.getLong("referrer_id"), rs.getLong("referred_user_id"),
+					rs.getTimestamp("created_at").toInstant(),
+					rs.getTimestamp("verified_at") == null ? null : rs.getTimestamp("verified_at").toInstant()))
 			.optional();
 	}
 
-	/** Serializes the monthly cap check of one referrer across API instances (ends at commit). */
+	/** Referred accounts with a pending referral after {@code afterId}, by referral id (keyset page for the job). */
+	public List<PendingRef> pendingAfter(long afterId, int limit) {
+		return jdbc.sql("""
+				select id, referred_user_id from referral where status = 'PENDING' and id > :afterId
+				order by id limit :limit
+				""")
+			.param("afterId", afterId)
+			.param("limit", limit)
+			.query((rs, n) -> new PendingRef(rs.getLong("id"), rs.getLong("referred_user_id")))
+			.list();
+	}
+
+	/** The referred account is verified (first time only). */
+	public void markVerified(long referredUserId) {
+		jdbc.sql("""
+				update referral set verified_at = now()
+				where referred_user_id = :userId and status = 'PENDING' and verified_at is null
+				""")
+			.param("userId", referredUserId)
+			.update();
+	}
+
+	/** Serializes the cap checks of one referrer across API instances (ends at commit). */
 	public void lockReferrer(long referrerId) {
 		jdbc.sql("select pg_advisory_xact_lock(:key)")
 			.param("key", LOCK_NAMESPACE | referrerId)
@@ -94,6 +123,13 @@ public class ReferralRepository {
 			.update();
 	}
 
+	public void markExpired(long id, String reason) {
+		jdbc.sql("update referral set status = 'EXPIRED', reason = :reason where id = :id and status = 'PENDING'")
+			.param("id", id)
+			.param("reason", reason)
+			.update();
+	}
+
 	public void markBlocked(long id, String reason) {
 		jdbc.sql("update referral set status = 'BLOCKED', reason = :reason where id = :id and status = 'PENDING'")
 			.param("id", id)
@@ -106,13 +142,12 @@ public class ReferralRepository {
 				select count(*) filter (where status = 'REWARDED') as joined,
 				       count(*) filter (where status = 'PENDING') as pending,
 				       coalesce(sum(referrer_days), 0) as days_earned,
-				       coalesce(sum(referrer_days) filter (where rewarded_at >= %1$s), 0) as days_month,
 				       count(*) filter (where status = 'REWARDED' and rewarded_at >= %1$s) as rewards_month
 				from referral where referrer_id = :referrerId
 				""".formatted(MONTH_START))
 			.param("referrerId", referrerId)
 			.query((rs, n) -> new ReferralStats(rs.getLong("joined"), rs.getLong("pending"), rs.getLong("days_earned"),
-					rs.getLong("days_month"), rs.getLong("rewards_month")))
+					rs.getLong("rewards_month")))
 			.single();
 	}
 

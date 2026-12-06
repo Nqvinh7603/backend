@@ -3,7 +3,8 @@
 |Base package
 |`com.vinhnq.api.referral`
 |Bean references
-|* `c.v.a.m.application.MailService` (in Mail)
+|* `c.v.a.p.application.ProgressService` (in Progress)
+* `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.p.application.EntitlementService` (in Pro)
 * `c.v.a.u.application.UserService` (in User)
