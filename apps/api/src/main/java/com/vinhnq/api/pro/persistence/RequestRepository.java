@@ -94,6 +94,19 @@ public class RequestRepository {
 			.list();
 	}
 
+	/** Admin rows of these requests (any order; the caller sorts). */
+	public List<AdminRequest> adminByIds(List<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", d.email as decided_email"
+				+ " from pro_request x" + Rows.USER_JOIN + " left join app_user d on d.id = x.decided_by"
+				+ " where x.id in (:ids)")
+			.param("ids", ids)
+			.query((rs, n) -> new AdminRequest(request(rs, n), Rows.user(rs), rs.getString("decided_email")))
+			.list();
+	}
+
 	static ProRequest request(ResultSet rs, int n) throws SQLException {
 		return new ProRequest(rs.getLong("id"), rs.getLong("user_id"), RequestStatus.valueOf(rs.getString("status")),
 				rs.getString("goal"), rs.getString("profile_url"), rs.getString("locale"),

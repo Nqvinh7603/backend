@@ -39,16 +39,18 @@ class AdminPeopleController {
 	 * Newest account first. Follow {@code next} (keyset) for the following page, or pass {@code offset} to jump to a
 	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, consented (alias newsletter), admins.
 	 * {@code role} (role key) and {@code status} narrow every tab. {@code total} is the row count of the current
-	 * filter; {@code counts} has every tab for the same search.
+	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro, free, lifetime) and {@code consent}
+	 * (yes, no) narrow the search like {@code role}, so they scope the counts too.
 	 */
 	@GetMapping("/api/admin/people")
 	@PreAuthorize("hasAuthority('PERM_users.read')")
 	PeopleResponse list(@RequestParam(required = false) String query, @RequestParam(required = false) String filter,
 			@RequestParam(required = false) String role, @RequestParam(required = false) String status,
+			@RequestParam(required = false) String plan, @RequestParam(required = false) String consent,
 			@RequestParam(required = false) String cursor, @RequestParam(defaultValue = "0") @Min(0) int offset,
 			@RequestParam(defaultValue = "200") @Min(1) @Max(1000) int size) {
 		PeoplePage page = people.page(new PeopleQuery(new PeopleSearch(query, roleKey(role),
-				status(status)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
+				status(status), plan(plan), consent(consent)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
 		return new PeopleResponse(page.items(), page.nextAfterId() == null ? null : page.nextAfterId().toString(),
 				page.total(), page.counts());
 	}
@@ -80,6 +82,30 @@ class AdminPeopleController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
 		}
 		return value;
+	}
+
+	/** PRO, FREE or LIFETIME; blank = any plan, anything else is a 400. */
+	private static String plan(String plan) {
+		if (plan == null || plan.isBlank()) {
+			return null;
+		}
+		String value = plan.strip().toUpperCase(Locale.ROOT);
+		if (!value.equals("PRO") && !value.equals("FREE") && !value.equals("LIFETIME")) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid plan");
+		}
+		return value;
+	}
+
+	/** yes or no; blank = both, anything else is a 400. */
+	private static Boolean consent(String consent) {
+		if (consent == null || consent.isBlank()) {
+			return null;
+		}
+		return switch (consent.strip().toLowerCase(Locale.ROOT)) {
+			case "yes" -> true;
+			case "no" -> false;
+			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid consent");
+		};
 	}
 
 	private static Long afterId(String cursor) {

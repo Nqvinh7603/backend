@@ -12,8 +12,15 @@ public record PeopleQuery(PeopleSearch search, PeopleFilter filter, Long afterId
 	 * @param query case-insensitive substring of name or email, or null
 	 * @param role role key, or null
 	 * @param status ACTIVE or DISABLED, or null
+	 * @param plan PRO (live Pro), FREE (no live Pro) or LIFETIME (live Pro without an end), or null
+	 * @param consent true = consented to marketing email, false = not (never asked or withdrew), or null
 	 */
-	public record PeopleSearch(String query, String role, String status) {
+	public record PeopleSearch(String query, String role, String status, String plan, Boolean consent) {
+
+		public PeopleSearch(String query, String role, String status) {
+			this(query, role, status, null, null);
+		}
+
 	}
 
 }

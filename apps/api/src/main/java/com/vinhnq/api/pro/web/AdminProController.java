@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.web;
 
 import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.application.ProInboxService;
 import com.vinhnq.api.pro.application.ProAdminService;
 import com.vinhnq.api.pro.application.ProRequestService;
 import com.vinhnq.api.pro.application.VoucherService;
@@ -8,6 +9,8 @@ import com.vinhnq.api.pro.domain.AdminMember;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.AdminRequest;
 import com.vinhnq.api.pro.domain.Entitlement;
+import com.vinhnq.api.pro.domain.InboxPage;
+import com.vinhnq.api.pro.domain.InboxQuery;
 import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
@@ -26,6 +29,8 @@ import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.domain.AppUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -67,6 +72,8 @@ class AdminProController {
 	private final AdminProMapper mapper;
 
 	private final VoucherService vouchers;
+
+	private final ProInboxService inbox;
 
 	record Page<T>(List<T> items, String nextCursor) {
 
@@ -162,6 +169,35 @@ class AdminProController {
 				history.page().items().stream().map(mapper::view).toList(), history.page().nextCursor());
 	}
 
+	// --- inbox: orders and requests in one table -------------------------------------------------------------
+
+	record InboxItemBody(String kind, boolean pinned, AdminOrderBody order, AdminRequestBody request) {
+	}
+
+	record InboxBody(List<InboxItemBody> items, String nextCursor, long total, long pinned) {
+	}
+
+	/**
+	 * Payment orders and Pro requests together (the admin "Đơn hàng" table): rows needing an admin (order
+	 * PAID_CLAIMED, request PENDING) first, then newest first. {@code kind} ALL, ORDER or REQUEST; {@code status} ALL,
+	 * ACTION (pinned rows only) or an order / request status; {@code q} email substring or exact order code.
+	 * {@code total} and {@code pinned} count every row of the filter.
+	 */
+	@GetMapping("/inbox")
+	InboxBody inbox(@AuthenticationPrincipal SessionUser principal, @RequestParam(defaultValue = "ALL") String kind,
+			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
+			@RequestParam(required = false) String cursor,
+			@RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
+		InboxPage page = inbox.page(actor(principal), new InboxQuery(InboxQuery.kind(kind), InboxQuery.status(status),
+				q == null || q.isBlank() ? null : q, InboxQuery.Cursor.parse(cursor), size));
+		return new InboxBody(page.items()
+			.stream()
+			.map(item -> new InboxItemBody(item.kind(), item.pinned(),
+					item.order() == null ? null : mapper.order(item.order()),
+					item.request() == null ? null : mapper.request(item.request())))
+			.toList(), page.nextCursor(), page.total(), page.pinned());
+	}
+
 	// --- alerts ---------------------------------------------------------------------------------------------
 
 	record AlertBody(long id, UserBody user, String kind, LocalDate day, String detail, Instant createdAt,
@@ -171,6 +207,7 @@ class AdminProController {
 	@GetMapping("/alerts")
 	Page<AlertBody> alerts(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "OPEN") String status, @RequestParam(required = false) String cursor) {
+		// ALL: open alerts pinned on top, then the rest newest first.
 		if (!"OPEN".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
 			throw new InvalidInputException("status must be OPEN or ALL");
 		}

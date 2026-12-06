@@ -119,11 +119,25 @@ public class ProAdminService {
 				page);
 	}
 
+	/**
+	 * Open alerts first, then newest first. The cursor is {@code <open 1|0>:<id>}; a bare id (older clients, open
+	 * alerts only) counts as open.
+	 */
 	@Transactional(readOnly = true)
 	public KeysetPage<ProAlert> alerts(Actor actor, boolean openOnly, String cursor) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		return KeysetPage.of(views.alerts(openOnly, KeysetPage.idCursor(cursor), KeysetPage.SIZE + 1),
-				KeysetPage.SIZE, ProAlert::id);
+		boolean beforeOpen = true;
+		String id = cursor;
+		if (cursor != null && cursor.contains(":")) {
+			String[] parts = cursor.split(":", 2);
+			if (!parts[0].equals("0") && !parts[0].equals("1")) {
+				throw new InvalidInputException("Invalid cursor");
+			}
+			beforeOpen = parts[0].equals("1");
+			id = parts[1];
+		}
+		return KeysetPage.of(views.alerts(openOnly, beforeOpen, KeysetPage.idCursor(id), KeysetPage.SIZE + 1),
+				KeysetPage.SIZE, alert -> (alert.acknowledgedAt() == null ? "1:" : "0:") + alert.id());
 	}
 
 	@Transactional

@@ -40,11 +40,36 @@ public class CommentModerationService {
 
 	private final AuditService audit;
 
+	/**
+	 * {@code cursor}: the id of the last row for REPORTED / HIDDEN; {@code <reported 1|0>:<id>} for ALL, whose order
+	 * is reported first.
+	 */
 	@Transactional(readOnly = true)
-	public CursorPage<ModerationItem> queue(Actor actor, ModerationFilter filter, Long before) {
+	public CursorPage<ModerationItem> queue(Actor actor, ModerationFilter filter, String cursor) {
 		RbacPolicy.require(actor, Permission.COMMENTS_MODERATE);
-		CursorPage<QueueRow> page = CursorPage.of(comments.moderationPage(filter, before, PAGE_SIZE + 1), PAGE_SIZE,
-				row -> row.comment().id());
+		Integer beforePin = null;
+		Long before = null;
+		if (cursor != null && !cursor.isBlank()) {
+			String[] parts = cursor.strip().split(":", -1);
+			try {
+				if (filter == ModerationFilter.ALL && parts.length == 2 && (parts[0].equals("0") || parts[0].equals("1"))) {
+					beforePin = Integer.parseInt(parts[0]);
+					before = Long.parseLong(parts[1]);
+				}
+				else if (filter != ModerationFilter.ALL && parts.length == 1) {
+					before = Long.parseLong(parts[0]);
+				}
+				else {
+					throw new NumberFormatException();
+				}
+			}
+			catch (NumberFormatException bad) {
+				throw new InvalidInputException("Invalid cursor");
+			}
+		}
+		CursorPage<QueueRow> page = CursorPage.of(comments.moderationPage(filter, beforePin, before, PAGE_SIZE + 1),
+				PAGE_SIZE, row -> filter == ModerationFilter.ALL
+						? (row.comment().reportCount() > 0 ? "1:" : "0:") + row.comment().id() : row.comment().id());
 		List<Long> ids = page.items().stream().map(row -> row.comment().id()).toList();
 		Map<Long, List<Report>> reports = comments.reportsOf(ids);
 		Set<Long> banned = comments.bannedAmong(page.items().stream().map(row -> row.comment().author().id()).toList());

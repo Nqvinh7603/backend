@@ -71,7 +71,7 @@ class AdminCommentController {
 	@GetMapping("/comments")
 	Page<ModerationResponse> queue(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "REPORTED") ModerationFilter filter,
-			@RequestParam(required = false) Long cursor) {
+			@RequestParam(required = false) String cursor) {
 		var page = moderation.queue(currentUser.actor(principal), filter, cursor);
 		return new Page<>(page.items().stream().map(ModerationResponse::from).toList(), page.nextCursor());
 	}

@@ -189,6 +189,35 @@ class ContributionsTest extends IntegrationTestSupport {
 			.containsExactly(member.email());
 	}
 
+	@Test
+	void givenEveryStatus_whenEditorListsWithoutStatus_thenPendingPinnedFirst() throws Exception {
+		AppUser editor = existingUser(SystemRole.EDITOR);
+		String accepted = idOf(submit(member, question("Accepted one")));
+		review(editor, accepted, "ACCEPTED", null).andExpect(status().isOk());
+		String pending = idOf(submit(member, question("Pending one")));
+		String rejected = idOf(submit(member, question("Rejected one")));
+		review(editor, rejected, "REJECTED", null).andExpect(status().isOk());
+
+		java.util.List<String> ids = new java.util.ArrayList<>();
+		java.util.List<String> statuses = new java.util.ArrayList<>();
+		for (int page = 0; page < 500; page++) {
+			String body = mvc.perform(get("/api/admin/contributions").param("page", String.valueOf(page))
+				.with(signedInAs(editor))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			java.util.List<String> pageIds = JsonPath.read(body, "$.items[*].id");
+			if (pageIds.isEmpty()) {
+				break;
+			}
+			ids.addAll(pageIds);
+			statuses.addAll(JsonPath.read(body, "$.items[*].status"));
+		}
+
+		assertThat(ids).doesNotHaveDuplicates().contains(accepted, pending, rejected);
+		assertThat(ids.indexOf(pending)).isLessThan(ids.indexOf(rejected));
+		assertThat(ids.indexOf(rejected)).isLessThan(ids.indexOf(accepted));
+		int firstDone = statuses.indexOf(statuses.stream().filter(s -> !s.equals("PENDING")).findFirst().orElse("PENDING"));
+		assertThat(statuses.subList(firstDone, statuses.size())).doesNotContain("PENDING");
+	}
+
 	private String question(String title) {
 		return "{\"type\":\"QUESTION\",\"postSlug\":\"" + slug + "\",\"locale\":\"vi\",\"title\":\"" + title
 				+ "\",\"body\":\"Explain it\",\"level\":\"senior\",\"answer\":\"A point where threads can be paused\"}";

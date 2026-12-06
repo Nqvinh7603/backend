@@ -17,12 +17,16 @@ interface ContributionJpaRepository extends Repository<ContributionEntity, UUID>
 
 	List<ContributionEntity> findByAuthorIdOrderByCreatedAtDesc(long authorId);
 
-	/** Rows are {ContributionEntity, author name, author email}; one query per page, no N+1. */
+	/**
+	 * Rows are {ContributionEntity, author name, author email}; one query per page, no N+1. Pending ones first (the
+	 * admin "Nội dung" table pins them), then newest first.
+	 */
 	@Query(value = """
 			select c, u.name, u.email from ContributionEntity c
 			left join AppUserEntity u on u.id = c.authorId
 			where (:status is null or c.status = :status) and (:type is null or c.type = :type)
-			order by c.createdAt desc, c.id
+			order by case when c.status = com.vinhnq.api.contribution.domain.ContributionStatus.PENDING then 0 else 1 end,
+			  c.createdAt desc, c.id
 			""", countQuery = """
 			select count(c) from ContributionEntity c
 			where (:status is null or c.status = :status) and (:type is null or c.type = :type)
