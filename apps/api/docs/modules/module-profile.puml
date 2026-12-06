@@ -24,8 +24,8 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
-Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Progress, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)

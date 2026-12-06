@@ -9,8 +9,9 @@ import org.springframework.data.repository.Repository;
 
 interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 
-	/** {username, profile_public}. */
-	@Query(nativeQuery = true, value = "select username, profile_public from app_user where id = :userId")
+	/** {username, profile_public, leaderboard_hidden}. */
+	@Query(nativeQuery = true,
+			value = "select username, profile_public, leaderboard_hidden from app_user where id = :userId")
 	List<Object[]> settings(long userId);
 
 	@Query(nativeQuery = true,
@@ -19,8 +20,10 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true,
-			value = "update app_user set username = :username, profile_public = :isPublic where id = :userId")
-	int updateSettings(long userId, String username, boolean isPublic);
+			value = """
+					update app_user set username = :username, profile_public = :isPublic, leaderboard_hidden = :hidden
+					where id = :userId""")
+	int updateSettings(long userId, String username, boolean isPublic, boolean hidden);
 
 	/** {id, username, name, avatar_url, created_at} of an active, public profile. */
 	@Query(nativeQuery = true, value = """
@@ -29,11 +32,20 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 			""")
 	List<Object[]> publicOwner(String username);
 
-	/** Keyset over public, active accounts (index app_user_public_profiles_ix). */
+	/**
+	 * Keyset over active members whose stats need recomputing: never computed, progress changed since, progress saved
+	 * within the week window (the weekly numbers move with the clock), or a public profile (its page shows them).
+	 */
 	@Query(nativeQuery = true, value = """
-			select id from app_user where profile_public and status = 'ACTIVE' and id > :after order by id limit :limit
+			select p.user_id from user_progress p
+			join app_user u on u.id = p.user_id
+			left join profile_stats s on s.user_id = p.user_id
+			where u.status = 'ACTIVE' and p.user_id > :after
+			  and (s.user_id is null or s.progress_version <> p.version or p.updated_at >= :since or u.profile_public)
+			order by p.user_id
+			limit :limit
 			""")
-	List<Long> publicUserIds(long after, int limit);
+	List<Long> staleUserIds(long after, Instant since, int limit);
 
 	/** {progress_version, computed_at, streak, longest, active week, questions, questions week, vocab, posts, activity, last day}. */
 	@Query(nativeQuery = true, value = """
@@ -59,19 +71,22 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 	int upsertStats(long userId, long version, int streak, int longest, int activeWeek, int questions,
 			int questionsWeek, int vocab, String posts, String activity, LocalDate lastDay);
 
-	/** Stats of accounts that went private or were disabled are dropped by the job. */
+	/** Stats of disabled accounts are dropped by the job. */
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			delete from profile_stats s using app_user u
-			where u.id = s.user_id and not (u.profile_public and u.status = 'ACTIVE')
+			delete from profile_stats s using app_user u where u.id = s.user_id and u.status <> 'ACTIVE'
 			""")
-	int deleteStatsOfPrivate();
+	int deleteStatsOfDisabled();
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = "delete from leaderboard_entry")
 	int clearLeaderboard();
 
-	/** One board, ranked in SQL; value 0 is not ranked. {@code board} is PERIOD_METRIC. */
+	/**
+	 * One board, ranked in SQL; value 0 is not ranked. {@code board} is PERIOD_METRIC. Every active member who did not
+	 * hide from the boards; a weekly board only counts progress saved since {@code since} (older stats are not
+	 * recomputed, so their weekly numbers are stale).
+	 */
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			insert into leaderboard_entry (period, metric, position, rank, user_id, value, computed_at)
@@ -83,29 +98,40 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 			      when 'WEEK_QUESTIONS' then s.questions_week
 			      when 'ALL_STREAK' then s.longest_streak
 			      else s.questions_learned end as value
-			  from profile_stats s join app_user u on u.id = s.user_id
-			  where u.profile_public and u.status = 'ACTIVE'
+			  from profile_stats s
+			  join app_user u on u.id = s.user_id
+			  join user_progress p on p.user_id = s.user_id
+			  where u.status = 'ACTIVE' and not u.leaderboard_hidden and (:period = 'ALL' or p.updated_at >= :since)
 			) v
 			where v.value > 0
 			order by v.value desc, v.user_id
 			limit :max
 			""")
-	int insertBoard(String period, String metric, String board, Instant at, int max);
+	int insertBoard(String period, String metric, String board, Instant at, Instant since, int max);
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = "delete from leaderboard_entry where user_id = :userId")
 	int removeFromLeaderboard(long userId);
 
-	/** {position, rank, username, name, avatar_url, value, computed_at}; hides accounts that went private since. */
+	/**
+	 * {position, rank, user_id, username, name, avatar_url, profile_public, value}; skips accounts that hid or were
+	 * disabled since the snapshot. Names are read live, so a profile that went private shows anonymously at once.
+	 */
 	@Query(nativeQuery = true, value = """
-			select e.position, e.rank, u.username, u.name, u.avatar_url, e.value, e.computed_at
+			select e.position, e.rank, u.id, u.username, u.name, u.avatar_url, u.profile_public, e.value
 			from leaderboard_entry e join app_user u on u.id = e.user_id
 			where e.period = :period and e.metric = :metric and e.position > :after
-			  and u.profile_public and u.status = 'ACTIVE'
+			  and u.status = 'ACTIVE' and not u.leaderboard_hidden
 			order by e.position
 			limit :limit
 			""")
 	List<Object[]> board(String period, String metric, int after, int limit);
+
+	/** {period, metric, position, rank, value} of one member on every board (leaderboard_entry_user_ix). */
+	@Query(nativeQuery = true, value = """
+			select period, metric, position, rank, value from leaderboard_entry where user_id = :userId
+			""")
+	List<Object[]> entriesOf(long userId);
 
 	@Query(nativeQuery = true, value = "select max(computed_at) from leaderboard_entry")
 	List<Object> lastComputedAt();

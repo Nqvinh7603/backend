@@ -3,7 +3,8 @@ package com.vinhnq.api.profile.persistence;
 import com.vinhnq.api.profile.domain.DayCount;
 import com.vinhnq.api.profile.domain.LeaderboardMetric;
 import com.vinhnq.api.profile.domain.LeaderboardPeriod;
-import com.vinhnq.api.profile.domain.LeaderboardRow;
+import com.vinhnq.api.profile.domain.BoardEntry;
+import com.vinhnq.api.profile.domain.BoardStanding;
 import com.vinhnq.api.profile.domain.ProfileOwner;
 import com.vinhnq.api.profile.domain.ProfileSettings;
 import com.vinhnq.api.profile.domain.ProfileStats;
@@ -32,15 +33,15 @@ public class ProfileRepository {
 
 	public ProfileSettings settings(long userId) {
 		Object[] row = jpa.settings(userId).getFirst();
-		return new ProfileSettings((String) row[0], Boolean.TRUE.equals(row[1]));
+		return new ProfileSettings((String) row[0], Boolean.TRUE.equals(row[1]), Boolean.TRUE.equals(row[2]));
 	}
 
 	public boolean usernameTakenByOther(String username, long userId) {
 		return jpa.usernameTakenByOther(username, userId);
 	}
 
-	public void updateSettings(long userId, String username, boolean isPublic) {
-		jpa.updateSettings(userId, username, isPublic);
+	public void updateSettings(long userId, String username, boolean isPublic, boolean hidden) {
+		jpa.updateSettings(userId, username, isPublic, hidden);
 	}
 
 	public Optional<ProfileOwner> publicOwner(String username) {
@@ -51,8 +52,8 @@ public class ProfileRepository {
 					instant(r[4])));
 	}
 
-	public List<Long> publicUserIds(long after, int limit) {
-		return jpa.publicUserIds(after, limit);
+	public List<Long> staleUserIds(long after, Instant since, int limit) {
+		return jpa.staleUserIds(after, since, limit);
 	}
 
 	public Optional<StoredStats> stats(long userId) {
@@ -73,18 +74,18 @@ public class ProfileRepository {
 				json.writeValueAsString(s.activity()), s.lastActiveDay());
 	}
 
-	public void deleteStatsOfPrivate() {
-		jpa.deleteStatsOfPrivate();
+	public void deleteStatsOfDisabled() {
+		jpa.deleteStatsOfDisabled();
 	}
 
 	/** Replaces every board in the caller's transaction: readers keep seeing the old snapshot until commit. */
-	public int rebuildLeaderboard(Instant at, int maxPerBoard) {
+	public int rebuildLeaderboard(Instant at, Instant weekSince, int maxPerBoard) {
 		jpa.clearLeaderboard();
 		int rows = 0;
 		for (LeaderboardPeriod period : LeaderboardPeriod.values()) {
 			for (LeaderboardMetric metric : LeaderboardMetric.values()) {
 				rows += jpa.insertBoard(period.name(), metric.name(), period.name() + "_" + metric.name(), at,
-						maxPerBoard);
+						weekSince, maxPerBoard);
 			}
 		}
 		return rows;
@@ -94,10 +95,20 @@ public class ProfileRepository {
 		jpa.removeFromLeaderboard(userId);
 	}
 
-	public List<LeaderboardRow> board(LeaderboardPeriod period, LeaderboardMetric metric, int after, int limit) {
-		List<LeaderboardRow> rows = new ArrayList<>();
+	public List<BoardEntry> board(LeaderboardPeriod period, LeaderboardMetric metric, int after, int limit) {
+		List<BoardEntry> rows = new ArrayList<>();
 		for (Object[] r : jpa.board(period.name(), metric.name(), after, limit)) {
-			rows.add(new LeaderboardRow(num(r[0]), num(r[1]), (String) r[2], (String) r[3], (String) r[4], num(r[5])));
+			rows.add(new BoardEntry(num(r[0]), num(r[1]), ((Number) r[2]).longValue(), (String) r[3], (String) r[4],
+					(String) r[5], Boolean.TRUE.equals(r[6]), num(r[7])));
+		}
+		return rows;
+	}
+
+	public List<BoardStanding> standingsOf(long userId) {
+		List<BoardStanding> rows = new ArrayList<>();
+		for (Object[] r : jpa.entriesOf(userId)) {
+			rows.add(new BoardStanding(LeaderboardPeriod.valueOf((String) r[0]), LeaderboardMetric.valueOf((String) r[1]),
+					num(r[2]), num(r[3]), num(r[4])));
 		}
 		return rows;
 	}

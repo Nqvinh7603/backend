@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Opt-in public learning profiles. Stats are computed on the server from the synced progress and cached in
+ * Opt-in public learning profiles, and the switch that hides a member from the (opt-out) leaderboard. Stats are computed on the server from the synced progress and cached in
  * profile_stats: reused while the progress version is unchanged and the row is younger than {@link StatsCache#TTL}
  * (the streak depends on today's date). Private or unknown profiles are indistinguishable (404).
  */
@@ -35,10 +35,12 @@ public class ProfileService {
 
 	/**
 	 * @param username null keeps the current one; going public needs a username
+	 * @param leaderboardHidden null keeps the current switch; true takes the member off every board at once
 	 */
 	@Transactional
-	public ProfileSettings update(long userId, String username, boolean isPublic) {
+	public ProfileSettings update(long userId, String username, boolean isPublic, Boolean leaderboardHidden) {
 		ProfileSettings current = profiles.settings(userId);
+		boolean hidden = leaderboardHidden == null ? current.leaderboardHidden() : leaderboardHidden;
 		String next = username == null || username.isBlank() ? current.username() : Username.validate(username);
 		if (isPublic && next == null) {
 			throw new ProfileException("username_required", "Pick a username before making your profile public");
@@ -47,12 +49,13 @@ public class ProfileService {
 			throw new ProfileException("username_taken", "This username is taken");
 		}
 		try {
-			profiles.updateSettings(userId, next, isPublic);
+			profiles.updateSettings(userId, next, isPublic, hidden);
 		}
 		catch (DataIntegrityViolationException ex) {
 			throw new ProfileException("username_taken", "This username is taken");
 		}
-		if (!isPublic) {
+		// Going private keeps the rows: the board reads names live and shows the member anonymously from now on.
+		if (hidden) {
 			profiles.removeFromLeaderboard(userId);
 		}
 		return profiles.settings(userId);

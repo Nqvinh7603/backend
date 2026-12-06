@@ -11,10 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.profile.application.LeaderboardService;
+import com.vinhnq.api.shared.security.MemberAlias;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,10 +24,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+@SuppressWarnings("unchecked")
 class ProfilesTest extends IntegrationTestSupport {
 
 	@Autowired
 	LeaderboardService leaderboard;
+
+	@Autowired
+	MemberAlias aliases;
 
 	private AppUser user;
 
@@ -95,38 +101,125 @@ class ProfilesTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenPublicAndPrivateLearners_whenLeaderboardRebuilt_thenOnlyPublicRankedAndPaged() throws Exception {
-		AppUser hidden = existingUser();
-		progress(hidden, 9, 50, 0);
-		progress(user, 5, 30, 0);
+	void givenPublicPrivateAndHiddenLearners_whenLeaderboardRebuilt_thenPrivateShowAsAliasAndHiddenAreLeftOut()
+			throws Exception {
+		// Given: three long streaks nobody else in the test database reaches (all-time streak board).
+		AppUser anonymous = existingUser();
+		progress(anonymous, 301, 1, 0);
+		progress(user, 302, 1, 0);
 		save(user, username, true).andExpect(status().isOk());
-		String other = username + "x";
-		AppUser second = existingUser();
-		progress(second, 2, 40, 0);
-		save(second, other, true).andExpect(status().isOk());
+		AppUser hidden = existingUser();
+		progress(hidden, 303, 1, 0);
+		hide(hidden, true).andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardHidden").value(true));
 
+		// When
 		leaderboard.rebuild(Instant.now());
+		String body = board("all", "streak");
 
-		mvc.perform(get("/api/leaderboard").param("period", "all").param("metric", "questions"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.computedAt").isNotEmpty());
-		Integer secondPosition = position(second);
-		Integer userPosition = position(user);
-		assertThat(secondPosition).isNotNull();
-		assertThat(userPosition).isNotNull().isGreaterThan(secondPosition);
+		// Then: the public profile by name, the private member under an alias only, the hidden one nowhere.
+		String alias = aliases.of(anonymous.id());
+		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 302)].username")).contains(username);
+		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.username == '" + username + "')].alias"))
+			.containsOnlyNulls();
+		assertThat((List<Integer>) JsonPath.read(body, "$.items[?(@.alias == '" + alias + "')].value"))
+			.containsExactly(301);
+		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.alias == '" + alias + "')].username"))
+			.containsOnlyNulls();
+		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.alias == '" + alias + "')].name")).containsOnlyNulls();
+		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.alias == '" + alias + "')].avatarUrl"))
+			.containsOnlyNulls();
+		assertThat(alias).matches("[0-9A-Z]{6}").doesNotContain(Long.toString(anonymous.id()));
+		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.alias == '" + aliases.of(hidden.id()) + "')]"))
+			.isEmpty();
+		assertThat(body).doesNotContain(anonymous.email()).doesNotContain(hidden.email()).doesNotContain("\"id\"")
+			.doesNotContain("userId");
 		assertThat(jdbc.queryForObject("select count(*) from leaderboard_entry where user_id = ?", Integer.class,
 				hidden.id()))
 			.isZero();
-		mvc.perform(get("/api/leaderboard").param("period", "week").param("metric", "streak"))
-			.andExpect(status().isOk());
-		mvc.perform(get("/api/leaderboard").param("period", "year")).andExpect(status().isBadRequest());
 
+		// And: the member sees their own alias and standing, so the web can mark "Bạn".
+		mvc.perform(get("/api/me/leaderboard").with(signedInAs(anonymous)))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+			.andExpect(jsonPath("$.alias").value(alias))
+			.andExpect(jsonPath("$.username").doesNotExist())
+			.andExpect(jsonPath("$.hidden").value(false))
+			.andExpect(jsonPath("$.standings[?(@.period == 'ALL' && @.metric == 'STREAK')].value").value(301));
+		mvc.perform(get("/api/me/leaderboard").with(signedInAs(hidden)))
+			.andExpect(jsonPath("$.hidden").value(true))
+			.andExpect(jsonPath("$.standings", hasSize(0)));
+		mvc.perform(get("/api/me/leaderboard")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/leaderboard").param("period", "year")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenPublicProfileOnTheBoard_whenItGoesPrivateOrHides_thenAnonymousAtOnceThenGone() throws Exception {
+		// Given
+		progress(user, 310, 1, 0);
+		save(user, username, true).andExpect(status().isOk());
+		leaderboard.rebuild(Instant.now());
+		assertThat(board("all", "streak")).contains(username).doesNotContain(aliases.of(user.id()));
+
+		// When: private (names are read live, no rebuild needed)
 		save(user, null, false).andExpect(status().isOk());
+
+		// Then
+		String body = board("all", "streak");
+		assertThat(body).doesNotContain(username).contains(aliases.of(user.id()));
+		assertThat(position(user)).isNotNull();
+
+		// When: hidden
+		hide(user, true).andExpect(status().isOk());
+
+		// Then: off the board at once and after the next rebuild; showing again puts them back.
 		assertThat(position(user)).isNull();
+		leaderboard.rebuild(Instant.now());
+		assertThat(position(user)).isNull();
+		hide(user, false).andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardHidden").value(false));
+		leaderboard.rebuild(Instant.now());
+		assertThat(position(user)).isNotNull();
+	}
+
+	@Test
+	void givenProgressLastSavedTenDaysAgo_whenRebuilt_thenOnAllTimeBoardsButNotWeeklyOnes() throws Exception {
+		progress(user, 3, 5, 0);
+		jdbc.update("update user_progress set updated_at = now() - interval '10 days' where user_id = ?", user.id());
+
+		leaderboard.rebuild(Instant.now());
+
+		assertThat(position(user)).isNotNull();
+		assertThat(jdbc.queryForObject("select count(*) from leaderboard_entry where user_id = ? and period = 'WEEK'",
+				Integer.class, user.id()))
+			.isZero();
+	}
+
+	@Test
+	void givenNewAccount_whenReadingSettings_thenNotHiddenFromTheLeaderboard() throws Exception {
+		mvc.perform(get("/api/me/profile").with(signedInAs(user)))
+			.andExpect(jsonPath("$.leaderboardHidden").value(false));
+		// An older client that does not send the switch keeps it as it is.
+		hide(user, true).andExpect(status().isOk());
+		save(user, username, false).andExpect(jsonPath("$.leaderboardHidden").value(true));
+	}
+
+	private String board(String period, String metric) throws Exception {
+		return mvc.perform(get("/api/leaderboard").param("period", period).param("metric", metric))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.computedAt").isNotEmpty())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+	}
+
+	private ResultActions hide(AppUser who, boolean hidden) throws Exception {
+		return mvc.perform(put("/api/me/profile").with(signedInAs(who))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"isPublic\":false,\"leaderboardHidden\":" + hidden + "}"));
 	}
 
 	private Integer position(AppUser who) {
-		return jdbc.query("select position from leaderboard_entry where period = 'ALL' and metric = 'QUESTIONS' and user_id = ?",
+		return jdbc.query("select position from leaderboard_entry where period = 'ALL' and metric = 'STREAK' and user_id = ?",
 				rs -> rs.next() ? rs.getInt(1) : null, who.id());
 	}
 

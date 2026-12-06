@@ -3,17 +3,19 @@
 import { LoaderCircle, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/features/api/client";
+import { useCurrentUser } from "@/features/auth/current-user";
 import { challengeStrings } from "@/features/challenge/strings";
 import { WeeklyRanking } from "@/features/challenge/weekly-ranking";
 import { localePath, type Locale } from "@/lib/i18n";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
+import { isViewer, standingOn } from "./board";
+import { BoardLearner } from "./board-learner";
 import { profileStrings } from "./strings";
-import type { LeaderboardPage, LeaderboardRow } from "./types";
+import type { LeaderboardPage, LeaderboardRow, MyLeaderboard } from "./types";
 
 // "challenge" (05/12/2026): bảng điểm Thử thách hôm nay theo tuần; với nó, "last" = tuần trước (top 3) thay cho "Mọi lúc".
 const PERIODS = ["week", "all", "last"] as const;
@@ -54,7 +56,9 @@ function BoardSkeleton() {
 }
 
 // Bốn bảng học tập (tuần / mọi lúc × chuỗi ngày / câu hỏi), 20 dòng mỗi lần, "Xem thêm" theo con trỏ vị trí;
-// thêm bảng Thử thách (tuần này / tuần trước, features/challenge/weekly-ranking.tsx).
+// thêm bảng Thử thách (tuần này / tuần trước, features/challenge/weekly-ranking.tsx). Từ 06/12/2026 mọi thành viên có học
+// đều lên bảng (ẩn danh trừ khi hồ sơ công khai, ẩn hẳn khi tự tắt). Bảng công khai nên cache được; thành viên đăng nhập
+// hỏi riêng /me/leaderboard (bí danh + hạng của mình) để đánh dấu dòng "Bạn" và hiện hạng khi dòng đó chưa tải.
 export function Leaderboard({ locale }: { locale: Locale }) {
   const text = profileStrings(locale).board;
   const challengeText = challengeStrings(locale);
@@ -71,6 +75,21 @@ export function Leaderboard({ locale }: { locale: Locale }) {
   const key = `${period}:${metric}:${attempt}`;
   const [result, setResult] = useState<{ key: string; rows: LeaderboardRow[]; cursor: number | null; computedAt?: string | null; failed?: boolean } | null>(null);
   const [isMoreLoading, setMoreLoading] = useState(false);
+  const { user } = useCurrentUser();
+  const userId = user?.id;
+  const [me, setMe] = useState<MyLeaderboard | null>(null);
+
+  useEffect(() => {
+    if (userId === undefined) return;
+    let isCancelled = false;
+    api<MyLeaderboard>("/me/leaderboard").then(
+      (value) => !isCancelled && setMe(value),
+      () => undefined,
+    );
+    return () => {
+      isCancelled = true;
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (metric === "challenge") return;
@@ -98,6 +117,9 @@ export function Leaderboard({ locale }: { locale: Locale }) {
   }
 
   const current = result?.key === key ? result : null;
+  const viewer = userId !== undefined ? me : null;
+  const own = !isChallenge && viewer && !viewer.hidden ? standingOn(viewer, period === "all" ? "all" : "week", metric === "questions" ? "questions" : "streak") : null;
+  const isOwnShown = Boolean(current?.rows.some((row) => isViewer(row, viewer)));
   const segment = <T extends string>(value: T, active: T, set: (value: T) => void, label: string) => (
     <button key={value} type="button" role="tab" aria-selected={value === active} onClick={() => set(value)} className={cn("h-9 cursor-pointer px-3.5 text-ui font-medium transition-colors", value === active ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
       {label}
@@ -152,26 +174,37 @@ export function Leaderboard({ locale }: { locale: Locale }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {current.rows.map((row) => (
-              <tr key={row.position}>
-                <td className={cn("py-3 text-item tabular-nums", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
-                <td className="py-3">
-                  <a href={localePath(locale, `/u/${row.username}/`)} className="group flex min-w-0 items-center gap-3">
-                    <Avatar className="size-8 shrink-0">
-                      {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-                      <AvatarFallback className="text-meta font-semibold">{(row.name ?? row.username).charAt(0).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <span className="min-w-0">
-                      <span className="block truncate text-ui font-semibold text-foreground group-hover:text-primary" title={row.name ?? row.username}>{row.name ?? row.username}</span>
-                      <span className="block truncate text-meta text-muted-foreground">@{row.username}</span>
-                    </span>
-                  </a>
-                </td>
-                <td className="py-3 text-right text-item text-foreground tabular-nums">{row.value}</td>
-              </tr>
-            ))}
+            {current.rows.map((row) => {
+              const isMe = isViewer(row, viewer);
+              return (
+                <tr key={row.position} className={cn(isMe && "bg-primary-light")} aria-current={isMe ? "true" : undefined}>
+                  <td className={cn("py-3 text-item tabular-nums", isMe && "pl-2", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
+                  <td className="py-3">
+                    <BoardLearner locale={locale} person={row} isMe={isMe} />
+                  </td>
+                  <td className={cn("py-3 text-right text-item text-foreground tabular-nums", isMe && "pr-2")}>{row.value}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+      )}
+      {!isChallenge && current && !current.failed && viewer && !isOwnShown && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-card px-4 py-3">
+          <span className="text-label text-muted-foreground">{text.you}</span>
+          {viewer.hidden ? (
+            <span className="text-ui text-muted-foreground">{text.youHidden}</span>
+          ) : own ? (
+            <>
+              <span className="text-item text-foreground tabular-nums">{text.youRank(own.rank)}</span>
+              <span className="text-ui text-muted-foreground tabular-nums">
+                {viewer.username ? `@${viewer.username}` : text.alias(viewer.alias)} · {text.columns.value[`${period}${metric}`]}: {own.value}
+              </span>
+            </>
+          ) : (
+            <span className="text-ui text-muted-foreground">{text.youNotRanked}</span>
+          )}
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!isChallenge && current?.cursor ? (

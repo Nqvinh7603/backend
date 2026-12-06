@@ -15,13 +15,15 @@ import { profileStrings } from "./strings";
 import type { ProfileSettings as Settings } from "./types";
 import { normalizeUsername, usernameError } from "./username";
 
-// Ở /me: chọn tên người dùng và bật "Công khai hồ sơ" (mặc định tắt). Lưu bằng nút, lỗi theo mã của API.
+// Ở /me: chọn tên người dùng, bật "Công khai hồ sơ" (mặc định tắt) và "Ẩn tôi khỏi bảng xếp hạng" (mặc định tắt: có mặt
+// trên bảng dưới bí danh ẩn danh). Lưu bằng nút, lỗi theo mã của API.
 export function ProfileSettings({ locale }: { locale: Locale }) {
   const text = profileStrings(locale).settings;
   const { user, isLoading } = useCurrentUser();
   const [saved, setSaved] = useState<Settings | null>(null);
   const [username, setUsername] = useState("");
   const [isPublic, setPublic] = useState(false);
+  const [isHidden, setHidden] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSaving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -36,6 +38,7 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
         setSaved(settings);
         setUsername(settings.username ?? "");
         setPublic(settings.isPublic);
+        setHidden(settings.leaderboardHidden ?? false);
       },
       () => !isCancelled && setLoadFailed(true),
     );
@@ -66,6 +69,7 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
           <Skeleton className="h-4 w-3/4" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-9 w-72" />
           <Skeleton className="h-10 w-24" />
         </div>
       </section>
@@ -82,10 +86,11 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
     }
     setSaving(true);
     try {
-      const result = await api<Settings>("/me/profile", { method: "PUT", body: { username: name || undefined, isPublic } });
+      const result = await api<Settings>("/me/profile", { method: "PUT", body: { username: name || undefined, isPublic, leaderboardHidden: isHidden } });
       setSaved(result);
       setUsername(result.username ?? "");
       setPublic(result.isPublic);
+      setHidden(result.leaderboardHidden ?? false);
       setMessage({ ok: true, text: text.saved });
       toast.success(text.saved);
     } catch (cause) {
@@ -120,6 +125,15 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
           <Checkbox checked={isPublic} onCheckedChange={(value) => setPublic(value === true)} aria-label={text.toggle} />
           {text.toggle}
         </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex cursor-pointer items-center gap-3 text-ui text-foreground">
+            <Checkbox checked={isHidden} onCheckedChange={(value) => setHidden(value === true)} aria-label={text.hide} aria-describedby="profile-hide-hint" />
+            {text.hide}
+          </label>
+          <p id="profile-hide-hint" className="pl-7 text-meta text-muted-foreground">
+            {text.hideHint}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={isSaving} aria-busy={isSaving}>
             {isSaving && <LoaderCircle className="animate-spin" />}

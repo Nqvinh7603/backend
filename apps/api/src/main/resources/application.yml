@@ -166,6 +166,8 @@ app:
     delay: ${CDN_PURGE_DELAY:10s}
   internal:
     content-token: ${CONTENT_TOKEN:} # shared with the web app for /api/internal/** (status map, catalog sync)
+  leaderboard:
+    alias-secret: ${LEADERBOARD_ALIAS_SECRET:} # HMAC key of anonymous aliases; empty = derived from CONTENT_TOKEN
   code-runner:
     per-minute: ${CODE_RUNS_PER_MINUTE:10}
     per-day: ${CODE_RUNS_PER_DAY:200}

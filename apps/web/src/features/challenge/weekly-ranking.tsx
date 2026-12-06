@@ -3,16 +3,17 @@
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { reportFunnel } from "@/features/activation/funnel";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { isViewer } from "@/features/profile/board";
+import { BoardLearner } from "@/features/profile/board-learner";
 import { intlLocale } from "@/lib/format";
-import { localePath, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { challengePath, formatScore, type ChallengeStatus, type RankingPage } from "./challenge";
+import { challengePath, formatScore, type ChallengeStatus, type RankingPage, type RankingRow } from "./challenge";
 import { challengeStrings } from "./strings";
 
 function shortDate(day: string, locale: Locale) {
@@ -20,8 +21,8 @@ function shortDate(day: string, locale: Locale) {
 }
 
 // Bảng "Thử thách" trong trang Bảng xếp hạng: tuần này (top 20) hay tuần trước (top 3, đã chốt). Cùng luật tên với bảng
-// học tập (chỉ hồ sơ công khai, không email: API lọc). Thành viên thấy thêm hạng và điểm của mình dưới bảng, kể cả khi
-// ngoài top 20 hay hồ sơ đang riêng tư.
+// học tập (mọi thành viên trừ người tự ẩn; tên thật chỉ khi hồ sơ công khai, không thì bí danh; không email: API lọc).
+// Thành viên thấy dòng của mình được đánh dấu "Bạn", và hạng, điểm của mình dưới bảng kể cả khi ngoài top 20.
 export function WeeklyRanking({ locale, period }: { locale: Locale; period: "week" | "last" }) {
   const text = challengeStrings(locale);
   const t = text.ranking;
@@ -52,6 +53,9 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
   const current = result?.key === key ? result : null;
   const page = current?.page;
   const own = period === "week" && me ? me.week : null;
+  // Dòng của mình: khớp bí danh khi ẩn danh; khi có tên thì khớp hạng tuần này (API tính hạng của mình cùng thứ tự với bảng).
+  const viewer = me ? { alias: me.week.alias } : null;
+  const isMine = (row: RankingRow) => isViewer(row, viewer) || Boolean(own?.listed && own.rank !== null && own.rank === row.rank);
 
   return (
     <div className="flex flex-col gap-4">
@@ -105,26 +109,18 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {page.items.map((row) => (
-              <tr key={row.username}>
-                <td className={cn("py-3 text-item tabular-nums", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
-                <td className="py-3">
-                  <a href={localePath(locale, `/u/${row.username}/`)} className="group flex min-w-0 items-center gap-3">
-                    <Avatar className="size-8 shrink-0">
-                      {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-                      <AvatarFallback className="text-meta font-semibold">{(row.name ?? row.username).charAt(0).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <span className="min-w-0">
-                      <span className="block truncate text-ui font-semibold text-foreground group-hover:text-primary" title={row.name ?? row.username}>
-                        {row.name ?? row.username}
-                      </span>
-                      <span className="block truncate text-meta text-muted-foreground tabular-nums">{t.days(row.days)}</span>
-                    </span>
-                  </a>
-                </td>
-                <td className="py-3 text-right text-item text-foreground tabular-nums">{formatScore(row.score, locale)}</td>
-              </tr>
-            ))}
+            {page.items.map((row) => {
+              const isMe = isMine(row);
+              return (
+                <tr key={row.username ?? row.alias ?? row.rank} className={cn(isMe && "bg-primary-light")} aria-current={isMe ? "true" : undefined}>
+                  <td className={cn("py-3 text-item tabular-nums", isMe && "pl-2", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
+                  <td className="py-3">
+                    <BoardLearner locale={locale} person={row} isMe={isMe} detail={t.days(row.days)} />
+                  </td>
+                  <td className={cn("py-3 text-right text-item text-foreground tabular-nums", isMe && "pr-2")}>{formatScore(row.score, locale)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
