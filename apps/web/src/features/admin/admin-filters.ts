@@ -1,0 +1,103 @@
+// Bộ lọc của ba bảng quản trị nằm trong URL (gửi link được, Back về đúng bộ lọc), mặc định luôn là Tất cả (06/12/2026,
+// chủ dự án: "bảng phải mở ra Tất cả rồi phân trang"). Phần thuần, có test: đọc query, dựng request API, gộp hai danh sách.
+import { readEnum } from "@/lib/url-state";
+import { readPageSize, readTablePage, type PageSize } from "./table-state";
+
+type Params = { get(name: string): string | null };
+
+// --- Người dùng: ?q=&plan=&consent=&role=&page=&size=&user=
+
+export const PLAN_FILTERS = ["all", "pro", "free", "lifetime"] as const;
+export const CONSENT_FILTERS = ["all", "yes", "no"] as const;
+export type PlanFilter = (typeof PLAN_FILTERS)[number];
+export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
+// Vai trò "staff" = mọi vai trò khác Thành viên (tab Quản trị viên cũ); còn lại là khoá vai trò (MEMBER, ADMIN, …).
+export const STAFF_ROLE = "staff";
+export const PEOPLE_PAGE_SIZE = 50;
+export const PEOPLE_DEFAULTS = { plan: "all", consent: "all", role: "all", page: "1" };
+
+export type PeopleView = { query: string; plan: PlanFilter; consent: ConsentFilter; role: string; size: PageSize; page: number };
+
+export function readPeopleView(params: Params): PeopleView {
+  const size = readPageSize(params, PEOPLE_PAGE_SIZE);
+  return {
+    query: params.get("q") ?? "",
+    plan: readEnum(params, "plan", PLAN_FILTERS, "all"),
+    consent: readEnum(params, "consent", CONSENT_FILTERS, "all"),
+    role: params.get("role")?.trim() || "all",
+    size,
+    page: readTablePage(params, size),
+  };
+}
+
+// Query của GET /api/admin/people: offset theo trang (‹ 1 2 3 ›), mới nhất trước.
+export function peopleRequest(view: PeopleView): URLSearchParams {
+  const request = new URLSearchParams();
+  if (view.query.trim()) request.set("query", view.query.trim());
+  if (view.plan !== "all") request.set("plan", view.plan);
+  if (view.consent !== "all") request.set("consent", view.consent);
+  if (view.role === STAFF_ROLE) request.set("filter", "admins");
+  else if (view.role !== "all") request.set("role", view.role);
+  const size = view.size === "all" ? 1000 : view.size;
+  request.set("size", String(size));
+  if (view.size !== "all") request.set("offset", String((view.page - 1) * size));
+  return request;
+}
+
+// --- Đơn hàng: ?kind=&status=&q=
+
+export const ORDER_KINDS = ["all", "order", "request"] as const;
+export type OrderKind = (typeof ORDER_KINDS)[number];
+// "action" = chỉ dòng cần xử lý (đơn báo đã chuyển, yêu cầu chờ duyệt); còn lại là trạng thái của đơn hoặc yêu cầu.
+export const ORDER_STATUSES = ["all", "action", "PENDING", "PAID_CLAIMED", "CONFIRMED", "EXPIRED", "CANCELLED", "APPROVED", "REJECTED"] as const;
+export type OrderStatusFilter = (typeof ORDER_STATUSES)[number];
+// Trạng thái có nghĩa với từng loại (ô Trạng thái chỉ bày những trạng thái này).
+const ORDER_ONLY: readonly OrderStatusFilter[] = ["PAID_CLAIMED", "CONFIRMED", "EXPIRED", "CANCELLED"];
+const REQUEST_ONLY: readonly OrderStatusFilter[] = ["APPROVED", "REJECTED"];
+export const ORDERS_DEFAULTS = { kind: "all", status: "all" };
+
+export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string };
+
+export function readOrdersView(params: Params): OrdersView {
+  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "" };
+}
+
+export function statusesFor(kind: OrderKind): OrderStatusFilter[] {
+  return ORDER_STATUSES.filter((status) => (kind === "order" ? !REQUEST_ONLY.includes(status) : kind === "request" ? !ORDER_ONLY.includes(status) : true));
+}
+
+// URL của GET /api/admin/pro/inbox cho một trang (cursor = trang sau).
+export function inboxPath(view: OrdersView, cursor: string | null, size = 50): string {
+  const request = new URLSearchParams({ kind: view.kind.toUpperCase(), status: view.status === "action" ? "ACTION" : view.status === "all" ? "ALL" : view.status, size: String(size) });
+  if (view.query.trim()) request.set("q", view.query.trim());
+  if (cursor) request.set("cursor", cursor);
+  return `/admin/pro/inbox?${request}`;
+}
+
+// --- Nội dung: ?type=&status=
+
+export const CONTENT_TYPES = ["all", "comment", "contribution"] as const;
+export const CONTENT_STATUSES = ["all", "action"] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
+export const CONTENT_DEFAULTS = { type: "all", status: "all" };
+
+export type ModerationView = { type: ContentType; status: ContentStatus };
+
+export function readModerationView(params: Params): ModerationView {
+  return { type: readEnum(params, "type", CONTENT_TYPES, "all"), status: readEnum(params, "status", CONTENT_STATUSES, "all") };
+}
+
+// Loại nào được tải: theo bộ lọc và quyền của người xem (thiếu quyền thì không gọi API của loại đó).
+export function moderationSources(view: ModerationView, can: { comments: boolean; contributions: boolean }) {
+  return { comments: can.comments && view.type !== "contribution", contributions: can.contributions && view.type !== "comment" };
+}
+
+// Hai danh sách (mỗi cái đã ghim-trước-rồi-mới-nhất) gộp thành một: dòng ghim trước, rồi mới nhất trước; cùng lúc thì giữ thứ tự vào.
+export function mergePinned<T extends { pinned: boolean; createdAt: string }>(...lists: T[][]): T[] {
+  return lists
+    .flat()
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => Number(b.item.pinned) - Number(a.item.pinned) || Date.parse(b.item.createdAt) - Date.parse(a.item.createdAt) || a.index - b.index)
+    .map(({ item }) => item);
+}

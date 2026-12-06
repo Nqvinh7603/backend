@@ -1,4 +1,4 @@
-// Tab Hoạt động (/admin/people/activity/): kiểu của GET /api/admin/activity và các hàm thuần về ngày giờ Việt Nam.
+// Trang Hoạt động (/admin/activity/, mở từ Tổng quan): kiểu của GET /api/admin/activity và các hàm thuần về ngày giờ Việt Nam.
 
 export const ACTIVITY_ZONE = "Asia/Ho_Chi_Minh";
 
