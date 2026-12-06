@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { postCoverSrc } from "../cover-src";
 import { LevelMeter } from "./level-meter";
 import { PostCover } from "./post-cover";
+import { ReadCount } from "./read-count";
 
 // Dữ liệu tối thiểu để vẽ một card: tên chặng và màu chặng đã tính sẵn trên server, nên phần này không kéo dữ liệu lộ trình
 // hay toàn bộ chữ i18n vào trình duyệt. Thư viện (client) vẽ card từ đúng mảng này, không nhận 180 card dựng sẵn trong RSC.
@@ -24,7 +25,7 @@ export type PostCardData = {
 };
 export type PostCardLabels = { minutes: string; level?: string; locked: string };
 
-// Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, phút đọc và cấp độ.
+// Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, phút đọc (+ lượt đọc khi đủ nhiều) và cấp độ.
 // Mô tả và tag bỏ (06/12/2026, phương án A "bớt chữ, thêm hình"): bìa đã nói chủ đề, tag tìm bằng ô tìm / Lọc thêm.
 // `size="feature"`: bài nổi bật đầu Thư viện, tiêu đề lớn và có mô tả. Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền.
 export function PostCardView({ post, labels, locale, priority, size, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; size?: "feature"; className?: string }) {
@@ -55,6 +56,8 @@ export function PostCardView({ post, labels, locale, priority, size, className }
             {labels.minutes}
             {/* Bài chỉ cho thành viên: ổ khoá như mục cần đăng nhập ở sidebar; mở ra thì proxy mời đăng nhập. */}
             {post.status === "members" && <Lock className="ml-1.5 size-3.5" aria-label={labels.locked} />}
+            {/* Lượt đọc cạnh phút đọc, chỉ khi bài đã có từ 50 lượt (dưới ngưỡng không hiện gì). */}
+            <ReadCount slug={post.slug} locale={locale} className="ml-2" />
           </span>
           {post.level && labels.level && <LevelMeter level={post.level} label={labels.level} />}
         </span>
