@@ -354,6 +354,13 @@ public class ContentRepository {
 			.optional();
 	}
 
+	public boolean isPost(String slug) {
+		return jdbc.sql("select exists (select 1 from content_item where content_type = 'post' and slug = :slug)")
+			.param("slug", slug)
+			.query(Boolean.class)
+			.single();
+	}
+
 	// --- mapping -------------------------------------------------------------------------------------------
 
 	private static MapSqlParameterSource catalogParams(CatalogItem item) {

@@ -77,6 +77,10 @@ include::module-pro.adoc[]
 plantuml::module-profile.puml[,,format=svg]
 include::module-profile.adoc[]
 
+== Readcount
+plantuml::module-readcount.puml[,,format=svg]
+include::module-readcount.adoc[]
+
 == Auth
 plantuml::module-auth.puml[,,format=svg]
 include::module-auth.adoc[]

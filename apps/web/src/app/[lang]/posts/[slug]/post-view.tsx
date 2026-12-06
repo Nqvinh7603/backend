@@ -5,6 +5,8 @@ import { MemberLink } from "@/features/access/member-link";
 import { notFound } from "next/navigation";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ReadingTracker } from "@/features/posts/components/reading-tracker";
+import { ReadBeacon } from "@/features/posts/components/read-beacon";
+import { ReadCount } from "@/features/posts/components/read-count";
 import { PostMini, StageBadge } from "@/features/posts/components/post-card";
 import { PostCover } from "@/features/posts/components/post-cover";
 import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
@@ -103,6 +105,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
                   <Clock className="size-4" />
                   {strings.web.minutes(post.minutes)}
                 </span>
+                <ReadCount slug={slug} locale={lang} iconClassName="size-4" />
                 {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-meta font-medium" />}
               </p>
               <div className="-mr-2.5 flex shrink-0 items-center">
@@ -170,6 +173,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
         </aside>
       </div>
       {mode === "full" && <ReadingTracker slug={slug} />}
+      <ReadBeacon slug={slug} />
     </article>
   );
 }

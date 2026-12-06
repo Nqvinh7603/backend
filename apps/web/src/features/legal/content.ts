@@ -25,7 +25,8 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội
 ## Khi bạn chỉ đọc
 
 - Đọc bài viết, thư viện và trang Giới thiệu không cần tài khoản.
-- Site không dùng công cụ phân tích hay thống kê lượt xem, không quảng cáo, không gắn mã theo dõi của bên thứ ba. Ngoại lệ duy nhất là nhật ký xem đáp án Pro, nói ở mục [Pro](#pro) bên dưới.
+- Site không dùng công cụ phân tích của bên thứ ba, không quảng cáo, không gắn mã theo dõi của bên thứ ba. Ngoài nhật ký xem đáp án Pro (mục [Pro](#pro) bên dưới), site chỉ đếm lượt đọc ẩn danh của từng bài.
+- **Lượt đọc bài:** khi bạn ở lại một bài khoảng 10 giây hoặc cuộn xuống, trình duyệt gửi tên bài kèm một mã ngẫu nhiên (localStorage \`sr-reader\`), để mỗi người chỉ được đếm một lần mỗi bài mỗi ngày. Máy chủ lưu tên bài, ngày và mã băm có khoá (đổi theo từng ngày) của mã đó và của IP, không lưu IP gốc, và xoá sau 3 ngày. Chỉ con số tổng của mỗi bài được giữ lại.
 - Tiến độ (bài đã đọc, thẻ ôn, mục đã lưu…) nằm trong trình duyệt của bạn, ở localStorage với khoá \`vinhnq-progress\`. Khi chưa đăng nhập, dữ liệu này không rời máy bạn.
 - Để chống lạm dụng, máy chủ đếm số trang mỗi địa chỉ IP xem trong 10 phút. Bộ đếm chỉ nằm trong bộ nhớ, không ghi xuống đĩa.
 
@@ -71,6 +72,7 @@ Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng co
 | localStorage \`sr-banner-dismissed\` | Banner thông báo trên đầu trang bạn đã đóng, để không hiện lại. |
 | localStorage \`vinhnq-progress\` | Tiến độ học. |
 | localStorage \`book-reading\` | Chương sách đang đọc dở và vị trí cuộn. |
+| localStorage \`sr-reader\` | Mã ngẫu nhiên để một lượt đọc bài chỉ được đếm một lần mỗi ngày. |
 | localStorage \`theme\`, \`sidebar\` | Giao diện sáng hay tối, menu bên đang thu gọn hay mở. |
 
 Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie kỹ thuật của họ để chống bot.
@@ -146,7 +148,8 @@ ${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the 
 ## When you only read
 
 - Posts, the library and the About page need no account.
-- The site uses no analytics or page-view tracking, no ads and no third-party tracking code. The one exception is the Pro answer view log described under [Pro](#pro) below.
+- The site uses no third-party analytics, no ads and no third-party tracking code. Besides the Pro answer view log (under [Pro](#pro) below), it only counts anonymous reads per post.
+- **Post reads:** when you stay on a post for about 10 seconds or scroll down, your browser sends the post name with a random id (localStorage \`sr-reader\`), so each reader counts once per post per day. The server stores the post name, the day and keyed hashes (changing every day) of that id and of your IP, never the raw IP, and deletes them after 3 days. Only each post's total is kept.
 - Your progress (posts read, review cards, saved items…) lives in your browser, in localStorage under the key \`vinhnq-progress\`. While you are signed out, it never leaves your device.
 - To prevent abuse, the server counts how many pages each IP address views in a 10-minute window. The counter lives in memory only and is never written to disk.
 
@@ -192,6 +195,7 @@ The site only uses cookies needed for signing in and security, no advertising co
 | localStorage \`sr-banner-dismissed\` | The top-of-page notice you closed, so it does not come back. |
 | localStorage \`vinhnq-progress\` | Learning progress. |
 | localStorage \`book-reading\` | The book chapter you are reading and your scroll position. |
+| localStorage \`sr-reader\` | A random id so a post read counts once per day. |
 | localStorage \`theme\`, \`sidebar\` | Light or dark theme, and whether the side menu is collapsed. |
 
 Cloudflare, which every request passes through, may set its own technical cookies to fight bots.

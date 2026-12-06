@@ -1,0 +1,7 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.readcount`
+|Bean references
+|* `c.v.a.c.application.ContentStatusService` (in Content)
+|===

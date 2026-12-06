@@ -179,6 +179,12 @@ app:
     retention: 30d
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET
+  read-count: # anonymous per-post reads (V31): beacon from the post page, totals rolled up by a job
+    cron: "0 */10 * * * *" # adds new reads to post_read_total, purges rolled-up rows older than retention
+    ip-daily-cap: ${READ_COUNT_IP_DAILY_CAP:200} # most reads one IP adds per day across all posts
+    public-min: 50 # GET /api/posts/reads lists only posts with at least this many reads
+    retention: 3d
+    cache-for: 5m
   referral:
     cron: "0 */15 * * * *" # pays referrals whose friend studied, expires the ones past their 14 days
   reengage: # one email, ever, to a verified member without Pro who went quiet after signing up

@@ -190,6 +190,12 @@ public class ContentStatusService {
 		return content.question(slug);
 	}
 
+	/** Whether the web app's catalog has a post with this slug (in either language). */
+	@Transactional(readOnly = true)
+	public boolean isPost(String slug) {
+		return content.isPost(slug);
+	}
+
 	/** The web app pushes its Markdown catalog when the stored hash differs; same hash is a no-op. */
 	@Transactional
 	public boolean syncCatalog(String hash, List<CatalogItem> items) {
