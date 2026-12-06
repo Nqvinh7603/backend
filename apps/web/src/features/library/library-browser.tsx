@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, SearchX, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,15 @@ import type { HistoryMode } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { loadJsonList } from "@/lib/load-json";
 import { cn } from "@/lib/utils";
-import { emptyFilters, hasActiveFilters, libraryResults, pageWindow, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
+import { emptyFilters, featuredSplit, hasActiveFilters, libraryResults, pageWindow, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
 import { libraryStrings, type LibraryStrings } from "./strings";
 import { PostCardView } from "@/features/posts/components/post-card-view";
 
 const ALL = "all";
 
 export type LibraryOptions = {
+  // Chip chặng lộ trình (màu chặng = màu nền bìa), theo thứ tự lộ trình.
+  stages: { value: string; label: string; color: string; count: number }[];
   areas: { value: string; label: string; count: number }[];
   levels: { value: string; label: string; count: number }[];
   // Tag phổ biến tính trên cả danh sách (server), dùng khi trình duyệt mới có trang đầu.
@@ -25,7 +27,8 @@ export type LibraryOptions = {
 };
 
 // posts: 24 bài đầu (thứ tự mặc định) hoặc cả danh sách; total: số bài thật; indexUrl: JSON cả danh sách (/search/library/).
-type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions };
+// title + stats: đầu trang (h1 và một dòng số liệu) vẽ ở đây để ô tìm và sắp xếp nằm cùng hàng; tabs: Thư viện / Đọc theo chương.
+type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; title: string; stats: string; tabs?: ReactNode };
 
 // Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
 // ô tìm ghi sau khi ngừng gõ ~220 ms (lib/use-search-field.ts), lần đầu push, các lần sau trong cùng lượt gõ thì replace.
@@ -57,21 +60,34 @@ export function LibraryBrowser(props: Props) {
 type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
 
 // Phần hiển thị, dùng cả làm khung tĩnh (chưa có query string) trong lúc trình duyệt chưa chạy JS.
-export function LibraryView({ locale, posts, total, levelLabels, options, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
+// Phương án A "bớt chữ, thêm hình" (06/12/2026): đầu trang gọn (tên, một dòng số liệu, ô tìm + sắp xếp), hàng chip chặng có
+// ô màu (lọc một chạm), "Lọc thêm" mở khu vực / cấp độ / tag (vẫn là ?area= ?level= ?tag=), trang 1 có một bài nổi bật
+// lớn + hai bài phụ, rồi lưới 4 cột card gọn (bìa, chặng, tiêu đề, phút đọc, cấp độ).
+export function LibraryView({ locale, posts, total, levelLabels, options, title, stats, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
   // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
-  const { q, area, level, tag, sort, page } = current;
-  const filters = useMemo(() => ({ q, area, level, tag, sort, page }), [q, area, level, tag, sort, page]);
+  const { q, stage, area, level, tag, sort, page } = current;
+  const filters = useMemo(() => ({ q, stage, area, level, tag, sort, page }), [q, stage, area, level, tag, sort, page]);
   const text = libraryStrings(locale);
   const pageData = useMemo(() => libraryResults(posts, total, filters), [posts, total, filters]);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const extraCount = [area, level, tag].filter(Boolean).length;
+  const [isMoreOpen, setMoreOpen] = useState(false);
+  const showMore = isMoreOpen || extraCount > 0;
   const hrefFor = (page: number) => writeFilters({ ...filters, page }) || "?";
+  const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => Boolean(onChange) && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0;
   // Link thật (chia sẻ được, mở tab mới được); bấm thường thì đổi trang tại chỗ và cuộn về đầu kết quả.
   const goTo = (page: number) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!onChange || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (!isPlainClick(event)) return;
     event.preventDefault();
-    onChange({ page });
+    onChange?.({ page });
     const top = resultsRef.current?.getBoundingClientRect().top;
     if (top !== undefined) window.scrollTo({ top: window.scrollY + top - 72, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  const stageHref = (value: string) => writeFilters({ ...filters, stage: value, page: 1 }) || "?";
+  const pickStage = (value: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    onChange?.({ stage: value });
   };
   const tags = useMemo(() => {
     const list = posts.length >= total ? popularTags(posts) : [...options.tags];
@@ -81,26 +97,25 @@ export function LibraryView({ locale, posts, total, levelLabels, options, filter
   const isFiltered = hasActiveFilters(filters);
   const clear = () => onChange?.({ ...emptyFilters, sort: filters.sort });
   const pick = (key: "area" | "level" | "tag") => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
+  const split = featuredSplit(pageData.items, pageData.page, filters.q);
+  const labelsOf = (post: LibraryPost) => ({ minutes: text.minutes(post.minutes), level: post.level ? levelLabels[post.level] : undefined, locked: text.locked });
+  const chip = "inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-ui transition-colors";
+  const searchProps = search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true };
 
   return (
-    <div className="mt-6">
-      <div className="flex flex-col gap-3 border border-border bg-card p-3 lg:flex-row lg:items-center">
-        <div className="shrink-0 lg:min-w-56 lg:flex-1">
-          {search ? (
-            <SearchInput {...search} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} />
-          ) : (
-            <SearchInput value="" onValueChange={() => {}} onClear={() => {}} readOnly placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} />
-          )}
+    <>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-title-sm text-foreground sm:text-title">{title}</h1>
+          <p className="mt-2 text-lead text-muted-foreground tabular-nums">{stats}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-nowrap">
-          <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} className="sm:w-44" />
-          <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} className="sm:w-34" />
-          <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} className="sm:w-40" />
+        <div className="flex gap-2">
+          <SearchInput {...searchProps} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} className="min-w-0 flex-1 sm:w-64 sm:flex-none" inputClassName="h-10 bg-card" />
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
-            <SelectTrigger className="w-full sm:w-38" aria-label={text.sort}>
+            <SelectTrigger className="h-10 w-auto shrink-0 bg-card" aria-label={text.sort}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent align="end">
               {(Object.keys(text.sorts) as Sort[]).map((sort) => (
                 <SelectItem key={sort} value={sort}>
                   {text.sorts[sort]}
@@ -110,60 +125,118 @@ export function LibraryView({ locale, posts, total, levelLabels, options, filter
           </Select>
         </div>
       </div>
+      {tabs}
 
-      <div ref={resultsRef} className="mt-4 flex min-h-8 scroll-mt-20 items-center gap-3">
-        <p className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
-          {pageData.isPending ? (
-            text.count(total, total)
-          ) : pageData.pageCount > 1 ? (
-            <>
-              <span className="sm:hidden">{text.count(pageData.shownCount, total)}</span>
-              <span className="max-sm:hidden">
-                {text.range(pageData.from, pageData.to, pageData.shownCount)}
-                {pageData.shownCount !== total && text.filteredFrom(total)}
-              </span>
-            </>
-          ) : (
-            text.count(pageData.shownCount, total)
-          )}
-        </p>
-        {isFiltered && (
-          <Button variant="ghost" size="sm" onClick={clear} className="h-8 px-2 text-primary">
-            <X className="size-4" />
-            {text.clear}
-          </Button>
-        )}
+      <div className="mt-6 flex items-start gap-2">
+        <nav aria-label={text.stage} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+          {[{ value: "", label: text.allStages, color: "", count: total }, ...options.stages].map((item) => {
+            const isActive = filters.stage === item.value;
+            return (
+              <a
+                key={item.value || "all"}
+                href={stageHref(item.value)}
+                onClick={pickStage(item.value)}
+                aria-current={isActive ? "true" : undefined}
+                className={cn(chip, isActive ? "border-foreground bg-foreground font-semibold text-background" : "border-border bg-card text-foreground hover:border-border-strong")}
+              >
+                {item.color && <span className="size-2.5 shrink-0" style={{ backgroundColor: item.color }} aria-hidden="true" />}
+                {item.label}
+                <span className={cn("tabular-nums", isActive ? "text-background/70" : "text-muted-foreground")}>{item.count}</span>
+              </a>
+            );
+          })}
+        </nav>
+        <button
+          type="button"
+          onClick={() => setMoreOpen((open) => !open)}
+          aria-expanded={showMore}
+          aria-controls="library-more"
+          title={text.more}
+          className={cn(chip, "cursor-pointer border-border bg-card text-foreground hover:border-border-strong", showMore && "border-border-strong")}
+        >
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+          <span className="max-sm:sr-only">{text.more}</span>
+          {extraCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center bg-primary px-1 text-tag text-primary-foreground tabular-nums">{extraCount}</span>}
+        </button>
       </div>
-
-      {pageData.isPending ? (
-        <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6" aria-busy="true">
-          {Array.from({ length: 6 }, (_, index) => (
-            <li key={index} className="aspect-[4/5] animate-pulse border border-border bg-muted motion-reduce:animate-none" />
-          ))}
-        </ul>
-      ) : pageData.shownCount > 0 ? (
-        <>
-          <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6">
-            {pageData.items.map((post, index) => (
-              <li key={post.slug}>
-                {/* Ba card đầu của trang 1 (hàng trên desktop) tải bìa ngay; còn lại tải lười. */}
-                <PostCardView post={post} locale={locale} priority={pageData.page === 1 && index < 3} labels={{ minutes: text.minutes(post.minutes), level: post.level ? levelLabels[post.level] : undefined, locked: text.locked }} />
-              </li>
-            ))}
-          </ul>
-          {pageData.pageCount > 1 && <Pager text={text} page={pageData.page} pageCount={pageData.pageCount} hrefFor={hrefFor} onPick={goTo} />}
-        </>
-      ) : (
-        <div className="flex flex-col items-start py-12">
-          <SearchX className="size-6 text-muted-foreground" />
-          <h2 className="mt-4 text-item text-foreground">{text.emptyTitle}</h2>
-          <p className="mt-1 text-ui text-muted-foreground">{text.emptyBody}</p>
-          <Button variant="outline" onClick={clear} className="mt-5">
-            {text.clear}
-          </Button>
+      {showMore && (
+        <div id="library-more" className="mt-2 grid grid-cols-1 gap-2 border border-border bg-card p-3 sm:grid-cols-3">
+          <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} />
+          <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} />
+          <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} />
         </div>
       )}
-    </div>
+
+      <div ref={resultsRef} className="scroll-mt-20">
+        {pageData.isPending ? (
+          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <li key={index} className="aspect-[4/5] animate-pulse border border-border bg-muted motion-reduce:animate-none" />
+            ))}
+          </ul>
+        ) : pageData.shownCount > 0 ? (
+          <>
+            {split.featured && (
+              <section className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
+                {/* Bìa bài nổi bật là ảnh lớn nhất màn đầu (LCP): tải ngay. */}
+                <PostCardView post={split.featured} locale={locale} priority size="feature" labels={labelsOf(split.featured)} className="lg:h-auto" />
+                <ul className="grid grid-cols-1 gap-5">
+                  {split.secondary.map((post) => (
+                    <li key={post.slug} className="min-w-0">
+                      <PostCardView post={post} locale={locale} labels={labelsOf(post)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section className={split.featured ? "mt-10" : "mt-8"}>
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h2 className="text-subhead text-foreground">{text.allPosts}</h2>
+                <div className="flex items-center gap-2">
+                  <p className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
+                    {pageData.pageCount > 1 ? (
+                      <>
+                        <span className="sm:hidden">{text.count(pageData.shownCount, total)}</span>
+                        <span className="max-sm:hidden">
+                          {text.range(pageData.from, pageData.to, pageData.shownCount)}
+                          {pageData.shownCount !== total && text.filteredFrom(total)}
+                        </span>
+                      </>
+                    ) : (
+                      text.count(pageData.shownCount, total)
+                    )}
+                  </p>
+                  {isFiltered && (
+                    <Button variant="ghost" size="sm" onClick={clear} className="h-8 px-2 text-primary">
+                      <X className="size-4" />
+                      {text.clear}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <ul className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {split.rest.map((post, index) => (
+                  <li key={post.slug} className="min-w-0">
+                    {/* Không có bài nổi bật (trang sau, đang tìm): hàng đầu tải bìa ngay; còn lại tải lười. */}
+                    <PostCardView post={post} locale={locale} priority={!split.featured && pageData.page === 1 && index < 4} labels={labelsOf(post)} />
+                  </li>
+                ))}
+              </ul>
+              {pageData.pageCount > 1 && <Pager text={text} page={pageData.page} pageCount={pageData.pageCount} hrefFor={hrefFor} onPick={goTo} />}
+            </section>
+          </>
+        ) : (
+          <div className="flex flex-col items-start py-12">
+            <SearchX className="size-6 text-muted-foreground" />
+            <h2 className="mt-4 text-item text-foreground">{text.emptyTitle}</h2>
+            <p className="mt-1 text-ui text-muted-foreground">{text.emptyBody}</p>
+            <Button variant="outline" onClick={clear} className="mt-5">
+              {text.clear}
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 

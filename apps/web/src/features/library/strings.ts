@@ -5,6 +5,11 @@ const strings = {
   vi: {
     lead: "Java backend từ nền tảng tới system design: mỗi bài một chủ đề, đi thẳng vào cơ chế, có ví dụ chạy được.",
     stats: { posts: "bài viết", topics: "chủ đề", hours: "giờ đọc" },
+    statsLine: (posts: number, topics: number, hours: number) => `${posts} bài · ${topics} chủ đề · ${hours} giờ đọc`,
+    stage: "Chặng lộ trình",
+    allStages: "Tất cả",
+    more: "Lọc thêm",
+    allPosts: "Tất cả bài",
     search: "Tìm bài viết",
     searchLabel: "Tìm trong tiêu đề, mô tả và tag",
     area: "Khu vực",
@@ -33,6 +38,11 @@ const strings = {
   en: {
     lead: "Java backend from the fundamentals to system design: one topic per post, straight to the mechanics, with runnable examples.",
     stats: { posts: "posts", topics: "topics", hours: "hours of reading" },
+    statsLine: (posts: number, topics: number, hours: number) => `${posts} posts · ${topics} topics · ${hours} hours of reading`,
+    stage: "Roadmap stage",
+    allStages: "All",
+    more: "More filters",
+    allPosts: "All posts",
     search: "Search posts",
     searchLabel: "Search titles, descriptions and tags",
     area: "Area",

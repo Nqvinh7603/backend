@@ -187,13 +187,14 @@ const LINE: Record<string, LucideIcon> = {
   "behavioral/people": Users,
 };
 
-export function SetIcon({ topic, set, className }: { topic: string; set: string; className?: string }) {
+// flat: ô trắng không bóng, dùng trên dải màu chặng của thẻ bộ câu (bóng cùng màu nền sẽ không thấy).
+export function SetIcon({ topic, set, flat, className }: { topic: string; set: string; flat?: boolean; className?: string }) {
   const key = `${topic}/${set}`;
   const logo = LOGO[key] ? logoByKey(LOGO[key]) : undefined;
   const Line = LINE[key] ?? ListChecks;
   const color = topicColor(topic);
   return (
-    <span className={cn("grid size-12 shrink-0 place-items-center border border-[#d9dde5] bg-white [&_svg]:size-6", className)} style={{ boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
+    <span className={cn("grid size-12 shrink-0 place-items-center border bg-white [&_svg]:size-6", flat ? "border-white/40" : "border-[#d9dde5]", className)} style={flat ? undefined : { boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
       {logo?.path ? (
         <svg viewBox="0 0 24 24" fill={brandFill(logo.hex)}>
           <path d={logo.path} />

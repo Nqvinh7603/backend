@@ -13,22 +13,8 @@ import { loadJsonList } from "@/lib/load-json";
 import { isLearned } from "./deck";
 import { interviewStrings } from "./strings";
 
-// Trang chủ Phỏng vấn: HubStatus (khách: phần miễn phí + tạo tài khoản; thành viên: học tiếp) rồi một dòng chỉ lối cho người mới
-// (sang trang Lộ trình).
-// Ba thẻ "Bắt đầu thế nào?" cũ trùng với các tab ở đầu trang nên bỏ (05/12/2026).
-
-export function StartPaths({ locale }: { locale: Locale }) {
-  const text = interviewStrings(locale).hub.start;
-  return (
-    <p className="mt-6 text-ui text-muted-foreground">
-      {text.lead}{" "}
-      <Link href={localePath(locale, "/roadmap/")} className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
-        {text.link}
-        <ArrowRight className="size-4" aria-hidden="true" />
-      </Link>
-    </p>
-  );
-}
+// Trang chủ Phỏng vấn: HubStatus (khách: một dòng phần miễn phí + tạo tài khoản; thành viên: học tiếp).
+// Dòng "Mới bắt đầu? Đi theo Lộ trình" bỏ (06/12/2026, phương án A "bớt chữ, thêm hình"): Lộ trình đã có mục riêng ở sidebar.
 
 // Một dòng của /search/questions/ (JSON tĩnh, cùng file bảng tìm dùng): câu theo thứ tự học.
 type ResumeQuestion = { title: string; href: string; pro?: true };
@@ -78,8 +64,11 @@ export function HubStatus({ locale, free, total }: { locale: Locale; free: numbe
   if (isLoading || !isHydrated) return null;
   if (!user) {
     return (
-      <section className="mt-6 flex flex-col gap-3 border border-primary/30 bg-primary-light px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-ui text-foreground">{hub.guest(free)}</p>
+      <section className="mt-5 flex flex-col gap-3 border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-ui text-foreground">
+          <span className="font-semibold">{hub.guestFree(free)}</span>
+          {hub.guest(free).slice(hub.guestFree(free).length)}
+        </p>
         <Button asChild size="sm" className="shrink-0">
           <Link href={`${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`} prefetch={false}>
             {hub.guestAction}
