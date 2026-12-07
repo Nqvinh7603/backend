@@ -4,6 +4,8 @@ import com.vinhnq.api.pro.application.PaymentConfirmation;
 import com.vinhnq.api.pro.application.ProProperties;
 import com.vinhnq.api.pro.domain.ProException;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import lombok.AccessLevel;
@@ -12,10 +14,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * SePay bank-feed webhook: SePay watches the owner's account and POSTs every balance change here with
@@ -38,18 +40,28 @@ class SepayWebhookController {
 
 	private final PaymentConfirmation confirmation;
 
+	private final JsonMapper json;
+
 	record Ack(boolean success, String result) {
 	}
 
 	@PostMapping(PATH)
-	ResponseEntity<Ack> webhook(@RequestBody JsonNode body,
-			@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+	ResponseEntity<Ack> webhook(HttpServletRequest request,
+			@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) throws IOException {
 		String key = properties.sepayApiKey();
 		if (key == null) {
 			throw new ProException(404, "not_found", "Not found");
 		}
 		if (!matches(key, authorization)) {
 			throw new ProException(401, "bad_signature", "Invalid API key");
+		}
+		// Parsed only after the key matched: an unauthenticated caller never gets the JSON parser to work for it.
+		JsonNode body;
+		try {
+			body = json.readTree(request.getInputStream().readAllBytes());
+		}
+		catch (RuntimeException ex) {
+			throw new ProException(400, "invalid_input", "Body must be JSON");
 		}
 		long id = body.path("id").asLong(0);
 		long amount = body.path("transferAmount").asLong(0);

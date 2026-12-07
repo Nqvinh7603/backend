@@ -4,6 +4,8 @@ import com.vinhnq.api.pro.application.PaymentConfirmation;
 import com.vinhnq.api.pro.application.ProProperties;
 import com.vinhnq.api.pro.domain.ProException;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -14,7 +16,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -43,12 +44,14 @@ class PaymentWebhookController {
 	}
 
 	@PostMapping(PATH)
-	ResponseEntity<Ack> webhook(@RequestBody byte[] body,
-			@RequestHeader(name = "X-Signature", required = false) String signature) {
+	ResponseEntity<Ack> webhook(HttpServletRequest request,
+			@RequestHeader(name = "X-Signature", required = false) String signature) throws IOException {
 		String secret = properties.webhookSecret();
 		if (!properties.webhookEnabled() || secret == null || secret.isBlank()) {
 			throw new ProException(404, "not_found", "Not found");
 		}
+		// Body read only once the endpoint is known to be on (size already capped by RequestSizeLimitFilter).
+		byte[] body = request.getInputStream().readAllBytes();
 		if (signature == null || !MessageDigest.isEqual(hmac(secret, body).getBytes(StandardCharsets.US_ASCII),
 				signature.strip().toLowerCase().getBytes(StandardCharsets.US_ASCII))) {
 			throw new ProException(401, "bad_signature", "Invalid signature");

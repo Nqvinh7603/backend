@@ -1,6 +1,7 @@
 package com.vinhnq.api.board.web;
 
 import com.vinhnq.api.shared.error.ProblemWriter;
+import com.vinhnq.api.shared.web.BodySizeLimit;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,7 +9,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -32,11 +32,10 @@ class BoardImportSizeLimitFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		if (request.getContentLengthLong() > MAX_BYTES) {
-			problems.write(request, response, HttpStatus.CONTENT_TOO_LARGE, "payload_too_large", "Import exceeds 1 MB");
-			return;
+		HttpServletRequest checked = BodySizeLimit.enforce(request, response, MAX_BYTES, problems, "Import exceeds 1 MB");
+		if (checked != null) {
+			chain.doFilter(checked, response);
 		}
-		chain.doFilter(request, response);
 	}
 
 }

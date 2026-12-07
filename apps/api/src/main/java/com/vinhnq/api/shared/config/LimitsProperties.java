@@ -7,7 +7,7 @@ import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * Request body limits checked from Content-Length before anything is parsed.
+ * Request body limits checked (Content-Length, or counted for chunked bodies) before anything is parsed.
  * @param maxBody default limit for every request body (MAX_REQUEST_BODY)
  * @param largeBodyPaths paths with their own, larger, feature-specific limit (e.g. /api/progress)
  */
