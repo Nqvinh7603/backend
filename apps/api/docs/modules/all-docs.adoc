@@ -49,10 +49,6 @@ include::module-comment.adoc[]
 plantuml::module-content.puml[,,format=svg]
 include::module-content.adoc[]
 
-== Contribution
-plantuml::module-contribution.puml[,,format=svg]
-include::module-contribution.adoc[]
-
 == Invite
 plantuml::module-invite.puml[,,format=svg]
 include::module-invite.adoc[]
@@ -92,6 +88,10 @@ include::module-auth.adoc[]
 == Coderun
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
+
+== Contribution
+plantuml::module-contribution.puml[,,format=svg]
+include::module-contribution.adoc[]
 
 == Dossier
 plantuml::module-dossier.puml[,,format=svg]

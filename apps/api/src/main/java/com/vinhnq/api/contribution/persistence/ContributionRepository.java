@@ -5,6 +5,7 @@ import com.vinhnq.api.contribution.domain.ContributionSearch;
 import com.vinhnq.api.contribution.domain.ContributionStatus;
 import com.vinhnq.api.contribution.domain.NewContribution;
 import com.vinhnq.api.contribution.domain.ReviewItem;
+import com.vinhnq.api.contribution.domain.SimilarItem;
 import com.vinhnq.api.shared.domain.PageResult;
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +34,7 @@ public class ContributionRepository {
 	public Contribution insert(long authorId, NewContribution c) {
 		UUID id = UUID.randomUUID();
 		jpa.insert(id, authorId, c.type().name(), c.postSlug(), c.locale(), c.title(), c.body(), c.level(),
-				c.answer());
+				c.answer(), c.topic(), c.context(), c.creditName(), c.termsVersion());
 		return findById(id).orElseThrow();
 	}
 
@@ -58,6 +59,26 @@ public class ContributionRepository {
 
 	public List<Contribution> findPublicQuestions(String postSlug, String locale) {
 		return jpa.findPublicQuestions(postSlug, locale).stream().map(ContributionEntity::toDomain).toList();
+	}
+
+	public long countPendingProgram(long authorId) {
+		return jpa.countPendingProgram(authorId);
+	}
+
+	public boolean markRewarded(UUID id) {
+		return jpa.markRewarded(id) == 1;
+	}
+
+	public boolean setContentSlug(UUID id, String slug) {
+		return jpa.setContentSlug(id, slug) == 1;
+	}
+
+	public List<SimilarItem> similarTitles(UUID id, String title, double threshold, int limit) {
+		return jpa.similarTitles(id, title, threshold, limit)
+			.stream()
+			.map(row -> new SimilarItem("contribution", (String) row[0], (String) row[1],
+					((Number) row[2]).doubleValue()))
+			.toList();
 	}
 
 	public boolean review(UUID id, ContributionStatus status, long reviewerId, String note) {

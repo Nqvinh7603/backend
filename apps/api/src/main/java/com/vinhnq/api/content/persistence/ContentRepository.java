@@ -3,6 +3,7 @@ package com.vinhnq.api.content.persistence;
 import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.CatalogItem;
 import com.vinhnq.api.content.domain.ContentCursor;
+import com.vinhnq.api.content.domain.ContentMatch;
 import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentPage;
 import com.vinhnq.api.content.domain.ContentQuery;
@@ -370,6 +371,29 @@ public class ContentRepository {
 			.param("slug", slug)
 			.query(Boolean.class)
 			.single();
+	}
+
+	/**
+	 * Catalog items whose title (either language) is close to {@code title}: pg_trgm similarity on the lower-cased
+	 * titles. The catalog is a few thousand rows, so a scan is fine (no trigram index needed).
+	 */
+	public List<ContentMatch> similarTitles(String title, double threshold, int limit) {
+		return jdbc.sql("""
+				select content_type, slug, coalesce(title_vi, title_en) as title, score from (
+				  select content_type, slug, title_vi, title_en,
+				         greatest(coalesce(similarity(lower(title_vi), lower(:title)), 0),
+				                  coalesce(similarity(lower(title_en), lower(:title)), 0)) as score
+				  from content_item) s
+				where score >= :threshold
+				order by score desc, slug
+				limit :limit
+				""")
+			.param("title", title)
+			.param("threshold", threshold)
+			.param("limit", limit)
+			.query((rs, n) -> new ContentMatch(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug"),
+					rs.getString("title"), rs.getDouble("score")))
+			.list();
 	}
 
 	// --- mapping -------------------------------------------------------------------------------------------

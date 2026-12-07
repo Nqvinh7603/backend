@@ -58,9 +58,29 @@ class ContributionEntity {
 	@Column(name = "reviewed_at")
 	private Instant reviewedAt;
 
+	private String topic;
+
+	private String context;
+
+	@Column(name = "credit_name")
+	private String creditName;
+
+	@Column(name = "terms_version")
+	private String termsVersion;
+
+	@Column(name = "terms_accepted_at")
+	private Instant termsAcceptedAt;
+
+	@Column(name = "content_slug")
+	private String contentSlug;
+
+	@Column(name = "rewarded_at")
+	private Instant rewardedAt;
+
 	Contribution toDomain() {
 		return new Contribution(id, authorId, type, postSlug, locale, title, body, level, answer, status, reviewerId,
-				reviewNote, createdAt, reviewedAt);
+				reviewNote, createdAt, reviewedAt, topic, context, creditName, termsVersion, termsAcceptedAt, contentSlug,
+				rewardedAt);
 	}
 
 }
