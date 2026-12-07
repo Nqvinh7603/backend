@@ -1,0 +1,137 @@
+package com.vinhnq.api.pro.application;
+
+import com.vinhnq.api.pro.domain.LaunchOffer;
+import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.Promo;
+import com.vinhnq.api.pro.domain.Voucher;
+import com.vinhnq.api.pro.persistence.OfferRepository;
+import com.vinhnq.api.pro.persistence.PaymentRepository;
+import com.vinhnq.api.pro.persistence.VoucherRepository;
+import com.vinhnq.api.settings.application.BannerService;
+import com.vinhnq.api.settings.domain.SiteBanner;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The Pro offer card on Today and the "còn N ngày" line under a Pro lock. The offer is read from what the site already
+ * advertises, never hard-coded: the voucher in the active banner's link ({@code ?voucher=CODE}), when it is valid now
+ * for this member; otherwise the launch promo ({@code pro_promo}) while it applies. Nothing for Pro members.
+ */
+@Service
+public class OfferService {
+
+	private final OfferRepository offers;
+
+	private final VoucherRepository vouchers;
+
+	private final PaymentRepository payments;
+
+	private final BannerService banners;
+
+	private final EntitlementService entitlements;
+
+	private final ZoneId zone;
+
+	private final Clock clock;
+
+	OfferService(OfferRepository offers, VoucherRepository vouchers, PaymentRepository payments, BannerService banners,
+			EntitlementService entitlements, ProProperties properties) {
+		this.offers = offers;
+		this.vouchers = vouchers;
+		this.payments = payments;
+		this.banners = banners;
+		this.entitlements = entitlements;
+		this.zone = properties.dayZone();
+		this.clock = Clock.systemUTC();
+	}
+
+	/** The offer running now for this member, with {@link LaunchOffer#card()} set; empty for Pro or no offer. */
+	@Transactional(readOnly = true)
+	public Optional<LaunchOffer> current(long userId) {
+		if (entitlements.status(userId).isPro()) {
+			return Optional.empty();
+		}
+		Instant now = clock.instant();
+		return running(userId, now).map(offer -> offer.withCard(
+				offers.triedPro(userId) && !offers.isDismissed(userId, offer.key())));
+	}
+
+	/** The X on the Today card: hidden for this offer only; a new offer shows again. */
+	@Transactional
+	public void dismiss(long userId, String key) {
+		offers.dismiss(userId, key);
+	}
+
+	private Optional<LaunchOffer> running(long userId, Instant now) {
+		List<Plan> plans = payments.plans().stream().filter(Plan::active).toList();
+		Optional<LaunchOffer> fromBanner = banners.activeBanner()
+			.stream()
+			.filter(b -> b.showsAt(now))
+			.findFirst()
+			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v, b, plans,
+					userId, now)));
+		return fromBanner.or(() -> promoOffer(payments.promo(), plans, now));
+	}
+
+	private Optional<LaunchOffer> voucherOffer(Voucher voucher, SiteBanner banner, List<Plan> plans, long userId,
+			Instant now) {
+		if (voucher.problem(now, vouchers.userRedemptions(voucher.code(), userId)) != null) {
+			return Optional.empty();
+		}
+		// The plan the voucher names first (the banner advertises it), else the plan where it saves the most.
+		Optional<Plan> plan = voucher.planCodes() != null && !voucher.planCodes().isEmpty()
+				? voucher.planCodes().stream().flatMap(c -> plans.stream().filter(p -> p.code().equals(c))).findFirst()
+				: plans.stream().max(Comparator.comparingInt(p -> p.priceVnd() - voucher.priceFor(p.priceVnd())));
+		Instant endsAt = voucher.endsAt() != null ? voucher.endsAt() : banner.endsAt();
+		return plan.map(p -> new LaunchOffer("voucher:" + voucher.code(), voucher.code(), p.code(), p.months(),
+				p.lifetime(), voucher.priceFor(p.priceVnd()), p.priceVnd(), endsAt,
+				LaunchOffer.daysLeft(endsAt, now, zone), false));
+	}
+
+	private Optional<LaunchOffer> promoOffer(Promo promo, List<Plan> plans, Instant now) {
+		LocalDate today = LocalDate.ofInstant(now, zone);
+		Instant endsAt = promo.endsOn() == null ? null : promo.endsOn().plusDays(1).atStartOfDay(zone).toInstant();
+		return plans.stream()
+			.filter(p -> promo.appliesTo(p.code(), today) && promo.priceVnd() < p.priceVnd())
+			.findFirst()
+			.map(p -> new LaunchOffer("promo:" + p.code() + ":" + (promo.endsOn() == null ? "open" : promo.endsOn()),
+					null, p.code(), p.months(), p.lifetime(), promo.priceVnd(), p.priceVnd(), endsAt,
+					LaunchOffer.daysLeft(endsAt, now, zone), false));
+	}
+
+	/** {@code CODE} of a site link {@code /me/pro/?voucher=CODE}, normalized; empty when absent or malformed. */
+	static Optional<String> voucherCode(String link) {
+		if (link == null || link.isBlank()) {
+			return Optional.empty();
+		}
+		String query;
+		try {
+			query = URI.create(link.strip()).getRawQuery();
+		}
+		catch (IllegalArgumentException e) {
+			return Optional.empty();
+		}
+		if (query == null) {
+			return Optional.empty();
+		}
+		for (String pair : query.split("&")) {
+			int eq = pair.indexOf('=');
+			if (eq > 0 && pair.substring(0, eq).equals("voucher")) {
+				String code = Voucher.normalize(URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));
+				return code != null && Voucher.CODE.matcher(code).matches() ? Optional.of(code) : Optional.empty();
+			}
+		}
+		return Optional.empty();
+	}
+
+}

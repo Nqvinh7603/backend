@@ -8,7 +8,7 @@ export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
 export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
-export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "prompt" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "signup_reminder" | "prompt" | "checkout" | "paywall" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number };
 // consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };

@@ -60,7 +60,7 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id, locale, notify_new_posts,
 			                      marketing_consent_at, marketing_consent_source)
 			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'), :locale, :consent,
-			        case when :consent then now() end, case when :consent then 'signup' end)
+			        case when :consent then now() end, case when :consent then 'signup_reminder' end)
 			""")
 	int insertPasswordUser(String email, String name, String locale, boolean consent);
 

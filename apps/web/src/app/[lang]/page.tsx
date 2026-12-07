@@ -1,4 +1,5 @@
 import { ConsentPrompt } from "@/features/account/consent-prompt";
+import { OfferCard } from "@/features/pro/offer-card";
 import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { todayStrings } from "@/features/home/strings";
@@ -59,6 +60,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <HomeStart>
         <div className="mt-8">
           <ConsentPrompt locale={lang} />
+          <OfferCard locale={lang} />
           <DailyChallengeCard locale={lang} />
           <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
         </div>

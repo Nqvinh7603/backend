@@ -78,7 +78,7 @@ class MeController {
 	MarketingResponse updateMarketing(@AuthenticationPrincipal SessionUser principal,
 			@Valid @RequestBody MarketingBody body) {
 		ConsentSource source = body.source() == null ? ConsentSource.SETTINGS
-				: ConsentSource.valueOf(body.source().toUpperCase(java.util.Locale.ROOT));
+				: ConsentSource.fromName(body.source());
 		return MarketingResponse.of(users.setMarketingConsent(currentUser.of(principal), body.consent(), source));
 	}
 

@@ -95,6 +95,29 @@ public class MailComposer {
 	}
 
 	/**
+	 * The evening review reminder: how many interview cards are due today and roughly how long they take, one button
+	 * to the review screen. Sent only with consent, so it carries the one-click unsubscribe (footer + header). No
+	 * offers in it: it does not count toward the monthly marketing cap.
+	 *
+	 * @param reviewUrl absolute link to the review screen, already in the member's language
+	 */
+	public MailMessage reviewReminder(MailLocale locale, String to, int due, int minutes, String reviewUrl,
+			String unsubscribePageUrl, String oneClickUrl) {
+		Map<String, Object> model = common(locale, m("reminder.subject", locale, due, minutes),
+				m("reminder.preheader", locale, due, minutes), m("reminder.reason", locale));
+		model.put("heading", m("reminder.heading", locale, due, minutes));
+		model.put("lines", List.of(m("reminder.body", locale, due, minutes)));
+		model.put("url", reviewUrl);
+		model.put("label", m("reminder.cta", locale));
+		model.put("note", m("reminder.note", locale));
+		model.put("unsubscribeUrl", unsubscribePageUrl);
+		model.put("unsubscribeLabel", m("reminder.unsubscribe", locale));
+		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
+		return new MailMessage(MailKinds.REVIEW_REMINDER, to, (String) model.get("subject"), rendered.html(),
+				rendered.text(), oneClickUrl);
+	}
+
+	/**
 	 * The transactional welcome mail sent once after sign-up: one line, three starter links, one neutral line about the
 	 * daily trial. No promotion, no unsubscribe (it is not marketing mail).
 	 */

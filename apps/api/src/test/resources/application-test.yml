@@ -23,6 +23,8 @@ app:
   reengage:
     enabled: true # tests exercise the sender whatever the default
     cron: "-" # tests run the re-engagement mail explicitly
+  review-reminder:
+    cron: "-" # tests run the review reminder explicitly
   cdn:
     poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
     schedule-interval: 1h
