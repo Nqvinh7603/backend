@@ -6,6 +6,7 @@ import com.vinhnq.api.pro.application.ProAccess;
 import com.vinhnq.api.pro.application.TrialService;
 import com.vinhnq.api.pro.domain.TrialKind;
 import com.vinhnq.api.pro.domain.TrialOutcome;
+import com.vinhnq.api.pro.domain.TrialAllowance;
 import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.pro.application.PaymentService.PlanOffer;
 import com.vinhnq.api.pro.application.ProRequestService;
@@ -110,12 +111,14 @@ class ProController {
 	record MockTrialBody(boolean pro, int used, int limit, int remaining, Instant resetAt) {
 	}
 
-	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled) {
+	/** {@code trial}: the free member's daily Pro trial (config), quoted by the guest paywall. */
+	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled, TrialAllowance trial) {
 	}
 
 	/**
-	 * Public price list for the /pro comparison page (guests included): plan names, prices and the launch promo. Nothing
-	 * about the caller, so it needs no session; no-store because the promo's remaining count changes with each sale.
+	 * Public price list for the /pro comparison page (guests included): plan names, prices, the launch promo and the
+	 * free member's daily Pro trial. Nothing about the caller, so it needs no session; no-store because the promo's
+	 * remaining count changes with each sale.
 	 */
 	@GetMapping("/plans")
 	ResponseEntity<PlansResponse> plans(@RequestParam(required = false) String locale,
@@ -123,7 +126,7 @@ class ProController {
 		String lang = Views.locale(locale, acceptLanguage);
 		LocalDate today = payments.today();
 		return noStore(new PlansResponse(payments.publicOffers().stream().map(o -> planBody(o, lang, today)).toList(),
-				payments.paymentsEnabled()));
+				payments.paymentsEnabled(), trials.allowance()));
 	}
 
 	@GetMapping("/status")
