@@ -14,7 +14,7 @@ class ContributionErrorHandler {
 
 	@ExceptionHandler(RateLimitExceededException.class)
 	ProblemDetail rateLimited(RateLimitExceededException ex) {
-		return Problems.of(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", ex.getMessage());
+		return Problems.of(HttpStatus.TOO_MANY_REQUESTS, ex.code(), ex.getMessage());
 	}
 
 }

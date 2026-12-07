@@ -29,6 +29,9 @@ public final class MailKinds {
 
 	public static final String REFERRAL_REWARDED = "referral_rewarded";
 
+	/** Transactional: a contributor-program item was accepted and Pro days were added. */
+	public static final String CONTRIBUTION_ACCEPTED = "contribution_accepted";
+
 	public static final String REENGAGE = "reengage";
 
 	/** The evening review reminder: only to members who consented to email, at most one a day. */

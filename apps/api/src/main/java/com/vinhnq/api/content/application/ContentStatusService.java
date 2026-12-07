@@ -4,6 +4,7 @@ import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.CatalogItem;
 import com.vinhnq.api.content.domain.ContentKey;
+import com.vinhnq.api.content.domain.ContentMatch;
 import com.vinhnq.api.content.domain.ContentPage;
 import com.vinhnq.api.content.domain.ContentQuery;
 import com.vinhnq.api.content.domain.ContentRow;
@@ -188,6 +189,12 @@ public class ContentStatusService {
 	@Transactional(readOnly = true)
 	public Optional<FreeQuestion> question(String slug) {
 		return content.question(slug);
+	}
+
+	/** Questions and posts whose title is close to {@code title}: duplicate hints for reviewers. */
+	@Transactional(readOnly = true)
+	public List<ContentMatch> similarTitles(String title, double threshold, int limit) {
+		return content.similarTitles(title, threshold, limit);
 	}
 
 	/** Whether the web app's catalog has a post with this slug (in either language). */

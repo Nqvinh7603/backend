@@ -46,6 +46,7 @@ const COPYRIGHT: Record<Locale, string> = {
 };
 const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
 const PLANS_LABEL: Record<Locale, string> = { vi: "Gói Pro", en: "Pro plans" };
+const CONTRIBUTE_LABEL: Record<Locale, string> = { vi: "Đóng góp", en: "Contribute" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
@@ -147,9 +148,12 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
         </main>
         <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-meta text-muted-foreground sm:px-8 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
-          <nav aria-label={FOOTER_NAV[locale]} className="flex gap-4">
+          <nav aria-label={FOOTER_NAV[locale]} className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href={localePath(locale, "/about/")} aria-current={pathname.startsWith("/about") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {labels.menu.about}
+            </Link>
+            <Link href={localePath(locale, "/contribute/")} aria-current={pathname.startsWith("/contribute") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {CONTRIBUTE_LABEL[locale]}
             </Link>
             <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {PLANS_LABEL[locale]}

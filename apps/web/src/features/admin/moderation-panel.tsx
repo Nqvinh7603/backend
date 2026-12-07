@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Check, ExternalLink, RotateCcw, Trash2, UserX, X } from "lucide-react";
+import { Ban, Check, ExternalLink, Eye, RotateCcw, Trash2, UserX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import type { Locale } from "@/lib/i18n";
 import { readPage, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
+import { ContributionReviewSheet } from "./contribution-review-sheet";
 import { CONTENT_DEFAULTS, CONTENT_STATUSES, CONTENT_TYPES, mergePinned, moderationSources, readModerationView, type ContentStatus, type ContentType } from "./admin-filters";
 import { BanList, commentStrings, targetHref, type QueueItem } from "./comment-bans";
 import { EmptyRow, FilterSelect, SkeletonRows, TablePagination } from "./data-table";
@@ -32,7 +33,10 @@ const TEXT = {
     status: "Trạng thái",
     statuses: { all: "Tất cả", action: "Cần xử lý" } satisfies Record<ContentStatus, string>,
     columns: { kind: "Loại", body: "Nội dung", author: "Người viết", status: "Trạng thái", created: "Tạo lúc" },
-    kinds: { comment: "Bình luận", QUESTION: "Câu hỏi", FEEDBACK: "Góp ý" },
+    kinds: { comment: "Bình luận", QUESTION: "Câu hỏi", FEEDBACK: "Góp ý", POST: "Bài viết" },
+    program: "Chương trình",
+    open: "Xem & duyệt",
+    view: "Xem",
     commentStatus: { VISIBLE: "Đang hiện", HIDDEN: "Đang ẩn", DELETED: "Đã xoá" },
     reported: (n: number) => `${n} báo cáo`,
     summary: (total: string, pinned: number) => (pinned ? `${total} dòng · ${pinned} cần xử lý được ghim lên đầu` : `${total} dòng · mới nhất trước`),
@@ -47,7 +51,10 @@ const TEXT = {
     status: "Status",
     statuses: { all: "All", action: "Needs action" } satisfies Record<ContentStatus, string>,
     columns: { kind: "Type", body: "Content", author: "Author", status: "Status", created: "Created" },
-    kinds: { comment: "Comment", QUESTION: "Question", FEEDBACK: "Feedback" },
+    kinds: { comment: "Comment", QUESTION: "Question", FEEDBACK: "Feedback", POST: "Post" },
+    program: "Program",
+    open: "Review",
+    view: "View",
     commentStatus: { VISIBLE: "Visible", HIDDEN: "Hidden", DELETED: "Deleted" },
     reported: (n: number) => `${n} ${n === 1 ? "report" : "reports"}`,
     summary: (total: string, pinned: number) => (pinned ? `${total} rows · ${pinned} needing action pinned on top` : `${total} rows · newest first`),
@@ -98,6 +105,7 @@ export function ModerationPanel({ locale, actor }: { locale: Locale; actor: Acto
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<{ key: string; rows: Row[]; error?: string } | null>(null);
   const [showBans, setShowBans] = useState(false);
+  const [reviewing, setReviewing] = useState<Contribution | null>(null);
   const onlyAction = view.status === "action";
   const key = `${sources.comments}:${sources.contributions}:${onlyAction}:${version}`;
   const latest = useRef(key);
@@ -195,7 +203,7 @@ export function ModerationPanel({ locale, actor }: { locale: Locale; actor: Acto
                 {row.kind === "comment" ? (
                   <CommentCells locale={locale} item={row.comment} pinned={row.pinned} actor={actor} time={time} onAction={commentAction} />
                 ) : (
-                  <ContributionCells locale={locale} item={row.contribution} pinned={row.pinned} time={time} labels={admin} onReview={review} />
+                  <ContributionCells locale={locale} item={row.contribution} pinned={row.pinned} time={time} labels={admin} onReview={review} onOpen={setReviewing} />
                 )}
               </TableRow>
             ))}
@@ -204,6 +212,16 @@ export function ModerationPanel({ locale, actor }: { locale: Locale; actor: Acto
       </div>
 
       {current && rows.length > PAGE_SIZE && <TablePagination locale={locale} page={page} size={PAGE_SIZE} shown={visible.length} total={rows.length} onPage={(next) => setParams({ page: next }, "push", CONTENT_DEFAULTS)} onSize={() => {}} />}
+
+      <ContributionReviewSheet
+        locale={locale}
+        item={reviewing}
+        onClose={() => setReviewing(null)}
+        onChanged={() => {
+          setReviewing(null);
+          reload();
+        }}
+      />
 
       <Sheet open={showBans} onOpenChange={setShowBans}>
         <SheetContent className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[25rem]">
@@ -271,14 +289,25 @@ function CommentCells({ locale, item, pinned, actor, time, onAction }: { locale:
   );
 }
 
-function ContributionCells({ locale, item, pinned, time, labels, onReview }: { locale: Locale; item: Contribution; pinned: boolean; time: Intl.DateTimeFormat; labels: ReturnType<typeof adminStrings>["contributions"]; onReview: (item: Contribution, status: "ACCEPTED" | "REJECTED") => void }) {
+// Đóng góp trong chương trình (program): duyệt trong ngăn bên phải (đủ nội dung, gợi ý trùng, checklist, lý do từ chối,
+// slug sau khi nhận). Góp ý / đề xuất dưới bài giữ nút Nhận / Từ chối ngay trên dòng như cũ; tên mở ngăn để đọc đủ.
+function ContributionCells({ locale, item, pinned, time, labels, onReview, onOpen }: { locale: Locale; item: Contribution; pinned: boolean; time: Intl.DateTimeFormat; labels: ReturnType<typeof adminStrings>["contributions"]; onReview: (item: Contribution, status: "ACCEPTED" | "REJECTED") => void; onOpen: (item: Contribution) => void }) {
   const t = TEXT[locale];
   const status = item.status === "PENDING" ? labels.pending : item.status === "ACCEPTED" ? labels.accepted : labels.rejected;
   return (
     <>
       <TableCell className="py-3 pl-4 text-ui whitespace-nowrap text-muted-foreground">{t.kinds[item.type]}</TableCell>
       <TableCell className="whitespace-normal">
-        <p className="truncate text-ui font-medium text-foreground" title={item.title}>{item.title}</p>
+        <button type="button" onClick={() => onOpen(item)} className="block max-w-full cursor-pointer truncate text-left text-ui font-medium text-foreground hover:text-primary hover:underline" title={item.title}>
+          {item.title}
+        </button>
+        {item.program && (
+          <p className="mt-0.5 truncate text-meta text-muted-foreground">
+            <span className="font-semibold text-primary">{t.program}</span>
+            {item.topic && <span className="font-mono"> · {item.topic}</span>}
+            {item.contentSlug && <span className="font-mono"> · {item.contentSlug}</span>}
+          </p>
+        )}
         {item.body && <p className="mt-0.5 line-clamp-2 text-meta text-muted-foreground" title={item.body}>{item.body}</p>}
         {item.postSlug && (
           <p className="mt-1 truncate text-meta text-muted-foreground">
@@ -295,7 +324,14 @@ function ContributionCells({ locale, item, pinned, time, labels, onReview }: { l
       </TableCell>
       <TableCell className="text-ui whitespace-nowrap text-muted-foreground tabular-nums">{time.format(new Date(item.createdAt))}</TableCell>
       <TableCell className="pr-4">
-        {item.status === "PENDING" && (
+        {item.program ? (
+          <div className="flex justify-end">
+            <Button size="sm" variant={item.status === "PENDING" ? "default" : "ghost"} onClick={() => onOpen(item)}>
+              <Eye aria-hidden />
+              {item.status === "PENDING" ? t.open : t.view}
+            </Button>
+          </div>
+        ) : item.status === "PENDING" && (
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" onClick={() => onReview(item, "ACCEPTED")}>
               <Check aria-hidden />

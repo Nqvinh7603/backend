@@ -21,6 +21,15 @@ describe("legal pages", () => {
     }
   });
 
+  it("Given the contributor program, Then the terms carry the contributor licence, credit and reward in both languages and privacy says what is stored", () => {
+    const vi = legalDoc("vi", "terms").body;
+    const en = legalDoc("en", "terms").body;
+    for (const text of ["## Người đóng góp", "là tác giả", "quyền không độc quyền", "Đóng góp bởi", "30 ngày Pro", "2026-12-07"]) expect(vi).toContain(text);
+    for (const text of ["## Contributors", "you are the author", "non-exclusive", "Contributed by", "30 days of Pro", "2026-12-07"]) expect(en).toContain(text);
+    expect(legalDoc("vi", "privacy").body).toContain("phiên bản điều khoản người đóng góp");
+    expect(legalDoc("en", "privacy").body).toContain("contributor terms version");
+  });
+
   it("Given the contact address from the About page, Then the privacy page links to it", () => {
     expect(CONTACT_EMAIL).toMatch(/@/);
     expect(legalDoc("vi", "privacy").body).toContain(`mailto:${CONTACT_EMAIL}`);
