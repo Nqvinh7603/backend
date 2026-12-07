@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.web;
 import com.vinhnq.api.pro.application.PaymentConfirmation;
 import com.vinhnq.api.pro.application.ProProperties;
 import com.vinhnq.api.pro.domain.ProException;
+import com.vinhnq.api.shared.security.ClientIp;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -24,7 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code Authorization: Apikey <SEPAY_API_KEY>}. Incoming transfers go through the same matching as the generic
  * webhook (order code in the memo + exact amount); the SePay transaction id is the dedupe key. Off (404) while
  * SEPAY_API_KEY is blank. SePay retries on non-2xx, so anything we deliberately ignore (outgoing money, no match)
- * still answers 200 {@code success: true}; unmatched transfers stay for the admin, as with manual checks.
+ * still answers 200 {@code success: true}; unmatched transfers stay for the admin, as with manual checks. With
+ * SEPAY_ALLOWED_IPS set, other client IPs get 403.
  */
 @Slf4j
 @RestController
@@ -51,6 +53,12 @@ class SepayWebhookController {
 		String key = properties.sepayApiKey();
 		if (key == null) {
 			throw new ProException(404, "not_found", "Not found");
+		}
+		// Optional allowlist (SEPAY_ALLOWED_IPS): the real client IP from Cloudflare, checked before the key and the body.
+		String ip = ClientIp.of(request);
+		if (!properties.sepayAllowedIps().isEmpty() && !properties.sepayAllowedIps().contains(ip)) {
+			log.warn("SePay webhook refused: IP {} not in SEPAY_ALLOWED_IPS", ip);
+			throw new ProException(403, "forbidden", "Forbidden");
 		}
 		if (!matches(key, authorization)) {
 			throw new ProException(401, "bad_signature", "Invalid API key");

@@ -2,6 +2,7 @@ package com.vinhnq.api.pro.application;
 
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -22,12 +23,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param webhookEnabled accept bank-feed webhooks (PAYMENT_WEBHOOK_ENABLED)
  * @param webhookSecret HMAC-SHA256 key of the webhook body (PAYMENT_WEBHOOK_SECRET)
  * @param sepayApiKey API key SePay sends as {@code Authorization: Apikey <key>} (SEPAY_API_KEY); blank = SePay webhook off
+ * @param sepayAllowedIps client IPs (CF-Connecting-IP) allowed to call the SePay webhook (SEPAY_ALLOWED_IPS,
+ *        comma-separated); empty = any IP, the API key alone decides
  */
 @ConfigurationProperties("app.pro")
 public record ProProperties(String adminNotifyEmail, Integer dailyLimit, ZoneId dayZone, Integer alertMaxCountries,
 		Integer alertMaxSessions, Integer burstCount, Duration burstWindow, Duration viewRetention, String hashSecret,
 		Integer requestsPerDay, String vietqrBasePayload, String vietqrAccountName, Duration orderTtl,
-		Duration claimReminderAge, boolean webhookEnabled, String webhookSecret, String sepayApiKey) {
+		Duration claimReminderAge, boolean webhookEnabled, String webhookSecret, String sepayApiKey,
+		List<String> sepayAllowedIps) {
 
 	public ProProperties {
 		adminNotifyEmail = blank(adminNotifyEmail) ? "contact@steelreed.com" : adminNotifyEmail.strip();
@@ -43,6 +47,8 @@ public record ProProperties(String adminNotifyEmail, Integer dailyLimit, ZoneId 
 		vietqrAccountName = blank(vietqrAccountName) ? "NGUYEN QUANG VINH" : vietqrAccountName.strip();
 		orderTtl = orderTtl == null ? Duration.ofHours(24) : orderTtl;
 		sepayApiKey = blank(sepayApiKey) ? null : sepayApiKey.strip();
+		sepayAllowedIps = sepayAllowedIps == null ? List.of()
+				: sepayAllowedIps.stream().filter(ip -> !blank(ip)).map(String::strip).toList();
 		claimReminderAge = claimReminderAge == null ? Duration.ofHours(2) : claimReminderAge;
 	}
 
