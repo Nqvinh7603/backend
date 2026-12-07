@@ -11,7 +11,7 @@ import { has, type Actor } from "./rbac";
 export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending";
 export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "proActive" | "revenueMonthVnd", number | null>>;
 
-export const ADMIN_AREAS = ["overview", "people", "orders", "content", "settings"] as const;
+export const ADMIN_AREAS = ["overview", "people", "orders", "content", "email", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];
 
 // `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn, Giới thiệu của Tổng quan); đầu trang có lối về trang gốc.
@@ -28,9 +28,14 @@ export const ADMIN_TABS = [
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
   { key: "contentStatus", area: "content", path: "/admin/content/status/", permissions: ["content.manage"] },
+  // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài
+  // mới, ưu đãi, thông báo; dời Bản tin từ Cài đặt vào đây) · Nhật ký gửi. Xem: users.read hoặc newsletter.send.
+  { key: "email", area: "email", path: "/admin/email/", permissions: ["users.read", "newsletter.send"] },
+  { key: "emailAutomations", area: "email", path: "/admin/email/automations/", permissions: ["users.read", "newsletter.send"] },
+  { key: "campaigns", area: "email", path: "/admin/email/campaigns/", permissions: ["users.read", "newsletter.send"] },
+  { key: "emailLog", area: "email", path: "/admin/email/log/", permissions: ["users.read", "newsletter.send"] },
   { key: "plans", area: "settings", path: "/admin/settings/", permissions: ["members.approve"] },
   { key: "banner", area: "settings", path: "/admin/settings/banner/", permissions: ["settings.manage"] },
-  { key: "newsletter", area: "settings", path: "/admin/settings/newsletter/", permissions: ["newsletter.send"] },
   { key: "access", area: "settings", path: "/admin/settings/access/", permissions: ["roles.manage", "roles.assign", "invites.manage"] },
   { key: "alerts", area: "settings", path: "/admin/settings/alerts/", permissions: ["members.approve"], badges: ["alertsOpen"] },
   { key: "audit", area: "settings", path: "/admin/settings/audit/", permissions: ["audit.read"] },
@@ -122,6 +127,8 @@ export type LegacyTarget = { key: AdminPageKey; query?: Record<string, string> }
 // bản trước. /admin, /admin/people, /admin/content, /admin/sources, /admin/settings còn là trang thật nên không có ở đây
 // (/admin/content giờ là Bình luận & đóng góp; /admin/settings là Cài đặt).
 export const LEGACY_ADMIN_PATHS: Record<string, LegacyTarget> = {
+  // Bản tin nằm ở Cài đặt tới 07/12/2026.
+  "/admin/settings/newsletter": { key: "campaigns" },
   // Bản năm trang (05/12/2026).
   "/admin/people/activity": { key: "activity" },
   "/admin/people/pro": { key: "people", query: { plan: "pro" } },
@@ -135,7 +142,7 @@ export const LEGACY_ADMIN_PATHS: Record<string, LegacyTarget> = {
   "/admin/payments/vouchers": { key: "plans" },
   "/admin/content/comments": { key: "moderation", query: { type: "comment" } },
   "/admin/content/contributions": { key: "moderation", query: { type: "contribution" } },
-  "/admin/content/newsletter": { key: "newsletter" },
+  "/admin/content/newsletter": { key: "campaigns" },
   "/admin/system": { key: "alerts" },
   "/admin/system/audit": { key: "audit" },
   "/admin/system/settings": { key: "system" },
@@ -151,7 +158,7 @@ export const LEGACY_ADMIN_PATHS: Record<string, LegacyTarget> = {
   "/admin/pro/plans": { key: "plans" },
   "/admin/comments": { key: "moderation", query: { type: "comment" } },
   "/admin/contributions": { key: "moderation", query: { type: "contribution" } },
-  "/admin/newsletter": { key: "newsletter" },
+  "/admin/newsletter": { key: "campaigns" },
   "/admin/alerts": { key: "alerts" },
   "/admin/audit": { key: "audit" },
 };
@@ -163,7 +170,7 @@ const LEGACY_TABS: Record<string, LegacyTarget> = {
   contributions: { key: "moderation", query: { type: "contribution" } },
   roles: { key: "access" },
   content: { key: "contentStatus" },
-  newsletter: { key: "newsletter" },
+  newsletter: { key: "campaigns" },
   comments: { key: "moderation", query: { type: "comment" } },
   pro: { key: "orders", query: { kind: "request" } },
   alerts: { key: "alerts" },

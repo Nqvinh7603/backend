@@ -9,6 +9,7 @@ import {
   Languages,
   LayoutDashboard,
   LibraryBig,
+  Mail,
   Map as MapIcon,
   MessagesSquare,
   Network,
@@ -54,6 +55,7 @@ const ADMIN_ICONS: Record<AdminArea, LucideIcon> = {
   people: Users,
   orders: ReceiptText,
   content: FileText,
+  email: Mail,
   settings: Settings,
 };
 
