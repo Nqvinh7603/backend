@@ -135,6 +135,16 @@ jobs:
           # Lab có bài chạy được (lab=exception-trong-java) thì có khối editor "Viết code và chạy".
           lab=$(curl -fsS -b SESSION=e2e http://127.0.0.1:3000/project/exception-trong-java/)
           grep -qF "Viết code và chạy" <<<"$lab" || { echo "::error::lab exception-trong-java thiếu editor"; exit 1; }
+          # URL không có trả 404 thật ngay lần đầu (không soft-404 200), URL hỏng mã hoá trả 404 (không 500).
+          for path in "/khong-co-trang-nay-$RANDOM/" "/en/khong-co-$RANDOM/" "/posts/%ff/"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path")
+            [ "$code" = 404 ] || { echo "::error::$path trả $code, cần 404"; exit 1; }
+          done
+          # Header bảo mật có mặt, X-Powered-By không.
+          head=$(curl -fsS -D - -o /dev/null http://127.0.0.1:3000/)
+          grep -qi "^x-frame-options: DENY" <<<"$head" || { echo "::error::thiếu X-Frame-Options"; exit 1; }
+          grep -qi "^content-security-policy: frame-ancestors 'none'" <<<"$head" || { echo "::error::thiếu CSP frame-ancestors"; exit 1; }
+          ! grep -qi "^x-powered-by" <<<"$head" || { echo "::error::còn X-Powered-By"; exit 1; }
           echo "web image OK: /project/ lists \"$title\""
       - name: Stop smoke container
         if: always()

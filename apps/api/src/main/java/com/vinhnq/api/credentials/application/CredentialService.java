@@ -170,8 +170,8 @@ public class CredentialService {
 	@Transactional(readOnly = true)
 	public boolean isLoginRateLimited(String email, String ip) {
 		Instant since = Instant.now().minus(limits.window());
-		return limits.exceeded(credentials.failuresByEmailSince(email, since),
-				credentials.failuresByIpSince(ip, since));
+		return limits.exceeded(credentials.failuresByEmailAndIpSince(email, ip, since),
+				credentials.failuresByIpSince(ip, since), credentials.failuresByEmailSince(email, since));
 	}
 
 	@Transactional(readOnly = true)

@@ -117,7 +117,8 @@ interface ProfileJpaRepository extends Repository<ProfileStatsEntity, Long> {
 
 	/**
 	 * {position, rank, user_id, username, name, avatar_url, profile_public, value}; skips accounts that hid or were
-	 * disabled since the snapshot. Names are read live, so a profile that went private shows anonymously at once.
+	 * disabled since the snapshot. Names are read live, so a profile that went private drops its link and full name at
+	 * once (LeaderboardService#row then shows the short name and avatar; only an empty name falls back to the alias).
 	 */
 	@Query(nativeQuery = true, value = """
 			select e.position, e.rank, u.id, u.username, u.name, u.avatar_url, u.profile_public, e.value

@@ -46,11 +46,12 @@ abstract class PasswordAuthSupport extends IntegrationTestSupport {
 		return mvc.perform(get("/api/auth/verify").param("token", token));
 	}
 
-	/** Registers, follows the emailed link, and returns the signed-in SESSION cookie. */
+	/** Registers, follows the emailed link (it only verifies), signs in and returns the SESSION cookie. */
 	Cookie registerAndVerify(String email) throws Exception {
 		register(email, PASSWORD, "Nguyen Van A").andExpect(status().isAccepted());
 		String token = tokenIn(lastMailTo(email), VERIFY_LINK);
-		return verify(token).andExpect(status().isFound()).andReturn().getResponse().getCookie("SESSION");
+		verify(token).andExpect(status().isFound());
+		return login(email, PASSWORD).andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
 	}
 
 }

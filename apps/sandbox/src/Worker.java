@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <li>clean the I/O directory, publish {@code ready} with a fresh boot id;</li>
  * <li>wait for the runner to drop a {@code job/} directory (Main.java, t1.in..tN.in, job.properties);</li>
  * <li>compile and run every test as the unprivileged job uid (no capabilities, rlimits, no-new-privs);</li>
+ * <li>test inputs sit in a root-only directory; each test only gets its own on stdin;</li>
  * <li>write {@code result/} (raw facts only: stdout, stderr, exit code, time, memory) and exit, so Docker
  * restarts the container with fresh tmpfs, pid and IPC namespaces before the next job.</li>
  * </ol>
@@ -110,8 +111,14 @@ public final class Worker {
 		Path src = work.resolve("src");
 		Files.createDirectories(src);
 		copyBounded(jobDir.resolve("Main.java"), src.resolve("Main.java"), MAX_SOURCE);
+		// Inputs (hidden tests included) in a root-only directory: the job uid cannot list or read them. Each test gets its
+		// own as stdin, opened by PID 1 before the switch to the job uid, so no test can peek at another one.
+		Path inputs = Files.createDirectories(work.resolve("in"));
+		setMode(inputs, "rwx------");
 		for (int i = 1; i <= tests; i++) {
-			copyBounded(jobDir.resolve("t" + i + ".in"), work.resolve("t" + i + ".in"), MAX_INPUT);
+			Path input = inputs.resolve("t" + i + ".in");
+			copyBounded(jobDir.resolve("t" + i + ".in"), input, MAX_INPUT);
+			setMode(input, "rw-------");
 		}
 		Path out = Files.createDirectories(io.resolve("result.tmp"));
 		setMode(out, "rwxrwx---");
@@ -136,7 +143,7 @@ public final class Worker {
 						"-XX:-UsePerfData", "-Xshare:auto", "-Xlog:disable",
 						"--illegal-native-access=deny", "--sun-misc-unsafe-memory-access=deny", "-Djava.io.tmpdir=/tmp",
 						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", scratch.toString(), "Main");
-				Exec test = exec(cmd, work.resolve("t" + i + ".in"), timeMs, outputBytes, STDERR_CAP, false);
+				Exec test = exec(cmd, inputs.resolve("t" + i + ".in"), timeMs, outputBytes, STDERR_CAP, false);
 				killJobProcesses();
 				String p = "t" + i + ".";
 				result.setProperty(p + "exit", String.valueOf(test.exit));

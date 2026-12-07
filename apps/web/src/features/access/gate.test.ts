@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
+import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
 
 describe("members-only gate: URL variants", () => {
   it.each([
@@ -107,8 +107,49 @@ describe("guest previews of simulations and exercises", () => {
   });
 });
 
+describe("isDecodablePath (proxy answers 404 instead of Next's 500)", () => {
+  it.each(["/posts/%ff/", "/%ff/", "/posts/%e0%a4/", "/en/posts/%c3/"])("Given %s, Then not decodable", (path) => {
+    expect(isDecodablePath(path)).toBe(false);
+  });
+
+  it.each(["/posts/kafka/", "/posts/%C4%91%E1%BB%93ng/", "/en/", "/tags/c%23/"])("Given %s, Then decodable", (path) => {
+    expect(isDecodablePath(path)).toBe(true);
+  });
+});
+
 describe("safeNext", () => {
   it.each([["/roadmap/", "/roadmap/"], ["//evil.com", null], ["/\\evil.com", null], ["https://evil.com", null], [undefined, null]])("given %s, then %s", (value, expected) => {
+    expect(safeNext(value)).toBe(expected);
+  });
+
+  // Given a next value a browser would normalise to another origin, when it is checked, then it is rejected.
+  it.each([
+    "/\t/evil.com",
+    "/\n/evil.com",
+    "/\r/evil.com",
+    "/%09/evil.com",
+    "/%0a/evil.com",
+    "/%0D/evil.com",
+    "/%5cevil.com",
+    "/%2f/evil.com",
+    "\\\\evil.com",
+    "/\\/evil.com",
+    "//evil.com",
+    "https://evil.com",
+    "javascript:alert(1)",
+    "/%ff",
+    "",
+  ])("rejects %j", (value) => {
+    expect(safeNext(value)).toBeNull();
+  });
+
+  // Given a normal internal path, when it is checked, then path, query and hash are kept.
+  it.each([
+    ["/practice/sql/", "/practice/sql/"],
+    ["/en/interview/?tab=pro&x=1", "/en/interview/?tab=pro&x=1"],
+    ["/posts/kafka/#phan-2", "/posts/kafka/#phan-2"],
+    ["/a/../b/", "/b/"],
+  ])("keeps %s", (value, expected) => {
     expect(safeNext(value)).toBe(expected);
   });
 });

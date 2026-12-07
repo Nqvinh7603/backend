@@ -320,7 +320,9 @@ class DailyChallengeTest extends IntegrationTestSupport {
 			.contains(aliases.of(anonymous.id()));
 		assertThat(rows).extracting(Challenge.RankingRow::rank).containsExactly(1, 2, 3, 4);
 		assertThat(rows).extracting(Challenge.RankingRow::score).containsExactly(4.5, 3.0, 3.0, 1.0);
-		assertThat(rows.getFirst().name()).isEqualTo("Test User");
+		// A private profile shows the short name (given name + family initial); a public one the full name.
+		assertThat(rows.getFirst().name()).isEqualTo("User T.");
+		assertThat(rows.get(1).name()).isEqualTo("Test User");
 		assertThat(rows.getFirst().avatarUrl()).isEqualTo("https://example.com/a.png");
 		assertThat(rows.toString()).doesNotContain("@example.com");
 		assertThat(rows.getFirst().toString()).doesNotContain(Long.toString(anonymous.id()));

@@ -241,6 +241,14 @@ class ProPaymentsTest extends ProSupport {
 		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
 	}
 
+	@Test
+	void givenSepayWithoutValidKey_whenBodyIsNotJson_then401BeforeAnyParsing_andValidKeyGets400() throws Exception {
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey wrong").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+			.andExpect(status().isBadRequest());
+	}
+
 	private int confirmedPromos() {
 		return jdbc.queryForObject("select count(*) from payment_order where promo and status = 'CONFIRMED' and plan_code = 'PRO_3M'", Integer.class);
 	}

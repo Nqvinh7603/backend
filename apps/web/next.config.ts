@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   output: "standalone",
+  // Không quảng cáo framework/phiên bản qua X-Powered-By.
+  poweredByHeader: false,
   // URL trang có dấu / ở cuối, giống site cũ. Next không tự chuyển hướng (sẽ đụng cả /api/*);
   // proxy.ts thêm dấu / cho trang, /api giữ nguyên cho Spring Boot.
   trailingSlash: true,
@@ -36,6 +38,19 @@ const nextConfig: NextConfig = {
   // Cho CDN giữ lâu và trả bản cũ khi máy chủ lỗi.
   async headers() {
     return [
+      // Mọi route: chống nhúng iframe (clickjacking), chống đoán kiểu nội dung, gọn Referer, tắt camera/mic/vị trí (không trang
+      // nào dùng; "Tập nói, bấm giờ" chỉ là đồng hồ). CSP chỉ có frame-ancestors: CSP đầy đủ sẽ chặn script inline của Next.
+      // Header tĩnh, không Vary / Set-Cookie: khoá cache ở Cloudflare và ISR giữ nguyên.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
       {
         source: "/covers/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400, stale-if-error=604800" }],

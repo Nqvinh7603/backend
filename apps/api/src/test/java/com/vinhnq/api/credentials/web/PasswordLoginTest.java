@@ -98,6 +98,29 @@ class PasswordLoginTest extends PasswordAuthSupport {
 	}
 
 	@Test
+	void givenFiveFailuresForEmailFromAnotherIp_whenOwnerLogsInFromTheirIp_then200NotLockedOut() throws Exception {
+		String email = uniqueEmail();
+		registerAndVerify(email);
+		for (int i = 0; i < 5; i++) {
+			login(email, "wrong password " + i, "203.0.113.66").andExpect(status().isUnauthorized());
+		}
+
+		login(email, PASSWORD, "203.0.113.66").andExpect(status().isTooManyRequests());
+		login(email, PASSWORD, "198.51.100.23").andExpect(status().isOk());
+	}
+
+	@Test
+	void givenFiftyFailuresForEmailSpreadOverManyIps_whenLoggingInFromAFreshIp_then429() throws Exception {
+		String email = uniqueEmail();
+		registerAndVerify(email);
+		for (int i = 0; i < 50; i++) {
+			jdbc.update("insert into login_attempt (email, ip, success) values (?, ?, false)", email, "192.0.2." + i);
+		}
+
+		login(email, PASSWORD, "198.51.100.24").andExpect(status().isTooManyRequests());
+	}
+
+	@Test
 	void givenFailuresOlderThan15Minutes_whenLoggingIn_thenTheyDoNotCount() throws Exception {
 		String email = uniqueEmail();
 		registerAndVerify(email);

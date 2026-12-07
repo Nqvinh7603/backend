@@ -8,6 +8,7 @@ import { LoginForm } from "@/features/auth/login-form";
 import { authMode, authModeHref } from "@/features/auth/login-mode";
 import { SignupForm } from "@/features/auth/signup-form";
 import { authStrings } from "@/features/auth/strings";
+import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { isLocale, localePath, type Locale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/login">): Promise<Metadata> {
@@ -63,6 +64,7 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
     >
       <Suspense>
         <div className="mb-6 flex flex-col gap-4 empty:hidden">
+          <VerifiedNotice message={text.verified} />
           <LockedNotice text={text.locked} />
           <AuthError messages={text.errors} />
         </div>

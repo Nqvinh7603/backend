@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFirstSignIn, postAuthRedirect, withNextHref } from "./post-auth";
+import { isFirstSignIn, loginTarget, postAuthRedirect, withNextHref } from "./post-auth";
 
 const input = (over: Partial<Parameters<typeof postAuthRedirect>[0]> & { query?: string } = {}) => {
   const { query = "", ...rest } = over;
@@ -49,5 +49,24 @@ describe("header sign-up / sign-in links carry the current page", () => {
     expect(withNextHref("/signup/", "/login/")).toBe("/signup/");
     expect(withNextHref("/signup/", "/welcome/")).toBe("/signup/");
     expect(withNextHref("/signup/", null)).toBe("/signup/");
+  });
+});
+
+describe("password sign-in target (the email link verifies but no longer signs in)", () => {
+  const base = { next: null, nextCookie: null, isVerified: false, isEnglish: false };
+
+  it("Given ?next= or a remembered page, Then back to that page, ?next= first", () => {
+    expect(loginTarget({ ...base, next: "/practice/sql/", nextCookie: "/roadmap/" })).toBe("/practice/sql/");
+    expect(loginTarget({ ...base, nextCookie: "/roadmap/", isVerified: true })).toBe("/roadmap/");
+  });
+
+  it("Given a just-verified email and nowhere to return to, Then the welcome step in the page language", () => {
+    expect(loginTarget({ ...base, isVerified: true })).toBe("/welcome/");
+    expect(loginTarget({ ...base, isVerified: true, isEnglish: true })).toBe("/en/welcome/");
+  });
+
+  it("Given a normal sign-in or an unsafe next, Then home", () => {
+    expect(loginTarget(base)).toBe("/");
+    expect(loginTarget({ ...base, isEnglish: true, next: "/\t/evil.com" })).toBe("/en/");
   });
 });

@@ -11,13 +11,12 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 413 for bodies whose Content-Length exceeds {@code app.limits.max-body} (paths in
- * {@code app.limits.large-body-paths} enforce their own limit). Chunked bodies are bounded by Tomcat's limits.
+ * 413 for bodies over {@code app.limits.max-body}, by Content-Length or, for chunked bodies, by counting while
+ * buffering ({@link BodySizeLimit}). Paths in {@code app.limits.large-body-paths} enforce their own limit.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -36,12 +35,11 @@ class RequestSizeLimitFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		if (request.getContentLengthLong() > limits.maxBody().toBytes()) {
-			problems.write(request, response, HttpStatus.CONTENT_TOO_LARGE, "payload_too_large",
-					"Request body exceeds " + limits.maxBody().toKilobytes() + " KB");
-			return;
+		HttpServletRequest checked = BodySizeLimit.enforce(request, response, limits.maxBody().toBytes(), problems,
+				"Request body exceeds " + limits.maxBody().toKilobytes() + " KB");
+		if (checked != null) {
+			chain.doFilter(checked, response);
 		}
-		chain.doFilter(request, response);
 	}
 
 }

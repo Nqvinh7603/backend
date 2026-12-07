@@ -116,23 +116,26 @@ class RegistrationTest extends PasswordAuthSupport {
 		String newToken = tokenIn(lastMailTo(email), VERIFY_LINK);
 
 		verify(oldToken).andExpect(header().string("Location", "http://localhost:3000/login/?error=verify_invalid"));
-		verify(newToken).andExpect(header().string("Location", "http://localhost:3000/?login=verified"));
+		verify(newToken).andExpect(header().string("Location", "http://localhost:3000/login/?verified=1"));
 		login(email, "a different passphrase").andExpect(status().isOk())
 			.andExpect(jsonPath("$.user.name").value("Second"));
 	}
 
 	@Test
-	void givenVerificationLink_whenFollowed_thenSignedInAndRedirectedWithVerifiedFlag() throws Exception {
+	void givenVerificationLink_whenFollowed_thenVerifiedButNotSignedIn_andSentToLoginWithVerifiedFlag()
+			throws Exception {
 		String email = uniqueEmail();
 		register(email, PASSWORD, "Nguyen Van A").andExpect(status().isAccepted());
 		String token = tokenIn(lastMailTo(email), VERIFY_LINK);
 
+		// A GET link must not open a session: whoever sends someone their own link would sign them into it (login CSRF).
 		var response = verify(token).andExpect(status().isFound())
-			.andExpect(header().string("Location", "http://localhost:3000/?login=verified"))
+			.andExpect(header().string("Location", "http://localhost:3000/login/?verified=1"))
 			.andReturn()
 			.getResponse();
+		assertThat(response.getCookie("SESSION")).isNull();
 
-		Cookie session = response.getCookie("SESSION");
+		Cookie session = login(email, PASSWORD).andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
 		mvc.perform(get("/api/me").cookie(session))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.email").value(email))
@@ -217,7 +220,7 @@ class RegistrationTest extends PasswordAuthSupport {
 
 		deliverMail();
 		assertThat(mailbox.sentTo(email)).hasSize(3);
-		verify(third).andExpect(header().string("Location", "http://localhost:3000/?login=verified"));
+		verify(third).andExpect(header().string("Location", "http://localhost:3000/login/?verified=1"));
 	}
 
 }

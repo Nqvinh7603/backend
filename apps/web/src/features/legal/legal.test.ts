@@ -15,8 +15,8 @@ describe("legal pages", () => {
     for (const kind of ["terms", "privacy"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
-      expect(vi.updated).toBe("Cập nhật: 06/12/2026");
-      expect(en.updated).toContain("6 December 2026");
+      expect(vi.updated).toBe("Cập nhật: 07/12/2026");
+      expect(en.updated).toContain("7 December 2026");
       expect(vi.body.match(/^## /gm)?.length).toBe(en.body.match(/^## /gm)?.length);
     }
   });
@@ -52,8 +52,11 @@ describe("community sections", () => {
   it("Given the privacy page, Then it covers comments, reports, opt-in public profiles and the opt-out leaderboard with names in both languages", () => {
     const vi = legalDoc("vi", "privacy").body;
     const en = legalDoc("en", "privacy").body;
-    for (const text of ["## Bình luận", "Báo cáo", "mặc định riêng tư", "/leaderboard/", "/u/<tên>", "Tên và ảnh đại diện", "Ẩn tôi khỏi bảng xếp hạng"]) expect(vi).toContain(text);
-    for (const text of ["## Comments", "Report", "private by default", "/en/leaderboard/", "/u/<name>", "names and profile pictures", "Hide me from the leaderboard"]) expect(en).toContain(text);
+    for (const text of ["## Bình luận", "Báo cáo", "mặc định riêng tư", "/leaderboard/", "/u/<tên>", "Ảnh đại diện và tên rút gọn", "\"Duy N.\"", "Ẩn tôi khỏi bảng xếp hạng"]) expect(vi).toContain(text);
+    for (const text of ["## Comments", "Report", "private by default", "/en/leaderboard/", "/u/<name>", "profile pictures and short names", "\"Duy N.\"", "Hide me from the leaderboard"]) expect(en).toContain(text);
+    // The board shows the short name unless the profile is public (LeaderboardService#row): no promise of full names.
+    expect(vi).not.toContain("Tên và ảnh đại diện của thành viên");
+    expect(en).not.toContain("The names and profile pictures of active members");
     expect(vi).not.toContain("Chỉ hồ sơ công khai mới có mặt");
     expect(en).not.toContain("Only public profiles appear");
   });

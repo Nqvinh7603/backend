@@ -125,11 +125,12 @@ class ProfilesTest extends IntegrationTestSupport {
 		leaderboard.rebuild(Instant.now());
 		String body = board("all", "streak");
 
-		// Then: the public profile by name with a link; the private member by name and avatar without a link.
+		// Then: the public profile by full name with a link; the private member by short name ("User T.") and avatar,
+		// without a link.
 		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 302)].username")).contains(username);
 		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 302)].name")).containsExactly("Test User");
 		assertThat((List<Object>) JsonPath.read(body, "$.items[?(@.value == 301)].username")).containsOnlyNulls();
-		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 301)].name")).containsExactly("Test User");
+		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 301)].name")).containsExactly("User T.");
 		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 301)].avatarUrl"))
 			.containsExactly("https://example.com/a.png");
 		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 301)].alias"))
@@ -217,7 +218,8 @@ class ProfilesTest extends IntegrationTestSupport {
 
 		// Then
 		String body = board("all", "streak");
-		assertThat(body).doesNotContain(username).contains("Test User");
+		assertThat(body).doesNotContain(username);
+		assertThat((List<String>) JsonPath.read(body, "$.items[?(@.value == 310)].name")).containsExactly("User T.");
 		assertThat(position(user)).isNotNull();
 
 		// When: hidden

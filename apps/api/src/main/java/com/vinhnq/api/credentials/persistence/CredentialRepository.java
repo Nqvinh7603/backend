@@ -78,6 +78,10 @@ public class CredentialRepository {
 		return attempts.countFailuresByIp(ip, since);
 	}
 
+	public long failuresByEmailAndIpSince(String email, String ip, Instant since) {
+		return attempts.countFailuresByEmailAndIp(email, ip, since);
+	}
+
 	public int purge(Instant attemptsBefore, Instant tokensExpiredBefore) {
 		return attempts.deleteBefore(attemptsBefore) + tokens.deleteExpiredBefore(tokensExpiredBefore);
 	}

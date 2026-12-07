@@ -79,15 +79,15 @@ class PasswordAuthController {
 				Boolean.TRUE.equals(body.marketingConsent()) || Boolean.TRUE.equals(body.notifyNewPosts()));
 	}
 
-	/** Target of the email link: verifies, signs in, and sends the browser to the site. */
+	/**
+	 * Target of the email link: verifies the address and sends the browser to the login screen with a "verified"
+	 * notice. It does not sign in: a GET link that opens a session lets anyone who registers an account send the link
+	 * to someone else and sign them into that account (login CSRF).
+	 */
 	@GetMapping(AuthPaths.VERIFY)
-	ResponseEntity<Void> verify(@RequestParam(required = false) String token, HttpServletRequest request,
-			HttpServletResponse response) {
+	ResponseEntity<Void> verify(@RequestParam(required = false) String token) {
 		String target = switch (credentials.verify(token)) {
-			case VerifyOutcome.Verified verified -> {
-				sessions.signIn(verified.user().id(), verified.user().role().key(), request, response);
-				yield "/?login=verified";
-			}
+			case VerifyOutcome.Verified verified -> "/login/?verified=1";
 			case VerifyOutcome.Disabled disabled -> "/?login=disabled";
 			case VerifyOutcome.Invalid invalid -> "/login/?error=verify_invalid";
 		};

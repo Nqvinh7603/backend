@@ -1,9 +1,6 @@
 import { ConsentPrompt } from "@/features/account/consent-prompt";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
-import { authStrings } from "@/features/auth/strings";
-import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { todayStrings } from "@/features/home/strings";
 import { HomeHeroActions, HomeStart } from "@/features/home/home-start";
 import { LearningWays, SampleKeyCard, SectionHead, TopicTiles } from "@/features/home/home-sections";
@@ -50,9 +47,6 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
       {/* Thành viên mới (7 ngày đầu): thẻ "Bắt đầu" trên cùng, trên cả tiêu đề; người khác thẻ không vẽ gì. */}
       <OnboardingChecklist locale={lang} />
-      <Suspense>
-        <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
-      </Suspense>
       <section className="grid grid-cols-1 items-center gap-8 border border-border bg-card p-5 sm:p-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:p-10">
         <div className="min-w-0">
           <p className="text-label text-primary tabular-nums">{text.eyebrow(questionTotal, posts.length)}</p>
