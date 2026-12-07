@@ -349,6 +349,8 @@ public class PaymentService implements PaymentConfirmation {
 	}
 
 	private Confirmed confirm(String code, Long by, String providerRef) {
+		// Voucher row before the order row, the same order as createOrder (no lock cycle between the two).
+		payments.findByCode(code).map(PaymentOrder::voucherCode).ifPresent(vouchers::lock);
 		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		if (order.status() == OrderStatus.CONFIRMED) {
 			return new Confirmed(order, false);
@@ -357,6 +359,7 @@ public class PaymentService implements PaymentConfirmation {
 			throw new ConflictException("A cancelled order cannot be confirmed");
 		}
 		Instant now = Instant.now();
+		boolean voucherOverCap = voucherOverCap(order);
 		payments.confirm(order.id(), by, providerRef, now);
 		boolean lifetime = payments.plan(order.planCode()).map(Plan::lifetime).orElse(false);
 		Instant end;
@@ -377,6 +380,9 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.voucherCode() != null) {
 			detail.put("voucher", order.voucherCode());
 		}
+		if (voucherOverCap) {
+			detail.put("voucherOverCap", true);
+		}
 		if (providerRef != null) {
 			detail.put("providerRef", providerRef);
 		}
@@ -385,6 +391,26 @@ public class PaymentService implements PaymentConfirmation {
 		// The "payment received" mail goes out after the commit (ProEventHandlers).
 		events.publishEvent(new ProOrderPaid(order.userId(), order.code(), end));
 		return new Confirmed(confirmed, true);
+	}
+
+	/**
+	 * maxRedemptions counts confirmed orders, and checkout only checks it when an order is created, so several open
+	 * orders can carry the last slot. Re-checked here under the voucher's row lock: when the cap is already reached the
+	 * order is still confirmed (the member paid the discounted amount; refusing or asking for the full price would be
+	 * worse), but the overrun is logged and flagged ({@code voucherOverCap} in the audit detail) for the admin.
+	 */
+	private boolean voucherOverCap(PaymentOrder order) {
+		if (order.voucherCode() == null) {
+			return false;
+		}
+		Optional<Voucher> voucher = vouchers.findByCode(order.voucherCode());
+		boolean over = voucher.isPresent() && voucher.get().maxRedemptions() != null
+				&& voucher.get().redemptions() >= voucher.get().maxRedemptions();
+		if (over) {
+			log.warn("Order {} confirmed over the cap of voucher {} ({} of {} already redeemed)", order.code(),
+					order.voucherCode(), voucher.get().redemptions(), voucher.get().maxRedemptions());
+		}
+		return over;
 	}
 
 	@Transactional
@@ -474,7 +500,8 @@ public class PaymentService implements PaymentConfirmation {
 		String code = memo == null ? "" : findCode(memo);
 		Optional<PaymentOrder> order = MemoCode.isWellFormed(code) ? payments.findByCode(code) : Optional.empty();
 		if (order.isEmpty() || order.get().amountVnd() != amountVnd) {
-			log.warn("Unmatched transfer {} ({} VND, memo '{}')", providerRef, amountVnd, memo);
+			// Only the order code we found (if any): the memo is the payer's free text from their bank.
+			log.warn("Unmatched transfer {} ({} VND, order code '{}')", providerRef, amountVnd, code);
 			return Result.UNMATCHED;
 		}
 		if (order.get().status() == OrderStatus.CONFIRMED) {

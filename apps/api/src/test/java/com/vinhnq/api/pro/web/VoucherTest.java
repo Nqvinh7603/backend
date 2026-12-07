@@ -147,6 +147,25 @@ class VoucherTest extends ProSupport {
 	}
 
 	@Test
+	void givenVoucherAlreadyAtMaxRedemptions_whenAnotherOpenOrderIsPaid_thenConfirmedButFlaggedOverCap()
+			throws Exception {
+		String once = voucher("\"percentOff\":50,\"maxRedemptions\":1");
+		String a = read(order(existingUser(), "PRO_3M", once).andExpect(status().isCreated()), "$.code");
+		String b = read(order(existingUser(), "PRO_3M", once).andExpect(status().isCreated()), "$.code");
+		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", "").andExpect(status().isOk());
+
+		// The member already paid the discounted amount: the order is confirmed, the overrun is flagged for the admin.
+		sepay(b, 39000, "FT" + b).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		assertThat(overCapFlag(a)).isNull();
+		assertThat(overCapFlag(b)).isEqualTo("true");
+	}
+
+	private String overCapFlag(String order) {
+		return jdbc.queryForObject("select detail->>'voucherOverCap' from audit_log where action = 'pro.order.confirm' "
+				+ "and target = ?", String.class, "payment_order:" + order);
+	}
+
+	@Test
 	void givenBigDiscounts_whenOrdering_thenThePriceNeverDropsBelow1000() throws Exception {
 		String amount = voucher("\"amountOffVnd\":500000");
 		String percent = voucher("\"percentOff\":90");
