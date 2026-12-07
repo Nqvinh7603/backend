@@ -52,6 +52,12 @@ public class EntitlementService {
 		return status(userId, users.actorOf(users.requireById(userId)).permissions());
 	}
 
+	/** Tier from the user's own grants only (staff bypass ignored): what a new grant adds to. */
+	@Transactional(readOnly = true)
+	public ProStatus ownStatus(long userId) {
+		return fromEntitlements(userId);
+	}
+
 	private ProStatus fromEntitlements(long userId) {
 		Instant now = clock.instant();
 		List<Entitlement> live = entitlements.liveFor(userId, now);

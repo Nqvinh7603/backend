@@ -140,6 +140,15 @@ public class MailComposer {
 	 */
 	public MailMessage notice(String kind, String prefix, MailLocale locale, String to, String name, String path,
 			List<String> extraLines, Object... args) {
+		return quotedNotice(kind, prefix, locale, to, name, path, extraLines, null, args);
+	}
+
+	/**
+	 * {@link #notice} plus an optional {@code quote} (already localized, may hold user text, escaped by the template)
+	 * set off under the body, e.g. the admin's message on a Pro grant. Null = no quote.
+	 */
+	public MailMessage quotedNotice(String kind, String prefix, MailLocale locale, String to, String name,
+			String path, List<String> extraLines, String quote, Object... args) {
 		Map<String, Object> model = common(locale, m(prefix + ".subject", locale, args),
 				m(prefix + ".preheader", locale, args), m(prefix + ".reason", locale, args));
 		List<String> lines = new java.util.ArrayList<>();
@@ -153,6 +162,7 @@ public class MailComposer {
 		model.put("url", baseUrl + (locale == MailLocale.EN ? "/en" : "") + path);
 		model.put("label", m(prefix + ".cta", locale, args));
 		model.put("note", m(prefix + ".note", locale, args));
+		model.put("quote", quote);
 		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
 		return new MailMessage(kind, to, (String) model.get("subject"), rendered.html(), rendered.text());
 	}
@@ -190,6 +200,7 @@ public class MailComposer {
 		model.put("unsubscribeUrl", null);
 		model.put("unsubscribeLabel", null);
 		model.put("settingsUrl", null);
+		model.put("quote", null);
 		return model;
 	}
 

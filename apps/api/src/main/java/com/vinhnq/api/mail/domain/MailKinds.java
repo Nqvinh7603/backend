@@ -19,6 +19,9 @@ public final class MailKinds {
 
 	public static final String PRO_APPROVED = "pro_approved";
 
+	/** An admin gave Pro directly (gift, compensation, extension): not the reply to a request. */
+	public static final String PRO_GRANTED = "pro_granted";
+
 	public static final String PRO_REJECTED = "pro_rejected";
 
 	public static final String PRO_REVOKED = "pro_revoked";

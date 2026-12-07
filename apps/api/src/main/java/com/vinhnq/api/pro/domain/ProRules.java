@@ -14,6 +14,8 @@ public final class ProRules {
 
 	public static final int MAX_NOTE = 500;
 
+	public static final int MAX_GRANT_MESSAGE = 300;
+
 	private static final Set<String> PROFILE_HOSTS = Set.of("linkedin.com", "www.linkedin.com", "github.com",
 			"www.github.com");
 
@@ -50,6 +52,15 @@ public final class ProRules {
 			// fall through
 		}
 		throw new InvalidInputException("profileUrl must be a LinkedIn or GitHub URL");
+	}
+
+	/** The admin's optional message to the user on a direct grant (plain text, shown in the mail). */
+	public static String grantMessage(String message) {
+		String m = blankToNull(message);
+		if (m != null && m.length() > MAX_GRANT_MESSAGE) {
+			throw new InvalidInputException("message must be at most " + MAX_GRANT_MESSAGE + " characters");
+		}
+		return m;
 	}
 
 	public static String note(String note) {
