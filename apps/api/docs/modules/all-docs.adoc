@@ -33,6 +33,10 @@ include::module-mail.adoc[]
 plantuml::module-rbac.puml[,,format=svg]
 include::module-rbac.adoc[]
 
+== Reviewpr
+plantuml::module-reviewpr.puml[,,format=svg]
+include::module-reviewpr.adoc[]
+
 == Turnstile
 plantuml::module-turnstile.puml[,,format=svg]
 include::module-turnstile.adoc[]

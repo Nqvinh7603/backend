@@ -3,6 +3,7 @@ package com.vinhnq.api.user.web;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RoleSummary;
 import com.vinhnq.api.shared.security.Impersonation;
+import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.application.ProTierLookup;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,13 +41,16 @@ class MeController {
 
 	private final ProTierLookup tiers;
 
+	private final FeatureGates features;
+
 	@GetMapping("/api/me")
-	MeResponse me(@AuthenticationPrincipal SessionUser principal) {
+	MeResponse me(@AuthenticationPrincipal SessionUser principal, Authentication authentication) {
 		AppUser user = currentUser.of(principal);
 		Set<Permission> held = users.actorOf(user).permissions();
 		List<String> permissions = held.stream().map(Permission::key).sorted().toList();
 		ImpersonationBody impersonation = Impersonation.current().map(ImpersonationBody::of).orElse(null);
-		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held), impersonation);
+		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held), impersonation,
+				new FeaturesBody(features.reviewPr(authentication)));
 	}
 
 	/** Account settings: the newsletter opt-in and the language of mail sent unprompted. */
@@ -89,6 +94,10 @@ class MeController {
 		users.dismissMarketingPrompt(currentUser.of(principal));
 	}
 
+	/** Not-yet-launched features this session may open (shared.security.FeatureGates): drives the menu only. */
+	record FeaturesBody(boolean reviewPr) {
+	}
+
 	record RoleBody(String key, String name, int rank) {
 	}
 
@@ -105,10 +114,10 @@ class MeController {
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
 			String tier, boolean bypass, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
 			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt,
-			ImpersonationBody impersonation) {
+			ImpersonationBody impersonation, FeaturesBody features) {
 
 		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier,
-				ImpersonationBody impersonation) {
+				ImpersonationBody impersonation, FeaturesBody features) {
 			RoleSummary r = user.role();
 			return new MeResponse(user.id(), user.email(), user.name(), user.avatarUrl(),
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),
@@ -116,7 +125,7 @@ class MeController {
 					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
 					// The owner signed in as this member never answers the consent prompt for them.
 					user.marketingOptOutAt(), impersonation == null && user.shouldPromptMarketing(Instant.now()),
-					impersonation);
+					impersonation, features);
 		}
 
 	}

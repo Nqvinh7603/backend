@@ -18,6 +18,7 @@ top to bottom direction
 System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
   Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Rbac, "Rbac", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Reviewpr, "Reviewpr", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Turnstile, "Turnstile", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Comment, "Comment", $techn="Module", $descr="", $tags="", $link="")
@@ -36,8 +37,8 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Dossier, "Dossier", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Newsletter, "Newsletter", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Referral, "Referral", $techn="Module", $descr="", $tags="", $link="")
-    Component(ApiApplication.ApiApplication.Activation, "Activation", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Audit, "Audit", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Activation, "Activation", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Challenge, "Challenge", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Acquisition, "Acquisition", $techn="Module", $descr="", $tags="", $link="")
@@ -49,6 +50,9 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
@@ -97,8 +101,8 @@ Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Audit,
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Referral, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.User, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Newsletter, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Activation, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
@@ -117,6 +121,7 @@ Rel(ApiApplication.ApiApplication.Idetoken, ApiApplication.ApiApplication.Shared
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Rbac, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Rbac, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Reviewpr, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Turnstile, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Rbac, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
@@ -144,9 +149,6 @@ Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Use
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

@@ -1,0 +1,79 @@
+package com.vinhnq.api.reviewpr.application;
+
+import com.vinhnq.api.reviewpr.domain.ReviewExercise;
+import com.vinhnq.api.reviewpr.domain.ReviewGrader;
+import com.vinhnq.api.reviewpr.domain.ReviewProgress;
+import com.vinhnq.api.reviewpr.persistence.ReviewPrRepository;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.domain.NotFoundException;
+import java.util.List;
+import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Lists exercises with the member's progress, grades a submitted review and records the attempt. */
+@Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class ReviewPrService {
+
+	private final ReviewPrCatalog catalog;
+
+	private final ReviewPrRepository attempts;
+
+	public record Listed(ReviewExercise exercise, ReviewProgress progress) {
+	}
+
+	public record Graded(ReviewGrader.Result result, ReviewProgress progress) {
+	}
+
+	@Transactional(readOnly = true)
+	public List<Listed> list(long userId) {
+		Map<String, ReviewProgress> progress = attempts.progress(userId);
+		return catalog.all()
+			.stream()
+			.map(e -> new Listed(e, progress.getOrDefault(e.slug(), ReviewProgress.NONE)))
+			.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public Listed get(long userId, String slug) {
+		ReviewExercise exercise = require(slug);
+		return new Listed(exercise, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
+	}
+
+	@Transactional
+	public Graded submit(long userId, String slug, List<ReviewGrader.Mark> marks) {
+		ReviewExercise exercise = require(slug);
+		validate(exercise, marks);
+		ReviewGrader.Result result = ReviewGrader.grade(exercise, marks);
+		attempts.save(userId, slug, result);
+		return new Graded(result, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
+	}
+
+	private ReviewExercise require(String slug) {
+		return catalog.find(slug).orElseThrow(() -> new NotFoundException("No such exercise"));
+	}
+
+	/** Marks must point at existing lines of a file of this PR; at most MAX_MARKS, notes at most MAX_NOTE chars. */
+	static void validate(ReviewExercise exercise, List<ReviewGrader.Mark> marks) {
+		if (marks.size() > ReviewGrader.MAX_MARKS) {
+			throw new InvalidInputException("At most " + ReviewGrader.MAX_MARKS + " marks");
+		}
+		for (ReviewGrader.Mark mark : marks) {
+			ReviewExercise.ReviewFile file = exercise.file(mark.file())
+				.orElseThrow(() -> new InvalidInputException("Unknown file " + mark.file()));
+			if (mark.category() == null) {
+				throw new InvalidInputException("category is required");
+			}
+			if (mark.from() < 1 || mark.to() < mark.from() || mark.to() > file.lineCount()) {
+				throw new InvalidInputException("Lines out of range in " + mark.file());
+			}
+			if (mark.note() != null && mark.note().length() > ReviewGrader.MAX_NOTE) {
+				throw new InvalidInputException("Note longer than " + ReviewGrader.MAX_NOTE + " characters");
+			}
+		}
+	}
+
+}
