@@ -222,8 +222,10 @@ jobs:
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-      && (needs.web.result == 'success' || needs.api.result == 'success' || needs.runner.result == 'success')
-    runs-on: [self-hosted, vps]
+      && (needs.web.result == 'success' || needs.api.result == 'success' || needs.runner.result == 'success'
+          || github.event_name == 'workflow_dispatch')
+    # Máy deploy chọn bằng biến repo DEPLOY_LABEL (mặc định "vps"); đổi máy = đổi biến rồi chạy workflow_dispatch.
+    runs-on: [self-hosted, "${{ vars.DEPLOY_LABEL || 'vps' }}"]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -274,7 +276,9 @@ jobs:
           compose pull --quiet
           # Chưa --remove-orphans: lần cutover đầu, api/web cũ (service "api"/"web") vẫn phục vụ tới khi màu mới healthy.
           # Runner tắt tới khi API mới chạy xong Flyway (bảng code_job) và role được cấp quyền.
-          compose up -d --scale runner=0 $(echo "$others" | grep -vxE 'traefik|tunnel')
+          # runner chỉ có khi bật profile coderunner; không có thì không --scale (compose báo lỗi service không tồn tại).
+          scale_runner=$(echo "$others" | grep -qx runner && echo "--scale runner=0" || true)
+          compose up -d $scale_runner $(echo "$others" | grep -vxE 'traefik|tunnel')
           # API mới khởi động (và chạy Flyway) TRONG KHI API cũ vẫn phục vụ: migration phải tương thích ngược (expand/contract).
           if [ "$API_BUILT" = "true" ]; then infra/deploy.sh switch api; else infra/deploy.sh ensure api; fi
           # Idempotent: tạo role nếu chưa có, cấp quyền, đặt mật khẩu từ ~/sob/.env. Mật khẩu chỉ đi qua stdin, mọi output bị nuốt.
