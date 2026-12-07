@@ -1,7 +1,7 @@
 ---
 title: "How does Git store data? What are a commit, a branch, the staging area and HEAD really?"
 level: junior
-access: free
+access: pro
 order: 110
 subtopic: git
 tags: [git, internals]

@@ -1,7 +1,7 @@
 ---
 title: "Bạn giới thiệu dự án gần nhất của mình thế nào?"
 level: junior
-access: pro
+access: free
 order: 210
 subtopic: project-stories
 tags: [project, behavioral, introduction]

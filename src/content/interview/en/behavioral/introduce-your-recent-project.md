@@ -1,7 +1,7 @@
 ---
 title: "Can you walk me through your most recent project?"
 level: junior
-access: pro
+access: free
 order: 210
 subtopic: project-stories
 tags: [project, behavioral, introduction]

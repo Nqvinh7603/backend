@@ -1,7 +1,7 @@
 ---
 title: "Your push to the remote is rejected. How do you handle it?"
 level: junior
-access: free
+access: pro
 order: 130
 subtopic: git
 tags: [git, push, force-with-lease]

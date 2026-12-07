@@ -1,7 +1,7 @@
 ---
 title: "Được giao một tính năng mà bạn chưa biết cách làm, bạn xử lý thế nào?"
 level: junior
-access: free
+access: pro
 order: 110
 subtopic: new-work
 tags: [behavioral, learning, spike]
