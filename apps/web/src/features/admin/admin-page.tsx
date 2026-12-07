@@ -26,6 +26,7 @@ import { PeoplePanel } from "./people-panel";
 import { PlansSection } from "./pro-panel";
 import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
+import { ReferralsPanel } from "./referrals-panel";
 import { RolesPanel } from "./roles-panel";
 import { areaOf, canOpen, isSubPage, pageHref, visibleTabs, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
@@ -104,6 +105,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
           <ReferralsBlock locale={locale} />
         </div>
       );
+    case "referrals":
+      return <ReferralsPanel locale={locale} actor={user} />;
     case "people":
       return <PeopleBody locale={locale} user={user} />;
     case "orders":

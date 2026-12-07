@@ -14,7 +14,8 @@ describe("areas and tabs (option A: at most two levels)", () => {
 
   it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
     expect(areaTabs("overview")).toEqual(["overview"]);
-    expect(areaPages("overview")).toEqual(["overview", "activity", "sources"]);
+    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals"]);
+    expect(isSubPage("referrals")).toBe(true);
     expect(isSubPage("activity")).toBe(true);
     expect(isSubPage("people")).toBe(false);
     expect(areaTabs("people")).toEqual(["people"]);
@@ -161,7 +162,7 @@ describe("legacyAdminRedirect", () => {
 
   it("Given a current URL or another path, Then no redirect", () => {
     expect(legacyAdminRedirect("/admin", search("q=x"), "vi")).toBeNull();
-    for (const path of ["/admin/people", "/admin/orders", "/admin/content", "/admin/content/status", "/admin/sources", "/admin/activity", "/admin/settings", "/admin/settings/alerts"]) {
+    for (const path of ["/admin/people", "/admin/orders", "/admin/content", "/admin/content/status", "/admin/sources", "/admin/referrals", "/admin/activity", "/admin/settings", "/admin/settings/alerts"]) {
       expect(legacyAdminRedirect(path, search("tab=users"), "vi")).toBeNull();
     }
     expect(legacyAdminRedirect("/posts", search("tab=users"), "vi")).toBeNull();

@@ -4,10 +4,12 @@
 |`com.vinhnq.api.referral`
 |Bean references
 |* `c.v.a.p.application.ProgressService` (in Progress)
+* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.p.application.EntitlementService` (in Pro)
-* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.u.application.CurrentUser` (in User)
 * `c.v.a.s.config.AppProperties` (in Shared)
 |Events listened to
 |* `c.v.a.u.domain.AccountVerified` 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Circle, LogIn } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { peopleStrings } from "./people-strings";
 import { activityLevels, authMethods, onboardingSteps, type AuthMethod, type OnboardingStep } from "./person-detail-format";
 import { impersonateLabel } from "./impersonate-dialog";
 import { formatDate, formatVnd } from "./pro-format";
+import { pageHref } from "./sections";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage } from "./use-resource";
 
@@ -62,6 +64,7 @@ const TEXT = {
     requests: "Yêu cầu Pro",
     referral: "Giới thiệu",
     invitedBy: "Được mời bởi",
+    manageReferrals: "Xem ở trang Giới thiệu ›",
     invites: (total: number, rewarded: number) => `Đã mời ${total} người, ${rewarded} được thưởng`,
     none: "Chưa có.",
     noSource: "Không rõ",
@@ -108,6 +111,7 @@ const TEXT = {
     requests: "Pro requests",
     referral: "Referrals",
     invitedBy: "Invited by",
+    manageReferrals: "Open in Referrals ›",
     invites: (total: number, rewarded: number) => `Invited ${total}, ${rewarded} rewarded`,
     none: "None yet.",
     noSource: "Unknown",
@@ -376,6 +380,11 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
               </p>
             )}
             <p className="text-ui text-muted-foreground">{text.invites(detail.payments.referral.invites, detail.payments.referral.rewarded)}</p>
+            {(detail.payments.referral.invitedBy || detail.payments.referral.invites > 0) && (
+              <Link href={pageHref(locale, "referrals", { status: "all", q: detail.account.email })} className="mt-1 inline-flex min-h-6 items-center text-meta font-semibold text-primary hover:underline">
+                {text.manageReferrals}
+              </Link>
+            )}
           </div>
         </div>
       </Section>
