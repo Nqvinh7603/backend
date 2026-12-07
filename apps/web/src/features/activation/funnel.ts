@@ -2,15 +2,16 @@
 
 import { api } from "@/features/api/client";
 
-// Sự kiện phễu do trình duyệt báo (API chỉ nhận bốn loại này, mỗi người / loại / chi tiết / ngày đếm một lần).
+// Sự kiện phễu do trình duyệt báo (API chỉ nhận các loại này, mỗi người / loại / chi tiết / ngày đếm một lần).
+// Bốn bước checkout_* (07/12/2026) cho thấy người mua rơi ở đâu trên trang thanh toán một màn.
 // Báo là phụ: lỗi mạng, chưa đăng nhập hay API cũ (404) đều bỏ qua. Trong một trang chỉ gửi một lần mỗi khoá.
-export type BrowserFunnelEvent = "upsell_shown" | "checkout_opened" | "challenge_viewed" | "ranking_viewed";
+export type BrowserFunnelEvent = "upsell_shown" | "checkout_opened" | "challenge_viewed" | "ranking_viewed" | "checkout_plan_selected" | "checkout_qr_shown" | "checkout_copied" | "checkout_left";
 
 const sent = new Set<string>();
 
-export function reportFunnel(event: BrowserFunnelEvent, detail = "") {
+export function reportFunnel(event: BrowserFunnelEvent, detail = "", options: { keepalive?: boolean } = {}) {
   const key = `${event}:${detail}`;
   if (sent.has(key)) return;
   sent.add(key);
-  api<void>("/funnel/events", { method: "POST", body: { event, detail } }).catch(() => undefined);
+  api<void>("/funnel/events", { method: "POST", body: { event, detail }, keepalive: options.keepalive }).catch(() => undefined);
 }

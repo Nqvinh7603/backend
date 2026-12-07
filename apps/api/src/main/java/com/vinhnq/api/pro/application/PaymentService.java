@@ -169,7 +169,8 @@ public class PaymentService implements PaymentConfirmation {
 	/**
 	 * A new order priced live: the regular price, the promo or the voucher, whichever is lowest (they never stack).
 	 * An open order for the same plan is kept when no voucher is given, or when it already has the same voucher and
-	 * price; otherwise it is replaced.
+	 * price; otherwise it is replaced. An order of this plan replaced earlier (same price and voucher, still valid)
+	 * opens again instead of a new code.
 	 *
 	 * @param rawVoucher optional voucher code (any case)
 	 * @throws ProException voucher_invalid (404), voucher_expired / voucher_used_up / voucher_plan (422)
@@ -213,6 +214,12 @@ public class PaymentService implements PaymentConfirmation {
 			payments.cancel(existing.id(), user.id(), "replaced", now);
 		}
 		int amount = price.finalVnd();
+		// Checkout creates the order as soon as a plan is picked: switching back reuses that plan's code (one memo
+		// per member, plan and price for the order's validity) instead of minting a new one each click.
+		Optional<String> reopened = payments.reopenReplaced(user.id(), plan.code(), amount, appliedVoucher, now);
+		if (reopened.isPresent()) {
+			return new Created(payments.findByCode(reopened.get()).orElseThrow(), false);
+		}
 		Instant expiresAt = now.plus(properties.orderTtl());
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
