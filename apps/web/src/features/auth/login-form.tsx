@@ -5,19 +5,20 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { NEXT_COOKIE, safeNext } from "@/features/access/gate";
+import { NEXT_COOKIE } from "@/features/access/gate";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GoogleButton } from "./google-button";
+import { loginTarget } from "./post-auth";
 import { authStrings, type AuthStrings } from "./strings";
 import { turnstileProblem, TurnstileWidget, useTurnstile } from "./turnstile";
 
 type Outcome = { kind: "invalid" | "disabled" | "tooMany" | "failed" | "botFailed" | "botUnavailable" } | { kind: "unverified"; email: string } | null;
 
 // Google trước (một chạm, nhiều người dùng nhất), rồi email + mật khẩu (POST /api/auth/login) dưới đường chia "hoặc".
-// Xong thì về trang định mở (?next= hoặc cookie sob_next do proxy đặt), không có thì về trang chủ.
+// Xong thì về trang định mở (?next= hoặc cookie sob_next do proxy đặt); vừa xác nhận email (?verified=1) thì bước chào mừng; không thì trang chủ.
 export function LoginForm({ locale }: { locale: Locale }) {
   const text = authStrings(locale);
   const searchParams = useSearchParams();
@@ -39,7 +40,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
     try {
       await api("/auth/login", { method: "POST", body: { email: trimmed, password, turnstileToken: turnstile.token ?? undefined } });
       const cookieNext = document.cookie.match(new RegExp(`(?:^|; )${NEXT_COOKIE}=([^;]+)`))?.[1];
-      const target = safeNext(searchParams.get("next")) ?? safeNext(cookieNext ? decodeURIComponent(cookieNext) : null) ?? localePath(locale, "/");
+      const target = loginTarget({ next: searchParams.get("next"), nextCookie: cookieNext ? decodeURIComponent(cookieNext) : null, isVerified: searchParams.get("verified") === "1", isEnglish: locale === "en" });
       document.cookie = `${NEXT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
       window.location.assign(target);
     } catch (cause) {

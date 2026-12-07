@@ -4,8 +4,9 @@ import { AUTH_PREFIXES, safeNext } from "@/features/access/gate";
 // bài SQL, mô phỏng Kafka họ thấy trên Threads), không bỏ họ ở trang chủ chung chung.
 //   Google:   Spring Boot đưa tài khoản MỚI về /?welcome=1 (tài khoản cũ về /); trang định mở nằm ở cookie sob_next
 //             do nút Google đặt khi có ?next=.
-//   Mật khẩu: link xác nhận email đăng nhập luôn và đưa về /?login=verified; trang định mở nằm ở cookie sob_next do form
-//             đăng ký đặt (sống 1 ngày, đủ thời gian mở email).
+//   Mật khẩu: link xác nhận email chỉ xác nhận (không mở phiên, chống login CSRF) rồi đưa về /login/?verified=1; đăng
+//             nhập xong loginTarget() đưa về trang định mở (cookie sob_next do form đăng ký đặt, sống 1 ngày) hoặc
+//             /welcome/. Nhánh ?login=verified ở dưới chỉ còn cho link cũ.
 // Proxy gọi postAuthRedirect ở trang chủ khi đã có phiên: có trang định mở → về đó; không có mà là lần đầu → /welcome/.
 // API cũ không có ?welcome=1 nên người mới qua Google vẫn về trang chủ như trước (không vỡ gì).
 
@@ -36,6 +37,25 @@ export function postAuthRedirect({ path, isEnglish, hasSession, nextCookie, sear
   const next = safeNext(nextCookie);
   if (next) return next;
   return isFirstSignIn(search) ? welcomePath(isEnglish) : null;
+}
+
+export type LoginTargetInput = {
+  // ?next= của màn đăng nhập
+  next: string | null;
+  // giá trị cookie sob_next (đã giải mã)
+  nextCookie: string | null;
+  // ?verified=1: vừa bấm link xác nhận email (link không mở phiên, xem PasswordAuthController#verify)
+  isVerified: boolean;
+  isEnglish: boolean;
+};
+
+// Đích sau khi đăng nhập bằng mật khẩu thành công: trang định mở; không có mà vừa xác nhận email (lần đầu) thì bước
+// chào mừng; còn lại trang chủ. Thuần, để test.
+export function loginTarget({ next, nextCookie, isVerified, isEnglish }: LoginTargetInput) {
+  const target = safeNext(next) ?? safeNext(nextCookie);
+  if (target) return target;
+  if (isVerified) return welcomePath(isEnglish);
+  return isEnglish ? "/en/" : "/";
 }
 
 // Link "Đăng ký" / "Đăng nhập" ở đầu trang: mang theo trang đang xem (?next=) để xong việc quay lại đúng chỗ. Trang chủ,

@@ -75,8 +75,7 @@ const strings = {
       invite_invalid: "Lời mời đã hết hạn, bị thu hồi hoặc đã được dùng.",
       verify_invalid: "Liên kết xác nhận đã hết hạn hoặc đã được dùng. Đăng nhập để gửi lại thư xác nhận.",
     } as Record<string, string>,
-    verified: "Đã xác nhận email. Bạn đã đăng nhập.",
-    dismiss: "Đóng",
+    verified: "Đã xác nhận email. Đăng nhập bằng email và mật khẩu vừa tạo để bắt đầu.",
     brand: {
       name: "SteelReed",
       value: "Đọc đến đâu, chắc đến đó.",
@@ -156,8 +155,7 @@ const strings = {
       invite_invalid: "The invite has expired, was revoked or was already used.",
       verify_invalid: "This confirmation link has expired or was already used. Sign in to get a new one.",
     } as Record<string, string>,
-    verified: "Email confirmed. You're signed in.",
-    dismiss: "Dismiss",
+    verified: "Email confirmed. Sign in with the email and password you just set to get started.",
     brand: {
       name: "SteelReed",
       value: "Read your way to a steel-solid backend.",
