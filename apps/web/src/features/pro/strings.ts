@@ -33,7 +33,7 @@ const strings = {
     bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
     // Chính sách hiện ở /pro và trang thanh toán (chủ dự án duyệt 08/12/2026). Không hứa thời gian trả lời.
     refund: "Hoàn tiền trong 7 ngày nếu không hài lòng, không cần lý do — gửi email kèm mã đơn.",
-    noRenewal: "Trả một lần, không tự gia hạn, không trừ tiền định kỳ.",
+    noRenewal: "Không tự gia hạn, không trừ tiền định kỳ.",
     lifetime: "trọn đời",
     request: {
       title: "Xin mở Pro",
@@ -169,7 +169,7 @@ const strings = {
     perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,
     bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
     refund: "Not happy? Full refund within 7 days, no questions asked — email us your order code.",
-    noRenewal: "One payment: no auto-renewal, no recurring charge.",
+    noRenewal: "No auto-renewal, no recurring charge.",
     lifetime: "lifetime",
     request: {
       title: "Request Pro",
