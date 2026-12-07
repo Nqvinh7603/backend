@@ -18,14 +18,14 @@ const owner = { id: 99, role: "OWNER", roleRank: 100, permissions: ["users.read"
 describe("referrals view", () => {
   it("Given no params, Then 'needs a look' and the API asks for REVIEW", () => {
     const view = readReferralsView(new URLSearchParams());
-    expect(view).toEqual({ status: "review", query: "" });
-    expect(referralsPath(view, null)).toBe("/admin/referrals/list?status=REVIEW");
+    expect(view).toEqual({ status: "review", query: "", paging: { size: 50, page: 1 } });
+    expect(referralsPath(view)).toBe("/admin/referrals/list?status=REVIEW&page=0&size=50");
   });
 
-  it("Given a status, a search and a cursor, Then all three reach the API; unknown status falls back", () => {
-    expect(referralsPath(readReferralsView(new URLSearchParams("status=BLOCKED&q= an ")), "42")).toBe("/admin/referrals/list?status=BLOCKED&q=an&cursor=42");
+  it("Given a status, a search and a page, Then all reach the API (page 0-based); unknown status falls back", () => {
+    expect(referralsPath(readReferralsView(new URLSearchParams("status=BLOCKED&q= an &page=3&size=25")))).toBe("/admin/referrals/list?status=BLOCKED&page=2&size=25&q=an");
     expect(readReferralsView(new URLSearchParams("status=nope")).status).toBe("review");
-    expect(referralsPath(readReferralsView(new URLSearchParams("status=all")), null)).toBe("/admin/referrals/list?status=ALL");
+    expect(referralsPath(readReferralsView(new URLSearchParams("status=all&size=all")))).toBe("/admin/referrals/list?status=ALL&page=0&size=1000");
   });
 });
 

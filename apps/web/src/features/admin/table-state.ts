@@ -76,3 +76,29 @@ export function pageRange(current: number, count: number, siblings = 1): PageIte
   if (!hasRightGap) return [1, "gap", ...range(count - edge + 1, count)];
   return [1, "gap", ...range(left, right), "gap", count];
 }
+
+// --- Bảng phân trang ở server (07/12/2026, chủ dự án: "mọi bảng quản trị có thể dài ra phân trang y như Người dùng"):
+// ?page= (1-based) và ?size= trong URL, mặc định 50 dòng; API nhận page 0-based + size, trả {items, total, page, size}.
+
+export const DEFAULT_PAGE_SIZE = 50;
+// Bỏ ?page=1 khỏi URL cho gọn (như PEOPLE_DEFAULTS).
+export const PAGE_DEFAULTS = { page: "1" };
+
+export type Paging = { size: PageSize; page: number };
+
+export function readPaging(params: Params, fallback: PageSize = DEFAULT_PAGE_SIZE): Paging {
+  const size = readPageSize(params, fallback);
+  return { size, page: readTablePage(params, size) };
+}
+
+// Tham số page/size cho API: page 0-based; "Tất cả" = một trang FETCH_ALL_SIZE dòng (trần của API).
+export function pagingQuery({ size, page }: Paging): { page: string; size: string } {
+  return size === ALL_ROWS ? { page: "0", size: String(FETCH_ALL_SIZE) } : { page: String(page - 1), size: String(size) };
+}
+
+// Trang trong URL vượt số trang (lọc hẹp lại, xoá dòng): trả trang cuối còn dòng; null = trang đang đúng.
+export function clampedPage({ size, page }: Paging, total: number): number | null {
+  if (size === ALL_ROWS || total === 0) return null;
+  const last = pageCount(total, size);
+  return page > last ? last : null;
+}

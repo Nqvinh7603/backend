@@ -29,13 +29,13 @@ describe("People table URL state", () => {
 describe("Orders table URL state", () => {
   it("Given no query, Then All kinds and statuses", () => {
     const view = readOrdersView(params(""));
-    expect(view).toEqual({ kind: "all", status: "all", query: "" });
-    expect(inboxPath(view, null)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&size=50");
+    expect(view).toEqual({ kind: "all", status: "all", query: "", paging: { size: 50, page: 1 } });
+    expect(inboxPath(view)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&page=0&size=50");
   });
 
-  it("Given needs-action requests, a search and a cursor, Then the inbox API query", () => {
-    const view = readOrdersView(params("kind=request&status=action&q=SRAB25Z"));
-    expect(inboxPath(view, "1:123:REQUEST:9")).toBe("/admin/pro/inbox?kind=REQUEST&status=ACTION&size=50&q=SRAB25Z&cursor=1%3A123%3AREQUEST%3A9");
+  it("Given needs-action requests, a search and page 3 of 25, Then the inbox API query (page 0-based)", () => {
+    const view = readOrdersView(params("kind=request&status=action&q=SRAB25Z&page=3&size=25"));
+    expect(inboxPath(view)).toBe("/admin/pro/inbox?kind=REQUEST&status=ACTION&page=2&size=25&q=SRAB25Z");
   });
 
   it("Given an order status from an old link, Then it is kept", () => {

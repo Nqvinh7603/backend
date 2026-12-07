@@ -1,49 +1,49 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent } from "react";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { Page } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
-import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch } from "./data-table";
+import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch, UrlTablePagination } from "./data-table";
 import { LoadError } from "./list-states";
 import { isRowOpenClick } from "./person-detail-format";
 import type { Actor } from "./rbac";
 import { ReferralDetailSheet, ReferralStatusBadge } from "./referral-detail-sheet";
 import { evidenceMet, isStale, nameOf, readReferralsView, reasonKey, REFERRAL_FILTERS, REFERRALS_DEFAULTS, referralsPath, type AdminReferral, type ReferralParty } from "./referrals-format";
 import { referralStrings } from "./referrals-strings";
-import { useCursorList } from "./use-cursor-list";
+import { usePagedList } from "./use-paged-list";
 
 const COLUMNS = 6;
 
 // Bảng Giới thiệu (07/12/2026): mọi lời mời bạn bè (GET /api/admin/referrals/list, quyền users.read), mới nhất trước, mặc định
 // "Cần xem" (bị chặn, hoặc chờ quá 3 ngày). Lọc ?status=, tìm ?q= (tên / email của cả hai bên), dòng đang xem ?row=<id>,
-// tất cả trong URL. Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết có nút Duyệt thưởng / Chặn.
+// trang ?page=&size= (như bảng Người dùng), tất cả trong URL. Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết có nút Duyệt thưởng / Chặn.
 export function ReferralsPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = referralStrings(locale);
   const [params, setParams] = useUrlParams();
   const view = readReferralsView(params);
-  const search = useSearchField(view.query, (q, mode) => setParams({ q, row: null }, mode));
-  const list = useCursorList<AdminReferral>((cursor) => referralsPath(view, cursor));
+  const search = useSearchField(view.query, (q, mode) => setParams({ q, row: null, page: null }, mode));
+  const list = usePagedList<Page<AdminReferral>>(referralsPath(view), view.paging, setParams, REFERRALS_DEFAULTS);
   const rowParam = Number(params.get("row"));
   const selectedId = Number.isInteger(rowParam) && rowParam > 0 ? rowParam : null;
-  const setFilter = (change: Record<string, string>) => setParams({ ...change, row: null }, "push", REFERRALS_DEFAULTS);
+  const setFilter = (change: Record<string, string>) => setParams({ ...change, row: null, page: null }, "push", REFERRALS_DEFAULTS);
   const open = (referral: AdminReferral) => setParams({ row: referral.id }, "push");
   const hasFilters = view.status !== "review" || Boolean(view.query.trim());
   const number = new Intl.NumberFormat(intlLocale(locale));
   const time = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const items = list.items;
+  const page = list.data;
+  const items = page?.items;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <ToolbarSearch locale={locale} id="admin-referrals-search" className="sm:max-w-72" {...search.inputProps} placeholder={t.search} aria-label={t.search} clearLabel={t.search} />
         <FilterSelect label={t.statusLabel} value={view.status} onChange={(status) => setFilter({ status })} options={REFERRAL_FILTERS.map((status) => ({ value: status, label: t.filters[status] }))} />
-        {items && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(items.length), Boolean(list.cursor))}</span>}
+        {page && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(page.total))}</span>}
       </div>
 
       {list.error && <LoadError locale={locale} message={list.error} onRetry={list.reload} />}
@@ -60,10 +60,10 @@ export function ReferralsPanel({ locale, actor }: { locale: Locale; actor: Actor
               <TableHead className="pr-4">{t.columns.created}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody aria-busy={!items}>
+          <TableBody aria-busy={list.isLoading} className={cn("transition-opacity", list.isLoading && page && "opacity-60")}>
             {!items && !list.error && <SkeletonRows columns={COLUMNS} />}
             {items && items.length === 0 && (
-              <EmptyRow locale={locale} columns={COLUMNS} message={view.status === "review" && !view.query.trim() ? t.emptyReview : t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ status: null, q: null, row: null }, "push")) : undefined} />
+              <EmptyRow locale={locale} columns={COLUMNS} message={view.status === "review" && !view.query.trim() ? t.emptyReview : t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ status: null, q: null, row: null, page: null }, "push")) : undefined} />
             )}
             {items?.map((referral) => {
               const reason = reasonKey(referral.reason);
@@ -106,14 +106,7 @@ export function ReferralsPanel({ locale, actor }: { locale: Locale; actor: Actor
         </Table>
       </div>
 
-      {list.cursor && (
-        <div>
-          <Button variant="outline" disabled={list.isLoading} aria-busy={list.isLoading} onClick={list.more}>
-            {list.isLoading && <LoaderCircle className="animate-spin" />}
-            {t.more}
-          </Button>
-        </div>
-      )}
+      {page && <UrlTablePagination locale={locale} paging={view.paging} shown={page.items.length} total={page.total} setParams={setParams} defaults={REFERRALS_DEFAULTS} />}
 
       <ReferralDetailSheet locale={locale} actor={actor} id={selectedId} listed={items?.find((referral) => referral.id === selectedId)} onChanged={list.reload} onClose={() => setParams({ row: null }, "replace")} />
     </div>

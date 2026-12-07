@@ -9,10 +9,9 @@ const strings = {
     filters: { review: "Cần xem", all: "Tất cả", PENDING: "Đang chờ", REWARDED: "Đã thưởng", BLOCKED: "Bị chặn", EXPIRED: "Hết hạn" } satisfies Record<ReferralFilter, string>,
     status: { PENDING: "Đang chờ", REWARDED: "Đã thưởng", BLOCKED: "Bị chặn", EXPIRED: "Hết hạn" } satisfies Record<ReferralStatus, string>,
     columns: { referrer: "Người mời", friend: "Bạn được mời", status: "Trạng thái", reason: "Lý do", evidence: "Đã học", created: "Mời lúc" },
-    summary: (n: string, more: boolean) => (more ? `${n} dòng đầu · mới nhất trước` : `${n} dòng · mới nhất trước`),
+    summary: (n: string) => `${n} dòng · mới nhất trước`,
     empty: "Không có lời mời nào khớp bộ lọc.",
     emptyReview: "Không có lời mời nào cần xem: không bị chặn, không chờ quá 3 ngày.",
-    more: "Tải thêm",
     rowLabel: (referrer: string, friend: string) => `Mở lời mời của ${referrer} cho ${friend}`,
     reasons: {
       same_device: "Cùng trình duyệt",
@@ -90,10 +89,9 @@ const strings = {
     filters: { review: "Needs a look", all: "All", PENDING: "Pending", REWARDED: "Rewarded", BLOCKED: "Blocked", EXPIRED: "Expired" } satisfies Record<ReferralFilter, string>,
     status: { PENDING: "Pending", REWARDED: "Rewarded", BLOCKED: "Blocked", EXPIRED: "Expired" } satisfies Record<ReferralStatus, string>,
     columns: { referrer: "Referrer", friend: "Invited friend", status: "Status", reason: "Reason", evidence: "Studied", created: "Invited" },
-    summary: (n: string, more: boolean) => (more ? `first ${n} rows · newest first` : `${n} rows · newest first`),
+    summary: (n: string) => `${n} rows · newest first`,
     empty: "No referral matches these filters.",
     emptyReview: "Nothing needs a look: no blocked referrals, none pending for more than 3 days.",
-    more: "Load more",
     rowLabel: (referrer: string, friend: string) => `Open the referral from ${referrer} to ${friend}`,
     reasons: {
       same_device: "Same browser",

@@ -8,21 +8,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AdminRole, type ProInvite } from "@/features/api/client";
+import { api, type AdminRole, type Page, type ProInvite } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { readEnum, useUrlParams } from "@/lib/url-state";
 import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
+import { EmptyRow, SkeletonRows, UrlTablePagination } from "./data-table";
 import { parseProDays } from "./pro-format";
 import { proStrings } from "./pro-strings";
 import { assignableRoles, has, type Actor } from "./rbac";
 import { adminStrings, roleLabel } from "./strings";
-import { errorMessage, useResource } from "./use-resource";
-import { useStatusParam } from "./use-status-param";
+import { PAGE_DEFAULTS, pagingQuery, readPaging } from "./table-state";
+import { usePagedList } from "./use-paged-list";
+import { errorMessage } from "./use-resource";
 
 type Status = "pending" | "accepted" | "revoked" | "expired";
 const STATUSES: Status[] = ["pending", "accepted", "revoked", "expired"];
+const COLUMNS = 4;
+const INVITES_DEFAULTS = { status: "pending", ...PAGE_DEFAULTS };
 
 // Mời người dùng: email + vai trò → link dùng một lần, hạn 7 ngày. Chỉ mời được với vai trò xếp dưới mình (server kiểm lại).
+// Danh sách lời mời lọc ?status= và phân trang ?page=&size= như bảng Người dùng.
 export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
   const proText = proStrings(locale);
@@ -33,8 +39,13 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
   const options = assignableRoles(actor, roles);
   const [email, setEmail] = useState("");
   const [pickedRoleId, setRoleId] = useState<string | null>(null);
-  const [status, setStatus] = useStatusParam(STATUSES, "pending");
-  const { data: invites = [], error: loadError, reload } = useResource<ProInvite[]>(`/admin/invites?status=${status}`);
+  const [params, setParams] = useUrlParams();
+  const status = readEnum(params, "status", STATUSES, "pending");
+  const paging = readPaging(params);
+  const setStatus = (next: Status) => setParams({ status: next, page: null }, "push", INVITES_DEFAULTS);
+  const list = usePagedList<Page<ProInvite>>(`/admin/invites?${new URLSearchParams({ status, ...pagingQuery(paging) })}`, paging, setParams, INVITES_DEFAULTS);
+  const { error: loadError, reload } = list;
+  const invites = list.data?.items;
   const [created, setCreated] = useState<ProInvite | null>(null);
   const { isCopied, copy } = useCopy();
   const [isBusy, setBusy] = useState(false);
@@ -159,15 +170,10 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
                 <TableHead className="pr-5" />
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {invites.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
-                    {text.invites.empty}
-                  </TableCell>
-                </TableRow>
-              )}
-              {invites.map((invite) => (
+            <TableBody aria-busy={list.isLoading} className={cn("transition-opacity", list.isLoading && invites && "opacity-60")}>
+              {!invites && !loadError && <SkeletonRows columns={COLUMNS} rows={4} />}
+              {invites?.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={text.invites.empty} />}
+              {invites?.map((invite) => (
                 <TableRow key={invite.id}>
                   <TableCell className="pl-5 text-sm font-medium">
                     {invite.email}
@@ -187,6 +193,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
             </TableBody>
           </Table>
         </div>
+        {list.data && <UrlTablePagination locale={locale} paging={paging} shown={list.data.items.length} total={list.data.total} setParams={setParams} defaults={INVITES_DEFAULTS} />}
       </div>
     </div>
   );

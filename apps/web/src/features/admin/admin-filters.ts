@@ -1,7 +1,7 @@
 // Bộ lọc của ba bảng quản trị nằm trong URL (gửi link được, Back về đúng bộ lọc), mặc định luôn là Tất cả (06/12/2026,
 // chủ dự án: "bảng phải mở ra Tất cả rồi phân trang"). Phần thuần, có test: đọc query, dựng request API, gộp hai danh sách.
 import { readEnum } from "@/lib/url-state";
-import { readPageSize, readTablePage, type PageSize } from "./table-state";
+import { DEFAULT_PAGE_SIZE, PAGE_DEFAULTS, pagingQuery, readPageSize, readPaging, readTablePage, type PageSize, type Paging } from "./table-state";
 
 type Params = { get(name: string): string | null };
 
@@ -13,7 +13,7 @@ export type PlanFilter = (typeof PLAN_FILTERS)[number];
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
 // Vai trò "staff" = mọi vai trò khác Thành viên (tab Quản trị viên cũ); còn lại là khoá vai trò (MEMBER, ADMIN, …).
 export const STAFF_ROLE = "staff";
-export const PEOPLE_PAGE_SIZE = 50;
+export const PEOPLE_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export const PEOPLE_DEFAULTS = { plan: "all", consent: "all", role: "all", page: "1" };
 
 export type PeopleView = { query: string; plan: PlanFilter; consent: ConsentFilter; role: string; size: PageSize; page: number };
@@ -54,23 +54,22 @@ export type OrderStatusFilter = (typeof ORDER_STATUSES)[number];
 // Trạng thái có nghĩa với từng loại (ô Trạng thái chỉ bày những trạng thái này).
 const ORDER_ONLY: readonly OrderStatusFilter[] = ["PAID_CLAIMED", "CONFIRMED", "EXPIRED", "CANCELLED"];
 const REQUEST_ONLY: readonly OrderStatusFilter[] = ["APPROVED", "REJECTED"];
-export const ORDERS_DEFAULTS = { kind: "all", status: "all" };
+export const ORDERS_DEFAULTS = { kind: "all", status: "all", ...PAGE_DEFAULTS };
 
-export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string };
+export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string; paging: Paging };
 
 export function readOrdersView(params: Params): OrdersView {
-  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "" };
+  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "", paging: readPaging(params) };
 }
 
 export function statusesFor(kind: OrderKind): OrderStatusFilter[] {
   return ORDER_STATUSES.filter((status) => (kind === "order" ? !REQUEST_ONLY.includes(status) : kind === "request" ? !ORDER_ONLY.includes(status) : true));
 }
 
-// URL của GET /api/admin/pro/inbox cho một trang (cursor = trang sau).
-export function inboxPath(view: OrdersView, cursor: string | null, size = 50): string {
-  const request = new URLSearchParams({ kind: view.kind.toUpperCase(), status: view.status === "action" ? "ACTION" : view.status === "all" ? "ALL" : view.status, size: String(size) });
+// URL của GET /api/admin/pro/inbox cho trang đang xem (page 0-based ở API).
+export function inboxPath(view: OrdersView): string {
+  const request = new URLSearchParams({ kind: view.kind.toUpperCase(), status: view.status === "action" ? "ACTION" : view.status === "all" ? "ALL" : view.status, ...pagingQuery(view.paging) });
   if (view.query.trim()) request.set("q", view.query.trim());
-  if (cursor) request.set("cursor", cursor);
   return `/admin/pro/inbox?${request}`;
 }
 
@@ -80,7 +79,7 @@ export const CONTENT_TYPES = ["all", "comment", "contribution"] as const;
 export const CONTENT_STATUSES = ["all", "action"] as const;
 export type ContentType = (typeof CONTENT_TYPES)[number];
 export type ContentStatus = (typeof CONTENT_STATUSES)[number];
-export const CONTENT_DEFAULTS = { type: "all", status: "all" };
+export const CONTENT_DEFAULTS = { type: "all", status: "all", ...PAGE_DEFAULTS };
 
 export type ModerationView = { type: ContentType; status: ContentStatus };
 

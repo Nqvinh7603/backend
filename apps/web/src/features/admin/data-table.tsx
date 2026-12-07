@@ -13,7 +13,8 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { adminStrings } from "./strings";
-import { ALL_ROWS, PAGE_SIZES, pageCount, pageRange, visibleRange, type PageSize } from "./table-state";
+import type { HistoryMode, ParamPatch } from "@/lib/url-state";
+import { ALL_ROWS, PAGE_SIZES, pageCount, pageRange, visibleRange, type PageSize, type Paging } from "./table-state";
 
 // Mảnh dựng chung của bảng quản trị: hàng công cụ (ô tìm, Bộ lọc, Sắp xếp), tab chính có số đếm, ô chọn có tìm,
 // chip bộ lọc đang bật, dòng chờ, trạng thái rỗng và chân bảng phân trang. Mọi nút / ô cao h-9 cho cùng một hàng.
@@ -308,4 +309,11 @@ export function TablePagination({ locale, page, size, shown, total, onPage, onSi
       )}
     </div>
   );
+}
+
+// Chân bảng có trang / cỡ trong URL (?page=&size=), như bảng Người dùng: sang trang là một bước Back, đổi cỡ về trang 1.
+// Chỉ hiện khi có dòng.
+export function UrlTablePagination({ locale, paging, shown, total, setParams, defaults }: { locale: Locale; paging: Paging; shown: number; total: number; setParams: (patch: ParamPatch, mode?: HistoryMode, defaults?: Record<string, string>) => void; defaults: Record<string, string> }) {
+  if (total <= 0) return null;
+  return <TablePagination locale={locale} page={paging.page} size={paging.size} shown={shown} total={total} onPage={(next) => setParams({ page: next }, "push", defaults)} onSize={(next) => setParams({ size: next, page: null }, "push", defaults)} />;
 }
