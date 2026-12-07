@@ -33,11 +33,14 @@ class MailTransport {
 	@ConcurrencyLimit(2)
 	public void send(MailMessage message) throws MessagingException, UnsupportedEncodingException, MailException {
 		if (properties.from() == null || properties.from().isBlank()) {
-			throw new IllegalStateException("MAIL_USERNAME is not configured");
+			throw new IllegalStateException("MAIL_FROM (or MAIL_USERNAME) is not configured");
 		}
 		MimeMessage mime = sender.createMimeMessage();
 		MimeMessageHelper helper = new MimeMessageHelper(mime, true, StandardCharsets.UTF_8.name());
 		helper.setFrom(new InternetAddress(properties.from(), properties.fromName(), StandardCharsets.UTF_8.name()));
+		if (properties.replyTo() != null && !properties.replyTo().isBlank()) {
+			helper.setReplyTo(properties.replyTo());
+		}
 		helper.setTo(message.to());
 		helper.setSubject(message.subject());
 		helper.setText(message.text(), message.html());

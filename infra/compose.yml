@@ -71,6 +71,9 @@ x-api: &api
     MAIL_PORT: ${MAIL_PORT:-587}
     MAIL_USERNAME: ${MAIL_USERNAME:-}
     MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+    MAIL_BULK_DAILY_CAP: ${MAIL_BULK_DAILY_CAP:-60} # Resend miễn phí 100 mail/ngày gồm cả mail giao dịch
     COOKIE_SECURE: "true"
     CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     # Khoá HMAC của tên ẩn danh trên bảng xếp hạng; trống = suy từ CONTENT_TOKEN. Đổi khoá là đổi mọi tên ẩn danh.
