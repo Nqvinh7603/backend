@@ -271,6 +271,8 @@ class ContributorProgramTest extends IntegrationTestSupport {
 		assertThat(refs.indexOf(catalogSlug)).isLessThan(refs.indexOf(other));
 		assertThat(JsonPath.<List<String>>read(body, "$[?(@.ref == '" + catalogSlug + "')].kind"))
 			.containsExactly("question");
+		assertThat(JsonPath.<List<String>>read(body, "$[?(@.ref == '" + catalogSlug + "')].topic"))
+			.containsExactly("messaging-kafka");
 	}
 
 	// --- helpers ------------------------------------------------------------------------------------------

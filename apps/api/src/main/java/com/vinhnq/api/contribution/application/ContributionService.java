@@ -158,8 +158,8 @@ public class ContributionService {
 			.orElseThrow(() -> new NotFoundException("No contribution " + id));
 		List<SimilarItem> items = new ArrayList<>();
 		content.similarTitles(current.title(), SIMILAR_THRESHOLD, SIMILAR_LIMIT)
-			.forEach(m -> items.add(new SimilarItem(m.type() == ContentType.POST ? "post" : "question", m.slug(),
-					m.title(), m.score())));
+			.forEach(m -> items.add(m.type() == ContentType.POST ? new SimilarItem("post", m.slug(), null, m.title(), m.score())
+					: new SimilarItem("question", m.slug(), m.group(), m.title(), m.score())));
 		items.addAll(contributions.similarTitles(id, current.title(), SIMILAR_THRESHOLD, SIMILAR_LIMIT));
 		return items.stream()
 			.sorted(Comparator.comparingDouble(SimilarItem::score).reversed())

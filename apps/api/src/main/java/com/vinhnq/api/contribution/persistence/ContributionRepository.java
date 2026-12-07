@@ -76,7 +76,7 @@ public class ContributionRepository {
 	public List<SimilarItem> similarTitles(UUID id, String title, double threshold, int limit) {
 		return jpa.similarTitles(id, title, threshold, limit)
 			.stream()
-			.map(row -> new SimilarItem("contribution", (String) row[0], (String) row[1],
+			.map(row -> new SimilarItem("contribution", (String) row[0], null, (String) row[1],
 					((Number) row[2]).doubleValue()))
 			.toList();
 	}

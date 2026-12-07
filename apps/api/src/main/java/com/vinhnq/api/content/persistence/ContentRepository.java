@@ -379,8 +379,8 @@ public class ContentRepository {
 	 */
 	public List<ContentMatch> similarTitles(String title, double threshold, int limit) {
 		return jdbc.sql("""
-				select content_type, slug, coalesce(title_vi, title_en) as title, score from (
-				  select content_type, slug, title_vi, title_en,
+				select content_type, slug, group_key, coalesce(title_vi, title_en) as title, score from (
+				  select content_type, slug, group_key, title_vi, title_en,
 				         greatest(coalesce(similarity(lower(title_vi), lower(:title)), 0),
 				                  coalesce(similarity(lower(title_en), lower(:title)), 0)) as score
 				  from content_item) s
@@ -392,7 +392,7 @@ public class ContentRepository {
 			.param("threshold", threshold)
 			.param("limit", limit)
 			.query((rs, n) -> new ContentMatch(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug"),
-					rs.getString("title"), rs.getDouble("score")))
+					rs.getString("group_key"), rs.getString("title"), rs.getDouble("score")))
 			.list();
 	}
 
