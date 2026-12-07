@@ -162,6 +162,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - if: env.PUSH == 'true'
         run: docker push ghcr.io/nqvinh7603/sob-web:$TAG
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      - name: Clean up local images (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          df -h / | tail -1
 
   api:
     needs: changes
@@ -195,6 +203,14 @@ jobs:
           file: apps/api/Dockerfile.ci
           push: ${{ env.PUSH == 'true' }}
           tags: ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      - name: Clean up local images (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          df -h / | tail -1
 
   # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). verify chạy cả *IT: dựng image sandbox
   # với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB, mạng, ghi 1 GB, đọc file máy).
@@ -234,6 +250,14 @@ jobs:
           file: apps/sandbox/Dockerfile
           push: ${{ env.PUSH == 'true' }}
           tags: ghcr.io/nqvinh7603/sob-sandbox:${{ env.TAG }}
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      - name: Clean up local images (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          df -h / | tail -1
 
   deploy:
     needs: [changes, web, api, runner]
