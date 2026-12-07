@@ -222,9 +222,10 @@ class AdminProController {
 
 	// --- orders, plans, promo -------------------------------------------------------------------------------
 
+	/** One order row; {@code providerRef} is the bank feed's transaction id, null until matched. */
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
-			Instant confirmedAt, String cancelReason, String voucherCode) {
+			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef) {
 	}
 
 	@GetMapping("/orders")

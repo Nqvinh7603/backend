@@ -79,6 +79,24 @@ class ProInboxTest extends ProSupport {
 	}
 
 	@Test
+	void givenCancelledOrderWithBankRef_whenListing_thenDetailFieldsReturned() throws Exception {
+		AppUser buyer = tagged("a");
+		long cancelled = order(buyer, "CANCELLED", now.minusSeconds(600));
+		Instant cancelledAt = now.minusSeconds(300);
+		String ref = "FT" + tag;
+		jdbc.update("update payment_order set cancelled_at = ?, cancel_reason = 'duplicate', provider_ref = ? where id = ?",
+				Timestamp.from(cancelledAt), ref, cancelled);
+
+		String body = inbox("q=" + tag + "&kind=ORDER");
+
+		assertThat(rows(body)).containsExactly("ORDER:" + cancelled);
+		assertThat(Instant.parse(JsonPath.read(body, "$.items[0].order.cancelledAt"))).isEqualTo(cancelledAt);
+		assertThat((String) JsonPath.read(body, "$.items[0].order.cancelReason")).isEqualTo("duplicate");
+		assertThat((String) JsonPath.read(body, "$.items[0].order.providerRef")).isEqualTo(ref);
+		assertThat((Integer) JsonPath.read(body, "$.items[0].order.regularPriceVnd")).isEqualTo(49000);
+	}
+
+	@Test
 	void givenOrderCode_whenSearching_thenThatOrderOnly() throws Exception {
 		AppUser buyer = tagged("a");
 		long target = order(buyer, "PENDING", now.minusSeconds(10));

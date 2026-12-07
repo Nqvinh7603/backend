@@ -62,8 +62,10 @@ interface AdminProMapper {
 	@Mapping(target = "expiresAt", source = "order.expiresAt")
 	@Mapping(target = "claimedAt", source = "order.claimedAt")
 	@Mapping(target = "confirmedAt", source = "order.confirmedAt")
+	@Mapping(target = "cancelledAt", source = "order.cancelledAt")
 	@Mapping(target = "cancelReason", source = "order.cancelReason")
 	@Mapping(target = "voucherCode", source = "order.voucherCode")
+	@Mapping(target = "providerRef", source = "order.providerRef")
 	AdminOrderBody order(AdminOrder order);
 
 	/** After confirm / cancel the screen already shows the member, so the body carries no user. */
