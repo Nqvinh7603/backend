@@ -70,12 +70,18 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v7
+      # Máy GitHub: cache npm của Actions. Runner tự host (1 vCPU) đã giữ ~/.npm trên ổ: bỏ bước nén/giải nén cache.
       - uses: actions/setup-node@v7
+        if: runner.environment != 'self-hosted'
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - uses: actions/setup-node@v7
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: 26
+      - run: npm ci --prefer-offline --no-audit --no-fund
       # Cache build của Next giữa các lần chạy: chỉ biên dịch lại phần đổi.
       - uses: actions/cache@v6
         with:
@@ -94,7 +100,8 @@ jobs:
       - if: github.event_name != 'push'
         run: npm run check:arch
       - if: github.event_name != 'push'
-        run: npm run test --if-present
+        # Runner tự host 1 vCPU: một worker cho đỡ tranh CPU/RAM (2 GB) với máy chấm; máy GitHub giữ mặc định.
+        run: npm run test --if-present ${{ runner.environment == 'self-hosted' && '-- --maxWorkers=1 --minWorkers=1' || '' }}
       # Luật chuyển tiếp /api/* được ghi lúc build: trỏ vào service "api" trong docker compose.
       # Nhiều trang dựng sẵn: heap mặc định 2 GB của Node không đủ (máy GitHub có 16 GB).
       - run: npx next build
@@ -187,11 +194,18 @@ jobs:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@v7
+      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
       - uses: actions/setup-java@v6
+        if: runner.environment != 'self-hosted'
         with:
           distribution: temurin
           java-version: 25
           cache: maven
+      - uses: actions/setup-java@v6
+        if: runner.environment == 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
       # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
       # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
       - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
@@ -234,11 +248,18 @@ jobs:
         working-directory: apps/runner
     steps:
       - uses: actions/checkout@v7
+      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
       - uses: actions/setup-java@v6
+        if: runner.environment != 'self-hosted'
         with:
           distribution: temurin
           java-version: 25
           cache: maven
+      - uses: actions/setup-java@v6
+        if: runner.environment == 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
       # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
       - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
       - uses: docker/login-action@v4
