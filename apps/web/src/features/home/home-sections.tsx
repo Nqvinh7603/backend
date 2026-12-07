@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GroupLogoTile } from "@/features/interview/topic-icon";
 import { localePath, type Locale } from "@/lib/i18n";
 import { todayStrings } from "./strings";
+import { TRY_PATH, tryStrings } from "@/features/projects/try-strings";
 
 // Các khối của trang Hôm nay theo phương án A "bớt chữ, thêm hình" (06/12/2026): thẻ chốt mẫu ở hero, hàng bảy ô chủ đề
 // có logo, "Ba cách học" bằng ảnh bìa họ công nghệ. Vẽ trên server (trang được cache ở edge cho khách).
@@ -73,6 +74,12 @@ export function TopicTiles({ locale, groups }: { locale: Locale; groups: HomeGro
           </li>
         ))}
       </ul>
+      <p className="mt-3 text-desc text-muted-foreground">
+        {tryStrings(locale).homeLine}{" "}
+        <Link href={localePath(locale, TRY_PATH)} className="font-semibold text-primary hover:underline">
+          {tryStrings(locale).homeLink}
+        </Link>
+      </p>
     </section>
   );
 }
