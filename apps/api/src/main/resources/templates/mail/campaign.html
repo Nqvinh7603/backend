@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!--/* Offer and announcement campaigns, and the weekly digest: optional heading, a body already escaped and turned into
+       inline-styled HTML by MailMarkdown, the Pro offer box, one optional button. */-->
+<html th:replace="~{layout.html :: layout(~{::content})}" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="content">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td class="pad" style="padding:40px 48px 36px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+        <h1 th:if="${heading != null}" class="fg h1" style="margin:0 0 16px 0;font-size:24px;line-height:32px;font-weight:700;color:#131a2b;" th:text="${heading}">Heading</h1>
+        <th:block th:utext="${bodyHtml}"></th:block>
+        <table th:if="${offerLines != null}" role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 24px 0;">
+          <tr>
+            <td class="rule" style="border:1px solid #cdd2dc;padding:16px 20px;">
+              <p th:if="${offerCode != null}" class="muted" style="margin:0 0 8px 0;font-size:14px;line-height:22px;color:#576074;">
+                <span th:text="${offerCodeLabel}">Code</span>
+                <strong class="fg" style="font-family:'JetBrains Mono',Menlo,Consolas,monospace;font-size:18px;letter-spacing:1px;color:#131a2b;" th:text="${offerCode}">CODE</strong>
+              </p>
+              <p th:each="line, it : ${offerLines}" class="fg" th:style="${it.first} ? 'margin:0 0 4px 0;font-size:18px;line-height:26px;font-weight:700;color:#131a2b;' : 'margin:0 0 4px 0;font-size:15px;line-height:24px;color:#131a2b;'" th:text="${line}">Line</p>
+            </td>
+          </tr>
+        </table>
+        <th:block th:if="${url != null}">
+          <div style="height:8px;line-height:8px;font-size:8px;">&nbsp;</div>
+          <table th:replace="~{parts.html :: button(${url}, ${label})}"></table>
+          <div style="height:28px;line-height:28px;font-size:28px;">&nbsp;</div>
+          <th:block th:replace="~{parts.html :: fallback(${url})}"></th:block>
+        </th:block>
+      </td>
+    </tr>
+  </table>
+</th:block>
+</body>
+</html>

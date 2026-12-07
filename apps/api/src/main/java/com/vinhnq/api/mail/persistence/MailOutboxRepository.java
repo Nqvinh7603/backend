@@ -82,6 +82,10 @@ public class MailOutboxRepository {
 		return jpa.countSince(recipient, kind, since);
 	}
 
+	public int deletePending(long campaignId) {
+		return jpa.deletePending(campaignId);
+	}
+
 	public int deleteFinishedBefore(Instant before) {
 		return jpa.deleteFinishedBefore(before);
 	}

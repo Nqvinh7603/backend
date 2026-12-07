@@ -1,5 +1,7 @@
 package com.vinhnq.api.mail.domain;
 
+import java.util.Set;
+
 /** Values of {@link MailMessage#kind()}: per-recipient throttling counts messages of one kind. */
 public final class MailKinds {
 
@@ -42,6 +44,22 @@ public final class MailKinds {
 
 	/** Transactional: the member deleted their own account (sent to the address that account had). */
 	public static final String ACCOUNT_DELETED = "account_deleted";
+
+	/** A campaign about the Pro offer running now (voucher in the banner, or the launch promo). */
+	public static final String OFFER = "offer";
+
+	/** A free-form campaign (feature launch…): subject, short Markdown body, optional button. */
+	public static final String ANNOUNCEMENT = "announcement";
+
+	/** Monday evening: what the member learned last week, streak, cards due, one next step. */
+	public static final String WEEKLY_DIGEST = "weekly_digest";
+
+	/** A sample an admin sends to their own address from the admin Email screen ("Gửi thử cho tôi"). */
+	public static final String ADMIN_TEST = "admin_test";
+
+	/** Consent-based mail (campaigns, re-engagement, review reminder, weekly digest); every other kind is transactional. */
+	public static final Set<String> MARKETING = Set.of(NEW_POST, OFFER, ANNOUNCEMENT, REENGAGE, REVIEW_REMINDER,
+			WEEKLY_DIGEST);
 
 	private MailKinds() {
 	}

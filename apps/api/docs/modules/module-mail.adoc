@@ -5,6 +5,7 @@
 |Spring components
 |_Services_
 
+* `c.v.a.m.application.MailAutomations`
 * `c.v.a.m.application.MailService`
 * `c.v.a.m.application.OutboxDispatcher`
 
@@ -15,7 +16,9 @@ _Configuration properties_
 _Others_
 
 * `c.v.a.m.application.MailComposer`
+* `c.v.a.m.application.MailSamples`
 * `c.v.a.m.application.OutboxPoller`
 |Bean references
-|* `c.v.a.s.config.AppProperties` (in Shared)
+|* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.s.config.AppProperties` (in Shared)
 |===

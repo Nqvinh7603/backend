@@ -66,6 +66,15 @@ public class OfferService {
 				offers.triedPro(userId) && !offers.isDismissed(userId, offer.key())));
 	}
 
+	/**
+	 * The offer the site advertises now, as a member who never redeemed it sees it (for an offer email campaign);
+	 * empty when nothing runs. Pro members are the campaign's audience filter, not checked here.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<LaunchOffer> advertised() {
+		return running(0L, clock.instant());
+	}
+
 	/** The X on the Today card: hidden for this offer only; a new offer shows again. */
 	@Transactional
 	public void dismiss(long userId, String key) {

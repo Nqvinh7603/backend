@@ -25,6 +25,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
@@ -35,6 +37,9 @@ class ReengageTest extends IntegrationTestSupport {
 
 	@Autowired
 	ReengageService reengage;
+
+	@Autowired
+	MailAutomations automations;
 
 	/** 10:00 Vietnam time today: inside the default 08:00–21:00 window. */
 	private final Instant now = at(LocalTime.of(10, 0));
@@ -91,6 +96,23 @@ class ReengageTest extends IntegrationTestSupport {
 			.contentType(MediaType.APPLICATION_FORM_URLENCODED)
 			.content("List-Unsubscribe=One-Click")).andExpect(status().isNoContent());
 		assertThat(optedOut(en)).isTrue();
+	}
+
+	@Test
+	void givenAdminSwitchedReengagementOff_whenRun_thenNothingIsQueuedOrClaimed_andOnAgainSends() {
+		AppUser member = inactiveMember("vi");
+		AppUser owner = existingUser(SystemRole.OWNER);
+		try {
+			automations.setEnabled(owner.id(), MailAutomation.REENGAGE, false);
+			assertThat(reengage.run(now)).isZero();
+			assertThat(jdbc.queryForObject("select count(*) from reengage_mail where user_id = ?", Integer.class,
+					member.id()))
+				.isZero();
+		}
+		finally {
+			automations.setEnabled(owner.id(), MailAutomation.REENGAGE, true);
+		}
+		assertThat(reengage.run(now)).isEqualTo(1);
 	}
 
 	@Test

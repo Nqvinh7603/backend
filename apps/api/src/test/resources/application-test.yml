@@ -25,6 +25,10 @@ app:
     cron: "-" # tests run the re-engagement mail explicitly
   review-reminder:
     cron: "-" # tests run the review reminder explicitly
+  campaign:
+    cron: "-" # tests start scheduled campaigns explicitly
+  weekly-digest:
+    cron: "-" # tests run the weekly digest explicitly
   cdn:
     poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
     schedule-interval: 1h

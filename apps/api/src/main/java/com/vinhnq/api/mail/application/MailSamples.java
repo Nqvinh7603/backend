@@ -1,0 +1,80 @@
+package com.vinhnq.api.mail.application;
+
+import com.vinhnq.api.mail.domain.MailAutomation;
+import com.vinhnq.api.mail.domain.MailKinds;
+import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.NewPostMail;
+import com.vinhnq.api.mail.domain.ReengageMail;
+import com.vinhnq.api.mail.domain.WelcomeMail;
+import com.vinhnq.api.shared.config.AppProperties;
+import java.time.Duration;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/**
+ * The real template of each automated mail filled with sample data, for the admin Email screen's preview and "send me
+ * a test". Links point at real pages; unsubscribe links carry a dummy token (they open the page, change nothing).
+ */
+@Component
+public class MailSamples {
+
+	static final String NAME = "Minh";
+
+	private final MailComposer composer;
+
+	private final String baseUrl;
+
+	MailSamples(MailComposer composer, AppProperties app) {
+		this.composer = composer;
+		this.baseUrl = app.baseUrl();
+	}
+
+	public MailMessage sample(MailAutomation automation, MailLocale locale, String to) {
+		String unsubscribe = url(locale, "/unsubscribe/?token=sample");
+		return switch (automation) {
+			case WELCOME -> composer.welcome(locale, to,
+					new WelcomeMail(url(locale, "/interview/caching-redis/cache-aside-pattern/"),
+							url(locale, "/architecture/kafka-consumer-group/"),
+							url(locale, "/practice/sql/wallet-count-per-user/"), 3));
+			case REVIEW_REMINDER -> composer.reviewReminder(locale, to, 12, 6, url(locale, "/interview/review/"),
+					unsubscribe, null);
+			case REENGAGE -> composer.reengage(locale, to,
+					new ReengageMail(url(locale, "/interview/transactions/transactional-self-invocation-rollback-rules/"),
+							"code", 3),
+					unsubscribe, null);
+			case CONTRIBUTION_ACCEPTED -> composer.notice(MailKinds.CONTRIBUTION_ACCEPTED, "contributionAccepted",
+					locale, to, NAME, "/me/contributions/", List.of(), 7,
+					locale == MailLocale.EN ? "Cache stampede: add the lock-based fix" : "Cache stampede: thêm cách khoá");
+			case CAMPAIGNS -> composer.newPost(locale, to,
+					new NewPostMail(locale == MailLocale.EN ? "Kafka consumer groups, explained with a simulation"
+							: "Kafka consumer group: hiểu bằng mô phỏng",
+							locale == MailLocale.EN ? "How partitions are shared out, and what a rebalance really costs."
+									: "Partition được chia cho consumer ra sao, và rebalance tốn gì.",
+							url(locale, "/posts/"), null, null),
+					unsubscribe, null);
+			case WEEKLY_DIGEST -> composer.weeklyDigest(locale, to, 14, 5, 12, 6, url(locale, "/interview/review/"),
+					unsubscribe, null);
+			case PRO_EXPIRING -> composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, to, NAME, "/pro/",
+					List.of(), "31/12/2026");
+			case PRO -> composer.notice(MailKinds.PRO_APPROVED, "proApproved", locale, to, NAME, "/interview/",
+					List.of(), composer.text("proApproved.until", locale, "31/12/2026"));
+			case ACCOUNT_DELETED -> composer.notice(MailKinds.ACCOUNT_DELETED, "accountDeleted", locale, to, NAME, "/",
+					List.of());
+			case AUTH -> composer.verifyEmail(locale, to, NAME, url(locale, "/verify-email/?token=sample"),
+					Duration.ofHours(24));
+		};
+	}
+
+	/** {@link #sample} as a test mail: own kind (not counted as the automation's sends), subject marked as a test. */
+	public MailMessage test(MailAutomation automation, MailLocale locale, String to) {
+		MailMessage sample = sample(automation, locale, to);
+		String prefix = locale == MailLocale.EN ? "[Test] " : "[Gửi thử] ";
+		return new MailMessage(MailKinds.ADMIN_TEST, to, prefix + sample.subject(), sample.html(), sample.text());
+	}
+
+	private String url(MailLocale locale, String path) {
+		return baseUrl + (locale == MailLocale.EN ? "/en" : "") + path;
+	}
+
+}

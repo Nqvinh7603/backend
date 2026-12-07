@@ -1,11 +1,15 @@
 package com.vinhnq.api.newsletter.application;
 
+import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.newsletter.domain.ReengageSent;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
+import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
+import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.pro.application.ProTrialProperties;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.Duration;
@@ -48,6 +52,12 @@ public class ReengageService {
 
 	private final ReengageProperties properties;
 
+	private final MailAutomations automations;
+
+	private final ReviewReminderRepository reminders;
+
+	private final WeeklyDigestRepository digests;
+
 	private final ProTrialProperties trial;
 
 	private final ApplicationEventPublisher events;
@@ -56,12 +66,16 @@ public class ReengageService {
 
 	ReengageService(ReengageRepository repository, MailService mail, MailComposer composer, NewsletterService newsletter,
 			ReengageProperties properties, ProTrialProperties trial, ApplicationEventPublisher events,
+			MailAutomations automations, ReviewReminderRepository reminders, WeeklyDigestRepository digests,
 			AppProperties app) {
 		this.repository = repository;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
 		this.properties = properties;
+		this.automations = automations;
+		this.reminders = reminders;
+		this.digests = digests;
 		this.trial = trial;
 		this.events = events;
 		this.baseUrl = app.baseUrl();
@@ -76,12 +90,15 @@ public class ReengageService {
 	/** {@link #run(Instant)} with explicit settings. */
 	@Transactional
 	public int run(Instant now, ReengageProperties settings) {
-		if (!settings.enabled() || !settings.inWindow(LocalTime.ofInstant(now, ZONE))) {
+		if (!settings.enabled() || !settings.inWindow(LocalTime.ofInstant(now, ZONE))
+				|| !automations.isEnabled(MailAutomation.REENGAGE)) {
 			return 0;
 		}
 		repository.lockSender();
 		long room = Math.min(settings.hourlyCap() - repository.sentSince(now.minus(Duration.ofHours(1))),
-				mail.bulkQuota().remaining() - repository.sentSince(now.minus(Duration.ofDays(1))));
+				mail.bulkQuota().remaining() - repository.sentSince(now.minus(Duration.ofDays(1)))
+						- reminders.sentSince(now.minus(Duration.ofDays(1)))
+						- digests.sentSince(now.minus(Duration.ofDays(1))));
 		if (room <= 0) {
 			return 0;
 		}

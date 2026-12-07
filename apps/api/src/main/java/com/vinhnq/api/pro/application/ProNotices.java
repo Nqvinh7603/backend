@@ -1,5 +1,7 @@
 package com.vinhnq.api.pro.application;
 
+import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.ProAlert;
@@ -36,6 +38,8 @@ public class ProNotices {
 
 	private final ProProperties properties;
 
+	private final MailAutomations automations;
+
 	/** @return whether a digest was queued (nothing new = no mail) */
 	@Transactional
 	public boolean sendDigest() {
@@ -58,6 +62,11 @@ public class ProNotices {
 	 */
 	@Transactional
 	public int sendExpiring() {
+		// Switched off on the admin Email screen: nothing is marked notified, so switching it back on still reaches
+		// everyone whose Pro ends within the next 7 days.
+		if (!automations.isEnabled(MailAutomation.PRO_EXPIRING)) {
+			return 0;
+		}
 		Instant now = Instant.now();
 		int sent = 0;
 		for (Entitlement e : entitlements.expiringBetween(now, now.plus(Duration.ofDays(7)), BATCH)) {

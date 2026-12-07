@@ -7,10 +7,10 @@ const admin = groups.find((group) => group.key === "admin")!;
 const visibleLabels = (permissions: string[]) => admin.items.filter((item) => canSee(item, permissions)).map((item) => item.label);
 
 describe("admin group of the main sidebar", () => {
-  it("Given an owner, Then five pages (tabs live in each page header, not in the sidebar)", () => {
+  it("Given an owner, Then six pages (tabs live in each page header, not in the sidebar)", () => {
     const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage"];
-    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Cài đặt"]);
-    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/settings/"]);
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Email", "Cài đặt"]);
+    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/settings/"]);
   });
 
   it("Given only comments.moderate, Then Overview and Content only", () => {

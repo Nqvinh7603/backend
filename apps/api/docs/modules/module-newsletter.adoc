@@ -3,11 +3,13 @@
 |Base package
 |`com.vinhnq.api.newsletter`
 |Bean references
-|* `c.v.a.u.application.UserService` (in User)
-* `c.v.a.m.application.MailService` (in Mail)
+|* `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)
+* `c.v.a.p.application.OfferService` (in Pro)
 * `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.s.config.AppProperties` (in Shared)
+* `c.v.a.u.application.UserService` (in User)
 * `c.v.a.p.application.ProTrialProperties` (in Pro)
+* `c.v.a.m.application.MailAutomations` (in Mail)
 * `c.v.a.u.application.CurrentUser` (in User)
 |===
