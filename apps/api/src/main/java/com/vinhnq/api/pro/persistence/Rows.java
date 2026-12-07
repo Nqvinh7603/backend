@@ -16,6 +16,12 @@ final class Rows {
 
 	static final String USER_JOIN = " join app_user u on u.id = x.user_id join role ur on ur.id = u.role_id ";
 
+	/** Like {@link #USER_JOIN} for payment orders: an order outlives its deleted buyer (user_id null, V34). */
+	static final String BUYER_JOIN = " left join app_user u on u.id = x.user_id left join role ur on ur.id = u.role_id ";
+
+	/** What {@link #user} shows for the buyer of an order whose account was deleted. */
+	static final String DELETED_NAME = "Deleted account";
+
 	private Rows() {
 	}
 
@@ -39,6 +45,9 @@ final class Rows {
 	}
 
 	static UserRef user(ResultSet rs) throws SQLException {
+		if (rs.getObject("u_id") == null) {
+			return new UserRef(0, "", DELETED_NAME, null, 0);
+		}
 		return new UserRef(rs.getLong("u_id"), rs.getString("u_email"), rs.getString("u_name"),
 				rs.getString("u_avatar"), rs.getInt("u_rank"));
 	}

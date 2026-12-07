@@ -9,6 +9,7 @@ import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.settings.domain.SignupMode;
+import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.nio.charset.StandardCharsets;
@@ -91,6 +92,45 @@ class LoginRedirectTest extends IntegrationTestSupport {
 
 		assertThat(redirect)
 			.isEqualTo("http://localhost:3000/invite/" + invite.token().value() + "?error=email_mismatch");
+	}
+
+	@Test
+	void givenDeleteAccountReauth_whenStartingLogin_thenFixedReturnPathKept_andGoogleSignInLandsOnTheDeleteBox()
+			throws Exception {
+		var response = mvc.perform(get("/api/auth/login").param("then", "delete-account").param("locale", "en"))
+			.andExpect(status().isFound())
+			.andReturn()
+			.getResponse();
+		String sessionId = new String(Base64.getDecoder().decode(response.getCookie("SESSION").getValue()),
+				StandardCharsets.UTF_8);
+		Session stored = sessions.findById(sessionId);
+		assertThat((String) stored.getAttribute(AuthController.RETURN_ATTRIBUTE))
+			.isEqualTo("/en/me/?reauth=1#delete-account");
+
+		AppUser member = existingUser();
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(AuthController.RETURN_ATTRIBUTE, "/me/?reauth=1#delete-account");
+		long before = System.currentTimeMillis();
+
+		String redirect = handle(googleLogin(member.googleSub(), member.email(), true), session);
+
+		assertThat(redirect).isEqualTo("http://localhost:3000/me/?reauth=1#delete-account");
+		assertThat(session.getAttribute(AuthController.RETURN_ATTRIBUTE)).isNull();
+		assertThat((Long) session.getAttribute(SessionSignIn.SIGNED_IN_AT)).isGreaterThanOrEqualTo(before);
+	}
+
+	@Test
+	void givenUnknownThenParam_whenStartingLogin_thenNoReturnPathStored() throws Exception {
+		var response = mvc.perform(get("/api/auth/login").param("then", "https://evil.example"))
+			.andExpect(status().isFound())
+			.andReturn()
+			.getResponse();
+		if (response.getCookie("SESSION") != null) {
+			String sessionId = new String(Base64.getDecoder().decode(response.getCookie("SESSION").getValue()),
+					StandardCharsets.UTF_8);
+			Session stored = sessions.findById(sessionId);
+			assertThat((Object) stored.getAttribute(AuthController.RETURN_ATTRIBUTE)).isNull();
+		}
 	}
 
 	@Test

@@ -183,7 +183,7 @@ public class PaymentRepository {
 
 	/** PAID_CLAIMED longer than the reminder age and not yet in a digest. */
 	public List<AdminOrder> staleClaims(Instant claimedBefore, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
 				+ " where x.status = 'PAID_CLAIMED' and x.claimed_at <= :before and x.reminded_at is null order by x.id limit :limit")
 			.param("before", Rows.ts(claimedBefore))
 			.param("limit", limit)
@@ -201,7 +201,7 @@ public class PaymentRepository {
 	}
 
 	public List<AdminOrder> page(OrderStatus status, String q, Long before, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
 				+ " where (cast(:status as varchar) is null or x.status = cast(:status as varchar))"
 				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
 				+ " and (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar) or x.code = upper(cast(:raw as varchar)))"
@@ -220,7 +220,7 @@ public class PaymentRepository {
 		if (ids.isEmpty()) {
 			return List.of();
 		}
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
 				+ " where x.id in (:ids)")
 			.param("ids", ids)
 			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))

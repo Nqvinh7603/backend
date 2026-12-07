@@ -37,6 +37,9 @@ public final class MailKinds {
 	/** Transactional, once per member after sign-up: not marketing (no consent check, no monthly cap). */
 	public static final String WELCOME = "welcome";
 
+	/** Transactional: the member deleted their own account (sent to the address that account had). */
+	public static final String ACCOUNT_DELETED = "account_deleted";
+
 	private MailKinds() {
 	}
 

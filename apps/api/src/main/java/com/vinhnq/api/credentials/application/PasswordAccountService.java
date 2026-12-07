@@ -64,6 +64,30 @@ public class PasswordAccountService {
 		return new LoginOutcome.Success(user);
 	}
 
+	/** What {@link #confirmPassword} found. */
+	public enum PasswordCheck {
+
+		CONFIRMED, WRONG, RATE_LIMITED
+
+	}
+
+	/**
+	 * Re-authentication of a signed-in member before a sensitive action (account deletion): the password of their own
+	 * account, under the same failed-attempt limits as the login form (a wrong password counts as a failed login).
+	 */
+	public PasswordCheck confirmPassword(String rawEmail, String password, String ip) {
+		String email = normalize(rawEmail);
+		if (credentials.isLoginRateLimited(email, ip)) {
+			return PasswordCheck.RATE_LIMITED;
+		}
+		String storedHash = credentials.findLoginCandidate(email)
+			.map(c -> c.credential().passwordHash())
+			.orElse(null);
+		boolean matches = hasher.matches(password == null ? "" : password, storedHash);
+		credentials.recordLoginAttempt(email, ip, matches);
+		return matches ? PasswordCheck.CONFIRMED : PasswordCheck.WRONG;
+	}
+
 	public void resetPassword(String token, String password) {
 		String email = credentials.emailForResetToken(token)
 			.orElseThrow(() -> new GoneException("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn"));

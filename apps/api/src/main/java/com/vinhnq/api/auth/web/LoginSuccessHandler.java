@@ -50,6 +50,7 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 				takeInviteToken(request));
 		String newsletterLocale = takeNewsletterOptIn(request);
 		boolean consentCookie = takeConsentCookie(request, response);
+		String returnPath = takeReturnPath(request);
 		switch (result) {
 			case SignInResult.SignedIn signedIn -> {
 				// The sign-up box is consent from sign-up, and only for the account this sign-in created: ticking it
@@ -63,7 +64,8 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
 				// A first Google sign-in lands on /?welcome=1: the web sends the new member back to the page they signed
 				// up from (sob_next cookie) or, without one, to the welcome step. An older web ignores the parameter.
-				response.sendRedirect(app.baseUrl() + (signedIn.created() ? WELCOME_PATH : "/"));
+				response.sendRedirect(app.baseUrl()
+						+ (signedIn.created() ? WELCOME_PATH : returnPath != null ? returnPath : "/"));
 			}
 			case Rejected rejected -> {
 				signOut(request);
@@ -106,6 +108,17 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 			}
 		}
 		return false;
+	}
+
+	/** A fixed return path set by {@code /api/auth/login?then=...}, or null. */
+	private static String takeReturnPath(HttpServletRequest request) {
+		HttpSession session = request.getSession(false);
+		if (session == null) {
+			return null;
+		}
+		Object path = session.getAttribute(AuthController.RETURN_ATTRIBUTE);
+		session.removeAttribute(AuthController.RETURN_ATTRIBUTE);
+		return path instanceof String value ? value : null;
 	}
 
 	/** The locale of a pending newsletter opt-in, or null if the box was not ticked. */
