@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 06/12/2026", en: "Updated: 6 December 2026" };
+const UPDATED = { vi: "Cập nhật: 07/12/2026", en: "Updated: 7 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -103,7 +103,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 - Hồ sơ học **mặc định riêng tư**. Chỉ khi bạn tự chọn tên người dùng và bật **Công khai hồ sơ** ở trang [Tiến độ](/me/), trang \`/u/<tên>\` mới mở cho mọi người: tên, ảnh đại diện, ngày tham gia, chuỗi ngày học, số câu phỏng vấn đã học, số chặng xong, số thuật ngữ đã ôn và hoạt động 14 ngày gần đây. Email và nội dung chi tiết của tiến độ không bao giờ hiện ra. Trang hồ sơ công khai có thể được máy tìm kiếm (Google…) lập chỉ mục; tắt công khai thì trang thành "không tìm thấy" và rơi khỏi kết quả tìm kiếm sau một thời gian.
 - Các số này do máy chủ tính từ tiến độ đã đồng bộ, lưu tạm trong bảng số liệu và tính lại vài phút một lần.
-- Thành viên có học trong kỳ có mặt trên [Bảng xếp hạng](/leaderboard/) của SteelReed (theo tuần và mọi lúc, theo chuỗi ngày, số câu hỏi và điểm Thử thách), tính lại 15 phút một lần; trang bảng không cho máy tìm kiếm lập chỉ mục. Tên và ảnh đại diện của thành viên đang học được hiện công khai trên bảng, không kèm email; chỉ hồ sơ công khai mới có link tới trang hồ sơ. Tài khoản quản trị (chủ site, quản trị viên) không lên bảng. Bạn tắt được bất cứ lúc nào: bật **Ẩn tôi khỏi bảng xếp hạng** ở trang [Tiến độ](/me/) (hoặc "Ẩn tôi" trên thanh báo lần đầu), bạn rời mọi bảng ngay. Tắt công khai thì trang hồ sơ trả "không tìm thấy" và tên trên bảng không còn link.
+- Thành viên có học trong kỳ có mặt trên [Bảng xếp hạng](/leaderboard/) của SteelReed (theo tuần và mọi lúc, theo chuỗi ngày, số câu hỏi và điểm Thử thách), tính lại 15 phút một lần; trang bảng không cho máy tìm kiếm lập chỉ mục. Ảnh đại diện và tên rút gọn của thành viên đang học (tên gọi + chữ cái đầu của họ, vd. "Nguyễn Phương Duy" hiện là "Duy N.") được hiện công khai trên bảng, không kèm email; chỉ hồ sơ công khai mới hiện tên đầy đủ và có link tới trang hồ sơ. Tài khoản quản trị (chủ site, quản trị viên) không lên bảng. Bạn tắt được bất cứ lúc nào: bật **Ẩn tôi khỏi bảng xếp hạng** ở trang [Tiến độ](/me/) (hoặc "Ẩn tôi" trên thanh báo lần đầu), bạn rời mọi bảng ngay. Tắt công khai thì trang hồ sơ trả "không tìm thấy" và trên bảng chỉ còn tên rút gọn, không link.
 
 ## Máy chủ và bên thứ ba
 
@@ -226,7 +226,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 - Your learning profile is **private by default**. Only when you choose a username and turn on **Make my profile public** on the [Progress](/en/me/) page does \`/u/<name>\` open to everyone: your name, profile picture, join date, day streak, interview questions learned, stages completed, terms reviewed and the last 14 days of activity. Your email and the details of your progress are never shown. A public profile page may be indexed by search engines (Google…); make it private and the page answers "not found" and drops out of search results over time.
 - The server computes these numbers from your synced progress, keeps them in a stats table and recomputes them every few minutes.
-- Members who studied in the period appear on the SteelReed [Leaderboard](/en/leaderboard/) (weekly and all time, by streak, by questions and by challenge points), recomputed every 15 minutes; the board itself is not indexed by search engines. The names and profile pictures of active members are shown publicly on the board, never emails; only a public profile gets a link to its profile page. Admin accounts (owner, administrators) are not on the board. You can opt out at any time: turn on **Hide me from the leaderboard** on the [Progress](/en/me/) page (or "Hide me" on the first-time notice) and you leave every board at once. Make the profile private and the page answers "not found" and your name on the board loses its link.
+- Members who studied in the period appear on the SteelReed [Leaderboard](/en/leaderboard/) (weekly and all time, by streak, by questions and by challenge points), recomputed every 15 minutes; the board itself is not indexed by search engines. The profile pictures and short names of active members (given name plus the initial of the family name, e.g. "Nguyễn Phương Duy" shows as "Duy N.") are shown publicly on the board, never emails; only a public profile shows the full name and gets a link to its profile page. Admin accounts (owner, administrators) are not on the board. You can opt out at any time: turn on **Hide me from the leaderboard** on the [Progress](/en/me/) page (or "Hide me" on the first-time notice) and you leave every board at once. Make the profile private and the page answers "not found" and the board shows only your short name, without a link.
 
 ## Hosting and third parties
 

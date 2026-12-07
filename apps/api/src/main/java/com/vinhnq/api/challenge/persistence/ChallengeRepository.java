@@ -2,6 +2,7 @@ package com.vinhnq.api.challenge.persistence;
 
 import com.vinhnq.api.challenge.domain.Challenge;
 import com.vinhnq.api.challenge.domain.ChallengeKind;
+import com.vinhnq.api.shared.domain.ShortName;
 import com.vinhnq.api.shared.security.MemberAlias;
 import java.sql.Date;
 import java.sql.Timestamp;
@@ -18,8 +19,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * daily_challenge (the item of each Vietnam day) and daily_challenge_done (who did it). The ranking reads app_user with
- * the same rule as the learning leaderboard: every active non-staff member who did not hide, by name and avatar (a
- * link with a public profile and a username; the keyed alias only for an empty name).
+ * the same rule as the learning leaderboard: every active non-staff member who did not hide, by avatar and name (the
+ * full name and a link with a public profile and a username, else the short name; the alias only for an empty name).
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -140,8 +141,9 @@ public class ChallengeRepository {
 			.query((rs, n) -> {
 				String name = rs.getString("name");
 				boolean hasName = name != null && !name.isBlank();
-				return new Challenge.RankingRow(rs.getInt("rank"), rs.getBoolean("named") ? rs.getString("username") : null,
-						hasName ? name : null, hasName ? rs.getString("avatar_url") : null,
+				boolean named = rs.getBoolean("named");
+				return new Challenge.RankingRow(rs.getInt("rank"), named ? rs.getString("username") : null,
+						!hasName ? null : named ? name : ShortName.of(name), hasName ? rs.getString("avatar_url") : null,
 						aliases.of(rs.getLong("id")), rs.getLong("points2") / 2.0, rs.getInt("days"));
 			})
 			.list();

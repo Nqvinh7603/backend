@@ -54,7 +54,7 @@ public class ProfileService {
 		catch (DataIntegrityViolationException ex) {
 			throw new ProfileException("username_taken", "This username is taken");
 		}
-		// Going private keeps the rows: the board reads names live and shows the member anonymously from now on.
+		// Going private keeps the rows: the board reads names live and shows the short name, no link, from now on.
 		if (hidden) {
 			profiles.removeFromLeaderboard(userId);
 		}

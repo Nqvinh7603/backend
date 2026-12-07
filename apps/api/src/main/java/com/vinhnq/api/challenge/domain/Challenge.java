@@ -28,15 +28,16 @@ public final class Challenge {
 
 	/**
 	 * A member's place in this week's ranking. {@code rank}: 1 + listed members ahead (null with no point yet);
-	 * {@code listed}: the member did not hide from the boards, so they show on it (by name or anonymously, same rule
-	 * as the learning leaderboard); {@code alias}: their anonymous alias, to mark their own row.
+	 * {@code listed}: the member did not hide from the boards, so they show on it (full or short name, same rule
+	 * as the learning leaderboard); {@code alias}: their keyed alias, to mark their own row.
 	 */
 	public record Standing(Integer rank, double score, int days, boolean listed, String alias) {
 	}
 
 	/**
-	 * A public row of the weekly ranking: a public profile shows username, name and picture; anyone else only the
-	 * keyed {@code alias}. Never an id or email.
+	 * A public row of the weekly ranking: a public profile shows username, full name and picture; anyone else the
+	 * short name ({@link com.vinhnq.api.shared.domain.ShortName}) and picture; the keyed {@code alias} always. Never an
+	 * id or email.
 	 */
 	public record RankingRow(int rank, String username, String name, String avatarUrl, String alias, double score,
 			int days) {

@@ -9,6 +9,7 @@ import com.vinhnq.api.profile.domain.ProfileSettings;
 import com.vinhnq.api.profile.persistence.ProfileRepository;
 import com.vinhnq.api.progress.application.ProgressService;
 import com.vinhnq.api.progress.domain.Progress;
+import com.vinhnq.api.shared.domain.ShortName;
 import com.vinhnq.api.shared.security.MemberAlias;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,10 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reads the precomputed boards, and rebuilds them. Opt-out since 06/12/2026: every active non-staff member with synced
- * progress is ranked unless they hid from the boards, by name and avatar (a link only with a public profile; a keyed alias
- * only when the name is empty). The job
- * recomputes stats only where they can have changed (see ProfileJpaRepository#staleUserIds), in batches with one
- * progress query each, then ranks the four boards in SQL into leaderboard_entry, all in one transaction.
+ * progress is ranked unless they hid from the boards. Not anonymous: a public profile shows the full name, avatar and a
+ * link; any other member the short name (given name + family initial, see {@link ShortName}) and avatar, no link; a
+ * keyed alias only when the name is empty. The job recomputes stats only where they can have changed (see
+ * ProfileJpaRepository#staleUserIds), in batches with one progress query each, then ranks the four boards in SQL into
+ * leaderboard_entry, all in one transaction.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -96,10 +98,15 @@ public class LeaderboardService {
 		profiles.dismissNotice(userId);
 	}
 
-	/** Public form of a stored row: the name of a public profile, else only the alias. Never the id or email. */
+	/**
+	 * Public form of a stored row, never the id or email. A public profile: full name, avatar and username (the web
+	 * links it). Any other listed member: the short name ({@link ShortName}, "Nguyễn Phương Duy" → "Duy N.") and the
+	 * avatar, no username. An empty name: only the keyed alias.
+	 */
 	LeaderboardRow row(BoardEntry e) {
 		boolean named = e.name() != null && !e.name().isBlank();
-		return new LeaderboardRow(e.position(), e.rank(), e.named() ? e.username() : null, named ? e.name() : null,
+		String name = !named ? null : e.named() ? e.name() : ShortName.of(e.name());
+		return new LeaderboardRow(e.position(), e.rank(), e.named() ? e.username() : null, name,
 				named ? e.avatarUrl() : null, aliases.of(e.userId()), e.value());
 	}
 

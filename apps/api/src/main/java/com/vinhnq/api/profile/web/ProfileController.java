@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Public profile and leaderboard reads are open and cacheable; the settings need a session. */
 @RestController
-@Tag(name = "Profiles", description = "Opt-in public learning profiles and the opt-out, anonymous leaderboard")
+@Tag(name = "Profiles", description = "Opt-in public learning profiles and the opt-out leaderboard")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProfileController {
 
@@ -66,7 +66,7 @@ class ProfileController {
 	}
 
 	/**
-	 * Choose a username, switch the profile public or private (private keeps the member on the boards, anonymously)
+	 * Choose a username, switch the profile public or private (private keeps the member on the boards by short name)
 	 * and/or hide from every leaderboard.
 	 */
 	@PutMapping("/api/me/profile")
