@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,9 +17,12 @@ import { ORDER_KINDS, ORDERS_DEFAULTS, inboxPath, readOrdersView, statusesFor, t
 import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch } from "./data-table";
 import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
+import { findRow, readRowParam, rowParam } from "./order-detail-format";
+import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
+import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
-import { canManagePro, type Actor } from "./rbac";
+import { canManagePro, has, type Actor } from "./rbac";
 import { errorMessage } from "./use-resource";
 
 const COLUMNS = 7;
@@ -39,6 +42,7 @@ const TEXT = {
     empty: "Không có đơn hay yêu cầu nào khớp bộ lọc.",
     cancel: "Huỷ",
     confirmed: "Đã xác nhận đơn.",
+    rowLabel: (what: string, who: string) => `Mở chi tiết ${what} của ${who}`,
   },
   en: {
     search: "Search order code or email",
@@ -54,6 +58,7 @@ const TEXT = {
     empty: "No order or request matches these filters.",
     cancel: "Cancel",
     confirmed: "Order confirmed.",
+    rowLabel: (what: string, who: string) => `Open details of ${what} by ${who}`,
   },
 } satisfies Record<Locale, unknown>;
 
@@ -64,6 +69,7 @@ type Dialog = { kind: "approve" | "reject"; request: ProRequest } | { kind: "can
 // mặc định Tất cả, mới nhất trước; dòng cần xử lý (đơn báo đã chuyển, yêu cầu chờ duyệt) luôn ghim đầu, nền hổ phách, nút
 // làm ngay trên dòng. Lọc ?kind= (đơn / yêu cầu), ?status= (cả "action"), ?q= (mã đơn hoặc email), tất cả trong URL.
 // 50 dòng một lần, "Tải thêm" đi tiếp theo con trỏ. Quyền members.approve; luật hạng chép từ API để tắt nút vô dụng.
+// Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết (?row=order-<id> | request-<id>); nút trên dòng không mở ngăn.
 export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = TEXT[locale];
   const pro = proStrings(locale);
@@ -121,7 +127,16 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
   const current = state?.key === key ? state : null;
   const shown = current ?? state;
   const isLoading = !current;
-  const setFilter = (change: Record<string, string>) => setParams(change, "push", ORDERS_DEFAULTS);
+  const setFilter = (change: Record<string, string>) => setParams({ ...change, row: null }, "push", ORDERS_DEFAULTS);
+  const selectedRef = readRowParam(params);
+  const selected = findRow(shown?.items, selectedRef);
+  const open = (item: InboxItem) => setParams({ row: rowParam(item) }, "push");
+  const permission = (item: InboxItem) => {
+    const user = item.kind === "ORDER" ? item.order.user : item.request.user;
+    const allowed = canManagePro(actor, user);
+    return { allowed, reason: allowed ? undefined : user.id === actor.id ? pro.self : pro.noRight };
+  };
+  const actionsOf = (item: InboxItem, className?: string) => <ItemActions item={item} className={className} {...permission(item)} labels={{ confirm: pro.confirmShort, cancel: t.cancel, approve: pro.approve, reject: pro.reject }} onConfirm={confirm} onDialog={setDialog} />;
   // Đổi loại thì bỏ trạng thái không có ở loại mới (Đã duyệt không có ở đơn thanh toán).
   const setKind = (kind: string) => setFilter({ kind, ...(statusesFor(kind as OrderKind).includes(view.status) ? {} : { status: "all" }) });
   const statusLabel = (status: OrderStatusFilter) => (status === "all" ? t.all : status === "action" ? t.action : status in pro.orderStatus ? pro.orderStatus[status as keyof typeof pro.orderStatus] : pro.requestStatus[status as keyof typeof pro.requestStatus]);
@@ -157,11 +172,25 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
             {!state && <SkeletonRows columns={COLUMNS} />}
             {current && !current.error && current.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null }, "push")) : undefined} />}
             {shown?.items.map((item) => {
-              const allowed = canManagePro(actor, item.kind === "ORDER" ? item.order.user : item.request.user);
               const user = item.kind === "ORDER" ? item.order.user : item.request.user;
-              const reason = allowed ? undefined : user.id === actor.id ? pro.self : pro.noRight;
+              const isSelected = item === selected;
+              const onOpen = (event: MouseEvent<HTMLTableRowElement>) => isRowOpenClick(event.currentTarget, event.target as Element) && open(item);
+              const onKey = (event: KeyboardEvent<HTMLTableRowElement>) => {
+                if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                event.preventDefault();
+                open(item);
+              };
               return (
-                <TableRow key={`${item.kind}-${item.kind === "ORDER" ? item.order.id : item.request.id}`} className={cn(item.pinned && "bg-warning-bg/40 hover:bg-warning-bg/60")}>
+                <TableRow
+                  key={`${item.kind}-${item.kind === "ORDER" ? item.order.id : item.request.id}`}
+                  data-order-row
+                  tabIndex={0}
+                  aria-label={t.rowLabel(item.kind === "ORDER" ? item.order.code : t.request, user.name || user.email)}
+                  aria-selected={isSelected}
+                  className={cn("cursor-pointer outline-none focus-visible:bg-item-hover", item.pinned && "bg-warning-bg/40 hover:bg-warning-bg/60", isSelected && "bg-primary-light hover:bg-primary-light")}
+                  onClick={onOpen}
+                  onKeyDown={onKey}
+                >
                   {item.kind === "ORDER" ? (
                     <>
                       <TableCell className="py-3 pl-4 font-mono text-meta font-semibold tracking-wide">{item.order.code}</TableCell>
@@ -193,34 +222,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                     </>
                   )}
                   <TableCell className="text-ui whitespace-nowrap text-muted-foreground tabular-nums">{time.format(new Date(item.kind === "ORDER" ? item.order.createdAt : item.request.createdAt))}</TableCell>
-                  <TableCell className="pr-4">
-                    {item.pinned && (
-                      <div className="flex justify-end gap-2" title={reason}>
-                        {item.kind === "ORDER" ? (
-                          <>
-                            <Button size="sm" disabled={!allowed} onClick={() => confirm(item.order)}>
-                              <Check aria-hidden />
-                              {pro.confirmShort}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled={!allowed} onClick={() => setDialog({ kind: "cancel", order: item.order })}>
-                              {t.cancel}
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button size="sm" disabled={!allowed} onClick={() => setDialog({ kind: "approve", request: item.request })}>
-                              <Check aria-hidden />
-                              {pro.approve}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled={!allowed} onClick={() => setDialog({ kind: "reject", request: item.request })}>
-                              <X aria-hidden />
-                              {pro.reject}
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </TableCell>
+                  <TableCell className="pr-4">{item.pinned && actionsOf(item)}</TableCell>
                 </TableRow>
               );
             })}
@@ -236,6 +238,19 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           </Button>
         </div>
       )}
+
+      <OrderDetailSheet
+        locale={locale}
+        item={selected}
+        canOpenPerson={has(actor, "users.read")}
+        actions={selected?.pinned && (
+          <div className="flex flex-col gap-2">
+            {actionsOf(selected, "justify-start")}
+            {permission(selected).reason && <p className="text-meta text-muted-foreground">{permission(selected).reason}</p>}
+          </div>
+        )}
+        onClose={() => setParams({ row: null }, "replace")}
+      />
 
       {dialog?.kind === "approve" && <ApproveDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "reject" && <RejectDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={reload} />}
@@ -253,8 +268,32 @@ function Buyer({ name, email }: { name?: string; email: string }) {
   );
 }
 
-// Nhãn trạng thái không xuống dòng: cần xử lý (hổ phách), xong (xanh), chờ chuyển (xanh dương), còn lại xám.
-export function StatusBadge({ status, label, isAction = false }: { status: string; label: string; isAction?: boolean }) {
-  const tone = isAction ? "bg-warning-bg text-warning" : status === "CONFIRMED" || status === "APPROVED" || status === "ACCEPTED" ? "bg-success-bg text-success" : status === "PENDING" ? "bg-primary-light text-primary" : status === "REJECTED" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
-  return <span className={cn("inline-flex h-6 items-center px-2 text-meta font-medium whitespace-nowrap", tone)}>{label}</span>;
+// Nút xử lý của một dòng cần xử lý (trên bảng và trong ngăn chi tiết). Chặn click / phím nổi lên dòng để không mở ngăn.
+function ItemActions({ item, allowed, reason, labels, className, onConfirm, onDialog }: { item: InboxItem; className?: string; allowed: boolean; reason?: string; labels: { confirm: string; cancel: string; approve: string; reject: string }; onConfirm: (order: PaymentOrder) => void; onDialog: (dialog: Dialog) => void }) {
+  return (
+    <div className={cn("flex justify-end gap-2", className)} title={reason} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      {item.kind === "ORDER" ? (
+        <>
+          <Button size="sm" disabled={!allowed} onClick={() => onConfirm(item.order)}>
+            <Check aria-hidden />
+            {labels.confirm}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!allowed} onClick={() => onDialog({ kind: "cancel", order: item.order })}>
+            {labels.cancel}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button size="sm" disabled={!allowed} onClick={() => onDialog({ kind: "approve", request: item.request })}>
+            <Check aria-hidden />
+            {labels.approve}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!allowed} onClick={() => onDialog({ kind: "reject", request: item.request })}>
+            <X aria-hidden />
+            {labels.reject}
+          </Button>
+        </>
+      )}
+    </div>
+  );
 }

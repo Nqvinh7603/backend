@@ -16,7 +16,7 @@ import { CONTENT_DEFAULTS, CONTENT_STATUSES, CONTENT_TYPES, mergePinned, moderat
 import { BanList, commentStrings, targetHref, type QueueItem } from "./comment-bans";
 import { EmptyRow, FilterSelect, SkeletonRows, TablePagination } from "./data-table";
 import { LoadError } from "./list-states";
-import { StatusBadge } from "./orders-panel";
+import { StatusBadge } from "./order-detail-sheet";
 import { canModerateAuthor, has, type Actor } from "./rbac";
 import { adminStrings } from "./strings";
 import { FETCH_ALL_SIZE } from "./table-state";
