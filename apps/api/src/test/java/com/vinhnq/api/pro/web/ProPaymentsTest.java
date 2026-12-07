@@ -48,6 +48,11 @@ class ProPaymentsTest extends ProSupport {
 		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\"}");
 	}
 
+	/**
+	 * Given a guest on a Pro paywall, when the public price list is read,
+	 * then it carries prices, the promo and the free member's daily Pro trial (so the paywall quotes the real numbers),
+	 * and nothing about the caller.
+	 */
 	@Test
 	void givenGuest_whenReadingPlans_thenPricesAndPromoWithoutSession_andNothingPersonal() throws Exception {
 		mvc.perform(get("/api/pro/plans").param("locale", "vi"))
@@ -57,6 +62,10 @@ class ProPaymentsTest extends ProSupport {
 			.andExpect(jsonPath("$.plans[0].promo").doesNotExist())
 			.andExpect(jsonPath("$.plans[1].months").value(12))
 			.andExpect(jsonPath("$.paymentsEnabled").isBoolean())
+			.andExpect(jsonPath("$.trial.answersPerDay").value(3))
+			.andExpect(jsonPath("$.trial.postsPerDay").value(3))
+			.andExpect(jsonPath("$.trial.codePerDay").value(3))
+			.andExpect(jsonPath("$.trial.mocksPerDay").value(1))
 			.andExpect(jsonPath("$.tier").doesNotExist())
 			.andExpect(jsonPath("$.order").doesNotExist());
 		// Straight in the DB (no admin edit): the cached list keeps the old prices until it is evicted or expires.

@@ -1,4 +1,4 @@
-import { effectivePrice, isLifetime, type ProPlan, type ProStatus, type TrialCount } from "./types";
+import { effectivePrice, isLifetime, type ProPlan, type ProStatus, type TrialAllowance, type TrialCount } from "./types";
 
 // Lúc nào mời Pro và mời thế nào (05/12/2026, kế hoạch kích hoạt): thành viên chưa Pro có lượt dùng thử mỗi ngày (giờ Việt Nam),
 // API đếm và chặn; ở đây chỉ chọn chữ và nút cho đúng tình huống. Không khoá thêm nội dung nào đang miễn phí.
@@ -11,8 +11,15 @@ export type UpsellState = { kind: "pro" } | { kind: "guest"; perDay: number } | 
 
 export const DEFAULT_TRIAL_PER_DAY: Record<TrialKind, number> = { answers: 3, code: 3, mock: 1, posts: 3 };
 
-export function upsellState({ isSignedIn, status, kind }: { isSignedIn: boolean; status: ProStatus | null | undefined; kind: TrialKind }): UpsellState {
-  if (!isSignedIn) return { kind: "guest", perDay: DEFAULT_TRIAL_PER_DAY[kind] };
+// Số lượt mỗi ngày của tài khoản miễn phí cho một loại: số của API (/pro/plans) nếu có, không thì mặc định của API.
+export function trialPerDay(kind: TrialKind, allowance?: TrialAllowance | null) {
+  if (!allowance) return DEFAULT_TRIAL_PER_DAY[kind];
+  const value = { answers: allowance.answersPerDay, code: allowance.codePerDay, mock: allowance.mocksPerDay, posts: allowance.postsPerDay }[kind];
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_TRIAL_PER_DAY[kind];
+}
+
+export function upsellState({ isSignedIn, status, kind, allowance }: { isSignedIn: boolean; status: ProStatus | null | undefined; kind: TrialKind; allowance?: TrialAllowance | null }): UpsellState {
+  if (!isSignedIn) return { kind: "guest", perDay: trialPerDay(kind, allowance) };
   if (status && (status.tier === "PRO" || status.bypass)) return { kind: "pro" };
   const count: TrialCount | undefined = status?.trial?.[kind];
   if (!count) return { kind: "exhausted", limit: 0 };

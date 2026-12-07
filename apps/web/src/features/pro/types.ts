@@ -29,6 +29,9 @@ export type ProOrder = {
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
 // posts: lượt đọc đủ bài Pro (API trước 05/12/2026 chưa có).
+// GET /api/pro/plans (công khai, 07/12/2026): lượt dùng thử Pro mỗi ngày của tài khoản miễn phí, lấy từ cấu hình API
+// (app.pro.trial.*). Bảng mời của khách ghi đúng các số này. API cũ không có trường này.
+export type TrialAllowance = { answersPerDay: number; codePerDay: number; mocksPerDay: number; postsPerDay: number };
 export type TrialStatus = { answers: TrialCount; code: TrialCount; mock: TrialCount; posts?: TrialCount; resetAt?: string | null };
 export type ProStatus = {
   tier: Tier;
