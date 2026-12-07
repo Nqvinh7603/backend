@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
 import { formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, type CheckoutStage } from "./checkout-flow";
 import { CopyField } from "./copy-field";
@@ -171,7 +172,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} />;
 
   const hasLifetime = status.lifetime === true && !status.bypass;
-  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatDate(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
   const isClaimed = hasOpenOrder && order.status === "PAID_CLAIMED";
   const isExpired = countdown === 0;
   const pick = (code: string) => {

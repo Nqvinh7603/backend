@@ -139,6 +139,68 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/admin/people?consent=maybe").with(signedInAs(owner))).andExpect(status().isBadRequest());
 	}
 
+	/**
+	 * Given a paid member with a 7-day admin extension on top, a member gifted by an admin, a referral-only member, a
+	 * contribution-only member and a member whose payment is over but who holds a live gift,
+	 * when listing, then each row names the highest-ranked live source (paid > gifted > earned) and flags a live
+	 * payment.
+	 */
+	@Test
+	void givenStackedSources_whenListing_thenPrimarySourceIsRankedAndPaidFlagged() throws Exception {
+		AppUser paidPlusGift = tagged("paidgift");
+		AppUser gifted = tagged("gifted");
+		AppUser referred = tagged("referred");
+		AppUser contributor = tagged("contrib");
+		AppUser lapsed = tagged("lapsed");
+		pro(paidPlusGift.id(), "PAYMENT", "now() - interval '20 days'", "now() + interval '10 days'", false);
+		pro(paidPlusGift.id(), "MANUAL", "now() - interval '1 day'", "now() + interval '17 days'", false);
+		pro(gifted.id(), "INVITE", "now() - interval '2 days'", "now() + interval '5 days'", false);
+		pro(gifted.id(), "REFERRAL", "now() - interval '1 day'", "now() + interval '6 days'", false);
+		pro(referred.id(), "REFERRAL", "now() - interval '1 day'", "now() + interval '7 days'", false);
+		pro(contributor.id(), "CONTRIBUTION", "now() - interval '1 day'", "now() + interval '30 days'", false);
+		pro(lapsed.id(), "PAYMENT", "now() - interval '40 days'", "now() - interval '10 days'", false);
+		pro(lapsed.id(), "MANUAL", "now() - interval '1 day'", "now() + interval '7 days'", false);
+
+		String body = list("query=" + tag);
+
+		assertThat(proOf(body, paidPlusGift.id())).containsEntry("primarySource", "PAYMENT").containsEntry("paid", true)
+			.containsEntry("source", "MANUAL");
+		assertThat(proOf(body, gifted.id())).containsEntry("primarySource", "INVITE").containsEntry("paid", false);
+		assertThat(proOf(body, referred.id())).containsEntry("primarySource", "REFERRAL").containsEntry("paid", false);
+		assertThat(proOf(body, contributor.id())).containsEntry("primarySource", "CONTRIBUTION")
+			.containsEntry("paid", false);
+		assertThat(proOf(body, lapsed.id())).containsEntry("primarySource", "MANUAL").containsEntry("paid", false);
+	}
+
+	/**
+	 * Given paid, paid-plus-gift, gifted, revoked-payment and free members, when filtering plan=paid or plan=gifted,
+	 * then paid holds every live Pro with a live payment, gifted every other live Pro, and total matches the page.
+	 */
+	@Test
+	void givenPaidAndGiftedPro_whenFilteringByPlan_thenServerSplitsThem() throws Exception {
+		AppUser paid = tagged("paid");
+		AppUser paidPlusGift = tagged("paidgift");
+		AppUser gifted = tagged("gifted");
+		AppUser revokedPayment = tagged("revokedpay");
+		AppUser free = tagged("free");
+		pro(paid.id(), "PAYMENT", "now() - interval '1 day'", "now() + interval '30 days'", false);
+		pro(paidPlusGift.id(), "PAYMENT", "now() - interval '1 day'", "now() + interval '30 days'", false);
+		pro(paidPlusGift.id(), "MANUAL", "now()", "now() + interval '7 days'", false);
+		pro(gifted.id(), "CONTRIBUTION", "now() - interval '1 day'", "now() + interval '30 days'", false);
+		pro(revokedPayment.id(), "PAYMENT", "now() - interval '1 day'", "now() + interval '30 days'", true);
+		pro(revokedPayment.id(), "MANUAL", "now() - interval '1 day'", "now() + interval '3 days'", false);
+
+		String paidBody = list("query=" + tag + "&plan=paid");
+		String giftedBody = list("query=" + tag + "&plan=GIFTED");
+
+		assertThat(ids(paidBody)).containsExactly(paidPlusGift.id(), paid.id());
+		assertThat((Integer) JsonPath.read(paidBody, "$.total")).isEqualTo(2);
+		assertThat(ids(giftedBody)).containsExactly(revokedPayment.id(), gifted.id());
+		assertThat((Integer) JsonPath.read(giftedBody, "$.total")).isEqualTo(2);
+		assertThat(ids(list("query=" + tag + "&plan=pro"))).hasSize(4).doesNotContain(free.id());
+		assertThat(ids(list("query=" + tag + "&plan=gifted&size=1&offset=1"))).containsExactly(gifted.id());
+	}
+
 	@Test
 	void givenProfileStats_whenListing_thenLearnedQuestionsPerRow() throws Exception {
 		AppUser learner = tagged("learner");
@@ -222,6 +284,11 @@ class AdminPeopleTest extends IntegrationTestSupport {
 	private static List<Long> ids(String body) {
 		List<Number> ids = JsonPath.read(body, "$.items[*].id");
 		return ids.stream().map(Number::longValue).toList();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> proOf(String body, long id) {
+		return (Map<String, Object>) row(body, id).get("pro");
 	}
 
 	private static Map<String, Object> row(String body, long id) {

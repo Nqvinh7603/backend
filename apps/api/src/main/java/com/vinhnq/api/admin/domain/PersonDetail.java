@@ -25,6 +25,8 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 
 	public static final int REQUESTS_LIMIT = 5;
 
+	public static final int ENTITLEMENTS_LIMIT = 20;
+
 	public static final int ACTIVITY_DAYS = 14;
 
 	/**
@@ -89,7 +91,21 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	public record FunnelEvent(LocalDate day, String event, String detail, Instant at) {
 	}
 
-	public record Payments(List<Order> orders, List<ProRequest> requests, Referral referral) {
+	/** @param entitlements every Pro period, live or past, newest start first */
+	public record Payments(List<Order> orders, List<ProRequest> requests, Referral referral,
+			List<Grant> entitlements) {
+	}
+
+	/**
+	 * One Pro period.
+	 * @param source PAYMENT, MANUAL, INVITE, REFERRAL or CONTRIBUTION
+	 * @param expiresAt exclusive end, null = no end
+	 * @param active not revoked, started and not over
+	 * @param grantedBy the admin who granted or confirmed it, null for automatic grants
+	 * @param note the admin note (or the system's note for automatic grants)
+	 */
+	public record Grant(long id, String source, Instant startsAt, Instant expiresAt, boolean active,
+			Instant revokedAt, Inviter grantedBy, String note, Long orderId) {
 	}
 
 	public record Order(String code, String plan, int amountVnd, String status, Instant createdAt,

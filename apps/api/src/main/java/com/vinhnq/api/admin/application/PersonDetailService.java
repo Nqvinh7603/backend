@@ -38,7 +38,8 @@ public class PersonDetailService {
 				detail.code(userId), detail.trial(userId),
 				new PersonDetail.Saved(progress[2], detail.recentSaved(userId, lang)), detail.boards(userId),
 				detail.funnel(userId),
-				new PersonDetail.Payments(detail.orders(userId), detail.requests(userId), detail.referral(userId)),
+				new PersonDetail.Payments(detail.orders(userId), detail.requests(userId), detail.referral(userId),
+						detail.entitlements(userId)),
 				detail.activity(userId));
 		audit.record(actorId, AUDIT_ACTION, "user:" + userId, Map.of());
 		return result;

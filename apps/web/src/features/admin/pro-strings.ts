@@ -6,7 +6,7 @@ const strings = {
   vi: {
     requestStatus: { PENDING: "Đang chờ", APPROVED: "Đã duyệt", REJECTED: "Từ chối", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<ProRequestStatus | "ALL", string>,
     orderStatus: { PENDING: "Chờ chuyển", PAID_CLAIMED: "Báo đã chuyển", CONFIRMED: "Đã xác nhận", EXPIRED: "Hết hạn", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<OrderStatus | "ALL", string>,
-    source: { MANUAL: "Cấp tay", INVITE: "Lời mời", PAYMENT: "Thanh toán", REFERRAL: "Giới thiệu" } satisfies Record<EntitlementSource, string>,
+    source: { MANUAL: "Cấp tay", INVITE: "Lời mời", PAYMENT: "Thanh toán", REFERRAL: "Giới thiệu", CONTRIBUTION: "Đóng góp" } satisfies Record<EntitlementSource, string>,
     alertKind: { LIMIT_HIT: "Chạm giới hạn ngày", MULTI_COUNTRY: "Nhiều quốc gia", MULTI_SESSION: "Nhiều phiên", BURST: "Xem dồn dập" } satisfies Record<ProAlertKind, string>,
     alertFilter: { OPEN: "Chưa xem", ALL: "Tất cả" },
     search: "Tìm theo email",
@@ -117,7 +117,7 @@ const strings = {
   en: {
     requestStatus: { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled", ALL: "All" },
     orderStatus: { PENDING: "Awaiting transfer", PAID_CLAIMED: "Marked as paid", CONFIRMED: "Confirmed", EXPIRED: "Expired", CANCELLED: "Cancelled", ALL: "All" },
-    source: { MANUAL: "Manual", INVITE: "Invite", PAYMENT: "Payment", REFERRAL: "Referral" },
+    source: { MANUAL: "Manual", INVITE: "Invite", PAYMENT: "Payment", REFERRAL: "Referral", CONTRIBUTION: "Contribution" },
     alertKind: { LIMIT_HIT: "Daily limit hit", MULTI_COUNTRY: "Many countries", MULTI_SESSION: "Many sessions", BURST: "Burst viewing" },
     alertFilter: { OPEN: "Unread", ALL: "All" },
     search: "Search by email",
