@@ -4,7 +4,7 @@ level: junior
 access: free
 order: 120
 subtopic: messaging-basics
-tags: [queue, pub-sub, messaging-patterns]
+tags: [queue, pub-sub, messaging-patterns, rabbitmq]
 posts: [message-broker-va-cach-chon, rabbitmq-exchange-queue-routing]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]
 quiz:

@@ -4,7 +4,7 @@ level: senior
 access: pro_only
 order: 480
 subtopic: indexes
-tags: [index, production, migration]
+tags: [index, production, migration, flyway]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-query-investigation-sql, composite-index-leftmost-prefix]
 quiz:

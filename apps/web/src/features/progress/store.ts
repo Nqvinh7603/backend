@@ -123,6 +123,16 @@ export function gradeCard(cardId: string, remembered: boolean, now = Date.now())
   });
 }
 
+// Đưa nhiều câu vào Ôn lại một lượt (Hồ sơ dự án: các câu "Chưa"): cùng lịch với trả lời "quên" (hộp 1, quay lại sau
+// 1 ngày) nhưng không tính là thẻ đã ôn hôm nay, vì người dùng chưa ôn câu nào.
+export function queueForReview(cardIds: string[], now = Date.now()) {
+  if (cardIds.length === 0) return;
+  updateProgress((draft) => {
+    const cards = (draft.cards ??= {});
+    for (const id of cardIds) cards[id] = nextSchedule(cards[id], false, now);
+  });
+}
+
 // Tự chấm một câu phỏng vấn thử (1–5): giữ điểm gần nhất của câu đó và tính vào hôm nay.
 export function scoreInterview(cardId: string, score: number, now = Date.now()) {
   const clamped = Math.min(5, Math.max(1, Math.round(score)));
