@@ -9,6 +9,7 @@ import { commentTarget } from "@/features/comments/types";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { FocusReader } from "@/features/interview/focus-reader";
 import { QuestionHeader } from "@/features/interview/question-header";
+import { QuestionReadBeacon } from "@/features/interview/question-read-beacon";
 import { getInterviewTopics, getQuestionPage, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
@@ -141,6 +142,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           </div>
         )}
         <CommentSection locale={lang} target={commentTarget("question", question.id)} />
+        <QuestionReadBeacon question={`${topic.id}/${question.slug}`} />
       </article>
     </FocusReader>
   );

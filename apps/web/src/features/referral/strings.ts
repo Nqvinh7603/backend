@@ -6,7 +6,7 @@ const TEXT = {
     title: "Mời bạn bè",
     lead: "Gửi link riêng của bạn cho bạn bè đang ôn phỏng vấn backend.",
     how: [
-      "Bạn của bạn đăng ký qua link này, rồi trong 14 ngày đầu học 5 mục khác nhau trên site trong 2 ngày khác nhau (mở đáp án Pro, chạy code bài tập, đọc bài Pro, làm thử thách hằng ngày): bạn ấy được 7 ngày Pro. Tiến độ chỉ lưu trong trình duyệt không được tính.",
+      "Bạn của bạn đăng ký qua link này, rồi trong 14 ngày đầu học 5 mục khác nhau trên site trong 2 ngày khác nhau (đọc câu hỏi phỏng vấn, mở đáp án Pro, chạy code bài tập, đọc bài Pro, làm thử thách hằng ngày): bạn ấy được 7 ngày Pro. Tiến độ chỉ lưu trong trình duyệt không được tính.",
       "Mỗi người bạn như vậy cho bạn thêm 7 ngày Pro, tối đa 60 ngày. Pro cộng nối vào hạn hiện có.",
       "Bạn cần có tài khoản từ 3 ngày và đã học 5 câu. Tự mời chính mình không được tính.",
     ],
@@ -28,7 +28,7 @@ const TEXT = {
     title: "Invite friends",
     lead: "Send your personal link to friends preparing for backend interviews.",
     how: [
-      "Your friend signs up through this link, then within their first 14 days studies 5 different items on the site on 2 different days (opening Pro answers, running exercise code, reading Pro posts, doing the daily challenge): they get 7 days of Pro. Progress kept only in the browser does not count.",
+      "Your friend signs up through this link, then within their first 14 days studies 5 different items on the site on 2 different days (reading interview questions, opening Pro answers, running exercise code, reading Pro posts, doing the daily challenge): they get 7 days of Pro. Progress kept only in the browser does not count.",
       "Each such friend gives you 7 days of Pro, up to 60 days in total. Pro is added after any Pro you already have.",
       "Your account must be at least 3 days old with 5 questions studied. Inviting yourself does not count.",
     ],

@@ -25,7 +25,7 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội
 ## Khi bạn chỉ đọc
 
 - Đọc bài viết, thư viện và trang Giới thiệu không cần tài khoản.
-- Site không dùng công cụ phân tích của bên thứ ba, không quảng cáo, không gắn mã theo dõi của bên thứ ba. Ngoài nhật ký xem đáp án Pro (mục [Pro](#pro) bên dưới), site chỉ đếm lượt đọc ẩn danh của từng bài.
+- Site không dùng công cụ phân tích của bên thứ ba, không quảng cáo, không gắn mã theo dõi của bên thứ ba. Ngoài nhật ký xem đáp án Pro (mục [Pro](#pro) bên dưới) và câu hỏi đã đọc khi bạn đăng nhập (mục Tiến độ học bên dưới), site chỉ đếm lượt đọc ẩn danh của từng bài.
 - **Lượt đọc bài:** khi bạn ở lại một bài khoảng 10 giây hoặc cuộn xuống, trình duyệt gửi tên bài kèm một mã ngẫu nhiên (localStorage \`sr-reader\`), để mỗi người chỉ được đếm một lần mỗi bài mỗi ngày. Máy chủ lưu tên bài, ngày và mã băm có khoá (đổi theo từng ngày) của mã đó và của IP, không lưu IP gốc, và xoá sau 3 ngày. Chỉ con số tổng của mỗi bài được giữ lại.
 - Tiến độ (bài đã đọc, thẻ ôn, mục đã lưu…) nằm trong trình duyệt của bạn, ở localStorage với khoá \`vinhnq-progress\`. Khi chưa đăng nhập, dữ liệu này không rời máy bạn.
 - Để chống lạm dụng, máy chủ đếm số trang mỗi địa chỉ IP xem trong 10 phút. Bộ đếm chỉ nằm trong bộ nhớ, không ghi xuống đĩa.
@@ -41,6 +41,8 @@ Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi nh
 ## Tiến độ học
 
 Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng bộ lên máy chủ để học tiếp trên máy khác: bài đã đọc và đọc tới đâu, lịch ôn thẻ, câu phỏng vấn đã học, điểm tự chấm khi phỏng vấn thử, bước bài tập đã tick, mục đã lưu, kế hoạch học và số việc đã làm mỗi ngày.
+
+**Câu hỏi đã đọc.** Khi bạn đã đăng nhập và để trang một câu hỏi phỏng vấn (miễn phí hay Pro) mở khoảng 10 giây, máy chủ ghi: tài khoản, câu hỏi, ngày và giờ (mỗi câu một lần mỗi ngày). Không ghi IP hay trình duyệt. Dùng để biết bạn đã học thật, ví dụ khi tính phần thưởng mời bạn bè; không tính vào giới hạn câu Pro mỗi ngày. Tự xoá sau 90 ngày.
 
 ## Pro
 
@@ -120,6 +122,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 - Thư đã gửi: 30 ngày.
 - Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm; khi tài khoản bị xoá, đơn chỉ còn mã đơn, gói, số tiền, ngày và trạng thái, không còn gắn với bạn.
 - Nhật ký xem đáp án Pro: 90 ngày.
+- Câu hỏi đã đọc khi đăng nhập: 90 ngày.
 - Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
 - Người vận hành site xem được bản tóm tắt hoạt động của một tài khoản (đăng nhập, tiến độ, thanh toán; với bảng cá nhân chỉ là số lượng, không xem nội dung) để hỗ trợ và chống lạm dụng; mỗi lần xem đều được ghi nhật ký.
 - Để hỗ trợ và xử lý sự cố, người vận hành site có thể đăng nhập vào tài khoản của bạn (tối đa 30 phút mỗi lần, không đổi được email, mật khẩu hay thanh toán); mỗi phiên như vậy đều được ghi nhật ký.
@@ -153,7 +156,7 @@ ${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the 
 ## When you only read
 
 - Posts, the library and the About page need no account.
-- The site uses no third-party analytics, no ads and no third-party tracking code. Besides the Pro answer view log (under [Pro](#pro) below), it only counts anonymous reads per post.
+- The site uses no third-party analytics, no ads and no third-party tracking code. Besides the Pro answer view log (under [Pro](#pro) below) and the questions you read while signed in (under Learning progress below), it only counts anonymous reads per post.
 - **Post reads:** when you stay on a post for about 10 seconds or scroll down, your browser sends the post name with a random id (localStorage \`sr-reader\`), so each reader counts once per post per day. The server stores the post name, the day and keyed hashes (changing every day) of that id and of your IP, never the raw IP, and deletes them after 3 days. Only each post's total is kept.
 - Your progress (posts read, review cards, saved items…) lives in your browser, in localStorage under the key \`vinhnq-progress\`. While you are signed out, it never leaves your device.
 - To prevent abuse, the server counts how many pages each IP address views in a 10-minute window. The counter lives in memory only and is never written to disk.
@@ -169,6 +172,8 @@ This data is used only to sign you in, save your progress and send the emails be
 ## Learning progress
 
 When you are signed in, the data in \`vinhnq-progress\` syncs to the server so you can continue on another device: posts read and how far, the review-card schedule, interview questions learned, self-scores from mock interviews, exercise steps ticked, saved items, your study plan and a daily activity count.
+
+**Questions read.** When you are signed in and keep an interview question page (free or Pro) open for about 10 seconds, the server records your account, the question, the day and the time (each question once per day). No IP or browser data is stored. It shows that you really studied, for example when settling invite rewards, and never counts toward the daily Pro limit. Deleted automatically after 90 days.
 
 ## Pro
 
@@ -248,6 +253,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 - Sent emails: 30 days.
 - Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years; once the account is deleted an order keeps only its code, plan, amount, dates and status, no longer linked to you.
 - Pro answer view log: 90 days.
+- Questions read while signed in: 90 days.
 - Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
 - The site operator can view a summary of an account's activity (sign-ins, progress, payments; for personal boards only the counts, never the content) for support and abuse prevention; every view is logged.
 - For support and troubleshooting, the site operator may sign in as your account (at most 30 minutes at a time, without access to your email, password or payments); every such session is logged.
