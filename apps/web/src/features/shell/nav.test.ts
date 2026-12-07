@@ -45,7 +45,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "review-pr", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -126,5 +126,15 @@ describe("roadmap entry", () => {
   it("Given the Roadmap menu item, Then it links to /roadmap/ in both languages", () => {
     expect(groups[0].items.find((item) => item.key === "roadmap")?.href).toBe("/roadmap/");
     expect(navGroups("en", getStrings("en").web.menu)[0].items.find((item) => item.key === "roadmap")?.href).toBe("/en/roadmap/");
+  });
+});
+
+describe("unreleased features", () => {
+  it("Given Review PR, When /api/me has not turned the flag on, Then the menu item is hidden; with the flag it shows", () => {
+    const item = groups.find((group) => group.key === "main")!.items.find((i) => i.key === "review-pr")!;
+    expect(item).toMatchObject({ href: "/review-pr/", feature: "reviewPr" });
+    expect(canSee(item, [], undefined)).toBe(false);
+    expect(canSee(item, ["users.read"], { reviewPr: false })).toBe(false);
+    expect(canSee(item, [], { reviewPr: true })).toBe(true);
   });
 });

@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: loyalty-service
+  datasource:
+    url: jdbc:postgresql://db:5432/loyalty
+    username: loyalty
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: loyalty-service
+      auto-offset-reset: earliest
+      enable-auto-commit: true ##commit-before-processing
+      auto-commit-interval: 1s ##commit-before-processing
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer

@@ -24,6 +24,7 @@ import { legacyAdminRedirect } from "@/features/admin/sections";
 import { classifySqlDataRoute } from "@/features/sql-practice/gate";
 import { sqlExerciseAccess } from "@/features/sql-practice/server/catalog";
 import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
+import { isReviewPrPath, reviewPrAccess } from "@/features/review-pr/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -160,7 +161,16 @@ async function route(request: NextRequest): Promise<Response> {
     if (hasFileSuffix(pathname) || parseViewAs(viewAsCookie) || !(await canPreview(sessionId))) return errorPage(404, locale, MEMBER_HEADERS);
     isPreview = true;
   }
-  const isGated = isGatedRequest(pathname) || content?.status === "members";
+  // Review PR do AI viết (features/review-pr/gate.ts): chưa ra mắt, chỉ phiên có cờ reviewPr của API mở được; mọi người
+  // khác (kể cả khách, kể cả quản trị đang "xem với vai trò") nhận 404 như trang không tồn tại.
+  const isReviewPr = isReviewPrPath(normalized);
+  if (isReviewPr) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const access = reviewPrAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
+  }
+  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr;
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.

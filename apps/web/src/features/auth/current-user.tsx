@@ -28,6 +28,8 @@ export type CurrentUser = {
   proExpiresAt?: string | null;
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
   impersonation?: ImpersonationInfo | null;
+  // Tính năng chưa ra mắt mà phiên này mở được (API quyết, cùng một công tắc với cổng ở proxy): chỉ để hiện mục menu.
+  features?: { reviewPr?: boolean };
 } & MarketingFields;
 
 export function isProUser(user: CurrentUser | null) {
@@ -58,7 +60,7 @@ function readViewAsCookie() {
 export function viewAsUser(user: CurrentUser | null, viewAs: ViewAs | null): CurrentUser | null {
   if (!user || !viewAs || !user.bypass) return user;
   if (viewAs === "guest") return null;
-  return { ...user, tier: viewAs === "pro" ? "PRO" : "MEMBER", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined };
+  return { ...user, tier: viewAs === "pro" ? "PRO" : "MEMBER", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
 }
 
 // Bật / tắt "xem với vai trò" (chỉ quản trị thấy nút): cookie 8 giờ rồi tải lại trang, để cả proxy lẫn bộ nhớ đệm phía trình duyệt

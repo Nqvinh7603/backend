@@ -1,0 +1,78 @@
+{
+  "order": 1,
+  "level": "junior",
+  "topic": "jpa-hibernate",
+  "minutes": 6,
+  "title": {
+    "vi": "API danh sách đơn hàng cho trang quản trị",
+    "en": "Order list API for the admin page"
+  },
+  "pr": {
+    "number": 214,
+    "branch": "agent/order-list-endpoint",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(order): add GET /api/orders list endpoint"
+  },
+  "files": [
+    "src/main/java/com/example/shop/order/OrderController.java",
+    "src/main/java/com/example/shop/order/OrderService.java",
+    "src/main/java/com/example/shop/order/OrderSummaryResponse.java"
+  ],
+  "issues": [
+    {
+      "id": "n-plus-one",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "fixFile": "src/main/java/com/example/shop/order/OrderRepository.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-n-plus-one-problem",
+          "title": {
+            "vi": "N+1 query là gì? Phát hiện và xử lý thế nào?",
+            "en": "What is the N+1 query problem, and how do you detect and fix it?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-fetch-type-lazy-vs-eager",
+          "title": {
+            "vi": "FetchType LAZY và EAGER khác nhau thế nào? Nên đặt mặc định ra sao?",
+            "en": "How do FetchType LAZY and EAGER differ, and what should the default be?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-entitygraph-vs-join-fetch",
+          "title": {
+            "vi": "@EntityGraph khác JOIN FETCH thế nào? Fetch nhiều collection cùng lúc có bẫy gì?",
+            "en": "How does @EntityGraph differ from JOIN FETCH? What goes wrong when fetching several collections at once?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-pagination",
+      "categories": [
+        "PERFORMANCE",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/shop/order/OrderController.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/spring-data-pagination-pageable",
+          "title": {
+            "vi": "Phân trang trong Spring Data hoạt động thế nào? Page khác Slice ra sao?",
+            "en": "How does pagination work in Spring Data? How is Page different from Slice?"
+          }
+        },
+        {
+          "ref": "sql-queries/offset-vs-keyset-pagination",
+          "title": {
+            "vi": "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?",
+            "en": "What are LIMIT and OFFSET for? Why is a large OFFSET slow, and what do you use instead?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,10 @@
 == ApiApplication
 plantuml::components.puml[,,format=svg]
 
+== Audit
+plantuml::module-audit.puml[,,format=svg]
+include::module-audit.adoc[]
+
 == Shared
 plantuml::module-shared.puml[,,format=svg]
 include::module-shared.adoc[]
@@ -9,9 +13,9 @@ include::module-shared.adoc[]
 plantuml::module-acquisition.puml[,,format=svg]
 include::module-acquisition.adoc[]
 
-== Audit
-plantuml::module-audit.puml[,,format=svg]
-include::module-audit.adoc[]
+== Admin
+plantuml::module-admin.puml[,,format=svg]
+include::module-admin.adoc[]
 
 == Board
 plantuml::module-board.puml[,,format=svg]
@@ -21,10 +25,6 @@ include::module-board.adoc[]
 plantuml::module-idetoken.puml[,,format=svg]
 include::module-idetoken.adoc[]
 
-== Turnstile
-plantuml::module-turnstile.puml[,,format=svg]
-include::module-turnstile.adoc[]
-
 == Mail
 plantuml::module-mail.puml[,,format=svg]
 include::module-mail.adoc[]
@@ -33,13 +33,17 @@ include::module-mail.adoc[]
 plantuml::module-rbac.puml[,,format=svg]
 include::module-rbac.adoc[]
 
+== Reviewpr
+plantuml::module-reviewpr.puml[,,format=svg]
+include::module-reviewpr.adoc[]
+
+== Turnstile
+plantuml::module-turnstile.puml[,,format=svg]
+include::module-turnstile.adoc[]
+
 == User
 plantuml::module-user.puml[,,format=svg]
 include::module-user.adoc[]
-
-== Admin
-plantuml::module-admin.puml[,,format=svg]
-include::module-admin.adoc[]
 
 == Comment
 plantuml::module-comment.puml[,,format=svg]

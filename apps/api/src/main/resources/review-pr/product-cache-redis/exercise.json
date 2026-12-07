@@ -1,0 +1,142 @@
+{
+  "order": 5,
+  "level": "senior",
+  "topic": "caching-redis",
+  "minutes": 15,
+  "title": {
+    "vi": "Cache chi tiết sản phẩm bằng Redis",
+    "en": "Cache product details in Redis"
+  },
+  "pr": {
+    "number": 618,
+    "branch": "agent/product-detail-cache",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "perf(catalog): cache product detail in Redis (cache-aside)"
+  },
+  "files": [
+    "src/main/java/com/example/catalog/ProductQueryService.java",
+    "src/main/java/com/example/catalog/ProductAdminService.java"
+  ],
+  "issues": [
+    {
+      "id": "stampede",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductQueryService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-avalanche-breakdown",
+          "title": {
+            "vi": "Cache avalanche, cache breakdown (hot key hết hạn) là gì và xử lý thế nào?",
+            "en": "What are cache avalanche and cache breakdown (hot key expiry), and how do you handle them?"
+          }
+        },
+        {
+          "ref": "caching-redis/cache-aside-pattern",
+          "title": {
+            "vi": "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?",
+            "en": "How does cache-aside work, and why does cache hit rate matter?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "null-cached-forever",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductQueryService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-penetration-bloom-filter",
+          "title": {
+            "vi": "Cache penetration là gì, cache null và Bloom filter giải quyết nó thế nào?",
+            "en": "What is cache penetration, and how do null caching and Bloom filters solve it?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-ttl",
+      "categories": [
+        "DESIGN",
+        "BUG",
+        "PERFORMANCE"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductQueryService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-ttl-too-short-too-long",
+          "title": {
+            "vi": "TTL trong cache là gì? Đặt TTL quá ngắn hoặc quá dài gây ra vấn đề gì, và chọn TTL thế nào?",
+            "en": "What is a cache TTL? What goes wrong when it is too short or too long, and how do you choose it?"
+          }
+        },
+        {
+          "ref": "caching-redis/redis-ttl-expiration-eviction",
+          "title": {
+            "vi": "TTL trong Redis hoạt động thế nào và khi Redis đầy bộ nhớ thì chuyện gì xảy ra?",
+            "en": "How does TTL work in Redis, and what happens when Redis runs out of memory?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "evict-before-commit",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductAdminService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-db-consistency-race",
+          "title": {
+            "vi": "Làm sao giữ cache nhất quán với DB khi xoá cache thất bại hoặc có race giữa reader và writer?",
+            "en": "How do you keep the cache consistent with the DB when cache deletes fail or readers race with writers?"
+          }
+        },
+        {
+          "ref": "caching-redis/cache-invalidation-delete-vs-update",
+          "title": {
+            "vi": "Khi dữ liệu thay đổi, nên update hay xoá key cache, và ghi DB trước hay xoá cache trước?",
+            "en": "When data changes, should you update or delete the cache key, and write the DB or delete the cache first?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-eventlistener-vs-transactional",
+          "title": {
+            "vi": "@EventListener và @TransactionalEventListener khác nhau thế nào? Khi nào dùng Kafka thay Spring event?",
+            "en": "@EventListener vs @TransactionalEventListener: what's the difference, and when do you use Kafka instead?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "redis-hard-dependency",
+      "categories": [
+        "DESIGN",
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductQueryService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-aside-pattern",
+          "title": {
+            "vi": "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?",
+            "en": "How does cache-aside work, and why does cache hit rate matter?"
+          }
+        },
+        {
+          "ref": "caching-redis/multi-level-cache-local-redis",
+          "title": {
+            "vi": "Khi nào dùng local cache trong JVM thay vì (hoặc cùng với) Redis?",
+            "en": "When should you use an in-JVM local cache instead of (or alongside) Redis?"
+          }
+        }
+      ]
+    }
+  ]
+}

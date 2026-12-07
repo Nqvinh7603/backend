@@ -1,0 +1,96 @@
+{
+  "order": 2,
+  "level": "junior",
+  "topic": "transactions",
+  "minutes": 8,
+  "title": {
+    "vi": "Chuyển tiền giữa hai ví",
+    "en": "Transfer money between two wallets"
+  },
+  "pr": {
+    "number": 87,
+    "branch": "agent/wallet-transfer",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(wallet): add wallet-to-wallet transfer"
+  },
+  "files": [
+    "src/main/java/com/example/wallet/WalletService.java",
+    "src/main/java/com/example/wallet/Wallet.java",
+    "src/main/java/com/example/wallet/TransferRequest.java"
+  ],
+  "issues": [
+    {
+      "id": "missing-transactional",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/wallet/WalletService.java",
+      "related": [
+        {
+          "ref": "transactions/acid-transaction-properties",
+          "title": {
+            "vi": "ACID là gì? Database đảm bảo atomicity và durability bằng cách nào?",
+            "en": "What is ACID? How does a database guarantee atomicity and durability?"
+          }
+        },
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "money-double",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/wallet/Wallet.java",
+      "related": [
+        {
+          "ref": "java-core/bigdecimal-money-floating-point",
+          "title": {
+            "vi": "Vì sao 0.1 + 0.2 != 0.3 và không dùng double để tính tiền? Dùng BigDecimal thế nào cho đúng?",
+            "en": "Why is 0.1 + 0.2 != 0.3, and why not use double for money? How do you use BigDecimal correctly?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "negative-amount",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/wallet/TransferRequest.java",
+      "related": [
+        {
+          "ref": "web-api/bean-validation-request-dto",
+          "title": {
+            "vi": "Validate request DTO trong Spring thế nào, và vì sao validation ở tầng API chưa đủ?",
+            "en": "How do you validate request DTOs in Spring, and why is API-level validation not enough?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ownership",
+      "categories": [
+        "SECURITY"
+      ],
+      "fixFile": "src/main/java/com/example/wallet/WalletService.java",
+      "related": [
+        {
+          "ref": "security/idor-object-level-authorization",
+          "title": {
+            "vi": "User đổi /orders/123 thành /orders/124 và xem được đơn người khác: lỗi gì, sửa thế nào?",
+            "en": "A user changes /orders/123 to /orders/124 and sees someone else's order: what's the bug and the fix?"
+          }
+        }
+      ]
+    }
+  ]
+}

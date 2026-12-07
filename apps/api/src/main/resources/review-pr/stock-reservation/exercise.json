@@ -1,0 +1,94 @@
+{
+  "order": 4,
+  "level": "mid",
+  "topic": "transactions",
+  "minutes": 12,
+  "title": {
+    "vi": "Giữ tồn kho khi đặt hàng",
+    "en": "Reserve stock when an order is placed"
+  },
+  "pr": {
+    "number": 502,
+    "branch": "agent/reserve-stock",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(inventory): reserve stock for order lines, prevent overselling"
+  },
+  "files": [
+    "src/main/java/com/example/inventory/InventoryService.java",
+    "src/main/java/com/example/inventory/OutOfStockException.java",
+    "src/main/java/com/example/inventory/OrderLine.java"
+  ],
+  "issues": [
+    {
+      "id": "check-then-act",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/inventory/ProductRepository.java",
+      "related": [
+        {
+          "ref": "transactions/lost-update-write-skew-serializable",
+          "title": {
+            "vi": "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?",
+            "en": "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
+          }
+        },
+        {
+          "ref": "transactions/optimistic-vs-pessimistic-locking",
+          "title": {
+            "vi": "Optimistic và pessimistic locking khác nhau thế nào? Khi nào dùng cái nào?",
+            "en": "How do optimistic and pessimistic locking differ, and when do you use each?"
+          }
+        },
+        {
+          "ref": "transactions/concurrent-seat-booking-no-double-sell",
+          "title": {
+            "vi": "Thiết kế giữ chỗ/đặt vé sao cho không bao giờ bán một ghế cho hai người khi đồng thời?",
+            "en": "How do you design seat holds/booking so a seat is never sold twice under concurrency?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "synchronized-commit",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/inventory/InventoryService.java",
+      "related": [
+        {
+          "ref": "concurrency/synchronized-how-it-works",
+          "title": {
+            "vi": "synchronized hoạt động thế nào và khoá vào đối tượng nào?",
+            "en": "How does synchronized work, and which object does it lock?"
+          }
+        },
+        {
+          "ref": "transactions/optimistic-locking-version-column",
+          "title": {
+            "vi": "Optimistic locking bằng cột version hoạt động thế nào? Vì sao không dùng timestamp?",
+            "en": "How does optimistic locking with a version column work, and why not use a timestamp?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "checked-no-rollback",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/inventory/OutOfStockException.java",
+      "related": [
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        }
+      ]
+    }
+  ]
+}

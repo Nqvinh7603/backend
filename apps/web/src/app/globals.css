@@ -45,6 +45,15 @@
   --color-success-bg: var(--success-bg);
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
+  /* Review PR (features/review-pr): nền dòng của diff. */
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-diff-flag: var(--diff-flag);
+  --color-diff-selected: var(--diff-selected);
+  --color-diff-flash: var(--diff-flash);
+  --color-diff-hover: var(--diff-hover);
+  --color-diff-add-fg: var(--diff-add-fg);
+  --color-diff-del-fg: var(--diff-del-fg);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -167,6 +176,21 @@
   --chart-3: #10b981;
   --chart-4: #f59e0b;
   --chart-5: #f43f5e;
+  /* Review PR: diff kiểu GitHub. Màu chữ tô cú pháp đều ≥ 4.5:1 trên nền dòng thêm / xoá. */
+  --diff-add: #e8f7ec;
+  --diff-del: #fdecef;
+  --diff-flag: #fff4d6;
+  --diff-selected: #e3ebfd;
+  --diff-flash: #cddbfb;
+  --diff-hover: rgb(15 23 42 / 0.045);
+  --diff-add-fg: #15803d;
+  --diff-del-fg: #be123c;
+  --tok-keyword: #1d4ed8;
+  --tok-string: #166534;
+  --tok-comment: #5b6577;
+  --tok-number: #9a3412;
+  --tok-meta: #92400e;
+  --tok-type: #0f766e;
   /* Mô phỏng: gói tin đi qua (ok), lỗi, sự kiện bất đồng bộ. */
   --signal-ok: #16a34a;
   --signal-warn: #d97706;
@@ -218,6 +242,20 @@
   --signal-ok: #4ade80;
   --signal-warn: #fbbf24;
   --signal-event: #60a5fa;
+  --diff-add: rgb(74 222 128 / 0.09);
+  --diff-del: rgb(251 113 133 / 0.10);
+  --diff-flag: rgb(251 191 36 / 0.12);
+  --diff-selected: rgb(96 165 250 / 0.16);
+  --diff-flash: rgb(96 165 250 / 0.3);
+  --diff-hover: rgb(255 255 255 / 0.045);
+  --diff-add-fg: #4ade80;
+  --diff-del-fg: #fb7185;
+  --tok-keyword: #93c5fd;
+  --tok-string: #86efac;
+  --tok-comment: #94a3b8;
+  --tok-number: #fdba74;
+  --tok-meta: #fcd34d;
+  --tok-type: #5eead4;
   --terminal: #070a12;
   --elevation-card: none;
   --elevation-card-hover: none;
@@ -340,3 +378,16 @@ body:has([data-board]) .shell-content > footer { display: none; }
   }
 }
 @keyframes nav-progress { from { transform: scaleX(0.08); } to { transform: scaleX(0.85); } }
+
+/* Review PR (features/review-pr): màu cú pháp của diff và cửa sổ code, class tok-* của @lezer/highlight classHighlighter. */
+.diff-code .tok-keyword,
+.diff-code .tok-bool,
+.diff-code .tok-atom { color: var(--tok-keyword); }
+.diff-code .tok-string { color: var(--tok-string); }
+.diff-code .tok-comment { color: var(--tok-comment); font-style: italic; }
+.diff-code .tok-number { color: var(--tok-number); }
+.diff-code .tok-meta { color: var(--tok-meta); }
+.diff-code .tok-typeName,
+.diff-code .tok-className { color: var(--tok-type); }
+.diff-code .tok-propertyName { color: var(--tok-keyword); }
+.diff-code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
