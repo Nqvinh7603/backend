@@ -278,9 +278,19 @@ jobs:
           # API mới khởi động (và chạy Flyway) TRONG KHI API cũ vẫn phục vụ: migration phải tương thích ngược (expand/contract).
           if [ "$API_BUILT" = "true" ]; then infra/deploy.sh switch api; else infra/deploy.sh ensure api; fi
           # Idempotent: tạo role nếu chưa có, cấp quyền, đặt mật khẩu từ ~/sob/.env. Mật khẩu chỉ đi qua stdin, mọi output bị nuốt.
+          # psql tới DB của app: container "db" (VPS cũ, profile localdb) hoặc DB ngoài (DB_HOST trong .env, SSL bắt buộc).
+          envv() { grep "^$1=" ~/sob/.env | tail -1 | cut -d= -f2-; }
+          dbpsql() {
+            if [ -n "$(envv DB_HOST)" ]; then
+              PGPASSWORD="$(envv DB_PASSWORD)" docker run --rm -i -e PGPASSWORD -e PGSSLMODE=require postgres:16-alpine \
+                psql -h "$(envv DB_HOST)" -p "$(envv DB_PORT | grep . || echo 5432)" -U "$(envv DB_USER)" -d "$(envv DB_NAME)" "$@"
+            else
+              docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml exec -T db psql -U backend -d backend "$@"
+            fi
+          }
           runner_pw=$(grep '^RUNNER_DB_PASSWORD=' ~/sob/.env | tail -1 | cut -d= -f2-)
           if ! { cat apps/runner/runner-role.sql; printf "alter role sob_runner login password '%s';\n" "$runner_pw"; } \
-              | compose exec -T db psql -q -v ON_ERROR_STOP=1 -U backend -d backend >/dev/null 2>&1; then
+              | dbpsql -q -v ON_ERROR_STOP=1 >/dev/null 2>&1; then
             echo "::error::could not apply apps/runner/runner-role.sql"; exit 1
           fi
           unset runner_pw
@@ -312,8 +322,18 @@ jobs:
       # Bài tập code: runner phải gửi heartbeat (bảng code_runner); thiếu thì chỉ cảnh báo, site vẫn chạy (API trả 503 cho lệnh chạy).
       - name: Runner heartbeat
         run: |
+          # psql tới DB của app: container "db" (VPS cũ, profile localdb) hoặc DB ngoài (DB_HOST trong .env, SSL bắt buộc).
+          envv() { grep "^$1=" ~/sob/.env | tail -1 | cut -d= -f2-; }
+          dbpsql() {
+            if [ -n "$(envv DB_HOST)" ]; then
+              PGPASSWORD="$(envv DB_PASSWORD)" docker run --rm -i -e PGPASSWORD -e PGSSLMODE=require postgres:16-alpine \
+                psql -h "$(envv DB_HOST)" -p "$(envv DB_PORT | grep . || echo 5432)" -U "$(envv DB_USER)" -d "$(envv DB_NAME)" "$@"
+            else
+              docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml exec -T db psql -U backend -d backend "$@"
+            fi
+          }
           for i in $(seq 1 20); do
-            n=$(docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml exec -T db psql -U backend -d backend -tAc \
+            n=$(dbpsql -tAc \
               "select count(*) from code_runner where seen_at > now() - interval '1 minute'" 2>/dev/null || echo 0)
             [ "${n:-0}" -ge 1 ] && { echo "runners online: $n"; exit 0; }
             sleep 3

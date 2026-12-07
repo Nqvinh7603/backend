@@ -40,7 +40,7 @@ final class SandboxTopology implements AutoCloseable {
 
 	final Network network = Network.newNetwork();
 
-	final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine").withNetwork(network)
+	final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine").withNetwork(network)
 		.withNetworkAliases("db");
 
 	final List<GenericContainer<?>> sandboxes = new ArrayList<>();
