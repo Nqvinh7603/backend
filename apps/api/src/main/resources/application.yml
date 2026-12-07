@@ -136,12 +136,14 @@ app:
   cookie-secure: ${COOKIE_SECURE:true}
   owner-emails: ${OWNER_EMAILS:}
   mail:
-    from: ${MAIL_USERNAME:}
+    # Địa chỉ gửi: MAIL_FROM (vd noreply@steelreed.com qua Resend); trống thì dùng MAIL_USERNAME (Gmail SMTP cũ).
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
     from-name: SteelReed
+    reply-to: ${MAIL_REPLY_TO:}
     poll-interval: ${MAIL_POLL_INTERVAL:5s}
     batch-size: 10
     max-attempts: 8
-    bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # newsletter mails per rolling 24h; Gmail allows ~500/day in all
+    bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # bulk mails per rolling 24h (Resend free: 100/day, 3000/month)
   login:
     max-failures-per-email-and-ip: 5 # a stranger guessing from their IP cannot lock the owner out
     max-failures-per-ip: 20

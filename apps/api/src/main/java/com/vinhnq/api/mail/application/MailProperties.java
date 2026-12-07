@@ -20,7 +20,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties("app.mail")
-public record MailProperties(String from, @NotBlank String fromName, @NotNull Duration pollInterval,
+public record MailProperties(String from, @NotBlank String fromName, String replyTo, @NotNull Duration pollInterval,
 		@Min(1) @Max(100) int batchSize, @Min(1) @Max(20) int maxAttempts, @Min(0) Integer bulkDailyCap) {
 
 	public static final int DEFAULT_BULK_DAILY_CAP = 400;

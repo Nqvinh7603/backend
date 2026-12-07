@@ -71,6 +71,9 @@ x-api: &api
     MAIL_PORT: ${MAIL_PORT:-587}
     MAIL_USERNAME: ${MAIL_USERNAME:-}
     MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+    MAIL_BULK_DAILY_CAP: ${MAIL_BULK_DAILY_CAP:-60} # Resend miễn phí 100 mail/ngày gồm cả mail giao dịch
     COOKIE_SECURE: "true"
     CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     # Khoá HMAC của tên ẩn danh trên bảng xếp hạng; trống = suy từ CONTENT_TOKEN. Đổi khoá là đổi mọi tên ẩn danh.
@@ -93,7 +96,9 @@ x-api: &api
     TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     CF_ZONE_ID: ${CF_ZONE_ID:-}
     CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
-  mem_limit: 512m
+  # Heap = 70% (MaxRAMPercentage). 512m chạy sát trần (~435 MiB lúc rảnh) nên dễ bị OOM-kill khi tải tăng; máy mới
+  # 2 vCPU / 4 GB còn ~1.9 GB trống nên đặt 768m (đổi bằng API_MEM_LIMIT trong ~/sob/.env nếu cần).
+  mem_limit: ${API_MEM_LIMIT:-768m}
   # Deploy chỉ chuyển traffic sang bản mới khi bản này healthy. start_interval (Docker >= 25): đo dày lúc khởi động.
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/actuator/health | grep -q UP"]

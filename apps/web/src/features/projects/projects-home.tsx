@@ -14,6 +14,7 @@ import { Bar, ProBanner, StackStrip } from "./parts";
 import { secondsFor } from "./pitch";
 import { answerCounts, loadQuestionMap, type QuestionMap } from "./questions";
 import { projectStrings } from "./strings";
+import { TRY_PATH, tryStrings } from "./try-strings";
 
 // /me/projects/ (phương án A, chủ dự án duyệt 07/12/2026): danh sách dòng kẻ, mỗi dòng nói ngay còn thiếu gì — logo stack,
 // bản nói bao nhiêu giây (hay còn mấy ô), trả lời được bao nhiêu câu khớp stack. Gói miễn phí: 1 dự án, nút thêm mờ + dải Pro.
@@ -113,6 +114,9 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
               {t.tryMiniWallet}
             </Link>
           </div>
+          <Link href={localePath(locale, TRY_PATH)} className="inline-flex min-h-6 items-center text-ui text-muted-foreground hover:text-foreground hover:underline">
+            {tryStrings(locale).emptyStateLink}
+          </Link>
         </div>
       </div>
     );

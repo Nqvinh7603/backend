@@ -103,7 +103,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], exact: true, requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "boards", label: menu.boards, href: href("/me/boards/"), icon: SquareKanban, match: ["/me/boards"], requiresAuth: true },
-        { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects"], requiresAuth: true },
+        { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects", "/projects"], requiresAuth: true },
         { key: "invite", label: menu.invite, href: href("/me/invite/"), icon: Gift, match: ["/me/invite"], requiresAuth: true },
         { key: "leaderboard", label: menu.leaderboard, href: href("/leaderboard/"), icon: Trophy, match: ["/leaderboard", "/u"] },
       ],
@@ -116,12 +116,13 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
   ];
 }
 
-// pathname đã bỏ tiền tố /en. Mục cụ thể hơn thắng (Đã lưu thắng Tiến độ ở /me/saved).
+// pathname đã bỏ tiền tố /en. Mục cụ thể hơn thắng (Đã lưu thắng Tiến độ ở /me/saved). So theo từng đoạn path:
+// "/project" (Bài tập) không khớp "/projects/try/" (bản thử Hồ sơ dự án).
 export function activeKey(groups: NavGroup[], pathname: string): string | undefined {
   const candidates = groups
     .flatMap((group) => group.items)
     .flatMap((item) => item.match.map((prefix) => ({ key: item.key, prefix, exact: item.exact || prefix === "/" })))
-    .filter(({ prefix, exact }) => (exact ? pathname === prefix || pathname === `${prefix}/` : pathname.startsWith(prefix)));
+    .filter(({ prefix, exact }) => (exact ? pathname === prefix || pathname === `${prefix}/` : pathname === prefix || pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)));
   return candidates.sort((a, b) => b.prefix.length - a.prefix.length)[0]?.key;
 }
 

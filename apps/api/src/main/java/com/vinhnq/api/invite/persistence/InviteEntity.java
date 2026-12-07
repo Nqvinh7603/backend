@@ -43,7 +43,7 @@ class InviteEntity {
 	private String tokenHash;
 
 	@Column(name = "invited_by")
-	private long invitedBy;
+	private Long invitedBy;
 
 	@Column(name = "created_at")
 	private Instant createdAt;

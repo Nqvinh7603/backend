@@ -9,9 +9,9 @@ const FONT_DIR = path.join(/*turbopackIgnore: true*/ process.cwd(), "node_module
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" };
 let fonts: Promise<Font[]> | null = null;
 const SUBSETS = [["latin", "Inter"], ["latin-ext", "InterExt"], ["vietnamese", "InterVi"]] as const;
-const FONT_STACK = "Inter, InterExt, InterVi";
+export const FONT_STACK = "Inter, InterExt, InterVi";
 
-function loadFonts() {
+export function loadFonts() {
   fonts ??= Promise.all(
     // Mỗi subset một tên họ font, khai báo chuỗi dự phòng FONT_STACK: satori chọn font theo từng ký tự trong chuỗi đó,
     // nên chữ có dấu (subset vietnamese / latin-ext) vẫn đúng độ đậm. Cùng một tên cho cả ba subset thì chữ có dấu bị rơi độ đậm.
@@ -28,7 +28,7 @@ function loadFonts() {
   return fonts;
 }
 
-const LOGO = "M4 4h13v3.5H7.5v2.75H11v3.5H4z M13 10.25h7V20H7v-3.5h9.5v-2.75H13z";
+export const LOGO = "M4 4h13v3.5H7.5v2.75H11v3.5H4z M13 10.25h7V20H7v-3.5h9.5v-2.75H13z";
 
 export type CardInput = { eyebrow: string; title: string; highlight?: string; footer: string };
 

@@ -71,6 +71,9 @@ describe("mine group", () => {
     expect(activeKey(groups, "/me/boards/")).toBe("boards");
     expect(activeKey(groups, "/me/boards/42/")).toBe("boards");
     expect(activeKey(groups, "/me/projects/7/questions/")).toBe("projects");
+    // Bản thử cho khách không làm sáng "Bài tập" (/project) chỉ vì trùng tiền tố chữ.
+    expect(activeKey(groups, "/projects/try/")).toBe("projects");
+    expect(activeKey(groups, "/project/")).not.toBe("projects");
   });
 });
 
