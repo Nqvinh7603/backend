@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ReferralRulesTest {
@@ -42,31 +40,6 @@ class ReferralRulesTest {
 		assertThat(ReferralRules.activated(new Learning(4, 3))).isFalse();
 		assertThat(ReferralRules.activated(new Learning(9, 1))).isFalse();
 		assertThat(ReferralRules.deadline(NOW)).isEqualTo(NOW.plus(Duration.ofDays(14)));
-	}
-
-	@Test
-	void givenAnswers_whenCounting_thenOnlyTheWindow_andVietnamDays() {
-		Instant from = NOW.minus(Duration.ofDays(2));
-		long before = from.minus(Duration.ofDays(1)).toEpochMilli();
-		long sameVietnamDayEarlier = Instant.parse("2026-12-03T17:30:00Z").toEpochMilli(); // 04/12 00:30 VN
-		long day2 = NOW.minus(Duration.ofDays(1)).toEpochMilli();
-		long after = NOW.plus(Duration.ofHours(1)).toEpochMilli();
-		Map<String, Long> answers = Map.of("kb-a", before, "kb-b", sameVietnamDayEarlier, "kb-c", day2, "kb-d", day2,
-				"kb-e", after);
-
-		Learning learning = LearningCounter.between(answers, Map.of(), from, NOW);
-
-		assertThat(learning).isEqualTo(new Learning(3, 2));
-	}
-
-	@Test
-	void givenDayLogs_whenCounting_thenActiveDaysInTheWindowOnly() {
-		Instant from = NOW.minus(Duration.ofDays(5));
-		LocalDate today = LocalDate.ofInstant(NOW, ReferralRules.ZONE);
-		Map<String, Integer> days = Map.of(today.toString(), 3, today.minusDays(1).toString(), 0,
-				today.minusDays(4).toString(), 1, today.minusDays(9).toString(), 5, "junk", 4);
-
-		assertThat(LearningCounter.between(Map.of(), days, from, NOW)).isEqualTo(new Learning(0, 2));
 	}
 
 	@Test

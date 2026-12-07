@@ -1,8 +1,9 @@
 package com.vinhnq.api.referral.domain;
 
 /**
- * What a member learned in a time window, read from their synced progress: interview questions (kb-* cards) answered
- * and different Vietnam days with any study.
+ * What a member studied in a time window, counted from events the API recorded itself (see
+ * {@code ReferralRepository#serverLearning}): distinct study items (Pro answers, exercises run, Pro posts, daily
+ * challenges) and different Vietnam days with any of them.
  */
 public record Learning(int questions, int activeDays) {
 

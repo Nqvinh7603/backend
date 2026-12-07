@@ -1,8 +1,10 @@
 package com.vinhnq.api.referral.persistence;
 
+import com.vinhnq.api.referral.domain.Learning;
 import com.vinhnq.api.referral.domain.ReferralOverview;
 import com.vinhnq.api.referral.domain.ReferralStats;
 import com.vinhnq.api.referral.domain.ReferralStatus;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -135,6 +137,39 @@ public class ReferralRepository {
 			.param("id", id)
 			.param("reason", reason)
 			.update();
+	}
+
+	/**
+	 * What a member studied between {@code from} and {@code to}, counted only from rows the API itself writes with
+	 * its own clock (never from the synced progress document a client can rewrite): full Pro answers opened
+	 * (question_view), Pro trial opens of answers, exercises and posts (pro_trial_use, the mock session itself
+	 * excluded), finished code runs (code_job) and daily challenges tried (daily_challenge_done). Items are distinct
+	 * per kind (question / exercise / post / challenge), days are Vietnam calendar days of the events.
+	 */
+	public Learning serverLearning(long userId, Instant from, Instant to) {
+		return jdbc.sql("""
+				with ev as (
+				  select 'q:' || question as item, first_at as at from question_view
+				  where user_id = :u and first_at >= :from and first_at <= :to
+				  union all
+				  select (case kind when 'CODE' then 'x:' when 'POST' then 'p:' else 'q:' end) || item, first_at
+				  from pro_trial_use where user_id = :u and kind <> 'MOCK' and first_at >= :from and first_at <= :to
+				  union all
+				  select 'x:' || exercise, created_at from code_job
+				  where user_id = :u and status = 'DONE' and created_at >= :from and created_at <= :to
+				  union all
+				  select 'c:' || d.item, c.at from daily_challenge_done c join daily_challenge d on d.day = c.day
+				  where c.user_id = :u and c.at >= :from and c.at <= :to
+				)
+				select count(distinct item) as items,
+				       count(distinct cast(at at time zone 'Asia/Ho_Chi_Minh' as date)) as days
+				from ev
+				""")
+			.param("u", userId)
+			.param("from", Timestamp.from(from))
+			.param("to", Timestamp.from(to))
+			.query((rs, n) -> new Learning(rs.getInt("items"), rs.getInt("days")))
+			.single();
 	}
 
 	public ReferralStats statsOf(long referrerId) {

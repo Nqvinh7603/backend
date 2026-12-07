@@ -17,6 +17,7 @@ import com.vinhnq.api.referral.application.ReferralService.Outcome;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -31,7 +32,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Given a member's invite link (cookie sr_rf from the web proxy), When a friend creates an account with it, Then the
- * referral waits until that friend is verified AND learned 5 interview questions on 2 different days within 14 days,
+ * referral waits until that friend is verified AND the API recorded 5 distinct study items (Pro answers opened, trial
+ * opens, code runs, daily challenges) on 2 different days within 14 days - the synced progress JSON never counts -
  * and then pays +7 days Pro to the friend and, when eligible (3 days old, 5 questions learned) and within the caps
  * (10 rewards a month, 60 days in total), to the referrer; otherwise it expires. Self-referrals and replays pay nothing.
  */
@@ -149,11 +151,40 @@ class ReferralsTest extends IntegrationTestSupport {
 				""", userId, data);
 	}
 
-	/** 5 questions on 2 different Vietnam days: 3 yesterday, 2 now. */
+	/** A full Pro answer the API served and logged (question_view), at {@code at}. */
+	private void viewed(long userId, String question, Instant at) {
+		jdbc.update("""
+				insert into question_view (user_id, day, question, session_hash, first_at, last_at)
+				values (?, cast((cast(? as timestamptz) at time zone 'Asia/Ho_Chi_Minh') as date), ?, repeat('a', 64), ?, ?)
+				""", userId, Timestamp.from(at), question, Timestamp.from(at), Timestamp.from(at));
+	}
+
+	/** A Pro trial use the API recorded (pro_trial_use), at {@code at}. */
+	private void trialUsed(long userId, String kind, String item, Instant at) {
+		jdbc.update("""
+				insert into pro_trial_use (user_id, day, kind, item, first_at)
+				values (?, cast((cast(? as timestamptz) at time zone 'Asia/Ho_Chi_Minh') as date), ?, ?, ?)
+				""", userId, Timestamp.from(at), kind, item, Timestamp.from(at));
+	}
+
+	/** A code run the runner finished (code_job DONE), at {@code at}. */
+	private void ran(long userId, String exercise, Instant at) {
+		jdbc.update("""
+				insert into code_job (id, user_id, exercise, mode, status, source, inputs, time_ms, memory_mb, output_bytes,
+				                      created_at, finished_at)
+				values (?, ?, ?, 'RUN', 'DONE', 'class A {}', '{}', 1000, 64, 1024, ?, ?)
+				""", UUID.randomUUID(), userId, exercise, Timestamp.from(at), Timestamp.from(at));
+	}
+
+	/** 5 Pro answers the API logged on 2 different Vietnam days: 3 yesterday, 2 now. */
 	private void studiedEnough(long userId) {
 		Instant now = Instant.now();
 		Instant yesterday = now.minus(Duration.ofDays(1));
-		studied(userId, yesterday, yesterday, yesterday, now, now);
+		viewed(userId, "java/q1", yesterday);
+		viewed(userId, "java/q2", yesterday);
+		viewed(userId, "java/q3", yesterday);
+		viewed(userId, "java/q4", now);
+		viewed(userId, "java/q5", now);
 	}
 
 	/** Moves the friend's referral (and so its 14-day window) back in time. */
@@ -221,11 +252,96 @@ class ReferralsTest extends IntegrationTestSupport {
 		AppUser referrer = eligibleReferrer();
 		AppUser friend = googleSignupWith(uniqueEmail(), new Cookie("sr_rf", codeOf(referrer)));
 		Instant now = Instant.now();
-		studied(friend.id(), now, now, now, now, now);
+		for (int i = 1; i <= 5; i++) {
+			viewed(friend.id(), "java/q" + i, now);
+		}
 
 		assertThat(referrals.settle(friend.id(), now)).isEqualTo(Outcome.WAITING);
 		assertThat(statusOf(friend.id())).isEqualTo("PENDING");
 		assertThat(referralEntitlements(friend.id())).isZero();
+	}
+
+	@Test
+	void givenVerifiedFriend_whenOnlyTheProgressJsonClaimsFiveQuestionsOnTwoDays_thenNeverActivated_andExpires()
+			throws Exception {
+		AppUser referrer = eligibleReferrer();
+		AppUser friend = googleSignupWith(uniqueEmail(), new Cookie("sr_rf", codeOf(referrer)));
+		capturedDaysAgo(friend.id(), 2);
+		Instant now = Instant.now();
+		Instant yesterday = now.minus(Duration.ofDays(1));
+		// What PUT /api/me/progress lets any client write: 5 kb-* cards with made-up times over 2 days.
+		studied(friend.id(), yesterday, yesterday, yesterday, now, now);
+
+		job.run(now);
+		assertThat(statusOf(friend.id())).isEqualTo("PENDING");
+		assertThat(referralEntitlements(friend.id())).isZero();
+		assertThat(referralEntitlements(referrer.id())).isZero();
+
+		capturedDaysAgo(friend.id(), 13);
+		job.run(Instant.now());
+		assertThat(statusOf(friend.id())).isEqualTo("EXPIRED");
+		assertThat(reasonOf(friend.id())).isEqualTo(ReferralService.NOT_ACTIVATED);
+		assertThat(referralEntitlements(friend.id())).isZero();
+	}
+
+	@Test
+	void givenFriendWithServerRecordedTrialOpensCodeRunsAndChallenge_onTwoDays_thenActivated() throws Exception {
+		AppUser referrer = eligibleReferrer();
+		AppUser friend = googleSignupWith(uniqueEmail(), new Cookie("sr_rf", codeOf(referrer)));
+		capturedDaysAgo(friend.id(), 2);
+		Instant now = Instant.now();
+		Instant yesterday = now.minus(Duration.ofDays(1));
+		trialUsed(friend.id(), "ANSWER", "java/a1", yesterday);
+		trialUsed(friend.id(), "MOCK", "mock", yesterday); // the mock session itself is not a study item
+		ran(friend.id(), "two-sum", yesterday);
+		ran(friend.id(), "two-sum", now); // the same exercise again: still one item
+		trialUsed(friend.id(), "POST", "cap-theorem", now);
+		assertThat(referrals.settle(friend.id(), now)).as("3 items so far").isEqualTo(Outcome.WAITING);
+		ran(friend.id(), "reverse-list", now);
+
+		jdbc.update("""
+				insert into daily_challenge (day, kind, item)
+				values (cast((now() at time zone 'Asia/Ho_Chi_Minh') as date), 'quiz', 'java/daily') on conflict do nothing
+				""");
+		jdbc.update("""
+				insert into daily_challenge_done (user_id, day, kind, correct, first_correct, at)
+				values (?, cast((now() at time zone 'Asia/Ho_Chi_Minh') as date), 'quiz', true, true, now())
+				""", friend.id());
+
+		assertThat(referrals.settle(friend.id(), Instant.now())).isEqualTo(Outcome.REWARDED);
+		assertThat(referralEntitlements(friend.id())).isEqualTo(1);
+		assertThat(referralEntitlements(referrer.id())).isEqualTo(1);
+	}
+
+	@Test
+	void givenServerEventsBeforeTheSignup_thenTheyDoNotCount() throws Exception {
+		AppUser referrer = eligibleReferrer();
+		AppUser friend = googleSignupWith(uniqueEmail(), new Cookie("sr_rf", codeOf(referrer)));
+		capturedDaysAgo(friend.id(), 2);
+		Instant now = Instant.now();
+		Instant beforeSignup = now.minus(Duration.ofDays(3));
+		for (int i = 1; i <= 4; i++) {
+			viewed(friend.id(), "java/old" + i, beforeSignup);
+		}
+		viewed(friend.id(), "java/q1", now);
+		viewed(friend.id(), "java/q2", now.minus(Duration.ofDays(1)));
+
+		assertThat(referrals.settle(friend.id(), now)).isEqualTo(Outcome.WAITING);
+		assertThat(statusOf(friend.id())).isEqualTo("PENDING");
+	}
+
+	@Test
+	void givenReferralRewardedBeforeThisRelease_whenJobRuns_thenUntouched() throws Exception {
+		AppUser referrer = eligibleReferrer();
+		alreadyRewarded(referrer, 1, 7, 0);
+		long friendId = jdbc.queryForObject("select referred_user_id from referral where referrer_id = ?", Long.class,
+				referrer.id());
+
+		job.run(Instant.now());
+
+		assertThat(statusOf(friendId)).isEqualTo("REWARDED");
+		assertThat(referrerDaysOf(friendId)).isEqualTo(7);
+		mvc.perform(get("/api/me/referral").with(signedInAs(referrer))).andExpect(jsonPath("$.daysEarned").value(7));
 	}
 
 	@Test

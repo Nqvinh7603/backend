@@ -6,9 +6,10 @@ import java.time.ZoneId;
 import java.util.Locale;
 
 /**
- * Reward rules. A referral pays once the referred member is verified and has learned {@link #MIN_QUESTIONS} interview
- * questions on {@link #MIN_ACTIVE_DAYS} different Vietnam days, all within {@link #WINDOW_DAYS} days of signing up;
- * otherwise it expires. The friend then always gets {@link #REWARD_DAYS}. The referrer gets them too when their account
+ * Reward rules. A referral pays once the referred member is verified and the API itself recorded
+ * {@link #MIN_QUESTIONS} distinct study items (Pro answers opened, exercises run, Pro posts read, daily challenges) on
+ * {@link #MIN_ACTIVE_DAYS} different Vietnam days, all within {@link #WINDOW_DAYS} days of signing up; otherwise it
+ * expires. The synced progress document never activates a referral: the client writes it, timestamps included. The friend then always gets {@link #REWARD_DAYS}. The referrer gets them too when their account
  * is {@link #REFERRER_MIN_AGE_DAYS} days old and has learned {@link #MIN_QUESTIONS} questions, at most
  * {@link #MONTH_REWARD_CAP} rewards per calendar month (Asia/Ho_Chi_Minh) and {@link #LIFETIME_DAY_CAP} days in total;
  * the last reward before that total is cut to what is left (e.g. 4 days).
@@ -23,7 +24,10 @@ public final class ReferralRules {
 
 	public static final int MONTH_REWARD_CAP = 10;
 
-	/** Interview questions (kb-* cards) the friend must learn, and the referrer must have learned. */
+	/**
+	 * Distinct server-recorded study items the friend needs, and interview questions (kb-* cards of the synced
+	 * progress) the referrer must have learned.
+	 */
 	public static final int MIN_QUESTIONS = 5;
 
 	/** Different Vietnam days the friend must study on. */
