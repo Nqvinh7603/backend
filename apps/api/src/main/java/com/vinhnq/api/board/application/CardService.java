@@ -4,6 +4,7 @@ import com.vinhnq.api.board.domain.BoardLimitException;
 import com.vinhnq.api.board.domain.BoardLimits;
 import com.vinhnq.api.board.domain.BoardViews.BoardSummary;
 import com.vinhnq.api.board.domain.BoardViews.CardDetail;
+import com.vinhnq.api.board.domain.BoardViews.DueCard;
 import com.vinhnq.api.board.domain.BoardViews.ListView;
 import com.vinhnq.api.board.domain.BoardViews.SearchHit;
 import com.vinhnq.api.board.persistence.BoardRepository;
@@ -292,6 +293,17 @@ public class CardService {
 			throw new InvalidInputException("Search for 2 to 100 characters");
 		}
 		return cards.search(userId, needle);
+	}
+
+	/**
+	 * The "Due soon" strip: open cards due within {@code days} (0..30, default 7) or already overdue, at most
+	 * {@code limit} (1..20, default 4). Out-of-range values are clamped rather than rejected.
+	 */
+	@Transactional(readOnly = true)
+	public List<DueCard> due(long userId, Integer days, Integer limit) {
+		int window = Math.clamp(days == null ? BoardLimits.DUE_DAYS_DEFAULT : days, 0, BoardLimits.DUE_DAYS_MAX);
+		int size = Math.clamp(limit == null ? BoardLimits.DUE_LIMIT_DEFAULT : limit, 1, BoardLimits.DUE_LIMIT_MAX);
+		return cards.due(userId, window, size);
 	}
 
 	private CardDetail detail(long boardId, long cardId) {

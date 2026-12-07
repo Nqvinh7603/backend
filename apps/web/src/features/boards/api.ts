@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@/features/api/client";
-import type { BoardDetail, BoardSummary, CardDetail, CardPatch, ImportFile, Label, ListView, SearchHit } from "./types";
+import type { BoardDetail, BoardSummary, CardDetail, CardPatch, DueCard, ImportFile, Label, ListView, SearchHit } from "./types";
 
 // Mọi lệnh của bảng cá nhân; API kiểm tra chủ sở hữu ở từng lệnh (id của người khác = 404).
 const B = "/me/boards";
@@ -16,6 +16,7 @@ export const boardsApi = {
   move: (id: number, index: number) => api<void>(`${B}/${id}/move`, { method: "POST", body: { index } }),
   copy: (id: number, title: string) => api<BoardSummary>(`${B}/${id}/copy`, { method: "POST", body: { title } }),
   remove: (id: number) => api<void>(`${B}/${id}`, { method: "DELETE" }),
+  due: (days = 7, limit = 4) => api<DueCard[]>(`${B}/due?days=${days}&limit=${limit}`),
   search: (q: string) => api<SearchHit[]>(`${B}/search?q=${encodeURIComponent(q)}`),
 
   createList: (boardId: number, title: string, index?: number) => api<ListView>(`${B}/${boardId}/lists`, { method: "POST", body: { title, index } }),

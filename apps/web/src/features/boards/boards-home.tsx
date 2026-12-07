@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, FileJson, LayoutGrid, Plus, Search, Star } from "lucide-react";
+import { AlarmClock, CalendarClock, Clock, FileJson, LayoutGrid, Plus, Search, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,20 +12,23 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { boardsApi } from "./api";
 import { failToast, InlineConfirm, Swatches } from "./bits";
-import { BOARD_COLORS, tileStyle } from "./colors";
-import { fold } from "./filter";
+import { BOARD_COLORS, swatchStyle, tileStyle } from "./colors";
+import { fold, todayIso } from "./filter";
 import { ImportDialog } from "./import-dialog";
-import { SearchHits, useCardSearch } from "./search-dialog";
+import { dayMonth, dueText, dueTone, openedText, type DueTone } from "./overview";
+import { cardHref, SearchHits, useCardSearch } from "./search-dialog";
 import { boardStrings, type BoardStrings } from "./strings";
-import type { BoardSummary } from "./types";
+import type { BoardSummary, DueCard } from "./types";
 import { LIMITS } from "./types";
 
-// Trang /me/boards: Đã gắn sao, Xem gần đây (4 bảng mở gần nhất), Tất cả bảng, Bảng đã đóng; ô tìm lọc bảng theo tên và
+// Trang /me/boards: Sắp đến hạn (4 thẻ gần hạn nhất của mọi bảng), Tất cả bảng (gắn sao lên đầu; mỗi ô có số thẻ,
+// x/y xong, quá hạn hoặc hạn gần nhất, lần mở gần nhất), Bảng đã đóng; ô tìm lọc bảng theo tên và
 // tìm thẻ trên mọi bảng; tạo bảng (trống hoặc từ mẫu ôn 6 tuần) và nhập từ JSON.
 export function BoardsHome({ locale }: { locale: Locale }) {
   const t = boardStrings(locale);
   const router = useRouter();
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
+  const [due, setDue] = useState<DueCard[] | null>(null);
   const [query, setQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -33,6 +36,7 @@ export function BoardsHome({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     boardsApi.list().then(setBoards).catch(() => setBoards([]));
+    boardsApi.due().then(setDue).catch(() => setDue([]));
   }, []);
 
   const update = async (board: BoardSummary, body: Partial<{ starred: boolean; archived: boolean }>) => {
@@ -67,8 +71,9 @@ export function BoardsHome({ locale }: { locale: Locale }) {
   const closed = boards.filter((board) => board.archived);
   const q = fold(query.trim());
   const shown = q ? open.filter((board) => fold(board.title).includes(q)) : open;
-  const starred = shown.filter((board) => board.starred);
-  const recent = [...shown].filter((board) => board.lastOpenedAt).sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? "")).slice(0, 4);
+  // Bảng gắn sao lên đầu, còn lại giữ thứ tự của người dùng.
+  const ordered = [...shown.filter((board) => board.starred), ...shown.filter((board) => !board.starred)];
+  const today = todayIso();
   const full = boards.length >= LIMITS.boards;
 
   return (
@@ -99,13 +104,13 @@ export function BoardsHome({ locale }: { locale: Locale }) {
       {open.length === 0 && !q && <p className="text-lead text-muted-foreground">{t.noBoards}</p>}
       {q && shown.length === 0 && <p className="text-ui text-muted-foreground">{t.noMatch}</p>}
 
-      {starred.length > 0 && <Section icon={<Star className="size-4" />} title={t.starred} boards={starred} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })} />}
-      {recent.length > 0 && !q && <Section icon={<Clock className="size-4" />} title={t.recent} boards={recent} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })} />}
+      {open.length > 0 && !q && <DueStrip cards={due} today={today} locale={locale} t={t} />}
       {shown.length > 0 && (
-        <Section icon={<LayoutGrid className="size-4" />} title={t.all} boards={shown} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })}>
+        <Section icon={<LayoutGrid className="size-4" />} title={t.all} boards={ordered} today={today} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })}>
           {!q && !full && (
             <li>
-              <button type="button" className="flex h-24 w-full items-center justify-center rounded-[10px] border border-dashed border-border-strong text-ui text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground" onClick={() => setCreateOpen(true)}>
+              <button type="button" className="flex h-full min-h-28 w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-border-strong text-ui text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground" onClick={() => setCreateOpen(true)}>
+                <Plus className="size-4" aria-hidden="true" />
                 {t.createBoard}
               </button>
             </li>
@@ -139,24 +144,81 @@ export function BoardsHome({ locale }: { locale: Locale }) {
   );
 }
 
-function Section({ icon, title, boards, locale, t, onStar, children }: { icon: React.ReactNode; title: string; boards: BoardSummary[]; locale: Locale; t: BoardStrings; onStar: (board: BoardSummary) => void; children?: React.ReactNode }) {
+// Dải "Sắp đến hạn": tối đa 4 thẻ chưa xong của mọi bảng, quá hạn trước (đỏ), rồi hôm nay/ngày mai (vàng), rồi xa hơn.
+function DueStrip({ cards, today, locale, t }: { cards: DueCard[] | null; today: string; locale: Locale; t: BoardStrings }) {
+  return (
+    <section className="grid gap-3" aria-labelledby="due-soon">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="due-soon" className="flex items-center gap-2 text-item text-foreground">
+          <CalendarClock className="size-4" aria-hidden="true" />
+          {t.dueSoon}
+        </h2>
+        <span className="text-meta text-muted-foreground">{t.dueSoonHint}</span>
+      </div>
+      {!cards ? (
+        <Skeleton className="h-[76px]" />
+      ) : cards.length === 0 ? (
+        <p className="text-ui text-muted-foreground">{t.nothingDue}</p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {cards.map((card) => (
+            <li key={card.cardId}>
+              <Link
+                href={cardHref(locale, card)}
+                className="flex h-full flex-col justify-between gap-2 rounded-[10px] border border-border bg-card p-3 shadow-[0_1px_1px_rgb(15_23_42/0.06)] outline-none transition-colors hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="line-clamp-2 text-ui font-medium break-words text-foreground">{card.title}</span>
+                <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
+                  <span className="size-2.5 shrink-0 rounded-[3px]" style={swatchStyle(card.boardColor)} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{card.boardTitle}</span>
+                  <DuePill tone={dueTone(card.dueDate, today)}>{dueText(card.dueDate, today, locale)}</DuePill>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DuePill({ tone, icon, children }: { tone: DueTone; icon?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-tag tabular-nums",
+        tone === "overdue" && "bg-destructive/12 text-destructive",
+        tone === "soon" && "bg-warning-bg text-warning",
+        tone === "later" && "bg-secondary text-foreground",
+      )}
+    >
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+function Section({ icon, title, boards, today, locale, t, onStar, children }: { icon: React.ReactNode; title: string; boards: BoardSummary[]; today: string; locale: Locale; t: BoardStrings; onStar: (board: BoardSummary) => void; children?: React.ReactNode }) {
   return (
     <section className="grid gap-3">
       <h2 className="flex items-center gap-2 text-item text-foreground">
         {icon}
         {title}
       </h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {boards.map((board) => (
           <li key={board.id} className="group/tile relative">
-            <Link href={localePath(locale, `/me/boards/${board.id}/`)} className="flex h-24 items-start rounded-[10px] border border-border p-3 text-ui font-semibold text-foreground outline-none transition-colors hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50" style={tileStyle(board.color)}>
-              <span className="line-clamp-2 pr-7 break-words">{board.title}</span>
+            <Link href={localePath(locale, `/me/boards/${board.id}/`)} className="flex h-full flex-col overflow-hidden rounded-[10px] border border-border bg-card text-foreground outline-none transition-colors hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50">
+              <span className="flex h-16 items-start p-3 text-ui font-semibold" style={tileStyle(board.color)}>
+                <span className="line-clamp-2 pr-7 break-words">{board.title}</span>
+              </span>
+              <BoardStats board={board} today={today} locale={locale} t={t} />
             </Link>
             <button
               type="button"
               aria-pressed={board.starred}
               aria-label={`${board.starred ? t.unstar : t.star}: ${board.title}`}
-              className={cn("absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-card/60 hover:text-foreground", !board.starred && "opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 max-lg:opacity-100")}
+              className={cn("absolute top-2 right-2 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-card/60 hover:text-foreground", !board.starred && "opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 max-lg:opacity-100")}
               onClick={() => onStar(board)}
             >
               <Star className={cn("size-4", board.starred && "fill-yellow-400 text-yellow-400")} />
@@ -166,6 +228,44 @@ function Section({ icon, title, boards, locale, t, onStar, children }: { icon: R
         {children}
       </ul>
     </section>
+  );
+}
+
+// Chân ô bảng: số thẻ, x/y xong kèm thanh tiến độ; quá hạn (đỏ) hoặc hạn gần nhất; lần mở gần nhất.
+function BoardStats({ board, today, locale, t }: { board: BoardSummary; today: string; locale: Locale; t: BoardStrings }) {
+  const opened = <span className="ml-auto truncate">{openedText(board.lastOpenedAt, today, locale)}</span>;
+  if (board.cardCount === 0)
+    return (
+      <span className="flex items-center gap-2 p-3 text-meta text-muted-foreground">
+        <span>{t.noCardsYet}</span>
+        {opened}
+      </span>
+    );
+  const percent = Math.round((board.doneCount / board.cardCount) * 100);
+  return (
+    <span className="grid gap-2 p-3 text-meta text-muted-foreground tabular-nums">
+      <span className="flex justify-between gap-2">
+        <span>{t.cardCount(board.cardCount)}</span>
+        <span>{t.doneOf(board.doneCount, board.cardCount)}</span>
+      </span>
+      <span className="h-1 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t.doneOf(board.doneCount, board.cardCount)}>
+        <span className="block h-full bg-primary" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="flex min-h-6 items-center gap-2">
+        {board.overdueCount > 0 ? (
+          <DuePill tone="overdue" icon={<AlarmClock className="size-3.5" aria-hidden="true" />}>
+            {t.overdueCount(board.overdueCount)}
+          </DuePill>
+        ) : board.nextDue ? (
+          <DuePill tone={dueTone(board.nextDue, today)} icon={<Clock className="size-3.5" aria-hidden="true" />}>
+            {t.dueOn(dayMonth(board.nextDue, locale))}
+          </DuePill>
+        ) : (
+          <span>{t.noDue}</span>
+        )}
+        {opened}
+      </span>
+    </span>
   );
 }
 

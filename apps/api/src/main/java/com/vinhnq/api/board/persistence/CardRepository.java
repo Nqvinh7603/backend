@@ -2,6 +2,7 @@ package com.vinhnq.api.board.persistence;
 
 import com.vinhnq.api.board.domain.BoardLimits;
 import com.vinhnq.api.board.domain.BoardViews.CardSummary;
+import com.vinhnq.api.board.domain.BoardViews.DueCard;
 import com.vinhnq.api.board.domain.BoardViews.SearchHit;
 import java.sql.Array;
 import java.sql.Date;
@@ -224,6 +225,29 @@ public class CardRepository {
 			.query((rs, row) -> new SearchHit(rs.getLong("id"), rs.getLong("board_id"), rs.getString("board_title"),
 					rs.getString("board_color"), rs.getLong("list_id"), rs.getString("list_title"), rs.getString("title"),
 					rs.getBoolean("archived")))
+			.list();
+	}
+
+	/**
+	 * Open cards (not done, not archived, list and board not archived) of the member's boards due on or before today
+	 * + {@code days}, overdue ones included, earliest first. Same reach as {@link #search}: ≤ 20 boards × 1000 cards.
+	 */
+	public List<DueCard> due(long userId, int days, int limit) {
+		return jdbc.sql("""
+				select c.id, b.id as board_id, b.title as board_title, b.color as board_color, c.title, c.due_date
+				from board b
+				join card c on c.board_id = b.id
+				join board_list l on l.id = c.list_id
+				where b.user_id = :u and not b.archived and not l.archived and not c.archived and not c.done
+				  and c.due_date <= %s + :days
+				order by c.due_date, c.id
+				limit :n
+				""".formatted(BoardRepository.TODAY))
+			.param("u", userId)
+			.param("days", days)
+			.param("n", limit)
+			.query((rs, row) -> new DueCard(rs.getLong("id"), rs.getLong("board_id"), rs.getString("board_title"),
+					rs.getString("board_color"), rs.getString("title"), date(rs, "due_date")))
 			.list();
 	}
 

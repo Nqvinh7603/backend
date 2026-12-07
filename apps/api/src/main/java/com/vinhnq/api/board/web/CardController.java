@@ -8,6 +8,7 @@ import com.vinhnq.api.board.application.CardService.CardPatch;
 import com.vinhnq.api.board.application.CardService.CopyOptions;
 import com.vinhnq.api.board.application.CardService.Target;
 import com.vinhnq.api.board.domain.BoardViews.CardDetail;
+import com.vinhnq.api.board.domain.BoardViews.DueCard;
 import com.vinhnq.api.board.domain.BoardViews.SearchHit;
 import com.vinhnq.api.shared.security.SessionUser;
 import java.util.List;
@@ -63,6 +64,13 @@ class CardController {
 	@GetMapping("/search")
 	ResponseEntity<List<SearchHit>> search(@AuthenticationPrincipal SessionUser me, @RequestParam String q) {
 		return ok(cards.search(me.id(), q));
+	}
+
+	/** {@code GET /api/me/boards/due?days=7&limit=4}: the "Due soon" strip across all of the member's boards. */
+	@GetMapping("/due")
+	ResponseEntity<List<DueCard>> due(@AuthenticationPrincipal SessionUser me, @RequestParam(required = false) Integer days,
+			@RequestParam(required = false) Integer limit) {
+		return ok(cards.due(me.id(), days, limit));
 	}
 
 	@PostMapping("/{id}/cards")

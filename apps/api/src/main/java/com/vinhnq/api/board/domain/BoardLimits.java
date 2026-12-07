@@ -39,6 +39,15 @@ public final class BoardLimits {
 
 	public static final int SEARCH_RESULTS = 20;
 
+	/** "Due soon" strip: window in days and number of cards (defaults, and the most a caller may ask for). */
+	public static final int DUE_DAYS_DEFAULT = 7;
+
+	public static final int DUE_DAYS_MAX = 30;
+
+	public static final int DUE_LIMIT_DEFAULT = 4;
+
+	public static final int DUE_LIMIT_MAX = 20;
+
 	/** Board backgrounds: names of design tokens the web app maps to colours. */
 	public static final Set<String> BOARD_COLORS = Set.of("blue", "sky", "teal", "green", "lime", "orange", "red", "pink",
 			"purple", "slate");
