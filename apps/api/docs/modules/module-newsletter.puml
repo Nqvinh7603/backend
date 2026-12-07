@@ -17,12 +17,12 @@ top to bottom direction
 
 System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
   Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
+    Component(ApiApplication.ApiApplication.Mail, "Mail", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Newsletter, "Newsletter", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Audit, "Audit", $techn="Module", $descr="", $tags="", $link="")
-    Component(ApiApplication.ApiApplication.Mail, "Mail", $techn="Module", $descr="", $tags="", $link="")
   }
 
 }
@@ -31,12 +31,13 @@ Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "de
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Audit, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")

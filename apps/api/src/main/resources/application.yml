@@ -144,6 +144,8 @@ app:
     batch-size: 10
     max-attempts: 8
     bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # bulk mails per rolling 24h (Resend free: 100/day, 3000/month)
+    provider-daily-limit: ${MAIL_PROVIDER_DAILY_LIMIT:100} # Resend free tier, all mail; shown on the admin Email screen
+    provider-monthly-limit: ${MAIL_PROVIDER_MONTHLY_LIMIT:3000}
   login:
     max-failures-per-email-and-ip: 5 # a stranger guessing from their IP cannot lock the owner out
     max-failures-per-ip: 20
@@ -206,6 +208,8 @@ app:
     window-start: "19:30" # Vietnam time
     window-end: "21:00" # exclusive; also never past what is left of mail.bulk-daily-cap
     cron: "0 */10 * * * *"
+  review-pr: # "Review an AI-written PR": owner-only until launch; true opens it to every signed-in member
+    public: ${REVIEW_PR_PUBLIC:false}
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day

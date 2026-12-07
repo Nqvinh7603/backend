@@ -6,7 +6,7 @@ const strings = {
   vi: {
     requestStatus: { PENDING: "Đang chờ", APPROVED: "Đã duyệt", REJECTED: "Từ chối", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<ProRequestStatus | "ALL", string>,
     orderStatus: { PENDING: "Chờ chuyển", PAID_CLAIMED: "Báo đã chuyển", CONFIRMED: "Đã xác nhận", EXPIRED: "Hết hạn", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<OrderStatus | "ALL", string>,
-    source: { MANUAL: "Cấp tay", INVITE: "Lời mời", PAYMENT: "Thanh toán", REFERRAL: "Giới thiệu" } satisfies Record<EntitlementSource, string>,
+    source: { MANUAL: "Cấp tay", INVITE: "Lời mời", PAYMENT: "Thanh toán", REFERRAL: "Giới thiệu", CONTRIBUTION: "Đóng góp" } satisfies Record<EntitlementSource, string>,
     alertKind: { LIMIT_HIT: "Chạm giới hạn ngày", MULTI_COUNTRY: "Nhiều quốc gia", MULTI_SESSION: "Nhiều phiên", BURST: "Xem dồn dập" } satisfies Record<ProAlertKind, string>,
     alertFilter: { OPEN: "Chưa xem", ALL: "Tất cả" },
     search: "Tìm theo email",
@@ -34,7 +34,13 @@ const strings = {
     // Thành viên
     grant: "Cấp Pro",
     grantTitle: "Cấp Pro theo email",
-    grantBody: "Tài khoản phải đã tồn tại. Người dùng nhận email báo đã được mở Pro.",
+    grantBody: "Tài khoản phải đã tồn tại. Ghi chú nội bộ chỉ quản trị viên thấy, không gửi cho người nhận.",
+    grantMessage: "Lời nhắn gửi người nhận (tuỳ chọn)",
+    grantNotify: "Gửi email báo cho người nhận",
+    grantMailPreview: (days: number | null) =>
+      days === null
+        ? "Chưa có Pro: “SteelReed tặng bạn Pro không thời hạn”. Đang có Pro: “Gói Pro của bạn giờ không thời hạn”."
+        : `Chưa có Pro: “SteelReed tặng bạn ${days} ngày Pro”. Đang có Pro: “Gói Pro của bạn được cộng thêm … ngày” (tính từ hạn cũ).`,
     email: "Email",
     started: "Bắt đầu",
     expires: "Hết hạn",
@@ -111,7 +117,7 @@ const strings = {
   en: {
     requestStatus: { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled", ALL: "All" },
     orderStatus: { PENDING: "Awaiting transfer", PAID_CLAIMED: "Marked as paid", CONFIRMED: "Confirmed", EXPIRED: "Expired", CANCELLED: "Cancelled", ALL: "All" },
-    source: { MANUAL: "Manual", INVITE: "Invite", PAYMENT: "Payment", REFERRAL: "Referral" },
+    source: { MANUAL: "Manual", INVITE: "Invite", PAYMENT: "Payment", REFERRAL: "Referral", CONTRIBUTION: "Contribution" },
     alertKind: { LIMIT_HIT: "Daily limit hit", MULTI_COUNTRY: "Many countries", MULTI_SESSION: "Many sessions", BURST: "Burst viewing" },
     alertFilter: { OPEN: "Unread", ALL: "All" },
     search: "Search by email",
@@ -137,7 +143,13 @@ const strings = {
     reasonOptional: "Reason (optional)",
     grant: "Grant Pro",
     grantTitle: "Grant Pro by email",
-    grantBody: "The account must already exist. The user gets an email saying Pro is on.",
+    grantBody: "The account must already exist. The internal note is for admins only and never sent to the user.",
+    grantMessage: "Message to the recipient (optional)",
+    grantNotify: "Email the recipient",
+    grantMailPreview: (days: number | null) =>
+      days === null
+        ? "No Pro yet: “SteelReed gives you Pro with no end date”. Has Pro: “Your Pro now has no end date”."
+        : `No Pro yet: “SteelReed gives you ${days === 1 ? "1 day" : `${days} days`} of Pro”. Has Pro: “… days added to your Pro” (counted from the old end).`,
     email: "Email",
     started: "Started",
     expires: "Expires",

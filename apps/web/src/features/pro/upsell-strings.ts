@@ -15,6 +15,14 @@ const strings = {
     invite: "Mời bạn bè nhận 7 ngày Pro",
     signUp: "Đăng ký miễn phí",
     signIn: "Đã có tài khoản? Đăng nhập",
+    seePlans: "Xem gói Pro",
+    // Khách gặp chỗ khoá còn mở được bằng lượt thử (07/12/2026): nút chính là đăng ký, xong quay lại đúng chỗ và tự mở.
+    guestTry: {
+      answers: { title: "Xem đáp án này miễn phí", cta: "Đăng ký miễn phí — mở thử câu Pro", body: (n: number) => `Tài khoản miễn phí mở được ${n} câu chuyên sâu mỗi ngày. Đăng ký xong bạn quay lại đúng câu này và đáp án tự mở bằng 1 lượt.` },
+      posts: { title: "Đọc trọn bài này miễn phí", cta: "Đăng ký miễn phí — mở thử bài Pro", body: (n: number) => `Tài khoản miễn phí đọc trọn được ${n} bài Pro mỗi ngày. Đăng ký xong bạn quay lại đúng bài này và bài tự mở bằng 1 lượt.` },
+      code: { title: "Chạy thử bài này miễn phí", cta: "Đăng ký miễn phí — chạy thử bài Pro", body: (n: number) => `Tài khoản miễn phí chạy và nộp được ${n} bài code Pro mỗi ngày. Đăng ký xong bạn quay lại đúng bài này.` },
+      mock: { title: "Phỏng vấn thử miễn phí", cta: "Đăng ký miễn phí — phỏng vấn thử", body: (n: number) => `Tài khoản miễn phí có ${n} buổi phỏng vấn thử bấm giờ mỗi ngày. Đăng ký xong bạn quay lại đúng trang này.` },
+    },
     remaining: (left: number) => `Còn ${left} lượt dùng thử Pro hôm nay`,
     trialNote: { answers: "Bạn đang đọc câu chuyên sâu bằng lượt dùng thử Pro.", code: "Bài Pro: lần chạy đầu tiên hôm nay tính 1 lượt, chạy lại bài này không tính thêm.", mock: "Thành viên miễn phí: 1 buổi phỏng vấn thử Pro mỗi ngày.", posts: "Bạn đang đọc bài Pro bằng lượt đọc thử." },
     unlockedToday: "Bài này đã mở bằng lượt dùng thử hôm nay: chạy và nộp thoải mái.",
@@ -45,6 +53,13 @@ const strings = {
     invite: "Invite a friend, get 7 days of Pro",
     signUp: "Sign up free",
     signIn: "Have an account? Sign in",
+    seePlans: "See Pro plans",
+    guestTry: {
+      answers: { title: "See this answer for free", cta: "Sign up free — open a Pro question", body: (n: number) => `A free account opens ${n} in-depth ${n === 1 ? "question" : "questions"} a day. Once signed up you come back to this question and the answer opens with 1 trial.` },
+      posts: { title: "Read this whole post for free", cta: "Sign up free — open a Pro post", body: (n: number) => `A free account reads ${n} Pro ${n === 1 ? "post" : "posts"} in full each day. Once signed up you come back to this post and it opens with 1 trial.` },
+      code: { title: "Run this exercise for free", cta: "Sign up free — run a Pro exercise", body: (n: number) => `A free account runs and submits ${n} Pro code ${n === 1 ? "exercise" : "exercises"} a day. Once signed up you come back to this exercise.` },
+      mock: { title: "Take a mock interview for free", cta: "Sign up free — take a mock interview", body: (n: number) => `A free account gets ${n} timed mock ${n === 1 ? "interview" : "interviews"} a day. Once signed up you come back to this page.` },
+    },
     remaining: (left: number) => `${left} Pro ${left === 1 ? "trial" : "trials"} left today`,
     trialNote: { answers: "You are reading an in-depth answer with a Pro trial.", code: "Pro exercise: the first run today uses 1 trial; running it again costs nothing.", mock: "Free members: 1 Pro mock interview a day.", posts: "You are reading a Pro post with a trial read." },
     unlockedToday: "This exercise is unlocked by today's trial: run and submit freely.",

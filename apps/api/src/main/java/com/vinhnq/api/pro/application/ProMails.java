@@ -10,8 +10,10 @@ import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProAlert;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +71,40 @@ class ProMails {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		mail.enqueue(composer.notice(MailKinds.PRO_APPROVED, "proApproved", locale, user.email(), user.name(),
 				"/interview/", List.of(), period(locale, expiresAt)));
+	}
+
+	/**
+	 * An admin gave Pro directly. {@code hadPro}: the user already had active Pro ending at {@code oldEnd} (never null
+	 * then: callers skip the mail when Pro had no end), so the mail says how far it moved; otherwise it is a gift.
+	 * {@code newEnd} null = no end. {@code message} (admin's words, may be null) is shown as a quote, escaped.
+	 */
+	void granted(AppUser user, boolean hadPro, Instant oldEnd, Instant newEnd, String message) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String quote = message == null ? null : composer.text("proGranted.message", locale, message);
+		String prefix;
+		Object[] args;
+		if (hadPro) {
+			prefix = newEnd == null ? "proGranted.extendForever" : "proGranted.extend";
+			args = new Object[] { newEnd == null ? 0 : days(lastDay(oldEnd), lastDay(newEnd)), date(oldEnd.minusSeconds(1)),
+					newEnd == null ? "" : date(newEnd.minusSeconds(1)) };
+		}
+		else {
+			prefix = newEnd == null ? "proGranted.newForever" : "proGranted.new";
+			args = new Object[] {
+					newEnd == null ? 0 : days(LocalDate.now(zone()), lastDay(newEnd)),
+					newEnd == null ? "" : date(newEnd.minusSeconds(1)) };
+		}
+		mail.enqueue(composer.quotedNotice(MailKinds.PRO_GRANTED, prefix, locale, user.email(), user.name(),
+				hadPro ? "/me/" : "/interview/", List.of(), quote, args));
+	}
+
+	private LocalDate lastDay(Instant end) {
+		return end.minusSeconds(1).atZone(zone()).toLocalDate();
+	}
+
+	/** Whole days between two local days, at least 1 (a grant through today still reads "1 day"). */
+	private static int days(LocalDate from, LocalDate to) {
+		return (int) Math.max(1, ChronoUnit.DAYS.between(from, to));
 	}
 
 	void rejected(AppUser user, String reason) {

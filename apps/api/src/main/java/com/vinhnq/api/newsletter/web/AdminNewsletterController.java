@@ -4,12 +4,14 @@ import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.newsletter.application.NewsletterService;
 import com.vinhnq.api.newsletter.domain.AnnouncedPost;
-import com.vinhnq.api.newsletter.domain.Campaign;
+import com.vinhnq.api.newsletter.domain.MailCampaign;
 import com.vinhnq.api.newsletter.domain.PostAnnouncement;
 import com.vinhnq.api.newsletter.domain.PostCopy;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -67,9 +69,15 @@ class AdminNewsletterController {
 		return CampaignResponse.from(newsletter.send(currentUser.of(principal), body.toDomain()));
 	}
 
+	/** Newest first, offset paging ({@code offset}, {@code size} ≤ 1000) with the total. */
 	@GetMapping("/campaigns")
-	List<CampaignResponse> campaigns() {
-		return newsletter.history().stream().map(CampaignResponse::from).toList();
+	CampaignPageResponse campaigns(@RequestParam(defaultValue = "0") @Min(0) int offset,
+			@RequestParam(defaultValue = "50") @Min(1) @Max(1000) int size) {
+		MailCampaign.Page page = newsletter.history(offset, size);
+		return new CampaignPageResponse(page.items().stream().map(CampaignResponse::from).toList(), page.total());
+	}
+
+	record CampaignPageResponse(List<CampaignResponse> items, long total) {
 	}
 
 	record CopyRequest(@NotBlank @Size(max = 240) String title, @Size(max = 1000) String description,
@@ -103,9 +111,10 @@ class AdminNewsletterController {
 	record CampaignResponse(long id, String slug, String title, String postUrl, Long sentBy, String sentByEmail,
 			Instant createdAt, int recipients, long queued, long sent, long failed, Instant finishedAt) {
 
-		static CampaignResponse from(Campaign c) {
-			return new CampaignResponse(c.id(), c.slug(), c.title(), c.postUrl(), c.sentBy(), c.sentByEmail(),
-					c.createdAt(), c.recipients(), c.pending(), c.sent(), c.failed(), c.finishedAt());
+		static CampaignResponse from(MailCampaign c) {
+			return new CampaignResponse(c.id(), c.postSlug(), c.title(), c.postUrl(), c.createdBy(),
+					c.createdByEmail(), c.startedAt() == null ? c.createdAt() : c.startedAt(), c.recipients(),
+					c.pending(), c.sent(), c.failed(), c.finishedAt());
 		}
 
 	}

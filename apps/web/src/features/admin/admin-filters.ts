@@ -7,7 +7,8 @@ type Params = { get(name: string): string | null };
 
 // --- Người dùng: ?q=&plan=&consent=&role=&page=&size=&user=
 
-export const PLAN_FILTERS = ["all", "pro", "free", "lifetime"] as const;
+// paid = Pro còn ít nhất một kỳ trả phí; gifted = Pro còn lại (tặng, mời bạn, đóng góp). Lọc ở API.
+export const PLAN_FILTERS = ["all", "pro", "paid", "gifted", "free", "lifetime"] as const;
 export const CONSENT_FILTERS = ["all", "yes", "no"] as const;
 export type PlanFilter = (typeof PLAN_FILTERS)[number];
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];

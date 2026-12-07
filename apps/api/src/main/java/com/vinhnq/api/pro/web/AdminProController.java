@@ -1,5 +1,6 @@
 package com.vinhnq.api.pro.web;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.application.ProInboxService;
 import com.vinhnq.api.pro.application.ProAdminService;
@@ -129,18 +130,28 @@ class AdminProController {
 		return Page.of(admin.members(actor(principal), q, cursor), mapper::member);
 	}
 
-	record GrantBody(@NotBlank @Size(max = 320) String email, LocalDate expiresAt, @Size(max = 500) String note) {
+	/**
+	 * @param note internal, admins only; never sent to the user
+	 * @param message optional plain-text line for the user's mail (gift, compensation…)
+	 * @param sendMail JSON {@code notify}: false = no mail; null/absent = true ({@code notify} itself clashes with
+	 * {@link Object#notify()})
+	 */
+	record GrantBody(@NotBlank @Size(max = 320) String email, LocalDate expiresAt, @Size(max = 500) String note,
+			@Size(max = 300) String message, @JsonProperty("notify") Boolean sendMail) {
 	}
 
-	record GrantedBody(long userId, String email, Instant expiresAt) {
+	/** @param mailed the user was emailed (notify on and the grant changed their Pro) */
+	record GrantedBody(long userId, String email, Instant expiresAt, boolean mailed) {
 	}
 
 	@PostMapping("/grants")
 	@ResponseStatus(HttpStatus.CREATED)
 	GrantedBody grant(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody GrantBody body) {
-		AppUser user = admin.grant(actor(principal), body.email(), body.expiresAt(), body.note());
+		ProAdminService.Granted granted = admin.grant(actor(principal), body.email(), body.expiresAt(), body.note(),
+				body.message(), !Boolean.FALSE.equals(body.sendMail()));
+		AppUser user = granted.user();
 		return new GrantedBody(user.id(), user.email(), body.expiresAt() == null ? null
-				: requests.endOfDayPublic(body.expiresAt()));
+				: requests.endOfDayPublic(body.expiresAt()), granted.mailed());
 	}
 
 	record RevokeBody(@Size(max = 500) String reason) {

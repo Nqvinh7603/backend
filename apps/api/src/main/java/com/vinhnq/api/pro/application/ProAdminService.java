@@ -7,6 +7,7 @@ import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.pro.domain.ProAlert;
 import com.vinhnq.api.pro.domain.ProPolicy;
 import com.vinhnq.api.pro.domain.ProRules;
+import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.pro.domain.QuestionView;
 import com.vinhnq.api.pro.domain.UserRef;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
@@ -55,9 +56,19 @@ public class ProAdminService {
 				KeysetPage.SIZE + 1), KeysetPage.SIZE, m -> m.entitlement().id());
 	}
 
-	/** @param expiresOn last local day of Pro (inclusive), null = no end */
+	/** Result of a direct grant: {@code mailed} = the user was told (notify on and their Pro actually changed). */
+	public record Granted(AppUser user, boolean mailed) {
+	}
+
+	/**
+	 * Gives Pro by email. {@code rawNote} is internal (admins only); {@code rawMessage} (≤ 300, plain text) goes into
+	 * the user's mail. {@code notify} false sends nothing. No mail either when the grant changes nothing (the user
+	 * already had Pro with no end, or ending later than this grant).
+	 * @param expiresOn last local day of Pro (inclusive), null = no end
+	 */
 	@Transactional
-	public AppUser grant(Actor actor, String email, LocalDate expiresOn, String rawNote) {
+	public Granted grant(Actor actor, String email, LocalDate expiresOn, String rawNote, String rawMessage,
+			boolean notify) {
 		if (email == null || email.isBlank()) {
 			throw new InvalidInputException("email is required");
 		}
@@ -65,18 +76,36 @@ public class ProAdminService {
 			.orElseThrow(() -> new NotFoundException("No user with this email"));
 		ProPolicy.checkCanManage(actor, user.id(), user.role().rank());
 		String note = ProRules.note(rawNote);
+		String message = ProRules.grantMessage(rawMessage);
 		Instant expiresAt = requests.endOfDay(expiresOn);
 		entitlementRows.lockUser(user.id());
+		ProStatus before = entitlements.ownStatus(user.id());
 		long id = entitlements.grant(user.id(), EntitlementSource.MANUAL, null, expiresAt, actor.userId(), note, null);
+		ProStatus after = entitlements.ownStatus(user.id());
+		boolean mailed = notify && changed(before, after);
+		if (mailed) {
+			mails.granted(user, before.isPro(), before.expiresAt(), after.expiresAt(), message);
+		}
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("user", user.id());
 		detail.put("entitlement", id);
+		detail.put("mailed", mailed);
 		if (expiresOn != null) {
 			detail.put("expiresOn", expiresOn.toString());
 		}
 		audit.record(actor.userId(), "pro.grant", "user:" + user.id(), detail);
-		mails.approved(user, entitlements.status(user.id()).expiresAt());
-		return user;
+		return new Granted(user, mailed);
+	}
+
+	/** The grant moved the end of the user's Pro (or started it). */
+	private static boolean changed(ProStatus before, ProStatus after) {
+		if (!before.isPro()) {
+			return after.isPro();
+		}
+		if (before.expiresAt() == null) {
+			return false;
+		}
+		return after.expiresAt() == null || after.expiresAt().isAfter(before.expiresAt());
 	}
 
 	@Transactional

@@ -1,0 +1,87 @@
+{
+  "order": 3,
+  "level": "mid",
+  "topic": "security",
+  "minutes": 10,
+  "title": {
+    "vi": "Ô tìm người dùng cho trang quản trị",
+    "en": "User search box for the admin page"
+  },
+  "pr": {
+    "number": 341,
+    "branch": "agent/admin-user-search",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(admin): search users by email or name with custom sort"
+  },
+  "files": [
+    "src/main/java/com/example/admin/user/UserSearchRepository.java",
+    "src/main/java/com/example/admin/user/AdminUserService.java",
+    "src/main/java/com/example/admin/user/AdminUserController.java"
+  ],
+  "issues": [
+    {
+      "id": "jpql-injection",
+      "categories": [
+        "SECURITY"
+      ],
+      "fixFile": "src/main/java/com/example/admin/user/UserSearchRepository.java",
+      "related": [
+        {
+          "ref": "security/sql-injection-prevention-java",
+          "title": {
+            "vi": "SQL injection là gì, phòng thế nào, và dùng PreparedStatement rồi còn lỗ hổng ở đâu?",
+            "en": "What is SQL injection, how do you prevent it, and where can it still happen with PreparedStatement?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "entity-leak",
+      "categories": [
+        "SECURITY",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/admin/user/AdminUserController.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-entity-vs-dto-api-response",
+          "title": {
+            "vi": "Vì sao không nên trả entity JPA thẳng ra API? Dùng DTO và projection thế nào?",
+            "en": "Why shouldn't you return JPA entities directly from an API? How do you use DTOs and projections?"
+          }
+        },
+        {
+          "ref": "security/password-storage-bcrypt-argon2",
+          "title": {
+            "vi": "Lưu mật khẩu thế nào cho đúng? Vì sao không dùng SHA-256 hay mã hoá?",
+            "en": "How should you store passwords, and why not SHA-256 or encryption?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-search",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "fixFile": "src/main/java/com/example/admin/user/UserSearchRepository.java",
+      "related": [
+        {
+          "ref": "sql-queries/why-index-not-used-sargable-query",
+          "title": {
+            "vi": "Vì sao có index mà truy vấn vẫn Seq Scan? Seq Scan có phải luôn xấu?",
+            "en": "Why does a query still do a Seq Scan despite an index, and is a Seq Scan always bad?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/spring-data-pagination-pageable",
+          "title": {
+            "vi": "Phân trang trong Spring Data hoạt động thế nào? Page khác Slice ra sao?",
+            "en": "How does pagination work in Spring Data? How is Page different from Slice?"
+          }
+        }
+      ]
+    }
+  ]
+}

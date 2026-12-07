@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,7 +40,7 @@ class AdminPeopleController {
 	 * Newest account first. Follow {@code next} (keyset) for the following page, or pass {@code offset} to jump to a
 	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, consented (alias newsletter), admins.
 	 * {@code role} (role key) and {@code status} narrow every tab. {@code total} is the row count of the current
-	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro, free, lifetime) and {@code consent}
+	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro, paid, gifted, free, lifetime) and {@code consent}
 	 * (yes, no) narrow the search like {@code role}, so they scope the counts too.
 	 */
 	@GetMapping("/api/admin/people")
@@ -84,13 +85,15 @@ class AdminPeopleController {
 		return value;
 	}
 
-	/** PRO, FREE or LIFETIME; blank = any plan, anything else is a 400. */
+	/** PRO, PAID, GIFTED, FREE or LIFETIME; blank = any plan, anything else is a 400. */
+	private static final Set<String> PLANS = Set.of("PRO", "PAID", "GIFTED", "FREE", "LIFETIME");
+
 	private static String plan(String plan) {
 		if (plan == null || plan.isBlank()) {
 			return null;
 		}
 		String value = plan.strip().toUpperCase(Locale.ROOT);
-		if (!value.equals("PRO") && !value.equals("FREE") && !value.equals("LIFETIME")) {
+		if (!PLANS.contains(value)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid plan");
 		}
 		return value;

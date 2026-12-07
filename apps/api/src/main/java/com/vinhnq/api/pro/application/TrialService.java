@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.application;
 import com.vinhnq.api.pro.domain.ProTrialUsed;
 import com.vinhnq.api.pro.domain.TrialKind;
 import com.vinhnq.api.pro.domain.TrialOutcome;
+import com.vinhnq.api.pro.domain.TrialAllowance;
 import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.TrialRepository;
@@ -103,6 +104,12 @@ public class TrialService {
 		Map<TrialKind, Integer> counts = trials.counts(userId, day);
 		return new TrialUsage(count(counts, TrialKind.ANSWER), count(counts, TrialKind.CODE),
 				count(counts, TrialKind.MOCK), count(counts, TrialKind.POST), resetAt(day));
+	}
+
+	/** The daily allowance of a member without Pro (config only, no database). */
+	public TrialAllowance allowance() {
+		return new TrialAllowance(limits.answersPerDay(), limits.codePerDay(), limits.mocksPerDay(),
+				limits.postsPerDay());
 	}
 
 	@Transactional

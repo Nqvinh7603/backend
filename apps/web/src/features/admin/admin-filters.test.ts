@@ -21,6 +21,12 @@ describe("People table URL state", () => {
     expect(peopleRequest(readPeopleView(params("role=staff"))).has("role")).toBe(false);
   });
 
+  it("Given plan=paid or plan=gifted, Then the same plan is sent to the API (filtered server-side)", () => {
+    expect(peopleRequest(readPeopleView(params("plan=paid"))).get("plan")).toBe("paid");
+    expect(peopleRequest(readPeopleView(params("plan=gifted&page=2"))).get("plan")).toBe("gifted");
+    expect(peopleRequest(readPeopleView(params("plan=gifted&page=2"))).get("offset")).toBe("50");
+  });
+
   it("Given unknown values from a hand-typed link, Then they fall back to All", () => {
     expect(readPeopleView(params("plan=gold&consent=maybe&page=-2&size=7"))).toMatchObject({ plan: "all", consent: "all", page: 1, size: 50 });
   });

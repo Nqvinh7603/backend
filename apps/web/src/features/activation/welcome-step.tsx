@@ -2,6 +2,7 @@
 
 import { ArrowRight, Code2, MessageSquareText, Network } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
@@ -15,7 +16,8 @@ const ICONS: Record<StepKey, typeof Code2> = { answer: MessageSquareText, code: 
 
 type WelcomeState = { level?: string | null; pending?: boolean };
 
-// /welcome/: một câu hỏi (level), rồi ba việc cho level đó. API lưu level (dùng lại cho thẻ "Bắt đầu" ở Hôm nay) và đếm
+// /welcome/: một câu hỏi (level), rồi buổi học đầu /welcome/session/ (07/12/2026); quay lại /welcome/ khi đã có level thì
+// thấy ba việc cho level đó. API lưu level (dùng lại cho thẻ "Bắt đầu" ở Hôm nay) và đếm
 // welcome_shown / welcome_level (không đếm khi chủ site đang xem dưới tài khoản thành viên). API cũ (404) thì trang vẫn chạy,
 // chỉ không lưu gì. "Bỏ qua" ghi nhận đã qua bước này rồi về Hôm nay.
 export function WelcomeStep({ locale, initialLevel = null }: { locale: Locale; initialLevel?: Level | null }) {
@@ -23,6 +25,7 @@ export function WelcomeStep({ locale, initialLevel = null }: { locale: Locale; i
   const [level, setLevel] = useState<Level | null>(initialLevel);
   const [isEditing, setEditing] = useState(initialLevel === null);
   const shown = useRef(false);
+  const router = useRouter();
 
   useEffect(() => {
     if (shown.current) return;
@@ -37,10 +40,14 @@ export function WelcomeStep({ locale, initialLevel = null }: { locale: Locale; i
       .catch(() => undefined);
   }, [initialLevel]);
 
+  // Người mới chọn level lần đầu: vào thẳng buổi học đầu (3 thẻ chốt + 1 trắc nghiệm) thay vì danh sách ba việc.
+  // Đổi level sau này (đã có level) thì vẫn ở lại đây, thấy ba việc của level mới.
   function choose(next: Level) {
+    const isFirstChoice = level === null;
     setLevel(next);
     setEditing(false);
-    api("/welcome", { method: "POST", body: { level: next } }).catch(() => undefined);
+    const saved = api("/welcome", { method: "POST", body: { level: next } }).catch(() => undefined);
+    if (isFirstChoice) void saved.then(() => router.push(`${localePath(locale, "/welcome/session/")}?level=${next}`));
   }
 
   const home = localePath(locale, "/");

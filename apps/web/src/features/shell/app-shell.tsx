@@ -208,7 +208,7 @@ function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; gr
   return (
     <div className="flex flex-col">
       {groups.map((group) => {
-        const items = group.items.filter((item) => canSee(item, user?.permissions));
+        const items = group.items.filter((item) => canSee(item, user?.permissions, user?.features));
         if (!items.length) return null;
         if (group.key === "admin") return <AdminGroup key={group.key} locale={locale} group={group} items={items} current={current} label={labels.menu.admin} />;
         const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);

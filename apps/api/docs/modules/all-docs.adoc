@@ -21,17 +21,17 @@ include::module-board.adoc[]
 plantuml::module-idetoken.puml[,,format=svg]
 include::module-idetoken.adoc[]
 
-== Mail
-plantuml::module-mail.puml[,,format=svg]
-include::module-mail.adoc[]
+== Reviewpr
+plantuml::module-reviewpr.puml[,,format=svg]
+include::module-reviewpr.adoc[]
 
 == Turnstile
 plantuml::module-turnstile.puml[,,format=svg]
 include::module-turnstile.adoc[]
 
-== Admin
-plantuml::module-admin.puml[,,format=svg]
-include::module-admin.adoc[]
+== Mail
+plantuml::module-mail.puml[,,format=svg]
+include::module-mail.adoc[]
 
 == Rbac
 plantuml::module-rbac.puml[,,format=svg]
@@ -40,6 +40,10 @@ include::module-rbac.adoc[]
 == User
 plantuml::module-user.puml[,,format=svg]
 include::module-user.adoc[]
+
+== Admin
+plantuml::module-admin.puml[,,format=svg]
+include::module-admin.adoc[]
 
 == Comment
 plantuml::module-comment.puml[,,format=svg]

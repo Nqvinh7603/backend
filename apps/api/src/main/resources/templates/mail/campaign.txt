@@ -1,0 +1,14 @@
+[# th:if="${heading != null}"][(${heading})]
+
+[/][(${bodyText})]
+[# th:if="${offerLines != null}"]
+[# th:if="${offerCode != null}"][(${offerCodeLabel})] [(${offerCode})]
+[/][# th:each="line : ${offerLines}"][(${line})]
+[/][/][# th:if="${url != null}"]
+[(${label})]:
+[(${url})]
+[/]
+--
+[(${footerReason})]
+[(${unsubscribeLabel})]: [(${unsubscribeUrl})]
+[(#{site.name})] - [(${baseUrl})]/

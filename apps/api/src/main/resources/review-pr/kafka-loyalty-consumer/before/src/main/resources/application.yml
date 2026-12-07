@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: loyalty-service
+  datasource:
+    url: jdbc:postgresql://db:5432/loyalty
+    username: loyalty
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false

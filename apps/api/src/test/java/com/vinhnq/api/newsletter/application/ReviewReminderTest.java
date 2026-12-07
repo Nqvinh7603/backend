@@ -13,6 +13,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** The evening review reminder: who gets it, once a day, with the unsubscribe link, against real Postgres. */
@@ -20,6 +22,9 @@ class ReviewReminderTest extends IntegrationTestSupport {
 
 	@Autowired
 	ReviewReminderService reminders;
+
+	@Autowired
+	MailAutomations automations;
 
 	/** 19:40 Vietnam time today: inside the default 19:30–21:00 window. */
 	private final Instant now = at(LocalTime.of(19, 40));
@@ -132,15 +137,34 @@ class ReviewReminderTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAdminSwitchedTheReminderOff_whenRun_thenNothingIsQueued_andOnAgainSends() {
+		AppUser member = consented("vi");
+		progress(member, "{\"cards\": {\"kb-a\": {\"box\": 1, \"due\": 1}}}");
+		AppUser owner = existingUser(com.vinhnq.api.rbac.domain.SystemRole.OWNER);
+		try {
+			automations.setEnabled(owner.id(), MailAutomation.REVIEW_REMINDER, false);
+			assertThat(reminders.run(now)).isZero();
+			assertThat(remindedToday()).doesNotContain(member.id());
+		}
+		finally {
+			automations.setEnabled(owner.id(), MailAutomation.REVIEW_REMINDER, true);
+		}
+		assertThat(reminders.run(now)).isEqualTo(1);
+	}
+
+	@Test
 	void givenDailyCapNearlyUsed_whenRun_thenOnlyWhatFitsIsSent() {
 		for (int i = 0; i < 3; i++) {
 			progress(consented("vi"), "{\"cards\": {\"kb-a\": {\"box\": 1, \"due\": 1}}}");
 		}
-		// Leave room under the daily cap for exactly two reminders: what newsletter and re-engagement left, minus
-		// reminders "sent" in the last day (future days of one filler member, so no real member is touched).
-		long reengage = jdbc.queryForObject("select count(*) from reengage_mail where sent_at > ?", Long.class,
-				java.sql.Timestamp.from(now.minus(Duration.ofDays(1))));
-		long fill = mail.bulkQuota().remaining() - reengage - 2;
+		// Leave room under the daily cap for exactly two reminders: what newsletter, re-engagement and weekly digests
+		// (sent by other tests in the same database) left, minus reminders "sent" in the last day (future days of one
+		// filler member, so no real member is touched).
+		java.sql.Timestamp dayAgo = java.sql.Timestamp.from(now.minus(Duration.ofDays(1)));
+		long reengage = jdbc.queryForObject("select count(*) from reengage_mail where sent_at > ?", Long.class, dayAgo);
+		long digests = jdbc.queryForObject("select count(*) from weekly_digest_sent where sent_at > ?", Long.class,
+				dayAgo);
+		long fill = mail.bulkQuota().remaining() - reengage - digests - 2;
 		AppUser filler = existingUser();
 		jdbc.update("""
 				insert into review_reminder_sent (user_id, day, due_count, sent_at)

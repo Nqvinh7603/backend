@@ -1,7 +1,10 @@
-# Một máy runner thêm (không phải VPS chính): runner + 2 sandbox, nối vào Postgres của VPS qua mạng riêng (WireGuard/Tailscale).
-# Hướng dẫn: apps/runner/README.md ("Scaling: a second runner host"). Cùng cờ hardening với infra/compose.yml.
-#   docker compose -p sob-runner --env-file runner.env -f infra/compose.runner-host.yml up -d
+# Máy chấm tách khỏi máy web: runner + sandbox, nối vào Postgres ở máy khác qua DB_URL (SSL bắt buộc, pg_hba chỉ mở cho IP
+# máy này). Không phụ thuộc service "db". Hướng dẫn: apps/runner/README.md ("Scaling: a second runner host").
+# Cùng cờ hardening với infra/compose.yml. Job "runner-host" của .github/workflows/platform.yml tự chạy lệnh này trên vinh-vps:
+#   docker compose -p sob-runner --env-file ~/sob-runner/runner.env -f infra/compose.runner-host.yml up -d --remove-orphans
 # runner.env: RUNNER_TAG, SANDBOX_TAG, RUNNER_ID (duy nhất), DB_URL, RUNNER_DB_USER, RUNNER_DB_PASSWORD, tuỳ chọn SANDBOX_RUNTIME=runsc.
+# Mặc định MỘT slot (máy 1 vCPU / 2 GB, còn chạy build CI): runner 128m + sandbox 320m, khoảng 450 MB. Slot 2 (+320m):
+# COMPOSE_PROFILES=runner-slot-2 và RUNNER_SLOTS=/sandbox/1,/sandbox/2 trong runner.env.
 name: sob-runner
 
 x-sandbox: &sandbox
@@ -38,7 +41,7 @@ services:
       DB_USER: ${RUNNER_DB_USER:?missing}
       DB_PASSWORD: ${RUNNER_DB_PASSWORD:?missing}
       RUNNER_ID: ${RUNNER_ID:?missing}
-      SLOT_DIRS: ${RUNNER_SLOTS:-/sandbox/1,/sandbox/2}
+      SLOT_DIRS: ${RUNNER_SLOTS:-/sandbox/1}
     user: "1501:1500"
     read_only: true
     cap_drop: [ALL]
@@ -63,8 +66,10 @@ services:
     volumes:
       - { type: volume, source: sandbox-1-io, target: /io, volume: { nocopy: true } }
 
+  # Slot thứ hai: chỉ chạy khi bật profile runner-slot-2 (xem đầu file).
   sandbox-2:
     <<: *sandbox
+    profiles: ["runner-slot-2"]
     environment:
       JOB_UID: "61002"
     tmpfs:

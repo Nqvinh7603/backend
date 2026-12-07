@@ -8,7 +8,8 @@ import { createHash } from "node:crypto";
 export type SessionState = "valid" | "invalid" | "unavailable";
 // Hạng của phiên hợp lệ (API tính ở server, xem features/access/pro-gate.ts): MEMBER hay PRO; bypass = quản trị có quyền xem hết.
 export type Tier = "MEMBER" | "PRO";
-export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean };
+// reviewPr: phiên này mở được "Review PR do AI viết" (API quyết theo một công tắc, features/review-pr/gate.ts); chỉ có mặt khi true.
+export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean };
 
 type Options = {
   origin: string;
@@ -35,8 +36,8 @@ export function createSessionChecker({ origin, fetch: doFetch = fetch, now = Dat
       // 200 {tier, bypass}; 204 (API cũ) = thành viên thường. Thân lạ cũng chỉ là MEMBER: không bao giờ đoán lên PRO.
       if (response.status === 204) return { state: "valid", tier: "MEMBER", bypass: false };
       if (response.status === 200) {
-        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown } | null;
-        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true };
+        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown; reviewPr?: unknown } | null;
+        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true, ...(body?.reviewPr === true ? { reviewPr: true } : {}) };
       }
       if (response.status === 401 || response.status === 403) return { state: "invalid" };
       return { state: "unavailable" };

@@ -67,3 +67,13 @@ export function parseProDays(value: string): { ok: true; days: number | null } |
   const days = Number(trimmed);
   return Number.isInteger(days) && days >= 1 && days <= 3650 ? { ok: true, days } : { ok: false };
 }
+
+// Số ngày Pro của một lần cấp mới (từ hôm nay đến hết ngày hết hạn, như mail phía API, ít nhất 1); null = không hết hạn
+// hoặc ngày sai dạng. Chỉ để xem trước tiêu đề mail trong hộp Cấp Pro.
+export function grantDays(expiresAt: string, now = new Date()): number | null {
+  const end = dateParam(expiresAt);
+  if (!end) return null;
+  const [y, m, d] = end.split("-").map(Number);
+  const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+  return Math.max(1, days);
+}

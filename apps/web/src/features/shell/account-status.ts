@@ -1,6 +1,7 @@
 import type { CurrentUser } from "@/features/auth/current-user";
 import type { TrialStatus } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 
 // Dòng trạng thái ở đầu menu tài khoản: một nhãn hạng (Quản trị / Pro / Thành viên) và một câu ngắn có ích ngay
 // (Pro tới ngày nào, còn mấy ngày; thành viên còn mấy lượt thử Pro hôm nay). Thuần, không gọi mạng: dễ test.
@@ -45,10 +46,9 @@ const STRINGS = {
   },
 } satisfies Record<Locale, unknown>;
 
-// Ngày theo giờ Việt Nam (hạn Pro tính theo ngày ở VN): vi 04/01/2027, en Jan 4, 2027.
+// Ngày cuối còn Pro theo giờ Việt Nam (expiresAt - 1s, xem lib/pro-expiry): vi 04/01/2027, en Jan 4, 2027.
 function formatDate(iso: string, locale: Locale) {
-  const options: Intl.DateTimeFormatOptions = locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" };
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { ...options, timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
+  return formatProLastDay(locale, iso, locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
 // Một dòng như menu hiện: "Pro · trọn đời", "Thành viên · Còn 2/3 lượt thử Pro hôm nay".

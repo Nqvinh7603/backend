@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityLevels, authMethods, isRowOpenClick, onboardingSteps, readUserParam } from "./person-detail-format";
+import { activityLevels, authMethods, grantState, isRowOpenClick, onboardingSteps, readUserParam } from "./person-detail-format";
 
 const params = (value: string | null) => ({ get: (name: string) => (name === "user" ? value : null) });
 
@@ -63,5 +63,15 @@ describe("isRowOpenClick", () => {
     expect(isRowOpenClick(row, button)).toBe(false);
     expect(isRowOpenClick(row, portal)).toBe(false);
     expect(isRowOpenClick(row, null)).toBe(false);
+  });
+});
+
+describe("grantState", () => {
+  const now = Date.parse("2027-03-10T00:00:00Z");
+  it("Given a live, a future, an ended and a revoked period, Then each state (revoked wins)", () => {
+    expect(grantState({ active: true, startsAt: "2027-03-01T00:00:00Z", expiresAt: "2027-03-14T17:00:00Z" }, now)).toBe("live");
+    expect(grantState({ active: false, startsAt: "2027-04-01T00:00:00Z", expiresAt: null }, now)).toBe("upcoming");
+    expect(grantState({ active: false, startsAt: "2027-01-01T00:00:00Z", expiresAt: "2027-02-01T00:00:00Z" }, now)).toBe("ended");
+    expect(grantState({ active: false, revokedAt: "2027-03-02T00:00:00Z", startsAt: "2027-03-01T00:00:00Z", expiresAt: null }, now)).toBe("revoked");
   });
 });

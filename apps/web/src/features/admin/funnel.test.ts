@@ -32,7 +32,7 @@ describe("funnel", () => {
       ],
     };
     const lines = funnelLines(report, "2026-12-05");
-    expect(lines.map((line) => line.event)).toEqual(["signup", "onboarding_step", "pro_trial_used", "upsell_shown", "checkout_opened", "order_created", "order_claimed", "order_confirmed"]);
+    expect(lines.map((line) => line.event)).toEqual(["signup", "onboarding_step", "pro_trial_used", "upsell_shown", "checkout_opened", "order_created", "checkout_qr_shown", "checkout_copied", "order_claimed", "order_confirmed"]);
     expect(lines[0]).toMatchObject({ last7: 12, last30: 40, rate7: null });
     expect(lines[0].series.slice(-2)).toEqual([2, 4]);
     expect(lines[1]).toMatchObject({ rate7: 50, rate30: 25 });

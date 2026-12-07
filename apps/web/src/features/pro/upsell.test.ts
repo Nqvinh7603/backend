@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { ProPlan, ProStatus } from "./types";
-import { checkoutHref, preferredPlan, upsellState } from "./upsell";
+import { checkoutHref, preferredPlan, trialPerDay, upsellState } from "./upsell";
+
+describe("guest trial allowance (GET /api/pro/plans → trial)", () => {
+  const allowance = { answersPerDay: 5, codePerDay: 2, mocksPerDay: 1, postsPerDay: 4 };
+  it("Given the API's allowance, When a guest hits a Pro post or question, Then the paywall quotes those numbers", () => {
+    expect(upsellState({ isSignedIn: false, status: null, kind: "posts", allowance })).toEqual({ kind: "guest", perDay: 4 });
+    expect(trialPerDay("answers", allowance)).toBe(5);
+    expect(trialPerDay("code", allowance)).toBe(2);
+  });
+  it("Given an older API without the allowance, Then the API's defaults are quoted", () => {
+    expect(trialPerDay("posts", null)).toBe(3);
+    expect(trialPerDay("mock", undefined)).toBe(1);
+  });
+});
 
 const base: ProStatus = { tier: "MEMBER", bypass: false, plans: [], paymentsEnabled: true };
 const trial = (remaining: number) => ({ answers: { used: 3 - remaining, limit: 3, remaining }, code: { used: 0, limit: 3, remaining: 3 }, mock: { used: 1, limit: 1, remaining: 0 }, resetAt: "2026-12-05T17:00:00Z" });

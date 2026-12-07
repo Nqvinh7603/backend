@@ -7,9 +7,9 @@ const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
 describe("areas and tabs (option A: at most two levels)", () => {
-  it("Given the admin area, Then five sidebar pages", () => {
-    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "settings"]);
-    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/settings/"]);
+  it("Given the admin area, Then six sidebar pages", () => {
+    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "email", "settings"]);
+    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/settings/"]);
   });
 
   it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
@@ -21,7 +21,15 @@ describe("areas and tabs (option A: at most two levels)", () => {
     expect(areaTabs("people")).toEqual(["people"]);
     expect(areaTabs("orders")).toEqual(["orders"]);
     expect(areaTabs("content")).toEqual(["moderation", "contentStatus"]);
-    expect(areaTabs("settings")).toEqual(["plans", "banner", "newsletter", "access", "alerts", "audit", "system"]);
+    expect(areaTabs("settings")).toEqual(["plans", "banner", "access", "alerts", "audit", "system"]);
+    expect(areaTabs("email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
+  });
+
+  it("Given newsletter.send or users.read, Then every Email tab (writing is checked per action); old newsletter URLs land on Campaigns", () => {
+    expect(visibleTabs({ id: 9, permissions: ["newsletter.send"] }, "email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
+    expect(visibleTabs({ id: 9, permissions: ["users.read"] }, "email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
+    expect(legacyAdminRedirect("/admin/settings/newsletter", new URLSearchParams(), "vi")).toBe("/admin/email/campaigns/");
+    expect(legacyAdminRedirect("/admin/newsletter", new URLSearchParams(), "en")).toBe("/en/admin/email/campaigns/");
   });
 
   it("Every tab URL sits under its page URL (tabs are sub-routes, not a second menu)", () => {
@@ -105,7 +113,8 @@ describe("legacyAdminRedirect", () => {
     ["/admin/payments/vouchers", "/admin/settings/"],
     ["/admin/content/comments", "/admin/content/?type=comment"],
     ["/admin/content/contributions", "/admin/content/?type=contribution"],
-    ["/admin/content/newsletter", "/admin/settings/newsletter/"],
+    ["/admin/content/newsletter", "/admin/email/campaigns/"],
+    ["/admin/settings/newsletter", "/admin/email/campaigns/"],
     ["/admin/system", "/admin/settings/alerts/"],
     ["/admin/system/audit", "/admin/settings/audit/"],
     ["/admin/system/settings", "/admin/settings/system/"],
@@ -120,7 +129,7 @@ describe("legacyAdminRedirect", () => {
     ["/admin/pro/plans", "/admin/settings/"],
     ["/admin/comments", "/admin/content/?type=comment"],
     ["/admin/contributions", "/admin/content/?type=contribution"],
-    ["/admin/newsletter", "/admin/settings/newsletter/"],
+    ["/admin/newsletter", "/admin/email/campaigns/"],
     ["/admin/alerts", "/admin/settings/alerts/"],
     ["/admin/audit", "/admin/settings/audit/"],
   ];

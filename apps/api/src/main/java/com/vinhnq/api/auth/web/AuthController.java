@@ -6,6 +6,7 @@ import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
+import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,8 @@ class AuthController {
 	private final AppProperties app;
 
 	private final EntitlementService entitlements;
+
+	private final FeatureGates features;
 
 	/**
 	 * The only /api endpoint that redirects: starts the Google authorization code flow. With {@code invite}, the
@@ -93,11 +96,14 @@ class AuthController {
 		ProStatus status = entitlements.status(user.id(), permissions);
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
-			.body(new SessionTier(status.tier().name(), status.bypass()));
+			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication)));
 	}
 
-	/** What the web proxy needs to pick the full or the preview page of a Pro question. */
-	record SessionTier(String tier, boolean bypass) {
+	/**
+	 * What the web proxy needs to pick the full or the preview page of a Pro question, and whether the pages of
+	 * not-yet-launched features exist for this session ({@link FeatureGates}).
+	 */
+	record SessionTier(String tier, boolean bypass, boolean reviewPr) {
 	}
 
 }

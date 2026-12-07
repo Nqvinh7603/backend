@@ -16,4 +16,5 @@ _Others_
 * `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.s.security.SessionTerminator` (in Shared)
 * `c.v.a.s.config.AppProperties` (in Shared)
+* `c.v.a.s.security.FeatureGates` (in Shared)
 |===

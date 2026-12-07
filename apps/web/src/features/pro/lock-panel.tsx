@@ -17,7 +17,7 @@ import { ProRequestForm } from "./request-form";
 import { useQuestionTotal } from "./site-counts";
 import { offerLockLine } from "./offer";
 import { proStrings } from "./strings";
-import { planOrder, type ProPlan } from "./types";
+import { planOrder, type ProPlan, type TrialAllowance } from "./types";
 import { checkoutHref, preferredPlan, upsellState, type TrialKind } from "./upsell";
 import { upsellStrings } from "./upsell-strings";
 import { useLaunchOffer } from "./use-launch-offer";
@@ -37,7 +37,10 @@ const SURFACE: Record<Variant, string> = { question: "question", mock: "mock", r
 export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline?: ReactNode; trialHref: string };
 
 // Bảng mời Pro đúng lúc cần, ở chỗ lẽ ra là nội dung (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code, chấm SQL):
-//   khách          "Đăng ký miễn phí để dùng thử Pro 3 lượt/ngày" + đăng ký / đăng nhập
+//   khách          (07/12/2026: khách chạm bảng mời 612 lần/tuần) "Đọc trọn bài này miễn phí" + số lượt thật của tài khoản
+//                  miễn phí (GET /api/pro/plans → trial), nút chính "Đăng ký miễn phí — mở thử bài Pro" ngay dưới tiêu đề,
+//                  nút phụ "Xem gói Pro", rồi "Đã có tài khoản? Đăng nhập". Đăng ký xong quay về đúng URL (?next= / cookie
+//                  sob_next) và proxy tự mở bằng 1 lượt thử. Khách không thấy bảng giá (đã có ở /pro).
 //   hết lượt thử   "Bạn đã dùng hết 3 lượt thử … hôm nay" (lượt mới lúc 0 giờ giờ Việt Nam)
 // rồi giá trị cụ thể của Pro, giá các gói từ API (kèm ưu đãi và số suất còn lại), nút chính "Mở Pro bằng QR" sang trang
 // thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin mở Pro miễn phí" ở chân.
@@ -51,12 +54,15 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const pathname = usePathname();
   const isSignedIn = Boolean(user);
   const { status, setStatus } = useProStatus(locale, isSignedIn);
-  const guestPlans = useGuestPlans(locale, !isSignedIn && !isLoading);
+  const guest = useGuestPlans(locale, !isSignedIn && !isLoading);
+  const guestPlans = guest?.plans ?? null;
   const questionTotal = useQuestionTotal();
   const [isRequestOpen, setRequestOpen] = useState(false);
   const isProOnly = proOnly || post?.access === "pro_only";
   const trialKind = isProOnly ? null : TRIAL_OF[variant];
-  const state = upsellState({ isSignedIn, status, kind: trialKind ?? "answers" });
+  const state = upsellState({ isSignedIn, status, kind: trialKind ?? "answers", allowance: guest?.trial });
+  const isGuest = state.kind === "guest";
+  const guestTry = isGuest && trialKind ? up.guestTry[trialKind] : null;
 
   useEffect(() => {
     if (isSignedIn) reportFunnel("upsell_shown", variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`);
@@ -74,7 +80,9 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const proOnlyCopy = variant === "post" ? fallback : { title: text.locked.proOnlyTitle, body: text.locked.proOnlyBody };
   const copy = isProOnly
     ? proOnlyCopy
-    : state.kind === "guest" && variant === "post"
+    : guestTry && state.kind === "guest"
+      ? { title: guestTry.title, body: guestTry.body(state.perDay) }
+      : state.kind === "guest" && variant === "post"
       ? { title: up.post.guestTitle(state.perDay), body: up.post.guestBody }
       : state.kind === "guest"
       ? { title: up.guestTitle(state.perDay), body: up.guestBody }
@@ -102,6 +110,24 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
           {copy.title}
         </h2>
         <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{copy.body}</p>
+        {isGuest && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Button asChild variant={guestTry ? "default" : "outline"}>
+              <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
+                {guestTry ? guestTry.cta : up.signUp}
+                {guestTry && <ArrowRight />}
+              </Link>
+            </Button>
+            <Button asChild variant={guestTry ? "outline" : "default"}>
+              <Link href={localePath(locale, "/pro/")} prefetch={false}>
+                {up.seePlans}
+              </Link>
+            </Button>
+            <Link href={withNextHref(localePath(locale, "/login/"), pathname)} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {up.signIn}
+            </Link>
+          </div>
+        )}
         {post?.outline}
         {!isCompact && (
           <ul className="mt-4 grid gap-1.5">
@@ -113,48 +139,34 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
             ))}
           </ul>
         )}
-        {!isCompact && plans.length > 0 && <PlanList locale={locale} label={up.plansLabel} plans={plans} highlighted={plan?.code} />}
+        {!isCompact && !isGuest && plans.length > 0 && <PlanList locale={locale} label={up.plansLabel} plans={plans} highlighted={plan?.code} />}
         {offerLine && <p className="mt-2 text-meta font-semibold text-primary tabular-nums">{offerLine}</p>}
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-          {trialLeft && post && (
-            <>
-              {/* Link thường (tải lại cả trang): proxy chỉ trừ lượt khi người đọc tự mở trang, không khi prefetch. */}
-              <Button asChild>
-                <a href={post.trialHref}>
-                  {up.post.readWithTrial}
-                  <ArrowRight />
-                </a>
-              </Button>
-              <span className="text-meta font-medium text-muted-foreground tabular-nums">{up.post.trialLeft(trialLeft.remaining, trialLeft.limit)}</span>
-            </>
-          )}
-          {state.kind === "guest" ? (
-            <>
-              <Button asChild>
-                <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
-                  {up.signUp}
-                  <ArrowRight />
-                </Link>
-              </Button>
-              <Link href={withNextHref(localePath(locale, "/login/"), pathname)} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
-                {up.signIn}
+        {!isGuest && (
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+            {trialLeft && post && (
+              <>
+                {/* Link thường (tải lại cả trang): proxy chỉ trừ lượt khi người đọc tự mở trang, không khi prefetch. */}
+                <Button asChild>
+                  <a href={post.trialHref}>
+                    {up.post.readWithTrial}
+                    <ArrowRight />
+                  </a>
+                </Button>
+                <span className="text-meta font-medium text-muted-foreground tabular-nums">{up.post.trialLeft(trialLeft.remaining, trialLeft.limit)}</span>
+              </>
+            )}
+            <Button asChild variant={trialLeft ? "outline" : "default"}>
+              <Link href={localePath(locale, checkoutHref(plan))} prefetch={false}>
+                <QrCode />
+                {status?.autoConfirm === false ? up.payQrManual : up.payQr}
               </Link>
-            </>
-          ) : (
-            <>
-              <Button asChild variant={trialLeft ? "outline" : "default"}>
-                <Link href={localePath(locale, checkoutHref(plan))} prefetch={false}>
-                  <QrCode />
-                  {status?.autoConfirm === false ? up.payQrManual : up.payQr}
-                </Link>
-              </Button>
-              <Link href={localePath(locale, INVITE_PATH)} prefetch={false} className="inline-flex items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-                <Gift className="size-4" aria-hidden="true" />
-                {up.invite}
-              </Link>
-            </>
-          )}
-        </div>
+            </Button>
+            <Link href={localePath(locale, INVITE_PATH)} prefetch={false} className="inline-flex items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              <Gift className="size-4" aria-hidden="true" />
+              {up.invite}
+            </Link>
+          </div>
+        )}
       </div>
       {isSignedIn && !isCompact && (
         <div className="border-t border-border bg-muted/40 px-5 py-4 sm:px-6">
@@ -191,14 +203,14 @@ function PlanList({ locale, label, plans, highlighted }: { locale: Locale; label
   );
 }
 
-// Khách không có /pro/status: giá lấy ở GET /api/pro/plans (công khai).
+// Khách không có /pro/status: giá và lượt thử mỗi ngày của tài khoản miễn phí lấy ở GET /api/pro/plans (công khai).
 function useGuestPlans(locale: Locale, enabled: boolean) {
-  const [plans, setPlans] = useState<ProPlan[] | null>(null);
+  const [plans, setPlans] = useState<{ plans: ProPlan[]; trial?: TrialAllowance | null } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let isCancelled = false;
-    api<{ plans: ProPlan[] }>(`/pro/plans?locale=${locale}`)
-      .then((body) => !isCancelled && setPlans(body?.plans ?? []))
+    api<{ plans: ProPlan[]; trial?: TrialAllowance | null }>(`/pro/plans?locale=${locale}`)
+      .then((body) => !isCancelled && setPlans({ plans: body?.plans ?? [], trial: body?.trial }))
       .catch(() => undefined);
     return () => {
       isCancelled = true;

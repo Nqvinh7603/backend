@@ -1,0 +1,138 @@
+import { MAX_MARK_LINES, type GradedReview, type Mark, type ReviewCategory, type ReviewFile } from "./types";
+
+// Phần thuần của màn review (không React): dòng nào bấm được, đi j/k, nhận xét nào nằm ở dòng nào, gói bài nộp,
+// đoạn văn kiểu Markdown tối giản của mô tả PR và lời giải.
+
+export type LineTarget = { file: string; line: number };
+
+// Dòng nhận xét được: có số dòng của bản mới (thêm hoặc giữ nguyên). Dòng bị xoá không còn trong bản mới.
+export function lineTargets(files: ReviewFile[]): LineTarget[] {
+  return files.flatMap((file) => file.lines.filter((l) => l.kind !== "DEL" && l.kind !== "GAP" && l.newLine != null).map((l) => ({ file: file.path, line: l.newLine! })));
+}
+
+export function targetKey(target: LineTarget) {
+  return `${target.file}:${target.line}`;
+}
+
+// j / k: dòng kế / trước (dừng ở hai đầu). Chưa có dòng nào thì j vào dòng đầu, k vào dòng cuối.
+export function stepTarget(targets: LineTarget[], current: LineTarget | null, delta: 1 | -1): LineTarget | null {
+  if (!targets.length) return null;
+  if (!current) return delta === 1 ? targets[0] : targets[targets.length - 1];
+  const index = targets.findIndex((t) => t.file === current.file && t.line === current.line);
+  if (index < 0) return targets[0];
+  return targets[Math.min(targets.length - 1, Math.max(0, index + delta))];
+}
+
+// Shift + bấm: khoảng từ dòng neo tới dòng bấm, chỉ trong cùng một file (khác file thì bắt đầu lại từ dòng bấm), tối đa
+// MAX_MARK_LINES dòng tính từ dòng neo: nhận xét chỉ vào một lỗi, không phủ cả file (API từ chối khoảng rộng hơn).
+export function selectRange(anchor: LineTarget | null, clicked: LineTarget, extend: boolean): { file: string; from: number; to: number } {
+  if (!extend || !anchor || anchor.file !== clicked.file) return { file: clicked.file, from: clicked.line, to: clicked.line };
+  const span = MAX_MARK_LINES - 1;
+  if (clicked.line >= anchor.line) return { file: clicked.file, from: anchor.line, to: Math.min(clicked.line, anchor.line + span) };
+  return { file: clicked.file, from: Math.max(clicked.line, anchor.line - span), to: anchor.line };
+}
+
+export function marksEndingAt(marks: Mark[], file: string, line: number) {
+  return marks.filter((m) => m.file === file && m.to === line);
+}
+
+export function isMarked(marks: Mark[], file: string, line: number) {
+  return marks.some((m) => m.file === file && line >= m.from && line <= m.to);
+}
+
+// Bản nộp: ghi chú rỗng thì bỏ, thứ tự giữ như người học thêm (kết quả chấm trả verdict theo chỉ số này).
+export function toSubmission(marks: Mark[]) {
+  return { marks: marks.map(({ file, from, to, category, note }) => ({ file, from, to, category, note: note.trim() || undefined })) };
+}
+
+// Số 1–4 trên bàn phím → loại lỗi theo thứ tự hiện trên màn.
+export function categoryForKey(key: string, order: readonly ReviewCategory[]): ReviewCategory | null {
+  const n = Number(key);
+  return Number.isInteger(n) && n >= 1 && n <= order.length ? order[n - 1] : null;
+}
+
+// Dòng thuộc một lỗi (sau khi chấm): tô nền ở diff.
+export function issueLines(result: GradedReview | null, file: string): Set<number> {
+  const lines = new Set<number>();
+  for (const issue of result?.issues ?? []) {
+    for (const loc of issue.locations) {
+      if (loc.file !== file) continue;
+      for (let l = loc.from; l <= loc.to; l++) lines.add(l);
+    }
+  }
+  return lines;
+}
+
+// Markdown tối giản cho mô tả PR và lời giải: đoạn văn, danh sách gạch đầu dòng, **đậm**, `code`. Không HTML.
+export type Inline = { kind: "text" | "code" | "strong"; text: string };
+export type Block = { kind: "p"; inline: Inline[] } | { kind: "ul"; items: Inline[][] };
+
+export function parseInline(text: string): Inline[] {
+  const out: Inline[] = [];
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index! > last) out.push({ kind: "text", text: text.slice(last, match.index) });
+    const token = match[0];
+    out.push(token.startsWith("`") ? { kind: "code", text: token.slice(1, -1) } : { kind: "strong", text: token.slice(2, -2) });
+    last = match.index! + token.length;
+  }
+  if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
+  return out;
+}
+
+export function parseBlocks(markdown: string): Block[] {
+  const blocks: Block[] = [];
+  for (const chunk of markdown.trim().split(/\n{2,}/)) {
+    const lines = chunk.split("\n").map((l) => l.trim()).filter(Boolean);
+    const items = lines.filter((l) => l.startsWith("- "));
+    if (items.length && items.length === lines.length) {
+      blocks.push({ kind: "ul", items: items.map((l) => parseInline(l.slice(2))) });
+      continue;
+    }
+    // Một nhãn đậm đứng riêng rồi danh sách ngay dưới (mô tả PR: "**Thay đổi**" + gạch đầu dòng): tách làm hai khối.
+    const firstItem = lines.findIndex((l) => l.startsWith("- "));
+    if (firstItem > 0 && lines.slice(firstItem).every((l) => l.startsWith("- "))) {
+      blocks.push({ kind: "p", inline: parseInline(lines.slice(0, firstItem).join(" ")) });
+      blocks.push({ kind: "ul", items: lines.slice(firstItem).map((l) => parseInline(l.slice(2))) });
+      continue;
+    }
+    blocks.push({ kind: "p", inline: parseInline(lines.join(" ")) });
+  }
+  return blocks;
+}
+
+// Cuộn trang theo chiều dọc để thấy phần tử, không bao giờ cuộn ngang khung diff (scrollIntoView kéo cả khung cuộn ngang
+// khi dòng code rộng hơn màn hình). `top`: chừa header dính; `bottom`: chừa thanh nộp + thanh menu ở điện thoại.
+export function revealVertically(element: Element | null, { center = false, top = 72, bottom = 150, smooth = true } = {}) {
+  if (!element) return;
+  const rect = element.getBoundingClientRect();
+  const limit = window.innerHeight - (window.innerWidth >= 1024 ? 24 : bottom);
+  let delta = 0;
+  if (center) delta = rect.top - (window.innerHeight - rect.height) / 2;
+  else if (rect.top < top) delta = rect.top - top;
+  else if (rect.bottom > limit) delta = Math.min(rect.bottom - limit, rect.top - top);
+  if (delta) window.scrollBy({ top: delta, behavior: smooth ? "smooth" : "auto" });
+}
+
+// Nháp review giữ trong trình duyệt (tải lại trang không mất nhận xét). Chỉ là tiện ích: lỗi storage thì bỏ qua.
+const DRAFT_PREFIX = "sr_review_pr:";
+
+export function loadDraft(slug: string): Mark[] {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_PREFIX + slug);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(parsed) ? (parsed.filter((m) => m && typeof m.file === "string" && Number.isInteger(m.from) && Number.isInteger(m.to) && typeof m.category === "string") as Mark[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDraft(slug: string, marks: Mark[]) {
+  try {
+    if (marks.length) window.localStorage.setItem(DRAFT_PREFIX + slug, JSON.stringify(marks));
+    else window.localStorage.removeItem(DRAFT_PREFIX + slug);
+  } catch {
+    // Chế độ riêng tư hay bị chặn lưu: review vẫn làm được, chỉ không giữ qua lần tải lại.
+  }
+}

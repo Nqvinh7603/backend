@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateParam, detailEntries, formatVnd, parseProDays, questionLink, todayParam, withQuery } from "./pro-format";
+import { dateParam, detailEntries, formatVnd, grantDays, parseProDays, questionLink, todayParam, withQuery } from "./pro-format";
 
 describe("formatVnd", () => {
   it("Given 79000, Then 79.000đ", () => expect(formatVnd(79000)).toBe("79.000đ"));
@@ -50,4 +50,14 @@ describe("parseProDays", () => {
     expect(parseProDays("1.5").ok).toBe(false);
     expect(parseProDays("9999").ok).toBe(false);
   });
+});
+
+describe("grantDays", () => {
+  const now = new Date(2026, 11, 7, 21, 30);
+  it("Given an end 7 days ahead, Then 7", () => expect(grantDays("2026-12-14", now)).toBe(7));
+  it("Given today or a past day, Then at least 1", () => {
+    expect(grantDays("2026-12-07", now)).toBe(1);
+    expect(grantDays("2026-12-01", now)).toBe(1);
+  });
+  it("Given no end date, Then null (no expiry)", () => expect(grantDays("", now)).toBeNull());
 });

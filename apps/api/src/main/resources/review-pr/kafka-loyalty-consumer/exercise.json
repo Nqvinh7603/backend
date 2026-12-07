@@ -1,0 +1,102 @@
+{
+  "order": 6,
+  "level": "senior",
+  "topic": "messaging-kafka",
+  "minutes": 15,
+  "title": {
+    "vi": "Consumer Kafka cộng điểm thưởng khi đơn đã thanh toán",
+    "en": "Kafka consumer that awards loyalty points for paid orders"
+  },
+  "pr": {
+    "number": 733,
+    "branch": "agent/loyalty-order-paid-consumer",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(loyalty): award points from order.paid events"
+  },
+  "files": [
+    "src/main/java/com/example/loyalty/OrderPaidListener.java",
+    "src/main/java/com/example/loyalty/LoyaltyService.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "commit-before-processing",
+      "categories": [
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/loyalty/OrderPaidListener.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-offset-commit-strategies",
+          "title": {
+            "vi": "Commit offset trong Kafka thế nào cho đúng: auto-commit có an toàn không, auto.offset.reset dùng khi nào?",
+            "en": "How do you commit Kafka offsets correctly: is auto-commit safe, and when does auto.offset.reset apply?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/messaging-delivery-semantics",
+          "title": {
+            "vi": "At-most-once, at-least-once và exactly-once nghĩa là gì?",
+            "en": "What do at-most-once, at-least-once and exactly-once mean?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/kafka-ordering-guarantees",
+          "title": {
+            "vi": "Kafka đảm bảo thứ tự message ở mức nào, và làm sao để event của một đơn hàng được xử lý đúng thứ tự từ đầu tới cuối?",
+            "en": "What ordering does Kafka guarantee, and how do you make an order's events get processed in order end to end?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "not-idempotent",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/loyalty/LoyaltyService.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/idempotent-kafka-consumer",
+          "title": {
+            "vi": "Thiết kế Kafka consumer idempotent thế nào, và bảng processed message nên giữ bao lâu?",
+            "en": "How do you design an idempotent Kafka consumer, and how long should you keep the processed-message table?"
+          }
+        },
+        {
+          "ref": "transactions/lost-update-write-skew-serializable",
+          "title": {
+            "vi": "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?",
+            "en": "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swallowed-exception",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "fixFile": "src/main/java/com/example/loyalty/OrderPaidListener.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-poison-pill-retry-dlq",
+          "title": {
+            "vi": "Một record luôn làm consumer ném exception: chuyện gì xảy ra, và thiết kế retry/DLQ thế nào mà vẫn giữ thứ tự?",
+            "en": "One record always makes the consumer throw: what happens, and how do you design retries and a DLQ that keep ordering?"
+          }
+        },
+        {
+          "ref": "concurrency/exception-in-executor-and-async-thread",
+          "title": {
+            "vi": "Exception ném trong một thread của executor hoặc trong method @Async thì đi đâu?",
+            "en": "Where does an exception go when it is thrown in an executor thread or an @Async method?"
+          }
+        }
+      ]
+    }
+  ]
+}

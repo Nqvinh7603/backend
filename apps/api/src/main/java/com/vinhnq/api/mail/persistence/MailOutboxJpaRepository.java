@@ -76,6 +76,10 @@ interface MailOutboxJpaRepository extends Repository<MailOutboxEntity, Long> {
 	long countSince(String recipient, String kind, Instant since);
 
 	@Modifying
+	@Query(nativeQuery = true, value = "delete from mail_outbox where campaign_id = :campaignId and status = 'PENDING'")
+	int deletePending(long campaignId);
+
+	@Modifying
 	@Query(nativeQuery = true, value = "delete from mail_outbox where status <> 'PENDING' and created_at < :before")
 	int deleteFinishedBefore(Instant before);
 

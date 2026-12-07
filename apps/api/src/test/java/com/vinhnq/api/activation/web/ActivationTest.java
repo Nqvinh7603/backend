@@ -93,6 +93,49 @@ class ActivationTest extends IntegrationTestSupport {
 			.content("{\"event\":\"upsell_shown\"}")).andExpect(status().isUnauthorized());
 	}
 
+	/**
+	 * Given a member on the checkout,
+	 * when the browser reports each step (plan picked, QR shown, a field copied, page left),
+	 * then each is stored once per member, detail and day, with the lower-case detail kept.
+	 */
+	@Test
+	void givenCheckoutSteps_whenReportedByTheBrowser_thenStoredOncePerDetailAndDay() throws Exception {
+		AppUser member = existingUser();
+		for (String event : java.util.List.of("checkout_plan_selected", "checkout_qr_shown", "checkout_copied", "checkout_left")) {
+			String detail = event.equals("checkout_copied") ? "memo" : event.equals("checkout_left") ? "qr" : "pro_3m";
+			for (int i = 0; i < 2; i++) {
+				postAs(member, "/api/funnel/events", "{\"event\":\"" + event + "\",\"detail\":\"" + detail + "\"}")
+					.andExpect(status().isNoContent());
+			}
+			assertThat(events(member, event)).isEqualTo(1);
+		}
+		postAs(member, "/api/funnel/events", "{\"event\":\"checkout_copied\",\"detail\":\"amount\"}").andExpect(status().isNoContent());
+		assertThat(events(member, "checkout_copied")).isEqualTo(2);
+		assertThat(jdbc.queryForObject("select detail from funnel_event where user_id = ? and event = 'checkout_qr_shown'",
+				String.class, member.id())).isEqualTo("pro_3m");
+	}
+
+	/**
+	 * Given a new member in the first guided session after sign-up,
+	 * when the browser reports it started and was completed (detail = level),
+	 * then each is stored once per day; and a guest cannot report it.
+	 */
+	@Test
+	void givenFirstSession_whenStartedAndCompleted_thenEachStoredOncePerDay() throws Exception {
+		AppUser member = existingUser();
+		for (String event : java.util.List.of("activation_started", "activation_completed")) {
+			for (int i = 0; i < 2; i++) {
+				postAs(member, "/api/funnel/events", "{\"event\":\"" + event + "\",\"detail\":\"junior\"}")
+					.andExpect(status().isNoContent());
+			}
+			assertThat(events(member, event)).isEqualTo(1);
+		}
+		assertThat(jdbc.queryForObject("select detail from funnel_event where user_id = ? and event = 'activation_completed'",
+				String.class, member.id())).isEqualTo("junior");
+		mvc.perform(post("/api/funnel/events").with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"event\":\"activation_started\"}")).andExpect(status().isUnauthorized());
+	}
+
 	@Test
 	void givenStaff_thenNeverCounted() throws Exception {
 		AppUser admin = existingUser(SystemRole.ADMIN);

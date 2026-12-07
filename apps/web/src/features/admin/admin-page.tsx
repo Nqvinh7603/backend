@@ -15,12 +15,14 @@ import { areaStrings } from "./area-strings";
 import { AuditPanel } from "./audit-panel";
 import { BannerSection } from "./banner-panel";
 import { ChallengeBlock } from "./challenge-block";
+import { CampaignsPanel } from "./campaigns-panel";
 import { ContentPanel } from "./content-panel";
+import { EmailAutomationsPanel, EmailOverviewPanel } from "./email-panel";
 import { FunnelBlock } from "./funnel-block";
 import { InvitesPanel } from "./invites-panel";
+import { MailLogPanel } from "./mail-log-panel";
 import { ModerationPanel } from "./moderation-panel";
 import type { NewsletterPost } from "./newsletter";
-import { NewsletterPanel } from "./newsletter-panel";
 import { OrdersPanel } from "./orders-panel";
 import { PeoplePanel } from "./people-panel";
 import { PlansSection } from "./pro-panel";
@@ -124,8 +126,14 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       );
     case "banner":
       return <BannerSection locale={locale} />;
-    case "newsletter":
-      return <NewsletterPanel locale={locale} posts={newsletterPosts} />;
+    case "email":
+      return <EmailOverviewPanel locale={locale} />;
+    case "emailAutomations":
+      return <EmailAutomationsPanel locale={locale} actor={user} />;
+    case "campaigns":
+      return <CampaignsPanel locale={locale} actor={user} posts={newsletterPosts} />;
+    case "emailLog":
+      return <MailLogPanel locale={locale} />;
     case "access":
       return <AccessBody locale={locale} user={user} />;
     case "alerts":
