@@ -2,6 +2,8 @@
 
 [# th:each="line : ${lines}"][(${line})]
 
+[/][# th:if="${quote != null}"]> [(${quote})]
+
 [/][(${label})]:
 [(${url})]
 

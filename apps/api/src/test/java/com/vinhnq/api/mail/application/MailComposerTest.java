@@ -182,6 +182,25 @@ class MailComposerTest {
 		assertThat(en.text()).doesNotContain("A step you have not done yet").contains(BASE + "/en" + q);
 	}
 
+	@Test
+	void givenEnglishProGrant_whenRendering_thenPluralRules_quoteEscaped_andNoQuoteWhenAbsent() {
+		MailMessage gift = composer.quotedNotice(MailKinds.PRO_GRANTED, "proGranted.new", MailLocale.EN,
+				"a@example.com", "Ann", "/interview/", List.of(),
+				composer.text("proGranted.message", MailLocale.EN, "Thanks <3 & welcome"), 1, "14/12/2026");
+		MailMessage extend = composer.quotedNotice(MailKinds.PRO_GRANTED, "proGranted.extend", MailLocale.EN,
+				"a@example.com", "Ann", "/me/", List.of(), null, 7, "20/12/2026", "27/12/2026");
+		snapshot("pro-granted.new.en", gift);
+		snapshot("pro-granted.extend.en", extend);
+
+		assertThat(gift.subject()).isEqualTo("SteelReed gives you 1 day of Pro");
+		assertThat(gift.html()).contains("A note from SteelReed: Thanks &lt;3 &amp; welcome")
+			.contains("href=\"" + BASE + "/en/interview/\"");
+		assertThat(extend.subject()).isEqualTo("7 days added to your Pro");
+		assertThat(extend.html()).contains("moved from 20/12/2026 to 27/12/2026")
+			.contains("need to do anything")
+			.doesNotContain("A note from SteelReed");
+	}
+
 	private static void snapshot(String name, MailMessage message) {
 		try {
 			Files.createDirectories(PREVIEW_DIR);

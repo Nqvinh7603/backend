@@ -24,13 +24,15 @@
   </p>
 </th:block>
 
-<!--/* The body of a transactional mail: heading, paragraphs, one button, a note, the fallback link. */-->
-<th:block th:fragment="action(heading, lines, url, label, note)">
+<!--/* The body of a transactional mail: heading, paragraphs, an optional quoted message, one button, a note, the
+       fallback link. */-->
+<th:block th:fragment="action(heading, lines, url, label, note, quote)">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
     <tr>
       <td class="pad" style="padding:40px 48px 36px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
         <h1 class="fg h1" style="margin:0 0 16px 0;font-size:24px;line-height:32px;font-weight:700;color:#131a2b;" th:text="${heading}">Heading</h1>
         <p class="fg" th:each="line : ${lines}" style="margin:0 0 16px 0;font-size:16px;line-height:26px;color:#131a2b;" th:text="${line}">Body</p>
+        <p class="fg bg" th:if="${quote != null}" style="margin:0 0 16px 0;padding:12px 16px;border-left:3px solid #1e40af;background-color:#f2f4f7;font-size:15px;line-height:24px;color:#131a2b;" th:text="${quote}">Quote</p>
         <div style="height:8px;line-height:8px;font-size:8px;">&nbsp;</div>
         <table th:replace="~{parts.html :: button(${url}, ${label})}"></table>
         <p class="muted" style="margin:24px 0 28px 0;font-size:14px;line-height:22px;color:#576074;" th:text="${note}">Note</p>
