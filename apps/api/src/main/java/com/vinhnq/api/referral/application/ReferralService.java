@@ -3,6 +3,7 @@ package com.vinhnq.api.referral.application;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.referral.domain.ReferralCode;
+import com.vinhnq.api.referral.domain.ReferralGrant;
 import com.vinhnq.api.referral.domain.ReferralOverview;
 import com.vinhnq.api.referral.domain.ReferralRules;
 import com.vinhnq.api.referral.domain.ReferralStats;
@@ -41,10 +42,10 @@ public class ReferralService {
 	public static final String SAME_DEVICE = "same_device";
 
 	/** Rewarded, but the referrer got no days: {@link ReferralRules#MONTH_REWARD_CAP} rewards this month already. */
-	public static final String MONTHLY_CAP = "monthly_cap";
+	public static final String MONTHLY_CAP = ReferralGrant.MONTHLY_CAP;
 
 	/** Rewarded, but the referrer got fewer (or no) days: {@link ReferralRules#LIFETIME_DAY_CAP} days in total. */
-	public static final String LIFETIME_CAP = "lifetime_cap";
+	public static final String LIFETIME_CAP = ReferralGrant.LIFETIME_CAP;
 
 	/** Rewarded, but the referrer got no days: account too new or has not learned enough questions itself. */
 	public static final String REFERRER_NOT_ELIGIBLE = "referrer_not_eligible";
@@ -186,30 +187,37 @@ public class ReferralService {
 	private void pay(Pending referral, AppUser referred, Instant now) {
 		referrals.lockReferrer(referral.referrerId());
 		AppUser referrer = users.findById(referral.referrerId()).orElse(null);
-		ReferralStats stats = referrals.statsOf(referral.referrerId());
-		int referrerDays;
-		String reason;
+		ReferralGrant grant = grantFor(referrer, now);
+		grantDays(referral.id(), referred, referrer, grant);
+		referrals.markRewarded(referral.id(), grant.referrerDays(), grant.referredDays(), grant.limit());
+	}
+
+	/**
+	 * What paying one more referral of {@code referrer} grants now: the friend always {@link ReferralRules#REWARD_DAYS};
+	 * the referrer nothing when inactive or not eligible, else what the monthly and lifetime caps leave. The caller
+	 * holds {@link ReferralRepository#lockReferrer} so the caps cannot race.
+	 */
+	public ReferralGrant grantFor(AppUser referrer, Instant now) {
 		if (referrer == null || !referrer.isActive()) {
-			referrerDays = 0;
-			reason = REFERRER_INACTIVE;
+			return new ReferralGrant(ReferralRules.REWARD_DAYS, 0, REFERRER_INACTIVE);
 		}
-		else if (!ReferralRules.referrerEligible(referrer.createdAt(), learning.questions(referrer.id()), now)) {
-			referrerDays = 0;
-			reason = REFERRER_NOT_ELIGIBLE;
+		if (!ReferralRules.referrerEligible(referrer.createdAt(), learning.questions(referrer.id()), now)) {
+			return new ReferralGrant(ReferralRules.REWARD_DAYS, 0, REFERRER_NOT_ELIGIBLE);
 		}
-		else {
-			referrerDays = ReferralRules.referrerDays(stats.rewardsThisMonth(), stats.daysEarned());
-			reason = referrerDays == ReferralRules.REWARD_DAYS ? null
-					: stats.rewardsThisMonth() >= ReferralRules.MONTH_REWARD_CAP ? MONTHLY_CAP : LIFETIME_CAP;
-		}
-		String note = "referral " + referral.id();
-		entitlements.grantDays(referred.id(), EntitlementSource.REFERRAL, ReferralRules.REWARD_DAYS, note);
-		if (referrerDays > 0) {
-			entitlements.grantDays(referral.referrerId(), EntitlementSource.REFERRAL, referrerDays, note);
-		}
-		referrals.markRewarded(referral.id(), referrerDays, ReferralRules.REWARD_DAYS, reason);
-		if (referrerDays > 0) {
-			mails.referrerRewarded(referrer, referred, referrerDays);
+		ReferralStats stats = referrals.statsOf(referrer.id());
+		int referrerDays = ReferralRules.referrerDays(stats.rewardsThisMonth(), stats.daysEarned());
+		String limit = referrerDays == ReferralRules.REWARD_DAYS ? null
+				: stats.rewardsThisMonth() >= ReferralRules.MONTH_REWARD_CAP ? MONTHLY_CAP : LIFETIME_CAP;
+		return new ReferralGrant(ReferralRules.REWARD_DAYS, referrerDays, limit);
+	}
+
+	/** Grants the days of one paid referral (stacked Pro, source REFERRAL) and tells the referrer. */
+	public void grantDays(long referralId, AppUser referred, AppUser referrer, ReferralGrant grant) {
+		String note = "referral " + referralId;
+		entitlements.grantDays(referred.id(), EntitlementSource.REFERRAL, grant.referredDays(), note);
+		if (grant.referrerDays() > 0) {
+			entitlements.grantDays(referrer.id(), EntitlementSource.REFERRAL, grant.referrerDays(), note);
+			mails.referrerRewarded(referrer, referred, grant.referrerDays());
 		}
 	}
 
