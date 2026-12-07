@@ -1,0 +1,7 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.dossier`
+|Bean references
+|* `c.v.a.p.application.ProAccess` (in Pro)
+|===

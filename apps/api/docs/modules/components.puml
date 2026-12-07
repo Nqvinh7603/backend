@@ -32,6 +32,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Readcount, "Readcount", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Auth, "Auth", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Coderun, "Coderun", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Dossier, "Dossier", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Newsletter, "Newsletter", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Referral, "Referral", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Activation, "Activation", $techn="Module", $descr="", $tags="", $link="")
@@ -47,6 +48,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
+Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Turnstile, "uses", $techn="", $tags="", $link="")
@@ -70,6 +72,8 @@ Rel(ApiApplication.ApiApplication.Auth, ApiApplication.ApiApplication.Pro, "uses
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Dossier, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Dossier, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Newsletter, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
@@ -130,7 +134,6 @@ Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Rba
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Invite, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Settings, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Credentials, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

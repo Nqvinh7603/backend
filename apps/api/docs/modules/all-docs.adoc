@@ -89,6 +89,10 @@ include::module-auth.adoc[]
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
 
+== Dossier
+plantuml::module-dossier.puml[,,format=svg]
+include::module-dossier.adoc[]
+
 == Newsletter
 plantuml::module-newsletter.puml[,,format=svg]
 include::module-newsletter.adoc[]
