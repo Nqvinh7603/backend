@@ -55,7 +55,7 @@ class ProInboxTest extends ProSupport {
 		assertThat((Object) JsonPath.read(body, "$.items[0].request")).isNull();
 		assertThat((String) JsonPath.read(body, "$.items[1].request.status")).isEqualTo("PENDING");
 		assertThat((String) JsonPath.read(body, "$.items[1].request.user.email")).isEqualTo(buyer.email());
-		assertThat((Object) JsonPath.read(body, "$.nextCursor")).isNull();
+		assertThat((Integer) JsonPath.read(body, "$.page")).isZero();
 	}
 
 	@Test
@@ -107,7 +107,7 @@ class ProInboxTest extends ProSupport {
 	}
 
 	@Test
-	void givenMoreRowsThanSize_whenFollowingNextCursor_thenEveryRowOnceInTableOrder() throws Exception {
+	void givenMoreRowsThanSize_whenPagingByNumber_thenEveryRowOnceInTableOrder_totalsOnEveryPage() throws Exception {
 		AppUser buyer = tagged("a");
 		List<String> expected = new ArrayList<>();
 		expected.add("ORDER:" + order(buyer, "PAID_CLAIMED", now.minusSeconds(500)));
@@ -121,19 +121,19 @@ class ProInboxTest extends ProSupport {
 		expected.add("ORDER:" + order(buyer, "CONFIRMED", now.minusSeconds(300)));
 
 		List<String> seen = new ArrayList<>();
-		String cursor = null;
-		int pages = 0;
-		do {
-			String body = inbox("q=" + tag + "&size=2" + (cursor == null ? "" : "&cursor=" + cursor));
+		for (int page = 0; page < 3; page++) {
+			String body = inbox("q=" + tag + "&size=2&page=" + page);
 			seen.addAll(rows(body));
 			assertThat((Integer) JsonPath.read(body, "$.total")).isEqualTo(5);
-			cursor = JsonPath.read(body, "$.nextCursor");
-			pages++;
+			assertThat((Integer) JsonPath.read(body, "$.pinned")).isEqualTo(2);
+			assertThat((Integer) JsonPath.read(body, "$.page")).isEqualTo(page);
 		}
-		while (cursor != null && pages < 10);
 
-		assertThat(pages).isEqualTo(3);
 		assertThat(seen).containsExactlyElementsOf(expected);
+		// Counts follow the filter, like the rows.
+		String action = inbox("q=" + tag + "&status=ACTION");
+		assertThat(rows(action)).containsExactlyElementsOf(expected.subList(0, 2));
+		assertThat((Integer) JsonPath.read(action, "$.total")).isEqualTo(2);
 	}
 
 	@Test
@@ -146,11 +146,10 @@ class ProInboxTest extends ProSupport {
 
 	@Test
 	void givenBadParameters_whenListing_then400() throws Exception {
-		for (String query : List.of("kind=NOPE", "status=GONE", "cursor=abc", "cursor=1:2:ORDER", "cursor=2:1:ORDER:1",
-				"size=0", "size=201")) {
+		for (String query : List.of("kind=NOPE", "status=GONE", "page=-1", "size=0", "size=1001")) {
 			mvc.perform(get("/api/admin/pro/inbox?" + query).with(signedInAs(admin))).andExpect(status().isBadRequest());
 		}
-		getAs(admin, "/api/admin/pro/inbox?size=200").andExpect(status().isOk());
+		getAs(admin, "/api/admin/pro/inbox?size=1000").andExpect(status().isOk());
 	}
 
 	private AppUser tagged(String suffix) {

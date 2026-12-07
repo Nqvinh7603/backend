@@ -38,9 +38,7 @@ public class ProInboxService {
 	@Transactional(readOnly = true)
 	public InboxPage page(Actor actor, InboxQuery query) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		List<Key> rows = inbox.page(query, query.size() + 1);
-		boolean hasMore = rows.size() > query.size();
-		List<Key> keys = hasMore ? rows.subList(0, query.size()) : rows;
+		List<Key> keys = inbox.page(query);
 		Map<Long, AdminOrder> orders = payments.adminByIds(ids(keys, "ORDER"))
 			.stream()
 			.collect(Collectors.toMap(o -> o.order().id(), Function.identity()));
@@ -48,12 +46,12 @@ public class ProInboxService {
 			.stream()
 			.collect(Collectors.toMap(r -> r.request().id(), Function.identity()));
 		List<InboxItem> items = keys.stream()
-			.map(key -> new InboxItem(key.kind(), key.cursor().pinned(),
+			.map(key -> new InboxItem(key.kind(), key.pinned(),
 					"ORDER".equals(key.kind()) ? orders.get(key.id()) : null,
 					"REQUEST".equals(key.kind()) ? asked.get(key.id()) : null))
 			.toList();
 		long[] counts = inbox.counts(query);
-		return new InboxPage(items, hasMore ? keys.getLast().cursor().toString() : null, counts[0], counts[1]);
+		return new InboxPage(items, query.page(), query.size(), counts[0], counts[1]);
 	}
 
 	private static List<Long> ids(List<Key> keys, String kind) {

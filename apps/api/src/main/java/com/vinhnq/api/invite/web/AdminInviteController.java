@@ -7,6 +7,7 @@ import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.rbac.application.RoleService;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,7 +22,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -71,10 +71,13 @@ class AdminInviteController {
 				invite.expiresAt(), created.link(), invite.grantPro(), invite.proDays());
 	}
 
+	/** Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} uses the same status. */
 	@GetMapping
-	List<InviteResponse> list(@RequestParam(required = false) String status) {
+	PageResult<InviteResponse> list(@RequestParam(required = false) String status,
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
 		Instant now = Instant.now();
-		return invites.list(parseStatus(status)).stream().map(i -> InviteResponse.from(i, now)).toList();
+		return invites.list(parseStatus(status), page, size).map(i -> InviteResponse.from(i, now));
 	}
 
 	@DeleteMapping("/{id}")

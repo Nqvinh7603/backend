@@ -94,7 +94,7 @@ class InvitesTest extends IntegrationTestSupport {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		List<String> revokedIds = JsonPath.read(revokedList, "$[*].id");
+		List<String> revokedIds = JsonPath.read(revokedList, "$.items[*].id");
 		assertThat(revokedIds).contains((String) JsonPath.read(first, "$.id"))
 			.doesNotContain((String) JsonPath.read(second, "$.id"));
 	}
@@ -112,13 +112,13 @@ class InvitesTest extends IntegrationTestSupport {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		List<String> ids = JsonPath.read(pending, "$[*].id");
+		List<String> ids = JsonPath.read(pending, "$.items[*].id");
 		assertThat(ids).doesNotContain(expired);
 		assertThat(ids.indexOf(newer)).isLessThan(ids.indexOf(older));
 		mvc.perform(get("/api/admin/invites").with(signedInAs(admin)).param("status", "expired"))
-			.andExpect(jsonPath("$[?(@.id == '" + expired + "')].status").value("EXPIRED"))
-			.andExpect(jsonPath("$[?(@.id == '" + expired + "')].invitedBy").value(Math.toIntExact(admin.id())))
-			.andExpect(jsonPath("$[?(@.id == '" + expired + "')].invitedByEmail").value(admin.email()));
+			.andExpect(jsonPath("$.items[?(@.id == '" + expired + "')].status").value("EXPIRED"))
+			.andExpect(jsonPath("$.items[?(@.id == '" + expired + "')].invitedBy").value(Math.toIntExact(admin.id())))
+			.andExpect(jsonPath("$.items[?(@.id == '" + expired + "')].invitedByEmail").value(admin.email()));
 		mvc.perform(get("/api/admin/invites").with(signedInAs(admin)).param("status", "bogus"))
 			.andExpect(status().isBadRequest());
 	}

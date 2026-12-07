@@ -2,6 +2,7 @@ package com.vinhnq.api.admin.application;
 
 import com.vinhnq.api.admin.domain.ActivityDay;
 import com.vinhnq.api.admin.persistence.ActivityRepository;
+import com.vinhnq.api.shared.domain.PageResult;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,17 +28,14 @@ public class AdminActivityService {
 		return LocalDate.ofInstant(clock.instant(), ZONE);
 	}
 
-	/** Totals come with the first page only ({@code after} null); later pages carry rows. */
+	/** Totals come with every page: their member count is the pager's total, so both use the same rows. */
 	@Transactional(readOnly = true)
-	public ActivityDay.Page day(LocalDate day, ActivityDay.Cursor after, int size) {
+	public ActivityDay.Page day(LocalDate day, int page, int size) {
 		Instant from = day.atStartOfDay(ZONE).toInstant();
 		Instant to = day.plusDays(1).atStartOfDay(ZONE).toInstant();
-		List<ActivityDay.Row> rows = activity.page(day, from, to, after, size + 1);
-		boolean hasMore = rows.size() > size;
-		List<ActivityDay.Row> items = hasMore ? rows.subList(0, size) : rows;
-		String next = hasMore ? items.getLast().score() + ":" + items.getLast().id() : null;
-		ActivityDay.Kpis kpis = after == null ? activity.kpis(day, from, to) : null;
-		return new ActivityDay.Page(day, from, to, kpis, List.copyOf(items), next);
+		List<ActivityDay.Row> rows = activity.page(day, from, to, PageResult.offset(page, size), size);
+		ActivityDay.Kpis kpis = activity.kpis(day, from, to);
+		return new ActivityDay.Page(day, from, to, kpis, List.copyOf(rows), page, size, kpis.activeMembers());
 	}
 
 }

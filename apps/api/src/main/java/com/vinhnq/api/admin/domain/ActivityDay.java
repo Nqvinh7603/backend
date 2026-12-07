@@ -35,12 +35,12 @@ public final class ActivityDay {
 			int mocks, int challenges, int checkouts, int ordersCreated, int ordersPaid) {
 	}
 
-	/** @param next keyset cursor {@code <score>:<id>} of the following page, null on the last page */
-	public record Page(LocalDate day, Instant from, Instant to, Kpis kpis, List<Row> items, String next) {
-	}
-
-	/** Keyset position: rows after it have a lower score, or the same score and a lower id. */
-	public record Cursor(int score, long id) {
+	/**
+	 * One numbered page of the day's members. {@code page} is 0-based; {@code total} is every active member of the day
+	 * (the same count as {@code kpis.activeMembers}).
+	 */
+	public record Page(LocalDate day, Instant from, Instant to, Kpis kpis, List<Row> items, int page, int size,
+			long total) {
 	}
 
 }

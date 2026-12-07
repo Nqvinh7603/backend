@@ -1,7 +1,6 @@
 package com.vinhnq.api.referral.application;
 
 import com.vinhnq.api.audit.application.AuditService;
-import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
@@ -17,6 +16,7 @@ import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.ForbiddenException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Clock;
@@ -56,18 +56,19 @@ public class ReferralAdminService {
 	private final Clock clock;
 
 	@Transactional(readOnly = true)
-	public KeysetPage<AdminReferral> page(Actor actor, String status, String q, String cursor) {
+	public PageResult<AdminReferral> page(Actor actor, String status, String q, int page, int size) {
 		RbacPolicy.require(actor, Permission.USERS_READ);
 		ReferralFilter filter = ReferralFilter.parse(status);
 		if (filter == null) {
 			throw new InvalidInputException("Unknown status " + status);
 		}
 		Instant now = clock.instant();
-		var rows = referrals.adminPage(filter, like(q), KeysetPage.idCursor(cursor), KeysetPage.SIZE + 1)
+		String like = like(q);
+		var rows = referrals.adminPage(filter, like, PageResult.offset(page, size), size)
 			.stream()
 			.map(r -> withEvidence(r, now))
 			.toList();
-		return KeysetPage.of(rows, KeysetPage.SIZE, AdminReferral::id);
+		return new PageResult<>(rows, page, size, referrals.adminCount(filter, like));
 	}
 
 	@Transactional(readOnly = true)

@@ -142,22 +142,28 @@ class AdminReferralsTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMoreThanAPage_whenFollowingTheCursor_thenNewestFirst_noDuplicates_lastPageHasNoCursor() throws Exception {
+	void givenMoreThanAPage_whenPagingByNumber_thenNewestFirst_noDuplicates_totalMatchesFilter() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		AppUser referrer = existingUser();
 		String name = uniqueName();
 		jdbc.update("update app_user set name = ? where id = ?", name, referrer.id());
 		List<Integer> created = new ArrayList<>();
-		for (int i = 0; i < 23; i++) {
+		for (int i = 0; i < 5; i++) {
 			created.add(0, (int) referral(referrer, existingUser(), "BLOCKED", "same_device", 1));
 		}
 
-		String first = list(owner, "q=" + name);
-		assertThat(ids(first)).containsExactlyElementsOf(created.subList(0, 20));
-		String cursor = JsonPath.read(first, "$.nextCursor");
-		String second = list(owner, "q=" + name + "&cursor=" + cursor);
-		assertThat(ids(second)).containsExactlyElementsOf(created.subList(20, 23));
-		assertThat((Object) JsonPath.read(second, "$.nextCursor")).isNull();
+		String first = list(owner, "q=" + name + "&size=3");
+		String second = list(owner, "q=" + name + "&size=3&page=1");
+		assertThat(ids(first)).containsExactlyElementsOf(created.subList(0, 3));
+		assertThat(ids(second)).containsExactlyElementsOf(created.subList(3, 5));
+		assertThat((Integer) JsonPath.read(first, "$.total")).isEqualTo(5);
+		assertThat((Integer) JsonPath.read(second, "$.total")).isEqualTo(5);
+		assertThat((Integer) JsonPath.read(second, "$.page")).isEqualTo(1);
+		assertThat((Integer) JsonPath.read(second, "$.size")).isEqualTo(3);
+		// The count follows the status filter, like the rows.
+		String rewarded = list(owner, "q=" + name + "&status=REWARDED");
+		assertThat(ids(rewarded)).isEmpty();
+		assertThat((Integer) JsonPath.read(rewarded, "$.total")).isZero();
 	}
 
 	@Test

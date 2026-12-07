@@ -1,14 +1,15 @@
 package com.vinhnq.api.referral.web;
 
-import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.referral.application.ReferralAdminService;
 import com.vinhnq.api.referral.domain.AdminReferral;
 import com.vinhnq.api.referral.domain.ReferralGrant;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.Instant;
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -63,22 +64,20 @@ class AdminReferralController {
 
 	}
 
-	record PageBody(List<ReferralBody> items, String nextCursor) {
-	}
-
 	/**
 	 * @param status REVIEW (default: blocked, or pending for more than 3 days), ALL, PENDING, REWARDED, BLOCKED, EXPIRED
 	 * @param q name or email of the referrer or the friend
+	 * @param page 0-based page number; {@code total} counts every row of the same filter
 	 */
 	@GetMapping("/list")
 	@PreAuthorize("hasAuthority('PERM_users.read')")
-	ResponseEntity<PageBody> list(@AuthenticationPrincipal SessionUser principal,
+	ResponseEntity<PageResult<ReferralBody>> list(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String q,
-			@RequestParam(required = false) String cursor) {
-		KeysetPage<AdminReferral> page = admin.page(currentUser.actor(principal), status, q, cursor);
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
-			.body(new PageBody(page.items().stream().map(ReferralBody::of).toList(), page.nextCursor()));
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		PageResult<ReferralBody> rows = admin.page(currentUser.actor(principal), status, q, page, size)
+			.map(ReferralBody::of);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rows);
 	}
 
 	@GetMapping("/{id}")
