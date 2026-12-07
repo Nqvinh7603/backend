@@ -4,6 +4,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
 import { visibilitySets } from "@/features/content/server/visibility";
+import { parseContributor } from "@/features/contribute/program";
 import type { Access, Visibility } from "@/features/content/status";
 import type { Locale } from "@shared/lib/i18n";
 import { splitSeriesLine, type SeriesNav } from "../series";
@@ -32,6 +33,8 @@ export type PostMeta = {
   featured?: boolean;
   // Truy cập đã tính (frontmatter `access:` + ghi đè của quản trị): free | pro (đọc thử 3 bài/ngày) | pro_only.
   access?: Access;
+  // Frontmatter `contributor:` (chương trình đóng góp): tên ghi công dưới bài.
+  contributor?: string;
 };
 // seriesNav: dòng "> Cụm bài …" đầu bài đã parse (features/posts/series.ts); body vẫn giữ nguyên dòng đó, trang bài tự bỏ khi render.
 export type Post = PostMeta & { body: string; seriesNav?: SeriesNav };
@@ -79,6 +82,7 @@ async function parseLocale(locale: Locale): Promise<Post[]> {
         kind: data.kind ?? "concept",
         series: data.series,
         tags: data.tags ?? [],
+        contributor: parseContributor(data.contributor),
         minutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)),
         body: content,
         seriesNav: splitSeriesLine(content, slug).series,

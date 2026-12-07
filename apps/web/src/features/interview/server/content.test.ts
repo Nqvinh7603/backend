@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { describe, expect, it } from "vitest";
+import { parseContributor } from "@/features/contribute/program";
 import { isLevel, parseQuiz, splitSections } from "./parse";
 
 // Kiểm nội dung bộ câu hỏi (src/content/interview): đủ hai ngôn ngữ, slug duy nhất toàn bộ, đủ ba mục, liên kết không gãy.
@@ -67,6 +68,8 @@ describe("interview knowledge base content", () => {
       expect(Number.isInteger(entry.data.order), `${where} order`).toBe(true);
       const sections = splitSections(entry.content);
       expect(sections.short && sections.details && sections.tips, `${where} sections`).toBeTruthy();
+      // Chương trình đóng góp: `contributor:` nếu có là tên 1–60 ký tự (features/contribute/program.ts đọc nó).
+      if (entry.data.contributor !== undefined) expect(parseContributor(entry.data.contributor), `${where} contributor`).toBe(String(entry.data.contributor).trim());
     }
   });
 

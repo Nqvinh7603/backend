@@ -4,6 +4,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
 import { visibilitySets } from "@/features/content/server/visibility";
+import { parseContributor } from "@/features/contribute/program";
 import { getPosts } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { questionCardId } from "@/features/progress/question-ids";
@@ -27,7 +28,7 @@ export type QuestionBrief = { id: string; slug: string; title: string; level: Qu
 export type Subtopic = { id: string; title: string; description: string };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
 export type CatalogTopic = TopicSummary & { subtopics: Subtopic[]; questions: QuestionBrief[] };
-type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string; quiz: Quiz | null };
+type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string; quiz: Quiz | null; contributor?: string };
 type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; subtopics: Subtopic[]; questions: FullQuestion[] };
 
 // Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
@@ -74,6 +75,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
               related: Array.isArray(data.related) ? data.related.map(String) : [],
               markdown: content,
               quiz: parseQuiz(data.quiz),
+              contributor: parseContributor(data.contributor),
             };
           }),
       );
@@ -243,6 +245,8 @@ export type QuestionPageData = {
   posts: Link[];
   postSlugs: string[];
   nextTopic?: { id: string; title: string };
+  // Frontmatter `contributor:` (chương trình đóng góp): tên ghi công, không có thì không hiện dòng ghi công.
+  contributor?: string;
 };
 
 // Dữ liệu một trang câu hỏi, gói nhỏ: danh sách câu của chủ đề (không đáp án) và đáp án của đúng câu này.
@@ -280,6 +284,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
     }),
     postSlugs: question.posts,
     nextTopic: next && { id: next.id, title: next.title },
+    contributor: question.contributor,
   };
 }
 

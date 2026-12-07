@@ -17,6 +17,7 @@ import { relatedPosts } from "@/features/posts/related";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
 import { CommentCount, CommentSection } from "@/features/comments/comment-section";
 import { commentTarget } from "@/features/comments/types";
+import { ContributorCredit } from "@/features/contribute/contributor-credit";
 import { PostContributions } from "@/features/contribute/post-contributions";
 import { PostInterviewLinks } from "@/features/interview/post-interview-links";
 import { ContentPreviewBanner } from "@/features/content/preview-banner";
@@ -128,6 +129,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           {cut && mode === "teaser" && (
             <PostPaywall locale={lang} access={access === "pro_only" ? "pro_only" : "pro"} minutes={restMinutes} outline={cut.outline} trialHref={localePath(lang, `/posts/${slug}/`)} className={PAYWALL_CLASS} />
           )}
+          <ContributorCredit locale={lang} name={post.contributor} className="mt-8" />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
           {series && <SeriesPager locale={lang} series={series} className="mt-12" />}
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />

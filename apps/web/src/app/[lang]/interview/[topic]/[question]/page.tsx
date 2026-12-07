@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CommentSection } from "@/features/comments/comment-section";
 import { commentTarget } from "@/features/comments/types";
+import { ContributorCredit } from "@/features/contribute/contributor-credit";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { FocusReader } from "@/features/interview/focus-reader";
 import { QuestionHeader } from "@/features/interview/question-header";
@@ -107,6 +108,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
             <p className="text-ui text-muted-foreground">{text.noAnswer}</p>
           )}
         </div>
+        <ContributorCredit locale={lang} name={data.contributor} className="mt-8" />
         <SimulationLinks locale={lang} posts={data.postSlugs} className="mt-10" />
         {(data.related.length > 0 || data.posts.length > 0) && (
           <div className="mt-12 grid gap-6 sm:grid-cols-2">

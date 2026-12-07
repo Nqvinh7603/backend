@@ -37,6 +37,16 @@ Bản tiếng Anh (`en/`) cùng slug, cùng thứ tự mục và cùng số kh�
 8. **Không "mùi AI".** Không "hãy cùng", không "không chỉ… mà còn…", không chuỗi gạch ngang (—) nối nhiều ý, không đặt heading là câu hỏi tu từ.
 9. **Heading là nhãn hoặc khẳng định**, không phải câu hỏi tu từ: "Lần thử 1: update cache trước hay sau DB" thay cho "…trước hay sau DB?". Ngoại lệ ở khung v2: mục con đánh số (`### 2.1 …`) được là câu hỏi thật người đọc sẽ hỏi.
 
+## Nội dung từ người đóng góp
+
+Câu hỏi hay bài đến từ [chương trình đóng góp](../apps/web/src/app/[lang]/contribute/page.tsx) (`/contribute/`) được duyệt ở Quản trị › Nội dung › Bình luận & đóng góp. Khi nhận:
+
+1. Biên tập lại theo đúng khung và quy tắc ở trên (người gửi đã đồng ý cho sửa). Bản tiếng Anh viết như mọi câu khác.
+2. Thêm `contributor: <tên>` vào frontmatter của **cả hai** bản vi và en, đúng tên ghi công trong ngăn duyệt (vd. `contributor: "Duy N."`). Người gửi chọn ẩn danh thì **không** thêm trường này. Trang câu hỏi / bài hiện dòng nhỏ "Đóng góp bởi …" / "Contributed by …".
+3. Commit Markdown, rồi điền slug (câu hỏi: tên file; bài: slug bài) vào ô slug của đóng góp đó để người gửi thấy link "Đã lên trang".
+
+`contributor` là chuỗi 1–60 ký tự; sai dạng thì site bỏ qua và test nội dung (`content.test.ts`) báo lỗi. Pro thưởng (+30 ngày) do API cộng ngay lúc bấm Nhận, không phụ thuộc bước 2–3.
+
 ## Khi sửa bài cũ
 
 - Giữ nguyên sự kiện kỹ thuật, code, sơ đồ, link, frontmatter, slug và cú pháp khối.
