@@ -8,6 +8,8 @@
 #   TURNSTILE_SECRET (khoá bí mật widget Turnstile; thiếu thì API tắt kiểm chống bot và web không hiện widget),
 #   TURNSTILE_SITE_KEY (tuỳ chọn: mặc định là site key công khai của steelreed.com bên dưới), TURNSTILE_HOSTNAMES (mặc định host của APP_BASE_URL),
 #   RUNNER_DB_USER/RUNNER_DB_PASSWORD (role sob_runner; bước deploy tự tạo lần đầu, không dùng user của app).
+#   DB: mặc định Postgres trong container (COMPOSE_PROFILES=localdb, POSTGRES_PASSWORD). DB ngoài: DB_HOST, DB_PORT (5432), DB_NAME,
+#   DB_USER, DB_PASSWORD, DB_PARAMS (vd ?sslmode=require); user app cần CREATEROLE để bước deploy tạo role sob_runner.
 #   Pro: VIETQR_BASE_PAYLOAD (chuỗi VietQR tĩnh của tài khoản nhận tiền; trống = thanh toán tạm đóng), VIETQR_ACCOUNT_NAME,
 #   ADMIN_NOTIFY_EMAIL (mặc định contact@steelreed.com), PRO_DAILY_LIMIT (60), PRO_HASH_SECRET (trống = suy từ CONTENT_TOKEN),
 #   PAYMENT_WEBHOOK_ENABLED / PAYMENT_WEBHOOK_SECRET (webhook HMAC chung, mặc định tắt).
@@ -54,10 +56,11 @@ x-api: &api
   depends_on:
     db:
       condition: service_healthy
+      required: false
   environment:
-    DB_URL: jdbc:postgresql://db:5432/backend
-    DB_USER: backend
-    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    DB_URL: jdbc:postgresql://${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-backend}${DB_PARAMS:-}
+    DB_USER: ${DB_USER:-backend}
+    DB_PASSWORD: ${DB_PASSWORD:-${POSTGRES_PASSWORD:-}}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
     APP_BASE_URL: ${APP_BASE_URL:?missing}
@@ -122,13 +125,15 @@ x-web: &web
   stop_grace_period: 15s
 
 services:
+  # Postgres trong container: chỉ bật khi COMPOSE_PROFILES có "localdb" (VPS cũ). Máy chạy với DB ngoài (DB_HOST) thì tắt.
   db:
     image: postgres:18-alpine
+    profiles: ["localdb"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: backend
       POSTGRES_USER: backend
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
     volumes:
       - db-data:/var/lib/postgresql
@@ -154,8 +159,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+        required: false
     environment:
-      DB_URL: jdbc:postgresql://db:5432/backend
+      DB_URL: jdbc:postgresql://${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-backend}${DB_PARAMS:-}
       # Role riêng, quyền tối thiểu (apps/runner/runner-role.sql), không bao giờ là user của app.
       DB_USER: ${RUNNER_DB_USER:?missing}
       DB_PASSWORD: ${RUNNER_DB_PASSWORD:?missing}
