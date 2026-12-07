@@ -7,6 +7,10 @@ export function generateStaticParams() {
   return [{ missing: ["404"] }];
 }
 
+// Partial Prefetching gửi khung dựng sẵn (200) cho URL chưa dựng rồi mới tới notFound(): soft-404 ở lần mở đầu mỗi URL.
+// 'navigation' bắt lần đầu chờ dựng xong cả trang, nên notFound() nổ trước khi gửi gì: trả đúng 404.
+export const ensureStatic = "navigation";
+
 export default async function Missing({ params }: PageProps<"/[lang]/[...missing]">) {
   await params;
   notFound();
