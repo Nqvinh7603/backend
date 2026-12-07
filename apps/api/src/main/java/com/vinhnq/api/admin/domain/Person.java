@@ -21,9 +21,13 @@ public record Person(long id, String email, String name, String avatarUrl, Strin
 	/**
 	 * @param source where the Pro running today came from: PAYMENT, INVITE, REFERRAL, MANUAL (granted by an admin) or REQUEST
 	 * (an approved "request Pro")
-	 * @param expiresAt end of the last stacked period, null = no end
+	 * @param expiresAt end of the last stacked period (exclusive; the last day is {@code expiresAt - 1s} in Vietnam),
+	 * null = no end
+	 * @param primarySource highest-ranked source among the live periods: PAYMENT > MANUAL, INVITE > REFERRAL,
+	 * CONTRIBUTION > other
+	 * @param paid one live period is a PAYMENT
 	 */
-	public record Pro(String source, Instant expiresAt) {
+	public record Pro(String source, Instant expiresAt, String primarySource, boolean paid) {
 	}
 
 }

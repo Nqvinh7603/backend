@@ -9,6 +9,7 @@ import com.vinhnq.api.admin.domain.PersonDetail.Boards;
 import com.vinhnq.api.admin.domain.PersonDetail.Code;
 import com.vinhnq.api.admin.domain.PersonDetail.Exercise;
 import com.vinhnq.api.admin.domain.PersonDetail.FunnelEvent;
+import com.vinhnq.api.admin.domain.PersonDetail.Grant;
 import com.vinhnq.api.admin.domain.PersonDetail.Inviter;
 import com.vinhnq.api.admin.domain.PersonDetail.Onboarding;
 import com.vinhnq.api.admin.domain.PersonDetail.Order;
@@ -72,6 +73,7 @@ public class PersonDetailRepository {
 				       (select max(s.last_access_time) from spring_session s where s.principal_name = :principal) as last_seen_ms,
 				       (select max(a.at) from audit_log a where a.target = :target and a.action = 'impersonation.start') as last_impersonated_at,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
+				       p.primary_source as pro_primary_source, p.paid as pro_paid,
 				""" + PeopleRepository.PRO_SOURCE + """
 				from app_user u join role r on r.id = u.role_id
 				""" + PeopleRepository.LIVE_PRO + """
@@ -88,7 +90,9 @@ public class PersonDetailRepository {
 				long lastSeen = rs.getLong("last_seen_ms");
 				Instant seen = rs.wasNull() ? null : Instant.ofEpochMilli(lastSeen);
 				Person.Pro pro = rs.getBoolean("pro_active")
-						? new Person.Pro(rs.getString("pro_source"), instant(rs, "pro_expires_at")) : null;
+						? new Person.Pro(rs.getString("pro_source"), instant(rs, "pro_expires_at"),
+								rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"))
+						: null;
 				String source = rs.getString("signup_source");
 				return new Account(rs.getLong("id"), rs.getString("email"), rs.getString("name"),
 						rs.getString("avatar_url"), rs.getString("role_key"), rs.getString("role_name"),
@@ -242,6 +246,33 @@ public class PersonDetailRepository {
 			.param("limit", PersonDetail.REQUESTS_LIMIT)
 			.query((rs, n) -> new ProRequest(rs.getLong("id"), rs.getString("status"), instant(rs, "created_at"),
 					instant(rs, "decided_at")))
+			.list();
+	}
+
+	/**
+	 * Every Pro period of the account, live or past, newest start first. Revoked rows fall outside the partial
+	 * entitlement_user_ix, so this filters the (small: one row per grant) table by user, like payment_order.
+	 */
+	public List<Grant> entitlements(long userId) {
+		return jdbc.sql("""
+				select e.id, e.source, e.starts_at, e.expires_at, e.note, e.revoked_at, e.order_id,
+				       e.revoked_at is null and e.starts_at <= now() and (e.expires_at is null or e.expires_at > now()) as active,
+				       g.id as granted_by_id, g.name as granted_by_name, g.email as granted_by_email
+				from entitlement e left join app_user g on g.id = e.granted_by
+				where e.user_id = :id
+				order by e.starts_at desc, e.id desc limit :limit
+				""")
+			.param("id", userId)
+			.param("limit", PersonDetail.ENTITLEMENTS_LIMIT)
+			.query((rs, n) -> {
+				long grantedBy = rs.getLong("granted_by_id");
+				Inviter granter = rs.wasNull() ? null
+						: new Inviter(grantedBy, rs.getString("granted_by_name"), rs.getString("granted_by_email"));
+				long orderId = rs.getLong("order_id");
+				return new Grant(rs.getLong("id"), rs.getString("source"), instant(rs, "starts_at"),
+						instant(rs, "expires_at"), rs.getBoolean("active"), instant(rs, "revoked_at"), granter,
+						rs.getString("note"), rs.wasNull() ? null : orderId);
+			})
 			.list();
 	}
 

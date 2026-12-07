@@ -133,6 +133,36 @@ class AdminPersonDetailTest extends IntegrationTestSupport {
 		assertThat((List<String>) JsonPath.read(body, "$.saved.recent[*].slug")).startsWith("s11");
 	}
 
+	/**
+	 * Given a member with a past payment, a revoked admin grant and a live admin extension with a note, when the owner
+	 * opens the detail, then every period is listed newest first with source, dates, who granted it, the note and
+	 * whether it is live; the account's Pro names the ranked source.
+	 */
+	@Test
+	void givenLiveAndPastEntitlements_whenOwnerOpensDetail_thenEveryPeriodWithSourceGranterAndNote() throws Exception {
+		long id = member.id();
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'PAYMENT', "
+				+ "now() - interval '60 days', now() - interval '30 days')", id);
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at, granted_by, note, revoked_at) values "
+				+ "(?, 'MANUAL', now() - interval '20 days', now() + interval '10 days', ?, 'thử', now() - interval '19 days')",
+				id, owner.id());
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at, granted_by, note) values "
+				+ "(?, 'MANUAL', now() - interval '1 day', now() + interval '6 days', ?, 'gia hạn 7 ngày')", id, owner.id());
+
+		String body = detail(owner, id, 200);
+
+		List<Map<String, Object>> grants = JsonPath.read(body, "$.payments.entitlements");
+		assertThat(grants).extracting(grant -> grant.get("source")).containsExactly("MANUAL", "MANUAL", "PAYMENT");
+		assertThat(grants).extracting(grant -> grant.get("active")).containsExactly(true, false, false);
+		assertThat(grants.getFirst()).containsEntry("note", "gia hạn 7 ngày").containsEntry("revokedAt", null);
+		assertThat((Integer) JsonPath.read(body, "$.payments.entitlements[0].grantedBy.id")).isEqualTo((int) owner.id());
+		assertThat(grants.get(1).get("revokedAt")).isNotNull();
+		assertThat(grants.getLast()).containsEntry("grantedBy", null);
+		assertThat(grants).allSatisfy(grant -> assertThat(grant.get("startsAt")).isNotNull());
+		assertThat((String) JsonPath.read(body, "$.account.pro.primarySource")).isEqualTo("MANUAL");
+		assertThat((Boolean) JsonPath.read(body, "$.account.pro.paid")).isFalse();
+	}
+
 	@Test
 	void givenNotTheOwner_whenOpeningDetail_thenRefused() throws Exception {
 		detail(existingUser(SystemRole.ADMIN), member.id(), 403);
@@ -158,6 +188,7 @@ class AdminPersonDetailTest extends IntegrationTestSupport {
 		assertThat((Integer) JsonPath.read(body, "$.interview.learnedCards")).isZero();
 		assertThat((List<?>) JsonPath.read(body, "$.saved.recent")).isEmpty();
 		assertThat((Object) JsonPath.read(body, "$.payments.referral.invitedBy")).isNull();
+		assertThat((List<?>) JsonPath.read(body, "$.payments.entitlements")).isEmpty();
 		assertThat((List<Map<String, Object>>) JsonPath.read(body, "$.activity")).hasSize(14)
 			.allSatisfy(day -> assertThat(day).containsEntry("count", 0));
 	}

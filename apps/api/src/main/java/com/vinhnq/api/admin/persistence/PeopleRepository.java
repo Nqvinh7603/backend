@@ -29,13 +29,20 @@ public class PeopleRepository {
 	/**
 	 * Live entitlements of one user (not revoked, not over). Stacked payment periods count: Pro ends at the last
 	 * end, or never when one period has no end. {@code current_id} is the period running today, which names the
-	 * source. Rides entitlement_user_ix.
+	 * source. {@code paid}: one live period is a PAYMENT; {@code primary_source}: the highest-ranked source among the
+	 * live periods, ranked paid (PAYMENT) > gifted (MANUAL, INVITE) > earned (REFERRAL, CONTRIBUTION) > other, so a paying member with an admin extension still reads as paid. Rides
+	 * entitlement_user_ix.
 	 */
 	static final String LIVE_PRO = """
 			left join lateral (
 			  select bool_or(e.starts_at <= now()) as active,
 			         case when bool_or(e.expires_at is null) then null else max(e.expires_at) end as expires_at,
-			         (array_agg(e.id order by e.starts_at desc) filter (where e.starts_at <= now()))[1] as current_id
+			         (array_agg(e.id order by e.starts_at desc) filter (where e.starts_at <= now()))[1] as current_id,
+			         coalesce(bool_or(e.source = 'PAYMENT'), false) as paid,
+			         (array_agg(e.source order by
+			            case e.source when 'PAYMENT' then 0 when 'MANUAL' then 1 when 'INVITE' then 1
+			                          when 'REFERRAL' then 2 when 'CONTRIBUTION' then 2 else 3 end,
+			            e.starts_at desc))[1] as primary_source
 			  from entitlement e
 			  where e.user_id = u.id and e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
 			) p on true
@@ -76,6 +83,7 @@ public class PeopleRepository {
 				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
 				       ss.source as signup_source, ps.last_active_day, coalesce(ps.questions_learned, 0) as learned,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
+				       p.primary_source as pro_primary_source, p.paid as pro_paid,
 				       """ + PRO_SOURCE + FROM + """
 				left join entitlement ce on ce.id = p.current_id
 				left join signup_source ss on ss.user_id = u.id
@@ -118,6 +126,8 @@ public class PeopleRepository {
 			where.append(switch (search.plan()) {
 				case "PRO" -> " and coalesce(p.active, false)";
 				case "LIFETIME" -> " and coalesce(p.active, false) and p.expires_at is null";
+				case "PAID" -> " and coalesce(p.active, false) and p.paid";
+				case "GIFTED" -> " and coalesce(p.active, false) and not p.paid";
 				default -> " and not coalesce(p.active, false)";
 			});
 		}
@@ -140,7 +150,9 @@ public class PeopleRepository {
 	private static Person person(ResultSet rs, int n) throws SQLException {
 		Date lastActive = rs.getDate("last_active_day");
 		Person.Pro pro = rs.getBoolean("pro_active")
-				? new Person.Pro(rs.getString("pro_source"), instant(rs.getTimestamp("pro_expires_at"))) : null;
+				? new Person.Pro(rs.getString("pro_source"), instant(rs.getTimestamp("pro_expires_at")),
+						rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"))
+				: null;
 		return new Person(rs.getLong("id"), rs.getString("email"), rs.getString("name"), rs.getString("avatar_url"),
 				rs.getString("role_key"), rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("role_rank"),
 				rs.getString("status"), instant(rs.getTimestamp("created_at")),
