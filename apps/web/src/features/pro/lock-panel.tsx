@@ -15,10 +15,12 @@ import { cn } from "@/lib/utils";
 import { PriceTag } from "./price-tag";
 import { ProRequestForm } from "./request-form";
 import { useQuestionTotal } from "./site-counts";
+import { offerLockLine } from "./offer";
 import { proStrings } from "./strings";
 import { planOrder, type ProPlan } from "./types";
 import { checkoutHref, preferredPlan, upsellState, type TrialKind } from "./upsell";
 import { upsellStrings } from "./upsell-strings";
+import { useLaunchOffer } from "./use-launch-offer";
 import { useProStatus } from "./use-pro-status";
 
 export const CHECKOUT_PATH = "/me/pro/";
@@ -86,6 +88,8 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const plan = plans.length ? preferredPlan(plans) : undefined;
   const isCompact = variant === "review";
   const request = status?.request;
+  // Ưu đãi có hạn đang chạy (mã trong banner hoặc ưu đãi ra mắt): thêm "còn N ngày" dưới bảng giá cho thành viên.
+  const offerLine = offerLockLine(locale, useLaunchOffer(isSignedIn && !isCompact));
 
   return (
     <section aria-labelledby={`pro-lock-${variant}`} className="border border-border bg-card">
@@ -110,6 +114,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
           </ul>
         )}
         {!isCompact && plans.length > 0 && <PlanList locale={locale} label={up.plansLabel} plans={plans} highlighted={plan?.code} />}
+        {offerLine && <p className="mt-2 text-meta font-semibold text-primary tabular-nums">{offerLine}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
           {trialLeft && post && (
             <>
