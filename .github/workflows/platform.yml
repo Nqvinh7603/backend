@@ -288,7 +288,10 @@ jobs:
           # Runner tắt tới khi API mới chạy xong Flyway (bảng code_job) và role được cấp quyền.
           # runner chỉ có khi bật profile coderunner; không có thì không --scale (compose báo lỗi service không tồn tại).
           scale_runner=$(echo "$others" | grep -qx runner && echo "--scale runner=0" || true)
-          compose up -d $scale_runner $(echo "$others" | grep -vxE 'traefik|tunnel')
+          # Danh sách RỖNG thì bỏ qua: "compose up -d" không kèm tên service sẽ bật/tạo lại MỌI service, kể cả màu
+          # api/web đang phục vụ (lỗi 502 ngày 07/12 khi máy mới không bật profile nào).
+          pre=$(echo "$others" | grep -vxE 'traefik|tunnel' || true)
+          if [ -n "$pre" ]; then compose up -d $scale_runner $pre; fi
           # API mới khởi động (và chạy Flyway) TRONG KHI API cũ vẫn phục vụ: migration phải tương thích ngược (expand/contract).
           if [ "$API_BUILT" = "true" ]; then infra/deploy.sh switch api; else infra/deploy.sh ensure api; fi
           # Idempotent: tạo role nếu chưa có, cấp quyền, đặt mật khẩu từ ~/sob/.env. Mật khẩu chỉ đi qua stdin, mọi output bị nuốt.
@@ -312,7 +315,7 @@ jobs:
           if [ "$WEB_BUILT" = "true" ]; then infra/deploy.sh switch web; else infra/deploy.sh ensure web; fi
           # Chỉ các service không phải màu: --remove-orphans xoá container api/web cũ (đã dừng) nhưng không đụng màu đang
           # nghỉ (vẫn có trong compose.yml), container dừng của nó giữ image cho rollback.
-          compose up -d --remove-orphans $others
+          if [ -n "$others" ]; then compose up -d --remove-orphans $others; fi
           infra/deploy.sh status
           # Ổ VPS chỉ 20 GB: mỗi lần deploy xoá mọi image sob-* không còn container nào dùng (rollback thì kéo lại từ GHCR).
           used=$(docker ps -a --format '{{.Image}}')
