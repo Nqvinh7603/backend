@@ -10,7 +10,7 @@ import { api, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, t
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
-import { dateParam, formatVnd } from "./pro-format";
+import { dateParam, formatVnd, grantDays } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
 import { LoadError, TableSkeleton } from "./list-states";
 import { errorMessage, useResource } from "./use-resource";
@@ -100,6 +100,8 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
   const [email, setEmail] = useState(initialEmail);
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
+  const [message, setMessage] = useState("");
+  const [notify, setNotify] = useState(true);
   return (
     <FormDialog
       locale={locale}
@@ -109,7 +111,10 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
       onClose={onClose}
       onSubmit={async () => {
         const address = email.trim();
-        await api("/admin/pro/grants", { method: "POST", body: { email: address, expiresAt: dateParam(expiresAt), note: note.trim() || undefined } });
+        await api("/admin/pro/grants", {
+          method: "POST",
+          body: { email: address, expiresAt: dateParam(expiresAt), note: note.trim() || undefined, message: notify ? message.trim() || undefined : undefined, notify },
+        });
         onDone(address);
       }}
     >
@@ -119,6 +124,14 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
       </div>
       <DateField id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
       <TextField id="grant-note" label={text.note} value={note} onChange={setNote} isMultiline />
+      <div className="flex flex-col gap-1.5">
+        <label className="flex items-center gap-2 text-ui text-foreground">
+          <Checkbox checked={notify} onCheckedChange={(value) => setNotify(value === true)} />
+          {text.grantNotify}
+        </label>
+        {notify && <p className="text-meta text-muted-foreground">{text.grantMailPreview(grantDays(expiresAt))}</p>}
+      </div>
+      {notify && <TextField id="grant-message" label={text.grantMessage} value={message} onChange={setMessage} isMultiline maxLength={300} />}
     </FormDialog>
   );
 }
