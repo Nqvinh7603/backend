@@ -63,7 +63,8 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 15
+    # Runner tự host 1 vCPU: build web + test mất ~15–20 phút (bị huỷ ở trần 15 phút ngày 07/12).
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: apps/web
@@ -176,7 +177,7 @@ jobs:
     if: needs.changes.outputs.api == 'true'
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/api
