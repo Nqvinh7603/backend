@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { proStrings } from "./strings";
 import { cheapestPlan, effectivePrice, formatVnd, validateRequest, type ProPlan } from "./types";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 12 } };
@@ -34,5 +35,23 @@ describe("pro request form", () => {
   it("rejects other links and more than 500 characters in all", () => {
     expect(validateRequest("", "https://evil.example/x")).toBe("bad_url");
     expect(validateRequest("x".repeat(480), "https://github.com/abcdefghijklmnopqrstuvwxyz")).toBe("too_long");
+  });
+});
+
+describe("pricing from 13/12/2026 (copy)", () => {
+  it("Given the 1-month plan, Then English says 1 month, not 1 months", () => {
+    expect(proStrings("en").perMonths(1)).toBe("1 month");
+    expect(proStrings("en").perMonths(3)).toBe("3 months");
+    expect(proStrings("vi").perMonths(1)).toBe("1 tháng");
+  });
+
+  it("Given the launch-week bonus, Then the line is the owner's copy; the policy lines promise no response time", () => {
+    expect(proStrings("vi").bonus(1)).toBe("Mua gói 3 tháng trước 12/12: tặng thêm 1 tháng");
+    expect(proStrings("vi").refund).toBe("Hoàn tiền trong 7 ngày nếu không hài lòng, không cần lý do — gửi email kèm mã đơn.");
+    for (const locale of ["vi", "en"] as const) {
+      const text = proStrings(locale);
+      expect(text.noRenewal).toMatch(/renewal|gia hạn/);
+      expect(`${text.refund} ${text.noRenewal}`).not.toMatch(/24|48/);
+    }
   });
 });

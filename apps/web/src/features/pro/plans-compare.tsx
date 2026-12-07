@@ -9,6 +9,7 @@ import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PriceTag } from "./price-tag";
+import { proStrings } from "./strings";
 import { cheapestPlan, planOrder, type ProPlan } from "./types";
 
 // Trang /pro (01/12/2026, chủ dự án: "feature so sánh kiểu pricing"): ba cột Khách · Thành viên · Pro, rồi bảng quyền lợi.
@@ -25,7 +26,7 @@ function strings(locale: Locale, free: number, pro: number) {
         tiers: {
           guest: { name: "Khách", price: "0đ", note: "Không cần tài khoản", body: "Đọc thử thẻ chốt của câu miễn phí và làm trắc nghiệm.", cta: "Đọc thử ngay" },
           member: { name: "Thành viên", price: "Miễn phí", note: "Đăng ký bằng Google hoặc email", body: "Đọc đủ đáp án câu miễn phí, lưu tiến độ, ôn theo lịch, lộ trình và mô phỏng.", cta: "Tạo tài khoản" },
-          pro: { name: "Pro", note: "Trả một lần, không tự gia hạn", body: "Mở mọi câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.", cta: "Mở khoá Pro" },
+          pro: { name: "Pro", note: "Trả một lần cho cả kỳ", body: "Mở mọi câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.", cta: "Mở khoá Pro" },
         },
         current: "Gói hiện tại",
         using: "Đang dùng",
@@ -73,7 +74,7 @@ function strings(locale: Locale, free: number, pro: number) {
         tiers: {
           guest: { name: "Guest", price: "0đ", note: "No account needed", body: "Read the key cards of free questions and take the quiz.", cta: "Try it now" },
           member: { name: "Member", price: "Free", note: "Sign up with Google or email", body: "Full answers to free questions, saved progress, scheduled review, roadmap and simulations.", cta: "Create an account" },
-          pro: { name: "Pro", note: "One payment, no auto-renewal", body: "Every in-depth question, timed mock interviews and automatic grading.", cta: "Unlock Pro" },
+          pro: { name: "Pro", note: "One payment per period", body: "Every in-depth question, timed mock interviews and automatic grading.", cta: "Unlock Pro" },
         },
         current: "Your plan",
         using: "Current plan",
@@ -173,6 +174,8 @@ const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max
 
 export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
   const t = strings(locale, free, pro);
+  const shared = proStrings(locale);
+  const policy = [shared.noRenewal, shared.refund];
   const { user, isLoading } = useCurrentUser();
   const plans = usePlans(locale, initialPlans);
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";
@@ -216,6 +219,16 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                 )}
                 <p className="mt-1 text-meta text-muted-foreground">{info.note}</p>
               </div>
+              {isPro && (
+                <ul className="mt-4 grid gap-1.5 text-meta text-muted-foreground">
+                  {policy.map((line) => (
+                    <li key={line} className="flex gap-2">
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p className="mt-4 text-desc text-muted-foreground">{info.body}</p>
               <TierAction tier={tier} isGuest={isGuest} isCurrent={isCurrent} href={href[tier]} cta={info.cta} using={t.using} />
             </li>
