@@ -5,7 +5,8 @@ import { api } from "@/features/api/client";
 // Sự kiện phễu do trình duyệt báo (API chỉ nhận các loại này, mỗi người / loại / chi tiết / ngày đếm một lần).
 // Bốn bước checkout_* (07/12/2026) cho thấy người mua rơi ở đâu trên trang thanh toán một màn.
 // Báo là phụ: lỗi mạng, chưa đăng nhập hay API cũ (404) đều bỏ qua. Trong một trang chỉ gửi một lần mỗi khoá.
-export type BrowserFunnelEvent = "upsell_shown" | "checkout_opened" | "challenge_viewed" | "ranking_viewed" | "checkout_plan_selected" | "checkout_qr_shown" | "checkout_copied" | "checkout_left";
+// activation_started / activation_completed: buổi học đầu sau đăng ký (/welcome/session/, 07/12/2026).
+export type BrowserFunnelEvent = "upsell_shown" | "checkout_opened" | "challenge_viewed" | "ranking_viewed" | "checkout_plan_selected" | "checkout_qr_shown" | "checkout_copied" | "checkout_left" | "activation_started" | "activation_completed";
 
 const sent = new Set<string>();
 

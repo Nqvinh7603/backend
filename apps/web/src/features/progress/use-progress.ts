@@ -28,6 +28,11 @@ function syncEngine() {
   return created;
 }
 
+// Đẩy ngay phần tiến độ đang chờ lên /api/progress (xong buổi học đầu: không đợi hết thời gian gom).
+export function flushProgress() {
+  return engine ? engine.flush() : Promise.resolve();
+}
+
 // Bật đồng bộ theo người đang đăng nhập. Gọi ở mọi màn dùng tiến độ (useProgress đã gọi sẵn); gọi nhiều lần không sao.
 export function useProgressSync() {
   const { user, isLoading } = useCurrentUser();
