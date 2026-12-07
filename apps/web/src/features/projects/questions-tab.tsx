@@ -17,6 +17,7 @@ import { useDossier } from "./dossier-context";
 import { isFieldFilled, STORY_FIELDS, type Answer, type DossierData } from "./document";
 import { Bar, ProBanner } from "./parts";
 import { answerCounts, buildGroups, loadQuestionMap, notYetKeys, STORY_GROUP, type QuestionGroup, type QuestionItem, type QuestionMap } from "./questions";
+import { ShareStackButton } from "./share-dialog";
 import { projectStrings, type ProjectStrings } from "./strings";
 import { TechLogo, techName } from "./tech-logo";
 
@@ -55,7 +56,7 @@ export function QuestionsTab({ locale }: { locale: Locale }) {
   return (
     <div>
       {!isPro && <ProBanner className="mt-6" title={t.freeGateTitle} lead={t.freeGateLead(counts.total)} locale={locale} t={t} />}
-      <Summary counts={counts} groups={groups} answers={data.answers} locale={locale} t={t} />
+      <Summary counts={counts} groups={groups} answers={data.answers} stack={stack} locale={locale} t={t} />
       <div className="mt-10 grid gap-10">
         <GroupSection group={story} data={data} isPro={isPro} locale={locale} t={t} />
         {open.map((group) => (
@@ -68,7 +69,7 @@ export function QuestionsTab({ locale }: { locale: Locale }) {
   );
 }
 
-function Summary({ counts, groups, answers, locale, t }: { counts: ReturnType<typeof answerCounts>; groups: QuestionGroup[]; answers: Record<string, Answer>; locale: Locale; t: ProjectStrings }) {
+function Summary({ counts, groups, answers, stack, locale, t }: { counts: ReturnType<typeof answerCounts>; groups: QuestionGroup[]; answers: Record<string, Answer>; stack: string[]; locale: Locale; t: ProjectStrings }) {
   const notYet = notYetKeys(groups, answers);
   const send = () => {
     queueForReview(notYet.map((key) => questionCardId(key.split("/")[1])));
@@ -94,6 +95,7 @@ function Summary({ counts, groups, answers, locale, t }: { counts: ReturnType<ty
           <Mic />
           {t.mock}
         </Link>
+        {stack.length > 0 && <ShareStackButton locale={locale} stack={stack} count={counts.total} />}
       </div>
     </div>
   );
