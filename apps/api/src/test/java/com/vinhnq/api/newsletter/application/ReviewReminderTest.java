@@ -157,11 +157,14 @@ class ReviewReminderTest extends IntegrationTestSupport {
 		for (int i = 0; i < 3; i++) {
 			progress(consented("vi"), "{\"cards\": {\"kb-a\": {\"box\": 1, \"due\": 1}}}");
 		}
-		// Leave room under the daily cap for exactly two reminders: what newsletter and re-engagement left, minus
-		// reminders "sent" in the last day (future days of one filler member, so no real member is touched).
-		long reengage = jdbc.queryForObject("select count(*) from reengage_mail where sent_at > ?", Long.class,
-				java.sql.Timestamp.from(now.minus(Duration.ofDays(1))));
-		long fill = mail.bulkQuota().remaining() - reengage - 2;
+		// Leave room under the daily cap for exactly two reminders: what newsletter, re-engagement and weekly digests
+		// (sent by other tests in the same database) left, minus reminders "sent" in the last day (future days of one
+		// filler member, so no real member is touched).
+		java.sql.Timestamp dayAgo = java.sql.Timestamp.from(now.minus(Duration.ofDays(1)));
+		long reengage = jdbc.queryForObject("select count(*) from reengage_mail where sent_at > ?", Long.class, dayAgo);
+		long digests = jdbc.queryForObject("select count(*) from weekly_digest_sent where sent_at > ?", Long.class,
+				dayAgo);
+		long fill = mail.bulkQuota().remaining() - reengage - digests - 2;
 		AppUser filler = existingUser();
 		jdbc.update("""
 				insert into review_reminder_sent (user_id, day, due_count, sent_at)
