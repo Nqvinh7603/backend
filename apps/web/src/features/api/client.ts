@@ -7,7 +7,9 @@ import { IMPERSONATION_BLOCKED, IMPERSONATION_BLOCKED_EVENT, impersonationBlocke
 export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
-export type PersonPro = { source: "PAYMENT" | "INVITE" | "REFERRAL" | "MANUAL" | "REQUEST"; expiresAt?: string | null };
+// source: kỳ đang chạy hôm nay (REQUEST = cấp khi duyệt yêu cầu); primarySource: nguồn xếp hạng cao nhất trong các kỳ còn hạn
+// (trả phí > tặng > mời bạn/đóng góp); paid: còn ít nhất một kỳ PAYMENT. expiresAt là mốc kết thúc (không tính).
+export type PersonPro = { source: EntitlementSource | "REQUEST"; expiresAt?: string | null; primarySource?: EntitlementSource | null; paid?: boolean };
 export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "signup_reminder" | "prompt" | "checkout" | "paywall" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number };
 // consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
@@ -26,9 +28,12 @@ export type PersonDetail = {
     orders: { code: string; plan: string; amountVnd: number; status: string; createdAt: string; confirmedAt?: string | null; cancelledAt?: string | null }[];
     requests: { id: number; status: string; createdAt: string; decidedAt?: string | null }[];
     referral: { invitedBy?: { id: number; name?: string | null; email: string } | null; referralStatus?: string | null; invites: number; rewarded: number };
+    entitlements?: PersonGrant[];
   };
   activity: { day: string; count: number }[];
 };
+// Một kỳ Pro trong ngăn chi tiết (còn hạn hay đã qua), mới nhất trước.
+export type PersonGrant = { id: number; source: EntitlementSource; startsAt: string; expiresAt?: string | null; active: boolean; revokedAt?: string | null; grantedBy?: { id: number; name?: string | null; email: string } | null; note?: string | null; orderId?: number | null };
 // GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
 export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
 // GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).
@@ -116,7 +121,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export type ProUser = { id: number; email: string; name?: string; avatarUrl?: string; rank: number };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; user: ProUser; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decidedByEmail?: string | null; decisionNote?: string | null };
-export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL";
+export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL" | "CONTRIBUTION";
 export type ProMember = { id: number; user: ProUser; source: EntitlementSource; startsAt: string; expiresAt?: string | null; grantedByEmail?: string | null; note?: string | null; createdAt: string };
 export type QuestionView = { question: string; level?: string; day: string; firstAt: string; lastAt?: string | null; hits: number; country?: string | null; ipHash?: string | null; sessionHash?: string | null };
 export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST";

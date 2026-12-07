@@ -1,6 +1,6 @@
 // Phần thuần của ngăn Chi tiết người dùng (person-detail-sheet.tsx): đọc ?user=, mức của dải 14 ngày, các bước onboarding,
 // cách đăng nhập, và có nên mở ngăn khi bấm vào một dòng hay không.
-import type { PersonDetail } from "@/features/api/client";
+import type { PersonDetail, PersonGrant } from "@/features/api/client";
 
 type Params = { get(name: string): string | null };
 
@@ -49,4 +49,13 @@ const INTERACTIVE = "button, a, input, select, textarea, label, [role=combobox],
 export function isRowOpenClick(row: { contains(node: unknown): boolean }, target: { closest?(selector: string): unknown } | null): boolean {
   if (!target || !row.contains(target)) return false;
   return !target.closest?.(INTERACTIVE);
+}
+
+// Trạng thái một kỳ Pro trong ngăn chi tiết: đang chạy, chưa tới, đã hết, đã thu hồi (thu hồi thắng mọi thứ).
+export type GrantState = "live" | "upcoming" | "ended" | "revoked";
+
+export function grantState(grant: Pick<PersonGrant, "active" | "revokedAt" | "startsAt" | "expiresAt">, now = Date.now()): GrantState {
+  if (grant.revokedAt) return "revoked";
+  if (grant.active) return "live";
+  return Date.parse(grant.startsAt) > now ? "upcoming" : "ended";
 }

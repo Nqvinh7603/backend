@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, type AdminRole, type PeoplePage, type Person, type ProUser, type UserStatus } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ import { CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, STAFF_ROLE, peopleReque
 import { EmptyRow, FilterSelect, SkeletonRows, TablePagination, ToolbarSearch } from "./data-table";
 import { ImpersonateDialog } from "./impersonate-dialog";
 import { LoadError } from "./list-states";
-import { formatDay, lastActiveDay } from "./people-format";
+import { formatDay, lastActiveDay, proKind } from "./people-format";
 import { peopleStrings, type PeopleStrings } from "./people-strings";
 import { isRowOpenClick, readUserParam } from "./person-detail-format";
 import { PersonDetailSheet } from "./person-detail-sheet";
@@ -214,11 +215,20 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
   );
 });
 
-// Ô Gói: nhãn không xuống dòng (Pro · tới 13/12, Pro · trọn đời, Miễn phí).
+// Ô Gói: nhãn không xuống dòng (Pro · tới 14-03 · Trả phí, Pro · trọn đời · Tặng, Miễn phí). Ngày là ngày cuối còn Pro
+// (expiresAt - 1s, giờ VN), khớp email "hết 14/03". Token thứ hai: trả phí màu success, còn lại màu nhạt.
 function PlanBadge({ locale, person, people }: { locale: Locale; person: Person; people: PeopleStrings }) {
   if (!person.pro) return <span className="inline-flex h-6 items-center bg-muted px-2 text-meta font-medium whitespace-nowrap text-muted-foreground">{people.planOptions.free}</span>;
-  const label = person.pro.expiresAt ? people.proShort(new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit" }).format(new Date(person.pro.expiresAt))) : `${people.pro} · ${people.lifetime.toLowerCase()}`;
-  return <span className="inline-flex h-6 items-center bg-primary-light px-2 text-meta font-medium whitespace-nowrap text-primary" title={people.proSource[person.pro.source]}>{label}</span>;
+  const label = person.pro.expiresAt ? people.proShort(formatProLastDay(locale, person.pro.expiresAt, { day: "2-digit", month: "2-digit" })) : `${people.pro} · ${people.lifetime.toLowerCase()}`;
+  const kind = proKind(person.pro);
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={`${people.proKindTitle[kind]} · ${people.proSource[person.pro.source]}`}>
+      <span className="inline-flex h-6 items-center bg-primary-light px-2 text-meta font-medium text-primary">{label}</span>
+      <span data-pro-kind={kind} className={cn("inline-flex h-6 items-center px-1.5 text-meta font-medium", kind === "paid" ? "bg-success-bg text-success" : "border border-border text-muted-foreground")}>
+        {people.proKind[kind]}
+      </span>
+    </span>
+  );
 }
 
 // Thao tác trong ngăn chi tiết: đổi vai trò, cấp / thu hồi Pro, lịch sử xem, khoá / mở khoá. Chỉ hiện nút người xem có quyền.

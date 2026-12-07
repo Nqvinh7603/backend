@@ -1,4 +1,5 @@
 import type { PersonPro } from "@/features/api/client";
+import type { ProKind } from "./people-format";
 import type { Locale } from "@/lib/i18n";
 
 // Chữ của bảng Người dùng (people-panel.tsx). Cột và nút dùng chung với bảng cũ (vai trò, khoá tài khoản) nằm ở strings.ts.
@@ -9,7 +10,9 @@ const strings = {
     pro: "Pro",
     proUntil: (date: string) => `đến ${date}`,
     proForever: "không hết hạn",
-    proSource: { PAYMENT: "thanh toán", INVITE: "lời mời", REFERRAL: "giới thiệu", MANUAL: "cấp tay", REQUEST: "yêu cầu" } satisfies Record<PersonPro["source"], string>,
+    proSource: { PAYMENT: "thanh toán", INVITE: "lời mời", REFERRAL: "giới thiệu", MANUAL: "cấp tay", REQUEST: "yêu cầu", CONTRIBUTION: "đóng góp" } satisfies Record<PersonPro["source"], string>,
+    proKind: { paid: "Trả phí", gifted: "Tặng", referral: "Mời bạn", contribution: "Đóng góp" } satisfies Record<ProKind, string>,
+    proKindTitle: { paid: "Có ít nhất một kỳ Pro trả phí còn hạn", gifted: "Pro được tặng (admin cấp hoặc lời mời), chưa trả phí", referral: "Pro thưởng mời bạn, chưa trả phí", contribution: "Pro thưởng đóng góp, chưa trả phí" } satisfies Record<ProKind, string>,
     subscribed: "Đang nhận",
     consent: { consented: "Đồng ý", optedOut: "Đã huỷ", unasked: "Chưa hỏi" },
     consentSource: { signup: "đăng ký", prompt: "lời mời trên trang", checkout: "trang thanh toán", paywall: "khung khoá Pro", settings: "cài đặt" },
@@ -25,7 +28,7 @@ const strings = {
     columns2: { learned: "Câu đã học" },
     search: "Tìm tên hoặc email",
     filters: { plan: "Gói", consent: "Nhận email", role: "Vai trò" },
-    planOptions: { all: "Tất cả", pro: "Pro", free: "Miễn phí", lifetime: "Trọn đời" },
+    planOptions: { all: "Tất cả", pro: "Pro", paid: "Pro trả phí", gifted: "Pro được tặng", free: "Miễn phí", lifetime: "Trọn đời" },
     consentOptions: { all: "Tất cả", yes: "Có", no: "Không" },
     allRoles: "Tất cả",
     staff: "Quản trị (mọi vai trò)",
@@ -43,7 +46,9 @@ const strings = {
     pro: "Pro",
     proUntil: (date: string) => `until ${date}`,
     proForever: "no end date",
-    proSource: { PAYMENT: "payment", INVITE: "invite", REFERRAL: "referral", MANUAL: "granted", REQUEST: "request" } satisfies Record<PersonPro["source"], string>,
+    proSource: { PAYMENT: "payment", INVITE: "invite", REFERRAL: "referral", MANUAL: "granted", REQUEST: "request", CONTRIBUTION: "contribution" } satisfies Record<PersonPro["source"], string>,
+    proKind: { paid: "Paid", gifted: "Gifted", referral: "Referral", contribution: "Contribution" } satisfies Record<ProKind, string>,
+    proKindTitle: { paid: "Holds at least one live paid Pro period", gifted: "Pro gifted (admin grant or invite), not paid", referral: "Pro earned by referring friends, not paid", contribution: "Pro earned by contributing, not paid" } satisfies Record<ProKind, string>,
     subscribed: "Subscribed",
     consent: { consented: "Agreed", optedOut: "Opted out", unasked: "Not asked" },
     consentSource: { signup: "sign-up", prompt: "on-site prompt", checkout: "checkout page", paywall: "Pro lock", settings: "settings" },
@@ -59,7 +64,7 @@ const strings = {
     columns2: { learned: "Learned" },
     search: "Search name or email",
     filters: { plan: "Plan", consent: "Offer emails", role: "Role" },
-    planOptions: { all: "All", pro: "Pro", free: "Free", lifetime: "Lifetime" },
+    planOptions: { all: "All", pro: "Pro", paid: "Paid Pro", gifted: "Gifted Pro", free: "Free", lifetime: "Lifetime" },
     consentOptions: { all: "All", yes: "Yes", no: "No" },
     allRoles: "All",
     staff: "Staff (any role)",

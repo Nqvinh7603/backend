@@ -11,13 +11,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Person, type PersonDetail } from "@/features/api/client";
 import { consentStatus } from "@/features/account/marketing";
 import type { Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
 import { LoadError } from "./list-states";
-import { formatDay, lastActiveDay } from "./people-format";
-import { peopleStrings } from "./people-strings";
-import { activityLevels, authMethods, onboardingSteps, type AuthMethod, type OnboardingStep } from "./person-detail-format";
+import { formatDay, lastActiveDay, proKind } from "./people-format";
+import { peopleStrings, type PeopleStrings } from "./people-strings";
+import { activityLevels, authMethods, grantState, onboardingSteps, type AuthMethod, type GrantState, type OnboardingStep } from "./person-detail-format";
 import { impersonateLabel } from "./impersonate-dialog";
 import { formatDate, formatVnd } from "./pro-format";
+import { proStrings } from "./pro-strings";
 import { pageHref } from "./sections";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage } from "./use-resource";
@@ -61,6 +63,11 @@ const TEXT = {
     funnel: "Sự kiện phễu",
     payments: "Thanh toán",
     orders: "Đơn",
+    grants: "Các kỳ Pro",
+    grantStates: { live: "Đang chạy", upcoming: "Chưa tới", ended: "Đã hết", revoked: "Đã thu hồi" } satisfies Record<GrantState, string>,
+    grantedBy: (who: string) => `cấp bởi ${who}`,
+    system: "tự động",
+    order: (id: number) => `đơn #${id}`,
     requests: "Yêu cầu Pro",
     referral: "Giới thiệu",
     invitedBy: "Được mời bởi",
@@ -108,6 +115,11 @@ const TEXT = {
     funnel: "Funnel events",
     payments: "Payments",
     orders: "Orders",
+    grants: "Pro periods",
+    grantStates: { live: "Running", upcoming: "Upcoming", ended: "Ended", revoked: "Revoked" } satisfies Record<GrantState, string>,
+    grantedBy: (who: string) => `by ${who}`,
+    system: "automatic",
+    order: (id: number) => `order #${id}`,
     requests: "Pro requests",
     referral: "Referrals",
     invitedBy: "Invited by",
@@ -205,7 +217,7 @@ function RowSummary({ locale, person }: { locale: Locale; person: Person }) {
   const people = peopleStrings(locale);
   const admin = adminStrings(locale);
   const active = lastActiveDay(person);
-  const plan = person.pro ? `${people.pro} · ${person.pro.expiresAt ? people.proUntil(formatDay(locale, person.pro.expiresAt)!) : people.proForever} · ${people.proSource[person.pro.source]}` : people.free;
+  const plan = planLine(locale, people, person.pro);
   return (
     <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5 text-ui">
       <Row label={people.sheet.plan}>{plan}</Row>
@@ -224,6 +236,13 @@ function RowSummary({ locale, person }: { locale: Locale; person: Person }) {
   );
 }
 
+// "Pro · đến 14 thg 3, 2027 · Trả phí (cấp tay)": ngày cuối còn Pro (expiresAt - 1s, giờ VN), nguồn chính, rồi kỳ hôm nay.
+function planLine(locale: Locale, people: PeopleStrings, pro: Person["pro"]) {
+  if (!pro) return people.free;
+  const until = pro.expiresAt ? people.proUntil(formatProLastDay(locale, pro.expiresAt, { dateStyle: "medium" })) : people.proForever;
+  return `${people.pro} · ${until} · ${people.proKind[proKind(pro)]} (${people.proSource[pro.source]})`;
+}
+
 function DetailSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-4">
@@ -240,7 +259,8 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
   const { account } = detail;
   const days = activityLevels(detail.activity);
   const activeDays = days.filter((day) => day.count > 0).length;
-  const plan = account.pro ? `${people.pro} · ${account.pro.expiresAt ? people.proUntil(formatDay(locale, account.pro.expiresAt)!) : people.proForever} · ${people.proSource[account.pro.source]}` : people.free;
+  const plan = planLine(locale, people, account.pro);
+  const sources: Record<string, string> = proStrings(locale).source;
   const methods = authMethods(account.auth);
 
   return (
@@ -355,6 +375,18 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
       <Section title={text.payments}>
         <div className="flex flex-col gap-4">
           <div>
+            <h4 className="mb-1.5 text-meta text-muted-foreground">{text.grants}</h4>
+            <List
+              empty={text.none}
+              items={(detail.payments.entitlements ?? []).map((grant) => ({
+                key: String(grant.id),
+                primary: `${sources[grant.source] ?? grant.source} · ${formatDay(locale, grant.startsAt)} → ${grant.expiresAt ? formatProLastDay(locale, grant.expiresAt, { dateStyle: "medium" }) : people.proForever}`,
+                secondary: [grant.grantedBy ? text.grantedBy(grant.grantedBy.name || grant.grantedBy.email) : text.system, grant.orderId != null && text.order(grant.orderId), grant.revokedAt && `✕ ${formatDay(locale, grant.revokedAt)}`, grant.note && `“${grant.note}”`].filter(Boolean).join(" · "),
+                badge: text.grantStates[grantState(grant)],
+              }))}
+            />
+          </div>
+          <div>
             <h4 className="mb-1.5 text-meta text-muted-foreground">{text.orders}</h4>
             <List
               empty={text.none}
@@ -441,7 +473,7 @@ function List({ items, empty }: { items: ListItem[]; empty: string }) {
             <p className={cn("truncate text-ui text-foreground", item.mono && "font-mono text-meta")} title={item.primary}>
               {item.primary}
             </p>
-            {item.secondary && <p className="text-meta text-muted-foreground tabular-nums">{item.secondary}</p>}
+            {item.secondary && <p className="text-meta break-words text-muted-foreground tabular-nums">{item.secondary}</p>}
           </div>
           {item.badge && <span className="shrink-0 border border-border px-1.5 text-meta text-muted-foreground">{item.badge}</span>}
         </li>
