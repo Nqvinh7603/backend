@@ -60,7 +60,8 @@ describe("main group", () => {
 describe("mine group", () => {
   it("My boards sits after Saved, members only, with /en link", () => {
     const mine = groups.find((group) => group.key === "mine")!;
-    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "projects", "invite", "leaderboard"]);
+    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "projects", "invite", "contributions", "leaderboard"]);
+    expect(mine.items.find((item) => item.key === "contributions")).toMatchObject({ label: "Đóng góp", href: "/me/contributions/", requiresAuth: true });
     expect(mine.items.find((item) => item.key === "projects")).toMatchObject({ label: "Dự án của tôi", href: "/me/projects/", requiresAuth: true });
     expect(mine.items.find((item) => item.key === "boards")).toMatchObject({ label: "Bảng của tôi", href: "/me/boards/", requiresAuth: true });
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "mine")!;
@@ -74,6 +75,12 @@ describe("mine group", () => {
     // Bản thử cho khách không làm sáng "Bài tập" (/project) chỉ vì trùng tiền tố chữ.
     expect(activeKey(groups, "/projects/try/")).toBe("projects");
     expect(activeKey(groups, "/project/")).not.toBe("projects");
+  });
+
+  it("Given the contributor pages, Then Contributions lights up", () => {
+    expect(activeKey(groups, "/me/contributions/")).toBe("contributions");
+    expect(activeKey(groups, "/me/contributions/new/")).toBe("contributions");
+    expect(activeKey(groups, "/contribute/")).toBe("contributions");
   });
 });
 

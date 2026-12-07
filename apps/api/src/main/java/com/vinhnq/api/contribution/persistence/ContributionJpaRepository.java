@@ -55,11 +55,43 @@ interface ContributionJpaRepository extends Repository<ContributionEntity, UUID>
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			insert into contribution (id, author_id, type, post_slug, locale, title, body, level, answer, status,
-			                          created_at)
-			values (:id, :authorId, :type, :postSlug, :locale, :title, :body, :level, :answer, 'PENDING', now())
+			                          created_at, topic, context, credit_name, terms_version, terms_accepted_at)
+			values (:id, :authorId, :type, :postSlug, :locale, :title, :body, :level, :answer, 'PENDING', now(),
+			        :topic, :context, :creditName, :termsVersion,
+			        case when cast(:termsVersion as varchar) is null then null else now() end)
 			""")
 	int insert(UUID id, long authorId, String type, String postSlug, String locale, String title, String body,
-			String level, String answer);
+			String level, String answer, String topic, String context, String creditName, String termsVersion);
+
+	@Query(nativeQuery = true, value = """
+			select count(*) from contribution
+			where author_id = :authorId and status = 'PENDING' and terms_version is not null
+			""")
+	long countPendingProgram(long authorId);
+
+	/** Marks the reward as given; 0 when it already was (the grant then must not run again). */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			update contribution set rewarded_at = now()
+			where id = :id and status = 'ACCEPTED' and terms_version is not null and rewarded_at is null
+			""")
+	int markRewarded(UUID id);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update contribution set content_slug = :slug where id = :id and status = 'ACCEPTED'")
+	int setContentSlug(UUID id, String slug);
+
+	/** Other contributions (not rejected) with a close title: rows are {id, title, score}. */
+	@Query(nativeQuery = true, value = """
+			select cast(c.id as varchar) as id, c.title as title,
+			       cast(similarity(lower(c.title), lower(:title)) as double precision) as score
+			from contribution c
+			where c.id <> :id and c.status <> 'REJECTED' and c.type in ('QUESTION', 'POST')
+			  and similarity(lower(c.title), lower(:title)) >= :threshold
+			order by score desc, c.created_at desc
+			limit :limit
+			""")
+	List<Object[]> similarTitles(UUID id, String title, double threshold, int limit);
 
 	/** Only a PENDING contribution can be reviewed, once. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

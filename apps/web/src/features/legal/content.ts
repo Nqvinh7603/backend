@@ -93,6 +93,8 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 
 Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng tài khoản của bạn. Câu hỏi được duyệt sẽ hiện công khai dưới bài, kèm tên bạn.
 
+Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, bối cảnh bạn ghi (bị hỏi ở đâu, khi nào), tên ghi công, phiên bản điều khoản người đóng góp và thời điểm bạn đồng ý. Trên nội dung được nhận chỉ hiện tên ghi công bạn chọn (hoặc không tên nếu ẩn danh), không bao giờ hiện email. Bối cảnh chỉ biên tập viên đọc.
+
 ## Bình luận
 
 - Viết bình luận dưới bài viết và câu hỏi phỏng vấn cần đăng nhập. Bình luận hiện ngay, kèm tên (chữ đầu tiên của họ tên), ảnh đại diện và thời điểm đăng. Bình luận dưới bài viết ai cũng đọc được; dưới câu hỏi phỏng vấn thì chỉ người đã đăng nhập.
@@ -224,6 +226,8 @@ Cloudflare, which every request passes through, may set its own technical cookie
 
 Feedback and questions you suggest at the end of a post are stored with your account. Accepted questions are shown publicly under the post, with your name.
 
+For the [contributor program](/en/contribute/), the site also stores the topic, the context you write (where and when you were asked), the credit name, the contributor terms version and when you accepted it. Accepted content shows only the credit name you chose (or no name if anonymous), never your email. Only editors read the context.
+
 ## Comments
 
 - Writing comments under posts and interview questions needs an account. Comments appear right away with your name (the first word of it), profile picture and the time posted. Comments under posts are readable by anyone; under interview questions only by signed-in members.
@@ -319,6 +323,17 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 
 Bạn giữ quyền với góp ý và câu hỏi mình gửi. Khi gửi, bạn cho phép site hiển thị công khai câu hỏi được duyệt dưới bài, kèm tên bạn. Bình luận cũng vậy: bạn giữ quyền với bình luận của mình và cho phép site hiển thị nó dưới bài hay câu hỏi. Người vận hành có quyền không duyệt hoặc gỡ bất kỳ đóng góp nào.
 
+## Người đóng góp
+
+Khi gửi câu hỏi hay bài qua [chương trình đóng góp](/contribute/) (điều khoản người đóng góp, phiên bản 2026-12-07):
+
+- Bạn xác nhận mình là tác giả của nội dung: không chép từ trang, sách hay khoá học khác và không dán nguyên đầu ra AI.
+- Bạn cho SteelReed quyền không độc quyền, không thời hạn và miễn phí để đăng, biên tập, dịch và hiển thị nội dung đó trên site và các kênh của SteelReed. Bạn vẫn giữ quyền tác giả và được dùng nội dung của mình ở nơi khác.
+- Ghi công: nội dung được nhận ghi "Đóng góp bởi" tên hiển thị bạn chọn, hoặc không ghi tên nếu bạn chọn ẩn danh.
+- Phần thưởng: mỗi đóng góp được nhận cộng 30 ngày Pro vào tài khoản đã gửi, nối sau thời hạn Pro hiện tại. Pro thưởng không đổi thành tiền và không chuyển cho người khác.
+- Người vận hành có quyền không nhận, biên tập hoặc gỡ nội dung. Gỡ nội dung không thu lại Pro đã cộng, trừ khi nội dung hoá ra chép hoặc vi phạm quyền của người khác.
+- Lúc gửi, site lưu phiên bản điều khoản và thời điểm bạn đồng ý.
+
 ## Quy tắc cộng đồng
 
 Bình luận, câu hỏi và góp ý trên SteelReed là để cùng học. Khi viết, bạn đồng ý:
@@ -393,6 +408,17 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 ## Your contributions
 
 You keep the rights to the feedback and questions you send. By sending them, you let the site show accepted questions publicly under the post, with your name. The same goes for comments: you keep the rights to your comments and let the site show them under the post or question. The operator may decline or remove any contribution.
+
+## Contributors
+
+When you send a question or a post through the [contributor program](/en/contribute/) (contributor terms, version 2026-12-07):
+
+- You confirm you are the author: it is not copied from another site, book or course, and it is not raw AI output.
+- You grant SteelReed a non-exclusive, perpetual, free licence to publish, edit, translate and show it on the site and SteelReed's channels. You keep your copyright and may use your content elsewhere.
+- Credit: accepted content shows "Contributed by" the display name you chose, or no name if you chose anonymous.
+- Reward: each accepted contribution adds 30 days of Pro to the account that sent it, after the current Pro period. Reward Pro cannot be exchanged for money or moved to someone else.
+- The operator may decline, edit or remove content. Removing content does not take back Pro already added, unless the content turns out to be copied or to break someone else's rights.
+- When you send, the site stores the terms version and when you accepted it.
 
 ## Community rules
 

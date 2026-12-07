@@ -39,7 +39,7 @@ export type Invite = { id: string; invitedByEmail?: string; email: string; role:
 export type InvitePreview = { email: string; role: string; roleName?: string; expiresAt: string };
 export type Contribution = {
   id: string;
-  type: "FEEDBACK" | "QUESTION";
+  type: "FEEDBACK" | "QUESTION" | "POST";
   postSlug?: string;
   locale: "vi" | "en";
   title: string;
@@ -49,9 +49,23 @@ export type Contribution = {
   status: "PENDING" | "ACCEPTED" | "REJECTED";
   reviewNote?: string;
   createdAt: string;
+  reviewedAt?: string;
   authorName?: string;
   authorEmail?: string;
+  // Chương trình đóng góp (07/12/2026): program = gửi theo điều khoản người đóng góp; creditName rỗng = ẩn danh.
+  program?: boolean;
+  topic?: string;
+  context?: string;
+  creditName?: string;
+  termsVersion?: string;
+  termsAcceptedAt?: string;
+  contentSlug?: string;
+  rewardedAt?: string;
 };
+// GET /api/contributions/program: dữ liệu form gửi đóng góp.
+export type ContributionProgram = { termsVersion: string; defaultCredit?: string; pending: number; maxPending: number; rewardDays: number };
+// GET /api/admin/contributions/{id}/similar: gợi ý trùng theo độ giống tiêu đề (pg_trgm, 0..1).
+export type SimilarItem = { kind: "question" | "post" | "contribution"; ref: string; topic?: string; title: string; score: number };
 export type CommunityQuestion = { id: string; title: string; body: string; answer?: string; level?: string; authorName?: string; acceptedAt: string };
 export type SignupMode = "OPEN" | "INVITE_ONLY";
 export type AuditEntry = { id: string; actorId?: string; actorEmail?: string; action: string; target?: string; detail?: Record<string, unknown>; at: string };

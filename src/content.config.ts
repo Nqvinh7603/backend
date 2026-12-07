@@ -22,6 +22,8 @@ const posts = defineCollection({
     // Biểu tượng ảnh bìa (bản web, apps/web/scripts/build-post-covers.mjs): slug Simple Icons ("kafka") hoặc "lucide:<tên>".
     coverIcon: z.string().optional(),
     draft: z.boolean().default(false),
+    // Chương trình đóng góp: tên ghi công ("Duy N."), hiện "Đóng góp bởi …" dưới bài. Ẩn danh thì bỏ trường này.
+    contributor: z.string().trim().min(1).max(60).optional(),
   }),
 });
 
