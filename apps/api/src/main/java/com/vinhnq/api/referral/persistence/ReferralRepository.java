@@ -143,13 +143,17 @@ public class ReferralRepository {
 	 * What a member studied between {@code from} and {@code to}, counted only from rows the API itself writes with
 	 * its own clock (never from the synced progress document a client can rewrite): full Pro answers opened
 	 * (question_view), Pro trial opens of answers, exercises and posts (pro_trial_use, the mock session itself
-	 * excluded), finished code runs (code_job) and daily challenges tried (daily_challenge_done). Items are distinct
-	 * per kind (question / exercise / post / challenge), days are Vietnam calendar days of the events.
+	 * excluded), questions read for ~10 s on the question page, free or Pro (question_read), finished code runs
+	 * (code_job) and daily challenges tried (daily_challenge_done). Items are distinct per kind (question / exercise /
+	 * post / challenge): a question both read and opened counts once. Days are Vietnam calendar days of the events.
 	 */
 	public Learning serverLearning(long userId, Instant from, Instant to) {
 		return jdbc.sql("""
 				with ev as (
 				  select 'q:' || question as item, first_at as at from question_view
+				  where user_id = :u and first_at >= :from and first_at <= :to
+				  union all
+				  select 'q:' || question, first_at from question_read
 				  where user_id = :u and first_at >= :from and first_at <= :to
 				  union all
 				  select (case kind when 'CODE' then 'x:' when 'POST' then 'p:' else 'q:' end) || item, first_at

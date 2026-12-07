@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
+import { browserReadDwellEnv, watchReadDwell } from "@/lib/read-dwell";
 
 const VISITOR_KEY = "sr-reader";
-const DWELL_MS = 10_000;
 const SCROLL_PX = 600;
 const sent = new Set<string>();
 
@@ -25,36 +25,22 @@ function visitorId(): string | undefined {
 // Chạy sau khi trang mở thật, nên prefetch không tính; bot và trùng lặp do API lọc.
 export function ReadBeacon({ slug }: { slug: string }) {
   useEffect(() => {
-    if (sent.has(slug) || navigator.webdriver) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const send = () => {
-      if (sent.has(slug)) return;
-      sent.add(slug);
-      cleanup();
-      void fetch("/api/posts/reads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, visitor: visitorId() }),
-        credentials: "omit",
-        keepalive: true,
-      }).catch(() => undefined);
-    };
-    const startTimer = () => {
-      clearTimeout(timer);
-      if (document.visibilityState === "visible") timer = setTimeout(send, DWELL_MS);
-    };
-    const onScroll = () => {
-      if (window.scrollY > SCROLL_PX) send();
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("visibilitychange", startTimer);
-    };
-    startTimer();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    document.addEventListener("visibilitychange", startTimer);
-    return cleanup;
+    if (sent.has(slug)) return;
+    return watchReadDwell(
+      browserReadDwellEnv(),
+      () => {
+        if (sent.has(slug)) return;
+        sent.add(slug);
+        void fetch("/api/posts/reads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug, visitor: visitorId() }),
+          credentials: "omit",
+          keepalive: true,
+        }).catch(() => undefined);
+      },
+      { scrollPx: SCROLL_PX },
+    );
   }, [slug]);
   return null;
 }

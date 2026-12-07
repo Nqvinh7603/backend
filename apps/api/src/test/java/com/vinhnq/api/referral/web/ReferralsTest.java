@@ -11,6 +11,7 @@ import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.rbac.domain.SystemRole;
+import com.vinhnq.api.readcount.application.QuestionReadService;
 import com.vinhnq.api.referral.application.ReferralJob;
 import com.vinhnq.api.referral.application.ReferralService;
 import com.vinhnq.api.referral.application.ReferralService.Outcome;
@@ -33,7 +34,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 /**
  * Given a member's invite link (cookie sr_rf from the web proxy), When a friend creates an account with it, Then the
  * referral waits until that friend is verified AND the API recorded 5 distinct study items (Pro answers opened, trial
- * opens, code runs, daily challenges) on 2 different days within 14 days - the synced progress JSON never counts -
+ * opens, questions read on the question page, code runs, daily challenges) on 2 different days within 14 days - the synced progress JSON never counts -
  * and then pays +7 days Pro to the friend and, when eligible (3 days old, 5 questions learned) and within the caps
  * (10 rewards a month, 60 days in total), to the referrer; otherwise it expires. Self-referrals and replays pay nothing.
  */
@@ -51,6 +52,9 @@ class ReferralsTest extends IntegrationTestSupport {
 
 	@Autowired
 	ReferralJob job;
+
+	@Autowired
+	QuestionReadService questionReads;
 
 	@AfterEach
 	void clearRequest() {
@@ -308,6 +312,37 @@ class ReferralsTest extends IntegrationTestSupport {
 				values (?, cast((now() at time zone 'Asia/Ho_Chi_Minh') as date), 'quiz', true, true, now())
 				""", friend.id());
 
+		assertThat(referrals.settle(friend.id(), Instant.now())).isEqualTo(Outcome.REWARDED);
+		assertThat(referralEntitlements(friend.id())).isEqualTo(1);
+		assertThat(referralEntitlements(referrer.id())).isEqualTo(1);
+	}
+
+	@Test
+	void givenFreeFriendWhoReadFiveFreeQuestions_onTwoDays_thenActivated_andAQuestionReadAndOpenedCountsOnce()
+			throws Exception {
+		for (int i = 1; i <= 5; i++) {
+			jdbc.update("delete from content_item where content_type = 'question' and slug = ?", "rf-free" + i);
+			jdbc.update("""
+					insert into content_item (content_type, slug, title_vi, group_key, group_label, sort_date, sort_title)
+					values ('question', ?, 'Câu', 'rf-topic', 'R', now(), 'câu')
+					""", "rf-free" + i);
+		}
+		AppUser referrer = eligibleReferrer();
+		AppUser friend = googleSignupWith(uniqueEmail(), new Cookie("sr_rf", codeOf(referrer)));
+		capturedDaysAgo(friend.id(), 2);
+		Instant now = Instant.now();
+		Instant yesterday = now.minus(Duration.ofDays(1));
+		String browser = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+		questionReads.record(friend.id(), "rf-topic/rf-free1", browser, yesterday);
+		questionReads.record(friend.id(), "rf-topic/rf-free2", browser, yesterday);
+		questionReads.record(friend.id(), "rf-topic/rf-free3", browser, now);
+		questionReads.record(friend.id(), "rf-topic/rf-free3", browser, now.plusSeconds(60)); // same day: one row
+		// The same question opened as a Pro view too: still one item.
+		viewed(friend.id(), "rf-topic/rf-free1", now);
+		assertThat(referrals.settle(friend.id(), now)).as("3 distinct questions so far").isEqualTo(Outcome.WAITING);
+
+		questionReads.record(friend.id(), "rf-topic/rf-free4", browser, now);
+		questionReads.record(friend.id(), "rf-topic/rf-free5", browser, now);
 		assertThat(referrals.settle(friend.id(), Instant.now())).isEqualTo(Outcome.REWARDED);
 		assertThat(referralEntitlements(friend.id())).isEqualTo(1);
 		assertThat(referralEntitlements(referrer.id())).isEqualTo(1);

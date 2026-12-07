@@ -188,6 +188,10 @@ app:
     public-min: 50 # GET /api/posts/reads lists only posts with at least this many reads
     retention: 3d
     cache-for: 5m
+  question-read: # signed-in members' question reads (V35): beacon from the question page, counts for referrals
+    daily-cap: ${QUESTION_READ_DAILY_CAP:300} # most distinct questions one member adds per Vietnam day
+    retention: 90d
+    purge-cron: "0 40 3 * * *" # Vietnam time
   referral:
     cron: "0 */15 * * * *" # pays referrals whose friend studied, expires the ones past their 14 days
   reengage: # one email, ever, to a verified member without Pro who went quiet after signing up

@@ -361,6 +361,17 @@ public class ContentRepository {
 			.single();
 	}
 
+	public boolean isQuestion(String topic, String slug) {
+		return jdbc.sql("""
+				select exists (select 1 from content_item
+				               where content_type = 'question' and group_key = :topic and slug = :slug)
+				""")
+			.param("topic", topic)
+			.param("slug", slug)
+			.query(Boolean.class)
+			.single();
+	}
+
 	// --- mapping -------------------------------------------------------------------------------------------
 
 	private static MapSqlParameterSource catalogParams(CatalogItem item) {

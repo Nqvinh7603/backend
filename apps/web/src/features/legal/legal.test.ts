@@ -61,6 +61,13 @@ describe("community sections", () => {
     expect(en).not.toContain("Only public profiles appear");
   });
 
+  it("Given both languages, Then privacy says question reads of signed-in members are recorded and kept 90 days", () => {
+    const vi = legalDoc("vi", "privacy").body;
+    const en = legalDoc("en", "privacy").body;
+    for (const text of ["**Câu hỏi đã đọc.**", "khoảng 10 giây", "không tính vào giới hạn câu Pro", "- Câu hỏi đã đọc khi đăng nhập: 90 ngày."]) expect(vi).toContain(text);
+    for (const text of ["**Questions read.**", "about 10 seconds", "never counts toward the daily Pro limit", "- Questions read while signed in: 90 days."]) expect(en).toContain(text);
+  });
+
   it("Given the terms, Then they carry community rules saying the owner may remove content", () => {
     expect(legalDoc("vi", "terms").body).toContain("## Quy tắc cộng đồng");
     expect(legalDoc("vi", "terms").body).toContain("Người vận hành có thể gỡ bất kỳ nội dung nào");
