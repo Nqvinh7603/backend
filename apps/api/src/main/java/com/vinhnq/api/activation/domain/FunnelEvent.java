@@ -7,8 +7,9 @@ import java.util.regex.Pattern;
 
 /**
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
- * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED} and the two
- * daily-challenge views may come from the browser; the rest are recorded by the API itself.
+ * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the two
+ * daily-challenge views and the two first-session steps may come from the browser; the rest are recorded by the API
+ * itself.
  */
 public enum FunnelEvent {
 
@@ -25,7 +26,11 @@ public enum FunnelEvent {
 	/** The welcome step (/welcome/) was shown to a new member. */
 	WELCOME_SHOWN,
 	/** The new member picked a level on the welcome step (detail = junior | middle | senior). */
-	WELCOME_LEVEL;
+	WELCOME_LEVEL,
+	/** From the browser (07/12/2026): the first guided session after sign-up opened (detail = level). */
+	ACTIVATION_STARTED,
+	/** From the browser: the first session's 3 key cards and quiz were done (detail = level). */
+	ACTIVATION_COMPLETED;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 
@@ -34,7 +39,8 @@ public enum FunnelEvent {
 	}
 
 	public boolean fromBrowser() {
-		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED;
+		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
+				|| this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {
