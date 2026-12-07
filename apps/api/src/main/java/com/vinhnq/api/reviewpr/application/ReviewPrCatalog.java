@@ -172,7 +172,7 @@ public class ReviewPrCatalog {
 					List.copyOf(related)));
 		}
 		require(marked.isEmpty(), slug, "markers without an issue: " + marked.keySet());
-		require(issues.size() >= 2 && issues.size() <= 4, slug, "2 to 4 issues");
+		require(issues.size() >= 2 && issues.size() <= 5, slug, "2 to 5 issues");
 		require(issues.stream().map(ReviewExercise.PlantedIssue::id).distinct().count() == issues.size(), slug,
 				"duplicate issue id");
 		return new ReviewExercise(slug, root.path("order").asInt(), level, topic, minutes, title, pullRequest,

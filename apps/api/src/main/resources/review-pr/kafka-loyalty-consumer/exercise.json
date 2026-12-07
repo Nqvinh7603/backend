@@ -64,6 +64,13 @@
             "vi": "Thiết kế Kafka consumer idempotent thế nào, và bảng processed message nên giữ bao lâu?",
             "en": "How do you design an idempotent Kafka consumer, and how long should you keep the processed-message table?"
           }
+        },
+        {
+          "ref": "transactions/lost-update-write-skew-serializable",
+          "title": {
+            "vi": "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?",
+            "en": "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
+          }
         }
       ]
     },

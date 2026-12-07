@@ -15,7 +15,7 @@ public class OrderPaidListener {
 
     private final LoyaltyService loyaltyService;
     private final ObjectMapper objectMapper;
-    private final ExecutorService executor = Executors.newFixedThreadPool(8);
+    private final ExecutorService executor = Executors.newFixedThreadPool(8); //#commit-before-processing
 
     public OrderPaidListener(LoyaltyService loyaltyService, ObjectMapper objectMapper) {
         this.loyaltyService = loyaltyService;

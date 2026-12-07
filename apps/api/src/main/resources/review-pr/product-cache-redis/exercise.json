@@ -113,6 +113,30 @@
           }
         }
       ]
+    },
+    {
+      "id": "redis-hard-dependency",
+      "categories": [
+        "DESIGN",
+        "BUG"
+      ],
+      "fixFile": "src/main/java/com/example/catalog/ProductQueryService.java",
+      "related": [
+        {
+          "ref": "caching-redis/cache-aside-pattern",
+          "title": {
+            "vi": "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?",
+            "en": "How does cache-aside work, and why does cache hit rate matter?"
+          }
+        },
+        {
+          "ref": "caching-redis/multi-level-cache-local-redis",
+          "title": {
+            "vi": "Khi nào dùng local cache trong JVM thay vì (hoặc cùng với) Redis?",
+            "en": "When should you use an in-JVM local cache instead of (or alongside) Redis?"
+          }
+        }
+      ]
     }
   ]
 }

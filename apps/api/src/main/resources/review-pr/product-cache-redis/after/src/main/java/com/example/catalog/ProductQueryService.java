@@ -27,7 +27,7 @@ public class ProductQueryService {
 
     public ProductDetail getProduct(long id) {
         String key = KEY_PREFIX + id;
-        String cached = redis.opsForValue().get(key);
+        String cached = redis.opsForValue().get(key); //#redis-hard-dependency
         if (NOT_FOUND.equals(cached)) {
             throw new ProductNotFoundException(id);
         }
@@ -41,7 +41,7 @@ public class ProductQueryService {
             redis.opsForValue().set(key, NOT_FOUND); //#null-cached-forever
             throw new ProductNotFoundException(id);
         }
-        redis.opsForValue().set(key, toJson(detail)); //#no-ttl
+        redis.opsForValue().set(key, toJson(detail)); //#no-ttl,redis-hard-dependency
         return detail;
     }
 

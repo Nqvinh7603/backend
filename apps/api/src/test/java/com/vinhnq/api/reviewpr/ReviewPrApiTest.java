@@ -123,7 +123,7 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMalformedMarks_whenSubmitted_then400AndNothingSaved() throws Exception {
+	void givenMalformedOrTooWideMarks_whenSubmitted_then400AndNothingSaved() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		ReviewExercise exercise = catalog.all().getFirst();
 		String file = exercise.files().getFirst().path();
@@ -136,6 +136,9 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 			.andExpect(status().isBadRequest());
 		mvc.perform(submit(owner, exercise.slug(),
 				"{\"marks\":[{\"file\":\"" + file + "\",\"from\":1,\"to\":1,\"category\":\"STYLE\"}]}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(submit(owner, exercise.slug(),
+				"{\"marks\":[{\"file\":\"" + file + "\",\"from\":1,\"to\":6,\"category\":\"BUG\"}]}"))
 			.andExpect(status().isBadRequest());
 		mvc.perform(submit(owner, "no-such-pr", "{\"marks\":[]}")).andExpect(status().isNotFound());
 		assertThat(jdbc.queryForObject("select count(*) from review_pr_attempt where user_id = ?", Integer.class,

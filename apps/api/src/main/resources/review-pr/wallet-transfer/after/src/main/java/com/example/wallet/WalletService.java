@@ -16,8 +16,8 @@ public class WalletService {
     }
 
     public void transfer(TransferRequest request) { //#missing-transactional
-        Wallet from = walletRepository.findById(request.fromWalletId())
-                .orElseThrow(() -> new WalletNotFoundException(request.fromWalletId()));
+        Wallet from = walletRepository.findById(request.fromWalletId()) //#ownership
+                .orElseThrow(() -> new WalletNotFoundException(request.fromWalletId())); //#ownership
         Wallet to = walletRepository.findById(request.toWalletId())
                 .orElseThrow(() -> new WalletNotFoundException(request.toWalletId()));
 

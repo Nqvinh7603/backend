@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** review_pr_attempt: one row per graded submission (V38). */
+/** review_pr_attempt: one row per graded submission (V39). */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ReviewPrRepository {

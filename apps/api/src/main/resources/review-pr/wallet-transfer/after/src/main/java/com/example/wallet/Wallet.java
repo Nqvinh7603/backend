@@ -40,7 +40,7 @@ public class Wallet {
         return ownerId;
     }
 
-    public double getBalance() {
+    public double getBalance() { //#money-double
         return balance;
     }
 }

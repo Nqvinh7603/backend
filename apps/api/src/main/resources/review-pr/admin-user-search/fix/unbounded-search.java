@@ -1,3 +1,4 @@
+// `pattern` is the bound parameter from the injection fix ("%" + keyword + "%").
 return entityManager.createQuery(jpql, User.class)
         .setParameter("pattern", pattern)
         .setMaxResults(50)

@@ -4,7 +4,7 @@ private static final Map<String, String> SORTABLE = Map.of(
 public List<User> search(String keyword, String sortBy) {
     String orderBy = SORTABLE.get(sortBy);
     if (orderBy == null) {
-        throw new IllegalArgumentException("Cannot sort by " + sortBy);
+        throw new IllegalArgumentException("Cannot sort by " + sortBy);  // @ControllerAdvice maps it to 400
     }
     String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
     return entityManager.createQuery(

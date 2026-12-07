@@ -1,4 +1,4 @@
-import type { GradedReview, Mark, ReviewCategory, ReviewFile } from "./types";
+import { MAX_MARK_LINES, type GradedReview, type Mark, type ReviewCategory, type ReviewFile } from "./types";
 
 // Phần thuần của màn review (không React): dòng nào bấm được, đi j/k, nhận xét nào nằm ở dòng nào, gói bài nộp,
 // đoạn văn kiểu Markdown tối giản của mô tả PR và lời giải.
@@ -23,10 +23,13 @@ export function stepTarget(targets: LineTarget[], current: LineTarget | null, de
   return targets[Math.min(targets.length - 1, Math.max(0, index + delta))];
 }
 
-// Shift + bấm: khoảng từ dòng neo tới dòng bấm, chỉ trong cùng một file (khác file thì bắt đầu lại từ dòng bấm).
+// Shift + bấm: khoảng từ dòng neo tới dòng bấm, chỉ trong cùng một file (khác file thì bắt đầu lại từ dòng bấm), tối đa
+// MAX_MARK_LINES dòng tính từ dòng neo: nhận xét chỉ vào một lỗi, không phủ cả file (API từ chối khoảng rộng hơn).
 export function selectRange(anchor: LineTarget | null, clicked: LineTarget, extend: boolean): { file: string; from: number; to: number } {
   if (!extend || !anchor || anchor.file !== clicked.file) return { file: clicked.file, from: clicked.line, to: clicked.line };
-  return { file: clicked.file, from: Math.min(anchor.line, clicked.line), to: Math.max(anchor.line, clicked.line) };
+  const span = MAX_MARK_LINES - 1;
+  if (clicked.line >= anchor.line) return { file: clicked.file, from: anchor.line, to: Math.min(clicked.line, anchor.line + span) };
+  return { file: clicked.file, from: Math.max(clicked.line, anchor.line - span), to: anchor.line };
 }
 
 export function marksEndingAt(marks: Mark[], file: string, line: number) {

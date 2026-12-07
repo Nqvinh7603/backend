@@ -59,7 +59,7 @@ class ReviewGraderTest {
 	void givenOneLineOffOrARangeAroundTheIssue_whenGraded_thenStillAHit() {
 		ReviewGrader.Result offByOne = ReviewGrader.grade(PR, List.of(mark("A.java", 12, ReviewCategory.BUG)));
 		ReviewGrader.Result range = ReviewGrader.grade(PR,
-				List.of(new Mark("A.java", 3, 9, ReviewCategory.BUG, "whole method")));
+				List.of(new Mark("A.java", 5, 9, ReviewCategory.BUG, "whole method")));
 		ReviewGrader.Result twoOff = ReviewGrader.grade(PR, List.of(mark("A.java", 13, ReviewCategory.BUG)));
 
 		assertThat(offByOne.found()).isEqualTo(1);
@@ -91,6 +91,19 @@ class ReviewGraderTest {
 
 		assertThat(r.score()).isZero();
 		assertThat(r.found()).isEqualTo(2);
+	}
+
+	@Test
+	void givenAMarkSpanningTheWholeFile_whenGraded_thenItHitsNothingAndIsAFalseAlarm() {
+		ReviewGrader.Result r = ReviewGrader.grade(PR, List.of(new Mark("A.java", 1, 40, ReviewCategory.BUG, null),
+				new Mark("A.java", 26, 31, ReviewCategory.SECURITY, "six lines")));
+
+		assertThat(r.score()).isZero();
+		assertThat(r.found() + r.partial()).isZero();
+		assertThat(r.falsePositives()).isEqualTo(2);
+		assertThat(ReviewGrader.grade(PR, List.of(new Mark("A.java", 26, 30, ReviewCategory.SECURITY, null))).found())
+			.as("five lines is still a valid mark")
+			.isEqualTo(1);
 	}
 
 	@Test

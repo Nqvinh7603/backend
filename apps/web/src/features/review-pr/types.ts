@@ -4,6 +4,8 @@
 export type Localized = { vi: string; en: string };
 export type ReviewLevel = "JUNIOR" | "MID" | "SENIOR";
 export type ReviewCategory = "BUG" | "SECURITY" | "PERFORMANCE" | "DESIGN";
+// Một nhận xét phủ tối đa 5 dòng (API: ReviewGrader.MAX_MARK_LINES).
+export const MAX_MARK_LINES = 5;
 export const REVIEW_CATEGORIES: ReviewCategory[] = ["BUG", "SECURITY", "PERFORMANCE", "DESIGN"];
 
 export type ReviewListItem = { slug: string; order: number; level: ReviewLevel; topic: string; minutes: number; title: Localized; files: number; attempts: number; best: number; lastAt?: string | null };

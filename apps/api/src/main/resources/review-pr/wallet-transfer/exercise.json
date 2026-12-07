@@ -75,6 +75,22 @@
           }
         }
       ]
+    },
+    {
+      "id": "ownership",
+      "categories": [
+        "SECURITY"
+      ],
+      "fixFile": "src/main/java/com/example/wallet/WalletService.java",
+      "related": [
+        {
+          "ref": "security/idor-object-level-authorization",
+          "title": {
+            "vi": "User đổi /orders/123 thành /orders/124 và xem được đơn người khác: lỗi gì, sửa thế nào?",
+            "en": "A user changes /orders/123 to /orders/124 and sees someone else's order: what's the bug and the fix?"
+          }
+        }
+      ]
     }
   ]
 }

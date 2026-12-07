@@ -9,5 +9,10 @@ public void updatePrice(long id, BigDecimal newPrice) {
 // Runs only once the new price is committed and visible to readers.
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 void evict(ProductChanged event) {
-    redis.delete(ProductQueryService.KEY_PREFIX + event.productId());
+    // After commit the transaction cannot roll back any more: never let a Redis error escape here.
+    try {
+        redis.delete(ProductQueryService.KEY_PREFIX + event.productId());
+    } catch (RuntimeException e) {
+        log.warn("Cache evict failed for product {}; the TTL bounds the staleness", event.productId(), e);
+    }
 }

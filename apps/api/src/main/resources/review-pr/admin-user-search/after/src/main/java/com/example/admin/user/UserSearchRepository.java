@@ -15,8 +15,8 @@ public class UserSearchRepository {
     public List<User> search(String keyword, String sortBy) {
         String term = keyword.trim().toLowerCase(Locale.ROOT);
         String jpql = "select u from User u"
-                + " where lower(u.email) like '%" + term + "%'" //#jpql-injection
-                + " or lower(u.fullName) like '%" + term + "%'" //#jpql-injection
+                + " where lower(u.email) like '%" + term + "%'" //#jpql-injection,unbounded-search
+                + " or lower(u.fullName) like '%" + term + "%'" //#jpql-injection,unbounded-search
                 + " order by u." + sortBy; //#jpql-injection
 
         return entityManager.createQuery(jpql, User.class)

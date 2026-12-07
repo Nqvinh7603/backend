@@ -12,6 +12,8 @@ import java.util.List;
  * <li>Each issue is worth 1 point: a hit with an accepted category = 1 (FOUND), a hit with another category = 0.5
  * (PARTIAL: right line, wrong reason), no hit = 0 (MISSED). One mark counts for at most one issue; the pairing that
  * earns the most points wins (exhaustive search: at most a handful of issues).</li>
+ * <li>A mark covers at most {@value #MAX_MARK_LINES} lines (the API rejects wider ones); a wider mark never hits
+ * anything and counts as a false positive, so selecting a whole file cannot match every issue.</li>
  * <li>A mark that hits no issue is a false positive and costs {@value #FALSE_POSITIVE_COST} point; a second mark on an
  * issue that is already paired is a duplicate and costs nothing.</li>
  * <li>Score = max(0, points - penalties) / issues, as a whole percentage.</li>
@@ -26,6 +28,9 @@ public final class ReviewGrader {
 	public static final int MAX_MARKS = 40;
 
 	public static final int MAX_NOTE = 280;
+
+	/** Widest mark: an issue is pointed at, not a file. */
+	public static final int MAX_MARK_LINES = 5;
 
 	private ReviewGrader() {
 	}
@@ -120,6 +125,9 @@ public final class ReviewGrader {
 	}
 
 	static boolean hits(ReviewExercise.PlantedIssue issue, Mark mark) {
+		if (mark.to() - mark.from() + 1 > MAX_MARK_LINES) {
+			return false;
+		}
 		return issue.locations().stream().anyMatch(l -> l.overlaps(mark.file(), mark.from(), mark.to(), TOLERANCE));
 	}
 

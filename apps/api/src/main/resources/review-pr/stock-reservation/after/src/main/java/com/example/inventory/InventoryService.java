@@ -22,15 +22,15 @@ public class InventoryService {
 
     /**
      * Reserves stock for every line of an order.
-     * synchronized stops two requests from overselling the same product.
+     * synchronized stops two requests from overselling the same product. //#synchronized-commit
      */
-    @Transactional
+    @Transactional //#checked-no-rollback
     public synchronized void reserve(List<OrderLine> lines) throws OutOfStockException { //#synchronized-commit
         for (OrderLine line : lines) {
-            Product product = productRepository.findById(line.productId())
+            Product product = productRepository.findById(line.productId()) //#check-then-act
                     .orElseThrow(() -> new ProductNotFoundException(line.productId()));
             if (product.getStock() < line.quantity()) { //#check-then-act
-                throw new OutOfStockException(product.getId(), line.quantity(), product.getStock());
+                throw new OutOfStockException(product.getId(), line.quantity(), product.getStock()); //#checked-no-rollback
             }
             product.setStock(product.getStock() - line.quantity()); //#check-then-act
         }

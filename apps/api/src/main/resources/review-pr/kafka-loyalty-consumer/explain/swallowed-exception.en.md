@@ -4,4 +4,4 @@
 
 Even without the `catch`, an exception thrown inside an `executor.submit` task only lands in a `Future` nobody reads. To get retries, the exception has to reach the listener container.
 
-Fix: let exceptions escape the listener (now synchronous). Configure a `DefaultErrorHandler` with backoff (say 3 attempts, 1–10 seconds) and a `DeadLetterPublishingRecoverer` that publishes to `order.paid.DLT`; mark non-retryable failures (deserialization) through `ErrorHandlingDeserializer`. Count messages sent to the DLT and alert on them.
+Fix: let exceptions escape the listener (now synchronous). Configure a `DefaultErrorHandler` with backoff (3 retries waiting 1, 2, 4 seconds, capped at 10) and a `DeadLetterPublishingRecoverer` that publishes to `order.paid.DLT`; mark failures that can never succeed (broken JSON) as not retryable so they go to the DLT at once. Count messages sent to the DLT and alert on them.

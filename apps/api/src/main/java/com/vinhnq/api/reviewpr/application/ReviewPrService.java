@@ -56,7 +56,7 @@ public class ReviewPrService {
 		return catalog.find(slug).orElseThrow(() -> new NotFoundException("No such exercise"));
 	}
 
-	/** Marks must point at existing lines of a file of this PR; at most MAX_MARKS, notes at most MAX_NOTE chars. */
+	/** Marks point at existing lines of a file of this PR, at most MAX_MARK_LINES wide; at most MAX_MARKS; notes at most MAX_NOTE chars. */
 	static void validate(ReviewExercise exercise, List<ReviewGrader.Mark> marks) {
 		if (marks.size() > ReviewGrader.MAX_MARKS) {
 			throw new InvalidInputException("At most " + ReviewGrader.MAX_MARKS + " marks");
@@ -69,6 +69,9 @@ public class ReviewPrService {
 			}
 			if (mark.from() < 1 || mark.to() < mark.from() || mark.to() > file.lineCount()) {
 				throw new InvalidInputException("Lines out of range in " + mark.file());
+			}
+			if (mark.to() - mark.from() + 1 > ReviewGrader.MAX_MARK_LINES) {
+				throw new InvalidInputException("A mark covers at most " + ReviewGrader.MAX_MARK_LINES + " lines");
 			}
 			if (mark.note() != null && mark.note().length() > ReviewGrader.MAX_NOTE) {
 				throw new InvalidInputException("Note longer than " + ReviewGrader.MAX_NOTE + " characters");

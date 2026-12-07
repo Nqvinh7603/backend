@@ -37,6 +37,11 @@ describe("review model", () => {
     expect(selectRange({ file: "A.java", line: 9 }, { file: "A.java", line: 5 }, false)).toEqual({ file: "A.java", from: 5, to: 5 });
   });
 
+  it("a range never covers more than 5 lines, counted from the anchor", () => {
+    expect(selectRange({ file: "A.java", line: 10 }, { file: "A.java", line: 40 }, true)).toEqual({ file: "A.java", from: 10, to: 14 });
+    expect(selectRange({ file: "A.java", line: 10 }, { file: "A.java", line: 1 }, true)).toEqual({ file: "A.java", from: 6, to: 10 });
+  });
+
   it("a comment shows under its last line and highlights its whole range", () => {
     const marks: Mark[] = [{ id: "1", file: "A.java", from: 3, to: 5, category: "BUG", note: "" }];
     expect(marksEndingAt(marks, "A.java", 5)).toHaveLength(1);
