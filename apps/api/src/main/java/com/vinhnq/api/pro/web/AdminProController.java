@@ -24,6 +24,7 @@ import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.web.Views.UserBody;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.domain.AppUser;
@@ -158,15 +159,17 @@ class AdminProController {
 			String ipHash, String sessionHash) {
 	}
 
-	record ViewsResponse(UserBody user, List<ViewBody> items, String nextCursor) {
+	record ViewsResponse(UserBody user, List<ViewBody> items, int page, int size, long total) {
 	}
 
+	/** Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every view. */
 	@GetMapping("/users/{userId}/views")
 	ViewsResponse views(@AuthenticationPrincipal SessionUser principal, @PathVariable long userId,
-			@RequestParam(required = false) String cursor) {
-		ProAdminService.ViewHistory history = admin.views(actor(principal), userId, cursor);
-		return new ViewsResponse(mapper.user(history.user()),
-				history.page().items().stream().map(mapper::view).toList(), history.page().nextCursor());
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		ProAdminService.ViewHistory history = admin.views(actor(principal), userId, page, size);
+		PageResult<ViewBody> rows = history.page().map(mapper::view);
+		return new ViewsResponse(mapper.user(history.user()), rows.items(), rows.page(), rows.size(), rows.total());
 	}
 
 	// --- inbox: orders and requests in one table -------------------------------------------------------------
@@ -174,28 +177,29 @@ class AdminProController {
 	record InboxItemBody(String kind, boolean pinned, AdminOrderBody order, AdminRequestBody request) {
 	}
 
-	record InboxBody(List<InboxItemBody> items, String nextCursor, long total, long pinned) {
+	record InboxBody(List<InboxItemBody> items, int page, int size, long total, long pinned) {
 	}
 
 	/**
 	 * Payment orders and Pro requests together (the admin "Đơn hàng" table): rows needing an admin (order
 	 * PAID_CLAIMED, request PENDING) first, then newest first. {@code kind} ALL, ORDER or REQUEST; {@code status} ALL,
 	 * ACTION (pinned rows only) or an order / request status; {@code q} email substring or exact order code.
-	 * {@code total} and {@code pinned} count every row of the filter.
+	 * Numbered pages: {@code page} 0-based, {@code size} 1..1000. {@code total} and {@code pinned} count every row of
+	 * the filter.
 	 */
 	@GetMapping("/inbox")
 	InboxBody inbox(@AuthenticationPrincipal SessionUser principal, @RequestParam(defaultValue = "ALL") String kind,
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
-			@RequestParam(required = false) String cursor,
-			@RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
-		InboxPage page = inbox.page(actor(principal), new InboxQuery(InboxQuery.kind(kind), InboxQuery.status(status),
-				q == null || q.isBlank() ? null : q, InboxQuery.Cursor.parse(cursor), size));
-		return new InboxBody(page.items()
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		InboxPage rows = inbox.page(actor(principal), new InboxQuery(InboxQuery.kind(kind), InboxQuery.status(status),
+				q == null || q.isBlank() ? null : q, page, size));
+		return new InboxBody(rows.items()
 			.stream()
 			.map(item -> new InboxItemBody(item.kind(), item.pinned(),
 					item.order() == null ? null : mapper.order(item.order()),
 					item.request() == null ? null : mapper.request(item.request())))
-			.toList(), page.nextCursor(), page.total(), page.pinned());
+			.toList(), rows.page(), rows.size(), rows.total(), rows.pinned());
 	}
 
 	// --- alerts ---------------------------------------------------------------------------------------------
@@ -294,9 +298,12 @@ class AdminProController {
 			Integer maxRedemptions, Integer perUserLimit) {
 	}
 
+	/** Newest first, numbered pages: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every code. */
 	@GetMapping("/vouchers")
-	List<VoucherBody> vouchers(@AuthenticationPrincipal SessionUser principal) {
-		return vouchers.list(actor(principal)).stream().map(this::voucher).toList();
+	PageResult<VoucherBody> vouchers(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		return vouchers.list(actor(principal), page, size).map(this::voucher);
 	}
 
 	@PostMapping("/vouchers")

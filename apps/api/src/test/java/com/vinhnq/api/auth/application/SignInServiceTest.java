@@ -115,7 +115,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 
 		assertThat(user.role().key()).isEqualTo("ADMIN");
 		assertThat(statusOf(invite)).isEqualTo(InviteStatus.ACCEPTED);
-		assertThat(invites.list(InviteStatus.ACCEPTED)).anySatisfy(i -> {
+		assertThat(invites.list(InviteStatus.ACCEPTED, 0, 1000).items()).anySatisfy(i -> {
 			assertThat(i.invite().id()).isEqualTo(invite.invite().id());
 			assertThat(i.invite().acceptedBy()).isEqualTo(user.id());
 		});
@@ -187,7 +187,8 @@ class SignInServiceTest extends IntegrationTestSupport {
 	}
 
 	private InviteStatus statusOf(CreatedInvite invite) {
-		return invites.list(null)
+		return invites.list(null, 0, 1000)
+			.items()
 			.stream()
 			.filter(i -> i.invite().id().equals(invite.invite().id()))
 			.findFirst()

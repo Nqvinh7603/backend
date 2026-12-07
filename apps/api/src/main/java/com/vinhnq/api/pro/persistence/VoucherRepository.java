@@ -77,12 +77,17 @@ public class VoucherRepository {
 		return jdbc.sql("delete from pro_voucher_check where checked_at < :before").param("before", Rows.ts(before)).update();
 	}
 
-	/** Newest first, at most {@code limit}. */
-	public List<Voucher> recent(int limit) {
-		return jdbc.sql(SELECT + " order by v.id desc limit :limit")
+	/** Newest first (id), {@code limit} rows after skipping {@code offset}. */
+	public List<Voucher> page(long offset, int limit) {
+		return jdbc.sql(SELECT + " order by v.id desc offset :offset limit :limit")
+			.param("offset", offset)
 			.param("limit", limit)
 			.query(VoucherRepository::voucher)
 			.list();
+	}
+
+	public long count() {
+		return jdbc.sql("select count(*) from pro_voucher").query(Long.class).single();
 	}
 
 	/** @return the new id, or empty when the code exists */

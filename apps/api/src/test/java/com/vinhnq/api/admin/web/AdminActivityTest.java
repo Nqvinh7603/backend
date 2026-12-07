@@ -117,9 +117,8 @@ class AdminActivityTest extends IntegrationTestSupport {
 
 		// When
 		String first = read("day=" + day + "&size=2");
-		String cursor = JsonPath.read(first, "$.next");
-		String second = read("day=" + day + "&size=2&cursor=" + cursor);
-		String third = read("day=" + day + "&size=2&cursor=" + JsonPath.read(second, "$.next"));
+		String second = read("day=" + day + "&size=2&page=1");
+		String third = read("day=" + day + "&size=2&page=2");
 
 		// Then
 		List<Long> all = new ArrayList<>(ids(first));
@@ -131,16 +130,21 @@ class AdminActivityTest extends IntegrationTestSupport {
 		scores.addAll(JsonPath.read(second, "$.items[*].score"));
 		scores.addAll(JsonPath.read(third, "$.items[*].score"));
 		assertThat(scores).containsExactly(4, 3, 3, 1, 1);
-		assertThat((Object) JsonPath.read(third, "$.next")).isNull();
-		assertThat((Object) JsonPath.read(second, "$.kpis")).isNull();
-		assertThat((Integer) JsonPath.read(first, "$.kpis.activeMembers")).isEqualTo(5);
+		assertThat((List<Integer>) JsonPath.read(third, "$.items[*].score")).hasSize(1);
+		for (String page : List.of(first, second, third)) {
+			assertThat((Integer) JsonPath.read(page, "$.total")).isEqualTo(5);
+			assertThat((Integer) JsonPath.read(page, "$.kpis.activeMembers")).isEqualTo(5);
+			assertThat((Integer) JsonPath.read(page, "$.size")).isEqualTo(2);
+		}
+		assertThat((Integer) JsonPath.read(third, "$.page")).isEqualTo(2);
 	}
 
 	@Test
 	void givenMemberOrBadParams_whenRead_then403Or400() throws Exception {
 		mvc.perform(get("/api/admin/activity").with(signedInAs(existingUser()))).andExpect(status().isForbidden());
 		mvc.perform(get("/api/admin/activity?day=06-12-2026").with(signedInAs(owner))).andExpect(status().isBadRequest());
-		mvc.perform(get("/api/admin/activity?cursor=x").with(signedInAs(owner))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/activity?page=-1").with(signedInAs(owner))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/activity?size=1001").with(signedInAs(owner))).andExpect(status().isBadRequest());
 		mvc.perform(get("/api/admin/activity").with(signedInAs(owner)))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));

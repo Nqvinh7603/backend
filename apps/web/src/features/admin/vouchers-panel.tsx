@@ -6,12 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AdminVoucher, type ProPlan } from "@/features/api/client";
+import { api, type AdminVoucher, type Page, type ProPlan } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
+import { EmptyRow, SkeletonRows, UrlTablePagination } from "./data-table";
+import { LoadError } from "./list-states";
 import { DateField, Field, FormDialog } from "./pro-dialogs";
 import { formatDate, formatVnd } from "./pro-format";
-import { ListState } from "./pro-panel";
+import { PAGE_DEFAULTS, pagingQuery, readPaging } from "./table-state";
+import { usePagedList } from "./use-paged-list";
 import { errorMessage, useResource } from "./use-resource";
 import { voucherBody, voucherState, type DraftError, type VoucherDraft, type VoucherState } from "./voucher-form";
 
@@ -19,7 +23,6 @@ const strings = {
   vi: {
     create: "Tạo mã",
     empty: "Chưa có mã giảm giá nào.",
-    loading: "Đang tải mã giảm giá…",
     columns: { code: "Mã", discount: "Giảm", plans: "Gói", window: "Thời hạn", uses: "Đã dùng", status: "Trạng thái" },
     allPlans: "Mọi gói",
     noEnd: "Không hết hạn",
@@ -47,7 +50,6 @@ const strings = {
   en: {
     create: "New code",
     empty: "No discount codes yet.",
-    loading: "Loading discount codes…",
     columns: { code: "Code", discount: "Discount", plans: "Plans", window: "Valid", uses: "Used", status: "Status" },
     allPlans: "All plans",
     noEnd: "No end date",
@@ -74,12 +76,18 @@ const strings = {
   },
 };
 
+const COLUMNS = 7;
+
 const STATE_TONE: Record<VoucherState, string> = { active: "text-success", scheduled: "text-foreground", expired: "text-muted-foreground", usedUp: "text-warning", off: "text-muted-foreground" };
 
-// Tab Thanh toán › Mã giảm giá: bảng mã (mới nhất trước) với số lượt đã dùng, nút Tạo mã (hộp thoại) và Tắt.
+// Tab Thanh toán › Mã giảm giá: bảng mã (mới nhất trước) với số lượt đã dùng, nút Tạo mã (hộp thoại) và Tắt. Mã không bao
+// giờ bị xoá nên bảng phân trang ?page=&size= như bảng Người dùng.
 export function VouchersSection({ locale }: { locale: Locale }) {
   const text = strings[locale];
-  const list = useResource<AdminVoucher[]>("/admin/pro/vouchers");
+  const [params, setParams] = useUrlParams();
+  const paging = readPaging(params);
+  const list = usePagedList<Page<AdminVoucher>>(`/admin/pro/vouchers?${new URLSearchParams(pagingQuery(paging))}`, paging, setParams, PAGE_DEFAULTS);
+  const page = list.data;
   const plans = useResource<ProPlan[]>("/admin/pro/plans");
   const [isCreating, setCreating] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
@@ -108,12 +116,11 @@ export function VouchersSection({ locale }: { locale: Locale }) {
           {rowError}
         </p>
       )}
-      <ListState locale={locale} onRetry={list.reload} error={list.error ?? null} isLoading={!list.data} isEmpty={list.data?.length === 0} empty={text.empty} loading={text.loading} />
-      {list.data && list.data.length > 0 && (
-        <div className="overflow-x-auto border border-border bg-card">
+      {list.error && <LoadError locale={locale} message={list.error} onRetry={list.reload} />}
+      <div className="border border-border bg-card">
           <Table>
-            <TableHeader>
-              <TableRow>
+            <TableHeader className="bg-muted/50 [&_tr]:border-b-0">
+              <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-5">{text.columns.code}</TableHead>
                 <TableHead>{text.columns.discount}</TableHead>
                 <TableHead>{text.columns.plans}</TableHead>
@@ -123,8 +130,10 @@ export function VouchersSection({ locale }: { locale: Locale }) {
                 <TableHead className="pr-5" />
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {list.data.map((voucher) => {
+            <TableBody aria-busy={list.isLoading} className={cn("transition-opacity", list.isLoading && page && "opacity-60")}>
+              {!page && !list.error && <SkeletonRows columns={COLUMNS} rows={4} />}
+              {page?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={text.empty} />}
+              {page?.items.map((voucher) => {
                 const state = voucherState(voucher);
                 return (
                   <TableRow key={voucher.id}>
@@ -155,8 +164,8 @@ export function VouchersSection({ locale }: { locale: Locale }) {
               })}
             </TableBody>
           </Table>
-        </div>
-      )}
+      </div>
+      {page && <UrlTablePagination locale={locale} paging={paging} shown={page.items.length} total={page.total} setParams={setParams} defaults={PAGE_DEFAULTS} />}
       {isCreating && <CreateVoucherDialog locale={locale} plans={plans.data ?? []} onClose={() => setCreating(false)} onCreated={list.reload} />}
     </>
   );

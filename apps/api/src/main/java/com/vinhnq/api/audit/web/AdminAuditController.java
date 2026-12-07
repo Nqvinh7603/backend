@@ -3,12 +3,11 @@ package com.vinhnq.api.audit.web;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.audit.domain.AuditEntry;
-import com.vinhnq.api.audit.domain.AuditPage;
+import com.vinhnq.api.shared.domain.PageResult;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,16 +22,12 @@ class AdminAuditController {
 
 	private final AuditService audit;
 
-	/** Keyset pagination: follow {@code nextBefore}. (A legacy {@code page} parameter is ignored.) */
+	/** Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every entry. */
 	@GetMapping("/api/admin/audit")
 	@PreAuthorize("hasAuthority('PERM_audit.read')")
-	AuditPageResponse page(@RequestParam(required = false) @Min(1) Long before,
-			@RequestParam(defaultValue = "" + AuditService.DEFAULT_LIMIT) @Min(1) @Max(AuditService.MAX_LIMIT) int limit) {
-		AuditPage page = audit.page(before, limit);
-		return new AuditPageResponse(page.items().stream().map(AuditResponse::from).toList(), page.nextBefore());
-	}
-
-	record AuditPageResponse(List<AuditResponse> items, Long nextBefore) {
+	PageResult<AuditResponse> page(@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		return audit.page(page, size).map(AuditResponse::from);
 	}
 
 	record AuditResponse(long id, Long actorId, String actorEmail, String action, String target, @JsonRawValue String detail,

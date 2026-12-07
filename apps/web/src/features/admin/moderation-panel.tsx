@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, type Contribution, type CursorPage, type Page } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { readPage, useUrlParams } from "@/lib/url-state";
+import { useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
 import { ContributionReviewSheet } from "./contribution-review-sheet";
@@ -20,11 +20,10 @@ import { LoadError } from "./list-states";
 import { StatusBadge } from "./order-detail-sheet";
 import { canModerateAuthor, has, type Actor } from "./rbac";
 import { adminStrings } from "./strings";
-import { FETCH_ALL_SIZE } from "./table-state";
+import { ALL_ROWS, FETCH_ALL_SIZE, pageCount, readPaging } from "./table-state";
 import { errorMessage } from "./use-resource";
 
 const COLUMNS = 6;
-const PAGE_SIZE = 50;
 
 const TEXT = {
   vi: {
@@ -158,8 +157,11 @@ export function ModerationPanel({ locale, actor }: { locale: Locale; actor: Acto
   const rows = (current ?? state)?.rows ?? [];
   const isLoading = !current;
   const pinnedCount = rows.filter((row) => row.pinned).length;
-  const page = Math.min(readPage(params), Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
-  const visible = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Hai nguồn (bình luận, đóng góp) gộp và sắp ở trình duyệt, mỗi nguồn tối đa FETCH_ALL_SIZE dòng; trang và cỡ trang
+  // vẫn trong URL (?page=&size=) như bảng Người dùng, chỉ cắt ở đây.
+  const paging = readPaging(params);
+  const page = Math.min(paging.page, pageCount(rows.length, paging.size));
+  const visible = paging.size === ALL_ROWS ? rows : rows.slice((page - 1) * paging.size, page * paging.size);
   const setFilter = (change: Record<string, string>) => setParams({ ...change, page: null }, "push", CONTENT_DEFAULTS);
   // Người chỉ có một trong hai quyền: ô Loại chỉ bày loại của mình.
   const typeOptions = CONTENT_TYPES.filter((type) => type === "all" || (type === "comment" ? can.comments : can.contributions));
@@ -211,7 +213,7 @@ export function ModerationPanel({ locale, actor }: { locale: Locale; actor: Acto
         </Table>
       </div>
 
-      {current && rows.length > PAGE_SIZE && <TablePagination locale={locale} page={page} size={PAGE_SIZE} shown={visible.length} total={rows.length} onPage={(next) => setParams({ page: next }, "push", CONTENT_DEFAULTS)} onSize={() => {}} />}
+      {current && rows.length > 0 && <TablePagination locale={locale} page={page} size={paging.size} shown={visible.length} total={rows.length} onPage={(next) => setParams({ page: next }, "push", CONTENT_DEFAULTS)} onSize={(next) => setParams({ size: next, page: null }, "push", CONTENT_DEFAULTS)} />}
 
       <ContributionReviewSheet
         locale={locale}

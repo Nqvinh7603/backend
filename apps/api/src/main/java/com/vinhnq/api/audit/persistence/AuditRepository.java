@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
+import com.vinhnq.api.shared.domain.PageResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,12 +23,11 @@ public class AuditRepository {
 		jpa.append(actorId, action, target, json.writeValueAsString(detail));
 	}
 
-	/** Up to {@code limit} entries with id below {@code before} (all when null), newest first. */
-	public List<AuditEntry> pageBefore(Long before, int limit) {
-		return jpa.pageBefore(before, Limit.of(limit))
-			.stream()
-			.map(row -> ((AuditLogEntity) row[0]).toDomain((String) row[1]))
-			.toList();
+	/** Page {@code page} (0-based) of {@code size} entries, newest first, with the total row count. */
+	public PageResult<AuditEntry> page(int page, int size) {
+		Page<Object[]> rows = jpa.page(PageRequest.of(page, size));
+		return new PageResult<>(rows.stream().map(row -> ((AuditLogEntity) row[0]).toDomain((String) row[1])).toList(),
+				page, size, rows.getTotalElements());
 	}
 
 }

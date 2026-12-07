@@ -83,19 +83,25 @@ public class ViewRepository {
 	}
 
 	/** Newest first; the cursor is the first_at of the last row. */
-	public List<QuestionView> history(long userId, Instant before, int limit) {
+	/** Newest first (first_at, then the primary key so equal times keep their order), one numbered page. */
+	public List<QuestionView> history(long userId, long offset, int limit) {
 		return jdbc.sql("""
 				select question, day, first_at, last_at, hits, country, ip_hash, session_hash from question_view
-				where user_id = :u and (cast(:before as timestamptz) is null or first_at < cast(:before as timestamptz))
-				order by first_at desc limit :limit
+				where user_id = :u
+				order by first_at desc, day desc, question, session_hash
+				offset :offset limit :limit
 				""")
 			.param("u", userId)
-			.param("before", Rows.ts(before))
+			.param("offset", offset)
 			.param("limit", limit)
 			.query((rs, n) -> new QuestionView(rs.getString("question"), Rows.date(rs, "day"),
 					Rows.instant(rs, "first_at"), Rows.instant(rs, "last_at"), rs.getInt("hits"),
 					rs.getString("country"), shortHash(rs.getString("ip_hash")), shortHash(rs.getString("session_hash"))))
 			.list();
+	}
+
+	public long historyCount(long userId) {
+		return jdbc.sql("select count(*) from question_view where user_id = :u").param("u", userId).query(Long.class).single();
 	}
 
 	public int deleteBefore(LocalDate day) {

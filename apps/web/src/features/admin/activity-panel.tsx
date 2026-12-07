@@ -1,28 +1,26 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { joinedOn, readDay, shiftDay, timeRange, vnDay, type ActivityKpis, type ActivityPage, type ActivityRow } from "./activity-format";
-import { EmptyRow, SkeletonRows } from "./data-table";
+import { EmptyRow, SkeletonRows, UrlTablePagination } from "./data-table";
 import { LoadError } from "./list-states";
 import { formatDay } from "./people-format";
 import { canViewPersonDetail, type Actor } from "./rbac";
 import { pageHref } from "./sections";
-import { errorMessage } from "./use-resource";
+import { PAGE_DEFAULTS, pagingQuery, readPaging } from "./table-state";
+import { usePagedList } from "./use-paged-list";
 
 const COLUMNS = 10;
-const PAGE_SIZE = 50;
 
 const TEXT = {
   vi: {
@@ -46,7 +44,6 @@ const TEXT = {
     isNew: "Mới",
     detail: (name: string) => `Xem chi tiết ${name}`,
     empty: "Chưa có thành viên nào hoạt động trong ngày này.",
-    more: "Tải thêm",
     note: "Câu hỏi, bài đọc và phỏng vấn thử lấy từ tiến độ đã đồng bộ (chỉ thành viên đăng nhập, theo ngày trên máy người học). Bài đọc = bài đánh dấu đã học. Code giữ 30 ngày. Không tính chủ site và quản trị viên. Dòng toàn số 0 là người chỉ đăng nhập hoặc xem trang.",
   },
   en: {
@@ -70,52 +67,25 @@ const TEXT = {
     isNew: "New",
     detail: (name: string) => `Open details of ${name}`,
     empty: "No member was active on this day.",
-    more: "Load more",
     note: "Questions, posts and mock interviews come from synced progress (signed-in members only, by the learner's own calendar day). Posts = posts marked as learned. Code runs are kept 30 days. The owner and admins are left out. A row of zeros is someone who only signed in or browsed.",
   },
 } satisfies Record<Locale, unknown>;
 
-type State = { key: string; kpis: ActivityKpis | null; rows: ActivityRow[]; next: string | null; error?: string };
 
 // Tab Hoạt động (06/12/2026, chủ dự án: "muốn biết thành viên làm gì mỗi ngày"): một ngày giờ Việt Nam, mặc định hôm nay,
 // ?day=YYYY-MM-DD để gửi link. Hàng số tổng của ngày, rồi mỗi thành viên hoạt động một dòng, nhiều hoạt động nhất lên đầu,
-// 50 dòng mỗi lần ("Tải thêm" theo con trỏ). Quyền như tab Người dùng (users.read); chi tiết người dùng chỉ OWNER mở được.
+// phân trang như bảng Người dùng (?page=&size=, mặc định 50 dòng). Quyền như tab Người dùng (users.read); chi tiết người dùng chỉ OWNER mở được.
 export function ActivityPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = TEXT[locale];
   const [params, setParams] = useUrlParams();
   const today = vnDay();
   const day = readDay(params.get("day"), today);
-  const [version, setVersion] = useState(0);
-  const [state, setState] = useState<State | null>(null);
-  const [isMoreLoading, setMoreLoading] = useState(false);
-  const key = `${day}:${version}`;
-  const latest = useRef(key);
+  const paging = readPaging(params);
+  const list = usePagedList<ActivityPage>(`/admin/activity?${new URLSearchParams({ day, ...pagingQuery(paging) })}`, paging, setParams, PAGE_DEFAULTS);
+  const shown = list.data;
 
-  useEffect(() => {
-    const requestKey = `${day}:${version}`;
-    latest.current = requestKey;
-    api<ActivityPage>(`/admin/activity?day=${day}&size=${PAGE_SIZE}`).then(
-      (page) => latest.current === requestKey && setState({ key: requestKey, kpis: page.kpis ?? null, rows: page.items, next: page.next ?? null }),
-      (cause: unknown) => latest.current === requestKey && setState({ key: requestKey, kpis: null, rows: [], next: null, error: errorMessage(cause) }),
-    );
-  }, [day, version]);
-
-  async function more() {
-    if (!state?.next) return;
-    setMoreLoading(true);
-    try {
-      const page = await api<ActivityPage>(`/admin/activity?day=${day}&size=${PAGE_SIZE}&cursor=${encodeURIComponent(state.next)}`);
-      setState((previous) => (previous && previous.key === key ? { ...previous, rows: [...previous.rows, ...page.items], next: page.next ?? null } : previous));
-    } catch (cause) {
-      setState((previous) => (previous ? { ...previous, error: errorMessage(cause) } : previous));
-    } finally {
-      setMoreLoading(false);
-    }
-  }
-
-  const goTo = (value: string) => setParams({ day: value === today ? null : value }, "push");
-  const current = state?.key === key ? state : null;
-  const isLoading = !current;
+  const goTo = (value: string) => setParams({ day: value === today ? null : value, page: null }, "push", PAGE_DEFAULTS);
+  const isLoading = list.isLoading;
   const canDetail = canViewPersonDetail(actor);
   const number = new Intl.NumberFormat(intlLocale(locale));
   const dayLabel = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
@@ -138,9 +108,9 @@ export function ActivityPanel({ locale, actor }: { locale: Locale; actor: Actor 
         <span className="text-ui text-muted-foreground first-letter:uppercase">{dayLabel}</span>
       </div>
 
-      {current?.error && <LoadError locale={locale} message={current.error} onRetry={() => setVersion((value) => value + 1)} />}
+      {list.error && <LoadError locale={locale} message={list.error} onRetry={list.reload} />}
 
-      <Kpis locale={locale} kpis={current?.kpis ?? null} isLoading={isLoading} />
+      <Kpis locale={locale} kpis={isLoading ? null : (shown?.kpis ?? null)} isLoading={isLoading} />
 
       <div className="border border-border bg-card">
         <Table className="min-w-[64rem]" containerProps={{ className: "max-h-[calc(100dvh-17rem)] min-h-64 overflow-auto" }}>
@@ -158,10 +128,10 @@ export function ActivityPanel({ locale, actor }: { locale: Locale; actor: Actor 
               <TableHead className="pr-5 text-right">{t.columns.time}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && state && "opacity-60")}>
-            {!state && <SkeletonRows columns={COLUMNS} />}
-            {current && !current.error && current.rows.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} />}
-            {(current ?? state)?.rows.map((row) => (
+          <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && shown && "opacity-60")}>
+            {!shown && !list.error && <SkeletonRows columns={COLUMNS} />}
+            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} />}
+            {shown?.items.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="max-w-72 pl-5">
                   <Member locale={locale} row={row} day={day} canDetail={canDetail} />
@@ -181,14 +151,7 @@ export function ActivityPanel({ locale, actor }: { locale: Locale; actor: Actor 
         </Table>
       </div>
 
-      {current?.next && (
-        <div>
-          <Button variant="outline" disabled={isMoreLoading} aria-busy={isMoreLoading} onClick={more}>
-            {isMoreLoading && <LoaderCircle className="animate-spin" />}
-            {t.more}
-          </Button>
-        </div>
-      )}
+      {shown && <UrlTablePagination locale={locale} paging={paging} shown={shown.items.length} total={shown.total} setParams={setParams} defaults={PAGE_DEFAULTS} />}
       <p className="max-w-3xl text-meta text-muted-foreground">{t.note}</p>
     </div>
   );

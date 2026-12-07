@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPageSize, fetchAllRows, pageCount, pageRange, readPageSize, readTablePage, visibleRange } from "./table-state";
+import { clampedPage, defaultPageSize, fetchAllRows, pageCount, pageRange, pagingQuery, readPageSize, readPaging, readTablePage, visibleRange } from "./table-state";
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -113,5 +113,25 @@ describe("pageCount and visibleRange", () => {
     expect(visibleRange(14, 50, 35, 685)).toEqual({ from: 651, to: 685, total: 685 });
     expect(visibleRange(1, "all", 685, 685)).toEqual({ from: 1, to: 685, total: 685 });
     expect(visibleRange(1, 50, 0, 0)).toEqual({ from: 0, to: 0, total: 0 });
+  });
+});
+
+describe("server-paged tables (page/size in the URL, 0-based page at the API)", () => {
+  it("Given no params, Then 50 rows on page 1, asked as page 0", () => {
+    const paging = readPaging(params(""));
+    expect(paging).toEqual({ size: 50, page: 1 });
+    expect(pagingQuery(paging)).toEqual({ page: "0", size: "50" });
+  });
+
+  it("Given page 3 of 25, Then API page 2; Given All, Then one 1000-row page", () => {
+    expect(pagingQuery(readPaging(params("page=3&size=25")))).toEqual({ page: "2", size: "25" });
+    expect(pagingQuery(readPaging(params("page=4&size=all")))).toEqual({ page: "0", size: "1000" });
+  });
+
+  it("Given a page past the end, Then the last page; inside, empty or All, Then no change", () => {
+    expect(clampedPage({ size: 50, page: 9 }, 120)).toBe(3);
+    expect(clampedPage({ size: 50, page: 3 }, 120)).toBeNull();
+    expect(clampedPage({ size: 50, page: 9 }, 0)).toBeNull();
+    expect(clampedPage({ size: "all", page: 1 }, 5000)).toBeNull();
   });
 });

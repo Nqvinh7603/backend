@@ -16,6 +16,7 @@ import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
@@ -96,27 +97,17 @@ public class ProAdminService {
 		return revoked;
 	}
 
-	public record ViewHistory(UserRef user, KeysetPage<QuestionView> page) {
+	public record ViewHistory(UserRef user, PageResult<QuestionView> page) {
 	}
 
 	@Transactional(readOnly = true)
-	public ViewHistory views(Actor actor, long userId, String cursor) {
+	public ViewHistory views(Actor actor, long userId, int page, int size) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		AppUser user = users.findById(userId).orElseThrow(() -> new NotFoundException("No user " + userId));
-		Instant before = null;
-		if (cursor != null && !cursor.isBlank()) {
-			try {
-				long micros = Long.parseLong(cursor);
-				before = Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L), Math.floorMod(micros, 1_000_000L) * 1000L);
-			}
-			catch (NumberFormatException ex) {
-				throw new InvalidInputException("Invalid cursor");
-			}
-		}
-		KeysetPage<QuestionView> page = KeysetPage.of(views.history(userId, before, KeysetPage.SIZE + 1),
-				KeysetPage.SIZE, v -> v.firstAt().getEpochSecond() * 1_000_000L + v.firstAt().getNano() / 1000);
+		PageResult<QuestionView> rows = new PageResult<>(views.history(userId, PageResult.offset(page, size), size),
+				page, size, views.historyCount(userId));
 		return new ViewHistory(new UserRef(user.id(), user.email(), user.name(), user.avatarUrl(), user.role().rank()),
-				page);
+				rows);
 	}
 
 	/**

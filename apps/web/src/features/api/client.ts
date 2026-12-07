@@ -130,7 +130,7 @@ export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Bảng Đơn hàng (GET /api/admin/pro/inbox): đơn thanh toán và yêu cầu Pro chung một bảng, dòng cần xử lý (pinned) ở đầu.
 export type InboxItem = { kind: "ORDER"; pinned: boolean; order: PaymentOrder; request?: null } | { kind: "REQUEST"; pinned: boolean; request: ProRequest; order?: null };
-export type InboxPage = { items: InboxItem[]; nextCursor?: string | null; total: number; pinned: number };
+export type InboxPage = Page<InboxItem> & { pinned: number };
 // Lời mời có thể kèm Pro (proDays null = không hết hạn).
 export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
 // Mã giảm giá (admin): /api/admin/pro/vouchers. percentOff hoặc amountOffVnd; planCodes null = mọi gói; redemptions đếm đơn đã xác nhận.

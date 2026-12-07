@@ -35,8 +35,8 @@ export type ActivityKpis = {
   ordersCreated: number;
   ordersPaid: number;
 };
-// kpis chỉ có ở trang đầu (không có cursor); next là con trỏ "<điểm>:<id>" của trang sau.
-export type ActivityPage = { day: string; from: string; to: string; kpis?: ActivityKpis | null; items: ActivityRow[]; next?: string | null };
+// Một trang đánh số (page 0-based) của ngày; kpis có ở mọi trang, total = số thành viên hoạt động (= kpis.activeMembers).
+export type ActivityPage = { day: string; from: string; to: string; kpis?: ActivityKpis | null; items: ActivityRow[]; total: number; page: number; size: number };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { LoadError } from "./list-states";
 import { ContentDialog } from "./content-dialog";
 import { EmptyRow, FilterChips, FilterMenu, GroupCombobox, SegmentedTabs, SkeletonRows, SortSelect, TablePagination, ToolbarSearch, type ActiveFilter, type FilterSection } from "./data-table";
-import { ALL_ROWS, defaultPageSize, fetchAllRows, FETCH_ALL_SIZE, pageCount, readPageSize, readTablePage } from "./table-state";
+import { ALL_ROWS, DEFAULT_PAGE_SIZE, fetchAllRows, FETCH_ALL_SIZE, pageCount, readPageSize, readTablePage } from "./table-state";
 import { contentStrings, type ContentStrings } from "./content-strings";
 import { rowAccess, rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
 import { errorMessage } from "./use-resource";
@@ -30,13 +30,13 @@ const FILTER_DEFAULTS = { type: ALL, group: ALL, status: ALL, lang: ALL, access:
 export const rowKey = (row: Pick<ContentRow, "type" | "slug">) => `${row.type}:${row.slug}`;
 
 // "Tất cả": xin lô FETCH_ALL_SIZE, còn `next` thì đi tiếp bằng con trỏ keyset tới hết (danh mục có giới hạn).
-function fetchAll(base: URLSearchParams, isAuto: boolean) {
+function fetchAll(base: URLSearchParams) {
   base.set("size", String(FETCH_ALL_SIZE));
   return fetchAllRows((cursor) => {
     const request = new URLSearchParams(base);
     if (cursor) request.set("cursor", cursor);
     return api<ContentPage>(`/admin/content?${request}`);
-  }, isAuto);
+  });
 }
 
 // Tab Nội dung: mọi bài và câu hỏi (danh mục Markdown ở API), lọc ở server, trang đánh số (offset) hoặc "Tất cả".
@@ -49,10 +49,8 @@ export function ContentPanel({ locale }: { locale: Locale }) {
     const read = (key: keyof Filters) => params.get(key === "query" ? "q" : key) || EMPTY_FILTERS[key];
     return { query: read("query"), type: read("type"), group: read("group"), status: read("status"), lang: read("lang"), access: read("access"), sort: read("sort") };
   }, [params]);
-  // Chưa chọn số dòng: hiện hết khi danh mục ≤ 1000 dòng (≈685 hôm nay), lớn hơn thì 200 dòng một trang.
-  const [knownTotal, setKnownTotal] = useState<number>();
-  const isAutoSize = !params.get("size");
-  const size = readPageSize(params, defaultPageSize(knownTotal));
+  // Mặc định 50 dòng một trang như bảng Người dùng (07/12/2026); "Tất cả" vẫn chọn được ở chân bảng.
+  const size = readPageSize(params, DEFAULT_PAGE_SIZE);
   const pageParam = readTablePage(params, size);
   const search = useSearchField(filters.query, (q, mode) => setParams({ q, page: null }, mode));
   const latest = useRef(0);
@@ -80,10 +78,9 @@ export function ContentPanel({ locale }: { locale: Locale }) {
     }
     const id = ++latest.current;
     const key = JSON.stringify([filters, size, pageParam, version]);
-    (size === ALL_ROWS ? fetchAll(request, isAutoSize) : api<ContentPage>(`/admin/content?${request}`)).then(
+    (size === ALL_ROWS ? fetchAll(request) : api<ContentPage>(`/admin/content?${request}`)).then(
       (result) => {
         if (id !== latest.current) return;
-        if (isAutoSize) setKnownTotal(result.total);
         setPage(result);
         setError(null);
         setLoadedKey(key);
@@ -96,7 +93,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         setLoadedKey(key);
       },
     );
-  }, [filters, size, isAutoSize, pageParam, version, setParams]);
+  }, [filters, size, pageParam, version, setParams]);
 
   useEffect(() => {
     api<ContentGroup[]>("/admin/content/groups").then(setGroups, () => setGroups([]));
@@ -287,7 +284,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         </Table>
       </div>
 
-      {page && <TablePagination locale={locale} page={pageParam} size={size} shown={rows.length} total={page.total} onPage={(next) => setParams({ page: next }, "push", FILTER_DEFAULTS)} onSize={(next) => setParams({ size: next, page: null }, "push", FILTER_DEFAULTS)} />}
+      {page && page.total > 0 && <TablePagination locale={locale} page={pageParam} size={size} shown={rows.length} total={page.total} onPage={(next) => setParams({ page: next }, "push", FILTER_DEFAULTS)} onSize={(next) => setParams({ size: next, page: null }, "push", FILTER_DEFAULTS)} />}
 
       {editing && (
         <ContentDialog

@@ -21,12 +21,12 @@ import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -104,8 +104,8 @@ public class InviteService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<InviteListItem> list(InviteStatus status) {
-		return invites.findByStatus(status);
+	public PageResult<InviteListItem> list(InviteStatus status, int page, int size) {
+		return invites.findByStatus(status, page, size);
 	}
 
 	@Transactional
