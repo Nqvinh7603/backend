@@ -266,7 +266,8 @@ class AdminProController {
 	}
 
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
-			@NotNull Integer priceVnd, @NotNull Integer months, @NotNull Boolean active, Boolean lifetime) {
+			@NotNull Integer priceVnd, @NotNull Integer months, @NotNull Boolean active, Boolean lifetime,
+			java.time.Instant availableFrom, Integer nextPriceVnd, java.time.Instant nextPriceFrom) {
 	}
 
 	@GetMapping("/plans")

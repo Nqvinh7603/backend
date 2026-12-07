@@ -130,8 +130,10 @@ class ProMails {
 	void paid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		List<String> bonus = order.bonusMonths() > 0 ? List.of(composer.text("proPaid.bonus", locale, order.bonusMonths()))
+				: List.of();
 		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "proPaid", locale, user.email(), user.name(),
-				"/interview/", List.of(), planName, period(locale, expiresAt), order.code()));
+				"/interview/", bonus, planName, period(locale, expiresAt), order.code()));
 	}
 
 	private String period(MailLocale locale, Instant expiresAt) {

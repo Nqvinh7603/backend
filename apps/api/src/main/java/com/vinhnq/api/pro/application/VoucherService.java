@@ -85,7 +85,7 @@ public class VoucherService {
 		LinkedHashSet<String> codes = new LinkedHashSet<>();
 		for (String value : raw) {
 			String code = value == null ? "" : value.strip().toUpperCase(Locale.ROOT);
-			if (payments.plan(code).isEmpty()) {
+			if (payments.plan(code, java.time.Instant.now()).isEmpty()) {
 				throw new InvalidInputException("Unknown plan " + value);
 			}
 			codes.add(code);

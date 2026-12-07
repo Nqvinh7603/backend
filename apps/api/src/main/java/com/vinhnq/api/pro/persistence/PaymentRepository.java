@@ -21,32 +21,47 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months";
 
 	private final JdbcClient jdbc;
 
 	// --- plans and promo ------------------------------------------------------------------------------------
 
-	public List<Plan> plans() {
-		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active, lifetime from pro_plan order by sort_order, code")
+	private static final String PLAN_COLUMNS = "code, name_vi, name_en, price_vnd, months, active, lifetime, available_from, next_price_vnd, next_price_from";
+
+	/** Every plan (inactive too) as priced at {@code at}. */
+	public List<Plan> plans(Instant at) {
+		return jdbc.sql("select " + PLAN_COLUMNS + " from pro_plan order by sort_order, code")
 			.query(PaymentRepository::plan)
-			.list();
+			.list()
+			.stream()
+			.map(p -> p.asOf(at))
+			.toList();
 	}
 
-	public Optional<Plan> plan(String code) {
-		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active, lifetime from pro_plan where code = :code")
+	/** One plan as priced at {@code at}. */
+	public Optional<Plan> plan(String code, Instant at) {
+		return jdbc.sql("select " + PLAN_COLUMNS + " from pro_plan where code = :code")
 			.param("code", code)
 			.query(PaymentRepository::plan)
-			.optional();
+			.optional()
+			.map(p -> p.asOf(at));
 	}
 
+	/**
+	 * The admin's price is the price from {@code now}: a scheduled price already in force is folded in (cleared), one
+	 * still ahead is kept.
+	 */
 	public boolean updatePlan(String code, String nameVi, String nameEn, int priceVnd, int months, boolean active,
-			long by) {
+			long by, Instant now) {
 		return jdbc.sql("""
 				update pro_plan set name_vi = :nameVi, name_en = :nameEn, price_vnd = :price, months = :months,
-				  active = :active, updated_at = now(), updated_by = :by
+				  active = :active, updated_at = now(), updated_by = :by,
+				  next_price_vnd = case when next_price_from <= :now then null else next_price_vnd end,
+				  next_price_from = case when next_price_from <= :now then null else next_price_from end
 				where code = :code
 				""")
+			.param("now", Rows.ts(now))
 			.param("nameVi", nameVi)
 			.param("nameEn", nameEn)
 			.param("price", priceVnd)
@@ -191,6 +206,29 @@ public class PaymentRepository {
 			.update() == 1;
 	}
 
+	/** Marks the launch bonus on a confirmed order; false when it was already marked (the grant ran before). */
+	public boolean markBonus(long id, int months) {
+		return jdbc.sql("update payment_order set bonus_months = :months where id = :id and bonus_months = 0 and status = 'CONFIRMED'")
+			.param("months", months)
+			.param("id", id)
+			.update() == 1;
+	}
+
+	/**
+	 * Confirmed orders of {@code planCode} paid (claimed, else confirmed) in [from, until) without a bonus yet, oldest
+	 * first.
+	 */
+	public List<PaymentOrder> missingBonus(String planCode, Instant from, Instant until) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.plan_code = :plan and x.status = 'CONFIRMED'"
+				+ " and x.bonus_months = 0 and least(coalesce(x.claimed_at, x.confirmed_at), x.confirmed_at) >= :from"
+				+ " and least(coalesce(x.claimed_at, x.confirmed_at), x.confirmed_at) < :until order by x.confirmed_at, x.id")
+			.param("plan", planCode)
+			.param("from", Rows.ts(from))
+			.param("until", Rows.ts(until))
+			.query(PaymentRepository::order)
+			.list();
+	}
+
 	public Optional<PaymentOrder> findByProviderRef(String providerRef) {
 		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.provider_ref = :ref")
 			.param("ref", providerRef)
@@ -252,7 +290,8 @@ public class PaymentRepository {
 
 	static Plan plan(ResultSet rs, int n) throws SQLException {
 		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
-				rs.getInt("months"), rs.getBoolean("active"), rs.getBoolean("lifetime"));
+				rs.getInt("months"), rs.getBoolean("active"), rs.getBoolean("lifetime"), Rows.instant(rs, "available_from"),
+				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"));
 	}
 
 	static PaymentOrder order(ResultSet rs, int n) throws SQLException {
@@ -261,7 +300,7 @@ public class PaymentRepository {
 				OrderStatus.valueOf(rs.getString("status")), Rows.instant(rs, "created_at"),
 				Rows.instant(rs, "expires_at"), Rows.instant(rs, "claimed_at"), Rows.instant(rs, "confirmed_at"),
 				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
-				rs.getString("provider_ref"), rs.getString("voucher_code"));
+				rs.getString("provider_ref"), rs.getString("voucher_code"), rs.getInt("bonus_months"));
 	}
 
 }

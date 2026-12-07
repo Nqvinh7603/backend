@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.application;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.KeysetPage;
+import com.vinhnq.api.pro.domain.LaunchBonus;
 import com.vinhnq.api.pro.domain.MemoCode;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
@@ -67,13 +68,21 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final ApplicationEventPublisher events;
 
+	private final java.time.Clock clock;
+
+	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
+	private final boolean launchBonus;
+
 	private final SecureRandom random = new SecureRandom();
 
 	private final String basePayload;
 
 	PaymentService(PaymentRepository payments, VoucherRepository vouchers, EntitlementRepository locks,
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, java.time.Clock clock,
+			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
+		this.clock = clock;
+		this.launchBonus = launchBonus;
 		this.payments = payments;
 		this.vouchers = vouchers;
 		this.locks = locks;
@@ -121,7 +130,8 @@ public class PaymentService implements PaymentConfirmation {
 		return VietQrPayload.forOrder(basePayload, order.amountVnd(), order.code());
 	}
 
-	public record PlanOffer(Plan plan, Promo promo) {
+	/** {@code bonusMonths}: extra months a 3-month order gets during the launch week (0 = none). */
+	public record PlanOffer(Plan plan, Promo promo, int bonusMonths) {
 
 		/** The promo for this plan, when it applies today. */
 		public Optional<Promo> activePromo(LocalDate today) {
@@ -146,16 +156,26 @@ public class PaymentService implements PaymentConfirmation {
 	@Transactional(readOnly = true)
 	public List<PlanOffer> offers() {
 		Promo promo = payments.promo();
-		return payments.plans().stream().filter(Plan::active).map(p -> new PlanOffer(p, promo)).toList();
+		Instant now = clock.instant();
+		return payments.plans(now)
+			.stream()
+			.filter(p -> p.onSale(now))
+			.map(p -> new PlanOffer(p, promo, launchBonus ? LaunchBonus.offeredFor(p.code(), now) : 0))
+			.toList();
 	}
 
 	public LocalDate today() {
-		return LocalDate.now(properties.dayZone());
+		return LocalDate.ofInstant(clock.instant(), properties.dayZone());
+	}
+
+	/** The time checkout prices with (the injected clock: tests move it across a price switch). */
+	public Instant now() {
+		return clock.instant();
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<PaymentOrder> current(long userId) {
-		return payments.openFor(userId).filter(o -> o.status() != OrderStatus.PENDING || o.expiresAt().isAfter(Instant.now()));
+		return payments.openFor(userId).filter(o -> o.status() != OrderStatus.PENDING || o.expiresAt().isAfter(clock.instant()));
 	}
 
 	public record Created(PaymentOrder order, boolean isNew) {
@@ -182,8 +202,8 @@ public class PaymentService implements PaymentConfirmation {
 		if (!paymentsEnabled()) {
 			throw new ProException(503, "payments_disabled", "Payments are closed for now");
 		}
-		Plan plan = payments.plan(planCode == null ? "" : planCode)
-			.filter(Plan::active)
+		Plan plan = payments.plan(planCode == null ? "" : planCode, clock.instant())
+			.filter(p -> p.onSale(clock.instant()))
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
@@ -191,7 +211,7 @@ public class PaymentService implements PaymentConfirmation {
 			// Pro trọn đời không hết hạn: mua thêm gói nào cũng không thêm được gì.
 			throw new ProException(409, "already_lifetime", "Bạn đã có Pro trọn đời");
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		payments.expireDue(now);
 		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
 				: Optional.of(usableVoucher(voucherCode, plan.code(), user.id(), now, true));
@@ -241,7 +261,7 @@ public class PaymentService implements PaymentConfirmation {
 	/** Voucher-check rows older than a day go (they only feed the 10-minute limit). */
 	@Transactional
 	public int purgeVoucherChecks() {
-		return vouchers.purgeChecks(Instant.now().minus(java.time.Duration.ofDays(1)));
+		return vouchers.purgeChecks(clock.instant().minus(java.time.Duration.ofDays(1)));
 	}
 
 	/** One plan's price for a member who entered a voucher: per plan, the voucher price or why it does not apply. */
@@ -257,7 +277,7 @@ public class PaymentService implements PaymentConfirmation {
 	 */
 	@Transactional(noRollbackFor = ProException.class)
 	public List<Quote> quote(AppUser user, String rawVoucher) {
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		if (vouchers.recordCheck(user.id(), now.minus(VOUCHER_CHECK_WINDOW)) > VOUCHER_CHECKS) {
 			throw new ProException(429, "rate_limited", "Too many voucher checks; try again in a few minutes");
 		}
@@ -265,9 +285,10 @@ public class PaymentService implements PaymentConfirmation {
 		if (code == null || !Voucher.CODE.matcher(code).matches()) {
 			throw Voucher.exception(Voucher.INVALID);
 		}
-		Voucher voucher = usableVoucher(code, null, user.id(), Instant.now(), false);
+		Voucher voucher = usableVoucher(code, null, user.id(), clock.instant(), false);
 		Promo promo = payments.promo();
-		List<Quote> quotes = payments.plans().stream().filter(Plan::active).map(plan -> voucher.coversPlan(plan.code())
+		Instant at = clock.instant();
+		List<Quote> quotes = payments.plans(at).stream().filter(p -> p.onSale(at)).map(plan -> voucher.coversPlan(plan.code())
 				? new Quote(plan, price(plan, promo, voucher), null)
 				: new Quote(plan, price(plan, promo, null), Voucher.WRONG_PLAN)).toList();
 		if (quotes.stream().allMatch(q -> q.error() != null)) {
@@ -306,10 +327,10 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.status() == OrderStatus.PAID_CLAIMED) {
 			return order;
 		}
-		if (order.status() != OrderStatus.PENDING || !order.expiresAt().isAfter(Instant.now())) {
+		if (order.status() != OrderStatus.PENDING || !order.expiresAt().isAfter(clock.instant())) {
 			throw new ProException(409, "not_open", "This order is no longer open");
 		}
-		payments.claim(order.id(), Instant.now());
+		payments.claim(order.id(), clock.instant());
 		// The admin notice goes out after the commit (ProEventHandlers).
 		events.publishEvent(new ProOrderClaimed(user.id(), order.code()));
 		return payments.findByCode(order.code()).orElseThrow();
@@ -324,7 +345,7 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.status() != OrderStatus.PENDING) {
 			throw new ProException(409, "not_open", "Only an unpaid order can be cancelled");
 		}
-		payments.cancel(order.id(), user.id(), "cancelled by member", Instant.now());
+		payments.cancel(order.id(), user.id(), "cancelled by member", clock.instant());
 		return payments.findByCode(order.code()).orElseThrow();
 	}
 
@@ -365,17 +386,22 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.status() == OrderStatus.CANCELLED) {
 			throw new ConflictException("A cancelled order cannot be confirmed");
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		boolean voucherOverCap = voucherOverCap(order);
 		payments.confirm(order.id(), by, providerRef, now);
-		boolean lifetime = payments.plan(order.planCode()).map(Plan::lifetime).orElse(false);
+		boolean lifetime = payments.plan(order.planCode(), now).map(Plan::lifetime).orElse(false);
 		Instant end;
+		int bonus = 0;
 		if (lifetime) {
 			entitlements.grantLifetime(order.userId(), order.id(), by, "order " + order.code());
 			end = null;
 		}
 		else {
 			end = entitlements.grantPayment(order.userId(), order.months(), order.id(), by, "order " + order.code());
+			bonus = launchBonus ? LaunchBonus.earnedBy(order, now) : 0;
+			if (bonus > 0 && payments.markBonus(order.id(), bonus)) {
+				end = entitlements.grantBonusMonths(order.userId(), bonus, by, bonusNote(order));
+			}
 		}
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("user", order.userId());
@@ -390,6 +416,9 @@ public class PaymentService implements PaymentConfirmation {
 		if (voucherOverCap) {
 			detail.put("voucherOverCap", true);
 		}
+		if (bonus > 0) {
+			detail.put("bonusMonths", bonus);
+		}
 		if (providerRef != null) {
 			detail.put("providerRef", providerRef);
 		}
@@ -398,6 +427,37 @@ public class PaymentService implements PaymentConfirmation {
 		// The "payment received" mail goes out after the commit (ProEventHandlers).
 		events.publishEvent(new ProOrderPaid(order.userId(), order.code(), end));
 		return new Confirmed(confirmed, true);
+	}
+
+	private static String bonusNote(PaymentOrder order) {
+		return "launch bonus +" + LaunchBonus.MONTHS + " month (order " + order.code() + ")";
+	}
+
+	/**
+	 * Catch-up of the launch bonus: 3-month orders paid in the launch week that were confirmed without it (before this
+	 * feature shipped, or by an older image during a deploy) get it now. Idempotent: the order's bonus_months marker is
+	 * set in the same transaction as the grant, and only from 0. No mail (those members already had theirs).
+	 * @return the codes of the orders that got the bonus now
+	 */
+	@Transactional
+	@Observed(name = "pro.order.launch-bonus", contextualName = "pro-order-launch-bonus")
+	public List<String> backfillLaunchBonus() {
+		List<String> granted = new java.util.ArrayList<>();
+		if (!launchBonus) {
+			return granted;
+		}
+		for (PaymentOrder order : payments.missingBonus(LaunchBonus.PLAN, LaunchBonus.FROM, LaunchBonus.UNTIL)) {
+			if (!payments.markBonus(order.id(), LaunchBonus.MONTHS)) {
+				continue;
+			}
+			entitlements.grantBonusMonths(order.userId(), LaunchBonus.MONTHS, null, bonusNote(order));
+			audit.record(null, "pro.order.launch_bonus", "payment_order:" + order.code(),
+					Map.of("user", order.userId(), "bonusMonths", LaunchBonus.MONTHS, "backfill", true));
+			log.info("Launch bonus +{} month granted to user {} for order {} (id {})", LaunchBonus.MONTHS,
+					order.userId(), order.code(), order.id());
+			granted.add(order.code());
+		}
+		return granted;
 	}
 
 	/**
@@ -431,7 +491,7 @@ public class PaymentService implements PaymentConfirmation {
 		if (!order.status().isOpen()) {
 			throw new ConflictException("Only an open order can be cancelled");
 		}
-		payments.cancel(order.id(), actor.userId(), reason, Instant.now());
+		payments.cancel(order.id(), actor.userId(), reason, clock.instant());
 		audit.record(actor.userId(), "pro.order.cancel", "payment_order:" + code,
 				Map.of("user", order.userId(), "reason", reason));
 		return payments.findByCode(code).orElseThrow();
@@ -440,7 +500,7 @@ public class PaymentService implements PaymentConfirmation {
 	@Transactional(readOnly = true)
 	public List<Plan> plans(Actor actor) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		return payments.plans();
+		return payments.plans(clock.instant());
 	}
 
 	@Transactional
@@ -449,12 +509,13 @@ public class PaymentService implements PaymentConfirmation {
 			boolean active) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		Plan.validate(nameVi, nameEn, priceVnd, months);
-		if (!payments.updatePlan(code, nameVi.strip(), nameEn.strip(), priceVnd, months, active, actor.userId())) {
+		if (!payments.updatePlan(code, nameVi.strip(), nameEn.strip(), priceVnd, months, active, actor.userId(),
+				clock.instant())) {
 			throw new NotFoundException("No plan " + code);
 		}
 		audit.record(actor.userId(), "pro.plan.update", "pro_plan:" + code,
 				Map.of("priceVnd", priceVnd, "months", months, "active", active));
-		return payments.plan(code).orElseThrow();
+		return payments.plan(code, clock.instant()).orElseThrow();
 	}
 
 	@Transactional(readOnly = true)
@@ -467,7 +528,7 @@ public class PaymentService implements PaymentConfirmation {
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		if (planCode == null || payments.plan(planCode).isEmpty()) {
+		if (planCode == null || payments.plan(planCode, clock.instant()).isEmpty()) {
 			throw new InvalidInputException("Unknown plan " + planCode);
 		}
 		if (priceVnd < Plan.MIN_PRICE || priceVnd > Plan.MAX_PRICE) {
@@ -493,7 +554,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional
 	public int expireDue() {
-		return payments.expireDue(Instant.now());
+		return payments.expireDue(clock.instant());
 	}
 
 	@Override

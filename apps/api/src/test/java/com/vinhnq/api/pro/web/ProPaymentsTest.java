@@ -220,8 +220,8 @@ class ProPaymentsTest extends ProSupport {
 	@Test
 	void givenAdmin_whenEditingPlans_thenNewOrdersUseTheNewPrice_andValidated() throws Exception {
 		AppUser admin = admin();
-		getAs(admin, "/api/admin/pro/plans").andExpect(jsonPath("$[0].code").value("PRO_3M"))
-			.andExpect(jsonPath("$[0].nameVi").isNotEmpty());
+		// The list starts with PRO_1M (V40, sort 0); it is inactive in the test schema.
+		getAs(admin, "/api/admin/pro/plans").andExpect(jsonPath("$[?(@.code == 'PRO_3M')].nameVi").value("Pro 3 tháng"));
 		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].priceVnd").value(79000)); // cached now
 		String body = "{\"nameVi\":\"Pro 3 tháng\",\"nameEn\":\"Pro 3 months\",\"priceVnd\":%d,\"months\":3,\"active\":true}";
 		mvc.perform(put("/api/admin/pro/plans/PRO_3M").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
