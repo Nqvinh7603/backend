@@ -99,6 +99,32 @@ class ProPaymentsTest extends ProSupport {
 		order(existingUser(SystemRole.ADMIN), "PRO_3M").andExpect(status().isCreated());
 	}
 
+	/**
+	 * Given a member on the one-screen checkout (an order is created as soon as a plan is picked),
+	 * when they switch plans and back,
+	 * then the first plan's order opens again with the same memo code (HTTP 200, not a new order);
+	 * and an order they cancelled themselves, or one past its validity, is never reopened.
+	 */
+	@Test
+	void givenPlanSwitchedAndBack_thenTheSameCodeIsReused_butNotAfterCancelOrExpiry() throws Exception {
+		AppUser member = existingUser();
+		String quarterly = read(order(member, "PRO_3M").andExpect(status().isCreated()), "$.code");
+		String yearly = read(order(member, "PRO_12M").andExpect(status().isCreated()), "$.code");
+		order(member, "PRO_3M").andExpect(status().isOk()).andExpect(jsonPath("$.code").value(quarterly))
+			.andExpect(jsonPath("$.status").value("PENDING")).andExpect(jsonPath("$.qrPayload").isString());
+		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, yearly)).isEqualTo("CANCELLED");
+		order(member, "PRO_12M").andExpect(status().isOk()).andExpect(jsonPath("$.code").value(yearly));
+		assertThat(jdbc.queryForObject("select count(*) from payment_order where user_id = ?", Integer.class, member.id())).isEqualTo(2);
+
+		// yearly is cancelled by the member (never reopened); quarterly (replaced) is made stale (never reopened).
+		postJson(member, "/api/pro/orders/" + yearly + "/cancel", "").andExpect(status().isOk());
+		jdbc.update("update payment_order set expires_at = now() - interval '1 minute' where code = ?", quarterly);
+		String fresh = read(order(member, "PRO_3M").andExpect(status().isCreated()), "$.code");
+		assertThat(fresh).isNotIn(quarterly, yearly);
+		String fresh12 = read(order(member, "PRO_12M").andExpect(status().isCreated()), "$.code");
+		assertThat(fresh12).isNotEqualTo(yearly);
+	}
+
 	@Test
 	void givenClaimedOrder_whenAdminConfirmsTwice_thenOnePaymentEntitlement_userMailed_andRenewalExtends() throws Exception {
 		AppUser member = existingUser();

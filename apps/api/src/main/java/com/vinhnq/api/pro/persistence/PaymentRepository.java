@@ -154,6 +154,29 @@ public class PaymentRepository {
 			.update() == 1;
 	}
 
+	/**
+	 * The member switched plans and back: the order of that plan replaced a moment ago (same price and voucher, not
+	 * yet expired) opens again, so its memo code and QR stay the ones the member may already have scanned.
+	 */
+	public Optional<String> reopenReplaced(long userId, String planCode, int amountVnd, String voucherCode, Instant now) {
+		return jdbc.sql("""
+				update payment_order set status = 'PENDING', cancelled_at = null, cancelled_by = null, cancel_reason = null
+				where id = (select id from payment_order
+				            where user_id = :userId and plan_code = :plan and amount_vnd = :amount
+				              and voucher_code is not distinct from cast(:voucher as varchar)
+				              and status = 'CANCELLED' and cancel_reason = 'replaced' and expires_at > :now
+				            order by id desc limit 1)
+				returning code
+				""")
+			.param("userId", userId)
+			.param("plan", planCode)
+			.param("amount", amountVnd)
+			.param("voucher", voucherCode)
+			.param("now", Rows.ts(now))
+			.query(String.class)
+			.optional();
+	}
+
 	/** Open (or expired: money may arrive late) → CONFIRMED. */
 	public boolean confirm(long id, Long by, String providerRef, Instant at) {
 		return jdbc.sql("""

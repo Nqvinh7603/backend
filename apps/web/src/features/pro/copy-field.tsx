@@ -5,7 +5,7 @@ import { useCopy } from "@/lib/use-copy";
 import { Button } from "@/components/ui/button";
 
 // Một dòng "nhãn: giá trị [Chép]" ở trang thanh toán (chủ tài khoản, số tiền, nội dung chuyển khoản).
-export function CopyField({ label, value, copyValue, copyLabel, copiedLabel, hint, emphasize }: { label: string; value: string; copyValue?: string; copyLabel: string; copiedLabel: string; hint?: string; emphasize?: boolean }) {
+export function CopyField({ label, value, copyValue, copyLabel, copiedLabel, hint, emphasize, onCopy }: { label: string; value: string; copyValue?: string; copyLabel: string; copiedLabel: string; hint?: string; emphasize?: boolean; onCopy?: () => void }) {
   const { isCopied, copy } = useCopy();
   return (
     <div className="border-b border-border py-3 last:border-b-0">
@@ -19,7 +19,10 @@ export function CopyField({ label, value, copyValue, copyLabel, copiedLabel, hin
           variant="outline"
           size="sm"
           aria-live="polite"
-          onClick={() => void copy(copyValue ?? value)}
+          onClick={() => {
+            void copy(copyValue ?? value);
+            onCopy?.();
+          }}
         >
           {isCopied ? <Check /> : <Copy />}
           {isCopied ? copiedLabel : copyLabel}

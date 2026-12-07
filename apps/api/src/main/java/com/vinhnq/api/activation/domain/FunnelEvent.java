@@ -7,13 +7,21 @@ import java.util.regex.Pattern;
 
 /**
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
- * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED} and the two
- * daily-challenge views may come from the browser; the rest are recorded by the API itself.
+ * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
+ * checkout steps and the two daily-challenge views may come from the browser; the rest are recorded by the API itself.
  */
 public enum FunnelEvent {
 
-	SIGNUP, ONBOARDING_STEP, PRO_TRIAL_USED, UPSELL_SHOWN, CHECKOUT_OPENED, ORDER_CREATED, ORDER_CLAIMED,
-	ORDER_CONFIRMED,
+	SIGNUP, ONBOARDING_STEP, PRO_TRIAL_USED, UPSELL_SHOWN, CHECKOUT_OPENED,
+	/** Checkout (07/12/2026), from the browser: a plan was picked (detail = plan code, lower case). */
+	CHECKOUT_PLAN_SELECTED,
+	/** Checkout, from the browser: the VietQR of an order was on screen (detail = plan code). */
+	CHECKOUT_QR_SHOWN,
+	/** Checkout, from the browser: a payment field was copied (detail = memo | amount | account). */
+	CHECKOUT_COPIED,
+	/** Checkout, from the browser: the page was left with an unpaid order (detail = last step reached). */
+	CHECKOUT_LEFT,
+	ORDER_CREATED, ORDER_CLAIMED, ORDER_CONFIRMED,
 	/** Not a funnel step: the one-time re-engagement mail was queued (detail = onboarding step still open). */
 	REENGAGE_SENT,
 	/** Not a funnel step: today's challenge was shown (detail = home | page | guest). */
@@ -34,7 +42,9 @@ public enum FunnelEvent {
 	}
 
 	public boolean fromBrowser() {
-		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED;
+		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
+				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
+				|| this == CHECKOUT_LEFT;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

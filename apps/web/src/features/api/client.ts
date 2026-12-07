@@ -88,7 +88,8 @@ function csrfToken() {
   return match ? decodeURIComponent(match[1]) : undefined;
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+// keepalive: gửi được cả khi trang đang đóng (pagehide), dùng cho sự kiện phễu "rời trang".
+export async function api<T>(path: string, init: { method?: string; body?: unknown; keepalive?: boolean } = {}): Promise<T> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
@@ -96,7 +97,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const token = csrfToken();
     if (token) headers["X-XSRF-TOKEN"] = token;
   }
-  const response = await fetch(`/api${path}`, { method, headers, credentials: "same-origin", body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+  const response = await fetch(`/api${path}`, { method, headers, credentials: "same-origin", keepalive: init.keepalive, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
   if (!response.ok) {
     const problem = (await response.json().catch(() => null)) as { detail?: string; title?: string; error?: string } | null;
     // Đang đăng nhập hộ mà thao tác bị API chặn: dải báo (features/shell/impersonation.tsx) hiện thông báo ngắn.

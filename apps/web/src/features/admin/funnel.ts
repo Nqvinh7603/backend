@@ -4,7 +4,7 @@ export type FunnelRow = { event: string; detail: string | null; last7: number; l
 export type FunnelDay = { day: string; event: string; subjects: number };
 export type FunnelReport = { steps: FunnelRow[]; details: FunnelRow[]; daily: FunnelDay[] };
 
-export const FUNNEL_STEPS = ["signup", "onboarding_step", "pro_trial_used", "upsell_shown", "checkout_opened", "order_created", "order_claimed", "order_confirmed"] as const;
+export const FUNNEL_STEPS = ["signup", "onboarding_step", "pro_trial_used", "upsell_shown", "checkout_opened", "order_created", "checkout_qr_shown", "checkout_copied", "order_claimed", "order_confirmed"] as const;
 export type FunnelStep = (typeof FUNNEL_STEPS)[number];
 
 export type FunnelLine = { event: FunnelStep; last7: number; last30: number; rate7: number | null; rate30: number | null; series: number[]; details: { detail: string; last30: number }[] };
