@@ -55,6 +55,10 @@ class DatabaseTuningTest extends IntegrationTestSupport {
 	void givenHotQuery_whenPlanned_thenAnIndexServesIt(String name, String sql, String expectedIndex) {
 		List<String> plan = tx.execute(status -> {
 			jdbc.execute("set local enable_seqscan = off");
+			// Make row-by-row filtering expensive so the planner picks the index whose condition matches the query, not
+			// whichever index other tests' leftover rows make look cheaper (plans flipped in CI on 07/12).
+			jdbc.execute("set local cpu_tuple_cost = 1");
+			jdbc.execute("set local cpu_operator_cost = 1");
 			return jdbc.queryForList("explain " + sql, String.class);
 		});
 
