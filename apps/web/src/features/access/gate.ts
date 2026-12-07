@@ -116,6 +116,16 @@ export function isGatedRequest(pathname: string) {
   return isGated(normalizeGatePath(pathname));
 }
 
+// Pathname giải mã được không (/posts/%ff/ thì không): Next ném lỗi giải mã khi khớp tham số route và trả 500; proxy trả 404.
+export function isDecodablePath(pathname: string) {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Đoạn cuối có đuôi file (.rsc, .html, .txt, .json…): không phải URL trang mà người dùng mở.
 export function hasFileSuffix(pathname: string) {
   const last = pathname.split("/").filter(Boolean).pop() ?? "";

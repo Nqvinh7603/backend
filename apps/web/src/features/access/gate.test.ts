@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
+import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
 
 describe("members-only gate: URL variants", () => {
   it.each([
@@ -104,6 +104,16 @@ describe("guest previews of simulations and exercises", () => {
     expect(guestPreviewPath({ kind: "sql", slug: "top-users" })).toBe("/practice/sql/top-users/");
     expect(guestPreviewPath({ kind: "practice", slug: "a" })).toBe("/practice/a/");
     expect(isIndexable("/preview/architecture/cache-aside/")).toBe(false);
+  });
+});
+
+describe("isDecodablePath (proxy answers 404 instead of Next's 500)", () => {
+  it.each(["/posts/%ff/", "/%ff/", "/posts/%e0%a4/", "/en/posts/%c3/"])("Given %s, Then not decodable", (path) => {
+    expect(isDecodablePath(path)).toBe(false);
+  });
+
+  it.each(["/posts/kafka/", "/posts/%C4%91%E1%BB%93ng/", "/en/", "/tags/c%23/"])("Given %s, Then decodable", (path) => {
+    expect(isDecodablePath(path)).toBe(true);
   });
 });
 

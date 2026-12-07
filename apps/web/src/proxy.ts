@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { postAuthRedirect } from "@/features/auth/post-auth";
-import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
+import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
@@ -143,6 +143,8 @@ async function route(request: NextRequest): Promise<Response> {
   const sessionId = request.cookies.get(SESSION_COOKIE)?.value;
   // Quản trị đang "xem với vai trò" khác (features/access/view-as.ts): chỉ hạ quyền một phiên quản trị thật, không nâng ai.
   const viewAsCookie = request.cookies.get(VIEW_AS_COOKIE)?.value;
+  // %ff, %e0%a4… không giải mã được: không trang nào khớp, trả 404 ngay (để Next khớp tham số thì nó ném lỗi, thành 500).
+  if (!isDecodablePath(pathname)) return errorPage(404, locale);
   // Route làm mới trạng thái nội dung: chỉ chính tiến trình này gọi (kèm token), không tính lượt khách, không theo dõi.
   if (pathname === "/internal/content-status/") return NextResponse.rewrite(new URL("/vi/internal/content-status/", request.url));
 
