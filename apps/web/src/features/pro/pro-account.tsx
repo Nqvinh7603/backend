@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
-import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 import { CHECKOUT_PATH } from "./lock-panel";
 import { proStrings } from "./strings";
 
@@ -13,7 +13,7 @@ export function ProAccount({ locale }: { locale: Locale }) {
   const text = proStrings(locale).account;
   const { user, isLoading } = useCurrentUser();
   if (isLoading || !user) return null;
-  const until = user.proExpiresAt ? new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(user.proExpiresAt)) : null;
+  const until = user.proExpiresAt ? formatProLastDay(locale, user.proExpiresAt) : null;
   const message = user.bypass ? text.bypass : isProUser(user) ? text.pro(until) : text.member;
   return (
     <section className="px-4 pb-6 sm:px-8">

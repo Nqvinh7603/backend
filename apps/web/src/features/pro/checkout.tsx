@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
+import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
 import { CopyField } from "./copy-field";
 import { PriceTag } from "./price-tag";
@@ -108,7 +109,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 
   // Đã có Pro trọn đời (API mới báo lifetime): không còn gói nào để mua, API cũng chặn tạo đơn (already_lifetime).
   const hasLifetime = status.lifetime === true && !status.bypass;
-  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatDate(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
 
   return (
     <div className="grid gap-6">
