@@ -111,4 +111,35 @@ describe("safeNext", () => {
   it.each([["/roadmap/", "/roadmap/"], ["//evil.com", null], ["/\\evil.com", null], ["https://evil.com", null], [undefined, null]])("given %s, then %s", (value, expected) => {
     expect(safeNext(value)).toBe(expected);
   });
+
+  // Given a next value a browser would normalise to another origin, when it is checked, then it is rejected.
+  it.each([
+    "/\t/evil.com",
+    "/\n/evil.com",
+    "/\r/evil.com",
+    "/%09/evil.com",
+    "/%0a/evil.com",
+    "/%0D/evil.com",
+    "/%5cevil.com",
+    "/%2f/evil.com",
+    "\\\\evil.com",
+    "/\\/evil.com",
+    "//evil.com",
+    "https://evil.com",
+    "javascript:alert(1)",
+    "/%ff",
+    "",
+  ])("rejects %j", (value) => {
+    expect(safeNext(value)).toBeNull();
+  });
+
+  // Given a normal internal path, when it is checked, then path, query and hash are kept.
+  it.each([
+    ["/practice/sql/", "/practice/sql/"],
+    ["/en/interview/?tab=pro&x=1", "/en/interview/?tab=pro&x=1"],
+    ["/posts/kafka/#phan-2", "/posts/kafka/#phan-2"],
+    ["/a/../b/", "/b/"],
+  ])("keeps %s", (value, expected) => {
+    expect(safeNext(value)).toBe(expected);
+  });
 });

@@ -122,7 +122,27 @@ export function hasFileSuffix(pathname: string) {
   return last.includes(".");
 }
 
-// Chỉ nhận đường dẫn nội bộ, tránh open redirect (//evil.com, https://…).
+const NEXT_BASE = "http://next.invalid";
+// Ký tự điều khiển (trình duyệt bỏ \t \n \r nên "/\t/evil.com" thành "//evil.com") và dấu \ (trình duyệt coi như /).
+const UNSAFE_NEXT_CHARS = /[\x00-\x1f\x7f\\]/;
+
+// Chỉ nhận đường dẫn nội bộ, tránh open redirect (//evil.com, /\t/evil.com, https://…). Kiểm cả dạng giải mã một lần
+// (giá trị có thể là cookie chưa giải mã), rồi để URL phân giải: khác origin là bỏ. Trả về pathname+search+hash đã chuẩn hoá.
 export function safeNext(value: string | null | undefined) {
-  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : null;
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+  if (UNSAFE_NEXT_CHARS.test(value) || UNSAFE_NEXT_CHARS.test(decoded) || decoded.startsWith("//")) return null;
+  let url: URL;
+  try {
+    url = new URL(value, NEXT_BASE);
+  } catch {
+    return null;
+  }
+  if (url.origin !== NEXT_BASE) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
