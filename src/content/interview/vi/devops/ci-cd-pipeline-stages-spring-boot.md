@@ -4,7 +4,7 @@ level: junior
 access: pro
 order: 610
 subtopic: delivery
-tags: [ci-cd, pipeline]
+tags: [ci-cd, pipeline, testcontainers]
 posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]
 related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitflow, twelve-factor-app-spring-boot]
 quiz:

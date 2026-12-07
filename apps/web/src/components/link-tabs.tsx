@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ComponentType } from "react";
 import { cn } from "@/lib/utils";
 
-export type LinkTab = { href: string; label: string; isActive: boolean; isLocked?: boolean; count?: number };
+export type LinkTab = { href: string; label: string; isActive: boolean; isLocked?: boolean; count?: number | string };
 
 type LinkLike = ComponentType<React.ComponentProps<typeof Link>>;
 

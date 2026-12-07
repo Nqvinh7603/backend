@@ -3,6 +3,7 @@ import {
   BookMarked,
   Code2,
   FileText,
+  FolderGit2,
   Gift,
   Languages,
   LayoutDashboard,
@@ -77,7 +78,7 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
 
 // Menu tám mục theo việc người dùng đến làm (Lộ trình: trang riêng /roadmap/, lối vào chính của người mới, một mục menu là một trang, 06/12/2026; Kho tài nguyên thêm 05/12/2026; chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
 // chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
-// Của tôi (tiến độ, đã lưu, bảng kanban riêng, mời bạn bè) và Quản trị (năm trang có tab, chỉ những trang người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
+// Của tôi (tiến độ, đã lưu, bảng kanban riêng, hồ sơ dự án, mời bạn bè) và Quản trị (năm trang có tab, chỉ những trang người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
 // Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
   const href = (path: string) => localePath(locale, path);
@@ -102,6 +103,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], exact: true, requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "boards", label: menu.boards, href: href("/me/boards/"), icon: SquareKanban, match: ["/me/boards"], requiresAuth: true },
+        { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects"], requiresAuth: true },
         { key: "invite", label: menu.invite, href: href("/me/invite/"), icon: Gift, match: ["/me/invite"], requiresAuth: true },
         { key: "leaderboard", label: menu.leaderboard, href: href("/leaderboard/"), icon: Trophy, match: ["/leaderboard", "/u"] },
       ],

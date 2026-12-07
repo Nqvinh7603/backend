@@ -4,7 +4,7 @@ level: mid
 access: pro
 order: 210
 subtopic: integration-tests
-tags: [spring-boot, slice-test, mockito]
+tags: [spring-boot, slice-test, mockito, testcontainers]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, mock-stub-spy-mockito]
 quiz:

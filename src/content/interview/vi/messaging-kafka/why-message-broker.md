@@ -4,7 +4,7 @@ level: junior
 access: free
 order: 110
 subtopic: messaging-basics
-tags: [message-broker, async, architecture]
+tags: [message-broker, async, architecture, rabbitmq]
 posts: [message-broker-va-cach-chon]
 related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messaging-delivery-semantics]
 quiz:

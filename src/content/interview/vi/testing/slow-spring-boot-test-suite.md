@@ -4,7 +4,7 @@ level: senior
 access: pro_only
 order: 230
 subtopic: integration-tests
-tags: [spring-boot, test-performance, ci]
+tags: [spring-boot, test-performance, ci, testcontainers]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]
 quiz:
