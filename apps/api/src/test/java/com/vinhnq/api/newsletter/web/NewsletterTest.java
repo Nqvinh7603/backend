@@ -77,11 +77,12 @@ class NewsletterTest extends IntegrationTestSupport {
 		newsletter.finishCompleted();
 		mvc.perform(get("/api/admin/newsletter/campaigns").with(signedInAs(existingUser(SystemRole.OWNER))))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].slug").value(slug))
-			.andExpect(jsonPath("$[0].sent").value(2))
-			.andExpect(jsonPath("$[0].failed").value(0))
-			.andExpect(jsonPath("$[0].queued").value(0))
-			.andExpect(jsonPath("$[0].finishedAt").isNotEmpty());
+			.andExpect(jsonPath("$.total").isNumber())
+			.andExpect(jsonPath("$.items[0].slug").value(slug))
+			.andExpect(jsonPath("$.items[0].sent").value(2))
+			.andExpect(jsonPath("$.items[0].failed").value(0))
+			.andExpect(jsonPath("$.items[0].queued").value(0))
+			.andExpect(jsonPath("$.items[0].finishedAt").isNotEmpty());
 		assertThat(auditRows("newsletter.send", "post:" + slug)).isEqualTo(1);
 	}
 
@@ -99,7 +100,7 @@ class NewsletterTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.recipients").value(1));
 
 		assertThat(outboxRows(slug)).isEqualTo(1);
-		assertThat(jdbc.queryForObject("select recipients from newsletter_campaign where post_slug = ?", Integer.class,
+		assertThat(jdbc.queryForObject("select recipients from mail_campaign where post_slug = ?", Integer.class,
 				slug)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Long.class, once.id()))
 			.isEqualTo(2);
@@ -132,7 +133,7 @@ class NewsletterTest extends IntegrationTestSupport {
 		send(existingUser(SystemRole.ADMIN), slug).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error").value("no_subscribers"));
 
-		assertThat(jdbc.queryForObject("select count(*) from newsletter_campaign where post_slug = ?", Integer.class,
+		assertThat(jdbc.queryForObject("select count(*) from mail_campaign where post_slug = ?", Integer.class,
 				slug)).isZero();
 	}
 
@@ -283,11 +284,11 @@ class NewsletterTest extends IntegrationTestSupport {
 		assertThat(readers.stream().filter(r -> !mailbox.sentTo(r.email()).isEmpty())).hasSize(2);
 		assertThat(mailbox.sentTo(urgent)).hasSize(1);
 		assertThat(jdbc.queryForList("""
-				select o.status from mail_outbox o join newsletter_campaign c on c.id = o.campaign_id
+				select o.status from mail_outbox o join mail_campaign c on c.id = o.campaign_id
 				where c.post_slug = ? and o.status <> 'SENT'""", String.class, slug)).containsOnly("PENDING")
 			.hasSize(3);
 		assertThat(jdbc.queryForObject("""
-				select max(o.attempts) from mail_outbox o join newsletter_campaign c on c.id = o.campaign_id
+				select max(o.attempts) from mail_outbox o join mail_campaign c on c.id = o.campaign_id
 				where c.post_slug = ? and o.status = 'PENDING'""", Integer.class, slug)).isZero();
 		mvc.perform(get("/api/admin/newsletter/summary").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(jsonPath("$.remainingToday").value(0));
@@ -307,20 +308,21 @@ class NewsletterTest extends IntegrationTestSupport {
 				where campaign_id is not null and status = 'SENT' and sent_at > now() - interval '24 hours'""",
 				Long.class);
 		long campaignId = jdbc.queryForObject("""
-				insert into newsletter_campaign (post_slug, title, post_url, recipients)
+				insert into mail_campaign (post_slug, title, post_url, recipients)
 				values (?, 'filler', 'http://localhost:3000/', 0) returning id""", Long.class, uniqueSlug());
 		jdbc.update("""
 				insert into mail_outbox (kind, recipient, subject, html_body, text_body, status, sent_at, campaign_id)
 				select 'new_post', 'filler@example.com', 's', 'h', 't', 'SENT', now() - interval '1 hour', ?
 				from generate_series(1, ?)""", campaignId, 400 - sent - left);
-		jdbc.update("update newsletter_campaign set finished_at = now(), sent_count = 0, failed_count = 0 where id = ?",
+		jdbc.update("update mail_campaign set finished_at = now(), sent_count = 0, failed_count = 0 where id = ?",
 				campaignId);
 		return campaignId;
 	}
 
 	private AppUser subscriber(String locale) {
 		AppUser user = existingUser();
-		jdbc.update("update app_user set notify_new_posts = true, locale = ? where id = ?", locale, user.id());
+		jdbc.update("update app_user set notify_new_posts = true, marketing_consent_at = now(), marketing_opt_out_at = null, "
+				+ "locale = ? where id = ?", locale, user.id());
 		return users.requireById(user.id());
 	}
 
@@ -331,7 +333,7 @@ class NewsletterTest extends IntegrationTestSupport {
 
 	private int outboxRows(String slug) {
 		Integer count = jdbc.queryForObject("""
-				select count(*) from mail_outbox o join newsletter_campaign c on c.id = o.campaign_id
+				select count(*) from mail_outbox o join mail_campaign c on c.id = o.campaign_id
 				where c.post_slug = ?""", Integer.class, slug);
 		return count == null ? 0 : count;
 	}

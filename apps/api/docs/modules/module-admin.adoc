@@ -3,7 +3,12 @@
 |Base package
 |`com.vinhnq.api.admin`
 |Bean references
-|* `c.v.a.s.security.AccountLookup` (in Shared)
+|* `c.v.a.m.application.MailAutomations` (in Mail)
+* `c.v.a.m.application.MailSamples` (in Mail)
+* `c.v.a.m.application.MailService` (in Mail)
+* `c.v.a.m.application.MailProperties` (in Mail)
 * `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.s.security.AccountLookup` (in Shared)
+* `c.v.a.u.application.CurrentUser` (in User)
 * `c.v.a.s.security.SessionImpersonation` (in Shared)
 |===

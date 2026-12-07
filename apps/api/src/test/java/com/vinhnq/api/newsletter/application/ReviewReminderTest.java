@@ -13,6 +13,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** The evening review reminder: who gets it, once a day, with the unsubscribe link, against real Postgres. */
@@ -20,6 +22,9 @@ class ReviewReminderTest extends IntegrationTestSupport {
 
 	@Autowired
 	ReviewReminderService reminders;
+
+	@Autowired
+	MailAutomations automations;
 
 	/** 19:40 Vietnam time today: inside the default 19:30–21:00 window. */
 	private final Instant now = at(LocalTime.of(19, 40));
@@ -129,6 +134,22 @@ class ReviewReminderTest extends IntegrationTestSupport {
 		assertThat(reminders.run(now, new ReviewReminderProperties(false, null, null, 2))).isZero();
 		assertThat(reminders.run(now, new ReviewReminderProperties(true, null, null, 2))).isEqualTo(5);
 		assertThat(remindedToday()).containsExactlyInAnyOrderElementsOf(members.stream().map(AppUser::id).toList());
+	}
+
+	@Test
+	void givenAdminSwitchedTheReminderOff_whenRun_thenNothingIsQueued_andOnAgainSends() {
+		AppUser member = consented("vi");
+		progress(member, "{\"cards\": {\"kb-a\": {\"box\": 1, \"due\": 1}}}");
+		AppUser owner = existingUser(com.vinhnq.api.rbac.domain.SystemRole.OWNER);
+		try {
+			automations.setEnabled(owner.id(), MailAutomation.REVIEW_REMINDER, false);
+			assertThat(reminders.run(now)).isZero();
+			assertThat(remindedToday()).doesNotContain(member.id());
+		}
+		finally {
+			automations.setEnabled(owner.id(), MailAutomation.REVIEW_REMINDER, true);
+		}
+		assertThat(reminders.run(now)).isEqualTo(1);
 	}
 
 	@Test

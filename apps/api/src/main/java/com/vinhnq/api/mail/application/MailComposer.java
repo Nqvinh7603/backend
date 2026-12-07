@@ -1,8 +1,11 @@
 package com.vinhnq.api.mail.application;
 
+import com.vinhnq.api.mail.domain.CampaignMail;
 import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.mail.domain.MailMarkdown;
 import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.mail.domain.NewPostMail;
 import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.mail.domain.WelcomeMail;
@@ -115,6 +118,82 @@ public class MailComposer {
 		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
 		return new MailMessage(MailKinds.REVIEW_REMINDER, to, (String) model.get("subject"), rendered.html(),
 				rendered.text(), oneClickUrl);
+	}
+
+	/**
+	 * An offer or announcement campaign: the admin's Markdown body (escaped, see {@link MailMarkdown}), the Pro offer
+	 * box when there is one, an optional button. Marketing mail: one-click unsubscribe in the footer and the header.
+	 */
+	public MailMessage campaign(String kind, MailLocale locale, String to, CampaignMail mail, String unsubscribePageUrl,
+			String oneClickUrl) {
+		return campaignMessage(kind, locale, to, mail, "campaign.reason", unsubscribePageUrl, oneClickUrl);
+	}
+
+	/**
+	 * Monday evening digest: questions learned last week, the streak, cards due, one next step (review when cards are
+	 * due, else learn). Consent-based, with the one-click unsubscribe.
+	 *
+	 * @param url absolute link of the next step, already in the member's language and tagged
+	 */
+	public MailMessage weeklyDigest(MailLocale locale, String to, int learned, int streak, int due, int minutes,
+			String url, String unsubscribePageUrl, String oneClickUrl) {
+		List<String> lines = new java.util.ArrayList<>();
+		if (learned > 0) {
+			lines.add("- " + m("digest.learned", locale, learned));
+		}
+		if (streak > 1) {
+			lines.add("- " + m("digest.streak", locale, streak));
+		}
+		if (due > 0) {
+			lines.add("- " + m("digest.due", locale, due));
+		}
+		String next = due > 0 ? m("digest.next.review", locale, due, minutes) : m("digest.next.learn", locale);
+		String body = String.join("\n", lines) + "\n\n**" + next + "**";
+		CampaignMail mail = new CampaignMail(m("digest.subject", locale), m("digest.heading", locale, learned), body, url,
+				m(due > 0 ? "digest.cta.review" : "digest.cta.learn", locale), null);
+		return campaignMessage(MailKinds.WEEKLY_DIGEST, locale, to, mail, "digest.reason", unsubscribePageUrl,
+				oneClickUrl);
+	}
+
+	private MailMessage campaignMessage(String kind, MailLocale locale, String to, CampaignMail mail, String reasonKey,
+			String unsubscribePageUrl, String oneClickUrl) {
+		String bodyText = MailMarkdown.text(mail.body());
+		String preheader = bodyText.isBlank() ? mail.subject() : bodyText.lines().findFirst().orElse(mail.subject());
+		Map<String, Object> model = common(locale, mail.subject(),
+				preheader.length() > 140 ? preheader.substring(0, 140) : preheader, m(reasonKey, locale));
+		model.put("heading", mail.heading() == null || mail.heading().isBlank() ? null : mail.heading());
+		model.put("bodyHtml", MailMarkdown.html(mail.body()));
+		model.put("bodyText", bodyText);
+		model.put("offerLines", null);
+		model.put("offerCode", null);
+		model.put("offerCodeLabel", m("campaign.offer.codeLabel", locale));
+		CampaignMail.Offer offer = mail.offer();
+		if (offer != null) {
+			List<String> offerLines = new java.util.ArrayList<>();
+			offerLines.add(m("campaign.offer.price", locale, offer.planName(), vnd(locale, offer.priceVnd()),
+					vnd(locale, offer.regularVnd())));
+			if (offer.code() == null) {
+				offerLines.add(m("campaign.offer.auto", locale));
+			}
+			offerLines.add(offer.endsAt() == null ? m("campaign.offer.open", locale)
+					: m("campaign.offer.ends", locale, offer.daysLeft() == null ? 0 : offer.daysLeft(),
+							java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+								.format(offer.endsAt().minusMillis(1).atZone(MarketingCap.ZONE))));
+			model.put("offerLines", offerLines);
+			model.put("offerCode", offer.code());
+		}
+		model.put("url", mail.ctaUrl());
+		model.put("label", mail.ctaLabel());
+		model.put("unsubscribeUrl", unsubscribePageUrl);
+		model.put("unsubscribeLabel", m("campaign.unsubscribe", locale));
+		MailRenderer.Rendered rendered = renderer.render("campaign", locale, model);
+		return new MailMessage(kind, to, mail.subject(), rendered.html(), rendered.text(), oneClickUrl);
+	}
+
+	/** {@code 39.000 ₫} in Vietnamese, {@code 39,000 VND} in English. */
+	public String vnd(MailLocale locale, int amount) {
+		return locale == MailLocale.EN ? String.format(java.util.Locale.US, "%,d VND", amount)
+				: String.format(java.util.Locale.forLanguageTag("vi-VN"), "%,d ₫", amount);
 	}
 
 	/**

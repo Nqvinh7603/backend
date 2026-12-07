@@ -38,6 +38,7 @@ Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Us
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Content, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")

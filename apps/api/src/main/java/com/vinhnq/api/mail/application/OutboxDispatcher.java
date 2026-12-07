@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class OutboxDispatcher {
 
-	private static final Duration RETENTION = Duration.ofDays(30);
+	/** Longer than any calendar month, so the admin Email screen can count the whole month (Resend: 3,000 a month). */
+	private static final Duration RETENTION = Duration.ofDays(40);
 
 	/** The bulk cap counts sends in a rolling window, like Gmail's own daily limit. */
 	static final Duration BULK_WINDOW = Duration.ofHours(24);

@@ -51,7 +51,7 @@ public class MailService {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean enqueueMarketing(long userId, String kind, Long campaignId, MailMessage message) {
-		if (!marketing.claim(userId, kind, MarketingCap.monthStart(Instant.now()), MarketingCap.PER_MONTH)) {
+		if (!marketing.claim(userId, kind, campaignId, MarketingCap.monthStart(Instant.now()), MarketingCap.PER_MONTH)) {
 			return false;
 		}
 		if (campaignId == null) {
@@ -61,6 +61,12 @@ public class MailService {
 			outbox.addBulk(campaignId, message);
 		}
 		return true;
+	}
+
+	/** Stops a campaign: its rows still waiting are deleted (sent ones stay). @return rows removed */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public int cancelPending(long campaignId) {
+		return outbox.deletePending(campaignId);
 	}
 
 	/** Delivery counts per campaign; campaigns without outbox rows are absent. */

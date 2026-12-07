@@ -20,18 +20,19 @@ public class MarketingSendRepository {
 	 *
 	 * @return whether the mail may be queued
 	 */
-	public boolean claim(long userId, String kind, Instant since, int cap) {
+	public boolean claim(long userId, String kind, Long campaignId, Instant since, int cap) {
 		jdbc.sql("select 1 from (select pg_advisory_xact_lock(hashtext('marketing-mail'), hashtext(cast(:u as text)))) l")
 			.param("u", userId)
 			.query(Integer.class)
 			.single();
 		return jdbc.sql("""
-				insert into marketing_send (user_id, kind)
-				select :u, :kind
+				insert into marketing_send (user_id, kind, campaign_id)
+				select :u, :kind, :campaign
 				where (select count(*) from marketing_send where user_id = :u and queued_at >= :since) < :cap
 				""")
 			.param("u", userId)
 			.param("kind", kind)
+			.param("campaign", campaignId, java.sql.Types.BIGINT)
 			.param("since", Timestamp.from(since))
 			.param("cap", cap)
 			.update() == 1;

@@ -2,8 +2,10 @@ package com.vinhnq.api.activation.application;
 
 import com.vinhnq.api.activation.domain.Onboarding;
 import com.vinhnq.api.activation.persistence.OnboardingRepository;
+import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.WelcomeMail;
 import com.vinhnq.api.pro.application.ProTrialProperties;
@@ -44,17 +46,20 @@ public class WelcomeMailService {
 
 	private final ProTrialProperties trial;
 
+	private final MailAutomations automations;
+
 	private final String baseUrl;
 
 	private final Clock clock = Clock.systemUTC();
 
 	WelcomeMailService(OnboardingRepository onboarding, UserService users, MailService mail, MailComposer composer,
-			ProTrialProperties trial, AppProperties app) {
+			ProTrialProperties trial, MailAutomations automations, AppProperties app) {
 		this.onboarding = onboarding;
 		this.users = users;
 		this.mail = mail;
 		this.composer = composer;
 		this.trial = trial;
+		this.automations = automations;
 		this.baseUrl = app.baseUrl();
 	}
 
@@ -63,7 +68,8 @@ public class WelcomeMailService {
 	public boolean send(long userId) {
 		AppUser user = users.findById(userId).orElse(null);
 		Instant now = clock.instant();
-		if (user == null || !user.isActive() || !now.isBefore(user.createdAt().plus(Onboarding.WINDOW))) {
+		if (user == null || !user.isActive() || !now.isBefore(user.createdAt().plus(Onboarding.WINDOW))
+				|| !automations.isEnabled(MailAutomation.WELCOME)) {
 			return false;
 		}
 		if (!onboarding.claimWelcomeMail(userId, now)) {

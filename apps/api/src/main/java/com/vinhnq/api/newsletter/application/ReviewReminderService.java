@@ -1,10 +1,13 @@
 package com.vinhnq.api.newsletter.application;
 
+import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
+import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
 import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
+import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,17 +46,23 @@ public class ReviewReminderService {
 
 	private final ReviewReminderProperties properties;
 
+	private final MailAutomations automations;
+
+	private final WeeklyDigestRepository digests;
+
 	private final String baseUrl;
 
 	ReviewReminderService(ReviewReminderRepository repository, ReengageRepository reengage, MailService mail,
 			MailComposer composer, NewsletterService newsletter, ReviewReminderProperties properties,
-			AppProperties app) {
+			MailAutomations automations, WeeklyDigestRepository digests, AppProperties app) {
 		this.repository = repository;
 		this.reengage = reengage;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
 		this.properties = properties;
+		this.automations = automations;
+		this.digests = digests;
 		this.baseUrl = app.baseUrl();
 	}
 
@@ -66,12 +75,14 @@ public class ReviewReminderService {
 	/** {@link #run(Instant)} with explicit settings. */
 	@Transactional
 	public int run(Instant now, ReviewReminderProperties settings) {
-		if (!settings.enabled() || !settings.inWindow(LocalTime.ofInstant(now, ReengageService.ZONE))) {
+		if (!settings.enabled() || !settings.inWindow(LocalTime.ofInstant(now, ReengageService.ZONE))
+				|| !automations.isEnabled(MailAutomation.REVIEW_REMINDER)) {
 			return 0;
 		}
 		repository.lockSender();
 		Instant dayAgo = now.minus(Duration.ofDays(1));
-		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - repository.sentSince(dayAgo);
+		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - repository.sentSince(dayAgo)
+				- digests.sentSince(dayAgo);
 		LocalDate day = LocalDate.ofInstant(now, ReengageService.ZONE);
 		repository.purgeBefore(day.minusDays(KEEP_DAYS));
 		int sent = 0;
