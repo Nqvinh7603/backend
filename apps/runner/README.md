@@ -91,7 +91,9 @@ The queue is the `code_job` table; any number of runners on any number of hosts 
 1. Give the new host a private path to Postgres (WireGuard/Tailscale; then publish the port only on that interface, e.g. `ports: ["10.8.0.1:5432:5432"]` on `db`). Do not expose Postgres to the Internet.
 2. The role already exists on the main VPS (created by the deploy). Use the same `RUNNER_DB_PASSWORD` from `~/sob/.env`, or give the host its own role by running `runner-role.sql` with another name.
 3. On the new host: `docker compose -p sob-runner --env-file runner.env -f infra/compose.runner-host.yml up -d` with `RUNNER_ID=<unique>`, `DB_URL=jdbc:postgresql://10.8.0.1:5432/backend`, `RUNNER_DB_USER=sob_runner`, `RUNNER_DB_PASSWORD=…`, `SANDBOX_TAG`/`RUNNER_TAG`.
-4. Slots per host: `RUNNER_SLOTS` (comma list); add `sandbox-N` + its volume for each (the runner image already has `/sandbox/1..4`).
+4. Slots per host: one by default; for two set `COMPOSE_PROFILES=runner-slot-2` and `RUNNER_SLOTS=/sandbox/1,/sandbox/2`. More: add `sandbox-N` + its volume for each (the runner image already has `/sandbox/1..4`).
+
+Production (since 07/12/2026): the web box runs without the `coderunner` profile; the runner host is vinh-vps, brought up by the `runner-host` job of `platform.yml` (on every runner build, or `workflow_dispatch`) from `~/sob-runner/runner.env`.
 
 Limits are config, not code: `CODE_RUNS_PER_MINUTE`, `CODE_RUNS_PER_DAY`, `CODE_MAX_QUEUED` (API), `RUNNER_SLOTS` (compose) / `SLOT_DIRS` (runner), `COMPILE_TIMEOUT_MS`, `POLL_INTERVAL_MS`, `HEARTBEAT_MS` (runner), per-exercise `timeLimitMs` / `memoryMb`.
 

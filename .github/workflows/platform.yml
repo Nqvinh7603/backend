@@ -163,11 +163,15 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - if: env.PUSH == 'true'
         run: docker push ghcr.io/nqvinh7603/sob-web:$TAG
-      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
       - name: Clean up local images (self-hosted)
         if: always() && runner.environment == 'self-hosted'
         run: |
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
           docker image prune -f >/dev/null 2>&1 || true
           docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
@@ -204,11 +208,15 @@ jobs:
           file: apps/api/Dockerfile.ci
           push: ${{ env.PUSH == 'true' }}
           tags: ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
-      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
       - name: Clean up local images (self-hosted)
         if: always() && runner.environment == 'self-hosted'
         run: |
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
           docker image prune -f >/dev/null 2>&1 || true
           docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
@@ -251,11 +259,15 @@ jobs:
           file: apps/sandbox/Dockerfile
           push: ${{ env.PUSH == 'true' }}
           tags: ghcr.io/nqvinh7603/sob-sandbox:${{ env.TAG }}
-      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local + cache build để ổ không đầy (lỗi 07/12).
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
       - name: Clean up local images (self-hosted)
         if: always() && runner.environment == 'self-hosted'
         run: |
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | xargs -r docker rmi -f >/dev/null 2>&1 || true
+          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
           docker image prune -f >/dev/null 2>&1 || true
           docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
@@ -405,3 +417,59 @@ jobs:
       - name: Resume watchdog
         if: always()
         run: rm -f ~/sob/deploying
+
+  # Máy chấm bài tập code (runner + sandbox) chạy trên vinh-vps, tách khỏi máy web (prod không bật profile coderunner).
+  # infra/compose.runner-host.yml, cấu hình + mật khẩu ở ~/sob-runner/runner.env (chmod 600, không nằm trong repo).
+  # Chạy sau deploy để API đã chạy Flyway và runner-role.sql trước khi runner mới lấy job.
+  runner-host:
+    needs: [changes, runner, deploy]
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.runner.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, build]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: infra
+      - name: Pull and start
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUNNER_BUILT: ${{ needs.runner.result == 'success' }}
+        run: |
+          envf=~/sob-runner/runner.env
+          [ -f "$envf" ] || { echo "::error::$envf missing"; exit 1; }
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          set_tag() { grep -q "^$1=" "$envf" && sed -i "s/^$1=.*/$1=$TAG/" "$envf" || echo "$1=$TAG" >> "$envf"; }
+          if [ "$RUNNER_BUILT" = "true" ]; then set_tag RUNNER_TAG; set_tag SANDBOX_TAG; fi
+          compose() { docker compose -p sob-runner --env-file "$envf" -f infra/compose.runner-host.yml "$@"; }
+          compose pull --quiet
+          compose up -d --remove-orphans
+          compose ps
+          docker logout ghcr.io >/dev/null 2>&1 || true
+      # Thiếu heartbeat thì chỉ cảnh báo: API trả 503 runner_unavailable, web hiện "Máy chấm đang bảo trì".
+      - name: Runner heartbeat
+        run: |
+          envf=~/sob-runner/runner.env
+          envv() { grep "^$1=" "$envf" | tail -1 | cut -d= -f2-; }
+          # DB_URL dạng jdbc:postgresql://host[:port]/db[?params]
+          rest=$(envv DB_URL); rest=${rest#jdbc:postgresql://}
+          hostport=${rest%%/*}; db=${rest#*/}; db=${db%%\?*}
+          host=${hostport%:*}; port=5432; [ "$hostport" != "$host" ] && port=${hostport##*:}
+          dbpsql() {
+            PGPASSWORD="$(envv RUNNER_DB_PASSWORD)" docker run --rm -i -e PGPASSWORD -e PGSSLMODE=require postgres:16-alpine \
+              psql -h "$host" -p "$port" -U "$(envv RUNNER_DB_USER)" -d "$db" "$@"
+          }
+          id=$(envv RUNNER_ID)
+          for i in $(seq 1 20); do
+            n=$(dbpsql -tAc \
+              "select count(*) from code_runner where id = '$id' and seen_at > now() - interval '1 minute'" 2>/dev/null || echo 0)
+            [ "${n:-0}" -ge 1 ] && { echo "runner $id online"; exit 0; }
+            sleep 3
+          done
+          echo "::warning::no heartbeat from runner $id"
+          docker compose -p sob-runner --env-file "$envf" -f infra/compose.runner-host.yml logs --tail 30 runner sandbox-1
