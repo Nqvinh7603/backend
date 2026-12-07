@@ -235,6 +235,42 @@ class SandboxSecurityIT {
 	}
 
 	@Test
+	void a_test_cannot_read_the_inputs_of_the_other_tests() throws Exception {
+		// Given: hidden inputs t2/t3; test 1 tries every way to the staged input files.
+		String peek = """
+				import java.io.*;
+				import java.nio.file.*;
+				public class Main {
+				    public static void main(String[] a) throws Exception {
+				        String mine = new BufferedReader(new InputStreamReader(System.in)).readLine();
+				        System.out.println("MINE " + mine);
+				        if (!"peek".equals(mine)) return;
+				        try (var walk = Files.walk(Path.of("/work"))) {
+				            walk.forEach(p -> {
+				                try { if (Files.isRegularFile(p)) System.out.println("READ " + p + " " + Files.readString(p)); }
+				                catch (Exception e) { System.out.println("DENIED " + p); }
+				            });
+				        } catch (Exception e) { System.out.println("WALK_STOPPED " + e.getClass().getSimpleName()); }
+				        for (String p : new String[] { "/work/t2.in", "/work/in/t2.in", "/io/job/t2.in" })
+				            try { System.out.println("READ " + p + " " + Files.readString(Path.of(p))); }
+				            catch (Exception e) { System.out.println("DENIED " + p); }
+				    }
+				}
+				""";
+
+		// When
+		JsonNode result = run(peek, List.of("peek\n", "HIDDEN_TWO\n", "HIDDEN_THREE\n"), 3000, 64);
+
+		// Then: each test still gets its own stdin, and test 1 saw none of the others.
+		assertThat(result.at("/compile/ok").asBoolean()).isTrue();
+		JsonNode tests = result.get("tests");
+		String first = tests.get(0).get("stdout").asString();
+		assertThat(first).contains("MINE peek").doesNotContain("HIDDEN_TWO").doesNotContain("HIDDEN_THREE");
+		assertThat(tests.get(1).get("stdout").asString()).contains("MINE HIDDEN_TWO");
+		assertThat(tests.get(2).get("stdout").asString()).contains("MINE HIDDEN_THREE");
+	}
+
+	@Test
 	void compile_errors_come_back_with_line_numbers() throws Exception {
 		JsonNode result = run("public class Main {\n  public static void main(String[] a) {\n    int x = \"text\";\n  }\n}\n",
 				List.of(""), 2000, 64);
