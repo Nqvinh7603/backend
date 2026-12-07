@@ -143,8 +143,9 @@ app:
     max-attempts: 8
     bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # newsletter mails per rolling 24h; Gmail allows ~500/day in all
   login:
-    max-failures-per-email: 5
+    max-failures-per-email-and-ip: 5 # a stranger guessing from their IP cannot lock the owner out
     max-failures-per-ip: 20
+    max-failures-per-email: 50 # ceiling across all IPs
     window: 15m
     max-mails-per-window: 3
   turnstile:

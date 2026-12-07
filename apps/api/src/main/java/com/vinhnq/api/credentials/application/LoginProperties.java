@@ -8,23 +8,25 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * Password login throttling (app.login.*); defaults: 5 failures per email and 20 per IP per 15 minutes, 3 mails
- * per recipient per window.
+ * Password login throttling (app.login.*); defaults per 15 minutes: 5 failures per (email, IP), 20 per IP, 50 per
+ * email across all IPs; 3 mails per recipient per window.
  */
 @Validated
 @ConfigurationProperties("app.login")
-public record LoginProperties(@Min(1) int maxFailuresPerEmail, @Min(1) int maxFailuresPerIp, @NotNull Duration window,
-		@Min(1) int maxMailsPerWindow) {
+public record LoginProperties(@Min(1) int maxFailuresPerEmailAndIp, @Min(1) int maxFailuresPerIp,
+		@Min(1) int maxFailuresPerEmail, @NotNull Duration window, @Min(1) int maxMailsPerWindow) {
 
 	public LoginProperties {
-		maxFailuresPerEmail = maxFailuresPerEmail == 0 ? 5 : maxFailuresPerEmail;
+		maxFailuresPerEmailAndIp = maxFailuresPerEmailAndIp == 0 ? 5 : maxFailuresPerEmailAndIp;
 		maxFailuresPerIp = maxFailuresPerIp == 0 ? 20 : maxFailuresPerIp;
+		maxFailuresPerEmail = maxFailuresPerEmail == 0 ? 50 : maxFailuresPerEmail;
 		window = window == null ? Duration.ofMinutes(15) : window;
 		maxMailsPerWindow = maxMailsPerWindow == 0 ? 3 : maxMailsPerWindow;
 	}
 
 	LoginLimits limits() {
-		return new LoginLimits(maxFailuresPerEmail, maxFailuresPerIp, window, maxMailsPerWindow);
+		return new LoginLimits(maxFailuresPerEmailAndIp, maxFailuresPerIp, maxFailuresPerEmail, window,
+				maxMailsPerWindow);
 	}
 
 }

@@ -20,6 +20,11 @@ interface LoginAttemptJpaRepository extends Repository<LoginAttemptEntity, Long>
 			value = "select count(*) from login_attempt where ip = :ip and not success and at > :since")
 	long countFailuresByIp(String ip, Instant since);
 
+	@Query(nativeQuery = true, value = """
+			select count(*) from login_attempt where email = :email and ip = :ip and not success and at > :since
+			""")
+	long countFailuresByEmailAndIp(String email, String ip, Instant since);
+
 	@Modifying
 	@Query(nativeQuery = true, value = "delete from login_attempt where at < :before")
 	int deleteBefore(Instant before);
