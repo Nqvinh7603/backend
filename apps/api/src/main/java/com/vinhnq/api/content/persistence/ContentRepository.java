@@ -375,14 +375,16 @@ public class ContentRepository {
 
 	/**
 	 * Catalog items whose title (either language) is close to {@code title}: pg_trgm similarity on the lower-cased
-	 * titles. The catalog is a few thousand rows, so a scan is fine (no trigram index needed).
+	 * titles, or word_similarity when the short submitted title matches part of a longer catalog title. The catalog is a few thousand rows, so a scan is fine (no trigram index needed).
 	 */
 	public List<ContentMatch> similarTitles(String title, double threshold, int limit) {
 		return jdbc.sql("""
 				select content_type, slug, group_key, coalesce(title_vi, title_en) as title, score from (
 				  select content_type, slug, group_key, title_vi, title_en,
 				         greatest(coalesce(similarity(lower(title_vi), lower(:title)), 0),
-				                  coalesce(similarity(lower(title_en), lower(:title)), 0)) as score
+				                  coalesce(similarity(lower(title_en), lower(:title)), 0),
+				                  coalesce(word_similarity(lower(:title), lower(title_vi)), 0),
+				                  coalesce(word_similarity(lower(:title), lower(title_en)), 0)) as score
 				  from content_item) s
 				where score >= :threshold
 				order by score desc, slug

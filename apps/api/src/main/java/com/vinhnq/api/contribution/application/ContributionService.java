@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ContributionService {
 
 	/** pg_trgm similarity from which a title counts as a possible duplicate. */
-	static final double SIMILAR_THRESHOLD = 0.35;
+	static final double SIMILAR_THRESHOLD = 0.4;
 
 	static final int SIMILAR_LIMIT = 5;
 

@@ -68,7 +68,7 @@ class ContributionController {
 	}
 
 	record ProgramSubmissionRequest(@NotNull @Pattern(regexp = "QUESTION|POST") String type,
-			@Pattern(regexp = "[a-z0-9-]{1,64}") String topic, @Pattern(regexp = "junior|mid|senior") String level,
+			@Pattern(regexp = "[a-z0-9-]{0,64}") String topic, @Pattern(regexp = "junior|mid|senior") String level,
 			@NotNull @Pattern(regexp = "vi|en") String locale, @NotBlank @Size(max = 200) String title,
 			@NotBlank @Size(max = ContributorProgram.MAX_POST_BODY) String body, @Size(max = 1000) String context,
 			@Size(max = 60) String creditName, @NotNull @AssertTrue(message = "must accept the contributor terms") Boolean acceptTerms,
