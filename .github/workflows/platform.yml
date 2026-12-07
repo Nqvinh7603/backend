@@ -27,7 +27,8 @@ env:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     outputs:
       web: ${{ steps.filter.outputs.web == 'true' || github.event_name == 'workflow_dispatch' }}
       api: ${{ steps.filter.outputs.api == 'true' || github.event_name == 'workflow_dispatch' }}
@@ -60,7 +61,8 @@ jobs:
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -86,9 +88,12 @@ jobs:
       # nên bước này chỉ kiểm (~2 s, không mở trình duyệt); có sơ đồ mới chưa commit thì cài Chromium và vẽ (~30 s).
       # Test diagrams-present chạy sau bước này để chắc mọi sơ đồ đều có SVG.
       - run: node scripts/build-diagrams.mjs --check || (npx playwright install --with-deps --only-shell chromium && node scripts/build-diagrams.mjs)
-      - run: npm run typecheck
-      - run: npm run check:arch
-      - run: npm run test --if-present
+      - if: github.event_name != 'push'
+        run: npm run typecheck
+      - if: github.event_name != 'push'
+        run: npm run check:arch
+      - if: github.event_name != 'push'
+        run: npm run test --if-present
       # Luật chuyển tiếp /api/* được ghi lúc build: trỏ vào service "api" trong docker compose.
       # Nhiều trang dựng sẵn: heap mặc định 2 GB của Node không đủ (máy GitHub có 16 GB).
       - run: npx next build
@@ -161,7 +166,8 @@ jobs:
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 20
     defaults:
       run:
@@ -174,7 +180,8 @@ jobs:
           java-version: 25
           cache: maven
       # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
-      - run: ./mvnw -B -q verify
+      # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
+      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
       - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
       - uses: docker/login-action@v4
         if: env.PUSH == 'true'
@@ -194,7 +201,8 @@ jobs:
   runner:
     needs: changes
     if: needs.changes.outputs.runner == 'true'
-    runs-on: ubuntu-latest
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
     defaults:
       run:
@@ -206,7 +214,8 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-      - run: ./mvnw -B -q verify
+      # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
+      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
       - uses: docker/login-action@v4
         if: env.PUSH == 'true'
         with:
