@@ -153,7 +153,10 @@ services:
 
   # Lấy job từ Postgres (FOR UPDATE SKIP LOCKED) và chuyển cho các sandbox qua thư mục tmpfs; không chạy mã người dùng.
   # Thêm máy runner khác: apps/runner/README.md ("Thêm một máy runner").
+  # Chạy bài tập code (runner + sandbox-1): chỉ bật khi COMPOSE_PROFILES có "coderunner". Máy dùng chung với dự án khác thì tắt
+  # (không chạy mã người dùng trên máy đó); API trả 503 cho lệnh chạy, phần đọc bài tập vẫn bình thường.
   runner:
+    profiles: ["coderunner"]
     image: ghcr.io/nqvinh7603/sob-runner:${RUNNER_TAG:-${IMAGE_TAG:?missing}}
     restart: unless-stopped
     depends_on:
@@ -183,6 +186,7 @@ services:
 
   sandbox-1:
     <<: *sandbox
+    profiles: ["coderunner"]
     environment:
       JOB_UID: "61001"
     tmpfs:
