@@ -5,6 +5,7 @@ import {
   FileText,
   FolderGit2,
   Gift,
+  GitPullRequest,
   HandHeart,
   Languages,
   LayoutDashboard,
@@ -45,7 +46,10 @@ export type NavItem = {
   anyPermission?: string[];
   // Nhóm Quản trị: các loại việc đang chờ của trang, cộng lại thành ô số bên phải.
   badges?: BadgeKey[];
+  // Tính năng chưa ra mắt: chỉ hiện khi /api/me bật cờ đó (features/review-pr/gate.ts), không vào sitemap.
+  feature?: FeatureKey;
 };
+export type FeatureKey = "reviewPr";
 export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: NavItem[] };
 
 // Icon từng mục quản trị: cùng bộ lucide, nét 17px như các mục khác.
@@ -73,7 +77,8 @@ function adminItems(locale: Locale): NavItem[] {
   }));
 }
 
-export function canSee(item: NavItem, permissions: readonly string[] | undefined) {
+export function canSee(item: NavItem, permissions: readonly string[] | undefined, features?: Partial<Record<FeatureKey, boolean>>) {
+  if (item.feature && features?.[item.feature] !== true) return false;
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
@@ -93,6 +98,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
         { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice"] },
+        { key: "review-pr", label: menu.reviewPr, href: href("/review-pr/"), icon: GitPullRequest, match: ["/review-pr"], feature: "reviewPr" },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],
