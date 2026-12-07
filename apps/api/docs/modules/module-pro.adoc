@@ -34,7 +34,7 @@ _Others_
 * `c.v.a.m.application.MailAutomations` (in Mail)
 * `c.v.a.u.application.CurrentUser` (in User)
 |Events listened to
-|* `c.v.a.p.domain.ProOrderPaid` (async) 
-* `c.v.a.i.domain.InviteAccepted` 
+|* `c.v.a.i.domain.InviteAccepted` 
 * `c.v.a.p.domain.ProOrderClaimed` (async) 
+* `c.v.a.p.domain.ProOrderPaid` (async) 
 |===
