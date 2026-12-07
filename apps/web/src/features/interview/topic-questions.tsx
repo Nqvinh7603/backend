@@ -120,25 +120,24 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
   );
 }
 
-// Thẻ bộ câu: vạch màu chặng 4px trên cùng, ô icon bộ câu (như ô logo ở Hôm nay) cạnh số thứ tự và tên, mô tả 2 dòng,
-// chip cấp độ. Thanh tiến độ chỉ hiện khi đã học ít nhất một câu của bộ (0/n với người chưa học chỉ là nhiễu).
+// Thẻ bộ câu: chỉ một viền ngoài (không vạch màu, không gạch chia, không chip viền cho đỡ rối mắt); ô icon nền nhạt màu
+// chủ đề cạnh số thứ tự và tên, mô tả 2 dòng, một dòng cấp độ dạng chữ. Thanh tiến độ chỉ hiện khi đã học ít nhất một câu của bộ (0/n với người chưa học chỉ là nhiễu).
 function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; href: string; order: number; sub: TopicBlock["subtopics"][number]; rows: Row[]; labels: Labels }) {
   const done = rows.filter((row) => row.isDone).length;
   const isComplete = done === rows.length;
   return (
     <li className="min-w-0">
       <Link href={href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
-        <div className="h-1 shrink-0" style={{ backgroundColor: topicColor(topic) }} aria-hidden="true" />
         <div className="flex flex-1 flex-col p-5">
           <div className="flex items-center gap-4">
-            <SetIcon topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
+            <SetIcon plain topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
             <div className="min-w-0">
               <p className="text-meta text-muted-foreground tabular-nums">{labels.setNumber.replace("{index}", String(order).padStart(2, "0"))}</p>
               <h3 className="text-item text-foreground group-hover:text-primary">{sub.title}</h3>
             </div>
           </div>
           <p className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{sub.description}</p>
-          <LevelChips rows={rows} labels={labels} className="mt-4" />
+          <LevelLine rows={rows} labels={labels} className="mt-3" />
           {done > 0 && (
             <div className="mt-4 flex items-center gap-3" aria-label={`${labels.learned} ${done}/${rows.length}`}>
               <div className="h-1 flex-1 bg-border" aria-hidden="true">
@@ -150,7 +149,7 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
             </div>
           )}
           <div className="mt-auto pt-4">
-            <div className={cn("flex items-center justify-between border-t border-border pt-3 text-ui font-semibold", isComplete ? "text-success" : "text-primary")}>
+            <div className={cn("flex items-center justify-between text-ui font-semibold", isComplete ? "text-success" : "text-primary")}>
               {isComplete ? labels.setDone : `${labels.openSet} · ${rows.length} ${labels.questions}`}
               {isComplete ? <Check className="size-4" aria-hidden="true" /> : <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
             </div>
@@ -161,18 +160,12 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
   );
 }
 
-function LevelChips({ rows, labels, className }: { rows: Row[]; labels: Labels; className?: string }) {
+function LevelLine({ rows, labels, className }: { rows: Row[]; labels: Labels; className?: string }) {
+  const parts = LEVELS.map((level) => ({ level, count: rows.filter((row) => row.item.level === level).length })).filter(({ count }) => count > 0);
   return (
-    <div className={cn("flex flex-wrap gap-1.5", className)}>
-      {LEVELS.map((level) => ({ level, count: rows.filter((row) => row.item.level === level).length }))
-        .filter(({ count }) => count > 0)
-        .map(({ level, count }) => (
-          <span key={level} className="inline-flex h-6 items-center gap-1.5 border border-border bg-card px-2 text-tag text-foreground">
-            {labels.levels[level]}
-            <span className="text-muted-foreground tabular-nums">{count}</span>
-          </span>
-        ))}
-    </div>
+    <p className={cn("text-meta text-muted-foreground tabular-nums", className)}>
+      {parts.map(({ level, count }) => `${labels.levels[level]} ${count}`).join(" · ")}
+    </p>
   );
 }
 
