@@ -9,7 +9,7 @@ subtopics:
     description: "Ramping up on a codebase and taking on an unfamiliar feature."
   - id: project-stories
     title: "Project stories"
-    description: "An end-to-end pet project and your most memorable bug."
+    description: "Introducing a project, your role, the hardest problem, scale and hindsight."
   - id: code-review
     title: "Code review"
     description: "Preparing a PR, what to look for, keeping review from becoming a bottleneck."

@@ -9,7 +9,7 @@ subtopics:
     description: "Làm quen codebase có sẵn và nhận tính năng chưa biết làm."
   - id: project-stories
     title: "Kể về dự án"
-    description: "Pet project end-to-end và bug bạn nhớ nhất."
+    description: "Giới thiệu dự án, vai trò, khó khăn lớn nhất, quy mô và nếu làm lại."
   - id: code-review
     title: "Code review"
     description: "Chuẩn bị PR, review nhìn gì và để review không thành bottleneck."
