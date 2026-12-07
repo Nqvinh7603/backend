@@ -1,5 +1,20 @@
 // Kiểu dữ liệu của /api/me/boards (module board của API). Ngày dạng "2026-12-31", thời điểm dạng ISO.
-export type BoardSummary = { id: number; title: string; color: string; starred: boolean; archived: boolean; lastOpenedAt: string | null; createdAt: string };
+// cardCount/doneCount/overdueCount/nextDue: thẻ đang hiện trên bảng (thẻ và danh sách chưa lưu trữ); "xong" là cờ done của thẻ.
+export type BoardSummary = {
+  id: number;
+  title: string;
+  color: string;
+  starred: boolean;
+  archived: boolean;
+  lastOpenedAt: string | null;
+  createdAt: string;
+  cardCount: number;
+  doneCount: number;
+  nextDue: string | null;
+  overdueCount: number;
+};
+// Thẻ ở dải "Sắp đến hạn": chưa xong, hạn trong N ngày tới hoặc đã quá hạn, trên bảng đang mở.
+export type DueCard = { cardId: number; boardId: number; boardTitle: string; boardColor: string; title: string; dueDate: string };
 export type ListView = { id: number; title: string; archived: boolean };
 export type Label = { id: number; name: string; color: string };
 export type CardSummary = {

@@ -11,8 +11,20 @@ public final class BoardViews {
 	private BoardViews() {
 	}
 
+	/**
+	 * A board tile. Counts cover the cards the board shows: not archived and in a list that is not archived.
+	 * {@code doneCount} counts cards marked done (the card's own "done" flag, not checklist progress);
+	 * {@code overdueCount} counts open cards due before today and {@code nextDue} is the earliest due date from today
+	 * on among open cards (null when none). "Today" is the Asia/Ho_Chi_Minh calendar day.
+	 */
 	public record BoardSummary(long id, String title, String color, boolean starred, boolean archived,
-			Instant lastOpenedAt, Instant createdAt) {
+			Instant lastOpenedAt, Instant createdAt, int cardCount, int doneCount, LocalDate nextDue,
+			int overdueCount) {
+	}
+
+	/** A card for the "Due soon" strip: open (not done), shown on an open board, due on or before today + days. */
+	public record DueCard(long cardId, long boardId, String boardTitle, String boardColor, String title,
+			LocalDate dueDate) {
 	}
 
 	/** One call loads a whole board (≤ 30 lists, ≤ 1000 cards), archived rows included and flagged. */

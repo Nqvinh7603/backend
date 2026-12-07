@@ -21,7 +21,7 @@ const card = (id: number, listId: number, extra: Partial<CardSummary> = {}): Car
 });
 
 const detail: BoardDetail = {
-  board: { id: 1, title: "B", color: "blue", starred: false, archived: false, lastOpenedAt: null, createdAt: "2026-12-01T00:00:00Z" },
+  board: { id: 1, title: "B", color: "blue", starred: false, archived: false, lastOpenedAt: null, createdAt: "2026-12-01T00:00:00Z", cardCount: 0, doneCount: 0, nextDue: null, overdueCount: 0 },
   lists: [
     { id: 10, title: "Todo", archived: false },
     { id: 11, title: "Old", archived: true },

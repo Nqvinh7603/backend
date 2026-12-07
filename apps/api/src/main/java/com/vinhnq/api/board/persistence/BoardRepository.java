@@ -16,7 +16,26 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class BoardRepository {
 
-	private static final String COLUMNS = "id, title, color, starred, archived, last_opened_at, created_at";
+	/** The member's calendar day (the site's audience is in Vietnam; other modules count days the same way). */
+	static final String TODAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date";
+
+	/**
+	 * Board columns plus per-board card stats in one pass: the lateral subquery reads the board's cards through
+	 * card_board_idx (≤ 1000 per board, ≤ 20 boards per member), so "my boards" stays one query with no N+1.
+	 */
+	private static final String SELECT = """
+			select b.id, b.title, b.color, b.starred, b.archived, b.last_opened_at, b.created_at,
+			       s.card_count, s.done_count, s.next_due, s.overdue_count
+			from board b
+			left join lateral (
+			    select count(*) as card_count,
+			           count(*) filter (where c.done) as done_count,
+			           min(c.due_date) filter (where not c.done and c.due_date >= %1$s) as next_due,
+			           count(*) filter (where not c.done and c.due_date < %1$s) as overdue_count
+			    from card c join board_list l on l.id = c.list_id
+			    where c.board_id = b.id and not c.archived and not l.archived
+			) s on true
+			""".formatted(TODAY);
 
 	private final JdbcClient jdbc;
 
@@ -40,14 +59,14 @@ public class BoardRepository {
 	}
 
 	public List<BoardSummary> all(long userId) {
-		return jdbc.sql("select " + COLUMNS + " from board where user_id = :u order by position, id")
+		return jdbc.sql(SELECT + "where b.user_id = :u order by b.position, b.id")
 			.param("u", userId)
 			.query(BoardRepository::summary)
 			.list();
 	}
 
 	public Optional<BoardSummary> find(long userId, long id) {
-		return jdbc.sql("select " + COLUMNS + " from board where id = :id and user_id = :u")
+		return jdbc.sql(SELECT + "where b.id = :id and b.user_id = :u")
 			.param("id", id)
 			.param("u", userId)
 			.query(BoardRepository::summary)
@@ -96,7 +115,8 @@ public class BoardRepository {
 
 	private static BoardSummary summary(ResultSet rs, int row) throws SQLException {
 		return new BoardSummary(rs.getLong("id"), rs.getString("title"), rs.getString("color"), rs.getBoolean("starred"),
-				rs.getBoolean("archived"), instant(rs, "last_opened_at"), instant(rs, "created_at"));
+				rs.getBoolean("archived"), instant(rs, "last_opened_at"), instant(rs, "created_at"), rs.getInt("card_count"),
+				rs.getInt("done_count"), CardRepository.date(rs, "next_due"), rs.getInt("overdue_count"));
 	}
 
 }
