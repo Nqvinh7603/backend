@@ -1,6 +1,8 @@
 package com.vinhnq.api.referral.persistence;
 
+import com.vinhnq.api.referral.domain.AdminReferral;
 import com.vinhnq.api.referral.domain.Learning;
+import com.vinhnq.api.referral.domain.ReferralFilter;
 import com.vinhnq.api.referral.domain.ReferralOverview;
 import com.vinhnq.api.referral.domain.ReferralStats;
 import com.vinhnq.api.referral.domain.ReferralStatus;
@@ -132,11 +134,12 @@ public class ReferralRepository {
 			.update();
 	}
 
-	public void markBlocked(long id, String reason) {
-		jdbc.sql("update referral set status = 'BLOCKED', reason = :reason where id = :id and status = 'PENDING'")
+	/** @return false when the referral is no longer PENDING */
+	public boolean markBlocked(long id, String reason) {
+		return jdbc.sql("update referral set status = 'BLOCKED', reason = :reason where id = :id and status = 'PENDING'")
 			.param("id", id)
 			.param("reason", reason)
-			.update();
+			.update() == 1;
 	}
 
 	/**
@@ -174,6 +177,96 @@ public class ReferralRepository {
 			.param("to", Timestamp.from(to))
 			.query((rs, n) -> new Learning(rs.getInt("items"), rs.getInt("days")))
 			.single();
+	}
+
+	/** A referral row an admin acts on, locked until commit. */
+	public record Locked(long id, long referrerId, long referredUserId, ReferralStatus status, String reason,
+			Instant createdAt) {
+	}
+
+	public Optional<Locked> lockById(long id) {
+		return jdbc.sql("""
+				select id, referrer_id, referred_user_id, status, reason, created_at from referral where id = :id for update
+				""")
+			.param("id", id)
+			.query((rs, n) -> new Locked(rs.getLong("id"), rs.getLong("referrer_id"), rs.getLong("referred_user_id"),
+					ReferralStatus.valueOf(rs.getString("status")), rs.getString("reason"),
+					rs.getTimestamp("created_at").toInstant()))
+			.optional();
+	}
+
+	/** An admin pays a BLOCKED or EXPIRED referral: the reason stays, who and when is kept. */
+	public boolean markApproved(long id, int referrerDays, int referredDays, long approvedBy) {
+		return jdbc.sql("""
+				update referral set status = 'REWARDED', rewarded_at = now(), referrer_days = :referrerDays,
+				       referred_days = :referredDays, approved_by = :approvedBy, approved_at = now()
+				where id = :id and status in ('BLOCKED', 'EXPIRED')
+				""")
+			.param("id", id)
+			.param("referrerDays", referrerDays)
+			.param("referredDays", referredDays)
+			.param("approvedBy", approvedBy)
+			.update() == 1;
+	}
+
+	private static final String ADMIN_SELECT = """
+			select r.id, r.status, r.reason, r.created_at, r.verified_at, r.rewarded_at, r.referrer_days, r.referred_days,
+			       r.approved_at, coalesce(nullif(a.name, ''), a.email) as approved_by_name,
+			       ru.id as ru_id, ru.email as ru_email, ru.name as ru_name, ru.avatar_url as ru_avatar, rr.rank as ru_rank,
+			       fu.id as fu_id, fu.email as fu_email, fu.name as fu_name, fu.avatar_url as fu_avatar, fr.rank as fu_rank,
+			       (fu.google_sub is not null or exists (select 1 from password_credential c
+			          where c.user_id = fu.id and c.verified_at is not null)) as friend_verified
+			from referral r
+			join app_user ru on ru.id = r.referrer_id join role rr on rr.id = ru.role_id
+			join app_user fu on fu.id = r.referred_user_id join role fr on fr.id = fu.role_id
+			left join app_user a on a.id = r.approved_by
+			""";
+
+	/**
+	 * The admin review list, newest first (keyset on id, which grows with created_at). {@code like} matches the name or
+	 * email of either side (lower-case "contains" pattern, or null). Evidence is filled in by the caller.
+	 */
+	public List<AdminReferral> adminPage(ReferralFilter filter, String like, Long beforeId, int limit) {
+		String status = switch (filter) {
+			case ALL -> "true";
+			case REVIEW -> "(r.status = 'BLOCKED' or (r.status = 'PENDING' and r.created_at < now() - make_interval(days => "
+					+ ReferralFilter.STALE_PENDING_DAYS + ")))";
+			default -> "r.status = '" + filter.name() + "'";
+		};
+		return jdbc.sql(ADMIN_SELECT + """
+				where %s
+				  and (cast(:before as bigint) is null or r.id < cast(:before as bigint))
+				  and (cast(:q as varchar) is null or lower(ru.email) like cast(:q as varchar)
+				       or lower(coalesce(ru.name, '')) like cast(:q as varchar)
+				       or lower(fu.email) like cast(:q as varchar) or lower(coalesce(fu.name, '')) like cast(:q as varchar))
+				order by r.id desc limit :limit
+				""".formatted(status))
+			.param("before", beforeId)
+			.param("q", like)
+			.param("limit", limit)
+			.query((rs, n) -> adminRow(rs))
+			.list();
+	}
+
+	public Optional<AdminReferral> adminOne(long id) {
+		return jdbc.sql(ADMIN_SELECT + " where r.id = :id").param("id", id).query((rs, n) -> adminRow(rs)).optional();
+	}
+
+	private static AdminReferral adminRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+		return new AdminReferral(rs.getLong("id"),
+				new AdminReferral.Party(rs.getLong("ru_id"), rs.getString("ru_email"), rs.getString("ru_name"),
+						rs.getString("ru_avatar"), rs.getInt("ru_rank")),
+				new AdminReferral.Party(rs.getLong("fu_id"), rs.getString("fu_email"), rs.getString("fu_name"),
+						rs.getString("fu_avatar"), rs.getInt("fu_rank")),
+				ReferralStatus.valueOf(rs.getString("status")), rs.getString("reason"), instant(rs, "created_at"),
+				instant(rs, "verified_at"), instant(rs, "rewarded_at"), rs.getInt("referrer_days"),
+				rs.getInt("referred_days"), instant(rs, "approved_at"), rs.getString("approved_by_name"),
+				rs.getBoolean("friend_verified"), Learning.NONE);
+	}
+
+	private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+		Timestamp value = rs.getTimestamp(column);
+		return value == null ? null : value.toInstant();
 	}
 
 	public ReferralStats statsOf(long referrerId) {

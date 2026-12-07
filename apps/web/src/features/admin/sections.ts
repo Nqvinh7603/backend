@@ -14,7 +14,7 @@ export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d"
 export const ADMIN_AREAS = ["overview", "people", "orders", "content", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];
 
-// `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn của Tổng quan); đầu trang có lối về trang gốc.
+// `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn, Giới thiệu của Tổng quan); đầu trang có lối về trang gốc.
 // `badges`: loại việc đang chờ của trang (ô số ở tab và sidebar).
 type TabDef = { key: string; area: AdminArea; path: string; permissions: readonly string[]; badges?: readonly BadgeKey[]; sub?: boolean };
 
@@ -23,6 +23,7 @@ type TabDef = { key: string; area: AdminArea; path: string; permissions: readonl
 export const ADMIN_TABS = [
   { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["users.read"], sub: true },
   { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["users.read"], sub: true },
+  { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["users.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
