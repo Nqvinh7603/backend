@@ -50,21 +50,21 @@ class MarketingConsentTest extends IntegrationTestSupport {
 		register(unticked, "").andExpect(status().isAccepted());
 		register(oldBox, ",\"notifyNewPosts\":true").andExpect(status().isAccepted()); // an older web build
 
-		assertThat(consent(ticked)).containsEntry("marketing_consent_source", "signup")
+		assertThat(consent(ticked)).containsEntry("marketing_consent_source", "signup_reminder")
 			.containsEntry("notify_new_posts", true)
 			.containsEntry("marketing_opt_out_at", null);
 		assertThat(consent(ticked).get("marketing_consent_at")).isNotNull();
 		assertThat(consent(unticked)).containsEntry("marketing_consent_at", null)
 			.containsEntry("marketing_consent_source", null)
 			.containsEntry("notify_new_posts", false);
-		assertThat(consent(oldBox)).containsEntry("marketing_consent_source", "signup");
+		assertThat(consent(oldBox)).containsEntry("marketing_consent_source", "signup_reminder");
 	}
 
 	@Test
 	void givenGoogleSignUp_whenConsentCookieIsSet_thenOnlyANewAccountConsentsAndTheCookieIsCleared() throws Exception {
 		String fresh = uniqueEmail();
 		MockHttpServletResponse response = googleSignIn(UUID.randomUUID().toString(), fresh, true);
-		assertThat(consent(fresh)).containsEntry("marketing_consent_source", "signup").containsEntry("notify_new_posts", true);
+		assertThat(consent(fresh)).containsEntry("marketing_consent_source", "signup_reminder").containsEntry("notify_new_posts", true);
 		Cookie cleared = response.getCookie(LoginSuccessHandler.CONSENT_COOKIE);
 		assertThat(cleared).isNotNull();
 		assertThat(cleared.getMaxAge()).isZero();

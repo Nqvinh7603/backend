@@ -31,6 +31,9 @@ public final class MailKinds {
 
 	public static final String REENGAGE = "reengage";
 
+	/** The evening review reminder: only to members who consented to email, at most one a day. */
+	public static final String REVIEW_REMINDER = "review_reminder";
+
 	/** Transactional, once per member after sign-up: not marketing (no consent check, no monthly cap). */
 	public static final String WELCOME = "welcome";
 

@@ -60,7 +60,7 @@ class AdminPeopleTest extends IntegrationTestSupport {
 					Map.of("all", 5, "pro", 2, "consented", 1, "newsletter", 1, "admins", 1));
 		Map<String, Object> paidRow = row(body, paid.id());
 		assertThat(paidRow).containsEntry("newsletter", true).containsEntry("signupSource", "threads").containsEntry("role", "MEMBER");
-		assertThat(paidRow).containsEntry("marketingConsentSource", "signup").containsEntry("marketingOptOutAt", null);
+		assertThat(paidRow).containsEntry("marketingConsentSource", "signup_reminder").containsEntry("marketingOptOutAt", null);
 		assertThat(paidRow.get("marketingConsentAt")).isNotNull();
 		assertThat(row(body, plain.id())).containsEntry("marketingConsentAt", null).containsEntry("marketingOptOutAt", null);
 		assertThat(row(body, revoked.id())).containsEntry("marketingConsentAt", null);

@@ -9,4 +9,5 @@
 
 --
 [(${footerReason})]
-[(#{site.name})] - [(${baseUrl})]/
+[# th:if="${unsubscribeUrl != null}"][(${unsubscribeLabel})]: [(${unsubscribeUrl})]
+[/][(#{site.name})] - [(${baseUrl})]/

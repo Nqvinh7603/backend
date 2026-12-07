@@ -1,0 +1,33 @@
+package com.vinhnq.api.pro.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+
+/**
+ * The Pro offer running now, as one member sees it: the voucher named in the active site banner, else the launch
+ * promo. {@code key} identifies the offer for "dismissed" ({@code voucher:<code>} or {@code promo:<plan>:<last day>});
+ * {@code code} is null for the promo (no code to type). {@code endsAt} null = no end date, then {@code daysLeft} is
+ * null too. {@code card}: the Today card may show (the member tried Pro or hit a Pro lock, and has not closed it).
+ */
+public record LaunchOffer(String key, String code, String planCode, int months, boolean lifetime, int priceVnd,
+		int regularVnd, Instant endsAt, Integer daysLeft, boolean card) {
+
+	/**
+	 * Calendar days left counting today, in {@code zone}: 1 on the last day. {@code endsAt} is exclusive (a voucher
+	 * ending at 00:00 on the 13th lasts through the 12th).
+	 */
+	public static Integer daysLeft(Instant endsAt, Instant now, ZoneId zone) {
+		if (endsAt == null) {
+			return null;
+		}
+		LocalDate lastDay = LocalDate.ofInstant(endsAt.minusMillis(1), zone);
+		return (int) Math.max(0, ChronoUnit.DAYS.between(LocalDate.ofInstant(now, zone), lastDay) + 1);
+	}
+
+	public LaunchOffer withCard(boolean show) {
+		return new LaunchOffer(key, code, planCode, months, lifetime, priceVnd, regularVnd, endsAt, daysLeft, show);
+	}
+
+}

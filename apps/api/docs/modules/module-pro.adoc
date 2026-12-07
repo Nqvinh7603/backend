@@ -6,6 +6,7 @@
 |_Services_
 
 * `c.v.a.p.application.EntitlementService`
+* `c.v.a.p.application.OfferService`
 * `c.v.a.p.application.PaymentConfirmation` (via `c.v.a.p.application.PaymentService`)
 * `c.v.a.p.application.PostReadService`
 * `c.v.a.p.application.ProAdminService`
@@ -26,6 +27,7 @@ _Others_
 * `c.v.a.p.application.ProAccess`
 |Bean references
 |* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.s.application.BannerService` (in Settings)
 * `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)

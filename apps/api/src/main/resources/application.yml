@@ -194,6 +194,11 @@ app:
     window-start: "08:00" # Vietnam time
     window-end: "21:00" # exclusive
     cron: "0 */15 * * * *"
+  review-reminder: # evening "N câu đến hạn ôn" email; only members who consented to email (V22), one a day (V33)
+    enabled: ${REVIEW_REMINDER_ENABLED:true}
+    window-start: "19:30" # Vietnam time
+    window-end: "21:00" # exclusive; also never past what is left of mail.bulk-daily-cap
+    cron: "0 */10 * * * *"
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day

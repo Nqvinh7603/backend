@@ -6,7 +6,7 @@ import java.time.Instant;
 /**
  * {@code googleSub} is null for password-only accounts; {@code hasPassword} means a password credential exists.
  * {@code notifyNewPosts} is the newsletter opt-in; {@code locale} ({@code vi|en}) the language of mail we send
- * unprompted. {@code marketingConsentAt} / {@code marketingConsentSource} ({@code signup|prompt|settings}) are the
+ * unprompted. {@code marketingConsentAt} / {@code marketingConsentSource} ({@code signup|signup_reminder|prompt|checkout|paywall|settings}) are the
  * explicit consent to marketing email (null = never given, or withdrawn); {@code marketingOptOutAt} the last opt-out;
  * {@code marketingPromptDismissedAt} the last time the home consent card was closed with X.
  */
