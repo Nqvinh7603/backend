@@ -1,7 +1,6 @@
 package com.vinhnq.api.pro.domain;
 
 import com.vinhnq.api.shared.domain.InvalidInputException;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
@@ -15,9 +14,9 @@ import java.util.stream.Stream;
  * @param kind ORDER, REQUEST, or null for both
  * @param status an {@link OrderStatus} or {@link RequestStatus} name, {@code ACTION} (pinned rows only), or null for any
  * @param q email substring or exact order code, or null
- * @param after keyset position of the last row already shown, or null for the first page
+ * @param page 0-based page number (offset = page * size)
  */
-public record InboxQuery(String kind, String status, String q, Cursor after, int size) {
+public record InboxQuery(String kind, String status, String q, int page, int size) {
 
 	public static final String ACTION = "ACTION";
 
@@ -47,40 +46,6 @@ public record InboxQuery(String kind, String status, String q, Cursor after, int
 			throw new InvalidInputException("Unknown status " + value);
 		}
 		return status;
-	}
-
-	/**
-	 * Position in the order {@code pinned desc, createdAt desc, kind desc, id desc}. Written as
-	 * {@code <pinned 0|1>:<epoch micros>:<kind>:<id>}.
-	 */
-	public record Cursor(boolean pinned, Instant createdAt, String kind, long id) {
-
-		public static Cursor parse(String value) {
-			if (value == null || value.isBlank()) {
-				return null;
-			}
-			String[] parts = value.strip().split(":");
-			try {
-				if (parts.length != 4 || !(parts[0].equals("0") || parts[0].equals("1"))
-						|| !(parts[2].equals("ORDER") || parts[2].equals("REQUEST"))) {
-					throw new NumberFormatException();
-				}
-				long micros = Long.parseLong(parts[1]);
-				Instant at = Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L),
-						Math.floorMod(micros, 1_000_000L) * 1000L);
-				return new Cursor("1".equals(parts[0]), at, parts[2], Long.parseLong(parts[3]));
-			}
-			catch (NumberFormatException bad) {
-				throw new InvalidInputException("Invalid cursor");
-			}
-		}
-
-		@Override
-		public String toString() {
-			long micros = createdAt.getEpochSecond() * 1_000_000L + createdAt.getNano() / 1000;
-			return (pinned ? "1" : "0") + ":" + micros + ":" + kind + ":" + id;
-		}
-
 	}
 
 }

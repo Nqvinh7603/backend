@@ -1,68 +1,55 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AuditEntry } from "@/features/api/client";
+import type { AuditEntry, Page } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { useUrlParams } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
+import { EmptyRow, SkeletonRows, UrlTablePagination } from "./data-table";
+import { LoadError } from "./list-states";
 import { adminStrings } from "./strings";
-import { FETCH_ALL_SIZE } from "./table-state";
+import { PAGE_DEFAULTS, pagingQuery, readPaging } from "./table-state";
+import { usePagedList } from "./use-paged-list";
 
-type AuditPage = { items: AuditEntry[]; nextBefore?: number | null };
-// Trần một lần gọi của API (AuditService.MAX_LIMIT).
-const AUDIT_BATCH = 100;
+const COLUMNS = 4;
 
-// Mở là thấy hết: đi theo nextBefore (keyset) tới hết hoặc FETCH_ALL_SIZE dòng gần nhất.
-async function fetchAudit() {
-  const entries: AuditEntry[] = [];
-  let before: number | null | undefined = null;
-  do {
-    const page: AuditPage = await api<AuditPage>(`/admin/audit?limit=${AUDIT_BATCH}${before ? `&before=${before}` : ""}`);
-    entries.push(...page.items);
-    before = page.items.length ? page.nextBefore : null;
-  } while (before && entries.length < FETCH_ALL_SIZE);
-  return entries;
-}
-
-// Nhật ký thao tác quản trị: ai làm gì, với ai, lúc nào.
+// Nhật ký thao tác quản trị: ai làm gì, với ai, lúc nào. Mới nhất trước, phân trang ?page=&size= như bảng Người dùng.
 export function AuditPanel({ locale }: { locale: Locale }) {
   const text = adminStrings(locale);
-  const [entries, setEntries] = useState<AuditEntry[]>([]);
-
-  useEffect(() => {
-    fetchAudit().then(setEntries, () => setEntries([]));
-  }, []);
-
+  const [params, setParams] = useUrlParams();
+  const paging = readPaging(params);
+  const list = usePagedList<Page<AuditEntry>>(`/admin/audit?${new URLSearchParams(pagingQuery(paging))}`, paging, setParams, PAGE_DEFAULTS);
+  const page = list.data;
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div className="overflow-x-auto border border-border bg-card">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-5">{text.audit.at}</TableHead>
-            <TableHead>{text.audit.actor}</TableHead>
-            <TableHead>{text.audit.action}</TableHead>
-            <TableHead className="pr-5">{text.audit.target}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entries.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
-                {text.audit.empty}
-              </TableCell>
+    <div className="flex flex-col gap-4">
+      {list.error && <LoadError locale={locale} message={list.error} onRetry={list.reload} />}
+      <div className="border border-border bg-card">
+        <Table>
+          <TableHeader className="bg-muted/50 [&_tr]:border-b-0">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-5">{text.audit.at}</TableHead>
+              <TableHead>{text.audit.actor}</TableHead>
+              <TableHead>{text.audit.action}</TableHead>
+              <TableHead className="pr-5">{text.audit.target}</TableHead>
             </TableRow>
-          )}
-          {entries.map((entry) => (
-            <TableRow key={entry.id}>
-              <TableCell className="pl-5 text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(entry.at))}</TableCell>
-              <TableCell className="text-sm">{entry.actorEmail ?? (entry.actorId ? entry.actorId.slice(0, 8) : "—")}</TableCell>
-              <TableCell className="font-mono text-xs">{entry.action}</TableCell>
-              <TableCell className="pr-5 text-sm text-muted-foreground">{entry.target ?? ""}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody aria-busy={list.isLoading} className={cn("transition-opacity", list.isLoading && page && "opacity-60")}>
+            {!page && !list.error && <SkeletonRows columns={COLUMNS} />}
+            {page?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={text.audit.empty} />}
+            {page?.items.map((entry) => (
+              <TableRow key={entry.id}>
+                <TableCell className="pl-5 text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(entry.at))}</TableCell>
+                <TableCell className="text-sm">{entry.actorEmail ?? (entry.actorId ? String(entry.actorId).slice(0, 8) : "—")}</TableCell>
+                <TableCell className="font-mono text-xs">{entry.action}</TableCell>
+                <TableCell className="pr-5 text-sm text-muted-foreground">{entry.target ?? ""}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {page && <UrlTablePagination locale={locale} paging={paging} shown={page.items.length} total={page.total} setParams={setParams} defaults={PAGE_DEFAULTS} />}
     </div>
   );
 }

@@ -1,18 +1,24 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type ProUser, type QuestionView } from "@/features/api/client";
+import { api, type Page, type ProUser, type QuestionView } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import type { ParamPatch } from "@/lib/url-state";
+import { cn } from "@/lib/utils";
+import { TablePagination } from "./data-table";
 import { formatDate, questionLink, todayParam } from "./pro-format";
 import { proStrings } from "./pro-strings";
-import { useCursorList } from "./use-cursor-list";
+import { DEFAULT_PAGE_SIZE, pagingQuery, type PageSize } from "./table-state";
+import { usePagedList } from "./use-paged-list";
 import { errorMessage } from "./use-resource";
+
+const NO_DEFAULTS = {};
 
 // Hộp thoại có form của tab Pro: tiêu đề, một câu giải thích, các ô, nút gửi. Lỗi server hiện nguyên văn trong hộp.
 export function FormDialog({ locale, title, description, submitLabel, isDestructive, onSubmit, onClose, children }: { locale: Locale; title: string; description: string; submitLabel: string; isDestructive?: boolean; onSubmit: () => Promise<void>; onClose: () => void; children: ReactNode }) {
@@ -96,10 +102,18 @@ export function TextField({ id, label, value, onChange, isRequired, isMultiline,
   );
 }
 
-// Lịch sử xem câu Pro của một người (GET /admin/pro/users/{id}/views, con trỏ).
+// Lịch sử xem câu Pro của một người (GET /admin/pro/users/{id}/views), phân trang như bảng Người dùng. Trang và cỡ trang
+// giữ trong hộp thoại, không vào URL: hộp mở đè lên bảng khác (Người dùng, Cảnh báo) vốn đã dùng ?page=&size=.
 export function ViewHistoryDialog({ locale, user, onClose }: { locale: Locale; user: ProUser; onClose: () => void }) {
   const text = proStrings(locale);
-  const list = useCursorList<QuestionView>((cursor) => `/admin/pro/users/${user.id}/views${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+  const [paging, setPaging] = useState<{ size: PageSize; page: number }>({ size: DEFAULT_PAGE_SIZE, page: 1 });
+  // Kẹp trang (usePagedList) đổi trang trong state của hộp thoại thay vì URL; hàm ổn định để effect không chạy lại.
+  const setLocalPage = useCallback((patch: ParamPatch) => {
+    const page = patch.page;
+    if (typeof page === "number") setPaging((value) => ({ ...value, page }));
+  }, [setPaging]);
+  const list = usePagedList<Page<QuestionView> & { user: ProUser }>(`/admin/pro/users/${user.id}/views?${new URLSearchParams(pagingQuery(paging))}`, paging, setLocalPage, NO_DEFAULTS);
+  const items = list.data?.items;
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -110,9 +124,9 @@ export function ViewHistoryDialog({ locale, user, onClose }: { locale: Locale; u
         </div>
         <div className="scrollbar-clean flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5">
           {list.error && <p className="text-ui text-destructive">{list.error}</p>}
-          {!list.items && !list.error && <p className="text-ui text-muted-foreground">{text.loading}</p>}
-          {list.items?.length === 0 && <p className="py-6 text-center text-ui text-muted-foreground">{text.emptyViews}</p>}
-          {list.items && list.items.length > 0 && (
+          {!items && !list.error && <p className="text-ui text-muted-foreground">{text.loading}</p>}
+          {items?.length === 0 && <p className="py-6 text-center text-ui text-muted-foreground">{text.emptyViews}</p>}
+          {items && items.length > 0 && (
             <div className="overflow-x-auto border border-border">
               <Table>
                 <TableHeader>
@@ -126,8 +140,8 @@ export function ViewHistoryDialog({ locale, user, onClose }: { locale: Locale; u
                     <TableHead className="pr-4">{text.session}</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
-                  {list.items.map((view, index) => (
+                <TableBody aria-busy={list.isLoading} className={cn("transition-opacity", list.isLoading && "opacity-60")}>
+                  {items.map((view, index) => (
                     <TableRow key={`${view.day}-${view.question}-${view.sessionHash ?? index}`}>
                       <TableCell className="max-w-64 pl-4 text-ui">
                         <a href={questionLink(locale, view.question)} target="_blank" rel="noreferrer" className="block truncate font-medium text-primary hover:underline">
@@ -146,11 +160,7 @@ export function ViewHistoryDialog({ locale, user, onClose }: { locale: Locale; u
               </Table>
             </div>
           )}
-          {list.cursor && (
-            <Button variant="outline" className="self-start" disabled={list.isLoading} onClick={list.more}>
-              {text.more}
-            </Button>
-          )}
+          {list.data && list.data.total > 0 && <TablePagination locale={locale} page={paging.page} size={paging.size} shown={list.data.items.length} total={list.data.total} onPage={(page) => setPaging((value) => ({ ...value, page }))} onSize={(size) => setPaging({ size, page: 1 })} />}
         </div>
       </DialogContent>
     </Dialog>

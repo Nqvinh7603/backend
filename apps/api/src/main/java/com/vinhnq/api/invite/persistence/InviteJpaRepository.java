@@ -3,6 +3,7 @@ package com.vinhnq.api.invite.persistence;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,9 +25,9 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 
 	/**
 	 * Rows are {InviteEntity, inviter email}. {@code status} is pending|accepted|revoked|expired, or 'all'; same
-	 * precedence as {@code Invite.status}.
+	 * precedence as {@code Invite.status}. Newest first, id breaks ties; the count uses the same filter.
 	 */
-	@Query("""
+	@Query(value = """
 			select i, u.email from InviteEntity i
 			left join AppUserEntity u on u.id = i.invitedBy
 			where :status = 'all'
@@ -36,9 +37,18 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 			       and i.expiresAt <= current_timestamp)
 			   or (:status = 'pending' and i.acceptedAt is null and i.revokedAt is null
 			       and i.expiresAt > current_timestamp)
-			order by i.createdAt desc
+			order by i.createdAt desc, i.id desc
+			""", countQuery = """
+			select count(i) from InviteEntity i
+			where :status = 'all'
+			   or (:status = 'accepted' and i.acceptedAt is not null)
+			   or (:status = 'revoked' and i.acceptedAt is null and i.revokedAt is not null)
+			   or (:status = 'expired' and i.acceptedAt is null and i.revokedAt is null
+			       and i.expiresAt <= current_timestamp)
+			   or (:status = 'pending' and i.acceptedAt is null and i.revokedAt is null
+			       and i.expiresAt > current_timestamp)
 			""")
-	List<Object[]> findByStatusWithInviter(String status, Pageable pageable);
+	Page<Object[]> findByStatusWithInviter(String status, Pageable pageable);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """

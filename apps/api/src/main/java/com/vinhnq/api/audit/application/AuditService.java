@@ -1,9 +1,8 @@
 package com.vinhnq.api.audit.application;
 
 import com.vinhnq.api.audit.domain.AuditEntry;
-import com.vinhnq.api.audit.domain.AuditPage;
 import com.vinhnq.api.audit.persistence.AuditRepository;
-import java.util.List;
+import com.vinhnq.api.shared.domain.PageResult;
 import java.util.Map;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -16,10 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuditService {
 
-	public static final int DEFAULT_LIMIT = 50;
-
-	public static final int MAX_LIMIT = 100;
-
 	private final AuditRepository audit;
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -27,15 +22,10 @@ public class AuditService {
 		audit.append(actorId, action, target, detail);
 	}
 
-	/** Reads one row more than asked to know whether another page exists. */
+	/** Numbered page (0-based), newest first, with the total for the pager. */
 	@Transactional(readOnly = true)
-	public AuditPage page(Long before, int limit) {
-		List<AuditEntry> rows = audit.pageBefore(before, limit + 1);
-		if (rows.size() <= limit) {
-			return new AuditPage(rows, null);
-		}
-		List<AuditEntry> page = rows.subList(0, limit);
-		return new AuditPage(List.copyOf(page), page.getLast().id());
+	public PageResult<AuditEntry> page(int page, int size) {
+		return audit.page(page, size);
 	}
 
 }

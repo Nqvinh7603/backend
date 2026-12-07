@@ -1,7 +1,7 @@
 package com.vinhnq.api.pro.persistence;
 
 import com.vinhnq.api.pro.domain.InboxQuery;
-import com.vinhnq.api.pro.domain.InboxQuery.Cursor;
+import com.vinhnq.api.shared.domain.PageResult;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Keyset over payment orders and Pro requests together (the admin "Đơn hàng" table). Returns only the row keys, in
+ * Numbered pages over payment orders and Pro requests together (the admin "Đơn hàng" table). Returns only the row keys, in
  * table order; {@link PaymentRepository#adminByIds} and {@link RequestRepository#adminByIds} load the rows.
  */
 @Repository
@@ -41,30 +41,19 @@ public class InboxRepository {
 
 	private final JdbcClient jdbc;
 
-	/** A row of the table and its keyset position. */
-	public record Key(String kind, long id, Cursor cursor) {
+	/** A row of the table: which table, its id, and whether it is pinned (needs an admin). */
+	public record Key(String kind, long id, boolean pinned) {
 	}
 
-	public List<Key> page(InboxQuery query, int limit) {
+	/** Order: pinned first, newest first, then kind and id so rows never swap between pages. */
+	public List<Key> page(InboxQuery query) {
 		Map<String, Object> params = params(query);
-		String keyset = "";
-		if (query.after() != null) {
-			Cursor after = query.after();
-			keyset = " and (pin, created_at, kind, id) < (:cPin, :cAt, cast(:cKind as varchar), :cId)";
-			params.put("cPin", after.pinned() ? 1 : 0);
-			params.put("cAt", Rows.ts(after.createdAt()));
-			params.put("cKind", after.kind());
-			params.put("cId", after.id());
-		}
-		params.put("limit", limit);
-		return jdbc.sql(ROWS + "select kind, id, pin, created_at from inbox " + FILTER + keyset
-				+ " order by pin desc, created_at desc, kind desc, id desc limit :limit")
+		params.put("offset", PageResult.offset(query.page(), query.size()));
+		params.put("limit", query.size());
+		return jdbc.sql(ROWS + "select kind, id, pin from inbox " + FILTER
+				+ " order by pin desc, created_at desc, kind desc, id desc offset :offset limit :limit")
 			.params(params)
-			.query((rs, n) -> {
-				String kind = rs.getString("kind");
-				long id = rs.getLong("id");
-				return new Key(kind, id, new Cursor(rs.getInt("pin") == 1, Rows.instant(rs, "created_at"), kind, id));
-			})
+			.query((rs, n) -> new Key(rs.getString("kind"), rs.getLong("id"), rs.getInt("pin") == 1))
 			.list();
 	}
 

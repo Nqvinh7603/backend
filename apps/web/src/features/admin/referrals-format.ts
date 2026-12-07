@@ -3,13 +3,14 @@
 // mốc thời gian của ngăn chi tiết. Server vẫn là nơi quyết.
 import { readEnum } from "@/lib/url-state";
 import { has, rankOf, type Actor } from "./rbac";
+import { PAGE_DEFAULTS, pagingQuery, readPaging, type Paging } from "./table-state";
 
 type Params = { get(name: string): string | null };
 
 // "review" = Cần xem: bị chặn, hoặc chờ quá 3 ngày (mặc định). Còn lại là trạng thái của lời mời.
 export const REFERRAL_FILTERS = ["review", "all", "PENDING", "REWARDED", "BLOCKED", "EXPIRED"] as const;
 export type ReferralFilter = (typeof REFERRAL_FILTERS)[number];
-export const REFERRALS_DEFAULTS = { status: "review" };
+export const REFERRALS_DEFAULTS = { status: "review", ...PAGE_DEFAULTS };
 export const WINDOW_DAYS = 14;
 
 export type ReferralStatus = "PENDING" | "REWARDED" | "BLOCKED" | "EXPIRED";
@@ -31,16 +32,15 @@ export type AdminReferral = {
 };
 export type ReferralPreview = { approvable: boolean; referredDays: number; referrerDays: number; limit?: string | null; capped: boolean };
 
-export type ReferralsView = { status: ReferralFilter; query: string };
+export type ReferralsView = { status: ReferralFilter; query: string; paging: Paging };
 
 export function readReferralsView(params: Params): ReferralsView {
-  return { status: readEnum(params, "status", REFERRAL_FILTERS, "review"), query: params.get("q") ?? "" };
+  return { status: readEnum(params, "status", REFERRAL_FILTERS, "review"), query: params.get("q") ?? "", paging: readPaging(params) };
 }
 
-export function referralsPath(view: ReferralsView, cursor: string | null): string {
-  const request = new URLSearchParams({ status: view.status.toUpperCase() });
+export function referralsPath(view: ReferralsView): string {
+  const request = new URLSearchParams({ status: view.status.toUpperCase(), ...pagingQuery(view.paging) });
   if (view.query.trim()) request.set("q", view.query.trim());
-  if (cursor) request.set("cursor", cursor);
   return `/admin/referrals/list?${request}`;
 }
 

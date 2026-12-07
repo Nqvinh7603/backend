@@ -1,7 +1,8 @@
 package com.vinhnq.api.audit.persistence;
 
 import java.util.List;
-import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -9,16 +10,15 @@ import org.springframework.data.repository.Repository;
 interface AuditLogJpaRepository extends Repository<AuditLogEntity, Long> {
 
 	/**
-	 * Keyset page (newest first by id, served by the primary key): cost stays constant however deep you page,
-	 * unlike OFFSET. Rows are {AuditLogEntity, actor email}.
+	 * Numbered page, newest first by id (the primary key keeps the order stable and serves the sort). Rows are
+	 * {AuditLogEntity, actor email}; the count needs no join.
 	 */
-	@Query("""
+	@Query(value = """
 			select a, u.email from AuditLogEntity a
 			left join AppUserEntity u on u.id = a.actorId
-			where (:before is null or a.id < :before)
 			order by a.id desc
-			""")
-	List<Object[]> pageBefore(Long before, Limit limit);
+			""", countQuery = "select count(a) from AuditLogEntity a")
+	Page<Object[]> page(Pageable pageable);
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """

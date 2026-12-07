@@ -10,6 +10,7 @@ import com.vinhnq.api.rbac.domain.RbacPolicy;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.PageResult;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -26,8 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class VoucherService {
 
-	static final int LIST_LIMIT = 200;
-
 	private final VoucherRepository vouchers;
 
 	private final PaymentRepository payments;
@@ -39,9 +38,9 @@ public class VoucherService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<Voucher> list(Actor actor) {
+	public PageResult<Voucher> list(Actor actor, int page, int size) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		return vouchers.recent(LIST_LIMIT);
+		return new PageResult<>(vouchers.page(PageResult.offset(page, size), size), page, size, vouchers.count());
 	}
 
 	/** @throws ConflictException when the code exists (also a deactivated one: codes are never reused) */

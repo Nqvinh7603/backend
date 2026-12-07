@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Check, X } from "lucide-react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,7 +14,7 @@ import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
 import { ORDER_KINDS, ORDERS_DEFAULTS, inboxPath, readOrdersView, statusesFor, type OrderKind, type OrderStatusFilter } from "./admin-filters";
-import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch } from "./data-table";
+import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch, UrlTablePagination } from "./data-table";
 import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
@@ -23,6 +23,7 @@ import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
 import { canManagePro, has, type Actor } from "./rbac";
+import { usePagedList } from "./use-paged-list";
 import { errorMessage } from "./use-resource";
 
 const COLUMNS = 7;
@@ -62,56 +63,28 @@ const TEXT = {
   },
 } satisfies Record<Locale, unknown>;
 
-type State = { key: string; items: InboxItem[]; next: string | null; total: number; pinned: number; error?: string };
 type Dialog = { kind: "approve" | "reject"; request: ProRequest } | { kind: "cancel"; order: PaymentOrder };
 
 // Bảng Đơn hàng (06/12/2026, phương án A): mọi đơn thanh toán và yêu cầu Pro trong một bảng (GET /api/admin/pro/inbox),
 // mặc định Tất cả, mới nhất trước; dòng cần xử lý (đơn báo đã chuyển, yêu cầu chờ duyệt) luôn ghim đầu, nền hổ phách, nút
 // làm ngay trên dòng. Lọc ?kind= (đơn / yêu cầu), ?status= (cả "action"), ?q= (mã đơn hoặc email), tất cả trong URL.
-// 50 dòng một lần, "Tải thêm" đi tiếp theo con trỏ. Quyền members.approve; luật hạng chép từ API để tắt nút vô dụng.
+// Phân trang như bảng Người dùng (‹ 1 2 3 ›, ?page=&size=, mặc định 50 dòng). Quyền members.approve; luật hạng chép từ API để tắt nút vô dụng.
 // Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết (?row=order-<id> | request-<id>); nút trên dòng không mở ngăn.
 export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = TEXT[locale];
   const pro = proStrings(locale);
   const [params, setParams] = useUrlParams();
   const view = readOrdersView(params);
-  const search = useSearchField(view.query, (q, mode) => setParams({ q }, mode));
+  const search = useSearchField(view.query, (q, mode) => setParams({ q, page: null }, mode));
   const summary = useAdminSummary();
-  const [version, setVersion] = useState(0);
-  const [state, setState] = useState<State | null>(null);
-  const [isMoreLoading, setMoreLoading] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const first = inboxPath(view, null);
-  const key = `${first}#${version}`;
-  const latest = useRef(key);
-
-  useEffect(() => {
-    const requestKey = `${first}#${version}`;
-    latest.current = requestKey;
-    api<InboxPage>(first).then(
-      (page) => latest.current === requestKey && setState({ key: requestKey, items: page.items, next: page.nextCursor ?? null, total: page.total, pinned: page.pinned }),
-      (cause: unknown) => latest.current === requestKey && setState((previous) => ({ key: requestKey, items: previous?.items ?? [], next: null, total: previous?.total ?? 0, pinned: previous?.pinned ?? 0, error: errorMessage(cause) })),
-    );
-  }, [first, version]);
+  const list = usePagedList<InboxPage>(inboxPath(view), view.paging, setParams, ORDERS_DEFAULTS);
 
   // Sau một thao tác: tải lại bảng và số việc đang chờ ở sidebar.
   const reload = () => {
-    setVersion((value) => value + 1);
+    list.reload();
     summary.reload();
   };
-
-  async function more() {
-    if (!state?.next) return;
-    setMoreLoading(true);
-    try {
-      const page = await api<InboxPage>(inboxPath(view, state.next));
-      setState((previous) => (previous && previous.key === key ? { ...previous, items: [...previous.items, ...page.items], next: page.nextCursor ?? null } : previous));
-    } catch (cause) {
-      toast.error(errorMessage(cause));
-    } finally {
-      setMoreLoading(false);
-    }
-  }
 
   async function confirm(order: PaymentOrder) {
     if (!window.confirm(pro.confirmPrompt(order.code, formatVnd(order.amountVnd)))) return;
@@ -124,10 +97,9 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
     }
   }
 
-  const current = state?.key === key ? state : null;
-  const shown = current ?? state;
-  const isLoading = !current;
-  const setFilter = (change: Record<string, string>) => setParams({ ...change, row: null }, "push", ORDERS_DEFAULTS);
+  const shown = list.data;
+  const isLoading = list.isLoading;
+  const setFilter = (change: Record<string, string>) => setParams({ ...change, row: null, page: null }, "push", ORDERS_DEFAULTS);
   const selectedRef = readRowParam(params);
   const selected = findRow(shown?.items, selectedRef);
   const open = (item: InboxItem) => setParams({ row: rowParam(item) }, "push");
@@ -150,10 +122,10 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
         <ToolbarSearch locale={locale} id="admin-orders-search" className="sm:max-w-72" {...search.inputProps} placeholder={t.search} aria-label={t.search} clearLabel={t.search} />
         <FilterSelect label={t.status} value={view.status} onChange={(status) => setFilter({ status })} options={statusesFor(view.kind).map((status) => ({ value: status, label: statusLabel(status) }))} />
         <FilterSelect label={t.kind} value={view.kind} onChange={setKind} options={ORDER_KINDS.map((kind) => ({ value: kind, label: t.kinds[kind] }))} />
-        {current && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(current.total), current.pinned)}</span>}
+        {shown && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(shown.total), shown.pinned)}</span>}
       </div>
 
-      {current?.error && <LoadError locale={locale} message={current.error} onRetry={reload} />}
+      {list.error && <LoadError locale={locale} message={list.error} onRetry={reload} />}
 
       <div className="border border-border bg-card">
         <Table className="min-w-[56rem]">
@@ -168,9 +140,9 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
               <TableHead className="pr-4" />
             </TableRow>
           </TableHeader>
-          <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && state && "opacity-60")}>
-            {!state && <SkeletonRows columns={COLUMNS} />}
-            {current && !current.error && current.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null }, "push")) : undefined} />}
+          <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && shown && "opacity-60")}>
+            {!shown && !list.error && <SkeletonRows columns={COLUMNS} />}
+            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null, page: null }, "push")) : undefined} />}
             {shown?.items.map((item) => {
               const user = item.kind === "ORDER" ? item.order.user : item.request.user;
               const isSelected = item === selected;
@@ -230,14 +202,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
         </Table>
       </div>
 
-      {current?.next && (
-        <div>
-          <Button variant="outline" disabled={isMoreLoading} aria-busy={isMoreLoading} onClick={more}>
-            {isMoreLoading && <LoaderCircle className="animate-spin" />}
-            {pro.more}
-          </Button>
-        </div>
-      )}
+      {shown && <UrlTablePagination locale={locale} paging={view.paging} shown={shown.items.length} total={shown.total} setParams={setParams} defaults={ORDERS_DEFAULTS} />}
 
       <OrderDetailSheet
         locale={locale}

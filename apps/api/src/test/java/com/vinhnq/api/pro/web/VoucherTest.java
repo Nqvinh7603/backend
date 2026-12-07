@@ -237,11 +237,11 @@ class VoucherTest extends ProSupport {
 		postJson(admin, "/api/admin/pro/vouchers", "{\"code\":\"" + code.toLowerCase() + "\",\"percentOff\":10}")
 			.andExpect(status().isConflict());
 		getAs(admin, "/api/admin/pro/vouchers").andExpect(status().isOk())
-			.andExpect(jsonPath("$[?(@.code == '" + code + "')].percentOff").value(15))
-			.andExpect(jsonPath("$[?(@.code == '" + code + "')].maxRedemptions").value(5))
-			.andExpect(jsonPath("$[?(@.code == '" + code + "')].perUserLimit").value(1))
-			.andExpect(jsonPath("$[?(@.code == '" + code + "')].redemptions").value(0))
-			.andExpect(jsonPath("$[?(@.code == '" + code + "')].createdBy.id").value((int) admin.id()));
+			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].percentOff").value(15))
+			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].maxRedemptions").value(5))
+			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].perUserLimit").value(1))
+			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].redemptions").value(0))
+			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].createdBy.id").value((int) admin.id()));
 		assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'pro.voucher.create' and target = ?",
 				Long.class, "pro_voucher:" + id(code))).isEqualTo(1);
 	}

@@ -128,7 +128,7 @@ export async function mockApi(context: BrowserContext | Page, baseURL: string, o
       return json(route, { items: people, page: 0, size: 50, total: people.length });
     }
     if (path.startsWith("/admin/users/")) return json(route, {});
-    if (path === "/admin/invites" && method === "GET") return json(route, [{ id: "i1", email: "moi@example.com", role: "COMMUNITY_REVIEWER", roleName: "Người duyệt cộng đồng", expiresAt: "2026-12-01T00:00:00Z" }]);
+    if (path === "/admin/invites" && method === "GET") return json(route, { items: [{ id: "i1", email: "moi@example.com", role: "COMMUNITY_REVIEWER", roleName: "Người duyệt cộng đồng", expiresAt: "2026-12-01T00:00:00Z" }], page: 0, size: 50, total: 1 });
     if (path === "/admin/invites" && method === "POST") return json(route, { id: "i2", email: body.email, role: "MEMBER", roleName: "Member", expiresAt: "2026-12-01T00:00:00Z", link: "http://localhost/invite/abc" }, 201);
     if (path === "/admin/contributions") return json(route, { items: [{ id: "c1", type: "QUESTION", locale: "vi", title: "Vì sao HashMap không thread-safe?", body: "", status: "PENDING", createdAt: "2026-11-20T00:00:00Z", authorName: "Hà" }], page: 0, size: 20, total: 1 });
     if (path === "/admin/settings") return json(route, { signupMode: "OPEN" });
@@ -141,7 +141,9 @@ export async function mockApi(context: BrowserContext | Page, baseURL: string, o
           { id: "a2", actorEmail: "admin@example.com", action: "pro.request.approve", target: "user:38", at: "2026-11-26T10:30:00Z" },
           { id: "a1", action: "content.publish", target: "post:kafka-consumer-group", at: "2026-11-26T01:00:00Z" },
         ],
-        nextBefore: null,
+        page: 0,
+        size: 50,
+        total: 5,
       });
     if (path.startsWith("/progress") || path.startsWith("/me/")) return json(route, {});
     return json(route, {});

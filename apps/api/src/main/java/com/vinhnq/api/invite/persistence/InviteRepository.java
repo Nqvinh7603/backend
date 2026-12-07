@@ -4,6 +4,7 @@ import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.invite.domain.InviteToken;
+import com.vinhnq.api.shared.domain.PageResult;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -11,14 +12,13 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class InviteRepository {
-
-	private static final int LIST_LIMIT = 200;
 
 	private final InviteJpaRepository jpa;
 
@@ -43,13 +43,13 @@ public class InviteRepository {
 		return jpa.findOpenByEmail(email).stream().map(InviteEntity::toDomain).toList();
 	}
 
-	/** Newest first; null status means all. */
-	public List<InviteListItem> findByStatus(InviteStatus status) {
+	/** Page {@code page} (0-based), newest first; null status means all. */
+	public PageResult<InviteListItem> findByStatus(InviteStatus status, int page, int size) {
 		String filter = status == null ? "all" : status.name().toLowerCase(Locale.ROOT);
-		return jpa.findByStatusWithInviter(filter, PageRequest.of(0, LIST_LIMIT))
-			.stream()
+		Page<Object[]> rows = jpa.findByStatusWithInviter(filter, PageRequest.of(page, size));
+		return new PageResult<>(rows.stream()
 			.map(row -> new InviteListItem(((InviteEntity) row[0]).toDomain(), (String) row[1]))
-			.toList();
+			.toList(), page, size, rows.getTotalElements());
 	}
 
 	public boolean revoke(UUID id) {

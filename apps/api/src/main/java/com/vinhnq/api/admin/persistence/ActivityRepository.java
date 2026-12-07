@@ -96,23 +96,21 @@ public class ActivityRepository {
 
 	private final JdbcClient jdbc;
 
-	/** Members active in [from, to), most activity first; {@code after} null for the first page. */
-	public List<ActivityDay.Row> page(LocalDate day, Instant from, Instant to, ActivityDay.Cursor after, int limit) {
-		String keyset = after == null ? "" : "where (s.score, s.user_id) < (:afterScore, :afterId)";
-		var sql = jdbc.sql(SIGNALS + """
+	/** Members active in [from, to), most activity first (score, then id so ties keep their order), one page. */
+	public List<ActivityDay.Row> page(LocalDate day, Instant from, Instant to, long offset, int limit) {
+		return bind(jdbc.sql(SIGNALS + """
 				select s.*, u.name, u.email, u.avatar_url, u.created_at, coalesce(p.active, false) as pro_active
 				from scored s
 				join app_user u on u.id = s.user_id
-				""" + PeopleRepository.LIVE_PRO + keyset + """
+				""" + PeopleRepository.LIVE_PRO + """
 
 				order by s.score desc, s.user_id desc
-				limit :limit
-				""");
-		sql = bind(sql, day, from, to).param("limit", limit);
-		if (after != null) {
-			sql = sql.param("afterScore", after.score()).param("afterId", after.id());
-		}
-		return sql.query(ActivityRepository::row).list();
+				offset :offset limit :limit
+				"""), day, from, to)
+			.param("offset", offset)
+			.param("limit", limit)
+			.query(ActivityRepository::row)
+			.list();
 	}
 
 	public ActivityDay.Kpis kpis(LocalDate day, Instant from, Instant to) {

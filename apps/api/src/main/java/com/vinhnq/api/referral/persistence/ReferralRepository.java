@@ -223,29 +223,40 @@ public class ReferralRepository {
 			""";
 
 	/**
-	 * The admin review list, newest first (keyset on id, which grows with created_at). {@code like} matches the name or
-	 * email of either side (lower-case "contains" pattern, or null). Evidence is filled in by the caller.
+	 * The admin review list, newest first (id grows with created_at and breaks ties), one numbered page. {@code like}
+	 * matches the name or email of either side (lower-case "contains" pattern, or null). Evidence is filled in by the
+	 * caller. {@link #adminCount} uses the same filter.
 	 */
-	public List<AdminReferral> adminPage(ReferralFilter filter, String like, Long beforeId, int limit) {
+	public List<AdminReferral> adminPage(ReferralFilter filter, String like, long offset, int limit) {
+		return jdbc.sql(ADMIN_SELECT + adminWhere(filter) + " order by r.id desc offset :offset limit :limit")
+			.param("q", like)
+			.param("offset", offset)
+			.param("limit", limit)
+			.query((rs, n) -> adminRow(rs))
+			.list();
+	}
+
+	public long adminCount(ReferralFilter filter, String like) {
+		return jdbc.sql("""
+				select count(*) from referral r
+				join app_user ru on ru.id = r.referrer_id
+				join app_user fu on fu.id = r.referred_user_id
+				""" + adminWhere(filter)).param("q", like).query(Long.class).single();
+	}
+
+	private static String adminWhere(ReferralFilter filter) {
 		String status = switch (filter) {
 			case ALL -> "true";
 			case REVIEW -> "(r.status = 'BLOCKED' or (r.status = 'PENDING' and r.created_at < now() - make_interval(days => "
 					+ ReferralFilter.STALE_PENDING_DAYS + ")))";
 			default -> "r.status = '" + filter.name() + "'";
 		};
-		return jdbc.sql(ADMIN_SELECT + """
+		return """
 				where %s
-				  and (cast(:before as bigint) is null or r.id < cast(:before as bigint))
 				  and (cast(:q as varchar) is null or lower(ru.email) like cast(:q as varchar)
 				       or lower(coalesce(ru.name, '')) like cast(:q as varchar)
 				       or lower(fu.email) like cast(:q as varchar) or lower(coalesce(fu.name, '')) like cast(:q as varchar))
-				order by r.id desc limit :limit
-				""".formatted(status))
-			.param("before", beforeId)
-			.param("q", like)
-			.param("limit", limit)
-			.query((rs, n) -> adminRow(rs))
-			.list();
+				""".formatted(status);
 	}
 
 	public Optional<AdminReferral> adminOne(long id) {

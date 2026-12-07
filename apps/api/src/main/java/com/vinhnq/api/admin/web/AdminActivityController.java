@@ -2,6 +2,7 @@ package com.vinhnq.api.admin.web;
 
 import com.vinhnq.api.admin.application.AdminActivityService;
 import com.vinhnq.api.admin.domain.ActivityDay;
+import com.vinhnq.api.shared.domain.PageResult;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,18 +27,16 @@ class AdminActivityController {
 	private final AdminActivityService activity;
 
 	/**
-	 * One Vietnam day ({@code day=YYYY-MM-DD}, default today): {@code kpis} on the first page, then one row per active
-	 * member, most activity first. Follow {@code next} as {@code cursor} for the following page. Same permission as
-	 * People. Never cached: the day is still running.
+	 * One Vietnam day ({@code day=YYYY-MM-DD}, default today): {@code kpis}, then one row per active member, most
+	 * activity first, in numbered pages ({@code page} 0-based, {@code size} 1..1000, {@code total} every active
+	 * member). Same permission as People. Never cached: the day is still running.
 	 */
 	@GetMapping("/api/admin/activity")
 	@PreAuthorize("hasAuthority('PERM_users.read')")
 	ResponseEntity<ActivityDay.Page> day(@RequestParam(required = false) String day,
-			@RequestParam(required = false) String cursor,
-			@RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
-			.body(activity.day(parseDay(day), parseCursor(cursor), size));
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(activity.day(parseDay(day), page, size));
 	}
 
 	private LocalDate parseDay(String day) {
@@ -50,22 +49,6 @@ class AdminActivityController {
 		catch (DateTimeParseException bad) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid day, expected YYYY-MM-DD");
 		}
-	}
-
-	private static ActivityDay.Cursor parseCursor(String cursor) {
-		if (cursor == null || cursor.isBlank()) {
-			return null;
-		}
-		String[] parts = cursor.strip().split(":");
-		try {
-			if (parts.length == 2) {
-				return new ActivityDay.Cursor(Integer.parseInt(parts[0]), Long.parseLong(parts[1]));
-			}
-		}
-		catch (NumberFormatException bad) {
-			// answered below
-		}
-		throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
 	}
 
 }
