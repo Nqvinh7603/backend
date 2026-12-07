@@ -9,7 +9,7 @@ import java.util.UUID;
  * {@code role} is null only for finished invites whose custom role was deleted later. {@code grantPro}: accepting
  * also gives Pro, for {@code proDays} days (null = no end).
  */
-public record Invite(UUID id, String email, RoleSummary role, long invitedBy, Instant createdAt, Instant expiresAt,
+public record Invite(UUID id, String email, RoleSummary role, Long invitedBy, Instant createdAt, Instant expiresAt,
 		Instant acceptedAt, Long acceptedBy, Instant revokedAt, boolean grantPro, Integer proDays) {
 
 	public static final Duration TTL = Duration.ofDays(7);

@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Member referrals. {@link #capture} stores who referred a new account (from the sr_rf cookie of the sign-up request);
  * {@link #verified} notes its verification; {@link #settle} (on verification and from the referral job) pays both
- * sides once that friend also studied ({@link ReferralRules}), or expires the referral. Each runs in its own
+ * sides once that friend also studied ({@link ReferralRules}: counted from events the API recorded itself, never from
+ * the progress document a client writes), or expires the referral. Each runs in its own
  * transaction after the sign-up / verification committed, so a referral problem never undoes an account.
  */
 @Slf4j
@@ -171,7 +172,7 @@ public class ReferralService {
 		AppUser referred = users.findById(referredUserId).orElse(null);
 		boolean verifiedInTime = referral.verifiedAt() != null && !referral.verifiedAt().isAfter(deadline);
 		if (referred != null && referred.isActive() && verifiedInTime
-				&& ReferralRules.activated(learning.between(referredUserId, referral.createdAt(), until))) {
+				&& ReferralRules.activated(referrals.serverLearning(referredUserId, referral.createdAt(), until))) {
 			pay(referral, referred, now);
 			return Outcome.REWARDED;
 		}

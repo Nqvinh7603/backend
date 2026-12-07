@@ -113,12 +113,12 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 ## Lưu bao lâu
 
-- Tài khoản, tiến độ, đóng góp và bình luận: tới khi bạn xin xoá (bình luận thì bạn tự xoá được). Báo cáo bình luận: cùng thời gian với bình luận đó.
+- Tài khoản, tiến độ, đóng góp và bình luận: tới khi bạn tự xoá tài khoản (bình luận thì bạn tự xoá riêng được). Báo cáo bình luận: cùng thời gian với bình luận đó.
 - Phiên đăng nhập: hết hạn sau 30 ngày không dùng.
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
 - Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
 - Thư đã gửi: 30 ngày.
-- Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm.
+- Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm; khi tài khoản bị xoá, đơn chỉ còn mã đơn, gói, số tiền, ngày và trạng thái, không còn gắn với bạn.
 - Nhật ký xem đáp án Pro: 90 ngày.
 - Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
 - Người vận hành site xem được bản tóm tắt hoạt động của một tài khoản (đăng nhập, tiến độ, thanh toán; với bảng cá nhân chỉ là số lượng, không xem nội dung) để hỗ trợ và chống lạm dụng; mỗi lần xem đều được ghi nhật ký.
@@ -128,8 +128,13 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
 - **Sửa:** bật hay tắt email ưu đãi và email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
-- **Xoá tài khoản:** site chưa có nút tự xoá. Gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}): tài khoản sẽ bị xoá cùng tiến độ, đóng góp, bình luận và phiên đăng nhập. Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
-- Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xin xoá tài khoản.
+- **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
+  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, mã giới thiệu, khoá IDE, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
+  - Thời hạn Pro còn lại bị huỷ, không hoàn tiền.
+  - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó).
+  - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
+  - Không tự xoá được thì gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}). Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
+- Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xoá tài khoản.
 
 ## Luật áp dụng
 
@@ -236,12 +241,12 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 ## How long data is kept
 
-- Account, progress, contributions and comments: until you ask for deletion (you can delete comments yourself). Comment reports: as long as the comment.
+- Account, progress, contributions and comments: until you delete your account (you can delete single comments yourself). Comment reports: as long as the comment.
 - Sign-in sessions: end after 30 days without use.
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
 - Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
 - Sent emails: 30 days.
-- Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years.
+- Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years; once the account is deleted an order keeps only its code, plan, amount, dates and status, no longer linked to you.
 - Pro answer view log: 90 days.
 - Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
 - The site operator can view a summary of an account's activity (sign-ins, progress, payments; for personal boards only the counts, never the content) for support and abuse prevention; every view is logged.
@@ -251,8 +256,13 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
 - **Correct it:** turn offer emails and new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
-- **Delete your account:** there is no self-service delete button yet. Email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address: the account is deleted together with its progress, contributions, comments and sessions. Progress kept in your browser you can clear yourself by clearing the site's data.
-- You can withdraw consent at any time by unsubscribing or asking for your account to be deleted.
+- **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google within the 10 minutes before. Deletion takes effect at once and cannot be undone:
+  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, your referral code, IDE tokens, every sign-in session and the session cookies in the browser you use.
+  - Any remaining Pro time is forfeited, with no refund.
+  - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed).
+  - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
+  - If you cannot do it yourself, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address. Progress kept in your browser you can clear yourself by clearing the site's data.
+- You can withdraw consent at any time by unsubscribing or deleting your account.
 
 ## Applicable law
 
@@ -327,7 +337,7 @@ Bài viết có link tới site khác. Site không kiểm soát và không chị
 
 ## Ngừng dùng
 
-Bạn ngừng dùng site bất cứ lúc nào, và có thể xin xoá tài khoản như ở trang [Quyền riêng tư](/privacy/).
+Bạn ngừng dùng site bất cứ lúc nào, và có thể tự xoá tài khoản (thời hạn Pro còn lại bị huỷ) như ở trang [Quyền riêng tư](/privacy/).
 
 ## Luật áp dụng và thay đổi
 
@@ -402,7 +412,7 @@ Posts link to other sites. This site does not control and is not responsible for
 
 ## Stopping
 
-You can stop using the site at any time, and ask for your account to be deleted as described on the [Privacy policy](/en/privacy/) page.
+You can stop using the site at any time, and delete your account yourself (any remaining Pro time is forfeited) as described on the [Privacy policy](/en/privacy/) page.
 
 ## Governing law and changes
 

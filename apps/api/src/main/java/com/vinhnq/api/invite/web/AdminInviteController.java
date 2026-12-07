@@ -108,7 +108,7 @@ class AdminInviteController {
 			String link, boolean pro, Integer proDays) {
 	}
 
-	record InviteResponse(UUID id, String email, String role, String roleName, InviteStatus status, long invitedBy,
+	record InviteResponse(UUID id, String email, String role, String roleName, InviteStatus status, Long invitedBy,
 			String invitedByEmail, Instant createdAt, Instant expiresAt, Instant acceptedAt, Long acceptedBy,
 			Instant revokedAt, boolean pro, Integer proDays) {
 

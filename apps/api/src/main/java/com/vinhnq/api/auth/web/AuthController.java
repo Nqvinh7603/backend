@@ -36,6 +36,11 @@ class AuthController {
 
 	static final String LOCALE_ATTRIBUTE = "signupLocale";
 
+	/** Where a re-authentication ({@code then=delete-account}) lands after Google: back on the delete-account box. */
+	static final String RETURN_ATTRIBUTE = "signinReturn";
+
+	static final String DELETE_ACCOUNT_RETURN = "/me/?reauth=1#delete-account";
+
 	private final AppProperties app;
 
 	private final EntitlementService entitlements;
@@ -44,12 +49,18 @@ class AuthController {
 	 * The only /api endpoint that redirects: starts the Google authorization code flow. With {@code invite}, the
 	 * token is kept in the session and applied when Google sends the user back. {@code notify=1} (the newsletter
 	 * box on the sign-up / invite page) opts the account in after sign-in, with {@code locale} (vi|en) as its mail
-	 * language.
+	 * language. {@code then=delete-account} sends a signed-in member back to the delete-account box afterwards (the
+	 * fresh sign-in that deleting a Google-only account asks for).
 	 */
 	@GetMapping(AuthPaths.LOGIN)
 	ResponseEntity<Void> login(@RequestParam(required = false) String invite,
 			@RequestParam(required = false) String notify, @RequestParam(required = false) String locale,
-			HttpServletRequest request) {
+			@RequestParam(required = false) String then, HttpServletRequest request) {
+		if ("delete-account".equals(then)) {
+			// A fresh Google sign-in to confirm deleting the account (DELETE /api/me/account): only this fixed path.
+			request.getSession()
+				.setAttribute(RETURN_ATTRIBUTE, ("en".equalsIgnoreCase(locale) ? "/en" : "") + DELETE_ACCOUNT_RETURN);
+		}
 		if (invite != null) {
 			if (!InviteToken.isWellFormed(invite)) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Malformed invite token");

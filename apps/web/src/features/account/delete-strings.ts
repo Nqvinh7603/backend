@@ -1,0 +1,66 @@
+import type { Locale } from "@/lib/i18n";
+import type { DeleteErrorCode } from "./delete-account";
+
+// Chữ của khối "Xoá tài khoản" cuối trang Tiến độ (/me). Khớp với mục Quyền của bạn ở trang Quyền riêng tư.
+const TEXT = {
+  vi: {
+    title: "Xoá tài khoản",
+    lead: "Xoá vĩnh viễn tài khoản này. Không hoàn tác được.",
+    deleted: "Bị xoá ngay:",
+    deletedItems: ["Tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án", "Bình luận (cùng các trả lời dưới bình luận đó) và đóng góp", "Lượt chạy code, lượt dùng thử, link mời, khoá IDE", "Mọi phiên đăng nhập trên mọi thiết bị"],
+    pro: (until: string) => `Thời hạn Pro còn lại (tới ${until}) bị huỷ, không hoàn tiền.`,
+    proNone: "Thời hạn Pro còn lại (nếu có) bị huỷ, không hoàn tiền.",
+    kept: "Đơn thanh toán được giữ cho kế toán nhưng không còn gắn với bạn. Bạn nhận một email xác nhận đã xoá.",
+    open: "Tôi muốn xoá tài khoản",
+    cancel: "Huỷ",
+    typeLabel: (word: string) => `Gõ ${word} để xác nhận`,
+    passwordLabel: "Mật khẩu của bạn",
+    googleHint: "Tài khoản đăng nhập bằng Google: đăng nhập lại bằng Google, rồi xoá trong vòng 10 phút.",
+    googleFresh: "Đã đăng nhập lại. Bạn có 10 phút để xoá.",
+    googleButton: "Đăng nhập lại bằng Google",
+    submit: "Xoá vĩnh viễn",
+    working: "Đang xoá…",
+    staff: "Tài khoản chủ site hoặc quản trị viên không tự xoá được. Hãy hạ vai trò xuống thành viên trước.",
+    done: "Đã xoá tài khoản. Đang về trang chủ…",
+    errors: {
+      confirmation_mismatch: "Chữ xác nhận chưa đúng.",
+      wrong_password: "Mật khẩu chưa đúng.",
+      reauth_required: "Lần đăng nhập đã quá 10 phút. Đăng nhập lại bằng Google rồi xoá.",
+      staff_account: "Tài khoản chủ site hoặc quản trị viên không tự xoá được.",
+      rate_limited: "Nhập sai quá nhiều lần. Thử lại sau 15 phút.",
+      other: "Chưa xoá được. Thử lại sau.",
+    } satisfies Record<DeleteErrorCode | "other", string>,
+  },
+  en: {
+    title: "Delete account",
+    lead: "Permanently delete this account. This cannot be undone.",
+    deleted: "Deleted right away:",
+    deletedItems: ["Synced progress, saved items, personal boards, project dossiers", "Comments (with the replies under them) and contributions", "Code runs, trial uses, your invite link, IDE tokens", "Every sign-in session on every device"],
+    pro: (until: string) => `Your remaining Pro time (until ${until}) is forfeited, with no refund.`,
+    proNone: "Any remaining Pro time is forfeited, with no refund.",
+    kept: "Payment orders are kept for accounting but no longer linked to you. You get one email confirming the deletion.",
+    open: "I want to delete my account",
+    cancel: "Cancel",
+    typeLabel: (word: string) => `Type ${word} to confirm`,
+    passwordLabel: "Your password",
+    googleHint: "This account signs in with Google: sign in with Google again, then delete within 10 minutes.",
+    googleFresh: "Signed in again. You have 10 minutes to delete.",
+    googleButton: "Sign in again with Google",
+    submit: "Delete permanently",
+    working: "Deleting…",
+    staff: "Owner and admin accounts cannot delete themselves. Have the role lowered to member first.",
+    done: "Account deleted. Taking you home…",
+    errors: {
+      confirmation_mismatch: "The confirmation word is not right.",
+      wrong_password: "Wrong password.",
+      reauth_required: "Your sign-in is older than 10 minutes. Sign in with Google again, then delete.",
+      staff_account: "Owner and admin accounts cannot delete themselves.",
+      rate_limited: "Too many wrong attempts. Try again in 15 minutes.",
+      other: "Could not delete the account. Try again later.",
+    } satisfies Record<DeleteErrorCode | "other", string>,
+  },
+};
+
+export function deleteStrings(locale: Locale) {
+  return TEXT[locale];
+}

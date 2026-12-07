@@ -23,7 +23,7 @@ public class InboxRepository {
 			with inbox as (
 			  select 'ORDER' as kind, x.id, case when x.status = 'PAID_CLAIMED' then 1 else 0 end as pin, x.created_at,
 			         x.status
-			  from payment_order x join app_user u on u.id = x.user_id
+			  from payment_order x left join app_user u on u.id = x.user_id
 			  where (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar)
 			         or x.code = upper(cast(:raw as varchar)))
 			  union all
