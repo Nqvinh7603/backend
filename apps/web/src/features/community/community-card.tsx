@@ -6,7 +6,7 @@ import { communityStrings } from "./community";
 import { CommunityLink } from "./community-link";
 
 // Thẻ cộng đồng ở Hôm nay: một khung kẻ tóc phẳng, ô biểu tượng navy, tên + một câu, một nút. Không gradient, không bóng.
-// Vẽ trên server (trang cache cho khách); chỉ link là phần client để báo phễu.
+// Vẽ trên server (trang cache cho khách); link đi qua /api/go/discord nên không cần phần client nào.
 export function CommunityCard({ locale }: { locale: Locale }) {
   const text = communityStrings(locale);
   return (

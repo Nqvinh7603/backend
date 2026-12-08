@@ -1,13 +1,4 @@
-import type { CommunitySurface } from "@/lib/community";
 import type { Locale } from "@/lib/i18n";
-
-// Bấm link Discord: báo phễu community_clicked (detail = chỗ bấm). API chỉ nhận sự kiện của thành viên đã đăng nhập,
-// nên khách không gửi gì (tránh một yêu cầu 401 vô ích). keepalive: link mở tab mới, nhưng người dùng có thể đóng trang ngay.
-export function trackCommunityClick(surface: CommunitySurface, isSignedIn: boolean, report: (event: "community_clicked", detail: string, options: { keepalive?: boolean }) => void): boolean {
-  if (!isSignedIn) return false;
-  report("community_clicked", surface, { keepalive: true });
-  return true;
-}
 
 export function communityStrings(locale: Locale) {
   return locale === "vi"

@@ -1,18 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { DISCORD_INVITE_URL } from "@/lib/community";
-import { communityStrings, trackCommunityClick } from "./community";
+import { describe, expect, it } from "vitest";
+import { communityHref, DISCORD_INVITE_URL, type CommunitySurface } from "@/lib/community";
+import { communityStrings } from "./community";
 
-describe("trackCommunityClick", () => {
-  it("given a signed-in member, when the Discord link is clicked, then reports community_clicked with the surface and keepalive", () => {
-    const report = vi.fn();
-    expect(trackCommunityClick("footer", true, report)).toBe(true);
-    expect(report).toHaveBeenCalledWith("community_clicked", "footer", { keepalive: true });
+describe("communityHref", () => {
+  it("given each placement, when the Discord link is rendered, then it points at the counted API redirect with that placement", () => {
+    const surfaces: CommunitySurface[] = ["footer", "home", "pro"];
+    expect(surfaces.map(communityHref)).toEqual(["/api/go/discord?from=footer", "/api/go/discord?from=home", "/api/go/discord?from=pro"]);
   });
 
-  it("given a guest, when the Discord link is clicked, then reports nothing (the API only counts members)", () => {
-    const report = vi.fn();
-    expect(trackCommunityClick("home", false, report)).toBe(false);
-    expect(report).not.toHaveBeenCalled();
+  it("never links straight to Discord (the click would not be counted)", () => {
+    expect(communityHref("footer")).not.toContain("discord.gg");
   });
 });
 
