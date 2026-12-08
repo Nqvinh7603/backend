@@ -2,10 +2,14 @@ name: CI/CD
 
 # Site Astro cũ (backend.vinhnq.com trên Cloudflare Workers): PR thì kiểm tra và build, push lên main thì build rồi deploy.
 # Chạy trên máy GitHub: VPS 2 GB giờ còn chạy nền tảng mới, build Astro ở đó dễ hết RAM.
+# Bỏ qua thay đổi chỉ nằm trong nền tảng mới (apps/, infra/, workflow của Platform): site Astro không đọc các thư mục đó, và
+# job này chạy trên cùng máy build 2 vCPU với Platform, chạy thừa thì giành CPU của job web/api.
 on:
   pull_request:
+    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   push:
     branches: [main]
+    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 permissions:

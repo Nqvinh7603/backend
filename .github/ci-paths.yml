@@ -1,0 +1,29 @@
+# Đường dẫn quyết định mỗi app của Platform (.github/workflows/platform.yml). Một nguồn cho hai việc:
+# - dorny/paths-filter: app nào có thay đổi thì mới build;
+# - .github/scripts/tree-key.sh --app <tên>: khoá nội dung của image (tag ci-<khoá>). PR build + test xong đẩy image với khoá
+#   này; main gặp đúng khoá thì chỉ đổi tag rồi deploy, không build lại.
+# Chỉ dùng "thư-mục/**" hoặc đường dẫn file (tree-key.sh đọc file này, không hiểu glob khác).
+web:
+  - "apps/web/**"
+  # Trang Luyện code đọc metadata + đề bài của API lúc build.
+  - "apps/api/src/main/resources/exercises/**"
+  - "src/content/**"
+  - "src/data/**"
+  - "src/lib/i18n.ts"
+  - "src/lib/taxonomy.ts"
+  - ".github/workflows/platform.yml"
+  - ".github/ci-paths.yml"
+  - ".github/scripts/**"
+api:
+  - "apps/api/**"
+  - ".github/workflows/platform.yml"
+  - ".github/ci-paths.yml"
+  - ".github/scripts/**"
+# Test của runner dựng schema từ migration của API và chạy bài độc hại trong image sandbox.
+runner:
+  - "apps/runner/**"
+  - "apps/sandbox/**"
+  - "apps/api/src/main/resources/db/migration/**"
+  - ".github/workflows/platform.yml"
+  - ".github/ci-paths.yml"
+  - ".github/scripts/**"

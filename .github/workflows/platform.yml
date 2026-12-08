@@ -1,15 +1,19 @@
 name: Platform
 
 # Nền tảng (apps/web Next.js + apps/api Spring Boot + apps/runner/apps/sandbox chạy bài tập code).
-# - Chỉ build app có thay đổi (paths-filter); app còn lại giữ image đang chạy.
-# - Mỗi app build và test một lần trên máy GitHub; Docker chỉ đóng gói kết quả (Dockerfile.ci), không build lại.
-# - Push lên main: đẩy image lên GHCR, runner trên VPS đổi tag của app vừa build rồi docker compose up.
+# - Chỉ build app có thay đổi (paths-filter, đường dẫn ở .github/ci-paths.yml); app còn lại giữ image đang chạy.
+# - Build một lần: PR build + test rồi đẩy image lên GHCR với tag ci-<khoá nội dung> (.github/scripts/tree-key.sh). Push lên
+#   main tính lại khoá; image đã có (PR đã build đúng nội dung này) thì chỉ gắn thêm tag <sha> rồi deploy, không build, không
+#   test lại. Chưa có (đẩy thẳng lên main, PR chưa cập nhật với main, PR từ fork) thì build như cũ.
+# - Máy build 2 vCPU / 3 GB chạy hai runner: các job nặng của một lần chạy nối đuôi nhau (api → runner → web) thay vì giành
+#   CPU/RAM, mỗi job được dùng cả 2 vCPU (2 worker vitest, 2 worker dựng trang tĩnh).
+# - Push lên main: runner trên VPS đổi tag của app vừa build (hoặc vừa dùng lại) rồi deploy blue-green.
 on:
   pull_request:
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml"]
+    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   push:
     branches: [main]
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml"]
+    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 permissions:
@@ -24,50 +28,249 @@ concurrency:
 env:
   TAG: ${{ github.sha }}
   PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  # Đẩy image tag ci-<khoá> để main dùng lại: main, và PR từ chính repo (PR từ fork / Dependabot chỉ có token đọc).
+  PUBLISH: >-
+    ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+    || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        && github.actor != 'dependabot[bot]') }}
 
 jobs:
   changes:
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     outputs:
-      web: ${{ steps.filter.outputs.web == 'true' || github.event_name == 'workflow_dispatch' }}
-      api: ${{ steps.filter.outputs.api == 'true' || github.event_name == 'workflow_dispatch' }}
-      runner: ${{ steps.filter.outputs.runner == 'true' || github.event_name == 'workflow_dispatch' }}
+      # true = phải build app này trong lần chạy này.
+      web: ${{ steps.plan.outputs.web }}
+      api: ${{ steps.plan.outputs.api }}
+      runner: ${{ steps.plan.outputs.runner }}
+      # true = (chỉ trên main) image của PR đã được gắn tag $TAG, deploy như vừa build.
+      web_reused: ${{ steps.plan.outputs.web_reused }}
+      api_reused: ${{ steps.plan.outputs.api_reused }}
+      runner_reused: ${{ steps.plan.outputs.runner_reused }}
+      web_key: ${{ steps.keys.outputs.web }}
+      api_key: ${{ steps.keys.outputs.api }}
+      runner_key: ${{ steps.keys.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
         id: filter
         with:
-          filters: |
-            web:
-              - "apps/web/**"
-              # Trang Luyện code đọc metadata + đề bài của API lúc build.
-              - "apps/api/src/main/resources/exercises/**"
-              - "src/content/**"
-              - "src/data/**"
-              - "src/lib/i18n.ts"
-              - "src/lib/taxonomy.ts"
-              - ".github/workflows/platform.yml"
-            api:
-              - "apps/api/**"
-              - ".github/workflows/platform.yml"
-            # Test của runner dựng schema từ migration của API và chạy bài độc hại trong image sandbox.
-            runner:
-              - "apps/runner/**"
-              - "apps/sandbox/**"
-              - "apps/api/src/main/resources/db/migration/**"
-              - ".github/workflows/platform.yml"
+          filters: .github/ci-paths.yml
+      # Khoá nội dung của từng image. PR: HEAD là merge ref (PR + main), sau "Update branch" thì trùng tree với merge commit
+      # trên main. Khoá chỉ tính đường dẫn của app đó, nên PR khác merge trước mà không đụng app này vẫn dùng lại được.
+      - name: Content keys
+        id: keys
+        env:
+          # SITE_URL được ghi vào trang lúc build: đổi biến là đổi image.
+          WEB_SALT: site=${{ vars.SITE_URL || 'https://steelreed.com' }}
+        run: |
+          web=$(TREE_KEY_SALT="$WEB_SALT" .github/scripts/tree-key.sh --app web)
+          api=$(.github/scripts/tree-key.sh --app api)
+          runner=$(.github/scripts/tree-key.sh --app runner)
+          { echo "web=$web"; echo "api=$api"; echo "runner=$runner"; } | tee -a "$GITHUB_OUTPUT"
+      - name: Plan (main reuses images the PR built and tested)
+        id: plan
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          WEB_CHANGED: ${{ steps.filter.outputs.web }}
+          API_CHANGED: ${{ steps.filter.outputs.api }}
+          RUNNER_CHANGED: ${{ steps.filter.outputs.runner }}
+          WEB_KEY: ${{ steps.keys.outputs.web }}
+          API_KEY: ${{ steps.keys.outputs.api }}
+          RUNNER_KEY: ${{ steps.keys.outputs.runner }}
+        run: |
+          reg=ghcr.io/nqvinh7603
+          if [ "$ON_MAIN" = true ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          fi
+          # Gắn tag mới ngay trên registry (chỉ chép manifest, không tải layer); không được thì pull/tag/push.
+          retag() {
+            docker buildx imagetools create --tag "$2" "$1" >/dev/null 2>&1 && return 0
+            docker pull -q "$1" >/dev/null && docker tag "$1" "$2" && docker push -q "$2" >/dev/null || return 1
+            docker rmi "$1" "$2" >/dev/null 2>&1 || true
+          }
+          # Mọi image của app phải có sẵn tag ci-<khoá>, nếu thiếu một cái thì build lại cả app.
+          reuse() {
+            local key=$1 img; shift
+            for img in "$@"; do docker buildx imagetools inspect "$reg/sob-$img:ci-$key" >/dev/null 2>&1 || return 1; done
+            for img in "$@"; do retag "$reg/sob-$img:ci-$key" "$reg/sob-$img:$TAG" || return 1; done
+          }
+          decide() {
+            local app=$1 changed=$2 key=$3 build=false reused=false; shift 3
+            if [ "$DISPATCH" = true ] || [ "$changed" = true ]; then
+              if [ "$ON_MAIN" = true ] && reuse "$key" "$@"; then
+                reused=true; echo "$app: reusing ci-$key (built and tested on the PR) as $TAG"
+              else
+                build=true; echo "$app: build"
+              fi
+            else
+              echo "$app: unchanged"
+            fi
+            { echo "$app=$build"; echo "${app}_reused=$reused"; } >> "$GITHUB_OUTPUT"
+          }
+          decide web "$WEB_CHANGED" "$WEB_KEY" web
+          decide api "$API_CHANGED" "$API_KEY" api
+          decide runner "$RUNNER_CHANGED" "$RUNNER_KEY" runner sandbox
+          if [ "$ON_MAIN" = true ]; then docker logout ghcr.io >/dev/null 2>&1 || true; fi
 
-  web:
+  # Ba job nặng nối đuôi nhau api → runner → web (needs + !cancelled(): job trước bị bỏ qua hay đỏ thì job sau vẫn chạy).
+  # Máy build 2 vCPU / 3 GB: chạy song song thì mỗi job chỉ còn ~1 vCPU, RAM thiếu (next build + 2 JVM + Postgres) nên tổng
+  # thời gian không ngắn hơn mà còn chậm thêm vì swap; chạy lần lượt thì mỗi job dùng đủ 2 vCPU, runner thứ hai rảnh cho PR khác.
+  api:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.api == 'true'
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
-    # Runner tự host 1 vCPU: build web + test mất ~15–20 phút (bị huỷ ở trần 15 phút ngày 07/12).
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
+      - uses: actions/setup-java@v6
+        if: runner.environment != 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - uses: actions/setup-java@v6
+        if: runner.environment == 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
+      # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
+      # Push lên main chỉ tới đây khi không dùng lại được image của PR: test đã chạy ở PR, chỉ đóng gói.
+      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
+      - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/api/target/layers
+          file: apps/api/Dockerfile.ci
+          load: true
+          push: false
+          tags: |
+            ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
+            ghcr.io/nqvinh7603/sob-api:ci-${{ needs.changes.outputs.api_key }}
+      - uses: docker/login-action@v4
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # PR: đẩy lỗi (GHCR chập chờn) không làm đỏ PR, main sẽ tự build lại.
+      - name: Push image
+        if: env.PUBLISH == 'true'
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        env:
+          KEY: ${{ needs.changes.outputs.api_key }}
+        run: |
+          img=ghcr.io/nqvinh7603/sob-api
+          if [ "$PUSH" = true ]; then docker push -q "$img:$TAG"; fi
+          docker push -q "$img:ci-$KEY"
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
+      - name: Clean up local images (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+  # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). verify chạy cả *IT: dựng image sandbox
+  # với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB, mạng, ghi 1 GB, đọc file máy).
+  runner:
+    needs: [changes, api]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.runner == 'true' }}
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/runner
+    steps:
+      - uses: actions/checkout@v7
+      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
+      - uses: actions/setup-java@v6
+        if: runner.environment != 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - uses: actions/setup-java@v6
+        if: runner.environment == 'self-hosted'
+        with:
+          distribution: temurin
+          java-version: 25
+      # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
+      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/runner/target
+          file: apps/runner/Dockerfile.ci
+          load: true
+          push: false
+          tags: |
+            ghcr.io/nqvinh7603/sob-runner:${{ env.TAG }}
+            ghcr.io/nqvinh7603/sob-runner:ci-${{ needs.changes.outputs.runner_key }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/sandbox
+          file: apps/sandbox/Dockerfile
+          load: true
+          push: false
+          tags: |
+            ghcr.io/nqvinh7603/sob-sandbox:${{ env.TAG }}
+            ghcr.io/nqvinh7603/sob-sandbox:ci-${{ needs.changes.outputs.runner_key }}
+      - uses: docker/login-action@v4
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # PR: đẩy lỗi không làm đỏ PR, main sẽ tự build lại.
+      - name: Push images
+        if: env.PUBLISH == 'true'
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        env:
+          KEY: ${{ needs.changes.outputs.runner_key }}
+        run: |
+          for img in ghcr.io/nqvinh7603/sob-runner ghcr.io/nqvinh7603/sob-sandbox; do
+            if [ "$PUSH" = true ]; then docker push -q "$img:$TAG"; fi
+            docker push -q "$img:ci-$KEY"
+          done
+      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
+      - name: Clean up local images (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+  web:
+    needs: [changes, api, runner]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.web == 'true' }}
+    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 35
     defaults:
       run:
         working-directory: apps/web
+    env:
+      # Cache cục bộ của runner tự host: _work/.sob-ci-cache (riêng từng runner, cùng ổ với workspace nên mv tức thì; giữ
+      # giữa các lần chạy, không nén/tải lên cache của Actions).
+      CI_CACHE: ${{ github.workspace }}/../../.sob-ci-cache
     steps:
       - uses: actions/checkout@v7
       # Máy GitHub: cache npm của Actions. Runner tự host (1 vCPU) đã giữ ~/.npm trên ổ: bỏ bước nén/giải nén cache.
@@ -82,26 +285,67 @@ jobs:
         with:
           node-version: 26
       - run: npm ci --prefer-offline --no-audit --no-fund
-      # Cache build của Next giữa các lần chạy: chỉ biên dịch lại phần đổi.
+      # Cache build của Next (.next/cache, gồm cache Turbopack): chỉ biên dịch lại phần đổi.
+      # Máy GitHub: cache của Actions. Runner tự host: chuyển (mv) thư mục giữ trên ổ vào/ra, mỗi runner một thư mục. Cache
+      # của Actions ở đây tốn ~35 s tải + ~50 s nén/đẩy mỗi lần, và cache lưu từ nhánh PR không nhánh khác nào đọc được.
       - uses: actions/cache@v6
+        if: runner.environment != 'self-hosted'
         with:
           path: apps/web/.next/cache
           key: next-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**', 'apps/api/src/main/resources/exercises/**') }}
           restore-keys: next-${{ hashFiles('apps/web/package-lock.json') }}-
-      # Bìa bài viết (public/covers, ~20 s) vẽ lại ở mỗi lần chạy, PR lẫn main: bài mới không cần commit bìa mà image
-      # vẫn có bìa (bước đóng gói chép public/ sau build). Test covers-present chạy sau bước này để chắc mọi bài đều có bìa.
-      - run: node scripts/build-post-covers.mjs
+      - name: Restore Next build cache (self-hosted)
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="$CI_CACHE/next/$RUNNER_NAME"
+          mkdir -p .next
+          if [ -d "$dir" ]; then rm -rf .next/cache && mv "$dir" .next/cache && du -sh .next/cache; else echo "no local Next cache yet"; fi
+      # Bìa bài viết (public/covers) vẽ lại ở mỗi lần build: bài mới không cần commit bìa mà image vẫn có bìa (bước đóng gói
+      # chép public/ sau build). Runner tự host giữ kết quả theo khoá đầu vào (script, bài viết, dữ liệu, bìa đã commit,
+      # package-lock): đầu vào không đổi thì giải nén (~1 s) thay vì vẽ lại 366 bìa (~60 s). Test covers-present vẫn chạy sau.
+      - name: Post covers
+        env:
+          SELF_HOSTED: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          key=$(../../.github/scripts/tree-key.sh apps/web/scripts/build-post-covers.mjs apps/web/src/features/posts \
+            src/content/posts src/data src/lib apps/web/public/covers apps/web/package-lock.json)
+          store="$CI_CACHE/covers"
+          if [ "$SELF_HOSTED" = true ] && [ -f "$store/$key.tar" ] && tar -xf "$store/$key.tar"; then
+            echo "covers restored from cache ($key)"; exit 0
+          fi
+          node scripts/build-post-covers.mjs
+          if [ "$SELF_HOSTED" = true ]; then
+            mkdir -p "$store"
+            tar -cf "$store/$key.tar.$$" public/covers src/features/posts/cover-overrides.json && mv -f "$store/$key.tar.$$" "$store/$key.tar"
+            ls -1t "$store"/*.tar | tail -n +5 | xargs -r rm -f
+          fi
       # Sơ đồ Mermaid vẽ sẵn thành SVG (public/diagrams, đã commit; khoá theo nội dung). Thường mọi sơ đồ đã có file
-      # nên bước này chỉ kiểm (~2 s, không mở trình duyệt); có sơ đồ mới chưa commit thì cài Chromium và vẽ (~30 s).
-      # Test diagrams-present chạy sau bước này để chắc mọi sơ đồ đều có SVG.
-      - run: node scripts/build-diagrams.mjs --check || (npx playwright install --with-deps --only-shell chromium && node scripts/build-diagrams.mjs)
+      # nên bước này chỉ kiểm (~25 s, không mở trình duyệt); có sơ đồ mới chưa commit thì cài Chromium và vẽ (~30 s).
+      # Runner tự host nhớ khoá đầu vào của lần --check đã qua: không đổi thì bỏ qua. Test diagrams-present vẫn chạy sau.
+      - name: Mermaid diagrams
+        env:
+          SELF_HOSTED: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          key=$(../../.github/scripts/tree-key.sh apps/web/scripts/build-diagrams.mjs apps/web/src/features/posts \
+            src/content apps/web/public/diagrams apps/web/package-lock.json)
+          mark="$CI_CACHE/diagrams-ok/$key"
+          if [ "$SELF_HOSTED" = true ] && [ -f "$mark" ]; then echo "diagrams: same inputs as a passing --check ($key)"; exit 0; fi
+          if node scripts/build-diagrams.mjs --check; then
+            if [ "$SELF_HOSTED" = true ]; then
+              mkdir -p "$(dirname "$mark")" && touch "$mark"
+              find "$(dirname "$mark")" -type f -mtime +14 -delete || true
+            fi
+          else
+            npx playwright install --with-deps --only-shell chromium && node scripts/build-diagrams.mjs
+          fi
       - if: github.event_name != 'push'
         run: npm run typecheck
       - if: github.event_name != 'push'
         run: npm run check:arch
       - if: github.event_name != 'push'
-        # Runner tự host 1 vCPU: một worker cho đỡ tranh CPU/RAM (2 GB) với máy chấm; máy GitHub giữ mặc định.
-        run: npm run test --if-present ${{ runner.environment == 'self-hosted' && '-- --maxWorkers=1 --minWorkers=1' || '' }}
+        # Runner tự host 2 vCPU: job web không còn chạy cùng lúc với job api nên dùng 2 worker (biến repo VITEST_WORKERS để
+        # hạ về 1 nếu thiếu RAM); máy GitHub giữ mặc định.
+        run: npm run test --if-present ${{ runner.environment == 'self-hosted' && format('-- --maxWorkers={0} --minWorkers=1', vars.VITEST_WORKERS || '2') || '' }}
       # Luật chuyển tiếp /api/* được ghi lúc build: trỏ vào service "api" trong docker compose.
       # Nhiều trang dựng sẵn: heap mặc định 2 GB của Node không đủ (máy GitHub có 16 GB).
       - run: npx next build
@@ -110,6 +354,19 @@ jobs:
           # Domain công khai: canonical, sitemap, og:image, hreflang đều lấy từ đây (apps/web/src/lib/seo.ts).
           SITE_URL: ${{ vars.SITE_URL || 'https://steelreed.com' }}
           NODE_OPTIONS: --max-old-space-size=6144
+          # PR vừa chạy npm run typecheck ở trên: next build không kiểm TypeScript lần nữa (next.config.ts).
+          NEXT_SKIP_TYPECHECK: ${{ github.event_name != 'push' && '1' || '' }}
+          # 2 worker dựng 1614 trang tĩnh (mặc định CPU - 1 = 1); biến repo NEXT_BUILD_CPUS để chỉnh.
+          NEXT_BUILD_CPUS: ${{ runner.environment == 'self-hosted' && (vars.NEXT_BUILD_CPUS || '2') || '' }}
+      - name: Keep Next build cache (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          dir="$CI_CACHE/next/$RUNNER_NAME"
+          [ -d .next/cache ] || exit 0
+          rm -rf "$dir" && mkdir -p "$(dirname "$dir")"
+          # Ổ 20 GB: cache quá 2 GB thì bỏ, lần sau dựng lại từ đầu.
+          size=$(du -sm .next/cache | cut -f1)
+          if [ "$size" -le 2048 ]; then mv .next/cache "$dir" && echo "kept Next cache (${size} MB)"; else echo "Next cache ${size} MB > 2048 MB: dropped"; fi
       - name: Assemble image context
         run: |
           rm -rf "$RUNNER_TEMP/web-image" && mkdir -p "$RUNNER_TEMP/web-image"
@@ -163,123 +420,22 @@ jobs:
         if: always()
         run: docker rm -f web-smoke >/dev/null 2>&1 || true
       - uses: docker/login-action@v4
-        if: env.PUSH == 'true'
+        if: env.PUBLISH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - if: env.PUSH == 'true'
-        run: docker push ghcr.io/nqvinh7603/sob-web:$TAG
-      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
-      - name: Clean up local images (self-hosted)
-        if: always() && runner.environment == 'self-hosted'
+      # Image chỉ tới đây sau khi test + smoke test qua. PR: đẩy lỗi (GHCR chập chờn) không làm đỏ PR, main sẽ tự build lại.
+      - name: Push image
+        if: env.PUBLISH == 'true'
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        env:
+          KEY: ${{ needs.changes.outputs.web_key }}
         run: |
-          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
-          used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
-            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
-          done
-          docker image prune -f >/dev/null 2>&1 || true
-          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
-          df -h / | tail -1
-
-  api:
-    needs: changes
-    if: needs.changes.outputs.api == 'true'
-    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
-    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/api
-    steps:
-      - uses: actions/checkout@v7
-      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
-      - uses: actions/setup-java@v6
-        if: runner.environment != 'self-hosted'
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: maven
-      - uses: actions/setup-java@v6
-        if: runner.environment == 'self-hosted'
-        with:
-          distribution: temurin
-          java-version: 25
-      # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
-      # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
-      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
-      - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
-      - uses: docker/login-action@v4
-        if: env.PUSH == 'true'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: apps/api/target/layers
-          file: apps/api/Dockerfile.ci
-          push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
-      # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
-      - name: Clean up local images (self-hosted)
-        if: always() && runner.environment == 'self-hosted'
-        run: |
-          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
-          used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
-            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
-          done
-          docker image prune -f >/dev/null 2>&1 || true
-          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
-          df -h / | tail -1
-
-  # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). verify chạy cả *IT: dựng image sandbox
-  # với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB, mạng, ghi 1 GB, đọc file máy).
-  runner:
-    needs: changes
-    if: needs.changes.outputs.runner == 'true'
-    # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
-    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: apps/runner
-    steps:
-      - uses: actions/checkout@v7
-      # Máy GitHub: cache Maven của Actions. Runner tự host đã giữ ~/.m2 trên ổ: bỏ bước nén/giải nén cache.
-      - uses: actions/setup-java@v6
-        if: runner.environment != 'self-hosted'
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: maven
-      - uses: actions/setup-java@v6
-        if: runner.environment == 'self-hosted'
-        with:
-          distribution: temurin
-          java-version: 25
-      # Test đã chạy ở PR; push lên main chỉ đóng gói (đỡ một nửa thời gian build).
-      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
-      - uses: docker/login-action@v4
-        if: env.PUSH == 'true'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: apps/runner/target
-          file: apps/runner/Dockerfile.ci
-          push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-runner:${{ env.TAG }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: apps/sandbox
-          file: apps/sandbox/Dockerfile
-          push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-sandbox:${{ env.TAG }}
+          img=ghcr.io/nqvinh7603/sob-web
+          if [ "$PUSH" = true ]; then docker push -q "$img:$TAG"; fi
+          docker tag "$img:$TAG" "$img:ci-$KEY"
+          docker push -q "$img:ci-$KEY"
       # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
       - name: Clean up local images (self-hosted)
         if: always() && runner.environment == 'self-hosted'
@@ -295,12 +451,13 @@ jobs:
 
   deploy:
     needs: [changes, web, api, runner]
-    # Chạy khi ít nhất một app vừa build xong và không job nào lỗi (job bị bỏ qua vì không đổi là bình thường).
+    # Chạy khi ít nhất một app vừa build xong (hoặc vừa dùng lại image của PR: changes.*_reused) và không job nào lỗi (job bị bỏ qua vì không đổi là bình thường).
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && (needs.web.result == 'success' || needs.api.result == 'success' || needs.runner.result == 'success'
-          || github.event_name == 'workflow_dispatch')
+          || needs.changes.outputs.web_reused == 'true' || needs.changes.outputs.api_reused == 'true'
+          || needs.changes.outputs.runner_reused == 'true' || github.event_name == 'workflow_dispatch')
     # Máy deploy chọn bằng biến repo DEPLOY_LABEL (mặc định "vps"); đổi máy = đổi biến rồi chạy workflow_dispatch.
     runs-on: [self-hosted, "${{ vars.DEPLOY_LABEL || 'vps' }}"]
     timeout-minutes: 15
@@ -325,9 +482,10 @@ jobs:
       - name: Pull and start
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WEB_BUILT: ${{ needs.web.result == 'success' }}
-          API_BUILT: ${{ needs.api.result == 'success' }}
-          RUNNER_BUILT: ${{ needs.runner.result == 'success' }}
+          # "BUILT" = image $TAG mới có trên GHCR: vừa build, hoặc image của PR vừa được gắn tag $TAG (job changes).
+          WEB_BUILT: ${{ needs.web.result == 'success' || needs.changes.outputs.web_reused == 'true' }}
+          API_BUILT: ${{ needs.api.result == 'success' || needs.changes.outputs.api_reused == 'true' }}
+          RUNNER_BUILT: ${{ needs.runner.result == 'success' || needs.changes.outputs.runner_reused == 'true' }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           set_tag() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$TAG/" ~/sob/.env || echo "$1=$TAG" >> ~/sob/.env; }
@@ -427,7 +585,7 @@ jobs:
       # Cloudflare cache HTML của trang công khai (Cache Rule trên zone steelreed.com); bản mới lên thì xoá cache
       # để không ai nhận HTML cũ trỏ tới các file _next đã bị xoá. Token chỉ có quyền Cache Purge + Zone Read.
       - name: Purge Cloudflare cache
-        if: needs.web.result == 'success'
+        if: needs.web.result == 'success' || needs.changes.outputs.web_reused == 'true'
         env:
           CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
           CF_ZONE_ID: b738a17226442fdb653df94d2bf51104
@@ -447,7 +605,8 @@ jobs:
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-      && (needs.runner.result == 'success' || github.event_name == 'workflow_dispatch')
+      && (needs.runner.result == 'success' || needs.changes.outputs.runner_reused == 'true'
+          || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, build]
     timeout-minutes: 10
     permissions:
@@ -460,7 +619,7 @@ jobs:
       - name: Pull and start
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUNNER_BUILT: ${{ needs.runner.result == 'success' }}
+          RUNNER_BUILT: ${{ needs.runner.result == 'success' || needs.changes.outputs.runner_reused == 'true' }}
         run: |
           envf=~/sob-runner/runner.env
           [ -f "$envf" ] || { echo "::error::$envf missing"; exit 1; }
