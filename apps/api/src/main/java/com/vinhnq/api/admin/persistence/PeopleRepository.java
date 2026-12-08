@@ -57,7 +57,11 @@ public class PeopleRepository {
 			     then 'REQUEST' else ce.source end as pro_source
 			""";
 
-	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n" + LIVE_PRO;
+	/** Online = a heartbeat in the last 2 minutes (PresenceService.ONLINE_WINDOW); needs {@code up} = user_presence. */
+	static final String ONLINE = "coalesce(up.last_seen_at > now() - interval '2 minutes', false)";
+
+	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n"
+			+ "left join user_presence up on up.user_id = u.id\n" + LIVE_PRO;
 
 	private final JdbcClient jdbc;
 
@@ -84,13 +88,12 @@ public class PeopleRepository {
 				       ss.source as signup_source, ps.last_active_day, coalesce(ps.questions_learned, 0) as learned,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
 				       p.primary_source as pro_primary_source, p.paid as pro_paid,
-				       """ + PRO_SOURCE + FROM + """
+				       up.last_seen_at as presence_at, """ + ONLINE + " as online,\n" + PRO_SOURCE + FROM + """
 				left join entitlement ce on ce.id = p.current_id
 				left join signup_source ss on ss.user_id = u.id
 				left join profile_stats ps on ps.user_id = u.id
-				where true""" + where + """
-
-				order by u.id desc
+				where true""" + where + "\norder by " + (query.search().online() ? "up.last_seen_at desc, " : "") + """
+				u.id desc
 				limit :limit offset :offset
 				""";
 		return jdbc.sql(sql).params(params).query(PeopleRepository::person).list();
@@ -131,6 +134,9 @@ public class PeopleRepository {
 				default -> " and not coalesce(p.active, false)";
 			});
 		}
+		if (search.online()) {
+			where.append(" and " + ONLINE);
+		}
 		if (search.consent() != null) {
 			where.append(search.consent() ? " and u.marketing_consent_at is not null" : " and u.marketing_consent_at is null");
 		}
@@ -159,7 +165,8 @@ public class PeopleRepository {
 				instant(rs.getTimestamp("last_login_at")), lastActive == null ? null : lastActive.toLocalDate(),
 				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro,
 				instant(rs.getTimestamp("marketing_consent_at")), rs.getString("marketing_consent_source"),
-				instant(rs.getTimestamp("marketing_opt_out_at")), rs.getInt("learned"));
+				instant(rs.getTimestamp("marketing_opt_out_at")), rs.getInt("learned"),
+				instant(rs.getTimestamp("presence_at")), rs.getBoolean("online"));
 	}
 
 	private static Instant instant(Timestamp value) {

@@ -5,19 +5,22 @@ import { DEFAULT_PAGE_SIZE, PAGE_DEFAULTS, pagingQuery, readPageSize, readPaging
 
 type Params = { get(name: string): string | null };
 
-// --- Người dùng: ?q=&plan=&consent=&role=&page=&size=&user=
+// --- Người dùng: ?q=&plan=&consent=&role=&activity=&page=&size=&user=
 
 // paid = Pro còn ít nhất một kỳ trả phí; gifted = Pro còn lại (tặng, mời bạn, đóng góp). Lọc ở API.
 export const PLAN_FILTERS = ["all", "pro", "paid", "gifted", "free", "lifetime"] as const;
 export const CONSENT_FILTERS = ["all", "yes", "no"] as const;
+// online = chỉ người có nhịp "đang online" trong 2 phút, nhịp mới nhất trước (API sắp xếp).
+export const ACTIVITY_FILTERS = ["all", "online"] as const;
+export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 export type PlanFilter = (typeof PLAN_FILTERS)[number];
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
 // Vai trò "staff" = mọi vai trò khác Thành viên (tab Quản trị viên cũ); còn lại là khoá vai trò (MEMBER, ADMIN, …).
 export const STAFF_ROLE = "staff";
 export const PEOPLE_PAGE_SIZE = DEFAULT_PAGE_SIZE;
-export const PEOPLE_DEFAULTS = { plan: "all", consent: "all", role: "all", page: "1" };
+export const PEOPLE_DEFAULTS = { plan: "all", consent: "all", role: "all", activity: "all", page: "1" };
 
-export type PeopleView = { query: string; plan: PlanFilter; consent: ConsentFilter; role: string; size: PageSize; page: number };
+export type PeopleView = { query: string; plan: PlanFilter; consent: ConsentFilter; role: string; activity?: ActivityFilter; size: PageSize; page: number };
 
 export function readPeopleView(params: Params): PeopleView {
   const size = readPageSize(params, PEOPLE_PAGE_SIZE);
@@ -26,6 +29,7 @@ export function readPeopleView(params: Params): PeopleView {
     plan: readEnum(params, "plan", PLAN_FILTERS, "all"),
     consent: readEnum(params, "consent", CONSENT_FILTERS, "all"),
     role: params.get("role")?.trim() || "all",
+    activity: readEnum(params, "activity", ACTIVITY_FILTERS, "all"),
     size,
     page: readTablePage(params, size),
   };
@@ -39,6 +43,7 @@ export function peopleRequest(view: PeopleView): URLSearchParams {
   if (view.consent !== "all") request.set("consent", view.consent);
   if (view.role === STAFF_ROLE) request.set("filter", "admins");
   else if (view.role !== "all") request.set("role", view.role);
+  if (view.activity === "online") request.set("online", "true");
   const size = view.size === "all" ? 1000 : view.size;
   request.set("size", String(size));
   if (view.size !== "all") request.set("offset", String((view.page - 1) * size));

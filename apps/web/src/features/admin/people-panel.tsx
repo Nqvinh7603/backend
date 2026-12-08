@@ -4,7 +4,6 @@ import { consentStatus } from "@/features/account/marketing";
 import { History, Lock, LockOpen, MailCheck, UserMinus, UserPlus } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -13,9 +12,11 @@ import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { useUrlParams } from "@/lib/url-state";
+import { AvatarWithPresence } from "@/features/presence/presence-dot";
+import { presenceLabel, presenceStrings } from "@/features/presence/presence-format";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
-import { CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, STAFF_ROLE, peopleRequest, readPeopleView, type ConsentFilter, type PlanFilter } from "./admin-filters";
+import { ACTIVITY_FILTERS, CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, STAFF_ROLE, peopleRequest, readPeopleView, type ActivityFilter, type ConsentFilter, type PlanFilter } from "./admin-filters";
 import { EmptyRow, FilterSelect, SkeletonRows, TablePagination, ToolbarSearch } from "./data-table";
 import { ImpersonateDialog } from "./impersonate-dialog";
 import { LoadError } from "./list-states";
@@ -45,6 +46,8 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
   const [params, setParams] = useUrlParams();
   const view = readPeopleView(params);
   const { query, plan, consent, role, size, page: pageParam } = view;
+  const activity = view.activity ?? "all";
+  const presence = presenceStrings(locale);
   const search = useSearchField(query, (q, mode) => setParams({ q, page: null }, mode));
   const [page, setPage] = useState<{ items: Person[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,10 +96,10 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
 
   const setFilter = (change: Record<string, string>) => setParams({ ...change, page: null }, "push", PEOPLE_DEFAULTS);
   const roleOptions = [{ value: "all", label: people.allRoles }, { value: STAFF_ROLE, label: people.staff }, ...byRankDesc(roles).map((item) => ({ value: item.key, label: roleLabel(text, item.key, item.name) }))];
-  const hasFilters = Boolean(query.trim()) || plan !== "all" || consent !== "all" || role !== "all";
+  const hasFilters = Boolean(query.trim()) || plan !== "all" || consent !== "all" || role !== "all" || activity !== "all";
   function clearFilters() {
     search.inputProps.onClear();
-    setParams({ q: null, plan: null, consent: null, role: null, page: null }, "push", PEOPLE_DEFAULTS);
+    setParams({ q: null, plan: null, consent: null, role: null, activity: null, page: null }, "push", PEOPLE_DEFAULTS);
   }
 
   const canDetail = canViewPersonDetail(actor);
@@ -112,7 +115,8 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
         <FilterSelect label={people.filters.plan} value={plan} onChange={(value) => setFilter({ plan: value })} options={PLAN_FILTERS.map((value) => ({ value, label: people.planOptions[value as PlanFilter] }))} />
         <FilterSelect label={people.filters.consent} value={consent} onChange={(value) => setFilter({ consent: value })} options={CONSENT_FILTERS.map((value) => ({ value, label: people.consentOptions[value as ConsentFilter] }))} />
         <FilterSelect label={people.filters.role} value={role} onChange={(value) => setFilter({ role: value })} options={roleOptions} />
-        {page && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{people.summary(number.format(page.total))}</span>}
+        <FilterSelect label={presence.filter} value={activity} onChange={(value) => setFilter({ activity: value })} options={ACTIVITY_FILTERS.map((value) => ({ value, label: presence.filterOptions[value as ActivityFilter] }))} />
+        {page && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{activity === "online" ? presence.summaryOnline(number.format(page.total)) : people.summary(number.format(page.total))}</span>}
       </div>
 
       {error && <LoadError locale={locale} message={error} onRetry={reload} />}
@@ -177,6 +181,9 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
   const active = lastActiveDay(person);
   const isDisabled = person.status === "DISABLED";
   const learned = person.learned ?? 0;
+  const presence = presenceStrings(locale);
+  const seen = presenceLabel(locale, person);
+  const isOnline = Boolean(person.online);
 
   return (
     <TableRow
@@ -190,10 +197,8 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
     >
       <TableCell className="max-w-72 py-3 pl-4">
         <div className="flex items-center gap-3">
-          <Avatar className={cn("size-8", isDisabled && "opacity-60")}>
-            {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-            <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
-          </Avatar>
+          {/* Chấm xanh khi đang online; viền theo nền dòng (thẻ, hay nền xanh nhạt khi dòng đang mở). */}
+          <AvatarWithPresence name={displayName} src={person.avatarUrl} online={isOnline} onlineLabel={presence.online} className={cn("size-8", isDisabled && "opacity-60")} ringClassName={isSelected ? "ring-primary-light" : "ring-card"} />
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-ui font-medium text-foreground">
               <span className="truncate" title={displayName}>{displayName}</span>
@@ -210,7 +215,10 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
       <TableCell className={cn("text-right text-ui tabular-nums", learned > 0 ? "text-foreground" : "text-muted-foreground")}>{learned}</TableCell>
       <TableCell>{consentStatus(person) === "consented" ? <MailCheck className="size-4 text-success" aria-label={people.consentYes} /> : <span className="text-muted-foreground" aria-label={people.consentNo}>—</span>}</TableCell>
       <TableCell className="text-ui text-muted-foreground tabular-nums whitespace-nowrap">{formatDay(locale, person.createdAt)}</TableCell>
-      <TableCell className="pr-4 text-ui text-muted-foreground tabular-nums whitespace-nowrap">{active ? formatDay(locale, active) : people.never}</TableCell>
+      {/* Đang online (chữ xanh), hoặc "5 phút trước" từ nhịp cuối; chưa có nhịp hay quá 7 ngày thì ngày hoạt động như cũ. */}
+      <TableCell className={cn("pr-4 text-ui tabular-nums whitespace-nowrap", isOnline ? "text-success" : "text-muted-foreground")} title={person.presenceAt ?? undefined}>
+        {seen ?? (active ? formatDay(locale, active) : people.never)}
+      </TableCell>
     </TableRow>
   );
 });

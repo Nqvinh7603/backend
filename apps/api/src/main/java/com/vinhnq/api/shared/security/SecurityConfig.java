@@ -48,7 +48,7 @@ class SecurityConfig {
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
 			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/banner", "/api/challenge/today", "/api/challenge/ranking",
-			"/api/go/discord", AuthPaths.TURNSTILE };
+			"/api/go/discord", "/api/presence/online", AuthPaths.TURNSTILE };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 

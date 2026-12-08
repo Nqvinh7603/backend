@@ -1,5 +1,7 @@
 "use client";
 
+import { InlinePresenceDot } from "@/features/presence/presence-dot";
+import { presenceStrings } from "@/features/presence/presence-format";
 import { Activity, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -152,8 +154,10 @@ function KpiBlock({ locale, summary, today, isLoading }: { locale: Locale; summa
   const text = areaStrings(locale).overview.kpis;
   const number = new Intl.NumberFormat(intlLocale(locale));
   const kpis = today?.kpis;
-  const cards: { key: string; icon: LucideIcon; label: string; value: string; hint?: string }[] = [];
-  if (summary?.usersTotal != null) cards.push({ key: "users", icon: Users, label: text.users, value: number.format(summary.usersTotal), hint: kpis ? text.usersHint(kpis.signups) : undefined });
+  const cards: { key: string; icon: LucideIcon; label: string; value: string; hint?: string; online?: string }[] = [];
+  // Ô Người dùng thêm một dòng nhỏ "● Đang online: N" (nhịp trong 2 phút, kể cả quản trị viên).
+  const online = summary?.usersOnline != null ? presenceStrings(locale).onlineCount(number.format(summary.usersOnline)) : undefined;
+  if (summary?.usersTotal != null) cards.push({ key: "users", icon: Users, label: text.users, value: number.format(summary.usersTotal), hint: kpis ? text.usersHint(kpis.signups) : undefined, online });
   if (kpis) cards.push({ key: "active", icon: Activity, label: text.active, value: number.format(kpis.activeMembers), hint: text.activeHint(kpis.questions) });
   if (summary?.proActive != null) cards.push({ key: "pro", icon: Crown, label: text.pro, value: number.format(summary.proActive) });
   if (summary?.revenueMonthVnd != null) cards.push({ key: "revenue", icon: Wallet, label: text.revenue, value: formatVnd(summary.revenueMonthVnd), hint: kpis ? text.revenueHint(kpis.ordersPaid) : undefined });
@@ -178,6 +182,12 @@ function KpiBlock({ locale, summary, today, isLoading }: { locale: Locale; summa
               </dt>
               <dd className="mt-2 text-stat text-foreground tabular-nums">{card.value}</dd>
               {card.hint && <dd className="text-meta text-muted-foreground tabular-nums">{card.hint}</dd>}
+              {card.online && (
+                <dd className="mt-1 inline-flex items-center gap-1.5 text-meta text-muted-foreground tabular-nums">
+                  <InlinePresenceDot />
+                  {card.online}
+                </dd>
+              )}
             </div>
           ))}
     </dl>

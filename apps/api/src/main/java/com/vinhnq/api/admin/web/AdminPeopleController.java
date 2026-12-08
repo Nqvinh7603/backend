@@ -41,17 +41,19 @@ class AdminPeopleController {
 	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, consented (alias newsletter), admins.
 	 * {@code role} (role key) and {@code status} narrow every tab. {@code total} is the row count of the current
 	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro, paid, gifted, free, lifetime) and {@code consent}
-	 * (yes, no) narrow the search like {@code role}, so they scope the counts too.
+	 * (yes, no) narrow the search like {@code role}, so they scope the counts too. {@code online=true} keeps people with a
+	 * heartbeat in the last 2 minutes, most recent first (page with {@code offset}).
 	 */
 	@GetMapping("/api/admin/people")
 	@PreAuthorize("hasAuthority('PERM_users.read')")
 	PeopleResponse list(@RequestParam(required = false) String query, @RequestParam(required = false) String filter,
 			@RequestParam(required = false) String role, @RequestParam(required = false) String status,
 			@RequestParam(required = false) String plan, @RequestParam(required = false) String consent,
+			@RequestParam(defaultValue = "false") boolean online,
 			@RequestParam(required = false) String cursor, @RequestParam(defaultValue = "0") @Min(0) int offset,
 			@RequestParam(defaultValue = "200") @Min(1) @Max(1000) int size) {
 		PeoplePage page = people.page(new PeopleQuery(new PeopleSearch(query, roleKey(role),
-				status(status), plan(plan), consent(consent)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
+				status(status), plan(plan), consent(consent), online), PeopleFilter.parse(filter), afterId(cursor), offset, size));
 		return new PeopleResponse(page.items(), page.nextAfterId() == null ? null : page.nextAfterId().toString(),
 				page.total(), page.counts());
 	}

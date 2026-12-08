@@ -3,13 +3,14 @@
 import { Check, Circle, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { canImpersonate } from "@/features/access/impersonation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Person, type PersonDetail } from "@/features/api/client";
 import { consentStatus } from "@/features/account/marketing";
+import { AvatarWithPresence } from "@/features/presence/presence-dot";
+import { presenceLabel, presenceStrings } from "@/features/presence/presence-format";
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
@@ -160,6 +161,7 @@ export function PersonDetailSheet({ locale, userId, person, canDetail, actorId, 
   const name = detail ? detail.account.name || detail.account.email : person ? person.name || person.email : null;
   const email = detail?.account.email ?? person?.email;
   const avatar = detail?.account.avatarUrl ?? person?.avatarUrl;
+  const isOnline = Boolean(detail?.account.online ?? person?.online);
 
   return (
     <Sheet open={userId !== null} modal={false} onOpenChange={(open) => !open && onClose()}>
@@ -172,10 +174,7 @@ export function PersonDetailSheet({ locale, userId, person, canDetail, actorId, 
       >
         <div className="flex items-center gap-3 border-b border-border px-5 pt-5 pb-4 pr-14">
           {name ? (
-            <Avatar className="size-10">
-              {avatar && <AvatarImage src={avatar} alt="" referrerPolicy="no-referrer" />}
-              <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
-            </Avatar>
+            <AvatarWithPresence name={name} src={avatar} online={isOnline} onlineLabel={presenceStrings(locale).online} className="size-10" ringClassName="ring-popover" />
           ) : (
             <Skeleton className="size-10 shrink-0" />
           )}
@@ -226,7 +225,9 @@ function RowSummary({ locale, person }: { locale: Locale; person: Person }) {
         {person.signupSource && <span className="text-muted-foreground"> · {people.sheet.source} <span className="font-mono text-meta">{person.signupSource}</span></span>}
       </Row>
       <Row label={people.sheet.learned}>{people.sheet.learnedValue(person.learned ?? 0)}</Row>
-      <Row label={people.sheet.lastActive}>{active ? formatDay(locale, active) : people.never}</Row>
+      <Row label={people.sheet.lastActive}>
+        <PresenceText locale={locale} account={person} fallback={active ? formatDay(locale, active) : people.never} />
+      </Row>
       <Row label={people.sheet.role}>
         {roleLabel(admin, person.role, person.roleName)}
         {person.status === "DISABLED" && <span className="ml-2 border border-border px-1.5 text-meta text-muted-foreground">{people.disabled}</span>}
@@ -241,6 +242,17 @@ function planLine(locale: Locale, people: PeopleStrings, pro: Person["pro"]) {
   if (!pro) return people.free;
   const until = pro.expiresAt ? people.proUntil(formatProLastDay(locale, pro.expiresAt, { dateStyle: "medium" })) : people.proForever;
   return `${people.pro} · ${until} · ${people.proKind[proKind(pro)]} (${people.proSource[pro.source]})`;
+}
+
+// "Đang online" (chữ xanh) hoặc "5 phút trước" theo nhịp cuối; chưa có nhịp thì fallback.
+function PresenceText({ locale, account, fallback }: { locale: Locale; account: { online?: boolean; presenceAt?: string | null }; fallback: ReactNode }) {
+  const label = presenceLabel(locale, account);
+  if (!label) return <>{fallback}</>;
+  return (
+    <span className={cn(account.online && "text-success")} title={account.presenceAt ? formatDate(locale, account.presenceAt, true) : undefined}>
+      {label}
+    </span>
+  );
 }
 
 function DetailSkeleton() {
@@ -283,6 +295,9 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
         </Row>
         <Row label={text.joined}>{formatDate(locale, account.createdAt)}</Row>
         <Row label={text.lastLogin}>{account.lastLoginAt ? formatDate(locale, account.lastLoginAt, true) : text.never}</Row>
+        <Row label={people.sheet.lastActive}>
+          <PresenceText locale={locale} account={account} fallback={text.never} />
+        </Row>
         <Row label={text.lastSeen}>{account.lastSeenAt ? formatDate(locale, account.lastSeenAt, true) : text.never}</Row>
         <Row label={text.lastImpersonated}>{account.lastImpersonatedAt ? formatDate(locale, account.lastImpersonatedAt, true) : text.never}</Row>
         <Row label={text.auth}>{methods.length ? methods.map((method) => text.authMethod[method]).join(", ") : "—"}</Row>

@@ -21,6 +21,7 @@ import { CommunityFab } from "@/features/community/community-fab";
 import { CommunityLink } from "@/features/community/community-link";
 import { DiscordLogo } from "@/features/community/discord-logo";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
+import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,8 @@ const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password",
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
+      {/* Nhịp "đang online": một lần cho cả app, chỉ khi đã đăng nhập và tab đang hiện. */}
+      <PresenceHeartbeat />
       <AdminSummaryProvider>
         <QuestionTotalProvider total={props.questionTotal}>
           <Shell {...props} />

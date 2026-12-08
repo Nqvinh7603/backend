@@ -31,8 +31,11 @@ public final class ImpersonationRules {
 			"/api/me/referral", "/api/referrals", "/api/newsletter", "/api/pro/requests", "/api/comments",
 			"/api/contributions", "/api/payments", "/api/pro/gift");
 
-	/** Not member activity: the proxy's internal calls, and stopping (audited as {@code impersonation.stop}). */
-	static final List<String> NOT_AUDITED = List.of("/api/internal", ImpersonationRules.STOP_PATH);
+	/**
+	 * Not member activity: the proxy's internal calls, stopping (audited as {@code impersonation.stop}) and the
+	 * once-a-minute presence heartbeat (a no-op while impersonating).
+	 */
+	static final List<String> NOT_AUDITED = List.of("/api/internal", ImpersonationRules.STOP_PATH, "/api/me/presence");
 
 	public static final String STOP_PATH = "/api/impersonation/stop";
 
