@@ -11,12 +11,12 @@ public final class CommunityClick {
 	/** Same invite as the web ({@code lib/community.ts}) and the Pro mails ({@code proDiscord.join}). */
 	public static final String DISCORD_INVITE = "https://discord.gg/SxdnzMqgVD";
 
-	private static final Set<String> SURFACES = Set.of("footer", "home", "pro");
+	private static final Set<String> SURFACES = Set.of("footer", "home", "pro", "fab", "sidebar");
 
 	private CommunityClick() {
 	}
 
-	/** @return footer | home | pro, or {@code other} for anything else (missing, misspelled, made up) */
+	/** @return footer | home | pro | fab (floating button) | sidebar, or {@code other} for anything else (missing, misspelled, made up) */
 	public static String surface(String from) {
 		return from != null && SURFACES.contains(from) ? from : "other";
 	}

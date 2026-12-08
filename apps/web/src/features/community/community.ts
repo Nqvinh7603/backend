@@ -12,6 +12,8 @@ export function communityStrings(locale: Locale) {
         proRow: "Cộng đồng Discord",
         proCells: ["Khu chung", "Khu chung", "Khu chung + khu Pro riêng"] as const,
         proInvite: "Cộng đồng Discord mở cho mọi người.",
+        cta: "Cộng đồng Discord",
+        dismiss: "Ẩn nút Discord trong 14 ngày",
       }
     : {
         footer: "Discord",
@@ -23,5 +25,7 @@ export function communityStrings(locale: Locale) {
         proRow: "Discord community",
         proCells: ["Open server", "Open server", "Open server + private Pro area"] as const,
         proInvite: "The Discord community is open to everyone.",
+        cta: "Discord community",
+        dismiss: "Hide the Discord button for 14 days",
       };
 }

@@ -52,7 +52,7 @@ export function funnelLines(report: FunnelReport, today: string): FunnelLine[] {
 }
 
 // "Bấm vào Discord" (community_clicked, 08/12/2026): không phải bước phễu nên không có %, chi tiết là chỗ bấm
-// (footer | home | pro | other), thành viên và khách cộng chung.
+// (footer | home | pro | fab | sidebar | other), thành viên và khách cộng chung.
 export type CommunityLine = Omit<FunnelLine, "event" | "rate7" | "rate30"> & { event: "community_clicked" };
 
 export function communityLine(report: FunnelReport, today: string): CommunityLine {
