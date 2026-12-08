@@ -1,7 +1,9 @@
 // Phần thuần của ô "Có mã tặng Pro?" ở /me/pro (08/12/2026): đọc mã từ ?gift=, chuẩn hoá mã gõ tay, đổi mã lỗi của API
 // thành khoá câu chữ, và tính thanh tiến độ của mã đang giữ chỗ. API kiểm lại mọi thứ.
 
-// Một lần đổi mã của thành viên (GET/POST /api/pro/gift). needed = số câu mới phải học, learned = đã học được bao nhiêu.
+// Một lần đổi mã của thành viên (GET/POST /api/pro/gift). needed = số câu/bài phải làm, learned = số đã làm: chỉ đếm việc
+// server tự ghi sau lúc nhập mã (đọc câu hỏi, mở đáp án Pro, chạy code xong, thử thách hôm nay, review PR), không đếm tiến
+// độ trình duyệt gửi lên; mỗi câu, mỗi bài một lần.
 export type GiftRedemption = {
   code: string;
   campaign?: string | null;

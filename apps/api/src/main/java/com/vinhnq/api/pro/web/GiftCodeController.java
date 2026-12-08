@@ -48,7 +48,7 @@ class GiftCodeController {
 
 	/**
 	 * The member's newest redemption. {@code status} reserved | unlocked | expired; {@code learned} of {@code needed}
-	 * new questions; {@code holdUntil}: a reservation expires then; {@code proUntil}: end of Pro after the unlock (null
+	 * distinct learning items recorded by the server since the redemption; {@code holdUntil}: a reservation expires then; {@code proUntil}: end of Pro after the unlock (null
 	 * when the member already had Pro with no end).
 	 */
 	record GiftBody(String code, String campaign, int days, String status, int needed, int learned,

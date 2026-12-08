@@ -19,8 +19,8 @@ function prefilledGift() {
 }
 
 // Ô mã tặng Pro ở đầu /me/pro (08/12/2026). Không có mã: một dòng link "Có mã tặng Pro?" (mở ra ô nhập). Link bài đăng
-// /me/pro/?gift=THREADS20 điền sẵn và mở ô. Đổi mã xong: mã cần học thêm thì hiện thẻ tiến độ "Học thêm X câu để mở…"
-// (API đếm câu mới trong tiến độ đã đồng bộ, Pro tự mở ở server); mã mở ngay hay đã đủ câu thì hiện thẻ đã mở; giữ chỗ quá
+// /me/pro/?gift=THREADS20 điền sẵn và mở ô. Đổi mã xong: mã cần học thêm thì hiện thẻ tiến độ "Học thêm X câu hoặc bài…"
+// (API đếm việc học server tự ghi sau lúc nhập mã, Pro tự mở ở server); mã mở ngay hay đã đủ câu thì hiện thẻ đã mở; giữ chỗ quá
 // 7 ngày thì báo hết hạn giữ chỗ. Mở trang là API tự kiểm lại, nên quay lại sau khi học thấy ngay kết quả.
 export function ProGiftBox({ locale }: { locale: Locale }) {
   const t = giftStrings(locale);

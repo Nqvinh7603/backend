@@ -97,12 +97,10 @@ class GiftCodeTest extends ProSupport {
 	// --- happy path -------------------------------------------------------------------------------------------
 
 	@Test
-	void givenNewMemberWithOldCards_whenRedeemingAndLearning_thenUnlocksExactlyAtThresholdOnceWithMailAndEvents()
+	void givenServerRecordedLearning_whenItReachesTheThreshold_thenUnlocksExactlyThereOnceWithMailAndEvents()
 			throws Exception {
 		String code = gift("\"maxRedemptions\":10,\"days\":30,\"campaign\":\"Threads 13/12\"");
 		AppUser member = existingUser();
-		long before = epochMs(Instant.now().minus(Duration.ofDays(3)));
-		progress(member, Map.of("kb-old-1", before, "kb-old-2", before));
 		getAs(member, "/api/pro/gift").andExpect(status().isNoContent());
 
 		redeem(member, code.toLowerCase()).andExpect(status().isOk())
@@ -111,18 +109,31 @@ class GiftCodeTest extends ProSupport {
 			.andExpect(jsonPath("$.needed").value(5))
 			.andExpect(jsonPath("$.learned").value(0))
 			.andExpect(jsonPath("$.campaign").value("Threads 13/12"));
+		Instant redeemedAt = redeemedAt(code, member);
 
-		// Re-grading the two old questions and 4 new ones: 4 < 5, still reserved.
-		long now = epochMs(Instant.now());
-		progress(member, Map.of("kb-old-1", now, "kb-old-2", now, "kb-n1", now, "kb-n2", now, "kb-n3", now,
-				"kb-n4", now, "vocab-x", now));
+		// Before the redemption: never counts.
+		questionRead(member, "java/old-one", redeemedAt.minusSeconds(60));
+		codeRun(member, "old-exercise", "DONE", redeemedAt.minusSeconds(1));
+		// Browser-synced progress alone never counts, however much it claims.
+		progress(member, Map.of("kb-a", Instant.now().toEpochMilli(), "kb-b", Instant.now().toEpochMilli(), "kb-c",
+				Instant.now().toEpochMilli(), "kb-d", Instant.now().toEpochMilli(), "kb-e", Instant.now().toEpochMilli(),
+				"kb-f", Instant.now().toEpochMilli()));
+		// After it: q1 read twice (two days) and its Pro answer served = 1 item; a failed run does not count.
+		Instant after = redeemedAt.plusSeconds(5);
+		questionRead(member, "java/q1", after);
+		questionRead(member, "java/q1", after.plus(Duration.ofDays(1)));
+		questionView(member, "java/q1", after);
+		questionRead(member, "java/q4", after);
+		codeRun(member, "ex-1", "DONE", after);
+		codeRun(member, "ex-2", "FAILED", after);
+		challenge(member, after);
 		assertThat(gifts.settle(redemptionId(code, member), Instant.now())).isEqualTo(Outcome.WAITING);
 		getAs(member, "/api/pro/gift").andExpect(jsonPath("$.status").value("reserved"))
 			.andExpect(jsonPath("$.learned").value(4));
 		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("MEMBER"));
 
-		// The fifth new question: the next read unlocks at once.
-		progress(member, Map.of("kb-old-1", now, "kb-n1", now, "kb-n2", now, "kb-n3", now, "kb-n4", now, "kb-n5", now));
+		// The fifth distinct item, exactly at the redemption instant: the next read unlocks at once.
+		questionRead(member, "spring/q2", redeemedAt);
 		getAs(member, "/api/pro/gift").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("unlocked"))
 			.andExpect(jsonPath("$.learned").value(5))
@@ -134,6 +145,8 @@ class GiftCodeTest extends ProSupport {
 				Timestamp.class, member.id());
 		assertThat(Duration.between(Instant.now(), end.toInstant()).toDays()).isBetween(29L, 30L);
 
+		// More items afterwards change nothing.
+		questionRead(member, "spring/q3", after);
 		// Idempotent: the sweep, a direct settle and a second redeem change nothing.
 		sweep.run(Instant.now());
 		assertThat(gifts.settle(redemptionId(code, member), Instant.now())).isEqualTo(Outcome.DONE);
@@ -313,9 +326,11 @@ class GiftCodeTest extends ProSupport {
 		for (AppUser member : List.of(payer, waiting, lapsed, unlockedOnly)) {
 			redeem(member, code).andExpect(status().isOk());
 		}
-		long now = epochMs(Instant.now());
 		for (AppUser member : List.of(payer, unlockedOnly)) {
-			progress(member, Map.of("kb-a", now, "kb-b", now, "kb-c", now, "kb-d", now, "kb-e", now));
+			Instant after = redeemedAt(code, member).plusSeconds(1);
+			for (String question : List.of("java/a", "java/b", "java/c", "java/d", "java/e")) {
+				questionRead(member, question, after);
+			}
 		}
 		assertThat(sweep.run(Instant.now()).getOrDefault(Outcome.UNLOCKED, 0)).isGreaterThanOrEqualTo(2);
 		assertThat(gifts.settle(redemptionId(code, lapsed), Instant.now().plus(Duration.ofDays(8))))
@@ -347,6 +362,38 @@ class GiftCodeTest extends ProSupport {
 		postJson(admin, "/api/admin/pro/gifts", "{\"code\":\"" + code + "\"," + fields + "}")
 			.andExpect(status().isCreated());
 		return code;
+	}
+
+	private Instant redeemedAt(String code, AppUser member) {
+		return jdbc.queryForObject("select redeemed_at from pro_gift_redemption where id = ?", Timestamp.class,
+				redemptionId(code, member)).toInstant();
+	}
+
+	/** A question beacon as QuestionReadService records it (one row per Vietnam day). */
+	private void questionRead(AppUser member, String question, Instant at) {
+		jdbc.update("insert into question_read (user_id, day, question, first_at) values (?, ?, ?, ?)"
+				+ " on conflict do nothing", member.id(), java.sql.Date.valueOf(at.atZone(java.time.ZoneId.of(
+						"Asia/Ho_Chi_Minh")).toLocalDate()), question, Timestamp.from(at));
+	}
+
+	/** A Pro answer served by the proxy (question_view). */
+	private void questionView(AppUser member, String question, Instant at) {
+		jdbc.update("insert into question_view (user_id, day, question, session_hash, first_at, last_at)"
+				+ " values (?, ?, ?, ?, ?, ?)", member.id(), java.sql.Date.valueOf(at.atZone(java.time.ZoneId.of(
+						"Asia/Ho_Chi_Minh")).toLocalDate()), question, "a".repeat(64), Timestamp.from(at),
+				Timestamp.from(at));
+	}
+
+	private void codeRun(AppUser member, String exercise, String status, Instant at) {
+		jdbc.update("insert into code_job (id, user_id, exercise, mode, status, source, inputs, time_ms, memory_mb,"
+				+ " output_bytes, created_at) values (?, ?, ?, 'RUN', ?, 'class A {}', '{}', 1000, 64, 1000, ?)",
+				java.util.UUID.randomUUID(), member.id(), exercise, status, Timestamp.from(at));
+	}
+
+	private void challenge(AppUser member, Instant at) {
+		jdbc.update("insert into daily_challenge_done (user_id, day, kind, correct, first_correct, at)"
+				+ " values (?, ?, 'quiz', true, true, ?)", member.id(), java.sql.Date.valueOf(at.atZone(
+						java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate()), Timestamp.from(at));
 	}
 
 	/** Replaces the member's synced progress with these cards (key → last answer, epoch ms). */
@@ -382,10 +429,6 @@ class GiftCodeTest extends ProSupport {
 		awaitEvents();
 		return jdbc.queryForObject("select count(*) from funnel_event where user_id = ? and event = ? and detail = ?",
 				Integer.class, member.id(), event, code.toLowerCase());
-	}
-
-	private static long epochMs(Instant at) {
-		return at.toEpochMilli();
 	}
 
 	private static String randomCode() {

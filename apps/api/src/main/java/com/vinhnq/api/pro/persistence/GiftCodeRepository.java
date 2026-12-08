@@ -7,17 +7,12 @@ import com.vinhnq.api.pro.domain.GiftStats;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Gift codes and their redemptions. Slots are taken with one conditional update ({@link #takeSlot}), so concurrent
@@ -38,13 +33,11 @@ public class GiftCodeRepository {
 
 	private static final String REDEMPTION_SELECT = """
 			select r.id, r.code_id, g.code, g.campaign, g.days, g.unlock_after_cards, r.user_id, r.status,
-			       r.redeemed_at, r.hold_until, r.baseline_cards, r.unlocked_at, r.pro_until, r.expired_at
+			       r.redeemed_at, r.hold_until, r.unlocked_at, r.pro_until, r.expired_at
 			from pro_gift_redemption r join pro_gift_code g on g.id = r.code_id
 			""";
 
 	private final JdbcClient jdbc;
-
-	private final JsonMapper json;
 
 	// --- codes ------------------------------------------------------------------------------------------------
 
@@ -138,18 +131,16 @@ public class GiftCodeRepository {
 	// --- redemptions ------------------------------------------------------------------------------------------
 
 	/** @return the new redemption's id, or empty when the member already has one for this code */
-	public Optional<Long> insertRedemption(long codeId, long userId, Instant redeemedAt, Instant holdUntil,
-			Set<String> baseline) {
+	public Optional<Long> insertRedemption(long codeId, long userId, Instant redeemedAt, Instant holdUntil) {
 		return jdbc.sql("""
-				insert into pro_gift_redemption (code_id, user_id, status, redeemed_at, hold_until, baseline_cards)
-				values (:code, :user, 'RESERVED', :at, :hold, :baseline)
+				insert into pro_gift_redemption (code_id, user_id, status, redeemed_at, hold_until)
+				values (:code, :user, 'RESERVED', :at, :hold)
 				on conflict (code_id, user_id) do nothing returning id
 				""")
 			.param("code", codeId)
 			.param("user", userId)
 			.param("at", Rows.ts(redeemedAt))
 			.param("hold", Rows.ts(holdUntil))
-			.param("baseline", json.writeValueAsString(baseline))
 			.query(Long.class)
 			.optional();
 	}
@@ -202,6 +193,35 @@ public class GiftCodeRepository {
 			.update();
 	}
 
+	/**
+	 * Distinct learning items the member did at or after {@code since}, as recorded by the server itself (server
+	 * timestamps, never the browser-synced progress): a question read (beacon checked against the content catalog,
+	 * capped per day) or its Pro answer served, a Pro trial use, a code run the runner finished, today's challenge done,
+	 * a graded PR review. Reading the same question twice, or by two of these routes, is one item.
+	 */
+	public int learnedSince(long userId, Instant since) {
+		return jdbc.sql("""
+				select count(distinct item) from (
+				  select 'q:' || question as item from question_view where user_id = :u and first_at >= :since
+				  union all
+				  select 'q:' || question from question_read where user_id = :u and first_at >= :since
+				  union all
+				  select (case kind when 'CODE' then 'x:' else 'q:' end) || item
+				  from pro_trial_use where user_id = :u and kind <> 'MOCK' and first_at >= :since
+				  union all
+				  select 'x:' || exercise from code_job where user_id = :u and status = 'DONE' and created_at >= :since
+				  union all
+				  select 'c:' || day from daily_challenge_done where user_id = :u and at >= :since
+				  union all
+				  select 'r:' || slug from review_pr_attempt where user_id = :u and created_at >= :since
+				) ev
+				""")
+			.param("u", userId)
+			.param("since", Rows.ts(since))
+			.query(Integer.class)
+			.single();
+	}
+
 	/** The member ever had a Pro entitlement (live, expired or revoked). */
 	public boolean everHadPro(long userId) {
 		return jdbc.sql("select exists (select 1 from entitlement where user_id = :u)")
@@ -222,21 +242,9 @@ public class GiftCodeRepository {
 		return new GiftRedemption(rs.getLong("id"), rs.getLong("code_id"), rs.getString("code"),
 				rs.getString("campaign"), rs.getInt("days"), rs.getInt("unlock_after_cards"), rs.getLong("user_id"),
 				GiftRedemption.Status.valueOf(rs.getString("status")), Rows.instant(rs, "redeemed_at"),
-				Rows.instant(rs, "hold_until"), keys(rs.getString("baseline_cards")), Rows.instant(rs, "unlocked_at"),
+				Rows.instant(rs, "hold_until"), Rows.instant(rs, "unlocked_at"),
 				Rows.instant(rs, "pro_until"), Rows.instant(rs, "expired_at"));
 	}
 
-	private Set<String> keys(String array) {
-		Set<String> keys = new LinkedHashSet<>();
-		try {
-			for (JsonNode key : json.readTree(array)) {
-				keys.add(key.asString());
-			}
-		}
-		catch (JacksonException ex) {
-			// A malformed snapshot counts as empty: the member is never blocked by our bug.
-		}
-		return keys;
-	}
 
 }

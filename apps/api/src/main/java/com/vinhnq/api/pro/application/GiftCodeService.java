@@ -26,7 +26,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,7 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Pro gift codes ("mã tặng Pro", 08/12/2026). Admins create and turn codes off; a member redeems one on /me/pro. A
  * code with {@code unlockAfterCards} > 0 first reserves a slot (RESERVED); {@link #settle} grants its days of Pro
- * (source GIFT, stacked after any current period) once the member learned that many new interview questions, or
+ * (source GIFT, stacked after any current period) once the member did that many distinct server-recorded learning
+ * items since the redemption ({@link GiftCodeRepository#learnedSince}; browser-synced progress never counts), or
  * expires the reservation after {@link GiftCode#HOLD} and gives the slot back. Settled when the member opens /me/pro
  * and by the sweep job every few minutes, each under the redemption's row lock, so it happens once.
  */
@@ -51,8 +51,6 @@ public class GiftCodeService {
 
 	private final EntitlementRepository entitlementRows;
 
-	private final GiftCards cards;
-
 	private final UserService users;
 
 	private final ProMails mails;
@@ -66,14 +64,13 @@ public class GiftCodeService {
 	private final Clock clock;
 
 	GiftCodeService(GiftCodeRepository gifts, VoucherRepository checks, EntitlementService entitlements,
-			EntitlementRepository entitlementRows, GiftCards cards, UserService users, ProMails mails,
+			EntitlementRepository entitlementRows, UserService users, ProMails mails,
 			AuditService audit, ApplicationEventPublisher events, PlatformTransactionManager transactions,
 			Clock clock) {
 		this.gifts = gifts;
 		this.checks = checks;
 		this.entitlements = entitlements;
 		this.entitlementRows = entitlementRows;
-		this.cards = cards;
 		this.users = users;
 		this.mails = mails;
 		this.audit = audit;
@@ -184,8 +181,7 @@ public class GiftCodeService {
 		if (gift.newMembersOnly() && gifts.everHadPro(user.id())) {
 			throw GiftCode.exception(GiftCode.MEMBERS_ONLY);
 		}
-		Set<String> baseline = cards.snapshot(user.id());
-		Optional<Long> inserted = gifts.insertRedemption(gift.id(), user.id(), now, now.plus(GiftCode.HOLD), baseline);
+		Optional<Long> inserted = gifts.insertRedemption(gift.id(), user.id(), now, now.plus(GiftCode.HOLD));
 		if (inserted.isEmpty()) {
 			// The same member redeemed it in a parallel request that committed first.
 			return again(gifts.findRedemption(gift.id(), user.id()).orElseThrow(), now);
@@ -233,7 +229,7 @@ public class GiftCodeService {
 
 	private Progress progressOf(GiftRedemption r) {
 		int learned = switch (r.status()) {
-			case RESERVED -> Math.min(r.unlockAfterCards(), cards.learnedSince(r.userId(), r.baselineCards(), r.redeemedAt()));
+			case RESERVED -> Math.min(r.unlockAfterCards(), gifts.learnedSince(r.userId(), r.redeemedAt()));
 			case UNLOCKED -> r.unlockAfterCards();
 			case EXPIRED -> 0;
 		};
@@ -262,7 +258,7 @@ public class GiftCodeService {
 		if (r.status() != Status.RESERVED) {
 			return Outcome.DONE;
 		}
-		int learned = cards.learnedSince(r.userId(), r.baselineCards(), r.redeemedAt());
+		int learned = gifts.learnedSince(r.userId(), r.redeemedAt());
 		if (learned >= r.unlockAfterCards()) {
 			unlock(r, now);
 			return Outcome.UNLOCKED;

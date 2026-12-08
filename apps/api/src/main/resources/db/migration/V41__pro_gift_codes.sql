@@ -1,7 +1,8 @@
 -- Pro gift codes ("mã tặng Pro", 08/12/2026): an admin-made code worth `days` of Pro, for a campaign post. A member
 -- redeems it on /me/pro; when unlock_after_cards > 0 the redemption only RESERVES a slot, and Pro is granted (source
--- GIFT) once the member has learned that many new interview questions (user_progress cards kb-* not in the snapshot
--- taken at redemption). A reservation not unlocked within 7 days EXPIRES and frees its slot.
+-- GIFT) once the member did that many distinct learning items recorded by the server itself after the redemption
+-- (question_read, question_view, pro_trial_use, code_job DONE, daily_challenge_done, review_pr_attempt; never the
+-- browser-synced user_progress). A reservation not unlocked within 7 days EXPIRES and frees its slot.
 -- Expand-only: new tables and one more allowed entitlement source; an older API image never writes either.
 
 alter table entitlement drop constraint entitlement_source_check;
@@ -33,7 +34,6 @@ create table pro_gift_code (
 );
 
 -- One redemption per member and code, whatever its status (an expired hold cannot be redeemed again).
--- baseline_cards: JSON array of the kb-* card keys the member already had at redemption (they never count).
 create table pro_gift_redemption (
     id             bigint generated always as identity primary key,
     code_id        bigint       not null references pro_gift_code (id),
@@ -42,7 +42,6 @@ create table pro_gift_redemption (
         check (status in ('RESERVED', 'UNLOCKED', 'EXPIRED')),
     redeemed_at    timestamptz  not null,
     hold_until     timestamptz  not null,
-    baseline_cards text         not null default '[]',
     unlocked_at    timestamptz,
     pro_until      timestamptz,
     expired_at     timestamptz,
