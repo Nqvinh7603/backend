@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, Download, X } from "lucide-react";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
+import { api, type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
+import { Input } from "@/components/ui/input";
 import { LIFETIME_PLAN } from "@/features/pro/types";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -15,17 +16,18 @@ import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
 import { lacksBankFeed } from "./confirm-order";
-import { ORDER_KINDS, ORDERS_DEFAULTS, inboxPath, readOrdersView, statusesFor, type OrderKind, type OrderStatusFilter } from "./admin-filters";
-import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch, UrlTablePagination } from "./data-table";
+import { ORDER_KINDS, ORDER_TABS, ORDERS_DEFAULTS, inboxPath, readOrdersView, statusesFor, type OrderKind, type OrderStatusFilter } from "./admin-filters";
+import { EmptyRow, FilterSelect, SegmentedTabs, SkeletonRows, ToolbarSearch, UrlTablePagination } from "./data-table";
 import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
 import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
-import { orderStatusView, ordersSummary } from "./order-status";
+import { orderStatusView, ordersCsv, ordersSummary, orderTabCounts } from "./order-status";
 import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
 import { canManagePro, has, type Actor } from "./rbac";
+import { UnmatchedTransfers } from "./transfers-panel";
 import { usePagedList } from "./use-paged-list";
 
 const COLUMNS = 7;
@@ -48,6 +50,13 @@ const TEXT = {
     rowLabel: (what: string, who: string) => `Mở chi tiết ${what} của ${who}`,
     showNoise: "Hiện đơn đã thay / hết hạn",
     showNoiseHint: "Đơn bị thay khi người mua đổi gói hoặc nhập mã, và đơn hết hạn: không cần xử lý nên mặc định ẩn.",
+    tabs: { all: "Tất cả", action: "Cần xử lý", CONFIRMED: "Đã trả", PENDING: "Đang chờ" },
+    tabsLabel: "Nhóm đơn",
+    from: "Từ ngày",
+    to: "Đến ngày",
+    csv: "Xuất CSV",
+    csvFailed: "Chưa xuất được CSV.",
+    unmatched: (count: string) => `${count} giao dịch chưa khớp đơn nào, xem ở tab Cần xử lý.`,
   },
   en: {
     search: "Search order code or email",
@@ -66,6 +75,13 @@ const TEXT = {
     rowLabel: (what: string, who: string) => `Open details of ${what} by ${who}`,
     showNoise: "Show replaced / expired orders",
     showNoiseHint: "Orders replaced when the buyer switched plan or applied a code, and expired ones, need no action, so they are hidden by default.",
+    tabs: { all: "All", action: "Needs action", CONFIRMED: "Paid", PENDING: "Waiting" },
+    tabsLabel: "Order groups",
+    from: "From",
+    to: "To",
+    csv: "Export CSV",
+    csvFailed: "Could not export the CSV.",
+    unmatched: (count: string) => `${count} transfers match no order; see Needs action.`,
   },
 } satisfies Record<Locale, unknown>;
 
@@ -113,12 +129,31 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
   // Đổi loại thì bỏ trạng thái không có ở loại mới (Đã duyệt không có ở đơn thanh toán).
   const setKind = (kind: string) => setFilter({ kind, ...(statusesFor(kind as OrderKind).includes(view.status) ? {} : { status: "all" }) });
   const statusLabel = (status: OrderStatusFilter) => (status === "all" ? t.all : status === "action" ? t.action : status in pro.orderStatus ? pro.orderStatus[status as keyof typeof pro.orderStatus] : pro.requestStatus[status as keyof typeof pro.requestStatus]);
-  const hasFilters = view.kind !== "all" || view.status !== "all" || view.noise || Boolean(view.query.trim());
+  const hasFilters = view.kind !== "all" || view.status !== "all" || view.noise || Boolean(view.query.trim() || view.from || view.to);
+  const counts = orderTabCounts(shown?.summary);
+  // CSV: mọi dòng đơn của bộ lọc đang xem (tối đa 1000 dòng một lần, như "Tất cả" của phân trang), không chỉ trang này.
+  const exportCsv = async () => {
+    try {
+      const page = await api<InboxPage>(inboxPath({ ...view, paging: { size: "all", page: 1 } }));
+      const orders = page.items.flatMap((item) => (item.kind === "ORDER" ? [item.order] : []));
+      const url = URL.createObjectURL(new Blob([ordersCsv(orders)], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `don-hang-${view.from || "all"}-${view.to || "now"}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error(t.csvFailed);
+    }
+  };
   const number = new Intl.NumberFormat(intlLocale(locale));
   const time = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="max-w-full overflow-x-auto">
+        <SegmentedTabs label={t.tabsLabel} value={view.status} onChange={(status) => setFilter({ status })} options={ORDER_TABS.map((tab) => ({ value: tab, label: t.tabs[tab], count: counts[tab] }))} />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <ToolbarSearch locale={locale} id="admin-orders-search" className="max-sm:basis-full sm:max-w-72" {...search.inputProps} placeholder={t.search} aria-label={t.search} clearLabel={t.search} />
         <FilterSelect label={t.status} value={view.status} onChange={(status) => setFilter({ status })} options={statusesFor(view.kind).map((status) => ({ value: status, label: statusLabel(status) }))} />
@@ -127,10 +162,25 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           <Checkbox checked={view.noise} onCheckedChange={(value) => setFilter({ noise: value === true ? "1" : "" })} />
           {t.showNoise}
         </label>
+        <div className="flex items-center gap-1.5">
+          <Input type="date" aria-label={t.from} title={t.from} value={view.from} max={view.to || undefined} onChange={(event) => setFilter({ from: event.target.value })} className="h-9 w-[9.5rem] bg-card text-ui" />
+          <span aria-hidden className="text-muted-foreground">–</span>
+          <Input type="date" aria-label={t.to} title={t.to} value={view.to} min={view.from || undefined} onChange={(event) => setFilter({ to: event.target.value })} className="h-9 w-[9.5rem] bg-card text-ui" />
+        </div>
+        <Button variant="outline" size="sm" className="h-9" onClick={() => void exportCsv()}>
+          <Download aria-hidden />
+          {t.csv}
+        </Button>
         {shown && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(shown.total), shown.pinned)}</span>}
       </div>
 
       {shown?.summary && (view.kind !== "request") && <p className="text-ui font-medium text-foreground tabular-nums">{ordersSummary(shown.summary, locale, (value) => number.format(value))}</p>}
+
+      {view.status === "action" ? <UnmatchedTransfers locale={locale} onChanged={reload} /> : (shown?.summary?.unmatched ?? 0) > 0 && (
+        <button type="button" onClick={() => setFilter({ status: "action" })} className="w-fit cursor-pointer text-left text-ui font-medium text-warning underline-offset-4 hover:underline">
+          {t.unmatched(number.format(shown?.summary?.unmatched ?? 0))}
+        </button>
+      )}
 
       {list.error && <LoadError locale={locale} message={list.error} onRetry={reload} />}
 
@@ -149,7 +199,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           </TableHeader>
           <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && shown && "opacity-60")}>
             {!shown && !list.error && <SkeletonRows columns={COLUMNS} />}
-            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null, noise: null, page: null }, "push")) : undefined} />}
+            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null, noise: null, from: null, to: null, page: null }, "push")) : undefined} />}
             {shown?.items.map((item) => {
               const user = item.kind === "ORDER" ? item.order.user : item.request.user;
               const isSelected = item === selected;

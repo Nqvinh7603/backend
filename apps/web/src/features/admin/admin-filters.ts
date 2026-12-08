@@ -59,11 +59,21 @@ export const ORDERS_DEFAULTS = { kind: "all", status: "all", ...PAGE_DEFAULTS };
 
 // noise (?noise=1): cũng hiện đơn không cần ai xử lý (bị thay khi đổi gói / nhập mã, hết hạn). Mặc định ẩn (08/12/2026:
 // 11/11 đơn "Đã huỷ" trong ngày là đơn bị thay, chủ dự án đọc bảng thấy rối).
-export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string; noise: boolean; paging: Paging };
+// from / to (?from=2026-12-01&to=2026-12-08): ngày tạo theo giờ Việt Nam, tính cả hai đầu; bảng, số đếm và tóm tắt theo khoảng này.
+export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string; noise: boolean; from: string; to: string; paging: Paging };
+
+const readDay = (params: Params, key: string) => {
+  const value = params.get(key) ?? "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : "";
+};
 
 export function readOrdersView(params: Params): OrdersView {
-  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "", noise: params.get("noise") === "1", paging: readPaging(params) };
+  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "", noise: params.get("noise") === "1", from: readDay(params, "from"), to: readDay(params, "to"), paging: readPaging(params) };
 }
+
+// Tab trên bảng Đơn hàng (09/12/2026): mỗi tab là một giá trị của ?status=, ô Trạng thái vẫn chọn được trạng thái khác.
+export const ORDER_TABS = ["all", "action", "CONFIRMED", "PENDING"] as const satisfies readonly OrderStatusFilter[];
+export type OrderTab = (typeof ORDER_TABS)[number];
 
 export function statusesFor(kind: OrderKind): OrderStatusFilter[] {
   return ORDER_STATUSES.filter((status) => (kind === "order" ? !REQUEST_ONLY.includes(status) : kind === "request" ? !ORDER_ONLY.includes(status) : true));
@@ -74,6 +84,8 @@ export function inboxPath(view: OrdersView): string {
   const request = new URLSearchParams({ kind: view.kind.toUpperCase(), status: view.status === "action" ? "ACTION" : view.status === "all" ? "ALL" : view.status, ...pagingQuery(view.paging) });
   if (view.query.trim()) request.set("q", view.query.trim());
   if (view.noise) request.set("noise", "true");
+  if (view.from) request.set("from", view.from);
+  if (view.to) request.set("to", view.to);
   return `/admin/pro/inbox?${request}`;
 }
 

@@ -21,6 +21,7 @@ export type ProOrder = {
   createdAt: string;
   expiresAt: string;
   claimedAt?: string | null;
+  confirmedAt?: string | null;
   qrPayload?: string | null;
   accountName?: string;
   memo?: string;
