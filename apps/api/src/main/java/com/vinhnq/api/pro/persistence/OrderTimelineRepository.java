@@ -1,5 +1,6 @@
 package com.vinhnq.api.pro.persistence;
 
+import com.vinhnq.api.pro.domain.OrderTimelineEntry;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,14 +28,7 @@ public class OrderTimelineRepository {
 
 	private final JdbcClient jdbc;
 
-	/**
-	 * @param kind {@code audit.<action>}, {@code funnel.<event>} or {@code mail.<kind>}
-	 * @param detail audit: provider ref / reason / bank ref; funnel: the event detail; mail: its status
-	 */
-	public record Entry(Instant at, String kind, String detail) {
-	}
-
-	public List<Entry> forOrder(PaymentOrder order, String buyerEmail, List<String> mailKinds) {
+	public List<OrderTimelineEntry> forOrder(PaymentOrder order, String buyerEmail, List<String> mailKinds) {
 		Instant end = order.confirmedAt() != null ? order.confirmedAt()
 				: order.cancelledAt() != null ? order.cancelledAt() : order.expiresAt();
 		return jdbc.sql("""
@@ -59,7 +53,7 @@ public class OrderTimelineRepository {
 			.param("email", buyerEmail == null ? "" : buyerEmail)
 			.param("kinds", mailKinds)
 			.param("mailEnd", Rows.ts(end.plus(TAIL)))
-			.query((rs, n) -> new Entry(Rows.instant(rs, "at"), rs.getString("kind"), rs.getString("detail")))
+			.query((rs, n) -> new OrderTimelineEntry(Rows.instant(rs, "at"), rs.getString("kind"), rs.getString("detail")))
 			.list();
 	}
 

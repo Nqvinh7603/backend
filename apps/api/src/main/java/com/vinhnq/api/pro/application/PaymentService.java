@@ -690,7 +690,7 @@ public class PaymentService implements PaymentConfirmation {
 	 * open, the mails sent to the buyer about it), oldest first. The order's own moments come from its row.
 	 */
 	@Transactional(readOnly = true)
-	public List<OrderTimelineRepository.Entry> timeline(Actor actor, String code) {
+	public List<com.vinhnq.api.pro.domain.OrderTimelineEntry> timeline(Actor actor, String code) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		PaymentOrder order = payments.findByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		String email = payments.adminByIds(List.of(order.id())).stream()
