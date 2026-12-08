@@ -19,6 +19,12 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   skipTrailingSlashRedirect: true,
   outputFileTracingRoot: repoRoot,
+  // CI (platform.yml): job PR đã chạy `npm run typecheck` (next typegen + tsc) ngay trước, nên next build bỏ lần kiểm thứ hai
+  // (~20 s). Build trên main không chạy typecheck riêng nên vẫn kiểm ở đây.
+  typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },
+  // Số worker dựng trang tĩnh. Mặc định Next lấy số CPU - 1 = 1 worker trên máy build 2 vCPU; job web không còn chạy song
+  // song với job api nên CI đặt NEXT_BUILD_CPUS=2. Không đặt thì giữ mặc định.
+  ...(process.env.NEXT_BUILD_CPUS ? { experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) } } : {}),
   // Ảnh chia sẻ (/card/…) đọc font Inter từ node_modules lúc chạy; đường đọc có turbopackIgnore nên Next không tự đưa vào bản
   // standalone. Thiếu thì mọi ảnh og lỗi ENOENT (sự cố 02/12/2026): khai báo tường minh đúng các file cần.
   outputFileTracingIncludes: {
