@@ -78,10 +78,11 @@ class ProController {
 	}
 
 	/**
-	 * {@code lifetime}: Pro with no end date ({@code months} is then meaningless). {@code bonusMonths}: extra months an
-	 * order of this plan gets if paid now (launch week), 0 = none.
+	 * {@code lifetime}: Pro with no end date ({@code months} is then meaningless). {@code days} > 0: the plan lasts that
+	 * many days and {@code months} is 0. {@code bonusMonths}: extra months an order of this plan gets if paid now
+	 * (launch week), 0 = none.
 	 */
-	record PlanBody(String code, String name, int priceVnd, int months, PromoBody promo, boolean lifetime,
+	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
 			int bonusMonths) {
 	}
 
@@ -167,7 +168,7 @@ class ProController {
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
-		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), promo, p.lifetime(),
+		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
 				offer.bonusMonths());
 	}
 

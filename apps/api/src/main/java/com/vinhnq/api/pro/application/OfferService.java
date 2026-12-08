@@ -100,9 +100,9 @@ public class OfferService {
 		// The plan the voucher names first (the banner advertises it), else the plan where it saves the most.
 		Optional<Plan> plan = voucher.planCodes() != null && !voucher.planCodes().isEmpty()
 				? voucher.planCodes().stream().flatMap(c -> plans.stream().filter(p -> p.code().equals(c))).findFirst()
-				: plans.stream().max(Comparator.comparingInt(p -> p.priceVnd() - voucher.priceFor(p.priceVnd())));
+				: plans.stream().filter(voucher::coversPlan).max(Comparator.comparingInt(p -> p.priceVnd() - voucher.priceFor(p.priceVnd())));
 		Instant endsAt = voucher.endsAt() != null ? voucher.endsAt() : banner.endsAt();
-		return plan.map(p -> new LaunchOffer("voucher:" + voucher.code(), voucher.code(), p.code(), p.months(),
+		return plan.map(p -> new LaunchOffer("voucher:" + voucher.code(), voucher.code(), p.code(), p.months(), p.days(),
 				p.lifetime(), voucher.priceFor(p.priceVnd()), p.priceVnd(), endsAt,
 				LaunchOffer.daysLeft(endsAt, now, zone), false));
 	}
@@ -114,7 +114,7 @@ public class OfferService {
 			.filter(p -> promo.appliesTo(p.code(), today) && promo.priceVnd() < p.priceVnd())
 			.findFirst()
 			.map(p -> new LaunchOffer("promo:" + p.code() + ":" + (promo.endsOn() == null ? "open" : promo.endsOn()),
-					null, p.code(), p.months(), p.lifetime(), promo.priceVnd(), p.priceVnd(), endsAt,
+					null, p.code(), p.months(), p.days(), p.lifetime(), promo.priceVnd(), p.priceVnd(), endsAt,
 					LaunchOffer.daysLeft(endsAt, now, zone), false));
 	}
 

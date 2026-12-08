@@ -214,7 +214,7 @@ public class PaymentService implements PaymentConfirmation {
 		Instant now = clock.instant();
 		payments.expireDue(now);
 		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
-				: Optional.of(usableVoucher(voucherCode, plan.code(), user.id(), now, true));
+				: Optional.of(usableVoucher(voucherCode, plan, user.id(), now, true));
 		payments.lockPromo();
 		Promo promo = payments.promo();
 		Price price = price(plan, promo, voucher.orElse(null));
@@ -244,7 +244,7 @@ public class PaymentService implements PaymentConfirmation {
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
-					plan.months(), isPromo, expiresAt, appliedVoucher);
+					plan.months(), plan.days(), isPromo, expiresAt, appliedVoucher);
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
@@ -288,7 +288,7 @@ public class PaymentService implements PaymentConfirmation {
 		Voucher voucher = usableVoucher(code, null, user.id(), clock.instant(), false);
 		Promo promo = payments.promo();
 		Instant at = clock.instant();
-		List<Quote> quotes = payments.plans(at).stream().filter(p -> p.onSale(at)).map(plan -> voucher.coversPlan(plan.code())
+		List<Quote> quotes = payments.plans(at).stream().filter(p -> p.onSale(at)).map(plan -> voucher.coversPlan(plan)
 				? new Quote(plan, price(plan, promo, voucher), null)
 				: new Quote(plan, price(plan, promo, null), Voucher.WRONG_PLAN)).toList();
 		if (quotes.stream().allMatch(q -> q.error() != null)) {
@@ -302,8 +302,8 @@ public class PaymentService implements PaymentConfirmation {
 		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()));
 	}
 
-	/** @param planCode the plan to check, or null to skip the plan check */
-	private Voucher usableVoucher(String code, String planCode, long userId, Instant now, boolean lock) {
+	/** @param plan the plan to check, or null to skip the plan check */
+	private Voucher usableVoucher(String code, Plan plan, long userId, Instant now, boolean lock) {
 		if (!Voucher.CODE.matcher(code).matches()) {
 			throw Voucher.exception(Voucher.INVALID);
 		}
@@ -312,7 +312,7 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		Voucher voucher = vouchers.findByCode(code).orElseThrow(() -> Voucher.exception(Voucher.INVALID));
 		String problem = voucher.problem(now, vouchers.userRedemptions(code, userId));
-		if (problem == null && planCode != null && !voucher.coversPlan(planCode)) {
+		if (problem == null && plan != null && !voucher.coversPlan(plan)) {
 			problem = Voucher.WRONG_PLAN;
 		}
 		if (problem != null) {
@@ -412,7 +412,8 @@ public class PaymentService implements PaymentConfirmation {
 			end = null;
 		}
 		else {
-			end = entitlements.grantPayment(order.userId(), order.months(), order.id(), by, "order " + order.code());
+			end = entitlements.grantPayment(order.userId(), order.months(), order.days(), order.id(), by,
+					"order " + order.code());
 			bonus = launchBonus ? LaunchBonus.earnedBy(order, now) : 0;
 			if (bonus > 0 && payments.markBonus(order.id(), bonus)) {
 				end = entitlements.grantBonusMonths(order.userId(), bonus, by, bonusNote(order));
@@ -523,7 +524,12 @@ public class PaymentService implements PaymentConfirmation {
 	public Plan updatePlan(Actor actor, String code, String nameVi, String nameEn, int priceVnd, int months,
 			boolean active) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		Plan.validate(nameVi, nameEn, priceVnd, months);
+		Plan current = payments.plan(code, clock.instant()).orElseThrow(() -> new NotFoundException("No plan " + code));
+		// A day-based plan keeps its days (not editable here) and months 0, whatever the form sent.
+		if (current.dayBased()) {
+			months = 0;
+		}
+		Plan.validate(nameVi, nameEn, priceVnd, months, current.dayBased());
 		if (!payments.updatePlan(code, nameVi.strip(), nameEn.strip(), priceVnd, months, active, actor.userId(),
 				clock.instant())) {
 			throw new NotFoundException("No plan " + code);

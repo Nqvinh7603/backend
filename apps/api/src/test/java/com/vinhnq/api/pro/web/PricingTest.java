@@ -104,13 +104,16 @@ class PricingTest extends ProSupport {
 				where code = 'PRO_LIFE'""", Timestamp.from(SWITCH));
 		jdbc.update("update pro_plan set price_vnd = 45000, active = true, available_from = ? where code = 'PRO_1M'",
 				Timestamp.from(SWITCH));
+		jdbc.update("update pro_plan set price_vnd = 19000, active = true, available_from = ? where code = 'PRO_7D'",
+				Timestamp.from(SWITCH));
 	}
 
 	@AfterEach
 	void restore() {
 		clock.reset();
 		jdbc.update("update pro_plan set next_price_vnd = null, next_price_from = null");
-		jdbc.update("update pro_plan set active = false where code = 'PRO_1M'");
+		jdbc.update("update pro_plan set active = false where code in ('PRO_1M', 'PRO_7D')");
+		jdbc.update("update pro_plan set available_from = ? where code = 'PRO_7D'", Timestamp.from(SWITCH));
 		jdbc.update("update pro_plan set price_vnd = 299000 where code = 'PRO_LIFE'");
 		jdbc.update("update pro_promo set active = true");
 	}
@@ -158,6 +161,96 @@ class PricingTest extends ProSupport {
 		clearCaches();
 		plans().andExpect(jsonPath("$.plans[?(@.code == 'PRO_3M')].priceVnd").value(99000));
 		assertThat(jdbc.queryForObject("select next_price_vnd from pro_plan where code = 'PRO_3M'", Integer.class)).isNull();
+	}
+
+	// --- Pro 7 ngày (V43) ---------------------------------------------------------------------------------------
+
+	@Test
+	void givenPro7Days_whenTheClockCrossesTheSwitch_thenItIsSoldOnlyFromThenAt19k_firstInTheList() throws Exception {
+		clock.setTo(SWITCH.minusSeconds(2));
+		clearCaches();
+		plans().andExpect(jsonPath("$.plans[?(@.code == 'PRO_7D')]").isEmpty());
+		order(existingUser(), "PRO_7D").andExpect(status().isBadRequest());
+
+		clock.setTo(SWITCH);
+		clearCaches();
+		plans().andExpect(jsonPath("$.plans[0].code").value("PRO_7D"))
+			.andExpect(jsonPath("$.plans[0].name").value("Pro 7 ngày"))
+			.andExpect(jsonPath("$.plans[0].priceVnd").value(19000))
+			.andExpect(jsonPath("$.plans[0].days").value(7))
+			.andExpect(jsonPath("$.plans[0].months").value(0))
+			.andExpect(jsonPath("$.plans[0].bonusMonths").value(0));
+		order(existingUser(), "PRO_7D").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amountVnd").value(19000))
+			.andExpect(jsonPath("$.days").value(7))
+			.andExpect(jsonPath("$.months").value(0));
+	}
+
+	@Test
+	void givenAPro7DaysOrder_whenConfirmedTwice_thenExactlySevenDaysOnce_andTheMailNamesThePlan() throws Exception {
+		AppUser member = existingUser();
+		clock.setTo(SWITCH.plus(Duration.ofHours(3)));
+		String code = read(order(member, "PRO_7D"), "$.code");
+		sepay(code, 19000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		sepay(code, 19000).andExpect(jsonPath("$.result").value("DUPLICATE"));
+
+		assertThat(entitlementCount(member)).isEqualTo(1);
+		Timestamp[] period = jdbc.queryForObject("select starts_at, expires_at from entitlement where user_id = ?",
+				(rs, n) -> new Timestamp[] { rs.getTimestamp(1), rs.getTimestamp(2) }, member.id());
+		assertThat(Duration.between(period[0].toInstant(), period[1].toInstant())).isEqualTo(Duration.ofDays(7));
+		assertThat(bonusMonths(code)).isZero();
+		assertThat(lastMailTo(member.email()).text()).contains("Pro 7 ngày").doesNotContain("0 tháng");
+		getAs(admin(), "/api/admin/pro/orders?q=" + code).andExpect(jsonPath("$.items[0].days").value(7))
+			.andExpect(jsonPath("$.items[0].months").value(0));
+	}
+
+	@Test
+	void givenAnActiveProPeriod_whenAPro7DaysOrderIsConfirmed_thenSevenDaysAreStackedAfterIt() throws Exception {
+		AppUser member = existingUser();
+		clock.setTo(SWITCH.plus(Duration.ofHours(3)));
+		Instant currentEnd = SWITCH.plus(Duration.ofDays(20));
+		grant(member, currentEnd);
+		String code = read(order(member, "PRO_7D"), "$.code");
+		postJson(admin(), "/api/admin/pro/orders/" + code + "/confirm", bankRef(code)).andExpect(status().isOk());
+
+		assertThat(jdbc.queryForObject("select max(expires_at) from entitlement where user_id = ?", Timestamp.class,
+				member.id()).toInstant()).isEqualTo(currentEnd.plus(Duration.ofDays(7)));
+	}
+
+	@Test
+	void givenPro7DaysSoldInLaunchWeek_whenPaidThere_thenNoLaunchBonus() throws Exception {
+		jdbc.update("update pro_plan set available_from = null where code = 'PRO_7D'");
+		AppUser member = existingUser();
+		clock.setTo(Instant.parse("2026-12-10T05:00:00Z"));
+		clearCaches();
+		plans().andExpect(jsonPath("$.plans[?(@.code == 'PRO_7D')].bonusMonths").value(0));
+		String code = read(order(member, "PRO_7D"), "$.code");
+		sepay(code, 19000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+
+		assertThat(bonusMonths(code)).isZero();
+		assertThat(entitlementCount(member)).isEqualTo(1);
+		assertThat(payments.backfillLaunchBonus()).doesNotContain(code);
+		assertThat(lastMailTo(member.email()).text()).doesNotContain("tặng thêm");
+	}
+
+	@Test
+	void givenVouchers_whenPricingPro7Days_thenOnlyOneNamingItApplies() throws Exception {
+		clock.setTo(SWITCH.plus(Duration.ofHours(3)));
+		AppUser member = existingUser();
+		String everyPlan = "ALL" + RANDOM.nextInt(1_000_000);
+		String weekly = "WEEK" + RANDOM.nextInt(1_000_000);
+		jdbc.update("insert into pro_voucher (code, percent_off) values (?, 20)", everyPlan);
+		jdbc.update("insert into pro_voucher (code, percent_off, plan_codes) values (?, 20, 'PRO_7D')", weekly);
+
+		getAs(member, "/api/pro/vouchers/" + everyPlan)
+			.andExpect(jsonPath("$.plans[?(@.plan == 'PRO_7D')].error").value("voucher_plan"))
+			.andExpect(jsonPath("$.plans[?(@.plan == 'PRO_1M')].finalVnd").value(36000));
+		postJson(member, "/api/pro/orders", "{\"plan\":\"PRO_7D\",\"voucher\":\"" + everyPlan + "\"}")
+			.andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.error").value("voucher_plan"));
+		postJson(member, "/api/pro/orders", "{\"plan\":\"PRO_7D\",\"voucher\":\"" + weekly + "\"}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amountVnd").value(15000));
 	}
 
 	// --- orders keep their price -------------------------------------------------------------------------------

@@ -358,7 +358,8 @@ public class CampaignService {
 			String path = "/me/pro/?" + (offer.code() == null ? "" : "voucher=" + offer.code() + "&") + "ref="
 					+ MailCampaign.ref(id);
 			String plan = offer.lifetime() ? composer.text("campaign.offer.plan.lifetime", locale)
-					: composer.text("campaign.offer.plan.months", locale, offer.months());
+					: offer.days() > 0 ? composer.text("campaign.offer.plan.days", locale, offer.days())
+							: composer.text("campaign.offer.plan.months", locale, offer.months());
 			mailContent = new CampaignMail(copy.subject(), null, body, localized(locale, path),
 					composer.text("campaign.offer.cta", locale), new CampaignMail.Offer(offer.code(), plan,
 							offer.priceVnd(), offer.regularVnd(), offer.endsAt(), offer.daysLeft()));

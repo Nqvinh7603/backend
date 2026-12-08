@@ -102,12 +102,13 @@ public class EntitlementService {
 	}
 
 	/**
-	 * A paid period of {@code months}: starts now, or where the current Pro period ends, so buying again before
-	 * the end adds the months on top. Idempotent per order (a second call returns the existing grant's end).
+	 * A paid period of {@code months} plus {@code days} (an order has one of them, the other 0): starts now, or where
+	 * the current Pro period ends, so buying again before the end adds the period on top. Idempotent per order (a
+	 * second call returns the existing grant's end).
 	 * @return the end of the user's Pro period after this grant
 	 */
 	@Transactional
-	public Instant grantPayment(long userId, int months, long orderId, Long confirmedBy, String note) {
+	public Instant grantPayment(long userId, int months, int days, long orderId, Long confirmedBy, String note) {
 		entitlements.lockUser(userId);
 		if (entitlements.findByOrder(orderId).isEmpty()) {
 			Instant now = clock.instant();
@@ -115,7 +116,7 @@ public class EntitlementService {
 			boolean hasActive = entitlements.liveFor(userId, now).stream().anyMatch(e -> e.isActive(now));
 			if (!(hasActive && currentEnd == null)) {
 				Instant start = hasActive ? currentEnd : now;
-				Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
+				Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
 				entitlements.insert(userId, EntitlementSource.PAYMENT, start, end, confirmedBy, note, orderId);
 			}
 		}

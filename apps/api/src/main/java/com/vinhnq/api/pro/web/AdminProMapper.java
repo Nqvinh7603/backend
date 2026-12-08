@@ -57,6 +57,7 @@ interface AdminProMapper {
 	@Mapping(target = "regularPriceVnd", source = "order.regularVnd")
 	@Mapping(target = "promo", source = "order.promo")
 	@Mapping(target = "months", source = "order.months")
+	@Mapping(target = "days", source = "order.days")
 	@Mapping(target = "status", source = "order.status")
 	@Mapping(target = "createdAt", source = "order.createdAt")
 	@Mapping(target = "expiresAt", source = "order.expiresAt")

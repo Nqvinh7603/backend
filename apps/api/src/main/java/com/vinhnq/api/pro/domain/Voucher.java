@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /**
  * A Pro checkout voucher: {@code percentOff} (5–90) or {@code amountOffVnd} off the regular plan price, never below
- * {@link Plan#MIN_PRICE}. {@code planCodes} null = every plan. {@code redemptions} counts confirmed orders priced
+ * {@link Plan#MIN_PRICE}. {@code planCodes} null = every month-based plan. {@code redemptions} counts confirmed orders priced
  * with it.
  */
 public record Voucher(long id, String code, Integer percentOff, Integer amountOffVnd, List<String> planCodes,
@@ -31,8 +31,9 @@ public record Voucher(long id, String code, Integer percentOff, Integer amountOf
 		return raw == null || raw.isBlank() ? null : raw.strip().toUpperCase(Locale.ROOT);
 	}
 
-	public boolean coversPlan(String planCode) {
-		return planCodes == null || planCodes.contains(planCode);
+	/** A voucher with no plan list covers every month-based plan; a day-based plan only when the list names it. */
+	public boolean coversPlan(Plan plan) {
+		return planCodes == null ? !plan.dayBased() : planCodes.contains(plan.code());
 	}
 
 	/**
