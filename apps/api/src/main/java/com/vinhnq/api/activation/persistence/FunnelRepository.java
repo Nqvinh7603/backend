@@ -46,6 +46,16 @@ public class FunnelRepository {
 			.update() == 1;
 	}
 
+	/** Rows of one event on one day whose subject starts with {@code subjectPrefix} (a per-address cap for guests). */
+	public int countSubjects(LocalDate day, String event, String subjectPrefix) {
+		return jdbc.sql("select count(*) from funnel_event where day = :day and event = :event and subject like :prefix")
+			.param("day", day)
+			.param("event", event)
+			.param("prefix", subjectPrefix + "%")
+			.query(Integer.class)
+			.single();
+	}
+
 	/** Event totals (detail null) and per-detail rows over the 30 days up to {@code today}. */
 	public List<FunnelReport.Row> counts(LocalDate today) {
 		return jdbc.sql("""

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
+import { communityLine, funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given counts, Then the step-to-step rate is rounded and empty steps have no rate", () => {
@@ -39,5 +39,23 @@ describe("funnel", () => {
     expect(lines[1].details).toEqual([{ detail: "answer", last30: 9 }, { detail: "code", last30: 3 }]);
     expect(lines[2]).toMatchObject({ last7: 0, rate7: 0 });
     expect(lines[5]).toMatchObject({ last7: 1, rate7: null });
+  });
+
+  it("Given Discord clicks, Then a separate line with counts per placement, no rate, and nothing when there are none", () => {
+    const report: FunnelReport = {
+      steps: [{ event: "community_clicked", detail: null, last7: 5, last30: 9 }],
+      details: [
+        { event: "community_clicked", detail: "home", last7: 1, last30: 2 },
+        { event: "community_clicked", detail: "footer", last7: 4, last30: 7 },
+      ],
+      daily: [{ day: "2026-12-08", event: "community_clicked", subjects: 3 }],
+    };
+    const line = communityLine(report, "2026-12-08");
+    expect(line).toMatchObject({ event: "community_clicked", last7: 5, last30: 9 });
+    expect(line).not.toHaveProperty("rate7");
+    expect(line.details).toEqual([{ detail: "footer", last30: 7 }, { detail: "home", last30: 2 }]);
+    expect(line.series.at(-1)).toBe(3);
+    expect(funnelLines(report, "2026-12-08").map((item) => item.event)).not.toContain("community_clicked");
+    expect(communityLine({ steps: [], details: [], daily: [] }, "2026-12-08")).toMatchObject({ last7: 0, last30: 0, details: [] });
   });
 });

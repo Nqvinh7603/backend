@@ -63,6 +63,23 @@ public class FunnelService {
 		return funnel.record(day, event.key(), FunnelEvent.detail(detail), "a:" + hash(day + "\n" + guestKey), null);
 	}
 
+	/**
+	 * A guest seen directly by the API (no web proxy in between): once per address + user agent, detail and day, and at
+	 * most {@code dailyCap} rows per address and day for this event, so one address cannot inflate the count by
+	 * rotating user agents. Subject {@code a:<address hash>.<address + agent hash>}: both keyed and salted with the day,
+	 * so the raw address is never stored and rows of different days cannot be linked. @return true when a row was added
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public boolean recordGuest(String ip, String userAgent, FunnelEvent event, String detail, int dailyCap) {
+		LocalDate day = day(clock.instant());
+		String address = "a:" + hash(day + "\nip\n" + ip).substring(0, 16) + ".";
+		if (funnel.countSubjects(day, event.key(), address) >= dailyCap) {
+			return false;
+		}
+		String subject = address + hash(day + "\n" + ip + "\n" + userAgent).substring(0, 24);
+		return funnel.record(day, event.key(), FunnelEvent.detail(detail), subject, null);
+	}
+
 	@Transactional(readOnly = true)
 	public FunnelReport report() {
 		LocalDate today = day(clock.instant());

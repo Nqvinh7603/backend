@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { funnelLines, type FunnelReport, type FunnelStep } from "./funnel";
+import { communityLine, funnelLines, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep } from "./funnel";
 import { LoadError } from "./list-states";
 import { useResource } from "./use-resource";
 
@@ -28,7 +28,8 @@ const TEXT = {
       order_claimed: "Báo đã chuyển khoản",
       order_confirmed: "Đơn được xác nhận",
     } satisfies Record<FunnelStep, string>,
-    details: { answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản" } as Record<string, string>,
+    details: { answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản", footer: "chân trang", home: "Hôm nay", pro: "trang Pro", other: "khác" } as Record<string, string>,
+    community: "Bấm vào Discord",
     seriesLabel: (step: string, total: number) => `${step}: ${total} trong 30 ngày qua`,
   },
   en: {
@@ -50,7 +51,8 @@ const TEXT = {
       order_claimed: "Reported a transfer",
       order_confirmed: "Order confirmed",
     } satisfies Record<FunnelStep, string>,
-    details: { answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name" } as Record<string, string>,
+    details: { answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name", footer: "footer", home: "home", pro: "/pro", other: "other" } as Record<string, string>,
+    community: "Clicked Discord",
     seriesLabel: (step: string, total: number) => `${step}: ${total} over the last 30 days`,
   },
 };
@@ -62,6 +64,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   const number = new Intl.NumberFormat(intlLocale(locale));
   if (funnel.error && !funnel.data) return <LoadError locale={locale} message={funnel.error} onRetry={funnel.reload} />;
   const lines = funnel.data ? funnelLines(funnel.data, vietnamDate()) : null;
+  const community = funnel.data ? communityLine(funnel.data, vietnamDate()) : null;
 
   return (
     <section aria-labelledby="funnel-title">
@@ -88,25 +91,40 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
             ))}
           </div>
         ) : (
-          <ol className="divide-y divide-border">
-            {lines.map((line) => {
-              const label = text.steps[line.event];
-              return (
-                <li key={line.event} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem]">
-                  <span className="min-w-0">
-                    <span className="block truncate text-ui text-foreground">{label}</span>
-                    {line.details.length > 0 && <span className="mt-0.5 block truncate text-meta text-muted-foreground">{line.details.map((item) => `${text.details[item.detail] ?? item.detail} ${number.format(item.last30)}`).join(" · ")}</span>}
-                  </span>
-                  <Sparkline values={line.series} label={text.seriesLabel(label, line.series.reduce((sum, value) => sum + value, 0))} className="max-sm:hidden" />
-                  <Count value={number.format(line.last7)} rate={line.rate7} caption={text.days7} />
-                  <Count value={number.format(line.last30)} rate={line.rate30} caption={text.days30} className="max-sm:col-start-2" />
+          <>
+            <ol className="divide-y divide-border">
+              {lines.map((line) => (
+                <li key={line.event}>
+                  <LineRow line={line} label={text.steps[line.event]} text={text} number={number} />
                 </li>
-              );
-            })}
-          </ol>
+              ))}
+            </ol>
+            {/* Không phải bước phễu (không có %): thành viên và khách bấm link mời Discord, theo chỗ bấm. */}
+            {community && (
+              <div className="border-t border-border">
+                <LineRow line={community} label={text.community} text={text} number={number} />
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
+  );
+}
+
+function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
+  const rate7 = "rate7" in line ? line.rate7 : null;
+  const rate30 = "rate30" in line ? line.rate30 : null;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem]">
+      <span className="min-w-0">
+        <span className="block truncate text-ui text-foreground">{label}</span>
+        {line.details.length > 0 && <span className="mt-0.5 block truncate text-meta text-muted-foreground">{line.details.map((item) => `${text.details[item.detail] ?? item.detail} ${number.format(item.last30)}`).join(" · ")}</span>}
+      </span>
+      <Sparkline values={line.series} label={text.seriesLabel(label, line.series.reduce((sum, value) => sum + value, 0))} className="max-sm:hidden" />
+      <Count value={number.format(line.last7)} rate={rate7} caption={text.days7} />
+      <Count value={number.format(line.last30)} rate={rate30} caption={text.days30} className="max-sm:col-start-2" />
+    </div>
   );
 }
 

@@ -1,9 +1,9 @@
-package com.vinhnq.api.readcount.domain;
+package com.vinhnq.api.shared.domain;
 
 import java.util.regex.Pattern;
 
 /**
- * Cheap bot filter on the User-Agent for the read beacon. Real browsers always send one; crawlers, link previews,
+ * Cheap bot filter on the User-Agent for anonymous counters (post read beacon, Discord click). Real browsers always send one; crawlers, link previews,
  * headless browsers and HTTP libraries are not readers. Not a security boundary (a script can fake a browser UA): the
  * per-IP daily cap and the per-day dedupe bound what one client can add.
  */

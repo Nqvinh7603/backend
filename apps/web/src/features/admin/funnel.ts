@@ -22,23 +22,39 @@ export function lastDays(today: string, count = 30): string[] {
   return Array.from({ length: count }, (_, index) => new Date(end - (count - 1 - index) * 86_400_000).toISOString().slice(0, 10));
 }
 
+// Số đếm, chuỗi 30 ngày và chi tiết của một sự kiện (bước phễu hay không).
+function counts(report: FunnelReport, event: string, days: string[]) {
+  const row = report.steps.find((item) => item.event === event);
+  const byDay = new Map(report.daily.filter((item) => item.event === event).map((item) => [item.day, item.subjects]));
+  return {
+    last7: row?.last7 ?? 0,
+    last30: row?.last30 ?? 0,
+    series: days.map((day) => byDay.get(day) ?? 0),
+    details: report.details
+      .filter((item) => item.event === event && item.detail)
+      .map((item) => ({ detail: item.detail as string, last30: item.last30 }))
+      .sort((a, b) => b.last30 - a.last30),
+  };
+}
+
 export function funnelLines(report: FunnelReport, today: string): FunnelLine[] {
   const days = lastDays(today);
   return FUNNEL_STEPS.map((event, index) => {
-    const row = report.steps.find((item) => item.event === event);
+    const line = counts(report, event, days);
     const previous = index > 0 ? report.steps.find((item) => item.event === FUNNEL_STEPS[index - 1]) : undefined;
-    const byDay = new Map(report.daily.filter((item) => item.event === event).map((item) => [item.day, item.subjects]));
     return {
       event,
-      last7: row?.last7 ?? 0,
-      last30: row?.last30 ?? 0,
-      rate7: index > 0 ? rate(row?.last7 ?? 0, previous?.last7 ?? 0) : null,
-      rate30: index > 0 ? rate(row?.last30 ?? 0, previous?.last30 ?? 0) : null,
-      series: days.map((day) => byDay.get(day) ?? 0),
-      details: report.details
-        .filter((item) => item.event === event && item.detail)
-        .map((item) => ({ detail: item.detail as string, last30: item.last30 }))
-        .sort((a, b) => b.last30 - a.last30),
+      ...line,
+      rate7: index > 0 ? rate(line.last7, previous?.last7 ?? 0) : null,
+      rate30: index > 0 ? rate(line.last30, previous?.last30 ?? 0) : null,
     };
   });
+}
+
+// "Bấm vào Discord" (community_clicked, 08/12/2026): không phải bước phễu nên không có %, chi tiết là chỗ bấm
+// (footer | home | pro | other), thành viên và khách cộng chung.
+export type CommunityLine = Omit<FunnelLine, "event" | "rate7" | "rate30"> & { event: "community_clicked" };
+
+export function communityLine(report: FunnelReport, today: string): CommunityLine {
+  return { event: "community_clicked", ...counts(report, "community_clicked", lastDays(today)) };
 }

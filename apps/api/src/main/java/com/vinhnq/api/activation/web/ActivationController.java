@@ -1,22 +1,29 @@
 package com.vinhnq.api.activation.web;
 
+import com.vinhnq.api.activation.application.CommunityClickService;
 import com.vinhnq.api.activation.application.FunnelService;
 import com.vinhnq.api.activation.application.OnboardingService;
 import com.vinhnq.api.activation.application.WelcomeService;
+import com.vinhnq.api.activation.domain.CommunityClick;
 import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.activation.domain.FunnelReport;
 import com.vinhnq.api.activation.domain.Onboarding;
 import com.vinhnq.api.activation.domain.StudyLevel;
 import com.vinhnq.api.activation.domain.Welcome;
 import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.security.ClientIp;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,13 +31,15 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Activation: the new member's onboarding checklist, funnel events the browser reports (upsell shown, checkout
- * opened), guest upsells reported by the web proxy, and the admin funnel report.
+ * opened), guest upsells reported by the web proxy, the counted Discord redirect and the admin funnel report.
  */
+@Slf4j
 @RestController
 @Tag(name = "Activation", description = "Onboarding checklist and conversion funnel")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -43,6 +52,8 @@ class ActivationController {
 	private final WelcomeService welcome;
 
 	private final CurrentUser currentUser;
+
+	private final CommunityClickService communityClicks;
 
 	record Steps(boolean answer, boolean code, boolean simulation) {
 	}
@@ -144,6 +155,25 @@ class ActivationController {
 			throw new InvalidInputException("guest is required");
 		}
 		funnel.recordGuest(body.guest(), event, body.detail());
+	}
+
+	@Operation(summary = "Public: count a Discord invite click (community_clicked, detail = footer | home | pro, anything else = other) and redirect 302 to the invite. Members by session, guests as a keyed day hash; bots not counted; guests capped per address and day")
+	@GetMapping("/api/go/discord")
+	ResponseEntity<Void> discord(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String from, HttpServletRequest request) {
+		try {
+			communityClicks.click(principal == null ? null : principal.id(), from, ClientIp.of(request),
+					request.getHeader(HttpHeaders.USER_AGENT));
+		}
+		catch (RuntimeException ex) {
+			// Counting is secondary: the member still lands on Discord.
+			log.warn("Discord click not counted: {}", ex.toString());
+		}
+		return ResponseEntity.status(HttpStatus.FOUND)
+			.location(URI.create(CommunityClick.DISCORD_INVITE))
+			.cacheControl(CacheControl.noStore())
+			.header("X-Robots-Tag", "noindex, nofollow")
+			.build();
 	}
 
 	@GetMapping("/api/admin/funnel")
