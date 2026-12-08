@@ -23,6 +23,9 @@ public enum MailAutomation {
 
 	PRO_EXPIRING("pro_expiring", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_EXPIRING)),
 
+	/** Unpaid Pro order about to expire: transactional (no consent needed), but the owner may pause it. */
+	ORDER_REMINDER("order_reminder", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_ORDER_REMINDER)),
+
 	CONTRIBUTION_ACCEPTED("contribution_accepted", Mode.TOGGLEABLE, true, List.of(MailKinds.CONTRIBUTION_ACCEPTED)),
 
 	CAMPAIGNS("campaigns", Mode.MANUAL, true, List.of(MailKinds.NEW_POST, MailKinds.OFFER, MailKinds.ANNOUNCEMENT)),

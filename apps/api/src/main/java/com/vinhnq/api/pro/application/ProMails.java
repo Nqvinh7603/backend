@@ -28,6 +28,8 @@ class ProMails {
 
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm dd/MM");
+
 	private final MailService mail;
 
 	private final MailComposer composer;
@@ -134,6 +136,22 @@ class ProMails {
 				: List.of();
 		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "proPaid", locale, user.email(), user.name(),
 				"/interview/", bonus, planName, period(locale, expiresAt), order.code()));
+	}
+
+	/**
+	 * Reminder for an unpaid order: plan, amount and memo, a button back to checkout (the same order and QR).
+	 * {@code claimed}: the member said they transferred but the money has not arrived, so the copy asks for a receipt
+	 * instead of saying the order expires (a claimed order does not expire by itself).
+	 */
+	void orderReminder(AppUser user, PaymentOrder order, Plan plan, boolean claimed) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		List<String> details = List.of(composer.text("orderReminder.plan", locale, planName),
+				composer.text("orderReminder.amount", locale, vnd(order.amountVnd())),
+				composer.text("orderReminder.memo", locale, order.code()));
+		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_REMINDER, claimed ? "orderReminderClaimed" : "orderReminder",
+				locale, user.email(), user.name(), "/me/pro/", details, order.code(),
+				TIME.format(order.expiresAt().atZone(zone()))));
 	}
 
 	private String period(MailLocale locale, Instant expiresAt) {

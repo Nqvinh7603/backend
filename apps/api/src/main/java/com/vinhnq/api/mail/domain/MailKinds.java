@@ -30,6 +30,9 @@ public final class MailKinds {
 
 	public static final String PRO_EXPIRING = "pro_expiring";
 
+	/** Transactional: an unpaid order the member showed intent on expires in about 3 hours (one per order). */
+	public static final String PRO_ORDER_REMINDER = "pro_order_reminder";
+
 	public static final String PRO_PAYMENT_CONFIRMED = "pro_payment_confirmed";
 
 	public static final String REFERRAL_REWARDED = "referral_rewarded";
