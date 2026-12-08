@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,13 +10,14 @@ import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
-import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
 import { PlanNoteLines, PopularBadge } from "./plan-note-view";
 import { PriceTag } from "./price-tag";
-import { QrCode } from "./qr-code";
+import { orderStrings } from "./order-strings";
+import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
 import { formatVnd, planOrder, type ProOrder } from "./types";
@@ -53,6 +54,18 @@ function useCountdown(expiresAt: string | undefined) {
   return expiresAt && now !== null ? remainingMs(expiresAt, now) : null;
 }
 
+// Giờ máy, đo sau lần vẽ đầu (khung dựng trên server không có giờ máy) và mỗi phút một lần: đủ cho dòng hạn Pro theo ngày.
+function useNow() {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 // Còn bao lâu mới bấm được "Tôi đã chuyển khoản" cho đơn đang hiện QR (30 giây từ lúc QR hiện, xem claimWaitMs).
 // null trước lần đo đầu (khung dựng trên server) thì nút vẫn khoá; hết chờ thì thôi đếm.
 function useClaimWait(code: string | null, createdAt: string | undefined) {
@@ -80,26 +93,40 @@ function useClaimWait(code: string | null, createdAt: string | undefined) {
 // checkout_left (bỏ trang khi đơn chưa trả, chi tiết = bước xa nhất: plan | qr | copied | claimed).
 export function ProCheckout({ locale }: { locale: Locale }) {
   const t = proStrings(locale).checkout;
+  const o = orderStrings(locale);
   const { status, error, setStatus, reload } = useProStatus(locale);
+  const now = useNow();
+  const [qrSaveFailed, setQrSaveFailed] = useState(false);
   const order = status?.order;
   const hasOpenOrder = isOpenOrder(order);
   const isWaiting = !!status?.autoConfirm && hasOpenOrder;
   // Đơn đang mở và ngân hàng báo tự động: hỏi lại trạng thái 5 giây một lần (tối đa 30 phút) để mở Pro ngay khi tiền về.
   const hadOpenOrder = useRef(false);
   const [isPaid, setPaid] = useState(false);
+  // Tab ẩn thì thôi hỏi (không tốn pin, không gọi API vô ích); quay lại tab là hỏi ngay một lần.
   useEffect(() => {
     if (!isWaiting) return;
     hadOpenOrder.current = true;
     const started = Date.now();
-    const timer = setInterval(() => (Date.now() - started > 30 * 60_000 ? clearInterval(timer) : reload()), 5000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (Date.now() - started > 30 * 60_000) clearInterval(timer);
+      else if (document.visibilityState === "visible") reload();
+    }, 5000);
+    const onVisible = () => document.visibilityState === "visible" && reload();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [isWaiting, reload]);
   useEffect(() => {
     if (hasOpenOrder) hadOpenOrder.current = true;
   }, [hasOpenOrder]);
+  // Đã trả khi đơn vừa thấy mở nay không còn mở mà có Pro. Trước 09/12/2026 chỉ xét "có Pro": người đang có Pro mở trang
+  // để gia hạn thấy ngay màn "Pro đã mở" dù chưa trả gì.
   useEffect(() => {
-    if (hadOpenOrder.current && status?.entitlement) setPaid(true);
-  }, [status?.entitlement]);
+    if (status && isPaidNow(hadOpenOrder.current, status)) setPaid(true);
+  }, [status]);
   // Đến từ bảng mời Pro: ?plan=<mã> mở sẵn gói đó (thường là gói đang ưu đãi). Lần vẽ đầu là khung chờ (chưa có status),
   // nên đọc URL ngay trong hàm khởi tạo không lệch với bản dựng trên server.
   const [selected, setSelected] = useState<string | null>(requestedPlan);
@@ -194,7 +221,15 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const claimWait = useClaimWait(hasOpenOrder && order.status === "PENDING" ? order.code : null, hasOpenOrder ? order.createdAt : undefined);
   const [isAsking, setAsking] = useState(false);
 
-  if (error) return <p className="text-ui text-destructive">{error}</p>;
+  if (error)
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 border border-border bg-card px-4 py-3">
+        <p className="text-ui text-foreground">{o.loadFailed}</p>
+        <Button size="sm" variant="outline" onClick={reload}>
+          {o.retry}
+        </Button>
+      </div>
+    );
   if (!status) return <div className="h-96 animate-pulse border border-border bg-card" />;
 
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} />;
@@ -203,6 +238,18 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
   const isClaimed = hasOpenOrder && order.status === "PAID_CLAIMED";
   const isExpired = countdown === 0;
+  // "Pro hiện tới X → sau khi mua tới Y": chỉ cho gói có hạn, khi đã biết giờ máy (sau lần vẽ đầu).
+  const entitlementEnd = status.entitlement?.expiresAt;
+  const afterPurchase = hasOpenOrder && !order.lifetime && now !== null && !(status.entitlement && !entitlementEnd) ? proEndAfter(entitlementEnd, now, order.months, order.days ?? 0) : null;
+  const saveQr = async () => {
+    if (!hasOpenOrder || !order.qrPayload) return;
+    try {
+      setQrSaveFailed(false);
+      await downloadQrPng(order.qrPayload, `steelreed-${order.code}.png`);
+    } catch {
+      setQrSaveFailed(true);
+    }
+  };
   const pick = (code: string) => {
     if ((code === plan && hasOpenOrder) || state.isBusy) return;
     setSelected(code);
@@ -309,12 +356,37 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
                 <div className="flex flex-col items-center gap-2">
                   {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} size={216} />}
-                  <p className="text-meta text-muted-foreground">{t.scanHint}</p>
+                  <p className="text-meta text-muted-foreground max-sm:hidden pointer-coarse:hidden">{t.scanHint}</p>
+                  {order.qrPayload && (
+                    <div className="flex flex-col items-center gap-2 sm:hidden pointer-coarse:flex">
+                      <Button variant="outline" onClick={() => void saveQr()}>
+                        <Download aria-hidden />
+                        {o.saveQr}
+                      </Button>
+                      {qrSaveFailed && <p role="alert" className="text-meta text-destructive">{o.saveQrFailed}</p>}
+                      <div className="w-full max-w-64">
+                        <p className="text-meta font-semibold text-foreground">{o.mobileStepsTitle}</p>
+                        <ol className="mt-1 grid gap-0.5 text-meta text-muted-foreground">
+                          {o.mobileSteps.map((step, index) => (
+                            <li key={step} className="flex gap-2">
+                              <span className="font-semibold text-foreground tabular-nums">{index + 1}.</span>
+                              {step}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-ui text-muted-foreground">
                     {order.planName ?? order.plan}
                   </p>
+                  {afterPurchase && (
+                    <p className="mt-0.5 text-meta font-medium text-foreground">
+                      {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
+                    </p>
+                  )}
                   <div className="mt-1">
                     <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("amount")} />
                     <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
@@ -434,9 +506,16 @@ function VoucherForm({ text, value, quote, error, isChecking, onChange, onApply,
             {text.remove}
           </Button>
         ) : (
-          <Button type="submit" variant="outline" className="h-11 md:h-10" disabled={isChecking || !value.trim()}>
-            {isChecking ? text.checking : text.apply}
-          </Button>
+          <>
+            <Button type="submit" variant="outline" className="h-11 md:h-10" disabled={isChecking || !value.trim()}>
+              {isChecking ? text.checking : text.apply}
+            </Button>
+            {error && (
+              <Button type="button" variant="ghost" className="h-11 md:h-10" onClick={onRemove}>
+                {text.remove}
+              </Button>
+            )}
+          </>
         )}
       </div>
       <p id="pro-voucher-status" role={error ? "alert" : "status"} className={cn("text-meta", error ? "text-destructive" : "text-success")}>

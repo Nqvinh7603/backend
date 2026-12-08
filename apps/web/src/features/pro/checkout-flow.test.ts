@@ -1,6 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds } from "./checkout-flow";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow } from "./checkout-flow";
 import type { ProOrder, ProStatus } from "./types";
+
+describe("isPaidNow (màn Pro đã mở)", () => {
+  const pending = { code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status: "PENDING", createdAt: "", expiresAt: "" } as ProOrder;
+  const pro = { source: "PAYMENT" as const, expiresAt: "2026-12-20T17:00:00Z" };
+  it("given a Pro member renewing, when the page loads with their open order, then the QR stays (not paid yet)", () => {
+    expect(isPaidNow(true, { order: pending, entitlement: pro })).toBe(false);
+  });
+  it("given the order seen open is confirmed, when Pro is there, then the success screen shows", () => {
+    expect(isPaidNow(true, { order: null, entitlement: pro })).toBe(true);
+    expect(isPaidNow(true, { order: { ...pending, status: "CONFIRMED" }, entitlement: pro })).toBe(true);
+  });
+  it("given no order was seen open, then never", () => {
+    expect(isPaidNow(false, { order: null, entitlement: pro })).toBe(false);
+    expect(isPaidNow(true, { order: null, entitlement: null })).toBe(false);
+  });
+});
+
+describe("proEndAfter (Pro hiện tới X → sau khi mua tới Y)", () => {
+  const now = Date.parse("2026-12-08T05:00:00Z");
+  it("given Pro still running, then the plan is added on top of its end", () => {
+    expect(proEndAfter("2026-12-18T17:00:00Z", now, 3)).toBe("2027-03-18T17:00:00.000Z");
+  });
+  it("given no Pro or an expired one, then it counts from now", () => {
+    expect(proEndAfter(null, now, 1)).toBe("2027-01-08T05:00:00.000Z");
+    expect(proEndAfter("2026-12-01T00:00:00Z", now, 1)).toBe("2027-01-08T05:00:00.000Z");
+  });
+  it("given a day plan, then days are added, not months", () => {
+    expect(proEndAfter(null, now, 0, 7)).toBe("2026-12-15T05:00:00.000Z");
+  });
+});
 
 const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3 }];
 const base: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> = { paymentsEnabled: true, bypass: false, order: null, plans };
