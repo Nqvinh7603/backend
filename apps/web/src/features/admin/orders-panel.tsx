@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
+import { type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
 import { LIFETIME_PLAN } from "@/features/pro/types";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -13,6 +13,7 @@ import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { useAdminSummary } from "./admin-summary";
+import { lacksBankFeed } from "./confirm-order";
 import { ORDER_KINDS, ORDERS_DEFAULTS, inboxPath, readOrdersView, statusesFor, type OrderKind, type OrderStatusFilter } from "./admin-filters";
 import { EmptyRow, FilterSelect, SkeletonRows, ToolbarSearch, UrlTablePagination } from "./data-table";
 import { LoadError } from "./list-states";
@@ -20,11 +21,10 @@ import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
 import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
 import { isRowOpenClick } from "./person-detail-format";
-import { ApproveDialog, CancelOrderDialog, RejectDialog } from "./pro-panel";
+import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
 import { canManagePro, has, type Actor } from "./rbac";
 import { usePagedList } from "./use-paged-list";
-import { errorMessage } from "./use-resource";
 
 const COLUMNS = 7;
 
@@ -63,11 +63,12 @@ const TEXT = {
   },
 } satisfies Record<Locale, unknown>;
 
-type Dialog = { kind: "approve" | "reject"; request: ProRequest } | { kind: "cancel"; order: PaymentOrder };
+type Dialog = { kind: "approve" | "reject"; request: ProRequest } | { kind: "cancel" | "confirm"; order: PaymentOrder };
 
 // Bảng Đơn hàng (06/12/2026, phương án A): mọi đơn thanh toán và yêu cầu Pro trong một bảng (GET /api/admin/pro/inbox),
-// mặc định Tất cả, mới nhất trước; dòng cần xử lý (đơn báo đã chuyển, yêu cầu chờ duyệt) luôn ghim đầu, nền hổ phách, nút
-// làm ngay trên dòng. Lọc ?kind= (đơn / yêu cầu), ?status= (cả "action"), ?q= (mã đơn hoặc email), tất cả trong URL.
+// mặc định Tất cả, mới nhất trước; dòng cần xử lý (đơn báo đã chuyển, yêu cầu chờ duyệt) luôn ghim đầu, nút làm ngay trên
+// dòng. Nền hổ phách chỉ cho yêu cầu Pro: đơn báo đã chuyển chỉ giữ nhãn (08/12/2026, "Báo đã chuyển" chưa chắc có tiền),
+// kèm "SePay: chưa có tiền" khi đơn chưa có provider_ref; Xác nhận mở hộp bắt gõ mã giao dịch ngân hàng. Lọc ?kind= (đơn / yêu cầu), ?status= (cả "action"), ?q= (mã đơn hoặc email), tất cả trong URL.
 // Phân trang như bảng Người dùng (‹ 1 2 3 ›, ?page=&size=, mặc định 50 dòng). Quyền members.approve; luật hạng chép từ API để tắt nút vô dụng.
 // Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết (?row=order-<id> | request-<id>); nút trên dòng không mở ngăn.
 export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
@@ -86,16 +87,8 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
     summary.reload();
   };
 
-  async function confirm(order: PaymentOrder) {
-    if (!window.confirm(pro.confirmPrompt(order.code, formatVnd(order.amountVnd)))) return;
-    try {
-      await api(`/admin/pro/orders/${order.code}/confirm`, { method: "POST" });
-      toast.success(t.confirmed);
-      reload();
-    } catch (cause) {
-      toast.error(errorMessage(cause));
-    }
-  }
+  // Xác nhận mở hộp (mã giao dịch ngân hàng bắt buộc), không còn window.confirm một cú bấm.
+  const confirm = (order: PaymentOrder) => setDialog({ kind: "confirm", order });
 
   const shown = list.data;
   const isLoading = list.isLoading;
@@ -159,7 +152,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                   tabIndex={0}
                   aria-label={t.rowLabel(item.kind === "ORDER" ? item.order.code : t.request, user.name || user.email)}
                   aria-selected={isSelected}
-                  className={cn("cursor-pointer outline-none focus-visible:bg-item-hover", item.pinned && "bg-warning-bg/40 hover:bg-warning-bg/60", isSelected && "bg-primary-light hover:bg-primary-light")}
+                  className={cn("cursor-pointer outline-none focus-visible:bg-item-hover", item.pinned && item.kind === "REQUEST" && "bg-warning-bg/40 hover:bg-warning-bg/60", isSelected && "bg-primary-light hover:bg-primary-light")}
                   onClick={onOpen}
                   onKeyDown={onKey}
                 >
@@ -175,7 +168,10 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                       </TableCell>
                       <TableCell className="text-right text-ui font-semibold whitespace-nowrap tabular-nums">{formatVnd(item.order.amountVnd)}</TableCell>
                       <TableCell>
-                        <StatusBadge status={item.order.status} label={pro.orderStatus[item.order.status]} isAction={item.pinned} />
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge status={item.order.status} label={pro.orderStatus[item.order.status]} isAction={item.pinned} />
+                          {lacksBankFeed(item.order) && <span className="text-meta whitespace-nowrap text-muted-foreground">{pro.noFeed}</span>}
+                        </div>
                       </TableCell>
                     </>
                   ) : (
@@ -219,6 +215,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
 
       {dialog?.kind === "approve" && <ApproveDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "reject" && <RejectDialog locale={locale} request={dialog.request} onClose={() => setDialog(null)} onDone={reload} />}
+      {dialog?.kind === "confirm" && <ConfirmOrderDialog locale={locale} order={dialog.order} onClose={() => setDialog(null)} onDone={() => (toast.success(t.confirmed), reload())} />}
       {dialog?.kind === "cancel" && <CancelOrderDialog locale={locale} order={dialog.order} onClose={() => setDialog(null)} onDone={reload} />}
     </div>
   );

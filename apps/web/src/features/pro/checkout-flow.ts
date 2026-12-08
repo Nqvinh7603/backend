@@ -30,6 +30,21 @@ export function remainingMs(expiresAt: string, now: number) {
   return Number.isFinite(end) ? Math.max(0, end - now) : 0;
 }
 
+// Nút "Tôi đã chuyển khoản" khoá 30 giây đầu sau khi QR hiện (08/12/2026: một người bấm sau 15 giây mà chưa chuyển).
+export const CLAIM_DELAY_MS = 30_000;
+
+// Mili giây còn phải chờ trước khi bấm được "Tôi đã chuyển khoản". Mốc là lúc QR hiện: lấy cái sớm hơn giữa createdAt
+// của đơn (giờ server) và lúc trang này thấy QR (giờ máy), nên mở lại trang cho đơn cũ là bấm được ngay, còn đồng hồ máy
+// chậm hơn server cũng không bắt chờ quá 30 giây. Không lưu gì: tính lại từ dữ liệu sẵn có mỗi giây.
+export function claimWaitMs(createdAt: string | undefined, shownAt: number, now: number, delay = CLAIM_DELAY_MS) {
+  const created = createdAt ? Date.parse(createdAt) : Number.NaN;
+  const start = Number.isFinite(created) ? Math.min(created, shownAt) : shownAt;
+  return Math.min(delay, Math.max(0, start + delay - now));
+}
+
+// Số giây trên gợi ý, làm tròn lên (còn 0,2 giây vẫn ghi 1).
+export const waitSeconds = (ms: number) => Math.ceil(Math.max(0, ms) / 1000);
+
 // 86_399_000 → "23:59:59"; dưới một giờ vẫn giữ "00:" cho khỏi nhảy bề ngang.
 export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
