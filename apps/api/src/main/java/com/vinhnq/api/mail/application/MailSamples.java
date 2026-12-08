@@ -57,6 +57,12 @@ public class MailSamples {
 					unsubscribe, null);
 			case PRO_EXPIRING -> composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, to, NAME, "/pro/",
 					List.of(), "31/12/2026");
+			case ORDER_REMINDER -> composer.notice(MailKinds.PRO_ORDER_REMINDER, "orderReminder", locale, to, NAME,
+					"/me/pro/",
+					List.of(composer.text("orderReminder.plan", locale, locale == MailLocale.EN ? "Pro 1 month" : "Pro 1 tháng"),
+							composer.text("orderReminder.amount", locale, "39.000 VND"),
+							composer.text("orderReminder.memo", locale, "SR7K2QX")),
+					"SR7K2QX", "21:30 09/12");
 			case PRO -> composer.notice(MailKinds.PRO_APPROVED, "proApproved", locale, to, NAME, "/interview/",
 					List.of(), composer.text("proApproved.until", locale, "31/12/2026"));
 			case ACCOUNT_DELETED -> composer.notice(MailKinds.ACCOUNT_DELETED, "accountDeleted", locale, to, NAME, "/",
