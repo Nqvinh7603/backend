@@ -52,14 +52,14 @@ class ProEventHandlers {
 	@ApplicationModuleListener
 	void on(ProOrderClaimed event) {
 		PaymentOrder order = payments.findByCode(event.orderCode()).orElseThrow();
-		mails.claimed(users.requireById(event.userId()), order, payments.plan(order.planCode()).orElse(null));
+		mails.claimed(users.requireById(event.userId()), order, payments.plan(order.planCode(), java.time.Instant.now()).orElse(null));
 	}
 
 	/** Confirmed order: "payment received" mail with the plan and the end of the Pro period. */
 	@ApplicationModuleListener
 	void on(ProOrderPaid event) {
 		PaymentOrder order = payments.findByCode(event.orderCode()).orElseThrow();
-		mails.paid(users.requireById(event.userId()), order, payments.plan(order.planCode()).orElse(null),
+		mails.paid(users.requireById(event.userId()), order, payments.plan(order.planCode(), java.time.Instant.now()).orElse(null),
 				event.periodEnd());
 	}
 

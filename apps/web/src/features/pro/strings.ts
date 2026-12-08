@@ -29,6 +29,10 @@ const strings = {
     },
     promo: (left: number) => `Ưu đãi ra mắt — còn ${left} suất`,
     perMonths: (months: number) => `${months} tháng`,
+    // Tuần ra mắt (đến hết 12/12/2026): API chỉ gửi bonusMonths > 0 trong tuần đó, nên câu tự tắt khi hết hạn.
+    bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
+    // Chính sách hiện ở /pro. Không hứa hoàn tiền vô điều kiện (chủ dự án 05/12 và 08/12/2026), không hứa thời gian trả lời.
+    noRenewal: "Không tự gia hạn, không trừ tiền định kỳ.",
     lifetime: "trọn đời",
     request: {
       title: "Xin mở Pro",
@@ -160,7 +164,9 @@ const strings = {
       proOnlyBody: "One of the hardest exercises: there is no trial, and the task and starter code open with Pro only.",
     },
     promo: (left: number) => `Launch offer — ${left} spots left`,
-    perMonths: (months: number) => `${months} months`,
+    perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,
+    bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
+    noRenewal: "No auto-renewal, no recurring charge.",
     lifetime: "lifetime",
     request: {
       title: "Request Pro",

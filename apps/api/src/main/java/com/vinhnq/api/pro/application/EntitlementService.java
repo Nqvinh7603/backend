@@ -30,10 +30,10 @@ public class EntitlementService {
 
 	private final Clock clock;
 
-	EntitlementService(EntitlementRepository entitlements, UserService users) {
+	EntitlementService(EntitlementRepository entitlements, UserService users, Clock clock) {
 		this.entitlements = entitlements;
 		this.users = users;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	/** Tier of a user whose permissions are known (the session already carries them). */
@@ -162,6 +162,28 @@ public class EntitlementService {
 		Instant start = hasActive ? currentEnd : now;
 		Instant end = start.plus(java.time.Duration.ofDays(days));
 		entitlements.insert(userId, source, start, end, null, note, null);
+		return end;
+	}
+
+	/**
+	 * {@code months} of Pro stacked like a payment (from now, or where the current Pro period ends), as source PAYMENT
+	 * without an order of its own (a bonus that comes with a paid order). Nothing is added when the user already has Pro
+	 * with no end. Joins the caller's transaction (which must make it idempotent).
+	 * @return the end of the user's Pro period after this grant (null = no end)
+	 */
+	@Transactional
+	public Instant grantBonusMonths(long userId, int months, Long grantedBy, String note) {
+		entitlements.lockUser(userId);
+		Instant now = clock.instant();
+		List<Entitlement> live = entitlements.liveFor(userId, now);
+		boolean hasActive = live.stream().anyMatch(e -> e.isActive(now));
+		Instant currentEnd = periodEnd(live, now);
+		if (hasActive && currentEnd == null) {
+			return null;
+		}
+		Instant start = hasActive ? currentEnd : now;
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
+		entitlements.insert(userId, EntitlementSource.PAYMENT, start, end, grantedBy, note, null);
 		return end;
 	}
 

@@ -45,14 +45,14 @@ public class OfferService {
 	private final Clock clock;
 
 	OfferService(OfferRepository offers, VoucherRepository vouchers, PaymentRepository payments, BannerService banners,
-			EntitlementService entitlements, ProProperties properties) {
+			EntitlementService entitlements, ProProperties properties, Clock clock) {
 		this.offers = offers;
 		this.vouchers = vouchers;
 		this.payments = payments;
 		this.banners = banners;
 		this.entitlements = entitlements;
 		this.zone = properties.dayZone();
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	/** The offer running now for this member, with {@link LaunchOffer#card()} set; empty for Pro or no offer. */
@@ -82,7 +82,7 @@ public class OfferService {
 	}
 
 	private Optional<LaunchOffer> running(long userId, Instant now) {
-		List<Plan> plans = payments.plans().stream().filter(Plan::active).toList();
+		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now)).toList();
 		Optional<LaunchOffer> fromBanner = banners.activeBanner()
 			.stream()
 			.filter(b -> b.showsAt(now))

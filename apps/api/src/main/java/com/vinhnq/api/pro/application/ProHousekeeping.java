@@ -1,5 +1,7 @@
 package com.vinhnq.api.pro.application;
 
+import com.vinhnq.api.pro.domain.LaunchBonus;
+import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -37,6 +39,15 @@ class ProHousekeeping {
 	@SchedulerLock(name = "pro-expiring-notices", lockAtMostFor = "PT10M")
 	public void expiringNotices() {
 		notices.sendExpiring();
+	}
+
+	/** Launch-week bonus for orders confirmed without it; a no-op once the week is a week behind. */
+	@Scheduled(cron = "${app.pro.launch-bonus-cron:0 3/10 * * * *}")
+	@SchedulerLock(name = "pro-launch-bonus", lockAtMostFor = "PT5M")
+	public void launchBonus() {
+		if (payments.now().isBefore(LaunchBonus.UNTIL.plus(Duration.ofDays(7)))) {
+			payments.backfillLaunchBonus();
+		}
 	}
 
 	@Scheduled(cron = "${app.pro.digest-cron:0 5 * * * *}")

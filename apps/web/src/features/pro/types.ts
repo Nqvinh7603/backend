@@ -2,7 +2,8 @@
 export type Tier = "MEMBER" | "PRO";
 export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null };
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null; lifetime?: boolean };
+// bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";

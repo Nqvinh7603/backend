@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 07/12/2026", en: "Updated: 7 December 2026" };
+const UPDATED = { vi: "Cập nhật: 08/12/2026", en: "Updated: 8 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -299,9 +299,10 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 
 - Mỗi câu hỏi phỏng vấn là **miễn phí** (đáp án đầy đủ cho mọi thành viên) hoặc **Pro** (chưa có Pro chỉ thấy tiêu đề và chủ đề). Đáp án câu Pro, phỏng vấn thử, chạy code bài tập và ôn thẻ câu Pro cần **Pro**.
 - Có Pro bằng ba cách: gửi **Xin mở Pro** (miễn phí, người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do), được quản trị viên tặng hay kèm lời mời, hoặc mua.
-- **Giá:** gói 3 tháng 79.000đ, gói 12 tháng 199.000đ. Ưu đãi ra mắt: gói 3 tháng 49.000đ cho 100 đơn trả tiền đầu tiên được xác nhận. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
+- **Giá:** từ 00:00 ngày 13/12/2026 (giờ Việt Nam): gói 1 tháng 45.000đ, 3 tháng 109.000đ, 12 tháng 199.000đ, trọn đời 299.000đ. Trước đó, giá và ưu đãi ra mắt ghi ở trang [Gói và quyền lợi](/pro/); gói 3 tháng trả tiền trước 13/12/2026 được tặng thêm 1 tháng. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
 - **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Pro bắt đầu sau khi người vận hành xác nhận đã nhận tiền (bằng tay, thường trong ngày); đang có Pro thì thời hạn được cộng nối tiếp.
 - **Hoàn tiền:** gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) trong 7 ngày kể từ khi thanh toán; mỗi trường hợp được xem xét riêng. Chuyển sai số tiền hay sai nội dung cũng liên hệ địa chỉ này.
+- **Không tự gia hạn:** trả một lần cho cả kỳ, không trừ tiền định kỳ. Hết kỳ, tài khoản trở về thành viên thường.
 - **Pro là của riêng bạn:** không cho người khác dùng chung tài khoản, không tải hàng loạt, chép lại hay đăng lại đáp án ở nơi khác. Mỗi ngày mở được tối đa 60 câu Pro khác nhau. Đáp án câu Pro hiện mờ email của bạn và chặn chép chữ, để truy được nguồn khi nội dung bị đăng lại.
 - Site ghi nhật ký xem đáp án Pro như ở trang [Quyền riêng tư](/privacy/). Khi có dấu hiệu dùng chung hay tải hàng loạt, người vận hành có thể thu hồi Pro; thu hồi vì lạm dụng thì không hoàn tiền.
 - Site gửi email khi yêu cầu Pro được duyệt hay bị từ chối, khi Pro bị thu hồi, 7 ngày trước khi Pro hết hạn và khi xác nhận đã nhận tiền.
@@ -385,9 +386,10 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 
 - Each interview question is either **free** (full answer for every member) or **Pro** (without Pro you see only the title and topic). Pro answers, mock interviews, running exercise code and reviewing Pro cards need **Pro**.
 - You get Pro in one of three ways: send a **Request Pro** (free; the operator decides by hand and may decline without giving a reason), receive it from an admin or with an invitation, or buy it.
-- **Prices:** 3 months for 79,000 VND, 12 months for 199,000 VND. Launch offer: 3 months for 49,000 VND for the first 100 confirmed paid orders. Prices may change; an order keeps the price it was created with.
+- **Prices:** from 00:00 on 13 December 2026 (Vietnam time): 1 month for 45,000 VND, 3 months for 109,000 VND, 12 months for 199,000 VND, lifetime for 299,000 VND. Before then, prices and the launch offer are on the [Plans](/en/pro/) page; a 3-month plan paid before 13 December 2026 gets 1 extra month. Prices may change; an order keeps the price it was created with.
 - **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. Pro starts once the operator confirms the money arrived (by hand, usually the same day); if you already have Pro, the new period is added on top.
 - **Refunds:** email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) within 7 days of paying; each case is handled individually. Use the same address if you sent the wrong amount or memo.
+- **No auto-renewal:** one payment per period, no recurring charge. When the period ends, the account goes back to a regular membership.
 - **Pro is personal:** do not share your account, bulk-download, copy or republish answers elsewhere. You can open at most 60 different Pro questions per day. Pro answers carry a faint overlay of your email and block text copying, so republished content can be traced.
 - The site keeps a Pro answer view log as described in the [Privacy policy](/en/privacy/). When there are signs of account sharing or bulk downloading, the operator may revoke Pro; Pro revoked for abuse is not refunded.
 - The site emails you when your Pro request is approved or rejected, when Pro is revoked, 7 days before Pro expires and when a payment is confirmed.

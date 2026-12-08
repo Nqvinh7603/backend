@@ -47,6 +47,8 @@ app:
     retention-cron: "-"
     expiring-cron: "-"
     digest-cron: "-"
+    launch-bonus-cron: "-"
+    launch-bonus: false # only PricingTest turns the launch-week bonus on (it moves the clock into that week)
 management:
   tracing:
     sampling:
