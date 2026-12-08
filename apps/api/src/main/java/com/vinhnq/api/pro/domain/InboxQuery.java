@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.domain;
 
 import com.vinhnq.api.shared.domain.InvalidInputException;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
@@ -17,8 +18,11 @@ import java.util.stream.Stream;
  * @param page 0-based page number (offset = page * size)
  * @param showNoise also list orders that need nobody (CANCELLED with reason {@code replaced}: the member switched plan
  * or voucher; EXPIRED, or PENDING past its expiry). Off by default; the EXPIRED status filter always shows them.
+ * @param from rows created at or after this instant, or null
+ * @param to rows created before this instant, or null (rows, counts and summary all follow the range)
  */
-public record InboxQuery(String kind, String status, String q, int page, int size, boolean showNoise) {
+public record InboxQuery(String kind, String status, String q, int page, int size, boolean showNoise, Instant from,
+		Instant to) {
 
 	public static final String ACTION = "ACTION";
 

@@ -13,11 +13,12 @@ import java.util.List;
 public record InboxPage(List<InboxItem> items, int page, int size, long total, long pinned, Summary summary) {
 
 	/**
-	 * Real orders only: {@code paid} CONFIRMED, {@code pending} PENDING still before expiry, {@code claimed}
-	 * PAID_CLAIMED. Replaced, expired and admin-cancelled orders are not counted. {@code unmatched}: open bank transfers
-	 * no order took (whole queue, not the search).
+	 * Real orders of the search and date range only: {@code paid} CONFIRMED (and {@code revenueVnd} their amounts),
+	 * {@code pending} PENDING still before expiry, {@code claimed} PAID_CLAIMED; {@code requests} Pro requests waiting
+	 * for a decision. Replaced, expired and admin-cancelled orders are not counted. {@code unmatched}: open bank
+	 * transfers no order took (whole queue, not the search).
 	 */
-	public record Summary(long paid, long pending, long claimed, long unmatched) {
+	public record Summary(long paid, long revenueVnd, long pending, long claimed, long requests, long unmatched) {
 	}
 
 }

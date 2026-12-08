@@ -21,6 +21,7 @@ import com.vinhnq.api.pro.domain.VietQrPayload;
 import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.persistence.BankTransferRepository;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
+import com.vinhnq.api.pro.persistence.OrderTimelineRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.pro.persistence.ViewRepository;
 import com.vinhnq.api.pro.persistence.VoucherRepository;
@@ -81,6 +82,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final ViewRepository alerts;
 
+	private final OrderTimelineRepository timelines;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -91,11 +94,12 @@ public class PaymentService implements PaymentConfirmation {
 	PaymentService(PaymentRepository payments, VoucherRepository vouchers, EntitlementRepository locks,
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
 			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
-			ViewRepository alerts,
+			ViewRepository alerts, OrderTimelineRepository timelines,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
 		this.transfers = transfers;
 		this.alerts = alerts;
+		this.timelines = timelines;
 		this.launchBonus = launchBonus;
 		this.payments = payments;
 		this.vouchers = vouchers;
@@ -190,6 +194,14 @@ public class PaymentService implements PaymentConfirmation {
 	@Transactional(readOnly = true)
 	public Optional<PaymentOrder> current(long userId) {
 		return payments.openFor(userId).filter(o -> o.status() != OrderStatus.PENDING || o.expiresAt().isAfter(clock.instant()));
+	}
+
+	/** Orders listed on the member's "Lịch sử đơn" (newest first). */
+	public static final int HISTORY_LIMIT = 50;
+
+	@Transactional(readOnly = true)
+	public List<PaymentOrder> history(long userId) {
+		return payments.historyFor(userId, clock.instant(), HISTORY_LIMIT);
 	}
 
 	public record Created(PaymentOrder order, boolean isNew) {
@@ -671,6 +683,22 @@ public class PaymentService implements PaymentConfirmation {
 			}
 		}
 		return found;
+	}
+
+	/**
+	 * Admin order detail: what happened around this order (audit rows, the buyer's checkout funnel events while it was
+	 * open, the mails sent to the buyer about it), oldest first. The order's own moments come from its row.
+	 */
+	@Transactional(readOnly = true)
+	public List<OrderTimelineRepository.Entry> timeline(Actor actor, String code) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		PaymentOrder order = payments.findByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+		String email = payments.adminByIds(List.of(order.id())).stream()
+			.findFirst()
+			.map(row -> row.user() == null ? null : row.user().email())
+			.orElse(null);
+		return timelines.forOrder(order, email, List.of(com.vinhnq.api.mail.domain.MailKinds.PRO_ORDER_REMINDER,
+				com.vinhnq.api.mail.domain.MailKinds.PRO_PAYMENT_CONFIRMED));
 	}
 
 	// --- admin queue "Giao dịch chưa khớp" -------------------------------------------------------------------
