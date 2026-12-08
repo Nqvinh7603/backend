@@ -1,7 +1,7 @@
 package com.vinhnq.api.readcount.application;
 
 import com.vinhnq.api.content.application.ContentStatusService;
-import com.vinhnq.api.readcount.domain.ReaderAgent;
+import com.vinhnq.api.shared.domain.ReaderAgent;
 import com.vinhnq.api.readcount.persistence.QuestionReadRepository;
 import com.vinhnq.api.shared.security.Impersonation;
 import java.time.Instant;

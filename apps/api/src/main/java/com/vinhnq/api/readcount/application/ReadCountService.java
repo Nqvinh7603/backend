@@ -1,7 +1,7 @@
 package com.vinhnq.api.readcount.application;
 
 import com.vinhnq.api.content.application.ContentStatusService;
-import com.vinhnq.api.readcount.domain.ReaderAgent;
+import com.vinhnq.api.shared.domain.ReaderAgent;
 import com.vinhnq.api.readcount.persistence.ReadCountRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
