@@ -10,7 +10,7 @@ import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
-import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -110,6 +110,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const [voucherInput, setVoucherInput] = useState(requestedVoucher);
   const [voucher, setVoucher] = useState<{ quote?: VoucherQuote; error?: string; isChecking?: boolean }>({});
   const [isVoucherOpen, setVoucherOpen] = useState(() => Boolean(requestedVoucher()));
+  // Có ?voucher= thì chờ kiểm mã xong rồi mới tự tạo đơn, để đơn đầu tiên đã mang mã (không tạo rồi thay).
+  const [isVoucherPending, setVoucherPending] = useState(() => Boolean(requestedVoucher()));
   const v = t.voucher;
 
   // Bước xa nhất (cho checkout_left). Ref để trình nghe pagehide đọc được giá trị mới nhất.
@@ -151,13 +153,13 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Vào trang là có QR: tạo (hoặc lấy lại) đơn của gói mặc định ngay, không chờ thêm một cú bấm.
   const autoCreated = useRef(false);
   const autoCreate = useEffectEvent(() => {
-    if (!status || autoCreated.current || !shouldAutoCreate(status, plan)) return;
+    if (!status || autoCreated.current || !shouldAutoCreate(status, plan, isVoucherPending)) return;
     autoCreated.current = true;
     void createOrder(plan!, voucher.quote?.code);
   });
   useEffect(() => {
     autoCreate();
-  }, [status]);
+  }, [status, isVoucherPending]);
 
   // QR của một đơn hiện trên màn: báo một lần mỗi mã đơn.
   const qrCode = hasOpenOrder && order.qrPayload ? order.code : null;
@@ -174,8 +176,9 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     try {
       const quote = await api<VoucherQuote>(`/pro/vouchers/${code}?locale=${locale}`);
       setVoucher({ quote });
-      // Mã hợp lệ: đơn đang mở đổi sang giá có mã (API thay đơn khi giá khác), QR cập nhật luôn.
-      if (plan && order?.status !== "PAID_CLAIMED") await createOrder(plan, quote.code);
+      // Mã hợp lệ: đơn đang chờ chuyển đổi sang giá có mã (API thay đơn khi giá khác), QR cập nhật luôn. Chưa có đơn
+      // thì lần tạo tự động sau đó mang mã luôn.
+      if (plan && shouldRepriceForVoucher(order)) await createOrder(plan, quote.code);
     } catch (cause) {
       setVoucher({ error: v.errors[voucherCheckError(cause instanceof ApiError ? cause.code : undefined)] });
     }
@@ -184,7 +187,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   useEffect(() => {
     if (autoChecked.current || !status || !requestedVoucher()) return;
     autoChecked.current = true;
-    void checkVoucher(requestedVoucher());
+    void checkVoucher(requestedVoucher()).finally(() => setVoucherPending(false));
   });
 
   const countdown = useCountdown(hasOpenOrder && order.status === "PENDING" ? order.expiresAt : undefined);

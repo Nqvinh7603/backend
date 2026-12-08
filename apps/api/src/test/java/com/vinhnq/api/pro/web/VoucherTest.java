@@ -36,6 +36,28 @@ class VoucherTest extends ProSupport {
 		jdbc.update("update pro_promo set active = true");
 	}
 
+	/**
+	 * Given a member opening /me/pro?voucher=CODE (the Threads link), when checkout's first order call already carries
+	 * the voucher, then exactly one order exists, priced with the voucher, and no replaced order is left behind.
+	 */
+	@Test
+	void givenCheckoutOpenedWithVoucher_whenFirstOrderCarriesIt_thenOneOrderAtVoucherPrice_noReplacedRow()
+			throws Exception {
+		String code = voucher("\"percentOff\":50");
+		AppUser member = existingUser();
+
+		String order = read(order(member, "PRO_3M", code).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amountVnd").value(39000))
+			.andExpect(jsonPath("$.voucherCode").value(code)), "$.code");
+
+		assertThat(jdbc.queryForList("select code from payment_order where user_id = ?", String.class, member.id()))
+			.containsExactly(order);
+		assertThat(jdbc.queryForObject(
+				"select count(*) from payment_order where user_id = ? and cancel_reason = 'replaced'", Integer.class,
+				member.id()))
+			.isZero();
+	}
+
 	@Test
 	void givenPercentVoucher_whenOrdering_thenDiscountedAmountAndQr_andSepayMatchesOnlyTheDiscountedAmount()
 			throws Exception {

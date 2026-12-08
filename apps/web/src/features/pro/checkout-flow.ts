@@ -16,10 +16,16 @@ export function furtherStage(current: CheckoutStage, next: CheckoutStage): Check
 export const isOpenOrder = (order?: ProOrder | null): order is ProOrder => !!order && (order.status === "PENDING" || order.status === "PAID_CLAIMED");
 
 // Tự tạo đơn (hiện QR ngay) khi: thanh toán đang mở, chưa có đơn mở, không phải quản trị (đơn thử thì bấm tay),
-// chưa có Pro trọn đời, và có gói để chọn. API giữ một đơn mở mỗi người, cùng gói thì trả lại đơn cũ (idempotent).
-export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined) {
-  return status.paymentsEnabled && !status.bypass && status.lifetime !== true && !isOpenOrder(status.order) && !!plan && status.plans.some((item) => item.code === plan);
+// chưa có Pro trọn đời, có gói để chọn, và mã giảm giá trên link (?voucher=) đã kiểm xong. API giữ một đơn mở mỗi người,
+// cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
+// sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
+export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined, isVoucherPending = false) {
+  return !isVoucherPending && status.paymentsEnabled && !status.bypass && status.lifetime !== true && !isOpenOrder(status.order) && !!plan && status.plans.some((item) => item.code === plan);
 }
+
+// Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động
+// (hoặc nút Tạo lại / Tạo mã) mang luôn mã, nên không có đơn giá thường bị thay ngay sau đó.
+export const shouldRepriceForVoucher = (order?: ProOrder | null) => isOpenOrder(order) && order.status === "PENDING";
 
 // Chi tiết sự kiện phễu chỉ nhận [a-z0-9_-]: mã gói viết thường (PRO_3M → pro_3m).
 export const planDetail = (code: string) => code.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
