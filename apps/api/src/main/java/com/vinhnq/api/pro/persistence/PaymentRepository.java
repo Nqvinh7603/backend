@@ -129,6 +129,21 @@ public class PaymentRepository {
 			.optional();
 	}
 
+	/**
+	 * The member's own order history, newest first: paid, open and really cancelled orders. Orders that never meant
+	 * anything to them are left out: replaced at checkout (switched plan / voucher), EXPIRED, or PENDING past expiry.
+	 */
+	public List<PaymentOrder> historyFor(long userId, Instant now, int limit) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.user_id = :userId"
+				+ " and x.status <> 'EXPIRED' and not (x.status = 'CANCELLED' and x.cancel_reason = 'replaced')"
+				+ " and not (x.status = 'PENDING' and x.expires_at <= :now) order by x.created_at desc, x.id desc limit :limit")
+			.param("userId", userId)
+			.param("now", Rows.ts(now))
+			.param("limit", limit)
+			.query(PaymentRepository::order)
+			.list();
+	}
+
 	public Optional<PaymentOrder> openFor(long userId) {
 		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.user_id = :userId and x.status in ('PENDING', 'PAID_CLAIMED')")
 			.param("userId", userId)

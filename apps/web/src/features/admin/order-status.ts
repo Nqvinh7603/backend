@@ -2,8 +2,10 @@
 // - Đơn bị thay lúc thanh toán (đổi gói / nhập mã, cancel_reason "replaced") không phải "Đã huỷ": nhãn riêng, màu nhạt.
 // - Đơn huỷ thật (người mua / quản trị) giữ "Đã huỷ", lý do nằm trong title (rê chuột) và ngăn chi tiết.
 // - Đơn chờ chuyển ghi giờ hết hạn, màu nhạt: tự hết hạn, không cần ai làm gì. Đã quá hạn (chưa quét) thì ghi Hết hạn.
-import type { OrderStatus, PaymentOrder } from "@/features/api/client";
+import type { BankTransferReason, InboxSummary, OrderStatus, PaymentOrder } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import type { OrderTab } from "./admin-filters";
+import { formatVnd } from "./pro-format";
 
 export const REPLACED_REASON = "replaced";
 
@@ -49,7 +51,67 @@ export function orderStatusView(order: Pick<PaymentOrder, "status" | "cancelReas
   return { label: t.status[order.status], muted: order.status === "EXPIRED" };
 }
 
-// Dòng tóm tắt trên bảng: chỉ đơn thật (đã trả, đang chờ còn hạn, báo đã chuyển) của ô tìm kiếm.
-export function ordersSummary(summary: { paid: number; pending: number; claimed: number }, locale: Locale, format: (value: number) => string = String): string {
-  return locale === "vi" ? `Đã trả: ${format(summary.paid)} · Đang chờ: ${format(summary.pending)} · Báo đã chuyển: ${format(summary.claimed)}` : `Paid: ${format(summary.paid)} · Waiting: ${format(summary.pending)} · Marked as paid: ${format(summary.claimed)}`;
+// Dòng tóm tắt trên bảng: chỉ đơn thật (đã trả kèm doanh thu, đang chờ còn hạn, báo đã chuyển) của ô tìm kiếm và khoảng ngày.
+export function ordersSummary(summary: Pick<InboxSummary, "paid" | "pending" | "claimed" | "revenueVnd">, locale: Locale, format: (value: number) => string = String): string {
+  const revenue = summary.revenueVnd !== undefined ? ` (${formatVnd(summary.revenueVnd)})` : "";
+  return locale === "vi" ? `Đã trả: ${format(summary.paid)}${revenue} · Đang chờ: ${format(summary.pending)} · Báo đã chuyển: ${format(summary.claimed)}` : `Paid: ${format(summary.paid)}${revenue} · Waiting: ${format(summary.pending)} · Marked as paid: ${format(summary.claimed)}`;
+}
+
+// Số trên tab: Cần xử lý = đơn báo đã chuyển + yêu cầu chờ duyệt + giao dịch chưa khớp; Đã trả; Đang chờ. Tất cả không đếm.
+export function orderTabCounts(summary: InboxSummary | undefined): Partial<Record<OrderTab, number>> {
+  if (!summary) return {};
+  return { action: summary.claimed + (summary.requests ?? 0) + (summary.unmatched ?? 0), CONFIRMED: summary.paid, PENDING: summary.pending };
+}
+
+const TRANSFER_REASONS = {
+  vi: { NO_CODE: "Không có mã đơn", UNKNOWN_CODE: "Mã đơn không tồn tại", AMOUNT: "Lệch số tiền", ALREADY_PAID: "Đơn đã trả rồi (trả lần hai)" },
+  en: { NO_CODE: "No order code", UNKNOWN_CODE: "Unknown order code", AMOUNT: "Amount differs", ALREADY_PAID: "Order already paid (paid twice)" },
+} satisfies Record<Locale, Record<BankTransferReason, string>>;
+
+export const transferReason = (reason: BankTransferReason, locale: Locale) => TRANSFER_REASONS[locale][reason];
+
+// Ghép giao dịch vào một đơn: chênh bao nhiêu (dương = trả thừa, âm = trả thiếu, 0 = khớp). Hộp xác nhận cảnh báo khi khác 0.
+export const amountGap = (transferVnd: number, orderVnd: number) => transferVnd - orderVnd;
+
+const TIMELINE = {
+  vi: {
+    "audit.pro.order.confirm": "Xác nhận đơn",
+    "audit.pro.order.cancel": "Huỷ đơn",
+    "audit.pro.transfer.match": "Ghép giao dịch",
+    "funnel.checkout_opened": "Mở trang thanh toán",
+    "funnel.checkout_plan_selected": "Chọn gói",
+    "funnel.checkout_qr_shown": "Thấy mã QR",
+    "funnel.checkout_copied": "Chép thông tin",
+    "funnel.checkout_left": "Rời trang",
+    "mail.pro_order_reminder": "Email nhắc thanh toán",
+    "mail.pro_payment_confirmed": "Email đã nhận tiền",
+  },
+  en: {
+    "audit.pro.order.confirm": "Order confirmed",
+    "audit.pro.order.cancel": "Order cancelled",
+    "audit.pro.transfer.match": "Transfer matched",
+    "funnel.checkout_opened": "Opened checkout",
+    "funnel.checkout_plan_selected": "Picked a plan",
+    "funnel.checkout_qr_shown": "Saw the QR",
+    "funnel.checkout_copied": "Copied details",
+    "funnel.checkout_left": "Left the page",
+    "mail.pro_order_reminder": "Reminder email",
+    "mail.pro_payment_confirmed": "Payment received email",
+  },
+} satisfies Record<Locale, Record<string, string>>;
+
+// Nhãn một dòng thời gian; loại chưa biết thì hiện nguyên mã (audit.xxx) thay vì ẩn đi.
+export function timelineLabel(kind: string, locale: Locale): string {
+  return (TIMELINE[locale] as Record<string, string>)[kind] ?? kind;
+}
+
+// CSV của các dòng đơn đang xem (nút Xuất CSV): tách bằng dấu phẩy, bọc ngoặc kép khi cần, có BOM để Excel đọc đúng tiếng Việt.
+export function ordersCsv(orders: readonly PaymentOrder[]): string {
+  const header = ["code", "email", "name", "plan", "amount_vnd", "regular_vnd", "status", "cancel_reason", "voucher", "created_at", "confirmed_at", "provider_ref"];
+  const cell = (value: unknown) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\n\r]/.test(text) || /^[=+\-@]/.test(text) ? `"${(/^[=+\-@]/.test(text) ? "'" : "") + text.replace(/"/g, '""')}"` : text;
+  };
+  const rows = orders.map((order) => [order.code, order.user.email, order.user.name ?? "", order.plan, order.amountVnd, order.regularPriceVnd ?? order.amountVnd, order.status, order.cancelReason ?? "", order.voucherCode ?? "", order.createdAt, order.confirmedAt ?? "", order.providerRef ?? ""].map(cell).join(","));
+  return `﻿${[header.join(","), ...rows].join("\r\n")}\r\n`;
 }

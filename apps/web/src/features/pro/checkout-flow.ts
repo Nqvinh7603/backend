@@ -15,6 +15,12 @@ export function furtherStage(current: CheckoutStage, next: CheckoutStage): Check
 
 export const isOpenOrder = (order?: ProOrder | null): order is ProOrder => !!order && (order.status === "PENDING" || order.status === "PAID_CLAIMED");
 
+// Màn "Pro đã mở": trang đã thấy một đơn mở, giờ đơn đó không còn mở (API xác nhận xong) và tài khoản có Pro.
+// Chỉ có Pro thôi chưa đủ: người đang có Pro mở trang để gia hạn vẫn phải thấy QR.
+export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order" | "entitlement">) {
+  return sawOpenOrder && !isOpenOrder(status.order) && !!status.entitlement;
+}
+
 // Tự tạo đơn (hiện QR ngay) khi: thanh toán đang mở, chưa có đơn mở, không phải quản trị (đơn thử thì bấm tay),
 // chưa có Pro trọn đời, có gói để chọn, và mã giảm giá trên link (?voucher=) đã kiểm xong. API giữ một đơn mở mỗi người,
 // cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
@@ -56,4 +62,14 @@ export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
+}
+
+// Hạn Pro sau khi mua gói này (dòng "Pro hiện tới X → sau khi mua tới Y"): nối tiếp từ hạn hiện tại nếu còn, không thì
+// từ bây giờ, cộng tháng (lịch) hoặc ngày của gói, như API (EntitlementService.grantPayment). Chỉ để hiện, không quyết gì.
+export function proEndAfter(currentEnd: string | null | undefined, now: number, months: number, days = 0): string {
+  const current = currentEnd ? Date.parse(currentEnd) : Number.NaN;
+  const start = new Date(Number.isFinite(current) && current > now ? current : now);
+  if (days > 0) start.setUTCDate(start.getUTCDate() + days);
+  else start.setUTCMonth(start.getUTCMonth() + months);
+  return start.toISOString();
 }

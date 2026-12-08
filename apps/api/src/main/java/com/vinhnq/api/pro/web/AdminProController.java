@@ -198,21 +198,28 @@ class AdminProController {
 	 * Numbered pages: {@code page} 0-based, {@code size} 1..1000. {@code total} and {@code pinned} count every row of
 	 * the filter. Orders that need nobody (replaced at checkout, expired) are left out unless {@code noise=true} or
 	 * {@code status=EXPIRED}. {@code summary} counts real orders of the search (paid, pending, claimed).
+	 * {@code from} / {@code to}: Vietnam calendar days (inclusive) of the creation time; rows, counts and summary follow.
 	 */
 	@GetMapping("/inbox")
 	InboxBody inbox(@AuthenticationPrincipal SessionUser principal, @RequestParam(defaultValue = "ALL") String kind,
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "false") boolean noise,
+			@RequestParam(required = false) java.time.LocalDate from,
+			@RequestParam(required = false) java.time.LocalDate to,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
 		InboxPage rows = inbox.page(actor(principal), new InboxQuery(InboxQuery.kind(kind), InboxQuery.status(status),
-				q == null || q.isBlank() ? null : q, page, size, noise));
+				q == null || q.isBlank() ? null : q, page, size, noise, vnStart(from), vnStart(to == null ? null : to.plusDays(1))));
 		return new InboxBody(rows.items()
 			.stream()
 			.map(item -> new InboxItemBody(item.kind(), item.pinned(),
 					item.order() == null ? null : mapper.order(item.order()),
 					item.request() == null ? null : mapper.request(item.request())))
 			.toList(), rows.page(), rows.size(), rows.total(), rows.pinned(), rows.summary());
+	}
+
+	private static Instant vnStart(java.time.LocalDate day) {
+		return day == null ? null : day.atStartOfDay(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
 	}
 
 	// --- alerts ---------------------------------------------------------------------------------------------
@@ -239,10 +246,14 @@ class AdminProController {
 
 	// --- orders, plans, promo -------------------------------------------------------------------------------
 
-	/** One order row; {@code providerRef} is the bank feed's transaction id, null until matched. */
+	/**
+	 * One order row; {@code providerRef} is the bank feed's transaction id, null until matched; {@code bonusMonths} the
+	 * launch bonus granted with it.
+	 */
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
-			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef) {
+			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef,
+			int bonusMonths) {
 	}
 
 	@GetMapping("/orders")
@@ -273,6 +284,22 @@ class AdminProController {
 	AdminOrderBody cancelOrder(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
 			@Valid @RequestBody CancelBody body) {
 		return mapper.order(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()));
+	}
+
+	record TimelineBody(Instant at, String kind, String detail) {
+	}
+
+	/**
+	 * What happened around an order, oldest first: {@code kind} audit.&lt;action&gt; (detail: provider ref / reason),
+	 * funnel.&lt;checkout event&gt; (detail: plan / copied field / stage), mail.&lt;kind&gt; (detail: PENDING / SENT /
+	 * FAILED).
+	 */
+	@GetMapping("/orders/{code}/timeline")
+	List<TimelineBody> timeline(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
+		return payments.timeline(actor(principal), code.toUpperCase(Locale.ROOT))
+			.stream()
+			.map(e -> new TimelineBody(e.at(), e.kind(), e.detail()))
+			.toList();
 	}
 
 	// --- bank transfers the feed could not match ("Giao dịch chưa khớp") --------------------------------------

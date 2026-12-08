@@ -5,13 +5,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import type { InboxItem, PaymentOrder, ProRequest, ProUser } from "@/features/api/client";
+import type { InboxItem, OrderTimelineEntry, PaymentOrder, ProRequest, ProUser } from "@/features/api/client";
 import { LIFETIME_PLAN } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { lacksBankFeed } from "./confirm-order";
 import { orderDiscount, orderTimeline, type OrderMoment } from "./order-detail-format";
-import { orderStatusView } from "./order-status";
+import { orderStatusView, timelineLabel } from "./order-status";
+import { useResource } from "./use-resource";
 import { Row, Section } from "./person-detail-sheet";
 import { formatDate, formatVnd } from "./pro-format";
 import { proStrings } from "./pro-strings";
@@ -33,6 +34,11 @@ const TEXT = {
     saved: (amount: string) => `bớt ${amount}`,
     moments: { created: "Tạo lúc", claimed: "Báo đã chuyển", confirmed: "Xác nhận", cancelled: "Huỷ lúc", expires: "Hạn thanh toán" } satisfies Record<OrderMoment, string>,
     cancelReason: "Lý do huỷ",
+    bonus: "Tháng tặng thêm",
+    bonusMonths: (months: number) => `+${months} tháng`,
+    timeline: "Diễn biến",
+    timelineEmpty: "Chưa có hoạt động nào khác.",
+    timelineFailed: "Chưa tải được diễn biến.",
     providerRef: "Mã giao dịch NH",
     goal: "Mục tiêu",
     profile: "Hồ sơ",
@@ -56,6 +62,11 @@ const TEXT = {
     saved: (amount: string) => `${amount} off`,
     moments: { created: "Created", claimed: "Marked paid", confirmed: "Confirmed", cancelled: "Cancelled", expires: "Pay by" } satisfies Record<OrderMoment, string>,
     cancelReason: "Cancel reason",
+    bonus: "Bonus months",
+    bonusMonths: (months: number) => `+${months} month${months === 1 ? "" : "s"}`,
+    timeline: "Activity",
+    timelineEmpty: "No other activity yet.",
+    timelineFailed: "Could not load the activity.",
     providerRef: "Bank reference",
     goal: "Goal",
     profile: "Profile",
@@ -97,7 +108,12 @@ export function OrderDetailSheet({ locale, item, actions, canOpenPerson, onClose
             <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-5 py-5">
               {actions}
               <Buyer locale={locale} text={text} user={user} canOpenPerson={canOpenPerson} />
-              {item.kind === "ORDER" ? <OrderBody locale={locale} text={text} order={item.order} pinned={item.pinned} /> : <RequestBody locale={locale} text={text} request={item.request} statusLabel={pro.requestStatus[item.request.status]} pinned={item.pinned} />}
+              {item.kind === "ORDER" ? (
+                <>
+                  <OrderBody locale={locale} text={text} order={item.order} pinned={item.pinned} />
+                  <OrderActivity locale={locale} text={text} code={item.order.code} />
+                </>
+              ) : <RequestBody locale={locale} text={text} request={item.request} statusLabel={pro.requestStatus[item.request.status]} pinned={item.pinned} />}
             </div>
           </>
         )}
@@ -173,7 +189,36 @@ function OrderBody({ locale, text, order, pinned }: { locale: Locale; text: Text
           <span className="font-mono text-meta break-all">{order.providerRef}</span>
         </Row>
       )}
+      {(order.bonusMonths ?? 0) > 0 && <Row label={text.bonus}>{text.bonusMonths(order.bonusMonths!)}</Row>}
     </dl>
+  );
+}
+
+// Diễn biến của đơn (09/12/2026, GET /api/admin/pro/orders/{code}/timeline): người mua thấy QR, chép nội dung, rời trang
+// (phễu), webhook / xác nhận / huỷ (audit), email nhắc và email đã nhận tiền. Mốc của chính đơn nằm ở bảng phía trên.
+function OrderActivity({ locale, text, code }: { locale: Locale; text: Text; code: string }) {
+  const timeline = useResource<OrderTimelineEntry[]>(`/admin/pro/orders/${code}/timeline`);
+  return (
+    <Section title={text.timeline}>
+      {timeline.error ? (
+        <p className="text-ui text-destructive">{text.timelineFailed}</p>
+      ) : !timeline.data ? (
+        <div className="h-16 animate-pulse bg-muted" />
+      ) : timeline.data.length === 0 ? (
+        <p className="text-ui text-muted-foreground">{text.timelineEmpty}</p>
+      ) : (
+        <ol className="grid gap-2 border-l border-border pl-4">
+          {timeline.data.map((entry, index) => (
+            <li key={`${entry.kind}-${entry.at}-${index}`} className="relative text-ui">
+              <span aria-hidden className={cn("absolute top-1.5 -left-[1.3rem] size-2 rounded-full", entry.kind.startsWith("audit.") ? "bg-primary" : entry.kind.startsWith("mail.") ? "bg-success" : "bg-muted-foreground/50")} />
+              <span className="text-foreground">{timelineLabel(entry.kind, locale)}</span>
+              {entry.detail && <span className="ml-1.5 font-mono text-meta text-muted-foreground break-all">{entry.detail}</span>}
+              <span className="block text-meta text-muted-foreground tabular-nums">{formatDate(locale, entry.at, true)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Section>
   );
 }
 
