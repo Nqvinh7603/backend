@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, waitSeconds } from "./checkout-flow";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds } from "./checkout-flow";
 import type { ProOrder, ProStatus } from "./types";
 
 const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3 }];
@@ -23,6 +23,23 @@ describe("shouldAutoCreate", () => {
     expect(shouldAutoCreate({ ...base, lifetime: true }, "PRO_3M")).toBe(false);
     expect(shouldAutoCreate(base, "PRO_99M")).toBe(false);
     expect(shouldAutoCreate(base, undefined)).toBe(false);
+  });
+});
+
+describe("opening /me/pro?voucher=CODE (no throwaway order)", () => {
+  it("given a voucher in the link still being checked, when the status loads, then no order is created yet", () => {
+    expect(shouldAutoCreate(base, "PRO_3M", true)).toBe(false);
+  });
+  it("given the voucher check finished, then exactly one order is created (carrying the voucher if valid)", () => {
+    expect(shouldAutoCreate(base, "PRO_3M", false)).toBe(true);
+  });
+  it("given no open order, when the voucher is valid, then the voucher check does not create one itself", () => {
+    expect(shouldRepriceForVoucher(null)).toBe(false);
+    expect(shouldRepriceForVoucher(order("EXPIRED"))).toBe(false);
+  });
+  it("given a pending order, when a voucher is applied, then it is repriced; a claimed order is not touched", () => {
+    expect(shouldRepriceForVoucher(order("PENDING"))).toBe(true);
+    expect(shouldRepriceForVoucher(order("PAID_CLAIMED"))).toBe(false);
   });
 });
 

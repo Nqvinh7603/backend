@@ -35,8 +35,16 @@ describe("People table URL state", () => {
 describe("Orders table URL state", () => {
   it("Given no query, Then All kinds and statuses", () => {
     const view = readOrdersView(params(""));
-    expect(view).toEqual({ kind: "all", status: "all", query: "", paging: { size: 50, page: 1 } });
+    expect(view).toEqual({ kind: "all", status: "all", query: "", noise: false, paging: { size: 50, page: 1 } });
     expect(inboxPath(view)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&page=0&size=50");
+  });
+
+  it("Given the default view, Then replaced / expired orders are not asked for; When the toggle is on, Then they are", () => {
+    expect(inboxPath(readOrdersView(params("")))).not.toContain("noise");
+    const shown = readOrdersView(params("noise=1"));
+    expect(shown.noise).toBe(true);
+    expect(inboxPath(shown)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&page=0&size=50&noise=true");
+    expect(readOrdersView(params("noise=yes")).noise).toBe(false);
   });
 
   it("Given needs-action requests, a search and page 3 of 25, Then the inbox API query (page 0-based)", () => {

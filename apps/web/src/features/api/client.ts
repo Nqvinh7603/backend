@@ -125,7 +125,7 @@ export type ProRequest = { id: number; user: ProUser; status: ProRequestStatus; 
 export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL" | "CONTRIBUTION" | "GIFT";
 export type ProMember = { id: number; user: ProUser; source: EntitlementSource; startsAt: string; expiresAt?: string | null; grantedByEmail?: string | null; note?: string | null; createdAt: string };
 export type QuestionView = { question: string; level?: string; day: string; firstAt: string; lastAt?: string | null; hits: number; country?: string | null; ipHash?: string | null; sessionHash?: string | null };
-export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST";
+export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST" | "DUPLICATE_PAY";
 export type ProAlert = { id: number; user: ProUser; kind: ProAlertKind; day: string; detail?: unknown; createdAt: string; acknowledgedAt?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
 // regularPriceVnd: giá gốc trước ưu đãi / mã giảm giá; providerRef: mã giao dịch của sao kê ngân hàng (null khi chưa khớp).
@@ -137,7 +137,8 @@ export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Bảng Đơn hàng (GET /api/admin/pro/inbox): đơn thanh toán và yêu cầu Pro chung một bảng, dòng cần xử lý (pinned) ở đầu.
 export type InboxItem = { kind: "ORDER"; pinned: boolean; order: PaymentOrder; request?: null } | { kind: "REQUEST"; pinned: boolean; request: ProRequest; order?: null };
-export type InboxPage = Page<InboxItem> & { pinned: number };
+// summary: đơn thật của ô tìm kiếm (đã trả, đang chờ còn hạn, báo đã chuyển), không theo bộ lọc loại / trạng thái. API cũ không có.
+export type InboxPage = Page<InboxItem> & { pinned: number; summary?: { paid: number; pending: number; claimed: number; unmatched?: number } };
 // Lời mời có thể kèm Pro (proDays null = không hết hạn).
 export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
 // Mã giảm giá (admin): /api/admin/pro/vouchers. percentOff hoặc amountOffVnd; planCodes null = mọi gói; redemptions đếm đơn đã xác nhận.

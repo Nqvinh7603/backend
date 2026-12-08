@@ -11,6 +11,7 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { lacksBankFeed } from "./confirm-order";
 import { orderDiscount, orderTimeline, type OrderMoment } from "./order-detail-format";
+import { orderStatusView } from "./order-status";
 import { Row, Section } from "./person-detail-sheet";
 import { formatDate, formatVnd } from "./pro-format";
 import { proStrings } from "./pro-strings";
@@ -96,7 +97,7 @@ export function OrderDetailSheet({ locale, item, actions, canOpenPerson, onClose
             <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-5 py-5">
               {actions}
               <Buyer locale={locale} text={text} user={user} canOpenPerson={canOpenPerson} />
-              {item.kind === "ORDER" ? <OrderBody locale={locale} text={text} order={item.order} statusLabel={pro.orderStatus[item.order.status]} pinned={item.pinned} /> : <RequestBody locale={locale} text={text} request={item.request} statusLabel={pro.requestStatus[item.request.status]} pinned={item.pinned} />}
+              {item.kind === "ORDER" ? <OrderBody locale={locale} text={text} order={item.order} pinned={item.pinned} /> : <RequestBody locale={locale} text={text} request={item.request} statusLabel={pro.requestStatus[item.request.status]} pinned={item.pinned} />}
             </div>
           </>
         )}
@@ -129,14 +130,16 @@ function Buyer({ locale, text, user, canOpenPerson }: { locale: Locale; text: Te
   );
 }
 
-function OrderBody({ locale, text, order, statusLabel, pinned }: { locale: Locale; text: Text; order: PaymentOrder; statusLabel: string; pinned: boolean }) {
+function OrderBody({ locale, text, order, pinned }: { locale: Locale; text: Text; order: PaymentOrder; pinned: boolean }) {
   const pro = proStrings(locale);
+  const view = orderStatusView(order, locale);
   const discount = orderDiscount(order);
   return (
     <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2.5 text-ui">
       <Row label={text.status}>
-        <StatusBadge status={order.status} label={statusLabel} isAction={pinned} />
-        {lacksBankFeed(order) && <span className="ml-2 text-meta text-muted-foreground">{pro.noFeed}</span>}
+        <StatusBadge status={order.status} label={view.label} isAction={pinned} isMuted={view.muted} hint={view.hint} />
+        {order.status === "PAID_CLAIMED" && lacksBankFeed(order) && <span className="ml-2 text-meta text-muted-foreground">{pro.noFeed}</span>}
+        {view.muted && view.hint && <span className="mt-1 block text-meta text-muted-foreground">{view.hint}</span>}
       </Row>
       <Row label={text.code}>
         <span className="font-mono font-semibold tracking-wide">{order.code}</span>
@@ -211,7 +214,12 @@ function RequestBody({ locale, text, request, statusLabel, pinned }: { locale: L
 
 // Nhãn trạng thái không xuống dòng (bảng Đơn hàng, ngăn chi tiết, Kiểm duyệt): cần xử lý (hổ phách), xong (xanh), chờ chuyển
 // (xanh dương), còn lại xám.
-export function StatusBadge({ status, label, isAction = false }: { status: string; label: string; isAction?: boolean }) {
-  const tone = isAction ? "bg-warning-bg text-warning" : status === "CONFIRMED" || status === "APPROVED" || status === "ACCEPTED" ? "bg-success-bg text-success" : status === "PENDING" ? "bg-primary-light text-primary" : status === "REJECTED" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
-  return <span className={cn("inline-flex h-6 items-center px-2 text-meta font-medium whitespace-nowrap", tone)}>{label}</span>;
+// isMuted: đơn không cần ai xử lý (bị thay, chờ chuyển tự hết hạn, hết hạn): chữ nhạt, viền mảnh. hint: title khi rê chuột.
+export function StatusBadge({ status, label, isAction = false, isMuted = false, hint }: { status: string; label: string; isAction?: boolean; isMuted?: boolean; hint?: string }) {
+  const tone = isAction ? "bg-warning-bg text-warning" : isMuted ? "border border-border bg-transparent text-muted-foreground" : status === "CONFIRMED" || status === "APPROVED" || status === "ACCEPTED" ? "bg-success-bg text-success" : status === "PENDING" ? "bg-primary-light text-primary" : status === "REJECTED" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
+  return (
+    <span title={hint} className={cn("inline-flex h-6 items-center px-2 text-meta font-medium whitespace-nowrap", tone)}>
+      {label}
+    </span>
+  );
 }

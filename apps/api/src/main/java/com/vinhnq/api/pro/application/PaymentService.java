@@ -2,6 +2,8 @@ package com.vinhnq.api.pro.application;
 
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.AlertKind;
+import com.vinhnq.api.pro.domain.BankTransfer;
 import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.pro.domain.LaunchBonus;
 import com.vinhnq.api.pro.domain.MemoCode;
@@ -17,8 +19,10 @@ import com.vinhnq.api.pro.domain.ProRules;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.domain.VietQrPayload;
 import com.vinhnq.api.pro.domain.Voucher;
+import com.vinhnq.api.pro.persistence.BankTransferRepository;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
+import com.vinhnq.api.pro.persistence.ViewRepository;
 import com.vinhnq.api.pro.persistence.VoucherRepository;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
@@ -26,12 +30,15 @@ import com.vinhnq.api.rbac.domain.RbacPolicy;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import io.micrometer.observation.annotation.Observed;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +77,10 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final java.time.Clock clock;
 
+	private final BankTransferRepository transfers;
+
+	private final ViewRepository alerts;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -79,9 +90,12 @@ public class PaymentService implements PaymentConfirmation {
 
 	PaymentService(PaymentRepository payments, VoucherRepository vouchers, EntitlementRepository locks,
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
-			ApplicationEventPublisher events, java.time.Clock clock,
+			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
+			ViewRepository alerts,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
+		this.transfers = transfers;
+		this.alerts = alerts;
 		this.launchBonus = launchBonus;
 		this.payments = payments;
 		this.vouchers = vouchers;
@@ -385,25 +399,33 @@ public class PaymentService implements PaymentConfirmation {
 		payments.findByProviderRef(providerRef).filter(o -> !o.code().equals(code)).ifPresent(o -> {
 			throw new ConflictException("This bank reference already confirmed order " + o.code());
 		});
-		return confirm(code, actor.userId(), providerRef).order();
+		return confirm(code, actor.userId(), providerRef, false).order();
 	}
 
 	private record Confirmed(PaymentOrder order, boolean changed) {
 	}
 
-	private Confirmed confirm(String code, Long by, String providerRef) {
+	/** Two paid orders of one member created this close together: the second is most likely a double payment. */
+	static final Duration DUPLICATE_WINDOW = Duration.ofDays(1);
+
+	/**
+	 * @param paidLate the money is already in the account (bank feed, or an admin matching a received transfer): a
+	 * CANCELLED order (replaced at checkout, cancelled by its member or an admin) is confirmed too, so money received
+	 * always delivers what was paid for. The admin's plain Confirm button keeps refusing cancelled orders (409).
+	 */
+	private Confirmed confirm(String code, Long by, String providerRef, boolean paidLate) {
 		// Voucher row before the order row, the same order as createOrder (no lock cycle between the two).
 		payments.findByCode(code).map(PaymentOrder::voucherCode).ifPresent(vouchers::lock);
 		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		if (order.status() == OrderStatus.CONFIRMED) {
 			return new Confirmed(order, false);
 		}
-		if (order.status() == OrderStatus.CANCELLED) {
+		if (order.status() == OrderStatus.CANCELLED && !paidLate) {
 			throw new ConflictException("A cancelled order cannot be confirmed");
 		}
 		Instant now = clock.instant();
 		boolean voucherOverCap = voucherOverCap(order);
-		payments.confirm(order.id(), by, providerRef, now);
+		payments.confirm(order.id(), by, providerRef, now, paidLate);
 		boolean lifetime = payments.plan(order.planCode(), now).map(Plan::lifetime).orElse(false);
 		Instant end;
 		int bonus = 0;
@@ -437,6 +459,21 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		if (providerRef != null) {
 			detail.put("providerRef", providerRef);
+		}
+		if (!order.status().isOpen()) {
+			// Paid after it expired, was replaced (switched plan / voucher) or was cancelled: confirmed anyway.
+			detail.put("late", order.status().name());
+			if (order.cancelReason() != null) {
+				detail.put("cancelReason", order.cancelReason());
+			}
+		}
+		List<String> twins = payments.otherPaidNear(order.userId(), order.id(), order.createdAt(),
+				DUPLICATE_WINDOW, !order.status().isOpen());
+		if (!twins.isEmpty()) {
+			// Paid twice (old QR after switching plan, then the new one): both stand; the admin decides on a refund.
+			detail.put("duplicateOf", twins);
+			alerts.addAlert(order.userId(), AlertKind.DUPLICATE_PAY, today(),
+					"orders " + order.code() + ", " + String.join(", ", twins));
 		}
 		audit.record(by, "pro.order.confirm", "payment_order:" + order.code(), detail);
 		PaymentOrder confirmed = payments.findByCode(code).orElseThrow();
@@ -583,30 +620,116 @@ public class PaymentService implements PaymentConfirmation {
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	@Observed(name = "pro.order.webhook", contextualName = "pro-order-webhook")
 	public Result confirmTransfer(String memo, long amountVnd, String providerRef) {
-		if (providerRef != null && payments.findByProviderRef(providerRef).isPresent()) {
+		if (providerRef != null
+				&& (payments.findByProviderRef(providerRef).isPresent() || transfers.exists(providerRef))) {
 			return Result.DUPLICATE;
 		}
-		String code = memo == null ? "" : findCode(memo);
-		Optional<PaymentOrder> order = MemoCode.isWellFormed(code) ? payments.findByCode(code) : Optional.empty();
-		if (order.isEmpty() || order.get().amountVnd() != amountVnd) {
-			// Only the order code we found (if any): the memo is the payer's free text from their bank.
-			log.warn("Unmatched transfer {} ({} VND, order code '{}')", providerRef, amountVnd, code);
+		List<String> codes = memo == null ? List.of() : codesIn(memo);
+		Optional<PaymentOrder> order = codes.stream().map(payments::findByCode).flatMap(Optional::stream).findFirst();
+		String code = order.map(PaymentOrder::code).orElse(codes.isEmpty() ? "" : codes.getFirst());
+		if (order.isEmpty()) {
+			park(providerRef, amountVnd, memo, code,
+					code.isEmpty() ? BankTransfer.Reason.NO_CODE : BankTransfer.Reason.UNKNOWN_CODE);
 			return Result.UNMATCHED;
 		}
-		if (order.get().status() == OrderStatus.CONFIRMED) {
-			return Result.DUPLICATE;
-		}
-		if (order.get().status() == OrderStatus.CANCELLED) {
+		if (order.get().amountVnd() != amountVnd) {
+			// Under- or over-payment: never granted automatically; the admin matches it (or refunds) from the queue.
+			park(providerRef, amountVnd, memo, code, BankTransfer.Reason.AMOUNT);
 			return Result.UNMATCHED;
 		}
-		return confirm(code, null, providerRef).changed() ? Result.CONFIRMED : Result.DUPLICATE;
+		// Any status but CONFIRMED: PENDING / PAID_CLAIMED as usual, EXPIRED / CANCELLED (replaced) paid late.
+		if (order.get().status() != OrderStatus.CONFIRMED && confirm(code, null, providerRef, true).changed()) {
+			return Result.CONFIRMED;
+		}
+		// The order was already paid by another transfer: this money is a second payment, kept for the admin.
+		park(providerRef, amountVnd, memo, code, BankTransfer.Reason.ALREADY_PAID);
+		return Result.DUPLICATE;
 	}
 
-	/** Banks prepend / append their own text to the memo: find our code anywhere in it. */
-	static String findCode(String memo) {
-		java.util.regex.Matcher m = java.util.regex.Pattern.compile("SR[" + MemoCode.ALPHABET + "]{5}")
-			.matcher(memo.toUpperCase(java.util.Locale.ROOT));
-		return m.find() ? m.group() : "";
+	private void park(String providerRef, long amountVnd, String memo, String code, BankTransfer.Reason reason) {
+		// Only the order code we found (if any): the memo is the payer's free text from their bank.
+		log.warn("Unmatched transfer {} ({} VND, order code '{}', {})", providerRef, amountVnd, code, reason);
+		if (providerRef != null) {
+			transfers.record(providerRef, amountVnd, memo, code, reason, clock.instant());
+		}
+	}
+
+	/**
+	 * Order codes in a memo, most likely first: the code as typed (any case), then the code with spaces / dashes /
+	 * dots inside it removed ("sr ab-cde" → SRABCDE). The caller takes the first that is a real order.
+	 */
+	static List<String> codesIn(String memo) {
+		String upper = memo.toUpperCase(java.util.Locale.ROOT);
+		java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("SR[" + MemoCode.ALPHABET + "]{5}");
+		List<String> found = new ArrayList<>();
+		for (String text : List.of(upper, upper.replaceAll("[^A-Z0-9]", ""))) {
+			java.util.regex.Matcher m = pattern.matcher(text);
+			while (m.find()) {
+				if (!found.contains(m.group())) {
+					found.add(m.group());
+				}
+			}
+		}
+		return found;
+	}
+
+	// --- admin queue "Giao dịch chưa khớp" -------------------------------------------------------------------
+
+	@Transactional(readOnly = true)
+	public PageResult<BankTransfer> transfers(Actor actor, boolean openOnly, int page, int size) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		return transfers.page(openOnly, page, size);
+	}
+
+	@Transactional(readOnly = true)
+	public long openTransfers() {
+		return transfers.countOpen();
+	}
+
+	/**
+	 * The admin says this transfer pays that order (the amount may differ: the admin checked). Confirms the order with
+	 * the transfer's provider id (even a cancelled / expired one: the money is there), closes the transfer, audits.
+	 * @throws ConflictException the transfer is no longer open, or the order is already paid
+	 */
+	@Transactional
+	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
+	public BankTransfer matchTransfer(Actor actor, long id, String rawCode) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		BankTransfer transfer = openTransfer(id);
+		String code = rawCode == null ? "" : rawCode.strip().toUpperCase(java.util.Locale.ROOT);
+		PaymentOrder order = payments.findByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+		if (order.status() == OrderStatus.CONFIRMED) {
+			throw new ConflictException("Order " + code + " is already paid");
+		}
+		confirm(code, actor.userId(), transfer.providerRef(), true);
+		transfers.close(id, BankTransfer.Status.MATCHED, actor.userId(), code, null, clock.instant());
+		audit.record(actor.userId(), "pro.transfer.match", "bank_transfer:" + id,
+				Map.of("order", code, "amountVnd", transfer.amountVnd(), "orderAmountVnd", order.amountVnd(),
+						"providerRef", transfer.providerRef()));
+		return transfers.lock(id).orElseThrow();
+	}
+
+	/** Handled outside the app (refunded, not ours…): closes the transfer with the admin's note, audits. */
+	@Transactional
+	public BankTransfer dismissTransfer(Actor actor, long id, String rawNote) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		String note = ProRules.note(rawNote);
+		if (note == null) {
+			throw new InvalidInputException("note is required");
+		}
+		BankTransfer transfer = openTransfer(id);
+		transfers.close(id, BankTransfer.Status.HANDLED, actor.userId(), null, note, clock.instant());
+		audit.record(actor.userId(), "pro.transfer.handle", "bank_transfer:" + id,
+				Map.of("amountVnd", transfer.amountVnd(), "note", note));
+		return transfers.lock(id).orElseThrow();
+	}
+
+	private BankTransfer openTransfer(long id) {
+		BankTransfer transfer = transfers.lock(id).orElseThrow(() -> new NotFoundException("No transfer " + id));
+		if (transfer.status() != BankTransfer.Status.OPEN) {
+			throw new ConflictException("This transfer was already handled");
+		}
+		return transfer;
 	}
 
 }

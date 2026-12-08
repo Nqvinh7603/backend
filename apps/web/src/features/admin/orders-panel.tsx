@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
 import { LIFETIME_PLAN } from "@/features/pro/types";
@@ -20,6 +21,7 @@ import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
 import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
+import { orderStatusView, ordersSummary } from "./order-status";
 import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
@@ -44,6 +46,8 @@ const TEXT = {
     cancel: "Huỷ",
     confirmed: "Đã xác nhận đơn.",
     rowLabel: (what: string, who: string) => `Mở chi tiết ${what} của ${who}`,
+    showNoise: "Hiện đơn đã thay / hết hạn",
+    showNoiseHint: "Đơn bị thay khi người mua đổi gói hoặc nhập mã, và đơn hết hạn: không cần xử lý nên mặc định ẩn.",
   },
   en: {
     search: "Search order code or email",
@@ -60,6 +64,8 @@ const TEXT = {
     cancel: "Cancel",
     confirmed: "Order confirmed.",
     rowLabel: (what: string, who: string) => `Open details of ${what} by ${who}`,
+    showNoise: "Show replaced / expired orders",
+    showNoiseHint: "Orders replaced when the buyer switched plan or applied a code, and expired ones, need no action, so they are hidden by default.",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -71,6 +77,8 @@ type Dialog = { kind: "approve" | "reject"; request: ProRequest } | { kind: "can
 // kèm "SePay: chưa có tiền" khi đơn chưa có provider_ref; Xác nhận mở hộp bắt gõ mã giao dịch ngân hàng. Lọc ?kind= (đơn / yêu cầu), ?status= (cả "action"), ?q= (mã đơn hoặc email), tất cả trong URL.
 // Phân trang như bảng Người dùng (‹ 1 2 3 ›, ?page=&size=, mặc định 50 dòng). Quyền members.approve; luật hạng chép từ API để tắt nút vô dụng.
 // Bấm dòng (Enter / Space khi dòng có focus) mở ngăn chi tiết (?row=order-<id> | request-<id>); nút trên dòng không mở ngăn.
+// 08/12/2026: mặc định ẩn đơn bị thay (đổi gói / nhập mã) và đơn hết hạn, ô "Hiện đơn đã thay / hết hạn" (?noise=1) để xem;
+// đơn chờ chuyển ghi giờ hết hạn (nhạt), đơn bị thay ghi "Đã thay"; dòng tóm tắt trên bảng chỉ đếm đơn thật.
 export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = TEXT[locale];
   const pro = proStrings(locale);
@@ -105,18 +113,24 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
   // Đổi loại thì bỏ trạng thái không có ở loại mới (Đã duyệt không có ở đơn thanh toán).
   const setKind = (kind: string) => setFilter({ kind, ...(statusesFor(kind as OrderKind).includes(view.status) ? {} : { status: "all" }) });
   const statusLabel = (status: OrderStatusFilter) => (status === "all" ? t.all : status === "action" ? t.action : status in pro.orderStatus ? pro.orderStatus[status as keyof typeof pro.orderStatus] : pro.requestStatus[status as keyof typeof pro.requestStatus]);
-  const hasFilters = view.kind !== "all" || view.status !== "all" || Boolean(view.query.trim());
+  const hasFilters = view.kind !== "all" || view.status !== "all" || view.noise || Boolean(view.query.trim());
   const number = new Intl.NumberFormat(intlLocale(locale));
   const time = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <ToolbarSearch locale={locale} id="admin-orders-search" className="sm:max-w-72" {...search.inputProps} placeholder={t.search} aria-label={t.search} clearLabel={t.search} />
+        <ToolbarSearch locale={locale} id="admin-orders-search" className="max-sm:basis-full sm:max-w-72" {...search.inputProps} placeholder={t.search} aria-label={t.search} clearLabel={t.search} />
         <FilterSelect label={t.status} value={view.status} onChange={(status) => setFilter({ status })} options={statusesFor(view.kind).map((status) => ({ value: status, label: statusLabel(status) }))} />
         <FilterSelect label={t.kind} value={view.kind} onChange={setKind} options={ORDER_KINDS.map((kind) => ({ value: kind, label: t.kinds[kind] }))} />
+        <label title={t.showNoiseHint} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-ui text-foreground">
+          <Checkbox checked={view.noise} onCheckedChange={(value) => setFilter({ noise: value === true ? "1" : "" })} />
+          {t.showNoise}
+        </label>
         {shown && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(shown.total), shown.pinned)}</span>}
       </div>
+
+      {shown?.summary && (view.kind !== "request") && <p className="text-ui font-medium text-foreground tabular-nums">{ordersSummary(shown.summary, locale, (value) => number.format(value))}</p>}
 
       {list.error && <LoadError locale={locale} message={list.error} onRetry={reload} />}
 
@@ -135,7 +149,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           </TableHeader>
           <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && shown && "opacity-60")}>
             {!shown && !list.error && <SkeletonRows columns={COLUMNS} />}
-            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null, page: null }, "push")) : undefined} />}
+            {shown?.items.length === 0 && <EmptyRow locale={locale} columns={COLUMNS} message={t.empty} onClear={hasFilters ? () => (search.inputProps.onClear(), setParams({ kind: null, status: null, q: null, noise: null, page: null }, "push")) : undefined} />}
             {shown?.items.map((item) => {
               const user = item.kind === "ORDER" ? item.order.user : item.request.user;
               const isSelected = item === selected;
@@ -169,8 +183,8 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                       <TableCell className="text-right text-ui font-semibold whitespace-nowrap tabular-nums">{formatVnd(item.order.amountVnd)}</TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
-                          <StatusBadge status={item.order.status} label={pro.orderStatus[item.order.status]} isAction={item.pinned} />
-                          {lacksBankFeed(item.order) && <span className="text-meta whitespace-nowrap text-muted-foreground">{pro.noFeed}</span>}
+                          <OrderStatusBadge order={item.order} locale={locale} isAction={item.pinned} />
+                          {item.order.status === "PAID_CLAIMED" && lacksBankFeed(item.order) && <span className="text-meta whitespace-nowrap text-muted-foreground">{pro.noFeed}</span>}
                         </div>
                       </TableCell>
                     </>
@@ -219,6 +233,11 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
       {dialog?.kind === "cancel" && <CancelOrderDialog locale={locale} order={dialog.order} onClose={() => setDialog(null)} onDone={reload} />}
     </div>
   );
+}
+
+function OrderStatusBadge({ order, locale, isAction }: { order: PaymentOrder; locale: Locale; isAction: boolean }) {
+  const view = orderStatusView(order, locale);
+  return <StatusBadge status={order.status} label={view.label} isAction={isAction} isMuted={view.muted} hint={view.hint} />;
 }
 
 function Buyer({ name, email }: { name?: string; email: string }) {
