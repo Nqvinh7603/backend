@@ -10,7 +10,8 @@ import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
-import { formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, type CheckoutStage } from "./checkout-flow";
+import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { PriceTag } from "./price-tag";
 import { QrCode } from "./qr-code";
@@ -48,6 +49,25 @@ function useCountdown(expiresAt: string | undefined) {
     return () => clearInterval(timer);
   }, [expiresAt]);
   return expiresAt && now !== null ? remainingMs(expiresAt, now) : null;
+}
+
+// Còn bao lâu mới bấm được "Tôi đã chuyển khoản" cho đơn đang hiện QR (30 giây từ lúc QR hiện, xem claimWaitMs).
+// null trước lần đo đầu (khung dựng trên server) thì nút vẫn khoá; hết chờ thì thôi đếm.
+function useClaimWait(code: string | null, createdAt: string | undefined) {
+  const [wait, setWait] = useState<{ code: string; ms: number } | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    const shownAt = Date.now();
+    const tick = () => {
+      const ms = claimWaitMs(createdAt, shownAt, Date.now());
+      setWait({ code, ms });
+      return ms;
+    };
+    if (tick() === 0) return;
+    const timer = setInterval(() => tick() === 0 && clearInterval(timer), 1000);
+    return () => clearInterval(timer);
+  }, [code, createdAt]);
+  return code && wait?.code === code ? wait.ms : null;
 }
 
 // Trang /me/pro, một màn (07/12/2026; trước đó 22 người mở trang chỉ 6 người bấm "Tạo mã thanh toán"):
@@ -165,6 +185,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   });
 
   const countdown = useCountdown(hasOpenOrder && order.status === "PENDING" ? order.expiresAt : undefined);
+  const claimWait = useClaimWait(hasOpenOrder && order.status === "PENDING" ? order.code : null, hasOpenOrder ? order.createdAt : undefined);
+  const [isAsking, setAsking] = useState(false);
 
   if (error) return <p className="text-ui text-destructive">{error}</p>;
   if (!status) return <div className="h-96 animate-pulse border border-border bg-card" />;
@@ -322,10 +344,21 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                 </p>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <Button disabled={state.isBusy} onClick={() => void claim()}>
+                  <Button disabled={state.isBusy || claimWait !== 0} aria-describedby="pro-claim-note" onClick={() => setAsking(true)}>
                     {state.isBusy ? t.claiming : t.claim}
                   </Button>
-                  <p className="text-meta text-muted-foreground">{status.autoConfirm ? t.autoNote : t.manualNote}</p>
+                  <p id="pro-claim-note" className="text-meta text-muted-foreground tabular-nums">{claimWait ? t.claimWait(waitSeconds(claimWait)) : status.autoConfirm ? t.autoNote : t.manualNote}</p>
+                  <ClaimDialog
+                    open={isAsking}
+                    amount={formatVnd(order.amountVnd)}
+                    memo={order.memo ?? order.code}
+                    text={t}
+                    onClose={() => setAsking(false)}
+                    onConfirm={() => {
+                      setAsking(false);
+                      void claim();
+                    }}
+                  />
                 </div>
               )}
             </div>

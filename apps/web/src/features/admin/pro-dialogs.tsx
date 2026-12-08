@@ -21,14 +21,15 @@ import { errorMessage } from "./use-resource";
 const NO_DEFAULTS = {};
 
 // Hộp thoại có form của tab Pro: tiêu đề, một câu giải thích, các ô, nút gửi. Lỗi server hiện nguyên văn trong hộp.
-export function FormDialog({ locale, title, description, submitLabel, isDestructive, onSubmit, onClose, children }: { locale: Locale; title: string; description: string; submitLabel: string; isDestructive?: boolean; onSubmit: () => Promise<void>; onClose: () => void; children: ReactNode }) {
+// isSubmitDisabled: khoá nút gửi (và Enter) tới khi form đủ điều kiện, ví dụ mã giao dịch ngân hàng khi xác nhận đơn.
+export function FormDialog({ locale, title, description, submitLabel, isDestructive, isSubmitDisabled = false, onSubmit, onClose, children }: { locale: Locale; title: string; description: string; submitLabel: string; isDestructive?: boolean; isSubmitDisabled?: boolean; onSubmit: () => Promise<void>; onClose: () => void; children: ReactNode }) {
   const text = proStrings(locale);
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (isBusy) return;
+    if (isBusy || isSubmitDisabled) return;
     setBusy(true);
     try {
       await onSubmit();
@@ -62,7 +63,7 @@ export function FormDialog({ locale, title, description, submitLabel, isDestruct
                 {text.cancelButton}
               </Button>
             </DialogClose>
-            <Button type="submit" variant={isDestructive ? "destructive" : "default"} className="h-11 md:h-10" aria-busy={isBusy} disabled={isBusy}>
+            <Button type="submit" variant={isDestructive ? "destructive" : "default"} className="h-11 md:h-10" aria-busy={isBusy} disabled={isBusy || isSubmitDisabled}>
               {submitLabel}
             </Button>
           </div>

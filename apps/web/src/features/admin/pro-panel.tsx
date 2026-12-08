@@ -1,5 +1,6 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProUser } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { BANK_REF_MAX, BANK_REF_MIN, canSubmitConfirm, normalizeBankRef } from "./confirm-order";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
 import { dateParam, formatVnd, grantDays } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
@@ -153,6 +155,50 @@ export function CancelOrderDialog({ locale, order, onClose, onDone }: { locale: 
       }}
     >
       <TextField id="cancel-reason" label={text.reason} value={reason} onChange={setReason} isRequired isMultiline />
+    </FormDialog>
+  );
+}
+
+// Xác nhận đơn bằng tay (08/12/2026, thay window.confirm): hộp ghi mã đơn, số tiền, người mua; cảnh báo khi SePay chưa
+// ghi nhận giao dịch; nút Xác nhận chỉ bật khi đã gõ mã giao dịch ngân hàng (4–100 ký tự), API lưu "manual:<mã>".
+export function ConfirmOrderDialog({ locale, order, onClose, onDone }: { locale: Locale; order: PaymentOrder; onClose: () => void; onDone: () => void }) {
+  const text = proStrings(locale);
+  const [bankRef, setBankRef] = useState("");
+  return (
+    <FormDialog
+      locale={locale}
+      title={text.confirmTitle(order.code)}
+      description={text.confirmBody}
+      submitLabel={text.confirmShort}
+      isSubmitDisabled={!canSubmitConfirm(bankRef, false)}
+      onClose={onClose}
+      onSubmit={async () => {
+        await api(`/admin/pro/orders/${order.code}/confirm`, { method: "POST", body: { bankRef: normalizeBankRef(bankRef) } });
+        onDone();
+      }}
+    >
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border border-border bg-muted/40 px-4 py-3 text-ui">
+        <dt className="text-muted-foreground">{text.code}</dt>
+        <dd className="font-mono font-semibold tracking-wide">{order.code}</dd>
+        <dt className="text-muted-foreground">{text.amount}</dt>
+        <dd className="font-semibold tabular-nums">{formatVnd(order.amountVnd)}</dd>
+        <dt className="text-muted-foreground">{text.buyer}</dt>
+        <dd className="min-w-0">
+          <span className="block truncate">{order.user.name ?? order.user.email}</span>
+          {order.user.name && <span className="block truncate text-meta text-muted-foreground">{order.user.email}</span>}
+        </dd>
+      </dl>
+      {!order.providerRef && (
+        <p role="note" className="flex gap-2 border border-warning/40 bg-warning-bg px-4 py-3 text-ui text-foreground">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <span>{text.confirmNoFeed}</span>
+        </p>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="confirm-bank-ref">{text.bankRef}</Label>
+        <Input id="confirm-bank-ref" required autoComplete="off" spellCheck={false} minLength={BANK_REF_MIN} maxLength={BANK_REF_MAX} value={bankRef} onChange={(event) => setBankRef(event.target.value)} aria-describedby="confirm-bank-ref-hint" className="h-11 font-mono md:h-10" />
+        <p id="confirm-bank-ref-hint" className="text-meta text-muted-foreground">{text.bankRefHint}</p>
+      </div>
     </FormDialog>
   );
 }

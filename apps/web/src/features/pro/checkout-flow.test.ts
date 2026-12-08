@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate } from "./checkout-flow";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, waitSeconds } from "./checkout-flow";
 import type { ProOrder, ProStatus } from "./types";
 
 const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3 }];
@@ -42,5 +42,37 @@ describe("checkout helpers", () => {
     expect(formatCountdown(remainingMs("2026-12-07T10:05:07Z", now))).toBe("00:05:07");
     expect(remainingMs("2026-12-07T09:00:00Z", now)).toBe(0);
     expect(remainingMs("not a date", now)).toBe(0);
+  });
+});
+
+describe("claimWaitMs (the \"I've paid\" button stays locked 30 s after the QR shows)", () => {
+  const created = "2026-12-08T03:00:00.000Z";
+  const t0 = Date.parse(created);
+  it("given a QR that just appeared, then the button waits the full 30 s and counts down", () => {
+    expect(claimWaitMs(created, t0, t0)).toBe(CLAIM_DELAY_MS);
+    expect(claimWaitMs(created, t0, t0 + 5_000)).toBe(25_000);
+    expect(waitSeconds(claimWaitMs(created, t0, t0 + 5_000))).toBe(25);
+    expect(waitSeconds(claimWaitMs(created, t0, t0 + 29_800))).toBe(1);
+  });
+  it("given 30 s have passed, then the button is enabled", () => {
+    expect(claimWaitMs(created, t0, t0 + 30_000)).toBe(0);
+    expect(claimWaitMs(created, t0, t0 + 90_000)).toBe(0);
+  });
+  it("given the page reopened for an order created more than 30 s ago, then it is enabled right away", () => {
+    const reopened = t0 + 5 * 60_000;
+    expect(claimWaitMs(created, reopened, reopened)).toBe(0);
+  });
+  it("given the order was created 20 s before the page opened, then only the remaining 10 s are waited", () => {
+    const opened = t0 + 20_000;
+    expect(claimWaitMs(created, opened, opened)).toBe(10_000);
+  });
+  it("given a device clock behind the server, then it never waits more than 30 s from when the QR showed here", () => {
+    const shownAt = t0 - 3_600_000; // the phone is an hour behind
+    expect(claimWaitMs(created, shownAt, shownAt)).toBe(CLAIM_DELAY_MS);
+    expect(claimWaitMs(created, shownAt, shownAt + 30_000)).toBe(0);
+  });
+  it("given no or a broken createdAt, then it falls back to the time the QR showed on this page", () => {
+    expect(claimWaitMs(undefined, t0, t0 + 10_000)).toBe(20_000);
+    expect(claimWaitMs("nope", t0, t0 + 10_000)).toBe(20_000);
   });
 });

@@ -364,13 +364,28 @@ public class PaymentService implements PaymentConfirmation {
 				KeysetPage.SIZE, o -> o.order().id());
 	}
 
-	/** Idempotent: confirming a confirmed order returns it unchanged. */
+	/** Prefix of {@code provider_ref} for orders an admin confirmed by hand (the bank feed's ids never carry it). */
+	public static final String MANUAL_REF_PREFIX = "manual:";
+
+	/**
+	 * Manual confirm: the admin must type the bank's transaction / reference id they saw for this transfer (4-100
+	 * chars), stored as {@code provider_ref = manual:<ref>} and in the audit detail. Idempotent: confirming a
+	 * confirmed order returns it unchanged (its ref is kept). A ref already used on another order: 409.
+	 */
 	@Transactional
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	@Observed(name = "pro.order.confirm", contextualName = "pro-order-confirm")
-	public PaymentOrder confirm(Actor actor, String code) {
+	public PaymentOrder confirm(Actor actor, String code, String bankRef) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		return confirm(code, actor.userId(), null).order();
+		String ref = bankRef == null ? "" : bankRef.strip();
+		if (ref.length() < 4 || ref.length() > 100) {
+			throw new InvalidInputException("bankRef must be 4-100 characters");
+		}
+		String providerRef = MANUAL_REF_PREFIX + ref;
+		payments.findByProviderRef(providerRef).filter(o -> !o.code().equals(code)).ifPresent(o -> {
+			throw new ConflictException("This bank reference already confirmed order " + o.code());
+		});
+		return confirm(code, actor.userId(), providerRef).order();
 	}
 
 	private record Confirmed(PaymentOrder order, boolean changed) {

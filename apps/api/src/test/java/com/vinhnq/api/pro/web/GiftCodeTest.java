@@ -339,7 +339,7 @@ class GiftCodeTest extends ProSupport {
 		jdbc.update("update pro_gift_redemption set unlocked_at = unlocked_at - interval '1 hour' where code_id = ?",
 				id(code));
 		String order = read(postJson(payer, "/api/pro/orders", "{\"plan\":\"PRO_3M\"}"), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + order + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + order + "/confirm", bankRef(order)).andExpect(status().isOk());
 
 		getAs(admin, "/api/admin/pro/gifts?page=0&size=50").andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[?(@.code == '" + code + "')].reserved").value(1))

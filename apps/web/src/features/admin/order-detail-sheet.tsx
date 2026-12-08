@@ -9,6 +9,7 @@ import type { InboxItem, PaymentOrder, ProRequest, ProUser } from "@/features/ap
 import { LIFETIME_PLAN } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { lacksBankFeed } from "./confirm-order";
 import { orderDiscount, orderTimeline, type OrderMoment } from "./order-detail-format";
 import { Row, Section } from "./person-detail-sheet";
 import { formatDate, formatVnd } from "./pro-format";
@@ -135,6 +136,7 @@ function OrderBody({ locale, text, order, statusLabel, pinned }: { locale: Local
     <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2.5 text-ui">
       <Row label={text.status}>
         <StatusBadge status={order.status} label={statusLabel} isAction={pinned} />
+        {lacksBankFeed(order) && <span className="ml-2 text-meta text-muted-foreground">{pro.noFeed}</span>}
       </Row>
       <Row label={text.code}>
         <span className="font-mono font-semibold tracking-wide">{order.code}</span>

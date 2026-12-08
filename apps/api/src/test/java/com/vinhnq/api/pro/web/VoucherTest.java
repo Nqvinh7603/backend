@@ -131,7 +131,7 @@ class VoucherTest extends ProSupport {
 		// An open order does not use the voucher up: only confirmed orders count.
 		String a = read(order(first, "PRO_3M", once).andExpect(status().isCreated()), "$.code");
 		String b = read(order(second, "PRO_3M", once).andExpect(status().isCreated()), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", bankRef(a)).andExpect(status().isOk());
 
 		AppUser third = existingUser();
 		order(third, "PRO_3M", once).andExpect(status().isUnprocessableEntity())
@@ -140,7 +140,7 @@ class VoucherTest extends ProSupport {
 			.andExpect(jsonPath("$.amountVnd").value(39000));
 
 		String c = read(order(third, "PRO_3M", perUser).andExpect(status().isCreated()), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + c + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + c + "/confirm", bankRef(c)).andExpect(status().isOk());
 		order(third, "PRO_12M", perUser).andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.error").value("voucher_used_up"));
 		order(existingUser(), "PRO_12M", perUser).andExpect(status().isCreated());
@@ -152,7 +152,7 @@ class VoucherTest extends ProSupport {
 		String once = voucher("\"percentOff\":50,\"maxRedemptions\":1");
 		String a = read(order(existingUser(), "PRO_3M", once).andExpect(status().isCreated()), "$.code");
 		String b = read(order(existingUser(), "PRO_3M", once).andExpect(status().isCreated()), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", bankRef(a)).andExpect(status().isOk());
 
 		// The member already paid the discounted amount: the order is confirmed, the overrun is flagged for the admin.
 		sepay(b, 39000, "FT" + b).andExpect(jsonPath("$.result").value("CONFIRMED"));

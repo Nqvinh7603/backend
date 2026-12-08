@@ -99,7 +99,7 @@ class LifetimeProTest extends ProSupport {
 	void givenAdminConfirm_whenLifetimeOrder_thenNoEndDate() throws Exception {
 		AppUser member = existingUser();
 		String code = read(order(member, "PRO_LIFE"), "$.code");
-		postJson(admin(), "/api/admin/pro/orders/" + code + "/confirm", "{}").andExpect(status().isOk());
+		postJson(admin(), "/api/admin/pro/orders/" + code + "/confirm", bankRef(code)).andExpect(status().isOk());
 		assertThat(liveEntitlements(member)).singleElement().satisfies(e -> assertThat(e.get("expires_at")).isNull());
 		assertThat(lastMailTo(member.email()).text()).contains("không thời hạn");
 	}
