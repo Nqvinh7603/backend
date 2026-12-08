@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, MessagesSquare, PanelLeft, ShieldCheck } from "lucide-react";
 import { isGated } from "@/features/access/gate";
 import { MemberLink } from "@/features/access/member-link";
 import Link from "next/link";
@@ -16,6 +16,8 @@ import { LeaderboardNotice } from "@/features/profile/leaderboard-notice";
 import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
+import { communityStrings } from "@/features/community/community";
+import { CommunityLink } from "@/features/community/community-link";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
@@ -158,6 +160,10 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {PLANS_LABEL[locale]}
             </Link>
+            <CommunityLink surface="footer" newTabLabel={communityStrings(locale).newTab} className="inline-flex min-h-6 items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline">
+              <MessagesSquare className="size-3.5" aria-hidden="true" />
+              {communityStrings(locale).footer}
+            </CommunityLink>
             <Link href={localePath(locale, LEGAL_PATHS.terms)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).terms}
             </Link>

@@ -136,6 +136,28 @@ class ActivationTest extends IntegrationTestSupport {
 			.content("{\"event\":\"activation_started\"}")).andExpect(status().isUnauthorized());
 	}
 
+	/**
+	 * Given a member clicking the Discord invite (footer, home card, /pro),
+	 * when the browser reports community_clicked,
+	 * then it is stored once per surface and day; a guest cannot report it and an API-only event is still refused.
+	 */
+	@Test
+	void givenCommunityClick_whenReportedByTheBrowser_thenStoredOncePerSurfaceAndDay() throws Exception {
+		AppUser member = existingUser();
+		for (String surface : java.util.List.of("footer", "home", "pro")) {
+			for (int i = 0; i < 2; i++) {
+				postAs(member, "/api/funnel/events", "{\"event\":\"community_clicked\",\"detail\":\"" + surface + "\"}")
+					.andExpect(status().isNoContent());
+			}
+		}
+		assertThat(events(member, "community_clicked")).isEqualTo(3);
+		assertThat(jdbc.queryForList("select detail from funnel_event where user_id = ? and event = 'community_clicked' order by detail",
+				String.class, member.id())).containsExactly("footer", "home", "pro");
+		postAs(member, "/api/funnel/events", "{\"event\":\"gift_redeemed\"}").andExpect(status().isBadRequest());
+		mvc.perform(post("/api/funnel/events").with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"event\":\"community_clicked\",\"detail\":\"home\"}")).andExpect(status().isUnauthorized());
+	}
+
 	@Test
 	void givenStaff_thenNeverCounted() throws Exception {
 		AppUser admin = existingUser(SystemRole.ADMIN);

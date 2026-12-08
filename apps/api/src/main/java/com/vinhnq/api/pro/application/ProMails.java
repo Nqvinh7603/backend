@@ -97,7 +97,7 @@ class ProMails {
 					newEnd == null ? "" : date(newEnd.minusSeconds(1)) };
 		}
 		mail.enqueue(composer.quotedNotice(MailKinds.PRO_GRANTED, prefix, locale, user.email(), user.name(),
-				hadPro ? "/me/" : "/interview/", List.of(), quote, args));
+				hadPro ? "/me/" : "/interview/", List.of(composer.text("proDiscord.join", locale)), quote, args));
 	}
 
 	/**
@@ -136,16 +136,19 @@ class ProMails {
 	void expiring(AppUser user, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		mail.enqueue(composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, user.email(), user.name(),
-				"/pro/", List.of(), date(expiresAt.minusSeconds(1))));
+				"/pro/", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
 	}
 
 	void paid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
-		List<String> bonus = order.bonusMonths() > 0 ? List.of(composer.text("proPaid.bonus", locale, order.bonusMonths()))
-				: List.of();
+		List<String> lines = new ArrayList<>();
+		if (order.bonusMonths() > 0) {
+			lines.add(composer.text("proPaid.bonus", locale, order.bonusMonths()));
+		}
+		lines.add(composer.text("proDiscord.join", locale));
 		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "proPaid", locale, user.email(), user.name(),
-				"/interview/", bonus, planName, period(locale, expiresAt), order.code()));
+				"/interview/", lines, planName, period(locale, expiresAt), order.code()));
 	}
 
 	/**

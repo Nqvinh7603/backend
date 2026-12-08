@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { communityStrings } from "@/features/community/community";
+import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -24,6 +26,7 @@ type Cell = boolean | string;
 type Row = { label: string; cells: [Cell, Cell, Cell] };
 
 function strings(locale: Locale, free: number, pro: number) {
+  const community = communityStrings(locale);
   return locale === "vi"
     ? {
         tiers: {
@@ -62,6 +65,7 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: "Lưu tiến độ và câu đã lưu", cells: [false, true, true] },
               { label: "Bảng xếp hạng, hồ sơ công khai", cells: [false, true, true] },
+              { label: community.proRow, cells: [community.proCells[0], community.proCells[1], community.proCells[2]] },
             ],
           },
         ] satisfies { title: string; rows: Row[] }[],
@@ -110,6 +114,7 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: "Saved progress and bookmarks", cells: [false, true, true] },
               { label: "Leaderboard, public profile", cells: [false, true, true] },
+              { label: community.proRow, cells: [community.proCells[0], community.proCells[1], community.proCells[2]] },
             ],
           },
         ] satisfies { title: string; rows: Row[] }[],
@@ -178,7 +183,8 @@ const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max
 export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
   const t = strings(locale, free, pro);
   const shared = proStrings(locale);
-  const policy = [shared.noRenewal];
+  const community = communityStrings(locale);
+  const policy = [shared.noRenewal, community.proPerk];
   const { user, isLoading } = useCurrentUser();
   const plans = usePlans(locale, initialPlans);
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";
@@ -326,6 +332,12 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
           <Link href={`${localePath(locale, CHECKOUT)}#pro-request`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
             {t.requestAction}
           </Link>
+        </p>
+        <p className="mt-2 text-ui text-muted-foreground">
+          {community.proInvite}{" "}
+          <CommunityLink surface="pro" newTabLabel={community.newTab} className="font-semibold text-primary underline-offset-4 hover:underline">
+            {community.join}
+          </CommunityLink>
         </p>
       </section>
     </div>
