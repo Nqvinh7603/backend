@@ -21,10 +21,19 @@ class ProHousekeeping {
 
 	private final TrialService trials;
 
+	private final OrderReminders orderReminders;
+
 	@Scheduled(cron = "${app.pro.expire-cron:0 */10 * * * *}")
 	@SchedulerLock(name = "pro-orders-expire", lockAtMostFor = "PT5M")
 	public void expireOrders() {
 		payments.expireDue();
+	}
+
+	/** Reminder for unpaid orders before they expire (OrderReminders decides who and when). */
+	@Scheduled(cron = "${app.pro.order-reminder-cron:0 */10 * * * *}")
+	@SchedulerLock(name = "pro-order-reminders", lockAtMostFor = "PT5M")
+	public void orderReminders() {
+		orderReminders.run();
 	}
 
 	@Scheduled(cron = "${app.pro.retention-cron:0 17 3 * * *}")

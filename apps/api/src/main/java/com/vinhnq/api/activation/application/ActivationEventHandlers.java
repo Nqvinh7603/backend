@@ -4,6 +4,7 @@ import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.newsletter.domain.ReengageSent;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
 import com.vinhnq.api.pro.domain.ProOrderCreated;
+import com.vinhnq.api.pro.domain.ProGiftChanged;
 import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProTrialUsed;
 import com.vinhnq.api.user.domain.AccountCreated;
@@ -69,6 +70,16 @@ class ActivationEventHandlers {
 	@TransactionalEventListener
 	public void on(ProOrderPaid event) {
 		record(event.userId(), FunnelEvent.ORDER_CONFIRMED, "");
+	}
+
+	@TransactionalEventListener
+	public void on(ProGiftChanged event) {
+		FunnelEvent funnelEvent = switch (event.change()) {
+			case REDEEMED -> FunnelEvent.GIFT_REDEEMED;
+			case UNLOCKED -> FunnelEvent.GIFT_UNLOCKED;
+			case EXPIRED -> FunnelEvent.GIFT_EXPIRED;
+		};
+		record(event.userId(), funnelEvent, event.code().toLowerCase(java.util.Locale.ROOT));
 	}
 
 	@TransactionalEventListener

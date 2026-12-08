@@ -133,6 +133,12 @@ export function hasFileSuffix(pathname: string) {
   return last.includes(".");
 }
 
+// ?next= cho khách bị chặn ở trang cần đăng nhập: đường dẫn (thêm / cuối) GIỮ query, để link như /me/pro/?gift=THREADS20
+// đăng ký xong quay về đúng mã (08/12/2026). safeNext ở màn đăng nhập vẫn kiểm lại.
+export function gatedNext(pathname: string, search: string) {
+  return `${pathname.endsWith("/") ? pathname : `${pathname}/`}${search}`;
+}
+
 const NEXT_BASE = "http://next.invalid";
 // Ký tự điều khiển (trình duyệt bỏ \t \n \r nên "/\t/evil.com" thành "//evil.com") và dấu \ (trình duyệt coi như /).
 const UNSAFE_NEXT_CHARS = /[\x00-\x1f\x7f\\]/;

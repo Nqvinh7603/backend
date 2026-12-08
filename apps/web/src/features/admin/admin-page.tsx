@@ -35,6 +35,7 @@ import { SettingsPanel } from "./settings-panel";
 import { SourcesPanel } from "./sources-panel";
 import { useResource } from "./use-resource";
 import { VouchersSection } from "./vouchers-panel";
+import { GiftCodesSection } from "./gift-codes-panel";
 
 // Một trang của khu quản trị: tên trang và một câu mô tả, hàng tab (chỉ Nội dung và Cài đặt, khi mở được hơn một tab), rồi
 // nội dung. Trang con của Tổng quan (Hoạt động, Nguồn & phễu) có lối "‹ Tổng quan" thay cho hàng tab. Tab gốc của trang
@@ -122,6 +123,7 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
         <div className="flex flex-col gap-8">
           <PlansSection locale={locale} />
           <VouchersSection locale={locale} />
+          <GiftCodesSection locale={locale} />
         </div>
       );
     case "banner":

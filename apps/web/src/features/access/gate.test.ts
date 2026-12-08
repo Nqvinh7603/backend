@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGuestPreview, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
+import { classifyGuestPreview, gatedNext, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isIndexable, normalizeGatePath, previewRouteTarget, ROBOTS_GATED_PREFIXES, safeNext } from "./gate";
 
 describe("members-only gate: URL variants", () => {
   it.each([
@@ -151,5 +151,15 @@ describe("safeNext", () => {
     ["/a/../b/", "/b/"],
   ])("keeps %s", (value, expected) => {
     expect(safeNext(value)).toBe(expected);
+  });
+});
+
+describe("gatedNext (guest sent to sign-up keeps the query)", () => {
+  it("keeps ?gift= so the code survives sign-up", () => {
+    expect(gatedNext("/me/pro/", "?gift=THREADS20")).toBe("/me/pro/?gift=THREADS20");
+    expect(safeNext(gatedNext("/me/pro/", "?gift=THREADS20"))).toBe("/me/pro/?gift=THREADS20");
+  });
+  it("adds the trailing slash and works without a query", () => {
+    expect(gatedNext("/en/me/pro", "")).toBe("/en/me/pro/");
   });
 });

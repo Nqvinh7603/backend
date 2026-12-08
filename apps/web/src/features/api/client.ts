@@ -122,7 +122,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export type ProUser = { id: number; email: string; name?: string; avatarUrl?: string; rank: number };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; user: ProUser; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decidedByEmail?: string | null; decisionNote?: string | null };
-export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL" | "CONTRIBUTION";
+export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT" | "REFERRAL" | "CONTRIBUTION" | "GIFT";
 export type ProMember = { id: number; user: ProUser; source: EntitlementSource; startsAt: string; expiresAt?: string | null; grantedByEmail?: string | null; note?: string | null; createdAt: string };
 export type QuestionView = { question: string; level?: string; day: string; firstAt: string; lastAt?: string | null; hits: number; country?: string | null; ipHash?: string | null; sessionHash?: string | null };
 export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST";
@@ -141,5 +141,8 @@ export type InboxPage = Page<InboxItem> & { pinned: number };
 export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
 // Mã giảm giá (admin): /api/admin/pro/vouchers. percentOff hoặc amountOffVnd; planCodes null = mọi gói; redemptions đếm đơn đã xác nhận.
 export type AdminVoucher = { id: number; code: string; percentOff: number | null; amountOffVnd: number | null; planCodes: string[] | null; startsAt: string | null; endsAt: string | null; maxRedemptions: number | null; perUserLimit: number; active: boolean; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null; redemptions: number };
+// Mã tặng Pro (admin, 08/12/2026): /api/admin/pro/gifts. slotsTaken = đang giữ chỗ + đã mở; paidAfter = người đã mở rồi trả
+// phí sau đó (đơn xác nhận sau lúc mở).
+export type AdminGiftCode = { id: number; code: string; days: number; maxRedemptions: number; validFrom: string | null; validUntil: string | null; unlockAfterCards: number; newMembersOnly: boolean; campaign: string | null; note: string | null; active: boolean; slotsTaken: number; slotsLeft: number; reserved: number; unlocked: number; expired: number; paidAfter: number; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null };
 // Banner trên đầu trang (admin): /api/admin/banners. Mỗi lúc chỉ một banner active (server tự tắt cái khác).
 export type AdminBanner = { id: number; textVi: string; textEn: string; link: string | null; startsAt: string | null; endsAt: string | null; active: boolean; updatedAt?: string | null };
