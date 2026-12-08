@@ -251,9 +251,17 @@ class AdminProController {
 		return Page.of(payments.page(actor(principal), filter, q, cursor), mapper::order);
 	}
 
+	/**
+	 * A manual confirm needs proof the admin looked at the bank account: the bank's transaction / reference id, stored
+	 * as {@code provider_ref = manual:<ref>} and in the audit log. Missing or blank → 400.
+	 */
+	record ConfirmBody(@NotBlank @Size(min = 4, max = 100) String bankRef) {
+	}
+
 	@PostMapping("/orders/{code}/confirm")
-	AdminOrderBody confirm(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
-		return mapper.order(payments.confirm(actor(principal), code.toUpperCase(Locale.ROOT)));
+	AdminOrderBody confirm(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
+			@Valid @RequestBody ConfirmBody body) {
+		return mapper.order(payments.confirm(actor(principal), code.toUpperCase(Locale.ROOT), body.bankRef()));
 	}
 
 	record CancelBody(@NotBlank @Size(max = 500) String reason) {

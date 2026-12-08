@@ -151,9 +151,9 @@ class ProPaymentsTest extends ProSupport {
 		AppUser admin = admin();
 		getAs(admin, "/api/admin/pro/orders?status=PAID_CLAIMED&q=" + code).andExpect(jsonPath("$.items[0].code").value(code))
 			.andExpect(jsonPath("$.items[0].user.email").value(member.email()));
-		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", "").andExpect(status().isOk())
+		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", bankRef(code)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CONFIRMED"));
-		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", "").andExpect(status().isOk())
+		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", bankRef(code)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CONFIRMED"));
 		assertThat(jdbc.queryForObject("select count(*) from entitlement where user_id = ? and source = 'PAYMENT'",
 				Integer.class, member.id())).isEqualTo(1);
@@ -163,9 +163,53 @@ class ProPaymentsTest extends ProSupport {
 		assertThat(firstEnd).isBetween(Instant.now().plus(Duration.ofDays(88)), Instant.now().plus(Duration.ofDays(93)));
 
 		String renewal = read(order(member, "PRO_12M").andExpect(status().isCreated()), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + renewal + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + renewal + "/confirm", bankRef(renewal)).andExpect(status().isOk());
 		Instant secondEnd = Instant.parse(read(getAs(member, "/api/me"), "$.proExpiresAt"));
 		assertThat(secondEnd).isBetween(firstEnd.plus(Duration.ofDays(364)), firstEnd.plus(Duration.ofDays(367)));
+	}
+
+	/**
+	 * Given a claimed order SePay has not matched (no provider_ref),
+	 * when an admin confirms it without a bank reference (no body, blank, too short),
+	 * then 400 and nothing is granted;
+	 * when they confirm it with the bank reference they read off the statement,
+	 * then it is CONFIRMED, provider_ref is "manual:<ref>" and the audit detail carries it;
+	 * and the same reference on another order is refused (409).
+	 */
+	@Test
+	void givenClaimedOrder_whenAdminConfirmsWithoutBankRef_then400_andWithBankRefConfirmedWithManualRefAndAudit()
+			throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		postJson(member, "/api/pro/orders/" + code + "/claim", "").andExpect(status().isOk());
+		deliverMail(); // the claim mail to the owner goes out here, not inside another test's mail count
+		AppUser admin = admin();
+		String url = "/api/admin/pro/orders/" + code + "/confirm";
+		postJson(admin, url, "").andExpect(status().isBadRequest());
+		postJson(admin, url, "{}").andExpect(status().isBadRequest());
+		postJson(admin, url, "{\"bankRef\":\"   \"}").andExpect(status().isBadRequest());
+		postJson(admin, url, "{\"bankRef\":\"ab\"}").andExpect(status().isBadRequest());
+		postJson(admin, url, "{\"bankRef\":\"  ab  \"}").andExpect(status().isBadRequest());
+		postJson(admin, url, "{\"bankRef\":\"" + "x".repeat(101) + "\"}").andExpect(status().isBadRequest());
+		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, code))
+			.isEqualTo("PAID_CLAIMED");
+		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("MEMBER"));
+
+		String ref = "FT26342" + code;
+		postJson(admin, url, "{\"bankRef\":\" " + ref + " \"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CONFIRMED"))
+			.andExpect(jsonPath("$.providerRef").value("manual:" + ref));
+		assertThat(jdbc.queryForObject("select provider_ref from payment_order where code = ?", String.class, code))
+			.isEqualTo("manual:" + ref);
+		assertThat(jdbc.queryForObject("select detail->>'providerRef' from audit_log where action = 'pro.order.confirm' and target = ?",
+				String.class, "payment_order:" + code)).isEqualTo("manual:" + ref);
+		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
+
+		String other = read(order(existingUser(), "PRO_3M"), "$.code");
+		postJson(admin, "/api/admin/pro/orders/" + other + "/confirm", "{\"bankRef\":\"" + ref + "\"}")
+			.andExpect(status().isConflict());
+		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, other))
+			.isEqualTo("PENDING");
 	}
 
 	@Test
@@ -188,7 +232,7 @@ class ProPaymentsTest extends ProSupport {
 		postJson(admin, "/api/admin/pro/orders/" + third + "/cancel", "{\"reason\":\"\"}").andExpect(status().isBadRequest());
 		postJson(admin, "/api/admin/pro/orders/" + third + "/cancel", "{\"reason\":\"duplicate\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CANCELLED"));
-		postJson(admin, "/api/admin/pro/orders/" + third + "/confirm", "").andExpect(status().isConflict());
+		postJson(admin, "/api/admin/pro/orders/" + third + "/confirm", bankRef(third)).andExpect(status().isConflict());
 		assertThat(auditRows("pro.order.cancel", "payment_order:" + third)).isEqualTo(1);
 	}
 
@@ -208,7 +252,7 @@ class ProPaymentsTest extends ProSupport {
 			.andExpect(jsonPath("$.plans[1].promo").doesNotExist());
 		String a = read(order(first, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(49000)).andExpect(jsonPath("$.promo").value(true)), "$.code");
 		String b = read(order(second, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(49000)), "$.code");
-		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", "").andExpect(status().isOk());
+		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", bankRef(a)).andExpect(status().isOk());
 
 		AppUser third = existingUser();
 		order(third, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(79000)).andExpect(jsonPath("$.promo").value(false));
@@ -251,6 +295,9 @@ class ProPaymentsTest extends ProSupport {
 		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(body)).contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("DUPLICATE"));
 		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
+		// The bank feed needs no admin bank reference: provider_ref is its own transaction id, never "manual:".
+		assertThat(jdbc.queryForObject("select provider_ref from payment_order where code = ?", String.class, code))
+			.isEqualTo("tx-" + code);
 	}
 
 	@Test

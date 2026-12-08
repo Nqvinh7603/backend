@@ -201,7 +201,7 @@ class PricingTest extends ProSupport {
 		assertThat(lastMailTo(member.email()).text()).contains("tặng thêm 1 tháng Pro");
 
 		sepay(code, 79000).andExpect(jsonPath("$.result").value("DUPLICATE"));
-		mvc.perform(post("/api/admin/pro/orders/" + code + "/confirm").with(signedInAs(admin())).with(xsrf()))
+		postJson(admin(), "/api/admin/pro/orders/" + code + "/confirm", bankRef(code))
 			.andExpect(status().isOk());
 		assertThat(payments.backfillLaunchBonus()).doesNotContain(code);
 		assertThat(entitlementCount(member)).as("the bonus is granted once").isEqualTo(2);
@@ -229,7 +229,7 @@ class PricingTest extends ProSupport {
 		String claimedCode = read(order(claimed, "PRO_3M"), "$.code");
 		postJson(claimed, "/api/pro/orders/" + claimedCode + "/claim", "{}").andExpect(status().isOk());
 		clock.setTo(SWITCH.plus(Duration.ofHours(8)));
-		mvc.perform(post("/api/admin/pro/orders/" + claimedCode + "/confirm").with(signedInAs(admin())).with(xsrf()))
+		postJson(admin(), "/api/admin/pro/orders/" + claimedCode + "/confirm", bankRef(claimedCode))
 			.andExpect(status().isOk());
 		assertThat(bonusMonths(claimedCode)).isEqualTo(1);
 	}

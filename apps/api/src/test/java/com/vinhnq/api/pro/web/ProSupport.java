@@ -43,6 +43,11 @@ abstract class ProSupport extends IntegrationTestSupport {
 		return mvc.perform(post(url).with(signedInAs(user)).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content(json));
 	}
 
+	/** Body of a manual admin confirm: the bank reference the admin read off the statement (unique per order). */
+	static String bankRef(String code) {
+		return "{\"bankRef\":\"FT26" + code + "\"}";
+	}
+
 	ResultActions getAs(AppUser user, String url) throws Exception {
 		return mvc.perform(get(url).with(signedInAs(user)));
 	}
