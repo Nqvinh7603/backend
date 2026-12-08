@@ -14,9 +14,10 @@ public record InboxPage(List<InboxItem> items, int page, int size, long total, l
 
 	/**
 	 * Real orders only: {@code paid} CONFIRMED, {@code pending} PENDING still before expiry, {@code claimed}
-	 * PAID_CLAIMED. Replaced, expired and admin-cancelled orders are not counted.
+	 * PAID_CLAIMED. Replaced, expired and admin-cancelled orders are not counted. {@code unmatched}: open bank transfers
+	 * no order took (whole queue, not the search).
 	 */
-	public record Summary(long paid, long pending, long claimed) {
+	public record Summary(long paid, long pending, long claimed, long unmatched) {
 	}
 
 }

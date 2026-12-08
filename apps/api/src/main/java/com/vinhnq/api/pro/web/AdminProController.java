@@ -275,6 +275,58 @@ class AdminProController {
 		return mapper.order(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()));
 	}
 
+	// --- bank transfers the feed could not match ("Giao dịch chưa khớp") --------------------------------------
+
+	/**
+	 * {@code reason}: NO_CODE, UNKNOWN_CODE, AMOUNT (under / over payment), ALREADY_PAID (second payment of a paid
+	 * order). {@code status}: OPEN, MATCHED (to {@code matchedOrder}), HANDLED (with {@code note}).
+	 */
+	record TransferBody(long id, String providerRef, long amountVnd, String memo, String orderCode, String reason,
+			String status, Instant receivedAt, Instant handledAt, String matchedOrder, String note) {
+	}
+
+	record TransfersBody(List<TransferBody> items, int page, int size, long total) {
+	}
+
+	private static TransferBody transfer(com.vinhnq.api.pro.domain.BankTransfer t) {
+		return new TransferBody(t.id(), t.providerRef(), t.amountVnd(), t.memo(), t.orderCode(), t.reason().name(),
+				t.status().name(), t.receivedAt(), t.handledAt(), t.matchedOrder(), t.note());
+	}
+
+	/** {@code status} OPEN (the queue, default) or ALL; newest first, numbered pages (0-based). */
+	@GetMapping("/transfers")
+	TransfersBody transfers(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(defaultValue = "OPEN") String status, @RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
+		if (!"OPEN".equalsIgnoreCase(status) && !"ALL".equalsIgnoreCase(status)) {
+			throw new InvalidInputException("status must be OPEN or ALL");
+		}
+		PageResult<TransferBody> rows = payments
+			.transfers(actor(principal), "OPEN".equalsIgnoreCase(status), page, size)
+			.map(AdminProController::transfer);
+		return new TransfersBody(rows.items(), rows.page(), rows.size(), rows.total());
+	}
+
+	record MatchBody(@NotBlank @Size(max = 16) String orderCode) {
+	}
+
+	/** Confirms that order with this transfer (any amount: the admin checked), even if it expired or was replaced. */
+	@PostMapping("/transfers/{id}/match")
+	TransferBody matchTransfer(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,
+			@Valid @RequestBody MatchBody body) {
+		return transfer(payments.matchTransfer(actor(principal), id, body.orderCode()));
+	}
+
+	record HandleBody(@NotBlank @Size(max = 500) String note) {
+	}
+
+	/** Handled outside the app (refunded, not a payment…): closed with the admin's note. */
+	@PostMapping("/transfers/{id}/dismiss")
+	TransferBody dismissTransfer(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,
+			@Valid @RequestBody HandleBody body) {
+		return transfer(payments.dismissTransfer(actor(principal), id, body.note()));
+	}
+
 	/** {@code days} (read only) > 0: a day-based plan; its {@code months} stays 0 whatever a PUT sends. */
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
 			@NotNull Integer priceVnd, @NotNull Integer months, Integer days, @NotNull Boolean active, Boolean lifetime,

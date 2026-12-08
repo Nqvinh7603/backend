@@ -194,17 +194,45 @@ public class PaymentRepository {
 	}
 
 	/** Open (or expired: money may arrive late) → CONFIRMED. */
-	public boolean confirm(long id, Long by, String providerRef, Instant at) {
+	/**
+	 * @param paidLate also a CANCELLED order (money already received for it); its cancelled_at / cancel_reason stay
+	 * as history
+	 */
+	public boolean confirm(long id, Long by, String providerRef, Instant at, boolean paidLate) {
 		return jdbc.sql("""
 				update payment_order set status = 'CONFIRMED', confirmed_at = :at, confirmed_by = cast(:by as bigint),
 				  provider_ref = cast(:ref as varchar)
-				where id = :id and status in ('PENDING', 'PAID_CLAIMED', 'EXPIRED')
+				where id = :id and (status in ('PENDING', 'PAID_CLAIMED', 'EXPIRED') or (:late and status = 'CANCELLED'))
 				""")
 			.param("at", Rows.ts(at))
 			.param("by", by)
 			.param("ref", providerRef)
 			.param("id", id)
+			.param("late", paidLate)
 			.update() == 1;
+	}
+
+	/**
+	 * Codes of the member's other CONFIRMED orders created within {@code window} of {@code createdAt}, when one of the
+	 * two was paid late ({@code late}: this one; for the other: it had been cancelled / replaced, or was paid after
+	 * its expiry). Buying 7 days and then 3 months on purpose (both paid in time) is not a double payment.
+	 */
+	public List<String> otherPaidNear(long userId, long orderId, Instant createdAt, java.time.Duration window,
+			boolean late) {
+		return jdbc.sql("""
+				select code from payment_order
+				where user_id = :user and id <> :id and status = 'CONFIRMED'
+				  and created_at between :from and :to
+				  and (:late or cancelled_at is not null or confirmed_at > expires_at)
+				order by id
+				""")
+			.param("late", late)
+			.param("user", userId)
+			.param("id", orderId)
+			.param("from", Rows.ts(createdAt.minus(window)))
+			.param("to", Rows.ts(createdAt.plus(window)))
+			.query(String.class)
+			.list();
 	}
 
 	/** Marks the launch bonus on a confirmed order; false when it was already marked (the grant ran before). */

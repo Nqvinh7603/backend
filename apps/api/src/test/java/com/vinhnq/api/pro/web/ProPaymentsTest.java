@@ -287,7 +287,8 @@ class ProPaymentsTest extends ProSupport {
 			.andExpect(status().isUnauthorized());
 		mvc.perform(post("/api/payments/webhook").header("X-Signature", "00").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isUnauthorized());
-		String wrongAmount = body.replace("79000", "1000");
+		// Another transfer (its own provider id: a feed never reuses one), short by 78 000: parked, not granted.
+		String wrongAmount = body.replace("79000", "1000").replace("tx-", "tx-short-");
 		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(wrongAmount)).contentType(MediaType.APPLICATION_JSON).content(wrongAmount))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("UNMATCHED"));
 		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(body)).contentType(MediaType.APPLICATION_JSON).content(body))

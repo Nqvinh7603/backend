@@ -1,6 +1,6 @@
 package com.vinhnq.api.pro.domain;
 
-/** Signals of copying or account sharing. */
+/** Signals of copying or account sharing, and of a member paying twice. */
 public enum AlertKind {
 
 	/** Reached the daily limit of distinct full answers. */
@@ -10,6 +10,8 @@ public enum AlertKind {
 	/** More distinct sessions in one day than allowed. */
 	MULTI_SESSION,
 	/** Many distinct questions within a few minutes. */
-	BURST
+	BURST,
+	/** Two paid orders of one member created within a day (old QR paid after switching plan, then the new one). */
+	DUPLICATE_PAY
 
 }

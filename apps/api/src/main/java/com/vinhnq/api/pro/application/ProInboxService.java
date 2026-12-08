@@ -5,6 +5,7 @@ import com.vinhnq.api.pro.domain.AdminRequest;
 import com.vinhnq.api.pro.domain.InboxItem;
 import com.vinhnq.api.pro.domain.InboxPage;
 import com.vinhnq.api.pro.domain.InboxQuery;
+import com.vinhnq.api.pro.persistence.BankTransferRepository;
 import com.vinhnq.api.pro.persistence.InboxRepository;
 import com.vinhnq.api.pro.persistence.InboxRepository.Key;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
@@ -40,6 +41,8 @@ public class ProInboxService {
 
 	private final Clock clock;
 
+	private final BankTransferRepository transfers;
+
 	@Transactional(readOnly = true)
 	public InboxPage page(Actor actor, InboxQuery query) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
@@ -57,7 +60,12 @@ public class ProInboxService {
 					"REQUEST".equals(key.kind()) ? asked.get(key.id()) : null))
 			.toList();
 		long[] counts = inbox.counts(query, now);
-		return new InboxPage(items, query.page(), query.size(), counts[0], counts[1], inbox.summary(query, now));
+		return new InboxPage(items, query.page(), query.size(), counts[0], counts[1], summary(query, now));
+	}
+
+	private InboxPage.Summary summary(InboxQuery query, Instant now) {
+		InboxPage.Summary orders = inbox.summary(query, now);
+		return new InboxPage.Summary(orders.paid(), orders.pending(), orders.claimed(), transfers.countOpen());
 	}
 
 	private static List<Long> ids(List<Key> keys, String kind) {

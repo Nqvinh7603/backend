@@ -84,7 +84,7 @@ public class InboxRepository {
 				from inbox where kind = 'ORDER'
 				""")
 			.params(params(query, now))
-			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("pending"), rs.getLong("claimed")))
+			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("pending"), rs.getLong("claimed"), 0))
 			.single();
 	}
 
