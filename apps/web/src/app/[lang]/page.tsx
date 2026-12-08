@@ -6,6 +6,7 @@ import { todayStrings } from "@/features/home/strings";
 import { HomeHeroActions, HomeStart } from "@/features/home/home-start";
 import { LearningWays, SampleKeyCard, SectionHead, TopicTiles } from "@/features/home/home-sections";
 import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
+import { CommunityCard } from "@/features/community/community-card";
 import { DailyChallengeCard } from "@/features/challenge/daily-challenge-card";
 import { TodayBoard } from "@/features/home/today";
 import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
@@ -31,7 +32,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
 const SAMPLE_QUESTION = { topic: "collections-dsa", slug: "hashmap-internals" };
 
 // Hôm nay (phương án A "bớt chữ, thêm hình", 06/12/2026): hero hai cột (thông điệp chính + thẻ chốt mẫu thật), với thành viên
-// bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), hàng bảy ô chủ đề có logo, "Ba cách học" có ảnh, ba bài mới.
+// bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), hàng bảy ô chủ đề có logo, "Ba cách học" có ảnh,
+// thẻ cộng đồng Discord (08/12/2026), ba bài mới.
 // Câu dẫn dài (lead) vẫn là mô tả trang cho máy tìm kiếm; trên trang là một câu ngắn.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
@@ -67,6 +69,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </HomeStart>
       <TopicTiles locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id) }))} />
       <LearningWays locale={lang} questionTotal={questionTotal} />
+      <CommunityCard locale={lang} />
       <section className="mt-10" aria-labelledby="latest-posts">
         <SectionHead id="latest-posts" title={web.latestTitle} link={{ href: localePath(lang, "/posts/"), label: web.seeLibrary }} />
         <ul className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
