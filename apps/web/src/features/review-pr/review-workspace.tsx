@@ -10,7 +10,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/features/api/client";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { localePath, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
+import { reviewPrListHref } from "./gate";
 import { DiffView, lineId } from "./diff-view";
 import { MarkComposer, type ComposerDraft } from "./mark-composer";
 import { CategorySwatch, RichText, useIsDesktop } from "./parts";
@@ -209,9 +210,9 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
   const deletions = load.exercise.files.reduce((sum, f) => sum + f.deletions, 0);
 
   return (
-    <PageBody className="max-w-[1320px] pb-28 lg:pb-0 min-[1700px]:ml-0">
+    <PageBody className="max-w-[1320px] pb-28 lg:pb-0">
       <div id="review-top" className="scroll-mt-20" />
-      <Link href={localePath(locale, "/review-pr/")} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <Link href={reviewPrListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <ArrowLeft className="size-4" aria-hidden="true" />
         {t.back}
       </Link>
@@ -430,7 +431,7 @@ function ResultActions({ t, locale, onRetry, className }: { t: ReviewStrings; lo
         {t.retry}
       </Button>
       <Button asChild variant="outline" className="mt-2 h-10 w-full">
-        <Link href={localePath(locale, "/review-pr/")}>{t.backToList}</Link>
+        <Link href={reviewPrListHref(locale)}>{t.backToList}</Link>
       </Button>
     </div>
   );
@@ -462,7 +463,7 @@ function LoadState({ load, t, locale, onRetry }: { load: Exclude<Load, { status:
       <div className="mt-6 flex gap-2">
         {load.status === "error" && <Button onClick={onRetry}>{t.retryLoad}</Button>}
         <Button asChild variant="outline">
-          <Link href={localePath(locale, "/review-pr/")}>{t.backToList}</Link>
+          <Link href={reviewPrListHref(locale)}>{t.backToList}</Link>
         </Button>
       </div>
     </PageBody>

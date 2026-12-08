@@ -24,7 +24,7 @@ import { legacyAdminRedirect } from "@/features/admin/sections";
 import { classifySqlDataRoute } from "@/features/sql-practice/gate";
 import { sqlExerciseAccess } from "@/features/sql-practice/server/catalog";
 import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
-import { isReviewPrPath, reviewPrAccess } from "@/features/review-pr/gate";
+import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAccess, reviewPrListHref, withoutReviewPrTab } from "@/features/review-pr/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -169,6 +169,13 @@ async function route(request: NextRequest): Promise<Response> {
     const access = reviewPrAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
+    // Danh sách đã gộp vào Bài tập (tab Review PR); trang một bài giữ nguyên URL.
+    if (isReviewPrListPath(normalized)) return NextResponse.redirect(new URL(reviewPrListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
+  }
+  // Tab Review PR của Bài tập: cùng cổng. Người không qua cổng (kể cả khi không kiểm được phiên) về Bài tập như mọi người thấy.
+  if (!hasFileSuffix(pathname) && isReviewPrTabRequest(normalized, request.nextUrl.searchParams)) {
+    const access = reviewPrAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
+    if (access !== "open") return NextResponse.redirect(new URL(`${pathname}${withoutReviewPrTab(request.nextUrl.searchParams)}`, request.url), { status: 307, headers: MEMBER_HEADERS });
   }
   const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr;
 
