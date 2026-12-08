@@ -38,7 +38,13 @@ public enum FunnelEvent {
 	/** From the browser (07/12/2026): the first guided session after sign-up opened (detail = level). */
 	ACTIVATION_STARTED,
 	/** From the browser: the first session's 3 key cards and quiz were done (detail = level). */
-	ACTIVATION_COMPLETED;
+	ACTIVATION_COMPLETED,
+	/** Not a funnel step (08/12/2026): a Pro gift code was redeemed (detail = the code, lower case). */
+	GIFT_REDEEMED,
+	/** Not a funnel step: a gift code's Pro was unlocked after the member learned enough (detail = the code). */
+	GIFT_UNLOCKED,
+	/** Not a funnel step: a gift-code reservation expired unlocked (detail = the code). */
+	GIFT_EXPIRED;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 
