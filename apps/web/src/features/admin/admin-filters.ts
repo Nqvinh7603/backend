@@ -45,7 +45,7 @@ export function peopleRequest(view: PeopleView): URLSearchParams {
   return request;
 }
 
-// --- Đơn hàng: ?kind=&status=&q=
+// --- Đơn hàng: ?kind=&status=&q=&noise=
 
 export const ORDER_KINDS = ["all", "order", "request"] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
@@ -57,10 +57,12 @@ const ORDER_ONLY: readonly OrderStatusFilter[] = ["PAID_CLAIMED", "CONFIRMED", "
 const REQUEST_ONLY: readonly OrderStatusFilter[] = ["APPROVED", "REJECTED"];
 export const ORDERS_DEFAULTS = { kind: "all", status: "all", ...PAGE_DEFAULTS };
 
-export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string; paging: Paging };
+// noise (?noise=1): cũng hiện đơn không cần ai xử lý (bị thay khi đổi gói / nhập mã, hết hạn). Mặc định ẩn (08/12/2026:
+// 11/11 đơn "Đã huỷ" trong ngày là đơn bị thay, chủ dự án đọc bảng thấy rối).
+export type OrdersView = { kind: OrderKind; status: OrderStatusFilter; query: string; noise: boolean; paging: Paging };
 
 export function readOrdersView(params: Params): OrdersView {
-  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "", paging: readPaging(params) };
+  return { kind: readEnum(params, "kind", ORDER_KINDS, "all"), status: readEnum(params, "status", ORDER_STATUSES, "all"), query: params.get("q") ?? "", noise: params.get("noise") === "1", paging: readPaging(params) };
 }
 
 export function statusesFor(kind: OrderKind): OrderStatusFilter[] {
@@ -71,6 +73,7 @@ export function statusesFor(kind: OrderKind): OrderStatusFilter[] {
 export function inboxPath(view: OrdersView): string {
   const request = new URLSearchParams({ kind: view.kind.toUpperCase(), status: view.status === "action" ? "ACTION" : view.status === "all" ? "ALL" : view.status, ...pagingQuery(view.paging) });
   if (view.query.trim()) request.set("q", view.query.trim());
+  if (view.noise) request.set("noise", "true");
   return `/admin/pro/inbox?${request}`;
 }
 
