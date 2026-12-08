@@ -33,10 +33,12 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	 * @param lastSeenAt latest spring_session last_access_time of the account, null without a live session
 	 * @param signup first source (signup_source), null for accounts older than source tracking
 	 * @param lastImpersonatedAt latest {@code impersonation.start} on this account (audit_log), null if never
+	 * @param presenceAt last "online now" heartbeat (user_presence), null when never sent
+	 * @param online heartbeat within the last 2 minutes
 	 */
 	public record Account(long id, String email, String name, String avatarUrl, String role, String roleName,
 			String status, Instant createdAt, Instant lastLoginAt, Instant lastSeenAt, boolean newsletter, Auth auth,
-			Person.Pro pro, Signup signup, Instant lastImpersonatedAt) {
+			Person.Pro pro, Signup signup, Instant lastImpersonatedAt, Instant presenceAt, boolean online) {
 	}
 
 	/**

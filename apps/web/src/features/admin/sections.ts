@@ -9,7 +9,7 @@ import { has, type Actor } from "./rbac";
 
 // Số việc đang chờ, đọc từ GET /api/admin/summary (null = không có quyền xem).
 export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending";
-export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "proActive" | "revenueMonthVnd", number | null>>;
+export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "usersOnline" | "proActive" | "revenueMonthVnd", number | null>>;
 
 export const ADMIN_AREAS = ["overview", "people", "orders", "content", "email", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];

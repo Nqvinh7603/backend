@@ -9,6 +9,7 @@ import { OnboardingChecklist } from "@/features/activation/onboarding-checklist"
 import { CommunityCard } from "@/features/community/community-card";
 import { DailyChallengeCard } from "@/features/challenge/daily-challenge-card";
 import { TodayBoard } from "@/features/home/today";
+import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { PostCard } from "@/features/posts/components/post-card";
@@ -52,7 +53,11 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <OnboardingChecklist locale={lang} />
       <section className="grid grid-cols-1 items-center gap-8 border border-border bg-card p-5 sm:p-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:p-10">
         <div className="min-w-0">
-          <p className="text-label text-primary tabular-nums">{text.eyebrow(questionTotal, posts.length)}</p>
+          {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số liệu của site, không chiếm thêm hàng trên màn hẹp khi trống. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <p className="text-label text-primary tabular-nums">{text.eyebrow(questionTotal, posts.length)}</p>
+            <StudyingNow locale={lang} />
+          </div>
           <h1 className="mt-3 max-w-[40rem] text-title-sm text-balance text-foreground sm:text-display">{text.title}</h1>
           <p className="mt-4 max-w-xl text-lead text-balance text-muted-foreground">{text.heroLead}</p>
           <HomeHeroActions locale={lang} tryHref={sampleHref} />

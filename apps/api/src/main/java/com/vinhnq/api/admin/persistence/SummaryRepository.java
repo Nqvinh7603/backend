@@ -32,12 +32,13 @@ public class SummaryRepository {
 				  (select coalesce(sum(amount_vnd), 0) from payment_order
 				     where status = 'CONFIRMED'
 				       and confirmed_at >= date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh')
-				    as revenue_month_vnd
+				    as revenue_month_vnd,
+				  (select count(*) from user_presence where last_seen_at > now() - interval '2 minutes') as users_online
 				""")
 			.query((rs, n) -> new SummaryCounts(rs.getLong("payments_claimed"), rs.getLong("pro_requests_pending"),
 					rs.getLong("comments_reported"), rs.getLong("alerts_open"), rs.getLong("contributions_pending"),
 					rs.getLong("users_total"), rs.getLong("users_new_7d"), rs.getLong("pro_active"),
-					rs.getLong("revenue_month_vnd")))
+					rs.getLong("revenue_month_vnd"), rs.getLong("users_online")))
 			.single();
 	}
 

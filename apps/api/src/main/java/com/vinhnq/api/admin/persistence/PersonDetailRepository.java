@@ -72,6 +72,7 @@ public class PersonDetailRepository {
 				       ss.source as signup_source, ss.created_at as signup_at,
 				       (select max(s.last_access_time) from spring_session s where s.principal_name = :principal) as last_seen_ms,
 				       (select max(a.at) from audit_log a where a.target = :target and a.action = 'impersonation.start') as last_impersonated_at,
+				       up.last_seen_at as presence_at, """ + PeopleRepository.ONLINE + " as online,\n" + """
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
 				       p.primary_source as pro_primary_source, p.paid as pro_paid,
 				""" + PeopleRepository.PRO_SOURCE + """
@@ -80,6 +81,7 @@ public class PersonDetailRepository {
 				left join entitlement ce on ce.id = p.current_id
 				left join password_credential pc on pc.user_id = u.id
 				left join signup_source ss on ss.user_id = u.id
+				left join user_presence up on up.user_id = u.id
 				where u.id = :id
 				""";
 		return jdbc.sql(sql)
@@ -101,7 +103,7 @@ public class PersonDetailRepository {
 						new Auth(rs.getBoolean("google"), rs.getBoolean("has_password"),
 								rs.getBoolean("password_verified")),
 						pro, source == null ? null : new Signup(source, instant(rs, "signup_at")),
-						instant(rs, "last_impersonated_at"));
+						instant(rs, "last_impersonated_at"), instant(rs, "presence_at"), rs.getBoolean("online"));
 			})
 			.optional();
 	}

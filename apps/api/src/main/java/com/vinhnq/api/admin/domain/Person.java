@@ -12,11 +12,13 @@ import java.time.LocalDate;
  * @param marketingConsentAt consent to marketing email (null = not asked yet, or withdrawn: see
  * {@code marketingOptOutAt}); {@code marketingConsentSource} signup|prompt|settings
  * @param learned interview questions learned (profile stats), 0 when never computed
+ * @param presenceAt last "online now" heartbeat (user_presence), null when never sent
+ * @param online heartbeat within the last 2 minutes
  */
 public record Person(long id, String email, String name, String avatarUrl, String role, long roleId, String roleName,
 		int roleRank, String status, Instant createdAt, Instant lastLoginAt, LocalDate lastActiveDay,
 		boolean newsletter, String signupSource, Pro pro, Instant marketingConsentAt, String marketingConsentSource,
-		Instant marketingOptOutAt, int learned) {
+		Instant marketingOptOutAt, int learned, Instant presenceAt, boolean online) {
 
 	/**
 	 * @param source where the Pro running today came from: PAYMENT, INVITE, REFERRAL, MANUAL (granted by an admin) or REQUEST

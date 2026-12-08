@@ -7,7 +7,7 @@ import java.util.Set;
  * {@link #visibleTo(Set)} keeps only the numbers the caller's permissions may see.
  */
 public record SummaryCounts(long paymentsClaimed, long proRequestsPending, long commentsReported, long alertsOpen,
-		long contributionsPending, long usersTotal, long usersNew7d, long proActive, long revenueMonthVnd) {
+		long contributionsPending, long usersTotal, long usersNew7d, long proActive, long revenueMonthVnd, long usersOnline) {
 
 	/** @param permissions permission keys without the {@code PERM_} prefix */
 	public AdminSummary visibleTo(Set<String> permissions) {
@@ -16,7 +16,8 @@ public record SummaryCounts(long paymentsClaimed, long proRequestsPending, long 
 		return new AdminSummary(pro ? paymentsClaimed : null, pro ? proRequestsPending : null,
 				permissions.contains("comments.moderate") ? commentsReported : null, pro ? alertsOpen : null,
 				permissions.contains("contributions.review") ? contributionsPending : null, users ? usersTotal : null,
-				users ? usersNew7d : null, pro ? proActive : null, pro ? revenueMonthVnd : null);
+				users ? usersNew7d : null, pro ? proActive : null, pro ? revenueMonthVnd : null,
+				users ? usersOnline : null);
 	}
 
 }

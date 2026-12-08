@@ -6,7 +6,7 @@ const params = (query: string) => new URLSearchParams(query);
 describe("People table URL state", () => {
   it("Given no query, Then All everywhere, page 1 of 50, newest first", () => {
     const view = readPeopleView(params(""));
-    expect(view).toEqual({ query: "", plan: "all", consent: "all", role: "all", size: 50, page: 1 });
+    expect(view).toEqual({ query: "", plan: "all", consent: "all", role: "all", activity: "all", size: 50, page: 1 });
     expect(peopleRequest(view).toString()).toBe("size=50&offset=0");
   });
 
@@ -27,8 +27,15 @@ describe("People table URL state", () => {
     expect(peopleRequest(readPeopleView(params("plan=gifted&page=2"))).get("offset")).toBe("50");
   });
 
+  it("Given activity=online, Then only people online now are asked for (API sorts most recent first)", () => {
+    const view = readPeopleView(params("activity=online&page=2"));
+    expect(view.activity).toBe("online");
+    expect(Object.fromEntries(peopleRequest(view))).toEqual({ online: "true", size: "50", offset: "50" });
+    expect(peopleRequest(readPeopleView(params(""))).has("online")).toBe(false);
+  });
+
   it("Given unknown values from a hand-typed link, Then they fall back to All", () => {
-    expect(readPeopleView(params("plan=gold&consent=maybe&page=-2&size=7"))).toMatchObject({ plan: "all", consent: "all", page: 1, size: 50 });
+    expect(readPeopleView(params("plan=gold&consent=maybe&activity=away&page=-2&size=7"))).toMatchObject({ plan: "all", consent: "all", activity: "all", page: 1, size: 50 });
   });
 });
 
