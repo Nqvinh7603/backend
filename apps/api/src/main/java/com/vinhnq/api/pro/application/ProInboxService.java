@@ -12,6 +12,8 @@ import com.vinhnq.api.pro.persistence.RequestRepository;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -23,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The admin "Đơn hàng" table (members.approve): payment orders and Pro requests together, rows needing an admin
- * pinned on top. Four reads per page: the keys, the orders and the requests of that page (no N+1), the counts.
+ * pinned on top. Five reads per page: the keys, the orders and the requests of that page (no N+1), the counts, the
+ * summary of real orders.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -35,10 +38,13 @@ public class ProInboxService {
 
 	private final RequestRepository requests;
 
+	private final Clock clock;
+
 	@Transactional(readOnly = true)
 	public InboxPage page(Actor actor, InboxQuery query) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
-		List<Key> keys = inbox.page(query);
+		Instant now = clock.instant();
+		List<Key> keys = inbox.page(query, now);
 		Map<Long, AdminOrder> orders = payments.adminByIds(ids(keys, "ORDER"))
 			.stream()
 			.collect(Collectors.toMap(o -> o.order().id(), Function.identity()));
@@ -50,8 +56,8 @@ public class ProInboxService {
 					"ORDER".equals(key.kind()) ? orders.get(key.id()) : null,
 					"REQUEST".equals(key.kind()) ? asked.get(key.id()) : null))
 			.toList();
-		long[] counts = inbox.counts(query);
-		return new InboxPage(items, query.page(), query.size(), counts[0], counts[1]);
+		long[] counts = inbox.counts(query, now);
+		return new InboxPage(items, query.page(), query.size(), counts[0], counts[1], inbox.summary(query, now));
 	}
 
 	private static List<Long> ids(List<Key> keys, String kind) {

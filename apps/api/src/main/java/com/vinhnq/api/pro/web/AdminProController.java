@@ -188,7 +188,7 @@ class AdminProController {
 	record InboxItemBody(String kind, boolean pinned, AdminOrderBody order, AdminRequestBody request) {
 	}
 
-	record InboxBody(List<InboxItemBody> items, int page, int size, long total, long pinned) {
+	record InboxBody(List<InboxItemBody> items, int page, int size, long total, long pinned, InboxPage.Summary summary) {
 	}
 
 	/**
@@ -196,21 +196,23 @@ class AdminProController {
 	 * PAID_CLAIMED, request PENDING) first, then newest first. {@code kind} ALL, ORDER or REQUEST; {@code status} ALL,
 	 * ACTION (pinned rows only) or an order / request status; {@code q} email substring or exact order code.
 	 * Numbered pages: {@code page} 0-based, {@code size} 1..1000. {@code total} and {@code pinned} count every row of
-	 * the filter.
+	 * the filter. Orders that need nobody (replaced at checkout, expired) are left out unless {@code noise=true} or
+	 * {@code status=EXPIRED}. {@code summary} counts real orders of the search (paid, pending, claimed).
 	 */
 	@GetMapping("/inbox")
 	InboxBody inbox(@AuthenticationPrincipal SessionUser principal, @RequestParam(defaultValue = "ALL") String kind,
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
+			@RequestParam(defaultValue = "false") boolean noise,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
 		InboxPage rows = inbox.page(actor(principal), new InboxQuery(InboxQuery.kind(kind), InboxQuery.status(status),
-				q == null || q.isBlank() ? null : q, page, size));
+				q == null || q.isBlank() ? null : q, page, size, noise));
 		return new InboxBody(rows.items()
 			.stream()
 			.map(item -> new InboxItemBody(item.kind(), item.pinned(),
 					item.order() == null ? null : mapper.order(item.order()),
 					item.request() == null ? null : mapper.request(item.request())))
-			.toList(), rows.page(), rows.size(), rows.total(), rows.pinned());
+			.toList(), rows.page(), rows.size(), rows.total(), rows.pinned(), rows.summary());
 	}
 
 	// --- alerts ---------------------------------------------------------------------------------------------

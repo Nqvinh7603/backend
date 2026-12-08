@@ -1,7 +1,9 @@
 package com.vinhnq.api.pro.persistence;
 
+import com.vinhnq.api.pro.domain.InboxPage;
 import com.vinhnq.api.pro.domain.InboxQuery;
 import com.vinhnq.api.shared.domain.PageResult;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,16 +20,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class InboxRepository {
 
-	/** Both tables as (kind, id, pin, created_at, status), already narrowed by the search. */
+	/**
+	 * Both tables as (kind, id, pin, created_at, status, noise, expires_at), already narrowed by the search. noise = 1 for
+	 * an order that needs nobody: replaced at checkout (switched plan / voucher), EXPIRED, or PENDING past its expiry.
+	 */
 	private static final String ROWS = """
 			with inbox as (
 			  select 'ORDER' as kind, x.id, case when x.status = 'PAID_CLAIMED' then 1 else 0 end as pin, x.created_at,
-			         x.status
+			         x.status,
+			         case when x.status = 'EXPIRED' or (x.status = 'CANCELLED' and x.cancel_reason = 'replaced')
+			                   or (x.status = 'PENDING' and x.expires_at <= :now) then 1 else 0 end as noise,
+			         x.expires_at
 			  from payment_order x left join app_user u on u.id = x.user_id
 			  where (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar)
 			         or x.code = upper(cast(:raw as varchar)))
 			  union all
-			  select 'REQUEST', x.id, case when x.status = 'PENDING' then 1 else 0 end, x.created_at, x.status
+			  select 'REQUEST', x.id, case when x.status = 'PENDING' then 1 else 0 end, x.created_at, x.status, 0,
+			         cast(null as timestamptz)
 			  from pro_request x join app_user u on u.id = x.user_id
 			  where (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar))
 			)
@@ -37,6 +46,7 @@ public class InboxRepository {
 			where (cast(:kind as varchar) is null or kind = cast(:kind as varchar))
 			  and (cast(:status as varchar) is null or status = cast(:status as varchar)
 			       or (cast(:status as varchar) = 'ACTION' and pin = 1))
+			  and (noise = 0 or cast(:noise as boolean) or cast(:status as varchar) = 'EXPIRED')
 			""";
 
 	private final JdbcClient jdbc;
@@ -46,8 +56,8 @@ public class InboxRepository {
 	}
 
 	/** Order: pinned first, newest first, then kind and id so rows never swap between pages. */
-	public List<Key> page(InboxQuery query) {
-		Map<String, Object> params = params(query);
+	public List<Key> page(InboxQuery query, Instant now) {
+		Map<String, Object> params = params(query, now);
 		params.put("offset", PageResult.offset(query.page(), query.size()));
 		params.put("limit", query.size());
 		return jdbc.sql(ROWS + "select kind, id, pin from inbox " + FILTER
@@ -58,15 +68,30 @@ public class InboxRepository {
 	}
 
 	/** {total, pinned} for the same filters. */
-	public long[] counts(InboxQuery query) {
+	public long[] counts(InboxQuery query, Instant now) {
 		return jdbc.sql(ROWS + "select count(*) as total, count(*) filter (where pin = 1) as pinned from inbox " + FILTER)
-			.params(params(query))
+			.params(params(query, now))
 			.query((rs, n) -> new long[] { rs.getLong("total"), rs.getLong("pinned") })
 			.single();
 	}
 
-	private static Map<String, Object> params(InboxQuery query) {
+	/** Real orders of the search, whatever the kind / status filter and the noise toggle (see {@link InboxPage.Summary}). */
+	public InboxPage.Summary summary(InboxQuery query, Instant now) {
+		return jdbc.sql(ROWS + """
+				select count(*) filter (where status = 'CONFIRMED') as paid,
+				       count(*) filter (where status = 'PENDING' and noise = 0) as pending,
+				       count(*) filter (where status = 'PAID_CLAIMED') as claimed
+				from inbox where kind = 'ORDER'
+				""")
+			.params(params(query, now))
+			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("pending"), rs.getLong("claimed")))
+			.single();
+	}
+
+	private static Map<String, Object> params(InboxQuery query, Instant now) {
 		Map<String, Object> params = new HashMap<>();
+		params.put("now", Rows.ts(now));
+		params.put("noise", query.showNoise());
 		params.put("q", Rows.like(query.q()));
 		params.put("raw", query.q() == null ? null : query.q().strip());
 		params.put("kind", query.kind());

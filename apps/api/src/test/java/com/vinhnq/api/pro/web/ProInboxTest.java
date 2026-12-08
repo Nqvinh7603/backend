@@ -96,6 +96,48 @@ class ProInboxTest extends ProSupport {
 		assertThat((Integer) JsonPath.read(body, "$.items[0].order.regularPriceVnd")).isEqualTo(49000);
 	}
 
+	/**
+	 * Given orders that need nobody (replaced at checkout, expired, pending past expiry) next to real ones, when the
+	 * admin opens the table, then only the real ones are listed and counted; noise=true lists them all; the EXPIRED
+	 * filter always shows expired orders; the summary counts real orders only.
+	 */
+	@Test
+	void givenReplacedAndExpiredOrders_whenListingByDefault_thenHidden_andNoiseToggleShowsThem() throws Exception {
+		AppUser buyer = tagged("a");
+		long replaced = order(buyer, "CANCELLED", now.minusSeconds(700));
+		jdbc.update("update payment_order set cancelled_at = ?, cancel_reason = 'replaced' where id = ?",
+				Timestamp.from(now.minusSeconds(690)), replaced);
+		long cancelled = order(buyer, "CANCELLED", now.minusSeconds(600));
+		jdbc.update("update payment_order set cancel_reason = 'duplicate' where id = ?", cancelled);
+		long expired = order(buyer, "EXPIRED", now.minusSeconds(500));
+		long stale = order(buyer, "PENDING", now.minusSeconds(400));
+		jdbc.update("update payment_order set expires_at = ? where id = ?", Timestamp.from(now.minusSeconds(10)), stale);
+		long pending = order(tagged("b"), "PENDING", now.minusSeconds(300));
+		long confirmed = order(buyer, "CONFIRMED", now.minusSeconds(200));
+		long claimed = order(tagged("c"), "PAID_CLAIMED", now.minusSeconds(100));
+
+		String body = inbox("q=" + tag);
+		assertThat(rows(body)).containsExactly("ORDER:" + claimed, "ORDER:" + confirmed, "ORDER:" + pending,
+				"ORDER:" + cancelled);
+		assertThat((Integer) JsonPath.read(body, "$.total")).isEqualTo(4);
+		assertThat((Integer) JsonPath.read(body, "$.summary.paid")).isEqualTo(1);
+		assertThat((Integer) JsonPath.read(body, "$.summary.pending")).isEqualTo(1);
+		assertThat((Integer) JsonPath.read(body, "$.summary.claimed")).isEqualTo(1);
+
+		String all = inbox("q=" + tag + "&noise=true");
+		assertThat(rows(all)).containsExactly("ORDER:" + claimed, "ORDER:" + confirmed, "ORDER:" + pending,
+				"ORDER:" + stale, "ORDER:" + expired, "ORDER:" + cancelled, "ORDER:" + replaced);
+		assertThat((Integer) JsonPath.read(all, "$.total")).isEqualTo(7);
+		assertThat((Integer) JsonPath.read(all, "$.summary.pending")).isEqualTo(1);
+
+		assertThat(rows(inbox("q=" + tag + "&status=CANCELLED"))).containsExactly("ORDER:" + cancelled);
+		assertThat(rows(inbox("q=" + tag + "&status=CANCELLED&noise=true"))).containsExactly("ORDER:" + cancelled,
+				"ORDER:" + replaced);
+		assertThat(rows(inbox("q=" + tag + "&status=EXPIRED"))).containsExactly("ORDER:" + expired);
+		// The summary ignores the kind / status filter: it is about the search.
+		assertThat((Integer) JsonPath.read(inbox("q=" + tag + "&kind=REQUEST"), "$.summary.paid")).isEqualTo(1);
+	}
+
 	@Test
 	void givenOrderCode_whenSearching_thenThatOrderOnly() throws Exception {
 		AppUser buyer = tagged("a");
@@ -114,7 +156,7 @@ class ProInboxTest extends ProSupport {
 		expected.add("REQUEST:" + request(buyer, "PENDING", now.minusSeconds(900)));
 		// Same instant on both kinds: the tie breaks on kind, then id, so no row is skipped or repeated.
 		Instant tie = now.minusSeconds(100);
-		long tiedOrder = order(buyer, "EXPIRED", tie);
+		long tiedOrder = order(buyer, "CANCELLED", tie);
 		long tiedRequest = request(buyer, "APPROVED", tie);
 		expected.add("REQUEST:" + tiedRequest);
 		expected.add("ORDER:" + tiedOrder);

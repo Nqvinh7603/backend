@@ -15,8 +15,10 @@ import java.util.stream.Stream;
  * @param status an {@link OrderStatus} or {@link RequestStatus} name, {@code ACTION} (pinned rows only), or null for any
  * @param q email substring or exact order code, or null
  * @param page 0-based page number (offset = page * size)
+ * @param showNoise also list orders that need nobody (CANCELLED with reason {@code replaced}: the member switched plan
+ * or voucher; EXPIRED, or PENDING past its expiry). Off by default; the EXPIRED status filter always shows them.
  */
-public record InboxQuery(String kind, String status, String q, int page, int size) {
+public record InboxQuery(String kind, String status, String q, int page, int size, boolean showNoise) {
 
 	public static final String ACTION = "ACTION";
 
